@@ -32,3 +32,6 @@ sigha-claims = { path = "../sigha-claims" }
 doctest = false
 
 [dev-dependencies]
+
+[lints.clippy]
+disallowed_types = "deny"

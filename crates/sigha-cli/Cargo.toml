@@ -22,3 +22,6 @@ sigha = { path = "../.." }
 lawha = { path = "../lawha" }
 
 [dev-dependencies]
+
+[lints.clippy]
+disallowed_types = "deny"

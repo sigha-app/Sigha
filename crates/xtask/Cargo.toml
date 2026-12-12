@@ -13,3 +13,6 @@ publish = false
 sigha-hash = { path = "../sigha-hash" }
 sigha = { path = "../.." }
 sigha-base = { path = "../sigha-base" }
+
+[lints.clippy]
+disallowed_types = "deny"

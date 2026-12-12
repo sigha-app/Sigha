@@ -13,3 +13,6 @@ sigha-compress = { path = "../sigha-compress" }
 [[bin]]
 name = "sigha-fuzz"
 path = "src/main.rs"
+
+[lints.clippy]
+disallowed_types = "deny"

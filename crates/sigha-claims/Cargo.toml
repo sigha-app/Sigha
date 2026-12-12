@@ -14,3 +14,6 @@ publish = false
 # None, on purpose: every crate in the tree has to be able to write a claim, and
 # a macro crate that pulls a graph into every one of them is a macro crate nobody
 # adopts.
+
+[lints.clippy]
+disallowed_types = "deny"

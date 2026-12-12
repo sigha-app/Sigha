@@ -15,3 +15,6 @@ publish = false
 [dev-dependencies]
 burhan = { path = "../burhan" }
 sigha-formats = { path = "../sigha-formats" }
+
+[lints.clippy]
+disallowed_types = "deny"
