@@ -136,6 +136,25 @@ both ends and stops where the two meet, which is the same chain at half the widt
   bound on every depth in one induction. Prefix freedom
   comes from the tree shape, not from validating external codeword lists.
 
+  The sharp form is `kraft_sharp_leaf_bound`, 3828 kernel applications:
+  `forall tree. count (leaf_depths tree) <= 2^L (witness kraft_leaf_gap tree)`,
+  with `L = max_depth tree` the deepest leaf. It counts the deepest codeword
+  instead of the splits, so it is the bound a size check wants. The witness is
+  the fold `kraft_leaf_gap`, which carries `2^L - n` down the tree: a leaf adds
+  one codeword and no power, an empty branch one unit of power and no codeword,
+  and a split doubles the power while each side's gap carries what its own depth
+  leaves over. Three lemmas carry the step, and none of them needs a
+  multiplication lemma: `kraft_depth_diff_of_zero` 5 (the difference saturates),
+  `kraft_two_pow_grows` 1243 (`2^d + grow(d, j) = 2^(d + j)`, a fold on the depth
+  `depth_add` recurses on), and `kraft_max_depth_adds` 78 (the larger of two
+  depths is the smaller plus the difference, at the level of `depth_measure`, so
+  both children of a split are inside the parent's depth without deciding which
+  is larger: a fold cannot compare two arguments, so `max` is this equation and
+  not a definition). `kraft_two_pow_respects_the_measure` 371 reads the power as
+  a function of the measure, which is what lets the right-hand child use the same
+  parent depth. No subtraction, no logarithm, no real number, and no new kernel
+  rule.
+
   **The kernel compares terms literally, not up to normalization**, so every
   name, every shape and every direction is part of the proof. Three
   consequences, each of which cost real time in this module:
