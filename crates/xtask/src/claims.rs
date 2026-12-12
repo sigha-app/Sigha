@@ -377,7 +377,9 @@ fn verdict(report: &Report, pin: usize) -> Result<(), Vec<String>> {
 /// nobody has said anything about, not what nobody has proved.
 ///
 /// A row whose status is `exception` says a number is not a bound, and it covers
-/// nothing: the function still needs a claim or a reason of its own.
+/// nothing: the function still needs a claim or a reason of its own. A `described`
+/// row covers, because a measured relation is a thing somebody wrote down; leaving
+/// it out would make recording knowledge lower the count, which is backwards.
 fn contract_rows(root: &Path) -> (usize, BTreeSet<(String, String)>) {
     let text = match std::fs::read_to_string(root.join("gates/contracts.tsv")) {
         Ok(text) => text,
@@ -393,7 +395,10 @@ fn contract_rows(root: &Path) -> (usize, BTreeSet<(String, String)>) {
         if fields.len() < 7 {
             continue;
         }
-        if fields[6] != "proved" && fields[6] != "untestable" {
+        // `described` counts: it says there is a measured relation at this site,
+        // and a measure is somebody having looked. Only `exception` is left out,
+        // because it says a number is not a bound at all.
+        if fields[6] == "exception" || fields[6].is_empty() {
             continue;
         }
         let (file, function) = match fields[0].rsplit_once("::") {
@@ -1402,6 +1407,7 @@ fn self_test() -> i32 {
     // function is not one nobody has said anything about. An exception row says a
     // number is not a bound, and it covers nothing.
     let table = "crates/sigha-formats/src/reader.rs::length\t8\t255\tw <= 255\tbounds::cast_fits\tif n > 255 {\tproved\t\n\
+                 src/pdf_read.rs::read_page\t8\t255\tw <= 255\tmeasured\tif n > 255 {\tdescribed\tthe relation is measured and not proved\n\
                  crates/sigha-formats/src/reader.rs::vague\t8\t255\t\t\tif n > 255 {\texception\tnot a bound\n";
     if let Err(e) = std::fs::write(root.join("gates/contracts.tsv"), table) {
         eprintln!("claims --self-test: could not write the contracts table: {e}");
@@ -1414,13 +1420,16 @@ fn self_test() -> i32 {
             return 1;
         }
     };
-    check("a contract row takes a function out of the silent set", covered.silent.len() == 3);
-    check("the row is counted, and only the proved one", covered.contract_rows == 1);
-    check("the row covers the one function it names", covered.contract_functions == 1);
+    check("a contract row takes a function out of the silent set", covered.silent.len() == 2);
+    check(
+        "a proved row and a described row are both counted, and the exception is not",
+        covered.contract_rows == 2
+    );
+    check("each counted row covers the function it names", covered.contract_functions == 2);
     let covered_names: Vec<&str> = covered.silent.iter().map(|s| s.name.as_str()).collect();
     check(
-        "the function a proved row names is not silent, and the exception's function still is",
-        covered_names == vec!["vague", "empty", "read_page"],
+        "the functions a proved row and a described row name are not silent, and the exception's still is",
+        covered_names == vec!["vague", "empty"],
     );
     // The table is the tree's, so it goes again: the checks after this one survey
     // the same forged tree and would otherwise be reading a tree this check made.
