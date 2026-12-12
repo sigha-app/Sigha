@@ -211,6 +211,16 @@ both ends and stops where the two meet, which is the same chain at half the widt
   8. *`pow_congr` rewrites from left to right.* `sym` there reverses the
      meaning of the step rather than tidying it.
 
+  **Three of the gates are generated from the tree and not written beside it.**
+  `cargo xtask graph` writes `docs/code-map.md` from the modules, their `mod`
+  and `use` lines and the path expressions in them; `cargo xtask matrix` writes
+  the statements page and the cell data from the cells; and
+  `gates/matrix/helpers.tsv` holds a fingerprint per helper, which moves when a
+  helper's body moves. Every `--check` compares the file with the tree, so adding
+  a module, a `use` or a helper is a change to a generated file as well as to the
+  code: a pull request that edits only the code is a pull request whose gate is
+  red, and the fix belongs in the branch and not in the merge queue.
+
   **Four more shapes the tools impose, each measured here.** `zero_mul_ax(n)`
   is `0 * n = 0` and `peano::mul_zero_at(n)` is `n * 0 = 0`; putting the wrong
   one in an `add_congr` builds a chain whose middle term is `a*1 + 0*b` instead
