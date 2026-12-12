@@ -122,6 +122,27 @@ fn members(root: &Path) -> Result<BTreeMap<String, String>, String> {
     Ok(members)
 }
 
+/// Whether this branch adds `gates/lints.tsv` against `sha`.
+///
+/// A base with no table is only acceptable in one case: the branch that introduces
+/// the table. Anything else - a base that has the table and a branch that dropped it,
+/// or a base that never had one - is refused, and this is what tells the two apart.
+/// A branch that deletes the table shows up here as `D`, not `A`.
+fn adds_the_table(root: &Path, sha: &str) -> Result<bool, String> {
+    let out = Command::new("git")
+        .args(["diff", "--name-status", &format!("{sha}..HEAD"), "--", TABLE])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("diff {sha}..HEAD: {e}"))?;
+    if !out.status.success() {
+        return Ok(false);
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    Ok(text
+        .lines()
+        .any(|line| line.starts_with("A\t") || line.starts_with("A ")))
+}
+
 pub(crate) struct Policy {
     members: BTreeMap<String, String>,
     current: Table,
@@ -163,6 +184,12 @@ impl Policy {
                 (
                     None,
                     "bootstrap: the initial base has no table, checked live counts only",
+                )
+            } else if adds_the_table(root, &sha)? {
+                (
+                    None,
+                    "no ceiling: gates/lints.tsv is added by this branch, so the base has no \
+                     table to compare with, and the live counts are checked on their own",
                 )
             } else {
                 return Err(format!(
@@ -346,6 +373,7 @@ fn compare(current: &Ledger, measured: &Ledger, base: Option<&Ledger>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     const ROWS: &str = "crate\tlint\tsites\nreader\tclippy::expect_used\t";
 
@@ -364,6 +392,87 @@ mod tests {
     #[test]
     fn increasing_the_branch_row_does_not_raise_the_base() {
         assert!(compare(&row(3), &row(3), Some(&row(2))).is_err());
+    }
+
+    fn git(dir: &Path, args: &[&str]) {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    fn temp_repo(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lint-ratchet-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["config", "user.email", "test@example.invalid"]);
+        git(&dir, &["config", "user.name", "test"]);
+        dir
+    }
+
+    fn commit(dir: &Path, message: &str) -> String {
+        git(dir, &["add", "-A"]);
+        git(dir, &["commit", "-q", "-m", message]);
+        let out = Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(dir)
+            .output()
+            .expect("rev-parse");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn a_branch_that_deletes_the_table_is_refused() {
+        let dir = temp_repo("deletes");
+        std::fs::create_dir_all(dir.join("gates")).expect("gates");
+        std::fs::write(dir.join(TABLE), format!("{ROWS}1")).expect("write");
+        let with_the_table = commit(&dir, "with the table");
+        std::fs::remove_file(dir.join(TABLE)).expect("remove");
+        commit(&dir, "without the table");
+
+        // The table is gone from the tree: the live counts cannot be read, so the
+        // gate fails before it can compare anything.
+        assert!(
+            Policy::load(&dir, None).is_err(),
+            "a tree with no table must not load"
+        );
+        // And a branch that deletes the table is `D`, not `A`: it does not get the
+        // "the base has no table" allowance.
+        assert_eq!(
+            adds_the_table(&dir, &with_the_table).unwrap(),
+            false,
+            "a deletion is not an addition"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_branch_that_adds_the_table_is_the_only_base_without_one_allowed() {
+        let dir = temp_repo("adds");
+        std::fs::write(dir.join("README"), "base").expect("write");
+        let base = commit(&dir, "base without the table");
+        std::fs::create_dir_all(dir.join("gates")).expect("gates");
+        std::fs::write(dir.join(TABLE), format!("{ROWS}1")).expect("write");
+        commit(&dir, "adds the table");
+        assert_eq!(adds_the_table(&dir, &base).unwrap(), true);
+
+        // A base that never had the table, on a branch that does not add it either,
+        // is refused: the file is on disk but not in the branch.
+        let second = temp_repo("stray");
+        std::fs::write(second.join("README"), "base").expect("write");
+        let stray_base = commit(&second, "base");
+        std::fs::create_dir_all(second.join("gates")).expect("gates");
+        std::fs::write(second.join(TABLE), format!("{ROWS}1")).expect("write");
+        assert_eq!(adds_the_table(&second, &stray_base).unwrap(), false);
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&second).ok();
     }
 
     #[test]
