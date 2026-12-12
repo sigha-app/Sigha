@@ -60,9 +60,25 @@ pub(crate) fn gid_to_unicode(font: &[u8]) -> Option<HashMap<u32, u32>> {
     if cp_to_gid.is_empty() {
         return None;
     }
+    // Two characters can name one glyph, and a map from a glyph back to a
+    // character has to answer with one of them. The lower character is the
+    // answer, and it is the file's: keeping whichever character the walk over
+    // `cp_to_gid` reached first made the answer the run's, because a hash map's
+    // order changes with every process. Measured on 12 December 2026: one file,
+    // one binary, six runs, six digests, the text of one glyph coming back as
+    // `\n` in some runs and `\t` in others.
     let mut gid_to_cp: HashMap<u32, u32> = HashMap::with_capacity(cp_to_gid.len());
     for (cp, gid) in cp_to_gid {
-        gid_to_cp.entry(gid).or_insert(cp);
+        match gid_to_cp.entry(gid) {
+            std::collections::hash_map::Entry::Occupied(mut e) => {
+                if cp < *e.get() {
+                    e.insert(cp);
+                }
+            }
+            std::collections::hash_map::Entry::Vacant(v) => {
+                v.insert(cp);
+            }
+        }
     }
     Some(gid_to_cp)
 }
@@ -155,4 +171,71 @@ fn format_12(font: &[u8], off: usize, glyphs: u32, out: &mut HashMap<u32, u32>) 
         }
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gid_to_unicode;
+
+    /// A font whose `cmap` is one format 4 subtable, and whose two characters
+    /// U+0041 and U+0042 both name glyph 5. Nothing else about the font matters
+    /// to the reverse map, so nothing else is in it.
+    fn two_characters_one_glyph() -> Vec<u8> {
+        let mut f = vec![0u8; 28];
+        f[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+        f[4..6].copy_from_slice(&1u16.to_be_bytes());
+        f[12..16].copy_from_slice(b"cmap");
+        f[20..24].copy_from_slice(&28u32.to_be_bytes());
+        f[24..28].copy_from_slice(&40u32.to_be_bytes());
+
+        let mut cmap = Vec::new();
+        cmap.extend_from_slice(&0u16.to_be_bytes());
+        cmap.extend_from_slice(&1u16.to_be_bytes());
+        cmap.extend_from_slice(&3u16.to_be_bytes());
+        cmap.extend_from_slice(&1u16.to_be_bytes());
+        cmap.extend_from_slice(&12u32.to_be_bytes());
+
+        let delta_41: u16 = 5u16.wrapping_sub(0x41);
+        let delta_42: u16 = 5u16.wrapping_sub(0x42);
+        let mut sub = Vec::new();
+        sub.extend_from_slice(&4u16.to_be_bytes());
+        sub.extend_from_slice(&40u16.to_be_bytes());
+        sub.extend_from_slice(&0u16.to_be_bytes());
+        sub.extend_from_slice(&6u16.to_be_bytes());
+        sub.extend_from_slice(&0u16.to_be_bytes());
+        sub.extend_from_slice(&0u16.to_be_bytes());
+        sub.extend_from_slice(&0u16.to_be_bytes());
+        for end in [0x41u16, 0x42, 0xFFFF] {
+            sub.extend_from_slice(&end.to_be_bytes());
+        }
+        sub.extend_from_slice(&0u16.to_be_bytes());
+        for start in [0x41u16, 0x42, 0xFFFF] {
+            sub.extend_from_slice(&start.to_be_bytes());
+        }
+        for delta in [delta_41, delta_42, 1] {
+            sub.extend_from_slice(&delta.to_be_bytes());
+        }
+        for _ in 0..3 {
+            sub.extend_from_slice(&0u16.to_be_bytes());
+        }
+        cmap.extend_from_slice(&sub);
+        f.extend_from_slice(&cmap);
+        f
+    }
+
+    /// Two characters naming one glyph is the shape that made the reader
+    /// nondeterministic: the map was built by walking a hash map, so whichever
+    /// of the two the walk reached first was the one it kept, and the walk's
+    /// order changes with every process. The rule is the lower character, so
+    /// the answer is the file's and not the run's.
+    #[test]
+    fn a_glyph_two_characters_name_keeps_the_lower_character() {
+        let font = two_characters_one_glyph();
+        let map = gid_to_unicode(&font).expect("the font carries a cmap");
+        assert_eq!(
+            map.get(&5).copied(),
+            Some(0x41),
+            "glyph 5 is named by U+0041 and U+0042, and the map keeps the lower one"
+        );
+    }
 }
