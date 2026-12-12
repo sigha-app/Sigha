@@ -162,6 +162,24 @@ both ends and stops where the two meet, which is the same chain at half the widt
      `sym(&add_assoc_at(..))` are different steps; a chain whose middle terms
      are `(1 + c) + rest` and `1 + (c + rest)` fails at `trans` when the step
      between them is the reversed lemma.
+  4. *A fold's rule names the parameter's own binder.* A case body that
+     mentions a variable the fold did not bind is refused, so the zero arm
+     writes `Expr::var("other")`, not the enclosing function's variable.
+  5. *A fold call puts the parameters first and the scrutinee last.*
+     `weight(cap, depth)` is `depth_weight(cap, depth)`, and a self-call in a
+     rule must repeat that order, or the definition is refused for calling
+     itself on a term that is not the constructor's argument.
+  6. *A fold cannot case split on a second argument.* `max(d, k)` has no fold
+     definition here (`max(DS p, other) = DS(max(p, other))` computes
+     `other + d`), and neither has subtraction on `Nat`, which would need a
+     predecessor `Expr` does not have. On `KraftDepth` the parent is itself a
+     fold, so `depth_diff(cap, depth)` is writable and `max` comes from it.
+  7. *A codomain is part of the interface.* `excess` returns a `Nat`, not a
+     `KraftDepth`, so mixing it with `uadd` leaves a term that does not
+     reduce.
+  8. *`pow_congr` rewrites from left to right.* `sym` there reverses the
+     meaning of the step rather than tidying it.
+
 
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
