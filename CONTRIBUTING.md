@@ -295,7 +295,15 @@ fails too.
 
 A function there says one of two things. It carries `claim!(...)`, the macro from
 `crates/sigha-claims`, or a doc line `no-claim: <the specific reason>` above it,
-for a function that has no claim to make yet. A function with neither fails
+for a function that has no claim to make yet.
+
+A claim says which of three kinds it is, in the row itself, and there is no
+fourth: `proven: <theorem>`, a proof in `crates/burhan` that the code cites;
+`described: <file>#<row>`, a measured row that carries the equation, the
+residuals, the point held out of the fit, the range and the bound, and says in
+its own text that it is not a proof; or `unknown: <the reason it is not known
+yet>`. A claim with none of the three fails, and so does one that says two.
+`cargo xtask claims` counts the three on every run, including the zeroes. A function with neither fails
 `cargo xtask claims`, and so does a marker whose reason is a placeholder: the
 reason has to say what would have to be known first, in a sentence a reader can
 check. The count of functions with neither is `CLAIM_PIN`, checked in both

@@ -40,6 +40,27 @@
 //! function carrying a marker whose reason is a placeholder fails too, because
 //! a marker that states nothing is the silent function with extra words.
 //!
+//! A claim says which of three kinds it is, in the row itself, and there is no
+//! fourth. The owner's rule, and the reason for it: a claim with no class is the
+//! one that passes quietly and is wrong a month later.
+//!
+//! - `proven: <theorem>` - a proof in `crates/burhan`, and the code cites it.
+//!   The gate checks that a theorem of that name is in the tree, which is as far
+//!   as a text scan goes: it cannot see that the proof is about this claim, and
+//!   the matrix and the review are what do.
+//! - `described: <file>#<row>` - a measured description. The row is the record:
+//!   the equation, the residuals at every point, the point held out of the fit,
+//!   the range it was fitted on, the bound, and the sentence that says it is not
+//!   a proof. The gate checks that the row exists and that it says so, and it
+//!   refuses a description whose row is not in the tree.
+//! - `unknown: <the reason>` - named, counted, and the reason it is not known
+//!   yet. Same test as a marker's reason: a placeholder is not one.
+//!
+//! The class is a comment line, in the block above the function or beside the
+//! `claim!` itself, because the registry's `Claim` is a struct in another crate
+//! and the row a person reads is the one next to the code. The counter prints
+//! all three classes on every run, including the zeroes.
+//!
 //! The marker is the ledger on purpose. The check reads lines: it does not
 //! parse the tree, does not resolve types and does not know what a claim means.
 //! A whole-tree semantic scan would cost a compile of every crate on every run
@@ -65,7 +86,7 @@
 //! cargo xtask claims --self-test  the four verdicts, on a tree forged for it
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// What a workspace member contributes to the surface.
@@ -175,12 +196,37 @@ enum Says {
     Nothing,
 }
 
-#[derive(Debug)]
+/// Which of the three kinds a claim is, written in the row itself.
+///
+/// The owner's rule: every claim in the system is one of these three, and there
+/// is no fourth. A claim with none of them is the one that passes quietly and is
+/// wrong a month later, so the gate refuses it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Class {
+    /// A theorem in `crates/burhan`, named, and the code cites it.
+    Proven(String),
+    /// A measured description: a row in a table, which carries the equation,
+    /// the residuals, the point held out of the fit, the range it was fitted on,
+    /// the bound, and the sentence that it is not a proof.
+    Described(String),
+    /// Named and counted, with the reason it is not known yet.
+    Unknown(String),
+    /// A claim with no class at all.
+    Missing,
+    /// A claim that says two things.
+    Two(Vec<String>),
+    /// A class line that states nothing: `proven:` with no name, `unknown:` with
+    /// no reason.
+    Empty(&'static str),
+}
+
+#[derive(Clone, Debug)]
 struct Site {
     file: String,
     line: usize,
     name: String,
     says: Says,
+    class: Class,
 }
 
 /// One survey of the surface: what is in it, and what each function says.
@@ -192,6 +238,14 @@ struct Report {
     files: usize,
     functions: usize,
     claimed: usize,
+    /// The three classes, counted apart, because "how many claims are described
+    /// rather than proved" is the question the counter exists to answer.
+    proven: usize,
+    described: usize,
+    unknown: usize,
+    /// Claims that are none of the three, or more than one, or name something
+    /// the tree does not have. Every one of these is a refusal.
+    misclassified: Vec<(Site, String)>,
     marked: usize,
     silent: Vec<Site>,
     /// Markers that state nothing: counted as silent, and named apart so the
@@ -268,6 +322,9 @@ const USAGE: &str = "usage: cargo xtask claims [--check] [--list] [--root DIR] |
 /// the lines to print so a test can drive it without reading stdout.
 fn verdict(report: &Report, pin: usize) -> Result<(), Vec<String>> {
     let mut out = Vec::new();
+    for (_, why) in &report.misclassified {
+        out.push(why.clone());
+    }
     for site in &report.no_reason {
         out.push(format!(
             "claims: {}:{} {} carries a `no-claim:` marker that states no reason; say what would have to be known before it can claim anything, in a sentence a reader can check",
@@ -313,6 +370,15 @@ fn print_report(report: &Report, pin: usize) {
         report.marked,
         report.silent.len()
     );
+    // The three classes, counted on every run including the zeroes: a claim that
+    // is described rather than proved is the number the owner asked to watch.
+    println!(
+        "claims: claims by class: {} proven, {} described, {} unknown, {} with no class or two",
+        report.proven,
+        report.described,
+        report.unknown,
+        report.misclassified.len()
+    );
 }
 
 /// Why a survey stopped: a tree that cannot be read, or a crate list that does
@@ -344,11 +410,16 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
         files: files.len(),
         functions: 0,
         claimed: 0,
+        proven: 0,
+        described: 0,
+        unknown: 0,
+        misclassified: Vec::new(),
         marked: 0,
         silent: Vec::new(),
         no_reason: Vec::new(),
         per_group: BTreeMap::new(),
     };
+    let theorems = theorems(root);
     for rel in &files {
         let text = std::fs::read_to_string(root.join(rel)).map_err(|e| Refusal::Broken(format!("{rel}: {e}")))?;
         let group = group_of(rel);
@@ -360,13 +431,26 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
         for site in sites {
             let says = site.says;
             match says {
-                Says::Claim => report.claimed += 1,
+                Says::Claim => {
+                    report.claimed += 1;
+                    let class = site.class.clone();
+                    match classify(root, &site, &class, &theorems) {
+                        Ok(Some(which)) => match which {
+                            ClassWord::Proven => report.proven += 1,
+                            ClassWord::Described => report.described += 1,
+                            ClassWord::Unknown => report.unknown += 1,
+                        },
+                        Ok(None) => {}
+                        Err(why) => report.misclassified.push((site.clone(), why)),
+                    }
+                }
                 Says::NoClaim => report.marked += 1,
                 Says::NoReason => report.no_reason.push(Site {
                     file: site.file.clone(),
                     line: site.line,
                     name: site.name.clone(),
                     says,
+                    class: site.class.clone(),
                 }),
                 Says::Nothing => {}
             }
@@ -609,7 +693,8 @@ fn scan(rel: &str, text: &str) -> Vec<Site> {
             None if block.contains("claim!") || body.contains("claim!") => Says::Claim,
             None => Says::Nothing,
         };
-        out.push(Site { file: rel.to_string(), line: i + 1, name: name.clone(), says });
+        let class = if says == Says::Claim { class_of(&block, body) } else { Class::Missing };
+        out.push(Site { file: rel.to_string(), line: i + 1, name: name.clone(), says, class });
     }
     out
 }
@@ -690,6 +775,195 @@ fn body_end(text: &str, start: usize) -> usize {
         }
     }
     b.len()
+}
+
+/// The three words a class line can start with.
+const CLASS_WORDS: [&str; 3] = ["proven", "described", "unknown"];
+
+/// Which of the three a claim is, as the counter adds it up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ClassWord {
+    Proven,
+    Described,
+    Unknown,
+}
+
+/// The class a line states, if it states one: the word at the front of a
+/// comment, then a colon.
+fn class_on(line: &str) -> Option<(&'static str, String)> {
+    let t = line.trim();
+    let t = t
+        .strip_prefix("///")
+        .or_else(|| t.strip_prefix("//!"))
+        .or_else(|| t.strip_prefix("//"))
+        .or_else(|| t.strip_prefix('*'))?;
+    let t = t.trim();
+    for word in CLASS_WORDS {
+        if let Some(rest) = t.strip_prefix(word)
+            && let Some(value) = rest.trim_start().strip_prefix(':')
+        {
+            return Some((word, value.trim().to_string()));
+        }
+    }
+    None
+}
+
+/// What a claim says about its own class: the block above the function and its
+/// body, both of which are where a person writes it.
+fn class_of(block: &str, body: &str) -> Class {
+    let mut found: Vec<(&'static str, String)> = Vec::new();
+    for line in block.lines().chain(body.lines()) {
+        if let Some((word, value)) = class_on(line) {
+            found.push((word, value));
+        }
+    }
+    match found.len() {
+        0 => Class::Missing,
+        1 => {
+            let (word, value) = found.remove(0);
+            if value.is_empty() {
+                return Class::Empty(word);
+            }
+            match word {
+                "proven" => Class::Proven(value),
+                "described" => Class::Described(value),
+                _ => Class::Unknown(value),
+            }
+        }
+        _ => Class::Two(found.into_iter().map(|(w, _)| w.to_string()).collect()),
+    }
+}
+
+/// Whether a claim's class holds up against the tree. `Ok(None)` is a claim this
+/// function has nothing to add about, and `Err` is the sentence the gate prints.
+fn classify(root: &Path, site: &Site, class: &Class, theorems: &BTreeSet<String>) -> Result<Option<ClassWord>, String> {
+    let at = format!("{}:{} {}", site.file, site.line, site.name);
+    match class {
+        Class::Missing => Err(format!(
+            "claims: {at} carries a claim and no class; every claim is one of `proven: <the theorem>`, `described: <file>#<row>`, or `unknown: <the reason it is not known yet>`"
+        )),
+        Class::Two(words) => Err(format!(
+            "claims: {at} carries {} classes ({}); a claim is one of the three, and a row that says two things is the fourth",
+            words.len(),
+            words.join(", ")
+        )),
+        Class::Empty(word) => Err(format!(
+            "claims: {at} says `{word}:` and nothing after it; the line has to name the theorem, the row, or the reason"
+        )),
+        Class::Proven(name) => {
+            if theorems.contains(name) {
+                Ok(Some(ClassWord::Proven))
+            } else {
+                Err(format!(
+                    "claims: {at} says `proven: {name}` and no theorem of that name is in the tree; a proof is a `fn` under `crates/burhan` or a name in a `gates/matrix/*.tsv` row"
+                ))
+            }
+        }
+        Class::Described(spec) => match described_row(root, spec) {
+            Ok(()) => Ok(Some(ClassWord::Described)),
+            Err(why) => Err(format!("claims: {at} says `described: {spec}` and {why}")),
+        },
+        Class::Unknown(reason) => {
+            if reason_is_specific(reason) {
+                Ok(Some(ClassWord::Unknown))
+            } else {
+                Err(format!(
+                    "claims: {at} says `unknown:` with no reason a reader can check; say what would have to be known first"
+                ))
+            }
+        }
+    }
+}
+
+/// Every theorem name the tree has: the first column of each `gates/matrix/*.tsv`
+/// data row, and every `fn` under `crates/burhan`. The gate can see that the name
+/// exists, not that the proof is about this claim; that is what the review and
+/// the matrix are for, and this says so rather than pretending otherwise.
+fn theorems(root: &Path) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    let matrix = root.join("gates/matrix");
+    if let Ok(entries) = std::fs::read_dir(&matrix) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("tsv") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            for line in text.lines() {
+                if line.trim().is_empty() || line.trim_start().starts_with('#') {
+                    continue;
+                }
+                if let Some(name) = line.split('\t').next() {
+                    let name = name.trim();
+                    if !name.is_empty() {
+                        out.insert(name.to_string());
+                    }
+                }
+            }
+        }
+    }
+    let burhan = root.join("crates/burhan");
+    if let Ok(texts) = collect_rs(&burhan) {
+        for text in texts {
+            for line in text.lines() {
+                let t = line.trim();
+                if let Some(rest) = t.strip_prefix("fn ")
+                    .or_else(|| t.strip_prefix("pub fn "))
+                    .or_else(|| t.strip_prefix("pub(crate) fn "))
+                {
+                    let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                    if !name.is_empty() {
+                        out.insert(name);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn collect_rs(dir: &Path) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(collect_rs(&path)?);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
+            && let Ok(text) = std::fs::read_to_string(&path)
+        {
+            out.push(text);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the row a `described:` names is in the tree, and whether that row
+/// says what it is: a measurement, not a proof.
+fn described_row(root: &Path, spec: &str) -> Result<(), String> {
+    let Some((path, id)) = spec.rsplit_once('#') else {
+        return Err("a description names a row, `path#row`, and this names no row".to_string());
+    };
+    let file = root.join(path.trim());
+    let text = std::fs::read_to_string(&file)
+        .map_err(|_| format!("{path} is not in the tree; a description is a row that exists"))?;
+    let id = id.trim();
+    for line in text.lines() {
+        if line.trim_start().starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        if line.split('\t').next().map(str::trim) != Some(id) {
+            continue;
+        }
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("not a proof") || lower.contains("not-a-proof") {
+            return Ok(());
+        }
+        return Err(format!(
+            "{path} has the row and the row does not say it is not a proof; a description is measured, and the row has to say so"
+        ));
+    }
+    Err(format!("{path} has no row `{id}`"))
 }
 
 /// The reason on the first `no-claim:` line in a block, if there is one.
@@ -836,10 +1110,28 @@ fn self_test() -> i32 {
              pub fn strip_bytes(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
              /// no-claim: todo\npub fn vague(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
              /// no-claim:\npub fn empty(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
-             claim!(len <= MAX);\npub fn held(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
-             pub fn held_in_body(b: &[u8]) -> usize {\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+             /// proven: add_comm_at\nclaim!(len <= MAX);\n\
+             pub fn held(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
+             pub fn held_in_body(b: &[u8]) -> usize {\n    // described: gates/growth/rows.tsv#row-1\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+             /// unknown: the strip table has no validator and no fixture yet\n\
+             pub fn unknown_one(b: &[u8]) -> usize {\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+             pub fn naked(b: &[u8]) -> usize {\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+             /// proven: add_comm_at\n/// unknown: the other half is not known yet\n\
+             pub fn two_classes(b: &[u8]) -> usize {\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+             /// proven: no_such_theorem\npub fn false_proven(b: &[u8]) -> usize {\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+             /// unknown: todo\npub fn bad_unknown(b: &[u8]) -> usize {\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+             /// described: gates/growth/rows.tsv#row-9\n\
+             pub fn bad_described(b: &[u8]) -> usize {\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
              pub fn skips(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
              #[cfg(test)]\nmod tests {\n    fn a_test() {\n        assert!(true);\n    }\n}\n",
+        ),
+        (
+            "gates/matrix/theorems.tsv".to_string(),
+            "# The theorem names this forged tree has.\nadd_comm_at\tinstance\tpeano.rs\n",
+        ),
+        (
+            "gates/growth/rows.tsv".to_string(),
+            "# The measured rows this forged tree has, one per line.\nrow-1\tgrid 17x1, residual 0 at every point, held out (9,0)\tmeasured, not a proof\n",
         ),
         (
             "crates/lawha/src/window.rs".to_string(),
@@ -858,10 +1150,6 @@ fn self_test() -> i32 {
             "pub fn parse_args() -> usize {\n    0\n}\n",
         ),
     ];
-    // Every crate the workspace has, because a row with no directory is a list
-    // the tree disagrees with and the survey refuses before it counts. And the
-    // root manifest, because the crate list is checked against it and not
-    // against the disk: that check is the one that has to be forged here too.
     for (member, _, _) in CRATES {
         if member == "." {
             continue;
@@ -876,14 +1164,10 @@ fn self_test() -> i32 {
         eprintln!("claims --self-test: could not write the manifest: {e}");
         return 1;
     }
-    // A member the list does not decide is the hole a hand-kept list would
-    // leave, so the forged tree has one and the check has to refuse it.
     let undecided = match survey(&root) {
         Err(Refusal::Refused(lines)) => lines.join(" "),
         _ => String::new(),
     };
-    // And the other direction: a row the workspace no longer backs is a list
-    // that stopped being true.
     if let Err(e) = std::fs::write(root.join("Cargo.toml"), manifest(None, Some("tests/harness"))) {
         eprintln!("claims --self-test: could not write the manifest: {e}");
         return 1;
@@ -922,23 +1206,15 @@ fn self_test() -> i32 {
             failures.push(what.to_string());
         }
     };
-    // The forged tree has eight functions in the surface: seven in the format
-    // reader and one in the root crate's reader file. The window, the test
-    // module, the tests/ file and the CLI are not in the surface, and if any of
-    // them were counted the total would say so.
     check(
-        "the forged tree has exactly eight functions in the surface",
-        report.functions == 8,
+        "the forged tree has exactly fourteen functions in the surface",
+        report.functions == 14,
     );
-    check(
-        "a workspace member the crate list does not decide is refused, by name",
-        undecided.contains("crates/newcodec"),
-    );
-    check(
-        "a row the workspace no longer backs is refused, by name",
-        stale.contains("tests/harness"),
-    );
-    check("two functions carry a claim", report.claimed == 2);
+    check("eight functions carry a claim", report.claimed == 8);
+    check("one claim is proven", report.proven == 1);
+    check("one claim is described", report.described == 1);
+    check("one claim is unknown", report.unknown == 1);
+    check("five claims are misclassified", report.misclassified.len() == 5);
     check("one function carries a reason", report.marked == 1);
     check("five functions are silent", report.silent.len() == 5);
     check("two markers state no reason", report.no_reason.len() == 2);
@@ -955,22 +1231,42 @@ fn self_test() -> i32 {
             .chain(report.no_reason.iter())
             .any(|s| s.name.contains("paint") || s.name.contains("a_test") || s.name.contains("parse_args")),
     );
-    // The pin, both ways.
+    check(
+        "a workspace member the crate list does not decide is refused, by name",
+        undecided.contains("crates/newcodec"),
+    );
+    check(
+        "a row the workspace no longer backs is refused, by name",
+        stale.contains("tests/harness"),
+    );
+    let why: String = match verdict(&report, report.silent.len()) {
+        Err(lines) => lines.join("\n"),
+        Ok(()) => String::new(),
+    };
+    check("a claim with no class is refused", why.contains("naked carries a claim and no class"));
+    check("a claim with two classes is refused", why.contains("two_classes carries 2 classes"));
+    check(
+        "a `proven:` name the tree does not have is refused",
+        why.contains("false_proven says `proven: no_such_theorem`"),
+    );
+    check("an `unknown:` with a placeholder is refused", why.contains("bad_unknown says `unknown:` with no reason"));
+    check(
+        "a `described:` row that is not there is refused",
+        why.contains("bad_described says `described: gates/growth/rows.tsv#row-9`"),
+    );
     check("a count above the pin refuses", verdict(&report, report.silent.len() - 1).is_err());
     check("a count below the pin refuses", verdict(&report, report.silent.len() + 1).is_err());
-    let at_pin = verdict(&report, report.silent.len());
-    check(
-        "the pin refuses while a marker states no reason, even at the right count",
-        at_pin.is_err(),
-    );
-    // With the two vague markers repaired the same tree passes at its count.
-    let repaired = root.join("crates/sigha-formats/src/reader.rs");
-    let text = std::fs::read_to_string(&repaired).unwrap_or_default();
-    let text = text
-        .replace("no-claim: todo", "no-claim: the strip table has no validator and no fixture")
-        .replace("/// no-claim:\n", "/// no-claim: the trailer is not parsed yet, so nothing bounds it\n");
-    if let Err(e) = std::fs::write(&repaired, &text) {
-        eprintln!("claims --self-test: could not rewrite {}: {e}", repaired.display());
+    let clean = "/// Reads a length.\npub fn length(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
+                 /// no-claim: the strip table has no validator and no fixture\n\
+                 pub fn strip_bytes(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
+                 /// proven: add_comm_at\nclaim!(len <= MAX);\n\
+                 pub fn held(b: &[u8]) -> usize {\n    b.len()\n}\n\n\
+                 pub fn held_in_body(b: &[u8]) -> usize {\n    // described: gates/growth/rows.tsv#row-1\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+                 /// unknown: the strip table has no validator and no fixture yet\n\
+                 pub fn unknown_one(b: &[u8]) -> usize {\n    claim!(b.len() <= MAX);\n    b.len()\n}\n\n\
+                 pub fn skips(b: &[u8]) -> usize {\n    b.len()\n}\n";
+    if let Err(e) = std::fs::write(root.join("crates/sigha-formats/src/reader.rs"), clean) {
+        eprintln!("claims --self-test: could not rewrite the reader: {e}");
         return 1;
     }
     let report = match survey(&root) {
@@ -981,17 +1277,21 @@ fn self_test() -> i32 {
         }
     };
     check(
-        "a repaired marker is accepted and the count is the same",
-        report.no_reason.is_empty() && report.silent.len() == 3,
+        "a tree where every claim says one class has nothing misclassified",
+        report.misclassified.is_empty(),
     );
     check(
-        "the tree with every marker stating a reason passes at its own count",
+        "and its three classes are one each, with three silent functions left",
+        report.proven == 1 && report.described == 1 && report.unknown == 1 && report.silent.len() == 3,
+    );
+    check(
+        "the tree with every claim classified passes at its own count",
         verdict(&report, report.silent.len()).is_ok(),
     );
     let _ = std::fs::remove_dir_all(&root);
     if failures.is_empty() {
         println!(
-            "claims --self-test: 14 checks, 0 failed; the four verdicts, both pin directions and both directions of the crate list refuse what they should"
+            "claims --self-test: 20 checks, 0 failed; the four verdicts, both pin directions, both directions of the crate list and the three classes refuse what they should"
         );
         0
     } else {
@@ -1034,6 +1334,33 @@ mod tests {
         assert!(!reason_is_specific("later."));
         assert!(!reason_is_specific("two words"));
         assert!(reason_is_specific("the strip table has no validator yet"));
+    }
+
+    #[test]
+    fn a_class_line_is_one_of_three_words_at_the_front_of_a_comment() {
+        assert_eq!(class_on("/// proven: add_comm_at"), Some(("proven", "add_comm_at".to_string())));
+        assert_eq!(
+            class_on("    // unknown: the strip table has no validator yet"),
+            Some(("unknown", "the strip table has no validator yet".to_string()))
+        );
+        assert_eq!(class_on("/// proves nothing"), None);
+        assert_eq!(class_on("let x = \"proven: nope\";"), None);
+    }
+
+    #[test]
+    fn a_claim_with_no_class_or_with_two_is_not_classified() {
+        let one = scan("crates/sigha-formats/src/x.rs", "pub fn a() {}\nclaim!(x <= MAX);\n");
+        assert_eq!(one[0].class, Class::Missing);
+        let two = scan(
+            "crates/sigha-formats/src/x.rs",
+            "/// proven: t\n/// unknown: why\nclaim!(x <= MAX);\npub fn b() {}\n",
+        );
+        assert_eq!(two[0].class, Class::Two(vec!["proven".to_string(), "unknown".to_string()]));
+        let three = scan(
+            "crates/sigha-formats/src/x.rs",
+            "/// described: gates/growth/rows.tsv#row-1\nclaim!(x <= MAX);\npub fn c() {}\n",
+        );
+        assert_eq!(three[0].class, Class::Described("gates/growth/rows.tsv#row-1".to_string()));
     }
 
     #[test]
