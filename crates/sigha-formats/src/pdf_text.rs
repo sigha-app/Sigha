@@ -6,6 +6,8 @@
 use std::collections::HashMap;
 use sigha_text::pdf_font::{Base, Cause, CMap, Encoding, PdfFont, be};
 
+use crate::pdf_content::strings;
+
 /// The font a page draws with, parsed from the document's own objects by the
 /// functions below.
 type Font = PdfFont;
@@ -1082,7 +1084,7 @@ fn lex(bytes: &[u8]) -> Vec<Tok> {
                 }
             }
             b'(' => {
-                let (s, next) = lex_string(bytes, i);
+                let (s, next) = strings::literal(bytes, i);
                 out.push(Tok::Str(s));
                 i = next;
             }
@@ -1107,7 +1109,7 @@ fn lex(bytes: &[u8]) -> Vec<Tok> {
                 out.push(Tok::Op(String::new()));
             }
             b'<' => {
-                let (hex, next) = lex_hex(bytes, i);
+                let (hex, next) = strings::hex(bytes, i);
                 out.push(Tok::Hex(hex));
                 i = next;
             }
@@ -1165,8 +1167,8 @@ fn unescape_name(raw: &[u8]) -> String {
     let mut i = 0;
     while let Some(&b) = raw.get(i) {
         if b == b'#'
-            && let Some(hi) = raw.get(i + 1).and_then(|c| hex_digit(*c))
-            && let Some(lo) = raw.get(i + 2).and_then(|c| hex_digit(*c))
+            && let Some(hi) = raw.get(i + 1).and_then(|c| strings::hex_digit(*c))
+            && let Some(lo) = raw.get(i + 2).and_then(|c| strings::hex_digit(*c))
         {
             out.push((hi << 4) | lo);
             i += 3;
@@ -1182,98 +1184,8 @@ fn is_delim(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'\x0c' | b'\0' | b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
 }
 
-fn hex_digit(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
 
-fn lex_hex(bytes: &[u8], start: usize) -> (Vec<u8>, usize) {
-    let mut digits: Vec<u8> = Vec::new();
-    let mut i = start + 1;
-    while let Some(&c) = bytes.get(i) {
-        if c == b'>' {
-            i += 1;
-            break;
-        }
-        if let Some(v) = hex_digit(c) {
-            digits.push(v);
-        }
-        i += 1;
-    }
-    let mut out = Vec::with_capacity(digits.len() / 2);
-    for pair in digits.chunks(2) {
-        out.push(match pair {
-            [a, b] => (a << 4) | b,
-            [a] => a << 4,
-            _ => 0,
-        });
-    }
-    (out, i)
-}
 
-fn lex_string(bytes: &[u8], start: usize) -> (Vec<u8>, usize) {
-    let mut out = Vec::new();
-    let mut i = start + 1;
-    let mut depth = 1;
-    while let Some(&b) = bytes.get(i) {
-        match b {
-            b'\\' => {
-                i += 1;
-                let Some(&escaped) = bytes.get(i) else { break };
-                match escaped {
-                    b'n' => out.push(b'\n'),
-                    b'r' => out.push(b'\r'),
-                    b't' => out.push(b'\t'),
-                    b'b' => out.push(8),
-                    b'f' => out.push(12),
-                    b'(' => out.push(b'('),
-                    b')' => out.push(b')'),
-                    b'\\' => out.push(b'\\'),
-                    b'\n' | b'\r' => {}
-                    d if d.is_ascii_digit() => {
-                        let mut value: u32 = 0;
-                        let mut count = 0;
-                        while count < 3 {
-                            let Some(&digit) = bytes.get(i) else { break };
-                            if !digit.is_ascii_digit() {
-                                break;
-                            }
-                            value = value * 8 + u32::from(digit - b'0');
-                            i += 1;
-                            count += 1;
-                        }
-                        out.push((value & 0xFF) as u8);
-                        continue;
-                    }
-                    other => out.push(other),
-                }
-                i += 1;
-            }
-            b'(' => {
-                depth += 1;
-                out.push(b'(');
-                i += 1;
-            }
-            b')' => {
-                depth -= 1;
-                i += 1;
-                if depth == 0 {
-                    break;
-                }
-                out.push(b')');
-            }
-            other => {
-                out.push(other);
-                i += 1;
-            }
-        }
-    }
-    (out, i)
-}
 
 fn lex_array(bytes: &[u8], start: usize) -> (Vec<Tok>, usize) {
     let mut items = Vec::new();
@@ -1283,12 +1195,12 @@ fn lex_array(bytes: &[u8], start: usize) -> (Vec<Tok>, usize) {
             b']' => return (items, i + 1),
             b' ' | b'\t' | b'\r' | b'\n' => i += 1,
             b'(' => {
-                let (s, next) = lex_string(bytes, i);
+                let (s, next) = strings::literal(bytes, i);
                 items.push(Tok::Str(s));
                 i = next;
             }
             b'<' => {
-                let (hex, next) = lex_hex(bytes, i);
+                let (hex, next) = strings::hex(bytes, i);
                 items.push(Tok::Hex(hex));
                 i = next;
             }
