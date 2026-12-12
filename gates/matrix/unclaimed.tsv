@@ -130,3 +130,4 @@ z_mul	applied	z.rs
 z_mul_one	applied	z.rs
 z_mul_zero	applied	z.rs
 z_mul_neg	applied	z.rs
+z_mul_congr	applied	z.rs
