@@ -11,6 +11,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "burhan-parse"
+version = "0.1.0"
+dependencies = [
+ "burhan",
+ "sigha-formats",
+]
+
+[[package]]
 name = "harness"
 version = "0.1.0"
 dependencies = [
