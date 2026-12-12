@@ -520,6 +520,39 @@ pub fn z_mul_distrib(
     z_intro(&left, &right, &other_left, &other_right, &eq)
 }
 
+/// `ZEq(a*(c*e + d*f) + b*(c*f + d*e), a*(c*f + d*e) + b*(c*e + d*f),
+/// (a*c + b*d)*e + (a*d + b*c)*f, (a*c + b*d)*f + (a*d + b*c)*e)`: the product of
+/// three integers does not depend on how it is bracketed.
+///
+/// The product of `(c, d)` and `(e, f)` is the pair `(c*e + d*f, c*f + d*e)`, and
+/// the product with `(a, b)` on its left is the left side's two coordinates; the
+/// other bracketing multiplies the first pair first and then `(e, f)`, which is
+/// the right side's. Both are the same four products of the three pairs, so the
+/// normal form lands both sides of `z_intro`'s equation on one sum of eight
+/// monomials. No hypothesis, no induction, and no new rule: the ring's laws are
+/// now `z_mul_comm`, `z_mul_assoc`, `z_mul_distrib` and the two constants.
+pub fn z_mul_assoc(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    e: &Expr,
+    f: &Expr,
+) -> Result<Thm, Error> {
+    let (ce, df) = (c.clone() * e.clone(), d.clone() * f.clone());
+    let (cf, de) = (c.clone() * f.clone(), d.clone() * e.clone());
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let (right_first, right_second) = (ce + df, cf + de);
+    let (left_first, left_second) = (ac + bd, ad + bc);
+    let p1 = (a.clone() * right_first.clone()) + (b.clone() * right_second.clone());
+    let p2 = (a.clone() * right_second) + (b.clone() * right_first);
+    let q1 = (left_first.clone() * e.clone()) + (left_second.clone() * f.clone());
+    let q2 = (left_first * f.clone()) + (left_second * e.clone());
+    let eq = same_sum(&(p1.clone() + q2.clone()), &(q1.clone() + p2.clone()))?;
+    z_intro(&p1, &p2, &q1, &q2, &eq)
+}
+
 /// The theorems about integers, in the order a reader wants them.
 ///
 /// Every one of these takes a theorem and gives one back, so none of them has a
@@ -728,6 +761,16 @@ mod tests {
         println!("z_mul_comm kernel_steps={}", commuted.steps());
         println!("z_mul_distrib {}", crate::peano::show(distributed.concl()));
         println!("z_mul_distrib kernel_steps={}", distributed.steps());
+    }
+
+    #[test]
+    fn the_product_does_not_depend_on_the_bracketing() {
+        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
+        let (e, f) = (Expr::var("ze"), Expr::var("zf"));
+        let product = z_mul_assoc(&a, &b, &c, &d, &e, &f).expect("the product associates");
+        assert!(product.hyps().is_empty(), "associativity carries no hypothesis");
+        println!("z_mul_assoc {}", crate::peano::show(product.concl()));
+        println!("z_mul_assoc kernel_steps={}", product.steps());
     }
 }
 
