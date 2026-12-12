@@ -975,7 +975,7 @@ enum Node {
 fn parse_node(text: &str) -> Result<Node, String> {
     let mut stack: Vec<Vec<Node>> = vec![Vec::new()];
     let mut atom = String::new();
-    fn flush(atom: &mut String, stack: &mut Vec<Vec<Node>>) {
+    fn flush(atom: &mut String, stack: &mut [Vec<Node>]) {
         if !atom.is_empty() {
             let done = std::mem::take(atom);
             if let Some(top) = stack.last_mut() {
