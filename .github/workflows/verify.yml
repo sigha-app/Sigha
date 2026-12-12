@@ -311,6 +311,13 @@ jobs:
       - name: graph
         run: cargo xtask graph --check
 
+      # A value that is not ours reaches a script through `env:` and is quoted there;
+      # an expression written into a `run:` is substituted before bash parses the line,
+      # so a quote or a backtick in the value is code by the time the shell reads it.
+      # The note at the top of this file is the rule, and this is the check.
+      - name: workflows
+        run: cargo xtask workflows --check
+
       - name: the capture settles, across two processes
         run: |
           set -euo pipefail
