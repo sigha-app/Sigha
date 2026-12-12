@@ -128,3 +128,5 @@ subst_eq_refuses_capture	structural	kraft.rs
 le_add	pending	order.rs
 z_mul	applied	z.rs
 z_mul_one	applied	z.rs
+z_mul_zero	applied	z.rs
+z_mul_neg	applied	z.rs
