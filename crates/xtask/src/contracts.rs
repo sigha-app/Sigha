@@ -216,6 +216,12 @@ fn check() -> Result<String, Vec<String>> {
                 .iter()
                 .find(|row| same_site(&row.site, &p.site) && row.bits == p.bits && row.bound == p.bound);
             match other {
+                // A `described` row is a statement with a step the kernel cannot take
+                // yet - the level span reads `span - 4096` off the code because the
+                // kernel has no subtraction - so the field arithmetic proving is not
+                // the row disagreeing with the kernel; the row says which part it
+                // proved and which part it read.
+                Some(row) if row.status == "described" => {}
                 Some(row) => {
                     failures.insert(format!(
                         "{}: burhan proves this contract and the row says `{}`; a proved \
@@ -235,10 +241,11 @@ fn check() -> Result<String, Vec<String>> {
 
     if failures.is_empty() {
         Ok(format!(
-            "contracts: {} rows, {} proved, {} untestable, {} exception(s), {} carrying a test, each \
-             guard still says the number its row claims",
+            "contracts: {} rows, {} proved, {} described, {} untestable, {} exception(s), {} \
+             carrying a test, each guard still says the number its row claims",
             rows.len(),
             proved.len(),
+            rows.iter().filter(|row| row.status == "described").count(),
             rows.iter().filter(|row| row.status == "untestable").count(),
             rows.iter().filter(|row| row.status == "exception").count(),
             rows.iter().filter(|row| row.test.is_some()).count()
@@ -379,9 +386,10 @@ fn read_table(root: &Path) -> Result<Vec<Row>, Vec<String>> {
             }
         };
         let status = fields[6].to_string();
-        if !matches!(status.as_str(), "proved" | "untestable" | "exception") {
+        if !matches!(status.as_str(), "proved" | "described" | "untestable" | "exception") {
             failures.push(format!(
-                "{TABLE}:{at}: `{status}` is not a status; the three are proved, untestable, exception"
+                "{TABLE}:{at}: `{status}` is not a status; the four are proved, described, \
+                 untestable, exception"
             ));
             continue;
         }
@@ -432,7 +440,7 @@ fn read_table(root: &Path) -> Result<Vec<Row>, Vec<String>> {
             ));
             continue;
         }
-        let (bits, bound) = if status == "proved" {
+        let (bits, bound) = if status == "proved" || status == "described" {
             let Ok(bits) = fields[1].parse::<u32>() else {
                 failures.push(format!("{TABLE}:{at}: `{}` is not a width", fields[1]));
                 continue;
