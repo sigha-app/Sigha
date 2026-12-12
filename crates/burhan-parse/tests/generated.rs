@@ -39,7 +39,10 @@ fn written_chunk() -> Vec<u8> {
     let node = Node::new("activity")
         .attr("name", 0x0101_0003, Value::Text(".Main".to_string()))
         .attr("exported", 0x0101_0010, Value::Bool(true));
-    let document = encode(&node);
+    // `encode` refuses a document it cannot write whole, so a node this small is
+    // the case it writes: the `expect` is the statement that the fixture is inside
+    // every ceiling the writer has.
+    let document = encode(&node).expect("a two-attribute element is written whole");
     // The element chunk is the one whose type is 0x0102; the reader checks the rest.
     for at in 0..document.len().saturating_sub(1) {
         let start = document[at] == 0x02 && document[at + 1] == 0x01;
