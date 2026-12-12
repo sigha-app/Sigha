@@ -164,6 +164,24 @@ surprise:
   why the kernel-level induction derivation in the tests is a `#[test]` and not an
   artifact file.
 
+## Emitting: the recorder is the only route
+
+An artifact is not reconstructed after the fact. A `Thm` does not carry its own
+derivation, so a step is written down at the moment the kernel makes it, by
+`artifact::Recorder`, which takes the theorem the kernel returned and writes the
+rule, the arguments and the premises, and reads the conclusion off that theorem.
+The recorder is a witness, not a second calculation: it returns the same `Thm`
+the kernel returned, so a proof with an artifact and a proof without one are the
+same proof.
+
+**The recorder has to be the only route, not an extra one.** A witness on some
+calls means some proofs have artifacts and some do not, and "we emit artifacts"
+would be half true, silently. The 77 direct `kernel::` calls in `prove.rs` and the
+builders in `peano.rs` are exactly where a recorder gets walked past. So the item
+is not done until a gate fails on a direct call to a kernel rule from outside the
+recorder - a `use`-scan as the stopgap, a crate boundary as the real fix, the same
+shape as the independence limit above.
+
 ## Changing the format
 
 A change to any line above is `burhan-artifact 2`. It needs a written reason in

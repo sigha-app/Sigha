@@ -245,3 +245,8 @@ parse_term	artifact.rs	808108aad43dfe38
 parse_prop	artifact.rs	575d0f1df9b2624e
 check	artifact.rs	f7fcc2e60ffee3bf
 apply_with	artifact.rs	3913363b88aa8a3d
+new	artifact.rs	9dd330527de2a2b8
+inductive	artifact.rs	d3c3d49302e68b9f
+ctor	artifact.rs	0950e05c0f17b01a
+step	artifact.rs	07296f2baa2bd96f
+text	artifact.rs	00f193528d6b9de0
