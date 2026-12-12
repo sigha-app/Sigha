@@ -164,6 +164,8 @@ const EXCESSES: &str = "depth_excess_sum";
 const TWO_POW: &str = "depth_two_pow";
 const POW2M1: &str = "depth_two_pow_pred";
 const WITNESS: &str = "depth_weight_witness";
+const COUNT: &str = "depth_count";
+const WSLACK: &str = "depth_weight_slack";
 const WEIGHT: &str = "depth_weight";
 const SHIFT: &str = "depth_shift";
 const SUM: &str = "depth_sum";
@@ -190,7 +192,10 @@ fn fold(
             })
             .collect(),
     })
-    .map_err(|_| Error::Shape("Kraft: depth fold definition failed"))
+    .map_err(|e| {
+        eprintln!("FOLD {name}: {e:?}");
+        Error::Shape("Kraft: depth fold definition failed")
+    })
 }
 
 fn depth_definitions(env: &mut Env) -> Result<(), Error> {
@@ -341,6 +346,16 @@ fn depth_definitions(env: &mut Env) -> Result<(), Error> {
     )?;
     fold(
         env,
+        COUNT,
+        DEPTHS,
+        &[],
+        &[
+            (NIL, &[], Expr::lit(0)),
+            (CONS, &["depth", "rest"], suc(symb(COUNT, vec![xs.clone()]))),
+        ],
+    )?;
+    fold(
+        env,
         WITNESS,
         DEPTH,
         &["cap"],
@@ -350,6 +365,21 @@ fn depth_definitions(env: &mut Env) -> Result<(), Error> {
                 DS,
                 &["previous"],
                 symb(WITNESS, vec![at(PARENT, &k), p.clone()]),
+            ),
+        ],
+    )?;
+    fold(
+        env,
+        WSLACK,
+        DEPTHS,
+        &["cap"],
+        &[
+            (NIL, &[], Expr::lit(0)),
+            (
+                CONS,
+                &["depth", "rest"],
+                symb(WITNESS, vec![k.clone(), d.clone()])
+                    + symb(WSLACK, vec![k.clone(), xs.clone()]),
             ),
         ],
     )?;
@@ -1691,6 +1721,106 @@ pub fn kraft_weight_at_least_one() -> Result<(Env, Thm), Error> {
     Ok((env, t))
 }
 
+fn count(xs: &Expr) -> Expr {
+    symb(COUNT, vec![xs.clone()])
+}
+
+fn weight_slack(cap: &Expr, xs: &Expr) -> Expr {
+    symb(WSLACK, vec![cap.clone(), xs.clone()])
+}
+
+fn count_le_sum_claim(cap: &Expr, xs: &Expr) -> Prop {
+    Prop::Le(count(xs), depth_sum(cap, xs), weight_slack(cap, xs))
+}
+
+/// `count xs <= sum cap xs`: every leaf weighs at least one, so the mass of
+/// the list is at least the number of leaves. The witness is the slack fold,
+/// which carries `weight - 1` for each leaf without ever subtracting.
+pub fn kraft_count_le_sum() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [cap, xs] = ["ccap", "cxs"].map(Expr::var);
+    let nil = symb(NIL, vec![]);
+    let d = Expr::var("cd");
+    let rest = Expr::var("crest");
+    let cons = |d: &Expr, xs: &Expr| symb(CONS, vec![d.clone(), xs.clone()]);
+    let one = Expr::lit(1);
+    let zero = Expr::lit(0);
+    let base = {
+        let lhs = count(&nil) + weight_slack(&cap, &nil);
+        let at_zero = convert(&env, &lhs, &(zero.clone() + zero.clone()))?;
+        let added = zero_add_ax(&zero)?;
+        let at_sum = convert(&env, &zero, &depth_sum(&cap, &nil))?;
+        let step = crate::peano::chain(&[at_zero, added, at_sum])?;
+        let proved = le_intro(
+            &count(&nil),
+            &depth_sum(&cap, &nil),
+            &weight_slack(&cap, &nil),
+            &step,
+        )?;
+        all_intro("ccap", &proved)?
+    };
+    let head = cons(&d, &rest);
+    let step = {
+        let smaller = assume(all("ccap", count_le_sum_claim(&cap, &rest)))?;
+        let c = count(&rest);
+        let k = weight_slack(&cap, &rest);
+        let s = depth_sum(&cap, &rest);
+        let kp = k.clone();
+        let sp = s.clone();
+        let w = symb(WITNESS, vec![cap.clone(), d.clone()]);
+        let weight_at = symb(WEIGHT, vec![cap.clone(), d.clone()]);
+        let at_cap = all_elim(&smaller, &cap)?;
+        let at_parent = at_cap.clone();
+        let least = kraft_weight_at_least_one()?.1;
+        let least = all_elim(&all_elim(&least, &d)?, &cap)?;
+        let _ = (&k, &s, &at_cap);
+        let c_one = crate::peano::chain(&[
+            add_congr(&refl(&c)?, &sym(&crate::kernel::succ_lit(0)?)?)?,
+            crate::peano::add_succ_at(&c, &zero)?,
+            succ_congr(&crate::peano::add_zero_at(&c)?)?,
+        ])?;
+        let inside = crate::peano::chain(&[
+            sym(&crate::peano::add_assoc_at(&c, &w, &kp)?)?,
+            add_congr(&crate::peano::add_comm_at(&c, &w)?, &refl(&kp)?)?,
+            crate::peano::add_assoc_at(&w, &c, &kp)?,
+        ])?;
+        let sum_cons = depth_sum(&cap, &head);
+        let slack_cons = weight_slack(&cap, &head);
+        let read_in = convert(
+            &env,
+            &(count(&head) + slack_cons.clone()),
+            &(suc(c.clone()) + (w.clone() + kp.clone())),
+        )?;
+        let chain = crate::peano::chain(&[
+            read_in,
+            add_congr(&sym(&c_one)?, &refl(&(w.clone() + kp.clone()))?)?,
+            add_congr(
+                &crate::peano::add_comm_at(&c, &one)?,
+                &refl(&(w.clone() + kp.clone()))?,
+            )?,
+            crate::peano::add_assoc_at(&one, &c, &(w.clone() + kp.clone()))?,
+            add_congr(&refl(&one)?, &inside)?,
+            sym(&crate::peano::add_assoc_at(
+                &one,
+                &w,
+                &(c.clone() + kp.clone()),
+            )?)?,
+            add_congr(&le_elim(&least)?, &le_elim(&at_parent)?)?,
+            convert(&env, &(weight_at + sp), &sum_cons)?,
+        ])?;
+        let proved = le_intro(&count(&head), &sum_cons, &slack_cons, &chain)?;
+        all_intro("ccap", &proved)?
+    };
+    let t = induction_on(
+        &env,
+        DEPTHS,
+        "cxs",
+        &all("ccap", count_le_sum_claim(&cap, &xs)),
+        &[(&[], &base), (&["cd", "crest"], &step)],
+    )?;
+    Ok((env, t))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -1903,6 +2033,12 @@ mod tests {
         let (_, t) = kraft_tree_bridge().expect("bridge builds");
         assert!(t.hyps().is_empty());
         println!("bridge kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn the_count_is_at_most_the_sum() {
+        let (_, t) = kraft_count_le_sum().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("count le sum kernel_steps={}", t.steps());
     }
     #[test]
     fn the_weight_is_at_least_one() {
