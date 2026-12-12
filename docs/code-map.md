@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 37 `mod`, 861 `use`, 862 path expressions written in the code. Glob imports in this tree: **103**, in **63** of the 550 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 42 `mod`, 861 `use`, 862 path expressions written in the code. Glob imports in this tree: **108**, in **68** of the 555 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -299,7 +299,7 @@ graph LR
 
 ### `lawha`
 
-52 modules.
+53 modules.
 
 ```mermaid
 graph LR
@@ -310,6 +310,7 @@ graph LR
   crate__demo(["demo"])
   crate__docx_view(["docx_view"])
   crate__draw_expand(["draw_expand"])
+  crate__draw_expand__tests(["draw_expand::tests"])
   crate__draw_export(["draw_export"])
   crate__fileicon(["fileicon"])
   crate__fileicon_data(["fileicon_data"])
@@ -550,7 +551,7 @@ graph LR
 
 ### `sigha-codecs`
 
-125 modules.
+126 modules.
 
 ```mermaid
 graph LR
@@ -624,6 +625,7 @@ graph LR
   crate__media__video__h264__cabac_init(["media::video::h264::cabac_init"])
   crate__media__video__h264__cabac_p(["media::video::h264::cabac_p"])
   crate__media__video__h264__cabac_res(["media::video::h264::cabac_res"])
+  crate__media__video__h264__cabac_res__tests(["media::video::h264::cabac_res::tests"])
   crate__media__video__h264__cavlc(["media::video::h264::cavlc"])
   crate__media__video__h264__cavlc_tables(["media::video::h264::cavlc_tables"])
   crate__media__video__h264__deblock(["media::video::h264::deblock"])
@@ -717,7 +719,7 @@ graph LR
 
 ### `sigha-formats`
 
-43 modules.
+44 modules.
 
 ```mermaid
 graph LR
@@ -735,6 +737,7 @@ graph LR
   crate__edit__model(["edit::model"])
   crate__elf(["elf"])
   crate__epub(["epub"])
+  crate__epub__tests(["epub::tests"])
   crate__html(["html"])
   crate__images(["images"])
   crate__link(["link"])
@@ -842,7 +845,7 @@ graph LR
 
 ### `sigha-net`
 
-29 modules.
+31 modules.
 
 ```mermaid
 graph LR
@@ -851,6 +854,7 @@ graph LR
   crate__crypto__aead(["crypto::aead"])
   crate__crypto__aes(["crypto::aes"])
   crate__crypto__bignum(["crypto::bignum"])
+  crate__crypto__bignum__tests(["crypto::bignum::tests"])
   crate__crypto__chacha(["crypto::chacha"])
   crate__crypto__curve25519(["crypto::curve25519"])
   crate__crypto__der(["crypto::der"])
@@ -860,6 +864,7 @@ graph LR
   crate__crypto__ecdsa(["crypto::ecdsa"])
   crate__crypto__gcm(["crypto::gcm"])
   crate__crypto__hkdf(["crypto::hkdf"])
+  crate__crypto__hkdf__tests(["crypto::hkdf::tests"])
   crate__crypto__hmac(["crypto::hmac"])
   crate__crypto__pem(["crypto::pem"])
   crate__crypto__poly1305(["crypto::poly1305"])
@@ -1020,7 +1025,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1434 |
+| EXTRACTED | 1439 |
 | INFERRED | 326 |
 | AMBIGUOUS | 0 |
 

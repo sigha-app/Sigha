@@ -16,7 +16,13 @@ use sigha_raster::draw::{round_rect_outline, Cmd, TexId};
 /// cannot: it is what says which face is in front where two of them reach the
 /// same pixel, and it is in the buffer rather than beside it because a device
 /// cannot read a host array.
-pub const VERTEX_BYTES: usize = 92;
+/// The floats one vertex is: position, texture coordinate, colour, the four edge
+/// equations of three, and the position again with the depth.
+const VERTEX_FLOATS: usize = 8 + 4 * 3 + 3;
+
+/// The bytes one vertex is, which is what `push_vertex` writes and what the
+/// buffer is walked in.
+pub const VERTEX_BYTES: usize = VERTEX_FLOATS * 4;
 const QUAD_INDICES: [u16; 6] = [0, 1, 2, 0, 2, 3];
 
 const MAX_VERTS_PER_CMD: usize = 600;
@@ -527,4 +533,28 @@ pub fn expand(cmds: &[Cmd], p: &ExpandParams) -> Expanded {
         }
     }
     Expanded { verts, indices, batches, spans, quads: cmds.len() as u32 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The stride is the bytes `push_vertex` writes: 8 floats of position, uv and
+    /// colour, 4 edges of 3, and 3 more for the position and the depth, at four
+    /// bytes a float. A change to the writer that does not come here fails.
+    #[test]
+    fn the_vertex_stride_is_the_bytes_the_writer_writes() {
+        let mut buf = Vec::new();
+        push_vertex(
+            &mut buf,
+            0.0,
+            [1.0, 2.0],
+            [3.0, 4.0],
+            [5.0, 6.0, 7.0, 8.0],
+            &[[0.0; 3]; 4],
+        );
+        assert_eq!(buf.len(), VERTEX_BYTES, "the writer and the stride agree");
+        assert_eq!(VERTEX_BYTES, 92, "the stride the buffer has always had");
+        assert_eq!(VERTEX_FLOATS * 4, VERTEX_BYTES, "and it is derived, not typed");
+    }
 }
