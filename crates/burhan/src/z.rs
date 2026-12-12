@@ -20,6 +20,7 @@ use crate::kernel::{
     Prop,
     Thm,
     add_congr,
+    and_intro,
     assume,
     imp_elim,
     imp_intro,
@@ -716,6 +717,34 @@ pub fn eisenstein_unit(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Result<Thm
     imp_intro(&hyp, &composed)
 }
 
+/// `N(a + b*w) = 1  |-  (the real part is 1) and (the w part is 0)`: the product
+/// with the conjugate is the integer `1` in both coordinates.
+///
+/// This is the unit theorem stated as a unit: the witness is the conjugate, and what
+/// is proved is that the product is one. The real coordinate comes from
+/// `eisenstein_unit`, which carries the norm's being one as its hypothesis, and the
+/// `w` coordinate from `eisenstein_norm_imag`, which needs nothing; the two are
+/// joined with `and_intro` under the same hypothesis, so the theorem's statement is
+/// one implication and not two.
+pub fn eisenstein_conjugate_is_one(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+) -> Result<Thm, Error> {
+    let (real_first, real_second, imag_first, imag_second) = conjugate_coordinates(a1, a2, b1, b2);
+    let (norm_first, norm_second) = norm_coordinates(a1, a2, b1, b2);
+    let (one, zero) = (Expr::lit(1), Expr::lit(0));
+    let hyp = Prop::ZEq(norm_first, norm_second, one.clone(), zero.clone());
+    let h = assume(hyp.clone())?;
+    let real = eisenstein_unit(a1, a2, b1, b2)?; // N = 1 -> the real part is 1
+    let real_at = imp_elim(&real, &h)?; // the real part is 1
+    let imag = eisenstein_norm_imag(a1, a2, b1, b2)?; // the w part is 0
+    let _ = (&real_first, &real_second, &imag_first, &imag_second);
+    let both = and_intro(&real_at, &imag)?;
+    imp_intro(&hyp, &both)
+}
+
 /// The theorems about integers, in the order a reader wants them.
 ///
 /// Every one of these takes a theorem and gives one back, so none of them has a
@@ -964,6 +993,10 @@ mod tests {
         assert!(unit.hyps().is_empty(), "the norm being one is discharged into the statement");
         println!("eisenstein_unit {}", crate::peano::show(unit.concl()));
         println!("eisenstein_unit kernel_steps={}", unit.steps());
+        let one = eisenstein_conjugate_is_one(&a1, &a2, &b1, &b2).expect("the unit builds");
+        assert!(one.hyps().is_empty(), "the norm being one is discharged into the statement");
+        println!("eisenstein_conjugate_is_one {}", crate::peano::show(one.concl()));
+        println!("eisenstein_conjugate_is_one kernel_steps={}", one.steps());
     }
 }
 
