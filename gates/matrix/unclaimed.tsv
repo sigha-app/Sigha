@@ -125,3 +125,4 @@ pua_policy_minimum	applied	pua_policy.rs
 subst_eq	rule	kernel.rs
 subst_eq_refuses_two_types	structural	kraft.rs
 subst_eq_refuses_capture	structural	kraft.rs
+le_add	pending	order.rs
