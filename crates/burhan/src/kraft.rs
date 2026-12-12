@@ -1821,6 +1821,25 @@ pub fn kraft_count_le_sum() -> Result<(Env, Thm), Error> {
     Ok((env, t))
 }
 
+/// `count (depths t) <= 2^cap t`: a finite full tree has at most `2^I` leaves,
+/// with `I` the number of its internal nodes. This is the intermediate form;
+/// the sharp one is at the tree's maximum length.
+pub fn kraft_leaves_le_two_to_the_cap() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let t = Expr::var("tree");
+    let cap = icap(&t);
+    let ds = depths(&t);
+    let finite = all_elim(&kraft_finite_tree()?.1, &t)?;
+    let den = all_elim(&kraft_denominator_is_two_to_the_cap()?.1, &t)?;
+    let bounded = crate::order::le_congr_right(&finite, &den)?;
+    let bridge = all_elim(&kraft_tree_bridge()?.1, &t)?;
+    let num_eq = and_elim_left(&bridge)?;
+    let counted = all_elim(&all_elim(&kraft_count_le_sum()?.1, &ds)?, &cap)?;
+    let at_num = crate::order::le_congr_right(&counted, &sym(&num_eq)?)?;
+    let chained = crate::order::le_trans(&at_num, &bounded)?;
+    Ok((env, all_intro("tree", &chained)?))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -2033,6 +2052,13 @@ mod tests {
         let (_, t) = kraft_tree_bridge().expect("bridge builds");
         assert!(t.hyps().is_empty());
         println!("bridge kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn leaves_are_at_most_two_to_the_cap() {
+        let (_, t) = kraft_leaves_le_two_to_the_cap().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("leaves le two to the cap kernel_steps={}", t.steps());
+        println!("statement {}", crate::peano::show(t.concl()));
     }
     #[test]
     fn the_count_is_at_most_the_sum() {
