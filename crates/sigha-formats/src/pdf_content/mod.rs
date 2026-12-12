@@ -12,4 +12,5 @@
 //! own, because the two token streams are not the same stream yet - that is the
 //! next slice, and it is where the two readers' disagreements are settled.
 
+pub mod lex;
 pub mod strings;
