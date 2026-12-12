@@ -340,11 +340,11 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// 318 files, counted at `d0f7db9` plus this patch, and a second count written
 /// against the same files independently agreed with it site for site.
 ///
-/// The registry (`crates/sigha-claims`, the `claim!` macro) is not in this tree
-/// yet, so every function here is silent by construction and the pin is the
-/// whole surface. That is what makes the number large and what makes it a
-/// starting line rather than a verdict: the first claim or marker written lowers
-/// it, and it may only go down from here.
+/// It was 4614 until `crates/sigha-formats` adopted the registry: six claims over
+/// five functions, four of them proven by a theorem in `crates/burhan` and one
+/// named as unknown with the reason. Three functions stopped being silent, and
+/// the pin came down with them, which is the ratchet doing its job rather than a
+/// relaxation of it.
 /// Measured on `649333b` after the tests no slice names left the tree: the patch
 /// was written on 11 December against a tree with 4658, and the removal took
 /// functions out of the input surface. The number is the count this tree prints,
@@ -352,7 +352,7 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// Measured on `3cbe2ef`: `sigha-inflate` and `sigha-kinds` left the workspace in
 /// #281, and their functions left the surface with them - 4727 on the tree the
 /// patch was written on, 4682 here. The number is the count this tree prints.
-pub(crate) const CLAIM_PIN: usize = 4614;
+pub(crate) const CLAIM_PIN: usize = 4611;
 
 /// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
 /// together with the packages that stream reported compiling. The second list is
