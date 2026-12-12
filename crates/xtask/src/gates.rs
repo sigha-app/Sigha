@@ -358,7 +358,14 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// name 5 surface functions, so the count fell from 4611 to 4606 without a new
 /// claim being written - which is the honest reading, and the summary prints the
 /// four numbers apart so nobody has to guess which one moved.
-pub(crate) const CLAIM_PIN: usize = 4599;
+/// And it now takes an edge row out of the silent set too, on the same reading: a
+/// function whose value cannot be a function of its arguments is a function somebody
+/// has said something about, and `gates/trust/edges.tsv` is where they said it. On
+/// this tree 65 rows name 68 surface functions, none of them already covered by a
+/// contract row, so the count fell from 4606 to 4538 with no new claim written. The
+/// summary prints the edge count apart from the contract count for the same reason it
+/// prints the three classes apart.
+pub(crate) const CLAIM_PIN: usize = 4538;
 
 /// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
 /// together with the packages that stream reported compiling. The second list is
