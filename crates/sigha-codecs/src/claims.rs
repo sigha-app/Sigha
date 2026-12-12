@@ -15,10 +15,10 @@
 //! row says what one guard carries. They are two sentences about one function,
 //! not two copies of one sentence.
 
-use sigha_claims::{claim, claims_list};
+use sigha_claims::{claim, claim_floor, claims_list};
 
 use crate::media::video::h264::cavlc::CAVLC_MAX_LEVEL_PREFIX;
-use crate::media::video::hevc::pps::{MAX_TILE_COLUMNS, MAX_TILE_ROWS};
+use crate::media::video::hevc::pps::MAX_TILE_ROWS;
 
 // A reference list length comes from a `num_ref_idx_active_minus1` field.
 //
@@ -68,6 +68,24 @@ claim!(
     fits: u8,
 );
 
+// The span a long level prefix states, which the level arithmetic subtracts from.
+//
+// unknown: the kernel has no subtraction, so it can prove that 4095 is the top of
+// twelve bits and it cannot state that `span - 4096` is what the guard leaves. The
+// step from the guard to the subtraction is read off the code and measured by the
+// test below; it becomes `described` with a row in `gates/growth/rows.tsv` when
+// that table lands, and this line is the debt.
+claim_floor!(
+    h264_cavlc_level_span_floor,
+    site: "crates/sigha-codecs/src/media/video/h264/cavlc.rs::level | if span < 4096 {",
+    claim: "a level prefix span the arithmetic subtracts from is at least 4096, one past what twelve bits carry, so `span - 4096` is a natural and the subtraction cannot borrow",
+    floor: 4096,
+    refused: 4095,
+    bits: 12,
+    fits: u16,
+    why: "`span < 4096` refuses every value a twelve-bit field carries, so what passes is at least one past that field's top",
+);
+
 // A coefficient level the transform carries.
 //
 // proven: cast_fits
@@ -86,4 +104,5 @@ claims_list!(
     hevc_tile_counts_fit_five_bits,
     h264_cavlc_level_prefix_fits_six_bits,
     h264_coeff_level_fits_sixteen_bits,
+    h264_cavlc_level_span_floor,
 );
