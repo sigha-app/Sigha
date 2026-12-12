@@ -33,7 +33,7 @@
 //! - **Numeral computation (1).** `eval_lit`, which computes a numeral sum or
 //!   product and refuses to overflow.
 //!
-//! 24 + 22 + 1 = 47. The `trusted_lists` tests at the bottom of this file pin the
+//! 24 + 23 + 1 = 48. The `trusted_lists` tests at the bottom of this file pin the
 //! three numbers, the total, and the names: they read this file's own source, so a
 //! `pub fn` that builds a theorem and is not in one of the three lists fails them,
 //! and a name in a list that has no `pub fn` fails them too. They are unit tests in
@@ -74,11 +74,25 @@ pub enum Expr {
     Sym(String, Vec<Expr>),
 }
 impl Expr {
-    pub fn var(n: &str) -> Expr { Expr::Var(n.to_string()) }
-    pub fn lit(n: u128) -> Expr { Expr::Lit(n) }
+    pub fn var(n: &str) -> Expr {
+        Expr::Var(n.to_string())
+    }
+    pub fn lit(n: u128) -> Expr {
+        Expr::Lit(n)
+    }
 }
-impl Add for Expr { type Output = Expr; fn add(self, o: Expr) -> Expr { Expr::Add(Box::new(self), Box::new(o)) } }
-impl Mul for Expr { type Output = Expr; fn mul(self, o: Expr) -> Expr { Expr::Mul(Box::new(self), Box::new(o)) } }
+impl Add for Expr {
+    type Output = Expr;
+    fn add(self, o: Expr) -> Expr {
+        Expr::Add(Box::new(self), Box::new(o))
+    }
+}
+impl Mul for Expr {
+    type Output = Expr;
+    fn mul(self, o: Expr) -> Expr {
+        Expr::Mul(Box::new(self), Box::new(o))
+    }
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Prop {
@@ -175,15 +189,23 @@ pub struct Thm {
     pub(crate) trace: Option<std::sync::Arc<crate::recorder::Step>>,
 }
 impl Thm {
-    pub fn hyps(&self) -> &[Prop] { &self.hyps }
-    pub fn concl(&self) -> &Prop { &self.concl }
+    pub fn hyps(&self) -> &[Prop] {
+        &self.hyps
+    }
+    pub fn concl(&self) -> &Prop {
+        &self.concl
+    }
     /// The rule applications that built this theorem, counted where they happen:
     /// a hypothesis is one, and every rule is one more than the premises it was
     /// given. A theorem that got cheaper to build says so here.
-    pub fn steps(&self) -> usize { self.steps }
+    pub fn steps(&self) -> usize {
+        self.steps
+    }
     /// The nodes in the conclusion, so a statement that grew is a number and not
     /// a diff nobody reads.
-    pub fn goal_size(&self) -> usize { prop_size(&self.concl) }
+    pub fn goal_size(&self) -> usize {
+        prop_size(&self.concl)
+    }
     /// The one line every proof test prints. `cargo xtask test-measurements`
     /// reads it and `gates/test-measurements.tsv` holds what it read.
     pub fn measure_line(&self) -> String {
@@ -280,7 +302,12 @@ fn conclude(premises: &[&Thm], discharged: &[Prop], concl: Prop) -> Result<Thm, 
     }
     check(&hyps, &concl)?;
     let steps = 1 + premises.iter().map(|t| t.steps).sum::<usize>();
-    Ok(Thm { hyps, concl, steps, trace: None })
+    Ok(Thm {
+        hyps,
+        concl,
+        steps,
+        trace: None,
+    })
 }
 
 /// `p |- p`: the one place a hypothesis enters a theorem.
@@ -293,10 +320,16 @@ fn hypothesis(p: Prop) -> Result<Thm, Error> {
         trace: None,
     })
 }
-fn b(e: &Expr) -> Box<Expr> { Box::new(e.clone()) }
+fn b(e: &Expr) -> Box<Expr> {
+    Box::new(e.clone())
+}
 
-pub fn assume(p: Prop) -> Result<Thm, Error> { hypothesis(p) }
-pub fn refl(e: &Expr) -> Result<Thm, Error> { conclude(&[], &[], Prop::Eq(e.clone(), e.clone())) }
+pub fn assume(p: Prop) -> Result<Thm, Error> {
+    hypothesis(p)
+}
+pub fn refl(e: &Expr) -> Result<Thm, Error> {
+    conclude(&[], &[], Prop::Eq(e.clone(), e.clone()))
+}
 pub fn sym(t: &Thm) -> Result<Thm, Error> {
     match &t.concl {
         Prop::Eq(a, c) => conclude(&[t], &[], Prop::Eq(c.clone(), a.clone())),
@@ -312,18 +345,28 @@ pub fn trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
         Prop::Eq(m, c) => (m, c),
         _ => return Err(Error::Shape("trans needs two equations")),
     };
-    if m1 != m2 { return Err(Error::Mismatch("trans: the middle terms differ")); }
+    if m1 != m2 {
+        return Err(Error::Mismatch("trans: the middle terms differ"));
+    }
     conclude(&[t1, t2], &[], Prop::Eq(a.clone(), c.clone()))
 }
 pub fn add_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     match (&t1.concl, &t2.concl) {
-        (Prop::Eq(a, b1), Prop::Eq(c, d)) => conclude(&[t1, t2], &[], Prop::Eq(Expr::Add(b(a), b(c)), Expr::Add(b(b1), b(d)))),
+        (Prop::Eq(a, b1), Prop::Eq(c, d)) => conclude(
+            &[t1, t2],
+            &[],
+            Prop::Eq(Expr::Add(b(a), b(c)), Expr::Add(b(b1), b(d))),
+        ),
         _ => Err(Error::Shape("add_congr needs two equations")),
     }
 }
 pub fn mul_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     match (&t1.concl, &t2.concl) {
-        (Prop::Eq(a, b1), Prop::Eq(c, d)) => conclude(&[t1, t2], &[], Prop::Eq(Expr::Mul(b(a), b(c)), Expr::Mul(b(b1), b(d)))),
+        (Prop::Eq(a, b1), Prop::Eq(c, d)) => conclude(
+            &[t1, t2],
+            &[],
+            Prop::Eq(Expr::Mul(b(a), b(c)), Expr::Mul(b(b1), b(d))),
+        ),
         _ => Err(Error::Shape("mul_congr needs two equations")),
     }
 }
@@ -357,11 +400,15 @@ pub fn divmod_intro(
 ) -> Result<Thm, Error> {
     let want = Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone());
     if *eq.concl() != want {
-        return Err(Error::Mismatch("divmod_intro: the equation is not a = q*k + r"));
+        return Err(Error::Mismatch(
+            "divmod_intro: the equation is not a = q*k + r",
+        ));
     }
     let want_lt = Prop::Eq(Expr::Succ(b(r)) + w.clone(), k.clone());
     if *lt.concl() != want_lt {
-        return Err(Error::Mismatch("divmod_intro: the remainder does not fit under the divisor"));
+        return Err(Error::Mismatch(
+            "divmod_intro: the remainder does not fit under the divisor",
+        ));
     }
     conclude(
         &[eq, lt],
@@ -375,7 +422,15 @@ pub fn divmod_intro(
 /// The three premises are the whole meaning: `c*k` covers `a`, it is within
 /// `e` of not doing so, and `e` is one less than the divisor. Nothing about
 /// `+`, `*` or `<=` is assumed beyond them.
-pub fn ceil_intro(a: &Expr, k: &Expr, c: &Expr, e: &Expr, up: &Thm, down: &Thm, ek: &Thm) -> Result<Thm, Error> {
+pub fn ceil_intro(
+    a: &Expr,
+    k: &Expr,
+    c: &Expr,
+    e: &Expr,
+    up: &Thm,
+    down: &Thm,
+    ek: &Thm,
+) -> Result<Thm, Error> {
     let ck = c.clone() * k.clone();
     let ae = a.clone() + e.clone();
     // Both sides of both inequalities are checked, and the witnesses are the
@@ -383,14 +438,24 @@ pub fn ceil_intro(a: &Expr, k: &Expr, c: &Expr, e: &Expr, up: &Thm, down: &Thm, 
     // stands behind, and `le_elim` would hand back the equation it makes up.
     let u = match up.concl() {
         Prop::Le(l, r, w) if l == a && r == &ck => w.clone(),
-        _ => return Err(Error::Mismatch("ceil_intro: the first premise is not a <= c*k")),
+        _ => {
+            return Err(Error::Mismatch(
+                "ceil_intro: the first premise is not a <= c*k",
+            ))
+        }
     };
     let d = match down.concl() {
         Prop::Le(l, r, w) if l == &ck && r == &ae => w.clone(),
-        _ => return Err(Error::Mismatch("ceil_intro: the second premise is not c*k <= a + e")),
+        _ => {
+            return Err(Error::Mismatch(
+                "ceil_intro: the second premise is not c*k <= a + e",
+            ))
+        }
     };
     if *ek.concl() != Prop::Eq(Expr::Succ(b(e)), k.clone()) {
-        return Err(Error::Mismatch("ceil_intro: e is not one less than the divisor"));
+        return Err(Error::Mismatch(
+            "ceil_intro: e is not one less than the divisor",
+        ));
     }
     conclude(
         &[up, down, ek],
@@ -402,7 +467,11 @@ pub fn ceil_intro(a: &Expr, k: &Expr, c: &Expr, e: &Expr, up: &Thm, down: &Thm, 
 /// `a <= c*k`: the multiple covers the dividend.
 pub fn ceil_up(t: &Thm) -> Result<Thm, Error> {
     match &t.concl {
-        Prop::Ceil(a, k, c, _, u, _) => conclude(&[t], &[], Prop::Le(a.clone(), c.clone() * k.clone(), u.clone())),
+        Prop::Ceil(a, k, c, _, u, _) => conclude(
+            &[t],
+            &[],
+            Prop::Le(a.clone(), c.clone() * k.clone(), u.clone()),
+        ),
         _ => Err(Error::Shape("ceil_up needs a ceiling")),
     }
 }
@@ -410,7 +479,11 @@ pub fn ceil_up(t: &Thm) -> Result<Thm, Error> {
 /// `c*k <= a + e`: the multiple is not one whole `k` too large.
 pub fn ceil_down(t: &Thm) -> Result<Thm, Error> {
     match &t.concl {
-        Prop::Ceil(a, k, c, e, _, d) => conclude(&[t], &[], Prop::Le(c.clone() * k.clone(), a.clone() + e.clone(), d.clone())),
+        Prop::Ceil(a, k, c, e, _, d) => conclude(
+            &[t],
+            &[],
+            Prop::Le(c.clone() * k.clone(), a.clone() + e.clone(), d.clone()),
+        ),
         _ => Err(Error::Shape("ceil_down needs a ceiling")),
     }
 }
@@ -418,9 +491,11 @@ pub fn ceil_down(t: &Thm) -> Result<Thm, Error> {
 /// `a = q*k + r` from a division with remainder.
 pub fn divmod_eq(t: &Thm) -> Result<Thm, Error> {
     match &t.concl {
-        Prop::DivMod(a, k, q, r, _) => {
-            conclude(&[t], &[], Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone()))
-        }
+        Prop::DivMod(a, k, q, r, _) => conclude(
+            &[t],
+            &[],
+            Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone()),
+        ),
         _ => Err(Error::Shape("divmod_eq needs a division with remainder")),
     }
 }
@@ -451,9 +526,11 @@ pub fn z_intro(a: &Expr, b: &Expr, c: &Expr, d: &Expr, proof: &Thm) -> Result<Th
 /// `ZEq(a, b, c, d)  |-  a + d = c + b`: the equation behind the integer equality.
 pub fn z_elim(t: &Thm) -> Result<Thm, Error> {
     match &t.concl {
-        Prop::ZEq(a, b, c, d) => {
-            conclude(&[t], &[], Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone()))
-        }
+        Prop::ZEq(a, b, c, d) => conclude(
+            &[t],
+            &[],
+            Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone()),
+        ),
         _ => Err(Error::Shape("z_elim needs an equality of two integers")),
     }
 }
@@ -499,12 +576,20 @@ pub fn imp_elim(t: &Thm, s: &Thm) -> Result<Thm, Error> {
 /// Either side states the disjunction, and neither has to say which side is
 /// true, because a disjunction does not say that.
 pub fn or_intro_left(t: &Thm, q: &Prop) -> Result<Thm, Error> {
-    conclude(&[t], &[], Prop::Or(Box::new(t.concl.clone()), Box::new(q.clone())))
+    conclude(
+        &[t],
+        &[],
+        Prop::Or(Box::new(t.concl.clone()), Box::new(q.clone())),
+    )
 }
 
 /// `q`  |-  `p or q`.
 pub fn or_intro_right(p: &Prop, t: &Thm) -> Result<Thm, Error> {
-    conclude(&[t], &[], Prop::Or(Box::new(p.clone()), Box::new(t.concl.clone())))
+    conclude(
+        &[t],
+        &[],
+        Prop::Or(Box::new(p.clone()), Box::new(t.concl.clone())),
+    )
 }
 
 /// `p or q`, `p -> r`, `q -> r`  |-  `r`: the case split.
@@ -521,11 +606,19 @@ pub fn or_elim(t: &Thm, left: &Thm, right: &Thm) -> Result<Thm, Error> {
     };
     let (left_from, left_to) = match &left.concl {
         Prop::Imp(a, c) => (a, c),
-        _ => return Err(Error::Shape("or_elim needs an implication on the left branch")),
+        _ => {
+            return Err(Error::Shape(
+                "or_elim needs an implication on the left branch",
+            ))
+        }
     };
     let (right_from, right_to) = match &right.concl {
         Prop::Imp(a, c) => (a, c),
-        _ => return Err(Error::Shape("or_elim needs an implication on the right branch")),
+        _ => {
+            return Err(Error::Shape(
+                "or_elim needs an implication on the right branch",
+            ))
+        }
     };
     if **left_from != **p {
         return Err(Error::Mismatch(
@@ -594,7 +687,7 @@ pub fn false_elim(t: &Thm, p: &Prop) -> Result<Thm, Error> {
 pub fn succ_ne_zero(t: &Thm) -> Result<Thm, Error> {
     match &t.concl {
         Prop::Eq(Expr::Succ(_), Expr::Lit(0)) => conclude(&[t], &[], Prop::False),
-        _ => Err(Error::Shape("succ_ne_zero needs S(a) = 0"))
+        _ => Err(Error::Shape("succ_ne_zero needs S(a) = 0")),
     }
 }
 
@@ -610,7 +703,11 @@ pub fn exists_intro(p: &Prop, name: &str, witness: &Expr, t: &Thm) -> Result<Thm
             "exists_intro: the premise is not the body at the witness",
         ));
     }
-    conclude(&[t], &[], Prop::Exists(name.to_string(), Box::new(p.clone())))
+    conclude(
+        &[t],
+        &[],
+        Prop::Exists(name.to_string(), Box::new(p.clone())),
+    )
 }
 
 /// `exists x. p` and a proof of `q` under `p[x := fresh]`  |-  `q`.
@@ -631,9 +728,16 @@ pub fn exists_elim(t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Error> {
         ));
     }
     if mentions(branch.concl(), fresh) {
-        return Err(Error::Mismatch("exists_elim: the fresh name occurs in the goal"));
+        return Err(Error::Mismatch(
+            "exists_elim: the fresh name occurs in the goal",
+        ));
     }
-    let rest: Vec<Prop> = branch.hyps().iter().filter(|h| **h != assumed).cloned().collect();
+    let rest: Vec<Prop> = branch
+        .hyps()
+        .iter()
+        .filter(|h| **h != assumed)
+        .cloned()
+        .collect();
     if rest.iter().any(|h| mentions(h, fresh)) {
         return Err(Error::Mismatch(
             "exists_elim: the fresh name occurs in another hypothesis",
@@ -662,8 +766,141 @@ pub fn lit_ne(t: &Thm) -> Result<Thm, Error> {
             }
             conclude(&[t], &[], Prop::False)
         }
-        _ => Err(Error::Shape("lit_ne needs an equation between two numerals")),
+        _ => Err(Error::Shape(
+            "lit_ne needs an equation between two numerals",
+        )),
     }
+}
+
+/// Which side of an equation a substitution rewrites.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Side {
+    Left,
+    Right,
+    Both,
+}
+
+/// Does the term name this variable anywhere?
+fn expr_mentions(e: &Expr, name: &str) -> bool {
+    match e {
+        Expr::Var(n) => n == name,
+        Expr::Lit(_) => false,
+        Expr::Succ(a) => expr_mentions(a, name),
+        Expr::Add(a, b) | Expr::Mul(a, b) => expr_mentions(a, name) || expr_mentions(b, name),
+        Expr::App(_, args) | Expr::Sym(_, args) => args.iter().any(|a| expr_mentions(a, name)),
+    }
+}
+
+/// The type a term belongs to, when the environment can tell.
+///
+/// `None` for a variable: the kernel has no typing context for the variables a
+/// proof introduces, so a variable's type is not known here and the check below
+/// says nothing about it.
+fn term_type(env: &crate::data::Env, e: &Expr) -> Option<String> {
+    match e {
+        Expr::Lit(_) => Some("Nat".to_string()),
+        Expr::Succ(a) => term_type(env, a),
+        Expr::Add(a, b) | Expr::Mul(a, b) => match (term_type(env, a), term_type(env, b)) {
+            (Some(x), Some(y)) if x == y => Some(x),
+            _ => None,
+        },
+        Expr::Sym(name, _) => {
+            if env.ctor_arity(name).is_some() {
+                env.signatures()
+                    .iter()
+                    .find(|s| s.ctor(name).is_some())
+                    .map(|s| s.name.clone())
+            } else {
+                env.function(name).map(|f| f.ind.clone())
+            }
+        }
+        Expr::Var(_) | Expr::App(_, _) => None,
+    }
+}
+
+/// `Eq(a, b)` and `P`  |-  `P` with `a` replaced by `b`.
+///
+/// This is the rule that makes equality usable: `refl`, `sym` and `trans` build
+/// equations but none of them consumes one inside another claim. The guards are
+/// that the two terms are of the same type when the environment can type them,
+/// that a binder never captures the substituted term, and that the conclusion is
+/// a well-formed proposition here.
+pub fn subst_eq(env: &crate::data::Env, eq: &Thm, p: &Thm, side: Side) -> Result<Thm, Error> {
+    let (a, b) = match eq.concl() {
+        Prop::Eq(a, b) => (a.clone(), b.clone()),
+        _ => return Err(Error::Shape("subst_eq needs an equation")),
+    };
+    if let (Some(x), Some(y)) = (term_type(env, &a), term_type(env, &b)) {
+        if x != y {
+            return Err(Error::Mismatch(
+                "subst_eq: the two terms are of different types, so one does not stand for the other",
+            ));
+        }
+    }
+    let concl = match (side, p.concl()) {
+        (Side::Both, q) => subst_in_prop(q, &a, &b)?,
+        (Side::Left, Prop::Eq(l, r)) => Prop::Eq(rewrite(l, &a, &b), r.clone()),
+        (Side::Right, Prop::Eq(l, r)) => Prop::Eq(l.clone(), rewrite(r, &a, &b)),
+        _ => {
+            return Err(Error::Shape(
+                "subst_eq: a side needs an equation to rewrite",
+            ))
+        }
+    };
+    env.check_prop(&concl)?;
+    conclude(&[eq, p], &[], concl)
+}
+
+/// Replace every free occurrence of `from` by `to` in a proposition.
+fn subst_in_prop(p: &Prop, from: &Expr, to: &Expr) -> Result<Prop, Error> {
+    let rw = |e: &Expr| rewrite(e, from, to);
+    Ok(match p {
+        Prop::Eq(a, b) => Prop::Eq(rw(a), rw(b)),
+        Prop::Le(a, b, k) => Prop::Le(rw(a), rw(b), rw(k)),
+        Prop::DivMod(a, k, q, r, w) => Prop::DivMod(rw(a), rw(k), rw(q), rw(r), rw(w)),
+        Prop::Ceil(a, k, c, e, u, d) => Prop::Ceil(rw(a), rw(k), rw(c), rw(e), rw(u), rw(d)),
+        Prop::ZEq(a, b, c, d) => Prop::ZEq(rw(a), rw(b), rw(c), rw(d)),
+        Prop::Pow(a, b, c) => Prop::Pow(rw(a), rw(b), rw(c)),
+        Prop::Imp(x, y) => Prop::Imp(
+            Box::new(subst_in_prop(x, from, to)?),
+            Box::new(subst_in_prop(y, from, to)?),
+        ),
+        Prop::Or(x, y) => Prop::Or(
+            Box::new(subst_in_prop(x, from, to)?),
+            Box::new(subst_in_prop(y, from, to)?),
+        ),
+        Prop::And(x, y) => Prop::And(
+            Box::new(subst_in_prop(x, from, to)?),
+            Box::new(subst_in_prop(y, from, to)?),
+        ),
+        Prop::False => Prop::False,
+        Prop::All(name, body) => {
+            bound_ok(name, from, to)?;
+            Prop::All(name.clone(), Box::new(subst_in_prop(body, from, to)?))
+        }
+        Prop::Exists(name, body) => {
+            bound_ok(name, from, to)?;
+            Prop::Exists(name.clone(), Box::new(subst_in_prop(body, from, to)?))
+        }
+    })
+}
+
+/// A binder may not capture the term being put under it, and a bound name is not
+/// a free occurrence of the term being replaced.
+fn bound_ok(binder: &str, from: &Expr, to: &Expr) -> Result<(), Error> {
+    if expr_mentions(to, binder) {
+        return Err(Error::Shape(
+            "subst_eq: the substituted term would be captured by a binder, and this rule refuses rather than renames",
+        ));
+    }
+    if let Expr::Var(n) = from {
+        if n == binder {
+            return Err(Error::Shape(
+                "subst_eq: the replaced name is bound here, so this occurrence is not free",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// `Pow(a, 0, 1)`.
@@ -716,11 +953,7 @@ pub fn pow_succ_inv(p: &Thm) -> Result<Thm, Error> {
                     Box::new(Prop::Pow(a.clone(), (**inner).clone(), d.clone())),
                     Box::new(Prop::Eq(d.clone() * a.clone(), c.clone())),
                 );
-                conclude(
-                    &[p],
-                    &[],
-                    Prop::Exists("__d".to_string(), Box::new(body)),
-                )
+                conclude(&[p], &[], Prop::Exists("__d".to_string(), Box::new(body)))
             }
             _ => Err(Error::Shape("pow_succ_inv needs an exponent of S(b)")),
         },
@@ -753,7 +986,11 @@ pub fn pow_congr(eq: &Thm, p: &Thm) -> Result<Thm, Error> {
         Prop::Pow(a, b, c) => (a, b, c),
         _ => return Err(Error::Shape("pow_congr needs a power")),
     };
-    let (na, nb, nc) = (rewrite(a, from, to), rewrite(b, from, to), rewrite(c, from, to));
+    let (na, nb, nc) = (
+        rewrite(a, from, to),
+        rewrite(b, from, to),
+        rewrite(c, from, to),
+    );
     if na == *a && nb == *b && nc == *c {
         return Err(Error::Mismatch(
             "pow_congr: the equation's left side does not occur in the power",
@@ -784,12 +1021,21 @@ fn rewrite(e: &Expr, from: &Expr, to: &Expr) -> Expr {
 }
 
 #[derive(Clone, Copy)]
-pub enum Op { Add, Mul }
+pub enum Op {
+    Add,
+    Mul,
+}
 /// Numeral computation: Lit(a) op Lit(c) = Lit(r), r computed here with checked arithmetic.
 pub fn eval_lit(op: Op, a: u128, c: u128) -> Result<Thm, Error> {
-    let r = match op { Op::Add => a.checked_add(c), Op::Mul => a.checked_mul(c) }
-        .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
-    let lhs = match op { Op::Add => Expr::Lit(a) + Expr::Lit(c), Op::Mul => Expr::Lit(a) * Expr::Lit(c) };
+    let r = match op {
+        Op::Add => a.checked_add(c),
+        Op::Mul => a.checked_mul(c),
+    }
+    .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+    let lhs = match op {
+        Op::Add => Expr::Lit(a) + Expr::Lit(c),
+        Op::Mul => Expr::Lit(a) * Expr::Lit(c),
+    };
     conclude(&[], &[], Prop::Eq(lhs, Expr::Lit(r)))
 }
 /// `0 * n = 0`.
@@ -799,7 +1045,14 @@ pub fn zero_mul_ax(n: &Expr) -> Result<Thm, Error> {
 
 /// `S(m) * n = n + m * n`.
 pub fn succ_mul_ax(m: &Expr, n: &Expr) -> Result<Thm, Error> {
-    conclude(&[], &[], Prop::Eq(Expr::Succ(b(m)) * n.clone(), n.clone() + (m.clone() * n.clone())))
+    conclude(
+        &[],
+        &[],
+        Prop::Eq(
+            Expr::Succ(b(m)) * n.clone(),
+            n.clone() + (m.clone() * n.clone()),
+        ),
+    )
 }
 
 // --- Peano rules -----------------------------------------------------------
@@ -837,8 +1090,14 @@ pub fn succ_inj(t: &Thm) -> Result<Thm, Error> {
 /// `S(Lit n) = Lit (n + 1)`: the numeral reading of a successor.
 pub fn succ_lit(n: u128) -> Result<Thm, Error> {
     sigha_base::law!(limits, unclassified);
-    let next = n.checked_add(1).ok_or(Error::Numeral("successor of u128::MAX, refused"))?;
-    conclude(&[], &[], Prop::Eq(Expr::Succ(b(&Expr::Lit(n))), Expr::Lit(next)))
+    let next = n
+        .checked_add(1)
+        .ok_or(Error::Numeral("successor of u128::MAX, refused"))?;
+    conclude(
+        &[],
+        &[],
+        Prop::Eq(Expr::Succ(b(&Expr::Lit(n))), Expr::Lit(next)),
+    )
 }
 
 /// `0 + n = n`.
@@ -848,7 +1107,14 @@ pub fn zero_add_ax(n: &Expr) -> Result<Thm, Error> {
 
 /// `S(m) + n = S(m + n)`.
 pub fn succ_add_ax(m: &Expr, n: &Expr) -> Result<Thm, Error> {
-    conclude(&[], &[], Prop::Eq(Expr::Succ(b(m)) + n.clone(), Expr::Succ(b(&(m.clone() + n.clone())))))
+    conclude(
+        &[],
+        &[],
+        Prop::Eq(
+            Expr::Succ(b(m)) + n.clone(),
+            Expr::Succ(b(&(m.clone() + n.clone()))),
+        ),
+    )
 }
 
 // --- Quantifiers -----------------------------------------------------------
@@ -921,14 +1187,8 @@ pub(crate) fn subst_expr_all(e: &Expr, pairs: &[(&str, &Expr)]) -> Expr {
         },
         Expr::Lit(_) => e.clone(),
         Expr::Succ(a) => Expr::Succ(b(&subst_expr_all(a, pairs))),
-        Expr::Add(a, c) => Expr::Add(
-            b(&subst_expr_all(a, pairs)),
-            b(&subst_expr_all(c, pairs)),
-        ),
-        Expr::Mul(a, c) => Expr::Mul(
-            b(&subst_expr_all(a, pairs)),
-            b(&subst_expr_all(c, pairs)),
-        ),
+        Expr::Add(a, c) => Expr::Add(b(&subst_expr_all(a, pairs)), b(&subst_expr_all(c, pairs))),
+        Expr::Mul(a, c) => Expr::Mul(b(&subst_expr_all(a, pairs)), b(&subst_expr_all(c, pairs))),
         Expr::App(f, args) => Expr::App(
             f.clone(),
             args.iter().map(|a| subst_expr_all(a, pairs)).collect(),
@@ -945,7 +1205,10 @@ pub(crate) fn subst_expr_all(e: &Expr, pairs: &[(&str, &Expr)]) -> Expr {
 /// is an error the caller sees.
 pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
     match p {
-        Prop::Eq(a, c) => Ok(Prop::Eq(subst_expr(a, name, with), subst_expr(c, name, with))),
+        Prop::Eq(a, c) => Ok(Prop::Eq(
+            subst_expr(a, name, with),
+            subst_expr(c, name, with),
+        )),
         Prop::Le(a, c, k) => Ok(Prop::Le(
             subst_expr(a, name, with),
             subst_expr(c, name, with),
@@ -987,19 +1250,27 @@ pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
         Prop::False => Ok(Prop::False),
         Prop::All(x, body) => {
             if x == name {
-                return Err(Error::Shape("subst: the binder shadows the variable being replaced"));
+                return Err(Error::Shape(
+                    "subst: the binder shadows the variable being replaced",
+                ));
             }
             if mentions_expr(with, x) {
-                return Err(Error::Shape("subst: the term would be captured by a binder"));
+                return Err(Error::Shape(
+                    "subst: the term would be captured by a binder",
+                ));
             }
             Ok(Prop::All(x.clone(), Box::new(subst(body, name, with)?)))
         }
         Prop::Exists(x, body) => {
             if x == name {
-                return Err(Error::Shape("subst: the binder shadows the variable being replaced"));
+                return Err(Error::Shape(
+                    "subst: the binder shadows the variable being replaced",
+                ));
             }
             if mentions_expr(with, x) {
-                return Err(Error::Shape("subst: the term would be captured by a binder"));
+                return Err(Error::Shape(
+                    "subst: the term would be captured by a binder",
+                ));
             }
             Ok(Prop::Exists(x.clone(), Box::new(subst(body, name, with)?)))
         }
@@ -1015,16 +1286,24 @@ pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
 pub fn all_elim(t: &Thm, s: &Expr) -> Result<Thm, Error> {
     match &t.concl {
         Prop::All(x, body) => conclude(&[t], &[], subst(body, x, s)?),
-        _ => Err(Error::Shape("all_elim needs a universally quantified theorem")),
+        _ => Err(Error::Shape(
+            "all_elim needs a universally quantified theorem",
+        )),
     }
 }
 
 /// `|- All(x, p)` from `|- p`, provided `x` is free in no hypothesis.
 pub fn all_intro(name: &str, t: &Thm) -> Result<Thm, Error> {
     if t.hyps.iter().any(|h| mentions(h, name)) {
-        return Err(Error::Shape("all_intro: the variable is free in a hypothesis"));
+        return Err(Error::Shape(
+            "all_intro: the variable is free in a hypothesis",
+        ));
     }
-    conclude(&[t], &[], Prop::All(name.to_string(), Box::new(t.concl.clone())))
+    conclude(
+        &[t],
+        &[],
+        Prop::All(name.to_string(), Box::new(t.concl.clone())),
+    )
 }
 
 // --- Induction -------------------------------------------------------------
@@ -1068,16 +1347,22 @@ pub fn induction(var: &str, p: &Prop, base: &Thm, step: &Thm) -> Result<Thm, Err
     }
     let at_succ = subst(p, var, &Expr::Succ(b(&Expr::var(var))))?;
     if step.concl != at_succ {
-        return Err(Error::Mismatch("induction: the step is not p at the successor"));
+        return Err(Error::Mismatch(
+            "induction: the step is not p at the successor",
+        ));
     }
     if !step.hyps.contains(p) {
         return Err(Error::Shape("induction: the step does not assume p"));
     }
     if base.hyps.iter().any(|h| mentions(h, var)) {
-        return Err(Error::Shape("induction: the base depends on the induction variable"));
+        return Err(Error::Shape(
+            "induction: the base depends on the induction variable",
+        ));
     }
     if step.hyps.iter().any(|h| h != p && mentions(h, var)) {
-        return Err(Error::Shape("induction: the step depends on the induction variable"));
+        return Err(Error::Shape(
+            "induction: the step depends on the induction variable",
+        ));
     }
     conclude(
         &[base, step],
@@ -1262,6 +1547,7 @@ mod trusted_lists {
         "trans",
         "add_congr",
         "mul_congr",
+        "subst_eq",
         "all_elim",
         "all_intro",
         "induction",
@@ -1379,12 +1665,12 @@ mod trusted_lists {
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
         assert_eq!(ARITHMETIC.len(), 24, "the arithmetic axioms are 24");
-        assert_eq!(LOGIC.len(), 22, "the logic rules are 22");
+        assert_eq!(LOGIC.len(), 23, "the logic rules are 23");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            47,
-            "24 + 22 + 1 = 47"
+            48,
+            "24 + 23 + 1 = 48"
         );
     }
 
@@ -1450,7 +1736,10 @@ mod trusted_lists {
         let fns = public_fns();
         let declared = declared();
         let not_rules: Vec<&str> = NOT_RULES.iter().map(|(name, _)| *name).collect();
-        let rules = fns.iter().filter(|f| declared.contains(&f.name.as_str())).count();
+        let rules = fns
+            .iter()
+            .filter(|f| declared.contains(&f.name.as_str()))
+            .count();
         let helpers = fns
             .iter()
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && !f.restricted)
@@ -1460,10 +1749,16 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 58, "public functions in kernel.rs");
-        assert_eq!(rules, 47, "of them are the rules");
-        assert_eq!(helpers, 2, "free functions that build nothing: mentions and subst");
-        assert_eq!(crate_only, 2, "the `pub(crate)` helpers: subst_expr and subst_expr_all");
+        assert_eq!(fns.len(), 59, "public functions in kernel.rs");
+        assert_eq!(rules, 48, "of them are the rules");
+        assert_eq!(
+            helpers, 2,
+            "free functions that build nothing: mentions and subst"
+        );
+        assert_eq!(
+            crate_only, 2,
+            "the `pub(crate)` helpers: subst_expr and subst_expr_all"
+        );
         assert_eq!(methods, 7, "methods on `Expr` and `Thm`");
         assert_eq!(rules + helpers + crate_only + methods, fns.len());
         assert!(
