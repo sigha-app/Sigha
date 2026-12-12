@@ -213,6 +213,10 @@ fn format_12(font: &[u8], off: usize, glyphs: u32, out: &mut HashMap<u32, u32>) 
 }
 
 #[cfg(test)]
+// A builder for a hand-made font fixture: every offset below is fixed by the
+// format, and a slice out of range here is the fixture being wrong, which a
+// panic says loudly and a silent `None` would not. Test code only.
+#[allow(clippy::indexing_slicing, clippy::expect_used)]
 mod tests {
     use super::gid_to_unicode;
 
