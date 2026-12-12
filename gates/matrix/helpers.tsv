@@ -12,7 +12,7 @@
 # function changed is a failure that names the function and the cells that lean on
 # it; a function with no row is a failure too, because a function nobody
 # fingerprinted can change and nothing is asked about it.
-contracts	contracts.rs	eaac5a0ffdad78e3
+contracts	contracts.rs	459299b2f9357e9b
 derived	zorder.rs	572a99eec9d569f8
 mask_is_the_fields_top	bits.rs	d06eb3daf007e164
 prove_binary_xml_attribute_count_is_exact	machine.rs	8fc33aec04a8f053
