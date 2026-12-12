@@ -251,3 +251,4 @@ ctor	artifact.rs	0950e05c0f17b01a
 step	artifact.rs	07296f2baa2bd96f
 text	artifact.rs	00f193528d6b9de0
 artifact	prove.rs	cbc256ab9883694e
+find	counterexample.rs	e1ba5614079eaf16
