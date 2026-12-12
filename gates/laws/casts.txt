@@ -1239,8 +1239,6 @@ src/pdf_text.rs::pages | out.push(Page { number: page.index as u32 + 1, width, h
 src/pdf_text.rs::parse_cid_widths | out.insert(c as u32, w);	legacy: not examined
 src/pdf_text.rs::parse_cid_widths | out.insert(first as u32 + k as u32, v);	legacy: not examined
 src/pdf_text.rs::parse_to_unicode | let c = char::from_u32(first as u32 + k as u32).unwrap_or(first);	legacy: not examined
-src/pdf_text.rs::read_hex_string | let hi = (digits[k] as char).to_digit(16).unwrap_or(0) as u8;	legacy: not examined
-src/pdf_text.rs::read_hex_string | let lo = (digits[k + 1] as char).to_digit(16).unwrap_or(0) as u8;	legacy: not examined
 src/pdf_text.rs::read_hex_string_at | let hi = digits[k].to_digit(16).unwrap_or(0) as u8;	legacy: not examined
 src/pdf_text.rs::read_hex_string_at | let lo = digits[k + 1].to_digit(16).unwrap_or(0) as u8;	legacy: not examined
 src/pdf_text.rs::run_content | gs.render = *v as i32;	legacy: not examined

@@ -2,6 +2,7 @@ use crate::script;
 use crate::util::Res;
 use crate::pdf_access::{self as acc, Oid};
 use sigha_formats::pdf::{Dict, Obj, Page as RawPage, Pdf};
+use sigha_formats::pdf_content::strings;
 use std::collections::HashMap;
 
 use crate::text::glyph_data;
@@ -43,7 +44,7 @@ fn tokenize_at(data: &[u8], depth: usize) -> Result<Vec<Tok>, sigha_formats::Err
             }
             b' ' | b'\n' | b'\r' | b'\t' | 0x0c | 0x00 => i += 1,
             b'(' => {
-                let (s, ni) = read_literal_string(data, i);
+                let (s, ni) = strings::literal(data, i);
                 out.push(Tok::Str(s));
                 i = ni;
             }
@@ -64,7 +65,7 @@ fn tokenize_at(data: &[u8], depth: usize) -> Result<Vec<Tok>, sigha_formats::Err
                         }
                     }
                 } else {
-                    let (s, ni) = read_hex_string(data, i);
+                    let (s, ni) = strings::hex(data, i);
                     out.push(Tok::Str(s));
                     i = ni;
                 }
@@ -116,93 +117,7 @@ fn is_delim(b: u8) -> bool {
     )
 }
 
-fn read_literal_string(data: &[u8], start: usize) -> (Vec<u8>, usize) {
-    let mut out = Vec::new();
-    let mut i = start + 1;
-    let n = data.len();
-    let mut depth = 1;
-    while i < n {
-        let c = data[i];
-        match c {
-            b'\\' => {
-                i += 1;
-                if i >= n {
-                    break;
-                }
-                match data[i] {
-                    b'n' => out.push(b'\n'),
-                    b'r' => out.push(b'\r'),
-                    b't' => out.push(b'\t'),
-                    b'b' => out.push(8),
-                    b'f' => out.push(12),
-                    b'(' => out.push(b'('),
-                    b')' => out.push(b')'),
-                    b'\\' => out.push(b'\\'),
-                    b'\n' => {}
-                    b'\r' => {}
-                    d if d.is_ascii_digit() => {
-                        let mut v = 0u32;
-                        let mut k = 0;
-                        while k < 3 && i < n && data[i].is_ascii_digit() {
-                            v = v * 8 + (data[i] - b'0') as u32;
-                            i += 1;
-                            k += 1;
-                        }
-                        out.push((v & 0xff) as u8);
-                        continue;
-                    }
-                    other => out.push(other),
-                }
-                i += 1;
-            }
-            b'(' => {
-                depth += 1;
-                out.push(c);
-                i += 1;
-            }
-            b')' => {
-                depth -= 1;
-                if depth == 0 {
-                    i += 1;
-                    break;
-                }
-                out.push(c);
-                i += 1;
-            }
-            _ => {
-                out.push(c);
-                i += 1;
-            }
-        }
-    }
-    (out, i)
-}
 
-fn read_hex_string(data: &[u8], start: usize) -> (Vec<u8>, usize) {
-    let mut i = start + 1;
-    let n = data.len();
-    let mut digits = Vec::new();
-    while i < n && data[i] != b'>' {
-        let c = data[i];
-        if c.is_ascii_hexdigit() {
-            digits.push(c);
-        }
-        i += 1;
-    }
-    i = (i + 1).min(n);
-    if digits.len() % 2 == 1 {
-        digits.push(b'0');
-    }
-    let mut out = Vec::new();
-    let mut k = 0;
-    while k + 1 < digits.len() {
-        let hi = (digits[k] as char).to_digit(16).unwrap_or(0) as u8;
-        let lo = (digits[k + 1] as char).to_digit(16).unwrap_or(0) as u8;
-        out.push(hi * 16 + lo);
-        k += 2;
-    }
-    (out, i)
-}
 
 fn read_array(
     data: &[u8],
@@ -224,7 +139,7 @@ fn read_array(
                 }
             }
             b'(' => {
-                let (_s, ni) = read_literal_string(data, i);
+                let (_s, ni) = strings::literal(data, i);
                 i = ni;
                 continue;
             }
@@ -247,7 +162,7 @@ fn read_array(
                     i = j;
                     continue;
                 }
-                let (_s, ni) = read_hex_string(data, i);
+                let (_s, ni) = strings::hex(data, i);
                 i = ni;
                 continue;
             }

@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 42 `mod`, 861 `use`, 862 path expressions written in the code. Glob imports in this tree: **108**, in **68** of the 555 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 44 `mod`, 863 `use`, 862 path expressions written in the code. Glob imports in this tree: **108**, in **68** of the 557 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -719,7 +719,7 @@ graph LR
 
 ### `sigha-formats`
 
-44 modules.
+46 modules.
 
 ```mermaid
 graph LR
@@ -746,6 +746,8 @@ graph LR
   crate__pdf(["pdf"])
   crate__pdf__tests(["pdf::tests"])
   crate__pdf_cff(["pdf_cff"])
+  crate__pdf_content(["pdf_content"])
+  crate__pdf_content__strings(["pdf_content::strings"])
   crate__pdf_crypt(["pdf_crypt"])
   crate__pdf_crypt__aes(["pdf_crypt::aes"])
   crate__pdf_crypt__rc4(["pdf_crypt::rc4"])
@@ -1025,8 +1027,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1439 |
-| INFERRED | 326 |
+| EXTRACTED | 1442 |
+| INFERRED | 327 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed

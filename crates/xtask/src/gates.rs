@@ -358,7 +358,7 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// name 5 surface functions, so the count fell from 4611 to 4606 without a new
 /// claim being written - which is the honest reading, and the summary prints the
 /// four numbers apart so nobody has to guess which one moved.
-pub(crate) const CLAIM_PIN: usize = 4606;
+pub(crate) const CLAIM_PIN: usize = 4601;
 
 /// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
 /// together with the packages that stream reported compiling. The second list is
