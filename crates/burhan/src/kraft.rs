@@ -2243,9 +2243,570 @@ pub fn kraft_finite_tree() -> Result<(Env, Thm), Error> {
     Ok((env, all_intro("tree", &bound)?))
 }
 
+// ---------------------------------------------------------------------------
+// The sharp bound: at most `2^L` leaves when the deepest one is at depth `L`.
+//
+// `kraft_leaves_le_two_to_the_cap` counts the splits, and a tree with `I` splits
+// has at most `2^I` leaves. The sharp bound counts the deepest leaf instead, and
+// `kraft_max_depth` is the fold that finds it. Two facts carry it, and the
+// induction step needs no multiplication lemma:
+//
+//   `kraft_two_pow_grows` writes the gap between a power and a larger one as a
+//   fold on the depth the exponent adds to, so `2^d + grow(d, j) = 2^(d + j)`
+//   follows the same recursion `depth_add` does.
+//
+//   `kraft_max_depth_adds` says the larger of two depths is the smaller plus the
+//   difference, at the level of the measure. A fold cannot compare two
+//   arguments, so the fact is an equation: it is what puts both children of a
+//   split inside the parent's depth without deciding which of them is larger.
+
+const GROW: &str = "depth_two_pow_grow";
+const GAP: &str = "kraft_leaf_gap";
+
+fn grow(d: &Expr, j: &Expr) -> Expr {
+    symb(GROW, vec![j.clone(), d.clone()])
+}
+fn gap(t: &Expr) -> Expr {
+    at(GAP, t)
+}
+fn dsub(a: &Expr, b: &Expr) -> Expr {
+    symb(DSUB, vec![a.clone(), b.clone()])
+}
+fn deepest(t: &Expr) -> Expr {
+    at(MD, t)
+}
+fn measured(t: &Expr) -> Expr {
+    at(MEASURE, t)
+}
+fn pow_of(d: &Expr) -> Expr {
+    at(TWO_POW, d)
+}
+
+/// `a = b`  |-  `t = t[a := b]`, for a term `t` that contains `a`.
+fn at_eq(env: &Env, t: &Expr, a: &Expr, b: &Expr, eq: &Thm) -> Result<Thm, Error> {
+    let start = refl(t)?;
+    sym(&subst_eq(env, eq, &start, Side::Left)?)
+}
+
+/// An equation between two sums, closed by the prover's normal form and read at
+/// the terms a proof has in hand.
+fn proved_at(goal: Prop, values: &[&Expr]) -> Result<Thm, Error> {
+    let mut proof = prove::prove(&goal, prove::Limits::default())?
+        .ok_or(Error::Mismatch("Kraft: the rearrangement was not proved"))?
+        .theorem;
+    for e in values {
+        proof = all_elim(&proof, e)?;
+    }
+    Ok(proof)
+}
+
+/// `(x + x) + (y + y) = (x + y) + (x + y)`.
+fn regroup_doubles(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+    let [a, b] = ["ra", "rb"].map(Expr::var);
+    let lhs = (a.clone() + a.clone()) + (b.clone() + b.clone());
+    let rhs = (a.clone() + b.clone()) + (a + b);
+    let goal = Prop::All(
+        "ra".into(),
+        Box::new(Prop::All("rb".into(), Box::new(Prop::Eq(lhs, rhs)))),
+    );
+    proved_at(goal, &[x, y])
+}
+
+/// `(a + b) + ((c + d) + (e + f)) = (a + (c + d)) + (b + (e + f))`.
+fn regroup_split(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    e: &Expr,
+    f: &Expr,
+) -> Result<Thm, Error> {
+    let [p, q, r, s, t, u] = ["sa", "sb", "sc", "sd", "se", "sf"].map(Expr::var);
+    let lhs = (p.clone() + q.clone()) + ((r.clone() + s.clone()) + (t.clone() + u.clone()));
+    let rhs = (p.clone() + (r.clone() + s.clone())) + (q + (t + u));
+    let goal = ["sa", "sb", "sc", "sd", "se", "sf"]
+        .into_iter()
+        .rev()
+        .fold(Prop::Eq(lhs, rhs), |acc, name| {
+            Prop::All(name.into(), Box::new(acc))
+        });
+    proved_at(goal, &[a, b, c, d, e, f])
+}
+
+/// `2 * k = k + k`: the numeral's own product, unfolded once.
+fn two_as_sum(k: &Expr) -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    crate::peano::chain(&[
+        mul_congr(&sym(&succ_lit(1)?)?, &refl(k)?)?,
+        succ_mul_ax(&one, k)?,
+        add_congr(&refl(k)?, &crate::peano::mul_comm_at(&one, k)?)?,
+        add_congr(&refl(k)?, &crate::divmod::mul_one(k)?)?,
+    ])
+}
+
+/// The two folds the sharp bound adds. They are not part of
+/// `kraft_environment`: that environment's fingerprint is a recorded
+/// measurement, and a fold added to it would move a number nothing here needs to
+/// move.
+pub fn kraft_bound_environment() -> Result<Env, Error> {
+    let mut env = kraft_environment()?;
+    let j = Expr::var("ggap");
+    let previous = Expr::var("previous");
+    fold(
+        &mut env,
+        GROW,
+        DEPTH,
+        &["ggap"],
+        &[
+            (DZ, &[], at(POW2M1, &j)),
+            (
+                DS,
+                &["previous"],
+                grow(&previous, &j) + grow(&previous, &j),
+            ),
+        ],
+    )?;
+    let (l, r) = (Expr::var("left"), Expr::var("right"));
+    // the left child has to grow by the difference up to the deeper side, and
+    // the right child by its own difference: `depth_diff` saturates, so one of
+    // the two is zero and the larger side grows by nothing.
+    let to_left = dsub(&deepest(&r), &deepest(&l));
+    let to_right = dsub(&deepest(&l), &deepest(&r));
+    fold(
+        &mut env,
+        GAP,
+        TREE,
+        &[],
+        &[
+            (EMPTY, &[], Expr::lit(1)),
+            (LEAF, &[], Expr::lit(0)),
+            (
+                SPLIT,
+                &["left", "right"],
+                (gap(&l) + grow(&deepest(&l), &to_left))
+                    + (gap(&r) + grow(&deepest(&r), &to_right)),
+            ),
+        ],
+    )?;
+    Ok(env)
+}
+
+/// `depth_diff(depth_zero, d) = depth_zero`: the difference saturates, so
+/// subtracting from zero leaves zero whatever the depth.
+pub fn kraft_depth_diff_of_zero() -> Result<(Env, Thm), Error> {
+    let env = kraft_bound_environment()?;
+    let b = Expr::var("zb");
+    let z = symb(DZ, vec![]);
+    let claim = |b: &Expr| Prop::Eq(dsub(&z, b), z.clone());
+    let base = convert(&env, &dsub(&z, &z), &z)?;
+    let step = {
+        let p = Expr::var("zp");
+        crate::peano::chain(&[
+            convert(&env, &dsub(&z, &at(DS, &p)), &dsub(&z, &p))?,
+            assume(claim(&p))?,
+        ])?
+    };
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "zb",
+        &claim(&b),
+        &[(&[], &base), (&["zp"], &step)],
+    )?;
+    Ok((env, t))
+}
+
+fn grow_claim(d: &Expr, j: &Expr) -> Prop {
+    Prop::Eq(pow_of(d) + grow(d, j), pow_of(&uadd(d, j)))
+}
+
+/// `2^d + grow(d, j) = 2^(d + j)`: the gap fold is what a power has to gain to
+/// reach the one `j` steps up. The induction is on `d`, which is the argument
+/// `depth_add` recurses on, and the step reads `2 * x` as `x + x` once.
+pub fn kraft_two_pow_grows() -> Result<(Env, Thm), Error> {
+    let env = kraft_bound_environment()?;
+    let (d, j) = (Expr::var("gd"), Expr::var("gj"));
+    let z = symb(DZ, vec![]);
+    let one = Expr::lit(1);
+    let motive = all("gj", grow_claim(&d, &j));
+    let base = {
+        let m = at(POW2M1, &j);
+        let lhs = pow_of(&z) + grow(&z, &j);
+        let step = crate::peano::chain(&[
+            convert(&env, &lhs, &(one.clone() + m.clone()))?,
+            add_congr(&sym(&succ_lit(0)?)?, &refl(&m)?)?,
+            succ_add_ax(&Expr::lit(0), &m)?,
+            succ_congr(&zero_add_ax(&m)?)?,
+            sym(&all_elim(&kraft_two_pow_is_a_successor()?.1, &j)?)?,
+            convert(&env, &pow_of(&j), &pow_of(&uadd(&z, &j)))?,
+        ])?;
+        all_intro("gj", &step)?
+    };
+    let next = at(DS, &d);
+    let step = {
+        let ih = all_elim(&assume(motive.clone())?, &j)?;
+        let x = pow_of(&d);
+        let g = grow(&d, &j);
+        let y = pow_of(&uadd(&d, &j));
+        let both = g.clone() + g.clone();
+        let body = crate::peano::chain(&[
+            convert(
+                &env,
+                &(pow_of(&next) + grow(&next, &j)),
+                &((Expr::lit(2) * x.clone()) + both.clone()),
+            )?,
+            add_congr(&two_as_sum(&x)?, &refl(&both)?)?,
+            regroup_doubles(&x, &g)?,
+            add_congr(&ih, &ih)?,
+            sym(&two_as_sum(&y)?)?,
+            convert(&env, &(Expr::lit(2) * y), &pow_of(&uadd(&next, &j)))?,
+        ])?;
+        all_intro("gj", &body)?
+    };
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "gd",
+        &motive,
+        &[(&[], &base), (&["gd"], &step)],
+    )?;
+    Ok((env, t))
+}
+
+fn max_adds_claim(a: &Expr, b: &Expr) -> Prop {
+    Prop::Eq(
+        measured(b) + measured(&dsub(a, b)),
+        measured(&uadd(a, &dsub(b, a))),
+    )
+}
+
+/// `measure b + measure (a - b) = measure (a + (b - a))`, which is the larger of
+/// two depths written as arithmetic. The induction is on `a`; the step splits the
+/// depth in the second position into zero and successor, because `depth_diff`
+/// recurses on it and `measure(depth_zero)` is not the successor of anything.
+pub fn kraft_max_depth_adds() -> Result<(Env, Thm), Error> {
+    let env = kraft_bound_environment()?;
+    let (a, b) = (Expr::var("ma"), Expr::var("mb"));
+    let z = symb(DZ, vec![]);
+    let diff_zero = kraft_depth_diff_of_zero()?.1;
+    let cap_add_zero = kraft_cap_add_zero()?.1;
+    let base = {
+        let lifted = at_eq(
+            &env,
+            &measured(&dsub(&z, &b)),
+            &dsub(&z, &b),
+            &z,
+            &all_elim(&diff_zero, &b)?,
+        )?;
+        let step = crate::peano::chain(&[
+            add_congr(&refl(&measured(&b))?, &lifted)?,
+            convert(
+                &env,
+                &(measured(&b) + measured(&z)),
+                &(measured(&b) + Expr::lit(0)),
+            )?,
+            crate::peano::add_zero_at(&measured(&b))?,
+            convert(&env, &measured(&b), &measured(&uadd(&z, &dsub(&b, &z))))?,
+        ])?;
+        all_intro("mb", &step)?
+    };
+    let next = at(DS, &a);
+    let step = {
+        let motive = max_adds_claim(&next, &b);
+        let zero_case = {
+            let sm = suc(measured(&a));
+            let left = measured(&z) + measured(&dsub(&next, &z));
+            let opened = at_eq(
+                &env,
+                &uadd(&next, &z),
+                &z,
+                &dsub(&z, &next),
+                &sym(&all_elim(&diff_zero, &next)?)?,
+            )?;
+            let lifted = at_eq(
+                &env,
+                &measured(&uadd(&next, &z)),
+                &uadd(&next, &z),
+                &uadd(&next, &dsub(&z, &next)),
+                &opened,
+            )?;
+            let cap_zero = cap_succ_congr(&uadd(&a, &z), &a, &all_elim(&cap_add_zero, &a)?)?;
+            let closed = crate::peano::chain(&[
+                convert(
+                    &env,
+                    &measured(&uadd(&next, &z)),
+                    &measured(&at(DS, &uadd(&a, &z))),
+                )?,
+                at_eq(
+                    &env,
+                    &measured(&at(DS, &uadd(&a, &z))),
+                    &at(DS, &uadd(&a, &z)),
+                    &at(DS, &a),
+                    &cap_zero,
+                )?,
+                convert(&env, &measured(&next), &sm.clone())?,
+            ])?;
+            crate::peano::chain(&[
+                convert(&env, &left, &(Expr::lit(0) + sm.clone()))?,
+                zero_add_ax(&sm)?,
+                sym(&closed)?,
+                lifted,
+            ])?
+        };
+        let succ_case = {
+            let r = Expr::var("zr");
+            let ih = all_elim(&assume(all("mb", max_adds_claim(&a, &b)))?, &r)?;
+            let mr = measured(&r);
+            let tail = measured(&dsub(&a, &r));
+            let target = measured(&uadd(&a, &dsub(&r, &a)));
+            let body = crate::peano::chain(&[
+                convert(
+                    &env,
+                    &(measured(&at(DS, &r)) + measured(&dsub(&next, &at(DS, &r)))),
+                    &(suc(mr.clone()) + tail.clone()),
+                )?,
+                succ_add_ax(&mr, &tail)?,
+                succ_congr(&ih)?,
+                convert(
+                    &env,
+                    &suc(target),
+                    &measured(&uadd(&next, &dsub(&at(DS, &r), &next))),
+                )?,
+            ])?;
+            let carried = assume(max_adds_claim(&next, &r))?;
+            and_elim_right(&and_intro(&carried, &body)?)?
+        };
+        induction_on(
+            &env,
+            DEPTH,
+            "mb",
+            &motive,
+            &[(&[], &zero_case), (&["zr"], &succ_case)],
+        )?
+    };
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "ma",
+        &all("mb", max_adds_claim(&a, &b)),
+        &[(&[], &base), (&["ma"], &step)],
+    )?;
+    Ok((env, t))
+}
+
+/// `depth_two_pow` is a function of the measure alone: two depths with the same
+/// measure have the same power. It follows from `2^(measure k) = depth_two_pow k`
+/// and the uniqueness of a power in its value.
+pub fn kraft_two_pow_respects_the_measure() -> Result<(Env, Thm), Error> {
+    let env = kraft_bound_environment()?;
+    let (a, b) = (Expr::var("pa"), Expr::var("pb"));
+    let same = Prop::Eq(measured(&a), measured(&b));
+    let h = assume(same.clone())?;
+    let bridge = kraft_two_pow_is_a_pow_of_the_measure()?.1;
+    let at_a = all_elim(&bridge, &a)?;
+    let at_b = all_elim(&bridge, &b)?;
+    let moved = pow_congr(&h, &at_a)?;
+    let unique = crate::pow::pow_unique(&Expr::lit(2))?;
+    let read = all_elim(
+        &all_elim(&all_elim(&unique, &measured(&b))?, &pow_of(&a))?,
+        &pow_of(&b),
+    )?;
+    let body = imp_elim(&imp_elim(&read, &moved)?, &at_b)?;
+    Ok((
+        env,
+        all_intro("pa", &all_intro("pb", &imp_intro(&same, &body)?)?)?,
+    ))
+}
+
+fn sharp_claim(t: &Expr) -> Prop {
+    Prop::Eq(count(&depths(t)) + gap(t), pow_of(&deepest(t)))
+}
+
+/// `count (leaf_depths t) <= 2^L` where `L` is the depth of the deepest leaf: a
+/// tree whose deepest codeword has length `L` has at most `2^L` codewords.
+///
+/// The witness is `kraft_leaf_gap`, the fold that carries `2^L - n` down the
+/// tree: a leaf adds one codeword and no power, an empty branch adds one unit of
+/// power and no codeword, and a split doubles the power while each side's gap
+/// carries what its own depth leaves over. No subtraction, no logarithm, no real
+/// number, and no new kernel rule.
+pub fn kraft_sharp_leaf_bound() -> Result<(Env, Thm), Error> {
+    let env = kraft_bound_environment()?;
+    let t = Expr::var("tree");
+    let (l, r) = (Expr::var("left"), Expr::var("right"));
+    let (zero, one) = (Expr::lit(0), Expr::lit(1));
+    let empty = {
+        let tree = symb(EMPTY, vec![]);
+        crate::peano::chain(&[
+            convert(
+                &env,
+                &(count(&depths(&tree)) + gap(&tree)),
+                &(zero.clone() + one.clone()),
+            )?,
+            zero_add_ax(&one)?,
+            convert(&env, &one, &pow_of(&deepest(&tree)))?,
+        ])?
+    };
+    let leaf = {
+        let tree = symb(LEAF, vec![]);
+        let opened = suc(zero.clone());
+        crate::peano::chain(&[
+            convert(
+                &env,
+                &(count(&depths(&tree)) + gap(&tree)),
+                &(opened.clone() + zero.clone()),
+            )?,
+            crate::peano::add_zero_at(&opened)?,
+            succ_lit(0)?,
+            convert(&env, &one, &pow_of(&deepest(&tree)))?,
+        ])?
+    };
+    let split_tree = symb(SPLIT, vec![l.clone(), r.clone()]);
+    let (dl, dr) = (depths(&l), depths(&r));
+    let (nl, nr) = (count(&dl), count(&dr));
+    let (gl, gr) = (gap(&l), gap(&r));
+    let (left_depth, right_depth) = (deepest(&l), deepest(&r));
+    let to_left = dsub(&right_depth, &left_depth);
+    let to_right = dsub(&left_depth, &right_depth);
+    let cap = uadd(&left_depth, &to_left);
+    let (pl, pr) = (
+        grow(&left_depth, &to_left),
+        grow(&right_depth, &to_right),
+    );
+    let ih_l = assume(sharp_claim(&l))?;
+    let ih_r = assume(sharp_claim(&r))?;
+    let counted = {
+        let shifted = add_congr(
+            &all_elim(&kraft_count_shift()?.1, &dl)?,
+            &all_elim(&kraft_count_shift()?.1, &dr)?,
+        )?;
+        crate::peano::chain(&[
+            convert(
+                &env,
+                &count(&depths(&split_tree)),
+                &count(&append_depths(&at(SHIFT, &dl), &at(SHIFT, &dr))),
+            )?,
+            all_elim(
+                &all_elim(&kraft_count_append()?.1, &at(SHIFT, &dr))?,
+                &at(SHIFT, &dl),
+            )?,
+            shifted,
+        ])?
+    };
+    let half_l = crate::peano::chain(&[
+        sym(&crate::peano::add_assoc_at(&nl, &gl, &pl)?)?,
+        add_congr(&ih_l, &refl(&pl)?)?,
+        all_elim(
+            &all_elim(&kraft_two_pow_grows()?.1, &left_depth)?,
+            &to_left,
+        )?,
+    ])?;
+    let half_r = {
+        let same = crate::peano::chain(&[
+            all_elim(
+                &all_elim(&kraft_cap_measure_adds()?.1, &to_right)?,
+                &right_depth,
+            )?,
+            all_elim(
+                &all_elim(&kraft_max_depth_adds()?.1, &left_depth)?,
+                &right_depth,
+            )?,
+        ])?;
+        let respected = all_elim(
+            &all_elim(
+                &kraft_two_pow_respects_the_measure()?.1,
+                &uadd(&right_depth, &to_right),
+            )?,
+            &cap,
+        )?;
+        crate::peano::chain(&[
+            sym(&crate::peano::add_assoc_at(&nr, &gr, &pr)?)?,
+            add_congr(&ih_r, &refl(&pr)?)?,
+            all_elim(
+                &all_elim(&kraft_two_pow_grows()?.1, &right_depth)?,
+                &to_right,
+            )?,
+            imp_elim(&respected, &same)?,
+        ])?
+    };
+    let doubled = crate::peano::chain(&[
+        sym(&two_as_sum(&pow_of(&cap))?)?,
+        convert(
+            &env,
+            &(Expr::lit(2) * pow_of(&cap)),
+            &pow_of(&deepest(&split_tree)),
+        )?,
+    ])?;
+    let unfolded = (nl.clone() + nr.clone()) + ((gl.clone() + pl.clone()) + (gr.clone() + pr.clone()));
+    let split = crate::peano::chain(&[
+        add_congr(&counted, &refl(&gap(&split_tree))?)?,
+        convert(&env, &((nl.clone() + nr.clone()) + gap(&split_tree)), &unfolded)?,
+        regroup_split(&nl, &nr, &gl, &pl, &gr, &pr)?,
+        add_congr(&half_l, &half_r)?,
+        doubled,
+    ])?;
+    let proof = induction_on(
+        &env,
+        TREE,
+        "tree",
+        &sharp_claim(&t),
+        &[(&[], &empty), (&[], &leaf), (&["left", "right"], &split)],
+    )?;
+    let at_tree = all_elim(&proof, &t)?;
+    let bound = le_intro(
+        &count(&depths(&t)),
+        &pow_of(&deepest(&t)),
+        &gap(&t),
+        &at_tree,
+    )?;
+    Ok((env, all_intro("tree", &bound)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_sharp_bound_on_leaves() {
+        for (name, r) in [
+            ("depth diff of zero", kraft_depth_diff_of_zero()),
+            ("two pow grows", kraft_two_pow_grows()),
+            ("max depth adds", kraft_max_depth_adds()),
+            ("two pow respects the measure", kraft_two_pow_respects_the_measure()),
+        ] {
+            let t = match r {
+                Ok((_, t)) => t,
+                Err(e) => panic!("{name}: {e:?}"),
+            };
+            assert!(t.hyps().is_empty(), "{name} must have no hypotheses");
+            println!("{name} kernel_steps={}", t.steps());
+            println!("{name} {}", crate::peano::show(t.concl()));
+        }
+        let (_, t) = kraft_sharp_leaf_bound().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("sharp bound kernel_steps={}", t.steps());
+        println!("statement {}", crate::peano::show(t.concl()));
+    }
+
+    #[test]
+    fn the_sharp_bound_at_a_small_tree() {
+        // split(leaf, split(leaf, leaf)): three codewords, the deepest two long,
+        // so the bound is 2^2 = 4 and the count is 3.
+        let env = kraft_bound_environment().unwrap();
+        let leaf = || symb(LEAF, vec![]);
+        let deep = symb(SPLIT, vec![leaf(), leaf()]);
+        let tree = symb(SPLIT, vec![leaf(), deep]);
+        let z = symb(DZ, vec![]);
+        assert_eq!(
+            env.normalize(&count(&depths(&tree))).unwrap(),
+            Expr::lit(3)
+        );
+        assert_eq!(env.normalize(&deepest(&tree)).unwrap(), at(DS, &at(DS, &z)));
+        let (_, t) = kraft_sharp_leaf_bound().unwrap();
+        let at_tree = all_elim(&t, &tree).unwrap();
+        assert!(at_tree.hyps().is_empty());
+        println!("at a tree {}", crate::peano::show(at_tree.concl()));
+    }
+
     #[test]
     fn weight_extension_respects_the_domain() {
         let env = kraft_environment().unwrap();

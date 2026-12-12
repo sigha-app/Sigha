@@ -297,3 +297,9 @@ le_add	order.rs	3157c0cced0083e9
 kraft_two_pow_is_a_pow_of_the_measure	kraft.rs	f26e85b589b7bfd5
 kraft_count_append	kraft.rs	4ec2f23e062e9144
 kraft_count_shift	kraft.rs	6175c3ee5ec83af9
+kraft_bound_environment	kraft.rs	d7501fbbfb5cd381
+kraft_depth_diff_of_zero	kraft.rs	39fa113540672263
+kraft_two_pow_grows	kraft.rs	adcf8df534c9192e
+kraft_max_depth_adds	kraft.rs	7608550d72a7a1ce
+kraft_two_pow_respects_the_measure	kraft.rs	ca51c5fc7fbb0317
+kraft_sharp_leaf_bound	kraft.rs	e9f16040c2af5f47
