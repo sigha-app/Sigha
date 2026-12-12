@@ -239,6 +239,8 @@ z_mul_congr	z.rs	d781767d2b9f92a0
 z_mul_comm	z.rs	fc3248c2fda8a739
 z_mul_distrib	z.rs	ea1cb27a01704ce0
 z_mul_assoc	z.rs	d872393162ba1ad7
+z_neg	z.rs	732e5e57741c77a4
+z_mul_neg_left	z.rs	24074d2aa3d7bfff
 derived	z.rs	3414e567a6eb4594
 zle	zorder.rs	650c4daf3f8c040a
 z_le_refl	zorder.rs	3dfb76d23b139c3f

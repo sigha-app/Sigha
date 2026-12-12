@@ -553,6 +553,42 @@ pub fn z_mul_assoc(
     z_intro(&p1, &p2, &q1, &q2, &eq)
 }
 
+/// `ZEq(a + b, b + a, 0, 0)`: a pair plus the pair with its sides swapped is the
+/// integer zero.
+///
+/// The integer `(a, b)` is `a - b`, and the pair with the sides swapped is
+/// `b - a`, which is its negation. `z_intro` asks for
+/// `(a + b) + 0 = 0 + (b + a)`, and that is `+`'s commutativity with its zero
+/// clause on each end: the two sides of the sum are the same natural number, which
+/// is exactly what "these two integers add to zero" means in the pair
+/// representation.
+pub fn z_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let (zero, sum, swapped) = (Expr::lit(0), a.clone() + b.clone(), b.clone() + a.clone());
+    let eq = peano::chain(&[
+        peano::add_zero_at(&sum)?,           // (a + b) + 0 = a + b
+        peano::add_comm_at(a, b)?,           //             = b + a
+        sym(&zero_add_ax(&swapped)?)?,       //             = 0 + (b + a)
+    ])?;
+    z_intro(&sum, &swapped, &zero, &zero, &eq)
+}
+
+/// `ZEq(b*c + a*d, b*d + a*c, a*d + b*c, a*c + b*d)`: the product of the negation
+/// of an integer with another is the negation of the product.
+///
+/// `(b, a)` is `-(a, b)`, so its product with `(c, d)` is
+/// `(b*c + a*d, b*d + a*c)`; the negation of `(a, b) * (c, d)` is the product's own
+/// two coordinates swapped, `(a*d + b*c, a*c + b*d)`. The two are the same integer
+/// because each side of `z_intro`'s equation is a permutation of the same four
+/// products, so `same_sum` closes it with no hypothesis.
+pub fn z_mul_neg_left(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let left = (b.clone() * c.clone()) + (a.clone() * d.clone());
+    let right = (b.clone() * d.clone()) + (a.clone() * c.clone());
+    let other_left = (a.clone() * d.clone()) + (b.clone() * c.clone());
+    let other_right = (a.clone() * c.clone()) + (b.clone() * d.clone());
+    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
+    z_intro(&left, &right, &other_left, &other_right, &eq)
+}
+
 /// The theorems about integers, in the order a reader wants them.
 ///
 /// Every one of these takes a theorem and gives one back, so none of them has a
@@ -771,6 +807,19 @@ mod tests {
         assert!(product.hyps().is_empty(), "associativity carries no hypothesis");
         println!("z_mul_assoc {}", crate::peano::show(product.concl()));
         println!("z_mul_assoc kernel_steps={}", product.steps());
+    }
+
+    #[test]
+    fn a_pair_and_its_swap_add_to_zero_and_the_product_respects_the_sign() {
+        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
+        let neg = z_neg(&a, &b).expect("the negation builds");
+        let scaled = z_mul_neg_left(&a, &b, &c, &d).expect("the product respects the sign");
+        assert!(neg.hyps().is_empty(), "the negation carries no hypothesis");
+        assert!(scaled.hyps().is_empty(), "the sign carries no hypothesis");
+        println!("z_neg {}", crate::peano::show(neg.concl()));
+        println!("z_neg kernel_steps={}", neg.steps());
+        println!("z_mul_neg_left {}", crate::peano::show(scaled.concl()));
+        println!("z_mul_neg_left kernel_steps={}", scaled.steps());
     }
 }
 
