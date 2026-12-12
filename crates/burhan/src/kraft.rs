@@ -166,6 +166,7 @@ const POW2M1: &str = "depth_two_pow_pred";
 const WITNESS: &str = "depth_weight_witness";
 const COUNT: &str = "depth_count";
 const WSLACK: &str = "depth_weight_slack";
+const DSUB: &str = "depth_diff";
 const WEIGHT: &str = "depth_weight";
 const SHIFT: &str = "depth_shift";
 const SUM: &str = "depth_sum";
@@ -341,6 +342,20 @@ fn depth_definitions(env: &mut Env) -> Result<(), Error> {
                 CONS,
                 &["depth", "rest"],
                 excess(&k, &d) + excess_sum(&k, &xs),
+            ),
+        ],
+    )?;
+    fold(
+        env,
+        DSUB,
+        DEPTH,
+        &["cap"],
+        &[
+            (DZ, &[], Expr::var("cap")),
+            (
+                DS,
+                &["previous"],
+                symb(DSUB, vec![at(PARENT, &k), p.clone()]),
             ),
         ],
     )?;
@@ -2174,6 +2189,25 @@ mod tests {
         println!("two pow is a pow kernel_steps={}", t.steps());
         println!("statement {}", crate::peano::show(t.concl()));
     }
+    #[test]
+    fn depth_difference_saturates() {
+        let env = kraft_environment().unwrap();
+        let z = symb(DZ, vec![]);
+        let one = at(DS, &z);
+        let two = at(DS, &one);
+        let diff = |a: &Expr, b: &Expr| symb(DSUB, vec![a.clone(), b.clone()]);
+        for (a, b, want) in [
+            (&two, &z, &two),
+            (&two, &one, &one),
+            (&one, &one, &z),
+            (&one, &two, &z),
+            (&z, &z, &z),
+        ] {
+            let got = env.normalize(&diff(a, b)).unwrap();
+            assert_eq!(&got, want, "the difference did not saturate at zero");
+        }
+    }
+
     #[test]
     fn two_to_the_cap_adds() {
         let (_, t) = kraft_two_pow_adds().unwrap();
