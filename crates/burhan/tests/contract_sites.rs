@@ -34,6 +34,7 @@ fn the_h264_pps_ref_idx_count_bound_31_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/h264/pps.rs"
     );
     let (prop, proof) = bounds::cast_fits(5, 31).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 31, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -50,6 +51,7 @@ fn the_h264_sps_log2_from_minus4_bound_12_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/h264/sps.rs"
     );
     let (prop, proof) = bounds::cast_fits(4, 12).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 12, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -66,6 +68,7 @@ fn the_hevc_pps_parse_bound_2_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/hevc/pps.rs"
     );
     let (prop, proof) = bounds::cast_fits(2, 2).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 2, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -82,6 +85,7 @@ fn the_h264_cavlc_level_bound_32_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/h264/cavlc.rs"
     );
     let (prop, proof) = bounds::cast_fits(6, 32).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 32, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -98,6 +102,7 @@ fn the_h264_cavlc_level_bound_6_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/h264/cavlc.rs"
     );
     let (prop, proof) = bounds::cast_fits(3, 6).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 6, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -114,6 +119,7 @@ fn the_h264_cavlc_level_bound_4095_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/h264/cavlc.rs"
     );
     let (prop, proof) = bounds::cast_fits(12, 4095).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 4095, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -130,6 +136,7 @@ fn the_h264_cavlc_residual_block_bound_32_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/h264/cavlc.rs"
     );
     let (prop, proof) = bounds::cast_fits(6, 32).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 32, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -146,6 +153,7 @@ fn the_h264_cavlc_residual_block_bound_32768_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/h264/cavlc.rs"
     );
     let (prop, proof) = bounds::cast_fits(16, 32768).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 32768, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -162,6 +170,7 @@ fn the_hevc_pps_parse_bound_20_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/hevc/pps.rs"
     );
     let (prop, proof) = bounds::cast_fits(5, 20).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 20, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
@@ -178,6 +187,7 @@ fn the_hevc_pps_parse_bound_22_is_the_one_the_guard_states() {
         "crates/sigha-codecs/src/media/video/hevc/pps.rs"
     );
     let (prop, proof) = bounds::cast_fits(5, 22).expect("the kernel accepts the bound");
+    println!("{}", proof.measure_line());
     assert_eq!(bound_of(&prop), 22, "the contract proves a bound the row does not state");
     assert_eq!(proof.hyps().len(), 1, "the guard is the only premise");
 }
