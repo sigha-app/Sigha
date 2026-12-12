@@ -468,6 +468,58 @@ pub fn z_trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     z_intro(&a, &b, &e, &f, &eq)
 }
 
+/// `ZEq(a*c + b*d, a*d + b*c, c*a + d*b, c*b + d*a)`: the product of two integers
+/// does not depend on the order they are written in.
+///
+/// `(a, b) * (c, d)` has the coordinates `a*c + b*d` and `a*d + b*c`, and
+/// `(c, d) * (a, b)` has `c*a + d*b` and `c*b + d*a`. The two are the same integer
+/// because the four products are the same four products: `z_intro` asks for
+/// `(a*c + b*d) + (c*b + d*a) = (c*a + d*b) + (a*d + b*c)`, and each side is a
+/// permutation of `{a*c, b*d, b*c, a*d}` with the factors of every product
+/// swapped. `same_sum` reads both sides into the prover's normal form, which sorts
+/// a product's factors and a sum's monomials, so the two sides land on the same
+/// term and no hypothesis is needed.
+pub fn z_mul_comm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let left = (a.clone() * c.clone()) + (b.clone() * d.clone());
+    let right = (a.clone() * d.clone()) + (b.clone() * c.clone());
+    let other_left = (c.clone() * a.clone()) + (d.clone() * b.clone());
+    let other_right = (c.clone() * b.clone()) + (d.clone() * a.clone());
+    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
+    z_intro(&left, &right, &other_left, &other_right, &eq)
+}
+
+/// `ZEq(a*(c+e) + b*(d+f), a*(d+f) + b*(c+e), (a*c + b*d) + (a*e + b*f),
+/// (a*d + b*c) + (a*f + b*e))`: the product distributes over the sum of two
+/// integers.
+///
+/// The sum `(c, d) + (e, f)` is the pair `(c+e, d+f)`, so the product with
+/// `(a, b)` has the coordinates `a*(c+e) + b*(d+f)` and `a*(d+f) + b*(c+e)`; the
+/// two products added the other way round have `(a*c + b*d) + (a*e + b*f)` and
+/// `(a*d + b*c) + (a*f + b*e)`. Distributing the four products is the whole
+/// difference, and `same_sum` does it: the prover's normal form multiplies a sum
+/// out, so both sides of `z_intro`'s equation land on the same sum of eight
+/// monomials.
+pub fn z_mul_distrib(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    e: &Expr,
+    f: &Expr,
+) -> Result<Thm, Error> {
+    let (ce, df) = (c.clone() + e.clone(), d.clone() + f.clone());
+    let left = (a.clone() * ce.clone()) + (b.clone() * df.clone());
+    let right = (a.clone() * df.clone()) + (b.clone() * ce.clone());
+    let first = (a.clone() * c.clone()) + (b.clone() * d.clone());
+    let second = (a.clone() * e.clone()) + (b.clone() * f.clone());
+    let third = (a.clone() * d.clone()) + (b.clone() * c.clone());
+    let fourth = (a.clone() * f.clone()) + (b.clone() * e.clone());
+    let other_left = first + second;
+    let other_right = third + fourth;
+    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
+    z_intro(&left, &right, &other_left, &other_right, &eq)
+}
+
 /// The theorems about integers, in the order a reader wants them.
 ///
 /// Every one of these takes a theorem and gives one back, so none of them has a
@@ -662,6 +714,20 @@ mod tests {
         assert_eq!(product.hyps().len(), 2, "the two integer equalities are the whole hypothesis");
         println!("z_mul_congr {}", crate::peano::show(product.concl()));
         println!("z_mul_congr kernel_steps={}", product.steps());
+    }
+
+    #[test]
+    fn the_product_is_the_same_in_either_order_and_distributes() {
+        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
+        let (e, f) = (Expr::var("ze"), Expr::var("zf"));
+        let commuted = z_mul_comm(&a, &b, &c, &d).expect("the product commutes");
+        let distributed = z_mul_distrib(&a, &b, &c, &d, &e, &f).expect("the product distributes");
+        assert!(commuted.hyps().is_empty(), "commutativity carries no hypothesis");
+        assert!(distributed.hyps().is_empty(), "distribution carries no hypothesis");
+        println!("z_mul_comm {}", crate::peano::show(commuted.concl()));
+        println!("z_mul_comm kernel_steps={}", commuted.steps());
+        println!("z_mul_distrib {}", crate::peano::show(distributed.concl()));
+        println!("z_mul_distrib kernel_steps={}", distributed.steps());
     }
 }
 
