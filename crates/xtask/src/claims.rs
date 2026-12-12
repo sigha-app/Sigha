@@ -228,6 +228,42 @@ enum Class {
     Empty(&'static str),
 }
 
+/// The column a function's own marker puts it in, for `cargo xtask trust`.
+///
+/// This is not a fourth vocabulary. It is `Says` and `Class` read together once, so
+/// the gate that refuses a silent function and the counter that prints a matrix
+/// cannot disagree about which function is in which column: the counter takes this
+/// value and adds only what `gates/contracts.tsv` says, which this module does not
+/// read for the pin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Column {
+    /// A claim classed `proven:` with a theorem of that name in the tree.
+    Proven,
+    /// A claim classed `described:` with a row in the tree that says it is not a proof.
+    Described,
+    /// A claim classed `unknown:`, with a reason a reader can check.
+    Unknown,
+    /// A `no-claim:` reason a reader can check.
+    Marked,
+    /// A `no-claim:` marker that states nothing: counted as silent, and named apart.
+    NoReason,
+    /// Nothing at all.
+    Nothing,
+    /// A claim the tree does not hold up - a theorem that is not there, a row that is
+    /// not there, a class that states nothing. `trust` refuses to print a matrix over
+    /// it and sends the reader to `cargo xtask claims`.
+    Refused,
+}
+
+/// One function in the surface, as `cargo xtask trust` reads it.
+#[derive(Clone, Debug)]
+pub(crate) struct SurfaceSite {
+    pub(crate) file: String,
+    pub(crate) name: String,
+    pub(crate) line: usize,
+    pub(crate) column: Column,
+}
+
 #[derive(Clone, Debug)]
 struct Site {
     file: String,
@@ -266,6 +302,10 @@ struct Report {
     /// failure can say which mistake it is.
     no_reason: Vec<Site>,
     per_group: BTreeMap<String, (usize, usize)>,
+    /// Every function in the surface with the column its own marker puts it in.
+    /// Read by `cargo xtask trust` and by nothing else: this module's verdict is the
+    /// pin, and the counter adds the contract rows to it.
+    sites: Vec<SurfaceSite>,
 }
 
 pub fn run(args: &[String]) -> i32 {
@@ -482,6 +522,7 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
         silent: Vec::new(),
         no_reason: Vec::new(),
         per_group: BTreeMap::new(),
+        sites: Vec::new(),
     };
     let theorems = theorems(root);
     let mut texts: BTreeMap<String, String> = BTreeMap::new();
@@ -531,30 +572,60 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
         report.functions += sites.len();
         for site in sites {
             let says = site.says;
+            let column;
             match says {
                 Says::Claim => {
                     report.claimed += 1;
                     let class = site.class.clone();
                     match classify(root, &site, &class, &theorems) {
-                        Ok(Some(which)) => match which {
-                            ClassWord::Proven => report.proven += 1,
-                            ClassWord::Described => report.described += 1,
-                            ClassWord::Unknown => report.unknown += 1,
-                        },
-                        Ok(None) => {}
-                        Err(why) => report.misclassified.push((site.clone(), why)),
+                        Ok(Some(which)) => {
+                            column = match which {
+                                ClassWord::Proven => {
+                                    report.proven += 1;
+                                    Column::Proven
+                                }
+                                ClassWord::Described => {
+                                    report.described += 1;
+                                    Column::Described
+                                }
+                                ClassWord::Unknown => {
+                                    report.unknown += 1;
+                                    Column::Unknown
+                                }
+                            };
+                        }
+                        // `classify` answers one of the three or refuses; a claim it
+                        // has nothing to add about is not a column this counter can
+                        // read, so it is refused rather than guessed at.
+                        Ok(None) => column = Column::Refused,
+                        Err(why) => {
+                            report.misclassified.push((site.clone(), why));
+                            column = Column::Refused;
+                        }
                     }
                 }
-                Says::NoClaim => report.marked += 1,
-                Says::NoReason => report.no_reason.push(Site {
-                    file: site.file.clone(),
-                    line: site.line,
-                    name: site.name.clone(),
-                    says,
-                    class: site.class.clone(),
-                }),
-                Says::Nothing => {}
+                Says::NoClaim => {
+                    report.marked += 1;
+                    column = Column::Marked;
+                }
+                Says::NoReason => {
+                    report.no_reason.push(Site {
+                        file: site.file.clone(),
+                        line: site.line,
+                        name: site.name.clone(),
+                        says,
+                        class: site.class.clone(),
+                    });
+                    column = Column::NoReason;
+                }
+                Says::Nothing => column = Column::Nothing,
             }
+            report.sites.push(SurfaceSite {
+                file: site.file.clone(),
+                name: site.name.clone(),
+                line: site.line,
+                column,
+            });
             if matches!(says, Says::Nothing | Says::NoReason) {
                 let covered = says == Says::Nothing
                     && covered_by_contract.iter().any(|(file, function)| {
@@ -581,9 +652,22 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
     Ok(report)
 }
 
+/// The sites, for `cargo xtask trust`.
+///
+/// A tree this scan refuses is an error here too: a matrix over a tree whose claims
+/// do not hold up is a table of numbers about nothing, and printing it would let the
+/// counter go green over the one thing it cannot check.
+pub(crate) fn surface_sites(root: &Path) -> Result<Vec<SurfaceSite>, String> {
+    match survey(root) {
+        Ok(report) => Ok(report.sites),
+        Err(Refusal::Broken(why)) => Err(why),
+        Err(Refusal::Refused(lines)) => Err(lines.join("; ")),
+    }
+}
+
 /// The group a path belongs to, for the per-line table: the crate, or the root
 /// crate for the format files it holds.
-fn group_of(rel: &str) -> String {
+pub(crate) fn group_of(rel: &str) -> String {
     match rel.split_once('/') {
         Some(("crates", rest)) => match rest.split_once('/') {
             Some((crate_name, _)) => format!("crates/{crate_name}"),
@@ -1150,7 +1234,7 @@ fn marker_reason(block: &str) -> Option<String> {
 /// sentence about the code, so the empty one, a handful of words and the
 /// placeholders that mean "nobody looked" are all refused. The list is short on
 /// purpose: a longer one would be a style guide, and this is a gate.
-fn reason_is_specific(reason: &str) -> bool {
+pub(crate) fn reason_is_specific(reason: &str) -> bool {
     let reason = reason.trim().trim_end_matches(['.', ';', ',']).trim();
     if reason.is_empty() {
         return false;
