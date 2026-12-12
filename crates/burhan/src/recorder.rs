@@ -1,0 +1,191 @@
+//! The prover calls these wrappers, which record the kernel's successful calls.
+//! Failed branches die with their theorems. Emission walks only the final proof.
+
+use std::{collections::HashMap, sync::Arc};
+
+use crate::{artifact, kernel::{self, Error, Expr, Prop, Thm}};
+pub(crate) use crate::kernel::{mentions, subst, Op};
+
+#[derive(Debug)]
+pub(crate) struct Step {
+    rule: &'static str,
+    args: Vec<String>,
+    premises: Vec<Option<Arc<Step>>>,
+    conclusion: Prop,
+}
+
+fn record(mut thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
+    thm.trace = Some(Arc::new(Step {
+        rule, args,
+        premises: premises.iter().map(|t| t.trace.clone()).collect(),
+        conclusion: thm.concl().clone(),
+    }));
+    thm
+}
+
+macro_rules! rules {
+    ($( $name:ident($($arg:ident: $ty:ty),*) => [$($encoded:expr),*], [$($premise:expr),*]; )*) => {
+        $(pub(crate) fn $name($($arg: $ty),*) -> Result<Thm, Error> {
+            let thm = kernel::$name($($arg),*)?;
+            Ok(record(thm, stringify!($name), vec![$($encoded),*], &[$($premise),*]))
+        })*
+    };
+}
+use artifact::{show_prop, show_term};
+rules! {
+    refl(e: &Expr) => [show_term(e)], [];
+    zero_add_ax(e: &Expr) => [show_term(e)], [];
+    zero_mul_ax(e: &Expr) => [show_term(e)], [];
+    succ_add_ax(a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
+    succ_mul_ax(a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
+    succ_lit(n: u128) => [n.to_string()], [];
+    eval_lit(op: Op, a: u128, b: u128) => [String::from(match op { Op::Add => "add", Op::Mul => "mul" }), a.to_string(), b.to_string()], [];
+    pow_zero(a: &Expr) => [show_term(a)], [];
+    sym(t: &Thm) => [], [t];
+    succ_congr(t: &Thm) => [], [t];
+    succ_inj(t: &Thm) => [], [t];
+    succ_ne_zero(t: &Thm) => [], [t];
+    and_elim_right(t: &Thm) => [], [t];
+    trans(a: &Thm, b: &Thm) => [], [a, b];
+    add_congr(a: &Thm, b: &Thm) => [], [a, b];
+    mul_congr(a: &Thm, b: &Thm) => [], [a, b];
+    pow_congr(a: &Thm, b: &Thm) => [], [a, b];
+    pow_succ(a: &Thm, b: &Thm) => [], [a, b];
+    and_intro(a: &Thm, b: &Thm) => [], [a, b];
+    imp_elim(a: &Thm, b: &Thm) => [], [a, b];
+    all_elim(t: &Thm, e: &Expr) => [show_term(e)], [t];
+    all_intro(n: &str, t: &Thm) => [n.to_owned()], [t];
+    imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
+    induction(n: &str, p: &Prop, a: &Thm, b: &Thm) => [n.to_owned(), show_prop(p)], [a, b];
+    false_elim(t: &Thm, p: &Prop) => [show_prop(p)], [t];
+    exists_intro(p: &Prop, n: &str, e: &Expr, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
+    exists_elim(t: &Thm, n: &str, b: &Thm) => [n.to_owned()], [t, b];
+    or_intro_left(t: &Thm, p: &Prop) => [show_prop(p)], [t];
+    or_intro_right(p: &Prop, t: &Thm) => [show_prop(p)], [t];
+    or_elim(t: &Thm, a: &Thm, b: &Thm) => [], [t, a, b];
+    assume(p: Prop) => [], [];
+}
+
+pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
+    let missing = || Error::Shape("artifact: the derivation contains an unrecorded kernel call");
+    let root = theorem.trace.as_deref().ok_or(Error::Shape("artifact: no derivation was recorded"))?;
+    let mut ids = HashMap::<*const Step, usize>::new();
+    let mut stack = vec![(root, false)];
+    let mut steps = String::new();
+    let mut assumptions: Vec<&Prop> = Vec::new();
+    while let Some((step, ready)) = stack.pop() {
+        let ptr = std::ptr::from_ref(step);
+        if ids.contains_key(&ptr) { continue; }
+        if !ready {
+            stack.push((step, true));
+            for premise in step.premises.iter().rev() {
+                stack.push((premise.as_deref().ok_or_else(missing)?, false));
+            }
+            continue;
+        }
+        let id = ids.len() + 1;
+        let premises = step.premises.iter().map(|p| {
+            let p = p.as_deref().ok_or_else(missing)?;
+            ids.get(&std::ptr::from_ref(p)).map(|id| format!("s{id}")).ok_or(Error::Shape("artifact: premise not emitted"))
+        }).collect::<Result<Vec<_>, _>>()?.join(",");
+        let args = if step.rule == "assume" {
+            let i = assumptions.iter().position(|p| *p == &step.conclusion).unwrap_or_else(|| {
+                assumptions.push(&step.conclusion);
+                assumptions.len() - 1
+            });
+            format!("h{}", i + 1)
+        } else { step.args.join(";") };
+        steps.push_str(&format!("step\ts{id}\t{}\t{args}\t{premises}\t{}\n", step.rule, show_prop(&step.conclusion)));
+        ids.insert(ptr, id);
+    }
+    let mut out = format!("{}\nenv\t0\n", artifact::VERSION);
+    for (i, prop) in assumptions.into_iter().enumerate() {
+        out.push_str(&format!("assume\th{}\t{}\n", i + 1, show_prop(prop)));
+    }
+    out.push_str(&steps);
+    let id = ids.get(&std::ptr::from_ref(root)).ok_or_else(missing)?;
+    out.push_str(&format!("theorem\ts{id}\t{}\n", show_prop(theorem.concl())));
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shared_premises_keep_both_uses_but_one_record() {
+        let leaf = super::refl(&super::Expr::lit(0)).unwrap();
+        let theorem = super::trans(&leaf, &leaf).unwrap();
+        let text = super::emit(&theorem).unwrap();
+        assert!(text.contains("\ttrans\t\ts1,s1\t"));
+        let report = super::artifact::check(&text).unwrap();
+        assert_eq!((report.steps, report.kernel_steps), (2, 3));
+        assert_eq!(report.kernel_steps, theorem.steps());
+    }
+
+    #[test]
+    fn an_unrecorded_premise_cannot_be_silently_omitted() {
+        let raw = super::kernel::refl(&super::Expr::lit(0)).unwrap();
+        let partly_recorded = super::sym(&raw).unwrap();
+        assert_eq!(
+            super::emit(&partly_recorded),
+            Err(super::Error::Shape("artifact: the derivation contains an unrecorded kernel call")),
+        );
+    }
+
+    // A source gate over the three proof-producing modules on the auto path.
+    // This is not a crate boundary: aliases re-exported by a different module
+    // or calls hidden in new macros need a review of the dependency boundary.
+    fn bypass(source: &str) -> Option<usize> {
+        source.lines().enumerate().find_map(|(i, line)| {
+            let line = line.split("//").next().unwrap().trim();
+            if line == "use crate::kernel::{Error, Expr, Prop, Thm};" {
+                return None;
+            }
+            let mut tokens = Vec::new();
+            let mut start = None;
+            for (at, ch) in line.char_indices() {
+                if ch.is_alphanumeric() || ch == '_' {
+                    start.get_or_insert(at);
+                } else {
+                    if let Some(from) = start.take() {
+                        tokens.push(&line[from..at]);
+                    }
+                    if !ch.is_whitespace() {
+                        tokens.push(&line[at..at + ch.len_utf8()]);
+                    }
+                }
+            }
+            if let Some(from) = start {
+                tokens.push(&line[from..]);
+            }
+            let imports_kernel = tokens.contains(&"use") && tokens.contains(&"kernel");
+            let kernel_path = tokens.windows(3).any(|t| t == ["kernel", ":", ":"]);
+            let old_macro = tokens.windows(3).any(|t| matches!(t, ["at" | "close", "!", "(" | "{" | "["]));
+            (imports_kernel || kernel_path || old_macro).then_some(i + 1)
+        })
+    }
+
+    #[test]
+    fn auto_proof_sources_do_not_bypass_the_recorder() {
+        for (name, source) in [
+            ("prove.rs", include_str!("prove.rs")),
+            ("peano.rs", include_str!("peano.rs")),
+            ("total.rs", include_str!("total.rs")),
+        ] {
+            assert!(source.contains("use crate::recorder"), "{name}: gate lost its target");
+            assert_eq!(bypass(source), None, "{name}: use the proof recorder for kernel calls");
+        }
+    }
+
+    #[test]
+    fn the_gate_rejects_direct_calls_imports_and_old_tactics() {
+        let source = include_str!("prove.rs");
+        for bypass_line in [
+            "let _ = crate::kernel::refl(&term);",
+            "use crate :: kernel :: {refl as build};",
+            "let _ = crate::at!(t, e);",
+        ] {
+            let changed = format!("{source}\n{bypass_line}");
+            assert_eq!(bypass(&changed), Some(source.lines().count() + 2), "gate missed {bypass_line}");
+        }
+    }
+}

@@ -66,10 +66,11 @@ in the map that was never declared.
 assume<TAB>name<TAB>statement
 ```
 
-Every assumption the derivation rests on is named in the header with its
-statement. A step that uses an assumption the header does not declare is refused,
-and so is a declared assumption no step uses. "Valid" and "valid if you accept
-these" are different sentences and only the second one is true.
+Every hypothesis introduced by an `assume` step is named in the header with
+its statement. The checker refuses undeclared uses and declarations no step
+uses. A declaration used by a step still counts as used if a later rule
+discharges it. The checker reports the number of declarations separately from
+the actual hypotheses of the final theorem.
 
 ## `step` - one kernel step
 
@@ -155,30 +156,27 @@ surprise:
   be checkable by it. A caller that wants content addressing hashes the bytes.
 - **no comments.** A comment syntax is a second grammar to keep in sync, and this
   file exists to be the one grammar.
-- **no local hypotheses.** The only hypotheses a derivation may carry are the
-  header assumptions. A case hypothesis - what an induction's `cons` case needs
-  for its recursive argument - cannot be written down yet, so a derivation that
-  needs one cannot be an artifact. This is a named limit, not an oversight: it is
-  why the kernel-level induction derivation in the tests is a `#[test]` and not an
-  artifact file.
+- **no separate syntax for local hypotheses.** An induction hypothesis is
+  declared in the header and used by an `assume` step. It does not remain a
+  hypothesis of the theorem if the kernel discharges it. The `List` and
+  `length` example also needs function definitions, which v1 does not encode.
 
 ## Emitting: the recorder is the only route
 
-An artifact is not reconstructed after the fact. A `Thm` does not carry its own
-derivation, so a step is written down at the moment the kernel makes it, by
-`artifact::Recorder`, which takes the theorem the kernel returned and writes the
-rule, the arguments and the premises, and reads the conclusion off that theorem.
-The recorder is a witness, not a second calculation: it returns the same `Thm`
-the kernel returned, so a proof with an artifact and a proof without one are the
-same proof.
+`Proof::artifact` serializes the derivation of the theorem returned by `auto`.
+The recorder calls each kernel rule once and retains its arguments, ordered
+premises, and actual conclusion. It emits only steps reachable from the final
+proof, not steps from search branches that were discarded. Replay independently
+runs the kernel rules and reports the final proposition, remaining hypotheses,
+and kernel application count. Record count and application count can differ
+when a premise is shared.
 
-**The recorder has to be the only route, not an extra one.** A witness on some
-calls means some proofs have artifacts and some do not, and "we emit artifacts"
-would be half true, silently. The 77 direct `kernel::` calls in `prove.rs` and the
-builders in `peano.rs` are exactly where a recorder gets walked past. So the item
-is not done until a gate fails on a direct call to a kernel rule from outside the
-recorder - a `use`-scan as the stopgap, a crate boundary as the real fix, the same
-shape as the independence limit above.
+The `prove`, `peano`, and `total` modules route their kernel rules through the
+recorder. A source test guards that path against direct kernel calls, kernel
+rule imports and the old rule macros. This is a stopgap, not a crate boundary:
+re-exports and new macros could evade it. Emission also refuses any unrecorded
+premise reachable from the final theorem. Kernel callers outside this path are
+not promised artifacts.
 
 ## Changing the format
 
