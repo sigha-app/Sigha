@@ -62,7 +62,12 @@ const LIST: &str = "gates/laws/casts.txt";
 /// The same day, the external video tool went and the reader that parsed its
 /// progress line went with it, which took one legacy row off the list: the pin
 /// follows that row down to 1472.
-const LEGACY_PIN: usize = 1472;
+///
+/// The contract work on `rtf` moved two casts out of the function and into a
+/// `const fn` that the row above names, and a `revision` byte gained its guard:
+/// the four casts that appeared say why they are safe and the two that went
+/// left with their code, so the pin comes down to the rows: 1470.
+const LEGACY_PIN: usize = 1470;
 
 const USAGE: &str = "usage: cargo xtask casts [--check] [--write] [--log FILE]";
 
