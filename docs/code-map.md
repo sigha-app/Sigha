@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 36 `mod`, 832 `use`, 833 path expressions written in the code. Glob imports in this tree: **94**, in **57** of the 532 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 16. Read every count below with those in mind.
+Edges: 36 `mod`, 835 `use`, 837 path expressions written in the code. Glob imports in this tree: **95**, in **58** of the 534 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 16. Read every count below with those in mind.
 
 ## Crates
 
@@ -215,7 +215,7 @@ graph LR
 
 ### `burhan`
 
-34 modules.
+36 modules.
 
 ```mermaid
 graph LR
@@ -228,6 +228,8 @@ graph LR
   crate__chain__tests(["chain::tests"])
   crate__contracts(["contracts"])
   crate__contracts__tests(["contracts::tests"])
+  crate__data(["data"])
+  crate__data__tests(["data::tests"])
   crate__defs(["defs"])
   crate__divmod(["divmod"])
   crate__environment(["environment"])
@@ -983,8 +985,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1395 |
-| INFERRED | 306 |
+| EXTRACTED | 1401 |
+| INFERRED | 307 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -997,6 +999,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate` | `sigha-codecs::crate::media::video::h264::cavlc` | INFERRED |
 | `burhan::crate` | `sigha-codecs::crate::media::video::hevc::sps` | INFERRED |
 | `burhan::crate::bounds` | `sigha-base::crate` | INFERRED |
+| `burhan::crate::data` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::defs` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kernel` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::machine` | `sigha-base::crate` | INFERRED |
@@ -1192,7 +1195,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-scene::crate::mesh::stl` | `sigha-base::crate` | INFERRED |
 | `sigha-squashfs::crate` | `sigha-compress::crate::deflate::inflate` | INFERRED |
 | `sigha-squashfs::crate` | `sigha-guardmax::crate` | INFERRED |
-| `sigha-squashfs::crate::write` | `sigha-compress::crate::deflate::enc` | INFERRED |
 
 ## Modules with a glob import
 
