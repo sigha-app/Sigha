@@ -282,8 +282,8 @@ kraft_weight_scale	kraft.rs	fc152324625b11d6
 kraft_excess_append	kraft.rs	6e8690f1ad8ac4d0
 kraft_excess_shift	kraft.rs	10d7bdc165a294e7
 kraft_denominator_power	kraft.rs	693a6b9cf36083b9
-kraft_excess_raise	kraft.rs	363711d1875109de
-kraft_sum_scale	kraft.rs	f9ddeb92086ecee4
+kraft_excess_raise	kraft.rs	60427f81a397147c
+kraft_sum_scale	kraft.rs	3a3913e1aa4cf8e2
 kraft_denominator_is_two_to_the_cap	kraft.rs	dbddac23ccce1637
 subst_eq	kernel.rs	2d709d970df669b2
 congruence_lemmas	kraft.rs	56a35f78b01b6067
