@@ -12,6 +12,7 @@
 //! application is unfolded before a rule sees the term, and `mk` refuses a
 //! theorem that still names one. `peano::TRUSTED` does not grow.
 
+pub mod artifact;
 pub mod bounds;
 pub mod bits;
 pub mod bridge;
