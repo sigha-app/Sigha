@@ -48,7 +48,11 @@ struct Row {
     function: String,
     parameter: String,
     kind: Kind,
-    form: Form,
+    /// How the equation is arrived at: measured, derived from a recurrence, or
+    /// proven in the tree.
+    state: State,
+    /// The recurrence for `derived`, the theorem for `proven`, `-` for `fitted`.
+    extra: String,
     /// The sizes the equation is fitted to.
     sizes: Vec<u64>,
     /// The size the equation is checked at, and never fitted to.
@@ -60,20 +64,60 @@ struct Row {
     driver: String,
 }
 
-/// The shape a row says its cost has. The coefficients are fitted from the
-/// measurement; the form is the row's claim about what kind of curve it is, and a
-/// wrong form is what the check point is for.
+/// How a row's equation is arrived at. The three are different claims and the row
+/// says which one it is making:
+///
+/// - `fitted`: a form from the library was fitted to the measurement, and it is a
+///   description of the range and nothing more.
+/// - `derived`: the row states a recurrence the code follows, the closed form
+///   follows from it, and the measurement is what the derivation is checked
+///   against. The equation is a consequence, not a curve drawn through points.
+/// - `proven`: the equation is a theorem in the tree, proven by induction over
+///   the numeral the parameter counts. A row that says `proven` and cannot find
+///   its theorem fails, so a proof that is deleted takes the row with it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum State {
+    Fitted,
+    Derived,
+    Proven,
+}
+
+impl State {
+    fn word(self) -> &'static str {
+        match self {
+            State::Fitted => "fitted",
+            State::Derived => "derived",
+            State::Proven => "proven",
+        }
+    }
+}
+
+/// The shape a row's cost has, when a form from the library describes it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Form {
     Linear,
+    Log,
+    NLogN,
     Quadratic,
     Power,
 }
+
+/// The library, in the order a passing form is preferred: the simplest shape that
+/// fits is the description, and a form is never chosen because it is the nearest
+/// one. A form that does not pass both tests is not a description of the row.
+const LIBRARY: [Form; 5] = [Form::Linear, Form::Log, Form::NLogN, Form::Quadratic, Form::Power];
+
+/// How far the equation may be from a point it was fitted to, as a fraction of
+/// the measurement. A form that cannot stay this close to its own data is not
+/// describing it.
+const RESIDUAL_TOLERANCE: f64 = 0.08;
 
 impl Form {
     fn word(self) -> &'static str {
         match self {
             Form::Linear => "a*n+b",
+            Form::Log => "a*ln(n)+b",
+            Form::NLogN => "a*n*ln(n)+b",
             Form::Quadratic => "a*n^2+b*n+c",
             Form::Power => "a*n^p",
         }
@@ -141,14 +185,30 @@ pub fn run(args: &[String]) -> i32 {
                 continue;
             }
         };
-        let report = judge(row, &points, &check);
+        let report = judge(&root, row, &points, &check);
         println!("{report}");
         if let Some(why) = report.failure(is_check) {
             failures.push(format!("{}: {why}", row.function));
         }
     }
+    let (mut n_fit, mut n_der, mut n_pro) = (0usize, 0usize, 0usize);
+    for row in &rows {
+        match row.state {
+            State::Fitted => n_fit += 1,
+            State::Derived => n_der += 1,
+            State::Proven => n_pro += 1,
+        }
+    }
     if failures.is_empty() {
-        println!("growth: {} rows, 0 over their limit", rows.len());
+        println!(
+            "growth: {} rows (fitted {n_fit}, derived {n_der}, proven {n_pro}), 0 over their limit",
+            rows.len()
+        );
+        if n_pro == 0 {
+            println!(
+                "growth: no proven row: no theorem for a kernel step count exists in the tree for these drivers, so there is nothing a proven row could point at. The proven path is held by the failure it produces when its theorem is gone, not by a row."
+            );
+        }
         return 0;
     }
     for f in &failures {
@@ -163,7 +223,10 @@ struct Report {
     function: String,
     parameter: String,
     kind: &'static str,
-    form: &'static str,
+    state: &'static str,
+    form: String,
+    /// For a derived row, the recurrence and where the relation was read from.
+    source: String,
     coefficients: String,
     sizes: String,
     costs: String,
@@ -180,6 +243,13 @@ struct Report {
 impl Report {
     /// Whether this report is a failure, given whether the run is a check.
     fn failure(&self, check: bool) -> Option<String> {
+        // No form is a failure, not a gap. A row that could not be described is
+        // exactly the row a person must look at, and the nearest form is not a
+        // description - so `none` is refused here and never falls through to the
+        // slope check with a made-up equation.
+        if self.form.contains("none") || self.form.contains("missing") || self.form.contains("unreadable") {
+            return Some(self.note.clone());
+        }
         if self.check_off > CHECK_TOLERANCE {
             return Some(format!(
                 "the equation {} is off by {:.0}% at {} - the size it was not fitted to - so it describes the sizes it was fitted to and not this range",
@@ -209,21 +279,27 @@ impl std::fmt::Display for Report {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "growth {} [{} {}]: form {} coef {} fit {} costs {} resid {} check {} ({:+.1}%) ratios {} slopes {} verdict {} limit slope {}",
+            "growth {} [{} {}]: state {} form {} coef {} fit {} costs {} resid {} check {} ({} ) ratios {} slopes {} verdict {} limit slope {}{}",
             self.function,
             self.kind,
             self.parameter,
+            self.state,
             self.form,
             self.coefficients,
             self.sizes,
             self.costs,
             self.residuals,
             self.check,
-            self.check_off * 100.0,
+            if self.form.contains("none") || self.form.contains("missing") || self.form.contains("unreadable") {
+                "no form".to_string()
+            } else {
+                format!("{:+.1}", self.check_off * 100.0)
+            },
             self.ratios.iter().map(|r| format!("{r:.2}")).collect::<Vec<_>>().join(","),
             self.slopes.iter().map(|s| format!("{s:.2}")).collect::<Vec<_>>().join(","),
             self.verdict,
-            self.limit
+            self.limit,
+            if self.source.is_empty() { String::new() } else { format!(" source {}", self.source) }
         )
     }
 }
@@ -241,6 +317,8 @@ impl Fit {
         let c = &self.coefficients;
         match self.form {
             Form::Linear => c[0] * n + c[1],
+            Form::Log => c[0] * n.ln() + c[1],
+            Form::NLogN => c[0] * n * n.ln() + c[1],
             Form::Quadratic => c[0] * n * n + c[1] * n + c[2],
             Form::Power => c[0] * n.powf(c[1]),
         }
@@ -249,6 +327,8 @@ impl Fit {
     fn words(&self) -> String {
         match self.form {
             Form::Linear => format!("{:.4}*n+{:.4}", self.coefficients[0], self.coefficients[1]),
+            Form::Log => format!("{:.4}*ln(n)+{:.4}", self.coefficients[0], self.coefficients[1]),
+            Form::NLogN => format!("{:.4}*n*ln(n)+{:.4}", self.coefficients[0], self.coefficients[1]),
             Form::Quadratic => format!(
                 "{:.6}*n^2+{:.4}*n+{:.4}",
                 self.coefficients[0], self.coefficients[1], self.coefficients[2]
@@ -264,7 +344,7 @@ impl Fit {
 fn fit(form: Form, points: &[Point]) -> Result<Fit, String> {
     let n = points.len();
     let (rows, cols) = match form {
-        Form::Linear => (2, 2),
+        Form::Linear | Form::Log | Form::NLogN => (2, 2),
         Form::Quadratic => (3, 3),
         Form::Power => (0, 0),
     };
@@ -338,6 +418,10 @@ fn basis(form: Form, n: f64, k: usize) -> f64 {
     match (form, k) {
         (Form::Linear, 0) => n,
         (Form::Linear, _) => 1.0,
+        (Form::Log, 0) => n.ln(),
+        (Form::Log, _) => 1.0,
+        (Form::NLogN, 0) => n * n.ln(),
+        (Form::NLogN, _) => 1.0,
         (Form::Quadratic, 0) => n * n,
         (Form::Quadratic, 1) => n,
         (Form::Quadratic, _) => 1.0,
@@ -353,7 +437,7 @@ fn basis(form: Form, n: f64, k: usize) -> f64 {
 /// would be reading the setup and not the algorithm. The equation is a
 /// description of the range it was fitted to and the check point is what says
 /// whether the description holds there - neither is a proof.
-fn judge(row: &Row, points: &[Point], check: &Point) -> Report {
+fn judge(root: &Path, row: &Row, points: &[Point], check: &Point) -> Report {
     let costs: Vec<f64> = points.iter().map(|p| p.cost).collect();
     let mut ratios = Vec::new();
     let mut slopes = Vec::new();
@@ -382,23 +466,61 @@ fn judge(row: &Row, points: &[Point], check: &Point) -> Report {
             format!("slope {last_slope:.2} is past the square, and only more sizes tell an exponent from a bend"),
         )
     };
-    let (coefficients, residuals, check_off) = match fit(row.form, points) {
-        Ok(f) => {
-            let residuals: Vec<String> = points
-                .iter()
-                .map(|p| format!("{:+.1}", f.predict(p.size as f64) - p.cost))
-                .collect();
-            let predicted = f.predict(check.size as f64);
-            let off = if check.cost > 0.0 { (predicted - check.cost).abs() / check.cost } else { f64::NAN };
-            (f.words(), residuals.join(","), off)
+    let mut source_word = String::new();
+    let (form_word, coefficients, residuals, check_off, note2) = match row.state {
+        State::Fitted => {
+            let (chosen, also, _worst, off, why) = select(points, check);
+            match chosen {
+                Some(f) => {
+                    let mut note = String::new();
+                    if !also.is_empty() {
+                        note = format!(
+                            "; {} also pass, and the simplest is printed",
+                            also.iter().map(|f| f.word()).collect::<Vec<_>>().join(", ")
+                        );
+                    }
+                    (f.form.word().to_string(), f.words(), residuals_of(&f, points), off, note)
+                }
+                None => ("none".to_string(), "-".to_string(), "-".to_string(), f64::NAN, why),
+            }
         }
-        Err(e) => (format!("unfitted ({e})"), "-".to_string(), f64::NAN),
+        State::Derived => match derive(&row.extra, points, check) {
+            Ok((shape, a, residuals, off, source)) => {
+                let rec = row.extra.split("<-").next().unwrap_or("").trim().to_string();
+                source_word = format!("{rec} <- {source}");
+                (format!("derived {rec}"), format!("{a:.4}*{shape}"), residuals, off, String::new())
+            }
+            Err(e) => ("derived unreadable".to_string(), "-".to_string(), "-".to_string(), f64::NAN, e),
+        },
+        State::Proven => {
+            let theorem = row.extra.split("::").last().unwrap_or("").to_string();
+            match theorem_line(root, &row.extra) {
+                Some(text) => (
+                    format!("proven {theorem}"),
+                    text,
+                    points.iter().map(|p| format!("{:.1}", p.cost)).collect::<Vec<_>>().join(","),
+                    0.0,
+                    String::new(),
+                ),
+                None => (
+                    format!("proven {theorem} missing"),
+                    "-".to_string(),
+                    "-".to_string(),
+                    f64::NAN,
+                    format!(
+                        "`{}` names no theorem in the tree: a proven row is its proof or it is nothing",
+                        row.extra
+                    ),
+                ),
+            }
+        }
     };
     Report {
         function: row.function.clone(),
         parameter: row.parameter.clone(),
         kind: row.kind.word(),
-        form: row.form.word(),
+        state: row.state.word(),
+        form: form_word.clone(),
         coefficients,
         sizes: row.sizes.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(","),
         costs: costs.iter().map(|c| format!("{c:.1}")).collect::<Vec<_>>().join(","),
@@ -409,8 +531,121 @@ fn judge(row: &Row, points: &[Point], check: &Point) -> Report {
         check_off,
         limit: row.limit_slope,
         verdict,
-        note,
+        source: source_word,
+        note: format!("{note} / {note2}"),
     }
+}
+
+/// Every form in the library, fitted and held to two tests: the largest relative
+/// error over the fitted points, and the error at the check point.
+///
+/// The simplest form that passes both is the description and the others that pass
+/// are printed beside it. If none passes there is no equation and the row fails:
+/// choosing the nearest form is how a wrong model is produced with confidence, and
+/// a row that cannot say "no form describes this" is a row that will say anything.
+fn select(points: &[Point], check: &Point) -> (Option<Fit>, Vec<Form>, f64, f64, String) {
+    let mut passing: Vec<(Form, Fit)> = Vec::new();
+    let mut closest = (f64::NAN, String::new());
+    for form in LIBRARY {
+        let Ok(f) = fit(form, points) else { continue };
+        let worst = points
+            .iter()
+            .map(|p| {
+                let predicted = f.predict(p.size as f64);
+                if p.cost > 0.0 { ((predicted - p.cost) / p.cost).abs() } else { f64::NAN }
+            })
+            .fold(0.0f64, f64::max);
+        let predicted = f.predict(check.size as f64);
+        let off = if check.cost > 0.0 { (predicted - check.cost).abs() / check.cost } else { f64::NAN };
+        if worst.is_finite() && off.is_finite() && worst <= RESIDUAL_TOLERANCE && off <= CHECK_TOLERANCE {
+            passing.push((form, f));
+        } else if closest.0.is_nan() || (off.is_finite() && off < closest.0) {
+            closest = (off, form.word().to_string());
+        }
+    }
+    if passing.is_empty() {
+        return (
+            None,
+            Vec::new(),
+            f64::NAN,
+            f64::NAN,
+            format!(
+                "no form in the library describes these points: the closest was {} at {:.0}% off the check point, and the nearest form is not a description",
+                closest.1,
+                closest.0 * 100.0
+            ),
+        );
+    }
+    let (_form, f) = passing.remove(0);
+    let off = {
+        let predicted = f.predict(check.size as f64);
+        if check.cost > 0.0 { (predicted - check.cost).abs() / check.cost } else { f64::NAN }
+    };
+    (Some(f), passing.into_iter().map(|(f, _)| f).collect(), 0.0, off, String::new())
+}
+
+/// The residuals of one fit, as the report prints them.
+fn residuals_of(f: &Fit, points: &[Point]) -> String {
+    points
+        .iter()
+        .map(|p| format!("{:+.1}", f.predict(p.size as f64) - p.cost))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// A closed form that follows from the recurrence rather than a curve drawn
+/// through points: the shape comes from the recurrence, and the one constant is
+/// measured, because a constant is not what a recurrence decides.
+fn derive(extra: &str, points: &[Point], check: &Point) -> Result<(String, f64, String, f64, String), String> {
+    // A recurrence is a reading of the code, not a measurement. The row has to
+    // name that reading (`<- measured at ...` or `<- read from the code at
+    // file:line`), or `derived` is a fit wearing a derivation's clothes.
+    let (rec, source) = match extra.split_once("<-") {
+        Some((r, s)) => (r.trim(), s.trim().to_string()),
+        None => (extra.trim(), String::new()),
+    };
+    if source.is_empty() {
+        return Err(format!(
+            "`{rec}` is a relation with no source: a derived row says where the relation came from - measured, or read from the code at file:line - and a relation nobody sourced is a guess"
+        ));
+    }
+    let bare = rec.replace(' ', "");
+    let (shape, name): (fn(f64) -> f64, &str) = match bare.as_str() {
+        "T(n)=T(n/2)+n" | "T(n)=2T(n/2)+n" => (|n: f64| n * n.log2(), "n*log2(n)"),
+        "T(n)=T(n-1)+c" => (|n: f64| n, "n"),
+        other => {
+            return Err(format!(
+                "`{other}` is not a recurrence this command derives; the three are T(n)=T(n/2)+n, T(n)=2T(n/2)+n and T(n)=T(n-1)+c"
+            ));
+        }
+    };
+    let num: f64 = points.iter().map(|p| p.cost * shape(p.size as f64)).sum();
+    let den: f64 = points.iter().map(|p| shape(p.size as f64).powi(2)).sum();
+    if den == 0.0 {
+        return Err("the recurrence's shape is zero at every size measured".to_string());
+    }
+    let a = num / den;
+    let residuals = points
+        .iter()
+        .map(|p| format!("{:+.1}", a * shape(p.size as f64) - p.cost))
+        .collect::<Vec<_>>()
+        .join(",");
+    let predicted = a * shape(check.size as f64);
+    let off = if check.cost > 0.0 { (predicted - check.cost).abs() / check.cost } else { f64::NAN };
+    Ok((name.to_string(), a, residuals, off, source))
+}
+
+/// The statement line of a theorem the row names, if the tree still has it.
+fn theorem_line(root: &Path, at: &str) -> Option<String> {
+    let (file, name) = at.split_once("::")?;
+    let text = std::fs::read_to_string(root.join(file)).ok()?;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if t.starts_with(&format!("theorem {name} ")) || t.starts_with(&format!("theorem {name}(")) {
+            return Some(t.to_string());
+        }
+    }
+    None
 }
 
 /// Run one row at every size it names.
@@ -518,9 +753,9 @@ fn read_rows(path: &Path) -> Result<Vec<Row>, String> {
             continue;
         }
         let f: Vec<&str> = line.split('\t').collect();
-        if f.len() != 9 {
+        if f.len() != 10 {
             return Err(format!(
-                "{at}: a row is function, parameter, kind, form, fit sizes, check size, repeats, limit slope, driver; this has {} fields",
+                "{at}: a row is function, parameter, kind, state, fit sizes, check size, repeats, limit slope, driver, extra; this has {} fields",
                 f.len()
             ));
         }
@@ -535,13 +770,13 @@ fn read_rows(path: &Path) -> Result<Vec<Row>, String> {
             "ms" => Kind::Ms,
             other => return Err(format!("{at}: `{other}` is not a kind; the two are steps and ms")),
         };
-        let form = match f[3] {
-            "linear" => Form::Linear,
-            "quadratic" => Form::Quadratic,
-            "power" => Form::Power,
+        let state = match f[3] {
+            "fitted" => State::Fitted,
+            "derived" => State::Derived,
+            "proven" => State::Proven,
             other => {
                 return Err(format!(
-                    "{at}: `{other}` is not a form; the three are linear (a*n+b), quadratic (a*n^2+b*n+c) and power (a*n^p)"
+                    "{at}: `{other}` is not a state; the three are fitted (measured), derived (from a recurrence) and proven (a theorem in the tree)"
                 ));
             }
         };
@@ -573,6 +808,12 @@ fn read_rows(path: &Path) -> Result<Vec<Row>, String> {
             ));
         }
         let repeats: usize = f[6].trim().parse().map_err(|_| format!("{at}: `{}` is not a count", f[6]))?;
+        if state != State::Fitted && f[9].trim() == "-" {
+            return Err(format!(
+                "{at}: a `{}` row says what its equation is arrived from: a recurrence for `derived`, a theorem `file::name` for `proven`",
+                state.word()
+            ));
+        }
         if kind == Kind::Ms && repeats < 3 {
             return Err(format!(
                 "{at}: {repeats} repeats on a wall-clock row; the machine moves, so a time needs at least three"
@@ -588,7 +829,8 @@ fn read_rows(path: &Path) -> Result<Vec<Row>, String> {
             function: f[0].to_string(),
             parameter: f[1].to_string(),
             kind,
-            form,
+            state,
+            extra: f[9].trim().to_string(),
             sizes,
             check,
             repeats,
