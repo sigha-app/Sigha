@@ -135,6 +135,18 @@ pub fn kraft_environment() -> Result<Env, Error> {
     )?;
     define(
         &mut env,
+        MD,
+        cases(
+            symb(DZ, vec![]),
+            symb(DZ, vec![]),
+            at(
+                DS,
+                &uadd(&at(MD, &l), &symb(DSUB, vec![at(MD, &r), at(MD, &l)])),
+            ),
+        ),
+    )?;
+    define(
+        &mut env,
         LEAF_DEPTHS,
         cases(
             symb(NIL, vec![]),
@@ -167,6 +179,7 @@ const WITNESS: &str = "depth_weight_witness";
 const COUNT: &str = "depth_count";
 const WSLACK: &str = "depth_weight_slack";
 const DSUB: &str = "depth_diff";
+const MD: &str = "kraft_max_depth";
 const WEIGHT: &str = "depth_weight";
 const SHIFT: &str = "depth_shift";
 const SUM: &str = "depth_sum";
@@ -2205,6 +2218,28 @@ mod tests {
         ] {
             let got = env.normalize(&diff(a, b)).unwrap();
             assert_eq!(&got, want, "the difference did not saturate at zero");
+        }
+    }
+
+    #[test]
+    fn the_max_depth_of_small_trees() {
+        let env = kraft_environment().unwrap();
+        let z = symb(DZ, vec![]);
+        let leaf = symb(LEAF, vec![]);
+        let empty = symb(EMPTY, vec![]);
+        let split = |a: &Expr, b: &Expr| symb(SPLIT, vec![a.clone(), b.clone()]);
+        let one = split(&leaf, &leaf);
+        let two = split(&one, &leaf);
+        let three = split(&leaf, &one);
+        for (tree, want) in [
+            (&empty, &z),
+            (&leaf, &z),
+            (&one, &at(DS, &z)),
+            (&two, &at(DS, &at(DS, &z))),
+            (&three, &at(DS, &at(DS, &z))),
+        ] {
+            let got = env.normalize(&at(MD, tree)).unwrap();
+            assert_eq!(&got, want, "the max depth is not the deepest leaf");
         }
     }
 
