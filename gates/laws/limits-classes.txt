@@ -126,6 +126,8 @@ crates/burhan/src/pow.rs|checked|.checked_mul(a)	test: crates/burhan/tests/pow.r
 crates/lawha/src/demo.rs|cmp|self.split && self.view == VIEW_TREE && self.doc_count() >= 2 && content_w >= 648.0;	not-a-limit: a layout threshold in the window, not a limit on what the tool accepts
 crates/lawha/src/strings.rs|assert|const _: () = assert!(ALL.len() == LANGS);	not-a-limit: a compile-time assertion that two constants agree, not a guard on input; the compiler refuses the build if they disagree and no input reaches it
 crates/sigha-audio/src/lib.rs|cmp|if scaled >= max { i32::MAX } else if scaled <= -max { i32::MIN } else { scaled as i32 }	untestable: no test of `sigha-base` reaches samples_left_i32 (proved by moving the limit)
+crates/sigha-claims/src/lib.rs|cmp|CEILING <= <$fits as $crate::Field>::MAX,	not-a-limit: a compile-time check that a claim's ceiling fits the field it names; nothing is refused at run time, and the expansion that fails is the witness
+crates/sigha-claims/src/row.rs|cmp|c if (c as u32) < 0x20 => {	format: 0x20 is the first character JSON can write raw; the arm escapes the control characters the format forbids, and no number of the tool's is refused
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if chroma > 3 {	format: Table 9-4 gives intra_chroma_pred_mode four values, and the reader has one table per value
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if mb_type > 25 {	format: Table 7-11 ends the I-slice types at 25
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if st > 3 {	format: Table 7-14 gives sub_mb_type four values in a 4:2:0 P macroblock
@@ -184,6 +186,9 @@ crates/sigha-formats/src/pdf.rs|cmp|if out.len() > MAX_STREAM {	witness: a compa
 crates/sigha-formats/src/pdf.rs|cmp|if revisions > MAX_REVISIONS {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
 crates/sigha-formats/src/pdf.rs|cmp|let default_method = if version >= 5 { Method::Aes256 } else { Method::Rc4 };	not-a-limit: a number the format or the layout fixes, not a limit on what the tool accepts
 crates/sigha-formats/src/rtf.rs|cmp|while i <= MAX_CODEPAGE_INDEX {	format: a codepage table has 256 entries and the index into it is narrowed to a byte, which holds every one of them; 255 is the last index the table has, and the format fixes it
+crates/sigha-json/src/lib.rs|cmp|Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	untestable: the value is an `f64` and the kernel has no `f32` or `f64`; there is no numeral to prove a range about, and the arm refuses the number that does not fit a `usize`
+crates/sigha-json/src/lib.rs|cmp|c if c < 0x20 => return self.err( ),	format: 0x20 comes from the JSON format, not from this tool; a control character in a string is escaped, and the number is no limit on what is accepted
+crates/sigha-json/src/lib.rs|cmp|if depth > 128 {	witness: `crates/sigha-json/tests/nesting.rs::a_hundred_and_twenty_nine_levels_are_read_and_one_more_is_refused` reads 129 levels and refuses the 130th
 crates/sigha-squashfs/src/appimage.rs|assert|const _: () = assert!(SIGNATURE.len() + 8 == FOOTER_BYTES);	not-a-limit: a compile-time assertion that two constants agree, not a guard on input; the compiler refuses the build if they disagree and no input reaches it
 crates/sigha-text/src/font.rs|checked|if off.checked_add(len).map(|e| e <= data.len()) != Some(true) {	witness: the operands come from the file; the witness must be an input that makes it return None
 crates/sigha-text/src/font.rs|checked|let i = if gid < n { gid } else { n.checked_sub(1)? };	chain: the guard is the `gid < n` test on the same line; n >= 1 follows from the branch being taken only when n > gid >= 0, which is a chain through the comparison

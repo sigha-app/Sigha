@@ -84,7 +84,7 @@ fn write_string(s: &str, out: &mut String) {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             c if (c as u32) < 0x20 => {
-                sigha_base::law!(limits, unclassified);
+                sigha_base::law!(limits, format, "0x20 is the first character the JSON format writes raw: the arm escapes the control characters and refuses no number of the tool's");
                 out.push_str("\\u");
                 out.push_str(&format!("{:04x}", c as u32));
             }
