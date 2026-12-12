@@ -10,6 +10,45 @@ fn u32_at(data: &[u8], off: usize) -> Option<u32> {
     Some(u32::from_be_bytes([*b.first()?, *b.get(1)?, *b.get(2)?, *b.get(3)?]))
 }
 
+/// Whether `candidate` is the better of two characters that name one glyph.
+///
+/// A character outside the Private Use Area beats one inside it: the private
+/// area is not a character, it is a place a font reserves for its own use, and
+/// its meaning is the font's alone. Between two of the same kind the lower one
+/// wins, which is also the file's own order - a format 4 cmap's segments are
+/// sorted by code.
+///
+/// Two cases this does not decide, and cannot: a combining mark and a spacing
+/// one that share a glyph (U+0300 and U+0060), and letters from two scripts
+/// that look alike (U+0041 and U+0410). The file does not say which it meant,
+/// so any rule is a choice; these are known and not defects. A font that
+/// carries a ToUnicode map never reaches this function.
+///
+/// no-claim: the property this decides - one glyph answers with one character,
+/// the same one on every run - is a theorem `burhan` does not have yet. The
+/// claim is written when the theorem is, and until then this line says what is
+/// missing instead of promising it.
+fn preferred(candidate: u32, current: u32) -> bool {
+    let candidate_private = is_private_use(candidate);
+    let current_private = is_private_use(current);
+    if candidate_private != current_private {
+        return !candidate_private;
+    }
+    candidate < current
+}
+
+/// Whether a character is in the Private Use Area: the BMP block a font keeps
+/// for itself, and the two planes above it that Unicode reserves the same way.
+///
+/// no-claim: it is a range test over three blocks Unicode reserves, and it
+/// decides nothing about a file; which of two characters a glyph means is
+/// `preferred`'s question.
+fn is_private_use(cp: u32) -> bool {
+    (0xE000..=0xF8FF).contains(&cp)
+        || (0xF_0000..=0xF_FFFD).contains(&cp)
+        || (0x10_0000..=0x10_FFFD).contains(&cp)
+}
+
 pub(crate) fn gid_to_unicode(font: &[u8]) -> Option<HashMap<u32, u32>> {
     let num_tables = usize::from(u16_at(font, 4)?);
     let mut cmap_off = None;
@@ -71,7 +110,7 @@ pub(crate) fn gid_to_unicode(font: &[u8]) -> Option<HashMap<u32, u32>> {
     for (cp, gid) in cp_to_gid {
         match gid_to_cp.entry(gid) {
             std::collections::hash_map::Entry::Occupied(mut e) => {
-                if cp < *e.get() {
+                if preferred(cp, *e.get()) {
                     e.insert(cp);
                 }
             }
@@ -178,9 +217,10 @@ mod tests {
     use super::gid_to_unicode;
 
     /// A font whose `cmap` is one format 4 subtable, and whose two characters
-    /// U+0041 and U+0042 both name glyph 5. Nothing else about the font matters
-    /// to the reverse map, so nothing else is in it.
-    fn two_characters_one_glyph() -> Vec<u8> {
+    /// `a` and `b` both name glyph 5. Nothing else about the font matters to
+    /// the reverse map, so nothing else is in it.
+    fn two_characters_one_glyph(a: u16, b: u16) -> Vec<u8> {
+        let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
         let mut f = vec![0u8; 28];
         f[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
         f[4..6].copy_from_slice(&1u16.to_be_bytes());
@@ -195,8 +235,6 @@ mod tests {
         cmap.extend_from_slice(&1u16.to_be_bytes());
         cmap.extend_from_slice(&12u32.to_be_bytes());
 
-        let delta_41: u16 = 5u16.wrapping_sub(0x41);
-        let delta_42: u16 = 5u16.wrapping_sub(0x42);
         let mut sub = Vec::new();
         sub.extend_from_slice(&4u16.to_be_bytes());
         sub.extend_from_slice(&40u16.to_be_bytes());
@@ -205,14 +243,14 @@ mod tests {
         sub.extend_from_slice(&0u16.to_be_bytes());
         sub.extend_from_slice(&0u16.to_be_bytes());
         sub.extend_from_slice(&0u16.to_be_bytes());
-        for end in [0x41u16, 0x42, 0xFFFF] {
+        for end in [lo, hi, 0xFFFF] {
             sub.extend_from_slice(&end.to_be_bytes());
         }
         sub.extend_from_slice(&0u16.to_be_bytes());
-        for start in [0x41u16, 0x42, 0xFFFF] {
+        for start in [lo, hi, 0xFFFF] {
             sub.extend_from_slice(&start.to_be_bytes());
         }
-        for delta in [delta_41, delta_42, 1] {
+        for delta in [5u16.wrapping_sub(lo), 5u16.wrapping_sub(hi), 1] {
             sub.extend_from_slice(&delta.to_be_bytes());
         }
         for _ in 0..3 {
@@ -223,6 +261,12 @@ mod tests {
         f
     }
 
+    fn glyph_five(a: u16, b: u16) -> Option<u32> {
+        let font = two_characters_one_glyph(a, b);
+        let map = gid_to_unicode(&font).expect("the font carries a cmap");
+        map.get(&5).copied()
+    }
+
     /// Two characters naming one glyph is the shape that made the reader
     /// nondeterministic: the map was built by walking a hash map, so whichever
     /// of the two the walk reached first was the one it kept, and the walk's
@@ -230,12 +274,22 @@ mod tests {
     /// the answer is the file's and not the run's.
     #[test]
     fn a_glyph_two_characters_name_keeps_the_lower_character() {
-        let font = two_characters_one_glyph();
-        let map = gid_to_unicode(&font).expect("the font carries a cmap");
-        assert_eq!(
-            map.get(&5).copied(),
-            Some(0x41),
-            "glyph 5 is named by U+0041 and U+0042, and the map keeps the lower one"
-        );
+        assert_eq!(glyph_five(0x41, 0x42), Some(0x41), "U+0041 and U+0042 name glyph 5, and the lower one wins");
+        assert_eq!(glyph_five(0x42, 0x41), Some(0x41), "the answer cannot depend on the order the file names them in");
+    }
+
+    /// The private area is a place a font reserves for itself, not a character:
+    /// a real character that shares a glyph with one is the one the text meant.
+    #[test]
+    fn a_private_use_character_loses_to_a_real_one() {
+        assert_eq!(glyph_five(0xE000, 0xF900), Some(0xF900), "U+F900 is a character and U+E000 is the private area, so the higher one wins");
+        assert_eq!(glyph_five(0xF900, 0xE000), Some(0xF900), "whichever order the file names them in");
+    }
+
+    /// Two private characters are two unknowns, and the tie is broken the way
+    /// every other tie is: the lower one.
+    #[test]
+    fn two_private_use_characters_keep_the_lower() {
+        assert_eq!(glyph_five(0xF002, 0xF001), Some(0xF001), "U+F001 and U+F002 are both private, and the lower wins");
     }
 }
