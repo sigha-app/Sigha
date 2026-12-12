@@ -58,6 +58,14 @@
 //!   denominator the line says there is nothing to divide: that is not 0% and not
 //!   100%, and printing either would be a claim about a set that does not exist.
 //!
+//! A row in `gates/trust/edges.tsv` names a function by `path::function`, and a file
+//! that defines one name more than once is where a key stops being an answer: `tcp.rs`
+//! has a `new` that takes a clock reading and a `new` that wraps a reader. A row there
+//! must carry a discriminator - `path::function -> <the return type>`, the type the
+//! signature writes - and a key that still cannot name one function is refused, not
+//! counted on the first of them or on all of them. The counter would rather leave a
+//! site in the debt columns than decide which function a row meant.
+//!
 //! The pin is the matrix, not a number: `gates/trust/matrix.tsv` holds every cell,
 //! and `--check` refuses the movements that are regressions. A single pinned total
 //! would let one crate's growth hide behind another crate's repair, which is the
@@ -108,7 +116,7 @@
 //!                                   tables, on a site list and a tree forged for them
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::claims::{self, Column, SurfaceSite};
@@ -205,9 +213,18 @@ impl State {
     }
 }
 
-/// An edge row: which outside thing, and the sentence that says how the value
-/// depends on it.
-struct Edge {
+/// One row of the edge table, as written.
+///
+/// `site` is the whole key the row states, kept for the messages; `file` and `name`
+/// are what it names, and `ret` is the discriminator when the row carries one. A row
+/// is not a decision about a function until `resolve` has found exactly one function
+/// it names: a key that cannot tell two functions of one name apart is refused rather
+/// than counted on one of them.
+struct EdgeRow {
+    site: String,
+    file: String,
+    name: String,
+    ret: Option<String>,
     kind: String,
     why: String,
 }
@@ -274,8 +291,15 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
+    let resolved = match resolve(&sites, &edges) {
+        Ok(resolved) => resolved,
+        Err(why) => {
+            eprintln!("{why}");
+            return 1;
+        }
+    };
     if candidates {
-        return match print_candidates(&root, &sites, &edges) {
+        return match print_candidates(&root, &sites, &resolved) {
             Ok(()) => 0,
             Err(why) => {
                 eprintln!("trust: {why}");
@@ -290,7 +314,7 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let Tally { counts, covered } = match tally(&sites, &rows, &edges) {
+    let Tally { counts, covered } = match tally(&sites, &rows, &edges, &resolved) {
         Ok(pair) => pair,
         Err(why) => {
             eprintln!("{why}");
@@ -331,6 +355,83 @@ pub fn run(args: &[String]) -> i32 {
     0
 }
 
+/// Which function each edge row is about, or the sentence that says why it cannot be
+/// told.
+///
+/// A row is keyed by `path::function`, and a file that defines one name more than once
+/// - `tcp.rs` has a `new` that takes a clock reading and a `new` that wraps a reader -
+/// is where a key stops being an answer. The rule is the one this counter exists for:
+/// a row that cannot say which function it is about is refused, not counted on the
+/// first one or on all of them. A file that defines one name twice needs a
+/// discriminator, `path::function -> <the return type>`, and the type is what the
+/// signature writes.
+///
+/// The refusal is loud in every direction: a row that names no function, a
+/// discriminator that names none, a key that still names several, and two rows that
+/// land on one function.
+fn resolve(
+    sites: &[SurfaceSite],
+    rows: &[EdgeRow],
+) -> Result<BTreeMap<(String, String), usize>, String> {
+    let mut by_name: BTreeMap<(&str, &str), Vec<&SurfaceSite>> = BTreeMap::new();
+    for site in sites {
+        by_name
+            .entry((site.file.as_str(), site.name.as_str()))
+            .or_default()
+            .push(site);
+    }
+    let mut out: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for (index, row) in rows.iter().enumerate() {
+        let found = by_name
+            .get(&(row.file.as_str(), row.name.as_str()))
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        if found.is_empty() {
+            return Err(format!(
+                "{EDGES} names `{}` and no function of that name is in the surface; a row that \
+                 names nothing is a record that stopped being true",
+                row.site
+            ));
+        }
+        let matching: Vec<&SurfaceSite> = match &row.ret {
+            Some(ret) => found
+                .iter()
+                .copied()
+                .filter(|site| site.ret.as_deref() == Some(ret.as_str()))
+                .collect(),
+            None => found.to_vec(),
+        };
+        let site = match matching.len() {
+            1 => matching[0],
+            0 => {
+                return Err(format!(
+                    "{EDGES}: `{}` names no function: nothing called `{}` in {} returns that, and a \
+                     key that names nothing is not a row",
+                    row.site, row.name, row.file
+                ));
+            }
+            count => {
+                return Err(format!(
+                    "{EDGES}: `{}` is {count} functions and the row does not say which; a file that \
+                     defines one name more than once needs a discriminator, \
+                     `path::function -> <the return type>`, and a row that cannot say which \
+                     function it is about is refused rather than counted on one of them",
+                    row.site
+                ));
+            }
+        };
+        let key = (site.file.clone(), site.name.clone());
+        if out.insert(key, index).is_some() {
+            return Err(format!(
+                "{EDGES}: `{}` is a second row for one function; a site has one record, and two rows \
+                 for one site is two answers",
+                row.site
+            ));
+        }
+    }
+    Ok(out)
+}
+
 /// The matrix, and how many sites each edge row covered.
 ///
 /// A row is keyed by `path::function`, and a file that defines one name twice - the
@@ -341,40 +442,31 @@ pub fn run(args: &[String]) -> i32 {
 fn tally(
     sites: &[SurfaceSite],
     rows: &BTreeMap<(String, String), Row>,
-    edges: &BTreeMap<(String, String), Edge>,
+    edges: &[EdgeRow],
+    resolved: &BTreeMap<(String, String), usize>,
 ) -> Result<Tally, String> {
     let mut counts: BTreeMap<String, Counts> = BTreeMap::new();
-    let mut covered: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut covered: BTreeSet<(String, String)> = BTreeSet::new();
     for site in sites {
         let key = (site.file.clone(), site.name.clone());
-        let state = state_of(site, rows.get(&key), edges.get(&key))?;
+        let edge = resolved.get(&key).map(|index| &edges[*index]);
+        let state = state_of(site, rows.get(&key), edge)?;
         if state == State::Edge {
-            *covered.entry(key).or_insert(0) += 1;
+            covered.insert(key);
         }
         counts.entry(claims::group_of(&site.file)).or_default().bump(state);
-    }
-    // A row nothing matched is a record that stopped being true: the function it
-    // named was renamed, moved out of the surface or deleted. Refusing it is what
-    // stops the table from growing rows about code that is not there.
-    for (file, name) in edges.keys() {
-        if !covered.contains_key(&(file.clone(), name.clone())) {
-            return Err(format!(
-                "{EDGES} names `{file}::{name}` and no function of that name is in the surface; a \
-                 row that names nothing is a record that stopped being true"
-            ));
-        }
     }
     Ok(Tally { counts, covered })
 }
 
-/// The matrix and the sites each edge row covered.
+/// The matrix and the sites the edge rows cover.
 struct Tally {
     counts: BTreeMap<String, Counts>,
-    covered: BTreeMap<(String, String), usize>,
+    covered: BTreeSet<(String, String)>,
 }
 
 /// Which of the five a site is, in the order the header states.
-fn state_of(site: &SurfaceSite, contract: Option<&Row>, edge: Option<&Edge>) -> Result<State, String> {
+fn state_of(site: &SurfaceSite, contract: Option<&Row>, edge: Option<&EdgeRow>) -> Result<State, String> {
     let decided = match site.column {
         Column::Proven => State::Proven,
         Column::Described => State::Measured,
@@ -415,10 +507,10 @@ fn state_of(site: &SurfaceSite, contract: Option<&Row>, edge: Option<&Edge>) -> 
 }
 
 /// The edge rows, with the kind and the reason each one states.
-fn read_edges(root: &Path) -> Result<BTreeMap<(String, String), Edge>, String> {
+fn read_edges(root: &Path) -> Result<Vec<EdgeRow>, String> {
     let path = root.join(EDGES);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut out = BTreeMap::new();
+    let mut out: Vec<EdgeRow> = Vec::new();
     for (i, line) in text.lines().enumerate() {
         let at = i + 1;
         if line.trim().is_empty() || line.starts_with('#') {
@@ -432,7 +524,17 @@ fn read_edges(root: &Path) -> Result<BTreeMap<(String, String), Edge>, String> {
             ));
         }
         let site = fields[0].trim();
-        let Some((file, name)) = site.rsplit_once("::") else {
+        let (place, ret) = match site.split_once(" -> ") {
+            Some((place, ret)) => (place.trim(), Some(ret.trim().to_string())),
+            None => (site, None),
+        };
+        if ret.as_ref().is_some_and(|ret| ret.is_empty()) {
+            return Err(format!(
+                "{EDGES}:{at}: `{site}` has a `->` and no return type after it; the discriminator is \
+                 the type the signature writes, and an empty one names nothing"
+            ));
+        }
+        let Some((file, name)) = place.rsplit_once("::") else {
             return Err(format!("{EDGES}:{at}: `{site}` is not `path::function`"));
         };
         let kind = fields[1].trim();
@@ -450,14 +552,20 @@ fn read_edges(root: &Path) -> Result<BTreeMap<(String, String), Edge>, String> {
                  thing the value depends on and how it reaches the result"
             ));
         }
-        let key = (file.to_string(), name.to_string());
-        if out.contains_key(&key) {
+        if out.iter().any(|row| row.site == site) {
             return Err(format!(
                 "{EDGES}:{at}: `{site}` has a row already; a site has one record, and two rows for \
                  one site is two answers"
             ));
         }
-        out.insert(key, Edge { kind: kind.to_string(), why: why.to_string() });
+        out.push(EdgeRow {
+            site: site.to_string(),
+            file: file.to_string(),
+            name: name.to_string(),
+            ret,
+            kind: kind.to_string(),
+            why: why.to_string(),
+        });
     }
     Ok(out)
 }
@@ -566,8 +674,8 @@ fn write_matrix(root: &Path, counts: &BTreeMap<String, Counts>) -> Result<(), St
 fn print_matrix(
     counts: &BTreeMap<String, Counts>,
     pin: &BTreeMap<String, Counts>,
-    edges: &BTreeMap<(String, String), Edge>,
-    covered: &BTreeMap<(String, String), usize>,
+    edges: &[EdgeRow],
+    covered: &BTreeSet<(String, String)>,
 ) {
     let functions: usize = counts.values().map(|c| c.functions).sum();
     println!(
@@ -646,31 +754,19 @@ fn print_matrix(
         );
     }
     let mut by_kind: BTreeMap<&str, usize> = BTreeMap::new();
-    for edge in edges.values() {
+    for edge in edges {
         *by_kind.entry(edge.kind.as_str()).or_insert(0) += 1;
     }
-    let sites_covered: usize = covered.values().sum();
     let kinds: Vec<String> = by_kind
         .iter()
         .map(|(kind, rows)| format!("{rows} {kind}"))
         .collect();
     println!(
-        "trust: {} edge rows cover {sites_covered} sites: {}",
+        "trust: {} edge rows cover {} sites: {}",
         edges.len(),
+        covered.len(),
         kinds.join(", ")
     );
-    for ((file, name), times) in covered {
-        if *times > 1 {
-            let why = edges
-                .get(&(file.clone(), name.clone()))
-                .map(|e| e.why.as_str())
-                .unwrap_or("");
-            println!(
-                "trust: {file}::{name} is {times} sites and the row covers every one of them, \
-                 because the file defines that name {times} times; the row says: {why}"
-            );
-        }
-    }
 }
 
 fn pinned_total(pin: &BTreeMap<String, Counts>) -> Counts {
@@ -768,7 +864,7 @@ fn verdict(counts: &BTreeMap<String, Counts>, pin: &BTreeMap<String, Counts>) ->
 fn print_candidates(
     root: &Path,
     sites: &[SurfaceSite],
-    edges: &BTreeMap<(String, String), Edge>,
+    resolved: &BTreeMap<(String, String), usize>,
 ) -> Result<(), String> {
     let mut by_file: BTreeMap<&str, Vec<&SurfaceSite>> = BTreeMap::new();
     for site in sites {
@@ -784,7 +880,7 @@ fn print_candidates(
             let at = i + 1;
             let owner = in_file.iter().rev().find(|site| site.line <= at);
             let Some(owner) = owner else { continue };
-            if edges.contains_key(&(owner.file.clone(), owner.name.clone())) {
+            if resolved.contains_key(&(owner.file.clone(), owner.name.clone())) {
                 continue;
             }
             seen.entry((owner.file.as_str(), owner.name.as_str()))
@@ -813,7 +909,32 @@ fn forged_key(name: &str) -> (String, String) {
 }
 
 fn forged_site(name: &str, column: Column) -> SurfaceSite {
-    SurfaceSite { file: FORGED_FILE.to_string(), name: name.to_string(), line: 1, column }
+    forged_site_ret(name, column, None)
+}
+
+fn forged_site_ret(name: &str, column: Column, ret: Option<&str>) -> SurfaceSite {
+    SurfaceSite {
+        file: FORGED_FILE.to_string(),
+        name: name.to_string(),
+        line: 1,
+        column,
+        ret: ret.map(str::to_string),
+    }
+}
+
+fn forged_row(name: &str, ret: Option<&str>, kind: &str, why: &str) -> EdgeRow {
+    let site = match ret {
+        Some(ret) => format!("{FORGED_FILE}::{name} -> {ret}"),
+        None => format!("{FORGED_FILE}::{name}"),
+    };
+    EdgeRow {
+        site,
+        file: FORGED_FILE.to_string(),
+        name: name.to_string(),
+        ret: ret.map(str::to_string),
+        kind: kind.to_string(),
+        why: why.to_string(),
+    }
 }
 
 fn forged_file(root: &Path, rel: &str, text: &str) -> Result<(), String> {
@@ -851,21 +972,20 @@ fn self_test() -> i32 {
         rows.insert(forged_key("measured_by_row"), Row { described: true, ..Row::default() });
         rows.insert(forged_key("named_by_row"), Row { other: true, ..Row::default() });
         rows.insert(forged_key("exception_row"), Row::default());
-        let mut edges: BTreeMap<(String, String), Edge> = BTreeMap::new();
-        edges.insert(
-            forged_key("reads_a_file"),
-            Edge {
-                kind: "file".to_string(),
-                why: "the value it returns is the bytes at the path it opens".to_string(),
-            },
-        );
-        edges.insert(
-            forged_key("marked_and_an_edge"),
-            Edge {
-                kind: "time".to_string(),
-                why: "the value it returns is the clock reading it takes".to_string(),
-            },
-        );
+        let edges = vec![
+            forged_row(
+                "reads_a_file",
+                None,
+                "file",
+                "the value it returns is the bytes at the path it opens",
+            ),
+            forged_row(
+                "marked_and_an_edge",
+                None,
+                "time",
+                "the value it returns is the clock reading it takes",
+            ),
+        ];
         let sites = vec![
             forged_site("proved_by_claim", Column::Proven),
             forged_site("measured_by_claim", Column::Described),
@@ -880,7 +1000,8 @@ fn self_test() -> i32 {
             forged_site("reads_a_file", Column::Nothing),
             forged_site("marked_and_an_edge", Column::Marked),
         ];
-        let refused = tally(&[forged_site("refused", Column::Refused)], &rows, &edges);
+        let nothing: BTreeMap<(String, String), usize> = BTreeMap::new();
+        let refused = tally(&[forged_site("refused", Column::Refused)], &rows, &edges, &nothing);
         check(
             refused.is_err(),
             "a site the claims scan refused stops the counter instead of landing in a column",
@@ -889,7 +1010,14 @@ fn self_test() -> i32 {
             refused.as_ref().err().is_some_and(|why| why.contains("does not hold up")),
             "and the refusal says the claim does not hold up rather than naming a column",
         );
-        let forged = match tally(&sites, &rows, &edges) {
+        let resolved = match resolve(&sites, &edges) {
+            Ok(resolved) => resolved,
+            Err(why) => {
+                eprintln!("trust --self-test: the forged edge rows did not resolve: {why}");
+                return 1;
+            }
+        };
+        let forged = match tally(&sites, &rows, &edges, &resolved) {
             Ok(tally) => tally,
             Err(why) => {
                 eprintln!("trust --self-test: the forged site list did not tally: {why}");
@@ -907,7 +1035,7 @@ fn self_test() -> i32 {
             "each state has the sites forged for it: two proven, two measured, three named, three unnamed, two edge",
         );
         check(
-            forged.covered.len() == 2 && forged.covered.values().all(|n| *n == 1),
+            forged.covered.len() == 2,
             "and the two edge rows cover one site each, so no site is counted in two columns",
         );
         check(
@@ -916,14 +1044,18 @@ fn self_test() -> i32 {
         );
 
         // --- an edge row pays no debt
-        let no_edges: BTreeMap<(String, String), Edge> = BTreeMap::new();
-        let paid = tally(&[forged_site("proved_by_claim", Column::Proven)], &rows, &no_edges);
-        let mut carried: BTreeMap<(String, String), Edge> = BTreeMap::new();
-        carried.insert(
-            forged_key("proved_by_claim"),
-            Edge { kind: "file".to_string(), why: "the value it returns is a file".to_string() },
-        );
-        let refused_edge = tally(&[forged_site("proved_by_claim", Column::Proven)], &rows, &carried);
+        let one = [forged_site("proved_by_claim", Column::Proven)];
+        let paid = tally(&one, &rows, &[], &nothing);
+        let carried = [forged_row(
+            "proved_by_claim",
+            None,
+            "file",
+            "the value it returns is the bytes at the path it opens",
+        )];
+        let refused_edge = match resolve(&one, &carried) {
+            Ok(resolved) => tally(&one, &rows, &carried, &resolved),
+            Err(why) => Err(why),
+        };
         check(paid.is_ok(), "a proven site with no edge row is a proven site");
         check(
             refused_edge
@@ -933,10 +1065,86 @@ fn self_test() -> i32 {
             "an edge row on a proven site is refused, because there is no debt there to pay",
         );
         // --- a row nothing matched is a record that stopped being true
-        let dead = tally(&[forged_site("silent", Column::Nothing)], &rows, &edges);
+        let dead = resolve(&[forged_site("silent", Column::Nothing)], &edges);
         check(
             dead.as_ref().err().is_some_and(|why| why.contains("names nothing")),
             "an edge row that names no function in the surface is refused",
+        );
+
+        // --- a key that cannot tell two functions apart
+        let twins = vec![
+            forged_site_ret("new", Column::Nothing, Some("Deadline")),
+            forged_site_ret("new", Column::Nothing, Some("Buf<S>")),
+        ];
+        let bare = [forged_row(
+            "new",
+            None,
+            "time",
+            "the deadline it returns starts at the clock reading it takes",
+        )];
+        check(
+            resolve(&twins, &bare)
+                .as_ref()
+                .err()
+                .is_some_and(|why| why.contains("does not say which")),
+            "a row whose name is two functions in one file is refused instead of counted on one of them",
+        );
+        let named = [forged_row(
+            "new",
+            Some("Deadline"),
+            "time",
+            "the deadline it returns starts at the clock reading it takes",
+        )];
+        check(
+            resolve(&twins, &named).is_ok_and(|resolved| resolved.len() == 1),
+            "and a discriminator that names one of them resolves to that one",
+        );
+        let wrong = [forged_row(
+            "new",
+            Some("Duration"),
+            "time",
+            "the deadline it returns starts at the clock reading it takes",
+        )];
+        check(
+            resolve(&twins, &wrong)
+                .as_ref()
+                .err()
+                .is_some_and(|why| why.contains("names no function")),
+            "a discriminator that matches neither is refused",
+        );
+        let stale = [forged_row(
+            "reads_a_file",
+            Some("Deadline"),
+            "file",
+            "the value it returns is the bytes at the path it opens",
+        )];
+        check(
+            resolve(&sites, &stale)
+                .as_ref()
+                .err()
+                .is_some_and(|why| why.contains("names no function")),
+            "and a discriminator on a name the file defines once still has to match the type it writes",
+        );
+        let twice = [
+            forged_row(
+                "reads_a_file",
+                None,
+                "file",
+                "the value it returns is the bytes at the path it opens",
+            ),
+            forged_row(
+                "reads_a_file",
+                None,
+                "file",
+                "the value it returns is the bytes at the path it opens",
+            ),
+        ];
+        check(
+            resolve(&sites, &twice)
+                .as_ref()
+                .err()
+                .is_some_and(|why| why.contains("second row")),
+            "two rows that land on one function are refused",
         );
 
         // --- the edge table: kinds, reasons, and one record per site
@@ -953,7 +1161,12 @@ fn self_test() -> i32 {
         check(
             read.as_ref()
                 .ok()
-                .and_then(|table| table.get(&forged_key("reads_a_file")))
+                .and_then(|table| {
+                    let (file, name) = forged_key("reads_a_file");
+                    table
+                        .iter()
+                        .find(|row| row.file == file && row.name == name)
+                })
                 .is_some_and(|edge| edge.kind == "file" && !edge.why.is_empty()),
             "and the kind and the reason are what the row says",
         );

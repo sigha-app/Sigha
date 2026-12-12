@@ -265,6 +265,12 @@ pub(crate) struct SurfaceSite {
     pub(crate) name: String,
     pub(crate) line: usize,
     pub(crate) column: Column,
+    /// The return type the signature states, as the signature writes it, or `None`
+    /// for a function that returns nothing. It is the only thing in the scan that can
+    /// tell two functions of one name apart - `tcp.rs` has a `new` that takes a clock
+    /// reading and a `new` that wraps a reader - so `gates/trust/edges.tsv` names it
+    /// when a row has to say which one it is about.
+    pub(crate) ret: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -274,6 +280,7 @@ struct Site {
     name: String,
     says: Says,
     class: Class,
+    ret: Option<String>,
 }
 
 /// One survey of the surface: what is in it, and what each function says.
@@ -657,6 +664,7 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
                         name: site.name.clone(),
                         says,
                         class: site.class.clone(),
+                        ret: site.ret.clone(),
                     });
                     column = Column::NoReason;
                 }
@@ -667,12 +675,19 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
                 name: site.name.clone(),
                 line: site.line,
                 column,
+                ret: site.ret.clone(),
             });
             if matches!(says, Says::Nothing | Says::NoReason) {
+                // A row's key names a site exactly: the file from the workspace root
+                // and the function. It used to be `site.file.ends_with(file)`, which is
+                // a suffix test and not a key, and the two counters disagreed because of
+                // it: `src/pdf_text.rs` is the root crate's file and also the tail of
+                // `crates/sigha-formats/src/pdf_text.rs`, so one row covered two
+                // functions. Both tables are written with full paths now and both are
+                // read exactly, because two matching rules in one tree is one rule too
+                // many.
                 let names = |set: &BTreeSet<(String, String)>| {
-                    set.iter().any(|(file, function)| {
-                        site.file.ends_with(file.as_str()) && &site.name == function
-                    })
+                    set.iter().any(|(file, function)| &site.name == function && site.file == *file)
                 };
                 let covered = says == Says::Nothing && names(&covered_by_contract);
                 let edge = says == Says::Nothing && !covered && names(&covered_by_edge);
@@ -689,7 +704,7 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
     for (target, function) in declared.keys() {
         if !seen.contains(&(target.clone(), function.clone())) {
             report.misclassified.push((
-                Site { file: target.clone(), line: 0, name: function.clone(), says: Says::Claim, class: Class::Missing },
+                Site { file: target.clone(), line: 0, name: function.clone(), says: Says::Claim, class: Class::Missing, ret: None },
                 format!(
                     "claims: a `claim!` names `{target}::{function}` and that function is not in the surface; the site has to name the cast's own function"
                 ),
@@ -995,7 +1010,8 @@ fn scan(rel: &str, text: &str) -> Vec<Site> {
             None => Says::Nothing,
         };
         let class = if says == Says::Claim { class_of(&block, body) } else { Class::Missing };
-        out.push(Site { file: rel.to_string(), line: i + 1, name: name.clone(), says, class });
+        let ret = return_type(&lines, *i);
+        out.push(Site { file: rel.to_string(), line: i + 1, name: name.clone(), says, class, ret });
     }
     out
 }
@@ -1374,6 +1390,41 @@ fn fn_name(line: &str) -> Option<String> {
         return None;
     }
     Some(name)
+}
+
+/// The return type a signature states, or `None` when it states none.
+///
+/// The signature is read as lines and not as bytes: it can run over several lines, and
+/// a byte slice of a fixed length would cut a character in half. The text after `->`
+/// up to the `{` that opens the body, with the whitespace collapsed, is the type; a
+/// `where` clause is cut off, because the type is what a reader writes in the edge
+/// table and `T where T: Copy` is not a type. This is a text scan and it says so: a
+/// `{` inside a const generic would end it early, and a discriminator that then
+/// matches nothing is refused rather than guessed at.
+fn return_type(lines: &[&str], i: usize) -> Option<String> {
+    let mut head = String::new();
+    let mut opened = false;
+    for line in lines.iter().skip(i).take(12) {
+        if let Some(at) = line.find('{') {
+            head.push_str(&line[..at]);
+            opened = true;
+            break;
+        }
+        if line.trim_end().ends_with(';') {
+            return None;
+        }
+        head.push_str(line);
+        head.push(' ');
+    }
+    if !opened {
+        return None;
+    }
+    let at = head.rfind("->")?;
+    let mut ty: String = head[at + 2..].split_whitespace().collect::<Vec<_>>().join(" ");
+    if let Some(where_at) = ty.find(" where ") {
+        ty.truncate(where_at);
+    }
+    if ty.is_empty() { None } else { Some(ty) }
 }
 
 /// The first line of the block of doc lines and attributes above a function.
