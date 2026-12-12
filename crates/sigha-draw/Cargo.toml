@@ -13,3 +13,6 @@ sigha-base = { path = "../sigha-base" }
 
 [dev-dependencies]
 sigha-text = { path = "../sigha-text" }
+
+[lints.clippy]
+disallowed_types = "deny"

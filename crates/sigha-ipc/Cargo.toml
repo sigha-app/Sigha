@@ -13,3 +13,6 @@ publish = false
 [dependencies]
 sigha-json = { path = "../sigha-json" }
 sigha-base = { path = "../sigha-base" }
+
+[lints.clippy]
+disallowed_types = "deny"

@@ -12,3 +12,6 @@ publish = false
 
 [dependencies]
 sigha-guardmax = { path = "../sigha-guardmax" }
+
+[lints.clippy]
+disallowed_types = "deny"

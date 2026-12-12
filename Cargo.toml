@@ -138,3 +138,6 @@ codegen-units = 1
 
 [lints.rust]
 unfulfilled_lint_expectations = "deny"
+
+[lints.clippy]
+disallowed_types = "deny"

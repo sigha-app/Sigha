@@ -21,3 +21,6 @@ path = "src/pack.rs"
 [dependencies]
 sigha-hash = { path = "../sigha-hash" }
 sigha-squashfs = { path = "../sigha-squashfs" }
+
+[lints.clippy]
+disallowed_types = "deny"

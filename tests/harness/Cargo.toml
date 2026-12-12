@@ -295,3 +295,5 @@ name = "x509_check"
 path = "src/bin/x509_check.rs"
 required-features = ["checks"]
 
+[lints.clippy]
+disallowed_types = "deny"
