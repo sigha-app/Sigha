@@ -13,8 +13,12 @@ use crate::Error;
 /// The length of a SHA-256 pseudorandom key.
 pub const HASH_LEN: usize = 32;
 
+/// RFC 5869 §2.3: one pseudorandom key expands to at most 255 blocks, because the
+/// block index is a single byte and the first block is one.
+pub const RFC5869_BLOCKS: usize = 255;
+
 /// The most bytes one pseudorandom key can expand to: 255 blocks of 32.
-pub const MAX_OUT: usize = 255 * HASH_LEN;
+pub const MAX_OUT: usize = RFC5869_BLOCKS * HASH_LEN;
 
 /// The pseudorandom key for `ikm` under `salt`.
 ///
@@ -69,4 +73,18 @@ pub fn expand(prk: &[u8], info: &[u8], out: &mut [u8]) -> Result<(), Error> {
 pub fn derive(salt: &[u8], ikm: &[u8], info: &[u8], out: &mut [u8]) -> Result<(), Error> {
     let prk = extract(salt, ikm);
     expand(&prk, info, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bound is the block count the RFC allows times the hash, and the block
+    /// count is named so a reader can check it against §2.3 rather than trust it.
+    #[test]
+    fn the_output_bound_is_the_block_count_times_the_hash() {
+        assert_eq!(RFC5869_BLOCKS, 255, "RFC 5869 §2.3 allows 255 blocks");
+        assert_eq!(MAX_OUT, 8_160, "255 blocks of 32 bytes");
+        assert_eq!(MAX_OUT, RFC5869_BLOCKS * HASH_LEN, "and it is derived");
+    }
 }
