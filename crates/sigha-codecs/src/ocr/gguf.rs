@@ -108,8 +108,20 @@ impl TensorInfo {
         self.dims.iter().map(|&d| d as usize).product()
     }
     
-    pub fn nbytes(&self) -> usize {
-        self.nbytes as usize
+    /// The tensor's size in bytes, or a refusal when it does not fit this target.
+    ///
+    /// The field is a `u64` computed from the dimensions and the type. The cast to
+    /// `usize` was silent: on a 32-bit build a tensor over 4 GiB truncated, and the
+    /// truncated number then passed the bounds check in `read_raw`, which compared
+    /// it against the file length. Converting here means every caller gets the
+    /// refusal instead of a wrong number that looks like a right one.
+    pub fn nbytes(&self) -> Result<usize, String> {
+        usize::try_from(self.nbytes).map_err(|_| {
+            format!(
+                "gguf: tensor {} declares {} bytes, more than this target can address",
+                self.name, self.nbytes
+            )
+        })
     }
 
     fn nbytes_checked(&self) -> Result<u64, String> {
@@ -343,12 +355,13 @@ impl Gguf {
             .tensor(name)
             .ok_or_else(|| format!("gguf: tensor {name} missing"))?
             .clone();
-        let n = info.nbytes();
+        let declared = info.nbytes_checked()?;
         let at = self.data_start + info.offset;
         
-        if at.checked_add(n as u64).is_none_or(|end| end > self.file_len()) {
+        if at.checked_add(declared).is_none_or(|end| end > self.file_len()) {
             return Err(format!("gguf: tensor {name} runs past the end of the file"));
         }
+        let n = info.nbytes()?;
         self.file
             .seek(SeekFrom::Start(at))
             .map_err(|e| format!("gguf: seek to {at} failed: {e}"))?;

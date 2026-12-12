@@ -62,14 +62,39 @@ impl Config {
     }
 }
 
+/// One coded picture, and the two parameter sets that come with it.
+///
+/// `sps()` and `pps()` read the first two entries by index, so the length is
+/// carried by the type instead of by every caller: `new` is the only way to build
+/// a `Picture`, and it takes the parameter sets as its own arguments. Both fields
+/// were `pub` once, which let a caller write `Picture { nals: vec![], .. }` and
+/// turn the two accessors into a panic the type never promised.
 #[derive(Clone, Debug)]
 pub struct Picture {
-    pub nals: Vec<Vec<u8>>,
-    pub key: bool,
+    nals: Vec<Vec<u8>>,
+    key: bool,
 }
 
 impl Picture {
-    
+    /// The parameter sets first, then the slices: the order `annex_b`, `avcc` and
+    /// both accessors read.
+    /// no-claim: it places the two parameter sets and the slices in the order the
+    /// accessors read them; that a picture has those parts is the encoder's
+    /// decision, made in `encode` and not restated here.
+    pub fn new(sps: Vec<u8>, pps: Vec<u8>, slices: Vec<Vec<u8>>, key: bool) -> Picture {
+        let mut nals = Vec::with_capacity(slices.len() + 2);
+        nals.push(sps);
+        nals.push(pps);
+        nals.extend(slices);
+        Picture { nals, key }
+    }
+
+    /// no-claim: it hands back the key flag the constructor was given, and reads
+    /// nothing else; which picture is a key picture is the caller's decision.
+    pub fn is_key(&self) -> bool {
+        self.key
+    }
+
     pub fn annex_b(&self) -> Vec<u8> {
         bits::annex_b(&self.nals)
     }
@@ -288,9 +313,7 @@ impl Encoder {
         self.frames += 1;
         self.last_bits = (slice_bytes + self.sps.len() + self.pps.len()) as u64 * 8;
         self.spent_bits += self.last_bits;
-        let mut all = vec![self.sps.clone(), self.pps.clone()];
-        all.extend(nals);
-        Ok(Picture { nals: all, key: true })
+        Ok(Picture::new(self.sps.clone(), self.pps.clone(), nals, true))
     }
 
     fn rate_control_step(&mut self) {

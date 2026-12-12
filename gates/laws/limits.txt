@@ -272,7 +272,9 @@ crates/sigha-codecs/src/ocr/f16.rs|cmp|if rem > 0x1000 || (rem == 0x1000 && m & 
 crates/sigha-codecs/src/ocr/gguf.rs|checked|.and_then(|v| v.checked_add(n))	none: unrecorded
 crates/sigha-codecs/src/ocr/gguf.rs|checked|.checked_add(t.offset)	none: unrecorded
 crates/sigha-codecs/src/ocr/gguf.rs|checked|.checked_mul(d)	none: unrecorded
-crates/sigha-codecs/src/ocr/gguf.rs|checked|if at.checked_add(n as u64).is_none_or(|end| end > self.file_len()) {	none: unrecorded
+crates/sigha-codecs/src/ocr/gguf.rs|checked|if at.checked_add(declared).is_none_or(|end| end > self.file_len()) {	none: unrecorded
+crates/sigha-codecs/src/ocr/model.rs|checked|weight_bytes = weight_bytes.checked_add(o.nbytes_u64()).ok_or_else(|| {	none: unrecorded
+crates/sigha-codecs/src/ocr/model.rs|checked|weight_bytes = weight_bytes.checked_add(t.nbytes_u64()).ok_or_else(|| {	none: unrecorded
 crates/sigha-codecs/src/ocr/gguf.rs|cmp|if n > 4_000_000 {	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|assert|assert!(*i < m, );	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|assert|assert!(m > 0, );	none: unrecorded

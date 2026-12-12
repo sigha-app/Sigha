@@ -1183,7 +1183,7 @@ fn transcode_ours(
                 bytes: pic.avcc(),
                 duration: duration.max(1),
                 cts: 0,
-                sync: pic.key,
+                sync: pic.is_key(),
             })
             .map_err(|e| Outcome::Failed(format!("mp4 sample {i}: {e}")))?;
         prev_t = t;
