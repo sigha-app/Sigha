@@ -24,6 +24,7 @@ pub mod counterexample;
 pub mod data;
 pub mod defs;
 pub mod divmod;
+pub mod eisenstein;
 pub mod kernel;
 pub mod kraft;
 pub mod machine;

@@ -1,0 +1,417 @@
+//! The norm of `a + bω`, as a natural number.
+//!
+//! `N(a + bω) = a² − ab + b²` is the form the Eisenstein lane is built on, and it
+//! has a subtraction in it. The naturals here have no `-`, so the form has to be
+//! written in the shape that has none: `a² − ab + b² = (a − b)² + ab`, and the
+//! difference `a - b` is the witness `k` that `b <= a` carries. The form is
+//! `k*k + a*b` - two products added - and nothing is subtracted.
+//!
+//! Which coordinate is the larger is not something the form decides, and when it
+//! is `b` the difference runs the other way. So the relation `norm_nat` carries
+//! both directions as a disjunction, and `k` is the distance between the
+//! coordinates. `norm_nat_swap` says the value does not depend on the order the
+//! pair is written in; `norm_nat_distance` and `norm_nat_unique` say there is one
+//! value per pair, whichever direction the witness runs. The two directions are
+//! the two halves of one function, and that is what these four theorems say.
+//!
+//! Why a relation and not a function: a term here is `0`, `+` and `*` over
+//! variables, so a function of the pair would be a polynomial, and no polynomial
+//! without a subtraction in it equals `a² − ab + b²` at `a = a1 - a2` - the
+//! coefficient of `a1*a2` in `a²` is negative, and every other term of the
+//! expansion keeps its sign. The value is carried the way `<=` and division carry
+//! theirs: written down, and shown to be the only one.
+//!
+//! No kernel rule is added, and the three trusted lists do not move.
+
+use crate::kernel::{
+    add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
+    exists_intro, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl,
+    sym, zero_add_ax, Error, Expr, Prop, Thm,
+};
+use crate::{peano, prove, total};
+
+/// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
+/// `a² − ab + b²` written without a subtraction.
+///
+/// The distance is one of the two directions, `b + k = a` or `a + k = b`, and the
+/// value is `k*k + a*b`, which is `(a − b)² + ab` with the difference standing in
+/// as the witness. At `a = b` both directions hold at `k = 0` and both give the
+/// same value, which is what `norm_nat_unique` turns into one value per pair.
+pub fn norm_nat(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
+    Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
+}
+
+/// `b + k = a or a + k = b`: `k` is the distance between the two coordinates.
+fn apart(a: &Expr, b: &Expr, k: &Expr) -> Prop {
+    Prop::Or(
+        Box::new(Prop::Eq(b.clone() + k.clone(), a.clone())),
+        Box::new(Prop::Eq(a.clone() + k.clone(), b.clone())),
+    )
+}
+
+/// `n = k*k + a*b`: the value half of the relation.
+fn value(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
+    Prop::Eq(n.clone(), (k.clone() * k.clone()) + (a.clone() * b.clone()))
+}
+
+/// `exists k. a + k = b`, which is the shape `total::le_total` states.
+fn le_at(a: &Expr, b: &Expr) -> Prop {
+    Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Eq(a.clone() + Expr::var("k"), b.clone())),
+    )
+}
+
+/// `exists k n. NormNat(a, b, k, n)`.
+fn norm_at(a: &Expr, b: &Expr) -> Prop {
+    Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Exists(
+            "n".to_string(),
+            Box::new(norm_nat(a, b, &Expr::var("k"), &Expr::var("n"))),
+        )),
+    )
+}
+
+/// `forall b k. k*k + (b + k)*b = (b + k)*k + b*b`: the norm has two shapes and
+/// they are the same number.
+///
+/// The left side is `(a − b)² + ab` at `a = b + k`, the right side is
+/// `a*(a − b) + b²` at the same `a`. Both are the same polynomial in `b` and `k`,
+/// so the prover's normal form closes it: no hypothesis, no case, no search.
+pub fn norm_nat_shape() -> Result<Thm, Error> {
+    let (b, k) = (Expr::var("b"), Expr::var("k"));
+    let a = b.clone() + k.clone();
+    let left = (k.clone() * k.clone()) + (a.clone() * b.clone());
+    let right = (a.clone() * k.clone()) + (b.clone() * b.clone());
+    let eq = prove::sum_equal(&left, &right)?;
+    let t = all_intro("k", &eq)?;
+    all_intro("b", &t)
+}
+
+/// `forall a b. exists k n. NormNat(a, b, k, n)`: every pair of naturals has a
+/// distance and a norm.
+///
+/// `total::le_total` decides which coordinate is the larger and hands over the
+/// difference as the witness of the order it chose. The value is then the term
+/// `k*k + a*b`, so nothing has to be chosen for it: it is the same term the
+/// relation names, and the proof of it is `refl`.
+pub fn norm_nat_total() -> Result<Thm, Error> {
+    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
+
+    // a + k = b: the distance runs from a up to b, which is the second disjunct.
+    let up = {
+        let k0 = Expr::var("k0");
+        let h = assume(Prop::Eq(a.clone() + k0.clone(), b.clone()))?;
+        let n = (k0.clone() * k0.clone()) + (a.clone() * b.clone());
+        let both = and_intro(
+            &or_intro_right(&Prop::Eq(b.clone() + k0.clone(), a.clone()), &h)?,
+            &refl(&n)?,
+        )?;
+        let inner = exists_intro(&norm_nat(&a, &b, &k0, &Expr::var("n")), "n", &n, &both)?;
+        let outer = exists_intro(
+            &Prop::Exists(
+                "n".to_string(),
+                Box::new(norm_nat(&a, &b, &Expr::var("k"), &Expr::var("n"))),
+            ),
+            "k",
+            &k0,
+            &inner,
+        )?;
+        let opened = exists_elim(&assume(le_at(&a, &b))?, "k0", &outer)?;
+        imp_intro(&le_at(&a, &b), &opened)?
+    };
+
+    // b + k = a: the distance runs from b up to a, the first disjunct.
+    let down = {
+        let k0 = Expr::var("k0");
+        let h = assume(Prop::Eq(b.clone() + k0.clone(), a.clone()))?;
+        let n = (k0.clone() * k0.clone()) + (a.clone() * b.clone());
+        let both = and_intro(
+            &or_intro_left(&h, &Prop::Eq(a.clone() + k0.clone(), b.clone()))?,
+            &refl(&n)?,
+        )?;
+        let inner = exists_intro(&norm_nat(&a, &b, &k0, &Expr::var("n")), "n", &n, &both)?;
+        let outer = exists_intro(
+            &Prop::Exists(
+                "n".to_string(),
+                Box::new(norm_nat(&a, &b, &Expr::var("k"), &Expr::var("n"))),
+            ),
+            "k",
+            &k0,
+            &inner,
+        )?;
+        let opened = exists_elim(&assume(le_at(&b, &a))?, "k0", &outer)?;
+        imp_intro(&le_at(&b, &a), &opened)?
+    };
+
+    let t = or_elim(&split, &up, &down)?;
+    debug_assert_eq!(
+        *t.concl(),
+        norm_at(&a, &b),
+        "totality proves the relation it states"
+    );
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+/// `forall a b k n. NormNat(a, b, k, n) -> NormNat(b, a, k, n)`: the norm does
+/// not depend on the order the pair is written in.
+///
+/// The two directions of the distance swap places, and the value is the same
+/// product in the other order. Nothing else changes, and `mul_comm` is the whole
+/// of the arithmetic.
+pub fn norm_nat_swap() -> Result<Thm, Error> {
+    let (a, b, k, n) = (
+        Expr::var("a"),
+        Expr::var("b"),
+        Expr::var("k"),
+        Expr::var("n"),
+    );
+    let h = assume(norm_nat(&a, &b, &k, &n))?;
+    let left = Prop::Eq(b.clone() + k.clone(), a.clone());
+    let right = Prop::Eq(a.clone() + k.clone(), b.clone());
+
+    let swapped = or_elim(
+        &and_elim_left(&h)?,
+        &imp_intro(&left, &or_intro_right(&right, &assume(left.clone())?)?)?,
+        &imp_intro(&right, &or_intro_left(&assume(right.clone())?, &left)?)?,
+    )?;
+
+    let product = peano::mul_comm_at(&a, &b)?;
+    let same_value = peano::chain(&[
+        and_elim_right(&h)?,                                    // n = k*k + a*b
+        add_congr(&refl(&(k.clone() * k.clone()))?, &product)?, //   = k*k + b*a
+    ])?;
+
+    let both = and_intro(&swapped, &same_value)?;
+    let t = imp_intro(&norm_nat(&a, &b, &k, &n), &both)?;
+    let t = all_intro("n", &t)?;
+    let t = all_intro("k", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+/// `(outer + j) + k = outer` gives `k = j`: a distance that closes on itself is
+/// zero in both directions.
+///
+/// The sum is `outer + (j + k)`, which is `outer + 0` because it is `outer`, so
+/// cancellation leaves `j + k = 0`. `zero_sum_at` then reads both summands as
+/// zero, once each way round, and two zeros are equal.
+fn closes_to_zero(outer: &Expr, k: &Expr, j: &Expr, sum_eq: &Thm) -> Result<Thm, Error> {
+    let sum = j.clone() + k.clone();
+    let zero = Expr::lit(0);
+    let as_sum = peano::chain(&[
+        sym(&peano::add_assoc_at(outer, j, k)?)?, // outer + (j + k) = (outer + j) + k
+        sum_eq.clone(),                           //                 = outer
+    ])?;
+    // (j + k) + outer = 0 + outer, and the outer cancels.
+    let moved = peano::chain(&[
+        peano::add_comm_at(&sum, outer)?, // (j + k) + outer = outer + (j + k)
+        as_sum,                           //                 = outer
+        sym(&zero_add_ax(outer)?)?,       //                 = 0 + outer
+    ])?;
+    let is_zero = imp_elim(&peano::add_cancel_at(&sum, &zero, outer)?, &moved)?;
+    let k_is_zero = imp_elim(
+        &peano::zero_sum_at(k, j)?,
+        &peano::chain(&[sym(&peano::add_comm_at(j, k)?)?, is_zero.clone()])?,
+    )?;
+    // The other summand is read off the same equation: `j + k` is `j + 0`
+    // because `k` is zero, and `j + 0` is `j`.
+    let j_is_zero = peano::chain(&[
+        sym(&peano::add_zero_at(j)?)?,            // j = j + 0
+        sym(&add_congr(&refl(j)?, &k_is_zero)?)?, //   = j + k
+        is_zero,                                  //   = 0
+    ])?;
+    peano::chain(&[k_is_zero, sym(&j_is_zero)?])
+}
+
+/// `forall a b k j. (b + k = a or a + k = b) -> (b + j = a or a + j = b) -> k = j`:
+/// the distance is one number, not one per direction.
+///
+/// Four cases, one per pair of directions. The two that agree cancel the shared
+/// coordinate; the two that disagree close the distance on itself and both are
+/// zero.
+pub fn norm_nat_distance() -> Result<Thm, Error> {
+    let (a, b, k, j) = (
+        Expr::var("a"),
+        Expr::var("b"),
+        Expr::var("k"),
+        Expr::var("j"),
+    );
+    let first = apart(&a, &b, &k);
+    let second = apart(&a, &b, &j);
+    let h_first = assume(first.clone())?;
+    let h_second = assume(second.clone())?;
+
+    // b + k = a and b + j = a: the b cancels, and it cancels on the right of
+    // the two distances once they are commuted onto it.
+    let from_b = {
+        let h1 = assume(Prop::Eq(b.clone() + k.clone(), a.clone()))?;
+        let h2 = assume(Prop::Eq(b.clone() + j.clone(), a.clone()))?;
+        let same = peano::chain(&[
+            peano::add_comm_at(&k, &b)?, // k + b = b + k
+            h1,                          //       = a
+            sym(&h2)?,                   //       = b + j
+            peano::add_comm_at(&b, &j)?, //       = j + b
+        ])?;
+        imp_intro(
+            &Prop::Eq(b.clone() + j.clone(), a.clone()),
+            &imp_elim(&peano::add_cancel_at(&k, &j, &b)?, &same)?,
+        )?
+    };
+
+    // b + k = a and a + j = b: (a + j) + k = a, so both are zero.
+    let crossing_right = {
+        let h1 = assume(Prop::Eq(b.clone() + k.clone(), a.clone()))?;
+        let h2 = assume(Prop::Eq(a.clone() + j.clone(), b.clone()))?;
+        let closes = peano::chain(&[
+            add_congr(&h2, &refl(&k)?)?, // (a + j) + k = b + k
+            h1,                          //             = a
+        ])?;
+        imp_intro(
+            &Prop::Eq(a.clone() + j.clone(), b.clone()),
+            &closes_to_zero(&a, &k, &j, &closes)?,
+        )?
+    };
+
+    // a + k = b and b + j = a: the same crossing the other way round.
+    let crossing_left = {
+        let h1 = assume(Prop::Eq(a.clone() + k.clone(), b.clone()))?;
+        let h2 = assume(Prop::Eq(b.clone() + j.clone(), a.clone()))?;
+        let closes = peano::chain(&[
+            add_congr(&h2, &refl(&k)?)?, // (b + j) + k = a + k
+            h1,                          //             = b
+        ])?;
+        imp_intro(
+            &Prop::Eq(b.clone() + j.clone(), a.clone()),
+            &closes_to_zero(&b, &k, &j, &closes)?,
+        )?
+    };
+
+    // a + k = b and a + j = b: the a cancels the same way.
+    let from_a = {
+        let h1 = assume(Prop::Eq(a.clone() + k.clone(), b.clone()))?;
+        let h2 = assume(Prop::Eq(a.clone() + j.clone(), b.clone()))?;
+        let same = peano::chain(&[
+            peano::add_comm_at(&k, &a)?, // k + a = a + k
+            h1,                          //       = b
+            sym(&h2)?,                   //       = a + j
+            peano::add_comm_at(&a, &j)?, //       = j + a
+        ])?;
+        imp_intro(
+            &Prop::Eq(a.clone() + j.clone(), b.clone()),
+            &imp_elim(&peano::add_cancel_at(&k, &j, &a)?, &same)?,
+        )?
+    };
+
+    // b + k = a: the second disjunction decides the case, and both of its
+    // branches were written under that assumption.
+    let left = imp_intro(
+        &Prop::Eq(b.clone() + k.clone(), a.clone()),
+        &or_elim(&h_second, &from_b, &crossing_right)?,
+    )?;
+
+    // a + k = b: the same split, the other way round.
+    let right = imp_intro(
+        &Prop::Eq(a.clone() + k.clone(), b.clone()),
+        &or_elim(&h_second, &crossing_left, &from_a)?,
+    )?;
+
+    let t = or_elim(&h_first, &left, &right)?;
+    let t = imp_intro(&second, &t)?;
+    let t = imp_intro(&first, &t)?;
+    let t = all_intro("j", &t)?;
+    let t = all_intro("k", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+/// `forall a b k j n n'. NormNat(a, b, k, n) -> NormNat(a, b, j, n') -> n = n'`:
+/// the value is a function of the pair.
+///
+/// The two witnesses are the same distance by `norm_nat_distance`, so the two
+/// values are the same term, and the equation between them is the two values
+/// chained through it.
+pub fn norm_nat_unique() -> Result<Thm, Error> {
+    let (a, b, k, j, n, m) = (
+        Expr::var("a"),
+        Expr::var("b"),
+        Expr::var("k"),
+        Expr::var("j"),
+        Expr::var("n"),
+        Expr::var("m"),
+    );
+    let first = assume(norm_nat(&a, &b, &k, &n))?;
+    let second = assume(norm_nat(&a, &b, &j, &m))?;
+    let distance = imp_elim(
+        &imp_elim(
+            &all_elim(
+                &all_elim(&all_elim(&all_elim(&norm_nat_distance()?, &a)?, &b)?, &k)?,
+                &j,
+            )?,
+            &and_elim_left(&first)?,
+        )?,
+        &and_elim_left(&second)?,
+    )?;
+    let squares = mul_congr(&distance, &distance)?; // k*k = j*j
+    let eq = peano::chain(&[
+        and_elim_right(&first)?,                                // n = k*k + a*b
+        add_congr(&squares, &refl(&(a.clone() * b.clone()))?)?, //   = j*j + a*b
+        sym(&and_elim_right(&second)?)?,                        //   = m
+    ])?;
+    let t = imp_intro(&norm_nat(&a, &b, &j, &m), &eq)?;
+    let t = imp_intro(&norm_nat(&a, &b, &k, &n), &t)?;
+    let t = all_intro("m", &t)?;
+    let t = all_intro("n", &t)?;
+    let t = all_intro("j", &t)?;
+    let t = all_intro("k", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_two_shapes_of_the_norm_are_the_same_number() {
+        let t = norm_nat_shape().expect("the two shapes agree");
+        assert!(t.hyps().is_empty(), "the identity carries no hypothesis");
+        println!("norm_nat_shape {}", crate::peano::show(t.concl()));
+        println!("norm_nat_shape kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn every_pair_of_naturals_has_a_distance_and_a_norm() {
+        let t = norm_nat_total().expect("the relation is total");
+        assert!(t.hyps().is_empty(), "totality carries no hypothesis");
+        println!("norm_nat_total {}", crate::peano::show(t.concl()));
+        println!("norm_nat_total kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn the_norm_does_not_depend_on_the_order_of_the_pair() {
+        let t = norm_nat_swap().expect("the value is symmetric");
+        assert!(t.hyps().is_empty(), "symmetry carries no hypothesis");
+        println!("norm_nat_swap {}", crate::peano::show(t.concl()));
+        println!("norm_nat_swap kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn the_distance_is_one_number() {
+        let t = norm_nat_distance().expect("the distance is unique");
+        assert!(t.hyps().is_empty(), "the distance carries no hypothesis");
+        println!("norm_nat_distance {}", crate::peano::show(t.concl()));
+        println!("norm_nat_distance kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn the_value_is_a_function_of_the_pair() {
+        let t = norm_nat_unique().expect("the value is unique");
+        assert!(t.hyps().is_empty(), "uniqueness carries no hypothesis");
+        println!("norm_nat_unique {}", crate::peano::show(t.concl()));
+        println!("norm_nat_unique kernel_steps={}", t.steps());
+    }
+}

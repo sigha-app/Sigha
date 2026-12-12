@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 46 `mod`, 878 `use`, 892 path expressions written in the code. Glob imports in this tree: **115**, in **74** of the 573 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 45 `mod`, 882 `use`, 895 path expressions written in the code. Glob imports in this tree: **116**, in **75** of the 575 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -228,7 +228,7 @@ graph LR
 
 ### `burhan`
 
-52 modules.
+54 modules.
 
 ```mermaid
 graph LR
@@ -252,6 +252,8 @@ graph LR
   crate__data__tests(["data::tests"])
   crate__defs(["defs"])
   crate__divmod(["divmod"])
+  crate__eisenstein(["eisenstein"])
+  crate__eisenstein__tests(["eisenstein::tests"])
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
   crate__fraction(["fraction"])
@@ -1045,7 +1047,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1486 |
+| EXTRACTED | 1492 |
 | INFERRED | 330 |
 | AMBIGUOUS | 0 |
 

@@ -329,3 +329,9 @@ kraft_two_pow_grows	kraft.rs	adcf8df534c9192e
 kraft_max_depth_adds	kraft.rs	60d0e751d11e9729
 kraft_two_pow_respects_the_measure	kraft.rs	ca51c5fc7fbb0317
 kraft_sharp_leaf_bound	kraft.rs	e9f16040c2af5f47
+norm_nat	eisenstein.rs	368c4f4d4f12b569
+norm_nat_shape	eisenstein.rs	b2ca5107bb67ccb2
+norm_nat_total	eisenstein.rs	bac271a8f8829071
+norm_nat_swap	eisenstein.rs	865832bbc902c0b5
+norm_nat_distance	eisenstein.rs	3945b809988e9917
+norm_nat_unique	eisenstein.rs	f79d1c74e4577d95
