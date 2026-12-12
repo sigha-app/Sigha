@@ -57,7 +57,11 @@ pub struct Bin {
 /// by the 0 that ends the run, so any limit below 2 * 51 refuses a legal
 /// stream: the loop gives up on the fourteen 1s without ever reading the 0
 /// that would have closed it. The tree is 8-bit luma, so max_qp is 51.
-pub const MAX_QP_DELTA_BINS: usize = 2 * 51;
+pub const MAX_QP: usize = 51;
+
+/// The truncated unary run `mb_qp_delta` may take: two bins per step of the
+/// delta, over the whole range the quantiser parameter has.
+pub const MAX_QP_DELTA_BINS: usize = 2 * MAX_QP;
 
 pub const CAT_LUMA_DC: usize = 0;
 pub const CAT_LUMA_AC: usize = 1;
@@ -639,5 +643,19 @@ impl<'a> Reader<'a> {
         }
         value = value.wrapping_add(suf_s);
         Ok(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The run is twice the quantiser range, and the range is the 51 an 8-bit
+    /// luma picture has: a change to either number has to come here and argue.
+    #[test]
+    fn the_delta_run_is_twice_the_quantiser_range() {
+        assert_eq!(MAX_QP, 51, "the quantiser parameter an 8-bit luma picture has");
+        assert_eq!(MAX_QP_DELTA_BINS, 102, "two bins for every step of it");
+        assert_eq!(MAX_QP_DELTA_BINS, 2 * MAX_QP, "and the run is derived, not typed");
     }
 }
