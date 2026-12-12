@@ -1806,6 +1806,51 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         assert_eq!(report.assumptions, 0, "and it rests on no assumption");
     }
 
+    /// A chain, not a single call: the recorder has to keep the premises straight
+    /// when a step takes two of them, when they are not adjacent, and when the
+    /// order it takes them in is the thing that makes the step valid.
+    ///
+    /// The derivation is `0 + (0 + a) = a`: the inner sum is rewritten, the outer
+    /// sum is rewritten through it, and then the two are composed - and the
+    /// composition names step 3 before step 2, which is the only order that
+    /// type-checks.
+    #[test]
+    fn a_chain_written_down_as_it_is_built_replays_in_order() {
+        let a = Expr::var("a");
+        let zero = Expr::Lit(0);
+        let mut rec = Recorder::new();
+
+        let refl_zero = kernel::refl(&zero).expect("0 = 0");
+        let s1 = rec.step("refl", &[show_term(&zero)], &[], &refl_zero);
+        let inner = kernel::zero_add_ax(&a).expect("0 + a = a");
+        let s2 = rec.step("zero_add_ax", &[show_term(&a)], &[], &inner);
+        let outer = kernel::add_congr(&refl_zero, &inner).expect("0 + (0 + a) = 0 + a");
+        let s3 = rec.step("add_congr", &[], &[s1, s2], &outer);
+        let composed = kernel::trans(&outer, &inner).expect("the two compose");
+        let s4 = rec.step("trans", &[], &[s3, s2], &composed);
+
+        assert_eq!((s1, s2, s3, s4), (1, 2, 3, 4), "the ids are the order they were made");
+        let text = rec.text(s4);
+        let report = check(&text)
+            .unwrap_or_else(|failures| panic!("the chain checks: {failures:?}\n{text}"));
+        assert_eq!(report.conclusion, *composed.concl(), "the file proves the same thing");
+        assert_eq!(
+            show_prop(&report.conclusion),
+            show_prop(composed.concl()),
+            "byte for byte"
+        );
+        assert_eq!(report.steps, 4, "four steps, no more and no fewer");
+
+        // The order is load-bearing: the same two premises the other way round are
+        // not a composition, and the checker says so instead of accepting the text.
+        let backwards = text.replace("\ts3,s2\t", "\ts2,s3\t");
+        assert_ne!(backwards, text, "the substitution is the one that matters");
+        assert!(
+            check(&backwards).is_err(),
+            "a composition whose premises are swapped is refused"
+        );
+    }
+
     /// The spec and the parser are held together: the sections this file reads and
     /// the sections `docs/burhan-artifact.md` lists are the same set, both ways.
     /// A section the parser reads and the spec does not mention fails here, and so
