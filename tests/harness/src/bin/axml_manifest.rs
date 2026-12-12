@@ -10,7 +10,8 @@ fn main() {
         version_name: "0.3",
         min_sdk: 21,
         target_sdk: 34,
-    });
+    })
+    .expect("a manifest of these numbers fits every field the format has");
     std::fs::write(&out, &doc).expect("write");
     println!("{} bytes -> {}", doc.len(), out);
 }

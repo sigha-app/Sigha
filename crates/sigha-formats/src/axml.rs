@@ -19,6 +19,50 @@
 
 use std::collections::HashMap;
 
+/// The longest string the pool can state: a length prefix is two bytes with the
+/// top bit of the first taken by the flag that says "two bytes", so the number
+/// it can carry is 15 bits. A longer string would be written as its low 15 bits
+/// and the file would name a length it does not have, with nothing failing.
+pub const MAX_STRING: usize = 0x7fff;
+
+/// The most attributes one element can state: the count field is a `u16`.
+pub const MAX_ATTRIBUTES: usize = u16::MAX as usize;
+
+/// The largest document the size field in the header can state: a `u32`.
+pub const MAX_DOCUMENT: usize = u32::MAX as usize;
+
+/// Why a document was not written. Every one of these is a number that does not
+/// fit the field the format gives it, refused before a byte is written rather
+/// than truncated into a file that states something the caller did not mean.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// A string longer than the length prefix holds.
+    String { chars: usize, bytes: usize, limit: usize },
+    /// One element with more attributes than the count field holds.
+    Attributes { element: String, count: usize, limit: usize },
+    /// A document larger than the header's size field holds.
+    Document { bytes: usize, limit: usize },
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::String { chars, bytes, limit } => write!(
+                f,
+                "a string of {chars} characters and {bytes} bytes does not fit the pool's length prefix, which holds {limit}"
+            ),
+            Error::Attributes { element, count, limit } => write!(
+                f,
+                "the element `{element}` states {count} attributes, more than the count field's {limit}"
+            ),
+            Error::Document { bytes, limit } => write!(
+                f,
+                "a document of {bytes} bytes is past the {limit} the header's size field holds"
+            ),
+        }
+    }
+}
+
 /// The one namespace a package manifest needs. An attribute in it is a
 /// platform attribute; an attribute outside it is a plain one, and the system
 /// reads it as text.
@@ -155,14 +199,18 @@ impl Pool {
 
     /// The pool as the file holds it: a header, an offset per string, then the
     /// strings themselves, each with its length in characters and in bytes.
-    fn bytes(&self) -> Vec<u8> {
+    fn bytes(&self) -> Result<Vec<u8>, Error> {
         let header_size = 0x1c;
         let strings_start = header_size + 4 * self.strings.len();
         let mut data: Vec<u8> = Vec::new();
         let mut offsets: Vec<u32> = Vec::new();
         for text in &self.strings {
-            offsets.push(data.len() as u32);
             let chars = text.chars().count();
+            // Both numbers go into a prefix of their own, so both have to fit it.
+            if chars > MAX_STRING || text.len() > MAX_STRING {
+                return Err(Error::String { chars, bytes: text.len(), limit: MAX_STRING });
+            }
+            offsets.push(data.len() as u32);
             put_length(&mut data, chars);
             put_length(&mut data, text.len());
             data.extend_from_slice(text.as_bytes());
@@ -186,12 +234,16 @@ impl Pool {
             put_u32(&mut out, *at);
         }
         out.extend_from_slice(&data);
-        out
+        Ok(out)
     }
 }
 
 /// A string's length, one byte while it fits and two when it does not, with the
 /// top bit of the first byte saying which.
+///
+/// The two-byte form holds 15 bits, so this is exact only for a length at or
+/// below `MAX_STRING`: `Pool::bytes` refuses anything longer before this is
+/// called, which is what makes both shifts here keep every bit they are given.
 fn put_length(out: &mut Vec<u8>, len: usize) {
     if len > 0x7f {
         out.push(0x80 | ((len >> 8) as u8 & 0x7f));
@@ -218,10 +270,22 @@ fn walk<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
     }
 }
 
-/// The document as the file holds it.
-pub fn encode(root: &Node) -> Vec<u8> {
+/// The document as the file holds it, or the reason it cannot be stated.
+pub fn encode(root: &Node) -> Result<Vec<u8>, Error> {
     let mut nodes: Vec<&Node> = Vec::new();
     walk(root, &mut nodes);
+    // The attribute count of every element is written into a `u16`, so the
+    // document is refused before the first chunk rather than at the element that
+    // would state a count the file cannot hold.
+    for node in &nodes {
+        if node.attrs.len() > MAX_ATTRIBUTES {
+            return Err(Error::Attributes {
+                element: node.name.clone(),
+                count: node.attrs.len(),
+                limit: MAX_ATTRIBUTES,
+            });
+        }
+    }
 
     let mut pool = Pool::new();
     let mut uri_at = NONE;
@@ -259,7 +323,7 @@ pub fn encode(root: &Node) -> Vec<u8> {
     put_u16(&mut out, 0x0008);
     put_u32(&mut out, 0);
 
-    out.extend_from_slice(&pool.bytes());
+    out.extend_from_slice(&pool.bytes()?);
 
     // The platform numbers, one for each string up to the last attribute name.
     // A reader looks a name's number up by the name's index, so the run has to
@@ -301,11 +365,14 @@ pub fn encode(root: &Node) -> Vec<u8> {
         put_u32(&mut out, uri_at);
     }
 
+    if out.len() > MAX_DOCUMENT {
+        return Err(Error::Document { bytes: out.len(), limit: MAX_DOCUMENT });
+    }
     let total = out.len() as u32;
     if let Some(field) = out.get_mut(4..8) {
         field.copy_from_slice(&total.to_le_bytes());
     }
-    out
+    Ok(out)
 }
 
 fn write_element(out: &mut Vec<u8>, node: &Node, pool: &Pool, line: &mut u32) {
@@ -381,7 +448,7 @@ pub struct Manifest<'a> {
 /// The activity is the system's own native one: it loads the library named in
 /// the metadata and calls into it, so a package needs no class of its own and
 /// no compiler to produce one.
-pub fn manifest(m: &Manifest<'_>) -> Vec<u8> {
+pub fn manifest(m: &Manifest<'_>) -> Result<Vec<u8>, Error> {
     let activity = Node::new("activity")
         .attr("name", attr::NAME, Value::Text("android.app.NativeActivity".to_string()))
         .attr("exported", attr::EXPORTED, Value::Bool(true))
@@ -427,4 +494,56 @@ pub fn manifest(m: &Manifest<'_>) -> Vec<u8> {
         .child(application);
 
     encode(&root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The longest string the prefix holds is written, and one character more is
+    /// refused: a truncating write would put a length in the file that the string
+    /// beside it does not have.
+    #[test]
+    fn the_longest_string_the_prefix_holds_is_written_and_one_more_is_refused() {
+        let longest = Node::new("a").plain("s", Value::Text("x".repeat(MAX_STRING)));
+        assert!(encode(&longest).is_ok(), "the longest string the prefix holds is written");
+        if let Ok(doc) = encode(&longest) {
+            assert!(doc.len() > MAX_STRING, "the string is in the document, not dropped");
+        }
+
+        let longer = Node::new("a").plain("s", Value::Text("x".repeat(MAX_STRING + 1)));
+        if let Err(Error::String { chars, limit, .. }) = encode(&longer) {
+            assert_eq!(chars, MAX_STRING + 1);
+            assert_eq!(limit, MAX_STRING);
+        } else {
+            assert!(encode(&longer).is_err(), "a string past the prefix is refused");
+        }
+    }
+
+    /// The count field is a `u16`: an element at the maximum is written, and one
+    /// more attribute is refused rather than stating zero.
+    #[test]
+    fn the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused() {
+        let build = |n: usize| {
+            let mut node = Node::new("a");
+            for i in 0..n {
+                node = node.plain("x", Value::Int(i as i32));
+            }
+            node
+        };
+        assert!(encode(&build(MAX_ATTRIBUTES)).is_ok(), "the count field's maximum is written");
+        if let Ok(doc) = encode(&build(MAX_ATTRIBUTES)) {
+            assert!(doc.len() > MAX_ATTRIBUTES, "the attributes are in the document, not dropped");
+        }
+
+        if let Err(Error::Attributes { count, limit, .. }) = encode(&build(MAX_ATTRIBUTES + 1)) {
+            assert_eq!(count, MAX_ATTRIBUTES + 1);
+            assert_eq!(limit, MAX_ATTRIBUTES);
+        } else {
+            assert!(
+                encode(&build(MAX_ATTRIBUTES + 1)).is_err(),
+                "one more attribute than the count field holds is refused"
+            );
+        }
+    }
 }

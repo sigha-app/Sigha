@@ -705,7 +705,7 @@ crates/sigha-formats/src/axml.rs::write_element | put_u16(out, node.attrs.len() 
 crates/sigha-formats/src/axml.rs::write_element | put_u32(out, size as u32);	legacy: not examined
 crates/sigha-formats/src/docx_model.rs::table | extends.push((start_row, start_cell, row as u32));	legacy: not examined
 crates/sigha-formats/src/docx_model.rs::table | first_col: col as u32,	legacy: not examined
-crates/sigha-formats/src/docx_model.rs::table | first_row: row as u32,	legacy: not examined
+crates/sigha-formats/src/docx_model.rs::table | first_row: row as u32,	cannot: a row costs at least one byte of the part, and `opc::Limits::DOCUMENT` caps a part at 64 MiB
 crates/sigha-formats/src/docx_model.rs::table | first_row: start_row as u32,	legacy: not examined
 crates/sigha-formats/src/docx_model.rs::table | last_col: col as u32 + span - 1,	legacy: not examined
 crates/sigha-formats/src/docx_model.rs::table | last_row: row as u32, x2	legacy: not examined
@@ -801,7 +801,7 @@ crates/sigha-formats/src/pe.rs::read_exports | .file_offset(ordinals_rva.saturat
 crates/sigha-formats/src/pe.rs::read_imports | .file_offset(rva.saturating_add(i as u32 * 20))	legacy: not examined
 crates/sigha-formats/src/pe.rs::read_imports | .file_offset(value as u32)	legacy: not examined
 crates/sigha-formats/src/pe.rs::read_imports | let at = match pe.file_offset(thunk_rva.saturating_add(n as u32 * step)) {	legacy: not examined
-crates/sigha-formats/src/rtf.rs::decode | t[i] = i as u8 as char; x2	pending: 128 - no lemma yet
+crates/sigha-formats/src/rtf.rs::decode | t[i] = i as u8 as char; x2	cannot: the loop fills the table up to `CODEPAGE_LAST`, 255, and a byte holds every index the table has
 crates/sigha-formats/src/rtf.rs::text_byte | if self.pic_hex.len() < MAX_BIN as usize {	legacy: not examined
 crates/sigha-formats/src/rtf.rs::word | "outlinelevel" => self.st.heading = Some((n.clamp(0, 5) + 1) as u8),	legacy: not examined
 crates/sigha-formats/src/rtf.rs::word | "s" if p.is_some() => self.style = Some(n as u32),	legacy: not examined
