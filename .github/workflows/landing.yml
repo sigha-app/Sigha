@@ -348,9 +348,12 @@ jobs:
           retention-days: 7
 
       - name: windows zip with the exe and the faces beside it
+        env:
+          ZIP: ${{ steps.names.outputs.zip }}
+          EXE: ${{ steps.names.outputs.exe }}
         run: |
           set -euo pipefail
-          out="$PWD/dist/${{ steps.names.outputs.zip }}"
+          out="$PWD/dist/$ZIP"
           w="$RUNNER_TEMP/winpayload"
           rm -rf "$w"
           rm -f "$out"
@@ -374,13 +377,15 @@ jobs:
           # The same exe again, on its own. The zip is the complete download; this one is the
           # convenience one, and it is named like every other file here, so the name says
           # which build it is.
-          install -m 755 target/x86_64-pc-windows-gnu/release/sigha.exe "dist/${{ steps.names.outputs.exe }}"
-          ls -l "dist/${{ steps.names.outputs.exe }}"
+          install -m 755 target/x86_64-pc-windows-gnu/release/sigha.exe "dist/$EXE"
+          ls -l "dist/$EXE"
 
       - name: stage the payload once, so the four packages cannot disagree
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
-          version='${{ steps.meta.outputs.version }}'
+          version="$VERSION"
           mkdir -p dist
           install -m 755 target/release/sigha "dist/sigha"
           # every artifact carries NOTICE: item 1 of it is data compiled into this binary
@@ -409,6 +414,8 @@ jobs:
           sed -i 's/^          //' dist/sigha.desktop
 
       - name: tar.gz with the binary at the root of the archive
+        env:
+          TAR_GZ: ${{ steps.names.outputs.tar_gz }}
         run: |
           set -euo pipefail
           # -C into the staging directory so the archive holds `sigha`, not `sigha/sigha`.
@@ -421,13 +428,16 @@ jobs:
           # same content gave 4754985 and 4754987 bytes and two digests. With them, the
           # same two trees gave one digest, 97ca572c.
           tar --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" --sort=name \
-            -czf "dist/${{ steps.names.outputs.tar_gz }}" -C dist sigha NOTICE LICENSE assets
-          tar tzvf "dist/${{ steps.names.outputs.tar_gz }}"
+            -czf "dist/$TAR_GZ" -C dist sigha NOTICE LICENSE assets
+          tar tzvf "dist/$TAR_GZ"
 
       - name: .deb
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DEB: ${{ steps.names.outputs.deb }}
         run: |
           set -euo pipefail
-          version='${{ steps.meta.outputs.version }}'
+          version="$VERSION"
           root="$RUNNER_TEMP/debroot"
           mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/doc/sigha"
           install -m 755 dist/sigha "$root/usr/bin/sigha"
@@ -465,14 +475,17 @@ jobs:
           # The package's own metadata is not touched by the file name: DEBIAN/control above
           # still says `Architecture: amd64`, which is the field dpkg reads. Only the name the
           # file is published under changes, and that comes from the binary in it.
-          dpkg-deb --root-owner-group --build "$root" "dist/${{ steps.names.outputs.deb }}"
-          dpkg-deb --info "dist/${{ steps.names.outputs.deb }}"
-          dpkg-deb --contents "dist/${{ steps.names.outputs.deb }}"
+          dpkg-deb --root-owner-group --build "$root" "dist/$DEB"
+          dpkg-deb --info "dist/$DEB"
+          dpkg-deb --contents "dist/$DEB"
 
       - name: .rpm
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          RPM: ${{ steps.names.outputs.rpm }}
         run: |
           set -euo pipefail
-          version='${{ steps.meta.outputs.version }}'
+          version="$VERSION"
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install -y -qq rpm
           top="$PWD/rpmtop"
@@ -528,11 +541,11 @@ jobs:
           # rpmbuild names the file it writes after the spec's Name-Version-Release and the
           # target architecture, and that is the rpm's own metadata: the copy below is the
           # published name, and the header inside is untouched.
-          cp "$top"/RPMS/x86_64/sigha-"$version"-1.x86_64.rpm "dist/${{ steps.names.outputs.rpm }}"
-          rpm -qplv "dist/${{ steps.names.outputs.rpm }}"
+          cp "$top"/RPMS/x86_64/sigha-"$version"-1.x86_64.rpm "dist/$RPM"
+          rpm -qplv "dist/$RPM"
           # the payload must be the binary that was smoke-tested, not something else.
           # --dump prints: path size mtime digest mode owner group ..., so the digest is $4
-          rpm -qp --dump "dist/${{ steps.names.outputs.rpm }}" | awk '$1=="/usr/bin/sigha"{print $4}' > "$RUNNER_TEMP/rpm.sha"
+          rpm -qp --dump "dist/$RPM" | awk '$1=="/usr/bin/sigha"{print $4}' > "$RUNNER_TEMP/rpm.sha"
           sha256sum dist/sigha | cut -d' ' -f1 > "$RUNNER_TEMP/dist.sha"
           if ! cmp -s "$RUNNER_TEMP/rpm.sha" "$RUNNER_TEMP/dist.sha"; then
             echo "::error::the binary inside the rpm is not the binary that was tested"
@@ -541,13 +554,15 @@ jobs:
           # AutoReqProv is on, so the header must carry the ELF's own requirements. If some
           # future toolchain or rpm build stops computing them, this fails here instead of
           # shipping a package that installs on a machine whose glibc cannot run it.
-          if ! rpm -qp --queryformat '[%{REQUIRENAME}\n]' "dist/${{ steps.names.outputs.rpm }}" | grep -q 'libc\.so\.6(GLIBC_2'; then
+          if ! rpm -qp --queryformat '[%{REQUIRENAME}\n]' "dist/$RPM" | grep -q 'libc\.so\.6(GLIBC_2'; then
             echo "::error::the rpm carries no computed glibc requirement; a machine with an older glibc would install it and then fail at startup"
-            rpm -qp --queryformat '[%{REQUIRENAME} %{REQUIREVERSION}\n]' "dist/${{ steps.names.outputs.rpm }}"
+            rpm -qp --queryformat '[%{REQUIRENAME} %{REQUIREVERSION}\n]' "dist/$RPM"
             exit 1
           fi
 
       - name: .AppImage
+        env:
+          APPIMAGE: ${{ steps.names.outputs.appimage }}
         run: |
           set -euo pipefail
           # appimagetool is a public download and needs no token. --appimage-extract-and-run
@@ -619,33 +634,48 @@ jobs:
           # variable is absent, so unsetting it here would trade a measured property for
           # a guess about the superblock alone.
           ARCH=x86_64 "$RUNNER_TEMP/appimagetool" --appimage-extract-and-run --no-appstream \
-            "$appdir" "dist/${{ steps.names.outputs.appimage }}"
+            "$appdir" "dist/$APPIMAGE"
           # a package that was written but does not start is worse than none: run it
-          "./dist/${{ steps.names.outputs.appimage }}" --appimage-extract-and-run --version
+          "./dist/$APPIMAGE" --appimage-extract-and-run --version
 
       - name: checksums
+        env:
+          TAR_GZ: ${{ steps.names.outputs.tar_gz }}
+          DEB: ${{ steps.names.outputs.deb }}
+          RPM: ${{ steps.names.outputs.rpm }}
+          APPIMAGE: ${{ steps.names.outputs.appimage }}
+          ZIP: ${{ steps.names.outputs.zip }}
+          EXE: ${{ steps.names.outputs.exe }}
         run: |
           cd dist
-          sha256sum "${{ steps.names.outputs.tar_gz }}" "${{ steps.names.outputs.deb }}" \
-            "${{ steps.names.outputs.rpm }}" "${{ steps.names.outputs.appimage }}" \
-            "${{ steps.names.outputs.zip }}" "${{ steps.names.outputs.exe }}" > SHA256SUMS
+          sha256sum "$TAR_GZ" "$DEB" \
+            "$RPM" "$APPIMAGE" \
+            "$ZIP" "$EXE" > SHA256SUMS
           cat SHA256SUMS
 
       # Written here rather than in the publish job so a build that publishes nothing - a
       # tagged run, which release.yml publishes - still prints the seven names and digests.
       # That is the map a second build is compared against.
       - name: the seven files this build produced
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAR_GZ: ${{ steps.names.outputs.tar_gz }}
+          DEB: ${{ steps.names.outputs.deb }}
+          RPM: ${{ steps.names.outputs.rpm }}
+          APPIMAGE: ${{ steps.names.outputs.appimage }}
+          ZIP: ${{ steps.names.outputs.zip }}
+          EXE: ${{ steps.names.outputs.exe }}
         run: |
           set -euo pipefail
           {
-            echo "### ${{ steps.meta.outputs.version }} from $(git rev-parse --short HEAD)"
+            echo "### $VERSION from $(git rev-parse --short HEAD)"
             echo
             echo "| file | bytes | sha256 |"
             echo "| --- | --- | --- |"
             cd dist
-            for f in "${{ steps.names.outputs.tar_gz }}" "${{ steps.names.outputs.deb }}" \
-              "${{ steps.names.outputs.rpm }}" "${{ steps.names.outputs.appimage }}" \
-              "${{ steps.names.outputs.zip }}" "${{ steps.names.outputs.exe }}"; do
+            for f in "$TAR_GZ" "$DEB" \
+              "$RPM" "$APPIMAGE" \
+              "$ZIP" "$EXE"; do
               printf '| %s | %s | %s |\n' "$f" "$(stat -c%s "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"
             done
           } >> "$GITHUB_STEP_SUMMARY"
@@ -1063,21 +1093,26 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          SHORT: ${{ needs.build.outputs.short }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ steps.publish.outputs.tag }}
+          CREATED: ${{ steps.publish.outputs.created }}
         run: |
           set -euo pipefail
           {
             echo "### preview"
             echo
-            echo "- commit: \`$GITHUB_SHA\` (${{ needs.build.outputs.short }})"
+            echo "- commit: \`$GITHUB_SHA\` ($SHORT)"
             echo "- run: $GITHUB_RUN_ID"
-            echo "- version: ${{ needs.build.outputs.version }}"
-            echo "- release: ${{ steps.publish.outputs.tag }} (created by this run: ${{ steps.publish.outputs.created }})"
+            echo "- version: $VERSION"
+            echo "- release: $TAG (created by this run: $CREATED)"
             echo "- the previous preview release was deleted after this one was complete, and this one is marked as the repository's latest release"
             echo "- reproducible: .tar.gz, .deb and .AppImage across two builds of one commit; .rpm not measured"
             echo
             echo "| asset | bytes |"
             echo "| --- | --- |"
-            gh release view "${{ steps.publish.outputs.tag }}" --json assets \
+            gh release view "$TAG" --json assets \
               --jq '.assets[] | "| \(.name) | \(.size) |"'
             echo
             echo "sha256, as uploaded:"

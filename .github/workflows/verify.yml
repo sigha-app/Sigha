@@ -567,12 +567,14 @@ jobs:
 
       - name: what this job proved
         if: always()
+        env:
+          APP: ${{ steps.app.outcome }}
         run: |
           {
             echo "### macos"
             echo "- ran: check of the portable crates (formats, core, codecs) on arm64 macOS"
             echo "- ran: the whole workspace for x86_64 darwin and aarch64 darwin, every target (cargo check, no link)"
-            echo "- the app itself: ${{ steps.app.outcome }} (a check, not a link: it compiles the macOS window arm against a real SDK, and a wrong framework symbol would not be caught here)"
+            echo "- the app itself: $APP (a check, not a link: it compiles the macOS window arm against a real SDK, and a wrong framework symbol would not be caught here)"
             echo "- skipped: every window and input check, because there is no window to gate"
           } >> "$GITHUB_STEP_SUMMARY"
 
