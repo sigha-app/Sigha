@@ -139,3 +139,4 @@ z_mul_neg_left	applied	z.rs
 eisenstein_norm_real	applied	z.rs
 eisenstein_norm_imag	applied	z.rs
 eisenstein_unit	applied	z.rs
+eisenstein_conjugate_is_one	applied	z.rs
