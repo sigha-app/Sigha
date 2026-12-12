@@ -31,6 +31,7 @@ pub mod peano;
 pub mod pi;
 pub mod pow;
 pub mod prove;
+pub mod pua_policy;
 mod recorder;
 pub mod tiff;
 pub mod total;

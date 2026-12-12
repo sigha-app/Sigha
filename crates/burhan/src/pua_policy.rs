@@ -1,0 +1,521 @@
+//! A two-code minimum under the PDF policy, over natural numbers. This is not
+//! a theorem about a Rust implementation or an endorsement of the policy.
+
+use crate::{
+    kernel::{Error, Expr, Prop, Thm},
+    recorder::*,
+};
+
+const PUA: [(u128, u128); 3] = [(0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD)];
+
+fn and(a: Prop, b: Prop) -> Prop {
+    Prop::And(Box::new(a), Box::new(b))
+}
+fn or(a: Prop, b: Prop) -> Prop {
+    Prop::Or(Box::new(a), Box::new(b))
+}
+fn imp(a: Prop, b: Prop) -> Prop {
+    Prop::Imp(Box::new(a), Box::new(b))
+}
+fn not(a: Prop) -> Prop {
+    imp(a, Prop::False)
+}
+fn eq(a: &Expr, b: &Expr) -> Prop {
+    Prop::Eq(a.clone(), b.clone())
+}
+fn le_body(a: &Expr, b: &Expr) -> Prop {
+    eq(&(a.clone() + Expr::var("k")), b)
+}
+fn le(a: &Expr, b: &Expr) -> Prop {
+    Prop::Exists("k".into(), Box::new(le_body(a, b)))
+}
+fn interval(x: &Expr, (lo, hi): (u128, u128)) -> Prop {
+    and(le(&Expr::lit(lo), x), le(x, &Expr::lit(hi)))
+}
+fn is_pua(x: &Expr) -> Prop {
+    or(
+        interval(x, PUA[0]),
+        or(interval(x, PUA[1]), interval(x, PUA[2])),
+    )
+}
+
+// Non-strict lexicographic order: the flag must be <= the other flag. If
+// the flags also compare in reverse (so they agree), compare the code values.
+fn key_le(a: &Expr, b: &Expr) -> Prop {
+    and(
+        imp(is_pua(a), is_pua(b)),
+        imp(imp(is_pua(b), is_pua(a)), le(a, b)),
+    )
+}
+
+fn minimum(a: &Expr, b: &Expr, z: &Expr) -> Prop {
+    and(or(eq(z, a), eq(z, b)), and(key_le(z, a), key_le(z, b)))
+}
+
+fn branch(p: &Prop, f: impl FnOnce(&Thm) -> Result<Thm, Error>) -> Result<Thm, Error> {
+    let h = assume(p.clone())?;
+    let t = f(&h)?;
+    let carried = if t.hyps().contains(p) {
+        t
+    } else {
+        and_elim_right(&and_intro(&h, &t)?)?
+    };
+    imp_intro(p, &carried)
+}
+
+fn split(
+    t: &Thm,
+    l: impl FnOnce(&Thm) -> Result<Thm, Error>,
+    r: impl FnOnce(&Thm) -> Result<Thm, Error>,
+) -> Result<Thm, Error> {
+    let Prop::Or(p, q) = t.concl() else {
+        return Err(Error::Shape("policy split needs a disjunction"));
+    };
+    or_elim(t, &branch(p, l)?, &branch(q, r)?)
+}
+
+fn open(t: &Thm, fresh: &str, f: impl FnOnce(&Thm) -> Result<Thm, Error>) -> Result<Thm, Error> {
+    let Prop::Exists(n, p) = t.concl() else {
+        return Err(Error::Shape("policy open needs a witness"));
+    };
+    let p = subst(p, n, &Expr::var(fresh))?;
+    let hyp = assume(p.clone())?;
+    let body = f(&hyp)?;
+    let carried = if body.hyps().contains(&p) {
+        body
+    } else {
+        and_elim_right(&and_intro(&hyp, &body)?)?
+    };
+    exists_elim(t, fresh, &carried)
+}
+
+fn total(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    all_elim(&all_elim(&crate::total::le_total()?, a)?, b)
+}
+
+fn le_refl(a: &Expr) -> Result<Thm, Error> {
+    exists_intro(
+        &le_body(a, a),
+        "k",
+        &Expr::lit(0),
+        &crate::peano::add_zero_at(a)?,
+    )
+}
+
+fn le_decidable(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let p = le(a, b);
+    let n = not(p.clone());
+    split(
+        &total(a, b)?,
+        |ab| or_intro_left(ab, &n),
+        |ba| {
+            open(ba, "__gap", |back| {
+                let gap = Expr::var("__gap");
+                let cases = all_elim(&crate::total::zero_or_succ_all()?, &gap)?;
+                split(
+                    &cases,
+                    |zero| {
+                        let b_is_a = trans(
+                            &sym(&crate::peano::add_zero_at(b)?)?,
+                            &trans(&add_congr(&refl(b)?, &sym(zero)?)?, back)?,
+                        )?;
+                        let ab = trans(&crate::peano::add_zero_at(a)?, &sym(&b_is_a)?)?;
+                        or_intro_left(&exists_intro(&le_body(a, b), "k", &Expr::lit(0), &ab)?, &n)
+                    },
+                    |succ| {
+                        open(succ, "__pred", |is_succ| {
+                            let pred = Expr::var("__pred");
+                            let s = Expr::Succ(Box::new(pred.clone()));
+                            let positive_back =
+                                trans(&add_congr(&refl(b)?, &sym(is_succ)?)?, back)?;
+                            let cannot = branch(&p, |ab| {
+                                open(ab, "__forward", |forward| {
+                                    let f = Expr::var("__forward");
+                                    let composed =
+                                        trans(&add_congr(forward, &refl(&s)?)?, &positive_back)?;
+                                    let assoc = sym(&crate::peano::add_assoc_at(a, &f, &s)?)?;
+                                    let gap_succ = sym(&crate::peano::add_succ_at(&f, &pred)?)?;
+                                    let eq = trans(
+                                        &add_congr(&refl(a)?, &gap_succ)?,
+                                        &trans(&assoc, &composed)?,
+                                    )?;
+                                    let no_self = all_elim(
+                                        &all_elim(&crate::peano::no_self_successor()?, a)?,
+                                        &(f + pred),
+                                    )?;
+                                    imp_elim(&no_self, &eq)
+                                })
+                            })?;
+                            or_intro_right(&p, &cannot)
+                        })
+                    },
+                )
+            })
+        },
+    )
+}
+
+fn decide_and(a: &Thm, b: &Thm, p: &Prop, q: &Prop) -> Result<Thm, Error> {
+    let both = and(p.clone(), q.clone());
+    split(
+        a,
+        |hp| {
+            split(
+                b,
+                |hq| or_intro_left(&and_intro(hp, hq)?, &not(both.clone())),
+                |nq| {
+                    let n = branch(&both, |h| imp_elim(nq, &and_elim_right(h)?))?;
+                    or_intro_right(&both, &n)
+                },
+            )
+        },
+        |np| {
+            let n = branch(&both, |h| imp_elim(np, &and_elim_left(h)?))?;
+            or_intro_right(&both, &n)
+        },
+    )
+}
+
+fn decide_or(a: &Thm, b: &Thm, p: &Prop, q: &Prop) -> Result<Thm, Error> {
+    let either = or(p.clone(), q.clone());
+    split(
+        a,
+        |hp| or_intro_left(&or_intro_left(hp, q)?, &not(either.clone())),
+        |np| {
+            split(
+                b,
+                |hq| or_intro_left(&or_intro_right(p, hq)?, &not(either.clone())),
+                |nq| {
+                    let n = branch(&either, |h| {
+                        split(h, |hp| imp_elim(np, hp), |hq| imp_elim(nq, hq))
+                    })?;
+                    or_intro_right(&either, &n)
+                },
+            )
+        },
+    )
+}
+
+fn pua_decidable(x: &Expr) -> Result<Thm, Error> {
+    let mut cases = Vec::new();
+    for (l, h) in PUA {
+        let (l, h) = (Expr::lit(l), Expr::lit(h));
+        cases.push(decide_and(
+            &le_decidable(&l, x)?,
+            &le_decidable(x, &h)?,
+            &le(&l, x),
+            &le(x, &h),
+        )?);
+    }
+    let (a, b, c) = (
+        interval(x, PUA[0]),
+        interval(x, PUA[1]),
+        interval(x, PUA[2]),
+    );
+    decide_or(
+        &cases[0],
+        &decide_or(&cases[1], &cases[2], &b, &c)?,
+        &a,
+        &or(b, c),
+    )
+}
+
+fn and_elim_both(t: &Thm) -> Result<(Thm, Thm), Error> {
+    Ok((and_elim_left(t)?, and_elim_right(t)?))
+}
+
+fn same_or_better(
+    a: &Expr,
+    b: &Expr,
+    pa: &Thm,
+    pb: &Thm,
+    a_private: bool,
+    b_private: bool,
+    numeric: Option<&Thm>,
+) -> Result<Thm, Error> {
+    let p = is_pua(a);
+    let q = is_pua(b);
+    let forward = branch(&p, |h| {
+        if b_private {
+            Ok(pb.clone())
+        } else {
+            false_elim(&imp_elim(pa, h)?, &q)
+        }
+    })?;
+    let reverse = imp(q.clone(), p.clone());
+    let tie = branch(&reverse, |r| {
+        if a_private == b_private {
+            numeric
+                .cloned()
+                .ok_or(Error::Shape("policy tie needs a numeric comparison"))
+        } else {
+            // In the mixed case p is false and q is true. The reverse flag
+            // comparison contradicts those facts, so no numeric premise is needed.
+            false_elim(&imp_elim(pa, &imp_elim(r, pb)?)?, &le(a, b))
+        }
+    })?;
+    and_intro(&forward, &tie)
+}
+
+fn choose(
+    a: &Expr,
+    b: &Expr,
+    pa: &Thm,
+    pb: &Thm,
+    ap: bool,
+    bp: bool,
+    pick_a: bool,
+    cmp: Option<&Thm>,
+) -> Result<Thm, Error> {
+    let z = Expr::var("winner");
+    let body = minimum(a, b, &z);
+    let (x, y, px, py, xp, yp) = if pick_a {
+        (a, b, pa, pb, ap, bp)
+    } else {
+        (b, a, pb, pa, bp, ap)
+    };
+    let member = if pick_a {
+        or_intro_left(&refl(x)?, &eq(x, y))?
+    } else {
+        or_intro_right(&eq(x, y), &refl(x)?)?
+    };
+    let self_key = same_or_better(x, x, px, px, xp, xp, Some(&le_refl(x)?))?;
+    let other_key = same_or_better(x, y, px, py, xp, yp, cmp)?;
+    let pair = if pick_a {
+        and_intro(&self_key, &other_key)?
+    } else {
+        and_intro(&other_key, &self_key)?
+    };
+    exists_intro(&body, "winner", x, &and_intro(&member, &pair)?)
+}
+
+fn prove_existence(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let da = pua_decidable(a)?;
+    let db = pua_decidable(b)?;
+    let same = |pa: &Thm, pb: &Thm, private| {
+        split(
+            &total(a, b)?,
+            |ab| choose(a, b, pa, pb, private, private, true, Some(ab)),
+            |ba| choose(a, b, pa, pb, private, private, false, Some(ba)),
+        )
+    };
+    split(
+        &da,
+        |pa| {
+            split(
+                &db,
+                |pb| same(pa, pb, true),
+                |nb| choose(a, b, pa, nb, true, false, false, None),
+            )
+        },
+        |na| {
+            split(
+                &db,
+                |pb| choose(a, b, na, pb, false, true, true, None),
+                |nb| same(na, nb, false),
+            )
+        },
+    )
+}
+
+fn reciprocal_keys_equal(a: &Expr, ab: &Thm, ba: &Thm) -> Result<Thm, Error> {
+    let (ab_flag, ab_tie) = and_elim_both(ab)?;
+    let (ba_flag, ba_tie) = and_elim_both(ba)?;
+    let ab_num = imp_elim(&ab_tie, &ba_flag)?;
+    let ba_num = imp_elim(&ba_tie, &ab_flag)?;
+    open(&ab_num, "__f", |af| {
+        open(&ba_num, "__g", |bg| {
+            let f = Expr::var("__f");
+            let g = Expr::var("__g");
+            let sum = f.clone() + g.clone();
+            let back = trans(&add_congr(af, &refl(&g)?)?, bg)?;
+            let a_sum = trans(&sym(&crate::peano::add_assoc_at(a, &f, &g)?)?, &back)?;
+            let same = trans(
+                &trans(&crate::peano::add_comm_at(&sum, a)?, &a_sum)?,
+                &sym(&zero_add_ax(a)?)?,
+            )?;
+            let zero = Expr::lit(0);
+            let sum_zero = imp_elim(&crate::peano::add_cancel_at(&sum, &zero, a)?, &same)?;
+            let f_zero = imp_elim(&crate::peano::zero_sum_at(&f, &g)?, &sum_zero)?;
+            trans(
+                &trans(
+                    &sym(&crate::peano::add_zero_at(a)?)?,
+                    &add_congr(&refl(a)?, &sym(&f_zero)?)?,
+                )?,
+                af,
+            )
+        })
+    })
+}
+
+fn prove_swap(a: &Expr, b: &Expr, x: &Expr, y: &Expr) -> Result<Thm, Error> {
+    let ax = minimum(a, b, x);
+    let by = minimum(b, a, y);
+    branch(&ax, |hx| {
+        branch(&by, |hy| {
+            let (mx, kx) = and_elim_both(hx)?;
+            let (my, ky) = and_elim_both(hy)?;
+            // For either member picked by the other order, specialize the matching
+            // bound to that member. Equivalently, transport along its membership.
+            let transport = |t: &Thm, equality: &Thm, from: &Expr, to: &Expr| {
+                // The core has no general substitution of equals in propositions.
+                // See transport_key below for the arithmetic expansion of this step.
+                transport_key(t, equality, from, to)
+            };
+            let xy = split(
+                &my,
+                |yb| transport(&and_elim_right(&kx)?, yb, x, y),
+                |ya| transport(&and_elim_left(&kx)?, ya, x, y),
+            )?;
+            let yx = split(
+                &mx,
+                |xa| transport(&and_elim_right(&ky)?, xa, y, x),
+                |xb| transport(&and_elim_left(&ky)?, xb, y, x),
+            )?;
+            reciprocal_keys_equal(x, &xy, &yx)
+        })
+    })
+}
+
+// Rewrite the right-hand value of a key bound along `to = old`.
+fn transport_key(t: &Thm, equal: &Thm, from: &Expr, to: &Expr) -> Result<Thm, Error> {
+    let Prop::Eq(left, old) = equal.concl() else {
+        return Err(Error::Shape("policy transport needs equality"));
+    };
+    if left != to || t.concl() != &key_le(from, old) {
+        return Err(Error::Mismatch("policy transport endpoints"));
+    }
+    let (flag, tie) = and_elim_both(t)?;
+    let pf = is_pua(from);
+    let pt = is_pua(to);
+    let flag_to = branch(&pf, |hf| transport_pua(&imp_elim(&flag, hf)?, equal))?;
+    let tie_to = branch(&imp(pt.clone(), pf.clone()), |reverse| {
+        let reverse_old = branch(&is_pua(old), |ho| {
+            imp_elim(reverse, &transport_pua(ho, equal)?)
+        })?;
+        move_le_right(&imp_elim(&tie, &reverse_old)?, from, to, equal)
+    })?;
+    and_intro(&flag_to, &tie_to)
+}
+
+fn move_le_right(t: &Thm, a: &Expr, to: &Expr, equal: &Thm) -> Result<Thm, Error> {
+    open(t, "__move_r", |h| {
+        exists_intro(
+            &le_body(a, to),
+            "k",
+            &Expr::var("__move_r"),
+            &trans(h, &sym(equal)?)?,
+        )
+    })
+}
+
+fn transport_pua(t: &Thm, equal: &Thm) -> Result<Thm, Error> {
+    let Prop::Eq(new, old) = equal.concl() else {
+        return Err(Error::Shape("policy membership transport needs equality"));
+    };
+    let one = |h: &Thm, (l, r)| {
+        let (l, r) = (Expr::lit(l), Expr::lit(r));
+        let lower = move_le_right(&and_elim_left(h)?, &l, new, equal)?;
+        let upper = open(&and_elim_right(h)?, "__move_l", |h| {
+            let k = Expr::var("__move_l");
+            let eq = trans(&add_congr(equal, &refl(&k)?)?, h)?;
+            exists_intro(&le_body(new, &r), "k", &k, &eq)
+        })?;
+        and_intro(&lower, &upper)
+    };
+    if t.concl() != &is_pua(old) {
+        return Err(Error::Mismatch("policy membership transport endpoints"));
+    }
+    let (a, b, c) = (
+        interval(new, PUA[0]),
+        interval(new, PUA[1]),
+        interval(new, PUA[2]),
+    );
+    split(
+        t,
+        |h| or_intro_left(&one(h, PUA[0])?, &or(b.clone(), c.clone())),
+        |tail| {
+            let tail = split(
+                tail,
+                |h| or_intro_left(&one(h, PUA[1])?, &c),
+                |h| or_intro_right(&b, &one(h, PUA[2])?),
+            )?;
+            or_intro_right(&a, &tail)
+        },
+    )
+}
+
+/// For every pair of natural codes a minimum exists, and any two minima of
+/// the pair in opposite orders are equal. A minimum is independently defined
+/// by membership in the pair and a non-strict key bound against both inputs.
+pub fn pua_policy_minimum() -> Result<Thm, Error> {
+    let (a, b, x, y) = (
+        Expr::var("candidate"),
+        Expr::var("current"),
+        Expr::var("x"),
+        Expr::var("y"),
+    );
+    let exists = prove_existence(&a, &b)?;
+    let unique = all_intro("x", &all_intro("y", &prove_swap(&a, &b, &x, &y)?)?)?;
+    all_intro(
+        "candidate",
+        &all_intro("current", &and_intro(&exists, &unique)?)?,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_policy_has_a_minimum_independent_of_input_order() {
+        let t = pua_policy_minimum().unwrap();
+        let (a, b, x, y, z) = ("candidate", "current", "x", "y", "winner");
+        let (av, bv, xv, yv, zv) = (
+            Expr::var(a),
+            Expr::var(b),
+            Expr::var(x),
+            Expr::var(y),
+            Expr::var(z),
+        );
+        let all = |name: &str, p| Prop::All(name.into(), Box::new(p));
+        let expected = all(
+            a,
+            all(
+                b,
+                and(
+                    Prop::Exists(z.into(), Box::new(minimum(&av, &bv, &zv))),
+                    all(
+                        x,
+                        all(
+                            y,
+                            imp(
+                                minimum(&av, &bv, &xv),
+                                imp(minimum(&bv, &av, &yv), eq(&xv, &yv)),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        );
+        assert_eq!(t.concl(), &expected);
+        assert!(t.hyps().is_empty());
+        let text = emit(&t).unwrap();
+        let report =
+            crate::artifact::check(&text).unwrap_or_else(|e| panic!("{:?}", &e[..e.len().min(3)]));
+        assert_eq!(report.conclusion, *t.concl());
+        assert_eq!(report.remaining_hypotheses, t.hyps());
+        assert_eq!(report.kernel_steps, t.steps());
+        let names: std::collections::BTreeSet<_> = text
+            .lines()
+            .filter(|s| s.starts_with("step\t"))
+            .map(|s| s.split('\t').nth(2).unwrap())
+            .collect();
+        println!(
+            "steps={} records={} rule_kinds={} {names:?}",
+            t.steps(),
+            report.steps,
+            names.len()
+        );
+    }
+}
