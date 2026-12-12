@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 36 `mod`, 835 `use`, 837 path expressions written in the code. Glob imports in this tree: **95**, in **58** of the 534 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 16. Read every count below with those in mind.
+Edges: 35 `mod`, 839 `use`, 840 path expressions written in the code. Glob imports in this tree: **95**, in **58** of the 537 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -25,6 +25,8 @@ Edges: 36 `mod`, 835 `use`, 837 path expressions written in the code. Glob impor
 | --- | --- | --- |
 | `burhan` | `sigha-base` | normal |
 | `burhan` | `sigha-codecs` | dev |
+| `burhan-parse` | `burhan` | dev |
+| `burhan-parse` | `sigha-formats` | dev |
 | `harness` | `lawha` | normal |
 | `harness` | `sigha` | normal |
 | `harness` | `sigha-base` | normal |
@@ -101,6 +103,7 @@ Edges: 36 `mod`, 835 `use`, 837 path expressions written in the code. Glob impor
 ```mermaid
 graph LR
   burhan(["burhan"])
+  burhan_parse(["burhan-parse"])
   harness(["harness"])
   lawha(["lawha"])
   sigha(["sigha"])
@@ -207,6 +210,8 @@ A dev edge does not make one crate depend on another at build time: changing the
 ```mermaid
 graph LR
   burhan -.-> sigha_codecs
+  burhan_parse -.-> burhan
+  burhan_parse -.-> sigha_formats
   sigha -.-> sigha_claims
   sigha_draw -.-> sigha_text
 ```
@@ -255,6 +260,17 @@ graph LR
   crate__z(["z"])
   crate__zorder(["zorder"])
   crate__zorder__tests(["zorder::tests"])
+```
+
+### `burhan-parse`
+
+3 modules.
+
+```mermaid
+graph LR
+  crate(["crate"])
+  crate__proof(["proof"])
+  crate__reader(["reader"])
 ```
 
 ### `harness`
@@ -986,7 +1002,7 @@ graph LR
 | confidence | module edges |
 | --- | --- |
 | EXTRACTED | 1401 |
-| INFERRED | 307 |
+| INFERRED | 313 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -995,6 +1011,12 @@ These are the ones to check first: a wrong one here is a dependency that does no
 
 | from | to | confidence |
 | --- | --- | --- |
+| `burhan-parse::crate` | `burhan-parse::crate` | INFERRED |
+| `burhan-parse::crate` | `burhan-parse::crate::proof` | INFERRED |
+| `burhan-parse::crate` | `burhan-parse::crate::reader` | INFERRED |
+| `burhan-parse::crate` | `burhan::crate::data` | INFERRED |
+| `burhan-parse::crate` | `burhan::crate::kernel` | INFERRED |
+| `burhan-parse::crate` | `sigha-formats::crate::axml` | INFERRED |
 | `burhan::crate` | `burhan::crate` | INFERRED |
 | `burhan::crate` | `sigha-codecs::crate::media::video::h264::cavlc` | INFERRED |
 | `burhan::crate` | `sigha-codecs::crate::media::video::hevc::sps` | INFERRED |
@@ -1189,12 +1211,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-scene::crate::mesh::gltf` | `sigha-base::crate` | INFERRED |
 | `sigha-scene::crate::mesh::gltf` | `sigha-base::crate::size` | INFERRED |
 | `sigha-scene::crate::mesh::gltf` | `sigha-json::crate` | INFERRED |
-| `sigha-scene::crate::mesh::model` | `sigha-base::crate::refusal` | INFERRED |
-| `sigha-scene::crate::mesh::ply` | `sigha-base::crate` | INFERRED |
-| `sigha-scene::crate::mesh::ply` | `sigha-base::crate::buf` | INFERRED |
-| `sigha-scene::crate::mesh::stl` | `sigha-base::crate` | INFERRED |
-| `sigha-squashfs::crate` | `sigha-compress::crate::deflate::inflate` | INFERRED |
-| `sigha-squashfs::crate` | `sigha-guardmax::crate` | INFERRED |
 
 ## Modules with a glob import
 
