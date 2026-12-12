@@ -387,7 +387,7 @@ pub fn blend_over(dst: &mut [u8; 4], src: [f32; 4]) {
 
 #[inline]
 pub fn blend_over_at(fb: &mut [u8], at: usize, src: [f32; 4]) {
-    sigha_guardmax::law!(limits, unclassified);
+    sigha_guardmax::law!(limits, not-a-limit, "4 is the stride of one pixel, not a ceiling: the guard says the index plus the stride does not wrap `usize`, and no value is refused for being large");
     let end = match at.checked_add(4) {
         Some(e) => e,
         None => return,

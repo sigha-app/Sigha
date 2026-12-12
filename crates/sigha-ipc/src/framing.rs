@@ -120,7 +120,7 @@ pub fn read_message<R: BufRead>(r: &mut R) -> Result<Option<Value>, Fault> {
                     }
                     None => take = buf.len(),
                 }
-                sigha_base::law!(limits, unclassified);
+                sigha_base::law!(limits, witness, "`crates/sigha-ipc/tests/framing.rs::a_line_of_the_limit_is_read_and_one_byte_more_is_refused` fills the reader to `MAX_LINE` and refuses one byte past it");
                 if line.len() + take > MAX_LINE {
                     return Err(Fault::TooLong { limit: MAX_LINE, seen: line.len() + take });
                 }
