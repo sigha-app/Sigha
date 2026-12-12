@@ -283,16 +283,19 @@ that has stopped measuring anything.
 
 ### Per-crate lint ratchet
 
-`gates/lints.tsv` records numeric site counts for each measured lint in each
-package. A local `cargo xtask clippy --check` verifies the table against live
-counts, including zero rows. CI adds `--base` with the base commit SHA: each
+`gates/lints.tsv` records a numeric count or `deny` for each measured lint in each
+package. `deny` is a zero ceiling and requires a matching direct declaration
+in the package manifest. The separate `lint-denies` verdict checks both
+directions and refuses removal of a prior deny for a retained package. A local
+`cargo xtask clippy --check` verifies the table against live counts, including
+zero rows. CI adds `--base` with the base commit SHA: each
 live count must be no larger than the corresponding count read from that
 commit. A code fix and its lowered row belong in the same change. Raising a
 row and adding a site together fails. A new package needs measured rows; they
 become ceilings once landed. A removed package cannot leave rows in the table.
 The one bootstrap base predates the ledger and is reported as such. Every other
-missing base ledger fails. The arithmetic lint is not a column: its count does
-not distinguish arithmetic on file input from ordinary calculations.
+missing base ledger fails. The arithmetic lint has deny rows only: its count
+does not distinguish arithmetic on file input from ordinary calculations.
 
 ### The claim pin
 

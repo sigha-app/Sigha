@@ -47,6 +47,20 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
     };
+    let mut red: Vec<&str> = Vec::new();
+    let mut verdicts: Vec<String> = Vec::new();
+    match policy.check_denies(&root) {
+        Ok(count) => {
+            println!("lint-denies: {count} manifest declarations match {count} deny rows");
+            verdicts.push(format!("- lint-denies: {count} declarations match the ledger"));
+        }
+        Err(why) => {
+            eprintln!("lint-denies: {why}");
+            verdicts.push(format!("- lint-denies: **red** - {why}"));
+            crate::tables::summary(&verdicts);
+            return 1;
+        }
+    }
     let text = match clippy_sites::capture_with(lint_ratchet::LINTS) {
         Ok(text) => text,
         Err(code) => return code,
@@ -66,8 +80,6 @@ pub fn run(args: &[String]) -> i32 {
         return 1;
     }
 
-    let mut red: Vec<&str> = Vec::new();
-    let mut verdicts: Vec<String> = Vec::new();
 
     // The count, over the lint set the pin is written from.
     let mut sites = clippy_sites::collect(&text, &[]);
@@ -125,9 +137,9 @@ pub fn run(args: &[String]) -> i32 {
     }
 
     if red.is_empty() {
-        println!("clippy: 4 checks, all ok");
+        println!("clippy: 5 checks, all ok");
     } else {
-        println!("clippy: 4 checks, {} red: {}", red.len(), red.join(", "));
+        println!("clippy: 5 checks, {} red: {}", red.len(), red.join(", "));
     }
     crate::tables::summary(&verdicts);
     if red.is_empty() { 0 } else { 1 }
