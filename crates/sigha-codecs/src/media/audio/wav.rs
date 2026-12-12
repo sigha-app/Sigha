@@ -66,8 +66,13 @@ pub fn write_to<S: crate::media::audio::Source + ?Sized, W: std::io::Write + std
     if nch == 0 { return err("zero channels"); }
     let ext = cb > 16 || a.channels() > 2;
     let fmt_len: u32 = if ext { 40 } else { 16 };
+    // `saturating_add` and not `+`: a frame count past what the multiplication
+    // holds saturates, and a plain add on the saturated value panics in a debug
+    // build and wraps in a release one - the wrap would pass the guard and write a
+    // header the field cannot describe. The test that found it passes a frame count
+    // of `u64::MAX / 4` and reads the refusal.
     if let Some(tf) = a.total_frames
-        && tf.saturating_mul((nch * bytes) as u64) + 60 > u32::MAX as u64 { return err("data too large for plain WAV"); }
+        && tf.saturating_mul((nch * bytes) as u64).saturating_add(60) > u32::MAX as u64 { return err("data too large for plain WAV"); }
     let mut h: Vec<u8> = Vec::with_capacity(64);
     h.extend_from_slice(b"RIFF");
     h.extend_from_slice(&0u32.to_le_bytes()); 
@@ -142,7 +147,7 @@ pub fn write_to<S: crate::media::audio::Source + ?Sized, W: std::io::Write + std
             }
         }
         dlen += bytes_out.len() as u64;
-        if dlen + 60 > u32::MAX as u64 { return err("data too large for plain WAV"); }
+        if dlen.saturating_add(60) > u32::MAX as u64 { return err("data too large for plain WAV"); }
         w.write_all(&bytes_out).map_err(wr)?;
     }
     if dlen & 1 == 1 { w.write_all(&[0]).map_err(wr)?; }

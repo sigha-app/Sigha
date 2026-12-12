@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 36 `mod`, 856 `use`, 856 path expressions written in the code. Glob imports in this tree: **101**, in **61** of the 546 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 35 `mod`, 858 `use`, 858 path expressions written in the code. Glob imports in this tree: **101**, in **61** of the 546 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -1017,7 +1017,7 @@ graph LR
 | confidence | module edges |
 | --- | --- |
 | EXTRACTED | 1427 |
-| INFERRED | 321 |
+| INFERRED | 324 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1141,8 +1141,11 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-base::crate` | `sigha-guardmax::crate` | INFERRED |
 | `sigha-base::crate::pixels` | `sigha-guardmax::crate` | INFERRED |
 | `sigha-cli::crate` | `lawha::crate::text` | INFERRED |
+| `sigha-codecs::crate` | `sigha-audio::crate` | INFERRED |
+| `sigha-codecs::crate` | `sigha-codecs::crate::media::audio` | INFERRED |
 | `sigha-codecs::crate` | `sigha-codecs::crate::media::audio::aac_stream` | INFERRED |
 | `sigha-codecs::crate` | `sigha-codecs::crate::media::audio::wav` | INFERRED |
+| `sigha-codecs::crate` | `sigha-codecs::crate::media::util` | INFERRED |
 | `sigha-codecs::crate::claims` | `sigha-claims::crate` | INFERRED |
 | `sigha-codecs::crate::enc::mp4_write` | `sigha-base::crate::size` | INFERRED |
 | `sigha-codecs::crate::media::audio` | `sigha-audio::crate` | INFERRED |
@@ -1223,9 +1226,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-ipc::crate::stage` | `sigha-json::crate` | INFERRED |
 | `sigha-ipc::crate::tool` | `sigha-ipc::crate::json` | INFERRED |
 | `sigha-ipc::crate::tool` | `sigha-json::crate` | INFERRED |
-| `sigha-ipc::crate::wire` | `sigha-json::crate` | INFERRED |
-| `sigha-json::crate` | `sigha-guardmax::crate` | INFERRED |
-| `sigha-json::crate` | `sigha-json::crate` | INFERRED |
 
 ## Modules with a glob import
 
