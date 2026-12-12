@@ -513,17 +513,16 @@ impl Recorder {
 /// The conclusion is a claim and not an input: the kernel produces the real one
 /// and the two have to be the same.
 ///
-/// Nine things are refused, and each of them has a test that breaks it:
+/// Core refusals (see `docs/burhan-artifact.md` for the format):
 ///
 /// 1. a header that is not the version line;
 /// 2. a rule name the kernel does not have;
 /// 3. the wrong number of arguments or premises for the rule;
 /// 4. a conclusion the kernel did not produce;
 /// 5. a premise that names no earlier step (missing, forward, or itself);
-/// 6. the same premise twice;
-/// 7. a step nothing uses;
-/// 8. a theorem whose statement is not the conclusion it names;
-/// 9. an assumption a step uses but the header does not declare, and a declared
+/// 6. a step nothing uses;
+/// 7. a theorem whose statement is not the conclusion it names;
+/// 8. an assumption a step uses but the header does not declare, and a declared
 ///    assumption no step uses.
 pub fn check(text: &str) -> Result<Report, Vec<String>> {
     let mut failures: Vec<String> = Vec::new();
@@ -731,14 +730,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 let mut premises: Vec<Thm> = Vec::new();
                 let mut ok = true;
                 let ids_only: Vec<String> = labels.iter().map(|(_, id)| id.clone()).collect();
-                for (position, premise) in ids_only.iter().enumerate() {
-                    if ids_only[..position].contains(premise) {
-                        failures.push(format!(
-                            "line {line}: the step `{id}` takes `{premise}` as a premise twice"
-                        ));
-                        ok = false;
-                        continue;
-                    }
+                for premise in &ids_only {
                     match steps.iter().rev().find(|(other, _)| other == premise) {
                         Some((_, thm)) => premises.push(thm.clone()),
                         None => {
@@ -1326,20 +1318,19 @@ theorem\ts2\t(= (var a) (var a))\n";
         );
     }
 
-    /// 6. The same premise twice.
     #[test]
-    fn a_premise_taken_twice_is_refused() {
-        let text = ONE_STEP
-            .replace(
-                "step\ts1\trefl\t(var a)\t\t(= (var a) (var a))",
-                "step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\nstep\ts2\tsym\t\ts1,s1\t(= (var a) (var a))",
-            )
-            .replace("theorem\ts1", "theorem\ts2");
-        let failures = check(&text).expect_err("a premise taken twice is refused");
-        assert!(
-            failures.iter().any(|f| f.contains("as a premise twice")),
-            "the refusal names the doubled premise: {failures:?}"
+    fn a_binary_rule_can_reuse_one_premise() {
+        let text = ONE_STEP.replace(
+            "theorem\ts1",
+            "step\ts2\ttrans\t\ts1,s1\t(= (var a) (var a))\ntheorem\ts2",
         );
+        let report = check(&text).expect("both premises can use the same derivation");
+        assert_eq!(report.steps, 2);
+        assert_eq!(report.conclusion, Prop::Eq(Expr::var("a"), Expr::var("a")));
+        let one_premise = text.replace("\ts1,s1\t", "\ts1\t");
+        assert_ne!(one_premise, text);
+        let failures = check(&one_premise).expect_err("arity still applies to the full list");
+        assert!(failures.iter().any(|f| f.contains("takes 2 premise(s)")), "{failures:?}");
     }
 
     /// 7. A step nothing uses.
