@@ -211,11 +211,12 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           SHORT: ${{ steps.meta.outputs.short }}
+          DMG: ${{ steps.dmg.outputs.name }}
         run: |
           set -euo pipefail
           mnt="$RUNNER_TEMP/mnt"
           rm -rf "$mnt"; mkdir -p "$mnt"
-          hdiutil attach "dist/${{ steps.dmg.outputs.name }}" -mountpoint "$mnt" -nobrowse -quiet
+          hdiutil attach "dist/$DMG" -mountpoint "$mnt" -nobrowse -quiet
           test -x "$mnt/Sigha.app/Contents/MacOS/sigha"
           out="$("$mnt/Sigha.app/Contents/MacOS/sigha" --version)"
           echo "the app inside the dmg says: $out"
