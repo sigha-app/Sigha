@@ -27,7 +27,7 @@ check names the command and the tree it ran on.
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
 | the trust counter: the five states of every function in the input surface, and the change in each cell since the pin in `gates/trust/matrix.tsv` | `cargo xtask trust --check` |
 
-### Two rules the counters enforce
+### Three rules the counters enforce
 
 **A key names one site.** Every row in `gates/contracts.tsv` and
 `gates/trust/edges.tsv` is matched to a function by its path from the workspace root,
@@ -36,6 +36,14 @@ tail of `crates/sigha-formats/src/pdf_text.rs`, so a row written that way covere
 functions, and the two counters reported different numbers for the same tree until it was
 found. A row whose key does not name exactly one function is refused, and the repair is
 the full path rather than a looser match.
+
+**A change that adds a function names it in the same change.** `CLAIM_PIN` counts the
+functions in the input surface with neither a claim nor a reason, and it only falls. A
+repair that adds a helper and then raises the pin by the helpers it added turns the
+ratchet into a staircase that climbs: the number ends up higher than it started without
+anybody deciding to raise it. A function added by a repair carries a `claim!` or a
+`no-claim:` reason in the commit that adds it - if the repair adds three, all three are
+named there - and the pin does not move.
 
 **A number that falls says why, on its own line.** The trust counter prints a count and
 its change together, and when the fall is a classification - a site that moved from the

@@ -616,16 +616,27 @@ impl Model {
             None 
         };
 
-        let mut weight_bytes = embd.nbytes() + out.as_ref().map(|o| o.nbytes()).unwrap_or(0);
-        for l in &layers {
-            weight_bytes += l.wq.nbytes()
-                + l.wk.nbytes()
-                + l.wv.nbytes()
-                + l.wo.nbytes()
-                + l.wg.nbytes()
-                + l.wu.nbytes()
-                + l.wd.nbytes();
+        // Summed as `u64` and converted once at the end: converting each tensor to
+        // `usize` first truncated on a 32-bit build, so the total could come out
+        // smaller than one of the tensors in it.
+        let mut weight_bytes: u64 = embd.nbytes_u64();
+        if let Some(o) = out.as_ref() {
+            weight_bytes = weight_bytes.checked_add(o.nbytes_u64()).ok_or_else(|| {
+                "model: the weights total more bytes than a u64 holds".to_string()
+            })?;
         }
+        for l in &layers {
+            for t in [&l.wq, &l.wk, &l.wv, &l.wo, &l.wg, &l.wu, &l.wd] {
+                weight_bytes = weight_bytes.checked_add(t.nbytes_u64()).ok_or_else(|| {
+                    "model: the weights total more bytes than a u64 holds".to_string()
+                })?;
+            }
+        }
+        let weight_bytes = usize::try_from(weight_bytes).map_err(|_| {
+            format!(
+                "model: the weights total {weight_bytes} bytes, more than this target can address"
+            )
+        })?;
 
         if max_ctx == 0 {
             return Err("model: context length must be at least 1".to_string());
