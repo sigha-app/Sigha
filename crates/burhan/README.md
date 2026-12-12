@@ -116,6 +116,10 @@ both ends and stops where the two meet, which is the same chain at half the widt
   [Unicode D49](https://unicode.org/versions/Unicode17.0.0/core-spec/chapter-3/).
   Unicode defines membership, not the choice policy. This theorem is about the
   policy on `Nat`. It does not verify a Rust comparator on `u32`.
+- `src/kraft.rs` proves the binary Kraft bound on finite prefix trees. The
+  theorem returns its defining environment and proves `numerator + slack =
+  denominator` for the positive denominator of the dyadic mass. Prefix freedom
+  comes from the tree shape, not from validating external codeword lists.
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
   without rerunning search. Replay reports header declarations separately from the
