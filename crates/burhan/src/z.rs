@@ -291,6 +291,141 @@ pub fn z_mul_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     z_intro(&left, &right, b, a, &eq)
 }
 
+/// `x + y = z + w` times `k` on the right, with the products distributed:
+/// `x*k + y*k = z*k + w*k`.
+///
+/// `mul_congr` carries the equation through the product and `mul_distrib_right`
+/// opens both sides of it: one distribution at each end and the equation in the
+/// middle.
+fn scaled_right(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        sym(&peano::mul_distrib_right(k, x, y)?)?, // (x+y)*k = x*k + y*k
+        crate::kernel::mul_congr(eq, &refl(k)?)?,  //          = (z+w)*k
+        peano::mul_distrib_right(k, z, w)?,        //          = z*k + w*k
+    ])
+}
+
+/// `x + y = z + w` times `k` on the left, with the products distributed:
+/// `k*x + k*y = k*z + k*w`.
+fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        sym(&peano::distrib_at(k, x, y)?)?,       // k*(x+y) = k*x + k*y
+        crate::kernel::mul_congr(&refl(k)?, eq)?, //         = k*(z+w)
+        peano::distrib_at(k, z, w)?,              //         = k*z + k*w
+    ])
+}
+
+/// `from = to` when the two terms are the same sum in another order.
+///
+/// The prover's normal form reads `+` and `*` over named terms into one canonical
+/// sum of monomials, so two sides that are the same sum land on the same term and
+/// the proof is the two normalising proofs joined at the middle. There is no
+/// search here and no hypothesis: a term that is not the same sum is `Mismatch`.
+fn same_sum(from: &Expr, to: &Expr) -> Result<Thm, Error> {
+    let goal = Prop::Eq(from.clone(), to.clone());
+    match crate::prove::prove(&goal, crate::prove::Limits::default())? {
+        Some(proof) if proof.theorem.hyps().is_empty() => Ok(proof.theorem),
+        _ => Err(Error::Mismatch("z_mul_congr: the two sides are not the same sum")),
+    }
+}
+
+/// `ZEq(a, b, c, d)` and `ZEq(e, f, g, h)` give
+/// `ZEq(a*e + b*f, a*f + b*e, c*g + d*h, c*h + d*g)`: the product of two integers
+/// does not depend on the representative either one is written in.
+///
+/// This is the lemma the formula needed. `z_mul` names the pair
+/// `(a*e + b*f, a*f + b*e)` and says nothing about whether another pair for the
+/// same integer gives another product; without this, `z_mul` would be a formula
+/// that agrees with multiplication on the pairs someone happened to write down.
+///
+/// The two hypotheses are `a + d = c + b` and `e + h = g + f`. Neither can be used
+/// as it stands, because the goal has products of them, so each is multiplied out
+/// first: `(a+d)*e = (c+b)*e`, `(a+d)*f = (c+b)*f`, `c*(e+h) = c*(g+f)` and
+/// `d*(e+h) = d*(g+f)`, four equations between sums of two products.
+///
+/// `z_intro` wants `(a*e + b*f) + (c*h + d*g) = (c*g + d*h) + (a*f + b*e)`, and
+/// the two sides do not meet on their own: no pair of the goal's eight products
+/// appears in a hypothesis. Adding the one product `d*e` to both sides puts a pair
+/// in reach of each hypothesis, and four rewrites take the left side to the right
+/// one:
+///
+/// ```text
+///   (a*e + b*f) + (c*h + d*g) + d*e
+/// = (c*e + b*e) + (c*h + d*g) + b*f     the first equation at `e`
+/// = (c*e + b*e) + (c*g + c*f) + b*f     the second equation at `c`
+/// = (c*e + b*e) + (c*g + a*f) + d*f     the first equation at `f`, reversed
+/// = (b*e + d*h) + (c*g + a*f) + d*e     the second equation at `d`, reversed
+/// ```
+///
+/// The right side plus `d*e` is the last line, so `add_cancel_at` drops `d*e` from
+/// both sides. Each line is written as `(pair) + rest`, which is the shape
+/// `add_congr` lifts a two-term equation through, and the four moves between one
+/// line and the next are `same_sum`: a rearrangement with no hypothesis and no
+/// search. The theorem carries the two integer equalities and nothing else.
+pub fn z_mul_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
+    let (a, b, c, d) = parts(t1)?;
+    let (e, f, g, h) = parts(t2)?;
+    let first = z_elim(t1)?; // a + d = c + b
+    let second = z_elim(t2)?; // e + h = g + f
+
+    let by_e = scaled_right(&first, &e, &a, &d, &c, &b)?; // a*e + d*e = c*e + b*e
+    let by_f = scaled_right(&first, &f, &a, &d, &c, &b)?; // a*f + d*f = c*f + b*f
+    let by_c = scaled_left(&second, &c, &e, &h, &g, &f)?; // c*e + c*h = c*g + c*f
+    let by_d = scaled_left(&second, &d, &e, &h, &g, &f)?; // d*e + d*h = d*g + d*f
+
+    let (ae, bf, ch, dg) = (
+        a.clone() * e.clone(),
+        b.clone() * f.clone(),
+        c.clone() * h.clone(),
+        d.clone() * g.clone(),
+    );
+    let (ce, be, cf, af, df, dh) = (
+        c.clone() * e.clone(),
+        b.clone() * e.clone(),
+        c.clone() * f.clone(),
+        a.clone() * f.clone(),
+        d.clone() * f.clone(),
+        d.clone() * h.clone(),
+    );
+    let (cg, de) = (c.clone() * g.clone(), d.clone() * e.clone());
+
+    let left = (ae.clone() + bf.clone()) + (ch.clone() + dg.clone());
+    let right = (cg.clone() + dh.clone()) + (af.clone() + be.clone());
+
+    // The five lines, each `(pair) + rest`, and the four moves between them.
+    let line_1 = (ae.clone() + de.clone()) + (bf.clone() + (ch.clone() + dg.clone()));
+    let line_2 = (ce.clone() + be.clone()) + (bf.clone() + (ch.clone() + dg.clone()));
+    let line_3 = (ce.clone() + ch.clone()) + (be.clone() + (bf.clone() + dg.clone()));
+    let line_4 = (cg.clone() + cf.clone()) + (be.clone() + (bf.clone() + dg.clone()));
+    let line_5 = (cf.clone() + bf.clone()) + (be.clone() + (cg.clone() + dg.clone()));
+    let line_6 = (af.clone() + df.clone()) + (be.clone() + (cg.clone() + dg.clone()));
+    let line_7 = (dg.clone() + df.clone()) + (be.clone() + (cg.clone() + af.clone()));
+    let line_8 = (de.clone() + dh.clone()) + (be.clone() + (cg.clone() + af.clone()));
+
+    let steps = [
+        same_sum(&(left.clone() + de.clone()), &line_1)?, // the sum plus the carrier
+        add_congr(&by_e, &refl(&(bf.clone() + (ch.clone() + dg.clone())))?)?,
+        same_sum(&line_2, &line_3)?,
+        add_congr(&by_c, &refl(&(be.clone() + (bf.clone() + dg.clone())))?)?,
+        same_sum(&line_4, &line_5)?,
+        add_congr(&sym(&by_f)?, &refl(&(be.clone() + (cg.clone() + dg.clone())))?)?,
+        same_sum(&line_6, &line_7)?,
+        add_congr(&sym(&by_d)?, &refl(&(be.clone() + (cg.clone() + af.clone())))?)?,
+        same_sum(&line_8, &(right.clone() + de.clone()))?,
+    ];
+    let with_carrier = peano::chain(&steps)?; // left + d*e = right + d*e
+
+    let cancel = peano::add_cancel_at(&left, &right, &de)?;
+    let eq = imp_elim(&cancel, &with_carrier)?;
+    z_intro(
+        &(a.clone() * e.clone() + b.clone() * f.clone()),
+        &(a.clone() * f.clone() + b.clone() * e.clone()),
+        &(c.clone() * g.clone() + d.clone() * h.clone()),
+        &(c.clone() * h.clone() + d.clone() * g.clone()),
+        &eq,
+    )
+}
+
 /// `ZEq(a, b, c, d)` and `ZEq(c, d, e, f)` give `ZEq(a, b, e, f)`: the
 /// composition of two integer equalities.
 ///
@@ -516,4 +651,17 @@ mod tests {
         println!("z_mul_neg {}", crate::peano::show(neg.concl()));
         println!("z_mul_neg kernel_steps={}", neg.steps());
     }
+
+    #[test]
+    fn the_product_does_not_depend_on_the_representative() {
+        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
+        let (e, f, g, h) = (Expr::var("ze"), Expr::var("zf"), Expr::var("zg"), Expr::var("zh"));
+        let first = assume(Prop::ZEq(a, b, c, d)).expect("the first equality is assumed");
+        let second = assume(Prop::ZEq(e, f, g, h)).expect("the second equality is assumed");
+        let product = z_mul_congr(&first, &second).expect("the product respects the representatives");
+        assert_eq!(product.hyps().len(), 2, "the two integer equalities are the whole hypothesis");
+        println!("z_mul_congr {}", crate::peano::show(product.concl()));
+        println!("z_mul_congr kernel_steps={}", product.steps());
+    }
 }
+
