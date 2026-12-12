@@ -25,5 +25,14 @@ fn main() {
     for (name, t) in burhan::zorder::derived().expect("the integer order theorems build") {
         push(name, t.concl());
     }
+    use burhan::fraction::{fraction_add_congruence, fraction_mul_congruence, fraction_symmetric, fraction_transitive};
+    for (name, theorem) in [
+        ("fraction_symmetric", fraction_symmetric()),
+        ("fraction_transitive", fraction_transitive()),
+        ("fraction_add_congruence", fraction_add_congruence()),
+        ("fraction_mul_congruence", fraction_mul_congruence()),
+    ] {
+        push(name, theorem.expect("the fraction theorem builds").concl());
+    }
     print!("{out}");
 }

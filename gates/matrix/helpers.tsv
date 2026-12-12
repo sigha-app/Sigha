@@ -252,3 +252,16 @@ step	artifact.rs	07296f2baa2bd96f
 text	artifact.rs	00f193528d6b9de0
 artifact	prove.rs	cbc256ab9883694e
 find	counterexample.rs	e1ba5614079eaf16
+from_predecessor	fraction.rs	1abcce4e1d4a3e34
+literal	fraction.rs	66e9a34e54cc63c5
+denominator	fraction.rs	b1cffc2433dcacea
+equivalent	fraction.rs	44529a99a4d05235
+plus	fraction.rs	7972e986a80bbc66
+times	fraction.rs	22924830288d2abd
+denominator_product	fraction.rs	239b971085190b1b
+equivalent_refl	fraction.rs	85c292f66d0ac58c
+fraction_symmetric	fraction.rs	c8930846aadc27dc
+fraction_transitive	fraction.rs	1aeaba23839c1f6b
+fraction_add_congruence	fraction.rs	2cbdcf4baad959e0
+fraction_mul_congruence	fraction.rs	bef971d7294734a6
+fraction_literal_comparison	fraction.rs	a28ca509a7204b09
