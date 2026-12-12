@@ -34,6 +34,7 @@ digraph dependencies {
   "xtask";
   "burhan" -> "sigha-base" [style=solid, label="normal"];
   "burhan" -> "sigha-codecs" [style=dotted, label="dev"];
+  "burhan" -> "sigha-formats" [style=dotted, label="dev"];
   "burhan-parse" -> "burhan" [style=dotted, label="dev"];
   "burhan-parse" -> "sigha-formats" [style=dotted, label="dev"];
   "harness" -> "lawha" [style=solid, label="normal"];
@@ -80,6 +81,7 @@ digraph dependencies {
   "sigha-draw" -> "sigha-text" [style=dotted, label="dev"];
   "sigha-draw" -> "sigha-unit" [style=solid, label="normal"];
   "sigha-formats" -> "sigha-base" [style=solid, label="normal"];
+  "sigha-formats" -> "sigha-claims" [style=solid, label="normal"];
   "sigha-formats" -> "sigha-compress" [style=solid, label="normal"];
   "sigha-formats" -> "sigha-guardmax" [style=solid, label="normal"];
   "sigha-formats" -> "sigha-hash" [style=solid, label="normal"];
