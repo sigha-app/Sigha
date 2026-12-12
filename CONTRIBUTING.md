@@ -98,6 +98,13 @@ nothing else: the class of a limit is written in `limits-classes.txt` and nowher
 else, because a site with two columns in two files is a site with two answers. `casts.txt` is a list too, for the
 reason written in it: it is generated, and 1,772 of its 1,842 rows are unexamined.
 
+A row's key comes from the walk, not from a person. `limits.txt` takes its keys
+from `cargo xtask laws --list limits`, and `laws --check` is what makes the file
+and the walk agree: a key edited by hand to make that green is a pin that stops
+being a pin. The other lists are rewritten in place with
+`cargo xtask laws --rewrite-keys --write`, which skips and names a list the tree
+no longer carries and still rewrites the rest.
+
 `limits-classes` is read as well, and it is the one list whose rows are not a
 whitelist: each row names a site the limits walk prints and the class that decides
 what that guard still needs - for all 606 sites the limits list names, not only

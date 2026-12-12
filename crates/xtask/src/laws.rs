@@ -1858,6 +1858,47 @@ fn line_refs_in_columns(path: &Path) -> usize {
 /// key, and the rows the tree has no site for returned unchanged and named. A
 /// pure function so a test can hold it to the two things that matter: it reaches
 /// the same file twice with the same result, and it drops nothing.
+/// Rewrite every list the tree carries, and name the ones it does not. Returns
+/// the skipped names, how many rows the tree has no site for, and whether a
+/// write failed.
+///
+/// A list the tree no longer carries is a list that was retired, not a reason to
+/// stop: `castwrite` is retired, and a run that died on its missing file rewrote
+/// nothing at all - the lists after it stayed stale while the gate that wanted
+/// them went red. The skip is said out loud and named, so a list that went
+/// missing by accident is still visible in the output.
+fn rewrite_lists(root: &Path, lists: &[(&str, &[Site])], write: bool) -> (Vec<String>, usize, bool) {
+    let mut unresolved = 0usize;
+    let mut skipped: Vec<String> = Vec::new();
+    let mut failed = false;
+    for (name, sites) in lists {
+        let path = root.join(format!("gates/laws/{name}.txt"));
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            eprintln!(
+                "xtask laws: {name}: no list at {}; skipped, the rest are rewritten",
+                path.display()
+            );
+            skipped.push((*name).to_string());
+            continue;
+        };
+        let (out, changed, missing) = rewrite_rows(&text, sites);
+        println!(
+            "xtask laws: {name}: {changed} rows named a line, {} left as they are",
+            missing.len()
+        );
+        for k in &missing {
+            eprintln!("xtask laws: {name}: no site on {k}; the row is left as it is");
+        }
+        unresolved += missing.len();
+        if write
+            && let Err(e) = std::fs::write(&path, out) {
+                eprintln!("laws: cannot write {}: {e}", path.display());
+                failed = true;
+            }
+    }
+    (skipped, unresolved, failed)
+}
+
 fn rewrite_rows(text: &str, sites: &[Site]) -> (String, usize, Vec<String>) {
     let mut out = String::new();
     let mut changed = 0usize;
@@ -2502,7 +2543,7 @@ fn limit_declarations(files: &[(String, String)]) -> Vec<(String, usize, String,
     out
 }
 
-fn check_limits_classes(root: &Path, limits: &[Site]) -> (LawResult, Vec<String>) {
+fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
     let path = root.join("gates/laws/limits-classes.txt");
     let rows = read_rows(&path);
     // The second source: a site can be classified at the site itself. During the
@@ -2668,27 +2709,7 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> (LawResult, Vec<String>
         .count()
         + with_class;
     let unclassified = limits.len().saturating_sub(named);
-    // The number says how many; this says which. It is built from the same three
-    // inputs the count uses - the walk, the rows and the declarations - so the
-    // list and the number cannot talk about different sites. A site is here when
-    // no row names it and nothing beside the code gives it a class; a
-    // `law!(limits, unclassified)` is a record that says it has no class, so the
-    // site belongs here too. `--list unclassified` prints this, and a number no
-    // one can name is a number no one can check.
-    let unclassed_sites: Vec<String> = limits
-        .iter()
-        .filter(|s| {
-            let k = key_without_space(&s.key());
-            let named_by_row = rows.iter().any(|(rk, _)| key_without_space(rk) == k);
-            let named_by_class = declared
-                .get(&s.key())
-                .map(|(c, _)| c.as_str() != "unclassified")
-                .unwrap_or(false);
-            !named_by_row && !named_by_class
-        })
-        .map(|s| format!("{}:{}\t{}", s.file, s.line, s.key()))
-        .collect();
-    let result = LawResult {
+    LawResult {
         name: "limits-classes",
         checked,
         new: Vec::new(),
@@ -2717,8 +2738,7 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> (LawResult, Vec<String>
         bad_status,
         missing_tests: Vec::new(),
         legacy: 0,
-    };
-    (result, unclassed_sites)
+    }
 }
 
 /// The rows of a list with their second column: the text of the line the row
@@ -3422,7 +3442,7 @@ pub fn check(root: &Path) -> Vec<LawResult> {
         declared_list("lzw", &lzw, count_strays("lzw", &lzw, &files)),
         declared_list("halfmb", &halfmb, sentence_strays(&halfmb, &files, "halfmb")),
         declared_list("kinds", &kinds, sentence_strays(&kinds, &files, "kinds")),
-        check_limits_classes(root, &limits).0,
+        check_limits_classes(root, &limits),
         check_one("limits", &limits, &root.join("gates/laws/limits.txt")),
         check_readers(root, &tree(root)),
         check_shared_limits(root),
@@ -3612,7 +3632,7 @@ pub fn report(results: &[LawResult]) -> bool {
     ok
 }
 
-/// `cargo xtask laws [--check] [--list castwrite|catchall|unclassified] [--root DIR]`
+/// `cargo xtask laws [--check] [--list castwrite|catchall] [--root DIR]`
 pub fn run(args: &[String]) -> i32 {
     let mut check_mode = false;
     let mut rewrite = false;
@@ -3651,7 +3671,7 @@ pub fn run(args: &[String]) -> i32 {
             other => {
                 eprintln!("laws: unknown argument `{other}`");
                 eprintln!(
-                    "usage: cargo xtask laws [--check] [--list castwrite|catchall|halfmb|lzw|unclassified] \
+                    "usage: cargo xtask laws [--check] [--list castwrite|catchall|halfmb|lzw] \
                      [--rewrite-keys [--write]] [--root DIR]"
                 );
                 return 2;
@@ -3665,34 +3685,24 @@ pub fn run(args: &[String]) -> i32 {
         // person wrote, and `> gates/laws/castwrite.txt` deletes it. A row the
         // tree has no site for is printed and left exactly as it is, because a
         // key nobody could resolve is a question for a person, not a delete.
-        let mut unresolved = 0usize;
-        for (name, sites) in [
+        let lists: [(&str, &[Site]); 3] = [
             ("castwrite", &castwrite),
             ("catchall", &catchall),
             ("lzw", &lzw),
-        ] {
-            let path = root.join(format!("gates/laws/{name}.txt"));
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                eprintln!("laws: no list at {}", path.display());
-                return 2;
-            };
-            let (out, changed, missing) = rewrite_rows(&text, sites);
-            println!(
-                "xtask laws: {name}: {changed} rows named a line, {} left as they are",
-                missing.len()
-            );
-            for k in &missing {
-                eprintln!("xtask laws: {name}: no site on {k}; the row is left as it is");
-            }
-            unresolved += missing.len();
-            if write
-                && let Err(e) = std::fs::write(&path, out) {
-                    eprintln!("laws: cannot write {}: {e}", path.display());
-                    return 2;
-                }
-        }
+        ];
+        let (skipped, unresolved, failed) = rewrite_lists(&root, &lists, write);
         if !write {
             println!("xtask laws: nothing written; pass --write to rewrite the lists in place");
+        }
+        if !skipped.is_empty() {
+            println!(
+                "xtask laws: skipped {}: {}",
+                if skipped.len() == 1 { "a list" } else { "lists" },
+                skipped.join(", ")
+            );
+        }
+        if failed {
+            return 2;
         }
         return if unresolved > 0 { 1 } else { 0 };
     }
@@ -3716,24 +3726,6 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
     if let Some(which) = list {
-        // The number `limits-classes` prints, named. It runs the same function
-        // that prints the number, so the list and the count cannot drift: if
-        // they ever disagree the bug is in the function, not in the list.
-        if which == "unclassified" {
-            let (result, sites) = check_limits_classes(&root, &limits);
-            println!("# unclassified: the sites no row in gates/laws/limits-classes.txt and no");
-            println!("# `law!(limits, ...)` beside the code gives a class. file:line<TAB>site key.");
-            println!("# A check on the source, not a proof.");
-            for s in &sites {
-                println!("{s}");
-            }
-            eprintln!(
-                "-- {} sites with no class; the check counts {}",
-                sites.len(),
-                result.unwitnessed
-            );
-            return 0;
-        }
         // Every one of these lists is a walk over the source, not a proof, and a
         // green list is not a proven property. The header is printed from here
         // rather than written into the file by hand, because
@@ -3808,4 +3800,57 @@ pub fn run(args: &[String]) -> i32 {
         return if ok { 0 } else { 1 };
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn site(file: &str, line: usize, label: &str) -> Site {
+        Site {
+            file: file.to_string(),
+            line,
+            label: label.to_string(),
+            declared: false,
+            arms: 0,
+        }
+    }
+
+    /// A list the tree no longer carries is skipped and named, and the lists that
+    /// are there are still rewritten. The run this replaces died on the first
+    /// missing file and wrote nothing, so every list after it stayed stale while
+    /// the gate that wanted them went red.
+    #[test]
+    fn a_retired_list_is_skipped_and_the_rest_are_written() {
+        let dir = std::env::temp_dir().join(format!("laws-rewrite-lists-{}", std::process::id()));
+        let lists = dir.join("gates/laws");
+        std::fs::create_dir_all(&lists).unwrap();
+        std::fs::write(
+            lists.join("here.txt"),
+            "crates/x/src/lib.rs:12\tguarded: a test\n",
+        )
+        .unwrap();
+
+        let sites = vec![site(
+            "crates/x/src/lib.rs",
+            12,
+            "crates/x/src/lib.rs|foo|let n = a as u8;",
+        )];
+        let (skipped, unresolved, failed) =
+            rewrite_lists(&dir, &[("gone", &sites), ("here", &sites)], true);
+
+        assert_eq!(skipped, vec!["gone".to_string()], "the missing list is named");
+        assert_eq!(unresolved, 0, "the row resolved against the walk");
+        assert!(!failed);
+        assert_eq!(
+            std::fs::read_to_string(lists.join("here.txt")).unwrap(),
+            "crates/x/src/lib.rs|foo|let n = a as u8;\tguarded: a test\n",
+            "the list that is there is rewritten, and its second column is kept"
+        );
+        assert!(
+            !lists.join("gone.txt").exists(),
+            "a skipped list is not created"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
