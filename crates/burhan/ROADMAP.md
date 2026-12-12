@@ -297,15 +297,27 @@ checked by round-trip conformance tests.
    (`prove::pi_statement`). A proof term is checked against the Pi type the layer
    states. What is not done: a source *term* (a lambda, a definition body) is not
    elaborated, only a statement.
-9. Add `Nat`, `Prop`, arrows, binders, equality, and definitions to source.
-10. Implement a tactic state and the core tactic set.
-11. Add inductive types and eliminators, and with them the two operations a
+9. [ ] Add `Nat`, `Prop`, arrows, binders, equality, and definitions to source.
+   Not done: a source *term* is not elaborated, only a statement, so `def` is
+   refused; `source.rs` has no term grammar and `prove::pi_statement` elaborates
+   the statement alone.
+10. [ ] Implement a tactic state and the core tactic set.
+    Not done: `src/tactics.rs` is 43 lines and declares no `pub fn`; there is no
+    tactic state in the tree.
+11. [ ] Add inductive types and eliminators, and with them the two operations a
    compound bound needs: truncated subtraction `a - b` and `min`. A bound that
    cannot be written as one term is proved piece by piece, which is a proof about
    the pieces and not about the expression - measured on the H.264 code in this
    tree, where most bounds have that shape.
-12. Add modules, packages, and editor tooling.
-13. Build an independent checker and conformance suite.
+   Not done: `pi.rs` has no recursor (`Nat` is primitive with no recursor, stated in
+   its module comment), and the term language has neither `a - b` nor `min`.
+12. [ ] Add modules, packages, and editor tooling.
+    Not done: `source.rs` has no module or package construct (the only `mod` in it
+    is the test module), and there is no editor tooling in the tree.
+13. [ ] Build an independent checker and conformance suite.
+    Partly there: `burhan-check` recomputes a chain step by step and prints the
+    first failure, and it dispatches 10 of the 45 rules (`chain.rs::apply`); there
+    is no conformance suite and no stable artifact format yet (item 5).
 14. [x] Turn the polynomial normal form into a proof: assoc/comm merge lemmas for sums and
     products, so a normalised goal is closed by construction instead of by search.
     Done in `76aa782`: both sides are written as polynomials, and two equal normal
