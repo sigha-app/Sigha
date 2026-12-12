@@ -266,9 +266,8 @@ fraction_add_congruence	fraction.rs	2cbdcf4baad959e0
 fraction_mul_congruence	fraction.rs	bef971d7294734a6
 fraction_literal_comparison	fraction.rs	a28ca509a7204b09
 pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
-kraft_environment	kraft.rs	0eb79869c363c579
+kraft_environment	kraft.rs	66f0d123b5ac07d7
 kraft_finite_tree	kraft.rs	9df699ad36320d10
-kraft_environment	kraft.rs	0eb79869c363c579
 kraft_finite_tree	kraft.rs	9df699ad36320d10
 kraft_depth_append	kraft.rs	eb7878857a06e06b
 kraft_depth_shift	kraft.rs	a2cd27a52a54e305
