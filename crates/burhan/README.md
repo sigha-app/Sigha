@@ -97,6 +97,14 @@ both ends and stops where the two meet, which is the same chain at half the widt
   `file::function`, the bound the guard admits and the width of the field a value
   under it fits, proved by `bounds::cast_fits`. `gates/contracts.tsv` holds the
   guards' own numbers and `cargo xtask contracts --check` holds the two together
+- src/counterexample.rs  `find` searches explicit inclusive input ranges for a
+  counterexample to an equation. Pass a natural-number function as an expanded
+  `Expr` (use `Defs::term` for named definitions), and refer to its value in the
+  equation as `__output`. Only `Exhausted` means every tuple in the supplied
+  domain was checked without a witness. A budget cut or overflow is `Incomplete`;
+  an equation or input outside the supported fragment is `Unsupported`. None of
+  these results is a kernel proof. The RGBA example checks all 66,049 dimension
+  pairs from `0..=256` against the in-tree implementation.
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
   without rerunning search. Replay reports header declarations separately from the
