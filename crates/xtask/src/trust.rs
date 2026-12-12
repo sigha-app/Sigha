@@ -360,11 +360,11 @@ pub fn run(args: &[String]) -> i32 {
 ///
 /// A row is keyed by `path::function`, and a file that defines one name more than once
 /// - `tcp.rs` has a `new` that takes a clock reading and a `new` that wraps a reader -
-/// is where a key stops being an answer. The rule is the one this counter exists for:
-/// a row that cannot say which function it is about is refused, not counted on the
-/// first one or on all of them. A file that defines one name twice needs a
-/// discriminator, `path::function -> <the return type>`, and the type is what the
-/// signature writes.
+///   is where a key stops being an answer. The rule is the one this counter exists for:
+///   a row that cannot say which function it is about is refused, not counted on the
+///   first one or on all of them. A file that defines one name twice needs a
+///   discriminator, `path::function -> <the return type>`, and the type is what the
+///   signature writes.
 ///
 /// The refusal is loud in every direction: a row that names no function, a
 /// discriminator that names none, a key that still names several, and two rows that
@@ -538,7 +538,7 @@ fn read_edges(root: &Path) -> Result<Vec<EdgeRow>, String> {
             return Err(format!("{EDGES}:{at}: `{site}` is not `path::function`"));
         };
         let kind = fields[1].trim();
-        if !KINDS.iter().any(|word| *word == kind) {
+        if !KINDS.contains(&kind) {
             return Err(format!(
                 "{EDGES}:{at}: `{kind}` is not one of {}; a kind nobody defined is a word, not a \
                  class",
@@ -1242,7 +1242,7 @@ fn self_test() -> i32 {
             "a tree that did not move passes its own pin",
         );
         let short = "crates/sigha-formats\t12\t2\t2\t3\t3\n";
-        if let Err(why) = forged_file(&root, MATRIX, &short) {
+        if let Err(why) = forged_file(&root, MATRIX, short) {
             eprintln!("trust --self-test: {why}");
             return 1;
         }
