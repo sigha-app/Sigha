@@ -2727,6 +2727,14 @@ mod tests {
         assert!(t.hyps().is_empty());
         println!("sharp bound kernel_steps={}", t.steps());
         println!("statement {}", crate::peano::show(t.concl()));
+        // The number the README states, held here so a change that moves it is a
+        // failure and not a stale sentence: 3828 kernel applications, no
+        // hypothesis, and the statement the sharp bound is.
+        assert_eq!(t.steps(), 3828, "the sharp bound costs what the README says");
+        assert_eq!(
+            crate::peano::show(t.concl()),
+            "forall tree. depth_count(kraft_leaf_depths(tree)) <= depth_two_pow(kraft_max_depth(tree)) (witness kraft_leaf_gap(tree))"
+        );
     }
 
     #[test]
