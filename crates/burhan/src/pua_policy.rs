@@ -257,16 +257,21 @@ fn same_or_better(
     and_intro(&forward, &tie)
 }
 
-fn choose(
-    a: &Expr,
-    b: &Expr,
-    pa: &Thm,
-    pb: &Thm,
-    ap: bool,
-    bp: bool,
-    pick_a: bool,
-    cmp: Option<&Thm>,
-) -> Result<Thm, Error> {
+/// The two codes and what is known about each of them, so the one function that
+/// picks between them takes a shape rather than eight arguments in an order
+/// nobody can read at the call site.
+struct Candidates<'a> {
+    a: &'a Expr,
+    b: &'a Expr,
+    pa: &'a Thm,
+    pb: &'a Thm,
+    a_private: bool,
+    b_private: bool,
+    cmp: Option<&'a Thm>,
+}
+
+fn choose(c: Candidates<'_>, pick_a: bool) -> Result<Thm, Error> {
+    let Candidates { a, b, pa, pb, a_private: ap, b_private: bp, cmp } = c;
     let z = Expr::var("winner");
     let body = minimum(a, b, &z);
     let (x, y, px, py, xp, yp) = if pick_a {
@@ -295,8 +300,8 @@ fn prove_existence(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     let same = |pa: &Thm, pb: &Thm, private| {
         split(
             &total(a, b)?,
-            |ab| choose(a, b, pa, pb, private, private, true, Some(ab)),
-            |ba| choose(a, b, pa, pb, private, private, false, Some(ba)),
+            |ab| choose(Candidates { a, b, pa, pb, a_private: private, b_private: private, cmp: Some(ab) }, true),
+            |ba| choose(Candidates { a, b, pa, pb, a_private: private, b_private: private, cmp: Some(ba) }, false),
         )
     };
     split(
@@ -305,13 +310,13 @@ fn prove_existence(a: &Expr, b: &Expr) -> Result<Thm, Error> {
             split(
                 &db,
                 |pb| same(pa, pb, true),
-                |nb| choose(a, b, pa, nb, true, false, false, None),
+                |nb| choose(Candidates { a, b, pa, pb: nb, a_private: true, b_private: false, cmp: None }, false),
             )
         },
         |na| {
             split(
                 &db,
-                |pb| choose(a, b, na, pb, false, true, true, None),
+                |pb| choose(Candidates { a, b, pa: na, pb, a_private: false, b_private: true, cmp: None }, true),
                 |nb| same(na, nb, false),
             )
         },
