@@ -1,0 +1,1219 @@
+//! Inductive types: the declarations, the checks, and the reduction.
+//!
+//! **Why this is not a fourth list in `kernel.rs`.** A declaration is data: a
+//! signature says which constructors a type has and what each one takes, and a
+//! function says which constructor case is which. Data is checked here. The two
+//! principles that turn a checked table into a theorem are kernel rules
+//! (`kernel::convert` and `kernel::induction_on`), because a theorem is still
+//! made only by a rule. This module builds no `Thm`: it answers the questions
+//! those two rules ask, and it reduces the terms `convert` certifies.
+//!
+//! **What is trusted here, and it is three things.** (1) [`Signature::check`]:
+//! the positivity rule, which refuses an occurrence of the type in the domain of
+//! an arrow (`| mk : (I -> Nat) -> I`) and an occurrence under another type
+//! former (`| node : List I -> I`). (2) [`Fn::check`]: the termination rule, which
+//! accepts a recursive call only on a variable that stands in a recursive
+//! argument position of the constructor being matched, so every call is on a
+//! strict subterm of the value being eliminated. (3) [`Env::normalize`]: delta and
+//! iota, the reduction `convert` certifies. Nothing else in this module decides
+//! anything; the rest is lookup, substitution and counting.
+//!
+//! **What is not here.** No indices (`Vec A n`), no mutual blocks, no nested
+//! inductives, no `Prop`-valued inductives, no `fix`. A [`Ty`] can name a type
+//! declared before it and nothing else, and there is no way to write a recursive
+//! call that is not on a constructor's own recursive argument. That is the whole
+//! of why termination is not a search here: it is a shape a body either has or
+//! does not have.
+//!
+//! **The recursor.** A declaration generates its elimination principle, which is
+//! `kernel::induction_on` at the signature: one premise per constructor, each
+//! proving the case at the constructor's own arguments with the hypotheses its
+//! recursive arguments give it. Computation is the [`Fn`] table's iota, not a
+//! separate recursor term: `Expr` has no binders, so a case is a body with names
+//! rather than a lambda, and the generated recursor is the pair (premises in
+//! `induction_on`, cases in `normalize`) instead of one higher-order constant.
+
+use crate::kernel::{self, Error, Expr, Prop};
+
+/// The most iota steps `normalize` takes before it refuses.
+///
+/// Structural recursion on a constructor argument always terminates, but a body
+/// can still be handed to `normalize` with a fuel-eating shape of its own (a call
+/// whose argument grows, which `Fn::check` refuses but a hand-built `Env` could
+/// hold), so the budget refuses instead of hanging.
+const NORMALIZE_FUEL: u32 = 100_000;
+
+/// A type, as a constructor argument writes it.
+///
+/// `SelfType` is the type being declared, at its own parameters: there are no
+/// indices, so `SelfType` never carries arguments.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Ty {
+    /// The naturals the kernel already has.
+    Nat,
+    /// One of the declared type's parameters.
+    Param(String),
+    /// The type being declared.
+    SelfType,
+    /// A type declared before this one, applied to its parameters.
+    Named(String, Vec<Ty>),
+    /// `a -> b`.
+    Arrow(Box<Ty>, Box<Ty>),
+}
+
+impl Ty {
+    /// Does this type mention the type being declared, anywhere?
+    pub fn mentions_self(&self) -> bool {
+        match self {
+            Ty::SelfType => true,
+            Ty::Nat | Ty::Param(_) => false,
+            Ty::Named(_, args) => args.iter().any(Ty::mentions_self),
+            Ty::Arrow(a, b) => a.mentions_self() || b.mentions_self(),
+        }
+    }
+
+    /// This type as one line, for a failure message.
+    pub fn show(&self) -> String {
+        match self {
+            Ty::Nat => "Nat".to_string(),
+            Ty::Param(p) => p.clone(),
+            Ty::SelfType => "Self".to_string(),
+            Ty::Named(name, args) => {
+                if args.is_empty() {
+                    name.clone()
+                } else {
+                    let shown: Vec<String> = args.iter().map(Ty::show).collect();
+                    format!("{name} ({})", shown.join(", "))
+                }
+            }
+            Ty::Arrow(a, b) => format!("{} -> {}", a.show(), b.show()),
+        }
+    }
+}
+
+/// One constructor: a name and the types of its arguments.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Ctor {
+    pub name: String,
+    pub args: Vec<Ty>,
+}
+
+/// A declared inductive type.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Signature {
+    pub name: String,
+    /// The parameters, each a type. `List (A : Type)` is `params = ["A"]`.
+    pub params: Vec<String>,
+    pub ctors: Vec<Ctor>,
+}
+
+impl Signature {
+    /// The constructor with this name, if the signature has one.
+    pub fn ctor(&self, name: &str) -> Option<&Ctor> {
+        self.ctors.iter().find(|c| c.name == name)
+    }
+
+    /// The argument positions of `ctor` whose type mentions the declared type:
+    /// the positions a recursive call is allowed to descend into.
+    pub fn recursive_args(&self, ctor: &Ctor) -> Vec<usize> {
+        let mut out = Vec::new();
+        for (i, ty) in ctor.args.iter().enumerate() {
+            if ty.mentions_self() {
+                out.push(i);
+            }
+        }
+        out
+    }
+
+    /// Check the declaration against the types declared before it.
+    ///
+    /// This is the positivity check and the shape check together: a name is a
+    /// name, no constructor is declared twice, every parameter a constructor
+    /// mentions is one of the type's own, and the declared type occurs only
+    /// strictly positively in a constructor's arguments.
+    pub fn check(&self, earlier: &[Signature]) -> Result<(), String> {
+        if !is_name(&self.name) {
+            return Err(format!("`{}` is not a type name", self.name));
+        }
+        if earlier.iter().any(|s| s.name == self.name) {
+            return Err(format!("`{}` is declared twice", self.name));
+        }
+        for (i, p) in self.params.iter().enumerate() {
+            if !is_name(p) {
+                return Err(format!("`{p}` is not a parameter name of `{}`", self.name));
+            }
+            if self.params[..i].contains(p) {
+                return Err(format!("`{}` lists the parameter `{p}` twice", self.name));
+            }
+        }
+        for (i, ctor) in self.ctors.iter().enumerate() {
+            if !is_name(&ctor.name) {
+                return Err(format!("`{}` is not a constructor name", ctor.name));
+            }
+            if ctor.name == self.name {
+                return Err(format!(
+                    "`{}` is both a type and a constructor of itself",
+                    ctor.name
+                ));
+            }
+            if self.ctors[..i].iter().any(|c| c.name == ctor.name) {
+                return Err(format!("`{}` is declared twice", ctor.name));
+            }
+            for ty in &ctor.args {
+                self.check_arg(ty, earlier)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// One constructor argument type: is it a type this declaration can use, and
+    /// does the declared type sit in a strictly positive position in it?
+    fn check_arg(&self, ty: &Ty, earlier: &[Signature]) -> Result<(), String> {
+        match ty {
+            Ty::Nat => Ok(()),
+            Ty::Param(p) => {
+                if self.params.contains(p) {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "`{}` is not a parameter of `{}`, so it is not a type a constructor can take",
+                        p, self.name
+                    ))
+                }
+            }
+            Ty::SelfType => Ok(()),
+            Ty::Named(name, args) => {
+                let Some(sig) = earlier.iter().find(|s| &s.name == name) else {
+                    return Err(format!(
+                        "`{name}` is not a type declared before `{}`, and an inductive type may only use types that are already declared",
+                        self.name
+                    ));
+                };
+                if sig.params.len() != args.len() {
+                    return Err(format!(
+                        "`{name}` takes {} parameter(s), given {}",
+                        sig.params.len(),
+                        args.len()
+                    ));
+                }
+                for arg in args {
+                    if arg.mentions_self() {
+                        return Err(format!(
+                            "`{}` occurs inside `{name}` in a constructor argument of `{}`, which is a nested inductive type",
+                            self.name, self.name
+                        ));
+                    }
+                    self.check_arg(arg, earlier)?;
+                }
+                Ok(())
+            }
+            Ty::Arrow(a, b) => {
+                if a.mentions_self() {
+                    return Err(format!(
+                        "`{}` occurs in the domain of an arrow in a constructor argument, which is a negative occurrence",
+                        self.name
+                    ));
+                }
+                self.check_arg(a, earlier)?;
+                self.check_arg(b, earlier)
+            }
+        }
+    }
+}
+
+/// One case of a function: the constructor it matches, the names it binds, and
+/// the term it returns.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Case {
+    pub ctor: String,
+    pub binders: Vec<String>,
+    pub body: Expr,
+}
+
+/// A function defined by structural recursion on one argument.
+///
+/// `params` are the arguments that are passed through unchanged, and the last
+/// argument - the one the recursion is on - is not among them: `arity()` is
+/// `params.len() + 1`. A recursive call is written `Sym(name, args)` with the
+/// parameters first and the smaller value last.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Fn {
+    pub name: String,
+    pub params: Vec<String>,
+    /// The inductive type being eliminated.
+    pub ind: String,
+    pub cases: Vec<Case>,
+}
+
+impl Fn {
+    /// How many arguments a call carries: the parameters and the eliminated value.
+    pub fn arity(&self) -> usize {
+        self.params.len() + 1
+    }
+
+    /// Check the function against the signature it eliminates.
+    ///
+    /// This is the termination check, and it is a shape check: every recursive
+    /// call carries the parameters it was given and descends into one of the
+    /// constructor's recursive arguments, so it is a call on a strict subterm of
+    /// the value being eliminated. A body that calls itself on the value it was
+    /// given, or on anything that is not a bound recursive argument, is refused
+    /// here rather than trusted.
+    pub fn check(&self, sig: &Signature) -> Result<(), String> {
+        if !is_name(&self.name) {
+            return Err(format!("`{}` is not a function name", self.name));
+        }
+        for (i, p) in self.params.iter().enumerate() {
+            if !is_name(p) {
+                return Err(format!("`{p}` is not a parameter name of `{}`", self.name));
+            }
+            if self.params[..i].contains(p) {
+                return Err(format!("`{}` lists the parameter `{p}` twice", self.name));
+            }
+        }
+        if self.cases.len() != sig.ctors.len() {
+            return Err(format!(
+                "`{}` has {} case(s) for {} constructor(s) of `{}`",
+                self.name,
+                self.cases.len(),
+                sig.ctors.len(),
+                sig.name
+            ));
+        }
+        for (i, ctor) in sig.ctors.iter().enumerate() {
+            let case = &self.cases[i];
+            if case.ctor != ctor.name {
+                return Err(format!(
+                    "case {} of `{}` is `{}` and the constructor in that position is `{}`",
+                    i + 1,
+                    self.name,
+                    case.ctor,
+                    ctor.name
+                ));
+            }
+            if case.binders.len() != ctor.args.len() {
+                return Err(format!(
+                    "the case for `{}` binds {} name(s) for {} argument(s)",
+                    ctor.name,
+                    case.binders.len(),
+                    ctor.args.len()
+                ));
+            }
+            for (k, binder) in case.binders.iter().enumerate() {
+                if !is_name(binder) {
+                    return Err(format!("`{binder}` is not a name"));
+                }
+                if case.binders[..k].contains(binder) {
+                    return Err(format!(
+                        "the case for `{}` binds `{binder}` twice",
+                        ctor.name
+                    ));
+                }
+                if self.params.contains(binder) {
+                    return Err(format!(
+                        "the case for `{}` binds `{binder}`, which is already a parameter",
+                        ctor.name
+                    ));
+                }
+            }
+            let recursive = sig.recursive_args(ctor);
+            self.check_body(&case.body, &case.binders, &recursive)?;
+        }
+        Ok(())
+    }
+
+    /// The body of one case: every name it mentions is bound, and every recursive
+    /// call descends into a recursive argument of the constructor being matched.
+    fn check_body(&self, body: &Expr, binders: &[String], recursive: &[usize]) -> Result<(), String> {
+        let mut seen: Vec<String> = Vec::new();
+        free_names(body, &mut seen);
+        for name in &seen {
+            if !self.params.contains(name) && !binders.contains(name) {
+                return Err(format!(
+                    "the body of `{}` mentions `{name}`, which is not a parameter and not bound by the case",
+                    self.name
+                ));
+            }
+        }
+        let mut calls: Vec<(String, Vec<Expr>)> = Vec::new();
+        self_calls(body, &self.name, &mut calls);
+        for (_, args) in calls {
+            if args.len() != self.arity() {
+                return Err(format!(
+                    "`{}` takes {} argument(s), given {}",
+                    self.name,
+                    self.arity(),
+                    args.len()
+                ));
+            }
+            let Some(last) = args.last() else {
+                return Err(format!("`{}` is called with no arguments", self.name));
+            };
+            let descends = match last {
+                Expr::Var(name) => binders
+                    .iter()
+                    .position(|b| b == name)
+                    .is_some_and(|i| recursive.contains(&i)),
+                _ => false,
+            };
+            if !descends {
+                return Err(format!(
+                    "`{}` calls itself on a term that is not one of the constructor's recursive arguments, so the recursion does not descend and termination is not established",
+                    self.name
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Every free name in a term, in the order it appears.
+fn free_names(e: &Expr, out: &mut Vec<String>) {
+    match e {
+        Expr::Var(v) => {
+            if !out.contains(v) {
+                out.push(v.clone());
+            }
+        }
+        Expr::Lit(_) => {}
+        Expr::Succ(a) => free_names(a, out),
+        Expr::Add(a, b) | Expr::Mul(a, b) => {
+            free_names(a, out);
+            free_names(b, out);
+        }
+        Expr::App(_, args) | Expr::Sym(_, args) => {
+            for a in args {
+                free_names(a, out);
+            }
+        }
+    }
+}
+
+/// Every call of `name` in a term, as the arguments it carries.
+fn self_calls(e: &Expr, name: &str, out: &mut Vec<(String, Vec<Expr>)>) {
+    match e {
+        Expr::Var(_) | Expr::Lit(_) => {}
+        Expr::Succ(a) => self_calls(a, name, out),
+        Expr::Add(a, b) | Expr::Mul(a, b) => {
+            self_calls(a, name, out);
+            self_calls(b, name, out);
+        }
+        Expr::App(f, args) | Expr::Sym(f, args) => {
+            if f == name {
+                out.push((f.clone(), args.clone()));
+            }
+            for a in args {
+                self_calls(a, name, out);
+            }
+        }
+    }
+}
+
+/// The declared types and the functions over them.
+///
+/// Append-only: `declare` and `define` are the only ways in, and each one checks
+/// before it stores. A theorem built under one `Env` is a theorem about the
+/// symbols that `Env` declares, which is why `kernel::convert` and
+/// `kernel::induction_on` take it: they are the two rules that read it.
+#[derive(Clone, Default, Debug)]
+pub struct Env {
+    sigs: Vec<Signature>,
+    fns: Vec<Fn>,
+}
+
+impl Env {
+    /// An empty environment.
+    pub fn new() -> Env {
+        Env::default()
+    }
+
+    /// Add a declared inductive type, after checking it against the ones already
+    /// there.
+    pub fn declare(&mut self, sig: Signature) -> Result<(), String> {
+        sig.check(&self.sigs)?;
+        self.sigs.push(sig);
+        Ok(())
+    }
+
+    /// Add a function, after checking that it is total by construction and that
+    /// the symbols its body names are declared.
+    pub fn define(&mut self, f: Fn) -> Result<(), String> {
+        let Some(sig) = self.sigs.iter().find(|s| s.name == f.ind).cloned() else {
+            return Err(format!(
+                "`{}` eliminates `{}`, which is not a declared type",
+                f.name, f.ind
+            ));
+        };
+        if self.fns.iter().any(|g| g.name == f.name) {
+            return Err(format!("`{}` is defined twice", f.name));
+        }
+        if self.sigs.iter().any(|s| s.name == f.name) || self.is_ctor(&f.name) {
+            return Err(format!(
+                "`{}` is already the name of a type or a constructor",
+                f.name
+            ));
+        }
+        f.check(&sig)?;
+        for case in &f.cases {
+            self.check_term_allow(&case.body, Some(&f.name))
+                .map_err(|e| format!("the case for `{}` is not a term here: {e:?}", case.ctor))?;
+        }
+        self.fns.push(f);
+        Ok(())
+    }
+
+    /// The signature with this name.
+    pub fn signature(&self, name: &str) -> Option<&Signature> {
+        self.sigs.iter().find(|s| s.name == name)
+    }
+
+    /// The function with this name.
+    pub fn function(&self, name: &str) -> Option<&Fn> {
+        self.fns.iter().find(|f| f.name == name)
+    }
+
+    /// Every declared type, in the order they were declared.
+    pub fn signatures(&self) -> &[Signature] {
+        &self.sigs
+    }
+
+    /// Every defined function, in the order they were defined.
+    pub fn functions(&self) -> &[Fn] {
+        &self.fns
+    }
+
+    /// Is this name a constructor of some declared type?
+    pub fn is_ctor(&self, name: &str) -> bool {
+        self.sigs.iter().any(|s| s.ctor(name).is_some())
+    }
+
+    /// The arity of a constructor, when the name is one.
+    pub fn ctor_arity(&self, name: &str) -> Option<usize> {
+        self.sigs
+            .iter()
+            .find_map(|s| s.ctor(name).map(|c| c.args.len()))
+    }
+
+    /// Is every symbol in this term declared here, with the arity it is used at?
+    pub fn check_term(&self, e: &Expr) -> Result<(), Error> {
+        self.check_term_allow(e, None)
+    }
+
+    fn check_term_allow(&self, e: &Expr, allow: Option<&str>) -> Result<(), Error> {
+        match e {
+            Expr::Var(_) | Expr::Lit(_) => {
+                sigha_base::law!(catchall);
+                Ok(())
+            }
+            Expr::Succ(a) => self.check_term_allow(a, allow),
+            Expr::Add(a, b) | Expr::Mul(a, b) => {
+                self.check_term_allow(a, allow)?;
+                self.check_term_allow(b, allow)
+            }
+            Expr::App(_, _) => Err(Error::Shape(
+                "a term of the inductive layer may not name a definition: `App` is the reader's notation and is unfolded before the kernel sees a term",
+            )),
+            Expr::Sym(name, args) => {
+                let arity = args.len();
+                let known = self.ctor_arity(name) == Some(arity)
+                    || self
+                        .function(name)
+                        .is_some_and(|f| f.arity() == arity)
+                    || allow == Some(name.as_str());
+                if !known {
+                    return Err(Error::Shape(
+                        "the term names a symbol this environment does not declare at that arity",
+                    ));
+                }
+                for a in args {
+                    self.check_term_allow(a, allow)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Is every symbol in this proposition declared here?
+    pub fn check_prop(&self, p: &Prop) -> Result<(), Error> {
+        match p {
+            Prop::Eq(a, b) => {
+                self.check_term(a)?;
+                self.check_term(b)
+            }
+            Prop::Le(a, b, k) => {
+                self.check_term(a)?;
+                self.check_term(b)?;
+                self.check_term(k)
+            }
+            Prop::DivMod(a, k, q, r, w) => {
+                for e in [a, k, q, r, w] {
+                    self.check_term(e)?;
+                }
+                Ok(())
+            }
+            Prop::Ceil(a, k, c, e, u, d) => {
+                for t in [a, k, c, e, u, d] {
+                    self.check_term(t)?;
+                }
+                Ok(())
+            }
+            Prop::ZEq(a, b, c, d) => {
+                for t in [a, b, c, d] {
+                    self.check_term(t)?;
+                }
+                Ok(())
+            }
+            Prop::Pow(a, b, c) => {
+                for t in [a, b, c] {
+                    self.check_term(t)?;
+                }
+                Ok(())
+            }
+            Prop::Imp(a, b) | Prop::Or(a, b) | Prop::And(a, b) => {
+                self.check_prop(a)?;
+                self.check_prop(b)
+            }
+            Prop::False => Ok(()),
+            Prop::All(_, body) | Prop::Exists(_, body) => self.check_prop(body),
+        }
+    }
+
+    /// `e` in normal form: delta (a defined function's case body) and iota (the
+    /// case selected by a constructor-headed argument), or a refusal when the
+    /// budget runs out.
+    ///
+    /// A term whose head is not a declared function, or whose eliminated argument
+    /// is not a constructor value, is already normal: a variable cannot be
+    /// reduced, and that is what makes `convert` useful rather than magical - it
+    /// certifies computation, not reasoning.
+    pub fn normalize(&self, e: &Expr) -> Result<Expr, Error> {
+        let mut fuel = NORMALIZE_FUEL;
+        self.normalize_in(e, &mut fuel)
+    }
+
+    fn normalize_in(&self, e: &Expr, fuel: &mut u32) -> Result<Expr, Error> {
+        match e {
+            Expr::Var(_) | Expr::Lit(_) => {
+                sigha_base::law!(catchall);
+                Ok(e.clone())
+            }
+            Expr::Succ(a) => {
+                // A numeral is the successor iterated, which is the kernel's own
+                // `succ_lit`: folding it here is what makes `S(S(0))` and `2` one
+                // normal form, so `convert` sees the two spellings as equal.
+                match self.normalize_in(a, fuel)? {
+                    Expr::Lit(n) => Ok(Expr::Lit(n.checked_add(1).ok_or(Error::Numeral(
+                        "normalize: a numeral is past the largest one",
+                    ))?)),
+                    other => {
+                        sigha_base::law!(catchall);
+                        Ok(Expr::Succ(Box::new(other)))
+                    }
+                }
+            }
+            Expr::Add(a, b) => Ok(self.normalize_in(a, fuel)? + self.normalize_in(b, fuel)?),
+            Expr::Mul(a, b) => Ok(self.normalize_in(a, fuel)? * self.normalize_in(b, fuel)?),
+            Expr::App(name, args) => Ok(Expr::App(
+                name.clone(),
+                args.iter()
+                    .map(|a| self.normalize_in(a, fuel))
+                    .collect::<Result<_, _>>()?,
+            )),
+            Expr::Sym(name, args) => {
+                let args: Vec<Expr> = args
+                    .iter()
+                    .map(|a| self.normalize_in(a, fuel))
+                    .collect::<Result<_, _>>()?;
+                let Some(function) = self.function(name) else {
+                    return Ok(Expr::Sym(name.clone(), args));
+                };
+                let Some((value, params)) = args.split_last() else {
+                    return Ok(Expr::Sym(name.clone(), args));
+                };
+                let Expr::Sym(ctor, fields) = value else {
+                    return Ok(Expr::Sym(name.clone(), args));
+                };
+                let Some(case) = function.cases.iter().find(|c| &c.ctor == ctor) else {
+                    return Ok(Expr::Sym(name.clone(), args));
+                };
+                if case.binders.len() != fields.len() || function.params.len() != params.len() {
+                    return Ok(Expr::Sym(name.clone(), args));
+                }
+                spend(fuel)?;
+                // One pass, and both lists in it: a binder's field can mention a
+                // parameter's name, and substituting the parameters afterwards
+                // would rewrite inside the fields the binders just took.
+                let mut pairs: Vec<(&str, &Expr)> = Vec::new();
+                for (binder, field) in case.binders.iter().zip(fields.iter()) {
+                    pairs.push((binder.as_str(), field));
+                }
+                for (param, arg) in function.params.iter().zip(params.iter()) {
+                    pairs.push((param.as_str(), arg));
+                }
+                let body = kernel::subst_expr_all(&case.body, &pairs);
+                self.normalize_in(&body, fuel)
+            }
+        }
+    }
+}
+
+/// One step of the budget. `checked_sub` and not a comparison followed by a
+/// subtraction: the budget is a number the type carries, and the one place that
+/// spends it is the one place that says what happens at the bottom of it.
+fn spend(fuel: &mut u32) -> Result<(), Error> {
+    match fuel.checked_sub(1) {
+        Some(left) => {
+            *fuel = left;
+            Ok(())
+        }
+        None => Err(Error::Shape(
+            "normalize: the term did not reach a normal form in the step budget",
+        )),
+    }
+}
+
+/// A name the reader accepts: letters, digits and `_`, not starting with a digit,
+/// and not the bare wildcard `_`.
+fn is_name(s: &str) -> bool {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) if f.is_alphabetic() || f == '_' => {}
+        _ => return false,
+    }
+    if s == "_" {
+        return false;
+    }
+    c.all(|x| x.is_alphanumeric() || x == '_')
+}
+
+impl Ty {
+    /// Read a constructor argument type from the source language.
+    ///
+    /// The type being declared is written by its own name, without parameters,
+    /// because this slice's type grammar has no application: `cons : A -> List ->
+    /// List` inside `inductive List (A : Type)`. A parameter is written by its
+    /// name, the kernel's naturals as `Nat`, and any other name is a type
+    /// declared before this one, at no parameters.
+    pub fn of_source(term: &crate::source::Term, own: &str, params: &[String]) -> Result<Ty, String> {
+        use crate::source::Term as S;
+        match term {
+            S::Ident(name) if name == own => Ok(Ty::SelfType),
+            S::Ident(name) if params.iter().any(|p| p == name) => Ok(Ty::Param(name.clone())),
+            S::Ident(name) if name == "Nat" => Ok(Ty::Nat),
+            S::Ident(name) => Ok(Ty::Named(name.clone(), Vec::new())),
+            S::Arrow(a, b) => Ok(Ty::Arrow(
+                Box::new(Ty::of_source(a, own, params)?),
+                Box::new(Ty::of_source(b, own, params)?),
+            )),
+            _ => Err(format!(
+                "this is not a constructor argument type of `{own}`: an argument is `Nat`, a parameter, the type itself, or a type declared before it, joined by `->`"
+            )),
+        }
+    }
+}
+
+impl Signature {
+    /// Read a declared inductive type from the source language.
+    ///
+    /// This is the one place the two representations meet: `source` says what a
+    /// file wrote, `data` says what the checker checks, and `Env::declare` is what
+    /// decides whether the declaration is allowed at all.
+    pub fn of_source(declaration: &crate::source::Declaration) -> Result<Signature, String> {
+        if declaration.kind != crate::source::DeclarationKind::Inductive {
+            return Err("only an `inductive` declaration is a signature".to_string());
+        }
+        let Some(name) = declaration.name.clone() else {
+            return Err("an inductive declaration needs a name".to_string());
+        };
+        let mut params: Vec<String> = Vec::new();
+        for binder in &declaration.binders {
+            match binder.type_name.as_deref() {
+                Some("Type") => {}
+                _ => {
+                    return Err(format!(
+                        "a parameter of `{name}` is a type, written `(A : Type)`"
+                    ))
+                }
+            }
+            for p in &binder.names {
+                params.push(p.clone());
+            }
+        }
+        let mut ctors = Vec::new();
+        for ctor in &declaration.ctors {
+            ctors.push(Ctor {
+                name: ctor.name.clone(),
+                args: {
+                    // `| c : A -> B -> I` is two argument types and a result, and
+                    // the result has to be the type itself: a constructor of `I`
+                    // makes an `I`, not something else.
+                    let mut args = Vec::new();
+                    let mut current = &ctor.ty;
+                    while let crate::source::Term::Arrow(a, b) = current {
+                        args.push(Ty::of_source(a, &name, &params)?);
+                        current = b;
+                    }
+                    if Ty::of_source(current, &name, &params)? != Ty::SelfType {
+                        return Err(format!(
+                            "the type of `{}` does not end in `{name}`, so it is not a constructor of `{name}`",
+                            ctor.name
+                        ));
+                    }
+                    args
+                },
+            });
+        }
+        Ok(Signature { name, params, ctors })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::defs::Defs;
+
+    fn sym(name: &str, args: Vec<Expr>) -> Expr {
+        Expr::Sym(name.to_string(), args)
+    }
+    fn nil() -> Expr {
+        sym("nil", vec![])
+    }
+    fn cons(a: Expr, l: Expr) -> Expr {
+        sym("cons", vec![a, l])
+    }
+    fn append(ys: Expr, xs: Expr) -> Expr {
+        sym("append", vec![ys, xs])
+    }
+    fn length(xs: Expr) -> Expr {
+        sym("length", vec![xs])
+    }
+
+    fn list() -> Signature {
+        Signature {
+            name: "List".into(),
+            params: vec!["A".into()],
+            ctors: vec![
+                Ctor { name: "nil".into(), args: vec![] },
+                Ctor {
+                    name: "cons".into(),
+                    args: vec![Ty::Param("A".into()), Ty::SelfType],
+                },
+            ],
+        }
+    }
+
+    fn append_fn() -> Fn {
+        Fn {
+            name: "append".into(),
+            params: vec!["ys".into()],
+            ind: "List".into(),
+            cases: vec![
+                Case { ctor: "nil".into(), binders: vec![], body: Expr::var("ys") },
+                Case {
+                    ctor: "cons".into(),
+                    binders: vec!["a".into(), "xs".into()],
+                    body: cons(Expr::var("a"), append(Expr::var("ys"), Expr::var("xs"))),
+                },
+            ],
+        }
+    }
+
+    fn length_fn() -> Fn {
+        Fn {
+            name: "length".into(),
+            params: vec![],
+            ind: "List".into(),
+            cases: vec![
+                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case {
+                    ctor: "cons".into(),
+                    binders: vec!["a".into(), "xs".into()],
+                    body: Expr::Succ(Box::new(length(Expr::var("xs")))),
+                },
+            ],
+        }
+    }
+
+    fn list_env() -> Env {
+        let mut env = Env::new();
+        env.declare(list()).unwrap();
+        env.define(append_fn()).unwrap();
+        env.define(length_fn()).unwrap();
+        env
+    }
+
+    #[test]
+    fn a_declared_list_and_two_functions_check() {
+        let env = list_env();
+        assert_eq!(env.signatures().len(), 1);
+        assert_eq!(env.functions().len(), 2);
+        assert_eq!(env.ctor_arity("cons"), Some(2));
+        assert_eq!(env.ctor_arity("nil"), Some(0));
+        assert_eq!(
+            env.signature("List").unwrap().recursive_args(&list().ctors[1]),
+            vec![1]
+        );
+    }
+
+    #[test]
+    fn a_list_function_computes_on_constructors() {
+        let env = list_env();
+        let two = cons(Expr::lit(1), cons(Expr::lit(2), nil()));
+        assert_eq!(env.normalize(&length(two.clone())).unwrap(), Expr::Lit(2));
+        assert_eq!(
+            env.normalize(&append(nil(), two.clone())).unwrap(),
+            two,
+            "append nil is the identity, by computation"
+        );
+        assert_eq!(
+            env.normalize(&append(cons(Expr::lit(9), nil()), two.clone())).unwrap(),
+            cons(Expr::lit(1), cons(Expr::lit(2), cons(Expr::lit(9), nil()))),
+            "`append(ys, xs)` eliminates on `xs`, so it puts `ys` in front of it"
+        );
+    }
+
+    #[test]
+    fn reduction_is_stuck_on_a_variable() {
+        let env = list_env();
+        assert_eq!(
+            env.normalize(&length(Expr::var("xs"))).unwrap(),
+            length(Expr::var("xs"))
+        );
+    }
+
+    #[test]
+    fn structural_induction_proves_that_length_of_append_nil_is_length() {
+        let env = list_env();
+        let p = Prop::Eq(
+            length(append(nil(), Expr::var("xs"))),
+            length(Expr::var("xs")),
+        );
+
+        let at_nil = kernel::subst(&p, "xs", &nil()).unwrap();
+        let base = match &at_nil {
+            Prop::Eq(a, b) => kernel::convert(&env, a, b).unwrap(),
+            _ => unreachable!(),
+        };
+
+        let ih = kernel::assume(p.clone()).unwrap();
+        let at_cons = kernel::subst(&p, "xs", &cons(Expr::var("a"), Expr::var("xs"))).unwrap();
+        let (lhs, rhs) = match &at_cons {
+            Prop::Eq(a, b) => (a.clone(), b.clone()),
+            _ => unreachable!(),
+        };
+        let x = length(append(nil(), Expr::var("xs")));
+        let y = length(Expr::var("xs"));
+        let computed_lhs = kernel::convert(&env, &lhs, &Expr::Succ(Box::new(x.clone()))).unwrap();
+        let carried = kernel::succ_congr(&ih).unwrap();
+        let computed_rhs = kernel::convert(&env, &rhs, &Expr::Succ(Box::new(y))).unwrap();
+        let joined = kernel::trans(&carried, &kernel::sym(&computed_rhs).unwrap()).unwrap();
+        let step = kernel::trans(&computed_lhs, &joined).unwrap();
+        assert_eq!(step.concl(), &at_cons);
+
+        let theorem = kernel::induction_on(
+            &env,
+            "List",
+            "xs",
+            &p,
+            &[(&[], &base), (&["a", "xs"], &step)],
+        )
+        .unwrap();
+        assert_eq!(theorem.concl(), &Prop::All("xs".into(), Box::new(p)));
+        assert!(
+            theorem.hyps().is_empty(),
+            "the induction hypothesis is discharged by the rule"
+        );
+    }
+
+    #[test]
+    fn a_step_that_is_not_the_case_it_belongs_to_is_refused() {
+        let env = list_env();
+        let p = Prop::Eq(
+            length(append(nil(), Expr::var("xs"))),
+            length(Expr::var("xs")),
+        );
+        let at_nil = kernel::subst(&p, "xs", &nil()).unwrap();
+        let base = match &at_nil {
+            Prop::Eq(a, b) => kernel::convert(&env, a, b).unwrap(),
+            _ => unreachable!(),
+        };
+        let ih = kernel::assume(p.clone()).unwrap();
+        let carried = kernel::succ_congr(&ih).unwrap();
+        let err = kernel::induction_on(
+            &env,
+            "List",
+            "xs",
+            &p,
+            &[(&[], &base), (&["a", "xs"], &carried)],
+        );
+        assert!(err.is_err(), "a premise that is not its case must be refused");
+    }
+
+    #[test]
+    fn a_negative_occurrence_is_refused() {
+        let bad = Signature {
+            name: "Bad".into(),
+            params: vec![],
+            ctors: vec![Ctor {
+                name: "mk".into(),
+                args: vec![Ty::Arrow(Box::new(Ty::SelfType), Box::new(Ty::Nat))],
+            }],
+        };
+        let err = bad.check(&[]).unwrap_err();
+        assert!(err.contains("negative occurrence"), "{err}");
+        let mut env = Env::new();
+        assert!(env.declare(bad).is_err(), "the environment refuses it too");
+    }
+
+    #[test]
+    fn a_nested_occurrence_is_refused() {
+        let nested = Signature {
+            name: "Rose".into(),
+            params: vec![],
+            ctors: vec![Ctor {
+                name: "node".into(),
+                args: vec![Ty::Named("List".into(), vec![Ty::SelfType])],
+            }],
+        };
+        let err = nested.check(&[list()]).unwrap_err();
+        assert!(err.contains("nested inductive type"), "{err}");
+    }
+
+    #[test]
+    fn a_recursive_call_that_does_not_descend_is_refused() {
+        let bad = Fn {
+            name: "bad_length".into(),
+            params: vec![],
+            ind: "List".into(),
+            cases: vec![
+                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case {
+                    ctor: "cons".into(),
+                    binders: vec!["a".into(), "xs".into()],
+                    body: sym("bad_length", vec![cons(Expr::var("a"), Expr::var("xs"))]),
+                },
+            ],
+        };
+        let mut env = Env::new();
+        env.declare(list()).unwrap();
+        let err = env.define(bad).unwrap_err();
+        assert!(err.contains("does not descend"), "{err}");
+
+        let self_call = Fn {
+            name: "bad_length".into(),
+            params: vec![],
+            ind: "List".into(),
+            cases: vec![
+                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case {
+                    ctor: "cons".into(),
+                    binders: vec!["a".into(), "xs".into()],
+                    body: sym("bad_length", vec![Expr::var("a")]),
+                },
+            ],
+        };
+        assert!(
+            env.define(self_call).is_err(),
+            "a call on a non-recursive argument is refused"
+        );
+    }
+
+    #[test]
+    fn a_definition_that_names_itself_is_still_refused() {
+        assert!(Defs::parse("f | x | f(x)").is_err());
+        assert!(Defs::parse("f | x | g(x)\ng | x | f(x)").is_err());
+    }
+
+    #[test]
+    fn an_empty_type_has_no_cases_and_no_values() {
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "Empty".into(),
+            params: vec![],
+            ctors: vec![],
+        })
+        .unwrap();
+        let theorem = kernel::induction_on(&env, "Empty", "e", &Prop::False, &[]).unwrap();
+        assert_eq!(
+            theorem.concl(),
+            &Prop::All("e".into(), Box::new(Prop::False))
+        );
+        assert!(
+            kernel::convert(&env, &sym("mk", vec![]), &Expr::lit(0)).is_err(),
+            "a constructor that is not declared cannot be written"
+        );
+    }
+
+    #[test]
+    fn a_nullary_constructor_takes_its_own_case() {
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "Bool".into(),
+            params: vec![],
+            ctors: vec![
+                Ctor { name: "false".into(), args: vec![] },
+                Ctor { name: "true".into(), args: vec![] },
+            ],
+        })
+        .unwrap();
+        let p = Prop::Eq(Expr::var("b"), Expr::var("b"));
+        let at_false = kernel::refl(&sym("false", vec![])).unwrap();
+        let at_true = kernel::refl(&sym("true", vec![])).unwrap();
+        let theorem =
+            kernel::induction_on(&env, "Bool", "b", &p, &[(&[], &at_false), (&[], &at_true)])
+                .unwrap();
+        assert_eq!(theorem.concl(), &Prop::All("b".into(), Box::new(p)));
+    }
+
+    /// The literal case: `Eq(0, 1)` is not a computation, and `convert` refuses it
+    /// with the one message it has for a pair that does not reduce to one term.
+    #[test]
+    fn convert_refuses_zero_equals_one() {
+        let env = list_env();
+        let refused = kernel::convert(&env, &Expr::lit(0), &Expr::lit(1));
+        assert!(
+            matches!(
+                refused,
+                Err(Error::Mismatch("convert: the two terms do not have the same normal form"))
+            ),
+            "`Eq(0, 1)` must be refused by the rule that certifies computation, not proved: {refused:?}"
+        );
+        // and it does not depend on the operands being numerals: any two terms
+        // whose normal forms differ are refused the same way.
+        assert!(kernel::convert(&env, &length(nil()), &Expr::lit(0)).is_ok());
+        assert!(kernel::convert(&env, &length(nil()), &Expr::lit(1)).is_err());
+    }
+
+    #[test]
+    fn convert_refuses_what_computation_does_not_make_equal() {
+        let env = list_env();
+        assert!(kernel::convert(&env, &length(nil()), &Expr::lit(1)).is_err());
+        assert!(kernel::convert(&env, &length(nil()), &length(Expr::var("xs"))).is_err());
+        assert!(
+            kernel::convert(&env, &sym("bogus", vec![]), &Expr::lit(0)).is_err(),
+            "a symbol the environment does not declare is refused"
+        );
+        let value = cons(Expr::lit(7), nil());
+        let theorem = kernel::convert(&env, &append(nil(), value.clone()), &value).unwrap();
+        assert_eq!(
+            theorem.concl(),
+            &Prop::Eq(append(nil(), value.clone()), value)
+        );
+    }
+
+    /// The substitution in `normalize` has to be simultaneous. A parameter's name
+    /// and a case binder's name are different names, but a *field* the caller
+    /// passes can mention the parameter's name, and a second pass over the body
+    /// would rewrite inside the field the first pass put there. Two functions with
+    /// the same shape and different parameter names must answer the same call the
+    /// same way, and the answer must be the one the case says.
+    #[test]
+    fn a_case_substitutes_parameters_and_binders_together() {
+        fn counting(name: &str, param: &str) -> Fn {
+            Fn {
+                name: name.into(),
+                params: vec![param.into()],
+                ind: "List".into(),
+                cases: vec![
+                    Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                    Case {
+                        ctor: "cons".into(),
+                        binders: vec!["a".into(), "rest".into()],
+                        body: Expr::Succ(Box::new(sym(
+                            name,
+                            vec![Expr::var(param), Expr::var("rest")],
+                        ))),
+                    },
+                ],
+            }
+        }
+        let mut xs_env = Env::new();
+        xs_env.declare(list()).unwrap();
+        xs_env.define(counting("count_xs", "xs")).unwrap();
+        let mut item_env = Env::new();
+        item_env.declare(list()).unwrap();
+        item_env.define(counting("count_item", "item")).unwrap();
+
+        // The same call to each: the parameter gets `ys`, and the eliminated value
+        // is `cons a xs`, so the field the binder takes is the variable `xs`.
+        let call = |name: &str| {
+            sym(
+                name,
+                vec![Expr::var("ys"), cons(Expr::var("a"), Expr::var("xs"))],
+            )
+        };
+        let expected = |name: &str| {
+            Expr::Succ(Box::new(sym(
+                name,
+                vec![Expr::var("ys"), Expr::var("xs")],
+            )))
+        };
+        assert_eq!(
+            xs_env.normalize(&call("count_xs")).unwrap(),
+            expected("count_xs"),
+            "the field the binder took is `xs`, and it is not the parameter `xs`"
+        );
+        assert_eq!(
+            item_env.normalize(&call("count_item")).unwrap(),
+            expected("count_item")
+        );
+    }
+
+    /// The same shape in the reader that unfolds definitions: `first(q, p)` is
+    /// `q`, and a second pass for `q` would answer `p`.
+    #[test]
+    fn a_definition_substitutes_its_parameters_together() {
+        let defs = Defs::parse("first | p q | p").expect("parses");
+        let applied = Expr::App("first".into(), vec![Expr::var("q"), Expr::var("p")]);
+        assert_eq!(
+            defs.expand(&applied).expect("expands"),
+            Expr::var("q"),
+            "`first(q, p)` is `q`; substituting `q := p` afterwards would answer `p`"
+        );
+    }
+
+    /// The one place a numeral is built past the largest one: the successor of
+    /// `u128::MAX` has no numeral, and `normalize` refuses instead of wrapping.
+    #[test]
+    fn a_numeral_past_the_largest_one_is_refused_not_wrapped() {
+        let env = list_env();
+        let past = Expr::Succ(Box::new(Expr::Lit(u128::MAX)));
+        assert!(matches!(env.normalize(&past), Err(Error::Numeral(_))));
+    }
+
+    #[test]
+    fn names_do_not_collide() {
+        let mut env = Env::new();
+        env.declare(list()).unwrap();
+        assert!(env.declare(list()).is_err());
+        let mut shadow = length_fn();
+        shadow.name = "List".into();
+        assert!(env.define(shadow).is_err());
+    }
+
+    /// The declaration a source file writes is the signature the checker checks,
+    /// through the same positivity rule the negative test above uses.
+    #[test]
+    fn a_source_declaration_becomes_the_signature_the_checker_checks() {
+        let text = "burhan 1\ninductive List (A : Type) : Type where\n  | nil : List\n  | cons : A -> List -> List\n";
+        let module = crate::source::parse(text).unwrap();
+        let sig = Signature::of_source(&module.declarations[0]).unwrap();
+        assert_eq!(sig.name, "List");
+        assert_eq!(sig.params, vec!["A".to_string()]);
+        assert_eq!(sig.ctors.len(), 2);
+        assert_eq!(sig.ctors[1].args, vec![Ty::Param("A".into()), Ty::SelfType]);
+        assert!(sig.check(&[]).is_ok());
+
+        let mut env = Env::new();
+        env.declare(sig).unwrap();
+        env.define(append_fn()).unwrap();
+        env.define(length_fn()).unwrap();
+        assert_eq!(env.ctor_arity("cons"), Some(2));
+
+        let bad = "burhan 1\ninductive Bad : Type where\n  | mk : (Bad -> Nat) -> Bad\n";
+        let module = crate::source::parse(bad).unwrap();
+        let sig = Signature::of_source(&module.declarations[0]).unwrap();
+        let err = sig.check(&[]).unwrap_err();
+        assert!(err.contains("negative occurrence"), "{err}");
+    }
+}

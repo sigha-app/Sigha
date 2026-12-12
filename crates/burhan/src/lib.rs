@@ -18,6 +18,7 @@ pub mod bridge;
 pub mod cells;
 pub mod chain;
 pub mod contracts;
+pub mod data;
 pub mod defs;
 pub mod divmod;
 pub mod kernel;
