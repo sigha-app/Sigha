@@ -32,7 +32,7 @@
 
 crates/sigha-base	157	0	0	0	156	1
 crates/sigha-base64	4	0	0	0	4	0
-crates/sigha-codecs	1485	5	0	4	1459	17
+crates/sigha-codecs	1488	5	0	7	1459	17
 crates/sigha-compress	104	0	0	0	104	0
 crates/sigha-draw	126	0	0	0	125	1
 crates/sigha-formats	700	7	0	15	677	1

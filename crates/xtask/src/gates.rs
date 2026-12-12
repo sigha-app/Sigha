@@ -372,6 +372,13 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// counted 68 sites where `claims` counted 69, and the difference was one row whose key
 /// was a suffix rather than a path. The matcher is a path boundary now and the number
 /// is 4542.
+///
+/// It is 4542 on this tree too, and that is the point: the two fixes in
+/// `crates/sigha-codecs/src/enc/h264/mod.rs` and `crates/sigha-codecs/src/ocr/gguf.rs`
+/// added `Picture::new`, `Picture::is_key` and `TensorInfo::nbytes_u64`, and all three
+/// carry a `no-claim:` reason in the same change rather than leaving the pin to be
+/// raised afterwards. A repair that adds a helper and raises the pin by the helpers it
+/// added is a ratchet that climbs, and this number only falls.
 pub(crate) const CLAIM_PIN: usize = 4542;
 
 /// The distinct (location, message) pairs in cargo's JSON diagnostic stream,

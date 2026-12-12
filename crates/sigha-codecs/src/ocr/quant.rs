@@ -231,6 +231,17 @@ impl QTensor {
         }
     }
 
+    /// The same count as a `u64`, for the sums that must not overflow a `usize`.
+    ///
+    /// The cast widens: `usize` is 16, 32 or 64 bits on every target this tree builds
+    /// for, so a `usize` always fits a `u64`. The direction that truncates is the other
+    /// one, and that is the one `gguf.rs` no longer takes in silence.
+    /// no-claim: it hands back the count `nbytes` computed from the buffers this tensor
+    /// already holds, and adds nothing to it.
+    pub fn nbytes_u64(&self) -> u64 {
+        self.nbytes() as u64
+    }
+
     pub fn kind(&self) -> &'static str {
         match self {
             QTensor::F32 { .. } => "F32",
