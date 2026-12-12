@@ -247,7 +247,7 @@ jobs:
           # carries the `mutate` label. The check is not skipped - it is scheduled - so a
           # mutant lives at most until the next nightly, and a pull request that touches a
           # limit can ask for the verdict now.
-          if [ "${{ github.event_name }}" = "pull_request" ] && .github/scripts/label-gated.sh mutate; then
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && .github/scripts/label-gated.sh mutate; then
             cargo xtask mutate --check
           else
             echo "mutate --check: not run here - it runs nightly on main (.github/workflows/mutate.yml) and on a pull request that carries the \`mutate\` label"
@@ -383,13 +383,17 @@ jobs:
         uses: taiki-e/install-action@nextest
 
       - name: the workspace suite, shard ${{ matrix.shard }} of 5
-        run: cargo nextest run --workspace --offline --partition hash:${{ matrix.shard }}/5
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: cargo nextest run --workspace --offline --partition "hash:$SHARD/5"
 
       - name: what this shard proved
         if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           {
-            echo "### suite shard ${{ matrix.shard }} of 5"
+            echo "### suite shard $SHARD of 5"
             echo "- ran: the tests nextest's hash partition puts in this shard, one test per process"
             echo "- the other four fifths run in their own jobs; every test in the workspace lands in exactly one of the five"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -444,8 +448,10 @@ jobs:
       - name: what the cache actually holds
         if: always()
         shell: pwsh
+        env:
+          CACHE_HIT: ${{ steps.cargo-cache.outputs.cache-hit }}
         run: |
-          "### the cargo cache, after restore (cache-hit: ${{ steps.cargo-cache.outputs.cache-hit }})" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          "### the cargo cache, after restore (cache-hit: $env:CACHE_HIT)" | Out-File -Append $env:GITHUB_STEP_SUMMARY
           foreach ($d in @('target', 'target\debug', 'target\debug\deps', 'target\debug\build', 'target\debug\.fingerprint', 'target\debug\incremental')) {
             if (Test-Path $d) {
               $m = Get-ChildItem -Recurse -File -Force $d | Measure-Object -Property Length -Sum
@@ -500,8 +506,10 @@ jobs:
 
       - name: what this job proved
         if: always()
+        env:
+          SHOT: ${{ steps.shot.outcome }}
         run: |
-          $shot = "${{ steps.shot.outcome }}"
+          $shot = "$env:SHOT"
           @(
             "### windows",
             "- ran: build for x86_64-pc-windows-msvc",
