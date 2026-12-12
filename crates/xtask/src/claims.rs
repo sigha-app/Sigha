@@ -649,7 +649,7 @@ fn crate_rows(root: &Path) -> Result<Vec<(&'static str, Surface, &'static str)>,
 /// The workspace members, read from the root `Cargo.toml` and not from a
 /// listing of the disk: a directory nobody added to the workspace is not built
 /// and is not the surface either.
-fn workspace_members(root: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn workspace_members(root: &Path) -> Result<Vec<String>, String> {
     let path = root.join("Cargo.toml");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut out: Vec<String> = Vec::new();

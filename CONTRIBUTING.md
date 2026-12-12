@@ -281,6 +281,19 @@ pin is checked in both directions: a count above it fails, and a count below it
 fails too, with the message naming the lower number, because a stale pin is a pin
 that has stopped measuring anything.
 
+### Per-crate lint ratchet
+
+`gates/lints.tsv` records numeric site counts for each measured lint in each
+package. A local `cargo xtask clippy --check` verifies the table against live
+counts, including zero rows. CI adds `--base` with the base commit SHA: each
+live count must be no larger than the corresponding count read from that
+commit. A code fix and its lowered row belong in the same change. Raising a
+row and adding a site together fails. A new package needs measured rows; they
+become ceilings once landed. A removed package cannot leave rows in the table.
+The one bootstrap base predates the ledger and is reported as such. Every other
+missing base ledger fails. The arithmetic lint is not a column: its count does
+not distinguish arithmetic on file input from ordinary calculations.
+
 ### The claim pin
 
 Every function in the input surface, which is the code that takes bytes from

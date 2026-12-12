@@ -18,6 +18,7 @@ mod push;
 mod json;
 mod lanes;
 mod laws;
+mod lint_ratchet;
 mod prove;
 mod map;
 mod matrix;

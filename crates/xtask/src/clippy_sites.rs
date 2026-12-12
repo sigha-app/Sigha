@@ -190,7 +190,7 @@ pub(crate) fn capture() -> Result<String, i32> {
 /// A site is one (file, line, lint, message). Two diagnostics on one line are
 /// two sites; the same diagnostic reported twice for one line, which happens
 /// when a crate is built more than once in one run, is one site.
-type Site = (String, u64, String, String);
+pub(crate) type Site = (String, u64, String, String);
 
 pub(crate) fn collect(text: &str, excludes: &[String]) -> Vec<Site> {
     let mut seen: BTreeMap<Site, ()> = BTreeMap::new();
@@ -524,7 +524,7 @@ pub(crate) const CAST_LINT: &str = "clippy::cast_possible_truncation";
 /// the diagnostic is on, and moving `capture` above `collect` re-keys a row in
 /// `collect` - measured, one `new` and one `dead` for a cast that did not move.
 /// The two bodies are the same command with one flag between them.
-pub(crate) fn capture_with(extra_lint: Option<&str>) -> Result<String, i32> {
+pub(crate) fn capture_with(extra_lints: impl IntoIterator<Item = &'static str>) -> Result<String, i32> {
     let mut args = vec![
         "clippy",
         "--offline",
@@ -539,7 +539,7 @@ pub(crate) fn capture_with(extra_lint: Option<&str>) -> Result<String, i32> {
         "--cap-lints",
         "warn",
     ];
-    if let Some(lint) = extra_lint {
+    for lint in extra_lints {
         args.push("-W");
         args.push(lint);
     }
