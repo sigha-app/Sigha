@@ -130,7 +130,8 @@ both ends and stops where the two meet, which is the same chain at half the widt
   `kraft_excess_append` 47, `kraft_excess_shift` 10,
   `kraft_excess_raise` 1854, `kraft_sum_scale` 2665,
   `kraft_weight_scale` 52, `kraft_weight_extension` 1738,
-  `kraft_two_pow_is_a_successor` 357 and `kraft_weight_at_least_one` 387,
+  `kraft_two_pow_is_a_successor` 357, `kraft_weight_at_least_one` 387,
+  `kraft_count_le_sum` 657,
   and `kraft_tree_bridge` 11715, which carries the leaf-depth sum and the
   bound on every depth in one induction. Prefix freedom
   comes from the tree shape, not from validating external codeword lists.
@@ -149,6 +150,13 @@ both ends and stops where the two meet, which is the same chain at half the widt
   it in the step. Second, build each case with `le_elim` and `le_intro` over an
   equation chain rather than with the congruence helpers, so the conclusion
   comes out in the claim's own shape.
+
+  **Two recursions, two claims.** `depth_sum` does not move the cap down as it
+  walks the tail (`sum cap (cons d xs) = weight cap d + sum cap xs`), while
+  `depth_weight` does move the cap down as the depth goes up
+  (`weight cap (depth_next p) = weight (parent cap) p`). They are different
+  induction shapes and each needs its own claim; a proof written for one is
+  refused by the other.
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
   without rerunning search. Replay reports header declarations separately from the
