@@ -561,7 +561,6 @@ src/pdf_tables.rs|cmp|if nrows.saturating_mul(ncols) > 20_000 {	none: unrecorded
 src/pdf_text.rs|cmp|&& code < 256 {	none: unrecorded
 src/pdf_text.rs|cmp|if *v < -150.0 && !text.ends_with( ) {	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 src/pdf_text.rs|cmp|if code < 256 {	none: unrecorded
-src/pdf_text.rs|cmp|if depth > sigha_formats::pdf::MAX_DEPTH {	none: unrecorded
 src/pdf_write.rs|cmp|if widest * SIZE_FLOOR > room && !overflow.contains(&word) {	none: unrecorded
 src/pdf_write.rs|cmp|let upm = if upm > 0.0 { upm } else { 1000.0 };	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 src/repair.rs|checked|.checked_add(compressed as usize).needed()?;	none: unrecorded
