@@ -972,7 +972,7 @@ pub fn kraft_excess_raise() -> Result<(Env, Thm), Error> {
     let body = crate::peano::chain(&[opened, joined, zeroed, closed])?;
     let step = all_intro(
         "mcap",
-        &all_intro("mextra", &imp_intro(&h.concl(), &body)?)?,
+        &all_intro("mextra", &imp_intro(h.concl(), &body)?)?,
     )?;
     let t = induction_on(
         &env,
@@ -1077,7 +1077,7 @@ pub fn kraft_sum_scale() -> Result<(Env, Thm), Error> {
     let body = crate::peano::chain(&[opened, joined, pulled, closed])?;
     let step = all_intro(
         "mcap",
-        &all_intro("mextra", &imp_intro(&h.concl(), &body)?)?,
+        &all_intro("mextra", &imp_intro(h.concl(), &body)?)?,
     )?;
     let t = induction_on(
         &env,
