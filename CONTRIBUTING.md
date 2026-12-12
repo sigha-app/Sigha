@@ -370,6 +370,46 @@ The rule: when a test builds a path, waits, or depends on which case ran first,
 the other platform is the judge, and a green run on one platform is not the
 evidence.
 
+### A redirect is a command
+
+`git rebase origin/main >/tmp/rb/$b.out` fails before `git rebase` runs when the
+directory `/tmp/rb` does not exist. The shell opens the file first, the open
+fails, and the command is never executed. Measured on 12 December in a loop over
+five branches: every branch printed a line, the loop exited 0, and not one branch
+was rebased. The exit code belonged to the last command in the loop, not to the
+rebase, so the loop reported work it had not done.
+
+The rule: a command that redirects into a directory is only as reliable as the
+directory, and `$?` after a loop says nothing about the commands inside it. Make
+the directory, and check each command's exit code where it runs. A branch is
+rebased when `git rev-list --count <branch>..origin/main` says 0, not when the
+loop said it was finished.
+
+### A check that did not run is not a check that passed
+
+A pull request with conflicts has no `refs/pull/N/merge` for GitHub to build, so
+no `pull_request` run is created for it at all. Measured on 12 December: five
+branches were pushed at 21:01Z, `verify` created no run on any of them, and the
+only runs recorded for those shas were the `landing` push runs. The absence read
+exactly like a quiet queue, and a merge would have been decided on it.
+
+The rule: count the runs before reading a result. A workflow that never started
+is not a measurement, and "no failures" is not a result until a run exists for
+that sha. The state of the pull request is the first thing to read, because
+`CONFLICTING` is the whole answer to "why is there no run".
+
+### A marker that lags is not a verdict
+
+`mergeable` and `mergeStateStatus` on a pull request are computed lazily.
+Measured on 12 December: forty seconds after all nine checks on #346 reported
+success, both fields still said `UNKNOWN`, and the merge call succeeded on the
+first attempt. Read as a refusal, `UNKNOWN` holds back a pull request that is
+green; read as approval, it merges one that was never measured.
+
+The rule: a marker says when to ask, not what the answer is. Ask the thing that
+decides - the merge call, the run, the check - and let its response be the
+verdict.
+
 ### A patch lands with a witness
 
 A behaviour fix arrives with a test that fails before it and passes after, and
