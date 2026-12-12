@@ -120,7 +120,7 @@ zero_mul_ax	kernel.rs	61493a2a8226d5b8
 succ_mul_ax	kernel.rs	8780c635ce18d799
 succ_congr	kernel.rs	c4c0de5b24d60eb8
 succ_inj	kernel.rs	d386c877297bfd2c
-succ_lit	kernel.rs	48c8761ef48b21a0
+succ_lit	kernel.rs	af9c54ee2c34970a
 zero_add_ax	kernel.rs	de6c6c489698f94b
 succ_add_ax	kernel.rs	c6b99a4533e13874
 mentions	kernel.rs	a71ce7f701aa3291
