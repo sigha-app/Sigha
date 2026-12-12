@@ -130,9 +130,25 @@ both ends and stops where the two meet, which is the same chain at half the widt
   `kraft_excess_append` 47, `kraft_excess_shift` 10,
   `kraft_excess_raise` 1854, `kraft_sum_scale` 2665,
   `kraft_weight_scale` 52, `kraft_weight_extension` 1738,
+  `kraft_two_pow_is_a_successor` 357 and `kraft_weight_at_least_one` 387,
   and `kraft_tree_bridge` 11715, which carries the leaf-depth sum and the
   bound on every depth in one induction. Prefix freedom
   comes from the tree shape, not from validating external codeword lists.
+
+  **Shape of an induction claim.** `kernel::induction_on` compares each
+  premise's conclusion with the case it belongs to literally, not after
+  normalization. A claim written in some equivalent form is refused, so the
+  claim has to be written in the shape the recursion produces: the same fold
+  call in the same argument order, and the same witness term. Two consequences
+  cost real time here. First, a fold whose recursion moves another argument
+  down as the scrutinee goes up (`depth_weight` moves the cap down as the
+  depth goes up) cannot be proved by inducting on the scrutinee with the other
+  argument free in the goal: `weight(cap, depth_next(wd))` reduces to
+  `weight(parent(cap), wd)`, which is not the hypothesis at `weight(cap, wd)`.
+  Quantify the moving argument inside the claim (`forall cap`) and instantiate
+  it in the step. Second, build each case with `le_elim` and `le_intro` over an
+  equation chain rather than with the congruence helpers, so the conclusion
+  comes out in the claim's own shape.
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
   without rerunning search. Replay reports header declarations separately from the
