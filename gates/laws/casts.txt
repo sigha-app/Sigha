@@ -1235,7 +1235,6 @@ src/pdf_text.rs::glyphs | .map(|c| (self.text_of(c.code), c.width as f32))	legac
 src/pdf_text.rs::hex_to_utf16 | let hi = cs[i].to_digit(16).unwrap_or(0) as u8;	legacy: not examined
 src/pdf_text.rs::hex_to_utf16 | let lo = cs[i + 1].to_digit(16).unwrap_or(0) as u8;	legacy: not examined
 src/pdf_text.rs::page_rotate | Some(Obj::Int(r)) => (r.rem_euclid(360) / 90 * 90) as i32,	legacy: not examined
-src/pdf_text.rs::pages | out.push(Page { number: page.index as u32 + 1, width, height, rotate: page_rotate(&doc, page), runs, rules });	legacy: not examined
 src/pdf_text.rs::parse_cid_widths | out.insert(c as u32, w);	legacy: not examined
 src/pdf_text.rs::parse_cid_widths | out.insert(first as u32 + k as u32, v);	legacy: not examined
 src/pdf_text.rs::parse_to_unicode | let c = char::from_u32(first as u32 + k as u32).unwrap_or(first);	legacy: not examined

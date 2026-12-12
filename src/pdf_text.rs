@@ -76,6 +76,10 @@ fn narrow(v: f64) -> f32 {
 
 pub(crate) struct Decoder {
     two_byte: bool,
+    /// The code lengths the font's own CMap declares, as (bytes, low, high).
+    /// Empty when the font names a predefined CMap (`/Identity-H`), where every
+    /// code is two bytes.
+    codespace: Vec<(usize, u32, u32)>,
     to_unicode: HashMap<u32, String>,
     simple: Vec<Option<char>>,
     widths: HashMap<u32, f32>,
@@ -138,6 +142,7 @@ impl Decoder {
     fn empty() -> Decoder {
         Decoder {
             two_byte: false,
+            codespace: Vec::new(),
             to_unicode: HashMap::new(),
             simple: Vec::new(),
             widths: HashMap::new(),
@@ -207,6 +212,25 @@ impl Decoder {
 
 impl sigha_text::pdf_codes::CodeFont for Decoder {
     fn code_len(&self, bytes: &[u8], i: usize) -> usize {
+        // A code's length is the font's own CMap's decision, not the font's
+        // subtype: a composite font may declare one-byte codes, two-byte codes,
+        // or both in one string, and reading every code as two bytes splits a
+        // one-byte code in half and finds a mapping for neither half. When the
+        // font names a predefined CMap there is no codespace to read, and two
+        // bytes per code is what those CMaps say.
+        if !self.codespace.is_empty() {
+            for len in 1..=4usize {
+                let Some(slice) = bytes.get(i..i.saturating_add(len)) else { continue };
+                let mut code: u32 = 0;
+                for b in slice {
+                    code = (code << 8) | u32::from(*b);
+                }
+                if self.codespace.iter().any(|&(l, lo, hi)| l == len && code >= lo && code <= hi) {
+                    return len;
+                }
+            }
+            return 0;
+        }
         if self.two_byte {
             // A composite font spends two bytes per code; a string that ends on
             // one byte has a byte that is not a code, and the walk stops there
@@ -550,6 +574,58 @@ fn type3_declared_widths(doc: &Pdf, dict: &Dict) -> Vec<(u32, f32)> {
     out
 }
 
+/// The code lengths a CMap declares, as (bytes, low, high).
+///
+/// A CMap states them in `begincodespacerange ... endcodespacerange` as pairs of
+/// hexadecimal strings, and the length of a string is the length of its code:
+/// `<00> <7F>` is one byte, `<8000> <80FF>` is two, and one CMap may declare
+/// both, which is what makes a code's width a decision at each position in the
+/// string rather than a property of the font.
+///
+/// no-claim: it reads two hexadecimal strings per line inside one block of a
+/// CMap and decides nothing; the decision it feeds is `code_len`, and what
+/// stands behind that is the file's own codespace.
+fn parse_codespace_map(bytes: &[u8]) -> Vec<(usize, u32, u32)> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut out = Vec::new();
+    let Some(start) = text.find("begincodespacerange") else { return out };
+    let rest = text.get(start + "begincodespacerange".len()..).unwrap_or("");
+    let end = rest.find("endcodespacerange").unwrap_or(rest.len());
+    let block = rest.get(..end).unwrap_or("");
+    let mut hexes: Vec<(usize, u32)> = Vec::new();
+    for part in block.split('<') {
+        let Some(close) = part.find('>') else { continue };
+        let h = part.get(..close).unwrap_or("");
+        if h.is_empty() || h.len() % 2 != 0 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+            continue;
+        }
+        let mut v: u32 = 0;
+        for pair in h.as_bytes().chunks(2) {
+            // A digit is 0..=15 by the time `to_digit` returns it, so the
+            // narrowing is a `try_from` that cannot fail rather than a cast that
+            // says nothing.
+            let hi = pair
+                .first()
+                .and_then(|b| (*b as char).to_digit(16))
+                .and_then(|d| u8::try_from(d).ok())
+                .unwrap_or(0);
+            let lo = pair
+                .get(1)
+                .and_then(|b| (*b as char).to_digit(16))
+                .and_then(|d| u8::try_from(d).ok())
+                .unwrap_or(0);
+            v = (v << 8) | (u32::from(hi) << 4) | u32::from(lo);
+        }
+        hexes.push((h.len() / 2, v));
+    }
+    for pair in hexes.chunks(2) {
+        if let [(l, lo), (_, hi)] = pair {
+            out.push((*l, *lo, *hi));
+        }
+    }
+    out
+}
+
 pub(crate) fn build_decoder(doc: &Pdf, id: Oid) -> Decoder {
     let mut d = Decoder::empty();
     let dict = match acc::dict_at(doc, id) {
@@ -560,6 +636,13 @@ pub(crate) fn build_decoder(doc: &Pdf, id: Oid) -> Decoder {
 
     if subtype == "Type0" {
         d.two_byte = true;
+        // The font's `Encoding` is either a predefined CMap's name or an
+        // embedded CMap stream, and only the stream says how long a code is.
+        if let Some(id) = dict.get("Encoding").and_then(acc::oid)
+            && let Some(st) = acc::stream_at(doc, id) {
+                let data = acc::data_or_raw(doc, &st);
+                d.codespace = parse_codespace_map(&data);
+            }
         if let Some(e) = dict.name("Encoding")
             && e.contains('V') {
                 d.vertical = true;
@@ -870,6 +953,12 @@ pub struct Page {
     pub runs: Vec<Run>,
     
     pub rules: Vec<Rule>,
+
+    /// Runs whose text could not be decoded: the font named no character for
+    /// any code in the string, so there was nothing to draw and nothing to
+    /// place. Counted and reported, because a page that draws nothing and says
+    /// nothing is a page that looks read.
+    pub undecodable: usize,
 }
 
 pub(crate) fn mul(m: &[f32; 6], n: [f32; 6]) -> [f32; 6] {
@@ -1122,14 +1211,15 @@ fn merge_rules(rules: &mut Vec<Rule>) {
     *rules = out;
 }
 
-fn page_content(doc: &Pdf, page: &RawPage) -> (Vec<Run>, Vec<Rule>, Option<String>) {
+fn page_content(doc: &Pdf, page: &RawPage) -> (Vec<Run>, Vec<Rule>, usize, Option<String>) {
     if page.contents.is_empty() {
-        return (Vec::new(), Vec::new(), None);
+        return (Vec::new(), Vec::new(), 0, None);
     }
     let res = page_resources(doc, page);
     let mut cache: HashMap<Oid, Decoder> = HashMap::new();
     let mut runs: Vec<Run> = Vec::new();
     let mut rules: Vec<Rule> = Vec::new();
+    let mut undecodable = 0usize;
     let mut refusal: Option<String> = None;
     run_content(
         doc,
@@ -1140,6 +1230,7 @@ fn page_content(doc: &Pdf, page: &RawPage) -> (Vec<Run>, Vec<Rule>, Option<Strin
         &mut cache,
         &mut runs,
         &mut rules,
+        &mut undecodable,
         &mut refusal,
     );
     merge_rules(&mut rules);
@@ -1160,7 +1251,7 @@ fn page_content(doc: &Pdf, page: &RawPage) -> (Vec<Run>, Vec<Rule>, Option<Strin
             })
         });
     }
-    (runs, rules, refusal)
+    (runs, rules, undecodable, refusal)
 }
 
 fn run_content(
@@ -1172,6 +1263,7 @@ fn run_content(
     cache: &mut HashMap<Oid, Decoder>,
     runs: &mut Vec<Run>,
     rules: &mut Vec<Rule>,
+    undecodable: &mut usize,
     refusal: &mut Option<String>,
 ) {
     let mut fonts: HashMap<String, Oid> = HashMap::new();
@@ -1298,7 +1390,7 @@ fn run_content(
                             
                             if gs.render != 7 {
                                 let first = runs.len();
-                                push_run(runs, &text, tm, gs.ctm, font_size, adv);
+                                push_run(runs, undecodable, &text, tm, gs.ctm, font_size, adv);
                                 if gs.render == 3 {
                                     for r in &mut runs[first..] {
                                         r.hidden = true;
@@ -1311,7 +1403,7 @@ fn run_content(
                     "Do" => {
                         if let (Some(Tok::Name(nm)), Some(res)) = (stack.last(), res)
                             && depth < 8 {
-                                do_form(doc, res, nm, gs.ctm, depth, cache, runs, rules, refusal);
+                                do_form(doc, res, nm, gs.ctm, depth, cache, runs, rules, undecodable, refusal);
                             }
                     }
                     "TJ" => {
@@ -1339,7 +1431,7 @@ fn run_content(
                             }
                             let first = runs.len();
                             if gs.render != 7 {
-                                push_run(runs, &text, tm, gs.ctm, font_size, adv_total);
+                                push_run(runs, undecodable, &text, tm, gs.ctm, font_size, adv_total);
                                 if gs.render == 3 {
                                     for r in &mut runs[first..] {
                                         r.hidden = true;
@@ -1459,6 +1551,7 @@ fn do_form(
     cache: &mut HashMap<Oid, Decoder>,
     runs: &mut Vec<Run>,
     rules: &mut Vec<Rule>,
+    undecodable: &mut usize,
     refusal: &mut Option<String>,
 ) {
     let xobjs = match res.get("XObject").and_then(|o| acc::deref_dict(doc, o)) {
@@ -1496,14 +1589,21 @@ fn do_form(
             merged.set(k, v.clone());
         }
     }
-    run_content(doc, &data, Some(&merged), mul(&m, ctm), depth + 1, cache, runs, rules, refusal);
+    run_content(doc, &data, Some(&merged), mul(&m, ctm), depth + 1, cache, runs, rules, undecodable, refusal);
 }
 
 fn xform(x: f32, y: f32, ctm: [f32; 6]) -> (f32, f32) {
     (x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5])
 }
 
-fn push_run(out: &mut Vec<Run>, text: &str, tm: [f32; 6], ctm: [f32; 6], size: f32, adv: f32) {
+fn push_run(out: &mut Vec<Run>, undecodable: &mut usize, text: &str, tm: [f32; 6], ctm: [f32; 6], size: f32, adv: f32) {
+    // A string the font names no character for is not an empty run to drop in
+    // silence: dropping it in silence is what made a page with 8,605 characters
+    // of text in it draw as a blank page and report success. It is counted, and
+    // the count travels with the page.
+    if text.is_empty() {
+        *undecodable += 1;
+    }
     if text.trim().is_empty() {
         if !text.is_empty()
             && let Some(last) = out.last_mut() {
@@ -1762,11 +1862,19 @@ pub fn pages(path: &str) -> Res<Vec<Page>> {
     let mut out = Vec::with_capacity(raw.len());
     for page in &raw {
         let (width, height) = page_size(&doc, page);
-        let (runs, rules, refusal) = page_content(&doc, page);
+        let (runs, rules, undecodable, refusal) = page_content(&doc, page);
         if let Some(why) = refusal {
             return Err(format!("{}: page {}: {}", path, page.index + 1, why));
         }
-        out.push(Page { number: page.index as u32 + 1, width, height, rotate: page_rotate(&doc, page), runs, rules });
+        out.push(Page {
+            number: u32::try_from(page.index).unwrap_or(0) + 1,
+            width,
+            height,
+            rotate: page_rotate(&doc, page),
+            runs,
+            rules,
+            undecodable,
+        });
     }
     Ok(out)
 }
