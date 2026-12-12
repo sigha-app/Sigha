@@ -6,7 +6,15 @@ use crate::opc::{self, Package};
 use crate::{Error, Parsed};
 use sigha_model::{Block, Doc, Inline};
 
-const EMU_PER_PX: u64 = 9_525;
+/// English metric units in an inch: the unit a WordprocessingML page states its
+/// geometry in.
+const EMU_PER_INCH: u64 = 914_400;
+
+/// Pixels in an inch, the ratio a page's geometry is laid out at.
+const PX_PER_INCH: u64 = 96;
+
+/// The EMU one pixel is: the inch divided by the pixels in it, which is 9 525.
+const EMU_PER_PX: u64 = EMU_PER_INCH / PX_PER_INCH;
 
 #[derive(Clone, Default)]
 struct Fmt {
@@ -381,3 +389,19 @@ fn is_block(e: &html::El) -> bool {
     )
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The conversion is a division and not a number: 9 525 is what an inch of
+    /// 914 400 EMU comes to at 96 pixels to the inch, and both sides are named.
+    #[test]
+    fn a_pixel_is_an_inch_divided_by_the_pixels_in_it() {
+        assert_eq!(EMU_PER_PX, 9_525, "the EMU a pixel is");
+        assert_eq!(
+            EMU_PER_PX * PX_PER_INCH,
+            EMU_PER_INCH,
+            "a pixel times the pixels in an inch is the inch"
+        );
+    }
+}
