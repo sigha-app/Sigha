@@ -1,12 +1,12 @@
 //! What Peano arithmetic gives burhan, and what is still taken on trust.
 //!
 //! The kernel's rules are three lists, described at the top of `kernel.rs`: 24
-//! arithmetic axioms, 20 logic rules and 1 numeral computation, 45 in all. The
+//! arithmetic axioms, 22 logic rules and 1 numeral computation, 47 in all. The
 //! three numbers are pinned by the `trusted_lists` tests at the bottom of
 //! `kernel.rs`, and the `TRUSTED` count by the `const` assertion beside it: a
 //! change in the kernel breaks those pins, not this paragraph, which is why the
 //! paragraph says where they are measured.
-//! `TRUSTED` below names 35 of the 45: the twenty-four arithmetic axioms, the
+//! `TRUSTED` below names 35 of the 47: the twenty-four arithmetic axioms, the
 //! arrow's two directions, the disjunction's three, the conjunction's three,
 //! `false_elim` and the existential's two - which is eleven of the twenty logic
 //! rules. So it is not the whole list: the nine structural rules (`assume`,
@@ -23,7 +23,7 @@ use crate::at;
 use crate::kernel::*;
 
 /// The arithmetic axioms and the eleven logic rules a caller asks for by name,
-/// as strings: 35 of the kernel's 45 rules. Not one of them says
+/// as strings: 35 of the kernel's 47 rules. Not one of them says
 /// what `+`, `*` or `<=` *is*: the four equations define `+` and `*`,
 /// `succ_congr`/`succ_lit` say what a successor is, and `le_intro`/`le_elim`
 /// define `<=` as `a + k = b` with the witness written down. Everything else
@@ -609,7 +609,7 @@ pub fn show_term(e: &Expr) -> String {
         Expr::Var(v) => v.clone(),
         Expr::Lit(n) => n.to_string(),
         Expr::Succ(a) => format!("S({})", show_term(a)),
-        Expr::App(f, args) => format!(
+        Expr::App(f, args) | Expr::Sym(f, args) => format!(
             "{}({})",
             f,
             args.iter().map(show_term).collect::<Vec<_>>().join(", ")
@@ -641,7 +641,7 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
                 expr(a, bound, out);
                 expr(c, bound, out)
             }
-            Expr::App(_, args) => {
+            Expr::App(_, args) | Expr::Sym(_, args) => {
                 for a in args {
                     expr(a, bound, out)
                 }

@@ -74,6 +74,8 @@ pub enum DeclarationKind {
     Theorem,
     Example,
     Definition,
+    /// A declared inductive type: constructors and their arguments, no proof.
+    Inductive,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,12 +85,23 @@ pub struct Binder {
     pub span: Span,
 }
 
+/// One constructor of an `inductive` declaration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Constructor {
+    pub name: String,
+    /// The argument types, written as one arrow chain ending in the type itself.
+    pub ty: Term,
+    pub span: Span,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declaration {
     pub kind: DeclarationKind,
     pub name: Option<String>,
     pub binders: Vec<Binder>,
     pub type_expr: Option<Term>,
+    /// The constructors, for an `inductive` declaration; empty otherwise.
+    pub ctors: Vec<Constructor>,
     pub proof: Proof,
     pub span: Span,
 }
@@ -115,6 +128,9 @@ pub enum Term {
 pub enum Proof {
     Term(Term),
     Tactics(Vec<Tactic>),
+    /// No proof: an `inductive` declaration states constructors, and the checker
+    /// that reads them is the data environment, not a tactic script.
+    None,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -279,6 +295,7 @@ fn encode_declaration(declaration: &Declaration) -> Result<String, Diagnostic> {
         (DeclarationKind::Theorem, Some(name)) => format!("theorem {name}"),
         (DeclarationKind::Example, None) => "example".to_string(),
         (DeclarationKind::Definition, Some(name)) => format!("def {name}"),
+        (DeclarationKind::Inductive, Some(name)) => format!("inductive {name}"),
         (DeclarationKind::Example, Some(_)) => {
             return Err(Diagnostic {
                 span: declaration.span,
@@ -288,7 +305,7 @@ fn encode_declaration(declaration: &Declaration) -> Result<String, Diagnostic> {
         (_, None) => {
             return Err(Diagnostic {
                 span: declaration.span,
-                message: "a theorem or definition needs a declaration name".into(),
+                message: "a theorem, definition or inductive needs a declaration name".into(),
             })
         }
     };
@@ -316,8 +333,21 @@ fn encode_declaration(declaration: &Declaration) -> Result<String, Diagnostic> {
             message: "theorem and example declarations need a result type".into(),
         });
     }
+    if declaration.kind == DeclarationKind::Inductive {
+        out.push_str(" where");
+        for ctor in &declaration.ctors {
+            out.push_str(&format!("\n  | {} : {}", ctor.name, encode_term(&ctor.ty)));
+        }
+        return Ok(out);
+    }
     out.push_str(" := ");
     match &declaration.proof {
+        Proof::None => {
+            return Err(Diagnostic {
+                span: declaration.span,
+                message: "only an inductive declaration has no proof".into(),
+            })
+        }
         Proof::Term(term) => out.push_str(&encode_term(term)),
         Proof::Tactics(tactics) => {
             if tactics.is_empty() {
@@ -377,8 +407,10 @@ fn parse_declaration(c: &mut Cursor<'_>) -> Result<Declaration, Diagnostic> {
         DeclarationKind::Example
     } else if c.keyword("def") {
         DeclarationKind::Definition
+    } else if c.keyword("inductive") {
+        DeclarationKind::Inductive
     } else {
-        return Err(c.error("expected `theorem`, `example`, or `def`"));
+        return Err(c.error("expected `theorem`, `example`, `inductive`, or `def`"));
     };
 
     let name = if kind == DeclarationKind::Example {
@@ -404,6 +436,22 @@ fn parse_declaration(c: &mut Cursor<'_>) -> Result<Declaration, Diagnostic> {
     };
 
     c.skip_space();
+    if kind == DeclarationKind::Inductive {
+        let mut ctors = Vec::new();
+        if c.keyword("where") {
+            ctors = parse_constructors(c)?;
+        }
+        let end = c.pos;
+        return Ok(Declaration {
+            kind,
+            name,
+            binders,
+            type_expr,
+            ctors,
+            proof: Proof::None,
+            span: start.to(end),
+        });
+    }
     if kind == DeclarationKind::Definition {
         if !c.keyword(":=") {
             return Err(c.error("expected `:=` in definition"));
@@ -425,7 +473,32 @@ fn parse_declaration(c: &mut Cursor<'_>) -> Result<Declaration, Diagnostic> {
     };
 
     let end = c.pos;
-    Ok(Declaration { kind, name, binders, type_expr, proof, span: start.to(end) })
+    Ok(Declaration { kind, name, binders, type_expr, ctors: Vec::new(), proof, span: start.to(end) })
+}
+
+/// The constructors of an `inductive` declaration: `| name : type`, repeated.
+///
+/// No `|` at all is an empty type, which is a type with no values and an
+/// elimination principle with no cases; it is written, not refused.
+fn parse_constructors(c: &mut Cursor<'_>) -> Result<Vec<Constructor>, Diagnostic> {
+    let mut out = Vec::new();
+    loop {
+        c.skip_space();
+        if c.peek() != Some('|') {
+            break;
+        }
+        let start = c.start();
+        c.advance();
+        c.skip_space();
+        let (name, _) = c.ident()?;
+        c.skip_space();
+        if !c.keyword(":") {
+            return Err(c.error("a constructor needs `:` and the types of its arguments"));
+        }
+        let ty = parse_term(c)?;
+        out.push(Constructor { name, ty, span: start.to(c.pos) });
+    }
+    Ok(out)
 }
 
 fn parse_binder(c: &mut Cursor<'_>) -> Result<Binder, Diagnostic> {
@@ -706,5 +779,44 @@ example (p q : Prop) : p /\\ q -> q /\\ p := by\n  intro h\n  exact h";
         let error = parse("burhan 1\ntheorem unfinished : 1 = 1 := by\n")
             .expect_err("empty proof is not a source declaration");
         assert!(error.message.contains("needs at least one tactic"));
+    }
+
+    #[test]
+    fn parses_an_inductive_declaration_and_encodes_it_back() {
+        let text = "burhan 1\ninductive List (A : Type) : Type where\n  | nil : List\n  | cons : A -> List -> List\n";
+        let module = parse(text).expect("source parses");
+        let decl = &module.declarations[0];
+        assert_eq!(decl.kind, DeclarationKind::Inductive);
+        assert_eq!(decl.name.as_deref(), Some("List"));
+        assert_eq!(decl.binders.len(), 1);
+        assert_eq!(decl.binders[0].type_name.as_deref(), Some("Type"));
+        assert_eq!(decl.ctors.len(), 2);
+        assert_eq!(decl.ctors[0].name, "nil");
+        assert_eq!(decl.ctors[1].name, "cons");
+        assert_eq!(decl.proof, Proof::None);
+        let encoded = module.encode().expect("encodes");
+        let again = parse(&encoded).expect("the encoding parses");
+        let (first, second) = (&module.declarations[0], &again.declarations[0]);
+        assert_eq!(first.kind, second.kind);
+        assert_eq!(first.name, second.name);
+        assert_eq!(first.binders, second.binders);
+        assert_eq!(first.type_expr, second.type_expr);
+        let names = |d: &Declaration| -> Vec<(String, Term)> {
+            d.ctors.iter().map(|c| (c.name.clone(), c.ty.clone())).collect()
+        };
+        assert_eq!(names(first), names(second));
+        assert_eq!(first.proof, second.proof);
+    }
+
+    #[test]
+    fn parses_an_inductive_type_with_no_constructors() {
+        let module = parse("burhan 1\ninductive Empty : Type where\n").expect("source parses");
+        assert_eq!(module.declarations[0].kind, DeclarationKind::Inductive);
+        assert!(module.declarations[0].ctors.is_empty());
+    }
+
+    #[test]
+    fn a_constructor_without_a_type_is_refused() {
+        assert!(parse("burhan 1\ninductive Bool : Type where\n  | true\n").is_err());
     }
 }

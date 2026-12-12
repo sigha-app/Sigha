@@ -35,6 +35,7 @@ ceil_costs_one	applied	divmod.rs
 ceil_down	rule	kernel.rs
 ceil_intro	rule	kernel.rs
 ceil_up	rule	kernel.rs
+convert	structural	kernel.rs
 distrib_at	instance	peano.rs
 divmod_eq	rule	kernel.rs
 divmod_intro	rule	kernel.rs
@@ -46,6 +47,7 @@ false_elim	rule	kernel.rs
 imp_elim	rule	kernel.rs
 imp_intro	rule	kernel.rs
 induction	structural	kernel.rs
+induction_on	structural	kernel.rs
 le_add_right	applied	divmod.rs
 le_antisym_at	instance	order.rs
 le_elim	rule	kernel.rs
