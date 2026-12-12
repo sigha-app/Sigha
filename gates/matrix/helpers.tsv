@@ -233,6 +233,8 @@ derived	total.rs	0319e46702362606
 z_add_congr	z.rs	42ee58eaa10d8e34
 z_mul	z.rs	f2b73dce983260a6
 z_mul_one	z.rs	5861a7d293732c29
+z_mul_zero	z.rs	d231583f458c2dc3
+z_mul_neg	z.rs	80ffa50637b69a35
 derived	z.rs	3414e567a6eb4594
 zle	zorder.rs	650c4daf3f8c040a
 z_le_refl	zorder.rs	3dfb76d23b139c3f

@@ -236,6 +236,61 @@ pub fn z_mul_one(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     z_intro(&left, &right, a, b, &eq)
 }
 
+/// `ZEq(a*0 + b*0, a*0 + b*0, 0, 0)`: the product with the integer `0` is the
+/// integer zero.
+///
+/// Both of the product's coordinates are `a*0 + b*0`, which is `0` by the two
+/// zero clauses of `*` and the zero clause of `+`. A pair `(t, t)` is the integer
+/// zero for every `t`, so the statement is true before the reduction; the
+/// reduction is what says the formula produced the zero itself, and not a pair
+/// that only cancels to it.
+pub fn z_mul_zero(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let left = (a.clone() * zero.clone()) + (b.clone() * zero.clone());
+    let right = (a.clone() * zero.clone()) + (b.clone() * zero.clone());
+    let to_zero = peano::chain(&[
+        add_congr(&peano::mul_zero_at(a)?, &peano::mul_zero_at(b)?)?, // a*0 + b*0 = 0 + 0
+        zero_add_ax(&zero)?,                                          //             = 0
+    ])?;
+    // `z_intro` wants `left + 0 = 0 + right`, and both coordinates are `0`.
+    let eq = peano::chain(&[
+        peano::add_zero_at(&left)?,        // (a*0 + b*0) + 0 = a*0 + b*0
+        to_zero.clone(),                   //                 = 0
+        sym(&to_zero)?,                    //                 = a*0 + b*0
+        sym(&zero_add_ax(&right)?)?,       //                 = 0 + (a*0 + b*0)
+    ])?;
+    z_intro(&left, &right, &zero, &zero, &eq)
+}
+
+/// `ZEq(a*0 + b*1, a*1 + b*0, b, a)`: the product with the integer `-1` swaps the
+/// pair's two sides.
+///
+/// The pair `(a, b)` is `a - b`, so the integer `-1` is the pair `(0, 1)`, and
+/// multiplying by it must give `b - a`: the negation. The formula's two
+/// coordinates are `a*0 + b*1` and `a*1 + b*0`, which are `b` and `a` by
+/// `mul_zero`, `mul_one` and the zero clauses of `+`. This is the sign the whole
+/// module is for: a product that did not swap the sides here would be a product
+/// that reads `a - b` as `a + b`.
+pub fn z_mul_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let (one, zero) = (Expr::lit(1), Expr::lit(0));
+    let left = (a.clone() * zero.clone()) + (b.clone() * one.clone());
+    let right = (a.clone() * one.clone()) + (b.clone() * zero.clone());
+    let at_left = peano::chain(&[
+        add_congr(&peano::mul_zero_at(a)?, &crate::divmod::mul_one(b)?)?, // a*0 + b*1 = 0 + b
+        zero_add_ax(b)?,                                                  //             = b
+    ])?;
+    let at_right = peano::chain(&[
+        add_congr(&crate::divmod::mul_one(a)?, &peano::mul_zero_at(b)?)?, // a*1 + b*0 = a + 0
+        peano::add_zero_at(a)?,                                           //             = a
+    ])?;
+    // `z_intro` wants `left + a = b + right`.
+    let eq = peano::chain(&[
+        add_congr(&at_left, &refl(a)?)?,         // (a*0 + b*1) + a = b + a
+        sym(&add_congr(&refl(b)?, &at_right)?)?, // b + a = b + (a*1 + b*0)
+    ])?;
+    z_intro(&left, &right, b, a, &eq)
+}
+
 /// `ZEq(a, b, c, d)` and `ZEq(c, d, e, f)` give `ZEq(a, b, e, f)`: the
 /// composition of two integer equalities.
 ///
@@ -447,5 +502,18 @@ mod tests {
         println!("z_mul kernel_steps={}", product.steps());
         println!("z_mul_one {}", crate::peano::show(one.concl()));
         println!("z_mul_one kernel_steps={}", one.steps());
+    }
+
+    #[test]
+    fn the_product_with_zero_is_zero_and_with_minus_one_swaps_the_sides() {
+        let (a, b) = (Expr::var("za"), Expr::var("zb"));
+        let zero = z_mul_zero(&a, &b).expect("the zero product builds");
+        let neg = z_mul_neg(&a, &b).expect("the negation builds");
+        assert!(zero.hyps().is_empty(), "the zero product carries no hypothesis");
+        assert!(neg.hyps().is_empty(), "the negation carries no hypothesis");
+        println!("z_mul_zero {}", crate::peano::show(zero.concl()));
+        println!("z_mul_zero kernel_steps={}", zero.steps());
+        println!("z_mul_neg {}", crate::peano::show(neg.concl()));
+        println!("z_mul_neg kernel_steps={}", neg.steps());
     }
 }
