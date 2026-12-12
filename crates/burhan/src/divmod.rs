@@ -499,6 +499,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ),
         ("add_le_left", add_le_left(&h, &Expr::var("c"))?),
         ("remainder_le_divisor", remainder_le_divisor(&dm_any)?),
+        ("divmod_bounds", crate::bounds::divmod_bounds(&dm_any)?),
         ("quotient_le_dividend", quotient_le_dividend(&dm)?),
         ("remainder_under_two", remainder_under_two(&dm)?),
         ("remainder_le_one", remainder_le_one(&dm)?),
@@ -588,10 +589,10 @@ cell! {
     row: "divmod",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("remainder_le_divisor", "divmod.rs", 39, "4af8bc7218e8d5bd"), theorem("quotient_le_dividend", "divmod.rs", 47, "748a1b2c4c5b2864")],
+    evidence: [theorem("remainder_le_divisor", "divmod.rs", 39, "4af8bc7218e8d5bd"), theorem("quotient_le_dividend", "divmod.rs", 47, "748a1b2c4c5b2864"), theorem("divmod_bounds", "bounds.rs", 194, "296b4be978cdf5cf"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
     risk: "-",
     shape: "-",
-    note: "two monotonicities: the remainder against the divisor, the quotient against the dividend",
+    note: "the remainder stays below the divisor; the quotient and its product with the divisor stay at most the dividend",
 }
 
 cell! {

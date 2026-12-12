@@ -69,7 +69,7 @@ remainder_le_one	divmod.rs	6e3225b048813007
 ceil_costs_one	divmod.rs	215f9c03671c8e21
 luma_fits_budget	divmod.rs	9512652c7f4e85bb
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
-derived	divmod.rs	74033e8b69ee1ed0
+derived	divmod.rs	a85768f5500c2341
 new	environment.rs	5c2f092c4d82d96a
 insert	environment.rs	abda239dbcd782a4
 from_module	environment.rs	ee62681ad66bcf28
