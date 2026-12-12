@@ -855,6 +855,17 @@ jobs:
       # is also the only shape where the bytes behind a name never change, which is what a
       # digest is for.
       #
+      # The name is `preview-<sha7>` and there is no other name. A taken name used to be
+      # worked around with a suffix (`-1`, `-<run id>`), and that made the same commit able
+      # to hold three releases: the rule "this sha has one release" stopped being true the
+      # first time a name collided. So a taken name is read, not routed around:
+      #   - the same files as this build, already published: nothing to do, and the run passes;
+      #   - the same files, still a draft: the earlier run stopped before publishing it, and
+      #     finishing it publishes one release for this commit instead of leaving a draft;
+      #   - different files: the run fails and names both lists, because a release whose
+      #     bytes changed under one name is not a name clash, it is a broken record.
+      # Nothing here replaces, edits or deletes a published release.
+      #
       # Draft, upload, publish - in that order, because a published release is locked. The
       # release is created as a draft (a draft is mutable: files can be added to it), every
       # file is uploaded to it, the list is checked against the files this landing built,
@@ -884,46 +895,56 @@ jobs:
           [ -n "$BUILT_AT" ] || BUILT_AT="unknown"
           title="preview $SHORT, built $BUILT_AT"
 
-          # A published immutable release locks its tag name: the release can be deleted and
-          # its tag deleted with it, but the name cannot be used again. So the plain name is
-          # not assumed free. A re-run of this commit's landing may already own a release
-          # under `preview-<sha7>` or under one of the suffixed fallbacks below, and that
-          # release is reused before anything is created: one build, one release.
-          existing="$(gh release list --limit 100 --json tagName \
-            --jq '.[].tagName' | grep -E "^preview-${SHORT}(-[0-9]+)?$" | head -1 || true)"
-          if [ -n "$existing" ]; then
-            tag="$existing"
-            # If the earlier run stopped before it published, the draft is still a draft and
-            # gets finished here; if it published, there is nothing left to do to it and the
-            # prune below still runs.
-            echo "created=false" >> "$GITHUB_OUTPUT"
-            echo "$tag already exists: this commit's landing created it"
-          else
-            created=false
-            # The fallback names are tried in order and the first one the repository accepts
-            # is the one this landing uses. A refused name is the burned one, not an error:
-            # the run id makes the last candidate unique to this run.
-            for candidate in "preview-$SHORT" "preview-$SHORT-${GITHUB_RUN_ATTEMPT}" \
-                             "preview-$SHORT-${GITHUB_RUN_ID}"; do
-              if gh release create "$candidate" --draft --prerelease --target "$sha" \
-                   --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --latest; then
-                tag="$candidate"
-                created=true
-                break
-              fi
-              echo "the release name $candidate was refused; the next candidate is tried"
-            done
-            if [ "$created" != true ]; then
-              echo "::error::no free release name for this build: preview-$SHORT and both fallbacks were refused, so nothing is published and nothing is deleted"
+          # The files this landing built, by digest. A name and a size are not the bytes: two
+          # builds of one commit can differ in a byte and still agree on both, and a name that
+          # never changes is only worth something if the bytes behind it never change either.
+          # The release side of this comparison is the asset's own `digest`, which the API
+          # fills with the sha256 it computed when the upload landed.
+          ( cd upload && sha256sum ./* | sed 's|  \./|  |; s|^|sha256:|' | sort -k2 ) > "$RUNNER_TEMP/wanted.txt"
+
+          # The one name, read rather than assumed free. `gh release view` fails when the
+          # release is not there, and that is the only case where this build creates one.
+          if gh release view "$tag" --json tagName >/dev/null 2>&1; then
+            gh release view "$tag" --json assets \
+              --jq '.assets[] | "\(.digest)  \(.name)"' | sort -k2 > "$RUNNER_TEMP/on_release.txt"
+            if ! diff -u "$RUNNER_TEMP/wanted.txt" "$RUNNER_TEMP/on_release.txt"; then
+              echo "::error::$tag already exists and does not hold the bytes this build made (the list is digest and name, and `null` on the release side means the asset carries no digest). The name is not worked around with a suffix: either this commit's release was published with different content, or something else published under this name. Nothing is published, nothing is replaced and nothing is deleted."
               exit 1
             fi
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ]; then
+              # An earlier landing for this commit stopped between creating the draft and
+              # publishing it. The draft holds exactly this build's files, so finishing it is
+              # what keeps "one commit, one release" true; a skip here would leave the commit
+              # with a draft nobody ever publishes.
+              gh release edit "$tag" --draft=false --prerelease --latest
+              echo "finished the draft $tag, which holds exactly this build's bytes, and marked it latest"
+            else
+              echo "already published, nothing to do: every digest on $tag is this build's"
+            fi
+          else
+            gh release create "$tag" --draft --prerelease --target "$sha" --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
             # No --clobber on this path and never will be: a file that is already on this
             # release is a file this run did not mean to publish twice.
             gh release upload "$tag" upload/*
+            gh release view "$tag" --json assets \
+              --jq '.assets[] | "\(.digest)  \(.name)"' | sort -k2 > "$RUNNER_TEMP/on_release.txt"
+            if ! diff -u "$RUNNER_TEMP/wanted.txt" "$RUNNER_TEMP/on_release.txt"; then
+              echo "::error::the release $tag does not hold exactly the bytes this landing built (the list is digest and name). It stays a draft, nothing is published and nothing is deleted; the previous release is still the one on the page."
+              exit 1
+            fi
+            echo "on $tag: $(wc -l < "$RUNNER_TEMP/on_release.txt") files, every digest this build's"
+
+            # The draft becomes a release here and is locked from here on. `--prerelease` is
+            # passed again because the edit replaces the flag rather than adding to it.
+            # `--latest` is the flag that says which build is the newest, and it is set here
+            # rather than at create because a draft is not on the page yet. It replaces the one
+            # thing a moving `preview-latest` tag still said: `/releases/latest` lands on the
+            # newest preview, and nothing in this workflow has to push a ref to keep it true.
+            gh release edit "$tag" --draft=false --prerelease --latest
+            echo "published $tag, marked latest"
             echo "created=true" >> "$GITHUB_OUTPUT"
           fi
-          # Written after the name is settled, so the upload, the asset-name comparison, the
-          # publish, the delete and the summary all name the release this landing owns.
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
           # Every file this landing built is on the release before it is published and before
@@ -932,10 +953,10 @@ jobs:
           gh release view "$tag" --json assets --jq '.assets[].name' | sort > "$RUNNER_TEMP/on_release.txt"
           ( cd upload && ls -1 ) | sort > "$RUNNER_TEMP/wanted.txt"
           if ! diff -u "$RUNNER_TEMP/wanted.txt" "$RUNNER_TEMP/on_release.txt"; then
-            echo "::error::the release $tag does not hold exactly the files this landing built. It stays a draft, nothing is published and nothing is deleted; the previous release is still the one on the page."
+            echo "::error::the release $tag does not hold exactly the bytes this landing built (the list is digest and name). It stays a draft, nothing is published and nothing is deleted; the previous release is still the one on the page."
             exit 1
           fi
-          echo "on $tag: $(wc -l < "$RUNNER_TEMP/on_release.txt") files, all of them this build's"
+          echo "on $tag: $(wc -l < "$RUNNER_TEMP/on_release.txt") files, every digest this build's"
 
           # The draft becomes a release here and is locked from here on. `--prerelease` is
           # passed again because the edit replaces the flag rather than adding to it.
