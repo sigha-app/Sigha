@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 45 `mod`, 874 `use`, 875 path expressions written in the code. Glob imports in this tree: **111**, in **71** of the 566 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 34 `mod`, 859 `use`, 861 path expressions written in the code. Glob imports in this tree: **101**, in **61** of the 547 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -99,7 +99,6 @@ Edges: 45 `mod`, 874 `use`, 875 path expressions written in the code. Glob impor
 | `sigha-text` | `sigha-guardmax` | normal |
 | `xtask` | `sigha` | normal |
 | `xtask` | `sigha-base` | normal |
-| `xtask` | `sigha-formats` | normal |
 | `xtask` | `sigha-hash` | normal |
 
 ### normal and build
@@ -206,7 +205,6 @@ graph LR
   sigha_text --> sigha_guardmax
   xtask --> sigha
   xtask --> sigha_base
-  xtask --> sigha_formats
   xtask --> sigha_hash
 ```
 
@@ -228,7 +226,7 @@ graph LR
 
 ### `burhan`
 
-46 modules.
+40 modules.
 
 ```mermaid
 graph LR
@@ -243,16 +241,12 @@ graph LR
   crate__chain__tests(["chain::tests"])
   crate__contracts(["contracts"])
   crate__contracts__tests(["contracts::tests"])
-  crate__counterexample(["counterexample"])
-  crate__counterexample__tests(["counterexample::tests"])
   crate__data(["data"])
   crate__data__tests(["data::tests"])
   crate__defs(["defs"])
   crate__divmod(["divmod"])
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
-  crate__fraction(["fraction"])
-  crate__fraction__tests(["fraction::tests"])
   crate__kernel(["kernel"])
   crate__kernel__trusted_lists(["kernel::trusted_lists"])
   crate__machine(["machine"])
@@ -266,8 +260,6 @@ graph LR
   crate__pow(["pow"])
   crate__prove(["prove"])
   crate__prove__tests(["prove::tests"])
-  crate__pua_policy(["pua_policy"])
-  crate__pua_policy__tests(["pua_policy::tests"])
   crate__recorder(["recorder"])
   crate__recorder__tests(["recorder::tests"])
   crate__source(["source"])
@@ -305,7 +297,7 @@ graph LR
 
 ### `lawha`
 
-53 modules.
+52 modules.
 
 ```mermaid
 graph LR
@@ -316,7 +308,6 @@ graph LR
   crate__demo(["demo"])
   crate__docx_view(["docx_view"])
   crate__draw_expand(["draw_expand"])
-  crate__draw_expand__tests(["draw_expand::tests"])
   crate__draw_export(["draw_export"])
   crate__fileicon(["fileicon"])
   crate__fileicon_data(["fileicon_data"])
@@ -557,7 +548,7 @@ graph LR
 
 ### `sigha-codecs`
 
-126 modules.
+125 modules.
 
 ```mermaid
 graph LR
@@ -631,7 +622,6 @@ graph LR
   crate__media__video__h264__cabac_init(["media::video::h264::cabac_init"])
   crate__media__video__h264__cabac_p(["media::video::h264::cabac_p"])
   crate__media__video__h264__cabac_res(["media::video::h264::cabac_res"])
-  crate__media__video__h264__cabac_res__tests(["media::video::h264::cabac_res::tests"])
   crate__media__video__h264__cavlc(["media::video::h264::cavlc"])
   crate__media__video__h264__cavlc_tables(["media::video::h264::cavlc_tables"])
   crate__media__video__h264__deblock(["media::video::h264::deblock"])
@@ -725,7 +715,7 @@ graph LR
 
 ### `sigha-formats`
 
-49 modules.
+43 modules.
 
 ```mermaid
 graph LR
@@ -743,7 +733,6 @@ graph LR
   crate__edit__model(["edit::model"])
   crate__elf(["elf"])
   crate__epub(["epub"])
-  crate__epub__tests(["epub::tests"])
   crate__html(["html"])
   crate__images(["images"])
   crate__link(["link"])
@@ -752,10 +741,6 @@ graph LR
   crate__pdf(["pdf"])
   crate__pdf__tests(["pdf::tests"])
   crate__pdf_cff(["pdf_cff"])
-  crate__pdf_content(["pdf_content"])
-  crate__pdf_content__lex(["pdf_content::lex"])
-  crate__pdf_content__lex__tests(["pdf_content::lex::tests"])
-  crate__pdf_content__strings(["pdf_content::strings"])
   crate__pdf_crypt(["pdf_crypt"])
   crate__pdf_crypt__aes(["pdf_crypt::aes"])
   crate__pdf_crypt__rc4(["pdf_crypt::rc4"])
@@ -764,7 +749,6 @@ graph LR
   crate__pdf_runs(["pdf_runs"])
   crate__pdf_text(["pdf_text"])
   crate__pdf_truetype(["pdf_truetype"])
-  crate__pdf_truetype__tests(["pdf_truetype::tests"])
   crate__pe(["pe"])
   crate__pptx(["pptx"])
   crate__pptx__pptx_fixture(["pptx::pptx_fixture"])
@@ -856,7 +840,7 @@ graph LR
 
 ### `sigha-net`
 
-31 modules.
+29 modules.
 
 ```mermaid
 graph LR
@@ -865,7 +849,6 @@ graph LR
   crate__crypto__aead(["crypto::aead"])
   crate__crypto__aes(["crypto::aes"])
   crate__crypto__bignum(["crypto::bignum"])
-  crate__crypto__bignum__tests(["crypto::bignum::tests"])
   crate__crypto__chacha(["crypto::chacha"])
   crate__crypto__curve25519(["crypto::curve25519"])
   crate__crypto__der(["crypto::der"])
@@ -875,7 +858,6 @@ graph LR
   crate__crypto__ecdsa(["crypto::ecdsa"])
   crate__crypto__gcm(["crypto::gcm"])
   crate__crypto__hkdf(["crypto::hkdf"])
-  crate__crypto__hkdf__tests(["crypto::hkdf::tests"])
   crate__crypto__hmac(["crypto::hmac"])
   crate__crypto__pem(["crypto::pem"])
   crate__crypto__poly1305(["crypto::poly1305"])
@@ -982,7 +964,7 @@ graph LR
 
 ### `xtask`
 
-44 modules.
+41 modules.
 
 ```mermaid
 graph LR
@@ -1006,12 +988,10 @@ graph LR
   crate__json(["json"])
   crate__lanes(["lanes"])
   crate__laws(["laws"])
-  crate__laws__tests(["laws::tests"])
   crate__map(["map"])
   crate__matrix(["matrix"])
   crate__memory(["memory"])
   crate__mutate(["mutate"])
-  crate__pdf_digest(["pdf_digest"])
   crate__perf(["perf"])
   crate__predictions(["predictions"])
   crate__prepush(["prepush"])
@@ -1026,10 +1006,9 @@ graph LR
   crate__tables(["tables"])
   crate__test_measurements(["test_measurements"])
   crate__thread_sweep(["thread_sweep"])
+  crate__trust(["trust"])
   crate__verify(["verify"])
   crate__wiring(["wiring"])
-  crate__workflows(["workflows"])
-  crate__workflows__tests(["workflows::tests"])
 ```
 
 ## How sure each edge is
@@ -1038,8 +1017,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1465 |
-| INFERRED | 329 |
+| EXTRACTED | 1430 |
+| INFERRED | 324 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1062,8 +1041,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate` | `sigha-formats::crate::rtf` | INFERRED |
 | `burhan::crate` | `sigha-formats::crate::zip_write` | INFERRED |
 | `burhan::crate::bounds` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::counterexample` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::counterexample` | `sigha-base::crate::pixels` | INFERRED |
 | `burhan::crate::data` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::defs` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kernel` | `sigha-base::crate` | INFERRED |
@@ -1248,6 +1225,8 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-ipc::crate::json` | `sigha-base::crate` | INFERRED |
 | `sigha-ipc::crate::json` | `sigha-json::crate` | INFERRED |
 | `sigha-ipc::crate::stage` | `sigha-json::crate` | INFERRED |
+| `sigha-ipc::crate::tool` | `sigha-ipc::crate::json` | INFERRED |
+| `sigha-ipc::crate::tool` | `sigha-json::crate` | INFERRED |
 
 ## Modules with a glob import
 

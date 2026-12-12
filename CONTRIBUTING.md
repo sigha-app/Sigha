@@ -25,6 +25,7 @@ check names the command and the tree it ran on.
 | the trailers on the commits ahead of main | `cargo xtask git-identity --trailers` |
 | the edge list parses, and `MEMORY.md` matches it | `cargo xtask memory-graph --check` |
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
+| the trust counter: the five states of every function in the input surface, and the change in each cell since the pin in `gates/trust/matrix.tsv` | `cargo xtask trust --check` |
 
 ### Two commands, nine checks
 

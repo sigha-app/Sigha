@@ -1,0 +1,1132 @@
+//! `cargo xtask trust`: the trust counter, one matrix over the input surface.
+//!
+//! The owner's goal for this tree is that it grows while the variables shrink and
+//! the trust grows. That sentence needs a number with a direction, and the number
+//! is a matrix: one row per crate, five states, and the count of functions in
+//! each. A row of the matrix is where a crate stands; the change in each cell is
+//! where it is going. A matrix that does not move is not trust.
+//!
+//! The population is the input surface `cargo xtask claims` walks: every function
+//! in the crates that take bytes from outside, plus the root crate's format files.
+//! The unit is a function, and the five states are exclusive, so the five cells of
+//! a row add up to the row's function count. That is enforced twice: by
+//! construction, because every function in the surface is read once and decided by
+//! exactly one branch of `state_of`, and by a check on the pin's own rows, because
+//! a hand-edited row is the one place a hole can come from. There is no `other`
+//! column: a function the claims scan cannot classify stops the run. A site is
+//! decided by the first of these that holds:
+//!
+//! - `proven`: a named number with a proof. A row in `gates/contracts.tsv` whose
+//!   status is `proved`, or a `claim!` classed `proven: <theorem>` where a theorem
+//!   of that name is in the tree. The gate can see that the name exists and not
+//!   that the proof is about this claim; the matrix says `proven` and the review
+//!   is what checks the rest.
+//! - `measured`: a named number with a measurement. A `contracts.tsv` row whose
+//!   status is `described`, or a `claim!` classed `described: <file>#<row>` where
+//!   the row is in the tree and says it is not a proof.
+//! - `named`: somebody wrote something about it and it is not a number. A claim
+//!   classed `unknown:` with a reason a reader can check, a `no-claim:` reason of
+//!   the same kind, or a `contracts.tsv` row that is neither proved nor described
+//!   - a row that says no test reaches the site is a person having looked at it.
+//! - `unnamed`: no claim, no `no-claim:` reason, no contract row. This is the set
+//!   `CLAIM_PIN` counts, less the edge rows below, and it is the column that has to
+//!   reach zero.
+//! - `edge`: a site whose value cannot be a function of its arguments at all,
+//!   because it reads a file, the network, a clock, the operating system, the
+//!   graphics device, or the number of threads. A row in `gates/trust/edges.tsv`
+//!   says which and why, and the reason is the record a reviewer checks. An edge is
+//!   neither debt nor trust: it is a variable no amount of work removes, and it is
+//!   counted apart so it can neither flatter the other four nor be used to hide
+//!   debt. A row that names a site which is already `proven` or `measured` is
+//!   refused, because an edge row pays no debt and there is none there to pay.
+//!
+//! Two numbers go over the table, and they are different questions:
+//!
+//! - **unknown** = `named` + `unnamed`. The absolute count of functions that carry
+//!   no number, and the number that has to come down. It is the one a ratio cannot
+//!   flatter: a hundred trivial proofs do not move it.
+//!
+//!   An edge row moves a site out of that number without doing any work on it, and
+//!   that is the one way it can fall dishonestly. So the edge column is printed
+//!   beside it, the two deltas are read together, and the line says when the fall is
+//!   the edge rows: a site that moved from `unnamed` to `edge` is a classification,
+//!   not a repair, and the table is what keeps the two apart.
+//! - **proofs that replaced measurements** = `proven` / (`proven` + `measured`).
+//!   Of the sites that carry a number, how many carry a proof rather than a
+//!   measurement. It has to go up, and it is printed with its denominator, because
+//!   a ratio over a set of twelve is not a property of the tree. With an empty
+//!   denominator the line says there is nothing to divide: that is not 0% and not
+//!   100%, and printing either would be a claim about a set that does not exist.
+//!
+//! The pin is the matrix, not a number: `gates/trust/matrix.tsv` holds every cell,
+//! and `--check` refuses the movements that are regressions. A single pinned total
+//! would let one crate's growth hide behind another crate's repair, which is the
+//! swap the `CLAIM_PIN` comment already records as the price of a single count.
+//! `--write` re-pins the matrix and prints the change it recorded, so the next
+//! commit carries the new numbers and the movement is in the history rather than in
+//! a person's memory.
+//!
+//! The allowed movements, which `--check` enforces per crate:
+//!
+//! - `measured` to `proven` is the one the counter exists for: a measurement
+//!   replaced by a proof. It is allowed, and the cell rules below are written so it
+//!   is the only way `measured` may fall.
+//! - `proven` to `measured` is refused. A proof that became a measurement lost
+//!   something, and the repair is the proof rather than the pin.
+//! - `unnamed` to anything is allowed: a function that was silent and now carries a
+//!   claim, a reason, a contract row or an edge row has moved in the right
+//!   direction, whichever column it landed in.
+//! - `named` and `unnamed` may not rise, `proven` may not fall, and the set of sites
+//!   that carry a number (`proven` + `measured`) may not shrink. Those four rules
+//!   are the whole transition table: `proven` up or level, `measured` up or moved
+//!   into `proven`, debt down or level.
+//! - `edge` has no direction. Classifying a site as an edge is not progress and
+//!   un-classifying it is not regression; both are a change somebody writes down,
+//!   and a site that leaves the edge column lands in the debt columns, where the
+//!   debt rules apply to it.
+//!
+//! The pin stores cells and not sites, so the counter sees a cell move and not which
+//! function moved it: two functions swapping columns inside one crate are a cell that
+//! did not move. That is the same trade `CLAIM_PIN` records, and the per-crate rows
+//! narrow it to one crate rather than the whole tree.
+//!
+//! What the counter cannot check is the truth of an edge row: whether a value
+//! really depends on the disk is a reading of the code, and the counter only
+//! checks that the site exists, that the kind is one of the six, that the reason is
+//! a sentence, and that the site was in the debt columns. `--candidates` prints
+//! every function whose body carries a token from that list and which no row has
+//! classified yet, which is the queue that keeps the table honest: a site left out
+//! of it stays in the debt columns, so an unclassified edge overstates the debt and
+//! never understates it.
+//!
+//! ```text
+//! cargo xtask trust                 the matrix against the pin
+//! cargo xtask trust --check         the five directions, refused
+//! cargo xtask trust --write         record the matrix as the new pin
+//! cargo xtask trust --candidates    the functions a token reaches and no row covers
+//! cargo xtask trust --self-test     the five states, the transition table and the three
+//!                                   tables, on a site list and a tree forged for them
+//! ```
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use crate::claims::{self, Column, SurfaceSite};
+
+const MATRIX: &str = "gates/trust/matrix.tsv";
+const EDGES: &str = "gates/trust/edges.tsv";
+const CONTRACTS: &str = "gates/contracts.tsv";
+const USAGE: &str =
+    "usage: cargo xtask trust [--check | --write | --candidates] [--root DIR] | --self-test";
+
+/// The five states, in the order every row prints them.
+const STATES: [&str; 5] = ["proven", "measured", "named", "unnamed", "edge"];
+
+/// The outside things a site's value can depend on, and the closed list a row's
+/// kind has to come from. The definitions are written in the header of
+/// `gates/trust/edges.tsv`, where a person writing a row reads them; a word outside
+/// this list is a kind nobody defined, and it is refused rather than counted,
+/// because a vocabulary that grows by use is a vocabulary that stops meaning
+/// anything.
+const KINDS: [&str; 6] = ["file", "net", "time", "os", "gpu", "threads"];
+
+/// The tokens `--candidates` looks for. They are a work queue, not a
+/// classification: a token in a function that only prints a trace does not move the
+/// value the function returns, and that is a decision a person writes as a row or
+/// leaves as debt.
+const TOKENS: [&str; 10] = [
+    "std::fs::",
+    "File::open",
+    "SystemTime::now",
+    "Instant::now",
+    "std::thread::",
+    "thread::spawn",
+    "env::var",
+    "process::id",
+    "TcpStream",
+    "std::net::",
+];
+
+/// One row of the matrix.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Counts {
+    functions: usize,
+    proven: usize,
+    measured: usize,
+    named: usize,
+    unnamed: usize,
+    edge: usize,
+}
+
+impl Counts {
+    fn cells(&self) -> [usize; 5] {
+        [self.proven, self.measured, self.named, self.unnamed, self.edge]
+    }
+
+    fn total(&self) -> usize {
+        self.cells().iter().sum()
+    }
+
+    fn unknown(&self) -> usize {
+        self.named + self.unnamed
+    }
+
+    fn bump(&mut self, state: State) {
+        self.functions += 1;
+        match state {
+            State::Proven => self.proven += 1,
+            State::Measured => self.measured += 1,
+            State::Named => self.named += 1,
+            State::Unnamed => self.unnamed += 1,
+            State::Edge => self.edge += 1,
+        }
+    }
+}
+
+/// Which of the five a site is. The names are `STATES`, in order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    Proven,
+    Measured,
+    Named,
+    Unnamed,
+    Edge,
+}
+
+impl State {
+    fn name(self) -> &'static str {
+        match self {
+            State::Proven => STATES[0],
+            State::Measured => STATES[1],
+            State::Named => STATES[2],
+            State::Unnamed => STATES[3],
+            State::Edge => STATES[4],
+        }
+    }
+}
+
+/// An edge row: which outside thing, and the sentence that says how the value
+/// depends on it.
+struct Edge {
+    kind: String,
+    why: String,
+}
+
+/// What `gates/contracts.tsv` says about one function: the three answers a row can
+/// give, kept apart because they decide different columns.
+#[derive(Clone, Copy, Default)]
+struct Row {
+    proved: bool,
+    described: bool,
+    other: bool,
+}
+
+pub fn run(args: &[String]) -> i32 {
+    let mut check = false;
+    let mut write = false;
+    let mut candidates = false;
+    let mut forge = false;
+    let mut root = crate::repo_root().unwrap_or_else(|| PathBuf::from("."));
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--check" => check = true,
+            "--write" => write = true,
+            "--candidates" => candidates = true,
+            "--self-test" => forge = true,
+            "--root" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => root = PathBuf::from(v),
+                    None => {
+                        eprintln!("{USAGE}");
+                        return 2;
+                    }
+                }
+            }
+            other => {
+                eprintln!("trust: unknown argument `{other}`");
+                eprintln!("{USAGE}");
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if forge {
+        return self_test();
+    }
+    if [check, write, candidates].iter().filter(|on| **on).count() > 1 {
+        eprintln!("trust: --check, --write and --candidates are three different runs; one at a time");
+        eprintln!("{USAGE}");
+        return 2;
+    }
+    let sites = match claims::surface_sites(&root) {
+        Ok(sites) => sites,
+        Err(why) => {
+            eprintln!("trust: {why}");
+            return 2;
+        }
+    };
+    let edges = match read_edges(&root) {
+        Ok(edges) => edges,
+        Err(why) => {
+            eprintln!("{why}");
+            return 2;
+        }
+    };
+    if candidates {
+        return match print_candidates(&root, &sites, &edges) {
+            Ok(()) => 0,
+            Err(why) => {
+                eprintln!("trust: {why}");
+                2
+            }
+        };
+    }
+    let rows = match read_contracts(&root) {
+        Ok(rows) => rows,
+        Err(why) => {
+            eprintln!("{why}");
+            return 2;
+        }
+    };
+    let Tally { counts, covered } = match tally(&sites, &rows, &edges) {
+        Ok(pair) => pair,
+        Err(why) => {
+            eprintln!("{why}");
+            return 1;
+        }
+    };
+    let pin = match read_matrix(&root) {
+        Ok(pin) => pin,
+        Err(why) => {
+            eprintln!("{why}");
+            return 2;
+        }
+    };
+    print_matrix(&counts, &pin, &edges, &covered);
+    if write {
+        return match write_matrix(&root, &counts) {
+            Ok(()) => {
+                println!("trust: {} rows written, which are the pin from here", counts.len());
+                0
+            }
+            Err(why) => {
+                eprintln!("{why}");
+                2
+            }
+        };
+    }
+    if check {
+        let lines = verdict(&counts, &pin);
+        if lines.is_empty() {
+            println!("trust: every cell is where the pin says, or further in the right direction");
+            return 0;
+        }
+        for line in lines {
+            eprintln!("{line}");
+        }
+        return 1;
+    }
+    0
+}
+
+/// The matrix, and how many sites each edge row covered.
+///
+/// A row is keyed by `path::function`, and a file that defines one name twice - the
+/// four platform arms of one `fill`, a trait impl beside its inherent method - gives
+/// the row every one of them. That is counted and printed rather than refused,
+/// because refusing it would leave the platform arms of the random source in the
+/// debt column, and printing the count is what lets a reviewer check the row.
+fn tally(
+    sites: &[SurfaceSite],
+    rows: &BTreeMap<(String, String), Row>,
+    edges: &BTreeMap<(String, String), Edge>,
+) -> Result<Tally, String> {
+    let mut counts: BTreeMap<String, Counts> = BTreeMap::new();
+    let mut covered: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for site in sites {
+        let key = (site.file.clone(), site.name.clone());
+        let state = state_of(site, rows.get(&key), edges.get(&key))?;
+        if state == State::Edge {
+            *covered.entry(key).or_insert(0) += 1;
+        }
+        counts.entry(claims::group_of(&site.file)).or_default().bump(state);
+    }
+    // A row nothing matched is a record that stopped being true: the function it
+    // named was renamed, moved out of the surface or deleted. Refusing it is what
+    // stops the table from growing rows about code that is not there.
+    for (file, name) in edges.keys() {
+        if !covered.contains_key(&(file.clone(), name.clone())) {
+            return Err(format!(
+                "{EDGES} names `{file}::{name}` and no function of that name is in the surface; a \
+                 row that names nothing is a record that stopped being true"
+            ));
+        }
+    }
+    Ok(Tally { counts, covered })
+}
+
+/// The matrix and the sites each edge row covered.
+struct Tally {
+    counts: BTreeMap<String, Counts>,
+    covered: BTreeMap<(String, String), usize>,
+}
+
+/// Which of the five a site is, in the order the header states.
+fn state_of(site: &SurfaceSite, contract: Option<&Row>, edge: Option<&Edge>) -> Result<State, String> {
+    let decided = match site.column {
+        Column::Proven => State::Proven,
+        Column::Described => State::Measured,
+        Column::Unknown | Column::Marked => State::Named,
+        Column::NoReason | Column::Nothing => State::Unnamed,
+        Column::Refused => {
+            return Err(format!(
+                "trust: {}:{} {} carries a claim the tree does not hold up; a matrix over it would \
+                 be a count of something nobody can check, so `cargo xtask claims` has to pass first",
+                site.file, site.line, site.name
+            ));
+        }
+    };
+    let with_contract = match contract {
+        Some(row) if row.proved => State::Proven,
+        Some(row) if row.described => State::Measured,
+        // A row that says no test reaches the site, or that a number is not a
+        // bound, is a person having looked. It is not a number, so it lifts an
+        // unnamed site to named and leaves a named one where it is.
+        Some(row) if row.other && decided == State::Unnamed => State::Named,
+        _ => decided,
+    };
+    if let Some(edge) = edge {
+        if with_contract == State::Proven || with_contract == State::Measured {
+            return Err(format!(
+                "trust: {}::{} is {} and {EDGES} names it as an edge ({}); an edge row pays no \
+                 debt, so a site that already carries a number is not one - remove the row, or say \
+                 why the number is not a number",
+                site.file,
+                site.name,
+                with_contract.name(),
+                edge.kind
+            ));
+        }
+        return Ok(State::Edge);
+    }
+    Ok(with_contract)
+}
+
+/// The edge rows, with the kind and the reason each one states.
+fn read_edges(root: &Path) -> Result<BTreeMap<(String, String), Edge>, String> {
+    let path = root.join(EDGES);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out = BTreeMap::new();
+    for (i, line) in text.lines().enumerate() {
+        let at = i + 1;
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 3 {
+            return Err(format!(
+                "{EDGES}:{at}: a row is `site<TAB>kind<TAB>why` and this one has {} columns",
+                fields.len()
+            ));
+        }
+        let site = fields[0].trim();
+        let Some((file, name)) = site.rsplit_once("::") else {
+            return Err(format!("{EDGES}:{at}: `{site}` is not `path::function`"));
+        };
+        let kind = fields[1].trim();
+        if !KINDS.iter().any(|word| *word == kind) {
+            return Err(format!(
+                "{EDGES}:{at}: `{kind}` is not one of {}; a kind nobody defined is a word, not a \
+                 class",
+                KINDS.join(", ")
+            ));
+        }
+        let why = fields[2].trim();
+        if !claims::reason_is_specific(why) {
+            return Err(format!(
+                "{EDGES}:{at}: the reason states nothing a reader can check; say which outside \
+                 thing the value depends on and how it reaches the result"
+            ));
+        }
+        let key = (file.to_string(), name.to_string());
+        if out.contains_key(&key) {
+            return Err(format!(
+                "{EDGES}:{at}: `{site}` has a row already; a site has one record, and two rows for \
+                 one site is two answers"
+            ));
+        }
+        out.insert(key, Edge { kind: kind.to_string(), why: why.to_string() });
+    }
+    Ok(out)
+}
+
+/// What `gates/contracts.tsv` says about each function it names.
+fn read_contracts(root: &Path) -> Result<BTreeMap<(String, String), Row>, String> {
+    let path = root.join(CONTRACTS);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out: BTreeMap<(String, String), Row> = BTreeMap::new();
+    for line in text.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() < 7 {
+            continue;
+        }
+        let Some((file, name)) = fields[0].rsplit_once("::") else {
+            continue;
+        };
+        let row = out.entry((file.to_string(), name.to_string())).or_default();
+        match fields[6].trim() {
+            "proved" => row.proved = true,
+            "described" => row.described = true,
+            // `exception` says a number is not a bound at all, so it covers
+            // nothing: the function still has to say something of its own.
+            "exception" => {}
+            _ => row.other = true,
+        }
+    }
+    Ok(out)
+}
+
+/// The pin: every cell of every crate, as the last run recorded it.
+fn read_matrix(root: &Path) -> Result<BTreeMap<String, Counts>, String> {
+    let path = root.join(MATRIX);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out = BTreeMap::new();
+    for (i, line) in text.lines().enumerate() {
+        let at = i + 1;
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 7 {
+            return Err(format!(
+                "{MATRIX}:{at}: a row is `crate` and six counts, and this one has {} columns",
+                fields.len()
+            ));
+        }
+        let mut numbers = [0usize; 6];
+        for (slot, field) in numbers.iter_mut().zip(fields.iter().skip(1)) {
+            *slot = field.trim().parse::<usize>().map_err(|e| {
+                format!("{MATRIX}:{at}: `{field}` is not a count: {e}")
+            })?;
+        }
+        let counts = Counts {
+            functions: numbers[0],
+            proven: numbers[1],
+            measured: numbers[2],
+            named: numbers[3],
+            unnamed: numbers[4],
+            edge: numbers[5],
+        };
+        out.insert(fields[0].to_string(), counts);
+    }
+    Ok(out)
+}
+
+fn write_matrix(root: &Path, counts: &BTreeMap<String, Counts>) -> Result<(), String> {
+    let path = root.join(MATRIX);
+    let mut text = String::new();
+    text.push_str(
+        "# The trust counter's pin: every cell of the matrix, one row per crate.\n\
+         #\n\
+         # `cargo xtask trust --write` writes this file from the tree and `cargo xtask trust\n\
+         # --check` reads it. A cell that moved the wrong way is refused in both directions:\n\
+         # `proven` and `measured` may not fall - a proof or a measurement that stopped holding\n\
+         # is a regression - and `named` and `unnamed` may not rise, because those two are the\n\
+         # debt. `edge` has no direction: classifying a site as an edge is not progress and\n\
+         # un-classifying it is not regression, and both are a change somebody writes down.\n\
+         #\n\
+         # crate<TAB>functions<TAB>proven<TAB>measured<TAB>named<TAB>unnamed<TAB>edge\n\
+         #\n\
+         # The five counts of a row add up to its `functions`, and the counter refuses a tree\n\
+         # where they do not: a hole in the classification is a site in no column.\n\
+         #\n\
+         # A crate with no function in the input surface has no row. `cargo xtask claims`\n\
+         # prints the in-or-out decision for every workspace member.\n",
+    );
+    for (crate_name, c) in counts {
+        text.push_str(&format!(
+            "{crate_name}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            c.functions, c.proven, c.measured, c.named, c.unnamed, c.edge
+        ));
+    }
+    if let Some(parent) = path.parent()
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        return Err(format!("{}: {e}", parent.display()));
+    }
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The table, with each cell's change against the pin.
+fn print_matrix(
+    counts: &BTreeMap<String, Counts>,
+    pin: &BTreeMap<String, Counts>,
+    edges: &BTreeMap<(String, String), Edge>,
+    covered: &BTreeMap<(String, String), usize>,
+) {
+    let functions: usize = counts.values().map(|c| c.functions).sum();
+    println!(
+        "trust: the input surface: {functions} functions over {} crates, against {MATRIX}",
+        counts.len()
+    );
+    println!(
+        "trust: a cell is `now (change since the pin)`; `=` is no change, `new` is a crate the pin \
+         has no row for"
+    );
+    print!("trust: {:<18}", "crate");
+    for state in STATES {
+        print!("{state:>13}");
+    }
+    println!();
+    let mut total = Counts::default();
+    for (crate_name, now) in counts {
+        print!("trust: {crate_name:<18}");
+        let before = pin.get(crate_name);
+        for (i, cell) in now.cells().iter().enumerate() {
+            let change = match before {
+                Some(b) => delta(*cell, b.cells()[i]),
+                None => "new".to_string(),
+            };
+            print!("{:>13}", format!("{cell} ({change})"));
+        }
+        println!();
+        total.functions += now.functions;
+        total.proven += now.proven;
+        total.measured += now.measured;
+        total.named += now.named;
+        total.unnamed += now.unnamed;
+        total.edge += now.edge;
+    }
+    let pinned = pinned_total(pin);
+    print!("trust: {:<18}", "TOTAL");
+    for (i, cell) in total.cells().iter().enumerate() {
+        let change = if pin.is_empty() { "new".to_string() } else { delta(*cell, pinned.cells()[i]) };
+        print!("{:>13}", format!("{cell} ({change})"));
+    }
+    println!();
+    let unknown_change = if pin.is_empty() {
+        "new".to_string()
+    } else {
+        delta(total.unknown(), pinned.unknown())
+    };
+    let edge_rose = total.edge.saturating_sub(pinned.edge);
+    let unknown_fell_by = pinned.unknown().saturating_sub(total.unknown());
+    let note = if !pin.is_empty() && edge_rose > 0 && unknown_fell_by == edge_rose {
+        format!(
+            "; the fall is the edge column's rise of {edge_rose}, which is a classification and not \
+             work"
+        )
+    } else {
+        String::new()
+    };
+    println!(
+        "trust: unknown (named + unnamed): {} ({unknown_change}){note}; this is the number that has \
+         to reach zero",
+        total.unknown()
+    );
+    let with_a_number = total.proven + total.measured;
+    if with_a_number == 0 {
+        println!(
+            "trust: proofs that replaced measurements: nothing to divide - no function in the \
+             surface carries a number yet, so the ratio is neither 0% nor 100%"
+        );
+    } else {
+        println!(
+            "trust: proofs that replaced measurements: {} of {} ({}%); {} measured, and this is the \
+             ratio that has to rise",
+            total.proven,
+            with_a_number,
+            100 * total.proven / with_a_number,
+            total.measured
+        );
+    }
+    let mut by_kind: BTreeMap<&str, usize> = BTreeMap::new();
+    for edge in edges.values() {
+        *by_kind.entry(edge.kind.as_str()).or_insert(0) += 1;
+    }
+    let sites_covered: usize = covered.values().sum();
+    let kinds: Vec<String> = by_kind
+        .iter()
+        .map(|(kind, rows)| format!("{rows} {kind}"))
+        .collect();
+    println!(
+        "trust: {} edge rows cover {sites_covered} sites: {}",
+        edges.len(),
+        kinds.join(", ")
+    );
+    for ((file, name), times) in covered {
+        if *times > 1 {
+            let why = edges
+                .get(&(file.clone(), name.clone()))
+                .map(|e| e.why.as_str())
+                .unwrap_or("");
+            println!(
+                "trust: {file}::{name} is {times} sites and the row covers every one of them, \
+                 because the file defines that name {times} times; the row says: {why}"
+            );
+        }
+    }
+}
+
+fn pinned_total(pin: &BTreeMap<String, Counts>) -> Counts {
+    let mut total = Counts::default();
+    for c in pin.values() {
+        total.functions += c.functions;
+        total.proven += c.proven;
+        total.measured += c.measured;
+        total.named += c.named;
+        total.unnamed += c.unnamed;
+        total.edge += c.edge;
+    }
+    total
+}
+
+fn delta(now: usize, before: usize) -> String {
+    if now == before {
+        "=".to_string()
+    } else if now > before {
+        format!("+{}", now - before)
+    } else {
+        format!("-{}", before - now)
+    }
+}
+
+/// The five directions, refused in both of them.
+fn verdict(counts: &BTreeMap<String, Counts>, pin: &BTreeMap<String, Counts>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (crate_name, now) in counts {
+        let Some(before) = pin.get(crate_name) else {
+            out.push(format!(
+                "trust: {crate_name} has no row in {MATRIX}; a crate that arrived is a decision, so \
+                 run `cargo xtask trust --write` and put the row in the change that added it"
+            ));
+            continue;
+        };
+        if before.total() != before.functions {
+            out.push(format!(
+                "trust: the pin's row for {crate_name} has {} functions and five columns that add \
+                 up to {}; every function is in exactly one column, so a row that does not add up is \
+                 a hole, and a hole is refused rather than put in a column of its own",
+                before.functions,
+                before.total()
+            ));
+        }
+        if now.proven < before.proven {
+            out.push(format!(
+                "trust: {crate_name} proven fell from {} to {}; a proof that stopped holding is a \
+                 regression, and `proven` to `measured` is the one movement this counter refuses \
+                 outright - the repair is the proof, not the pin",
+                before.proven, now.proven
+            ));
+        }
+        // `measured` may fall only by becoming `proven`, which is the movement the
+        // counter exists to see. That is the same statement as this one: the set of
+        // sites that carry a number does not shrink.
+        let numbered_now = now.proven + now.measured;
+        let numbered_before = before.proven + before.measured;
+        if numbered_now < numbered_before {
+            out.push(format!(
+                "trust: {crate_name} has {numbered_now} sites with a number where the pin has \
+                 {numbered_before}; a measurement that stopped holding is a regression, and the one \
+                 way `measured` may fall is by rising into `proven`",
+            ));
+        }
+        if now.named > before.named {
+            out.push(format!(
+                "trust: {crate_name} named and not measured rose from {} to {}; that column is \
+                 debt, and a new site there says something and measures nothing",
+                before.named, now.named
+            ));
+        }
+        if now.unnamed > before.unnamed {
+            out.push(format!(
+                "trust: {crate_name} unnamed rose from {} to {}; every function in the surface owes \
+                 a `claim!`, a `no-claim:` reason, a contract row, or an edge row",
+                before.unnamed, now.unnamed
+            ));
+        }
+    }
+    for crate_name in pin.keys() {
+        if !counts.contains_key(crate_name) {
+            out.push(format!(
+                "trust: {crate_name} is in {MATRIX} and has no function in the surface any more; the \
+                 pin and the tree disagree, so run `cargo xtask trust --write`"
+            ));
+        }
+    }
+    out
+}
+
+/// Every function whose body carries one of the tokens and which no edge row
+/// covers. This is the work queue, not a verdict: a token in a function that only
+/// prints a trace does not move the value it returns.
+fn print_candidates(
+    root: &Path,
+    sites: &[SurfaceSite],
+    edges: &BTreeMap<(String, String), Edge>,
+) -> Result<(), String> {
+    let mut by_file: BTreeMap<&str, Vec<&SurfaceSite>> = BTreeMap::new();
+    for site in sites {
+        by_file.entry(site.file.as_str()).or_default().push(site);
+    }
+    let mut seen: BTreeMap<(&str, &str), (usize, &str)> = BTreeMap::new();
+    for (file, in_file) in &by_file {
+        let text = std::fs::read_to_string(root.join(*file)).map_err(|e| format!("{file}: {e}"))?;
+        for (i, line) in text.lines().enumerate() {
+            let Some(token) = TOKENS.iter().find(|t| line.contains(*t)).copied() else {
+                continue;
+            };
+            let at = i + 1;
+            let owner = in_file.iter().rev().find(|site| site.line <= at);
+            let Some(owner) = owner else { continue };
+            if edges.contains_key(&(owner.file.clone(), owner.name.clone())) {
+                continue;
+            }
+            seen.entry((owner.file.as_str(), owner.name.as_str()))
+                .or_insert((at, token));
+        }
+    }
+    for ((file, name), (at, token)) in &seen {
+        println!("trust:   {file}:{at} `{token}` {name}");
+    }
+    println!(
+        "trust: {} functions carry a token and no edge row; each one is a reading, and a row needs \
+         the kind and the sentence that says how the value depends on it",
+        seen.len()
+    );
+    Ok(())
+}
+
+// ------------------------------------------------------------- the self-test
+
+/// The file every forged site is in: a crate that is in the surface, so the crate
+/// name the tally groups by is the one a real tree would print.
+const FORGED_FILE: &str = "crates/sigha-formats/src/forged.rs";
+
+fn forged_key(name: &str) -> (String, String) {
+    (FORGED_FILE.to_string(), name.to_string())
+}
+
+fn forged_site(name: &str, column: Column) -> SurfaceSite {
+    SurfaceSite { file: FORGED_FILE.to_string(), name: name.to_string(), line: 1, column }
+}
+
+fn forged_file(root: &Path, rel: &str, text: &str) -> Result<(), String> {
+    let path = root.join(rel);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The five states, the transition table and the three tables, on a site list and a
+/// tree forged for them.
+///
+/// A counter that has never refused anything is a sentence. Every rule the header
+/// states is driven here by the input that must fail it: a site the scan refused, an
+/// edge row on a site that already carries a number, an edge row that names nothing,
+/// a kind nobody defined, a reason that says nothing, two rows for one site, a pin
+/// row that does not add up, and each of the five movements in both directions.
+///
+/// The site list is built here rather than read from a forged crate tree because the
+/// claim under test is this module's: that every site lands in exactly one of the
+/// five columns, and that the movement rules refuse the four regressions. What turns
+/// source text into a `Column` is `cargo xtask claims --self-test`, which forges the
+/// tree for that half.
+fn self_test() -> i32 {
+    let root = std::env::temp_dir().join(format!("xtask-trust-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let mut checks: Vec<(bool, String)> = Vec::new();
+    {
+        let mut check = |ok: bool, what: &str| checks.push((ok, what.to_string()));
+
+        // --- one site per state, and the four ways a site can be decided
+        let mut rows: BTreeMap<(String, String), Row> = BTreeMap::new();
+        rows.insert(forged_key("proved_by_row"), Row { proved: true, described: false, other: false });
+        rows.insert(forged_key("measured_by_row"), Row { described: true, ..Row::default() });
+        rows.insert(forged_key("named_by_row"), Row { other: true, ..Row::default() });
+        rows.insert(forged_key("exception_row"), Row::default());
+        let mut edges: BTreeMap<(String, String), Edge> = BTreeMap::new();
+        edges.insert(
+            forged_key("reads_a_file"),
+            Edge {
+                kind: "file".to_string(),
+                why: "the value it returns is the bytes at the path it opens".to_string(),
+            },
+        );
+        edges.insert(
+            forged_key("marked_and_an_edge"),
+            Edge {
+                kind: "time".to_string(),
+                why: "the value it returns is the clock reading it takes".to_string(),
+            },
+        );
+        let sites = vec![
+            forged_site("proved_by_claim", Column::Proven),
+            forged_site("measured_by_claim", Column::Described),
+            forged_site("named_by_claim", Column::Unknown),
+            forged_site("named_by_marker", Column::Marked),
+            forged_site("silent", Column::Nothing),
+            forged_site("empty_marker", Column::NoReason),
+            forged_site("proved_by_row", Column::Nothing),
+            forged_site("measured_by_row", Column::Nothing),
+            forged_site("named_by_row", Column::Nothing),
+            forged_site("exception_row", Column::Nothing),
+            forged_site("reads_a_file", Column::Nothing),
+            forged_site("marked_and_an_edge", Column::Marked),
+        ];
+        let refused = tally(&[forged_site("refused", Column::Refused)], &rows, &edges);
+        check(
+            refused.is_err(),
+            "a site the claims scan refused stops the counter instead of landing in a column",
+        );
+        check(
+            refused.as_ref().err().is_some_and(|why| why.contains("does not hold up")),
+            "and the refusal says the claim does not hold up rather than naming a column",
+        );
+        let forged = match tally(&sites, &rows, &edges) {
+            Ok(tally) => tally,
+            Err(why) => {
+                eprintln!("trust --self-test: the forged site list did not tally: {why}");
+                return 1;
+            }
+        };
+        let c = forged.counts.get("crates/sigha-formats").copied().unwrap_or_default();
+        check(c.functions == 12, "the forged list has twelve functions in one crate");
+        check(
+            c.total() == c.functions,
+            "and the five columns add up to the function count, which is totality",
+        );
+        check(
+            c.proven == 2 && c.measured == 2 && c.named == 3 && c.unnamed == 3 && c.edge == 2,
+            "each state has the sites forged for it: two proven, two measured, three named, three unnamed, two edge",
+        );
+        check(
+            forged.covered.len() == 2 && forged.covered.values().all(|n| *n == 1),
+            "and the two edge rows cover one site each, so no site is counted in two columns",
+        );
+        check(
+            c.unnamed == 3,
+            "an `exception` row covers nothing, an empty marker is silence, and a bare function is unnamed",
+        );
+
+        // --- an edge row pays no debt
+        let no_edges: BTreeMap<(String, String), Edge> = BTreeMap::new();
+        let paid = tally(&[forged_site("proved_by_claim", Column::Proven)], &rows, &no_edges);
+        let mut carried: BTreeMap<(String, String), Edge> = BTreeMap::new();
+        carried.insert(
+            forged_key("proved_by_claim"),
+            Edge { kind: "file".to_string(), why: "the value it returns is a file".to_string() },
+        );
+        let refused_edge = tally(&[forged_site("proved_by_claim", Column::Proven)], &rows, &carried);
+        check(paid.is_ok(), "a proven site with no edge row is a proven site");
+        check(
+            refused_edge
+                .as_ref()
+                .err()
+                .is_some_and(|why| why.contains("pays no debt")),
+            "an edge row on a proven site is refused, because there is no debt there to pay",
+        );
+        // --- a row nothing matched is a record that stopped being true
+        let dead = tally(&[forged_site("silent", Column::Nothing)], &rows, &edges);
+        check(
+            dead.as_ref().err().is_some_and(|why| why.contains("names nothing")),
+            "an edge row that names no function in the surface is refused",
+        );
+
+        // --- the edge table: kinds, reasons, and one record per site
+        let good = format!("{FORGED_FILE}::reads_a_file\tfile\tthe value it returns is the bytes at the path\n");
+        if let Err(why) = forged_file(&root, EDGES, &good) {
+            eprintln!("trust --self-test: {why}");
+            return 1;
+        }
+        let read = read_edges(&root);
+        check(
+            read.as_ref().is_ok_and(|table| table.len() == 1),
+            "a row with a kind from the list and a sentence for a reason reads",
+        );
+        check(
+            read.as_ref()
+                .ok()
+                .and_then(|table| table.get(&forged_key("reads_a_file")))
+                .is_some_and(|edge| edge.kind == "file" && !edge.why.is_empty()),
+            "and the kind and the reason are what the row says",
+        );
+        let bad_kind = format!("{FORGED_FILE}::reads_a_file\tdisk\tthe value it returns is the bytes at the path\n");
+        let bad_reason = format!("{FORGED_FILE}::reads_a_file\tfile\ttodo\n");
+        let twice = format!(
+            "{FORGED_FILE}::reads_a_file\tfile\tthe value it returns is the bytes at the path\n\
+             {FORGED_FILE}::reads_a_file\tnet\tthe value it returns is what came back\n"
+        );
+        let no_name = "src/nowhere.rs\tfile\tthe value it returns is the bytes at the path\n".to_string();
+        for (text, what, needle) in [
+            (bad_kind, "a kind nobody defined is refused", "not one of"),
+            (bad_reason, "a reason that says nothing is refused", "states nothing"),
+            (twice, "two rows for one site are refused", "has a row already"),
+            (no_name, "a row that is not `path::function` is refused", "is not `path::function`"),
+        ] {
+            if let Err(why) = forged_file(&root, EDGES, &text) {
+                eprintln!("trust --self-test: {why}");
+                return 1;
+            }
+            let read_back = read_edges(&root);
+            check(
+                read_back.as_ref().err().is_some_and(|why| why.contains(needle)),
+                what,
+            );
+        }
+
+        // --- the contract table: three answers, and the exception covers nothing
+        let contracts = format!(
+            "{FORGED_FILE}::proved_by_row\t8\t255\tw <= 255\tbounds::cast_fits\tif n > 255 {{\tproved\t\t-\n\
+             {FORGED_FILE}::measured_by_row\t8\t255\tw <= 255\tmeasured\tif n > 255 {{\tdescribed\tthe relation is measured\t-\n\
+             {FORGED_FILE}::named_by_row\t8\t255\tw <= 255\tmeasured\tif n > 255 {{\tuntestable\tno test reaches it\t-\n\
+             {FORGED_FILE}::exception_row\t\t\t\t\tif n > 255 {{\texception\tnot a bound\t-\n"
+        );
+        if let Err(why) = forged_file(&root, CONTRACTS, &contracts) {
+            eprintln!("trust --self-test: {why}");
+            return 1;
+        }
+        let table = read_contracts(&root).unwrap_or_default();
+        check(
+            table.get(&forged_key("proved_by_row")).is_some_and(|row| row.proved && !row.described),
+            "a `proved` row is proved and not described",
+        );
+        check(
+            table.get(&forged_key("measured_by_row")).is_some_and(|row| row.described && !row.proved),
+            "a `described` row is measured and not proved",
+        );
+        check(
+            table.get(&forged_key("named_by_row")).is_some_and(|row| row.other),
+            "a row that says no test reaches the site is a person having looked, and it is neither number",
+        );
+        check(
+            table.get(&forged_key("exception_row")).is_some_and(|row| !row.proved && !row.described && !row.other),
+            "an `exception` row covers nothing, so the function still has to say something of its own",
+        );
+
+        // --- the pin: written from the matrix, read back, and the same matrix
+        let mut matrix: BTreeMap<String, Counts> = BTreeMap::new();
+        matrix.insert(
+            "crates/sigha-formats".to_string(),
+            Counts { functions: 12, proven: 2, measured: 2, named: 3, unnamed: 3, edge: 2 },
+        );
+        if let Err(why) = write_matrix(&root, &matrix) {
+            eprintln!("trust --self-test: {why}");
+            return 1;
+        }
+        check(
+            read_matrix(&root).is_ok_and(|back| back == matrix),
+            "the matrix written from the tally reads back as the same matrix",
+        );
+        check(
+            verdict(&matrix, &matrix).is_empty(),
+            "a tree that did not move passes its own pin",
+        );
+        let short = "crates/sigha-formats\t12\t2\t2\t3\t3\n";
+        if let Err(why) = forged_file(&root, MATRIX, &short) {
+            eprintln!("trust --self-test: {why}");
+            return 1;
+        }
+        check(
+            read_matrix(&root).is_err(),
+            "a pin row with five counts instead of six is refused rather than read short",
+        );
+        let mut lopsided = BTreeMap::new();
+        lopsided.insert(
+            "crates/sigha-formats".to_string(),
+            Counts { functions: 12, proven: 2, measured: 2, named: 3, unnamed: 2, edge: 2 },
+        );
+        check(
+            verdict(&matrix, &lopsided)
+                .iter()
+                .any(|line| line.contains("add") && line.contains("up")),
+            "a pin row whose columns do not add up is refused, because a hole is not a column",
+        );
+
+        // --- the transition table, in both directions
+        let base = Counts { functions: 100, proven: 10, measured: 10, named: 10, unnamed: 70, edge: 0 };
+        let moved = |proven: usize, measured: usize, named: usize, unnamed: usize, edge: usize| {
+            let mut one = BTreeMap::new();
+            one.insert(
+                "crates/sigha-formats".to_string(),
+                Counts { functions: 100, proven, measured, named, unnamed, edge },
+            );
+            let mut pin = BTreeMap::new();
+            pin.insert("crates/sigha-formats".to_string(), base);
+            verdict(&one, &pin)
+        };
+        check(
+            moved(11, 9, 10, 70, 0).is_empty(),
+            "a measurement that became a proof is allowed: measured falls and proven rises",
+        );
+        check(
+            moved(9, 11, 10, 70, 0)
+                .iter()
+                .any(|line| line.contains("proven fell")),
+            "a proof that became a measurement is refused",
+        );
+        check(
+            moved(10, 9, 10, 71, 0)
+                .iter()
+                .any(|line| line.contains("stopped holding")),
+            "a measurement that stopped holding is refused",
+        );
+        check(
+            moved(10, 10, 11, 69, 0)
+                .iter()
+                .any(|line| line.contains("named and not measured rose")),
+            "a site that says something and measures nothing is a rise in the named column, and refused",
+        );
+        check(
+            moved(10, 10, 10, 71, 0)
+                .iter()
+                .any(|line| line.contains("unnamed rose")),
+            "an unnamed site that arrived is refused",
+        );
+        check(
+            moved(10, 10, 10, 63, 7).is_empty(),
+            "seven sites classified as edges are allowed, and they leave the debt columns",
+        );
+        check(
+            moved(10, 10, 10, 70, 0).is_empty(),
+            "a tree that did not move is allowed",
+        );
+        let mut missing = BTreeMap::new();
+        missing.insert("crates/sigha-text".to_string(), base);
+        check(
+            moved(10, 10, 10, 70, 0).is_empty()
+                && verdict(&matrix, &missing)
+                    .iter()
+                    .any(|line| line.contains("no row in")),
+            "a crate the pin does not have a row for is refused",
+        );
+        check(
+            verdict(&missing, &matrix)
+                .iter()
+                .any(|line| line.contains("no function in the surface any more")),
+            "a pin row the tree no longer has is refused",
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    let failed: Vec<&(bool, String)> = checks.iter().filter(|(ok, _)| !ok).collect();
+    if failed.is_empty() {
+        println!(
+            "trust --self-test: {} checks, 0 failed; the five states, totality, the four \
+             regressions, the edge table's kinds and reasons, and the pin's own rows refuse what \
+             they should",
+            checks.len()
+        );
+        return 0;
+    }
+    for (_, what) in failed {
+        eprintln!("trust --self-test: FAILED: {what}");
+    }
+    eprintln!("trust --self-test: {} checks, {} failed", checks.len(), checks.len() - checks.iter().filter(|(ok, _)| *ok).count());
+    1
+}
