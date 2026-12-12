@@ -43,11 +43,14 @@ pub struct Rule {
     pub needs_env: bool,
 }
 
-/// The 45 rules of the kernel, by the names `kernel.rs` gives them.
+/// The kernel's rules, by the names `kernel.rs` gives them.
 ///
-/// This is the coverage claim as a table: `RULES.len()` is 45, every name in it is
-/// a `pub fn` in `kernel.rs`, and `apply` has an arm for each. The test at the
-/// bottom applies every one of them and fails if any arm is missing.
+/// This is the coverage claim as a table: every name in it is a `pub fn` in
+/// `kernel.rs`, `apply` has an arm for each, and every rule the kernel exports is
+/// in it. The count is never written down here; the tests compare this table with
+/// the kernel's own lists in both directions, so a rule added to the kernel and
+/// missing from this table fails, and so does a name in this table that the kernel
+/// does not export.
 pub const RULES: &[Rule] = &[
     Rule { name: "assume", args: 1, premises: 0, needs_env: false },
     Rule { name: "refl", args: 1, premises: 0, needs_env: false },
@@ -290,6 +293,11 @@ pub fn apply_with(
 /// The one version line an artifact starts with.
 pub const VERSION: &str = "burhan-artifact 1";
 
+/// The sections the parser reads, in the spelling it accepts. The spec in
+/// `docs/burhan-artifact.md` carries the same list between two markers and a test
+/// compares the two as sets, so a section added to one and not the other fails.
+pub const SECTIONS: &[&str] = &["env", "inductive", "ctor", "assume", "step", "theorem"];
+
 /// What a checked artifact says: how many steps, how many assumptions it declared,
 /// and the proposition it proved.
 #[derive(Debug, Clone, PartialEq)]
@@ -430,7 +438,7 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
 /// Nine things are refused, and each of them has a test that breaks it:
 ///
 /// 1. a header that is not the version line;
-/// 2. a rule name that is not one of the 45;
+/// 2. a rule name the kernel does not have;
 /// 3. the wrong number of arguments or premises for the rule;
 /// 4. a conclusion the kernel did not produce;
 /// 5. a premise that names no earlier step (missing, forward, or itself);
@@ -784,7 +792,8 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 }
             }
             other => failures.push(format!(
-                "line {line}: `{other}` is not `assume`, `step` or `theorem`"
+                "line {line}: `{other}` is not one of the sections: {}",
+                SECTIONS.join(", ")
             )),
         }
     }
@@ -1189,7 +1198,7 @@ theorem\ts2\t(= (var a) (var a))\n";
         );
     }
 
-    /// 2. A rule name that is not one of the 45.
+    /// 2. A rule name the kernel does not have.
     #[test]
     fn an_unknown_rule_is_refused() {
         let text = ONE_STEP.replace("\trefl\t", "\tnot_a_rule\t");
@@ -1471,6 +1480,156 @@ theorem\ts1\t(= (sym true) (sym true))\n";
                 .iter()
                 .any(|f| f.contains("constructor `true`") || f.contains("the kernel refused")),
             "the refusal is about the missing declaration: {failures:?}"
+        );
+    }
+
+    /// A line that names no section is refused, and the refusal lists the sections
+    /// the parser reads instead of naming three of them by hand.
+    #[test]
+    fn an_unknown_section_is_refused() {
+        let text = format!("{VERSION}\nwitness\ts1\t(= (var a) (var a))\n");
+        let failures = check(&text).expect_err("an unknown section is refused");
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.contains("`witness` is not one of the sections")),
+            "the refusal names the line: {failures:?}"
+        );
+        for section in SECTIONS {
+            assert!(
+                failures.iter().any(|f| f.contains(section)),
+                "the refusal lists `{section}`"
+            );
+        }
+    }
+
+    /// The spec and the parser are held together: the sections this file reads and
+    /// the sections `docs/burhan-artifact.md` lists are the same set, both ways.
+    /// A section the parser reads and the spec does not mention fails here, and so
+    /// does a section the spec promises that the parser does not read.
+    #[test]
+    fn the_spec_and_the_parser_list_the_same_sections() {
+        let spec = include_str!("../docs/burhan-artifact.md");
+        let (begin, end) = ("<!-- sections:begin -->", "<!-- sections:end -->");
+        let start = spec
+            .find(begin)
+            .expect("the spec has the section list, between its markers")
+            + begin.len();
+        let stop = spec[start..]
+            .find(end)
+            .expect("and the list is closed")
+            + start;
+        let listed: Vec<&str> = spec[start..stop]
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        assert!(
+            !listed.is_empty(),
+            "a spec whose section list is empty would agree with a parser that reads nothing"
+        );
+        let mut from_spec = listed.clone();
+        from_spec.sort_unstable();
+        let mut from_parser = SECTIONS.to_vec();
+        from_parser.sort_unstable();
+        assert_eq!(
+            from_spec, from_parser,
+            "the spec lists {listed:?} and the parser reads {SECTIONS:?}"
+        );
+        assert!(
+            spec.contains(VERSION),
+            "the spec states the version line the parser demands"
+        );
+        for section in SECTIONS {
+            assert!(
+                spec.contains(&format!("`{section}`")),
+                "the spec has a section for `{section}`"
+            );
+        }
+    }
+
+    /// A real derivation that uses `induction_on`, so the rule has a caller and
+    /// is not only reachable from a hand-written artifact.
+    ///
+    /// The type is a declared `List`, `length` is a function in the environment,
+    /// and the proposition is `length xs = length xs` at the induction variable:
+    /// the `nil` case is closed by `convert`, which unfolds `length nil` to `0` on
+    /// both sides, and the `cons` case is closed by `convert` too, with the
+    /// induction hypothesis carried through a conjunction so the rule sees it.
+    #[test]
+    fn a_real_induction_uses_the_rule_and_convert() {
+        use crate::data::{Case, Ctor, Env, Fn, Signature, Ty};
+
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "List".into(),
+            params: vec!["A".into()],
+            ctors: vec![
+                Ctor { name: "nil".into(), args: vec![] },
+                Ctor {
+                    name: "cons".into(),
+                    args: vec![Ty::Param("A".into()), Ty::SelfType],
+                },
+            ],
+        })
+        .expect("the list declares");
+        env.define(Fn {
+            name: "length".into(),
+            params: vec![],
+            ind: "List".into(),
+            cases: vec![
+                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case {
+                    ctor: "cons".into(),
+                    binders: vec!["a".into(), "xs".into()],
+                    body: Expr::Succ(Box::new(Expr::Sym(
+                        "length".to_string(),
+                        vec![Expr::var("xs")],
+                    ))),
+                },
+            ],
+        })
+        .expect("length defines");
+
+        let length = |e: Expr| Expr::Sym("length".to_string(), vec![e]);
+        let var = "xs";
+        let motive = Prop::Eq(length(Expr::var(var)), length(Expr::var(var)));
+
+        // `nil`: both sides unfold to 0, which is what `convert` certifies.
+        let nil_at = length(Expr::Sym("nil".into(), vec![]));
+        let nil_case = kernel::convert(&env, &nil_at, &nil_at)
+            .expect("the nil case is closed by computation");
+
+        // `cons a xs`: the case, plus the hypothesis the rule requires it to
+        // carry for the recursive argument.
+        let at_cons = length(Expr::Sym(
+            "cons".to_string(),
+            vec![Expr::var("a"), Expr::var(var)],
+        ));
+        let cons_case = {
+            let case = kernel::convert(&env, &at_cons, &at_cons).expect("the cons case computes");
+            let ih = kernel::assume(motive.clone()).expect("the hypothesis is assumed");
+            kernel::and_elim_right(&kernel::and_intro(&ih, &case).expect("both are carried"))
+                .expect("the case is kept and the hypothesis with it")
+        };
+
+        let proved = kernel::induction_on(
+            &env,
+            "List",
+            var,
+            &motive,
+            &[(&[], &nil_case), (&["a", var], &cons_case)],
+        )
+        .expect("the induction goes through");
+
+        assert_eq!(
+            *proved.concl(),
+            Prop::All(var.to_string(), Box::new(motive)),
+            "the rule closes the induction and discharges the case hypotheses"
+        );
+        assert!(
+            proved.hyps().is_empty(),
+            "and what it returns rests on nothing"
         );
     }
 
