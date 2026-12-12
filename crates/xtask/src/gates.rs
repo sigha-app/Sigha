@@ -352,7 +352,13 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// Measured on `3cbe2ef`: `sigha-inflate` and `sigha-kinds` left the workspace in
 /// #281, and their functions left the surface with them - 4727 on the tree the
 /// patch was written on, 4682 here. The number is the count this tree prints.
-pub(crate) const CLAIM_PIN: usize = 4611;
+/// This count now also takes a contract row out of the silent set: a function
+/// whose guard a row in `gates/contracts.tsv` names, and burhan proves the bound
+/// for, is a function somebody has said something about. On this tree 20 rows
+/// name 5 surface functions, so the count fell from 4611 to 4606 without a new
+/// claim being written - which is the honest reading, and the summary prints the
+/// four numbers apart so nobody has to guess which one moved.
+pub(crate) const CLAIM_PIN: usize = 4606;
 
 /// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
 /// together with the packages that stream reported compiling. The second list is

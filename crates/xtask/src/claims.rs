@@ -36,7 +36,9 @@
 //!   empty reason, the bare `no-claim:` and a list of placeholders are refused
 //!   as no marker at all.
 //!
-//! A function with neither fails, and the failure names it by file and line. A
+//! A function with none of the three fails, and the failure names it by file and
+//! line: a `claim!`, a `no-claim:` reason, or a row in `gates/contracts.tsv` that
+//! names the function and a bound burhan proves. A
 //! function carrying a marker whose reason is a placeholder fails too, because
 //! a marker that states nothing is the silent function with extra words.
 //!
@@ -67,7 +69,13 @@
 //! and would still have to guess, and the guess is the thing the marker exists
 //! to replace with a sentence somebody wrote.
 //!
-//! The count of functions with neither is pinned in `crates/xtask/src/gates.rs`
+//! Recorded, not built: a `no-claim:` reason is free text today, so a pin can be
+//! driven down by writing words that state nothing. The next piece of work makes
+//! every reason name a class from a closed list - the way `gates/laws/limits-classes.txt`
+//! does for a limit - so a reason is a thing a reader can check and not a
+//! sentence that lowers a number.
+//!
+//! The count of functions with none of the three is pinned in `crates/xtask/src/gates.rs`
 //! as `CLAIM_PIN`, measured on the commit that wrote it, and it may only go
 //! down: a count above the pin is a function that arrived silent, and a count
 //! below it is a pin nobody lowered, which is a ceiling rather than a ratchet.
@@ -247,6 +255,12 @@ struct Report {
     /// the tree does not have. Every one of these is a refusal.
     misclassified: Vec<(Site, String)>,
     marked: usize,
+    /// The contract rows in `gates/contracts.tsv`, counted by row: a site with
+    /// two rows for one bound is two rows and one contract, and the summary says
+    /// how many rows the table holds.
+    contract_rows: usize,
+    /// The surface functions a contract row names, counted by function.
+    contract_functions: usize,
     silent: Vec<Site>,
     /// Markers that state nothing: counted as silent, and named apart so the
     /// failure can say which mistake it is.
@@ -334,7 +348,7 @@ fn verdict(report: &Report, pin: usize) -> Result<(), Vec<String>> {
     let count = report.silent.len();
     if count > pin {
         out.push(format!(
-            "claims: {count} functions in the input surface have neither a claim nor a `no-claim:` reason, against a pin of {pin}; the count may only go down, so this one has to say which it is"
+            "claims: {count} functions in the input surface have no claim, no `no-claim:` reason and no contract row, against a pin of {pin}; the count may only go down, so this one has to say which it is"
         ));
         for site in report.silent.iter().take(40) {
             out.push(format!("claims:   {}:{} {}", site.file, site.line, site.name));
@@ -348,10 +362,48 @@ fn verdict(report: &Report, pin: usize) -> Result<(), Vec<String>> {
         );
     } else if count < pin {
         out.push(format!(
-            "claims: {count} functions with neither, against a pin of {pin}; the pin is stale, lower CLAIM_PIN in crates/xtask/src/gates.rs to {count}"
+            "claims: {count} functions silent, against a pin of {pin}; the pin is stale, lower CLAIM_PIN in crates/xtask/src/gates.rs to {count}"
         ));
     }
     if out.is_empty() { Ok(()) } else { Err(out) }
+}
+
+/// The contract rows in `gates/contracts.tsv` and the functions they name.
+///
+/// A row says a guard in a named function carries a bound, and burhan proves the
+/// bound fits the field the guard feeds. That is somebody having looked at the
+/// function and written down what one of its guards rests on, so the function is
+/// not one of the ones nobody has said anything about - and the pin counts what
+/// nobody has said anything about, not what nobody has proved.
+///
+/// A row whose status is `exception` says a number is not a bound, and it covers
+/// nothing: the function still needs a claim or a reason of its own.
+fn contract_rows(root: &Path) -> (usize, BTreeSet<(String, String)>) {
+    let text = match std::fs::read_to_string(root.join("gates/contracts.tsv")) {
+        Ok(text) => text,
+        Err(_) => return (0, BTreeSet::new()),
+    };
+    let mut rows = 0;
+    let mut covered = BTreeSet::new();
+    for line in text.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() < 7 {
+            continue;
+        }
+        if fields[6] != "proved" && fields[6] != "untestable" {
+            continue;
+        }
+        let (file, function) = match fields[0].rsplit_once("::") {
+            Some(pair) => pair,
+            None => continue,
+        };
+        rows += 1;
+        covered.insert((file.to_string(), function.to_string()));
+    }
+    (rows, covered)
 }
 
 fn print_report(report: &Report, pin: usize) {
@@ -363,12 +415,16 @@ fn print_report(report: &Report, pin: usize) {
         println!("claims: {group:<24} {files:>4} files {functions:>6} functions");
     }
     println!(
-        "claims: {} files, {} functions in the surface: {} with a claim, {} with a no-claim reason, {} with neither; the pin is {pin}",
+        "claims: {} files, {} functions in the surface: silent: {}  claim: {}  no-claim: {}  contract: {}",
         report.files,
         report.functions,
+        report.silent.len(),
         report.claimed,
         report.marked,
-        report.silent.len()
+        report.contract_rows
+    );
+    println!(
+        "claims: the pin is {pin}, and it counts the silent ones: no claim, no `no-claim:` reason, no contract row"
     );
     // The three classes, counted on every run including the zeroes: a claim that
     // is described rather than proved is the number the owner asked to watch.
@@ -402,7 +458,9 @@ impl Refusal {
 fn survey(root: &Path) -> Result<Report, Refusal> {
     let rows = crate_rows(root)?;
     let files = surface(root, &rows)?;
+    let (contract_rows, covered_by_contract) = contract_rows(root);
     let mut report = Report {
+        contract_rows,
         members: rows.len(),
         whole: rows.iter().filter(|(_, c, _)| *c == Surface::Whole).count(),
         by_name: rows.iter().filter(|(_, c, _)| *c == Surface::ByName).count(),
@@ -415,6 +473,7 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
         unknown: 0,
         misclassified: Vec::new(),
         marked: 0,
+        contract_functions: 0,
         silent: Vec::new(),
         no_reason: Vec::new(),
         per_group: BTreeMap::new(),
@@ -492,7 +551,15 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
                 Says::Nothing => {}
             }
             if matches!(says, Says::Nothing | Says::NoReason) {
-                report.silent.push(site);
+                let covered = says == Says::Nothing
+                    && covered_by_contract.iter().any(|(file, function)| {
+                        site.file.ends_with(file.as_str()) && &site.name == function
+                    });
+                if covered {
+                    report.contract_functions += 1;
+                } else {
+                    report.silent.push(site);
+                }
             }
         }
     }
@@ -1307,7 +1374,9 @@ fn self_test() -> i32 {
         }
     };
     let mut failures: Vec<String> = Vec::new();
+    let mut checks = 0usize;
     let mut check = |what: &str, got: bool| {
+        checks += 1;
         if !got {
             failures.push(what.to_string());
         }
@@ -1329,6 +1398,33 @@ fn self_test() -> i32 {
         "the silent ones are the two unmarked functions and the two vague markers",
         silent_names == vec!["length", "vague", "empty", "read_page"],
     );
+    // A contract row says a guard in a function carries a proved bound, so that
+    // function is not one nobody has said anything about. An exception row says a
+    // number is not a bound, and it covers nothing.
+    let table = "crates/sigha-formats/src/reader.rs::length\t8\t255\tw <= 255\tbounds::cast_fits\tif n > 255 {\tproved\t\n\
+                 crates/sigha-formats/src/reader.rs::vague\t8\t255\t\t\tif n > 255 {\texception\tnot a bound\n";
+    if let Err(e) = std::fs::write(root.join("gates/contracts.tsv"), table) {
+        eprintln!("claims --self-test: could not write the contracts table: {e}");
+        return 1;
+    }
+    let covered = match survey(&root) {
+        Ok(report) => report,
+        Err(_) => {
+            eprintln!("claims --self-test: the forged tree with a contracts table did not survey");
+            return 1;
+        }
+    };
+    check("a contract row takes a function out of the silent set", covered.silent.len() == 3);
+    check("the row is counted, and only the proved one", covered.contract_rows == 1);
+    check("the row covers the one function it names", covered.contract_functions == 1);
+    let covered_names: Vec<&str> = covered.silent.iter().map(|s| s.name.as_str()).collect();
+    check(
+        "the function a proved row names is not silent, and the exception's function still is",
+        covered_names == vec!["vague", "empty", "read_page"],
+    );
+    // The table is the tree's, so it goes again: the checks after this one survey
+    // the same forged tree and would otherwise be reading a tree this check made.
+    let _ = std::fs::remove_file(root.join("gates/contracts.tsv"));
     check(
         "the window, the test module, the tests/ file and the CLI are not counted",
         !report
@@ -1407,7 +1503,7 @@ fn self_test() -> i32 {
     let _ = std::fs::remove_dir_all(&root);
     if failures.is_empty() {
         println!(
-            "claims --self-test: 21 checks, 0 failed; the four verdicts, both pin directions, both directions of the crate list and the three classes refuse what they should"
+            "claims --self-test: {checks} checks, 0 failed; the four verdicts, both pin directions, both directions of the crate list, the three classes and the contract rows refuse what they should"
         );
         0
     } else {
