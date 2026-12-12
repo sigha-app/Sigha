@@ -1503,6 +1503,199 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         }
     }
 
+    /// An induction whose `cons` case cannot be reached without the hypothesis.
+    ///
+    /// `length xs = length xs` does not test the rule: reflexivity closes both
+    /// cases, so a rule that dropped or reversed the hypothesis would still pass.
+    /// Here the type carries `snoc` - the list with `nil` appended on the right -
+    /// and the theorem is `length (snoc xs) = length xs`. In the `cons` case the
+    /// two sides compute to `succ (length (snoc xs))` and `succ (length xs)`, which
+    /// are not equal by computation: the only way from one to the other is
+    /// `succ_congr` applied to the hypothesis. Removing the hypothesis does not
+    /// leave a weaker proof, it leaves no step at all, and a case that assumes its
+    /// own conclusion instead of the hypothesis is refused by the rule.
+    #[test]
+    fn an_induction_whose_case_needs_the_hypothesis() {
+        use crate::data::{Case, Ctor, Env, Fn, Signature, Ty};
+
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "List".into(),
+            params: vec!["A".into()],
+            ctors: vec![
+                Ctor { name: "nil".into(), args: vec![] },
+                Ctor {
+                    name: "cons".into(),
+                    args: vec![Ty::Param("A".into()), Ty::SelfType],
+                },
+            ],
+        })
+        .expect("the list declares");
+        let cons = |a: Expr, xs: Expr| Expr::Sym("cons".to_string(), vec![a, xs]);
+        let nil = || Expr::Sym("nil".into(), vec![]);
+        env.define(Fn {
+            name: "snoc".into(),
+            params: vec![],
+            ind: "List".into(),
+            cases: vec![
+                Case { ctor: "nil".into(), binders: vec![], body: nil() },
+                Case {
+                    ctor: "cons".into(),
+                    binders: vec!["a".into(), "xs".into()],
+                    body: cons(
+                        Expr::var("a"),
+                        Expr::Sym("snoc".to_string(), vec![Expr::var("xs")]),
+                    ),
+                },
+            ],
+        })
+        .expect("snoc defines");
+        env.define(Fn {
+            name: "length".into(),
+            params: vec![],
+            ind: "List".into(),
+            cases: vec![
+                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case {
+                    ctor: "cons".into(),
+                    binders: vec!["a".into(), "xs".into()],
+                    body: Expr::Succ(Box::new(Expr::Sym(
+                        "length".to_string(),
+                        vec![Expr::var("xs")],
+                    ))),
+                },
+            ],
+        })
+        .expect("length defines");
+
+        let snoc = |e: Expr| Expr::Sym("snoc".to_string(), vec![e]);
+        let length = |e: Expr| Expr::Sym("length".to_string(), vec![e]);
+        let var = "xs";
+        let motive = Prop::Eq(length(snoc(Expr::var(var))), length(Expr::var(var)));
+
+        // `nil`: `snoc nil` is `nil`, and `length nil` is `0` on both sides.
+        let nil_case = kernel::convert(&env, &length(snoc(nil())), &length(nil()))
+            .expect("the nil case computes");
+
+        // `cons a xs`: the case needs the hypothesis, and there is no other route.
+        let at_cons = length(snoc(cons(Expr::var("a"), Expr::var(var))));
+        let case_concl = Prop::Eq(
+            at_cons.clone(),
+            length(cons(Expr::var("a"), Expr::var(var))),
+        );
+        let cons_case = {
+            let left = kernel::convert(
+                &env,
+                &at_cons,
+                &Expr::Succ(Box::new(length(snoc(Expr::var(var))))),
+            )
+            .expect("the left side unfolds");
+            let right = kernel::convert(
+                &env,
+                &Expr::Succ(Box::new(length(Expr::var(var)))),
+                &length(cons(Expr::var("a"), Expr::var(var))),
+            )
+            .expect("the right side unfolds");
+            // the only step that closes the gap: the hypothesis, under `succ`
+            let ih = kernel::assume(motive.clone()).expect("the hypothesis is assumed");
+            let bridged = kernel::succ_congr(&ih).expect("succ_congr lifts it");
+            assert_eq!(
+                *bridged.concl(),
+                Prop::Eq(
+                    Expr::Succ(Box::new(length(snoc(Expr::var(var))))),
+                    Expr::Succ(Box::new(length(Expr::var(var)))),
+                ),
+                "the lifted hypothesis is exactly the gap between the two sides"
+            );
+            // And the two sides are not convertible: computation alone does not
+            // reach the case, which is what makes the hypothesis load-bearing.
+            assert!(
+                kernel::convert(
+                    &env,
+                    &at_cons,
+                    &length(cons(Expr::var("a"), Expr::var(var))),
+                )
+                .is_err(),
+                "the case is not closed by computation, so the hypothesis is doing the work"
+            );
+            let chain = kernel::trans(
+                &kernel::trans(&left, &bridged).expect("left composes"),
+                &right,
+            )
+            .expect("right composes");
+            assert_eq!(*chain.concl(), case_concl, "the case reaches its own conclusion");
+            assert_eq!(
+                chain.hyps().len(),
+                1,
+                "and it rests on exactly one hypothesis, the induction's"
+            );
+            kernel::and_elim_right(&kernel::and_intro(&ih, &chain).expect("both are carried"))
+                .expect("the case is kept and the hypothesis with it")
+        };
+
+        let proved = kernel::induction_on(
+            &env,
+            "List",
+            var,
+            &motive,
+            &[(&[], &nil_case), (&["a", var], &cons_case)],
+        )
+        .expect("the induction goes through");
+        assert_eq!(
+            *proved.concl(),
+            Prop::All(var.to_string(), Box::new(motive.clone())),
+            "the rule closes the induction"
+        );
+        assert!(
+            proved.hyps().is_empty(),
+            "and discharges the hypothesis it required the case to carry"
+        );
+
+        // The rule looks at the hypotheses, and it looks at them by name of
+        // statement: a case that assumes its own conclusion instead of the
+        // hypothesis is refused, and so is a case that carries the hypothesis
+        // backwards.
+        let cheat = kernel::assume(case_concl.clone()).expect("the case's own conclusion");
+        let refused = kernel::induction_on(
+            &env,
+            "List",
+            var,
+            &motive,
+            &[(&[], &nil_case), (&["a", var], &cheat)],
+        )
+        .expect_err("a case that assumes its own conclusion is not an induction");
+        let said = format!("{refused:?}");
+        assert!(
+            said.contains("does not assume the hypothesis"),
+            "the rule refuses because the case is missing the hypothesis, not for some \
+             other reason: {said}"
+        );
+
+        let backwards = kernel::assume(Prop::Eq(
+            length(Expr::var(var)),
+            length(snoc(Expr::var(var))),
+        ))
+        .expect("the hypothesis the other way round");
+        let wrong_way = kernel::and_elim_right(
+            &kernel::and_intro(&backwards, &kernel::assume(case_concl).expect("the case"))
+                .expect("both are carried"),
+        )
+        .expect("the case is kept");
+        let refused = kernel::induction_on(
+            &env,
+            "List",
+            var,
+            &motive,
+            &[(&[], &nil_case), (&["a", var], &wrong_way)],
+        )
+        .expect_err("a reversed hypothesis is not the hypothesis");
+        let said = format!("{refused:?}");
+        assert!(
+            said.contains("hypothesis") || said.contains("induction variable"),
+            "and it refuses the reversed one for a reason about the hypothesis: {said}"
+        );
+    }
+
     /// The spec and the parser are held together: the sections this file reads and
     /// the sections `docs/burhan-artifact.md` lists are the same set, both ways.
     /// A section the parser reads and the spec does not mention fails here, and so
