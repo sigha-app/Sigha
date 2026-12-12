@@ -41,52 +41,30 @@ const TABLE: &str = "gates/contracts.tsv";
 const BIN: &str = "burhan-contracts";
 
 /// One row of `gates/contracts.tsv`.
+///
+/// `site` is `path::fn` the way the table and burhan both write it, and `file` is
+/// the path it resolved to on this tree. The first four columns are the binary's
+/// own line, so a row cannot state a contract the kernel did not build.
 struct Row {
+    site: String,
     file: String,
     function: String,
-    guard: String,
     bits: u32,
     bound: u128,
+    statement: String,
+    theory: String,
+    guard: String,
+    status: String,
+    reason: String,
+    test: Option<String>,
 }
-
-/// A guard with a number that is not a bound on a value from the stream, named
-/// one by one: file, function, the guard's line, and why it is not a contract.
-///
-/// A regex would cover the next guard nobody looked at, which is the failure this
-/// gate exists to catch, so there is no regex here.
-struct Exception {
-    file: &'static str,
-    function: &'static str,
-    guard: &'static str,
-    reason: &'static str,
-}
-
-const EXCEPTIONS: &[Exception] = &[
-    Exception {
-        file: "crates/sigha-codecs/src/media/video/h264/cavlc.rs",
-        function: "level",
-        guard: "if level_prefix >= 15 && *suffix_length == 0 {",
-        reason: "level_prefix is stopped at 32 by the first guard in this function; this line picks whether the escape adjustment is added",
-    },
-    Exception {
-        file: "crates/sigha-codecs/src/media/video/h264/cavlc.rs",
-        function: "level",
-        guard: "if level_prefix >= 16 {",
-        reason: "the same bounded value; this line picks whether the 4096 the spec subtracts applies, and the shift it guards is checked by `span < 4096` inside the branch",
-    },
-    Exception {
-        file: "crates/sigha-codecs/src/media/video/h264/cavlc.rs",
-        function: "residual_block",
-        guard: "if i == trailing_ones && trailing_ones < 3 {",
-        reason: "trailing_ones comes from the CAVLC table, whose spec bound is 3; this line picks whether the +2 adjustment applies",
-    },
-];
 
 /// What burhan proved, as `burhan-contracts` printed it.
 struct Proved {
     site: String,
     bits: u32,
     bound: u128,
+    statement: String,
 }
 
 pub fn run(args: &[String]) -> i32 {
@@ -127,10 +105,20 @@ fn check() -> Result<String, Vec<String>> {
             }
         };
         if !body.iter().any(|line| line.trim() == row.guard) {
-            failures.insert(format!(
-                "{}::{}: the guard `{}` is not in the function",
-                row.file, row.function, row.guard
-            ));
+            failures.insert(if row.reason.trim().is_empty() {
+                format!(
+                    "{}: the guard `{}` is not in {}; the row is `{}`",
+                    row.site, row.guard, row.function, row.status
+                )
+            } else {
+                format!(
+                    "{}: the guard `{}` is not in {}; the reason the row was written for was: {}",
+                    row.site, row.guard, row.function, row.reason
+                )
+            });
+            continue;
+        }
+        if row.status != "proved" {
             continue;
         }
         match guard_number(&row.guard, &text) {
@@ -180,12 +168,7 @@ fn check() -> Result<String, Vec<String>> {
             let has_row = rows
                 .iter()
                 .any(|other| other.file == row.file && other.guard == trimmed);
-            let has_exception = EXCEPTIONS.iter().any(|exception| {
-                exception.file == row.file
-                    && exception.function == row.function
-                    && exception.guard == trimmed
-            });
-            if !has_row && !has_exception {
+            if !has_row {
                 failures.insert(format!(
                     "{}::{}: the guard `{trimmed}` carries a number and no row and no exception names it",
                     row.file, row.function
@@ -194,51 +177,29 @@ fn check() -> Result<String, Vec<String>> {
         }
     }
 
-    // An exception has to name a guard that is there, and one that has no row.
-    for exception in EXCEPTIONS {
-        let text = std::fs::read_to_string(root.join(exception.file))
-            .map_err(|error| vec![format!("{}: {error}", exception.file)])?;
-        let body = match function_body(&text, exception.function) {
-            Ok(body) => body,
-            Err(reason) => {
-                failures.insert(format!("{}::{}: {reason}", exception.file, exception.function));
-                continue;
-            }
-        };
-        if !body.iter().any(|line| line.trim() == exception.guard) {
-            failures.insert(format!(
-                "{}::{}: an exception names the guard `{}`, and it is not in the function; \
-                 the reason it was written for was: {}",
-                exception.file, exception.function, exception.guard, exception.reason
-            ));
-        }
-        if rows
-            .iter()
-            .any(|row| row.file == exception.file && row.guard == exception.guard)
-        {
-            failures.insert(format!(
-                "{}::{}: `{}` has a row and an exception; it is one or the other",
-                exception.file, exception.function, exception.guard
-            ));
-        }
-    }
-
     // Both directions between the table and what burhan proved.
     for row in &rows {
-        let site = site_key(&row.file, &row.function);
-        let found = proved
-            .iter()
-            .any(|p| p.site == site && p.bits == row.bits && p.bound == row.bound);
+        if row.status != "proved" {
+            continue;
+        }
+        let found = proved.iter().any(|p| {
+            p.site == row.site
+                && p.bits == row.bits
+                && p.bound == row.bound
+                && p.statement == row.statement
+        });
         if !found {
             failures.insert(format!(
-                "{site}: the row says {} bits for a bound of {} and burhan proves no such contract",
-                row.bits, row.bound
+                "{}: the row says {} bits for a bound of {} with the statement `{}`, and `{}` \
+                 proves no such contract",
+                row.site, row.bits, row.bound, row.statement, row.theory
             ));
         }
     }
     for p in &proved {
         let found = rows.iter().any(|row| {
-            site_key(&row.file, &row.function) == p.site
+            row.status == "proved"
+                && row.site == p.site
                 && row.bits == p.bits
                 && row.bound == p.bound
         });
@@ -252,64 +213,228 @@ fn check() -> Result<String, Vec<String>> {
 
     if failures.is_empty() {
         Ok(format!(
-            "contracts: {} rows, {} proved, {} exception(s), each guard still says the number its row claims",
+            "contracts: {} rows, {} proved, {} untestable, {} exception(s), {} carrying a test, each \
+             guard still says the number its row claims",
             rows.len(),
             proved.len(),
-            EXCEPTIONS.len()
+            rows.iter().filter(|row| row.status == "untestable").count(),
+            rows.iter().filter(|row| row.status == "exception").count(),
+            rows.iter().filter(|row| row.test.is_some()).count()
         ))
     } else {
         Err(failures.into_iter().collect())
     }
 }
 
-/// `file::function` with the crate path shortened the way the table and burhan
-/// both write it: `h264/pps.rs::ref_idx_count`.
-fn site_key(file: &str, function: &str) -> String {
-    let short = file
-        .rsplit_once("src/media/video/")
-        .map(|(_, rest)| rest)
-        .unwrap_or(file);
-    format!("{short}::{function}")
+/// Every `.rs` file in the tree, with its path relative to the root.
+fn rust_files(root: &Path) -> Vec<String> {
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if name == "target" || name == ".git" {
+                    continue;
+                }
+                walk(&path, root, out);
+            } else if name.ends_with(".rs")
+                && let Ok(rel) = path.strip_prefix(root)
+            {
+                out.push(rel.to_string_lossy().to_string());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, &mut out);
+    out.sort();
+    out
+}
+
+/// The file a row's short site names: `h264/pps.rs` is the one file in the tree
+/// whose path ends with it. Two files ending the same way is a refusal rather than
+/// a guess, because the row would then check a guard in whichever came first.
+fn resolve_site(files: &[String], site: &str) -> Result<String, String> {
+    let short = site.split("::").next().unwrap_or(site);
+    let matches: Vec<&String> = files
+        .iter()
+        .filter(|path| {
+            path.as_str() == short
+                || path
+                    .strip_suffix(short)
+                    .is_some_and(|head| head.ends_with('/'))
+        })
+        .collect();
+    match matches.as_slice() {
+        [one] => Ok((*one).clone()),
+        [] => Err(format!("no file in the tree ends with `{short}`")),
+        many => Err(format!(
+            "`{short}` names {} files: {}",
+            many.len(),
+            many.iter()
+                .map(|p| p.as_str())
+                .collect::<Vec<&str>>()
+                .join(", ")
+        )),
+    }
+}
+
+/// Whether `crates/burhan/src` declares `fn <theory>`. The table names the
+/// function, not the module, so the last segment is the name looked for.
+fn theory_exists(root: &Path, theory: &str) -> bool {
+    let name = theory.rsplit("::").next().unwrap_or(theory);
+    let needle = format!("fn {name}(");
+    let dir = root.join("crates/burhan/src");
+    let mut stack = vec![dir];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && std::fs::read_to_string(&path).is_ok_and(|text| text.contains(&needle))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether `crates/burhan/tests/file.rs::name` names a test the tree has.
+fn test_exists(root: &Path, path: &str) -> bool {
+    // A row may say what the test does beside its name - `name (binds the constant
+    // to the theorem; does not exercise the guard)`. That is a note to the reader,
+    // not part of the name, so it is dropped before the lookup.
+    let path = path.split(" (").next().unwrap_or(path).trim();
+    let Some((file, name)) = path.split_once("::") else {
+        return false;
+    };
+    let name = name.trim();
+    // The table writes the path from `crates/`, and the tree has it under it.
+    let candidates = [file.to_string(), format!("crates/{file}")];
+    candidates.iter().any(|candidate| {
+        std::fs::read_to_string(root.join(candidate)).is_ok_and(|text| text.contains(&format!("fn {name}(")))
+    })
 }
 
 fn read_table(root: &Path) -> Result<Vec<Row>, Vec<String>> {
     let text = std::fs::read_to_string(root.join(TABLE))
         .map_err(|error| vec![format!("{TABLE}: {error}")])?;
+    let files = rust_files(root);
     let mut rows = Vec::new();
     let mut failures = Vec::new();
     for (index, line) in text.lines().enumerate() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
         }
+        let at = index + 1;
         let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() != 5 {
+        if fields.len() != 8 && fields.len() != 9 {
             failures.push(format!(
-                "{TABLE}:{}: {} fields, and a row is file, function, guard, bits, bound",
-                index + 1,
+                "{TABLE}:{at}: {} fields, and a row is site, bits, bound, statement, theory, \
+                 guard, status, reason, and the test that drives it",
                 fields.len()
             ));
             continue;
         }
-        let bits = match fields[3].parse() {
-            Ok(bits) => bits,
-            Err(_) => {
-                failures.push(format!("{TABLE}:{}: `{}` is not a width", index + 1, fields[3]));
+        let site = fields[0].to_string();
+        let Some((_, function)) = site.split_once("::") else {
+            failures.push(format!("{TABLE}:{at}: `{site}` is not `path::fn`"));
+            continue;
+        };
+        let function = function.to_string();
+        let file = match resolve_site(&files, &site) {
+            Ok(file) => file,
+            Err(reason) => {
+                failures.push(format!("{TABLE}:{at}: {reason}"));
                 continue;
             }
         };
-        let bound = match fields[4].parse() {
-            Ok(bound) => bound,
-            Err(_) => {
-                failures.push(format!("{TABLE}:{}: `{}` is not a bound", index + 1, fields[4]));
+        let status = fields[6].to_string();
+        if !matches!(status.as_str(), "proved" | "untestable" | "exception") {
+            failures.push(format!(
+                "{TABLE}:{at}: `{status}` is not a status; the three are proved, untestable, exception"
+            ));
+            continue;
+        }
+        let reason = fields[7].to_string();
+        if status != "proved" && reason.trim().is_empty() {
+            failures.push(format!(
+                "{TABLE}:{at}: a `{status}` row carries the reason it is not proved, and this one is empty"
+            ));
+            continue;
+        }
+        let theory = fields[4].to_string();
+        // A proved row is its theorem. An `untestable` or `exception` row is not a
+        // contract, so it names no theory - and one that does name a theory has to
+        // name one that exists.
+        let theory_missing = status == "proved" && theory.trim().is_empty();
+        let theory_absent = !theory.trim().is_empty() && !theory_exists(root, &theory);
+        if theory_missing || theory_absent {
+            failures.push(format!(
+                "{TABLE}:{at}: `{theory}` is named as the theory and no `fn` of that name is in \
+                 crates/burhan/src; a row is its proof or it is not a contract"
+            ));
+            continue;
+        }
+        let test = match fields.get(8) {
+            None | Some(&"") | Some(&"-") => None,
+            Some(path) if path.starts_with("missing:") => {
+                failures.push(format!(
+                    "{TABLE}:{at}: the row says `{path}` - a proved contract whose guard no test \
+                     drives yet. That is the debt the row carries, and it fails until a test names it"
+                ));
                 continue;
             }
+            Some(path) => {
+                if !test_exists(root, path) {
+                    failures.push(format!(
+                        "{TABLE}:{at}: `{path}` is named as this row's test and no such test is in \
+                         the tree"
+                    ));
+                    continue;
+                }
+                Some((*path).to_string())
+            }
+        };
+        if status == "proved" && test.is_none() {
+            failures.push(format!(
+                "{TABLE}:{at}: a proved row names the test that drives its guard; a theorem about a \
+                 number no test ties to the code is a proof of nothing here"
+            ));
+            continue;
+        }
+        let (bits, bound) = if status == "proved" {
+            let Ok(bits) = fields[1].parse::<u32>() else {
+                failures.push(format!("{TABLE}:{at}: `{}` is not a width", fields[1]));
+                continue;
+            };
+            let Ok(bound) = fields[2].parse::<u128>() else {
+                failures.push(format!("{TABLE}:{at}: `{}` is not a bound", fields[2]));
+                continue;
+            };
+            (bits, bound)
+        } else {
+            (0, 0)
         };
         rows.push(Row {
-            file: fields[0].to_string(),
-            function: fields[1].to_string(),
-            guard: fields[2].to_string(),
+            site,
+            file,
+            function,
             bits,
             bound,
+            statement: fields[3].to_string(),
+            theory,
+            guard: fields[5].to_string(),
+            status,
+            reason,
+            test,
         });
     }
     if failures.is_empty() {
@@ -488,23 +613,151 @@ fn resolve(expression: &str, source: &str) -> Result<u128, String> {
 }
 
 /// `32`, `6`, `1 << 15`: the two shapes the constants here are written in.
+/// The forms a constant is allowed to be written in, and nothing else.
+///
+/// A closed list, because the alternative is a guess: `u16::MAX as usize` is a
+/// clearer statement of the bound than `65535`, and forcing the number back to a
+/// raw numeral is the mistake this file already made once. So the reader learns the
+/// shapes Rust actually writes - and a shape outside the list is refused with a
+/// message that says the shape is not supported, not that it is not a number. A
+/// gate that says "I cannot read this" and a gate that says "this is not a number"
+/// are two different answers, and only one of them is true.
 fn evaluate(value: &str) -> Result<u128, String> {
-    if let Some((left, right)) = value.split_once("<<") {
-        let base = left
-            .trim()
-            .parse::<u128>()
-            .map_err(|_| format!("`{value}` is not a numeral"))?;
-        let shift = right
-            .trim()
-            .parse::<u32>()
-            .map_err(|_| format!("`{value}` is not a shift"))?;
-        return base
-            .checked_shl(shift)
-            .ok_or_else(|| format!("`{value}` does not fit"));
+    let trimmed = value.trim();
+    let mut parser = Expr { text: trimmed, at: 0 };
+    let number = parser.sum()?;
+    parser.skip_space();
+    if parser.at != trimmed.len() {
+        return Err(format!(
+            "`{trimmed}` uses a form this does not read; the forms it reads are a numeral \
+             (`65_535`), a hex numeral (`0x7fff`), `u8::MAX`..`u128::MAX` with an optional \
+             ` as T`, `1 << n`, and `+`/`-` over those"
+        ));
     }
-    value
-        .parse::<u128>()
-        .map_err(|_| format!("`{value}` is not a numeral"))
+    Ok(number)
+}
+
+struct Expr<'a> {
+    text: &'a str,
+    at: usize,
+}
+
+impl Expr<'_> {
+    fn skip_space(&mut self) {
+        while self.text[self.at..].starts_with(' ') {
+            self.at += 1;
+        }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.text[self.at..].chars().next()
+    }
+
+    /// `term ((+|-) term)*`
+    fn sum(&mut self) -> Result<u128, String> {
+        let mut value = self.term()?;
+        loop {
+            self.skip_space();
+            match self.peek() {
+                Some('+') => {
+                    self.at += 1;
+                    value = value
+                        .checked_add(self.term()?)
+                        .ok_or_else(|| format!("`{}` does not fit", self.text))?;
+                }
+                Some('-') => {
+                    self.at += 1;
+                    let right = self.term()?;
+                    value = value
+                        .checked_sub(right)
+                        .ok_or_else(|| format!("`{}` goes below zero", self.text))?;
+                }
+                _ => return Ok(value),
+            }
+        }
+    }
+
+    /// `atom (<< atom)?`
+    fn term(&mut self) -> Result<u128, String> {
+        let mut value = self.atom()?;
+        self.skip_space();
+        if self.text[self.at..].starts_with("<<") {
+            self.at += 2;
+            let shift = self.atom()?;
+            value = value
+                .checked_shl(u32::try_from(shift).map_err(|_| format!("`{}` is not a shift", self.text))?)
+                .ok_or_else(|| format!("`{}` does not fit", self.text))?;
+        }
+        Ok(value)
+    }
+
+    fn atom(&mut self) -> Result<u128, String> {
+        self.skip_space();
+        if self.peek() == Some('(') {
+            self.at += 1;
+            let value = self.sum()?;
+            self.skip_space();
+            if self.peek() != Some(')') {
+                return Err(format!("`{}` has an unclosed parenthesis", self.text));
+            }
+            self.at += 1;
+            return Ok(value);
+        }
+        let rest = &self.text[self.at..];
+        let taken: String = rest
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':')
+            .collect();
+        if taken.is_empty() {
+            return Err(format!(
+                "`{}` uses a form this does not read; the forms it reads are a numeral \
+                 (`65_535`), a hex numeral (`0x7fff`), `u8::MAX`..`u128::MAX` with an optional \
+                 ` as T`, `1 << n`, and `+`/`-` over those",
+                self.text
+            ));
+        }
+        self.at += taken.len();
+        let digits = taken.replace('_', "");
+        if let Some(hex) = digits.strip_prefix("0x") {
+            return u128::from_str_radix(hex, 16)
+                .map_err(|_| format!("`{taken}` is not a hex numeral"));
+        }
+        if let Some(name) = digits.strip_suffix("::MAX") {
+            let width: u32 = name
+                .strip_prefix('u')
+                .and_then(|n| n.parse().ok())
+                .ok_or_else(|| {
+                    format!(
+                        "`{taken}` is not a form this reads; the widths it reads are u8..u128"
+                    )
+                })?;
+            if !matches!(width, 8 | 16 | 32 | 64 | 128) {
+                return Err(format!("`{taken}` is not an integer width this reads"));
+            }
+            return Ok(if width == 128 {
+                u128::MAX
+            } else {
+                (1u128 << width) - 1
+            });
+        }
+        // `u16::MAX as usize` - the cast is the writer's type, and the number is the
+        // same one.
+        self.skip_space();
+        if self.text[self.at..].starts_with("as ") {
+            let rest = &self.text[self.at + 3..];
+            let cast: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if cast.is_empty() {
+                return Err(format!("`{}` has `as` and no type after it", self.text));
+            }
+            self.at += 3 + cast.len();
+        }
+        digits
+            .parse::<u128>()
+            .map_err(|_| format!("`{taken}` is not a form this reads"))
+    }
 }
 
 /// What `burhan-contracts` printed.
@@ -533,6 +786,7 @@ fn run_burhan(root: &Path) -> Result<Vec<Proved>, Vec<String>> {
             site: fields[0].to_string(),
             bits,
             bound,
+            statement: fields[3].to_string(),
         });
     }
     Ok(proved)
