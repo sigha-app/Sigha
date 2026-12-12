@@ -2502,7 +2502,7 @@ fn limit_declarations(files: &[(String, String)]) -> Vec<(String, usize, String,
     out
 }
 
-fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
+fn check_limits_classes(root: &Path, limits: &[Site]) -> (LawResult, Vec<String>) {
     let path = root.join("gates/laws/limits-classes.txt");
     let rows = read_rows(&path);
     // The second source: a site can be classified at the site itself. During the
@@ -2668,7 +2668,27 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
         .count()
         + with_class;
     let unclassified = limits.len().saturating_sub(named);
-    LawResult {
+    // The number says how many; this says which. It is built from the same three
+    // inputs the count uses - the walk, the rows and the declarations - so the
+    // list and the number cannot talk about different sites. A site is here when
+    // no row names it and nothing beside the code gives it a class; a
+    // `law!(limits, unclassified)` is a record that says it has no class, so the
+    // site belongs here too. `--list unclassified` prints this, and a number no
+    // one can name is a number no one can check.
+    let unclassed_sites: Vec<String> = limits
+        .iter()
+        .filter(|s| {
+            let k = key_without_space(&s.key());
+            let named_by_row = rows.iter().any(|(rk, _)| key_without_space(rk) == k);
+            let named_by_class = declared
+                .get(&s.key())
+                .map(|(c, _)| c.as_str() != "unclassified")
+                .unwrap_or(false);
+            !named_by_row && !named_by_class
+        })
+        .map(|s| format!("{}:{}\t{}", s.file, s.line, s.key()))
+        .collect();
+    let result = LawResult {
         name: "limits-classes",
         checked,
         new: Vec::new(),
@@ -2697,7 +2717,8 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
         bad_status,
         missing_tests: Vec::new(),
         legacy: 0,
-    }
+    };
+    (result, unclassed_sites)
 }
 
 /// The rows of a list with their second column: the text of the line the row
@@ -3401,7 +3422,7 @@ pub fn check(root: &Path) -> Vec<LawResult> {
         declared_list("lzw", &lzw, count_strays("lzw", &lzw, &files)),
         declared_list("halfmb", &halfmb, sentence_strays(&halfmb, &files, "halfmb")),
         declared_list("kinds", &kinds, sentence_strays(&kinds, &files, "kinds")),
-        check_limits_classes(root, &limits),
+        check_limits_classes(root, &limits).0,
         check_one("limits", &limits, &root.join("gates/laws/limits.txt")),
         check_readers(root, &tree(root)),
         check_shared_limits(root),
@@ -3591,7 +3612,7 @@ pub fn report(results: &[LawResult]) -> bool {
     ok
 }
 
-/// `cargo xtask laws [--check] [--list castwrite|catchall] [--root DIR]`
+/// `cargo xtask laws [--check] [--list castwrite|catchall|unclassified] [--root DIR]`
 pub fn run(args: &[String]) -> i32 {
     let mut check_mode = false;
     let mut rewrite = false;
@@ -3630,7 +3651,7 @@ pub fn run(args: &[String]) -> i32 {
             other => {
                 eprintln!("laws: unknown argument `{other}`");
                 eprintln!(
-                    "usage: cargo xtask laws [--check] [--list castwrite|catchall|halfmb|lzw] \
+                    "usage: cargo xtask laws [--check] [--list castwrite|catchall|halfmb|lzw|unclassified] \
                      [--rewrite-keys [--write]] [--root DIR]"
                 );
                 return 2;
@@ -3695,6 +3716,24 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
     if let Some(which) = list {
+        // The number `limits-classes` prints, named. It runs the same function
+        // that prints the number, so the list and the count cannot drift: if
+        // they ever disagree the bug is in the function, not in the list.
+        if which == "unclassified" {
+            let (result, sites) = check_limits_classes(&root, &limits);
+            println!("# unclassified: the sites no row in gates/laws/limits-classes.txt and no");
+            println!("# `law!(limits, ...)` beside the code gives a class. file:line<TAB>site key.");
+            println!("# A check on the source, not a proof.");
+            for s in &sites {
+                println!("{s}");
+            }
+            eprintln!(
+                "-- {} sites with no class; the check counts {}",
+                sites.len(),
+                result.unwitnessed
+            );
+            return 0;
+        }
         // Every one of these lists is a walk over the source, not a proof, and a
         // green list is not a proven property. The header is printed from here
         // rather than written into the file by hand, because
