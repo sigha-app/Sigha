@@ -228,6 +228,18 @@ jobs:
           # as on any machine. `cargo xtask contracts --check` runs the binary
           # itself, so a fresh runner needs no build step in front of it.
           cargo xtask contracts --check
+          # The trust counter's pin: every cell of `gates/trust/matrix.tsv` read
+          # against the tree. It ran only by hand until 13 December, and on that
+          # day main was green here while `trust --check` refused it - ten sites
+          # had moved into `named` and the pin still held the old numbers - so the
+          # refusal crossed a merge without a step to stop it.
+          cargo xtask trust --check
+          # The same shape, one counter over: the functions in the input surface
+          # with no claim, no `no-claim:` reason, no contract row and no edge row,
+          # against `CLAIM_PIN`. It was a push-time command too, and it is here for
+          # the reason the trust pin is here: a number only a person runs is a
+          # number that is right until somebody forgets.
+          cargo xtask claims --check
           # The contract the tests carry: every test prints the numbers it measured
           # and `gates/test-measurements.tsv` records them. Without `--write` the
           # command compares and exits non-zero on a disagreement, a test that

@@ -1,41 +1,25 @@
 # The trust counter's pin: every cell of the matrix, one row per crate.
-
 #
-
 # `cargo xtask trust --write` writes this file from the tree and `cargo xtask trust
-
 # --check` reads it. A cell that moved the wrong way is refused in both directions:
-
 # `proven` and `measured` may not fall - a proof or a measurement that stopped holding
-
 # is a regression - and `named` and `unnamed` may not rise, because those two are the
-
 # debt. `edge` has no direction: classifying a site as an edge is not progress and
-
 # un-classifying it is not regression, and both are a change somebody writes down.
-
 #
-
 # crate<TAB>functions<TAB>proven<TAB>measured<TAB>named<TAB>unnamed<TAB>edge
-
 #
-
 # The five counts of a row add up to its `functions`, and the counter refuses a tree
-
 # where they do not: a hole in the classification is a site in no column.
-
 #
-
 # A crate with no function in the input surface has no row. `cargo xtask claims`
-
 # prints the in-or-out decision for every workspace member.
-
 crates/sigha-base	157	0	0	0	156	1
 crates/sigha-base64	4	0	0	0	4	0
 crates/sigha-codecs	1488	5	0	7	1459	17
 crates/sigha-compress	104	0	0	0	104	0
 crates/sigha-draw	126	0	0	0	125	1
-crates/sigha-formats	700	7	0	15	677	1
+crates/sigha-formats	704	7	0	22	674	1
 crates/sigha-hash	6	0	0	0	6	0
 crates/sigha-json	13	0	0	0	13	0
 crates/sigha-net	356	0	0	0	350	6
@@ -43,4 +27,4 @@ crates/sigha-ocr	3	0	0	0	3	0
 crates/sigha-scene	180	0	0	0	177	3
 crates/sigha-squashfs	36	0	0	0	36	0
 crates/sigha-text	193	0	0	0	193	0
-src (root crate)	1274	0	0	0	1239	35
+src (root crate)	1273	0	0	3	1235	35
