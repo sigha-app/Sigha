@@ -24,6 +24,7 @@ pub mod data;
 pub mod defs;
 pub mod divmod;
 pub mod kernel;
+pub mod kraft;
 pub mod machine;
 pub mod neg;
 pub mod order;

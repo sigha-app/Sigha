@@ -266,3 +266,5 @@ fraction_add_congruence	fraction.rs	2cbdcf4baad959e0
 fraction_mul_congruence	fraction.rs	bef971d7294734a6
 fraction_literal_comparison	fraction.rs	a28ca509a7204b09
 pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
+kraft_environment	kraft.rs	745853023e833a53
+kraft_finite_tree	kraft.rs	6b1f5de8a1ae5385

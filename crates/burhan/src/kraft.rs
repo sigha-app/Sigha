@@ -1,0 +1,982 @@
+//! Kraft on finite binary prefix trees. A leaf denotes a word and has no
+//! descendants. An empty branch denotes no words; a split prefixes each
+//! subtree with its own bit. There is no list-to-tree checker in this theorem.
+//!
+//! A leaf at depth `l` contributes `1 / 2^l`: leaf mass starts at one and
+//! is halved at each split along its path. The denominator fold writes the
+//! common denominator as a successor rather than assuming it is positive.
+//! The slack fold makes the unused mass explicit; for example, a single root
+//! leaf has zero slack. Infinite prefix sets are outside this representation.
+
+use crate::{
+    data::{Case, Ctor, Env, Fn, Signature, Ty},
+    kernel::*,
+    prove,
+};
+
+const TREE: &str = "PrefixTree";
+const EMPTY: &str = "prefix_empty";
+const LEAF: &str = "prefix_leaf";
+const SPLIT: &str = "prefix_split";
+const NUM: &str = "kraft_numerator";
+const INTERNAL: &str = "kraft_internal_nodes";
+const SLACK: &str = "kraft_slack";
+
+fn symb(name: &str, args: Vec<Expr>) -> Expr {
+    Expr::Sym(name.into(), args)
+}
+fn at(name: &str, t: &Expr) -> Expr {
+    symb(name, vec![t.clone()])
+}
+fn num(t: &Expr) -> Expr {
+    at(NUM, t)
+}
+fn slack(t: &Expr) -> Expr {
+    at(SLACK, t)
+}
+fn den(t: &Expr) -> Expr {
+    suc(pred(t))
+}
+fn pred(t: &Expr) -> Expr {
+    at("kraft_denominator_predecessor", t)
+}
+fn suc(t: Expr) -> Expr {
+    Expr::Succ(Box::new(t))
+}
+fn mass(name: &str, l: &Expr, r: &Expr) -> Expr {
+    at(name, l) * den(r) + at(name, r) * den(l)
+}
+
+fn cases(empty: Expr, leaf: Expr, split: Expr) -> Vec<Case> {
+    vec![
+        Case {
+            ctor: EMPTY.into(),
+            binders: vec![],
+            body: empty,
+        },
+        Case {
+            ctor: LEAF.into(),
+            binders: vec![],
+            body: leaf,
+        },
+        Case {
+            ctor: SPLIT.into(),
+            binders: vec!["left".into(), "right".into()],
+            body: split,
+        },
+    ]
+}
+
+fn define(env: &mut Env, name: &str, cases: Vec<Case>) -> Result<(), Error> {
+    env.define(Fn {
+        name: name.into(),
+        params: vec![],
+        ind: TREE.into(),
+        cases,
+    })
+    .map_err(|_| Error::Shape("Kraft: tree fold definition failed"))
+}
+
+/// The definitions associated with the theorem. Their meaning is part of the
+/// result: the theorem must be interpreted under this environment.
+pub fn kraft_environment() -> Result<Env, Error> {
+    let mut env = Env::new();
+    env.declare(Signature {
+        name: TREE.into(),
+        params: vec![],
+        ctors: vec![
+            Ctor {
+                name: EMPTY.into(),
+                args: vec![],
+            },
+            Ctor {
+                name: LEAF.into(),
+                args: vec![],
+            },
+            Ctor {
+                name: SPLIT.into(),
+                args: vec![Ty::SelfType, Ty::SelfType],
+            },
+        ],
+    })
+    .map_err(|_| Error::Shape("Kraft: tree declaration failed"))?;
+    let (l, r) = (Expr::var("left"), Expr::var("right"));
+    let (z, o) = (Expr::lit(0), Expr::lit(1));
+    // Denominator = S(predecessor). For dL=S(p), dR=S(q), the
+    // predecessor of 2*dL*dR is (q + p*dR) + dL*dR.
+    let p = pred(&l);
+    let q = pred(&r);
+    let dr = suc(q.clone());
+    let twice_pred = (q + p.clone() * dr.clone()) + suc(p) * dr;
+    let pred_name = "kraft_denominator_predecessor";
+    define(&mut env, pred_name, cases(z.clone(), z.clone(), twice_pred))?;
+    // Recursive calls in numerator and slack go only to direct subtrees.
+    define(
+        &mut env,
+        NUM,
+        cases(z.clone(), o.clone(), mass(NUM, &l, &r)),
+    )?;
+    define(&mut env, SLACK, cases(o, z.clone(), mass(SLACK, &l, &r)))?;
+    define(
+        &mut env,
+        INTERNAL,
+        cases(z.clone(), z, suc(at(INTERNAL, &l) + at(INTERNAL, &r))),
+    )?;
+    depth_definitions(&mut env)?;
+    define(
+        &mut env,
+        LEAF_DEPTHS,
+        cases(
+            symb(NIL, vec![]),
+            symb(CONS, vec![symb(DZ, vec![]), symb(NIL, vec![])]),
+            append_depths(
+                &at(SHIFT, &at(LEAF_DEPTHS, &l)),
+                &at(SHIFT, &at(LEAF_DEPTHS, &r)),
+            ),
+        ),
+    )?;
+    Ok(env)
+}
+
+// Independent depth-list model. Depths and the common exponent use unary
+// constructors so cancellation of one level computes, even with a symbolic K.
+const DEPTH: &str = "KraftDepth";
+const DZ: &str = "depth_zero";
+const DS: &str = "depth_next";
+const DEPTHS: &str = "KraftDepthList";
+const NIL: &str = "depth_nil";
+const CONS: &str = "depth_cons";
+const PARENT: &str = "depth_parent";
+const MEASURE: &str = "depth_measure";
+const UADD: &str = "depth_add";
+const EXCESS: &str = "depth_excess";
+const EXCESSES: &str = "depth_excess_sum";
+const TWO_POW: &str = "depth_two_pow";
+const WEIGHT: &str = "depth_weight";
+const SHIFT: &str = "depth_shift";
+const SUM: &str = "depth_sum";
+const APPEND: &str = "depth_append";
+const LEAF_DEPTHS: &str = "kraft_leaf_depths";
+
+fn fold(
+    env: &mut Env,
+    name: &str,
+    ind: &str,
+    params: &[&str],
+    arms: &[(&str, &[&str], Expr)],
+) -> Result<(), Error> {
+    env.define(Fn {
+        name: name.into(),
+        ind: ind.into(),
+        params: params.iter().map(|p| (*p).into()).collect(),
+        cases: arms
+            .iter()
+            .map(|(ctor, binders, body)| Case {
+                ctor: (*ctor).into(),
+                binders: binders.iter().map(|b| (*b).into()).collect(),
+                body: body.clone(),
+            })
+            .collect(),
+    })
+    .map_err(|_| Error::Shape("Kraft: depth fold definition failed"))
+}
+
+fn depth_definitions(env: &mut Env) -> Result<(), Error> {
+    for (name, ctors) in [
+        (DEPTH, vec![(DZ, vec![]), (DS, vec![Ty::SelfType])]),
+        (
+            DEPTHS,
+            vec![
+                (NIL, vec![]),
+                (CONS, vec![Ty::Named(DEPTH.into(), vec![]), Ty::SelfType]),
+            ],
+        ),
+    ] {
+        env.declare(Signature {
+            name: name.into(),
+            params: vec![],
+            ctors: ctors
+                .into_iter()
+                .map(|(name, args)| Ctor {
+                    name: name.into(),
+                    args,
+                })
+                .collect(),
+        })
+        .map_err(|_| Error::Shape("Kraft: depth declaration failed"))?;
+    }
+    let (z, p, k, d, xs) = (
+        symb(DZ, vec![]),
+        Expr::var("previous"),
+        Expr::var("cap"),
+        Expr::var("depth"),
+        Expr::var("rest"),
+    );
+    fold(
+        env,
+        PARENT,
+        DEPTH,
+        &[],
+        &[(DZ, &[], z), (DS, &["previous"], p.clone())],
+    )?;
+    fold(
+        env,
+        MEASURE,
+        DEPTH,
+        &[],
+        &[
+            (DZ, &[], Expr::lit(0)),
+            (DS, &["previous"], suc(at(MEASURE, &p))),
+        ],
+    )?;
+    let extra = Expr::var("extra");
+    fold(
+        env,
+        UADD,
+        DEPTH,
+        &["extra"],
+        &[
+            (DZ, &[], extra.clone()),
+            (DS, &["previous"], at(DS, &uadd(&p, &extra))),
+        ],
+    )?;
+    fold(
+        env,
+        EXCESS,
+        DEPTH,
+        &["depth"],
+        &[
+            (DZ, &[], at(MEASURE, &d)),
+            (DS, &["previous"], excess(&p, &at(PARENT, &d))),
+        ],
+    )?;
+    fold(
+        env,
+        TWO_POW,
+        DEPTH,
+        &[],
+        &[
+            (DZ, &[], Expr::lit(1)),
+            (DS, &["previous"], Expr::lit(2) * at(TWO_POW, &p)),
+        ],
+    )?;
+    fold(
+        env,
+        WEIGHT,
+        DEPTH,
+        &["cap"],
+        &[
+            (DZ, &[], at(TWO_POW, &k)),
+            (DS, &["previous"], symb(WEIGHT, vec![at(PARENT, &k), p])),
+        ],
+    )?;
+    fold(
+        env,
+        SHIFT,
+        DEPTHS,
+        &[],
+        &[
+            (NIL, &[], symb(NIL, vec![])),
+            (
+                CONS,
+                &["depth", "rest"],
+                symb(CONS, vec![at(DS, &d), at(SHIFT, &xs)]),
+            ),
+        ],
+    )?;
+    let ys = Expr::var("suffix");
+    fold(
+        env,
+        APPEND,
+        DEPTHS,
+        &["suffix"],
+        &[
+            (NIL, &[], ys.clone()),
+            (
+                CONS,
+                &["depth", "rest"],
+                symb(CONS, vec![d.clone(), symb(APPEND, vec![ys, xs.clone()])]),
+            ),
+        ],
+    )?;
+    fold(
+        env,
+        EXCESSES,
+        DEPTHS,
+        &["cap"],
+        &[
+            (NIL, &[], Expr::lit(0)),
+            (
+                CONS,
+                &["depth", "rest"],
+                excess(&k, &d) + excess_sum(&k, &xs),
+            ),
+        ],
+    )?;
+    fold(
+        env,
+        SUM,
+        DEPTHS,
+        &["cap"],
+        &[
+            (NIL, &[], Expr::lit(0)),
+            (
+                CONS,
+                &["depth", "rest"],
+                symb(WEIGHT, vec![k.clone(), d]) + symb(SUM, vec![k, xs]),
+            ),
+        ],
+    )
+}
+
+fn append_depths(xs: &Expr, ys: &Expr) -> Expr {
+    symb(APPEND, vec![ys.clone(), xs.clone()])
+}
+
+fn depth_sum(cap: &Expr, xs: &Expr) -> Expr {
+    symb(SUM, vec![cap.clone(), xs.clone()])
+}
+
+fn append_sum(k: &Expr, xs: &Expr, ys: &Expr) -> Prop {
+    Prop::Eq(
+        depth_sum(k, &append_depths(xs, ys)),
+        depth_sum(k, xs) + depth_sum(k, ys),
+    )
+}
+
+/// At any finite unary cap, the independent weight sum of concatenated
+/// finite depth lists is the sum of their two weight sums.
+pub fn kraft_depth_append() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let (k, d, xs, ys) = (
+        Expr::var("cap"),
+        Expr::var("depth"),
+        Expr::var("rest"),
+        Expr::var("suffix"),
+    );
+    let nil = symb(NIL, vec![]);
+    let cons = symb(CONS, vec![d.clone(), xs.clone()]);
+    let y_sum = depth_sum(&k, &ys);
+    let Prop::Eq(a, b) = append_sum(&k, &nil, &ys) else {
+        unreachable!()
+    };
+    let base = crate::peano::chain(&[
+        convert(&env, &a, &y_sum)?,
+        sym(&zero_add_ax(&y_sum)?)?,
+        convert(&env, &(Expr::lit(0) + y_sum.clone()), &b)?,
+    ])?;
+    let Prop::Eq(a, b) = append_sum(&k, &cons, &ys) else {
+        unreachable!()
+    };
+    let Prop::Eq(u, _) = append_sum(&k, &xs, &ys) else {
+        unreachable!()
+    };
+    let x_sum = depth_sum(&k, &xs);
+    let weight = symb(WEIGHT, vec![k.clone(), d]);
+    let step = crate::peano::chain(&[
+        convert(&env, &a, &(weight.clone() + u))?,
+        add_congr(&refl(&weight)?, &assume(append_sum(&k, &xs, &ys))?)?,
+        sym(&crate::peano::add_assoc_at(&weight, &x_sum, &y_sum)?)?,
+        convert(&env, &((weight + x_sum) + y_sum), &b)?,
+    ])?;
+    let theorem = induction_on(
+        &env,
+        DEPTHS,
+        "rest",
+        &append_sum(&k, &xs, &ys),
+        &[(&[], &base), (&["depth", "rest"], &step)],
+    )?;
+    Ok((env, all_intro("cap", &all_intro("suffix", &theorem)?)?))
+}
+
+fn shifted_sum(k: &Expr, xs: &Expr) -> Prop {
+    Prop::Eq(
+        symb(SUM, vec![at(DS, k), at(SHIFT, xs)]),
+        symb(SUM, vec![k.clone(), xs.clone()]),
+    )
+}
+
+/// `forall cap, depths. sum(S(cap), map(S, depths)) = sum(cap, depths)`.
+/// The weight is `2^max(cap-depth,0)`. On valid tree depths the exponent
+/// never saturates; that is a separate obligation for the tree bridge.
+pub fn kraft_depth_shift() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let (k, d, xs) = (Expr::var("cap"), Expr::var("depth"), Expr::var("rest"));
+    let Prop::Eq(a, b) = shifted_sum(&k, &symb(NIL, vec![])) else {
+        unreachable!()
+    };
+    let base = convert(&env, &a, &b)?;
+    let cons = symb(CONS, vec![d.clone(), xs.clone()]);
+    let Prop::Eq(a, b) = shifted_sum(&k, &cons) else {
+        unreachable!()
+    };
+    let Prop::Eq(l, r) = shifted_sum(&k, &xs) else {
+        unreachable!()
+    };
+    let weight = symb(WEIGHT, vec![k.clone(), d]);
+    let rewrite = add_congr(&refl(&weight)?, &assume(shifted_sum(&k, &xs))?)?;
+    let step = trans(
+        &trans(&convert(&env, &a, &(weight.clone() + l))?, &rewrite)?,
+        &convert(&env, &(weight + r), &b)?,
+    )?;
+    let t = induction_on(
+        &env,
+        DEPTHS,
+        "rest",
+        &shifted_sum(&k, &xs),
+        &[(&[], &base), (&["depth", "rest"], &step)],
+    )?;
+    Ok((env, all_intro("cap", &t)?))
+}
+
+fn uadd(k: &Expr, j: &Expr) -> Expr {
+    symb(UADD, vec![j.clone(), k.clone()])
+}
+fn excess(k: &Expr, d: &Expr) -> Expr {
+    symb(EXCESS, vec![d.clone(), k.clone()])
+}
+fn excess_sum(k: &Expr, xs: &Expr) -> Expr {
+    symb(EXCESSES, vec![k.clone(), xs.clone()])
+}
+fn upow(k: &Expr) -> Expr {
+    at(TWO_POW, k)
+}
+fn eq(a: Expr, b: Expr) -> Prop {
+    Prop::Eq(a, b)
+}
+fn implies(a: Prop, b: Prop) -> Prop {
+    Prop::Imp(Box::new(a), Box::new(b))
+}
+fn eq_sides(t: &Thm) -> Result<(&Expr, &Expr), Error> {
+    match t.concl() {
+        Prop::Eq(a, b) => Ok((a, b)),
+        _ => Err(Error::Shape("Kraft: expected equality")),
+    }
+}
+fn adapt(env: &Env, a: &Expr, b: &Expr, t: &Thm) -> Result<Thm, Error> {
+    let (l, r) = eq_sides(t)?;
+    crate::peano::chain(&[convert(env, a, l)?, t.clone(), convert(env, r, b)?])
+}
+fn shifted_definition(env: &Env, sum: &str) -> Result<Thm, Error> {
+    let [k, d, xs] = ["dcap", "dhead", "dtail"].map(Expr::var);
+    let eval = |cap: &Expr, list: &Expr| symb(sum, vec![cap.clone(), list.clone()]);
+    let lhs = |list: &Expr| eval(&at(DS, &k), &at(SHIFT, list));
+    let rhs = |list: &Expr| eval(&k, list);
+    let motive = eq(lhs(&xs), rhs(&xs));
+    let nil = symb(NIL, vec![]);
+    let cons = symb(CONS, vec![d.clone(), xs.clone()]);
+    let head = if sum == SUM {
+        weight(&k, &d)
+    } else {
+        excess(&k, &d)
+    };
+    let step = adapt(
+        env,
+        &lhs(&cons),
+        &rhs(&cons),
+        &add_congr(&refl(&head)?, &assume(motive.clone())?)?,
+    )?;
+    all_intro(
+        "dcap",
+        &induction_on(
+            env,
+            DEPTHS,
+            "dtail",
+            &motive,
+            &[
+                (&[], &convert(env, &lhs(&nil), &rhs(&nil))?),
+                (&["dhead", "dtail"], &step),
+            ],
+        )?,
+    )
+}
+
+fn pow_sum(env: &Env) -> Result<Thm, Error> {
+    let [k, j] = ["pk", "pj"].map(Expr::var);
+    let z = symb(DZ, vec![]);
+    let lhs = |k: &Expr| upow(&uadd(k, &j));
+    let rhs = |k: &Expr| upow(k) * upow(&j);
+    let motive = eq(lhs(&k), rhs(&k));
+    let base = adapt(
+        env,
+        &lhs(&z),
+        &rhs(&z),
+        &sym(&trans(
+            &crate::peano::mul_comm_at(&Expr::lit(1), &upow(&j))?,
+            &crate::divmod::mul_one(&upow(&j))?,
+        )?)?,
+    )?;
+    let next = at(DS, &k);
+    let two = Expr::lit(2);
+    let step = adapt(
+        env,
+        &lhs(&next),
+        &rhs(&next),
+        &trans(
+            &mul_congr(&refl(&two)?, &assume(motive.clone())?)?,
+            &sym(&crate::peano::mul_assoc_at(&two, &upow(&k), &upow(&j))?)?,
+        )?,
+    )?;
+    all_intro(
+        "pj",
+        &induction_on(env, DEPTH, "pk", &motive, &[(&[], &base), (&["pk"], &step)])?,
+    )
+}
+
+// A zero excess remains zero when the cap is enlarged; the weight is then
+// multiplied by 2^extra. No equality about an out-of-range depth is asserted.
+fn extended_weight(env: &Env) -> Result<Thm, Error> {
+    let [k, j, d] = ["ek", "ej", "ed"].map(Expr::var);
+    let z = symb(DZ, vec![]);
+    let zero = Expr::lit(0);
+    let ext = |k: &Expr| uadd(k, &j);
+    let guard = |k: &Expr, d: &Expr| eq(excess(k, d), zero.clone());
+    let target = |k: &Expr, d: &Expr| {
+        Prop::And(
+            Box::new(guard(&ext(k), d)),
+            Box::new(eq(weight(&ext(k), d), weight(k, d) * upow(&j))),
+        )
+    };
+    let body = |k: &Expr, d: &Expr| implies(guard(k, d), target(k, d));
+    let motive = |k: &Expr| all("ed", body(k, &d));
+    let at_zero_depth = |cap: &Expr| -> Result<Thm, Error> {
+        let h = assume(guard(cap, &z))?;
+        let Prop::And(e, w) = target(cap, &z) else {
+            unreachable!()
+        };
+        let Prop::Eq(a, b) = *e else { unreachable!() };
+        // For a zero depth, excess at *any* cap is zero. Prove that by cap induction.
+        let u = Expr::var("e_any");
+        let inv = eq(excess(&u, &z), zero.clone());
+        let ex0 = convert(env, &excess(&z, &z), &zero)?;
+        let exs = adapt(env, &excess(&at(DS, &u), &z), &zero, &assume(inv.clone())?)?;
+        let ex = induction_on(
+            env,
+            DEPTH,
+            "e_any",
+            &inv,
+            &[(&[], &ex0), (&["e_any"], &exs)],
+        )?;
+        let ex = adapt(env, &a, &b, &all_elim(&ex, &ext(cap))?)?;
+        let Prop::Eq(a, b) = *w else { unreachable!() };
+        let weight = adapt(env, &a, &b, &all_elim(&all_elim(&pow_sum(env)?, &j)?, cap)?)?;
+        imp_intro(
+            h.concl(),
+            &and_elim_left(&and_intro(&and_intro(&ex, &weight)?, &h)?)?,
+        )
+    };
+    let base = {
+        // Need transport through a unary depth variable. The nonzero case is
+        // impossible, so split on the depth constructors instead.
+        let sd = at(DS, &d);
+        let hp = assume(guard(&z, &sd))?;
+        let no = succ_ne_zero(&adapt(env, &suc(at(MEASURE, &d)), &zero, &hp)?)?;
+        let carry = and_elim_left(&and_intro(
+            &false_elim(&no, &target(&z, &sd))?,
+            &assume(body(&z, &d))?,
+        )?)?;
+        induction_on(
+            env,
+            DEPTH,
+            "ed",
+            &body(&z, &d),
+            &[
+                (&[], &at_zero_depth(&z)?),
+                (&["ed"], &imp_intro(hp.concl(), &carry)?),
+            ],
+        )?
+    };
+    let next = {
+        let sk = at(DS, &k);
+        let sd = at(DS, &d);
+        let h = assume(guard(&sk, &sd))?;
+        let sm = adapt(env, &excess(&k, &d), &zero, &h)?;
+        let ih = all_elim(&assume(motive(&k))?, &d)?;
+        let old = imp_elim(&ih, &sm)?;
+        let Prop::And(e, w) = target(&sk, &sd) else {
+            unreachable!()
+        };
+        let (Prop::Eq(a, b), Prop::Eq(c, f)) = (*e, *w) else {
+            unreachable!()
+        };
+        let result = and_intro(
+            &adapt(env, &a, &b, &and_elim_left(&old)?)?,
+            &adapt(env, &c, &f, &and_elim_right(&old)?)?,
+        )?;
+        let carry = and_elim_left(&and_intro(&result, &assume(body(&sk, &d))?)?)?;
+        let proof = induction_on(
+            env,
+            DEPTH,
+            "ed",
+            &body(&sk, &d),
+            &[
+                (&[], &at_zero_depth(&sk)?),
+                (&["ed"], &imp_intro(h.concl(), &carry)?),
+            ],
+        )?;
+        proof
+    };
+    all_intro(
+        "ej",
+        &induction_on(
+            env,
+            DEPTH,
+            "ek",
+            &motive(&k),
+            &[(&[], &base), (&["ek"], &next)],
+        )?,
+    )
+}
+
+fn weight(k: &Expr, d: &Expr) -> Expr {
+    symb(WEIGHT, vec![k.clone(), d.clone()])
+}
+
+fn depth_le(d: &Expr, k: &Expr, gap: &Expr) -> Prop {
+    Prop::Le(at(MEASURE, d), at(MEASURE, k), gap.clone())
+}
+
+fn weight_scale_claim(d: &Expr, k: &Expr, gap: &Expr) -> Prop {
+    Prop::Imp(
+        Box::new(depth_le(d, k, gap)),
+        Box::new(Prop::Eq(weight(&at(DS, k), d), Expr::lit(2) * weight(k, d))),
+    )
+}
+
+fn all(name: &str, p: Prop) -> Prop {
+    Prop::All(name.into(), Box::new(p))
+}
+
+/// For finite unary depths, raising the cap doubles the weight provided the
+/// depth was already within the cap. Outside that domain no scaling is claimed.
+pub fn kraft_weight_scale() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [d, k, g, c] = ["depth", "cap", "gap", "previous_cap"].map(Expr::var);
+    let z = symb(DZ, vec![]);
+    let two = Expr::lit(2);
+    let motive = |d: &Expr| all("cap", all("gap", weight_scale_claim(d, &k, &g)));
+    let base = {
+        let h = depth_le(&z, &k, &g);
+        let body = convert(
+            &env,
+            &weight(&at(DS, &k), &z),
+            &(two.clone() * weight(&k, &z)),
+        )?;
+        let carry = and_elim_right(&and_intro(&assume(h.clone())?, &body)?)?;
+        all_intro("cap", &all_intro("gap", &imp_intro(&h, &carry)?)?)?
+    };
+    let sd = at(DS, &d);
+    let gap_goal = |cap: &Expr| all("gap", weight_scale_claim(&sd, cap, &g));
+    let lower = |cap: &Expr| -> Result<Thm, Error> {
+        let h = le_elim(&assume(depth_le(&sd, cap, &g))?)?;
+        trans(
+            &add_congr(
+                &sym(&convert(&env, &at(MEASURE, &sd), &suc(at(MEASURE, &d)))?)?,
+                &refl(&g)?,
+            )?,
+            &h,
+        )
+    };
+    let empty_cap = {
+        let hypothesis = depth_le(&sd, &z, &g);
+        let absurd = succ_ne_zero(&crate::peano::chain(&[
+            sym(&succ_add_ax(&at(MEASURE, &d), &g)?)?,
+            lower(&z)?,
+            convert(&env, &at(MEASURE, &z), &Expr::lit(0))?,
+        ])?)?;
+        let Prop::Imp(_, goal) = weight_scale_claim(&sd, &z, &g) else {
+            unreachable!()
+        };
+        all_intro(
+            "gap",
+            &imp_intro(&hypothesis, &false_elim(&absurd, &goal)?)?,
+        )?
+    };
+    let sc = at(DS, &c);
+    let next_cap = {
+        let hypothesis = depth_le(&sd, &sc, &g);
+        let smaller = succ_inj(&crate::peano::chain(&[
+            sym(&succ_add_ax(&at(MEASURE, &d), &g)?)?,
+            lower(&sc)?,
+            convert(&env, &at(MEASURE, &sc), &suc(at(MEASURE, &c)))?,
+        ])?)?;
+        let use_ih = all_elim(&all_elim(&assume(motive(&d))?, &c)?, &g)?;
+        let body = imp_elim(
+            &use_ih,
+            &le_intro(&at(MEASURE, &d), &at(MEASURE, &c), &g, &smaller)?,
+        )?;
+        let expected_left = weight(&at(DS, &sc), &sd);
+        let expected_right = two * weight(&sc, &sd);
+        let Prop::Eq(left, right) = body.concl() else {
+            unreachable!()
+        };
+        let result = crate::peano::chain(&[
+            convert(&env, &expected_left, left)?,
+            body.clone(),
+            convert(&env, right, &expected_right)?,
+        ])?;
+        let carry = and_elim_right(&and_intro(&assume(gap_goal(&c))?, &result)?)?;
+        all_intro("gap", &imp_intro(&hypothesis, &carry)?)?
+    };
+    let step = induction_on(
+        &env,
+        DEPTH,
+        "cap",
+        &gap_goal(&k),
+        &[(&[], &empty_cap), (&["previous_cap"], &next_cap)],
+    )?;
+    let proof = induction_on(
+        &env,
+        DEPTH,
+        "depth",
+        &motive(&d),
+        &[(&[], &base), (&["depth"], &step)],
+    )?;
+    Ok((env, proof))
+}
+
+fn invariant(t: &Expr) -> Prop {
+    Prop::Eq(num(t) + slack(t), den(t))
+}
+
+fn case_eq(env: &Env, t: &Expr, left: Expr, right: Expr, middle: &Thm) -> Result<Thm, Error> {
+    trans(
+        &trans(&convert(env, &(num(t) + slack(t)), &left)?, middle)?,
+        &convert(env, &right, &den(t))?,
+    )
+}
+
+fn ring_at(values: [&Expr; 6]) -> Result<Thm, Error> {
+    let [a, b, c, d, e, f] = ["qa", "qb", "qc", "qd", "qe", "qf"].map(Expr::var);
+    let lhs = (a.clone() * f.clone() + c.clone() * e.clone())
+        + (b.clone() * f.clone() + d.clone() * e.clone());
+    let rhs = (a + b) * f + (c + d) * e;
+    let bind = ["qa", "qb", "qc", "qd", "qe", "qf"];
+    let goal = bind.iter().rev().fold(Prop::Eq(lhs, rhs), |p, n| {
+        Prop::All((*n).into(), Box::new(p))
+    });
+    let mut proof = prove::prove(&goal, prove::Limits::default())?
+        .ok_or(Error::Mismatch("Kraft: rearrangement was not proved"))?
+        .theorem;
+    for e in values {
+        proof = all_elim(&proof, e)?;
+    }
+    Ok(proof)
+}
+
+fn split_denominator(env: &Env, l: &Expr, r: &Expr) -> Result<Thm, Error> {
+    let (p, q) = (pred(l), pred(r));
+    let d = suc(q.clone());
+    let factor = den(l) * den(r);
+    let tail = p.clone() * d.clone();
+    let previous = q.clone() + tail.clone();
+    let positive = trans(&succ_mul_ax(&p, &d)?, &succ_add_ax(&q, &tail)?)?;
+    let expanded = trans(
+        &add_congr(&positive, &refl(&factor)?)?,
+        &succ_add_ax(&previous, &factor)?,
+    )?;
+    trans(
+        &expanded,
+        &convert(
+            env,
+            &suc(previous + factor),
+            &den(&symb(SPLIT, vec![l.clone(), r.clone()])),
+        )?,
+    )
+}
+
+fn denominator_pow(t: &Expr) -> Prop {
+    Prop::Pow(Expr::lit(2), at(INTERNAL, t), den(t))
+}
+
+/// On finite prefix trees, the denominator is two to the number of splits.
+pub fn kraft_denominator_power() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let (t, l, r) = (Expr::var("tree"), Expr::var("left"), Expr::var("right"));
+    let two = Expr::lit(2);
+    let base = |ctor| -> Result<Thm, Error> {
+        let tree = symb(ctor, vec![]);
+        // Rewriting literal 0 or 1 is safe here: neither occurs in the base 2.
+        let proof = pow_congr(
+            &convert(&env, &Expr::lit(0), &at(INTERNAL, &tree))?,
+            &pow_zero(&two)?,
+        )?;
+        pow_congr(&convert(&env, &Expr::lit(1), &den(&tree))?, &proof)
+    };
+    let (il, ir) = (at(INTERNAL, &l), at(INTERNAL, &r));
+    let dl = den(&l);
+    let dr = den(&r);
+    let factor = dl.clone() * dr.clone();
+    let h1 = assume(denominator_pow(&l))?;
+    let h2 = assume(denominator_pow(&r))?;
+    let together = imp_elim(
+        &imp_elim(&crate::pow::pow_add_at(&two, &il, &dl, &ir, &dr)?, &h1)?,
+        &h2,
+    )?;
+    let pair = symb(SPLIT, vec![l.clone(), r.clone()]);
+    let doubled = crate::peano::chain(&[
+        crate::peano::mul_comm_at(&factor, &two)?,
+        mul_congr(&sym(&succ_lit(1)?)?, &refl(&factor)?)?,
+        succ_mul_ax(&Expr::lit(1), &factor)?,
+        add_congr(
+            &refl(&factor)?,
+            &trans(
+                &crate::peano::mul_comm_at(&Expr::lit(1), &factor)?,
+                &crate::divmod::mul_one(&factor)?,
+            )?,
+        )?,
+        split_denominator(&env, &l, &r)?,
+    ])?;
+    let step = pow_congr(
+        &convert(&env, &suc(il + ir), &at(INTERNAL, &pair))?,
+        &pow_succ(&together, &doubled)?,
+    )?;
+    let proof = induction_on(
+        &env,
+        TREE,
+        "tree",
+        &denominator_pow(&t),
+        &[
+            (&[], &base(EMPTY)?),
+            (&[], &base(LEAF)?),
+            (&["left", "right"], &step),
+        ],
+    )?;
+    Ok((env, proof))
+}
+
+/// `forall t : PrefixTree. Le(numerator(t), denominator(t), slack(t))`.
+/// The witness is the independent slack fold, never a subtraction.
+/// `All` itself is untyped; `induction_on` supplies the finite tree scope.
+/// At a split both fractions are added and divided by two. No input list,
+/// membership algorithm, real number, logarithm or new kernel rule is used.
+pub fn kraft_finite_tree() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let (z, o) = (Expr::lit(0), Expr::lit(1));
+    let t = Expr::var("tree");
+    let (l, r) = (Expr::var("left"), Expr::var("right"));
+    let empty = case_eq(
+        &env,
+        &symb(EMPTY, vec![]),
+        z.clone() + o.clone(),
+        o.clone(),
+        &zero_add_ax(&o)?,
+    )?;
+    let leaf = case_eq(
+        &env,
+        &symb(LEAF, vec![]),
+        o.clone() + z,
+        o.clone(),
+        &crate::peano::add_zero_at(&o)?,
+    )?;
+    let (dl, dr) = (den(&l), den(&r));
+    let (nl, nr, sl, sr) = (num(&l), num(&r), slack(&l), slack(&r));
+    let arranged = ring_at([&nl, &sl, &nr, &sr, &dl, &dr])?;
+    let doubled = add_congr(
+        &mul_congr(&assume(invariant(&l))?, &refl(&dr)?)?,
+        &mul_congr(&assume(invariant(&r))?, &refl(&dl)?)?,
+    )?;
+    let swapped = add_congr(
+        &refl(&(dl.clone() * dr.clone()))?,
+        &crate::peano::mul_comm_at(&dr, &dl)?,
+    )?;
+    let denominator = split_denominator(&env, &l, &r)?;
+    let middle = crate::peano::chain(&[arranged, doubled, swapped, denominator])?;
+    let split = case_eq(
+        &env,
+        &symb(SPLIT, vec![l.clone(), r.clone()]),
+        mass(NUM, &l, &r) + mass(SLACK, &l, &r),
+        den(&symb(SPLIT, vec![l.clone(), r.clone()])),
+        &middle,
+    )?;
+    let proof = induction_on(
+        &env,
+        TREE,
+        "tree",
+        &invariant(&t),
+        &[(&[], &empty), (&[], &leaf), (&["left", "right"], &split)],
+    )?;
+    let mass_balance = all_elim(&proof, &t)?;
+    let bound = le_intro(&num(&t), &den(&t), &slack(&t), &mass_balance)?;
+    Ok((env, all_intro("tree", &bound)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn weight_extension_respects_the_domain() {
+        let env = kraft_environment().unwrap();
+        let t = extended_weight(&env).unwrap();
+        assert!(t.hyps().is_empty());
+        println!("weight extension kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn valid_depth_weight_doubles_when_the_cap_rises() {
+        let (_, t) = kraft_weight_scale().unwrap();
+        let (d, k, g) = (Expr::var("depth"), Expr::var("cap"), Expr::var("gap"));
+        assert_eq!(
+            t.concl(),
+            &all(
+                "depth",
+                all("cap", all("gap", weight_scale_claim(&d, &k, &g)))
+            )
+        );
+        assert!(t.hyps().is_empty());
+        println!("weight scale kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn independent_depth_list_append_is_closed() {
+        let (_, t) = kraft_depth_append().unwrap();
+        let (k, xs, ys) = (Expr::var("cap"), Expr::var("rest"), Expr::var("suffix"));
+        let expected = ["cap", "suffix", "rest"]
+            .into_iter()
+            .rev()
+            .fold(append_sum(&k, &xs, &ys), |p, n| {
+                Prop::All(n.into(), Box::new(p))
+            });
+        assert_eq!(t.concl(), &expected);
+        assert!(t.hyps().is_empty());
+        println!("depth append kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn independent_depth_list_shift_is_closed() {
+        let (_, t) = kraft_depth_shift().unwrap();
+        let (k, xs) = (Expr::var("cap"), Expr::var("rest"));
+        assert_eq!(
+            t.concl(),
+            &Prop::All(
+                "cap".into(),
+                Box::new(Prop::All("rest".into(), Box::new(shifted_sum(&k, &xs))))
+            )
+        );
+        assert!(t.hyps().is_empty());
+        println!("depth shift kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn denominator_is_the_power_of_the_internal_node_count() {
+        let (_, t) = kraft_denominator_power().unwrap();
+        assert_eq!(
+            t.concl(),
+            &Prop::All("tree".into(), Box::new(denominator_pow(&Expr::var("tree"))))
+        );
+        assert!(t.hyps().is_empty());
+        println!("denominator kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn finite_tree_kraft_is_closed() {
+        let (_, t) = kraft_finite_tree().expect("structural derivation builds");
+        assert_eq!(
+            t.concl(),
+            &Prop::All(
+                "tree".into(),
+                Box::new({
+                    let tree = Expr::var("tree");
+                    Prop::Le(num(&tree), den(&tree), slack(&tree))
+                })
+            )
+        );
+        assert!(t.hyps().is_empty());
+        println!("Kraft kernel_steps={}", t.steps());
+    }
+}

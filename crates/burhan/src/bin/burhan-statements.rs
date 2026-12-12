@@ -36,5 +36,7 @@ fn main() {
     }
     let policy = burhan::pua_policy::pua_policy_minimum().expect("the PUA policy theorem builds");
     push("pua_policy_minimum", policy.concl());
+    let (_, theorem) = burhan::kraft::kraft_finite_tree().expect("the Kraft theorem builds");
+    push("kraft_finite_tree", theorem.concl());
     print!("{out}");
 }
