@@ -70,11 +70,13 @@ claim!(
 
 // The span a long level prefix states, which the level arithmetic subtracts from.
 //
-// unknown: the kernel has no subtraction, so it can prove that 4095 is the top of
-// twelve bits and it cannot state that `span - 4096` is what the guard leaves. The
-// step from the guard to the subtraction is read off the code and measured by the
-// test below; it becomes `described` with a row in `gates/growth/rows.tsv` when
-// that table lands, and this line is the debt.
+// unknown: the step the guard makes is not proved yet. The kernel can prove that
+// 4095 is the top of twelve bits; what it does not have is the predecessor, and
+// that is a definition and not a rule - `k` with `k + 1 = span` is a value the
+// language already states with `exists` over `Add`, so the link between the guard
+// and `span - 4096` is expressible without a subtraction in the trusted base.
+// Writing that definition and its proof is the next piece of work; until then the
+// step is read off the code and the row is `described`.
 claim_floor!(
     h264_cavlc_level_span_floor,
     site: "crates/sigha-codecs/src/media/video/h264/cavlc.rs::level | if span < 4096 {",
