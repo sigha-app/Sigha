@@ -114,6 +114,21 @@ pub fn rule_named(name: &str) -> Option<&'static Rule> {
 /// compares it with what the artifact claims; a rule that silently produced
 /// something else would be a rule the artifact lied about.
 pub fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, String> {
+    apply_with(rule, args, premises, None)
+}
+
+/// `apply`, with the inductive environment an artifact declares.
+///
+/// The two rules the inductive types added read the environment: `convert` checks
+/// the two terms in it, and `induction_on` eliminates a type declared in it. An
+/// artifact with no environment cannot state a step for either, and the refusal
+/// says which of the two reasons it is.
+pub fn apply_with(
+    rule: &str,
+    args: &[String],
+    premises: &[Thm],
+    env: Option<&crate::data::Env>,
+) -> Result<Thm, String> {
     let spec = match rule_named(rule) {
         Some(spec) => spec,
         None => {
@@ -122,9 +137,9 @@ pub fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, Strin
             ))
         }
     };
-    if spec.needs_env {
+    if spec.needs_env && env.is_none() {
         return Err(format!(
-            "artifact: `{rule}` reads the inductive environment, and an artifact that carries no environment cannot state a step for it"
+            "artifact: `{rule}` reads the inductive environment, and this artifact declares none"
         ));
     }
     if args.len() != spec.args {
@@ -217,6 +232,14 @@ pub fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, Strin
             };
             kernel::eval_lit(op, num(1)?, num(2)?).map_err(refused)
         }
+        "convert" => {
+            let env = env.expect("the environment is checked above");
+            kernel::convert(env, &term(0)?, &term(1)?).map_err(refused)
+        }
+        "induction_on" => Err(
+            "artifact: `induction_on` takes one premise per constructor paired with the constructor's name, and the step format carries premise ids and not that pairing yet"
+                .to_string(),
+        ),
         other => Err(format!("artifact: `{other}` has no arm")),
     }
 }
@@ -231,6 +254,120 @@ pub struct Report {
     pub steps: usize,
     pub assumptions: usize,
     pub conclusion: Prop,
+}
+
+
+/// A type of a constructor argument, as the artifact writes it: `(nat)`,
+/// `(param A)`, `(self)`, `(named List (param A))`, `(arrow (nat) (self))`.
+fn as_ty(node: &Node) -> Result<crate::data::Ty, String> {
+    use crate::data::Ty;
+    let list = match node {
+        Node::List(items) => items,
+        Node::Atom(a) => return Err(format!("artifact: `{a}` is not a type")),
+    };
+    let head = match list.first() {
+        Some(Node::Atom(h)) => h.clone(),
+        _ => return Err("artifact: a type has no head".to_string()),
+    };
+    let rest = &list[1..];
+    match (head.as_str(), rest.len()) {
+        ("nat", 0) => Ok(Ty::Nat),
+        ("self", 0) => Ok(Ty::SelfType),
+        ("param", 1) => match &rest[0] {
+            Node::Atom(name) => Ok(Ty::Param(name.clone())),
+            _ => Err("artifact: a parameter is named by an atom".to_string()),
+        },
+        ("named", n) if n >= 1 => {
+            let name = match &rest[0] {
+                Node::Atom(name) => name.clone(),
+                _ => return Err("artifact: a type is named by an atom".to_string()),
+            };
+            let mut args = Vec::new();
+            for item in &rest[1..] {
+                args.push(as_ty(item)?);
+            }
+            Ok(Ty::Named(name, args))
+        }
+        ("arrow", 2) => Ok(Ty::Arrow(
+            Box::new(as_ty(&rest[0])?),
+            Box::new(as_ty(&rest[1])?),
+        )),
+        _ => Err(format!(
+            "artifact: `{head}` with {} argument(s) is not a type",
+            rest.len()
+        )),
+    }
+}
+
+/// One inductive type the artifact declared, and the constructors that name it,
+/// so a declaration nothing uses can be named in a refusal.
+struct Declared {
+    name: String,
+    ctors: Vec<String>,
+}
+
+/// Every constructor a term names.
+fn syms_in_expr(e: &Expr, out: &mut Vec<String>) {
+    match e {
+        Expr::Sym(name, args) => {
+            out.push(name.clone());
+            for a in args {
+                syms_in_expr(a, out);
+            }
+        }
+        Expr::App(_, args) => {
+            for a in args {
+                syms_in_expr(a, out);
+            }
+        }
+        Expr::Succ(inner) => syms_in_expr(inner, out),
+        Expr::Add(a, b) | Expr::Mul(a, b) => {
+            syms_in_expr(a, out);
+            syms_in_expr(b, out);
+        }
+        Expr::Var(_) | Expr::Lit(_) => {}
+    }
+}
+
+/// Every constructor a proposition names.
+fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
+    match p {
+        Prop::Eq(a, b) => {
+            syms_in_expr(a, out);
+            syms_in_expr(b, out);
+        }
+        Prop::Le(a, b, k) => {
+            syms_in_expr(a, out);
+            syms_in_expr(b, out);
+            syms_in_expr(k, out);
+        }
+        Prop::DivMod(a, k, q, r, w) => {
+            for e in [a, k, q, r, w] {
+                syms_in_expr(e, out);
+            }
+        }
+        Prop::Ceil(a, k, c, e, u, d) => {
+            for t in [a, k, c, e, u, d] {
+                syms_in_expr(t, out);
+            }
+        }
+        Prop::ZEq(a, b, c, d) => {
+            for e in [a, b, c, d] {
+                syms_in_expr(e, out);
+            }
+        }
+        Prop::Pow(a, b, c) => {
+            for e in [a, b, c] {
+                syms_in_expr(e, out);
+            }
+        }
+        Prop::Imp(p, q) | Prop::Or(p, q) | Prop::And(p, q) => {
+            syms_in_prop(p, out);
+            syms_in_prop(q, out);
+        }
+        Prop::All(_, body) | Prop::Exists(_, body) => syms_in_prop(body, out),
+        Prop::False => {}
+    }
 }
 
 /// The text of an artifact, one line per item, tab-separated:
@@ -267,6 +404,12 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
     let mut used_steps: Vec<String> = Vec::new();
     let mut theorem: Option<(String, Prop)> = None;
     let mut seen_header = false;
+    let mut env: crate::data::Env = crate::data::Env::new();
+    let mut declared: Vec<Declared> = Vec::new();
+    let mut pending: Option<(crate::data::Signature, Vec<String>)> = None;
+    let mut env_count: Option<usize> = None;
+    let mut seen_content = false;
+    let mut used_inductives: Vec<String> = Vec::new();
 
     for (index, raw) in text.lines().enumerate() {
         let line = index + 1;
@@ -286,7 +429,120 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
             continue;
         }
         let fields: Vec<&str> = trimmed.split('\t').collect();
+        // An inductive's constructors come right after it, so any other line ends
+        // the one that was open.
+        if fields[0] != "ctor" {
+            if let Some((signature, ctors)) = pending.take() {
+                let name = signature.name.clone();
+                match env.declare(signature) {
+                    Ok(()) => declared.push(Declared { name, ctors }),
+                    Err(e) => failures.push(format!("line {line}: the inductive `{name}`: {e}")),
+                }
+            }
+        }
+        if !matches!(fields[0], "env" | "inductive" | "ctor") {
+            seen_content = true;
+        }
         match fields[0] {
+            "env" => {
+                if env_count.is_some() {
+                    failures.push(format!("line {line}: the artifact declares a second environment"));
+                    continue;
+                }
+                if seen_content {
+                    failures.push(format!(
+                        "line {line}: the environment comes before the first assumption and the first step"
+                    ));
+                    continue;
+                }
+                if fields.len() != 2 {
+                    failures.push(format!(
+                        "line {line}: the environment line is `env<TAB>count` and this line has {} field(s)",
+                        fields.len()
+                    ));
+                    continue;
+                }
+                match fields[1].parse::<usize>() {
+                    Ok(n) => env_count = Some(n),
+                    Err(_) => failures.push(format!(
+                        "line {line}: `{}` is not the number of inductive types",
+                        fields[1]
+                    )),
+                }
+            }
+            "inductive" => {
+                if env_count.is_none() {
+                    failures.push(format!(
+                        "line {line}: an inductive comes before the environment line, and the environment is mandatory"
+                    ));
+                    continue;
+                }
+                if fields.len() < 2 || fields.len() > 3 {
+                    failures.push(format!(
+                        "line {line}: an inductive is `inductive<TAB>name<TAB>param;param` and this line has {} field(s)",
+                        fields.len()
+                    ));
+                    continue;
+                }
+                let params = if fields.len() == 3 && !fields[2].is_empty() {
+                    fields[2].split(';').map(|p| p.to_string()).collect()
+                } else {
+                    Vec::new()
+                };
+                let signature = crate::data::Signature {
+                    name: fields[1].to_string(),
+                    params,
+                    ctors: Vec::new(),
+                };
+                pending = Some((signature, Vec::new()));
+            }
+            "ctor" => {
+                if fields.len() < 3 || fields.len() > 4 {
+                    failures.push(format!(
+                        "line {line}: a constructor is `ctor<TAB>type<TAB>name<TAB>arg;arg` and this line has {} field(s)",
+                        fields.len()
+                    ));
+                    continue;
+                }
+                let (signature, ctors) = match pending.as_mut() {
+                    Some(open) => open,
+                    None => {
+                        failures.push(format!(
+                            "line {line}: a constructor of `{}` comes before the inductive it belongs to",
+                            fields[1]
+                        ));
+                        continue;
+                    }
+                };
+                if signature.name != fields[1] {
+                    failures.push(format!(
+                        "line {line}: a constructor of `{}` sits under the inductive `{}`",
+                        fields[1], signature.name
+                    ));
+                    continue;
+                }
+                let mut args = Vec::new();
+                let mut ok = true;
+                if fields.len() == 4 && !fields[3].is_empty() {
+                    for piece in fields[3].split(';') {
+                        match parse_node(piece).and_then(|node| as_ty(&node)) {
+                            Ok(ty) => args.push(ty),
+                            Err(e) => {
+                                failures.push(format!("line {line}: {e}"));
+                                ok = false;
+                            }
+                        }
+                    }
+                }
+                if !ok {
+                    continue;
+                }
+                ctors.push(fields[2].to_string());
+                signature.ctors.push(crate::data::Ctor {
+                    name: fields[2].to_string(),
+                    args,
+                });
+            }
             "assume" => {
                 if fields.len() != 3 {
                     failures.push(format!(
@@ -396,7 +652,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     }
                     continue;
                 }
-                let produced = match apply(rule, &args, &premises) {
+                let produced = match apply_with(rule, &args, &premises, Some(&env)) {
                     Ok(thm) => thm,
                     Err(e) => {
                         failures.push(format!("line {line}: the step `{id}`: {e}"));
@@ -416,6 +672,37 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                         show_prop(&claimed),
                         show_prop(produced.concl())
                     ));
+                    continue;
+                }
+                // Every constructor the step names has to belong to an inductive
+                // the artifact declared, and naming it is what uses that
+                // inductive.
+                let mut named: Vec<String> = Vec::new();
+                for arg in &args {
+                    if let Ok(expr) = parse_term(arg) {
+                        syms_in_expr(&expr, &mut named);
+                    } else if let Ok(prop) = parse_prop(arg) {
+                        syms_in_prop(&prop, &mut named);
+                    }
+                }
+                syms_in_prop(&claimed, &mut named);
+                let mut undeclared = false;
+                for ctor in &named {
+                    match declared.iter().find(|d| d.ctors.contains(ctor)) {
+                        Some(owner) => {
+                            if !used_inductives.contains(&owner.name) {
+                                used_inductives.push(owner.name.clone());
+                            }
+                        }
+                        None => {
+                            failures.push(format!(
+                                "line {line}: the step `{id}` uses the constructor `{ctor}` and no inductive the artifact declares has it"
+                            ));
+                            undeclared = true;
+                        }
+                    }
+                }
+                if undeclared {
                     continue;
                 }
                 for premise in &premise_ids {
@@ -445,6 +732,38 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
             other => failures.push(format!(
                 "line {line}: `{other}` is not `assume`, `step` or `theorem`"
             )),
+        }
+    }
+
+    if let Some((signature, ctors)) = pending.take() {
+        let name = signature.name.clone();
+        match env.declare(signature) {
+            Ok(()) => declared.push(Declared { name, ctors }),
+            Err(e) => failures.push(format!("the inductive `{name}`: {e}")),
+        }
+    }
+
+    // The environment line is mandatory, and the number it carries is the number
+    // of inductives that follow: an artifact that declares none says so, and the
+    // difference between "none" and "not there" is the difference this format is
+    // for.
+    match env_count {
+        None => failures.push(
+            "the artifact has no environment line: `env<TAB>0` is how it says it needs no inductive type"
+                .to_string(),
+        ),
+        Some(count) if count != declared.len() => failures.push(format!(
+            "the environment line says {count} inductive type(s) and the artifact declares {}",
+            declared.len()
+        )),
+        Some(_) => {}
+    }
+    for inductive in &declared {
+        if !used_inductives.contains(&inductive.name) {
+            failures.push(format!(
+                "the inductive `{}` is declared and no step uses it: a declaration nothing rests on is a claim the proof did not need",
+                inductive.name
+            ));
         }
     }
 
@@ -784,11 +1103,11 @@ mod tests {
 
     /// A one-step artifact and a two-step one, so a refusal is shown by breaking
     /// exactly one thing in a file that otherwise checks.
-    const ONE_STEP: &str = "burhan-artifact 1\n\
+    const ONE_STEP: &str = "burhan-artifact 1\nenv\t0\n\
 step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
 theorem\ts1\t(= (var a) (var a))\n";
 
-    const TWO_STEPS: &str = "burhan-artifact 1\n\
+    const TWO_STEPS: &str = "burhan-artifact 1\nenv\t0\n\
 step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
 step\ts2\tsym\t\ts1\t(= (var a) (var a))\n\
 theorem\ts2\t(= (var a) (var a))\n";
@@ -915,7 +1234,7 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 9a. An assumption a step uses and the header does not declare.
     #[test]
     fn an_undeclared_assumption_is_refused() {
-        let text = "burhan-artifact 1\n\
+        let text = "burhan-artifact 1\nenv\t0\n\
 step\ts1\tassume\th\t\t(= (var a) (var b))\n\
 theorem\ts1\t(= (var a) (var b))\n";
         let failures = check(text).expect_err("an undeclared assumption is refused");
@@ -930,7 +1249,7 @@ theorem\ts1\t(= (var a) (var b))\n";
     /// 9b. A declared assumption no step uses.
     #[test]
     fn a_declared_assumption_no_step_uses_is_refused() {
-        let text = "burhan-artifact 1\nassume\th\t(= (var a) (var b))\n\
+        let text = "burhan-artifact 1\nenv\t0\nassume\th\t(= (var a) (var b))\n\
 step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
 theorem\ts1\t(= (var a) (var a))\n";
         let failures = check(text).expect_err("an unused declaration is refused");
@@ -946,7 +1265,7 @@ theorem\ts1\t(= (var a) (var a))\n";
     /// about the declaration and not about refusing every artifact that has one.
     #[test]
     fn a_declared_assumption_a_step_uses_is_accepted() {
-        let text = "burhan-artifact 1\n\
+        let text = "burhan-artifact 1\nenv\t0\n\
 assume\th\t(= (var a) (var b))\n\
 step\ts1\tassume\th\t\t(= (var a) (var b))\n\
 step\ts2\tsym\t\ts1\t(= (var b) (var a))\n\
@@ -1005,6 +1324,100 @@ theorem\ts2\t(= (var b) (var a))\n";
             );
         }
         assert_eq!(RULES.len(), declared.len(), "the two lists are the same length");
+    }
+
+    /// A file that declares one inductive and uses its constructor, so the
+    /// environment refusals below are about the environment and not about
+    /// refusing every artifact that carries one.
+    const WITH_ENV: &str = "burhan-artifact 1\nenv\t1\n\
+inductive\tBool\t\n\
+ctor\tBool\ttrue\t\n\
+step\ts1\trefl\t(sym true)\t\t(= (sym true) (sym true))\n\
+theorem\ts1\t(= (sym true) (sym true))\n";
+
+    /// The environment line is mandatory: an artifact that needs no inductive
+    /// type says `env<TAB>0`, and one that says nothing is refused.
+    #[test]
+    fn an_artifact_without_an_environment_line_is_refused() {
+        let text = ONE_STEP.replace("env\t0\n", "");
+        let failures = check(&text).expect_err("the environment line is mandatory");
+        assert!(
+            failures.iter().any(|f| f.contains("no environment line")),
+            "the refusal says the line is missing: {failures:?}"
+        );
+    }
+
+    /// The count on the line is the number of inductives that follow.
+    #[test]
+    fn an_environment_line_that_does_not_match_is_refused() {
+        let text = WITH_ENV.replace("env\t1", "env\t2");
+        let failures = check(&text).expect_err("the count has to match");
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.contains("says 2 inductive type(s)") && f.contains("declares 1")),
+            "the refusal counts both sides: {failures:?}"
+        );
+    }
+
+    /// An inductive nothing uses is a declaration the proof did not need.
+    #[test]
+    fn an_inductive_no_step_uses_is_refused() {
+        let text = WITH_ENV.replace("(sym true)", "(var a)");
+        let failures = check(&text).expect_err("an unused inductive is refused");
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.contains("the inductive `Bool`") && f.contains("no step uses it")),
+            "the refusal names the inductive: {failures:?}"
+        );
+    }
+
+    /// A step that names a constructor of an inductive the artifact did not
+    /// declare.
+    #[test]
+    fn a_constructor_from_an_undeclared_inductive_is_refused() {
+        let text = WITH_ENV.replace("(sym true)", "(sym false)");
+        let failures = check(&text).expect_err("an undeclared constructor is refused");
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.contains("constructor `false`") && f.contains("no inductive")),
+            "the refusal names the constructor: {failures:?}"
+        );
+    }
+
+    /// And the file with the declaration and its use checks, so the three
+    /// refusals above are about the environment and not about the section.
+    #[test]
+    fn a_declared_inductive_a_step_uses_is_accepted() {
+        let report = check(WITH_ENV).expect("a declared inductive that a step uses checks");
+        assert_eq!(report.steps, 1);
+    }
+
+    /// `convert` reads the environment: a step of it is a real step now, not a
+    /// refusal, and the two terms it names are checked in the declared env.
+    #[test]
+    fn convert_runs_against_the_declared_environment() {
+        let text = "burhan-artifact 1\nenv\t1\n\
+inductive\tBool\t\n\
+ctor\tBool\ttrue\t\n\
+step\ts1\tconvert\t(sym true);(sym true)\t\t(= (sym true) (sym true))\n\
+theorem\ts1\t(= (sym true) (sym true))\n";
+        let report = check(text).expect("convert runs against the declared environment");
+        assert_eq!(report.steps, 1);
+        // The same step without the declaration is refused, so the arm really
+        // reads the environment and is not accepting on its own.
+        let bare = "burhan-artifact 1\nenv\t0\n\
+step\ts1\tconvert\t(sym true);(sym true)\t\t(= (sym true) (sym true))\n\
+theorem\ts1\t(= (sym true) (sym true))\n";
+        let failures = check(bare).expect_err("convert without the inductive is refused");
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.contains("constructor `true`") || f.contains("the kernel refused")),
+            "the refusal is about the missing declaration: {failures:?}"
+        );
     }
 
     /// Every rule in the table reaches an arm of `apply`. Called with no

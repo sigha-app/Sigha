@@ -113,3 +113,4 @@ le_of_not_succ_le	pending	total.rs
 le_antisym_of	instance	order.rs
 mul_distrib_right	instance	peano.rs
 apply	pending	artifact.rs
+apply_with	pending	artifact.rs
