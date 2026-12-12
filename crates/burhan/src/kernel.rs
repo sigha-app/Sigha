@@ -1201,12 +1201,13 @@ pub fn induction_on(
 
 #[cfg(test)]
 mod trusted_lists {
-    //! The 47 rules, pinned by name.
+    //! The kernel's rules, pinned by name.
     //!
-    //! The module comment above says 24 arithmetic axioms + 20 logic rules + 1
-    //! numeral computation = 45, and `peano::TRUSTED` names 35 of them. A count in
-    //! a comment moves when nobody is looking, so this reads `kernel.rs`'s own
-    //! source: every name below is a `pub fn` in the file, and every `pub fn` in
+    //! The module comment above says how many axioms and rules there are, and a
+    //! count written in a comment moves when nobody is looking: that comment said
+    //! one number while the list below had another. So no count is written here.
+    //! This reads `kernel.rs`'s own source: every name below is a `pub fn` in the
+    //! file, and every `pub fn` in
     //! the file that builds a theorem is a name below. A rule added without being
     //! declared fails these tests, and a declared name that lost its function
     //! fails them too.
