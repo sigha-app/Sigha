@@ -1452,6 +1452,95 @@ pub fn kraft_tree_bridge() -> Result<(Env, Thm), Error> {
     Ok((env, proof))
 }
 
+fn uadd_measure_claim(k: &Expr, j: &Expr) -> Prop {
+    Prop::Eq(at(MEASURE, &uadd(k, j)), at(MEASURE, k) + at(MEASURE, j))
+}
+
+/// The unary cap addition counts what the natural addition counts.
+pub fn kraft_cap_measure_adds() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [k, j] = ["ck", "cj"].map(Expr::var);
+    let z = symb(DZ, vec![]);
+    let base = crate::peano::chain(&[
+        convert(&env, &at(MEASURE, &uadd(&z, &j)), &at(MEASURE, &j))?,
+        sym(&zero_add_ax(&at(MEASURE, &j))?)?,
+        convert(
+            &env,
+            &(Expr::lit(0) + at(MEASURE, &j)),
+            &(at(MEASURE, &z) + at(MEASURE, &j)),
+        )?,
+    ])?;
+    let next = at(DS, &k);
+    let step = crate::peano::chain(&[
+        convert(
+            &env,
+            &at(MEASURE, &uadd(&next, &j)),
+            &suc(at(MEASURE, &uadd(&k, &j))),
+        )?,
+        succ_congr(&assume(uadd_measure_claim(&k, &j))?)?,
+        sym(&succ_add_ax(&at(MEASURE, &k), &at(MEASURE, &j))?)?,
+        convert(
+            &env,
+            &(suc(at(MEASURE, &k)) + at(MEASURE, &j)),
+            &(at(MEASURE, &next) + at(MEASURE, &j)),
+        )?,
+    ])?;
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "ck",
+        &uadd_measure_claim(&k, &j),
+        &[(&[], &base), (&["ck"], &step)],
+    )?;
+    Ok((env, all_intro("cj", &t)?))
+}
+
+fn cap_measure_claim(t: &Expr) -> Prop {
+    Prop::Eq(at(MEASURE, &icap(t)), at(INTERNAL, t))
+}
+
+/// The unary internal count measures to the natural one.
+pub fn kraft_cap_measure() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let (t, l, r) = (Expr::var("tree"), Expr::var("left"), Expr::var("right"));
+    let base = |ctor: &str| -> Result<Thm, Error> {
+        let tree = symb(ctor, vec![]);
+        convert(&env, &at(MEASURE, &icap(&tree)), &at(INTERNAL, &tree))
+    };
+    let split_tree = symb(SPLIT, vec![l.clone(), r.clone()]);
+    let (il, ir) = (icap(&l), icap(&r));
+    let measure_adds = all_elim(&all_elim(&kraft_cap_measure_adds()?.1, &ir)?, &il)?;
+    let step = crate::peano::chain(&[
+        convert(
+            &env,
+            &at(MEASURE, &icap(&split_tree)),
+            &suc(at(MEASURE, &uadd(&il, &ir))),
+        )?,
+        succ_congr(&measure_adds)?,
+        succ_congr(&add_congr(
+            &assume(cap_measure_claim(&l))?,
+            &assume(cap_measure_claim(&r))?,
+        )?)?,
+        convert(
+            &env,
+            &suc(at(INTERNAL, &l) + at(INTERNAL, &r)),
+            &at(INTERNAL, &split_tree),
+        )?,
+    ])?;
+    let proof = induction_on(
+        &env,
+        TREE,
+        "tree",
+        &cap_measure_claim(&t),
+        &[
+            (&[], &base(EMPTY)?),
+            (&[], &base(LEAF)?),
+            (&["left", "right"], &step),
+        ],
+    )?;
+    Ok((env, proof))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -1664,6 +1753,16 @@ mod tests {
         let (_, t) = kraft_tree_bridge().expect("bridge builds");
         assert!(t.hyps().is_empty());
         println!("bridge kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn the_unary_cap_measures_to_the_natural_count() {
+        for (name, t) in [
+            ("cap measure adds", kraft_cap_measure_adds().unwrap().1),
+            ("cap measure", kraft_cap_measure().unwrap().1),
+        ] {
+            assert!(t.hyps().is_empty(), "{name} must have no hypotheses");
+            println!("{name} kernel_steps={}", t.steps());
+        }
     }
     #[test]
     fn denominator_is_two_to_the_unary_cap() {
