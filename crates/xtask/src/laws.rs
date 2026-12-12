@@ -108,6 +108,11 @@ pub struct LawResult {
     /// Entries that say no test drives them yet: a row somebody looked at and
     /// recorded as having no witness.
     pub unwitnessed: usize,
+    /// A `witness-untested` row: a real ceiling on an input, with no test behind
+    /// it yet and the fixture it needs written down. Counted apart from
+    /// `untestable` because "no test yet" and "no test can exist" are different
+    /// facts, and a count that adds them is a count that hides the expensive work.
+    pub witness_untested: usize,
     /// Rows with no second column at all: nobody has looked at them. Counted
     /// apart from `unwitnessed` on purpose - "examined and found no witness" and
     /// "never examined" are different facts, and a metric that adds them is the
@@ -1962,6 +1967,7 @@ pub fn check_readers(root: &Path, files: &[(String, String)]) -> LawResult {
         new,
         dead,
         unwitnessed: gaps,
+        witness_untested: 0,
         unrecorded,
         untestable: 0,
         duplicates,
@@ -2402,11 +2408,16 @@ pub fn halfmb_sites(files: &[(String, String)]) -> Vec<Site> {
 /// says the theorem it rests on is not registered yet, and `chain` says the
 /// bound came from an earlier statement in the same function. A word outside
 /// this set is a class nobody defined, and it is refused rather than printed.
-const LIMIT_CLASSES: [&str; 11] = [
+const LIMIT_CLASSES: [&str; 12] = [
     "certified",
     "provable",
     "chain",
     "witness",
+    // A real ceiling on an input, with no test behind it yet and the fixture it
+    // needs written down in the row. The word exists so the expensive work is
+    // counted instead of being filed under `untestable`, which is reserved for a
+    // limit no test can reach at all.
+    "witness-untested",
     "not-a-limit",
     "saturation",
     // The four the limits list carried before its column moved here: a test
@@ -2576,6 +2587,7 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
     stray_decls.sort();
     let known: Vec<String> = limits.iter().map(|s| key_without_space(&s.key())).collect();
     let mut off_walk = 0usize;
+    let mut witness_untested = 0usize;
     let mut dead = Vec::new();
     let mut bad_status = Vec::new();
     let mut seen: Vec<String> = Vec::new();
@@ -2596,6 +2608,9 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
                 "{key}: `{head}` is not one of {}",
                 LIMIT_CLASSES.join(", ")
             ));
+        }
+        if base == "witness-untested" {
+            witness_untested += 1;
         }
         seen.push(key.clone());
         if declared.contains_key(key) {
@@ -2635,6 +2650,9 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
         if class != "unclassified" {
             with_class += 1;
         }
+        if class == "witness-untested" {
+            witness_untested += 1;
+        }
     }
     dead.extend(stray_decls);
     let mut duplicates = duplicates_of(&seen);
@@ -2656,6 +2674,7 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
         new: Vec::new(),
         dead,
         unwitnessed: unclassified,
+        witness_untested,
         // How many sites have moved from a row to a declaration. Not a failure
         // and not a pin: it is the migration's own counter, and it reaches the
         // site count when the last row is gone.
@@ -2959,6 +2978,7 @@ fn declared_list(name: &'static str, sites: &[Site], stray: Vec<String>) -> LawR
         new,
         dead: stray,
         unwitnessed: 0,
+        witness_untested: 0,
         unrecorded: 0,
         untestable: 0,
         duplicates,
@@ -3042,6 +3062,7 @@ fn catchall_declared(sites: &[Site], declared: &[(String, usize)]) -> LawResult 
         new,
         dead,
         unwitnessed: 0,
+        witness_untested: 0,
         unrecorded: 0,
         untestable: 0,
         duplicates,
@@ -3126,6 +3147,7 @@ fn check_one(name: &'static str, now: &[Site], path: &Path) -> LawResult {
         new,
         dead,
         unwitnessed: unwitnessed_n,
+        witness_untested: 0,
         unrecorded: unrecorded_n,
         untestable: untestable_n,
         duplicates,
@@ -3338,6 +3360,7 @@ pub fn check_shared_limits(root: &Path) -> LawResult {
         new,
         dead,
         unwitnessed: sites,
+        witness_untested: 0,
         unrecorded: 0,
         untestable: 0,
         duplicates,
@@ -3421,6 +3444,12 @@ pub fn report(results: &[LawResult]) -> bool {
             println!(
                 "xtask laws: limits-classes: {} sites carry a declaration beside the code",
                 r.unrecorded
+            );
+            println!(
+                "xtask laws: limits-classes: {} row(s) say `witness-untested`: a ceiling on an \
+                 input with no test behind it yet, and the fixture the row names. The number only \
+                 goes down, and a row leaves it for `witness` when the test is written",
+                r.witness_untested
             );
         } else if matches!(r.name, "lzw" | "halfmb" | "kinds") {
             println!(
