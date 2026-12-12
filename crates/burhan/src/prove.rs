@@ -183,7 +183,7 @@ fn match_pattern(
 fn positions(term: &Expr) -> Vec<Vec<Dir>> {
     let mut out = vec![Vec::new()];
     match term {
-        Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) => {}
+        Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) | Expr::Sym(_, _) => {}
         Expr::Succ(a) => {
             for mut path in positions(a) {
                 path.insert(0, Dir::Left);
@@ -428,7 +428,7 @@ fn key(term: &Expr) -> String {
         Expr::Succ(a) => format!("S({})", key(a)),
         Expr::Add(a, b) => format!("+({},{})", key(a), key(b)),
         Expr::Mul(a, b) => format!("*({},{})", key(a), key(b)),
-        Expr::App(name, args) => {
+        Expr::App(name, args) | Expr::Sym(name, args) => {
             let mut out = format!("a{name}(");
             for arg in args {
                 out.push_str(&key(arg));
@@ -1360,6 +1360,13 @@ pub fn check_source(text: &str, limits: Limits) -> Result<Vec<Outcome>, Diagnost
             return Err(Diagnostic {
                 span: declaration.span,
                 message: "definitions are not proved by this build".to_string(),
+            });
+        }
+        if declaration.kind == DeclarationKind::Inductive {
+            return Err(Diagnostic {
+                span: declaration.span,
+                message: "an inductive declaration is checked by the data environment, not proved"
+                    .to_string(),
             });
         }
         match &declaration.proof {

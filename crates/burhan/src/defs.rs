@@ -162,6 +162,12 @@ impl Defs {
             Expr::Succ(a) => Ok(Expr::Succ(Box::new(self.expand(a)?))),
             Expr::Add(a, c) => Ok(Expr::Add(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
             Expr::Mul(a, c) => Ok(Expr::Mul(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
+            Expr::Sym(f, args) => Ok(Expr::Sym(
+                f.clone(),
+                args.iter()
+                    .map(|a| self.expand(a))
+                    .collect::<Result<_, _>>()?,
+            )),
             Expr::App(f, args) => {
                 let def = self
                     .get(f)
@@ -178,14 +184,18 @@ impl Defs {
                     .iter()
                     .map(|a| self.expand(a))
                     .collect::<Result<_, _>>()?;
-                let mut body = self.expand(&def.body)?;
-                for (p, a) in def.params.iter().zip(args.iter()) {
-                    // `Expr` has no binders, so this substitution cannot capture
-                    // anything: the body's free variables are the parameters, and
-                    // every argument is a closed term of the same language.
-                    body = kernel::subst_expr(&body, p, a);
-                }
-                Ok(body)
+                let expanded = self.expand(&def.body)?;
+                // One pass over the body for every parameter together. `Expr` has
+                // no binders, so nothing is captured either way; what a single pass
+                // keeps is that an argument mentioning another parameter's name is
+                // not rewritten by that parameter's own pass.
+                let pairs: Vec<(&str, &Expr)> = def
+                    .params
+                    .iter()
+                    .map(|p| p.as_str())
+                    .zip(args.iter())
+                    .collect();
+                Ok(kernel::subst_expr_all(&expanded, &pairs))
             }
         }
     }
@@ -275,7 +285,7 @@ fn free_outside(e: &Expr, params: &[String]) -> Option<String> {
         Expr::Lit(_) => { sigha_base::law!(catchall); None },
         Expr::Succ(a) => free_outside(a, params),
         Expr::Add(a, c) | Expr::Mul(a, c) => free_outside(a, params).or_else(|| free_outside(c, params)),
-        Expr::App(_, args) => args.iter().find_map(|a| free_outside(a, params)),
+        Expr::App(_, args) | Expr::Sym(_, args) => args.iter().find_map(|a| free_outside(a, params)),
     }
 }
 
@@ -290,7 +300,7 @@ fn called(e: &Expr) -> Vec<String> {
                 go(a, out);
                 go(c, out);
             }
-            Expr::App(f, args) => {
+            Expr::App(f, args) | Expr::Sym(f, args) => {
                 out.push(f.clone());
                 for a in args {
                     go(a, out);

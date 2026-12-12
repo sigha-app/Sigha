@@ -1,4 +1,4 @@
-//! The kernel: 45 rules, in three lists.
+//! The kernel: 47 rules, in three lists.
 //!
 //! - **Arithmetic axioms (24).** The four equations that define `+` and `*`,
 //!   the successor's three, `succ_ne_zero` and `lit_ne`, the four that write a
@@ -7,7 +7,7 @@
 //!   remainder, the ceiling, and equality of integer pairs. Not one of them
 //!   says a fact about `+`, `*` or `<=`; each is the meaning of a sign. They
 //!   are listed as strings in `peano::TRUSTED`.
-//! - **Logic rules (20).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
+//! - **Logic rules (22).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
 //!   `mul_congr`, `all_elim`, `all_intro`, `induction`, the arrow's two,
 //!   `imp_intro` and `imp_elim`, the disjunction's three, the conjunction's
 //!   three, `false_elim`, and the existential's two, `exists_intro` and
@@ -15,16 +15,31 @@
 //!   facts it is built *about*. Nine of them live only here; the other eleven
 //!   are also listed in `peano::TRUSTED`, because a caller asks for them by
 //!   name.
+//!
+//!   The last two are the inductive pair, and each one is here because the other
+//!   cannot do its work. `convert` is the rule that reads computation:
+//!   `Eq(a, b)` when the two terms have the same normal form under delta and
+//!   iota, which is the only way a defining equation of a recursive function
+//!   reaches a proof - without it the equations hold outside the kernel and a
+//!   proof about a function is a proof about an opaque name. `induction_on` is
+//!   the elimination principle of a declared inductive type, general in the
+//!   signature: one premise per constructor. Without it every new type would
+//!   need its own rule and the pin would grow with every declaration, which is
+//!   the one thing a finite trusted base cannot afford. The two together are
+//!   what makes "declare a list, define a function on it, prove a property by
+//!   structural induction" a theorem of this kernel instead of a derivation
+//!   above it. The positivity and termination checks those two rules rest on are
+//!   in `data`, and are named there as the trusted part of it.
 //! - **Numeral computation (1).** `eval_lit`, which computes a numeral sum or
 //!   product and refuses to overflow.
 //!
-//! 24 + 20 + 1 = 45. The `trusted_lists` tests at the bottom of this file pin the
+//! 24 + 22 + 1 = 47. The `trusted_lists` tests at the bottom of this file pin the
 //! three numbers, the total, and the names: they read this file's own source, so a
 //! `pub fn` that builds a theorem and is not in one of the three lists fails them,
 //! and a name in a list that has no `pub fn` fails them too. They are unit tests in
 //! `src/` and not a file in `tests/` because the claims matrix refuses a test in
 //! `tests/` that is not a cell's evidence. `peano::TRUSTED` is not the whole list
-//! and never was: it names 35 of the 45.
+//! and never was: it names 35 of the 47, and neither of the inductive two.
 
 use std::ops::{Add, Mul};
 
@@ -44,6 +59,19 @@ pub enum Expr {
     /// check that this actually happened is in `mk`: a theorem may not mention
     /// a definition name, so an unexpanded definition cannot reach a proof.
     App(String, Vec<Expr>),
+    /// `f(a, b)`: a symbol of the inductive environment - a constructor of a
+    /// declared type applied to its arguments, or a function defined by
+    /// structural recursion on one.
+    ///
+    /// Separate from `App` on purpose. `App` is a definition name, and `mk`
+    /// refuses one in a theorem, which is what keeps `defs` notation-only; a
+    /// `Sym` is a symbol with a meaning in `data::Env`, and the two rules that
+    /// accept one (`convert` and `induction_on`) validate it against that
+    /// environment before a theorem is made. A constructor value has to be
+    /// writable in a proposition - `All(xs, Eq(append(nil, xs), xs))` is the
+    /// shape every structural induction has - so it cannot be a name the kernel
+    /// refuses.
+    Sym(String, Vec<Expr>),
 }
 impl Expr {
     pub fn var(n: &str) -> Expr { Expr::Var(n.to_string()) }
@@ -187,6 +215,7 @@ fn expr_size(e: &Expr) -> usize {
         Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) => 0,
         Expr::Succ(a) => expr_size(a),
         Expr::Add(a, b) | Expr::Mul(a, b) => expr_size(a) + expr_size(b),
+        Expr::Sym(_, args) => args.iter().map(expr_size).sum(),
     }
 }
 /// Does the term still name a definition? Every term the kernel holds must be
@@ -199,6 +228,9 @@ fn names_definition(e: &Expr) -> bool {
         Expr::Add(a, c) | Expr::Mul(a, c) => names_definition(a) || names_definition(c),
         // a name is a name whether or not it has arguments
         Expr::App(_, _) => true,
+        // a symbol of the inductive environment is not a definition name: the
+        // two rules that accept one check it against the environment itself
+        Expr::Sym(_, args) => args.iter().any(names_definition),
     }
 }
 fn names_definition_in(p: &Prop) -> bool {
@@ -738,6 +770,10 @@ fn rewrite(e: &Expr, from: &Expr, to: &Expr) -> Expr {
             name.clone(),
             args.iter().map(|a| rewrite(a, from, to)).collect(),
         ),
+        Expr::Sym(name, args) => Expr::Sym(
+            name.clone(),
+            args.iter().map(|a| rewrite(a, from, to)).collect(),
+        ),
     }
 }
 
@@ -839,7 +875,7 @@ fn mentions_expr(e: &Expr, name: &str) -> bool {
         Expr::Succ(a) => mentions_expr(a, name),
         Expr::Add(a, c) | Expr::Mul(a, c) => mentions_expr(a, name) || mentions_expr(c, name),
         // a definition name is not a variable: only the arguments can mention one
-        Expr::App(_, args) => args.iter().any(|a| mentions_expr(a, name)),
+        Expr::App(_, args) | Expr::Sym(_, args) => args.iter().any(|a| mentions_expr(a, name)),
     }
 }
 
@@ -856,6 +892,44 @@ pub(crate) fn subst_expr(e: &Expr, name: &str, with: &Expr) -> Expr {
         Expr::App(f, args) => Expr::App(
             f.clone(),
             args.iter().map(|a| subst_expr(a, name, with)).collect(),
+        ),
+        Expr::Sym(f, args) => Expr::Sym(
+            f.clone(),
+            args.iter().map(|a| subst_expr(a, name, with)).collect(),
+        ),
+    }
+}
+
+/// Substitute several names at once.
+///
+/// `Expr` has no binders, so nothing can be captured here; what the single pass
+/// buys is that a name's replacement is not itself rewritten by another pair.
+/// Substituting one name at a time is what made a case's parameter rewrite the
+/// field a case binder had just taken, so the same call answered two different
+/// values depending on what the parameter was called.
+pub(crate) fn subst_expr_all(e: &Expr, pairs: &[(&str, &Expr)]) -> Expr {
+    match e {
+        Expr::Var(v) => match pairs.iter().find(|(name, _)| name == v) {
+            Some((_, with)) => (*with).clone(),
+            None => e.clone(),
+        },
+        Expr::Lit(_) => e.clone(),
+        Expr::Succ(a) => Expr::Succ(b(&subst_expr_all(a, pairs))),
+        Expr::Add(a, c) => Expr::Add(
+            b(&subst_expr_all(a, pairs)),
+            b(&subst_expr_all(c, pairs)),
+        ),
+        Expr::Mul(a, c) => Expr::Mul(
+            b(&subst_expr_all(a, pairs)),
+            b(&subst_expr_all(c, pairs)),
+        ),
+        Expr::App(f, args) => Expr::App(
+            f.clone(),
+            args.iter().map(|a| subst_expr_all(a, pairs)).collect(),
+        ),
+        Expr::Sym(f, args) => Expr::Sym(
+            f.clone(),
+            args.iter().map(|a| subst_expr_all(a, pairs)).collect(),
         ),
     }
 }
@@ -1006,9 +1080,128 @@ pub fn induction(var: &str, p: &Prop, base: &Thm, step: &Thm) -> Result<Thm, Err
     )
 }
 
+// --- Inductive types -------------------------------------------------------
+
+/// `|- Eq(a, b)` when the two terms have the same normal form under delta and
+/// iota.
+///
+/// This is the rule that lets a defining equation reach a proof. A function on a
+/// declared inductive type is a table of cases in `data::Env`, and without this
+/// rule the table's equations hold outside the kernel: a proof could state
+/// `length (cons a l) = S (length l)` and nothing could check it, because the
+/// two sides are not the same term. With it, the step of a structural induction
+/// is closed the way it should be - by computation where computation is the
+/// reason, and by a law where a law is.
+///
+/// What it certifies is equality, not truth: `convert` cannot prove
+/// `Eq(0, 1)`, and it cannot look inside a variable. Both sides are checked
+/// against the environment first, so a symbol the environment does not declare
+/// at that arity is refused here rather than reduced by accident.
+///
+pub fn convert(env: &crate::data::Env, a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    env.check_term(a)?;
+    env.check_term(b)?;
+    if env.normalize(a)? == env.normalize(b)? {
+        conclude(&[], &[], Prop::Eq(a.clone(), b.clone()))
+    } else {
+        Err(Error::Mismatch(
+            "convert: the two terms do not have the same normal form",
+        ))
+    }
+}
+
+/// Structural induction over a declared inductive type.
+///
+/// One premise per constructor. The premise for `c_j` proves the case at the
+/// constructor's own arguments, named by `binders`, and it may assume the
+/// proposition at each argument the constructor recurses on: those are the
+/// hypotheses it must carry, and `data::Signature::recursive_args` is what says
+/// which arguments those are. Nothing else may depend on the induction variable,
+/// which is the same discipline `induction` keeps for the naturals.
+///
+/// The conclusion is `All(var, p)`, and the premises' induction hypotheses are
+/// discharged here: a caller cannot state a theorem whose hypotheses are the
+/// cases it just proved.
+///
+/// `convert` and this rule are the two that read `data::Env`. Everything else in
+/// this file is about the naturals and knows nothing about a declared type.
+pub fn induction_on(
+    env: &crate::data::Env,
+    ind: &str,
+    var: &str,
+    p: &Prop,
+    premises: &[(&[&str], &Thm)],
+) -> Result<Thm, Error> {
+    let Some(sig) = env.signature(ind) else {
+        return Err(Error::Shape(
+            "induction_on: the name is not a declared inductive type",
+        ));
+    };
+    env.check_prop(p)?;
+    if premises.len() != sig.ctors.len() {
+        return Err(Error::Shape(
+            "induction_on: one premise per constructor, and the count does not match",
+        ));
+    }
+    let mut discharged: Vec<Prop> = Vec::new();
+    let mut checked: Vec<&Thm> = Vec::new();
+    for (ctor, (binders, premise)) in sig.ctors.iter().zip(premises.iter()) {
+        if binders.len() != ctor.args.len() {
+            return Err(Error::Shape(
+                "induction_on: the binders do not match the constructor's arguments",
+            ));
+        }
+        for (i, binder) in binders.iter().enumerate() {
+            if binders[..i].contains(binder) {
+                return Err(Error::Shape(
+                    "induction_on: a constructor's arguments need distinct names",
+                ));
+            }
+        }
+        let value = Expr::Sym(
+            ctor.name.clone(),
+            binders.iter().map(|b| Expr::var(b)).collect(),
+        );
+        if premise.concl != subst(p, var, &value)? {
+            return Err(Error::Mismatch(
+                "induction_on: a premise is not the case it belongs to",
+            ));
+        }
+        let mut ihs: Vec<Prop> = Vec::new();
+        for (i, ty) in ctor.args.iter().enumerate() {
+            if !ty.mentions_self() {
+                continue;
+            }
+            let ih = subst(p, var, &Expr::var(binders[i]))?;
+            if !premise.hyps.contains(&ih) {
+                return Err(Error::Shape(
+                    "induction_on: a premise does not assume the hypothesis its recursive argument gives it",
+                ));
+            }
+            ihs.push(ih);
+        }
+        if premise
+            .hyps
+            .iter()
+            .any(|h| !ihs.contains(h) && mentions(h, var))
+        {
+            return Err(Error::Shape(
+                "induction_on: a premise depends on the induction variable",
+            ));
+        }
+        discharged.extend(ihs);
+        checked.push(premise);
+    }
+    conclude(
+        &checked,
+        &discharged,
+        Prop::All(var.to_string(), Box::new(p.clone())),
+    )
+}
+
 #[cfg(test)]
 mod trusted_lists {
-    //! The 45 rules, pinned by name.
+    //! The 47 rules, pinned by name.
     //!
     //! The module comment above says 24 arithmetic axioms + 20 logic rules + 1
     //! numeral computation = 45, and `peano::TRUSTED` names 35 of them. A count in
@@ -1076,6 +1269,8 @@ mod trusted_lists {
         "false_elim",
         "exists_intro",
         "exists_elim",
+        "convert",
+        "induction_on",
     ];
 
     /// The one numeral computation.
@@ -1098,6 +1293,10 @@ mod trusted_lists {
         (
             "subst_expr",
             "the term half of `subst`: `pub(crate)`, and it returns a term",
+        ),
+        (
+            "subst_expr_all",
+            "several names in one pass, for the two places that substitute a case's binders and a function's parameters together; it returns a term",
         ),
         ("var", "a method on `Expr`: it builds a term, not a theorem"),
         ("lit", "a method on `Expr`: it builds a term, not a theorem"),
@@ -1173,16 +1372,16 @@ mod trusted_lists {
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
         assert_eq!(ARITHMETIC.len(), 24, "the arithmetic axioms are 24");
-        assert_eq!(LOGIC.len(), 20, "the logic rules are 20");
+        assert_eq!(LOGIC.len(), 22, "the logic rules are 22");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            45,
-            "24 + 20 + 1 = 45"
+            47,
+            "24 + 22 + 1 = 47"
         );
     }
 
-    /// The three lists as one: the 45 names.
+    /// The three lists as one: the 47 names.
     fn declared() -> Vec<&'static str> {
         ARITHMETIC
             .iter()
@@ -1235,8 +1434,8 @@ mod trusted_lists {
     /// The pin before this one looked for `pub fn ` at the first column and found
     /// 47 of the 55 public functions in the file: seven methods and one
     /// `pub(crate)` were invisible, and a rule written in either shape would have
-    /// left the pin green. The four counts below are the whole file: 45 rules,
-    /// two free functions that build nothing, one `pub(crate)` helper, and seven
+    /// left the pin green. The four counts below are the whole file: 47 rules,
+    /// two free functions that build nothing, two `pub(crate)` helpers, and seven
     /// methods. A public function that moves between those groups, or a new one
     /// that lands in none of them, changes a number here.
     #[test]
@@ -1254,10 +1453,10 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 55, "public functions in kernel.rs");
-        assert_eq!(rules, 45, "of them are the rules");
+        assert_eq!(fns.len(), 58, "public functions in kernel.rs");
+        assert_eq!(rules, 47, "of them are the rules");
         assert_eq!(helpers, 2, "free functions that build nothing: mentions and subst");
-        assert_eq!(crate_only, 1, "a `pub(crate)` helper: subst_expr");
+        assert_eq!(crate_only, 2, "the `pub(crate)` helpers: subst_expr and subst_expr_all");
         assert_eq!(methods, 7, "methods on `Expr` and `Thm`");
         assert_eq!(rules + helpers + crate_only + methods, fns.len());
         assert!(
@@ -1272,7 +1471,7 @@ mod trusted_lists {
     }
 
     #[test]
-    fn the_trusted_list_names_thirty_five_of_the_forty_five() {
+    fn the_trusted_list_names_thirty_five_of_the_forty_seven() {
         let entries = crate::peano::TRUSTED;
         assert_eq!(entries.len(), 35, "TRUSTED names 35 rules");
         let mut arithmetic = 0usize;
@@ -1292,10 +1491,10 @@ mod trusted_lists {
             } else if LOGIC.contains(&function) {
                 logic += 1;
             } else {
-                panic!("`{name}` is in TRUSTED and is not one of the 45 rules");
+                panic!("`{name}` is in TRUSTED and is not one of the 47 rules");
             }
         }
         assert_eq!(arithmetic, 24, "TRUSTED names the 24 arithmetic axioms");
-        assert_eq!(logic, 11, "TRUSTED names 11 of the 20 logic rules");
+        assert_eq!(logic, 11, "TRUSTED names 11 of the 22 logic rules");
     }
 }

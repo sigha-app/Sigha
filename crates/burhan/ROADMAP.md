@@ -288,7 +288,7 @@ checked by round-trip conformance tests.
 5. [ ] Add stable, kernel-checkable proof-artifact encoding.
 6. [x] Add the Pi layer above the kernel: `Prop` and `Type n`, dependent
    function types, `lam`/`app`, one `infer`, one `check`, and definitional
-   equality as beta plus alpha (`src/pi.rs`; the kernel keeps its 45 rules).
+   equality as beta plus alpha (`src/pi.rs`; that layer adds no rule).
 7. [x] Add a prover: a goal in source, a kernel-checked proof out, with the
    fourteen arithmetic laws as rewrite rules and two search bounds
    (`src/prove.rs`, 41 goals closed unaided, `burhan-prove`).
