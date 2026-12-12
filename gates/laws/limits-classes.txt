@@ -108,6 +108,9 @@
 # witness, not a crash one.
 # witness: a measurement is needed; the row names the input and what the user sees.
 # written. Of the six rows that said it: 0 are proven.
+crates/burhan-parse/generated/axml_element_reader.rs|checked|let declared = fixed.checked_add(records)?;	format: the size the chunk declares is the fixed part plus every record, which is the relation the format states, and the sum is checked because both halves come from the file
+crates/burhan-parse/generated/axml_element_reader.rs|checked|let end = HEADER.checked_add(usize::try_from(records).ok()?)?;	format: the end of the chunk is the header plus every record, and it is computed before the slice so a size the file carries cannot walk past it
+crates/burhan-parse/generated/axml_element_reader.rs|checked|let records = count.checked_mul(STRIDE)?;	format: the axml element chunk fixes one attribute record at 0x14 bytes, and the count is a number the file carries, so the product is checked rather than wrapped
 crates/burhan/src/bounds.rs|checked|.checked_add(b_top)	untestable: its witness was `crates/burhan/tests/bounds.rs::the_four_lemmas_hold_at_every_width_the_readers_write`, a test that carries no cell; the owner's test-deletion removes it, so this row says the witness is gone rather than pointing at it
 crates/burhan/src/bounds.rs|checked|.checked_mul(b_top)	untestable: its witness was `crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64`, a test that carries no cell; the owner's test-deletion removes it, so this row says the witness is gone rather than pointing at it
 crates/burhan/src/bounds.rs|checked|.checked_shl(u32::try_from(exp_top).map_err(|_| Error::Numeral( ))?)	untestable: its witness was `crates/burhan/tests/bounds.rs::h264_sps_the_frame_num_width_is_a_shift_a_u32_can_take`, a test that carries no cell; the owner's test-deletion removes it, so this row says the witness is gone rather than pointing at it
@@ -180,6 +183,7 @@ crates/sigha-formats/src/pdf.rs|cmp|if items.len() >= 1_000_000 {	witness: the c
 crates/sigha-formats/src/pdf.rs|cmp|if out.len() > MAX_STREAM {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
 crates/sigha-formats/src/pdf.rs|cmp|if revisions > MAX_REVISIONS {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
 crates/sigha-formats/src/pdf.rs|cmp|let default_method = if version >= 5 { Method::Aes256 } else { Method::Rc4 };	not-a-limit: a number the format or the layout fixes, not a limit on what the tool accepts
+crates/sigha-formats/src/rtf.rs|cmp|while i <= MAX_CODEPAGE_INDEX {	format: a codepage table has 256 entries and the index into it is narrowed to a byte, which holds every one of them; 255 is the last index the table has, and the format fixes it
 crates/sigha-squashfs/src/appimage.rs|assert|const _: () = assert!(SIGNATURE.len() + 8 == FOOTER_BYTES);	not-a-limit: a compile-time assertion that two constants agree, not a guard on input; the compiler refuses the build if they disagree and no input reaches it
 crates/sigha-text/src/font.rs|checked|if off.checked_add(len).map(|e| e <= data.len()) != Some(true) {	witness: the operands come from the file; the witness must be an input that makes it return None
 crates/sigha-text/src/font.rs|checked|let i = if gid < n { gid } else { n.checked_sub(1)? };	chain: the guard is the `gid < n` test on the same line; n >= 1 follows from the branch being taken only when n > gid >= 0, which is a chain through the comparison

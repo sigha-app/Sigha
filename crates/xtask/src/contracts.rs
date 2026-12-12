@@ -239,6 +239,25 @@ fn check() -> Result<String, Vec<String>> {
         }
     }
 
+    // A `described` row is a statement whose arithmetic the kernel proves and whose
+    // joining step it does not. So the theory it names has to be one the kernel
+    // proves somewhere: a theory nothing proves is a reason to write `untestable`,
+    // not `described`.
+    let proved_theories: BTreeSet<&str> = rows
+        .iter()
+        .filter(|row| row.status == "proved")
+        .map(|row| row.theory.as_str())
+        .collect();
+    for row in &rows {
+        if row.status == "described" && !proved_theories.contains(row.theory.as_str()) {
+            failures.insert(format!(
+                "{TABLE}: {} names `{}` as the theory it rests on, and no proved row names that \
+                 theory: a described row stands on arithmetic the kernel proves, and a theory \
+                 nothing proves is a row that says `untestable`",
+                row.site, row.theory
+            ));
+        }
+    }
     if failures.is_empty() {
         Ok(format!(
             "contracts: {} rows, {} proved, {} described, {} untestable, {} exception(s), {} \
@@ -404,7 +423,8 @@ fn read_table(root: &Path) -> Result<Vec<Row>, Vec<String>> {
         // A proved row is its theorem. An `untestable` or `exception` row is not a
         // contract, so it names no theory - and one that does name a theory has to
         // name one that exists.
-        let theory_missing = status == "proved" && theory.trim().is_empty();
+        let theory_missing =
+            matches!(status.as_str(), "proved" | "described") && theory.trim().is_empty();
         let theory_absent = !theory.trim().is_empty() && !theory_exists(root, &theory);
         if theory_missing || theory_absent {
             failures.push(format!(
@@ -433,10 +453,12 @@ fn read_table(root: &Path) -> Result<Vec<Row>, Vec<String>> {
                 Some((*path).to_string())
             }
         };
-        if status == "proved" && test.is_none() {
+        if matches!(status.as_str(), "proved" | "described") && test.is_none() {
             failures.push(format!(
-                "{TABLE}:{at}: a proved row names the test that drives its guard; a theorem about a \
-                 number no test ties to the code is a proof of nothing here"
+                "{TABLE}:{at}: a `{status}` row names the test that drives its guard; a theorem, or \
+                 a relation measured in the code, about a number no test ties to the code is \
+                 nothing here. Only `untestable` and `exception` carry `-`, and they carry the \
+                 reason it is `-`"
             ));
             continue;
         }
