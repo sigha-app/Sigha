@@ -295,3 +295,4 @@ kraft_count_le_sum	kraft.rs	eb2290d1e8efc0f0
 kraft_leaves_le_two_to_the_cap	kraft.rs	4172f1b897c5e641
 kraft_two_pow_adds	kraft.rs	de3b893b52b1d99c
 le_add	order.rs	3157c0cced0083e9
+kraft_two_pow_is_a_pow_of_the_measure	kraft.rs	f26e85b589b7bfd5

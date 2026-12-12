@@ -1902,6 +1902,58 @@ pub fn kraft_two_pow_adds() -> Result<(Env, Thm), Error> {
     Ok((env, t))
 }
 
+fn two_pow_is_a_pow_claim(k: &Expr) -> Prop {
+    Prop::Pow(Expr::lit(2), at(MEASURE, k), at(TWO_POW, k))
+}
+
+/// `2^k = 2^(measure k)`: the unary power fold and the natural-number power
+/// are the same function. This is the bridge between the two worlds: the depth
+/// side counts in `KraftDepth`, and every inequality about exponents is
+/// arithmetic on `Nat`.
+pub fn kraft_two_pow_is_a_pow_of_the_measure() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let k = Expr::var("pk");
+    let two = Expr::lit(2);
+    let z = symb(DZ, vec![]);
+    let one = Expr::lit(1);
+    let base = {
+        let start = crate::pow::pow_at(2, 0)?;
+        let with_exponent =
+            crate::kernel::pow_congr(&convert(&env, &Expr::lit(0), &at(MEASURE, &z))?, &start)?;
+        crate::kernel::pow_congr(&convert(&env, &one, &at(TWO_POW, &z))?, &with_exponent)?
+    };
+    let next = at(DS, &k);
+    let step = {
+        let smaller = assume(two_pow_is_a_pow_claim(&k))?;
+        let (_, measure_k, two_pow_k) = match smaller.concl() {
+            Prop::Pow(a, b, c) => (a.clone(), b.clone(), c.clone()),
+            _ => unreachable!(),
+        };
+        let product = crate::peano::mul_comm_at(&two_pow_k, &two)?;
+        let lifted = crate::kernel::pow_succ(&smaller, &product)?;
+        let exponent = crate::kernel::pow_congr(
+            &convert(
+                &env,
+                &Expr::Succ(Box::new(measure_k.clone())),
+                &at(MEASURE, &next),
+            )?,
+            &lifted,
+        )?;
+        crate::kernel::pow_congr(
+            &convert(&env, &(two.clone() * two_pow_k), &at(TWO_POW, &next))?,
+            &exponent,
+        )?
+    };
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "pk",
+        &two_pow_is_a_pow_claim(&k),
+        &[(&[], &base), (&["pk"], &step)],
+    )?;
+    Ok((env, t))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -2114,6 +2166,13 @@ mod tests {
         let (_, t) = kraft_tree_bridge().expect("bridge builds");
         assert!(t.hyps().is_empty());
         println!("bridge kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn two_to_the_cap_is_a_power_of_the_measure() {
+        let (_, t) = kraft_two_pow_is_a_pow_of_the_measure().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("two pow is a pow kernel_steps={}", t.steps());
+        println!("statement {}", crate::peano::show(t.concl()));
     }
     #[test]
     fn two_to_the_cap_adds() {
