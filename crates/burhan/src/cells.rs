@@ -371,8 +371,8 @@ row_bound! {
 
 row_bound! {
     row: "divmod",
-    bound: "none",
-    why: "no lemma bounds the quotient or the remainder: `DivMod` fixes q and r and nothing in `bounds` states q <= a",
+    bound: "proven",
+    why: "bounds::divmod_bounds: the quotient is at most the dividend and the remainder is strictly below the divisor, from DivMod alone",
 }
 
 row_bound! {

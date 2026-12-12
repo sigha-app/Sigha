@@ -25,6 +25,7 @@ use crate::divmod;
 use crate::kernel::*;
 use crate::machine;
 use crate::order;
+use crate::peano::chain;
 use crate::pow;
 
 /// The largest value a field of `bits` bits carries.
@@ -182,6 +183,35 @@ pub fn shift_fits(bits: u32, exp_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
     ];
     let (h_exp, h_pow) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
     Ok((pre, shift_fits_from(bits, &h_exp, &h_pow)?))
+}
+
+/// `DivMod(a, k, q, r, w)`  |-  `q <= a` and `S(r) <= k`.
+///
+/// The recorded remainder equation `S(r) + w = k` supplies both the strict
+/// remainder bound and the witness `r + w` to `1 <= k`. Multiplying the
+/// latter by `q` gives `q <= q*k`, and the dividend equation gives `q*k <= a`.
+/// This needs no extra premise and works even when `k` is a variable.
+pub fn divmod_bounds(t: &Thm) -> Result<Thm, Error> {
+    let Prop::DivMod(_, k, q, r, w) = t.concl() else {
+        return Err(Error::Shape("divmod_bounds needs a division with remainder"));
+    };
+    let zero = Expr::lit(0);
+    let one = Expr::lit(1);
+    let room = r.clone() + w.clone();
+    let positive = chain(&[
+        add_congr(&sym(&succ_lit(0)?)?, &refl(&room)?)?, // 1 + room = S(0) + room
+        succ_add_ax(&zero, &room)?,                      // S(0) + room = S(0 + room)
+        succ_congr(&zero_add_ax(&room)?)?,              // S(0 + room) = S(room)
+        sym(&succ_add_ax(r, w)?)?,                      // S(room) = S(r) + w
+        divmod_lt(t)?,                                 // S(r) + w = k
+    ])?;
+    let one_le_k = le_intro(&one, k, &room, &positive)?;
+    let q_under_product = order::le_congr_left(
+        &sym(&divmod::mul_one(q)?)?,
+        &order::mul_le_left(&one_le_k, q)?,
+    )?;
+    let quotient = order::le_trans(&q_under_product, &divmod::quotient_le_dividend(t)?)?;
+    and_intro(&quotient, &divmod::remainder_le_divisor(t)?)
 }
 
 /// `w <= bound`  |-  the `bits`-bit field carries `w` whole.
