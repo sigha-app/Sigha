@@ -1,4 +1,7 @@
 name: prune-branches
+#
+# Values that are not ours go through `env:` and are quoted, never written into the
+# script text. The reason is in the note at the top of `landing.yml`.
 
 # Branches are pointers, not publications. A branch whose exact tree is already on main
 # has landed, whatever its commit says: the landing rebases, so the pointer is rewritten
