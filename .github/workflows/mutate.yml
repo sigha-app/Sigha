@@ -1,4 +1,7 @@
 name: mutate
+#
+# Values that are not ours go through `env:` and are quoted, never written into the
+# script text. The reason is in the note at the top of `landing.yml`.
 
 # `mutate --check` on a schedule, because it was the one check whose verdict could
 # not differ between a pull request and the push that follows it, and it was 181 s

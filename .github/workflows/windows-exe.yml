@@ -1,4 +1,7 @@
 name: windows-exe
+#
+# Values that are not ours go through `env:` and are quoted, never written into the
+# script text. The reason is in the note at the top of `landing.yml`.
 
 # The exe job, out of the release workflow so a release tag is red only for reasons that
 # belong to the release. The job body is the one that was in release.yml: it builds, and

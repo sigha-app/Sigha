@@ -1,4 +1,11 @@
 name: landing
+#
+# A value that is not ours - a tag name, a branch name, a pull request title, a commit
+# message, a workflow input, or an output a step printed from any of those - reaches a
+# shell script through an `env:` variable and is quoted there. It is never written into
+# the script text: `${{ }}` is substituted before bash parses the line, so a value
+# holding a quote or a backtick is code by the time the shell reads it. This is not
+# style - these scripts run with a token that can publish.
 
 # The only recipe that builds Sigha's artifacts: the five Linux files and the Windows
 # exe. Two things call it:
@@ -179,13 +186,15 @@ jobs:
 
       - name: the version these artifacts are built under, and the commit they come from
         id: meta
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
         run: |
           set -euo pipefail
           short="$(git rev-parse --short HEAD)"
           # a caller passes the version its tag names; a landing reads the manifest. The
           # input, not the event name, is the discriminator: inside a called workflow
           # github.event_name is still the caller's event.
-          version='${{ inputs.version }}'
+          version="$VERSION_INPUT"
           if [ -n "$version" ]; then
             : # from the tag; release.yml has already refused it if it disagrees with Cargo.toml
           else
