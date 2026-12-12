@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 35 `mod`, 839 `use`, 840 path expressions written in the code. Glob imports in this tree: **95**, in **58** of the 537 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 36 `mod`, 846 `use`, 847 path expressions written in the code. Glob imports in this tree: **99**, in **60** of the 541 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -25,6 +25,7 @@ Edges: 35 `mod`, 839 `use`, 840 path expressions written in the code. Glob impor
 | --- | --- | --- |
 | `burhan` | `sigha-base` | normal |
 | `burhan` | `sigha-codecs` | dev |
+| `burhan` | `sigha-formats` | dev |
 | `burhan-parse` | `burhan` | dev |
 | `burhan-parse` | `sigha-formats` | dev |
 | `harness` | `lawha` | normal |
@@ -65,11 +66,13 @@ Edges: 35 `mod`, 839 `use`, 840 path expressions written in the code. Glob impor
 | `sigha-cli` | `sigha` | normal |
 | `sigha-codecs` | `sigha-audio` | normal |
 | `sigha-codecs` | `sigha-base` | normal |
+| `sigha-codecs` | `sigha-claims` | normal |
 | `sigha-codecs` | `sigha-guardmax` | normal |
 | `sigha-draw` | `sigha-base` | normal |
 | `sigha-draw` | `sigha-text` | dev |
 | `sigha-draw` | `sigha-unit` | normal |
 | `sigha-formats` | `sigha-base` | normal |
+| `sigha-formats` | `sigha-claims` | normal |
 | `sigha-formats` | `sigha-compress` | normal |
 | `sigha-formats` | `sigha-guardmax` | normal |
 | `sigha-formats` | `sigha-hash` | normal |
@@ -170,10 +173,12 @@ graph LR
   sigha_cli --> sigha
   sigha_codecs --> sigha_audio
   sigha_codecs --> sigha_base
+  sigha_codecs --> sigha_claims
   sigha_codecs --> sigha_guardmax
   sigha_draw --> sigha_base
   sigha_draw --> sigha_unit
   sigha_formats --> sigha_base
+  sigha_formats --> sigha_claims
   sigha_formats --> sigha_compress
   sigha_formats --> sigha_guardmax
   sigha_formats --> sigha_hash
@@ -210,6 +215,7 @@ A dev edge does not make one crate depend on another at build time: changing the
 ```mermaid
 graph LR
   burhan -.-> sigha_codecs
+  burhan -.-> sigha_formats
   burhan_parse -.-> burhan
   burhan_parse -.-> sigha_formats
   sigha -.-> sigha_claims
@@ -538,11 +544,12 @@ graph LR
 
 ### `sigha-codecs`
 
-123 modules.
+124 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
+  crate__claims(["claims"])
   crate__enc(["enc"])
   crate__enc__h264(["enc::h264"])
   crate__enc__h264__bits(["enc::h264::bits"])
@@ -703,13 +710,15 @@ graph LR
 
 ### `sigha-formats`
 
-40 modules.
+43 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
   crate__axml(["axml"])
   crate__axml__attr(["axml::attr"])
+  crate__axml__tests(["axml::tests"])
+  crate__claims(["claims"])
   crate__compat(["compat"])
   crate__docx(["docx"])
   crate__docx_model(["docx_model"])
@@ -725,6 +734,7 @@ graph LR
   crate__odt(["odt"])
   crate__opc(["opc"])
   crate__pdf(["pdf"])
+  crate__pdf__tests(["pdf::tests"])
   crate__pdf_cff(["pdf_cff"])
   crate__pdf_crypt(["pdf_crypt"])
   crate__pdf_crypt__aes(["pdf_crypt::aes"])
@@ -1001,8 +1011,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1401 |
-| INFERRED | 313 |
+| EXTRACTED | 1410 |
+| INFERRED | 319 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1020,6 +1030,10 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate` | `burhan::crate` | INFERRED |
 | `burhan::crate` | `sigha-codecs::crate::media::video::h264::cavlc` | INFERRED |
 | `burhan::crate` | `sigha-codecs::crate::media::video::hevc::sps` | INFERRED |
+| `burhan::crate` | `sigha-formats::crate::axml` | INFERRED |
+| `burhan::crate` | `sigha-formats::crate::pdf` | INFERRED |
+| `burhan::crate` | `sigha-formats::crate::rtf` | INFERRED |
+| `burhan::crate` | `sigha-formats::crate::zip_write` | INFERRED |
 | `burhan::crate::bounds` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::data` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::defs` | `sigha-base::crate` | INFERRED |
@@ -1123,6 +1137,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-base::crate::pixels` | `sigha-guardmax::crate` | INFERRED |
 | `sigha-cli::crate` | `lawha::crate::text` | INFERRED |
 | `sigha-codecs::crate` | `sigha-codecs::crate::media::audio::wav` | INFERRED |
+| `sigha-codecs::crate::claims` | `sigha-claims::crate` | INFERRED |
 | `sigha-codecs::crate::enc::mp4_write` | `sigha-base::crate::size` | INFERRED |
 | `sigha-codecs::crate::media::audio` | `sigha-audio::crate` | INFERRED |
 | `sigha-codecs::crate::media::audio` | `sigha-base::crate` | INFERRED |
@@ -1149,6 +1164,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-formats::crate` | `sigha-compress::crate::deflate::crc` | INFERRED |
 | `sigha-formats::crate` | `sigha-compress::crate::deflate::inflate` | INFERRED |
 | `sigha-formats::crate` | `sigha-model::crate` | INFERRED |
+| `sigha-formats::crate::claims` | `sigha-claims::crate` | INFERRED |
 | `sigha-formats::crate::docx_model` | `sigha-model::crate` | INFERRED |
 | `sigha-formats::crate::edit` | `sigha-formats::crate::docx` | INFERRED |
 | `sigha-formats::crate::edit` | `sigha-formats::crate::edit::adapter` | INFERRED |
@@ -1205,12 +1221,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-json::crate` | `sigha-guardmax::crate` | INFERRED |
 | `sigha-matrix-check::crate` | `sigha-matrix-check::crate` | INFERRED |
 | `sigha-net::crate::crypto::digest` | `sigha-hash::crate::sha2` | INFERRED |
-| `sigha-net::crate::crypto::hmac` | `sigha-hash::crate::sha2` | INFERRED |
-| `sigha-net::crate::crypto::pem` | `sigha-base64::crate` | INFERRED |
-| `sigha-raster::crate::raster` | `sigha-guardmax::crate` | INFERRED |
-| `sigha-scene::crate::mesh::gltf` | `sigha-base::crate` | INFERRED |
-| `sigha-scene::crate::mesh::gltf` | `sigha-base::crate::size` | INFERRED |
-| `sigha-scene::crate::mesh::gltf` | `sigha-json::crate` | INFERRED |
 
 ## Modules with a glob import
 
@@ -1218,14 +1228,14 @@ A glob brings names into a module with no edge written, so a count that passes t
 
 | module | glob imports |
 | --- | --- |
-| `crate` | 30 |
+| `crate` | 32 |
 | `crate::divmod` | 3 |
 | `crate::order` | 3 |
 | `crate::chain` | 2 |
 | `crate::mac_abi` | 2 |
 | `crate::simd::sad` | 2 |
 | `crate::tiff` | 2 |
+| `crate::axml` | 1 |
 | `crate::bidi` | 1 |
 | `crate::bits` | 1 |
-| `crate::bounds` | 1 |
 
