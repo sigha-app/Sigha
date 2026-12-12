@@ -199,6 +199,18 @@ both ends and stops where the two meet, which is the same chain at half the widt
   8. *`pow_congr` rewrites from left to right.* `sym` there reverses the
      meaning of the step rather than tidying it.
 
+  **`cargo xtask laws` reads a `match` by its arms' patterns, not by the `_`.**
+  The catch-all law counts every arm whose pattern ends in `(_)` - a variant
+  with an ignored payload is a shape the arm answers for - so in `term_type`
+  the arm that carries the declaration is `Expr::Lit(_)`, and a declaration on
+  the last arm (`Expr::Var(_) | Expr::App(_, _)`) is counted as a declaration
+  with no arm beside it, because that pattern ends in `, _)`. The shape the
+  gate reads is the one `defs.rs` already had: the declaration as the first
+  statement of the arm's block. The limits half of the same gate wants the
+  declaration to be *the statement above the line the site is on*, so a site
+  inside a multi-line expression - `succ_lit`'s `checked_add` after `fmt`
+  split it - has to sit in a block whose first statement the declaration is.
+
 
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
