@@ -199,6 +199,29 @@ both ends and stops where the two meet, which is the same chain at half the widt
   8. *`pow_congr` rewrites from left to right.* `sym` there reverses the
      meaning of the step rather than tidying it.
 
+  **Four more shapes the tools impose, each measured here.** `zero_mul_ax(n)`
+  is `0 * n = 0` and `peano::mul_zero_at(n)` is `n * 0 = 0`; putting the wrong
+  one in an `add_congr` builds a chain whose middle term is `a*1 + 0*b` instead
+  of `a*1 + b*0`, which `add_congr` accepts because it is a true equation, and
+  the mistake surfaces two steps later as `trans: the middle terms differ`.
+  `z_intro(a, b, c, d, proof)` wants `a + d = c + b`, so the product's own two
+  coordinates go in first and the integer they are equal to second:
+  `z_intro(&left, &right, a, b, &eq)`. `convert` compares after normalization
+  but returns the equation between the terms it was given, so
+  `refl(&gap(&split))` is `GAP(SPLIT l r) = GAP(SPLIT l r)` and not its
+  unfolding; a chain that needs the unfolded shape has to carry its own
+  `convert`, or `trans` refuses two sides that look equal. And `induction_on`
+  refuses a motive whose binder is the induction variable
+  (`subst: the binder shadows the variable being replaced`): the motive holds
+  the variable free, and the `all` comes from the induction's result.
+
+  On the other side, `prove::prove` closes any rearrangement of `+` and `*` over
+  named variables. Building the goal over the names, proving it, and
+  `all_elim`-ing the values (`proved_at` here) gave
+  `(x + x) + (y + y) = (x + y) + (x + y)` and
+  `(a + b) + ((c + d) + (e + f)) = (a + (c + d)) + (b + (e + f))` with no
+  hand-written chain, and it is what the integer product will lean on.
+
   **`cargo xtask laws` reads a `match` by its arms' patterns, not by the `_`.**
   The catch-all law counts every arm whose pattern ends in `(_)` - a variant
   with an ignored payload is a shape the arm answers for - so in `term_type`
