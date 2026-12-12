@@ -36,9 +36,12 @@
 //!   empty reason, the bare `no-claim:` and a list of placeholders are refused
 //!   as no marker at all.
 //!
-//! A function with none of the three fails, and the failure names it by file and
-//! line: a `claim!`, a `no-claim:` reason, or a row in `gates/contracts.tsv` that
-//! names the function and a bound burhan proves. A
+//! A function with none of these fails, and the failure names it by file and
+//! line: a `claim!`, a `no-claim:` reason, a row in `gates/contracts.tsv` that
+//! names the function and a bound burhan proves, or a row in `gates/trust/edges.tsv`
+//! that names it and says which outside thing its value depends on. The edge table is
+//! read here and validated in `cargo xtask trust`: a row is a record about a function,
+//! and this module counts records. A
 //! function carrying a marker whose reason is a placeholder fails too, because
 //! a marker that states nothing is the silent function with extra words.
 //!
@@ -297,6 +300,10 @@ struct Report {
     contract_rows: usize,
     /// The surface functions a contract row names, counted by function.
     contract_functions: usize,
+    /// The surface functions an edge row names, counted by function and only when no
+    /// contract row already covered the same one: the two are records about a
+    /// function, and a function with both is still one function.
+    edge_functions: usize,
     silent: Vec<Site>,
     /// Markers that state nothing: counted as silent, and named apart so the
     /// failure can say which mistake it is.
@@ -388,7 +395,7 @@ fn verdict(report: &Report, pin: usize) -> Result<(), Vec<String>> {
     let count = report.silent.len();
     if count > pin {
         out.push(format!(
-            "claims: {count} functions in the input surface have no claim, no `no-claim:` reason and no contract row, against a pin of {pin}; the count may only go down, so this one has to say which it is"
+            "claims: {count} functions in the input surface have no claim, no `no-claim:` reason, no contract row and no edge row, against a pin of {pin}; the count may only go down, so this one has to say which it is"
         ));
         for site in report.silent.iter().take(40) {
             out.push(format!("claims:   {}:{} {}", site.file, site.line, site.name));
@@ -397,7 +404,7 @@ fn verdict(report: &Report, pin: usize) -> Result<(), Vec<String>> {
             out.push(format!("claims:   and {} more; `cargo xtask claims --list` prints every one", count - 40));
         }
         out.push(
-            "claims: write `claim!(...)` for what it holds, or a doc line `/// no-claim: <the specific reason>` above it; `cargo xtask claims --list | grep <your file>` names the one you added"
+            "claims: write `claim!(...)` for what it holds, a doc line `/// no-claim: <the specific reason>` above it, or a row in `gates/trust/edges.tsv` if its value cannot be a function of its arguments; `cargo xtask claims --list | grep <your file>` names the one you added"
                 .to_string(),
         );
     } else if count < pin {
@@ -451,6 +458,38 @@ fn contract_rows(root: &Path) -> (usize, BTreeSet<(String, String)>) {
     (rows, covered)
 }
 
+/// The functions `gates/trust/edges.tsv` names.
+///
+/// An edge row is another way a function stops being silent, beside the two that were
+/// already here: a claim and a `no-claim:` reason, which the function carries itself,
+/// and a contract row, which is somebody else's sentence about one of its guards. An
+/// edge row is the same kind of record and says something this module cannot: that the
+/// value this function returns cannot be a function of its arguments at all, because
+/// it reads a file, the network, a clock, the operating system, the graphics device
+/// or the number of threads, and the row says which and why.
+///
+/// The row is read here and not validated: `cargo xtask trust` is what refuses a kind
+/// nobody defined, a reason that states nothing, and a row that names a function the
+/// surface does not have. A second validator here would be a second answer to the
+/// same question, and the two would drift.
+fn edge_rows(root: &Path) -> BTreeSet<(String, String)> {
+    let mut out = BTreeSet::new();
+    let Ok(text) = std::fs::read_to_string(root.join("gates/trust/edges.tsv")) else {
+        return out;
+    };
+    for line in text.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let site = line.split('\t').next().unwrap_or("");
+        let Some((file, function)) = site.trim().rsplit_once("::") else {
+            continue;
+        };
+        out.insert((file.to_string(), function.to_string()));
+    }
+    out
+}
+
 fn print_report(report: &Report, pin: usize) {
     println!(
         "claims: {} workspace members: {} in the surface whole, {} by name, {} out of it",
@@ -460,16 +499,17 @@ fn print_report(report: &Report, pin: usize) {
         println!("claims: {group:<24} {files:>4} files {functions:>6} functions");
     }
     println!(
-        "claims: {} files, {} functions in the surface: silent: {}  claim: {}  no-claim: {}  contract: {}",
+        "claims: {} files, {} functions in the surface: silent: {}  claim: {}  no-claim: {}  contract: {}  edge: {}",
         report.files,
         report.functions,
         report.silent.len(),
         report.claimed,
         report.marked,
-        report.contract_rows
+        report.contract_rows,
+        report.edge_functions
     );
     println!(
-        "claims: the pin is {pin}, and it counts the silent ones: no claim, no `no-claim:` reason, no contract row"
+        "claims: the pin is {pin}, and it counts the silent ones: no claim, no `no-claim:` reason, no contract row, no edge row"
     );
     // The three classes, counted on every run including the zeroes: a claim that
     // is described rather than proved is the number the owner asked to watch.
@@ -504,6 +544,7 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
     let rows = crate_rows(root)?;
     let files = surface(root, &rows)?;
     let (contract_rows, covered_by_contract) = contract_rows(root);
+    let covered_by_edge = edge_rows(root);
     let mut report = Report {
         contract_rows,
         members: rows.len(),
@@ -519,6 +560,7 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
         misclassified: Vec::new(),
         marked: 0,
         contract_functions: 0,
+        edge_functions: 0,
         silent: Vec::new(),
         no_reason: Vec::new(),
         per_group: BTreeMap::new(),
@@ -627,12 +669,17 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
                 column,
             });
             if matches!(says, Says::Nothing | Says::NoReason) {
-                let covered = says == Says::Nothing
-                    && covered_by_contract.iter().any(|(file, function)| {
+                let names = |set: &BTreeSet<(String, String)>| {
+                    set.iter().any(|(file, function)| {
                         site.file.ends_with(file.as_str()) && &site.name == function
-                    });
+                    })
+                };
+                let covered = says == Says::Nothing && names(&covered_by_contract);
+                let edge = says == Says::Nothing && !covered && names(&covered_by_edge);
                 if covered {
                     report.contract_functions += 1;
+                } else if edge {
+                    report.edge_functions += 1;
                 } else {
                     report.silent.push(site);
                 }
