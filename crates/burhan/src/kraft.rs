@@ -735,6 +735,100 @@ pub fn kraft_weight_scale() -> Result<(Env, Thm), Error> {
     Ok((env, proof))
 }
 
+fn excess_append_claim(k: &Expr, xs: &Expr, ys: &Expr) -> Prop {
+    Prop::Eq(
+        excess_sum(k, &append_depths(xs, ys)),
+        excess_sum(k, xs) + excess_sum(k, ys),
+    )
+}
+
+/// Concatenation splits the excess sum, at any cap.
+pub fn kraft_excess_append() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [k, d, xs, ys] = ["cap", "depth", "rest", "suffix"].map(Expr::var);
+    let nil = symb(NIL, vec![]);
+    let cons = symb(CONS, vec![d.clone(), xs.clone()]);
+    let y_sum = excess_sum(&k, &ys);
+    let Prop::Eq(a, b) = excess_append_claim(&k, &nil, &ys) else {
+        unreachable!()
+    };
+    let base = crate::peano::chain(&[
+        convert(&env, &a, &y_sum)?,
+        sym(&zero_add_ax(&y_sum)?)?,
+        convert(&env, &(Expr::lit(0) + y_sum.clone()), &b)?,
+    ])?;
+    let Prop::Eq(a, b) = excess_append_claim(&k, &cons, &ys) else {
+        unreachable!()
+    };
+    let Prop::Eq(u, _) = excess_append_claim(&k, &xs, &ys) else {
+        unreachable!()
+    };
+    let x_sum = excess_sum(&k, &xs);
+    let head = excess(&k, &d);
+    let step = crate::peano::chain(&[
+        convert(&env, &a, &(head.clone() + u))?,
+        add_congr(&refl(&head)?, &assume(excess_append_claim(&k, &xs, &ys))?)?,
+        sym(&crate::peano::add_assoc_at(&head, &x_sum, &y_sum)?)?,
+        convert(&env, &((head + x_sum) + y_sum), &b)?,
+    ])?;
+    let t = induction_on(
+        &env,
+        DEPTHS,
+        "rest",
+        &excess_append_claim(&k, &xs, &ys),
+        &[(&[], &base), (&["depth", "rest"], &step)],
+    )?;
+    Ok((env, all_intro("cap", &all_intro("suffix", &t)?)?))
+}
+
+fn excess_shift_claim(k: &Expr, xs: &Expr) -> Prop {
+    Prop::Eq(excess_sum(&at(DS, k), &at(SHIFT, xs)), excess_sum(k, xs))
+}
+
+/// Raising the cap and shifting every depth by one leaves the excess sum alone.
+pub fn kraft_excess_shift() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [k, d, xs] = ["cap", "depth", "rest"].map(Expr::var);
+    let nil = symb(NIL, vec![]);
+    let cons = symb(CONS, vec![d.clone(), xs.clone()]);
+    let Prop::Eq(a, b) = excess_shift_claim(&k, &nil) else {
+        unreachable!()
+    };
+    let base = convert(&env, &a, &b)?;
+    let Prop::Eq(a, b) = excess_shift_claim(&k, &cons) else {
+        unreachable!()
+    };
+    let Prop::Eq(l, r) = excess_shift_claim(&k, &xs) else {
+        unreachable!()
+    };
+    let head = excess(&k, &d);
+    let step = crate::peano::chain(&[
+        convert(&env, &a, &(head.clone() + l))?,
+        add_congr(&refl(&head)?, &assume(excess_shift_claim(&k, &xs))?)?,
+        convert(&env, &(head + r), &b)?,
+    ])?;
+    let t = induction_on(
+        &env,
+        DEPTHS,
+        "rest",
+        &excess_shift_claim(&k, &xs),
+        &[(&[], &base), (&["depth", "rest"], &step)],
+    )?;
+    Ok((env, all_intro("cap", &t)?))
+}
+
+fn guard(k: &Expr, xs: &Expr) -> Prop {
+    Prop::Eq(excess_sum(k, xs), Expr::lit(0))
+}
+fn raised_guard(k: &Expr, j: &Expr, xs: &Expr) -> Prop {
+    guard(&uadd(k, j), xs)
+}
+
+fn raise_claim(k: &Expr, j: &Expr, xs: &Expr) -> Prop {
+    implies(guard(k, xs), raised_guard(k, j, xs))
+}
+
+/// A list whose every depth is within the cap stays within a larger cap.
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -910,6 +1004,20 @@ mod tests {
         let t = extended_weight(&env).unwrap();
         assert!(t.hyps().is_empty());
         println!("weight extension kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn the_depth_list_lemmas_are_closed() {
+        println!("start append");
+        let _ = kraft_excess_append();
+        println!("start shift");
+        let _ = kraft_excess_shift();
+        for (name, t) in [
+            ("excess append", kraft_excess_append().unwrap().1),
+            ("excess shift", kraft_excess_shift().unwrap().1),
+        ] {
+            assert!(t.hyps().is_empty(), "{name} must have no hypotheses");
+            println!("{name} kernel_steps={}", t.steps());
+        }
     }
     #[test]
     fn valid_depth_weight_doubles_when_the_cap_rises() {
