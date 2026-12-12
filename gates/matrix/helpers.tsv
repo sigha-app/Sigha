@@ -284,3 +284,7 @@ subst_eq	kernel.rs	2d709d970df669b2
 congruence_lemmas	kraft.rs	56a35f78b01b6067
 subst_eq_refuses_two_types	kraft.rs	18689a2ebb475a31
 subst_eq_refuses_capture	kraft.rs	f1f0348ee113d08a
+kraft_cap_add_zero	kraft.rs	d270fb420a8fe160
+kraft_cap_succ_right	kraft.rs	16d8840bdae97f2e
+kraft_cap_add_commutes	kraft.rs	1853683f4212936c
+kraft_tree_bridge	kraft.rs	96bef737fd661679
