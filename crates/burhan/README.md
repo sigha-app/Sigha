@@ -136,27 +136,33 @@ both ends and stops where the two meet, which is the same chain at half the widt
   bound on every depth in one induction. Prefix freedom
   comes from the tree shape, not from validating external codeword lists.
 
-  **Shape of an induction claim.** `kernel::induction_on` compares each
-  premise's conclusion with the case it belongs to literally, not after
-  normalization. A claim written in some equivalent form is refused, so the
-  claim has to be written in the shape the recursion produces: the same fold
-  call in the same argument order, and the same witness term. Two consequences
-  cost real time here. First, a fold whose recursion moves another argument
-  down as the scrutinee goes up (`depth_weight` moves the cap down as the
-  depth goes up) cannot be proved by inducting on the scrutinee with the other
-  argument free in the goal: `weight(cap, depth_next(wd))` reduces to
-  `weight(parent(cap), wd)`, which is not the hypothesis at `weight(cap, wd)`.
-  Quantify the moving argument inside the claim (`forall cap`) and instantiate
-  it in the step. Second, build each case with `le_elim` and `le_intro` over an
-  equation chain rather than with the congruence helpers, so the conclusion
-  comes out in the claim's own shape.
+  **The kernel compares terms literally, not up to normalization**, so every
+  name, every shape and every direction is part of the proof. Three
+  consequences, each of which cost real time in this module:
 
-  **Two recursions, two claims.** `depth_sum` does not move the cap down as it
-  walks the tail (`sum cap (cons d xs) = weight cap d + sum cap xs`), while
-  `depth_weight` does move the cap down as the depth goes up
-  (`weight cap (depth_next p) = weight (parent cap) p`). They are different
-  induction shapes and each needs its own claim; a proof written for one is
-  refused by the other.
+  1. *A claim has to be written in the shape its recursion produces.*
+     `induction_on` compares each premise's conclusion with the case it belongs
+     to literally, so the same fold call in the same argument order and the
+     same witness term are what it accepts; build each case with `le_elim` and
+     `le_intro` over an equation chain rather than with the congruence
+     helpers. A fold that moves another argument down as the scrutinee goes up
+     (`depth_weight` moves the cap down as the depth goes up) cannot be proved
+     with that argument free in the goal, because
+     `weight(cap, depth_next(wd))` reduces to `weight(parent(cap), wd)` and not
+     to the hypothesis at `weight(cap, wd)`; quantify it inside the claim and
+     instantiate it in the step. `depth_sum` does not move the cap at all
+     (`sum cap (cons d xs) = weight cap d + sum cap xs`), so the two folds need
+     different claims and a proof written for one is refused by the other.
+  2. *The induction hypothesis is assumed at the constructor's binder, not at
+     the induction variable.* `induction_on` hands back
+     `subst(claim, var, Expr::var(binder))`, so assuming the claim at the
+     variable the induction is on leaves a premise whose hypothesis is at a
+     different term and the step is refused.
+  3. *A lemma is used in the direction the goal needs.* `add_assoc_at` and
+     `sym(&add_assoc_at(..))` are different steps; a chain whose middle terms
+     are `(1 + c) + rest` and `1 + (c + rest)` fails at `trans` when the step
+     between them is the reversed lemma.
+
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
   without rerunning search. Replay reports header declarations separately from the
