@@ -281,14 +281,14 @@ kraft_excess_shift	kraft.rs	10d7bdc165a294e7
 kraft_denominator_power	kraft.rs	693a6b9cf36083b9
 kraft_excess_raise	kraft.rs	363711d1875109de
 kraft_sum_scale	kraft.rs	f9ddeb92086ecee4
-kraft_denominator_is_two_to_the_cap	kraft.rs	89738b330c3c8301
+kraft_denominator_is_two_to_the_cap	kraft.rs	dbddac23ccce1637
 subst_eq	kernel.rs	2d709d970df669b2
 congruence_lemmas	kraft.rs	56a35f78b01b6067
 subst_eq_refuses_two_types	kraft.rs	18689a2ebb475a31
 subst_eq_refuses_capture	kraft.rs	f1f0348ee113d08a
-kraft_cap_add_zero	kraft.rs	d270fb420a8fe160
-kraft_cap_succ_right	kraft.rs	16d8840bdae97f2e
-kraft_cap_add_commutes	kraft.rs	1853683f4212936c
+kraft_cap_add_zero	kraft.rs	7804ef293cf26a57
+kraft_cap_succ_right	kraft.rs	1ac7650bbf14507d
+kraft_cap_add_commutes	kraft.rs	91b526db466304c6
 kraft_tree_bridge	kraft.rs	96bef737fd661679
 kraft_cap_measure_adds	kraft.rs	84ab93594bec533e
 kraft_cap_measure	kraft.rs	99b5335c2bfcf140
@@ -304,6 +304,6 @@ kraft_count_shift	kraft.rs	6175c3ee5ec83af9
 kraft_bound_environment	kraft.rs	d7501fbbfb5cd381
 kraft_depth_diff_of_zero	kraft.rs	39fa113540672263
 kraft_two_pow_grows	kraft.rs	adcf8df534c9192e
-kraft_max_depth_adds	kraft.rs	7608550d72a7a1ce
+kraft_max_depth_adds	kraft.rs	60d0e751d11e9729
 kraft_two_pow_respects_the_measure	kraft.rs	ca51c5fc7fbb0317
 kraft_sharp_leaf_bound	kraft.rs	e9f16040c2af5f47
