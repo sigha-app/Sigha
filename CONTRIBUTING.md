@@ -27,6 +27,22 @@ check names the command and the tree it ran on.
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
 | the trust counter: the five states of every function in the input surface, and the change in each cell since the pin in `gates/trust/matrix.tsv` | `cargo xtask trust --check` |
 
+### Two rules the counters enforce
+
+**A key names one site.** Every row in `gates/contracts.tsv` and
+`gates/trust/edges.tsv` is matched to a function by its path from the workspace root,
+exactly. A suffix is not a key: `src/pdf_text.rs` is the root crate's file and also the
+tail of `crates/sigha-formats/src/pdf_text.rs`, so a row written that way covered two
+functions, and the two counters reported different numbers for the same tree until it was
+found. A row whose key does not name exactly one function is refused, and the repair is
+the full path rather than a looser match.
+
+**A number that falls says why, on its own line.** The trust counter prints a count and
+its change together, and when the fall is a classification - a site that moved from the
+debt columns into the edge column, which is a record and not work - the line says so in
+as many words. A fall that needs a footnote to be honest is a fall that gets read as
+progress.
+
 ### Two commands, nine checks
 
 Six of the checks above are the same shape - walk the tree, compare what it
