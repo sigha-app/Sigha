@@ -1,0 +1,256 @@
+//! The live Clippy count must match the checked-out ledger and must not grow
+//! against the ledger in CI's base commit. A changed ceiling is not evidence.
+
+use crate::clippy_sites::Site;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Command;
+
+const TABLE: &str = "gates/lints.tsv";
+// The one base allowed to have no ledger. No other missing table is accepted.
+const BOOTSTRAP: &str = "594601dafd4180ccd4013a42a46cf5c389829746";
+const HEADER: &str = "crate\tlint\tsites";
+pub(crate) const LINTS: [&str; 8] = [
+    "clippy::as_conversions",
+    "clippy::cast_possible_truncation",
+    "clippy::cast_sign_loss",
+    "clippy::cast_possible_wrap",
+    "clippy::unwrap_used",
+    "clippy::expect_used",
+    "clippy::disallowed_methods",
+    "clippy::disallowed_types",
+];
+
+type Key = (String, String);
+type Ledger = BTreeMap<Key, usize>;
+
+pub(crate) fn is_policy_lint(code: &str) -> bool {
+    LINTS.contains(&code)
+}
+
+fn ledger(text: &str, source: &str) -> Result<Ledger, String> {
+    let mut lines = text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.is_empty() && !l.starts_with('#'));
+    if lines.next().map(|(_, l)| l) != Some(HEADER) {
+        return Err(format!("{source}: expected header {HEADER:?}"));
+    }
+    let mut rows = Ledger::new();
+    for (i, line) in lines {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [krate, lint, sites] = fields.as_slice() else {
+            return Err(format!(
+                "{source}:{}: expected crate, lint and sites",
+                i + 1
+            ));
+        };
+        if krate.is_empty() || !is_policy_lint(lint) {
+            return Err(format!("{source}:{}: unknown lint or empty crate", i + 1));
+        }
+        let n = if sites.is_empty() || !sites.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!(
+                "{source}:{}: expected a numeric site count, got {sites:?}",
+                i + 1
+            ));
+        } else {
+            sites
+                .parse()
+                .map_err(|_| format!("{source}:{}: site count out of range", i + 1))?
+        };
+        if rows
+            .insert((krate.to_string(), lint.to_string()), n)
+            .is_some()
+        {
+            return Err(format!(
+                "{source}:{}: duplicate row for {krate} {lint}",
+                i + 1
+            ));
+        }
+    }
+    if rows.is_empty() {
+        return Err(format!("{source}: no site counts"));
+    }
+    Ok(rows)
+}
+
+fn members(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let mut members = BTreeMap::new();
+    for path in crate::claims::workspace_members(root)? {
+        let manifest = root.join(&path).join("Cargo.toml");
+        let text = std::fs::read_to_string(&manifest)
+            .map_err(|e| format!("{}: {e}", manifest.display()))?;
+        let name = text
+            .lines()
+            .map(str::trim)
+            .skip_while(|line| *line != "[package]")
+            .skip(1)
+            .take_while(|line| !line.starts_with('['))
+            .filter_map(|line| line.split_once('='))
+            .find_map(|(key, val)| (key.trim() == "name").then_some(val))
+            .and_then(|val| val.trim().strip_prefix('"'))
+            .and_then(|val| val.split_once('"'))
+            .map(|(name, _)| name.to_string())
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| format!("{}: missing package name", manifest.display()))?;
+        members.insert(path, name);
+    }
+    Ok(members)
+}
+
+pub(crate) struct Policy {
+    members: BTreeMap<String, String>,
+    current: Ledger,
+    base: Option<Ledger>,
+    scope: &'static str,
+}
+
+impl Policy {
+    pub(crate) fn load(root: &Path, base: Option<&str>) -> Result<Self, String> {
+        let current =
+            std::fs::read_to_string(root.join(TABLE)).map_err(|e| format!("{TABLE}: {e}"))?;
+        let (base, scope) = if let Some(sha) = base {
+            if sha.len() != 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("--base must be a full Git commit SHA".into());
+            }
+            let ancestor = Command::new("git")
+                .args(["merge-base", "--is-ancestor", sha, "HEAD"])
+                .current_dir(root)
+                .output()
+                .map_err(|e| format!("cannot check base {sha}: {e}"))?;
+            if !ancestor.status.success() {
+                return Err(format!(
+                    "base {sha} is unavailable or not an ancestor of HEAD"
+                ));
+            }
+            let out = Command::new("git")
+                .args(["show", &format!("{sha}:{TABLE}")])
+                .current_dir(root)
+                .output()
+                .map_err(|e| format!("read {sha}:{TABLE}: {e}"))?;
+            if out.status.success() {
+                let text =
+                    String::from_utf8(out.stdout).map_err(|e| format!("base {TABLE}: {e}"))?;
+                (
+                    Some(ledger(&text, &format!("{sha}:{TABLE}"))?),
+                    "compared with base",
+                )
+            } else if sha == BOOTSTRAP {
+                (
+                    None,
+                    "bootstrap: the initial base has no table, checked live counts only",
+                )
+            } else {
+                return Err(format!(
+                    "could not read {sha}:{TABLE}; refusing to skip comparison: {}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ));
+            }
+        } else {
+            (
+                None,
+                "local check only; pass --base to compare with the prior ledger",
+            )
+        };
+        Ok(Self {
+            members: members(root)?,
+            current: ledger(&current, TABLE)?,
+            base,
+            scope,
+        })
+    }
+
+    pub(crate) fn check(&self, sites: &[Site]) -> Result<String, String> {
+        let mut measured = Ledger::new();
+        for krate in self.members.values() {
+            for lint in LINTS {
+                measured.insert((krate.clone(), lint.into()), 0);
+            }
+        }
+        for (file, _, lint, _) in sites.iter().filter(|s| is_policy_lint(&s.2)) {
+            let owner = self
+                .members
+                .iter()
+                .filter(|(path, _)| {
+                    path.as_str() != "."
+                        && file
+                            .strip_prefix(path.as_str())
+                            .is_some_and(|rest| rest.starts_with('/'))
+                })
+                .max_by_key(|(path, _)| path.len())
+                .map(|(_, name)| name)
+                .or_else(|| self.members.get("."));
+            let Some(owner) = owner else {
+                return Err(format!("{file}: no workspace owner for {lint}"));
+            };
+            *measured.entry((owner.clone(), lint.clone())).or_default() += 1;
+        }
+        compare(&self.current, &measured, self.base.as_ref())?;
+        Ok(format!(
+            "{} package/lint cells; {} sites; {}",
+            measured.len(),
+            measured.values().sum::<usize>(),
+            self.scope
+        ))
+    }
+}
+
+fn compare(current: &Ledger, measured: &Ledger, base: Option<&Ledger>) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for ((krate, lint), live) in measured {
+        let key = (krate.clone(), lint.clone());
+        match current.get(&key) {
+            Some(n) if n == live => {}
+            Some(n) => errors.push(format!(
+                "{krate} {lint}: branch records {n}, measured {live}"
+            )),
+            None => errors.push(format!(
+                "{krate} {lint}: missing branch row (measured {live})"
+            )),
+        }
+        if let Some(old) = base.and_then(|b| b.get(&key))
+            && live > old
+        {
+            errors.push(format!("{krate} {lint}: measured {live} exceeds base {old}; updating the branch row does not raise the limit"));
+        }
+    }
+    for (krate, lint) in current.keys().filter(|key| !measured.contains_key(*key)) {
+        errors.push(format!(
+            "{krate} {lint}: branch row has no matching workspace member"
+        ));
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROWS: &str = "crate\tlint\tsites\nreader\tclippy::expect_used\t";
+
+    fn row(n: usize) -> Ledger {
+        ledger(&format!("{ROWS}{n}"), "test").unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    #[test]
+    fn lower_is_allowed_only_if_the_branch_row_follows() {
+        assert!(compare(&row(1), &row(1), Some(&row(2))).is_ok());
+        assert!(compare(&row(2), &row(1), Some(&row(2))).is_err());
+    }
+
+    #[test]
+    fn increasing_the_branch_row_does_not_raise_the_base() {
+        assert!(compare(&row(3), &row(3), Some(&row(2))).is_err());
+    }
+
+    #[test]
+    fn dash_duplicate_and_missing_rows_are_refused() {
+        assert!(ledger(&format!("{ROWS}-"), "test").is_err());
+        assert!(ledger(&format!("{ROWS}1\nreader\tclippy::expect_used\t1"), "test").is_err());
+        assert!(compare(&Ledger::new(), &row(1), Some(&row(2))).is_err());
+    }
+}

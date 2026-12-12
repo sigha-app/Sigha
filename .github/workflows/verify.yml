@@ -316,8 +316,20 @@ jobs:
       # the toolchain step above said nothing here enforced the pin, and it was
       # right until this step. It is also where `casts` reaches CI at all: it ran
       # only in `cargo xtask push` until now.
-      - name: clippy (count, casts, documents)
-        run: cargo xtask clippy --check
+      - name: clippy (count, casts, documents, lint ratchet)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$EVENT_NAME" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BASE" ;;
+            workflow_dispatch) base="$(git rev-parse HEAD^1)" ;;
+            *) echo "lint-ratchet: no base for $EVENT_NAME" >&2; exit 1 ;;
+          esac
+          cargo xtask clippy --check --base "$base"
 
       # The dependency graph, and the document generated from it. A cycle in the
       # crate graph is a failure, and so is a docs/code-map.md that no longer

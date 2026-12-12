@@ -1,43 +1,25 @@
-//! `cargo xtask clippy --check`: one clippy pass over the workspace, three
-//! verdicts.
-//!
-//! Three checks read the same diagnostics and used to pay for them separately:
-//!
-//! - `clippy-sites` ran the workspace and counted distinct (file, line, lint,
-//!   message) sites against `CLIPPY_PIN`;
-//! - `casts` ran the same workspace with `-W clippy::cast_possible_truncation`
-//!   and checked `gates/laws/casts.txt` against the narrowings it found;
-//! - `clippy-pin-scan` read the documents against the pin, which needs no
-//!   compile at all.
-//!
-//! The two compiles were the same command with one flag between them, and both
-//! are full passes over the workspace: a run with the flag re-checks every crate
-//! (diagnostics are emitted when a crate is built, not replayed from a cache),
-//! and a run without it finds none of the casts at all. So the second command
-//! bought a second full compile of a tree the first had just compiled.
-//!
-//! What this does not do is change what the pin measures. `CLIPPY_PIN` is the
-//! count over the default lint set. This run enables one more lint, so the count
-//! it prints is the stream with `clippy::cast_possible_truncation` removed, and
-//! that is the same set the default run produces: a lint that was off adds its
-//! own diagnostics and cannot remove anybody else's. Measured on `27bf695`, the
-//! default run and this run's stream with the cast rows removed agree site for
-//! site, so the pin is unchanged and `clippy-pin-scan` still refuses a document
-//! that restates it.
-//!
-//! All three run even when one is red, and the exit code is the first red one's:
-//! a red step is read to find out which check failed, and a command that stops at
-//! its first red answers that question once.
+//! One workspace Clippy pass for the default lint pin, existing cast ledger,
+//! document check and per-package lint ratchet.
 
 use crate::clippy_sites::{self, CAST_LINT};
+use crate::lint_ratchet;
 
-const USAGE: &str = "usage: cargo xtask clippy --check";
+const USAGE: &str = "usage: cargo xtask clippy --check [--base <commit SHA>]";
 
 pub fn run(args: &[String]) -> i32 {
     let mut check = false;
-    for arg in args {
+    let mut base = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--check" => check = true,
+            "--base" if base.is_none() => {
+                let Some(sha) = args.next() else {
+                    eprintln!("{USAGE}");
+                    return 2;
+                };
+                base = Some(sha.as_str());
+            }
             "--help" | "-h" => {
                 eprintln!("{USAGE}");
                 return 2;
@@ -54,7 +36,18 @@ pub fn run(args: &[String]) -> i32 {
         return 2;
     }
 
-    let text = match clippy_sites::capture_with(Some(CAST_LINT)) {
+    let Some(root) = crate::repo_root() else {
+        eprintln!("lint-ratchet: could not find the repository root");
+        return 2;
+    };
+    let policy = match lint_ratchet::Policy::load(&root, base) {
+        Ok(policy) => policy,
+        Err(why) => {
+            eprintln!("lint-ratchet: {why}");
+            return 1;
+        }
+    };
+    let text = match clippy_sites::capture_with(lint_ratchet::LINTS) {
         Ok(text) => text,
         Err(code) => return code,
     };
@@ -65,7 +58,7 @@ pub fn run(args: &[String]) -> i32 {
     // count. `casts` has the same problem and did not check it; one check over
     // the shared stream covers both.
     let (fresh, total) = clippy_sites::units(&text);
-    if fresh > 0 {
+    if fresh > 0 || total == 0 {
         eprintln!(
             "clippy: {fresh} of {total} units were fresh, so this run holds the diagnostics of {} of {total} units and not of the rest. Neither the site count nor the cast list is a measurement of the tree here. Run it cold: CARGO_TARGET_DIR=$(mktemp -d) cargo xtask clippy --check",
             total - fresh
@@ -78,7 +71,18 @@ pub fn run(args: &[String]) -> i32 {
 
     // The count, over the lint set the pin is written from.
     let mut sites = clippy_sites::collect(&text, &[]);
-    sites.retain(|site| site.2 != CAST_LINT);
+    match policy.check(&sites) {
+        Ok(note) => {
+            println!("lint-ratchet: {note}");
+            verdicts.push(format!("- lint-ratchet: {note}"));
+        }
+        Err(why) => {
+            eprintln!("lint-ratchet: {why}");
+            verdicts.push(format!("- lint-ratchet: **red** - {why}"));
+            red.push("lint-ratchet");
+        }
+    }
+    sites.retain(|site| site.2 != CAST_LINT && !lint_ratchet::is_policy_lint(&site.2));
     clippy_sites::report(&sites, &[], false);
     match clippy_sites::pin_verdict(sites.len(), crate::gates::CLIPPY_PIN) {
         Ok(()) => {
@@ -121,9 +125,9 @@ pub fn run(args: &[String]) -> i32 {
     }
 
     if red.is_empty() {
-        println!("clippy: 3 checks, all ok");
+        println!("clippy: 4 checks, all ok");
     } else {
-        println!("clippy: 3 checks, {} red: {}", red.len(), red.join(", "));
+        println!("clippy: 4 checks, {} red: {}", red.len(), red.join(", "));
     }
     crate::tables::summary(&verdicts);
     if red.is_empty() { 0 } else { 1 }

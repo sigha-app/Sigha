@@ -1,0 +1,336 @@
+# Overflow alternatives this rollout measures. For values read from a file,
+# prefer checked arithmetic and an explicit error. These lints do not know
+# where a value came from. Intentional modular arithmetic and saturation are
+# measured too; this table does not say they are defects.
+[[disallowed-methods]]
+path = "u8::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u8::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u8::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u16::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u16::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u16::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u32::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u32::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u32::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u64::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u64::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u64::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u128::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u128::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u128::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "usize::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "usize::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "usize::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i8::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i8::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i8::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i16::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i16::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i16::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i32::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i32::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i32::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i64::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i64::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i64::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i128::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i128::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i128::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "isize::wrapping_add"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "isize::wrapping_sub"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "isize::wrapping_mul"
+reason = "Wrapping can hide overflow from a later range check. For input sizes, use checked arithmetic and reject overflow."
+
+[[disallowed-methods]]
+path = "u8::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u8::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u8::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u16::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u16::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u16::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u32::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u32::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u32::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u64::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u64::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u64::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u128::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u128::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "u128::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "usize::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "usize::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "usize::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i8::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i8::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i8::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i16::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i16::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i16::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i32::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i32::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i32::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i64::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i64::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i64::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i128::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i128::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "i128::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "isize::saturating_add"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "isize::saturating_sub"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-methods]]
+path = "isize::saturating_mul"
+reason = "Saturation returns a clamped value. For input sizes, use checked arithmetic and reject overflow."
+
+[[disallowed-methods]]
+path = "u8::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u8::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u8::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u16::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u16::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u16::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u32::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u32::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u32::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u64::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u64::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u64::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u128::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u128::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "u128::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "usize::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "usize::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "usize::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i8::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i8::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i8::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i16::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i16::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i16::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i32::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i32::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i32::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i64::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i64::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i64::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i128::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i128::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "i128::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "isize::overflowing_add"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "isize::overflowing_sub"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-methods]]
+path = "isize::overflowing_mul"
+reason = "An overflow flag can be ignored. For input sizes, use checked arithmetic and propagate failure."
+[[disallowed-types]]
+path = "std::num::Wrapping"
+reason = "This type changes overflow behavior for all its arithmetic. For input sizes, use checked arithmetic and reject overflow."
+[[disallowed-types]]
+path = "std::num::Saturating"
+reason = "This type changes overflow behavior for all its arithmetic. For input sizes, use checked arithmetic and reject overflow."
