@@ -44,3 +44,6 @@ crates/xtask/data/ra-diagnostics.meta
 # copy to the history, so it is drawn locally now and not tracked. The `.dot`
 # stays: it is the 5.3 KB source the picture comes from.
 docs/code-map.png
+
+# Python bytecode from the one-off proof scripts under tools/.
+__pycache__/
