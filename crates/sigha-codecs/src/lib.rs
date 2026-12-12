@@ -1,4 +1,5 @@
 #![deny(unsafe_code)]
+pub mod claims;
 pub mod enc;
 pub mod media;
 pub mod ocr;

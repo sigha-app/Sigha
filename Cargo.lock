@@ -111,6 +111,7 @@ version = "0.1.0"
 dependencies = [
  "sigha-audio",
  "sigha-base",
+ "sigha-claims",
  "sigha-guardmax",
 ]
 
