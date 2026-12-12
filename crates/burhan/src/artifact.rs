@@ -114,7 +114,7 @@ pub fn rule_named(name: &str) -> Option<&'static Rule> {
 /// compares it with what the artifact claims; a rule that silently produced
 /// something else would be a rule the artifact lied about.
 pub fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, String> {
-    apply_with(rule, args, premises, None)
+    apply_with(rule, args, premises, &[], None)
 }
 
 /// `apply`, with the inductive environment an artifact declares.
@@ -127,6 +127,7 @@ pub fn apply_with(
     rule: &str,
     args: &[String],
     premises: &[Thm],
+    labels: &[(String, String)],
     env: Option<&crate::data::Env>,
 ) -> Result<Thm, String> {
     let spec = match rule_named(rule) {
@@ -236,10 +237,52 @@ pub fn apply_with(
             let env = env.expect("the environment is checked above");
             kernel::convert(env, &term(0)?, &term(1)?).map_err(refused)
         }
-        "induction_on" => Err(
-            "artifact: `induction_on` takes one premise per constructor paired with the constructor's name, and the step format carries premise ids and not that pairing yet"
-                .to_string(),
-        ),
+        "induction_on" => {
+            let env = env.expect("the environment is checked above");
+            let ind = name(0)?;
+            let signature = match env.signature(&ind) {
+                Some(signature) => signature.clone(),
+                None => {
+                    return Err(format!(
+                        "artifact: `induction_on` eliminates `{ind}` and the artifact declares no such inductive"
+                    ))
+                }
+            };
+            let mut pairs: Vec<(String, Thm)> = Vec::new();
+            for (position, (label, id)) in labels.iter().enumerate() {
+                if label.is_empty() {
+                    return Err(format!(
+                        "artifact: `induction_on` needs every premise labelled with the constructor it is the case of, and the step gives `{id}` unlabelled"
+                    ));
+                }
+                if !signature.ctors.iter().any(|c| c.name == *label) {
+                    return Err(format!(
+                        "artifact: the step labels a premise `{label}` and `{ind}` has no such constructor"
+                    ));
+                }
+                if pairs.iter().any(|(other, _)| other == label) {
+                    return Err(format!(
+                        "artifact: the step labels two premises `{label}` and a constructor has one case"
+                    ));
+                }
+                pairs.push((label.clone(), premises[position].clone()));
+            }
+            for ctor in &signature.ctors {
+                if !pairs.iter().any(|(label, _)| *label == ctor.name) {
+                    return Err(format!(
+                        "artifact: `induction_on` over `{ind}` needs a premise for the constructor `{}`, and the step gives none",
+                        ctor.name
+                    ));
+                }
+            }
+            let name_refs: Vec<Vec<&str>> = pairs.iter().map(|(label, _)| vec![label.as_str()]).collect();
+            let cases: Vec<(&[&str], &Thm)> = name_refs
+                .iter()
+                .zip(pairs.iter())
+                .map(|(names, (_, thm))| (names.as_slice(), thm))
+                .collect();
+            kernel::induction_on(env, &ind, &name(1)?, &prop(2)?, &cases).map_err(refused)
+        }
         other => Err(format!("artifact: `{other}` has no arm")),
     }
 }
@@ -589,10 +632,21 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 } else {
                     fields[4].split(',').map(|a| a.to_string()).collect()
                 };
+                // A premise is `id`, or `ctor=id` when the rule needs to know
+                // which case the step is. `induction_on` needs the pairing: one
+                // premise per constructor, and which constructor each belongs to.
+                let mut labels: Vec<(String, String)> = Vec::new();
+                for piece in &premise_ids {
+                    match piece.split_once('=') {
+                        Some((label, id)) => labels.push((label.to_string(), id.to_string())),
+                        None => labels.push((String::new(), piece.clone())),
+                    }
+                }
                 let mut premises: Vec<Thm> = Vec::new();
                 let mut ok = true;
-                for (position, premise) in premise_ids.iter().enumerate() {
-                    if premise_ids[..position].contains(premise) {
+                let ids_only: Vec<String> = labels.iter().map(|(_, id)| id.clone()).collect();
+                for (position, premise) in ids_only.iter().enumerate() {
+                    if ids_only[..position].contains(premise) {
                         failures.push(format!(
                             "line {line}: the step `{id}` takes `{premise}` as a premise twice"
                         ));
@@ -652,7 +706,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     }
                     continue;
                 }
-                let produced = match apply_with(rule, &args, &premises, Some(&env)) {
+                let produced = match apply_with(rule, &args, &premises, &labels, Some(&env)) {
                     Ok(thm) => thm,
                     Err(e) => {
                         failures.push(format!("line {line}: the step `{id}`: {e}"));
@@ -705,7 +759,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 if undeclared {
                     continue;
                 }
-                for premise in &premise_ids {
+                for premise in &ids_only {
                     if !used_steps.contains(premise) {
                         used_steps.push(premise.clone());
                     }
@@ -1417,6 +1471,72 @@ theorem\ts1\t(= (sym true) (sym true))\n";
                 .iter()
                 .any(|f| f.contains("constructor `true`") || f.contains("the kernel refused")),
             "the refusal is about the missing declaration: {failures:?}"
+        );
+    }
+
+    /// A file whose environment has a two-constructor inductive, and two steps a
+    /// case can be labelled with, so the three mapping refusals can each break
+    /// exactly one thing.
+    fn with_two_cases(map: &str) -> String {
+        format!(
+            "burhan-artifact 1\nenv\t1\n\
+inductive\tBool\t\n\
+ctor\tBool\ttrue\t\n\
+ctor\tBool\tfalse\t\n\
+step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
+step\ts2\trefl\t(var b)\t\t(= (var b) (var b))\n\
+step\ts3\tinduction_on\tBool;x;(= (var a) (var a))\t{map}\t(= (var a) (var a))\n\
+theorem\ts3\t(= (var a) (var a))\n"
+        )
+    }
+
+    /// A constructor with no case in the map: the missing premise is the hole
+    /// that makes the induction cover one case and claim to cover the type.
+    #[test]
+    fn an_induction_with_a_missing_case_is_refused() {
+        let failures = check(&with_two_cases("true=s1")).expect_err("a missing case is refused");
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.contains("needs a premise for the constructor `false`")),
+            "the refusal names the case that is missing: {failures:?}"
+        );
+    }
+
+    /// A label that is not a constructor of the inductive being eliminated.
+    #[test]
+    fn an_induction_case_for_an_unknown_constructor_is_refused() {
+        let failures =
+            check(&with_two_cases("true=s1,other=s2")).expect_err("an unknown case is refused");
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.contains("`Bool` has no such constructor")),
+            "the refusal names the label: {failures:?}"
+        );
+    }
+
+    /// Two cases labelled with the same constructor.
+    #[test]
+    fn an_induction_with_a_doubled_case_is_refused() {
+        let failures =
+            check(&with_two_cases("true=s1,true=s2")).expect_err("a doubled case is refused");
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.contains("labels two premises `true`")),
+            "the refusal names the doubled case: {failures:?}"
+        );
+    }
+
+    /// And an unlabelled premise in an `induction_on` step is refused, because a
+    /// case that does not say which constructor it is a case of is not a case.
+    #[test]
+    fn an_unlabelled_induction_premise_is_refused() {
+        let failures = check(&with_two_cases("s1,s2")).expect_err("an unlabelled case is refused");
+        assert!(
+            failures.iter().any(|f| f.contains("unlabelled")),
+            "the refusal says the label is missing: {failures:?}"
         );
     }
 
