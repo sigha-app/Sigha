@@ -121,7 +121,7 @@ The rest are still lists in `gates/laws/` - `limits`, `readers`, `limits-shared`
 and `cargo xtask laws --list limits` prints one. `limits.txt` is 606 keys and
 nothing else: the class of a limit is written in `limits-classes.txt` and nowhere
 else, because a site with two columns in two files is a site with two answers. `casts.txt` is a list too, for the
-reason written in it: it is generated, and 1,772 of its 1,842 rows are unexamined.
+reason written in it: it is generated, and 1,466 of its 1,561 rows are unexamined.
 
 A row's key comes from the walk, not from a person. `limits.txt` takes its keys
 from `cargo xtask laws --list limits`, and `laws --check` is what makes the file
@@ -629,6 +629,71 @@ reading a quarter of its input looked plausible the whole time.
 `git log -1 --format=%B | grep -c '^Predicted: '` shows whether the line is
 there. Nothing can tell whether it was written before the run, so the order is
 what a reader takes on trust, and rule 3 is what puts a second person on it.
+
+## 10. A pin is a number measured on the tree that lands
+
+`CLAIM_PIN` met three numbers in one conflict on 12 December: main said 4599, the
+branch said 4538, and after the series was replayed on the new main the file said
+4542. None of the three was measured on the tree that would land. `cargo xtask
+claims --check` on the resolved tree said 4535 and named the pin stale; two of the
+three would have left the gate red on a clean tree, and the third would have left
+seven functions counted by nobody.
+
+- Followed: the number the tool prints on the final tree, and the commit body
+  saying which command produced it.
+- Skipped: picking a side in the conflict, or the number the branch carried before
+  it was rebased.
+
+**One pin per pull request.** Two pull requests that both move the same pin conflict
+in a way neither can resolve, because the second one has to recompute from a number
+that does not exist yet. `CLAIM_PIN` moves in one pull request at a time, and the
+other one recomputes from the number that landed.
+
+## 11. A pin comes down with the rows that lowered it
+
+A pin that is lowered later is a pin that was wrong in the commit that lowered the
+count. On 12 December `cargo xtask casts --write` dropped one dead row - a cast that
+had become a checked conversion - and the legacy count fell from 1467 to 1466, so
+`LEGACY_PIN` went 1467 to 1466 in the same commit. The rule holds in both
+directions: a pin that has to move up is a change somebody decided to make, in a
+commit that says so.
+
+## 12. A gate has no quiet mode
+
+`cargo xtask git-identity --check` reads the configured identity; `--trailers` reads
+the commits. They are two different checks, and the first exits 0 on a commit the
+second refuses - measured on 12 December, where a commit with no `Lane:` passed
+`--check` and failed the trailers check in CI.
+
+The rule: a local check is a gate only when it is the same command with the same
+flags as the one CI runs. Anything else is a reassurance. When one wrapper is wanted
+for a push, it is a new flag that calls both, and the checks that already exist are
+not changed to make the wrapper read better.
+
+## 13. A number from a build has no value unless the unit was built
+
+The lint run on a warm target reports nothing, because it compiled nothing, and the
+build it skipped ends in a hundredth of a second. Measured on 12 December: a run
+returned no diagnostics for a file that carried lint sites of three kinds, and the
+line that told the two apart was `Checking xtask` - present in the run that
+measured, absent in the run that did not.
+
+The rule: before reading a count, find the unit's name in `Checking` or
+`Compiling`. A count from a run that built nothing is the absence of a measurement,
+and it looks exactly like a clean tree.
+
+## 14. `#[allow]` belongs in a test module, with a reason
+
+The PDF font fixture needed `#[allow(clippy::indexing_slicing, clippy::expect_used)]`,
+which is six sites in a workspace whose pin may only fall. The allow went on the test
+module with the reason written beside it, and the pin did not move: a fixture that
+indexes a table it was built from is the fixture, not a bug.
+
+- Followed: an allow inside `#[cfg(test)]` with a sentence saying why the lint is
+  wrong there.
+- Skipped: an allow in code that ships. Production code needs a written reason and a
+  registration, because an allow in code that ships is the lint switched off where
+  it was doing work.
 
 ## Landing
 
