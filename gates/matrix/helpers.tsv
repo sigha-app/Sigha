@@ -243,5 +243,5 @@ show_term	artifact.rs	de5febad6cc5d1f2
 show_prop	artifact.rs	8d8c8bc5ca3d8033
 parse_term	artifact.rs	808108aad43dfe38
 parse_prop	artifact.rs	575d0f1df9b2624e
-check	artifact.rs	9b125d0bcee9eb7f
+check	artifact.rs	f7fcc2e60ffee3bf
 apply_with	artifact.rs	3913363b88aa8a3d
