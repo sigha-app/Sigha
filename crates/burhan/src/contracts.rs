@@ -53,28 +53,28 @@ fn at(site: &'static str, bits: u32, bound: u128) -> Result<Contract, Error> {
 pub fn contracts() -> Result<Vec<Contract>, Error> {
     Ok(vec![
         // `ue()` reaches u32::MAX - 1, so the field is checked and not the sum.
-        at("h264/pps.rs::ref_idx_count", 5, 31)?,
+        at("crates/sigha-codecs/src/media/video/h264/pps.rs::ref_idx_count", 5, 31)?,
         // The spec range of a `log2_*_minus4` field is 4..=16, so the field itself
         // is at most 12 and 12 needs four bits; the `+ 4` after the guard is a
         // separate sum, and it is guarded where it is made.
-        at("h264/sps.rs::log2_from_minus4", 4, 12)?,
+        at("crates/sigha-codecs/src/media/video/h264/sps.rs::log2_from_minus4", 4, 12)?,
         // `merge_minus2 > 2` is the whole guard.
-        at("hevc/pps.rs::parse", 2, 2)?,
+        at("crates/sigha-codecs/src/media/video/hevc/pps.rs::parse", 2, 2)?,
         // `CAVLC_MAX_LEVEL_PREFIX` is 32.
-        at("h264/cavlc.rs::level", 6, 32)?,
+        at("crates/sigha-codecs/src/media/video/h264/cavlc.rs::level", 6, 32)?,
         // `CAVLC_MAX_SUFFIX_LENGTH` is 6.
-        at("h264/cavlc.rs::level", 3, 6)?,
+        at("crates/sigha-codecs/src/media/video/h264/cavlc.rs::level", 3, 6)?,
         // `span < 4096` admits 4095.
-        at("h264/cavlc.rs::level", 12, 4095)?,
+        at("crates/sigha-codecs/src/media/video/h264/cavlc.rs::level", 12, 4095)?,
         // The same level-prefix guard in the residual loop.
-        at("h264/cavlc.rs::residual_block", 6, 32)?,
+        at("crates/sigha-codecs/src/media/video/h264/cavlc.rs::residual_block", 6, 32)?,
         // `MAX_COEFF_LEVEL` is 1 << 15.
-        at("h264/cavlc.rs::residual_block", 16, 32768)?,
+        at("crates/sigha-codecs/src/media/video/h264/cavlc.rs::residual_block", 16, 32768)?,
         // `MAX_TILE_COLUMNS` is 20 and `MAX_TILE_ROWS` is 22, and both fit five
         // bits: the tile grid a PPS states is read into a `u32` field of that
         // width.
-        at("hevc/pps.rs::parse", 5, 20)?,
-        at("hevc/pps.rs::parse", 5, 22)?,
+        at("crates/sigha-codecs/src/media/video/hevc/pps.rs::parse", 5, 20)?,
+        at("crates/sigha-codecs/src/media/video/hevc/pps.rs::parse", 5, 22)?,
         // `zip_write::MAX_ENTRIES` is 20 000 and the end record's count field is a
         // u16: the bound is below the field's top, so the lemma is the length one.
         at("crates/sigha-formats/src/zip_write.rs::add_entry", 16, 20000)?,
