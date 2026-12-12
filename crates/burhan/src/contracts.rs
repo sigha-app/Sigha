@@ -75,6 +75,29 @@ pub fn contracts() -> Result<Vec<Contract>, Error> {
         // width.
         at("hevc/pps.rs::parse", 5, 20)?,
         at("hevc/pps.rs::parse", 5, 22)?,
+        // `zip_write::MAX_ENTRIES` is 20 000 and the end record's count field is a
+        // u16: the bound is below the field's top, so the lemma is the length one.
+        at("crates/sigha-formats/src/zip_write.rs::add_entry", 16, 20000)?,
+        // The alignment padding is refused past 65 535 before `pad - 4` is cast to
+        // a u16, so the value the cast sees is under the field's top by a margin.
+        at("crates/sigha-formats/src/zip_write.rs::add_entry", 16, 65535)?,
+        // `zip_write::MAX_BYTES` is u32::MAX, and two guards in `add_entry` name it:
+        // the member bytes and the member offset. One bound at one site, one
+        // contract, two rows in the table.
+        at("crates/sigha-formats/src/zip_write.rs::add_entry", 32, 4294967295)?,
+        // The same bound in `finish_with`, where the directory offset and length
+        // go into the same field.
+        at("crates/sigha-formats/src/zip_write.rs::finish_with", 32, 4294967295)?,
+        // `rtf::MAX_CODEPAGE_INDEX` is 255 and the index is cast to a byte.
+        at("crates/sigha-formats/src/rtf.rs::build_cp1252", 8, 255)?,
+        // `pdf::MAX_REVISION` is 255 and the revision is cast to a byte.
+        at("crates/sigha-formats/src/pdf.rs::revision_byte", 8, 255)?,
+        // `axml::MAX_STRING` is 0x7fff, the fifteen-bit length the header carries.
+        at("crates/sigha-formats/src/axml.rs::bytes", 15, 32767)?,
+        // `axml::MAX_ATTRIBUTES` is u16::MAX.
+        at("crates/sigha-formats/src/axml.rs::encode", 16, 65535)?,
+        // `axml::MAX_DOCUMENT` is u32::MAX, the size field of the header.
+        at("crates/sigha-formats/src/axml.rs::encode", 32, 4294967295)?,
     ])
 }
 
@@ -116,6 +139,6 @@ mod tests {
         keys.sort();
         keys.dedup();
         assert_eq!(before, keys.len(), "a contract is declared twice");
-        assert_eq!(list.len(), 10, "the table has ten rows");
+        assert_eq!(list.len(), 19, "the table has nineteen rows");
     }
 }
