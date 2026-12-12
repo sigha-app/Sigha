@@ -828,7 +828,203 @@ fn raise_claim(k: &Expr, j: &Expr, xs: &Expr) -> Prop {
     implies(guard(k, xs), raised_guard(k, j, xs))
 }
 
+fn show(t: &Thm) -> String {
+    crate::peano::show(t.concl())
+}
+
+fn trace(label: &str, t: &Thm) {
+    if std::env::var("KRAFT_TRACE").is_ok() {
+        println!("{label}: {}", show(t));
+    }
+}
+
 /// A list whose every depth is within the cap stays within a larger cap.
+pub fn kraft_excess_raise() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [k, j, d, xs] = ["mcap", "mextra", "depth", "rest"].map(Expr::var);
+    let nil = symb(NIL, vec![]);
+    let cons = symb(CONS, vec![d.clone(), xs.clone()]);
+    let z = Expr::lit(0);
+    let motive = all("mcap", all("mextra", raise_claim(&k, &j, &xs)));
+    let base = all_intro(
+        "mcap",
+        &all_intro(
+            "mextra",
+            &imp_intro(
+                &guard(&k, &nil),
+                &and_elim_right(&and_intro(
+                    &assume(guard(&k, &nil))?,
+                    &sym(&convert(&env, &z, &excess_sum(&uadd(&k, &j), &nil))?)?,
+                )?)?,
+            )?,
+        )?,
+    )?;
+    let h = assume(guard(&k, &cons))?;
+    let Prop::Eq(split, _zero) = h.concl() else {
+        unreachable!()
+    };
+    let head_term = excess(&k, &d);
+    let tail_term = excess_sum(&k, &xs);
+    let sum_form = head_term.clone() + tail_term.clone();
+    trace("split", &h);
+    let total = crate::peano::chain(&[convert(&env, &sum_form, split)?, h.clone()])?;
+    trace("total", &total);
+    let each = imp_elim(&crate::peano::zero_sum_at(&head_term, &tail_term)?, &total)?;
+    trace("each", &each);
+    let swapped = crate::peano::chain(&[
+        sym(&crate::peano::add_comm_at(&head_term, &tail_term)?)?,
+        total.clone(),
+    ])?;
+    trace("swapped", &swapped);
+    let rest_guard = imp_elim(
+        &crate::peano::zero_sum_at(&tail_term, &head_term)?,
+        &swapped,
+    )?;
+    trace("rest_guard", &rest_guard);
+    let ih = all_elim(&all_elim(&assume(motive.clone())?, &k)?, &j)?;
+    let rest = imp_elim(&ih, &rest_guard)?;
+    trace("rest", &rest);
+    let raised = imp_elim(
+        &all_elim(&all_elim(&all_elim(&extended_weight(&env)?, &j)?, &k)?, &d)?,
+        &each,
+    )?;
+    trace("raised", &raised);
+    let head_guard = and_elim_left(&raised)?;
+    let Prop::Eq(rl, rr) = guard(&uadd(&k, &j), &cons) else {
+        unreachable!()
+    };
+    let opened = convert(
+        &env,
+        &rl,
+        &(excess(&uadd(&k, &j), &d) + excess_sum(&uadd(&k, &j), &xs)),
+    )?;
+    trace("opened", &opened);
+    let joined = add_congr(&head_guard, &rest)?;
+    trace("joined", &joined);
+    let zeroed = zero_add_ax(&z)?;
+    trace("zeroed", &zeroed);
+    let closed = convert(&env, &z, &rr)?;
+    trace("closed", &closed);
+    let body = crate::peano::chain(&[opened, joined, zeroed, closed])?;
+    let step = all_intro(
+        "mcap",
+        &all_intro("mextra", &imp_intro(&h.concl(), &body)?)?,
+    )?;
+    let t = induction_on(
+        &env,
+        DEPTHS,
+        "rest",
+        &motive,
+        &[(&[], &base), (&["depth", "rest"], &step)],
+    )?;
+    Ok((env, t))
+}
+
+fn scale_claim(k: &Expr, j: &Expr, xs: &Expr) -> Prop {
+    implies(
+        guard(k, xs),
+        Prop::Eq(depth_sum(&uadd(k, j), xs), depth_sum(k, xs) * upow(j)),
+    )
+}
+
+/// Within the cap, raising it by `j` multiplies the whole weight sum by `2^j`.
+pub fn kraft_sum_scale() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [k, j, d, xs] = ["mcap", "mextra", "depth", "rest"].map(Expr::var);
+    let nil = symb(NIL, vec![]);
+    let cons = symb(CONS, vec![d.clone(), xs.clone()]);
+    let z = Expr::lit(0);
+    let two = upow(&j);
+    let motive = all("mcap", all("mextra", scale_claim(&k, &j, &xs)));
+    let base_body = crate::peano::chain(&[
+        convert(&env, &depth_sum(&uadd(&k, &j), &nil), &z)?,
+        sym(&crate::peano::mul_zero_at(&two)?)?,
+        sym(&crate::peano::mul_comm_at(&z, &two)?)?,
+        convert(
+            &env,
+            &(z.clone() * two.clone()),
+            &(depth_sum(&k, &nil) * two.clone()),
+        )?,
+    ])?;
+    trace("scale base", &base_body);
+    let base = all_intro(
+        "mcap",
+        &all_intro(
+            "mextra",
+            &imp_intro(
+                &guard(&k, &nil),
+                &and_elim_right(&and_intro(&assume(guard(&k, &nil))?, &base_body)?)?,
+            )?,
+        )?,
+    )?;
+    let h = assume(guard(&k, &cons))?;
+    let Prop::Eq(split, _zero) = h.concl() else {
+        unreachable!()
+    };
+    let head_term = excess(&k, &d);
+    let tail_term = excess_sum(&k, &xs);
+    let sum_form = head_term.clone() + tail_term.clone();
+    let total = crate::peano::chain(&[convert(&env, &sum_form, split)?, h.clone()])?;
+    let each = imp_elim(&crate::peano::zero_sum_at(&head_term, &tail_term)?, &total)?;
+    let swapped = crate::peano::chain(&[
+        sym(&crate::peano::add_comm_at(&head_term, &tail_term)?)?,
+        total.clone(),
+    ])?;
+    let rest_guard = imp_elim(
+        &crate::peano::zero_sum_at(&tail_term, &head_term)?,
+        &swapped,
+    )?;
+    let ih = all_elim(&all_elim(&assume(motive.clone())?, &k)?, &j)?;
+    let rest = imp_elim(&ih, &rest_guard)?;
+    trace("scale rest", &rest);
+    let raised = imp_elim(
+        &all_elim(&all_elim(&all_elim(&extended_weight(&env)?, &j)?, &k)?, &d)?,
+        &each,
+    )?;
+    let scaled = and_elim_right(&raised)?;
+    trace("scale scaled", &scaled);
+    let head = weight(&k, &d);
+    let tail = depth_sum(&k, &xs);
+    let Prop::Imp(_guard, goal) = scale_claim(&k, &j, &cons) else {
+        unreachable!()
+    };
+    let Prop::Eq(rl, rr) = *goal else {
+        unreachable!()
+    };
+    let opened = convert(
+        &env,
+        &rl,
+        &(weight(&uadd(&k, &j), &d) + depth_sum(&uadd(&k, &j), &xs)),
+    )?;
+    trace("scale opened", &opened);
+    let joined = add_congr(&scaled, &rest)?;
+    trace("scale joined", &joined);
+    let pulled = sym(&crate::peano::chain(&[
+        crate::peano::mul_comm_at(&(head.clone() + tail.clone()), &two)?,
+        crate::peano::distrib_at(&two, &head, &tail)?,
+        add_congr(
+            &crate::peano::mul_comm_at(&two, &head)?,
+            &crate::peano::mul_comm_at(&two, &tail)?,
+        )?,
+    ])?)?;
+    trace("scale pulled", &pulled);
+    let closed = convert(&env, &((head.clone() + tail.clone()) * two.clone()), &rr)?;
+    trace("scale closed", &closed);
+    let body = crate::peano::chain(&[opened, joined, pulled, closed])?;
+    let step = all_intro(
+        "mcap",
+        &all_intro("mextra", &imp_intro(&h.concl(), &body)?)?,
+    )?;
+    let t = induction_on(
+        &env,
+        DEPTHS,
+        "rest",
+        &motive,
+        &[(&[], &base), (&["depth", "rest"], &step)],
+    )?;
+    Ok((env, t))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -1004,6 +1200,18 @@ mod tests {
         let t = extended_weight(&env).unwrap();
         assert!(t.hyps().is_empty());
         println!("weight extension kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn sum_scale_is_closed() {
+        let (_, t) = kraft_sum_scale().expect("scale builds");
+        assert!(t.hyps().is_empty());
+        println!("sum scale kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn excess_raise_is_closed() {
+        let (_, t) = kraft_excess_raise().expect("raise builds");
+        assert!(t.hyps().is_empty());
+        println!("excess raise kernel_steps={}", t.steps());
     }
     #[test]
     fn the_depth_list_lemmas_are_closed() {
