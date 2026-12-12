@@ -379,7 +379,7 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// carry a `no-claim:` reason in the same change rather than leaving the pin to be
 /// raised afterwards. A repair that adds a helper and raises the pin by the helpers it
 /// added is a ratchet that climbs, and this number only falls.
-pub(crate) const CLAIM_PIN: usize = 4542;
+pub(crate) const CLAIM_PIN: usize = 4535;
 
 /// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
 /// together with the packages that stream reported compiling. The second list is
