@@ -420,10 +420,47 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
         per_group: BTreeMap::new(),
     };
     let theorems = theorems(root);
+    let mut texts: BTreeMap<String, String> = BTreeMap::new();
     for rel in &files {
         let text = std::fs::read_to_string(root.join(rel)).map_err(|e| Refusal::Broken(format!("{rel}: {e}")))?;
+        texts.insert(rel.clone(), text);
+    }
+    // The claims the registry's macro writes at module scope, keyed by the file
+    // and function their `site:` names. They are collected first because the
+    // claim lives in the crate's `claims.rs` and the function it is about lives
+    // in another file.
+    let mut declared: BTreeMap<(String, String), Class> = BTreeMap::new();
+    for text in texts.values() {
+        for d in declared_claims(text) {
+            declared.insert((d.target, d.function), d.class);
+        }
+    }
+    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    for (rel, text) in &texts {
         let group = group_of(rel);
-        let sites = scan(rel, &text);
+        let mut sites = scan(rel, text);
+        for site in sites.iter_mut() {
+            seen.insert((site.file.clone(), site.name.clone()));
+            let Some(class) = declared.get(&(site.file.clone(), site.name.clone())) else { continue };
+            match site.says {
+                Says::Nothing => {
+                    site.says = Says::Claim;
+                    site.class = class.clone();
+                }
+                Says::Claim => {
+                    if site.class == Class::Missing {
+                        site.class = class.clone();
+                    }
+                }
+                Says::NoClaim | Says::NoReason => report.misclassified.push((
+                    site.clone(),
+                    format!(
+                        "claims: {}:{} {} carries a `no-claim:` marker and a `claim!` in the registry; a function says one thing",
+                        site.file, site.line, site.name
+                    ),
+                )),
+            }
+        }
         let entry = report.per_group.entry(group).or_insert((0, 0));
         entry.0 += 1;
         entry.1 += sites.len();
@@ -457,6 +494,16 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
             if matches!(says, Says::Nothing | Says::NoReason) {
                 report.silent.push(site);
             }
+        }
+    }
+    for (target, function) in declared.keys() {
+        if !seen.contains(&(target.clone(), function.clone())) {
+            report.misclassified.push((
+                Site { file: target.clone(), line: 0, name: function.clone(), says: Says::Claim, class: Class::Missing },
+                format!(
+                    "claims: a `claim!` names `{target}::{function}` and that function is not in the surface; the site has to name the cast's own function"
+                ),
+            ));
         }
     }
     Ok(report)
@@ -664,6 +711,57 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) -> Result<(), String> {
         out.push(rel);
     }
     Ok(())
+}
+
+/// A claim written at module scope, which is how the registry's macro is used:
+/// it expands to a module and a test, so it cannot sit inside the function it is
+/// about. The `site:` field names that function, and that is the row the claim
+/// covers.
+struct Declared {
+    /// The file the `site:` names, as the site writes it.
+    target: String,
+    /// The function in that file.
+    function: String,
+    class: Class,
+}
+
+/// The claims one file declares at module scope.
+///
+/// `site:` is written `path::fn | the code on the line`, the same key
+/// `gates/laws/casts.txt` uses, so the file and the function are the first two
+/// fields of that string.
+fn declared_claims(text: &str) -> Vec<Declared> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out: Vec<Declared> = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let t = line.trim();
+        if !t.starts_with("claim!") {
+            continue;
+        }
+        let mut site: Option<String> = None;
+        for next in lines.iter().skip(i).take(40) {
+            if let Some(at) = next.find("site:") {
+                let rest = next[at + "site:".len()..].trim_start();
+                if let Some(rest) = rest.strip_prefix('"')
+                    && let Some((value, _)) = rest.split_once('"')
+                {
+                    site = Some(value.to_string());
+                    break;
+                }
+            }
+        }
+        let Some(site) = site else { continue };
+        let Some((place, _)) = site.split_once(" | ") else { continue };
+        let Some((file, function)) = place.rsplit_once("::") else { continue };
+        let block_start = block_above(&lines, i);
+        let block = lines[block_start..=i].join("\n");
+        out.push(Declared {
+            target: file.to_string(),
+            function: function.to_string(),
+            class: class_of(&block, ""),
+        });
+    }
+    out
 }
 
 /// What each function in one file says. Text only: no parse, no types, no
@@ -1126,6 +1224,14 @@ fn self_test() -> i32 {
              #[cfg(test)]\nmod tests {\n    fn a_test() {\n        assert!(true);\n    }\n}\n",
         ),
         (
+            "crates/sigha-formats/src/claims.rs".to_string(),
+            "// A claim written at module scope, the way the registry's macro is used.\n\
+             // proven: add_comm_at\n\
+             claim!(about_skips, site: \"crates/sigha-formats/src/reader.rs::skips | b.len()\", claim: \"c\", limit: \"l\", ceiling: 1u128, fits: u8);\n\n\
+             // unknown: nothing bounds this one yet\n\
+             claim!(about_nothing, site: \"crates/sigha-formats/src/reader.rs::not_a_function | x\", claim: \"c\", limit: \"l\", ceiling: 1u128, fits: u8);\n",
+        ),
+        (
             "gates/matrix/theorems.tsv".to_string(),
             "# The theorem names this forged tree has.\nadd_comm_at\tinstance\tpeano.rs\n",
         ),
@@ -1210,18 +1316,18 @@ fn self_test() -> i32 {
         "the forged tree has exactly fourteen functions in the surface",
         report.functions == 14,
     );
-    check("eight functions carry a claim", report.claimed == 8);
-    check("one claim is proven", report.proven == 1);
+    check("nine functions carry a claim", report.claimed == 9);
+    check("two claims are proven, one of them declared at module scope", report.proven == 2);
     check("one claim is described", report.described == 1);
     check("one claim is unknown", report.unknown == 1);
-    check("five claims are misclassified", report.misclassified.len() == 5);
+    check("six claims are misclassified", report.misclassified.len() == 6);
     check("one function carries a reason", report.marked == 1);
-    check("five functions are silent", report.silent.len() == 5);
+    check("four functions are silent", report.silent.len() == 4);
     check("two markers state no reason", report.no_reason.len() == 2);
     let silent_names: Vec<&str> = report.silent.iter().map(|s| s.name.as_str()).collect();
     check(
-        "the silent ones are the three unmarked functions and the two vague markers",
-        silent_names == vec!["length", "vague", "empty", "skips", "read_page"],
+        "the silent ones are the two unmarked functions and the two vague markers",
+        silent_names == vec!["length", "vague", "empty", "read_page"],
     );
     check(
         "the window, the test module, the tests/ file and the CLI are not counted",
@@ -1251,6 +1357,10 @@ fn self_test() -> i32 {
     );
     check("an `unknown:` with a placeholder is refused", why.contains("bad_unknown says `unknown:` with no reason"));
     check(
+        "a module-scope claim naming a function that is not in the surface is refused",
+        why.contains("not_a_function` and that function is not in the surface"),
+    );
+    check(
         "a `described:` row that is not there is refused",
         why.contains("bad_described says `described: gates/growth/rows.tsv#row-9`"),
     );
@@ -1269,6 +1379,12 @@ fn self_test() -> i32 {
         eprintln!("claims --self-test: could not rewrite the reader: {e}");
         return 1;
     }
+    let clean_claims = "// proven: add_comm_at\n\
+                        claim!(about_skips, site: \"crates/sigha-formats/src/reader.rs::skips | b.len()\", claim: \"c\", limit: \"l\", ceiling: 1u128, fits: u8);\n";
+    if let Err(e) = std::fs::write(root.join("crates/sigha-formats/src/claims.rs"), clean_claims) {
+        eprintln!("claims --self-test: could not rewrite the claims module: {e}");
+        return 1;
+    }
     let report = match survey(&root) {
         Ok(r) => r,
         Err(e) => {
@@ -1281,8 +1397,8 @@ fn self_test() -> i32 {
         report.misclassified.is_empty(),
     );
     check(
-        "and its three classes are one each, with three silent functions left",
-        report.proven == 1 && report.described == 1 && report.unknown == 1 && report.silent.len() == 3,
+        "and its three classes are one each, with two silent functions left",
+        report.proven == 2 && report.described == 1 && report.unknown == 1 && report.silent.len() == 2,
     );
     check(
         "the tree with every claim classified passes at its own count",
@@ -1291,7 +1407,7 @@ fn self_test() -> i32 {
     let _ = std::fs::remove_dir_all(&root);
     if failures.is_empty() {
         println!(
-            "claims --self-test: 20 checks, 0 failed; the four verdicts, both pin directions, both directions of the crate list and the three classes refuse what they should"
+            "claims --self-test: 21 checks, 0 failed; the four verdicts, both pin directions, both directions of the crate list and the three classes refuse what they should"
         );
         0
     } else {

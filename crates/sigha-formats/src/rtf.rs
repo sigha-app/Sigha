@@ -744,10 +744,14 @@ impl Codepage {
     }
 }
 
+/// The last index of a codepage table: the tables are 256 entries, and the index
+/// is narrowed to a byte when the table is indexed.
+pub const MAX_CODEPAGE_INDEX: usize = 255;
+
 static CP1252: [char; 256] = {
     let mut t = ['\u{0}'; 256];
     let mut i = 0;
-    while i < 256 {
+    while i <= MAX_CODEPAGE_INDEX {
         t[i] = i as u8 as char;
         i += 1;
     }

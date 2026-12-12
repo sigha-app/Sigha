@@ -16,6 +16,27 @@ pub const MAX_STREAM: usize = 64 << 20;
 
 const MAX_REVISIONS: usize = 64;
 
+/// The largest encryption revision the key derivation reads: `/R` is written
+/// into a byte, and a revision past 255 would be stored as its low eight bits,
+/// which is a different revision and a different key.
+pub const MAX_REVISION: i64 = 255;
+
+/// The revision as the byte the key derivation takes, or the reason it is not
+/// one. A revision the field cannot hold is refused rather than narrowed: the
+/// narrowed number is a real revision, and the file would open with the wrong
+/// key and report a damaged document.
+fn revision_byte(revision: i64) -> Result<u8, Error> {
+    if revision <= 0 {
+        return Err(Error::Encrypted);
+    }
+    if revision > MAX_REVISION {
+        return Err(Error::Pdf(format!(
+            "the encryption revision {revision} is past the {MAX_REVISION} the byte holds"
+        )));
+    }
+    Ok(revision as u8)
+}
+
 pub const MAX_DEPTH: usize = 64;
 
 const TAIL: usize = 4096;
@@ -906,10 +927,7 @@ impl<'a> Pdf<'a> {
                 _ => { sigha_base::law!(catchall); None },
             }
         };
-        let revision = int_field("R").unwrap_or(0);
-        if revision <= 0 {
-            return Err(Error::Encrypted);
-        }
+        let revision = revision_byte(int_field("R").unwrap_or(0))?;
         let version = int_field("V").unwrap_or(0);
         let string_field = |key: &str| -> Vec<u8> {
             match resolve(dict.get(key)) {
@@ -971,7 +989,7 @@ impl<'a> Pdf<'a> {
             }
         }
         let params = EncryptionParams {
-            revision: revision as u8,
+            revision,
             key_bits: int_field("Length").unwrap_or(40).max(0) as usize,
             p: int_field("P").unwrap_or(-1) as i32,
             o: string_field("O"),
@@ -1890,4 +1908,19 @@ fn unpredict(data: &[u8], p: &Dict) -> Result<Vec<u8>, Error> {
         prior = line;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_revision_the_byte_holds_is_taken_and_one_past_it_is_refused() {
+        assert_eq!(revision_byte(2).ok(), Some(2));
+        assert_eq!(revision_byte(MAX_REVISION).ok(), Some(MAX_REVISION as u8));
+        assert!(revision_byte(MAX_REVISION + 1).is_err(), "one past the byte is refused");
+        assert!(revision_byte(300).is_err(), "and a revision that would narrow to 44");
+        assert!(revision_byte(0).is_err());
+        assert!(revision_byte(-1).is_err());
+    }
 }

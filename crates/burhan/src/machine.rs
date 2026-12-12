@@ -479,6 +479,90 @@ pub fn prove_gif_side_is_exact_at(max: u128) -> Result<(Prop, Thm), Error> {
     prove_field_is_exact_at(16, max)
 }
 
+/// The largest member a zip writer admits, as `zip_write::MAX_BYTES` states it:
+/// the central directory's length and offset fields are 32 bits, so the writer
+/// refuses a member past it before it writes the header.
+pub const ZIP_MAX_BYTES: u64 = u32::MAX as u64;
+
+/// Proof that a zip length the writer accepts (`n <= ZIP_MAX_BYTES`) is carried
+/// by the 32-bit field whole. Three of the writer's casts are this one claim:
+/// a member's length, a member's offset, and the directory's own two numbers.
+pub fn prove_zip_length_is_exact() -> Result<(Prop, Thm), Error> {
+    prove_field_is_exact_at(32, ZIP_MAX_BYTES as u128)
+}
+
+/// The most members one archive may hold, as `zip_write::MAX_ENTRIES` states it:
+/// the end record's count field is a `u16` and the writer stops at 20 000, which
+/// is below the field's own maximum, so the count it writes is the count it has.
+pub const ZIP_MAX_ENTRIES: u64 = 20_000;
+
+/// Proof that an entry count the zip writer accepts (`n <= ZIP_MAX_ENTRIES`) is
+/// carried by the `u16` count field whole.
+pub fn prove_zip_entry_count_is_exact() -> Result<(Prop, Thm), Error> {
+    // The stated bound is below the field's own maximum, so the lemma is the
+    // length rule and not the field rule: `w <= 20_000` reaches `w <= 65_535` by
+    // transitivity, and `prove_field_is_exact_at` would ask for the bound to be
+    // the field's maximum itself.
+    prove_len_is_exact(16, ZIP_MAX_ENTRIES as u128)
+}
+
+/// The largest document the binary XML writer accepts, as `axml::MAX_DOCUMENT`
+/// states it: the header's size field is a `u32`, and the writer refuses past it
+/// rather than writing the low bits.
+pub const AXML_MAX_DOCUMENT: u64 = u32::MAX as u64;
+
+/// Proof that a document size the writer accepts (`n <= AXML_MAX_DOCUMENT`) is
+/// carried by the `u32` size field whole. No test reaches the guard, because a
+/// document past four gigabytes is not a test anybody can afford; the theorem is
+/// about the number the guard states, and the guard itself is a review item.
+pub fn prove_binary_xml_document_is_exact() -> Result<(Prop, Thm), Error> {
+    prove_field_is_exact_at(32, AXML_MAX_DOCUMENT as u128)
+}
+
+/// The longest string the binary XML length prefix holds, as
+/// `axml::MAX_STRING` states it: the prefix is two bytes with the top bit of the
+/// first taken by the flag that says "two bytes", so fifteen bits.
+pub const AXML_MAX_STRING: u64 = 0x7fff;
+
+/// Proof that a string length the binary XML writer accepts
+/// (`n <= AXML_MAX_STRING`) is carried by its prefix whole. Past this the writer
+/// used to keep the low fifteen bits and state a length the string did not have.
+pub fn prove_binary_xml_length_is_exact() -> Result<(Prop, Thm), Error> {
+    prove_field_is_exact_at(15, AXML_MAX_STRING as u128)
+}
+
+/// The most attributes one binary XML element states, as
+/// `axml::MAX_ATTRIBUTES`: the count field is a `u16`.
+pub const AXML_MAX_ATTRIBUTES: u64 = 65_535;
+
+/// Proof that an attribute count the writer accepts (`n <= AXML_MAX_ATTRIBUTES`)
+/// is carried by the `u16` count field whole.
+pub fn prove_binary_xml_attribute_count_is_exact() -> Result<(Prop, Thm), Error> {
+    prove_field_is_exact_at(16, AXML_MAX_ATTRIBUTES as u128)
+}
+
+/// The largest encryption revision the PDF reader takes, as
+/// `pdf::MAX_REVISION`: `/R` is narrowed to a byte for the key derivation, and a
+/// revision past 255 would be stored as its low eight bits, which is another
+/// revision's key.
+pub const PDF_MAX_REVISION: u64 = 255;
+
+/// Proof that a revision the reader accepts (`n <= PDF_MAX_REVISION`) is carried
+/// by the byte whole.
+pub fn prove_pdf_revision_is_exact() -> Result<(Prop, Thm), Error> {
+    prove_field_is_exact_at(8, PDF_MAX_REVISION as u128)
+}
+
+/// The last index of the RTF codepage tables, which `rtf` fills to 255 before
+/// narrowing the index to a byte.
+pub const RTF_CODEPAGE_LAST: u64 = 255;
+
+/// Proof that a codepage index below 256 is carried by the byte the table is
+/// indexed with whole. This is the lemma the cast list said did not exist.
+pub fn prove_codepage_index_is_exact() -> Result<(Prop, Thm), Error> {
+    prove_field_is_exact_at(8, RTF_CODEPAGE_LAST as u128)
+}
+
 /// Proof that a value a writer admits up to `u32::MAX` is carried by its 32-bit
 /// field whole. Two shapes of guard state this bound in `mp4_write`: five
 /// durations clamp (`total.min(u32::MAX as u64) as u32`), and the movie header
