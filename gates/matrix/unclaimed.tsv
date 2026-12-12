@@ -122,3 +122,6 @@ fraction_add_congruence	pending	fraction.rs
 fraction_mul_congruence	pending	fraction.rs
 fraction_literal_comparison	pending	fraction.rs
 pua_policy_minimum	applied	pua_policy.rs
+subst_eq	rule	kernel.rs
+subst_eq_refuses_two_types	structural	kraft.rs
+subst_eq_refuses_capture	structural	kraft.rs
