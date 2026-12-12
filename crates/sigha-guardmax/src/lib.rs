@@ -158,6 +158,14 @@ macro_rules! law {
     (limits, not-a-limit) => {
         const _: () = ();
     };
+    // The second hyphenated word: a real ceiling on an input with no test behind
+    // it yet, so a site can say that where the site is.
+    (limits, witness-untested) => {
+        const _: () = ();
+    };
+    (limits, witness-untested, $why:literal) => {
+        const _: () = ();
+    };
     (limits, not-a-limit, $why:literal) => {
         const _: () = ();
     };
