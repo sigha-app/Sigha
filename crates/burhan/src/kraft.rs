@@ -1189,6 +1189,269 @@ pub fn subst_eq_refuses_capture() -> Result<Thm, Error> {
     subst_eq(&env, &eq, &target, Side::Both)
 }
 
+fn cap_succ_congr(a: &Expr, b: &Expr, eq: &Thm) -> Result<Thm, Error> {
+    let env = kraft_environment()?;
+    let start = refl(&at(DS, a))?;
+    let swapped = subst_eq(&env, eq, &start, Side::Left)?;
+    sym(&swapped)
+}
+
+fn uadd_right_zero(k: &Expr) -> Prop {
+    Prop::Eq(uadd(k, &symb(DZ, vec![])), k.clone())
+}
+
+/// `cap + 0 = cap` for the unary cap addition.
+pub fn kraft_cap_add_zero() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let k = Expr::var("ck");
+    let z = symb(DZ, vec![]);
+    let base = convert(&env, &uadd(&z, &z), &z)?;
+    let next = at(DS, &k);
+    let step = crate::peano::chain(&[
+        convert(&env, &uadd(&next, &z), &at(DS, &uadd(&k, &z)))?,
+        cap_succ_congr(&uadd(&k, &z), &k, &assume(uadd_right_zero(&k))?)?,
+        convert(&env, &at(DS, &k), &next.clone())?,
+    ])?;
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "ck",
+        &uadd_right_zero(&k),
+        &[(&[], &base), (&["ck"], &step)],
+    )?;
+    Ok((env, t))
+}
+
+fn uadd_succ_right(k: &Expr, p: &Expr) -> Prop {
+    Prop::Eq(uadd(k, &at(DS, p)), at(DS, &uadd(k, p)))
+}
+
+/// The second argument of the cap addition steps one successor at a time.
+pub fn kraft_cap_succ_right() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [k, p] = ["sk", "sp"].map(Expr::var);
+    let z = symb(DZ, vec![]);
+    let next = at(DS, &p);
+    println!(
+        "S want = {:?}",
+        env.normalize(&at(DS, &uadd(&z, &p))).unwrap()
+    );
+    let base = convert(&env, &uadd(&z, &next), &at(DS, &uadd(&z, &p)))?;
+    let step = crate::peano::chain(&[
+        convert(&env, &uadd(&at(DS, &k), &next), &at(DS, &uadd(&k, &next)))?,
+        cap_succ_congr(
+            &uadd(&k, &next),
+            &at(DS, &uadd(&k, &p)),
+            &assume(uadd_succ_right(&k, &p))?,
+        )?,
+        convert(
+            &env,
+            &at(DS, &at(DS, &uadd(&k, &p))),
+            &at(DS, &uadd(&at(DS, &k), &p)),
+        )?,
+    ])?;
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "sk",
+        &uadd_succ_right(&k, &p),
+        &[(&[], &base), (&["sk"], &step)],
+    )?;
+    Ok((env, all_intro("sp", &t)?))
+}
+
+fn uadd_comm_claim(k: &Expr, j: &Expr) -> Prop {
+    Prop::Eq(uadd(k, j), uadd(j, k))
+}
+
+/// The cap addition commutes, so one cap term can be read from either side.
+pub fn kraft_cap_add_commutes() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [k, j] = ["ck", "cj"].map(Expr::var);
+    let z = symb(DZ, vec![]);
+    let right_zero = all_elim(&kraft_cap_add_zero()?.1, &j)?;
+    let base = crate::peano::chain(&[convert(&env, &uadd(&z, &j), &j)?, sym(&right_zero)?])?;
+    let succ_right = all_elim(&kraft_cap_succ_right()?.1, &k)?;
+    let step = crate::peano::chain(&[
+        convert(&env, &uadd(&at(DS, &k), &j), &at(DS, &uadd(&k, &j)))?,
+        cap_succ_congr(
+            &uadd(&k, &j),
+            &uadd(&j, &k),
+            &assume(uadd_comm_claim(&k, &j))?,
+        )?,
+        sym(&all_elim(&succ_right, &j)?)?,
+    ])?;
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "ck",
+        &uadd_comm_claim(&k, &j),
+        &[(&[], &base), (&["ck"], &step)],
+    )?;
+    Ok((env, all_intro("cj", &t)?))
+}
+
+fn bridge(t: &Expr) -> Prop {
+    Prop::And(
+        Box::new(Prop::Eq(num(t), depth_sum(&icap(t), &depths(t)))),
+        Box::new(guard(&icap(t), &depths(t))),
+    )
+}
+
+/// `N(t)` is the weight sum over the leaf depths, and every depth is within the
+/// internal count. One induction carries both, because the sum needs the bound
+/// to keep the exponent from saturating.
+pub fn kraft_tree_bridge() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let (t, l, r) = (Expr::var("tree"), Expr::var("left"), Expr::var("right"));
+    let z = Expr::lit(0);
+    let o = Expr::lit(1);
+    let empty_tree = symb(EMPTY, vec![]);
+    let empty = and_intro(
+        &convert(
+            &env,
+            &num(&empty_tree),
+            &depth_sum(&icap(&empty_tree), &depths(&empty_tree)),
+        )?,
+        &convert(
+            &env,
+            &excess_sum(&icap(&empty_tree), &depths(&empty_tree)),
+            &z,
+        )?,
+    )?;
+    let leaf_tree = symb(LEAF, vec![]);
+    let (leaf_cap, leaf_depths) = (icap(&leaf_tree), depths(&leaf_tree));
+    let leaf_first = crate::peano::chain(&[
+        convert(&env, &num(&leaf_tree), &o)?,
+        sym(&crate::peano::add_zero_at(&o)?)?,
+        convert(
+            &env,
+            &(o.clone() + z.clone()),
+            &depth_sum(&leaf_cap, &leaf_depths),
+        )?,
+    ])?;
+    let leaf_second = crate::peano::chain(&[
+        convert(
+            &env,
+            &excess_sum(&leaf_cap, &leaf_depths),
+            &(z.clone() + z.clone()),
+        )?,
+        zero_add_ax(&z)?,
+    ])?;
+    let leaf = and_intro(&leaf_first, &leaf_second)?;
+    let split_tree = symb(SPLIT, vec![l.clone(), r.clone()]);
+    let (il, ir) = (icap(&l), icap(&r));
+    let cap = at(DS, &uadd(&il, &ir));
+    let combined = uadd(&il, &ir);
+    let (dl_, dr_) = (depths(&l), depths(&r));
+    let (shift_l, shift_r) = (at(SHIFT, &dl_), at(SHIFT, &dr_));
+    let joint = append_depths(&shift_l, &shift_r);
+    let (nl, nr) = (num(&l), num(&r));
+    let (denl, denr) = (den(&l), den(&r));
+    let (sum_l, sum_r) = (depth_sum(&il, &dl_), depth_sum(&ir, &dr_));
+    let ih_l = assume(bridge(&l))?;
+    let ih_r = assume(bridge(&r))?;
+    let guard_l = and_elim_right(&ih_l)?;
+    let guard_r = and_elim_right(&ih_r)?;
+    let scale_l = imp_elim(
+        &all_elim(
+            &all_elim(&all_elim(&kraft_sum_scale()?.1, &dl_)?, &il)?,
+            &ir,
+        )?,
+        &guard_l,
+    )?;
+    let raw_scale_r = imp_elim(
+        &all_elim(
+            &all_elim(&all_elim(&kraft_sum_scale()?.1, &dr_)?, &ir)?,
+            &il,
+        )?,
+        &guard_r,
+    )?;
+    let swapped_cap = all_elim(&all_elim(&kraft_cap_add_commutes()?.1, &il)?, &ir)?;
+    let scale_r = subst_eq(&env, &swapped_cap, &raw_scale_r, Side::Both)?;
+    let den_pow = kraft_denominator_is_two_to_the_cap()?.1;
+    let den_l = all_elim(&den_pow, &l)?;
+    let den_r = all_elim(&den_pow, &r)?;
+    let append_sum = all_elim(&all_elim(&kraft_depth_append()?.1, &cap)?, &shift_r)?;
+    let append_sum = all_elim(&append_sum, &shift_l)?;
+    let fold_l = all_elim(&all_elim(&kraft_depth_shift()?.1, &combined)?, &dl_)?;
+    let fold_r = all_elim(&all_elim(&kraft_depth_shift()?.1, &combined)?, &dr_)?;
+    let f1 = convert(
+        &env,
+        &num(&split_tree),
+        &(nl.clone() * denr.clone() + nr.clone() * denl.clone()),
+    )?;
+    let f2 = add_congr(
+        &mul_congr(&and_elim_left(&ih_l)?, &refl(&denr)?)?,
+        &mul_congr(&and_elim_left(&ih_r)?, &refl(&denl)?)?,
+    )?;
+    let f3 = add_congr(
+        &mul_congr(&refl(&sum_l)?, &den_r)?,
+        &mul_congr(&refl(&sum_r)?, &den_l)?,
+    )?;
+    let f4 = sym(&add_congr(&scale_l, &scale_r)?)?;
+    let f5 = add_congr(&sym(&fold_l)?, &sym(&fold_r)?)?;
+    let f6 = sym(&append_sum)?;
+    let f7 = convert(
+        &env,
+        &depth_sum(&cap, &joint),
+        &depth_sum(&cap, &depths(&split_tree)),
+    )?;
+    let first = crate::peano::chain(&[f1, f2, f3, f4, f5, f6, f7])?;
+    let first = crate::peano::chain(&[
+        first,
+        convert(
+            &env,
+            &depth_sum(&cap, &depths(&split_tree)),
+            &depth_sum(&icap(&split_tree), &depths(&split_tree)),
+        )?,
+    ])?;
+    let excess_append = all_elim(&all_elim(&kraft_excess_append()?.1, &cap)?, &shift_r)?;
+    let excess_append = all_elim(&excess_append, &shift_l)?;
+    let excess_fold_l = all_elim(&all_elim(&kraft_excess_shift()?.1, &combined)?, &dl_)?;
+    let excess_fold_r = all_elim(&all_elim(&kraft_excess_shift()?.1, &combined)?, &dr_)?;
+    let raise_l = imp_elim(
+        &all_elim(
+            &all_elim(&all_elim(&kraft_excess_raise()?.1, &dl_)?, &il)?,
+            &ir,
+        )?,
+        &guard_l,
+    )?;
+    let raw_raise_r = imp_elim(
+        &all_elim(
+            &all_elim(&all_elim(&kraft_excess_raise()?.1, &dr_)?, &ir)?,
+            &il,
+        )?,
+        &guard_r,
+    )?;
+    let raise_r = subst_eq(&env, &swapped_cap, &raw_raise_r, Side::Both)?;
+    let second = crate::peano::chain(&[
+        convert(
+            &env,
+            &excess_sum(&icap(&split_tree), &depths(&split_tree)),
+            &excess_sum(&cap, &depths(&split_tree)),
+        )?,
+        convert(
+            &env,
+            &excess_sum(&cap, &depths(&split_tree)),
+            &excess_sum(&cap, &joint),
+        )?,
+        excess_append,
+        add_congr(&excess_fold_l, &excess_fold_r)?,
+        add_congr(&raise_l, &raise_r)?,
+        zero_add_ax(&z)?,
+    ])?;
+    let split = and_intro(&first, &second)?;
+    let proof = induction_on(
+        &env,
+        TREE,
+        "tree",
+        &bridge(&t),
+        &[(&[], &empty), (&[], &leaf), (&["left", "right"], &split)],
+    )?;
+    Ok((env, proof))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -1384,6 +1647,23 @@ mod tests {
             subst_eq_refuses_capture().is_err(),
             "a substitution a binder would capture must be refused"
         );
+    }
+    #[test]
+    fn the_cap_addition_commutes() {
+        for (name, t) in [
+            ("cap add zero", kraft_cap_add_zero().unwrap().1),
+            ("cap succ right", kraft_cap_succ_right().unwrap().1),
+            ("cap comm", kraft_cap_add_commutes().unwrap().1),
+        ] {
+            assert!(t.hyps().is_empty(), "{name} must have no hypotheses");
+            println!("{name} kernel_steps={}", t.steps());
+        }
+    }
+    #[test]
+    fn the_bridge_between_the_fold_and_the_leaf_depths() {
+        let (_, t) = kraft_tree_bridge().expect("bridge builds");
+        assert!(t.hyps().is_empty());
+        println!("bridge kernel_steps={}", t.steps());
     }
     #[test]
     fn denominator_is_two_to_the_unary_cap() {
