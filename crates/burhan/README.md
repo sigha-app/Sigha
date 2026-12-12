@@ -266,6 +266,18 @@ both ends and stops where the two meet, which is the same chain at half the widt
   added. Reflexive, antisymmetric, transitive and total, and it survives adding the same
   integer to both sides and multiplying both sides by a natural. The two `z` cells that
   said `z.rs` has no order (`monotone`, `total`) are proved here
+- src/eisenstein.rs  the norm of `a + bω` as a natural number. `a² − ab + b²` has a
+  subtraction in it and the naturals have none, so the form is written `k*k + a*b`,
+  with the difference `a - b` standing in as the witness `k` that `b <= a` carries.
+  The form does not decide which coordinate is larger, so the relation carries both
+  directions and `k` is the distance; `norm_nat_total` (196) hands the distance over
+  from `le_total`, `norm_nat_swap` (168) says the value does not depend on the order
+  of the pair, and `norm_nat_distance` (1556) with `norm_nat_unique` (3150) say it is
+  one value per pair. `norm_nat_shape` (1819) is `(a − b)² + ab = a*(a − b) + b²`.
+  A term here is `0`, `+` and `*` over variables, so a function of the pair would be
+  a polynomial, and no polynomial without a subtraction in it equals this form: the
+  value is carried the way `<=` and division carry theirs, written down and shown to
+  be the only one. No rule is added and the three pinned numbers do not move.
 - src/total.rs   totality of `<=`: `zero_or_succ` is the case split as a theorem, and
   `le_total` is `forall a b. exists k. a + k = b or exists k. b + k = a`. No rule and
   no entry in `TRUSTED`: both are proved

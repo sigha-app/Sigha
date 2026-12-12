@@ -146,3 +146,11 @@ c3_g_is_not_g2	applied	c3.rs
 c3_square_of_g_is_one	applied	c3.rs
 c3_square_of_g2_is_one	applied	c3.rs
 the_sign_cannot_be_closed	applied	c3.rs
+# pending: the norm of a + bω, as a natural number. The matrix's rows are the
+# operations it carries and the norm is not one of them: these five need a row
+# of their own, and the integer norm on top of them, before they can be cells.
+norm_nat_shape	pending	eisenstein.rs
+norm_nat_total	pending	eisenstein.rs
+norm_nat_swap	pending	eisenstein.rs
+norm_nat_distance	pending	eisenstein.rs
+norm_nat_unique	pending	eisenstein.rs
