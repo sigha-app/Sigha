@@ -1,6 +1,7 @@
 //! The one lemma totality needs: a natural is zero or a successor.
 
-use crate::kernel::*;
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::*;
 use crate::peano;
 
 fn zero() -> Expr {

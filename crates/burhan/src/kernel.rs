@@ -168,7 +168,12 @@ pub enum Error {
 
 /// hyps |- concl. Fields are private: only this module can build one.
 #[derive(Clone, Debug)]
-pub struct Thm { hyps: Vec<Prop>, concl: Prop, steps: usize }
+pub struct Thm {
+    hyps: Vec<Prop>,
+    concl: Prop,
+    steps: usize,
+    pub(crate) trace: Option<std::sync::Arc<crate::recorder::Step>>,
+}
 impl Thm {
     pub fn hyps(&self) -> &[Prop] { &self.hyps }
     pub fn concl(&self) -> &Prop { &self.concl }
@@ -275,7 +280,7 @@ fn conclude(premises: &[&Thm], discharged: &[Prop], concl: Prop) -> Result<Thm, 
     }
     check(&hyps, &concl)?;
     let steps = 1 + premises.iter().map(|t| t.steps).sum::<usize>();
-    Ok(Thm { hyps, concl, steps })
+    Ok(Thm { hyps, concl, steps, trace: None })
 }
 
 /// `p |- p`: the one place a hypothesis enters a theorem.
@@ -285,6 +290,7 @@ fn hypothesis(p: Prop) -> Result<Thm, Error> {
         hyps: vec![p.clone()],
         concl: p,
         steps: 1,
+        trace: None,
     })
 }
 fn b(e: &Expr) -> Box<Expr> { Box::new(e.clone()) }

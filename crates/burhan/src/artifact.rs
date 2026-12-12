@@ -302,8 +302,14 @@ pub const SECTIONS: &[&str] = &["env", "inductive", "ctor", "assume", "step", "t
 /// and the proposition it proved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
+    /// Distinct records in the artifact.
     pub steps: usize,
+    /// Kernel rule applications, counting shared premises at every use.
+    pub kernel_steps: usize,
+    /// Header declarations, including hypotheses discharged during replay.
     pub assumptions: usize,
+    /// The hypotheses of the final kernel theorem, in kernel order.
+    pub remaining_hypotheses: Vec<Prop>,
     pub conclusion: Prop,
 }
 
@@ -421,15 +427,10 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
     }
 }
 
-/// A derivation being written down as it is built.
-///
-/// A `Thm` does not carry its own derivation, so the only way to get an artifact
-/// out of a proof is to write the step at the moment the kernel makes it. The
-/// recorder is that moment: every method takes the theorem the kernel returned
-/// and writes down the rule that made it, the terms it was applied at, and the
-/// steps it took - so the conclusion in the file is the kernel's own conclusion
-/// and not something the emitter computed for itself. It checks nothing; `check`
-/// does that by replaying the text through the kernel again.
+/// A manual artifact builder for explicit derivations and fixtures.
+/// The automatic prover records its calls in `recorder.rs` instead; it does not
+/// have to supply rule names or premise IDs. Both emit the format specified in
+/// `docs/burhan-artifact.md` and rely on `check` for independent replay.
 pub struct Recorder {
     env: Vec<String>,
     steps: Vec<String>,
@@ -904,11 +905,15 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
         failures.push("the artifact is empty and there is nothing to check".to_string());
     }
 
+    let mut remaining_hypotheses = Vec::new();
+    let mut kernel_steps = 0;
     let conclusion = match &theorem {
         Some((id, statement)) => match steps.iter().find(|(other, _)| other == id) {
             Some((_, thm)) if thm.concl() == statement => {
                 used_steps.push(id.clone());
-                statement.clone()
+                remaining_hypotheses = thm.hyps().to_vec();
+                kernel_steps = thm.steps();
+                thm.concl().clone()
             }
             Some((_, thm)) => {
                 failures.push(format!(
@@ -941,7 +946,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
     for (name, _) in &assumptions {
         if !used_assumptions.contains(name) {
             failures.push(format!(
-                "the assumption `{name}` is declared and no step uses it: a declaration nothing rests on asks the reader to accept a rule the proof did not need"
+                "the assumption `{name}` is declared and no step uses it"
             ));
         }
     }
@@ -949,7 +954,9 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
     if failures.is_empty() {
         Ok(Report {
             steps: steps.len(),
+            kernel_steps,
             assumptions: assumptions.len(),
+            remaining_hypotheses,
             conclusion,
         })
     } else {
@@ -1404,6 +1411,7 @@ step\ts2\tsym\t\ts1\t(= (var b) (var a))\n\
 theorem\ts2\t(= (var b) (var a))\n";
         let report = check(text).expect("a declared assumption that a step uses checks");
         assert_eq!(report.assumptions, 1);
+        assert_eq!(report.remaining_hypotheses, vec![Prop::Eq(Expr::var("a"), Expr::var("b"))]);
         assert_eq!(report.steps, 2);
     }
 
