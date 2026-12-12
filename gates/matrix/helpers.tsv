@@ -269,6 +269,7 @@ pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
 kraft_environment	kraft.rs	745853023e833a53
 kraft_finite_tree	kraft.rs	6b1f5de8a1ae5385
 kraft_environment	kraft.rs	379adfd6846bb66d
+kraft_environment	kraft.rs	0eb79869c363c579
 kraft_finite_tree	kraft.rs	9df699ad36320d10
 kraft_depth_append	kraft.rs	eb7878857a06e06b
 kraft_depth_shift	kraft.rs	a2cd27a52a54e305
@@ -276,3 +277,6 @@ kraft_weight_scale	kraft.rs	fc152324625b11d6
 kraft_excess_append	kraft.rs	6e8690f1ad8ac4d0
 kraft_excess_shift	kraft.rs	10d7bdc165a294e7
 kraft_denominator_power	kraft.rs	693a6b9cf36083b9
+kraft_excess_raise	kraft.rs	363711d1875109de
+kraft_sum_scale	kraft.rs	f9ddeb92086ecee4
+kraft_denominator_is_two_to_the_cap	kraft.rs	89738b330c3c8301

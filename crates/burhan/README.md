@@ -118,7 +118,10 @@ both ends and stops where the two meet, which is the same chain at half the widt
   policy on `Nat`. It does not verify a Rust comparator on `u32`.
 - `src/kraft.rs` proves the binary Kraft bound on finite prefix trees. The
   theorem returns its defining environment and proves `numerator + slack =
-  denominator` for the positive denominator of the dyadic mass. Prefix freedom
+  denominator` for the positive denominator of the dyadic mass, with the bound
+  `numerator <= denominator` written as a witness. The internal count is a
+  `KraftDepth` value, and `denominator = 2^cap` is proved separately, so no
+  equality between the constructor zero and the numeral is assumed. Prefix freedom
   comes from the tree shape, not from validating external codeword lists.
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
