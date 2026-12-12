@@ -3,6 +3,7 @@ digraph dependencies {
   rankdir=LR;
   node [shape=box];
   "burhan";
+  "burhan-parse";
   "harness";
   "lawha";
   "sigha";
@@ -33,6 +34,8 @@ digraph dependencies {
   "xtask";
   "burhan" -> "sigha-base" [style=solid, label="normal"];
   "burhan" -> "sigha-codecs" [style=dotted, label="dev"];
+  "burhan-parse" -> "burhan" [style=dotted, label="dev"];
+  "burhan-parse" -> "sigha-formats" [style=dotted, label="dev"];
   "harness" -> "lawha" [style=solid, label="normal"];
   "harness" -> "sigha" [style=solid, label="normal"];
   "harness" -> "sigha-base" [style=solid, label="normal"];
