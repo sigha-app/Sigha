@@ -162,7 +162,7 @@ not_elim	neg.rs	a461e0e306241eb0
 lit_le	order.rs	9ac09fe2c881373f
 le_of_eq	order.rs	643dcb72d2c7ab43
 le_antisym_of	order.rs	6ef67aed40082ba5
-derived	order.rs	09b5a13010ab26cd
+derived	order.rs	d9d30b28ad0ef1c1
 le_antisym_at	order.rs	ab028e02f572f38f
 add_comm_at	peano.rs	cf6465519077e3b0
 add_assoc_at	peano.rs	31e5553b5f2950b8
@@ -266,9 +266,8 @@ fraction_add_congruence	fraction.rs	2cbdcf4baad959e0
 fraction_mul_congruence	fraction.rs	bef971d7294734a6
 fraction_literal_comparison	fraction.rs	a28ca509a7204b09
 pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
-kraft_environment	kraft.rs	745853023e833a53
-kraft_finite_tree	kraft.rs	6b1f5de8a1ae5385
-kraft_environment	kraft.rs	379adfd6846bb66d
+kraft_environment	kraft.rs	0eb79869c363c579
+kraft_finite_tree	kraft.rs	9df699ad36320d10
 kraft_environment	kraft.rs	0eb79869c363c579
 kraft_finite_tree	kraft.rs	9df699ad36320d10
 kraft_depth_append	kraft.rs	eb7878857a06e06b
@@ -290,3 +289,9 @@ kraft_cap_add_commutes	kraft.rs	1853683f4212936c
 kraft_tree_bridge	kraft.rs	96bef737fd661679
 kraft_cap_measure_adds	kraft.rs	84ab93594bec533e
 kraft_cap_measure	kraft.rs	99b5335c2bfcf140
+kraft_two_pow_is_a_successor	kraft.rs	70653e1df22198c3
+kraft_weight_at_least_one	kraft.rs	bbd038b31013d4bb
+kraft_count_le_sum	kraft.rs	eb2290d1e8efc0f0
+kraft_leaves_le_two_to_the_cap	kraft.rs	4172f1b897c5e641
+kraft_two_pow_adds	kraft.rs	de3b893b52b1d99c
+le_add	order.rs	3157c0cced0083e9
