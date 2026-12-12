@@ -121,7 +121,17 @@ both ends and stops where the two meet, which is the same chain at half the widt
   denominator` for the positive denominator of the dyadic mass, with the bound
   `numerator <= denominator` written as a witness. The internal count is a
   `KraftDepth` value, and `denominator = 2^cap` is proved separately, so no
-  equality between the constructor zero and the numeral is assumed. Prefix freedom
+  equality between the constructor zero and the numeral is assumed.
+  What each theorem costs, in kernel applications, with no hypotheses anywhere:
+  `kraft_finite_tree` 1729, `kraft_denominator_is_two_to_the_cap` 1181,
+  `kraft_cap_measure` 32, `kraft_cap_measure_adds` 17,
+  `kraft_cap_add_commutes` 37, `kraft_cap_succ_right` 11,
+  `kraft_cap_add_zero` 10, `kraft_depth_append` 47, `kraft_depth_shift` 10,
+  `kraft_excess_append` 47, `kraft_excess_shift` 10,
+  `kraft_excess_raise` 1854, `kraft_sum_scale` 2665,
+  `kraft_weight_scale` 52, `kraft_weight_extension` 1738,
+  and `kraft_tree_bridge` 11715, which carries the leaf-depth sum and the
+  bound on every depth in one induction. Prefix freedom
   comes from the tree shape, not from validating external codeword lists.
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
