@@ -458,10 +458,27 @@ fn resolve(expression: &str, source: &str) -> Result<u128, String> {
         .split(|c: char| !(c.is_alphanumeric() || c == '_'))
         .next()
         .unwrap_or(expression);
-    let marker = format!("const {name}");
+    // The name has to match whole. `contains("const MAX_REVISION")` also matches
+    // `const MAX_REVISIONS: usize = 64;`, so a guard written against 255 was read
+    // against 64 and the gate printed that number with confidence.
     let line = source
         .lines()
-        .find(|line| line.contains(&marker))
+        .find(|line| {
+            let trimmed = line.trim_start();
+            let after_visibility = trimmed
+                .strip_prefix("pub(crate) ")
+                .or_else(|| trimmed.strip_prefix("pub(super) "))
+                .or_else(|| trimmed.strip_prefix("pub "))
+                .unwrap_or(trimmed);
+            let Some(rest) = after_visibility.strip_prefix("const ") else {
+                return false;
+            };
+            let written: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            written == name
+        })
         .ok_or_else(|| format!("`{name}` is not a numeral and no `const {name}` is in the file"))?;
     let value = line
         .split_once('=')
