@@ -589,6 +589,133 @@ pub fn z_mul_neg_left(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Err
     z_intro(&left, &right, &other_left, &other_right, &eq)
 }
 
+/// The four coordinates of `(a + b*w) * ((a - b) + (-b)*w)`, as pairs of naturals.
+///
+/// `a` and `b` are integers, written `(a1, a2)` and `(b1, b2)`, so an element of
+/// `Z[w]` is a pair of integers and this is the product of one with its conjugate,
+/// expanded by `z_mul` at the four products it needs:
+///
+/// ```text
+///   (a + b*w) * ((a-b) + (-b)*w) = (a*(a-b) - b*(-b)) + (a*(-b) + b*(a-b) - b*(-b))*w
+/// ```
+///
+/// The conjugate of `(a, b)` is `((a1 + b2, a2 + b1), (b2, b1))`: `a - b` adds the
+/// second integer's sides to the first's, and `-b` is `b`'s sides swapped. A
+/// difference is a sum with the sides swapped, which is what `z_neg` says.
+fn conjugate_coordinates(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+) -> (Expr, Expr, Expr, Expr) {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (a1a1, a2a2) = (p(a1, a1), p(a2, a2));
+    let (b1b1, b2b2) = (p(b1, b1), p(b2, b2));
+    let (a1b2, a2b1) = (p(a1, b2), p(a2, b1));
+    let (a1b1, a2b2) = (p(a1, b1), p(a2, b2));
+    let (a1a2, a2a1) = (p(a1, a2), p(a2, a1));
+    let (b1b2, b2b1) = (p(b1, b2), p(b2, b1));
+    let real_first =
+        a1a1.clone() + a1b2.clone() + a2a2.clone() + a2b1.clone() + b1b1.clone() + b2b2.clone();
+    let real_second =
+        a1a2.clone() + a1b1.clone() + a2a1.clone() + a2b2.clone() + b1b2.clone() + b2b1.clone();
+    let imag_first = a1b2.clone()
+        + a2b1.clone()
+        + a1b1.clone()
+        + b1b2.clone()
+        + a2b2.clone()
+        + b2b1.clone()
+        + b1b1.clone()
+        + b2b2.clone();
+    let imag_second = a1b1.clone()
+        + a2b2.clone()
+        + a2b1.clone()
+        + b1b1.clone()
+        + a1b2.clone()
+        + b2b2.clone()
+        + b1b2.clone()
+        + b2b1.clone();
+    (real_first, real_second, imag_first, imag_second)
+}
+
+/// The norm of `a + b*w`, written as the integer `a*a + b*b - a*b`.
+///
+/// `a*a` is the pair `(a1*a1 + a2*a2, a1*a2 + a2*a1)`, `b*b` the same at `b`, and
+/// `a*b` the pair `(a1*b1 + a2*b2, a1*b2 + a2*b1)`; the sum of the first two minus
+/// the third is the pair below, and the subtraction is the third pair's sides
+/// swapped and added.
+fn norm_coordinates(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> (Expr, Expr) {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (a1a1, a2a2) = (p(a1, a1), p(a2, a2));
+    let (b1b1, b2b2) = (p(b1, b1), p(b2, b2));
+    let (a1b2, a2b1) = (p(a1, b2), p(a2, b1));
+    let (a1b1, a2b2) = (p(a1, b1), p(a2, b2));
+    let (a1a2, a2a1) = (p(a1, a2), p(a2, a1));
+    let (b1b2, b2b1) = (p(b1, b2), p(b2, b1));
+    let first = (a1a1 + a2a2) + ((b1b1 + b2b2) + (a1b2 + a2b1));
+    let second = (a1a2 + a2a1) + ((b1b2 + b2b1) + (a1b1 + a2b2));
+    (first, second)
+}
+
+/// `ZEq(real_first, real_second, norm_first, norm_second)`: the real part of
+/// `(a + b*w) * ((a - b) + (-b)*w)` is the norm `a*a + b*b - a*b`.
+///
+/// The product is written at the coordinates `conjugate_coordinates` gives it and
+/// the norm at the coordinates `norm_coordinates` gives it, and the two are the same
+/// six products in a different order: the normal form lands both sides of
+/// `z_intro`'s equation on one sum and the theorem carries nothing.
+pub fn eisenstein_norm_real(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Result<Thm, Error> {
+    let (real_first, real_second, _, _) = conjugate_coordinates(a1, a2, b1, b2);
+    let (norm_first, norm_second) = norm_coordinates(a1, a2, b1, b2);
+    let eq = same_sum(
+        &(real_first.clone() + norm_second.clone()),
+        &(norm_first.clone() + real_second.clone()),
+    )?;
+    z_intro(&real_first, &real_second, &norm_first, &norm_second, &eq)
+}
+
+/// `ZEq(imag_first, imag_second, 0, 0)`: the `w` part of
+/// `(a + b*w) * ((a - b) + (-b)*w)` is zero.
+///
+/// This is the reason the norm is a natural number and not a signed one: the product
+/// with the conjugate lands on the real axis, so `a*a - a*b + b*b` is what the
+/// product is and not one of two values. `z_intro` asks for
+/// `imag_first + 0 = 0 + imag_second`, the two sides are the same eight products in
+/// a different order, and `same_sum` closes it.
+pub fn eisenstein_norm_imag(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Result<Thm, Error> {
+    let (_, _, imag_first, imag_second) = conjugate_coordinates(a1, a2, b1, b2);
+    let zero = Expr::lit(0);
+    let eq = peano::chain(&[
+        peano::add_zero_at(&imag_first)?,      // imag_first + 0 = imag_first
+        same_sum(&imag_first, &imag_second)?,  //              = imag_second
+        sym(&zero_add_ax(&imag_second)?)?,     //              = 0 + imag_second
+    ])?;
+    z_intro(&imag_first, &imag_second, &zero, &zero, &eq)
+}
+
+/// `ZEq(norm_first, norm_second, 1, 0)  |-  ZEq(real_first, real_second, 1, 0)`:
+/// when the norm is the integer `1`, the product with the conjugate is the integer
+/// `1`.
+///
+/// The hypothesis says the norm is one, `eisenstein_norm_real` says the real part of
+/// the product is the norm, and `z_trans` composes them. With
+/// `eisenstein_norm_imag`, which needs no hypothesis, the product with the conjugate
+/// is `1 + 0*w`: that is the inverse, and the conjugate is the witness. Nothing here
+/// assumes the norm is nonnegative: the statement is about the integer the norm is,
+/// and a norm that could be `-1` would satisfy it just as well.
+pub fn eisenstein_unit(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Result<Thm, Error> {
+    let (real_first, real_second, _, _) = conjugate_coordinates(a1, a2, b1, b2);
+    let (norm_first, norm_second) = norm_coordinates(a1, a2, b1, b2);
+    let one = Expr::lit(1);
+    let zero = Expr::lit(0);
+    let hyp = Prop::ZEq(norm_first.clone(), norm_second.clone(), one.clone(), zero.clone());
+    let h = assume(hyp.clone())?;
+    let product = eisenstein_norm_real(a1, a2, b1, b2)?; // the real part is the norm
+    let composed = z_trans(&product, &h)?; // the real part is one
+    let _ = (&real_first, &real_second);
+    imp_intro(&hyp, &composed)
+}
+
 /// The theorems about integers, in the order a reader wants them.
 ///
 /// Every one of these takes a theorem and gives one back, so none of them has a
@@ -820,6 +947,23 @@ mod tests {
         println!("z_neg kernel_steps={}", neg.steps());
         println!("z_mul_neg_left {}", crate::peano::show(scaled.concl()));
         println!("z_mul_neg_left kernel_steps={}", scaled.steps());
+    }
+
+    #[test]
+    fn the_product_with_the_conjugate_is_the_norm_on_the_real_axis() {
+        let (a1, a2) = (Expr::var("za1"), Expr::var("za2"));
+        let (b1, b2) = (Expr::var("zb1"), Expr::var("zb2"));
+        let real = eisenstein_norm_real(&a1, &a2, &b1, &b2).expect("the real part is the norm");
+        let imag = eisenstein_norm_imag(&a1, &a2, &b1, &b2).expect("the imaginary part is zero");
+        assert!(real.hyps().is_empty(), "the real part carries no hypothesis");
+        assert!(imag.hyps().is_empty(), "the imaginary part carries no hypothesis");
+        println!("eisenstein_norm_real kernel_steps={}", real.steps());
+        println!("eisenstein_norm_imag kernel_steps={}", imag.steps());
+        println!("imag {}", crate::peano::show(imag.concl()));
+        let unit = eisenstein_unit(&a1, &a2, &b1, &b2).expect("the unit statement builds");
+        assert!(unit.hyps().is_empty(), "the norm being one is discharged into the statement");
+        println!("eisenstein_unit {}", crate::peano::show(unit.concl()));
+        println!("eisenstein_unit kernel_steps={}", unit.steps());
     }
 }
 
