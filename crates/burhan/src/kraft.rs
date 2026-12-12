@@ -162,6 +162,8 @@ const UADD: &str = "depth_add";
 const EXCESS: &str = "depth_excess";
 const EXCESSES: &str = "depth_excess_sum";
 const TWO_POW: &str = "depth_two_pow";
+const POW2M1: &str = "depth_two_pow_pred";
+const WITNESS: &str = "depth_weight_witness";
 const WEIGHT: &str = "depth_weight";
 const SHIFT: &str = "depth_shift";
 const SUM: &str = "depth_sum";
@@ -272,12 +274,26 @@ fn depth_definitions(env: &mut Env) -> Result<(), Error> {
     )?;
     fold(
         env,
+        POW2M1,
+        DEPTH,
+        &[],
+        &[
+            (DZ, &[], Expr::lit(0)),
+            (DS, &["previous"], suc(at(POW2M1, &p) + at(POW2M1, &p))),
+        ],
+    )?;
+    fold(
+        env,
         WEIGHT,
         DEPTH,
         &["cap"],
         &[
             (DZ, &[], at(TWO_POW, &k)),
-            (DS, &["previous"], symb(WEIGHT, vec![at(PARENT, &k), p])),
+            (
+                DS,
+                &["previous"],
+                symb(WEIGHT, vec![at(PARENT, &k), p.clone()]),
+            ),
         ],
     )?;
     fold(
@@ -320,6 +336,20 @@ fn depth_definitions(env: &mut Env) -> Result<(), Error> {
                 CONS,
                 &["depth", "rest"],
                 excess(&k, &d) + excess_sum(&k, &xs),
+            ),
+        ],
+    )?;
+    fold(
+        env,
+        WITNESS,
+        DEPTH,
+        &["cap"],
+        &[
+            (DZ, &[], at(POW2M1, &k)),
+            (
+                DS,
+                &["previous"],
+                symb(WITNESS, vec![at(PARENT, &k), p.clone()]),
             ),
         ],
     )?;
@@ -1541,6 +1571,126 @@ pub fn kraft_cap_measure() -> Result<(Env, Thm), Error> {
     Ok((env, proof))
 }
 
+fn pow2m1_claim(k: &Expr) -> Prop {
+    Prop::Eq(at(TWO_POW, k), suc(at(POW2M1, k)))
+}
+
+/// `2^k` is the successor of a number the proof carries: the witness a bound
+/// `1 <= 2^k` needs, with no subtraction anywhere.
+pub fn kraft_two_pow_is_a_successor() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let k = Expr::var("pk");
+    let z = symb(DZ, vec![]);
+    let base = convert(&env, &at(TWO_POW, &z), &suc(at(POW2M1, &z)))?;
+    let next = at(DS, &k);
+    let m = at(POW2M1, &k);
+    let one = Expr::lit(1);
+    let two = Expr::lit(2);
+    let step = crate::peano::chain(&[
+        convert(&env, &at(TWO_POW, &next), &(two.clone() * at(TWO_POW, &k)))?,
+        mul_congr(&refl(&two)?, &assume(pow2m1_claim(&k))?)?,
+        convert(
+            &env,
+            &(two.clone() * suc(m.clone())),
+            &(suc(one.clone()) * suc(m.clone())),
+        )?,
+        succ_mul_ax(&one, &suc(m.clone()))?,
+        add_congr(
+            &refl(&suc(m.clone()))?,
+            &crate::peano::chain(&[
+                crate::peano::mul_comm_at(&one, &suc(m.clone()))?,
+                crate::divmod::mul_one(&suc(m.clone()))?,
+            ])?,
+        )?,
+        succ_add_ax(&m, &suc(m.clone()))?,
+        succ_congr(&crate::peano::add_succ_at(&m, &m)?)?,
+        convert(
+            &env,
+            &suc(suc(m.clone() + m.clone())),
+            &suc(at(POW2M1, &next)),
+        )?,
+    ])?;
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "pk",
+        &pow2m1_claim(&k),
+        &[(&[], &base), (&["pk"], &step)],
+    )?;
+    Ok((env, t))
+}
+
+fn one_le_weight_claim(cap: &Expr, d: &Expr) -> Prop {
+    Prop::Le(
+        Expr::lit(1),
+        weight(cap, d),
+        symb(WITNESS, vec![cap.clone(), d.clone()]),
+    )
+}
+
+/// `1 <= weight(cap, d)` with the witness the fold carries: the weight is a
+/// product of twos, so it is always a successor and the witness says so. The
+/// induction is on the depth with the cap quantified inside, because the cap
+/// moves down with the depth.
+pub fn kraft_weight_at_least_one() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [cap, d] = ["wcap", "wd"].map(Expr::var);
+    let z = symb(DZ, vec![]);
+    let one = Expr::lit(1);
+    let zero = Expr::lit(0);
+    let witness = |cap: &Expr, d: &Expr| symb(WITNESS, vec![cap.clone(), d.clone()]);
+    let pow_succ = kraft_two_pow_is_a_successor()?.1;
+    let base = {
+        let m = at(POW2M1, &cap);
+        let w = witness(&cap, &z);
+        let start = add_congr(&refl(&one)?, &convert(&env, &w, &m)?)?;
+        let sum = crate::peano::chain(&[
+            start,
+            add_congr(&sym(&crate::kernel::succ_lit(0)?)?, &refl(&m)?)?,
+            succ_add_ax(&zero, &m)?,
+            succ_congr(&zero_add_ax(&m)?)?,
+        ])?;
+        let instance = all_elim(&pow_succ, &cap)?;
+        let read_back = convert(&env, &at(TWO_POW, &cap), &weight(&cap, &z))?;
+        let at_weight = crate::peano::chain(&[sym(&instance)?, read_back])?;
+        let proved = le_intro(
+            &one,
+            &weight(&cap, &z),
+            &w,
+            &crate::peano::chain(&[sum, at_weight])?,
+        )?;
+        all_intro("wcap", &proved)?
+    };
+    let next = at(DS, &d);
+    let step = {
+        let smaller = assume(all("wcap", one_le_weight_claim(&cap, &d)))?;
+        let down = all_elim(&smaller, &at(PARENT, &cap))?;
+        let eq = le_elim(&down)?;
+        let w = witness(&cap, &next);
+        let start = convert(
+            &env,
+            &(one.clone() + w.clone()),
+            &(one.clone() + witness(&at(PARENT, &cap), &d)),
+        )?;
+        let end = convert(&env, &weight(&at(PARENT, &cap), &d), &weight(&cap, &next))?;
+        let proved = le_intro(
+            &one,
+            &weight(&cap, &next),
+            &w,
+            &crate::peano::chain(&[start, eq, end])?,
+        )?;
+        all_intro("wcap", &proved)?
+    };
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "wd",
+        &all("wcap", one_le_weight_claim(&cap, &d)),
+        &[(&[], &base), (&["wd"], &step)],
+    )?;
+    Ok((env, t))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -1753,6 +1903,18 @@ mod tests {
         let (_, t) = kraft_tree_bridge().expect("bridge builds");
         assert!(t.hyps().is_empty());
         println!("bridge kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn the_weight_is_at_least_one() {
+        let (_, t) = kraft_weight_at_least_one().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("weight at least one kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn two_to_the_cap_is_a_successor() {
+        let (_, t) = kraft_two_pow_is_a_successor().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("two pow successor kernel_steps={}", t.steps());
     }
     #[test]
     fn the_unary_cap_measures_to_the_natural_count() {
