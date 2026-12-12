@@ -52,57 +52,298 @@ pub struct Rule {
 /// missing from this table fails, and so does a name in this table that the kernel
 /// does not export.
 pub const RULES: &[Rule] = &[
-    Rule { name: "assume", args: 1, premises: 0, needs_env: false },
-    Rule { name: "refl", args: 1, premises: 0, needs_env: false },
-    Rule { name: "sym", args: 0, premises: 1, needs_env: false },
-    Rule { name: "trans", args: 0, premises: 2, needs_env: false },
-    Rule { name: "add_congr", args: 0, premises: 2, needs_env: false },
-    Rule { name: "mul_congr", args: 0, premises: 2, needs_env: false },
-    Rule { name: "all_elim", args: 1, premises: 1, needs_env: false },
-    Rule { name: "all_intro", args: 1, premises: 1, needs_env: false },
-    Rule { name: "induction", args: 2, premises: 2, needs_env: false },
-    Rule { name: "imp_intro", args: 1, premises: 1, needs_env: false },
-    Rule { name: "imp_elim", args: 0, premises: 2, needs_env: false },
-    Rule { name: "or_intro_left", args: 1, premises: 1, needs_env: false },
-    Rule { name: "or_intro_right", args: 1, premises: 1, needs_env: false },
-    Rule { name: "or_elim", args: 0, premises: 3, needs_env: false },
-    Rule { name: "and_intro", args: 0, premises: 2, needs_env: false },
-    Rule { name: "and_elim_left", args: 0, premises: 1, needs_env: false },
-    Rule { name: "and_elim_right", args: 0, premises: 1, needs_env: false },
-    Rule { name: "false_elim", args: 1, premises: 1, needs_env: false },
-    Rule { name: "exists_intro", args: 3, premises: 1, needs_env: false },
-    Rule { name: "exists_elim", args: 1, premises: 2, needs_env: false },
-    Rule { name: "zero_add_ax", args: 1, premises: 0, needs_env: false },
-    Rule { name: "succ_add_ax", args: 2, premises: 0, needs_env: false },
-    Rule { name: "zero_mul_ax", args: 1, premises: 0, needs_env: false },
-    Rule { name: "succ_mul_ax", args: 2, premises: 0, needs_env: false },
-    Rule { name: "succ_congr", args: 0, premises: 1, needs_env: false },
-    Rule { name: "succ_lit", args: 1, premises: 0, needs_env: false },
-    Rule { name: "succ_inj", args: 0, premises: 1, needs_env: false },
-    Rule { name: "succ_ne_zero", args: 0, premises: 1, needs_env: false },
-    Rule { name: "lit_ne", args: 0, premises: 1, needs_env: false },
-    Rule { name: "pow_zero", args: 1, premises: 0, needs_env: false },
-    Rule { name: "pow_succ", args: 0, premises: 2, needs_env: false },
-    Rule { name: "pow_zero_inv", args: 0, premises: 1, needs_env: false },
-    Rule { name: "pow_succ_inv", args: 0, premises: 1, needs_env: false },
-    Rule { name: "pow_congr", args: 0, premises: 2, needs_env: false },
-    Rule { name: "le_intro", args: 3, premises: 1, needs_env: false },
-    Rule { name: "le_elim", args: 0, premises: 1, needs_env: false },
-    Rule { name: "divmod_intro", args: 5, premises: 2, needs_env: false },
-    Rule { name: "divmod_eq", args: 0, premises: 1, needs_env: false },
-    Rule { name: "divmod_lt", args: 0, premises: 1, needs_env: false },
-    Rule { name: "ceil_intro", args: 4, premises: 3, needs_env: false },
-    Rule { name: "ceil_up", args: 0, premises: 1, needs_env: false },
-    Rule { name: "ceil_down", args: 0, premises: 1, needs_env: false },
-    Rule { name: "z_intro", args: 4, premises: 1, needs_env: false },
-    Rule { name: "z_elim", args: 0, premises: 1, needs_env: false },
-    Rule { name: "eval_lit", args: 3, premises: 0, needs_env: false },
+    Rule {
+        name: "assume",
+        args: 1,
+        premises: 0,
+        needs_env: false,
+    },
+    Rule {
+        name: "refl",
+        args: 1,
+        premises: 0,
+        needs_env: false,
+    },
+    Rule {
+        name: "sym",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "trans",
+        args: 0,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "add_congr",
+        args: 0,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "mul_congr",
+        args: 0,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "subst_eq",
+        args: 1,
+        premises: 2,
+        needs_env: true,
+    },
+    Rule {
+        name: "all_elim",
+        args: 1,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "all_intro",
+        args: 1,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "induction",
+        args: 2,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "imp_intro",
+        args: 1,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "imp_elim",
+        args: 0,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "or_intro_left",
+        args: 1,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "or_intro_right",
+        args: 1,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "or_elim",
+        args: 0,
+        premises: 3,
+        needs_env: false,
+    },
+    Rule {
+        name: "and_intro",
+        args: 0,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "and_elim_left",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "and_elim_right",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "false_elim",
+        args: 1,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "exists_intro",
+        args: 3,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "exists_elim",
+        args: 1,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "zero_add_ax",
+        args: 1,
+        premises: 0,
+        needs_env: false,
+    },
+    Rule {
+        name: "succ_add_ax",
+        args: 2,
+        premises: 0,
+        needs_env: false,
+    },
+    Rule {
+        name: "zero_mul_ax",
+        args: 1,
+        premises: 0,
+        needs_env: false,
+    },
+    Rule {
+        name: "succ_mul_ax",
+        args: 2,
+        premises: 0,
+        needs_env: false,
+    },
+    Rule {
+        name: "succ_congr",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "succ_lit",
+        args: 1,
+        premises: 0,
+        needs_env: false,
+    },
+    Rule {
+        name: "succ_inj",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "succ_ne_zero",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "lit_ne",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "pow_zero",
+        args: 1,
+        premises: 0,
+        needs_env: false,
+    },
+    Rule {
+        name: "pow_succ",
+        args: 0,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "pow_zero_inv",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "pow_succ_inv",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "pow_congr",
+        args: 0,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "le_intro",
+        args: 3,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "le_elim",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "divmod_intro",
+        args: 5,
+        premises: 2,
+        needs_env: false,
+    },
+    Rule {
+        name: "divmod_eq",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "divmod_lt",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "ceil_intro",
+        args: 4,
+        premises: 3,
+        needs_env: false,
+    },
+    Rule {
+        name: "ceil_up",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "ceil_down",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "z_intro",
+        args: 4,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "z_elim",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "eval_lit",
+        args: 3,
+        premises: 0,
+        needs_env: false,
+    },
     // The two rules the inductive types added. `convert` takes the two terms it
     // says are equal; `induction_on` takes the inductive's name, the variable it
     // inducts on, the proposition, and one premise per constructor - as many as
     // the type has, which is why its premise count is open.
-    Rule { name: "convert", args: 2, premises: 0, needs_env: true },
-    Rule { name: "induction_on", args: 3, premises: usize::MAX, needs_env: true },
+    Rule {
+        name: "convert",
+        args: 2,
+        premises: 0,
+        needs_env: true,
+    },
+    Rule {
+        name: "induction_on",
+        args: 3,
+        premises: usize::MAX,
+        needs_env: true,
+    },
 ];
 
 /// The rule of `RULES` with this name, if there is one.
@@ -135,11 +376,7 @@ pub fn apply_with(
 ) -> Result<Thm, String> {
     let spec = match rule_named(rule) {
         Some(spec) => spec,
-        None => {
-            return Err(format!(
-                "artifact: `{rule}` is not a rule of the kernel"
-            ))
-        }
+        None => return Err(format!("artifact: `{rule}` is not a rule of the kernel")),
     };
     if spec.needs_env && env.is_none() {
         return Err(format!(
@@ -182,7 +419,9 @@ pub fn apply_with(
         "mul_congr" => kernel::mul_congr(&premises[0], &premises[1]).map_err(refused),
         "all_elim" => kernel::all_elim(&premises[0], &term(0)?).map_err(refused),
         "all_intro" => kernel::all_intro(&name(0)?, &premises[0]).map_err(refused),
-        "induction" => kernel::induction(&name(0)?, &prop(1)?, &premises[0], &premises[1]).map_err(refused),
+        "induction" => {
+            kernel::induction(&name(0)?, &prop(1)?, &premises[0], &premises[1]).map_err(refused)
+        }
         "imp_intro" => kernel::imp_intro(&prop(0)?, &premises[0]).map_err(refused),
         "imp_elim" => kernel::imp_elim(&premises[0], &premises[1]).map_err(refused),
         "or_intro_left" => kernel::or_intro_left(&premises[0], &prop(0)?).map_err(refused),
@@ -192,8 +431,12 @@ pub fn apply_with(
         "and_elim_left" => kernel::and_elim_left(&premises[0]).map_err(refused),
         "and_elim_right" => kernel::and_elim_right(&premises[0]).map_err(refused),
         "false_elim" => kernel::false_elim(&premises[0], &prop(0)?).map_err(refused),
-        "exists_intro" => kernel::exists_intro(&prop(0)?, &name(1)?, &term(2)?, &premises[0]).map_err(refused),
-        "exists_elim" => kernel::exists_elim(&premises[0], &name(0)?, &premises[1]).map_err(refused),
+        "exists_intro" => {
+            kernel::exists_intro(&prop(0)?, &name(1)?, &term(2)?, &premises[0]).map_err(refused)
+        }
+        "exists_elim" => {
+            kernel::exists_elim(&premises[0], &name(0)?, &premises[1]).map_err(refused)
+        }
         "zero_add_ax" => kernel::zero_add_ax(&term(0)?).map_err(refused),
         "succ_add_ax" => kernel::succ_add_ax(&term(0)?, &term(1)?).map_err(refused),
         "zero_mul_ax" => kernel::zero_mul_ax(&term(0)?).map_err(refused),
@@ -208,21 +451,36 @@ pub fn apply_with(
         "pow_zero_inv" => kernel::pow_zero_inv(&premises[0]).map_err(refused),
         "pow_succ_inv" => kernel::pow_succ_inv(&premises[0]).map_err(refused),
         "pow_congr" => kernel::pow_congr(&premises[0], &premises[1]).map_err(refused),
-        "le_intro" => kernel::le_intro(&term(0)?, &term(1)?, &term(2)?, &premises[0]).map_err(refused),
+        "le_intro" => {
+            kernel::le_intro(&term(0)?, &term(1)?, &term(2)?, &premises[0]).map_err(refused)
+        }
         "le_elim" => kernel::le_elim(&premises[0]).map_err(refused),
         "divmod_intro" => kernel::divmod_intro(
-            &term(0)?, &term(1)?, &term(2)?, &term(3)?, &term(4)?, &premises[0], &premises[1],
+            &term(0)?,
+            &term(1)?,
+            &term(2)?,
+            &term(3)?,
+            &term(4)?,
+            &premises[0],
+            &premises[1],
         )
         .map_err(refused),
         "divmod_eq" => kernel::divmod_eq(&premises[0]).map_err(refused),
         "divmod_lt" => kernel::divmod_lt(&premises[0]).map_err(refused),
         "ceil_intro" => kernel::ceil_intro(
-            &term(0)?, &term(1)?, &term(2)?, &term(3)?, &premises[0], &premises[1], &premises[2],
+            &term(0)?,
+            &term(1)?,
+            &term(2)?,
+            &term(3)?,
+            &premises[0],
+            &premises[1],
+            &premises[2],
         )
         .map_err(refused),
         "ceil_up" => kernel::ceil_up(&premises[0]).map_err(refused),
         "ceil_down" => kernel::ceil_down(&premises[0]).map_err(refused),
-        "z_intro" => kernel::z_intro(&term(0)?, &term(1)?, &term(2)?, &term(3)?, &premises[0]).map_err(refused),
+        "z_intro" => kernel::z_intro(&term(0)?, &term(1)?, &term(2)?, &term(3)?, &premises[0])
+            .map_err(refused),
         "z_elim" => kernel::z_elim(&premises[0]).map_err(refused),
         "eval_lit" => {
             let op = match args[0].as_str() {
@@ -239,6 +497,20 @@ pub fn apply_with(
         "convert" => {
             let env = env.expect("the environment is checked above");
             kernel::convert(env, &term(0)?, &term(1)?).map_err(refused)
+        }
+        "subst_eq" => {
+            let env = env.expect("the environment is checked above");
+            let side = match term(0)? {
+                Expr::Lit(0) => kernel::Side::Both,
+                Expr::Lit(1) => kernel::Side::Left,
+                Expr::Lit(2) => kernel::Side::Right,
+                _ => {
+                    return Err(refused(kernel::Error::Shape(
+                        "subst_eq: the side is 0, 1 or 2",
+                    )))
+                }
+            };
+            kernel::subst_eq(env, &premises[0], &premises[1], side).map_err(refused)
         }
         "induction_on" => {
             let env = env.expect("the environment is checked above");
@@ -278,7 +550,10 @@ pub fn apply_with(
                     ));
                 }
             }
-            let name_refs: Vec<Vec<&str>> = pairs.iter().map(|(label, _)| vec![label.as_str()]).collect();
+            let name_refs: Vec<Vec<&str>> = pairs
+                .iter()
+                .map(|(label, _)| vec![label.as_str()])
+                .collect();
             let cases: Vec<(&[&str], &Thm)> = name_refs
                 .iter()
                 .zip(pairs.iter())
@@ -312,7 +587,6 @@ pub struct Report {
     pub remaining_hypotheses: Vec<Prop>,
     pub conclusion: Prop,
 }
-
 
 /// A type of a constructor argument, as the artifact writes it: `(nat)`,
 /// `(param A)`, `(self)`, `(named List (param A))`, `(arrow (nat) (self))`.
@@ -445,19 +719,25 @@ impl Default for Recorder {
 
 impl Recorder {
     pub fn new() -> Self {
-        Recorder { env: Vec::new(), steps: Vec::new(), inductives: 0 }
+        Recorder {
+            env: Vec::new(),
+            steps: Vec::new(),
+            inductives: 0,
+        }
     }
 
     /// An inductive type, with its parameters.
     pub fn inductive(&mut self, name: &str, params: &[&str]) {
         self.inductives += 1;
-        self.env.push(format!("inductive\t{name}\t{}", params.join(";")));
+        self.env
+            .push(format!("inductive\t{name}\t{}", params.join(";")));
     }
 
     /// A constructor of the inductive that was declared last, with its argument
     /// types already written as S-expressions.
     pub fn ctor(&mut self, ind: &str, name: &str, args: &[String]) {
-        self.env.push(format!("ctor\t{ind}\t{name}\t{}", args.join(";")));
+        self.env
+            .push(format!("ctor\t{ind}\t{name}\t{}", args.join(";")));
     }
 
     /// One kernel step. `premises` are the 1-based numbers of earlier steps and
@@ -575,7 +855,9 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
         match fields[0] {
             "env" => {
                 if env_count.is_some() {
-                    failures.push(format!("line {line}: the artifact declares a second environment"));
+                    failures.push(format!(
+                        "line {line}: the artifact declares a second environment"
+                    ));
                     continue;
                 }
                 if seen_content {
@@ -682,7 +964,9 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 }
                 let name = fields[1].to_string();
                 if assumptions.iter().any(|(other, _)| *other == name) {
-                    failures.push(format!("line {line}: the assumption `{name}` is declared twice"));
+                    failures.push(format!(
+                        "line {line}: the assumption `{name}` is declared twice"
+                    ));
                     continue;
                 }
                 match parse_prop(fields[2]) {
@@ -854,7 +1138,9 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     continue;
                 }
                 if theorem.is_some() {
-                    failures.push(format!("line {line}: the artifact declares a second theorem"));
+                    failures.push(format!(
+                        "line {line}: the artifact declares a second theorem"
+                    ));
                     continue;
                 }
                 match parse_prop(fields[2]) {
@@ -1037,10 +1323,11 @@ fn as_term(node: &Node) -> Result<Expr, String> {
             _ => Err("artifact: a variable name is an atom".to_string()),
         },
         ("lit", 1) => match &rest[0] {
-            Node::Atom(n) => Ok(Expr::lit(
-                n.parse::<u128>()
-                    .map_err(|_| format!("artifact: `{n}` is not a numeral"))?,
-            )),
+            Node::Atom(n) => {
+                Ok(Expr::lit(n.parse::<u128>().map_err(|_| {
+                    format!("artifact: `{n}` is not a numeral")
+                })?))
+            }
             _ => Err("artifact: a literal is an atom".to_string()),
         },
         ("s", 1) => Ok(Expr::Succ(Box::new(as_term(&rest[0])?))),
@@ -1060,9 +1347,7 @@ fn as_term(node: &Node) -> Result<Expr, String> {
         ("app", n) if n >= 1 => {
             let name = match &rest[0] {
                 Node::Atom(name) => name.clone(),
-                _ => {
-                    return Err("artifact: an application names a definition".to_string())
-                }
+                _ => return Err("artifact: an application names a definition".to_string()),
             };
             let mut args = Vec::new();
             for item in &rest[1..] {
@@ -1315,7 +1600,10 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 5. A premise that names no earlier step.
     #[test]
     fn a_missing_premise_is_refused() {
-        let text = TWO_STEPS.replace("\ts1\t(= (var a) (var a))\ntheorem", "\ts9\t(= (var a) (var a))\ntheorem");
+        let text = TWO_STEPS.replace(
+            "\ts1\t(= (var a) (var a))\ntheorem",
+            "\ts9\t(= (var a) (var a))\ntheorem",
+        );
         let failures = check(&text).expect_err("a premise that is not there is refused");
         assert!(
             failures
@@ -1337,7 +1625,10 @@ theorem\ts2\t(= (var a) (var a))\n";
         let one_premise = text.replace("\ts1,s1\t", "\ts1\t");
         assert_ne!(one_premise, text);
         let failures = check(&one_premise).expect_err("arity still applies to the full list");
-        assert!(failures.iter().any(|f| f.contains("takes 2 premise(s)")), "{failures:?}");
+        assert!(
+            failures.iter().any(|f| f.contains("takes 2 premise(s)")),
+            "{failures:?}"
+        );
     }
 
     /// 7. A step nothing uses.
@@ -1365,7 +1656,9 @@ theorem\ts2\t(= (var a) (var a))\n";
         );
         let failures = check(&text).expect_err("a theorem that overstates is refused");
         assert!(
-            failures.iter().any(|f| f.contains("the theorem `s1` is stated")),
+            failures
+                .iter()
+                .any(|f| f.contains("the theorem `s1` is stated")),
             "the refusal names the theorem: {failures:?}"
         );
     }
@@ -1411,7 +1704,10 @@ step\ts2\tsym\t\ts1\t(= (var b) (var a))\n\
 theorem\ts2\t(= (var b) (var a))\n";
         let report = check(text).expect("a declared assumption that a step uses checks");
         assert_eq!(report.assumptions, 1);
-        assert_eq!(report.remaining_hypotheses, vec![Prop::Eq(Expr::var("a"), Expr::var("b"))]);
+        assert_eq!(
+            report.remaining_hypotheses,
+            vec![Prop::Eq(Expr::var("a"), Expr::var("b"))]
+        );
         assert_eq!(report.steps, 2);
     }
 
@@ -1463,7 +1759,11 @@ theorem\ts2\t(= (var b) (var a))\n";
                 rule.name
             );
         }
-        assert_eq!(RULES.len(), declared.len(), "the two lists are the same length");
+        assert_eq!(
+            RULES.len(),
+            declared.len(),
+            "the two lists are the same length"
+        );
     }
 
     /// A file that declares one inductive and uses its constructor, so the
@@ -1600,7 +1900,10 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             name: "List".into(),
             params: vec!["A".into()],
             ctors: vec![
-                Ctor { name: "nil".into(), args: vec![] },
+                Ctor {
+                    name: "nil".into(),
+                    args: vec![],
+                },
                 Ctor {
                     name: "cons".into(),
                     args: vec![Ty::Param("A".into()), Ty::SelfType],
@@ -1615,7 +1918,11 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { ctor: "nil".into(), binders: vec![], body: nil() },
+                Case {
+                    ctor: "nil".into(),
+                    binders: vec![],
+                    body: nil(),
+                },
                 Case {
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
@@ -1632,7 +1939,11 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case {
+                    ctor: "nil".into(),
+                    binders: vec![],
+                    body: Expr::Lit(0),
+                },
                 Case {
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
@@ -1700,7 +2011,11 @@ theorem\ts1\t(= (sym true) (sym true))\n";
                 &right,
             )
             .expect("right composes");
-            assert_eq!(*chain.concl(), case_concl, "the case reaches its own conclusion");
+            assert_eq!(
+                *chain.concl(),
+                case_concl,
+                "the case reaches its own conclusion"
+            );
             assert_eq!(
                 chain.hyps().len(),
                 1,
@@ -1828,11 +2143,19 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         let composed = kernel::trans(&outer, &inner).expect("the two compose");
         let s4 = rec.step("trans", &[], &[s3, s2], &composed);
 
-        assert_eq!((s1, s2, s3, s4), (1, 2, 3, 4), "the ids are the order they were made");
+        assert_eq!(
+            (s1, s2, s3, s4),
+            (1, 2, 3, 4),
+            "the ids are the order they were made"
+        );
         let text = rec.text(s4);
         let report = check(&text)
             .unwrap_or_else(|failures| panic!("the chain checks: {failures:?}\n{text}"));
-        assert_eq!(report.conclusion, *composed.concl(), "the file proves the same thing");
+        assert_eq!(
+            report.conclusion,
+            *composed.concl(),
+            "the file proves the same thing"
+        );
         assert_eq!(
             show_prop(&report.conclusion),
             show_prop(composed.concl()),
@@ -1862,10 +2185,7 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             .find(begin)
             .expect("the spec has the section list, between its markers")
             + begin.len();
-        let stop = spec[start..]
-            .find(end)
-            .expect("and the list is closed")
-            + start;
+        let stop = spec[start..].find(end).expect("and the list is closed") + start;
         let listed: Vec<&str> = spec[start..stop]
             .lines()
             .map(str::trim)
@@ -1912,7 +2232,10 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             name: "List".into(),
             params: vec!["A".into()],
             ctors: vec![
-                Ctor { name: "nil".into(), args: vec![] },
+                Ctor {
+                    name: "nil".into(),
+                    args: vec![],
+                },
                 Ctor {
                     name: "cons".into(),
                     args: vec![Ty::Param("A".into()), Ty::SelfType],
@@ -1925,7 +2248,11 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case {
+                    ctor: "nil".into(),
+                    binders: vec![],
+                    body: Expr::Lit(0),
+                },
                 Case {
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
@@ -1944,8 +2271,8 @@ theorem\ts1\t(= (sym true) (sym true))\n";
 
         // `nil`: both sides unfold to 0, which is what `convert` certifies.
         let nil_at = length(Expr::Sym("nil".into(), vec![]));
-        let nil_case = kernel::convert(&env, &nil_at, &nil_at)
-            .expect("the nil case is closed by computation");
+        let nil_case =
+            kernel::convert(&env, &nil_at, &nil_at).expect("the nil case is closed by computation");
 
         // `cons a xs`: the case, plus the hypothesis the rule requires it to
         // carry for the recursive argument.
@@ -2094,7 +2421,11 @@ theorem\ts3\t(= (var a) (var a))\n"
         ];
         for term in terms {
             let text = show_term(&term);
-            assert_eq!(parse_term(&text).expect("parses"), term, "round trip of {text}");
+            assert_eq!(
+                parse_term(&text).expect("parses"),
+                term,
+                "round trip of {text}"
+            );
         }
     }
 
@@ -2128,7 +2459,11 @@ theorem\ts3\t(= (var a) (var a))\n"
         ];
         for prop in props {
             let text = show_prop(&prop);
-            assert_eq!(parse_prop(&text).expect("parses"), prop, "round trip of {text}");
+            assert_eq!(
+                parse_prop(&text).expect("parses"),
+                prop,
+                "round trip of {text}"
+            );
         }
     }
 

@@ -1120,6 +1120,75 @@ pub fn kraft_denominator_is_two_to_the_cap() -> Result<(Env, Thm), Error> {
     Ok((env, proof))
 }
 
+/// The four congruence rules the kernel trusts, proved from `subst_eq` with the
+/// statements they are used at.
+///
+/// This is the check that `subst_eq` can replace them. The rules themselves stay
+/// in place until the Kraft work is finished; the point here is that the trusted
+/// base is not needed for them.
+pub fn congruence_lemmas() -> Result<Vec<(&'static str, Thm)>, Error> {
+    let env = Env::new();
+    let [a, b, c, d] = ["la", "lb", "lc", "ld"].map(Expr::var);
+    let succ = {
+        let h = assume(Prop::Eq(a.clone(), b.clone()))?;
+        let start = refl(&suc(a.clone()))?;
+        let swapped = subst_eq(&env, &h, &start, Side::Left)?;
+        let body = sym(&swapped)?;
+        imp_intro(&Prop::Eq(a.clone(), b.clone()), &body)?
+    };
+    let binary = |op: fn(Expr, Expr) -> Expr| -> Result<Thm, Error> {
+        let h1 = assume(Prop::Eq(a.clone(), c.clone()))?;
+        let h2 = assume(Prop::Eq(b.clone(), d.clone()))?;
+        let start = refl(&op(a.clone(), b.clone()))?;
+        let left = subst_eq(&env, &h1, &start, Side::Left)?;
+        let back = sym(&left)?;
+        let right = subst_eq(&env, &h2, &back, Side::Right)?;
+        let carried = and_elim_right(&and_intro(&h2, &right)?)?;
+        let carried = and_elim_right(&and_intro(&h1, &carried)?)?;
+        imp_intro(
+            &Prop::Eq(a.clone(), c.clone()),
+            &imp_intro(&Prop::Eq(b.clone(), d.clone()), &carried)?,
+        )
+    };
+    let add = binary(|x, y| x + y)?;
+    let mul = binary(|x, y| x * y)?;
+    let pow = {
+        let [p, q] = ["lp", "lq"].map(Expr::var);
+        let h = assume(Prop::Eq(a.clone(), b.clone()))?;
+        let start = assume(Prop::Pow(a.clone(), p.clone(), q.clone()))?;
+        let moved = subst_eq(&env, &h, &start, Side::Both)?;
+        let body = imp_intro(&Prop::Pow(a.clone(), p.clone(), q.clone()), &moved)?;
+        let body = imp_intro(&Prop::Eq(a.clone(), b.clone()), &body)?;
+        all_intro("lq", &all_intro("lp", &body)?)?
+    };
+    Ok(vec![
+        ("succ_congr_from_subst", succ),
+        ("add_congr_from_subst", add),
+        ("mul_congr_from_subst", mul),
+        ("pow_congr_from_subst", pow),
+    ])
+}
+
+/// The rule refuses a substitution between terms of different types.
+pub fn subst_eq_refuses_two_types() -> Result<Thm, Error> {
+    let env = kraft_environment()?;
+    let wrong = Prop::Eq(Expr::lit(0), symb(DZ, vec![]));
+    let eq = assume(wrong)?;
+    let target = refl(&Expr::lit(1))?;
+    subst_eq(&env, &eq, &target, Side::Left)
+}
+
+/// The rule refuses a substitution that a binder would capture.
+pub fn subst_eq_refuses_capture() -> Result<Thm, Error> {
+    let env = Env::new();
+    let x = Expr::var("cx");
+    let y = Expr::var("cy");
+    let eq = assume(Prop::Eq(x.clone(), y.clone()))?;
+    let inner = refl(&x)?;
+    let target = all_intro("cy", &inner)?;
+    subst_eq(&env, &eq, &target, Side::Both)
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -1299,6 +1368,22 @@ mod tests {
     fn sum_scale_is_closed() {
         let (_, t) = kraft_sum_scale().expect("scale builds");
         assert!(t.hyps().is_empty());
+    }
+    #[test]
+    fn the_trusted_congruences_follow_from_substitution() {
+        for (name, t) in congruence_lemmas().expect("the lemmas build") {
+            assert!(t.hyps().is_empty(), "{name} must have no hypotheses");
+            println!("{name} = {}", crate::peano::show(t.concl()));
+            println!("{name} kernel_steps={}", t.steps());
+        }
+        assert!(
+            subst_eq_refuses_two_types().is_err(),
+            "a substitution between two types must be refused"
+        );
+        assert!(
+            subst_eq_refuses_capture().is_err(),
+            "a substitution a binder would capture must be refused"
+        );
     }
     #[test]
     fn denominator_is_two_to_the_unary_cap() {
