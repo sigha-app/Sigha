@@ -110,6 +110,12 @@ both ends and stops where the two meet, which is the same chain at half the widt
   multiplication preserve equality of values even if either representative
   changes. This is not a general quotient type; signed fractions and subtraction
   are outside this module.
+- `src/pua_policy.rs` proves that a pair of natural numbers has a unique
+  minimum under the lexicographic key `(is_private_use, value)`, independent
+  of input order. Membership expands to the three inclusive ranges in
+  [Unicode D49](https://unicode.org/versions/Unicode17.0.0/core-spec/chapter-3/).
+  Unicode defines membership, not the choice policy. This theorem is about the
+  policy on `Nat`. It does not verify a Rust comparator on `u32`.
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
   without rerunning search. Replay reports header declarations separately from the
