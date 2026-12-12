@@ -555,40 +555,6 @@ fn adapt(env: &Env, a: &Expr, b: &Expr, t: &Thm) -> Result<Thm, Error> {
     let (l, r) = eq_sides(t)?;
     crate::peano::chain(&[convert(env, a, l)?, t.clone(), convert(env, r, b)?])
 }
-fn shifted_definition(env: &Env, sum: &str) -> Result<Thm, Error> {
-    let [k, d, xs] = ["dcap", "dhead", "dtail"].map(Expr::var);
-    let eval = |cap: &Expr, list: &Expr| symb(sum, vec![cap.clone(), list.clone()]);
-    let lhs = |list: &Expr| eval(&at(DS, &k), &at(SHIFT, list));
-    let rhs = |list: &Expr| eval(&k, list);
-    let motive = eq(lhs(&xs), rhs(&xs));
-    let nil = symb(NIL, vec![]);
-    let cons = symb(CONS, vec![d.clone(), xs.clone()]);
-    let head = if sum == SUM {
-        weight(&k, &d)
-    } else {
-        excess(&k, &d)
-    };
-    let step = adapt(
-        env,
-        &lhs(&cons),
-        &rhs(&cons),
-        &add_congr(&refl(&head)?, &assume(motive.clone())?)?,
-    )?;
-    all_intro(
-        "dcap",
-        &induction_on(
-            env,
-            DEPTHS,
-            "dtail",
-            &motive,
-            &[
-                (&[], &convert(env, &lhs(&nil), &rhs(&nil))?),
-                (&["dhead", "dtail"], &step),
-            ],
-        )?,
-    )
-}
-
 fn pow_sum(env: &Env) -> Result<Thm, Error> {
     let [k, j] = ["pk", "pj"].map(Expr::var);
     let z = symb(DZ, vec![]);
@@ -931,7 +897,9 @@ fn show(t: &Thm) -> String {
 }
 
 fn trace(label: &str, t: &Thm) {
-    if std::env::var("KRAFT_TRACE").is_ok() {}
+    if std::env::var("KRAFT_TRACE").is_ok() {
+        println!("{label}: {}", show(t));
+    }
 }
 
 /// A list whose every depth is within the cap stays within a larger cap.
@@ -1137,7 +1105,7 @@ fn den_pow_claim(t: &Expr) -> Prop {
 pub fn kraft_denominator_is_two_to_the_cap() -> Result<(Env, Thm), Error> {
     let env = kraft_environment()?;
     let (t, l, r) = (Expr::var("tree"), Expr::var("left"), Expr::var("right"));
-    let (o, two) = (Expr::lit(1), Expr::lit(2));
+    let two = Expr::lit(2);
     let base = |ctor: &str| -> Result<Thm, Error> {
         let tree = symb(ctor, vec![]);
         convert(&env, &den(&tree), &at(TWO_POW, &icap(&tree)))
@@ -1145,7 +1113,6 @@ pub fn kraft_denominator_is_two_to_the_cap() -> Result<(Env, Thm), Error> {
     let (dl, dr) = (den(&l), den(&r));
     let (cl, cr) = (icap(&l), icap(&r));
     let pair = dl.clone() * dr.clone();
-    let previous = pred(&r) + pred(&l) * suc(pred(&r));
     let forward = split_denominator(&env, &l, &r)?;
     let back = sym(&forward)?;
     trace("cap den", &back);
@@ -1277,7 +1244,7 @@ pub fn subst_eq_refuses_capture() -> Result<Thm, Error> {
     subst_eq(&env, &eq, &target, Side::Both)
 }
 
-fn cap_succ_congr(a: &Expr, b: &Expr, eq: &Thm) -> Result<Thm, Error> {
+fn cap_succ_congr(a: &Expr, eq: &Thm) -> Result<Thm, Error> {
     let env = kraft_environment()?;
     let start = refl(&at(DS, a))?;
     let swapped = subst_eq(&env, eq, &start, Side::Left)?;
@@ -1297,7 +1264,7 @@ pub fn kraft_cap_add_zero() -> Result<(Env, Thm), Error> {
     let next = at(DS, &k);
     let step = crate::peano::chain(&[
         convert(&env, &uadd(&next, &z), &at(DS, &uadd(&k, &z)))?,
-        cap_succ_congr(&uadd(&k, &z), &k, &assume(uadd_right_zero(&k))?)?,
+        cap_succ_congr(&uadd(&k, &z), &assume(uadd_right_zero(&k))?)?,
         convert(&env, &at(DS, &k), &next.clone())?,
     ])?;
     let t = induction_on(
@@ -1327,11 +1294,7 @@ pub fn kraft_cap_succ_right() -> Result<(Env, Thm), Error> {
     let base = convert(&env, &uadd(&z, &next), &at(DS, &uadd(&z, &p)))?;
     let step = crate::peano::chain(&[
         convert(&env, &uadd(&at(DS, &k), &next), &at(DS, &uadd(&k, &next)))?,
-        cap_succ_congr(
-            &uadd(&k, &next),
-            &at(DS, &uadd(&k, &p)),
-            &assume(uadd_succ_right(&k, &p))?,
-        )?,
+        cap_succ_congr(&uadd(&k, &next), &assume(uadd_succ_right(&k, &p))?)?,
         convert(
             &env,
             &at(DS, &at(DS, &uadd(&k, &p))),
@@ -1362,11 +1325,7 @@ pub fn kraft_cap_add_commutes() -> Result<(Env, Thm), Error> {
     let succ_right = all_elim(&kraft_cap_succ_right()?.1, &k)?;
     let step = crate::peano::chain(&[
         convert(&env, &uadd(&at(DS, &k), &j), &at(DS, &uadd(&k, &j)))?,
-        cap_succ_congr(
-            &uadd(&k, &j),
-            &uadd(&j, &k),
-            &assume(uadd_comm_claim(&k, &j))?,
-        )?,
+        cap_succ_congr(&uadd(&k, &j), &assume(uadd_comm_claim(&k, &j))?)?,
         sym(&all_elim(&succ_right, &j)?)?,
     ])?;
     let t = induction_on(
@@ -2282,8 +2241,11 @@ fn pow_of(d: &Expr) -> Expr {
     at(TWO_POW, d)
 }
 
-/// `a = b`  |-  `t = t[a := b]`, for a term `t` that contains `a`.
-fn at_eq(env: &Env, t: &Expr, a: &Expr, b: &Expr, eq: &Thm) -> Result<Thm, Error> {
+/// `eq : a = b`  |-  `t = t[a := b]`, for a term `t` that contains `a`.
+///
+/// The two terms are the equation's own sides, so the equation is the only thing
+/// besides `t` this needs named.
+fn at_eq(env: &Env, t: &Expr, eq: &Thm) -> Result<Thm, Error> {
     let start = refl(t)?;
     sym(&subst_eq(env, eq, &start, Side::Left)?)
 }
@@ -2491,13 +2453,7 @@ pub fn kraft_max_depth_adds() -> Result<(Env, Thm), Error> {
     let diff_zero = kraft_depth_diff_of_zero()?.1;
     let cap_add_zero = kraft_cap_add_zero()?.1;
     let base = {
-        let lifted = at_eq(
-            &env,
-            &measured(&dsub(&z, &b)),
-            &dsub(&z, &b),
-            &z,
-            &all_elim(&diff_zero, &b)?,
-        )?;
+        let lifted = at_eq(&env, &measured(&dsub(&z, &b)), &all_elim(&diff_zero, &b)?)?;
         let step = crate::peano::chain(&[
             add_congr(&refl(&measured(&b))?, &lifted)?,
             convert(
@@ -2519,31 +2475,17 @@ pub fn kraft_max_depth_adds() -> Result<(Env, Thm), Error> {
             let opened = at_eq(
                 &env,
                 &uadd(&next, &z),
-                &z,
-                &dsub(&z, &next),
                 &sym(&all_elim(&diff_zero, &next)?)?,
             )?;
-            let lifted = at_eq(
-                &env,
-                &measured(&uadd(&next, &z)),
-                &uadd(&next, &z),
-                &uadd(&next, &dsub(&z, &next)),
-                &opened,
-            )?;
-            let cap_zero = cap_succ_congr(&uadd(&a, &z), &a, &all_elim(&cap_add_zero, &a)?)?;
+            let lifted = at_eq(&env, &measured(&uadd(&next, &z)), &opened)?;
+            let cap_zero = cap_succ_congr(&uadd(&a, &z), &all_elim(&cap_add_zero, &a)?)?;
             let closed = crate::peano::chain(&[
                 convert(
                     &env,
                     &measured(&uadd(&next, &z)),
                     &measured(&at(DS, &uadd(&a, &z))),
                 )?,
-                at_eq(
-                    &env,
-                    &measured(&at(DS, &uadd(&a, &z))),
-                    &at(DS, &uadd(&a, &z)),
-                    &at(DS, &a),
-                    &cap_zero,
-                )?,
+                at_eq(&env, &measured(&at(DS, &uadd(&a, &z))), &cap_zero)?,
                 convert(&env, &measured(&next), &sm.clone())?,
             ])?;
             crate::peano::chain(&[
