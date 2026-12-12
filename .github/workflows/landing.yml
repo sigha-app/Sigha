@@ -908,7 +908,7 @@ jobs:
             gh release view "$tag" --json assets \
               --jq '.assets[] | "\(.digest)  \(.name)"' | sort -k2 > "$RUNNER_TEMP/on_release.txt"
             if ! diff -u "$RUNNER_TEMP/wanted.txt" "$RUNNER_TEMP/on_release.txt"; then
-              echo "::error::$tag already exists and does not hold the bytes this build made (the list is digest and name, and `null` on the release side means the asset carries no digest). The name is not worked around with a suffix: either this commit's release was published with different content, or something else published under this name. Nothing is published, nothing is replaced and nothing is deleted."
+              echo "::error::$tag already exists and does not hold the bytes this build made (the list is digest and name, and \`null\` on the release side means the asset carries no digest). The name is not worked around with a suffix: either this commit's release was published with different content, or something else published under this name. Nothing is published, nothing is replaced and nothing is deleted."
               exit 1
             fi
             echo "created=false" >> "$GITHUB_OUTPUT"
