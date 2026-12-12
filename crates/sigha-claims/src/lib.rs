@@ -45,6 +45,10 @@ pub enum Kind {
     Limit,
     /// It cannot lose a bit, and the claim says why.
     Cannot,
+    /// The guard is a floor: it refuses everything a field of `bits` carries, so
+    /// what passes is at least one past that field's top, and the value the code
+    /// subtracts is a natural rather than a borrow.
+    Floor,
 }
 
 impl Kind {
@@ -53,6 +57,7 @@ impl Kind {
         match self {
             Kind::Limit => "limit",
             Kind::Cannot => "cannot",
+            Kind::Floor => "floor",
         }
     }
 }
@@ -147,6 +152,74 @@ macro_rules! claim {
     };
     ($id:ident, site: $site:expr, claim: $claim:expr, cannot: $why:expr, ceiling: $ceiling:expr, fits: $fits:ty $(,)?) => {
         $crate::claim_as!($id, $site, $claim, $crate::Kind::Cannot, $why, $ceiling, $fits);
+    };
+}
+
+/// Write a floor claim: a guard that refuses everything a field carries.
+///
+/// A `claim!` is about a value going into a field: the ceiling is what the guard
+/// admits, and it fits. A floor is the other direction. `if span < 4096 { return
+/// }` leaves the code below it with a value of at least 4096, which is one past
+/// what twelve bits carry, and the subtraction that follows cannot borrow.
+///
+/// Two things have to be named for that to be a claim and not a comment: the
+/// floor, and the field it sits one past. The macro refuses to build when the two
+/// do not line up - `floor == refused + 1` and `refused == 2^bits - 1` - so a
+/// floor copied from a guard that changed underneath it is a build error.
+///
+/// What the macro cannot do is prove the step from the guard to the subtraction:
+/// that is a fact about the code below the guard, and the kernel has no
+/// subtraction to state it with. A floor claim is therefore `described` or
+/// `unknown` until something can carry that step, and the `why` says which.
+#[macro_export]
+macro_rules! claim_floor {
+    ($id:ident, site: $site:expr, claim: $claim:expr, floor: $floor:expr, refused: $refused:expr, bits: $bits:expr, fits: $fits:ty, why: $why:expr $(,)?) => {
+        #[doc = concat!("The floor claim `", stringify!($id), "`, and the test that holds it to its numbers.")]
+        pub mod $id {
+            #[allow(unused_imports)]
+            use super::*;
+
+            /// The smallest value the guard leaves.
+            pub const FLOOR: u128 = $floor;
+            /// The largest value the guard refuses: the field's own top.
+            pub const REFUSED: u128 = $refused;
+            /// The width of the field the floor sits one past.
+            pub const BITS: u32 = $bits;
+
+            /// The claim, as the gate reads it. `ceiling` is the refused value,
+            /// because that is the number the field has to hold.
+            pub static CLAIM: $crate::Claim = $crate::Claim {
+                id: stringify!($id),
+                site: $site,
+                claim: $claim,
+                kind: $crate::Kind::Floor,
+                why: $why,
+                ceiling: REFUSED,
+                field_max: <$fits as $crate::Field>::MAX,
+                field: <$fits as $crate::Field>::NAME,
+            };
+
+            const _: () = assert!(
+                FLOOR == REFUSED + 1,
+                "this floor claim's floor is not one past the value it refuses"
+            );
+            const _: () = assert!(
+                REFUSED == (1u128 << BITS) - 1,
+                "this floor claim's refused value is not the top of the field it names"
+            );
+            const _: () = assert!(
+                REFUSED <= <$fits as $crate::Field>::MAX,
+                "this floor claim's refused value does not fit the field it names"
+            );
+
+            #[test]
+            fn the_floor_is_one_past_the_field_it_names() {
+                let c = &CLAIM;
+                assert!(c.holds(), "{}: the refused value does not fit {}", c.id, c.field);
+                assert_eq!(FLOOR, REFUSED + 1, "{}: the floor and the field disagree", c.id);
+                assert_eq!(REFUSED, (1u128 << BITS) - 1, "{}: the field is not {} bits", c.id, BITS);
+            }
+        }
     };
 }
 
