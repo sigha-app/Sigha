@@ -288,3 +288,5 @@ kraft_cap_add_zero	kraft.rs	d270fb420a8fe160
 kraft_cap_succ_right	kraft.rs	16d8840bdae97f2e
 kraft_cap_add_commutes	kraft.rs	1853683f4212936c
 kraft_tree_bridge	kraft.rs	96bef737fd661679
+kraft_cap_measure_adds	kraft.rs	84ab93594bec533e
+kraft_cap_measure	kraft.rs	99b5335c2bfcf140
