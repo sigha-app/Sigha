@@ -798,7 +798,10 @@ fn expr_mentions(e: &Expr, name: &str) -> bool {
 /// says nothing about it.
 fn term_type(env: &crate::data::Env, e: &Expr) -> Option<String> {
     match e {
-        Expr::Lit(_) => Some("Nat".to_string()),
+        Expr::Lit(_) => {
+            sigha_base::law!(catchall);
+            Some("Nat".to_string())
+        }
         Expr::Succ(a) => term_type(env, a),
         Expr::Add(a, b) | Expr::Mul(a, b) => match (term_type(env, a), term_type(env, b)) {
             (Some(x), Some(y)) if x == y => Some(x),
@@ -1089,10 +1092,11 @@ pub fn succ_inj(t: &Thm) -> Result<Thm, Error> {
 
 /// `S(Lit n) = Lit (n + 1)`: the numeral reading of a successor.
 pub fn succ_lit(n: u128) -> Result<Thm, Error> {
-    sigha_base::law!(limits, unclassified);
-    let next = n
-        .checked_add(1)
-        .ok_or(Error::Numeral("successor of u128::MAX, refused"))?;
+    let next = {
+        sigha_base::law!(limits, unclassified);
+        n.checked_add(1)
+            .ok_or(Error::Numeral("successor of u128::MAX, refused"))?
+    };
     conclude(
         &[],
         &[],
