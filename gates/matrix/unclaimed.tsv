@@ -136,3 +136,6 @@ z_mul_distrib	applied	z.rs
 z_mul_assoc	applied	z.rs
 z_neg	applied	z.rs
 z_mul_neg_left	applied	z.rs
+eisenstein_norm_real	applied	z.rs
+eisenstein_norm_imag	applied	z.rs
+eisenstein_unit	applied	z.rs
