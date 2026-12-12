@@ -54,9 +54,13 @@
 //! - **proofs that replaced measurements** = `proven` / (`proven` + `measured`).
 //!   Of the sites that carry a number, how many carry a proof rather than a
 //!   measurement. It has to go up, and it is printed with its denominator, because
-//!   a ratio over a set of twelve is not a property of the tree. With an empty
-//!   denominator the line says there is nothing to divide: that is not 0% and not
-//!   100%, and printing either would be a claim about a set that does not exist.
+//!   a ratio over a set of twelve is not a property of the tree.
+//!
+//!   The name of the line is what fixes the condition: a proof can only have
+//!   *replaced* a measurement if a measurement was there to replace. On a tree where
+//!   `measured` is 0 the ratio is printed `n/a` with the reason, and never 100%:
+//!   measured on 13 December, the line read `12 of 12 (100%); 0 measured`, which is
+//!   a perfect score for a substitution that never happened.
 //!
 //! A row in `gates/trust/edges.tsv` names a function by `path::function`, and a file
 //! that defines one name more than once is where a key stops being an answer: `tcp.rs`
@@ -738,10 +742,10 @@ fn print_matrix(
         total.unknown()
     );
     let with_a_number = total.proven + total.measured;
-    if with_a_number == 0 {
+    if total.measured == 0 {
         println!(
-            "trust: proofs that replaced measurements: nothing to divide - no function in the \
-             surface carries a number yet, so the ratio is neither 0% nor 100%"
+            "trust: proofs that replaced measurements: n/a; measured is 0, so this ratio has no \
+             denominator yet - a proof can only have replaced a measurement that was there"
         );
     } else {
         println!(
