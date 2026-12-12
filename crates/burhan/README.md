@@ -97,14 +97,10 @@ both ends and stops where the two meet, which is the same chain at half the widt
   `file::function`, the bound the guard admits and the width of the field a value
   under it fits, proved by `bounds::cast_fits`. `gates/contracts.tsv` holds the
   guards' own numbers and `cargo xtask contracts --check` holds the two together
-- src/artifact.rs  a proof as text: an environment (`inductive`/`ctor`/`def`) and a
-  derivation step by step, each step naming the kernel rule it used. The checker replays
-  every step through the kernel's own rule function and compares the conclusion it
-  produced with the one the file claims, so the artifact cannot say more than the kernel
-  gave. The rule list is derived from the kernel's own tables, not written down, and the
-  two inductive rules are exercised by a real derivation in the tests: `List`, `length`,
-  and `length xs = length xs` closed by `convert` in both cases and by `induction_on`
-  over them
+- src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
+  each step through the kernel. `Proof::artifact` renders the recorded auto derivation
+  without rerunning search. Replay reports header declarations separately from the
+  hypotheses that remain open. V1 does not encode function definitions.
 - src/zorder.rs  the order on the integers: `a - b` is at most `c - d` exactly when
   `a + d <= c + b`, written as the kernel's own `<=` between the two sums, so no rule is
   added. Reflexive, antisymmetric, transitive and total, and it survives adding the same

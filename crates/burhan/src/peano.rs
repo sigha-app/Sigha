@@ -19,8 +19,8 @@
 //! that would be captured, so a lemma applied to a term mentioning `m` cannot
 //! carry a binder called `m`; the lemmas used at arbitrary terms bind `__m`.
 
-use crate::at;
-use crate::kernel::*;
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::*;
 
 /// The arithmetic axioms and the eleven logic rules a caller asks for by name,
 /// as strings: 35 of the kernel's 47 rules. Not one of them says
@@ -103,7 +103,7 @@ fn add_assoc_all() -> Result<Thm, Error> {
     let t = all_elim(&t, &Expr::var("__z"))?; // (n + m) + __z = n + (m + __z)
     let t = all_intro("m", &t)?; // forall m. ...
     // The same instantiation twice: the binder `m`, then the binder `n`.
-    let t = at!(t, &Expr::var("__y"), &Expr::var("__x"))?;
+    let t = all_elim(&all_elim(&t, &Expr::var("__y"))?, &Expr::var("__x"))?;
     let t = all_intro("__z", &t)?;
     let t = all_intro("__y", &t)?;
     all_intro("__x", &t)
@@ -117,7 +117,7 @@ pub fn add_comm_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
 
 /// `(x + y) + z = x + (y + z)` for any three terms.
 pub fn add_assoc_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = at!(add_assoc_all()?, x, y)?;
+    let t = all_elim(&all_elim(&add_assoc_all()?, x)?, y)?;
     all_elim(&t, z)
 }
 
@@ -145,7 +145,7 @@ pub fn add4_at(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 fn add_succ_all() -> Result<Thm, Error> {
     let t = all_intro("n", &add_succ()?)?; // forall n. forall __m. __m + S(n) = S(__m + n)
     // The same instantiation twice: the binder `__m`, then the binder `__x`.
-    let t = at!(t, &Expr::var("__y"), &Expr::var("__x"))?;
+    let t = all_elim(&all_elim(&t, &Expr::var("__y"))?, &Expr::var("__x"))?;
     let t = all_intro("__y", &t)?;
     all_intro("__x", &t)
 }
@@ -186,7 +186,7 @@ fn distrib_all() -> Result<Thm, Error> {
 
 /// `x * (y + z) = x*y + x*z` for any three terms.
 pub fn distrib_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = at!(distrib_all()?, x, y)?;
+    let t = all_elim(&all_elim(&distrib_all()?, x)?, y)?;
     all_elim(&t, z)
 }
 
@@ -402,7 +402,7 @@ pub fn mul_assoc() -> Result<Thm, Error> {
 
 /// `(x * y) * z = x * (y * z)` for any three terms.
 pub fn mul_assoc_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = at!(mul_assoc()?, x, y)?;
+    let t = all_elim(&all_elim(&mul_assoc()?, x)?, y)?;
     all_elim(&t, z)
 }
 
@@ -488,7 +488,7 @@ pub fn add_cancel() -> Result<Thm, Error> {
 
 /// `(x + d = y + d) -> x = y`: cancellation at the terms the caller needs.
 pub fn add_cancel_at(x: &Expr, y: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let t = at!(add_cancel()?, x, y)?;
+    let t = all_elim(&all_elim(&add_cancel()?, x)?, y)?;
     all_elim(&t, d)
 }
 

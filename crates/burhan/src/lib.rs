@@ -30,6 +30,7 @@ pub mod peano;
 pub mod pi;
 pub mod pow;
 pub mod prove;
+mod recorder;
 pub mod tiff;
 pub mod total;
 pub mod tactics;
