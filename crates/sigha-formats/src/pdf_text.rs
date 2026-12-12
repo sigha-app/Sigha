@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use sigha_text::pdf_font::{Base, Cause, CMap, Encoding, PdfFont, be};
 
-use crate::pdf_content::strings;
+use crate::pdf_content::lex::Tok;
 
 /// The font a page draws with, parsed from the document's own objects by the
 /// functions below.
@@ -1062,185 +1062,18 @@ pub(crate) fn name_to_unicode(name: &str) -> String {
     c.to_string()
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum Tok {
-    Num(f64),
-    Str(Vec<u8>),
-    Hex(Vec<u8>),
-    Name(String),
-    Op(String),
-    Arr(Vec<Tok>),
-}
 
 fn lex(bytes: &[u8]) -> Vec<Tok> {
-    let mut out: Vec<Tok> = Vec::new();
-    let mut i = 0;
-    while let Some(&b) = bytes.get(i) {
-        match b {
-            b' ' | b'\t' | b'\r' | b'\n' | b'\x0c' | b'\0' => i += 1,
-            b'%' => {
-                while bytes.get(i).is_some_and(|c| *c != b'\n' && *c != b'\r') {
-                    i += 1;
-                }
-            }
-            b'(' => {
-                let (s, next) = strings::literal(bytes, i);
-                out.push(Tok::Str(s));
-                i = next;
-            }
-            b'<' if bytes.get(i + 1) == Some(&b'<') => {
-                
-                i += 2;
-                let mut depth = 1;
-                while depth > 0 {
-                    match bytes.get(i) {
-                        None => break,
-                        Some(b'<') if bytes.get(i + 1) == Some(&b'<') => {
-                            depth += 1;
-                            i += 2;
-                        }
-                        Some(b'>') if bytes.get(i + 1) == Some(&b'>') => {
-                            depth -= 1;
-                            i += 2;
-                        }
-                        Some(_) => i += 1,
-                    }
-                }
-                out.push(Tok::Op(String::new()));
-            }
-            b'<' => {
-                let (hex, next) = strings::hex(bytes, i);
-                out.push(Tok::Hex(hex));
-                i = next;
-            }
-            b'[' => {
-                let (items, next) = lex_array(bytes, i);
-                out.push(Tok::Arr(items));
-                i = next;
-            }
-            b']' | b'>' | b'{' | b'}' => i += 1,
-            b'/' => {
-                let start = i + 1;
-                let mut j = start;
-                while bytes.get(j).is_some_and(|c| !is_delim(*c)) {
-                    j += 1;
-                }
-                
-                out.push(Tok::Name(unescape_name(bytes.get(start..j).unwrap_or(&[]))));
-                i = j;
-            }
-            _ if b == b'+' || b == b'-' || b == b'.' || b.is_ascii_digit() => {
-                let start = i;
-                let mut j = i;
-                while bytes.get(j).is_some_and(|c| c.is_ascii_digit() || matches!(c, b'+' | b'-' | b'.')) {
-                    j += 1;
-                }
-                let text = String::from_utf8_lossy(bytes.get(start..j).unwrap_or(&[])).into_owned();
-                match text.parse::<f64>() {
-                    Ok(v) => out.push(Tok::Num(v)),
-                    Err(_) => out.push(Tok::Op(text)),
-                }
-                i = j;
-            }
-            _ => {
-                let start = i;
-                let mut j = i;
-                while bytes.get(j).is_some_and(|c| !is_delim(*c)) {
-                    j += 1;
-                }
-                let word = String::from_utf8_lossy(bytes.get(start..j).unwrap_or(&[])).into_owned();
-                i = j.max(i + 1);
-                
-                if word == "BI" {
-                    i = skip_inline_image(bytes, i);
-                } else {
-                    out.push(Tok::Op(word));
-                }
-            }
-        }
-    }
-    out
-}
-
-fn unescape_name(raw: &[u8]) -> String {
-    let mut out: Vec<u8> = Vec::with_capacity(raw.len());
-    let mut i = 0;
-    while let Some(&b) = raw.get(i) {
-        if b == b'#'
-            && let Some(hi) = raw.get(i + 1).and_then(|c| strings::hex_digit(*c))
-            && let Some(lo) = raw.get(i + 2).and_then(|c| strings::hex_digit(*c))
-        {
-            out.push((hi << 4) | lo);
-            i += 3;
-        } else {
-            out.push(b);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn is_delim(b: u8) -> bool {
-    matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'\x0c' | b'\0' | b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
+    crate::pdf_content::lex::lex(bytes).unwrap_or_default()
 }
 
 
 
 
-fn lex_array(bytes: &[u8], start: usize) -> (Vec<Tok>, usize) {
-    let mut items = Vec::new();
-    let mut i = start + 1;
-    while let Some(&b) = bytes.get(i) {
-        match b {
-            b']' => return (items, i + 1),
-            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
-            b'(' => {
-                let (s, next) = strings::literal(bytes, i);
-                items.push(Tok::Str(s));
-                i = next;
-            }
-            b'<' => {
-                let (hex, next) = strings::hex(bytes, i);
-                items.push(Tok::Hex(hex));
-                i = next;
-            }
-            _ => {
-                let start = i;
-                let mut j = i;
-                while bytes.get(j).is_some_and(|c| !is_delim(*c)) {
-                    j += 1;
-                }
-                let text = String::from_utf8_lossy(bytes.get(start..j).unwrap_or(&[])).into_owned();
-                if let Ok(v) = text.parse::<f64>() {
-                    items.push(Tok::Num(v));
-                }
-                i = j.max(i + 1);
-            }
-        }
-    }
-    (items, i)
-}
 
-fn skip_inline_image(bytes: &[u8], mut i: usize) -> usize {
-    while let Some(&c) = bytes.get(i) {
-        if c == b'I' && bytes.get(i + 1) == Some(&b'D') && (i == 0 || bytes.get(i - 1).is_some_and(|p| is_delim(*p))) {
-            i += 2;
-            break;
-        }
-        i += 1;
-    }
-    while let Some(&c) = bytes.get(i) {
-        if c == b'E'
-            && bytes.get(i + 1) == Some(&b'I')
-            && (i == 0 || bytes.get(i - 1).is_some_and(|p| is_delim(*p)))
-            && bytes.get(i + 2).is_none_or(|p| is_delim(*p))
-        {
-            return i + 2;
-        }
-        i += 1;
-    }
-    bytes.len()
-}
+
+
+
 
 struct Run {
     x: f64,
