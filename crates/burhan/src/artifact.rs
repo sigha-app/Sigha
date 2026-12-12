@@ -421,6 +421,84 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
     }
 }
 
+/// A derivation being written down as it is built.
+///
+/// A `Thm` does not carry its own derivation, so the only way to get an artifact
+/// out of a proof is to write the step at the moment the kernel makes it. The
+/// recorder is that moment: every method takes the theorem the kernel returned
+/// and writes down the rule that made it, the terms it was applied at, and the
+/// steps it took - so the conclusion in the file is the kernel's own conclusion
+/// and not something the emitter computed for itself. It checks nothing; `check`
+/// does that by replaying the text through the kernel again.
+pub struct Recorder {
+    env: Vec<String>,
+    steps: Vec<String>,
+    inductives: usize,
+}
+
+impl Default for Recorder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Recorder {
+    pub fn new() -> Self {
+        Recorder { env: Vec::new(), steps: Vec::new(), inductives: 0 }
+    }
+
+    /// An inductive type, with its parameters.
+    pub fn inductive(&mut self, name: &str, params: &[&str]) {
+        self.inductives += 1;
+        self.env.push(format!("inductive\t{name}\t{}", params.join(";")));
+    }
+
+    /// A constructor of the inductive that was declared last, with its argument
+    /// types already written as S-expressions.
+    pub fn ctor(&mut self, ind: &str, name: &str, args: &[String]) {
+        self.env.push(format!("ctor\t{ind}\t{name}\t{}", args.join(";")));
+    }
+
+    /// One kernel step. `premises` are the 1-based numbers of earlier steps and
+    /// `args` are the rule's arguments, already written as S-expressions. The
+    /// conclusion is read off the theorem the kernel returned.
+    pub fn step(&mut self, rule: &str, args: &[String], premises: &[usize], thm: &Thm) -> usize {
+        let id = self.steps.len() + 1;
+        let premises: Vec<String> = premises.iter().map(|p| format!("s{p}")).collect();
+        self.steps.push(format!(
+            "step\ts{id}\t{rule}\t{}\t{}\t{}",
+            args.join(";"),
+            premises.join(","),
+            show_prop(thm.concl())
+        ));
+        id
+    }
+
+    /// The artifact text, with `theorem` naming the step that carries the
+    /// statement.
+    pub fn text(&self, theorem: usize) -> String {
+        let mut out = String::new();
+        out.push_str(VERSION);
+        out.push('\n');
+        out.push_str(&format!("env\t{}\n", self.inductives));
+        for line in &self.env {
+            out.push_str(line);
+            out.push('\n');
+        }
+        for line in &self.steps {
+            out.push_str(line);
+            out.push('\n');
+        }
+        let statement = self
+            .steps
+            .get(theorem.wrapping_sub(1))
+            .and_then(|line| line.split('\t').nth(5))
+            .unwrap_or_default();
+        out.push_str(&format!("theorem\ts{theorem}\t{statement}\n"));
+        out
+    }
+}
+
 /// The text of an artifact, one line per item, tab-separated:
 ///
 /// ```text
@@ -1694,6 +1772,38 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             said.contains("hypothesis") || said.contains("induction variable"),
             "and it refuses the reversed one for a reason about the hypothesis: {said}"
         );
+    }
+
+    /// The emitter and the checker agree: a derivation written down as it is built
+    /// replays through the kernel and says the same thing, byte for byte.
+    ///
+    /// The leaf is `zero_add` - `0 + n = n`, generalised - because it is two kernel
+    /// steps, an axiom and a binder: the shortest thing that can be wrong in the
+    /// same way a long derivation can.
+    #[test]
+    fn a_derivation_written_down_as_it_is_built_replays() {
+        let n = Expr::var("n");
+        let mut rec = Recorder::new();
+        let axiom = kernel::zero_add_ax(&n).expect("the axiom fires at a variable");
+        let s1 = rec.step("zero_add_ax", &[show_term(&n)], &[], &axiom);
+        let general = kernel::all_intro("n", &axiom).expect("the binder closes it");
+        let s2 = rec.step("all_intro", &["n".to_string()], &[s1], &general);
+
+        let text = rec.text(s2);
+        let report = check(&text)
+            .unwrap_or_else(|failures| panic!("the emitted artifact checks: {failures:?}\n{text}"));
+        assert_eq!(
+            report.conclusion,
+            *general.concl(),
+            "the theorem in the file is the theorem the kernel returned"
+        );
+        assert_eq!(
+            show_prop(&report.conclusion),
+            show_prop(general.concl()),
+            "and the same statement byte for byte"
+        );
+        assert_eq!(report.steps, 2, "both steps are in the file");
+        assert_eq!(report.assumptions, 0, "and it rests on no assumption");
     }
 
     /// The spec and the parser are held together: the sections this file reads and
