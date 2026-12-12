@@ -1982,6 +1982,101 @@ pub fn kraft_two_pow_is_a_pow_of_the_measure() -> Result<(Env, Thm), Error> {
     Ok((env, t))
 }
 
+fn count_shift_claim(xs: &Expr) -> Prop {
+    Prop::Eq(count(&at(SHIFT, xs)), count(xs))
+}
+
+/// `count (shift xs) = count xs`: deepening every codeword by one adds no
+/// leaves.
+pub fn kraft_count_shift() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let xs = Expr::var("sxs");
+    let nil = symb(NIL, vec![]);
+    let d = Expr::var("sd");
+    let rest = Expr::var("srest");
+    let head = symb(CONS, vec![d.clone(), rest.clone()]);
+    let base = {
+        let a = count(&at(SHIFT, &nil));
+        let b = count(&nil);
+        eprintln!("B1 {:?}", env.normalize(&a));
+        eprintln!("B2 {:?}", env.normalize(&b));
+        convert(&env, &a, &b)?
+    };
+    let step = {
+        let smaller = assume(count_shift_claim(&rest))?;
+        let a = count(&at(SHIFT, &head));
+        let b = suc(count(&at(SHIFT, &rest)));
+        eprintln!("S1 {:?}", env.normalize(&a));
+        eprintln!("S2 {:?}", env.normalize(&b));
+        let opening = convert(&env, &a, &b)?;
+        let mid = succ_congr(&smaller)?;
+        let c = suc(count(&rest));
+        let dd = count(&head);
+        eprintln!("S3 {:?}", env.normalize(&c));
+        eprintln!("S4 {:?}", env.normalize(&dd));
+        let closing = convert(&env, &c, &dd)?;
+        crate::peano::chain(&[opening, mid, closing])?
+    };
+    let t = induction_on(
+        &env,
+        DEPTHS,
+        "sxs",
+        &count_shift_claim(&xs),
+        &[(&[], &base), (&["sd", "srest"], &step)],
+    )?;
+    Ok((env, t))
+}
+
+fn count_append_claim(xs: &Expr, ys: &Expr) -> Prop {
+    Prop::Eq(count(&append_depths(xs, ys)), count(xs) + count(ys))
+}
+
+/// `count (append xs ys) = count xs + count ys`: a tree's leaf count is the
+/// sum of the two sides' counts, which is what the induction on a split needs.
+pub fn kraft_count_append() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [xs, ys] = ["axs", "ays"].map(Expr::var);
+    let nil = symb(NIL, vec![]);
+    let d = Expr::var("ad");
+    let rest = Expr::var("arest");
+    let head = symb(CONS, vec![d.clone(), rest.clone()]);
+    let zero = Expr::lit(0);
+    let base = {
+        let opening = convert(&env, &count(&append_depths(&nil, &ys)), &count(&ys))?;
+        let middle = sym(&zero_add_ax(&count(&ys))?)?;
+        let closing = convert(
+            &env,
+            &(zero.clone() + count(&ys)),
+            &(count(&nil) + count(&ys)),
+        )?;
+        crate::peano::chain(&[opening, middle, closing])?
+    };
+    let step = {
+        let smaller = assume(count_append_claim(&rest, &ys))?;
+        let opening = convert(
+            &env,
+            &count(&append_depths(&head, &ys)),
+            &suc(count(&append_depths(&rest, &ys))),
+        )?;
+        let middle = succ_congr(&smaller)?;
+        let rewrite = succ_add_ax(&count(&rest), &count(&ys))?;
+        let closing = convert(
+            &env,
+            &(suc(count(&rest)) + count(&ys)),
+            &(count(&head) + count(&ys)),
+        )?;
+        crate::peano::chain(&[opening, middle, sym(&rewrite)?, closing])?
+    };
+    let t = induction_on(
+        &env,
+        DEPTHS,
+        "axs",
+        &count_append_claim(&xs, &ys),
+        &[(&[], &base), (&["ad", "arest"], &step)],
+    )?;
+    Ok((env, all_intro("ays", &t)?))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -2221,6 +2316,18 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_count_of_an_append() {
+        let (_, t) = kraft_count_append().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("count append kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn the_count_of_a_shift() {
+        let (_, t) = kraft_count_shift().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("count shift kernel_steps={}", t.steps());
+    }
     #[test]
     fn the_max_depth_of_small_trees() {
         let env = kraft_environment().unwrap();
