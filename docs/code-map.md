@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 43 `mod`, 872 `use`, 871 path expressions written in the code. Glob imports in this tree: **110**, in **70** of the 563 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 45 `mod`, 864 `use`, 866 path expressions written in the code. Glob imports in this tree: **109**, in **69** of the 559 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -99,7 +99,6 @@ Edges: 43 `mod`, 872 `use`, 871 path expressions written in the code. Glob impor
 | `sigha-text` | `sigha-guardmax` | normal |
 | `xtask` | `sigha` | normal |
 | `xtask` | `sigha-base` | normal |
-| `xtask` | `sigha-formats` | normal |
 | `xtask` | `sigha-hash` | normal |
 
 ### normal and build
@@ -206,7 +205,6 @@ graph LR
   sigha_text --> sigha_guardmax
   xtask --> sigha
   xtask --> sigha_base
-  xtask --> sigha_formats
   xtask --> sigha_hash
 ```
 
@@ -251,8 +249,6 @@ graph LR
   crate__divmod(["divmod"])
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
-  crate__fraction(["fraction"])
-  crate__fraction__tests(["fraction::tests"])
   crate__kernel(["kernel"])
   crate__kernel__trusted_lists(["kernel::trusted_lists"])
   crate__machine(["machine"])
@@ -266,6 +262,8 @@ graph LR
   crate__pow(["pow"])
   crate__prove(["prove"])
   crate__prove__tests(["prove::tests"])
+  crate__pua_policy(["pua_policy"])
+  crate__pua_policy__tests(["pua_policy::tests"])
   crate__recorder(["recorder"])
   crate__recorder__tests(["recorder::tests"])
   crate__source(["source"])
@@ -723,7 +721,7 @@ graph LR
 
 ### `sigha-formats`
 
-48 modules.
+46 modules.
 
 ```mermaid
 graph LR
@@ -751,8 +749,6 @@ graph LR
   crate__pdf__tests(["pdf::tests"])
   crate__pdf_cff(["pdf_cff"])
   crate__pdf_content(["pdf_content"])
-  crate__pdf_content__lex(["pdf_content::lex"])
-  crate__pdf_content__lex__tests(["pdf_content::lex::tests"])
   crate__pdf_content__strings(["pdf_content::strings"])
   crate__pdf_crypt(["pdf_crypt"])
   crate__pdf_crypt__aes(["pdf_crypt::aes"])
@@ -979,7 +975,7 @@ graph LR
 
 ### `xtask`
 
-44 modules.
+42 modules.
 
 ```mermaid
 graph LR
@@ -1003,12 +999,10 @@ graph LR
   crate__json(["json"])
   crate__lanes(["lanes"])
   crate__laws(["laws"])
-  crate__laws__tests(["laws::tests"])
   crate__map(["map"])
   crate__matrix(["matrix"])
   crate__memory(["memory"])
   crate__mutate(["mutate"])
-  crate__pdf_digest(["pdf_digest"])
   crate__perf(["perf"])
   crate__predictions(["predictions"])
   crate__prepush(["prepush"])
@@ -1035,8 +1029,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1457 |
-| INFERRED | 329 |
+| EXTRACTED | 1448 |
+| INFERRED | 327 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed

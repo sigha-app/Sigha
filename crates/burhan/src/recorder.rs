@@ -46,6 +46,7 @@ rules! {
     succ_inj(t: &Thm) => [], [t];
     succ_ne_zero(t: &Thm) => [], [t];
     and_elim_right(t: &Thm) => [], [t];
+    and_elim_left(t: &Thm) => [], [t];
     trans(a: &Thm, b: &Thm) => [], [a, b];
     add_congr(a: &Thm, b: &Thm) => [], [a, b];
     mul_congr(a: &Thm, b: &Thm) => [], [a, b];

@@ -121,3 +121,4 @@ fraction_transitive	pending	fraction.rs
 fraction_add_congruence	pending	fraction.rs
 fraction_mul_congruence	pending	fraction.rs
 fraction_literal_comparison	pending	fraction.rs
+pua_policy_minimum	applied	pua_policy.rs

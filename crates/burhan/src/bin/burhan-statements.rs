@@ -34,5 +34,7 @@ fn main() {
     ] {
         push(name, theorem.expect("the fraction theorem builds").concl());
     }
+    let policy = burhan::pua_policy::pua_policy_minimum().expect("the PUA policy theorem builds");
+    push("pua_policy_minimum", policy.concl());
     print!("{out}");
 }
