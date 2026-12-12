@@ -633,7 +633,6 @@ crates/sigha-codecs/src/ocr/gguf.rs::as_u32 | Val::I64(v) => Some(v as u32),	leg
 crates/sigha-codecs/src/ocr/gguf.rs::as_u32 | Val::U64(v) => Some(v as u32),	legacy: not examined
 crates/sigha-codecs/src/ocr/gguf.rs::cols | self.dims.first().copied().unwrap_or(1) as usize	legacy: not examined
 crates/sigha-codecs/src/ocr/gguf.rs::elems | self.dims.iter().map(|&d| d as usize).product()	legacy: not examined
-crates/sigha-codecs/src/ocr/gguf.rs::nbytes | self.nbytes as usize	legacy: not examined
 crates/sigha-codecs/src/ocr/gguf.rs::open | let mut meta = HashMap::with_capacity(n_kv as usize);	legacy: not examined
 crates/sigha-codecs/src/ocr/gguf.rs::open | let mut tensors: Vec<TensorInfo> = Vec::with_capacity(n_tensors as usize);	legacy: not examined
 crates/sigha-codecs/src/ocr/gguf.rs::rows | self.dims.iter().skip(1).map(|&d| d as usize).product::<usize>().max(1)	legacy: not examined
@@ -1234,6 +1233,7 @@ src/pdf_text.rs::glyph_chars | .map(|c| (c.code, c.ch, c.width as f32))	legacy: 
 src/pdf_text.rs::glyphs | .map(|c| (self.text_of(c.code), c.width as f32))	legacy: not examined
 src/pdf_text.rs::hex_to_utf16 | let hi = cs[i].to_digit(16).unwrap_or(0) as u8;	legacy: not examined
 src/pdf_text.rs::hex_to_utf16 | let lo = cs[i + 1].to_digit(16).unwrap_or(0) as u8;	legacy: not examined
+src/pdf_text.rs::narrow | v.clamp(-(f32::MAX as f64), f32::MAX as f64) as f32	limit: the clamp holds the value inside ±f32::MAX, and ISO 32000-1 Annex C, Table C.1 puts a real number's range at approximately ±3.403 x 10^38 - which is the f32 range - so a value the clamp moves was outside the format's own limits; what the conversion loses below the ceiling is the digits past f32's 24-bit significand, and the format's precision for a real number is five significant decimal digits
 src/pdf_text.rs::page_rotate | Some(Obj::Int(r)) => (r.rem_euclid(360) / 90 * 90) as i32,	legacy: not examined
 src/pdf_text.rs::parse_cid_widths | out.insert(c as u32, w);	legacy: not examined
 src/pdf_text.rs::parse_cid_widths | out.insert(first as u32 + k as u32, v);	legacy: not examined
@@ -1564,4 +1564,3 @@ tests/tiff_writer_roundtrip.rs::sample8 | _ => ((x * 37 + y * 91 + c * 53) % 256
 tests/tiff_writer_roundtrip.rs::the_pixel_limit_is_where_the_reader_says_it_is | let h = (limit / w as u64) as u32;	cannot: `limit` is `MAX_PIXELS` = 80,000,000 and `w` is 80,000, so the quotient is 1000, which the assert above the line pins
 tests/tiff_writer_roundtrip.rs::the_pixel_limit_is_where_the_reader_says_it_is | let over = Pix::L8(L8::from_fn(w, h + 1, |x, y| [((x * 37 + y * 91) % 256) as u8]));	cannot: the remainder of a division by `256` is below `256`, which is what a u8 holds
 tests/tiff_writer_roundtrip.rs::the_pixel_limit_is_where_the_reader_says_it_is | let picture = Pix::L8(L8::from_fn(w, h, |x, y| [((x * 37 + y * 91) % 256) as u8]));	cannot: the remainder of a division by `256` is below `256`, which is what a u8 holds
-src/pdf_text.rs::narrow | v.clamp(-(f32::MAX as f64), f32::MAX as f64) as f32	limit: the clamp holds the value inside ±f32::MAX, and ISO 32000-1 Annex C, Table C.1 puts a real number's range at approximately ±3.403 x 10^38 - which is the f32 range - so a value the clamp moves was outside the format's own limits; what the conversion loses below the ceiling is the digits past f32's 24-bit significand, and the format's precision for a real number is five significant decimal digits
