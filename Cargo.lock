@@ -242,5 +242,6 @@ version = "0.1.0"
 dependencies = [
  "sigha",
  "sigha-base",
+ "sigha-formats",
  "sigha-hash",
 ]
