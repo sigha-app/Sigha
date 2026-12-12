@@ -36,6 +36,7 @@ mod tables;
 mod test_measurements;
 mod thread_sweep;
 mod verify;
+mod workflows;
 
 pub(crate) fn repo_root() -> Option<std::path::PathBuf> {
     let out = std::process::Command::new("git")
@@ -153,6 +154,7 @@ fn main() {
         Some("matrix") => std::process::exit(matrix::run(&args[1..])),
         Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),
         Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
+        Some("workflows") => std::process::exit(workflows::run(&args[1..])),
         Some("prove") => std::process::exit(prove::run(&args[1..])),
         Some("ra-diagnostics") => std::process::exit(ra_diagnostics::run(&args[1..])),
         Some("ra-baseline") => std::process::exit(ra_baseline::run(&args[1..])),
@@ -206,6 +208,7 @@ fn main() {
     eprintln!("       cargo xtask callers NAME [--depth N] [--root DIR]");
         eprintln!("       cargo xtask verify -p PACKAGE [-p PACKAGE ...] [--list] [--dry-run]");
             eprintln!("       cargo xtask tables --check");
+            eprintln!("       cargo xtask workflows --check");
             eprintln!("       cargo xtask clippy --check");
             eprintln!("       cargo xtask clippy-sites [--by-file] [--exclude PATH]... [--log FILE]");
             eprintln!("       cargo xtask claims [--check] [--list] [--root DIR] | --self-test");
