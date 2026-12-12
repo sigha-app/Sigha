@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 35 `mod`, 849 `use`, 850 path expressions written in the code. Glob imports in this tree: **100**, in **61** of the 543 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 36 `mod`, 849 `use`, 850 path expressions written in the code. Glob imports in this tree: **101**, in **61** of the 544 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -546,7 +546,7 @@ graph LR
 
 ### `sigha-codecs`
 
-124 modules.
+125 modules.
 
 ```mermaid
 graph LR
@@ -561,6 +561,7 @@ graph LR
   crate__enc__mkv_write(["enc::mkv_write"])
   crate__enc__mp4_write(["enc::mp4_write"])
   crate__enc__mp4_write__descriptor_lengths(["enc::mp4_write::descriptor_lengths"])
+  crate__enc__mp4_write__tests(["enc::mp4_write::tests"])
   crate__enc__webm_write(["enc::webm_write"])
   crate__media(["media"])
   crate__media__audio(["media::audio"])
@@ -1013,7 +1014,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1414 |
+| EXTRACTED | 1415 |
 | INFERRED | 320 |
 | AMBIGUOUS | 0 |
 
@@ -1234,10 +1235,10 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate::divmod` | 3 |
 | `crate::order` | 3 |
 | `crate::chain` | 2 |
+| `crate::enc::mp4_write` | 2 |
 | `crate::mac_abi` | 2 |
 | `crate::simd::sad` | 2 |
 | `crate::tiff` | 2 |
 | `crate::artifact` | 1 |
 | `crate::axml` | 1 |
-| `crate::bidi` | 1 |
 

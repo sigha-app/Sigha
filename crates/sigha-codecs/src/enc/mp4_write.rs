@@ -861,3 +861,26 @@ mod descriptor_lengths {
         assert_eq!(small, vec![0x7f]);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `mvhd_box`, `if duration > u32::MAX as u64 {`: the version byte says which
+    /// form the header is in, and a duration past the 32-bit field is written in
+    /// the 64-bit one instead of being truncated to it.
+    #[test]
+    fn a_duration_past_the_32_bit_field_is_written_in_the_64_bit_form() {
+        let at_limit = mvhd_box(1000, u32::MAX as u64, 1);
+        assert_eq!(at_limit[8], 0, "a duration the 32-bit field holds is version 0");
+        let past = u32::MAX as u64 + 1;
+        let over = mvhd_box(1000, past, 1);
+        assert_eq!(over[8], 1, "a duration past the field is version 1");
+        let mut want = Vec::new();
+        want.extend_from_slice(&past.to_be_bytes());
+        assert!(
+            over.windows(8).any(|w| w == want.as_slice()),
+            "the 64-bit duration is in the box, not the truncated low half"
+        );
+    }
+}
