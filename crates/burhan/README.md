@@ -92,7 +92,19 @@ both ends and stops where the two meet, which is the same chain at half the widt
 - src/order.rs   `<=`, derived from its definition: `a <= b` when some `k` makes `a + k = b`
 - src/machine.rs one generic source `double_plus_one<T: Arith>` run at u64 and at Expr; certificate checker
 - src/z.rs       integers as pairs: `(a, b)` is `a - b`, and `a + d = c + b` is what makes
-  two pairs the same integer. Addition, and transitivity: two integer equalities compose
+  two pairs the same integer. Addition, and transitivity: two integer equalities compose.
+  The product is `(a*e + b*f, a*f + b*e)`, and it costs: the formula itself 2, the
+  identity with `1` 373 (which is `mul_one`'s own cost), the product with zero 60, with
+  `-1` 373 (the same `mul_one`), well-definedness 8391 under two hypotheses,
+  commutativity 1125 and distribution over a sum 3123. Well-definedness is the one that
+  needed a chain rather than a normal form: the two hypotheses are `a + d = c + b` and
+  `e + h = g + f`, no pair of the goal's eight products appears in either, and adding the
+  single product `d*e` to both sides is what puts a pair in reach of each of the four
+  multiplied equations. The prover was given those four as rewrite rules over the whole
+  goal first, and at depth 12 with a 400,000-state budget the search was killed for
+  memory: a search over this shape is not runnable, which is a result and not a failure.
+  The four rewrites are written out, and the rearrangement around each one is `same_sum`,
+  the normal form at the terms in hand with no search and no hypothesis.
 - src/contracts.rs  the contracts the readers' guards rest on: one entry per guard,
   `file::function`, the bound the guard admits and the width of the field a value
   under it fits, proved by `bounds::cast_fits`. `gates/contracts.tsv` holds the
