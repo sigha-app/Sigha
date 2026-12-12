@@ -34,9 +34,24 @@
 # the debt columns: an edge left out of this table overstates the debt and never
 # understates it, which is the direction a counter is allowed to be wrong in.
 #
-# Measured on 12 December 2026: 22 rows, covering 25 sites, 20 `file` and 2 `os`.
 # `cargo xtask trust --candidates` prints the functions that carry one of the tokens
 # and no row here yet.
+# Measured on 12 December 2026: 65 rows, covering 68 sites - 48 `file`, 13 `os`,
+# 2 `net` and 2 `time`. Two kinds have no row, and that is a finding rather than a
+# gap: the graphics device is outside this surface (the Vulkan layer draws, it does
+# not read a file), and every function that runs work on more than one thread takes
+# the count as an argument - `threads: usize`, or `Options::workers` - so its value
+# is a function of its arguments and not of the machine it runs on.
+#
+# One row covers more than one site: `crypto/random.rs::fill` is four functions of
+# that name, one per platform family, and all four are the operating system's random
+# source. The counter prints how many sites a row covered, so a row that reaches
+# further than its author meant is visible rather than silent.
+#
+# The key is `path::function` and it cannot tell two functions of one name apart: a
+# row for `tcp.rs::new` would cover `Deadline::new`, which takes a clock reading, and
+# `Buf::new`, which wraps a reader and takes none. That site stays in the debt
+# columns until the key carries a discriminator.
 src/sniff.rs::sniff_file	file	the format it answers with is decided by the first bytes and the length of the file at the path, which the argument does not carry
 crates/sigha-codecs/src/media/audio/aac_dec.rs::open	file	the reader it returns is built over the bytes at the path, and nothing in the signature says which file that is
 crates/sigha-codecs/src/media/audio/mod.rs::read_file	file	the block it returns is decoded from the bytes at the path
@@ -59,3 +74,46 @@ src/docx_edit.rs::package_warnings	file	the warnings it returns are about the pa
 src/font_source.rs::walk	file	the candidates it collects are the font files under the directory it is given, read from the disk as it goes
 src/pdf_read.rs::page_count	file	the count it returns is the page tree of the file at the path
 src/xlsx_read.rs::read	file	the workbook it returns is the package at the path
+src/docx_edit.rs::set_paragraph_text	file	the document it edits is the package at the path, and the xml it returns is that package with one paragraph replaced
+src/docx_edit.rs::document_xml	file	the xml it returns is the main document part of the package at the path
+src/fetch/assemble.rs::concat	file	the byte count it returns is the size of every part file it reads from disk and appends to the output
+src/fetch/state.rs::load	file	the entries it returns are the lines of the journal file at its own path
+src/fetch/state.rs::matches	file	the answer is the bytes of the file at the path compared with the entry's digest
+src/fetch/transport.rs::size	file	the size it returns is the metadata of the file the uri names
+src/fetch/transport.rs::get	file	the bytes it returns are the file the uri names
+src/fetch/verify.rs::check	file	the end state it returns is the length and the digest of the file at the path
+src/font_source.rs::face_styled	file	the face it returns is the font file it found under the font directories and read from disk
+src/pdf_read.rs::crate_text	file	the text it returns is extracted from the file at the path
+src/pdf_read.rs::render_pages	file	the pages it returns are rendered from the file at the path
+src/pdf_read.rs::extract_embedded_images	file	the images it returns are the ones the file at the path carries
+src/pdf_read.rs::page_texts	file	the text pages it returns are read from the file at the path
+src/pdf_text.rs::pages	file	the pages it returns are the content streams of the file at the path
+src/repair.rs::repair_pdf	file	the result it returns is what the bytes at the path could be repaired into
+src/repair.rs::repair_png	file	the result it returns is what the bytes at the path could be repaired into
+src/repair.rs::repair_jpeg	file	the result it returns is what the bytes at the path could be repaired into
+src/repair.rs::repair_text	file	the result it returns is what the bytes at the path could be repaired into
+src/repair.rs::repair_zip	file	the result it returns is what the bytes at the path could be repaired into
+src/xlsx_edit.rs::edit_cell	file	the workbook it returns is the package at the path with one cell replaced
+src/xlsx_edit.rs::cell_text	file	the value it returns is the cell of the workbook at the path
+src/xlsx_edit.rs::sheet_part_name	file	the part name it returns is read from the workbook at the path
+src/xlsx_edit.rs::sheet_names	file	the names it returns are the sheets of the workbook at the path
+src/zip_dir.rs::build	file	the summary it returns counts the files it read from the directory and the archive it wrote and read back
+src/zip_dir.rs::walk	file	the list it returns is the entries of the directory tree on disk
+crates/sigha-codecs/src/ocr/model.rs::load	file	the model it returns is the weights in the file at the path
+crates/sigha-codecs/src/ocr/model.rs::peak_rss_mb	file	the number it returns is read from /proc/self/status
+crates/sigha-codecs/src/ocr/ocr.rs::run	file	the text it returns is the model it read from disk applied to the image file it read
+crates/sigha-base/src/stageclock.rs::on	os	the answer is whether SIGHA_STAGE_LOG is set in the environment
+src/font_source.rs::font_dirs	os	the directories it returns are FILECONV_FONT_DIRS, HOME, WINDIR and LOCALAPPDATA
+src/jbig2.rs::dbg	os	the answer is whether JBDBG is set in the environment
+src/pdf_raster.rs::on	os	the answer is whether SIGHA_PDF_RASTER_PROF is set in the environment
+src/pdf_write.rs::whole_fonts	os	the answer is whether SIGHA_PDF_WHOLE_FONTS is set in the environment
+crates/sigha-codecs/src/ocr/knobs.rs::active	os	the pairs it returns are the knob variables the environment has set
+crates/sigha-codecs/src/ocr/quant.rs::from_gguf	os	the tensor it returns carries a repacked copy only when the machine reports AVX2 and RUTRIX_REPACK is set
+crates/sigha-codecs/src/ocr/vit.rs::forward	os	RUTRIX_PERM picks the patch order the vision tower runs in, so the logits it returns belong to a different permutation
+crates/sigha-codecs/src/ocr/vit.rs::vision_rope	os	RUTRIX_ROPE picks which rotary variant is applied, so the vectors it writes in place are a different rotation
+crates/sigha-codecs/src/ocr/vit.rs::scalar_softmax	os	the answer is whether RUTRIX_SCALAR_SOFTMAX is set in the environment
+crates/sigha-codecs/src/media/video/hevc/ctu.rs::decode_quadtree	os	HEVC_FORCE_NOSPLIT makes the first level read its split flag and discard it, so the tree it decodes is a different one
+crates/sigha-net/src/fetch.rs::once	net	the attempt it returns is the reply the server sent to the request
+crates/sigha-net/src/tcp.rs::open	net	the connection it returns is the first address that answered
+crates/sigha-net/src/tcp.rs::remaining	time	the budget it returns is the total less the time elapsed since the deadline started
+src/pdf_raster.rs::guard	time	the guard it returns holds a clock reading, and whether it holds one at all is the profiling switch in the environment
