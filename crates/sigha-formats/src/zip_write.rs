@@ -12,6 +12,11 @@ pub enum Error {
     BadName,
     /// An alignment that is not a power of two between 1 and 65536.
     BadAlignment(usize),
+    /// The alignment can be met only with a padding an extra field cannot hold:
+    /// a record's length is a u16, so a member that needs more than 65535 bytes
+    /// of padding is refused here instead of being written with a length that
+    /// does not say its own padding.
+    AlignmentPadding { alignment: usize, padding: usize },
 }
 
 impl std::fmt::Display for Error {
@@ -23,6 +28,10 @@ impl std::fmt::Display for Error {
             Error::BadAlignment(n) => write!(
                 f,
                 "an entry can only be aligned to a power of two up to 65536, not {n}"
+            ),
+            Error::AlignmentPadding { alignment, padding } => write!(
+                f,
+                "a member aligned to {alignment} needs {padding} bytes of padding, and a zip extra field record carries at most 65535"
             ),
         }
     }
@@ -118,11 +127,17 @@ impl ZipWriter {
                     .and_then(|n| n.checked_add(name_bytes.len()))
                     .ok_or(Error::TooLarge(offset))?;
                 let mut pad = (a - (fixed % a)) % a;
-                if pad != 0 && pad < 4 {
-                    pad = pad.saturating_add(a);
+                // A non-empty extra field is at least one record: four bytes of
+                // header and the rest as zeros. One step of `a` is not always
+                // enough - with `a` of two and a padding of one it lands on three,
+                // and the record's length field is `(pad - 4) as u16`, which is a
+                // subtraction that panics in debug and wraps in release. So the
+                // padding grows by `a` until the record fits.
+                while pad != 0 && pad < 4 {
+                    pad += a;
                 }
                 if pad > 65_535 {
-                    return Err(Error::TooLarge(pad as u64));
+                    return Err(Error::AlignmentPadding { alignment: a, padding: pad });
                 }
                 let mut e: Vec<u8> = Vec::with_capacity(pad);
                 if pad > 0 {

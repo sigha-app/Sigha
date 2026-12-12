@@ -748,7 +748,13 @@ impl Codepage {
 /// is narrowed to a byte when the table is indexed.
 pub const MAX_CODEPAGE_INDEX: usize = 255;
 
-static CP1252: [char; 256] = {
+/// The CP1252 table, built by a `const fn` so a test can call the builder and
+/// read the loop bound, instead of it living in a static initializer no test can reach.
+///
+/// no-claim: it builds the table from the loop index and a list of constant
+/// overrides; no byte of a file reaches it, and `Codepage::decode` is where a
+/// file's byte is narrowed and where the claim lives.
+pub const fn build_cp1252() -> [char; 256] {
     let mut t = ['\u{0}'; 256];
     let mut i = 0;
     while i <= MAX_CODEPAGE_INDEX {
@@ -791,7 +797,9 @@ static CP1252: [char; 256] = {
         k += 1;
     }
     t
-};
+}
+
+static CP1252: [char; 256] = build_cp1252();
 
 static CP1256: [char; 256] = {
     let mut t = ['\u{0}'; 256];
