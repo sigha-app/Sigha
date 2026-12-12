@@ -316,7 +316,7 @@ jobs:
       # the toolchain step above said nothing here enforced the pin, and it was
       # right until this step. It is also where `casts` reaches CI at all: it ran
       # only in `cargo xtask push` until now.
-      - name: clippy (count, casts, documents, lint ratchet)
+      - name: clippy (count, casts, documents, lint ratchet, lint denies)
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}

@@ -2,13 +2,14 @@
 //! against the ledger in CI's base commit. A changed ceiling is not evidence.
 
 use crate::clippy_sites::Site;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
 const TABLE: &str = "gates/lints.tsv";
 // The one base allowed to have no ledger. No other missing table is accepted.
 const BOOTSTRAP: &str = "594601dafd4180ccd4013a42a46cf5c389829746";
+const ARITHMETIC: &str = "clippy::arithmetic_side_effects";
 const HEADER: &str = "crate\tlint\tsites";
 pub(crate) const LINTS: [&str; 8] = [
     "clippy::as_conversions",
@@ -24,11 +25,16 @@ pub(crate) const LINTS: [&str; 8] = [
 type Key = (String, String);
 type Ledger = BTreeMap<Key, usize>;
 
+struct Table {
+    counts: Ledger,
+    denies: BTreeSet<Key>,
+}
+
 pub(crate) fn is_policy_lint(code: &str) -> bool {
     LINTS.contains(&code)
 }
 
-fn ledger(text: &str, source: &str) -> Result<Ledger, String> {
+fn ledger(text: &str, source: &str) -> Result<Table, String> {
     let mut lines = text
         .lines()
         .enumerate()
@@ -37,6 +43,8 @@ fn ledger(text: &str, source: &str) -> Result<Ledger, String> {
         return Err(format!("{source}: expected header {HEADER:?}"));
     }
     let mut rows = Ledger::new();
+    let mut denies = BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for (i, line) in lines {
         let fields: Vec<_> = line.split('\t').collect();
         let [krate, lint, sites] = fields.as_slice() else {
@@ -45,12 +53,33 @@ fn ledger(text: &str, source: &str) -> Result<Ledger, String> {
                 i + 1
             ));
         };
-        if krate.is_empty() || !is_policy_lint(lint) {
+        if krate.is_empty() || (!is_policy_lint(lint) && *lint != ARITHMETIC) {
             return Err(format!("{source}:{}: unknown lint or empty crate", i + 1));
         }
-        let n = if sites.is_empty() || !sites.bytes().all(|b| b.is_ascii_digit()) {
+        let key = (krate.to_string(), lint.to_string());
+        if !seen.insert(key.clone()) {
             return Err(format!(
-                "{source}:{}: expected a numeric site count, got {sites:?}",
+                "{source}:{}: duplicate row for {krate} {lint}",
+                i + 1
+            ));
+        }
+        if *sites == "deny" {
+            denies.insert(key.clone());
+        }
+        if *lint == ARITHMETIC {
+            if *sites != "deny" {
+                return Err(format!(
+                    "{source}:{}: {lint} is not measured; only deny is allowed",
+                    i + 1
+                ));
+            }
+            continue;
+        }
+        let n = if *sites == "deny" {
+            0
+        } else if sites.is_empty() || !sites.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!(
+                "{source}:{}: expected a numeric site count or deny, got {sites:?}",
                 i + 1
             ));
         } else {
@@ -58,20 +87,15 @@ fn ledger(text: &str, source: &str) -> Result<Ledger, String> {
                 .parse()
                 .map_err(|_| format!("{source}:{}: site count out of range", i + 1))?
         };
-        if rows
-            .insert((krate.to_string(), lint.to_string()), n)
-            .is_some()
-        {
-            return Err(format!(
-                "{source}:{}: duplicate row for {krate} {lint}",
-                i + 1
-            ));
-        }
+        rows.insert(key, n);
     }
     if rows.is_empty() {
         return Err(format!("{source}: no site counts"));
     }
-    Ok(rows)
+    Ok(Table {
+        counts: rows,
+        denies,
+    })
 }
 
 fn members(root: &Path) -> Result<BTreeMap<String, String>, String> {
@@ -100,8 +124,8 @@ fn members(root: &Path) -> Result<BTreeMap<String, String>, String> {
 
 pub(crate) struct Policy {
     members: BTreeMap<String, String>,
-    current: Ledger,
-    base: Option<Ledger>,
+    current: Table,
+    base: Option<Table>,
     scope: &'static str,
 }
 
@@ -160,6 +184,26 @@ impl Policy {
         })
     }
 
+    pub(crate) fn check_denies(&self, root: &Path) -> Result<usize, String> {
+        let mut declarations = BTreeSet::new();
+        for (path, name) in &self.members {
+            let manifest = root.join(path).join("Cargo.toml");
+            let text = std::fs::read_to_string(&manifest)
+                .map_err(|e| format!("{}: {e}", manifest.display()))?;
+            for lint in manifest_denies(&text, name)? {
+                declarations.insert((name.clone(), lint));
+            }
+        }
+        let names = self.members.values().collect();
+        compare_denies(
+            &self.current.denies,
+            &declarations,
+            self.base.as_ref().map(|base| &base.denies),
+            &names,
+        )?;
+        Ok(declarations.len())
+    }
+
     pub(crate) fn check(&self, sites: &[Site]) -> Result<String, String> {
         let mut measured = Ledger::new();
         for krate in self.members.values() {
@@ -185,13 +229,86 @@ impl Policy {
             };
             *measured.entry((owner.clone(), lint.clone())).or_default() += 1;
         }
-        compare(&self.current, &measured, self.base.as_ref())?;
+        compare(
+            &self.current.counts,
+            &measured,
+            self.base.as_ref().map(|base| &base.counts),
+        )?;
         Ok(format!(
             "{} package/lint cells; {} sites; {}",
             measured.len(),
             measured.values().sum::<usize>(),
             self.scope
         ))
+    }
+}
+
+// Use the repository's direct `[lints.clippy]` string rows. For a managed
+// lint, refuse other value forms instead of guessing their effective level.
+fn manifest_denies(text: &str, krate: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut in_clippy = false;
+    for line in text.lines().map(str::trim) {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.starts_with('[') {
+            in_clippy = line == "[lints.clippy]";
+            continue;
+        }
+        if !in_clippy {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let lint = format!(
+            "clippy::{}",
+            key.trim().trim_matches(['\"', '\'']).replace('-', "_")
+        );
+        if !is_policy_lint(&lint) && lint != ARITHMETIC {
+            continue;
+        }
+        match value.trim() {
+            "\"deny\"" | "'deny'" => out.push(lint),
+            "\"allow\"" | "'allow'" | "\"warn\"" | "'warn'" => {}
+            _ => {
+                return Err(format!(
+                    "{krate} {lint}: use a direct lint level in [lints.clippy]"
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn compare_denies(
+    expected: &BTreeSet<Key>,
+    actual: &BTreeSet<Key>,
+    base: Option<&BTreeSet<Key>>,
+    members: &BTreeSet<&String>,
+) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for (krate, lint) in expected.difference(actual) {
+        errors.push(format!(
+            "{krate} {lint}: {TABLE} says deny, but Cargo.toml does not deny it"
+        ));
+    }
+    for (krate, lint) in actual.difference(expected) {
+        errors.push(format!(
+            "{krate} {lint}: Cargo.toml denies it, but {TABLE} has no deny row"
+        ));
+    }
+    if let Some(base) = base {
+        for (krate, lint) in base
+            .difference(expected)
+            .filter(|(krate, _)| members.contains(krate))
+        {
+            errors.push(format!("{krate} {lint}: base denies it; removing the declaration and ledger row together is not allowed"));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
     }
 }
 
@@ -233,7 +350,9 @@ mod tests {
     const ROWS: &str = "crate\tlint\tsites\nreader\tclippy::expect_used\t";
 
     fn row(n: usize) -> Ledger {
-        ledger(&format!("{ROWS}{n}"), "test").unwrap_or_else(|why| panic!("{why}"))
+        ledger(&format!("{ROWS}{n}"), "test")
+            .unwrap_or_else(|why| panic!("{why}"))
+            .counts
     }
 
     #[test]
