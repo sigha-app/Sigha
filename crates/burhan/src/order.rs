@@ -45,8 +45,8 @@ pub fn le_of_eq(t: &Thm) -> Result<Thm, Error> {
     };
     let z = Expr::lit(0);
     let step = chain(&[
-        add_congr(t, &refl(&z)?)?,          // a + 0 = c + 0
-        all_elim(&add_zero()?, c)?,        // c + 0 = c
+        add_congr(t, &refl(&z)?)?,  // a + 0 = c + 0
+        all_elim(&add_zero()?, c)?, // c + 0 = c
     ])?;
     le_intro(a, c, &z, &step)
 }
@@ -55,24 +55,51 @@ pub fn le_of_eq(t: &Thm) -> Result<Thm, Error> {
 pub fn add_le_right(t: &Thm, c: &Expr) -> Result<Thm, Error> {
     let (a, b, k) = split(t)?;
     let step = chain(&[
-        add_assoc_at(&a, c, &k)?,                    // (a + c) + k = a + (c + k)
+        add_assoc_at(&a, c, &k)?,                     // (a + c) + k = a + (c + k)
         add_congr(&refl(&a)?, &add_comm_at(c, &k)?)?, // a + (c + k) = a + (k + c)
-        sym(&add_assoc_at(&a, &k, c)?)?,             // a + (k + c) = (a + k) + c
+        sym(&add_assoc_at(&a, &k, c)?)?,              // a + (k + c) = (a + k) + c
         add_congr(&le_elim(t)?, &refl(c)?)?,          // (a + k) + c = b + c
     ])?;
-    le_intro(&(a.clone() + c.clone()), &(b.clone() + c.clone()), &k, &step)
+    le_intro(
+        &(a.clone() + c.clone()),
+        &(b.clone() + c.clone()),
+        &k,
+        &step,
+    )
 }
 
 /// `a <= b  |-  c * a <= c * b`, witness `c * k`. Valid over the naturals
 /// because `c * (a + k) = c*a + c*k`.
+/// `a <= b` and `c <= d`  |-  `a + c <= b + d`, witness `k + j`. The two
+/// bounds add, which is what a bound on each element needs before it can be
+/// summed.
+pub fn le_add(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
+    let (a, b, k) = split(t1)?;
+    let (c, d, j) = split(t2)?;
+    let step = chain(&[
+        add_assoc_at(&a, &c, &(k.clone() + j.clone()))?, // (a+c)+(k+j) = a+(c+(k+j))
+        add_congr(&refl(&a)?, &sym(&add_assoc_at(&c, &k, &j)?)?)?, // a+(c+(k+j)) = a+((c+k)+j)
+        add_congr(&refl(&a)?, &add_congr(&add_comm_at(&c, &k)?, &refl(&j)?)?)?, // a+((c+k)+j) = a+((k+c)+j)
+        add_congr(&refl(&a)?, &add_assoc_at(&k, &c, &j)?)?, // a+((k+c)+j) = a+(k+(c+j))
+        sym(&add_assoc_at(&a, &k, &(c.clone() + j.clone()))?)?, // a+(k+(c+j)) = (a+k)+(c+j)
+        add_congr(&le_elim(t1)?, &le_elim(t2)?)?,           // (a+k)+(c+j) = b+d
+    ])?;
+    le_intro(&(a + c), &(b + d), &(k + j), &step)
+}
+
 pub fn mul_le_left(t: &Thm, c: &Expr) -> Result<Thm, Error> {
     let (a, b, k) = split(t)?;
     let ck = c.clone() * k.clone();
     let step = chain(&[
-        sym(&distrib_at(c, &a, &k)?)?,           // c*a + c*k = c * (a + k)
-        mul_congr(&refl(c)?, &le_elim(t)?)?,      // c * (a + k) = c * b
+        sym(&distrib_at(c, &a, &k)?)?,       // c*a + c*k = c * (a + k)
+        mul_congr(&refl(c)?, &le_elim(t)?)?, // c * (a + k) = c * b
     ])?;
-    le_intro(&(c.clone() * a.clone()), &(c.clone() * b.clone()), &ck, &step)
+    le_intro(
+        &(c.clone() * a.clone()),
+        &(c.clone() * b.clone()),
+        &ck,
+        &step,
+    )
 }
 
 /// `a <= b` and `b = b'`  |-  `a <= b'`, same witness.
@@ -94,8 +121,8 @@ pub fn le_congr_left(eq: &Thm, t: &Thm) -> Result<Thm, Error> {
         _ => return Err(Error::Shape("le_congr_left needs an equation")),
     };
     let step = chain(&[
-        add_congr(eq, &refl(&k)?)?,               // a' + k = a + k
-        le_elim(t)?,                             // a + k = b
+        add_congr(eq, &refl(&k)?)?, // a' + k = a + k
+        le_elim(t)?,                // a + k = b
     ])?;
     let _ = a;
     le_intro(&a2, &b, &k, &step)
@@ -107,9 +134,9 @@ pub fn le_trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     let (_, c, k2) = split(t2)?;
     let sum = k1.clone() + k2.clone();
     let step = chain(&[
-        sym(&add_assoc_at(&a, &k1, &k2)?)?,      // a + (k1 + k2) = (a + k1) + k2
-        add_congr(&le_elim(t1)?, &refl(&k2)?)?,   // (a + k1) + k2 = b + k2
-        le_elim(t2)?,                            // b + k2 = c
+        sym(&add_assoc_at(&a, &k1, &k2)?)?, // a + (k1 + k2) = (a + k1) + k2
+        add_congr(&le_elim(t1)?, &refl(&k2)?)?, // (a + k1) + k2 = b + k2
+        le_elim(t2)?,                       // b + k2 = c
     ])?;
     le_intro(&a, &c, &sum, &step)
 }
@@ -172,9 +199,9 @@ pub fn le_cancel_right(a: &Expr, b: &Expr, c: &Expr, j: &Expr) -> Result<Thm, Er
     let h = assume(hyp.clone())?;
     let with_j = le_elim(&h)?; // (a+c) + j = b + c
     let to_c = chain(&[
-        add_assoc_at(a, c, j)?,                        // (a+c)+j = a+(c+j)
-        add_congr(&refl(a)?, &add_comm_at(c, j)?)?,    //         = a+(j+c)
-        sym(&add_assoc_at(a, j, c)?)?,                 //         = (a+j)+c
+        add_assoc_at(a, c, j)?,                     // (a+c)+j = a+(c+j)
+        add_congr(&refl(a)?, &add_comm_at(c, j)?)?, //         = a+(j+c)
+        sym(&add_assoc_at(a, j, c)?)?,              //         = (a+j)+c
     ])?;
     let with_c = trans(&sym(&to_c)?, &with_j)?; // (a+j) + c = b + c
     let cancel = add_cancel_at(&(a.clone() + j.clone()), b, c)?;
@@ -200,7 +227,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         // no report rebuilt it until the coverage gate looked for it
         ("le_congr_left", le_congr_left(&refl(&x)?, &h1)?),
         ("le_congr_right", le_congr_right(&h1, &refl(&y)?)?),
-        ("le_cancel_right", le_cancel_right(&x, &y, &z, &Expr::var("k1"))?),
+        (
+            "le_cancel_right",
+            le_cancel_right(&x, &y, &z, &Expr::var("k1"))?,
+        ),
         ("le_antisym", le_antisym()?),
         (
             "le_antisym_at",
@@ -402,6 +432,19 @@ mod antisym_tests {
     /// comes out closed: no hypothesis survives, so the two `Le`s are
     /// discharged.
     #[test]
+    fn two_bounds_add() {
+        let env = crate::data::Env::new();
+        let [a, b, c, d, k, j] = ["a", "b", "c", "d", "k", "j"].map(Expr::var);
+        let one = assume(Prop::Le(a.clone(), b.clone(), k.clone())).unwrap();
+        let two = assume(Prop::Le(c.clone(), d.clone(), j.clone())).unwrap();
+        let t = le_add(&one, &two).unwrap();
+        assert_eq!(t.concl(), &Prop::Le(a + c, b + d, k + j),);
+        assert_eq!(t.hyps().len(), 2);
+        let _ = env;
+        println!("two bounds add kernel_steps={}", t.steps());
+    }
+
+    #[test]
     fn two_numbers_each_at_most_the_other_are_the_same() -> Result<(), Error> {
         let (a, b) = (Expr::var("a"), Expr::var("b"));
         let (k, j) = (Expr::var("k"), Expr::var("j"));
@@ -414,7 +457,7 @@ mod antisym_tests {
             },
             other => panic!("the claim is not an implication: {other:?}"),
         }
-    println!("{}", t.measure_line());
+        println!("{}", t.measure_line());
         Ok(())
     }
 }
