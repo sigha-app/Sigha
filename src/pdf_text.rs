@@ -2,7 +2,7 @@ use crate::script;
 use crate::util::Res;
 use crate::pdf_access::{self as acc, Oid};
 use sigha_formats::pdf::{Dict, Obj, Page as RawPage, Pdf};
-use sigha_formats::pdf_content::strings;
+use sigha_formats::pdf_content::lex as shared_lex;
 use std::collections::HashMap;
 
 use crate::text::glyph_data;
@@ -24,156 +24,54 @@ pub(crate) fn try_tokenize(data: &[u8]) -> Result<Vec<Tok>, sigha_formats::Error
     tokenize_at(data, 0)
 }
 
-fn tokenize_at(data: &[u8], depth: usize) -> Result<Vec<Tok>, sigha_formats::Error> {
-    if depth > sigha_formats::pdf::MAX_DEPTH {
-        return Err(sigha_formats::Error::Limit {
-            what: "content-stream array nesting",
-            limit: sigha_formats::pdf::MAX_DEPTH as u64,
-        });
-    }
-    let mut out = Vec::new();
-    let mut i = 0usize;
-    let n = data.len();
-    while i < n {
-        let c = data[i];
-        match c {
-            b'%' => {
-                while i < n && data[i] != b'\n' && data[i] != b'\r' {
-                    i += 1;
-                }
-            }
-            b' ' | b'\n' | b'\r' | b'\t' | 0x0c | 0x00 => i += 1,
-            b'(' => {
-                let (s, ni) = strings::literal(data, i);
-                out.push(Tok::Str(s));
-                i = ni;
-            }
-            b'<' => {
-                if i + 1 < n && data[i + 1] == b'<' {
-                    
-                    i += 2;
-                    let mut depth = 1;
-                    while i < n && depth > 0 {
-                        if i + 1 < n && data[i] == b'<' && data[i + 1] == b'<' {
-                            depth += 1;
-                            i += 2;
-                        } else if i + 1 < n && data[i] == b'>' && data[i + 1] == b'>' {
-                            depth -= 1;
-                            i += 2;
-                        } else {
-                            i += 1;
-                        }
-                    }
-                } else {
-                    let (s, ni) = strings::hex(data, i);
-                    out.push(Tok::Str(s));
-                    i = ni;
-                }
-            }
-            b'[' => {
-                let (arr, ni) = read_array(data, i, depth)?;
-                out.push(Tok::Arr(arr));
-                i = ni;
-            }
-            b']' | b'>' | b')' | b'{' | b'}' => i += 1,
-            b'/' => {
-                let start = i + 1;
-                let mut j = start;
-                while j < n && !is_delim(data[j]) {
-                    j += 1;
-                }
-                let name = String::from_utf8_lossy(&data[start..j]).to_string();
-                out.push(Tok::Name(name));
-                i = j;
-            }
-            _ => {
-                let start = i;
-                let mut j = i;
-                while j < n && !is_delim(data[j]) {
-                    j += 1;
-                }
-                if j == start {
-                    i += 1;
-                    continue;
-                }
-                let word = &data[start..j];
-                if let Ok(v) = std::str::from_utf8(word).unwrap_or("").parse::<f32>() {
-                    out.push(Tok::Num(v));
-                } else {
-                    out.push(Tok::Op(String::from_utf8_lossy(word).to_string()));
-                }
-                i = j;
-            }
-        }
-    }
-    Ok(out)
+fn tokenize_at(data: &[u8], _depth: usize) -> Result<Vec<Tok>, sigha_formats::Error> {
+    Ok(adapt(shared_lex::lex(data)?))
 }
 
-fn is_delim(b: u8) -> bool {
-    matches!(
-        b,
-        b' ' | b'\n' | b'\r' | b'\t' | 0x0c | 0x00 | b'(' | b')' | b'<' | b'>' | b'[' | b']'
-            | b'{' | b'}' | b'/' | b'%'
-    )
+/// The renderer's token, from the one scanner both readers share.
+///
+/// The renderer keeps its own shape - a number as `f32`, and a hexadecimal
+/// string folded into the literal one, because a drawing operator treats the two
+/// the same - and this is the only place that shape is decided. Everything the
+/// scanner decides (the number's characters, a name's `#XX`, an array's full
+/// contents, an inline image's bytes, the nesting ceiling) is decided once, in
+/// `pdf_content::lex`.
+///
+/// no-claim: it maps one token type onto another and decides nothing about a
+/// file; every decision it could make was made in the scanner, and the shape it
+/// produces is what the drawing operators below already take.
+fn adapt(tokens: Vec<shared_lex::Tok>) -> Vec<Tok> {
+    tokens
+        .into_iter()
+        .map(|t| match t {
+            shared_lex::Tok::Num(v) => Tok::Num(narrow(v)),
+            shared_lex::Tok::Str(s) => Tok::Str(s),
+            shared_lex::Tok::Hex(s) => Tok::Str(s),
+            shared_lex::Tok::Name(n) => Tok::Name(n),
+            shared_lex::Tok::Op(o) => Tok::Op(o),
+            shared_lex::Tok::Arr(items) => Tok::Arr(adapt(items)),
+        })
+        .collect()
 }
 
-
-
-fn read_array(
-    data: &[u8],
-    start: usize,
-    depth: usize,
-) -> Result<(Vec<Tok>, usize), sigha_formats::Error> {
-    
-    let mut i = start + 1;
-    let n = data.len();
-    
-    let mut inner_start = i;
-    let mut end = n;
-    while i < n {
-        match data[i] {
-            b']' => {
-                if depth == 0 {
-                    end = i;
-                    break;
-                }
-            }
-            b'(' => {
-                let (_s, ni) = strings::literal(data, i);
-                i = ni;
-                continue;
-            }
-            b'<' => {
-                if i + 1 < n && data[i + 1] == b'<' {
-                    
-                    let mut j = i + 2;
-                    let mut d = 1;
-                    while j < n && d > 0 {
-                        if j + 1 < n && data[j] == b'<' && data[j + 1] == b'<' {
-                            d += 1;
-                            j += 2;
-                        } else if j + 1 < n && data[j] == b'>' && data[j + 1] == b'>' {
-                            d -= 1;
-                            j += 2;
-                        } else {
-                            j += 1;
-                        }
-                    }
-                    i = j;
-                    continue;
-                }
-                let (_s, ni) = strings::hex(data, i);
-                i = ni;
-                continue;
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    let toks = tokenize_at(&data[inner_start..end], depth + 1)?;
-    inner_start = 0;
-    let _ = inner_start;
-    Ok((toks, (end + 1).min(n)))
+/// A number the scanner read, in the renderer's arithmetic.
+///
+/// The scanner reads a number as `f64` because that is what the format's
+/// arithmetic is written in on the page. The renderer draws in `f32`, and this
+/// is the one place the two meet. A value outside `f32`'s range is held at the
+/// ceiling instead of becoming an infinity: ISO 32000-1 Annex C, Table C.1 puts
+/// a real number's range at approximately ±3.403 x 10^38, which is the `f32`
+/// range, so a file past it is outside the format's own limits and a reader that
+/// answered with an infinity would be answering with a number the format does
+/// not have.
+///
+/// no-claim: it is a clamp and a conversion between two widths of the same
+/// arithmetic; what it can lose is the digits past `f32`'s 24-bit significand,
+/// and the format's own precision for a real number is five significant decimal
+/// digits, which `f32` carries. The ceiling is recorded in
+/// `gates/laws/casts.txt` with that citation.
+fn narrow(v: f64) -> f32 {
+    v.clamp(-(f32::MAX as f64), f32::MAX as f64) as f32
 }
 
 pub(crate) struct Decoder {
@@ -1911,3 +1809,4 @@ pub fn extract(path: &str) -> Res<String> {
     }
     Ok(out.trim_end().to_string())
 }
+
