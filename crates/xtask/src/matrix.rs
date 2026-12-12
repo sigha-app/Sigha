@@ -1223,6 +1223,30 @@ fn baseline(root: &Path) -> Baseline {
 }
 
 
+/// The tests `gates/contracts.tsv` names in its ninth column.
+///
+/// The column is `test`; a row that is not `proved` may leave it empty or write
+/// `-`, and a row with eight columns predates the column and names no test.
+fn contract_tests(root: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Ok(text) = std::fs::read_to_string(root.join("gates/contracts.tsv")) else {
+        return out;
+    };
+    for line in text.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if let Some(&path) = fields.get(8)
+            && !path.is_empty()
+            && path != "-"
+        {
+            out.insert(path.to_string());
+        }
+    }
+    out
+}
+
 /// The theorem names a `report()` rebuilds: the three `derived()` lists and
 /// `TRUSTED`. A theorem in none of them is rebuilt by nothing.
 fn reported(root: &Path) -> BTreeSet<String> {
@@ -2240,10 +2264,15 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let bound: BTreeSet<String> = cells
+    let mut bound: BTreeSet<String> = cells
         .iter()
         .flat_map(|c| evidence_tests(&c.evidence))
         .collect();
+    // A test can also be the witness of a contract row. The bounds a reader refuses
+    // past are not a shape of the matrix, so `gates/contracts.tsv` names the test
+    // that drives each guard in its ninth column, and a test named there is bound
+    // too. The contract gate is what checks the name exists; this reads the column.
+    bound.extend(contract_tests(&root));
     // The rule is a rule and not a list: every test in this crate has to be the
     // evidence of a cell. A test with no cell is not recorded with a reason any
     // more - it is removed, so a tree where one exists is a tree that did not
@@ -2255,9 +2284,10 @@ pub fn run(args: &[String]) -> i32 {
         }
         let file = test.split("::").next().unwrap_or(test);
         failures.push(format!(
-            "test `{test}` in {file}: no cell names it, and every test has to be the evidence of a \
-             cell. Either name it in a cell's `evidence`, or remove it and record it in \
-             gates/matrix/removed-tests.tsv"
+            "test `{test}` in {file}: no cell names it and no contract row carries it, and every \
+             test in this crate has to be the evidence of one or the other. Name it in a cell's \
+             `evidence`, or in the ninth column of its row in gates/contracts.tsv, or remove it \
+             and record it in gates/matrix/removed-tests.tsv"
         ));
     }
     if !unbound.is_empty() {
