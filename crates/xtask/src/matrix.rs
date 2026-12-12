@@ -1237,11 +1237,18 @@ fn contract_tests(root: &Path) -> BTreeSet<String> {
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();
-        if let Some(&path) = fields.get(8)
-            && !path.is_empty()
-            && path != "-"
-        {
-            out.insert(path.to_string());
+        if let Some(&path) = fields.get(8) {
+            let path = path.split(" (").next().unwrap_or(path).trim();
+            if path.is_empty() || path == "-" || path.starts_with("missing:") {
+                continue;
+            }
+            // The table writes the path from `crates/`, and the tests this walks are
+            // keyed by their path from the root.
+            out.insert(if path.starts_with("crates/") {
+                path.to_string()
+            } else {
+                format!("crates/{path}")
+            });
         }
     }
     out
