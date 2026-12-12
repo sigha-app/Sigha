@@ -22,6 +22,7 @@ pub mod images;
 pub mod odt;
 pub mod opc;
 pub mod pdf_cff;
+pub mod pdf_content;
 pub mod pdf_crypt;
 pub mod pdf;
 pub mod pdf_image;
