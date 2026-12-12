@@ -237,3 +237,10 @@ z_le_refl	zorder.rs	3dfb76d23b139c3f
 z_le_antisym	zorder.rs	ed4a55ddb68ecbb5
 z_le_trans	zorder.rs	9487f9c2abdf1434
 derived	zorder.rs	572a99eec9d569f8
+rule_named	artifact.rs	18c7359534202996
+apply	artifact.rs	2265cabe53253d84
+show_term	artifact.rs	de5febad6cc5d1f2
+show_prop	artifact.rs	8d8c8bc5ca3d8033
+parse_term	artifact.rs	808108aad43dfe38
+parse_prop	artifact.rs	575d0f1df9b2624e
+check	artifact.rs	e7e035a381c8396b
