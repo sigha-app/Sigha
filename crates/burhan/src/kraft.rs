@@ -1840,6 +1840,68 @@ pub fn kraft_leaves_le_two_to_the_cap() -> Result<(Env, Thm), Error> {
     Ok((env, all_intro("tree", &chained)?))
 }
 
+fn two_pow_add_claim(k: &Expr, j: &Expr) -> Prop {
+    Prop::Eq(at(TWO_POW, &uadd(k, j)), at(TWO_POW, k) * at(TWO_POW, j))
+}
+
+/// `2^(k + j) = 2^k * 2^j` for the unary cap: raising the cap splits the power.
+/// The induction is on the first summand, because that is the argument the
+/// fold recurses on.
+pub fn kraft_two_pow_adds() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let [k, j] = ["pk", "pj"].map(Expr::var);
+    let z = symb(DZ, vec![]);
+    let two = Expr::lit(2);
+    let one = Expr::lit(1);
+    let base = {
+        let one_at = sym(&crate::peano::chain(&[
+            crate::peano::mul_comm_at(&one, &at(TWO_POW, &j))?,
+            crate::divmod::mul_one(&at(TWO_POW, &j))?,
+        ])?)?;
+        let step = crate::peano::chain(&[
+            convert(&env, &at(TWO_POW, &uadd(&z, &j)), &at(TWO_POW, &j))?,
+            one_at,
+            convert(
+                &env,
+                &(one.clone() * at(TWO_POW, &j)),
+                &(at(TWO_POW, &z) * at(TWO_POW, &j)),
+            )?,
+        ])?;
+        all_intro("pj", &step)?
+    };
+    let next = at(DS, &k);
+    let step = {
+        let smaller = assume(all("pj", two_pow_add_claim(&k, &j)))?;
+        let ih = all_elim(&smaller, &j)?;
+        let body = crate::peano::chain(&[
+            convert(
+                &env,
+                &at(TWO_POW, &uadd(&next, &j)),
+                &(two.clone() * at(TWO_POW, &uadd(&k, &j))),
+            )?,
+            mul_congr(&refl(&two)?, &ih)?,
+            sym(&crate::peano::mul_assoc_at(
+                &two,
+                &at(TWO_POW, &k),
+                &at(TWO_POW, &j),
+            )?)?,
+            mul_congr(
+                &convert(&env, &(two.clone() * at(TWO_POW, &k)), &at(TWO_POW, &next))?,
+                &refl(&at(TWO_POW, &j))?,
+            )?,
+        ])?;
+        all_intro("pj", &body)?
+    };
+    let t = induction_on(
+        &env,
+        DEPTH,
+        "pk",
+        &all("pj", two_pow_add_claim(&k, &j)),
+        &[(&[], &base), (&["pk"], &step)],
+    )?;
+    Ok((env, t))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -2052,6 +2114,13 @@ mod tests {
         let (_, t) = kraft_tree_bridge().expect("bridge builds");
         assert!(t.hyps().is_empty());
         println!("bridge kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn two_to_the_cap_adds() {
+        let (_, t) = kraft_two_pow_adds().unwrap();
+        assert!(t.hyps().is_empty());
+        println!("two pow adds kernel_steps={}", t.steps());
+        println!("statement {}", crate::peano::show(t.concl()));
     }
     #[test]
     fn leaves_are_at_most_two_to_the_cap() {
