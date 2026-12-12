@@ -140,3 +140,9 @@ eisenstein_norm_real	applied	z.rs
 eisenstein_norm_imag	applied	z.rs
 eisenstein_unit	applied	z.rs
 eisenstein_conjugate_is_one	applied	z.rs
+c3_g_is_not_e	applied	c3.rs
+c3_g2_is_not_e	applied	c3.rs
+c3_g_is_not_g2	applied	c3.rs
+c3_square_of_g_is_one	applied	c3.rs
+c3_square_of_g2_is_one	applied	c3.rs
+the_sign_cannot_be_closed	applied	c3.rs
