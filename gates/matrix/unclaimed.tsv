@@ -126,3 +126,5 @@ subst_eq	rule	kernel.rs
 subst_eq_refuses_two_types	structural	kraft.rs
 subst_eq_refuses_capture	structural	kraft.rs
 le_add	pending	order.rs
+z_mul	applied	z.rs
+z_mul_one	applied	z.rs

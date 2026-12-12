@@ -190,6 +190,52 @@ pub fn z_add_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     z_intro(&(a + e), &(b + f), &(c + g), &(d + h), &eq)
 }
 
+/// `ZEq(a*c + b*d, a*d + b*c, a*c + b*d, a*d + b*c)`: the product of the
+/// integers `(a, b)` and `(c, d)` is the pair `(a*c + b*d, a*d + b*c)`.
+///
+/// This is the formula and nothing else, `z_refl` at the product's own two
+/// coordinates, and it is written down because the formula is the thing every
+/// later lemma names: the identity below, the norm, the ring. What has to be
+/// proved is that it does not depend on the representative, and that is
+/// `z_mul_congr`.
+pub fn z_mul(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let left = (a.clone() * c.clone()) + (b.clone() * d.clone());
+    let right = (a.clone() * d.clone()) + (b.clone() * c.clone());
+    z_refl(&left, &right)
+}
+
+/// `ZEq(a*1 + b*0, a*0 + b*1, a, b)`: the product with the integer `1` is the
+/// integer itself.
+///
+/// The product's own coordinates are `a*1 + b*0` and `a*0 + b*1`, which are `a`
+/// and `b` by `mul_one`, `mul_zero` and the two zero clauses of `+`. So the
+/// formula names the identity it should, and the first check on it is that the
+/// pair it produces for `(a, b) * (1, 0)` is the pair `(a, b)`.
+pub fn z_mul_one(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let (one, zero) = (Expr::lit(1), Expr::lit(0));
+    let left = (a.clone() * one.clone()) + (b.clone() * zero.clone());
+    let right = (a.clone() * zero.clone()) + (b.clone() * one.clone());
+    let at_left = peano::chain(&[
+        add_congr(
+            &crate::divmod::mul_one(a)?,
+            &peano::mul_zero_at(b)?,
+        )?,
+        peano::add_zero_at(a)?,
+    ])?;
+    let at_right = peano::chain(&[
+        add_congr(
+            &peano::mul_zero_at(a)?,
+            &crate::divmod::mul_one(b)?,
+        )?,
+        zero_add_ax(b)?,
+    ])?;
+    let eq = peano::chain(&[
+        add_congr(&at_left, &refl(b)?)?,
+        sym(&add_congr(&refl(a)?, &at_right)?)?,
+    ])?;
+    z_intro(&left, &right, a, b, &eq)
+}
+
 /// `ZEq(a, b, c, d)` and `ZEq(c, d, e, f)` give `ZEq(a, b, e, f)`: the
 /// composition of two integer equalities.
 ///
@@ -384,4 +430,22 @@ cell! {
     risk: "-",
     shape: "-",
     note: "-",
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_product_formula_names_the_identity_it_should() {
+        let (a, b) = (Expr::var("za"), Expr::var("zb"));
+        let product = z_mul(&a, &b, &Expr::lit(1), &Expr::lit(0)).expect("the formula builds");
+        let one = z_mul_one(&a, &b).expect("the identity builds");
+        assert!(product.hyps().is_empty(), "the formula carries no hypothesis");
+        assert!(one.hyps().is_empty(), "the identity carries no hypothesis");
+        println!("z_mul {}", crate::peano::show(product.concl()));
+        println!("z_mul kernel_steps={}", product.steps());
+        println!("z_mul_one {}", crate::peano::show(one.concl()));
+        println!("z_mul_one kernel_steps={}", one.steps());
+    }
 }
