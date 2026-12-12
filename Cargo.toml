@@ -109,14 +109,23 @@ sigha-net = { path = "crates/sigha-net" }
 sigha-ipc = { path = "crates/sigha-ipc" }
 sigha-raster = { path = "crates/sigha-raster" }
 
-# Test binaries carry line tables and not the frames inside them. `debug = 2` is
-# the default and it is most of what a test binary spends its compile time on:
-# 194 of them link in a suite run, and on 11 December that compile was 56 s of an
-# 87 s shard step. `debug = 1` keeps file and line in a backtrace and drops the
-# rest, which is the part a failing test in this tree needs; `debug = 0` would
-# take the line away too and save a little more than it is worth.
+# The test profile is the dev profile, on purpose. `debug = 1` stood here from
+# 10fa2df1, reasoned from "194 test binaries link in a suite run and full
+# debuginfo is most of what that compile spends". Measured again on 12 December
+# 2026 on 5c582d66: 47 test binaries link, not 194 - the root package's tests
+# left the tree (6bf224d) and the fifty-one harness binaries became one gate -
+# and what `debug = 1` bought with them was 7 s on a cold test build (52 s
+# against 59 s) and 174 MB of binaries (534.6 MB against 708.4 MB). What it cost
+# was a second compile of the whole tree, because a test unit and a dev unit at
+# different debug levels are different artifacts: `cargo test --no-run` after
+# `cargo build --all-targets` rebuilt 29 crates in 54 s, and `cargo build -p
+# sigha-cli` after a test build rebuilt 31 s of them. At equal levels both are
+# 0 s, and build-then-test goes from 107 s to 83 s. Nothing in this tree
+# attaches a debugger to a test binary - `gdb` and `lldb` appear in no file - so
+# the frames `debug = 1` dropped were frames nobody read. Line tables, which is
+# what a backtrace needs, are in both.
 [profile.test]
-debug = 1
+debug = 2
 
 [profile.release]
 opt-level = 2
