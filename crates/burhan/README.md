@@ -105,6 +105,11 @@ both ends and stops where the two meet, which is the same chain at half the widt
   an equation or input outside the supported fragment is `Unsupported`. None of
   these results is a kernel proof. The RGBA example checks all 66,049 dimension
   pairs from `0..=256` against the in-tree implementation.
+- `src/fraction.rs` is a library of nonnegative fractions with equality by
+  cross multiplication. A denominator is always a successor. Addition and
+  multiplication preserve equality of values even if either representative
+  changes. This is not a general quotient type; signed fractions and subtraction
+  are outside this module.
 - src/artifact.rs  checks the [v1 proof format](docs/burhan-artifact.md) by replaying
   each step through the kernel. `Proof::artifact` renders the recorded auto derivation
   without rerunning search. Replay reports header declarations separately from the

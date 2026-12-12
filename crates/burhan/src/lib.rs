@@ -39,5 +39,6 @@ pub mod z;
 pub mod zorder;
 pub mod source;
 pub mod environment;
+pub mod fraction;
 
 pub use kernel::{Error, Expr, Prop, Thm};
