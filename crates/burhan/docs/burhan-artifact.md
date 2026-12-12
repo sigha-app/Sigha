@@ -6,10 +6,9 @@ dependency order. The checker replays every line through the kernel's own rule
 function and compares the conclusion the kernel produced with the one the file
 claims. Nothing in this format decides whether a step is allowed; the kernel does.
 
-**This format is frozen.** It changes once, deliberately, by writing
-`burhan-artifact 2` and a reason in this file (see "Changing the format"). A file
-whose first line is `burhan-artifact 1` is read by this grammar and by no other,
-and a checker that does not know a version refuses it instead of guessing.
+**The first exported artifact freezes v1.** Before then, every change and its
+reason go under "Changing the format". A checker that does not know a version
+refuses it instead of guessing.
 
 ## Lines
 
@@ -85,8 +84,8 @@ step<TAB>id<TAB>rule<TAB>args<TAB>premises<TAB>conclusion
   with itself.
 - `args` are the rule's arguments, separated by `;`, each an S-expression; empty
   when the rule takes none.
-- `premises` are the ids of earlier steps, separated by `,`; empty when the rule
-  takes none.
+- `premises` are the ordered ids of earlier steps, separated by `,`; empty when
+  the rule takes none. An id may appear in more than one premise position.
 - `conclusion` is what the step claims. It is a claim and not an input: the
   kernel produces the real one and the two have to be the same.
 
@@ -131,17 +130,16 @@ and a checker that refuses everything both fail:
 4. the wrong number of arguments or premises for the rule;
 5. a conclusion the kernel did not produce;
 6. a premise that names no earlier step (missing, forward, or the step itself);
-7. the same premise twice;
-8. a step nothing uses;
-9. a theorem whose statement is not the conclusion it names;
-10. an assumption a step uses but the header does not declare, and a declared
+7. a step nothing uses;
+8. a theorem whose statement is not the conclusion it names;
+9. an assumption a step uses but the header does not declare, and a declared
     assumption no step uses;
-11. an environment line missing, repeated, after content, or carrying a count
+10. an environment line missing, repeated, after content, or carrying a count
     that disagrees with the declarations.
 
 ## Not in this format, and why
 
-Decided when the format was frozen, so that none of these arrives later as a
+Decided before the first export so that none of these arrives later as a
 surprise:
 
 - **no theorem name.** The `theorem` line carries the statement. A name is
@@ -184,11 +182,14 @@ shape as the independence limit above.
 
 ## Changing the format
 
-A change to any line above is `burhan-artifact 2`. It needs a written reason in
-this file, in a section that says what the old version could not express and why
-that gap is worth breaking compatibility for. The checker refuses a version it
-does not know, in both directions: a v1-only checker refuses a v2 file and a
-v2-aware checker still reads v1 by its own grammar. `tests` hold the spec and the
-parser together: the section list in this file and the parser's own list of
-sections are compared as sets, so a section the parser reads and this file does
-not mention fails, and so does the reverse.
+Before the first export, changes to v1 are recorded here with their reasons.
+After that export, a change to the format needs `burhan-artifact 2` and a reason
+that explains why the difference is worth a new version. A v1-only checker
+refuses v2, and a v2-aware checker reads v1 under the v1 grammar.
+
+- Before first export: allow an earlier step id in more than one premise
+  position. `trans(s1, s1)` is valid when `s1` is reflexive, and congruence can
+  likewise use the same proof on both sides. The old refusal rejected these
+  proofs and forced emitters to duplicate steps. Order and arity still matter.
+
+Tests compare the spec and parser section lists in both directions.
