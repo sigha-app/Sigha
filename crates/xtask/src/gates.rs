@@ -361,11 +361,18 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// And it now takes an edge row out of the silent set too, on the same reading: a
 /// function whose value cannot be a function of its arguments is a function somebody
 /// has said something about, and `gates/trust/edges.tsv` is where they said it. On
-/// this tree 65 rows name 68 surface functions, none of them already covered by a
-/// contract row, so the count fell from 4606 to 4538 with no new claim written. The
+/// this tree 64 rows name 64 surface functions, none of them already covered by a
+/// contract row, so the count fell from 4606 to 4542 with no new claim written. The
 /// summary prints the edge count apart from the contract count for the same reason it
 /// prints the three classes apart.
-pub(crate) const CLAIM_PIN: usize = 4538;
+///
+/// It was 4538 for one draft of that change, and the draft was wrong: the row
+/// `src/pdf_text.rs::pages` was matched with a bare suffix, so it covered the root
+/// crate's file and `crates/sigha-formats/src/pdf_text.rs` both. `cargo xtask trust`
+/// counted 68 sites where `claims` counted 69, and the difference was one row whose key
+/// was a suffix rather than a path. The matcher is a path boundary now and the number
+/// is 4542.
+pub(crate) const CLAIM_PIN: usize = 4542;
 
 /// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
 /// together with the packages that stream reported compiling. The second list is
