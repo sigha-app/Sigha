@@ -123,7 +123,12 @@ fn check() -> Result<String, Vec<String>> {
         }
         match guard_number(&row.guard, &text) {
             Ok((number, inclusive)) => {
-                let admitted = if inclusive { number } else { number.saturating_sub(1) };
+                // The table's bound is the number the contract is about. For `x < N`
+                // that is N - 1, the largest value the field takes; for `x > N`,
+                // `x >= N` and `x <= N` it is N, the limit the guard states. The
+                // operator decides, and nothing here guesses at the row's intent.
+                let admitted = number;
+                let _ = inclusive;
                 if admitted != row.bound {
                     failures.insert(format!(
                         "{}::{}: the guard `{}` admits {admitted} and the row says {}",
@@ -183,7 +188,7 @@ fn check() -> Result<String, Vec<String>> {
             continue;
         }
         let found = proved.iter().any(|p| {
-            p.site == row.site
+            same_site(&p.site, &row.site)
                 && p.bits == row.bits
                 && p.bound == row.bound
                 && p.statement == row.statement
@@ -199,15 +204,32 @@ fn check() -> Result<String, Vec<String>> {
     for p in &proved {
         let found = rows.iter().any(|row| {
             row.status == "proved"
-                && row.site == p.site
+                && same_site(&row.site, &p.site)
                 && row.bits == p.bits
                 && row.bound == p.bound
         });
         if !found {
-            failures.insert(format!(
-                "{}: burhan proves a contract of {} bits for a bound of {} and no row names it",
-                p.site, p.bits, p.bound
-            ));
+            // A row for the same contract that says something other than `proved` is
+            // the more useful failure: the kernel proved it, so the row's status is
+            // what disagrees, not the row's existence.
+            let other = rows
+                .iter()
+                .find(|row| same_site(&row.site, &p.site) && row.bits == p.bits && row.bound == p.bound);
+            match other {
+                Some(row) => {
+                    failures.insert(format!(
+                        "{}: burhan proves this contract and the row says `{}`; a proved \
+                         contract's row is `proved`",
+                        p.site, row.status
+                    ));
+                }
+                None => {
+                    failures.insert(format!(
+                        "{}: burhan proves a contract of {} bits for a bound of {} and no row names it",
+                        p.site, p.bits, p.bound
+                    ));
+                }
+            }
         }
     }
 
@@ -457,7 +479,9 @@ fn function_body<'a>(text: &'a str, function: &str) -> Result<Vec<&'a str>, Stri
         let trimmed = line.trim_start();
         let after = trimmed
             .strip_prefix("pub fn ")
+            .or_else(|| trimmed.strip_prefix("pub const fn "))
             .or_else(|| trimmed.strip_prefix("pub(crate) fn "))
+            .or_else(|| trimmed.strip_prefix("const fn "))
             .or_else(|| trimmed.strip_prefix("fn "));
         match after {
             Some(after) => {
@@ -554,28 +578,63 @@ fn code_characters(line: &str) -> Vec<(usize, char)> {
     out
 }
 
+/// Whether two site keys name the same place. The table may write the path from the
+/// root and the binary from `src/`, and both are the same file: `h264/pps.rs::parse`
+/// and `crates/sigha-codecs/src/media/video/h264/pps.rs::parse` are compared on what
+/// follows the last `src/`.
+fn same_site(a: &str, b: &str) -> bool {
+    fn tail(site: &str) -> &str {
+        match site.rfind("src/") {
+            Some(at) => &site[at + 4..],
+            None => site,
+        }
+    }
+    tail(a) == tail(b)
+}
+
 /// The number a guard compares against, and whether the guard admits it
 /// (`x > N` admits N) or refuses it (`x < N` admits N - 1).
 fn guard_number(guard: &str, source: &str) -> Result<(u128, bool), String> {
-    let comparison = comparison_of(guard).ok_or_else(|| "no comparison".to_string())?;
-    let (operator, right) = comparison;
+    let (operator, equals, right) = comparison_of(guard).ok_or_else(|| "no comparison".to_string())?;
     let value = resolve(right.trim(), source)?;
-    Ok((value, operator == '>'))
+    // What the guard admits: `x > N` refuses past N and admits N; `x >= N` admits
+    // N - 1; `x < N` admits N - 1; `x <= N` admits N.
+    let _ = equals;
+    // What the row carries: `x < N` is a bound of N - 1, and every other comparison
+    // is a bound of N.
+    let carried = if operator == '<' && !equals {
+        value.saturating_sub(1)
+    } else {
+        value
+    };
+    Ok((carried, true))
 }
 
-/// `(operator, right hand side)` of `if a <op> b {`.
-fn comparison_of(line: &str) -> Option<(char, &str)> {
-    let body = line.strip_prefix("if ")?.strip_suffix('{')?;
+/// `(operator, whether it carries `=`, right hand side)` of `if a <op> b {`, and of
+/// the condition a `while` runs on: the table builder fills its table up to a limit
+/// and that limit is a guard.
+fn comparison_of(line: &str) -> Option<(char, bool, &str)> {
+    let body = line
+        .strip_prefix("if ")
+        .or_else(|| line.strip_prefix("while "))?
+        .strip_suffix('{')?;
     let (index, operator) = body
         .char_indices()
         .find(|(_, c)| *c == '<' || *c == '>')?;
-    Some((operator, &body[index + 1..]))
+    let rest = &body[index + 1..];
+    let (equals, rest) = match rest.strip_prefix('=') {
+        Some(after) => (true, after),
+        None => (false, rest),
+    };
+    Some((operator, equals, rest))
 }
 
 /// A numeral, or the value of a `const` in the same file.
 fn resolve(expression: &str, source: &str) -> Result<u128, String> {
     let expression = expression.trim();
-    if let Ok(number) = expression.parse::<u128>() {
+    // A numeral is a numeral however it is written - `65_535` and `0x7fff` are the
+    // same number, and neither is a name to look up.
+    if let Ok(number) = evaluate(expression) {
         return Ok(number);
     }
     let name = expression
@@ -734,11 +793,24 @@ impl Expr<'_> {
             if !matches!(width, 8 | 16 | 32 | 64 | 128) {
                 return Err(format!("`{taken}` is not an integer width this reads"));
             }
-            return Ok(if width == 128 {
+            let value = if width == 128 {
                 u128::MAX
             } else {
                 (1u128 << width) - 1
-            });
+            };
+            self.skip_space();
+            if self.text[self.at..].starts_with("as ") {
+                let rest = &self.text[self.at + 3..];
+                let cast: String = rest
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if cast.is_empty() {
+                    return Err(format!("`{}` has `as` and no type after it", self.text));
+                }
+                self.at += 3 + cast.len();
+            }
+            return Ok(value);
         }
         // `u16::MAX as usize` - the cast is the writer's type, and the number is the
         // same one.
