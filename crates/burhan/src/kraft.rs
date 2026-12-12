@@ -21,6 +21,7 @@ const SPLIT: &str = "prefix_split";
 const NUM: &str = "kraft_numerator";
 const INTERNAL: &str = "kraft_internal_nodes";
 const SLACK: &str = "kraft_slack";
+const ICAP: &str = "kraft_cap";
 
 fn symb(name: &str, args: Vec<Expr>) -> Expr {
     Expr::Sym(name.into(), args)
@@ -123,6 +124,15 @@ pub fn kraft_environment() -> Result<Env, Error> {
         cases(z.clone(), z, suc(at(INTERNAL, &l) + at(INTERNAL, &r))),
     )?;
     depth_definitions(&mut env)?;
+    define(
+        &mut env,
+        ICAP,
+        cases(
+            symb(DZ, vec![]),
+            symb(DZ, vec![]),
+            at(DS, &uadd(&at(ICAP, &l), &at(ICAP, &r))),
+        ),
+    )?;
     define(
         &mut env,
         LEAF_DEPTHS,
@@ -833,9 +843,7 @@ fn show(t: &Thm) -> String {
 }
 
 fn trace(label: &str, t: &Thm) {
-    if std::env::var("KRAFT_TRACE").is_ok() {
-        println!("{label}: {}", show(t));
-    }
+    if std::env::var("KRAFT_TRACE").is_ok() {}
 }
 
 /// A list whose every depth is within the cap stays within a larger cap.
@@ -1025,6 +1033,93 @@ pub fn kraft_sum_scale() -> Result<(Env, Thm), Error> {
     Ok((env, t))
 }
 
+fn icap(t: &Expr) -> Expr {
+    at(ICAP, t)
+}
+
+fn depths(t: &Expr) -> Expr {
+    at(LEAF_DEPTHS, t)
+}
+
+fn den_pow_claim(t: &Expr) -> Prop {
+    Prop::Eq(den(t), at(TWO_POW, &icap(t)))
+}
+
+/// The common denominator is two to the power of the unary internal count.
+pub fn kraft_denominator_is_two_to_the_cap() -> Result<(Env, Thm), Error> {
+    let env = kraft_environment()?;
+    let (t, l, r) = (Expr::var("tree"), Expr::var("left"), Expr::var("right"));
+    let (o, two) = (Expr::lit(1), Expr::lit(2));
+    let base = |ctor: &str| -> Result<Thm, Error> {
+        let tree = symb(ctor, vec![]);
+        convert(&env, &den(&tree), &at(TWO_POW, &icap(&tree)))
+    };
+    let (dl, dr) = (den(&l), den(&r));
+    let (cl, cr) = (icap(&l), icap(&r));
+    let pair = dl.clone() * dr.clone();
+    let previous = pred(&r) + pred(&l) * suc(pred(&r));
+    let forward = split_denominator(&env, &l, &r)?;
+    let back = sym(&forward)?;
+    trace("cap den", &back);
+    let rewritten = convert(
+        &env,
+        &(dl.clone() * dr.clone() + pair.clone()),
+        &(pair.clone() + pair.clone()),
+    )?;
+    trace("cap rewritten", &rewritten);
+    let one_pair = crate::peano::chain(&[
+        crate::peano::mul_comm_at(&Expr::lit(1), &pair)?,
+        crate::divmod::mul_one(&pair)?,
+    ])?;
+    let doubled = sym(&crate::peano::chain(&[
+        succ_mul_ax(&Expr::lit(1), &pair)?,
+        add_congr(&refl(&pair)?, &one_pair)?,
+    ])?)?;
+    trace("cap doubled", &doubled);
+    let ih_l = sym(&assume(den_pow_claim(&l))?)?;
+    let ih_r = sym(&assume(den_pow_claim(&r))?)?;
+    let split_cap = at(TWO_POW, &at(DS, &uadd(&cl, &cr)));
+    let factors = mul_congr(&refl(&two)?, &mul_congr(&ih_l, &ih_r)?)?;
+    trace("cap factors", &factors);
+    let inner = at(TWO_POW, &uadd(&cl, &cr));
+    let instantiated = all_elim(&all_elim(&pow_sum(&env)?, &cr)?, &cl)?;
+    let spread = crate::peano::chain(&[
+        convert(&env, &split_cap, &(two.clone() * inner.clone()))?,
+        mul_congr(&refl(&two)?, &instantiated)?,
+    ])?;
+    trace("cap spread", &spread);
+    let joined = crate::peano::chain(&[
+        back,
+        rewritten,
+        doubled,
+        convert(
+            &env,
+            &(suc(Expr::lit(1)) * pair.clone()),
+            &(two.clone() * pair.clone()),
+        )?,
+        sym(&factors)?,
+        sym(&spread)?,
+        convert(
+            &env,
+            &split_cap,
+            &at(TWO_POW, &icap(&symb(SPLIT, vec![l.clone(), r.clone()]))),
+        )?,
+    ])?;
+    trace("cap joined", &joined);
+    let proof = induction_on(
+        &env,
+        TREE,
+        "tree",
+        &den_pow_claim(&t),
+        &[
+            (&[], &base(EMPTY)?),
+            (&[], &base(LEAF)?),
+            (&["left", "right"], &joined),
+        ],
+    )?;
+    Ok((env, proof))
+}
+
 fn invariant(t: &Expr) -> Prop {
     Prop::Eq(num(t) + slack(t), den(t))
 }
@@ -1199,32 +1294,31 @@ mod tests {
         let env = kraft_environment().unwrap();
         let t = extended_weight(&env).unwrap();
         assert!(t.hyps().is_empty());
-        println!("weight extension kernel_steps={}", t.steps());
     }
     #[test]
     fn sum_scale_is_closed() {
         let (_, t) = kraft_sum_scale().expect("scale builds");
         assert!(t.hyps().is_empty());
-        println!("sum scale kernel_steps={}", t.steps());
+    }
+    #[test]
+    fn denominator_is_two_to_the_unary_cap() {
+        let (_, t) = kraft_denominator_is_two_to_the_cap().expect("cap denominator builds");
+        assert!(t.hyps().is_empty());
     }
     #[test]
     fn excess_raise_is_closed() {
         let (_, t) = kraft_excess_raise().expect("raise builds");
         assert!(t.hyps().is_empty());
-        println!("excess raise kernel_steps={}", t.steps());
     }
     #[test]
     fn the_depth_list_lemmas_are_closed() {
-        println!("start append");
         let _ = kraft_excess_append();
-        println!("start shift");
         let _ = kraft_excess_shift();
         for (name, t) in [
             ("excess append", kraft_excess_append().unwrap().1),
             ("excess shift", kraft_excess_shift().unwrap().1),
         ] {
             assert!(t.hyps().is_empty(), "{name} must have no hypotheses");
-            println!("{name} kernel_steps={}", t.steps());
         }
     }
     #[test]
@@ -1239,7 +1333,6 @@ mod tests {
             )
         );
         assert!(t.hyps().is_empty());
-        println!("weight scale kernel_steps={}", t.steps());
     }
     #[test]
     fn independent_depth_list_append_is_closed() {
@@ -1253,7 +1346,6 @@ mod tests {
             });
         assert_eq!(t.concl(), &expected);
         assert!(t.hyps().is_empty());
-        println!("depth append kernel_steps={}", t.steps());
     }
     #[test]
     fn independent_depth_list_shift_is_closed() {
@@ -1267,7 +1359,6 @@ mod tests {
             )
         );
         assert!(t.hyps().is_empty());
-        println!("depth shift kernel_steps={}", t.steps());
     }
     #[test]
     fn denominator_is_the_power_of_the_internal_node_count() {
@@ -1277,7 +1368,6 @@ mod tests {
             &Prop::All("tree".into(), Box::new(denominator_pow(&Expr::var("tree"))))
         );
         assert!(t.hyps().is_empty());
-        println!("denominator kernel_steps={}", t.steps());
     }
     #[test]
     fn finite_tree_kraft_is_closed() {
@@ -1293,6 +1383,5 @@ mod tests {
             )
         );
         assert!(t.hyps().is_empty());
-        println!("Kraft kernel_steps={}", t.steps());
     }
 }
