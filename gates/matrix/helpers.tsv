@@ -1,5 +1,6 @@
 # The fingerprint of every function a proof is built out of that no cell names.
 #
+assume	artifact.rs	8cf18d389d0b83f5
 rule_named	artifact.rs	18c7359534202996
 apply	artifact.rs	5c7fe21065a20368
 apply_with	artifact.rs	6003622648dd10a9
@@ -296,7 +297,7 @@ library	prove.rs	9cf6ccf5b0db14dd
 artifact	prove.rs	cbc256ab9883694e
 prove	prove.rs	f8b42eaf8c1494dd
 prove_with	prove.rs	59f2ee18ab338f40
-pi_statement	prove.rs	91c09d5105a93389
+pi_statement	prove.rs	1a52583f4df8261a
 as_pi	prove.rs	5a4f7f9b63538ca9
 prove_by_induction	prove.rs	6a7ed4c6ad855b63
 prove_goal	prove.rs	287ed14a06b1b30a
@@ -308,6 +309,7 @@ z_is_at_most_itself_over_z	quant.rs	48d1bba8860af531
 applying_a_function_to_a_bound_variable	quant.rs	849262b3dc61a6c7
 an_equation_about_an_application	quant.rs	f1dd13589de0f037
 an_integer_equality_over_z	quant.rs	61f7c165bf9c146e
+z_is_at_most_itself_over_z_artifact	quant.rs	f94d7bf22c927254
 encode	source.rs	b6bac541957c9b95
 parse	source.rs	3ee2843e1bc4b914
 ceil_by_eight_exists	tiff.rs	76d83c730e6e25c8
