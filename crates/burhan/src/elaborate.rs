@@ -32,7 +32,7 @@
 //! `f(a) = body[x := a]` an equation with `f` on the right, which the kernel
 //! cannot unfold and re-check, so `defs::Defs::insert` refuses it.
 
-use crate::data::{self, Env};
+use crate::data::{self, Case, Env, Fn};
 use crate::defs::{Def, Defs, PropDef};
 use crate::kernel::{Expr, Prop};
 use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Proof, Term};
@@ -99,35 +99,63 @@ pub fn expr(term: &Term) -> Result<Expr, String> {
 /// a name with no application is a variable, unless it is a constructor with no
 /// arguments, which is a symbol and not a variable.
 pub fn expr_in(term: &Term, env: &Env) -> Result<Expr, String> {
+    expr_with(term, env, None)
+}
+
+/// The same, with the name of the function being defined. A call to it lowers to
+/// `Expr::Sym`, the shape `data::Env` reads a function by, and the recursion
+/// check is the environment's: it refuses a call that does not descend into a
+/// constructor's recursive argument.
+pub fn expr_with(term: &Term, env: &Env, self_name: Option<&str>) -> Result<Expr, String> {
     match term {
         Term::NatLit(value) => Ok(Expr::Lit(*value)),
-        Term::Ident(name) if env.is_ctor(name) => Ok(Expr::Sym(name.clone(), Vec::new())),
+        Term::Ident(name)
+            if env.is_ctor(name) || env.function(name).is_some() || Some(name.as_str()) == self_name =>
+        {
+            Ok(Expr::Sym(name.clone(), Vec::new()))
+        }
         Term::Ident(name) => Ok(Expr::var(name)),
-        Term::Add(left, right) => Ok(expr_in(left, env)? + expr_in(right, env)?),
-        Term::Mul(left, right) => Ok(expr_in(left, env)? * expr_in(right, env)?),
-        Term::Succ(inner) => Ok(Expr::Succ(Box::new(expr_in(inner, env)?))),
+        Term::Add(left, right) => Ok(expr_with(left, env, self_name)? + expr_with(right, env, self_name)?),
+        Term::Mul(left, right) => Ok(expr_with(left, env, self_name)? * expr_with(right, env, self_name)?),
+        Term::Succ(inner) => Ok(Expr::Succ(Box::new(expr_with(inner, env, self_name)?))),
         Term::App(head, args) => match head.as_ref() {
-            Term::Ident(name) if env.is_ctor(name) => {
+            Term::Ident(name) if Some(name.as_str()) == self_name => Ok(Expr::Sym(
+                name.clone(),
+                args.iter()
+                    .map(|a| expr_with(a, env, self_name))
+                    .collect::<Result<Vec<Expr>, String>>()?,
+            )),
+            Term::Ident(name) if env.is_ctor(name) || env.function(name).is_some() => {
                 let arguments = args
                     .iter()
-                    .map(|a| expr_in(a, env))
+                    .map(|a| expr_with(a, env, self_name))
                     .collect::<Result<Vec<Expr>, String>>()?;
-                match env.ctor_arity(name) {
-                    Some(arity) if arity == arguments.len() => {}
-                    Some(arity) => {
+                if let Some(function) = env.function(name) {
+                    if function.arity() != arguments.len() {
                         return Err(format!(
-                            "`{name}` is a constructor of {arity} argument(s), given {}",
+                            "`{name}` takes {} argument(s), given {}",
+                            function.arity(),
                             arguments.len()
-                        ))
+                        ));
                     }
-                    None => return Err(format!("`{name}` is not a constructor")),
+                } else {
+                    match env.ctor_arity(name) {
+                        Some(arity) if arity == arguments.len() => {}
+                        Some(arity) => {
+                            return Err(format!(
+                                "`{name}` is a constructor of {arity} argument(s), given {}",
+                                arguments.len()
+                            ))
+                        }
+                        None => return Err(format!("`{name}` is not a constructor")),
+                    }
                 }
                 Ok(Expr::Sym(name.clone(), arguments))
             }
             Term::Ident(name) => Ok(Expr::App(
                 name.clone(),
                 args.iter()
-                    .map(|a| expr_in(a, env))
+                    .map(|a| expr_with(a, env, self_name))
                     .collect::<Result<Vec<Expr>, String>>()?,
             )),
             other => Err(format!(
@@ -136,6 +164,10 @@ pub fn expr_in(term: &Term, env: &Env) -> Result<Expr, String> {
                 show_term(other)
             )),
         },
+        Term::Match(_, _) => Err(
+            "a `match` is a definition body over a declared type, not a natural-number term"
+                .to_string(),
+        ),
         other => Err(format!("`{}` is not a natural-number term", show_term(other))),
     }
 }
@@ -244,6 +276,10 @@ pub fn statement_in(
 pub enum Elaborated {
     Term(Def),
     Prop(PropDef),
+    /// A function defined by structural recursion on a declared inductive: it
+    /// is a row of `data::Env`, not of the notation tables, because the kernel
+    /// already has the rules that read one (`convert` and `induction_on`).
+    Function(String),
 }
 
 /// A `def` declaration, elaborated to the row the notation table holds.
@@ -254,7 +290,8 @@ pub enum Elaborated {
 /// it mentions itself, and whether the names form a cycle are `Defs::insert`'s,
 /// because they are facts about the whole table and not about one row.
 pub fn definition(declaration: &Declaration) -> Result<Elaborated, Diagnostic> {
-    definition_in(declaration, &Env::new(), &Defs::default())
+    let mut env = Env::new();
+    definition_in(declaration, &mut env, &Defs::default())
 }
 
 /// The same, in the environment a file's `inductive` declarations built.
@@ -265,7 +302,7 @@ pub fn definition(declaration: &Declaration) -> Result<Elaborated, Diagnostic> {
 /// type, which is what the kernel's `Expr::Sym` carries.
 pub fn definition_in(
     declaration: &Declaration,
-    env: &Env,
+    env: &mut Env,
     defs: &Defs,
 ) -> Result<Elaborated, Diagnostic> {
     let at = |message: String| Diagnostic { span: declaration.span, message };
@@ -320,6 +357,88 @@ pub fn definition_in(
         return Err(at(
             "the body is a proposition and the declared type is `Nat`".to_string(),
         ));
+    }
+    if let Term::Match(scrutinee, cases) = body_term {
+        // A `match` is a function over a declared inductive. The cases name the
+        // constructors, and the constructors name the type, so the type is read
+        // off the arms rather than off the declared result type: what the arms
+        // eliminate and what the definition returns are different questions.
+        let Term::Ident(subject) = scrutinee.as_ref() else {
+            return Err(at(
+                "a `match` subject is one of the definition's parameters, written by name"
+                    .to_string(),
+            ));
+        };
+        if !params.contains(subject) {
+            return Err(at(format!(
+                "`{subject}` is not a parameter of `{name}`, so the recursion does not descend \
+                 into anything it was given"
+            )));
+        }
+        let named: Vec<&str> = cases.iter().map(|case| case.ctor.as_str()).collect();
+        let candidates: Vec<&data::Signature> = env
+            .signatures()
+            .iter()
+            .filter(|sig| {
+                sig.ctors.first().map(|c| c.name.as_str()) == named.first().copied()
+                    && named.iter().all(|name| sig.ctor(name).is_some())
+            })
+            .collect();
+        let signature = match candidates.as_slice() {
+            [signature] => (*signature).clone(),
+            [] => {
+                return Err(at(format!(
+                    "the cases of `{name}` ({}) are not the constructors of any type the file \
+                     declares, so there is no `match` to check",
+                    named.join(", ")
+                )))
+            }
+            _ => {
+                return Err(at(format!(
+                    "the cases of `{name}` fit {} declared types, so the type being eliminated \
+                     is ambiguous",
+                    candidates.len()
+                )))
+            }
+        };
+        // The subject's declared type is the type being eliminated. Without it the
+        // arms could belong to one type and the value to another, and the kernel
+        // would be checking a function it was never given.
+        let declared_type = declaration
+            .binders
+            .iter()
+            .find(|binder| binder.names.iter().any(|name| name == subject))
+            .and_then(|binder| binder.type_name.clone());
+        match declared_type {
+            Some(ty) if ty == signature.name => {}
+            Some(ty) => {
+                return Err(at(format!(
+                    "`{subject}` is declared `{ty}` and the cases are the constructors of `{}`, \
+                     so the `match` eliminates a value of the wrong type",
+                    signature.name
+                )))
+            }
+            None => {
+                return Err(at(format!(
+                    "`{subject}` has no declared type here, and a `match` eliminates a value of a \
+                     named type"
+                )))
+            }
+        }
+        let carried: Vec<String> = params.iter().filter(|p| *p != subject).cloned().collect();
+        let mut lowered = Vec::new();
+        for case in cases {
+            let body = expr_with(&case.body, env, Some(&name)).map_err(at)?;
+            lowered.push(Case { ctor: case.ctor.clone(), binders: case.binders.clone(), body });
+        }
+        let function = Fn {
+            name: name.clone(),
+            params: carried,
+            ind: signature.name.clone(),
+            cases: lowered,
+        };
+        env.define(function).map_err(at)?;
+        return Ok(Elaborated::Function(name));
     }
     if declared.as_deref() == Some("Prop") {
         if sort_of(body_term) != Sort::Prop {
@@ -378,6 +497,17 @@ pub fn show_term(term: &Term) -> String {
             show_term(c),
             show_term(d)
         ),
+        Term::Match(scrutinee, cases) => {
+            let mut out = format!("match {} with", show_term(scrutinee));
+            for case in cases {
+                out.push_str(&format!(" | {}", case.ctor));
+                if !case.binders.is_empty() {
+                    out.push_str(&format!("({})", case.binders.join(", ")));
+                }
+                out.push_str(&format!(" => {}", show_term(&case.body)));
+            }
+            out
+        }
         Term::App(head, args) => format!(
             "{}({})",
             show_term(head),
@@ -477,6 +607,7 @@ mod tests {
         defs.insert(match definition(&one("def double (n : Nat) : Nat := n + n")).expect("elaborates") {
             Elaborated::Term(def) => def,
             Elaborated::Prop(_) => panic!("a Nat-valued definition is a term"),
+            Elaborated::Function(_) => panic!("a Nat-valued definition is a term"),
         })
             .expect("the row is valid");
 
@@ -556,13 +687,13 @@ mod tests {
         let env = environment(&module).expect("the type declares");
         let declarations = module.declarations;
 
-        let Elaborated::Term(zero) = definition_in(&declarations[1], &env, &Defs::default()).expect("a nullary definition elaborates") else {
+        let Elaborated::Term(zero) = definition_in(&declarations[1], &mut Env::new(), &Defs::default()).expect("a nullary definition elaborates") else {
             panic!("a Bit-valued definition is a term")
         };
         assert_eq!(zero.params.len(), 0, "a definition with no parameter is a term");
         assert_eq!(zero.body, Expr::Sym("zero".into(), Vec::new()));
 
-        let Elaborated::Term(copy) = definition_in(&declarations[2], &env, &Defs::default()).expect("a parameter of a declared type") else {
+        let Elaborated::Term(copy) = definition_in(&declarations[2], &mut Env::new(), &Defs::default()).expect("a parameter of a declared type") else {
             panic!("a Bit-valued definition is a term")
         };
         assert_eq!(copy.body, Expr::var("b"));
@@ -576,7 +707,7 @@ mod tests {
         )
         .expect("source parses");
         let env = environment(&module).expect("the type declares");
-        let error = definition_in(&module.declarations[1], &env, &Defs::default()).expect_err("arity is wrong");
+        let error = definition_in(&module.declarations[1], &mut Env::new(), &Defs::default()).expect_err("arity is wrong");
 
         assert!(error.message.contains("constructor of 2 argument(s)"), "{}", error.message);
     }
@@ -589,7 +720,7 @@ mod tests {
         )
         .expect("source parses");
         let env = environment(&module).expect("the type declares");
-        let error = definition_in(&module.declarations[1], &env, &Defs::default()).expect_err("1 is not a Bit");
+        let error = definition_in(&module.declarations[1], &mut Env::new(), &Defs::default()).expect_err("1 is not a Bit");
 
         assert!(error.message.contains("not a term of `Bit`"), "{}", error.message);
     }
