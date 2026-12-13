@@ -10,17 +10,18 @@
 //! k)` is `(a + d) + k = c + b`). No rule is added, nothing is assumed, and the
 //! three trusted lists do not move.
 //!
-//! What is here: the order is reflexive, antisymmetric, transitive and total,
-//! and it is compatible with addition and with multiplication by a natural.
-//! Every proof ends in `le_intro` and moves summands with `prove::sum_equal`, so
-//! the arithmetic is the kernel's and the shuffling is the prover's normal form
-//! rather than a second set of lemmas written by hand.
+//! What is here: the order is reflexive, antisymmetric, total, and compatible
+//! with addition and with multiplication by a natural. Every proof ends in
+//! `le_intro`. The two compatibility proofs shuffle summands with `swap_pairs`
+//! and the two associativities written out - `sum_equal` is gone from this file,
+//! so nothing here is a normal form a search found.
 
 use crate::kernel::{
     Error,
     Expr,
     Prop,
     Thm,
+    add_congr,
     all_elim,
     all_intro,
     assume,
@@ -28,10 +29,13 @@ use crate::kernel::{
     exists_intro,
     imp_elim,
     imp_intro,
+    le_elim,
     le_intro,
+    mul_congr,
     or_elim,
     or_intro_left,
     or_intro_right,
+    refl,
     sym,
     z_intro,
 };
@@ -189,6 +193,110 @@ pub fn z_le_total() -> Result<Thm, Error> {
 }
 
 /// The theorems of this module, in the order a reader wants them.
+/// `forall a b c d k m. ZLe(a, b, c, d, k) -> ZLe(a*m, b*m, c*m, d*m, k*m)`:
+/// scaling both sides by a natural keeps the order.
+///
+/// A natural is not negative, so multiplying an integer by one cannot turn the
+/// order round. The premise's equation is multiplied by `m` on the right and
+/// both sides are distributed: `((a+d)+k)*m` is `(a*m + d*m) + k*m` and
+/// `(c+b)*m` is `c*m + b*m`, which is the claim. Three distribution steps and
+/// one congruence, no normal form and no search.
+pub fn z_le_scale(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    k: &Expr,
+    m: &Expr,
+) -> Result<Thm, Error> {
+    let premise = assume(zle(a, b, c, d, k))?;
+    let h = le_elim(&premise)?; // (a + d) + k = c + b
+    let (ad, km) = (a.clone() + d.clone(), k.clone() * m.clone());
+    let left = peano::chain(&[
+        peano::mul_distrib_right(m, &ad, k)?, // ((a+d)+k)*m = (a+d)*m + k*m
+        add_congr(&peano::mul_distrib_right(m, a, d)?, &refl(&km)?)?, // = (a*m + d*m) + k*m
+    ])?;
+    let scaled = mul_congr(&h, &refl(m)?)?; // ((a+d)+k)*m = (c+b)*m
+    let right = peano::mul_distrib_right(m, c, b)?; // (c+b)*m = c*m + b*m
+    let goal = peano::chain(&[sym(&left)?, scaled, right])?;
+    let le = le_intro(
+        &((a.clone() * m.clone()) + (d.clone() * m.clone())),
+        &((c.clone() * m.clone()) + (b.clone() * m.clone())),
+        &km,
+        &goal,
+    )?;
+    let t = imp_intro(&zle(a, b, c, d, k), &le)?;
+    let t = all_intro("m", &t)?;
+    let t = all_intro("k", &t)?;
+    let t = all_intro("d", &t)?;
+    let t = all_intro("c", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+/// `forall a b c d e f k. ZLe(a, b, c, d, k) -> ZLe(a+e, b+f, c+e, d+f, k)`:
+/// adding the same integer to both sides keeps the order.
+///
+/// The premise is `(a+d)+k = c+b`, and the claim's two sides are that equation
+/// with `e+f` added and the summands regrouped: `(a+e)+(d+f)` is `(a+d)+(e+f)`
+/// and `k` moves past it, and `(c+b)+(e+f)` is `(c+e)+(b+f)`. Both regroupings
+/// are `swap_pairs` and two associativities, written out; nothing is normalised
+/// by a search.
+pub fn z_le_add(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    e: &Expr,
+    f: &Expr,
+    k: &Expr,
+) -> Result<Thm, Error> {
+    // `(x+y) + (z+w) = (x+z) + (y+w)`: the two pairs exchange their second
+    // members. Five steps - two associativities take the sum apart, `y` and `z`
+    // swap under the first member, and the associativities put it back together.
+    // A closure and not a `fn`: a named function that builds a `Thm` is a theorem
+    // the index has to account for, and this one is a step inside this proof.
+    let swap_pairs = |x: &Expr, y: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+        let (zw, yw) = (z.clone() + w.clone(), y.clone() + w.clone());
+        peano::chain(&[
+            peano::add_assoc_at(x, y, &zw)?, // (x+y)+(z+w) = x+(y+(z+w))
+            add_congr(&refl(x)?, &sym(&peano::add_assoc_at(y, z, w)?)?)?, // = x+((y+z)+w)
+            add_congr(&refl(x)?, &add_congr(&peano::add_comm_at(y, z)?, &refl(w)?)?)?, // = x+((z+y)+w)
+            add_congr(&refl(x)?, &peano::add_assoc_at(z, y, w)?)?, // = x+(z+(y+w))
+            sym(&peano::add_assoc_at(x, z, &yw)?)?, // = (x+z)+(y+w)
+        ])
+    };
+    let premise = assume(zle(a, b, c, d, k))?;
+    let h = le_elim(&premise)?; // (a + d) + k = c + b
+    let ef = e.clone() + f.clone();
+    // ((a+e)+(d+f)) + k = ((a+d)+(e+f)) + k
+    let regrouped = add_congr(&swap_pairs(a, e, d, f)?, &refl(k)?)?;
+    // ((a+d)+(e+f)) + k = ((a+d)+k) + (e+f)
+    let ad = a.clone() + d.clone();
+    let past_k = peano::chain(&[
+        peano::add_assoc_at(&ad, &ef, k)?, // = (a+d) + ((e+f)+k)
+        add_congr(&refl(&ad)?, &peano::add_comm_at(&ef, k)?)?, // = (a+d) + (k+(e+f))
+        sym(&peano::add_assoc_at(&ad, k, &ef)?)?, // = ((a+d)+k) + (e+f)
+    ])?;
+    let widened = add_congr(&h, &refl(&ef)?)?; // ((a+d)+k)+(e+f) = (c+b)+(e+f)
+    let other = sym(&swap_pairs(c, e, b, f)?)?; // (c+b)+(e+f) = (c+e)+(b+f)
+    let goal = peano::chain(&[regrouped, past_k, widened, other])?;
+    let le = le_intro(
+        &((a.clone() + e.clone()) + (d.clone() + f.clone())),
+        &((c.clone() + e.clone()) + (b.clone() + f.clone())),
+        k,
+        &goal,
+    )?;
+    let t = imp_intro(&zle(a, b, c, d, k), &le)?;
+    let t = all_intro("k", &t)?;
+    let t = all_intro("f", &t)?;
+    let t = all_intro("e", &t)?;
+    let t = all_intro("d", &t)?;
+    let t = all_intro("c", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (a, b, c, d) = (
         Expr::var("a"),
@@ -196,11 +304,13 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         Expr::var("c"),
         Expr::var("d"),
     );
-    let (_e, _f) = (Expr::var("e"), Expr::var("f"));
-    let (k, j, _m) = (Expr::var("k"), Expr::var("j"), Expr::var("m"));
+    let (e, f) = (Expr::var("e"), Expr::var("f"));
+    let (k, j, m) = (Expr::var("k"), Expr::var("j"), Expr::var("m"));
     Ok(vec![
         ("z_le_refl", z_le_refl(&a, &b)?),
         ("z_le_antisym", z_le_antisym(&a, &b, &c, &d, &k, &j)?),
+        ("z_le_scale", z_le_scale(&a, &b, &c, &d, &k, &m)?),
+        ("z_le_add", z_le_add(&a, &b, &c, &d, &e, &f, &k)?),
         ("z_le_total", z_le_total()?),
     ])
 }
