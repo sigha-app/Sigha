@@ -291,7 +291,7 @@ fn names_a_place(reason: &str) -> bool {
 }
 
 /// The list, as rows of (key, reason).
-fn read_rows(path: &std::path::Path) -> BTreeMap<String, String> {
+pub(crate) fn read_rows(path: &std::path::Path) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
         let l = line.trim_end();

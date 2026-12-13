@@ -277,6 +277,10 @@ pub(crate) struct SurfaceSite {
     /// reading and a `new` that wraps a reader - so `gates/trust/edges.tsv` names it
     /// when a row has to say which one it is about.
     pub(crate) ret: Option<String>,
+    /// The type whose `impl` block this function sits in, as the header writes it, or
+    /// `None` for a free function. `trust` counts a `(file, type)` pair as one unit,
+    /// because that is one place a sentence about those functions would be written.
+    pub(crate) unit: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -287,6 +291,7 @@ struct Site {
     says: Says,
     class: Class,
     ret: Option<String>,
+    unit: Option<String>,
 }
 
 /// One survey of the surface: what is in it, and what each function says.
@@ -671,6 +676,7 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
                         says,
                         class: site.class.clone(),
                         ret: site.ret.clone(),
+                        unit: site.unit.clone(),
                     });
                     column = Column::NoReason;
                 }
@@ -682,6 +688,7 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
                 line: site.line,
                 column,
                 ret: site.ret.clone(),
+                unit: site.unit.clone(),
             });
             if matches!(says, Says::Nothing | Says::NoReason) {
                 // A row's key names a site exactly: the file from the workspace root
@@ -710,7 +717,15 @@ fn survey(root: &Path) -> Result<Report, Refusal> {
     for (target, function) in declared.keys() {
         if !seen.contains(&(target.clone(), function.clone())) {
             report.misclassified.push((
-                Site { file: target.clone(), line: 0, name: function.clone(), says: Says::Claim, class: Class::Missing, ret: None },
+                Site {
+                    file: target.clone(),
+                    line: 0,
+                    name: function.clone(),
+                    says: Says::Claim,
+                    class: Class::Missing,
+                    ret: None,
+                    unit: None,
+                },
                 format!(
                     "claims: a `claim!` names `{target}::{function}` and that function is not in the surface; the site has to name the cast's own function"
                 ),
@@ -1002,6 +1017,7 @@ fn scan(rel: &str, text: &str) -> Vec<Site> {
             fns.push((i, name));
         }
     }
+    let units = impl_types(&lines);
     let mut out: Vec<Site> = Vec::with_capacity(fns.len());
     for (i, name) in &fns {
         let block_start = block_above(&lines, *i);
@@ -1017,9 +1033,199 @@ fn scan(rel: &str, text: &str) -> Vec<Site> {
         };
         let class = if says == Says::Claim { class_of(&block, body) } else { Class::Missing };
         let ret = return_type(&lines, *i);
-        out.push(Site { file: rel.to_string(), line: i + 1, name: name.clone(), says, class, ret });
+        out.push(Site {
+            file: rel.to_string(),
+            line: i + 1,
+            name: name.clone(),
+            says,
+            class,
+            ret,
+            unit: units.get(*i).cloned().flatten(),
+        });
     }
     out
+}
+
+/// The type of the innermost `impl` block each line sits in, or `None` at file scope.
+///
+/// A unit is `(file, type)`: two `impl` blocks for one type in one file are one place a
+/// sentence can be written, and the same type in two files is two places. The header is
+/// read for its type and the brace depth says where the block ends, so `impl<'a> Bits<'a>`
+/// and `impl Default for Bits` in one file are one unit and `Bits` in two files is two.
+/// The braces are counted on the line with its comment and the contents of its string and
+/// char literals removed, because a brace inside one of those is not a brace.
+fn impl_types(lines: &[&str]) -> Vec<Option<String>> {
+    let mut out: Vec<Option<String>> = Vec::with_capacity(lines.len());
+    let mut open: Vec<(String, usize)> = Vec::new();
+    let mut pending: Option<String> = None;
+    let mut depth: usize = 0;
+    for line in lines {
+        out.push(open.last().map(|(ty, _)| ty.clone()));
+        let code = strip_code(line);
+        if let Some(ty) = impl_header_type(&code) {
+            pending = Some(ty);
+        }
+        for byte in code.bytes() {
+            match byte {
+                b'{' => {
+                    depth += 1;
+                    if let Some(ty) = pending.take() {
+                        open.push((ty, depth));
+                    }
+                }
+                b'}' => {
+                    depth = depth.saturating_sub(1);
+                    // Read the depth before popping: `while let Some(..) = open.last()` holds
+                    // the borrow through the body, and `pop` needs it mutable.
+                    while open.last().is_some_and(|(_, at)| *at > depth) {
+                        open.pop();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// The line with its comment and the contents of its string and char literals removed, so
+/// a brace inside one of them is not a brace and a `//` inside a string is not a comment.
+fn strip_code(line: &str) -> String {
+    let b = line.as_bytes();
+    let mut out = String::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'/' if i + 1 < b.len() && b[i + 1] == b'/' => break,
+            b'"' => {
+                i += 1;
+                while i < b.len() {
+                    if b[i] == b'\\' {
+                        i += 2;
+                        continue;
+                    }
+                    if b[i] == b'"' {
+                        break;
+                    }
+                    i += 1;
+                }
+                i += 1;
+                out.push('"');
+            }
+            // A char literal closes within a few bytes; a lifetime like `'a` has no closing
+            // quote on the line and is left as text.
+            b'\'' if i + 2 < b.len() && (b[i + 2] == b'\'' || b[i + 1] == b'\\') => {
+                i += 1;
+                while i < b.len() {
+                    if b[i] == b'\\' {
+                        i += 2;
+                        continue;
+                    }
+                    if b[i] == b'\'' {
+                        break;
+                    }
+                    i += 1;
+                }
+                i += 1;
+                out.push('\'');
+            }
+            byte => {
+                out.push(byte as char);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// The type an `impl` header names, or `None` when the line does not start one.
+fn impl_header_type(code: &str) -> Option<String> {
+    let mut rest = code.trim_start();
+    for prefix in ["pub(crate) ", "pub(super) ", "pub "] {
+        if let Some(after) = rest.strip_prefix(prefix) {
+            rest = after.trim_start();
+            break;
+        }
+    }
+    if let Some(after) = rest.strip_prefix("unsafe ") {
+        rest = after.trim_start();
+    }
+    let after = rest.strip_prefix("impl")?;
+    if !after.starts_with(|c: char| c == '<' || c.is_whitespace()) {
+        return None;
+    }
+    let mut header = after.trim_start();
+    if header.starts_with('<') {
+        let mut depth = 0i32;
+        let mut end = None;
+        for (i, c) in header.char_indices() {
+            match c {
+                '<' => depth += 1,
+                '>' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(i + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        header = header.get(..end?)?.trim_start();
+    }
+    let named = match split_top_level(header, " for ") {
+        Some((_, after)) => after,
+        None => header,
+    };
+    let named = named.split('{').next()?.trim();
+    let base = base_type(named);
+    Some(if base.is_empty() { header.trim().to_string() } else { base })
+}
+
+/// Split at the first `sep` that is not inside a `<...>`, as `impl Trait for Type` is.
+fn split_top_level<'a>(s: &'a str, sep: &str) -> Option<(&'a str, &'a str)> {
+    let mut depth = 0i32;
+    for (i, c) in s.char_indices() {
+        match c {
+            '<' => depth += 1,
+            '>' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 && s.get(i..).is_some_and(|tail| tail.starts_with(sep)) {
+            return Some((s.get(..i)?, s.get(i + sep.len()..)?));
+        }
+    }
+    None
+}
+
+/// `Foo<'a, T>` -> `Foo`, `&'a mut Foo` -> `Foo`, `[u8; 4]` -> `[u8; 4]`.
+fn base_type(named: &str) -> String {
+    let mut flat = String::new();
+    let mut depth = 0i32;
+    for c in named.chars() {
+        match c {
+            '<' => depth += 1,
+            '>' => depth -= 1,
+            _ if depth == 0 => flat.push(c),
+            _ => {}
+        }
+    }
+    let mut out = flat.trim();
+    if let Some(rest) = out.strip_prefix('&') {
+        out = rest.trim_start();
+    }
+    if let Some(rest) = out.strip_prefix('\'') {
+        out = match rest.split_once(char::is_whitespace) {
+            Some((_, after)) => after.trim_start(),
+            None => "",
+        };
+    }
+    for prefix in ["mut ", "dyn "] {
+        if let Some(rest) = out.strip_prefix(prefix) {
+            out = rest.trim_start();
+        }
+    }
+    out.trim().to_string()
 }
 
 /// The byte offset of the first character of each line.
