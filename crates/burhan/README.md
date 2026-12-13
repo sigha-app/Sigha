@@ -327,6 +327,9 @@ both ends and stops where the two meet, which is the same chain at half the widt
   with `u*v <= 0` it is `u² + v² + (-(u*v))`, three. `square_nonneg` gives the squares
   their witnesses and `z_le_neg` reads the negated product off the order, so the sign
   split costs two cases and no new polynomial.
+  `norm_is_nat` (76,650) is what the two halves were for: `exists n. ZEq(norm_first,
+  norm_second, n, 0)`, the norm's integer value is a natural number, and the witness is
+  the one `norm_nonneg` handed over - nothing new is chosen.
   No rule is added and the three pinned numbers do not move.
 - src/total.rs   totality of `<=`: `zero_or_succ` is the case split as a theorem, and
   `le_total` is `forall a b. exists k. a + k = b or exists k. b + k = a`. No rule and
