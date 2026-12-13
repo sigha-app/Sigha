@@ -304,19 +304,21 @@ fn in_fragment(term: &Expr) -> bool {
 /// The deepest a term may be nested before the normaliser refuses it.
 ///
 /// `expand` recurses on the term's structure, so a term's depth is the stack the
-/// builder needs, and a term deep enough aborts the process instead of returning:
-/// the stack is the one thing here that fails without a message. The limit is
-/// measured, not chosen. The Karatsuba identity - 20 monomials a side, the largest
-/// identity this tree proves - is **8** levels deep; the eight-variable norm
-/// identity, which the builder cannot finish, is **12**. 10 is above the first
-/// with a quarter of it again as margin, and below the second, so the refusal
-/// happens before `expand` is entered and the number says how deep the side is.
+/// builder would need, and a term deep enough aborts the process instead of
+/// returning. The limit is measured, and the measurement says two things.
 ///
-/// Depth is not the whole story and it is not the number the budget uses: the norm
-/// identity is refused by `PROOF_BUDGET` as well, and that one names 224
-/// monomials. Depth guards the failure that has no message, and it is the cheaper
-/// of the two to check.
-pub const MAX_DEPTH: usize = 10;
+/// A right-nested sum of n summands is n levels deep: 10 summands is depth 10, 20
+/// is 20, 100 is 100. So a cap in the low tens refuses ordinary sums - a cap of 10
+/// refused a 20-summand sum that builds in 22,099 steps - and the cap has to sit
+/// above anything the tree proves. 256 is above every sum this crate writes.
+///
+/// And depth does not predict the abort: the eight-variable norm identity, the
+/// term the builder cannot finish, is **12** levels deep, shallower than a
+/// 20-summand sum that builds fine. What stops the abort is `PROOF_BUDGET`, which
+/// refuses that identity at 224 monomials and 2.7 million estimated steps. This
+/// cap is the cheap guard against a pathologically nested term and nothing more,
+/// and it says so rather than pretending to be the protection.
+pub const MAX_DEPTH: usize = 256;
 
 /// How deeply a term nests: the longest path from its root to a leaf.
 pub fn depth(term: &Expr) -> usize {
@@ -944,9 +946,9 @@ mod tests {
     fn the_eight_variable_norm_identity_is_refused_by_number() {
         // `N(x*y) = N(x)*N(y)` at the pairs, the identity the Euclidean lane
         // wants: `x = (a1 - a2) + (b1 - b2)w`, `y = (c1 - c2) + (d1 - d2)w`, and
-        // `w^2 = -1 - w`. Two refusals stand in front of it, and both name a
-        // number: the depth of a side, which is the stack the builder would need,
-        // and the size of the proof, which is what would be spent on it.
+        // `w^2 = -1 - w`. The refusal that stands in front of it names the size of
+        // the proof it would take, and the depth of a side is measured here so the
+        // two numbers are not confused: depth is not what refuses this one.
         let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
         let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
         let (nx, ny) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
@@ -963,16 +965,19 @@ mod tests {
             crate::z::norm_coordinates(&real_first, &real_second, &imag_first, &imag_second);
         let left = npx + py;
         let right = px.clone() + npy;
-        // Measured: the Karatsuba identity, the largest this tree proves, is 8
-        // levels deep; this one is 12, and the builder cannot finish it.
+        // Measured: this identity is 12 levels deep and the builder cannot finish
+        // it, while a 20-summand sum is 20 levels deep and builds in 22,099 steps.
+        // So depth does not refuse it, and the refusal that stands in front of it
+        // is the size estimate.
         assert_eq!(depth(&left), 12);
         assert_eq!(depth(&right), 12);
+        assert!(depth(&left) < MAX_DEPTH);
         match ring_nf(&left, &right) {
-            Err(Refusal::TooDeep { depth: levels, limit }) => {
-                assert_eq!(levels, 12);
-                assert_eq!(limit, MAX_DEPTH);
+            Err(Refusal::TooBig { monomials, steps }) => {
+                assert_eq!(monomials, 224);
+                assert!(steps > PROOF_BUDGET);
             }
-            other => panic!("expected a depth refusal, got {other:?}"),
+            other => panic!("expected a size refusal, got {other:?}"),
         }
         // What it would have cost if the depth had let it start: 224 monomials a
         // side and 8,014 exchanges at worst, about 2.7 million kernel steps.
