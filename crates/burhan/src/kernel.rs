@@ -9,10 +9,10 @@
 //!   are listed as strings in `peano::TRUSTED`.
 //! - **Logic rules (25).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
 //!   `mul_congr`, `subst_eq`, `all_elim`, `all_intro`, `all_elim_of`,
-//!   `all_intro_of`, `induction`, the arrow's two, `imp_intro` and `imp_elim`,
-//!   the disjunction's three, the conjunction's three, `false_elim`, the
-//!   existential's two, `exists_intro` and `exists_elim`, and the two that read
-//!   a declared type, `convert` and `induction_on`. These are the rules a proof
+//!   `all_intro_of`, `induction`, `imp_intro`, `imp_elim`, `or_intro_left`,
+//!   `or_intro_right`, `or_elim`, `and_intro`, `and_elim_left`, `and_elim_right`,
+//!   `false_elim`, `exists_intro`, `exists_elim`, `convert` and `induction_on`.
+//!   These are the rules a proof
 //!   is built *with* rather than facts it is built *about*. Fourteen of them
 //!   live only here; the other eleven are also listed in `peano::TRUSTED`,
 //!   because a caller asks for them by name.
@@ -1826,6 +1826,67 @@ mod trusted_lists {
         out
     }
 
+    /// The comments in this file say how many rules each list holds, and those
+    /// numbers are written by hand. This reads the comment back and compares it
+    /// with the lists, so a number that drifts from the code fails a test instead
+    /// of becoming a sentence a reader trusts.
+    ///
+    /// It is narrow on purpose: it checks the three phrases that describe the
+    /// three lists, and the one sentence that enumerates the logic rules. A
+    /// search for "any number beside any word" would answer for prose it cannot
+    /// judge.
+    #[test]
+    fn the_comment_counts_the_rules_the_lists_hold() {
+        let src = include_str!("kernel.rs");
+        // The module doc and nothing else: this test's own text names the phrases
+        // it looks for, so a scan of the whole file would find itself.
+        let doc = &src[..src.find("\nuse std::ops").expect("the module doc ends")];
+        let src = doc;
+        for (phrase, len) in [
+            ("Logic rules (", LOGIC.len()),
+            ("Arithmetic axioms (", ARITHMETIC.len()),
+            ("Numeral computation (", NUMERAL.len()),
+        ] {
+            let mut seen = 0;
+            let mut rest = src;
+            while let Some(at) = rest.find(phrase) {
+                let after = &rest[at + phrase.len()..];
+                let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+                assert!(
+                    !digits.is_empty(),
+                    "`{phrase}` is written in the comment and no number follows it"
+                );
+                let written: usize = digits.parse().expect("the comment writes a number");
+                assert_eq!(
+                    written, len,
+                    "the comment says `{phrase}{written})` and the list holds {len}"
+                );
+                seen += 1;
+                rest = after;
+            }
+            assert!(
+                seen > 0,
+                "the comment does not say how many `{phrase}` there are"
+            );
+        }
+
+        // The sentence that enumerates the logic rules names every one of them: a
+        // list that is short by five names is worse than a number that is short by
+        // three, because the reader does not know the missing ones exist.
+        let start = src.find("Logic rules (").expect("the logic sentence");
+        let end = src[start..]
+            .find("\n//!\n")
+            .map(|i| start + i)
+            .unwrap_or(src.len());
+        let sentence = &src[start..end];
+        for name in LOGIC {
+            assert!(
+                sentence.contains(&format!("`{name}`")),
+                "the sentence that lists the logic rules does not name `{name}`"
+            );
+        }
+    }
+
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
         assert_eq!(ARITHMETIC.len(), 24, "the arithmetic axioms are 24");
@@ -1838,7 +1899,7 @@ mod trusted_lists {
         );
     }
 
-    /// The three lists as one: the 47 names.
+    /// The three lists as one: the 50 names.
     fn declared() -> Vec<&'static str> {
         ARITHMETIC
             .iter()
@@ -1937,7 +1998,7 @@ mod trusted_lists {
     }
 
     #[test]
-    fn the_trusted_list_names_thirty_five_of_the_forty_seven() {
+    fn the_trusted_list_names_thirty_five_of_the_fifty() {
         let entries = crate::peano::TRUSTED;
         assert_eq!(entries.len(), 35, "TRUSTED names 35 rules");
         let mut arithmetic = 0usize;
