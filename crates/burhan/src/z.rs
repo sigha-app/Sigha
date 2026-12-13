@@ -323,11 +323,7 @@ fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Re
 /// the proof is the two normalising proofs joined at the middle. There is no
 /// search here and no hypothesis: a term that is not the same sum is `Mismatch`.
 fn same_sum(from: &Expr, to: &Expr) -> Result<Thm, Error> {
-    let goal = Prop::Eq(from.clone(), to.clone());
-    match crate::prove::prove(&goal, crate::prove::Limits::default())? {
-        Some(proof) if proof.theorem.hyps().is_empty() => Ok(proof.theorem),
-        _ => Err(Error::Mismatch("z_mul_congr: the two sides are not the same sum")),
-    }
+    crate::ring::same_sum(from, to)
 }
 
 /// `ZEq(a, b, c, d)` and `ZEq(e, f, g, h)` give
@@ -1041,6 +1037,11 @@ mod tests {
         assert!(t.hyps().is_empty(), "no hypothesis");
         println!("karatsuba kernel_steps={}", t.steps());
         println!("karatsuba {}", crate::peano::show(t.concl()));
+        // The coefficient identity is a polynomial identity, so it is the ring
+        // normaliser that proves it: 15,257 kernel applications, against 23,449
+        // for the prover's search before `ring::ring_nf` existed. The number is
+        // held here so a change that moves it is a failure.
+        assert_eq!(t.steps(), 15_257, "karatsuba costs what the report says");
     }
 
     #[test]

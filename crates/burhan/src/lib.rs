@@ -36,6 +36,7 @@ pub mod pi;
 pub mod pow;
 pub mod prove;
 pub mod quant;
+pub mod ring;
 pub mod pua_policy;
 mod recorder;
 pub mod tiff;

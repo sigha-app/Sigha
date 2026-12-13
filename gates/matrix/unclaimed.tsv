@@ -169,3 +169,5 @@ an_equation_about_an_application	structural	quant.rs
 all_intro_of	rule	kernel.rs
 all_elim_of	rule	kernel.rs
 an_integer_equality_over_z	structural	quant.rs
+ring_nf	applied	ring.rs
+ring_nf_within	applied	ring.rs

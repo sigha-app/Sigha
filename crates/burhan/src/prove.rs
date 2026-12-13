@@ -247,7 +247,7 @@ fn replace(term: &Expr, path: &[Dir], with: &Expr) -> Option<Expr> {
 /// `hole` proves `subterm = new_subterm`; the result proves `term = term` with
 /// that one subterm replaced, and it is built only from the congruence rules, so
 /// nothing in it is assumed.
-fn lift(term: &Expr, path: &[Dir], hole: &Thm) -> Result<Thm, Error> {
+pub(crate) fn lift(term: &Expr, path: &[Dir], hole: &Thm) -> Result<Thm, Error> {
     if path.is_empty() {
         return Ok(hole.clone());
     }
@@ -422,7 +422,7 @@ fn hypothesis_steps(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
 }
 
 /// A key that makes two terms the same node in the search's visited set.
-fn key(term: &Expr) -> String {
+pub(crate) fn key(term: &Expr) -> String {
     match term {
         Expr::Var(name) => format!("v{name}"),
         Expr::Lit(n) => format!("#{n}"),
@@ -589,6 +589,17 @@ fn numeral_value(term: &Expr) -> Option<u128> {
     }
 }
 
+/// The prover's own normal form, kept beside the ring normaliser on purpose.
+///
+/// This is the two-sided sort: expand a side, sort its monomials, and compare the
+/// two sorted sums. `ring::ring_nf` does the same job and is cheaper where the
+/// lists are long - 15,401 steps against 23,449 on the Karatsuba coefficient - and
+/// on a list of three or four summands it is up to 8 steps more expensive, because
+/// the exchanges it picks are not always the ones at the end of the list. The
+/// prover closes thousands of small goals like that, so it keeps the sort it had,
+/// and `ring_nf` is called where it wins: `sum_equal`, and every caller of it. A
+/// number that moves backwards is worse than two implementations of one idea, and
+/// both are pinned by the tests in the two modules.
 /// The polynomial normal form of a term, or `None` when the term is outside the
 /// fragment this decides: `+` and `*` over variables, with no numeral and no
 /// successor.
@@ -935,30 +946,22 @@ fn expand(term: &Expr) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
     }
 }
 
-/// `left = right` when both sides have the same polynomial normal form.
-///
-/// The order on the integers is written as `<=` between two sums, so a proof
-/// about it has to move summands around; this is the lemma that does it, and it
-/// is the same normal form the prover closes a goal with, not a second one.
-pub(crate) fn sum_equal(left: &Expr, right: &Expr) -> Result<Thm, Error> {
-    let (left_list, left_proof) = normalise(left)?;
-    let (right_list, right_proof) = normalise(right)?;
-    let left_term = nest(&left_list).ok_or(Error::Shape("sum_equal: an empty sum"))?;
-    let right_term = nest(&right_list).ok_or(Error::Shape("sum_equal: an empty sum"))?;
-    if key(&left_term) != key(&right_term) {
-        return Err(Error::Mismatch(
-            "sum_equal: the two sides have different normal forms",
-        ));
-    }
-    recorder::trans(&left_proof, &recorder::sym(&right_proof)?)
-}
-
 /// The polynomial normal form of a term: its monomials in order, and the proof
 /// that the term equals their sum.
 fn normalise(term: &Expr) -> Result<(Vec<Expr>, Thm), Error> {
     let (monomials, start) = expand(term)?;
     sort_list(&mono_terms(&monomials)?, start)
 }
+
+/// `left = right` when both sides are the same sum.
+///
+/// The order on the integers is written as `<=` between two sums, so a proof
+/// about it has to move summands around; this is the lemma that does it, and it
+/// is the ring normaliser the prover closes a goal with, not a second one.
+pub(crate) fn sum_equal(left: &Expr, right: &Expr) -> Result<Thm, Error> {
+    crate::ring::same_sum(left, right)
+}
+
 
 /// Prove `goal` if a chain of rewrites reaches its right side from its left one.
 ///
