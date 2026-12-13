@@ -164,10 +164,15 @@ pub enum Node {
     /// type, and a normalizer that leaves the parts alone says they are two. But
     /// it must *return* the rebuilt node rather than fall through to the loop: the
     /// loop treats a new term as progress, so a node that rebuilds itself without
-    /// changing spins until the budget dies. `refl` is the opposite case: it is an
-    /// atom, because it carries a term and no reduction.
+    /// changing spins until the budget dies.
     Id(Box<Term>, Box<Term>, Box<Term>),
     /// `refl (a)`: the one way to build an identity, a proof that `a` is `a`.
+    ///
+    /// It carries a term and reduces to nothing, so it looks like an atom - and it
+    /// is not one for the purpose of comparing two of them: `refl (f x)` and
+    /// `refl (f y)` are the same proof exactly when `f x` and `f y` are the same
+    /// term, so the carried term is normalized. Leaving it alone cost a failing
+    /// test: `ap S (refl 0)` did not compare equal to `refl (S 0)`.
     Refl(Box<Term>),
     /// `J (motive) (base) (b) (p)`: the eliminator of the identity type.
     ///
@@ -310,6 +315,42 @@ impl Term {
             Box::new(b),
             Box::new(p),
         ))
+    }
+
+    /// `ap`: the same function applied to two equal arguments gives two equal
+    /// results, `Id B (f x) (f y)` from `Id A x y`.
+    ///
+    /// It is derived and not a rule: it is `J` with the motive `λ (z : A). λ (q :
+    /// Id A x z). Id B (f x) (f z)` and the base `refl (f x)`. Nothing here is
+    /// trusted beyond the eliminator the layer already has.
+    pub fn ap(
+        f: &Term,
+        a_ty: &Term,
+        b_ty: &Term,
+        x: &Term,
+        y: &Term,
+        p: &Term,
+    ) -> Term {
+        let z = Term::var("__z");
+        let motive = Term::lam(
+            "__z",
+            a_ty.clone(),
+            Term::lam(
+                "__q",
+                Term::id(a_ty.clone(), x.clone(), z.clone()),
+                Term::id(
+                    b_ty.clone(),
+                    Term::app(f.clone(), x.clone()),
+                    Term::app(f.clone(), z.clone()),
+                ),
+            ),
+        );
+        Term::j(
+            motive,
+            Term::refl(Term::app(f.clone(), x.clone())),
+            y.clone(),
+            p.clone(),
+        )
     }
 
     /// The eliminator of a declared type: a motive, one case per constructor, and
@@ -1074,8 +1115,13 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
             | Node::Prop(..)
             | Node::Proof(..)
             | Node::All(..)
-            | Node::Ctor(..)
-            | Node::Refl(..) => return Ok(current.clone()),
+            | Node::Ctor(..) => return Ok(current.clone()),
+            // `refl` carries a term, and two proofs of the same identity are the
+            // same proof when the terms they carry are the same term. So the term is
+            // normalized and the node is returned rather than looped, for the reason
+            // the `Id` arm gives. This came from a test: with `refl` left alone,
+            // `ap S (refl 0)` did not compare equal to `refl (S 0)`.
+            Node::Refl(t) => return Ok(Term::refl(normalize_in(t, fuel)?)),
             // The identity type is not an atom: its three parts are terms, and two
             // identities are the same type only when their parts reduce to the same
             // terms. `refl` is an atom, because it carries a term and no reduction.
@@ -1390,6 +1436,67 @@ mod tests {
     }
 
 
+
+
+    #[test]
+    fn ap_is_derived_and_carries_an_identity_through_a_function() {
+        // `Pi (x y : Nat) (p : x = y). S x = S y`, with `ap` and no new rule.
+        let ctx = Ctx::new();
+        let nat = Term::nat();
+        let (x, y) = (Term::var("x"), Term::var("y"));
+        let succ = Term::lam("k", nat.clone(), Term::succ(Term::var("k")));
+        let statement = Term::pi(
+            "x",
+            nat.clone(),
+            Term::pi(
+                "y",
+                nat.clone(),
+                Term::pi(
+                    "p",
+                    Term::id(nat.clone(), x.clone(), y.clone()),
+                    Term::id(
+                        nat.clone(),
+                        Term::succ(x.clone()),
+                        Term::succ(y.clone()),
+                    ),
+                ),
+            ),
+        );
+        let proof = Term::lam(
+            "x",
+            nat.clone(),
+            Term::lam(
+                "y",
+                nat.clone(),
+                Term::lam(
+                    "p",
+                    Term::id(nat.clone(), x.clone(), y.clone()),
+                    Term::ap(
+                        &succ,
+                        &nat,
+                        &nat,
+                        &x,
+                        &y,
+                        &Term::var("p"),
+                    ),
+                ),
+            ),
+        );
+        check(&ctx, &proof, &statement).expect("ap is a proof of the congruence");
+        // And it computes: `ap S` at `refl 0` is `refl (S 0)`.
+        let at_refl = Term::app(
+            Term::app(
+                Term::app(proof.clone(), Term::lit(0)),
+                Term::lit(0),
+            ),
+            Term::refl(Term::lit(0)),
+        );
+        assert!(
+            def_eq(&at_refl, &Term::refl(Term::succ(Term::lit(0)))).expect("the reduction runs"),
+            "`ap` at `refl` is `refl`"
+        );
+        println!("AP: statement={}", show(&statement));
+    }
 
     #[test]
     fn a_fact_identity_is_a_statement_of_this_layer() {
