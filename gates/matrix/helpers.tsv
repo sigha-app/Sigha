@@ -289,6 +289,9 @@ ctor	pi.rs	ff9588a7a10edf0b
 add	pi.rs	9b5fa5718b90f7a0
 mul	pi.rs	cc96db57c2162472
 nat_rec	pi.rs	dd794c455a0d5cc6
+quot	pi.rs	2e5393215c4c5e32
+mk	pi.rs	bbc883ee60169842
+lift	pi.rs	5d1f13e6330be4f6
 id	pi.rs	889d076172aae150
 refl	pi.rs	db3abc1a2a86921c
 j	pi.rs	f65f949257124192
@@ -305,12 +308,12 @@ with_env	pi.rs	a3803fe46a9d66a1
 env	pi.rs	c78ff4fba97824e2
 bind	pi.rs	3fcb738d2f330e00
 lookup	pi.rs	6274faa923292268
-infer	pi.rs	9e7737b76a67df3a
+infer	pi.rs	947b1c0914193b10
 check	pi.rs	cc6b47bf86fb716b
-subst_term	pi.rs	ff4ecc1269039ed5
+subst_term	pi.rs	fa165b0f00274a5c
 normalize	pi.rs	581a7df15ebc32bf
 def_eq	pi.rs	42aa27d5494c0608
-show	pi.rs	75a15b1919ebe165
+show	pi.rs	f8c64790b91b4f7f
 pow_at	pow.rs	3496235d93700008
 derived	pow.rs	072b70036615b863
 pow_add_all	pow.rs	e4f7fd2948aadcc9
