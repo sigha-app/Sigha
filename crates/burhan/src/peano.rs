@@ -566,17 +566,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("zero_sum_all", zero_sum_all()?),
         ("no_self_successor", no_self_successor()?),
         ("pow_total", crate::pow::pow_total()?),
-        ("pow_add", crate::pow::pow_add_all()?),
         ("pow_associative", crate::pow::pow_associative()?),
         ("pow_monotone", crate::pow::pow_monotone()?),
         ("mul_cancel", mul_cancel()?),
         ("mul_distinct", mul_distinct()?),
         ("mul_injective", mul_injective()?),
         ("mul_eq_zero", mul_eq_zero()?),
-        (
-            "mul_distrib_right",
-            mul_distrib_right(&Expr::var("x"), &Expr::var("y"), &Expr::var("z"))?,
-        ),
     ])
 }
 

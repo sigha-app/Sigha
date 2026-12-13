@@ -219,14 +219,11 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("le_refl", le_refl(&x)?),
         ("zero_le", zero_le(&y)?),
         ("lit_le", lit_le(7, 9)?),
-        ("le_of_eq", le_of_eq(&refl(&x)?)?),
         ("add_le_right", add_le_right(&h1, &Expr::lit(1))?),
         ("mul_le_left", mul_le_left(&h1, &Expr::lit(2))?),
         ("le_trans", le_trans(&h1, &h2)?),
         // rewriting the left side of an inequality: a cell claims it proved, and
         // no report rebuilt it until the coverage gate looked for it
-        ("le_congr_left", le_congr_left(&refl(&x)?, &h1)?),
-        ("le_congr_right", le_congr_right(&h1, &refl(&y)?)?),
         (
             "le_cancel_right",
             le_cancel_right(&x, &y, &z, &Expr::var("k1"))?,

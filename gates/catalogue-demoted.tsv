@@ -1,0 +1,21 @@
+# The names that left the theorem index and stayed in the tree as functions.
+#
+# A demoted name is not retired: the function still exists and is still called,
+# it is just not a theorem the library registers. `le_congr_left` and
+# `le_congr_right` take a theorem and return a theorem - they are combinators,
+# and their statement at a fixed instantiation prints as `p -> p`, so a reader
+# searching the index for a theorem got a rewrite rule. `le_of_eq` and
+# `mul_distrib_right` are second names for a statement another entry already
+# registers, and the tree calls them, so the function stays and the name goes.
+#
+# `cargo xtask catalogue --check` refuses a demoted name that is registered
+# again, and refuses a row whose function is no longer in the module: a demotion
+# that rots into a missing function is a record that stopped being true. The
+# functions themselves are listed where this tree lists functions,
+# `gates/matrix/helpers.tsv`.
+#
+# name<TAB>the module that defines it<TAB>why it left the index
+le_of_eq	order	the same statement as `le_refl` (`x <= x`), a second proof of it; the tree still calls it, so the function stays and the registration goes
+mul_distrib_right	peano	the same statement as `distrib_right` up to binder names, and the same 648 kernel steps: one proof registered twice
+le_congr_left	order	a combinator - it takes a theorem and an inequality and returns the inequality - so at a fixed instantiation its statement prints as `p -> p`; not a theorem
+le_congr_right	order	a combinator, the same shape as `le_congr_left` on the other side; not a theorem
