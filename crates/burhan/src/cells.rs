@@ -305,13 +305,18 @@ pub(crate) use cell;
 /// and never asked whether the numbers the law is stated about fit where they are
 /// written, so the whole class was invisible to it.
 ///
-/// `proven` names the lemma in `bounds` that states the bound; `none` says the
-/// tree has no such lemma, which is a finding about the tree and not a gap in the
-/// page; `not-a-shape` says the row produces no value for a bound to be about.
+/// `proven` names the lemma in `bounds` that states the bound; `not-a-shape` says
+/// the row produces no value for a bound to be about.
+///
+/// There was a third answer, `none`: the tree has no lemma for this row. It is
+/// gone, because it was this column's own `undefined` - a row that produces a
+/// value and has no lemma is a row nobody has decided, and a word that sounds like
+/// a finding is a gap the next reader has to close again. Writing it in a
+/// declaration is now a compile error on that line, and `cargo xtask matrix
+/// --check` refuses the word by name, naming the row, before the crate is built.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Bound {
     Proven,
-    None,
     NotAShape,
 }
 
@@ -335,16 +340,16 @@ macro_rules! row_bound {
     };
 }
 
-/// The three answers a row can give about a bound.
+/// The two answers a row can give about a bound.
 pub const fn bound(name: &'static str) -> Bound {
     if same(name, "proven") {
         Bound::Proven
-    } else if same(name, "none") {
-        Bound::None
     } else if same(name, "not-a-shape") {
         Bound::NotAShape
     } else {
-        panic!("a row's bound is one of proven, none, not-a-shape")
+        panic!(
+            "a row's bound is `proven` with the lemma that proves it, or `not-a-shape` with the reason no bound is a property of the row: `none` said the tree has no lemma, which is a row nobody has decided"
+        )
     }
 }
 

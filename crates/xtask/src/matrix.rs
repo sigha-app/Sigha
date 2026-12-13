@@ -147,9 +147,14 @@ const RISKS: [&str; 4] = ["1", "2", "3", "-"];
 /// wording a proof has not yet had to read.
 const RECORD_KINDS: [&str; 3] = ["wrong-estimate", "wrong-statement", "wording-review"];
 
-/// The three answers a row gives about a bound: the tree proves one, has none, or
-/// the row produces no value for a bound to be about.
-const BOUNDS: [&str; 3] = ["proven", "none", "not-a-shape"];
+/// The two answers a row gives about a bound: the tree proves one, or the row
+/// produces no value for a bound to be about.
+///
+/// `none` was the third and is refused by name below. It said the tree has no lemma
+/// for a row whose operation produces a value, which is a cell nobody has decided
+/// wearing a decision's word - the same defect `undefined` was, in the column that
+/// was added to catch it.
+const BOUNDS: [&str; 2] = ["proven", "not-a-shape"];
 
 /// One row's bound, as a `row_bound!` declaration wrote it.
 #[derive(Debug)]
@@ -2394,9 +2399,9 @@ pub fn run(args: &[String]) -> i32 {
     let undecided = cells.iter().filter(|c| c.state == "unwritten").count();
     println!("matrix: undecided cells: {undecided}, and a cell the matrix cannot decide cannot fail");
     // The bound column, one word per row: whether the operation the row is about
-    // has a bound the tree proves, has none, or produces no value for a bound to
-    // be about. The reasons for the rows that are not `proven` are printed under
-    // it, because `none` with nothing beside it is a shrug.
+    // has a bound the tree proves, or produces no value for a bound to be about.
+    // The reason every row that is not `proven` gives is printed under it, because
+    // an answer with nothing beside it is a shrug with a word on it.
     let column: Vec<String> = bounds.iter().map(|b| format!("{}={}", b.row, b.bound)).collect();
     println!("matrix: bounded: {}", column.join(" "));
     for b in bounds.iter().filter(|b| b.bound != "proven") {
@@ -3030,15 +3035,26 @@ fn bounds_in_text(rel: &str, text: &str) -> Result<Vec<RowBound>, String> {
         };
         let bound = match got.get("bound") {
             Some(b) => b.clone(),
-            None => return Err(at(format!("`{row}` has no `bound`; the three are {}", BOUNDS.join(", ")))),
+            None => return Err(at(format!("`{row}` has no `bound`; the two are {}", BOUNDS.join(", ")))),
         };
         let why = match got.get("why") {
             Some(w) => w.clone(),
             None => return Err(at(format!("`{row}` says nothing beside its bound"))),
         };
+        // `none` is refused by name, the way `undefined` is. It read as an answer
+        // and was not one: it said the tree has no lemma for a row whose operation
+        // produces a value, and that is a row nobody has decided. A row that
+        // produces a value either has the lemma that proves its bound (`proven`)
+        // or is not the shape the column took it for (`not-a-shape`); there is no
+        // third answer, and leaving one open put the column back where it started.
+        if bound == "none" {
+            return Err(at(format!(
+                "`{row}`: `none` is not a bound: a row's bound is `proven` with the lemma that proves it, or `not-a-shape` with the reason no bound is a property of the row. `none` said the tree has no lemma, which is a row nobody has decided, and that is the state this column exists to end"
+            )));
+        }
         if !BOUNDS.contains(&bound.as_str()) {
             return Err(at(format!(
-                "`{bound}` is not a bound; the three are {}",
+                "`{bound}` is not a bound; the two are {}",
                 BOUNDS.join(", ")
             )));
         }
@@ -3085,7 +3101,7 @@ fn bound_failures(bounds: &[RowBound]) -> Vec<String> {
         let n = bounds.iter().filter(|b| b.row == *row).count();
         if n == 0 {
             out.push(format!(
-                "{row}: no `row_bound!` declaration, and every row says whether its operation has a bound the tree proves, has none, or produces no value for one"
+                "{row}: no `row_bound!` declaration, and every row says whether its operation has a bound the tree proves, or produces no value for one to be about"
             ));
         } else if n > 1 {
             out.push(format!("{row}: {n} bound declarations, and a row has one"));
