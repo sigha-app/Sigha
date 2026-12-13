@@ -298,6 +298,29 @@ pub fn shear_inverse_one_pulls_a_witness() -> Result<Thm, Error> {
     Ok(theorem)
 }
 
+/// Two steps in a row: `[1, 1, 1]` sheared twice by `q = 1` is `[1, 5, 7]`, and the
+/// point `(x + 2y, y)` for the first form represents the same number as the point
+/// `(x, y)` for the third.
+///
+/// The chain is here to measure how the cost of steps adds up. It does not: one
+/// step is 31,620 kernel steps and every chain from two steps up is 46,217, because
+/// the point moves by `x + n y` and `n` is a numeral, so the two sides have the
+/// same shape however many steps the chain has.
+pub fn shear_two_pulls_a_witness() -> Result<Thm, Error> {
+    let x = var("x");
+    let y = var("y");
+    let f = Form { a: of_nat(1), b: of_nat(1), c: of_nat(1) };
+    let twice = shear(&shear(&f, &of_nat(1)), &of_nat(1));
+    let shifted = z_add(&x, &z_mul(&of_nat(2), &y));
+    let left = evaluate(&f, &shifted, &y);
+    let right = evaluate(&twice, &x, &y);
+    let mut theorem = crate::trig::same_z(&left, &right)?;
+    for name in ["x1", "x2", "y1", "y2"] {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
 /// The shear does not change the discriminant:
 /// `(b + 2 a q)^2 - 4 a (c + b q + a q^2) = b^2 - 4 a c`.
 pub fn disc_is_preserved_by_the_shear() -> Result<Thm, Error> {
@@ -330,6 +353,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("shear_inverse_c", shear_inverse_c()?),
         ("shear_one_pulls_a_witness", shear_one_pulls_a_witness()?),
         ("shear_inverse_one_pulls_a_witness", shear_inverse_one_pulls_a_witness()?),
+        ("shear_two_pulls_a_witness", shear_two_pulls_a_witness()?),
         ("disc_is_preserved_by_the_shear", disc_is_preserved_by_the_shear()?),
         ("disc_is_preserved_by_the_rotation", disc_is_preserved_by_the_rotation()?),
     ])
@@ -417,6 +441,23 @@ mod tests {
         let shifted = z_add(&of_nat(1), &z_mul(&minus_one, &of_nat(1)));
         assert_eq!(value(&evaluate(&f, &shifted, &of_nat(1))), 3);
         assert_eq!(value(&evaluate(&back, &of_nat(1), &of_nat(1))), 3);
+    }
+
+    /// Two steps: `[1, 1, 1]` sheared by `1` twice is `[1, 5, 7]`, and `(2, 1)` on
+    /// the first form is the same number as `(1, 1)` on the third.
+    #[test]
+    fn the_two_step_chain_on_a_named_form() {
+        let f = Form { a: of_nat(1), b: of_nat(1), c: of_nat(1) };
+        let twice = shear(&shear(&f, &of_nat(1)), &of_nat(1));
+        assert_eq!(twice.a.0, Expr::lit(1));
+        assert_eq!(twice.b.0, Expr::lit(5));
+        assert_eq!(twice.c.0, Expr::lit(7));
+        // (x + 2y, y) at (1, 1) is (3, 1), and `[1, 5, 7]` at (1, 1) is 1 + 5 + 7
+        let shifted = z_add(&of_nat(1), &z_mul(&of_nat(2), &of_nat(1)));
+        let left = evaluate(&f, &shifted, &of_nat(1));
+        let right = evaluate(&twice, &of_nat(1), &of_nat(1));
+        assert_eq!(left, right);
+        assert_eq!(left.0, Expr::lit(13));
     }
 
     /// The same discriminant is not the same class. `[-1, -1, -1]` has

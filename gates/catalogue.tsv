@@ -18,7 +18,7 @@
 divmod	20	13165	9	54c854f2db34577b
 eisenstein	23	668693	0	f383ce49545644bc
 eisenstein_nt	20	259871	0	3f8155ae0102b101
-gauss	6	408778	0	7b3fd8ec7ca3af45
+gauss	7	454994	0	86cc339112a52106
 grassmann	9	96303	0	7d8334fc99c7cf24
 order	13	1220	11	f9b492b4d2f2c352
 peano	22	9743	0	ae1e102933f8e603
@@ -27,7 +27,7 @@ total	2	192	0	ece1286f82360133
 trig	4	100344	0	e73fc6feef96ec27
 z	5	830	5	c86c723e6341d1ac
 zorder	6	3978	0	4b023eb69f14f030
-all	135	1563902	25	16bd0a6b4277d238
+all	136	1610118	25	8948e7fcd24d0825
 #
 # trace-incomplete: 2 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.
