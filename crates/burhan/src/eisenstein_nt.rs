@@ -449,6 +449,85 @@ pub fn mul_commutative_at(x: &Coords, y: &Coords) -> Result<Thm, Error> {
     Ok(t)
 }
 
+/// The four terms of an integer equality.
+fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
+    match t.concl() {
+        Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
+        _ => Err(Error::Shape("expected an equality of two integers")),
+    }
+}
+
+/// `ZEq(a, b, c, d)`  |-  `ZEq(b, a, d, c)`: the same equality, negated.
+///
+/// The integer `a - b` negated is `b - a`, and the equation `a + d = c + b`
+/// rearranged is `b + c = d + a`, which is what `z_intro` wants for the negated
+/// pair. Two commutations and one symmetry, no arithmetic.
+pub fn z_neg_congr(t: &Thm) -> Result<Thm, Error> {
+    let (a, b, c, d) = parts(t)?;
+    let behind = crate::kernel::z_elim(t)?; // a + d = c + b
+    let eq = peano::chain(&[
+        peano::add_comm_at(&b, &c)?,          // b + c = c + b
+        crate::kernel::sym(&behind)?,         //      = a + d
+        peano::add_comm_at(&a, &d)?,          //      = d + a
+    ])?;
+    crate::kernel::z_intro(&b, &a, &d, &c, &eq)
+}
+
+/// `a = b` and `c = d` in `Z[w]`  |-  `a*c = b*d`.
+///
+/// The one congruence the divisibility laws need: a divisor used as a factor. Each
+/// axis is two `z_mul_congr` steps - the real part of a product is
+/// `real*real - imag*imag`, the `w` part is `real*imag + imag*real - imag*imag` -
+/// joined with `z_add_congr` and `z_neg_congr`, then reindexed onto the
+/// coordinates `mul_coordinates` writes. No normal form: the polynomials here are
+/// products of variables, so the reindexing is two `same_sum`s.
+pub fn element_mul_congr(left: &Thm, right: &Thm) -> Result<Thm, Error> {
+    let (ar1, ar2, br1, br2) = parts(&and_elim_left(left)?)?;
+    let (ai1, ai2, bi1, bi2) = parts(&and_elim_right(left)?)?;
+    let (cr1, cr2, dr1, dr2) = parts(&and_elim_left(right)?)?;
+    let (ci1, ci2, di1, di2) = parts(&and_elim_right(right)?)?;
+    let a = Coords::new(&ar1, &ar2, &ai1, &ai2);
+    let b = Coords::new(&br1, &br2, &bi1, &bi2);
+    let c = Coords::new(&cr1, &cr2, &ci1, &ci2);
+    let d = Coords::new(&dr1, &dr2, &di1, &di2);
+    let left_product = mul_coordinates(&a, &c);
+    let right_product = mul_coordinates(&b, &d);
+
+    // The real axis: real*real - imag*imag.
+    let real_real = crate::z::z_mul_congr(&and_elim_left(left)?, &and_elim_left(right)?)?;
+    let imag_imag = crate::z::z_mul_congr(&and_elim_right(left)?, &and_elim_right(right)?)?;
+    let real_sum = crate::z::z_add_congr(&real_real, &z_neg_congr(&imag_imag)?)?;
+    let (r1, r2, s1, s2) = parts(&real_sum)?;
+    let real_here = axis_expanded(&left_product.r1, &left_product.r2, &r1, &r2)?;
+    let real_there = axis_expanded(&right_product.r1, &right_product.r2, &s1, &s2)?;
+    let real = z::z_trans(
+        &real_here,
+        &z::z_trans(&real_sum, &z::z_sym(&real_there)?)?,
+    )?;
+
+    // The w axis: real*imag + imag*real - imag*imag.
+    let real_imag = crate::z::z_mul_congr(&and_elim_left(left)?, &and_elim_right(right)?)?;
+    let imag_real = crate::z::z_mul_congr(&and_elim_right(left)?, &and_elim_left(right)?)?;
+    let imag_imag_again = crate::z::z_mul_congr(&and_elim_right(left)?, &and_elim_right(right)?)?;
+    let first = crate::z::z_add_congr(&real_imag, &imag_real)?;
+    let imag_sum = crate::z::z_add_congr(&first, &z_neg_congr(&imag_imag_again)?)?;
+    let (t1, t2, u1, u2) = parts(&imag_sum)?;
+    let imag_here = axis_expanded(&left_product.i1, &left_product.i2, &t1, &t2)?;
+    let imag_there = axis_expanded(&right_product.i1, &right_product.i2, &u1, &u2)?;
+    let imag = z::z_trans(
+        &imag_here,
+        &z::z_trans(&imag_sum, &z::z_sym(&imag_there)?)?,
+    )?;
+
+    let t = and_intro(&real, &imag)?;
+    if *t.concl() != element_eq(&left_product, &right_product) {
+        return Err(Error::Mismatch(
+            "element_mul_congr: the two axes are not the element equality",
+        ));
+    }
+    Ok(t)
+}
+
 /// `x | x*y`: the witness is `y`.
 pub fn divides_mul_right(x: &Coords, y: &Coords) -> Result<Thm, Error> {
     let body = product_eq(x, &named(W), &mul_coordinates(x, y));
@@ -553,6 +632,15 @@ mod tests {
         assert!(t.hyps().is_empty(), "reflexivity carries no hypothesis");
         println!("divides_refl {}", peano::show(t.concl()));
         println!("divides_refl kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn a_product_respects_an_equality_on_each_side() {
+        let (a, b, c, d) = (coords("a"), coords("b"), coords("c"), coords("d"));
+        let left = assume(element_eq(&a, &b)).expect("a = b");
+        let right = assume(element_eq(&c, &d)).expect("c = d");
+        let t = element_mul_congr(&left, &right).expect("the product respects both");
+        println!("element_mul_congr kernel_steps={}", t.steps());
     }
 
     #[test]
