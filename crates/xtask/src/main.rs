@@ -1,5 +1,6 @@
 mod build;
 mod casts;
+mod catalogue;
 mod clippy;
 mod claims;
 mod contracts;
@@ -28,6 +29,7 @@ mod pdf_digest;
 mod perf;
 mod predictions;
 mod queue;
+mod scan;
 mod ra_baseline;
 mod ra_diagnostics;
 mod ra_real;
@@ -144,6 +146,7 @@ fn main() {
             std::process::exit(2);
         }
         Some("casts") => std::process::exit(casts::run(&args[1..])),
+        Some("catalogue") => std::process::exit(catalogue::run(&args[1..])),
         Some("tables") => std::process::exit(tables::run(&args[1..])),
         Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
@@ -210,6 +213,7 @@ fn main() {
         eprintln!("       cargo xtask memory-graph [--file PATH] [--check]");
             eprintln!("       cargo xtask map [--no-symbols] [--root DIR]");
             eprintln!("       cargo xtask graph [--write|--check] [--png] [--dependents NAME]");
+            eprintln!("       cargo xtask catalogue [--write|--check]");
             eprintln!("       cargo xtask find NAME [--root DIR] [--defs-only]");
     eprintln!("       cargo xtask callers NAME [--depth N] [--root DIR]");
         eprintln!("       cargo xtask verify -p PACKAGE [-p PACKAGE ...] [--list] [--dry-run]");

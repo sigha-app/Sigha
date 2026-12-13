@@ -68,6 +68,7 @@ both ends and stops where the two meet, which is the same chain at half the widt
     cargo test --offline
     cargo run --offline --example prove_double
     cargo run --offline --example axioms      # the trusted list and what is derived
+    cargo xtask catalogue                    # every theorem: statement, cost, file:line, deps
     cargo run --offline --example definitions # a name is unfolded, then checked
     cargo run --offline --bin burhan-prove -- goals.burhan   # a file of `by auto` goals
 
@@ -90,6 +91,11 @@ both ends and stops where the two meet, which is the same chain at half the widt
   integer norm needs: `a * b = 0` leaves `a = 0` or `b = 0`, read off `zero_sum_at`
   once `b` is split into zero and a successor - the hypothesis on `a * m` is never
   read, so no induction is needed
+- src/catalogue.rs  the library index: every theorem the seven `derived()` lists
+  register, with the statement the kernel prints, its step count, its hypotheses and
+  the theorems its proof calls. `cargo xtask catalogue` prints it, `cargo xtask
+  catalogue --check` holds it to `gates/catalogue.tsv`, and
+  [docs/library.md](docs/library.md) is the naming and placement convention it assumes
 - src/pow.rs     powers: `Pow(a, b, c)` is `a ^ b = c`, unique in `c` by a theorem, and
   computable at two numerals by stepping the rules
 - src/order.rs   `<=`, derived from its definition: `a <= b` when some `k` makes `a + k = b`

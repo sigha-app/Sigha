@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 42 `mod`, 886 `use`, 904 path expressions written in the code. Glob imports in this tree: **116**, in **75** of the 580 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 44 `mod`, 890 `use`, 918 path expressions written in the code. Glob imports in this tree: **117**, in **76** of the 584 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -97,6 +97,7 @@ Edges: 42 `mod`, 886 `use`, 904 path expressions written in the code. Glob impor
 | `sigha-squashfs` | `sigha-guardmax` | normal |
 | `sigha-text` | `sigha-base` | normal |
 | `sigha-text` | `sigha-guardmax` | normal |
+| `xtask` | `burhan` | normal |
 | `xtask` | `sigha` | normal |
 | `xtask` | `sigha-base` | normal |
 | `xtask` | `sigha-formats` | normal |
@@ -205,6 +206,7 @@ graph LR
   sigha_squashfs --> sigha_guardmax
   sigha_text --> sigha_base
   sigha_text --> sigha_guardmax
+  xtask --> burhan
   xtask --> sigha
   xtask --> sigha_base
   xtask --> sigha_formats
@@ -229,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-54 modules.
+56 modules.
 
 ```mermaid
 graph LR
@@ -242,6 +244,8 @@ graph LR
   crate__c3(["c3"])
   crate__c3__sign_tests(["c3::sign_tests"])
   crate__c3__tests(["c3::tests"])
+  crate__catalogue(["catalogue"])
+  crate__catalogue__tests(["catalogue::tests"])
   crate__cells(["cells"])
   crate__chain(["chain"])
   crate__chain__tests(["chain::tests"])
@@ -1004,13 +1008,14 @@ graph LR
 
 ### `xtask`
 
-45 modules.
+47 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
   crate__build(["build"])
   crate__casts(["casts"])
+  crate__catalogue(["catalogue"])
   crate__claims(["claims"])
   crate__claims__tests(["claims::tests"])
   crate__clippy(["clippy"])
@@ -1043,6 +1048,7 @@ graph LR
   crate__ra_baseline(["ra_baseline"])
   crate__ra_diagnostics(["ra_diagnostics"])
   crate__ra_real(["ra_real"])
+  crate__scan(["scan"])
   crate__shaders(["shaders"])
   crate__shot(["shot"])
   crate__tables(["tables"])
@@ -1061,8 +1067,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1502 |
-| INFERRED | 330 |
+| EXTRACTED | 1520 |
+| INFERRED | 332 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
