@@ -554,6 +554,54 @@ mod tests {
         assert!(error.contains("duplicate input or step id `same`"));
     }
 
+    /// `*` binds tighter than `+`: `2+3*4` is `2+(3*4)` and not `(2+3)*4`.
+    ///
+    /// `sum` (`chain.rs:122`) takes every operand from `prod` (`chain.rs:113`),
+    /// so the multiplication is the inner node. If the two loops were ever
+    /// swapped, or one of them started reading the other's operator, this fails.
+    #[test]
+    fn multiplication_binds_tighter_than_addition() {
+        let two = Expr::Lit(2);
+        let three = Expr::Lit(3);
+        let four = Expr::Lit(4);
+        assert_eq!(
+            term_of("2+3*4").expect("the term parses"),
+            two.clone() + (three.clone() * four.clone())
+        );
+        assert_eq!(
+            term_of("2*3+4").expect("the term parses"),
+            (two.clone() * three.clone()) + four.clone()
+        );
+    }
+
+    /// A bracket overrides the precedence: `(2+3)*4` is the sum inside the product.
+    ///
+    /// `atom` reads `(` and `)` (`chain.rs:101`) and hands back what it found
+    /// inside, so the outer loop sees one operand where it would otherwise see
+    /// two.
+    #[test]
+    fn brackets_override_the_precedence() {
+        assert_eq!(
+            term_of("(2+3)*4").expect("the term parses"),
+            (Expr::Lit(2) + Expr::Lit(3)) * Expr::Lit(4)
+        );
+    }
+
+    /// A run of the same operator nests to the left: `6*5*4*3*2*1` is
+    /// `((((6*5)*4)*3)*2)*1`, checked by shape and not by value.
+    ///
+    /// Both loops reassociate as they go (`e = e * atom(...)`), so the leftmost
+    /// product is the deepest node. A right-nested tree is a different term even
+    /// though it names the same number, and every rearrangement in this tree is
+    /// about the shape.
+    #[test]
+    fn a_chain_of_products_nests_to_the_left() {
+        let expected = ((((Expr::Lit(6) * Expr::Lit(5)) * Expr::Lit(4)) * Expr::Lit(3))
+            * Expr::Lit(2))
+            * Expr::Lit(1);
+        assert_eq!(term_of("6*5*4*3*2*1").expect("the term parses"), expected);
+    }
+
     #[test]
     fn rejects_duplicate_node_declarations() {
         let error = check_text(
