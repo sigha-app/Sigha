@@ -154,6 +154,18 @@ pub enum Node {
     All(String, Box<Prop>),
     /// `Id (A) (a) (b)`: the identity type, the type of proofs that `a` and `b`
     /// are the same value of `A`.
+    ///
+    /// Two things about it are easy to get wrong, and both were got wrong here
+    /// before the tests caught them:
+    ///
+    /// **It is not an atom in `normalize`.** Its three parts are terms, and two
+    /// identities are the same type only when their parts reduce to the same
+    /// terms - `Id Nat (fact (S n)) x` and `Id Nat ((S n) * fact n) x` are one
+    /// type, and a normalizer that leaves the parts alone says they are two. But
+    /// it must *return* the rebuilt node rather than fall through to the loop: the
+    /// loop treats a new term as progress, so a node that rebuilds itself without
+    /// changing spins until the budget dies. `refl` is the opposite case: it is an
+    /// atom, because it carries a term and no reduction.
     Id(Box<Term>, Box<Term>, Box<Term>),
     /// `refl (a)`: the one way to build an identity, a proof that `a` is `a`.
     Refl(Box<Term>),
