@@ -487,7 +487,7 @@ pub fn apply_with(
             kernel::le_intro(&term(0)?, &term(1)?, &term(2)?, &premises[0]).map_err(refused)
         }
         "le_elim" => kernel::le_elim(&premises[0]).map_err(refused),
-        "divmod_intro" => kernel::divmod_intro(
+        "divmod_intro" => crate::divmod::divmod_intro(
             &term(0)?,
             &term(1)?,
             &term(2)?,
@@ -497,8 +497,8 @@ pub fn apply_with(
             &premises[1],
         )
         .map_err(refused),
-        "divmod_eq" => kernel::divmod_eq(&premises[0]).map_err(refused),
-        "divmod_lt" => kernel::divmod_lt(&premises[0]).map_err(refused),
+        "divmod_eq" => crate::divmod::divmod_eq(&premises[0]).map_err(refused),
+        "divmod_lt" => crate::divmod::divmod_lt(&premises[0]).map_err(refused),
         "ceil_intro" => kernel::ceil_intro(
             &term(0)?,
             &term(1)?,
@@ -710,10 +710,9 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
             syms_in_expr(b, out);
             syms_in_expr(k, out);
         }
-        Prop::DivMod(a, k, q, r, w) => {
-            for e in [a, k, q, r, w] {
-                syms_in_expr(e, out);
-            }
+        Prop::And(a, b) => {
+            syms_in_prop(a, out);
+            syms_in_prop(b, out);
         }
         Prop::Ceil(a, k, c, e, u, d) => {
             for t in [a, k, c, e, u, d] {
@@ -1466,12 +1465,12 @@ fn as_prop(node: &Node) -> Result<Prop, String> {
             as_term(&rest[1])?,
             as_term(&rest[2])?,
         )),
-        ("divmod", 5) => Ok(Prop::DivMod(
-            as_term(&rest[0])?,
-            as_term(&rest[1])?,
-            as_term(&rest[2])?,
-            as_term(&rest[3])?,
-            as_term(&rest[4])?,
+        ("divmod", 5) => Ok(crate::divmod::divmod(
+            &as_term(&rest[0])?,
+            &as_term(&rest[1])?,
+            &as_term(&rest[2])?,
+            &as_term(&rest[3])?,
+            &as_term(&rest[4])?,
         )),
         ("ceil", 6) => Ok(Prop::Ceil(
             as_term(&rest[0])?,
@@ -1566,14 +1565,17 @@ pub fn show_prop(p: &Prop) -> String {
     match p {
         Prop::Eq(a, b) => format!("(= {} {})", show_term(a), show_term(b)),
         Prop::Le(a, b, k) => format!("(<= {} {} {})", show_term(a), show_term(b), show_term(k)),
-        Prop::DivMod(a, k, q, r, w) => format!(
-            "(divmod {} {} {} {} {})",
-            show_term(a),
-            show_term(k),
-            show_term(q),
-            show_term(r),
-            show_term(w)
-        ),
+        Prop::And(_, _) if crate::divmod::unpack(p).is_some() => {
+            let (a, k, q, r, w) = crate::divmod::unpack(p).expect("the guard checked it");
+            format!(
+                "(divmod {} {} {} {} {})",
+                show_term(&a),
+                show_term(&k),
+                show_term(&q),
+                show_term(&r),
+                show_term(&w)
+            )
+        }
         Prop::Ceil(a, k, c, e, u, d) => format!(
             "(ceil {} {} {} {} {} {})",
             show_term(a),
@@ -1836,6 +1838,12 @@ theorem\ts2\t(= (var b) (var a))\n";
     /// not.
     #[test]
     fn the_table_and_the_kernel_name_the_same_rules() {
+        // Division with remainder is a definition in `divmod` and not a rule of
+        // the kernel, so the three names it used to declare are still callable
+        // from a chain file and no longer appear in the kernel's lists. They are
+        // named here once, so a name that leaves the kernel without a definition
+        // behind it still fails.
+        const DERIVED: [&str; 3] = ["divmod_intro", "divmod_eq", "divmod_lt"];
         let declared = declared_rules();
         for name in &declared {
             assert!(
@@ -1845,14 +1853,16 @@ theorem\ts2\t(= (var b) (var a))\n";
         }
         for rule in RULES {
             assert!(
-                declared.iter().any(|name| name == rule.name),
-                "the artifact's table names `{}` and the kernel does not declare it",
+                declared.iter().any(|name| name == rule.name)
+                    || DERIVED.contains(&rule.name),
+                "the artifact's table names `{}` and neither the kernel nor `divmod` declares it",
                 rule.name
             );
         }
+        let expected = declared.len() + DERIVED.len();
         assert_eq!(
             RULES.len(),
-            declared.len(),
+            expected,
             "the two lists are the same length"
         );
     }
@@ -2527,7 +2537,7 @@ theorem\ts3\t(= (var a) (var a))\n"
         let props = vec![
             Prop::Eq(a.clone(), b.clone()),
             Prop::Le(a.clone(), b.clone(), Expr::lit(0)),
-            Prop::DivMod(a.clone(), b.clone(), a.clone(), b.clone(), Expr::lit(1)),
+            crate::divmod::divmod(&a.clone(), &b.clone(), &a.clone(), &b.clone(), &Expr::lit(1)),
             Prop::Pow(Expr::lit(2), a.clone(), b.clone()),
             Prop::Imp(
                 Box::new(Prop::All(

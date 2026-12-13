@@ -309,13 +309,6 @@ impl Defs {
             ),
             Prop::Eq(a, c) => Prop::Eq(self.expand(a)?, self.expand(c)?),
             Prop::Le(a, c, k) => Prop::Le(self.expand(a)?, self.expand(c)?, self.expand(k)?),
-            Prop::DivMod(a, k, q, r, w) => Prop::DivMod(
-                self.expand(a)?,
-                self.expand(k)?,
-                self.expand(q)?,
-                self.expand(r)?,
-                self.expand(w)?,
-            ),
             Prop::Ceil(a, k, c, e, u, d) => Prop::Ceil(
                 self.expand(a)?,
                 self.expand(k)?,
@@ -391,11 +384,6 @@ fn called_in_prop(p: &Prop) -> Vec<String> {
                 go(c, out);
             }
             Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllOf(_, _, body) => go(body, out),
-            Prop::DivMod(a, k, q, r, w) => {
-                for e in [a, k, q, r, w] {
-                    out.extend(called(e));
-                }
-            }
             Prop::Ceil(a, k, c, e, u, d) => {
                 for e in [a, k, c, e, u, d] {
                     out.extend(called(e));

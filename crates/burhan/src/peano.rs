@@ -6,7 +6,7 @@
 //! `kernel.rs`, and the `TRUSTED` count by the `const` assertion beside it: a
 //! change in the kernel breaks those pins, not this paragraph, which is why the
 //! paragraph says where they are measured.
-//! `TRUSTED` below names 35 of the 50: the twenty-four arithmetic axioms, the
+//! `TRUSTED` below names 32 of the 47: the twenty-one arithmetic axioms, the
 //! arrow's two directions, the disjunction's three, the conjunction's three,
 //! `false_elim` and the existential's two - which is eleven of the twenty logic
 //! rules. So it is not the whole list: the nine structural rules (`assume`,
@@ -41,9 +41,6 @@ pub const TRUSTED: &[&str] = &[
     "lit_ne:       Lit m = Lit n, m /= n  |-  False   (two different numerals are different: the second arithmetic axiom the list was missing)",
     "le_intro:    a + k = b  |-  a <= b   (k is the witness; <= is the existence of that k, so this is that equation read one way)",
     "le_elim:     a <= b  |-  a + k = b   (the same equation read the other way)",
-    "divmod_intro: a = q*k + r, r + w = k  |-  a = q*k + r with remainder r   (division with remainder is exactly those two equations)",
-    "divmod_eq:    a = q*k + r  |-  a = q*k + r   (the first half of that pair of equations)",
-    "divmod_lt:    a = q*k + r  |-  r + w = k   (the second half: the remainder leaves room for w)",
     "ceil_intro:   a <= c*k, c*k <= a + e, e + 1 = k  |-  Ceil(a, k, c, e)   (the ceiling is the least multiple that covers a, and those are its three clauses)",
     "ceil_up:      Ceil(a, k, c, e)  |-  a <= c*k   (the first clause, read back)",
     "ceil_down:    Ceil(a, k, c, e)  |-  c*k <= a + e   (the second clause, read back)",
@@ -70,11 +67,11 @@ pub const TRUSTED: &[&str] = &[
 /// The count the list above holds, pinned at compile time: adding an axiom
 /// fails `cargo check -p burhan` until the number is raised in the same
 /// commit, with the reason written down. The count walks one way only. What
-/// the 35 is made of is the module doc above and the doc comment on `TRUSTED`.
+/// the 32 is made of is the module doc above and the doc comment on `TRUSTED`.
 ///
 /// A `const` assertion, outside a test module, so a plain `cargo check` is the
 /// gate and `cargo test --all-targets` is not.
-const _: () = assert!(TRUSTED.len() == 35);
+const _: () = assert!(TRUSTED.len() == 32);
 
 /// Transitivity over a run of steps, so a proof reads as its rewrite chain.
 pub(crate) fn chain(steps: &[Thm]) -> Result<Thm, Error> {
@@ -590,10 +587,13 @@ pub fn show(p: &Prop) -> String {
             "{} <= {} * {} and {} * {} <= {} + {}",
             se(a), se(c), se(k), se(c), se(k), se(a), se(e)
         ),
-        Prop::DivMod(a, k, q, r, w) => format!(
-            "{} = {} * {} + {} and {} + {} = {}",
-            se(a), se(q), se(k), se(r), se(r), se(w), se(k)
-        ),
+        Prop::And(_, _) if crate::divmod::unpack(p).is_some() => {
+            let (a, k, q, r, w) = crate::divmod::unpack(p).expect("the guard checked it");
+            format!(
+                "{} = {} * {} + {} and {} + {} = {}",
+                se(&a), se(&q), se(&k), se(&r), se(&r), se(&w), se(&k)
+            )
+        }
         Prop::Imp(p, q) => format!("({} -> {})", show(p), show(q)),
         Prop::Or(p, q) => format!("({} or {})", show(p), show(q)),
         Prop::And(p, q) => format!("({} and {})", show(p), show(q)),
@@ -674,11 +674,6 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
                 expr(a, bound, out);
                 expr(c, bound, out);
                 expr(k, bound, out)
-            }
-            Prop::DivMod(a, k, q, r, w) => {
-                for e in [a, k, q, r, w] {
-                    expr(e, bound, out)
-                }
             }
             Prop::Ceil(a, k, c, e, u, d) => {
                 for e in [a, k, c, e, u, d] {
@@ -1242,7 +1237,7 @@ cell! {
     row: "add",
     column: "commutative",
     state: "proved",
-    evidence: [theorem("add_comm", "peano.rs", 261, "2160a00d099c0415")],
+    evidence: [theorem("add_comm", "peano.rs", 258, "2160a00d099c0415")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1252,7 +1247,7 @@ cell! {
     row: "add",
     column: "associative",
     state: "proved",
-    evidence: [theorem("add_assoc", "peano.rs", 281, "56f432b0d34414e3")],
+    evidence: [theorem("add_assoc", "peano.rs", 278, "56f432b0d34414e3")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1282,7 +1277,7 @@ cell! {
     row: "add",
     column: "identity",
     state: "proved",
-    evidence: [theorem("add_zero", "peano.rs", 220, "29530be8e1531461")],
+    evidence: [theorem("add_zero", "peano.rs", 217, "29530be8e1531461")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1292,7 +1287,7 @@ cell! {
     row: "add",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("add_cancel", "peano.rs", 449, "f5c2c2a9211b4aff"), test("crates/burhan/tests/implication.rs::cancellation_is_statable_and_proved")],
+    evidence: [theorem("add_cancel", "peano.rs", 446, "f5c2c2a9211b4aff"), test("crates/burhan/tests/implication.rs::cancellation_is_statable_and_proved")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1302,7 +1297,7 @@ cell! {
     row: "add",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("add_le_right", "order.rs", 55, "0bf0c364d035879e"), theorem("add_le_left", "divmod.rs", 25, "cd120af3c3b098f9"), test("crates/burhan/tests/bounds.rs::the_four_lemmas_hold_at_every_width_the_readers_write")],
+    evidence: [theorem("add_le_right", "order.rs", 55, "0bf0c364d035879e"), theorem("add_le_left", "divmod.rs", 114, "cd120af3c3b098f9"), test("crates/burhan/tests/bounds.rs::the_four_lemmas_hold_at_every_width_the_readers_write")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1322,7 +1317,7 @@ cell! {
     row: "add",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("add_distinct", "peano.rs", 538, "6c077cc5300ee138"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
+    evidence: [theorem("add_distinct", "peano.rs", 535, "6c077cc5300ee138"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1332,7 +1327,7 @@ cell! {
     row: "add",
     column: "injective",
     state: "proved",
-    evidence: [theorem("add_cancel", "peano.rs", 449, "f5c2c2a9211b4aff")],
+    evidence: [theorem("add_cancel", "peano.rs", 446, "f5c2c2a9211b4aff")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1342,7 +1337,7 @@ cell! {
     row: "add",
     column: "transport",
     state: "proved",
-    evidence: [theorem("add_congr", "kernel.rs", 449, "3a524274837760a9")],
+    evidence: [theorem("add_congr", "kernel.rs", 441, "3a524274837760a9")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1362,7 +1357,7 @@ cell! {
     row: "mul",
     column: "commutative",
     state: "proved",
-    evidence: [theorem("mul_comm", "peano.rs", 345, "5eb7a34656f0e8dd")],
+    evidence: [theorem("mul_comm", "peano.rs", 342, "5eb7a34656f0e8dd")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1372,7 +1367,7 @@ cell! {
     row: "mul",
     column: "associative",
     state: "proved",
-    evidence: [theorem("mul_assoc", "peano.rs", 371, "dd80e782b108b73c"), test("crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says")],
+    evidence: [theorem("mul_assoc", "peano.rs", 368, "dd80e782b108b73c"), test("crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1382,7 +1377,7 @@ cell! {
     row: "mul",
     column: "distributive-left",
     state: "proved",
-    evidence: [theorem("distrib", "peano.rs", 410, "e49f6350af554283")],
+    evidence: [theorem("distrib", "peano.rs", 407, "e49f6350af554283")],
     risk: "-",
     shape: "-",
     note: "a * (c + d) = a * c + a * d, the left direction only",
@@ -1392,7 +1387,7 @@ cell! {
     row: "mul",
     column: "distributive-right",
     state: "proved",
-    evidence: [theorem("distrib_right", "peano.rs", 515, "a2eb7e1481669778"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
+    evidence: [theorem("distrib_right", "peano.rs", 512, "a2eb7e1481669778"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1402,7 +1397,7 @@ cell! {
     row: "mul",
     column: "identity",
     state: "proved",
-    evidence: [theorem("mul_one", "divmod.rs", 552, "5f9cb767657aa58e"), theorem("mul_zero", "peano.rs", 304, "fbfe917767ac2aa0")],
+    evidence: [theorem("mul_one", "divmod.rs", 623, "5f9cb767657aa58e"), theorem("mul_zero", "peano.rs", 301, "fbfe917767ac2aa0")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1412,7 +1407,7 @@ cell! {
     row: "mul",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("mul_cancel", "peano.rs", 1016, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
+    evidence: [theorem("mul_cancel", "peano.rs", 1011, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1422,7 +1417,7 @@ cell! {
     row: "mul",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("mul_le_left", "order.rs", 90, "a6f1c99c30c4b3ae"), theorem("mul_le_right", "divmod.rs", 564, "6e78f49800eaa2d1"), test("crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64")],
+    evidence: [theorem("mul_le_left", "order.rs", 90, "a6f1c99c30c4b3ae"), theorem("mul_le_right", "divmod.rs", 635, "6e78f49800eaa2d1"), test("crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1442,7 +1437,7 @@ cell! {
     row: "mul",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("mul_distinct", "peano.rs", 1061, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
+    evidence: [theorem("mul_distinct", "peano.rs", 1056, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1452,7 +1447,7 @@ cell! {
     row: "mul",
     column: "injective",
     state: "proved",
-    evidence: [theorem("mul_injective", "peano.rs", 1086, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
+    evidence: [theorem("mul_injective", "peano.rs", 1081, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1462,7 +1457,7 @@ cell! {
     row: "mul",
     column: "transport",
     state: "proved",
-    evidence: [theorem("mul_congr", "kernel.rs", 459, "0ae65e6c0be05d19")],
+    evidence: [theorem("mul_congr", "kernel.rs", 451, "0ae65e6c0be05d19")],
     risk: "-",
     shape: "-",
     note: "-",

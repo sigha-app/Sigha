@@ -1,5 +1,5 @@
 apply	artifact.rs	5c7fe21065a20368
-apply_with	artifact.rs	6003622648dd10a9
+apply_with	artifact.rs	bc36c22a9ad72e72
 assume	artifact.rs	8cf18d389d0b83f5
 check	artifact.rs	885ba7d1e227ca1b
 ctor	artifact.rs	38314442c1773050
@@ -8,7 +8,7 @@ new	artifact.rs	ca42da1863d2e19c
 parse_prop	artifact.rs	575d0f1df9b2624e
 parse_term	artifact.rs	808108aad43dfe38
 rule_named	artifact.rs	18c7359534202996
-show_prop	artifact.rs	0a75163dfb716ce6
+show_prop	artifact.rs	271e6307c88e1295
 show_term	artifact.rs	0114c7c844083abe
 step	artifact.rs	07296f2baa2bd96f
 text	artifact.rs	00f193528d6b9de0
@@ -47,7 +47,7 @@ contracts	contracts.rs	459299b2f9357e9b
 find	counterexample.rs	e1ba5614079eaf16
 arity	data.rs	5f9c6da0fb1a6325
 check	data.rs	590f831e4f2ede80
-check_prop	data.rs	a03eff32809eb136
+check_prop	data.rs	1e244bd78faf8d62
 check_term	data.rs	bf27ac5a17dacac2
 ctor	data.rs	0d83863af60cd5c5
 ctor_arity	data.rs	371f89620e1b9b13
@@ -66,7 +66,7 @@ signature	data.rs	110eb6a01f09e19a
 signatures	data.rs	2fa383c787510eaf
 equation	defs.rs	f58090690fc90e2e
 expand	defs.rs	9b12c038802f2d2f
-expand_prop	defs.rs	41c4d624afe9bda5
+expand_prop	defs.rs	01bd9a5e2671d396
 expand_prop_name	defs.rs	419848947cdbe5db
 get	defs.rs	e1839f3e1faa65df
 insert	defs.rs	50030f1430059278
@@ -78,10 +78,10 @@ read	defs.rs	4fa011fad265c284
 term	defs.rs	0e776a3a3b503161
 ceil_costs_one	divmod.rs	2917f9de24dcc320
 derived	divmod.rs	dcb979070d48d63c
-divmod_unique	divmod.rs	45c9a8eedc1eda25
+divmod_unique	divmod.rs	f3e6b42001645803
 le_add_right	divmod.rs	a91e88e4d3518121
 luma_fits_budget	divmod.rs	9512652c7f4e85bb
-nearest_division	divmod.rs	8caaf009c9c058f3
+nearest_division	divmod.rs	d43aaa6093f2869e
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 remainder_le_one	divmod.rs	f7e4693eff249fbe
 derived	eisenstein.rs	568ef4d2bec77ccb
@@ -165,9 +165,6 @@ ceil_intro	kernel.rs	b4c8cae048d20ef4
 ceil_up	kernel.rs	51ed284721005a1f
 concl	kernel.rs	1247ef5402a106ad
 convert	kernel.rs	b308578dfc1bcd38
-divmod_eq	kernel.rs	ca56bad4c2b4ea1a
-divmod_intro	kernel.rs	99f43b26650eed90
-divmod_lt	kernel.rs	4e07b85afc7d04f7
 eval_lit	kernel.rs	bf2bb3e2b6dcdb41
 exists_elim	kernel.rs	9cc0787dcb7e585a
 exists_intro	kernel.rs	88f5f7267b486d93
@@ -183,7 +180,7 @@ le_intro	kernel.rs	4e62dc4df2e0b91c
 lit	kernel.rs	6d75299c706722ff
 lit_ne	kernel.rs	f39cce0d33d23aaa
 measure_line	kernel.rs	8ce49ab7ea5d57b9
-mentions	kernel.rs	566174acd4590668
+mentions	kernel.rs	82d822baa1b97757
 occurrences	kernel.rs	0486374cfcdd63fd
 or_elim	kernel.rs	74bfc5e711a30b2d
 or_intro_left	kernel.rs	6195a22eb25cd4b6
@@ -192,10 +189,10 @@ pow_succ	kernel.rs	5b7cdb508734330d
 pow_succ_inv	kernel.rs	9b6d9ccadd2c9349
 pow_zero	kernel.rs	206f0d853f05e021
 pow_zero_inv	kernel.rs	d031e8a36e9543e1
-prop_convert	kernel.rs	dd5dec3b4696763e
+prop_convert	kernel.rs	31ac613e4072c695
 refl	kernel.rs	a3038ca531b62f87
 steps	kernel.rs	5c4bbe130875a519
-subst	kernel.rs	e6167a019a380275
+subst	kernel.rs	7caed6908d1631d8
 subst_eq	kernel.rs	2d709d970df669b2
 succ_add_ax	kernel.rs	c6b99a4533e13874
 succ_congr	kernel.rs	c4c0de5b24d60eb8
@@ -260,7 +257,7 @@ prove_codepage_index_is_exact	machine.rs	4d92d094d842def4
 prove_double_plus_one	machine.rs	7c894c0c2a727174
 prove_field_is_exact	machine.rs	3310e23700d839e9
 prove_field_is_exact_at	machine.rs	c40120e08c4ac088
-prove_field_is_exact_from	machine.rs	a667d3e1c003a350
+prove_field_is_exact_from	machine.rs	84e845a5c683efd2
 prove_field_is_exact_under_guard	machine.rs	40f6ee9971cfe963
 prove_gif_side_is_exact	machine.rs	cd2e9205330cca9f
 prove_gif_side_is_exact_at	machine.rs	61a8802e56f34868
@@ -297,7 +294,7 @@ add_succ_at	peano.rs	0cd2b2b5b74fbb94
 add_zero_at	peano.rs	7313fefc0147cacf
 derived	peano.rs	a6f629669b252b27
 distrib_at	peano.rs	9ebcb9723f4551ec
-free_vars	peano.rs	cfdd7e8b4c7a33c1
+free_vars	peano.rs	24622754469972df
 mul_assoc_at	peano.rs	3e201ffb8c6dddd2
 mul_comm_at	peano.rs	82cdc4e47f05bc18
 mul_distrib_right	peano.rs	0710eb3f7a6d83e9
@@ -307,7 +304,7 @@ mul_succ_at	peano.rs	f77ad0704d8c7a8d
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 no_self_successor	peano.rs	abed7c20ad23ffc5
 report	peano.rs	f2ff44654972890b
-show	peano.rs	84c1239e3e68895f
+show	peano.rs	e7a992ef55c2cb7a
 show_term	peano.rs	d85153873fc3ece0
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
@@ -381,7 +378,7 @@ z_is_at_most_itself_over_z	quant.rs	48d1bba8860af531
 z_is_at_most_itself_over_z_artifact	quant.rs	f94d7bf22c927254
 encode	source.rs	b6bac541957c9b95
 parse	source.rs	3ee2843e1bc4b914
-ceil_by_eight_exists	tiff.rs	76d83c730e6e25c8
+ceil_by_eight_exists	tiff.rs	4e512b7515dfaf74
 derived	total.rs	0319e46702362606
 le_of_not_succ_le	total.rs	9241d1f0d7dfe6d5
 zero_or_succ_all	total.rs	bfbc76dd52dd99a5
@@ -428,3 +425,8 @@ odd	parity.rs	0f77a0307b26960a
 even_zero	parity.rs	d1cfcb5aa950423e
 even_two_k	parity.rs	f1329c2e9d2dcba1
 even_or_odd	parity.rs	e34fef6d51b9e37b
+divmod	divmod.rs	eb58f44d9c15b8f8
+unpack	divmod.rs	5db14f2655a56407
+divmod_intro	divmod.rs	030a3e3d89e866af
+divmod_eq	divmod.rs	ab9eff9e861c244d
+divmod_lt	divmod.rs	9902f7864d4bf852
