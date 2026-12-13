@@ -395,3 +395,23 @@ both ends and stops where the two meet, which is the same chain at half the widt
 - Overflow model matches debug-mode panics; release wrapping is not modelled.
 - Equality "result = 2x+1" is checked by differential test (10,006 values), not by a kernel theorem.
 - Untrusted prover helper uses unchecked u128 arithmetic for huge bounds (cannot cause false acceptance).
+
+
+## The witness measurement
+
+Counted on `a1ab2d67` with `grep -rn 'exists_intro(' crates/burhan/src | grep -v 'pub fn'`:
+**38 sites**, of which **zero** have a closed body. Every one sits inside a
+universally quantified theorem - `pow_total` (`src/pow.rs:474`) is
+`forall a b. exists c. Pow(a,b,c)`, and its base case `Pow(a, 0, 1)` still has `a`
+free - so a decision rule over closed arithmetic facts would serve none of them.
+
+The witnesses are built from the case's own terms, not searched for: a variable of
+the case (`src/total.rs:47`), `zero()` (`src/total.rs:122`), `seven()`
+(`src/tiff.rs:70`), a product (`src/eisenstein.rs:267`), a sum
+(`src/bounds.rs:143`), the output of a division (`src/divmod.rs:249`). Two of the
+38 are not witnesses at all: `src/recorder.rs:62` records the rule and
+`src/artifact.rs:435` replays one.
+
+Written down because the idea - a SAT solver proposing witnesses for `exists` -
+was proposed from outside twice, and the count is what retires it. The loop itself
+is `docs/witness-loop.md`.
