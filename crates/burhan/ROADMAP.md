@@ -77,15 +77,21 @@ Measured on 13 December 2026 on `main`, `cargo run -p burhan --example source-ce
 and `burhan-prove` at the declared budget (depth 4 / budget 200, 10 s wall clock
 per statement, one statement per process):
 
-- **105 theorems are registered. 41 are writable in the source language, and 32
-  of those close by `auto`.** That is the stage's closing number: 39% of the
-  catalogue can be written, and 30% can be both written and proved.
-- the grammar writes: application of a definition, `<=` with its witness, and
-  `a - b = c - d` for `ZEq`. The table holds `Nat`-valued and declared-type
-  definitions, and the kernel never sees a name.
+- **`def` is written in a file: 3 definitions in 1 file, 1 of them with a
+  proposition body, and 5 theorems beside them, all 5 proved.** That is the
+  number the stage closes on, because a definition is not a theorem and a census
+  that counts only theorems would say zero about `def` however many files carry
+  one. `cargo run -p burhan --example source-census` prints it on its own line.
+- **129 theorems are registered. 55 are writable in the source language, and 32
+  of those close by `auto`.** The theorem side of the same census: 43% of the
+  catalogue can be written, and 25% can be both written and proved.
 - `ZEq` moved the first number 41 -> 55 and the second 32 -> 32: 14 more
   statements are writable and none of them is provable, because the prover has
   no path to `ZEq` at all.
+- the grammar writes: application of a definition, `<=` with its witness,
+  `a - b = c - d` for `ZEq`, and constructors of a declared inductive. The table
+  holds `Nat`-valued definitions, definitions of a declared type, and
+  proposition-valued definitions; the kernel never sees a name in either table.
 
 ### The nine that are writable and not proved
 
