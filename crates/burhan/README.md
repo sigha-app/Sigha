@@ -314,6 +314,11 @@ both ends and stops where the two meet, which is the same chain at half the widt
   the norm as `z::norm_coordinates` writes it is the same integer as
   `(u − v)² + u*v` at `u = a1 - a2` and `v = b1 - b2`, which is the shape the sign
   split reads, since a square is never negative and the product decides the rest.
+  `square_nonneg` (6,525) is the first brick of the sign split: `(a1*a2 + a2*a1) <=
+  (a1*a1 + a2*a2)` with the distance between the coordinates squared as the witness,
+  so the square of an integer is never negative - two branches from `le_total`, one
+  polynomial identity each, and the hypothesis is put inside the products with
+  `mul_congr` rather than substituted.
   No rule is added and the three pinned numbers do not move.
 - src/total.rs   totality of `<=`: `zero_or_succ` is the case split as a theorem, and
   `le_total` is `forall a b. exists k. a + k = b or exists k. b + k = a`. No rule and

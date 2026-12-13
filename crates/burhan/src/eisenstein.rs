@@ -25,7 +25,8 @@
 
 use crate::kernel::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
-    exists_intro, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl,
+    exists_intro, imp_elim, imp_intro, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
+    refl,
     sym, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
 };
 use crate::{peano, prove, total};
@@ -120,6 +121,127 @@ pub fn eisenstein_norm_difference_free(
         &(first.clone() + norm_second.clone()),
     )?;
     z_intro(&norm_first, &norm_second, &first, &second, &eq)
+}
+
+/// `(a2 + j = a1)  |-  (a1*a2 + a2*a1) + j*j = a1*a1 + a2*a2`: the square of an
+/// integer is not negative, at the distance the caller already holds.
+///
+/// `h` says `a1` is `a2` plus the distance, so every `a1` in the statement is
+/// rewritten to `a2 + j` with `mul_congr` on the equation - the shape
+/// `cancel_given_sum` uses, and the only way to put a hypothesis inside a
+/// product - and the identity that is left is `(x + y)*y + y*(x + y) + j*j =
+/// (x + y)*(x + y) + y*y` at `x = a2`, a polynomial the normal form closes.
+fn square_at(a2: &Expr, j: &Expr, h: &Thm) -> Result<Thm, Error> {
+    let back = sym(h)?; // a1 = a2 + j
+    let ap = a2.clone() + j.clone();
+    let k = j.clone() * j.clone();
+    let square = |x: &Expr| (x.clone() * x.clone()) + (a2.clone() * a2.clone());
+    let cross = |x: &Expr| (x.clone() * a2.clone()) + (a2.clone() * x.clone());
+    let at = |x: &Expr| cross(x) + k.clone();
+
+    let left = add_congr(
+        &add_congr(
+            &mul_congr(&back, &refl(a2)?)?, // a1*a2 = (a2+j)*a2
+            &mul_congr(&refl(a2)?, &back)?, // a2*a1 = a2*(a2+j)
+        )?,
+        &refl(&k)?,
+    )?; // cross(a1) + j*j = cross(a2+j) + j*j
+    let identity = prove::sum_equal(&at(&ap), &square(&ap))?;
+    let right = add_congr(&mul_congr(&back, &back)?, &refl(&(a2.clone() * a2.clone()))?)?;
+    peano::chain(&[left, identity, sym(&right)?])
+}
+
+/// `forall a1 a2. exists k. (a1*a2 + a2*a1) + k = a1*a1 + a2*a2`: the square of an
+/// integer is at least zero.
+///
+/// The witness is the square of the distance between the coordinates, which is
+/// what `a1*a1 + a2*a2 - 2*a1*a2` is: `le_total` decides which coordinate is the
+/// larger and hands the distance over, and the identity above closes each branch.
+/// No rule is added and nothing is assumed.
+pub fn square_nonneg() -> Result<Thm, Error> {
+    let (a1, a2) = (Expr::var("a1"), Expr::var("a2"));
+    let square = (a1.clone() * a1.clone()) + (a2.clone() * a2.clone());
+    let cross = (a1.clone() * a2.clone()) + (a2.clone() * a1.clone());
+    let goal = Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Le(cross.clone(), square.clone(), Expr::var("k"))),
+    );
+    let split = all_elim(&all_elim(&total::le_total()?, &a2)?, &a1)?;
+
+    // a2 <= a1: the distance is `j` and the witness is `j*j`.
+    let up = {
+        let j = Expr::var("j");
+        let h = assume(Prop::Eq(a2.clone() + j.clone(), a1.clone()))?;
+        let identity = square_at(&a2, &j, &h)?;
+        let le = le_intro(&cross, &square, &(j.clone() * j.clone()), &identity)?;
+        let done = exists_elim(
+            &assume(Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a2.clone() + Expr::var("k"), a1.clone())),
+            ))?,
+            "j",
+            &exists_intro(
+                &Prop::Le(cross.clone(), square.clone(), Expr::var("k")),
+                "k",
+                &(j.clone() * j.clone()),
+                &le,
+            )?,
+        )?;
+        imp_intro(
+            &Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a2.clone() + Expr::var("k"), a1.clone())),
+            ),
+            &done,
+        )?
+    };
+
+    // a1 <= a2: the same identity with the two coordinates the other way round,
+    // and the two sides of the goal are the same polynomial in either order.
+    let down = {
+        let j = Expr::var("j");
+        let h = assume(Prop::Eq(a1.clone() + j.clone(), a2.clone()))?;
+        // at the base `a1` the lemma states `(a2*a1 + a1*a2) + j*j = a2*a2 + a1*a1`,
+        // which is the goal's equation with the products in the other order; the
+        // two orderings are the same polynomial, so `sum_equal` carries it across
+        let swapped = square_at(&a1, &j, &h)?;
+        let (swapped_cross, swapped_square) = (
+            (a2.clone() * a1.clone()) + (a1.clone() * a2.clone()),
+            (a2.clone() * a2.clone()) + (a1.clone() * a1.clone()),
+        );
+        let k = j.clone() * j.clone();
+        let identity = peano::chain(&[
+            prove::sum_equal(&(cross.clone() + k.clone()), &(swapped_cross + k.clone()))?,
+            swapped,
+            prove::sum_equal(&swapped_square, &square)?,
+        ])?;
+        let le = le_intro(&cross, &square, &(j.clone() * j.clone()), &identity)?;
+        let done = exists_elim(
+            &assume(Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a1.clone() + Expr::var("k"), a2.clone())),
+            ))?,
+            "j",
+            &exists_intro(
+                &Prop::Le(cross.clone(), square.clone(), Expr::var("k")),
+                "k",
+                &(j.clone() * j.clone()),
+                &le,
+            )?,
+        )?;
+        imp_intro(
+            &Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a1.clone() + Expr::var("k"), a2.clone())),
+            ),
+            &done,
+        )?
+    };
+
+    let t = or_elim(&split, &up, &down)?;
+    debug_assert_eq!(*t.concl(), goal, "the square lemma proves the statement it names");
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
 }
 
 /// `forall a b. exists k n. NormNat(a, b, k, n)`: every pair of naturals has a
@@ -460,5 +582,13 @@ mod tests {
         assert!(t.hyps().is_empty(), "the identity carries no hypothesis");
         println!("eisenstein_norm_difference_free {}", crate::peano::show(t.concl()));
         println!("eisenstein_norm_difference_free kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn the_square_of_an_integer_is_not_negative() {
+        let t = square_nonneg().expect("the square lemma builds");
+        assert!(t.hyps().is_empty(), "the square lemma carries no hypothesis");
+        println!("square_nonneg {}", crate::peano::show(t.concl()));
+        println!("square_nonneg kernel_steps={}", t.steps());
     }
 }
