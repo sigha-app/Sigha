@@ -41,7 +41,7 @@ impl Defs {
     /// An optional `defs:` header line is accepted so the format can also sit
     /// in a chain.
     pub fn parse(text: &str) -> Result<Defs, String> {
-        let mut defs: Vec<Def> = Vec::new();
+        let mut table = Defs::default();
         for (i, raw) in text.lines().enumerate() {
             let at = i + 1;
             let line = raw.trim();
@@ -56,48 +56,65 @@ impl Defs {
                 ));
             }
             let name = f[0];
-            if !is_name(name) {
-                return Err(format!("line {}: `{}` is not a definition name", at, name));
-            }
-            if defs.iter().any(|d| d.name == name) {
-                return Err(format!("line {}: `{}` is defined twice", at, name));
-            }
             let params: Vec<String> = f[1].split_whitespace().map(str::to_string).collect();
-            if params.is_empty() {
-                return Err(format!("line {}: `{}` has no parameters", at, name));
-            }
-            for (k, p) in params.iter().enumerate() {
-                if !is_name(p) {
-                    return Err(format!(
-                        "line {}: `{}` has `{}` as a parameter, which is not a name",
-                        at, name, p
-                    ));
-                }
-                if params[..k].contains(p) {
-                    return Err(format!("line {}: `{}` lists `{}` twice", at, name, p));
-                }
-            }
             let body = chain::term_of(f[2]).map_err(|e| format!("line {}: {}", at, e))?;
-            if let Some(v) = free_outside(&body, &params) {
-                return Err(format!(
-                    "line {}: the body of `{}` mentions `{}`, which is not one of its parameters",
-                    at, name, v
-                ));
-            }
-            if let Some(v) = called(&body).into_iter().find(|c| c == name) {
-                return Err(format!(
-                    "line {}: `{}` mentions itself: `{}` is recursion, which this reader does not unfold",
-                    at, name, v
-                ));
-            }
-            defs.push(Def { name: name.to_string(), params, body });
+            table
+                .insert(Def { name: name.to_string(), params, body })
+                .map_err(|e| format!("line {}: {}", at, e))?;
         }
-        if defs.is_empty() {
+        if table.defs.is_empty() {
             return Err("no definitions".into());
         }
-        let table = Defs { defs };
-        table.check_acyclic()?;
         Ok(table)
+    }
+
+    /// Add one row to the table, refusing a row that would make the table
+    /// unexpandable.
+    ///
+    /// The same checks `parse` applies to a file, in the same order and with the
+    /// same words, because a row written by the elaborator and a row read from a
+    /// definition file have to be the same kind of thing. `parse` adds the line
+    /// number to these messages and this does not: a row built from a source
+    /// declaration has a span, not a line in a definition file.
+    pub fn insert(&mut self, def: Def) -> Result<(), String> {
+        if !is_name(&def.name) {
+            return Err(format!("`{}` is not a definition name", def.name));
+        }
+        if self.defs.iter().any(|d| d.name == def.name) {
+            return Err(format!("`{}` is defined twice", def.name));
+        }
+        if def.params.is_empty() {
+            return Err(format!("`{}` has no parameters", def.name));
+        }
+        for (k, p) in def.params.iter().enumerate() {
+            if !is_name(p) {
+                return Err(format!(
+                    "`{}` has `{}` as a parameter, which is not a name",
+                    def.name, p
+                ));
+            }
+            if def.params[..k].contains(p) {
+                return Err(format!("`{}` lists `{}` twice", def.name, p));
+            }
+        }
+        if let Some(v) = free_outside(&def.body, &def.params) {
+            return Err(format!(
+                "the body of `{}` mentions `{}`, which is not one of its parameters",
+                def.name, v
+            ));
+        }
+        if let Some(v) = called(&def.body).into_iter().find(|c| *c == def.name) {
+            return Err(format!(
+                "`{}` mentions itself: `{}` is recursion, which this reader does not unfold",
+                def.name, v
+            ));
+        }
+        self.defs.push(def);
+        if let Err(error) = self.check_acyclic() {
+            self.defs.pop();
+            return Err(error);
+        }
+        Ok(())
     }
 
     /// Read a definition file from disk.

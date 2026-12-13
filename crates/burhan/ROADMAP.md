@@ -20,7 +20,11 @@ Burhan already has:
 - intuitionistic implication, disjunction, conjunction, falsehood, and
   universal/existential quantifiers;
 - theorem-by-theorem induction and capture-avoiding substitution;
-- checked, non-recursive definitions that are unfolded before kernel use;
+- checked, non-recursive definitions that are unfolded before kernel use, and a
+  `def` in the source language itself: `src/elaborate.rs` lowers the body to a
+  table row, `prove::check_module` unfolds every application before the prover
+  runs, and `proofs/double.burhan` - two definitions and three theorems, the
+  definitional equation among them - is read and proved on every test run;
 - fixed tactics over kernel operations;
 - text-chain proof files checked by recomputing every step;
 - certificates that can be checked independently by the same kernel.
@@ -54,7 +58,9 @@ The current limits are explicit:
   tree, that is the shape most of its bounds take, and it is why this is a core
   item and not a convenience: subtraction, `min`, `Nat` and inductive types belong
   together, because each of them is what makes the next one statable;
-- no user-authored top-level theorem or term grammar;
+- a term grammar that writes application of a definition and nothing else: no
+  application of a variable, no nullary definition, no proposition-valued
+  definition, and no `def` whose result type is not `Nat`;
 - no modules or imports;
 - no proof search;
 - no recursive or terminating definitions;
