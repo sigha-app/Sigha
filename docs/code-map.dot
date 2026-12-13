@@ -31,6 +31,7 @@ digraph dependencies {
   "sigha-squashfs";
   "sigha-text";
   "sigha-unit";
+  "sigha-xorsat";
   "xtask";
   "burhan" -> "sigha-base" [style=solid, label="normal"];
   "burhan" -> "sigha-codecs" [style=dotted, label="dev"];
