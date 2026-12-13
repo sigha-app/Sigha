@@ -516,6 +516,86 @@ fn a_dividend_that_changed_by_an_equation_keeps_its_division() {
 /// The order on the integers is total: one of the two directions holds, with the
 /// witness the naturals hand over, and nothing is decided.
 #[test]
+/// `a <= b` stays true when the same integer is added to both sides and when
+/// both sides are scaled by a natural. Both are closed theorems with nothing
+/// assumed, and the cell `z/monotone` is these two.
+#[test]
+fn the_integer_order_survives_adding_and_scaling() {
+    use burhan::kernel::*;
+    let (a, b, c, d) = (Expr::var("a"), Expr::var("b"), Expr::var("c"), Expr::var("d"));
+    let (e, f, k, m) = (Expr::var("e"), Expr::var("f"), Expr::var("k"), Expr::var("m"));
+
+    let added = burhan::zorder::z_le_add(&a, &b, &c, &d, &e, &f, &k)
+        .expect("the kernel accepts every step");
+    assert!(added.hyps().is_empty(), "nothing is assumed");
+    let want_add = Prop::All(
+        "a".to_string(),
+        Box::new(Prop::All(
+            "b".to_string(),
+            Box::new(Prop::All(
+                "c".to_string(),
+                Box::new(Prop::All(
+                    "d".to_string(),
+                    Box::new(Prop::All(
+                        "e".to_string(),
+                        Box::new(Prop::All(
+                            "f".to_string(),
+                            Box::new(Prop::All(
+                                "k".to_string(),
+                                Box::new(Prop::Imp(
+                                    Box::new(burhan::zorder::zle(&a, &b, &c, &d, &k)),
+                                    Box::new(burhan::zorder::zle(
+                                        &(a.clone() + e.clone()),
+                                        &(b.clone() + f.clone()),
+                                        &(c.clone() + e.clone()),
+                                        &(d.clone() + f.clone()),
+                                        &k,
+                                    )),
+                                )),
+                            )),
+                        )),
+                    )),
+                )),
+            )),
+        )),
+    );
+    assert_eq!(added.concl(), &want_add, "adding the same integer keeps the order");
+
+    let scaled = burhan::zorder::z_le_scale(&a, &b, &c, &d, &k, &m)
+        .expect("the kernel accepts every step");
+    assert!(scaled.hyps().is_empty(), "nothing is assumed");
+    let want_scale = Prop::All(
+        "a".to_string(),
+        Box::new(Prop::All(
+            "b".to_string(),
+            Box::new(Prop::All(
+                "c".to_string(),
+                Box::new(Prop::All(
+                    "d".to_string(),
+                    Box::new(Prop::All(
+                        "k".to_string(),
+                        Box::new(Prop::All(
+                            "m".to_string(),
+                            Box::new(Prop::Imp(
+                                Box::new(burhan::zorder::zle(&a, &b, &c, &d, &k)),
+                                Box::new(burhan::zorder::zle(
+                                    &(a.clone() * m.clone()),
+                                    &(b.clone() * m.clone()),
+                                    &(c.clone() * m.clone()),
+                                    &(d.clone() * m.clone()),
+                                    &(k.clone() * m.clone()),
+                                )),
+                            )),
+                        )),
+                    )),
+                )),
+            )),
+        )),
+    );
+    assert_eq!(scaled.concl(), &want_scale, "scaling by a natural keeps the order");
+}
+
+#[test]
 fn the_integer_order_is_total() {
     use burhan::kernel::*;
     let t = burhan::zorder::z_le_total().expect("the kernel accepts every step");
