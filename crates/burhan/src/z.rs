@@ -33,6 +33,37 @@ use crate::kernel::{
 };
 use crate::peano;
 
+/// `(p+q)+v = (p+v)+q`: the three steps `z_mul_congr` needs to move one term
+/// past another. Written out and not searched.
+pub fn tmp_swap3(p: &Expr, q: &Expr, v: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        peano::add_assoc_at(p, q, v)?,
+        add_congr(&refl(p)?, &peano::add_comm_at(q, v)?)?,
+        sym(&peano::add_assoc_at(p, v, q)?)?,
+    ])
+}
+
+/// `(x+y)+(m+(z+w)) = (x+z)+(y+(m+w))`: the first of the moves
+/// `z_mul_congr` makes between its lines, 67 steps.
+///
+/// Verified against the kernel at symbolic terms; the two directions that cost a
+/// run to find are the `sym` on `add_assoc(m, z, w)` and the `sym` on
+/// `add_assoc(x, y+(m+w), z)`.
+pub fn tmp_move2(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+    let (mw, ymw) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
+    let inner = |step: Thm| add_congr(&refl(x)?, &step);
+    peano::chain(&[
+        peano::add_assoc_at(x, y, &(m.clone() + (z.clone() + w.clone())))?,
+        inner(add_congr(&refl(y)?, &sym(&peano::add_assoc_at(m, z, w)?)?)?)?,
+        inner(add_congr(&refl(y)?, &add_congr(&peano::add_comm_at(m, z)?, &refl(w)?)?)?)?,
+        inner(add_congr(&refl(y)?, &peano::add_assoc_at(z, m, w)?)?)?,
+        inner(sym(&peano::add_assoc_at(y, z, &mw)?)?)?,
+        inner(tmp_swap3(y, z, &mw)?)?,
+        sym(&peano::add_assoc_at(x, &ymw, z)?)?,
+        tmp_swap3(x, &ymw, z)?,
+    ])
+}
+
 /// The four terms of an integer equality.
 fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
     match t.concl() {
