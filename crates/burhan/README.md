@@ -321,6 +321,12 @@ both ends and stops where the two meet, which is the same chain at half the widt
   so the square of an integer is never negative - two branches from `le_total`, one
   polynomial identity each, and the hypothesis is put inside the products with
   `mul_congr` rather than substituted.
+  `norm_nonneg` (76,591) is the first half of item two: `exists k. ZLe(0, 0,
+  norm_first, norm_second, k)`, the norm is never negative. Two cases, and neither is
+  on a numeral: with `u*v >= 0` the norm is `(u - v)² + u*v`, two nonnegative integers;
+  with `u*v <= 0` it is `u² + v² + (-(u*v))`, three. `square_nonneg` gives the squares
+  their witnesses and `z_le_neg` reads the negated product off the order, so the sign
+  split costs two cases and no new polynomial.
   No rule is added and the three pinned numbers do not move.
 - src/total.rs   totality of `<=`: `zero_or_succ` is the case split as a theorem, and
   `le_total` is `forall a b. exists k. a + k = b or exists k. b + k = a`. No rule and
