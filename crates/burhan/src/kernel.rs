@@ -925,6 +925,22 @@ fn subst_in_prop(p: &Prop, from: &Expr, to: &Expr) -> Result<Prop, Error> {
     })
 }
 
+/// A name for `binder` that occurs nowhere in `body` or in `with`.
+///
+/// Deterministic on purpose: the smallest `binder__n` that is free in both, so two
+/// runs on the same input pick the same name and a proof term stays reproducible.
+fn fresh_for(binder: &str, body: &Prop, with: &Expr) -> String {
+    let taken = crate::peano::free_vars(body);
+    let mut n = 1usize;
+    loop {
+        let candidate = format!("{binder}__{n}");
+        if !taken.contains(&candidate) && !mentions_expr(with, &candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
 /// A binder may not capture the term being put under it, and a bound name is not
 /// a free occurrence of the term being replaced.
 fn bound_ok(binder: &str, from: &Expr, to: &Expr) -> Result<(), Error> {
@@ -1308,7 +1324,22 @@ pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
                 return Err(Error::Shape("subst: the binder shadows the variable being replaced"));
             }
             if xs.iter().any(|x| mentions_expr(with, x)) {
-                return Err(Error::Shape("subst: the term would be captured by a binder"));
+                let mut renamed = (**body).clone();
+                let mut fresh = Vec::with_capacity(xs.len());
+                for x in xs {
+                    if mentions_expr(with, x) {
+                        let to = fresh_for(x, &renamed, with);
+                        renamed = subst(&renamed, x, &Expr::var(&to))?;
+                        fresh.push(to);
+                    } else {
+                        fresh.push(x.clone());
+                    }
+                }
+                return Ok(Prop::AllOf(
+                    d.clone(),
+                    fresh,
+                    Box::new(subst(&renamed, name, with)?),
+                ));
             }
             Ok(Prop::AllOf(
                 d.clone(),
@@ -1323,9 +1354,13 @@ pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
                 ));
             }
             if mentions_expr(with, x) {
-                return Err(Error::Shape(
-                    "subst: the term would be captured by a binder",
-                ));
+                // The binder would capture the term, so it is renamed first, to a
+                // name that occurs nowhere in the body or in the term. That is a
+                // choice this function makes and not the caller's: the same input
+                // gives the same name on every run.
+                let to = fresh_for(x, body, with);
+                let renamed = subst(body, x, &Expr::var(&to))?;
+                return Ok(Prop::All(to, Box::new(subst(&renamed, name, with)?)));
             }
             Ok(Prop::All(x.clone(), Box::new(subst(body, name, with)?)))
         }
@@ -1336,9 +1371,9 @@ pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
                 ));
             }
             if mentions_expr(with, x) {
-                return Err(Error::Shape(
-                    "subst: the term would be captured by a binder",
-                ));
+                let to = fresh_for(x, body, with);
+                let renamed = subst(body, x, &Expr::var(&to))?;
+                return Ok(Prop::Exists(to, Box::new(subst(&renamed, name, with)?)));
             }
             Ok(Prop::Exists(x.clone(), Box::new(subst(body, name, with)?)))
         }
@@ -1926,5 +1961,77 @@ mod trusted_lists {
         }
         assert_eq!(arithmetic, 24, "TRUSTED names the 24 arithmetic axioms");
         assert_eq!(logic, 11, "TRUSTED names 11 of the 22 logic rules");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_capturing_substitution_renames_instead_of_refusing() {
+        // `forall b. a = b` with `b` put in for `a`: the binder would capture the
+        // term, and this used to be an error. Now the binder is renamed.
+        let prop = Prop::All(
+            "b".to_string(),
+            Box::new(Prop::Eq(Expr::var("a"), Expr::var("b"))),
+        );
+        let out = subst(&prop, "a", &Expr::var("b")).expect("the substitution renames");
+        assert_eq!(
+            out,
+            Prop::All(
+                "b__1".to_string(),
+                Box::new(Prop::Eq(Expr::var("b"), Expr::var("b__1"))),
+            )
+        );
+
+        // The same statement with the name written by hand gives the same term, so
+        // the automatic choice is the one a person would have made.
+        let hand = Prop::All(
+            "b__1".to_string(),
+            Box::new(Prop::Eq(Expr::var("a"), Expr::var("b__1"))),
+        );
+        assert_eq!(
+            out,
+            subst(&hand, "a", &Expr::var("b")).expect("the named version substitutes")
+        );
+
+        // Deterministic: the same input picks the same name every time.
+        assert_eq!(out, subst(&prop, "a", &Expr::var("b")).unwrap());
+
+        // A substitution that captures nothing is untouched: no existing proof term
+        // can change shape, because the rename happens only on the path that used to
+        // refuse.
+        let plain = Prop::All(
+            "c".to_string(),
+            Box::new(Prop::Eq(Expr::var("a"), Expr::var("c"))),
+        );
+        assert_eq!(
+            subst(&plain, "a", &Expr::var("b")).unwrap(),
+            Prop::All(
+                "c".to_string(),
+                Box::new(Prop::Eq(Expr::var("b"), Expr::var("c"))),
+            )
+        );
+
+        // Two binders, and the second one is the one that captures.
+        let two = Prop::All(
+            "c".to_string(),
+            Box::new(Prop::All(
+                "b".to_string(),
+                Box::new(Prop::Eq(Expr::var("a"), Expr::var("b"))),
+            )),
+        );
+        let out = subst(&two, "a", &Expr::var("b")).expect("the inner binder renames");
+        assert_eq!(
+            out,
+            Prop::All(
+                "c".to_string(),
+                Box::new(Prop::All(
+                    "b__1".to_string(),
+                    Box::new(Prop::Eq(Expr::var("b"), Expr::var("b__1"))),
+                )),
+            )
+        );
     }
 }
