@@ -113,7 +113,13 @@ pub fn le_congr_right(t: &Thm, eq: &Thm) -> Result<Thm, Error> {
     le_intro(&a, &b2, &k, &step)
 }
 
-/// `a = a'` and `a <= b`  |-  `a' <= b`, same witness.
+/// `a' = a` and `a <= b`  |-  `a' <= b`, same witness.
+///
+/// The equation is oriented with the side being introduced first: the chain runs
+/// `a' + k = a + k` into `a + k = b`, so the equation's right side has to be the
+/// inequality's left side. Every caller hands in `sym(...)` of the equation it
+/// holds for that reason, and an equation the other way round fails with `trans:
+/// the middle terms differ` rather than building a statement about nothing.
 pub fn le_congr_left(eq: &Thm, t: &Thm) -> Result<Thm, Error> {
     let (a, b, k) = split(t)?;
     let a2 = match eq.concl() {
@@ -215,15 +221,25 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (k1, k2) = (Expr::var("k1"), Expr::var("k2"));
     let h1 = assume(Prop::Le(x.clone(), y.clone(), k1))?;
     let h2 = assume(Prop::Le(y.clone(), z.clone(), k2))?;
+    let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
+    let ky = Expr::var("ky");
+    let eq_ab = assume(Prop::Eq(a.clone(), b.clone()))?;
+    let eq_ba = assume(Prop::Eq(b.clone(), a.clone()))?;
+    let eq_bc = assume(Prop::Eq(b.clone(), c.clone()))?;
+    let le_ay = assume(Prop::Le(a.clone(), y.clone(), ky.clone()))?;
+    let le_ab = assume(Prop::Le(a.clone(), b.clone(), ky.clone()))?;
     Ok(vec![
         ("le_refl", le_refl(&x)?),
         ("zero_le", zero_le(&y)?),
         ("lit_le", lit_le(7, 9)?),
-        // `le_of_eq` builds the statement `le_refl` builds, and the tree calls it
-        // in `divmod` and as a chain rule. It is registered for that reason: the
-        // index follows the library, so a statement with two proofs has two rows
-        // until the library itself has one.
-        ("le_of_eq", le_of_eq(&refl(&x)?)?),
+        // The three rewriting lemmas, each built where it says something. At a
+        // reflexive instance `le_of_eq` prints `x <= x`, which is `le_refl` again,
+        // and the two combinators print an inequality under a hypothesis that
+        // says it is itself. At the instantiations below each row reads as the
+        // rewrite it is: an equation in, the same statement rewritten out.
+        ("le_of_eq", le_of_eq(&eq_ab)?),
+        ("le_congr_left", le_congr_left(&eq_ba, &le_ay)?),
+        ("le_congr_right", le_congr_right(&le_ab, &eq_bc)?),
         ("add_le_right", add_le_right(&h1, &Expr::lit(1))?),
         ("mul_le_left", mul_le_left(&h1, &Expr::lit(2))?),
         ("le_trans", le_trans(&h1, &h2)?),

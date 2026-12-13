@@ -40,8 +40,6 @@ const SRC: &str = "crates/burhan/src";
 const RETIRED: &str = "gates/catalogue-retired.tsv";
 /// The theorems the census prints that no `derived()` list registers.
 const OUTSIDE: &str = "gates/catalogue-outside.tsv";
-/// The names that left the index and stayed in the tree as functions.
-const DEMOTED: &str = "gates/catalogue-demoted.tsv";
 const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DIR]";
 
 pub fn run(args: &[String]) -> i32 {
@@ -178,6 +176,10 @@ struct Def {
     line: usize,
     /// The byte range of the body, braces included.
     body: (usize, usize),
+    /// Whether the signature takes no arguments. A function that takes none can
+    /// be a theorem entry; one that takes arguments is a combinator or a
+    /// builder, and the index can only reach it through a list that names it.
+    zero_args: bool,
 }
 
 fn build(root: &Path) -> Result<Built, String> {
@@ -217,6 +219,7 @@ fn build(root: &Path) -> Result<Built, String> {
     let mut defs: BTreeMap<String, Vec<Def>> = BTreeMap::new();
     let mut masked_by_module: BTreeMap<String, &str> = BTreeMap::new();
     let mut builders: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut zero_arg: BTreeSet<(String, String)> = BTreeSet::new();
     for f in &files {
         masked_by_module.insert(f.module.clone(), f.masked.as_str());
         for (name, def, builds) in defs_in(f) {
@@ -224,6 +227,9 @@ fn build(root: &Path) -> Result<Built, String> {
             // theorem the tree has, so it is not a gap in the index.
             if builds && f.module != "kernel" {
                 builders.insert((f.module.clone(), name.clone()));
+                if def.zero_args {
+                    zero_arg.insert((f.module.clone(), name.clone()));
+                }
             }
             defs.entry(name).or_default().push(def);
         }
@@ -329,33 +335,12 @@ fn build(root: &Path) -> Result<Built, String> {
         }
     }
 
-    // 7b. A demoted name is not registered, and its function is still there. A
-    //     demotion that rots into a missing function is a record that stopped
-    //     being true, and a demoted name that comes back is the duplicate
-    //     registration the retired file exists to prevent.
-    match table(root, DEMOTED) {
-        Ok(rows) => {
-            for (name, module, why) in &rows {
-                for (m, list) in &registered {
-                    if list.iter().any(|(n, _, _)| n == name) {
-                        failures.push(format!(
-                            "`{name}` is registered again, in `{m}::derived()`, and {DEMOTED} demoted it because {why}"
-                        ));
-                    }
-                }
-                let there = defs
-                    .get(name)
-                    .map(|v| v.iter().any(|d| d.module == *module))
-                    .unwrap_or(false);
-                if !there {
-                    failures.push(format!(
-                        "`{name}` is demoted in {DEMOTED} and no function of that name is in {module}.rs; a demotion keeps the function and drops the registration, and this one dropped both"
-                    ));
-                }
-            }
-        }
-        Err(e) => failures.push(e),
-    }
+    // 7b. There is no demoted list. It held four names - `le_of_eq`,
+    //     `mul_distrib_right`, `le_congr_left`, `le_congr_right` - and all four
+    //     are registered again, because the tree calls them and the index follows
+    //     the library. A list with no rows is a check that verified nothing, so
+    //     the list and its check are gone rather than kept empty. A name that
+    //     leaves the index without leaving the tree brings both back.
 
     // 8. The census and the index print the same theorems, and a row the census
     //    prints that no list registers is declared here with its reason. This is
@@ -492,9 +477,15 @@ fn build(root: &Path) -> Result<Built, String> {
         .iter()
         .map(|(name, file, _)| (file.trim_end_matches(".rs").to_string(), name.clone()))
         .collect();
+    // A helper row accounts for a function only when the function cannot be an
+    // entry: one that takes arguments is a combinator or a builder, and the index
+    // can only reach it through a list that names it. A function that takes no
+    // arguments can be a theorem, and a row in the helpers file does not make it
+    // one - that rule would have hidden the seventeen `eisenstein` theorems,
+    // which had helper rows and no list.
     let unnamed = builders
         .iter()
-        .filter(|k| !built_names.contains(*k) && !accounted.contains(*k))
+        .filter(|k| !built_names.contains(*k) && !(accounted.contains(*k) && !zero_arg.contains(*k)))
         .count();
 
     let modules = listed.len();
@@ -602,12 +593,18 @@ fn defs_in(f: &File) -> Vec<(String, Def, bool)> {
             continue;
         };
         let builds = f.masked[i..open].contains("-> Result<Thm") || f.masked[i..open].contains("-> Thm");
+        let sig = &f.masked[i..open];
+        let zero_args = match (sig.find('('), sig.rfind(')')) {
+            (Some(l), Some(r)) if r > l => sig[l + 1..r].trim().is_empty(),
+            _ => false,
+        };
         out.push((
             name,
             Def {
                 module: f.module.clone(),
                 line: 1 + f.masked[..s].matches('\n').count(),
                 body: (open, end),
+                zero_args,
             },
             builds,
         ));
@@ -985,7 +982,7 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str("#\n");
     out.push_str("# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint\n");
     out.push_str(&format!(
-        "# unregistered: {unnamed} function(s) in {SRC} build a theorem, no `derived()` list names\n# them, and `gates/matrix/helpers.tsv` does not account for them. The number may only go\n# down: registering one lowers it in the same commit, and a function that arrives without a\n# list raises it. A row in that helpers file counts because the file is printed from the\n# tree; a row somebody typed without running the command that prints it would not.\n"
+        "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts\n# for a function that takes arguments, which can only be a helper; a function that takes none\n# can be a theorem, and a helper row does not make it one. The helpers file counts because it\n# is printed from the tree, not because somebody wrote a row in it.\n"
     ));
     let mut modules: Vec<&str> = rows.iter().map(|r| r.module.as_str()).collect();
     modules.sort();
