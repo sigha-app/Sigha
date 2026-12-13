@@ -452,6 +452,82 @@ pub fn z_mul(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
     z_refl(&left, &right)
 }
 
+/// `ZEq(a, b, c, d)` and `ZEq(e, f, g, h)` give `ZEq(a*e + b*f, a*d + b*c,
+/// c*g + d*h, c*h + d*g)`: the product does not depend on the representative.
+///
+/// The two hypotheses are multiplied by the other integer's coordinates, which
+/// gives four equations whose sides are exactly the product's eight
+/// coordinates, and the carrier `d*e` is added to both sides so that the four
+/// equations can be laid in one chain. The chain runs through five lines; the
+/// five moves between them are `tmp_move_a` and the four `tmp_move*`, each a
+/// structural permutation of the same sum rather than a re-derivation of it.
+/// `add_cancel_at` then drops the carrier, and `z_intro` reads the result as
+/// the integer equality the claim asks for.
+pub fn z_mul_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
+    let (a, b, c, d) = parts(t1)?;
+    let (e, f, g, h) = parts(t2)?;
+    let first = z_elim(t1)?; // a + d = c + b
+    let second = z_elim(t2)?; // e + h = g + f
+
+    let by_e = scaled_right(&first, &e, &a, &d, &c, &b)?; // a*e + d*e = c*e + b*e
+    let by_f = scaled_right(&first, &f, &a, &d, &c, &b)?; // a*f + d*f = c*f + b*f
+    let by_c = scaled_left(&second, &c, &e, &h, &g, &f)?; // c*e + c*h = c*g + c*f
+    let by_d = scaled_left(&second, &d, &e, &h, &g, &f)?; // d*e + d*h = d*g + d*f
+
+    let (ae, bf, ch, dg) = (
+        a.clone() * e.clone(),
+        b.clone() * f.clone(),
+        c.clone() * h.clone(),
+        d.clone() * g.clone(),
+    );
+    let (ce, be, cf, af, df, dh) = (
+        c.clone() * e.clone(),
+        b.clone() * e.clone(),
+        c.clone() * f.clone(),
+        a.clone() * f.clone(),
+        d.clone() * f.clone(),
+        d.clone() * h.clone(),
+    );
+    let (cg, de) = (c.clone() * g.clone(), d.clone() * e.clone());
+
+    let left = (ae.clone() + bf.clone()) + (ch.clone() + dg.clone());
+    let right = (cg.clone() + dh.clone()) + (af.clone() + be.clone());
+
+    // The five lines, each `(pair) + rest`, and the four moves between them.
+    let line_1 = (ae.clone() + de.clone()) + (bf.clone() + (ch.clone() + dg.clone()));
+    let line_2 = (ce.clone() + be.clone()) + (bf.clone() + (ch.clone() + dg.clone()));
+    let line_3 = (ce.clone() + ch.clone()) + (be.clone() + (bf.clone() + dg.clone()));
+    let line_4 = (cg.clone() + cf.clone()) + (be.clone() + (bf.clone() + dg.clone()));
+    let line_5 = (cf.clone() + bf.clone()) + (be.clone() + (cg.clone() + dg.clone()));
+    let line_6 = (af.clone() + df.clone()) + (be.clone() + (cg.clone() + dg.clone()));
+    let line_7 = (dg.clone() + df.clone()) + (be.clone() + (cg.clone() + af.clone()));
+    let line_8 = (de.clone() + dh.clone()) + (be.clone() + (cg.clone() + af.clone()));
+    let _ = (&line_1, &line_2, &line_3, &line_4, &line_5, &line_6, &line_7, &line_8);
+
+    let steps = [
+        tmp_move_a(&ae, &bf, &ch, &dg, &de)?, // left+de = line_1
+        add_congr(&by_e, &refl(&(bf.clone() + (ch.clone() + dg.clone())))?)?,
+        tmp_move2(&ce, &be, &bf, &ch, &dg)?, // line_2 = line_3
+        add_congr(&by_c, &refl(&(be.clone() + (bf.clone() + dg.clone())))?)?,
+        tmp_move3(&cg, &cf, &be, &bf, &dg)?, // line_4 = line_5
+        add_congr(&sym(&by_f)?, &refl(&(be.clone() + (cg.clone() + dg.clone())))?)?,
+        tmp_move4(&af, &df, &be, &cg, &dg)?, // line_6 = line_7
+        add_congr(&sym(&by_d)?, &refl(&(be.clone() + (cg.clone() + af.clone())))?)?,
+        tmp_move5(&de, &dh, &be, &cg, &af)?, // line_8 = right+de
+    ];
+    let with_carrier = peano::chain(&steps)?; // left + d*e = right + d*e
+
+    let cancel = peano::add_cancel_at(&left, &right, &de)?;
+    let eq = imp_elim(&cancel, &with_carrier)?;
+    z_intro(
+        &(a.clone() * e.clone() + b.clone() * f.clone()),
+        &(a.clone() * f.clone() + b.clone() * e.clone()),
+        &(c.clone() * g.clone() + d.clone() * h.clone()),
+        &(c.clone() * h.clone() + d.clone() * g.clone()),
+        &eq,
+    )
+}
+
 /// `ZEq(a*1 + b*0, a*0 + b*1, a, b)`: the product with the integer `1` is the
 /// integer itself.
 ///
