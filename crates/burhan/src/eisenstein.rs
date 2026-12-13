@@ -1561,6 +1561,232 @@ pub fn norm_nat_unique() -> Result<Thm, Error> {
 /// reaches for: a total value, one value for a pair either way round, a distance
 /// between two naturals, and the value being the same number however it is
 /// reached.
+// ---------------------------------------------------------------------------
+// The element's own laws: `Z[w]` as a ring and not as four coordinates.
+//
+// An element is the four naturals `Coords` already carries, and an equality of
+// two elements is the conjunction of the two integer equalities, one per axis.
+// Every lemma below therefore ends the same way: `sum_equal` on the naturals,
+// `z_intro` on each axis, `and_intro` on the pair. Nothing here is a new rule
+// and nothing here is an axiom.
+// ---------------------------------------------------------------------------
+
+/// `x = y` in `Z[w]`: the real axes are the same integer and the `w` axes are.
+fn element_eq(x: &Coords, y: &Coords) -> Prop {
+    Prop::And(
+        Box::new(Prop::ZEq(
+            x.r1.clone(),
+            x.r2.clone(),
+            y.r1.clone(),
+            y.r2.clone(),
+        )),
+        Box::new(Prop::ZEq(
+            x.i1.clone(),
+            x.i2.clone(),
+            y.i1.clone(),
+            y.i2.clone(),
+        )),
+    )
+}
+
+/// `1 * x = x`, the other side of `divmod::mul_one`.
+fn one_mul(x: &Expr) -> Result<Thm, Error> {
+    crate::peano::chain(&[
+        crate::peano::mul_comm_at(&Expr::lit(1), x)?, // 1*x = x*1
+        crate::divmod::mul_one(x)?,                   // x*1 = x
+    ])
+}
+
+/// The numerals a coordinate polynomial carries, put away: `0` terms, `1`
+/// factors, and the zero on either side of a sum.
+///
+/// `sum_equal` compares sums of monomials and reads a numeral as a factor, so
+/// `1*c1 + 0*d2` is two monomials and not one. The four unit elements are
+/// written in numerals, so every unit case has to put them away first. These are
+/// the same laws the prover's own `simplify` applies, written here because the
+/// search that would apply them is not affordable on a polynomial of degree two
+/// in eight coordinates: it was killed for memory on the first unit case.
+fn reduce_numerals(term: &Expr) -> Result<(Expr, Thm), Error> {
+    match term {
+        Expr::Lit(_) | Expr::Var(_) | Expr::App(..) | Expr::Sym(..) | Expr::Apply(..) => {
+            Ok((term.clone(), refl(term)?))
+        }
+        Expr::Succ(a) => {
+            let (inner, proof) = reduce_numerals(a)?;
+            let t = crate::kernel::succ_congr(&proof)?;
+            Ok((Expr::Succ(Box::new(inner)), t))
+        }
+        Expr::Add(a, b) => {
+            let (left, left_proof) = reduce_numerals(a)?;
+            let (right, right_proof) = reduce_numerals(b)?;
+            let joined = add_congr(&left_proof, &right_proof)?;
+            if left == Expr::lit(0) {
+                let t = zero_add_ax(&right)?;
+                return Ok((right, crate::kernel::trans(&joined, &t)?));
+            }
+            if right == Expr::lit(0) {
+                let t = crate::peano::add_zero_at(&left)?;
+                return Ok((left, crate::kernel::trans(&joined, &t)?));
+            }
+            Ok((left + right, joined))
+        }
+        Expr::Mul(a, b) => {
+            let (left, left_proof) = reduce_numerals(a)?;
+            let (right, right_proof) = reduce_numerals(b)?;
+            let joined = mul_congr(&left_proof, &right_proof)?;
+            if left == Expr::lit(0) {
+                let t = crate::kernel::zero_mul_ax(&right)?;
+                return Ok((Expr::lit(0), crate::kernel::trans(&joined, &t)?));
+            }
+            if right == Expr::lit(0) {
+                let t = crate::peano::mul_zero_at(&left)?;
+                return Ok((Expr::lit(0), crate::kernel::trans(&joined, &t)?));
+            }
+            if left == Expr::lit(1) {
+                let t = one_mul(&right)?;
+                return Ok((right, crate::kernel::trans(&joined, &t)?));
+            }
+            if right == Expr::lit(1) {
+                let t = crate::divmod::mul_one(&left)?;
+                return Ok((left, crate::kernel::trans(&joined, &t)?));
+            }
+            Ok((left * right, joined))
+        }
+    }
+}
+
+/// One axis of an element equality, as `ZEq(left_first, left_second,
+/// right_first, right_second)`.
+///
+/// The kernel states an integer equality as `a + d = c + b`. Each of the four
+/// polynomials has its numerals put away first, and then the two sides of the
+/// equation are the same sum of monomials, which is `sum_equal`.
+fn axis_equal(left: (&Expr, &Expr), right: (&Expr, &Expr)) -> Result<Thm, Error> {
+    let (left_first, left_first_proof) = reduce_numerals(left.0)?;
+    let (left_second, left_second_proof) = reduce_numerals(left.1)?;
+    let (right_first, right_first_proof) = reduce_numerals(right.0)?;
+    let (right_second, right_second_proof) = reduce_numerals(right.1)?;
+    let start = add_congr(&left_first_proof, &right_second_proof)?;
+    let middle = prove::sum_equal(
+        &(left_first + right_second),
+        &(right_first + left_second),
+    )?;
+    let end = sym(&add_congr(&right_first_proof, &left_second_proof)?)?;
+    let eq = crate::kernel::trans(&crate::kernel::trans(&start, &middle)?, &end)?;
+    z_intro(left.0, left.1, right.0, right.1, &eq)
+}
+
+/// `x = y` in `Z[w]`, from the two axes.
+fn element_intro(left: &Coords, right: &Coords) -> Result<Thm, Error> {
+    let real = axis_equal((&left.r1, &left.r2), (&right.r1, &right.r2))?;
+    let imag = axis_equal((&left.i1, &left.i2), (&right.i1, &right.i2))?;
+    let t = and_intro(&real, &imag)?;
+    if *t.concl() != element_eq(left, right) {
+        return Err(Error::Mismatch(
+            "element_intro: the pair of axes is not the equality it is named",
+        ));
+    }
+    Ok(t)
+}
+
+/// `x*(y + z) = x*y + x*z` in `Z[w]`: the product distributes over a sum on its
+/// right.
+///
+/// This is the law the tree did not have: `z_mul_distrib` distributes at the
+/// integers, `peano::distrib` at the naturals, and the element had no addition
+/// at all until `add_coordinates` named one. Both sides are the same sum of
+/// eight products per axis, so no induction is involved.
+pub(crate) fn mul_distrib_over_add(x: &Coords, y: &Coords, z: &Coords) -> Result<Thm, Error> {
+    let sum = add_coordinates(y, z);
+    let left = mul_coordinates(x, &sum);
+    let right = add_coordinates(&mul_coordinates(x, y), &mul_coordinates(x, z));
+    element_intro(&left, &right)
+}
+
+/// `(x + y)*z = x*z + y*z` in `Z[w]`: the product distributes over a sum on its
+/// left.
+///
+/// The other argument, and the one an induction over a coordinate needs: a
+/// coordinate grows by one element at a time, so the step always has a sum on
+/// the left of a product.
+pub(crate) fn mul_distrib_right_over_add(x: &Coords, y: &Coords, z: &Coords) -> Result<Thm, Error> {
+    let sum = add_coordinates(x, y);
+    let left = mul_coordinates(&sum, z);
+    let right = add_coordinates(&mul_coordinates(x, z), &mul_coordinates(y, z));
+    element_intro(&left, &right)
+}
+
+/// The four elements a coordinate counts in: `1`, `-1`, `w` and `-w`.
+///
+/// An element is `(r1 - r2) + (i1 - i2)w`, so growing one coordinate by one
+/// adds one of these four: the first coordinate counts `1`, the second `-1`,
+/// the third `w` and the fourth `-w`. Written as literals, they are what the
+/// eight base cases of a trilinear argument are made of.
+fn unit(index: usize) -> Coords {
+    let (r1, r2, i1, i2) = match index {
+        0 => (1, 0, 0, 0),
+        1 => (0, 1, 0, 0),
+        2 => (0, 0, 1, 0),
+        3 => (0, 0, 0, 1),
+        _ => panic!("unit: there are four coordinates"),
+    };
+    Coords::new(
+        &Expr::lit(r1),
+        &Expr::lit(r2),
+        &Expr::lit(i1),
+        &Expr::lit(i2),
+    )
+}
+
+/// `(x*y)*z = x*(y*z)` when `x` is one of the four unit coordinates and `y`, `z`
+/// are any elements.
+///
+/// This is the base of the induction below: `x` is a literal, so both sides are
+/// polynomials of degree two in the eight coordinates of `y` and `z`, and the
+/// two axes are one `sum_equal` each. Nothing is assumed and no case is split:
+/// the eight triples a trilinear argument checks are these four, with `y` and
+/// `z` still general, and the induction carries the rest.
+pub(crate) fn mul_is_associative_at_a_unit(index: usize) -> Result<Thm, Error> {
+    let x = unit(index);
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let (e1, e2, f1, f2) = (
+        Expr::var("e1"),
+        Expr::var("e2"),
+        Expr::var("f1"),
+        Expr::var("f2"),
+    );
+    let y = Coords::new(&c1, &c2, &d1, &d2);
+    let z = Coords::new(&e1, &e2, &f1, &f2);
+    let left = mul_coordinates(&mul_coordinates(&x, &y), &z);
+    let right = mul_coordinates(&x, &mul_coordinates(&y, &z));
+    let t = element_intro(&left, &right)?;
+    let t = all_intro("f2", &t)?;
+    let t = all_intro("f1", &t)?;
+    let t = all_intro("e2", &t)?;
+    let t = all_intro("e1", &t)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    all_intro("c1", &t)
+}
+
+/// An element whose four coordinates are named `name1`..`name4`, for the
+/// `derived()` list: the theorems are schemes, so the list registers them at
+/// variables rather than at a caller's terms.
+fn coords(name: &str) -> Coords {
+    Coords::new(
+        &Expr::var(&format!("{name}1")),
+        &Expr::var(&format!("{name}2")),
+        &Expr::var(&format!("{name}3")),
+        &Expr::var(&format!("{name}4")),
+    )
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (a1, a2, b1, b2) = (
         Expr::var("a1"),
@@ -1593,12 +1819,46 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("norm_nat_swap", norm_nat_swap()?),
         ("norm_nat_distance", norm_nat_distance()?),
         ("norm_nat_unique", norm_nat_unique()?),
+        ("mul_distrib_over_add", mul_distrib_over_add(&coords("a"), &coords("c"), &coords("e"))?),
+        (
+            "mul_distrib_right_over_add",
+            mul_distrib_right_over_add(&coords("a"), &coords("c"), &coords("e"))?,
+        ),
+        ("mul_is_associative_at_a_unit", mul_is_associative_at_a_unit(0)?),
     ])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_product_distributes_over_a_sum_of_elements() {
+        let (a1, a2, b1, b2) = (Expr::var("a1"), Expr::var("a2"), Expr::var("b1"), Expr::var("b2"));
+        let (c1, c2, d1, d2) = (Expr::var("c1"), Expr::var("c2"), Expr::var("d1"), Expr::var("d2"));
+        let (e1, e2, f1, f2) = (Expr::var("e1"), Expr::var("e2"), Expr::var("f1"), Expr::var("f2"));
+        let x = Coords::new(&a1, &a2, &b1, &b2);
+        let y = Coords::new(&c1, &c2, &d1, &d2);
+        let z = Coords::new(&e1, &e2, &f1, &f2);
+        let right = mul_distrib_over_add(&x, &y, &z).expect("the product distributes on the right");
+        assert!(right.hyps().is_empty(), "right distribution carries no hypothesis");
+        println!("mul_distrib_over_add kernel_steps={}", right.steps());
+        println!("mul_distrib_over_add {}", crate::peano::show(right.concl()));
+        let left = mul_distrib_right_over_add(&x, &y, &z).expect("the product distributes on the left");
+        assert!(left.hyps().is_empty(), "left distribution carries no hypothesis");
+        println!("mul_distrib_right_over_add kernel_steps={}", left.steps());
+        println!("mul_distrib_right_over_add {}", crate::peano::show(left.concl()));
+    }
+
+    #[test]
+    fn a_product_is_associative_at_each_of_the_four_unit_coordinates() {
+        for index in 0..4 {
+            let t = mul_is_associative_at_a_unit(index).expect("the unit case builds");
+            assert!(t.hyps().is_empty(), "a unit case carries no hypothesis");
+            println!("mul_is_associative_at_a_unit[{index}] kernel_steps={}", t.steps());
+            println!("mul_is_associative_at_a_unit[{index}] {}", crate::peano::show(t.concl()));
+        }
+    }
 
     #[test]
     fn the_two_shapes_of_the_norm_are_the_same_number() {
