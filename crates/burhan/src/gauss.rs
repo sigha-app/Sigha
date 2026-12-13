@@ -184,6 +184,20 @@ pub fn shear(f: &Form, q: &Z) -> Form {
     }
 }
 
+/// The discriminant `b^2 - 4 a c`, as an integer.
+///
+/// It is the one number the three moves preserve, and it is why they are a
+/// reduction and not a rewrite: a form's class is what the moves cannot change.
+pub fn disc(f: &Form) -> Z {
+    z_add(&z_mul(&f.b, &f.b), &z_neg(&z_mul(&z_mul(&of_nat(4), &f.a), &f.c)))
+}
+
+/// The rotation `[a, b, c] |-> [c, -b, a]`: the other move a reduction makes,
+/// and the one that trades the first coefficient for the last.
+pub fn rotate(f: &Form) -> Form {
+    Form { a: f.c.clone(), b: z_neg(&f.b), c: f.a.clone() }
+}
+
 /// The twelve naturals the theorems are stated over: `a`, `b`, `c`, `q`, `x`, `y`,
 /// each as a pair.
 const NAMES: [&str; 12] = [
@@ -238,12 +252,35 @@ pub fn shear_inverse_c() -> Result<Thm, Error> {
     Ok(theorem)
 }
 
+/// The shear does not change the discriminant:
+/// `(b + 2 a q)^2 - 4 a (c + b q + a q^2) = b^2 - 4 a c`.
+pub fn disc_is_preserved_by_the_shear() -> Result<Thm, Error> {
+    let (f, q, _, _) = form_vars();
+    let mut theorem = crate::trig::same_z(&disc(&shear(&f, &q)), &disc(&f))?;
+    for name in NAMES.iter().rev() {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
+/// The rotation does not change the discriminant: `(-b)^2 - 4 c a = b^2 - 4 a c`.
+pub fn disc_is_preserved_by_the_rotation() -> Result<Thm, Error> {
+    let (f, _, _, _) = form_vars();
+    let mut theorem = crate::trig::same_z(&disc(&rotate(&f)), &disc(&f))?;
+    for name in NAMES.iter().rev() {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
 /// The theorems this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("shear_transports_representation", shear_transports_representation()?),
         ("shear_inverse_b", shear_inverse_b()?),
         ("shear_inverse_c", shear_inverse_c()?),
+        ("disc_is_preserved_by_the_shear", disc_is_preserved_by_the_shear()?),
+        ("disc_is_preserved_by_the_rotation", disc_is_preserved_by_the_rotation()?),
     ])
 }
 
@@ -264,6 +301,30 @@ mod tests {
         let shifted = z_add(&x, &z_mul(&of_nat(1), &y));
         // the old form at the shifted point is the sheared form at the old one
         assert_eq!(evaluate(&f, &shifted, &y), evaluate(&sheared, &x, &y));
+    }
+
+    /// `[1, 1, 1]` has discriminant `1 - 4 = -3`, the shear keeps it, and the
+    /// rotation keeps it too - on a numeral form, where the arithmetic can be
+    /// read off.
+    #[test]
+    fn the_two_moves_keep_the_discriminant() {
+        // a pair is `first - second`, and a numeral pair is not reduced, so the
+        // test reads the value rather than the shape
+        let value = |z: &Z| -> i128 {
+            match (&z.0, &z.1) {
+                (Expr::Lit(a), Expr::Lit(b)) => *a as i128 - *b as i128,
+                other => panic!("not a numeral pair: {other:?}"),
+            }
+        };
+        let f = Form { a: of_nat(1), b: of_nat(1), c: of_nat(1) };
+        assert_eq!(value(&disc(&f)), -3);
+        assert_eq!(value(&disc(&shear(&f, &of_nat(3)))), -3);
+        assert_eq!(value(&disc(&rotate(&f))), -3);
+        // and on a form that is not [1, 1, 1]: 9 - 40 = -31
+        let g = Form { a: of_nat(2), b: of_nat(3), c: of_nat(5) };
+        assert_eq!(value(&disc(&g)), -31);
+        assert_eq!(value(&disc(&shear(&g, &of_nat(1)))), -31);
+        assert_eq!(value(&disc(&rotate(&g))), -31);
     }
 
     /// The same discriminant is not the same class. `[-1, -1, -1]` has
