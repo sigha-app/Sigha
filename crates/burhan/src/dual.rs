@@ -97,7 +97,20 @@ pub fn power(x: &Expr, n: u128) -> Expr {
 
 /// `1 * x = x`.
 fn one_mul(x: &Expr) -> Result<Thm, Error> {
-    peano::chain(&[peano::mul_comm_at(&Expr::lit(1), x)?, crate::divmod::mul_one(x)?])
+    peano::chain(&[peano::mul_comm_at(&Expr::lit(1), x)?, times_one(x)?])
+}
+
+/// `x * 1 = x`, built from rules the recorder can emit. `divmod::mul_one` proves the
+/// same thing but its own derivation is `trace-incomplete`, and a theorem that leans
+/// on it inherits the hole.
+fn times_one(x: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    peano::chain(&[
+        crate::kernel::mul_congr(&refl(x)?, &sym(&crate::kernel::succ_lit(0)?)?)?, // x*1 = x*S(0)
+        peano::mul_succ_at(x, &zero)?,                                     // = x*0 + x
+        add_congr(&peano::mul_zero_at(x)?, &refl(x)?)?,                    // = 0 + x
+        crate::kernel::zero_add_ax(x)?,                                    // = x
+    ])
 }
 
 /// `S(n) * x = x + n * x`: `succ_mul_ax`, the left-factor successor. `mul_succ` and
@@ -159,7 +172,7 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
     let mut acc = dual_mul(&Dual::shifted(x), &Dual::shifted(x));
     let two = Expr::lit(2);
     let mut thm = peano::chain(&[
-        add_congr(&one_mul(x)?, &crate::divmod::mul_one(x)?)?, // 1*x + x*1 = x + x
+        add_congr(&one_mul(x)?, &times_one(x)?)?, // 1*x + x*1 = x + x
         sym(&add_congr(&refl(x)?, &one_mul(x)?)?)?, // x + x = x + 1*x
         sym(&mul_succ_left(x, 1)?)?, // x + 1*x = S(1)*x
         crate::kernel::mul_congr(&crate::kernel::succ_lit(1)?, &refl(x)?)?, // = 2*x
@@ -180,7 +193,7 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
                 &peano::mul_assoc_at(&coeff, &xm, x)?,
                 &refl(&(prev_re.clone() * Expr::lit(1)))?,
             )?,
-            add_congr(&refl(&(coeff.clone() * xn.clone()))?, &crate::divmod::mul_one(&prev_re)?)?,
+            add_congr(&refl(&(coeff.clone() * xn.clone()))?, &times_one(&prev_re)?)?,
             peano::add_comm_at(&(coeff.clone() * xn.clone()), &xn)?,
             sym(&mul_succ_left(&xn, k - 1)?)?, // x^(k-1) + (k-1)*x^(k-1) = S(k-1) * x^(k-1)
             crate::kernel::mul_congr(&crate::kernel::succ_lit(k - 1)?, &refl(&xn)?)?, // = k * x^(k-1)
@@ -202,3 +215,4 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("power_rule_three", power_rule(&x, 3)?),
     ])
 }
+
