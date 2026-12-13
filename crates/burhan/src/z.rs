@@ -594,18 +594,18 @@ cell! {
 cell! {
     row: "z",
     column: "monotone",
-    state: "unwritten",
-    evidence: [],
-    risk: "2",
+    state: "proved",
+    evidence: [theorem("z_le_add", "zorder.rs", 328, "eb23a1b84bdfc7a8"), theorem("z_le_scale", "zorder.rs", 287, "00b9c67490729161"), test("crates/burhan/tests/proofs.rs::the_integer_order_survives_adding_and_scaling")],
+    risk: "-",
     shape: "-",
-    note: "the proofs this cell named, `z_le_add` and `z_le_scale`, were deleted on 13 December 2026 with the ring normaliser their arguments went through; the cell is back on the work list",
+    note: "-",
 }
 
 cell! {
     row: "z",
     column: "total",
     state: "proved",
-    evidence: [theorem("z_le_total", "zorder.rs", 227, "365342f8fc03db28"), test("crates/burhan/tests/proofs.rs::the_integer_order_is_total")],
+    evidence: [theorem("z_le_total", "zorder.rs", 226, "365342f8fc03db28"), test("crates/burhan/tests/proofs.rs::the_integer_order_is_total")],
     risk: "-",
     shape: "-",
     note: "-",

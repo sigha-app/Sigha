@@ -394,7 +394,7 @@ z_mul_neg	z.rs	80ffa50637b69a35
 z_mul_one	z.rs	5861a7d293732c29
 z_mul_zero	z.rs	d231583f458c2dc3
 z_neg	z.rs	732e5e57741c77a4
-derived	zorder.rs	43c29293aa16c537
+derived	zorder.rs	289366d0abec6fb3
 z_le_antisym	zorder.rs	ed4a55ddb68ecbb5
 z_le_neg	zorder.rs	95c39b14e04998d9
 z_le_refl	zorder.rs	3dfb76d23b139c3f
@@ -420,3 +420,5 @@ fact_zero	data.rs	1adf66d40666d23e
 fact_succ	data.rs	b96572c7442f4e08
 derived	data.rs	49de90a831eeef99
 fact_positive	data.rs	d2a6fa890286a07e
+z_le_add	zorder.rs	eb23a1b84bdfc7a8
+z_le_scale	zorder.rs	00b9c67490729161
