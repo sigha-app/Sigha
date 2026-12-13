@@ -437,6 +437,73 @@ pub fn associated_refl(x: &Coords) -> Result<Thm, Error> {
     Ok(t)
 }
 
+/// `x*y = y*x` at two given elements: the scheme `eisenstein::mul_is_commutative`
+/// instantiated at their eight coordinates.
+pub fn mul_commutative_at(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+    let mut t = crate::eisenstein::mul_is_commutative()?;
+    for arg in [
+        &x.r1, &x.r2, &x.i1, &x.i2, &y.r1, &y.r2, &y.i1, &y.i2,
+    ] {
+        t = crate::kernel::all_elim(&t, arg)?;
+    }
+    Ok(t)
+}
+
+/// `x | x*y`: the witness is `y`.
+pub fn divides_mul_right(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+    let body = product_eq(x, &named(W), &mul_coordinates(x, y));
+    let proof = element_intro(&mul_coordinates(x, y), &mul_coordinates(x, y))?;
+    intro4(W, &body, [y.r1.clone(), y.r2.clone(), y.i1.clone(), y.i2.clone()], &proof)
+}
+
+/// `x | y*x`: the witness is `y`, and the product is commuted.
+pub fn divides_mul_left(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+    let body = product_eq(x, &named(W), &mul_coordinates(y, x));
+    let proof = mul_commutative_at(x, y)?;
+    intro4(W, &body, [y.r1.clone(), y.r2.clone(), y.i1.clone(), y.i2.clone()], &proof)
+}
+
+/// `(x*y)*z = x*(y*z)`: the element product is associative.
+///
+/// This is the law every later step stands on: a divisor used as a factor, two
+/// divisibilities composed, a unit moved across a product. The tree had the four
+/// unit cases of it (`mul_is_associative_at_a_unit`) and the real axis of the
+/// naturals (`mul_real_is_associative`), and not the law itself.
+///
+/// Both sides are degree-three polynomials in the twelve coordinates, so each
+/// axis is `expand` on four sides and one `sum_equal`: twenty monomials a side
+/// for the real axis and thirty for the `w` axis, well inside the normal form's
+/// limit. Nothing is assumed and no case is split - the coordinates carry the
+/// induction the tree's unit cases were the base of.
+pub fn mul_is_associative() -> Result<Thm, Error> {
+    // The proof is 220,085 kernel steps and the index builds every module's list
+    // several times in one test run, so it is built once per process. A theorem is
+    // a value; nothing about the second copy would differ from the first.
+    static ONCE: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+    if let Some(t) = ONCE.get() {
+        return Ok(t.clone());
+    }
+    let (x, y, z) = (coords("x"), coords("y"), coords("z"));
+    let left = mul_coordinates(&mul_coordinates(&x, &y), &z);
+    let right = mul_coordinates(&x, &mul_coordinates(&y, &z));
+    let real = axis_expanded(&left.r1, &left.r2, &right.r1, &right.r2)?;
+    let imag = axis_expanded(&left.i1, &left.i2, &right.i1, &right.i2)?;
+    let t = and_intro(&real, &imag)?;
+    if *t.concl() != element_eq(&left, &right) {
+        return Err(Error::Mismatch(
+            "mul_is_associative: the two axes are not the element equality",
+        ));
+    }
+    let mut t = t;
+    for name in [
+        "z4", "z3", "z2", "z1", "y4", "y3", "y2", "y1", "x4", "x3", "x2", "x1",
+    ] {
+        t = all_intro(name, &t)?;
+    }
+    let _ = ONCE.set(t.clone());
+    Ok(t)
+}
+
 /// `x` irreducible  |-  `x` is not a unit.
 pub fn irreducible_is_not_unit(x: &Coords) -> Result<Thm, Error> {
     let h = assume(irreducible(x))?;
@@ -452,34 +519,27 @@ pub fn prime_is_not_unit(x: &Coords) -> Result<Thm, Error> {
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let x = coords("x");
+    let y = coords("y");
     let d = coords("d");
     let zz = coords("z");
-    let mut out: Vec<(&'static str, Thm)> = Vec::new();
     let names = ["x1", "x2", "x3", "x4"];
-    out.push(("divides_refl", all4(names, &divides_refl(&x)?)?));
-    out.push((
-        "divides_zero",
-        all4(["d1", "d2", "d3", "d4"], &divides_zero(&d)?)?,
-    ));
-    out.push((
-        "zero_divides_only_zero",
-        all4(["z1", "z2", "z3", "z4"], &zero_divides_only_zero(&zz)?)?,
-    ));
-    out.push(("unit_one", unit_one()?));
-    out.push(("unit_of_norm_one", all4(names, &unit_of_norm_one(&x)?)?));
-    out.push((
-        "associated_refl",
-        all4(names, &associated_refl(&x)?)?,
-    ));
-    out.push((
-        "irreducible_is_not_unit",
-        all4(names, &irreducible_is_not_unit(&x)?)?,
-    ));
-    out.push((
-        "prime_is_not_unit",
-        all4(names, &prime_is_not_unit(&x)?)?,
-    ));
-    Ok(out)
+    let xs = ["x1", "x2", "x3", "x4"];
+    let ys = ["y1", "y2", "y3", "y4"];
+    let ds = ["d1", "d2", "d3", "d4"];
+    let zs = ["z1", "z2", "z3", "z4"];
+    Ok(vec![
+        ("divides_refl", all4(names, &divides_refl(&x)?)?),
+        ("divides_zero", all4(ds, &divides_zero(&d)?)?),
+        ("zero_divides_only_zero", all4(zs, &zero_divides_only_zero(&zz)?)?),
+        ("unit_one", unit_one()?),
+        ("mul_is_associative", mul_is_associative()?),
+        ("unit_of_norm_one", all4(names, &unit_of_norm_one(&x)?)?),
+        ("associated_refl", all4(names, &associated_refl(&x)?)?),
+        ("irreducible_is_not_unit", all4(names, &irreducible_is_not_unit(&x)?)?),
+        ("prime_is_not_unit", all4(names, &prime_is_not_unit(&x)?)?),
+        ("divides_mul_right", all4(xs, &all4(ys, &divides_mul_right(&x, &y)?)?)?),
+        ("divides_mul_left", all4(xs, &all4(ys, &divides_mul_left(&x, &y)?)?)?),
+    ])
 }
 
 #[cfg(test)]
@@ -505,6 +565,7 @@ mod tests {
             ("divides_zero", divides_zero(&d)),
             ("zero_divides_only_zero", zero_divides_only_zero(&zz)),
             ("unit_one", unit_one()),
+            ("mul_is_associative", mul_is_associative()),
             ("unit_of_norm_one", unit_of_norm_one(&x)),
             ("associated_refl", associated_refl(&x)),
             ("irreducible_is_not_unit", irreducible_is_not_unit(&x)),
