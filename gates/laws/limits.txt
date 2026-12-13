@@ -658,8 +658,3 @@ crates/sigha-xorsat/src/bin/xorsat.rs|cmp|if buf.len() > 100 { buf.push( ); writ
 crates/sigha-xorsat/src/cdcl.rs|assert|assert!(lits.len() <= old && lits.len() >= 2);	format: an invariant of 1-UIP learning - a learned clause is at least two literals and never longer than the clause it came from - asserted rather than assumed, because a violation would be a wrong clause and not a slow run
 crates/sigha-xorsat/src/cdcl.rs|cmp|if self.act[v as usize] > 1e100 {	format: the VSIDS activity rescale threshold, chosen so the f64 sum cannot reach the type's maximum; a property of the counter, not of the instance
 crates/sigha-xorsat/src/cdcl.rs|cmp|if self.wgarbage > self.watchers.len() / 2 && self.watchers.len() > 4096 { self.wcompact(); }	format: a watcher-arena compaction threshold chosen for memory cost - 4096 is where a compaction pays for itself - and not a limit on what the solver accepts
-crates/burhan/src/ring.rs|cmp|if estimate.monomials > limit || estimate.steps > PROOF_BUDGET {	format: PROOF_BUDGET is the estimated kernel steps a proof may cost before the builder refuses it, and `cost` is the collection's own estimate - its exchanges times the steps one exchange costs, plus its merges - so the number bounds the work this kernel will attempt, not a number any file carries
-crates/burhan/src/ring.rs|cmp|if levels > MAX_DEPTH {
-crates/burhan/src/ring.rs|cmp|if depth(left).max(depth(right)) > MAX_DEPTH {
-crates/burhan/src/ring.rs|cmp|if estimate(left, right).monomials > MONOMIAL_LIMIT {
-crates/burhan/src/ring.rs|cmp|if proof.steps() > PROOF_BUDGET {
