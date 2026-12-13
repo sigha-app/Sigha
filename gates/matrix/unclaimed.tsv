@@ -260,3 +260,5 @@ shear_inverse_c	pending	gauss.rs
 shear_inverse_one_pulls_a_witness	pending	gauss.rs
 disc_is_preserved_by_the_shear	pending	gauss.rs
 disc_is_preserved_by_the_rotation	pending	gauss.rs
+# pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
+nearest_division	pending	divmod.rs
