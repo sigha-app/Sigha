@@ -13,6 +13,20 @@
 /// A `mod`/`use` reader that keeps the line count stable and the braces honest,
 /// by blanking comments and string literals. Same rule as the rest of xtask: no
 /// Rust parser, and no claim to be one.
+/// Blank `c` with one space per byte it occupies, so the mask is the same length
+/// as the text it came from and an offset in the mask is an offset in the source.
+///
+/// `push(' ')` is one byte. A comment or a string holding `ω`, `²` or `≤` is
+/// three bytes, so blanking it with one space shortened the mask, and every
+/// offset after it in that file pointed at the wrong byte. `eisenstein.rs` is
+/// written in those characters, and its `derived()` list parsed as one entry of
+/// seventeen because of it.
+fn blank(out: &mut String, c: char) {
+    for _ in 0..c.len_utf8() {
+        out.push(' ');
+    }
+}
+
 pub(crate) fn mask(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -45,7 +59,7 @@ pub(crate) fn mask(text: &str) -> String {
                     state = S::Code;
                     out.push('\n');
                 } else {
-                    out.push(' ');
+                    blank(&mut out, c);
                 }
             }
             S::Block => {
@@ -56,13 +70,15 @@ pub(crate) fn mask(text: &str) -> String {
                 } else if c == '\n' {
                     out.push('\n');
                 } else {
-                    out.push(' ');
+                    blank(&mut out, c);
                 }
             }
             S::Str => {
                 if c == '\\' {
-                    chars.next();
-                    out.push_str("  ");
+                    out.push(' ');
+                    if let Some(escaped) = chars.next() {
+                        blank(&mut out, escaped);
+                    }
                 } else if c == '"' {
                     state = S::Code;
                     out.push(' ');
@@ -70,7 +86,7 @@ pub(crate) fn mask(text: &str) -> String {
                     state = S::Code;
                     out.push('\n');
                 } else {
-                    out.push(' ');
+                    blank(&mut out, c);
                 }
             }
         }

@@ -80,6 +80,7 @@ divmod_unique	divmod.rs	45c9a8eedc1eda25
 luma_fits_budget	divmod.rs	9512652c7f4e85bb
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 derived	divmod.rs	3ffe80f29530ea55
+derived	eisenstein.rs	370a78c24df7438b
 norm_nat	eisenstein.rs	368c4f4d4f12b569
 norm_nat_shape	eisenstein.rs	b2ca5107bb67ccb2
 eisenstein_norm_difference_free	eisenstein.rs	afa6f1737bb939cd
@@ -269,7 +270,7 @@ derived	peano.rs	158b210455a4a36a
 show	peano.rs	84c1239e3e68895f
 show_term	peano.rs	d85153873fc3ece0
 free_vars	peano.rs	cfdd7e8b4c7a33c1
-report	peano.rs	f4f796770c80a806
+report	peano.rs	6e41b8278684c26e
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 mul_eq_zero	peano.rs	c9acacc27961c362
