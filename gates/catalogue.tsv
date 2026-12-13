@@ -9,15 +9,17 @@
 # proving something else moves the fingerprint and turns the check red.
 #
 # module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint
-# unregistered: 181 function(s) in crates/burhan/src build a theorem and no `derived()` list names
-# them. The number may only go down: registering one lowers it in the same commit, and a
-# function that arrives without a list raises it.
+# unregistered: 112 function(s) in crates/burhan/src build a theorem, no `derived()` list names
+# them, and `gates/matrix/helpers.tsv` does not account for them. The number may only go
+# down: registering one lowers it in the same commit, and a function that arrives without a
+# list raises it. A row in that helpers file counts because the file is printed from the
+# tree; a row somebody typed without running the command that prints it would not.
 divmod	20	13165	9	54c854f2db34577b
 eisenstein	17	555372	0	a765adc7e212ae40
-order	10	1196	6	7cc97bcc97981945
-peano	21	9095	0	d2418906b7062730
+order	11	1208	6	1bad1254f83a2ba1
+peano	22	9743	0	ae1e102933f8e603
 pow	5	785	0	280a6159d72b924d
 total	2	192	0	ece1286f82360133
 z	5	830	5	c86c723e6341d1ac
 zorder	6	3978	0	4b023eb69f14f030
-all	86	584613	20	faa1dc4cea9bef31
+all	88	585273	20	0014bb40ef7302b6

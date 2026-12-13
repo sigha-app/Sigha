@@ -219,6 +219,11 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("le_refl", le_refl(&x)?),
         ("zero_le", zero_le(&y)?),
         ("lit_le", lit_le(7, 9)?),
+        // `le_of_eq` builds the statement `le_refl` builds, and the tree calls it
+        // in `divmod` and as a chain rule. It is registered for that reason: the
+        // index follows the library, so a statement with two proofs has two rows
+        // until the library itself has one.
+        ("le_of_eq", le_of_eq(&refl(&x)?)?),
         ("add_le_right", add_le_right(&h1, &Expr::lit(1))?),
         ("mul_le_left", mul_le_left(&h1, &Expr::lit(2))?),
         ("le_trans", le_trans(&h1, &h2)?),

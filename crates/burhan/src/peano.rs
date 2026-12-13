@@ -572,6 +572,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("mul_distinct", mul_distinct()?),
         ("mul_injective", mul_injective()?),
         ("mul_eq_zero", mul_eq_zero()?),
+        // The statement `distrib_right` builds, and the tree calls it in `divmod`,
+        // `prove`, `ring` and `z`. Registered for the same reason as `le_of_eq`.
+        (
+            "mul_distrib_right",
+            mul_distrib_right(&Expr::var("x"), &Expr::var("y"), &Expr::var("z"))?,
+        ),
     ])
 }
 

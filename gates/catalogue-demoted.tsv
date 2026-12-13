@@ -4,9 +4,15 @@
 # it is just not a theorem the library registers. `le_congr_left` and
 # `le_congr_right` take a theorem and return a theorem - they are combinators,
 # and their statement at a fixed instantiation prints as `p -> p`, so a reader
-# searching the index for a theorem got a rewrite rule. `le_of_eq` and
-# `mul_distrib_right` are second names for a statement another entry already
-# registers, and the tree calls them, so the function stays and the name goes.
+# searching the index for a theorem got a rewrite rule.
+#
+# `le_of_eq` and `mul_distrib_right` were demoted here on 13 December 2026 and
+# are registered again. The tree calls both, so the index carries both: the index
+# follows the library, and a name leaves the list because the library stopped
+# proving it, never because a count reads better without it. Their statements are
+# the statements `le_refl` and `distrib_right` already carry, and the index now
+# shows that - two rows, one statement, one step count - which is the evidence a
+# reader needs to decide what to do about the duplicate in the tree itself.
 #
 # `cargo xtask catalogue --check` refuses a demoted name that is registered
 # again, and refuses a row whose function is no longer in the module: a demotion
@@ -15,7 +21,5 @@
 # `gates/matrix/helpers.tsv`.
 #
 # name<TAB>the module that defines it<TAB>why it left the index
-le_of_eq	order	the same statement as `le_refl` (`x <= x`), a second proof of it; the tree still calls it, so the function stays and the registration goes
-mul_distrib_right	peano	the same statement as `distrib_right` up to binder names, and the same 648 kernel steps: one proof registered twice
 le_congr_left	order	a combinator - it takes a theorem and an inequality and returns the inequality - so at a fixed instantiation its statement prints as `p -> p`; not a theorem
 le_congr_right	order	a combinator, the same shape as `le_congr_left` on the other side; not a theorem

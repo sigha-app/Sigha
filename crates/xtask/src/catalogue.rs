@@ -480,9 +480,21 @@ fn build(root: &Path) -> Result<Built, String> {
         });
     }
 
+    // A function that builds a theorem and that no list names is either a gap in
+    // the index or a helper the tree already accounts for. The rule is the
+    // source: `gates/matrix/helpers.tsv` is printed from the tree by
+    // `cargo xtask matrix --print-digests --all`, so a row in it is evidence that
+    // the function is a helper somebody has looked at. A row typed without
+    // running the command that prints it would be a claim, and the matrix gate is
+    // what keeps that file one or the other.
+    let helpers = table(root, "gates/matrix/helpers.tsv")?;
+    let accounted: BTreeSet<(String, String)> = helpers
+        .iter()
+        .map(|(name, file, _)| (file.trim_end_matches(".rs").to_string(), name.clone()))
+        .collect();
     let unnamed = builders
         .iter()
-        .filter(|k| !built_names.contains(*k))
+        .filter(|k| !built_names.contains(*k) && !accounted.contains(*k))
         .count();
 
     let modules = listed.len();
@@ -935,11 +947,12 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
     out.push_str("#               directly or through the helpers beside it; `-` when it calls none\n");
     out.push_str("#\n");
     out.push_str(&format!(
-        "# {} theorems in {modules} modules. {unnamed} function(s) in {SRC} build a theorem and no\n",
+        "# {} theorems in {modules} modules. {unnamed} function(s) in {SRC} build a theorem, no\n",
         rows.len()
     ));
-    out.push_str("# `derived()` list registers one of them: that is the part of the tree this index does not\n");
-    out.push_str("# reach yet, counted here so the gap is a number and not a silence.\n");
+    out.push_str("# `derived()` list names them, and `gates/matrix/helpers.tsv` does not account for them:\n");
+    out.push_str("# that is the part of the tree this index does not reach yet, counted here so the gap is a\n");
+    out.push_str("# number and not a silence.\n");
     for r in rows {
         out.push_str(&format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
@@ -972,7 +985,7 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str("#\n");
     out.push_str("# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint\n");
     out.push_str(&format!(
-        "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it.\n"
+        "# unregistered: {unnamed} function(s) in {SRC} build a theorem, no `derived()` list names\n# them, and `gates/matrix/helpers.tsv` does not account for them. The number may only go\n# down: registering one lowers it in the same commit, and a function that arrives without a\n# list raises it. A row in that helpers file counts because the file is printed from the\n# tree; a row somebody typed without running the command that prints it would not.\n"
     ));
     let mut modules: Vec<&str> = rows.iter().map(|r| r.module.as_str()).collect();
     modules.sort();
