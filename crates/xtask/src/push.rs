@@ -18,9 +18,17 @@
 
 use std::process::Command;
 
-pub(crate) const GATES: [&str; 6] = [
+pub(crate) const GATES: [&str; 8] = [
     "laws --check",
     "matrix --check",
+    // `docs/code-map.md` is generated from the tree and went red in CI three times
+    // on 13 December, on pull requests whose pushes had run the six gates that
+    // were here and not this one. A generated file that a gate reads has to be
+    // read before the push, not after it.
+    "graph --check",
+    // The same class: `tables --check` is the one that reads the generated tables,
+    // and a tree that names `tables` in its `Gates:` trailer had never run it.
+    "tables --check",
     "checks-wired --check",
     "warnings",
     // 1 second when the crates are fresh and 36 when the flags changed: the
@@ -31,6 +39,19 @@ pub(crate) const GATES: [&str; 6] = [
     // it prints is the one `CLAIM_PIN` holds.
     "claims --check",
 ];
+
+/// The `Gates:` line, built from `GATES` and from nothing else.
+///
+/// It used to be typed by hand in two places, and both drifted: the one printed
+/// after a push named `fixtures`, which had left the list, and left out `claims`,
+/// which had joined it. A line that names the gates has to be the list.
+pub(crate) fn gates_line() -> String {
+    let named: Vec<&str> = GATES
+        .iter()
+        .map(|g| g.split(' ').next().unwrap_or(g))
+        .collect();
+    format!("Gates: {}", named.join(","))
+}
 
 pub fn run(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--help" || a == "-h") {
@@ -130,8 +151,7 @@ pub fn run(args: &[String]) -> i32 {
         // The line is built from `GATES` rather than typed: a literal six of the
         // seven gates was the line `git-identity` refused, because a trailer that
         // names six of seven says one gate was optional.
-        let named: Vec<&str> = GATES.iter().map(|g| g.split(' ').next().unwrap_or(g)).collect();
-        println!("Gates: {}", named.join(","));
+        println!("{}", gates_line());
         // `--gates-only` ran the gates and stopped, and exit 0 on its own reads as
         // "the push happened": a run that printed `PUSH rc=0` was taken for a
         // branch that reached origin, and the branch was not there. Say the one
@@ -158,7 +178,7 @@ pub fn run(args: &[String]) -> i32 {
     if !status.success() {
         return 1;
     }
-    println!("Gates: laws,matrix,fixtures,checks-wired,warnings,casts");
+    println!("{}", gates_line());
     0
 }
 
@@ -194,4 +214,22 @@ fn remote_of(push_args: &[String]) -> String {
         .find(|arg| !arg.starts_with('-') && !arg.contains(':'))
         .cloned()
         .unwrap_or_else(|| "origin".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The line a reader trusts, pinned as a literal. It used to be typed by hand
+    /// after the push and named `fixtures`, which had left the list, while leaving
+    /// out `claims`, which had joined it; a gate added to `GATES` now has to be a
+    /// change here too, in the same commit.
+    #[test]
+    fn the_gates_line_is_the_list() {
+        assert_eq!(
+            gates_line(),
+            "Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims"
+        );
+        assert_eq!(GATES.len(), 8, "and the list is the length the line shows");
+    }
 }

@@ -373,21 +373,28 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
                     );
                 }
                 Gates::Named(named) => {
-                    // The gate names are read from the list `xtask push` runs,
-                    // not from a string typed here: a sixth gate added to that
-                    // list must be enforced the day it lands, and a trailer
-                    // that names four of five gates is a push where one gate
-                    // was optional.
-                    let want: Vec<String> =
-                        crate::push::GATES.iter().map(|g| g.split(' ').next().unwrap_or(g).to_string()).collect();
-                    let have: Vec<String> = named.split(',').map(|n| n.trim().to_string()).collect();
-                    let missing: Vec<&String> =
-                        want.iter().filter(|g| !have.iter().any(|h| h == *g)).collect();
+                    // The names are read from the list `xtask push` runs, in both
+                    // directions. Missing one was the first half: a trailer that
+                    // names four of five gates is a push where one gate was
+                    // optional. The second half is a name that is not in the list
+                    // at all, and it went unchecked until 13 December - nine
+                    // commits named `graph` and `tables` in their trailers, the
+                    // push ran neither, and `graph` then went red in CI three
+                    // times. A trailer is a claim about the gates, so a claim the
+                    // command cannot make is refused here.
+                    let (missing, invented) = gate_names(&named);
                     if !missing.is_empty() {
                         lacks.push("Gates:");
                         eprintln!(
                             "git-identity: {} cites gates {:?} and not {:?}; the trailer names the gates that ran, and every one of them runs on a push",
-                            short(sha), have, missing
+                            short(sha), named, missing
+                        );
+                    }
+                    if !invented.is_empty() {
+                        lacks.push("Gates:");
+                        eprintln!(
+                            "git-identity: {} cites {:?}, which `cargo xtask push` does not run; the trailer names the gates that ran, and a gate nobody runs is a claim and not a check",
+                            short(sha), invented
                         );
                     }
                 }
@@ -478,6 +485,35 @@ fn unexpected_paths(root: &Path, sha: &str, body: &str) -> Vec<String> {
 }
 
 /// What a `Gates:` line says, and whether it can be checked.
+/// The gates a trailer names that `xtask push` does not run, and the ones it runs
+/// that the trailer left out.
+///
+/// Both directions matter and only one was enforced: a missing gate says the push
+/// was checked by less than it claims, and an invented one says it was checked by
+/// something that does not exist.
+fn gate_names(named: &str) -> (Vec<String>, Vec<String>) {
+    let want: Vec<String> = crate::push::GATES
+        .iter()
+        .map(|g| g.split(' ').next().unwrap_or(g).to_string())
+        .collect();
+    let have: Vec<String> = named
+        .split(',')
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .collect();
+    let missing: Vec<String> = want
+        .iter()
+        .filter(|g| !have.iter().any(|h| h == *g))
+        .cloned()
+        .collect();
+    let invented: Vec<String> = have
+        .iter()
+        .filter(|h| !want.iter().any(|g| g == *h))
+        .cloned()
+        .collect();
+    (missing, invented)
+}
+
 enum Gates {
     /// No `Gates:` line at all.
     Missing,
@@ -605,6 +641,40 @@ mod tests {
         git(dir, &["add", name]);
         git(dir, &["commit", "-q", "-m", name]);
         git(dir, &["rev-parse", "HEAD"])
+    }
+
+    /// The half of the trailer check that did not exist until 13 December: nine
+    /// commits named `graph` and `tables`, `cargo xtask push` ran neither, and
+    /// `graph` then went red in CI three times. A name the command does not run is
+    /// a claim, and the trailer is refused for it.
+    #[test]
+    fn a_trailer_that_invents_a_gate_is_refused() {
+        // `graph` and `tables` are gates of the push now, which is why this uses the
+        // name the hand-typed line carried after it had left the list: the case the
+        // check is for is a name the command does not run, whatever it is.
+        let (missing, invented) = gate_names(
+            "laws,matrix,graph,tables,checks-wired,warnings,casts,claims,fixtures,trust",
+        );
+        assert!(
+            missing.is_empty(),
+            "every gate the push runs is named here: {missing:?}"
+        );
+        assert_eq!(
+            invented,
+            vec!["fixtures".to_string(), "trust".to_string()],
+            "the names that are not gates of the push"
+        );
+    }
+
+    /// The direction that was already enforced, so the fix did not replace one
+    /// half-check with the other.
+    #[test]
+    fn a_trailer_that_names_two_gates_is_missing_the_rest() {
+        let (missing, invented) = gate_names("laws,matrix");
+        assert!(invented.is_empty(), "nothing invented: {invented:?}");
+        assert!(missing.contains(&"claims".to_string()));
+        assert!(missing.contains(&"graph".to_string()));
+        assert!(!missing.contains(&"laws".to_string()));
     }
 
     /// A base the clone can resolve and that is not an ancestor of the head is what

@@ -197,11 +197,18 @@ directory at run time and read back from it.
 ### Pushing: the gates run in the command, not in a hook
 
 `cargo xtask push [git push arguments]` runs `laws --check`, `matrix --check`,
-`checks-wired --check`, `warnings`, `casts` and `claims --check`, refuses on any
-failure, and pushes only when they pass. On success it prints the line a
-`Gates:` trailer cites:
+`graph --check`, `tables --check`, `checks-wired --check`, `warnings`, `casts` and
+`claims --check`, refuses on any failure, and pushes only when they pass. On
+success it prints the line a `Gates:` trailer cites:
 
-    Gates: laws,matrix,checks-wired,warnings,casts,claims
+    Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims
+
+`graph` and `tables` were added on 13 December after nine commits named them in a
+`Gates:` trailer that the push never ran, and `docs/code-map.md` - the file
+`graph` reads - then went red in CI three times on trees whose pushes had run the
+six gates that were here. `git-identity` now reads the trailer in both directions:
+a gate the push runs and the trailer leaves out is refused, and so is a name the
+push does not run.
 
 **A hook in this repository does not run for an agent.** `.githooks/pre-push`
 holds four of the same gates and is tracked, so every clone has the file; git is
