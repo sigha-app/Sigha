@@ -25,7 +25,7 @@
 
 use crate::kernel::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
-    exists_intro, imp_elim, imp_intro, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
+    exists_intro, imp_elim, imp_intro, le_elim, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
     refl,
     sym, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
 };
@@ -240,6 +240,169 @@ pub fn square_nonneg() -> Result<Thm, Error> {
 
     let t = or_elim(&split, &up, &down)?;
     debug_assert_eq!(*t.concl(), goal, "the square lemma proves the statement it names");
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// `x + k = y`  |-  `ZLe(0, 0, x, y, k)`: `x - y` is at most zero, with the room
+/// the caller already holds as the witness.
+///
+/// The reading of `ZLe(0, 0, x, y, k)` is `(0 + y) + k = x + 0`, so the two zero
+/// clauses are the whole difference from the equation the caller has.
+fn zle_zero_at(x: &Expr, y: &Expr, k: &Expr, eq: &Thm) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let step = peano::chain(&[
+        add_congr(&zero_add_ax(y)?, &refl(k)?)?, // (0 + y) + k = y + k
+        eq.clone(),                              //             = x
+        sym(&peano::add_zero_at(x)?)?,           //             = x + 0
+    ])?;
+    le_intro(&(zero.clone() + y.clone()), &(x.clone() + zero.clone()), k, &step)
+}
+
+/// `forall a1 a2 b1 b2. exists k. ZLe(0, 0, norm_first, norm_second, k)`: the norm
+/// of an integer of `Z[w]` is not negative.
+///
+/// The two cases are the sign of the product `u*v`, where `u = a1 - a2` and
+/// `v = b1 - b2` are the coordinates of the element and the product is the pair
+/// `(a1*b1 + a2*b2, a1*b2 + a2*b1)`:
+///
+/// - `u*v >= 0`: the norm is `(u - v)² + u*v`, two nonnegative integers, and
+///   `eisenstein_norm_difference_free` says that is the norm's own pair.
+/// - `u*v <= 0`: the norm is `u² + v² + (-(u*v))`, three nonnegative integers, and
+///   this time the sum is the norm's pair term for term.
+///
+/// `square_nonneg` gives the two squares their witnesses and `z_le_neg` reads the
+/// negated product off the order. Nothing is assumed and no case is on a numeral.
+pub fn norm_nonneg() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let (norm_first, norm_second) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
+    let value = |k: &Expr| crate::zorder::zle(&zero, &zero, &norm_first, &norm_second, k);
+    let goal = Prop::Exists("k".to_string(), Box::new(value(&Expr::var("k"))));
+
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let product_first = p(&a1, &b1) + p(&a2, &b2);
+    let product_second = p(&a1, &b2) + p(&a2, &b1);
+    let d1 = a1.clone() + b2.clone();
+    let d2 = a2.clone() + b1.clone();
+    let square_first = p(&d1, &d1) + p(&d2, &d2);
+    let square_second = p(&d1, &d2) + p(&d2, &d1);
+    let u_cross = p(&a1, &a2) + p(&a2, &a1);
+    let u_square = p(&a1, &a1) + p(&a2, &a2);
+    let v_cross = p(&b1, &b2) + p(&b2, &b1);
+    let v_square = p(&b1, &b1) + p(&b2, &b2);
+
+    let split = all_elim(&all_elim(&total::le_total()?, &product_second)?, &product_first)?;
+
+    let up = {
+        let m = Expr::var("m0");
+        let h = assume(Prop::Eq(
+            product_second.clone() + m.clone(),
+            product_first.clone(),
+        ))?;
+        let k1 = Expr::var("k1");
+        let sq_body = Prop::Le(square_second.clone(), square_first.clone(), Expr::var("k1"));
+        let sq_exists = all_elim(&all_elim(&square_nonneg()?, &d1)?, &d2)?;
+        let inner = {
+            let h_sq = assume(sq_body.clone())?;
+            let sq = le_elim(&h_sq)?;
+            let k = k1.clone() + m.clone();
+            let second_plus = square_second.clone() + product_second.clone();
+            let sum = peano::chain(&[
+                prove::sum_equal(
+                    &(second_plus.clone() + k.clone()),
+                    &((square_second.clone() + k1.clone())
+                        + (product_second.clone() + m.clone())),
+                )?,
+                add_congr(&sq, &h)?,
+            ])?;
+            let same = crate::kernel::z_elim(&eisenstein_norm_difference_free(&a1, &a2, &b1, &b2)?)?;
+            let rewritten = peano::chain(&[
+                same,
+                add_congr(&sym(&sum)?, &refl(&norm_second)?)?,
+            ])?;
+            let kb = k.clone() + norm_second.clone();
+            let rearranged = prove::sum_equal(
+                &((second_plus.clone() + k.clone()) + norm_second.clone()),
+                &(kb.clone() + second_plus.clone()),
+            )?;
+            let as_cancel = peano::chain(&[rewritten, rearranged])?;
+            let first_is =
+                imp_elim(&peano::add_cancel_at(&norm_first, &kb, &second_plus)?, &as_cancel)?;
+            let ny_is = peano::chain(&[
+                peano::add_comm_at(&norm_second, &k)?,
+                sym(&first_is)?,
+            ])?;
+            let le = zle_zero_at(&norm_first, &norm_second, &k, &ny_is)?;
+            exists_intro(&value(&Expr::var("k")), "k", &k, &le)?
+        };
+        let after_sq = exists_elim(&sq_exists, "k1", &inner)?;
+        let over_m = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                product_second.clone() + Expr::var("k"),
+                product_first.clone(),
+            )),
+        );
+        let opened = exists_elim(&assume(over_m.clone())?, "m0", &after_sq)?;
+        imp_intro(&over_m, &opened)?
+    };
+
+    let down = {
+        let m = Expr::var("m0");
+        let h = assume(Prop::Eq(
+            product_first.clone() + m.clone(),
+            product_second.clone(),
+        ))?;
+        let (k1, k2) = (Expr::var("k1"), Expr::var("k2"));
+        let u_body = Prop::Le(u_cross.clone(), u_square.clone(), Expr::var("k1"));
+        let v_body = Prop::Le(v_cross.clone(), v_square.clone(), Expr::var("k2"));
+        let u_exists = all_elim(&all_elim(&square_nonneg()?, &a1)?, &a2)?;
+        let v_exists = all_elim(&all_elim(&square_nonneg()?, &b1)?, &b2)?;
+        let under_v = {
+            let h_v = assume(v_body.clone())?;
+            let k = k1.clone() + (k2.clone() + m.clone());
+            let sum = peano::chain(&[
+                prove::sum_equal(
+                    &(norm_second.clone() + k.clone()),
+                    &((u_cross.clone() + k1.clone())
+                        + ((v_cross.clone() + k2.clone())
+                            + (product_first.clone() + m.clone()))),
+                )?,
+                add_congr(
+                    &le_elim(&assume(u_body.clone())?)?,
+                    &add_congr(&le_elim(&h_v)?, &h)?,
+                )?,
+                prove::sum_equal(
+                    &(u_square.clone() + (v_square.clone() + product_second.clone())),
+                    &norm_first,
+                )?,
+            ])?;
+            let le = zle_zero_at(&norm_first, &norm_second, &k, &sum)?;
+            exists_intro(&value(&Expr::var("k")), "k", &k, &le)?
+        };
+        let after_v = exists_elim(&v_exists, "k2", &under_v)?;
+        let after_u = exists_elim(&u_exists, "k1", &after_v)?;
+        let over_m = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                product_first.clone() + Expr::var("k"),
+                product_second.clone(),
+            )),
+        );
+        let opened = exists_elim(&assume(over_m.clone())?, "m0", &after_u)?;
+        imp_intro(&over_m, &opened)?
+    };
+
+    let t = or_elim(&split, &up, &down)?;
+    debug_assert_eq!(*t.concl(), goal, "nonnegativity proves the statement it names");
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
     let t = all_intro("a2", &t)?;
     all_intro("a1", &t)
 }
@@ -590,5 +753,13 @@ mod tests {
         assert!(t.hyps().is_empty(), "the square lemma carries no hypothesis");
         println!("square_nonneg {}", crate::peano::show(t.concl()));
         println!("square_nonneg kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn the_norm_is_not_negative() {
+        let t = norm_nonneg().expect("the norm is not negative");
+        assert!(t.hyps().is_empty(), "nonnegativity carries no hypothesis");
+        println!("norm_nonneg {}", crate::peano::show(t.concl()));
+        println!("norm_nonneg kernel_steps={}", t.steps());
     }
 }
