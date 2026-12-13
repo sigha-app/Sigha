@@ -73,6 +73,8 @@
 //! coefficient is not a monomial. So a term with an atom in it is refused as
 //! `NotProved` and never as `Refuted`.
 
+use std::collections::BTreeMap;
+
 use crate::kernel::{Error, Expr, Prop, Thm};
 use crate::peano;
 use crate::prove::{key, lift, Dir};
@@ -202,7 +204,12 @@ pub fn ring_nf_within(left: &Expr, right: &Expr, limit: usize) -> Result<Thm, Re
     let (right_monomials, right_proof) = expand(right, limit).map_err(as_refusal)?;
     let left_keys: Vec<String> = left_monomials.iter().map(|m| canonical_key(m)).collect();
     let right_keys: Vec<String> = right_monomials.iter().map(|m| canonical_key(m)).collect();
-    if !same_multiset(&left_keys, &right_keys) {
+    // The two sides as maps from a monomial's atoms to the coefficient they carry.
+    // A multiset comparison cannot hold a multiplicity, so `x + x` and `2 * x` were
+    // two different sums; the map holds it, and the comparison is the map's.
+    let left_map = collect_map(&left_monomials);
+    let right_map = collect_map(&right_monomials);
+    if left_map != right_map {
         let left_form = normal_form_within(left, limit)?;
         let right_form = normal_form_within(right, limit)?;
         return Err(if in_fragment(left) && in_fragment(right) {
@@ -211,9 +218,34 @@ pub fn ring_nf_within(left: &Expr, right: &Expr, limit: usize) -> Result<Thm, Re
             Refusal::NotProved { left: Box::new(left_form), right: Box::new(right_form) }
         });
     }
-    // The same polynomial. Each side moves into the other's order, and the side
-    // that needs fewer adjacent exchanges is the one that moves: the exchange is
-    // what costs, so the direction is chosen by counting them.
+    // A side with two monomials the same has to be collected before it can be
+    // compared term by term, and collecting it is the proof: each run of like
+    // monomials becomes one monomial with the sum of their coefficients. Two sides
+    // with the same map collect to the same term, so the two collections meet
+    // there and nothing is reordered between them.
+    if !same_multiset(&left_keys, &right_keys) {
+        let (left_terms, left_steps) =
+            collect_side(&left_monomials, left_proof).map_err(as_refusal)?;
+        let (right_terms, right_steps) =
+            collect_side(&right_monomials, right_proof).map_err(as_refusal)?;
+        if left_terms != right_terms {
+            return Err(Refusal::Broken(
+                "the two sides collect to different sums, and their maps are the same",
+            ));
+        }
+        let theorem = recorder::trans(
+            &left_steps,
+            &recorder::sym(&right_steps).map_err(as_refusal)?,
+        )
+        .map_err(as_refusal)?;
+        if *theorem.concl() != Prop::Eq(left.clone(), right.clone()) {
+            return Err(Refusal::Broken("the proof does not conclude the goal it was given"));
+        }
+        return Ok(theorem);
+    }
+    // No side has two monomials the same, so neither has anything to collect: each
+    // side moves into the other's order, and the side that needs fewer adjacent
+    // exchanges is the one that moves, because the exchange is what costs.
     let right_into_left =
         permutation_of(&left_keys, &right_keys).ok_or(Refusal::Broken("no permutation"))?;
     let left_into_right =
@@ -385,6 +417,234 @@ mod partition_proof {
         let b = partitioned_sum_at(partition, &lb, &rb, mid..ranks.end)?;
         trans(&trans(&ls, &add_congr(&a, &b)?)?, &sym(&rs)?)
     }
+}
+
+/// A monomial read as a coefficient and the atoms it multiplies.
+///
+/// The normal form compared monomials as a multiset of factor lists, and a
+/// multiset has no place to hold a multiplicity: `x + x` is the list `[x]` twice
+/// and `2 * x` is the list `[2, x]` once, so the two sides of `x + x = 2 * x` were
+/// two different sums and the identity was refused. The coefficient is that
+/// missing place, and the ring already has it: `2 * x` is a monomial whose leading
+/// numeral is the coefficient of the atoms behind it.
+#[derive(Clone, Debug)]
+struct Monomial {
+    /// The numerals of the monomial multiplied together; one when it carries none.
+    coefficient: u128,
+    /// The atoms it multiplies, in key order.
+    atoms: Vec<Expr>,
+    /// The atoms' canonical key: what two like monomials have in common.
+    key: String,
+}
+
+impl Monomial {
+    /// The monomial a factor list names.
+    fn of(factors: &[Expr]) -> Monomial {
+        let mut coefficient = 1u128;
+        let mut atoms: Vec<Expr> = Vec::with_capacity(factors.len());
+        for factor in factors {
+            match factor {
+                Expr::Lit(n) => coefficient = coefficient.saturating_mul(*n),
+                other => atoms.push(other.clone()),
+            }
+        }
+        atoms.sort_by_key(key);
+        let key = canonical_key(&atoms);
+        Monomial { coefficient, atoms, key }
+    }
+
+    /// The term this monomial spells: `c * (a * b)`, or `a * b` when the
+    /// coefficient is one, or the numeral alone when there are no atoms.
+    ///
+    /// The coefficient sits in front because that is the shape the fold already
+    /// leaves a monomial in, so a monomial whose factors are in key order costs
+    /// nothing to write this way; putting it behind the atoms would be one
+    /// commutation each, and the merge would buy back only part of it.
+    fn term(&self) -> Result<Expr, Error> {
+        if self.atoms.is_empty() {
+            return Ok(Expr::lit(self.coefficient));
+        }
+        let product = nest_mul(&self.atoms).ok_or(Error::Shape("collect: an empty monomial"))?;
+        if self.coefficient == 1 {
+            Ok(product)
+        } else {
+            Ok(Expr::lit(self.coefficient) * product)
+        }
+    }
+}
+
+/// A side of a sum as a map: the atoms of a monomial, and the coefficient they
+/// carry.
+///
+/// This is the comparison. Two sides are the same polynomial exactly when these
+/// two maps are equal, and the multiset they used to be compared as is the map
+/// with every coefficient forgotten.
+fn collect_map(monomials: &[Vec<Expr>]) -> BTreeMap<String, u128> {
+    let mut map: BTreeMap<String, u128> = BTreeMap::new();
+    for factors in monomials {
+        let monomial = Monomial::of(factors);
+        let entry = map.entry(monomial.key).or_insert(0);
+        *entry = entry.saturating_add(monomial.coefficient);
+    }
+    map
+}
+
+/// `c1 * m + c2 * m = (c1 + c2) * m`, for two like monomials.
+fn merge_two(left: &Monomial, right: &Monomial) -> Result<(Monomial, Thm), Error> {
+    if left.key != right.key {
+        return Err(Error::Shape("collect: two different monomials are not one"));
+    }
+    let merged = Monomial {
+        coefficient: left.coefficient.saturating_add(right.coefficient),
+        atoms: left.atoms.clone(),
+        key: left.key.clone(),
+    };
+    if left.atoms.is_empty() {
+        // Two numerals: their sum is the numeral's own arithmetic.
+        let sum = recorder::eval_lit(crate::kernel::Op::Add, left.coefficient, right.coefficient)?;
+        return Ok((merged, sum));
+    }
+    let product = nest_mul(&left.atoms).ok_or(Error::Shape("collect: an empty monomial"))?;
+    // A monomial with no numeral is `1 * m`, because the rule below adds
+    // coefficients: `(c1 + c2) * m = c1 * m + c2 * m`, and both summands are
+    // written with a coefficient in front.
+    let as_coefficient = |monomial: &Monomial| -> Result<Thm, Error> {
+        if monomial.coefficient == 1 {
+            recorder::sym(&one_mul(&product)?)
+        } else {
+            recorder::refl(&monomial.term()?)
+        }
+    };
+    let together = recorder::add_congr(&as_coefficient(left)?, &as_coefficient(right)?)?;
+    let distribute = recorder::sym(&crate::peano::mul_distrib_right(
+        &product,
+        &Expr::lit(left.coefficient),
+        &Expr::lit(right.coefficient),
+    )?)?;
+    let numeral = recorder::mul_congr(
+        &recorder::eval_lit(crate::kernel::Op::Add, left.coefficient, right.coefficient)?,
+        &recorder::refl(&product)?,
+    )?;
+    let target = merged.term()?;
+    let last = if merged.coefficient == 1 {
+        one_mul(&product)?
+    } else {
+        recorder::refl(&target)?
+    };
+    let proof =
+        recorder::trans(&recorder::trans(&together, &distribute)?, &recorder::trans(&numeral, &last)?)?;
+    Ok((merged, proof))
+}
+
+/// `nest(terms) = nest(terms with the two monomials at `at` added into one)`.
+fn merge_at(
+    terms: &[Expr],
+    mons: &[Monomial],
+    at: usize,
+) -> Result<(Vec<Expr>, Vec<Monomial>, Thm), Error> {
+    let (a, b) = (
+        terms.get(at).ok_or(Error::Shape("collect: a merge past the end"))?,
+        terms.get(at + 1).ok_or(Error::Shape("collect: a merge past the end"))?,
+    );
+    let tail = &terms[at + 2..];
+    let (merged, pair) = merge_two(
+        mons.get(at).ok_or(Error::Shape("collect: a merge past the end"))?,
+        mons.get(at + 1).ok_or(Error::Shape("collect: a merge past the end"))?,
+    )?;
+    // `a + (b + tail)` is `(a + b) + tail` before the pair can be added: the sum
+    // is right-nested, so the two like monomials are not siblings until it is.
+    let step = match nest(tail) {
+        None => pair,
+        Some(rest) => {
+            let assoc = recorder::sym(&crate::peano::add_assoc_at(a, b, &rest)?)?;
+            let lifted = recorder::add_congr(&pair, &recorder::refl(&rest)?)?;
+            recorder::trans(&assoc, &lifted)?
+        }
+    };
+    let whole = nest(terms).ok_or(Error::Shape("collect: an empty sum"))?;
+    let mut path = Vec::with_capacity(at);
+    for _ in 0..at {
+        path.push(Dir::Right);
+    }
+    let proof = lift(&whole, &path, &step)?;
+    let merged_term = merged.term()?;
+    let mut new_terms = terms.to_vec();
+    new_terms[at] = merged_term;
+    new_terms.remove(at + 1);
+    let mut new_mons = mons.to_vec();
+    new_mons[at] = merged;
+    new_mons.remove(at + 1);
+    Ok((new_terms, new_mons, proof))
+}
+
+/// Every run of like monomials added into one, left to right.
+fn merge_runs(terms: &[Expr], mons: &[Monomial], proof: Thm) -> Result<(Vec<Expr>, Thm), Error> {
+    let mut terms = terms.to_vec();
+    let mut mons = mons.to_vec();
+    let mut acc = proof;
+    let mut at = 0;
+    while at + 1 < terms.len() {
+        if mons[at].key != mons[at + 1].key {
+            at += 1;
+            continue;
+        }
+        let (new_terms, new_mons, step) = merge_at(&terms, &mons, at)?;
+        acc = recorder::trans(&acc, &step)?;
+        terms = new_terms;
+        mons = new_mons;
+    }
+    Ok((terms, acc))
+}
+
+/// One side of a sum, collected: every run of like monomials added into one, and
+/// the proof that the collected sum is the sum the expansion wrote.
+///
+/// The order it collects into is the map's - the monomials in key order, each
+/// written as its coefficient and its atoms - so two sides with the same map
+/// collect to the same term and the two proofs meet at it without a reordering
+/// between them.
+fn collect_side(monomials: &[Vec<Expr>], proof: Thm) -> Result<(Vec<Expr>, Thm), Error> {
+    // 1. Every monomial in the shape the map names: its coefficient in front and
+    //    its atoms in key order. One already written that way costs nothing.
+    let have_terms = mono_terms(monomials)?;
+    let mons: Vec<Monomial> = monomials.iter().map(|factors| Monomial::of(factors)).collect();
+    let mut terms = Vec::with_capacity(monomials.len());
+    let mut steps = Vec::with_capacity(monomials.len());
+    for (factors, monomial) in monomials.iter().zip(mons.iter()) {
+        // The factor list a folded monomial already has: its numeral in front, if
+        // it carries one, and its atoms behind it.
+        let mut wanted: Vec<Expr> = Vec::with_capacity(factors.len());
+        if monomial.coefficient != 1 || monomial.atoms.is_empty() {
+            wanted.push(Expr::lit(monomial.coefficient));
+        }
+        wanted.extend(monomial.atoms.iter().cloned());
+        let product = nest_mul(factors).ok_or(Error::Shape("collect: an empty monomial"))?;
+        let want_keys: Vec<String> = wanted.iter().map(key).collect();
+        let have_keys: Vec<String> = factors.iter().map(key).collect();
+        let perm = permutation_of(&want_keys, &have_keys)
+            .ok_or(Error::Shape("collect: a monomial is not the same product"))?;
+        let (list, step) = permute(factors, &perm, recorder::refl(&product)?, true)?;
+        steps.push(step);
+        terms.push(nest_mul(&list).ok_or(Error::Shape("collect: an empty monomial"))?);
+    }
+    let moved_any = terms != have_terms;
+    let proof = if moved_any {
+        recorder::trans(&proof, &map_sum(&have_terms, &terms, &steps)?)?
+    } else {
+        proof
+    };
+    // 2. The monomials in key order, so that a run of like ones is adjacent.
+    let mut wanted_keys: Vec<String> = mons.iter().map(|m| m.key.clone()).collect();
+    wanted_keys.sort();
+    let have_keys: Vec<String> = mons.iter().map(|m| m.key.clone()).collect();
+    let perm = permutation_of(&wanted_keys, &have_keys)
+        .ok_or(Error::Shape("collect: the monomials are not the same list"))?;
+    let whole = nest(&terms).ok_or(Error::Shape("collect: an empty sum"))?;
+    let (ordered, moved) = permute(&terms, &perm, recorder::refl(&whole)?, false)?;
+    let mons: Vec<Monomial> = perm.iter().map(|&from| mons[from].clone()).collect();
+    let proof = recorder::trans(&proof, &moved)?;
+    // 3. Each run of like monomials added into one.
+    merge_runs(&ordered, &mons, proof)
 }
 
 fn as_refusal(error: Error) -> Refusal {
@@ -1053,6 +1313,7 @@ fn mul_swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
 
     fn v(name: &str) -> Expr {
         Expr::var(name)
