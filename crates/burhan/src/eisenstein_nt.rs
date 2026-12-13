@@ -24,8 +24,7 @@
 
 use crate::eisenstein::{element_eq, mul_coordinates, Coords};
 use crate::kernel::{
-    all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro,
-    imp_elim, imp_intro, Error, Expr, Prop, Thm,
+    all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_intro, imp_intro, Error, Expr, Prop, Thm,
 };
 use crate::{peano, z};
 
@@ -499,14 +498,14 @@ pub fn prime_is_not_unit(x: &Coords) -> Result<Thm, Error> {
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let x = coords("x");
-    let y = coords("y");
-    let d = coords("d");
-    let zz = coords("z");
+    let _y = coords("y");
+    let _d = coords("d");
+    let _zz = coords("z");
     let names = ["x1", "x2", "x3", "x4"];
-    let xs = ["x1", "x2", "x3", "x4"];
-    let ys = ["y1", "y2", "y3", "y4"];
-    let ds = ["d1", "d2", "d3", "d4"];
-    let zs = ["z1", "z2", "z3", "z4"];
+    let _xs = ["x1", "x2", "x3", "x4"];
+    let _ys = ["y1", "y2", "y3", "y4"];
+    let _ds = ["d1", "d2", "d3", "d4"];
+    let _zs = ["z1", "z2", "z3", "z4"];
     Ok(vec![
         ("irreducible_is_not_unit", all4(names, &irreducible_is_not_unit(&x)?)?),
         ("prime_is_not_unit", all4(names, &prime_is_not_unit(&x)?)?),

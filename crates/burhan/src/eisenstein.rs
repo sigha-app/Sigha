@@ -25,11 +25,11 @@
 
 use crate::kernel::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
-    exists_intro, imp_elim, imp_intro, le_elim, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
+    exists_intro, imp_elim, imp_intro, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
     refl,
     sym, z_elim, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
 };
-use crate::{peano, prove, total};
+use crate::{peano, total};
 
 /// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
 /// `a² − ab + b²` written without a subtraction.
@@ -798,7 +798,7 @@ fn coords(name: &str) -> Coords {
 /// between two naturals, and the value being the same number however it is
 /// reached.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    let (a1, a2, b1, b2) = (
+    let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
         Expr::var("a2"),
         Expr::var("b1"),
