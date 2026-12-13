@@ -54,6 +54,13 @@ fn validate(expr: &Expr, axes: &[Axis<'_>], claim: bool) -> Result<(), String> {
         Expr::Var(name) => Err(format!("no input axis for `{name}`")),
         Expr::Lit(_) => { sigha_base::law!(catchall); Ok(()) },
         Expr::Succ(a) => validate(a, axes, claim),
+        Expr::Apply(head, args) => {
+            validate(head, axes, claim)?;
+            for a in args {
+                validate(a, axes, claim)?;
+            }
+            Ok(())
+        }
         Expr::Add(a, b) | Expr::Mul(a, b) => {
             validate(a, axes, claim)?;
             validate(b, axes, claim)

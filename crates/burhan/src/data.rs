@@ -377,6 +377,12 @@ fn free_names(e: &Expr, out: &mut Vec<String>) {
         }
         Expr::Lit(_) => {}
         Expr::Succ(a) => free_names(a, out),
+        Expr::Apply(f, args) => {
+            free_names(f, out);
+            for a in args {
+                free_names(a, out);
+            }
+        }
         Expr::Add(a, b) | Expr::Mul(a, b) => {
             free_names(a, out);
             free_names(b, out);
@@ -397,6 +403,12 @@ fn self_calls(e: &Expr, name: &str, out: &mut Vec<(String, Vec<Expr>)>) {
         Expr::Add(a, b) | Expr::Mul(a, b) => {
             self_calls(a, name, out);
             self_calls(b, name, out);
+        }
+        Expr::Apply(head, args) => {
+            self_calls(head, name, out);
+            for a in args {
+                self_calls(a, name, out);
+            }
         }
         Expr::App(f, args) | Expr::Sym(f, args) => {
             if f == name {
@@ -505,6 +517,13 @@ impl Env {
                 sigha_base::law!(catchall);
                 Ok(())
             }
+            Expr::Apply(f, args) => {
+                self.check_term_allow(f, allow)?;
+                for a in args {
+                    self.check_term_allow(a, allow)?;
+                }
+                Ok(())
+            }
             Expr::Succ(a) => self.check_term_allow(a, allow),
             Expr::Add(a, b) | Expr::Mul(a, b) => {
                 self.check_term_allow(a, allow)?;
@@ -536,6 +555,7 @@ impl Env {
     /// Is every symbol in this proposition declared here?
     pub fn check_prop(&self, p: &Prop) -> Result<(), Error> {
         match p {
+            Prop::AllOf(_, _, body) => self.check_prop(body),
             Prop::Eq(a, b) => {
                 self.check_term(a)?;
                 self.check_term(b)
@@ -597,6 +617,12 @@ impl Env {
                 sigha_base::law!(catchall);
                 Ok(e.clone())
             }
+            Expr::Apply(f, args) => Ok(Expr::Apply(
+                Box::new(self.normalize_in(f, fuel)?),
+                args.iter()
+                    .map(|a| self.normalize_in(a, fuel))
+                    .collect::<Result<Vec<Expr>, Error>>()?,
+            )),
             Expr::Succ(a) => {
                 // A numeral is the successor iterated, which is the kernel's own
                 // `succ_lit`: folding it here is what makes `S(S(0))` and `2` one

@@ -6,7 +6,7 @@
 //! `kernel.rs`, and the `TRUSTED` count by the `const` assertion beside it: a
 //! change in the kernel breaks those pins, not this paragraph, which is why the
 //! paragraph says where they are measured.
-//! `TRUSTED` below names 35 of the 47: the twenty-four arithmetic axioms, the
+//! `TRUSTED` below names 35 of the 50: the twenty-four arithmetic axioms, the
 //! arrow's two directions, the disjunction's three, the conjunction's three,
 //! `false_elim` and the existential's two - which is eleven of the twenty logic
 //! rules. So it is not the whole list: the nine structural rules (`assume`,
@@ -23,7 +23,7 @@ use crate::kernel::{Error, Expr, Prop, Thm};
 use crate::recorder::*;
 
 /// The arithmetic axioms and the eleven logic rules a caller asks for by name,
-/// as strings: 35 of the kernel's 47 rules. Not one of them says
+/// as strings: 35 of the kernel's 50 rules. Not one of them says
 /// what `+`, `*` or `<=` *is*: the four equations define `+` and `*`,
 /// `succ_congr`/`succ_lit` say what a successor is, and `le_intro`/`le_elim`
 /// define `<=` as `a + k = b` with the witness written down. Everything else
@@ -598,6 +598,9 @@ pub fn show(p: &Prop) -> String {
         Prop::And(p, q) => format!("({} and {})", show(p), show(q)),
         Prop::False => "false".to_string(),
         Prop::All(x, body) => format!("forall {}. {}", x, show(body)),
+        Prop::AllOf(d, xs, body) => {
+            format!("forall ({} : {}). {}", xs.join(" "), d, show(body))
+        }
         Prop::Exists(x, body) => format!("exists {}. {}", x, show(body)),
         Prop::Pow(a, b, c) => format!("{} ^ {} = {}", se(a), se(b), se(c)),
         Prop::ZEq(a, b, c, d) => format!("({} - {}) = ({} - {})", se(a), se(b), se(c), se(d)),
@@ -610,6 +613,11 @@ pub fn show_term(e: &Expr) -> String {
         Expr::Var(v) => v.clone(),
         Expr::Lit(n) => n.to_string(),
         Expr::Succ(a) => format!("S({})", show_term(a)),
+        Expr::Apply(head, args) => format!(
+            "{}({})",
+            show_term(head),
+            args.iter().map(show_term).collect::<Vec<_>>().join(", ")
+        ),
         Expr::App(f, args) | Expr::Sym(f, args) => format!(
             "{}({})",
             f,
@@ -641,6 +649,12 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             Expr::Add(a, c) | Expr::Mul(a, c) => {
                 expr(a, bound, out);
                 expr(c, bound, out)
+            }
+            Expr::Apply(f, args) => {
+                expr(f, bound, out);
+                for a in args {
+                    expr(a, bound, out)
+                }
             }
             Expr::App(_, args) | Expr::Sym(_, args) => {
                 for a in args {
@@ -689,6 +703,12 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
                 bound.push(x.clone());
                 prop(body, bound, out);
                 bound.pop();
+            }
+            Prop::AllOf(_, xs, body) => {
+                let n = bound.len();
+                bound.extend(xs.iter().cloned());
+                prop(body, bound, out);
+                bound.truncate(n);
             }
         }
     }

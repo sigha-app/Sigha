@@ -1,4 +1,4 @@
-//! The kernel: 47 rules, in three lists.
+//! The kernel: 50 rules, in three lists.
 //!
 //! - **Arithmetic axioms (24).** The four equations that define `+` and `*`,
 //!   the successor's three, `succ_ne_zero` and `lit_ne`, the four that write a
@@ -33,13 +33,13 @@
 //! - **Numeral computation (1).** `eval_lit`, which computes a numeral sum or
 //!   product and refuses to overflow.
 //!
-//! 24 + 23 + 1 = 48. The `trusted_lists` tests at the bottom of this file pin the
+//! 24 + 25 + 1 = 50. The `trusted_lists` tests at the bottom of this file pin the
 //! three numbers, the total, and the names: they read this file's own source, so a
 //! `pub fn` that builds a theorem and is not in one of the three lists fails them,
 //! and a name in a list that has no `pub fn` fails them too. They are unit tests in
 //! `src/` and not a file in `tests/` because the claims matrix refuses a test in
 //! `tests/` that is not a cell's evidence. `peano::TRUSTED` is not the whole list
-//! and never was: it names 35 of the 47, and neither of the inductive two.
+//! and never was: it names 35 of the 50, and neither of the inductive two.
 
 use std::ops::{Add, Mul};
 
@@ -59,6 +59,16 @@ pub enum Expr {
     /// check that this actually happened is in `mk`: a theorem may not mention
     /// a definition name, so an unexpanded definition cannot reach a proof.
     App(String, Vec<Expr>),
+    /// `t(a, b)`: a term applied to arguments.
+    ///
+    /// `App` names a definition and `Sym` names a symbol of the inductive
+    /// environment; both are applied by name. This is the third way: the head is
+    /// a term of its own, so a *variable* of function type can be applied, which
+    /// is what a statement that quantifies over a map needs. No rule of this
+    /// module has a case for this shape either: `refl`, `sym`, `trans` and the
+    /// congruence rules are all generic over `Expr`, and substitution goes into
+    /// the head and the arguments.
+    Apply(Box<Expr>, Vec<Expr>),
     /// `f(a, b)`: a symbol of the inductive environment - a constructor of a
     /// declared type applied to its arguments, or a function defined by
     /// structural recursion on one.
@@ -158,7 +168,21 @@ pub enum Prop {
     Pow(Expr, Expr, Expr),
     /// `All(x, p)` binds `x` in `p`. A binder that shadows a name being
     /// substituted is refused, never renamed.
+    ///
+    /// This is the quantifier over the naturals, and it is what it always was.
+    /// It carries no domain because the only domain the kernel had was `Nat`;
+    /// [`Prop::AllOf`] is the quantifier that says which domain it ranges over.
     All(String, Box<Prop>),
+    /// `AllOf(domain, xs, p)` binds every name in `xs` in `p`, and they range
+    /// over `domain`.
+    ///
+    /// The domain is written down because a quantifier that does not say what it
+    /// ranges over is a statement whose type is a guess: the integers are a pair
+    /// of naturals, so a statement about them binds two names, and a declared
+    /// inductive binds one. `All` keeps its meaning - quantification over `Nat` -
+    /// so nothing written against it moves; this is the second quantifier, not a
+    /// replacement.
+    AllOf(String, Vec<String>, Box<Prop>),
     /// `Exists(x, p)` binds `x` in `p`: some term for `x` makes `p` true, and
     /// which term it is stays inside the proof.
     ///
@@ -233,6 +257,7 @@ fn prop_size(p: &Prop) -> usize {
         Prop::Pow(a, b, c) => expr_size(a) + expr_size(b) + expr_size(c),
         Prop::Imp(a, b) | Prop::Or(a, b) | Prop::And(a, b) => prop_size(a) + prop_size(b),
         Prop::All(_, a) | Prop::Exists(_, a) => prop_size(a),
+        Prop::AllOf(_, xs, a) => xs.len() + prop_size(a),
         Prop::False => 0,
     }
 }
@@ -240,6 +265,7 @@ fn prop_size(p: &Prop) -> usize {
 fn expr_size(e: &Expr) -> usize {
     1 + match e {
         Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) => 0,
+        Expr::Apply(f, args) => expr_size(f) + args.iter().map(expr_size).sum::<usize>(),
         Expr::Succ(a) => expr_size(a),
         Expr::Add(a, b) | Expr::Mul(a, b) => expr_size(a) + expr_size(b),
         Expr::Sym(_, args) => args.iter().map(expr_size).sum(),
@@ -258,6 +284,8 @@ fn names_definition(e: &Expr) -> bool {
         // a symbol of the inductive environment is not a definition name: the
         // two rules that accept one check it against the environment itself
         Expr::Sym(_, args) => args.iter().any(names_definition),
+        // the head can be a variable, and a variable is not a definition name
+        Expr::Apply(f, args) => names_definition(f) || args.iter().any(names_definition),
     }
 }
 fn names_definition_in(p: &Prop) -> bool {
@@ -271,7 +299,7 @@ fn names_definition_in(p: &Prop) -> bool {
         Prop::Or(p, q) => names_definition_in(p) || names_definition_in(q),
         Prop::And(p, q) => names_definition_in(p) || names_definition_in(q),
         Prop::False => false,
-        Prop::All(_, body) => names_definition_in(body),
+        Prop::All(_, body) | Prop::AllOf(_, _, body) => names_definition_in(body),
         Prop::Exists(_, body) => names_definition_in(body),
         Prop::Pow(a, b, c) => [a, b, c].iter().any(|e| names_definition(e)),
     }
@@ -788,6 +816,7 @@ fn expr_mentions(e: &Expr, name: &str) -> bool {
         Expr::Succ(a) => expr_mentions(a, name),
         Expr::Add(a, b) | Expr::Mul(a, b) => expr_mentions(a, name) || expr_mentions(b, name),
         Expr::App(_, args) | Expr::Sym(_, args) => args.iter().any(|a| expr_mentions(a, name)),
+        Expr::Apply(f, args) => expr_mentions(f, name) || args.iter().any(|a| expr_mentions(a, name)),
     }
 }
 
@@ -807,6 +836,9 @@ fn term_type(env: &crate::data::Env, e: &Expr) -> Option<String> {
             (Some(x), Some(y)) if x == y => Some(x),
             _ => None,
         },
+        // a variable of function type has no type the kernel knows here, and
+        // neither has anything applied through one
+        Expr::Apply(..) => None,
         Expr::Sym(name, _) => {
             if env.ctor_arity(name).is_some() {
                 env.signatures()
@@ -863,6 +895,11 @@ fn subst_in_prop(p: &Prop, from: &Expr, to: &Expr) -> Result<Prop, Error> {
         Prop::DivMod(a, k, q, r, w) => Prop::DivMod(rw(a), rw(k), rw(q), rw(r), rw(w)),
         Prop::Ceil(a, k, c, e, u, d) => Prop::Ceil(rw(a), rw(k), rw(c), rw(e), rw(u), rw(d)),
         Prop::ZEq(a, b, c, d) => Prop::ZEq(rw(a), rw(b), rw(c), rw(d)),
+        Prop::AllOf(d, xs, body) => Prop::AllOf(
+            d.clone(),
+            xs.clone(),
+            Box::new(subst_in_prop(body, from, to)?),
+        ),
         Prop::Pow(a, b, c) => Prop::Pow(rw(a), rw(b), rw(c)),
         Prop::Imp(x, y) => Prop::Imp(
             Box::new(subst_in_prop(x, from, to)?),
@@ -1016,6 +1053,10 @@ fn rewrite(e: &Expr, from: &Expr, to: &Expr) -> Expr {
             name.clone(),
             args.iter().map(|a| rewrite(a, from, to)).collect(),
         ),
+        Expr::Apply(f, args) => Expr::Apply(
+            Box::new(rewrite(f, from, to)),
+            args.iter().map(|a| rewrite(a, from, to)).collect(),
+        ),
         Expr::Sym(name, args) => Expr::Sym(
             name.clone(),
             args.iter().map(|a| rewrite(a, from, to)).collect(),
@@ -1138,6 +1179,7 @@ pub fn mentions(p: &Prop, name: &str) -> bool {
         Prop::And(p, q) => mentions(p, name) || mentions(q, name),
         Prop::False => false,
         Prop::All(x, body) => x != name && mentions(body, name),
+        Prop::AllOf(_, xs, body) => !xs.iter().any(|x| x == name) && mentions(body, name),
         Prop::Exists(x, body) => x != name && mentions(body, name),
         Prop::Pow(a, b, c) => {
             mentions_expr(a, name) || mentions_expr(b, name) || mentions_expr(c, name)
@@ -1152,6 +1194,7 @@ fn mentions_expr(e: &Expr, name: &str) -> bool {
         Expr::Add(a, c) | Expr::Mul(a, c) => mentions_expr(a, name) || mentions_expr(c, name),
         // a definition name is not a variable: only the arguments can mention one
         Expr::App(_, args) | Expr::Sym(_, args) => args.iter().any(|a| mentions_expr(a, name)),
+        Expr::Apply(f, args) => mentions_expr(f, name) || args.iter().any(|a| mentions_expr(a, name)),
     }
 }
 
@@ -1167,6 +1210,10 @@ pub(crate) fn subst_expr(e: &Expr, name: &str, with: &Expr) -> Expr {
         Expr::Mul(a, c) => Expr::Mul(b(&subst_expr(a, name, with)), b(&subst_expr(c, name, with))),
         Expr::App(f, args) => Expr::App(
             f.clone(),
+            args.iter().map(|a| subst_expr(a, name, with)).collect(),
+        ),
+        Expr::Apply(f, args) => Expr::Apply(
+            b(&subst_expr(f, name, with)),
             args.iter().map(|a| subst_expr(a, name, with)).collect(),
         ),
         Expr::Sym(f, args) => Expr::Sym(
@@ -1191,6 +1238,10 @@ pub(crate) fn subst_expr_all(e: &Expr, pairs: &[(&str, &Expr)]) -> Expr {
         },
         Expr::Lit(_) => e.clone(),
         Expr::Succ(a) => Expr::Succ(b(&subst_expr_all(a, pairs))),
+        Expr::Apply(f, args) => Expr::Apply(
+            b(&subst_expr_all(f, pairs)),
+            args.iter().map(|a| subst_expr_all(a, pairs)).collect(),
+        ),
         Expr::Add(a, c) => Expr::Add(b(&subst_expr_all(a, pairs)), b(&subst_expr_all(c, pairs))),
         Expr::Mul(a, c) => Expr::Mul(b(&subst_expr_all(a, pairs)), b(&subst_expr_all(c, pairs))),
         Expr::App(f, args) => Expr::App(
@@ -1252,6 +1303,19 @@ pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
             Box::new(subst(q, name, with)?),
         )),
         Prop::False => Ok(Prop::False),
+        Prop::AllOf(d, xs, body) => {
+            if xs.iter().any(|x| x == name) {
+                return Err(Error::Shape("subst: the binder shadows the variable being replaced"));
+            }
+            if xs.iter().any(|x| mentions_expr(with, x)) {
+                return Err(Error::Shape("subst: the term would be captured by a binder"));
+            }
+            Ok(Prop::AllOf(
+                d.clone(),
+                xs.clone(),
+                Box::new(subst(body, name, with)?),
+            ))
+        }
         Prop::All(x, body) => {
             if x == name {
                 return Err(Error::Shape(
@@ -1308,6 +1372,64 @@ pub fn all_intro(name: &str, t: &Thm) -> Result<Thm, Error> {
         &[],
         Prop::All(name.to_string(), Box::new(t.concl.clone())),
     )
+}
+
+/// `|- AllOf(domain, xs, p)` from `|- p`, provided every name in `xs` is free in
+/// no hypothesis.
+///
+/// The domain is carried and not checked: the kernel has no typing context, so
+/// what this rule adds over `all_intro` is that the statement says which domain
+/// its names range over - which is what the Pi bridge needs to stop guessing
+/// `Nat`, and what a statement about the integers needs to say at all, since an
+/// integer is a pair and so takes two names.
+pub fn all_intro_of(domain: &str, names: &[&str], t: &Thm) -> Result<Thm, Error> {
+    if names.is_empty() {
+        return Err(Error::Shape(
+            "all_intro_of: a quantifier binds at least one name",
+        ));
+    }
+    for (i, name) in names.iter().enumerate() {
+        if names[..i].contains(name) {
+            return Err(Error::Shape("all_intro_of: a name is bound twice"));
+        }
+        if t.hyps.iter().any(|h| mentions(h, name)) {
+            return Err(Error::Shape(
+                "all_intro_of: the variable is free in a hypothesis",
+            ));
+        }
+    }
+    conclude(
+        &[t],
+        &[],
+        Prop::AllOf(
+            domain.to_string(),
+            names.iter().map(|n| n.to_string()).collect(),
+            Box::new(t.concl.clone()),
+        ),
+    )
+}
+
+/// `|- p[xs := ss]` from `|- AllOf(domain, xs, p)`.
+///
+/// One term per name, in the order the names were bound: the integers bind two
+/// and take two, a declared type binds one and takes one. A count that does not
+/// match is refused rather than padded.
+pub fn all_elim_of(t: &Thm, args: &[Expr]) -> Result<Thm, Error> {
+    match t.concl() {
+        Prop::AllOf(_, xs, body) => {
+            if xs.len() != args.len() {
+                return Err(Error::Mismatch(
+                    "all_elim_of: the terms are not one per binder",
+                ));
+            }
+            let mut p = (**body).clone();
+            for (x, s) in xs.iter().zip(args.iter()) {
+                p = subst(&p, x, s)?;
+            }
+            conclude(&[t], &[], p)
+        }
+        _ => Err(Error::Shape("all_elim_of needs a quantified theorem")),
+    }
 }
 
 // --- Induction -------------------------------------------------------------
@@ -1554,6 +1676,8 @@ mod trusted_lists {
         "subst_eq",
         "all_elim",
         "all_intro",
+        "all_elim_of",
+        "all_intro_of",
         "induction",
         "imp_intro",
         "imp_elim",
@@ -1669,12 +1793,12 @@ mod trusted_lists {
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
         assert_eq!(ARITHMETIC.len(), 24, "the arithmetic axioms are 24");
-        assert_eq!(LOGIC.len(), 23, "the logic rules are 23");
+        assert_eq!(LOGIC.len(), 25, "the logic rules are 25");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            48,
-            "24 + 23 + 1 = 48"
+            50,
+            "24 + 25 + 1 = 50"
         );
     }
 
@@ -1731,7 +1855,7 @@ mod trusted_lists {
     /// The pin before this one looked for `pub fn ` at the first column and found
     /// 47 of the 55 public functions in the file: seven methods and one
     /// `pub(crate)` were invisible, and a rule written in either shape would have
-    /// left the pin green. The four counts below are the whole file: 47 rules,
+    /// left the pin green. The four counts below are the whole file: 50 rules,
     /// two free functions that build nothing, two `pub(crate)` helpers, and seven
     /// methods. A public function that moves between those groups, or a new one
     /// that lands in none of them, changes a number here.
@@ -1753,8 +1877,8 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 59, "public functions in kernel.rs");
-        assert_eq!(rules, 48, "of them are the rules");
+        assert_eq!(fns.len(), 61, "public functions in kernel.rs");
+        assert_eq!(rules, 50, "of them are the rules");
         assert_eq!(
             helpers, 2,
             "free functions that build nothing: mentions and subst"
@@ -1797,7 +1921,7 @@ mod trusted_lists {
             } else if LOGIC.contains(&function) {
                 logic += 1;
             } else {
-                panic!("`{name}` is in TRUSTED and is not one of the 47 rules");
+                panic!("`{name}` is in TRUSTED and is not one of the 50 rules");
             }
         }
         assert_eq!(arithmetic, 24, "TRUSTED names the 24 arithmetic axioms");

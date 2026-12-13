@@ -106,6 +106,23 @@ pub const RULES: &[Rule] = &[
         premises: 1,
         needs_env: false,
     },
+    // The domain-carrying quantifier. Two arguments, and neither is a count: the
+    // first is the domain, and the second is the binders as one space-separated
+    // list, so a statement that binds two names (the integers are a pair) is one
+    // step and not a new rule. `all_elim_of` takes its terms the same way, comma
+    // separated, because a term's own text never carries either separator.
+    Rule {
+        name: "all_intro_of",
+        args: 2,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "all_elim_of",
+        args: 1,
+        premises: 1,
+        needs_env: false,
+    },
     Rule {
         name: "induction",
         args: 2,
@@ -419,6 +436,21 @@ pub fn apply_with(
         "mul_congr" => kernel::mul_congr(&premises[0], &premises[1]).map_err(refused),
         "all_elim" => kernel::all_elim(&premises[0], &term(0)?).map_err(refused),
         "all_intro" => kernel::all_intro(&name(0)?, &premises[0]).map_err(refused),
+        "all_intro_of" => {
+            let domain = name(0)?;
+            let vars: Vec<&str> = args[1].split_whitespace().collect();
+            if vars.is_empty() {
+                return Err("artifact: `all_intro_of` names no binder".to_string());
+            }
+            kernel::all_intro_of(&domain, &vars, &premises[0]).map_err(refused)
+        }
+        "all_elim_of" => {
+            let mut terms: Vec<Expr> = Vec::new();
+            for piece in args[0].split(',') {
+                terms.push(parse_term(piece)?);
+            }
+            kernel::all_elim_of(&premises[0], &terms).map_err(refused)
+        }
         "induction" => {
             kernel::induction(&name(0)?, &prop(1)?, &premises[0], &premises[1]).map_err(refused)
         }
@@ -646,6 +678,12 @@ fn syms_in_expr(e: &Expr, out: &mut Vec<String>) {
                 syms_in_expr(a, out);
             }
         }
+        Expr::Apply(head, args) => {
+            syms_in_expr(head, out);
+            for a in args {
+                syms_in_expr(a, out);
+            }
+        }
         Expr::App(_, args) => {
             for a in args {
                 syms_in_expr(a, out);
@@ -696,7 +734,9 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
             syms_in_prop(p, out);
             syms_in_prop(q, out);
         }
-        Prop::All(_, body) | Prop::Exists(_, body) => syms_in_prop(body, out),
+        Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllOf(_, _, body) => {
+            syms_in_prop(body, out)
+        }
         Prop::False => {}
     }
 }
@@ -1331,6 +1371,14 @@ fn as_term(node: &Node) -> Result<Expr, String> {
             _ => Err("artifact: a literal is an atom".to_string()),
         },
         ("s", 1) => Ok(Expr::Succ(Box::new(as_term(&rest[0])?))),
+        ("apply", n) if n >= 1 => {
+            let head = as_term(&rest[0])?;
+            let mut args = Vec::new();
+            for item in &rest[1..] {
+                args.push(as_term(item)?);
+            }
+            Ok(Expr::Apply(Box::new(head), args))
+        }
         ("+", 2) => Ok(as_term(&rest[0])? + as_term(&rest[1])?),
         ("*", 2) => Ok(as_term(&rest[0])? * as_term(&rest[1])?),
         ("sym", n) if n >= 1 => {
@@ -1381,6 +1429,29 @@ fn as_prop(node: &Node) -> Result<Prop, String> {
     };
     let rest = &list[1..];
     match (head.as_str(), rest.len()) {
+        ("allof", 3) => {
+            let domain = match &rest[0] {
+                Node::Atom(d) => d.clone(),
+                _ => return Err("artifact: a domain is named by an atom".to_string()),
+            };
+            let names = match &rest[1] {
+                Node::List(items) => {
+                    let mut out = Vec::new();
+                    for item in items {
+                        match item {
+                            Node::Atom(n) => out.push(n.clone()),
+                            _ => return Err("artifact: a binder is an atom".to_string()),
+                        }
+                    }
+                    out
+                }
+                _ => return Err("artifact: the binders are a list".to_string()),
+            };
+            if names.is_empty() {
+                return Err("artifact: `allof` binds no name".to_string());
+            }
+            Ok(Prop::AllOf(domain, names, Box::new(as_prop(&rest[2])?)))
+        }
         ("=", 2) => Ok(Prop::Eq(as_term(&rest[0])?, as_term(&rest[1])?)),
         ("<=", 3) => Ok(Prop::Le(
             as_term(&rest[0])?,
@@ -1452,6 +1523,15 @@ pub fn show_term(e: &Expr) -> String {
         Expr::Succ(inner) => format!("(s {})", show_term(inner)),
         Expr::Add(a, b) => format!("(+ {} {})", show_term(a), show_term(b)),
         Expr::Mul(a, b) => format!("(* {} {})", show_term(a), show_term(b)),
+        Expr::Apply(head, args) => {
+            let mut out = format!("(apply {}", show_term(head));
+            for a in args {
+                out.push(' ');
+                out.push_str(&show_term(a));
+            }
+            out.push(')');
+            out
+        }
         Expr::Sym(name, args) => {
             let mut out = format!("(sym {name}");
             for a in args {
@@ -1507,6 +1587,9 @@ pub fn show_prop(p: &Prop) -> String {
         Prop::Or(p, q) => format!("(or {} {})", show_prop(p), show_prop(q)),
         Prop::And(p, q) => format!("(and {} {})", show_prop(p), show_prop(q)),
         Prop::All(name, body) => format!("(all {name} {})", show_prop(body)),
+        Prop::AllOf(d, xs, body) => {
+            format!("(allof {d} ({}) {})", xs.join(" "), show_prop(body))
+        }
         Prop::Exists(name, body) => format!("(exists {name} {})", show_prop(body)),
         Prop::False => "false".to_string(),
     }

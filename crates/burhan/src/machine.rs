@@ -36,7 +36,7 @@ pub fn eval_math(e: &Expr, env: &HashMap<String, u128>) -> Option<u128> {
         Expr::Succ(a) => eval_math(a, env)?.checked_add(1)?,
         // a name has no value until it is unfolded, and unfolding is not this
         // function's business: the term to evaluate is the expanded one.
-        Expr::App(_, _) | Expr::Sym(_, _) => return None,
+        Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => return None,
     })
 }
 /// u64 evaluation: None as soon as any node leaves u64 (what debug Rust panics on).
@@ -47,7 +47,7 @@ pub fn eval_u64(e: &Expr, env: &HashMap<String, u64>) -> Option<u64> {
         Expr::Add(a, b) => eval_u64(a, env)?.checked_add(eval_u64(b, env)?),
         Expr::Mul(a, b) => eval_u64(a, env)?.checked_mul(eval_u64(b, env)?),
         Expr::Succ(a) => eval_u64(a, env)?.checked_add(1),
-        Expr::App(_, _) | Expr::Sym(_, _) => None,
+        Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => None,
     }
 }
 
@@ -77,7 +77,7 @@ pub fn certify_no_overflow(expr: &Expr, pre: &[Prop], proofs: &[Thm]) -> Result<
 fn walk(e: &Expr, pre: &[Prop], proofs: &[Thm], n: &mut usize) -> Result<(), CertError> {
     match e {
         Expr::Var(_) => { sigha_base::law!(catchall); Ok(()) },
-        Expr::App(_, _) | Expr::Sym(_, _) => Err(CertError::Named(e.clone())),
+        Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => Err(CertError::Named(e.clone())),
         Expr::Lit(v) => if *v <= MAX { Ok(()) } else { Err(CertError::BadLit(*v)) },
         Expr::Succ(a) => {
             walk(a, pre, proofs, n)?;
@@ -230,6 +230,9 @@ pub fn synthesize_bound(e: &Expr, pre: &[Prop]) -> Result<(u128, Thm), Error> {
 /// them and asks for nothing.
 pub fn synthesize_nodes(e: &Expr, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u128, Thm), Error> {
     let (bound, t) = (match e {
+        Expr::Apply(..) => Err(Error::Shape(
+            "synthesize_nodes: a term applied through a variable has no certificate",
+        )),
         Expr::Var(_) => {
             for p in pre {
                 if let Prop::Le(l, Expr::Lit(n), _) = p {

@@ -184,7 +184,7 @@ fn match_pattern(
 fn positions(term: &Expr) -> Vec<Vec<Dir>> {
     let mut out = vec![Vec::new()];
     match term {
-        Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) | Expr::Sym(_, _) => {}
+        Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => {}
         Expr::Succ(a) => {
             for mut path in positions(a) {
                 path.insert(0, Dir::Left);
@@ -429,6 +429,15 @@ fn key(term: &Expr) -> String {
         Expr::Succ(a) => format!("S({})", key(a)),
         Expr::Add(a, b) => format!("+({},{})", key(a), key(b)),
         Expr::Mul(a, b) => format!("*({},{})", key(a), key(b)),
+        Expr::Apply(head, args) => {
+            let mut out = format!("@{}(", key(head));
+            for arg in args {
+                out.push_str(&key(arg));
+                out.push(',');
+            }
+            out.push(')');
+            out
+        }
         Expr::App(name, args) | Expr::Sym(name, args) => {
             let mut out = format!("a{name}(");
             for arg in args {

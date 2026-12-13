@@ -4,7 +4,7 @@
 //! no types. `Prop` is a closed list of the shapes a statement can take, `Expr`
 //! is a term over the naturals, and a rule rewrites one into another. A Pi is a
 //! *type former*: it makes a type out of a type and a family of types. Written
-//! into `Prop` it would give all 47 rules a case they never need, and it would
+//! into `Prop` it would give all 50 rules a case they never need, and it would
 //! leave `Prop::All` and a `Prop::Pi` as two spellings of one thing. So the Pi
 //! lives in this module, above the kernel, and the kernel is untouched: `Thm`
 //! still has private fields, the rules are still the kernel's own 47, and the `trusted_lists` tests
