@@ -29,10 +29,26 @@ pub struct Def {
     pub body: Expr,
 }
 
+/// A definition whose body is a proposition.
+///
+/// The table above holds terms, because a name that stands for a term is what an
+/// arithmetic proof needs. A name that stands for a proposition is the other
+/// half: `def positive (n : Nat) : Prop := 0 < n` is notation for a statement,
+/// and `positive(3)` is that statement. It is not a rule either - the kernel
+/// never sees the name, and `expand_prop_name` writes the body out before the
+/// prover is asked anything.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PropDef {
+    pub name: String,
+    pub params: Vec<String>,
+    pub body: Prop,
+}
+
 /// A checked table of definitions.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Defs {
     defs: Vec<Def>,
+    props: Vec<PropDef>,
 }
 
 impl Defs {
@@ -112,6 +128,71 @@ impl Defs {
             return Err(error);
         }
         Ok(())
+    }
+
+    /// Add one proposition-valued definition, with the same checks a term one
+    /// gets: a name, parameters that are names and not repeated, a body that
+    /// mentions nothing outside them, and no self-reference.
+    pub fn insert_prop(&mut self, def: PropDef) -> Result<(), String> {
+        if !is_name(&def.name) {
+            return Err(format!("`{}` is not a definition name", def.name));
+        }
+        if self.defs.iter().any(|d| d.name == def.name) || self.props.iter().any(|d| d.name == def.name) {
+            return Err(format!("`{}` is defined twice", def.name));
+        }
+        for (k, p) in def.params.iter().enumerate() {
+            if !is_name(p) {
+                return Err(format!(
+                    "`{}` has `{}` as a parameter, which is not a name",
+                    def.name, p
+                ));
+            }
+            if def.params[..k].contains(p) {
+                return Err(format!("`{}` lists `{}` twice", def.name, p));
+            }
+        }
+        for v in crate::peano::free_vars(&def.body) {
+            if !def.params.contains(&v) {
+                return Err(format!(
+                    "the body of `{}` mentions `{}`, which is not one of its parameters",
+                    def.name, v
+                ));
+            }
+        }
+        if called_in_prop(&def.body).contains(&def.name) {
+            return Err(format!(
+                "`{}` mentions itself: `{}` is recursion, which this reader does not unfold",
+                def.name, def.name
+            ));
+        }
+        self.props.push(def);
+        Ok(())
+    }
+
+    /// The proposition-valued definition with this name.
+    pub fn proposition(&self, name: &str) -> Option<&PropDef> {
+        self.props.iter().find(|d| d.name == name)
+    }
+
+    /// What `name(args)` means, as a proposition.
+    pub fn expand_prop_name(&self, name: &str, args: &[Expr]) -> Result<Prop, String> {
+        let def = self
+            .proposition(name)
+            .ok_or_else(|| format!("`{}` is not a proposition-valued definition", name))?;
+        if def.params.len() != args.len() {
+            return Err(format!(
+                "`{}` takes {} parameter(s), given {}",
+                name,
+                def.params.len(),
+                args.len()
+            ));
+        }
+        let mut body = def.body.clone();
+        for (param, argument) in def.params.iter().zip(args.iter()) {
+            body = crate::recorder::subst(&body, param, argument)
+                .map_err(|_| format!("the body of `{}` could not be substituted", name))?;
+        }
+        Ok(body)
     }
 
     /// Read a definition file from disk.
@@ -279,6 +360,52 @@ impl Defs {
         let p = chain::prop_of(s)?;
         self.expand_prop(&p)
     }
+}
+
+/// Every definition name a proposition mentions.
+fn called_in_prop(p: &Prop) -> Vec<String> {
+    let mut out = Vec::new();
+    fn go(p: &Prop, out: &mut Vec<String>) {
+        match p {
+            Prop::Eq(a, c) => {
+                out.extend(called(a));
+                out.extend(called(c));
+            }
+            Prop::Le(a, c, k) => {
+                out.extend(called(a));
+                out.extend(called(c));
+                out.extend(called(k));
+            }
+            Prop::ZEq(a, b, c, d) => {
+                for e in [a, b, c, d] {
+                    out.extend(called(e));
+                }
+            }
+            Prop::Pow(a, b, c) => {
+                for e in [a, b, c] {
+                    out.extend(called(e));
+                }
+            }
+            Prop::Imp(a, c) | Prop::Or(a, c) | Prop::And(a, c) => {
+                go(a, out);
+                go(c, out);
+            }
+            Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllOf(_, _, body) => go(body, out),
+            Prop::DivMod(a, k, q, r, w) => {
+                for e in [a, k, q, r, w] {
+                    out.extend(called(e));
+                }
+            }
+            Prop::Ceil(a, k, c, e, u, d) => {
+                for e in [a, k, c, e, u, d] {
+                    out.extend(called(e));
+                }
+            }
+            Prop::False => {}
+        }
+    }
+    go(p, &mut out);
+    out
 }
 
 /// A name the reader accepts: letters, digits and `_`, not starting with a

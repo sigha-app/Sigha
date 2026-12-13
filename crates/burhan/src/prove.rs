@@ -1526,12 +1526,21 @@ pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
     for declaration in &module.declarations {
         match declaration.kind {
             DeclarationKind::Definition => {
-                let definition = elaborate::definition_in(declaration, &env)?;
-                let name = definition.name.clone();
-                defs.insert(definition).map_err(|message| Diagnostic {
-                    span: declaration.span,
-                    message,
-                })?;
+                let definition = elaborate::definition_in(declaration, &env, &defs)?;
+                let name = match definition {
+                    elaborate::Elaborated::Term(def) => {
+                        let name = def.name.clone();
+                        defs.insert(def)
+                            .map_err(|message| Diagnostic { span: declaration.span, message })?;
+                        name
+                    }
+                    elaborate::Elaborated::Prop(def) => {
+                        let name = def.name.clone();
+                        defs.insert_prop(def)
+                            .map_err(|message| Diagnostic { span: declaration.span, message })?;
+                        name
+                    }
+                };
                 checked.definitions.push(name);
                 continue;
             }
@@ -1841,6 +1850,44 @@ theorem add_one (a b : Nat) : a = b -> a + 1 = b + 1 := by auto"#;
         }
     }
 
+    /// A definition whose body is a proposition: the name is notation for a
+    /// statement, and the kernel checks the statement it was written out to.
+    #[test]
+    fn a_proposition_definition_is_notation_for_a_statement() {
+        let source = r#"burhan 1
+def nonempty (n : Nat) : Prop := 0 + n = n
+
+theorem nonempty_zero : nonempty(0) := by auto
+theorem nonempty_three : nonempty(3) := by auto"#;
+        let checked = check_module(source, Limits::default()).expect("the file checks");
+
+        assert_eq!(checked.definitions, vec!["nonempty".to_string()]);
+        let outcome = &checked.outcomes[0];
+        let proof = outcome.proof.as_ref().expect("the statement is proved");
+        assert_eq!(
+            proof.theorem.concl(),
+            &Prop::Eq(Expr::lit(0) + Expr::lit(0), Expr::lit(0)),
+            "the kernel sees the body, not the name"
+        );
+        for outcome in &checked.outcomes {
+            let proof = outcome.proof.as_ref().expect(&outcome.name);
+            assert!(proof.theorem.hyps().is_empty(), "{}", outcome.name);
+        }
+    }
+
+    /// A name that stands for a proposition is not a term: using one in an
+    /// arithmetic position is refused by the table, and the kernel never sees it.
+    #[test]
+    fn a_proposition_definition_in_a_term_position_is_refused() {
+        let source = r#"burhan 1
+def nonempty (n : Nat) : Prop := 0 + n = n
+
+theorem bad (n : Nat) : n + nonempty(n) = n := by auto"#;
+        let error = check_module(source, Limits::default()).expect_err("a proposition is not a term");
+
+        assert!(error.message.contains("not a definition"), "{}", error.message);
+    }
+
     /// The file the language actually proves: `proofs/double.burhan`, read and
     /// checked on every run. It is the tree's answer to "0 lines of burhan
     /// generate a theorem", and the counts are pinned so a file that stops being
@@ -1851,8 +1898,11 @@ theorem add_one (a b : Nat) : a = b -> a + 1 = b + 1 := by auto"#;
         let text = std::fs::read_to_string(path).expect("the proof file is in the tree");
         let checked = check_module(&text, Limits::default()).expect("the file checks");
 
-        assert_eq!(checked.definitions, vec!["double".to_string(), "quad".to_string()]);
-        assert_eq!(checked.outcomes.len(), 4, "four theorems are written in the file");
+        assert_eq!(
+            checked.definitions,
+            vec!["double".to_string(), "quad".to_string(), "positive".to_string()]
+        );
+        assert_eq!(checked.outcomes.len(), 5, "five theorems are written in the file");
         for outcome in &checked.outcomes {
             let proof = outcome.proof.as_ref().expect(&outcome.name);
             assert_eq!(proof.theorem.concl(), &outcome.statement);
