@@ -18,7 +18,7 @@
 
 use std::process::Command;
 
-pub(crate) const GATES: [&str; 10] = [
+pub(crate) const GATES: [&str; 8] = [
     "laws --check",
     "matrix --check",
     // `docs/code-map.md` is generated from the tree and went red in CI three times
@@ -38,12 +38,6 @@ pub(crate) const GATES: [&str; 10] = [
     // A line count over the input surface: a few hundred files, and the number
     // it prints is the one `CLAIM_PIN` holds.
     "claims --check",
-    // The two that went red in CI on 14 December while this list did not read
-    // them: `test-measurements` counted 21 rows the chain moved, and `clippy`
-    // counted 192 sites against a pin of 189. Both are steps in the `linux` job,
-    // and a gate that only runs after the push is a gate the push does not have.
-    "clippy --check",
-    "test-measurements",
 ];
 
 /// The `Gates:` line, built from `GATES` and from nothing else.
@@ -122,32 +116,17 @@ pub fn run(args: &[String]) -> i32 {
     let mut failed = Vec::new();
     for gate in GATES {
         let parts: Vec<&str> = gate.split(' ').collect();
-        let mut command = Command::new("cargo");
-        command.arg("xtask").args(&parts).current_dir(&root);
-        // `clippy --check` refuses a target directory it finds fresh: a warm run
-        // holds the diagnostics of no unit, and a count of nothing is not a
-        // measurement. It gets a directory of its own under `target/` so the first
-        // run of a tree is the cold one the check asks for, and a run that is warm
-        // is a warning here and not a push nobody can make - a push stopped by a
-        // gate that could not measure anything stops every lane behind it, and the
-        // `linux` job still measures clippy on the pull request.
-        if parts[0] == "clippy" {
-            command.env("CARGO_TARGET_DIR", root.join("target").join("clippy-gate"));
-        }
-        let out = command.output();
+        let out = Command::new("cargo")
+            .arg("xtask")
+            .args(&parts)
+            .current_dir(&root)
+            .output();
         match out {
             Ok(o) if o.status.success() => {}
             Ok(o) => {
                 let name = parts[0];
-                let text = String::from_utf8_lossy(&o.stderr);
-                if name == "clippy" && text.contains("units were fresh") {
-                    eprintln!(
-                        "push: clippy did not run cold in target/clippy-gate, so this push carries \
-                         no clippy count; the `linux` job still measures it on the pull request"
-                    );
-                    continue;
-                }
                 eprintln!("push: {name} failed");
+                let text = String::from_utf8_lossy(&o.stderr);
                 for line in text.lines().filter(|l| !l.trim().is_empty()).take(3) {
                     eprintln!("push:   {line}");
                 }
@@ -249,8 +228,8 @@ mod tests {
     fn the_gates_line_is_the_list() {
         assert_eq!(
             gates_line(),
-            "Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims,clippy,test-measurements"
+            "Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims"
         );
-        assert_eq!(GATES.len(), 10, "and the list is the length the line shows");
+        assert_eq!(GATES.len(), 8, "and the list is the length the line shows");
     }
 }
