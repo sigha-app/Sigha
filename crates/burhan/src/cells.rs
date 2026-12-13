@@ -383,6 +383,6 @@ row_bound! {
 
 row_bound! {
     row: "z",
-    bound: "none",
-    why: "`ZEq(a, b, c, d)` is an equation between numerals and `z.rs` states no bound on their size",
+    bound: "not-a-shape",
+    why: "`ZEq(a, b, c, d)` is `a + d = c + b`, an equation that produces no value: its numerals are kernel terms with no width of their own, and the one width there is (`Lit`'s `u128`) is refused where a numeral is computed, in `eval_lit`",
 }
