@@ -135,6 +135,13 @@ pub enum Node {
     App(Box<Term>, Box<Term>),
     /// The type of the naturals.
     Nat,
+    /// A type declared in the kernel's inductive environment, by name.
+    ///
+    /// The layer cannot check the declaration - that is `data::Env`'s job - so a
+    /// `Declared` name is a claim the caller's environment backs, and `infer` reads
+    /// it as `Type 0`, which is where a declared inductive lives. It is a type
+    /// former and nothing more: no constructor, no recursor, no iota.
+    Declared(String),
     /// A numeral, of type `Nat`.
     Lit(u128),
     /// The successor of a natural, of type `Nat`.
@@ -185,6 +192,11 @@ impl Term {
     /// The type of the naturals.
     pub fn nat() -> Term {
         Term(Node::Nat)
+    }
+
+    /// A type declared in the kernel's inductive environment, by name.
+    pub fn declared(name: &str) -> Term {
+        Term(Node::Declared(name.to_string()))
     }
 
     /// A numeral, of type `Nat`.
@@ -321,7 +333,7 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             s.next()
                 .ok_or(Error::Numeral("infer: no sort above the largest level"))?,
         )),
-        Node::Nat => Ok(Term::sort(Sort::Type(0))),
+        Node::Nat | Node::Declared(..) => Ok(Term::sort(Sort::Type(0))),
         Node::Lit(..) => Ok(Term::nat()),
         Node::Succ(a) => {
             check(ctx, a, &Term::nat())?;
@@ -398,9 +410,12 @@ pub fn check(ctx: &Ctx, t: &Term, ty: &Term) -> Result<(), Error> {
 pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
     match t.node() {
         Node::Var(v) if v == name => Ok(with.clone()),
-        Node::Var(..) | Node::Sort(..) | Node::Nat | Node::Lit(..) | Node::Proof(..) => {
-            Ok(t.clone())
-        }
+        Node::Var(..)
+        | Node::Sort(..)
+        | Node::Nat
+        | Node::Declared(..)
+        | Node::Lit(..)
+        | Node::Proof(..) => Ok(t.clone()),
         Node::Succ(a) => Ok(Term::succ(subst_term(a, name, with)?)),
         Node::App(f, a) => Ok(Term::app(
             subst_term(f, name, with)?,
@@ -473,7 +488,7 @@ fn subst_under(
 fn occurs(t: &Term, name: &str) -> bool {
     match t.node() {
         Node::Var(v) => v == name,
-        Node::Sort(_) | Node::Nat | Node::Lit(_) | Node::Proof(_) => false,
+        Node::Sort(_) | Node::Nat | Node::Declared(_) | Node::Lit(_) | Node::Proof(_) => false,
         Node::Succ(a) => occurs(a, name),
         Node::App(f, a) => occurs(f, name) || occurs(a, name),
         Node::Pi(x, dom, cod) => x == name || occurs(dom, name) || occurs(cod, name),
@@ -555,6 +570,7 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
             Node::Var(..)
             | Node::Sort(..)
             | Node::Nat
+            | Node::Declared(..)
             | Node::Lit(..)
             | Node::Prop(..)
             | Node::Proof(..)
@@ -605,6 +621,7 @@ fn alpha(a: &Term, b: &Term, sa: &mut Vec<String>, sb: &mut Vec<String>) -> bool
         },
         (Node::Sort(s), Node::Sort(t)) => s == t,
         (Node::Nat, Node::Nat) => true,
+        (Node::Declared(x), Node::Declared(y)) => x == y,
         (Node::Lit(m), Node::Lit(n)) => m == n,
         (Node::Prop(p), Node::Prop(q)) => p == q,
         (Node::Proof(p), Node::Proof(q)) => p == q,
@@ -636,6 +653,7 @@ pub fn show(t: &Term) -> String {
         Node::Lam(x, dom, body) => format!("λ ({} : {}). {}", x, show(dom), show(body)),
         Node::App(f, a) => format!("({} {})", show(f), show(a)),
         Node::Nat => "Nat".to_string(),
+        Node::Declared(name) => name.clone(),
         Node::Lit(n) => format!("{n}"),
         Node::Succ(a) => format!("S({})", show(a)),
         Node::Prop(p) => format!("Prop({})", peano::show(p)),
