@@ -190,7 +190,10 @@ jobs:
           VERSION_INPUT: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          short="$(git rev-parse --short HEAD)"
+          # Exactly eight, from the full sha. `--short=8` would be "at least
+          # eight": git lengthens it silently on a prefix collision, and one
+          # build would again have two spellings.
+          short="$(git rev-parse HEAD | cut -c1-8)"
           # a caller passes the version its tag names; a landing reads the manifest. The
           # input, not the event name, is the discriminator: inside a called workflow
           # github.event_name is still the caller's event.
@@ -254,7 +257,10 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
-          short="$(git rev-parse --short HEAD)"
+          # Exactly eight, from the full sha. `--short=8` would be "at least
+          # eight": git lengthens it silently on a prefix collision, and one
+          # build would again have two spellings.
+          short="$(git rev-parse HEAD | cut -c1-8)"
           out="$(./target/release/sigha --version)"
           echo "$out"
           # the version must be the one these files are named after, and the commit in the
@@ -668,7 +674,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "### $VERSION from $(git rev-parse --short HEAD)"
+            echo "### $VERSION from $(git rev-parse HEAD | cut -c1-8)"
             echo
             echo "| file | bytes | sha256 |"
             echo "| --- | --- | --- |"
