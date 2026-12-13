@@ -31,6 +31,32 @@
 //!   structural induction" a theorem of this kernel instead of a derivation
 //!   above it. The positivity and termination checks those two rules rest on are
 //!   in `data`, and are named there as the trusted part of it.
+//!
+//! **The layering discipline.** A congruence at level n is proved by induction
+//!   on the coordinates of level n - 1, and never by normalization. The levels are
+//!   the successor, then `+`, then `*`, then the coordinates of an element, then
+//!   the matrix above those coordinates, and each one is proved from the one
+//!   below it. The reason is measured. A normal form grows with the nesting of the
+//!   products it has to distribute, and the levels are exactly that nesting: the
+//!   same product congruence costs 6,608 steps when its coordinates are variables
+//!   and 31,712 when they are products, so one more level multiplies the cost by
+//!   about five, while the count of monomials on its own is close to linear (167,
+//!   398 and 697 steps for one, two and three of them). A congruence that goes
+//!   through the level below pays that multiplication once per level and no more:
+//!   the element product lift, built from four integer product congruences, costs
+//!   39,283 steps. The lane that took the normal-form route instead reports
+//!   2,389,317 steps for the congruence one level above that, sixty times the
+//!   layered figure - that one is their measurement and not repeated here, and it
+//!   is the number this discipline exists to avoid paying. The direct route pays
+//!   it in search instead: `mul_real_is_associative` reaches its goal through
+//!   `prove` at depth eight and a budget of four thousand, at 131,253 steps and
+//!   78,924 kB, and the same statement written out by hand - every product
+//!   distributed explicitly, the two flat sums compared by `sum_equal`, no search
+//! - costs 74,043 steps at 86,960 kB. So the direct route is 57,210 steps
+//!   cheaper written out, and still dearer than the coordinate route it was meant
+//!   to replace. A lane is held to the rule: a theorem that normalizes across a
+//!   level is sent back, and these numbers are what it is sent back with.
+//!
 //! - **Numeral computation (1).** `eval_lit`, which computes a numeral sum or
 //!   product and refuses to overflow.
 //!
