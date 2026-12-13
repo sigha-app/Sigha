@@ -115,7 +115,11 @@ unit_of_norm_one	eisenstein_nt.rs	e5822381412d57e9
 associated_refl	eisenstein_nt.rs	ff77f260536507a9
 irreducible_is_not_unit	eisenstein_nt.rs	f25d5713f79d978c
 prime_is_not_unit	eisenstein_nt.rs	3504b91b18238d29
-derived	eisenstein_nt.rs	001391361664d80d
+derived	eisenstein_nt.rs	74758370024b0a83
+unit_minus_one	eisenstein_nt.rs	ac38a239433f6fc3
+unit_omega	eisenstein_nt.rs	ca9fc54954448c1b
+unit_minus_omega	eisenstein_nt.rs	2155d5521e8baccf
+four_units_are_distinct	eisenstein_nt.rs	34492db6582f42f8
 numeral_value	eisenstein_nt.rs	9e036723f1f7fef6
 axis_by_value	eisenstein_nt.rs	af0fb76a51faf449
 element_by_value	eisenstein_nt.rs	59c84e9ad53b4bb8
