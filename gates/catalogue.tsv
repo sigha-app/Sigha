@@ -15,7 +15,7 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# prover-backed: 1 theorem(s) of 86 were closed by a search in `prove`, not by a proof the
+# prover-backed: 1 theorem(s) of 90 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
@@ -27,12 +27,13 @@ fraction	3	10177	0	70a489d330e442b5
 grassmann	1	5	0	605c06c01dcced5d
 order	14	3986	11	3fb2c5520719ae5c
 peano	22	9743	0	ae1e102933f8e603
+perm	4	997	0	90f3d92fd7e3b28e
 pow	5	785	0	280a6159d72b924d
 total	2	192	0	ece1286f82360133
 trig	1	4	0	f3df1291913a1054
 z	5	830	5	c86c723e6341d1ac
 zorder	3	420	0	4b42ae51759f8599
-all	86	177430	25	6b26f6a9e9f44aa0
+all	90	178427	25	f68ad5238925bc0d
 #
 # trace-incomplete: 2 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.

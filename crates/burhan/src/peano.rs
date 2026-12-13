@@ -864,6 +864,22 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    let perms = crate::perm::derived()?;
+    out.push_str(&format!(
+        "derived about the permutations of a sum ({}):\n",
+        perms.len()
+    ));
+    for (name, t) in &perms {
+        out.push_str(&format!(
+            "  {}: {}{}\n",
+            name,
+            show(t.concl()),
+            free_note(t.concl())
+        ));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let powers = crate::pow::derived()?;
     out.push_str(&format!("derived about powers ({}):\n", powers.len()));
     for (name, t) in &powers {

@@ -305,7 +305,7 @@ mul_succ	peano.rs	1567eded8d705561
 mul_succ_at	peano.rs	f77ad0704d8c7a8d
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 no_self_successor	peano.rs	abed7c20ad23ffc5
-report	peano.rs	e40f7d0b1b6bb54b
+report	peano.rs	1abc63d0d8c33c78
 show	peano.rs	84c1239e3e68895f
 show_term	peano.rs	d85153873fc3ece0
 zero_sum_all	peano.rs	9cd212c331c9506a
@@ -408,3 +408,8 @@ le_by_quotient	fraction.rs	2e309fd8e905288e
 le_exists	fraction.rs	f43a0aa52bc69bc2
 le_prop	fraction.rs	2b041046bed993a8
 prover_backed	kernel.rs	9625b81fd202e20d
+add3_rotate	perm.rs	e5293284ab1d59c7
+add4_swap	perm.rs	1ed6654e7d3f2f5c
+add_swap_last	perm.rs	f3e1408e59ac9e35
+derived	perm.rs	0353e5c47ccf4eab
+sum8_perm	perm.rs	fde85586dc9ba9a9
