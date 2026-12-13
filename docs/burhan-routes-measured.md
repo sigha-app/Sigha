@@ -48,16 +48,42 @@ separated from its twin.
 
 ## The floor for one part
 
-A written model of what one kernel step can do: one rule instance at one
-position; the only rules that change the order of summands are the adjacent
-exchange and associativity, so a term moves past one neighbour per step; two like
-terms are added only once associativity has made them siblings; a merge must at
-least add two numerals.
+A written model of what one kernel step can do, and then what it costs. The first
+version of this model was wrong, and the measurement is what showed it.
 
-On the measured key sequence of the 96 monomials, grouping equal keys needs 1,989
-adjacent exchanges. With one associativity and one numeral step per merge the
-floor is 1,989 + 30 + 30 = 2,049 steps. The route pays 405,653 for that part, 198
-times the floor.
+The model: one rule instance at one position; the only rules that change the
+order of summands are the adjacent exchange and associativity; two like terms are
+added only once associativity has made them siblings; a merge must at least add
+two numerals. That model gives 2,049 steps for this list - 1,989 crossings plus
+one associativity and one numeral step per merge - and the route pays 405,653,
+which reads as 198 times the floor.
+
+The model assumed one adjacent exchange is one step. It is not. Measured on the
+same engine, inserting one term into a sorted sum by adjacent exchanges alone:
+
+| k (terms already in the map) | insert at the front | at the middle | at the end |
+|---|---|---|---|
+| 1 | 42 | - | 42 |
+| 10 | 105 | 541 | 1,068 |
+| 50 | 105 | 3,201 | 7,588 |
+| 95 | 105 | 7,051 | 18,748 |
+
+One exchange in a long right-nested sum costs 105 steps, because the swap rule is
+an associativity chain plus a congruence lift, not a single rewrite. The floor
+recomputed on the real cost: inserting the 96 monomials in the order `expand`
+writes them into a sorted map takes 936 exchange positions, so 936 x 105 = 98,280,
+plus 30 merges at 699 = 20,970, for **119,250**. The route pays 405,653, so it is
+**3.4 times the floor**, not 198.
+
+Unioning two sorted maps of disjoint keys, measured: n=2 gives 360 steps, n=4
+1,696, n=8 7,488, n=16 34,240 - about 134 n^2, so a union is quadratic in the
+number of keys and must not be done repeatedly on a growing map.
+
+What that leaves for the monomial-to-coefficient map route, as an arithmetic
+combination of these measured primitives and not as a measured total: one side is
+224,523 to expand plus about 119,250 to build and merge, so about 343,773, and two
+sides about 687,546. That is still over the 500,000 guard, and the guard is a
+memory guard rather than a mathematical bound.
 
 The model bounds a proof that reorders and merges this list. It does not bound a
 proof that never builds the list.
