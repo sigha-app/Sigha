@@ -107,7 +107,7 @@ pub fn build_module(module: &str) -> Result<Vec<Entry>, Error> {
             statement: show(thm.concl()),
             under: thm.hyps().iter().map(show).collect(),
             free: free_vars(thm.concl()),
-            steps: thm.steps(),
+            steps: thm.occurrences(),
         });
     }
     Ok(out)
