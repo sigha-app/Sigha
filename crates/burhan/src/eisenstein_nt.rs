@@ -195,69 +195,7 @@ pub fn all4(names: [&str; 4], proof: &Thm) -> Result<Thm, Error> {
     Ok(t)
 }
 
-/// A term with every product distributed over a sum, and the proof that it is
-/// the same term.
-///
-/// `sum_equal` compares sums of monomials, and a product of a variable and a sum
-/// is not a monomial: `x1*(x1 + x4)` is one product of a sum, not two products.
-/// The conjugate's coordinates are written that way (`(a1 + b2, a2 + b1)`), and
-/// `mul_coordinates` multiplies by them, so the two spellings of one integer have
-/// to be brought to the same shape before `sum_equal` can see they are equal.
-fn expand(term: &Expr) -> Result<(Expr, Thm), Error> {
-    match term {
-        Expr::Add(a, b) => {
-            let (left, left_proof) = expand(a)?;
-            let (right, right_proof) = expand(b)?;
-            let joined = crate::kernel::add_congr(&left_proof, &right_proof)?;
-            Ok((left + right, joined))
-        }
-        Expr::Mul(a, b) => {
-            let (left, left_proof) = expand(a)?;
-            let (right, right_proof) = expand(b)?;
-            let joined = crate::kernel::mul_congr(&left_proof, &right_proof)?;
-            let (product, distributed) = distribute(&left, &right)?;
-            Ok((product, crate::peano::chain(&[joined, distributed])?))
-        }
-        Expr::Succ(a) => {
-            let (inner, proof) = expand(a)?;
-            Ok((Expr::Succ(Box::new(inner)), crate::kernel::succ_congr(&proof)?))
-        }
-        _ => {
-            // A term that is not a sum, a product or a successor is already in
-            // the shape `sum_equal` reads, and `refl` is its proof.
-            sigha_base::law!(catchall);
-            Ok((term.clone(), crate::kernel::refl(term)?))
-        }
-    }
-}
 
-/// `left * right` with both sides sums of monomials, as a sum of products.
-fn distribute(left: &Expr, right: &Expr) -> Result<(Expr, Thm), Error> {
-    if let Expr::Add(p, q) = right {
-        let (left_p, left_p_proof) = distribute(left, p)?;
-        let (left_q, left_q_proof) = distribute(left, q)?;
-        let split = peano::distrib_at(left, p, q)?;
-        let joined = crate::kernel::add_congr(&left_p_proof, &left_q_proof)?;
-        return Ok((
-            left_p + left_q,
-            crate::peano::chain(&[split, joined])?,
-        ));
-    }
-    if let Expr::Add(p, q) = left {
-        let (p_right, p_right_proof) = distribute(p, right)?;
-        let (q_right, q_right_proof) = distribute(q, right)?;
-        let split = peano::mul_distrib_right(right, p, q)?;
-        let joined = crate::kernel::add_congr(&p_right_proof, &q_right_proof)?;
-        return Ok((
-            p_right + q_right,
-            crate::peano::chain(&[split, joined])?,
-        ));
-    }
-    Ok((
-        left.clone() * right.clone(),
-        crate::kernel::refl(&(left.clone() * right.clone()))?,
-    ))
-}
 
 
 /// `x = y` and `y = z`  |-  `x = z`, one axis at a time.
@@ -348,25 +286,7 @@ pub fn numeral_value(term: &Expr) -> Result<(Expr, Thm), Error> {
 
 
 
-/// `1 - w` as an element: real `1`, `w` coordinate `-1`.
-fn one_minus_omega() -> Coords {
-    Coords::new(
-        &Expr::lit(1),
-        &Expr::lit(0),
-        &Expr::lit(0),
-        &Expr::lit(1),
-    )
-}
 
-/// `1 + w` as an element: real `1`, `w` coordinate `1`.
-fn one_plus_omega() -> Coords {
-    Coords::new(
-        &Expr::lit(1),
-        &Expr::lit(0),
-        &Expr::lit(1),
-        &Expr::lit(0),
-    )
-}
 
 /// `-1` as an element.
 fn minus_one() -> Coords {

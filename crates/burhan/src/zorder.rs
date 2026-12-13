@@ -21,7 +21,6 @@ use crate::kernel::{
     Expr,
     Prop,
     Thm,
-    add_congr,
     all_elim,
     all_intro,
     assume,
@@ -29,12 +28,10 @@ use crate::kernel::{
     exists_intro,
     imp_elim,
     imp_intro,
-    le_elim,
     le_intro,
     or_elim,
     or_intro_left,
     or_intro_right,
-    refl,
     sym,
     z_intro,
 };
@@ -97,66 +94,8 @@ pub fn z_le_antisym(
 }
 
 
-/// `z_le_total` with the existential bound at `name`, so two splits can nest.
-///
-/// `z_le_total` binds `k` on both sides, and an inner split at the same name
-/// would collide with the outer one's witness: the two witnesses would be one
-/// variable. Renaming is `exists_intro` at the new name with the old witness.
-fn z_le_total_at(name: &str, a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let total = all_elim(&all_elim(&all_elim(&all_elim(&z_le_total()?, a)?, b)?, c)?, d)?;
-    let (left, right) = match total.concl() {
-        Prop::Or(p, q) => (p.as_ref().clone(), q.as_ref().clone()),
-        _ => return Err(Error::Shape("z_le_total needs a disjunction")),
-    };
-    let named_left = Prop::Exists(
-        name.to_string(),
-        Box::new(zle(a, b, c, d, &Expr::var(name))),
-    );
-    let named_right = Prop::Exists(
-        name.to_string(),
-        Box::new(zle(c, d, a, b, &Expr::var(name))),
-    );
 
-    let left_branch = {
-        let assumed = assume(left.clone())?;
-        let k = Expr::var("__k");
-        let h = assume(zle(a, b, c, d, &k))?;
-        let witness = exists_intro(&zle(a, b, c, d, &Expr::var(name)), name, &k, &h)?;
-        let reached = or_intro_left(&witness, &named_right)?;
-        let opened = exists_elim(&assumed, "__k", &reached)?;
-        imp_intro(&left, &opened)?
-    };
-    let right_branch = {
-        let assumed = assume(right.clone())?;
-        let k = Expr::var("__k");
-        let h = assume(zle(c, d, a, b, &k))?;
-        let witness = exists_intro(&zle(c, d, a, b, &Expr::var(name)), name, &k, &h)?;
-        let reached = or_intro_right(&named_left, &witness)?;
-        let opened = exists_elim(&assumed, "__k", &reached)?;
-        imp_intro(&right, &opened)?
-    };
-    or_elim(&total, &left_branch, &right_branch)
-}
 
-/// `ZLe(0, 0, a, b, k)` read as `a = b + k`: `a` is the larger coordinate.
-fn above_at(a: &Expr, b: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
-    let eq = le_elim(h)?; // (0 + b) + k = a + 0
-    peano::chain(&[
-        sym(&peano::add_zero_at(a)?)?, // a = a + 0
-        sym(&eq)?,                     //   = (0 + b) + k
-        add_congr(&crate::kernel::zero_add_ax(b)?, &refl(k)?)?, // = b + k
-    ])
-}
-
-/// `ZLe(a, b, 0, 0, k)` read as `b = a + k`: `b` is the larger coordinate.
-fn below_at(a: &Expr, b: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
-    let eq = le_elim(h)?; // (a + 0) + k = 0 + b
-    peano::chain(&[
-        sym(&crate::kernel::zero_add_ax(b)?)?, // b = 0 + b
-        sym(&eq)?,                             //   = (a + 0) + k
-        add_congr(&peano::add_zero_at(a)?, &refl(k)?)?, // = a + k
-    ])
-}
 
 /// One case of `z_mul_eq_zero`: both sign equations are in hand.
 ///
@@ -204,13 +143,6 @@ pub fn z_le_neg(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
 // Eight terms are the rule's own statement: a, b, c, d, e, f and the two witnesses.
 // A struct would rename them at the one call site that names the law.
 
-/// The two sides of an equation, or the error that it is not one.
-fn equation(t: &Thm) -> Result<(Expr, Expr), Error> {
-    match t.concl() {
-        Prop::Eq(left, right) => Ok((left.clone(), right.clone())),
-        _ => Err(Error::Shape("expected an equation")),
-    }
-}
 
 
 
