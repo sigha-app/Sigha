@@ -306,7 +306,7 @@ mul_succ	peano.rs	1567eded8d705561
 mul_succ_at	peano.rs	f77ad0704d8c7a8d
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 no_self_successor	peano.rs	abed7c20ad23ffc5
-report	peano.rs	ee322e98117cf58b
+report	peano.rs	f2ff44654972890b
 show	peano.rs	84c1239e3e68895f
 show_term	peano.rs	d85153873fc3ece0
 zero_sum_all	peano.rs	9cd212c331c9506a
@@ -422,3 +422,9 @@ derived	data.rs	49de90a831eeef99
 fact_positive	data.rs	d2a6fa890286a07e
 z_le_add	zorder.rs	eb23a1b84bdfc7a8
 z_le_scale	zorder.rs	00b9c67490729161
+derived	parity.rs	c179cdb2ec3c08ff
+even	parity.rs	04ef50a1f7575372
+odd	parity.rs	0f77a0307b26960a
+even_zero	parity.rs	d1cfcb5aa950423e
+even_two_k	parity.rs	f1329c2e9d2dcba1
+even_or_odd	parity.rs	e34fef6d51b9e37b

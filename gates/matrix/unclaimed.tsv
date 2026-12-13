@@ -192,3 +192,6 @@ add3_rotate	structural	perm.rs
 add4_swap	structural	perm.rs
 sum8_perm	structural	perm.rs
 z_mul_add	structural	z.rs
+even_zero	pending	parity.rs
+even_two_k	pending	parity.rs
+even_or_odd	pending	parity.rs
