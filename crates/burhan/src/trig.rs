@@ -167,7 +167,7 @@ fn numeral_pairs_are_equal(a: u128, b: u128, c: u128, d: u128) -> Result<Thm, Er
 }
 
 /// `left = right` as integers, which the kernel writes `l1 + r2 = r1 + l2`.
-fn same_z(left: &Z, right: &Z) -> Result<Thm, Error> {
+pub(crate) fn same_z(left: &Z, right: &Z) -> Result<Thm, Error> {
     let eq = if let (Expr::Lit(a), Expr::Lit(b), Expr::Lit(c), Expr::Lit(d)) =
         (&left.0, &left.1, &right.0, &right.1)
     {

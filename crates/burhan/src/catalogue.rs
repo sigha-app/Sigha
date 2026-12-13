@@ -62,6 +62,7 @@ pub const MODULES: [(&str, List); 11] = [
     ("divmod", crate::divmod::derived),
     ("eisenstein", crate::eisenstein::derived),
     ("eisenstein_nt", crate::eisenstein_nt::derived),
+    ("gauss", crate::gauss::derived),
     ("grassmann", crate::grassmann::derived),
     ("order", crate::order::derived),
     ("peano", crate::peano::derived),

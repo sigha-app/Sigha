@@ -832,6 +832,22 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    let gauss = crate::gauss::derived()?;
+    out.push_str(&format!(
+        "derived about the shear on quadratic forms ({}):\n",
+        gauss.len()
+    ));
+    for (name, t) in &gauss {
+        out.push_str(&format!(
+            "  {}: {}{}\n",
+            name,
+            show(t.concl()),
+            free_note(t.concl())
+        ));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let grassmann = crate::grassmann::derived()?;
     out.push_str(&format!(
         "derived about the exterior algebra ({}):\n",
