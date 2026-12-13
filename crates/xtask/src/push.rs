@@ -1,6 +1,6 @@
 //! `cargo xtask push` - the gates, then the push.
 //!
-//! The pre-push hook (`tools/hooks/pre-push`) does this where git calls it, but
+//! The pre-push hook (`.githooks/pre-push`) does this where git calls it, but
 //! this sandbox sets `core.hookspath=/dev/null` in `GIT_CONFIG_PARAMETERS`, so
 //! the hook never runs here and a hook is not protection for an agent. This
 //! command is: it runs the same five gates, refuses on any failure, and pushes
