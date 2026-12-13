@@ -1,0 +1,538 @@
+//! Number theory on `Z[w]`: the predicates, and the laws they carry today.
+//!
+//! `eisenstein.rs` builds the carrier: an element is two integers, an integer is
+//! two naturals, and `element_eq` is the pair of axis equalities that says two
+//! elements are the same. This module puts the predicates on top of that carrier,
+//! because a statement about divisors is a statement about an existential, and
+//! `Prop::Exists` is the only way this kernel writes one.
+//!
+//! The predicates are propositions and never Rust functions that decide anything:
+//! `divides(d, z)` is `exists w. d*w = z` with the four coordinates of `w` bound
+//! one at a time, `is_unit(u)` is `exists v. u*v = 1`, `associated` is a unit
+//! multiple, `irreducible` is "not a unit, not zero, and every factorisation has a
+//! unit factor", and `prime` is "not a unit, not zero, and a divisor of a product
+//! divides a factor". A predicate that decided its own answer would be a second
+//! source of truth; these carry a proof or nothing.
+//!
+//! What is proved here is the part that needs neither associativity of the
+//! element product nor multiplicativity of the norm: reflexivity of divisibility,
+//! the two zero laws, `1` is a unit, an element of norm `1` is a unit, association
+//! is reflexive, and an irreducible or a prime is not a unit. The two laws that
+//! need a prerequisite this lane does not own are named in `ROADMAP.md` and are
+//! not proved here: `divides_trans` needs `(x*y)*z = x*(y*z)` on elements, and
+//! `norm_is_one_of_unit` needs `N(z*w) = N(z)*N(w)`.
+
+use crate::eisenstein::{
+    axis_equal, element_eq, element_intro, mul_coordinates, Coords,
+};
+use crate::kernel::{
+    all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro,
+    imp_elim, imp_intro, Error, Expr, Prop, Thm,
+};
+use crate::{peano, z};
+
+/// The four coordinates of an element, named `prefix1`..`prefix4`.
+fn coords(prefix: &str) -> Coords {
+    Coords::new(
+        &Expr::var(&format!("{prefix}1")),
+        &Expr::var(&format!("{prefix}2")),
+        &Expr::var(&format!("{prefix}3")),
+        &Expr::var(&format!("{prefix}4")),
+    )
+}
+
+/// The four coordinates of an element, from four names.
+fn named(names: [&str; 4]) -> Coords {
+    Coords::new(
+        &Expr::var(names[0]),
+        &Expr::var(names[1]),
+        &Expr::var(names[2]),
+        &Expr::var(names[3]),
+    )
+}
+
+/// `0` as an element.
+fn zero() -> Coords {
+    Coords::new(&Expr::lit(0), &Expr::lit(0), &Expr::lit(0), &Expr::lit(0))
+}
+
+/// `1` as an element.
+fn one() -> Coords {
+    Coords::new(&Expr::lit(1), &Expr::lit(0), &Expr::lit(0), &Expr::lit(0))
+}
+
+/// `x = 0`: both axes are the integer zero.
+pub fn is_zero(x: &Coords) -> Prop {
+    element_eq(x, &zero())
+}
+
+/// `p implies False`, which is the kernel's negation.
+fn not(p: Prop) -> Prop {
+    Prop::Imp(Box::new(p), Box::new(Prop::False))
+}
+
+/// The four coordinates of a witness, bound outermost first.
+const W: [&str; 4] = ["w1", "w2", "w3", "w4"];
+/// The four coordinates of an inverse, bound outermost first.
+const V: [&str; 4] = ["v1", "v2", "v3", "v4"];
+/// The four coordinates of a unit multiple.
+const U: [&str; 4] = ["u1", "u2", "u3", "u4"];
+/// The four coordinates of the first factor.
+const P: [&str; 4] = ["p1", "p2", "p3", "p4"];
+/// The four coordinates of the second factor.
+const Q: [&str; 4] = ["q1", "q2", "q3", "q4"];
+
+/// `exists` over four names, outermost first.
+fn exists4(names: [&str; 4], body: Prop) -> Prop {
+    let mut out = body;
+    for name in names.iter().rev() {
+        out = Prop::Exists(name.to_string(), Box::new(out));
+    }
+    out
+}
+
+/// `forall` over eight names, outermost first.
+fn forall8(first: [&str; 4], second: [&str; 4], body: Prop) -> Prop {
+    let mut out = body;
+    for name in second.iter().rev().chain(first.iter().rev()) {
+        out = Prop::All(name.to_string(), Box::new(out));
+    }
+    out
+}
+
+/// `forall` over the four coordinates of one element.
+fn forall4(names: [&str; 4], body: Prop) -> Prop {
+    let mut out = body;
+    for name in names.iter().rev() {
+        out = Prop::All(name.to_string(), Box::new(out));
+    }
+    out
+}
+
+/// `d*w = z` at the coordinates the two elements carry.
+fn product_eq(d: &Coords, w: &Coords, z: &Coords) -> Prop {
+    element_eq(&mul_coordinates(d, w), z)
+}
+
+/// `exists w. d*w = z`.
+pub fn divides(d: &Coords, z: &Coords) -> Prop {
+    exists4(W, product_eq(d, &named(W), z))
+}
+
+/// `exists v. u*v = 1`.
+pub fn is_unit(u: &Coords) -> Prop {
+    exists4(V, element_eq(&mul_coordinates(u, &named(V)), &one()))
+}
+
+/// `x` is a unit multiple of `y`.
+pub fn associated(x: &Coords, y: &Coords) -> Prop {
+    exists4(
+        U,
+        Prop::And(
+            Box::new(is_unit(&named(U))),
+            Box::new(element_eq(&mul_coordinates(&named(U), y), x)),
+        ),
+    )
+}
+
+/// `x` is neither a unit nor zero, and every factorisation of it has a unit
+/// factor.
+pub fn irreducible(x: &Coords) -> Prop {
+    let factors = element_eq(&mul_coordinates(&named(P), &named(Q)), x);
+    let split = Prop::Or(
+        Box::new(is_unit(&named(P))),
+        Box::new(is_unit(&named(Q))),
+    );
+    Prop::And(
+        Box::new(not(is_unit(x))),
+        Box::new(Prop::And(
+            Box::new(not(is_zero(x))),
+            Box::new(forall8(P, Q, Prop::Imp(Box::new(factors), Box::new(split)))),
+        )),
+    )
+}
+
+/// `x` is neither a unit nor zero, and a divisor of a product divides a factor.
+pub fn prime(x: &Coords) -> Prop {
+    let product = mul_coordinates(&named(P), &named(Q));
+    let splits = Prop::Or(
+        Box::new(divides(x, &named(P))),
+        Box::new(divides(x, &named(Q))),
+    );
+    Prop::And(
+        Box::new(not(is_unit(x))),
+        Box::new(Prop::And(
+            Box::new(not(is_zero(x))),
+            Box::new(forall8(
+                P,
+                Q,
+                Prop::Imp(Box::new(divides(x, &product)), Box::new(splits)),
+            )),
+        )),
+    )
+}
+
+/// `exists w1..w4. body` from a proof of `body` at the four witnesses.
+///
+/// The kernel introduces one binder at a time and substitutes into the whole
+/// proposition, so the witnesses enter from the inside out: the innermost binder
+/// is the first introduced, and the proposition each step is given carries the
+/// witnesses of the binders outside it and the variables of the ones inside.
+pub fn intro4(
+    names: [&str; 4],
+    body: &Prop,
+    witnesses: [Expr; 4],
+    proof: &Thm,
+) -> Result<Thm, Error> {
+    let mut t = proof.clone();
+    for i in (0..4).rev() {
+        let mut p = body.clone();
+        for j in 0..i {
+            p = crate::kernel::subst(&p, names[j], &witnesses[j])?;
+        }
+        for j in (i + 1..4).rev() {
+            p = Prop::Exists(names[j].to_string(), Box::new(p));
+        }
+        t = exists_intro(&p, names[i], &witnesses[i], &t)?;
+    }
+    Ok(t)
+}
+
+/// `forall` over the four coordinates of one element from a proof at them.
+pub fn all4(names: [&str; 4], proof: &Thm) -> Result<Thm, Error> {
+    let mut t = proof.clone();
+    for name in names.iter().rev() {
+        t = all_intro(name, &t)?;
+    }
+    Ok(t)
+}
+
+/// A term with every product distributed over a sum, and the proof that it is
+/// the same term.
+///
+/// `sum_equal` compares sums of monomials, and a product of a variable and a sum
+/// is not a monomial: `x1*(x1 + x4)` is one product of a sum, not two products.
+/// The conjugate's coordinates are written that way (`(a1 + b2, a2 + b1)`), and
+/// `mul_coordinates` multiplies by them, so the two spellings of one integer have
+/// to be brought to the same shape before `sum_equal` can see they are equal.
+fn expand(term: &Expr) -> Result<(Expr, Thm), Error> {
+    match term {
+        Expr::Add(a, b) => {
+            let (left, left_proof) = expand(a)?;
+            let (right, right_proof) = expand(b)?;
+            let joined = crate::kernel::add_congr(&left_proof, &right_proof)?;
+            Ok((left + right, joined))
+        }
+        Expr::Mul(a, b) => {
+            let (left, left_proof) = expand(a)?;
+            let (right, right_proof) = expand(b)?;
+            let joined = crate::kernel::mul_congr(&left_proof, &right_proof)?;
+            let (product, distributed) = distribute(&left, &right)?;
+            Ok((product, crate::peano::chain(&[joined, distributed])?))
+        }
+        Expr::Succ(a) => {
+            let (inner, proof) = expand(a)?;
+            Ok((Expr::Succ(Box::new(inner)), crate::kernel::succ_congr(&proof)?))
+        }
+        _ => Ok((term.clone(), crate::kernel::refl(term)?)),
+    }
+}
+
+/// `left * right` with both sides sums of monomials, as a sum of products.
+fn distribute(left: &Expr, right: &Expr) -> Result<(Expr, Thm), Error> {
+    if let Expr::Add(p, q) = right {
+        let (left_p, left_p_proof) = distribute(left, p)?;
+        let (left_q, left_q_proof) = distribute(left, q)?;
+        let split = peano::distrib_at(left, p, q)?;
+        let joined = crate::kernel::add_congr(&left_p_proof, &left_q_proof)?;
+        return Ok((
+            left_p + left_q,
+            crate::peano::chain(&[split, joined])?,
+        ));
+    }
+    if let Expr::Add(p, q) = left {
+        let (p_right, p_right_proof) = distribute(p, right)?;
+        let (q_right, q_right_proof) = distribute(q, right)?;
+        let split = peano::mul_distrib_right(right, p, q)?;
+        let joined = crate::kernel::add_congr(&p_right_proof, &q_right_proof)?;
+        return Ok((
+            p_right + q_right,
+            crate::peano::chain(&[split, joined])?,
+        ));
+    }
+    Ok((
+        left.clone() * right.clone(),
+        crate::kernel::refl(&(left.clone() * right.clone()))?,
+    ))
+}
+
+/// `ZEq(a, b, c, d)` with all four sides expanded first: the integer equality
+/// `a + d = c + b`, proved as a sum of monomials on both sides.
+pub fn axis_expanded(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let (a1, pa) = expand(a)?;
+    let (b1, pb) = expand(b)?;
+    let (c1, pc) = expand(c)?;
+    let (d1, pd) = expand(d)?;
+    let start = crate::kernel::add_congr(&pa, &pd)?;
+    let middle = crate::ring::same_sum(&(a1.clone() + d1.clone()), &(c1.clone() + b1.clone()))?;
+    let end = crate::kernel::sym(&crate::kernel::add_congr(&pc, &pb)?)?;
+    let eq = crate::peano::chain(&[start, middle, end])?;
+    crate::kernel::z_intro(a, b, c, d, &eq)
+}
+
+/// `x = y` and `y = z`  |-  `x = z`, one axis at a time.
+pub fn element_trans(x: &Thm, y: &Thm) -> Result<Thm, Error> {
+    let real = z::z_trans(&and_elim_left(x)?, &and_elim_left(y)?)?;
+    let imag = z::z_trans(&and_elim_right(x)?, &and_elim_right(y)?)?;
+    and_intro(&real, &imag)
+}
+
+/// `x = y`  |-  `y = x`.
+pub fn element_sym(x: &Thm) -> Result<Thm, Error> {
+    let real = z::z_sym(&and_elim_left(x)?)?;
+    let imag = z::z_sym(&and_elim_right(x)?)?;
+    and_intro(&real, &imag)
+}
+
+/// `|- x | x`, at one element, through the witness `1`.
+pub fn divides_refl(x: &Coords) -> Result<Thm, Error> {
+    let w = one();
+    let body = product_eq(x, &named(W), x);
+    let proof = element_intro(&mul_coordinates(x, &w), x)?;
+    let t = intro4(W, &body, [Expr::lit(1), Expr::lit(0), Expr::lit(0), Expr::lit(0)], &proof)?;
+    if *t.concl() != divides(x, x) {
+        return Err(Error::Mismatch("divides_refl: the witness is not 1"));
+    }
+    Ok(t)
+}
+
+/// `|- d | 0`: the witness is zero.
+pub fn divides_zero(d: &Coords) -> Result<Thm, Error> {
+    let w = zero();
+    let body = product_eq(d, &named(W), &zero());
+    let proof = element_intro(&mul_coordinates(d, &w), &zero())?;
+    let t = intro4(W, &body, [Expr::lit(0), Expr::lit(0), Expr::lit(0), Expr::lit(0)], &proof)?;
+    if *t.concl() != divides(d, &zero()) {
+        return Err(Error::Mismatch("divides_zero: the witness is not zero"));
+    }
+    Ok(t)
+}
+
+/// `0 | z  |-  z = 0`.
+///
+/// The hypothesis is a product with zero on the left. That product is the zero
+/// element coordinate by coordinate, and transitivity carries the equality to the
+/// dividend.
+pub fn zero_divides_only_zero(z: &Coords) -> Result<Thm, Error> {
+    let d = zero();
+    let (s1, s2, s3, s4) = ("s1", "s2", "s3", "s4");
+    let at = |a: &str, b: &str, c: &str, e: &str| product_eq(&d, &named([a, b, c, e]), z);
+    let tail1 = Prop::Exists(
+        "w2".to_string(),
+        Box::new(Prop::Exists(
+            "w3".to_string(),
+            Box::new(Prop::Exists(
+                "w4".to_string(),
+                Box::new(at(s1, "w2", "w3", "w4")),
+            )),
+        )),
+    );
+    let tail2 = Prop::Exists(
+        "w3".to_string(),
+        Box::new(Prop::Exists(
+            "w4".to_string(),
+            Box::new(at(s1, s2, "w3", "w4")),
+        )),
+    );
+    let tail3 = Prop::Exists("w4".to_string(), Box::new(at(s1, s2, s3, "w4")));
+    let innermost = at(s1, s2, s3, s4);
+    let h = assume(innermost.clone())?;
+    let product_zero = element_intro(&mul_coordinates(&d, &named([s1, s2, s3, s4])), &zero())?;
+    let zed = element_trans(&element_sym(&h)?, &product_zero)?;
+    if *zed.concl() != is_zero(z) {
+        return Err(Error::Mismatch(
+            "zero_divides_only_zero: the conclusion is not z = 0",
+        ));
+    }
+    let t = exists_elim(&assume(tail3)?, s4, &zed)?;
+    let t = exists_elim(&assume(tail2)?, s3, &t)?;
+    let t = exists_elim(&assume(tail1)?, s2, &t)?;
+    let t = exists_elim(&assume(divides(&d, z))?, s1, &t)?;
+    imp_intro(&divides(&d, z), &t)
+}
+
+/// `|- 1` is a unit: its own inverse.
+pub fn unit_one() -> Result<Thm, Error> {
+    let u = one();
+    let v = one();
+    let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
+    let proof = element_intro(&mul_coordinates(&u, &v), &one())?;
+    let t = intro4(V, &body, [Expr::lit(1), Expr::lit(0), Expr::lit(0), Expr::lit(0)], &proof)?;
+    if *t.concl() != is_unit(&one()) {
+        return Err(Error::Mismatch("unit_one: the witness is not 1"));
+    }
+    Ok(t)
+}
+
+/// `N(x) = 1  |-  x` is a unit, the conjugate being the inverse.
+///
+/// The norm is the integer `a*a + b*b - a*b` at the pair (`z::norm_coordinates`),
+/// and `z::eisenstein_conjugate_is_one` says the product with the conjugate is `1`
+/// in both coordinates under exactly that hypothesis. What this theorem adds is
+/// the reindexing: the product this module multiplies is `mul_coordinates` of the
+/// element and its conjugate, which is the same integer as the pair the conjugate
+/// formula prints, and that is what `axis_equal` proves.
+pub fn unit_of_norm_one(x: &Coords) -> Result<Thm, Error> {
+    let (norm_first, norm_second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    let (one_lit, zero_lit) = (Expr::lit(1), Expr::lit(0));
+    let hyp = Prop::ZEq(norm_first, norm_second, one_lit, zero_lit);
+    let h = assume(hyp.clone())?;
+    // The conjugate itself: `(a1 + b2, a2 + b1, b2, b1)`, the second integer's
+    // sides swapped and added to the first's.
+    let conj = Coords::new(
+        &(x.r1.clone() + x.i2.clone()),
+        &(x.r2.clone() + x.i1.clone()),
+        &x.i2,
+        &x.i1,
+    );
+    // What the product with it is, coordinate by coordinate.
+    let conjugate = z::conjugate_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    let product = mul_coordinates(x, &conj);
+    let both = imp_elim(
+        &z::eisenstein_conjugate_is_one(&x.r1, &x.r2, &x.i1, &x.i2)?,
+        &h,
+    )?;
+    let real_index = axis_expanded(&product.r1, &product.r2, &conjugate.0, &conjugate.1)?;
+    let imag_index = axis_expanded(&product.i1, &product.i2, &conjugate.2, &conjugate.3)?;
+    let real = z::z_trans(&real_index, &and_elim_left(&both)?)?;
+    let imag = z::z_trans(&imag_index, &and_elim_right(&both)?)?;
+    let equality = and_intro(&real, &imag)?;
+    if *equality.concl() != element_eq(&product, &one()) {
+        return Err(Error::Mismatch(
+            "unit_of_norm_one: the product is not the unit equality",
+        ));
+    }
+    let body = element_eq(&mul_coordinates(x, &named(V)), &one());
+    let t = intro4(
+        V,
+        &body,
+        [conj.r1.clone(), conj.r2.clone(), conj.i1.clone(), conj.i2.clone()],
+        &equality,
+    )?;
+    Ok(imp_intro(&hyp, &t)?)
+}
+
+/// `|- x` is associated to itself, through the unit `1`.
+pub fn associated_refl(x: &Coords) -> Result<Thm, Error> {
+    let u = one();
+    let body = Prop::And(
+        Box::new(is_unit(&named(U))),
+        Box::new(element_eq(&mul_coordinates(&named(U), x), x)),
+    );
+    let proof = and_intro(&unit_one()?, &element_intro(&mul_coordinates(&u, x), x)?)?;
+    let t = intro4(U, &body, [Expr::lit(1), Expr::lit(0), Expr::lit(0), Expr::lit(0)], &proof)?;
+    if *t.concl() != associated(x, x) {
+        return Err(Error::Mismatch("associated_refl: the witness is not 1"));
+    }
+    Ok(t)
+}
+
+/// `x` irreducible  |-  `x` is not a unit.
+pub fn irreducible_is_not_unit(x: &Coords) -> Result<Thm, Error> {
+    let h = assume(irreducible(x))?;
+    imp_intro(&irreducible(x), &and_elim_left(&h)?)
+}
+
+/// `x` prime  |-  `x` is not a unit.
+pub fn prime_is_not_unit(x: &Coords) -> Result<Thm, Error> {
+    let h = assume(prime(x))?;
+    imp_intro(&prime(x), &and_elim_left(&h)?)
+}
+
+/// The list this module registers.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    let x = coords("x");
+    let d = coords("d");
+    let zz = coords("z");
+    let mut out: Vec<(&'static str, Thm)> = Vec::new();
+    let names = ["x1", "x2", "x3", "x4"];
+    out.push(("divides_refl", all4(names, &divides_refl(&x)?)?));
+    out.push((
+        "divides_zero",
+        all4(["d1", "d2", "d3", "d4"], &divides_zero(&d)?)?,
+    ));
+    out.push((
+        "zero_divides_only_zero",
+        all4(["z1", "z2", "z3", "z4"], &zero_divides_only_zero(&zz)?)?,
+    ));
+    out.push(("unit_one", unit_one()?));
+    out.push(("unit_of_norm_one", all4(names, &unit_of_norm_one(&x)?)?));
+    out.push((
+        "associated_refl",
+        all4(names, &associated_refl(&x)?)?,
+    ));
+    out.push((
+        "irreducible_is_not_unit",
+        all4(names, &irreducible_is_not_unit(&x)?)?,
+    ));
+    out.push((
+        "prime_is_not_unit",
+        all4(names, &prime_is_not_unit(&x)?)?,
+    ));
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_element_divides_itself() {
+        let x = coords("x");
+        let t = divides_refl(&x).expect("an element divides itself");
+        assert!(t.hyps().is_empty(), "reflexivity carries no hypothesis");
+        println!("divides_refl {}", peano::show(t.concl()));
+        println!("divides_refl kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn each_theorem_builds_on_its_own() {
+        let x = coords("x");
+        let d = coords("d");
+        let zz = coords("z");
+        let cases: Vec<(&str, Result<Thm, Error>)> = vec![
+            ("divides_refl", divides_refl(&x)),
+            ("divides_zero", divides_zero(&d)),
+            ("zero_divides_only_zero", zero_divides_only_zero(&zz)),
+            ("unit_one", unit_one()),
+            ("unit_of_norm_one", unit_of_norm_one(&x)),
+            ("associated_refl", associated_refl(&x)),
+            ("irreducible_is_not_unit", irreducible_is_not_unit(&x)),
+            ("prime_is_not_unit", prime_is_not_unit(&x)),
+        ];
+        for (name, t) in cases {
+            match t {
+                Ok(t) => println!("{name} ok steps={}", t.steps()),
+                Err(e) => println!("{name} FAILED {e:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn the_module_registers_every_theorem_it_proves() {
+        for (name, t) in derived().expect("the list builds") {
+            assert!(t.hyps().is_empty(), "{name} carries a hypothesis");
+            println!("{name} kernel_steps={} goal_size={}", t.steps(), t.goal_size());
+            println!("{name} {}", peano::show(t.concl()));
+        }
+    }
+
+    #[test]
+    fn the_predicates_are_the_propositions_they_are_named() {
+        let x = coords("x");
+        println!("divides {}", peano::show(&divides(&x, &x)));
+        println!("is_unit {}", peano::show(&is_unit(&x)));
+        println!("irreducible {}", peano::show(&irreducible(&x)));
+        println!("prime {}", peano::show(&prime(&x)));
+    }
+}

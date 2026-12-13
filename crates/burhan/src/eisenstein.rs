@@ -1561,7 +1561,7 @@ pub fn norm_nat_unique() -> Result<Thm, Error> {
 // ---------------------------------------------------------------------------
 
 /// `x = y` in `Z[w]`: the real axes are the same integer and the `w` axes are.
-fn element_eq(x: &Coords, y: &Coords) -> Prop {
+pub(crate) fn element_eq(x: &Coords, y: &Coords) -> Prop {
     Prop::And(
         Box::new(Prop::ZEq(
             x.r1.clone(),
@@ -1579,7 +1579,7 @@ fn element_eq(x: &Coords, y: &Coords) -> Prop {
 }
 
 /// `1 * x = x`, the other side of `divmod::mul_one`.
-fn one_mul(x: &Expr) -> Result<Thm, Error> {
+pub(crate) fn one_mul(x: &Expr) -> Result<Thm, Error> {
     crate::peano::chain(&[
         crate::peano::mul_comm_at(&Expr::lit(1), x)?, // 1*x = x*1
         crate::divmod::mul_one(x)?,                   // x*1 = x
@@ -1595,7 +1595,7 @@ fn one_mul(x: &Expr) -> Result<Thm, Error> {
 /// the same laws the prover's own `simplify` applies, written here because the
 /// search that would apply them is not affordable on a polynomial of degree two
 /// in eight coordinates: it was killed for memory on the first unit case.
-fn reduce_numerals(term: &Expr) -> Result<(Expr, Thm), Error> {
+pub(crate) fn reduce_numerals(term: &Expr) -> Result<(Expr, Thm), Error> {
     match term {
         Expr::Lit(_) | Expr::Var(_) | Expr::App(..) | Expr::Sym(..) | Expr::Apply(..) => {
             Ok((term.clone(), refl(term)?))
@@ -1650,7 +1650,7 @@ fn reduce_numerals(term: &Expr) -> Result<(Expr, Thm), Error> {
 /// The kernel states an integer equality as `a + d = c + b`. Each of the four
 /// polynomials has its numerals put away first, and then the two sides of the
 /// equation are the same sum of monomials, which is `sum_equal`.
-fn axis_equal(left: (&Expr, &Expr), right: (&Expr, &Expr)) -> Result<Thm, Error> {
+pub(crate) fn axis_equal(left: (&Expr, &Expr), right: (&Expr, &Expr)) -> Result<Thm, Error> {
     let (left_first, left_first_proof) = reduce_numerals(left.0)?;
     let (left_second, left_second_proof) = reduce_numerals(left.1)?;
     let (right_first, right_first_proof) = reduce_numerals(right.0)?;
@@ -1666,7 +1666,7 @@ fn axis_equal(left: (&Expr, &Expr), right: (&Expr, &Expr)) -> Result<Thm, Error>
 }
 
 /// `x = y` in `Z[w]`, from the two axes.
-fn element_intro(left: &Coords, right: &Coords) -> Result<Thm, Error> {
+pub(crate) fn element_intro(left: &Coords, right: &Coords) -> Result<Thm, Error> {
     let real = axis_equal((&left.r1, &left.r2), (&right.r1, &right.r2))?;
     let imag = axis_equal((&left.i1, &left.i2), (&right.i1, &right.i2))?;
     let t = and_intro(&real, &imag)?;
@@ -1751,7 +1751,7 @@ pub(crate) fn mul_distrib_right_over_add(x: &Coords, y: &Coords, z: &Coords) -> 
 /// adds one of these four: the first coordinate counts `1`, the second `-1`,
 /// the third `w` and the fourth `-w`. Written as literals, they are what the
 /// eight base cases of a trilinear argument are made of.
-fn unit(index: usize) -> Coords {
+pub(crate) fn unit(index: usize) -> Coords {
     let (r1, r2, i1, i2) = match index {
         0 => (1, 0, 0, 0),
         1 => (0, 1, 0, 0),
