@@ -204,10 +204,12 @@ jobs:
         # request that is the pull request's own commits, because the merge commit
         # GitHub authors carries no trailers. On a push it is the commits the push
         # brought, not `HEAD` alone: `origin/main..HEAD` on a push to main is empty,
-        # and an empty range verified nothing while the step allowed exit 3 and
-        # printed a line - the hole #135 closes. There is no allowed exit code here:
-        # a range with no commits in it is a failure now, and a range built from the
-        # push itself has no empty case to allow.
+        # and an empty range verified nothing - the hole #135 closes. The base of a
+        # push is `github.event.before`, and after a force-push that commit is not an
+        # ancestor of the new head, so the runner's fetch does not bring it and the
+        # check cannot resolve it. In that case the tool reads the head commit against
+        # its parent and prints which base it used, so a range that named nothing can
+        # no longer pass as one that did, and no range is certified unread.
         env:
           TRAILERS_RANGE: ${{ github.event_name == 'pull_request' && format('origin/main..{0}', github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
         run: |
