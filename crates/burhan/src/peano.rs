@@ -760,6 +760,17 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    // The factorial: two theorems about a declared inductive type, closed by
+    // `kernel::convert` reading `data::Env`. They are the first rows in the index
+    // that are about a definition rather than about the naturals' own rules.
+    let factorial = crate::data::derived()?;
+    out.push_str(&format!("derived by computation ({}):\n", factorial.len()));
+    for (name, t) in &factorial {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let order = crate::order::derived()?;
     out.push_str(&format!("derived about <= ({}):\n", order.len()));
     for (name, t) in &order {
@@ -1391,7 +1402,7 @@ cell! {
     row: "mul",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("mul_cancel", "peano.rs", 995, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
+    evidence: [theorem("mul_cancel", "peano.rs", 1006, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1421,7 +1432,7 @@ cell! {
     row: "mul",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("mul_distinct", "peano.rs", 1040, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
+    evidence: [theorem("mul_distinct", "peano.rs", 1051, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1431,7 +1442,7 @@ cell! {
     row: "mul",
     column: "injective",
     state: "proved",
-    evidence: [theorem("mul_injective", "peano.rs", 1065, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
+    evidence: [theorem("mul_injective", "peano.rs", 1076, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",

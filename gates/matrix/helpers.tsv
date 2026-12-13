@@ -306,7 +306,7 @@ mul_succ	peano.rs	1567eded8d705561
 mul_succ_at	peano.rs	f77ad0704d8c7a8d
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 no_self_successor	peano.rs	abed7c20ad23ffc5
-report	peano.rs	1abc63d0d8c33c78
+report	peano.rs	ee322e98117cf58b
 show	peano.rs	84c1239e3e68895f
 show_term	peano.rs	d85153873fc3ece0
 zero_sum_all	peano.rs	9cd212c331c9506a
@@ -415,3 +415,7 @@ add_swap_last	perm.rs	f3e1408e59ac9e35
 derived	perm.rs	0353e5c47ccf4eab
 sum8_perm	perm.rs	fde85586dc9ba9a9
 z_mul_add	z.rs	1736b0c2ff59580b
+factorial_env	data.rs	4d5112f827131e24
+fact_zero	data.rs	6c09e231da67eb7c
+fact_succ	data.rs	f6ec59d30e4e8fea
+derived	data.rs	b2e15cd3fff8c944
