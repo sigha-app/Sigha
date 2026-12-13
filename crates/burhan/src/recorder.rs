@@ -72,6 +72,7 @@ rules! {
     all_intro(n: &str, t: &Thm) => [n.to_owned()], [t];
     imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     induction(n: &str, p: &Prop, a: &Thm, b: &Thm) => [n.to_owned(), show_prop(p)], [a, b];
+    convert(env: &crate::data::Env, a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
     false_elim(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     exists_intro(p: &Prop, n: &str, e: &Expr, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
     exists_elim(t: &Thm, n: &str, b: &Thm) => [n.to_owned()], [t, b];
