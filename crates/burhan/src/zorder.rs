@@ -97,23 +97,6 @@ pub fn z_le_antisym(
 
 
 
-/// One case of `z_mul_eq_zero`: both sign equations are in hand.
-///
-/// The two sides of the product differ by `ku * kv` alone once the sign
-/// equations are substituted in, so the case ends at `ku * kv = 0` and
-/// `peano::mul_eq_zero` splits it.
-/// What a branch of `z_mul_eq_zero` holds besides the two coordinates it is
-/// splitting on: the sign equations, which way each pair points, and the two
-/// disjuncts the case is being proved under.
-struct ZeroCase<'a> {
-    h_ab: &'a Thm,
-    a_big: bool,
-    h_cd: &'a Thm,
-    c_big: bool,
-    h_p: &'a Thm,
-    left_disj: &'a Prop,
-    right_disj: &'a Prop,
-}
 
 
 

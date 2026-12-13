@@ -31,80 +31,12 @@ use crate::kernel::{eval_lit, sym, trans, Error, Expr, Op, Thm};
 /// An integer: `first - second`.
 type Z = (Expr, Expr);
 
-fn zero_z() -> Z {
-    (Expr::lit(0), Expr::lit(0))
-}
 
-fn z_is_zero(a: &Z) -> bool {
-    matches!(a.0, Expr::Lit(0)) && matches!(a.1, Expr::Lit(0))
-}
 
-fn numeral(e: &Expr) -> Option<u128> {
-    match e {
-        Expr::Lit(n) => Some(*n),
-        Expr::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        Expr::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
-        Expr::Mul(a, b) => {
-            // a product with a zero factor is zero even when the other factor is
-            // a variable, and `a * 0` is the shape the pair arithmetic produces
-            if numeral(a) == Some(0) || numeral(b) == Some(0) {
-                return Some(0);
-            }
-            Some(numeral(a)?.saturating_mul(numeral(b)?))
-        }
-        _ => {
-            // Not a numeral: a variable, an application, a function call. `None`
-            // is the answer and not a fallback, and it is what keeps `sum_of`
-            // from folding a variable into a literal.
-            sigha_base::law!(catchall);
-            None
-        }
-    }
-}
 
-fn sum_of(terms: Vec<Expr>) -> Expr {
-    // a summand that is the numeral zero adds nothing, and `a * 0` is one of
-    // those: leaving it in gives one side a monomial the other does not have
-    let kept: Vec<Expr> = terms
-        .into_iter()
-        .filter(|t| numeral(t) != Some(0))
-        .collect();
-    if let Some(total) = kept
-        .iter()
-        .try_fold(0u128, |acc, t| Some(acc.saturating_add(numeral(t)?)))
-    {
-        return Expr::lit(total);
-    }
-    let mut iter = kept.into_iter();
-    match iter.next() {
-        None => Expr::lit(0),
-        Some(first) => iter.fold(first, |acc, t| acc + t),
-    }
-}
 
-fn z_add(a: &Z, b: &Z) -> Z {
-    (
-        sum_of(vec![a.0.clone(), b.0.clone()]),
-        sum_of(vec![a.1.clone(), b.1.clone()]),
-    )
-}
 
-fn z_neg(a: &Z) -> Z {
-    (a.1.clone(), a.0.clone())
-}
 
-/// `(a1 - a2) * (c1 - c2)` as the pair `(a1*c1 + a2*c2) - (a1*c2 + a2*c1)`.
-fn z_mul(a: &Z, b: &Z) -> Z {
-    if z_is_zero(a) || z_is_zero(b) {
-        return zero_z();
-    }
-    let (a1, a2) = (a.0.clone(), a.1.clone());
-    let (c1, c2) = (b.0.clone(), b.1.clone());
-    (
-        sum_of(vec![a1.clone() * c1.clone(), a2.clone() * c2.clone()]),
-        sum_of(vec![a1 * c2, a2 * c1]),
-    )
-}
 
 /// A point of `Z[w]`: `real + imag * w`.
 #[derive(Clone)]
@@ -113,51 +45,10 @@ pub struct Point {
     pub imag: Z,
 }
 
-fn w_add(a: &Point, b: &Point) -> Point {
-    Point {
-        real: z_add(&a.real, &b.real),
-        imag: z_add(&a.imag, &b.imag),
-    }
-}
 
-fn w_sub(a: &Point, b: &Point) -> Point {
-    w_add(
-        a,
-        &Point {
-            real: z_neg(&b.real),
-            imag: z_neg(&b.imag),
-        },
-    )
-}
 
-/// The conjugate of `a + bw`, which in `Z[w]` is `(a - b) - bw`: the conjugate of
-/// `w` is `w^2 = -1 - w`, not `-w`.
-fn w_conj(a: &Point) -> Point {
-    Point {
-        real: z_add(&a.real, &z_neg(&a.imag)),
-        imag: z_neg(&a.imag),
-    }
-}
 
-/// `(a + bw)(c + dw) = (ac - bd) + (ad + bc - bd)w`, because `w^2 = -1 - w`.
-fn w_mul(a: &Point, b: &Point) -> Point {
-    let ac = z_mul(&a.real, &b.real);
-    let bd = z_mul(&a.imag, &b.imag);
-    let ad = z_mul(&a.real, &b.imag);
-    let bc = z_mul(&a.imag, &b.real);
-    Point {
-        real: z_add(&ac, &z_neg(&bd)),
-        imag: z_add(&z_add(&ad, &bc), &z_neg(&bd)),
-    }
-}
 
-/// `N(a + bw) = a^2 - ab + b^2`, as an integer.
-fn w_norm(a: &Point) -> Z {
-    let aa = z_mul(&a.real, &a.real);
-    let ab = z_mul(&a.real, &a.imag);
-    let bb = z_mul(&a.imag, &a.imag);
-    z_add(&z_add(&aa, &z_neg(&ab)), &bb)
-}
 
 
 
@@ -186,35 +77,3 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     ])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn check_at_numerals() {
-        let z = Point { real: (Expr::lit(2), Expr::lit(0)), imag: (Expr::lit(3), Expr::lit(0)) };
-        let w = Point { real: (Expr::lit(5), Expr::lit(0)), imag: (Expr::lit(7), Expr::lit(0)) };
-        let d = w_sub(&z, &w);
-        println!("diffnorm {} {}", crate::peano::show_term(&w_norm(&d).0), crate::peano::show_term(&w_norm(&d).1));
-        println!("nz {} {}", crate::peano::show_term(&w_norm(&z).0), crate::peano::show_term(&w_norm(&z).1));
-        println!("nw {} {}", crate::peano::show_term(&w_norm(&w).0), crate::peano::show_term(&w_norm(&w).1));
-        let zw = w_mul(&z, &w_conj(&w));
-        let wz = w_mul(&w, &w_conj(&z));
-        println!("zw {} {} wz {} {}", crate::peano::show_term(&zw.real.0), crate::peano::show_term(&zw.real.1), crate::peano::show_term(&wz.real.0), crate::peano::show_term(&wz.real.1));
-        let c = w_conj(&w);
-        println!("conjw {} {} {} {}", crate::peano::show_term(&c.real.0), crate::peano::show_term(&c.real.1), crate::peano::show_term(&c.imag.0), crate::peano::show_term(&c.imag.1));
-    }
-
-    #[test]
-    fn dump_120() {
-        let (a, b) = (Expr::var("a"), Expr::var("b"));
-        let point = Point { real: (a.clone(), Expr::lit(0)), imag: (Expr::lit(0), b.clone()) };
-        let left = w_norm(&point);
-        println!("L0={} L1={}", crate::peano::show_term(&left.0), crate::peano::show_term(&left.1));
-        let right = (sum_of(vec![a.clone() * a.clone(), a.clone() * b.clone(), b.clone() * b.clone()]), Expr::lit(0));
-        println!("R0={} R1={}", crate::peano::show_term(&right.0), crate::peano::show_term(&right.1));
-        println!("EQ={}", crate::peano::show_term(&(left.0.clone() + right.1.clone())));
-        println!("EQ2={}", crate::peano::show_term(&(right.0.clone() + left.1.clone())));
-    }
-
-}
