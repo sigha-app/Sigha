@@ -386,7 +386,7 @@ le_of_not_succ_le	total.rs	9241d1f0d7dfe6d5
 zero_or_succ_all	total.rs	bfbc76dd52dd99a5
 derived	trig.rs	ce192935a0d0f341
 three_four_five_is_a_pythagorean_triple	trig.rs	14bba633a3524bc4
-derived	z.rs	3414e567a6eb4594
+derived	z.rs	b08203480f2cffea
 z_add_congr	z.rs	42ee58eaa10d8e34
 z_mul	z.rs	f2b73dce983260a6
 z_mul_neg	z.rs	80ffa50637b69a35
@@ -413,3 +413,4 @@ add4_swap	perm.rs	1ed6654e7d3f2f5c
 add_swap_last	perm.rs	f3e1408e59ac9e35
 derived	perm.rs	0353e5c47ccf4eab
 sum8_perm	perm.rs	fde85586dc9ba9a9
+z_mul_add	z.rs	1736b0c2ff59580b
