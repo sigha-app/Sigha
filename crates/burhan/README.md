@@ -473,10 +473,13 @@ both ends and stops where the two meet, which is the same chain at half the widt
   a theorem that carries a hypothesis or an open conclusion. A declared inductive type is a
   type former (`Term::declared`), its constructors are terms (`Term::ctor`), and the eliminator
   is a term too (`Term::rec`: a motive, one case per constructor, the value), with iota in
-  `normalize` so a case computes at a constructor. There is still no `let`, no global
-  environment beyond the declared types, no `delta`, and no termination or positivity check:
-  a constructor with a recursive argument is refused rather than given an induction hypothesis
-  it does not have, so nothing recursive can be written and there is nothing to check yet.
+  `normalize` so a case computes at a constructor. A case is given one hypothesis per recursive
+  argument, the motive at that argument, and iota supplies the eliminator again there - so the
+  reduction is structural only because the declaration refused every other shape: strict
+  positivity is checked where types are declared (`data::Signature::check`), and a type that
+  occurs to the left of an arrow in its own constructor is refused there, before any term can
+  name it. There is still no `let`, no global environment beyond the declared types and no
+  `delta`, and the reduction budget is the same one `normalize` always had.
   Normalisation carries a step budget and refuses rather than runs, because a term that does not
   type-check can still be handed to `def_eq`. Its tests are unit tests in the module and not in
   `tests/`, because the matrix rule is that every test in `tests/` is a cell's evidence and a
