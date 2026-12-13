@@ -528,6 +528,146 @@ pub fn element_mul_congr(left: &Thm, right: &Thm) -> Result<Thm, Error> {
     Ok(t)
 }
 
+/// A term made of numerals, evaluated, with the proof that it is the numeral.
+///
+/// `sum_equal` compares sums of monomials and does not add: `3 + 1` and `4` are
+/// two different sums to it. A statement about `3` and `(1+w)(1-w)^2` is a
+/// statement about numerals, so the numerals are computed first with `eval_lit`
+/// and the two sides are compared afterwards.
+pub fn numeral_value(term: &Expr) -> Result<(Expr, Thm), Error> {
+    let value = match term {
+        Expr::Add(a, b) | Expr::Mul(a, b) => {
+            let (left, left_proof) = numeral_value(a)?;
+            let (right, right_proof) = numeral_value(b)?;
+            let joined = match term {
+                Expr::Add(..) => crate::kernel::add_congr(&left_proof, &right_proof)?,
+                _ => crate::kernel::mul_congr(&left_proof, &right_proof)?,
+            };
+            match (&left, &right) {
+                (Expr::Lit(m), Expr::Lit(n)) => {
+                    let op = match term {
+                        Expr::Add(..) => crate::kernel::Op::Add,
+                        _ => crate::kernel::Op::Mul,
+                    };
+                    let computed = crate::kernel::eval_lit(op, *m, *n)?;
+                    let result = match computed.concl() {
+                        Prop::Eq(_, right) => right.clone(),
+                        _ => {
+                            return Err(Error::Shape(
+                                "numeral_value: eval_lit is not an equation",
+                            ))
+                        }
+                    };
+                    (result, crate::peano::chain(&[joined, computed])?)
+                }
+                _ => (left.clone() + right.clone(), joined),
+            }
+        }
+        _ => (term.clone(), crate::kernel::refl(term)?),
+    };
+    Ok(value)
+}
+
+/// `ZEq(a, b, c, d)` by computing the numerals on all four sides first.
+pub fn axis_by_value(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let (a1, pa) = numeral_value(a)?;
+    let (b1, pb) = numeral_value(b)?;
+    let (c1, pc) = numeral_value(c)?;
+    let (d1, pd) = numeral_value(d)?;
+    let start = crate::kernel::add_congr(&pa, &pd)?;
+    let end = crate::kernel::sym(&crate::kernel::add_congr(&pc, &pb)?)?;
+    // With four numerals the two sums are computed; otherwise the equation is a
+    // rearrangement and `axis_equal` is what closes it.
+    match (&a1, &b1, &c1, &d1) {
+        (Expr::Lit(x), Expr::Lit(y), Expr::Lit(u), Expr::Lit(v)) => {
+            let left = crate::kernel::eval_lit(crate::kernel::Op::Add, *x, *v)?;
+            let right = crate::kernel::eval_lit(crate::kernel::Op::Add, *u, *y)?;
+            if left.concl() != right.concl() {
+                let l = match left.concl() {
+                    Prop::Eq(_, r) => r.clone(),
+                    _ => return Err(Error::Shape("axis_by_value: not an equation")),
+                };
+                let r = match right.concl() {
+                    Prop::Eq(_, r) => r.clone(),
+                    _ => return Err(Error::Shape("axis_by_value: not an equation")),
+                };
+                if l != r {
+                    return Err(Error::Mismatch("axis_by_value: the two sides differ"));
+                }
+            }
+            let eq = crate::peano::chain(&[start, left, crate::kernel::sym(&right)?, end])?;
+            crate::kernel::z_intro(a, b, c, d, &eq)
+        }
+        _ => {
+            let middle = crate::kernel::z_elim(&axis_equal((&a1, &b1), (&c1, &d1))?)?;
+            let eq = crate::peano::chain(&[start, middle, end])?;
+            crate::kernel::z_intro(a, b, c, d, &eq)
+        }
+    }
+}
+
+/// `x = y` in `Z[w]` by computing the numerals in all eight coordinates.
+pub fn element_by_value(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+    let real = axis_by_value(&x.r1, &x.r2, &y.r1, &y.r2)?;
+    let imag = axis_by_value(&x.i1, &x.i2, &y.i1, &y.i2)?;
+    and_intro(&real, &imag)
+}
+
+/// `1 - w` as an element: real `1`, `w` coordinate `-1`.
+fn one_minus_omega() -> Coords {
+    Coords::new(
+        &Expr::lit(1),
+        &Expr::lit(0),
+        &Expr::lit(0),
+        &Expr::lit(1),
+    )
+}
+
+/// `1 + w` as an element: real `1`, `w` coordinate `1`.
+fn one_plus_omega() -> Coords {
+    Coords::new(
+        &Expr::lit(1),
+        &Expr::lit(0),
+        &Expr::lit(1),
+        &Expr::lit(0),
+    )
+}
+
+/// `3 = (1 + w) * (1 - w) * (1 - w)`: the rational prime `3` ramifies.
+///
+/// `w` satisfies `w^2 + w + 1 = 0`, so `(1 - w)^2 = 1 - 2w + w^2 = -3w`, and
+/// `(1 + w)(-3w) = -3w - 3w^2 = -3w + 3 + 3w = 3`. The statement is the
+/// coordinate identity, so the split is a fact about the four coordinates and not
+/// about a polynomial in a symbol: both sides are numerals and products of
+/// numerals, and the normal form is four products.
+pub fn three_is_the_square_of_one_minus_omega() -> Result<Thm, Error> {
+    let square = mul_coordinates(&one_minus_omega(), &one_minus_omega());
+    let left = rational(&Expr::lit(3));
+    let right = mul_coordinates(&one_plus_omega(), &square);
+    element_by_value(&left, &right)
+}
+
+/// `(1 - w)^2` divides `3`, and `1 + w` is the witness.
+pub fn one_minus_omega_squared_divides_three() -> Result<Thm, Error> {
+    let divisor = mul_coordinates(&one_minus_omega(), &one_minus_omega());
+    let body = product_eq(&divisor, &named(W), &rational(&Expr::lit(3)));
+    let proof = element_by_value(
+        &mul_coordinates(&divisor, &one_plus_omega()),
+        &rational(&Expr::lit(3)),
+    )?;
+    intro4(
+        W,
+        &body,
+        [
+            one_plus_omega().r1.clone(),
+            one_plus_omega().r2.clone(),
+            one_plus_omega().i1.clone(),
+            one_plus_omega().i2.clone(),
+        ],
+        &proof,
+    )
+}
+
 /// A rational integer `p` as an element of `Z[w]`: the real axis and nothing on
 /// the `w` axis.
 pub fn rational(p: &Expr) -> Coords {
@@ -823,6 +963,8 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("rational_mul_is_coordinatewise", all_intro("p", &all4(names, &rational_mul(&Expr::var("p"), &x)?)?)?),
         ("divides_of_coordinates", all_intro("p", &all4(names, &divides_of_coordinates(&Expr::var("p"), &x)?)?)?),
         ("coordinates_of_divides", all_intro("p", &all4(names, &coordinates_of_divides(&Expr::var("p"), &x)?)?)?),
+        ("three_is_the_square_of_one_minus_omega", three_is_the_square_of_one_minus_omega()?),
+        ("one_minus_omega_squared_divides_three", one_minus_omega_squared_divides_three()?),
     ])
 }
 
@@ -837,6 +979,15 @@ mod tests {
         assert!(t.hyps().is_empty(), "reflexivity carries no hypothesis");
         println!("divides_refl {}", peano::show(t.concl()));
         println!("divides_refl kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn three_ramifies_at_one_minus_omega() {
+        let t = three_is_the_square_of_one_minus_omega().expect("3 = (1+w)(1-w)^2");
+        println!("three_is_the_square_of_one_minus_omega kernel_steps={}", t.steps());
+        println!("three {}", peano::show(t.concl()));
+        let d = one_minus_omega_squared_divides_three().expect("(1-w)^2 divides 3");
+        println!("one_minus_omega_squared_divides_three kernel_steps={}", d.steps());
     }
 
     #[test]

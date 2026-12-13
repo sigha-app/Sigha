@@ -17,7 +17,7 @@
 # is printed from the tree, not because somebody wrote a row in it.
 divmod	20	13165	9	54c854f2db34577b
 eisenstein	23	668693	0	f383ce49545644bc
-eisenstein_nt	14	257373	0	9d5b6521170abc94
+eisenstein_nt	16	259227	0	d033f554e67a2d1a
 grassmann	9	96303	0	7d8334fc99c7cf24
 order	13	1220	11	f9b492b4d2f2c352
 peano	22	9743	0	ae1e102933f8e603
@@ -25,4 +25,4 @@ pow	5	785	0	280a6159d72b924d
 total	2	192	0	ece1286f82360133
 z	5	830	5	c86c723e6341d1ac
 zorder	6	3978	0	4b023eb69f14f030
-all	119	1052282	25	5a8ab20850b2b467
+all	121	1054136	25	de407ade62b1f703
