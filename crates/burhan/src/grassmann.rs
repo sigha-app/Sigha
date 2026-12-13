@@ -32,9 +32,9 @@
 //! No kernel rule is added and no trusted list moves.
 
 use crate::kernel::{
-    all_intro, and_intro, eval_lit, sym, trans, z_intro, Error, Expr, Op, Thm,
+    all_intro, and_intro, eval_lit, sym, trans, Error, Expr, Op, Thm,
 };
-use crate::{pow, prove};
+use crate::pow;
 
 /// The generator `e_i` is bit `i - 1` of a blade mask.
 pub fn blades(n: u32) -> u32 {

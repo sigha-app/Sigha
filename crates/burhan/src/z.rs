@@ -20,7 +20,6 @@ use crate::kernel::{
     Prop,
     Thm,
     add_congr,
-    and_intro,
     assume,
     imp_elim,
     imp_intro,

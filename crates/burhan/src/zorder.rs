@@ -31,18 +31,15 @@ use crate::kernel::{
     imp_intro,
     le_elim,
     le_intro,
-    mul_congr,
     or_elim,
     or_intro_left,
     or_intro_right,
     refl,
     sym,
-    z_elim,
     z_intro,
 };
 use crate::order;
 use crate::peano;
-use crate::prove;
 use crate::total;
 
 /// `ZLe(a, b, c, d, k)`: `a - b` is at most `c - d`, and `k` is the difference.
@@ -284,8 +281,8 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         Expr::var("c"),
         Expr::var("d"),
     );
-    let (e, f) = (Expr::var("e"), Expr::var("f"));
-    let (k, j, m) = (Expr::var("k"), Expr::var("j"), Expr::var("m"));
+    let (_e, _f) = (Expr::var("e"), Expr::var("f"));
+    let (k, j, _m) = (Expr::var("k"), Expr::var("j"), Expr::var("m"));
     Ok(vec![
         ("z_le_refl", z_le_refl(&a, &b)?),
         ("z_le_antisym", z_le_antisym(&a, &b, &c, &d, &k, &j)?),

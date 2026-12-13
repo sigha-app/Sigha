@@ -26,8 +26,7 @@
 //!
 //! No kernel rule is added and no trusted list moves.
 
-use crate::kernel::{all_intro, eval_lit, sym, trans, z_intro, Error, Expr, Op, Thm};
-use crate::prove;
+use crate::kernel::{eval_lit, sym, trans, Error, Expr, Op, Thm};
 
 /// An integer: `first - second`.
 type Z = (Expr, Expr);
