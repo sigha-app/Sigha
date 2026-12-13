@@ -41,7 +41,7 @@ use crate::peano;
 
 
 /// `x + (y + r) = y + (x + r)`: one term past its neighbour, three steps.
-fn tmp_swap_front(x: &Expr, y: &Expr, r: &Expr) -> Result<Thm, Error> {
+pub(crate) fn tmp_swap_front(x: &Expr, y: &Expr, r: &Expr) -> Result<Thm, Error> {
     peano::chain(&[
         sym(&peano::add_assoc_at(x, y, r)?)?,          // x+(y+r) = (x+y)+r
         add_congr(&peano::add_comm_at(x, y)?, &refl(r)?)?, // (x+y)+r = (y+x)+r
@@ -50,7 +50,7 @@ fn tmp_swap_front(x: &Expr, y: &Expr, r: &Expr) -> Result<Thm, Error> {
 }
 
 /// The right spine of a sum, one entry per leaf.
-fn tmp_right_list(e: &Expr) -> Vec<Expr> {
+pub(crate) fn tmp_right_list(e: &Expr) -> Vec<Expr> {
     let mut out = Vec::new();
     let mut cur = e;
     loop {
@@ -68,7 +68,7 @@ fn tmp_right_list(e: &Expr) -> Vec<Expr> {
 }
 
 /// The right-nested sum over `ts`, `t0 + (t1 + (t2 + ...))`.
-fn tmp_right_build(ts: &[Expr]) -> Expr {
+pub(crate) fn tmp_right_build(ts: &[Expr]) -> Expr {
     let mut acc = ts[ts.len() - 1].clone();
     for t in ts[..ts.len() - 1].iter().rev() {
         acc = t.clone() + acc;
@@ -77,7 +77,7 @@ fn tmp_right_build(ts: &[Expr]) -> Expr {
 }
 
 /// Swap the neighbours at `i` in a right-nested sum.
-fn tmp_swap_at(ts: &[Expr], i: usize) -> Result<Thm, Error> {
+pub(crate) fn tmp_swap_at(ts: &[Expr], i: usize) -> Result<Thm, Error> {
     let mut t = if i + 2 == ts.len() {
         peano::add_comm_at(&ts[i], &ts[i + 1])? // the last two terms: x + y = y + x
     } else {
@@ -91,7 +91,7 @@ fn tmp_swap_at(ts: &[Expr], i: usize) -> Result<Thm, Error> {
 }
 
 /// `right_build(ts) = right_build(target)`, one adjacent swap at a time.
-fn tmp_sort(ts: &[Expr], target: &[Expr]) -> Result<Thm, Error> {
+pub(crate) fn tmp_sort(ts: &[Expr], target: &[Expr]) -> Result<Thm, Error> {
     let mut cur = ts.to_vec();
     let mut steps: Vec<Thm> = Vec::new();
     for i in 0..target.len() {
@@ -113,7 +113,7 @@ fn tmp_sort(ts: &[Expr], target: &[Expr]) -> Result<Thm, Error> {
 
 /// `(y + z) * x = y*x + z*x`, the right distribution read through `distrib_at`
 /// with the factor on the left: cheaper than the derived `mul_distrib_right`.
-fn tmp_distrib_right(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
+pub(crate) fn tmp_distrib_right(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
     peano::chain(&[
         peano::mul_comm_at(&(y.clone() + z.clone()), x)?, // (y+z)*x = x*(y+z)
         peano::distrib_at(x, y, z)?,                      // x*(y+z) = x*y + x*z
@@ -124,7 +124,7 @@ fn tmp_distrib_right(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
 /// `(x*y)*z` is the left-associated form; anything of the shape `x*(y*z)` is
 /// carried to it, so that two sides of an associativity claim can be compared
 /// term by term.
-fn tmp_left_assoc(t: &Expr) -> Result<Thm, Error> {
+pub(crate) fn tmp_left_assoc(t: &Expr) -> Result<Thm, Error> {
     match t {
         Expr::Mul(x, y) => match &**y {
             Expr::Mul(p, q) => sym(&peano::mul_assoc_at(x, p, q)?),
@@ -135,7 +135,7 @@ fn tmp_left_assoc(t: &Expr) -> Result<Thm, Error> {
 }
 
 /// Every product inside a sum carried to its left-associated form.
-fn tmp_norm_leaves(t: &Expr) -> Result<Thm, Error> {
+pub(crate) fn tmp_norm_leaves(t: &Expr) -> Result<Thm, Error> {
     match t {
         Expr::Add(l, r) => add_congr(&tmp_norm_leaves(l)?, &tmp_norm_leaves(r)?),
         _ => tmp_left_assoc(t),
@@ -145,7 +145,7 @@ fn tmp_norm_leaves(t: &Expr) -> Result<Thm, Error> {
 /// `e` rewritten as the right-nested sum over its leaves, in left-to-right
 /// order. Both sides of an associativity claim are flattened this way, so the
 /// bracketing stops mattering and only the order of the terms is left.
-fn tmp_flatten(e: &Expr) -> Result<Thm, Error> {
+pub(crate) fn tmp_flatten(e: &Expr) -> Result<Thm, Error> {
     let rhs_of = |t: &Thm| -> Result<Expr, Error> {
         match t.concl() {
             Prop::Eq(_, r) => Ok(r.clone()),
@@ -175,7 +175,7 @@ fn tmp_flatten(e: &Expr) -> Result<Thm, Error> {
 /// sum right-nested with its terms in one fixed order. Two sums that are
 /// permutations of each other land on the same term, which is what makes an
 /// associativity claim provable without a search.
-fn tmp_canonical(t: &Expr) -> Result<(Thm, Expr, Vec<Expr>), Error> {
+pub(crate) fn tmp_canonical(t: &Expr) -> Result<(Thm, Expr, Vec<Expr>), Error> {
     let norm = tmp_norm_leaves(t)?;
     let t1 = match norm.concl() {
         Prop::Eq(_, r) => r.clone(),
@@ -195,7 +195,7 @@ fn tmp_canonical(t: &Expr) -> Result<(Thm, Expr, Vec<Expr>), Error> {
 
 /// `t` carried to the order `target` gives, so that the second side of a claim
 /// costs one sort instead of two.
-fn tmp_canonical_to(t: &Expr, target: &[Expr]) -> Result<(Thm, Expr), Error> {
+pub(crate) fn tmp_canonical_to(t: &Expr, target: &[Expr]) -> Result<(Thm, Expr), Error> {
     let norm = tmp_norm_leaves(t)?;
     let t1 = match norm.concl() {
         Prop::Eq(_, r) => r.clone(),
