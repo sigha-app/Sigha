@@ -161,6 +161,8 @@ const BOUNDS: [&str; 2] = ["proven", "not-a-shape"];
 struct RowBound {
     row: String,
     bound: String,
+    /// A `proven` row's lemma, as `<module>::<name>: what it proves`, or the reason
+    /// the row produces no value for a bound to be about.
     why: String,
     at: String,
 }
@@ -1957,7 +1959,7 @@ pub fn run(args: &[String]) -> i32 {
     // nobody wrote is a cell that cannot fail, and a table of those is a review
     // list wearing a detector's name.
     let mut failures: Vec<String> = Vec::new();
-    failures.extend(bound_failures(&bounds));
+    failures.extend(bound_failures(&root, &bounds));
     for cell in &cells {
         if cell.state == "unwritten" {
             failures.push(format!(
@@ -3095,7 +3097,7 @@ fn scan_bounds(root: &Path) -> Result<Vec<RowBound>, String> {
 /// the state the column exists to end: the eleven defects of 12 December were all
 /// a value reaching a use before its bound was checked, and a matrix that does
 /// not ask the question cannot see them.
-fn bound_failures(bounds: &[RowBound]) -> Vec<String> {
+fn bound_failures(root: &Path, bounds: &[RowBound]) -> Vec<String> {
     let mut out = Vec::new();
     for row in ROWS {
         let n = bounds.iter().filter(|b| b.row == *row).count();
@@ -3115,5 +3117,63 @@ fn bound_failures(bounds: &[RowBound]) -> Vec<String> {
             ));
         }
     }
+    // A `proven` row's `why` used to be prose that opened with a lemma's name, and
+    // nothing read the name: a string that reads as a citation and resolves to
+    // nothing is the green tick this column exists to refuse, `none` with a
+    // footnote. So the lemma comes first, at the module and name it lives at, and
+    // the check resolves it in the tree.
+    for b in bounds.iter().filter(|b| b.bound == "proven") {
+        let Some((module, name)) = proven_lemma(&b.why) else {
+            out.push(format!(
+                "{}: `{}`'s bound is `proven` and its `why` is prose: a proven bound names its lemma first, as `<module>::<name>: what it proves`, so the name is resolved rather than trusted",
+                b.at, b.row
+            ));
+            continue;
+        };
+        if !builds_a_theorem_at(root, module, name) {
+            out.push(format!(
+                "{}: `{}`'s bound is `proven` and names `{module}::{name}`, and {SRC}/{module}.rs has no function by that name that builds a theorem: a lemma that is not in the tree is a string, and a string cannot fail",
+                b.at, b.row
+            ));
+        }
+    }
     out
+}
+
+/// The lemma a `proven` row's `why` names: `<module>::<name>: what it proves`.
+///
+/// `None` when the field is prose: no module, no name, or nothing said after them.
+fn proven_lemma(why: &str) -> Option<(&str, &str)> {
+    let ident = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let (module, rest) = why.split_once("::")?;
+    let (name, prose) = rest.split_once(':')?;
+    let (module, name) = (module.trim(), name.trim());
+    if !ident(module) || !ident(name) || prose.trim().is_empty() {
+        return None;
+    }
+    Some((module, name))
+}
+
+/// Whether `<module>.rs` has a `pub fn <name>` whose signature builds a theorem.
+///
+/// The name has to end where it ends: `sum_fits` is not `sum_fits_from`, and a
+/// prefix match would let a renamed lemma keep a row green under its old name.
+fn builds_a_theorem_at(root: &Path, module: &str, name: &str) -> bool {
+    let Ok(text) = std::fs::read_to_string(root.join(SRC).join(format!("{module}.rs"))) else {
+        return false;
+    };
+    let needle = format!("pub fn {name}");
+    let mut at = 0;
+    while let Some(p) = text[at..].find(&needle) {
+        let start = at + p + needle.len();
+        if matches!(text[start..].chars().next(), Some(c) if c.is_ascii_alphanumeric() || c == '_') {
+            at = start;
+            continue;
+        }
+        let Some(brace) = text[start..].find('{') else {
+            return false;
+        };
+        return text[start..start + brace].contains("Thm");
+    }
+    false
 }

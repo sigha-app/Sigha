@@ -324,7 +324,9 @@ pub enum Bound {
 pub struct RowBound {
     pub row: Row,
     pub bound: Bound,
-    /// The lemma that proves the bound, or the reason there is none.
+    /// The lemma that proves the bound, written `<module>::<name>: what it
+    /// proves` and resolved against the tree by `cargo xtask matrix --check`; or
+    /// the reason no bound is a property of the row.
     pub why: &'static str,
 }
 
