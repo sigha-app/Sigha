@@ -16,11 +16,11 @@
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
 divmod	20	13165	9	54c854f2db34577b
-eisenstein	17	555372	0	a765adc7e212ae40
+eisenstein	18	565980	0	f199ac92743be4db
 order	13	1220	11	f9b492b4d2f2c352
 peano	22	9743	0	ae1e102933f8e603
 pow	5	785	0	280a6159d72b924d
 total	2	192	0	ece1286f82360133
 z	5	830	5	c86c723e6341d1ac
 zorder	6	3978	0	4b023eb69f14f030
-all	90	585285	25	58321baf98eddea3
+all	91	595893	25	12df22970df39eb4

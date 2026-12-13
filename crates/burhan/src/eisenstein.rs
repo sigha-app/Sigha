@@ -1562,7 +1562,17 @@ pub fn norm_nat_unique() -> Result<Thm, Error> {
 /// between two naturals, and the value being the same number however it is
 /// reached.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
     Ok(vec![
+        (
+            "eisenstein_norm_difference_free",
+            eisenstein_norm_difference_free(&a1, &a2, &b1, &b2)?,
+        ),
         ("norm_nat_shape", norm_nat_shape()?),
         ("square_nonneg", square_nonneg()?),
         ("norm_nonneg", norm_nonneg()?),

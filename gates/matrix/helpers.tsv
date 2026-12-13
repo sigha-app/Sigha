@@ -80,7 +80,7 @@ divmod_unique	divmod.rs	45c9a8eedc1eda25
 luma_fits_budget	divmod.rs	9512652c7f4e85bb
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 derived	divmod.rs	3ffe80f29530ea55
-derived	eisenstein.rs	370a78c24df7438b
+derived	eisenstein.rs	d6893e2fadce2199
 norm_nat	eisenstein.rs	368c4f4d4f12b569
 norm_nat_shape	eisenstein.rs	b2ca5107bb67ccb2
 eisenstein_norm_difference_free	eisenstein.rs	afa6f1737bb939cd
