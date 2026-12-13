@@ -252,3 +252,10 @@ squared_distance_law	pending	trig.rs
 cosines_at_60	pending	trig.rs
 # pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
 three_four_five_is_a_pythagorean_triple	pending	trig.rs
+partition_flat_sums	structural	ring.rs
+close_stage	structural	ring.rs
+open_stage	structural	ring.rs
+omega_norm_expand_left	structural	ring.rs
+omega_norm_match_expansions	structural	ring.rs
+omega_norm_expand_right	structural	ring.rs
+omega_norm_multiplicative	pending	ring.rs

@@ -7,6 +7,8 @@
 # module registers, the kernel steps they cost, the hypotheses they are proved under, and a
 # fingerprint of their names, statements, hypotheses and steps. A proof edited into
 # proving something else moves the fingerprint and turns the check red.
+# Steps sum the sizes of registered proofs, including dependencies counted again
+# inside each proof; they do not measure unique work.
 #
 # module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint
 # unregistered: 139 function(s) in crates/burhan/src build a theorem and no `derived()` list names
@@ -22,8 +24,9 @@ grassmann	9	96303	0	7d8334fc99c7cf24
 order	13	981	11	7a3d27b373e1cf75
 peano	22	9725	0	2def9d6bc863ca9b
 pow	5	785	0	280a6159d72b924d
+ring	1	754466	0	1613cd451c4f57fd
 total	2	189	0	1543d38f3e2ad410
 trig	4	100344	0	e73fc6feef96ec27
 z	5	830	5	c86c723e6341d1ac
 zorder	6	3978	0	4b023eb69f14f030
-all	129	1154849	25	f6cd1992e49803ac
+all	130	1909315	25	b183a25d39f77484

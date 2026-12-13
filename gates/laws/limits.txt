@@ -663,3 +663,5 @@ crates/burhan/src/ring.rs|cmp|if levels > MAX_DEPTH {
 crates/burhan/src/ring.rs|cmp|if depth(left).max(depth(right)) > MAX_DEPTH {
 crates/burhan/src/ring.rs|cmp|if estimate(left, right).monomials > MONOMIAL_LIMIT {
 crates/burhan/src/ring.rs|cmp|if proof.steps() > PROOF_BUDGET {
+crates/burhan/src/ring.rs|cmp|if count_monomials(term) <= MONOMIAL_LIMIT {
+crates/burhan/src/ring.rs|cmp|if stage.steps() > PROOF_BUDGET {

@@ -353,3 +353,5 @@ crates/burhan/src/ring.rs|cmp|if levels > MAX_DEPTH {	not-a-limit: the depth at 
 crates/burhan/src/ring.rs|cmp|if depth(left).max(depth(right)) > MAX_DEPTH {	not-a-limit: proof-builder recursion budget, not a bound on mathematical validity
 crates/burhan/src/ring.rs|cmp|if estimate(left, right).monomials > MONOMIAL_LIMIT {	not-a-limit: proof-builder expansion budget, not a bound on mathematical validity
 crates/burhan/src/ring.rs|cmp|if proof.steps() > PROOF_BUDGET {	not-a-limit: proof-builder checked step budget, not a bound on mathematical validity
+crates/burhan/src/ring.rs|cmp|if count_monomials(term) <= MONOMIAL_LIMIT {	not-a-limit: choose a bounded expansion chunk, not a limit on valid input
+crates/burhan/src/ring.rs|cmp|if stage.steps() > PROOF_BUDGET {	not-a-limit: refuse a proof-builder stage over the existing step budget

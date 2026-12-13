@@ -40,7 +40,7 @@ const SRC: &str = "crates/burhan/src";
 const RETIRED: &str = "gates/catalogue-retired.tsv";
 /// The theorems the census prints that no `derived()` list registers.
 const OUTSIDE: &str = "gates/catalogue-outside.tsv";
-const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DIR]";
+const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DIR]\nSteps sum the sizes of registered proofs, including dependencies counted again inside each proof; they do not measure unique work.";
 
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
@@ -979,6 +979,7 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str("# module registers, the kernel steps they cost, the hypotheses they are proved under, and a\n");
     out.push_str("# fingerprint of their names, statements, hypotheses and steps. A proof edited into\n");
     out.push_str("# proving something else moves the fingerprint and turns the check red.\n");
+    out.push_str("# Steps sum the sizes of registered proofs, including dependencies counted again\n# inside each proof; they do not measure unique work.\n");
     out.push_str("#\n");
     out.push_str("# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint\n");
     out.push_str(&format!(

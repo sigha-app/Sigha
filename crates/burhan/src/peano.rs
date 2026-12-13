@@ -864,6 +864,11 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    let norms = crate::ring::derived()?;
+    out.push_str(&format!("derived about norm multiplicativity ({}):\n", norms.len()));
+    for (name, t) in &norms {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+    }
     let total = crate::total::derived()?;
     out.push_str(&format!("derived about totality ({}):\n", total.len()));
     for (name, t) in &total {

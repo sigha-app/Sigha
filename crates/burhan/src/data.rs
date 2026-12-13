@@ -646,41 +646,60 @@ impl Env {
                     .collect::<Result<_, _>>()?,
             )),
             Expr::Sym(name, args) => {
-                let args: Vec<Expr> = args
-                    .iter()
-                    .map(|a| self.normalize_in(a, fuel))
-                    .collect::<Result<_, _>>()?;
-                let Some(function) = self.function(name) else {
-                    return Ok(Expr::Sym(name.clone(), args));
-                };
-                let Some((value, params)) = args.split_last() else {
-                    return Ok(Expr::Sym(name.clone(), args));
-                };
-                let Expr::Sym(ctor, fields) = value else {
-                    return Ok(Expr::Sym(name.clone(), args));
-                };
-                let Some(case) = function.cases.iter().find(|c| &c.ctor == ctor) else {
-                    return Ok(Expr::Sym(name.clone(), args));
-                };
-                if case.binders.len() != fields.len() || function.params.len() != params.len() {
-                    return Ok(Expr::Sym(name.clone(), args));
+                let mut normalized = Vec::with_capacity(args.len());
+                for arg in args {
+                    normalized.push(self.normalize_in(arg, fuel)?);
                 }
-                spend(fuel)?;
-                // One pass, and both lists in it: a binder's field can mention a
-                // parameter's name, and substituting the parameters afterwards
-                // would rewrite inside the fields the binders just took.
-                let mut pairs: Vec<(&str, &Expr)> = Vec::new();
-                for (binder, field) in case.binders.iter().zip(fields.iter()) {
-                    pairs.push((binder.as_str(), field));
+                match self.reduce_normalized_symbol(name, normalized, fuel)? {
+                    SymbolReduction::Normal(term) => Ok(term),
+                    SymbolReduction::Reduce(body) => self.normalize_in(&body, fuel),
                 }
-                for (param, arg) in function.params.iter().zip(params.iter()) {
-                    pairs.push((param.as_str(), arg));
-                }
-                let body = kernel::subst_expr_all(&case.body, &pairs);
-                self.normalize_in(&body, fuel)
             }
         }
     }
+
+    // Keep case lookup and substitution out of the recursive traversal frame.
+    #[inline(never)]
+    fn reduce_normalized_symbol(
+        &self,
+        name: &str,
+        args: Vec<Expr>,
+        fuel: &mut u32,
+    ) -> Result<SymbolReduction, Error> {
+        let Some(function) = self.function(name) else {
+            return Ok(SymbolReduction::Normal(Expr::Sym(name.to_owned(), args)));
+        };
+        let Some((value, params)) = args.split_last() else {
+            return Ok(SymbolReduction::Normal(Expr::Sym(name.to_owned(), args)));
+        };
+        let Expr::Sym(ctor, fields) = value else {
+            return Ok(SymbolReduction::Normal(Expr::Sym(name.to_owned(), args)));
+        };
+        let Some(case) = function.cases.iter().find(|c| &c.ctor == ctor) else {
+            return Ok(SymbolReduction::Normal(Expr::Sym(name.to_owned(), args)));
+        };
+        if case.binders.len() != fields.len() || function.params.len() != params.len() {
+            return Ok(SymbolReduction::Normal(Expr::Sym(name.to_owned(), args)));
+        }
+        spend(fuel)?;
+        // One pass, and both lists in it: a binder's field can mention a
+        // parameter's name, and substituting the parameters afterwards
+        // would rewrite inside the fields the binders just took.
+        let mut pairs: Vec<(&str, &Expr)> = Vec::new();
+        for (binder, field) in case.binders.iter().zip(fields.iter()) {
+            pairs.push((binder.as_str(), field));
+        }
+        for (param, arg) in function.params.iter().zip(params.iter()) {
+            pairs.push((param.as_str(), arg));
+        }
+        let body = kernel::subst_expr_all(&case.body, &pairs);
+        Ok(SymbolReduction::Reduce(body))
+    }
+}
+
+enum SymbolReduction {
+    Normal(Expr),
+    Reduce(Expr),
 }
 
 /// One step of the budget. `checked_sub` and not a comparison followed by a

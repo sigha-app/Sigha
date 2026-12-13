@@ -286,6 +286,11 @@ pub fn normal_form_within(term: &Expr, limit: usize) -> Result<Expr, Refusal> {
 
 pub use partition_proof::same_sum_by_partitions;
 
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    use partition_proof::*;
+    Ok(vec![("omega_norm_multiplicative", omega_norm_multiplicative()?)])
+}
+
 mod partition_proof {
     use super::*;
     /// Prove the same polynomial equation through checked term-list partitions.
@@ -335,6 +340,189 @@ mod partition_proof {
             ));
         }
         Ok(proof)
+    }
+
+    type Factors = Vec<Vec<Expr>>;
+
+    // Split the outer sum, not a product. Each arithmetic expansion uses the
+    // ordinary monomial limit; the outer proofs only re-associate sums.
+    pub fn expand_chunks(term: &Expr) -> Result<(Factors, Thm), Error> {
+        if count_monomials(term) <= MONOMIAL_LIMIT {
+            return expand(term, MONOMIAL_LIMIT);
+        }
+        let Expr::Add(l, r) = term else {
+            return Err(Error::Shape(
+                "ring: large stage is not a sum of bounded products",
+            ));
+        };
+        let (mut a, ap) = expand_chunks(l)?;
+        let (b, bp) = expand_chunks(r)?;
+        let join = append(&mono_terms(&a)?, &mono_terms(&b)?)?;
+        let t = crate::kernel::trans(&crate::kernel::add_congr(&ap, &bp)?, &join)?;
+        a.extend(b);
+        Ok((a, t))
+    }
+
+    pub fn partition_flat_sums(l: &[Vec<Expr>], r: &[Vec<Expr>]) -> Result<Thm, Error> {
+        let lk: Vec<_> = l.iter().map(|m| canonical_key(m)).collect();
+        let rk: Vec<_> = r.iter().map(|m| canonical_key(m)).collect();
+        let order = permutation_of(&rk, &lk).ok_or(Error::Mismatch(
+            "ring: the partitions have different monomials",
+        ))?;
+        let mut rank = vec![0; order.len()];
+        for (target, source) in order.into_iter().enumerate() {
+            rank[source] = target;
+        }
+        let partition = crate::finite_sum::Partition::checked()?;
+        let le = rank.into_iter().zip(mono_terms(l)?).collect::<Vec<_>>();
+        let re = mono_terms(r)?.into_iter().enumerate().collect::<Vec<_>>();
+        partitioned_sum_at(&partition, &le, &re, 0..re.len())
+    }
+
+    const VARS: [&str; 8] = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2"];
+
+    pub fn close_stage(mut stage: Thm) -> Result<Thm, Error> {
+        if !stage.hyps().is_empty() {
+            return Err(Error::Mismatch("ring: norm stage has assumptions"));
+        }
+        for name in VARS.iter().rev() {
+            stage = crate::kernel::all_intro(name, &stage)?;
+        }
+        if stage.steps() > PROOF_BUDGET {
+            return Err(Error::Shape("ring: norm stage exceeded proof budget"));
+        }
+        Ok(stage)
+    }
+
+    pub fn open_stage(mut t: Thm) -> Result<Thm, Error> {
+        for name in VARS {
+            t = crate::kernel::all_elim(&t, &Expr::var(name))?;
+        }
+        Ok(t)
+    }
+
+    // Same natural cross-sum as the direct normalizer's 224-monomial refusal.
+    type NormProducts = ((Expr, Expr), (Expr, Expr));
+
+    fn omega_norm_terms() -> NormProducts {
+        let [a1, a2, b1, b2, c1, c2, d1, d2] = VARS.map(Expr::var);
+        let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+        let (nx, ny) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
+        let (mx, my) = crate::z::norm_coordinates(&c1, &c2, &d1, &d2);
+        let px = p(&nx, &mx) + p(&ny, &my);
+        let py = p(&nx, &my) + p(&ny, &mx);
+        let re1 = p(&a1, &c1) + p(&a2, &c2) + p(&b1, &d2) + p(&b2, &d1);
+        let re2 = p(&a1, &c2) + p(&a2, &c1) + p(&b1, &d1) + p(&b2, &d2);
+        let im1 = p(&a1, &d1) + p(&a2, &d2) + p(&b1, &c1) + p(&b2, &c2) + p(&b1, &d2) + p(&b2, &d1);
+        let im2 = p(&a1, &d2) + p(&a2, &d1) + p(&b1, &c2) + p(&b2, &c1) + p(&b1, &d1) + p(&b2, &d2);
+        (crate::z::norm_coordinates(&re1, &re2, &im1, &im2), (px, py))
+    }
+
+    fn flat_input(term: &Expr) -> Factors {
+        match term {
+            Expr::Add(l, r) => flat_input(l).into_iter().chain(flat_input(r)).collect(),
+            Expr::Mul(l, r) => {
+                let r = flat_input(r);
+                flat_input(l)
+                    .into_iter()
+                    .flat_map(|a| r.iter().map(move |b| a.iter().chain(b).cloned().collect()))
+                    .collect()
+            }
+            t => vec![vec![t.clone()]],
+        }
+    }
+
+    pub fn omega_norm_expand_left(terms: &NormProducts) -> Result<Thm, Error> {
+        let ((a, _), (_, d)) = terms;
+        let (terms, proof) = expand_chunks(&(a.clone() + d.clone()))?;
+        let proof = close_stage(crate::kernel::trans(
+            &proof,
+            &add_terminal_zero(&mono_terms(&terms)?)?,
+        )?)?;
+        Ok(proof)
+    }
+
+    pub fn omega_norm_match_expansions(terms: &NormProducts) -> Result<Thm, Error> {
+        let ((a, b), (c, d)) = terms;
+        let proof = close_stage(partition_flat_sums(
+            &flat_input(&(a.clone() + d.clone())),
+            &flat_input(&(c.clone() + b.clone())),
+        )?)?;
+        Ok(proof)
+    }
+
+    pub fn omega_norm_expand_right(terms: &NormProducts) -> Result<Thm, Error> {
+        static CHECKED: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+        if let Some(proof) = CHECKED.get() {
+            return Ok(proof.clone());
+        }
+        let ((_, b), (c, _)) = terms;
+        let (terms, proof) = expand_chunks(&(c.clone() + b.clone()))?;
+        let proof = close_stage(crate::kernel::sym(&crate::kernel::trans(
+            &proof,
+            &add_terminal_zero(&mono_terms(&terms)?)?,
+        )?)?)?;
+        Ok(proof)
+    }
+
+    pub fn omega_norm_multiplicative() -> Result<Thm, Error> {
+        // Only the final theorem is memoized, not helpers with input parameters.
+        static CHECKED: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+        if let Some(theorem) = CHECKED.get() {
+            return Ok(theorem.clone());
+        }
+        let products = omega_norm_terms();
+        let left = open_stage(omega_norm_expand_left(&products)?)?;
+        let middle = open_stage(omega_norm_match_expansions(&products)?)?;
+        let right = open_stage(omega_norm_expand_right(&products)?)?;
+        let cross = crate::kernel::trans(&crate::kernel::trans(&left, &middle)?, &right)?;
+        let ((a, b), (c, d)) = products;
+        let mut theorem = crate::kernel::z_intro(&a, &b, &c, &d, &cross)?;
+        for name in VARS.iter().rev() {
+            theorem = crate::kernel::all_intro(name, &theorem)?;
+        }
+        let _ = CHECKED.set(theorem.clone());
+        Ok(theorem)
+    }
+
+    #[test]
+    fn omega_stage_measurements() {
+        let products = omega_norm_terms();
+        for (t, steps) in [
+            (omega_norm_expand_left(&products), 191_050),
+            (omega_norm_match_expansions(&products), 375_050),
+            (omega_norm_expand_right(&products), 188_331),
+            (omega_norm_multiplicative(), 754_466),
+        ] {
+            let t = t.unwrap();
+            assert_eq!(t.steps(), steps);
+            assert!(t.hyps().is_empty());
+            assert!(crate::peano::free_vars(t.concl()).is_empty());
+            println!("omega steps={}", t.steps());
+        }
+    }
+
+    #[test]
+    fn omega_flat_leaf_refuses_wrong_coefficient() {
+        let x = Expr::var("x");
+        let error = partition_flat_sums(&[vec![Expr::lit(2), x.clone()]], &[vec![Expr::lit(3), x]])
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            Error::Mismatch("ring: the partitions have different monomials")
+        ));
+        let error = partitioned_sum_at(
+            &crate::finite_sum::Partition::checked().unwrap(),
+            &[(0, Expr::var("x"))],
+            &[(0, Expr::var("y"))],
+            0..1,
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            Error::Mismatch("sum_equal: the two sides are not the same sum")
+        ));
+        println!("omega negative leaf: {error:?}");
     }
 
     /// `a + (... + b) = a + (... + (b + 0))`, with no reordering.
@@ -874,27 +1062,21 @@ fn nest(list: &[Expr]) -> Option<Expr> {
 
 /// `sum(a) + sum(b) = sum(a ++ b)`, by associativity, one element of `a` at a time.
 fn append(left: &[Expr], right: &[Expr]) -> Result<Thm, Error> {
-    match left {
-        [] => {
-            let whole = nest(right).ok_or(Error::Shape("append: an empty sum"))?;
-            recorder::refl(&whole)
-        }
-        [first, rest @ ..] => {
-            let whole_list: Vec<Expr> = left.iter().chain(right.iter()).cloned().collect();
-            let whole = nest(&whole_list).ok_or(Error::Shape("append: an empty sum"))?;
-            if rest.is_empty() {
-                return recorder::refl(&whole);
-            }
-            let tail_sum = nest(rest).ok_or(Error::Shape("append: an empty tail"))?;
-            let right_sum = nest(right).ok_or(Error::Shape("append: an empty sum"))?;
-            let inner = append(rest, right)?;
-            let moved = recorder::add_congr(&recorder::refl(first)?, &inner)?;
-            // (first + tail) + right = first + (tail + right): associativity
-            // forwards, because the left side is the sum of the two sums.
-            let assoc = crate::peano::add_assoc_at(first, &tail_sum, &right_sum)?;
-            recorder::trans(&recorder::trans(&assoc, &moved)?, &recorder::refl(&whole)?)
-        }
+    let right_sum = nest(right).ok_or(Error::Shape("append: an empty sum"))?;
+    let Some((last, prefix)) = left.split_last() else {
+        return recorder::refl(&right_sum);
+    };
+    let mut lhs = last.clone();
+    let mut rhs = last.clone() + right_sum.clone();
+    let mut proof = recorder::refl(&rhs)?;
+    for head in prefix.iter().rev() {
+        let assoc = crate::peano::add_assoc_at(head, &lhs, &right_sum)?;
+        let moved = recorder::add_congr(&recorder::refl(head)?, &proof)?;
+        lhs = head.clone() + lhs;
+        rhs = head.clone() + rhs;
+        proof = recorder::trans(&recorder::trans(&assoc, &moved)?, &recorder::refl(&rhs)?)?;
     }
+    Ok(proof)
 }
 
 /// `x + (y + rest) = y + (x + rest)`: two adjacent summands exchanged.

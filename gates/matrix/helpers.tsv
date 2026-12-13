@@ -349,7 +349,7 @@ derived	peano.rs	a6f629669b252b27
 show	peano.rs	84c1239e3e68895f
 show_term	peano.rs	d85153873fc3ece0
 free_vars	peano.rs	cfdd7e8b4c7a33c1
-report	peano.rs	470889dec377f6c0
+report	peano.rs	089e2f9d8b4ac6cd
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 mul_eq_zero	peano.rs	c9acacc27961c362
@@ -474,3 +474,12 @@ derived	zorder.rs	572a99eec9d569f8
 insert_prop	defs.rs	057e3caf9311ae79
 proposition	defs.rs	06afd9d4e9aff78c
 expand_prop_name	defs.rs	419848947cdbe5db
+derived	ring.rs	56dd45f6e919fc2e
+expand_chunks	ring.rs	6d53e5c518a98582
+partition_flat_sums	ring.rs	2df8795610b96bff
+close_stage	ring.rs	206f2a27428a3028
+open_stage	ring.rs	e5fd01001b01ca9b
+omega_norm_expand_left	ring.rs	523573368f82ae37
+omega_norm_match_expansions	ring.rs	0151e0fefb240ef7
+omega_norm_expand_right	ring.rs	38986896700694ea
+omega_norm_multiplicative	ring.rs	19e618d862f0badb
