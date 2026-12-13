@@ -166,20 +166,6 @@ fn numeral_pairs_are_equal(a: u128, b: u128, c: u128, d: u128) -> Result<Thm, Er
     trans(&left, &sym(&right)?)
 }
 
-/// `left = right` as integers, which the kernel writes `l1 + r2 = r1 + l2`.
-pub(crate) fn same_z(left: &Z, right: &Z) -> Result<Thm, Error> {
-    let eq = if let (Expr::Lit(a), Expr::Lit(b), Expr::Lit(c), Expr::Lit(d)) =
-        (&left.0, &left.1, &right.0, &right.1)
-    {
-        numeral_pairs_are_equal(*a, *b, *c, *d)?
-    } else {
-        prove::sum_equal(
-            &(left.0.clone() + right.1.clone()),
-            &(right.0.clone() + left.1.clone()),
-        )?
-    };
-    z_intro(&left.0, &left.1, &right.0, &right.1, &eq)
-}
 
 fn point_vars(tag: &str) -> Point {
     Point {
@@ -188,70 +174,8 @@ fn point_vars(tag: &str) -> Point {
     }
 }
 
-/// `|z - w|^2 + (z*w' + w*z') = |z|^2 + |w|^2`: the square of a difference is the
-/// two squared lengths less the two mixed terms.
-///
-/// This is the law of cosines before an angle is chosen: the mixed terms are what
-/// `2|z||w|cos` multiplies, and the two theorems below are this one at the two
-/// arguments `Z[w]` has to offer.
-pub fn squared_distance_law() -> Result<Thm, Error> {
-    let z = point_vars("z");
-    let w = point_vars("w");
-    let difference = w_sub(&z, &w);
-    // the mixed terms are the real part of `z*w' + w*z'`
-    let mixed = z_add(
-        &w_mul(&z, &w_conj(&w)).real,
-        &w_mul(&w, &w_conj(&z)).real,
-    );
-    let left = z_add(&w_norm(&difference), &mixed);
-    let right = z_add(&w_norm(&z), &w_norm(&w));
-    let theorem = same_z(&left, &right)?;
-    let names = ["z1", "z2", "z3", "z4", "w1", "w2", "w3", "w4"];
-    let mut t = theorem;
-    for name in names.iter().rev() {
-        t = all_intro(name, &t)?;
-    }
-    Ok(t)
-}
 
-/// `|a - bw|^2 = a^2 + ab + b^2`: the law of cosines at 120 degrees, the argument
-/// of `w`.
-pub fn cosines_at_120() -> Result<Thm, Error> {
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
-    let point = Point {
-        real: (a.clone(), Expr::lit(0)),
-        imag: (Expr::lit(0), b.clone()),
-    };
-    let left = w_norm(&point);
-    let right = (
-        sum_of(vec![
-            a.clone() * a.clone(),
-            a.clone() * b.clone(),
-            b.clone() * b.clone(),
-        ]),
-        Expr::lit(0),
-    );
-    let theorem = same_z(&left, &right)?;
-    all_intro("b", &all_intro("a", &theorem)?)
-}
 
-/// `|a - b(1 + w)|^2 = a^2 - ab + b^2`: the law of cosines at 60 degrees, the
-/// argument of `1 + w`.
-pub fn cosines_at_60() -> Result<Thm, Error> {
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
-    // a - b(1 + w) = (a - b) - bw
-    let point = Point {
-        real: (a.clone(), b.clone()),
-        imag: (Expr::lit(0), b.clone()),
-    };
-    let left = w_norm(&point);
-    let right = (
-        sum_of(vec![a.clone() * a.clone(), b.clone() * b.clone()]),
-        a.clone() * b.clone(),
-    );
-    let theorem = same_z(&left, &right)?;
-    all_intro("b", &all_intro("a", &theorem)?)
-}
 
 /// `3^2 + 4^2 = 5^2`: a numeral computation, and the name says so.
 ///
@@ -267,9 +191,6 @@ pub fn three_four_five_is_a_pythagorean_triple() -> Result<Thm, Error> {
 /// The theorems this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
-        ("squared_distance_law", squared_distance_law()?),
-        ("cosines_at_120", cosines_at_120()?),
-        ("cosines_at_60", cosines_at_60()?),
         (
             "three_four_five_is_a_pythagorean_triple",
             three_four_five_is_a_pythagorean_triple()?,
@@ -308,10 +229,4 @@ mod tests {
         println!("EQ2={}", crate::peano::show_term(&(right.0.clone() + left.1.clone())));
     }
 
-    #[test]
-    fn measure_the_law() {
-        for (name, t) in derived().expect("the list builds") {
-            println!("{name}: steps={} hyps={}", t.steps(), t.hyps().len());
-        }
-    }
 }

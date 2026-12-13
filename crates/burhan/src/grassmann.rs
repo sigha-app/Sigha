@@ -275,19 +275,6 @@ fn conjoin(parts: Vec<Thm>) -> Result<Thm, Error> {
     Ok(acc)
 }
 
-/// The coordinates of `x` and `y` are the same integer in every blade.
-fn same_element(x: &Element, y: &Element) -> Result<Thm, Error> {
-    let mut parts = Vec::new();
-    for ((l1, l2), (r1, r2)) in x.coords.iter().zip(&y.coords) {
-        let eq = if let (Expr::Lit(a), Expr::Lit(b), Expr::Lit(c), Expr::Lit(d)) = (l1, l2, r1, r2) {
-            numeral_pairs_are_equal(*a, *b, *c, *d)?
-        } else {
-            prove::sum_equal(&(l1.clone() + r2.clone()), &(r1.clone() + l2.clone()))?
-        };
-        parts.push(z_intro(l1, l2, r1, r2, &eq)?);
-    }
-    conjoin(parts)
-}
 
 fn close(theorem: Thm, names: &[String]) -> Result<Thm, Error> {
     let mut t = theorem;
@@ -297,157 +284,15 @@ fn close(theorem: Thm, names: &[String]) -> Result<Thm, Error> {
     Ok(t)
 }
 
-/// `x * (y + z) = x * y + x * z`, in every coordinate.
-///
-/// The two sides are the same polynomial written in two orders, so the proof is
-/// the normal form at the terms in hand: `prove::sum_equal` on each coordinate,
-/// read as the integer equation `ZEq` carries.
-pub fn distributes(n: u32) -> Result<Thm, Error> {
-    let x = variables(n, "x");
-    let y = variables(n, "y");
-    let z = variables(n, "z");
-    let left = mul(n, &x, &add(&y, &z));
-    let right = add(&mul(n, &x, &y), &mul(n, &x, &z));
-    let theorem = same_element(&left, &right)?;
-    close(theorem, &variable_names(n, &["x", "y", "z"]))
-}
 
-/// `x * y + x * z = x * (y + z)`, the same law with the sides the other way.
-pub fn distributes_reverse(n: u32) -> Result<Thm, Error> {
-    let x = variables(n, "x");
-    let y = variables(n, "y");
-    let z = variables(n, "z");
-    let left = add(&mul(n, &x, &y), &mul(n, &x, &z));
-    let right = mul(n, &x, &add(&y, &z));
-    let theorem = same_element(&left, &right)?;
-    close(theorem, &variable_names(n, &["x", "y", "z"]))
-}
 
-/// One coordinate of `x * (y + z) = x * y + x * z`, which is the size of a single
-/// link in any per-coordinate construction.
-pub fn distributes_coordinate(n: u32, u: usize) -> Result<Thm, Error> {
-    let x = variables(n, "x");
-    let y = variables(n, "y");
-    let z = variables(n, "z");
-    let left = mul(n, &x, &add(&y, &z));
-    let right = add(&mul(n, &x, &y), &mul(n, &x, &z));
-    let (l1, l2) = left.coords[u].clone();
-    let (r1, r2) = right.coords[u].clone();
-    let eq = prove::sum_equal(&(l1.clone() + r2.clone()), &(r1.clone() + l2.clone()))?;
-    let theorem = z_intro(&l1, &l2, &r1, &r2, &eq)?;
-    close(theorem, &variable_names(n, &["x", "y", "z"]))
-}
 
-/// `(x + y) * z = x * z + y * z`, the same law with the sum on the left.
-pub fn distributes_on_the_left(n: u32) -> Result<Thm, Error> {
-    let x = variables(n, "x");
-    let y = variables(n, "y");
-    let z = variables(n, "z");
-    let left = mul(n, &add(&x, &y), &z);
-    let right = add(&mul(n, &x, &z), &mul(n, &y, &z));
-    let theorem = same_element(&left, &right)?;
-    close(theorem, &variable_names(n, &["x", "y", "z"]))
-}
 
-/// `(e_a * e_b) * e_c = e_a * (e_b * e_c)` on every triple of blades.
-///
-/// The table's own associativity, which is the two-cocycle identity the sign has
-/// to satisfy: `sign(a, b) * sign(a | b, c) = sign(a, b | c) * sign(b, c)` on the
-/// triples that are disjoint, and zero on the rest. Sixty-four instances, one per
-/// triple, because a table has no quantifier over its own indices.
-pub fn basis_is_associative(n: u32) -> Result<Thm, Error> {
-    let count = 1u32 << n;
-    let mut parts = Vec::new();
-    for a in 0..count {
-        for b in 0..count {
-            for c in 0..count {
-                let left = mul(n, &mul(n, &blade(n, a), &blade(n, b)), &blade(n, c));
-                let right = mul(n, &blade(n, a), &mul(n, &blade(n, b), &blade(n, c)));
-                parts.push(same_element(&left, &right)?);
-            }
-        }
-    }
-    conjoin(parts)
-}
 
-/// `(x * e_b) * z = x * (e_b * z)`: associativity with a blade in the middle, for
-/// every blade `b`.
-///
-/// The step the bilinear route needs first, and the cheap one of the two: a blade
-/// has one nonzero coordinate, so each side is a sum of a few monomials rather
-/// than of thirty-six. All four coordinates at once, because they fit.
-pub fn assoc_with_a_blade_in_the_middle(n: u32, b: u32) -> Result<Thm, Error> {
-    let x = variables(n, "x");
-    let z = variables(n, "z");
-    let e = blade(n, b);
-    let left = mul(n, &mul(n, &x, &e), &z);
-    let right = mul(n, &x, &mul(n, &e, &z));
-    let theorem = same_element(&left, &right)?;
-    close(theorem, &variable_names(n, &["x", "z"]))
-}
 
-/// The same with the blade on the left: `(e_b * y) * z = e_b * (y * z)`.
-pub fn assoc_with_a_blade_on_the_left(n: u32, b: u32) -> Result<Thm, Error> {
-    let y = variables(n, "y");
-    let z = variables(n, "z");
-    let e = blade(n, b);
-    let left = mul(n, &mul(n, &e, &y), &z);
-    let right = mul(n, &e, &mul(n, &y, &z));
-    let theorem = same_element(&left, &right)?;
-    close(theorem, &variable_names(n, &["y", "z"]))
-}
 
-/// One coordinate of `(x * y) * z = x * (y * z)`, so the four can be measured
-/// and carried one at a time instead of four proof trees alive at once.
-pub fn assoc_coordinate(n: u32, u: usize) -> Result<Thm, Error> {
-    let x = variables(n, "x");
-    let y = variables(n, "y");
-    let z = variables(n, "z");
-    let left = mul(n, &mul(n, &x, &y), &z);
-    let right = mul(n, &x, &mul(n, &y, &z));
-    let (l1, l2) = left.coords[u].clone();
-    let (r1, r2) = right.coords[u].clone();
-    let eq = crate::ring::same_sum_by_partitions(&(l1.clone() + r2.clone()), &(r1.clone() + l2.clone()))?;
-    let theorem = z_intro(&l1, &l2, &r1, &r2, &eq)?;
-    close(theorem, &variable_names(n, &["x", "y", "z"]))
-}
 
-/// `e_i * e_i = 0`, for every generator.
-///
-/// The overlap is the table's own rule, so this is a computation: the coordinate
-/// the product would have to land in is the one the pair of equal masks is
-/// excluded from, and every coordinate of the product is the numeral zero.
-pub fn blade_squares_to_zero(n: u32) -> Result<Thm, Error> {
-    let mut parts = Vec::new();
-    for i in 0..n {
-        let e = blade(n, 1 << i);
-        let product = mul(n, &e, &e);
-        parts.push(same_element(&product, &zero(n))?);
-    }
-    conjoin(parts)
-}
 
-/// `e_s * e_t = (-1)^(|s|*|t|) * (e_t * e_s)`, for every pair of blades.
-///
-/// The graded commutativity, and the sign is the Koszul one: a swap of two blades
-/// of degrees `p` and `q` costs `(-1)^(p*q)`, so two odd blades anticommute and
-/// anything with an even blade commutes. The exponent is not assumed either - the
-/// two table entries are read from the table, and the law says what the second is
-/// in terms of the first. Every pair is a separate instance because the table is
-/// data, and a table has no quantifier over its own indices.
-pub fn blades_commute_with_the_koszul_sign(n: u32) -> Result<Thm, Error> {
-    let count = 1u32 << n;
-    let mut parts = Vec::new();
-    for s in 0..count {
-        for t in 0..count {
-            let left = mul(n, &blade(n, s), &blade(n, t));
-            let swapped = mul(n, &blade(n, t), &blade(n, s));
-            let right = if koszul_is_plus(s, t) { swapped } else { neg(&swapped) };
-            parts.push(same_element(&left, &right)?);
-        }
-    }
-    conjoin(parts)
-}
 
 /// The Koszul sign of a swap: `true` for `+` when `|s| * |t|` is even.
 fn koszul_is_plus(s: u32, t: u32) -> bool {
@@ -463,44 +308,7 @@ pub fn dimension_is_two_to_the_n(n: u32) -> Result<Thm, Error> {
     pow::pow_at(2, u128::from(n))
 }
 
-/// The `e_12` coordinate of a product of two vectors is `x_1*y_2 - x_2*y_1`.
-///
-/// This is the sign written as the determinant it is: the two table entries that
-/// land on `e_12` are `+e_1*e_2` and `-e_2*e_1`, and the coefficient they add up
-/// to is the two-by-two minor. Nothing about antisymmetry is assumed to state it;
-/// the product's own coordinate is what the right side is compared with.
-pub fn top_coefficient_is_the_determinant() -> Result<Thm, Error> {
-    let n = 2;
-    let x = vector(n, "x");
-    let y = vector(n, "y");
-    let product = mul(n, &x, &y);
-    let (first, second) = product.coords[3].clone();
-    // x_1 * y_2 as a pair, and x_2 * y_1 as a pair; the difference is the minor.
-    let (p1, p2) = integer_product(&x.coords[1], &y.coords[2]);
-    let (q1, q2) = integer_product(&x.coords[2], &y.coords[1]);
-    let det_first = sum_of(vec![p1, q2]);
-    let det_second = sum_of(vec![p2, q1]);
-    // the integer equation `first - second = det_first - det_second`, which the
-    // kernel writes as `first + det_second = det_first + second`
-    let left = first.clone() + det_second.clone();
-    let right = det_first.clone() + second.clone();
-    let eq = prove::sum_equal(&left, &right)?;
-    let theorem = z_intro(&first, &second, &det_first, &det_second, &eq)?;
-    let names = ["x1_1", "x1_2", "x2_1", "x2_2", "y1_1", "y1_2", "y2_1", "y2_2"];
-    let mut t = theorem;
-    for name in names.iter().rev() {
-        t = all_intro(name, &t)?;
-    }
-    Ok(t)
-}
 
-/// `e_12 * e_12 = 0` stated with the literal table entry: the top blade squares
-/// to zero in the two-generator algebra.
-pub fn top_blade_squares_to_zero() -> Result<Thm, Error> {
-    let e = blade(2, 3);
-    let product = mul(2, &e, &e);
-    same_element(&product, &zero(2))
-}
 
 /// The theorems this module registers, in the order a reader wants them.
 ///
@@ -514,17 +322,6 @@ pub fn top_blade_squares_to_zero() -> Result<Thm, Error> {
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("grassmann_dimension_is_two_to_the_n", dimension_is_two_to_the_n(2)?),
-        ("grassmann_blade_squares_to_zero", blade_squares_to_zero(2)?),
-        ("grassmann_top_blade_squares_to_zero", top_blade_squares_to_zero()?),
-        ("grassmann_blades_commute_with_the_koszul_sign", blades_commute_with_the_koszul_sign(2)?),
-        ("grassmann_distributes", distributes(2)?),
-        ("grassmann_distributes_reverse", distributes_reverse(2)?),
-        ("grassmann_distributes_on_the_left", distributes_on_the_left(2)?),
-        ("grassmann_basis_is_associative", basis_is_associative(2)?),
-        (
-            "grassmann_top_coefficient_is_the_determinant",
-            top_coefficient_is_the_determinant()?,
-        ),
     ])
 }
 
@@ -574,105 +371,15 @@ mod tests {
         report("dimension", &t);
     }
 
-    #[test]
-    fn m_squares() {
-        let t = blade_squares_to_zero(2).expect("squares");
-        report("blade_squares_to_zero", &t);
-    }
 
-    #[test]
-    fn m_koszul() {
-        let t = blades_commute_with_the_koszul_sign(2).expect("koszul");
-        report("blades_commute_with_the_koszul_sign", &t);
-    }
 
-    #[test]
-    fn m_distributes() {
-        let t = distributes(2).expect("distributes");
-        report("distributes", &t);
-    }
 
-    #[test]
-    fn m_determinant() {
-        let t = top_coefficient_is_the_determinant().expect("determinant");
-        report("top_coefficient_is_the_determinant", &t);
-    }
 
-    #[test]
-    fn m_assoc_coordinate() {
-        for u in 0..3usize {
-            let start = std::time::Instant::now();
-            let t = assoc_coordinate(2, u).expect("coordinate");
-            println!(
-                "assoc_coordinate{u}: steps={} peak_kb={} seconds={}",
-                t.steps(),
-                peak_kb(),
-                start.elapsed().as_secs_f64()
-            );
-        }
-    }
 
-    #[test]
-    fn m_reverse_and_top() {
-        let t = distributes_reverse(2).expect("distributes reverse");
-        report("distributes_reverse", &t);
-        let t = top_blade_squares_to_zero().expect("top blade");
-        report("top_blade_squares_to_zero", &t);
-    }
 
-    /// The 72-monomial top coordinate was previously disabled after the direct
-    /// normalizer exhausted 1,993 MiB. Test it with the checked list partition.
-    #[test]
-    fn m_assoc_top() {
-        let start = std::time::Instant::now();
-        let t = assoc_coordinate(2, 3).expect("the top coordinate");
-        assert!(t.hyps().is_empty());
-        assert!(t.steps() < crate::ring::PROOF_BUDGET);
-        report("assoc_coordinate3", &t);
-        println!("seconds={}", start.elapsed().as_secs_f64());
-    }
 
-    #[test]
-    fn m_blade_mid() {
-        for b in 0..4u32 {
-            let start = std::time::Instant::now();
-            let t = assoc_with_a_blade_in_the_middle(2, b).expect("blade middle");
-            println!(
-                "blade_mid{b}: steps={} peak_kb={} seconds={}",
-                t.steps(),
-                peak_kb(),
-                start.elapsed().as_secs_f64()
-            );
-        }
-    }
 
-    #[test]
-    fn m_blade_left() {
-        for b in 0..4u32 {
-            let start = std::time::Instant::now();
-            let t = assoc_with_a_blade_on_the_left(2, b).expect("blade left");
-            println!(
-                "blade_left{b}: steps={} peak_kb={} seconds={}",
-                t.steps(),
-                peak_kb(),
-                start.elapsed().as_secs_f64()
-            );
-        }
-    }
 
-    #[test]
-    fn m_distributes_coordinate() {
-        for u in 0..4usize {
-            let start = std::time::Instant::now();
-            let t = distributes_coordinate(2, u).expect("coordinate");
-            println!(
-                "distributes_coordinate{u}: steps={} peak_kb={} seconds={}",
-                t.steps(),
-                peak_kb(),
-                start.elapsed().as_secs_f64()
-            );
-        }
-    }
 
     #[test]
     fn m_registered() {
