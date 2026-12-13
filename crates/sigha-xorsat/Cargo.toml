@@ -1,0 +1,29 @@
+[package]
+name = "sigha-xorsat"
+version = "0.1.0"
+# 2021, like `burhan`, and for a reason rather than by accident: the imported
+# source takes references to `static mut` counters (the hit and phase timers),
+# which edition 2024 refuses outright. Rewriting them to atomics would be a
+# change to code whose behaviour this crate promises not to change; the edition
+# is the smaller difference, and the one that can be seen in one line.
+edition = "2021"
+# The compiler this tree is built and tested with. Nothing older has been run,
+# so nothing older is promised: cargo refuses an older one by name instead of
+# failing somewhere inside the build.
+rust-version = "1.100"
+description = "A CDCL SAT solver with native XOR constraints and Gauss-Jordan elimination"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "xorsat"
+path = "src/bin/xorsat.rs"
+
+[features]
+# The original crate carried this feature and `cdcl.rs` gates its per-phase
+# timers on it. Declared here for the same reason it was declared there: a
+# `cfg` the manifest does not name is 23 warnings on every build, and the
+# warning count in `gates/` is a pin.
+prof = []
+
+[dependencies]
