@@ -992,14 +992,6 @@ fn normalise(term: &Expr) -> Result<(Vec<Expr>, Thm), Error> {
     sort_list(&mono_terms(&monomials)?, start)
 }
 
-/// `left = right` when both sides are the same sum.
-///
-/// The order on the integers is written as `<=` between two sums, so a proof
-/// about it has to move summands around; this is the lemma that does it, and it
-/// is the ring normaliser the prover closes a goal with, not a second one.
-pub(crate) fn sum_equal(left: &Expr, right: &Expr) -> Result<Thm, Error> {
-    crate::ring::same_sum(left, right)
-}
 
 
 /// Prove `goal` if a chain of rewrites reaches its right side from its left one.

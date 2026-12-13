@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 41 `mod`, 922 `use`, 976 path expressions written in the code. Glob imports in this tree: **130**, in **87** of the 605 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 45 `mod`, 915 `use`, 956 path expressions written in the code. Glob imports in this tree: **127**, in **85** of the 600 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-75 modules.
+70 modules.
 
 ```mermaid
 graph LR
@@ -270,8 +270,6 @@ graph LR
   crate__finite_sum__tests(["finite_sum::tests"])
   crate__fraction(["fraction"])
   crate__fraction__tests(["fraction::tests"])
-  crate__gauss(["gauss"])
-  crate__gauss__tests(["gauss::tests"])
   crate__grassmann(["grassmann"])
   crate__grassmann__tests(["grassmann::tests"])
   crate__kernel(["kernel"])
@@ -296,9 +294,6 @@ graph LR
   crate__quant__tests(["quant::tests"])
   crate__recorder(["recorder"])
   crate__recorder__tests(["recorder::tests"])
-  crate__ring(["ring"])
-  crate__ring__partition_proof(["ring::partition_proof"])
-  crate__ring__tests(["ring::tests"])
   crate__source(["source"])
   crate__source__tests(["source::tests"])
   crate__tactics(["tactics"])
@@ -1088,8 +1083,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1599 |
-| INFERRED | 340 |
+| EXTRACTED | 1578 |
+| INFERRED | 338 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1119,7 +1114,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::defs` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::eisenstein_nt` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::elaborate` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::gauss` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::grassmann` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kernel` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kraft` | `burhan::crate::prove` | INFERRED |
@@ -1127,7 +1121,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::machine` | `sigha-base::crate::pixels` | INFERRED |
 | `burhan::crate::pi` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::prove` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::ring` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::trig` | `sigha-base::crate` | INFERRED |
 | `harness::crate` | `lawha::crate::term_probe` | INFERRED |
 | `harness::crate` | `lawha::crate::text` | INFERRED |
@@ -1298,6 +1291,8 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-formats::crate::zip` | `sigha-compress::crate::deflate` | INFERRED |
 | `sigha-formats::crate::zip` | `sigha-compress::crate::deflate::enc` | INFERRED |
 | `sigha-fuzz::crate` | `sigha-hash::crate::sha2` | INFERRED |
+| `sigha-fuzz::crate::target` | `sigha-compress::crate::deflate` | INFERRED |
+| `sigha-fuzz::crate::target` | `sigha-compress::crate::deflate::inflate` | INFERRED |
 
 ## Modules with a glob import
 
@@ -1312,7 +1307,7 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate::chain` | 2 |
 | `crate::enc::mp4_write` | 2 |
 | `crate::mac_abi` | 2 |
-| `crate::ring` | 2 |
 | `crate::simd::sad` | 2 |
 | `crate::tiff` | 2 |
+| `crate::artifact` | 1 |
 

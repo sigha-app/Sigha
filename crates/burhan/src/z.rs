@@ -191,62 +191,7 @@ pub fn z_add_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     z_intro(&(a + e), &(b + f), &(c + g), &(d + h), &eq)
 }
 
-/// `ZEq((p + q)*r, p*r + q*r)` at the pairs: the product distributes over a sum.
-///
-/// `z_mul_distrib` states the law for the element-level shape; this is the same
-/// law with the sum on the left and nothing else in it, which is what a chain over
-/// three factors needs when it splits `(p + q)` apart. Degree two in six
-/// coordinates, one `same_sum`.
-pub fn z_mul_add(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
-) -> Result<Thm, Error> {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
-    let (d1, d2) = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
-    let left = p(&d1, c1) + p(&d2, c2);
-    let right = p(&d1, c2) + p(&d2, c1);
-    let first = p(a1, c1) + p(a2, c2);
-    let second = p(b1, c1) + p(b2, c2);
-    let third = p(a1, c2) + p(a2, c1);
-    let fourth = p(b1, c2) + p(b2, c1);
-    let other_left = first + second;
-    let other_right = third + fourth;
-    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
-    z_intro(&left, &right, &other_left, &other_right, &eq)
-}
 
-/// `ZEq((p - q)*r, p*r - q*r)` at the pairs: the product distributes over a
-/// difference.
-///
-/// `z_mul_distrib` is the same law for a sum, and a difference is a sum with the
-/// second integer's sides swapped, so the two coordinates are the same eight
-/// products in a different order: one `same_sum`, degree two, no hypothesis.
-pub fn z_mul_sub(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
-) -> Result<Thm, Error> {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
-    // `(a - b)` is the pair `(a1 + b2, a2 + b1)`.
-    let (d1, d2) = (a1.clone() + b2.clone(), a2.clone() + b1.clone());
-    let left = p(&d1, c1) + p(&d2, c2);
-    let right = p(&d1, c2) + p(&d2, c1);
-    let first = p(a1, c1) + p(a2, c2);
-    let second = p(b1, c2) + p(b2, c1);
-    let third = p(a1, c2) + p(a2, c1);
-    let fourth = p(b1, c1) + p(b2, c2);
-    let other_left = first + second;
-    let other_right = third + fourth;
-    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
-    z_intro(&left, &right, &other_left, &other_right, &eq)
-}
 
 /// `ZEq(a*c + b*d, a*d + b*c, a*c + b*d, a*d + b*c)`: the product of the
 /// integers `(a, b)` and `(c, d)` is the pair `(a*c + b*d, a*d + b*c)`.
@@ -373,112 +318,7 @@ fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Re
     ])
 }
 
-/// `from = to` when the two terms are the same sum in another order.
-///
-/// The prover's normal form reads `+` and `*` over named terms into one canonical
-/// sum of monomials, so two sides that are the same sum land on the same term and
-/// the proof is the two normalising proofs joined at the middle. There is no
-/// search here and no hypothesis: a term that is not the same sum is `Mismatch`.
-fn same_sum(from: &Expr, to: &Expr) -> Result<Thm, Error> {
-    crate::ring::same_sum(from, to)
-}
 
-/// `ZEq(a, b, c, d)` and `ZEq(e, f, g, h)` give
-/// `ZEq(a*e + b*f, a*f + b*e, c*g + d*h, c*h + d*g)`: the product of two integers
-/// does not depend on the representative either one is written in.
-///
-/// This is the lemma the formula needed. `z_mul` names the pair
-/// `(a*e + b*f, a*f + b*e)` and says nothing about whether another pair for the
-/// same integer gives another product; without this, `z_mul` would be a formula
-/// that agrees with multiplication on the pairs someone happened to write down.
-///
-/// The two hypotheses are `a + d = c + b` and `e + h = g + f`. Neither can be used
-/// as it stands, because the goal has products of them, so each is multiplied out
-/// first: `(a+d)*e = (c+b)*e`, `(a+d)*f = (c+b)*f`, `c*(e+h) = c*(g+f)` and
-/// `d*(e+h) = d*(g+f)`, four equations between sums of two products.
-///
-/// `z_intro` wants `(a*e + b*f) + (c*h + d*g) = (c*g + d*h) + (a*f + b*e)`, and
-/// the two sides do not meet on their own: no pair of the goal's eight products
-/// appears in a hypothesis. Adding the one product `d*e` to both sides puts a pair
-/// in reach of each hypothesis, and four rewrites take the left side to the right
-/// one:
-///
-/// ```text
-///   (a*e + b*f) + (c*h + d*g) + d*e
-/// = (c*e + b*e) + (c*h + d*g) + b*f     the first equation at `e`
-/// = (c*e + b*e) + (c*g + c*f) + b*f     the second equation at `c`
-/// = (c*e + b*e) + (c*g + a*f) + d*f     the first equation at `f`, reversed
-/// = (b*e + d*h) + (c*g + a*f) + d*e     the second equation at `d`, reversed
-/// ```
-///
-/// The right side plus `d*e` is the last line, so `add_cancel_at` drops `d*e` from
-/// both sides. Each line is written as `(pair) + rest`, which is the shape
-/// `add_congr` lifts a two-term equation through, and the four moves between one
-/// line and the next are `same_sum`: a rearrangement with no hypothesis and no
-/// search. The theorem carries the two integer equalities and nothing else.
-pub fn z_mul_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
-    let (a, b, c, d) = parts(t1)?;
-    let (e, f, g, h) = parts(t2)?;
-    let first = z_elim(t1)?; // a + d = c + b
-    let second = z_elim(t2)?; // e + h = g + f
-
-    let by_e = scaled_right(&first, &e, &a, &d, &c, &b)?; // a*e + d*e = c*e + b*e
-    let by_f = scaled_right(&first, &f, &a, &d, &c, &b)?; // a*f + d*f = c*f + b*f
-    let by_c = scaled_left(&second, &c, &e, &h, &g, &f)?; // c*e + c*h = c*g + c*f
-    let by_d = scaled_left(&second, &d, &e, &h, &g, &f)?; // d*e + d*h = d*g + d*f
-
-    let (ae, bf, ch, dg) = (
-        a.clone() * e.clone(),
-        b.clone() * f.clone(),
-        c.clone() * h.clone(),
-        d.clone() * g.clone(),
-    );
-    let (ce, be, cf, af, df, dh) = (
-        c.clone() * e.clone(),
-        b.clone() * e.clone(),
-        c.clone() * f.clone(),
-        a.clone() * f.clone(),
-        d.clone() * f.clone(),
-        d.clone() * h.clone(),
-    );
-    let (cg, de) = (c.clone() * g.clone(), d.clone() * e.clone());
-
-    let left = (ae.clone() + bf.clone()) + (ch.clone() + dg.clone());
-    let right = (cg.clone() + dh.clone()) + (af.clone() + be.clone());
-
-    // The five lines, each `(pair) + rest`, and the four moves between them.
-    let line_1 = (ae.clone() + de.clone()) + (bf.clone() + (ch.clone() + dg.clone()));
-    let line_2 = (ce.clone() + be.clone()) + (bf.clone() + (ch.clone() + dg.clone()));
-    let line_3 = (ce.clone() + ch.clone()) + (be.clone() + (bf.clone() + dg.clone()));
-    let line_4 = (cg.clone() + cf.clone()) + (be.clone() + (bf.clone() + dg.clone()));
-    let line_5 = (cf.clone() + bf.clone()) + (be.clone() + (cg.clone() + dg.clone()));
-    let line_6 = (af.clone() + df.clone()) + (be.clone() + (cg.clone() + dg.clone()));
-    let line_7 = (dg.clone() + df.clone()) + (be.clone() + (cg.clone() + af.clone()));
-    let line_8 = (de.clone() + dh.clone()) + (be.clone() + (cg.clone() + af.clone()));
-
-    let steps = [
-        same_sum(&(left.clone() + de.clone()), &line_1)?, // the sum plus the carrier
-        add_congr(&by_e, &refl(&(bf.clone() + (ch.clone() + dg.clone())))?)?,
-        same_sum(&line_2, &line_3)?,
-        add_congr(&by_c, &refl(&(be.clone() + (bf.clone() + dg.clone())))?)?,
-        same_sum(&line_4, &line_5)?,
-        add_congr(&sym(&by_f)?, &refl(&(be.clone() + (cg.clone() + dg.clone())))?)?,
-        same_sum(&line_6, &line_7)?,
-        add_congr(&sym(&by_d)?, &refl(&(be.clone() + (cg.clone() + af.clone())))?)?,
-        same_sum(&line_8, &(right.clone() + de.clone()))?,
-    ];
-    let with_carrier = peano::chain(&steps)?; // left + d*e = right + d*e
-
-    let cancel = peano::add_cancel_at(&left, &right, &de)?;
-    let eq = imp_elim(&cancel, &with_carrier)?;
-    z_intro(
-        &(a.clone() * e.clone() + b.clone() * f.clone()),
-        &(a.clone() * f.clone() + b.clone() * e.clone()),
-        &(c.clone() * g.clone() + d.clone() * h.clone()),
-        &(c.clone() * h.clone() + d.clone() * g.clone()),
-        &eq,
-    )
-}
 
 /// `ZEq(a, b, c, d)` and `ZEq(c, d, e, f)` give `ZEq(a, b, e, f)`: the
 /// composition of two integer equalities.
@@ -522,90 +362,8 @@ pub fn z_trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     z_intro(&a, &b, &e, &f, &eq)
 }
 
-/// `ZEq(a*c + b*d, a*d + b*c, c*a + d*b, c*b + d*a)`: the product of two integers
-/// does not depend on the order they are written in.
-///
-/// `(a, b) * (c, d)` has the coordinates `a*c + b*d` and `a*d + b*c`, and
-/// `(c, d) * (a, b)` has `c*a + d*b` and `c*b + d*a`. The two are the same integer
-/// because the four products are the same four products: `z_intro` asks for
-/// `(a*c + b*d) + (c*b + d*a) = (c*a + d*b) + (a*d + b*c)`, and each side is a
-/// permutation of `{a*c, b*d, b*c, a*d}` with the factors of every product
-/// swapped. `same_sum` reads both sides into the prover's normal form, which sorts
-/// a product's factors and a sum's monomials, so the two sides land on the same
-/// term and no hypothesis is needed.
-pub fn z_mul_comm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let left = (a.clone() * c.clone()) + (b.clone() * d.clone());
-    let right = (a.clone() * d.clone()) + (b.clone() * c.clone());
-    let other_left = (c.clone() * a.clone()) + (d.clone() * b.clone());
-    let other_right = (c.clone() * b.clone()) + (d.clone() * a.clone());
-    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
-    z_intro(&left, &right, &other_left, &other_right, &eq)
-}
 
-/// `ZEq(a*(c+e) + b*(d+f), a*(d+f) + b*(c+e), (a*c + b*d) + (a*e + b*f),
-/// (a*d + b*c) + (a*f + b*e))`: the product distributes over the sum of two
-/// integers.
-///
-/// The sum `(c, d) + (e, f)` is the pair `(c+e, d+f)`, so the product with
-/// `(a, b)` has the coordinates `a*(c+e) + b*(d+f)` and `a*(d+f) + b*(c+e)`; the
-/// two products added the other way round have `(a*c + b*d) + (a*e + b*f)` and
-/// `(a*d + b*c) + (a*f + b*e)`. Distributing the four products is the whole
-/// difference, and `same_sum` does it: the prover's normal form multiplies a sum
-/// out, so both sides of `z_intro`'s equation land on the same sum of eight
-/// monomials.
-pub fn z_mul_distrib(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    e: &Expr,
-    f: &Expr,
-) -> Result<Thm, Error> {
-    let (ce, df) = (c.clone() + e.clone(), d.clone() + f.clone());
-    let left = (a.clone() * ce.clone()) + (b.clone() * df.clone());
-    let right = (a.clone() * df.clone()) + (b.clone() * ce.clone());
-    let first = (a.clone() * c.clone()) + (b.clone() * d.clone());
-    let second = (a.clone() * e.clone()) + (b.clone() * f.clone());
-    let third = (a.clone() * d.clone()) + (b.clone() * c.clone());
-    let fourth = (a.clone() * f.clone()) + (b.clone() * e.clone());
-    let other_left = first + second;
-    let other_right = third + fourth;
-    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
-    z_intro(&left, &right, &other_left, &other_right, &eq)
-}
 
-/// `ZEq(a*(c*e + d*f) + b*(c*f + d*e), a*(c*f + d*e) + b*(c*e + d*f),
-/// (a*c + b*d)*e + (a*d + b*c)*f, (a*c + b*d)*f + (a*d + b*c)*e)`: the product of
-/// three integers does not depend on how it is bracketed.
-///
-/// The product of `(c, d)` and `(e, f)` is the pair `(c*e + d*f, c*f + d*e)`, and
-/// the product with `(a, b)` on its left is the left side's two coordinates; the
-/// other bracketing multiplies the first pair first and then `(e, f)`, which is
-/// the right side's. Both are the same four products of the three pairs, so the
-/// normal form lands both sides of `z_intro`'s equation on one sum of eight
-/// monomials. No hypothesis, no induction, and no new rule: the ring's laws are
-/// now `z_mul_comm`, `z_mul_assoc`, `z_mul_distrib` and the two constants.
-pub fn z_mul_assoc(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    e: &Expr,
-    f: &Expr,
-) -> Result<Thm, Error> {
-    let (ce, df) = (c.clone() * e.clone(), d.clone() * f.clone());
-    let (cf, de) = (c.clone() * f.clone(), d.clone() * e.clone());
-    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
-    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
-    let (right_first, right_second) = (ce + df, cf + de);
-    let (left_first, left_second) = (ac + bd, ad + bc);
-    let p1 = (a.clone() * right_first.clone()) + (b.clone() * right_second.clone());
-    let p2 = (a.clone() * right_second) + (b.clone() * right_first);
-    let q1 = (left_first.clone() * e.clone()) + (left_second.clone() * f.clone());
-    let q2 = (left_first * f.clone()) + (left_second * e.clone());
-    let eq = same_sum(&(p1.clone() + q2.clone()), &(q1.clone() + p2.clone()))?;
-    z_intro(&p1, &p2, &q1, &q2, &eq)
-}
 
 /// `ZEq(a + b, b + a, 0, 0)`: a pair plus the pair with its sides swapped is the
 /// integer zero.
@@ -626,22 +384,6 @@ pub fn z_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     z_intro(&sum, &swapped, &zero, &zero, &eq)
 }
 
-/// `ZEq(b*c + a*d, b*d + a*c, a*d + b*c, a*c + b*d)`: the product of the negation
-/// of an integer with another is the negation of the product.
-///
-/// `(b, a)` is `-(a, b)`, so its product with `(c, d)` is
-/// `(b*c + a*d, b*d + a*c)`; the negation of `(a, b) * (c, d)` is the product's own
-/// two coordinates swapped, `(a*d + b*c, a*c + b*d)`. The two are the same integer
-/// because each side of `z_intro`'s equation is a permutation of the same four
-/// products, so `same_sum` closes it with no hypothesis.
-pub fn z_mul_neg_left(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let left = (b.clone() * c.clone()) + (a.clone() * d.clone());
-    let right = (b.clone() * d.clone()) + (a.clone() * c.clone());
-    let other_left = (a.clone() * d.clone()) + (b.clone() * c.clone());
-    let other_right = (a.clone() * c.clone()) + (b.clone() * d.clone());
-    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
-    z_intro(&left, &right, &other_left, &other_right, &eq)
-}
 
 /// The four coordinates of `(a + b*w) * ((a - b) + (-b)*w)`, as pairs of naturals.
 ///
@@ -711,142 +453,10 @@ pub(crate) fn norm_coordinates(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> (E
     (first, second)
 }
 
-/// `ZEq(real_first, real_second, norm_first, norm_second)`: the real part of
-/// `(a + b*w) * ((a - b) + (-b)*w)` is the norm `a*a + b*b - a*b`.
-///
-/// The product is written at the coordinates `conjugate_coordinates` gives it and
-/// the norm at the coordinates `norm_coordinates` gives it, and the two are the same
-/// six products in a different order: the normal form lands both sides of
-/// `z_intro`'s equation on one sum and the theorem carries nothing.
-pub fn eisenstein_norm_real(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Result<Thm, Error> {
-    let (real_first, real_second, _, _) = conjugate_coordinates(a1, a2, b1, b2);
-    let (norm_first, norm_second) = norm_coordinates(a1, a2, b1, b2);
-    let eq = same_sum(
-        &(real_first.clone() + norm_second.clone()),
-        &(norm_first.clone() + real_second.clone()),
-    )?;
-    z_intro(&real_first, &real_second, &norm_first, &norm_second, &eq)
-}
 
-/// `ZEq(imag_first, imag_second, 0, 0)`: the `w` part of
-/// `(a + b*w) * ((a - b) + (-b)*w)` is zero.
-///
-/// This is the reason the norm is a natural number and not a signed one: the product
-/// with the conjugate lands on the real axis, so `a*a - a*b + b*b` is what the
-/// product is and not one of two values. `z_intro` asks for
-/// `imag_first + 0 = 0 + imag_second`, the two sides are the same eight products in
-/// a different order, and `same_sum` closes it.
-pub fn eisenstein_norm_imag(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Result<Thm, Error> {
-    let (_, _, imag_first, imag_second) = conjugate_coordinates(a1, a2, b1, b2);
-    let zero = Expr::lit(0);
-    let eq = peano::chain(&[
-        peano::add_zero_at(&imag_first)?,      // imag_first + 0 = imag_first
-        same_sum(&imag_first, &imag_second)?,  //              = imag_second
-        sym(&zero_add_ax(&imag_second)?)?,     //              = 0 + imag_second
-    ])?;
-    z_intro(&imag_first, &imag_second, &zero, &zero, &eq)
-}
 
-/// `ZEq(norm_first, norm_second, 1, 0)  |-  ZEq(real_first, real_second, 1, 0)`:
-/// when the norm is the integer `1`, the product with the conjugate is the integer
-/// `1`.
-///
-/// The hypothesis says the norm is one, `eisenstein_norm_real` says the real part of
-/// the product is the norm, and `z_trans` composes them. With
-/// `eisenstein_norm_imag`, which needs no hypothesis, the product with the conjugate
-/// is `1 + 0*w`: that is the inverse, and the conjugate is the witness. Nothing here
-/// assumes the norm is nonnegative: the statement is about the integer the norm is,
-/// and a norm that could be `-1` would satisfy it just as well.
-pub fn eisenstein_unit(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Result<Thm, Error> {
-    let (real_first, real_second, _, _) = conjugate_coordinates(a1, a2, b1, b2);
-    let (norm_first, norm_second) = norm_coordinates(a1, a2, b1, b2);
-    let one = Expr::lit(1);
-    let zero = Expr::lit(0);
-    let hyp = Prop::ZEq(norm_first.clone(), norm_second.clone(), one.clone(), zero.clone());
-    let h = assume(hyp.clone())?;
-    let product = eisenstein_norm_real(a1, a2, b1, b2)?; // the real part is the norm
-    let composed = z_trans(&product, &h)?; // the real part is one
-    let _ = (&real_first, &real_second);
-    imp_intro(&hyp, &composed)
-}
 
-/// `N(a + b*w) = 1  |-  (the real part is 1) and (the w part is 0)`: the product
-/// with the conjugate is the integer `1` in both coordinates.
-///
-/// This is the unit theorem stated as a unit: the witness is the conjugate, and what
-/// is proved is that the product is one. The real coordinate comes from
-/// `eisenstein_unit`, which carries the norm's being one as its hypothesis, and the
-/// `w` coordinate from `eisenstein_norm_imag`, which needs nothing; the two are
-/// joined with `and_intro` under the same hypothesis, so the theorem's statement is
-/// one implication and not two.
-pub fn eisenstein_conjugate_is_one(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-) -> Result<Thm, Error> {
-    let (real_first, real_second, imag_first, imag_second) = conjugate_coordinates(a1, a2, b1, b2);
-    let (norm_first, norm_second) = norm_coordinates(a1, a2, b1, b2);
-    let (one, zero) = (Expr::lit(1), Expr::lit(0));
-    let hyp = Prop::ZEq(norm_first, norm_second, one.clone(), zero.clone());
-    let h = assume(hyp.clone())?;
-    let real = eisenstein_unit(a1, a2, b1, b2)?; // N = 1 -> the real part is 1
-    let real_at = imp_elim(&real, &h)?; // the real part is 1
-    let imag = eisenstein_norm_imag(a1, a2, b1, b2)?; // the w part is 0
-    let _ = (&real_first, &real_second, &imag_first, &imag_second);
-    let both = and_intro(&real_at, &imag)?;
-    imp_intro(&hyp, &both)
-}
 
-/// The `w` coefficient of `(a + b*w) * (c + d*w)`, written two ways: with the
-/// three products `a*d`, `b*c`, `b*d`, and with `a*c`, `b*d` and `(a+b)*(c+d)`.
-///
-/// The coefficient is `a*d + b*c - b*d`. The other form is
-/// `(a+b)*(c+d) - a*c - b*d`, which is the same integer because
-/// `(a+b)*(c+d) = a*c + a*d + b*c + b*d`: Karatsuba's trade, one product of sums
-/// for two products of the original coefficients. Both sides are pairs of naturals
-/// built from `z_mul`'s formula, and `same_sum` closes the rearrangement of the
-/// eight products that each side expands to.
-pub fn karatsuba_omega(
-    a: (&Expr, &Expr),
-    b: (&Expr, &Expr),
-    c: (&Expr, &Expr),
-    d: (&Expr, &Expr),
-) -> Result<Thm, Error> {
-    let (a1, a2) = a;
-    let (b1, b2) = b;
-    let (c1, c2) = c;
-    let (d1, d2) = d;
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
-    // The pairs `a*c`, `a*d`, `b*c`, `b*d`, and the pair of the sums.
-    let (ac1, ac2) = (p(a1, c1) + p(a2, c2), p(a1, c2) + p(a2, c1));
-    let (ad1, ad2) = (p(a1, d1) + p(a2, d2), p(a1, d2) + p(a2, d1));
-    let (bc1, bc2) = (p(b1, c1) + p(b2, c2), p(b1, c2) + p(b2, c1));
-    let (bd1, bd2) = (p(b1, d1) + p(b2, d2), p(b1, d2) + p(b2, d1));
-    let (s1, s2) = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
-    let (t1, t2) = (c1.clone() + d1.clone(), c2.clone() + d2.clone());
-    let (st1, st2) = (p(&s1, &t1) + p(&s2, &t2), p(&s1, &t2) + p(&s2, &t1));
-    // a*d + b*c - b*d, with the subtraction taken as a sum with the sides swapped.
-    let direct_first = ad1.clone() + bc1.clone() + bd2.clone();
-    let direct_second = ad2.clone() + bc2.clone() + bd1.clone();
-    // (a+b)*(c+d) - a*c - b*d - b*d, the same way: the coefficient is
-    // `ad + bc - bd`, and `ad + bc` is `(a+b)*(c+d) - ac - bd`, so the `bd` that
-    // the direct form subtracts once is subtracted twice here. The second `bd` is
-    // an addition and not a fourth product.
-    let karatsuba_first = st1 + ac2.clone() + bd2.clone() + bd2;
-    let karatsuba_second = st2 + ac1.clone() + bd1.clone() + bd1;
-    let eq = same_sum(
-        &(direct_first.clone() + karatsuba_second.clone()),
-        &(karatsuba_first.clone() + direct_second.clone()),
-    )?;
-    z_intro(
-        &direct_first,
-        &direct_second,
-        &karatsuba_first,
-        &karatsuba_second,
-        &eq,
-    )
-}
 
 /// The theorems about integers, in the order a reader wants them.
 ///
@@ -1004,37 +614,7 @@ cell! {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_product_distributes_over_a_sum_of_integers() {
-        let t = z_mul_add(
-            &Expr::var("a1"),
-            &Expr::var("a2"),
-            &Expr::var("b1"),
-            &Expr::var("b2"),
-            &Expr::var("c1"),
-            &Expr::var("c2"),
-        )
-        .expect("the sum law builds");
-        assert!(t.hyps().is_empty(), "the sum law carries no hypothesis");
-        println!("z_mul_add {}", crate::peano::show(t.concl()));
-        println!("z_mul_add kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn a_product_distributes_over_a_difference() {
-        let t = z_mul_sub(
-            &Expr::var("a1"),
-            &Expr::var("a2"),
-            &Expr::var("b1"),
-            &Expr::var("b2"),
-            &Expr::var("c1"),
-            &Expr::var("c2"),
-        )
-        .expect("the difference law builds");
-        assert!(t.hyps().is_empty(), "the difference law carries no hypothesis");
-        println!("z_mul_sub {}", crate::peano::show(t.concl()));
-        println!("z_mul_sub kernel_steps={}", t.steps());
-    }
 
 
     use super::*;
@@ -1065,95 +645,11 @@ mod tests {
         println!("z_mul_neg kernel_steps={}", neg.steps());
     }
 
-    #[test]
-    fn the_product_does_not_depend_on_the_representative() {
-        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
-        let (e, f, g, h) = (Expr::var("ze"), Expr::var("zf"), Expr::var("zg"), Expr::var("zh"));
-        let first = assume(Prop::ZEq(a, b, c, d)).expect("the first equality is assumed");
-        let second = assume(Prop::ZEq(e, f, g, h)).expect("the second equality is assumed");
-        let product = z_mul_congr(&first, &second).expect("the product respects the representatives");
-        assert_eq!(product.hyps().len(), 2, "the two integer equalities are the whole hypothesis");
-        println!("z_mul_congr {}", crate::peano::show(product.concl()));
-        println!("z_mul_congr kernel_steps={}", product.steps());
-    }
 
-    #[test]
-    fn the_product_is_the_same_in_either_order_and_distributes() {
-        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
-        let (e, f) = (Expr::var("ze"), Expr::var("zf"));
-        let commuted = z_mul_comm(&a, &b, &c, &d).expect("the product commutes");
-        let distributed = z_mul_distrib(&a, &b, &c, &d, &e, &f).expect("the product distributes");
-        assert!(commuted.hyps().is_empty(), "commutativity carries no hypothesis");
-        assert!(distributed.hyps().is_empty(), "distribution carries no hypothesis");
-        println!("z_mul_comm {}", crate::peano::show(commuted.concl()));
-        println!("z_mul_comm kernel_steps={}", commuted.steps());
-        println!("z_mul_distrib {}", crate::peano::show(distributed.concl()));
-        println!("z_mul_distrib kernel_steps={}", distributed.steps());
-    }
 
-    #[test]
-    fn the_product_does_not_depend_on_the_bracketing() {
-        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
-        let (e, f) = (Expr::var("ze"), Expr::var("zf"));
-        let product = z_mul_assoc(&a, &b, &c, &d, &e, &f).expect("the product associates");
-        assert!(product.hyps().is_empty(), "associativity carries no hypothesis");
-        println!("z_mul_assoc {}", crate::peano::show(product.concl()));
-        println!("z_mul_assoc kernel_steps={}", product.steps());
-    }
 
-    #[test]
-    fn a_pair_and_its_swap_add_to_zero_and_the_product_respects_the_sign() {
-        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
-        let neg = z_neg(&a, &b).expect("the negation builds");
-        let scaled = z_mul_neg_left(&a, &b, &c, &d).expect("the product respects the sign");
-        assert!(neg.hyps().is_empty(), "the negation carries no hypothesis");
-        assert!(scaled.hyps().is_empty(), "the sign carries no hypothesis");
-        println!("z_neg {}", crate::peano::show(neg.concl()));
-        println!("z_neg kernel_steps={}", neg.steps());
-        println!("z_mul_neg_left {}", crate::peano::show(scaled.concl()));
-        println!("z_mul_neg_left kernel_steps={}", scaled.steps());
-    }
 
-    #[test]
-    fn karatsuba_is_the_same_coefficient() {
-        let v = |n: &str| Expr::var(n);
-        let names = ["ka1", "ka2", "kb1", "kb2", "kc1", "kc2", "kd1", "kd2"];
-        let (a1, a2, b1, b2, c1, c2, d1, d2) = (
-            v(names[0]), v(names[1]), v(names[2]), v(names[3]),
-            v(names[4]), v(names[5]), v(names[6]), v(names[7]),
-        );
-        let t = karatsuba_omega((&a1, &a2), (&b1, &b2), (&c1, &c2), (&d1, &d2))
-            .expect("the trade is an identity");
-        assert!(t.hyps().is_empty(), "no hypothesis");
-        println!("karatsuba kernel_steps={}", t.steps());
-        println!("karatsuba {}", crate::peano::show(t.concl()));
-        // The coefficient identity is a polynomial identity, so it is the ring
-        // normaliser that proves it: 15,257 kernel applications, against 23,449
-        // for the prover's search before `ring::ring_nf` existed. The number is
-        // held here so a change that moves it is a failure.
-        assert_eq!(t.steps(), 15_257, "karatsuba costs what the report says");
-    }
 
-    #[test]
-    fn the_product_with_the_conjugate_is_the_norm_on_the_real_axis() {
-        let (a1, a2) = (Expr::var("za1"), Expr::var("za2"));
-        let (b1, b2) = (Expr::var("zb1"), Expr::var("zb2"));
-        let real = eisenstein_norm_real(&a1, &a2, &b1, &b2).expect("the real part is the norm");
-        let imag = eisenstein_norm_imag(&a1, &a2, &b1, &b2).expect("the imaginary part is zero");
-        assert!(real.hyps().is_empty(), "the real part carries no hypothesis");
-        assert!(imag.hyps().is_empty(), "the imaginary part carries no hypothesis");
-        println!("eisenstein_norm_real kernel_steps={}", real.steps());
-        println!("eisenstein_norm_imag kernel_steps={}", imag.steps());
-        println!("imag {}", crate::peano::show(imag.concl()));
-        let unit = eisenstein_unit(&a1, &a2, &b1, &b2).expect("the unit statement builds");
-        assert!(unit.hyps().is_empty(), "the norm being one is discharged into the statement");
-        println!("eisenstein_unit {}", crate::peano::show(unit.concl()));
-        println!("eisenstein_unit kernel_steps={}", unit.steps());
-        let one = eisenstein_conjugate_is_one(&a1, &a2, &b1, &b2).expect("the unit builds");
-        assert!(one.hyps().is_empty(), "the norm being one is discharged into the statement");
-        println!("eisenstein_conjugate_is_one {}", crate::peano::show(one.concl()));
-        println!("eisenstein_conjugate_is_one kernel_steps={}", one.steps());
-    }
 
     fn peak_kb() -> u128 {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
@@ -1169,111 +665,9 @@ mod tests {
         0
     }
 
-    /// The architecture question, measured once: a product congruence built from
-    /// the level below, against the same statement reached by normal forms.
-    #[test]
-    fn a_degree_two_product_congruence_costs_what_its_parts_cost() {
-        use crate::kernel::{assume, Expr, Prop};
-        fn pair(tag: &str) -> (Expr, Expr, Expr, Expr) {
-            (
-                Expr::Sym(format!("{tag}1"), Vec::new()),
-                Expr::Sym(format!("{tag}2"), Vec::new()),
-                Expr::Sym(format!("{tag}3"), Vec::new()),
-                Expr::Sym(format!("{tag}4"), Vec::new()),
-            )
-        }
-        fn assumed(tag: &str) -> Thm {
-            let (a, b, c, d) = pair(tag);
-            assume(Prop::ZEq(a, b, c, d)).expect("an integer, assumed")
-        }
-        let started = std::time::Instant::now();
-        // One product at the level below.
-        let one = z_mul_congr(&assumed("a"), &assumed("b")).expect("a product of two integers");
-        println!(
-            "LAYERED degree-1: steps={} peak_kb={}",
-            one.steps(),
-            peak_kb()
-        );
-        // The same congruence twice, and the sum of the two products: a degree-two
-        // element, proved from the degree-one pieces and nothing else.
-        let left = z_mul_congr(&assumed("a"), &assumed("b")).expect("a product");
-        let right = z_mul_congr(&assumed("c"), &assumed("d")).expect("a product");
-        let two = z_add_congr(&left, &right).expect("a sum of two products");
-        println!(
-            "LAYERED degree-2: steps={} peak_kb={} seconds={:.3}",
-            two.steps(),
-            peak_kb(),
-            started.elapsed().as_secs_f64()
-        );
-    }
-
-    /// What a normal form costs as the degree rises, on the same shape: the cost
-    /// the layering discipline exists to avoid.
-    #[test]
-    fn a_normal_form_costs_more_with_every_degree() {
-        let started = std::time::Instant::now();
-        for degree in 1..=3u32 {
-            let mut left = Expr::Lit(0);
-            let mut right = Expr::Lit(0);
-            for i in 0..degree {
-                let a = Expr::Sym(format!("x{i}"), Vec::new());
-                let b = Expr::Sym(format!("y{i}"), Vec::new());
-                left = left + (a.clone() * b.clone());
-                right = right + (b * a);
-            }
-            let t = same_sum(&left, &right).expect("the same sum");
-            println!(
-                "NORMAL-FORM degree-{degree}: steps={} peak_kb={} seconds={:.3}",
-                t.steps(),
-                peak_kb(),
-                started.elapsed().as_secs_f64()
-            );
-        }
-    }
 
 
-    /// Where the normal-form cost actually comes from: the same congruence with the
-    /// same shape, once with variables for coordinates and once with products for
-    /// coordinates. If the growth is in the monomial count it will not move; if it
-    /// is in the nesting of products it will jump by the factor the discipline
-    /// quotes.
-    #[test]
-    fn a_product_congruence_costs_more_when_its_coordinates_are_products() {
-        use crate::kernel::{assume, Expr, Prop};
-        fn v(tag: &str) -> Expr {
-            Expr::Sym(tag.to_string(), Vec::new())
-        }
-        fn assumed(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Thm {
-            assume(Prop::ZEq(a.clone(), b.clone(), c.clone(), d.clone())).expect("an integer")
-        }
-        // Degree one: the coordinates are variables.
-        let started = std::time::Instant::now();
-        let flat = z_mul_congr(
-            &assumed(&v("a"), &v("b"), &v("c"), &v("d")),
-            &assumed(&v("e"), &v("f"), &v("g"), &v("h")),
-        )
-        .expect("a product of two integers");
-        println!(
-            "MUL-CONGR variables: steps={} peak_kb={} seconds={:.3}",
-            flat.steps(),
-            peak_kb(),
-            started.elapsed().as_secs_f64()
-        );
-        // Degree two: the coordinates are themselves products, which is what the
-        // level below hands up.
-        let started = std::time::Instant::now();
-        let nested = z_mul_congr(
-            &assumed(&(v("a") * v("p")), &(v("b") * v("q")), &(v("c") * v("r")), &(v("d") * v("s"))),
-            &assumed(&(v("e") * v("t")), &(v("f") * v("u")), &(v("g") * v("v")), &(v("h") * v("w"))),
-        )
-        .expect("a product of two integers whose coordinates are products");
-        println!(
-            "MUL-CONGR products: steps={} peak_kb={} seconds={:.3}",
-            nested.steps(),
-            peak_kb(),
-            started.elapsed().as_secs_f64()
-        );
-    }
+
 
 }
 
