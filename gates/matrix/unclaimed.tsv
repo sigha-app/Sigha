@@ -209,3 +209,8 @@ top_coefficient_is_the_determinant	pending	grassmann.rs
 assoc_coordinate	pending	grassmann.rs
 # pending: one coordinate of the distributivity law; it is the size of a single link in a per-coordinate construction and not a claim of its own
 distributes_coordinate	pending	grassmann.rs
+prove_sum_partition	structural	finite_sum.rs
+split_sum	instance	finite_sum.rs
+same_sum_by_partitions	structural	ring.rs
+add_terminal_zero	structural	ring.rs
+partitioned_sum_at	structural	ring.rs

@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 38 `mod`, 909 `use`, 951 path expressions written in the code. Glob imports in this tree: **123**, in **82** of the 594 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 39 `mod`, 914 `use`, 954 path expressions written in the code. Glob imports in this tree: **125**, in **83** of the 597 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-65 modules.
+68 modules.
 
 ```mermaid
 graph LR
@@ -263,6 +263,8 @@ graph LR
   crate__elaborate__tests(["elaborate::tests"])
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
+  crate__finite_sum(["finite_sum"])
+  crate__finite_sum__tests(["finite_sum::tests"])
   crate__fraction(["fraction"])
   crate__fraction__tests(["fraction::tests"])
   crate__grassmann(["grassmann"])
@@ -290,6 +292,7 @@ graph LR
   crate__recorder(["recorder"])
   crate__recorder__tests(["recorder::tests"])
   crate__ring(["ring"])
+  crate__ring__partition_proof(["ring::partition_proof"])
   crate__ring__tests(["ring::tests"])
   crate__source(["source"])
   crate__source__tests(["source::tests"])
@@ -1077,7 +1080,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1561 |
+| EXTRACTED | 1570 |
 | INFERRED | 337 |
 | AMBIGUOUS | 0 |
 
@@ -1301,7 +1304,7 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate::chain` | 2 |
 | `crate::enc::mp4_write` | 2 |
 | `crate::mac_abi` | 2 |
+| `crate::ring` | 2 |
 | `crate::simd::sad` | 2 |
 | `crate::tiff` | 2 |
-| `crate::artifact` | 1 |
 
