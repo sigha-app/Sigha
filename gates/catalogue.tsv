@@ -28,3 +28,8 @@ trig	4	100344	0	e73fc6feef96ec27
 z	5	830	5	c86c723e6341d1ac
 zorder	6	3978	0	4b023eb69f14f030
 all	132	2744561	25	ab8468f52c9aaee8
+#
+# trace-incomplete: 2 theorem(s) whose recorded derivation the recorder cannot emit, so
+# their step count is a count of the part that was recorded. The number may only go down.
+#   divmod/mul_one
+#   order/le_antisym_of

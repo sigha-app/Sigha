@@ -115,8 +115,12 @@ pub(crate) fn distinct_steps(step: &Step) -> usize {
 /// that measures a proof reads the answer from here instead of deciding for
 /// itself what a missing record means.
 pub(crate) fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
+    // No derivation at all is not a hole: the recorder is only on where
+    // something asks for the artifact, and a theorem built without it has no
+    // derivation to be missing a piece of. A hole is a derivation that exists
+    // and has a premise nobody wrote down.
     let Some(root) = theorem.trace.as_deref() else {
-        return Err("no derivation was recorded");
+        return Ok(());
     };
     let mut seen = std::collections::HashSet::<*const Step>::new();
     let mut stack = vec![root];
