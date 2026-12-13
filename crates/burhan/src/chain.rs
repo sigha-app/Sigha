@@ -279,6 +279,7 @@ fn walk_nodes(e: &Expr, f: &mut dyn FnMut(&Expr)) {
         Expr::Var(_) | Expr::Lit(_) => {}
         Expr::Succ(a) => { walk_nodes(a, f); f(e) }
         Expr::App(_, args) | Expr::Sym(_, args) => { for a in args { walk_nodes(a, f) } f(e) }
+        Expr::Apply(head, args) => { walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
         Expr::Add(a, c) | Expr::Mul(a, c) => { walk_nodes(a, f); walk_nodes(c, f); f(e) }
     }
 }

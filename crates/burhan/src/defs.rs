@@ -162,6 +162,10 @@ impl Defs {
             Expr::Succ(a) => Ok(Expr::Succ(Box::new(self.expand(a)?))),
             Expr::Add(a, c) => Ok(Expr::Add(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
             Expr::Mul(a, c) => Ok(Expr::Mul(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
+            Expr::Apply(f, args) => Ok(Expr::Apply(
+                Box::new(self.expand(f)?),
+                args.iter().map(|a| self.expand(a)).collect::<Result<Vec<Expr>, String>>()?,
+            )),
             Expr::Sym(f, args) => Ok(Expr::Sym(
                 f.clone(),
                 args.iter()
@@ -203,6 +207,11 @@ impl Defs {
     /// `expand` on a proposition, including under a binder.
     pub fn expand_prop(&self, p: &Prop) -> Result<Prop, String> {
         Ok(match p {
+            Prop::AllOf(d, xs, body) => Prop::AllOf(
+                d.clone(),
+                xs.clone(),
+                Box::new(self.expand_prop(body)?),
+            ),
             Prop::Eq(a, c) => Prop::Eq(self.expand(a)?, self.expand(c)?),
             Prop::Le(a, c, k) => Prop::Le(self.expand(a)?, self.expand(c)?, self.expand(k)?),
             Prop::DivMod(a, k, q, r, w) => Prop::DivMod(
@@ -286,6 +295,9 @@ fn free_outside(e: &Expr, params: &[String]) -> Option<String> {
         Expr::Succ(a) => free_outside(a, params),
         Expr::Add(a, c) | Expr::Mul(a, c) => free_outside(a, params).or_else(|| free_outside(c, params)),
         Expr::App(_, args) | Expr::Sym(_, args) => args.iter().find_map(|a| free_outside(a, params)),
+        Expr::Apply(f, args) => {
+            free_outside(f, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
+        }
     }
 }
 
@@ -299,6 +311,12 @@ fn called(e: &Expr) -> Vec<String> {
             Expr::Add(a, c) | Expr::Mul(a, c) => {
                 go(a, out);
                 go(c, out);
+            }
+            Expr::Apply(f, args) => {
+                go(f, out);
+                for a in args {
+                    go(a, out);
+                }
             }
             Expr::App(f, args) | Expr::Sym(f, args) => {
                 out.push(f.clone());
