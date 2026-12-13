@@ -1180,7 +1180,11 @@ fn baseline(root: &Path) -> Baseline {
             }
         },
     };
-    let short = git(root, &["rev-parse", "--short=8", &rev]).unwrap_or_else(|| rev.clone());
+    // Eight characters cut from the full sha, the same rule as tools/commit-short.sh
+    // and build.rs: `--short=8` is "at least eight" and git lengthens it silently.
+    let short = git(root, &["rev-parse", &rev])
+        .map(|full| full.chars().take(8).collect::<String>())
+        .unwrap_or_else(|| rev.clone());
     let listing = match git(root, &["ls-tree", "-r", "--name-only", &rev, CELL_TREE]) {
         Some(l) => l,
         None => {

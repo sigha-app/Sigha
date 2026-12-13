@@ -96,7 +96,7 @@ jobs:
           # unique in *this* clone - a shallow macOS checkout answered seven where
           # the linux job answered eight - and `--short=8` only asks for at least
           # eight, so git lengthens it silently on a collision.
-          short="$(git rev-parse HEAD | cut -c1-8)"
+          short="$(tools/commit-short.sh)"
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
           if [ -z "$version" ]; then
             echo "::error::no version line in Cargo.toml"

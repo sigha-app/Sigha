@@ -17,9 +17,17 @@ fn main() {
             println!("cargo:rerun-if-changed={ref_path}");
         }
 
-    let sha = git(&["rev-parse", "--short", "HEAD"])
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".to_string());
+    // Exactly eight characters, cut from the full sha. `--short` is the
+    // shortest prefix unique in *this* clone, and a shallow macOS checkout
+    // answered seven where the linux job answered eight: the binary then named
+    // a commit no artifact was named after and the macOS job refused the build.
+    // `--short=8` only asks for at least eight, and git lengthens it silently on
+    // a prefix collision. tools/commit-short.sh is the same rule for the shell
+    // side, and the version check in the workflows compares the two.
+    let sha = match git(&["rev-parse", "HEAD"]) {
+        Some(full) if full.len() >= 8 => full[..8].to_string(),
+        _ => "unknown".to_string(),
+    };
     
     let dirty = match git(&["status", "--porcelain"]) {
         Some(s) if s.is_empty() => "clean",
