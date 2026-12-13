@@ -780,9 +780,115 @@ fn expand(term: &Expr, limit: usize) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
         }
         _ => {
             sigha_base::law!(catchall);
-            Ok((vec![vec![term.clone()]], recorder::refl(term)?))
+            Ok(expand_leaf(term)?)
         }
     }
+}
+
+
+/// The leaf case of `expand`: a term that is not a sum is one monomial, with its
+/// factors flattened and its numerals folded.
+fn expand_leaf(term: &Expr) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
+    let (flat, flat_proof) = flatten_product(term)?;
+    let (folded, folded_proof) = fold_monomial(&flat, flat_proof)?;
+    Ok((vec![folded], folded_proof))
+}
+
+/// A term read as a flat product: its factors, and the proof that the term is
+/// their product.
+fn flatten_product(term: &Expr) -> Result<(Vec<Expr>, Thm), Error> {
+    if let Expr::Mul(a, b) = term {
+        let (left, left_proof) = flatten_product(a)?;
+        let (right, right_proof) = flatten_product(b)?;
+        let mut flat = left.clone();
+        flat.extend(right.iter().cloned());
+        let cong = recorder::mul_congr(&left_proof, &right_proof)?;
+        let join = mul_append(&left, &right)?;
+        return Ok((flat, recorder::trans(&cong, &join)?));
+    }
+    // not a product: one factor, and the term is already it
+    Ok((vec![term.clone()], recorder::refl(term)?))
+}
+
+/// The leading numerals of a product multiplied into one, and the steps that do
+/// it: one associativity per numeral, one numeral multiplication.
+fn collapse_leading(list: &[Expr], proof: Thm) -> Result<(Vec<Expr>, Thm), Error> {
+    let mut current: Vec<Expr> = list.to_vec();
+    let mut acc = proof;
+    while current.len() >= 2 {
+        let (Expr::Lit(a), Expr::Lit(b)) = (&current[0], &current[1]) else { break };
+        let (a, b) = (*a, *b);
+        let rest = current[2..].to_vec();
+        let product = recorder::eval_lit(crate::kernel::Op::Mul, a, b)?;
+        let step = if rest.is_empty() {
+            product
+        } else {
+            let rest_product = nest_mul(&rest).ok_or(Error::Shape("fold: an empty tail"))?;
+            let assoc = crate::peano::mul_assoc_at(&current[0], &current[1], &rest_product)?;
+            let cong = recorder::mul_congr(&product, &recorder::refl(&rest_product)?)?;
+            recorder::trans(&recorder::sym(&assoc)?, &cong)?
+        };
+        acc = recorder::trans(&acc, &step)?;
+        let mut next = vec![Expr::lit(a.saturating_mul(b))];
+        next.extend(rest);
+        current = next;
+    }
+    // a leading one is not a factor: `1 * x` is `x`
+    if current.len() >= 2 && matches!(current[0], Expr::Lit(1)) {
+        let rest = current[1..].to_vec();
+        let rest_product = nest_mul(&rest).ok_or(Error::Shape("fold: an empty tail"))?;
+        acc = recorder::trans(&acc, &one_mul(&rest_product)?)?;
+        current = rest;
+    }
+    Ok((current, acc))
+}
+
+/// `1 * x = x`, from the kernel's own rules: no numeral is a product, so this is
+/// the step that lets a monomial's leading one be dropped.
+fn one_mul(x: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let to_succ = recorder::mul_congr(&recorder::sym(&recorder::succ_lit(0)?)?, &recorder::refl(x)?)?;
+    let expand = recorder::succ_mul_ax(&zero, x)?;
+    let tail = recorder::add_congr(&recorder::refl(x)?, &recorder::zero_mul_ax(x)?)?;
+    let clean = crate::peano::add_zero_at(x)?;
+    recorder::trans(
+        &recorder::trans(&recorder::trans(&to_succ, &expand)?, &tail)?,
+        &clean,
+    )
+}
+
+/// A monomial's factors with its numerals multiplied into the one in front.
+///
+/// The normal form compares a monomial's factor list, and the ring has no rule
+/// that multiplies two numerals inside a monomial: `2 * (2 * x)` and `4 * x` are
+/// two different monomials to `same_multiset`, so an identity whose two sides
+/// group a coefficient differently is refused instead of proved, and a statement
+/// like `(2x) * (2x) = 4 * (x * x)` - one monomial a side - cannot be written at
+/// all. Folding the numerals when a monomial is built makes the two lists the same
+/// list. The work is not skipped: the factors are permuted into one order, each
+/// numeral multiplication is an `eval_lit`, and each regrouping is an
+/// associativity, all of them kernel steps.
+fn fold_monomial(factors: &[Expr], proof: Thm) -> Result<(Vec<Expr>, Thm), Error> {
+    let numerals = factors.iter().filter(|f| matches!(f, Expr::Lit(_))).count();
+    let leading_one = factors.iter().any(|f| matches!(f, Expr::Lit(1)));
+    let nothing_to_do = numerals == 0
+        || (numerals == 1 && !leading_one)
+        || factors.len() == 1;
+    if nothing_to_do {
+        return Ok((factors.to_vec(), proof));
+    }
+    let mut wanted: Vec<Expr> = factors
+        .iter()
+        .filter(|f| matches!(f, Expr::Lit(_)))
+        .cloned()
+        .collect();
+    wanted.extend(factors.iter().filter(|f| !matches!(f, Expr::Lit(_))).cloned());
+    let have_keys: Vec<String> = factors.iter().map(key).collect();
+    let want_keys: Vec<String> = wanted.iter().map(key).collect();
+    let perm =
+        permutation_of(&want_keys, &have_keys).ok_or(Error::Shape("fold: no permutation"))?;
+    let (ordered, moved) = permute(factors, &perm, proof, true)?;
+    collapse_leading(&ordered, moved)
 }
 
 /// Every monomial of the left polynomial times every monomial of the right one.
@@ -832,7 +938,8 @@ fn expand_row(factors: &[Expr], right: &[Vec<Expr>]) -> Result<(Vec<Vec<Expr>>, 
 /// product is that one.
 fn mono_mul(left: &[Expr], right: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
     let joined: Vec<Expr> = left.iter().chain(right.iter()).cloned().collect();
-    Ok((joined, mul_append(left, right)?))
+    let proof = mul_append(left, right)?;
+    fold_monomial(&joined, proof)
 }
 
 /// The terms of a polynomial, one monomial product per entry.
