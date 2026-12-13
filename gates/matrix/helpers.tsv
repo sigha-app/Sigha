@@ -274,6 +274,7 @@ pi	pi.rs	0e3094134632fa8d
 lam	pi.rs	13c9c1c34af7ec71
 app	pi.rs	16529e805815ecb8
 nat	pi.rs	fa6c87d6a568d23d
+declared	pi.rs	85ceb75771643651
 lit	pi.rs	604de49c79a6feaa
 succ	pi.rs	58fed87e5a4a0a7e
 prop	pi.rs	4baa668fb948c745
@@ -283,12 +284,12 @@ node	pi.rs	e026758f162fa3e0
 new	pi.rs	ff00f24b4fe7abaa
 bind	pi.rs	3fcb738d2f330e00
 lookup	pi.rs	6274faa923292268
-infer	pi.rs	c22083d0239ac3df
+infer	pi.rs	c5766279cfce31fc
 check	pi.rs	cc6b47bf86fb716b
-subst_term	pi.rs	dc0e7594036eaa8f
+subst_term	pi.rs	10acf481ac3156fc
 normalize	pi.rs	581a7df15ebc32bf
 def_eq	pi.rs	42aa27d5494c0608
-show	pi.rs	5535416970a2e6a7
+show	pi.rs	08332effed6e8571
 pow_at	pow.rs	3496235d93700008
 derived	pow.rs	072b70036615b863
 pow_add_all	pow.rs	e4f7fd2948aadcc9
@@ -297,7 +298,8 @@ library	prove.rs	9cf6ccf5b0db14dd
 artifact	prove.rs	cbc256ab9883694e
 prove	prove.rs	f8b42eaf8c1494dd
 prove_with	prove.rs	59f2ee18ab338f40
-pi_statement	prove.rs	1a52583f4df8261a
+pi_statement	prove.rs	aa9e248e2528c8c3
+pi_statement_in	prove.rs	41f6d4724c157182
 as_pi	prove.rs	5a4f7f9b63538ca9
 prove_by_induction	prove.rs	6a7ed4c6ad855b63
 prove_goal	prove.rs	287ed14a06b1b30a

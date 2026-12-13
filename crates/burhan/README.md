@@ -413,11 +413,14 @@ both ends and stops where the two meet, which is the same chain at half the widt
   `tests/`, because the matrix rule is that every test in `tests/` is a cell's evidence and a
   cell is a property of an arithmetic operation, which a Pi is not.
 - A quantifier that carries its domain (`Prop::AllOf`, `src/quant.rs`) bridges to the Pi
-  layer only for a domain the layer has a type for. `Nat` bridges. `C3` is refused with the
-  reason - the layer has no type former for a declared inductive yet - and `Z` is refused
-  because it is not a type at all: `ZEq(a, b, c, d)` is a relation on pairs, so a quantifier
-  over the integers is the quotients stage, which is not approved. Both refusals are tests in
-  `prove.rs`, so the boundary is a fact and not an impression.
+  layer for a domain the layer can name: `Nat`, a declared inductive (`pi::Term::declared`,
+  which `infer` reads as `Type 0` - `C3` bridges when the environment that declares it is
+  passed to `prove::pi_statement_in`), and an arrow over those. `Z` is refused because it is
+  not a type at all: `ZEq(a, b, c, d)` is a relation on pairs, so a quantifier over the
+  integers is the quotients stage, which is not approved. The refusals and the bridges are
+  tests in `prove.rs`, so the boundary is a fact and not an impression. `Declared` is a type
+  former and nothing more: there is no constructor, no recursor and no iota for a declared
+  name, so nothing recursive can be written in it.
 - `src/quant.rs` holds the two statements the kernel could not write before: a quantifier that
   says which domain it ranges over, and a term that applies one to a bound variable. Both replay
   through the artifact - the integer one in nine steps, with `peano::add_zero`'s induction
