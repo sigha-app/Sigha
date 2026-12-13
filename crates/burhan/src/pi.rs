@@ -174,6 +174,23 @@ pub enum Node {
     /// term, so the carried term is normalized. Leaving it alone cost a failing
     /// test: `ap S (refl 0)` did not compare equal to `refl (S 0)`.
     Refl(Box<Term>),
+    /// `Quot (A) (R)`: the quotient of a type by a relation, as a type.
+    Quot(Box<Term>, Box<Term>),
+    /// `mk (A) (R) (a)`: the class of `a` in the quotient.
+    Mk(Box<Term>, Box<Term>, Box<Term>),
+    /// `lift (A) (R) (B) (f) (respect) (q)`: a function out of the quotient.
+    ///
+    /// `f : A -> B` and `respect` is the proof that `f` gives equal results on
+    /// related arguments. The elimination rule of a quotient, and the one place a
+    /// quotient is more than a wrapper.
+    Lift(
+        Box<Term>,
+        Box<Term>,
+        Box<Term>,
+        Box<Term>,
+        Box<Term>,
+        Box<Term>,
+    ),
     /// `J (motive) (base) (b) (p)`: the eliminator of the identity type.
     ///
     /// The motive is `λ (x : A). λ (q : Id A a x). Type`, `base` is a proof of the
@@ -293,6 +310,28 @@ impl Term {
             Box::new(zero),
             Box::new(case),
             Box::new(scrutinee),
+        ))
+    }
+
+    /// The quotient of a type by a relation.
+    pub fn quot(a: Term, r: Term) -> Term {
+        Term(Node::Quot(Box::new(a), Box::new(r)))
+    }
+
+    /// The class of a value in a quotient.
+    pub fn mk(a: Term, r: Term, x: Term) -> Term {
+        Term(Node::Mk(Box::new(a), Box::new(r), Box::new(x)))
+    }
+
+    /// A function out of a quotient, with the proof that it respects the relation.
+    pub fn lift(a: Term, r: Term, b: Term, f: Term, respect: Term, q: Term) -> Term {
+        Term(Node::Lift(
+            Box::new(a),
+            Box::new(r),
+            Box::new(b),
+            Box::new(f),
+            Box::new(respect),
+            Box::new(q),
         ))
     }
 
@@ -679,6 +718,40 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             }
             subst_term(&cod, &x, scrutinee)
         }
+        Node::Quot(a, _) => Ok(Term::sort(sort_of(
+            ctx,
+            a,
+            "infer: the quotient is not of a type",
+        )?)),
+        Node::Mk(a, r, x) => {
+            sort_of(ctx, a, "infer: the quotient is not of a type")?;
+            check(ctx, x, a)?;
+            Ok(Term::quot((**a).clone(), (**r).clone()))
+        }
+        Node::Lift(a, r, b, f, respect, q) => {
+            let fty = Term::pi("__x", (**a).clone(), (**b).clone());
+            check(ctx, f, &fty)?;
+            check(ctx, q, &Term::quot((**a).clone(), (**r).clone()))?;
+            let respect_ty = Term::pi(
+                "__x",
+                (**a).clone(),
+                Term::pi(
+                    "__y",
+                    (**a).clone(),
+                    Term::pi(
+                        "__p",
+                        Term::id((**a).clone(), Term::var("__x"), Term::var("__y")),
+                        Term::id(
+                            (**b).clone(),
+                            Term::app((**f).clone(), Term::var("__x")),
+                            Term::app((**f).clone(), Term::var("__y")),
+                        ),
+                    ),
+                ),
+            );
+            check(ctx, respect, &respect_ty)?;
+            Ok((**b).clone())
+        }
         Node::Id(a, x, y) => {
             let ty = sort_of(ctx, a, "infer: the identity type is not indexed by a type")?;
             check(ctx, x, a)?;
@@ -884,6 +957,23 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
                 scrutinee,
             ))
         }
+        Node::Quot(a, r) => Ok(Term::quot(
+            subst_term(a, name, with)?,
+            subst_term(r, name, with)?,
+        )),
+        Node::Mk(a, r, x) => Ok(Term::mk(
+            subst_term(a, name, with)?,
+            subst_term(r, name, with)?,
+            subst_term(x, name, with)?,
+        )),
+        Node::Lift(a, r, b, f, respect, q) => Ok(Term::lift(
+            subst_term(a, name, with)?,
+            subst_term(r, name, with)?,
+            subst_term(b, name, with)?,
+            subst_term(f, name, with)?,
+            subst_term(respect, name, with)?,
+            subst_term(q, name, with)?,
+        )),
         Node::Id(a, x, y) => Ok(Term::id(
             subst_term(a, name, with)?,
             subst_term(x, name, with)?,
@@ -1003,6 +1093,16 @@ fn occurs(t: &Term, name: &str) -> bool {
                 || occurs(scrutinee, name)
                 || occurs(&case.body, name)
         }
+        Node::Quot(a, r) => occurs(a, name) || occurs(r, name),
+        Node::Mk(a, r, x) => occurs(a, name) || occurs(r, name) || occurs(x, name),
+        Node::Lift(a, r, b, f, respect, q) => {
+            occurs(a, name)
+                || occurs(r, name)
+                || occurs(b, name)
+                || occurs(f, name)
+                || occurs(respect, name)
+                || occurs(q, name)
+        }
         Node::Id(a, x, y) => occurs(a, name) || occurs(x, name) || occurs(y, name),
         Node::Refl(t) => occurs(t, name),
         Node::J(motive, base, b, p) => {
@@ -1115,7 +1215,27 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
             | Node::Prop(..)
             | Node::Proof(..)
             | Node::All(..)
-            | Node::Ctor(..) => return Ok(current.clone()),
+            | Node::Ctor(..)
+            | Node::Quot(..)
+            | Node::Mk(..) => return Ok(current.clone()),
+            Node::Lift(a, r, b, f, respect, q) => {
+                let q = normalize_in(q, fuel)?;
+                // The computation rule of the quotient: a function out of it, at a
+                // class, is the function at the value the class was built from.
+                match q.node() {
+                    Node::Mk(_, _, at) => Term::app((**f).clone(), (**at).clone()),
+                    _ => {
+                        return Ok(Term::lift(
+                            (**a).clone(),
+                            (**r).clone(),
+                            (**b).clone(),
+                            (**f).clone(),
+                            (**respect).clone(),
+                            q,
+                        ))
+                    }
+                }
+            }
             // `refl` carries a term, and two proofs of the same identity are the
             // same proof when the terms they carry are the same term. So the term is
             // normalized and the node is returned rather than looped, for the reason
@@ -1304,6 +1424,18 @@ fn alpha(a: &Term, b: &Term, sa: &mut Vec<String>, sb: &mut Vec<String>) -> bool
                 && alpha(&ca.body, &cb.body, sa, sb)
                 && alpha(sa1, sb1, sa, sb)
         }
+        (Node::Quot(a, r), Node::Quot(c, s)) => alpha(a, c, sa, sb) && alpha(r, s, sa, sb),
+        (Node::Mk(a, r, x), Node::Mk(c, s, y)) => {
+            alpha(a, c, sa, sb) && alpha(r, s, sa, sb) && alpha(x, y, sa, sb)
+        }
+        (Node::Lift(a, r, b, f, w, q), Node::Lift(c, s, d, g, v, z)) => {
+            alpha(a, c, sa, sb)
+                && alpha(r, s, sa, sb)
+                && alpha(b, d, sa, sb)
+                && alpha(f, g, sa, sb)
+                && alpha(w, v, sa, sb)
+                && alpha(q, z, sa, sb)
+        }
         (Node::Id(a, x, y), Node::Id(c, z, w)) => {
             alpha(a, c, sa, sb) && alpha(x, z, sa, sb) && alpha(y, w, sa, sb)
         }
@@ -1370,6 +1502,9 @@ pub fn show(t: &Term) -> String {
             let parts: Vec<String> = args.iter().map(show).collect();
             format!("{name}({})", parts.join(", "))
         }
+        Node::Quot(a, r) => format!("Quot({}, {})", show(a), show(r)),
+        Node::Mk(_, _, x) => format!("mk({})", show(x)),
+        Node::Lift(_, _, _, f, _, q) => format!("lift({}, {})", show(f), show(q)),
         Node::Id(a, x, y) => format!("Id({}, {}, {})", show(a), show(x), show(y)),
         Node::Refl(t) => format!("refl({})", show(t)),
         Node::J(_, _, _, p) => format!("J({})", show(p)),
@@ -1437,6 +1572,67 @@ mod tests {
 
 
 
+
+
+    #[test]
+    fn a_lift_out_of_a_quotient_computes_at_a_class() {
+        // The one question: does `lift` at `mk` reduce in the normalizer the layer
+        // already has, or does it need a rule of its own.
+        //
+        // `Quot Nat (λ a b. a = b)`, the function `S`, its respect proof built from
+        // `ap`, and `lift S respect (mk 0)`.
+        let ctx = Ctx::new();
+        let nat = Term::nat();
+        let r = Term::lam(
+            "a",
+            nat.clone(),
+            Term::lam(
+                "b",
+                nat.clone(),
+                Term::id(nat.clone(), Term::var("a"), Term::var("b")),
+            ),
+        );
+        let succ = Term::lam("k", nat.clone(), Term::succ(Term::var("k")));
+        let respect = Term::lam(
+            "x",
+            nat.clone(),
+            Term::lam(
+                "y",
+                nat.clone(),
+                Term::lam(
+                    "p",
+                    Term::id(nat.clone(), Term::var("x"), Term::var("y")),
+                    Term::ap(
+                        &succ,
+                        &nat,
+                        &nat,
+                        &Term::var("x"),
+                        &Term::var("y"),
+                        &Term::var("p"),
+                    ),
+                ),
+            ),
+        );
+        let class = Term::mk(nat.clone(), r.clone(), Term::lit(0));
+        let lifted = Term::lift(
+            nat.clone(),
+            r.clone(),
+            nat.clone(),
+            succ.clone(),
+            respect,
+            class,
+        );
+        assert_eq!(
+            infer(&ctx, &lifted).expect("the lift has a type"),
+            nat,
+            "a lift out of the quotient is a natural"
+        );
+        assert!(
+            def_eq(&lifted, &Term::succ(Term::lit(0))).expect("the reduction runs"),
+            "lift at a class is the function at the value the class was built from"
+        );
+        println!("QUOT-LIFT: type={}", show(&nat));
+    }
 
     #[test]
     fn ap_is_derived_and_carries_an_identity_through_a_function() {
