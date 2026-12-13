@@ -729,7 +729,7 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
                 syms_in_expr(e, out);
             }
         }
-        Prop::Imp(p, q) | Prop::Or(p, q) | Prop::And(p, q) => {
+        Prop::Imp(p, q) | Prop::Or(p, q) => {
             syms_in_prop(p, out);
             syms_in_prop(q, out);
         }

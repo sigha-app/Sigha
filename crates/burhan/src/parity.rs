@@ -14,7 +14,7 @@
 //! two product equations. Nothing goes through `prove`.
 
 use crate::kernel::{
-    self, Error, Expr, Prop, Thm, add_congr, all_intro, assume, exists_elim, exists_intro,
+    self, Error, Expr, Prop, Thm, all_intro, assume, exists_elim, exists_intro,
     imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym, trans,
 };
 use crate::peano;
@@ -100,7 +100,6 @@ pub fn even_or_odd() -> Result<Thm, Error> {
     let step = {
         let ih = assume(motive.clone())?;
         let succ_n = Expr::Succ(Box::new(n.clone()));
-        let goal = Prop::Or(Box::new(even(&succ_n)), Box::new(odd(&succ_n)));
         // `x + 1 = S x`: `+` is defined on its right argument, so the one has to
         // cross to the left first.
         let plus_one = |x: &Expr| -> Result<Thm, Error> {
