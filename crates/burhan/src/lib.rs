@@ -44,6 +44,7 @@ pub mod pua_policy;
 mod recorder;
 pub mod tiff;
 pub mod total;
+pub mod trig;
 pub mod tactics;
 pub mod z;
 pub mod zorder;

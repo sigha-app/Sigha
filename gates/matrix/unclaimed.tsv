@@ -214,3 +214,11 @@ split_sum	instance	finite_sum.rs
 same_sum_by_partitions	structural	ring.rs
 add_terminal_zero	structural	ring.rs
 partitioned_sum_at	structural	ring.rs
+# pending: the law of cosines at 120 degrees is an identity in two naturals; the matrix's rows are one operation's properties and this is a cross-operation law
+cosines_at_120	pending	trig.rs
+# pending: the square of a difference is the two squared lengths less the two mixed terms: the law of cosines before an angle is chosen, and the matrix's rows are one operation's properties
+squared_distance_law	pending	trig.rs
+# pending: the same law at the argument of 1+w, where the mixed term is -ab; a cross-operation law
+cosines_at_60	pending	trig.rs
+# pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
+three_four_five_is_a_pythagorean_triple	pending	trig.rs

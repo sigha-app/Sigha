@@ -307,7 +307,7 @@ derived	peano.rs	a6f629669b252b27
 show	peano.rs	84c1239e3e68895f
 show_term	peano.rs	d85153873fc3ece0
 free_vars	peano.rs	cfdd7e8b4c7a33c1
-report	peano.rs	a5bab819dd391170
+report	peano.rs	87840b6eb58371fb
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 mul_eq_zero	peano.rs	c9acacc27961c362
@@ -394,6 +394,11 @@ ceil_by_eight_exists	tiff.rs	76d83c730e6e25c8
 zero_or_succ_all	total.rs	bfbc76dd52dd99a5
 le_of_not_succ_le	total.rs	9241d1f0d7dfe6d5
 derived	total.rs	0319e46702362606
+squared_distance_law	trig.rs	5e7876173a629577
+cosines_at_120	trig.rs	f793febb031bd526
+cosines_at_60	trig.rs	aa5b3209c6f1ddc3
+three_four_five_is_a_pythagorean_triple	trig.rs	14bba633a3524bc4
+derived	trig.rs	f6b8687f5a1011ce
 z_add_congr	z.rs	42ee58eaa10d8e34
 z_mul_add	z.rs	123c39786822d738
 z_mul_sub	z.rs	1e17c364d691ef49

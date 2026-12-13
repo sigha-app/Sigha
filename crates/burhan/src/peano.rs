@@ -838,6 +838,14 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    let trig = crate::trig::derived()?;
+    out.push_str(&format!("derived about the law of cosines ({}):\n", trig.len()));
+    for (name, t) in &trig {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let total = crate::total::derived()?;
     out.push_str(&format!("derived about totality ({}):\n", total.len()));
     for (name, t) in &total {
