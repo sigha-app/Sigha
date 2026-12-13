@@ -666,6 +666,165 @@ fn one_plus(m: &Expr) -> Result<Thm, Error> {
     ])
 }
 
+/// `forall m. forall a. exists q d v.
+///     (((a + d = S(q) * S(m)) or (q * S(m) + d = a)) and 2*d + v = S(m))`:
+/// the quotient rounded to the nearer integer.
+///
+/// The ordinary division puts the remainder under the divisor; the nearest one
+/// puts the *distance* under half the divisor, which is what a Euclidean step
+/// needs: the quotient is `q` or `S(q)`, and `d` is how far the dividend is from
+/// the chosen multiple of `S(m)`. The disjunction identifies that multiple.
+///
+/// The case split is on `2r` against the divisor. Under it the ordinary quotient
+/// and its remainder answer; over it the quotient is one up and the distance is
+/// the successor of the room witness, `S(w)`.
+pub fn nearest_division() -> Result<Thm, Error> {
+    // `2*k = k + k`.
+    let twice_as_sum = |k: &Expr| -> Result<Thm, Error> {
+        let one = Expr::lit(1);
+        chain(&[
+            mul_congr(&sym(&succ_lit(1)?)?, &refl(k)?)?,
+            succ_mul_ax(&one, k)?,
+            add_congr(&refl(k)?, &chain(&[mul_comm_at(&one, k)?, mul_one(k)?])?)?,
+        ])
+    };
+
+    // A division in hand, the nearest quotient for it.
+    let nearest_of_divmod = |h: &Thm, two: &Expr| -> Result<Thm, Error> {
+        let (a, k, q, r, w) = parts(h)?;
+        let (d, v) = (Expr::var("d"), Expr::var("v"));
+        let split = all_elim(
+            &all_elim(&crate::total::le_total()?, &(two.clone() * r.clone()))?,
+            &k,
+        )?;
+        let Prop::Or(below, above) = split.concl() else {
+            return Err(Error::Shape("nearest division needs total order"));
+        };
+        // Under: `2r + t = k`. The ordinary quotient answers, the distance is `r`.
+        let under = {
+            let disj = below.as_ref().clone();
+            let hd = assume(disj.clone())?;
+            let t = Expr::var("t1");
+            let hyp = assume(Prop::Eq(two.clone() * r.clone() + t.clone(), k.clone()))?;
+            let right = sym(&divmod_eq(h)?)?; // q*k + r = a
+            let left_side = Prop::Eq(
+                a.clone() + r.clone(),
+                Expr::Succ(Box::new(q.clone())) * k.clone(),
+            );
+            let either = or_intro_right(&left_side, &right)?;
+            let pair = and_intro(&either, &hyp)?;
+            let over_v = exists_intro(
+                &nearest_body(&a, &k, &q, &r, &v, two),
+                "v",
+                &t,
+                &pair,
+            )?;
+            let over_d = exists_intro(
+                &Prop::Exists("v".to_string(), Box::new(nearest_body(&a, &k, &q, &d, &v, two))),
+                "d",
+                &r,
+                &over_v,
+            )?;
+            let core = exists_elim(&hd, "t1", &over_d)?;
+            imp_intro(&disj, &core)?
+        };
+        // Over: `k + t = 2r`. The quotient is one up and the distance is `S(w)`.
+        let over = {
+            let disj = above.as_ref().clone();
+            let hd = assume(disj.clone())?;
+            let t = Expr::var("t2");
+            let hyp = assume(Prop::Eq(k.clone() + t.clone(), two.clone() * r.clone()))?;
+            let qk = q.clone() * k.clone();
+            let sw = Expr::Succ(Box::new(w.clone()));
+            let room = chain(&[
+                crate::peano::add_succ_at(&r, &w)?,
+                sym(&succ_add_ax(&r, &w)?)?,
+                divmod_lt(h)?,
+            ])?; // r + S(w) = k
+            let disjunct = chain(&[
+                add_congr(&divmod_eq(h)?, &refl(&sw)?)?,
+                add_assoc_at(&qk, &r, &sw)?,
+                add_congr(&refl(&qk)?, &room)?,
+                add_comm_at(&qk, &k)?,
+                sym(&succ_mul_ax(&q, &k)?)?,
+            ])?;
+            let swt = sw.clone() + t.clone();
+            // Cancel the shared r in r + r = r + (S(w) + t).
+            let cancel = [
+                sym(&twice_as_sum(&r)?)?,
+                sym(&hyp)?,
+                add_congr(&sym(&room)?, &refl(&t)?)?,
+                add_assoc_at(&r, &sw, &t)?,
+                add_comm_at(&r, &swt)?,
+            ];
+            let r_eq = imp_elim(&crate::peano::add_cancel_at(&r, &swt, &r)?, &chain(&cancel)?)?;
+            let bound = chain(&[
+                add_congr(&twice_as_sum(&sw)?, &refl(&t)?)?,
+                add_assoc_at(&sw, &sw, &t)?,
+                add_congr(&refl(&sw)?, &sym(&r_eq)?)?,
+                add_comm_at(&sw, &r)?,
+                room,
+            ])?;
+            let either = or_intro_left(&disjunct, &Prop::Eq(qk + sw.clone(), a.clone()))?;
+            let pair = and_intro(&either, &bound)?;
+            let over_v = exists_intro(
+                &nearest_body(&a, &k, &q, &sw, &v, two),
+                "v",
+                &t,
+                &pair,
+            )?;
+            let over_d = exists_intro(
+                &Prop::Exists("v".to_string(), Box::new(nearest_body(&a, &k, &q, &d, &v, two))),
+                "d",
+                &sw,
+                &over_v,
+            )?;
+            let core = exists_elim(&hd, "t2", &over_d)?;
+            imp_intro(&disj, &core)?
+        };
+        or_elim(&split, &under, &over)
+    };
+
+    let (m, a) = (Expr::var("m"), Expr::var("a"));
+    let k = Expr::Succ(Box::new(m.clone()));
+    let two = Expr::lit(2);
+    let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
+    let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
+    let dm = |q: &Expr, r: &Expr, w: &Expr| {
+        Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone())
+    };
+    let q = Expr::var("q");
+    let r = Expr::var("r");
+    let witness = assume(dm(&q0, &r0, &w0))?;
+    let core = nearest_of_divmod(&witness, &two)?;
+    let closed = exists_intro(&subst(core.concl(), "q0", &q)?, "q", &q0, &core)?;
+    let over_q = Prop::Exists("q".into(), Box::new(dm(&q, &r0, &w0)));
+    let after_q = exists_elim(&assume(over_q)?, "q0", &closed)?;
+    let over_r = Prop::Exists(
+        "r".into(),
+        Box::new(Prop::Exists("q".into(), Box::new(dm(&q, &r, &w0)))),
+    );
+    let after_r = exists_elim(&assume(over_r)?, "r0", &after_q)?;
+    let t = exists_elim(&total, "w0", &after_r)?;
+    let t = all_intro("a", &t)?;
+    all_intro("m", &t)
+}
+
+/// The body of [`nearest_division`], as a proposition: the quotient is `q`, the
+/// distance is `d`, and `2d + v` is the divisor.
+fn nearest_body(a: &Expr, k: &Expr, q: &Expr, d: &Expr, v: &Expr, two: &Expr) -> Prop {
+    Prop::And(
+        Box::new(Prop::Or(
+            Box::new(Prop::Eq(
+                a.clone() + d.clone(),
+                Expr::Succ(Box::new(q.clone())) * k.clone(),
+            )),
+            Box::new(Prop::Eq(q.clone() * k.clone() + d.clone(), a.clone())),
+        )),
+        Box::new(Prop::Eq(two.clone() * d.clone() + v.clone(), k.clone())),
+    )
+}
+
 /// `forall m. forall a. exists q r w. DivMod(a, S(m), q, r, w)`.
 ///
 /// `m` is bound after the induction, so it comes out outermost; the order is
@@ -847,6 +1006,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("divmod_identity", divmod_identity()?),
         ("divmod_total", divmod_total()?),
+        ("nearest_division", nearest_division()?),
         ("divmod_unique", divmod_unique()?),
         ("le_add_right", le_add_right(&x, &Expr::var("c"))?),
         ("aligned16_stride", ceil_up(&h16)?),
@@ -999,4 +1159,29 @@ cell! {
     risk: "-",
     shape: "-",
     note: "the dividend's transport and the divisor's, both derived from `divmod_intro` and the two equations a division carries; `Ceil` still has none, and it cannot have one from a `Ceil` theorem alone because the theorem does not carry the `S(e) = k` premise `ceil_intro` checks",
+}
+
+#[cfg(test)]
+mod nearest_tests {
+    use super::*;
+
+    #[test]
+    fn the_quotient_can_be_rounded_to_the_nearer_integer() {
+        let t = nearest_division().expect("the nearest division builds");
+        assert!(t.hyps().is_empty(), "the nearest division carries no hypothesis");
+        let (m, a, q, d, v) = (
+            Expr::var("m"), Expr::var("a"), Expr::var("q"), Expr::var("d"), Expr::var("v"),
+        );
+        let k = Expr::Succ(Box::new(m.clone()));
+        let mut expected = nearest_body(&a, &k, &q, &d, &v, &Expr::lit(2));
+        for name in ["v", "d", "q"] {
+            expected = Prop::Exists(name.into(), Box::new(expected));
+        }
+        for name in ["a", "m"] {
+            expected = Prop::All(name.into(), Box::new(expected));
+        }
+        assert_eq!(t.concl(), &expected);
+        println!("nearest_division steps={} hyps={}", t.steps(), t.hyps().len());
+        println!("nearest_division {}", crate::peano::show(t.concl()));
+    }
 }

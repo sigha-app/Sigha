@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 40 `mod`, 922 `use`, 975 path expressions written in the code. Glob imports in this tree: **129**, in **87** of the 604 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 41 `mod`, 922 `use`, 976 path expressions written in the code. Glob imports in this tree: **130**, in **87** of the 605 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-74 modules.
+75 modules.
 
 ```mermaid
 graph LR
@@ -257,6 +257,7 @@ graph LR
   crate__data__tests(["data::tests"])
   crate__defs(["defs"])
   crate__divmod(["divmod"])
+  crate__divmod__nearest_tests(["divmod::nearest_tests"])
   crate__eisenstein(["eisenstein"])
   crate__eisenstein__tests(["eisenstein::tests"])
   crate__eisenstein_nt(["eisenstein_nt"])
@@ -1087,7 +1088,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1597 |
+| EXTRACTED | 1599 |
 | INFERRED | 340 |
 | AMBIGUOUS | 0 |
 
@@ -1305,7 +1306,7 @@ A glob brings names into a module with no edge written, so a count that passes t
 | module | glob imports |
 | --- | --- |
 | `crate` | 32 |
-| `crate::divmod` | 3 |
+| `crate::divmod` | 4 |
 | `crate::order` | 3 |
 | `crate::c3` | 2 |
 | `crate::chain` | 2 |
