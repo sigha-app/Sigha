@@ -8,11 +8,100 @@ use crate::order::*;
 use crate::peano::*;
 use crate::total::zero_or_succ_all;
 
-fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr, Expr), Error> {
-    match t.concl() {
-        Prop::DivMod(a, k, q, r, w) => Ok((a.clone(), k.clone(), q.clone(), r.clone(), w.clone())),
-        _ => Err(Error::Shape("expected a division with remainder")),
+/// `DivMod(a, k, q, r, w)`: `a = q*k + r` together with `S(r) + w = k`.
+///
+/// A definition and not a rule of the kernel: division with remainder is the
+/// conjunction of its two equations, and `divmod_intro`, `divmod_eq` and
+/// `divmod_lt` below are `and_intro` and the two eliminations. The five
+/// arguments stay in the same order, so a statement written against the old
+/// relation reads the same way - `show` printed it as the conjunction already.
+pub fn divmod(a: &Expr, k: &Expr, q: &Expr, r: &Expr, w: &Expr) -> Prop {
+    Prop::And(
+        Box::new(Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone())),
+        Box::new(Prop::Eq(Expr::Succ(Box::new(r.clone())) + w.clone(), k.clone())),
+    )
+}
+
+/// The five arguments of a division, if the proposition is that conjunction.
+///
+/// The relation is a definition now, so a reader that used to match the kernel's
+/// variant has to recognise its shape instead. This is the one place that does,
+/// and the two printers use it so a statement about a division still reads as a
+/// division and not as a conjunction of two equations.
+pub fn unpack(p: &Prop) -> Option<(Expr, Expr, Expr, Expr, Expr)> {
+    let Prop::And(eq, lt) = p else {
+        return None;
+    };
+    let Prop::Eq(a, rhs) = &**eq else {
+        return None;
+    };
+    let Expr::Add(qk, r) = rhs else {
+        return None;
+    };
+    let Expr::Mul(q, k) = &**qk else {
+        return None;
+    };
+    let Prop::Eq(lt_lhs, lt_rhs) = &**lt else {
+        return None;
+    };
+    let Expr::Add(sr, w) = lt_lhs else {
+        return None;
+    };
+    if *lt_rhs != **k {
+        return None;
     }
+    let Expr::Succ(inner) = &**sr else {
+        return None;
+    };
+    if inner != r {
+        return None;
+    }
+    Some((
+        a.clone(),
+        (**k).clone(),
+        (**q).clone(),
+        (**r).clone(),
+        (**w).clone(),
+    ))
+}
+
+/// `a = q*k + r` and `S(r) + w = k`  |-  `DivMod(a, k, q, r, w)`.
+pub fn divmod_intro(
+    a: &Expr,
+    k: &Expr,
+    q: &Expr,
+    r: &Expr,
+    w: &Expr,
+    eq: &Thm,
+    lt: &Thm,
+) -> Result<Thm, Error> {
+    let want = Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone());
+    if *eq.concl() != want {
+        return Err(Error::Mismatch(
+            "divmod_intro: the equation is not a = q*k + r",
+        ));
+    }
+    let want_lt = Prop::Eq(Expr::Succ(Box::new(r.clone())) + w.clone(), k.clone());
+    if *lt.concl() != want_lt {
+        return Err(Error::Mismatch(
+            "divmod_intro: the remainder does not fit under the divisor",
+        ));
+    }
+    and_intro(eq, lt)
+}
+
+/// `a = q*k + r`, from a division with remainder.
+pub fn divmod_eq(t: &Thm) -> Result<Thm, Error> {
+    and_elim_left(t)
+}
+
+/// `S(r) + w = k`, the remainder and the room it leaves, from a division.
+pub fn divmod_lt(t: &Thm) -> Result<Thm, Error> {
+    and_elim_right(t)
+}
+
+fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr, Expr), Error> {
+    unpack(t.concl()).ok_or(Error::Shape("expected a division with remainder"))
 }
 
 /// `a <= a + b`, witness `b`.
@@ -49,7 +138,7 @@ where
     let (q, r, w) = (Expr::var("q"), Expr::var("r"), Expr::var("w"));
     let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
     let dm = |q: &Expr, r: &Expr, w: &Expr| {
-        Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone())
+        crate::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())
     };
 
     // a division in hand, the caller's part read off it, and the pair handed
@@ -98,16 +187,10 @@ fn total_two(a: &Expr) -> Result<Thm, Error> {
     // the existentials `divmod_total` opens are at `S(1)`; only the statement
     // this returns is at the literal two
     let dm = |q: &Expr, r: &Expr, w: &Expr| {
-        Prop::DivMod(a.clone(), at_one.clone(), q.clone(), r.clone(), w.clone())
+        crate::divmod::divmod(&a.clone(), &at_one.clone(), &q.clone(), &r.clone(), &w.clone())
     };
     let core = {
-        let h = assume(Prop::DivMod(
-            a.clone(),
-            at_one.clone(),
-            q0.clone(),
-            r0.clone(),
-            w0.clone(),
-        ))?;
+        let h = assume(crate::divmod::divmod(&a.clone(), &at_one.clone(), &q0.clone(), &r0.clone(), &w0.clone()))?;
         let at_two = divmod_congr_divisor(&succ_lit(1)?, &h)?;
         wrap(a, &two, &q0, &r0, &w0, &at_two)?
     };
@@ -487,20 +570,8 @@ pub fn divmod_unique() -> Result<Thm, Error> {
     let (a, k) = (Expr::var("a"), Expr::var("k"));
     let (q1, r1, w1) = (Expr::var("q1"), Expr::var("r1"), Expr::var("w1"));
     let (q2, r2, w2) = (Expr::var("q2"), Expr::var("r2"), Expr::var("w2"));
-    let d1 = Prop::DivMod(
-        a.clone(),
-        k.clone(),
-        q1.clone(),
-        r1.clone(),
-        w1.clone(),
-    );
-    let d2 = Prop::DivMod(
-        a.clone(),
-        k.clone(),
-        q2.clone(),
-        r2.clone(),
-        w2.clone(),
-    );
+    let d1 = crate::divmod::divmod(&a.clone(), &k.clone(), &q1.clone(), &r1.clone(), &w1.clone());
+    let d2 = crate::divmod::divmod(&a.clone(), &k.clone(), &q2.clone(), &r2.clone(), &w2.clone());
     let h1 = assume(d1.clone())?;
     let h2 = assume(d2.clone())?;
     let quotients = quotient_eq(&h1, &h2)?;
@@ -613,7 +684,7 @@ pub fn divmod_identity() -> Result<Thm, Error> {
 
 /// `exists q r w. DivMod(a, k, q, r, w)`, the statement a total division makes.
 fn total_at(a: &Expr, k: &Expr) -> Prop {
-    let dm = Prop::DivMod(a.clone(), k.clone(), Expr::var("q"), Expr::var("r"), Expr::var("w"));
+    let dm = crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &Expr::var("r"), &Expr::var("w"));
     Prop::Exists(
         "w".to_string(),
         Box::new(Prop::Exists(
@@ -626,18 +697,12 @@ fn total_at(a: &Expr, k: &Expr) -> Prop {
 /// Wrap a division into the three existentials that state it, with the
 /// witnesses the caller actually proved.
 fn wrap(a: &Expr, k: &Expr, q: &Expr, r: &Expr, w: &Expr, dm: &Thm) -> Result<Thm, Error> {
-    let over_q = Prop::DivMod(a.clone(), k.clone(), Expr::var("q"), r.clone(), w.clone());
+    let over_q = crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &r.clone(), &w.clone());
     let t = exists_intro(&over_q, "q", q, dm)?;
     // abstracts `r`, so `r` is a variable here; the witness for `w` stays concrete
     let over_r = Prop::Exists(
         "q".to_string(),
-        Box::new(Prop::DivMod(
-            a.clone(),
-            k.clone(),
-            Expr::var("q"),
-            Expr::var("r"),
-            w.clone(),
-        )),
+        Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &Expr::var("r"), &w.clone())),
     );
     let t = exists_intro(&over_r, "r", r, &t)?;
     // the outer existential abstracts `w`, so it is built with `w` as a
@@ -646,13 +711,7 @@ fn wrap(a: &Expr, k: &Expr, q: &Expr, r: &Expr, w: &Expr, dm: &Thm) -> Result<Th
         "r".to_string(),
         Box::new(Prop::Exists(
             "q".to_string(),
-            Box::new(Prop::DivMod(
-                a.clone(),
-                k.clone(),
-                Expr::var("q"),
-                Expr::var("r"),
-                Expr::var("w"),
-            )),
+            Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &Expr::var("r"), &Expr::var("w"))),
         )),
     );
     exists_intro(&over_w, "w", w, &t)
@@ -791,7 +850,7 @@ pub fn nearest_division() -> Result<Thm, Error> {
     let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
     let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
     let dm = |q: &Expr, r: &Expr, w: &Expr| {
-        Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone())
+        crate::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())
     };
     let q = Expr::var("q");
     let r = Expr::var("r");
@@ -866,16 +925,16 @@ pub fn divmod_total() -> Result<Thm, Error> {
             "r".to_string(),
             Box::new(Prop::Exists(
                 "q".to_string(),
-                Box::new(Prop::DivMod(a.clone(), k.clone(), Expr::var("q"), Expr::var("r"), w0.clone())),
+                Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &Expr::var("r"), &w0.clone())),
             )),
         );
         let over_r = Prop::Exists(
             "q".to_string(),
-            Box::new(Prop::DivMod(a.clone(), k.clone(), Expr::var("q"), r0.clone(), w0.clone())),
+            Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &r0.clone(), &w0.clone())),
         );
 
         let inner = {
-            let hq = assume(Prop::DivMod(a.clone(), k.clone(), q0.clone(), r0.clone(), w0.clone()))?;
+            let hq = assume(crate::divmod::divmod(&a.clone(), &k.clone(), &q0.clone(), &r0.clone(), &w0.clone()))?;
             // S(a) = q0*k + S(r0), one successor further than the hypothesis
             let forward = chain(&[
                 succ_congr(&divmod_eq(&hq)?)?,   // S(a) = S(q0*k + r0)
@@ -1095,7 +1154,7 @@ cell! {
     row: "divmod",
     column: "identity",
     state: "proved",
-    evidence: [theorem("divmod_identity", "divmod.rs", 597, "8a961b7832fdd3d8"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
+    evidence: [theorem("divmod_identity", "divmod.rs", 668, "8a961b7832fdd3d8"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1115,7 +1174,7 @@ cell! {
     row: "divmod",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("remainder_le_divisor", "divmod.rs", 139, "8745c7f47e798a34"), theorem("quotient_le_dividend", "divmod.rs", 154, "88f08217cb1916b3"), theorem("divmod_bounds", "bounds.rs", 203, "ba15832cd86d68fe"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
+    evidence: [theorem("remainder_le_divisor", "divmod.rs", 222, "8745c7f47e798a34"), theorem("quotient_le_dividend", "divmod.rs", 237, "88f08217cb1916b3"), theorem("divmod_bounds", "bounds.rs", 203, "a6c200d2cf4aa733"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
     risk: "-",
     shape: "-",
     note: "the remainder stays below the divisor; the quotient and its product with the divisor stay at most the dividend",
@@ -1125,7 +1184,7 @@ cell! {
     row: "divmod",
     column: "total",
     state: "proved",
-    evidence: [theorem("divmod_total", "divmod.rs", 839, "6f29cd57bb0edd47"), test("crates/burhan/tests/proofs.rs::division_is_total")],
+    evidence: [theorem("divmod_total", "divmod.rs", 898, "08da5a558cacef16"), test("crates/burhan/tests/proofs.rs::division_is_total")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1135,7 +1194,7 @@ cell! {
     row: "divmod",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("remainder_under_two", "divmod.rs", 216, "7b58de2c31131a7a")],
+    evidence: [theorem("remainder_under_two", "divmod.rs", 299, "7b58de2c31131a7a")],
     risk: "-",
     shape: "-",
     note: "the divisor is the literal 2; there is no lemma for a general divisor",
@@ -1155,7 +1214,7 @@ cell! {
     row: "divmod",
     column: "transport",
     state: "proved",
-    evidence: [theorem("divmod_congr_left", "divmod.rs", 173, "f8e667ea199ea080"), theorem("divmod_congr_divisor", "divmod.rs", 192, "65a37006459a9548"), test("crates/burhan/tests/proofs.rs::a_dividend_that_changed_by_an_equation_keeps_its_division")],
+    evidence: [theorem("divmod_congr_left", "divmod.rs", 256, "f8e667ea199ea080"), theorem("divmod_congr_divisor", "divmod.rs", 275, "65a37006459a9548"), test("crates/burhan/tests/proofs.rs::a_dividend_that_changed_by_an_equation_keeps_its_division")],
     risk: "-",
     shape: "-",
     note: "the dividend's transport and the divisor's, both derived from `divmod_intro` and the two equations a division carries; `Ceil` still has none, and it cannot have one from a `Ceil` theorem alone because the theorem does not carry the `S(e) = k` premise `ceil_intro` checks",

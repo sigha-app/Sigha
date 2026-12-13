@@ -205,9 +205,10 @@ pub fn divmod_bounds() -> Result<Thm, Error> {
     let k = Expr::Succ(Box::new(m.clone()));
     let total = all_elim(&all_elim(&divmod::divmod_total()?, &m)?, &a)?;
     let t = divmod::close_division(&total, &a, &k, |h| {
-        let Prop::DivMod(_, k, q, r, w) = h.concl() else {
+        let Some((_, k, q, r, w)) = crate::divmod::unpack(h.concl()) else {
             return Err(Error::Shape("divmod_bounds needs a division with remainder"));
         };
+        let (k, q, r, w) = (&k, &q, &r, &w);
         let zero = Expr::lit(0);
         let one = Expr::lit(1);
         let room = r.clone() + w.clone();
@@ -216,7 +217,7 @@ pub fn divmod_bounds() -> Result<Thm, Error> {
             succ_add_ax(&zero, &room)?,                      // S(0) + room = S(0 + room)
             succ_congr(&zero_add_ax(&room)?)?,               // S(0 + room) = S(room)
             sym(&succ_add_ax(r, w)?)?,                       // S(room) = S(r) + w
-            divmod_lt(h)?,                                   // S(r) + w = k
+            crate::divmod::divmod_lt(h)?,                                   // S(r) + w = k
         ])?;
         let one_le_k = le_intro(&one, k, &room, &positive)?;
         let q_under_product = order::le_congr_left(
@@ -225,10 +226,10 @@ pub fn divmod_bounds() -> Result<Thm, Error> {
         )?;
         let qk = q.clone() * k.clone();
         let under = divmod::le_add_right(&qk, r)?; // q*k <= q*k + r
-        let product_le = order::le_congr_right(&under, &sym(&divmod_eq(h)?)?)?; // q*k <= a
+        let product_le = order::le_congr_right(&under, &sym(&crate::divmod::divmod_eq(h)?)?)?; // q*k <= a
         let quotient = order::le_trans(&q_under_product, &product_le)?;
         let sr = Expr::Succ(Box::new(r.clone()));
-        let remainder = le_intro(&sr, k, w, &divmod_lt(h)?)?;
+        let remainder = le_intro(&sr, k, w, &crate::divmod::divmod_lt(h)?)?;
         and_intro(&quotient, &remainder)
     })?;
     all_intro("m", &t)

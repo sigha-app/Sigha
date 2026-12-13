@@ -1,10 +1,11 @@
-//! The kernel: 50 rules, in three lists.
+//! The kernel: 47 rules, in three lists.
 //!
-//! - **Arithmetic axioms (24).** The four equations that define `+` and `*`,
+//! - **Arithmetic axioms (21).** The four equations that define `+` and `*`,
 //!   the successor's three, `succ_ne_zero` and `lit_ne`, the four that write a
-//!   power as `a ^ b = c` and open it again, and the four signs
-//!   whose meaning is an equation: `<=` as `a + k = b`, division with its
-//!   remainder, the ceiling, and equality of integer pairs. Not one of them
+//!   power as `a ^ b = c` and open it again, and the signs whose meaning is
+//!   an equation: `<=` as `a + k = b`, the ceiling, and equality of integer
+//!   pairs. Division with remainder is a definition in `divmod` now, not a
+//!   rule. Not one of them
 //!   says a fact about `+`, `*` or `<=`; each is the meaning of a sign. They
 //!   are listed as strings in `peano::TRUSTED`.
 //! - **Logic rules (25).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
@@ -60,7 +61,7 @@
 //! - **Numeral computation (1).** `eval_lit`, which computes a numeral sum or
 //!   product and refuses to overflow.
 //!
-//! 24 + 25 + 1 = 50. The `trusted_lists` tests at the bottom of this file pin the
+//! 21 + 25 + 1 = 47. The `trusted_lists` tests at the bottom of this file pin the
 //! three numbers, the total, and the names: they read this file's own source, so a
 //! `pub fn` that builds a theorem and is not in one of the three lists fails them,
 //! and a name in a list that has no `pub fn` fails them too. They are unit tests in
@@ -139,11 +140,6 @@ pub enum Prop {
     /// when some `k` makes `a + k = b`. There is no rule that assumes an
     /// inequality; `le_intro`/`le_elim` only read the equation behind it.
     Le(Expr, Expr, Expr),
-    /// `DivMod(a, k, q, r, w)` is `a = q*k + r` together with `r + w = k`:
-    /// division with its quotient, its remainder and the room left over, all
-    /// written down. Nothing is assumed about them; `divmod_intro` checks both
-    /// equations and the two eliminations give them back.
-    DivMod(Expr, Expr, Expr, Expr, Expr),
     /// `Ceil(a, k, c, e, u, d)` is `a <= c*k` and `c*k <= a + e` with `e + 1 = k`:
     /// the least multiple of `k` that covers `a`, written as two inequalities.
     /// `u` and `d` are the witnesses the two inequalities carry.
@@ -313,9 +309,6 @@ fn prop_size(p: &Prop) -> usize {
     1 + match p {
         Prop::Eq(a, b) => expr_size(a) + expr_size(b),
         Prop::Le(a, b, k) => expr_size(a) + expr_size(b) + expr_size(k),
-        Prop::DivMod(a, k, q, r, w) => {
-            expr_size(a) + expr_size(k) + expr_size(q) + expr_size(r) + expr_size(w)
-        }
         Prop::Ceil(a, k, c, e, u, d) => {
             expr_size(a) + expr_size(k) + expr_size(c) + expr_size(e) + expr_size(u) + expr_size(d)
         }
@@ -358,7 +351,6 @@ fn names_definition_in(p: &Prop) -> bool {
     match p {
         Prop::Eq(a, c) => names_definition(a) || names_definition(c),
         Prop::Le(a, c, k) => [a, c, k].iter().any(|e| names_definition(e)),
-        Prop::DivMod(a, k, q, r, w) => [a, k, q, r, w].iter().any(|e| names_definition(e)),
         Prop::Ceil(a, k, c, e, u, d) => [a, k, c, e, u, d].iter().any(|v| names_definition(v)),
         Prop::ZEq(a, b, c, d) => [a, b, c, d].iter().any(|e| names_definition(e)),
         Prop::Imp(p, q) => names_definition_in(p) || names_definition_in(q),
@@ -483,36 +475,6 @@ pub fn le_elim(t: &Thm) -> Result<Thm, Error> {
     }
 }
 
-/// `a = q*k + r` and `r + w = k`  |-  `a = q*k + r` with remainder `r` and
-/// room `w` under the divisor `k`.
-pub fn divmod_intro(
-    a: &Expr,
-    k: &Expr,
-    q: &Expr,
-    r: &Expr,
-    w: &Expr,
-    eq: &Thm,
-    lt: &Thm,
-) -> Result<Thm, Error> {
-    let want = Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone());
-    if *eq.concl() != want {
-        return Err(Error::Mismatch(
-            "divmod_intro: the equation is not a = q*k + r",
-        ));
-    }
-    let want_lt = Prop::Eq(Expr::Succ(b(r)) + w.clone(), k.clone());
-    if *lt.concl() != want_lt {
-        return Err(Error::Mismatch(
-            "divmod_intro: the remainder does not fit under the divisor",
-        ));
-    }
-    conclude(
-        &[eq, lt],
-        &[],
-        Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone()),
-    )
-}
-
 /// `a <= c*k`, `c*k <= a + e` and `e + 1 = k`  |-  `Ceil(a, k, c, e)`.
 ///
 /// The three premises are the whole meaning: `c*k` covers `a`, it is within
@@ -581,28 +543,6 @@ pub fn ceil_down(t: &Thm) -> Result<Thm, Error> {
             Prop::Le(c.clone() * k.clone(), a.clone() + e.clone(), d.clone()),
         ),
         _ => Err(Error::Shape("ceil_down needs a ceiling")),
-    }
-}
-
-/// `a = q*k + r` from a division with remainder.
-pub fn divmod_eq(t: &Thm) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::DivMod(a, k, q, r, _) => conclude(
-            &[t],
-            &[],
-            Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone()),
-        ),
-        _ => Err(Error::Shape("divmod_eq needs a division with remainder")),
-    }
-}
-
-/// `r + w = k`, the remainder and the room it leaves, from a division.
-pub fn divmod_lt(t: &Thm) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::DivMod(_, k, _, r, w) => {
-            conclude(&[t], &[], Prop::Eq(Expr::Succ(b(r)) + w.clone(), k.clone()))
-        }
-        _ => Err(Error::Shape("divmod_lt needs a division with remainder")),
     }
 }
 
@@ -960,7 +900,6 @@ fn subst_in_prop(p: &Prop, from: &Expr, to: &Expr) -> Result<Prop, Error> {
     Ok(match p {
         Prop::Eq(a, b) => Prop::Eq(rw(a), rw(b)),
         Prop::Le(a, b, k) => Prop::Le(rw(a), rw(b), rw(k)),
-        Prop::DivMod(a, k, q, r, w) => Prop::DivMod(rw(a), rw(k), rw(q), rw(r), rw(w)),
         Prop::Ceil(a, k, c, e, u, d) => Prop::Ceil(rw(a), rw(k), rw(c), rw(e), rw(u), rw(d)),
         Prop::ZEq(a, b, c, d) => Prop::ZEq(rw(a), rw(b), rw(c), rw(d)),
         Prop::AllOf(d, xs, body) => Prop::AllOf(
@@ -1190,9 +1129,6 @@ pub fn prop_convert(env: &crate::data::Env, a: &Prop, b: &Prop) -> Result<bool, 
     match (a, b) {
         (Prop::Eq(a1, a2), Prop::Eq(b1, b2)) => terms(env, &[a1, a2], &[b1, b2]),
         (Prop::Le(a1, a2, a3), Prop::Le(b1, b2, b3)) => terms(env, &[a1, a2, a3], &[b1, b2, b3]),
-        (Prop::DivMod(a1, a2, a3, a4, a5), Prop::DivMod(b1, b2, b3, b4, b5)) => {
-            terms(env, &[a1, a2, a3, a4, a5], &[b1, b2, b3, b4, b5])
-        }
         (Prop::Ceil(a1, a2, a3, a4, a5, a6), Prop::Ceil(b1, b2, b3, b4, b5, b6)) => terms(
             env,
             &[a1, a2, a3, a4, a5, a6],
@@ -1317,7 +1253,6 @@ pub fn mentions(p: &Prop, name: &str) -> bool {
         Prop::Le(a, c, k) => {
             mentions_expr(a, name) || mentions_expr(c, name) || mentions_expr(k, name)
         }
-        Prop::DivMod(a, k, q, r, w) => [a, k, q, r, w].iter().any(|e| mentions_expr(e, name)),
         Prop::Ceil(a, k, c, e, u, d) => [a, k, c, e, u, d].iter().any(|v| mentions_expr(v, name)),
         Prop::ZEq(a, b, c, d) => [a, b, c, d].iter().any(|e| mentions_expr(e, name)),
         Prop::Imp(p, q) => mentions(p, name) || mentions(q, name),
@@ -1414,13 +1349,6 @@ pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
             subst_expr(a, name, with),
             subst_expr(c, name, with),
             subst_expr(k, name, with),
-        )),
-        Prop::DivMod(a, k, q, r, w) => Ok(Prop::DivMod(
-            subst_expr(a, name, with),
-            subst_expr(k, name, with),
-            subst_expr(q, name, with),
-            subst_expr(r, name, with),
-            subst_expr(w, name, with),
         )),
         Prop::Ceil(a, k, c, e, u, d) => Ok(Prop::Ceil(
             subst_expr(a, name, with),
@@ -1809,7 +1737,7 @@ mod trusted_lists {
     //! one is about the trusted base rather than about an arithmetic property of a
     //! row and a column.
 
-    /// The 24 arithmetic axioms: the two equations that define `+`, the two that
+    /// The 21 arithmetic axioms: the two equations that define `+`, the two that
     /// define `*`, the successor's four, the power lane's five, `<=`, division and
     /// the ceiling, and equality of integer pairs.
     const ARITHMETIC: &[&str] = &[
@@ -1829,9 +1757,6 @@ mod trusted_lists {
         "pow_congr",
         "le_intro",
         "le_elim",
-        "divmod_intro",
-        "divmod_eq",
-        "divmod_lt",
         "ceil_intro",
         "ceil_up",
         "ceil_down",
@@ -2050,13 +1975,13 @@ mod trusted_lists {
 
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
-        assert_eq!(ARITHMETIC.len(), 24, "the arithmetic axioms are 24");
+        assert_eq!(ARITHMETIC.len(), 21, "the arithmetic axioms are 21");
         assert_eq!(LOGIC.len(), 25, "the logic rules are 25");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            50,
-            "24 + 25 + 1 = 50"
+            47,
+            "21 + 25 + 1 = 47"
         );
     }
 
@@ -2135,8 +2060,8 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 66, "public functions in kernel.rs");
-        assert_eq!(rules, 50, "of them are the rules");
+        assert_eq!(fns.len(), 63, "public functions in kernel.rs");
+        assert_eq!(rules, 47, "of them are the rules");
         assert_eq!(
             helpers, 3,
             "free functions that build nothing: mentions, subst and prop_convert"
@@ -2159,9 +2084,9 @@ mod trusted_lists {
     }
 
     #[test]
-    fn the_trusted_list_names_thirty_five_of_the_fifty() {
+    fn the_trusted_list_names_thirty_two_of_the_forty_seven() {
         let entries = crate::peano::TRUSTED;
-        assert_eq!(entries.len(), 35, "TRUSTED names 35 rules");
+        assert_eq!(entries.len(), 32, "TRUSTED names 32 rules");
         let mut arithmetic = 0usize;
         let mut logic = 0usize;
         for entry in entries {
@@ -2179,10 +2104,10 @@ mod trusted_lists {
             } else if LOGIC.contains(&function) {
                 logic += 1;
             } else {
-                panic!("`{name}` is in TRUSTED and is not one of the 50 rules");
+                panic!("`{name}` is in TRUSTED and is not one of the 47 rules");
             }
         }
-        assert_eq!(arithmetic, 24, "TRUSTED names the 24 arithmetic axioms");
+        assert_eq!(arithmetic, 21, "TRUSTED names the 21 arithmetic axioms");
         assert_eq!(logic, 11, "TRUSTED names 11 of the 25 logic rules");
     }
 }

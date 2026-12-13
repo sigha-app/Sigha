@@ -370,7 +370,7 @@ pub fn prove_field_is_exact_from(bits: u32, max: u128, h: &Thm) -> Result<Thm, E
     // S(w) + k = 2^bits: the remainder leaves no room for another divisor.
     let up = trans(&succ_add_ax(&w, &k)?, &succ_congr(&le_elim(h)?)?)?; // S(w) + k = S(max)
     let lt = trans(&up, &succ_lit(max)?)?; // S(w) + k = max + 1
-    divmod_intro(&w, &divisor, &Expr::lit(0), &w, &k, &eq, &lt)
+    crate::divmod::divmod_intro(&w, &divisor, &Expr::lit(0), &w, &k, &eq, &lt)
 }
 
 /// The length rule at a field: a length with a stated bound below the field's
@@ -457,13 +457,7 @@ pub fn prove_field_is_exact_under_guard(bits: u32, stated: u128) -> Result<(Prop
 
 /// The inside of the conclusion above, so `exists_intro` and the goal agree.
 fn goal_inner(w: &Expr, divisor: &Expr) -> Prop {
-    Prop::DivMod(
-        w.clone(),
-        divisor.clone(),
-        Expr::lit(0),
-        w.clone(),
-        Expr::var("k"),
-    )
+    crate::divmod::divmod(&w.clone(), &divisor.clone(), &Expr::lit(0), &w.clone(), &Expr::var("k"))
 }
 
 /// Proof that a side the gif writer accepts (`w <= GIF_MAX_SIDE`) is carried by
