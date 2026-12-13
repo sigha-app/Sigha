@@ -37,6 +37,7 @@ use crate::kernel::{
     or_intro_right,
     refl,
     sym,
+    z_elim,
     z_intro,
 };
 use crate::order;
@@ -176,6 +177,316 @@ pub fn z_le_add_zero(
     let t = all_intro("j", &t)?;
     let t = all_intro("k", &t)?;
     let t = all_intro("d", &t)?;
+    let t = all_intro("c", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+/// `z_le_total` with the existential bound at `name`, so two splits can nest.
+///
+/// `z_le_total` binds `k` on both sides, and an inner split at the same name
+/// would collide with the outer one's witness: the two witnesses would be one
+/// variable. Renaming is `exists_intro` at the new name with the old witness.
+fn z_le_total_at(name: &str, a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let total = all_elim(&all_elim(&all_elim(&all_elim(&z_le_total()?, a)?, b)?, c)?, d)?;
+    let (left, right) = match total.concl() {
+        Prop::Or(p, q) => (p.as_ref().clone(), q.as_ref().clone()),
+        _ => return Err(Error::Shape("z_le_total needs a disjunction")),
+    };
+    let named_left = Prop::Exists(
+        name.to_string(),
+        Box::new(zle(a, b, c, d, &Expr::var(name))),
+    );
+    let named_right = Prop::Exists(
+        name.to_string(),
+        Box::new(zle(c, d, a, b, &Expr::var(name))),
+    );
+
+    let left_branch = {
+        let assumed = assume(left.clone())?;
+        let k = Expr::var("__k");
+        let h = assume(zle(a, b, c, d, &k))?;
+        let witness = exists_intro(&zle(a, b, c, d, &Expr::var(name)), name, &k, &h)?;
+        let reached = or_intro_left(&witness, &named_right)?;
+        let opened = exists_elim(&assumed, "__k", &reached)?;
+        imp_intro(&left, &opened)?
+    };
+    let right_branch = {
+        let assumed = assume(right.clone())?;
+        let k = Expr::var("__k");
+        let h = assume(zle(c, d, a, b, &k))?;
+        let witness = exists_intro(&zle(c, d, a, b, &Expr::var(name)), name, &k, &h)?;
+        let reached = or_intro_right(&named_left, &witness)?;
+        let opened = exists_elim(&assumed, "__k", &reached)?;
+        imp_intro(&right, &opened)?
+    };
+    or_elim(&total, &left_branch, &right_branch)
+}
+
+/// `ZLe(0, 0, a, b, k)` read as `a = b + k`: `a` is the larger coordinate.
+fn above_at(a: &Expr, b: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
+    let eq = le_elim(h)?; // (0 + b) + k = a + 0
+    peano::chain(&[
+        sym(&peano::add_zero_at(a)?)?, // a = a + 0
+        sym(&eq)?,                     //   = (0 + b) + k
+        add_congr(&crate::kernel::zero_add_ax(b)?, &refl(k)?)?, // = b + k
+    ])
+}
+
+/// `ZLe(a, b, 0, 0, k)` read as `b = a + k`: `b` is the larger coordinate.
+fn below_at(a: &Expr, b: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
+    let eq = le_elim(h)?; // (a + 0) + k = 0 + b
+    peano::chain(&[
+        sym(&crate::kernel::zero_add_ax(b)?)?, // b = 0 + b
+        sym(&eq)?,                             //   = (a + 0) + k
+        add_congr(&peano::add_zero_at(a)?, &refl(k)?)?, // = a + k
+    ])
+}
+
+/// One case of `z_mul_eq_zero`: both sign equations are in hand.
+///
+/// The two sides of the product differ by `ku * kv` alone once the sign
+/// equations are substituted in, so the case ends at `ku * kv = 0` and
+/// `peano::mul_eq_zero` splits it.
+fn z_mul_zero_case(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    ku: &Expr,
+    kv: &Expr,
+    h_ab: &Thm,
+    a_big: bool,
+    h_cd: &Thm,
+    c_big: bool,
+    h_p: &Thm,
+    left_disj: &Prop,
+    right_disj: &Prop,
+) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let kukv = p(ku, kv);
+    let (bd, bc, ad, ac) = (p(b, d), p(b, c), p(a, d), p(a, c));
+    // The larger coordinate of each pair written as the smaller plus the
+    // witness: `b + ku` when `a` is the larger one, `a + ku` otherwise.
+    let (ab_sum, cd_sum) = if a_big {
+        (b.clone() + ku.clone(), if c_big { d.clone() + kv.clone() } else { c.clone() + kv.clone() })
+    } else {
+        (a.clone() + ku.clone(), if c_big { d.clone() + kv.clone() } else { c.clone() + kv.clone() })
+    };
+
+    // `X` is the side without the extra `ku * kv`, and `p1_carries` says which
+    // side of the product carries it.
+    let (x, mid1, cong1, mid2, cong2, p1_carries) = match (a_big, c_big) {
+        (true, true) => (
+            ((bd.clone() + p(ku, d)) + bd.clone()) + p(b, kv),
+            p(&ab_sum, &cd_sum) + bd.clone(),
+            add_congr(&mul_congr(h_ab, h_cd)?, &refl(&bd)?)?,
+            p(&ab_sum, d) + p(b, &cd_sum),
+            add_congr(&mul_congr(h_ab, &refl(d)?)?, &mul_congr(&refl(b)?, h_cd)?)?,
+            true,
+        ),
+        (true, false) => (
+            ((bc.clone() + p(ku, c)) + bc.clone()) + p(b, kv),
+            p(&ab_sum, c) + p(b, &cd_sum),
+            add_congr(&mul_congr(h_ab, &refl(c)?)?, &mul_congr(&refl(b)?, h_cd)?)?,
+            p(&ab_sum, &cd_sum) + bc.clone(),
+            add_congr(&mul_congr(h_ab, h_cd)?, &refl(&bc)?)?,
+            false,
+        ),
+        (false, true) => (
+            ((ad.clone() + p(a, kv)) + ad.clone()) + p(ku, d),
+            p(a, &cd_sum) + p(&ab_sum, d),
+            add_congr(&mul_congr(&refl(a)?, h_cd)?, &mul_congr(h_ab, &refl(d)?)?)?,
+            ad.clone() + p(&ab_sum, &cd_sum),
+            add_congr(&refl(&ad)?, &mul_congr(h_ab, h_cd)?)?,
+            false,
+        ),
+        (false, false) => (
+            ((ac.clone() + p(a, kv)) + ac.clone()) + p(ku, c),
+            ac.clone() + p(&ab_sum, &cd_sum),
+            add_congr(&refl(&ac)?, &mul_congr(h_ab, h_cd)?)?,
+            p(a, &cd_sum) + p(&ab_sum, c),
+            add_congr(&mul_congr(&refl(a)?, h_cd)?, &mul_congr(h_ab, &refl(c)?)?)?,
+            true,
+        ),
+    };
+
+    let (target1, target2) = if p1_carries {
+        (x.clone() + kukv.clone(), x.clone())
+    } else {
+        (x.clone(), x.clone() + kukv.clone())
+    };
+    let e1 = peano::chain(&[cong1, prove::sum_equal(&mid1, &target1)?])?; // p1 = target1
+    let e2 = peano::chain(&[cong2, prove::sum_equal(&mid2, &target2)?])?; // p2 = target2
+    let both = peano::chain(&[sym(&e1)?, h_p.clone(), e2])?; // target1 = target2
+    let both = if p1_carries { both } else { sym(&both)? }; // x + ku*kv = x
+    let as_cancel = peano::chain(&[
+        sym(&peano::add_comm_at(&x, &kukv)?)?, // ku*kv + x = x + ku*kv
+        both,                                  //           = x
+        sym(&peano::add_zero_at(&x)?)?,        //           = x + 0
+        peano::add_comm_at(&x, &zero)?,        //           = 0 + x
+    ])?;
+    let kukv_zero = imp_elim(&peano::add_cancel_at(&kukv, &zero, &x)?, &as_cancel)?;
+
+    let split = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, ku)?, kv)?, &kukv_zero)?;
+
+    let ku_branch = {
+        let h_ku = assume(Prop::Eq(ku.clone(), zero.clone()))?;
+        let eq_ab = if a_big {
+            peano::chain(&[
+                h_ab.clone(),
+                add_congr(&refl(b)?, &h_ku)?,
+                peano::add_zero_at(b)?,
+            ])?
+        } else {
+            sym(&peano::chain(&[
+                h_ab.clone(),
+                add_congr(&refl(a)?, &h_ku)?,
+                peano::add_zero_at(a)?,
+            ])?)?
+        };
+        let zeq = z_intro(
+            a,
+            b,
+            &zero,
+            &zero,
+            &peano::chain(&[
+                peano::add_zero_at(a)?,
+                eq_ab,
+                sym(&crate::kernel::zero_add_ax(b)?)?,
+            ])?,
+        )?;
+        let t = or_intro_left(&zeq, right_disj)?;
+        imp_intro(&Prop::Eq(ku.clone(), zero.clone()), &t)?
+    };
+
+    let kv_branch = {
+        let h_kv = assume(Prop::Eq(kv.clone(), zero.clone()))?;
+        let eq_cd = if c_big {
+            peano::chain(&[
+                h_cd.clone(),
+                add_congr(&refl(d)?, &h_kv)?,
+                peano::add_zero_at(d)?,
+            ])?
+        } else {
+            sym(&peano::chain(&[
+                h_cd.clone(),
+                add_congr(&refl(c)?, &h_kv)?,
+                peano::add_zero_at(c)?,
+            ])?)?
+        };
+        let zeq = z_intro(
+            c,
+            d,
+            &zero,
+            &zero,
+            &peano::chain(&[
+                peano::add_zero_at(c)?,
+                eq_cd,
+                sym(&crate::kernel::zero_add_ax(d)?)?,
+            ])?,
+        )?;
+        let t = or_intro_right(left_disj, &zeq)?;
+        imp_intro(&Prop::Eq(kv.clone(), zero.clone()), &t)?
+    };
+
+    or_elim(&split, &ku_branch, &kv_branch)
+}
+
+/// `forall a b c d. ZEq(a*c + b*d, a*d + b*c, 0, 0) -> (ZEq(a, b, 0, 0) or
+/// ZEq(c, d, 0, 0))`: a product of two integer pairs is zero only when one of the
+/// factors is.
+///
+/// Each factor is read against zero, which `z_le_total` decides for each, so
+/// there are four cases and each is the same step: substitute the sign's
+/// equation into both sides of the product and the two sides differ by
+/// `ku * kv` alone, which `add_cancel_at` removes and `peano::mul_eq_zero`
+/// splits.
+pub fn z_mul_eq_zero() -> Result<Thm, Error> {
+    let (a, b, c, d) = (
+        Expr::var("a"),
+        Expr::var("b"),
+        Expr::var("c"),
+        Expr::var("d"),
+    );
+    let zero = Expr::lit(0);
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let p1 = p(&a, &c) + p(&b, &d);
+    let p2 = p(&a, &d) + p(&b, &c);
+    let left_disj = Prop::ZEq(a.clone(), b.clone(), zero.clone(), zero.clone());
+    let right_disj = Prop::ZEq(c.clone(), d.clone(), zero.clone(), zero.clone());
+    let hyp = Prop::ZEq(p1.clone(), p2.clone(), zero.clone(), zero.clone());
+
+    let body = {
+        let h = assume(hyp.clone())?;
+        let h_p = peano::chain(&[
+            sym(&peano::add_zero_at(&p1)?)?,
+            z_elim(&h)?,
+            crate::kernel::zero_add_ax(&p2)?,
+        ])?;
+
+        let v_split = z_le_total_at("j", &zero, &zero, &c, &d)?;
+        let (v_left, v_right) = match v_split.concl() {
+            Prop::Or(p, q) => (p.as_ref().clone(), q.as_ref().clone()),
+            _ => return Err(Error::Shape("z_le_total needs a disjunction")),
+        };
+        let u_split = all_elim(&all_elim(&all_elim(&all_elim(&z_le_total()?, &zero)?, &zero)?, &a)?, &b)?;
+        let (u_left, u_right) = match u_split.concl() {
+            Prop::Or(p, q) => (p.as_ref().clone(), q.as_ref().clone()),
+            _ => return Err(Error::Shape("z_le_total needs a disjunction")),
+        };
+
+        let one = |ku: &Expr, a_big: bool| -> Result<Thm, Error> {
+            let h_ab = if a_big {
+                above_at(&a, &b, ku, &assume(zle(&zero, &zero, &a, &b, ku))?)?
+            } else {
+                below_at(&a, &b, ku, &assume(zle(&a, &b, &zero, &zero, ku))?)?
+            };
+            let v_left_branch = {
+                let assumed = assume(v_left.clone())?;
+                let kv = Expr::var("j");
+                let h_cd = above_at(&c, &d, &kv, &assume(zle(&zero, &zero, &c, &d, &kv))?)?;
+                let t = z_mul_zero_case(
+                    &a, &b, &c, &d, ku, &kv, &h_ab, a_big, &h_cd, true, &h_p, &left_disj,
+                    &right_disj,
+                )?;
+                let opened = exists_elim(&assumed, "j", &t)?;
+                imp_intro(&v_left, &opened)?
+            };
+            let v_right_branch = {
+                let assumed = assume(v_right.clone())?;
+                let kv = Expr::var("j");
+                let h_cd = below_at(&c, &d, &kv, &assume(zle(&c, &d, &zero, &zero, &kv))?)?;
+                let t = z_mul_zero_case(
+                    &a, &b, &c, &d, ku, &kv, &h_ab, a_big, &h_cd, false, &h_p, &left_disj,
+                    &right_disj,
+                )?;
+                let opened = exists_elim(&assumed, "j", &t)?;
+                imp_intro(&v_right, &opened)?
+            };
+            or_elim(&v_split, &v_left_branch, &v_right_branch)
+        };
+
+        let u_left_branch = {
+            let assumed = assume(u_left.clone())?;
+            let ku = Expr::var("k");
+            let t = one(&ku, true)?;
+            let opened = exists_elim(&assumed, "k", &t)?;
+            imp_intro(&u_left, &opened)?
+        };
+        let u_right_branch = {
+            let assumed = assume(u_right.clone())?;
+            let ku = Expr::var("k");
+            let t = one(&ku, false)?;
+            let opened = exists_elim(&assumed, "k", &t)?;
+            imp_intro(&u_right, &opened)?
+        };
+        let t = or_elim(&u_split, &u_left_branch, &u_right_branch)?;
+        imp_intro(&hyp, &t)?
+    };
+
+    let t = all_intro("d", &body)?;
     let t = all_intro("c", &t)?;
     let t = all_intro("b", &t)?;
     all_intro("a", &t)
@@ -488,6 +799,17 @@ mod tests {
 
     /// Totality is a disjunction of the two orders, each with its witness, and
     /// it is closed: nothing is decided and nothing is assumed.
+    #[test]
+    fn a_product_of_pairs_is_zero_only_when_a_factor_is() {
+        let t = z_mul_eq_zero().expect("the pair product lemma builds");
+        assert!(
+            t.hyps().is_empty(),
+            "the pair product lemma carries no hypothesis"
+        );
+        println!("z_mul_eq_zero {}", crate::peano::show(t.concl()));
+        println!("z_mul_eq_zero kernel_steps={}", t.steps());
+    }
+
     #[test]
     fn a_sum_of_two_nonnegatives_is_zero_only_when_both_are() {
         let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));

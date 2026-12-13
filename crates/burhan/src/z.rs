@@ -191,6 +191,63 @@ pub fn z_add_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     z_intro(&(a + e), &(b + f), &(c + g), &(d + h), &eq)
 }
 
+/// `ZEq((p + q)*r, p*r + q*r)` at the pairs: the product distributes over a sum.
+///
+/// `z_mul_distrib` states the law for the element-level shape; this is the same
+/// law with the sum on the left and nothing else in it, which is what a chain over
+/// three factors needs when it splits `(p + q)` apart. Degree two in six
+/// coordinates, one `same_sum`.
+pub fn z_mul_add(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+) -> Result<Thm, Error> {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (d1, d2) = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
+    let left = p(&d1, c1) + p(&d2, c2);
+    let right = p(&d1, c2) + p(&d2, c1);
+    let first = p(a1, c1) + p(a2, c2);
+    let second = p(b1, c1) + p(b2, c2);
+    let third = p(a1, c2) + p(a2, c1);
+    let fourth = p(b1, c2) + p(b2, c1);
+    let other_left = first + second;
+    let other_right = third + fourth;
+    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
+    z_intro(&left, &right, &other_left, &other_right, &eq)
+}
+
+/// `ZEq((p - q)*r, p*r - q*r)` at the pairs: the product distributes over a
+/// difference.
+///
+/// `z_mul_distrib` is the same law for a sum, and a difference is a sum with the
+/// second integer's sides swapped, so the two coordinates are the same eight
+/// products in a different order: one `same_sum`, degree two, no hypothesis.
+pub fn z_mul_sub(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+) -> Result<Thm, Error> {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    // `(a - b)` is the pair `(a1 + b2, a2 + b1)`.
+    let (d1, d2) = (a1.clone() + b2.clone(), a2.clone() + b1.clone());
+    let left = p(&d1, c1) + p(&d2, c2);
+    let right = p(&d1, c2) + p(&d2, c1);
+    let first = p(a1, c1) + p(a2, c2);
+    let second = p(b1, c2) + p(b2, c1);
+    let third = p(a1, c2) + p(a2, c1);
+    let fourth = p(b1, c1) + p(b2, c2);
+    let other_left = first + second;
+    let other_right = third + fourth;
+    let eq = same_sum(&(left.clone() + other_right.clone()), &(other_left.clone() + right.clone()))?;
+    z_intro(&left, &right, &other_left, &other_right, &eq)
+}
+
 /// `ZEq(a*c + b*d, a*d + b*c, a*c + b*d, a*d + b*c)`: the product of the
 /// integers `(a, b)` and `(c, d)` is the pair `(a*c + b*d, a*d + b*c)`.
 ///
@@ -947,6 +1004,39 @@ cell! {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_product_distributes_over_a_sum_of_integers() {
+        let t = z_mul_add(
+            &Expr::var("a1"),
+            &Expr::var("a2"),
+            &Expr::var("b1"),
+            &Expr::var("b2"),
+            &Expr::var("c1"),
+            &Expr::var("c2"),
+        )
+        .expect("the sum law builds");
+        assert!(t.hyps().is_empty(), "the sum law carries no hypothesis");
+        println!("z_mul_add {}", crate::peano::show(t.concl()));
+        println!("z_mul_add kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn a_product_distributes_over_a_difference() {
+        let t = z_mul_sub(
+            &Expr::var("a1"),
+            &Expr::var("a2"),
+            &Expr::var("b1"),
+            &Expr::var("b2"),
+            &Expr::var("c1"),
+            &Expr::var("c2"),
+        )
+        .expect("the difference law builds");
+        assert!(t.hyps().is_empty(), "the difference law carries no hypothesis");
+        println!("z_mul_sub {}", crate::peano::show(t.concl()));
+        println!("z_mul_sub kernel_steps={}", t.steps());
+    }
+
+
     use super::*;
 
     #[test]

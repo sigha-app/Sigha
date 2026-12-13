@@ -27,7 +27,7 @@ use crate::kernel::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
     exists_intro, imp_elim, imp_intro, le_elim, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
     refl,
-    sym, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
+    sym, z_elim, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
 };
 use crate::{peano, prove, total};
 
@@ -452,6 +452,811 @@ pub fn norm_is_nat() -> Result<Thm, Error> {
     all_intro("a1", &t)
 }
 
+/// The four coordinates of the sum `x + y` in `Z[w]`, as pairs of naturals.
+///
+/// Addition is coordinate-wise on the two integers: `(a1 - a2) + (c1 - c2)` is
+/// `(a1 + c1) - (a2 + c2)`, and the same on the `w` axis. The element's addition
+/// was never defined in this tree - `z_add_congr` adds integers, not elements -
+/// so this is the definition the ring laws need, in the same shape as
+/// `mul_coordinates`.
+pub(crate) fn add_coordinates(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+    d1: &Expr,
+    d2: &Expr,
+) -> (Expr, Expr, Expr, Expr) {
+    (
+        a1.clone() + c1.clone(),
+        a2.clone() + c2.clone(),
+        b1.clone() + d1.clone(),
+        b2.clone() + d2.clone(),
+    )
+}
+
+/// `forall a1 a2 b1 b2 c1 c2 d1 d2 e1 e2 f1 f2. ZEq(Lr1, Lr2, Rr1, Rr2)`: the real
+/// coordinate of `(x*y)*z` is the real coordinate of `x*(y*z)`.
+///
+/// The two sides are products of sums of products, so the identity cannot be
+/// written out: expanding it at twelve coordinates is killed for memory before the
+/// kernel sees the term. `prove::prove` closes it by meeting the two sides in its
+/// own normal form, and reports no rewrite chain because they do not meet through
+/// a sequence of laws. 131,240 kernel steps, no hypothesis, nothing discharged.
+///
+/// The `w` coordinate is NOT here: the same call on that axis is killed for memory
+/// at every limit tried, (12, 40,000), (8, 4,000) and (4, 600), so the two axes do
+/// not cost the same and associativity is half-built. Recorded in the README.
+pub fn mul_real_is_associative() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let (e1, e2, f1, f2) = (
+        Expr::var("e1"),
+        Expr::var("e2"),
+        Expr::var("f1"),
+        Expr::var("f2"),
+    );
+    let (xy_r1, xy_r2, xy_i1, xy_i2) =
+        mul_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+    let (yz_r1, yz_r2, yz_i1, yz_i2) =
+        mul_coordinates(&c1, &c2, &d1, &d2, &e1, &e2, &f1, &f2);
+    let (lr1, lr2, _, _) =
+        mul_coordinates(&xy_r1, &xy_r2, &xy_i1, &xy_i2, &e1, &e2, &f1, &f2);
+    let (rr1, rr2, _, _) =
+        mul_coordinates(&a1, &a2, &b1, &b2, &yz_r1, &yz_r2, &yz_i1, &yz_i2);
+
+    let limits = crate::prove::Limits {
+        depth: 8,
+        budget: 4_000,
+    };
+    let goal = Prop::Eq(lr1.clone() + rr2.clone(), rr1.clone() + lr2.clone());
+    let proof = match crate::prove::prove(&goal, limits)? {
+        Some(proof) => proof,
+        None => return Err(Error::Shape("mul_real_is_associative: the search found nothing")),
+    };
+    let eq = proof.theorem;
+    let t = z_intro(&lr1, &lr2, &rr1, &rr2, &eq)?;
+    let t = all_intro("f2", &t)?;
+    let t = all_intro("f1", &t)?;
+    let t = all_intro("e2", &t)?;
+    let t = all_intro("e1", &t)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(Lr1, Lr2, Rr1, Rr2) and
+/// ZEq(Li1, Li2, Ri1, Ri2)`: addition in `Z[w]` does not depend on the order.
+///
+/// Each coordinate is a sum of two naturals on either side, so each axis is one
+/// `sum_equal` at degree one.
+pub fn add_is_commutative() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let (lr1, lr2, li1, li2) = add_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+    let (rr1, rr2, ri1, ri2) = add_coordinates(&c1, &c2, &d1, &d2, &a1, &a2, &b1, &b2);
+
+    let real_eq =
+        prove::sum_equal(&(lr1.clone() + rr2.clone()), &(rr1.clone() + lr2.clone()))?;
+    let zeq_real = z_intro(&lr1, &lr2, &rr1, &rr2, &real_eq)?;
+    let imag_eq =
+        prove::sum_equal(&(li1.clone() + ri2.clone()), &(ri1.clone() + li2.clone()))?;
+    let zeq_imag = z_intro(&li1, &li2, &ri1, &ri2, &imag_eq)?;
+
+    let t = and_intro(&zeq_real, &zeq_imag)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// The four coordinates of the product `x * y` in `Z[w]`, as pairs of naturals.
+///
+/// `x` is `(a1 - a2) + (b1 - b2)w` and `y` is `(c1 - c2) + (d1 - d2)w`, and
+/// `w^2 = -1 - w`, so the product is `(ac - bd) + (ad + bc - bd)w`. Each of the
+/// two integers is a difference of two sums of products, which is the pair the
+/// kernel's `ZEq` reads.
+pub(crate) fn mul_coordinates(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+    d1: &Expr,
+    d2: &Expr,
+) -> (Expr, Expr, Expr, Expr) {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let real_first = p(a1, c1) + p(a2, c2) + p(b1, d2) + p(b2, d1);
+    let real_second = p(a1, c2) + p(a2, c1) + p(b1, d1) + p(b2, d2);
+    let imag_first =
+        p(a1, d1) + p(a2, d2) + p(b1, c1) + p(b2, c2) + p(b1, d2) + p(b2, d1);
+    let imag_second =
+        p(a1, d2) + p(a2, d1) + p(b1, c2) + p(b2, c1) + p(b1, d1) + p(b2, d2);
+    (real_first, real_second, imag_first, imag_second)
+}
+
+/// `ZEq(real(x*y), real(x)*real(y) - imag(x)*imag(y))` at the pairs.
+///
+/// The right side is `z_mul`'s formula at `(a, c)` and at `(b, d)`, with the
+/// second difference written the way a pair writes a difference: `p - q` is
+/// `(p_first + q_second, p_second + q_first)`. `mul_coordinates` already has
+/// exactly those bounds, so this is one `sum_equal` at degree two, and what it
+/// buys is the shape `z_mul_assoc`, `z_mul_comm` and `distrib` work on: the
+/// regrouping of a product of three elements happens at the integers.
+pub fn mul_real_is_the_integer_difference() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (real_first, real_second, _, _) =
+        mul_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+    let (ac_first, ac_second) = (
+        p(&a1, &c1) + p(&a2, &c2),
+        p(&a1, &c2) + p(&a2, &c1),
+    );
+    let (bd_first, bd_second) = (
+        p(&b1, &d1) + p(&b2, &d2),
+        p(&b1, &d2) + p(&b2, &d1),
+    );
+    let left = ac_first.clone() + bd_second.clone();
+    let right = ac_second.clone() + bd_first.clone();
+
+    let eq = prove::sum_equal(&(real_first.clone() + right.clone()), &(left.clone() + real_second.clone()))?;
+    let t = z_intro(&real_first, &real_second, &left, &right, &eq)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// `ZEq(imag(x*y), real(x)*imag(y) + imag(x)*real(y) - imag(x)*imag(y))`.
+///
+/// The same reading on the other axis: three `z_mul`s, added and with the last
+/// one subtracted by swapping its sides. One `sum_equal` at degree two, for the
+/// same reason as the real axis.
+pub fn mul_imag_is_the_integer_sum() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (_, _, imag_first, imag_second) =
+        mul_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+    let (ad_first, ad_second) = (
+        p(&a1, &d1) + p(&a2, &d2),
+        p(&a1, &d2) + p(&a2, &d1),
+    );
+    let (bc_first, bc_second) = (
+        p(&b1, &c1) + p(&b2, &c2),
+        p(&b1, &c2) + p(&b2, &c1),
+    );
+    let (bd_first, bd_second) = (
+        p(&b1, &d1) + p(&b2, &d2),
+        p(&b1, &d2) + p(&b2, &d1),
+    );
+    let left = ad_first.clone() + bc_first.clone() + bd_second.clone();
+    let right = ad_second.clone() + bc_second.clone() + bd_first.clone();
+
+    let eq = prove::sum_equal(&(imag_first.clone() + right.clone()), &(left.clone() + imag_second.clone()))?;
+    let t = z_intro(&imag_first, &imag_second, &left, &right, &eq)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(Lr1, Lr2, Rr1, Rr2) and
+/// ZEq(Li1, Li2, Ri1, Ri2)`: the product in `Z[w]` does not depend on the order.
+///
+/// `ac - bd` and `ca - db` are the same integer, and so are `ad + bc - bd` and
+/// `cb + da - db`; each axis is one `sum_equal` at degree two, and no case split
+/// is involved.
+pub fn mul_is_commutative() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let (lr1, lr2, li1, li2) =
+        mul_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+    let (rr1, rr2, ri1, ri2) =
+        mul_coordinates(&c1, &c2, &d1, &d2, &a1, &a2, &b1, &b2);
+
+    let real_eq =
+        prove::sum_equal(&(lr1.clone() + rr2.clone()), &(rr1.clone() + lr2.clone()))?;
+    let zeq_real = z_intro(&lr1, &lr2, &rr1, &rr2, &real_eq)?;
+    let imag_eq =
+        prove::sum_equal(&(li1.clone() + ri2.clone()), &(ri1.clone() + li2.clone()))?;
+    let zeq_imag = z_intro(&li1, &li2, &ri1, &ri2, &imag_eq)?;
+
+    let t = and_intro(&zeq_real, &zeq_imag)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// The four coordinate pairs of `conj(x) * conj(y)`, and of `conj(x*y)`, as
+/// `(real_first, real_second, imag_first, imag_second)`.
+///
+/// The conjugate of `(a, b)` is `(a - b, -b)`, so `conj(x)` is the pair
+/// `((a1 + b2, a2 + b1), (b2, b1))`, and the product of two such pairs is
+/// `z_mul`'s formula twice.
+fn conj_product_coordinates(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+    d1: &Expr,
+    d2: &Expr,
+) -> (Expr, Expr, Expr, Expr) {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    // conj(x) = (alpha, beta) with alpha = a - b and beta = -b, at the pairs.
+    let (alpha_first, alpha_second) = (a1.clone() + b2.clone(), a2.clone() + b1.clone());
+    let (beta_first, beta_second) = (b2.clone(), b1.clone());
+    let (gamma_first, gamma_second) = (c1.clone() + d2.clone(), c2.clone() + d1.clone());
+    let (delta_first, delta_second) = (d2.clone(), d1.clone());
+    let alpha_gamma_first = p(&alpha_first, &gamma_first) + p(&alpha_second, &gamma_second);
+    let alpha_gamma_second = p(&alpha_first, &gamma_second) + p(&alpha_second, &gamma_first);
+    let beta_delta_first = p(&beta_first, &delta_first) + p(&beta_second, &delta_second);
+    let beta_delta_second = p(&beta_first, &delta_second) + p(&beta_second, &delta_first);
+    let alpha_delta_first = p(&alpha_first, &delta_first) + p(&alpha_second, &delta_second);
+    let alpha_delta_second = p(&alpha_first, &delta_second) + p(&alpha_second, &delta_first);
+    let beta_gamma_first = p(&beta_first, &gamma_first) + p(&beta_second, &gamma_second);
+    let beta_gamma_second = p(&beta_first, &gamma_second) + p(&beta_second, &gamma_first);
+    // real = alpha*gamma - beta*delta, imag = alpha*delta + beta*gamma - beta*delta
+    let real_first = alpha_gamma_first + beta_delta_second.clone();
+    let real_second = alpha_gamma_second + beta_delta_first.clone();
+    let imag_first = alpha_delta_first + beta_gamma_first + beta_delta_second.clone();
+    let imag_second = alpha_delta_second + beta_gamma_second + beta_delta_first.clone();
+    (real_first, real_second, imag_first, imag_second)
+}
+
+/// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(R1, R2, S1, S2) and ZEq(W1, W2, T1, T2)`:
+/// the conjugate of a product is the product of the conjugates.
+///
+/// `conj(x*y)` has the coordinates `((A + D, B + C), (D, C))` - the conjugate of
+/// `(real, imag)` is `(real - imag, -imag)` - and `conj(x) * conj(y)` is
+/// `z_mul` at the conjugates. Both are the same integer on each axis, which is one
+/// `sum_equal` per axis: the identity is degree two in the eight coordinates, so
+/// it stays well inside the prover's normal form where the degree-four
+/// multiplicativity identity does not.
+pub fn conj_is_multiplicative() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    // The product `x*y` at the pairs: real `a*c - b*d`, w-part `a*d + b*c - b*d`.
+    let (a, b, c, d) = (
+        (a1.clone(), a2.clone()),
+        (b1.clone(), b2.clone()),
+        (c1.clone(), c2.clone()),
+        (d1.clone(), d2.clone()),
+    );
+    let pair = |x: (&Expr, &Expr), y: (&Expr, &Expr)| -> (Expr, Expr) {
+        (
+            p(x.0, y.0) + p(x.1, y.1),
+            p(x.0, y.1) + p(x.1, y.0),
+        )
+    };
+    let ac = pair((&a.0, &a.1), (&c.0, &c.1));
+    let bd = pair((&b.0, &b.1), (&d.0, &d.1));
+    let ad = pair((&a.0, &a.1), (&d.0, &d.1));
+    let bc = pair((&b.0, &b.1), (&c.0, &c.1));
+    let real_first = ac.0.clone() + bd.1.clone();
+    let real_second = ac.1.clone() + bd.0.clone();
+    let imag_first = ad.0.clone() + bc.0.clone() + bd.1.clone();
+    let imag_second = ad.1.clone() + bc.1.clone() + bd.0.clone();
+    // `conj(x*y)` at the pairs: `(real - imag, -imag)`.
+    let conj_first = real_first.clone() + imag_second.clone();
+    let conj_second = real_second.clone() + imag_first.clone();
+    let (r1, r2, w1, w2) = conj_product_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+
+    let real_eq = prove::sum_equal(&(conj_first.clone() + r2.clone()), &(r1.clone() + conj_second.clone()))?;
+    let zeq_real = z_intro(&conj_first, &conj_second, &r1, &r2, &real_eq)?;
+    // `-imag` is `imag`'s two sides swapped.
+    let imag_eq = prove::sum_equal(&(imag_second.clone() + w2.clone()), &(w1.clone() + imag_first.clone()))?;
+    let zeq_imag = z_intro(&imag_second, &imag_first, &w1, &w2, &imag_eq)?;
+
+    let t = and_intro(&zeq_real, &zeq_imag)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// `forall a1 a2 b1 b2. ((ZEq(a1, a2, 0, 0) and ZEq(b1, b2, 0, 0)) -> False) ->
+/// (ZEq(nx, ny, 0, 0) -> False)`: a nonzero element has a nonzero norm.
+///
+/// The contrapositive of `norm_zero_only_at_zero`, and with `norm_nonneg` the
+/// whole of the norm's positivity: never negative, and zero only at zero. Nothing
+/// is proved twice - the one `imp_elim` carries the whole zero direction, and the
+/// rest is the two arrows the negation is.
+pub fn norm_is_nonzero_of_not_zero() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let (nx, ny) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
+    let zeq_a = Prop::ZEq(a1.clone(), a2.clone(), zero.clone(), zero.clone());
+    let zeq_b = Prop::ZEq(b1.clone(), b2.clone(), zero.clone(), zero.clone());
+    let both = Prop::And(Box::new(zeq_a), Box::new(zeq_b));
+    let element_is_zero = Prop::Imp(Box::new(both), Box::new(Prop::False));
+    let norm_is_zero = Prop::ZEq(nx.clone(), ny.clone(), zero.clone(), zero.clone());
+
+    let h_element = assume(element_is_zero.clone())?;
+    let h_norm = assume(norm_is_zero.clone())?;
+    let zero_direction = all_elim(
+        &all_elim(
+            &all_elim(&all_elim(&norm_zero_only_at_zero()?, &a1)?, &a2)?,
+            &b1,
+        )?,
+        &b2,
+    )?;
+    let both_zero = imp_elim(&zero_direction, &h_norm)?;
+    let absurd = imp_elim(&h_element, &both_zero)?;
+    let t = imp_intro(&norm_is_zero, &absurd)?;
+    let t = imp_intro(&element_is_zero, &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// `forall a1 a2 b1 b2. ZEq(nx, ny, 0, 0) -> (ZEq(a1, a2, 0, 0) and
+/// ZEq(b1, b2, 0, 0))`: an element has norm zero only when both coordinates are
+/// zero.
+///
+/// The hypothesis is `nx = ny`, and `eisenstein_norm_difference_free` reads that
+/// as `second = first`. The rest is the same sign split `norm_nonneg` makes, and
+/// in each case the norm's witness is an explicit sum of witnesses:
+/// `k1 + m` where `k1` is `square_nonneg`'s and `m` the order's, or
+/// `k1 + (k2 + m)` with one witness per coordinate. The norm being zero makes
+/// that sum zero, `zero_sum_at` splits it, and each piece zero is one pair
+/// product being zero - which `zorder::z_mul_eq_zero` turns into a factor.
+///
+/// In the `u*v >= 0` case the product gives one coordinate zero and the square
+/// `(u - v)` gives `u = v`, so both are zero; in the other case each coordinate
+/// comes out of its own square and the product is not needed.
+pub fn norm_zero_only_at_zero() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let (nx, ny) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let product_first = p(&a1, &b1) + p(&a2, &b2);
+    let product_second = p(&a1, &b2) + p(&a2, &b1);
+    let d1 = a1.clone() + b2.clone();
+    let d2 = a2.clone() + b1.clone();
+    let square_first = p(&d1, &d1) + p(&d2, &d2);
+    let square_second = p(&d1, &d2) + p(&d2, &d1);
+    let u_cross = p(&a1, &a2) + p(&a2, &a1);
+    let u_square = p(&a1, &a1) + p(&a2, &a2);
+    let v_cross = p(&b1, &b2) + p(&b2, &b1);
+    let v_square = p(&b1, &b1) + p(&b2, &b2);
+    let second_a = square_second.clone() + product_second.clone();
+    let first = square_first.clone() + product_first.clone();
+    let zeq_a = Prop::ZEq(a1.clone(), a2.clone(), zero.clone(), zero.clone());
+    let zeq_b = Prop::ZEq(b1.clone(), b2.clone(), zero.clone(), zero.clone());
+    let both = Prop::And(Box::new(zeq_a.clone()), Box::new(zeq_b.clone()));
+    let hyp = Prop::ZEq(nx.clone(), ny.clone(), zero.clone(), zero.clone());
+
+    // `ZEq(x, y, 0, 0)` from the plain equation `x = y`.
+    let zeq_of = |x: &Expr, y: &Expr, eq: &Thm| -> Result<Thm, Error> {
+        let bridge = peano::chain(&[
+            peano::add_zero_at(x)?,
+            eq.clone(),
+            sym(&zero_add_ax(y)?)?,
+        ])?;
+        z_intro(x, y, &zero, &zero, &bridge)
+    };
+    // The disjunction a pair product being zero gives, and the same disjunction
+    // where both sides are the same pair (a square).
+    let product_split = |x1: &Expr, x2: &Expr, y1: &Expr, y2: &Expr, h: &Thm| -> Result<Thm, Error> {
+        let lemma = all_elim(
+            &all_elim(&all_elim(&all_elim(&crate::zorder::z_mul_eq_zero()?, x1)?, x2)?, y1)?,
+            y2,
+        )?;
+        imp_elim(&lemma, h)
+    };
+
+    let body = {
+        let h = assume(hyp.clone())?;
+        let eq_nx_ny = peano::chain(&[
+            sym(&peano::add_zero_at(&nx)?)?,
+            z_elim(&h)?,
+            zero_add_ax(&ny)?,
+        ])?;
+        let diff = z_elim(&eisenstein_norm_difference_free(&a1, &a2, &b1, &b2)?)?;
+        let lhs = add_congr(&eq_nx_ny, &refl(&second_a)?)?;
+        let ny_second = peano::chain(&[sym(&lhs)?, diff])?;
+        let second_ny = peano::chain(&[peano::add_comm_at(&second_a, &ny)?, ny_second])?;
+        let second_first =
+            imp_elim(&peano::add_cancel_at(&second_a, &first, &ny)?, &second_ny)?;
+
+        // The zero of the norm's witness: `left + k = right` with `left = right`.
+        let witness_is_zero =
+            |k: &Expr, left: &Expr, left_is_right: &Thm, sum: &Thm| -> Result<Thm, Error> {
+                let sk = peano::chain(&[sum.clone(), sym(left_is_right)?])?;
+                let sk0 = peano::chain(&[sk, sym(&peano::add_zero_at(left)?)?])?;
+                let as_cancel = peano::chain(&[
+                    sym(&peano::add_comm_at(left, k)?)?,
+                    sk0,
+                    peano::add_comm_at(left, &zero)?,
+                ])?;
+                imp_elim(&peano::add_cancel_at(k, &zero, left)?, &as_cancel)
+            };
+
+        let split =
+            all_elim(&all_elim(&total::le_total()?, &product_second)?, &product_first)?;
+
+        // `u*v >= 0`: the norm is `(u-v)^2 + u*v`, and its witness is `k1 + m`.
+        let up = {
+            let over = Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(
+                    product_second.clone() + Expr::var("k"),
+                    product_first.clone(),
+                )),
+            );
+            let m = Expr::var("m0");
+            let h_m = assume(Prop::Eq(
+                product_second.clone() + m.clone(),
+                product_first.clone(),
+            ))?;
+            let k1 = Expr::var("k1");
+            let sq_body = Prop::Le(square_second.clone(), square_first.clone(), k1.clone());
+            let sq_exists = all_elim(&all_elim(&square_nonneg()?, &d1)?, &d2)?;
+            let inner = {
+                let h_sq = assume(sq_body.clone())?;
+                let sq = le_elim(&h_sq)?;
+                let k = k1.clone() + m.clone();
+                let sum = peano::chain(&[
+                    prove::sum_equal(
+                        &(second_a.clone() + k.clone()),
+                        &((square_second.clone() + k1.clone())
+                            + (product_second.clone() + m.clone())),
+                    )?,
+                    add_congr(&sq, &h_m)?,
+                ])?;
+                        let k_zero = witness_is_zero(&k, &second_a, &second_first, &sum)?;
+                let k1_zero = imp_elim(&peano::zero_sum_at(&k1, &m)?, &k_zero)?;
+                let m_first = sym(&peano::chain(&[
+                    sym(&k_zero)?,
+                    peano::add_comm_at(&k1, &m)?,
+                ])?)?; // m + k1 = 0
+                let m_zero = imp_elim(&peano::zero_sum_at(&m, &k1)?, &m_first)?;
+
+                // `(u - v)` squared is zero, so `u = v`.
+                let square_eq = peano::chain(&[
+                    sym(&sq)?,
+                    add_congr(&refl(&square_second)?, &k1_zero)?,
+                    peano::add_zero_at(&square_second)?,
+                ])?;
+                let zeq_sq = zeq_of(&square_first, &square_second, &square_eq)?;
+                let disj_sq = product_split(&d1, &d2, &d1, &d2, &zeq_sq)?;
+                let u_eq_v = {
+                    let branch = |h_pair: &Thm| -> Result<Thm, Error> {
+                        let d_eq = peano::chain(&[
+                            sym(&peano::add_zero_at(&d1)?)?,
+                            z_elim(h_pair)?,
+                            zero_add_ax(&d2)?,
+                        ])?;
+                        let eq = peano::chain(&[d_eq, peano::add_comm_at(&a2, &b1)?])?;
+                        z_intro(&a1, &a2, &b1, &b2, &eq)
+                    };
+                    let left = {
+                        let assumed = assume(Prop::ZEq(
+                            d1.clone(),
+                            d2.clone(),
+                            zero.clone(),
+                            zero.clone(),
+                        ))?;
+                        let reached = branch(&assumed)?;
+                        imp_intro(
+                            &Prop::ZEq(d1.clone(), d2.clone(), zero.clone(), zero.clone()),
+                            &reached,
+                        )?
+                    };
+                    let right = {
+                        let assumed = assume(Prop::ZEq(
+                            d1.clone(),
+                            d2.clone(),
+                            zero.clone(),
+                            zero.clone(),
+                        ))?;
+                        let reached = branch(&assumed)?;
+                        imp_intro(
+                            &Prop::ZEq(d1.clone(), d2.clone(), zero.clone(), zero.clone()),
+                            &reached,
+                        )?
+                    };
+                    or_elim(&disj_sq, &left, &right)?
+                };
+
+                        // `u*v = 0`, so one coordinate is zero, and `u = v` makes both.
+                let product_eq = peano::chain(&[
+                    sym(&h_m)?,
+                    add_congr(&refl(&product_second)?, &m_zero)?,
+                    peano::add_zero_at(&product_second)?,
+                ])?;
+                let zeq_p = zeq_of(&product_first, &product_second, &product_eq)?;
+                let disj_p = product_split(&a1, &a2, &b1, &b2, &zeq_p)?;
+                let u_branch = {
+                    let assumed = assume(zeq_a.clone())?;
+                    let v_is_zero = crate::z::z_trans(&crate::z::z_sym(&u_eq_v)?, &assumed)?;
+                    let t = and_intro(&assumed, &v_is_zero)?;
+                    imp_intro(&zeq_a, &t)?
+                };
+                let v_branch = {
+                    let assumed = assume(zeq_b.clone())?;
+                    let u_is_zero = crate::z::z_trans(&u_eq_v, &assumed)?;
+                    let t = and_intro(&u_is_zero, &assumed)?;
+                    imp_intro(&zeq_b, &t)?
+                };
+                let t = or_elim(&disj_p, &u_branch, &v_branch)?;
+                exists_elim(&sq_exists, "k1", &t)?
+            };
+            let opened = exists_elim(&assume(over.clone())?, "m0", &inner)?;
+            imp_intro(&over, &opened)?
+        };
+
+        // `u*v <= 0`: the norm is `u^2 + v^2 + (-(u*v))`, three squares' worth,
+        // and its witness is `k1 + (k2 + m)`.
+        let down = {
+            let over = Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(
+                    product_first.clone() + Expr::var("k"),
+                    product_second.clone(),
+                )),
+            );
+            let m = Expr::var("m0");
+            let h_m = assume(Prop::Eq(
+                product_first.clone() + m.clone(),
+                product_second.clone(),
+            ))?;
+            let k1 = Expr::var("k1");
+            let k2 = Expr::var("k2");
+            let u_body = Prop::Le(u_cross.clone(), u_square.clone(), k1.clone());
+            let v_body = Prop::Le(v_cross.clone(), v_square.clone(), k2.clone());
+            let u_exists = all_elim(&all_elim(&square_nonneg()?, &a1)?, &a2)?;
+            let v_exists = all_elim(&all_elim(&square_nonneg()?, &b1)?, &b2)?;
+            let under_v = {
+                let h_v = assume(v_body.clone())?;
+                let k = k1.clone() + (k2.clone() + m.clone());
+                let sum = peano::chain(&[
+                    prove::sum_equal(
+                        &(ny.clone() + k.clone()),
+                        &((u_cross.clone() + k1.clone())
+                            + ((v_cross.clone() + k2.clone())
+                                + (product_first.clone() + m.clone()))),
+                    )?,
+                    add_congr(
+                        &le_elim(&assume(u_body.clone())?)?,
+                        &add_congr(&le_elim(&h_v)?, &h_m)?,
+                    )?,
+                    prove::sum_equal(
+                        &(u_square.clone() + (v_square.clone() + product_second.clone())),
+                        &nx,
+                    )?,
+                ])?;
+                let ny_is_nx = sym(&eq_nx_ny)?;
+                let k_zero = witness_is_zero(&k, &ny, &ny_is_nx, &sum)?;
+                let k1_zero = imp_elim(&peano::zero_sum_at(&k1, &(k2.clone() + m.clone()))?, &k_zero)?;
+                let k2m_first = sym(&peano::chain(&[
+                    sym(&k_zero)?,
+                    peano::add_comm_at(&k1, &(k2.clone() + m.clone()))?,
+                ])?)?; // (k2 + m) + k1 = 0
+                let k2m_zero = imp_elim(
+                    &peano::zero_sum_at(&(k2.clone() + m.clone()), &k1)?,
+                    &k2m_first,
+                )?;
+                let k2_zero = imp_elim(&peano::zero_sum_at(&k2, &m)?, &k2m_zero)?;
+
+                // Each coordinate is zero out of its own square.
+                let coordinate_zero = |cross: &Expr, square: &Expr, k: &Expr, k_is_zero: &Thm, x1: &Expr, x2: &Expr| -> Result<Thm, Error> {
+                    let eq = peano::chain(&[
+                        sym(&le_elim(&assume(Prop::Le(cross.clone(), square.clone(), k.clone()))?)?)?,
+                        add_congr(&refl(cross)?, k_is_zero)?,
+                        peano::add_zero_at(cross)?,
+                    ])?;
+                    let zeq = zeq_of(square, cross, &eq)?;
+                    let disj = product_split(x1, x2, x1, x2, &zeq)?;
+                    let target = Prop::ZEq(x1.clone(), x2.clone(), zero.clone(), zero.clone());
+                    let left = imp_intro(&target, &assume(target.clone())?)?;
+                    let right = imp_intro(&target, &assume(target.clone())?)?;
+                    or_elim(&disj, &left, &right)
+                };
+                let u_is_zero = coordinate_zero(&u_cross, &u_square, &k1, &k1_zero, &a1, &a2)?;
+                let v_is_zero = coordinate_zero(&v_cross, &v_square, &k2, &k2_zero, &b1, &b2)?;
+                let t = and_intro(&u_is_zero, &v_is_zero)?;
+                exists_elim(&v_exists, "k2", &t)?
+            };
+            let after_v = exists_elim(&u_exists, "k1", &under_v)?;
+            let opened = exists_elim(&assume(over.clone())?, "m0", &after_v)?;
+            imp_intro(&over, &opened)?
+        };
+
+        let t = or_elim(&split, &up, &down)?;
+        debug_assert_eq!(*t.concl(), both, "the zero direction proves what it names");
+        imp_intro(&hyp, &t)?
+    };
+
+    let t = all_intro("b2", &body)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// `forall a1 a2 b1 b2. ZEq(a1, a2, 0, 0) -> ZEq(b1, b2, 0, 0) -> ZEq(nx, ny, 0, 0)`:
+/// an element whose two coordinates are both zero has norm zero.
+///
+/// `ZEq(a1, a2, 0, 0)` is `a1 = a2`, and substituting `a1 = a2` and `b1 = b2`
+/// into `z::norm_coordinates` lands the two sides of the norm on the same six
+/// products, so the pair equality is `refl` once the zero clauses are put back.
+/// One direction of `N = 0` iff the element is zero, and the cheap one.
+pub fn norm_is_zero_at_zero() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let (nx, ny) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
+    let hyp_a = Prop::ZEq(a1.clone(), a2.clone(), zero.clone(), zero.clone());
+    let hyp_b = Prop::ZEq(b1.clone(), b2.clone(), zero.clone(), zero.clone());
+
+    let body = {
+        let h_a = assume(hyp_a.clone())?;
+        let h_b = assume(hyp_b.clone())?;
+        let eq_a = peano::chain(&[
+            sym(&peano::add_zero_at(&a1)?)?, // a1 = a1 + 0
+            z_elim(&h_a)?,                   //    = 0 + a2
+            zero_add_ax(&a2)?,               //    = a2
+        ])?;
+        let eq_b = peano::chain(&[
+            sym(&peano::add_zero_at(&b1)?)?,
+            z_elim(&h_b)?,
+            zero_add_ax(&b2)?,
+        ])?;
+
+        let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+        let (a1a1, a2a2) = (p(&a1, &a1), p(&a2, &a2));
+        let (b1b1, b2b2) = (p(&b1, &b1), p(&b2, &b2));
+        let (a1b2, a2b1) = (p(&a1, &b2), p(&a2, &b1));
+        let (a1b1, a2b2) = (p(&a1, &b1), p(&a2, &b2));
+        let (a1a2, a2a1) = (p(&a1, &a2), p(&a2, &a1));
+        let (b1b2, b2b1) = (p(&b1, &b2), p(&b2, &b1));
+        // The norm at `a1 = a2` and `b1 = b2`, the same six products from either
+        // side of the pair.
+        let shape = (a2a2.clone() + a2a2.clone())
+            + ((b2b2.clone() + b2b2.clone()) + (a2b2.clone() + a2b2.clone()));
+
+        let nx_at = add_congr(
+            &add_congr(&mul_congr(&eq_a, &eq_a)?, &refl(&a2a2)?)?,
+            &add_congr(
+                &add_congr(&mul_congr(&eq_b, &eq_b)?, &refl(&b2b2)?)?,
+                &add_congr(&mul_congr(&eq_a, &refl(&b2)?)?, &mul_congr(&refl(&a2)?, &eq_b)?)?,
+            )?,
+        )?;
+        let ny_at = add_congr(
+            &add_congr(&mul_congr(&eq_a, &refl(&a2)?)?, &mul_congr(&refl(&a2)?, &eq_a)?)?,
+            &add_congr(
+                &add_congr(&mul_congr(&eq_b, &refl(&b2)?)?, &mul_congr(&refl(&b2)?, &eq_b)?)?,
+                &add_congr(&mul_congr(&eq_a, &eq_b)?, &refl(&a2b2)?)?,
+            )?,
+        )?;
+
+        let eq = peano::chain(&[
+            peano::add_zero_at(&nx)?, // nx + 0 = nx
+            nx_at,                    //        = the shape
+            sym(&ny_at)?,             //        = ny
+            sym(&zero_add_ax(&ny)?)?, //        = 0 + ny
+        ])?;
+        let zeq = z_intro(&nx, &ny, &zero, &zero, &eq)?;
+        let t = imp_intro(&hyp_b, &zeq)?;
+        let _ = (&a1a1, &b1b1, &a1b2, &a2b1, &a1b1, &a1a2, &a2a1, &b1b2, &b2b1, &shape);
+        imp_intro(&hyp_a, &t)?
+    };
+
+    let t = all_intro("b2", &body)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
 /// `forall a b. exists k n. NormNat(a, b, k, n)`: every pair of naturals has a
 /// distance and a norm.
 ///
@@ -798,6 +1603,75 @@ mod tests {
         assert!(t.hyps().is_empty(), "the square lemma carries no hypothesis");
         println!("square_nonneg {}", crate::peano::show(t.concl()));
         println!("square_nonneg kernel_steps={}", t.steps());
+    }
+
+
+    #[test]
+    fn addition_in_z_omega_does_not_depend_on_the_order() {
+        let t = add_is_commutative().expect("addition commutativity builds");
+        assert!(t.hyps().is_empty(), "addition commutativity carries no hypothesis");
+        println!("add_is_commutative {}", crate::peano::show(t.concl()));
+        println!("add_is_commutative kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn a_coordinate_of_a_product_is_an_integer_expression() {
+        let real = mul_real_is_the_integer_difference().expect("the real axis builds");
+        assert!(real.hyps().is_empty(), "the real axis carries no hypothesis");
+        println!("mul_real_is_the_integer_difference {}", crate::peano::show(real.concl()));
+        println!("mul_real_is_the_integer_difference kernel_steps={}", real.steps());
+        let imag = mul_imag_is_the_integer_sum().expect("the imaginary axis builds");
+        assert!(imag.hyps().is_empty(), "the imaginary axis carries no hypothesis");
+        println!("mul_imag_is_the_integer_sum {}", crate::peano::show(imag.concl()));
+        println!("mul_imag_is_the_integer_sum kernel_steps={}", imag.steps());
+    }
+
+    #[test]
+    fn the_real_coordinate_of_a_product_is_associative() {
+        let t = mul_real_is_associative().expect("the real axis builds");
+        assert!(t.hyps().is_empty(), "the real axis carries no hypothesis");
+        println!("mul_real_is_associative kernel_steps={}", t.steps());
+        println!("mul_real_is_associative {}", crate::peano::show(t.concl()));
+    }
+
+    #[test]
+    fn the_product_does_not_depend_on_the_order() {
+        let t = mul_is_commutative().expect("commutativity builds");
+        assert!(t.hyps().is_empty(), "commutativity carries no hypothesis");
+        println!("mul_is_commutative {}", crate::peano::show(t.concl()));
+        println!("mul_is_commutative kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn the_conjugate_of_a_product_is_the_product_of_conjugates() {
+        let t = conj_is_multiplicative().expect("the conjugate lemma builds");
+        assert!(t.hyps().is_empty(), "the conjugate lemma carries no hypothesis");
+        println!("conj_is_multiplicative {}", crate::peano::show(t.concl()));
+        println!("conj_is_multiplicative kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn a_nonzero_element_has_a_nonzero_norm() {
+        let t = norm_is_nonzero_of_not_zero().expect("the positivity statement builds");
+        assert!(t.hyps().is_empty(), "the positivity statement carries no hypothesis");
+        println!("norm_is_nonzero_of_not_zero {}", crate::peano::show(t.concl()));
+        println!("norm_is_nonzero_of_not_zero kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn only_a_zero_element_has_zero_norm() {
+        let t = norm_zero_only_at_zero().expect("the zero direction builds");
+        assert!(t.hyps().is_empty(), "the zero direction carries no hypothesis");
+        println!("norm_zero_only_at_zero {}", crate::peano::show(t.concl()));
+        println!("norm_zero_only_at_zero kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn a_zero_element_has_zero_norm() {
+        let t = norm_is_zero_at_zero().expect("the zero direction builds");
+        assert!(t.hyps().is_empty(), "the zero direction carries no hypothesis");
+        println!("norm_is_zero_at_zero {}", crate::peano::show(t.concl()));
+        println!("norm_is_zero_at_zero kernel_steps={}", t.steps());
     }
 
     #[test]

@@ -171,3 +171,15 @@ all_elim_of	rule	kernel.rs
 an_integer_equality_over_z	structural	quant.rs
 ring_nf	applied	ring.rs
 ring_nf_within	applied	ring.rs
+z_mul_eq_zero	pending	zorder.rs
+norm_is_zero_at_zero	pending	eisenstein.rs
+norm_zero_only_at_zero	pending	eisenstein.rs
+norm_is_nonzero_of_not_zero	pending	eisenstein.rs
+conj_is_multiplicative	pending	eisenstein.rs
+mul_is_commutative	pending	eisenstein.rs
+mul_real_is_the_integer_difference	pending	eisenstein.rs
+mul_imag_is_the_integer_sum	pending	eisenstein.rs
+z_mul_sub	pending	z.rs
+add_is_commutative	pending	eisenstein.rs
+mul_real_is_associative	pending	eisenstein.rs
+z_mul_add	pending	z.rs
