@@ -250,7 +250,7 @@ lit_le	order.rs	9ac09fe2c881373f
 le_of_eq	order.rs	643dcb72d2c7ab43
 le_add	order.rs	3157c0cced0083e9
 le_antisym_of	order.rs	6ef67aed40082ba5
-derived	order.rs	9169c916b7df3f06
+derived	order.rs	fbbd12c767caef8e
 le_antisym_at	order.rs	ab028e02f572f38f
 add_comm_at	peano.rs	cf6465519077e3b0
 add_assoc_at	peano.rs	31e5553b5f2950b8
@@ -266,7 +266,7 @@ mul_succ	peano.rs	1567eded8d705561
 mul_assoc_at	peano.rs	3e201ffb8c6dddd2
 add_cancel_at	peano.rs	825cc65bcbd566e0
 mul_distrib_right	peano.rs	0710eb3f7a6d83e9
-derived	peano.rs	158b210455a4a36a
+derived	peano.rs	a6f629669b252b27
 show	peano.rs	84c1239e3e68895f
 show_term	peano.rs	d85153873fc3ece0
 free_vars	peano.rs	cfdd7e8b4c7a33c1

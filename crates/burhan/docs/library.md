@@ -45,6 +45,23 @@ belongs.
 **One statement, one name.** Two names for one theorem makes a search return one
 and hide the other. The index shows it: two rows, one statement, one step count.
 
+**The index follows the library.** A theorem the tree proves and calls is
+registered, even when another entry already registers the same statement. A name
+leaves the list because the library stopped proving it, never because a count
+reads better without it. `le_of_eq` and `mul_distrib_right` were demoted on
+13 December 2026 and put back the same day for that reason: the tree calls both,
+so the index carries both and shows the duplicate instead of hiding it. Fixing
+the duplicate is a change to the library, and the index is where the evidence
+for it sits.
+
+**A row somebody generated counts; a row somebody typed does not.** The
+`# unregistered:` number in the pin counts the functions that build a theorem,
+that no `derived()` list names, and that `gates/matrix/helpers.tsv` does not
+account for. That file is printed from the tree by
+`cargo xtask matrix --print-digests --all`, so a row in it is evidence that the
+function is a helper somebody looked at. A sentence in prose about a function is
+a claim, and it accounts for nothing.
+
 ## Where it goes
 
 The module that owns the operation the statement is written with:
@@ -54,6 +71,7 @@ The module that owns the operation the statement is written with:
 | `peano` | `+`, `*`, and the numerals |
 | `order` | `<=` on the naturals |
 | `divmod` | division, its remainder, and the ceilings built on it |
+| `eisenstein` | the norm on the Eisenstein integers |
 | `pow` | `a ^ b = c` |
 | `z` | the integer pair, its equality and its addition |
 | `zorder` | `<=` on the integer pair |
@@ -71,9 +89,10 @@ clause a law rests on comes before the law.
 
 ## What the index cannot do
 
-It lists the theorems that are registered. On 13 December 2026 the tree held 156
-functions that build a theorem and are named by no list: helpers, the tactics in
-`prove.rs`, and the lemma libraries in `eisenstein`, `kraft`, `pi` and `fraction`
-that were never indexed. The index prints that number at the top of every run,
-because a gap that is a number is a gap somebody can close, and a gap that is
-silence is one nobody knows about.
+It lists the theorems that are registered. On 13 December 2026, after
+`eisenstein` entered the index, the tree still held 112 functions that build a
+theorem, that no list names, and that `gates/matrix/helpers.tsv` does not
+account for: the tactics in `prove.rs`, the builders in `ring.rs`, and the lemma
+libraries in `kraft`, `pi` and `fraction` that are not indexed yet. The index
+prints that number at the top of every run, because a gap that is a number is a
+gap somebody can close, and a gap that is silence is one nobody knows about.
