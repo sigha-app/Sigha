@@ -39,7 +39,7 @@ phi	c3.rs	6f27c1215c06840c
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
 the_sign_cannot_be_closed	c3.rs	437f2036c8bc6c00
 assumptions	catalogue.rs	c50d2099d2f1c318
-build	catalogue.rs	365f1a10019a56d5
+build	catalogue.rs	fdbe8b510b7eac96
 rule_table	chain.rs	6d190a8cc7841cf1
 check_file	chain.rs	eba194d9a4219183
 check_text	chain.rs	02464cc9db632d7b
@@ -349,7 +349,7 @@ derived	peano.rs	a6f629669b252b27
 show	peano.rs	84c1239e3e68895f
 show_term	peano.rs	d85153873fc3ece0
 free_vars	peano.rs	cfdd7e8b4c7a33c1
-report	peano.rs	470889dec377f6c0
+report	peano.rs	7fa10e6557a36831
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 mul_eq_zero	peano.rs	c9acacc27961c362
@@ -474,3 +474,18 @@ derived	zorder.rs	572a99eec9d569f8
 insert_prop	defs.rs	057e3caf9311ae79
 proposition	defs.rs	06afd9d4e9aff78c
 expand_prop_name	defs.rs	419848947cdbe5db
+build_module	catalogue.rs	e2be6cde191b4fb7
+evaluate	gauss.rs	26e0e0455ab0ecf8
+shear	gauss.rs	1ad3d4cc5f8298a0
+disc	gauss.rs	41e648492ce23c16
+rotate	gauss.rs	696a0315ef2d8f63
+shear_transports_representation	gauss.rs	c1dd998b47c5d0e6
+shear_inverse_b	gauss.rs	75024abec8c6356d
+shear_inverse_c	gauss.rs	32f7357ce0f499fc
+shear_one_pulls_a_witness	gauss.rs	a67760c40ccc81f0
+shear_inverse_one_pulls_a_witness	gauss.rs	839a5e8fce6bfb01
+shear_two_pulls_a_witness	gauss.rs	2bf548036cf38655
+disc_is_preserved_by_the_shear	gauss.rs	af7bda3b9b3316aa
+disc_is_preserved_by_the_rotation	gauss.rs	f8f6d26dfb08c8ee
+derived	gauss.rs	83309a339e3aabf3
+trace_complete	kernel.rs	caec47647143689a
