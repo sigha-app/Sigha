@@ -183,3 +183,29 @@ z_mul_sub	pending	z.rs
 add_is_commutative	pending	eisenstein.rs
 mul_real_is_associative	pending	eisenstein.rs
 z_mul_add	pending	z.rs
+# pending: the number of blades is the power, and the matrix has no row for the exterior algebra's multiplication
+dimension_is_two_to_the_n	pending	grassmann.rs
+# pending: e_i * e_i = 0 is the wedge row's own law and there is no wedge row
+blade_squares_to_zero	pending	grassmann.rs
+# pending: the same law at the top blade of the two-generator algebra
+top_blade_squares_to_zero	pending	grassmann.rs
+# pending: graded commutativity: the matrix's commutativity column is for one operation and this law carries a sign that depends on the two degrees
+blades_commute_with_the_koszul_sign	pending	grassmann.rs
+# pending: associativity on the sixty-four triples of blades: the table's own law, and no wedge row exists
+basis_is_associative	pending	grassmann.rs
+# pending: associativity with a blade in the middle, one step of the bilinear route
+assoc_with_a_blade_in_the_middle	pending	grassmann.rs
+# pending: associativity with a blade on the left, one step of the bilinear route
+assoc_with_a_blade_on_the_left	pending	grassmann.rs
+# pending: the wedge distributes over a sum on the right, and no wedge row exists
+distributes	pending	grassmann.rs
+# pending: the same law with the sides the other way
+distributes_reverse	pending	grassmann.rs
+# pending: the wedge distributes over a sum on the left, and no wedge row exists
+distributes_on_the_left	pending	grassmann.rs
+# pending: the e_12 coordinate of a product of two vectors is the two-by-two minor: it is the sign of the algebra, and no wedge row exists
+top_coefficient_is_the_determinant	pending	grassmann.rs
+# pending: the function that measures one coordinate of the associativity identity; it is a measurement and not a claim
+assoc_coordinate	pending	grassmann.rs
+# pending: one coordinate of the distributivity law; it is the size of a single link in a per-coordinate construction and not a claim of its own
+distributes_coordinate	pending	grassmann.rs
