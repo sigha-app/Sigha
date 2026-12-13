@@ -189,3 +189,4 @@ add_swap_last	structural	perm.rs
 add3_rotate	structural	perm.rs
 add4_swap	structural	perm.rs
 sum8_perm	structural	perm.rs
+z_mul_add	structural	z.rs
