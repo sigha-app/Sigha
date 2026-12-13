@@ -72,6 +72,7 @@ pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
 pub const MODULES: [(&str, List); 16] = [
     ("data", crate::data::derived),
     ("divmod", crate::divmod::derived),
+    ("dual", crate::dual::derived),
     ("eisenstein", crate::eisenstein::derived),
     ("eisenstein_nt", crate::eisenstein_nt::derived),
     ("fraction", crate::fraction::derived),
