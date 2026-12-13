@@ -106,6 +106,15 @@ pub struct Declaration {
     pub span: Span,
 }
 
+/// One arm of a `match`: a constructor, the names it binds, and the body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchCase {
+    pub ctor: String,
+    pub binders: Vec<String>,
+    pub body: Term,
+    pub span: Span,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     NatLit(u128),
@@ -130,6 +139,10 @@ pub enum Term {
     /// The pair is display: the equation between naturals is the whole meaning,
     /// and `z_intro`/`z_elim` are its two directions.
     ZEq(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
+    /// `match x with | c(a, b) => ...`: the one case form. It eliminates a value
+    /// of a declared inductive type, and the elaborator turns it into a
+    /// `data::Fn`, which is where the recursion is checked by construction.
+    Match(Box<Term>, Vec<MatchCase>),
     /// `f(a, b)`: a name applied to arguments.
     ///
     /// The parser does not know what a name means. `f` may be a definition the
@@ -412,6 +425,17 @@ fn encode_term(term: &Term) -> String {
             encode_term(c),
             encode_term(d)
         ),
+        Term::Match(scrutinee, cases) => {
+            let mut out = format!("match {} with", encode_term(scrutinee));
+            for case in cases {
+                out.push_str(&format!("\n  | {}", case.ctor));
+                if !case.binders.is_empty() {
+                    out.push_str(&format!("({})", case.binders.join(", ")));
+                }
+                out.push_str(&format!(" => {}", encode_term(&case.body)));
+            }
+            out
+        }
     }
 }
 
@@ -700,6 +724,9 @@ fn parse_power(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
 
 fn parse_atom(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     c.skip_space();
+    if c.keyword("match") {
+        return parse_match(c);
+    }
     match c.peek() {
         Some('(') => {
             c.advance();
@@ -767,6 +794,55 @@ fn parse_atom(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
         }
         None => Err(c.error("expected a term")),
     }
+}
+
+/// `match x with | c(a, b) => body | d => body`.
+///
+/// The subject is a term, every case names a constructor and the names it binds,
+/// and the arms run until there is no `|`. Nothing here knows which constructors
+/// exist: that is the environment's question, and `data::Env::define` is what
+/// asks it.
+fn parse_match(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
+    let scrutinee = parse_sum(c)?;
+    if !c.keyword("with") {
+        return Err(c.error("expected `with` after the subject of a `match`"));
+    }
+    let mut cases = Vec::new();
+    loop {
+        c.skip_space();
+        if c.peek() != Some('|') {
+            break;
+        }
+        let start = c.start();
+        c.advance();
+        let (ctor, _) = c.ident()?;
+        let mut binders = Vec::new();
+        c.skip_space();
+        if c.peek() == Some('(') {
+            c.advance();
+            loop {
+                c.skip_space();
+                if c.peek() == Some(')') {
+                    c.advance();
+                    break;
+                }
+                binders.push(c.ident()?.0);
+                c.skip_space();
+                if c.peek() == Some(',') {
+                    c.advance();
+                }
+            }
+        }
+        if !c.keyword("=>") {
+            return Err(c.error("expected `=>` after the constructor of a case"));
+        }
+        let body = parse_term(c)?;
+        cases.push(MatchCase { ctor, binders, body, span: start.to(c.pos) });
+    }
+    if cases.is_empty() {
+        return Err(c.error("a `match` needs at least one case"));
+    }
+    Ok(Term::Match(Box::new(scrutinee), cases))
 }
 
 fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {

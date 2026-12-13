@@ -1524,13 +1524,13 @@ pub fn check_source(text: &str, limits: Limits) -> Result<Vec<Outcome>, Diagnost
 /// after the name has been unfolded away.
 pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
     let module = source::parse(text)?;
-    let env = elaborate::environment(&module)?;
+    let mut env = elaborate::environment(&module)?;
     let mut defs = crate::defs::Defs::default();
     let mut checked = Checked::default();
     for declaration in &module.declarations {
         match declaration.kind {
             DeclarationKind::Definition => {
-                let definition = elaborate::definition_in(declaration, &env, &defs)?;
+                let definition = elaborate::definition_in(declaration, &mut env, &defs)?;
                 let name = match definition {
                     elaborate::Elaborated::Term(def) => {
                         let name = def.name.clone();
@@ -1538,6 +1538,7 @@ pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
                             .map_err(|message| Diagnostic { span: declaration.span, message })?;
                         name
                     }
+                    elaborate::Elaborated::Function(name) => name,
                     elaborate::Elaborated::Prop(def) => {
                         let name = def.name.clone();
                         defs.insert_prop(def)
@@ -1891,6 +1892,142 @@ theorem bad (n : Nat) : n + nonempty(n) = n := by auto"#;
         let error = check_module(source, Limits::default()).expect_err("a proposition is not a term");
 
         assert!(error.message.contains("not a definition"), "{}", error.message);
+    }
+
+    /// A `match` in a source file is a `data::Fn`, and the environment that holds
+    /// it is what makes it a function: the definition computes, which is the one
+    /// thing a table of notation cannot do.
+    #[test]
+    fn a_match_definition_is_a_function_in_the_environment() {
+        let source = r#"burhan 1
+inductive List (A : Type) : Type where
+  | nil : List
+  | cons : A -> List -> List
+
+def length (xs : List) : Nat := match xs with
+  | nil => 0
+  | cons(a, rest) => S(length(rest))"#;
+        let checked = check_module(source, Limits::default()).expect("the file checks");
+        assert_eq!(checked.definitions, vec!["length".to_string()]);
+        assert_eq!(checked.inductives, vec!["List".to_string()]);
+
+        let module = source::parse(source).expect("the source parses");
+        let mut env = elaborate::environment(&module).expect("the types declare");
+        let definition = &module.declarations[1];
+        elaborate::definition_in(definition, &mut env, &crate::defs::Defs::default())
+            .expect("the definition elaborates");
+
+        let function = env.function("length").expect("`length` is a function");
+        assert_eq!(function.arity(), 1);
+        assert_eq!(function.ind, "List");
+        assert_eq!(function.cases.len(), 2);
+
+        // It computes: `length(cons(7, nil))` is `1`, by delta and iota.
+        let cons = Expr::Sym("cons".to_string(), vec![Expr::lit(7), Expr::Sym("nil".to_string(), vec![])]);
+        let call = Expr::Sym("length".to_string(), vec![cons]);
+        assert_eq!(
+            env.normalize(&call).expect("it normalizes"),
+            Expr::lit(1),
+            "a defined function and its value are the same term"
+        );
+    }
+
+    /// The refusal comes from the environment, not from a check written beside it:
+    /// a recursive call that does not descend into the constructor's recursive
+    /// argument is not a function the kernel has.
+    #[test]
+    fn a_call_that_does_not_descend_is_refused() {
+        let head = r#"burhan 1
+inductive List (A : Type) : Type where
+  | nil : List
+  | cons : A -> List -> List
+"#;
+        // The argument is the head, which the constructor binds and which is not
+        // the recursive one.
+        let direct = format!(
+            "{head}def length (xs : List) : Nat := match xs with\n  | nil => 0\n  | cons(h, t) => 1 + length(h)"
+        );
+        // The argument is computed from a recursive one: `f(n-1)`, the shape the
+        // language has no arithmetic for on a value it is eliminating.
+        let computed = format!(
+            "{head}def pred (n : Nat) : Nat := n\ndef length (xs : List) : Nat := match xs with\n  | nil => 0\n  | cons(h, t) => 1 + length(pred(t))"
+        );
+        for text in [direct, computed] {
+            let error = check_module(&text, Limits::default()).expect_err("it is refused");
+            assert!(
+                error.message.contains("does not descend"),
+                "{}",
+                error.message
+            );
+        }
+    }
+
+    /// A `match` on a value whose declared type is not the type the cases belong
+    /// to is refused: the kernel is not handed a function over a value it cannot
+    /// eliminate.
+    #[test]
+    fn a_match_on_the_wrong_type_is_refused() {
+        let source = r#"burhan 1
+inductive List (A : Type) : Type where
+  | nil : List
+  | cons : A -> List -> List
+def length (n : Nat) : Nat := match n with
+  | nil => 0
+  | cons(h, t) => 1"#;
+        let error = check_module(source, Limits::default()).expect_err("it is refused");
+        assert!(
+            error.message.contains("declared `Nat`") && error.message.contains("wrong type"),
+            "{}",
+            error.message
+        );
+    }
+
+    /// An arm that is missing, or that names a constructor the type does not
+    /// have, is refused where the cases are matched against the declaration.
+    #[test]
+    fn cases_that_do_not_fit_the_type_are_refused() {
+        let missing = r#"burhan 1
+inductive List (A : Type) : Type where
+  | nil : List
+  | cons : A -> List -> List
+def length (xs : List) : Nat := match xs with
+  | nil => 0"#;
+        let error = check_module(missing, Limits::default()).expect_err("it is refused");
+        assert!(error.message.contains("1 case(s) for 2 constructor(s)"), "{}", error.message);
+
+        let foreign = r#"burhan 1
+inductive List (A : Type) : Type where
+  | nil : List
+  | cons : A -> List -> List
+def length (xs : List) : Nat := match xs with
+  | nil => 0
+  | zero => 1"#;
+        let error = check_module(foreign, Limits::default()).expect_err("it is refused");
+        assert!(
+            error.message.contains("not the constructors of any type"),
+            "{}",
+            error.message
+        );
+    }
+
+    /// Two functions calling each other is not a definition this language has: a
+    /// name is defined once, and the second one is not in the environment when the
+    /// first is read.
+    #[test]
+    fn mutual_recursion_is_refused() {
+        let source = r#"burhan 1
+inductive List (A : Type) : Type where
+  | nil : List
+  | cons : A -> List -> List
+def even (xs : List) : Nat := match xs with
+  | nil => 0
+  | cons(h, t) => odd(t)"#;
+        let error = check_module(source, Limits::default()).expect_err("it is refused");
+        assert!(
+            error.message.contains("may not name a definition"),
+            "{}",
+            error.message
+        );
     }
 
     /// The file the language actually proves: `proofs/double.burhan`, read and
