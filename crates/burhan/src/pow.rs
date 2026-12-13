@@ -254,7 +254,7 @@ pub fn pow_add_at(a: &Expr, p: &Expr, x: &Expr, q: &Expr, y: &Expr) -> Result<Th
 ///
 /// Induction on the outer exponent. At zero the inner power is one and `m*0` is
 /// zero. At a successor the power rule gives `Pow(b, n, d)` with `d*b = c`, the
-/// hypothesis gives `a^(m*n) = d`, `pow_add` multiplies the exponents and the
+/// hypothesis gives `a^(m*n) = d`, `pow_add_all` multiplies the exponents and the
 /// values, and `m*n + m` is `m*S(n)`.
 pub fn pow_associative() -> Result<Thm, Error> {
     let (a, m, b) = (Expr::var("a"), Expr::var("m"), Expr::var("b"));

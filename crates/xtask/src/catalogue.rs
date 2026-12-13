@@ -36,6 +36,12 @@ use std::path::{Path, PathBuf};
 const PIN: &str = "gates/catalogue.tsv";
 /// The tree the index is built from.
 const SRC: &str = "crates/burhan/src";
+/// The names the index retired, and why. A name here is refused if it comes back.
+const RETIRED: &str = "gates/catalogue-retired.tsv";
+/// The theorems the census prints that no `derived()` list registers.
+const OUTSIDE: &str = "gates/catalogue-outside.tsv";
+/// The names that left the index and stayed in the tree as functions.
+const DEMOTED: &str = "gates/catalogue-demoted.tsv";
 const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DIR]";
 
 pub fn run(args: &[String]) -> i32 {
@@ -108,10 +114,11 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
         println!(
-            "catalogue: wrote {PIN}: {} theorems in {} modules, {} kernel steps",
+            "catalogue: wrote {PIN}: {} theorems in {} modules, {} kernel steps, {} retired name(s)",
             built.rows.len(),
             built.modules,
-            built.steps()
+            built.steps(),
+            built.retired
         );
         return 0;
     }
@@ -132,6 +139,8 @@ struct Built {
     pin: String,
     failures: Vec<String>,
     modules: usize,
+    retired: usize,
+    unregistered: usize,
 }
 
 impl Built {
@@ -290,7 +299,113 @@ fn build(root: &Path) -> Result<Built, String> {
         }
     }
 
-    // 7. Every registered theorem is printed by the axioms report. A theorem the
+    // 7. A retired name stays retired, and the tree stops naming it. A name
+    //    that comes back is the duplicate registration this file exists to
+    //    prevent, and a comment that still names one is the same rot one step
+    //    further out.
+    let retired = match table(root, RETIRED) {
+        Ok(rows) => rows,
+        Err(e) => {
+            failures.push(e);
+            Vec::new()
+        }
+    };
+    let retired_count = retired.len();
+    for (name, module, why) in &retired {
+        for (m, list) in &registered {
+            if list.iter().any(|(n, _, _)| n == name) {
+                failures.push(format!(
+                    "`{name}` is registered again, in `{m}::derived()`. It was retired from `{module}` because {why}"
+                ));
+            }
+        }
+        for f in &files {
+            for line in mentions(&f.text, name) {
+                failures.push(format!(
+                    "{}:{line} still names `{name}`, which the index retired because {why}",
+                    f.file
+                ));
+            }
+        }
+    }
+
+    // 7b. A demoted name is not registered, and its function is still there. A
+    //     demotion that rots into a missing function is a record that stopped
+    //     being true, and a demoted name that comes back is the duplicate
+    //     registration the retired file exists to prevent.
+    match table(root, DEMOTED) {
+        Ok(rows) => {
+            for (name, module, why) in &rows {
+                for (m, list) in &registered {
+                    if list.iter().any(|(n, _, _)| n == name) {
+                        failures.push(format!(
+                            "`{name}` is registered again, in `{m}::derived()`, and {DEMOTED} demoted it because {why}"
+                        ));
+                    }
+                }
+                let there = defs
+                    .get(name)
+                    .map(|v| v.iter().any(|d| d.module == *module))
+                    .unwrap_or(false);
+                if !there {
+                    failures.push(format!(
+                        "`{name}` is demoted in {DEMOTED} and no function of that name is in {module}.rs; a demotion keeps the function and drops the registration, and this one dropped both"
+                    ));
+                }
+            }
+        }
+        Err(e) => failures.push(e),
+    }
+
+    // 8. The census and the index print the same theorems, and a row the census
+    //    prints that no list registers is declared here with its reason. This is
+    //    the check that would have caught the census omitting `z`, `pow` and
+    //    `total` for as long as it did, and it catches the other direction too:
+    //    a census row that no list has is a number with nothing behind it.
+    let outside = match table(root, OUTSIDE) {
+        Ok(rows) => rows,
+        Err(e) => {
+            failures.push(e);
+            Vec::new()
+        }
+    };
+    match census(root) {
+        Ok(printed) => {
+            for e in &entries {
+                if !printed.contains(e.name) {
+                    failures.push(format!(
+                        "`{}` is registered in `{}::derived()` and `burhan-statements` does not print it, so the number a stage gate reads is short of the tree",
+                        e.name, e.module
+                    ));
+                }
+            }
+            for name in &printed {
+                if entries.iter().any(|e| e.name == name) {
+                    continue;
+                }
+                if !outside.iter().any(|(n, _, _)| n == name) {
+                    failures.push(format!(
+                        "`burhan-statements` prints `{name}`, no `derived()` list registers it, and {OUTSIDE} does not declare it"
+                    ));
+                }
+            }
+            for (name, module, why) in &outside {
+                if entries.iter().any(|e| e.name == name) {
+                    failures.push(format!(
+                        "`{name}` is declared outside every list in {OUTSIDE}, and `{module}` registers it after all: it belongs in a list, not in that file"
+                    ));
+                }
+                if !printed.contains(name) {
+                    failures.push(format!(
+                        "`{name}` is declared outside every list in {OUTSIDE} and `burhan-statements` no longer prints it, so the row is a record that stopped being true ({why})"
+                    ));
+                }
+            }
+        }
+        Err(e) => failures.push(e),
+    }
+
+    // 9. Every registered theorem is printed by the axioms report. A theorem the
     //    report does not print is a theorem nobody reading the report can see.
     match burhan::peano::report() {
         Ok(report) => {
@@ -372,13 +487,15 @@ fn build(root: &Path) -> Result<Built, String> {
 
     let modules = listed.len();
     let index = index_text(&rows, modules, unnamed);
-    let pin = pin_text(&rows);
+    let pin = pin_text(&rows, unnamed);
     Ok(Built {
         rows,
         index,
         pin,
         failures,
         modules,
+        retired: retired_count,
+        unregistered: unnamed,
     })
 }
 
@@ -705,6 +822,97 @@ fn calls_in(masked: &str, body: (usize, usize)) -> Vec<String> {
     out
 }
 
+/// A `name<TAB>module<TAB>reason` table, one row each: the retired names, and the
+/// theorems the census prints outside every list.
+///
+/// An empty file is refused. A list that holds nothing is a check that verified
+/// nothing, and it would read as a pass.
+fn table(root: &Path, path: &str) -> Result<Vec<(String, String, String)>, String> {
+    let path = root.join(path);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let mut out: Vec<(String, String, String)> = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let line = line.trim_end();
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 3 || fields.iter().any(|f| f.trim().is_empty()) {
+            return Err(format!(
+                "{}:{}: a row is `name<TAB>module<TAB>reason`, and this one has {} field(s)",
+                path.display(),
+                i + 1,
+                fields.len()
+            ));
+        }
+        out.push((
+            fields[0].to_string(),
+            fields[1].to_string(),
+            fields[2].to_string(),
+        ));
+    }
+    if out.is_empty() {
+        return Err(format!(
+            "{} has no rows, and a list that holds nothing is a check that verified nothing",
+            path.display()
+        ));
+    }
+    Ok(out)
+}
+
+/// The names `burhan-statements` prints, read from the binary the claims matrix
+/// reads its statements from: the census is the thing a stage gate reads, so the
+/// check compares against the binary and not against a copy of what it should say.
+fn census(root: &Path) -> Result<BTreeSet<String>, String> {
+    let out = std::process::Command::new("cargo")
+        .args(["run", "-q", "-p", "burhan", "--bin", "burhan-statements"])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("could not run cargo for burhan-statements: {e}"))?;
+    if !out.status.success() {
+        return Err("`cargo run -p burhan --bin burhan-statements` failed, so the census could not be read".to_string());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut set = BTreeSet::new();
+    for line in text.lines() {
+        if let Some((name, _)) = line.split_once('\t') {
+            set.insert(name.to_string());
+        }
+    }
+    if set.is_empty() {
+        return Err("`burhan-statements` printed no theorem, and a comparison with nothing verifies nothing".to_string());
+    }
+    Ok(set)
+}
+
+/// The lines of `text` that name `name` as a whole identifier/// The lines of `text` that name `name` as a whole identifier, so `pow_add_at`
+/// and `two_pow_add_claim` are not `pow_add`.
+fn mentions(text: &str, name: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let mut at = 0usize;
+        while let Some(p) = line[at..].find(name) {
+            let s = at + p;
+            let before_ok = s == 0 || !is_word(line.as_bytes()[s - 1] as char);
+            let after = s + name.len();
+            let after_ok = after >= line.len() || !is_word(line.as_bytes()[after] as char);
+            if before_ok && after_ok {
+                out.push(i + 1);
+                break;
+            }
+            at = s + name.len();
+        }
+    }
+    out
+}
+
+fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
 /// The whole index, as one table.
 fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
     let mut out = String::new();
@@ -750,7 +958,7 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
 }
 
 /// The pin: one row per module, plus the total.
-fn pin_text(rows: &[Row]) -> String {
+fn pin_text(rows: &[Row], unnamed: usize) -> String {
     let mut out = String::new();
     out.push_str("# The library pin: one row per module that registers theorems.\n");
     out.push_str("#\n");
@@ -763,6 +971,9 @@ fn pin_text(rows: &[Row]) -> String {
     out.push_str("# proving something else moves the fingerprint and turns the check red.\n");
     out.push_str("#\n");
     out.push_str("# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint\n");
+    out.push_str(&format!(
+        "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it.\n"
+    ));
     let mut modules: Vec<&str> = rows.iter().map(|r| r.module.as_str()).collect();
     modules.sort();
     modules.dedup();
@@ -802,6 +1013,14 @@ fn fingerprint(rows: &[&Row]) -> String {
     crate::scan::digest_of(&text)
 }
 
+/// The `# unregistered:` number the pin carries.
+fn pinned_unregistered(pin: &str) -> Option<usize> {
+    pin.lines()
+        .find_map(|l| l.strip_prefix("# unregistered: "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|n| n.parse().ok())
+}
+
 /// Compare the tree with the pin, and say which line differs when one does.
 fn check_pin(root: &Path, built: &Built) -> i32 {
     let path = root.join(PIN);
@@ -812,12 +1031,40 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
             return 1;
         }
     };
+    // The unregistered pile is part of the contract, not a header line: a
+    // function that builds a theorem and no list names it is the gap this index
+    // exists to make visible, and a pin that recorded only the registered side
+    // would let the library "grow" while the pile grew with it.
+    match pinned_unregistered(&have) {
+        None => {
+            eprintln!(
+                "catalogue: {PIN} carries no `# unregistered:` line, so the theorems no list registers are unpinned; run `cargo xtask catalogue --write`"
+            );
+            return 1;
+        }
+        Some(pinned) if built.unregistered > pinned => {
+            eprintln!(
+                "catalogue: the unregistered count rose from {pinned} to {}: {} function(s) in {SRC} build a theorem and no `derived()` list names them. Register it in its module's `derived()` list, or say why it is a helper and lower the pin; a stage gate may not see the library grow while this pile grows with it",
+                built.unregistered, built.unregistered
+            );
+            return 1;
+        }
+        Some(pinned) if built.unregistered < pinned => {
+            eprintln!(
+                "catalogue: the unregistered count fell from {pinned} to {}; lower the pin in the same commit, because a pin above the tree measures nothing",
+                built.unregistered
+            );
+            return 1;
+        }
+        Some(_) => {}
+    }
     if have == built.pin {
         println!(
-            "catalogue: {PIN} matches the tree: {} theorems in {} modules, {} kernel steps",
+            "catalogue: {PIN} matches the tree: {} theorems in {} modules, {} kernel steps, and {} retired name(s) none of which the tree still carries",
             built.rows.len(),
             built.modules,
-            built.steps()
+            built.steps(),
+            built.retired
         );
         return 0;
     }
