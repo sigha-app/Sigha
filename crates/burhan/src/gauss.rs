@@ -276,6 +276,28 @@ pub fn shear_one_pulls_a_witness() -> Result<Thm, Error> {
     Ok(theorem)
 }
 
+/// The same step read backwards: `[1, 3, 3]` sheared by `q = -1` is `[1, 1, 1]`,
+/// and the point `(x - y, y)` for the old form represents the same number as the
+/// point `(x, y)` for the new one.
+///
+/// This is the direction the descent walks: it starts on a form with a large
+/// middle coefficient and lands on one with a smaller first coefficient.
+pub fn shear_inverse_one_pulls_a_witness() -> Result<Thm, Error> {
+    let x = var("x");
+    let y = var("y");
+    let f = Form { a: of_nat(1), b: of_nat(3), c: of_nat(3) };
+    let minus_one = z_neg(&of_nat(1));
+    let back = shear(&f, &minus_one);
+    let shifted = z_add(&x, &z_mul(&minus_one, &y));
+    let left = evaluate(&f, &shifted, &y);
+    let right = evaluate(&back, &x, &y);
+    let mut theorem = crate::trig::same_z(&left, &right)?;
+    for name in ["x1", "x2", "y1", "y2"] {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
 /// The shear does not change the discriminant:
 /// `(b + 2 a q)^2 - 4 a (c + b q + a q^2) = b^2 - 4 a c`.
 pub fn disc_is_preserved_by_the_shear() -> Result<Thm, Error> {
@@ -307,6 +329,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("shear_inverse_b", shear_inverse_b()?),
         ("shear_inverse_c", shear_inverse_c()?),
         ("shear_one_pulls_a_witness", shear_one_pulls_a_witness()?),
+        ("shear_inverse_one_pulls_a_witness", shear_inverse_one_pulls_a_witness()?),
         ("disc_is_preserved_by_the_shear", disc_is_preserved_by_the_shear()?),
         ("disc_is_preserved_by_the_rotation", disc_is_preserved_by_the_rotation()?),
     ])
@@ -374,6 +397,28 @@ mod tests {
         assert_eq!(value(&evaluate(&sheared, &of_nat(1), &of_nat(1))), 7);
     }
 
+    /// `[1, 3, 3]` sheared by `-1` is `[1, 1, 1]`, and the point `(x - y, y)`
+    /// still represents what it did: `(0, 1)` on the old form is `3`, and so is
+    /// `(1, 1)` on the new one.
+    #[test]
+    fn the_inverse_step_on_a_named_form() {
+        let value = |z: &Z| -> i128 {
+            match (&z.0, &z.1) {
+                (Expr::Lit(a), Expr::Lit(b)) => *a as i128 - *b as i128,
+                other => panic!("not a numeral pair: {other:?}"),
+            }
+        };
+        let f = Form { a: of_nat(1), b: of_nat(3), c: of_nat(3) };
+        let minus_one = z_neg(&of_nat(1));
+        let back = shear(&f, &minus_one);
+        assert_eq!(back.a.0, Expr::lit(1));
+        assert_eq!(value(&back.b), 1);
+        assert_eq!(value(&back.c), 1);
+        let shifted = z_add(&of_nat(1), &z_mul(&minus_one, &of_nat(1)));
+        assert_eq!(value(&evaluate(&f, &shifted, &of_nat(1))), 3);
+        assert_eq!(value(&evaluate(&back, &of_nat(1), &of_nat(1))), 3);
+    }
+
     /// The same discriminant is not the same class. `[-1, -1, -1]` has
     /// `b^2 - 4 a c = 1 - 4 = -3`, the discriminant of `[1, 1, 1]`, and it
     /// represents `-(x^2 + x y + y^2)`: negative at every pair but `(0, 0)`, so
@@ -402,6 +447,7 @@ mod tests {
         assert_eq!(evaluate(&pos, &of_nat(1), &of_nat(0)), (Expr::lit(1), Expr::lit(0)));
     }
 }
+
 
 
 
