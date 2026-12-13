@@ -84,7 +84,7 @@ luma_fits_budget	divmod.rs	9512652c7f4e85bb
 nearest_division	divmod.rs	d43aaa6093f2869e
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 remainder_le_one	divmod.rs	f7e4693eff249fbe
-derived	eisenstein.rs	568ef4d2bec77ccb
+derived	eisenstein.rs	c64df3dae7185671
 mul_real_is_associative	eisenstein.rs	7d8de32bdad17632
 norm_is_zero_at_zero	eisenstein.rs	4becdacb114e3269
 norm_nat	eisenstein.rs	368c4f4d4f12b569
@@ -94,7 +94,7 @@ norm_nat_total	eisenstein.rs	bac271a8f8829071
 norm_nat_unique	eisenstein.rs	f79d1c74e4577d95
 all4	eisenstein_nt.rs	0c07c0883b2f7875
 associated	eisenstein_nt.rs	044e4e7dbf0c52d1
-derived	eisenstein_nt.rs	bf38dd1c489a96a3
+derived	eisenstein_nt.rs	68fbe3ba1a3173d2
 divides	eisenstein_nt.rs	66458ae939299d01
 element_sym	eisenstein_nt.rs	893960142627ca55
 element_trans	eisenstein_nt.rs	2a931191452c35df
@@ -129,8 +129,6 @@ is_empty	environment.rs	5237ac08bcfd5540
 iter	environment.rs	f6daf33e36388390
 len	environment.rs	340b50651b2a2a96
 new	environment.rs	5c2f092c4d82d96a
-prove_sum_partition	finite_sum.rs	ece6100fc23ac597
-split_sum	finite_sum.rs	d20664cf0818adf2
 denominator	fraction.rs	b1cffc2433dcacea
 denominator_product	fraction.rs	239b971085190b1b
 equivalent	fraction.rs	44529a99a4d05235
@@ -424,7 +422,7 @@ even	parity.rs	04ef50a1f7575372
 odd	parity.rs	0f77a0307b26960a
 even_zero	parity.rs	d1cfcb5aa950423e
 even_two_k	parity.rs	f1329c2e9d2dcba1
-even_or_odd	parity.rs	e34fef6d51b9e37b
+even_or_odd	parity.rs	b8d7c3db0bfc2315
 divmod	divmod.rs	eb58f44d9c15b8f8
 unpack	divmod.rs	5db14f2655a56407
 divmod_intro	divmod.rs	030a3e3d89e866af

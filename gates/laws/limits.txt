@@ -18,7 +18,7 @@ crates/burhan/src/machine.rs|checked|let next = na.checked_add(1).ok_or(Error::N
 crates/burhan/src/machine.rs|checked|let product = na.checked_mul(nc).ok_or(Error::Numeral( ))?;	none: unrecorded
 crates/burhan/src/machine.rs|checked|let sum = na.checked_add(nc).ok_or(Error::Numeral( ))?;	none: unrecorded
 crates/burhan/src/machine.rs|cmp|Expr::Lit(v) => if *v <= MAX { Ok(()) } else { Err(CertError::BadLit(*v)) },	none: unrecorded
-crates/burhan/src/peano.rs|assert|const _: () = assert!(TRUSTED.len() == 35);	guarded: the const assertion on the same line is the witness; `cargo check -p burhan` fails if the count moves
+crates/burhan/src/peano.rs|assert|const _: () = assert!(TRUSTED.len() == 32);	guarded: the const assertion on the same line is the witness; `cargo check -p burhan` fails if the count moves
 crates/burhan/src/pow.rs|checked|.checked_mul(a)	test: crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused
 crates/burhan/src/prove.rs|cmp|if monomials.len() > POLY_LIMIT {	witness: `(a+b+c+d)*(a+b+c+d)` is sixteen monomials and closes in 38 ms, and the bound is where a larger product is left to the search instead of spending the budget on a proof nobody asked for
 crates/burhan/src/prove.rs|cmp|if left.len() * right.len() > POLY_LIMIT {	witness: the same bound read before the product is multiplied out, so a wide product is refused at its width and not after the expansion has been built
@@ -502,6 +502,11 @@ crates/sigha-text/src/font.rs|checked|let table = self.data.get(*o..o.checked_ad
 crates/sigha-text/src/font.rs|cmp|if depth >= MAX_COMPONENT_DEPTH {	none: unrecorded
 crates/sigha-text/src/font.rs|cmp|let cp = if self.symbolic && cp >= 0xf000 { cp & 0xff } else { cp };	none: unrecorded
 crates/sigha-text/src/font.rs|cmp|let t = |v: f32| (v.is_finite() && v >= f32::from(i16::MIN) && v <= f32::from(i16::MAX)).then_some(v as i16);	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
+crates/sigha-text/src/charstring.rs|cmp|if count < 1240 {	format: the Type 2 subroutine index bias is 107 below 1240, 1131 below 33900 and 32768 above; the two thresholds are the format's own, and the code reads them instead of choosing them
+crates/sigha-text/src/charstring.rs|cmp|} else if count < 33900 {	format: the same bias thresholds as the row above - 33900 is where the format's third bias starts, and no charstring is refused by it
+crates/sigha-text/src/charstring.rs|cmp|if depth > MAX_DEPTH {	format: a charstring that nests subroutine calls deeper than 10 is refused; the cap keeps a font that calls itself from running the interpreter out of stack, and 10 is the depth the interpreter allows
+crates/sigha-text/src/charstring.rs|cmp|if self.segs.len() >= MAX_SEGMENTS {	format: a cap on the segments one glyph may expand to (1 << 20), chosen for memory; a font that exceeds it is refused, and the number is the interpreter's budget rather than a claim about the format
+crates/sigha-text/src/charstring.rs|cmp|if self.stack.len() >= MAX_STACK {	format: the operand stack holds 48 entries; a charstring that asks for a 49th is malformed, and the interpreter refuses it rather than growing the stack
 src/bmp_read.rs|cmp|if dib >= 56 { u32_at(data, at + 12).unwrap_or(0) } else { 0 },	none: unrecorded
 src/bmp_write.rs|cmp|if w > i32::MAX as u32 || h > i32::MAX as u32 || total > u32::MAX as u64 {	none: unrecorded
 src/epub_write.rs|cmp|let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };	none: unrecorded
