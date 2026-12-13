@@ -250,7 +250,7 @@ lit_le	order.rs	9ac09fe2c881373f
 le_of_eq	order.rs	643dcb72d2c7ab43
 le_add	order.rs	3157c0cced0083e9
 le_antisym_of	order.rs	6ef67aed40082ba5
-derived	order.rs	fbbd12c767caef8e
+derived	order.rs	7f722efda8e76186
 le_antisym_at	order.rs	ab028e02f572f38f
 add_comm_at	peano.rs	cf6465519077e3b0
 add_assoc_at	peano.rs	31e5553b5f2950b8

@@ -54,13 +54,22 @@ so the index carries both and shows the duplicate instead of hiding it. Fixing
 the duplicate is a change to the library, and the index is where the evidence
 for it sits.
 
-**A row somebody generated counts; a row somebody typed does not.** The
-`# unregistered:` number in the pin counts the functions that build a theorem,
-that no `derived()` list names, and that `gates/matrix/helpers.tsv` does not
-account for. That file is printed from the tree by
-`cargo xtask matrix --print-digests --all`, so a row in it is evidence that the
-function is a helper somebody looked at. A sentence in prose about a function is
-a claim, and it accounts for nothing.
+**A row somebody generated counts, and only where it can be evidence.** The
+`# unregistered:` number in the pin counts the functions that build a theorem and
+that no `derived()` list names. A row in `gates/matrix/helpers.tsv` accounts for
+one of them when the function takes arguments: such a function is a combinator or
+a builder, and the index can only reach it through a list that names it. A
+function that takes no arguments can be a theorem, and a helper row does not make
+it one. The file counts because `cargo xtask matrix --print-digests --all` prints
+it from the tree; a row typed without running that command would be a claim, and
+the matrix gate is what keeps it from being one.
+
+That distinction was tested, not assumed. On the tree as it stood before
+`eisenstein` was registered, the wide rule - any helper row accounts - reported
+112 functions and hid all seventeen `eisenstein` theorems, which had helper rows
+and no list. The rule in force reports 147 on that same tree and names all twenty
+`eisenstein` functions that build a theorem: the seventeen theorems, and the
+three builders that take coordinates.
 
 ## Where it goes
 
@@ -89,10 +98,10 @@ clause a law rests on comes before the law.
 
 ## What the index cannot do
 
-It lists the theorems that are registered. On 13 December 2026, after
-`eisenstein` entered the index, the tree still held 112 functions that build a
-theorem, that no list names, and that `gates/matrix/helpers.tsv` does not
-account for: the tactics in `prove.rs`, the builders in `ring.rs`, and the lemma
+It lists the theorems that are registered. On 13 December 2026, with `eisenstein`
+in the index and the four rewriting lemmas registered, the tree still held 128
+functions that build a theorem, that no list names, and that no helper row
+accounts for: the tactics in `prove.rs`, the builders in `ring.rs`, and the lemma
 libraries in `kraft`, `pi` and `fraction` that are not indexed yet. The index
 prints that number at the top of every run, because a gap that is a number is a
 gap somebody can close, and a gap that is silence is one nobody knows about.
