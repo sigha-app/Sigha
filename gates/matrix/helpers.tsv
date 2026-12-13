@@ -418,4 +418,5 @@ z_mul_add	z.rs	1736b0c2ff59580b
 factorial_env	data.rs	c2265201a537332b
 fact_zero	data.rs	1adf66d40666d23e
 fact_succ	data.rs	b96572c7442f4e08
-derived	data.rs	b2e15cd3fff8c944
+derived	data.rs	49de90a831eeef99
+fact_positive	data.rs	d2a6fa890286a07e
