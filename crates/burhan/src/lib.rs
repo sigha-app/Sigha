@@ -27,6 +27,7 @@ pub mod counterexample;
 pub mod data;
 pub mod defs;
 pub mod divmod;
+pub mod dual;
 pub mod elaborate;
 pub mod eisenstein;
 pub mod eisenstein_nt;
