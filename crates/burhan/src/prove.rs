@@ -1012,7 +1012,13 @@ pub fn prove_with(
     // unused, and `imp_intro` refuses a premise that does not carry it - so a
     // hypothesis the proof did not need is not silently dropped.
     if let Prop::Imp(antecedent, consequent) = body {
-        let assumed: Vec<Prop> = vec![(**antecedent).clone()];
+        // Every antecedent on the way in stays assumed: `p -> q -> r` is proved
+        // under both `p` and `q`, and a proof that dropped `p` at the second
+        // arrow could not discharge it afterwards. The list used to be replaced
+        // rather than extended, which is why a goal with two hypotheses never
+        // closed however many rules the search had.
+        let mut assumed: Vec<Prop> = assumed.to_vec();
+        assumed.push((**antecedent).clone());
         let Some(inner) = prove_with(consequent, &assumed, limits)? else {
             return Ok(None);
         };
