@@ -332,6 +332,14 @@ jobs:
       - name: workflows
         run: cargo xtask workflows --check
 
+      # The hook that runs four of the gates before a push is tracked in the tree,
+      # and git is pointed at it with `core.hooksPath` instead of a copy in
+      # `.git/hooks` that no clone shares. The check names the value git will
+      # actually use and where it came from, so a clone that has been told not to
+      # run hooks says so rather than pushing past the gates quietly.
+      - name: the pre-push hook, and what will git actually run
+        run: cargo xtask hooks --check
+
       - name: the capture settles, across two processes
         run: |
           set -euo pipefail

@@ -203,12 +203,21 @@ failure, and pushes only when they pass. On success it prints the line a
 
     Gates: laws,matrix,checks-wired,warnings,casts,claims
 
-**A hook in this repository does not run for an agent.** `tools/hooks/pre-push`
-holds four of the same gates and `cargo xtask hooks install` puts it in
-`.git/hooks`, but the environment the agents run in sets `GIT_CONFIG_PARAMETERS`
-with `core.hookspath=/dev/null`, so git never calls it. Measured on 11 December:
-a push that should have been gated went through in 1.8 seconds with no hook
-output. The hook is worth installing on a machine that runs it; it is not the
+**A hook in this repository does not run for an agent.** `.githooks/pre-push`
+holds four of the same gates and is tracked, so every clone has the file; git is
+pointed at it with `core.hooksPath`, which `cargo xtask hooks install` sets (it
+used to copy the hook into `.git/hooks`, which no clone shares). The environment
+the agents run in sets `GIT_CONFIG_PARAMETERS` with `core.hookspath=/dev/null`,
+which overrides anything written into the repository, so git never calls it
+there. Measured on 11 December: a push that should have been gated went through
+in 1.8 seconds with no hook output.
+
+`cargo xtask hooks --check` is the check, and it runs in `verify.yml`. It prints
+the value git will actually use together with its origin - `command line` means
+something outside the repository is overriding it - and it fails only when the
+hook is missing from the tree or is not executable. An override is a warning, not
+a failure: a check that went red on the sandbox's own setting would teach people
+to skip it. The hook is worth installing on a machine that runs it; it is not the
 protection. The protection is the command.
 
 **A direct `git push` with the token skips every gate above.** Nothing refuses it and
