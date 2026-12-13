@@ -5,8 +5,10 @@
 //! function says which constructor case is which. Data is checked here. The two
 //! principles that turn a checked table into a theorem are kernel rules
 //! (`kernel::convert` and `kernel::induction_on`), because a theorem is still
-//! made only by a rule. This module builds no `Thm`: it answers the questions
-//! those two rules ask, and it reduces the terms `convert` certifies.
+//! made only by a rule. This module answers the questions those two rules ask
+//! and reduces the terms `convert` certifies; the two theorems it registers at
+//! the bottom of the file are `convert` called on an environment built here, so
+//! the rule that makes them is still the kernel's and not this module's.
 //!
 //! **What is trusted here, and it is three things.** (1) [`Signature::check`]:
 //! the positivity rule, which refuses an occurrence of the type in the domain of
@@ -33,7 +35,7 @@
 //! rather than a lambda, and the generated recursor is the pair (premises in
 //! `induction_on`, cases in `normalize`) instead of one higher-order constant.
 
-use crate::kernel::{self, Error, Expr, Prop};
+use crate::kernel::{self, Error, Expr, Prop, Thm};
 
 /// The most iota steps `normalize` takes before it refuses.
 ///
@@ -791,6 +793,96 @@ impl Signature {
         }
         Ok(Signature { name, params, ctors })
     }
+}
+
+// --- The factorial ---------------------------------------------------------
+
+/// `NatD` with its two constructors and `fact`, the factorial by structural
+/// recursion on its predecessor.
+///
+/// The environment lives in the tree and not only in the tests at the bottom of
+/// this file, because `fact 0 = 1` and `fact (S n) = S n * fact n` are theorems
+/// the catalogue counts, and a theorem about an environment a test builds is a
+/// theorem about a fixture. `Env` is append-only and checks every body before it
+/// stores it, so building it twice builds the same environment.
+pub fn factorial_env() -> Result<Env, String> {
+    let mut env = Env::new();
+    env.declare(Signature {
+        name: "NatD".to_string(),
+        params: Vec::new(),
+        ctors: vec![
+            Ctor {
+                name: "zero".to_string(),
+                args: Vec::new(),
+            },
+            Ctor {
+                name: "succ".to_string(),
+                args: vec![Ty::SelfType],
+            },
+        ],
+    })?;
+    let zero = || Expr::Sym("zero".to_string(), Vec::new());
+    let succ = |e: Expr| Expr::Sym("succ".to_string(), vec![e]);
+    let fact = |e: Expr| Expr::Sym("fact".to_string(), vec![e]);
+    let n = Expr::var("n");
+    env.define(Fn {
+        name: "fact".to_string(),
+        params: Vec::new(),
+        ind: "NatD".to_string(),
+        cases: vec![
+            Case {
+                ctor: "zero".to_string(),
+                binders: Vec::new(),
+                body: succ(zero()),
+            },
+            Case {
+                ctor: "succ".to_string(),
+                binders: vec!["n".to_string()],
+                body: succ(n.clone()) * fact(n.clone()),
+            },
+        ],
+    })?;
+    Ok(env)
+}
+
+/// `fact 0 = 1`: the base case of the definition, closed by computation.
+///
+/// `kernel::convert` is the rule that lets a defining equation reach a proof,
+/// and it costs one step: the two sides have the same normal form under delta
+/// and iota, and the step says so. Nothing is assumed about `fact`; the
+/// environment's own table decides it.
+pub fn fact_zero() -> Result<Thm, Error> {
+    let env = factorial_env()
+        .map_err(|_| Error::Shape("fact_zero: the factorial environment does not build"))?;
+    let zero = Expr::Sym("zero".to_string(), Vec::new());
+    let one = Expr::Sym("succ".to_string(), vec![zero.clone()]);
+    kernel::convert(&env, &Expr::Sym("fact".to_string(), vec![zero]), &one)
+}
+
+/// `fact (S n) = S n * fact n`: the step of the definition, at a variable.
+///
+/// One step, by the same rule: delta and iota take `fact (S n)` to the case body
+/// `S n * fact n`, and the right side is that body already. The variable is
+/// allowed because `convert` certifies equality and does not look inside one.
+pub fn fact_succ() -> Result<Thm, Error> {
+    let env = factorial_env()
+        .map_err(|_| Error::Shape("fact_succ: the factorial environment does not build"))?;
+    let n = Expr::var("n");
+    let succ_n = Expr::Sym("succ".to_string(), vec![n.clone()]);
+    let fact_n = Expr::Sym("fact".to_string(), vec![n]);
+    kernel::convert(
+        &env,
+        &Expr::Sym("fact".to_string(), vec![succ_n.clone()]),
+        &(succ_n * fact_n),
+    )
+}
+
+/// The list this module registers.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    Ok(vec![
+        ("fact_zero", fact_zero()?),
+        ("fact_succ", fact_succ()?),
+    ])
 }
 
 #[cfg(test)]
