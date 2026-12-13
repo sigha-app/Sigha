@@ -8,10 +8,6 @@
 # prints that is neither registered nor declared here.
 #
 # name<TAB>the module that builds it<TAB>why it is outside the lists
-fraction_symmetric	fraction	a lemma of the nonnegative fractions; the module keeps no `derived()` list
-fraction_transitive	fraction	a lemma of the nonnegative fractions; the module keeps no `derived()` list
-fraction_add_congruence	fraction	a lemma of the nonnegative fractions; the module keeps no `derived()` list
-fraction_mul_congruence	fraction	a lemma of the nonnegative fractions; the module keeps no `derived()` list
 pua_policy_minimum	pua_policy	the Unicode private-use policy theorem; the module keeps no `derived()` list
 kraft_finite_tree	kraft	the Kraft bound; the module keeps no `derived()` list and returns its environment with the theorem
 kraft_denominator_is_two_to_the_cap	kraft	the denominator identity the Kraft bound rests on; same module, same reason

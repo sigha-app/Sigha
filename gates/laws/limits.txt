@@ -495,11 +495,6 @@ crates/sigha-text/src/cff.rs|checked|out.push(first.checked_add(i)?);	none: unre
 crates/sigha-text/src/cff.rs|checked|p = p.checked_add(2)?;	none: unrecorded
 crates/sigha-text/src/cff.rs|checked|return Some((Index::default(), at.checked_add(2)?));	none: unrecorded
 crates/sigha-text/src/cff.rs|cmp|if upem.is_finite() && upem > 0.0 && upem < 1_000_000.0 {	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
-crates/sigha-text/src/charstring.rs|cmp|if count < 1240 {	none: unrecorded
-crates/sigha-text/src/charstring.rs|cmp|if depth > MAX_DEPTH {	none: unrecorded
-crates/sigha-text/src/charstring.rs|cmp|if self.segs.len() >= MAX_SEGMENTS {	none: unrecorded
-crates/sigha-text/src/charstring.rs|cmp|if self.stack.len() >= MAX_STACK {	none: unrecorded
-crates/sigha-text/src/charstring.rs|cmp|} else if count < 33900 {	none: unrecorded
 crates/sigha-text/src/font.rs|checked|if off.checked_add(len).map(|e| e <= data.len()) != Some(true) {	none: unrecorded
 crates/sigha-text/src/font.rs|checked|let i = if gid < n { gid } else { n.checked_sub(1)? };	none: unrecorded
 crates/sigha-text/src/font.rs|checked|let t = self.data.get(o..o.checked_add(l)?)?;	none: unrecorded

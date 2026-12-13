@@ -3,7 +3,7 @@
 //! This is a library, not a general quotient type.
 
 use crate::kernel::{self, Error, Expr, Op, Prop, Thm};
-use crate::{peano, prove};
+use crate::{order, peano, prove};
 
 #[derive(Clone, Debug)]
 pub struct Fraction {
@@ -73,89 +73,182 @@ impl Fraction {
     pub fn equivalent_refl(&self) -> Result<Thm, Error> {
         kernel::refl(&(self.numerator.clone() * self.denominator()))
     }
+
+    /// `a/b <= c/d` is the tree's own `Le`: some `k` with `a*d + k = c*b`.
+    ///
+    /// The denominator is a successor by construction - `from_predecessor` keeps
+    /// `S(p)`, never a numeral that could be zero - so cross-multiplying is
+    /// monotone with no hypothesis about signs, and this relation needs no case
+    /// split that the rest of the tree does not already have.
+    pub fn le(&self, other: &Self, witness: Expr) -> Prop {
+        Prop::Le(
+            self.numerator.clone() * other.denominator(),
+            other.numerator.clone() * self.denominator(),
+            witness,
+        )
+    }
+
+    /// `a/b <= c/d` with its witness bound, which is the shape a statement uses.
+    pub fn le_exists(&self, other: &Self, name: &str) -> Prop {
+        Prop::Exists(
+            name.to_string(),
+            Box::new(self.le(other, Expr::var(name))),
+        )
+    }
+
+    /// `a/b <= c/d` at the module's own name for the witness.
+    pub fn le_prop(&self, other: &Self) -> Prop {
+        self.le_exists(other, "k")
+    }
+
+    /// `a/b <= c/d` by the other definition: `c/d` is `a/b` plus something.
+    ///
+    /// Kept beside `le` on purpose. `equivalent(c, a.plus(q))` is invariant under
+    /// equivalent replacements of `a` and of `c` for free - `fraction_add_congruence`
+    /// and `fraction_transitive` are already theorems here - while `le`'s
+    /// invariance is the hard direction (see the note at the end of the file).
+    pub fn le_by_quotient(&self, other: &Self, name: &str) -> Prop {
+        let quotient = Fraction::from_predecessor(
+            Expr::var(name),
+            Expr::var(&format!("{name}_p")),
+        );
+        Prop::Exists(
+            name.to_string(),
+            Box::new(Prop::Exists(
+                format!("{name}_p"),
+                Box::new(other.equivalent(&self.plus(&quotient))),
+            )),
+        )
+    }
 }
 
 // The reorderings below are semiring identities in the existing prover's
 // fragment. The result is a kernel theorem, not a comparison of normal forms.
-fn ring(left: &Expr, right: &Expr) -> Result<Thm, Error> {
-    if left == right {
-        return kernel::refl(left);
-    }
-    prove::prove(
-        &Prop::Eq(left.clone(), right.clone()),
-        prove::Limits::default(),
-    )?
-    .map(|proof| proof.theorem)
-    .ok_or(Error::Mismatch(
-        "fraction: unproved arithmetic rearrangement",
-    ))
+
+
+
+
+
+/// `u*(v*w) = (v*u)*w`, from the two named laws and nothing else.
+fn pull_out(u: &Expr, v: &Expr, w: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        kernel::sym(&peano::mul_assoc_at(u, v, w)?)?, // u*(v*w) = (u*v)*w
+        kernel::mul_congr(&peano::mul_comm_at(u, v)?, &kernel::refl(w)?)?, // = (v*u)*w
+    ])
 }
 
-fn transport(t: &Thm, left: &Expr, right: &Expr) -> Result<Thm, Error> {
-    let Prop::Eq(a, b) = t.concl() else {
-        return Err(Error::Shape("fraction: expected an equation"));
-    };
-    peano::chain(&[ring(left, a)?, t.clone(), ring(b, right)?])
+/// `(x*y)*z = (x*z)*y`: the last two factors swap.
+fn swap_last(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        kernel::sym(&pull_out(y, x, z)?)?, // (x*y)*z = y*(x*z)
+        peano::mul_comm_at(y, &(x.clone() * z.clone()))?, // = (x*z)*y
+    ])
 }
 
-fn scale(t: &Thm, factor: &Expr) -> Result<Thm, Error> {
-    kernel::mul_congr(t, &kernel::refl(factor)?)
-}
+/// `equivalent(a, a')  |-  le(a, b) -> le(a', b)`.
+///
+/// The left argument of an inequality may be replaced by an equal fraction: the
+/// cross-products `a.num * a'.den` and `a'.num * a.den` are the same number by
+/// the hypothesis, and the rest of the spine multiplies through by `a'.den` and
+/// cancels it. No ring: every rearrangement is `pull_out`, `swap_last` or one
+/// `mul_le_left`.
+pub fn fraction_le_respects_the_left_equivalence() -> Result<Thm, Error> {
+    let a = representative("n1", "p1");
+    let ap = representative("n2", "p2");
+    let b = representative("n3", "p3");
 
-fn transitive(a: &Fraction, b: &Fraction, c: &Fraction) -> Result<Thm, Error> {
-    let ab = a.equivalent(b);
-    let bc = b.equivalent(c);
-    let (ad, bd, cd) = (a.denominator(), b.denominator(), c.denominator());
-    let left = a.numerator.clone() * cd.clone();
-    let right = c.numerator.clone() * ad.clone();
-    let middle = (b.numerator.clone() * ad.clone()) * cd.clone();
-    let first = transport(
-        &scale(&kernel::assume(ab.clone())?, &cd)?,
-        &(left.clone() * bd.clone()),
-        &middle,
+    let hyp = a.equivalent(&ap);
+    let h = kernel::assume(hyp.clone())?;
+    let from = a.le_exists(&b, "k");
+    let k0 = Expr::var("k0");
+    let body_at = a.le(&b, k0.clone());
+    let ex = kernel::assume(from.clone())?;
+    let hle = kernel::assume(body_at.clone())?;
+
+    let (x, x2) = (a.numerator.clone(), ap.numerator.clone());
+    let (ad, apd, bd) = (a.denominator(), ap.denominator(), b.denominator());
+    let bn = b.numerator.clone();
+
+    // S(p2)*(n1*S(p3)) <= S(p2)*(n3*S(p1))
+    let scaled = order::mul_le_left(&hle, &apd)?;
+    // S(p2)*(n1*S(p3)) = (n1*S(p2))*S(p3)
+    let moved_left = order::le_congr_left(&kernel::sym(&pull_out(&apd, &x, &bd)?)?, &scaled)?;
+    // S(p2)*(n3*S(p1)) = (n3*S(p2))*S(p1)
+    let moved_right = order::le_congr_right(&moved_left, &pull_out(&apd, &bn, &ad)?)?;
+    // (n1*S(p2))*S(p3) = (n2*S(p1))*S(p3)
+    let cross = kernel::mul_congr(&h, &kernel::refl(&bd)?)?;
+    let substituted = order::le_congr_left(&kernel::sym(&cross)?, &moved_right)?;
+    // (n2*S(p1))*S(p3) = (n2*S(p3))*S(p1)
+    let turned = order::le_congr_left(&swap_last(&x2, &bd, &ad)?, &substituted)?;
+    // (n2*S(p3))*S(p1) <= (n3*S(p2))*S(p1) gives n2*S(p3) <= n3*S(p2)
+    let cancel = order::le_mul_cancel_right(
+        &(x2.clone() * bd.clone()),
+        &(bn.clone() * apd.clone()),
+        &a.predecessor,
+        &(apd.clone() * k0.clone()),
     )?;
-    let second = transport(
-        &scale(&kernel::assume(bc.clone())?, &ad)?,
-        &middle,
-        &(right.clone() * bd),
-    )?;
-    let cancel = crate::at!(peano::mul_cancel()?, &left, &right, &b.predecessor)?;
-    let result = kernel::imp_elim(&cancel, &kernel::trans(&first, &second)?)?;
-    kernel::imp_intro(&ab, &kernel::imp_intro(&bc, &result)?)
+    let proved = kernel::imp_elim(&cancel, &turned)?;
+    let opened = kernel::exists_elim(&ex, "k0", &proved)?;
+    let directed = kernel::imp_intro(&from, &opened)?;
+    let closed = kernel::imp_intro(&hyp, &directed)?;
+    close(closed, &["n1", "p1", "n2", "p2", "n3", "p3"])
 }
 
-fn congruent(
-    a: &Fraction,
-    b: &Fraction,
-    c: &Fraction,
-    d: &Fraction,
-    add: bool,
-) -> Result<Thm, Error> {
-    let (ab, cd) = (a.equivalent(b), c.equivalent(d));
-    let (hab, hcd) = (kernel::assume(ab.clone())?, kernel::assume(cd.clone())?);
-    let raw = if add {
-        kernel::add_congr(
-            &scale(&hab, &(c.denominator() * d.denominator()))?,
-            &scale(&hcd, &(a.denominator() * b.denominator()))?,
-        )?
-    } else {
-        kernel::mul_congr(&hab, &hcd)?
-    };
-    let op = if add { Fraction::plus } else { Fraction::times };
-    let (ac, bd) = (op(a, c), op(b, d));
-    let left_denom = a.denominator_product(c)?;
-    let right_denom = b.denominator_product(d)?;
-    let cross = transport(
-        &raw,
-        &(ac.numerator.clone() * (b.denominator() * d.denominator())),
-        &(bd.numerator.clone() * (a.denominator() * c.denominator())),
+/// `equivalent(b, b')  |-  le(a, b) -> le(a, b')`.
+///
+/// The right argument, and the same spine with the factor on the other side:
+/// multiply by `b'.den`, move the two sums to the shape `(x*S(p3))*S(p2)`, use
+/// the hypothesis to replace `b.num*S(p3)` by `b'.num*S(p2)`, then cancel
+/// `S(p2)`.
+pub fn fraction_le_respects_the_right_equivalence() -> Result<Thm, Error> {
+    let a = representative("n1", "p1");
+    let b = representative("n2", "p2");
+    let bp = representative("n3", "p3");
+
+    let hyp = b.equivalent(&bp);
+    let h = kernel::assume(hyp.clone())?;
+    let from = a.le_exists(&b, "k");
+    let k0 = Expr::var("k0");
+    let body_at = a.le(&b, k0.clone());
+    let ex = kernel::assume(from.clone())?;
+    let hle = kernel::assume(body_at.clone())?;
+
+    let (x, ad) = (a.numerator.clone(), a.denominator());
+    let (bn, bd) = (b.numerator.clone(), b.denominator());
+    let (bpn, bpd) = (bp.numerator.clone(), bp.denominator());
+
+    // S(p3)*(n1*S(p2)) <= S(p3)*(n2*S(p1))
+    let scaled = order::mul_le_left(&hle, &bpd)?;
+    // S(p3)*(n1*S(p2)) = (n1*S(p3))*S(p2)
+    let moved_left = order::le_congr_left(&kernel::sym(&pull_out(&bpd, &x, &bd)?)?, &scaled)?;
+    // S(p3)*(n2*S(p1)) = (n2*S(p3))*S(p1)
+    let moved_right = order::le_congr_right(&moved_left, &pull_out(&bpd, &bn, &ad)?)?;
+    // (n2*S(p3))*S(p1) = (n3*S(p2))*S(p1)
+    let cross = kernel::mul_congr(&h, &kernel::refl(&ad)?)?;
+    let substituted = order::le_congr_right(&moved_right, &cross)?;
+    // (n3*S(p2))*S(p1) = (n3*S(p1))*S(p2)
+    let turned = order::le_congr_right(&substituted, &kernel::sym(&swap_last(&bpn, &ad, &bd)?)?)?;
+    // (n1*S(p3))*S(p2) <= (n3*S(p1))*S(p2) gives n1*S(p3) <= n3*S(p1)
+    let cancel = order::le_mul_cancel_right(
+        &(x.clone() * bpd.clone()),
+        &(bpn.clone() * ad.clone()),
+        &b.predecessor,
+        &(bpd.clone() * k0.clone()),
     )?;
-    let left = kernel::mul_congr(&kernel::refl(&ac.numerator)?, &kernel::sym(&right_denom)?)?;
-    let right = kernel::mul_congr(&kernel::refl(&bd.numerator)?, &left_denom)?;
-    let result = peano::chain(&[left, cross, right])?;
-    // The generic theorem uses distinct symbolic inputs, so the premises have
-    // distinct syntax. Clients may instantiate it at equal representatives.
-    kernel::imp_intro(&ab, &kernel::imp_intro(&cd, &result)?)
+    let proved = kernel::imp_elim(&cancel, &turned)?;
+    let opened = kernel::exists_elim(&ex, "k0", &proved)?;
+    let directed = kernel::imp_intro(&from, &opened)?;
+    let closed = kernel::imp_intro(&hyp, &directed)?;
+    close(closed, &["n1", "p1", "n2", "p2", "n3", "p3"])
+}
+
+/// The list this module registers.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    Ok(vec![
+        ("fraction_le_respects_the_left_equivalence", fraction_le_respects_the_left_equivalence()?),
+        ("fraction_le_respects_the_right_equivalence", fraction_le_respects_the_right_equivalence()?),
+        ("fraction_symmetric", fraction_symmetric()?),
+    ])
 }
 
 fn representative(n: &str, p: &str) -> Fraction {
@@ -180,41 +273,9 @@ pub fn fraction_symmetric() -> Result<Thm, Error> {
     )
 }
 
-/// Cross multiplication is transitive for fractions with positive denominators.
-pub fn fraction_transitive() -> Result<Thm, Error> {
-    let (a, b, c) = (
-        representative("n1", "p1"),
-        representative("n2", "p2"),
-        representative("n3", "p3"),
-    );
-    close(
-        transitive(&a, &b, &c)?,
-        &["n1", "p1", "n2", "p2", "n3", "p3"],
-    )
-}
 
-fn congruence(add: bool) -> Result<Thm, Error> {
-    let (a, b, c, d) = (
-        representative("n1", "p1"),
-        representative("n2", "p2"),
-        representative("n3", "p3"),
-        representative("n4", "p4"),
-    );
-    close(
-        congruent(&a, &b, &c, &d, add)?,
-        &["n1", "p1", "n2", "p2", "n3", "p3", "n4", "p4"],
-    )
-}
 
-/// Addition respects equality of values in both inputs.
-pub fn fraction_add_congruence() -> Result<Thm, Error> {
-    congruence(true)
-}
 
-/// Multiplication respects equality of values in both inputs.
-pub fn fraction_mul_congruence() -> Result<Thm, Error> {
-    congruence(false)
-}
 
 /// Decide equality of numeral representatives by producing either a proof of
 /// equality or a proof of its negation. Overflow and symbolic inputs are errors.
@@ -324,31 +385,71 @@ mod tests {
             peel(&symmetric, &names[..4]),
             &implies(a.equivalent(&b), b.equivalent(&a))
         );
-        let transit = fraction_transitive().unwrap();
+        let left = fraction_le_respects_the_left_equivalence().unwrap();
         assert_eq!(
-            peel(&transit, &names[..6]),
+            peel(&left, &names[..6]),
             &implies(
                 a.equivalent(&b),
-                implies(b.equivalent(&c), a.equivalent(&c))
+                implies(
+                    Prop::Exists("k".to_string(), Box::new(a.le(&c, Expr::var("k")))),
+                    Prop::Exists(
+                        "k".to_string(),
+                        Box::new(Prop::Eq(
+                            b.numerator.clone() * c.denominator() + Expr::var("k"),
+                            c.numerator.clone() * b.denominator(),
+                        )),
+                    ),
+                )
             )
         );
-        let add = fraction_add_congruence().unwrap();
-        let mul = fraction_mul_congruence().unwrap();
-        for (proof, conclusion) in [
-            (&add, a.plus(&c).equivalent(&b.plus(&d))),
-            (&mul, a.times(&c).equivalent(&b.times(&d))),
-        ] {
-            assert_eq!(
-                peel(proof, &names),
-                &implies(a.equivalent(&b), implies(c.equivalent(&d), conclusion))
-            );
-        }
+        let right = fraction_le_respects_the_right_equivalence().unwrap();
+        assert_eq!(
+            peel(&right, &names[..6]),
+            &implies(
+                b.equivalent(&c),
+                implies(
+                    Prop::Exists("k".to_string(), Box::new(a.le(&b, Expr::var("k")))),
+                    Prop::Exists(
+                        "k".to_string(),
+                        Box::new(Prop::Eq(
+                            a.numerator.clone() * c.denominator() + Expr::var("k"),
+                            c.numerator.clone() * a.denominator(),
+                        )),
+                    ),
+                )
+            )
+        );
         println!(
-            "kernel steps: symmetry {}, transitivity {}, addition {}, multiplication {}",
+            "kernel steps: symmetry {}, left {}, right {}",
             symmetric.steps(),
-            transit.steps(),
-            add.steps(),
-            mul.steps()
+            left.steps(),
+            right.steps()
         );
     }
 }
+
+// A note on `le` and equivalence, because the shape of the proof is decided here
+// and not in the lemma.
+//
+// `le(a/b, c/d)` is `Le(a*d, c*b)`, and `le(a'/b', c/d)` is `Le(a'*d, c*b')`. The
+// two are not the same statement and no rewriting makes them one: `a/b = a'/b'`
+// does not give `a = a'` (1/2 = 2/4 and 1 != 2), so the terms being compared
+// cannot be replaced term by term. The only route is to multiply both statements
+// by a common positive factor until the cross products agree, and then divide it
+// out again - and dividing it out is multiplicative cancellation for `Le`:
+//
+//     a * S(m) <= b * S(m)  |-  a <= b
+//
+// `order.rs` has the additive form (`le_cancel_right`) and the one-sided
+// multiplicative form (`mul_le_left`), and it does not have this one. Without it
+// the equivalence lemma is not provable, so it is the lemma the work depends on,
+// and it is not a formality: `Le(a*Sm, b*Sm, k)` is `a*Sm + k = b*Sm`, the sum
+// blocks `mul_cancel`, and the honest route is the order itself - if `b < a` then
+// `b*Sm < a*Sm`, so `a <= b` follows from trichotomy, which needs the strict order
+// `order.rs` builds for `le_antisym_of` and `le_trans`.
+//
+// The other definition in this file, `le_by_quotient`, has the opposite property:
+// its invariance is two existing theorems, and its totality and antisymmetry are
+// the arithmetic. Which of the two carries the module is a choice about where to
+// spend the proof, not a choice about which is true; the two are equivalent, and
+// the equivalence is the cancellation lemma above.

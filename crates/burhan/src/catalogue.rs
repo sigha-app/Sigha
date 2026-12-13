@@ -46,6 +46,12 @@ pub struct Entry {
     /// is not complete is measured through part of itself, and this is the
     /// field that says so instead of leaving it to be inferred from a count.
     pub trace_complete: bool,
+    /// Whether a search closed part of this derivation: `prove` answered a goal
+    /// the tree did not write a proof for, and this theorem is built on that
+    /// answer. A prover-backed theorem is still a theorem - the kernel checked
+    /// every step - but it is not a proof somebody wrote, and the index says
+    /// which is which instead of leaving the two in one pile.
+    pub prover_backed: bool,
 }
 
 impl Entry {
@@ -63,10 +69,11 @@ pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
 /// Ordered by module, and within a module by the order of its `derived()` list,
 /// so the index has one order that is the tree's rather than a second one
 /// somebody chose here.
-pub const MODULES: [(&str, List); 11] = [
+pub const MODULES: [(&str, List); 12] = [
     ("divmod", crate::divmod::derived),
     ("eisenstein", crate::eisenstein::derived),
     ("eisenstein_nt", crate::eisenstein_nt::derived),
+    ("fraction", crate::fraction::derived),
     ("grassmann", crate::grassmann::derived),
     ("order", crate::order::derived),
     ("peano", crate::peano::derived),
@@ -113,6 +120,7 @@ pub fn build_module(module: &str) -> Result<Vec<Entry>, Error> {
             free: free_vars(thm.concl()),
             steps: thm.occurrences(),
             trace_complete: thm.trace_complete().is_ok(),
+            prover_backed: thm.prover_backed(),
         });
     }
     Ok(out)
@@ -195,7 +203,7 @@ mod tests {
     /// half that can be answered from inside.
     #[test]
     fn the_table_names_every_module_and_each_one_builds() {
-        assert_eq!(MODULES.len(), 11, "the module table changed size");
+        assert_eq!(MODULES.len(), 12, "the module table changed size");
         for (module, list) in MODULES {
             let v = list().expect("a module's list builds");
             assert!(!v.is_empty(), "{module} registers nothing");
