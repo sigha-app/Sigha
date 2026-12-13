@@ -1550,6 +1550,42 @@ pub fn norm_nat_unique() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// The list this module registers: the theorems it proves, by the names the index
+/// knows them by.
+///
+/// The order is the order a reader needs them in. The norm's shape and its sign
+/// come first, because every statement after them is written in terms of the
+/// norm. Then the pair arithmetic that the product and the conjugate are proved
+/// from. Then the three zero cases, which are what makes the norm a measure and
+/// not just a formula. Last the norm's own arithmetic, which is what a caller
+/// reaches for: a total value, one value for a pair either way round, a distance
+/// between two naturals, and the value being the same number however it is
+/// reached.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    Ok(vec![
+        ("norm_nat_shape", norm_nat_shape()?),
+        ("square_nonneg", square_nonneg()?),
+        ("norm_nonneg", norm_nonneg()?),
+        ("norm_is_nat", norm_is_nat()?),
+        ("add_is_commutative", add_is_commutative()?),
+        ("mul_real_is_associative", mul_real_is_associative()?),
+        (
+            "mul_real_is_the_integer_difference",
+            mul_real_is_the_integer_difference()?,
+        ),
+        ("mul_imag_is_the_integer_sum", mul_imag_is_the_integer_sum()?),
+        ("mul_is_commutative", mul_is_commutative()?),
+        ("conj_is_multiplicative", conj_is_multiplicative()?),
+        ("norm_is_nonzero_of_not_zero", norm_is_nonzero_of_not_zero()?),
+        ("norm_zero_only_at_zero", norm_zero_only_at_zero()?),
+        ("norm_is_zero_at_zero", norm_is_zero_at_zero()?),
+        ("norm_nat_total", norm_nat_total()?),
+        ("norm_nat_swap", norm_nat_swap()?),
+        ("norm_nat_distance", norm_nat_distance()?),
+        ("norm_nat_unique", norm_nat_unique()?),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

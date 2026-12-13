@@ -789,6 +789,25 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    // The norm on the Eisenstein integers, which was the second list no report
+    // read: proved, and printed by nothing until the index compared itself
+    // against this report.
+    let eisenstein = crate::eisenstein::derived()?;
+    out.push_str(&format!(
+        "derived about the norm on the Eisenstein integers ({}):\n",
+        eisenstein.len()
+    ));
+    for (name, t) in &eisenstein {
+        out.push_str(&format!(
+            "  {}: {}{}\n",
+            name,
+            show(t.concl()),
+            free_note(t.concl())
+        ));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let powers = crate::pow::derived()?;
     out.push_str(&format!("derived about powers ({}):\n", powers.len()));
     for (name, t) in &powers {
