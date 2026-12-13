@@ -20,7 +20,7 @@
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
 #   eisenstein/mul_real_is_associative
-data	2	2	0	e119608de001da9c
+data	2	2	0	206ed8f540a3df13
 divmod	21	14634	9	0e4359ad4f56a519
 eisenstein	6	136527	0	c35be01875011037
 eisenstein_nt	3	127	0	6359c124ccc766dd
@@ -34,7 +34,7 @@ total	2	192	0	ece1286f82360133
 trig	1	4	0	f3df1291913a1054
 z	6	3835	5	0015643177a7223a
 zorder	3	420	0	4b42ae51759f8599
-all	94	185650	25	ca6257dc27822864
+all	94	185650	25	3c28711e142c8985
 #
 # trace-incomplete: 2 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.

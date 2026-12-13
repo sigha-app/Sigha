@@ -415,7 +415,7 @@ add_swap_last	perm.rs	f3e1408e59ac9e35
 derived	perm.rs	0353e5c47ccf4eab
 sum8_perm	perm.rs	fde85586dc9ba9a9
 z_mul_add	z.rs	1736b0c2ff59580b
-factorial_env	data.rs	4d5112f827131e24
-fact_zero	data.rs	6c09e231da67eb7c
-fact_succ	data.rs	f6ec59d30e4e8fea
+factorial_env	data.rs	c2265201a537332b
+fact_zero	data.rs	1adf66d40666d23e
+fact_succ	data.rs	b96572c7442f4e08
 derived	data.rs	b2e15cd3fff8c944

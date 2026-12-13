@@ -508,6 +508,28 @@ impl Env {
             .find_map(|s| s.ctor(name).map(|c| c.args.len()))
     }
 
+    /// The declared type whose constructors are the kernel's own numerals.
+    ///
+    /// `NatD` with `zero` and `succ` is the naturals spelled in the inductive
+    /// layer, and the kernel already has them: `Lit` and `Succ`. Its arithmetic
+    /// rules - `succ_add_ax`, `eval_lit`, `le` - are about that spelling, so two
+    /// spellings of one number is how `fact 0` and `1` came out as terms nothing
+    /// related. When the environment declares this type, its constructor terms
+    /// are built in the kernel's own shape: `zero` is `0` and `succ` is `S`, so
+    /// the inductive layer and the arithmetic meet at the same term.
+    fn naturals(&self) -> Option<&str> {
+        self.sigs
+            .iter()
+            .find(|s| {
+                s.ctors.len() == 2
+                    && s.ctors[0].name == "zero"
+                    && s.ctors[0].args.is_empty()
+                    && s.ctors[1].name == "succ"
+                    && s.ctors[1].args == vec![Ty::SelfType]
+            })
+            .map(|s| s.name.as_str())
+    }
+
     /// Is every symbol in this term declared here, with the arity it is used at?
     pub fn check_term(&self, e: &Expr) -> Result<(), Error> {
         self.check_term_allow(e, None)
@@ -648,6 +670,16 @@ impl Env {
                     .collect::<Result<_, _>>()?,
             )),
             Expr::Sym(name, args) => {
+                if let Some(nat) = self.naturals() {
+                    let _ = nat;
+                    if name == "zero" && args.is_empty() {
+                        return Ok(Expr::Lit(0));
+                    }
+                    if name == "succ" && args.len() == 1 {
+                        let stepped = Expr::Succ(Box::new(args[0].clone()));
+                        return self.normalize_in(&stepped, fuel);
+                    }
+                }
                 let args: Vec<Expr> = args
                     .iter()
                     .map(|a| self.normalize_in(a, fuel))
@@ -658,10 +690,25 @@ impl Env {
                 let Some((value, params)) = args.split_last() else {
                     return Ok(Expr::Sym(name.clone(), args));
                 };
-                let Expr::Sym(ctor, fields) = value else {
-                    return Ok(Expr::Sym(name.clone(), args));
+                let (ctor, fields): (String, Vec<Expr>) = match value {
+                    Expr::Sym(ctor, fields) => (ctor.clone(), fields.clone()),
+                    // The naturals' constructor values, in the kernel's spelling:
+                    // `0` is `zero` and `S n` is `succ` applied to `n`. Without
+                    // this arm a function that eliminates the naturals could not
+                    // be applied to the numbers the arithmetic is about.
+                    Expr::Lit(0) if self.naturals() == Some(function.ind.as_str()) => {
+                        ("zero".to_string(), Vec::new())
+                    }
+                    Expr::Lit(n) if self.naturals() == Some(function.ind.as_str()) => (
+                        "succ".to_string(),
+                        vec![Expr::Lit(n - 1)],
+                    ),
+                    Expr::Succ(a) if self.naturals() == Some(function.ind.as_str()) => {
+                        ("succ".to_string(), vec![(**a).clone()])
+                    }
+                    _ => return Ok(Expr::Sym(name.clone(), args)),
                 };
-                let Some(case) = function.cases.iter().find(|c| &c.ctor == ctor) else {
+                let Some(case) = function.cases.iter().find(|c| c.ctor == ctor) else {
                     return Ok(Expr::Sym(name.clone(), args));
                 };
                 if case.binders.len() != fields.len() || function.params.len() != params.len() {
@@ -821,10 +868,13 @@ pub fn factorial_env() -> Result<Env, String> {
             },
         ],
     })?;
-    let zero = || Expr::Sym("zero".to_string(), Vec::new());
-    let succ = |e: Expr| Expr::Sym("succ".to_string(), vec![e]);
+    // The constructors are the kernel's own numerals: `zero` is `0` and `succ`
+    // is `S`, so the bodies below are written in `Lit` and `Succ` and the
+    // arithmetic rules apply to what they produce.
+    let one = Expr::Succ(Box::new(Expr::Lit(0)));
     let fact = |e: Expr| Expr::Sym("fact".to_string(), vec![e]);
     let n = Expr::var("n");
+    let succ_n = Expr::Succ(Box::new(n.clone()));
     env.define(Fn {
         name: "fact".to_string(),
         params: Vec::new(),
@@ -833,12 +883,12 @@ pub fn factorial_env() -> Result<Env, String> {
             Case {
                 ctor: "zero".to_string(),
                 binders: Vec::new(),
-                body: succ(zero()),
+                body: one,
             },
             Case {
                 ctor: "succ".to_string(),
                 binders: vec!["n".to_string()],
-                body: succ(n.clone()) * fact(n.clone()),
+                body: succ_n * fact(n.clone()),
             },
         ],
     })?;
@@ -854,8 +904,8 @@ pub fn factorial_env() -> Result<Env, String> {
 pub fn fact_zero() -> Result<Thm, Error> {
     let env = factorial_env()
         .map_err(|_| Error::Shape("fact_zero: the factorial environment does not build"))?;
-    let zero = Expr::Sym("zero".to_string(), Vec::new());
-    let one = Expr::Sym("succ".to_string(), vec![zero.clone()]);
+    let zero = Expr::Lit(0);
+    let one = Expr::Succ(Box::new(Expr::Lit(0)));
     kernel::convert(&env, &Expr::Sym("fact".to_string(), vec![zero]), &one)
 }
 
@@ -868,7 +918,7 @@ pub fn fact_succ() -> Result<Thm, Error> {
     let env = factorial_env()
         .map_err(|_| Error::Shape("fact_succ: the factorial environment does not build"))?;
     let n = Expr::var("n");
-    let succ_n = Expr::Sym("succ".to_string(), vec![n.clone()]);
+    let succ_n = Expr::Succ(Box::new(n.clone()));
     let fact_n = Expr::Sym("fact".to_string(), vec![n]);
     kernel::convert(
         &env,
@@ -944,15 +994,31 @@ mod tests {
         for _ in 0..6 {
             six = succ(six);
         }
-        // It unfolds: `fact 3` is `3 * (2 * (1 * 1))`. The multiplication is not
-        // evaluated here, because the kernel's arithmetic is about its own numerals
-        // and this is a declared copy of them - that is the price of this option and
-        // not a bug in it.
+        // It unfolds: `fact 3` is `3 * (2 * (1 * 1))`, and every factor there is
+        // a kernel numeral - `zero` and `succ` are `Lit` and `Succ` in this
+        // environment, so the product the definition produces is a term
+        // `eval_lit` can compute, not a copy of the numerals that nothing else
+        // knows. The product itself is not evaluated by `normalize`: delta and
+        // iota are not arithmetic.
         let unfolded = env.normalize(&fact(three.clone())).expect("the definition reduces");
         assert_ne!(unfolded, fact(three), "the definition unfolds");
         assert_eq!(
+            unfolded,
+            Expr::Mul(
+                Box::new(Expr::Lit(3)),
+                Box::new(Expr::Mul(
+                    Box::new(Expr::Lit(2)),
+                    Box::new(Expr::Mul(
+                        Box::new(Expr::Lit(1)),
+                        Box::new(Expr::Lit(1))
+                    ))
+                ))
+            ),
+            "fact 3 unfolds to a product of kernel numerals"
+        );
+        assert_eq!(
             env.normalize(&fact(zero())).expect("the definition reduces"),
-            succ(zero()),
+            Expr::Lit(1),
             "fact 0 is 1"
         );
         let _ = six;
