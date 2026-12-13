@@ -80,17 +80,35 @@ pub const MODULES: [(&str, List); 11] = [
 /// leaving a row behind.
 pub fn build() -> Result<Vec<Entry>, Error> {
     let mut out = Vec::new();
-    for (module, list) in MODULES {
-        for (name, thm) in list()? {
-            out.push(Entry {
-                module,
-                name,
-                statement: show(thm.concl()),
-                under: thm.hyps().iter().map(show).collect(),
-                free: free_vars(thm.concl()),
-                steps: thm.steps(),
-            });
-        }
+    for (module, _) in MODULES {
+        out.extend(build_module(module)?);
+    }
+    Ok(out)
+}
+
+/// One module's theorems, rebuilt through the kernel, and nothing else.
+///
+/// The whole index in one process is the natural shape and it has a ceiling: a
+/// rule application keeps the terms it was applied to, so a proof of a million
+/// steps is on the order of a gigabyte of rendered strings, and a caller that
+/// wants every module at once holds all of them together. A caller that wants one
+/// module at a time asks for one, and `cargo xtask catalogue` does exactly that -
+/// a process a module, so the ceiling is the largest single module and not the
+/// sum of them.
+pub fn build_module(module: &str) -> Result<Vec<Entry>, Error> {
+    let Some((name, list)) = MODULES.iter().find(|(m, _)| *m == module) else {
+        return Err(Error::Shape("catalogue: no module of that name"));
+    };
+    let mut out = Vec::new();
+    for (theorem, thm) in list()? {
+        out.push(Entry {
+            module: name,
+            name: theorem,
+            statement: show(thm.concl()),
+            under: thm.hyps().iter().map(show).collect(),
+            free: free_vars(thm.concl()),
+            steps: thm.steps(),
+        });
     }
     Ok(out)
 }
