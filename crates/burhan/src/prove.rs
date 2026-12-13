@@ -1028,6 +1028,22 @@ pub fn prove_with(
     assumed: &[Prop],
     limits: Limits,
 ) -> Result<Option<Proof>, Error> {
+    prove_with_in(goal, assumed, None, limits)
+}
+
+/// The same, with the environment a goal may be decided against.
+///
+/// `env` is what `convert` reads: with it, a goal whose two sides have the same
+/// normal form is closed by computation, which is the only way a theorem about a
+/// function defined by structural recursion can be proved at all. Without it the
+/// prover is the one it was before there were definitions, and every other caller
+/// keeps that behaviour.
+pub fn prove_with_in(
+    goal: &Prop,
+    assumed: &[Prop],
+    env: Option<&crate::data::Env>,
+    limits: Limits,
+) -> Result<Option<Proof>, Error> {
     let mut binders = Vec::new();
     let mut body = goal;
     while let Prop::All(name, inner) = body {
@@ -1046,7 +1062,7 @@ pub fn prove_with(
         // closed however many rules the search had.
         let mut assumed: Vec<Prop> = assumed.to_vec();
         assumed.push((**antecedent).clone());
-        let Some(mut inner) = prove_with(consequent, &assumed, limits)? else {
+        let Some(mut inner) = prove_with_in(consequent, &assumed, env, limits)? else {
             return Ok(None);
         };
         // A hypothesis the proof never needed still has to be in the theorem: the
@@ -1077,7 +1093,7 @@ pub fn prove_with(
     // and lift. Nothing is assumed about the inequality itself.
     if let Prop::Le(a, b, k) = body {
         let equation = Prop::Eq(a.clone() + k.clone(), b.clone());
-        let Some(inner) = prove_with(&equation, assumed, limits)? else {
+        let Some(inner) = prove_with_in(&equation, assumed, env, limits)? else {
             return Ok(None);
         };
         let mut theorem = match recorder::le_intro(a, b, k, &inner.theorem) {
@@ -1141,6 +1157,28 @@ pub fn prove_with(
             if theorem.concl() != goal {
                 return Err(Error::Mismatch(
                     "prove: the cancelled proof does not conclude the goal it was given",
+                ));
+            }
+            return Ok(Some(Proof { theorem, steps: 1 }));
+        }
+    }
+    // `convert`: the two sides have the same normal form in the environment, so
+    // the equation is true by computation and the kernel's own rule is the proof.
+    // This is the step that lets a theorem about a defined function be stated at
+    // all: without it `length(nil) = 0` has no rule to stand on, because the
+    // function is a table of cases and nothing in the prover read one.
+    //
+    // It is one step and it decides nothing on its own: `kernel::convert` checks
+    // both sides against the environment and refuses when the normal forms
+    // differ, so a false equation is refused here rather than guessed.
+    if let Some(env) = env {
+        if let Ok(mut theorem) = recorder::convert(env, &lhs, &rhs) {
+            for name in binders.iter().rev() {
+                theorem = recorder::all_intro(name, &theorem)?;
+            }
+            if theorem.concl() != goal {
+                return Err(Error::Mismatch(
+                    "prove: the conversion proof does not conclude the goal it was given",
                 ));
             }
             return Ok(Some(Proof { theorem, steps: 1 }));
@@ -1379,6 +1417,15 @@ pub fn as_pi(proof: &Proof) -> Result<pi::Term, Error> {
 /// `Ok(None)` when no variable works: the goal may not be an equation, or a case
 /// may be out of the search's reach.
 pub fn prove_by_induction(goal: &Prop, limits: Limits) -> Result<Option<Proof>, Error> {
+    prove_by_induction_in(goal, None, limits)
+}
+
+/// The same, against the environment the goal is written in.
+pub fn prove_by_induction_in(
+    goal: &Prop,
+    env: Option<&crate::data::Env>,
+    limits: Limits,
+) -> Result<Option<Proof>, Error> {
     let mut binders = Vec::new();
     let mut body = goal;
     while let Prop::All(name, inner) = body {
@@ -1393,10 +1440,10 @@ pub fn prove_by_induction(goal: &Prop, limits: Limits) -> Result<Option<Proof>, 
             continue;
         }
         let at_zero = recorder::subst(body, variable, &Expr::Lit(0))?;
-        let Some(base) = prove(&at_zero, limits)? else { continue };
+        let Some(base) = prove_with_in(&at_zero, &[], env, limits)? else { continue };
         let at_successor =
             recorder::subst(body, variable, &Expr::Succ(Box::new(Expr::var(variable))))?;
-        let Some(step) = prove_with(&at_successor, std::slice::from_ref(body), limits)? else {
+        let Some(step) = prove_with_in(&at_successor, std::slice::from_ref(body), env, limits)? else {
             continue;
         };
         let mut step = step.theorem;
@@ -1438,7 +1485,18 @@ fn refuted(body: &Prop) -> bool {
 /// Everything the prover knows, in the order it tries it: the search, then
 /// induction on a variable.
 pub fn prove_goal(goal: &Prop, limits: Limits) -> Result<Option<Proof>, Error> {
-    if let Some(proof) = prove(goal, limits)? {
+    prove_goal_in(goal, None, limits)
+}
+
+/// The same, against the environment the statement is written in: a goal about a
+/// defined function is decided by computation, and a goal about a constructor is
+/// read against the type that declares it.
+pub fn prove_goal_in(
+    goal: &Prop,
+    env: Option<&crate::data::Env>,
+    limits: Limits,
+) -> Result<Option<Proof>, Error> {
+    if let Some(proof) = prove_with_in(goal, &[], env, limits)? {
         return Ok(Some(proof));
     }
     // A refuted goal is answered, not retried: induction would search the same
@@ -1450,7 +1508,7 @@ pub fn prove_goal(goal: &Prop, limits: Limits) -> Result<Option<Proof>, Error> {
     if refuted(body) {
         return Ok(None);
     }
-    prove_by_induction(goal, limits)
+    prove_by_induction_in(goal, env, limits)
 }
 
 /// What the prover did with one declaration of a source file.
@@ -1571,7 +1629,7 @@ pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
             }
         }
         let statement = statement_of_in_env(declaration, &defs, &env)?;
-        let proof = prove_goal(&statement, limits).map_err(|error| Diagnostic {
+        let proof = prove_goal_in(&statement, Some(&env), limits).map_err(|error| Diagnostic {
             span: declaration.span,
             message: format!("the kernel refused a search step: {error:?}"),
         })?;
@@ -1930,6 +1988,51 @@ def length (xs : List) : Nat := match xs with
             Expr::lit(1),
             "a defined function and its value are the same term"
         );
+    }
+
+    /// A theorem about a defined function is proved by computation: the two sides
+    /// of the equation have the same normal form in the environment, and the
+    /// kernel's `convert` is the rule that says so. Without this step a definition
+    /// is a table nothing can be proved about.
+    #[test]
+    fn a_goal_about_a_defined_function_is_closed_by_conversion() {
+        let source = r#"burhan 1
+inductive List (A : Type) : Type where
+  | nil : List
+  | cons : A -> List -> List
+
+def length (xs : List) : Nat := match xs with
+  | nil => 0
+  | cons(a, rest) => S(length(rest))
+
+theorem two : length(cons(7, cons(8, nil))) = 2 := by auto"#;
+        let checked = check_module(source, Limits::default()).expect("the file checks");
+        let outcome = &checked.outcomes[0];
+        let proof = outcome.proof.as_ref().expect("the statement is proved");
+        assert_eq!(proof.steps, 1, "one step: the conversion");
+        assert_eq!(proof.theorem.concl(), &outcome.statement);
+        assert!(proof.theorem.hyps().is_empty());
+    }
+
+    /// The same step, on a false goal: `convert` compares normal forms and refuses
+    /// when they differ, so nothing is accepted because it was normalised.
+    #[test]
+    fn a_false_goal_is_not_accepted_by_conversion() {
+        let source = r#"burhan 1
+inductive List (A : Type) : Type where
+  | nil : List
+  | cons : A -> List -> List
+
+def length (xs : List) : Nat := match xs with
+  | nil => 0
+  | cons(a, rest) => S(length(rest))
+
+theorem wrong : length(nil) = 1 := by auto
+theorem wrong_too : length(cons(1, nil)) = 2 := by auto"#;
+        let checked = check_module(source, Limits::default()).expect("the file parses and checks");
+        for outcome in &checked.outcomes {
+            assert!(!outcome.solved(), "{} was accepted and it is false", outcome.name);
+        }
     }
 
     /// The refusal comes from the environment, not from a check written beside it:

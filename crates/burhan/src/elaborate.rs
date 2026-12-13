@@ -684,16 +684,16 @@ mod tests {
              def zero_bit : Bit := zero\ndef copy (b : Bit) : Bit := b",
         )
         .expect("source parses");
-        let env = environment(&module).expect("the type declares");
+        let mut env = environment(&module).expect("the type declares");
         let declarations = module.declarations;
 
-        let Elaborated::Term(zero) = definition_in(&declarations[1], &mut Env::new(), &Defs::default()).expect("a nullary definition elaborates") else {
+        let Elaborated::Term(zero) = definition_in(&declarations[1], &mut env, &Defs::default()).expect("a nullary definition elaborates") else {
             panic!("a Bit-valued definition is a term")
         };
         assert_eq!(zero.params.len(), 0, "a definition with no parameter is a term");
         assert_eq!(zero.body, Expr::Sym("zero".into(), Vec::new()));
 
-        let Elaborated::Term(copy) = definition_in(&declarations[2], &mut Env::new(), &Defs::default()).expect("a parameter of a declared type") else {
+        let Elaborated::Term(copy) = definition_in(&declarations[2], &mut env, &Defs::default()).expect("a parameter of a declared type") else {
             panic!("a Bit-valued definition is a term")
         };
         assert_eq!(copy.body, Expr::var("b"));
@@ -706,8 +706,8 @@ mod tests {
              def one (a : Pair) : Pair := pair(a)",
         )
         .expect("source parses");
-        let env = environment(&module).expect("the type declares");
-        let error = definition_in(&module.declarations[1], &mut Env::new(), &Defs::default()).expect_err("arity is wrong");
+        let mut env = environment(&module).expect("the type declares");
+        let error = definition_in(&module.declarations[1], &mut env, &Defs::default()).expect_err("arity is wrong");
 
         assert!(error.message.contains("constructor of 2 argument(s)"), "{}", error.message);
     }
@@ -719,8 +719,8 @@ mod tests {
              def bad : Bit := 1",
         )
         .expect("source parses");
-        let env = environment(&module).expect("the type declares");
-        let error = definition_in(&module.declarations[1], &mut Env::new(), &Defs::default()).expect_err("1 is not a Bit");
+        let mut env = environment(&module).expect("the type declares");
+        let error = definition_in(&module.declarations[1], &mut env, &Defs::default()).expect_err("1 is not a Bit");
 
         assert!(error.message.contains("not a term of `Bit`"), "{}", error.message);
     }
