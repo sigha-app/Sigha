@@ -36,19 +36,140 @@ pub fn add_le_left(t: &Thm, c: &Expr) -> Result<Thm, Error> {
 
 /// `a = q*k + r`  |-  `Succ(r) <= k`, the remainder under its divisor, witness
 /// the room `w` the division recorded.
-pub fn remainder_le_divisor(t: &Thm) -> Result<Thm, Error> {
+pub fn remainder_le_divisor_of(t: &Thm) -> Result<Thm, Error> {
     let (_, k, _, r, w) = parts(t)?;
     let sr = Expr::Succ(Box::new(r));
     le_intro(&sr, &k, &w, &divmod_lt(t)?)
 }
 
+/// `forall a. exists q r w. DivMod(a, k, q, r, w) and <the part the caller adds>`,
+/// from a total division at `k` and the one thing this theorem reads off it.
+///
+/// The caller writes the part that is its own - the bound, the product, the
+/// room - and this opens `divmod_total`'s three existentials, pairs that part
+/// with the division it was read from, and closes them again around the pair.
+/// Nothing about division is assumed: the division in the body is the one the
+/// kernel's own `divmod_total` produced, and the caller never sees a hypothesis.
+pub(crate) fn close_division<F>(total: &Thm, a: &Expr, k: &Expr, extra: F) -> Result<Thm, Error>
+where
+    F: Fn(&Thm) -> Result<Thm, Error>,
+{
+    let (q, r, w) = (Expr::var("q"), Expr::var("r"), Expr::var("w"));
+    let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
+    let dm = |q: &Expr, r: &Expr, w: &Expr| {
+        Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone())
+    };
+
+    // a division in hand, the caller's part read off it, and the pair handed
+    // back up through the three existentials the statement opens with
+    let core = {
+        let h = assume(dm(&q0, &r0, &w0))?;
+        let e = extra(&h)?;
+        let pair = and_intro(&h, &e)?;
+        let body = Prop::And(Box::new(dm(&q0, &r0, &w0)), Box::new(e.concl().clone()));
+        let over_q = exists_intro(&subst(&body, "q0", &q)?, "q", &q0, &pair)?;
+        let over_r = exists_intro(&subst(over_q.concl(), "r0", &r)?, "r", &r0, &over_q)?;
+        exists_intro(&subst(over_r.concl(), "w0", &w)?, "w", &w0, &over_r)?
+    };
+
+    // the total division, opened one existential at a time and closed again
+    // around the pair above, innermost first
+    let after_q = {
+        let h = assume(Prop::Exists(
+            "q".to_string(),
+            Box::new(dm(&q, &r0, &w0)),
+        ))?;
+        exists_elim(&h, "q0", &core)?
+    };
+    let after_r = {
+        let h = assume(Prop::Exists(
+            "r".to_string(),
+            Box::new(Prop::Exists("q".to_string(), Box::new(dm(&q, &r, &w0)))),
+        ))?;
+        exists_elim(&h, "r0", &after_q)?
+    };
+    let t = exists_elim(total, "w0", &after_r)?;
+    all_intro("a", &t)
+}
+
+/// `exists q r w. DivMod(a, 2, q, r, w)`: the total division at the literal two.
+///
+/// `divmod_total` states its divisor as `S(m)`, so the two is `m = 1` and the
+/// divisor's own transport `S(1) = 2`; without that step the division in hand
+/// would be at `S(1)`, which is not the numeral a division by two is stated at.
+fn total_two(a: &Expr) -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    let two = Expr::lit(2);
+    let at_one = Expr::Succ(Box::new(one.clone()));
+    let (q, r) = (Expr::var("q"), Expr::var("r"));
+    let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
+    // the existentials `divmod_total` opens are at `S(1)`; only the statement
+    // this returns is at the literal two
+    let dm = |q: &Expr, r: &Expr, w: &Expr| {
+        Prop::DivMod(a.clone(), at_one.clone(), q.clone(), r.clone(), w.clone())
+    };
+    let core = {
+        let h = assume(Prop::DivMod(
+            a.clone(),
+            at_one.clone(),
+            q0.clone(),
+            r0.clone(),
+            w0.clone(),
+        ))?;
+        let at_two = divmod_congr_divisor(&succ_lit(1)?, &h)?;
+        wrap(a, &two, &q0, &r0, &w0, &at_two)?
+    };
+    let after_q = {
+        let h = assume(Prop::Exists(
+            "q".to_string(),
+            Box::new(dm(&q, &r0, &w0)),
+        ))?;
+        exists_elim(&h, "q0", &core)?
+    };
+    let after_r = {
+        let h = assume(Prop::Exists(
+            "r".to_string(),
+            Box::new(Prop::Exists("q".to_string(), Box::new(dm(&q, &r, &w0)))),
+        ))?;
+        exists_elim(&h, "r0", &after_q)?
+    };
+    let total = all_elim(&all_elim(&divmod_total()?, &one)?, a)?;
+    exists_elim(&total, "w0", &after_r)
+}
+
+/// `forall m. forall a. exists q r w. DivMod(a, S(m), q, r, w) and S(r) <= S(m)`:
+/// the remainder is under its divisor, for a divisor the caller does not have to
+/// supply and a division it does not have to produce.
+///
+/// The hypothesis the older form took is exactly what `divmod_total` proves, so
+/// this opens that existential and closes it again around the bound. The
+/// division itself is still the kernel's: nothing about division is assumed.
+pub fn remainder_le_divisor() -> Result<Thm, Error> {
+    let (m, a) = (Expr::var("m"), Expr::var("a"));
+    let k = Expr::Succ(Box::new(m.clone()));
+    let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
+    let t = close_division(&total, &a, &k, remainder_le_divisor_of)?;
+    all_intro("m", &t)
+}
+
 /// `a = q*k + r`  |-  `q*k <= a`: the quotient times the divisor never passes
 /// the dividend.
-pub fn quotient_le_dividend(t: &Thm) -> Result<Thm, Error> {
+pub fn quotient_le_dividend_of(t: &Thm) -> Result<Thm, Error> {
     let (_, k, q, r, _) = parts(t)?;
     let qk = q * k;
     let step = le_add_right(&qk, &r)?; // q*k <= q*k + r
     le_congr_right(&step, &sym(&divmod_eq(t)?)?) // q*k + r = a
+}
+
+/// `forall m. forall a. exists q r w. DivMod(a, S(m), q, r, w) and q*S(m) <= a`:
+/// the product of the quotient and the divisor stays under the dividend, from
+/// the division the kernel itself produces.
+pub fn quotient_le_dividend() -> Result<Thm, Error> {
+    let (m, a) = (Expr::var("m"), Expr::var("a"));
+    let k = Expr::Succ(Box::new(m.clone()));
+    let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
+    let t = close_division(&total, &a, &k, quotient_le_dividend_of)?;
+    all_intro("m", &t)
 }
 
 /// `DivMod(a, k, q, r, w)` and `a' = a`  |-  `DivMod(a', k, q, r, w)`.
@@ -97,7 +218,7 @@ pub fn divmod_congr_divisor(eq: &Thm, t: &Thm) -> Result<Thm, Error> {
 
 /// `w = q*2 + r`  |-  `r <= 1`: a remainder under two is zero or one, so the
 /// room left by a division by two is `1 - r`.
-pub fn remainder_under_two(t: &Thm) -> Result<Thm, Error> {
+pub fn remainder_under_two_of(t: &Thm) -> Result<Thm, Error> {
     let (_, k, _, r, w) = parts(t)?;
     if k != Expr::lit(2) {
         return Err(Error::Mismatch("remainder_under_two: the divisor is not two"));
@@ -106,11 +227,23 @@ pub fn remainder_under_two(t: &Thm) -> Result<Thm, Error> {
     le_intro(&sr, &Expr::lit(2), &w, &divmod_lt(t)?)
 }
 
+/// `forall a. exists q r w. DivMod(a, 2, q, r, w) and S(r) <= 2`: a remainder
+/// under two is under two, for a dividend the caller does not have to supply.
+///
+/// The divisor is the literal two, so the total division is read at `m = 1` and
+/// carried across `S(1) = 2` by the divisor's own transport.
+pub fn remainder_under_two() -> Result<Thm, Error> {
+    let a = Expr::var("a");
+    let two = Expr::lit(2);
+    let total = total_two(&a)?;
+    close_division(&total, &a, &two, remainder_under_two_of)
+}
+
 /// `w = q*2 + r`  |-  `r <= 1`, witness the room the division recorded.
 ///
 /// `S(r) + w = 2` and `2 = S(1)` give `S(r + w) = S(1)`, and `succ_inj` (the
 /// one datatype rule in `TRUSTED`) separates the successors to `r + w = 1`.
-pub fn remainder_le_one(t: &Thm) -> Result<Thm, Error> {
+pub fn remainder_le_one_of(t: &Thm) -> Result<Thm, Error> {
     let (_, k, _, r, w) = parts(t)?;
     if k != Expr::lit(2) {
         return Err(Error::Mismatch("remainder_le_one: the divisor is not two"));
@@ -127,14 +260,33 @@ pub fn remainder_le_one(t: &Thm) -> Result<Thm, Error> {
     le_intro(&r, &one, &w, &eq)
 }
 
+/// `forall a. exists q r w. DivMod(a, 2, q, r, w) and r <= 1`: a remainder under
+/// two is zero or one, for a dividend the caller does not have to supply.
+pub fn remainder_le_one() -> Result<Thm, Error> {
+    let a = Expr::var("a");
+    let two = Expr::lit(2);
+    let total = total_two(&a)?;
+    close_division(&total, &a, &two, remainder_le_one_of)
+}
+
 /// `w = q*2 + r`  |-  `w + r <= w + 1`: a ceiling division by two costs the
 /// dividend at most one more unit, which is what `2 * ceil(w/2) <= w + 1` says.
 /// The `ceil` is never a function here: `r` is the remainder the division
 /// already recorded, so `w + r` *is* `2 * ceil(w/2)` and the bound is `r <= 1`.
-pub fn ceil_costs_one(t: &Thm) -> Result<Thm, Error> {
+pub fn ceil_costs_one_of(t: &Thm) -> Result<Thm, Error> {
     let (a, _, _, _, _) = parts(t)?;
-    let r_le_one = remainder_le_one(t)?; // r <= 1
-    add_le_left(&r_le_one, &a)           // w + r <= w + 1
+    let r_le_one = remainder_le_one_of(t)?; // r <= 1
+    add_le_left(&r_le_one, &a)              // w + r <= w + 1
+}
+
+/// `forall a. exists q r w. DivMod(a, 2, q, r, w) and a + r <= a + 1`: a ceiling
+/// division by two costs the dividend at most one more unit, for a dividend the
+/// caller does not have to supply.
+pub fn ceil_costs_one() -> Result<Thm, Error> {
+    let a = Expr::var("a");
+    let two = Expr::lit(2);
+    let total = total_two(&a)?;
+    close_division(&total, &a, &two, ceil_costs_one_of)
 }
 
 /// `pictures * (w*h + 2*(qw + rw)*(qh + rh)) <= budget`  |-
@@ -420,22 +572,6 @@ pub fn divmod_total() -> Result<Thm, Error> {
 /// The theorems about division, in the order a reader wants them.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     // `divmod_identity` is first: it is the one division every caller can name.
-    let (a, q, r, w) = (
-        Expr::var("a"),
-        Expr::var("q"),
-        Expr::var("r"),
-        Expr::var("w"),
-    );
-    let two = Expr::lit(2);
-    let dm = assume(Prop::DivMod(a.clone(), two.clone(), q.clone(), r.clone(), w.clone()))?;
-    let kd = Expr::var("kd");
-    let dm_any = assume(Prop::DivMod(
-        a.clone(),
-        kd.clone(),
-        q.clone(),
-        r.clone(),
-        w.clone(),
-    ))?;
     let x = Expr::var("x");
     let y = Expr::var("y");
     let k = Expr::var("k");
@@ -498,12 +634,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
             luma_fits_budget(&dw, &dh, &qw, &rw, &qh, &rh, &pictures, &guard)?,
         ),
         ("add_le_left", add_le_left(&h, &Expr::var("c"))?),
-        ("remainder_le_divisor", remainder_le_divisor(&dm_any)?),
-        ("divmod_bounds", crate::bounds::divmod_bounds(&dm_any)?),
-        ("quotient_le_dividend", quotient_le_dividend(&dm)?),
-        ("remainder_under_two", remainder_under_two(&dm)?),
-        ("remainder_le_one", remainder_le_one(&dm)?),
-        ("ceil_costs_one", ceil_costs_one(&dm)?),
+        ("remainder_le_divisor", remainder_le_divisor()?),
+        ("divmod_bounds", crate::bounds::divmod_bounds()?),
+        ("quotient_le_dividend", quotient_le_dividend()?),
+        ("remainder_under_two", remainder_under_two()?),
+        ("remainder_le_one", remainder_le_one()?),
+        ("ceil_costs_one", ceil_costs_one()?),
         (
             "ceil_by_eight_exists",
             crate::tiff::ceil_by_eight_exists()?,
@@ -589,7 +725,7 @@ cell! {
     row: "divmod",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("remainder_le_divisor", "divmod.rs", 39, "4af8bc7218e8d5bd"), theorem("quotient_le_dividend", "divmod.rs", 47, "748a1b2c4c5b2864"), theorem("divmod_bounds", "bounds.rs", 194, "296b4be978cdf5cf"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
+    evidence: [theorem("remainder_le_divisor", "divmod.rs", 147, "08d1760a626ff1f6"), theorem("quotient_le_dividend", "divmod.rs", 167, "709e8e04986b2c6c"), theorem("divmod_bounds", "bounds.rs", 224, "1c5037a267e52bd4"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
     risk: "-",
     shape: "-",
     note: "the remainder stays below the divisor; the quotient and its product with the divisor stay at most the dividend",
@@ -609,7 +745,7 @@ cell! {
     row: "divmod",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("remainder_under_two", "divmod.rs", 56, "91a4d631c7e397aa")],
+    evidence: [theorem("remainder_under_two", "divmod.rs", 235, "6c465369eb823069")],
     risk: "-",
     shape: "-",
     note: "the divisor is the literal 2; there is no lemma for a general divisor",
