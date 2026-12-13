@@ -86,12 +86,12 @@ eisenstein_norm_difference_free	eisenstein.rs	afa6f1737bb939cd
 square_nonneg	eisenstein.rs	6733475204f23f7e
 norm_nonneg	eisenstein.rs	4cdc7faf1ebca31f
 norm_is_nat	eisenstein.rs	59cd98adb7466388
-mul_real_is_associative	eisenstein.rs	da8b1c80a0c29f38
-add_is_commutative	eisenstein.rs	37d80c55f2d2814a
-mul_real_is_the_integer_difference	eisenstein.rs	76bc3a746faf1e51
-mul_imag_is_the_integer_sum	eisenstein.rs	1c3ba50aa1e33726
-mul_is_commutative	eisenstein.rs	ef3ce1bae4132461
-conj_is_multiplicative	eisenstein.rs	e9d8c68a29bab7b8
+mul_real_is_associative	eisenstein.rs	7d8de32bdad17632
+add_is_commutative	eisenstein.rs	018a9125b37b0f84
+mul_real_is_the_integer_difference	eisenstein.rs	45ae4c25cd91f174
+mul_imag_is_the_integer_sum	eisenstein.rs	247e4c3d24dfe007
+mul_is_commutative	eisenstein.rs	f62c4b0e502c7e1d
+conj_is_multiplicative	eisenstein.rs	62ad353414d52c20
 norm_is_nonzero_of_not_zero	eisenstein.rs	eed2684877e60879
 norm_zero_only_at_zero	eisenstein.rs	31b8c117f507bd18
 norm_is_zero_at_zero	eisenstein.rs	4becdacb114e3269
@@ -358,7 +358,7 @@ zle	zorder.rs	650c4daf3f8c040a
 z_le_refl	zorder.rs	3dfb76d23b139c3f
 z_le_antisym	zorder.rs	ed4a55ddb68ecbb5
 z_le_add_zero	zorder.rs	a5e74e1d8226138e
-z_mul_eq_zero	zorder.rs	2df40deff0836eb9
+z_mul_eq_zero	zorder.rs	06f0a345ed4f10e9
 z_le_neg	zorder.rs	95c39b14e04998d9
 z_le_trans	zorder.rs	9487f9c2abdf1434
 derived	zorder.rs	572a99eec9d569f8

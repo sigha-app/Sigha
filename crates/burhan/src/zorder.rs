@@ -248,6 +248,19 @@ fn below_at(a: &Expr, b: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
 /// The two sides of the product differ by `ku * kv` alone once the sign
 /// equations are substituted in, so the case ends at `ku * kv = 0` and
 /// `peano::mul_eq_zero` splits it.
+/// What a branch of `z_mul_eq_zero` holds besides the two coordinates it is
+/// splitting on: the sign equations, which way each pair points, and the two
+/// disjuncts the case is being proved under.
+struct ZeroCase<'a> {
+    h_ab: &'a Thm,
+    a_big: bool,
+    h_cd: &'a Thm,
+    c_big: bool,
+    h_p: &'a Thm,
+    left_disj: &'a Prop,
+    right_disj: &'a Prop,
+}
+
 fn z_mul_zero_case(
     a: &Expr,
     b: &Expr,
@@ -255,14 +268,17 @@ fn z_mul_zero_case(
     d: &Expr,
     ku: &Expr,
     kv: &Expr,
-    h_ab: &Thm,
-    a_big: bool,
-    h_cd: &Thm,
-    c_big: bool,
-    h_p: &Thm,
-    left_disj: &Prop,
-    right_disj: &Prop,
+    case: &ZeroCase,
 ) -> Result<Thm, Error> {
+    let ZeroCase {
+        h_ab,
+        a_big,
+        h_cd,
+        c_big,
+        h_p,
+        left_disj,
+        right_disj,
+    } = *case;
     let zero = Expr::lit(0);
     let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
     let kukv = p(ku, kv);
@@ -448,8 +464,21 @@ pub fn z_mul_eq_zero() -> Result<Thm, Error> {
                 let kv = Expr::var("j");
                 let h_cd = above_at(&c, &d, &kv, &assume(zle(&zero, &zero, &c, &d, &kv))?)?;
                 let t = z_mul_zero_case(
-                    &a, &b, &c, &d, ku, &kv, &h_ab, a_big, &h_cd, true, &h_p, &left_disj,
-                    &right_disj,
+                    &a,
+                    &b,
+                    &c,
+                    &d,
+                    ku,
+                    &kv,
+                    &ZeroCase {
+                        h_ab: &h_ab,
+                        a_big,
+                        h_cd: &h_cd,
+                        c_big: true,
+                        h_p: &h_p,
+                        left_disj: &left_disj,
+                        right_disj: &right_disj,
+                    },
                 )?;
                 let opened = exists_elim(&assumed, "j", &t)?;
                 imp_intro(&v_left, &opened)?
@@ -459,8 +488,21 @@ pub fn z_mul_eq_zero() -> Result<Thm, Error> {
                 let kv = Expr::var("j");
                 let h_cd = below_at(&c, &d, &kv, &assume(zle(&c, &d, &zero, &zero, &kv))?)?;
                 let t = z_mul_zero_case(
-                    &a, &b, &c, &d, ku, &kv, &h_ab, a_big, &h_cd, false, &h_p, &left_disj,
-                    &right_disj,
+                    &a,
+                    &b,
+                    &c,
+                    &d,
+                    ku,
+                    &kv,
+                    &ZeroCase {
+                        h_ab: &h_ab,
+                        a_big,
+                        h_cd: &h_cd,
+                        c_big: false,
+                        h_p: &h_p,
+                        left_disj: &left_disj,
+                        right_disj: &right_disj,
+                    },
                 )?;
                 let opened = exists_elim(&assumed, "j", &t)?;
                 imp_intro(&v_right, &opened)?
