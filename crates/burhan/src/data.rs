@@ -1054,8 +1054,9 @@ mod tests {
             Prop::Eq(a, b) => kernel::convert(&env, a, b).unwrap(),
             _ => unreachable!(),
         };
-        let ih = kernel::assume(p.clone()).unwrap();
-        let carried = kernel::succ_congr(&ih).unwrap();
+        // The base case, carried into the cons slot: genuinely another case, not the
+        // same one written differently.
+        let carried = kernel::succ_congr(&kernel::assume(at_nil.clone()).unwrap()).unwrap();
         let err = kernel::induction_on(
             &env,
             "List",

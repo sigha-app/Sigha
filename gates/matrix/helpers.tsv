@@ -182,6 +182,7 @@ pow_succ	kernel.rs	5b7cdb508734330d
 pow_zero_inv	kernel.rs	d031e8a36e9543e1
 pow_succ_inv	kernel.rs	9b6d9ccadd2c9349
 eval_lit	kernel.rs	bf2bb3e2b6dcdb41
+prop_convert	kernel.rs	dd5dec3b4696763e
 zero_mul_ax	kernel.rs	61493a2a8226d5b8
 succ_mul_ax	kernel.rs	8780c635ce18d799
 succ_congr	kernel.rs	c4c0de5b24d60eb8
@@ -197,7 +198,7 @@ all_intro_of	kernel.rs	0362cbfe862445df
 all_elim_of	kernel.rs	9cd9da7ad5c02885
 induction	kernel.rs	996251ee9cbfdd98
 convert	kernel.rs	b308578dfc1bcd38
-induction_on	kernel.rs	cb3c1a424b0d1a29
+induction_on	kernel.rs	070557fcb064deca
 kraft_environment	kraft.rs	66f0d123b5ac07d7
 kraft_depth_append	kraft.rs	eb7878857a06e06b
 kraft_depth_shift	kraft.rs	a2cd27a52a54e305
