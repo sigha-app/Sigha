@@ -656,7 +656,7 @@ pub fn z_mul_neg_left(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Err
 /// The conjugate of `(a, b)` is `((a1 + b2, a2 + b1), (b2, b1))`: `a - b` adds the
 /// second integer's sides to the first's, and `-b` is `b`'s sides swapped. A
 /// difference is a sum with the sides swapped, which is what `z_neg` says.
-fn conjugate_coordinates(
+pub(crate) fn conjugate_coordinates(
     a1: &Expr,
     a2: &Expr,
     b1: &Expr,

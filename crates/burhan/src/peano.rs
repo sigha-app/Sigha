@@ -814,6 +814,24 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    // The number theory on the Eisenstein integers: the predicates and the laws
+    // that carry a proof today.
+    let number_theory = crate::eisenstein_nt::derived()?;
+    out.push_str(&format!(
+        "derived about the number theory on the Eisenstein integers ({}):\n",
+        number_theory.len()
+    ));
+    for (name, t) in &number_theory {
+        out.push_str(&format!(
+            "  {}: {}{}\n",
+            name,
+            show(t.concl()),
+            free_note(t.concl())
+        ));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let grassmann = crate::grassmann::derived()?;
     out.push_str(&format!(
         "derived about the exterior algebra ({}):\n",
