@@ -83,9 +83,6 @@ impl Defs {
         if self.defs.iter().any(|d| d.name == def.name) {
             return Err(format!("`{}` is defined twice", def.name));
         }
-        if def.params.is_empty() {
-            return Err(format!("`{}` has no parameters", def.name));
-        }
         for (k, p) in def.params.iter().enumerate() {
             if !is_name(p) {
                 return Err(format!(

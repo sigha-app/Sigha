@@ -44,16 +44,41 @@ fn statement(p: &Prop) -> Option<(Vec<String>, String)> {
     }
 }
 
+/// Does the statement name a symbol of an inductive environment anywhere? Those
+/// are the statements that needed `Expr::Sym` before they could be written.
+fn has_symbol(p: &Prop) -> bool {
+    fn term(e: &Expr) -> bool {
+        match e {
+            Expr::Var(_) | Expr::Lit(_) => false,
+            Expr::Succ(a) => term(a),
+            Expr::Add(a, b) | Expr::Mul(a, b) => term(a) || term(b),
+            Expr::App(_, args) | Expr::Sym(_, args) => {
+                !args.is_empty() || matches!(e, Expr::Sym(_, _)) || args.iter().any(term)
+            }
+            Expr::Apply(f, args) => term(f) || args.iter().any(term),
+        }
+    }
+    match p {
+        Prop::All(_, b) => has_symbol(b),
+        Prop::Eq(a, b) => term(a) || term(b),
+        _ => false,
+    }
+}
+
 fn main() {
     let mut written = 0usize;
     let mut solved = 0usize;
     let mut closed: Vec<String> = Vec::new();
     let mut unsolved: Vec<String> = Vec::new();
     let mut outside: Vec<String> = Vec::new();
+    let mut symbolic: Vec<String> = Vec::new();
     for (module, list) in burhan::catalogue::MODULES {
         let theorems = list().unwrap_or_else(|e| panic!("the {module} list builds: {e:?}"));
         for (name, theorem) in theorems {
             written += 1;
+            if has_symbol(theorem.concl()) {
+                symbolic.push(name.to_string());
+            }
             let Some((binders, text)) = statement(theorem.concl()) else {
                 outside.push(name.to_string());
                 continue;
@@ -79,6 +104,7 @@ fn main() {
         }
     }
     println!("registered theorems: {written}");
+    println!("statements that name a symbol of an inductive environment: {} {symbolic:?}", symbolic.len());
     println!("outside the source grammar: {} {:?}", outside.len(), outside);
     println!("in the grammar, closed by `by auto`: {solved} {closed:?}");
     println!("in the grammar, not closed: {} {:?}", unsolved.len(), unsolved);
