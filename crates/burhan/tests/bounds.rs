@@ -175,7 +175,7 @@ fn division_bounds_both_outputs_from_the_division_alone() {
         Expr::var("a"), Expr::var("k"), Expr::var("q"), Expr::var("r"), Expr::var("w"),
     );
     let division = Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone());
-    let proof = burhan::bounds::divmod_bounds(&assume(division.clone()).unwrap()).unwrap();
+    let proof = burhan::bounds::divmod_bounds_of(&assume(division.clone()).unwrap()).unwrap();
     let quotient_room = (q.clone() * (r.clone() + w.clone())) + r.clone();
     assert_eq!(
         proof.concl(),
@@ -186,7 +186,7 @@ fn division_bounds_both_outputs_from_the_division_alone() {
     );
     assert_eq!(proof.hyps(), &[division]);
     assert!(matches!(
-        burhan::bounds::divmod_bounds(&refl(&Expr::lit(0)).unwrap()),
+        burhan::bounds::divmod_bounds_of(&refl(&Expr::lit(0)).unwrap()),
         Err(Error::Shape("divmod_bounds needs a division with remainder"))
     ));
 }

@@ -191,7 +191,7 @@ pub fn shift_fits(bits: u32, exp_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
 /// remainder bound and the witness `r + w` to `1 <= k`. Multiplying the
 /// latter by `q` gives `q <= q*k`, and the dividend equation gives `q*k <= a`.
 /// This needs no extra premise and works even when `k` is a variable.
-pub fn divmod_bounds(t: &Thm) -> Result<Thm, Error> {
+pub fn divmod_bounds_of(t: &Thm) -> Result<Thm, Error> {
     let Prop::DivMod(_, k, q, r, w) = t.concl() else {
         return Err(Error::Shape("divmod_bounds needs a division with remainder"));
     };
@@ -210,8 +210,23 @@ pub fn divmod_bounds(t: &Thm) -> Result<Thm, Error> {
         &sym(&divmod::mul_one(q)?)?,
         &order::mul_le_left(&one_le_k, q)?,
     )?;
-    let quotient = order::le_trans(&q_under_product, &divmod::quotient_le_dividend(t)?)?;
-    and_intro(&quotient, &divmod::remainder_le_divisor(t)?)
+    let quotient = order::le_trans(&q_under_product, &divmod::quotient_le_dividend_of(t)?)?;
+    and_intro(&quotient, &divmod::remainder_le_divisor_of(t)?)
+}
+
+/// `forall m. forall a. exists q r w. DivMod(a, S(m), q, r, w) and q <= a and S(r) <= S(m)`:
+/// both outputs of a division bounded by its input, from a division the caller
+/// does not have to supply.
+///
+/// The two bounds are the ones `divmod_bounds_of` reads off a division in hand;
+/// this opens `divmod_total` for that division and closes the existentials again
+/// around the pair, so the guard a reader holds is a closed theorem.
+pub fn divmod_bounds() -> Result<Thm, Error> {
+    let (m, a) = (Expr::var("m"), Expr::var("a"));
+    let k = Expr::Succ(Box::new(m.clone()));
+    let total = all_elim(&all_elim(&divmod::divmod_total()?, &m)?, &a)?;
+    let t = divmod::close_division(&total, &a, &k, divmod_bounds_of)?;
+    all_intro("m", &t)
 }
 
 /// `w <= bound`  |-  the `bits`-bit field carries `w` whole.
