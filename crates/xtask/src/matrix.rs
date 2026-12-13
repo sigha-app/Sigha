@@ -1646,7 +1646,8 @@ fn renumber(root: &Path) -> i32 {
             }
         }
         if touched {
-            if let Err(e) = std::fs::write(path, out) {
+            let written = std::fs::write(path, out);
+            if let Err(e) = written {
                 eprintln!("matrix: {}: {e}", path.display());
                 return 2;
             }
@@ -1732,10 +1733,7 @@ fn rewrite_one(
 
     let src = sources.get(&file)?;
     let want_line = theorem_line(src, &name)?;
-    let want_digest = match theorem_text(src, &name) {
-        Some(text) => digest_of(&text),
-        None => return None,
-    };
+    let want_digest = digest_of(&theorem_text(src, &name)?);
     let line_moved = recorded != want_line;
     let digest_moved = digest != want_digest;
     if !line_moved && !digest_moved {
