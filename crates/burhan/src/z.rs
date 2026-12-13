@@ -745,6 +745,56 @@ pub fn eisenstein_conjugate_is_one(
     imp_intro(&hyp, &both)
 }
 
+/// The `w` coefficient of `(a + b*w) * (c + d*w)`, written two ways: with the
+/// three products `a*d`, `b*c`, `b*d`, and with `a*c`, `b*d` and `(a+b)*(c+d)`.
+///
+/// The coefficient is `a*d + b*c - b*d`. The other form is
+/// `(a+b)*(c+d) - a*c - b*d`, which is the same integer because
+/// `(a+b)*(c+d) = a*c + a*d + b*c + b*d`: Karatsuba's trade, one product of sums
+/// for two products of the original coefficients. Both sides are pairs of naturals
+/// built from `z_mul`'s formula, and `same_sum` closes the rearrangement of the
+/// eight products that each side expands to.
+pub fn karatsuba_omega(
+    a: (&Expr, &Expr),
+    b: (&Expr, &Expr),
+    c: (&Expr, &Expr),
+    d: (&Expr, &Expr),
+) -> Result<Thm, Error> {
+    let (a1, a2) = a;
+    let (b1, b2) = b;
+    let (c1, c2) = c;
+    let (d1, d2) = d;
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    // The pairs `a*c`, `a*d`, `b*c`, `b*d`, and the pair of the sums.
+    let (ac1, ac2) = (p(a1, c1) + p(a2, c2), p(a1, c2) + p(a2, c1));
+    let (ad1, ad2) = (p(a1, d1) + p(a2, d2), p(a1, d2) + p(a2, d1));
+    let (bc1, bc2) = (p(b1, c1) + p(b2, c2), p(b1, c2) + p(b2, c1));
+    let (bd1, bd2) = (p(b1, d1) + p(b2, d2), p(b1, d2) + p(b2, d1));
+    let (s1, s2) = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
+    let (t1, t2) = (c1.clone() + d1.clone(), c2.clone() + d2.clone());
+    let (st1, st2) = (p(&s1, &t1) + p(&s2, &t2), p(&s1, &t2) + p(&s2, &t1));
+    // a*d + b*c - b*d, with the subtraction taken as a sum with the sides swapped.
+    let direct_first = ad1.clone() + bc1.clone() + bd2.clone();
+    let direct_second = ad2.clone() + bc2.clone() + bd1.clone();
+    // (a+b)*(c+d) - a*c - b*d - b*d, the same way: the coefficient is
+    // `ad + bc - bd`, and `ad + bc` is `(a+b)*(c+d) - ac - bd`, so the `bd` that
+    // the direct form subtracts once is subtracted twice here. The second `bd` is
+    // an addition and not a fourth product.
+    let karatsuba_first = st1 + ac2.clone() + bd2.clone() + bd2;
+    let karatsuba_second = st2 + ac1.clone() + bd1.clone() + bd1;
+    let eq = same_sum(
+        &(direct_first.clone() + karatsuba_second.clone()),
+        &(karatsuba_first.clone() + direct_second.clone()),
+    )?;
+    z_intro(
+        &direct_first,
+        &direct_second,
+        &karatsuba_first,
+        &karatsuba_second,
+        &eq,
+    )
+}
+
 /// The theorems about integers, in the order a reader wants them.
 ///
 /// Every one of these takes a theorem and gives one back, so none of them has a
@@ -976,6 +1026,21 @@ mod tests {
         println!("z_neg kernel_steps={}", neg.steps());
         println!("z_mul_neg_left {}", crate::peano::show(scaled.concl()));
         println!("z_mul_neg_left kernel_steps={}", scaled.steps());
+    }
+
+    #[test]
+    fn karatsuba_is_the_same_coefficient() {
+        let v = |n: &str| Expr::var(n);
+        let names = ["ka1", "ka2", "kb1", "kb2", "kc1", "kc2", "kd1", "kd2"];
+        let (a1, a2, b1, b2, c1, c2, d1, d2) = (
+            v(names[0]), v(names[1]), v(names[2]), v(names[3]),
+            v(names[4]), v(names[5]), v(names[6]), v(names[7]),
+        );
+        let t = karatsuba_omega((&a1, &a2), (&b1, &b2), (&c1, &c2), (&d1, &d2))
+            .expect("the trade is an identity");
+        assert!(t.hyps().is_empty(), "no hypothesis");
+        println!("karatsuba kernel_steps={}", t.steps());
+        println!("karatsuba {}", crate::peano::show(t.concl()));
     }
 
     #[test]
