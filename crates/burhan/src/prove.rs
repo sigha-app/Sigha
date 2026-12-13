@@ -400,6 +400,19 @@ fn rewrites(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
 fn hypothesis_steps(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
     let mut out = Vec::new();
     for hypothesis in assumed {
+        // `a <= b (witness k)` is the equation `a + k = b`, and `le_elim` is the
+        // rule that hands it over. An inequality hypothesis that licensed nothing
+        // was the reason ten statements could be written and not proved.
+        let licensed: Prop = match hypothesis {
+            Prop::Eq(left, right) => Prop::Eq(left.clone(), right.clone()),
+            Prop::Le(_, _, _) => {
+                let Ok(assumed) = recorder::assume(hypothesis.clone()) else { continue };
+                let Ok(equation) = recorder::le_elim(&assumed) else { continue };
+                equation.concl().clone()
+            }
+            _ => continue,
+        };
+        let hypothesis = &licensed;
         let Prop::Eq(left, right) = hypothesis else { continue };
         let Ok(theorem) = recorder::assume(hypothesis.clone()) else { continue };
         let Ok(theorem) = recorder::sym(&theorem) else { continue };
@@ -1027,7 +1040,7 @@ pub fn prove_with(
         let Some(inner) = prove_with(&equation, assumed, limits)? else {
             return Ok(None);
         };
-        let mut theorem = match crate::kernel::le_intro(a, b, k, &inner.theorem) {
+        let mut theorem = match recorder::le_intro(a, b, k, &inner.theorem) {
             Ok(theorem) => theorem,
             Err(_) => return Ok(None),
         };
@@ -1719,6 +1732,22 @@ theorem lit_le_goal : 7 <= 9 (witness 2) := by auto"#;
             let proof = outcome.proof.as_ref().expect(&outcome.name);
             assert_eq!(proof.theorem.concl(), &outcome.statement);
             assert!(proof.theorem.hyps().is_empty(), "{}", outcome.name);
+        }
+    }
+
+    /// A `Le` proof goes through the recorder like every other step, so its
+    /// artifact replays: the rule the kernel ran is the rule the file names.
+    #[test]
+    fn an_inequality_proof_replays_from_its_artifact() {
+        let source = r#"burhan 1
+theorem le_refl_goal (x : Nat) : x <= x (witness 0) := by auto
+theorem zero_le_goal (y : Nat) : 0 <= y (witness y) := by auto"#;
+        let checked = check_module(source, Limits::default()).expect("the file checks");
+        for outcome in &checked.outcomes {
+            let proof = outcome.proof.as_ref().expect(&outcome.name);
+            let text = proof.artifact().expect(&outcome.name);
+            let report = roundtrip(&proof.theorem, &text);
+            assert_eq!(report.remaining_hypotheses.len(), 0, "{}", outcome.name);
         }
     }
 
