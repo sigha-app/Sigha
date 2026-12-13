@@ -98,6 +98,22 @@ pub fn z_le_antisym(
     all_intro("a", &t)
 }
 
+/// `forall a b k. ZLe(a, b, 0, 0, k) -> ZLe(0, 0, b, a, k)`: the negation of an
+/// integer at most zero is at least zero.
+///
+/// `a - b <= 0` is `a + 0 <= 0 + b`, and `-(a - b)` is `b - a`, whose own reading
+/// is `0 + a <= b + 0`. The two statements are the same `a <= b` with the zero
+/// clauses on opposite ends, so the proof is two commutations and no arithmetic.
+pub fn z_le_neg(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let h = assume(zle(a, b, &Expr::lit(0), &Expr::lit(0), k))?;
+    let moved_left = crate::order::le_congr_left(&sym(&peano::add_comm_at(a, &Expr::lit(0))?)?, &h)?;
+    let moved = crate::order::le_congr_right(&moved_left, &peano::add_comm_at(&Expr::lit(0), b)?)?;
+    let t = imp_intro(&zle(a, b, &Expr::lit(0), &Expr::lit(0), k), &moved)?;
+    let t = all_intro("k", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
 /// `forall a b c d e f k j. ZLe(a, b, c, d, k) -> ZLe(c, d, e, f, j) ->
 /// ZLe(a, b, e, f, k + j)`: the order is transitive, witnesses added.
 ///
@@ -389,6 +405,15 @@ mod tests {
 
     /// Totality is a disjunction of the two orders, each with its witness, and
     /// it is closed: nothing is decided and nothing is assumed.
+    #[test]
+    fn a_negated_integer_at_most_zero_is_at_least_zero() {
+        let (a, b, k) = (Expr::var("za"), Expr::var("zb"), Expr::var("zk"));
+        let t = z_le_neg(&a, &b, &k).expect("the negation builds");
+        assert!(t.hyps().is_empty(), "the negation carries no hypothesis");
+        println!("z_le_neg {}", crate::peano::show(t.concl()));
+        println!("z_le_neg kernel_steps={}", t.steps());
+    }
+
     #[test]
     fn totality_is_a_closed_disjunction_of_the_two_orders() {
         let t = z_le_total().expect("total");
