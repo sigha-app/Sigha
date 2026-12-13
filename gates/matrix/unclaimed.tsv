@@ -116,9 +116,6 @@ apply_with	pending	artifact.rs
 denominator_product	pending	fraction.rs
 equivalent_refl	pending	fraction.rs
 fraction_symmetric	pending	fraction.rs
-fraction_transitive	pending	fraction.rs
-fraction_add_congruence	pending	fraction.rs
-fraction_mul_congruence	pending	fraction.rs
 fraction_literal_comparison	pending	fraction.rs
 pua_policy_minimum	applied	pua_policy.rs
 subst_eq	rule	kernel.rs
@@ -185,3 +182,6 @@ split_sum	instance	finite_sum.rs
 three_four_five_is_a_pythagorean_triple	pending	trig.rs
 # pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
 nearest_division	pending	divmod.rs
+fraction_le_respects_the_left_equivalence	pending	fraction.rs
+fraction_le_respects_the_right_equivalence	pending	fraction.rs
+le_mul_cancel_right	pending	order.rs

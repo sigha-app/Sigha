@@ -216,6 +216,66 @@ pub fn le_cancel_right(a: &Expr, b: &Expr, c: &Expr, j: &Expr) -> Result<Thm, Er
     imp_intro(&hyp, &le)
 }
 
+/// `a * S(m) <= b * S(m)  |-  exists j. a + j = b`: a positive factor cancels.
+///
+/// The multiplicative form of `le_cancel_right`, and it is totality that pays for
+/// it rather than arithmetic. If `a <= b` the disjunct is the goal. If `b <= a`,
+/// multiplying by `S(m)` turns that disjunct into `b*S(m) <= a*S(m)`, which meets
+/// the hypothesis in `le_antisym_of`, and `peano::mul_cancel` reads the resulting
+/// equation as `a = b`. The witness is a parameter for the same reason
+/// `le_cancel_right` takes one: the caller holds an inequality at a witness it
+/// built, and the implication only meets it if the antecedent is that statement.
+///
+/// `total::le_total` is 170 steps in `total.rs` and this is
+/// the proof it exists for: without it the same statement needs an induction on
+/// the slack, because the sum in `a*S(m) + k = b*S(m)` blocks `mul_cancel`.
+pub fn le_mul_cancel_right(
+    a: &Expr,
+    b: &Expr,
+    m: &Expr,
+    slack: &Expr,
+) -> Result<Thm, Error> {
+    let sm = Expr::Succ(Box::new(m.clone()));
+    let hyp = Prop::Le(a.clone() * sm.clone(), b.clone() * sm.clone(), slack.clone());
+    let h = assume(hyp.clone())?;
+
+    let goal_body = Prop::Eq(a.clone() + Expr::var("k"), b.clone());
+    let goal = Prop::Exists("k".to_string(), Box::new(goal_body.clone()));
+    let tot = all_elim(&all_elim(&crate::total::le_total()?, a)?, b)?;
+
+    // a <= b: the disjunct is the goal.
+    let left = {
+        let h = assume(goal.clone())?;
+        imp_intro(&goal, &h)?
+    };
+
+    // b <= a: multiply by S(m), meet the hypothesis, cancel the factor.
+    let right = {
+        let disjunct = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(b.clone() + Expr::var("k"), a.clone())),
+        );
+        let ex = assume(disjunct.clone())?;
+        let w = Expr::var("__w");
+        let opened = Prop::Eq(b.clone() + w.clone(), a.clone());
+        let hsum = assume(opened.clone())?;
+        let le_ba = le_intro(b, a, &w, &hsum)?; // b <= a
+        let scaled = mul_le_left(&le_ba, &sm)?; // S(m)*b <= S(m)*a
+        let moved_left = le_congr_left(&crate::peano::mul_comm_at(b, &sm)?, &scaled)?; // b*S(m) <= S(m)*a
+        let moved = le_congr_right(&moved_left, &crate::peano::mul_comm_at(&sm, a)?)?; // b*S(m) <= a*S(m)
+        let same = le_antisym_of(&h, &moved)?; // a*S(m) = b*S(m)
+        let cancel = crate::at!(crate::peano::mul_cancel()?, a, b, m)?;
+        let eq = imp_elim(&cancel, &same)?; // a = b
+        let le = le_of_eq(&eq)?; // a + 0 = b
+        let at_zero = exists_intro(&goal_body, "k", &Expr::lit(0), &le_elim(&le)?)?;
+        let closed = exists_elim(&ex, "__w", &at_zero)?;
+        imp_intro(&disjunct, &closed)?
+    };
+
+    let result = or_elim(&tot, &left, &right)?;
+    imp_intro(&hyp, &result)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (x, y, z) = (Expr::var("x"), Expr::var("y"), Expr::var("z"));
     let (k1, k2) = (Expr::var("k1"), Expr::var("k2"));
@@ -248,6 +308,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         (
             "le_cancel_right",
             le_cancel_right(&x, &y, &z, &Expr::var("k1"))?,
+        ),
+        (
+            "le_mul_cancel_right",
+            le_mul_cancel_right(&x, &y, &z, &Expr::var("k2"))?,
         ),
         ("le_antisym", le_antisym()?),
         (

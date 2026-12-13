@@ -238,6 +238,12 @@ pub struct Thm {
     concl: Prop,
     steps: usize,
     pub(crate) trace: Option<std::sync::Arc<crate::recorder::Step>>,
+    /// Whether a search closed part of this derivation instead of a proof the
+    /// tree wrote. `prove` sets it on what it returns and every rule carries it
+    /// up from its premises, so a theorem built on a search says so however far
+    /// above the search the final rule is. It is bookkeeping, not a check: no
+    /// rule reads it, and a theorem is still a theorem either way.
+    prover: bool,
 }
 impl Thm {
     pub fn hyps(&self) -> &[Prop] {
@@ -246,6 +252,19 @@ impl Thm {
     pub fn concl(&self) -> &Prop {
         &self.concl
     }
+    /// Whether a search closed part of this derivation: `prove` answered a goal
+    /// that the tree did not write a proof for, and the answer is above this
+    /// theorem somewhere.
+    pub fn prover_backed(&self) -> bool {
+        self.prover
+    }
+
+    /// Mark this theorem as built on a search, and everything composed from it.
+    pub(crate) fn mark_prover_backed(mut self) -> Thm {
+        self.prover = true;
+        self
+    }
+
     /// The rule applications that built this theorem, counted where they happen:
     /// a hypothesis is one, and every rule is one more than the premises it was
     /// given. A theorem that got cheaper to build says so here.
@@ -382,6 +401,7 @@ fn conclude(premises: &[&Thm], discharged: &[Prop], concl: Prop) -> Result<Thm, 
         concl,
         steps,
         trace: None,
+        prover: premises.iter().any(|t| t.prover),
     })
 }
 
@@ -393,6 +413,7 @@ fn hypothesis(p: Prop) -> Result<Thm, Error> {
         concl: p,
         steps: 1,
         trace: None,
+        prover: false,
     })
 }
 fn b(e: &Expr) -> Box<Expr> {
@@ -1892,6 +1913,16 @@ mod trusted_lists {
             "trace_complete",
             "a method on `Thm`: it asks whether the recorded derivation has a premise nobody wrote down, and answers yes or no; it applies no rule and builds no theorem",
         ),
+        (
+            "prover_backed",
+            "a reader of the flag `prove` sets: it answers whether a search closed part of \
+             this derivation, and it concludes nothing, so it is not a rule",
+        ),
+        (
+            "mark_prover_backed",
+            "the setter for that flag: it marks a theorem as built on a search and returns it \
+             unchanged otherwise, so it is not a rule",
+        ),
     ];
 
     /// Four rules are named in `peano::TRUSTED` without the suffix their function
@@ -2104,7 +2135,7 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 64, "public functions in kernel.rs");
+        assert_eq!(fns.len(), 66, "public functions in kernel.rs");
         assert_eq!(rules, 50, "of them are the rules");
         assert_eq!(
             helpers, 3,
@@ -2114,7 +2145,7 @@ mod trusted_lists {
             crate_only, 2,
             "the `pub(crate)` helpers: subst_expr and subst_expr_all"
         );
-        assert_eq!(methods, 9, "methods on `Expr` and `Thm`");
+        assert_eq!(methods, 11, "methods on `Expr` and `Thm`");
         assert_eq!(rules + helpers + crate_only + methods, fns.len());
         assert!(
             fns.iter().any(|f| f.name == "subst_expr" && f.restricted),

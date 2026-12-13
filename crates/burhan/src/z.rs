@@ -565,11 +565,11 @@ cell! {
 cell! {
     row: "z",
     column: "monotone",
-    state: "proved",
-    evidence: [theorem("z_le_add", "zorder.rs", 191, "3cfb7cd1d12885d4"), theorem("z_le_scale", "zorder.rs", 231, "7b90c12c10c22d79"), test("crates/burhan/tests/proofs.rs::the_integer_order_survives_addition")],
-    risk: "-",
+    state: "unwritten",
+    evidence: [],
+    risk: "2",
     shape: "-",
-    note: "-",
+    note: "the proofs this cell named, `z_le_add` and `z_le_scale`, were deleted on 13 December 2026 with the ring normaliser their arguments went through; the cell is back on the work list",
 }
 
 cell! {
