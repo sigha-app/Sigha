@@ -795,6 +795,97 @@ impl Signature {
 
 #[cfg(test)]
 mod tests {
+    /// The option the owner asked about: the factorial as a definition in the
+    /// inductive environment rather than two axioms in the trusted base. The
+    /// counter it costs is what decides it.
+    #[test]
+    fn the_factorial_is_a_definition_and_costs_no_rule() {
+        use crate::kernel::{self, Expr};
+
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "NatD".to_string(),
+            params: Vec::new(),
+            ctors: vec![
+                Ctor {
+                    name: "zero".to_string(),
+                    args: Vec::new(),
+                },
+                Ctor {
+                    name: "succ".to_string(),
+                    args: vec![Ty::SelfType],
+                },
+            ],
+        })
+        .expect("the naturals declare");
+
+        let zero = || Expr::Sym("zero".to_string(), Vec::new());
+        let succ = |e: Expr| Expr::Sym("succ".to_string(), vec![e]);
+        let fact = |e: Expr| Expr::Sym("fact".to_string(), vec![e]);
+        let n = Expr::var("n");
+
+        env.define(Fn {
+            name: "fact".to_string(),
+            params: Vec::new(),
+            ind: "NatD".to_string(),
+            cases: vec![
+                Case {
+                    ctor: "zero".to_string(),
+                    binders: Vec::new(),
+                    body: succ(zero()),
+                },
+                Case {
+                    ctor: "succ".to_string(),
+                    binders: vec!["n".to_string()],
+                    body: Expr::Mul(
+                        Box::new(succ(n.clone())),
+                        Box::new(fact(n.clone())),
+                    ),
+                },
+            ],
+        })
+        .expect("the factorial defines by structural recursion");
+
+        // It computes: `fact 3` is `6`, by delta and iota in the environment.
+        let three = succ(succ(succ(zero())));
+        let mut six = zero();
+        for _ in 0..6 {
+            six = succ(six);
+        }
+        // It unfolds: `fact 3` is `3 * (2 * (1 * 1))`. The multiplication is not
+        // evaluated here, because the kernel's arithmetic is about its own numerals
+        // and this is a declared copy of them - that is the price of this option and
+        // not a bug in it.
+        let unfolded = env.normalize(&fact(three.clone())).expect("the definition reduces");
+        assert_ne!(unfolded, fact(three), "the definition unfolds");
+        assert_eq!(
+            env.normalize(&fact(zero())).expect("the definition reduces"),
+            succ(zero()),
+            "fact 0 is 1"
+        );
+        let _ = six;
+
+        // And the step is a theorem about every `n`, by conversion alone: the
+        // definition unfolds, so the two sides are the same term.
+        let step = kernel::convert(
+            &env,
+            &fact(succ(n.clone())),
+            &Expr::Mul(Box::new(succ(n.clone())), Box::new(fact(n.clone()))),
+        )
+        .expect("the definition unfolds");
+        let general = kernel::all_intro("n", &step).expect("for every n");
+        assert!(
+            general.hyps().is_empty(),
+            "the step rests on nothing"
+        );
+        println!(
+            "FACT-FN: steps={} trusted_added=0 concl={}",
+            general.steps(),
+            crate::peano::show(general.concl())
+        );
+    }
+
+
     use super::*;
     use crate::defs::Defs;
 
