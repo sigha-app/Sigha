@@ -37,6 +37,18 @@ fn statement(p: &Prop) -> Option<(Vec<String>, String)> {
             Some((binders, text))
         }
         Prop::Eq(a, b) => Some((Vec::new(), format!("{} = {}", term(a)?, term(b)?))),
+        // `p -> q` is in the grammar already; what the census could not write was
+        // the arrow. Both sides have to be closed statements of their own, since
+        // a binder under an arrow scopes only its own side and the renderer has
+        // one binder list for the whole theorem.
+        Prop::Imp(p, q) => {
+            let (binders_p, text_p) = statement(p)?;
+            let (binders_q, text_q) = statement(q)?;
+            if !binders_p.is_empty() || !binders_q.is_empty() {
+                return None;
+            }
+            Some((Vec::new(), format!("({text_p} -> {text_q})")))
+        }
         Prop::Le(a, b, k) => Some((
             Vec::new(),
             format!("{} <= {} (witness {})", term(a)?, term(b)?, term(k)?),
