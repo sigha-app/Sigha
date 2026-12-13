@@ -32,9 +32,8 @@ fn main() {
         }
     }
     use burhan::fraction::fraction_symmetric;
-    for (name, theorem) in [("fraction_symmetric", fraction_symmetric())] {
-        push(name, theorem.expect("the fraction theorem builds").concl());
-    }
+    let symmetric = fraction_symmetric().expect("the fraction theorem builds");
+    push("fraction_symmetric", symmetric.concl());
     let policy = burhan::pua_policy::pua_policy_minimum().expect("the PUA policy theorem builds");
     push("pua_policy_minimum", policy.concl());
     let (_, theorem) = burhan::kraft::kraft_finite_tree().expect("the Kraft theorem builds");

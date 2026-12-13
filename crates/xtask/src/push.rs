@@ -18,7 +18,7 @@
 
 use std::process::Command;
 
-pub(crate) const GATES: [&str; 8] = [
+pub(crate) const GATES: [&str; 10] = [
     "laws --check",
     "matrix --check",
     // `docs/code-map.md` is generated from the tree and went red in CI three times
@@ -38,6 +38,12 @@ pub(crate) const GATES: [&str; 8] = [
     // A line count over the input surface: a few hundred files, and the number
     // it prints is the one `CLAIM_PIN` holds.
     "claims --check",
+    // The two that went red in CI on 14 December while this list did not read
+    // them: `test-measurements` counted 21 rows the chain moved, and `clippy`
+    // counted 192 sites against a pin of 189. Both are steps in the `linux` job,
+    // and a gate that only runs after the push is a gate the push does not have.
+    "clippy --check",
+    "test-measurements",
 ];
 
 /// The `Gates:` line, built from `GATES` and from nothing else.
@@ -228,8 +234,8 @@ mod tests {
     fn the_gates_line_is_the_list() {
         assert_eq!(
             gates_line(),
-            "Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims"
+            "Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims,clippy,test-measurements"
         );
-        assert_eq!(GATES.len(), 8, "and the list is the length the line shows");
+        assert_eq!(GATES.len(), 10, "and the list is the length the line shows");
     }
 }
