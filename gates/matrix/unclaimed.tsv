@@ -195,6 +195,10 @@ all4	structural	eisenstein_nt.rs
 axis_expanded	structural	eisenstein_nt.rs
 element_trans	structural	eisenstein_nt.rs
 element_sym	structural	eisenstein_nt.rs
+mul_is_associative	pending	eisenstein_nt.rs
+divides_mul_right	pending	eisenstein_nt.rs
+divides_mul_left	pending	eisenstein_nt.rs
+mul_commutative_at	structural	eisenstein_nt.rs
 z_mul_add	pending	z.rs
 # pending: the number of blades is the power, and the matrix has no row for the exterior algebra's multiplication
 dimension_is_two_to_the_n	pending	grassmann.rs
