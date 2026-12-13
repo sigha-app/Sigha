@@ -204,7 +204,7 @@ element_mul_congr	structural	eisenstein_nt.rs
 divides_of_coordinates	pending	eisenstein_nt.rs
 coordinates_of_divides	pending	eisenstein_nt.rs
 rational_mul	structural	eisenstein_nt.rs
-three_is_the_square_of_one_minus_omega	pending	eisenstein_nt.rs
+three_is_one_plus_omega_times_one_minus_omega_squared	pending	eisenstein_nt.rs
 one_minus_omega_squared_divides_three	pending	eisenstein_nt.rs
 axis_by_value	structural	eisenstein_nt.rs
 element_by_value	structural	eisenstein_nt.rs

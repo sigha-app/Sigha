@@ -100,15 +100,6 @@ fn forall8(first: [&str; 4], second: [&str; 4], body: Prop) -> Prop {
     out
 }
 
-/// `forall` over the four coordinates of one element.
-fn forall4(names: [&str; 4], body: Prop) -> Prop {
-    let mut out = body;
-    for name in names.iter().rev() {
-        out = Prop::All(name.to_string(), Box::new(out));
-    }
-    out
-}
-
 /// `d*w = z` at the coordinates the two elements carry.
 fn product_eq(d: &Coords, w: &Coords, z: &Coords) -> Prop {
     element_eq(&mul_coordinates(d, w), z)
@@ -424,7 +415,7 @@ pub fn unit_of_norm_one(x: &Coords) -> Result<Thm, Error> {
         [conj.r1.clone(), conj.r2.clone(), conj.i1.clone(), conj.i2.clone()],
         &equality,
     )?;
-    Ok(imp_intro(&hyp, &t)?)
+    imp_intro(&hyp, &t)
 }
 
 /// `|- x` is associated to itself, through the unit `1`.
@@ -769,7 +760,7 @@ pub fn four_units_are_distinct() -> Result<Thm, Error> {
 /// coordinate identity, so the split is a fact about the four coordinates and not
 /// about a polynomial in a symbol: both sides are numerals and products of
 /// numerals, and the normal form is four products.
-pub fn three_is_the_square_of_one_minus_omega() -> Result<Thm, Error> {
+pub fn three_is_one_plus_omega_times_one_minus_omega_squared() -> Result<Thm, Error> {
     let square = mul_coordinates(&one_minus_omega(), &one_minus_omega());
     let left = rational(&Expr::lit(3));
     let right = mul_coordinates(&one_plus_omega(), &square);
@@ -1092,7 +1083,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("rational_mul_is_coordinatewise", all_intro("p", &all4(names, &rational_mul(&Expr::var("p"), &x)?)?)?),
         ("divides_of_coordinates", all_intro("p", &all4(names, &divides_of_coordinates(&Expr::var("p"), &x)?)?)?),
         ("coordinates_of_divides", all_intro("p", &all4(names, &coordinates_of_divides(&Expr::var("p"), &x)?)?)?),
-        ("three_is_the_square_of_one_minus_omega", three_is_the_square_of_one_minus_omega()?),
+        ("three_is_one_plus_omega_times_one_minus_omega_squared", three_is_one_plus_omega_times_one_minus_omega_squared()?),
         ("one_minus_omega_squared_divides_three", one_minus_omega_squared_divides_three()?),
         ("unit_minus_one", unit_minus_one()?),
         ("unit_omega", unit_omega()?),
@@ -1134,8 +1125,8 @@ mod tests {
 
     #[test]
     fn three_ramifies_at_one_minus_omega() {
-        let t = three_is_the_square_of_one_minus_omega().expect("3 = (1+w)(1-w)^2");
-        println!("three_is_the_square_of_one_minus_omega kernel_steps={}", t.steps());
+        let t = three_is_one_plus_omega_times_one_minus_omega_squared().expect("3 = (1+w)(1-w)^2");
+        println!("three_is_one_plus_omega_times_one_minus_omega_squared kernel_steps={}", t.steps());
         println!("three {}", peano::show(t.concl()));
         let d = one_minus_omega_squared_divides_three().expect("(1-w)^2 divides 3");
         println!("one_minus_omega_squared_divides_three kernel_steps={}", d.steps());

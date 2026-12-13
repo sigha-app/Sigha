@@ -458,7 +458,7 @@ pub fn norm_is_nat() -> Result<Thm, Error> {
 /// and every coordinate formula reads all four. This is the one place they travel
 /// together, so a formula takes two of these instead of eight naturals.
 #[derive(Clone)]
-pub(crate) struct Coords {
+pub struct Coords {
     pub(crate) r1: Expr,
     pub(crate) r2: Expr,
     pub(crate) i1: Expr,
