@@ -7,14 +7,15 @@
 //!   remainder, the ceiling, and equality of integer pairs. Not one of them
 //!   says a fact about `+`, `*` or `<=`; each is the meaning of a sign. They
 //!   are listed as strings in `peano::TRUSTED`.
-//! - **Logic rules (22).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
-//!   `mul_congr`, `all_elim`, `all_intro`, `induction`, the arrow's two,
-//!   `imp_intro` and `imp_elim`, the disjunction's three, the conjunction's
-//!   three, `false_elim`, and the existential's two, `exists_intro` and
-//!   `exists_elim`. These are the rules a proof is built *with* rather than
-//!   facts it is built *about*. Nine of them live only here; the other eleven
-//!   are also listed in `peano::TRUSTED`, because a caller asks for them by
-//!   name.
+//! - **Logic rules (25).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
+//!   `mul_congr`, `subst_eq`, `all_elim`, `all_intro`, `all_elim_of`,
+//!   `all_intro_of`, `induction`, the arrow's two, `imp_intro` and `imp_elim`,
+//!   the disjunction's three, the conjunction's three, `false_elim`, the
+//!   existential's two, `exists_intro` and `exists_elim`, and the two that read
+//!   a declared type, `convert` and `induction_on`. These are the rules a proof
+//!   is built *with* rather than facts it is built *about*. Fourteen of them
+//!   live only here; the other eleven are also listed in `peano::TRUSTED`,
+//!   because a caller asks for them by name.
 //!
 //!   The last two are the inductive pair, and each one is here because the other
 //!   cannot do its work. `convert` is the rule that reads computation:
@@ -1699,7 +1700,7 @@ mod trusted_lists {
         "z_elim",
     ];
 
-    /// The 20 logic rules: what a proof is built *with* rather than facts it is
+    /// The 25 logic rules: what a proof is built *with* rather than facts it is
     /// built about.
     const LOGIC: &[&str] = &[
         "assume",
@@ -1960,7 +1961,7 @@ mod trusted_lists {
             }
         }
         assert_eq!(arithmetic, 24, "TRUSTED names the 24 arithmetic axioms");
-        assert_eq!(logic, 11, "TRUSTED names 11 of the 22 logic rules");
+        assert_eq!(logic, 11, "TRUSTED names 11 of the 25 logic rules");
     }
 }
 
