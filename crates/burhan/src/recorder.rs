@@ -208,9 +208,15 @@ mod tests {
     fn an_unrecorded_premise_cannot_be_silently_omitted() {
         let raw = super::kernel::refl(&super::Expr::lit(0)).unwrap();
         let partly_recorded = super::sym(&raw).unwrap();
+        // The message names the premise, not the artifact: `emit` used to be the
+        // only thing that looked, so the sentence was written from its point of
+        // view. The question is asked by `trace_complete` now, and the answer
+        // says what is missing rather than who noticed.
         assert_eq!(
             super::emit(&partly_recorded),
-            Err(super::Error::Shape("artifact: the derivation contains an unrecorded kernel call")),
+            Err(super::Error::Shape(
+                "a premise has no record: the derivation contains an unrecorded kernel call"
+            )),
         );
     }
 
