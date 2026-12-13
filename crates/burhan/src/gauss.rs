@@ -191,6 +191,19 @@ fn form_vars() -> (Form, Z, Z, Z) {
     (f, var("q"), var("x"), var("y"))
 }
 
+/// The shear transports a representing pair.
+pub fn shear_transports_representation() -> Result<Thm, Error> {
+    let (f, q, x, y) = form_vars();
+    let shifted = z_add(&x, &z_mul(&q, &y));
+    let left = evaluate(&f, &shifted, &y);
+    let right = evaluate(&shear(&f, &q), &x, &y);
+    let mut theorem = crate::trig::same_z(&left, &right)?;
+    for name in NAMES.iter().rev() {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
 /// The shear by `-q` undoes the shear by `q`, on the middle coefficient:
 /// `(b + 2 a q) + 2 a (-q) = b`.
 pub fn shear_inverse_b() -> Result<Thm, Error> {
@@ -220,6 +233,7 @@ pub fn shear_inverse_c() -> Result<Thm, Error> {
 /// The theorems this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
+        ("shear_transports_representation", shear_transports_representation()?),
         ("shear_inverse_b", shear_inverse_b()?),
         ("shear_inverse_c", shear_inverse_c()?),
     ])

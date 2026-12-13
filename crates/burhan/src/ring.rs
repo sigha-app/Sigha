@@ -197,11 +197,11 @@ pub fn ring_nf_within(left: &Expr, right: &Expr, limit: usize) -> Result<Thm, Re
         }
     }
     let estimate = estimate(left, right);
-    if estimate.monomials > limit || estimate.steps > PROOF_BUDGET {
+    if estimate.monomials > limit {
         return Err(Refusal::TooBig { monomials: estimate.monomials, steps: estimate.steps });
     }
-    let (left_monomials, left_proof) = expand(left, limit).map_err(as_refusal)?;
-    let (right_monomials, right_proof) = expand(right, limit).map_err(as_refusal)?;
+    let (left_monomials, left_proof) = expand(left, limit, false).map_err(as_refusal)?;
+    let (right_monomials, right_proof) = expand(right, limit, false).map_err(as_refusal)?;
     let left_keys: Vec<String> = left_monomials.iter().map(|m| canonical_key(m)).collect();
     let right_keys: Vec<String> = right_monomials.iter().map(|m| canonical_key(m)).collect();
     // The two sides as maps from a monomial's atoms to the coefficient they carry.
@@ -218,12 +218,33 @@ pub fn ring_nf_within(left: &Expr, right: &Expr, limit: usize) -> Result<Thm, Re
             Refusal::NotProved { left: Box::new(left_form), right: Box::new(right_form) }
         });
     }
+    let cost = collected_cost(&left_monomials).max(collected_cost(&right_monomials));
+    if cost > PROOF_BUDGET {
+        return Err(Refusal::TooBig { monomials: estimate.monomials, steps: cost });
+    }
     // A side with two monomials the same has to be collected before it can be
     // compared term by term, and collecting it is the proof: each run of like
     // monomials becomes one monomial with the sum of their coefficients. Two sides
     // with the same map collect to the same term, so the two collections meet
     // there and nothing is reordered between them.
     if !same_multiset(&left_keys, &right_keys) {
+        // The collection wants the two sides in key order, and the expansion can
+        // put them there on the way up for the crossings between its two halves
+        // instead of the inversions of the finished list. It costs a second
+        // expansion, and it is paid only here: the route above keeps the order the
+        // term's own structure gives it, which is what the rest of the tree's
+        // proofs were measured on.
+        let worth_putting_in_order = sort_inversions(&left_monomials)
+            .max(sort_inversions(&right_monomials))
+            > SORT_THRESHOLD;
+        let (left_monomials, left_proof, right_monomials, right_proof) = if worth_putting_in_order
+        {
+            let (lm, lp) = expand(left, limit, true).map_err(as_refusal)?;
+            let (rm, rp) = expand(right, limit, true).map_err(as_refusal)?;
+            (lm, lp, rm, rp)
+        } else {
+            (left_monomials, left_proof, right_monomials, right_proof)
+        };
         let (left_terms, left_steps) =
             collect_side(&left_monomials, left_proof).map_err(as_refusal)?;
         let (right_terms, right_steps) =
@@ -314,7 +335,7 @@ pub fn normal_form_within(term: &Expr, limit: usize) -> Result<Expr, Refusal> {
     if count > limit {
         return Err(Refusal::TooBig { monomials: count, steps: count.saturating_mul(1_000) });
     }
-    let (monomials, _) = expand(term, limit).map_err(as_refusal)?;
+    let (monomials, _) = expand(term, limit, false).map_err(as_refusal)?;
     let mut terms: Vec<Expr> = monomials.iter().map(|m| canonical_product(m)).collect();
     terms.sort_by_key(key);
     nest(&terms).ok_or(Refusal::Broken("an empty normal form"))
@@ -335,8 +356,8 @@ mod partition_proof {
         if estimate(left, right).monomials > MONOMIAL_LIMIT {
             return Err(Error::Shape("ring: partition input exceeds monomial limit"));
         }
-        let (l, lp) = expand(left, MONOMIAL_LIMIT)?;
-        let (r, rp) = expand(right, MONOMIAL_LIMIT)?;
+        let (l, lp) = expand(left, MONOMIAL_LIMIT, false)?;
+        let (r, rp) = expand(right, MONOMIAL_LIMIT, false)?;
         let lk: Vec<_> = l.iter().map(|m| canonical_key(m)).collect();
         let rk: Vec<_> = r.iter().map(|m| canonical_key(m)).collect();
         let order = permutation_of(&rk, &lk).ok_or(Error::Mismatch(
@@ -734,6 +755,53 @@ pub fn estimate(left: &Expr, right: &Expr) -> Size {
     }
 }
 
+/// Above this many inversions, the collection is worth a second expansion that
+/// puts the sides in key order on the way up.
+///
+/// The two numbers it sits between are measured on the shear's transport
+/// identity and on its inverse: 1,989 inversions against 256 at 96 monomials a
+/// side, and nothing against thirty-two at eighteen. So the second expansion pays
+/// on the wide identity and does not on the narrow one, and this is where the line
+/// is drawn until something better than a threshold exists.
+const SORT_THRESHOLD: usize = 200;
+
+/// The adjacent exchanges a side's sort into key order takes.
+fn sort_inversions(monomials: &[Vec<Expr>]) -> usize {
+    let have: Vec<String> = monomials.iter().map(|m| Monomial::of(m).key).collect();
+    let mut wanted = have.clone();
+    wanted.sort();
+    permutation_of(&wanted, &have)
+        .map(|perm| inversions(&perm))
+        .unwrap_or(usize::MAX)
+}
+
+/// What an adjacent exchange costs, measured.
+const EXCHANGE_STEPS: usize = 100;
+
+/// What one merge costs, measured.
+const MERGE_STEPS: usize = 700;
+
+/// What one monomial costs to expand, measured.
+const EXPANSION_STEPS: usize = 250;
+
+/// The kernel steps one side's collection will take, counted from the side.
+fn collected_cost(monomials: &[Vec<Expr>]) -> usize {
+    let have: Vec<String> = monomials.iter().map(|m| Monomial::of(m).key).collect();
+    let mut wanted = have.clone();
+    wanted.sort();
+    let exchanges = permutation_of(&wanted, &have)
+        .map(|perm| inversions(&perm))
+        .unwrap_or(0);
+    let mut distinct = have.clone();
+    distinct.sort();
+    distinct.dedup();
+    let merges = monomials.len().saturating_sub(distinct.len());
+    exchanges
+        .saturating_mul(EXCHANGE_STEPS)
+        .saturating_add(merges.saturating_mul(MERGE_STEPS))
+        .saturating_add(monomials.len().saturating_mul(EXPANSION_STEPS))
+}
+
 /// The size of an identity, in the units the refusal names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
@@ -900,6 +968,34 @@ fn permute(
     Ok((current, theorem))
 }
 
+/// `nest(terms) = nest(the same terms in key order)`, for a list already almost
+/// in key order.
+///
+/// `expand` builds a sum by appending one child's monomials after the other's, and
+/// each child is in key order, so the concatenation is one merge away from it. The
+/// merge is the exchanges between the two halves and nothing else - eight of them
+/// on the shear's transport identity, against the 1,989 a sort of the finished
+/// list costs.
+fn sort_terms(monomials: &[Vec<Expr>]) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
+    let terms = mono_terms(monomials)?;
+    let have: Vec<String> = monomials.iter().map(|m| canonical_key(m)).collect();
+    let mut wanted = have.clone();
+    wanted.sort();
+    if wanted == have {
+        let whole = nest(&terms).ok_or(Error::Shape("expand: an empty sum"))?;
+        return Ok((monomials.to_vec(), recorder::refl(&whole)?));
+    }
+    let perm = permutation_of(&wanted, &have)
+        .ok_or(Error::Shape("expand: a sum is not the same list"))?;
+    let whole = nest(&terms).ok_or(Error::Shape("expand: an empty sum"))?;
+    let (_, proof) = permute(&terms, &perm, recorder::refl(&whole)?, false)?;
+    let mut out = Vec::with_capacity(perm.len());
+    for &from in &perm {
+        out.push(monomials[from].clone());
+    }
+    Ok((out, proof))
+}
+
 /// `nest(old) = nest(new)` from one equation per position.
 fn map_sum(old: &[Expr], new: &[Expr], steps: &[Thm]) -> Result<Thm, Error> {
     match (old, new, steps) {
@@ -1018,11 +1114,11 @@ fn reorder_into(
 /// product wrote them and the sum keeps its summands in place, so the proof of
 /// an identity whose two sides expand alike is the two expansions and nothing
 /// else.
-fn expand(term: &Expr, limit: usize) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
+fn expand(term: &Expr, limit: usize, sorted: bool) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
     match term {
         Expr::Add(a, b) => {
-            let (left, left_proof) = expand(a, limit)?;
-            let (right, right_proof) = expand(b, limit)?;
+            let (left, left_proof) = expand(a, limit, sorted)?;
+            let (right, right_proof) = expand(b, limit, sorted)?;
             let mut monomials = left.clone();
             monomials.extend(right.iter().cloned());
             if monomials.len() > limit {
@@ -1034,21 +1130,44 @@ fn expand(term: &Expr, limit: usize) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
                 return Ok((monomials, joined));
             }
             let app = append(&mono_terms(&left)?, &mono_terms(&right)?)?;
-            Ok((monomials, recorder::trans(&joined, &app)?))
+            // The two lists are each in key order - every sum below this one put
+            // its own in key order, and a leaf is one monomial - so the sum is one
+            // merge away from key order, and a merge only moves the elements that
+            // cross. Appending them and sorting the result would do that too; the
+            // difference is that this charges the crossings once, at the node that
+            // lost the order, instead of once for the finished list.
+            if !sorted {
+                return Ok((monomials, recorder::trans(&joined, &app)?));
+            }
+            let (ordered, order_proof) = sort_terms(&monomials)?;
+            Ok((
+                ordered,
+                recorder::trans(&recorder::trans(&joined, &app)?, &order_proof)?,
+            ))
         }
         Expr::Mul(a, b) => {
-            let (left, left_proof) = expand(a, limit)?;
-            let (right, right_proof) = expand(b, limit)?;
+            let (left, left_proof) = expand(a, limit, sorted)?;
+            let (right, right_proof) = expand(b, limit, sorted)?;
             if left.len().saturating_mul(right.len()) > limit {
                 return Err(Error::Shape("expand: too many monomials"));
             }
             let (monomials, product) = expand_mul(&left, &right)?;
             let merged = poly_sum(&monomials)?;
             let joined = recorder::mul_congr(&left_proof, &right_proof)?;
-            if *joined.concl() == Prop::Eq(term.clone(), merged) {
-                return Ok((monomials, joined));
+            if !sorted {
+                if *joined.concl() == Prop::Eq(term.clone(), merged) {
+                    return Ok((monomials, joined));
+                }
+                return Ok((monomials, recorder::trans(&joined, &product)?));
             }
-            Ok((monomials, recorder::trans(&joined, &product)?))
+            let (ordered, order_proof) = sort_terms(&monomials)?;
+            if *joined.concl() == Prop::Eq(term.clone(), merged) {
+                return Ok((ordered, recorder::trans(&joined, &order_proof)?));
+            }
+            Ok((
+                ordered,
+                recorder::trans(&recorder::trans(&joined, &product)?, &order_proof)?,
+            ))
         }
         _ => {
             sigha_base::law!(catchall);
