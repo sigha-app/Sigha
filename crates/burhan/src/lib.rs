@@ -17,6 +17,7 @@ pub mod bounds;
 pub mod c3;
 pub mod bits;
 pub mod bridge;
+pub mod catalogue;
 pub mod cells;
 pub mod chain;
 pub mod contracts;

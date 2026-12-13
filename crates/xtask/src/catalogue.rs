@@ -1,0 +1,851 @@
+//! `catalogue`: the library index, built from the tree and held to a pin.
+//!
+//! `cargo xtask catalogue`          the whole index, one row per theorem
+//! `cargo xtask catalogue --write`  write the pin, `gates/catalogue.tsv`
+//! `cargo xtask catalogue --check`  hold the tree to the pin, and refuse a gap
+//!
+//! The index is built, never written. Every statement, step count and hypothesis
+//! in it is read back from the kernel: `burhan::catalogue::build()` calls the
+//! seven `derived()` lists and prints each theorem the way the kernel holds it.
+//! So a row cannot claim a theorem the tree does not have, and a proof that stops
+//! building fails the command instead of leaving a row behind.
+//!
+//! The pin is a row per module and not a row per theorem, on purpose. A row per
+//! theorem carries a file and a line, and a line number in a file that every
+//! branch edits is a line number every branch rewrites: that is the conflict
+//! this tree spent 12 December removing from its shared data files. A module row
+//! holds what a proof can change without moving - the count, the kernel steps,
+//! the hypotheses, and a fingerprint of the names, statements, hypotheses and
+//! steps - so a proof edited into proving something else turns the check red,
+//! and adding a theorem to a module rewrites that module's row and no other.
+//!
+//! Three things the check refuses that a fingerprint cannot:
+//!
+//! - a module that defines `derived()` and is not in `catalogue::MODULES`, which
+//!   is a module whose theorems the index silently omits;
+//! - a name registered twice, which makes a search return one theorem and hide
+//!   the other;
+//! - a registered theorem that `peano::report()` does not print, which is a
+//!   theorem nobody reading the axioms report can see. On 13 December 2026 that
+//!   was `zorder`, six theorems in a row.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+/// The pin: what the check compares the tree against.
+const PIN: &str = "gates/catalogue.tsv";
+/// The tree the index is built from.
+const SRC: &str = "crates/burhan/src";
+const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DIR]";
+
+pub fn run(args: &[String]) -> i32 {
+    let mut write = false;
+    let mut check = false;
+    let mut root = match crate::repo_root() {
+        Some(r) => r,
+        None => {
+            eprintln!("catalogue: not inside the repository");
+            return 2;
+        }
+    };
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--write" => write = true,
+            "--check" => check = true,
+            "--root" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => root = PathBuf::from(v),
+                    None => {
+                        eprintln!("{USAGE}");
+                        return 2;
+                    }
+                }
+            }
+            "--help" | "-h" => {
+                eprintln!("{USAGE}");
+                return 2;
+            }
+            other => {
+                eprintln!("catalogue: unknown argument `{other}`");
+                eprintln!("{USAGE}");
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if write && check {
+        eprintln!("catalogue: --write and --check are different answers to different questions; pick one");
+        return 2;
+    }
+
+    let built = match build(&root) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("catalogue: {e}");
+            return 2;
+        }
+    };
+    for f in &built.failures {
+        eprintln!("catalogue: {f}");
+    }
+    if !built.failures.is_empty() {
+        eprintln!(
+            "catalogue: {} problem(s) in the tree, so no row below is one to trust",
+            built.failures.len()
+        );
+        return 1;
+    }
+
+    if write {
+        let path = root.join(PIN);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Err(e) = std::fs::write(&path, &built.pin) {
+            eprintln!("catalogue: could not write {}: {e}", path.display());
+            return 2;
+        }
+        println!(
+            "catalogue: wrote {PIN}: {} theorems in {} modules, {} kernel steps",
+            built.rows.len(),
+            built.modules,
+            built.steps()
+        );
+        return 0;
+    }
+
+    if check {
+        return check_pin(&root, &built);
+    }
+
+    print!("{}", built.index);
+    0
+}
+
+/// The index as the tree has it, the pin it implies, and everything about the
+/// tree the index cannot vouch for.
+struct Built {
+    rows: Vec<Row>,
+    index: String,
+    pin: String,
+    failures: Vec<String>,
+    modules: usize,
+}
+
+impl Built {
+    fn steps(&self) -> usize {
+        self.rows.iter().map(|r| r.steps).sum()
+    }
+}
+
+/// One theorem's row.
+struct Row {
+    name: String,
+    module: String,
+    statement: String,
+    steps: usize,
+    assumptions: usize,
+    free: String,
+    under: String,
+    place: String,
+    deps: String,
+}
+
+/// One file of `crates/burhan/src`, with its comments and string literals
+/// masked out at the same byte offsets so a scan can be run on it.
+struct File {
+    module: String,
+    file: String,
+    text: String,
+    masked: String,
+}
+
+/// One function definition, by the body it owns.
+#[derive(Clone)]
+struct Def {
+    module: String,
+    line: usize,
+    /// The byte range of the body, braces included.
+    body: (usize, usize),
+}
+
+fn build(root: &Path) -> Result<Built, String> {
+    let entries = burhan::catalogue::build()
+        .map_err(|e| format!("the index does not build, so the tree cannot be indexed: {e:?}"))?;
+    let files = read_src(root)?;
+    let mut failures: Vec<String> = Vec::new();
+
+    // 1. Every module that registers theorems is in the table, and every module
+    //    in the table registers theorems. The table is read from the crate and
+    //    the tree is read from the disk, so neither can drift quietly.
+    let registering: BTreeSet<String> = files
+        .iter()
+        .filter(|f| f.masked.contains("pub fn derived()"))
+        .map(|f| f.module.clone())
+        .collect();
+    let listed: BTreeSet<String> = burhan::catalogue::MODULES
+        .iter()
+        .map(|(m, _)| m.to_string())
+        .collect();
+    for m in &registering {
+        if !listed.contains(m) {
+            failures.push(format!(
+                "{m}.rs defines `pub fn derived()`, and `catalogue::MODULES` in crates/burhan/src/catalogue.rs does not name it: its theorems are not in the index"
+            ));
+        }
+    }
+    for m in &listed {
+        if !registering.contains(m) {
+            failures.push(format!(
+                "`catalogue::MODULES` names {m}, and {m}.rs has no `pub fn derived()`"
+            ));
+        }
+    }
+
+    // 2. The functions, and the names each one is defined under.
+    let mut defs: BTreeMap<String, Vec<Def>> = BTreeMap::new();
+    let mut masked_by_module: BTreeMap<String, &str> = BTreeMap::new();
+    let mut builders: BTreeSet<(String, String)> = BTreeSet::new();
+    for f in &files {
+        masked_by_module.insert(f.module.clone(), f.masked.as_str());
+        for (name, def, builds) in defs_in(f) {
+            // A rule of the kernel builds a theorem out of premises; it is not a
+            // theorem the tree has, so it is not a gap in the index.
+            if builds && f.module != "kernel" {
+                builders.insert((f.module.clone(), name.clone()));
+            }
+            defs.entry(name).or_default().push(def);
+        }
+    }
+
+    // 3. What each `derived()` list says, read from the source rather than from
+    //    the built index, so the two can be compared.
+    let mut registered: BTreeMap<String, Vec<(String, String, usize)>> = BTreeMap::new();
+    for f in &files {
+        if !f.masked.contains("pub fn derived()") {
+            continue;
+        }
+        match registered_in(&f.text, &f.masked) {
+            Ok(v) => {
+                registered.insert(f.module.clone(), v);
+            }
+            Err(e) => failures.push(format!("{}.rs: {e}", f.module)),
+        }
+    }
+
+    // 4. Which build function carries which theorem name, so a call can be read
+    //    as an edge to a theorem.
+    let mut thm_of: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    let mut built_names: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut callee_of: BTreeMap<(String, String), (String, String)> = BTreeMap::new();
+    for e in &entries {
+        let Some(list) = registered.get(e.module) else {
+            continue;
+        };
+        let Some((_, callee, _)) = list.iter().find(|(n, _, _)| n == e.name) else {
+            failures.push(format!(
+                "{} is in the index and `{}::derived()` does not name it",
+                e.name, e.module
+            ));
+            continue;
+        };
+        match resolve(callee, e.module, &defs) {
+            Some((m, name)) => {
+                thm_of
+                    .entry((m.clone(), name.clone()))
+                    .or_default()
+                    .insert(e.name.to_string());
+                built_names.insert((m.clone(), name.clone()));
+                callee_of.insert((e.module.to_string(), e.name.to_string()), (m, name));
+            }
+            None => failures.push(format!(
+                "{}: the entry calls `{callee}`, and no function of that name is defined in crates/burhan/src, so the index has no line to point at",
+                e.name
+            )),
+        }
+    }
+
+    // 5. A name the source registers and the index does not have (or the other
+    //    way round) means one of the two is reading a different tree.
+    for (module, list) in &registered {
+        for (name, _, _) in list {
+            if !entries.iter().any(|e| e.module == module && e.name == name) {
+                failures.push(format!(
+                    "`{module}::derived()` registers `{name}` and the index does not have it"
+                ));
+            }
+        }
+    }
+
+    // 6. One name, one theorem.
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for e in &entries {
+        if !seen.insert(e.name) {
+            failures.push(format!(
+                "`{}` is registered twice, so a search for it returns one theorem and hides the other",
+                e.name
+            ));
+        }
+    }
+
+    // 7. Every registered theorem is printed by the axioms report. A theorem the
+    //    report does not print is a theorem nobody reading the report can see.
+    match burhan::peano::report() {
+        Ok(report) => {
+            for e in &entries {
+                let needle = format!("  {}: ", e.name);
+                if !report.contains(&needle) {
+                    failures.push(format!(
+                        "`{}` is registered in {}::derived() and `peano::report()` does not print it",
+                        e.name, e.module
+                    ));
+                }
+            }
+        }
+        Err(e) => failures.push(format!("the axioms report does not build: {e:?}")),
+    }
+
+    // 8. The rows.
+    let mut rows: Vec<Row> = Vec::new();
+    for e in &entries {
+        let Some((module, name)) = callee_of.get(&(e.module.to_string(), e.name.to_string())) else {
+            continue;
+        };
+        let entry_line = registered
+            .get(e.module)
+            .and_then(|l| l.iter().find(|(n, _, _)| n == e.name))
+            .map(|(_, _, line)| *line);
+        let place = match defs
+            .get(name)
+            .and_then(|v| v.iter().find(|d| d.module == *module))
+        {
+            // A theorem a kernel rule builds has no proof function of its own:
+            // the line to read is the entry that applies the rule.
+            Some(d) if *module == "kernel" => match entry_line {
+                Some(line) => format!("{}:{}", file_of(&files, e.module), line),
+                None => format!("kernel.rs:{}", d.line),
+            },
+            Some(d) => format!("{}:{}", file_of(&files, module), d.line),
+            None => {
+                failures.push(format!("{}: no definition of `{name}` in {module}.rs", e.name));
+                continue;
+            }
+        };
+        let deps = edges(
+            module,
+            name,
+            &defs,
+            &masked_by_module,
+            &thm_of,
+        );
+        rows.push(Row {
+            name: e.name.to_string(),
+            module: e.module.to_string(),
+            statement: e.statement.clone(),
+            steps: e.steps,
+            assumptions: e.assumptions(),
+            free: if e.free.is_empty() {
+                "-".to_string()
+            } else {
+                e.free.join(", ")
+            },
+            under: if e.under.is_empty() {
+                "-".to_string()
+            } else {
+                e.under.join("; ")
+            },
+            place,
+            deps: if deps.is_empty() {
+                "-".to_string()
+            } else {
+                deps.into_iter().collect::<Vec<_>>().join(", ")
+            },
+        });
+    }
+
+    let unnamed = builders
+        .iter()
+        .filter(|k| !built_names.contains(*k))
+        .count();
+
+    let modules = listed.len();
+    let index = index_text(&rows, modules, unnamed);
+    let pin = pin_text(&rows);
+    Ok(Built {
+        rows,
+        index,
+        pin,
+        failures,
+        modules,
+    })
+}
+
+/// `crates/burhan/src`, read and masked.
+fn read_src(root: &Path) -> Result<Vec<File>, String> {
+    let dir = root.join(SRC);
+    let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("rs"))
+        .collect();
+    paths.sort();
+    let mut out = Vec::new();
+    for path in paths {
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let module = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
+        let file = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
+        let masked = crate::scan::mask(&text);
+        out.push(File {
+            module,
+            file,
+            text,
+            masked,
+        });
+    }
+    if out.is_empty() {
+        return Err(format!("{SRC} holds no Rust file"));
+    }
+    Ok(out)
+}
+
+fn file_of(files: &[File], module: &str) -> String {
+    files
+        .iter()
+        .find(|f| f.module == module)
+        .map(|f| f.file.clone())
+        .unwrap_or_else(|| format!("{module}.rs"))
+}
+
+/// Every function defined in one file: its name, where it starts, the body it
+/// owns, and whether its signature says it returns a theorem.
+fn defs_in(f: &File) -> Vec<(String, Def, bool)> {
+    let b = f.masked.as_bytes();
+    let mut out = Vec::new();
+    let mut at = 0usize;
+    while let Some(p) = f.masked[at..].find("fn ") {
+        let s = at + p;
+        let before_ok = s == 0
+            || !(b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_');
+        let mut i = s + 3;
+        let start = i;
+        while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+            i += 1;
+        }
+        let name = f.masked[start..i].to_string();
+        if !before_ok || name.is_empty() {
+            at = s + 3;
+            continue;
+        }
+        // The body: the first `{` after the signature, to the brace that closes
+        // it. Comments and strings are already spaces, so a brace is a brace.
+        let Some(open) = f.masked[i..].find('{').map(|p| i + p) else {
+            at = i;
+            continue;
+        };
+        let mut depth = 0i32;
+        let mut end = None;
+        for (k, c) in f.masked[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(open + k + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            at = i;
+            continue;
+        };
+        let builds = f.masked[i..open].contains("-> Result<Thm") || f.masked[i..open].contains("-> Thm");
+        out.push((
+            name,
+            Def {
+                module: f.module.clone(),
+                line: 1 + f.masked[..s].matches('\n').count(),
+                body: (open, end),
+            },
+            builds,
+        ));
+        at = end;
+    }
+    out
+}
+
+/// What one `derived()` list says: `(name, the call that builds it, the line)`.
+///
+/// The names are string literals and the calls are code, and the masked text has
+/// the literals blanked, so the names are read from the original and the
+/// structure from the masked copy. Both are the same bytes, so a position in one
+/// is a position in the other.
+fn registered_in(text: &str, masked: &str) -> Result<Vec<(String, String, usize)>, String> {
+    let start = masked
+        .find("pub fn derived(")
+        .ok_or_else(|| "no `pub fn derived()`".to_string())?;
+    let list = masked[start..]
+        .find("vec![")
+        .map(|p| start + p + "vec![".len())
+        .ok_or_else(|| "`derived()` does not return a `vec![...]`".to_string())?;
+    let mut depth = 1i32;
+    let mut end = None;
+    for (k, c) in masked[list..].char_indices() {
+        match c {
+            '[' => depth += 1,
+            ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(list + k);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let end = end.ok_or_else(|| "the `vec![` in `derived()` is not closed".to_string())?;
+    let tb = text.as_bytes();
+    let mb = masked.as_bytes();
+    let mut out: Vec<(String, String, usize)> = Vec::new();
+    let mut at = list;
+    while let Some(p) = masked[at..end].find('(') {
+        let s = at + p;
+        // An entry starts where a tuple does: after `[` or `,`. `var("x")` in an
+        // argument is not an entry, and this is what tells them apart.
+        let prev = masked[..s].chars().rev().find(|c| !c.is_whitespace());
+        if !matches!(prev, Some('[') | Some(',')) {
+            at = s + 1;
+            continue;
+        }
+        // The name may be on the same line or the next one.
+        let mut i = s + 1;
+        while i < end && tb[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if tb.get(i) != Some(&b'"') {
+            at = s + 1;
+            continue;
+        }
+        i += 1;
+        let name_start = i;
+        while i < end && tb[i] != b'"' {
+            i += 1;
+        }
+        if i >= end {
+            break;
+        }
+        let name = text[name_start..i].to_string();
+        // A literal is a plain run of bytes: if the mask left anything but a
+        // space inside it, this is not a string the scan can read.
+        if !name.is_empty() && !mb[name_start..i].iter().all(|c| *c == b' ') {
+            at = s + 1;
+            continue;
+        }
+        i += 1;
+        while i < end && tb[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if tb.get(i) != Some(&b',') {
+            at = s + 1;
+            continue;
+        }
+        i += 1;
+        while i < end && tb[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let callee_start = i;
+        while i < end && (mb[i].is_ascii_alphanumeric() || mb[i] == b'_' || mb[i] == b':') {
+            i += 1;
+        }
+        let callee = masked[callee_start..i].to_string();
+        if !name.is_empty() && !callee.is_empty() {
+            out.push((name, callee, 1 + masked[..s].matches('\n').count()));
+        }
+        at = i.max(s + 1);
+    }
+    if out.is_empty() {
+        return Err("`derived()` registers nothing".to_string());
+    }
+    Ok(out)
+}
+
+/// The module and function a call names.
+///
+/// A path is followed; a bare name is looked up in the module that wrote the
+/// call first, and in the whole crate only when it is not there.
+fn resolve(callee: &str, module: &str, defs: &BTreeMap<String, Vec<Def>>) -> Option<(String, String)> {
+    if let Some((path, rest)) = callee.rsplit_once("::") {
+        let owner = path.rsplit("::").next().unwrap_or(path);
+        if defs
+            .get(rest)
+            .map(|v| v.iter().any(|d| d.module == owner))
+            .unwrap_or(false)
+        {
+            return Some((owner.to_string(), rest.to_string()));
+        }
+        return None;
+    }
+    let candidates = defs.get(callee)?;
+    if candidates.iter().any(|d| d.module == module) {
+        return Some((module.to_string(), callee.to_string()));
+    }
+    if candidates.len() == 1 {
+        return Some((candidates[0].module.clone(), callee.to_string()));
+    }
+    None
+}
+
+/// The registered theorems a theorem's proof calls.
+///
+/// The walk starts at the function that builds the theorem, follows the helpers
+/// beside it, and stops at the first registered theorem it reaches: a helper is
+/// any function that builds no registered theorem, so `mul_comm` reaches
+/// `add_comm` through `add_comm_at` without the reader having to follow it by
+/// hand. A call to a name defined in another module is an edge only when it is a
+/// registered theorem there; anything else is a tactic or a kernel rule and is
+/// not walked into, because a proof's helpers live in its own file.
+fn edges(
+    module: &str,
+    name: &str,
+    defs: &BTreeMap<String, Vec<Def>>,
+    masked: &BTreeMap<String, &str>,
+    thm_of: &BTreeMap<(String, String), BTreeSet<String>>,
+) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut queue: Vec<(String, String)> = vec![(module.to_string(), name.to_string())];
+    let start = (module.to_string(), name.to_string());
+    while let Some((m, f)) = queue.pop() {
+        if !seen.insert((m.clone(), f.clone())) {
+            continue;
+        }
+        if (m.clone(), f.clone()) != start
+            && let Some(names) = thm_of.get(&(m.clone(), f.clone()))
+        {
+            // One function, two names: the entry in the function's own module is
+            // the canonical one, and the edge names it. The other row is still in
+            // the index, so the second registration is not hidden by this.
+            if names.contains(&f) {
+                out.insert(f.clone());
+            } else {
+                for n in names {
+                    out.insert(n.clone());
+                }
+            }
+            continue;
+        }
+        let Some(text) = masked.get(&m) else { continue };
+        let Some(candidates) = defs.get(&f) else { continue };
+        for d in candidates.iter().filter(|d| d.module == m) {
+            for call in calls_in(text, d.body) {
+                if defs
+                    .get(&call)
+                    .map(|v| v.iter().any(|d| d.module == m))
+                    .unwrap_or(false)
+                {
+                    queue.push((m.clone(), call));
+                    continue;
+                }
+                if let Some(v) = defs.get(&call) {
+                    for other in v.iter().filter(|d| d.module != m) {
+                        if thm_of.contains_key(&(other.module.clone(), call.clone())) {
+                            queue.push((other.module.clone(), call.clone()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.remove(name);
+    out
+}
+
+/// The names a body calls: an identifier followed by `(`, with macros left out.
+fn calls_in(masked: &str, body: (usize, usize)) -> Vec<String> {
+    const KEYWORDS: [&str; 20] = [
+        "if", "while", "for", "match", "return", "let", "loop", "in", "as", "move", "Some", "Ok",
+        "Err", "None", "vec", "format", "assert", "println", "write", "drop",
+    ];
+    let b = masked.as_bytes();
+    let (start, end) = body;
+    let mut out = Vec::new();
+    let mut i = start;
+    while i < end {
+        if b[i].is_ascii_alphabetic() || b[i] == b'_' {
+            let s = i;
+            while i < end && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                i += 1;
+            }
+            let name = &masked[s..i];
+            let mut j = i;
+            while j < end && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if b.get(j) == Some(&b'(') && !KEYWORDS.contains(&name) && !out.iter().any(|n| n == name)
+            {
+                out.push(name.to_string());
+            }
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The whole index, as one table.
+fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
+    let mut out = String::new();
+    out.push_str("# The burhan library index: every theorem the tree registers, one row each.\n");
+    out.push_str("#\n");
+    out.push_str("# Built by `cargo xtask catalogue` from the `derived()` lists in crates/burhan/src,\n");
+    out.push_str("# with every statement, step count and hypothesis read back from the kernel. Nothing\n");
+    out.push_str("# here is a claim somebody typed: a row exists because the kernel built the theorem.\n");
+    out.push_str("#\n");
+    out.push_str("# name<TAB>statement<TAB>kernel_steps<TAB>assumptions<TAB>module<TAB>where<TAB>free<TAB>under<TAB>depends_on\n");
+    out.push_str("#\n");
+    out.push_str("# statement     what `peano::show` prints for the conclusion of the theorem the kernel built\n");
+    out.push_str("# kernel_steps  rule applications, counted where they happen (`Thm::steps`)\n");
+    out.push_str("# assumptions   the hypotheses the theorem is proved under\n");
+    out.push_str("# module        the module whose `derived()` list registers it\n");
+    out.push_str("# where         the file and line of the function that builds it\n");
+    out.push_str("# free          the variables the statement leaves free: a scheme, not a closed theorem\n");
+    out.push_str("# under         the hypotheses, printed; `-` when there are none\n");
+    out.push_str("# depends_on    the other registered theorems this theorem's build function calls,\n");
+    out.push_str("#               directly or through the helpers beside it; `-` when it calls none\n");
+    out.push_str("#\n");
+    out.push_str(&format!(
+        "# {} theorems in {modules} modules. {unnamed} function(s) in {SRC} build a theorem and no\n",
+        rows.len()
+    ));
+    out.push_str("# `derived()` list registers one of them: that is the part of the tree this index does not\n");
+    out.push_str("# reach yet, counted here so the gap is a number and not a silence.\n");
+    for r in rows {
+        out.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            r.name,
+            r.statement,
+            r.steps,
+            r.assumptions,
+            r.module,
+            r.place,
+            r.free,
+            r.under,
+            r.deps
+        ));
+    }
+    out
+}
+
+/// The pin: one row per module, plus the total.
+fn pin_text(rows: &[Row]) -> String {
+    let mut out = String::new();
+    out.push_str("# The library pin: one row per module that registers theorems.\n");
+    out.push_str("#\n");
+    out.push_str("# Written by `cargo xtask catalogue --write`, checked by `cargo xtask catalogue --check`.\n");
+    out.push_str("# The full index is not here on purpose: it carries a file and a line per theorem, and a\n");
+    out.push_str("# line number in a shared file is rewritten by every edit above it in the module it points\n");
+    out.push_str("# at. A row here holds what a proof can change without moving: how many theorems the\n");
+    out.push_str("# module registers, the kernel steps they cost, the hypotheses they are proved under, and a\n");
+    out.push_str("# fingerprint of their names, statements, hypotheses and steps. A proof edited into\n");
+    out.push_str("# proving something else moves the fingerprint and turns the check red.\n");
+    out.push_str("#\n");
+    out.push_str("# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint\n");
+    let mut modules: Vec<&str> = rows.iter().map(|r| r.module.as_str()).collect();
+    modules.sort();
+    modules.dedup();
+    for module in modules {
+        let mut mine: Vec<&Row> = rows.iter().filter(|r| r.module == module).collect();
+        mine.sort_by(|a, b| a.name.cmp(&b.name));
+        out.push_str(&format!(
+            "{module}\t{}\t{}\t{}\t{}\n",
+            mine.len(),
+            mine.iter().map(|r| r.steps).sum::<usize>(),
+            mine.iter().map(|r| r.assumptions).sum::<usize>(),
+            fingerprint(&mine)
+        ));
+    }
+    let mut all: Vec<&Row> = rows.iter().collect();
+    all.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
+    out.push_str(&format!(
+        "all\t{}\t{}\t{}\t{}\n",
+        all.len(),
+        all.iter().map(|r| r.steps).sum::<usize>(),
+        all.iter().map(|r| r.assumptions).sum::<usize>(),
+        fingerprint(&all)
+    ));
+    out
+}
+
+/// The fingerprint of a module's theorems: one hash over the name, statement,
+/// hypotheses and step count of each, in name order.
+fn fingerprint(rows: &[&Row]) -> String {
+    let mut text = String::new();
+    for r in rows {
+        text.push_str(&format!(
+            "{}\t{}\t{}\t{}\n",
+            r.name, r.statement, r.under, r.steps
+        ));
+    }
+    crate::scan::digest_of(&text)
+}
+
+/// Compare the tree with the pin, and say which line differs when one does.
+fn check_pin(root: &Path, built: &Built) -> i32 {
+    let path = root.join(PIN);
+    let have = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("catalogue: {PIN} is not in the tree ({e}); run `cargo xtask catalogue --write`");
+            return 1;
+        }
+    };
+    if have == built.pin {
+        println!(
+            "catalogue: {PIN} matches the tree: {} theorems in {} modules, {} kernel steps",
+            built.rows.len(),
+            built.modules,
+            built.steps()
+        );
+        return 0;
+    }
+    let mut a = have.lines();
+    let mut b = built.pin.lines();
+    let mut n = 0usize;
+    loop {
+        n += 1;
+        match (a.next(), b.next()) {
+            (Some(x), Some(y)) if x == y => continue,
+            (Some(x), Some(y)) => {
+                eprintln!("catalogue: {PIN}:{n} differs");
+                eprintln!("  in the file: {x}");
+                eprintln!("  in the tree: {y}");
+            }
+            (Some(x), None) => {
+                eprintln!("catalogue: {PIN}:{n} has a line the tree does not: {x}");
+            }
+            (None, Some(y)) => {
+                eprintln!(
+                    "catalogue: {PIN} ends at line {} and the tree does not: {y}",
+                    n - 1
+                );
+            }
+            (None, None) => break,
+        }
+        break;
+    }
+    eprintln!("catalogue: run `cargo xtask catalogue --write` and read the diff before committing it");
+    1
+}

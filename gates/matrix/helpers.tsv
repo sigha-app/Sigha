@@ -32,6 +32,8 @@ sum_fits	bounds.rs	53cd71dceb680b97
 mul_fits	bounds.rs	3c1a8f22f80ef2e7
 shift_fits	bounds.rs	de6488284ab40856
 cast_fits	bounds.rs	546beb8831383add
+assumptions	catalogue.rs	c50d2099d2f1c318
+build	catalogue.rs	365f1a10019a56d5
 report	bridge.rs	8381b59e1be19637
 rule_table	chain.rs	6d190a8cc7841cf1
 check_file	chain.rs	eba194d9a4219183
@@ -182,7 +184,7 @@ derived	peano.rs	5942d93f97634ab3
 show	peano.rs	fdd932373a545499
 show_term	peano.rs	e5d1626080daee4b
 free_vars	peano.rs	f38684e47608e5ec
-report	peano.rs	6d24d9a41cbcc1a4
+report	peano.rs	f4f796770c80a806
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 no_self_successor	peano.rs	abed7c20ad23ffc5

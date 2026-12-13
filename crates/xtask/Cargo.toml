@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 sigha-hash = { path = "../sigha-hash" }
+burhan = { path = "../burhan" }
 sigha-formats = { path = "../sigha-formats" }
 sigha = { path = "../.." }
 sigha-base = { path = "../sigha-base" }

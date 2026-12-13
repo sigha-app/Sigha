@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::map::{self, out, Sources, Tree};
+use crate::scan::mask;
 
 pub fn graph_run(args: &[String]) -> i32 {
     let root = crate::map::root_of(args);
@@ -459,73 +460,6 @@ fn collect_modules(
     }
 }
 
-/// A `mod`/`use` reader that keeps the line count stable and the braces honest,
-/// by blanking comments and string literals. Same rule as the rest of xtask: no
-/// Rust parser, and no claim to be one.
-fn mask(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    #[derive(PartialEq)]
-    enum S {
-        Code,
-        Line,
-        Block,
-        Str,
-    }
-    let mut state = S::Code;
-    while let Some(c) = chars.next() {
-        match state {
-            S::Code => {
-                if c == '/' && chars.peek() == Some(&'/') {
-                    state = S::Line;
-                    out.push(' ');
-                } else if c == '/' && chars.peek() == Some(&'*') {
-                    state = S::Block;
-                    out.push(' ');
-                } else if c == '"' {
-                    state = S::Str;
-                    out.push(' ');
-                } else {
-                    out.push(c);
-                }
-            }
-            S::Line => {
-                if c == '\n' {
-                    state = S::Code;
-                    out.push('\n');
-                } else {
-                    out.push(' ');
-                }
-            }
-            S::Block => {
-                if c == '*' && chars.peek() == Some(&'/') {
-                    chars.next();
-                    state = S::Code;
-                    out.push_str("  ");
-                } else if c == '\n' {
-                    out.push('\n');
-                } else {
-                    out.push(' ');
-                }
-            }
-            S::Str => {
-                if c == '\\' {
-                    chars.next();
-                    out.push_str("  ");
-                } else if c == '"' {
-                    state = S::Code;
-                    out.push(' ');
-                } else if c == '\n' {
-                    state = S::Code;
-                    out.push('\n');
-                } else {
-                    out.push(' ');
-                }
-            }
-        }
-    }
-    out
-}
 
 /// The paths a `use` line names, one per item in a braced list.
 fn use_paths(line: &str) -> Vec<String> {

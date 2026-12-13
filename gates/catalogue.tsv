@@ -1,0 +1,19 @@
+# The library pin: one row per module that registers theorems.
+#
+# Written by `cargo xtask catalogue --write`, checked by `cargo xtask catalogue --check`.
+# The full index is not here on purpose: it carries a file and a line per theorem, and a
+# line number in a shared file is rewritten by every edit above it in the module it points
+# at. A row here holds what a proof can change without moving: how many theorems the
+# module registers, the kernel steps they cost, the hypotheses they are proved under, and a
+# fingerprint of their names, statements, hypotheses and steps. A proof edited into
+# proving something else moves the fingerprint and turns the check red.
+#
+# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint
+divmod	19	2957	15	02d560dcb3087a5f
+order	13	1220	8	6dbb6ba9a028eeb0
+peano	23	10466	0	96b3ded49f92cf4d
+pow	5	785	0	280a6159d72b924d
+total	2	192	0	ece1286f82360133
+z	5	830	5	c86c723e6341d1ac
+zorder	6	5228	0	a799a2a956b5643f
+all	73	21678	28	2cdb7bf7f726b8ed
