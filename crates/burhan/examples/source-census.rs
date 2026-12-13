@@ -186,6 +186,40 @@ fn main() {
             }
         }
     }
+    // The other half of the language, and the half the theorem count cannot see:
+    // a definition is not a theorem, so a census that counts theorems says zero
+    // about `def` however many the files carry.
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/proofs");
+    let mut files = 0usize;
+    let mut definitions = 0usize;
+    let mut proposition_definitions = 0usize;
+    let mut file_theorems = 0usize;
+    let mut proved_in_files = 0usize;
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        let mut paths: Vec<_> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "burhan"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(checked) = check_module(&text, Limits { depth: 4, budget: 200 }) else {
+                println!("file {} does not check", path.display());
+                continue;
+            };
+            files += 1;
+            definitions += checked.definitions.len();
+            proposition_definitions += checked.propositions.len();
+            file_theorems += checked.outcomes.len();
+            proved_in_files += checked.outcomes.iter().filter(|o| o.solved()).count();
+        }
+    }
+    println!(
+        "definitions written in burhan files: {definitions} in {files} file(s), \
+         {proposition_definitions} of them with a proposition body"
+    );
+    println!("theorems written in burhan files: {proved_in_files} of {file_theorems} proved");
+
     println!("registered theorems: {written}");
     println!("statements that name a symbol of an inductive environment: {} {symbolic:?}", symbolic.len());
     println!("outside the source grammar: {} {:?}", outside.len(), outside);

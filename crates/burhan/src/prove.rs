@@ -1499,6 +1499,10 @@ pub fn statement_of_in_env(
 #[derive(Clone, Debug, Default)]
 pub struct Checked {
     pub definitions: Vec<String>,
+    /// The definitions whose body is a proposition, by name. They are in
+    /// `definitions` too: this says which kind each one is, because a counter
+    /// that cannot tell them apart cannot say what the language can write.
+    pub propositions: Vec<String>,
     pub inductives: Vec<String>,
     pub outcomes: Vec<Outcome>,
 }
@@ -1538,6 +1542,7 @@ pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
                         let name = def.name.clone();
                         defs.insert_prop(def)
                             .map_err(|message| Diagnostic { span: declaration.span, message })?;
+                        checked.propositions.push(name.clone());
                         name
                     }
                 };
