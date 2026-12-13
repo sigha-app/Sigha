@@ -64,7 +64,132 @@ pub fn tmp_move2(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm
     ])
 }
 
-/// The four terms of an integer equality.
+/// `(x+y)+(m+(z+w)) = (y+w')+...`: the second move, from `line_4` to `line_5`:
+/// `(cg+cf)+(be+(bf+dg)) = (cf+bf)+(be+(cg+dg))`.
+///
+/// The pair swaps first, the skeleton move does the bulk, and three steps at the
+/// end bring the tail back: `comm`, `assoc`, `comm`.
+pub fn tmp_move3(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+    let (mw, _) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
+    let tail = m.clone() + (z.clone() + w.clone());
+    let (xy, yx) = (x.clone() + y.clone(), y.clone() + x.clone());
+    peano::chain(&[
+        // (x+y) -> (y+x)
+        add_congr(&peano::add_comm_at(x, y)?, &refl(&tail)?)?,
+        // skeleton(y, x, m, z, w): (y+x)+(m+(z+w)) = (y+z)+(x+(m+w))
+        tmp_move2(y, x, m, z, w)?,
+        // the tail: x+(m+w) -> m+(x+w)
+        add_congr(&refl(&(y.clone() + z.clone()))?, &peano::add_comm_at(x, &mw)?)?,
+        add_congr(
+            &refl(&(y.clone() + z.clone()))?,
+            &peano::add_assoc_at(m, w, x)?,
+        )?,
+        add_congr(
+            &refl(&(y.clone() + z.clone()))?,
+            &add_congr(&refl(m)?, &peano::add_comm_at(w, x)?)?,
+        )?,
+    ])
+}
+
+/// `(a+b)+(c+x) = (a+c)+(b+x)`: the second term of the pair and the first of the
+/// tail exchange places. Six steps, and the shape the third move ends with.
+pub fn tmp_swap_mid(a: &Expr, b: &Expr, c: &Expr, x: &Expr) -> Result<Thm, Error> {
+    let (_ab, cx, bx, _ac, _acb) = (
+        a.clone() + b.clone(),
+        c.clone() + x.clone(),
+        b.clone() + x.clone(),
+        a.clone() + c.clone(),
+        (a.clone() + c.clone()) + b.clone(),
+    );
+    peano::chain(&[
+        peano::add_assoc_at(a, b, &cx)?, // (a+b)+(c+x) = a+(b+(c+x))
+        add_congr(&refl(a)?, &sym(&peano::add_assoc_at(b, c, x)?)?)?, // = a+((b+c)+x)
+        add_congr(&refl(a)?, &add_congr(&peano::add_comm_at(b, c)?, &refl(x)?)?)?, // = a+((c+b)+x)
+        add_congr(&refl(a)?, &peano::add_assoc_at(c, b, x)?)?, // = a+(c+(b+x))
+        sym(&peano::add_assoc_at(a, c, &bx)?)?, // = (a+c)+(b+x)
+    ])
+}
+
+/// `(af+df)+(be+(cg+dg)) = (dg+df)+(be+(cg+af))`: the third move, `line_6` to
+/// `line_7`. The pair and the tail exchange a term each; the second move does
+/// the middle and `tmp_swap_mid` puts the last term where the claim wants it.
+pub fn tmp_move4(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+    let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
+    let mw = m.clone() + w.clone();
+    let yw = y.clone() + w.clone();
+    let zx = pair(z, x);
+    let wm = pair(w, m);
+    let tail = m.clone() + (y.clone() + w.clone());
+    let (y_mw, w_m_y, zx_y) = (
+        y.clone() + mw.clone(),
+        w.clone() + m.clone(),
+        zx.clone() + y.clone(),
+    );
+    peano::chain(&[
+        add_congr(
+            &peano::add_comm_at(x, y)?,
+            &refl(&(m.clone() + (z.clone() + w.clone())))?,
+        )?, // (y+x)+(m+(z+w))
+        tmp_move3(y, x, m, z, w)?,                             // (x+z)+(m+(y+w))
+        add_congr(&peano::add_comm_at(x, z)?, &refl(&tail)?)?, // (z+x)+(m+(y+w))
+        add_congr(&refl(&zx)?, &add_congr(&refl(m)?, &peano::add_comm_at(y, w)?)?)?, // (z+x)+(m+(w+y))
+        add_congr(&refl(&zx)?, &sym(&peano::add_assoc_at(m, w, y)?)?)?, // (z+x)+((m+w)+y)
+        add_congr(
+            &refl(&zx)?,
+            &add_congr(&peano::add_comm_at(m, w)?, &refl(y)?)?,
+        )?, // (z+x)+((w+m)+y)
+        sym(&peano::add_assoc_at(&zx, &wm, y)?)?, // ((z+x)+(w+m))+y
+        add_congr(&peano::add_comm_at(&zx, &wm)?, &refl(y)?)?, // ((w+m)+(z+x))+y
+        peano::add_assoc_at(&wm, &zx, y)?,        // (w+m)+((z+x)+y)
+        add_congr(&refl(&wm)?, &peano::add_comm_at(&zx, y)?)?, // (w+m)+(y+(z+x))
+        tmp_swap_mid(w, m, y, &zx)?,              // (w+y)+(m+(z+x))
+    ])
+}
+
+/// `(de+dh)+(be+(cg+af)) = ((cg+dh)+(af+be))+de`: the fourth move, `line_8` to
+/// the last line. The carrier `de` crosses to the far end and the four terms
+/// behind it pair up as the claim wants them.
+pub fn tmp_move5(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+    // x=de, y=dh, m=be, z=cg, w=af; the claim is ((z+y)+(w+m))+x.
+    let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
+    let (yz, wm) = (pair(y, z), pair(w, m));
+    let rest = m.clone() + (z.clone() + w.clone());
+    peano::chain(&[
+        add_congr(&peano::add_comm_at(x, y)?, &refl(&rest)?)?, // (y+x)+(m+(z+w))
+        tmp_swap3(y, x, &rest)?,                               // (y+(m+(z+w)))+x
+        add_congr(
+            &sym(&peano::add_assoc_at(y, m, &(z.clone() + w.clone()))?)?,
+            &refl(x)?,
+        )?, // ((y+m)+(z+w))+x
+        add_congr(&tmp_swap_mid(y, m, z, w)?, &refl(x)?)?, // ((y+z)+(m+w))+x
+        add_congr(
+            &add_congr(&peano::add_comm_at(y, z)?, &peano::add_comm_at(m, w)?)?,
+            &refl(x)?,
+        )?, // ((z+y)+(w+m))+x
+    ])
+}
+
+/// `((x+y)+(z+w))+v = (x+v)+(y+(z+w))`: the first move, from the hypothesis to
+/// `line_1`, where the carrier `v` joins the left factor.
+pub fn tmp_move_a(x: &Expr, y: &Expr, z: &Expr, w: &Expr, v: &Expr) -> Result<Thm, Error> {
+    let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
+    let zw = pair(z, w);
+    let xv = pair(x, v);
+    let yzw = y.clone() + zw.clone();
+    peano::chain(&[
+        add_congr(&tmp_swap_mid(x, y, z, w)?, &refl(v)?)?, // ((x+z)+(y+w))+v
+        add_congr(
+            &peano::add_assoc_at(x, z, &(y.clone() + w.clone()))?,
+            &refl(v)?,
+        )?, // (x+(z+(y+w)))+v
+        tmp_swap3(x, &(z.clone() + (y.clone() + w.clone())), v)?, // (x+v)+(z+(y+w))
+        add_congr(&refl(&xv)?, &peano::add_comm_at(z, &(y.clone() + w.clone()))?)?, // (x+v)+((y+w)+z)
+        add_congr(&refl(&xv)?, &peano::add_assoc_at(y, w, z)?)?, // (x+v)+(y+(w+z))
+        add_congr(&refl(&xv)?, &add_congr(&refl(y)?, &peano::add_comm_at(w, z)?)?)?, // (x+v)+(y+(z+w))
+    ])
+}
+
+/// The four terms of an integer equality./// The four terms of an integer equality.
 fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
     match t.concl() {
         Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
