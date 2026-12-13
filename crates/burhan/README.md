@@ -475,7 +475,11 @@ both ends and stops where the two meet, which is the same chain at half the widt
   is a term too (`Term::rec`: a motive, one case per constructor, the value), with iota in
   `normalize` so a case computes at a constructor. A case is given one hypothesis per recursive
   argument, the motive at that argument, and iota supplies the eliminator again there - so the
-  reduction is structural only because the declaration refused every other shape: strict
+  The layer also has its own recursion on the built-in naturals (`Term::nat_rec`) and `+` and
+  `*` on them, so a function like the factorial is a term that computes - `fact 3` reduces to
+  `6` - and the kernel's trusted base does not grow to hold it: the two factorial axioms the
+  kernel would need are not there, because the layer does not need them.
+  The reduction is structural only because the declaration refused every other shape: strict
   positivity is checked where types are declared (`data::Signature::check`), and a type that
   occurs to the left of an arrow in its own constructor is refused there, before any term can
   name it. There is still no `let`, no global environment beyond the declared types and no

@@ -157,12 +157,29 @@ pub enum Node {
     /// The name is checked against the environment the term is typed in, so a
     /// constructor of a type nobody declared is refused rather than assumed.
     Ctor(String, Vec<Term>),
+    /// `a + b`, on the naturals.
+    Add(Box<Term>, Box<Term>),
+    /// `a * b`, on the naturals.
+    Mul(Box<Term>, Box<Term>),
+    /// `rec` on the built-in naturals: a motive, the case at zero, the case at a
+    /// successor, and the value. The successor case names its own binder and the
+    /// hypothesis for its predecessor.
+    NatRec(Box<Term>, Box<Term>, Box<NatCase>, Box<Term>),
     /// `rec (motive) (cases) (scrutinee)`: the eliminator of a declared type.
     ///
     /// `cases` carries one case per constructor, each naming the constructor it is
     /// about: the name is what iota matches on, so reduction does not need the
     /// environment the term was typed in.
     Rec(Box<Term>, Vec<Case>, Box<Term>),
+}
+
+/// The successor case of a [`Node::NatRec`]: the name its predecessor is bound to,
+/// the name the hypothesis is bound to, and the body.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NatCase {
+    pub binder: String,
+    pub ih: String,
+    pub body: Term,
 }
 
 /// One case of a [`Node::Rec`]: the constructor it is about, the names its
@@ -226,6 +243,28 @@ impl Term {
     /// A constructor of a declared type, applied to its arguments.
     pub fn ctor(name: &str, args: Vec<Term>) -> Term {
         Term(Node::Ctor(name.to_string(), args))
+    }
+
+    /// `a + b` on the naturals.
+    #[allow(clippy::should_implement_trait)]
+    pub fn add(a: Term, b: Term) -> Term {
+        Term(Node::Add(Box::new(a), Box::new(b)))
+    }
+
+    /// `a * b` on the naturals.
+    #[allow(clippy::should_implement_trait)]
+    pub fn mul(a: Term, b: Term) -> Term {
+        Term(Node::Mul(Box::new(a), Box::new(b)))
+    }
+
+    /// The eliminator of the built-in naturals.
+    pub fn nat_rec(motive: Term, zero: Term, case: NatCase, scrutinee: Term) -> Term {
+        Term(Node::NatRec(
+            Box::new(motive),
+            Box::new(zero),
+            Box::new(case),
+            Box::new(scrutinee),
+        ))
     }
 
     /// The eliminator of a declared type: a motive, one case per constructor, and
@@ -416,6 +455,39 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             };
             check(ctx, a, dom)?;
             subst_term(cod, name, a)
+        }
+        Node::Add(a, b) | Node::Mul(a, b) => {
+            check(ctx, a, &Term::nat())?;
+            check(ctx, b, &Term::nat())?;
+            Ok(Term::nat())
+        }
+        Node::NatRec(motive, zero, case, scrutinee) => {
+            check(ctx, scrutinee, &Term::nat())?;
+            let (x, dom, cod) = match motive.node() {
+                Node::Lam(x, dom, cod) => (x.clone(), (**dom).clone(), (**cod).clone()),
+                _ => {
+                    return Err(Error::Shape(
+                        "infer: the eliminator's motive is not a lambda",
+                    ))
+                }
+            };
+            if normalize(&dom)? != Term::nat() {
+                return Err(Error::Shape(
+                    "infer: the motive of a recursion on the naturals is not over the naturals",
+                ));
+            }
+            sort_of(
+                &ctx.bind(&x, Term::nat()),
+                &cod,
+                "infer: the motive's body is not a type",
+            )?;
+            check(ctx, zero, &subst_term(&cod, &x, &Term::lit(0))?)?;
+            let under = ctx
+                .bind(&case.binder, Term::nat())
+                .bind(&case.ih, subst_term(&cod, &x, &Term::var(&case.binder))?);
+            let succ = Term::succ(Term::var(&case.binder));
+            check(&under, &case.body, &subst_term(&cod, &x, &succ)?)?;
+            subst_term(&cod, &x, scrutinee)
         }
         Node::Ctor(name, args) => {
             let (sig, ctor) = ctor_of(ctx.env(), name)?;
@@ -608,6 +680,34 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
             subst_term(a, name, with)?,
         )),
         Node::Prop(p) => Ok(Term::prop(kernel::subst(p, name, &expr_of(with)?)?)),
+        Node::Add(a, b) => Ok(Term::add(
+            subst_term(a, name, with)?,
+            subst_term(b, name, with)?,
+        )),
+        Node::Mul(a, b) => Ok(Term::mul(
+            subst_term(a, name, with)?,
+            subst_term(b, name, with)?,
+        )),
+        Node::NatRec(motive, zero, case, scrutinee) => {
+            let motive = subst_term(motive, name, with)?;
+            let zero = subst_term(zero, name, with)?;
+            let scrutinee = subst_term(scrutinee, name, with)?;
+            let body = if case.binder == name || case.ih == name {
+                case.body.clone()
+            } else {
+                subst_term(&case.body, name, with)?
+            };
+            Ok(Term::nat_rec(
+                motive,
+                zero,
+                NatCase {
+                    binder: case.binder.clone(),
+                    ih: case.ih.clone(),
+                    body,
+                },
+                scrutinee,
+            ))
+        }
         Node::Ctor(n, args) => Ok(Term::ctor(
             n,
             args.iter()
@@ -708,6 +808,13 @@ fn occurs(t: &Term, name: &str) -> bool {
         Node::Lam(x, dom, body) => x == name || occurs(dom, name) || occurs(body, name),
         Node::Prop(p) => peano::free_vars(p).iter().any(|v| v == name),
         Node::All(x, body) => x == name || peano::free_vars(body).iter().any(|v| v == name),
+        Node::Add(a, b) | Node::Mul(a, b) => occurs(a, name) || occurs(b, name),
+        Node::NatRec(motive, zero, case, scrutinee) => {
+            occurs(motive, name)
+                || occurs(zero, name)
+                || occurs(scrutinee, name)
+                || occurs(&case.body, name)
+        }
         Node::Ctor(_, args) => args.iter().any(|a| occurs(a, name)),
         Node::Rec(motive, cases, scrutinee) => {
             occurs(motive, name)
@@ -752,6 +859,18 @@ fn expr_of(t: &Term) -> Result<Expr, Error> {
         _ => Err(Error::Shape(
             "subst: only a variable, a numeral, a successor or a constructor goes into an embedded proposition",
         )),
+    }
+}
+
+/// The numeral a term stands for, when it is a numeral written either way.
+fn as_numeral(t: &Term) -> Option<u128> {
+    match t.node() {
+        Node::Lit(n) => Some(*n),
+        Node::Succ(a) => as_numeral(a).map(|n| n + 1),
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        }
     }
 }
 
@@ -804,6 +923,54 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
             | Node::Proof(..)
             | Node::All(..)
             | Node::Ctor(..) => return Ok(current.clone()),
+            Node::Add(a, b) => {
+                let a = normalize_in(a, fuel)?;
+                let b = normalize_in(b, fuel)?;
+                match (as_numeral(&a), as_numeral(&b)) {
+                    (Some(x), Some(y)) => Term::lit(x.saturating_add(y)),
+                    _ => return Ok(Term::add(a, b)),
+                }
+            }
+            Node::Mul(a, b) => {
+                let a = normalize_in(a, fuel)?;
+                let b = normalize_in(b, fuel)?;
+                match (as_numeral(&a), as_numeral(&b)) {
+                    (Some(x), Some(y)) => Term::lit(x.saturating_mul(y)),
+                    _ => return Ok(Term::mul(a, b)),
+                }
+            }
+            Node::NatRec(motive, zero, case, scrutinee) => {
+                let scrutinee = normalize_in(scrutinee, fuel)?;
+                // A numeral and a successor are the same value here: `Lit(3)` is
+                // `S(S(S(0)))` written short, and the recursion reads both.
+                let predecessor = match scrutinee.node() {
+                    Node::Lit(0) => None,
+                    Node::Lit(n) => Some(Term::lit(n - 1)),
+                    Node::Succ(t) => Some((**t).clone()),
+                    _ => {
+                        return Ok(Term::nat_rec(
+                            (**motive).clone(),
+                            (**zero).clone(),
+                            (**case).clone(),
+                            scrutinee,
+                        ))
+                    }
+                };
+                match predecessor {
+                    None => (**zero).clone(),
+                    Some(t) => {
+                        let ih = Term::nat_rec(
+                            (**motive).clone(),
+                            (**zero).clone(),
+                            (**case).clone(),
+                            t.clone(),
+                        );
+                        let mut body = subst_term(&case.body, &case.binder, &t)?;
+                        body = subst_term(&body, &case.ih, &ih)?;
+                        body
+                    }
+                }
+            }
             Node::Rec(motive, cases, scrutinee) => {
                 let scrutinee = normalize_in(scrutinee, fuel)?;
                 match scrutinee.node() {
@@ -897,6 +1064,17 @@ fn alpha(a: &Term, b: &Term, sa: &mut Vec<String>, sb: &mut Vec<String>) -> bool
         (Node::Prop(p), Node::Prop(q)) => p == q,
         (Node::Proof(p), Node::Proof(q)) => p == q,
         (Node::All(x, p), Node::All(y, q)) => x == y && p == q,
+        (Node::Add(a, b), Node::Add(c, d)) | (Node::Mul(a, b), Node::Mul(c, d)) => {
+            alpha(a, c, sa, sb) && alpha(b, d, sa, sb)
+        }
+        (Node::NatRec(ma, za, ca, sa1), Node::NatRec(mb, zb, cb, sb1)) => {
+            ca.binder == cb.binder
+                && ca.ih == cb.ih
+                && alpha(ma, mb, sa, sb)
+                && alpha(za, zb, sa, sb)
+                && alpha(&ca.body, &cb.body, sa, sb)
+                && alpha(sa1, sb1, sa, sb)
+        }
         (Node::Ctor(n, xs), Node::Ctor(m, ys)) => {
             n == m
                 && xs.len() == ys.len()
@@ -953,6 +1131,9 @@ pub fn show(t: &Term) -> String {
             let parts: Vec<String> = args.iter().map(show).collect();
             format!("{name}({})", parts.join(", "))
         }
+        Node::Add(a, b) => format!("({} + {})", show(a), show(b)),
+        Node::Mul(a, b) => format!("({} * {})", show(a), show(b)),
+        Node::NatRec(_, _, _, scrutinee) => format!("rec({})", show(scrutinee)),
         Node::Rec(_, _, scrutinee) => format!("rec({})", show(scrutinee)),
     }
 }
@@ -1173,6 +1354,66 @@ mod tests {
         assert!(
             infer(&ctx, &t).is_err(),
             "a case whose body is not a proof of `False` is refused, so the eliminator produces no `False`"
+        );
+    }
+
+
+    #[test]
+    fn a_function_on_the_naturals_is_a_term_and_it_computes() {
+        // `fact := rec (λ _. Nat) [0 ↦ S(0), S n ↦ (S n) * ih]`, as a term. This is
+        // the definition the kernel does not have: there it is two axioms and two
+        // entries in the trusted base.
+        let ctx = Ctx::new();
+        let nat = Term::nat();
+        let motive = Term::lam("k", nat.clone(), nat.clone());
+        let case = NatCase {
+            binder: "n".to_string(),
+            ih: "ih".to_string(),
+            body: Term::mul(Term::succ(Term::var("n")), Term::var("ih")),
+        };
+        let fact = Term::lam(
+            "n",
+            nat.clone(),
+            Term::nat_rec(motive, Term::succ(Term::lit(0)), case, Term::var("n")),
+        );
+        assert_eq!(
+            infer(&ctx, &fact).expect("the factorial has a type"),
+            Term::pi("n", nat.clone(), nat.clone()),
+            "a function from the naturals to the naturals"
+        );
+        assert!(
+            def_eq(
+                &Term::app(fact.clone(), Term::lit(0)),
+                &Term::succ(Term::lit(0))
+            )
+            .expect("the reduction runs"),
+            "fact 0 is 1"
+        );
+        let three = Term::succ(Term::succ(Term::succ(Term::lit(0))));
+        assert!(
+            def_eq(&Term::app(fact.clone(), three), &Term::lit(6)).expect("the reduction runs"),
+            "fact 3 is 6"
+        );
+        println!("FACT: type={} fact(3)=6", show(&Term::pi("n", nat.clone(), nat.clone())));
+    }
+
+    #[test]
+    fn a_recursion_whose_motive_is_not_over_the_naturals_is_refused() {
+        let ctx = Ctx::new();
+        let case = NatCase {
+            binder: "n".to_string(),
+            ih: "ih".to_string(),
+            body: Term::lit(0),
+        };
+        let wrong = Term::nat_rec(
+            Term::lam("k", Term::declared("C3"), Term::nat()),
+            Term::lit(0),
+            case,
+            Term::lit(0),
+        );
+        assert!(
+            infer(&ctx, &wrong).is_err(),
+            "a recursion on the naturals has a motive over the naturals"
         );
     }
 
