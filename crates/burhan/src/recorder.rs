@@ -11,6 +11,10 @@ pub(crate) struct Step {
     rule: &'static str,
     args: Vec<String>,
     premises: Vec<Option<Arc<Step>>>,
+    /// The number of distinct rule applications in this step's derivation,
+    /// filled the first time somebody asks. A premise used twice is one record
+    /// in the artifact and two uses in the tree, and this is the record count.
+    dag: std::sync::OnceLock<usize>,
     /// The conclusion, as the artifact prints it.
     ///
     /// A step used to keep the proposition itself, and the derivation holds every
@@ -26,6 +30,7 @@ fn record(mut thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]
         rule, args,
         premises: premises.iter().map(|t| t.trace.clone()).collect(),
         conclusion: show_prop(thm.concl()),
+        dag: std::sync::OnceLock::new(),
     }));
     thm
 }
@@ -74,6 +79,28 @@ rules! {
     or_intro_right(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     or_elim(t: &Thm, a: &Thm, b: &Thm) => [], [t, a, b];
     assume(p: Prop) => [], [];
+}
+
+/// The rule applications a derivation holds, each counted once.
+///
+/// This is what `emit` writes: one line per step, and a premise used twice is one
+/// line with two uses of it. `Thm::steps` counts uses; this counts records.
+pub(crate) fn distinct_steps(step: &Step) -> usize {
+    *step.dag.get_or_init(|| {
+        let mut seen = std::collections::HashSet::<*const Step>::new();
+        let mut stack = vec![step];
+        let mut count = 0usize;
+        while let Some(step) = stack.pop() {
+            if !seen.insert(std::ptr::from_ref(step)) {
+                continue;
+            }
+            count += 1;
+            for premise in step.premises.iter().flatten() {
+                stack.push(premise);
+            }
+        }
+        count
+    })
 }
 
 pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
@@ -127,8 +154,12 @@ mod tests {
         let text = super::emit(&theorem).unwrap();
         assert!(text.contains("\ttrans\t\ts1,s1\t"));
         let report = super::artifact::check(&text).unwrap();
+        // Two records in the artifact, three rule applications in the tree, and
+        // the replay makes three calls because it applies a premise once per use.
         assert_eq!((report.steps, report.kernel_steps), (2, 3));
-        assert_eq!(report.kernel_steps, theorem.steps());
+        assert_eq!(theorem.steps(), 2, "the derivation holds two records");
+        assert_eq!(theorem.occurrences(), 3, "the tree has three applications");
+        assert_eq!(report.kernel_steps, theorem.occurrences());
     }
 
     #[test]

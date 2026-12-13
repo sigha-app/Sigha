@@ -250,6 +250,18 @@ impl Thm {
     /// a hypothesis is one, and every rule is one more than the premises it was
     /// given. A theorem that got cheaper to build says so here.
     pub fn steps(&self) -> usize {
+        match self.trace.as_deref() {
+            Some(root) => crate::recorder::distinct_steps(root),
+            None => self.steps,
+        }
+    }
+
+    /// The rule applications in the derivation, counting a premise once per use.
+    ///
+    /// This was what `steps` returned. A theorem that uses one lemma three times
+    /// reports three times that lemma here and once in `steps`, and the difference
+    /// is the sharing: the derivation holds one copy.
+    pub fn occurrences(&self) -> usize {
         self.steps
     }
     /// The nodes in the conclusion, so a statement that grew is a number and not
@@ -1862,6 +1874,10 @@ mod trusted_lists {
         ("hyps", "a method on `Thm`: it reads the hypotheses"),
         ("concl", "a method on `Thm`: it reads the conclusion"),
         ("steps", "a method on `Thm`: it reads the step count"),
+        (
+            "occurrences",
+            "a method on `Thm`: it reads the step count with a premise counted once per use",
+        ),
         ("goal_size", "a method on `Thm`: it reads the size of the conclusion"),
         ("measure_line", "a method on `Thm`: it renders the measurement"),
     ];
@@ -2055,7 +2071,7 @@ mod trusted_lists {
     /// 47 of the 55 public functions in the file: seven methods and one
     /// `pub(crate)` were invisible, and a rule written in either shape would have
     /// left the pin green. The four counts below are the whole file: 50 rules,
-    /// two free functions that build nothing, two `pub(crate)` helpers, and seven
+    /// three free functions that build nothing, two `pub(crate)` helpers, and eight
     /// methods. A public function that moves between those groups, or a new one
     /// that lands in none of them, changes a number here.
     #[test]
@@ -2076,7 +2092,7 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 62, "public functions in kernel.rs");
+        assert_eq!(fns.len(), 63, "public functions in kernel.rs");
         assert_eq!(rules, 50, "of them are the rules");
         assert_eq!(
             helpers, 3,
@@ -2086,7 +2102,7 @@ mod trusted_lists {
             crate_only, 2,
             "the `pub(crate)` helpers: subst_expr and subst_expr_all"
         );
-        assert_eq!(methods, 7, "methods on `Expr` and `Thm`");
+        assert_eq!(methods, 8, "methods on `Expr` and `Thm`");
         assert_eq!(rules + helpers + crate_only + methods, fns.len());
         assert!(
             fns.iter().any(|f| f.name == "subst_expr" && f.restricted),

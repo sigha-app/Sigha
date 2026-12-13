@@ -160,7 +160,8 @@ var	kernel.rs	faa85a39bc05f31c
 lit	kernel.rs	6d75299c706722ff
 hyps	kernel.rs	b8a44290f4794057
 concl	kernel.rs	1247ef5402a106ad
-steps	kernel.rs	0e2217b1871e2c5a
+steps	kernel.rs	5c4bbe130875a519
+occurrences	kernel.rs	0486374cfcdd63fd
 goal_size	kernel.rs	92ab3b57d8d059de
 measure_line	kernel.rs	8ce49ab7ea5d57b9
 assume	kernel.rs	d586ddfda27ed150
