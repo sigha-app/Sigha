@@ -489,6 +489,46 @@ pub fn norm_nat_total() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// `NormNat(1, 0, 1, 1)` and `NormNat(0, 1, 1, 1)`: the two units that live in the
+/// non-negative quadrant have norm one.
+///
+/// The integer `1` is `1 + 0*w` and the generator `w` is `0 + 1*w`, and at both the
+/// distance is one and the value is `1*1 + a*b`, which is `1`. This is the first
+/// half of "the units are exactly the four elements of norm one": the other two
+/// units, `-1` and `-w`, need the signed coordinates and are not stated here.
+pub fn unit_norms_are_one() -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    let zero = Expr::lit(0);
+    let pair = |a: &Expr, b: &Expr, k: &Expr| -> Result<Thm, Error> {
+        // the distance half
+        // `apart` is `b + k = a` or `a + k = b`, in that order.
+        let eq = zero_add_ax(&one)?; // 0 + 1 = 1
+        let apart = if a == &zero {
+            // the second disjunct is the one that holds: `a + k = b`
+            or_intro_right(&Prop::Eq(b.clone() + k.clone(), a.clone()), &eq)?
+        } else {
+            // the first disjunct holds: `b + k = a`
+            or_intro_left(&eq, &Prop::Eq(a.clone() + k.clone(), b.clone()))?
+        };
+        // the value half: `n = k*k + a*b` at n = 1, so `1 = 1*1 + a*b`
+        let kk_one = crate::divmod::mul_one(k)?; // 1*1 = 1
+        let ab_zero = if a == &zero {
+            crate::kernel::zero_mul_ax(b)? // 0*1 = 0
+        } else {
+            peano::mul_zero_at(a)? // 1*0 = 0
+        };
+        let sum = peano::chain(&[
+            crate::kernel::add_congr(&kk_one, &ab_zero)?, // 1*1 + a*b = 1 + 0
+            peano::add_zero_at(&one)?,                    // = 1
+        ])?;
+        let value = sym(&sum)?; // 1 = 1*1 + a*b
+        and_intro(&apart, &value)
+    };
+    let at_one = pair(&one, &zero, &one)?;
+    let at_w = pair(&zero, &one, &one)?;
+    and_intro(&at_one, &at_w)
+}
+
 /// `forall a b k n. NormNat(a, b, k, n) -> NormNat(b, a, k, n)`: the norm does
 /// not depend on the order the pair is written in.
 ///
@@ -766,6 +806,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     );
     Ok(vec![
         ("mul_real_is_associative", mul_real_is_associative()?),
+        ("unit_norms_are_one", unit_norms_are_one()?),
         ("norm_is_zero_at_zero", norm_is_zero_at_zero()?),
         ("norm_nat_total", norm_nat_total()?),
         ("norm_nat_swap", norm_nat_swap()?),
