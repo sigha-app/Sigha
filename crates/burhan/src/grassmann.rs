@@ -32,7 +32,7 @@
 //! No kernel rule is added and no trusted list moves.
 
 use crate::kernel::{
-    all_intro, and_intro, eval_lit, sym, trans, Error, Expr, Op, Thm,
+    Error, Expr, Thm,
 };
 use crate::pow;
 
@@ -189,18 +189,6 @@ pub fn vector(n: u32, tag: &str) -> Element {
     }
 }
 
-/// The variable names of `variables`, outermost binder first.
-fn variable_names(n: u32, tags: &[&str]) -> Vec<String> {
-    let count = 1usize << n;
-    let mut names = Vec::new();
-    for tag in tags {
-        for u in 0..count {
-            names.push(format!("{tag}{u}_1"));
-            names.push(format!("{tag}{u}_2"));
-        }
-    }
-    names
-}
 
 /// The coordinate-wise sum.
 pub fn add(x: &Element, y: &Element) -> Element {
@@ -256,33 +244,6 @@ pub fn mul(n: u32, x: &Element, y: &Element) -> Element {
     }
 }
 
-/// `a + d = c + b` for two pairs of numerals, in either representation.
-fn numeral_pairs_are_equal(a: u128, b: u128, c: u128, d: u128) -> Result<Thm, Error> {
-    let left = eval_lit(Op::Add, a, d)?;
-    let right = eval_lit(Op::Add, c, b)?;
-    trans(&left, &sym(&right)?)
-}
-
-/// One integer equation per coordinate, conjoined in blade order.
-fn conjoin(parts: Vec<Thm>) -> Result<Thm, Error> {
-    let mut iter = parts.into_iter();
-    let mut acc = iter
-        .next()
-        .ok_or(Error::Shape("grassmann: no coordinate to state"))?;
-    for part in iter {
-        acc = and_intro(&acc, &part)?;
-    }
-    Ok(acc)
-}
-
-
-fn close(theorem: Thm, names: &[String]) -> Result<Thm, Error> {
-    let mut t = theorem;
-    for name in names.iter().rev() {
-        t = all_intro(name, &t)?;
-    }
-    Ok(t)
-}
 
 
 
@@ -294,10 +255,9 @@ fn close(theorem: Thm, names: &[String]) -> Result<Thm, Error> {
 
 
 
-/// The Koszul sign of a swap: `true` for `+` when `|s| * |t|` is even.
-fn koszul_is_plus(s: u32, t: u32) -> bool {
-    (s.count_ones() * t.count_ones()).is_multiple_of(2)
-}
+
+
+
 
 /// `2 ^ n = the number of blades`: the algebra's dimension, at the numerals.
 ///

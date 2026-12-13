@@ -293,29 +293,7 @@ pub fn z_mul_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     z_intro(&left, &right, b, a, &eq)
 }
 
-/// `x + y = z + w` times `k` on the right, with the products distributed:
-/// `x*k + y*k = z*k + w*k`.
-///
-/// `mul_congr` carries the equation through the product and `mul_distrib_right`
-/// opens both sides of it: one distribution at each end and the equation in the
-/// middle.
-fn scaled_right(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
-    peano::chain(&[
-        sym(&peano::mul_distrib_right(k, x, y)?)?, // (x+y)*k = x*k + y*k
-        crate::kernel::mul_congr(eq, &refl(k)?)?,  //          = (z+w)*k
-        peano::mul_distrib_right(k, z, w)?,        //          = z*k + w*k
-    ])
-}
 
-/// `x + y = z + w` times `k` on the left, with the products distributed:
-/// `k*x + k*y = k*z + k*w`.
-fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
-    peano::chain(&[
-        sym(&peano::distrib_at(k, x, y)?)?,       // k*(x+y) = k*x + k*y
-        crate::kernel::mul_congr(&refl(k)?, eq)?, //         = k*(z+w)
-        peano::distrib_at(k, z, w)?,              //         = k*z + k*w
-    ])
-}
 
 
 
@@ -384,54 +362,6 @@ pub fn z_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 }
 
 
-/// The four coordinates of `(a + b*w) * ((a - b) + (-b)*w)`, as pairs of naturals.
-///
-/// `a` and `b` are integers, written `(a1, a2)` and `(b1, b2)`, so an element of
-/// `Z[w]` is a pair of integers and this is the product of one with its conjugate,
-/// expanded by `z_mul` at the four products it needs:
-///
-/// ```text
-///   (a + b*w) * ((a-b) + (-b)*w) = (a*(a-b) - b*(-b)) + (a*(-b) + b*(a-b) - b*(-b))*w
-/// ```
-///
-/// The conjugate of `(a, b)` is `((a1 + b2, a2 + b1), (b2, b1))`: `a - b` adds the
-/// second integer's sides to the first's, and `-b` is `b`'s sides swapped. A
-/// difference is a sum with the sides swapped, which is what `z_neg` says.
-pub(crate) fn conjugate_coordinates(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-) -> (Expr, Expr, Expr, Expr) {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
-    let (a1a1, a2a2) = (p(a1, a1), p(a2, a2));
-    let (b1b1, b2b2) = (p(b1, b1), p(b2, b2));
-    let (a1b2, a2b1) = (p(a1, b2), p(a2, b1));
-    let (a1b1, a2b2) = (p(a1, b1), p(a2, b2));
-    let (a1a2, a2a1) = (p(a1, a2), p(a2, a1));
-    let (b1b2, b2b1) = (p(b1, b2), p(b2, b1));
-    let real_first =
-        a1a1.clone() + a1b2.clone() + a2a2.clone() + a2b1.clone() + b1b1.clone() + b2b2.clone();
-    let real_second =
-        a1a2.clone() + a1b1.clone() + a2a1.clone() + a2b2.clone() + b1b2.clone() + b2b1.clone();
-    let imag_first = a1b2.clone()
-        + a2b1.clone()
-        + a1b1.clone()
-        + b1b2.clone()
-        + a2b2.clone()
-        + b2b1.clone()
-        + b1b1.clone()
-        + b2b2.clone();
-    let imag_second = a1b1.clone()
-        + a2b2.clone()
-        + a2b1.clone()
-        + b1b1.clone()
-        + a1b2.clone()
-        + b2b2.clone()
-        + b1b2.clone()
-        + b2b1.clone();
-    (real_first, real_second, imag_first, imag_second)
-}
 
 /// The norm of `a + b*w`, written as the integer `a*a + b*b - a*b`.
 ///
@@ -650,19 +580,6 @@ mod tests {
 
 
 
-    fn peak_kb() -> u128 {
-        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-        for line in status.lines() {
-            if let Some(rest) = line.strip_prefix("VmHWM:") {
-                return rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .unwrap_or(0);
-            }
-        }
-        0
-    }
 
 
 

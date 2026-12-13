@@ -25,7 +25,7 @@
 
 use crate::kernel::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
-    exists_intro, imp_elim, imp_intro, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
+    exists_intro, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
     refl,
     sym, z_elim, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
 };
@@ -78,20 +78,6 @@ fn norm_at(a: &Expr, b: &Expr) -> Prop {
 
 
 
-/// `x + k = y`  |-  `ZLe(0, 0, x, y, k)`: `x - y` is at most zero, with the room
-/// the caller already holds as the witness.
-///
-/// The reading of `ZLe(0, 0, x, y, k)` is `(0 + y) + k = x + 0`, so the two zero
-/// clauses are the whole difference from the equation the caller has.
-fn zle_zero_at(x: &Expr, y: &Expr, k: &Expr, eq: &Thm) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
-    let step = peano::chain(&[
-        add_congr(&zero_add_ax(y)?, &refl(k)?)?, // (0 + y) + k = y + k
-        eq.clone(),                              //             = x
-        sym(&peano::add_zero_at(x)?)?,           //             = x + 0
-    ])?;
-    le_intro(&(zero.clone() + y.clone()), &(x.clone() + zero.clone()), k, &step)
-}
 
 
 
@@ -119,21 +105,6 @@ impl Coords {
     }
 }
 
-/// The four coordinates of the sum `x + y` in `Z[w]`, as pairs of naturals.
-///
-/// Addition is coordinate-wise on the two integers: `(a1 - a2) + (c1 - c2)` is
-/// `(a1 + c1) - (a2 + c2)`, and the same on the `w` axis. The element's addition
-/// was never defined in this tree - `z_add_congr` adds integers, not elements -
-/// so this is the definition the ring laws need, in the same shape as
-/// `mul_coordinates`.
-pub(crate) fn add_coordinates(x: &Coords, y: &Coords) -> Coords {
-    Coords {
-        r1: x.r1.clone() + y.r1.clone(),
-        r2: x.r2.clone() + y.r2.clone(),
-        i1: x.i1.clone() + y.i1.clone(),
-        i2: x.i2.clone() + y.i2.clone(),
-    }
-}
 
 /// `forall a1 a2 b1 b2 c1 c2 d1 d2 e1 e2 f1 f2. ZEq(Lr1, Lr2, Rr1, Rr2)`: the real
 /// coordinate of `(x*y)*z` is the real coordinate of `x*(y*z)`.
@@ -228,41 +199,6 @@ pub(crate) fn mul_coordinates(x: &Coords, y: &Coords) -> Coords {
 
 
 
-/// The four coordinate pairs of `conj(x) * conj(y)`, and of `conj(x*y)`, as
-/// `(real_first, real_second, imag_first, imag_second)`.
-///
-/// The conjugate of `(a, b)` is `(a - b, -b)`, so `conj(x)` is the pair
-/// `((a1 + b2, a2 + b1), (b2, b1))`, and the product of two such pairs is
-/// `z_mul`'s formula twice.
-fn conj_product_coordinates(x: &Coords, y: &Coords) -> Coords {
-    let (a1, a2, b1, b2) = (&x.r1, &x.r2, &x.i1, &x.i2);
-    let (c1, c2, d1, d2) = (&y.r1, &y.r2, &y.i1, &y.i2);
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
-    // conj(x) = (alpha, beta) with alpha = a - b and beta = -b, at the pairs.
-    let (alpha_first, alpha_second) = (a1.clone() + b2.clone(), a2.clone() + b1.clone());
-    let (beta_first, beta_second) = (b2.clone(), b1.clone());
-    let (gamma_first, gamma_second) = (c1.clone() + d2.clone(), c2.clone() + d1.clone());
-    let (delta_first, delta_second) = (d2.clone(), d1.clone());
-    let alpha_gamma_first = p(&alpha_first, &gamma_first) + p(&alpha_second, &gamma_second);
-    let alpha_gamma_second = p(&alpha_first, &gamma_second) + p(&alpha_second, &gamma_first);
-    let beta_delta_first = p(&beta_first, &delta_first) + p(&beta_second, &delta_second);
-    let beta_delta_second = p(&beta_first, &delta_second) + p(&beta_second, &delta_first);
-    let alpha_delta_first = p(&alpha_first, &delta_first) + p(&alpha_second, &delta_second);
-    let alpha_delta_second = p(&alpha_first, &delta_second) + p(&alpha_second, &delta_first);
-    let beta_gamma_first = p(&beta_first, &gamma_first) + p(&beta_second, &gamma_second);
-    let beta_gamma_second = p(&beta_first, &gamma_second) + p(&beta_second, &gamma_first);
-    // real = alpha*gamma - beta*delta, imag = alpha*delta + beta*gamma - beta*delta
-    let real_first = alpha_gamma_first + beta_delta_second.clone();
-    let real_second = alpha_gamma_second + beta_delta_first.clone();
-    let imag_first = alpha_delta_first + beta_gamma_first + beta_delta_second.clone();
-    let imag_second = alpha_delta_second + beta_gamma_second + beta_delta_first.clone();
-    Coords {
-        r1: real_first,
-        r2: real_second,
-        i1: imag_first,
-        i2: imag_second,
-    }
-}
 
 
 
@@ -655,136 +591,19 @@ pub(crate) fn element_eq(x: &Coords, y: &Coords) -> Prop {
     )
 }
 
-/// `1 * x = x`, the other side of `divmod::mul_one`.
-pub(crate) fn one_mul(x: &Expr) -> Result<Thm, Error> {
-    crate::peano::chain(&[
-        crate::peano::mul_comm_at(&Expr::lit(1), x)?, // 1*x = x*1
-        crate::divmod::mul_one(x)?,                   // x*1 = x
-    ])
-}
-
-/// The numerals a coordinate polynomial carries, put away: `0` terms, `1`
-/// factors, and the zero on either side of a sum.
-///
-/// `sum_equal` compares sums of monomials and reads a numeral as a factor, so
-/// `1*c1 + 0*d2` is two monomials and not one. The four unit elements are
-/// written in numerals, so every unit case has to put them away first. These are
-/// the same laws the prover's own `simplify` applies, written here because the
-/// search that would apply them is not affordable on a polynomial of degree two
-/// in eight coordinates: it was killed for memory on the first unit case.
-pub(crate) fn reduce_numerals(term: &Expr) -> Result<(Expr, Thm), Error> {
-    match term {
-        Expr::Lit(_) | Expr::Var(_) | Expr::App(..) | Expr::Sym(..) | Expr::Apply(..) => {
-            Ok((term.clone(), refl(term)?))
-        }
-        Expr::Succ(a) => {
-            let (inner, proof) = reduce_numerals(a)?;
-            let t = crate::kernel::succ_congr(&proof)?;
-            Ok((Expr::Succ(Box::new(inner)), t))
-        }
-        Expr::Add(a, b) => {
-            let (left, left_proof) = reduce_numerals(a)?;
-            let (right, right_proof) = reduce_numerals(b)?;
-            let joined = add_congr(&left_proof, &right_proof)?;
-            if left == Expr::lit(0) {
-                let t = zero_add_ax(&right)?;
-                return Ok((right, crate::kernel::trans(&joined, &t)?));
-            }
-            if right == Expr::lit(0) {
-                let t = crate::peano::add_zero_at(&left)?;
-                return Ok((left, crate::kernel::trans(&joined, &t)?));
-            }
-            Ok((left + right, joined))
-        }
-        Expr::Mul(a, b) => {
-            let (left, left_proof) = reduce_numerals(a)?;
-            let (right, right_proof) = reduce_numerals(b)?;
-            let joined = mul_congr(&left_proof, &right_proof)?;
-            if left == Expr::lit(0) {
-                let t = crate::kernel::zero_mul_ax(&right)?;
-                return Ok((Expr::lit(0), crate::kernel::trans(&joined, &t)?));
-            }
-            if right == Expr::lit(0) {
-                let t = crate::peano::mul_zero_at(&left)?;
-                return Ok((Expr::lit(0), crate::kernel::trans(&joined, &t)?));
-            }
-            if left == Expr::lit(1) {
-                let t = one_mul(&right)?;
-                return Ok((right, crate::kernel::trans(&joined, &t)?));
-            }
-            if right == Expr::lit(1) {
-                let t = crate::divmod::mul_one(&left)?;
-                return Ok((left, crate::kernel::trans(&joined, &t)?));
-            }
-            Ok((left * right, joined))
-        }
-    }
-}
-
-
-
-/// A theorem instantiated at one term per binder, outermost first.
-fn eliminate(t: &Thm, args: &[Expr]) -> Result<Thm, Error> {
-    let mut out = t.clone();
-    for arg in args {
-        out = crate::kernel::all_elim(&out, arg)?;
-    }
-    Ok(out)
-}
 
 
 
 
 
-/// The four elements a coordinate counts in: `1`, `-1`, `w` and `-w`.
-///
-/// An element is `(r1 - r2) + (i1 - i2)w`, so growing one coordinate by one
-/// adds one of these four: the first coordinate counts `1`, the second `-1`,
-/// the third `w` and the fourth `-w`. Written as literals, they are what the
-/// eight base cases of a trilinear argument are made of.
-pub(crate) fn unit(index: usize) -> Coords {
-    let (r1, r2, i1, i2) = match index {
-        0 => (1, 0, 0, 0),
-        1 => (0, 1, 0, 0),
-        2 => (0, 0, 1, 0),
-        3 => (0, 0, 0, 1),
-        _ => panic!("unit: there are four coordinates"),
-    };
-    Coords::new(
-        &Expr::lit(r1),
-        &Expr::lit(r2),
-        &Expr::lit(i1),
-        &Expr::lit(i2),
-    )
-}
 
 
-/// The coordinate names the element laws are stated at.
-const X_NAMES: [&str; 4] = ["a1", "a2", "b1", "b2"];
-const Y_NAMES: [&str; 4] = ["c1", "c2", "d1", "d2"];
-const Z_NAMES: [&str; 4] = ["e1", "e2", "f1", "f2"];
 
-/// The element whose four coordinates are `names`, in order.
-fn named(names: &[&str; 4]) -> Coords {
-    Coords::new(
-        &Expr::var(names[0]),
-        &Expr::var(names[1]),
-        &Expr::var(names[2]),
-        &Expr::var(names[3]),
-    )
-}
 
-/// An element whose four coordinates are named `name1`..`name4`, for the
-/// `derived()` list: the theorems are schemes, so the list registers them at
-/// variables rather than at a caller's terms.
-fn coords(name: &str) -> Coords {
-    Coords::new(
-        &Expr::var(&format!("{name}1")),
-        &Expr::var(&format!("{name}2")),
-        &Expr::var(&format!("{name}3")),
-        &Expr::var(&format!("{name}4")),
-    )
-}
+
+
+
+
 
 /// The list this module registers: the theorems it proves, by the names the index
 /// knows them by.

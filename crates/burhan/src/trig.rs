@@ -159,19 +159,8 @@ fn w_norm(a: &Point) -> Z {
     z_add(&z_add(&aa, &z_neg(&ab)), &bb)
 }
 
-fn numeral_pairs_are_equal(a: u128, b: u128, c: u128, d: u128) -> Result<Thm, Error> {
-    let left = eval_lit(Op::Add, a, d)?;
-    let right = eval_lit(Op::Add, c, b)?;
-    trans(&left, &sym(&right)?)
-}
 
 
-fn point_vars(tag: &str) -> Point {
-    Point {
-        real: (Expr::var(&format!("{tag}1")), Expr::var(&format!("{tag}2"))),
-        imag: (Expr::var(&format!("{tag}3")), Expr::var(&format!("{tag}4"))),
-    }
-}
 
 
 
