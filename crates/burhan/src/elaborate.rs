@@ -1,0 +1,336 @@
+//! The elaborator: a source term in, a kernel term out.
+//!
+//! `source` is grammar and nothing else - it accepts `n + n` and does not know
+//! what it means. This module is the meaning. A term lowers to the kernel's own
+//! `Expr`, a proposition to `Prop`, and a `def` to one row of the `defs` table:
+//! a name, its parameters, and the term it stands for.
+//!
+//! # What a definition is, and what it is not
+//!
+//! A definition is notation. `def double (n : Nat) : Nat := n + n` says that
+//! wherever `double(a)` is written the term meant is `a + a`. It adds no axiom
+//! and no rule: `defs::Defs::expand` rewrites every application to the body it
+//! names, `prove::check_module` expands the statement before the prover sees it,
+//! and `kernel::mk` refuses a theorem that still carries a definition name. So
+//! the kernel checks the expansion, `peano::TRUSTED` does not grow, and the
+//! count of rules stays where the trusted-lists test pins it.
+//!
+//! The definitional equation is a theorem like any other - `theorem double_eq
+//! (n : Nat) : double(n) = n + n := by auto` - and the prover closes it because
+//! the statement it is handed has already been unfolded to `n + n = n + n`.
+//!
+//! # The one type check this build has
+//!
+//! A source term is a natural-number term or a proposition, and the elaborator
+//! checks that a definition's body is the sort its declared type says. `: Nat`
+//! with an equation for a body is refused here, not at the kernel, because the
+//! kernel's `Prop` is a proposition and an `Expr` is not one: a definition whose
+//! body is a proposition has nowhere to go in the table, which holds terms.
+//!
+//! What is not here, and is not pretended: dependent types, universes, implicit
+//! arguments, coercions, type classes, and recursion. A recursive body would make
+//! `f(a) = body[x := a]` an equation with `f` on the right, which the kernel
+//! cannot unfold and re-check, so `defs::Defs::insert` refuses it.
+
+use crate::defs::{Def, Defs};
+use crate::kernel::{Expr, Prop};
+use crate::source::{Declaration, DeclarationKind, Diagnostic, Proof, Term};
+
+/// Which sort a source term means.
+///
+/// Two, and no third: a natural-number term, or a proposition. A power is a
+/// relation in the kernel (`Pow(a, b, c)` is `a ^ b = c`), so it is a
+/// proposition and not a term, which is why `sort_of` says so and `expr` refuses
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    Nat,
+    Prop,
+}
+
+/// The sort a source term means, from its shape alone.
+pub fn sort_of(term: &Term) -> Sort {
+    match term {
+        Term::Eq(_, _) | Term::Arrow(_, _) | Term::And(_, _) | Term::Pow(_, _) => Sort::Prop,
+        Term::Ident(name) if name == "False" => Sort::Prop,
+        _ => Sort::Nat,
+    }
+}
+
+/// A source term in an arithmetic position, lowered to a kernel term.
+///
+/// An application lowers to `Expr::App`, the shape the kernel keeps for a
+/// definition name. The name is not looked up here: whether it names a
+/// definition is a fact about the file, and `Defs::expand` is what asks it.
+pub fn expr(term: &Term) -> Result<Expr, String> {
+    match term {
+        Term::NatLit(value) => Ok(Expr::Lit(*value)),
+        Term::Ident(name) => Ok(Expr::var(name)),
+        Term::Add(left, right) => Ok(expr(left)? + expr(right)?),
+        Term::Mul(left, right) => Ok(expr(left)? * expr(right)?),
+        Term::Succ(inner) => Ok(Expr::Succ(Box::new(expr(inner)?))),
+        Term::App(head, args) => match head.as_ref() {
+            Term::Ident(name) => Ok(Expr::App(
+                name.clone(),
+                args.iter().map(expr).collect::<Result<Vec<Expr>, String>>()?,
+            )),
+            other => Err(format!(
+                "`{}` is applied to arguments, and only a name can be applied: \
+                 this build has no application of a term",
+                show_term(other)
+            )),
+        },
+        other => Err(format!("`{}` is not a natural-number term", show_term(other))),
+    }
+}
+
+/// A source term in a proposition position, lowered to a kernel proposition.
+pub fn prop(term: &Term) -> Result<Prop, String> {
+    match term {
+        // `a ^ b = c` is the kernel's `Pow(a, b, c)`: a power is a relation and
+        // not a term, so this is the one place a `Pow` may appear.
+        Term::Eq(left, right) => match left.as_ref() {
+            Term::Pow(base, exponent) => Ok(Prop::Pow(expr(base)?, expr(exponent)?, expr(right)?)),
+            _ => {
+                sigha_base::law!(catchall);
+                Ok(Prop::Eq(expr(left)?, expr(right)?))
+            }
+        },
+        Term::Arrow(left, right) => Ok(Prop::Imp(Box::new(prop(left)?), Box::new(prop(right)?))),
+        Term::And(left, right) => Ok(Prop::And(Box::new(prop(left)?), Box::new(prop(right)?))),
+        Term::Ident(name) if name == "False" => Ok(Prop::False),
+        Term::Ident(name) => Err(format!(
+            "`{name}` is a name, and this kernel has no propositional atoms: \
+             a proposition is an equation, a connective, or a quantifier"
+        )),
+        other => Err(format!("`{}` is not a proposition", show_term(other))),
+    }
+}
+
+/// The statement a declaration makes: its binders closed over its proposition,
+/// and every definition it names unfolded.
+///
+/// The expansion happens last so that a binder written in a body is expanded
+/// too: `forall n. double(n) = n + n` is `forall n. n + n = n + n` before any
+/// rule is called, and that is the proposition the prover is given and the
+/// kernel checks.
+pub fn statement(declaration: &Declaration, defs: &Defs) -> Result<Prop, Diagnostic> {
+    let at = |message: String| Diagnostic { span: declaration.span, message };
+    let type_expr = declaration
+        .type_expr
+        .as_ref()
+        .ok_or_else(|| at("a theorem needs a statement after `:`".to_string()))?;
+    let mut statement = prop(type_expr).map_err(at)?;
+    for binder in declaration.binders.iter().rev() {
+        for name in binder.names.iter().rev() {
+            statement = Prop::All(name.clone(), Box::new(statement));
+        }
+    }
+    defs.expand_prop(&statement).map_err(at)
+}
+
+/// A `def` declaration, elaborated to the row the notation table holds.
+///
+/// The checks are the ones a table row needs and no more: a name, at least one
+/// parameter, parameters that are `Nat`, a declared type that is `Nat`, and a
+/// body of the same sort. Whether the body only mentions its parameters, whether
+/// it mentions itself, and whether the names form a cycle are `Defs::insert`'s,
+/// because they are facts about the whole table and not about one row.
+pub fn definition(declaration: &Declaration) -> Result<Def, Diagnostic> {
+    let at = |message: String| Diagnostic { span: declaration.span, message };
+    if declaration.kind != DeclarationKind::Definition {
+        return Err(at("only a `def` declaration elaborates to a definition".to_string()));
+    }
+    let name = declaration
+        .name
+        .clone()
+        .ok_or_else(|| at("a definition needs a name".to_string()))?;
+    let mut params = Vec::new();
+    for binder in &declaration.binders {
+        match binder.type_name.as_deref() {
+            None | Some("Nat") => {}
+            Some(other) => {
+                return Err(at(format!(
+                    "`{other}` is not a type this build elaborates: \
+                     a definition's parameters are `Nat`"
+                )))
+            }
+        }
+        if binder.names.is_empty() {
+            return Err(at("a binder with no name".to_string()));
+        }
+        params.extend(binder.names.iter().cloned());
+    }
+    if params.is_empty() {
+        return Err(at(
+            "a definition needs at least one parameter: this build has no nullary definitions"
+                .to_string(),
+        ));
+    }
+    let type_expr = declaration
+        .type_expr
+        .as_ref()
+        .ok_or_else(|| at("a definition needs a result type after `:`".to_string()))?;
+    let declared = match type_expr {
+        Term::Ident(type_name) if type_name == "Nat" => Sort::Nat,
+        other => {
+            return Err(at(format!(
+                "`{}` is not a result type this build elaborates: \
+                 a definition's body is a natural-number term, so its type is `Nat`",
+                show_term(other)
+            )))
+        }
+    };
+    let body_term = match &declaration.proof {
+        Proof::Term(term) => term,
+        Proof::Tactics(_) => {
+            return Err(at("a definition's body is a term, not a proof script".to_string()))
+        }
+        Proof::None => return Err(at("a definition needs a body after `:=`".to_string())),
+    };
+    if sort_of(body_term) != declared {
+        return Err(at(
+            "the body is a proposition and the declared type is `Nat`".to_string(),
+        ));
+    }
+    let body = expr(body_term).map_err(at)?;
+    Ok(Def { name, params, body })
+}
+
+/// A source term as one line of text, in the syntax the parser reads back.
+pub fn show_term(term: &Term) -> String {
+    match term {
+        Term::NatLit(value) => value.to_string(),
+        Term::Ident(name) => name.clone(),
+        Term::Add(left, right) => format!("({} + {})", show_term(left), show_term(right)),
+        Term::Mul(left, right) => format!("({} * {})", show_term(left), show_term(right)),
+        Term::Pow(left, right) => format!("({} ^ {})", show_term(left), show_term(right)),
+        Term::Succ(inner) => format!("S({})", show_term(inner)),
+        Term::Eq(left, right) => format!("({} = {})", show_term(left), show_term(right)),
+        Term::Arrow(left, right) => format!("({} -> {})", show_term(left), show_term(right)),
+        Term::And(left, right) => format!("({} /\\ {})", show_term(left), show_term(right)),
+        Term::App(head, args) => format!(
+            "{}({})",
+            show_term(head),
+            args.iter().map(show_term).collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::source;
+
+    fn one(text: &str) -> Declaration {
+        source::parse(&format!("burhan 1\n{text}"))
+            .expect("source parses")
+            .declarations
+            .into_iter()
+            .next()
+            .expect("one declaration")
+    }
+
+    #[test]
+    fn an_application_lowers_to_the_kernel_shape_for_a_definition_name() {
+        let term = Term::App(
+            Box::new(Term::Ident("double".into())),
+            vec![Term::Ident("n".into())],
+        );
+        assert_eq!(
+            expr(&term).expect("lowers"),
+            Expr::App("double".into(), vec![Expr::var("n")])
+        );
+    }
+
+    #[test]
+    fn a_definition_lowers_to_one_table_row() {
+        let declaration = one("def double (n : Nat) : Nat := n + n");
+        let def = definition(&declaration).expect("the definition elaborates");
+
+        assert_eq!(def.name, "double");
+        assert_eq!(def.params, vec!["n".to_string()]);
+        assert_eq!(def.body, Expr::var("n") + Expr::var("n"));
+    }
+
+    #[test]
+    fn a_body_of_the_wrong_sort_is_refused() {
+        let declaration = one("def bad (n : Nat) : Nat := n = n");
+        let error = definition(&declaration).expect_err("a proposition is not a Nat");
+
+        assert!(error.message.contains("proposition"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_parameter_that_is_not_a_natural_is_refused() {
+        let declaration = one("def bad (p : Prop) : Nat := p");
+        let error = definition(&declaration).expect_err("Prop is not a parameter type");
+
+        assert!(error.message.contains("`Prop`"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_nullary_definition_is_refused_with_the_reason() {
+        let declaration = one("def zero : Nat := 0");
+        let error = definition(&declaration).expect_err("no nullary definitions");
+
+        assert!(error.message.contains("at least one parameter"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_tactic_body_is_refused() {
+        let declaration = one("def bad (n : Nat) : Nat := by auto");
+        let error = definition(&declaration).expect_err("a definition is a term");
+
+        assert!(error.message.contains("not a proof script"), "{}", error.message);
+    }
+
+    #[test]
+    fn an_application_of_a_term_is_refused_by_the_lowering() {
+        let term = Term::App(
+            Box::new(Term::Add(Box::new(Term::Ident("f".into())), Box::new(Term::NatLit(1)))),
+            vec![Term::Ident("n".into())],
+        );
+        let error = expr(&term).expect_err("only a name can be applied");
+
+        assert!(error.contains("only a name"), "{error}");
+    }
+
+    #[test]
+    fn a_statement_unfolds_the_names_it_mentions() {
+        let declaration = one("theorem double_eq (n : Nat) : double(n) = n + n := by auto");
+        let mut defs = Defs::default();
+        defs.insert(definition(&one("def double (n : Nat) : Nat := n + n")).expect("elaborates"))
+            .expect("the row is valid");
+
+        let statement = statement(&declaration, &defs).expect("the statement elaborates");
+        let unfolded = Prop::All(
+            "n".into(),
+            Box::new(Prop::Eq(Expr::var("n") + Expr::var("n"), Expr::var("n") + Expr::var("n"))),
+        );
+
+        assert_eq!(statement, unfolded);
+    }
+
+    #[test]
+    fn the_encoded_term_parses_back_to_the_same_term() {
+        let text = "def quad (n : Nat) : Nat := double(double(n))";
+        let module = source::parse(&format!("burhan 1\n{text}")).expect("source parses");
+        let encoded = module.encode().expect("encodes");
+        let reparsed = source::parse(&encoded).expect("the encoding parses");
+
+        // Spans move with the encoding, so the comparison is the canonical text
+        // the reparse writes back, which is what "the same term" means here.
+        assert_eq!(reparsed.encode().expect("re-encodes"), encoded);
+        assert_eq!(
+            reparsed.declarations[0].proof,
+            Proof::Term(Term::App(
+                Box::new(Term::Ident("double".into())),
+                vec![Term::App(
+                    Box::new(Term::Ident("double".into())),
+                    vec![Term::Ident("n".into())]
+                )]
+            ))
+        );
+    }
+}

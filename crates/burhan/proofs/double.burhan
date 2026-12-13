@@ -1,0 +1,11 @@
+burhan 1
+
+def double (n : Nat) : Nat := n + n
+
+def quad (n : Nat) : Nat := double(double(n))
+
+theorem double_eq (n : Nat) : double(n) = n + n := by auto
+
+theorem double_succ (n : Nat) : double(S(n)) = S(S(double(n))) := by auto
+
+theorem quad_eq (n : Nat) : quad(n) = n + n + n + n := by auto

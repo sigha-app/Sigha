@@ -28,7 +28,8 @@ use std::sync::OnceLock;
 use crate::recorder;
 use crate::kernel::{Error, Expr, Prop, Thm};
 use crate::pi;
-use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Tactic, Term};
+use crate::elaborate;
+use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Tactic};
 
 /// One rewrite rule: a theorem the kernel proves, read as `lhs = rhs` at fresh
 /// variables, together with the function that builds it at any terms.
@@ -1358,78 +1359,29 @@ impl Outcome {
     }
 }
 
-/// A source term in a proposition position, lowered to a kernel proposition.
-fn to_prop(term: &Term) -> Result<Prop, String> {
-    match term {
-        // `a ^ b = c` is the kernel's `Pow(a, b, c)`: a power is a relation and
-        // not a term, so this is the one place a `Pow` may appear.
-        Term::Eq(left, right) => match left.as_ref() {
-            Term::Pow(base, exponent) => Ok(Prop::Pow(
-                to_expr(base)?,
-                to_expr(exponent)?,
-                to_expr(right)?,
-            )),
-            _ => { sigha_base::law!(catchall); Ok(Prop::Eq(to_expr(left)?, to_expr(right)?)) }
-        },
-        Term::Arrow(left, right) => Ok(Prop::Imp(
-            Box::new(to_prop(left)?),
-            Box::new(to_prop(right)?),
-        )),
-        Term::And(left, right) => Ok(Prop::And(
-            Box::new(to_prop(left)?),
-            Box::new(to_prop(right)?),
-        )),
-        Term::Ident(name) if name == "False" => Ok(Prop::False),
-        Term::Ident(name) => Err(format!(
-            "`{name}` is a name, and this kernel has no propositional atoms: \
-             a proposition is an equation, a connective, or a quantifier"
-        )),
-        other => Err(format!("`{}` is not a proposition", show_term(other))),
-    }
-}
-
-/// A source term in an arithmetic position, lowered to a kernel term.
-fn to_expr(term: &Term) -> Result<Expr, String> {
-    match term {
-        Term::NatLit(value) => Ok(Expr::Lit(*value)),
-        Term::Ident(name) => Ok(Expr::var(name)),
-        Term::Add(left, right) => Ok(to_expr(left)? + to_expr(right)?),
-        Term::Mul(left, right) => Ok(to_expr(left)? * to_expr(right)?),
-        Term::Succ(inner) => Ok(Expr::Succ(Box::new(to_expr(inner)?))),
-        other => Err(format!("`{}` is not a natural-number term", show_term(other))),
-    }
-}
-
-fn show_term(term: &Term) -> String {
-    match term {
-        Term::NatLit(value) => value.to_string(),
-        Term::Ident(name) => name.clone(),
-        Term::Add(left, right) => format!("({} + {})", show_term(left), show_term(right)),
-        Term::Mul(left, right) => format!("({} * {})", show_term(left), show_term(right)),
-        Term::Pow(left, right) => format!("({} ^ {})", show_term(left), show_term(right)),
-        Term::Succ(inner) => format!("S({})", show_term(inner)),
-        Term::Eq(left, right) => format!("({} = {})", show_term(left), show_term(right)),
-        Term::Arrow(left, right) => format!("({} -> {})", show_term(left), show_term(right)),
-        Term::And(left, right) => format!("({} /\\ {})", show_term(left), show_term(right)),
-    }
-}
-
 /// The statement a declaration makes, with its binders closed over it.
+///
+/// A file that wrote no definition reads the same as it did before there was an
+/// elaborator: the lowering is `elaborate::statement` at an empty table.
 pub fn statement_of(declaration: &Declaration) -> Result<Prop, Diagnostic> {
-    let type_expr = declaration.type_expr.as_ref().ok_or_else(|| Diagnostic {
-        span: declaration.span,
-        message: "a theorem needs a statement after `:`".to_string(),
-    })?;
-    let mut prop = to_prop(type_expr).map_err(|message| Diagnostic {
-        span: declaration.span,
-        message,
-    })?;
-    for binder in declaration.binders.iter().rev() {
-        for name in binder.names.iter().rev() {
-            prop = Prop::All(name.clone(), Box::new(prop));
-        }
-    }
-    Ok(prop)
+    elaborate::statement(declaration, &crate::defs::Defs::default())
+}
+
+/// The same statement, with the definitions the file declared before it unfolded.
+///
+/// Every application of a definition is replaced by the body it names here, so
+/// what the prover is handed - and what the kernel checks - is a proposition the
+/// kernel can read: `kernel::mk` refuses a theorem that still names a definition.
+pub fn statement_of_in(declaration: &Declaration, defs: &crate::defs::Defs) -> Result<Prop, Diagnostic> {
+    elaborate::statement(declaration, defs)
+}
+
+/// What a file did: the definitions it added to the table, and the goals the
+/// prover closed.
+#[derive(Clone, Debug, Default)]
+pub struct Checked {
+    pub definitions: Vec<String>,
+    pub outcomes: Vec<Outcome>,
 }
 
 /// Prove every `:= by auto` declaration in a source file.
@@ -1438,21 +1390,39 @@ pub fn statement_of(declaration: &Declaration) -> Result<Prop, Diagnostic> {
 /// proves goals, it does not replay proof scripts, and a file that half-runs
 /// would be a file whose result means nothing.
 pub fn check_source(text: &str, limits: Limits) -> Result<Vec<Outcome>, Diagnostic> {
+    Ok(check_module(text, limits)?.outcomes)
+}
+
+/// The same, keeping the definitions the file declared.
+///
+/// A `def` is elaborated, checked, and added to the table the rest of the file is
+/// read against. It proves nothing, because it claims nothing: it says a name
+/// stands for a term, and the theorems that use it are what the kernel checks,
+/// after the name has been unfolded away.
+pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
     let module = source::parse(text)?;
-    let mut outcomes = Vec::new();
+    let mut defs = crate::defs::Defs::default();
+    let mut checked = Checked::default();
     for declaration in &module.declarations {
-        if declaration.kind == DeclarationKind::Definition {
-            return Err(Diagnostic {
-                span: declaration.span,
-                message: "definitions are not proved by this build".to_string(),
-            });
-        }
-        if declaration.kind == DeclarationKind::Inductive {
-            return Err(Diagnostic {
-                span: declaration.span,
-                message: "an inductive declaration is checked by the data environment, not proved"
-                    .to_string(),
-            });
+        match declaration.kind {
+            DeclarationKind::Definition => {
+                let definition = elaborate::definition(declaration)?;
+                let name = definition.name.clone();
+                defs.insert(definition).map_err(|message| Diagnostic {
+                    span: declaration.span,
+                    message,
+                })?;
+                checked.definitions.push(name);
+                continue;
+            }
+            DeclarationKind::Inductive => {
+                return Err(Diagnostic {
+                    span: declaration.span,
+                    message: "an inductive declaration is checked by the data environment, not proved"
+                        .to_string(),
+                })
+            }
+            DeclarationKind::Theorem | DeclarationKind::Example => {}
         }
         match &declaration.proof {
             source::Proof::Tactics(tactics)
@@ -1464,7 +1434,7 @@ pub fn check_source(text: &str, limits: Limits) -> Result<Vec<Outcome>, Diagnost
                 })
             }
         }
-        let statement = statement_of(declaration)?;
+        let statement = statement_of_in(declaration, &defs)?;
         let proof = prove_goal(&statement, limits).map_err(|error| Diagnostic {
             span: declaration.span,
             message: format!("the kernel refused a search step: {error:?}"),
@@ -1473,9 +1443,9 @@ pub fn check_source(text: &str, limits: Limits) -> Result<Vec<Outcome>, Diagnost
             .name
             .clone()
             .unwrap_or_else(|| format!("example at line {}", declaration.span.line));
-        outcomes.push(Outcome { name, statement, proof });
+        checked.outcomes.push(Outcome { name, statement, proof });
     }
-    Ok(outcomes)
+    Ok(checked)
 }
 
 /// The prover's tests: goals in, kernel-checked proofs out.
@@ -1619,6 +1589,102 @@ theorem sum_under_succ (a b c : Nat) : S(a + b + c) = S(c + a + b) := by auto
                 "the proof of `{}` has to conclude the statement that was written",
                 outcome.name
             );
+        }
+    }
+
+    /// The first definition written in the language, end to end: the file declares
+    /// `double`, the prover closes its definitional equation, and the kernel
+    /// checks a theorem that never names it.
+    #[test]
+    fn a_definition_is_written_in_the_language_and_its_equation_is_proved() {
+        let source = r#"burhan 1
+def double (n : Nat) : Nat := n + n
+
+theorem double_eq (n : Nat) : double(n) = n + n := by auto"#;
+        let checked = check_module(source, Limits::default()).expect("the file checks");
+
+        assert_eq!(checked.definitions, vec!["double".to_string()]);
+        let outcome = &checked.outcomes[0];
+        let proof = outcome.proof.as_ref().expect("the definitional equation is proved");
+        let body = Expr::var("n") + Expr::var("n");
+        assert_eq!(
+            proof.theorem.concl(),
+            &Prop::All("n".into(), Box::new(Prop::Eq(body.clone(), body))),
+            "the kernel's conclusion is the body, not the name"
+        );
+        assert!(proof.theorem.hyps().is_empty(), "the equation is closed");
+        assert!(proof.theorem.steps() > 0, "a closed theorem costs at least one kernel step");
+    }
+
+    /// A definition is unfolded everywhere it is written, not only where it is
+    /// the whole statement: a numeral, a successor, and a definition written in
+    /// terms of another one.
+    #[test]
+    fn a_definition_unfolds_inside_a_larger_goal() {
+        let source = r#"burhan 1
+def double (n : Nat) : Nat := n + n
+def quad (n : Nat) : Nat := double(double(n))
+
+theorem double_two : double(2) = 4 := by auto
+theorem double_succ (n : Nat) : double(S(n)) = S(S(double(n))) := by auto
+theorem quad_eq (n : Nat) : quad(n) = n + n + n + n := by auto"#;
+        let checked = check_module(source, Limits::default()).expect("the file checks");
+
+        assert_eq!(checked.definitions, vec!["double".to_string(), "quad".to_string()]);
+        let solved: Vec<&str> = checked
+            .outcomes
+            .iter()
+            .filter(|outcome| outcome.solved())
+            .map(|outcome| outcome.name.as_str())
+            .collect();
+        assert_eq!(solved, vec!["double_two", "double_succ", "quad_eq"]);
+        for outcome in &checked.outcomes {
+            let proof = outcome.proof.as_ref().expect(&outcome.name);
+            assert_eq!(proof.theorem.concl(), &outcome.statement);
+            assert!(proof.theorem.hyps().is_empty(), "{}", outcome.name);
+        }
+    }
+
+    /// A name that is not a definition is not notation: the expansion refuses it
+    /// with the reason, instead of leaving a name in a theorem the kernel would
+    /// then have to read.
+    #[test]
+    fn an_application_of_a_name_that_is_not_a_definition_is_refused() {
+        let source = r#"burhan 1
+theorem bad (n : Nat) : triple(n) = n := by auto"#;
+        let error = check_module(source, Limits::default()).expect_err("`triple` is not a definition");
+
+        assert!(error.message.contains("`triple` is not a definition"), "{}", error.message);
+    }
+
+    /// A definition is only visible after it is written, which is what makes the
+    /// table a file order and not a set.
+    #[test]
+    fn a_definition_written_later_does_not_reach_back() {
+        let source = r#"burhan 1
+theorem early (n : Nat) : double(n) = n + n := by auto
+def double (n : Nat) : Nat := n + n"#;
+        let error = check_module(source, Limits::default()).expect_err("the name is not defined yet");
+
+        assert!(error.message.contains("`double` is not a definition"), "{}", error.message);
+    }
+
+    /// The file the language actually proves: `proofs/double.burhan`, read and
+    /// checked on every run. It is the tree's answer to "0 lines of burhan
+    /// generate a theorem", and the counts are pinned so a file that stops being
+    /// read, or a theorem that stops closing, says so here.
+    #[test]
+    fn the_definition_file_in_the_tree_is_proved() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/proofs/double.burhan");
+        let text = std::fs::read_to_string(path).expect("the proof file is in the tree");
+        let checked = check_module(&text, Limits::default()).expect("the file checks");
+
+        assert_eq!(checked.definitions, vec!["double".to_string(), "quad".to_string()]);
+        assert_eq!(checked.outcomes.len(), 3, "three theorems are written in the file");
+        for outcome in &checked.outcomes {
+            let proof = outcome.proof.as_ref().expect(&outcome.name);
+            assert_eq!(proof.theorem.concl(), &outcome.statement);
+            assert!(proof.theorem.hyps().is_empty(), "{}", outcome.name);
         }
     }
 

@@ -122,6 +122,13 @@ pub enum Term {
     Eq(Box<Term>, Box<Term>),
     Arrow(Box<Term>, Box<Term>),
     And(Box<Term>, Box<Term>),
+    /// `f(a, b)`: a name applied to arguments.
+    ///
+    /// The parser does not know what a name means. `f` may be a definition the
+    /// file wrote, and it may be nothing at all; the elaborator is what tells
+    /// them apart, because the meaning of a name is a fact about the file and
+    /// not about its syntax.
+    App(Box<Term>, Vec<Term>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -379,6 +386,11 @@ fn encode_term(term: &Term) -> String {
         Term::Eq(left, right) => format!("({} = {})", encode_term(left), encode_term(right)),
         Term::Arrow(left, right) => format!("({} -> {})", encode_term(left), encode_term(right)),
         Term::And(left, right) => format!("({} /\\ {})", encode_term(left), encode_term(right)),
+        Term::App(head, args) => format!(
+            "{}({})",
+            encode_term(head),
+            args.iter().map(encode_term).collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 
@@ -649,6 +661,34 @@ fn parse_atom(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
                 }
                 c.advance();
                 return Ok(Term::Succ(Box::new(inner)));
+            }
+            // `f(a, b)`: the same application syntax a definition file writes,
+            // so a body in a source file and a row in `defs` read the same.
+            if c.peek() == Some('(') {
+                c.advance();
+                let mut args = Vec::new();
+                c.skip_space();
+                if c.peek() == Some(')') {
+                    c.advance();
+                    return Ok(Term::App(Box::new(Term::Ident(name)), args));
+                }
+                loop {
+                    args.push(parse_term(c)?);
+                    c.skip_space();
+                    match c.peek() {
+                        Some(',') => c.advance(),
+                        Some(')') => {
+                            c.advance();
+                            break;
+                        }
+                        _ => {
+                            return Err(c.error(format!(
+                                "expected `,` or `)` in the arguments of `{name}`"
+                            )))
+                        }
+                    }
+                }
+                return Ok(Term::App(Box::new(Term::Ident(name)), args));
             }
             Ok(Term::Ident(name))
         }

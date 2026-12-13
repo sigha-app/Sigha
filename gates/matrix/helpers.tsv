@@ -65,7 +65,7 @@ check_term	data.rs	bf27ac5a17dacac2
 check_prop	data.rs	a03eff32809eb136
 normalize	data.rs	40040213006f7709
 of_source	data.rs	194150fc2282b7f4
-parse	defs.rs	087d47d255293761
+parse	defs.rs	52330f0f8f936d56
 read	defs.rs	4fa011fad265c284
 get	defs.rs	e1839f3e1faa65df
 names	defs.rs	c5c63fbfa4e7afe0
@@ -352,8 +352,8 @@ as_pi	prove.rs	5a4f7f9b63538ca9
 prove_by_induction	prove.rs	6a7ed4c6ad855b63
 prove_goal	prove.rs	287ed14a06b1b30a
 solved	prove.rs	1cbef277fe418cc5
-statement_of	prove.rs	baede8c07537d771
-check_source	prove.rs	aa4ee5a067c149e8
+statement_of	prove.rs	7192af72447e9530
+check_source	prove.rs	15e5cfaea3508ede
 pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
 z_is_at_most_itself_over_z	quant.rs	48d1bba8860af531
 z_is_at_most_itself_over_z_artifact	quant.rs	f94d7bf22c927254
