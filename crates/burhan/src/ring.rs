@@ -186,6 +186,36 @@ pub fn ring_nf(left: &Expr, right: &Expr) -> Result<Thm, Refusal> {
 /// hundred thousand monomials is a proof the kernel checks and nobody reads, so
 /// the caller that needs one asks for it by number.
 pub fn ring_nf_within(left: &Expr, right: &Expr, limit: usize) -> Result<Thm, Refusal> {
+    ring_nf_with_budget(left, right, limit, PROOF_BUDGET)
+}
+
+/// `ring_nf_within` under a step budget the caller chooses.
+pub fn ring_nf_with_budget(
+    left: &Expr,
+    right: &Expr,
+    limit: usize,
+    step_budget: usize,
+) -> Result<Thm, Refusal> {
+    ring_nf_impl(left, right, limit, step_budget, true)
+}
+
+/// The same normaliser with the second route not attempted.
+pub fn ring_nf_one_route(
+    left: &Expr,
+    right: &Expr,
+    limit: usize,
+    step_budget: usize,
+) -> Result<Thm, Refusal> {
+    ring_nf_impl(left, right, limit, step_budget, false)
+}
+
+fn ring_nf_impl(
+    left: &Expr,
+    right: &Expr,
+    limit: usize,
+    step_budget: usize,
+    try_both: bool,
+) -> Result<Thm, Refusal> {
     // The size is read off the term before a single proof step is built, so the
     // refusal costs nothing and names the number the caller has to ask for.
     for side in [left, right] {
@@ -195,7 +225,7 @@ pub fn ring_nf_within(left: &Expr, right: &Expr, limit: usize) -> Result<Thm, Re
         }
     }
     let estimate = estimate(left, right);
-    if estimate.monomials > limit || estimate.steps > PROOF_BUDGET {
+    if estimate.monomials > limit || estimate.steps > step_budget {
         return Err(Refusal::TooBig { monomials: estimate.monomials, steps: estimate.steps });
     }
     let (left_monomials, left_proof) = expand(left, limit).map_err(as_refusal)?;
@@ -237,9 +267,15 @@ pub fn ring_nf_within(left: &Expr, right: &Expr, limit: usize) -> Result<Thm, Re
     // a normaliser that is faster on the big identity and slower on the small one
     // has moved a number backwards, and a number that can move backwards is not
     // a measurement.
-    let both_sides = sorted_both(&left_monomials, left_proof, &right_monomials, right_proof)
-        .map_err(as_refusal)?;
-    let theorem = if both_sides.steps() < one_side.steps() { both_sides } else { one_side };
+    let both_sides = if try_both {
+        Some(sorted_both(&left_monomials, left_proof, &right_monomials, right_proof).map_err(as_refusal)?)
+    } else {
+        None
+    };
+    let theorem = match both_sides {
+        Some(both) if both.steps() < one_side.steps() => both,
+        _ => one_side,
+    };
     if *theorem.concl() != Prop::Eq(left.clone(), right.clone()) {
         return Err(Refusal::Broken("the proof does not conclude the goal it was given"));
     }
@@ -372,6 +408,43 @@ pub struct Size {
     pub exchanges: usize,
     /// The kernel steps the whole proof is estimated to cost at worst.
     pub steps: usize,
+}
+
+/// What an identity costs when the reordering is priced at the exchanges it
+/// needs instead of at the worst case.
+pub fn estimate_ordered(left: &Expr, right: &Expr) -> (usize, usize, usize, usize, bool) {
+    fn keys(term: &Expr) -> Vec<Vec<Expr>> {
+        match term {
+            Expr::Add(a, b) => {
+                let mut out = keys(a);
+                out.extend(keys(b));
+                out
+            }
+            Expr::Mul(a, b) => {
+                let left = keys(a);
+                let right = keys(b);
+                let mut out = Vec::with_capacity(left.len().saturating_mul(right.len()));
+                for one in &left {
+                    for two in &right {
+                        let mut factors = one.clone();
+                        factors.extend(two.iter().cloned());
+                        out.push(factors);
+                    }
+                }
+                out
+            }
+            _ => vec![vec![term.clone()]],
+        }
+    }
+    let lk: Vec<String> = keys(left).iter().map(|f| canonical_key(f)).collect();
+    let rk: Vec<String> = keys(right).iter().map(|f| canonical_key(f)).collect();
+    let m = lk.len().max(rk.len());
+    if !same_multiset(&lk, &rk) {
+        return (m, usize::MAX, usize::MAX, 0, false);
+    }
+    let a = inversions(&permutation_of(&rk, &lk).unwrap_or_default());
+    let b = inversions(&permutation_of(&lk, &rk).unwrap_or_default());
+    (m, a, b, a.min(b).saturating_mul(100).saturating_add(m.saturating_mul(1000)), true)
 }
 
 /// How many monomials a term expands to, counted without building a proof.
