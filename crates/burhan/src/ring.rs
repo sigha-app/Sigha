@@ -256,6 +256,10 @@ pub(crate) fn same_sum(left: &Expr, right: &Expr) -> Result<Thm, Error> {
         Ok(_) => Err(Error::Mismatch(
             "sum_equal: the proof carries a hypothesis it did not use",
         )),
+        // A bug in this module is not a verdict about the terms, and reporting it
+        // as one hid the reason a normal form failed to close: `Broken` names what
+        // went wrong, so it is the one refusal that keeps its own words.
+        Err(Refusal::Broken(reason)) => Err(Error::Shape(reason)),
         Err(_) => Err(Error::Mismatch(
             "sum_equal: the two sides are not the same sum",
         )),
