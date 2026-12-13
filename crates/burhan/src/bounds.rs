@@ -187,45 +187,50 @@ pub fn shift_fits(bits: u32, exp_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
 
 /// `DivMod(a, k, q, r, w)`  |-  `q <= a` and `S(r) <= k`.
 ///
-/// The recorded remainder equation `S(r) + w = k` supplies both the strict
-/// remainder bound and the witness `r + w` to `1 <= k`. Multiplying the
-/// latter by `q` gives `q <= q*k`, and the dividend equation gives `q*k <= a`.
-/// This needs no extra premise and works even when `k` is a variable.
-pub fn divmod_bounds_of(t: &Thm) -> Result<Thm, Error> {
-    let Prop::DivMod(_, k, q, r, w) = t.concl() else {
-        return Err(Error::Shape("divmod_bounds needs a division with remainder"));
-    };
-    let zero = Expr::lit(0);
-    let one = Expr::lit(1);
-    let room = r.clone() + w.clone();
-    let positive = chain(&[
-        add_congr(&sym(&succ_lit(0)?)?, &refl(&room)?)?, // 1 + room = S(0) + room
-        succ_add_ax(&zero, &room)?,                      // S(0) + room = S(0 + room)
-        succ_congr(&zero_add_ax(&room)?)?,              // S(0 + room) = S(room)
-        sym(&succ_add_ax(r, w)?)?,                      // S(room) = S(r) + w
-        divmod_lt(t)?,                                 // S(r) + w = k
-    ])?;
-    let one_le_k = le_intro(&one, k, &room, &positive)?;
-    let q_under_product = order::le_congr_left(
-        &sym(&divmod::mul_one(q)?)?,
-        &order::mul_le_left(&one_le_k, q)?,
-    )?;
-    let quotient = order::le_trans(&q_under_product, &divmod::quotient_le_dividend_of(t)?)?;
-    and_intro(&quotient, &divmod::remainder_le_divisor_of(t)?)
-}
-
 /// `forall m. forall a. exists q r w. DivMod(a, S(m), q, r, w) and q <= a and S(r) <= S(m)`:
 /// both outputs of a division bounded by its input, from a division the caller
 /// does not have to supply.
 ///
-/// The two bounds are the ones `divmod_bounds_of` reads off a division in hand;
-/// this opens `divmod_total` for that division and closes the existentials again
-/// around the pair, so the guard a reader holds is a closed theorem.
+/// The recorded remainder equation `S(r) + w = k` supplies both the strict
+/// remainder bound and the witness `r + w` to `1 <= k`. Multiplying the latter by
+/// `q` gives `q <= q*k`, and the dividend equation gives `q*k <= a`. This needs
+/// no extra premise and works even when `k` is a variable.
+///
+/// The two bounds are read off the division `divmod_total` produces, inside the
+/// existential that states it: nothing is assumed, and a caller holding its own
+/// division reaches these bounds through `divmod_unique`, which says the
+/// division here is the one it holds.
 pub fn divmod_bounds() -> Result<Thm, Error> {
     let (m, a) = (Expr::var("m"), Expr::var("a"));
     let k = Expr::Succ(Box::new(m.clone()));
     let total = all_elim(&all_elim(&divmod::divmod_total()?, &m)?, &a)?;
-    let t = divmod::close_division(&total, &a, &k, divmod_bounds_of)?;
+    let t = divmod::close_division(&total, &a, &k, |h| {
+        let Prop::DivMod(_, k, q, r, w) = h.concl() else {
+            return Err(Error::Shape("divmod_bounds needs a division with remainder"));
+        };
+        let zero = Expr::lit(0);
+        let one = Expr::lit(1);
+        let room = r.clone() + w.clone();
+        let positive = chain(&[
+            add_congr(&sym(&succ_lit(0)?)?, &refl(&room)?)?, // 1 + room = S(0) + room
+            succ_add_ax(&zero, &room)?,                      // S(0) + room = S(0 + room)
+            succ_congr(&zero_add_ax(&room)?)?,               // S(0 + room) = S(room)
+            sym(&succ_add_ax(r, w)?)?,                       // S(room) = S(r) + w
+            divmod_lt(h)?,                                   // S(r) + w = k
+        ])?;
+        let one_le_k = le_intro(&one, k, &room, &positive)?;
+        let q_under_product = order::le_congr_left(
+            &sym(&divmod::mul_one(q)?)?,
+            &order::mul_le_left(&one_le_k, q)?,
+        )?;
+        let qk = q.clone() * k.clone();
+        let under = divmod::le_add_right(&qk, r)?; // q*k <= q*k + r
+        let product_le = order::le_congr_right(&under, &sym(&divmod_eq(h)?)?)?; // q*k <= a
+        let quotient = order::le_trans(&q_under_product, &product_le)?;
+        let sr = Expr::Succ(Box::new(r.clone()));
+        let remainder = le_intro(&sr, k, w, &divmod_lt(h)?)?;
+        and_intro(&quotient, &remainder)
+    })?;
     all_intro("m", &t)
 }
 
