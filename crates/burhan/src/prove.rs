@@ -1376,11 +1376,22 @@ pub fn statement_of_in(declaration: &Declaration, defs: &crate::defs::Defs) -> R
     elaborate::statement(declaration, defs)
 }
 
+/// The same, against the inductive environment the file declared: a term that
+/// names a constructor is a symbol of that environment, not a variable.
+pub fn statement_of_in_env(
+    declaration: &Declaration,
+    defs: &crate::defs::Defs,
+    env: &crate::data::Env,
+) -> Result<Prop, Diagnostic> {
+    elaborate::statement_in(declaration, defs, env)
+}
+
 /// What a file did: the definitions it added to the table, and the goals the
 /// prover closed.
 #[derive(Clone, Debug, Default)]
 pub struct Checked {
     pub definitions: Vec<String>,
+    pub inductives: Vec<String>,
     pub outcomes: Vec<Outcome>,
 }
 
@@ -1401,12 +1412,13 @@ pub fn check_source(text: &str, limits: Limits) -> Result<Vec<Outcome>, Diagnost
 /// after the name has been unfolded away.
 pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
     let module = source::parse(text)?;
+    let env = elaborate::environment(&module)?;
     let mut defs = crate::defs::Defs::default();
     let mut checked = Checked::default();
     for declaration in &module.declarations {
         match declaration.kind {
             DeclarationKind::Definition => {
-                let definition = elaborate::definition(declaration)?;
+                let definition = elaborate::definition_in(declaration, &env)?;
                 let name = definition.name.clone();
                 defs.insert(definition).map_err(|message| Diagnostic {
                     span: declaration.span,
@@ -1416,11 +1428,12 @@ pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
                 continue;
             }
             DeclarationKind::Inductive => {
-                return Err(Diagnostic {
-                    span: declaration.span,
-                    message: "an inductive declaration is checked by the data environment, not proved"
-                        .to_string(),
-                })
+                // Declared above, into the environment the rest of the file is
+                // read against. It claims nothing to prove: what a declaration
+                // claims is checked by `data::Env::declare`, which has already
+                // refused a bad one.
+                checked.inductives.push(declaration.name.clone().unwrap_or_default());
+                continue;
             }
             DeclarationKind::Theorem | DeclarationKind::Example => {}
         }
@@ -1434,7 +1447,7 @@ pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
                 })
             }
         }
-        let statement = statement_of_in(declaration, &defs)?;
+        let statement = statement_of_in_env(declaration, &defs, &env)?;
         let proof = prove_goal(&statement, limits).map_err(|error| Diagnostic {
             span: declaration.span,
             message: format!("the kernel refused a search step: {error:?}"),

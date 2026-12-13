@@ -32,9 +32,10 @@
 //! `f(a) = body[x := a]` an equation with `f` on the right, which the kernel
 //! cannot unfold and re-check, so `defs::Defs::insert` refuses it.
 
+use crate::data::{self, Env};
 use crate::defs::{Def, Defs};
 use crate::kernel::{Expr, Prop};
-use crate::source::{Declaration, DeclarationKind, Diagnostic, Proof, Term};
+use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Proof, Term};
 
 /// Which sort a source term means.
 ///
@@ -57,22 +58,72 @@ pub fn sort_of(term: &Term) -> Sort {
     }
 }
 
+/// The inductive types a module declares, as the environment the two kernel
+/// rules that read one - `convert` and `induction_on` - are given.
+///
+/// A constructor is a symbol of that environment and nothing else: `Expr::Sym`
+/// carries the name and the arguments, and the kernel checks the name against
+/// this environment before it accepts a step. Declaring the type here is what
+/// makes the name mean something; the elaborator does not check constructors
+/// itself beyond the arity, because the environment is the thing that knows.
+pub fn environment(module: &source::Module) -> Result<Env, Diagnostic> {
+    let mut env = Env::new();
+    for declaration in &module.declarations {
+        if declaration.kind != DeclarationKind::Inductive {
+            continue;
+        }
+        let signature = data::Signature::of_source(declaration)
+            .map_err(|message| Diagnostic { span: declaration.span, message })?;
+        env.declare(signature)
+            .map_err(|message| Diagnostic { span: declaration.span, message })?;
+    }
+    Ok(env)
+}
+
+/// A source term lowered in an empty environment: the shape a file with no
+/// `inductive` declaration is read in.
+pub fn expr(term: &Term) -> Result<Expr, String> {
+    expr_in(term, &Env::new())
+}
+
 /// A source term in an arithmetic position, lowered to a kernel term.
 ///
-/// An application lowers to `Expr::App`, the shape the kernel keeps for a
-/// definition name. The name is not looked up here: whether it names a
-/// definition is a fact about the file, and `Defs::expand` is what asks it.
-pub fn expr(term: &Term) -> Result<Expr, String> {
+/// Three names, three meanings. A constructor of a declared inductive becomes
+/// `Expr::Sym`, the shape the kernel's `convert` and `induction_on` read. Any
+/// other applied name becomes `Expr::App`, the shape `Defs::expand` unfolds. And
+/// a name with no application is a variable, unless it is a constructor with no
+/// arguments, which is a symbol and not a variable.
+pub fn expr_in(term: &Term, env: &Env) -> Result<Expr, String> {
     match term {
         Term::NatLit(value) => Ok(Expr::Lit(*value)),
+        Term::Ident(name) if env.is_ctor(name) => Ok(Expr::Sym(name.clone(), Vec::new())),
         Term::Ident(name) => Ok(Expr::var(name)),
-        Term::Add(left, right) => Ok(expr(left)? + expr(right)?),
-        Term::Mul(left, right) => Ok(expr(left)? * expr(right)?),
-        Term::Succ(inner) => Ok(Expr::Succ(Box::new(expr(inner)?))),
+        Term::Add(left, right) => Ok(expr_in(left, env)? + expr_in(right, env)?),
+        Term::Mul(left, right) => Ok(expr_in(left, env)? * expr_in(right, env)?),
+        Term::Succ(inner) => Ok(Expr::Succ(Box::new(expr_in(inner, env)?))),
         Term::App(head, args) => match head.as_ref() {
+            Term::Ident(name) if env.is_ctor(name) => {
+                let arguments = args
+                    .iter()
+                    .map(|a| expr_in(a, env))
+                    .collect::<Result<Vec<Expr>, String>>()?;
+                match env.ctor_arity(name) {
+                    Some(arity) if arity == arguments.len() => {}
+                    Some(arity) => {
+                        return Err(format!(
+                            "`{name}` is a constructor of {arity} argument(s), given {}",
+                            arguments.len()
+                        ))
+                    }
+                    None => return Err(format!("`{name}` is not a constructor")),
+                }
+                Ok(Expr::Sym(name.clone(), arguments))
+            }
             Term::Ident(name) => Ok(Expr::App(
                 name.clone(),
-                args.iter().map(expr).collect::<Result<Vec<Expr>, String>>()?,
+                args.iter()
+                    .map(|a| expr_in(a, env))
+                    .collect::<Result<Vec<Expr>, String>>()?,
             )),
             other => Err(format!(
                 "`{}` is applied to arguments, and only a name can be applied: \
@@ -86,18 +137,33 @@ pub fn expr(term: &Term) -> Result<Expr, String> {
 
 /// A source term in a proposition position, lowered to a kernel proposition.
 pub fn prop(term: &Term) -> Result<Prop, String> {
+    prop_in(term, &Env::new())
+}
+
+/// The same, in the environment a file's `inductive` declarations built.
+pub fn prop_in(term: &Term, env: &Env) -> Result<Prop, String> {
     match term {
         // `a ^ b = c` is the kernel's `Pow(a, b, c)`: a power is a relation and
         // not a term, so this is the one place a `Pow` may appear.
         Term::Eq(left, right) => match left.as_ref() {
-            Term::Pow(base, exponent) => Ok(Prop::Pow(expr(base)?, expr(exponent)?, expr(right)?)),
+            Term::Pow(base, exponent) => Ok(Prop::Pow(
+                expr_in(base, env)?,
+                expr_in(exponent, env)?,
+                expr_in(right, env)?,
+            )),
             _ => {
                 sigha_base::law!(catchall);
-                Ok(Prop::Eq(expr(left)?, expr(right)?))
+                Ok(Prop::Eq(expr_in(left, env)?, expr_in(right, env)?))
             }
         },
-        Term::Arrow(left, right) => Ok(Prop::Imp(Box::new(prop(left)?), Box::new(prop(right)?))),
-        Term::And(left, right) => Ok(Prop::And(Box::new(prop(left)?), Box::new(prop(right)?))),
+        Term::Arrow(left, right) => Ok(Prop::Imp(
+            Box::new(prop_in(left, env)?),
+            Box::new(prop_in(right, env)?),
+        )),
+        Term::And(left, right) => Ok(Prop::And(
+            Box::new(prop_in(left, env)?),
+            Box::new(prop_in(right, env)?),
+        )),
         Term::Ident(name) if name == "False" => Ok(Prop::False),
         Term::Ident(name) => Err(format!(
             "`{name}` is a name, and this kernel has no propositional atoms: \
@@ -115,12 +181,21 @@ pub fn prop(term: &Term) -> Result<Prop, String> {
 /// rule is called, and that is the proposition the prover is given and the
 /// kernel checks.
 pub fn statement(declaration: &Declaration, defs: &Defs) -> Result<Prop, Diagnostic> {
+    statement_in(declaration, defs, &Env::new())
+}
+
+/// The same, in the environment a file's `inductive` declarations built.
+pub fn statement_in(
+    declaration: &Declaration,
+    defs: &Defs,
+    env: &Env,
+) -> Result<Prop, Diagnostic> {
     let at = |message: String| Diagnostic { span: declaration.span, message };
     let type_expr = declaration
         .type_expr
         .as_ref()
         .ok_or_else(|| at("a theorem needs a statement after `:`".to_string()))?;
-    let mut statement = prop(type_expr).map_err(at)?;
+    let mut statement = prop_in(type_expr, env).map_err(at)?;
     for binder in declaration.binders.iter().rev() {
         for name in binder.names.iter().rev() {
             statement = Prop::All(name.clone(), Box::new(statement));
@@ -137,6 +212,16 @@ pub fn statement(declaration: &Declaration, defs: &Defs) -> Result<Prop, Diagnos
 /// it mentions itself, and whether the names form a cycle are `Defs::insert`'s,
 /// because they are facts about the whole table and not about one row.
 pub fn definition(declaration: &Declaration) -> Result<Def, Diagnostic> {
+    definition_in(declaration, &Env::new())
+}
+
+/// The same, in the environment a file's `inductive` declarations built.
+///
+/// A definition's result type is `Nat` or a declared inductive type. With a
+/// declared type the body is a constructor of that type applied to its
+/// arguments, or one of the definition's own parameters: a term of a declared
+/// type, which is what the kernel's `Expr::Sym` carries.
+pub fn definition_in(declaration: &Declaration, env: &Env) -> Result<Def, Diagnostic> {
     let at = |message: String| Diagnostic { span: declaration.span, message };
     if declaration.kind != DeclarationKind::Definition {
         return Err(at("only a `def` declaration elaborates to a definition".to_string()));
@@ -149,10 +234,11 @@ pub fn definition(declaration: &Declaration) -> Result<Def, Diagnostic> {
     for binder in &declaration.binders {
         match binder.type_name.as_deref() {
             None | Some("Nat") => {}
+            Some(other) if env.signature(other).is_some() => {}
             Some(other) => {
                 return Err(at(format!(
                     "`{other}` is not a type this build elaborates: \
-                     a definition's parameters are `Nat`"
+                     a definition's parameters are `Nat` or a type the file declares"
                 )))
             }
         }
@@ -161,22 +247,17 @@ pub fn definition(declaration: &Declaration) -> Result<Def, Diagnostic> {
         }
         params.extend(binder.names.iter().cloned());
     }
-    if params.is_empty() {
-        return Err(at(
-            "a definition needs at least one parameter: this build has no nullary definitions"
-                .to_string(),
-        ));
-    }
     let type_expr = declaration
         .type_expr
         .as_ref()
         .ok_or_else(|| at("a definition needs a result type after `:`".to_string()))?;
     let declared = match type_expr {
-        Term::Ident(type_name) if type_name == "Nat" => Sort::Nat,
+        Term::Ident(type_name) if type_name == "Nat" => None,
+        Term::Ident(type_name) if env.signature(type_name).is_some() => Some(type_name.clone()),
         other => {
             return Err(at(format!(
                 "`{}` is not a result type this build elaborates: \
-                 a definition's body is a natural-number term, so its type is `Nat`",
+                 a definition's type is `Nat` or a type the file declares",
                 show_term(other)
             )))
         }
@@ -188,12 +269,31 @@ pub fn definition(declaration: &Declaration) -> Result<Def, Diagnostic> {
         }
         Proof::None => return Err(at("a definition needs a body after `:=`".to_string())),
     };
-    if sort_of(body_term) != declared {
+    if declared.is_none() && sort_of(body_term) != Sort::Nat {
         return Err(at(
             "the body is a proposition and the declared type is `Nat`".to_string(),
         ));
     }
-    let body = expr(body_term).map_err(at)?;
+    let body = expr_in(body_term, env).map_err(at)?;
+    match &declared {
+        None => {}
+        Some(type_name) => {
+            let of_type = match &body {
+                // a parameter of the declared type, written by name
+                Expr::Var(v) => params.contains(v),
+                Expr::Sym(ctor, _) => env
+                    .signature(type_name)
+                    .is_some_and(|signature| signature.ctor(ctor).is_some()),
+                _ => false,
+            };
+            if !of_type {
+                return Err(at(format!(
+                    "the body is not a term of `{type_name}`: it is neither one of the \
+                     definition's parameters nor a constructor of that type"
+                )));
+            }
+        }
+    }
     Ok(Def { name, params, body })
 }
 
@@ -270,11 +370,12 @@ mod tests {
     }
 
     #[test]
-    fn a_nullary_definition_is_refused_with_the_reason() {
+    fn a_nullary_definition_is_a_term_with_no_parameters() {
         let declaration = one("def zero : Nat := 0");
-        let error = definition(&declaration).expect_err("no nullary definitions");
+        let def = definition(&declaration).expect("a definition with no parameter elaborates");
 
-        assert!(error.message.contains("at least one parameter"), "{}", error.message);
+        assert!(def.params.is_empty());
+        assert_eq!(def.body, Expr::Lit(0));
     }
 
     #[test]
@@ -310,6 +411,50 @@ mod tests {
         );
 
         assert_eq!(statement, unfolded);
+    }
+
+    #[test]
+    fn a_constructor_is_a_symbol_of_the_declared_environment() {
+        let module = source::parse(
+            "burhan 1\ninductive Bit : Type where\n  | zero : Bit\n  | one : Bit\n\
+             def zero_bit : Bit := zero\ndef copy (b : Bit) : Bit := b",
+        )
+        .expect("source parses");
+        let env = environment(&module).expect("the type declares");
+        let declarations = module.declarations;
+
+        let zero = definition_in(&declarations[1], &env).expect("a nullary definition elaborates");
+        assert_eq!(zero.params.len(), 0, "a definition with no parameter is a term");
+        assert_eq!(zero.body, Expr::Sym("zero".into(), Vec::new()));
+
+        let copy = definition_in(&declarations[2], &env).expect("a parameter of a declared type");
+        assert_eq!(copy.body, Expr::var("b"));
+    }
+
+    #[test]
+    fn a_constructor_at_the_wrong_arity_is_refused() {
+        let module = source::parse(
+            "burhan 1\ninductive Pair : Type where\n  | pair : Pair -> Pair -> Pair\n\
+             def one (a : Pair) : Pair := pair(a)",
+        )
+        .expect("source parses");
+        let env = environment(&module).expect("the type declares");
+        let error = definition_in(&module.declarations[1], &env).expect_err("arity is wrong");
+
+        assert!(error.message.contains("constructor of 2 argument(s)"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_body_of_the_wrong_declared_type_is_refused() {
+        let module = source::parse(
+            "burhan 1\ninductive Bit : Type where\n  | zero : Bit\n\
+             def bad : Bit := 1",
+        )
+        .expect("source parses");
+        let env = environment(&module).expect("the type declares");
+        let error = definition_in(&module.declarations[1], &env).expect_err("1 is not a Bit");
+
+        assert!(error.message.contains("not a term of `Bit`"), "{}", error.message);
     }
 
     #[test]
