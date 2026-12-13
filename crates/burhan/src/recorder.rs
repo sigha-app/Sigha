@@ -58,6 +58,8 @@ rules! {
     add_congr(a: &Thm, b: &Thm) => [], [a, b];
     mul_congr(a: &Thm, b: &Thm) => [], [a, b];
     pow_congr(a: &Thm, b: &Thm) => [], [a, b];
+    le_intro(a: &Expr, b: &Expr, k: &Expr, t: &Thm) => [show_term(a), show_term(b), show_term(k)], [t];
+    le_elim(t: &Thm) => [], [t];
     pow_succ(a: &Thm, b: &Thm) => [], [a, b];
     and_intro(a: &Thm, b: &Thm) => [], [a, b];
     imp_elim(a: &Thm, b: &Thm) => [], [a, b];

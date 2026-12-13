@@ -135,14 +135,22 @@ fn main() {
         let theorems = list().unwrap_or_else(|e| panic!("the {module} list builds: {e:?}"));
         for (name, theorem) in theorems {
             written += 1;
-            if has_symbol(theorem.concl()) {
+            // A theorem proved under hypotheses is a theorem about the arrow, and
+            // the census used to read its conclusion alone - which is a different
+            // and usually false statement. `thm.hyps()` is the list the kernel
+            // holds, so the arrow is written from that and not from a guess.
+            let mut full = theorem.concl().clone();
+            for hypothesis in theorem.hyps().iter().rev() {
+                full = Prop::Imp(Box::new(hypothesis.clone()), Box::new(full));
+            }
+            if has_symbol(&full) {
                 symbolic.push(name.to_string());
             }
-            let Some((binders, text)) = statement(theorem.concl()) else {
+            let Some((binders, text)) = statement(&full) else {
                 outside.push(name.to_string());
                 continue;
             };
-            let mut free = burhan::peano::free_vars(theorem.concl());
+            let mut free = burhan::peano::free_vars(&full);
             free.retain(|v| !binders.contains(v));
             let mut all = binders.clone();
             all.extend(free);
