@@ -11,14 +11,21 @@ pub(crate) struct Step {
     rule: &'static str,
     args: Vec<String>,
     premises: Vec<Option<Arc<Step>>>,
-    conclusion: Prop,
+    /// The conclusion, as the artifact prints it.
+    ///
+    /// A step used to keep the proposition itself, and the derivation holds every
+    /// step it ever made: one conclusion per kernel step, each a term tree of its
+    /// own. That tree, not the rule application, is what a proof paid for - the
+    /// statement of a step is printed once, by `emit`, and never read as a term
+    /// again. So the step keeps the printing.
+    conclusion: String,
 }
 
 fn record(mut thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
     thm.trace = Some(Arc::new(Step {
         rule, args,
         premises: premises.iter().map(|t| t.trace.clone()).collect(),
-        conclusion: thm.concl().clone(),
+        conclusion: show_prop(thm.concl()),
     }));
     thm
 }
@@ -73,7 +80,7 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
     let mut ids = HashMap::<*const Step, usize>::new();
     let mut stack = vec![(root, false)];
     let mut steps = String::new();
-    let mut assumptions: Vec<&Prop> = Vec::new();
+    let mut assumptions: Vec<&str> = Vec::new();
     while let Some((step, ready)) = stack.pop() {
         let ptr = std::ptr::from_ref(step);
         if ids.contains_key(&ptr) { continue; }
@@ -90,18 +97,18 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
             ids.get(&std::ptr::from_ref(p)).map(|id| format!("s{id}")).ok_or(Error::Shape("artifact: premise not emitted"))
         }).collect::<Result<Vec<_>, _>>()?.join(",");
         let args = if step.rule == "assume" {
-            let i = assumptions.iter().position(|p| *p == &step.conclusion).unwrap_or_else(|| {
-                assumptions.push(&step.conclusion);
+            let i = assumptions.iter().position(|p| *p == step.conclusion).unwrap_or_else(|| {
+                assumptions.push(step.conclusion.as_str());
                 assumptions.len() - 1
             });
             format!("h{}", i + 1)
         } else { step.args.join(";") };
-        steps.push_str(&format!("step\ts{id}\t{}\t{args}\t{premises}\t{}\n", step.rule, show_prop(&step.conclusion)));
+        steps.push_str(&format!("step\ts{id}\t{}\t{args}\t{premises}\t{}\n", step.rule, step.conclusion));
         ids.insert(ptr, id);
     }
     let mut out = format!("{}\nenv\t0\n", artifact::VERSION);
     for (i, prop) in assumptions.into_iter().enumerate() {
-        out.push_str(&format!("assume\th{}\t{}\n", i + 1, show_prop(prop)));
+        out.push_str(&format!("assume\th{}\t{}\n", i + 1, prop));
     }
     out.push_str(&steps);
     let id = ids.get(&std::ptr::from_ref(root)).ok_or_else(missing)?;
