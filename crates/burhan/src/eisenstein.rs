@@ -489,8 +489,8 @@ pub fn norm_nat_total() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
-/// `NormNat(1, 0, 1, 1)` and `NormNat(0, 1, 1, 1)`: the two units that live in the
-/// non-negative quadrant have norm one.
+/// `NormNat(1, 0, 1, 1)`, `NormNat(0, 1, 1, 1)` and `NormNat(1, 1, 0, 1)`: the three
+/// units that live in the non-negative quadrant have norm one.
 ///
 /// The integer `1` is `1 + 0*w` and the generator `w` is `0 + 1*w`, and at both the
 /// distance is one and the value is `1*1 + a*b`, which is `1`. This is the first
@@ -501,32 +501,50 @@ pub fn unit_norms_are_one() -> Result<Thm, Error> {
     let zero = Expr::lit(0);
     let pair = |a: &Expr, b: &Expr, k: &Expr| -> Result<Thm, Error> {
         // the distance half
-        // `apart` is `b + k = a` or `a + k = b`, in that order.
+        // `apart` is `b + k = a` or `a + k = b`, in that order. Which disjunct
+        // holds depends on which coordinate is the smaller one.
         let eq = zero_add_ax(&one)?; // 0 + 1 = 1
         let apart = if a == &zero {
-            // the second disjunct is the one that holds: `a + k = b`
             or_intro_right(&Prop::Eq(b.clone() + k.clone(), a.clone()), &eq)?
+        } else if k == &zero {
+            // `a = b`: the distance is zero, so `b + 0 = a` is the first disjunct
+            or_intro_left(&peano::add_zero_at(a)?, &Prop::Eq(a.clone() + k.clone(), b.clone()))?
         } else {
-            // the first disjunct holds: `b + k = a`
             or_intro_left(&eq, &Prop::Eq(a.clone() + k.clone(), b.clone()))?
         };
         // the value half: `n = k*k + a*b` at n = 1, so `1 = 1*1 + a*b`
-        let kk_one = crate::divmod::mul_one(k)?; // 1*1 = 1
+        let kk_one = if k == &zero {
+            crate::kernel::zero_mul_ax(k)? // 0*0 = 0
+        } else {
+            crate::divmod::mul_one(k)? // 1*1 = 1
+        };
         let ab_zero = if a == &zero {
             crate::kernel::zero_mul_ax(b)? // 0*1 = 0
-        } else {
+        } else if b == &zero {
             peano::mul_zero_at(a)? // 1*0 = 0
+        } else {
+            refl(&(a.clone() * b.clone()))? // 1*1 stays 1*1
         };
-        let sum = peano::chain(&[
-            crate::kernel::add_congr(&kk_one, &ab_zero)?, // 1*1 + a*b = 1 + 0
-            peano::add_zero_at(&one)?,                    // = 1
-        ])?;
+        let sum = if b == &zero || a == &zero {
+            peano::chain(&[
+                crate::kernel::add_congr(&kk_one, &ab_zero)?, // k*k + a*b = 1 + 0
+                peano::add_zero_at(&one)?,                    // = 1
+            ])?
+        } else {
+            // `k = 0` and `a*b = 1`: `0 + 1 = 1`
+            peano::chain(&[
+                crate::kernel::add_congr(&kk_one, &ab_zero)?, // 0 + 1*1
+                crate::kernel::add_congr(&refl(&zero)?, &crate::divmod::mul_one(&one)?)?, // 0 + 1
+                zero_add_ax(&one)?,                           // = 1
+            ])?
+        };
         let value = sym(&sum)?; // 1 = 1*1 + a*b
         and_intro(&apart, &value)
     };
     let at_one = pair(&one, &zero, &one)?;
     let at_w = pair(&zero, &one, &one)?;
-    and_intro(&at_one, &at_w)
+    let at_one_plus_w = pair(&one, &one, &zero)?;
+    and_intro(&and_intro(&at_one, &at_w)?, &at_one_plus_w)
 }
 
 /// `forall a b k n. NormNat(a, b, k, n) -> NormNat(b, a, k, n)`: the norm does

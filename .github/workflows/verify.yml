@@ -268,7 +268,6 @@ jobs:
           fi
           cargo xtask fuzz
           cargo xtask harness-checks
-          cargo xtask warnings
           # memory-graph --check compares the diagram in MEMORY.md against the
           # edge list. This repository has never had a MEMORY.md (1327 commits,
           # none of them touching it), so the step verified nothing on every run

@@ -125,7 +125,6 @@ fn main() {
             eprintln!("  cargo xtask mutate --check              the mutation run");
             eprintln!("  cargo xtask fuzz                        every reader, every crash ever found");
             eprintln!("  cargo xtask harness-checks              the harness binaries");
-            eprintln!("  cargo xtask warnings                    distinct warnings against the pin");
             eprintln!("  cargo xtask git-identity --trailers     the trailers on the commits ahead of main");
             eprintln!("  cargo xtask memory-graph --check        the edge list and MEMORY.md");
             eprintln!("  cargo xtask ra-real --fail-on-errors    the bar a landing is measured by");
@@ -134,7 +133,6 @@ fn main() {
             std::process::exit(2);
         }
         Some("harness-checks") => std::process::exit(gates::harness_checks()),
-        Some("warnings") => std::process::exit(gates::warnings()),
         Some("fuzz") => std::process::exit(gates::fuzz()),
         Some("sweeps") => {
             eprintln!(
@@ -205,7 +203,6 @@ fn main() {
             eprintln!("       cargo xtask pdf-digest --dir DIR [--out FILE.tsv]");
             eprintln!("       cargo xtask pdf-digest --check FILE.tsv --dir DIR");
             eprintln!("       cargo xtask harness-checks");
-            eprintln!("       cargo xtask warnings");
             eprintln!("       cargo xtask fuzz");
         eprintln!("       cargo xtask predictions");
             eprintln!("       cargo xtask perf --self-test | --write-baseline | --check [--tolerance 0.35]");

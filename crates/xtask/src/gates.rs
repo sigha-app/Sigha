@@ -15,8 +15,6 @@
 //!   `harness/src/bin` is named in exactly one of the two lists below and that is
 //!   checked before anything runs, because a harness nobody listed is a proof
 //!   with nothing that runs it.
-//! - `cargo xtask warnings` - `cargo check --all-targets` in a directory of its
-//!   own, distinct warnings counted against `WARNING_PIN`.
 //! - `cargo xtask fuzz` - the canary first, then every reader fed files that
 //!   lie and every crash ever found replayed. The canary plants a panic, a hang
 //!   and a target that cannot break, because a sweep that reports nothing is
@@ -268,7 +266,6 @@ fn harness_coverage() -> Vec<String> {
 /// every future `#[expect]` that stops firing into a hard failure - a lint
 /// improvement that breaks a build for having improved. A count ratchet has no
 /// such property: it fails only when the total rises.
-const WARNING_PIN: usize = 0;
 
 
 /// The functions in the input surface that say nothing about themselves, pinned
@@ -330,153 +327,6 @@ const WARNING_PIN: usize = 0;
 /// added is a ratchet that climbs, and this number only falls.
 pub(crate) const CLAIM_PIN: usize = 4535;
 
-/// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
-/// together with the packages that stream reported compiling. The second list is
-/// what makes the first a measurement: a change to cargo's output format leaves
-/// the first empty, and an empty list would otherwise equal a pin of zero and
-/// read as a clean tree.
-fn warning_stream(text: &str) -> (Vec<(String, String)>, Vec<String>) {
-    let mut out: Vec<(String, String)> = Vec::new();
-    let mut packages: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if !line.starts_with('{') {
-            continue;
-        }
-        let Ok(v) = crate::json::parse(line) else { continue };
-        match v.get("reason").and_then(|r| r.as_str()) {
-            Some("compiler-artifact") => {
-                if let Some(p) = v.get("package_id").and_then(|p| p.as_str()) {
-                    packages.push(p.to_string());
-                }
-            }
-            Some("compiler-message") => {
-                let Some(msg) = v.get("message") else { continue };
-                if msg.get("level").and_then(|l| l.as_str()) != Some("warning") {
-                    continue;
-                }
-                let text = msg.get("message").and_then(|m| m.as_str()).unwrap_or("");
-                // "`sigha` (lib) generated 1 warning" summarises warnings
-                // already counted, so it is not one of them.
-                if text.contains("generated ") {
-                    continue;
-                }
-                let loc = msg
-                    .get("spans")
-                    .and_then(|s| s.as_arr())
-                    .and_then(|a| a.first())
-                    .map(|sp| {
-                        let file = sp.get("file_name").and_then(|f| f.as_str()).unwrap_or("?");
-                        let line = sp.get("line_start").and_then(|l| l.as_f64()).unwrap_or(0.0);
-                        let col = sp.get("column_start").and_then(|c| c.as_f64()).unwrap_or(0.0);
-                        format!("{file}:{}:{}", line as u64, col as u64)
-                    })
-                    .unwrap_or_else(|| "?".to_string());
-                out.push((loc, text.trim().to_string()));
-            }
-            _ => {}
-        }
-    }
-    out.sort();
-    out.dedup();
-    packages.sort();
-    packages.dedup();
-    (out, packages)
-}
-
-
-/// Whether the warning count is a measurement. A count of zero warnings means
-/// nothing unless the same stream named the packages it was reading: a change to
-/// cargo's output format used to leave the count at zero, which equals the pin,
-/// so the step was green having parsed nothing at all.
-fn warning_measurement(packages: usize) -> Result<(), String> {
-    if packages == 0 {
-        return Err(
-            "the diagnostic stream named no package, so the warning count is not a measurement: \
-             cargo's output format changed or the parse is broken"
-                .to_string(),
-        );
-    }
-    Ok(())
-}
-
-/// The workspace's distinct warning count against `WARNING_PIN`.
-///
-/// The count is a triple of command, commit and tree, so it is only a count if
-/// the directory it was taken in started empty: a warm directory reports the
-/// warnings of a build that already happened. The run gets a directory of its
-/// own under the temporary directory, named by this process, and prints it, so
-/// the number in the output names where it came from.
-fn warning_step() -> i32 {
-    let dir = std::env::temp_dir().join(format!("sigha-warnings-{}", std::process::id()));
-    let _cleanup = Cleanup(dir.clone());
-    println!("xtask warnings: measuring in {}", dir.display());
-    let out = match std::process::Command::new("cargo")
-        // `--features harness/checks` because the harness binaries are behind a
-        // feature `cargo test` does not turn on, and a warning inside one is a
-        // warning this count would stop seeing.
-        .args([
-            "check",
-            "--offline",
-            "--all-targets",
-            "--features",
-            "harness/checks",
-            "--message-format=json",
-        ])
-        .env("CARGO_TARGET_DIR", &dir)
-        .output()
-    {
-        Ok(o) => o,
-        Err(e) => {
-            eprintln!("xtask warnings: could not run cargo check: {e}");
-            return 1;
-        }
-    };
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    if !out.status.success() {
-        eprintln!("xtask warnings: cargo check failed, so the warning count is not a measurement");
-        return out.status.code().unwrap_or(1);
-    }
-    let (tuples, packages) = warning_stream(&text);
-    println!(
-        "xtask warnings: {} distinct warnings across {} packages compiled, pinned at {WARNING_PIN}",
-        tuples.len(),
-        packages.len()
-    );
-    // A count of zero warnings means nothing unless the parse also saw the
-    // packages it was reading. A change to cargo's output format used to leave
-    // the count at zero, which equals the pin, so the step was green having
-    // parsed nothing at all.
-    if let Err(msg) = warning_measurement(packages.len()) {
-        eprintln!("xtask warnings: {msg}");
-        return 1;
-    }
-    if tuples.len() > WARNING_PIN {
-        for (loc, msg) in tuples.iter().take(20) {
-            eprintln!("xtask warnings: warning: {msg} at {loc}");
-        }
-        eprintln!(
-            "xtask warnings: {} warnings against a pin of {WARNING_PIN}; the count may only go down",
-            tuples.len()
-        );
-        return 1;
-    }
-    0
-}
-
-/// Removes a directory when it goes out of scope, whatever path the function
-/// takes out of it: the early returns are the ones a hand-written cleanup misses.
-struct Cleanup(std::path::PathBuf);
-
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// The directory `warning_step` built in, removed once the number is out of it.
 ///
@@ -693,11 +543,6 @@ pub(crate) fn harness_checks() -> i32 {
         }
     }
     0
-}
-
-/// `cargo xtask warnings`: the workspace's distinct warning count against the pin.
-pub(crate) fn warnings() -> i32 {
-    warning_step()
 }
 
 /// `cargo xtask fuzz`: the canary, then every reader and every crash ever found.

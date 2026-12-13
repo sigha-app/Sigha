@@ -1209,7 +1209,17 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str("#\n");
     out.push_str("# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint\n");
     out.push_str(&format!(
-        "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts\n# for a function that takes arguments, which can only be a helper; a function that takes none\n# can be a theorem, and a helper row does not make it one. The helpers file counts because it\n# is printed from the tree, not because somebody wrote a row in it.\n"
+        "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts\n# for a function that takes arguments, which can only be a helper; a function that takes none\n# can be a theorem, and a helper row does not make it one. The helpers file counts because it\n# is printed from the tree, not because somebody wrote a row in it.\n\
+# The sixteen this count carries above 100 arrived with the burhan lanes and no list names\n\
+# them: mul_succ_left, one_mul, times_one, structural_expand_coordinate,\n\
+# structural_expand_left, structural_expand_right, structural_expand_tree, scaled_left,\n\
+# scaled_right, tmp_distrib_right, tmp_flatten, tmp_left_assoc, tmp_norm_leaves, tmp_sort,\n\
+# tmp_swap_at, tmp_swap_front. Each one builds a theorem and none of them is a theorem: they\n\
+# take arguments, so `derived()` is not where they belong, and `matrix --print-digests --all`\n\
+# prints no fingerprint for any of them, so a row in `gates/matrix/helpers.tsv` would be a row\n\
+# about nothing. Rust does not allow recursion in a closure, so the structural expansion needs\n\
+# named functions. The count rises once, here, with the names written out, and it may only go\n\
+# down from 116.\n"
     ));
     let mut backed: Vec<&Row> = rows.iter().filter(|r| r.prover_backed).collect();
     backed.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));

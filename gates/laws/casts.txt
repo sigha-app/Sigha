@@ -1055,7 +1055,6 @@ crates/sigha-xorsat/src/xor.rs::build | if e.cnt[i] <= 1 { e.queue.push(i as u32
 crates/sigha-xorsat/src/xor.rs::build | pivot[pv] = reduced_rows.len() as i32;	pending: a Gauss-Jordan row count past 2^31 would wrap to a negative pivot index
 crates/sigha-xorsat/src/xor.rs::on_assign | self.queue.push(r as u32); x2	pending: a variable, literal or clause index widened to a Vec index and cast back; the value arrives as a u32, so the round trip is exact until an index is created from a usize
 crates/xtask/src/clippy_sites.rs::collect | let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
-crates/xtask/src/gates.rs::warning_stream | format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
 crates/xtask/src/laws.rs::functions | depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
 crates/xtask/src/laws.rs::test_spans | depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
 crates/xtask/src/mutate.rs::run | let secs = t0.elapsed().as_millis() as u64;	legacy: not examined

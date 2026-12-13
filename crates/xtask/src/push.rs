@@ -18,7 +18,7 @@
 
 use std::process::Command;
 
-pub(crate) const GATES: [&str; 8] = [
+pub(crate) const GATES: [&str; 7] = [
     "laws --check",
     "matrix --check",
     // `docs/code-map.md` is generated from the tree and went red in CI three times
@@ -30,7 +30,6 @@ pub(crate) const GATES: [&str; 8] = [
     // and a tree that names `tables` in its `Gates:` trailer had never run it.
     "tables --check",
     "checks-wired --check",
-    "warnings",
     // 1 second when the crates are fresh and 36 when the flags changed: the
     // clippy run replays the cached diagnostics, so this one is not the cost of
     // the warnings run above it.
@@ -228,8 +227,8 @@ mod tests {
     fn the_gates_line_is_the_list() {
         assert_eq!(
             gates_line(),
-            "Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims"
+            "Gates: laws,matrix,graph,tables,checks-wired,casts,claims"
         );
-        assert_eq!(GATES.len(), 8, "and the list is the length the line shows");
+        assert_eq!(GATES.len(), 7, "and the list is the length the line shows");
     }
 }

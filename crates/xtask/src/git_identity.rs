@@ -653,7 +653,7 @@ mod tests {
         // name the hand-typed line carried after it had left the list: the case the
         // check is for is a name the command does not run, whatever it is.
         let (missing, invented) = gate_names(
-            "laws,matrix,graph,tables,checks-wired,warnings,casts,claims,fixtures,trust",
+            "laws,matrix,graph,tables,checks-wired,casts,claims,fixtures,trust",
         );
         assert!(
             missing.is_empty(),

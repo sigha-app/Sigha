@@ -84,8 +84,8 @@ luma_fits_budget	divmod.rs	9512652c7f4e85bb
 nearest_division	divmod.rs	d43aaa6093f2869e
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 remainder_le_one	divmod.rs	f7e4693eff249fbe
-derived	eisenstein.rs	c64df3dae7185671
-mul_real_is_associative	eisenstein.rs	7d8de32bdad17632
+derived	eisenstein.rs	55774a5ffce8c6f2
+mul_real_is_associative	eisenstein.rs	82db49f0814ca294
 norm_is_zero_at_zero	eisenstein.rs	4becdacb114e3269
 norm_nat	eisenstein.rs	368c4f4d4f12b569
 norm_nat_distance	eisenstein.rs	3945b809988e9917
@@ -301,7 +301,7 @@ mul_succ	peano.rs	1567eded8d705561
 mul_succ_at	peano.rs	f77ad0704d8c7a8d
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 no_self_successor	peano.rs	abed7c20ad23ffc5
-report	peano.rs	f2ff44654972890b
+report	peano.rs	8306499aff228733
 show	peano.rs	e7a992ef55c2cb7a
 show_term	peano.rs	d85153873fc3ece0
 zero_sum_all	peano.rs	9cd212c331c9506a
@@ -428,3 +428,17 @@ unpack	divmod.rs	5db14f2655a56407
 divmod_intro	divmod.rs	030a3e3d89e866af
 divmod_eq	divmod.rs	ab9eff9e861c244d
 divmod_lt	divmod.rs	9902f7864d4bf852
+constant	dual.rs	3322ad78b35d64d7
+shifted	dual.rs	6b313fcb95663f97
+deriv	dual.rs	512707d590b22469
+dual_add	dual.rs	40870d7a2d90c490
+dual_mul	dual.rs	00fd602f5bd22435
+dual_pow	dual.rs	23fe8d64bde93135
+power	dual.rs	33983ed0b318a14c
+derivation_is_additive	dual.rs	8318acc342e0874a
+derivation_is_a_product_rule	dual.rs	7baedc668939dc86
+power_rule	dual.rs	a4e978281d15a079
+derived	dual.rs	7b54d992ee180cb5
+unit_norms_are_one	eisenstein.rs	703b869ec12f4c2b
+z_mul_assoc	z.rs	03249e67c9ec9544
+z_mul_congr	z.rs	8cd1aac91272007b

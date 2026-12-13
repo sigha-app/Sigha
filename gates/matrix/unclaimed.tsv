@@ -196,3 +196,8 @@ even_zero	pending	parity.rs
 even_two_k	pending	parity.rs
 even_or_odd	pending	parity.rs
 z_mul_assoc	pending	z.rs
+derivation_is_additive	pending	dual.rs
+derivation_is_a_product_rule	pending	dual.rs
+power_rule	pending	dual.rs
+unit_norms_are_one	pending	eisenstein.rs
+z_mul_congr	pending	z.rs

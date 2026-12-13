@@ -21,7 +21,6 @@ check names the command and the tree it ran on.
 | the mutation run: five deliberate changes, and the mutants the suite missed (nightly on `main`, and on a pull request that carries the `mutate` label) | `cargo xtask mutate --check` |
 | every reader fed files that lie, and every crash ever found replayed | `cargo xtask fuzz` |
 | the harness binaries, which are programs and not `#[test]` cases | `cargo xtask harness-checks` |
-| distinct warnings across every target, against `WARNING_PIN` | `cargo xtask warnings` |
 | the trailers on the commits ahead of main | `cargo xtask git-identity --trailers` |
 | the edge list parses, and `MEMORY.md` matches it | `cargo xtask memory-graph --check` |
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
@@ -79,7 +78,7 @@ count with the pin, which is the same set the default run produces - measured on
 `27bf695`, the stream with the cast rows removed is the pin, site for site.
 
 What is not merged: nothing that costs minutes. `mutate` (181 s), `fuzz`,
-`harness-checks` and `warnings` stay commands of their own. Each check still prints its own lines under its own name and still
+`harness-checks` stays a command of its own. Each check still prints its own lines under its own name and still
 exits with its own code; both commands write one verdict line per check to
 `$GITHUB_STEP_SUMMARY`, so a red one names itself in the run's summary the way a
 red step used to. `cargo xtask checks-wired --check` reads the calls between
@@ -197,11 +196,11 @@ directory at run time and read back from it.
 ### Pushing: the gates run in the command, not in a hook
 
 `cargo xtask push [git push arguments]` runs `laws --check`, `matrix --check`,
-`graph --check`, `tables --check`, `checks-wired --check`, `warnings`, `casts` and
+`graph --check`, `tables --check`, `checks-wired --check`, `casts` and
 `claims --check`, refuses on any failure, and pushes only when they pass. On
 success it prints the line a `Gates:` trailer cites:
 
-    Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims
+    Gates: laws,matrix,graph,tables,checks-wired,casts,claims
 
 `graph` and `tables` were added on 13 December after nine commits named them in a
 `Gates:` trailer that the push never ran, and `docs/code-map.md` - the file

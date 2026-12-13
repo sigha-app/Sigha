@@ -67,7 +67,7 @@ const LIST: &str = "gates/laws/casts.txt";
 /// `const fn` that the row above names, and a `revision` byte gained its guard:
 /// the four casts that appeared say why they are safe and the two that went
 /// left with their code, so the pin comes down to the rows: 1470.
-const LEGACY_PIN: usize = 1466;
+const LEGACY_PIN: usize = 1465;
 
 const USAGE: &str = "usage: cargo xtask casts [--check] [--write] [--log FILE]";
 
