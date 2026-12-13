@@ -490,3 +490,14 @@ disc_is_preserved_by_the_shear	gauss.rs	af7bda3b9b3316aa
 disc_is_preserved_by_the_rotation	gauss.rs	f8f6d26dfb08c8ee
 derived	gauss.rs	83309a339e3aabf3
 trace_complete	kernel.rs	caec47647143689a
+power_rule	dual.rs	e443b50cf01095d5
+derivation_is_additive	dual.rs	8318acc342e0874a
+derivation_is_a_product_rule	dual.rs	7baedc668939dc86
+derived	dual.rs	7b54d992ee180cb5
+constant	dual.rs	3322ad78b35d64d7
+shifted	dual.rs	6b313fcb95663f97
+deriv	dual.rs	512707d590b22469
+dual_add	dual.rs	40870d7a2d90c490
+dual_mul	dual.rs	00fd602f5bd22435
+dual_pow	dual.rs	23fe8d64bde93135
+power	dual.rs	33983ed0b318a14c

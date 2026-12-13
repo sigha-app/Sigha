@@ -832,6 +832,14 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    let dual = crate::dual::derived()?;
+    out.push_str(&format!("derived about the dual numbers ({}):\n", dual.len()));
+    for (name, t) in &dual {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let grassmann = crate::grassmann::derived()?;
     out.push_str(&format!(
         "derived about the exterior algebra ({}):\n",
