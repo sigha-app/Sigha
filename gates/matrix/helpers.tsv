@@ -178,7 +178,7 @@ mul_succ	peano.rs	1567eded8d705561
 mul_assoc_at	peano.rs	3e201ffb8c6dddd2
 add_cancel_at	peano.rs	825cc65bcbd566e0
 mul_distrib_right	peano.rs	0710eb3f7a6d83e9
-derived	peano.rs	67e2d543057eddb2
+derived	peano.rs	5942d93f97634ab3
 show	peano.rs	fdd932373a545499
 show_term	peano.rs	e5d1626080daee4b
 free_vars	peano.rs	f38684e47608e5ec
@@ -341,3 +341,4 @@ z_le_neg	zorder.rs	95c39b14e04998d9
 norm_nonneg	eisenstein.rs	4cdc7faf1ebca31f
 norm_is_nat	eisenstein.rs	59cd98adb7466388
 z_le_add_zero	zorder.rs	a5e74e1d8226138e
+mul_eq_zero	peano.rs	c9acacc27961c362
