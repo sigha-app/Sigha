@@ -311,7 +311,13 @@ both ends and stops where the two meet, which is the same chain at half the widt
   (94) is the negation: an integer at most zero, negated, is at least zero - the
   same `a <= b` with the zero clauses on the other ends. `z_le_add_zero` (898) is the
   sum: two nonnegative integers whose sum is zero are both zero, read off
-  `add_cancel_at` once `z_le_elim` has handed each inequality its sum
+  `add_cancel_at` once `z_le_elim` has handed each inequality its sum.
+  `z_mul_eq_zero` (18,350) is the integral-domain fact for the pairs: a product is
+  zero only when a factor is. Both factors are read against zero, which `z_le_total`
+  decides for each, and each of the four cases substitutes the sign's equation into
+  both sides so the two sides differ by one `ku * kv`, which `add_cancel_at` removes
+  and `mul_eq_zero` splits - a sign split, four polynomial identities, and no new
+  rule
 - src/eisenstein.rs  the norm of `a + bω` as a natural number. `a² − ab + b²` has a
   subtraction in it and the naturals have none, so the form is written `k*k + a*b`,
   with the difference `a - b` standing in as the witness `k` that `b <= a` carries.
@@ -338,6 +344,65 @@ both ends and stops where the two meet, which is the same chain at half the widt
   with `u*v <= 0` it is `u² + v² + (-(u*v))`, three. `square_nonneg` gives the squares
   their witnesses and `z_le_neg` reads the negated product off the order, so the sign
   split costs two cases and no new polynomial.
+  `add_coordinates` is the sum of two elements, coordinate-wise - the element's
+  addition was never defined in this tree, only `z_add_congr` for integers - and
+  `add_is_commutative` (909) is the first check on it: each coordinate is a sum of
+  two naturals on either side, one `sum_equal` at degree one per axis.
+  In `z`: `z_mul_add` (4,905) is the product over a sum with the sum on the left,
+  `(p + q)*r = p*r + q*r` - `z_mul_distrib` states the element-level shape and this
+  is the plain one a chain over three factors needs when it splits a sum apart -
+  and `z_mul_sub` (5,186) is the product over a difference, `(p - q)*r = p*r -
+  q*r`, which the tree did not have - `z_mul_distrib` is the same law over a sum
+  and nothing covered the difference. Degree two in six coordinates, one
+  `same_sum`. It is what lets a coordinate of a product of three elements be
+  written out without ever expanding a term of three factors.
+  `mul_real_is_the_integer_difference` (2,325) and `mul_imag_is_the_integer_sum`
+  (5,989) are the step that makes the product's associativity an integer question:
+  a coordinate of `x*y` is `z_mul` at the two halves with a subtraction between
+  them, which is exactly the bounds `mul_coordinates` writes, so each is one
+  `sum_equal` at degree two. `z_mul` itself is `z_refl` at the product's
+  coordinates - the formula and nothing else - so these two hand `z_mul_assoc`,
+  `z_mul_comm` and `distrib` the shape they work on, and the regrouping of three
+  elements then happens at the integers instead of in one degree-three expansion.
+  `mul_real_is_associative` (131,253) is one axis of associativity, closed by
+  `prove::prove` meeting the two sides in its own normal form rather than by
+  expanding them: the search reports no rewrite chain because there is none to
+  report. The other axis is NOT built - the same call on the `w` coordinate is
+  killed for memory (SIGKILL) at every limit tried: (depth 12, budget 40,000),
+  (8, 4,000) and (4, 600). Cutting the goal down does not move it: with the
+  left side split into `R*F + I*(E-F)` and the right into `A*Iy + B*(Ry-Iy)`,
+  two summands a side, the same call at (8, 4,000) is killed in about ten
+  seconds, so the four summands a side the real axis closes are not the whole
+  story of what the search can reach. So the two axes of one identity do not cost the same,
+  and a builder killed by the OS with no refusal message is indistinguishable from
+  a crash: that is a defect in the prover, not in the mathematics, and it is why
+  the cost of an identity here is quoted as coordinates times monomials rather
+  than as a degree.
+  `mul_is_commutative` (13,343) is the product in `Z[w]` not depending on the order:
+  `ac - bd` and `ca - db` are the same integer, one `sum_equal` per axis at degree
+  two. The product's four coordinates are `mul_coordinates`, the pair form of
+  `(ac - bd) + (ad + bc - bd)w`.
+  `conj_is_multiplicative` (39,467) is the conjugate of a product being the product
+  of the conjugates: `conj(x)` is `(a - b, -b)`, so both sides are the same integer
+  on each axis and each is one `sum_equal`. Degree two in the eight coordinates,
+  which is the point: the degree-four identity `N(x*y) = N(x)*N(y)` in one
+  `sum_equal` hits `prove::expand`'s monomial limit, so the multiplicativity is
+  built through this instead.
+  `norm_is_nonzero_of_not_zero` (209,595) is the contrapositive of the zero
+  direction and the last piece of the norm's positivity: never negative
+  (`norm_nonneg`), zero only at zero, and nonzero away from zero.
+  `norm_zero_only_at_zero` (209,581) is the other direction: a norm of zero leaves
+  both coordinates zero. `eisenstein_norm_difference_free` reads `nx = ny` as
+  `second = first`, the sign split is `norm_nonneg`'s, and in each case the norm's
+  witness is an explicit sum - `k1 + m` or `k1 + (k2 + m)` - so the norm being zero
+  is that sum being zero, `zero_sum_at` splits it, and each piece is one pair
+  product that `z_mul_eq_zero` turns into a factor. In the `u*v >= 0` case the
+  product gives one coordinate and the square gives `u = v`; in the other case each
+  coordinate comes out of its own square.
+  `norm_is_zero_at_zero` (204) is one direction of `N = 0` iff the element is zero:
+  an element whose two coordinates are equal to zero has norm zero, because
+  substituting `a1 = a2` and `b1 = b2` lands both sides of the norm on the same six
+  products.
   `norm_is_nat` (76,650) is what the two halves were for: `exists n. ZEq(norm_first,
   norm_second, n, 0)`, the norm's integer value is a natural number, and the witness is
   the one `norm_nonneg` handed over - nothing new is chosen.
