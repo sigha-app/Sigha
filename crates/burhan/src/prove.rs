@@ -400,33 +400,31 @@ fn rewrites(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
 fn hypothesis_steps(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
     let mut out = Vec::new();
     for hypothesis in assumed {
-        // `a <= b (witness k)` is the equation `a + k = b`, and `le_elim` is the
-        // rule that hands it over. An inequality hypothesis that licensed nothing
-        // was the reason ten statements could be written and not proved.
-        let licensed: Prop = match hypothesis {
-            Prop::Eq(left, right) => Prop::Eq(left.clone(), right.clone()),
-            Prop::Le(_, _, _) => {
-                let Ok(assumed) = recorder::assume(hypothesis.clone()) else { continue };
-                let Ok(equation) = recorder::le_elim(&assumed) else { continue };
-                equation.concl().clone()
-            }
-            _ => continue,
+        // What a hypothesis licenses is one equation. For an equation that is the
+        // hypothesis itself; for `a <= b (witness k)` it is `a + k = b`, and
+        // `le_elim` is the rule that hands it over - the proof carries the
+        // inequality as its hypothesis, not the equation, which is what lets
+        // `imp_intro` discharge it afterwards.
+        let licensed = match hypothesis {
+            Prop::Eq(_, _) => recorder::assume(hypothesis.clone()).ok(),
+            Prop::Le(_, _, _) => recorder::assume(hypothesis.clone())
+                .ok()
+                .and_then(|assumed| recorder::le_elim(&assumed).ok()),
+            _ => None,
         };
-        let hypothesis = &licensed;
-        let Prop::Eq(left, right) = hypothesis else { continue };
-        let Ok(theorem) = recorder::assume(hypothesis.clone()) else { continue };
-        let Ok(theorem) = recorder::sym(&theorem) else { continue };
+        let Some(licensed) = licensed else { continue };
+        let Prop::Eq(left, right) = licensed.concl().clone() else { continue };
+        let Ok(backward) = recorder::sym(&licensed) else { continue };
         for path in positions(term) {
             let Some(subject) = subterm(term, &path) else { continue };
             for (from, to, proof) in [
-                (left, right, recorder::assume(hypothesis.clone())),
-                (right, left, Ok(theorem.clone())),
+                (left.clone(), right.clone(), licensed.clone()),
+                (right.clone(), left.clone(), backward.clone()),
             ] {
-                if subject != from {
+                if *subject != from {
                     continue;
                 }
-                let Ok(proof) = proof else { continue };
-                let Some(next) = replace(term, &path, to) else { continue };
+                let Some(next) = replace(term, &path, &to) else { continue };
                 let Ok(proof) = lift(term, &path, &proof) else { continue };
                 out.push(Step { next, proof, rule: Some("hypothesis"), reversed: false });
             }
