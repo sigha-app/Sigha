@@ -36,6 +36,7 @@ pub mod machine;
 pub mod neg;
 pub mod order;
 pub mod peano;
+pub mod perm;
 pub mod pi;
 pub mod pow;
 pub mod prove;
