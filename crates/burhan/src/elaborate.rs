@@ -275,7 +275,7 @@ pub fn statement_in(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Elaborated {
     Term(Def),
-    Prop(PropDef),
+    Prop(Box<PropDef>),
     /// A function defined by structural recursion on a declared inductive: it
     /// is a row of `data::Env`, not of the notation tables, because the kernel
     /// already has the rules that read one (`convert` and `induction_on`).
@@ -447,7 +447,7 @@ pub fn definition_in(
             ));
         }
         let body = prop_in(body_term, env, defs).map_err(at)?;
-        return Ok(Elaborated::Prop(PropDef { name, params, body }));
+        return Ok(Elaborated::Prop(Box::new(PropDef { name, params, body })));
     }
     let body = expr_in(body_term, env).map_err(at)?;
     match &declared {
