@@ -488,6 +488,25 @@ across history.
   lane it names is not the lane that wrote the patch.
 - Skipped: no trailer, or a trailer naming the author's own lane.
 
+**An amend is a new commit, so run the checker again after it.** `git commit
+--amend` changes the tree without changing the message, which is exactly the
+case the trailer cannot see: `Files:` still names what the commit touched the
+first time. The rule is one line and it was paid for twice in one morning on
+13 December, both times by a green local check that was run before the amend
+rather than after it:
+
+- `7cdf756` regenerated `docs/code-map.md` and folded it in with `--amend`
+  without adding the path to `Files:`, and the gate refused the pull request on
+  `touches docs/code-map.md, which its message does not name`.
+- `ea281eb` is the same commit after the `Files:` line was corrected, which is
+  what a re-run of `cargo xtask git-identity --trailers --range <base>..HEAD`
+  would have said before the push.
+
+- Followed: `cargo xtask git-identity --trailers --range origin/main..HEAD` is
+  the last command before the push, and the last thing that touched the commit
+  was the amend it is checking.
+- Skipped: a check that ran, then the commit was amended, then the push.
+
 ## 4. A commit message describes the patch, not the plan
 
 The message has to still be true when it is read beside `git show --stat`.
