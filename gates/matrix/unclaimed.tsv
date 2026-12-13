@@ -184,6 +184,7 @@ three_four_five_is_a_pythagorean_triple	pending	trig.rs
 nearest_division	pending	divmod.rs
 fraction_le_respects_the_left_equivalence	pending	fraction.rs
 fraction_le_respects_the_right_equivalence	pending	fraction.rs
+fraction_transitive	pending	fraction.rs
 le_mul_cancel_right	pending	order.rs
 add_swap_last	structural	perm.rs
 add3_rotate	structural	perm.rs
