@@ -373,7 +373,11 @@ pub(crate) const CLIPPY_PIN: usize = 189;
 /// was a suffix rather than a path. The matcher is a path boundary now and the number
 /// is 4542.
 ///
-/// It is 4542 on this tree too, and that is the point: the two fixes in
+/// The later commits that added the identity type, `ap`, `Quot` and the kernel header's
+/// rule counts moved the pin by 7, to 4535, without touching this prose: the number is
+/// the count this tree prints, and the const below is the one that moved.
+///
+/// It was 4542 on the tree this was written on, and that is the point: the two fixes in
 /// `crates/sigha-codecs/src/enc/h264/mod.rs` and `crates/sigha-codecs/src/ocr/gguf.rs`
 /// added `Picture::new`, `Picture::is_key` and `TensorInfo::nbytes_u64`, and all three
 /// carry a `no-claim:` reason in the same change rather than leaving the pin to be

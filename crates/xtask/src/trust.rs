@@ -21,9 +21,16 @@
 //!   of that name is in the tree. The gate can see that the name exists and not
 //!   that the proof is about this claim; the matrix says `proven` and the review
 //!   is what checks the rest.
-//! - `measured`: a named number with a measurement. A `contracts.tsv` row whose
-//!   status is `described`, or a `claim!` classed `described: <file>#<row>` where
-//!   the row is in the tree and says it is not a proof.
+//! - `measured`: a named number with a measurement, in one of two kinds that the table
+//!   prints apart and never adds together. **By a number** is a record that states the
+//!   bound itself: a `contracts.tsv` row whose status is `described` and whose bound
+//!   column holds a number, or a `claim!` classed `described: <file>#<row>` where the row
+//!   is in the tree and says it is not a proof. **By a class rule** is a record that
+//!   states a shape and no bound: a `described` row with its bound column empty. The
+//!   first is a fact about behaviour and the second is a fact about the shape of a body,
+//!   and a rule that reads shape can be right about a function whose behaviour nobody
+//!   measured. Adding the two would let the second hide inside the first, which is the
+//!   flattery this table exists to refuse.
 //! - `named`: somebody wrote something about it and it is not a number. A claim
 //!   classed `unknown:` with a reason a reader can check, a `no-claim:` reason of
 //!   the same kind, or a `contracts.tsv` row that is neither proved nor described
@@ -51,16 +58,27 @@
 //!   beside it, the two deltas are read together, and the line says when the fall is
 //!   the edge rows: a site that moved from `unnamed` to `edge` is a classification,
 //!   not a repair, and the table is what keeps the two apart.
-//! - **proofs that replaced measurements** = `proven` / (`proven` + `measured`).
-//!   Of the sites that carry a number, how many carry a proof rather than a
-//!   measurement. It has to go up, and it is printed with its denominator, because
-//!   a ratio over a set of twelve is not a property of the tree.
+//! - **proofs that replaced measurements** = `proven` / (`proven` + `measured`),
+//!   computed twice and printed as two lines, once over each kind. Of the sites that
+//!   carry a record, how many carry a proof rather than a record of that kind. Each has
+//!   to go up, and each is printed with its denominator, because a ratio over a set of
+//!   twelve is not a property of the tree.
 //!
-//!   The name of the line is what fixes the condition: a proof can only have
-//!   *replaced* a measurement if a measurement was there to replace. On a tree where
-//!   `measured` is 0 the ratio is printed `n/a` with the reason, and never 100%:
-//!   measured on 13 December, the line read `12 of 12 (100%); 0 measured`, which is
-//!   a perfect score for a substitution that never happened.
+//!   The name of the line is what fixes the condition: a proof can only have *replaced*
+//!   a measurement if a measurement was there to replace. On a tree where a kind is 0 its
+//!   ratio is printed `n/a` with the reason, and never 100%: measured on 13 December, the
+//!   line read `12 of 12 (100%); 0 measured`, which is a perfect score for a substitution
+//!   that never happened. The two kinds are never summed into one ratio for the same
+//!   reason: a shape rule counted with a number is a shape rule wearing a number's
+//!   clothes.
+//!
+//! - **units**: the work of naming the `unnamed` column, not a count of knowledge. A unit
+//!   is a `(file, type)` pair - the type whose `impl` block holds the function, with every
+//!   block for one type in one file counted once - plus one unit for each file that holds
+//!   a free function. It is printed beside `functions` because the two are not
+//!   alternatives: 4567 functions in 692 units is 692 sentences to write and 4567
+//!   functions to name, and a table showing one of those numbers alone would be answering
+//!   a question nobody asked. It may not rise, because it is work.
 //!
 //! A row in `gates/trust/edges.tsv` names a function by `path::function`, and a file
 //! that defines one name more than once is where a key stops being an answer: `tcp.rs`
@@ -69,6 +87,11 @@
 //! signature writes - and a key that still cannot name one function is refused, not
 //! counted on the first of them or on all of them. The counter would rather leave a
 //! site in the debt columns than decide which function a row meant.
+//!
+//! The pin this file held before the `measured` column was split is not readable: the file
+//! has eight columns now and the reader refuses a row with any other number rather than
+//! guessing which column a number was in. The break is deliberate and taken once, and the
+//! top of `matrix.tsv` says so, so a reader a year from now does not read it as corruption.
 //!
 //! The pin is the matrix, not a number: `gates/trust/matrix.tsv` holds every cell,
 //! and `--check` refuses the movements that are regressions. A single pinned total
@@ -127,12 +150,29 @@ use crate::claims::{self, Column, SurfaceSite};
 
 const MATRIX: &str = "gates/trust/matrix.tsv";
 const EDGES: &str = "gates/trust/edges.tsv";
+/// The checks that fire only when their caller breaks an invariant the type does not carry.
+/// A guard row moves no cell in the matrix: it is here so the check is not deleted a year
+/// later as dead code.
+const GUARDS: &str = "gates/trust/guards.tsv";
+/// The casts gate's own list, read for a reference number and nothing else.
+const CASTS: &str = "gates/laws/casts.txt";
 const CONTRACTS: &str = "gates/contracts.tsv";
 const USAGE: &str =
-    "usage: cargo xtask trust [--check | --write | --candidates] [--root DIR] | --self-test";
+    "usage: cargo xtask trust [--check | --write | --candidates | --units] [--root DIR] | \
+     --self-test";
 
 /// The five states, in the order every row prints them.
-const STATES: [&str; 5] = ["proven", "measured", "named", "unnamed", "edge"];
+/// The six columns of the table, in order. There are still five states, and the measured
+/// one is printed as its two kinds: the six columns add up to `functions`, and the two
+/// measured columns add up to the measured state.
+const STATES: [&str; 6] = [
+    "proven",
+    "measured-number",
+    "measured-class",
+    "named",
+    "unnamed",
+    "edge",
+];
 
 /// The outside things a site's value can depend on, and the closed list a row's
 /// kind has to come from. The definitions are written in the header of
@@ -141,6 +181,11 @@ const STATES: [&str; 5] = ["proven", "measured", "named", "unnamed", "edge"];
 /// because a vocabulary that grows by use is a vocabulary that stops meaning
 /// anything.
 const KINDS: [&str; 6] = ["file", "net", "time", "os", "gpu", "threads"];
+
+/// The kinds a guard row can state: `index` reads a position the type does not bound,
+/// `alloc` copies where the signature promises no copy, `cast` narrows a value, and `shape`
+/// relies on the shape of a body rather than on a type.
+const GUARD_KINDS: [&str; 4] = ["index", "alloc", "cast", "shape"];
 
 /// The tokens `--candidates` looks for. They are a work queue, not a
 /// classification: a token in a function that only prints a trace does not move the
@@ -163,16 +208,28 @@ const TOKENS: [&str; 10] = [
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Counts {
     functions: usize,
+    /// The places a sentence would have to be written to name the `unnamed` column, which
+    /// is work and not knowledge: `(file, type)` for a method and `(file, "")` for a free
+    /// function, counted once each.
+    units: usize,
     proven: usize,
-    measured: usize,
+    measured_number: usize,
+    measured_class: usize,
     named: usize,
     unnamed: usize,
     edge: usize,
 }
 
 impl Counts {
-    fn cells(&self) -> [usize; 5] {
-        [self.proven, self.measured, self.named, self.unnamed, self.edge]
+    fn cells(&self) -> [usize; 6] {
+        [
+            self.proven,
+            self.measured_number,
+            self.measured_class,
+            self.named,
+            self.unnamed,
+            self.edge,
+        ]
     }
 
     fn total(&self) -> usize {
@@ -187,7 +244,8 @@ impl Counts {
         self.functions += 1;
         match state {
             State::Proven => self.proven += 1,
-            State::Measured => self.measured += 1,
+            State::Measured(Measured::Number) => self.measured_number += 1,
+            State::Measured(Measured::Class) => self.measured_class += 1,
             State::Named => self.named += 1,
             State::Unnamed => self.unnamed += 1,
             State::Edge => self.edge += 1,
@@ -199,20 +257,31 @@ impl Counts {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
     Proven,
-    Measured,
+    Measured(Measured),
     Named,
     Unnamed,
     Edge,
 }
 
+/// Which kind of record makes a site `measured`. A site is one or the other, never both: a
+/// number the tree carries and a rule that reads the shape of a body are answers to
+/// different questions, and the table prints them in their own columns for that reason.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Measured {
+    /// A record that states the bound itself.
+    Number,
+    /// A rule that reads the shape of the body and states no bound.
+    Class,
+}
+
 impl State {
     fn name(self) -> &'static str {
         match self {
-            State::Proven => STATES[0],
-            State::Measured => STATES[1],
-            State::Named => STATES[2],
-            State::Unnamed => STATES[3],
-            State::Edge => STATES[4],
+            State::Proven => "proven",
+            State::Measured(_) => "measured",
+            State::Named => "named",
+            State::Unnamed => "unnamed",
+            State::Edge => "edge",
         }
     }
 }
@@ -238,7 +307,10 @@ struct EdgeRow {
 #[derive(Clone, Copy, Default)]
 struct Row {
     proved: bool,
-    described: bool,
+    /// A `described` row that states a bound: the number is in the row.
+    described_number: bool,
+    /// A `described` row with no bound: it states a shape, so it is a class rule.
+    described_class: bool,
     other: bool,
 }
 
@@ -246,6 +318,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut check = false;
     let mut write = false;
     let mut candidates = false;
+    let mut list_units = false;
     let mut forge = false;
     let mut root = crate::repo_root().unwrap_or_else(|| PathBuf::from("."));
     let mut i = 0;
@@ -254,6 +327,7 @@ pub fn run(args: &[String]) -> i32 {
             "--check" => check = true,
             "--write" => write = true,
             "--candidates" => candidates = true,
+            "--units" => list_units = true,
             "--self-test" => forge = true,
             "--root" => {
                 i += 1;
@@ -276,8 +350,11 @@ pub fn run(args: &[String]) -> i32 {
     if forge {
         return self_test();
     }
-    if [check, write, candidates].iter().filter(|on| **on).count() > 1 {
-        eprintln!("trust: --check, --write and --candidates are three different runs; one at a time");
+    if [check, write, candidates, list_units].iter().filter(|on| **on).count() > 1 {
+        eprintln!(
+            "trust: --check, --write, --candidates and --units are four different runs; one at a \
+             time"
+        );
         eprintln!("{USAGE}");
         return 2;
     }
@@ -295,13 +372,36 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let resolved = match resolve(&sites, &edges) {
+    let resolved = match resolve(&sites, &edges, EDGES) {
         Ok(resolved) => resolved,
         Err(why) => {
             eprintln!("{why}");
             return 1;
         }
     };
+    let guards = match read_guards(&root) {
+        Ok(guards) => guards,
+        Err(why) => {
+            eprintln!("{why}");
+            return 2;
+        }
+    };
+    let guard_sites = match resolve(&sites, &guards, GUARDS) {
+        Ok(guard_sites) => guard_sites,
+        Err(why) => {
+            eprintln!("{why}");
+            return 1;
+        }
+    };
+    for (file, name) in guard_sites.keys() {
+        if resolved.contains_key(&(file.clone(), name.clone())) {
+            eprintln!(
+                "trust: {file}::{name} has a row in {EDGES} and a row in {GUARDS}; a site has one \
+                 record, and an edge row already says the value depends on something outside it"
+            );
+            return 1;
+        }
+    }
     if candidates {
         return match print_candidates(&root, &sites, &resolved) {
             Ok(()) => 0,
@@ -318,7 +418,7 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let Tally { counts, covered } = match tally(&sites, &rows, &edges, &resolved) {
+    let Tally { counts, covered, units } = match tally(&sites, &rows, &edges, &resolved) {
         Ok(pair) => pair,
         Err(why) => {
             eprintln!("{why}");
@@ -332,7 +432,26 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
+    if list_units {
+        print_units(&units);
+        return 0;
+    }
     print_matrix(&counts, &pin, &edges, &covered);
+    println!(
+        "trust: {} guard rows cover {} sites; a guard fires only when its caller breaks an \
+         invariant the type does not carry, so it is recorded in {GUARDS} rather than deleted as \
+         dead code, and it moves no cell above",
+        guards.len(),
+        guard_sites.len()
+    );
+    let casts = crate::casts::read_rows(&root.join(CASTS)).len();
+    println!(
+        "trust: for reference, not counted here: {casts} cast sites in {CASTS} and {} clippy sites \
+         against CLIPPY_PIN. They ask whether a conversion is safe, which is a different question \
+         from whether a function's behaviour is known, so they move no cell above and the two \
+         ratios ignore them",
+        crate::gates::CLIPPY_PIN
+    );
     if write {
         return match write_matrix(&root, &counts) {
             Ok(()) => {
@@ -376,6 +495,7 @@ pub fn run(args: &[String]) -> i32 {
 fn resolve(
     sites: &[SurfaceSite],
     rows: &[EdgeRow],
+    table: &str,
 ) -> Result<BTreeMap<(String, String), usize>, String> {
     let mut by_name: BTreeMap<(&str, &str), Vec<&SurfaceSite>> = BTreeMap::new();
     for site in sites {
@@ -392,7 +512,7 @@ fn resolve(
             .unwrap_or(&[]);
         if found.is_empty() {
             return Err(format!(
-                "{EDGES} names `{}` and no function of that name is in the surface; a row that \
+                "{table} names `{}` and no function of that name is in the surface; a row that \
                  names nothing is a record that stopped being true",
                 row.site
             ));
@@ -409,14 +529,14 @@ fn resolve(
             1 => matching[0],
             0 => {
                 return Err(format!(
-                    "{EDGES}: `{}` names no function: nothing called `{}` in {} returns that, and a \
+                    "{table}: `{}` names no function: nothing called `{}` in {} returns that, and a \
                      key that names nothing is not a row",
                     row.site, row.name, row.file
                 ));
             }
             count => {
                 return Err(format!(
-                    "{EDGES}: `{}` is {count} functions and the row does not say which; a file that \
+                    "{table}: `{}` is {count} functions and the row does not say which; a file that \
                      defines one name more than once needs a discriminator, \
                      `path::function -> <the return type>`, and a row that cannot say which \
                      function it is about is refused rather than counted on one of them",
@@ -427,7 +547,7 @@ fn resolve(
         let key = (site.file.clone(), site.name.clone());
         if out.insert(key, index).is_some() {
             return Err(format!(
-                "{EDGES}: `{}` is a second row for one function; a site has one record, and two rows \
+                "{table}: `{}` is a second row for one function; a site has one record, and two \
                  for one site is two answers",
                 row.site
             ));
@@ -450,6 +570,7 @@ fn tally(
     resolved: &BTreeMap<(String, String), usize>,
 ) -> Result<Tally, String> {
     let mut counts: BTreeMap<String, Counts> = BTreeMap::new();
+    let mut units: BTreeMap<String, BTreeMap<(String, String), usize>> = BTreeMap::new();
     let mut covered: BTreeSet<(String, String)> = BTreeSet::new();
     for site in sites {
         let key = (site.file.clone(), site.name.clone());
@@ -458,22 +579,40 @@ fn tally(
         if state == State::Edge {
             covered.insert(key);
         }
+        if matches!(state, State::Named | State::Unnamed) {
+            // A unit is where a sentence would be written: the type whose `impl` block
+            // holds the function, or the file itself for a free function.
+            let unit = (site.file.clone(), site.unit.clone().unwrap_or_default());
+            *units
+                .entry(claims::group_of(&site.file))
+                .or_default()
+                .entry(unit)
+                .or_insert(0) += 1;
+        }
         counts.entry(claims::group_of(&site.file)).or_default().bump(state);
     }
-    Ok(Tally { counts, covered })
+    for (crate_name, map) in &units {
+        counts.entry(crate_name.clone()).or_default().units = map.len();
+    }
+    Ok(Tally { counts, covered, units })
 }
 
 /// The matrix and the sites the edge rows cover.
 struct Tally {
     counts: BTreeMap<String, Counts>,
     covered: BTreeSet<(String, String)>,
+    /// Every unit the `units` column adds up, with the debt functions it holds. Printed by
+    /// `--units`, because a count nobody can list is a count nobody can check.
+    units: BTreeMap<String, BTreeMap<(String, String), usize>>,
 }
 
 /// Which of the five a site is, in the order the header states.
 fn state_of(site: &SurfaceSite, contract: Option<&Row>, edge: Option<&EdgeRow>) -> Result<State, String> {
     let decided = match site.column {
         Column::Proven => State::Proven,
-        Column::Described => State::Measured,
+        // A `described:` claim in the code points at a row that states the bound, so it is
+        // a number until a row in the table says the bound column is empty.
+        Column::Described => State::Measured(Measured::Number),
         Column::Unknown | Column::Marked => State::Named,
         Column::NoReason | Column::Nothing => State::Unnamed,
         Column::Refused => {
@@ -486,7 +625,8 @@ fn state_of(site: &SurfaceSite, contract: Option<&Row>, edge: Option<&EdgeRow>) 
     };
     let with_contract = match contract {
         Some(row) if row.proved => State::Proven,
-        Some(row) if row.described => State::Measured,
+        Some(row) if row.described_number => State::Measured(Measured::Number),
+        Some(row) if row.described_class => State::Measured(Measured::Class),
         // A row that says no test reaches the site, or that a number is not a
         // bound, is a person having looked. It is not a number, so it lifts an
         // unnamed site to named and leaves a named one where it is.
@@ -494,7 +634,7 @@ fn state_of(site: &SurfaceSite, contract: Option<&Row>, edge: Option<&EdgeRow>) 
         _ => decided,
     };
     if let Some(edge) = edge {
-        if with_contract == State::Proven || with_contract == State::Measured {
+        if matches!(with_contract, State::Proven | State::Measured(_)) {
             return Err(format!(
                 "trust: {}::{} is {} and {EDGES} names it as an edge ({}); an edge row pays no \
                  debt, so a site that already carries a number is not one - remove the row, or say \
@@ -512,7 +652,16 @@ fn state_of(site: &SurfaceSite, contract: Option<&Row>, edge: Option<&EdgeRow>) 
 
 /// The edge rows, with the kind and the reason each one states.
 fn read_edges(root: &Path) -> Result<Vec<EdgeRow>, String> {
-    let path = root.join(EDGES);
+    read_rows(root, EDGES, &KINDS)
+}
+
+/// The guard rows, read by the same parser and the same exact-key rule as the edge rows.
+fn read_guards(root: &Path) -> Result<Vec<EdgeRow>, String> {
+    read_rows(root, GUARDS, &GUARD_KINDS)
+}
+
+fn read_rows(root: &Path, table: &str, kinds: &[&str]) -> Result<Vec<EdgeRow>, String> {
+    let path = root.join(table);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut out: Vec<EdgeRow> = Vec::new();
     for (i, line) in text.lines().enumerate() {
@@ -523,7 +672,7 @@ fn read_edges(root: &Path) -> Result<Vec<EdgeRow>, String> {
         let fields: Vec<&str> = line.split('\t').collect();
         if fields.len() != 3 {
             return Err(format!(
-                "{EDGES}:{at}: a row is `site<TAB>kind<TAB>why` and this one has {} columns",
+                "{table}:{at}: a row is `site<TAB>kind<TAB>why` and this one has {} columns",
                 fields.len()
             ));
         }
@@ -534,31 +683,31 @@ fn read_edges(root: &Path) -> Result<Vec<EdgeRow>, String> {
         };
         if ret.as_ref().is_some_and(|ret| ret.is_empty()) {
             return Err(format!(
-                "{EDGES}:{at}: `{site}` has a `->` and no return type after it; the discriminator is \
+                "{table}:{at}: `{site}` has a `->` and no return type after it; the discriminator is \
                  the type the signature writes, and an empty one names nothing"
             ));
         }
         let Some((file, name)) = place.rsplit_once("::") else {
-            return Err(format!("{EDGES}:{at}: `{site}` is not `path::function`"));
+            return Err(format!("{table}:{at}: `{site}` is not `path::function`"));
         };
         let kind = fields[1].trim();
-        if !KINDS.contains(&kind) {
+        if !kinds.contains(&kind) {
             return Err(format!(
-                "{EDGES}:{at}: `{kind}` is not one of {}; a kind nobody defined is a word, not a \
+                "{table}:{at}: `{kind}` is not one of {}; a kind nobody defined is a word, not a \
                  class",
-                KINDS.join(", ")
+                kinds.join(", ")
             ));
         }
         let why = fields[2].trim();
         if !claims::reason_is_specific(why) {
             return Err(format!(
-                "{EDGES}:{at}: the reason states nothing a reader can check; say which outside \
+                "{table}:{at}: the reason states nothing a reader can check; say which outside \
                  thing the value depends on and how it reaches the result"
             ));
         }
         if out.iter().any(|row| row.site == site) {
             return Err(format!(
-                "{EDGES}:{at}: `{site}` has a row already; a site has one record, and two rows for \
+                "{table}:{at}: `{site}` has a row already; a site has one record, and two rows for \
                  one site is two answers"
             ));
         }
@@ -593,7 +742,17 @@ fn read_contracts(root: &Path) -> Result<BTreeMap<(String, String), Row>, String
         let row = out.entry((file.to_string(), name.to_string())).or_default();
         match fields[6].trim() {
             "proved" => row.proved = true,
-            "described" => row.described = true,
+            // A `described` row that states a bound carries a number, and one that leaves
+            // the bound columns empty states a shape and no number. The kind is read from
+            // the row rather than declared beside it, so the two cannot disagree.
+            "described" => {
+                let bound = fields.get(2).is_some_and(|field| field.trim().parse::<u64>().is_ok());
+                if bound {
+                    row.described_number = true;
+                } else {
+                    row.described_class = true;
+                }
+            }
             // `exception` says a number is not a bound at all, so it covers
             // nothing: the function still has to say something of its own.
             "exception" => {}
@@ -614,13 +773,16 @@ fn read_matrix(root: &Path) -> Result<BTreeMap<String, Counts>, String> {
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() != 7 {
+        if fields.len() != 9 {
             return Err(format!(
-                "{MATRIX}:{at}: a row is `crate` and six counts, and this one has {} columns",
+                "{MATRIX}:{at}: a row is `crate` and eight counts, and this one has {} columns; a \
+                 pin written before the measured column was split has six and is not readable \
+                 here, because guessing which column a number was in is how a counter starts \
+                 lying",
                 fields.len()
             ));
         }
-        let mut numbers = [0usize; 6];
+        let mut numbers = [0usize; 8];
         for (slot, field) in numbers.iter_mut().zip(fields.iter().skip(1)) {
             *slot = field.trim().parse::<usize>().map_err(|e| {
                 format!("{MATRIX}:{at}: `{field}` is not a count: {e}")
@@ -628,11 +790,13 @@ fn read_matrix(root: &Path) -> Result<BTreeMap<String, Counts>, String> {
         }
         let counts = Counts {
             functions: numbers[0],
-            proven: numbers[1],
-            measured: numbers[2],
-            named: numbers[3],
-            unnamed: numbers[4],
-            edge: numbers[5],
+            units: numbers[1],
+            proven: numbers[2],
+            measured_number: numbers[3],
+            measured_class: numbers[4],
+            named: numbers[5],
+            unnamed: numbers[6],
+            edge: numbers[7],
         };
         out.insert(fields[0].to_string(), counts);
     }
@@ -652,18 +816,39 @@ fn write_matrix(root: &Path, counts: &BTreeMap<String, Counts>) -> Result<(), St
          # debt. `edge` has no direction: classifying a site as an edge is not progress and\n\
          # un-classifying it is not regression, and both are a change somebody writes down.\n\
          #\n\
-         # crate<TAB>functions<TAB>proven<TAB>measured<TAB>named<TAB>unnamed<TAB>edge\n\
+         # crate<TAB>functions<TAB>units<TAB>proven<TAB>measured-number<TAB>measured-class<TAB>named<TAB>unnamed<TAB>edge\n\
          #\n\
-         # The five counts of a row add up to its `functions`, and the counter refuses a tree\n\
-         # where they do not: a hole in the classification is a site in no column.\n\
+         # `units` is the work of naming the `unnamed` column rather than a count of\n\
+         # knowledge: one unit is a `(file, type)` pair, with every `impl` block for one type\n\
+         # in one file counted once, plus one unit for each file that holds a free function.\n\
+         # It may not rise, because it is work.\n\
+         #\n\
+         # `measured` is two columns and they are never added together: `measured-number` is a\n\
+         # record that states the bound, and `measured-class` is a rule that reads the shape of\n\
+         # a body and states no bound. The two add up to the measured state, which is one of\n\
+         # the five, and the table prints it apart so a shape rule cannot hide among numbers.\n\
+         #\n\
+         # This file had six columns before that split, and the reader refuses any other number\n\
+         # of columns rather than guessing which column a number was in. The break is\n\
+         # deliberate and taken once.\n\
+         #\n\
+         # The six state counts of a row add up to its `functions`, and the counter refuses a\n\
+         # tree where they do not: a hole in the classification is a site in no column.\n\
          #\n\
          # A crate with no function in the input surface has no row. `cargo xtask claims`\n\
          # prints the in-or-out decision for every workspace member.\n",
     );
     for (crate_name, c) in counts {
         text.push_str(&format!(
-            "{crate_name}\t{}\t{}\t{}\t{}\t{}\t{}\n",
-            c.functions, c.proven, c.measured, c.named, c.unnamed, c.edge
+            "{crate_name}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            c.functions,
+            c.units,
+            c.proven,
+            c.measured_number,
+            c.measured_class,
+            c.named,
+            c.unnamed,
+            c.edge
         ));
     }
     if let Some(parent) = path.parent()
@@ -690,35 +875,56 @@ fn print_matrix(
         "trust: a cell is `now (change since the pin)`; `=` is no change, `new` is a crate the pin \
          has no row for"
     );
-    print!("trust: {:<18}", "crate");
+    print!("trust: {:<18}{:>11}{:>9}", "crate", "functions", "units");
     for state in STATES {
-        print!("{state:>13}");
+        print!("{state:>17}");
     }
     println!();
     let mut total = Counts::default();
     for (crate_name, now) in counts {
         print!("trust: {crate_name:<18}");
         let before = pin.get(crate_name);
+        let change = |now: usize, before: Option<usize>| match before {
+            Some(before) => delta(now, before),
+            None => "new".to_string(),
+        };
+        print!(
+            "{:>11}",
+            format!("{} ({})", now.functions, change(now.functions, before.map(|b| b.functions)))
+        );
+        print!(
+            "{:>9}",
+            format!("{} ({})", now.units, change(now.units, before.map(|b| b.units)))
+        );
         for (i, cell) in now.cells().iter().enumerate() {
-            let change = match before {
-                Some(b) => delta(*cell, b.cells()[i]),
-                None => "new".to_string(),
-            };
-            print!("{:>13}", format!("{cell} ({change})"));
+            print!("{:>17}", format!("{cell} ({})", change(*cell, before.map(|b| b.cells()[i]))));
         }
         println!();
         total.functions += now.functions;
+        total.units += now.units;
         total.proven += now.proven;
-        total.measured += now.measured;
+        total.measured_number += now.measured_number;
+        total.measured_class += now.measured_class;
         total.named += now.named;
         total.unnamed += now.unnamed;
         total.edge += now.edge;
     }
     let pinned = pinned_total(pin);
+    let total_change = |now: usize, before: usize| {
+        if pin.is_empty() {
+            "new".to_string()
+        } else {
+            delta(now, before)
+        }
+    };
     print!("trust: {:<18}", "TOTAL");
+    print!(
+        "{:>11}",
+        format!("{} ({})", total.functions, total_change(total.functions, pinned.functions))
+    );
+    print!("{:>9}", format!("{} ({})", total.units, total_change(total.units, pinned.units)));
     for (i, cell) in total.cells().iter().enumerate() {
-        let change = if pin.is_empty() { "new".to_string() } else { delta(*cell, pinned.cells()[i]) };
-        print!("{:>13}", format!("{cell} ({change})"));
+        print!("{:>17}", format!("{cell} ({})", total_change(*cell, pinned.cells()[i])));
     }
     println!();
     let unknown_change = if pin.is_empty() {
@@ -741,20 +947,43 @@ fn print_matrix(
          to reach zero",
         total.unknown()
     );
-    let with_a_number = total.proven + total.measured;
-    if total.measured == 0 {
+    println!(
+        "trust: units, the work of naming that column: {} ({}); a unit is one `(file, type)` plus \
+         one per file that holds a free function, and it is work rather than knowledge",
+        total.units,
+        total_change(total.units, pinned.units)
+    );
+    let by_number = total.proven + total.measured_number;
+    if total.measured_number == 0 {
         println!(
-            "trust: proofs that replaced measurements: n/a; measured is 0, so this ratio has no \
-             denominator yet - a proof can only have replaced a measurement that was there"
+            "trust: proofs that replaced measurements by number: n/a; measured-number is 0, so this \
+             ratio has no denominator yet - a proof can only have replaced a measurement that was \
+             there"
         );
     } else {
         println!(
-            "trust: proofs that replaced measurements: {} of {} ({}%); {} measured, and this is the \
-             ratio that has to rise",
+            "trust: proofs that replaced measurements by number: {} of {} ({}%); {} measured by a \
+             number, and this is the ratio that has to rise",
             total.proven,
-            with_a_number,
-            100 * total.proven / with_a_number,
-            total.measured
+            by_number,
+            100 * total.proven / by_number,
+            total.measured_number
+        );
+    }
+    let by_class = total.proven + total.measured_class;
+    if total.measured_class == 0 {
+        println!(
+            "trust: proofs that replaced measurements by a class rule: n/a; measured-class is 0, so \
+             this ratio has no denominator yet, and a rule that reads shape is not a number"
+        );
+    } else {
+        println!(
+            "trust: proofs that replaced measurements by a class rule: {} of {} ({}%); {} measured \
+             by a rule that reads the shape of a body, and that is not a number",
+            total.proven,
+            by_class,
+            100 * total.proven / by_class,
+            total.measured_class
         );
     }
     let mut by_kind: BTreeMap<&str, usize> = BTreeMap::new();
@@ -777,8 +1006,10 @@ fn pinned_total(pin: &BTreeMap<String, Counts>) -> Counts {
     let mut total = Counts::default();
     for c in pin.values() {
         total.functions += c.functions;
+        total.units += c.units;
         total.proven += c.proven;
-        total.measured += c.measured;
+        total.measured_number += c.measured_number;
+        total.measured_class += c.measured_class;
         total.named += c.named;
         total.unnamed += c.unnamed;
         total.edge += c.edge;
@@ -809,7 +1040,7 @@ fn verdict(counts: &BTreeMap<String, Counts>, pin: &BTreeMap<String, Counts>) ->
         };
         if before.total() != before.functions {
             out.push(format!(
-                "trust: the pin's row for {crate_name} has {} functions and five columns that add \
+                "trust: the pin's row for {crate_name} has {} functions and six columns that add \
                  up to {}; every function is in exactly one column, so a row that does not add up is \
                  a hole, and a hole is refused rather than put in a column of its own",
                 before.functions,
@@ -827,13 +1058,20 @@ fn verdict(counts: &BTreeMap<String, Counts>, pin: &BTreeMap<String, Counts>) ->
         // `measured` may fall only by becoming `proven`, which is the movement the
         // counter exists to see. That is the same statement as this one: the set of
         // sites that carry a number does not shrink.
-        let numbered_now = now.proven + now.measured;
-        let numbered_before = before.proven + before.measured;
+        let numbered_now = now.proven + now.measured_number + now.measured_class;
+        let numbered_before = before.proven + before.measured_number + before.measured_class;
         if numbered_now < numbered_before {
             out.push(format!(
                 "trust: {crate_name} has {numbered_now} sites with a number where the pin has \
                  {numbered_before}; a measurement that stopped holding is a regression, and the one \
                  way `measured` may fall is by rising into `proven`",
+            ));
+        }
+        if now.units > before.units {
+            out.push(format!(
+                "trust: {crate_name} units rose from {} to {}; a unit is the work of naming the \
+                 debt, so a new one says a new place needs a sentence",
+                before.units, now.units
             ));
         }
         if now.named > before.named {
@@ -860,6 +1098,25 @@ fn verdict(counts: &BTreeMap<String, Counts>, pin: &BTreeMap<String, Counts>) ->
         }
     }
     out
+}
+
+/// The unit table: one row per `(file, type)` and how many debt functions it holds.
+///
+/// This is what the `units` column adds up. It is printed rather than described because a
+/// change to the scan has to be checked against a list, not against a sentence about one.
+fn print_units(units: &BTreeMap<String, BTreeMap<(String, String), usize>>) {
+    let total: usize = units.values().map(|map| map.len()).sum();
+    let functions: usize = units.values().flat_map(|map| map.values()).sum();
+    println!(
+        "trust: {total} units holding {functions} functions, one row per `(file, type)` and one \
+         per file that holds a free function"
+    );
+    for (crate_name, map) in units {
+        for ((file, ty), count) in map {
+            let ty = if ty.is_empty() { "-" } else { ty.as_str() };
+            println!("units: {crate_name}\t{file}\t{ty}\t{count}");
+        }
+    }
 }
 
 /// Every function whose body carries one of the tokens and which no edge row
@@ -923,6 +1180,7 @@ fn forged_site_ret(name: &str, column: Column, ret: Option<&str>) -> SurfaceSite
         line: 1,
         column,
         ret: ret.map(str::to_string),
+        unit: None,
     }
 }
 
@@ -972,8 +1230,8 @@ fn self_test() -> i32 {
 
         // --- one site per state, and the four ways a site can be decided
         let mut rows: BTreeMap<(String, String), Row> = BTreeMap::new();
-        rows.insert(forged_key("proved_by_row"), Row { proved: true, described: false, other: false });
-        rows.insert(forged_key("measured_by_row"), Row { described: true, ..Row::default() });
+        rows.insert(forged_key("proved_by_row"), Row { proved: true, ..Row::default() });
+        rows.insert(forged_key("measured_by_row"), Row { described_number: true, ..Row::default() });
         rows.insert(forged_key("named_by_row"), Row { other: true, ..Row::default() });
         rows.insert(forged_key("exception_row"), Row::default());
         let edges = vec![
@@ -1014,7 +1272,7 @@ fn self_test() -> i32 {
             refused.as_ref().err().is_some_and(|why| why.contains("does not hold up")),
             "and the refusal says the claim does not hold up rather than naming a column",
         );
-        let resolved = match resolve(&sites, &edges) {
+        let resolved = match resolve(&sites, &edges, EDGES) {
             Ok(resolved) => resolved,
             Err(why) => {
                 eprintln!("trust --self-test: the forged edge rows did not resolve: {why}");
@@ -1035,8 +1293,17 @@ fn self_test() -> i32 {
             "and the five columns add up to the function count, which is totality",
         );
         check(
-            c.proven == 2 && c.measured == 2 && c.named == 3 && c.unnamed == 3 && c.edge == 2,
-            "each state has the sites forged for it: two proven, two measured, three named, three unnamed, two edge",
+            c.proven == 2
+                && c.measured_number == 2
+                && c.measured_class == 0
+                && c.named == 3
+                && c.unnamed == 3
+                && c.edge == 2,
+            "each state has the sites forged for it: two proven, two measured by a number, three named, three unnamed, two edge",
+        );
+        check(
+            c.units == 1,
+            "and twelve free functions in one file are one unit, because a unit is a place to write a sentence rather than a function",
         );
         check(
             forged.covered.len() == 2,
@@ -1056,7 +1323,7 @@ fn self_test() -> i32 {
             "file",
             "the value it returns is the bytes at the path it opens",
         )];
-        let refused_edge = match resolve(&one, &carried) {
+        let refused_edge = match resolve(&one, &carried, EDGES) {
             Ok(resolved) => tally(&one, &rows, &carried, &resolved),
             Err(why) => Err(why),
         };
@@ -1069,7 +1336,7 @@ fn self_test() -> i32 {
             "an edge row on a proven site is refused, because there is no debt there to pay",
         );
         // --- a row nothing matched is a record that stopped being true
-        let dead = resolve(&[forged_site("silent", Column::Nothing)], &edges);
+        let dead = resolve(&[forged_site("silent", Column::Nothing)], &edges, EDGES);
         check(
             dead.as_ref().err().is_some_and(|why| why.contains("names nothing")),
             "an edge row that names no function in the surface is refused",
@@ -1087,7 +1354,7 @@ fn self_test() -> i32 {
             "the deadline it returns starts at the clock reading it takes",
         )];
         check(
-            resolve(&twins, &bare)
+            resolve(&twins, &bare, EDGES)
                 .as_ref()
                 .err()
                 .is_some_and(|why| why.contains("does not say which")),
@@ -1100,7 +1367,7 @@ fn self_test() -> i32 {
             "the deadline it returns starts at the clock reading it takes",
         )];
         check(
-            resolve(&twins, &named).is_ok_and(|resolved| resolved.len() == 1),
+            resolve(&twins, &named, EDGES).is_ok_and(|resolved| resolved.len() == 1),
             "and a discriminator that names one of them resolves to that one",
         );
         let wrong = [forged_row(
@@ -1110,7 +1377,7 @@ fn self_test() -> i32 {
             "the deadline it returns starts at the clock reading it takes",
         )];
         check(
-            resolve(&twins, &wrong)
+            resolve(&twins, &wrong, EDGES)
                 .as_ref()
                 .err()
                 .is_some_and(|why| why.contains("names no function")),
@@ -1123,7 +1390,7 @@ fn self_test() -> i32 {
             "the value it returns is the bytes at the path it opens",
         )];
         check(
-            resolve(&sites, &stale)
+            resolve(&sites, &stale, EDGES)
                 .as_ref()
                 .err()
                 .is_some_and(|why| why.contains("names no function")),
@@ -1144,7 +1411,7 @@ fn self_test() -> i32 {
             ),
         ];
         check(
-            resolve(&sites, &twice)
+            resolve(&sites, &twice, EDGES)
                 .as_ref()
                 .err()
                 .is_some_and(|why| why.contains("second row")),
@@ -1198,6 +1465,27 @@ fn self_test() -> i32 {
             );
         }
 
+        // --- the guards table: a row names one function or it is refused
+        let bad_guard = format!(
+            "{FORGED_FILE}::no_such_function\tindex\tthe buffer it reads is the one the caller \
+             sized\n"
+        );
+        if let Err(why) = forged_file(&root, GUARDS, &bad_guard) {
+            eprintln!("trust --self-test: {why}");
+            return 1;
+        }
+        let named_nothing = match read_guards(&root) {
+            Ok(rows) => rows,
+            Err(why) => {
+                eprintln!("trust --self-test: {why}");
+                return 1;
+            }
+        };
+        check(
+            resolve(&sites, &named_nothing, GUARDS).is_err(),
+            "a guard row that names no function in the surface is refused rather than kept as a comment",
+        );
+
         // --- the contract table: three answers, and the exception covers nothing
         let contracts = format!(
             "{FORGED_FILE}::proved_by_row\t8\t255\tw <= 255\tbounds::cast_fits\tif n > 255 {{\tproved\t\t-\n\
@@ -1211,11 +1499,15 @@ fn self_test() -> i32 {
         }
         let table = read_contracts(&root).unwrap_or_default();
         check(
-            table.get(&forged_key("proved_by_row")).is_some_and(|row| row.proved && !row.described),
+            table
+                .get(&forged_key("proved_by_row"))
+                .is_some_and(|row| row.proved && !row.described_number && !row.described_class),
             "a `proved` row is proved and not described",
         );
         check(
-            table.get(&forged_key("measured_by_row")).is_some_and(|row| row.described && !row.proved),
+            table
+                .get(&forged_key("measured_by_row"))
+                .is_some_and(|row| row.described_number && !row.proved),
             "a `described` row is measured and not proved",
         );
         check(
@@ -1223,7 +1515,9 @@ fn self_test() -> i32 {
             "a row that says no test reaches the site is a person having looked, and it is neither number",
         );
         check(
-            table.get(&forged_key("exception_row")).is_some_and(|row| !row.proved && !row.described && !row.other),
+            table.get(&forged_key("exception_row")).is_some_and(|row| {
+                !row.proved && !row.described_number && !row.described_class && !row.other
+            }),
             "an `exception` row covers nothing, so the function still has to say something of its own",
         );
 
@@ -1231,7 +1525,16 @@ fn self_test() -> i32 {
         let mut matrix: BTreeMap<String, Counts> = BTreeMap::new();
         matrix.insert(
             "crates/sigha-formats".to_string(),
-            Counts { functions: 12, proven: 2, measured: 2, named: 3, unnamed: 3, edge: 2 },
+            Counts {
+                functions: 12,
+                units: 1,
+                proven: 2,
+                measured_number: 2,
+                measured_class: 0,
+                named: 3,
+                unnamed: 3,
+                edge: 2
+            },
         );
         if let Err(why) = write_matrix(&root, &matrix) {
             eprintln!("trust --self-test: {why}");
@@ -1245,19 +1548,28 @@ fn self_test() -> i32 {
             verdict(&matrix, &matrix).is_empty(),
             "a tree that did not move passes its own pin",
         );
-        let short = "crates/sigha-formats\t12\t2\t2\t3\t3\n";
+        let short = "crates/sigha-formats\t12\t1\t2\t2\t0\t3\t3\n";
         if let Err(why) = forged_file(&root, MATRIX, short) {
             eprintln!("trust --self-test: {why}");
             return 1;
         }
         check(
             read_matrix(&root).is_err(),
-            "a pin row with five counts instead of six is refused rather than read short",
+            "a pin row with seven counts instead of eight is refused rather than read short",
         );
         let mut lopsided = BTreeMap::new();
         lopsided.insert(
             "crates/sigha-formats".to_string(),
-            Counts { functions: 12, proven: 2, measured: 2, named: 3, unnamed: 2, edge: 2 },
+            Counts {
+                functions: 12,
+                units: 1,
+                proven: 2,
+                measured_number: 2,
+                measured_class: 0,
+                named: 3,
+                unnamed: 2,
+                edge: 2
+            },
         );
         check(
             verdict(&matrix, &lopsided)
@@ -1267,12 +1579,30 @@ fn self_test() -> i32 {
         );
 
         // --- the transition table, in both directions
-        let base = Counts { functions: 100, proven: 10, measured: 10, named: 10, unnamed: 70, edge: 0 };
+        let base = Counts {
+            functions: 100,
+            units: 10,
+            proven: 10,
+            measured_number: 10,
+            measured_class: 0,
+            named: 10,
+            unnamed: 70,
+            edge: 0,
+        };
         let moved = |proven: usize, measured: usize, named: usize, unnamed: usize, edge: usize| {
             let mut one = BTreeMap::new();
             one.insert(
                 "crates/sigha-formats".to_string(),
-                Counts { functions: 100, proven, measured, named, unnamed, edge },
+                Counts {
+                    functions: 100,
+                    units: 10,
+                    proven,
+                    measured_number: measured,
+                    measured_class: 0,
+                    named,
+                    unnamed,
+                    edge
+                },
             );
             let mut pin = BTreeMap::new();
             pin.insert("crates/sigha-formats".to_string(), base);
