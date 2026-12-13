@@ -71,6 +71,46 @@ The current limits are explicit:
 - no independent kernel implementation or differential trust check;
 - no formal verification of the kernel itself.
 
+## Not built: linear arithmetic, and what it would cost
+
+Measured on 13 December 2026, on the 96 registered theorems: 40 are writable in
+the source language, 31 of those are closed by the prover, and the 9 that are
+writable and not closed split by what they actually need. This is the item that
+would close seven of them, written down so the next lane starts from the number
+and not from the idea.
+
+**The seven, and the shape each needs** [measured, `burhan-prove` at depth 4 /
+budget 200 under a 10 s wall clock, one statement per process]:
+`le_antisym` (`a + k = b`, `b + j = a` |- `a = b`), `le_antisym_of`
+(`x + k = y`, `y + k = x` |- `x = y`), `le_cancel_right` (`(x + z) <= (y + z)`
+|- `x <= y`), `z_le_trans` (four pairs, two hypotheses), `zero_sum_all`
+(`k + j = 0` |- `k = 0`), `mul_cancel` and `mul_injective` (a common factor).
+The other two of the eleven, `picture_fits_budget` and `luma_fits_budget`, are
+not this: they need a faster proof, not a stronger one, and they run past 25 s
+at the default limits.
+
+**The three pieces** [estimate]:
+1. a normal form for sums with coefficients, beside the polynomial normal form
+   that already exists in `prove.rs` - the same monomial key, linear instead of
+   multiplicative. It is the piece the other two stand on.
+2. ordering: `add_comm`/`add_assoc` both ways, already rewrite rules, applied to
+   reach the normal form rather than to search for it.
+3. cancellation and reconstruction: `peano::add_cancel_at` is the theorem for
+   the step, and every step has to be lifted back into a proof the recorder
+   emits, which is where the work is - a decision procedure that cannot produce
+   its proof is not usable here.
+
+**Size** [estimate]: two weeks for one lane on the first two pieces, and the
+third is the risk - `prove.rs` already rebuilds a proof from a normal form for
+products, so the pattern exists, but it was written for two-sided rewrites and
+not for a decision over several hypotheses. If the reconstruction turns out to
+need a different shape, it is a month and not two weeks.
+
+**What it would buy** [estimate, from the classification above]: 7 of the 9,
+which takes the census from 31 closed to 38 closed of the 40 writable, and it
+leaves `mul_cancel` and `mul_injective` outside, because a common factor is a
+different theorem and not a linear step.
+
 ## Product definition
 
 ### 1. A modern proof language
