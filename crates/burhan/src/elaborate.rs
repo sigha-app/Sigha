@@ -56,7 +56,8 @@ pub fn sort_of(term: &Term) -> Sort {
         | Term::Arrow(_, _)
         | Term::And(_, _)
         | Term::Pow(_, _)
-        | Term::Le(_, _, _) => Sort::Prop,
+        | Term::Le(_, _, _)
+        | Term::ZEq(_, _, _, _) => Sort::Prop,
         Term::Ident(name) if name == "False" => Sort::Prop,
         _ => Sort::Nat,
     }
@@ -172,6 +173,12 @@ pub fn prop_in(term: &Term, env: &Env) -> Result<Prop, String> {
             expr_in(left, env)?,
             expr_in(right, env)?,
             expr_in(witness, env)?,
+        )),
+        Term::ZEq(a, b, c, d) => Ok(Prop::ZEq(
+            expr_in(a, env)?,
+            expr_in(b, env)?,
+            expr_in(c, env)?,
+            expr_in(d, env)?,
         )),
         Term::Ident(name) if name == "False" => Ok(Prop::False),
         Term::Ident(name) => Err(format!(
@@ -324,6 +331,13 @@ pub fn show_term(term: &Term) -> String {
             show_term(right),
             show_term(witness)
         ),
+        Term::ZEq(a, b, c, d) => format!(
+            "({} - {} = {} - {})",
+            show_term(a),
+            show_term(b),
+            show_term(c),
+            show_term(d)
+        ),
         Term::App(head, args) => format!(
             "{}({})",
             show_term(head),
@@ -458,6 +472,31 @@ mod tests {
             .expect_err("an inequality needs its witness");
 
         assert!(error.message.contains("witness"), "{}", error.message);
+    }
+
+    #[test]
+    fn an_integer_equality_is_two_differences() {
+        let declaration = one("theorem pair (a b c d : Nat) : a - b = c - d := by auto");
+        let statement = statement(&declaration, &Defs::default()).expect("the statement elaborates");
+        let body = Prop::ZEq(
+            Expr::var("a"),
+            Expr::var("b"),
+            Expr::var("c"),
+            Expr::var("d"),
+        );
+        let mut expected = body;
+        for name in ["d", "c", "b", "a"] {
+            expected = Prop::All(name.into(), Box::new(expected));
+        }
+        assert_eq!(statement, expected);
+    }
+
+    #[test]
+    fn one_difference_without_the_second_is_refused() {
+        let error = source::parse("burhan 1\ntheorem pair (a b c : Nat) : a - b = c := by auto")
+            .expect_err("an integer equality needs two differences");
+
+        assert!(error.message.contains("two differences"), "{}", error.message);
     }
 
     #[test]
