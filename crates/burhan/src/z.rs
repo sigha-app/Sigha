@@ -33,161 +33,12 @@ use crate::kernel::{
 };
 use crate::peano;
 
-/// `(p+q)+v = (p+v)+q`: the three steps `z_mul_congr` needs to move one term
-/// past another. Written out and not searched.
-pub fn tmp_swap3(p: &Expr, q: &Expr, v: &Expr) -> Result<Thm, Error> {
-    peano::chain(&[
-        peano::add_assoc_at(p, q, v)?,
-        add_congr(&refl(p)?, &peano::add_comm_at(q, v)?)?,
-        sym(&peano::add_assoc_at(p, v, q)?)?,
-    ])
-}
 
-/// `(x+y)+(m+(z+w)) = (x+z)+(y+(m+w))`: the first of the moves
-/// `z_mul_congr` makes between its lines, 67 steps.
-///
-/// Verified against the kernel at symbolic terms; the two directions that cost a
-/// run to find are the `sym` on `add_assoc(m, z, w)` and the `sym` on
-/// `add_assoc(x, y+(m+w), z)`.
-pub fn tmp_move2(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
-    let (mw, ymw) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
-    let inner = |step: Thm| add_congr(&refl(x)?, &step);
-    peano::chain(&[
-        peano::add_assoc_at(x, y, &(m.clone() + (z.clone() + w.clone())))?,
-        inner(add_congr(&refl(y)?, &sym(&peano::add_assoc_at(m, z, w)?)?)?)?,
-        inner(add_congr(&refl(y)?, &add_congr(&peano::add_comm_at(m, z)?, &refl(w)?)?)?)?,
-        inner(add_congr(&refl(y)?, &peano::add_assoc_at(z, m, w)?)?)?,
-        inner(sym(&peano::add_assoc_at(y, z, &mw)?)?)?,
-        inner(tmp_swap3(y, z, &mw)?)?,
-        sym(&peano::add_assoc_at(x, &ymw, z)?)?,
-        tmp_swap3(x, &ymw, z)?,
-    ])
-}
 
-/// `(x+y)+(m+(z+w)) = (y+w')+...`: the second move, from `line_4` to `line_5`:
-/// `(cg+cf)+(be+(bf+dg)) = (cf+bf)+(be+(cg+dg))`.
-///
-/// The pair swaps first, the skeleton move does the bulk, and three steps at the
-/// end bring the tail back: `comm`, `assoc`, `comm`.
-pub fn tmp_move3(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
-    let (mw, _) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
-    let tail = m.clone() + (z.clone() + w.clone());
-    let (xy, yx) = (x.clone() + y.clone(), y.clone() + x.clone());
-    peano::chain(&[
-        // (x+y) -> (y+x)
-        add_congr(&peano::add_comm_at(x, y)?, &refl(&tail)?)?,
-        // skeleton(y, x, m, z, w): (y+x)+(m+(z+w)) = (y+z)+(x+(m+w))
-        tmp_move2(y, x, m, z, w)?,
-        // the tail: x+(m+w) -> m+(x+w)
-        add_congr(&refl(&(y.clone() + z.clone()))?, &peano::add_comm_at(x, &mw)?)?,
-        add_congr(
-            &refl(&(y.clone() + z.clone()))?,
-            &peano::add_assoc_at(m, w, x)?,
-        )?,
-        add_congr(
-            &refl(&(y.clone() + z.clone()))?,
-            &add_congr(&refl(m)?, &peano::add_comm_at(w, x)?)?,
-        )?,
-    ])
-}
 
-/// `(a+b)+(c+x) = (a+c)+(b+x)`: the second term of the pair and the first of the
-/// tail exchange places. Six steps, and the shape the third move ends with.
-pub fn tmp_swap_mid(a: &Expr, b: &Expr, c: &Expr, x: &Expr) -> Result<Thm, Error> {
-    let (_ab, cx, bx, _ac, _acb) = (
-        a.clone() + b.clone(),
-        c.clone() + x.clone(),
-        b.clone() + x.clone(),
-        a.clone() + c.clone(),
-        (a.clone() + c.clone()) + b.clone(),
-    );
-    peano::chain(&[
-        peano::add_assoc_at(a, b, &cx)?, // (a+b)+(c+x) = a+(b+(c+x))
-        add_congr(&refl(a)?, &sym(&peano::add_assoc_at(b, c, x)?)?)?, // = a+((b+c)+x)
-        add_congr(&refl(a)?, &add_congr(&peano::add_comm_at(b, c)?, &refl(x)?)?)?, // = a+((c+b)+x)
-        add_congr(&refl(a)?, &peano::add_assoc_at(c, b, x)?)?, // = a+(c+(b+x))
-        sym(&peano::add_assoc_at(a, c, &bx)?)?, // = (a+c)+(b+x)
-    ])
-}
 
-/// `(af+df)+(be+(cg+dg)) = (dg+df)+(be+(cg+af))`: the third move, `line_6` to
-/// `line_7`. The pair and the tail exchange a term each; the second move does
-/// the middle and `tmp_swap_mid` puts the last term where the claim wants it.
-pub fn tmp_move4(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
-    let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
-    let mw = m.clone() + w.clone();
-    let yw = y.clone() + w.clone();
-    let zx = pair(z, x);
-    let wm = pair(w, m);
-    let tail = m.clone() + (y.clone() + w.clone());
-    let (y_mw, w_m_y, zx_y) = (
-        y.clone() + mw.clone(),
-        w.clone() + m.clone(),
-        zx.clone() + y.clone(),
-    );
-    peano::chain(&[
-        add_congr(
-            &peano::add_comm_at(x, y)?,
-            &refl(&(m.clone() + (z.clone() + w.clone())))?,
-        )?, // (y+x)+(m+(z+w))
-        tmp_move3(y, x, m, z, w)?,                             // (x+z)+(m+(y+w))
-        add_congr(&peano::add_comm_at(x, z)?, &refl(&tail)?)?, // (z+x)+(m+(y+w))
-        add_congr(&refl(&zx)?, &add_congr(&refl(m)?, &peano::add_comm_at(y, w)?)?)?, // (z+x)+(m+(w+y))
-        add_congr(&refl(&zx)?, &sym(&peano::add_assoc_at(m, w, y)?)?)?, // (z+x)+((m+w)+y)
-        add_congr(
-            &refl(&zx)?,
-            &add_congr(&peano::add_comm_at(m, w)?, &refl(y)?)?,
-        )?, // (z+x)+((w+m)+y)
-        sym(&peano::add_assoc_at(&zx, &wm, y)?)?, // ((z+x)+(w+m))+y
-        add_congr(&peano::add_comm_at(&zx, &wm)?, &refl(y)?)?, // ((w+m)+(z+x))+y
-        peano::add_assoc_at(&wm, &zx, y)?,        // (w+m)+((z+x)+y)
-        add_congr(&refl(&wm)?, &peano::add_comm_at(&zx, y)?)?, // (w+m)+(y+(z+x))
-        tmp_swap_mid(w, m, y, &zx)?,              // (w+y)+(m+(z+x))
-    ])
-}
 
-/// `(de+dh)+(be+(cg+af)) = ((cg+dh)+(af+be))+de`: the fourth move, `line_8` to
-/// the last line. The carrier `de` crosses to the far end and the four terms
-/// behind it pair up as the claim wants them.
-pub fn tmp_move5(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
-    // x=de, y=dh, m=be, z=cg, w=af; the claim is ((z+y)+(w+m))+x.
-    let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
-    let (yz, wm) = (pair(y, z), pair(w, m));
-    let rest = m.clone() + (z.clone() + w.clone());
-    peano::chain(&[
-        add_congr(&peano::add_comm_at(x, y)?, &refl(&rest)?)?, // (y+x)+(m+(z+w))
-        tmp_swap3(y, x, &rest)?,                               // (y+(m+(z+w)))+x
-        add_congr(
-            &sym(&peano::add_assoc_at(y, m, &(z.clone() + w.clone()))?)?,
-            &refl(x)?,
-        )?, // ((y+m)+(z+w))+x
-        add_congr(&tmp_swap_mid(y, m, z, w)?, &refl(x)?)?, // ((y+z)+(m+w))+x
-        add_congr(
-            &add_congr(&peano::add_comm_at(y, z)?, &peano::add_comm_at(m, w)?)?,
-            &refl(x)?,
-        )?, // ((z+y)+(w+m))+x
-    ])
-}
 
-/// `((x+y)+(z+w))+v = (x+v)+(y+(z+w))`: the first move, from the hypothesis to
-/// `line_1`, where the carrier `v` joins the left factor.
-pub fn tmp_move_a(x: &Expr, y: &Expr, z: &Expr, w: &Expr, v: &Expr) -> Result<Thm, Error> {
-    let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
-    let zw = pair(z, w);
-    let xv = pair(x, v);
-    let yzw = y.clone() + zw.clone();
-    peano::chain(&[
-        add_congr(&tmp_swap_mid(x, y, z, w)?, &refl(v)?)?, // ((x+z)+(y+w))+v
-        add_congr(
-            &peano::add_assoc_at(x, z, &(y.clone() + w.clone()))?,
-            &refl(v)?,
-        )?, // (x+(z+(y+w)))+v
-        tmp_swap3(x, &(z.clone() + (y.clone() + w.clone())), v)?, // (x+v)+(z+(y+w))
-        add_congr(&refl(&xv)?, &peano::add_comm_at(z, &(y.clone() + w.clone()))?)?, // (x+v)+((y+w)+z)
-        add_congr(&refl(&xv)?, &peano::add_assoc_at(y, w, z)?)?, // (x+v)+(y+(w+z))
-        add_congr(&refl(&xv)?, &add_congr(&refl(y)?, &peano::add_comm_at(w, z)?)?)?, // (x+v)+(y+(z+w))
-    ])
-}
 
 /// The four terms of an integer equality./// The four terms of an integer equality.
 fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
@@ -464,6 +315,147 @@ pub fn z_mul(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 /// `add_cancel_at` then drops the carrier, and `z_intro` reads the result as
 /// the integer equality the claim asks for.
 pub fn z_mul_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
+    let tmp_swap3 = |p: &Expr, q: &Expr, v: &Expr| -> Result<Thm, Error> {
+
+peano::chain(&[
+    peano::add_assoc_at(p, q, v)?,
+    add_congr(&refl(p)?, &peano::add_comm_at(q, v)?)?,
+    sym(&peano::add_assoc_at(p, v, q)?)?,
+])
+
+    };
+    let tmp_swap_mid = |a: &Expr, b: &Expr, c: &Expr, x: &Expr| -> Result<Thm, Error> {
+
+let (_ab, cx, bx, _ac, _acb) = (
+    a.clone() + b.clone(),
+    c.clone() + x.clone(),
+    b.clone() + x.clone(),
+    a.clone() + c.clone(),
+    (a.clone() + c.clone()) + b.clone(),
+);
+peano::chain(&[
+    peano::add_assoc_at(a, b, &cx)?, // (a+b)+(c+x) = a+(b+(c+x))
+    add_congr(&refl(a)?, &sym(&peano::add_assoc_at(b, c, x)?)?)?, // = a+((b+c)+x)
+    add_congr(&refl(a)?, &add_congr(&peano::add_comm_at(b, c)?, &refl(x)?)?)?, // = a+((c+b)+x)
+    add_congr(&refl(a)?, &peano::add_assoc_at(c, b, x)?)?, // = a+(c+(b+x))
+    sym(&peano::add_assoc_at(a, c, &bx)?)?, // = (a+c)+(b+x)
+])
+
+    };
+    let tmp_move2 = |x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+
+let (mw, ymw) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
+let inner = |step: Thm| add_congr(&refl(x)?, &step);
+peano::chain(&[
+    peano::add_assoc_at(x, y, &(m.clone() + (z.clone() + w.clone())))?,
+    inner(add_congr(&refl(y)?, &sym(&peano::add_assoc_at(m, z, w)?)?)?)?,
+    inner(add_congr(&refl(y)?, &add_congr(&peano::add_comm_at(m, z)?, &refl(w)?)?)?)?,
+    inner(add_congr(&refl(y)?, &peano::add_assoc_at(z, m, w)?)?)?,
+    inner(sym(&peano::add_assoc_at(y, z, &mw)?)?)?,
+    inner(tmp_swap3(y, z, &mw)?)?,
+    sym(&peano::add_assoc_at(x, &ymw, z)?)?,
+    tmp_swap3(x, &ymw, z)?,
+])
+
+    };
+    let tmp_move3 = |x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+
+let (mw, _) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
+let tail = m.clone() + (z.clone() + w.clone());
+let (xy, yx) = (x.clone() + y.clone(), y.clone() + x.clone());
+peano::chain(&[
+    // (x+y) -> (y+x)
+    add_congr(&peano::add_comm_at(x, y)?, &refl(&tail)?)?,
+    // skeleton(y, x, m, z, w): (y+x)+(m+(z+w)) = (y+z)+(x+(m+w))
+    tmp_move2(y, x, m, z, w)?,
+    // the tail: x+(m+w) -> m+(x+w)
+    add_congr(&refl(&(y.clone() + z.clone()))?, &peano::add_comm_at(x, &mw)?)?,
+    add_congr(
+        &refl(&(y.clone() + z.clone()))?,
+        &peano::add_assoc_at(m, w, x)?,
+    )?,
+    add_congr(
+        &refl(&(y.clone() + z.clone()))?,
+        &add_congr(&refl(m)?, &peano::add_comm_at(w, x)?)?,
+    )?,
+])
+
+    };
+    let tmp_move4 = |x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+
+let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
+let mw = m.clone() + w.clone();
+let yw = y.clone() + w.clone();
+let zx = pair(z, x);
+let wm = pair(w, m);
+let tail = m.clone() + (y.clone() + w.clone());
+let (y_mw, w_m_y, zx_y) = (
+    y.clone() + mw.clone(),
+    w.clone() + m.clone(),
+    zx.clone() + y.clone(),
+);
+peano::chain(&[
+    add_congr(
+        &peano::add_comm_at(x, y)?,
+        &refl(&(m.clone() + (z.clone() + w.clone())))?,
+    )?, // (y+x)+(m+(z+w))
+    tmp_move3(y, x, m, z, w)?,                             // (x+z)+(m+(y+w))
+    add_congr(&peano::add_comm_at(x, z)?, &refl(&tail)?)?, // (z+x)+(m+(y+w))
+    add_congr(&refl(&zx)?, &add_congr(&refl(m)?, &peano::add_comm_at(y, w)?)?)?, // (z+x)+(m+(w+y))
+    add_congr(&refl(&zx)?, &sym(&peano::add_assoc_at(m, w, y)?)?)?, // (z+x)+((m+w)+y)
+    add_congr(
+        &refl(&zx)?,
+        &add_congr(&peano::add_comm_at(m, w)?, &refl(y)?)?,
+    )?, // (z+x)+((w+m)+y)
+    sym(&peano::add_assoc_at(&zx, &wm, y)?)?, // ((z+x)+(w+m))+y
+    add_congr(&peano::add_comm_at(&zx, &wm)?, &refl(y)?)?, // ((w+m)+(z+x))+y
+    peano::add_assoc_at(&wm, &zx, y)?,        // (w+m)+((z+x)+y)
+    add_congr(&refl(&wm)?, &peano::add_comm_at(&zx, y)?)?, // (w+m)+(y+(z+x))
+    tmp_swap_mid(w, m, y, &zx)?,              // (w+y)+(m+(z+x))
+])
+
+    };
+    let tmp_move5 = |x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+
+// x=de, y=dh, m=be, z=cg, w=af; the claim is ((z+y)+(w+m))+x.
+let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
+let (yz, wm) = (pair(y, z), pair(w, m));
+let rest = m.clone() + (z.clone() + w.clone());
+peano::chain(&[
+    add_congr(&peano::add_comm_at(x, y)?, &refl(&rest)?)?, // (y+x)+(m+(z+w))
+    tmp_swap3(y, x, &rest)?,                               // (y+(m+(z+w)))+x
+    add_congr(
+        &sym(&peano::add_assoc_at(y, m, &(z.clone() + w.clone()))?)?,
+        &refl(x)?,
+    )?, // ((y+m)+(z+w))+x
+    add_congr(&tmp_swap_mid(y, m, z, w)?, &refl(x)?)?, // ((y+z)+(m+w))+x
+    add_congr(
+        &add_congr(&peano::add_comm_at(y, z)?, &peano::add_comm_at(m, w)?)?,
+        &refl(x)?,
+    )?, // ((z+y)+(w+m))+x
+])
+
+    };
+    let tmp_move_a = |x: &Expr, y: &Expr, z: &Expr, w: &Expr, v: &Expr| -> Result<Thm, Error> {
+
+let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
+let zw = pair(z, w);
+let xv = pair(x, v);
+let yzw = y.clone() + zw.clone();
+peano::chain(&[
+    add_congr(&tmp_swap_mid(x, y, z, w)?, &refl(v)?)?, // ((x+z)+(y+w))+v
+    add_congr(
+        &peano::add_assoc_at(x, z, &(y.clone() + w.clone()))?,
+        &refl(v)?,
+    )?, // (x+(z+(y+w)))+v
+    tmp_swap3(x, &(z.clone() + (y.clone() + w.clone())), v)?, // (x+v)+(z+(y+w))
+    add_congr(&refl(&xv)?, &peano::add_comm_at(z, &(y.clone() + w.clone()))?)?, // (x+v)+((y+w)+z)
+    add_congr(&refl(&xv)?, &peano::add_assoc_at(y, w, z)?)?, // (x+v)+(y+(w+z))
+    add_congr(&refl(&xv)?, &add_congr(&refl(y)?, &peano::add_comm_at(w, z)?)?)?, // (x+v)+(y+(z+w))
+])
+
+    };
+
     let (a, b, c, d) = parts(t1)?;
     let (e, f, g, h) = parts(t2)?;
     let first = z_elim(t1)?; // a + d = c + b
@@ -888,7 +880,7 @@ cell! {
     row: "z",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("z_cancel_right", "z.rs", 117, "d1b9fc0322db5da3"), test("crates/burhan/tests/proofs.rs::an_integer_cancels_out_of_a_sum")],
+    evidence: [theorem("z_cancel_right", "z.rs", 124, "d1b9fc0322db5da3"), test("crates/burhan/tests/proofs.rs::an_integer_cancels_out_of_a_sum")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -918,7 +910,7 @@ cell! {
     row: "z",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("z_distinct", "z.rs", 162, "d9dde8494ffee8ab"), test("crates/burhan/tests/proofs.rs::two_different_integers_are_different")],
+    evidence: [theorem("z_distinct", "z.rs", 169, "d9dde8494ffee8ab"), test("crates/burhan/tests/proofs.rs::two_different_integers_are_different")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -928,7 +920,7 @@ cell! {
     row: "z",
     column: "injective",
     state: "proved",
-    evidence: [theorem("z_injective", "z.rs", 145, "0c53d29e9c1721ba"), test("crates/burhan/tests/proofs.rs::writing_a_natural_as_an_integer_loses_nothing")],
+    evidence: [theorem("z_injective", "z.rs", 152, "0c53d29e9c1721ba"), test("crates/burhan/tests/proofs.rs::writing_a_natural_as_an_integer_loses_nothing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -938,7 +930,7 @@ cell! {
     row: "z",
     column: "transport",
     state: "proved",
-    evidence: [theorem("z_trans", "z.rs", 424, "4da6c9a8247241cf"), theorem("z_sym", "z.rs", 51, "35620a13bc9e1dd2"), test("crates/burhan/tests/integers.rs::two_integer_equalities_compose"), test("crates/burhan/tests/integers.rs::symmetry_is_reversible")],
+    evidence: [theorem("z_mul_congr", "z.rs", 317, "ab02ce97ae92baf6"), theorem("z_trans", "z.rs", 648, "4da6c9a8247241cf"), theorem("z_sym", "z.rs", 58, "35620a13bc9e1dd2"), test("crates/burhan/tests/integers.rs::two_integer_equalities_compose"), test("crates/burhan/tests/integers.rs::symmetry_is_reversible")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -962,6 +954,19 @@ mod tests {
         println!("z_mul kernel_steps={}", product.steps());
         println!("z_mul_one {}", crate::peano::show(one.concl()));
         println!("z_mul_one kernel_steps={}", one.steps());
+    }
+
+    #[test]
+    #[test]
+    fn the_product_does_not_depend_on_the_representative() {
+        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
+        let (e, f, g, h) = (Expr::var("ze"), Expr::var("zf"), Expr::var("zg"), Expr::var("zh"));
+        let first = assume(Prop::ZEq(a, b, c, d)).expect("the first equality is assumed");
+        let second = assume(Prop::ZEq(e, f, g, h)).expect("the second equality is assumed");
+        let product = z_mul_congr(&first, &second).expect("the product respects the representatives");
+        assert_eq!(product.hyps().len(), 2, "the two integer equalities are the whole hypothesis");
+        println!("z_mul_congr {}", crate::peano::show(product.concl()));
+        println!("z_mul_congr kernel_steps={}", product.steps());
     }
 
     #[test]
