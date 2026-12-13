@@ -927,11 +927,133 @@ pub fn fact_succ() -> Result<Thm, Error> {
     )
 }
 
+/// `fact n >= 1`: the factorial of anything is at least one.
+///
+/// Induction on the declared type, with the witness written down: the claim is
+/// `exists k. 1 + k = fact n`, because `Le` is an equation with a witness and
+/// nothing here assumes an inequality.
+///
+/// The base case is `fact 0 = 1`, so zero is its own witness. The step
+/// multiplies the hypothesis `1 + k = fact n` by `S n`, which reads
+/// `S n + k*(S n) = fact n * S n = fact (S n)`: that is `S n <= fact (S n)`. The
+/// other inequality is `1 <= S n` at the witness `n`, and `le_trans` puts them
+/// together. Every rule it uses is arithmetic on the kernel's own numerals,
+/// which is what this environment's constructors are.
+pub fn fact_positive() -> Result<Thm, Error> {
+    let env = factorial_env()
+        .map_err(|_| Error::Shape("fact_positive: the factorial environment does not build"))?;
+    let one = Expr::Succ(Box::new(Expr::Lit(0)));
+    let n = Expr::var("n");
+    let fact = |e: Expr| Expr::Sym("fact".to_string(), vec![e]);
+    let k = Expr::var("k");
+    let motive = Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Le(one.clone(), fact(n.clone()), k.clone())),
+    );
+
+    let base = {
+        let zero = Expr::Lit(0);
+        // 1 + 0 = 1 = fact 0
+        let spine = kernel::trans(
+            &crate::peano::add_zero_at(&one)?,
+            &kernel::sym(&fact_zero()?)?,
+        )?;
+        // the inequality the existential quantifies over, not the equation behind it
+        let at_zero = kernel::le_intro(&one, &fact(zero.clone()), &zero, &spine)?;
+        kernel::exists_intro(
+            &Prop::Le(one.clone(), fact(zero.clone()), Expr::var("k")),
+            "k",
+            &zero,
+            &at_zero,
+        )?
+    };
+
+    let step = {
+        let succ_n = Expr::Succ(Box::new(n.clone()));
+        let ih = kernel::assume(motive.clone())?;
+        let k0 = Expr::var("k0");
+        let inner = Prop::Le(one.clone(), fact(n.clone()), k0.clone());
+        let h = kernel::assume(inner.clone())?;
+
+        // (1 + k0) * S n = fact n * S n
+        let scaled = kernel::mul_congr(&kernel::le_elim(&h)?, &kernel::refl(&succ_n)?)?;
+        // (1 + k0) * S n = 1 * S n + k0 * S n
+        let dist = crate::peano::mul_distrib_right(&succ_n, &one, &k0)?;
+        // 1 * S n = S n, from the two equations that define `*`: there is no
+        // `one_mul` at this spelling of one, and `mul_one` in `divmod` is at
+        // `1` the literal, which is a different term even though `convert` reads
+        // them as the same number.
+        let one_mul = kernel::trans(
+            &kernel::trans(
+                &kernel::succ_mul_ax(&Expr::Lit(0), &succ_n)?, // S(0)*S n = S n + 0*S n
+                &kernel::add_congr(
+                    &kernel::refl(&succ_n)?,
+                    &kernel::zero_mul_ax(&succ_n)?,
+                )?,                                            // = S n + 0
+            )?,
+            &crate::peano::add_zero_at(&succ_n)?,              // = S n
+        )?;
+        // S n + k0 * S n = 1 * S n + k0 * S n
+        let back = kernel::add_congr(
+            &kernel::sym(&one_mul)?,
+            &kernel::refl(&(k0.clone() * succ_n.clone()))?,
+        )?;
+        // S n + k0 * S n = (1 + k0) * S n
+        let to_product = kernel::trans(&back, &kernel::sym(&dist)?)?;
+        // S n + k0 * S n = fact n * S n
+        let equation = kernel::trans(&to_product, &scaled)?;
+        // S n <= fact n * S n
+        let bounded = kernel::le_intro(
+            &succ_n,
+            &(fact(n.clone()) * succ_n.clone()),
+            &(k0.clone() * succ_n.clone()),
+            &equation,
+        )?;
+        // fact n * S n = S n * fact n = fact (S n)
+        let turned = kernel::trans(
+            &crate::peano::mul_comm_at(&fact(n.clone()), &succ_n)?,
+            &kernel::sym(&fact_succ()?)?,
+        )?;
+        let at_succ = crate::order::le_congr_right(&bounded, &turned)?;
+        // 1 <= S n, at the witness n: 1 + n = S(0 + n) = S n
+        let first = kernel::le_intro(
+            &one,
+            &succ_n,
+            &n,
+            &kernel::trans(
+                &kernel::succ_add_ax(&Expr::Lit(0), &n)?,
+                &kernel::succ_congr(&kernel::zero_add_ax(&n)?)?,
+            )?,
+        )?;
+        let both = crate::order::le_trans(&first, &at_succ)?;
+        let witness = match both.concl() {
+            Prop::Le(_, _, w) => w.clone(),
+            _ => return Err(Error::Shape("fact_positive: le_trans did not give an inequality")),
+        };
+        let opened = kernel::exists_intro(
+            &Prop::Le(one.clone(), fact(succ_n.clone()), Expr::var("k")),
+            "k",
+            &witness,
+            &both,
+        )?;
+        kernel::exists_elim(&ih, "k0", &opened)?
+    };
+
+    kernel::induction_on(
+        &env,
+        "NatD",
+        "n",
+        &motive,
+        &[(&[], &base), (&["n"], &step)],
+    )
+}
+
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("fact_zero", fact_zero()?),
         ("fact_succ", fact_succ()?),
+        ("fact_positive", fact_positive()?),
     ])
 }
 
