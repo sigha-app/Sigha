@@ -1099,6 +1099,68 @@ pub fn eval_lit(op: Op, a: u128, c: u128) -> Result<Thm, Error> {
     };
     conclude(&[], &[], Prop::Eq(lhs, Expr::Lit(r)))
 }
+/// Whether two propositions are the same proposition up to definitional equality
+/// of the terms inside them.
+///
+/// [`convert`] decides one pair of terms by comparing their normal forms. This
+/// decides a whole proposition by the same test at every term it holds, and
+/// recurses through the connectives. Nothing is proved here: the answer is a
+/// yes or a no, and the rules that ask it already hold the proof they are
+/// checking.
+///
+/// Binder names are compared and not renamed, because the kernel never renames a
+/// binder: two propositions whose binders are named differently are two
+/// propositions, and `alpha` is the rule that would have to be asked first.
+pub fn prop_convert(env: &crate::data::Env, a: &Prop, b: &Prop) -> Result<bool, Error> {
+    fn terms(env: &crate::data::Env, a: &[&Expr], b: &[&Expr]) -> Result<bool, Error> {
+        for (x, y) in a.iter().zip(b.iter()) {
+            if env.normalize(x)? != env.normalize(y)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+    match (a, b) {
+        (Prop::Eq(a1, a2), Prop::Eq(b1, b2)) => terms(env, &[a1, a2], &[b1, b2]),
+        (Prop::Le(a1, a2, a3), Prop::Le(b1, b2, b3)) => terms(env, &[a1, a2, a3], &[b1, b2, b3]),
+        (Prop::DivMod(a1, a2, a3, a4, a5), Prop::DivMod(b1, b2, b3, b4, b5)) => {
+            terms(env, &[a1, a2, a3, a4, a5], &[b1, b2, b3, b4, b5])
+        }
+        (Prop::Ceil(a1, a2, a3, a4, a5, a6), Prop::Ceil(b1, b2, b3, b4, b5, b6)) => terms(
+            env,
+            &[a1, a2, a3, a4, a5, a6],
+            &[b1, b2, b3, b4, b5, b6],
+        ),
+        (Prop::ZEq(a1, a2, a3, a4), Prop::ZEq(b1, b2, b3, b4)) => {
+            terms(env, &[a1, a2, a3, a4], &[b1, b2, b3, b4])
+        }
+        (Prop::Pow(a1, a2, a3), Prop::Pow(b1, b2, b3)) => terms(env, &[a1, a2, a3], &[b1, b2, b3]),
+        (Prop::Imp(a1, a2), Prop::Imp(b1, b2)) => {
+            Ok(prop_convert(env, a1, b1)? && prop_convert(env, a2, b2)?)
+        }
+        (Prop::Or(a1, a2), Prop::Or(b1, b2)) => {
+            Ok(prop_convert(env, a1, b1)? && prop_convert(env, a2, b2)?)
+        }
+        (Prop::And(a1, a2), Prop::And(b1, b2)) => {
+            Ok(prop_convert(env, a1, b1)? && prop_convert(env, a2, b2)?)
+        }
+        (Prop::All(n1, p1), Prop::All(n2, p2)) => {
+            Ok(n1 == n2 && prop_convert(env, p1, p2)?)
+        }
+        (Prop::AllOf(d1, xs1, p1), Prop::AllOf(d2, xs2, p2)) => {
+            Ok(d1 == d2 && xs1 == xs2 && prop_convert(env, p1, p2)?)
+        }
+        (Prop::Exists(n1, p1), Prop::Exists(n2, p2)) => {
+            Ok(n1 == n2 && prop_convert(env, p1, p2)?)
+        }
+        (Prop::False, Prop::False) => Ok(true),
+        _ => {
+            sigha_base::law!(catchall);
+            Ok(false)
+        }
+    }
+}
+
 /// `0 * n = 0`.
 pub fn zero_mul_ax(n: &Expr) -> Result<Thm, Error> {
     conclude(&[], &[], Prop::Eq(Expr::Lit(0) * n.clone(), Expr::Lit(0)))
@@ -1615,7 +1677,8 @@ pub fn induction_on(
             ctor.name.clone(),
             binders.iter().map(|b| Expr::var(b)).collect(),
         );
-        if premise.concl != subst(p, var, &value)? {
+        let expected = subst(p, var, &value)?;
+        if premise.concl != expected && !prop_convert(env, &premise.concl, &expected)? {
             return Err(Error::Mismatch(
                 "induction_on: a premise is not the case it belongs to",
             ));
@@ -1627,9 +1690,18 @@ pub fn induction_on(
             }
             let ih = subst(p, var, &Expr::var(binders[i]))?;
             if !premise.hyps.contains(&ih) {
-                return Err(Error::Shape(
-                    "induction_on: a premise does not assume the hypothesis its recursive argument gives it",
-                ));
+                let mut assumed = false;
+                for carried in &premise.hyps {
+                    if prop_convert(env, carried, &ih)? {
+                        assumed = true;
+                        break;
+                    }
+                }
+                if !assumed {
+                    return Err(Error::Shape(
+                        "induction_on: a premise does not assume the hypothesis its recursive argument gives it",
+                    ));
+                }
             }
             ihs.push(ih);
         }
@@ -1743,6 +1815,10 @@ mod trusted_lists {
     /// cannot make a theorem.
     const NOT_RULES: &[(&str, &str)] = &[
         ("mentions", "reads a term and answers a question; it builds no theorem"),
+        (
+            "prop_convert",
+            "compares two propositions by normal form and answers a question; it builds no theorem",
+        ),
         (
             "subst",
             "rewrites a proposition and returns a proposition, not a theorem",
@@ -1974,11 +2050,11 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 61, "public functions in kernel.rs");
+        assert_eq!(fns.len(), 62, "public functions in kernel.rs");
         assert_eq!(rules, 50, "of them are the rules");
         assert_eq!(
-            helpers, 2,
-            "free functions that build nothing: mentions and subst"
+            helpers, 3,
+            "free functions that build nothing: mentions, subst and prop_convert"
         );
         assert_eq!(
             crate_only, 2,
@@ -2096,4 +2172,203 @@ mod tests {
             )
         );
     }
+
+    /// A premise stated in a form that is only definitionally the case is accepted,
+    /// and the theorem it yields is the same theorem the syntactic form yields.
+    #[test]
+    fn a_premise_stated_in_a_convertible_form_is_accepted() {
+        use crate::data::{Case, Ctor, Env, Fn, Signature};
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "Bits".to_string(),
+            params: Vec::new(),
+            ctors: vec![
+                Ctor {
+                    name: "nil".to_string(),
+                    args: Vec::new(),
+                },
+                Ctor {
+                    name: "one".to_string(),
+                    args: Vec::new(),
+                },
+            ],
+        })
+        .expect("the two values declare");
+        let size = |e: Expr| Expr::Sym("size".to_string(), vec![e]);
+        env.define(Fn {
+            name: "size".to_string(),
+            params: Vec::new(),
+            ind: "Bits".to_string(),
+            cases: vec![
+                Case {
+                    ctor: "nil".to_string(),
+                    binders: Vec::new(),
+                    body: Expr::Lit(0),
+                },
+                Case {
+                    ctor: "one".to_string(),
+                    binders: Vec::new(),
+                    body: Expr::Lit(1),
+                },
+            ],
+        })
+        .expect("the fold defines");
+        let x = Expr::var("x");
+        let motive = Prop::Eq(size(x.clone()), size(x.clone()));
+
+        // The syntactic form: each premise is the motive at the constructor.
+        let syntactic: Vec<Thm> = ["nil", "one"]
+            .iter()
+            .map(|c| {
+                refl(&size(Expr::Sym(c.to_string(), Vec::new()))).expect("refl at a value")
+            })
+            .collect();
+        let borrowed: Vec<(&[&str], &Thm)> =
+            syntactic.iter().map(|t| (&[] as &[&str], t)).collect();
+        let from_syntax = induction_on(&env, "Bits", "x", &motive, &borrowed)
+            .expect("the syntactic form is accepted");
+
+        // The convertible form: the same premises with the definition unfolded.
+        let unfolded: Vec<Thm> = [0u128, 1]
+            .iter()
+            .map(|v| assume(Prop::Eq(Expr::Lit(*v), Expr::Lit(*v))).expect("assumed"))
+            .collect();
+        let borrowed: Vec<(&[&str], &Thm)> =
+            unfolded.iter().map(|t| (&[] as &[&str], t)).collect();
+        let from_conversion = induction_on(&env, "Bits", "x", &motive, &borrowed)
+            .expect("a premise stated in a convertible form is accepted");
+
+        assert_eq!(
+            from_syntax.concl, from_conversion.concl,
+            "the same theorem comes out"
+        );
+        assert_eq!(
+            from_syntax.steps(),
+            from_conversion.steps(),
+            "and at the same size"
+        );
+    }
+
+    /// A premise that is genuinely another case is still refused, with the same
+    /// error: the fallback compares propositions, it does not accept any premise.
+    #[test]
+    fn a_premise_that_is_another_case_is_still_refused() {
+        use crate::data::{Case, Ctor, Env, Fn, Signature};
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "Bits".to_string(),
+            params: Vec::new(),
+            ctors: vec![
+                Ctor {
+                    name: "nil".to_string(),
+                    args: Vec::new(),
+                },
+                Ctor {
+                    name: "one".to_string(),
+                    args: Vec::new(),
+                },
+            ],
+        })
+        .expect("the two values declare");
+        let size = |e: Expr| Expr::Sym("size".to_string(), vec![e]);
+        env.define(Fn {
+            name: "size".to_string(),
+            params: Vec::new(),
+            ind: "Bits".to_string(),
+            cases: vec![
+                Case {
+                    ctor: "nil".to_string(),
+                    binders: Vec::new(),
+                    body: Expr::Lit(0),
+                },
+                Case {
+                    ctor: "one".to_string(),
+                    binders: Vec::new(),
+                    body: Expr::Lit(1),
+                },
+            ],
+        })
+        .expect("the fold defines");
+        let x = Expr::var("x");
+        let motive = Prop::Eq(size(x.clone()), size(x.clone()));
+        // `Eq(0, 1)` is no case of this motive at any value.
+        let wrong = assume(Prop::Eq(Expr::Lit(0), Expr::Lit(1))).expect("assumed");
+        let right = refl(&size(Expr::Sym("nil".to_string(), Vec::new()))).expect("refl");
+        let borrowed: Vec<(&[&str], &Thm)> = vec![(&[], &wrong), (&[], &right)];
+        let refused = induction_on(&env, "Bits", "x", &motive, &borrowed);
+        match refused {
+            Err(Error::Mismatch(m)) => assert_eq!(
+                m, "induction_on: a premise is not the case it belongs to",
+                "the same error, word for word"
+            ),
+            Err(other) => panic!("the wrong error: {other:?}"),
+            Ok(_) => panic!("a premise that is not a case was accepted"),
+        }
+    }
+
+    /// `prop_convert` answers yes for the same proposition written two ways and no
+    /// for two different ones, and it does not rename binders.
+    #[test]
+    fn prop_convert_decides_by_normal_form_and_by_binder_name() {
+        use crate::data::{Case, Ctor, Env, Fn, Signature};
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "Bits".to_string(),
+            params: Vec::new(),
+            ctors: vec![Ctor {
+                name: "nil".to_string(),
+                args: Vec::new(),
+            }],
+        })
+        .expect("the value declares");
+        let size = |e: Expr| Expr::Sym("size".to_string(), vec![e]);
+        env.define(Fn {
+            name: "size".to_string(),
+            params: Vec::new(),
+            ind: "Bits".to_string(),
+            cases: vec![Case {
+                ctor: "nil".to_string(),
+                binders: Vec::new(),
+                body: Expr::Lit(0),
+            }],
+        })
+        .expect("the fold defines");
+        let nil = || Expr::Sym("nil".to_string(), Vec::new());
+
+        assert!(
+            prop_convert(&env, &Prop::Eq(size(nil()), Expr::Lit(0)), &Prop::Eq(Expr::Lit(0), Expr::Lit(0)))
+                .expect("decided"),
+            "a defined term and its value are the same term"
+        );
+        assert!(
+            !prop_convert(&env, &Prop::Eq(Expr::Lit(0), Expr::Lit(0)), &Prop::Eq(Expr::Lit(0), Expr::Lit(1)))
+                .expect("decided"),
+            "two different equations are two propositions"
+        );
+        assert!(
+            prop_convert(
+                &env,
+                &Prop::Imp(
+                    Box::new(Prop::Eq(Expr::Lit(0), Expr::Lit(0))),
+                    Box::new(Prop::All("n".to_string(), Box::new(Prop::False))),
+                ),
+                &Prop::Imp(
+                    Box::new(Prop::Eq(size(nil()), Expr::Lit(0))),
+                    Box::new(Prop::All("n".to_string(), Box::new(Prop::False))),
+                ),
+            )
+            .expect("decided"),
+            "the connectives are compared through, not as text"
+        );
+        assert!(
+            !prop_convert(
+                &env,
+                &Prop::All("n".to_string(), Box::new(Prop::False)),
+                &Prop::All("m".to_string(), Box::new(Prop::False)),
+            )
+            .expect("decided"),
+            "a binder name is part of the proposition"
+        );
+    }
+
 }
