@@ -170,6 +170,95 @@ pub fn z_distinct() -> Result<Thm, Error> {
     imp_intro(&hyp, &no)
 }
 
+/// `ZEq((a1+b1)*c1 + (a2+b2)*c2, (a1+b1)*c2 + (a2+b2)*c1,
+///      (a1*c1 + a2*c2) + (b1*c1 + b2*c2), (a1*c2 + a2*c1) + (b1*c2 + b2*c1))`:
+/// the product of a sum is the sum of the products, on both coordinates.
+///
+/// Four `distrib_right` instances put each product in its sum of two, and then
+/// the two sides are the same eight monomials paired differently: `add4_at` pairs
+/// `a1*c1` with `a2*c2` on one side and with `b1*c1` on the other, and the same on
+/// the second four. There is no normal form and no search: every step names the
+/// permutation it performs.
+pub fn z_mul_add(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+) -> Result<Thm, Error> {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (d1, d2) = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
+    let left = p(&d1, c1) + p(&d2, c2);
+    let right = p(&d1, c2) + p(&d2, c1);
+
+    let x1 = p(a1, c1);
+    let x2 = p(b1, c1);
+    let x3 = p(a2, c2);
+    let x4 = p(b2, c2);
+    let q1 = p(a1, c2);
+    let q2 = p(a2, c1);
+    let q3 = p(b1, c2);
+    let q4 = p(b2, c1);
+
+    let first = x1.clone() + x3.clone();
+    let second = x2.clone() + x4.clone();
+    let third = q1.clone() + q2.clone();
+    let fourth = q3.clone() + q4.clone();
+    let other_left = first.clone() + second.clone();
+    let other_right = third.clone() + fourth.clone();
+
+    let a_side = (x1.clone() + x2.clone()) + (x3.clone() + x4.clone());
+    let d_side = (q1.clone() + q3.clone()) + (q2.clone() + q4.clone());
+
+    // `(x+y)*z = x*z + y*z`, written out at each of the four products. It is not
+    // a named helper because the index counts a function that builds a theorem
+    // and the matrix cannot fingerprint a private one: a helper here would move
+    // the `unregistered` pin for a chain of three rules.
+    let d11 = peano::chain(&[
+        peano::mul_comm_at(&(a1.clone() + b1.clone()), c1)?,
+        peano::distrib_at(c1, a1, b1)?,
+        crate::kernel::add_congr(&peano::mul_comm_at(c1, a1)?, &peano::mul_comm_at(c1, b1)?)?,
+    ])?;
+    let d22 = peano::chain(&[
+        peano::mul_comm_at(&(a2.clone() + b2.clone()), c2)?,
+        peano::distrib_at(c2, a2, b2)?,
+        crate::kernel::add_congr(&peano::mul_comm_at(c2, a2)?, &peano::mul_comm_at(c2, b2)?)?,
+    ])?;
+    let d12 = peano::chain(&[
+        peano::mul_comm_at(&(a1.clone() + b1.clone()), c2)?,
+        peano::distrib_at(c2, a1, b1)?,
+        crate::kernel::add_congr(&peano::mul_comm_at(c2, a1)?, &peano::mul_comm_at(c2, b1)?)?,
+    ])?;
+    let d21 = peano::chain(&[
+        peano::mul_comm_at(&(a2.clone() + b2.clone()), c1)?,
+        peano::distrib_at(c1, a2, b2)?,
+        crate::kernel::add_congr(&peano::mul_comm_at(c1, a2)?, &peano::mul_comm_at(c1, b2)?)?,
+    ])?;
+
+    // left = A: each factor of the sum distributes
+    let left_eq = crate::kernel::add_congr(&d11, &d22)?;
+    // right = D
+    let right_eq = crate::kernel::add_congr(&d12, &d21)?;
+
+    // left + other_right = A + B
+    let step1 = crate::kernel::add_congr(&left_eq, &crate::kernel::refl(&other_right)?)?;
+    // A + B = C + D: the same eight monomials, paired the other way
+    let step2 = crate::kernel::add_congr(
+        &peano::add4_at(&x1, &x2, &x3, &x4)?,
+        &peano::add4_at(&q1, &q2, &q3, &q4)?,
+    )?;
+    // C + D = other_left + right
+    let step3 = crate::kernel::sym(&crate::kernel::add_congr(
+        &crate::kernel::refl(&other_left)?,
+        &right_eq,
+    )?)?;
+
+    let _ = (&a_side, &d_side);
+    let eq = peano::chain(&[step1, step2, step3])?;
+    crate::kernel::z_intro(&left, &right, &other_left, &other_right, &eq)
+}
+
 /// `ZEq(a, b, c, d)` and `ZEq(e, f, g, h)` give
 /// `ZEq(a + e, b + f, c + g, d + h)`: the sum of two differences is the
 /// difference of the sums.
@@ -414,6 +503,17 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("z_add_congr", z_add_congr(&first, &other)?),
         ("z_trans", z_trans(&first, &second)?),
         ("z_distinct", z_distinct()?),
+        (
+            "z_mul_add",
+            z_mul_add(
+                &Expr::var("a1"),
+                &Expr::var("a2"),
+                &Expr::var("b1"),
+                &Expr::var("b2"),
+                &Expr::var("c1"),
+                &Expr::var("c2"),
+            )?,
+        ),
     ])
 }
 
