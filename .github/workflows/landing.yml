@@ -1093,7 +1093,6 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        env:
           SHORT: ${{ needs.build.outputs.short }}
           VERSION: ${{ needs.build.outputs.version }}
           TAG: ${{ steps.publish.outputs.tag }}
