@@ -425,7 +425,7 @@ an_integer_equality_over_z	quant.rs	61f7c165bf9c146e
 normal_forms	ring.rs	06a3004f3529ec67
 refutes	ring.rs	f1654e87842bd6b0
 ring_nf	ring.rs	41c0f6eb9f32ae4b
-ring_nf_within	ring.rs	4ceb121eca8360ad
+ring_nf_within	ring.rs	33d2681a1df82d37
 normal_form	ring.rs	09f7f6bed35f1504
 normal_form_within	ring.rs	ea2df4225d10ed15
 same_sum_by_partitions	ring.rs	bedf259786e3092c

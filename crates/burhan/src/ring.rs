@@ -508,9 +508,17 @@ fn merge_two(left: &Monomial, right: &Monomial) -> Result<(Monomial, Thm), Error
     // A monomial with no numeral is `1 * m`, because the rule below adds
     // coefficients: `(c1 + c2) * m = c1 * m + c2 * m`, and both summands are
     // written with a coefficient in front.
+    // `1 * m = m` is the fold's leading-one step, taken on its own two-factor
+    // list: the same rule, not a second statement of it.
+    let leading_one = |x: &Expr| -> Result<Thm, Error> {
+        let list = vec![Expr::lit(1), x.clone()];
+        let whole = nest_mul(&list).ok_or(Error::Shape("collect: an empty product"))?;
+        let (_, proof) = collapse_leading(&list, recorder::refl(&whole)?)?;
+        Ok(proof)
+    };
     let as_coefficient = |monomial: &Monomial| -> Result<Thm, Error> {
         if monomial.coefficient == 1 {
-            recorder::sym(&one_mul(&product)?)
+            recorder::sym(&leading_one(&product)?)
         } else {
             recorder::refl(&monomial.term()?)
         }
@@ -527,7 +535,7 @@ fn merge_two(left: &Monomial, right: &Monomial) -> Result<(Monomial, Thm), Error
     )?;
     let target = merged.term()?;
     let last = if merged.coefficient == 1 {
-        one_mul(&product)?
+        leading_one(&product)?
     } else {
         recorder::refl(&target)?
     };
@@ -1097,28 +1105,32 @@ fn collapse_leading(list: &[Expr], proof: Thm) -> Result<(Vec<Expr>, Thm), Error
         next.extend(rest);
         current = next;
     }
-    // a leading one is not a factor: `1 * x` is `x`
+    // a leading one is not a factor: `1 * x` is `x`, from the kernel's own
+    // rules - no numeral is a product, so `1 * x` is `S(0) * x`, which is
+    // `0 * x + x`, which is `x`. This is the step that lets a monomial's leading
+    // one be dropped, and the collection in `merge_two` takes it from here.
     if current.len() >= 2 && matches!(current[0], Expr::Lit(1)) {
         let rest = current[1..].to_vec();
         let rest_product = nest_mul(&rest).ok_or(Error::Shape("fold: an empty tail"))?;
-        acc = recorder::trans(&acc, &one_mul(&rest_product)?)?;
+        let zero = Expr::lit(0);
+        let to_succ = recorder::mul_congr(
+            &recorder::sym(&recorder::succ_lit(0)?)?,
+            &recorder::refl(&rest_product)?,
+        )?;
+        let expand = recorder::succ_mul_ax(&zero, &rest_product)?;
+        let tail = recorder::add_congr(
+            &recorder::refl(&rest_product)?,
+            &recorder::zero_mul_ax(&rest_product)?,
+        )?;
+        let clean = crate::peano::add_zero_at(&rest_product)?;
+        let drop = recorder::trans(
+            &recorder::trans(&recorder::trans(&to_succ, &expand)?, &tail)?,
+            &clean,
+        )?;
+        acc = recorder::trans(&acc, &drop)?;
         current = rest;
     }
     Ok((current, acc))
-}
-
-/// `1 * x = x`, from the kernel's own rules: no numeral is a product, so this is
-/// the step that lets a monomial's leading one be dropped.
-fn one_mul(x: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
-    let to_succ = recorder::mul_congr(&recorder::sym(&recorder::succ_lit(0)?)?, &recorder::refl(x)?)?;
-    let expand = recorder::succ_mul_ax(&zero, x)?;
-    let tail = recorder::add_congr(&recorder::refl(x)?, &recorder::zero_mul_ax(x)?)?;
-    let clean = crate::peano::add_zero_at(x)?;
-    recorder::trans(
-        &recorder::trans(&recorder::trans(&to_succ, &expand)?, &tail)?,
-        &clean,
-    )
 }
 
 /// A monomial's factors with its numerals multiplied into the one in front.
