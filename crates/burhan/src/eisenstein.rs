@@ -452,6 +452,30 @@ pub fn norm_is_nat() -> Result<Thm, Error> {
     all_intro("a1", &t)
 }
 
+/// The four coordinates of an element of `Z[w]`: `(r1 - r2) + (i1 - i2)w`.
+///
+/// The kernel states an integer as a pair of naturals, so an element is two pairs
+/// and every coordinate formula reads all four. This is the one place they travel
+/// together, so a formula takes two of these instead of eight naturals.
+#[derive(Clone)]
+pub(crate) struct Coords {
+    pub(crate) r1: Expr,
+    pub(crate) r2: Expr,
+    pub(crate) i1: Expr,
+    pub(crate) i2: Expr,
+}
+
+impl Coords {
+    pub(crate) fn new(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Self {
+        Coords {
+            r1: a1.clone(),
+            r2: a2.clone(),
+            i1: b1.clone(),
+            i2: b2.clone(),
+        }
+    }
+}
+
 /// The four coordinates of the sum `x + y` in `Z[w]`, as pairs of naturals.
 ///
 /// Addition is coordinate-wise on the two integers: `(a1 - a2) + (c1 - c2)` is
@@ -459,22 +483,13 @@ pub fn norm_is_nat() -> Result<Thm, Error> {
 /// was never defined in this tree - `z_add_congr` adds integers, not elements -
 /// so this is the definition the ring laws need, in the same shape as
 /// `mul_coordinates`.
-pub(crate) fn add_coordinates(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
-    d1: &Expr,
-    d2: &Expr,
-) -> (Expr, Expr, Expr, Expr) {
-    (
-        a1.clone() + c1.clone(),
-        a2.clone() + c2.clone(),
-        b1.clone() + d1.clone(),
-        b2.clone() + d2.clone(),
-    )
+pub(crate) fn add_coordinates(x: &Coords, y: &Coords) -> Coords {
+    Coords {
+        r1: x.r1.clone() + y.r1.clone(),
+        r2: x.r2.clone() + y.r2.clone(),
+        i1: x.i1.clone() + y.i1.clone(),
+        i2: x.i2.clone() + y.i2.clone(),
+    }
 }
 
 /// `forall a1 a2 b1 b2 c1 c2 d1 d2 e1 e2 f1 f2. ZEq(Lr1, Lr2, Rr1, Rr2)`: the real
@@ -508,14 +523,14 @@ pub fn mul_real_is_associative() -> Result<Thm, Error> {
         Expr::var("f1"),
         Expr::var("f2"),
     );
-    let (xy_r1, xy_r2, xy_i1, xy_i2) =
-        mul_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
-    let (yz_r1, yz_r2, yz_i1, yz_i2) =
-        mul_coordinates(&c1, &c2, &d1, &d2, &e1, &e2, &f1, &f2);
-    let (lr1, lr2, _, _) =
-        mul_coordinates(&xy_r1, &xy_r2, &xy_i1, &xy_i2, &e1, &e2, &f1, &f2);
-    let (rr1, rr2, _, _) =
-        mul_coordinates(&a1, &a2, &b1, &b2, &yz_r1, &yz_r2, &yz_i1, &yz_i2);
+    let Coords { r1: xy_r1, r2: xy_r2, i1: xy_i1, i2: xy_i2 } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
+    let Coords { r1: yz_r1, r2: yz_r2, i1: yz_i1, i2: yz_i2 } =
+        mul_coordinates(&Coords::new(&c1, &c2, &d1, &d2), &Coords::new(&e1, &e2, &f1, &f2));
+    let Coords { r1: lr1, r2: lr2, i1: _, i2: _ } =
+        mul_coordinates(&Coords::new(&xy_r1, &xy_r2, &xy_i1, &xy_i2), &Coords::new(&e1, &e2, &f1, &f2));
+    let Coords { r1: rr1, r2: rr2, i1: _, i2: _ } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&yz_r1, &yz_r2, &yz_i1, &yz_i2));
 
     let limits = crate::prove::Limits {
         depth: 8,
@@ -560,8 +575,8 @@ pub fn add_is_commutative() -> Result<Thm, Error> {
         Expr::var("d1"),
         Expr::var("d2"),
     );
-    let (lr1, lr2, li1, li2) = add_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
-    let (rr1, rr2, ri1, ri2) = add_coordinates(&c1, &c2, &d1, &d2, &a1, &a2, &b1, &b2);
+    let Coords { r1: lr1, r2: lr2, i1: li1, i2: li2 } = add_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
+    let Coords { r1: rr1, r2: rr2, i1: ri1, i2: ri2 } = add_coordinates(&Coords::new(&c1, &c2, &d1, &d2), &Coords::new(&a1, &a2, &b1, &b2));
 
     let real_eq =
         prove::sum_equal(&(lr1.clone() + rr2.clone()), &(rr1.clone() + lr2.clone()))?;
@@ -587,16 +602,9 @@ pub fn add_is_commutative() -> Result<Thm, Error> {
 /// `w^2 = -1 - w`, so the product is `(ac - bd) + (ad + bc - bd)w`. Each of the
 /// two integers is a difference of two sums of products, which is the pair the
 /// kernel's `ZEq` reads.
-pub(crate) fn mul_coordinates(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
-    d1: &Expr,
-    d2: &Expr,
-) -> (Expr, Expr, Expr, Expr) {
+pub(crate) fn mul_coordinates(x: &Coords, y: &Coords) -> Coords {
+    let (a1, a2, b1, b2) = (&x.r1, &x.r2, &x.i1, &x.i2);
+    let (c1, c2, d1, d2) = (&y.r1, &y.r2, &y.i1, &y.i2);
     let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
     let real_first = p(a1, c1) + p(a2, c2) + p(b1, d2) + p(b2, d1);
     let real_second = p(a1, c2) + p(a2, c1) + p(b1, d1) + p(b2, d2);
@@ -604,7 +612,12 @@ pub(crate) fn mul_coordinates(
         p(a1, d1) + p(a2, d2) + p(b1, c1) + p(b2, c2) + p(b1, d2) + p(b2, d1);
     let imag_second =
         p(a1, d2) + p(a2, d1) + p(b1, c2) + p(b2, c1) + p(b1, d1) + p(b2, d2);
-    (real_first, real_second, imag_first, imag_second)
+    Coords {
+        r1: real_first,
+        r2: real_second,
+        i1: imag_first,
+        i2: imag_second,
+    }
 }
 
 /// `ZEq(real(x*y), real(x)*real(y) - imag(x)*imag(y))` at the pairs.
@@ -629,8 +642,8 @@ pub fn mul_real_is_the_integer_difference() -> Result<Thm, Error> {
         Expr::var("d2"),
     );
     let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
-    let (real_first, real_second, _, _) =
-        mul_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+    let Coords { r1: real_first, r2: real_second, i1: _, i2: _ } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
     let (ac_first, ac_second) = (
         p(&a1, &c1) + p(&a2, &c2),
         p(&a1, &c2) + p(&a2, &c1),
@@ -673,8 +686,8 @@ pub fn mul_imag_is_the_integer_sum() -> Result<Thm, Error> {
         Expr::var("d2"),
     );
     let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
-    let (_, _, imag_first, imag_second) =
-        mul_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+    let Coords { r1: _, r2: _, i1: imag_first, i2: imag_second } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
     let (ad_first, ad_second) = (
         p(&a1, &d1) + p(&a2, &d2),
         p(&a1, &d2) + p(&a2, &d1),
@@ -721,10 +734,10 @@ pub fn mul_is_commutative() -> Result<Thm, Error> {
         Expr::var("d1"),
         Expr::var("d2"),
     );
-    let (lr1, lr2, li1, li2) =
-        mul_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
-    let (rr1, rr2, ri1, ri2) =
-        mul_coordinates(&c1, &c2, &d1, &d2, &a1, &a2, &b1, &b2);
+    let Coords { r1: lr1, r2: lr2, i1: li1, i2: li2 } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
+    let Coords { r1: rr1, r2: rr2, i1: ri1, i2: ri2 } =
+        mul_coordinates(&Coords::new(&c1, &c2, &d1, &d2), &Coords::new(&a1, &a2, &b1, &b2));
 
     let real_eq =
         prove::sum_equal(&(lr1.clone() + rr2.clone()), &(rr1.clone() + lr2.clone()))?;
@@ -750,16 +763,9 @@ pub fn mul_is_commutative() -> Result<Thm, Error> {
 /// The conjugate of `(a, b)` is `(a - b, -b)`, so `conj(x)` is the pair
 /// `((a1 + b2, a2 + b1), (b2, b1))`, and the product of two such pairs is
 /// `z_mul`'s formula twice.
-fn conj_product_coordinates(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
-    d1: &Expr,
-    d2: &Expr,
-) -> (Expr, Expr, Expr, Expr) {
+fn conj_product_coordinates(x: &Coords, y: &Coords) -> Coords {
+    let (a1, a2, b1, b2) = (&x.r1, &x.r2, &x.i1, &x.i2);
+    let (c1, c2, d1, d2) = (&y.r1, &y.r2, &y.i1, &y.i2);
     let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
     // conj(x) = (alpha, beta) with alpha = a - b and beta = -b, at the pairs.
     let (alpha_first, alpha_second) = (a1.clone() + b2.clone(), a2.clone() + b1.clone());
@@ -779,7 +785,12 @@ fn conj_product_coordinates(
     let real_second = alpha_gamma_second + beta_delta_first.clone();
     let imag_first = alpha_delta_first + beta_gamma_first + beta_delta_second.clone();
     let imag_second = alpha_delta_second + beta_gamma_second + beta_delta_first.clone();
-    (real_first, real_second, imag_first, imag_second)
+    Coords {
+        r1: real_first,
+        r2: real_second,
+        i1: imag_first,
+        i2: imag_second,
+    }
 }
 
 /// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(R1, R2, S1, S2) and ZEq(W1, W2, T1, T2)`:
@@ -829,7 +840,7 @@ pub fn conj_is_multiplicative() -> Result<Thm, Error> {
     // `conj(x*y)` at the pairs: `(real - imag, -imag)`.
     let conj_first = real_first.clone() + imag_second.clone();
     let conj_second = real_second.clone() + imag_first.clone();
-    let (r1, r2, w1, w2) = conj_product_coordinates(&a1, &a2, &b1, &b2, &c1, &c2, &d1, &d2);
+    let Coords { r1, r2, i1: w1, i2: w2 } = conj_product_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
 
     let real_eq = prove::sum_equal(&(conj_first.clone() + r2.clone()), &(r1.clone() + conj_second.clone()))?;
     let zeq_real = z_intro(&conj_first, &conj_second, &r1, &r2, &real_eq)?;
