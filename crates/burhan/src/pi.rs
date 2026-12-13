@@ -178,6 +178,18 @@ pub enum Node {
     Quot(Box<Term>, Box<Term>),
     /// `mk (A) (R) (a)`: the class of `a` in the quotient.
     Mk(Box<Term>, Box<Term>, Box<Term>),
+    /// `sound (A) (R) (a) (b) (p)`: two related values have equal classes.
+    ///
+    /// The rule a quotient cannot do without, and the one that makes it more than a
+    /// wrapper: `p : R a b` gives `Id (Quot A R) (mk a) (mk b)`. It does not reduce:
+    /// it is a proof, and the class it is about is neither side.
+    Sound(
+        Box<Term>,
+        Box<Term>,
+        Box<Term>,
+        Box<Term>,
+        Box<Term>,
+    ),
     /// `lift (A) (R) (B) (f) (respect) (q)`: a function out of the quotient.
     ///
     /// `f : A -> B` and `respect` is the proof that `f` gives equal results on
@@ -321,6 +333,17 @@ impl Term {
     /// The class of a value in a quotient.
     pub fn mk(a: Term, r: Term, x: Term) -> Term {
         Term(Node::Mk(Box::new(a), Box::new(r), Box::new(x)))
+    }
+
+    /// Two related values have equal classes.
+    pub fn sound(a: Term, r: Term, x: Term, y: Term, p: Term) -> Term {
+        Term(Node::Sound(
+            Box::new(a),
+            Box::new(r),
+            Box::new(x),
+            Box::new(y),
+            Box::new(p),
+        ))
     }
 
     /// A function out of a quotient, with the proof that it respects the relation.
@@ -718,11 +741,25 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             }
             subst_term(&cod, &x, scrutinee)
         }
-        Node::Quot(a, _) => Ok(Term::sort(sort_of(
-            ctx,
-            a,
-            "infer: the quotient is not of a type",
-        )?)),
+        Node::Quot(a, r) => {
+            let sort = sort_of(ctx, a, "infer: the quotient is not of a type")?;
+            check(ctx, r, &relation_ty(a))?;
+            Ok(Term::sort(sort))
+        }
+        Node::Sound(a, r, x, y, p) => {
+            check(ctx, x, a)?;
+            check(ctx, y, a)?;
+            let at = Term::app(
+                Term::app((**r).clone(), (**x).clone()),
+                (**y).clone(),
+            );
+            check(ctx, p, &at)?;
+            Ok(Term::id(
+                Term::quot((**a).clone(), (**r).clone()),
+                Term::mk((**a).clone(), (**r).clone(), (**x).clone()),
+                Term::mk((**a).clone(), (**r).clone(), (**y).clone()),
+            ))
+        }
         Node::Mk(a, r, x) => {
             sort_of(ctx, a, "infer: the quotient is not of a type")?;
             check(ctx, x, a)?;
@@ -831,6 +868,19 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             subst_term(&at_b, &xname, b)
         }
     }
+}
+
+/// The type a quotient's relation has to have: `A -> A -> Type 0`.
+fn relation_ty(a: &Term) -> Term {
+    Term::pi(
+        "__x",
+        a.clone(),
+        Term::pi(
+            "__y",
+            a.clone(),
+            Term::sort(Sort::Type(0)),
+        ),
+    )
 }
 
 /// The signature and constructor a constructor name belongs to.
@@ -960,6 +1010,13 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
         Node::Quot(a, r) => Ok(Term::quot(
             subst_term(a, name, with)?,
             subst_term(r, name, with)?,
+        )),
+        Node::Sound(a, r, x, y, p) => Ok(Term::sound(
+            subst_term(a, name, with)?,
+            subst_term(r, name, with)?,
+            subst_term(x, name, with)?,
+            subst_term(y, name, with)?,
+            subst_term(p, name, with)?,
         )),
         Node::Mk(a, r, x) => Ok(Term::mk(
             subst_term(a, name, with)?,
@@ -1095,6 +1152,13 @@ fn occurs(t: &Term, name: &str) -> bool {
         }
         Node::Quot(a, r) => occurs(a, name) || occurs(r, name),
         Node::Mk(a, r, x) => occurs(a, name) || occurs(r, name) || occurs(x, name),
+        Node::Sound(a, r, x, y, p) => {
+            occurs(a, name)
+                || occurs(r, name)
+                || occurs(x, name)
+                || occurs(y, name)
+                || occurs(p, name)
+        }
         Node::Lift(a, r, b, f, respect, q) => {
             occurs(a, name)
                 || occurs(r, name)
@@ -1217,7 +1281,12 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
             | Node::All(..)
             | Node::Ctor(..)
             | Node::Quot(..)
-            | Node::Mk(..) => return Ok(current.clone()),
+            | Node::Mk(..)
+            // `sound` is a proof and not a class: it never reduces, and that is the
+            // constraint that keeps the quotient sound. If it reduced, `lift` would
+            // be defined on a proof whose two sides are different classes and the
+            // respect argument would be decoration.
+            | Node::Sound(..) => return Ok(current.clone()),
             Node::Lift(a, r, b, f, respect, q) => {
                 let q = normalize_in(q, fuel)?;
                 // The computation rule of the quotient: a function out of it, at a
@@ -1425,6 +1494,13 @@ fn alpha(a: &Term, b: &Term, sa: &mut Vec<String>, sb: &mut Vec<String>) -> bool
                 && alpha(sa1, sb1, sa, sb)
         }
         (Node::Quot(a, r), Node::Quot(c, s)) => alpha(a, c, sa, sb) && alpha(r, s, sa, sb),
+        (Node::Sound(a, r, x, y, p), Node::Sound(c, s, u, v, q)) => {
+            alpha(a, c, sa, sb)
+                && alpha(r, s, sa, sb)
+                && alpha(x, u, sa, sb)
+                && alpha(y, v, sa, sb)
+                && alpha(p, q, sa, sb)
+        }
         (Node::Mk(a, r, x), Node::Mk(c, s, y)) => {
             alpha(a, c, sa, sb) && alpha(r, s, sa, sb) && alpha(x, y, sa, sb)
         }
@@ -1504,6 +1580,7 @@ pub fn show(t: &Term) -> String {
         }
         Node::Quot(a, r) => format!("Quot({}, {})", show(a), show(r)),
         Node::Mk(_, _, x) => format!("mk({})", show(x)),
+        Node::Sound(_, _, x, y, _) => format!("sound({}, {})", show(x), show(y)),
         Node::Lift(_, _, _, f, _, q) => format!("lift({}, {})", show(f), show(q)),
         Node::Id(a, x, y) => format!("Id({}, {}, {})", show(a), show(x), show(y)),
         Node::Refl(t) => format!("refl({})", show(t)),
@@ -1573,6 +1650,212 @@ mod tests {
 
 
 
+
+
+    /// `Quot Nat (λ a b. a = a)`: every two naturals are related, so two different
+    /// representatives are two classes that the quotient says are one.
+    fn trivial_quotient() -> (Term, Term) {
+        let nat = Term::nat();
+        let r = Term::lam(
+            "a",
+            nat.clone(),
+            Term::lam(
+                "b",
+                nat.clone(),
+                Term::id(nat.clone(), Term::var("a"), Term::var("a")),
+            ),
+        );
+        (nat, r)
+    }
+
+    #[test]
+    fn sound_gives_an_identity_between_classes_and_never_reduces() {
+        let ctx = Ctx::new();
+        let (nat, r) = trivial_quotient();
+        let proof = Term::refl(Term::lit(0));
+        let sound = Term::sound(
+            nat.clone(),
+            r.clone(),
+            Term::lit(0),
+            Term::lit(1),
+            proof.clone(),
+        );
+        assert_eq!(
+            infer(&ctx, &sound).expect("sound has a type"),
+            Term::id(
+                Term::quot(nat.clone(), r.clone()),
+                Term::mk(nat.clone(), r.clone(), Term::lit(0)),
+                Term::mk(nat.clone(), r.clone(), Term::lit(1)),
+            ),
+            "two related values have equal classes"
+        );
+        // It never reduces: the two classes stay two classes.
+        assert!(
+            !def_eq(
+                &Term::mk(nat.clone(), r.clone(), Term::lit(0)),
+                &Term::mk(nat.clone(), r.clone(), Term::lit(1))
+            )
+            .expect("the comparison runs"),
+            "two classes are not the same class, and `sound` does not make them one term"
+        );
+        assert!(
+            !def_eq(&sound, &proof).expect("the comparison runs"),
+            "`sound` is not the proof it was built from"
+        );
+    }
+
+    #[test]
+    fn adversarial_a_class_equality_needs_the_relation_and_nothing_else() {
+        // The attack: claim `mk 0 = mk 1` with a proof that does not prove `R 0 1`.
+        // `R a b` is `a = a`, so `refl 1` proves `R 1 1` and not `R 0 1`.
+        let ctx = Ctx::new();
+        let (nat, r) = trivial_quotient();
+        assert!(
+            infer(
+                &ctx,
+                &Term::sound(
+                    nat.clone(),
+                    r.clone(),
+                    Term::lit(0),
+                    Term::lit(1),
+                    Term::refl(Term::lit(1)),
+                )
+            )
+            .is_err(),
+            "a proof of the wrong relation does not make two classes equal"
+        );
+        // And the relation itself is checked: `R` that is not `A -> A -> Type` is
+        // refused where the quotient is formed.
+        assert!(
+            infer(&ctx, &Term::quot(nat.clone(), Term::lit(0))).is_err(),
+            "a relation that is not a relation is refused"
+        );
+    }
+
+    #[test]
+    fn adversarial_a_lift_on_a_soundness_proof_is_stuck() {
+        // The constraint the quotient rests on: the computation rule of `lift` fires
+        // on `mk` and never on `sound`. If it fired on `sound`, `lift` would be
+        // defined on a proof whose two sides are different classes and the respect
+        // argument would be decoration.
+        let _ctx = Ctx::new();
+        let (nat, r) = trivial_quotient();
+        let succ = Term::lam("k", nat.clone(), Term::succ(Term::var("k")));
+        let respect = Term::lam(
+            "x",
+            nat.clone(),
+            Term::lam(
+                "y",
+                nat.clone(),
+                Term::lam(
+                    "p",
+                    Term::id(nat.clone(), Term::var("x"), Term::var("x")),
+                    Term::ap(
+                        &succ,
+                        &nat,
+                        &nat,
+                        &Term::var("x"),
+                        &Term::var("y"),
+                        &Term::refl(Term::var("x")),
+                    ),
+                ),
+            ),
+        );
+        let at_class = Term::lift(
+            nat.clone(),
+            r.clone(),
+            nat.clone(),
+            succ.clone(),
+            respect.clone(),
+            Term::mk(nat.clone(), r.clone(), Term::lit(0)),
+        );
+        assert!(
+            def_eq(&at_class, &Term::succ(Term::lit(0))).expect("the reduction runs"),
+            "at a class it computes"
+        );
+        let at_sound = Term::lift(
+            nat.clone(),
+            r.clone(),
+            nat.clone(),
+            succ.clone(),
+            respect,
+            Term::sound(
+                nat.clone(),
+                r.clone(),
+                Term::lit(0),
+                Term::lit(1),
+                Term::refl(Term::lit(0)),
+            ),
+        );
+        assert!(
+            !def_eq(&at_sound, &Term::succ(Term::lit(0))).expect("the comparison runs")
+                && !def_eq(&at_sound, &Term::succ(Term::lit(1))).expect("the comparison runs"),
+            "a lift on a soundness proof reduces to neither side"
+        );
+    }
+
+    #[test]
+    fn two_representatives_of_one_class_lift_to_related_results() {
+        // The respect argument is what carries the result across, and not the
+        // computation rule: `lift` at `mk 0` is `f 0` and at `mk 1` is `f 1`, and the
+        // only thing that says those are equal is `respect` applied to the relation.
+        let ctx = Ctx::new();
+        let (nat, r) = trivial_quotient();
+        let succ = Term::lam("k", nat.clone(), Term::succ(Term::var("k")));
+        let respect = Term::lam(
+            "x",
+            nat.clone(),
+            Term::lam(
+                "y",
+                nat.clone(),
+                Term::lam(
+                    "p",
+                    Term::id(nat.clone(), Term::var("x"), Term::var("x")),
+                    Term::ap(
+                        &succ,
+                        &nat,
+                        &nat,
+                        &Term::var("x"),
+                        &Term::var("y"),
+                        &Term::refl(Term::var("x")),
+                    ),
+                ),
+            ),
+        );
+        let at = |n: u128| {
+            Term::lift(
+                nat.clone(),
+                r.clone(),
+                nat.clone(),
+                succ.clone(),
+                respect.clone(),
+                Term::mk(nat.clone(), r.clone(), Term::lit(n)),
+            )
+        };
+        assert!(
+            def_eq(&at(0), &Term::succ(Term::lit(0))).expect("the reduction runs"),
+            "the first representative"
+        );
+        assert!(
+            def_eq(&at(1), &Term::succ(Term::lit(1))).expect("the reduction runs"),
+            "and the second"
+        );
+        // The bridge between them is `respect` at the relation, which is a proof and
+        // not a reduction.
+        let bridged = Term::app(
+            Term::app(Term::app(respect, Term::lit(0)), Term::lit(1)),
+            Term::refl(Term::lit(0)),
+        );
+        assert_eq!(
+            infer(&ctx, &bridged).expect("the respect argument types"),
+            Term::id(
+                nat.clone(),
+                Term::succ(Term::lit(0)),
+                Term::succ(Term::lit(1))
+            ),
+            "and it is the identity between the two results"
+        );
+    }
 
     #[test]
     fn a_lift_out_of_a_quotient_computes_at_a_class() {
