@@ -994,16 +994,25 @@ fn burhan_builds(root: &Path) -> Result<(), String> {
 /// Every theorem the crate builds, with the statement the kernel gives it. The
 /// matrix reads a proved cell's statement from here and not from its own data,
 /// so a cell cannot say something the code does not prove.
-fn kernel_statements(root: &Path) -> Result<BTreeMap<String, String>, String> {
-    let out = std::process::Command::new("cargo")
-        .args(["run", "-q", "-p", "burhan", "--bin", "burhan-statements"])
-        .current_dir(root)
-        .output()
-        .map_err(|e| format!("could not run cargo: {e}"))?;
-    if !out.status.success() {
-        return Err("burhan-statements did not run".to_string());
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
+fn kernel_statements(
+    root: &Path,
+    from: Option<&Path>,
+) -> Result<BTreeMap<String, String>, String> {
+    let text = match from {
+        Some(path) => std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read the census {}: {e}", path.display()))?,
+        None => {
+            let out = std::process::Command::new("cargo")
+                .args(["run", "-q", "-p", "burhan", "--bin", "burhan-statements"])
+                .current_dir(root)
+                .output()
+                .map_err(|e| format!("could not run cargo: {e}"))?;
+            if !out.status.success() {
+                return Err("burhan-statements did not run".to_string());
+            }
+            String::from_utf8_lossy(&out.stdout).to_string()
+        }
+    };
     let mut map = BTreeMap::new();
     for line in text.lines() {
         if let Some((name, statement)) = line.split_once('\t') {
@@ -1803,12 +1812,23 @@ pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut print_digests_wanted = false;
     let mut all = false;
+    let mut census_from: Option<PathBuf> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--check" => {}
             "--write" => write = true,
             "--print-digests" => print_digests_wanted = true,
+            "--census" => {
+                i += 1;
+                match args.get(i) {
+                    Some(p) => census_from = Some(PathBuf::from(p)),
+                    None => {
+                        eprintln!("matrix: --census needs a file");
+                        return 2;
+                    }
+                }
+            }
             "--all" => all = true,
             "--root" => {
                 i += 1;
@@ -1823,7 +1843,7 @@ pub fn run(args: &[String]) -> i32 {
             other => {
                 eprintln!("matrix: unknown argument `{other}`");
                 eprintln!(
-                    "usage: cargo xtask matrix [--check | --write | --print-digests [--all]] [--root DIR]"
+                    "usage: cargo xtask matrix [--check | --write | --print-digests [--all]] [--census PATH] [--root DIR]"
                 );
                 return 2;
             }
@@ -1883,7 +1903,7 @@ pub fn run(args: &[String]) -> i32 {
             eprintln!("matrix: the crate does not build, so no cell in it is proved: {e}");
             return 1;
         }
-        let statements = match kernel_statements(&root) {
+        let statements = match kernel_statements(&root, census_from.as_deref()) {
             Ok(m) => m,
             Err(e) => {
                 eprintln!("matrix: {e}");
@@ -2007,7 +2027,7 @@ pub fn run(args: &[String]) -> i32 {
     // just now, and the file is written where a build output belongs. A statement
     // with no name, with no text, or with a tab in it is a line the file cannot
     // hold, and the page prints every one of them.
-    let statements = match kernel_statements(&root) {
+    let statements = match kernel_statements(&root, census_from.as_deref()) {
         Ok(m) => m,
         Err(e) => {
             failures.push(e);

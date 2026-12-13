@@ -40,12 +40,13 @@ const SRC: &str = "crates/burhan/src";
 const RETIRED: &str = "gates/catalogue-retired.tsv";
 /// The theorems the census prints that no `derived()` list registers.
 const OUTSIDE: &str = "gates/catalogue-outside.tsv";
-const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DIR]";
+const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DIR] [--rows PATH] [--dump-rows PATH] [--census PATH] [--dump-census PATH]";
 
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut check = false;
     let mut rows_from: Option<PathBuf> = None;
+    let mut census_from: Option<PathBuf> = None;
     let mut root = match crate::repo_root() {
         Some(r) => r,
         None => {
@@ -90,6 +91,29 @@ pub fn run(args: &[String]) -> i32 {
                 };
                 rows_from = Some(PathBuf::from(path));
             }
+            "--census" => {
+                i += 1;
+                let Some(path) = args.get(i) else {
+                    eprintln!("{USAGE}");
+                    return 2;
+                };
+                census_from = Some(PathBuf::from(path));
+            }
+            "--dump-census" => {
+                i += 1;
+                let Some(path) = args.get(i) else {
+                    eprintln!("{USAGE}");
+                    return 2;
+                };
+                let root = root.clone();
+                return match dump_census(&root, path) {
+                    Ok(()) => 0,
+                    Err(e) => {
+                        eprintln!("catalogue: {e}");
+                        1
+                    }
+                };
+            }
             "--module" => {
                 i += 1;
                 let Some(name) = args.get(i) else {
@@ -115,7 +139,7 @@ pub fn run(args: &[String]) -> i32 {
         return 2;
     }
 
-    let built = match build_with(&root, rows_from.as_deref()) {
+    let built = match build_with(&root, rows_from.as_deref(), census_from.as_deref()) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("catalogue: {e}");
@@ -337,7 +361,11 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
     Ok(out)
 }
 
-fn build_with(root: &Path, rows_from: Option<&Path>) -> Result<Built, String> {
+fn build_with(
+    root: &Path,
+    rows_from: Option<&Path>,
+    census_from: Option<&Path>,
+) -> Result<Built, String> {
     let entries = match rows_from {
         Some(path) => rows_from_file(path)?,
         None => collect_entries()?,
@@ -511,7 +539,7 @@ fn build_with(root: &Path, rows_from: Option<&Path>) -> Result<Built, String> {
             Vec::new()
         }
     };
-    match census(root) {
+    match census(root, census_from) {
         Ok(printed) => {
             for e in &entries {
                 if !printed.contains(e.name) {
@@ -1029,19 +1057,39 @@ fn table(root: &Path, path: &str) -> Result<Vec<(String, String, String)>, Strin
     Ok(out)
 }
 
-/// The names `burhan-statements` prints, read from the binary the claims matrix
-/// reads its statements from: the census is the thing a stage gate reads, so the
-/// check compares against the binary and not against a copy of what it should say.
-fn census(root: &Path) -> Result<BTreeSet<String>, String> {
+/// What `burhan-statements` prints, as text: `name<TAB>statement` a line.
+fn statements(root: &Path) -> Result<String, String> {
     let out = std::process::Command::new("cargo")
         .args(["run", "-q", "-p", "burhan", "--bin", "burhan-statements"])
         .current_dir(root)
         .output()
         .map_err(|e| format!("could not run cargo for burhan-statements: {e}"))?;
     if !out.status.success() {
-        return Err("`cargo run -p burhan --bin burhan-statements` failed, so the census could not be read".to_string());
+        return Err(
+            "`cargo run -p burhan --bin burhan-statements` failed, so the census could not be read"
+                .to_string(),
+        );
     }
-    let text = String::from_utf8_lossy(&out.stdout);
+    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+/// The census written to a file, so a run too long for one window can be split
+/// into the part that builds every proof to read its statement and the part that
+/// reads the source. `--census PATH` reads what this writes.
+fn dump_census(root: &Path, path: &str) -> Result<(), String> {
+    let text = statements(root)?;
+    std::fs::write(path, text).map_err(|e| format!("cannot write {path}: {e}"))
+}
+
+/// The names `burhan-statements` prints, read from the binary the claims matrix
+/// reads its statements from: the census is the thing a stage gate reads, so the
+/// check compares against the binary and not against a copy of what it should say.
+fn census(root: &Path, from: Option<&Path>) -> Result<BTreeSet<String>, String> {
+    let text = match from {
+        Some(path) => std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read the census {}: {e}", path.display()))?,
+        None => statements(root)?,
+    };
     let mut set = BTreeSet::new();
     for line in text.lines() {
         if let Some((name, _)) = line.split_once('\t') {
