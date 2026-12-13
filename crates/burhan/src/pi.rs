@@ -544,7 +544,19 @@ fn ty_to_term(ty: &crate::data::Ty, sig: &crate::data::Signature) -> Result<Term
     match ty {
         crate::data::Ty::Nat => Ok(Term::nat()),
         crate::data::Ty::SelfType => Ok(Term::declared(&sig.name)),
-        crate::data::Ty::Named(name, _) => Ok(Term::declared(name)),
+        crate::data::Ty::Named(name, args) => {
+            // The layer names a declared type and has no way to carry its
+            // parameters, so a type applied to arguments is refused rather than read
+            // as the bare name: `List Nat` and `List Bool` would be one type, and the
+            // day a real parameterised type arrives (`Quot R`) that is a direct road
+            // to `False`.
+            if !args.is_empty() {
+                return Err(Error::Shape(
+                    "pi: a declared type applied to arguments is not bridged yet, and this refuses rather than dropping them",
+                ));
+            }
+            Ok(Term::declared(name))
+        }
         crate::data::Ty::Arrow(a, b) => Ok(Term::pi(
             "_",
             ty_to_term(a, sig)?,
@@ -1010,6 +1022,44 @@ mod tests {
         })
         .expect("the tree declares");
         env
+    }
+
+    #[test]
+    fn a_declared_type_applied_to_arguments_is_refused_not_flattened() {
+        // `Box Nat` and `Box Bool` are two types. The layer names a declared type and
+        // cannot carry its parameters, so a type applied to arguments is refused
+        // instead of being read as the bare name.
+        use crate::data::{Ctor, Env, Signature, Ty};
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "Box".to_string(),
+            params: vec!["A".to_string()],
+            ctors: vec![Ctor {
+                name: "box".to_string(),
+                args: vec![Ty::Param("A".to_string())],
+            }],
+        })
+        .expect("the box declares");
+        env.declare(Signature {
+            name: "Pair".to_string(),
+            params: Vec::new(),
+            ctors: vec![Ctor {
+                name: "pair".to_string(),
+                args: vec![Ty::Named("Box".to_string(), vec![Ty::Nat])],
+            }],
+        })
+        .expect("the pair declares");
+        let ctx = Ctx::with_env(env);
+        let refused = infer(&ctx, &Term::ctor("pair", vec![Term::lit(0)]))
+            .expect_err("a type applied to arguments is refused");
+        assert!(
+            format!("{refused:?}").contains("applied to arguments"),
+            "the refusal says which shape it refused: {refused:?}"
+        );
+        assert!(
+            infer(&ctx, &Term::ctor("pair", vec![])).is_err(),
+            "the arity is still checked first"
+        );
     }
 
     #[test]
