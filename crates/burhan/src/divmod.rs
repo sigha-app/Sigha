@@ -1125,7 +1125,7 @@ cell! {
     row: "divmod",
     column: "total",
     state: "proved",
-    evidence: [theorem("divmod_total", "divmod.rs", 680, "6f29cd57bb0edd47"), test("crates/burhan/tests/proofs.rs::division_is_total")],
+    evidence: [theorem("divmod_total", "divmod.rs", 839, "6f29cd57bb0edd47"), test("crates/burhan/tests/proofs.rs::division_is_total")],
     risk: "-",
     shape: "-",
     note: "-",
