@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 45 `mod`, 915 `use`, 956 path expressions written in the code. Glob imports in this tree: **127**, in **85** of the 600 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 46 `mod`, 907 `use`, 949 path expressions written in the code. Glob imports in this tree: **124**, in **83** of the 597 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-70 modules.
+67 modules.
 
 ```mermaid
 graph LR
@@ -266,8 +266,6 @@ graph LR
   crate__elaborate__tests(["elaborate::tests"])
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
-  crate__finite_sum(["finite_sum"])
-  crate__finite_sum__tests(["finite_sum::tests"])
   crate__fraction(["fraction"])
   crate__fraction__tests(["fraction::tests"])
   crate__grassmann(["grassmann"])
@@ -300,7 +298,6 @@ graph LR
   crate__tiff(["tiff"])
   crate__total(["total"])
   crate__trig(["trig"])
-  crate__trig__tests(["trig::tests"])
   crate__z(["z"])
   crate__z__tests(["z::tests"])
   crate__zorder(["zorder"])
@@ -1083,8 +1080,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1578 |
-| INFERRED | 338 |
+| EXTRACTED | 1566 |
+| INFERRED | 336 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1112,7 +1109,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::counterexample` | `sigha-base::crate::pixels` | INFERRED |
 | `burhan::crate::data` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::defs` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::eisenstein_nt` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::elaborate` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::grassmann` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kernel` | `sigha-base::crate` | INFERRED |
@@ -1121,7 +1117,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::machine` | `sigha-base::crate::pixels` | INFERRED |
 | `burhan::crate::pi` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::prove` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::trig` | `sigha-base::crate` | INFERRED |
 | `harness::crate` | `lawha::crate::term_probe` | INFERRED |
 | `harness::crate` | `lawha::crate::text` | INFERRED |
 | `harness::crate` | `sigha-base64::crate` | INFERRED |
@@ -1293,6 +1288,8 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-fuzz::crate` | `sigha-hash::crate::sha2` | INFERRED |
 | `sigha-fuzz::crate::target` | `sigha-compress::crate::deflate` | INFERRED |
 | `sigha-fuzz::crate::target` | `sigha-compress::crate::deflate::inflate` | INFERRED |
+| `sigha-ipc::crate::dispatch` | `sigha-json::crate` | INFERRED |
+| `sigha-ipc::crate::framing` | `sigha-base::crate` | INFERRED |
 
 ## Modules with a glob import
 
@@ -1300,7 +1297,7 @@ A glob brings names into a module with no edge written, so a count that passes t
 
 | module | glob imports |
 | --- | --- |
-| `crate` | 32 |
+| `crate` | 31 |
 | `crate::divmod` | 4 |
 | `crate::order` | 3 |
 | `crate::c3` | 2 |
