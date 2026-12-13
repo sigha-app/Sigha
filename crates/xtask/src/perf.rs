@@ -432,14 +432,23 @@ fn calibrate() -> f64 {
     (3.0 * 2.0 * N as f64) / secs / (1024.0 * 1024.0)
 }
 
+/// Eight characters cut from the full sha: `--short` is the shortest prefix
+/// unique in *this* clone, so a shallow checkout stamps a different string than
+/// a full one. tools/commit-short.sh is the same rule for the shell side.
 fn git_short(root: &Path) -> String {
     Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
+        .args(["rev-parse", "HEAD"])
         .current_dir(root)
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .chars()
+                .take(8)
+                .collect::<String>()
+        })
         .unwrap_or_else(|| "unknown".to_string())
 }
 

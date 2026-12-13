@@ -54,7 +54,7 @@ for gate in "${gates[@]}"; do
 done
 
 if [ ${#failed[@]} -gt 0 ]; then
-  echo "pre-push: refused - ${failed[*]} did not pass on $(git rev-parse HEAD | cut -c1-8)" >&2
+  echo "pre-push: refused - ${failed[*]} did not pass on $(tools/commit-short.sh)" >&2
   exit 1
 fi
 

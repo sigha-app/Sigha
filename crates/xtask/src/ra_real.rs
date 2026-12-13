@@ -46,11 +46,11 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
     let head = Command::new("git")
-        .args(["-C", &root.to_string_lossy(), "rev-parse", "--short", "HEAD"])
+        .args(["-C", &root.to_string_lossy(), "rev-parse", "HEAD"])
         .output()
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
+        .map(|s| s.trim().chars().take(8).collect::<String>())
         .unwrap_or_default();
 
     let (rows, summary) = parse(&root.to_string_lossy(), &capture);
