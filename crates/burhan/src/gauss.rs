@@ -23,6 +23,14 @@
 //! products of sums, so the expansion writes them in multiplication order and the
 //! sort is what costs; the comparison is not the wall any more, the reordering is.
 //!
+//! The reduction theorem this module is for needs `a > 0`. Discriminant `-3`
+//! alone does not put a form in the class of `[1, 1, 1]`: `[-1, -1, -1]` has
+//! `b^2 - 4 a c = -3` and represents `-(x^2 + x y + y^2)`, which is negative at
+//! every pair but `(0, 0)`, so it never represents 1 and is not equivalent to
+//! `[1, 1, 1]`. The descent starts from `a > 0` anyway - `3 = 4 a c - b^2 >= 3 a^2`
+//! comes from `|b| <= a <= c` - and `[-1, -1, -1]` is the witness that the
+//! hypothesis cannot be dropped.
+//!
 //! Not here either: the discriminant `b^2 - 4 a c`, the rotation
 //! `[a, b, c] |-> [c, -b, a]`, the centring choice of `q`, and the descent loop.
 //!
@@ -256,5 +264,33 @@ mod tests {
         let shifted = z_add(&x, &z_mul(&of_nat(1), &y));
         // the old form at the shifted point is the sheared form at the old one
         assert_eq!(evaluate(&f, &shifted, &y), evaluate(&sheared, &x, &y));
+    }
+
+    /// The same discriminant is not the same class. `[-1, -1, -1]` has
+    /// `b^2 - 4 a c = 1 - 4 = -3`, the discriminant of `[1, 1, 1]`, and it
+    /// represents `-(x^2 + x y + y^2)`: negative at every pair but `(0, 0)`, so
+    /// it never represents 1 and cannot be equivalent to a form that does. The
+    /// reduction theorem therefore carries `a > 0`, and this is the witness
+    /// that the hypothesis cannot be dropped.
+    #[test]
+    fn the_negative_form_has_the_same_discriminant_and_never_reaches_one() {
+        let minus_one = || (Expr::lit(0), Expr::lit(1));
+        let neg = Form { a: minus_one(), b: minus_one(), c: minus_one() };
+        let pos = Form { a: of_nat(1), b: of_nat(1), c: of_nat(1) };
+        // b^2 - 4ac, for both forms
+        let disc = |f: &Form| {
+            z_add(&z_mul(&f.b, &f.b), &z_neg(&z_mul(&z_mul(&of_nat(4), &f.a), &f.c)))
+        };
+        // a pair is `first - second`, so `(1, 4)` is `1 - 4 = -3`
+        assert_eq!(disc(&neg), (Expr::lit(1), Expr::lit(4)));
+        assert_eq!(disc(&pos), (Expr::lit(1), Expr::lit(4)));
+        // the negative form at every non-zero pair the test tries is negative
+        for (x, y) in [(1u128, 0u128), (0, 1), (1, 1), (2, 1), (1, 3)] {
+            let value = evaluate(&neg, &of_nat(x), &of_nat(y));
+            assert_eq!(value.0, Expr::lit(0), "[{x}, {y}] should be negative");
+            assert_ne!(value.1, Expr::lit(0), "[{x}, {y}] should not be zero");
+        }
+        // and the form it is supposed to reach does represent 1
+        assert_eq!(evaluate(&pos, &of_nat(1), &of_nat(0)), (Expr::lit(1), Expr::lit(0)));
     }
 }
