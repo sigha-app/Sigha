@@ -26,7 +26,7 @@
 use crate::kernel::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
     exists_intro, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl,
-    sym, zero_add_ax, Error, Expr, Prop, Thm,
+    sym, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
 };
 use crate::{peano, prove, total};
 
@@ -87,6 +87,39 @@ pub fn norm_nat_shape() -> Result<Thm, Error> {
     let eq = prove::sum_equal(&left, &right)?;
     let t = all_intro("k", &eq)?;
     all_intro("b", &t)
+}
+
+/// `ZEq(norm_first, norm_second, X1, X2)`: the norm, written as the pair `z.rs`
+/// gives it, is the integer `(u − v)² + u*v`.
+///
+/// `u` is `a1 - a2` and `v` is `b1 - b2`, so `u - v` is the pair
+/// `(a1 + b2, a2 + b1)` and the product is `(a1*b1 + a2*b2, a1*b2 + a2*b1)`. The
+/// form `u² − u*v + v²` has a subtraction in it; this is the same integer with
+/// none, and it is what the sign split reads: the square is never negative, so
+/// the whole thing is when the product is.
+///
+/// The two sides of `z_intro`'s equation are the same ten products in a different
+/// order, so the normal form closes it with no hypothesis and no case.
+pub fn eisenstein_norm_difference_free(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+) -> Result<Thm, Error> {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (norm_first, norm_second) = crate::z::norm_coordinates(a1, a2, b1, b2);
+    let (d1, d2) = (a1.clone() + b2.clone(), a2.clone() + b1.clone());
+    let square_first = p(&d1, &d1) + p(&d2, &d2);
+    let square_second = p(&d1, &d2) + p(&d2, &d1);
+    let product_first = p(a1, b1) + p(a2, b2);
+    let product_second = p(a1, b2) + p(a2, b1);
+    let first = square_first + product_first;
+    let second = square_second + product_second;
+    let eq = prove::sum_equal(
+        &(norm_first.clone() + second.clone()),
+        &(first.clone() + norm_second.clone()),
+    )?;
+    z_intro(&norm_first, &norm_second, &first, &second, &eq)
 }
 
 /// `forall a b. exists k n. NormNat(a, b, k, n)`: every pair of naturals has a
@@ -413,5 +446,19 @@ mod tests {
         assert!(t.hyps().is_empty(), "uniqueness carries no hypothesis");
         println!("norm_nat_unique {}", crate::peano::show(t.concl()));
         println!("norm_nat_unique kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn the_norm_is_the_square_of_the_difference_plus_the_product() {
+        let (a1, a2, b1, b2) = (
+            Expr::var("a1"),
+            Expr::var("a2"),
+            Expr::var("b1"),
+            Expr::var("b2"),
+        );
+        let t = eisenstein_norm_difference_free(&a1, &a2, &b1, &b2).expect("the identity builds");
+        assert!(t.hyps().is_empty(), "the identity carries no hypothesis");
+        println!("eisenstein_norm_difference_free {}", crate::peano::show(t.concl()));
+        println!("eisenstein_norm_difference_free kernel_steps={}", t.steps());
     }
 }

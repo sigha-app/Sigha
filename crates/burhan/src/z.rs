@@ -645,7 +645,7 @@ fn conjugate_coordinates(
 /// `a*b` the pair `(a1*b1 + a2*b2, a1*b2 + a2*b1)`; the sum of the first two minus
 /// the third is the pair below, and the subtraction is the third pair's sides
 /// swapped and added.
-fn norm_coordinates(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> (Expr, Expr) {
+pub(crate) fn norm_coordinates(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> (Expr, Expr) {
     let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
     let (a1a1, a2a2) = (p(a1, a1), p(a2, a2));
     let (b1b1, b2b2) = (p(b1, b1), p(b2, b2));
