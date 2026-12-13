@@ -176,8 +176,6 @@ dimension_is_two_to_the_n	pending	grassmann.rs
 # pending: the e_12 coordinate of a product of two vectors is the two-by-two minor: it is the sign of the algebra, and no wedge row exists
 # pending: the function that measures one coordinate of the associativity identity; it is a measurement and not a claim
 # pending: one coordinate of the distributivity law; it is the size of a single link in a per-coordinate construction and not a claim of its own
-prove_sum_partition	structural	finite_sum.rs
-split_sum	instance	finite_sum.rs
 # pending: the law of cosines at 120 degrees is an identity in two naturals; the matrix's rows are one operation's properties and this is a cross-operation law
 # pending: the square of a difference is the two squared lengths less the two mixed terms: the law of cosines before an angle is chosen, and the matrix's rows are one operation's properties
 # pending: the same law at the argument of 1+w, where the mixed term is -ab; a cross-operation law
