@@ -50,6 +50,7 @@ pub mod zorder;
 pub mod source;
 pub mod environment;
 pub mod fraction;
+mod finite_sum;
 pub mod grassmann;
 
 pub use kernel::{Error, Expr, Prop, Thm};

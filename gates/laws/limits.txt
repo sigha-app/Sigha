@@ -660,3 +660,6 @@ crates/sigha-xorsat/src/cdcl.rs|cmp|if self.act[v as usize] > 1e100 {	format: th
 crates/sigha-xorsat/src/cdcl.rs|cmp|if self.wgarbage > self.watchers.len() / 2 && self.watchers.len() > 4096 { self.wcompact(); }	format: a watcher-arena compaction threshold chosen for memory cost - 4096 is where a compaction pays for itself - and not a limit on what the solver accepts
 crates/burhan/src/ring.rs|cmp|if estimate.monomials > limit || estimate.steps > PROOF_BUDGET {
 crates/burhan/src/ring.rs|cmp|if levels > MAX_DEPTH {
+crates/burhan/src/ring.rs|cmp|if depth(left).max(depth(right)) > MAX_DEPTH {
+crates/burhan/src/ring.rs|cmp|if estimate(left, right).monomials > MONOMIAL_LIMIT {
+crates/burhan/src/ring.rs|cmp|if proof.steps() > PROOF_BUDGET {

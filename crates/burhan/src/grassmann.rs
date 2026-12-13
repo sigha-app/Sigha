@@ -407,7 +407,7 @@ pub fn assoc_coordinate(n: u32, u: usize) -> Result<Thm, Error> {
     let right = mul(n, &x, &mul(n, &y, &z));
     let (l1, l2) = left.coords[u].clone();
     let (r1, r2) = right.coords[u].clone();
-    let eq = prove::sum_equal(&(l1.clone() + r2.clone()), &(r1.clone() + l2.clone()))?;
+    let eq = crate::ring::same_sum_by_partitions(&(l1.clone() + r2.clone()), &(r1.clone() + l2.clone()))?;
     let theorem = z_intro(&l1, &l2, &r1, &r2, &eq)?;
     close(theorem, &variable_names(n, &["x", "y", "z"]))
 }
@@ -620,15 +620,14 @@ mod tests {
         report("top_blade_squares_to_zero", &t);
     }
 
-    /// The top coordinate of associativity. Ignored because it does not fit the
-    /// machine this was measured on: the OS kills it at 1,993 MB. On a machine
-    /// with 16 GB it is the number that decides whether the expansion route is
-    /// the one to take.
+    /// The 72-monomial top coordinate was previously disabled after the direct
+    /// normalizer exhausted 1,993 MiB. Test it with the checked list partition.
     #[test]
-    #[ignore = "the top coordinate of associativity needs more than 1,993 MB"]
     fn m_assoc_top() {
         let start = std::time::Instant::now();
         let t = assoc_coordinate(2, 3).expect("the top coordinate");
+        assert!(t.hyps().is_empty());
+        assert!(t.steps() < crate::ring::PROOF_BUDGET);
         report("assoc_coordinate3", &t);
         println!("seconds={}", start.elapsed().as_secs_f64());
     }

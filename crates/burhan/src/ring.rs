@@ -284,6 +284,105 @@ pub fn normal_form_within(term: &Expr, limit: usize) -> Result<Expr, Refusal> {
     nest(&terms).ok_or(Refusal::Broken("an empty normal form"))
 }
 
+pub use partition_proof::same_sum_by_partitions;
+
+mod partition_proof {
+    use super::*;
+    /// Prove the same polynomial equation through checked term-list partitions.
+    /// Unlike `ring_nf`, this route does not sort the whole expansion by adjacent
+    /// exchanges. It is opt-in: the recorded proof-artifact route remains unchanged.
+    pub fn same_sum_by_partitions(left: &Expr, right: &Expr) -> Result<Thm, Error> {
+        use crate::kernel::{refl, sym, trans};
+        if depth(left).max(depth(right)) > MAX_DEPTH {
+            return Err(Error::Shape("ring: partition input exceeds depth limit"));
+        }
+        if estimate(left, right).monomials > MONOMIAL_LIMIT {
+            return Err(Error::Shape("ring: partition input exceeds monomial limit"));
+        }
+        let (l, lp) = expand(left, MONOMIAL_LIMIT)?;
+        let (r, rp) = expand(right, MONOMIAL_LIMIT)?;
+        let lk: Vec<_> = l.iter().map(|m| canonical_key(m)).collect();
+        let rk: Vec<_> = r.iter().map(|m| canonical_key(m)).collect();
+        let order = permutation_of(&rk, &lk).ok_or(Error::Mismatch(
+            "ring: the partitions have different monomials",
+        ))?;
+        let mut rank = vec![0; order.len()];
+        for (target, source) in order.into_iter().enumerate() {
+            rank[source] = target;
+        }
+        let lt = mono_terms(&l)?;
+        let rt = mono_terms(&r)?;
+        let lz = add_terminal_zero(&lt)?;
+        let rz = add_terminal_zero(&rt)?;
+        let partition = crate::finite_sum::Partition::checked()?;
+        let le = rank.into_iter().zip(lt).collect::<Vec<_>>();
+        let re = rt.into_iter().enumerate().collect::<Vec<_>>();
+        let middle = if le == re {
+            let Prop::Eq(_, sum) = lz.concl() else {
+                return Err(Error::Shape(
+                    "ring: zero insertion does not conclude an equation",
+                ));
+            };
+            refl(sum)?
+        } else {
+            partitioned_sum_at(&partition, &le, &re, 0..re.len())?
+        };
+        let proof = trans(&trans(&lp, &lz)?, &middle)?;
+        let proof = trans(&proof, &sym(&trans(&rp, &rz)?)?)?;
+        if proof.steps() > PROOF_BUDGET {
+            return Err(Error::Shape(
+                "ring: checked partition proof exceeded the proof budget",
+            ));
+        }
+        Ok(proof)
+    }
+
+    /// `a + (... + b) = a + (... + (b + 0))`, with no reordering.
+    pub fn add_terminal_zero(terms: &[Expr]) -> Result<Thm, Error> {
+        use crate::kernel::{add_congr, refl, sym};
+        match terms {
+            [] => Err(Error::Shape("ring: a partition input cannot be empty")),
+            [last] => sym(&peano::add_zero_at(last)?),
+            [head, tail @ ..] => add_congr(&refl(head)?, &add_terminal_zero(tail)?),
+        }
+    }
+
+    pub fn partitioned_sum_at(
+        partition: &crate::finite_sum::Partition,
+        left: &[(usize, Expr)],
+        right: &[(usize, Expr)],
+        ranks: std::ops::Range<usize>,
+    ) -> Result<Thm, Error> {
+        use crate::kernel::{add_congr, sym, trans};
+        // Each branch is a stable filter on the two sequences. The host ranks say
+        // where to split, never that two terms are equal: each leaf is checked by
+        // ring_nf, and the kernel checks every middle term during transitivity.
+        if ranks.len() <= 8 {
+            let sum = |xs: &[(usize, Expr)]| {
+                xs.iter()
+                    .rev()
+                    .fold(Expr::lit(0), |tail, (_, head)| head.clone() + tail)
+            };
+            return same_sum(&sum(left), &sum(right));
+        }
+        let mid = ranks.start + ranks.len() / 2;
+        let split = |entries: &[(usize, Expr)]| -> Result<_, Error> {
+            let tagged = entries
+                .iter()
+                .map(|(id, term)| (*id >= mid, term.clone()))
+                .collect::<Vec<_>>();
+            let proof = partition.split_sum(&tagged)?;
+            let (a, b): (Vec<_>, Vec<_>) = entries.iter().cloned().partition(|(id, _)| *id < mid);
+            Ok((proof, a, b))
+        };
+        let (ls, la, lb) = split(left)?;
+        let (rs, ra, rb) = split(right)?;
+        let a = partitioned_sum_at(partition, &la, &ra, ranks.start..mid)?;
+        let b = partitioned_sum_at(partition, &lb, &rb, mid..ranks.end)?;
+        trans(&trans(&ls, &add_congr(&a, &b)?)?, &sym(&rs)?)
+    }
+}
+
 fn as_refusal(error: Error) -> Refusal {
     match error {
         Error::Shape(why) | Error::Mismatch(why) => Refusal::Broken(why),
@@ -986,6 +1085,47 @@ mod tests {
         assert!(estimate.steps > PROOF_BUDGET, "the estimate has to catch this one");
         // The smaller half of the same identity is inside both bounds and builds.
         assert!(normal_form_within(&px, MONOMIAL_LIMIT).is_ok());
+    }
+
+
+    #[test]
+    fn term_list_partitions_prove_the_96_monomial_gaussian_norm() {
+        // x = (a1 - a2) + i(b1 - b2) and y = (c1 - c2) + i(d1 - d2).
+        // Multiplication and N(a+ib) = a*a+b*b are both computed as pairs.
+        let [a, b, c, d] = [(v("a1"), v("a2")), (v("b1"), v("b2")),
+            (v("c1"), v("c2")), (v("d1"), v("d2"))];
+        let product = |x: &(Expr, Expr), y: &(Expr, Expr)| {
+            (p(&x.0, &y.0) + p(&x.1, &y.1), p(&x.0, &y.1) + p(&x.1, &y.0))
+        };
+        let norm = |re: &(Expr, Expr), im: &(Expr, Expr)| {
+            let (a, b) = product(re, re);
+            let (c, d) = product(im, im);
+            (a + c, b + d)
+        };
+        let ((ac, ca), (bd, db)) = (product(&a, &c), product(&b, &d));
+        let ((ad, da), (bc, cb)) = (product(&a, &d), product(&b, &c));
+        let (ab, cd) = (norm(&a, &b), norm(&c, &d));
+        let (l1, l2) = norm(&(ac + db, ca + bd), &(ad + bc, da + cb));
+        let (r1, r2) = product(&ab, &cd);
+        let (left, right) = (l1.clone() + r2.clone(), r1.clone() + l2.clone());
+        assert_eq!(estimate(&left, &right).monomials, 96);
+        assert!(matches!(ring_nf(&left, &right), Err(Refusal::TooBig { monomials: 96, steps: 552_000 })));
+        let equation = same_sum_by_partitions(&left, &right).unwrap();
+        assert_eq!(equation.concl(), &Prop::Eq(left, right));
+        let equality = crate::kernel::z_intro(&l1, &l2, &r1, &r2, &equation).unwrap();
+        let mut theorem = equality;
+        for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
+            theorem = crate::kernel::all_intro(name, &theorem).unwrap();
+        }
+        assert!(theorem.hyps().is_empty());
+        assert!(theorem.steps() < PROOF_BUDGET);
+        println!("gaussian_norm_partitions monomials=96 estimate=552000 {}", theorem.measure_line());
+    }
+
+    #[test]
+    fn partition_proof_refuses_different_polynomials() {
+        let (a, b) = (v("a"), v("b"));
+        assert!(same_sum_by_partitions(&(a.clone() + a), &b).is_err());
     }
 
     #[test]

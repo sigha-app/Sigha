@@ -119,6 +119,8 @@ get	environment.rs	3ab2ca0f99f6f5c8
 len	environment.rs	340b50651b2a2a96
 is_empty	environment.rs	5237ac08bcfd5540
 iter	environment.rs	f6daf33e36388390
+prove_sum_partition	finite_sum.rs	ece6100fc23ac597
+split_sum	finite_sum.rs	d20664cf0818adf2
 from_predecessor	fraction.rs	1abcce4e1d4a3e34
 literal	fraction.rs	66e9a34e54cc63c5
 denominator	fraction.rs	b1cffc2433dcacea
@@ -147,7 +149,7 @@ distributes_on_the_left	grassmann.rs	07c0733becbc4c1e
 basis_is_associative	grassmann.rs	3779f2385e2d0407
 assoc_with_a_blade_in_the_middle	grassmann.rs	bb688d5510d61ddf
 assoc_with_a_blade_on_the_left	grassmann.rs	e140d539ab1add1a
-assoc_coordinate	grassmann.rs	fe2853936ea0f4fb
+assoc_coordinate	grassmann.rs	8ec0c4106d52cf96
 blade_squares_to_zero	grassmann.rs	2581d0fc3eb9b6b5
 blades_commute_with_the_koszul_sign	grassmann.rs	1785a632fcd49780
 dimension_is_two_to_the_n	grassmann.rs	03f65f06d52c4b13
@@ -381,6 +383,9 @@ ring_nf	ring.rs	41c0f6eb9f32ae4b
 ring_nf_within	ring.rs	4ceb121eca8360ad
 normal_form	ring.rs	09f7f6bed35f1504
 normal_form_within	ring.rs	ea2df4225d10ed15
+same_sum_by_partitions	ring.rs	bedf259786e3092c
+add_terminal_zero	ring.rs	271feb59b29328ae
+partitioned_sum_at	ring.rs	6d66413924c693e0
 depth	ring.rs	915c583c2704472b
 estimate	ring.rs	d3a9d7d62a9dfd2b
 encode	source.rs	b6bac541957c9b95
