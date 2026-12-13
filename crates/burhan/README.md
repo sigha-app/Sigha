@@ -470,9 +470,13 @@ both ends and stops where the two meet, which is the same chain at half the widt
   no rule and moves none of the three pinned numbers, and a theorem is still made only by a rule: the layer
   reads theorems through two atoms - `Term::proof` (a closed theorem is a proof of its
   conclusion) and `Term::all` (an `All` theorem inhabits `Pi (x : Nat). Prop(body)`) - and refuses
-  a theorem that carries a hypothesis or an open conclusion. It has no inductive types or
-  recursors, no `let`, no global environment, no `delta` or `iota`, and no termination or
-  positivity check: nothing recursive can be written at all, so there is nothing to check yet.
+  a theorem that carries a hypothesis or an open conclusion. A declared inductive type is a
+  type former (`Term::declared`), its constructors are terms (`Term::ctor`), and the eliminator
+  is a term too (`Term::rec`: a motive, one case per constructor, the value), with iota in
+  `normalize` so a case computes at a constructor. There is still no `let`, no global
+  environment beyond the declared types, no `delta`, and no termination or positivity check:
+  a constructor with a recursive argument is refused rather than given an induction hypothesis
+  it does not have, so nothing recursive can be written and there is nothing to check yet.
   Normalisation carries a step budget and refuses rather than runs, because a term that does not
   type-check can still be handed to `def_eq`. Its tests are unit tests in the module and not in
   `tests/`, because the matrix rule is that every test in `tests/` is a cell's evidence and a

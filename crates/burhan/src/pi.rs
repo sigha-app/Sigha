@@ -152,6 +152,26 @@ pub enum Node {
     Proof(Prop),
     /// A kernel `All` theorem, as a proof of `Π (x : Nat). Prop(body)`.
     All(String, Box<Prop>),
+    /// A constructor of a declared type, applied to its arguments.
+    ///
+    /// The name is checked against the environment the term is typed in, so a
+    /// constructor of a type nobody declared is refused rather than assumed.
+    Ctor(String, Vec<Term>),
+    /// `rec (motive) (cases) (scrutinee)`: the eliminator of a declared type.
+    ///
+    /// `cases` carries one case per constructor, each naming the constructor it is
+    /// about: the name is what iota matches on, so reduction does not need the
+    /// environment the term was typed in.
+    Rec(Box<Term>, Vec<Case>, Box<Term>),
+}
+
+/// One case of a [`Node::Rec`]: the constructor it is about, the names its
+/// arguments are bound to, and the body.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Case {
+    pub ctor: String,
+    pub binders: Vec<String>,
+    pub body: Term,
 }
 
 /// A term of the Π layer.
@@ -197,6 +217,17 @@ impl Term {
     /// A type declared in the kernel's inductive environment, by name.
     pub fn declared(name: &str) -> Term {
         Term(Node::Declared(name.to_string()))
+    }
+
+    /// A constructor of a declared type, applied to its arguments.
+    pub fn ctor(name: &str, args: Vec<Term>) -> Term {
+        Term(Node::Ctor(name.to_string(), args))
+    }
+
+    /// The eliminator of a declared type: a motive, one case per constructor, and
+    /// the value being eliminated.
+    pub fn rec(motive: Term, cases: Vec<Case>, scrutinee: Term) -> Term {
+        Term(Node::Rec(Box::new(motive), cases, Box::new(scrutinee)))
     }
 
     /// A numeral, of type `Nat`.
@@ -274,12 +305,27 @@ impl Term {
 #[derive(Clone, Default, Debug)]
 pub struct Ctx {
     vars: Vec<(String, Term)>,
+    env: crate::data::Env,
 }
 
 impl Ctx {
     /// The empty context.
     pub fn new() -> Ctx {
         Ctx::default()
+    }
+
+    /// A context that knows the declared types of an environment, so a
+    /// constructor or an eliminator can be typed against it.
+    pub fn with_env(env: crate::data::Env) -> Ctx {
+        Ctx {
+            vars: Vec::new(),
+            env,
+        }
+    }
+
+    /// The declared types this context is typed in.
+    pub fn env(&self) -> &crate::data::Env {
+        &self.env
     }
 
     /// This context with one more variable bound, shadowing an older binding of
@@ -367,6 +413,127 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             check(ctx, a, dom)?;
             subst_term(cod, name, a)
         }
+        Node::Ctor(name, args) => {
+            let (sig, ctor) = ctor_of(ctx.env(), name)?;
+            if args.len() != ctor.args.len() {
+                return Err(Error::Shape(
+                    "infer: the constructor is applied to a different number of arguments",
+                ));
+            }
+            for (arg, ty) in args.iter().zip(ctor.args.iter()) {
+                check(ctx, arg, &ty_to_term(ty, &sig)?)?;
+            }
+            Ok(Term::declared(&sig.name))
+        }
+        Node::Rec(motive, cases, scrutinee) => {
+            let sty = normalize(&infer(ctx, scrutinee)?)?;
+            let ind = match sty.node() {
+                Node::Declared(name) => name.clone(),
+                _ => {
+                    return Err(Error::Shape(
+                        "infer: the eliminated value is not of a declared type",
+                    ))
+                }
+            };
+            let sig = ctx.env().signature(&ind).cloned().ok_or(Error::Shape(
+                "infer: the eliminated type is not declared in this context",
+            ))?;
+            if cases.len() != sig.ctors.len() {
+                return Err(Error::Shape(
+                    "infer: the eliminator needs one case per constructor",
+                ));
+            }
+            let (x, dom, cod) = match motive.node() {
+                Node::Lam(x, dom, cod) => (x.clone(), (**dom).clone(), (**cod).clone()),
+                _ => {
+                    return Err(Error::Shape(
+                        "infer: the eliminator's motive is not a lambda",
+                    ))
+                }
+            };
+            if normalize(&dom)? != Term::declared(&ind) {
+                return Err(Error::Shape(
+                    "infer: the motive's domain is not the eliminated type",
+                ));
+            }
+            // The motive is a function to a type: its body, under its own binder,
+            // has to be a sort.
+            let mty = infer(ctx, motive)?;
+            let mcod = match mty.node() {
+                Node::Pi(_, _, cod) => (**cod).clone(),
+                _ => {
+                    return Err(Error::Shape(
+                        "infer: the eliminator's motive is not a function",
+                    ))
+                }
+            };
+            sort_of(
+                &ctx.bind(&x, dom.clone()),
+                &mcod,
+                "infer: the motive's body is not a type",
+            )?;
+            for (case, ctor) in cases.iter().zip(sig.ctors.iter()) {
+                if case.ctor != ctor.name {
+                    return Err(Error::Shape(
+                        "infer: the cases are not in the signature's constructor order",
+                    ));
+                }
+                if !sig.recursive_args(ctor).is_empty() {
+                    return Err(Error::Shape(
+                        "infer: this eliminator gives no induction hypothesis to a case, and the \
+                         tree has no inductive with a recursive argument yet",
+                    ));
+                }
+                if case.binders.len() != ctor.args.len() {
+                    return Err(Error::Shape(
+                        "infer: a case binds a different number of arguments than its constructor",
+                    ));
+                }
+                let mut under = ctx.clone();
+                for (b, ty) in case.binders.iter().zip(ctor.args.iter()) {
+                    under = under.bind(b, ty_to_term(ty, &sig)?);
+                }
+                let at = Term::ctor(
+                    &ctor.name,
+                    case.binders.iter().map(|b| Term::var(b)).collect(),
+                );
+                let expected = subst_term(&cod, &x, &at)?;
+                check(&under, &case.body, &expected)?;
+            }
+            subst_term(&cod, &x, scrutinee)
+        }
+    }
+}
+
+/// The signature and constructor a constructor name belongs to.
+fn ctor_of(
+    env: &crate::data::Env,
+    name: &str,
+) -> Result<(crate::data::Signature, crate::data::Ctor), Error> {
+    for sig in env.signatures() {
+        if let Some(ctor) = sig.ctor(name) {
+            return Ok((sig.clone(), ctor.clone()));
+        }
+    }
+    Err(Error::Shape(
+        "infer: no declared type has a constructor with this name",
+    ))
+}
+
+/// A constructor's argument type as a type of this layer.
+fn ty_to_term(ty: &crate::data::Ty, sig: &crate::data::Signature) -> Result<Term, Error> {
+    match ty {
+        crate::data::Ty::Nat => Ok(Term::nat()),
+        crate::data::Ty::SelfType => Ok(Term::declared(&sig.name)),
+        crate::data::Ty::Named(name, _) => Ok(Term::declared(name)),
+        crate::data::Ty::Arrow(a, b) => Ok(Term::pi(
+            "_",
+            ty_to_term(a, sig)?,
+            ty_to_term(b, sig)?,
+        )),
+        crate::data::Ty::Param(_) => Err(Error::Shape(
+            "pi: a constructor argument that is a type parameter is not bridged yet",
+        )),
     }
 }
 
@@ -422,6 +589,30 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
             subst_term(a, name, with)?,
         )),
         Node::Prop(p) => Ok(Term::prop(kernel::subst(p, name, &expr_of(with)?)?)),
+        Node::Ctor(n, args) => Ok(Term::ctor(
+            n,
+            args.iter()
+                .map(|a| subst_term(a, name, with))
+                .collect::<Result<Vec<_>, Error>>()?,
+        )),
+        Node::Rec(motive, cases, scrutinee) => {
+            let motive = subst_term(motive, name, with)?;
+            let scrutinee = subst_term(scrutinee, name, with)?;
+            let mut out = Vec::with_capacity(cases.len());
+            for case in cases {
+                let body = if case.binders.iter().any(|b| b == name) {
+                    case.body.clone()
+                } else {
+                    subst_term(&case.body, name, with)?
+                };
+                out.push(Case {
+                    ctor: case.ctor.clone(),
+                    binders: case.binders.clone(),
+                    body,
+                });
+            }
+            Ok(Term::rec(motive, out, scrutinee))
+        }
         Node::All(x, body) => {
             if x == name {
                 return Ok(t.clone());
@@ -495,6 +686,12 @@ fn occurs(t: &Term, name: &str) -> bool {
         Node::Lam(x, dom, body) => x == name || occurs(dom, name) || occurs(body, name),
         Node::Prop(p) => peano::free_vars(p).iter().any(|v| v == name),
         Node::All(x, body) => x == name || peano::free_vars(body).iter().any(|v| v == name),
+        Node::Ctor(_, args) => args.iter().any(|a| occurs(a, name)),
+        Node::Rec(motive, cases, scrutinee) => {
+            occurs(motive, name)
+                || occurs(scrutinee, name)
+                || cases.iter().any(|c| occurs(&c.body, name))
+        }
     }
 }
 
@@ -521,8 +718,17 @@ fn expr_of(t: &Term) -> Result<Expr, Error> {
         Node::Var(v) => Ok(Expr::var(v)),
         Node::Lit(n) => Ok(Expr::lit(*n)),
         Node::Succ(a) => Ok(Expr::Succ(Box::new(expr_of(a)?))),
+        // A constructor of a declared type is a kernel symbol, so a term built
+        // from constructors is a kernel term.
+        Node::Ctor(name, args) => {
+            let mut out = Vec::with_capacity(args.len());
+            for a in args {
+                out.push(expr_of(a)?);
+            }
+            Ok(Expr::Sym(name.clone(), out))
+        }
         _ => Err(Error::Shape(
-            "subst: only a variable, a numeral or a successor goes into an embedded proposition",
+            "subst: only a variable, a numeral, a successor or a constructor goes into an embedded proposition",
         )),
     }
 }
@@ -574,7 +780,36 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
             | Node::Lit(..)
             | Node::Prop(..)
             | Node::Proof(..)
-            | Node::All(..) => return Ok(current.clone()),
+            | Node::All(..)
+            | Node::Ctor(..) => return Ok(current.clone()),
+            Node::Rec(motive, cases, scrutinee) => {
+                let scrutinee = normalize_in(scrutinee, fuel)?;
+                match scrutinee.node() {
+                    Node::Ctor(name, args) => {
+                        let case = cases
+                            .iter()
+                            .find(|c| &c.ctor == name)
+                            .ok_or(Error::Shape("normalize: no case for this constructor"))?;
+                        if case.binders.len() != args.len() {
+                            return Err(Error::Shape(
+                                "normalize: the case binds a different number of arguments",
+                            ));
+                        }
+                        let mut body = case.body.clone();
+                        for (b, a) in case.binders.iter().zip(args.iter()) {
+                            body = subst_term(&body, b, a)?;
+                        }
+                        body
+                    }
+                    _ => {
+                        return Ok(Term::rec(
+                            (**motive).clone(),
+                            cases.clone(),
+                            scrutinee,
+                        ))
+                    }
+                }
+            }
         };
         current = next;
     }
@@ -626,6 +861,24 @@ fn alpha(a: &Term, b: &Term, sa: &mut Vec<String>, sb: &mut Vec<String>) -> bool
         (Node::Prop(p), Node::Prop(q)) => p == q,
         (Node::Proof(p), Node::Proof(q)) => p == q,
         (Node::All(x, p), Node::All(y, q)) => x == y && p == q,
+        (Node::Ctor(n, xs), Node::Ctor(m, ys)) => {
+            n == m
+                && xs.len() == ys.len()
+                && xs
+                    .iter()
+                    .zip(ys.iter())
+                    .all(|(a, b)| alpha(a, b, sa, sb))
+        }
+        (Node::Rec(ma, ca, sa1), Node::Rec(mb, cb, sb1)) => {
+            ca.len() == cb.len()
+                && alpha(ma, mb, sa, sb)
+                && alpha(sa1, sb1, sa, sb)
+                && ca.iter().zip(cb.iter()).all(|(x, y)| {
+                    x.ctor == y.ctor
+                        && x.binders == y.binders
+                        && alpha(&x.body, &y.body, sa, sb)
+                })
+        }
         (Node::Succ(x), Node::Succ(y)) => alpha(x, y, sa, sb),
         (Node::App(f, x), Node::App(g, y)) => alpha(f, g, sa, sb) && alpha(x, y, sa, sb),
         (Node::Pi(x, d, c), Node::Pi(y, e, f)) | (Node::Lam(x, d, c), Node::Lam(y, e, f)) => {
@@ -659,6 +912,11 @@ pub fn show(t: &Term) -> String {
         Node::Prop(p) => format!("Prop({})", peano::show(p)),
         Node::Proof(p) => format!("Proof({})", peano::show(p)),
         Node::All(x, body) => format!("All({}, {})", x, peano::show(body)),
+        Node::Ctor(name, args) => {
+            let parts: Vec<String> = args.iter().map(show).collect();
+            format!("{name}({})", parts.join(", "))
+        }
+        Node::Rec(_, _, scrutinee) => format!("rec({})", show(scrutinee)),
     }
 }
 
@@ -691,6 +949,108 @@ mod tests {
             Term::sort(Sort::Type(0)),
             Term::lam("x", Term::var("A"), Term::var("x")),
         )
+    }
+
+    #[test]
+    fn the_recursor_eliminates_a_declared_value() {
+        // Before the recursor this statement could not be written in this layer at
+        // all: a value of a declared type could not be eliminated. Now it is a
+        // proof term, and iota is what makes each case compute.
+        use crate::c3;
+        use crate::kernel::{self, Expr, Prop};
+
+        let env = c3::c3_environment().expect("the cube group declares C3");
+        let ctx = Ctx::with_env(env.clone());
+        let c3 = Term::declared("C3");
+        let code = |t: &Term| {
+            Expr::Sym(
+                c3::CODE.to_string(),
+                vec![expr_of(t).expect("the term is a kernel term")],
+            )
+        };
+        let eq_at = |t: &Term, n: u128| Prop::Eq(code(t), Expr::lit(n));
+        let inner = |t: &Term| Prop::Or(Box::new(eq_at(t, 1)), Box::new(eq_at(t, 2)));
+        let whole = |t: &Term| Prop::Or(Box::new(eq_at(t, 0)), Box::new(inner(t)));
+
+        let proof_at = |t: &Term, n: u128| -> kernel::Thm {
+            let computed =
+                kernel::convert(&env, &code(t), &Expr::lit(n)).expect("the code computes");
+            match n {
+                0 => kernel::or_intro_left(&computed, &inner(t)).expect("the left side"),
+                1 => kernel::or_intro_right(
+                    &eq_at(t, 0),
+                    &kernel::or_intro_left(&computed, &eq_at(t, 2)).expect("the middle"),
+                )
+                .expect("the right side"),
+                _ => kernel::or_intro_right(
+                    &eq_at(t, 0),
+                    &kernel::or_intro_right(&eq_at(t, 1), &computed).expect("the right of it"),
+                )
+                .expect("the right side"),
+            }
+        };
+
+        let names = [c3::CE, c3::CG, c3::CG2];
+        let cases: Vec<Case> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| Case {
+                ctor: (*name).to_string(),
+                binders: Vec::new(),
+                body: Term::proof(&proof_at(&Term::ctor(name, vec![]), i as u128))
+                    .expect("a closed theorem is a proof"),
+            })
+            .collect();
+        let steps: usize = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| proof_at(&Term::ctor(name, vec![]), i as u128).steps())
+            .sum();
+
+        let statement = Term::pi("x", c3.clone(), Term::prop(whole(&Term::var("x"))));
+        let motive = Term::lam("x", c3.clone(), Term::prop(whole(&Term::var("x"))));
+        let proof = Term::lam(
+            "x",
+            c3.clone(),
+            Term::rec(motive, cases, Term::var("x")),
+        );
+        check(&ctx, &proof, &statement).expect("the eliminator proves the statement");
+        assert_eq!(
+            infer(&ctx, &proof).expect("the proof term has a type"),
+            statement,
+            "the proof term's type is the statement it was checked against"
+        );
+
+        // iota, on a motive into `Nat` so the reduction is a term and not a proof:
+        // `(λ x. rec (λ _. Nat) [e ↦ 0, g ↦ 1, g2 ↦ 2]) g` is `1`.
+        let nat_cases: Vec<Case> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| Case {
+                ctor: (*name).to_string(),
+                binders: Vec::new(),
+                body: Term::lit(i as u128),
+            })
+            .collect();
+        let count = Term::lam(
+            "x",
+            c3.clone(),
+            Term::rec(
+                Term::lam("x", c3.clone(), Term::nat()),
+                nat_cases,
+                Term::var("x"),
+            ),
+        );
+        assert!(
+            def_eq(&Term::app(count, Term::ctor(c3::CG, vec![])), &Term::lit(1))
+                .expect("the reduction runs"),
+            "iota reduces the eliminator at a constructor"
+        );
+        println!(
+            "RECURSOR: constructors=3 cases=3 kernel_steps={} iota_reductions=1 infer_depth=2 concl={}",
+            steps,
+            show(&statement)
+        );
     }
 
     #[test]
