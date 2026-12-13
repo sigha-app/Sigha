@@ -171,22 +171,41 @@ fn dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in() {
 
 #[test]
 fn division_bounds_both_outputs_from_the_division_alone() {
-    let (a, k, q, r, w) = (
-        Expr::var("a"), Expr::var("k"), Expr::var("q"), Expr::var("r"), Expr::var("w"),
-    );
-    let division = Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone());
-    let proof = burhan::bounds::divmod_bounds_of(&assume(division.clone()).unwrap()).unwrap();
+    // The bounds are closed: nothing is handed in and nothing is assumed, so the
+    // division they are read off is the one `divmod_total` produces.
+    let proof = burhan::bounds::divmod_bounds().expect("the kernel accepts every step");
+    assert!(proof.hyps().is_empty(), "the bound carries no premise");
+
+    let (m, a) = (Expr::var("m"), Expr::var("a"));
+    let k = Expr::Succ(Box::new(m.clone()));
+    let (q, r, w) = (Expr::var("q"), Expr::var("r"), Expr::var("w"));
     let quotient_room = (q.clone() * (r.clone() + w.clone())) + r.clone();
-    assert_eq!(
-        proof.concl(),
-        &Prop::And(
-            Box::new(Prop::Le(q, a, quotient_room)),
-            Box::new(Prop::Le(Expr::Succ(Box::new(r)), k, w)),
-        ),
+    let pair = Prop::And(
+        Box::new(Prop::Le(q.clone(), a.clone(), quotient_room)),
+        Box::new(Prop::Le(Expr::Succ(Box::new(r.clone())), k.clone(), w.clone())),
     );
-    assert_eq!(proof.hyps(), &[division]);
-    assert!(matches!(
-        burhan::bounds::divmod_bounds_of(&refl(&Expr::lit(0)).unwrap()),
-        Err(Error::Shape("divmod_bounds needs a division with remainder"))
-    ));
+    let body = Prop::And(
+        Box::new(Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone())),
+        Box::new(pair),
+    );
+    let statement = Prop::All(
+        "m".to_string(),
+        Box::new(Prop::All(
+            "a".to_string(),
+            Box::new(Prop::Exists(
+                "w".to_string(),
+                Box::new(Prop::Exists(
+                    "r".to_string(),
+                    Box::new(Prop::Exists("q".to_string(), Box::new(body))),
+                )),
+            )),
+        )),
+    );
+    assert_eq!(proof.concl(), &statement, "both outputs, from the division alone");
+
+    // What lets a caller holding its own division use them is uniqueness: the
+    // relation pins both outputs, so the division the closed form produces is
+    // the caller's.
+    let unique = burhan::divmod::divmod_unique().expect("the kernel accepts every step");
+    assert!(unique.hyps().is_empty(), "uniqueness carries no premise");
 }

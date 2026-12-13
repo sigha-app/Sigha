@@ -34,14 +34,6 @@ pub fn add_le_left(t: &Thm, c: &Expr) -> Result<Thm, Error> {
     le_intro(&(c.clone() + a), &(c.clone() + b), &k, &step)
 }
 
-/// `a = q*k + r`  |-  `Succ(r) <= k`, the remainder under its divisor, witness
-/// the room `w` the division recorded.
-pub fn remainder_le_divisor_of(t: &Thm) -> Result<Thm, Error> {
-    let (_, k, _, r, w) = parts(t)?;
-    let sr = Expr::Succ(Box::new(r));
-    le_intro(&sr, &k, &w, &divmod_lt(t)?)
-}
-
 /// `forall a. exists q r w. DivMod(a, k, q, r, w) and <the part the caller adds>`,
 /// from a total division at `k` and the one thing this theorem reads off it.
 ///
@@ -148,17 +140,12 @@ pub fn remainder_le_divisor() -> Result<Thm, Error> {
     let (m, a) = (Expr::var("m"), Expr::var("a"));
     let k = Expr::Succ(Box::new(m.clone()));
     let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
-    let t = close_division(&total, &a, &k, remainder_le_divisor_of)?;
+    let t = close_division(&total, &a, &k, |h| {
+        let (_, k, _, r, w) = parts(h)?;
+        let sr = Expr::Succ(Box::new(r));
+        le_intro(&sr, &k, &w, &divmod_lt(h)?) // S(r) + w = k
+    })?;
     all_intro("m", &t)
-}
-
-/// `a = q*k + r`  |-  `q*k <= a`: the quotient times the divisor never passes
-/// the dividend.
-pub fn quotient_le_dividend_of(t: &Thm) -> Result<Thm, Error> {
-    let (_, k, q, r, _) = parts(t)?;
-    let qk = q * k;
-    let step = le_add_right(&qk, &r)?; // q*k <= q*k + r
-    le_congr_right(&step, &sym(&divmod_eq(t)?)?) // q*k + r = a
 }
 
 /// `forall m. forall a. exists q r w. DivMod(a, S(m), q, r, w) and q*S(m) <= a`:
@@ -168,7 +155,12 @@ pub fn quotient_le_dividend() -> Result<Thm, Error> {
     let (m, a) = (Expr::var("m"), Expr::var("a"));
     let k = Expr::Succ(Box::new(m.clone()));
     let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
-    let t = close_division(&total, &a, &k, quotient_le_dividend_of)?;
+    let t = close_division(&total, &a, &k, |h| {
+        let (_, k, q, r, _) = parts(h)?;
+        let qk = q * k;
+        let step = le_add_right(&qk, &r)?; // q*k <= q*k + r
+        le_congr_right(&step, &sym(&divmod_eq(h)?)?) // q*k + r = a
+    })?;
     all_intro("m", &t)
 }
 
@@ -216,17 +208,6 @@ pub fn divmod_congr_divisor(eq: &Thm, t: &Thm) -> Result<Thm, Error> {
     divmod_intro(&a, &k2, &q, &r, &w, &step, &lt)
 }
 
-/// `w = q*2 + r`  |-  `r <= 1`: a remainder under two is zero or one, so the
-/// room left by a division by two is `1 - r`.
-pub fn remainder_under_two_of(t: &Thm) -> Result<Thm, Error> {
-    let (_, k, _, r, w) = parts(t)?;
-    if k != Expr::lit(2) {
-        return Err(Error::Mismatch("remainder_under_two: the divisor is not two"));
-    }
-    let sr = Expr::Succ(Box::new(r));
-    le_intro(&sr, &Expr::lit(2), &w, &divmod_lt(t)?)
-}
-
 /// `forall a. exists q r w. DivMod(a, 2, q, r, w) and S(r) <= 2`: a remainder
 /// under two is under two, for a dividend the caller does not have to supply.
 ///
@@ -236,28 +217,11 @@ pub fn remainder_under_two() -> Result<Thm, Error> {
     let a = Expr::var("a");
     let two = Expr::lit(2);
     let total = total_two(&a)?;
-    close_division(&total, &a, &two, remainder_under_two_of)
-}
-
-/// `w = q*2 + r`  |-  `r <= 1`, witness the room the division recorded.
-///
-/// `S(r) + w = 2` and `2 = S(1)` give `S(r + w) = S(1)`, and `succ_inj` (the
-/// one datatype rule in `TRUSTED`) separates the successors to `r + w = 1`.
-pub fn remainder_le_one_of(t: &Thm) -> Result<Thm, Error> {
-    let (_, k, _, r, w) = parts(t)?;
-    if k != Expr::lit(2) {
-        return Err(Error::Mismatch("remainder_le_one: the divisor is not two"));
-    }
-    let one = Expr::lit(1);
-    let srw = Expr::Succ(Box::new(r.clone() + w.clone()));
-    let step = chain(&[
-        sym(&succ_add_ax(&r, &w)?)?,  // S(r + w) = S(r) + w
-        divmod_lt(t)?,               // S(r) + w = 2
-        sym(&succ_lit(1)?)?,         // 2 = S(1)
-    ])?;
-    let eq = succ_inj(&step)?;       // r + w = 1
-    let _ = srw;
-    le_intro(&r, &one, &w, &eq)
+    close_division(&total, &a, &two, |h| {
+        let (_, _, _, r, w) = parts(h)?;
+        let sr = Expr::Succ(Box::new(r));
+        le_intro(&sr, &Expr::lit(2), &w, &divmod_lt(h)?) // S(r) + w = 2
+    })
 }
 
 /// `forall a. exists q r w. DivMod(a, 2, q, r, w) and r <= 1`: a remainder under
@@ -266,17 +230,18 @@ pub fn remainder_le_one() -> Result<Thm, Error> {
     let a = Expr::var("a");
     let two = Expr::lit(2);
     let total = total_two(&a)?;
-    close_division(&total, &a, &two, remainder_le_one_of)
-}
-
-/// `w = q*2 + r`  |-  `w + r <= w + 1`: a ceiling division by two costs the
-/// dividend at most one more unit, which is what `2 * ceil(w/2) <= w + 1` says.
-/// The `ceil` is never a function here: `r` is the remainder the division
-/// already recorded, so `w + r` *is* `2 * ceil(w/2)` and the bound is `r <= 1`.
-pub fn ceil_costs_one_of(t: &Thm) -> Result<Thm, Error> {
-    let (a, _, _, _, _) = parts(t)?;
-    let r_le_one = remainder_le_one_of(t)?; // r <= 1
-    add_le_left(&r_le_one, &a)              // w + r <= w + 1
+    close_division(&total, &a, &two, |h| {
+        let (_, _, _, r, w) = parts(h)?;
+        let one = Expr::lit(1);
+        // `S(r) + w = 2` and `2 = S(1)` give `S(r + w) = S(1)`, and `succ_inj`
+        // separates the successors to `r + w = 1`.
+        let step = chain(&[
+            sym(&succ_add_ax(&r, &w)?)?, // S(r + w) = S(r) + w
+            divmod_lt(h)?,               // S(r) + w = 2
+            sym(&succ_lit(1)?)?,         // 2 = S(1)
+        ])?;
+        le_intro(&r, &one, &w, &succ_inj(&step)?) // r + w = 1
+    })
 }
 
 /// `forall a. exists q r w. DivMod(a, 2, q, r, w) and a + r <= a + 1`: a ceiling
@@ -286,7 +251,271 @@ pub fn ceil_costs_one() -> Result<Thm, Error> {
     let a = Expr::var("a");
     let two = Expr::lit(2);
     let total = total_two(&a)?;
-    close_division(&total, &a, &two, ceil_costs_one_of)
+    close_division(&total, &a, &two, |h| {
+        let (a, _, _, r, w) = parts(h)?;
+        let one = Expr::lit(1);
+        // the same `r <= 1` as above, then the dividend is added to both sides
+        let step = chain(&[
+            sym(&succ_add_ax(&r, &w)?)?, // S(r + w) = S(r) + w
+            divmod_lt(h)?,               // S(r) + w = 2
+            sym(&succ_lit(1)?)?,         // 2 = S(1)
+        ])?;
+        let r_le_one = le_intro(&r, &one, &w, &succ_inj(&step)?)?; // r <= 1
+        add_le_left(&r_le_one, &a) // a + r <= a + 1
+    })
+}
+
+/// `exists k. qa + k = qb`: the quotient `qa` is at most `qb`, from the two
+/// representations of the same dividend and the second division's strict
+/// remainder bound.
+///
+/// `le_total` splits the two quotients. `qa <= qb` is the goal itself. The other
+/// way, `qb + t = qa`, is where the work is: if `t` is zero the quotients are
+/// equal, and if it is a successor then `qa*k` is at least `qb*k + k`, so
+/// cancelling `qb*k` out of the two representations leaves `k <= rb` - against
+/// `S(rb) + wb = k`, which says `rb` is strictly under its divisor. A natural
+/// cannot be at least `k` and strictly under it.
+///
+/// The goal is the existential and not `Le(qa, qb, w)`, because the witness is
+/// whatever `le_total` produced: `exists_elim` refuses a goal that names the
+/// fresh variable, and the caller does not know the number in advance.
+fn quotient_le_exists(h_first: &Thm, h_second: &Thm, both: &Thm) -> Result<Thm, Error> {
+    let (_, k, qa, ra, _) = parts(h_first)?;
+    let (_, _, qb, rb, wb) = parts(h_second)?;
+    let strict = divmod_lt(h_second)?;
+    let goal = Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Eq(qa.clone() + Expr::var("k"), qb.clone())),
+    );
+    let tot = all_elim(&all_elim(&crate::total::le_total()?, &qa)?, &qb)?;
+
+    // qa <= qb: the disjunct is the goal, carried as an implication.
+    let left = {
+        let h = assume(goal.clone())?;
+        imp_intro(&goal, &h)?
+    };
+
+    // qb <= qa: open the witness and split it.
+    let right = {
+        let disjunct = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(qb.clone() + Expr::var("k"), qa.clone())),
+        );
+        let ex = assume(disjunct.clone())?;
+        let t = Expr::var("__t");
+        let hsum = assume(Prop::Eq(qb.clone() + t.clone(), qa.clone()))?;
+        let split = all_elim(&crate::total::zero_or_succ_all()?, &t)?;
+
+        // t = 0: qa = qb + 0 = qb, and zero is the witness for qa <= qb.
+        let at_zero = {
+            let hz = assume(Prop::Eq(t.clone(), Expr::lit(0)))?;
+            let zero = Expr::lit(0);
+            let qa_is_qb = chain(&[
+                sym(&hsum)?,                 // qa = qb + t
+                add_congr(&refl(&qb)?, &hz)?, // qb + t = qb + 0
+                add_zero_at(&qb)?,           // qb + 0 = qb
+            ])?;
+            let proof = chain(&[add_zero_at(&qa)?, qa_is_qb])?; // qa + 0 = qb
+            let witness = exists_intro(
+                &Prop::Eq(qa.clone() + Expr::var("k"), qb.clone()),
+                "k",
+                &zero,
+                &proof,
+            )?;
+            imp_intro(&Prop::Eq(t.clone(), zero), &witness)?
+        };
+
+        // t = S(j): the dividend representations force rb to be at least k.
+        let at_succ = {
+            let some = Prop::Exists(
+                "j".to_string(),
+                Box::new(Prop::Eq(t.clone(), Expr::Succ(Box::new(Expr::var("j"))))),
+            );
+            let hs = assume(some.clone())?;
+            let reached = {
+                let j = Expr::var("__j");
+                let hj = assume(Prop::Eq(t.clone(), Expr::Succ(Box::new(j.clone()))))?;
+                let sj = Expr::Succ(Box::new(j.clone()));
+                let qbk = qb.clone() * k.clone();
+
+                // qa = qb + S(j), scaled by the divisor
+                let qa_eq = chain(&[sym(&hsum)?, add_congr(&refl(&qb)?, &hj)?])?; // qa = qb + S(j)
+                let scaled = chain(&[
+                    mul_congr(&qa_eq, &refl(&k)?)?,      // qa*k = (qb + S(j))*k
+                    mul_distrib_right(&k, &qb, &sj)?,    //       = qb*k + S(j)*k
+                ])?;
+                // the two representations, with qa*k expanded
+                let sub = chain(&[
+                    add_congr(&sym(&scaled)?, &refl(&ra)?)?, // (qb*k + S(j)*k) + ra = qa*k + ra
+                    both.clone(),                          //                       = qb*k + rb
+                ])?;
+                let grouped = chain(&[
+                    sym(&add_assoc_at(&qbk, &(sj.clone() * k.clone()), &ra)?)?,
+                    sub,
+                ])?; // qb*k + (S(j)*k + ra) = qb*k + rb
+                let left_side = (sj.clone() * k.clone()) + ra.clone();
+                let commuted = chain(&[
+                    add_comm_at(&left_side, &qbk)?,        // left + qb*k = qb*k + left
+                    grouped,                               //            = qb*k + rb
+                    sym(&add_comm_at(&rb, &qbk)?)?,        //            = rb + qb*k
+                ])?;
+                let remainder_eq = imp_elim(&add_cancel_at(&left_side, &rb, &qbk)?, &commuted)?;
+                // S(j)*k + ra = rb
+
+                // k <= S(j)*k: one is at most a successor, and the product follows
+                let one = Expr::lit(1);
+                let one_le_sj = le_intro(
+                    &one,
+                    &sj,
+                    &j,
+                    &chain(&[
+                        add_congr(&sym(&succ_lit(0)?)?, &refl(&j)?)?, // 1 + j = S(0) + j
+                        one_plus(&j)?,                                // S(0) + j = S(j)
+                    ])?,
+                )?;
+                let scaled_le = mul_le_left(&one_le_sj, &k)?; // k*1 <= k*S(j)
+                let from_one = le_congr_left(&sym(&mul_one(&k)?)?, &scaled_le)?; // k <= k*S(j)
+                let k_le_sjk = le_congr_right(&from_one, &mul_comm_at(&k, &sj)?)?; // k <= S(j)*k
+                let k_le_sum = le_add_right(&k, &ra)?; // k <= k + ra
+                let sum_le = add_le_right(&k_le_sjk, &ra)?; // k + ra <= S(j)*k + ra
+                let sum_le_rb = le_trans(&sum_le, &le_of_eq(&remainder_eq)?)?;
+                let k_le_rb = le_trans(&k_le_sum, &sum_le_rb)?; // k <= rb
+
+                // and rb is strictly under k
+                let sr = Expr::Succ(Box::new(rb.clone()));
+                let sr_le_k = le_intro(&sr, &k, &wb, &strict)?; // S(rb) <= k
+                let sr_le_rb = le_trans(&sr_le_k, &k_le_rb)?; // S(rb) <= rb
+
+                // S(rb) <= rb refutes itself: rb + S(m) = rb for the witness m
+                let m = match sr_le_rb.concl() {
+                    Prop::Le(_, _, m) => m.clone(),
+                    _ => return Err(Error::Shape("the bound is not an inequality")),
+                };
+                let self_eq = chain(&[
+                    add_succ_at(&rb, &m)?,          // rb + S(m) = S(rb + m)
+                    sym(&succ_add_ax(&rb, &m)?)?,   //            = S(rb) + m
+                    le_elim(&sr_le_rb)?,            //            = rb
+                ])?;
+                let no = imp_elim(
+                    &all_elim(&all_elim(&no_self_successor()?, &rb)?, &m)?,
+                    &self_eq,
+                )?;
+                false_elim(&no, &goal)?
+            };
+            let opened = exists_elim(&hs, "__j", &reached)?;
+            imp_intro(&some, &opened)?
+        };
+
+        let from_cases = or_elim(&split, &at_zero, &at_succ)?;
+        let opened = exists_elim(&ex, "__t", &from_cases)?;
+        imp_intro(&disjunct, &opened)?
+    };
+
+    or_elim(&tot, &left, &right)
+}
+
+/// `DivMod(a, k, q1, r1, w1)` and `DivMod(a, k, q2, r2, w2)`  |-  `q1 = q2`.
+///
+/// The two representations give one equation, the quotients are ordered both
+/// ways by `quotient_le_exists`, and two numbers each at most the other are the
+/// same number.
+pub(crate) fn quotient_eq(h1: &Thm, h2: &Thm) -> Result<Thm, Error> {
+    let (_, _, q1, _, _) = parts(h1)?;
+    let (_, _, q2, _, _) = parts(h2)?;
+    let both = chain(&[sym(&divmod_eq(h1)?)?, divmod_eq(h2)?])?; // q1*k + r1 = q2*k + r2
+    let ex12 = quotient_le_exists(h1, h2, &both)?;
+    let ex21 = quotient_le_exists(h2, h1, &sym(&both)?)?;
+
+    // both witnesses opened, innermost first, so each elimination discharges the
+    // assumption it made and the goal names neither
+    let outer = {
+        let k1 = Expr::var("__k1");
+        let hk1 = assume(Prop::Eq(q1.clone() + k1.clone(), q2.clone()))?;
+        let le12 = le_intro(&q1, &q2, &k1, &hk1)?;
+        let inner = {
+            let k2 = Expr::var("__k2");
+            let hk2 = assume(Prop::Eq(q2.clone() + k2.clone(), q1.clone()))?;
+            let le21 = le_intro(&q2, &q1, &k2, &hk2)?;
+            le_antisym_of(&le12, &le21)?
+        };
+        exists_elim(&ex21, "__k2", &inner)?
+    };
+    exists_elim(&ex12, "__k1", &outer)
+}
+
+/// `DivMod(a, k, q1, r1, w1)`, `DivMod(a, k, q2, r2, w2)` and `q1 = q2`
+/// |-  `r1 = r2`.
+///
+/// With the quotients equal the two representations are `q2*k + r1` and
+/// `q2*k + r2` for the same dividend, so the common product cancels and what is
+/// left is the two remainders.
+pub(crate) fn remainder_eq(h1: &Thm, h2: &Thm, q: &Thm) -> Result<Thm, Error> {
+    let (_, k, _, r1, _) = parts(h1)?;
+    let (_, _, q2, r2, _) = parts(h2)?;
+    let qk = q2.clone() * k.clone();
+    let scaled = mul_congr(q, &refl(&k)?)?; // q1*k = q2*k
+    let both = chain(&[sym(&divmod_eq(h1)?)?, divmod_eq(h2)?])?; // q1*k + r1 = q2*k + r2
+    let with = chain(&[
+        add_congr(&sym(&scaled)?, &refl(&r1)?)?, // q2*k + r1 = q1*k + r1
+        both,                                    //            = q2*k + r2
+    ])?;
+    // `add_cancel` drops the term on the right, so the product moves there first
+    let commuted = chain(&[
+        sym(&add_comm_at(&qk, &r1)?)?,      // r1 + q2*k = q2*k + r1
+        with,                               //            = q2*k + r2
+        add_comm_at(&qk, &r2)?,             //            = r2 + q2*k
+    ])?;
+    imp_elim(&add_cancel_at(&r1, &r2, &qk)?, &commuted)
+}
+
+/// `forall a k q1 r1 w1 q2 r2 w2.`
+/// `DivMod(a, k, q1, r1, w1) -> DivMod(a, k, q2, r2, w2) -> q1 = q2 and r1 = r2`:
+/// a division has one quotient and one remainder.
+///
+/// This is what the relation did not say. `DivMod` records a division; nothing
+/// in it said the division was the only one, so a caller holding two of them
+/// held two unrelated facts. They are the same fact: the two representations of
+/// the dividend differ by `(q1 - q2)*k` plus `(r1 - r2)`, and the remainders are
+/// both strictly under `k`, which leaves the quotients equal and then the
+/// remainders equal.
+///
+/// No subtraction anywhere: the argument is a case split on which quotient is
+/// larger, and the difference is the witness of that inequality. A quotient
+/// larger by a successor puts `k` under the other division's remainder, which
+/// `S(r) + w = k` refuses; a difference of zero is the equality itself.
+pub fn divmod_unique() -> Result<Thm, Error> {
+    let (a, k) = (Expr::var("a"), Expr::var("k"));
+    let (q1, r1, w1) = (Expr::var("q1"), Expr::var("r1"), Expr::var("w1"));
+    let (q2, r2, w2) = (Expr::var("q2"), Expr::var("r2"), Expr::var("w2"));
+    let d1 = Prop::DivMod(
+        a.clone(),
+        k.clone(),
+        q1.clone(),
+        r1.clone(),
+        w1.clone(),
+    );
+    let d2 = Prop::DivMod(
+        a.clone(),
+        k.clone(),
+        q2.clone(),
+        r2.clone(),
+        w2.clone(),
+    );
+    let h1 = assume(d1.clone())?;
+    let h2 = assume(d2.clone())?;
+    let quotients = quotient_eq(&h1, &h2)?;
+    let remainders = remainder_eq(&h1, &h2, &quotients)?;
+    let pair = and_intro(&quotients, &remainders)?;
+    let t = imp_intro(&d2, &pair)?;
+    let t = imp_intro(&d1, &t)?;
+    let t = all_intro("w2", &t)?;
+    let t = all_intro("r2", &t)?;
+    let t = all_intro("q2", &t)?;
+    let t = all_intro("w1", &t)?;
+    let t = all_intro("r1", &t)?;
+    let t = all_intro("q1", &t)?;
+    let t = all_intro("k", &t)?;
+    all_intro("a", &t)
 }
 
 /// `pictures * (w*h + 2*(qw + rw)*(qh + rh)) <= budget`  |-
@@ -618,6 +847,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("divmod_identity", divmod_identity()?),
         ("divmod_total", divmod_total()?),
+        ("divmod_unique", divmod_unique()?),
         ("le_add_right", le_add_right(&x, &Expr::var("c"))?),
         ("aligned16_stride", ceil_up(&h16)?),
         ("aligned16_least", ceil_down(&h16)?),
@@ -725,7 +955,7 @@ cell! {
     row: "divmod",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("remainder_le_divisor", "divmod.rs", 147, "08d1760a626ff1f6"), theorem("quotient_le_dividend", "divmod.rs", 167, "709e8e04986b2c6c"), theorem("divmod_bounds", "bounds.rs", 224, "1c5037a267e52bd4"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
+    evidence: [theorem("remainder_le_divisor", "divmod.rs", 147, "8745c7f47e798a34"), theorem("quotient_le_dividend", "divmod.rs", 167, "88f08217cb1916b3"), theorem("divmod_bounds", "bounds.rs", 203, "ba15832cd86d68fe"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
     risk: "-",
     shape: "-",
     note: "the remainder stays below the divisor; the quotient and its product with the divisor stay at most the dividend",
@@ -745,7 +975,7 @@ cell! {
     row: "divmod",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("remainder_under_two", "divmod.rs", 235, "6c465369eb823069")],
+    evidence: [theorem("remainder_under_two", "divmod.rs", 235, "7b58de2c31131a7a")],
     risk: "-",
     shape: "-",
     note: "the divisor is the literal 2; there is no lemma for a general divisor",

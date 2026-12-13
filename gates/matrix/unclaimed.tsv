@@ -162,9 +162,4 @@ norm_is_nat	pending	eisenstein.rs
 z_le_add_zero	pending	zorder.rs
 mul_eq_zero	pending	peano.rs
 karatsuba_omega	applied	z.rs
-ceil_costs_one_of	applied	divmod.rs
-divmod_bounds_of	applied	bounds.rs
-quotient_le_dividend_of	applied	divmod.rs
-remainder_le_divisor_of	applied	divmod.rs
-remainder_le_one_of	applied	divmod.rs
-remainder_under_two_of	applied	divmod.rs
+divmod_unique	pending	divmod.rs

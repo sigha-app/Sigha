@@ -67,11 +67,11 @@ expand_prop	defs.rs	8a1870e4d6633a0a
 term	defs.rs	0e776a3a3b503161
 equation	defs.rs	f58090690fc90e2e
 le_add_right	divmod.rs	a91e88e4d3518121
-remainder_le_one	divmod.rs	e0fedf640a4b2921
-ceil_costs_one	divmod.rs	1831b9111e58c645
+remainder_le_one	divmod.rs	f7e4693eff249fbe
+ceil_costs_one	divmod.rs	2917f9de24dcc320
 luma_fits_budget	divmod.rs	9512652c7f4e85bb
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
-derived	divmod.rs	3ed6a9bbb0844de2
+derived	divmod.rs	3ffe80f29530ea55
 new	environment.rs	5c2f092c4d82d96a
 insert	environment.rs	abda239dbcd782a4
 from_module	environment.rs	ee62681ad66bcf28
@@ -345,9 +345,4 @@ norm_nonneg	eisenstein.rs	4cdc7faf1ebca31f
 norm_is_nat	eisenstein.rs	59cd98adb7466388
 z_le_add_zero	zorder.rs	a5e74e1d8226138e
 mul_eq_zero	peano.rs	c9acacc27961c362
-ceil_costs_one_of	divmod.rs	fdae503e21f10f19
-divmod_bounds_of	bounds.rs	c73e05d1d2810b8f
-quotient_le_dividend_of	divmod.rs	8698c72610dbf86a
-remainder_le_divisor_of	divmod.rs	b215f3fab5740515
-remainder_le_one_of	divmod.rs	6540ac01e8ec9877
-remainder_under_two_of	divmod.rs	bddca7f11b481c08
+divmod_unique	divmod.rs	45c9a8eedc1eda25
