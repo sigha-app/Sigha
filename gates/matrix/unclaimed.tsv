@@ -252,8 +252,8 @@ squared_distance_law	pending	trig.rs
 cosines_at_60	pending	trig.rs
 # pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
 three_four_five_is_a_pythagorean_triple	pending	trig.rs
+shear_transports_representation	pending	gauss.rs
 shear_inverse_b	pending	gauss.rs
 shear_inverse_c	pending	gauss.rs
-shear_transports_representation	pending	gauss.rs
 disc_is_preserved_by_the_shear	pending	gauss.rs
 disc_is_preserved_by_the_rotation	pending	gauss.rs

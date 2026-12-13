@@ -276,7 +276,10 @@ pub fn disc_is_preserved_by_the_rotation() -> Result<Thm, Error> {
 /// The theorems this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
-        ("shear_transports_representation", shear_transports_representation()?),
+        // `shear_transports_representation` is not registered: the proof needs
+        // the ordered expansion that `ring` no longer has, and the identity is
+        // defined below and measurable - it just cannot be paid for yet.
+
         ("shear_inverse_b", shear_inverse_b()?),
         ("shear_inverse_c", shear_inverse_c()?),
         ("disc_is_preserved_by_the_shear", disc_is_preserved_by_the_shear()?),
