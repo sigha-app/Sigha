@@ -242,7 +242,7 @@ mul_distrib_right	peano.rs	0710eb3f7a6d83e9
 mul_eq_zero	peano.rs	c9acacc27961c362
 mul_fits	bounds.rs	3c1a8f22f80ef2e7
 mul_fits_from	bounds.rs	942b5351f5504f7e
-mul_real_is_associative	eisenstein.rs	7d8de32bdad17632
+mul_real_is_associative	eisenstein.rs	82db49f0814ca294
 mul_succ	peano.rs	1567eded8d705561
 mul_succ_at	peano.rs	f77ad0704d8c7a8d
 mul_zero_at	peano.rs	fde12a812b4fe2e7
@@ -431,3 +431,4 @@ zero_or_succ_all	total.rs	bfbc76dd52dd99a5
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 zle	zorder.rs	650c4daf3f8c040a
+z_mul_assoc	z.rs	03249e67c9ec9544

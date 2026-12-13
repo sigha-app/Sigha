@@ -197,3 +197,4 @@ z_mul_add	structural	z.rs
 even_zero	pending	parity.rs
 even_two_k	pending	parity.rs
 even_or_odd	pending	parity.rs
+z_mul_assoc	pending	z.rs
