@@ -663,11 +663,12 @@ fn collect_side(monomials: &[Vec<Expr>], proof: Thm) -> Result<(Vec<Expr>, Thm),
         proof
     };
     // 2. The monomials in key order, so that a run of like ones is adjacent.
-    let mut wanted_keys: Vec<String> = mons.iter().map(|m| m.key.clone()).collect();
+    let mut wanted_keys: Vec<String> = mons.iter().map(order_key).collect();
     wanted_keys.sort();
-    let have_keys: Vec<String> = mons.iter().map(|m| m.key.clone()).collect();
+    let have_keys: Vec<String> = mons.iter().map(order_key).collect();
     let perm = permutation_of(&wanted_keys, &have_keys)
         .ok_or(Error::Shape("collect: the monomials are not the same list"))?;
+    probe_exchanges("collect_side", &perm);
     let whole = nest(&terms).ok_or(Error::Shape("collect: an empty sum"))?;
     let (ordered, moved) = permute(&terms, &perm, recorder::refl(&whole)?, false)?;
     let mons: Vec<Monomial> = perm.iter().map(|&from| mons[from].clone()).collect();
@@ -845,6 +846,32 @@ fn canonical_key(factors: &[Expr]) -> String {
     keys.join("*")
 }
 
+/// The key the collection and the expansion both sort a sum by: the monomial's
+/// atoms in key order, then its coefficient.
+///
+/// The two used to sort by different keys - the collection by the atoms alone,
+/// the expansion by the factors it was handed, which still had the numeral among
+/// them - so two sides that agreed on the map could still arrive in two orders,
+/// and putting them in one order was paid for in exchanges. One function, used by
+/// both, is what makes the two orders the same order by construction rather than
+/// by agreement.
+///
+/// The coefficient is padded so `2x` sorts before `10x` and not after it. It
+/// carries a sign only if the monomial does, and a signed numeral sorts by its
+/// text, so a negative coefficient sorts before every positive one: the order is
+/// arbitrary there, and it is the same arbitrary order on both sides.
+fn order_key(monomial: &Monomial) -> String {
+    let mut key = monomial.key.clone();
+    key.push('\u{0}');
+    key.push_str(&format!("{:020}", monomial.coefficient));
+    key
+}
+
+/// The same key, for a monomial still written as its factors.
+fn factors_order_key(factors: &[Expr]) -> String {
+    order_key(&Monomial::of(factors))
+}
+
 /// The canonical product of a monomial: its factors in key order.
 fn canonical_product(factors: &[Expr]) -> Expr {
     let mut sorted = factors.to_vec();
@@ -880,6 +907,18 @@ fn permutation_of(target: &[String], source: &[String]) -> Option<Vec<usize>> {
 }
 
 /// The number of adjacent exchanges a permutation takes.
+/// Count the exchanges a permutation costs, when `RING_EXCHANGES` is set. A
+/// measurement, not a rule: it prints and does nothing else.
+fn probe_exchanges(where_: &str, perm: &[usize]) {
+    if std::env::var("RING_EXCHANGES").is_err() {
+        return;
+    }
+    let n = inversions(perm);
+    if n > 0 {
+        eprintln!("EXCHANGES\t{where_}\t{}\t{}", perm.len(), n);
+    }
+}
+
 fn inversions(perm: &[usize]) -> usize {
     let mut count = 0;
     for i in 0..perm.len() {
@@ -978,7 +1017,7 @@ fn permute(
 /// list costs.
 fn sort_terms(monomials: &[Vec<Expr>]) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
     let terms = mono_terms(monomials)?;
-    let have: Vec<String> = monomials.iter().map(|m| canonical_key(m)).collect();
+    let have: Vec<String> = monomials.iter().map(|m| factors_order_key(m)).collect();
     let mut wanted = have.clone();
     wanted.sort();
     if wanted == have {
@@ -987,6 +1026,7 @@ fn sort_terms(monomials: &[Vec<Expr>]) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
     }
     let perm = permutation_of(&wanted, &have)
         .ok_or(Error::Shape("expand: a sum is not the same list"))?;
+    probe_exchanges("sort_terms", &perm);
     let whole = nest(&terms).ok_or(Error::Shape("expand: an empty sum"))?;
     let (_, proof) = permute(&terms, &perm, recorder::refl(&whole)?, false)?;
     let mut out = Vec::with_capacity(perm.len());
