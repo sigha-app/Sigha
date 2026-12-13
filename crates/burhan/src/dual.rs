@@ -100,10 +100,11 @@ fn one_mul(x: &Expr) -> Result<Thm, Error> {
     peano::chain(&[peano::mul_comm_at(&Expr::lit(1), x)?, crate::divmod::mul_one(x)?])
 }
 
-/// `n * x = x + (n-1) * x` for a numeral `n >= 1`, which is `mul_succ` read at
-/// `n - 1`.
-fn mul_succ_numeral(x: &Expr, n: u128) -> Result<Thm, Error> {
-    peano::mul_succ_at(&Expr::lit(n - 1), x)
+/// `S(n) * x = x + n * x`: `succ_mul_ax`, the left-factor successor. `mul_succ` and
+/// `peano::mul_succ_at` step the *right* factor (`x * S(n) = x*n + x`), which is not
+/// the shape a power needs.
+fn mul_succ_left(x: &Expr, n: u128) -> Result<Thm, Error> {
+    crate::kernel::succ_mul_ax(&Expr::lit(n), x)
 }
 
 /// The `eps` coordinate of a sum is the sum of the `eps` coordinates.
@@ -160,7 +161,7 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
     let mut thm = peano::chain(&[
         add_congr(&one_mul(x)?, &crate::divmod::mul_one(x)?)?, // 1*x + x*1 = x + x
         sym(&add_congr(&refl(x)?, &one_mul(x)?)?)?, // x + x = x + 1*x
-        sym(&peano::mul_succ_at(&Expr::lit(1), x)?)?, // x + 1*x = S(1)*x
+        sym(&mul_succ_left(x, 1)?)?, // x + 1*x = S(1)*x
         crate::kernel::mul_congr(&crate::kernel::succ_lit(1)?, &refl(x)?)?, // = 2*x
     ])?;
     let _ = &two;
@@ -171,15 +172,33 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
         let xn = power(x, k - 1); // and `xm * x` is this same term
         let coeff = Expr::lit(k - 1);
         let step = peano::chain(&[
-            add_congr(&thm, &refl(x)?)?, // eps_prev * x + re_prev * 1
-            add_congr(&peano::mul_assoc_at(&coeff, &xm, x)?, &refl(&prev_re)?)?,
+            add_congr(
+                &crate::kernel::mul_congr(&thm, &refl(x)?)?,
+                &refl(&(prev_re.clone() * Expr::lit(1)))?,
+            )?, // (eps_prev * x) + re_prev * 1
+            add_congr(
+                &peano::mul_assoc_at(&coeff, &xm, x)?,
+                &refl(&(prev_re.clone() * Expr::lit(1)))?,
+            )?,
             add_congr(&refl(&(coeff.clone() * xn.clone()))?, &crate::divmod::mul_one(&prev_re)?)?,
             peano::add_comm_at(&(coeff.clone() * xn.clone()), &xn)?,
-            sym(&peano::mul_succ_at(&coeff, &xn)?)?, // S(k-1) * x^(k-1)
+            sym(&mul_succ_left(&xn, k - 1)?)?, // x^(k-1) + (k-1)*x^(k-1) = S(k-1) * x^(k-1)
             crate::kernel::mul_congr(&crate::kernel::succ_lit(k - 1)?, &refl(&xn)?)?, // = k * x^(k-1)
         ])?;
         thm = step;
         acc = next;
     }
     Ok(thm)
+}
+
+/// The laws, as the catalogue reads them.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    let (x, y) = (Expr::var("x"), Expr::var("y"));
+    let (a, b) = (Dual::shifted(&x), Dual::shifted(&y));
+    Ok(vec![
+        ("derivation_is_additive", derivation_is_additive(&a, &b)?),
+        ("derivation_is_a_product_rule", derivation_is_a_product_rule(&a, &b)?),
+        ("power_rule_two", power_rule(&x, 2)?),
+        ("power_rule_three", power_rule(&x, 3)?),
+    ])
 }
