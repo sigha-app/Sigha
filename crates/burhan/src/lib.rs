@@ -30,6 +30,7 @@ pub mod divmod;
 pub mod elaborate;
 pub mod eisenstein;
 pub mod eisenstein_nt;
+pub mod gauss;
 pub mod kernel;
 pub mod kraft;
 pub mod machine;

@@ -1,0 +1,246 @@
+//! Gauss reduction for binary quadratic forms of discriminant -3, as arithmetic
+//! on the integers this kernel has.
+//!
+//! A form is `[a, b, c]` and it represents `n` when `n = a x^2 + b x y + c y^2`.
+//! Nothing here needs a norm, a cube root or a prime: every step below is an
+//! identity between integers, and an integer is a pair of naturals the kernel
+//! already checks.
+//!
+//! The move this module builds is the shear, `(x, y) |-> (x + q y, y)`, which
+//! carries `[a, b, c]` to `[a, b + 2 a q, c + b q + a q^2]`. It transports a
+//! representing pair - the shifted point represents the same number for the new
+//! form - and it has an inverse of the same shape, the shear by `-q`, so a
+//! witness pulls back through the chain instead of only forward.
+//!
+//! What is here is the inverse, and what is measured but not here is the
+//! transport itself. The map comparison does close it - the two sides of
+//! `a (x + q y)^2 + b (x + q y) y + c y^2 = a x^2 + (b + 2 a q) x y + (c + b q + a q^2) y^2`
+//! read as the same map from monomial to coefficient, checked on the built terms -
+//! but the proof does not fit: 96 monomials a side, 1,989 and 2,087 adjacent
+//! exchanges to put them in one order, and 30 merges. At the measured cost of an
+//! exchange on a product that is about a million kernel steps, and the builder is
+//! killed on memory before the kernel sees it. The two sides of this identity are
+//! products of sums, so the expansion writes them in multiplication order and the
+//! sort is what costs; the comparison is not the wall any more, the reordering is.
+//!
+//! Not here either: the discriminant `b^2 - 4 a c`, the rotation
+//! `[a, b, c] |-> [c, -b, a]`, the centring choice of `q`, and the descent loop.
+//!
+//! No kernel rule is added and no trusted list moves.
+
+use crate::kernel::{all_intro, Error, Expr, Thm};
+use crate::prove;
+use std::collections::BTreeMap;
+
+/// An integer: `first - second`.
+type Z = (Expr, Expr);
+
+fn zero_z() -> Z {
+    (Expr::lit(0), Expr::lit(0))
+}
+
+fn of_nat(n: u128) -> Z {
+    (Expr::lit(n), Expr::lit(0))
+}
+
+fn z_is_zero(a: &Z) -> bool {
+    matches!(a.0, Expr::Lit(0)) && matches!(a.1, Expr::Lit(0))
+}
+
+fn z_add(a: &Z, b: &Z) -> Z {
+    (
+        sum_of(vec![a.0.clone(), b.0.clone()]),
+        sum_of(vec![a.1.clone(), b.1.clone()]),
+    )
+}
+
+fn z_neg(a: &Z) -> Z {
+    (a.1.clone(), a.0.clone())
+}
+
+/// `(a1 - a2) * (c1 - c2)` as the pair `(a1*c1 + a2*c2) - (a1*c2 + a2*c1)`.
+fn z_mul(a: &Z, b: &Z) -> Z {
+    if z_is_zero(a) || z_is_zero(b) {
+        return zero_z();
+    }
+    let (a1, a2) = (a.0.clone(), a.1.clone());
+    let (c1, c2) = (b.0.clone(), b.1.clone());
+    (
+        sum_of(vec![a1.clone() * c1.clone(), a2.clone() * c2.clone()]),
+        sum_of(vec![a1 * c2, a2 * c1]),
+    )
+}
+
+/// A term split into its numeral coefficient and the atoms it multiplies.
+///
+/// The normal form compares a monomial's factor list, so a coefficient left split
+/// across two factors is a different monomial: `2 * (2 * x)` and `4 * x` are the
+/// same number and were two monomials. Folding here means the two sides of an
+/// identity arrive as the same list of monomials more often, which is also the
+/// route that costs least.
+fn split_term(term: &Expr) -> (u128, Vec<Expr>) {
+    fn walk(term: &Expr, coefficient: &mut u128, atoms: &mut Vec<Expr>) {
+        match term {
+            Expr::Mul(a, b) => {
+                walk(a, coefficient, atoms);
+                walk(b, coefficient, atoms);
+            }
+            Expr::Lit(n) => *coefficient = coefficient.saturating_mul(*n),
+            other => atoms.push(other.clone()),
+        }
+    }
+    let mut coefficient = 1u128;
+    let mut atoms = Vec::new();
+    walk(term, &mut coefficient, &mut atoms);
+    atoms.sort_by_key(prove::key);
+    (coefficient, atoms)
+}
+
+fn monomial(coefficient: u128, atoms: &[Expr]) -> Expr {
+    if atoms.is_empty() {
+        return Expr::lit(coefficient);
+    }
+    let mut product = atoms[0].clone();
+    for atom in &atoms[1..] {
+        product = product * atom.clone();
+    }
+    if coefficient == 1 {
+        product
+    } else {
+        Expr::lit(coefficient) * product
+    }
+}
+
+/// A sum of terms, with its numerals folded and its like terms added, in key
+/// order.
+fn sum_of(terms: Vec<Expr>) -> Expr {
+    let mut collected: BTreeMap<String, (u128, Vec<Expr>)> = BTreeMap::new();
+    for term in terms {
+        let (coefficient, atoms) = split_term(&term);
+        if coefficient == 0 {
+            continue;
+        }
+        let key: Vec<String> = atoms.iter().map(prove::key).collect();
+        let entry = collected.entry(key.join("*")).or_insert((0, atoms));
+        entry.0 = entry.0.saturating_add(coefficient);
+    }
+    let kept: Vec<Expr> = collected
+        .into_values()
+        .filter(|(coefficient, _)| *coefficient != 0)
+        .map(|(coefficient, atoms)| monomial(coefficient, &atoms))
+        .collect();
+    if let Some(total) = kept
+        .iter()
+        .try_fold(0u128, |acc, term| match term {
+            Expr::Lit(n) => Some(acc.saturating_add(*n)),
+            _ => {
+                // a term that is not a numeral keeps the sum a sum
+                sigha_base::law!(catchall);
+                None
+            }
+        })
+    {
+        return Expr::lit(total);
+    }
+    let mut iter = kept.into_iter();
+    match iter.next() {
+        None => Expr::lit(0),
+        Some(first) => iter.fold(first, |acc, term| acc + term),
+    }
+}
+
+/// A form `[a, b, c]`: `a x^2 + b x y + c y^2`.
+#[derive(Clone)]
+pub struct Form {
+    pub a: Z,
+    pub b: Z,
+    pub c: Z,
+}
+
+/// `a x^2 + b x y + c y^2`, as an integer.
+pub fn evaluate(f: &Form, x: &Z, y: &Z) -> Z {
+    let xx = z_mul(&z_mul(&f.a, x), x);
+    let xy = z_mul(&z_mul(&f.b, x), y);
+    let yy = z_mul(&z_mul(&f.c, y), y);
+    z_add(&z_add(&xx, &xy), &yy)
+}
+
+/// The shear `(x, y) |-> (x + q y, y)` on the coefficients:
+/// `[a, b + 2 a q, c + b q + a q^2]`.
+pub fn shear(f: &Form, q: &Z) -> Form {
+    let two_a_q = z_mul(&z_mul(&of_nat(2), &f.a), q);
+    Form {
+        a: f.a.clone(),
+        b: z_add(&f.b, &two_a_q),
+        c: z_add(&z_add(&f.c, &z_mul(&f.b, q)), &z_mul(&z_mul(&f.a, q), q)),
+    }
+}
+
+/// The twelve naturals the theorems are stated over: `a`, `b`, `c`, `q`, `x`, `y`,
+/// each as a pair.
+const NAMES: [&str; 12] = [
+    "a1", "a2", "b1", "b2", "c1", "c2", "q1", "q2", "x1", "x2", "y1", "y2",
+];
+
+fn var(tag: &str) -> Z {
+    (Expr::var(&format!("{tag}1")), Expr::var(&format!("{tag}2")))
+}
+
+fn form_vars() -> (Form, Z, Z, Z) {
+    let f = Form { a: var("a"), b: var("b"), c: var("c") };
+    (f, var("q"), var("x"), var("y"))
+}
+
+/// The shear by `-q` undoes the shear by `q`, on the middle coefficient:
+/// `(b + 2 a q) + 2 a (-q) = b`.
+pub fn shear_inverse_b() -> Result<Thm, Error> {
+    let (f, q, _, _) = form_vars();
+    let once = shear(&f, &q);
+    let back = shear(&once, &z_neg(&q));
+    let mut theorem = crate::trig::same_z(&back.b, &f.b)?;
+    for name in NAMES.iter().rev() {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
+/// The shear by `-q` undoes the shear by `q`, on the last coefficient:
+/// `(c + b q + a q^2) + (b + 2 a q)(-q) + a (-q)^2 = c`.
+pub fn shear_inverse_c() -> Result<Thm, Error> {
+    let (f, q, _, _) = form_vars();
+    let once = shear(&f, &q);
+    let back = shear(&once, &z_neg(&q));
+    let mut theorem = crate::trig::same_z(&back.c, &f.c)?;
+    for name in NAMES.iter().rev() {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
+/// The theorems this module registers.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    Ok(vec![
+        ("shear_inverse_b", shear_inverse_b()?),
+        ("shear_inverse_c", shear_inverse_c()?),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `[2, 3, 5]` sheared by `1` is `[2, 7, 10]`, and the point `(1, 1)` still
+    /// represents what it did.
+    #[test]
+    fn the_shear_on_a_numeral_form() {
+        let f = Form { a: of_nat(2), b: of_nat(3), c: of_nat(5) };
+        let sheared = shear(&f, &of_nat(1));
+        assert_eq!(sheared.a.0, Expr::lit(2));
+        assert_eq!(sheared.b.0, Expr::lit(7));
+        assert_eq!(sheared.c.0, Expr::lit(10));
+        let (x, y) = (of_nat(1), of_nat(1));
+        let shifted = z_add(&x, &z_mul(&of_nat(1), &y));
+        // the old form at the shifted point is the sheared form at the old one
+        assert_eq!(evaluate(&f, &shifted, &y), evaluate(&sheared, &x, &y));
+    }
+}
