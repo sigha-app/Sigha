@@ -237,6 +237,15 @@ both ends and stops where the two meet, which is the same chain at half the widt
   (`subst: the binder shadows the variable being replaced`): the motive holds
   the variable free, and the `all` comes from the induction's result.
 
+  9. *A helper's binder names are part of its interface.* `peano::zero_sum_at(k, j)`
+     states `k + j = 0 -> k = 0` under binders named `j` and `k`, so a call that
+     passes a term mentioning `k` as the second argument is refused before it is
+     made - `Shape("subst: the term would be captured by a binder")`, which is the
+     kernel's capture check and not a proof that failed. Measured in
+     `eisenstein::closes_to_zero`, which needs both summands of a zero sum: the
+     second one is read off the equation instead (`j = j + 0 = j + k = 0`), because
+     `zero_sum_at(j, k)` cannot be called at all.
+
   On the other side, `prove::prove` closes any rearrangement of `+` and `*` over
   named variables. Building the goal over the names, proving it, and
   `all_elim`-ing the values (`proved_at` here) gave
@@ -277,7 +286,11 @@ both ends and stops where the two meet, which is the same chain at half the widt
   A term here is `0`, `+` and `*` over variables, so a function of the pair would be
   a polynomial, and no polynomial without a subtraction in it equals this form: the
   value is carried the way `<=` and division carry theirs, written down and shown to
-  be the only one. No rule is added and the three pinned numbers do not move.
+  be the only one. `eisenstein_norm_difference_free` (18,565) is the integer half:
+  the norm as `z::norm_coordinates` writes it is the same integer as
+  `(u − v)² + u*v` at `u = a1 - a2` and `v = b1 - b2`, which is the shape the sign
+  split reads, since a square is never negative and the product decides the rest.
+  No rule is added and the three pinned numbers do not move.
 - src/total.rs   totality of `<=`: `zero_or_succ` is the case split as a theorem, and
   `le_total` is `forall a b. exists k. a + k = b or exists k. b + k = a`. No rule and
   no entry in `TRUSTED`: both are proved
