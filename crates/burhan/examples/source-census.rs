@@ -65,6 +65,48 @@ fn has_symbol(p: &Prop) -> bool {
     }
 }
 
+/// Every proposition shape a statement uses, as a set of names.
+///
+/// `Eq` and the quantifier are the two the grammar already writes, so they are
+/// not blockers and do not appear. Everything else is a shape the source
+/// language has no syntax for, and the set is what a statement is waiting on.
+fn shapes(p: &Prop, out: &mut Vec<&'static str>) {
+    fn push(out: &mut Vec<&'static str>, name: &'static str) {
+        if !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    match p {
+        Prop::Eq(_, _) => {}
+        Prop::Le(_, _, _) => push(out, "Le"),
+        Prop::DivMod(_, _, _, _, _) => push(out, "DivMod"),
+        Prop::Ceil(_, _, _, _, _, _) => push(out, "Ceil"),
+        Prop::ZEq(_, _, _, _) => push(out, "ZEq"),
+        Prop::Pow(_, _, _) => push(out, "Pow"),
+        Prop::Exists(_, body) => {
+            push(out, "Exists");
+            shapes(body, out);
+        }
+        Prop::Imp(a, b) => {
+            push(out, "Imp");
+            shapes(a, out);
+            shapes(b, out);
+        }
+        Prop::Or(a, b) => {
+            push(out, "Or");
+            shapes(a, out);
+            shapes(b, out);
+        }
+        Prop::And(a, b) => {
+            push(out, "And");
+            shapes(a, out);
+            shapes(b, out);
+        }
+        Prop::False => push(out, "False"),
+        Prop::All(_, body) | Prop::AllOf(_, _, body) => shapes(body, out),
+    }
+}
+
 fn main() {
     let mut written = 0usize;
     let mut solved = 0usize;
@@ -107,5 +149,39 @@ fn main() {
     println!("statements that name a symbol of an inductive environment: {} {symbolic:?}", symbolic.len());
     println!("outside the source grammar: {} {:?}", outside.len(), outside);
     println!("in the grammar, closed by `by auto`: {solved} {closed:?}");
+    // The shape split: what each statement outside the grammar is waiting on.
+    let mut groups: Vec<(Vec<&'static str>, Vec<String>)> = Vec::new();
+    for (module, list) in burhan::catalogue::MODULES {
+        for (name, theorem) in list().unwrap_or_else(|e| panic!("the {module} list builds: {e:?}")) {
+            let mut set = Vec::new();
+            shapes(theorem.concl(), &mut set);
+            if set.is_empty() || !outside.iter().any(|n| n == name) {
+                continue;
+            }
+            match groups.iter_mut().find(|(k, _)| *k == set) {
+                Some((_, names)) => names.push(name.to_string()),
+                None => groups.push((set, vec![name.to_string()])),
+            }
+        }
+    }
+    groups.sort_by_key(|(_, names)| std::cmp::Reverse(names.len()));
+    println!("--- the {} outside, by the shapes their statement uses ---", outside.len());
+    for (set, names) in &groups {
+        println!("{:>2}  {:?}", names.len(), set);
+        println!("    {names:?}");
+    }
+    for shape in ["Le", "ZEq", "DivMod", "Ceil", "Pow", "Exists"] {
+        let alone = groups
+            .iter()
+            .filter(|(set, _)| set.len() == 1 && set[0] == shape)
+            .map(|(_, names)| names.len())
+            .sum::<usize>();
+        let with_others = groups
+            .iter()
+            .filter(|(set, _)| set.contains(&shape))
+            .map(|(_, names)| names.len())
+            .sum::<usize>();
+        println!("{shape}: alone {alone}, alone-or-with-others {with_others}");
+    }
     println!("in the grammar, not closed: {} {:?}", unsolved.len(), unsolved);
 }
