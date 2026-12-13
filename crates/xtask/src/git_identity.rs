@@ -140,6 +140,15 @@ fn parent_of(root: &Path, rev: &str) -> Option<String> {
 /// against its parent, or the head alone when it has no parent, and every fallback
 /// prints the base it used, so a reader can tell a real pass from a range that named
 /// nothing.
+///
+/// A base that resolves is not enough. A force-push can leave the base in the clone
+/// and still not an ancestor of the new head - a rewritten history keeps the old
+/// commits reachable through the backup ref the rewrite was made against - and then
+/// the range is not what the push brought: it is every commit the rewrite moved.
+/// Measured on the 13 December reattribution, where `98fb487d..617a4d79` named 503
+/// commits, and the old ones carry no trailers because the rules were never
+/// retrofitted. So the base is also read as an ancestor, and a base that is not one
+/// is a force-push whatever else is true of it.
 fn landed_range(root: &Path, given: Option<&str>) -> Result<Base, String> {
     let zeros = "0000000000000000000000000000000000000000";
     let (end, why) = match given {
@@ -147,21 +156,27 @@ fn landed_range(root: &Path, given: Option<&str>) -> Result<Base, String> {
             let Some((start, end)) = range.split_once("..") else {
                 return Err(format!("git-identity: --range {range} is not A..B"));
             };
-            if start.trim() != zeros && resolves(root, start) {
+            let start = start.trim();
+            let end = if end.trim().is_empty() { head_sha(root)? } else { end.trim().to_string() };
+            if start != zeros && resolves(root, start) && is_ancestor(root, start, &end) {
                 return Ok(Base {
                     range: range.to_string(),
                     single: false,
                     note: None,
                 });
             }
-            let why = if start.trim() == zeros {
+            let why = if start == zeros {
                 "a branch's first push sends the zero sha as its base".to_string()
-            } else {
+            } else if !resolves(root, start) {
                 format!(
                     "{start} is not in this clone, which is what a force-push leaves behind: it is not an ancestor of the new head, so fetching the pushed ref does not bring it"
                 )
+            } else {
+                format!(
+                    "{start} is in this clone and is not an ancestor of {end}, which is what a force-push leaves behind: the range would name every commit the rewrite moved, not the ones this push brought"
+                )
             };
-            (end.trim().to_string(), why)
+            (end, why)
         }
         None => {
             for base in ["origin/main", "main"] {
@@ -197,6 +212,17 @@ fn landed_range(root: &Path, given: Option<&str>) -> Result<Base, String> {
             note: Some(format!("{why}; {end} has no parent, so this reads {end} alone")),
         }),
     }
+}
+
+/// Whether `older` is an ancestor of `newer`. A push's base always is one; a
+/// force-push's base never is, and that is the only difference this check needs.
+fn is_ancestor(root: &Path, older: &str, newer: &str) -> bool {
+    Command::new("git")
+        .args(["merge-base", "--is-ancestor", older, newer])
+        .current_dir(root)
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(false)
 }
 
 /// The commit a dispatch is asking about: there is no pushed range to read it
@@ -556,5 +582,66 @@ fn read(root: &Path, key: &str) -> Option<String> {
         None
     } else {
         Some(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git").args(args).current_dir(dir).output().unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?} exited {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn commit(dir: &Path, name: &str) -> String {
+        std::fs::write(dir.join(name), name).unwrap();
+        git(dir, &["add", name]);
+        git(dir, &["commit", "-q", "-m", name]);
+        git(dir, &["rev-parse", "HEAD"])
+    }
+
+    /// A base the clone can resolve and that is not an ancestor of the head is what
+    /// a force-push leaves behind, and reading it as given names every commit the
+    /// rewrite moved rather than the ones the push brought. Measured on the 13
+    /// December reattribution: `98fb487d..617a4d79` named 503 commits and main went
+    /// red on commits that predate the rules. The fallback reads the head against
+    /// its parent instead, and says so.
+    #[test]
+    fn a_base_that_is_not_an_ancestor_reads_the_head_against_its_parent() {
+        let dir = std::env::temp_dir().join(format!("git-identity-force-push-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["config", "user.name", "a lane"]);
+        git(&dir, &["config", "user.email", "lane@example.com"]);
+        let root_commit = commit(&dir, "a");
+        // Two lines from one root: `old` resolves in the clone and is not an
+        // ancestor of the new head, which is the shape a force-push leaves.
+        git(&dir, &["checkout", "-q", "-b", "old"]);
+        let old_head = commit(&dir, "b");
+        git(&dir, &["checkout", "-q", "-b", "new", &root_commit]);
+        let new_head = commit(&dir, "c");
+
+        let base = landed_range(&dir, Some(&format!("{old_head}..{new_head}"))).unwrap();
+        assert_eq!(
+            base.range,
+            format!("{root_commit}..{new_head}"),
+            "one commit: the head against its parent, not the open range"
+        );
+        assert!(!base.single, "the head has a parent, so the range is a range");
+        let note = base.note.expect("a fallback prints the base it used");
+        assert!(note.contains("force-push"), "the note says why: {note}");
+
+        // A base that is an ancestor is the range the push brought, read as given.
+        let normal = landed_range(&dir, Some(&format!("{root_commit}..{new_head}"))).unwrap();
+        assert_eq!(normal.range, format!("{root_commit}..{new_head}"));
+        assert!(normal.note.is_none(), "an ancestor base is not a fallback");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
