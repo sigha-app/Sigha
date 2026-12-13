@@ -120,7 +120,7 @@ enum Surface {
 /// no longer has fails. That is what keeps a hand-kept list honest, and it is
 /// the difference between a decision and a list nobody maintains: a new crate
 /// with a reader in it cannot arrive without somebody saying which it is.
-const CRATES: [(&str, Surface, &str); 30] = [
+const CRATES: [(&str, Surface, &str); 31] = [
     (
         ".",
         Surface::ByName,
@@ -163,6 +163,12 @@ const CRATES: [(&str, Surface, &str); 30] = [
         "the claim registry: the macro a claim is written with and the row a measurement writes, reading no byte itself",
     ),
     ("tests/harness", Surface::None, "the harness binaries: they drive the readers from outside, and counting the driver would count the same work twice"),
+    (
+        "crates/sigha-xorsat",
+        Surface::None,
+        "the SAT solver and its instance encoder: an instrument a proof is measured with, fed a DIMACS file this tree writes and never a document it is given - the one parser in it reads the instances `gen` produced beside it",
+    ),
+
 ];
 
 /// The root crate's format files by name: a reader or a writer at the end of the
