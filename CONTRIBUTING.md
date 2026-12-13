@@ -721,3 +721,16 @@ outlived them - `tests/common/`, `tests/fixtures/`, `tests/fuzz/`, and
 would have made a file added to `tests/` **dead in silence** - compiling nowhere
 and reported by no shard - so cargo's default is back, and a file added there is
 discovered and built the way cargo does it.
+
+
+## Every number says what kind of number it is
+
+A measured number carries its command. An estimate carries what it rests on. A
+number from a paper carries the citation. One of the three, on the number itself,
+in commit messages, in `ROADMAP.md`, and in anything a person will decide from.
+
+The tree is full of both kinds and they read the same: a commit says "1,645 casts"
+(measured, and the command is in its trailer) in the same voice as "3-5 days" (an
+estimate). Nothing in the sentence tells the reader which one to re-run and which
+one to argue with. The word is the whole rule; a gate would have to parse prose,
+and the point is the author knowing which one they are writing.
