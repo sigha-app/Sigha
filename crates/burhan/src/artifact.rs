@@ -780,6 +780,14 @@ impl Recorder {
             .push(format!("ctor\t{ind}\t{name}\t{}", args.join(";")));
     }
 
+    /// An assumption the artifact declares: a hypothesis a rule needs as a
+    /// premise, named here and used by an `assume` step that names it. The
+    /// declaration is the header line; the step is what puts it in the proof.
+    pub fn assume(&mut self, name: &str, prop: &Prop) {
+        self.env
+            .push(format!("assume\t{name}\t{}", show_prop(prop)));
+    }
+
     /// One kernel step. `premises` are the 1-based numbers of earlier steps and
     /// `args` are the rule's arguments, already written as S-expressions. The
     /// conclusion is read off the theorem the kernel returned.

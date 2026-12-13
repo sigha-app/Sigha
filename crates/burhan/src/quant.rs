@@ -32,13 +32,13 @@ use crate::kernel::{self, Error, Expr, Prop, Thm};
 /// `Nat`. The proof is `le_intro` at the two sides and the domain closes it, so
 /// the steps are the arithmetic and nothing else.
 ///
-/// **Kernel-checked, and no artifact of its own.** The format writes a
-/// multi-name binder now - `an_integer_equality_over_z` below replays end to end
-/// through it - but this theorem's leaf is `peano::add_zero`, an induction, and
-/// it is built by calling the rule rather than by emitting the chain that proves
-/// it: the step that would carry the leaf does not exist, so there is no file to
-/// replay. A theorem the audit cannot see must not read like one it can, which is
-/// why this says so where the theorem is.
+/// **Replayable, with the induction written out.** Its leaf is `peano::add_zero`,
+/// an induction, and a lemma call is not a step the format can print: an artifact
+/// that named the lemma would show the audit a theorem it was never shown. So
+/// [`z_is_at_most_itself_over_z_artifact`] emits that chain - six steps, the
+/// hypothesis assumed and the induction discharging it - and then the three steps
+/// this theorem is. Nine steps, no remaining hypothesis, and a replay test holds
+/// the two to the same conclusion.
 pub fn z_is_at_most_itself_over_z() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let left = a + b;
@@ -46,6 +46,68 @@ pub fn z_is_at_most_itself_over_z() -> Result<Thm, Error> {
     let eq = crate::peano::add_zero_at(&left)?;
     let le = kernel::le_intro(&left, &left, &zero, &eq)?;
     kernel::all_intro_of("Z", &["a", "b"], &le)
+}
+
+/// The artifact of [`z_is_at_most_itself_over_z`]: the induction that proves
+/// `x + 0 = x` written out step by step, instead of the lemma called.
+///
+/// `peano::add_zero` is an induction, and a lemma call is not a step the format
+/// can print: an artifact that named it would show the audit a theorem it was
+/// never shown. So the six steps of that chain are emitted here - the base at
+/// zero, the hypothesis assumed, the successor's two rewrites, their `trans`, and
+/// the induction - and then the three steps this theorem is: the elimination at
+/// `a + b`, `le_intro` at the two sides, and the domain closing it.
+pub fn z_is_at_most_itself_over_z_artifact() -> String {
+    use crate::artifact::{show_prop, show_term, Recorder};
+    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let left = a + b;
+    let zero = Expr::lit(0);
+    let m = Expr::var("__m");
+    let p = Prop::Eq(m.clone() + zero.clone(), m.clone());
+
+    let mut rec = Recorder::new();
+    // `peano::add_zero`, emitted rather than called: six steps.
+    let base = kernel::zero_add_ax(&zero).unwrap();
+    let s1 = rec.step("zero_add_ax", &[show_term(&zero)], &[], &base);
+    let ih = kernel::assume(p.clone()).unwrap();
+    rec.assume("ih", &p);
+    let s2 = rec.step("assume", &["ih".to_string()], &[], &ih);
+    let up = kernel::succ_add_ax(&m, &zero).unwrap();
+    let s3 = rec.step(
+        "succ_add_ax",
+        &[show_term(&m), show_term(&zero)],
+        &[],
+        &up,
+    );
+    let across = kernel::succ_congr(&ih).unwrap();
+    let s4 = rec.step("succ_congr", &[], &[s2], &across);
+    let chained = kernel::trans(&up, &across).unwrap();
+    let s5 = rec.step("trans", &[], &[s3, s4], &chained);
+    let lemma = kernel::induction("__m", &p, &base, &chained).unwrap();
+    let s6 = rec.step(
+        "induction",
+        &["__m".to_string(), show_prop(&p)],
+        &[s1, s5],
+        &lemma,
+    );
+    // The theorem, in the three steps it always was.
+    let at = kernel::all_elim(&lemma, &left).unwrap();
+    let s7 = rec.step("all_elim", &[show_term(&left)], &[s6], &at);
+    let le = kernel::le_intro(&left, &left, &zero, &at).unwrap();
+    let s8 = rec.step(
+        "le_intro",
+        &[show_term(&left), show_term(&left), show_term(&zero)],
+        &[s7],
+        &le,
+    );
+    let general = kernel::all_intro_of("Z", &["a", "b"], &le).unwrap();
+    let s9 = rec.step(
+        "all_intro_of",
+        &["Z".to_string(), "a b".to_string()],
+        &[s8],
+        &general,
+    );
+    rec.text(s9)
 }
 
 /// `forall (f : C3 -> C3) (x : C3). f(x) = f(x)`: a function applied to a bound
@@ -151,6 +213,24 @@ mod tests {
             t.hyps().len(),
             t.steps(),
             printed
+        );
+    }
+
+    #[test]
+    fn the_z_statement_replays_with_the_induction_written_out() {
+        use crate::artifact;
+        let text = z_is_at_most_itself_over_z_artifact();
+        let report = artifact::check(&text)
+            .unwrap_or_else(|failures| panic!("the artifact replays: {failures:?}\n{text}"));
+        let thm = z_is_at_most_itself_over_z().unwrap();
+        assert_eq!(report.conclusion, *thm.concl());
+        assert!(report.remaining_hypotheses.is_empty());
+        println!(
+            "ARTIFACT-Z-LEMMA: steps={} kernel_steps={} assumptions={} concl={}",
+            report.steps,
+            report.kernel_steps,
+            report.assumptions,
+            peano::show(&report.conclusion)
         );
     }
 

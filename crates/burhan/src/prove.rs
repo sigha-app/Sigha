@@ -1163,13 +1163,51 @@ fn meet_in_the_middle(
 /// statement has a type - `Pi (a : Nat). Pi (b : Nat). Prop(a + b = b + a)` - and
 /// `pi::infer` types it.
 pub fn pi_statement(declaration: &Declaration) -> Result<pi::Term, Diagnostic> {
-    Ok(to_pi_type(&statement_of(declaration)?))
+    to_pi_type(&statement_of(declaration)?).map_err(|message| Diagnostic {
+        span: declaration.span,
+        message,
+    })
 }
 
-fn to_pi_type(prop: &Prop) -> pi::Term {
+fn to_pi_type(prop: &Prop) -> Result<pi::Term, String> {
     match prop {
-        Prop::All(name, body) => pi::Term::pi(name, pi::Term::nat(), to_pi_type(body)),
-        other => pi::Term::prop(other.clone()),
+        Prop::All(name, body) => Ok(pi::Term::pi(name, pi::Term::nat(), to_pi_type(body)?)),
+        Prop::AllOf(domain, names, body) => {
+            let mut ty = to_pi_type(body)?;
+            let domain = domain_term(domain)?;
+            for name in names.iter().rev() {
+                ty = pi::Term::pi(name, domain.clone(), ty);
+            }
+            Ok(ty)
+        }
+        other => {
+            sigha_base::law!(catchall);
+            Ok(pi::Term::prop(other.clone()))
+        }
+    }
+}
+
+/// The Pi-layer type a quantifier's domain stands for.
+///
+/// `Nat` is the one type the layer has of its own: `pi::Term` names `Nat` and no
+/// declared inductive, so `C3` - declared in the kernel's `data::Env` - has no
+/// type here to bind yet, and bridging it needs a type former for a declared name
+/// rather than a line in this match. `Z` is not a type at all but a quotient:
+/// `ZEq(a, b, c, d)` is a relation on pairs, and a quantifier over a quotient is
+/// the quotients stage, which is not approved. Both are refused with the reason,
+/// because reading them as `Nat` is what the bridge did before it could tell.
+fn domain_term(domain: &str) -> Result<pi::Term, String> {
+    match domain {
+        "Nat" => Ok(pi::Term::nat()),
+        "Z" => Err(
+            "`Z` is not a type in the Pi layer; `Z` is a quotient on pairs, which the Pi layer \
+             cannot bind (the quotients stage is not approved)"
+                .to_string(),
+        ),
+        other => Err(format!(
+            "`{other}` is not a type in the Pi layer; the layer has no type former for a \
+             declared inductive, so the domain cannot be bound"
+        )),
     }
 }
 
@@ -1672,6 +1710,46 @@ theorem sum_under_succ (a b c : Nat) : S(a + b + c) = S(c + a + b) := by auto
             other => panic!("expected Pow(a, 2, a * a), got {}", crate::peano::show(other)),
         }
         assert!(outcomes[0].solved(), "a power goal is computed forward now");
+    }
+
+    #[test]
+    fn a_domain_the_pi_layer_does_not_have_is_refused_with_its_reason() {
+        // The boundary is a fact and not an impression: `Nat` bridges because the
+        // layer has it, `C3` is refused because the layer has no type former for a
+        // declared inductive, and `Z` is refused because it is a quotient on pairs
+        // and a quantifier over a quotient is a stage the layer does not have.
+        let nat = Prop::AllOf(
+            "Nat".to_string(),
+            vec!["n".to_string()],
+            Box::new(Prop::Eq(Expr::var("n"), Expr::var("n"))),
+        );
+        assert_eq!(
+            to_pi_type(&nat).expect("`Nat` bridges"),
+            pi::Term::pi(
+                "n",
+                pi::Term::nat(),
+                pi::Term::prop(Prop::Eq(Expr::var("n"), Expr::var("n"))),
+            )
+        );
+
+        let c3 = Prop::AllOf(
+            "C3".to_string(),
+            vec!["x".to_string()],
+            Box::new(Prop::Eq(Expr::var("x"), Expr::var("x"))),
+        );
+        let refusal = to_pi_type(&c3).expect_err("`C3` has no Pi type yet");
+        assert!(refusal.contains("not a type in the Pi layer"), "{refusal}");
+        assert!(refusal.contains("declared inductive"), "{refusal}");
+
+        let z = Prop::AllOf(
+            "Z".to_string(),
+            vec!["a".to_string(), "b".to_string()],
+            Box::new(Prop::Eq(Expr::var("a"), Expr::var("a"))),
+        );
+        let refusal = to_pi_type(&z).expect_err("`Z` is a quotient, not a Pi type");
+        assert!(refusal.contains("not a type in the Pi layer"), "{refusal}");
+        assert!(refusal.contains("quotient on pairs"), "{refusal}");
+        assert!(refusal.contains("not approved"), "{refusal}");
     }
 
     #[test]
