@@ -96,6 +96,14 @@ index by forgetting that line.
 Inside the list, the order is the order a reader should meet the theorems: the
 clause a law rests on comes before the law.
 
+A name that leaves the index without leaving the tree brings back the demoted
+list and the check that read it. Both were deleted on 13 December 2026, when the
+list's last four rows were registered again: a list with no rows is a check that
+verified nothing. The rule they enforced is still the rule - a demoted name that
+comes back is a duplicate registration, and a demotion that rots into a missing
+function is a record that stopped being true - and it is worth a file the first
+time a name needs it.
+
 ## What the index cannot do
 
 It lists the theorems that are registered. On 13 December 2026, with `eisenstein`
