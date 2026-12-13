@@ -489,9 +489,6 @@ fn a_dividend_that_changed_by_an_equation_keeps_its_division() {
 }
 
 
-/// The order on the integers is total: one of the two directions holds, with the
-/// witness the naturals hand over, and nothing is decided.
-#[test]
 /// `a <= b` stays true when the same integer is added to both sides and when
 /// both sides are scaled by a natural. Both are closed theorems with nothing
 /// assumed, and the cell `z/monotone` is these two.

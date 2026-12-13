@@ -3,7 +3,7 @@
 //! This is a library, not a general quotient type.
 
 use crate::kernel::{self, Error, Expr, Op, Prop, Thm};
-use crate::{order, peano, prove};
+use crate::{order, peano};
 
 #[derive(Clone, Debug)]
 pub struct Fraction {
@@ -425,7 +425,7 @@ mod tests {
 
     #[test]
     fn symbolic_equivalence_and_congruence_have_the_expected_closed_statements() {
-        let (a, b, c, d) = (
+        let (a, b, c, _d) = (
             representative("n1", "p1"),
             representative("n2", "p2"),
             representative("n3", "p3"),
