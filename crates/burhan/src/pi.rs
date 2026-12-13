@@ -171,6 +171,10 @@ pub enum Node {
 pub struct Case {
     pub ctor: String,
     pub binders: Vec<String>,
+    /// One name per recursive argument, with the position of the argument it is
+    /// the hypothesis for. A case over a constructor with no recursive argument
+    /// names none, and iota needs no signature to know which is which.
+    pub ihs: Vec<(usize, String)>,
     pub body: Term,
 }
 
@@ -478,10 +482,17 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
                         "infer: the cases are not in the signature's constructor order",
                     ));
                 }
-                if !sig.recursive_args(ctor).is_empty() {
+                let recursive = sig.recursive_args(ctor);
+                if case.ihs.len() != recursive.len() {
                     return Err(Error::Shape(
-                        "infer: this eliminator gives no induction hypothesis to a case, and the \
-                         tree has no inductive with a recursive argument yet",
+                        "infer: a case names one induction hypothesis per recursive argument, and \
+                         this one does not",
+                    ));
+                }
+                if case.ihs.iter().map(|(i, _)| *i).ne(recursive.iter().copied()) {
+                    return Err(Error::Shape(
+                        "infer: a case's induction hypotheses are not for the recursive arguments \
+                         of its constructor",
                     ));
                 }
                 if case.binders.len() != ctor.args.len() {
@@ -498,6 +509,14 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
                     case.binders.iter().map(|b| Term::var(b)).collect(),
                 );
                 let expected = subst_term(&cod, &x, &at)?;
+                // The hypothesis for a recursive argument is the motive at that
+                // argument: the value it stands for is a strict subterm, which is
+                // what the signature's positivity check is there to guarantee.
+                for (i, ih) in case.ihs.iter() {
+                    let arg = Term::var(&case.binders[*i]);
+                    let ih_ty = subst_term(&cod, &x, &arg)?;
+                    under = under.bind(ih, ih_ty);
+                }
                 check(&under, &case.body, &expected)?;
             }
             subst_term(&cod, &x, scrutinee)
@@ -600,7 +619,9 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
             let scrutinee = subst_term(scrutinee, name, with)?;
             let mut out = Vec::with_capacity(cases.len());
             for case in cases {
-                let body = if case.binders.iter().any(|b| b == name) {
+                let shadowed = case.binders.iter().any(|b| b == name)
+                    || case.ihs.iter().any(|(_, ih)| ih == name);
+                let body = if shadowed {
                     case.body.clone()
                 } else {
                     subst_term(&case.body, name, with)?
@@ -608,6 +629,7 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
                 out.push(Case {
                     ctor: case.ctor.clone(),
                     binders: case.binders.clone(),
+                    ihs: case.ihs.clone(),
                     body,
                 });
             }
@@ -799,6 +821,20 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
                         for (b, a) in case.binders.iter().zip(args.iter()) {
                             body = subst_term(&body, b, a)?;
                         }
+                        // The hypothesis for a recursive argument is the eliminator
+                        // again at that argument, which is what makes the reduction
+                        // structural: the argument is a strict subterm.
+                        for (i, ih) in case.ihs.iter() {
+                            let at = args.get(*i).cloned().ok_or(Error::Shape(
+                                "normalize: an induction hypothesis has no argument",
+                            ))?;
+                            let ih_term = Term::rec(
+                                (**motive).clone(),
+                                cases.clone(),
+                                at,
+                            );
+                            body = subst_term(&body, ih, &ih_term)?;
+                        }
                         body
                     }
                     _ => {
@@ -876,6 +912,7 @@ fn alpha(a: &Term, b: &Term, sa: &mut Vec<String>, sb: &mut Vec<String>) -> bool
                 && ca.iter().zip(cb.iter()).all(|(x, y)| {
                     x.ctor == y.ctor
                         && x.binders == y.binders
+                        && x.ihs == y.ihs
                         && alpha(&x.body, &y.body, sa, sb)
                 })
         }
@@ -951,6 +988,194 @@ mod tests {
         )
     }
 
+
+    /// `Tree`: a leaf, or a node over two trees. The first declared type in the
+    /// tree with a recursive argument, and the reason a case needs a hypothesis.
+    fn tree_env() -> crate::data::Env {
+        use crate::data::{Ctor, Signature, Ty};
+        let mut env = crate::data::Env::new();
+        env.declare(Signature {
+            name: "Tree".to_string(),
+            params: Vec::new(),
+            ctors: vec![
+                Ctor {
+                    name: "leaf".to_string(),
+                    args: Vec::new(),
+                },
+                Ctor {
+                    name: "node".to_string(),
+                    args: vec![Ty::SelfType, Ty::SelfType],
+                },
+            ],
+        })
+        .expect("the tree declares");
+        env
+    }
+
+    #[test]
+    fn a_recursive_argument_gets_an_induction_hypothesis() {
+        // `count` by the eliminator: `leaf` is 0, `node a b` is `S(count a)`, and the
+        // `count a` is the hypothesis the case is given. Before this the case had no
+        // hypothesis and a recursive signature was refused outright.
+        let env = tree_env();
+        let ctx = Ctx::with_env(env);
+        let tree = Term::declared("Tree");
+        let motive = Term::lam("t", tree.clone(), Term::nat());
+        let cases = vec![
+            Case {
+                ctor: "leaf".to_string(),
+                binders: Vec::new(),
+                ihs: Vec::new(),
+                body: Term::lit(0),
+            },
+            Case {
+                ctor: "node".to_string(),
+                binders: vec!["a".to_string(), "b".to_string()],
+                ihs: vec![(0, "ih_a".to_string()), (1, "ih_b".to_string())],
+                body: Term::succ(Term::var("ih_a")),
+            },
+        ];
+        let count = Term::lam(
+            "t",
+            tree.clone(),
+            Term::rec(motive, cases, Term::var("t")),
+        );
+        assert_eq!(
+            infer(&ctx, &count).expect("the eliminator has a type"),
+            Term::pi("t", tree.clone(), Term::nat())
+        );
+
+        // iota, twice: `count (node leaf leaf)` is `S (count leaf)`, and `count leaf`
+        // is `0`.
+        let two = Term::ctor(
+            "node",
+            vec![Term::ctor("leaf", vec![]), Term::ctor("leaf", vec![])],
+        );
+        assert!(
+            def_eq(
+                &Term::app(count.clone(), two),
+                &Term::succ(Term::lit(0))
+            )
+            .expect("the reduction runs"),
+            "the hypothesis stands for the eliminator at the recursive argument"
+        );
+        println!("RECURSOR-IH: constructors=2 recursive_args=2 iota_reductions=2");
+    }
+
+    #[test]
+    fn a_case_that_names_the_wrong_hypotheses_is_refused() {
+        let env = tree_env();
+        let ctx = Ctx::with_env(env);
+        let tree = Term::declared("Tree");
+        let motive = Term::lam("t", tree.clone(), Term::nat());
+        // No hypothesis for the two recursive arguments: refused.
+        let missing = vec![
+            Case {
+                ctor: "leaf".to_string(),
+                binders: Vec::new(),
+                ihs: Vec::new(),
+                body: Term::lit(0),
+            },
+            Case {
+                ctor: "node".to_string(),
+                binders: vec!["a".to_string(), "b".to_string()],
+                ihs: Vec::new(),
+                body: Term::lit(0),
+            },
+        ];
+        let t = Term::rec(motive.clone(), missing, Term::var("t"));
+        assert!(
+            infer(&ctx, &t).is_err(),
+            "a case without its hypotheses is refused"
+        );
+        // A hypothesis for an argument that is not recursive: refused.
+        let wrong = vec![
+            Case {
+                ctor: "leaf".to_string(),
+                binders: Vec::new(),
+                ihs: vec![(0, "ih".to_string())],
+                body: Term::lit(0),
+            },
+            Case {
+                ctor: "node".to_string(),
+                binders: vec!["a".to_string(), "b".to_string()],
+                ihs: vec![(0, "ih_a".to_string()), (1, "ih_b".to_string())],
+                body: Term::succ(Term::var("ih_a")),
+            },
+        ];
+        let t = Term::rec(motive, wrong, Term::var("t"));
+        assert!(
+            infer(&ctx, &t).is_err(),
+            "a hypothesis for an argument that is not recursive is refused"
+        );
+    }
+
+    #[test]
+    fn a_negative_recursive_argument_is_refused_at_the_declaration() {
+        // The precondition for any induction hypothesis: a declared type may not
+        // occur to the left of an arrow in its own constructors. `Bad := mk (Bad ->
+        // Nat)` is the smallest type that would make the eliminator unsound, and it
+        // is refused where types are declared, before any term can name it.
+        use crate::data::{Ctor, Env, Signature, Ty};
+        let mut env = Env::new();
+        let refused = env.declare(Signature {
+            name: "Bad".to_string(),
+            params: Vec::new(),
+            ctors: vec![Ctor {
+                name: "mk".to_string(),
+                args: vec![Ty::Arrow(Box::new(Ty::SelfType), Box::new(Ty::Nat))],
+            }],
+        });
+        let message = refused.expect_err("a negative recursive argument is refused");
+        assert!(
+            message.contains("negative") || message.contains("strictly"),
+            "the refusal says why: {message}"
+        );
+        assert!(
+            env.signature("Bad").is_none(),
+            "and the type is not in the environment afterwards"
+        );
+
+        // And with the type refused, no eliminator over it can be built: the layer
+        // has no `Bad` to type a constructor against.
+        let ctx = Ctx::with_env(env);
+        assert!(
+            infer(&ctx, &Term::ctor("mk", vec![])).is_err(),
+            "a constructor of a refused type has no type"
+        );
+    }
+
+    #[test]
+    fn the_eliminator_cannot_produce_false() {
+        // The failure that matters: a proof of `False` out of the eliminator. The
+        // motive says `False` and the case body is a proof of something else, so the
+        // case does not check and no term is produced.
+        let env = tree_env();
+        let ctx = Ctx::with_env(env);
+        let tree = Term::declared("Tree");
+        let motive = Term::lam("t", tree.clone(), Term::prop(Prop::False));
+        let zero_is_zero = crate::kernel::refl(&Expr::lit(0)).expect("0 = 0 is a theorem");
+        let cases = vec![
+            Case {
+                ctor: "leaf".to_string(),
+                binders: Vec::new(),
+                ihs: Vec::new(),
+                body: Term::proof(&zero_is_zero).expect("a closed theorem is a proof"),
+            },
+            Case {
+                ctor: "node".to_string(),
+                binders: vec!["a".to_string(), "b".to_string()],
+                ihs: vec![(0, "ih_a".to_string()), (1, "ih_b".to_string())],
+                body: Term::proof(&zero_is_zero).expect("a closed theorem is a proof"),
+            },
+        ];
+        let t = Term::rec(motive, cases, Term::ctor("leaf", vec![]));
+        assert!(
+            infer(&ctx, &t).is_err(),
+            "a case whose body is not a proof of `False` is refused, so the eliminator produces no `False`"
+        );
+    }
+
     #[test]
     fn the_recursor_eliminates_a_declared_value() {
         // Before the recursor this statement could not be written in this layer at
@@ -997,6 +1222,7 @@ mod tests {
             .map(|(i, name)| Case {
                 ctor: (*name).to_string(),
                 binders: Vec::new(),
+                ihs: Vec::new(),
                 body: Term::proof(&proof_at(&Term::ctor(name, vec![]), i as u128))
                     .expect("a closed theorem is a proof"),
             })
@@ -1029,6 +1255,7 @@ mod tests {
             .map(|(i, name)| Case {
                 ctor: (*name).to_string(),
                 binders: Vec::new(),
+                ihs: Vec::new(),
                 body: Term::lit(i as u128),
             })
             .collect();

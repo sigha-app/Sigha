@@ -298,9 +298,9 @@ with_env	pi.rs	a3803fe46a9d66a1
 env	pi.rs	c78ff4fba97824e2
 bind	pi.rs	3fcb738d2f330e00
 lookup	pi.rs	6274faa923292268
-infer	pi.rs	fa55f18fb0cf16da
+infer	pi.rs	bba36d427af1579b
 check	pi.rs	cc6b47bf86fb716b
-subst_term	pi.rs	8000aed354dc6148
+subst_term	pi.rs	3daf50597639ef54
 normalize	pi.rs	581a7df15ebc32bf
 def_eq	pi.rs	42aa27d5494c0608
 show	pi.rs	45e8c2e83f4a2e46
