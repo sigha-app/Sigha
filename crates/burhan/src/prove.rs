@@ -433,6 +433,27 @@ fn hypothesis_steps(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
     out
 }
 
+/// The summands of a sum, right-nested: `a + (b + c)` is `a`, `b`, `c`.
+fn summands(e: &Expr) -> Vec<Expr> {
+    let mut out = Vec::new();
+    let mut current = e;
+    while let Expr::Add(left, right) = current {
+        out.push((**left).clone());
+        current = right;
+    }
+    out.push(current.clone());
+    out
+}
+
+/// The sum without `d` on the right, when the last summand is exactly `d`.
+fn strip_sum(e: &Expr, d: &Expr) -> Option<Expr> {
+    match e {
+        Expr::Add(left, right) if **right == *d => Some((**left).clone()),
+        Expr::Add(left, right) => Some(Expr::Add(left.clone(), Box::new(strip_sum(right, d)?))),
+        _ => None,
+    }
+}
+
 /// A key that makes two terms the same node in the search's visited set.
 pub(crate) fn key(term: &Expr) -> String {
     match term {
@@ -1019,9 +1040,18 @@ pub fn prove_with(
         // closed however many rules the search had.
         let mut assumed: Vec<Prop> = assumed.to_vec();
         assumed.push((**antecedent).clone());
-        let Some(inner) = prove_with(consequent, &assumed, limits)? else {
+        let Some(mut inner) = prove_with(consequent, &assumed, limits)? else {
             return Ok(None);
         };
+        // A hypothesis the proof never needed still has to be in the theorem: the
+        // kernel's `imp_intro` discharges what the premise carries, and a proof
+        // that dropped an unused assumption could not be discharged afterwards.
+        // `1 <= 1 (witness 0) -> 1 = 1` is the shape this was costing.
+        if !inner.theorem.hyps().contains(antecedent) {
+            let assumed = recorder::assume((**antecedent).clone())?;
+            inner.theorem =
+                recorder::and_elim_right(&recorder::and_intro(&assumed, &inner.theorem)?)?;
+        }
         let mut theorem = match recorder::imp_intro(antecedent, &inner.theorem) {
             Ok(theorem) => theorem,
             Err(_) => return Ok(None),
@@ -1077,6 +1107,39 @@ pub fn prove_with(
         Prop::Eq(lhs, rhs) => (lhs.clone(), rhs.clone()),
         _ => return Ok(None),
     };
+    // Cancellation: a hypothesis `x + d = y + d` proves `x = y` through
+    // `peano::add_cancel_at`, and that is the whole step. It is the one shape the
+    // additive statements needed that no rewrite rule could give, because the
+    // rule is not a subterm replacement - it removes the same summand from both
+    // sides of an equation that is already there.
+    for assumption in assumed {
+        let Prop::Eq(left, right) = assumption else { continue };
+        for d in summands(left) {
+            let (Some(x), Some(y)) = (strip_sum(left, &d), strip_sum(right, &d)) else {
+                continue;
+            };
+            if x != lhs || y != rhs {
+                continue;
+            }
+            let Ok(the_hypothesis) = recorder::assume(assumption.clone()) else { continue };
+            let Ok(cancel) = crate::peano::add_cancel_at(&x, &y, &d) else { continue };
+            let Ok(mut theorem) = recorder::imp_elim(&cancel, &the_hypothesis) else { continue };
+            for other in assumed.iter().filter(|h| **h != *assumption) {
+                let Ok(extra) = recorder::assume(other.clone()) else { continue };
+                let Ok(both) = recorder::and_intro(&extra, &theorem) else { continue };
+                theorem = recorder::and_elim_right(&both)?;
+            }
+            for name in binders.iter().rev() {
+                theorem = recorder::all_intro(name, &theorem)?;
+            }
+            if theorem.concl() != goal {
+                return Err(Error::Mismatch(
+                    "prove: the cancelled proof does not conclude the goal it was given",
+                ));
+            }
+            return Ok(Some(Proof { theorem, steps: 1 }));
+        }
+    }
     // Two different normal forms refute the goal, so the search never runs: a
     // false identity costs a normal form and not a budget.
     // Only when nothing is assumed: a hypothesis can make two different normal
@@ -2117,11 +2180,19 @@ theorem add_one (a b : Nat) : a = b -> a + 1 = b + 1 := by auto"#;
 
     #[test]
     fn a_goal_outside_the_fragment_is_not_proved() {
-        // An implication between equations is a proposition the rewriter has no rule
-        // for. It is refused, not guessed: the prover only proves equations.
-        let text = "burhan 1\n\ntheorem identity_arrow (a : Nat) : a + 0 = a -> a + 0 = a := by auto\n";
+        // A conjunction is a proposition the prover has no rule for: it rewrites
+        // equations and it assumes antecedents, and it has no way to build an
+        // `And`. It is refused, not guessed. (An implication is inside the
+        // fragment now - `identity_arrow` below - because the antecedent is
+        // assumed and discharged; this test used to pin the arrow as refused,
+        // and that pin moved when the arrow moved.)
+        let text = "burhan 1\n\ntheorem both (a : Nat) : a + 0 = a /\\ a = a := by auto\n";
         let outcomes = check_source(text, Limits::default()).expect("the file parses");
-        assert!(!outcomes[0].solved(), "a non-equation was reported as proved");
+        assert!(!outcomes[0].solved(), "a conjunction was reported as proved");
+
+        let arrow = "burhan 1\n\ntheorem identity_arrow (a : Nat) : a + 0 = a -> a + 0 = a := by auto\n";
+        let outcomes = check_source(arrow, Limits::default()).expect("the file parses");
+        assert!(outcomes[0].solved(), "an implication is inside the fragment");
     }
 
     #[test]
