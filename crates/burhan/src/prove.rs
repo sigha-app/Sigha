@@ -1722,6 +1722,23 @@ theorem lit_le_goal : 7 <= 9 (witness 2) := by auto"#;
         }
     }
 
+    /// An implication is a goal like any other: the antecedent is assumed and the
+    /// consequent proved under it, and the kernel's `imp_intro` discharges it. A
+    /// hypothesis the proof did not use is refused there, not dropped.
+    #[test]
+    fn an_implication_is_proved_under_its_antecedent() {
+        let source = r#"burhan 1
+theorem swap (a b : Nat) : a = b -> b = a := by auto
+theorem add_one (a b : Nat) : a = b -> a + 1 = b + 1 := by auto"#;
+        let checked = check_module(source, Limits::default()).expect("the file checks");
+
+        for outcome in &checked.outcomes {
+            let proof = outcome.proof.as_ref().expect(&outcome.name);
+            assert_eq!(proof.theorem.concl(), &outcome.statement);
+            assert!(proof.theorem.hyps().is_empty(), "{}", outcome.name);
+        }
+    }
+
     /// The file the language actually proves: `proofs/double.burhan`, read and
     /// checked on every run. It is the tree's answer to "0 lines of burhan
     /// generate a theorem", and the counts are pinned so a file that stops being
