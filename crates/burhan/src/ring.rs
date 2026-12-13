@@ -627,17 +627,22 @@ fn merge_runs(terms: &[Expr], mons: &[Monomial], proof: Thm) -> Result<(Vec<Expr
 /// with no sorting, merges nothing and leaves all 96 terms standing (measured).
 /// The 405,653 is the price of bringing them together.
 ///
-/// The written model behind that claim, and the floor it gives for this list: one
-/// kernel step applies one rule instance at one position; the only rules that
-/// change the order of summands are the adjacent exchange and associativity, so a
-/// term moves past exactly one neighbour per step; two like terms can only be
-/// added once associativity has made them siblings; and a merge must at least add
-/// two numerals. On the measured key sequence of these 96 monomials, grouping
-/// equal keys requires 1,989 adjacent exchanges; with one associativity and one
-/// numeral step per merge, the floor is 1,989 + 30 + 30 = 2,049 steps. The route
-/// pays 405,653 for that part, 198 times the floor. The model bounds a proof that
-/// reorders and merges this list; it does not bound a proof that never builds the
-/// list.
+/// The floor for that part, on a written model and the measured cost of a move:
+/// one rule instance at one position; the only rules that change the order of
+/// summands are the adjacent exchange and associativity; two like terms are added
+/// only once associativity has made them siblings; a merge must add two numerals.
+/// One adjacent exchange in a long right-nested sum costs **105 steps** - measured
+/// by inserting one term into a sorted sum of 95 - because the swap rule is an
+/// associativity chain plus a congruence lift, not one rewrite. Inserting these 96
+/// monomials in the order `expand` writes them into a sorted map takes 936
+/// exchange positions, so 936 * 105 = 98,280, plus 30 merges at 699 = 20,970: a
+/// floor of 119,250 against the 405,653 paid, 3.4 times the floor.
+///
+/// A first version of this model charged one step per exchange and read the same
+/// measurement as 198 times the floor. The model was wrong about what a step
+/// costs, and the number moved by two orders of magnitude when it was corrected.
+/// The model bounds a proof that reorders and merges this list; it does not bound
+/// a proof that never builds the list.
 ///
 /// The comparison across variable counts was measured too: the same transport
 /// with `c` dropped - five integers instead of six - costs 1,301,702 steps and
