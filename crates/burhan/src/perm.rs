@@ -45,6 +45,10 @@ pub fn add4_swap(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 ///
 /// Each half is `add4_swap`; the join is the associativity that puts the two
 /// halves back in the shape the statement names.
+// Eight terms are the rule's own statement: a, b, c, d, e, f, g and h are the
+// eight summands the law names, and a struct would rename them at the one call
+// site that names the law without making the statement any shorter.
+#[allow(clippy::too_many_arguments)]
 pub fn sum8_perm(
     a: &Expr,
     b: &Expr,

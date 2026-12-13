@@ -97,13 +97,6 @@ pub fn z_le_antisym(
     all_intro("a", &t)
 }
 
-
-
-
-
-
-
-
 /// `forall a b k. ZLe(a, b, 0, 0, k) -> ZLe(0, 0, b, a, k)`: the negation of an
 /// integer at most zero is at least zero.
 ///
@@ -119,19 +112,6 @@ pub fn z_le_neg(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
     let t = all_intro("b", &t)?;
     all_intro("a", &t)
 }
-
-/// `forall a b c d e f k j. ZLe(a, b, c, d, k) -> ZLe(c, d, e, f, j) ->
-/// ZLe(a, b, e, f, k + j)`: the order is transitive, witnesses added.
-///
-/// The two premises read `(a + d) + k = c + b` and `(c + f) + j = e + d`. Adding
-/// `b` to the second gives `(e + b) + d` on the right, and the left side is the
-/// same sum of five summands as `((a + k) + (f + j)) + d` once the first premise
-/// has replaced `c + b`; `add_cancel` drops the `d` and leaves the claim.
-// Eight terms are the rule's own statement: a, b, c, d, e, f and the two witnesses.
-// A struct would rename them at the one call site that names the law.
-
-
-
 
 /// `forall a b c d. (exists k. ZLe(a, b, c, d, k)) or (exists k. ZLe(c, d, a, b, k))`:
 /// the order on the integers is total.
@@ -359,8 +339,6 @@ mod tests {
             }
         }
     }
-
-
 
     #[test]
     fn a_negated_integer_at_most_zero_is_at_least_zero() {
