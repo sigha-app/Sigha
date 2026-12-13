@@ -137,6 +137,7 @@ equivalent	fraction.rs	44529a99a4d05235
 equivalent_refl	fraction.rs	85c292f66d0ac58c
 fraction_literal_comparison	fraction.rs	a28ca509a7204b09
 fraction_symmetric	fraction.rs	c8930846aadc27dc
+fraction_transitive	fraction.rs	f08e57e66120ea68
 from_predecessor	fraction.rs	1abcce4e1d4a3e34
 literal	fraction.rs	66e9a34e54cc63c5
 plus	fraction.rs	7972e986a80bbc66
@@ -400,7 +401,7 @@ z_le_refl	zorder.rs	3dfb76d23b139c3f
 zle	zorder.rs	650c4daf3f8c040a
 #
 # The fingerprint of every function a proof is built out of that no cell names.
-derived	fraction.rs	825caaf4a1b30afd
+derived	fraction.rs	60fe73a18e189b8a
 fraction_le_respects_the_left_equivalence	fraction.rs	fa098b5451ba5ddd
 fraction_le_respects_the_right_equivalence	fraction.rs	113c591360813c58
 le	fraction.rs	c656ca5a0748ff4c

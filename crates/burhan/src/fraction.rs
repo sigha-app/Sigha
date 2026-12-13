@@ -242,12 +242,64 @@ pub fn fraction_le_respects_the_right_equivalence() -> Result<Thm, Error> {
     close(closed, &["n1", "p1", "n2", "p2", "n3", "p3"])
 }
 
+/// `equivalent(a, b) -> equivalent(b, c) -> equivalent(a, c)`.
+///
+/// Cross-multiply the two hypotheses by the missing denominators so both speak
+/// about `n2 * a.den * c.den`: the first by `c.den` on the right, the second by
+/// `a.den` on the right. `swap_last` turns the two sides into
+/// `(x * c.den) * b.den` and `(y * a.den) * b.den`, and `mul_cancel` at
+/// `b.den = S(p2)` drops the common factor. Every step is a named
+/// rearrangement; nothing goes through the prover and nothing is transported.
+pub fn fraction_transitive() -> Result<Thm, Error> {
+    let a = representative("n1", "p1");
+    let b = representative("n2", "p2");
+    let c = representative("n3", "p3");
+    let (ad, bd, cd) = (a.denominator(), b.denominator(), c.denominator());
+    let (an, bn, cn) = (
+        a.numerator.clone(),
+        b.numerator.clone(),
+        c.numerator.clone(),
+    );
+
+    let ab = a.equivalent(&b);
+    let bc = b.equivalent(&c);
+    let h1 = kernel::assume(ab.clone())?;
+    let h2 = kernel::assume(bc.clone())?;
+
+    // (n1*S(p2))*S(p3) = (n2*S(p1))*S(p3)
+    let left_scaled = kernel::mul_congr(&h1, &kernel::refl(&cd)?)?;
+    // (n2*S(p1))*S(p3) = (n2*S(p3))*S(p1)
+    let left_turned = kernel::trans(&left_scaled, &swap_last(&bn, &ad, &cd)?)?;
+    // (n2*S(p3))*S(p1) = (n3*S(p2))*S(p1)
+    let right_scaled = kernel::mul_congr(&h2, &kernel::refl(&ad)?)?;
+    // (n3*S(p2))*S(p1) = (n3*S(p1))*S(p2)
+    let right_turned = kernel::trans(&right_scaled, &swap_last(&cn, &bd, &ad)?)?;
+    // (n1*S(p2))*S(p3) = (n3*S(p1))*S(p2)
+    let spine = kernel::trans(&left_turned, &right_turned)?;
+    // (n1*S(p3))*S(p2) = (n1*S(p2))*S(p3)
+    let start = kernel::sym(&swap_last(&an, &bd, &cd)?)?;
+    let joined = kernel::trans(&start, &spine)?;
+
+    let cancel = crate::at!(
+        peano::mul_cancel()?,
+        &(an.clone() * cd.clone()),
+        &(cn.clone() * ad.clone()),
+        &b.predecessor
+    )?;
+    let result = kernel::imp_elim(&cancel, &joined)?;
+    close(
+        kernel::imp_intro(&ab, &kernel::imp_intro(&bc, &result)?)?,
+        &["n1", "p1", "n2", "p2", "n3", "p3"],
+    )
+}
+
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("fraction_le_respects_the_left_equivalence", fraction_le_respects_the_left_equivalence()?),
         ("fraction_le_respects_the_right_equivalence", fraction_le_respects_the_right_equivalence()?),
         ("fraction_symmetric", fraction_symmetric()?),
+        ("fraction_transitive", fraction_transitive()?),
     ])
 }
 
