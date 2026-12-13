@@ -246,6 +246,30 @@ both ends and stops where the two meet, which is the same chain at half the widt
      second one is read off the equation instead (`j = j + 0 = j + k = 0`), because
      `zero_sum_at(j, k)` cannot be called at all.
 
+  **A case body shared as a lemma costs more than two copies of it, measured.**
+  `mul_cancel` splits `a` and `b` with `le_total` and runs the same argument in each
+  branch. Written as one closed lemma (`forall __x __y __n j. __x + j = __y ->
+  __x*S(__n) = __y*S(__n) -> __x = __y`) and instantiated at `(a, b, m)` and at
+  `(b, a, m)`, the three theorems measured on 13 December 2026 are `mul_cancel`
+  1,814 -> 1,842, `mul_distinct` 1,826 -> 1,854, `mul_injective` 2,122 -> 2,150 -
+  every one 28 steps worse, with the statements, the hypotheses and the free
+  variables unchanged. `Thm::steps` counts the nodes of the derivation tree, and
+  `all_elim` carries its premise's whole subtree into the conclusion, so a lemma
+  used twice is two copies plus the instantiations. What a representation can save
+  here is a case, not a copy. The split itself is irreducible - two naturals with
+  no difference to cancel have no other way in - and `le_total` is where the
+  witness comes from. Where a representation does pay is where it removes the split
+  rather than the repetition: `norm_nat_swap` is 168 steps and no case because the
+  distance is a variable, and the six sign chambers the norm would need are two
+  because `(u - v)² + u*v` has no subtraction in it.
+
+  The lemma above also carries a second measured shape of the binder trap:
+  `cancel_of_sum` at `(b, a, m)` is refused with `subst: the term would be captured
+  by a binder` when its binders are named `a`, `b`, `m`, because the term `b` names
+  the binder it is being substituted past. Its binders are `__x`, `__y`, `__n` for
+  that reason, and a lemma meant to be used at a permutation of its own variables
+  has to be written that way from the start.
+
   On the other side, `prove::prove` closes any rearrangement of `+` and `*` over
   named variables. Building the goal over the names, proving it, and
   `all_elim`-ing the values (`proved_at` here) gave
