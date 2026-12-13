@@ -609,11 +609,39 @@ fn merge_runs(terms: &[Expr], mons: &[Monomial], proof: Thm) -> Result<(Vec<Expr
 ///
 /// What it costs, measured on the general shear transport's left side - 96
 /// monomials collecting into 66, 30 runs of like terms: 761,440 kernel steps and
-/// 1,047 MB of peak memory, 23.6 seconds. One merge is 699 steps, so the merges
-/// are 21,000 of that; the rest is the per-monomial permutation and `map_sum` that
-/// put the monomials in the map's order. Two sides of that identity do not fit in
+/// 1,047 MB of peak memory, 23.6 seconds. Two sides of that identity do not fit in
 /// one process on a 2 GB box, which is why the general transport is not paid for
 /// through this route.
+///
+/// Where the 761,440 goes, each part measured on that same side:
+///
+/// - `expand`: 224,523 steps, 96 monomials.
+/// - the per-monomial shape pass below, with its `map_sum` over 96 terms and no
+///   sorting: 131,264 steps, so 355,787 after both.
+/// - the sort and the merges: the remaining 405,653.
+///
+/// The merges are not what the last part pays for. One merge is 699 steps, and 30
+/// of them would be 20,970 - but a merge needs its two like monomials adjacent,
+/// and in the order `expand` writes there are no adjacent like pairs at all: every
+/// one of the 30 duplicates is separated from its twin. Merging them directly,
+/// with no sorting, merges nothing and leaves all 96 terms standing (measured).
+/// The 405,653 is the price of bringing them together.
+///
+/// The written model behind that claim, and the floor it gives for this list: one
+/// kernel step applies one rule instance at one position; the only rules that
+/// change the order of summands are the adjacent exchange and associativity, so a
+/// term moves past exactly one neighbour per step; two like terms can only be
+/// added once associativity has made them siblings; and a merge must at least add
+/// two numerals. On the measured key sequence of these 96 monomials, grouping
+/// equal keys requires 1,989 adjacent exchanges; with one associativity and one
+/// numeral step per merge, the floor is 1,989 + 30 + 30 = 2,049 steps. The route
+/// pays 405,653 for that part, 198 times the floor. The model bounds a proof that
+/// reorders and merges this list; it does not bound a proof that never builds the
+/// list.
+///
+/// The comparison across variable counts was measured too: the same transport
+/// with `c` dropped - five integers instead of six - costs 1,301,702 steps and
+/// 1,405 MB through `ring_nf`, against 1,539,541 and 1.81 GB with `c` in it.
 ///
 /// The order it collects into is the map's - the monomials in key order, each
 /// written as its coefficient and its atoms - so two sides with the same map
