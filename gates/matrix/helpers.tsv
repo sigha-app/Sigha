@@ -312,6 +312,14 @@ applying_a_function_to_a_bound_variable	quant.rs	849262b3dc61a6c7
 an_equation_about_an_application	quant.rs	f1dd13589de0f037
 an_integer_equality_over_z	quant.rs	61f7c165bf9c146e
 z_is_at_most_itself_over_z_artifact	quant.rs	f94d7bf22c927254
+normal_forms	ring.rs	06a3004f3529ec67
+refutes	ring.rs	f1654e87842bd6b0
+ring_nf	ring.rs	41c0f6eb9f32ae4b
+ring_nf_within	ring.rs	4ceb121eca8360ad
+normal_form	ring.rs	09f7f6bed35f1504
+normal_form_within	ring.rs	ea2df4225d10ed15
+depth	ring.rs	915c583c2704472b
+estimate	ring.rs	d3a9d7d62a9dfd2b
 encode	source.rs	b6bac541957c9b95
 parse	source.rs	3ee2843e1bc4b914
 ceil_by_eight_exists	tiff.rs	76d83c730e6e25c8
