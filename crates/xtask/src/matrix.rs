@@ -1581,6 +1581,211 @@ fn print_digests(root: &Path, cells: &[Cell], all: bool) {
     }
 }
 
+/// `matrix --renumber`: write into the source the line number and the fingerprint
+/// the tree has for every theorem a cell names.
+///
+/// Both are written by hand beside the cell -
+/// `theorem("z_distinct", "z.rs", 161, "d9dde8494ffee8ab")` - and a commit that
+/// inserts a line above a recorded theorem leaves the number behind. `--check`
+/// reports those as rebounds and does not fail on them, which is right: the cell
+/// still names the theorem it names. What this does is bring the record back to
+/// the tree, so the next move is visible again instead of buried in a list of
+/// fifty that everybody has learned to scroll past.
+///
+/// It touches two spans on a line and nothing else: the digits of the line number
+/// and the characters inside the fingerprint's quotes. Everything else - the
+/// spacing, the order of the arguments, the rest of the line - is copied through,
+/// so `git diff` after a run is the numbers and the fingerprints and no more.
+/// Running it twice writes nothing the second time.
+fn renumber(root: &Path) -> i32 {
+    let dir = root.join(SRC);
+    let mut files: Vec<PathBuf> = match std::fs::read_dir(&dir) {
+        Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.path())).collect(),
+        Err(e) => {
+            eprintln!("matrix: {}: {e}", dir.display());
+            return 2;
+        }
+    };
+    files.sort();
+    // Every source file first: a cell in one file names a theorem in another, so
+    // the line a cell records is read from the file it names and not from the one
+    // it is written in.
+    let mut sources: BTreeMap<String, String> = BTreeMap::new();
+    for path in &files {
+        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let (Ok(text), Some(name)) = (
+            std::fs::read_to_string(path),
+            path.file_name().and_then(|n| n.to_str()),
+        ) else {
+            continue;
+        };
+        sources.insert(name.to_string(), text);
+    }
+    let mut moved_lines = 0usize;
+    let mut moved_digests = 0usize;
+    let mut rewritten = 0usize;
+    for path in &files {
+        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        let mut out = String::with_capacity(text.len());
+        let mut touched = false;
+        for chunk in text.split_inclusive('\n') {
+            match renumber_line(chunk, &sources, &mut moved_lines, &mut moved_digests) {
+                Some(new) => {
+                    out.push_str(&new);
+                    touched = true;
+                    rewritten += 1;
+                }
+                None => out.push_str(chunk),
+            }
+        }
+        if touched {
+            if let Err(e) = std::fs::write(path, out) {
+                eprintln!("matrix: {}: {e}", path.display());
+                return 2;
+            }
+        }
+    }
+    println!(
+        "matrix: renumbered {rewritten} evidence record(s) in {SRC}: {moved_lines} line number(s) and {moved_digests} fingerprint(s)"
+    );
+    0
+}
+
+/// The `theorem(NAME, FILE, LINE, FINGERPRINT)` on one line, rewritten in place.
+///
+/// `None` when the line carries no such call, or when what it records is already
+/// what the tree has. Only two spans are replaced; everything between them is
+/// copied, so a line that moves one digit does not also change its spacing.
+fn renumber_line(
+    line: &str,
+    sources: &BTreeMap<String, String>,
+    moved_lines: &mut usize,
+    moved_digests: &mut usize,
+) -> Option<String> {
+    const OPEN: &str = "theorem(";
+    let mut out = String::with_capacity(line.len() + 8);
+    let mut cursor = 0usize;
+    let mut changed = false;
+    while let Some(rel) = line[cursor..].find(OPEN) {
+        let open_end = cursor + rel + OPEN.len();
+        out.push_str(&line[cursor..open_end]);
+        match rewrite_one(&line[open_end..], sources, moved_lines, moved_digests) {
+            Some((new, used)) => {
+                out.push_str(&new);
+                cursor = open_end + used;
+                changed = true;
+            }
+            None => cursor = open_end,
+        }
+    }
+    if !changed {
+        return None;
+    }
+    out.push_str(&line[cursor..]);
+    Some(out)
+}
+
+/// One `theorem(NAME, FILE, LINE, FINGERPRINT)` call, from the character after
+/// `theorem(` to its closing bracket: the rewritten text and how much of `rest` it
+/// used. `None` when the call is not one of these, or when it already records what
+/// the tree has.
+///
+/// A line can carry two of them - `z/transport` names `z_trans` and `z_sym` - and a
+/// pass that rewrote only the first would leave the second stale for ever.
+fn rewrite_one(
+    rest: &str,
+    sources: &BTreeMap<String, String>,
+    moved_lines: &mut usize,
+    moved_digests: &mut usize,
+) -> Option<(String, usize)> {
+    let (name, i) = quoted(rest, 0)?;
+    let i = skip_ws(rest, i);
+    let i = expect(rest, i, ',')?;
+    let i = skip_ws(rest, i);
+    let (file, i) = quoted(rest, i)?;
+    let i = skip_ws(rest, i);
+    let i = expect(rest, i, ',')?;
+    let i = skip_ws(rest, i);
+    let number_start = i;
+    let number_end = number_start
+        + rest[number_start..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+    if number_end == number_start {
+        return None;
+    }
+    let recorded: usize = rest[number_start..number_end].parse().ok()?;
+    let i = skip_ws(rest, number_end);
+    let i = expect(rest, i, ',')?;
+    let i = skip_ws(rest, i);
+    let digest_start = i + 1;
+    let (digest, digest_end) = quoted(rest, i)?;
+    let close = digest_end - 1 + rest[digest_end - 1..].find(')')? + 1;
+
+    let src = sources.get(&file)?;
+    let want_line = theorem_line(src, &name)?;
+    let want_digest = match theorem_text(src, &name) {
+        Some(text) => digest_of(&text),
+        None => return None,
+    };
+    let line_moved = recorded != want_line;
+    let digest_moved = digest != want_digest;
+    if !line_moved && !digest_moved {
+        return None;
+    }
+    if line_moved {
+        *moved_lines += 1;
+    }
+    if digest_moved {
+        *moved_digests += 1;
+    }
+
+    let mut new = String::with_capacity(close + 8);
+    new.push_str(&rest[..number_start]);
+    new.push_str(&want_line.to_string());
+    new.push_str(&rest[number_end..digest_start]);
+    new.push_str(&want_digest);
+    // `digest_end - 1` is the closing quote, and it has to survive.
+    new.push_str(&rest[digest_end - 1..close]);
+    Some((new, close))
+}
+
+/// The string literal at `i`, and the index just past its closing quote.
+fn quoted(text: &str, i: usize) -> Option<(String, usize)> {
+    if text[i..].chars().next()? != '"' {
+        return None;
+    }
+    let rest = &text[i + 1..];
+    let end = rest.find('"')?;
+    Some((rest[..end].to_string(), i + 1 + end + 1))
+}
+
+fn skip_ws(text: &str, mut i: usize) -> usize {
+    while let Some(c) = text[i..].chars().next() {
+        if !c.is_whitespace() {
+            break;
+        }
+        i += c.len_utf8();
+    }
+    i
+}
+
+fn expect(text: &str, i: usize, want: char) -> Option<usize> {
+    if text[i..].chars().next()? == want {
+        Some(i + want.len_utf8())
+    } else {
+        None
+    }
+}
+
 /// Every `pub fn` in this file, by name, in the order they are written.
 fn pub_fns_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -1811,6 +2016,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut write = false;
     let mut print_digests_wanted = false;
+    let mut renumber_wanted = false;
     let mut all = false;
     let mut census_from: Option<PathBuf> = None;
     let mut i = 0;
@@ -1829,6 +2035,7 @@ pub fn run(args: &[String]) -> i32 {
                     }
                 }
             }
+            "--renumber" => renumber_wanted = true,
             "--all" => all = true,
             "--root" => {
                 i += 1;
@@ -1843,7 +2050,7 @@ pub fn run(args: &[String]) -> i32 {
             other => {
                 eprintln!("matrix: unknown argument `{other}`");
                 eprintln!(
-                    "usage: cargo xtask matrix [--check | --write | --print-digests [--all]] [--census PATH] [--root DIR]"
+                    "usage: cargo xtask matrix [--check | --write | --renumber | --print-digests [--all]] [--census PATH] [--root DIR]"
                 );
                 return 2;
             }
@@ -1861,6 +2068,9 @@ pub fn run(args: &[String]) -> i32 {
     if print_digests_wanted {
         print_digests(&root, &cells, all);
         return 0;
+    }
+    if renumber_wanted {
+        return renumber(&root);
     }
     // The rules that need the whole set, before either mode does anything with
     // it: a cell declared twice, and a place in the grid nobody declared. A page
