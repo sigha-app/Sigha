@@ -213,6 +213,7 @@ struct Row {
     under: String,
     place: String,
     deps: String,
+    trace_complete: bool,
 }
 
 /// One file of `crates/burhan/src`, with its comments and string literals
@@ -254,13 +255,14 @@ fn print_module(module: &str) -> i32 {
     let clean = |s: &str| s.replace(['\t', '\n'], " ");
     for e in &entries {
         println!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             e.module,
             e.name,
             e.steps,
             clean(&e.statement),
             clean(&e.under.join("; ")),
-            clean(&e.free.join(", "))
+            clean(&e.free.join(", ")),
+            if e.trace_complete { "1" } else { "0" }
         );
     }
     0
@@ -308,13 +310,14 @@ fn dump_rows(path: &str) -> Result<(), String> {
     let mut out = String::new();
     for e in &entries {
         out.push_str(&format!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             e.module,
             e.name,
             e.steps,
             e.statement.replace(['\t', '\n'], " "),
             e.under.join("; "),
-            e.free.join(", ")
+            e.free.join(", "),
+            if e.trace_complete { "1" } else { "0" }
         ));
     }
     std::fs::write(path, out).map_err(|e| format!("cannot write {path}: {e}"))
@@ -334,10 +337,10 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
             continue;
         };
         let mut f = line.split('\t');
-        let (Some(module), Some(name), Some(steps), Some(statement), Some(under), Some(free)) =
-            (f.next(), f.next(), f.next(), f.next(), f.next(), f.next())
+        let (Some(module), Some(name), Some(steps), Some(statement), Some(under), Some(free), Some(trace)) =
+            (f.next(), f.next(), f.next(), f.next(), f.next(), f.next(), f.next())
         else {
-            return Err(format!("catalogue: a row is not six fields: {line}"));
+            return Err(format!("catalogue: a row is not seven fields: {line}"));
         };
         let steps: usize = steps
             .parse()
@@ -356,6 +359,7 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
             under: split(under),
             free: split(free),
             steps,
+            trace_complete: trace == "1",
         });
     }
     Ok(out)
@@ -647,6 +651,7 @@ fn build_with(
             } else {
                 deps.into_iter().collect::<Vec<_>>().join(", ")
             },
+            trace_complete: e.trace_complete,
         });
     }
 
@@ -1212,6 +1217,21 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
         all.iter().map(|r| r.assumptions).sum::<usize>(),
         fingerprint(&all)
     ));
+    // A derivation the recorder cannot emit is measured through part of
+    // itself, so it is named in the pin instead of showing up as a step count
+    // nobody can compare. A theorem that arrives here adds a line and turns
+    // the check red; one that is fixed removes a line and has to be taken out
+    // in the same commit, because a pin that keeps a name the tree no longer
+    // has measures nothing.
+    let mut broken: Vec<&Row> = rows.iter().filter(|r| !r.trace_complete).collect();
+    broken.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
+    out.push_str(&format!(
+        "#\n# trace-incomplete: {} theorem(s) whose recorded derivation the recorder cannot emit, so\n# their step count is a count of the part that was recorded. The number may only go down.\n",
+        broken.len()
+    ));
+    for r in &broken {
+        out.push_str(&format!("#   {}/{}\n", r.module, r.name));
+    }
     out
 }
 
