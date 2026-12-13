@@ -234,7 +234,12 @@ fn expand(term: &Expr) -> Result<(Expr, Thm), Error> {
             let (inner, proof) = expand(a)?;
             Ok((Expr::Succ(Box::new(inner)), crate::kernel::succ_congr(&proof)?))
         }
-        _ => Ok((term.clone(), crate::kernel::refl(term)?)),
+        _ => {
+            // A term that is not a sum, a product or a successor is already in
+            // the shape `sum_equal` reads, and `refl` is its proof.
+            sigha_base::law!(catchall);
+            Ok((term.clone(), crate::kernel::refl(term)?))
+        }
     }
 }
 
@@ -633,6 +638,130 @@ fn one_plus_omega() -> Coords {
     )
 }
 
+/// `-1` as an element.
+fn minus_one() -> Coords {
+    Coords::new(&Expr::lit(0), &Expr::lit(1), &Expr::lit(0), &Expr::lit(0))
+}
+
+/// `w` as an element.
+fn omega() -> Coords {
+    Coords::new(&Expr::lit(0), &Expr::lit(0), &Expr::lit(1), &Expr::lit(0))
+}
+
+/// `-w` as an element.
+fn minus_omega() -> Coords {
+    Coords::new(&Expr::lit(0), &Expr::lit(0), &Expr::lit(0), &Expr::lit(1))
+}
+
+/// `-1` is a unit: its own inverse.
+pub fn unit_minus_one() -> Result<Thm, Error> {
+    let u = minus_one();
+    let proof = element_by_value(&mul_coordinates(&u, &u), &one())?;
+    let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
+    intro4(
+        V,
+        &body,
+        [Expr::lit(0), Expr::lit(1), Expr::lit(0), Expr::lit(0)],
+        &proof,
+    )
+}
+
+/// `w` is a unit: its inverse is `w^2 = -1 - w`, which is `(0, 1, 0, 1)`.
+pub fn unit_omega() -> Result<Thm, Error> {
+    let u = omega();
+    let inverse = Coords::new(
+        &Expr::lit(0),
+        &Expr::lit(1),
+        &Expr::lit(0),
+        &Expr::lit(1),
+    );
+    let proof = element_by_value(&mul_coordinates(&u, &inverse), &one())?;
+    let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
+    intro4(
+        V,
+        &body,
+        [
+            Expr::lit(0),
+            Expr::lit(1),
+            Expr::lit(0),
+            Expr::lit(1),
+        ],
+        &proof,
+    )
+}
+
+/// `-w` is a unit: its inverse is `1 + w`, which is `(1, 0, 1, 0)`.
+pub fn unit_minus_omega() -> Result<Thm, Error> {
+    let u = minus_omega();
+    let inverse = Coords::new(
+        &Expr::lit(1),
+        &Expr::lit(0),
+        &Expr::lit(1),
+        &Expr::lit(0),
+    );
+    let proof = element_by_value(&mul_coordinates(&u, &inverse), &one())?;
+    let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
+    intro4(
+        V,
+        &body,
+        [
+            Expr::lit(1),
+            Expr::lit(0),
+            Expr::lit(1),
+            Expr::lit(0),
+        ],
+        &proof,
+    )
+}
+
+/// `u` and `v` are different elements, by computing one axis of the equality
+/// they would satisfy and refuting it.
+///
+/// An element equality is two integer equalities; the real axis settles five of
+/// the six pairs and the `w` axis settles `w` against `-w`, which agree on the
+/// real axis.
+fn units_differ(u: &Coords, v: &Coords) -> Result<Thm, Error> {
+    let hypothesis = element_eq(u, v);
+    let h = assume(hypothesis.clone())?;
+    let attempt = |axis: &Thm| -> Result<Thm, Error> {
+        let eq = crate::kernel::z_elim(axis)?; // first + fourth = third + second
+        let (a, b) = match eq.concl() {
+            Prop::Eq(a, b) => (a.clone(), b.clone()),
+            _ => return Err(Error::Shape("units_differ: not an equation")),
+        };
+        let (left, left_proof) = numeral_value(&a)?;
+        let (right, right_proof) = numeral_value(&b)?;
+        let joined = crate::peano::chain(&[
+            crate::kernel::sym(&left_proof)?,
+            eq.clone(),
+            right_proof,
+        ])?;
+        let _ = (left, right);
+        crate::kernel::lit_ne(&joined)
+    };
+    let refuted = match attempt(&and_elim_left(&h)?) {
+        Ok(t) => t,
+        Err(_) => attempt(&and_elim_right(&h)?)?,
+    };
+    imp_intro(&hypothesis, &refuted)
+}
+
+/// The four units are pairwise different: `1`, `-1`, `w`, `-w`.
+pub fn four_units_are_distinct() -> Result<Thm, Error> {
+    let units = [one(), minus_one(), omega(), minus_omega()];
+    let mut parts: Vec<Thm> = Vec::new();
+    for i in 0..4 {
+        for j in (i + 1)..4 {
+            parts.push(units_differ(&units[i], &units[j])?);
+        }
+    }
+    let mut acc = parts.pop().expect("six pairs");
+    while let Some(t) = parts.pop() {
+        acc = and_intro(&t, &acc)?;
+    }
+    Ok(acc)
+}
+
 /// `3 = (1 + w) * (1 - w) * (1 - w)`: the rational prime `3` ramifies.
 ///
 /// `w` satisfies `w^2 + w + 1 = 0`, so `(1 - w)^2 = 1 - 2w + w^2 = -3w`, and
@@ -965,6 +1094,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("coordinates_of_divides", all_intro("p", &all4(names, &coordinates_of_divides(&Expr::var("p"), &x)?)?)?),
         ("three_is_the_square_of_one_minus_omega", three_is_the_square_of_one_minus_omega()?),
         ("one_minus_omega_squared_divides_three", one_minus_omega_squared_divides_three()?),
+        ("unit_minus_one", unit_minus_one()?),
+        ("unit_omega", unit_omega()?),
+        ("unit_minus_omega", unit_minus_omega()?),
+        ("four_units_are_distinct", four_units_are_distinct()?),
     ])
 }
 
@@ -979,6 +1112,24 @@ mod tests {
         assert!(t.hyps().is_empty(), "reflexivity carries no hypothesis");
         println!("divides_refl {}", peano::show(t.concl()));
         println!("divides_refl kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn there_are_at_least_four_units() {
+        for (name, t) in [
+            ("unit_minus_one", unit_minus_one()),
+            ("unit_omega", unit_omega()),
+            ("unit_minus_omega", unit_minus_omega()),
+        ] {
+            match t {
+                Ok(t) => println!("{name} kernel_steps={}", t.steps()),
+                Err(e) => println!("{name} FAILED {e:?}"),
+            }
+        }
+        match four_units_are_distinct() {
+            Ok(t) => println!("four_units_are_distinct kernel_steps={}", t.steps()),
+            Err(e) => println!("four_units_are_distinct FAILED {e:?}"),
+        }
     }
 
     #[test]

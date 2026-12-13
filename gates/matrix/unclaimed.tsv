@@ -208,6 +208,10 @@ three_is_the_square_of_one_minus_omega	pending	eisenstein_nt.rs
 one_minus_omega_squared_divides_three	pending	eisenstein_nt.rs
 axis_by_value	structural	eisenstein_nt.rs
 element_by_value	structural	eisenstein_nt.rs
+unit_minus_one	pending	eisenstein_nt.rs
+unit_omega	pending	eisenstein_nt.rs
+unit_minus_omega	pending	eisenstein_nt.rs
+four_units_are_distinct	pending	eisenstein_nt.rs
 z_mul_add	pending	z.rs
 # pending: the number of blades is the power, and the matrix has no row for the exterior algebra's multiplication
 dimension_is_two_to_the_n	pending	grassmann.rs
