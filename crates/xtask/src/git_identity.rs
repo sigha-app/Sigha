@@ -90,39 +90,113 @@ pub fn run(args: &[String]) -> i32 {
 /// a handover is made of. Commits already on main are not checked, because the
 /// rules apply from the next patch and are not retrofitted.
 ///
-/// A range whose start `git` cannot walk, rewritten to one it can.
+/// The commits a range actually names, and the line that says which base it used.
+struct Base {
+    range: String,
+    /// The range names one commit rather than a set: a head with no parent.
+    single: bool,
+    note: Option<String>,
+}
+
+/// Whether `git` can resolve `rev` to a commit in this clone.
+fn resolves(root: &Path, rev: &str) -> bool {
+    Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")])
+        .current_dir(root)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// The parent of `rev`, when it has one.
+fn parent_of(root: &Path, rev: &str) -> Option<String> {
+    let out = Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", &format!("{rev}~1")])
+        .current_dir(root)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if sha.is_empty() {
+        None
+    } else {
+        Some(sha)
+    }
+}
+
+/// The commits the trailers are read from, and a line naming the base they came from.
 ///
-/// A push that creates a branch sends `0000...0` as `before`, and the workflow
-/// hands that straight to `--range`: `git rev-list 0000..<sha>` exits 128, so
-/// the first push of every new branch failed the trailers check for a reason
-/// that had nothing to do with its commits. Measured on run 48877691780.
+/// A push hands the workflow `github.event.before..github.sha`. After a force-push
+/// that base is not an ancestor of the new head, so fetching the pushed ref does not
+/// bring it and `git rev-parse` cannot resolve it; a branch's first push sends
+/// `0000...0`, which is not a commit at all. This used to rewrite the range to
+/// `origin/main..<end>` without a word, and on a push to main `origin/main` is the
+/// head itself: the range was empty, the step verified nothing, and it exited 3.
+/// Measured on `1db57ce5` twice on 13 December.
 ///
-/// The zero start means "there was nothing here before", so the commits that
-/// belong to the branch are the ones not on the main this clone fetched, and
-/// that is what `origin/main..<end>` says. When there is no `origin/main` to
-/// compare against the range becomes the end commit alone, which is the one
-/// commit such a push can be trusted to have.
-fn without_a_zero_base(root: &Path, range: &str) -> String {
+/// What such a push did land is the head commit. So the fallback reads the head
+/// against its parent, or the head alone when it has no parent, and every fallback
+/// prints the base it used, so a reader can tell a real pass from a range that named
+/// nothing.
+fn landed_range(root: &Path, given: Option<&str>) -> Result<Base, String> {
     let zeros = "0000000000000000000000000000000000000000";
-    let Some((start, end)) = range.split_once("..") else {
-        return range.to_string();
-    };
-    let unknown = start.trim() == zeros
-        || Command::new("git")
-            .args(["rev-parse", "--verify", "--quiet", &format!("{start}^{{commit}}")])
-            .current_dir(root)
-            .status()
-            .map(|s| !s.success())
-            .unwrap_or(true);
-    if !unknown {
-        return range.to_string();
-    }
-    for base in ["origin/main", "main"] {
-        if reaches(root, &format!("{base}..{end}")) {
-            return format!("{base}..{end}");
+    let (end, why) = match given {
+        Some(range) => {
+            let Some((start, end)) = range.split_once("..") else {
+                return Err(format!("git-identity: --range {range} is not A..B"));
+            };
+            if start.trim() != zeros && resolves(root, start) {
+                return Ok(Base {
+                    range: range.to_string(),
+                    single: false,
+                    note: None,
+                });
+            }
+            let why = if start.trim() == zeros {
+                "a branch's first push sends the zero sha as its base".to_string()
+            } else {
+                format!(
+                    "{start} is not in this clone, which is what a force-push leaves behind: it is not an ancestor of the new head, so fetching the pushed ref does not bring it"
+                )
+            };
+            (end.trim().to_string(), why)
         }
+        None => {
+            for base in ["origin/main", "main"] {
+                if reaches(root, &format!("{base}..HEAD")) {
+                    return Ok(Base {
+                        range: format!("{base}..HEAD"),
+                        single: false,
+                        note: None,
+                    });
+                }
+            }
+            (
+                head_sha(root)?,
+                "there is no origin/main or main here to compare against".to_string(),
+            )
+        }
+    };
+    let end = if end.is_empty() { head_sha(root)? } else { end };
+    if !resolves(root, &end) {
+        return Err(format!("git-identity: cannot resolve {end}"));
     }
-    format!("{end}~1..{end}")
+    match parent_of(root, &end) {
+        Some(parent) => Ok(Base {
+            range: format!("{parent}..{end}"),
+            single: false,
+            note: Some(format!(
+                "{why}; reading {parent}..{end} instead, the head commit against its parent"
+            )),
+        }),
+        None => Ok(Base {
+            range: end.clone(),
+            single: true,
+            note: Some(format!("{why}; {end} has no parent, so this reads {end} alone")),
+        }),
+    }
 }
 
 /// The commit a dispatch is asking about: there is no pushed range to read it
@@ -145,29 +219,23 @@ fn head_sha(root: &Path) -> Result<String, String> {
 
 fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
     const KEYS: [&str; 2] = ["Checked-by:", "Lane:"];
-    let range = match range {
-        Some(given) => given.to_string(),
-        None => {
-            let ahead = if reaches(root, "origin/main..HEAD") {
-                "origin/main..HEAD"
-            } else if reaches(root, "main..HEAD") {
-                "main..HEAD"
-            } else {
-                eprintln!(
-                    "git-identity: no origin/main or main here to compare against; \
-                     pass --range A..B"
-                );
-                return 2;
-            };
-            ahead.to_string()
+    let base = match landed_range(root, range) {
+        Ok(base) => base,
+        Err(e) => {
+            eprintln!("{e}");
+            return 2;
         }
     };
-    let range = without_a_zero_base(root, &range);
-    let out = match Command::new("git")
-        .args(["rev-list", "--reverse", &range])
-        .current_dir(root)
-        .output()
-    {
+    if let Some(note) = &base.note {
+        println!("git-identity: {note}");
+    }
+    let range = base.range.clone();
+    let mut rev_list = Command::new("git");
+    rev_list.arg("rev-list").arg("--reverse");
+    if base.single {
+        rev_list.arg("--max-count=1");
+    }
+    let out = match rev_list.arg(&range).current_dir(root).output() {
         Ok(out) if out.status.success() => out,
         Ok(out) => {
             eprintln!("git-identity: git rev-list {range} exited {}", out.status);
@@ -184,33 +252,19 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
         .filter(|line| !line.is_empty())
         .collect();
     if commits.is_empty() {
-        // A dispatch has no pushed range: the workflow hands it `main..main` and
-        // `git rev-list` answers with nothing, so the commit under review is
-        // still `HEAD`. That one commit is what a dispatch is asking about, and
-        // checking it is a real answer, not a pass by default.
-        //
-        // A push keeps the failure: there the empty range means the range the
-        // push described did not exist, and nothing was verified.
-        if std::env::var("GITHUB_EVENT_NAME").as_deref() == Ok("workflow_dispatch") {
-            match head_sha(root) {
-                Ok(head) => {
-                    println!(
-                        "git-identity: the range {range} is empty on a workflow_dispatch, so this checks {head} instead"
-                    );
-                    commits.push(head);
-                }
-                Err(e) => {
-                    eprintln!("git-identity: {e}");
-                    return 1;
-                }
+        // The range named nothing. That is not a pass, and it is not a finding
+        // against any commit either: the honest reading is the commit the checkout
+        // is on, and it is named in one line so nobody mistakes it for a range that
+        // verified itself. If even that cannot be read, the check fails.
+        match head_sha(root) {
+            Ok(head) => {
+                println!("git-identity: {range} names no commits; reading {head} alone instead");
+                commits.push(head);
             }
-        } else {
-            // An empty range verified nothing, and exit 0 made that identical to a
-            // range whose commits all carried their trailers. The distinct code is
-            // how a caller tells the two apart; the gate's step treats it as an
-            // allowed state and says so in its summary rather than passing quietly.
-            println!("git-identity: checked 0 commits in {range} (the range is empty; nothing was verified)");
-            return EMPTY_RANGE;
+            Err(e) => {
+                eprintln!("git-identity: {range} names no commits and {e}");
+                return EMPTY_RANGE;
+            }
         }
     }
     // A tool killed in the middle of a move leaves the file it moved in the
