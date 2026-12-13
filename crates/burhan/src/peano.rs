@@ -573,7 +573,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("mul_injective", mul_injective()?),
         ("mul_eq_zero", mul_eq_zero()?),
         // The statement `distrib_right` builds, and the tree calls it in `divmod`,
-        // `prove`, `ring` and `z`. Registered for the same reason as `le_of_eq`.
+        // `prove` and `z`. Registered for the same reason as `le_of_eq`.
         (
             "mul_distrib_right",
             mul_distrib_right(&Expr::var("x"), &Expr::var("y"), &Expr::var("z"))?,
@@ -838,6 +838,22 @@ pub fn report() -> Result<String, Error> {
         grassmann.len()
     ));
     for (name, t) in &grassmann {
+        out.push_str(&format!(
+            "  {}: {}{}\n",
+            name,
+            show(t.concl()),
+            free_note(t.concl())
+        ));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
+    let fractions = crate::fraction::derived()?;
+    out.push_str(&format!(
+        "derived about fractions ({}):\n",
+        fractions.len()
+    ));
+    for (name, t) in &fractions {
         out.push_str(&format!(
             "  {}: {}{}\n",
             name,

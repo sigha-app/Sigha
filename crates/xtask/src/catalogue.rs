@@ -194,6 +194,8 @@ struct Built {
     modules: usize,
     retired: usize,
     unregistered: usize,
+    /// How many of the registered theorems were built on a search.
+    prover_backed: usize,
 }
 
 impl Built {
@@ -214,6 +216,10 @@ struct Row {
     place: String,
     deps: String,
     trace_complete: bool,
+    /// Whether a search closed part of this derivation. The kernel carries the bit
+    /// up from `prove`, so a theorem built on a search says so however many rules
+    /// sit above it.
+    prover_backed: bool,
 }
 
 /// One file of `crates/burhan/src`, with its comments and string literals
@@ -255,14 +261,15 @@ fn print_module(module: &str) -> i32 {
     let clean = |s: &str| s.replace(['\t', '\n'], " ");
     for e in &entries {
         println!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             e.module,
             e.name,
             e.steps,
             clean(&e.statement),
             clean(&e.under.join("; ")),
             clean(&e.free.join(", ")),
-            if e.trace_complete { "1" } else { "0" }
+            if e.trace_complete { "1" } else { "0" },
+            if e.prover_backed { "1" } else { "0" }
         );
     }
     0
@@ -310,14 +317,15 @@ fn dump_rows(path: &str) -> Result<(), String> {
     let mut out = String::new();
     for e in &entries {
         out.push_str(&format!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             e.module,
             e.name,
             e.steps,
             e.statement.replace(['\t', '\n'], " "),
             e.under.join("; "),
             e.free.join(", "),
-            if e.trace_complete { "1" } else { "0" }
+            if e.trace_complete { "1" } else { "0" },
+            if e.prover_backed { "1" } else { "0" }
         ));
     }
     std::fs::write(path, out).map_err(|e| format!("cannot write {path}: {e}"))
@@ -342,6 +350,11 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
         else {
             return Err(format!("catalogue: a row is not seven fields: {line}"));
         };
+        // The prover-backed bit is the eighth field. A row written before the bit
+        // existed has seven, and reads as "no search in it": the field was added
+        // to say which theorems a search built, and a row that predates it was
+        // measured when nothing could say.
+        let prover = f.next().map(|v| v == "1").unwrap_or(false);
         let steps: usize = steps
             .parse()
             .map_err(|_| format!("catalogue: {name} reports `{steps}` steps"))?;
@@ -360,6 +373,7 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
             free: split(free),
             steps,
             trace_complete: trace == "1",
+            prover_backed: prover,
         });
     }
     Ok(out)
@@ -652,6 +666,7 @@ fn build_with(
                 deps.into_iter().collect::<Vec<_>>().join(", ")
             },
             trace_complete: e.trace_complete,
+            prover_backed: e.prover_backed,
         });
     }
 
@@ -679,6 +694,7 @@ fn build_with(
         .count();
 
     let modules = listed.len();
+    let backed_count = rows.iter().filter(|r| r.prover_backed).count();
     let index = index_text(&rows, modules, unnamed);
     let pin = pin_text(&rows, unnamed);
     Ok(Built {
@@ -689,6 +705,7 @@ fn build_with(
         modules,
         retired: retired_count,
         unregistered: unnamed,
+        prover_backed: backed_count,
     })
 }
 
@@ -1194,6 +1211,16 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str(&format!(
         "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts\n# for a function that takes arguments, which can only be a helper; a function that takes none\n# can be a theorem, and a helper row does not make it one. The helpers file counts because it\n# is printed from the tree, not because somebody wrote a row in it.\n"
     ));
+    let mut backed: Vec<&Row> = rows.iter().filter(|r| r.prover_backed).collect();
+    backed.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
+    out.push_str(&format!(
+        "# prover-backed: {} theorem(s) of {} were closed by a search in `prove`, not by a proof the\n# tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built\n# on a search says so however far above the search it sits. This number may only go down:\n# rewriting one of them structurally lowers it in the same commit.\n",
+        backed.len(),
+        rows.len()
+    ));
+    for r in &backed {
+        out.push_str(&format!("#   {}/{}\n", r.module, r.name));
+    }
     let mut modules: Vec<&str> = rows.iter().map(|r| r.module.as_str()).collect();
     modules.sort();
     modules.dedup();
@@ -1249,6 +1276,13 @@ fn fingerprint(rows: &[&Row]) -> String {
 }
 
 /// The `# unregistered:` number the pin carries.
+fn pinned_prover_backed(pin: &str) -> Option<usize> {
+    pin.lines()
+        .find_map(|l| l.strip_prefix("# prover-backed: "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|n| n.parse().ok())
+}
+
 fn pinned_unregistered(pin: &str) -> Option<usize> {
     pin.lines()
         .find_map(|l| l.strip_prefix("# unregistered: "))
@@ -1288,6 +1322,33 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
             eprintln!(
                 "catalogue: the unregistered count fell from {pinned} to {}; lower the pin in the same commit, because a pin above the tree measures nothing",
                 built.unregistered
+            );
+            return 1;
+        }
+        Some(_) => {}
+    }
+    // The prover-backed pile is a contract like the unregistered one: a search is
+    // a proof the tree did not write, and the number of theorems standing on one
+    // may fall and may not rise. A stage gate that saw the library grow while
+    // this pile grew with it would be measuring the wrong thing.
+    match pinned_prover_backed(&have) {
+        None => {
+            eprintln!(
+                "catalogue: {PIN} carries no `# prover-backed:` line, so the theorems a search closed are unpinned; run `cargo xtask catalogue --write`"
+            );
+            return 1;
+        }
+        Some(pinned) if built.prover_backed > pinned => {
+            eprintln!(
+                "catalogue: the prover-backed count rose from {pinned} to {}: {} theorem(s) are built on a search. Write the proof structurally, or say why the search is the proof and lower the pin in the same commit",
+                built.prover_backed, built.prover_backed
+            );
+            return 1;
+        }
+        Some(pinned) if built.prover_backed < pinned => {
+            eprintln!(
+                "catalogue: the prover-backed count fell from {pinned} to {}; lower the pin in the same commit, because a pin above the tree measures nothing",
+                built.prover_backed
             );
             return 1;
         }

@@ -628,17 +628,13 @@ fn numeral_value(term: &Expr) -> Option<u128> {
     }
 }
 
-/// The prover's own normal form, kept beside the ring normaliser on purpose.
+/// The prover's own normal form.
 ///
 /// This is the two-sided sort: expand a side, sort its monomials, and compare the
-/// two sorted sums. `ring::ring_nf` does the same job and is cheaper where the
-/// lists are long - 15,401 steps against 23,449 on the Karatsuba coefficient - and
-/// on a list of three or four summands it is up to 8 steps more expensive, because
-/// the exchanges it picks are not always the ones at the end of the list. The
-/// prover closes thousands of small goals like that, so it keeps the sort it had,
-/// and `ring_nf` is called where it wins: `sum_equal`, and every caller of it. A
-/// number that moves backwards is worse than two implementations of one idea, and
-/// both are pinned by the tests in the two modules.
+/// two sorted sums. It is the only normal form in the tree now: the separate ring
+/// normaliser was deleted on 13 December 2026, and the theorems that leaned on it
+/// went with it. A theorem this closes is marked `prover_backed` in the catalogue,
+/// because a search answered it and nobody wrote the proof.
 /// The polynomial normal form of a term, or `None` when the term is outside the
 /// fragment this decides: `+` and `*` over variables, with no numeral and no
 /// successor.
@@ -1031,6 +1027,21 @@ pub fn prove_with(
 /// prover is the one it was before there were definitions, and every other caller
 /// keeps that behaviour.
 pub fn prove_with_in(
+    goal: &Prop,
+    assumed: &[Prop],
+    env: Option<&crate::data::Env>,
+    limits: Limits,
+) -> Result<Option<Proof>, Error> {
+    // Every answer this function returns was closed by a search, so it is marked
+    // here once rather than at each of the returns below: a theorem built on a
+    // search says so wherever it ends up.
+    Ok(prove_inner(goal, assumed, env, limits)?.map(|p| Proof {
+        theorem: p.theorem.mark_prover_backed(),
+        steps: p.steps,
+    }))
+}
+
+fn prove_inner(
     goal: &Prop,
     assumed: &[Prop],
     env: Option<&crate::data::Env>,
