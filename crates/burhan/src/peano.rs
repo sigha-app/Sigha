@@ -1,7 +1,7 @@
 //! What Peano arithmetic gives burhan, and what is still taken on trust.
 //!
 //! The kernel's rules are three lists, described at the top of `kernel.rs`: 24
-//! arithmetic axioms, 22 logic rules and 1 numeral computation, 47 in all. The
+//! arithmetic axioms, 25 logic rules and 1 numeral computation, 50 in all. The
 //! three numbers are pinned by the `trusted_lists` tests at the bottom of
 //! `kernel.rs`, and the `TRUSTED` count by the `const` assertion beside it: a
 //! change in the kernel breaks those pins, not this paragraph, which is why the

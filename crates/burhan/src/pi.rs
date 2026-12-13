@@ -7,8 +7,8 @@
 //! into `Prop` it would give all 50 rules a case they never need, and it would
 //! leave `Prop::All` and a `Prop::Pi` as two spellings of one thing. So the Pi
 //! lives in this module, above the kernel, and the kernel is untouched: `Thm`
-//! still has private fields, the rules are still the kernel's own 47, and the `trusted_lists` tests
-//! at the bottom of `kernel.rs` still pin 24 + 22 + 1. A theorem is still made only by a rule. This layer
+//! still has private fields, the rules are still the kernel's own 50, and the `trusted_lists` tests
+//! at the bottom of `kernel.rs` still pin 24 + 25 + 1. A theorem is still made only by a rule. This layer
 //! *reads* theorems; it never makes one.
 //!
 //! **What the layer has.**
