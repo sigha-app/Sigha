@@ -49,6 +49,10 @@ fn statement(p: &Prop) -> Option<(Vec<String>, String)> {
             }
             Some((Vec::new(), format!("({text_p} -> {text_q})")))
         }
+        Prop::ZEq(a, b, c, d) => Some((
+            Vec::new(),
+            format!("{} - {} = {} - {}", term(a)?, term(b)?, term(c)?, term(d)?),
+        )),
         Prop::Le(a, b, k) => Some((
             Vec::new(),
             format!("{} <= {} (witness {})", term(a)?, term(b)?, term(k)?),

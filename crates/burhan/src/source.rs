@@ -126,6 +126,10 @@ pub enum Term {
     /// with the witness written down. The witness is not inferred: there is no
     /// rule that assumes an inequality, so a file says which term makes it true.
     Le(Box<Term>, Box<Term>, Box<Term>),
+    /// `a - b = c - d`: the kernel's `ZEq(a, b, c, d)`, which is `a + d = c + b`.
+    /// The pair is display: the equation between naturals is the whole meaning,
+    /// and `z_intro`/`z_elim` are its two directions.
+    ZEq(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     /// `f(a, b)`: a name applied to arguments.
     ///
     /// The parser does not know what a name means. `f` may be a definition the
@@ -401,6 +405,13 @@ fn encode_term(term: &Term) -> String {
             encode_term(right),
             encode_term(witness)
         ),
+        Term::ZEq(a, b, c, d) => format!(
+            "({} - {} = {} - {})",
+            encode_term(a),
+            encode_term(b),
+            encode_term(c),
+            encode_term(d)
+        ),
     }
 }
 
@@ -591,6 +602,35 @@ fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
         c.advance();
         let right = parse_sum(c)?;
         return Ok(Term::Eq(Box::new(left), Box::new(right)));
+    }
+    // `a - b = c - d` is one relation, not two subtractions: the grammar has no
+    // subtraction, and this is the only place a `-` is written. A lone `-` that
+    // is not followed by `>` starts it.
+    if c.peek() == Some('-') && !c.text[c.pos..].starts_with("->") {
+        c.advance();
+        let second = parse_sum(c)?;
+        c.skip_space();
+        if c.peek() != Some('=') {
+            return Err(c.error(
+                "a difference is one side of an integer equality: write `a - b = c - d`",
+            ));
+        }
+        c.advance();
+        let third = parse_sum(c)?;
+        c.skip_space();
+        if c.peek() != Some('-') {
+            return Err(c.error(
+                "an integer equality needs two differences: write `a - b = c - d`",
+            ));
+        }
+        c.advance();
+        let fourth = parse_sum(c)?;
+        return Ok(Term::ZEq(
+            Box::new(left),
+            Box::new(second),
+            Box::new(third),
+            Box::new(fourth),
+        ));
     }
     if c.text[c.pos..].starts_with("<=") {
         c.advance();
