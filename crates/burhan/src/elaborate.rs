@@ -52,7 +52,11 @@ pub enum Sort {
 /// The sort a source term means, from its shape alone.
 pub fn sort_of(term: &Term) -> Sort {
     match term {
-        Term::Eq(_, _) | Term::Arrow(_, _) | Term::And(_, _) | Term::Pow(_, _) => Sort::Prop,
+        Term::Eq(_, _)
+        | Term::Arrow(_, _)
+        | Term::And(_, _)
+        | Term::Pow(_, _)
+        | Term::Le(_, _, _) => Sort::Prop,
         Term::Ident(name) if name == "False" => Sort::Prop,
         _ => Sort::Nat,
     }
@@ -163,6 +167,11 @@ pub fn prop_in(term: &Term, env: &Env) -> Result<Prop, String> {
         Term::And(left, right) => Ok(Prop::And(
             Box::new(prop_in(left, env)?),
             Box::new(prop_in(right, env)?),
+        )),
+        Term::Le(left, right, witness) => Ok(Prop::Le(
+            expr_in(left, env)?,
+            expr_in(right, env)?,
+            expr_in(witness, env)?,
         )),
         Term::Ident(name) if name == "False" => Ok(Prop::False),
         Term::Ident(name) => Err(format!(
@@ -309,6 +318,12 @@ pub fn show_term(term: &Term) -> String {
         Term::Eq(left, right) => format!("({} = {})", show_term(left), show_term(right)),
         Term::Arrow(left, right) => format!("({} -> {})", show_term(left), show_term(right)),
         Term::And(left, right) => format!("({} /\\ {})", show_term(left), show_term(right)),
+        Term::Le(left, right, witness) => format!(
+            "({} <= {} (witness {}))",
+            show_term(left),
+            show_term(right),
+            show_term(witness)
+        ),
         Term::App(head, args) => format!(
             "{}({})",
             show_term(head),
@@ -411,6 +426,38 @@ mod tests {
         );
 
         assert_eq!(statement, unfolded);
+    }
+
+    #[test]
+    fn an_inequality_keeps_its_witness() {
+        let declaration = one("theorem near (x y k : Nat) : x <= y (witness k) := by auto");
+        let statement = statement(&declaration, &Defs::default()).expect("the statement elaborates");
+
+        assert_eq!(
+            statement,
+            Prop::All(
+                "x".into(),
+                Box::new(Prop::All(
+                    "y".into(),
+                    Box::new(Prop::All(
+                        "k".into(),
+                        Box::new(Prop::Le(
+                            Expr::var("x"),
+                            Expr::var("y"),
+                            Expr::var("k")
+                        ))
+                    ))
+                ))
+            )
+        );
+    }
+
+    #[test]
+    fn an_inequality_without_a_witness_is_refused_by_the_parser() {
+        let error = source::parse("burhan 1\ntheorem near (x y : Nat) : x <= y := by auto")
+            .expect_err("an inequality needs its witness");
+
+        assert!(error.message.contains("witness"), "{}", error.message);
     }
 
     #[test]

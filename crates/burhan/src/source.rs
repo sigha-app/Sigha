@@ -122,6 +122,10 @@ pub enum Term {
     Eq(Box<Term>, Box<Term>),
     Arrow(Box<Term>, Box<Term>),
     And(Box<Term>, Box<Term>),
+    /// `a <= b (witness k)`: the kernel's `Le(a, b, k)`, which is `a + k = b`
+    /// with the witness written down. The witness is not inferred: there is no
+    /// rule that assumes an inequality, so a file says which term makes it true.
+    Le(Box<Term>, Box<Term>, Box<Term>),
     /// `f(a, b)`: a name applied to arguments.
     ///
     /// The parser does not know what a name means. `f` may be a definition the
@@ -391,6 +395,12 @@ fn encode_term(term: &Term) -> String {
             encode_term(head),
             args.iter().map(encode_term).collect::<Vec<_>>().join(", ")
         ),
+        Term::Le(left, right, witness) => format!(
+            "({} <= {} (witness {}))",
+            encode_term(left),
+            encode_term(right),
+            encode_term(witness)
+        ),
     }
 }
 
@@ -581,6 +591,29 @@ fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
         c.advance();
         let right = parse_sum(c)?;
         return Ok(Term::Eq(Box::new(left), Box::new(right)));
+    }
+    if c.text[c.pos..].starts_with("<=") {
+        c.advance();
+        c.advance();
+        let right = parse_sum(c)?;
+        c.skip_space();
+        if c.peek() != Some('(') {
+            return Err(c.error(
+                "an inequality needs its witness: write `a <= b (witness k)`, \
+                 because the kernel's `a <= b` is the equation `a + k = b`",
+            ));
+        }
+        c.advance();
+        if !c.keyword("witness") {
+            return Err(c.error("expected `witness` and the term that makes the inequality true"));
+        }
+        let witness = parse_term(c)?;
+        c.skip_space();
+        if c.peek() != Some(')') {
+            return Err(c.error("missing `)` after the witness"));
+        }
+        c.advance();
+        return Ok(Term::Le(Box::new(left), Box::new(right), Box::new(witness)));
     }
     Ok(left)
 }

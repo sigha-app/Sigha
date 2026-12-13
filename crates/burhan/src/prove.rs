@@ -1019,6 +1019,28 @@ pub fn prove_with(
         }
         return Ok(Some(Proof { theorem, steps: inner.steps }));
     }
+    // `a <= b (witness k)` is `a + k = b` with the witness written down, and the
+    // kernel's `le_intro` is the only way to a `Le`: prove the equation behind it
+    // and lift. Nothing is assumed about the inequality itself.
+    if let Prop::Le(a, b, k) = body {
+        let equation = Prop::Eq(a.clone() + k.clone(), b.clone());
+        let Some(inner) = prove_with(&equation, assumed, limits)? else {
+            return Ok(None);
+        };
+        let mut theorem = match crate::kernel::le_intro(a, b, k, &inner.theorem) {
+            Ok(theorem) => theorem,
+            Err(_) => return Ok(None),
+        };
+        for name in binders.iter().rev() {
+            theorem = recorder::all_intro(name, &theorem)?;
+        }
+        if theorem.concl() != goal {
+            return Err(Error::Mismatch(
+                "prove: the inequality proof does not conclude the goal it was given",
+            ));
+        }
+        return Ok(Some(Proof { theorem, steps: inner.steps }));
+    }
     if let Prop::Pow(base, exponent, value) = body {
         let Some(theorem) = prove_power(base, exponent, value, limits)? else {
             return Ok(None);
@@ -1682,6 +1704,24 @@ def double (n : Nat) : Nat := n + n"#;
         assert!(error.message.contains("`double` is not a definition"), "{}", error.message);
     }
 
+    /// An inequality is written with its witness and proved through the kernel's
+    /// `le_intro`, which is the only rule that makes a `Le`.
+    #[test]
+    fn an_inequality_is_proved_through_the_rule_that_makes_one() {
+        let source = r#"burhan 1
+theorem le_refl_goal (x : Nat) : x <= x (witness 0) := by auto
+theorem zero_le_goal (y : Nat) : 0 <= y (witness y) := by auto
+theorem lit_le_goal : 7 <= 9 (witness 2) := by auto"#;
+        let checked = check_module(source, Limits::default()).expect("the file checks");
+
+        assert_eq!(checked.outcomes.len(), 3);
+        for outcome in &checked.outcomes {
+            let proof = outcome.proof.as_ref().expect(&outcome.name);
+            assert_eq!(proof.theorem.concl(), &outcome.statement);
+            assert!(proof.theorem.hyps().is_empty(), "{}", outcome.name);
+        }
+    }
+
     /// The file the language actually proves: `proofs/double.burhan`, read and
     /// checked on every run. It is the tree's answer to "0 lines of burhan
     /// generate a theorem", and the counts are pinned so a file that stops being
@@ -1693,7 +1733,7 @@ def double (n : Nat) : Nat := n + n"#;
         let checked = check_module(&text, Limits::default()).expect("the file checks");
 
         assert_eq!(checked.definitions, vec!["double".to_string(), "quad".to_string()]);
-        assert_eq!(checked.outcomes.len(), 3, "three theorems are written in the file");
+        assert_eq!(checked.outcomes.len(), 4, "four theorems are written in the file");
         for outcome in &checked.outcomes {
             let proof = outcome.proof.as_ref().expect(&outcome.name);
             assert_eq!(proof.theorem.concl(), &outcome.statement);
