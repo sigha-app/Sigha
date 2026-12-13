@@ -98,6 +98,89 @@ pub fn z_le_antisym(
     all_intro("a", &t)
 }
 
+/// `forall a b c d k j. ZLe(0, 0, a, b, k) -> ZLe(0, 0, c, d, j) ->
+/// ZEq(a + c, b + d, 0, 0) -> ZEq(a, b, 0, 0)`: a sum of two nonnegative integers
+/// is zero only when both are.
+///
+/// The two orders read `b + k = a` and `d + j = c`, and the pair equality reads
+/// `a + c = b + d`. Substituting the first two into the third leaves
+/// `(k + j) + (b + d) = b + d`, so `k + j = 0`, and a sum that is zero has both
+/// summands zero: `k = 0` is `a = b`, which is the pair equality the goal wants.
+pub fn z_le_add_zero(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    k: &Expr,
+    j: &Expr,
+) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let h_x = assume(zle(&zero, &zero, a, b, k))?;
+    let h_y = assume(zle(&zero, &zero, c, d, j))?;
+    let h_sum = assume(Prop::ZEq(
+        a.clone() + c.clone(),
+        b.clone() + d.clone(),
+        zero.clone(),
+        zero.clone(),
+    ))?;
+
+    let x_eq = peano::chain(&[
+        sym(&add_congr(&crate::kernel::zero_add_ax(b)?, &refl(k)?)?)?, // b + k = (0 + b) + k
+        le_elim(&h_x)?,                                                 //       = a + 0
+        peano::add_zero_at(a)?,                                         //       = a
+    ])?;
+    let y_eq = peano::chain(&[
+        sym(&add_congr(&crate::kernel::zero_add_ax(d)?, &refl(j)?)?)?,
+        le_elim(&h_y)?,
+        peano::add_zero_at(c)?,
+    ])?;
+    let sum_eq = peano::chain(&[
+        sym(&peano::add_zero_at(&(a.clone() + c.clone()))?)?, // a + c = (a + c) + 0
+        crate::kernel::z_elim(&h_sum)?,                        //       = 0 + (b + d)
+        crate::kernel::zero_add_ax(&(b.clone() + d.clone()))?, //       = b + d
+    ])?;
+    let substituted = peano::chain(&[
+        add_congr(&x_eq, &y_eq)?, // (b + k) + (d + j) = a + c
+        sum_eq,                   //                 = b + d
+    ])?;
+    let moved = peano::chain(&[
+        sym(&prove::sum_equal(
+            &((b.clone() + k.clone()) + (d.clone() + j.clone())),
+            &((k.clone() + j.clone()) + (b.clone() + d.clone())),
+        )?)?,
+        substituted,
+        sym(&crate::kernel::zero_add_ax(&(b.clone() + d.clone()))?)?,
+    ])?;
+    let kj_is_zero = imp_elim(
+        &peano::add_cancel_at(&(k.clone() + j.clone()), &zero, &(b.clone() + d.clone()))?,
+        &moved,
+    )?;
+    let k_is_zero = imp_elim(&peano::zero_sum_at(k, j)?, &kj_is_zero)?;
+    let a_is_b = peano::chain(&[
+        sym(&x_eq)?,                                // a = b + k
+        add_congr(&refl(b)?, &k_is_zero)?,          //   = b + 0
+        peano::add_zero_at(b)?,                     //   = b
+    ])?;
+    let eq = peano::chain(&[
+        peano::add_zero_at(a)?,                     // a + 0 = a
+        a_is_b,                                     //       = b
+        sym(&crate::kernel::zero_add_ax(b)?)?,      //       = 0 + b
+    ])?;
+    let t = z_intro(a, b, &zero, &zero, &eq)?;
+    let t = imp_intro(
+        &Prop::ZEq(a.clone() + c.clone(), b.clone() + d.clone(), zero.clone(), zero.clone()),
+        &t,
+    )?;
+    let t = imp_intro(&zle(&zero, &zero, c, d, j), &t)?;
+    let t = imp_intro(&zle(&zero, &zero, a, b, k), &t)?;
+    let t = all_intro("j", &t)?;
+    let t = all_intro("k", &t)?;
+    let t = all_intro("d", &t)?;
+    let t = all_intro("c", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
 /// `forall a b k. ZLe(a, b, 0, 0, k) -> ZLe(0, 0, b, a, k)`: the negation of an
 /// integer at most zero is at least zero.
 ///
@@ -405,6 +488,16 @@ mod tests {
 
     /// Totality is a disjunction of the two orders, each with its witness, and
     /// it is closed: nothing is decided and nothing is assumed.
+    #[test]
+    fn a_sum_of_two_nonnegatives_is_zero_only_when_both_are() {
+        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
+        let (k, j) = (Expr::var("zk"), Expr::var("zj"));
+        let t = z_le_add_zero(&a, &b, &c, &d, &k, &j).expect("the zero sum builds");
+        assert!(t.hyps().is_empty(), "the zero sum carries no hypothesis");
+        println!("z_le_add_zero {}", crate::peano::show(t.concl()));
+        println!("z_le_add_zero kernel_steps={}", t.steps());
+    }
+
     #[test]
     fn a_negated_integer_at_most_zero_is_at_least_zero() {
         let (a, b, k) = (Expr::var("za"), Expr::var("zb"), Expr::var("zk"));

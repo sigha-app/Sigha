@@ -159,3 +159,4 @@ square_nonneg	pending	eisenstein.rs
 z_le_neg	pending	zorder.rs
 norm_nonneg	pending	eisenstein.rs
 norm_is_nat	pending	eisenstein.rs
+z_le_add_zero	pending	zorder.rs
