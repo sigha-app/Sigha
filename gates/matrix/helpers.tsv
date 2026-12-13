@@ -1,12 +1,12 @@
 # The fingerprint of every function a proof is built out of that no cell names.
 #
-assume	artifact.rs	8cf18d389d0b83f5
 rule_named	artifact.rs	18c7359534202996
 apply	artifact.rs	5c7fe21065a20368
 apply_with	artifact.rs	6003622648dd10a9
 new	artifact.rs	ca42da1863d2e19c
 inductive	artifact.rs	823510c29ba39489
 ctor	artifact.rs	38314442c1773050
+assume	artifact.rs	8cf18d389d0b83f5
 step	artifact.rs	07296f2baa2bd96f
 text	artifact.rs	00f193528d6b9de0
 check	artifact.rs	885ba7d1e227ca1b
@@ -80,7 +80,6 @@ divmod_unique	divmod.rs	45c9a8eedc1eda25
 luma_fits_budget	divmod.rs	9512652c7f4e85bb
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 derived	divmod.rs	3ffe80f29530ea55
-derived	eisenstein.rs	d6893e2fadce2199
 norm_nat	eisenstein.rs	368c4f4d4f12b569
 norm_nat_shape	eisenstein.rs	b2ca5107bb67ccb2
 eisenstein_norm_difference_free	eisenstein.rs	afa6f1737bb939cd
@@ -100,6 +99,7 @@ norm_nat_total	eisenstein.rs	bac271a8f8829071
 norm_nat_swap	eisenstein.rs	865832bbc902c0b5
 norm_nat_distance	eisenstein.rs	3945b809988e9917
 norm_nat_unique	eisenstein.rs	f79d1c74e4577d95
+derived	eisenstein.rs	d6893e2fadce2199
 new	environment.rs	5c2f092c4d82d96a
 insert	environment.rs	abda239dbcd782a4
 from_module	environment.rs	ee62681ad66bcf28
@@ -289,6 +289,9 @@ ctor	pi.rs	ff9588a7a10edf0b
 add	pi.rs	9b5fa5718b90f7a0
 mul	pi.rs	cc96db57c2162472
 nat_rec	pi.rs	dd794c455a0d5cc6
+id	pi.rs	889d076172aae150
+refl	pi.rs	db3abc1a2a86921c
+j	pi.rs	f65f949257124192
 rec	pi.rs	13602d9236cb06d2
 lit	pi.rs	604de49c79a6feaa
 succ	pi.rs	58fed87e5a4a0a7e
@@ -301,12 +304,12 @@ with_env	pi.rs	a3803fe46a9d66a1
 env	pi.rs	c78ff4fba97824e2
 bind	pi.rs	3fcb738d2f330e00
 lookup	pi.rs	6274faa923292268
-infer	pi.rs	49a1dd393c40e17b
+infer	pi.rs	9e7737b76a67df3a
 check	pi.rs	cc6b47bf86fb716b
-subst_term	pi.rs	ea7c2b5f53e3a497
+subst_term	pi.rs	ff4ecc1269039ed5
 normalize	pi.rs	581a7df15ebc32bf
 def_eq	pi.rs	42aa27d5494c0608
-show	pi.rs	a301429460902a3c
+show	pi.rs	75a15b1919ebe165
 pow_at	pow.rs	3496235d93700008
 derived	pow.rs	072b70036615b863
 pow_add_all	pow.rs	e4f7fd2948aadcc9
@@ -325,10 +328,10 @@ statement_of	prove.rs	baede8c07537d771
 check_source	prove.rs	aa4ee5a067c149e8
 pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
 z_is_at_most_itself_over_z	quant.rs	48d1bba8860af531
+z_is_at_most_itself_over_z_artifact	quant.rs	f94d7bf22c927254
 applying_a_function_to_a_bound_variable	quant.rs	849262b3dc61a6c7
 an_equation_about_an_application	quant.rs	f1dd13589de0f037
 an_integer_equality_over_z	quant.rs	61f7c165bf9c146e
-z_is_at_most_itself_over_z_artifact	quant.rs	f94d7bf22c927254
 normal_forms	ring.rs	06a3004f3529ec67
 refutes	ring.rs	f1654e87842bd6b0
 ring_nf	ring.rs	41c0f6eb9f32ae4b

@@ -152,6 +152,18 @@ pub enum Node {
     Proof(Prop),
     /// A kernel `All` theorem, as a proof of `Π (x : Nat). Prop(body)`.
     All(String, Box<Prop>),
+    /// `Id (A) (a) (b)`: the identity type, the type of proofs that `a` and `b`
+    /// are the same value of `A`.
+    Id(Box<Term>, Box<Term>, Box<Term>),
+    /// `refl (a)`: the one way to build an identity, a proof that `a` is `a`.
+    Refl(Box<Term>),
+    /// `J (motive) (base) (b) (p)`: the eliminator of the identity type.
+    ///
+    /// The motive is `λ (x : A). λ (q : Id A a x). Type`, `base` is a proof of the
+    /// motive at `a` and at `refl a`, and `p` is a proof of `Id A a b`. What comes
+    /// back is the motive at `b` and at `p`. It is the rule that says the only way
+    /// to have an identity is to have the two sides be one term.
+    J(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     /// A constructor of a declared type, applied to its arguments.
     ///
     /// The name is checked against the environment the term is typed in, so a
@@ -264,6 +276,27 @@ impl Term {
             Box::new(zero),
             Box::new(case),
             Box::new(scrutinee),
+        ))
+    }
+
+    /// The identity type at a type and two values of it.
+    pub fn id(a: Term, x: Term, y: Term) -> Term {
+        Term(Node::Id(Box::new(a), Box::new(x), Box::new(y)))
+    }
+
+    /// The proof that a term is itself.
+    pub fn refl(a: Term) -> Term {
+        Term(Node::Refl(Box::new(a)))
+    }
+
+    /// The eliminator of the identity type: a motive, its value at `refl`, and the
+    /// identity it is applied to.
+    pub fn j(motive: Term, base: Term, b: Term, p: Term) -> Term {
+        Term(Node::J(
+            Box::new(motive),
+            Box::new(base),
+            Box::new(b),
+            Box::new(p),
         ))
     }
 
@@ -593,6 +626,84 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             }
             subst_term(&cod, &x, scrutinee)
         }
+        Node::Id(a, x, y) => {
+            let ty = sort_of(ctx, a, "infer: the identity type is not indexed by a type")?;
+            check(ctx, x, a)?;
+            check(ctx, y, a)?;
+            Ok(Term::sort(ty))
+        }
+        Node::Refl(t) => {
+            let ty = infer(ctx, t)?;
+            Ok(Term::id(ty, (**t).clone(), (**t).clone()))
+        }
+        Node::J(motive, base, b, p) => {
+            // The motive is a term, and its body is the family: `λ (x : A). λ (q :
+            // Id A a x). T`. Its type is only what says the shape is a family.
+            let (xname, xdom, inner) = match motive.node() {
+                Node::Lam(n, d, body) => (n.clone(), (**d).clone(), (**body).clone()),
+                _ => {
+                    return Err(Error::Shape(
+                        "infer: the identity eliminator's motive is not a lambda",
+                    ))
+                }
+            };
+            let (pname, pdom, cod) = match inner.node() {
+                Node::Lam(n, d, body) => (n.clone(), (**d).clone(), (**body).clone()),
+                _ => {
+                    return Err(Error::Shape(
+                        "infer: the identity eliminator's motive does not take the identity",
+                    ))
+                }
+            };
+            sort_of(
+                &ctx.bind(&xname, xdom.clone()).bind(&pname, pdom.clone()),
+                &cod,
+                "infer: the identity eliminator's motive does not end in a type",
+            )?;
+            // `pdom` is `Id A a x`, which fixes the type and the start of the
+            // identity the eliminator is about.
+            let (a_ty, a_start) = match pdom.node() {
+                Node::Id(t, l, _) => ((**t).clone(), (**l).clone()),
+                _ => {
+                    return Err(Error::Shape(
+                        "infer: the identity eliminator's second binder is not an identity",
+                    ))
+                }
+            };
+            let pt = normalize(&infer(ctx, p)?)?;
+            let p_ty = match pt.node() {
+                Node::Id(t, _, _) => (**t).clone(),
+                _ => {
+                    return Err(Error::Shape(
+                        "infer: the identity eliminator is applied to something that is not an identity",
+                    ))
+                }
+            };
+            if !def_eq(&p_ty, &a_ty)? {
+                return Err(Error::Shape(
+                    "infer: the identity is at a different type than the motive's",
+                ));
+            }
+            check(ctx, b, &p_ty)?;
+            // The motive's second domain, read at the value the identity ends at.
+            let pdom_at_b = subst_term(&pdom, &xname, b)?;
+            if !def_eq(
+                &normalize(&pdom_at_b)?,
+                &Term::id(a_ty.clone(), a_start.clone(), (**b).clone()),
+            )? {
+                return Err(Error::Shape(
+                    "infer: the identity does not match the motive's index",
+                ));
+            }
+            // The base is the motive at the start of the identity, and at `refl`.
+            let at_start = Term::app(
+                Term::app((**motive).clone(), a_start.clone()),
+                Term::refl(a_start.clone()),
+            );
+            check(ctx, base, &at_start)?;
+            let at_b = subst_term(&cod, &pname, p)?;
+            subst_term(&at_b, &xname, b)
+        }
     }
 }
 
@@ -720,6 +831,18 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
                 scrutinee,
             ))
         }
+        Node::Id(a, x, y) => Ok(Term::id(
+            subst_term(a, name, with)?,
+            subst_term(x, name, with)?,
+            subst_term(y, name, with)?,
+        )),
+        Node::Refl(t) => Ok(Term::refl(subst_term(t, name, with)?)),
+        Node::J(motive, base, b, p) => Ok(Term::j(
+            subst_term(motive, name, with)?,
+            subst_term(base, name, with)?,
+            subst_term(b, name, with)?,
+            subst_term(p, name, with)?,
+        )),
         Node::Ctor(n, args) => Ok(Term::ctor(
             n,
             args.iter()
@@ -826,6 +949,11 @@ fn occurs(t: &Term, name: &str) -> bool {
                 || occurs(zero, name)
                 || occurs(scrutinee, name)
                 || occurs(&case.body, name)
+        }
+        Node::Id(a, x, y) => occurs(a, name) || occurs(x, name) || occurs(y, name),
+        Node::Refl(t) => occurs(t, name),
+        Node::J(motive, base, b, p) => {
+            occurs(motive, name) || occurs(base, name) || occurs(b, name) || occurs(p, name)
         }
         Node::Ctor(_, args) => args.iter().any(|a| occurs(a, name)),
         Node::Rec(motive, cases, scrutinee) => {
@@ -934,7 +1062,38 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
             | Node::Prop(..)
             | Node::Proof(..)
             | Node::All(..)
-            | Node::Ctor(..) => return Ok(current.clone()),
+            | Node::Ctor(..)
+            | Node::Refl(..) => return Ok(current.clone()),
+            // The identity type is not an atom: its three parts are terms, and two
+            // identities are the same type only when their parts reduce to the same
+            // terms. `refl` is an atom, because it carries a term and no reduction.
+            Node::Id(a, x, y) => {
+                return Ok(Term::id(
+                    normalize_in(a, fuel)?,
+                    normalize_in(x, fuel)?,
+                    normalize_in(y, fuel)?,
+                ))
+            }
+            Node::J(motive, base, b, p) => {
+                let p = normalize_in(p, fuel)?;
+                // The eliminator at `refl` is the base: that is the whole content of
+                // the rule, and the reason the identity type is not a new axiom.
+                match p.node() {
+                    Node::Refl(t) => {
+                        let _ = t;
+                        let _ = b;
+                        (**base).clone()
+                    }
+                    _ => {
+                        return Ok(Term::j(
+                            (**motive).clone(),
+                            (**base).clone(),
+                            (**b).clone(),
+                            p,
+                        ))
+                    }
+                }
+            }
             Node::Add(a, b) => {
                 let a = normalize_in(a, fuel)?;
                 let b = normalize_in(b, fuel)?;
@@ -1087,6 +1246,16 @@ fn alpha(a: &Term, b: &Term, sa: &mut Vec<String>, sb: &mut Vec<String>) -> bool
                 && alpha(&ca.body, &cb.body, sa, sb)
                 && alpha(sa1, sb1, sa, sb)
         }
+        (Node::Id(a, x, y), Node::Id(c, z, w)) => {
+            alpha(a, c, sa, sb) && alpha(x, z, sa, sb) && alpha(y, w, sa, sb)
+        }
+        (Node::Refl(x), Node::Refl(y)) => alpha(x, y, sa, sb),
+        (Node::J(m1, b1, v1, p1), Node::J(m2, b2, v2, p2)) => {
+            alpha(m1, m2, sa, sb)
+                && alpha(b1, b2, sa, sb)
+                && alpha(v1, v2, sa, sb)
+                && alpha(p1, p2, sa, sb)
+        }
         (Node::Ctor(n, xs), Node::Ctor(m, ys)) => {
             n == m
                 && xs.len() == ys.len()
@@ -1143,6 +1312,9 @@ pub fn show(t: &Term) -> String {
             let parts: Vec<String> = args.iter().map(show).collect();
             format!("{name}({})", parts.join(", "))
         }
+        Node::Id(a, x, y) => format!("Id({}, {}, {})", show(a), show(x), show(y)),
+        Node::Refl(t) => format!("refl({})", show(t)),
+        Node::J(_, _, _, p) => format!("J({})", show(p)),
         Node::Add(a, b) => format!("({} + {})", show(a), show(b)),
         Node::Mul(a, b) => format!("({} * {})", show(a), show(b)),
         Node::NatRec(_, _, _, scrutinee) => format!("rec({})", show(scrutinee)),
@@ -1203,6 +1375,144 @@ mod tests {
         })
         .expect("the tree declares");
         env
+    }
+
+
+
+    #[test]
+    fn a_fact_identity_is_a_statement_of_this_layer() {
+        // The statement that was unwritable twice over: `fact` as a term of this
+        // layer, and an identity between two applications of it.
+        //   Pi (n : Nat). Id Nat (fact (S n)) ((S n) * fact n)
+        let ctx = Ctx::new();
+        let nat = Term::nat();
+        let case = NatCase {
+            binder: "n".to_string(),
+            ih: "ih".to_string(),
+            body: Term::mul(
+                Term::succ(Term::var("n")),
+                Term::var("ih"),
+            ),
+        };
+        let fact = Term::lam(
+            "n",
+            nat.clone(),
+            Term::nat_rec(
+                Term::lam("k", nat.clone(), nat.clone()),
+                Term::succ(Term::lit(0)),
+                case,
+                Term::var("n"),
+            ),
+        );
+        let at = |t: Term| Term::app(fact.clone(), t);
+        let statement = Term::pi(
+            "n",
+            nat.clone(),
+            Term::id(
+                nat.clone(),
+                at(Term::succ(Term::var("n"))),
+                Term::mul(
+                    Term::succ(Term::var("n")),
+                    at(Term::var("n")),
+                ),
+            ),
+        );
+        // The proof is `refl`: the two sides are the same term once the recursion
+        // takes its step, so the identity is a conversion and not an induction.
+        let proof = Term::lam(
+            "n",
+            nat.clone(),
+            Term::refl(Term::mul(
+                Term::succ(Term::var("n")),
+                at(Term::var("n")),
+            )),
+        );
+        check(&ctx, &proof, &statement).expect("the fact identity is a theorem of this layer");
+        // `infer` gives the type in normal form, so the two are compared as types
+        // and not as trees.
+        assert!(
+            def_eq(
+                &infer(&ctx, &proof).expect("the proof has a type"),
+                &statement
+            )
+            .expect("the comparison runs"),
+            "and its type is the statement"
+        );
+        println!("FACT-IDENTITY: statement={}", show(&statement));
+    }
+
+    #[test]
+    fn the_identity_type_makes_symmetry_a_theorem() {
+        // `Π (a b : Nat) (p : a = b). b = a` - the statement this layer could not
+        // write before, because it binds a proof of an identity.
+        let ctx = Ctx::new();
+        let nat = Term::nat();
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        let statement = Term::pi(
+            "a",
+            nat.clone(),
+            Term::pi(
+                "b",
+                nat.clone(),
+                Term::pi(
+                    "p",
+                    Term::id(nat.clone(), a.clone(), b.clone()),
+                    Term::id(nat.clone(), b.clone(), a.clone()),
+                ),
+            ),
+        );
+        // The motive: `λ (x : Nat). λ (q : a = x). x = a`.
+        let motive = Term::lam(
+            "x",
+            nat.clone(),
+            Term::lam(
+                "q",
+                Term::id(nat.clone(), a.clone(), Term::var("x")),
+                Term::id(nat.clone(), Term::var("x"), a.clone()),
+            ),
+        );
+        let proof = Term::lam(
+            "a",
+            nat.clone(),
+            Term::lam(
+                "b",
+                nat.clone(),
+                Term::lam(
+                    "p",
+                    Term::id(nat.clone(), a.clone(), b.clone()),
+                    Term::j(
+                        motive,
+                        Term::refl(a.clone()),
+                        b.clone(),
+                        Term::var("p"),
+                    ),
+                ),
+            ),
+        );
+        check(&ctx, &proof, &statement).expect("symmetry of identity is a theorem");
+        assert_eq!(
+            infer(&ctx, &proof).expect("the proof has a type"),
+            statement,
+            "and its type is the statement"
+        );
+
+        // Iota: the eliminator at `refl a` is the base, so the symmetry at `refl a`
+        // computes to `refl a`.
+        let at_refl = Term::app(
+            Term::app(
+                Term::app(
+                    proof.clone(),
+                    Term::lit(0),
+                ),
+                Term::lit(0),
+            ),
+            Term::refl(Term::lit(0)),
+        );
+        assert!(
+            def_eq(&at_refl, &Term::refl(Term::lit(0))).expect("the reduction runs"),
+            "J at `refl` reduces to the base"
+        );
+        println!("IDENTITY: statement={}", show(&statement));
     }
 
     #[test]
