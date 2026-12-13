@@ -1888,6 +1888,10 @@ mod trusted_lists {
         ),
         ("goal_size", "a method on `Thm`: it reads the size of the conclusion"),
         ("measure_line", "a method on `Thm`: it renders the measurement"),
+        (
+            "trace_complete",
+            "a method on `Thm`: it asks whether the recorded derivation has a premise nobody wrote down, and answers yes or no; it applies no rule and builds no theorem",
+        ),
     ];
 
     /// Four rules are named in `peano::TRUSTED` without the suffix their function
@@ -2100,7 +2104,7 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 63, "public functions in kernel.rs");
+        assert_eq!(fns.len(), 64, "public functions in kernel.rs");
         assert_eq!(rules, 50, "of them are the rules");
         assert_eq!(
             helpers, 3,
@@ -2110,7 +2114,7 @@ mod trusted_lists {
             crate_only, 2,
             "the `pub(crate)` helpers: subst_expr and subst_expr_all"
         );
-        assert_eq!(methods, 8, "methods on `Expr` and `Thm`");
+        assert_eq!(methods, 9, "methods on `Expr` and `Thm`");
         assert_eq!(rules + helpers + crate_only + methods, fns.len());
         assert!(
             fns.iter().any(|f| f.name == "subst_expr" && f.restricted),
