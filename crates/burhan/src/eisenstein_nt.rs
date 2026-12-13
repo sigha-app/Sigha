@@ -528,6 +528,208 @@ pub fn element_mul_congr(left: &Thm, right: &Thm) -> Result<Thm, Error> {
     Ok(t)
 }
 
+/// A rational integer `p` as an element of `Z[w]`: the real axis and nothing on
+/// the `w` axis.
+pub fn rational(p: &Expr) -> Coords {
+    Coords::new(p, &Expr::lit(0), &Expr::lit(0), &Expr::lit(0))
+}
+
+/// `p*z` multiplies each coordinate by `p`, and nothing else.
+///
+/// The element `p` has one nonzero coordinate, so three of the four products in
+/// each axis of `mul_coordinates` are zero: the product is the four products
+/// `p*z1`..`p*z4` written as an element. This is what makes the splitting law at
+/// `p` a statement about the coordinates and not about the ring.
+pub fn rational_mul(p: &Expr, z: &Coords) -> Result<Thm, Error> {
+    let scaled = Coords::new(
+        &(p.clone() * z.r1.clone()),
+        &(p.clone() * z.r2.clone()),
+        &(p.clone() * z.i1.clone()),
+        &(p.clone() * z.i2.clone()),
+    );
+    element_intro(&mul_coordinates(&rational(p), z), &scaled)
+}
+
+/// `p` divides the element `z` exactly when it divides each coordinate pair.
+///
+/// The right side is the pair statement, not a statement about each natural: the
+/// real coordinate is the integer `z1 - z2`, so `p` dividing it is
+/// `ZEq(z1, z2, p*a, p*b)` with the two quotients written down.
+pub fn rational_coordinate_divides(p: &Expr, z: &Coords) -> Prop {
+    let (a, b, c, d) = (Expr::var("a"), Expr::var("b"), Expr::var("c"), Expr::var("d"));
+    Prop::And(
+        Box::new(Prop::Exists(
+            "a".to_string(),
+            Box::new(Prop::Exists(
+                "b".to_string(),
+                Box::new(Prop::ZEq(
+                    z.r1.clone(),
+                    z.r2.clone(),
+                    p.clone() * a,
+                    p.clone() * b,
+                )),
+            )),
+        )),
+        Box::new(Prop::Exists(
+            "c".to_string(),
+            Box::new(Prop::Exists(
+                "d".to_string(),
+                Box::new(Prop::ZEq(
+                    z.i1.clone(),
+                    z.i2.clone(),
+                    p.clone() * c,
+                    p.clone() * d,
+                )),
+            )),
+        )),
+    )
+}
+
+/// The coordinate statement  |-  `p | z`.
+///
+/// The two quotients the hypothesis carries are the four coordinates of the
+/// witness, in order: `p*a`, `p*b`, `p*c`, `p*d` are what `p` multiplies the
+/// coordinates by, and `rational_mul` says so.
+pub fn divides_of_coordinates(p: &Expr, z: &Coords) -> Result<Thm, Error> {
+    let (a, b, c, d) = ("ra", "rb", "rc", "rd");
+    let real_body = |a: &str, b: &str| {
+        Prop::ZEq(
+            z.r1.clone(),
+            z.r2.clone(),
+            p.clone() * Expr::var(a),
+            p.clone() * Expr::var(b),
+        )
+    };
+    let imag_body = |c: &str, d: &str| {
+        Prop::ZEq(
+            z.i1.clone(),
+            z.i2.clone(),
+            p.clone() * Expr::var(c),
+            p.clone() * Expr::var(d),
+        )
+    };
+    let real_pair = Prop::Exists("b".to_string(), Box::new(real_body(a, "b")));
+    let imag_pair = Prop::Exists("d".to_string(), Box::new(imag_body(c, "d")));
+    let hypothesis = rational_coordinate_divides(p, z);
+    let h = assume(hypothesis.clone())?;
+
+    let witness = Coords::new(
+        &Expr::var(a),
+        &Expr::var(b),
+        &Expr::var(c),
+        &Expr::var(d),
+    );
+    let scaled = rational_mul(p, &witness)?;
+    let both = and_intro(
+        &z::z_sym(&assume(real_body(a, b))?)?,
+        &z::z_sym(&assume(imag_body(c, d))?)?,
+    )?;
+    let equality = element_trans(&scaled, &both)?;
+    let body = product_eq(&rational(p), &named(W), z);
+    let exists = intro4(
+        W,
+        &body,
+        [
+            Expr::var(a),
+            Expr::var(b),
+            Expr::var(c),
+            Expr::var(d),
+        ],
+        &equality,
+    )?;
+
+    let t = exists_elim(&assume(imag_pair.clone())?, d, &exists)?;
+    let t = exists_elim(&and_elim_right(&h)?, c, &t)?;
+    let t = exists_elim(&assume(real_pair.clone())?, b, &t)?;
+    let t = exists_elim(&and_elim_left(&h)?, a, &t)?;
+    imp_intro(&hypothesis, &t)
+}
+
+/// `p | z`  |-  the coordinate statement.
+pub fn coordinates_of_divides(p: &Expr, z: &Coords) -> Result<Thm, Error> {
+    let (s1, s2, s3, s4) = ("s1", "s2", "s3", "s4");
+    let hypothesis = divides(&rational(p), z);
+    let h = assume(hypothesis.clone())?;
+    let at = |a: &str, b: &str, c: &str, d: &str| {
+        product_eq(&rational(p), &named([a, b, c, d]), z)
+    };
+    let tail1 = Prop::Exists(
+        "w2".to_string(),
+        Box::new(Prop::Exists(
+            "w3".to_string(),
+            Box::new(Prop::Exists(
+                "w4".to_string(),
+                Box::new(at(s1, "w2", "w3", "w4")),
+            )),
+        )),
+    );
+    let tail2 = Prop::Exists(
+        "w3".to_string(),
+        Box::new(Prop::Exists(
+            "w4".to_string(),
+            Box::new(at(s1, s2, "w3", "w4")),
+        )),
+    );
+    let tail3 = Prop::Exists("w4".to_string(), Box::new(at(s1, s2, s3, "w4")));
+    let innermost = at(s1, s2, s3, s4);
+
+    let witness = named([s1, s2, s3, s4]);
+    let scaled = rational_mul(p, &witness)?;
+    let opened = assume(innermost.clone())?;
+    let real = z::z_sym(&z::z_trans(
+        &z::z_sym(&and_elim_left(&scaled)?)?,
+        &and_elim_left(&opened)?,
+    )?)?;
+    let imag = z::z_sym(&z::z_trans(
+        &z::z_sym(&and_elim_right(&scaled)?)?,
+        &and_elim_right(&opened)?,
+    )?)?;
+
+    let real_body = Prop::ZEq(
+        z.r1.clone(),
+        z.r2.clone(),
+        p.clone() * Expr::var("a"),
+        p.clone() * Expr::var("b"),
+    );
+    let imag_body = Prop::ZEq(
+        z.i1.clone(),
+        z.i2.clone(),
+        p.clone() * Expr::var("c"),
+        p.clone() * Expr::var("d"),
+    );
+    let real_pair = Prop::Exists(
+        "b".to_string(),
+        Box::new(Prop::ZEq(
+            z.r1.clone(),
+            z.r2.clone(),
+            p.clone() * Expr::var("a"),
+            p.clone() * Expr::var("b"),
+        )),
+    );
+    let imag_pair = Prop::Exists(
+        "d".to_string(),
+        Box::new(Prop::ZEq(
+            z.i1.clone(),
+            z.i2.clone(),
+            p.clone() * Expr::var("c"),
+            p.clone() * Expr::var("d"),
+        )),
+    );
+    let real_at_s1 = crate::kernel::subst(&real_body, "a", &Expr::var(s1))?;
+    let real_exists = exists_intro(&real_at_s1, "b", &Expr::var(s2), &real)?;
+    let real_exists = exists_intro(&real_pair, "a", &Expr::var(s1), &real_exists)?;
+    let imag_at_s3 = crate::kernel::subst(&imag_body, "c", &Expr::var(s3))?;
+    let imag_exists = exists_intro(&imag_at_s3, "d", &Expr::var(s4), &imag)?;
+    let imag_exists = exists_intro(&imag_pair, "c", &Expr::var(s3), &imag_exists)?;
+    let both = and_intro(&real_exists, &imag_exists)?;
+
+    let t = exists_elim(&assume(tail3)?, s4, &both)?;
+    let t = exists_elim(&assume(tail2)?, s3, &t)?;
+    let t = exists_elim(&assume(tail1)?, s2, &t)?;
+    let t = exists_elim(&h, s1, &t)?;
+    imp_intro(&hypothesis, &t)
+}
+
 /// `x | x*y`: the witness is `y`.
 pub fn divides_mul_right(x: &Coords, y: &Coords) -> Result<Thm, Error> {
     let body = product_eq(x, &named(W), &mul_coordinates(x, y));
@@ -618,6 +820,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("prime_is_not_unit", all4(names, &prime_is_not_unit(&x)?)?),
         ("divides_mul_right", all4(xs, &all4(ys, &divides_mul_right(&x, &y)?)?)?),
         ("divides_mul_left", all4(xs, &all4(ys, &divides_mul_left(&x, &y)?)?)?),
+        ("rational_mul_is_coordinatewise", all_intro("p", &all4(names, &rational_mul(&Expr::var("p"), &x)?)?)?),
+        ("divides_of_coordinates", all_intro("p", &all4(names, &divides_of_coordinates(&Expr::var("p"), &x)?)?)?),
+        ("coordinates_of_divides", all_intro("p", &all4(names, &coordinates_of_divides(&Expr::var("p"), &x)?)?)?),
     ])
 }
 
@@ -632,6 +837,21 @@ mod tests {
         assert!(t.hyps().is_empty(), "reflexivity carries no hypothesis");
         println!("divides_refl {}", peano::show(t.concl()));
         println!("divides_refl kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn a_rational_integer_divides_an_element_through_its_coordinates() {
+        let (p, z) = (Expr::var("p"), coords("z"));
+        let m = rational_mul(&p, &z).expect("the product is coordinatewise");
+        println!("rational_mul kernel_steps={}", m.steps());
+        match divides_of_coordinates(&p, &z) {
+            Ok(t) => println!("divides_of_coordinates kernel_steps={}", t.steps()),
+            Err(e) => println!("divides_of_coordinates FAILED {e:?}"),
+        }
+        match coordinates_of_divides(&p, &z) {
+            Ok(t) => println!("coordinates_of_divides kernel_steps={}", t.steps()),
+            Err(e) => println!("coordinates_of_divides FAILED {e:?}"),
+        }
     }
 
     #[test]
