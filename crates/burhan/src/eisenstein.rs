@@ -1550,17 +1550,6 @@ pub fn norm_nat_unique() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
-/// The list this module registers: the theorems it proves, by the names the index
-/// knows them by.
-///
-/// The order is the order a reader needs them in. The norm's shape and its sign
-/// come first, because every statement after them is written in terms of the
-/// norm. Then the pair arithmetic that the product and the conjugate are proved
-/// from. Then the three zero cases, which are what makes the norm a measure and
-/// not just a formula. Last the norm's own arithmetic, which is what a caller
-/// reaches for: a total value, one value for a pair either way round, a distance
-/// between two naturals, and the value being the same number however it is
-/// reached.
 // ---------------------------------------------------------------------------
 // The element's own laws: `Z[w]` as a ring and not as four coordinates.
 //
@@ -1689,6 +1678,46 @@ fn element_intro(left: &Coords, right: &Coords) -> Result<Thm, Error> {
     Ok(t)
 }
 
+/// A theorem instantiated at one term per binder, outermost first.
+fn eliminate(t: &Thm, args: &[Expr]) -> Result<Thm, Error> {
+    let mut out = t.clone();
+    for arg in args {
+        out = crate::kernel::all_elim(&out, arg)?;
+    }
+    Ok(out)
+}
+
+/// `forall x y z. (x + y)*z = x*z + y*z`, as a scheme.
+///
+/// The law is proved once at variables and instantiated by `all_elim` afterwards,
+/// and here that is not a convenience: the identity is a polynomial of degree two,
+/// and at a term that is itself a product it is degree three or four, which is a
+/// normal form `ring` may refuse. A caller that instantiates the scheme pays
+/// nothing for the terms it passes.
+fn distrib_right_all() -> Result<Thm, Error> {
+    let (x, y, z) = (named(&X_NAMES), named(&Y_NAMES), named(&Z_NAMES));
+    let sum = add_coordinates(&x, &y);
+    let left = mul_coordinates(&sum, &z);
+    let right = add_coordinates(&mul_coordinates(&x, &z), &mul_coordinates(&y, &z));
+    let mut t = element_intro(&left, &right)?;
+    for name in X_NAMES.iter().chain(Y_NAMES.iter()).chain(Z_NAMES.iter()).rev() {
+        t = all_intro(name, &t)?;
+    }
+    Ok(t)
+}
+
+/// `(x + y)*z = x*z + y*z` at three given elements.
+fn distrib_right_at(x: &Coords, y: &Coords, z: &Coords) -> Result<Thm, Error> {
+    eliminate(
+        &distrib_right_all()?,
+        &[
+            x.r1.clone(), x.r2.clone(), x.i1.clone(), x.i2.clone(),
+            y.r1.clone(), y.r2.clone(), y.i1.clone(), y.i2.clone(),
+            z.r1.clone(), z.r2.clone(), z.i1.clone(), z.i2.clone(),
+        ],
+    )
+}
+
 /// `x*(y + z) = x*y + x*z` in `Z[w]`: the product distributes over a sum on its
 /// right.
 ///
@@ -1775,6 +1804,21 @@ pub(crate) fn mul_is_associative_at_a_unit(index: usize) -> Result<Thm, Error> {
     all_intro("c1", &t)
 }
 
+/// The coordinate names the element laws are stated at.
+const X_NAMES: [&str; 4] = ["a1", "a2", "b1", "b2"];
+const Y_NAMES: [&str; 4] = ["c1", "c2", "d1", "d2"];
+const Z_NAMES: [&str; 4] = ["e1", "e2", "f1", "f2"];
+
+/// The element whose four coordinates are `names`, in order.
+fn named(names: &[&str; 4]) -> Coords {
+    Coords::new(
+        &Expr::var(names[0]),
+        &Expr::var(names[1]),
+        &Expr::var(names[2]),
+        &Expr::var(names[3]),
+    )
+}
+
 /// An element whose four coordinates are named `name1`..`name4`, for the
 /// `derived()` list: the theorems are schemes, so the list registers them at
 /// variables rather than at a caller's terms.
@@ -1787,6 +1831,17 @@ fn coords(name: &str) -> Coords {
     )
 }
 
+/// The list this module registers: the theorems it proves, by the names the index
+/// knows them by.
+///
+/// The order is the order a reader needs them in. The norm's shape and its sign
+/// come first, because every statement after them is written in terms of the
+/// norm. Then the pair arithmetic that the product and the conjugate are proved
+/// from. Then the three zero cases, which are what makes the norm a measure and
+/// not just a formula. Last the norm's own arithmetic, which is what a caller
+/// reaches for: a total value, one value for a pair either way round, a distance
+/// between two naturals, and the value being the same number however it is
+/// reached.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (a1, a2, b1, b2) = (
         Expr::var("a1"),
@@ -1825,6 +1880,11 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
             mul_distrib_right_over_add(&coords("a"), &coords("c"), &coords("e"))?,
         ),
         ("mul_is_associative_at_a_unit", mul_is_associative_at_a_unit(0)?),
+        ("distrib_right_all", distrib_right_all()?),
+        (
+            "distrib_right_at",
+            distrib_right_at(&named(&X_NAMES), &named(&Y_NAMES), &named(&Z_NAMES))?,
+        ),
     ])
 }
 
