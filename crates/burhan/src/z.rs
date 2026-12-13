@@ -1154,5 +1154,126 @@ mod tests {
         println!("eisenstein_conjugate_is_one {}", crate::peano::show(one.concl()));
         println!("eisenstein_conjugate_is_one kernel_steps={}", one.steps());
     }
+
+    fn peak_kb() -> u128 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("VmHWM:") {
+                return rest
+                    .split_whitespace()
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(0);
+            }
+        }
+        0
+    }
+
+    /// The architecture question, measured once: a product congruence built from
+    /// the level below, against the same statement reached by normal forms.
+    #[test]
+    fn a_degree_two_product_congruence_costs_what_its_parts_cost() {
+        use crate::kernel::{assume, Expr, Prop};
+        fn pair(tag: &str) -> (Expr, Expr, Expr, Expr) {
+            (
+                Expr::Sym(format!("{tag}1"), Vec::new()),
+                Expr::Sym(format!("{tag}2"), Vec::new()),
+                Expr::Sym(format!("{tag}3"), Vec::new()),
+                Expr::Sym(format!("{tag}4"), Vec::new()),
+            )
+        }
+        fn assumed(tag: &str) -> Thm {
+            let (a, b, c, d) = pair(tag);
+            assume(Prop::ZEq(a, b, c, d)).expect("an integer, assumed")
+        }
+        let started = std::time::Instant::now();
+        // One product at the level below.
+        let one = z_mul_congr(&assumed("a"), &assumed("b")).expect("a product of two integers");
+        println!(
+            "LAYERED degree-1: steps={} peak_kb={}",
+            one.steps(),
+            peak_kb()
+        );
+        // The same congruence twice, and the sum of the two products: a degree-two
+        // element, proved from the degree-one pieces and nothing else.
+        let left = z_mul_congr(&assumed("a"), &assumed("b")).expect("a product");
+        let right = z_mul_congr(&assumed("c"), &assumed("d")).expect("a product");
+        let two = z_add_congr(&left, &right).expect("a sum of two products");
+        println!(
+            "LAYERED degree-2: steps={} peak_kb={} seconds={:.3}",
+            two.steps(),
+            peak_kb(),
+            started.elapsed().as_secs_f64()
+        );
+    }
+
+    /// What a normal form costs as the degree rises, on the same shape: the cost
+    /// the layering discipline exists to avoid.
+    #[test]
+    fn a_normal_form_costs_more_with_every_degree() {
+        let started = std::time::Instant::now();
+        for degree in 1..=3u32 {
+            let mut left = Expr::Lit(0);
+            let mut right = Expr::Lit(0);
+            for i in 0..degree {
+                let a = Expr::Sym(format!("x{i}"), Vec::new());
+                let b = Expr::Sym(format!("y{i}"), Vec::new());
+                left = left + (a.clone() * b.clone());
+                right = right + (b * a);
+            }
+            let t = same_sum(&left, &right).expect("the same sum");
+            println!(
+                "NORMAL-FORM degree-{degree}: steps={} peak_kb={} seconds={:.3}",
+                t.steps(),
+                peak_kb(),
+                started.elapsed().as_secs_f64()
+            );
+        }
+    }
+
+
+    /// Where the normal-form cost actually comes from: the same congruence with the
+    /// same shape, once with variables for coordinates and once with products for
+    /// coordinates. If the growth is in the monomial count it will not move; if it
+    /// is in the nesting of products it will jump by the factor the discipline
+    /// quotes.
+    #[test]
+    fn a_product_congruence_costs_more_when_its_coordinates_are_products() {
+        use crate::kernel::{assume, Expr, Prop};
+        fn v(tag: &str) -> Expr {
+            Expr::Sym(tag.to_string(), Vec::new())
+        }
+        fn assumed(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Thm {
+            assume(Prop::ZEq(a.clone(), b.clone(), c.clone(), d.clone())).expect("an integer")
+        }
+        // Degree one: the coordinates are variables.
+        let started = std::time::Instant::now();
+        let flat = z_mul_congr(
+            &assumed(&v("a"), &v("b"), &v("c"), &v("d")),
+            &assumed(&v("e"), &v("f"), &v("g"), &v("h")),
+        )
+        .expect("a product of two integers");
+        println!(
+            "MUL-CONGR variables: steps={} peak_kb={} seconds={:.3}",
+            flat.steps(),
+            peak_kb(),
+            started.elapsed().as_secs_f64()
+        );
+        // Degree two: the coordinates are themselves products, which is what the
+        // level below hands up.
+        let started = std::time::Instant::now();
+        let nested = z_mul_congr(
+            &assumed(&(v("a") * v("p")), &(v("b") * v("q")), &(v("c") * v("r")), &(v("d") * v("s"))),
+            &assumed(&(v("e") * v("t")), &(v("f") * v("u")), &(v("g") * v("v")), &(v("h") * v("w"))),
+        )
+        .expect("a product of two integers whose coordinates are products");
+        println!(
+            "MUL-CONGR products: steps={} peak_kb={} seconds={:.3}",
+            nested.steps(),
+            peak_kb(),
+            started.elapsed().as_secs_f64()
+        );
+    }
+
 }
 
