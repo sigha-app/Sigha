@@ -45,6 +45,7 @@ const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DI
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut check = false;
+    let mut rows_from: Option<PathBuf> = None;
     let mut root = match crate::repo_root() {
         Some(r) => r,
         None => {
@@ -67,6 +68,36 @@ pub fn run(args: &[String]) -> i32 {
                     }
                 }
             }
+            "--dump-rows" => {
+                i += 1;
+                let Some(path) = args.get(i) else {
+                    eprintln!("{USAGE}");
+                    return 2;
+                };
+                return match dump_rows(path) {
+                    Ok(()) => 0,
+                    Err(e) => {
+                        eprintln!("catalogue: {e}");
+                        1
+                    }
+                };
+            }
+            "--rows" => {
+                i += 1;
+                let Some(path) = args.get(i) else {
+                    eprintln!("{USAGE}");
+                    return 2;
+                };
+                rows_from = Some(PathBuf::from(path));
+            }
+            "--module" => {
+                i += 1;
+                let Some(name) = args.get(i) else {
+                    eprintln!("{USAGE}");
+                    return 2;
+                };
+                return print_module(name);
+            }
             "--help" | "-h" => {
                 eprintln!("{USAGE}");
                 return 2;
@@ -84,7 +115,7 @@ pub fn run(args: &[String]) -> i32 {
         return 2;
     }
 
-    let built = match build(&root) {
+    let built = match build_with(&root, rows_from.as_deref()) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("catalogue: {e}");
@@ -182,9 +213,135 @@ struct Def {
     zero_args: bool,
 }
 
-fn build(root: &Path) -> Result<Built, String> {
-    let entries = burhan::catalogue::build()
-        .map_err(|e| format!("the index does not build, so the tree cannot be indexed: {e:?}"))?;
+/// One module's rows, on stdout, for the parent process that asked for them.
+///
+/// The fields are the ones that need the built theorem; everything the parent can
+/// read off the source - the file and line of the function that builds it, and the
+/// theorems it depends on - is the parent's to compute. A field never carries a
+/// tab or a newline, so the line is the record.
+fn print_module(module: &str) -> i32 {
+    let entries = match burhan::catalogue::build_module(module) {
+        Ok(e) => e,
+        Err(e) => {
+            eprintln!("catalogue: {module}: the module does not build: {e:?}");
+            return 1;
+        }
+    };
+    let clean = |s: &str| s.replace(['\t', '\n'], " ");
+    for e in &entries {
+        println!(
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}",
+            e.module,
+            e.name,
+            e.steps,
+            clean(&e.statement),
+            clean(&e.under.join("; ")),
+            clean(&e.free.join(", "))
+        );
+    }
+    0
+}
+
+/// Every module's rows, one process a module.
+///
+/// The index in one process has a ceiling that is memory rather than arithmetic: a
+/// rule application keeps the terms it was applied to, so a proof of a million
+/// steps is on the order of a gigabyte of rendered strings, and a theorem that size
+/// beside every other module's theorems does not fit. A process a module keeps the
+/// peak at the largest single module, and the numbers are the same numbers.
+fn collect_entries() -> Result<Vec<burhan::catalogue::Entry>, String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("catalogue: cannot find the running binary: {e}"))?;
+    let mut out = Vec::new();
+    for (module, _) in burhan::catalogue::MODULES {
+        let run = std::process::Command::new(&exe)
+            .arg("catalogue")
+            .arg("--module")
+            .arg(module)
+            .output()
+            .map_err(|e| format!("catalogue: cannot run {module} in its own process: {e}"))?;
+        if !run.status.success() {
+            return Err(format!(
+                "the index does not build, so the tree cannot be indexed: {}",
+                String::from_utf8_lossy(&run.stderr).trim()
+            ));
+        }
+        out.extend(parse_rows(&String::from_utf8_lossy(&run.stdout))?);
+    }
+    Ok(out)
+}
+
+/// A `&'static str` from a line the parent just read: the index's rows live for
+/// the length of the run, and the module and theorem names are a few dozen.
+fn leak(s: &str) -> &'static str {
+    Box::leak(s.to_string().into_boxed_str())
+}
+
+/// The rows `--dump-rows` writes, so a run too long for one window can be split
+/// into the part that builds theorems and the part that reads the source.
+fn dump_rows(path: &str) -> Result<(), String> {
+    let entries = collect_entries()?;
+    let mut out = String::new();
+    for e in &entries {
+        out.push_str(&format!(
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            e.module,
+            e.name,
+            e.steps,
+            e.statement.replace(['\t', '\n'], " "),
+            e.under.join("; "),
+            e.free.join(", ")
+        ));
+    }
+    std::fs::write(path, out).map_err(|e| format!("cannot write {path}: {e}"))
+}
+
+/// The rows from a file `--dump-rows` wrote.
+fn rows_from_file(path: &Path) -> Result<Vec<burhan::catalogue::Entry>, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    parse_rows(&text)
+}
+
+fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let Some(line) = line.strip_prefix("ROW\t") else {
+            continue;
+        };
+        let mut f = line.split('\t');
+        let (Some(module), Some(name), Some(steps), Some(statement), Some(under), Some(free)) =
+            (f.next(), f.next(), f.next(), f.next(), f.next(), f.next())
+        else {
+            return Err(format!("catalogue: a row is not six fields: {line}"));
+        };
+        let steps: usize = steps
+            .parse()
+            .map_err(|_| format!("catalogue: {name} reports `{steps}` steps"))?;
+        let split = |s: &str| -> Vec<String> {
+            if s.is_empty() {
+                Vec::new()
+            } else {
+                s.split("; ").map(|x| x.to_string()).collect()
+            }
+        };
+        out.push(burhan::catalogue::Entry {
+            module: leak(module),
+            name: leak(name),
+            statement: statement.to_string(),
+            under: split(under),
+            free: split(free),
+            steps,
+        });
+    }
+    Ok(out)
+}
+
+fn build_with(root: &Path, rows_from: Option<&Path>) -> Result<Built, String> {
+    let entries = match rows_from {
+        Some(path) => rows_from_file(path)?,
+        None => collect_entries()?,
+    };
     let files = read_src(root)?;
     let mut failures: Vec<String> = Vec::new();
 
