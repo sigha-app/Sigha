@@ -572,6 +572,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("mul_cancel", mul_cancel()?),
         ("mul_distinct", mul_distinct()?),
         ("mul_injective", mul_injective()?),
+        ("mul_eq_zero", mul_eq_zero()?),
         (
             "mul_distrib_right",
             mul_distrib_right(&Expr::var("x"), &Expr::var("y"), &Expr::var("z"))?,
@@ -995,6 +996,57 @@ pub fn zero_sum_at(k: &Expr, j: &Expr) -> Result<Thm, Error> {
     all_elim(&t, k)
 }
 
+/// `forall a b. a * b = 0 -> a = 0 or b = 0`: a product of naturals is zero only
+/// when one of the factors is.
+///
+/// `b` is either zero or a successor. At zero the right disjunct is `refl`. At a
+/// successor `a * S(m) = a + a * m`, so `a + a * m = 0` and `zero_sum_at` already
+/// makes the first addend zero - the hypothesis on `a * m` is never read, which
+/// is why no induction is needed.
+pub fn mul_eq_zero() -> Result<Thm, Error> {
+    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let zero = Expr::lit(0);
+    let hyp = Prop::Eq(a.clone() * b.clone(), zero.clone());
+
+    let at_zero = {
+        let h = assume(hyp.clone())?;
+        let h_b = assume(Prop::Eq(b.clone(), zero.clone()))?;
+        // The right disjunct is `b = 0` itself, and `refl` on the numeral would
+        // carry neither hypothesis, so the conjunction carries both through.
+        let carried = and_elim_right(&and_intro(&h, &h_b)?)?;
+        let t = or_intro_right(&Prop::Eq(a.clone(), zero.clone()), &carried)?;
+        imp_intro(&Prop::Eq(b.clone(), zero.clone()), &t)?
+    };
+
+    let at_succ = {
+        let j = Expr::var("j");
+        let sm = Expr::Succ(Box::new(j.clone()));
+        let h = assume(hyp.clone())?;
+        let h_b = assume(Prop::Eq(b.clone(), sm.clone()))?;
+        let rewritten = chain(&[
+            mul_congr(&refl(&a)?, &h_b)?, // a * b = a * S(j)
+            mul_succ_at(&a, &j)?,        //       = a * j + a
+        ])?;
+        let sum_is_zero = chain(&[sym(&rewritten)?, h])?; // a * j + a = 0
+        // `zero_sum_at` reads the sum with `a` on the left, and `mul_succ` writes
+        // the addend first, so one commutation turns it round.
+        let a_first = chain(&[
+            add_comm_at(&a, &(a.clone() * j.clone()))?, // a + a*j = a*j + a
+            sum_is_zero,
+        ])?;
+        let a_is_zero = imp_elim(&zero_sum_at(&a, &(a.clone() * j.clone()))?, &a_first)?;
+        let t = or_intro_left(&a_is_zero, &Prop::Eq(b.clone(), zero.clone()))?;
+        let some_succ = Prop::Exists("j".to_string(), Box::new(Prop::Eq(b.clone(), sm.clone())));
+        let opened = exists_elim(&assume(some_succ.clone())?, "j", &t)?;
+        imp_intro(&some_succ, &opened)?
+    };
+
+    let t = or_elim(&all_elim(&crate::total::zero_or_succ_all()?, &b)?, &at_zero, &at_succ)?;
+    let t = imp_intro(&hyp, &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
 /// `forall a k. a + S(k) = a -> False`: a positive step always changes the
 /// number.
 ///
@@ -1312,5 +1364,12 @@ mod report_tests {
                 "`{header}` says {count} and {printed} rows follow it"
             );
         }
+    }
+    #[test]
+    fn a_product_is_zero_only_when_a_factor_is() {
+        let t = crate::peano::mul_eq_zero().expect("the product lemma builds");
+        assert!(t.hyps().is_empty(), "the product lemma carries no hypothesis");
+        println!("mul_eq_zero {}", crate::peano::show(t.concl()));
+        println!("mul_eq_zero kernel_steps={}", t.steps());
     }
 }
