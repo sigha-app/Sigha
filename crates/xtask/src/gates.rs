@@ -658,8 +658,15 @@ pub(crate) fn harness_checks() -> i32 {
     // running it reports on a tree that is not this one. One `cargo build` over
     // the package relinks what moved; on a warm tree cargo's fingerprint says
     // nothing moved and the build is a no-op.
-    {
-        let args = ["build", "--offline", "-p", "harness", "--bins", "--features", "checks"];
+    // The root `sigha` binary is built here as well. `cli_check` runs the app it
+    // finds beside itself, and a workflow builds that binary in an earlier step,
+    // so the dependency was invisible: this command on its own stopped at 8/23
+    // with a message that reads like a defect in the tree. It builds what it
+    // runs, the way the harness binaries already do.
+    for args in [
+        &["build", "--offline", "-p", "harness", "--bins", "--features", "checks"][..],
+        &["build", "--offline", "-p", "sigha-cli", "--bin", "sigha"][..],
+    ] {
         let what = format!("cargo {}", args.join(" "));
         match std::process::Command::new("cargo").args(args).status() {
             Ok(s) if s.success() => {}
