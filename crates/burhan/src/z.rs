@@ -40,6 +40,250 @@ use crate::peano;
 
 
 
+/// `x + (y + r) = y + (x + r)`: one term past its neighbour, three steps.
+fn tmp_swap_front(x: &Expr, y: &Expr, r: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        sym(&peano::add_assoc_at(x, y, r)?)?,          // x+(y+r) = (x+y)+r
+        add_congr(&peano::add_comm_at(x, y)?, &refl(r)?)?, // (x+y)+r = (y+x)+r
+        peano::add_assoc_at(y, x, r)?,                 // (y+x)+r = y+(x+r)
+    ])
+}
+
+/// The right spine of a sum, one entry per leaf.
+fn tmp_right_list(e: &Expr) -> Vec<Expr> {
+    let mut out = Vec::new();
+    let mut cur = e;
+    loop {
+        match cur {
+            Expr::Add(l, r) => {
+                out.push((**l).clone());
+                cur = r;
+            }
+            _ => {
+                out.push(cur.clone());
+                return out;
+            }
+        }
+    }
+}
+
+/// The right-nested sum over `ts`, `t0 + (t1 + (t2 + ...))`.
+fn tmp_right_build(ts: &[Expr]) -> Expr {
+    let mut acc = ts[ts.len() - 1].clone();
+    for t in ts[..ts.len() - 1].iter().rev() {
+        acc = t.clone() + acc;
+    }
+    acc
+}
+
+/// Swap the neighbours at `i` in a right-nested sum.
+fn tmp_swap_at(ts: &[Expr], i: usize) -> Result<Thm, Error> {
+    let mut t = if i + 2 == ts.len() {
+        peano::add_comm_at(&ts[i], &ts[i + 1])? // the last two terms: x + y = y + x
+    } else {
+        let rest = tmp_right_build(&ts[i + 2..]);
+        tmp_swap_front(&ts[i], &ts[i + 1], &rest)?
+    };
+    for k in (0..i).rev() {
+        t = add_congr(&refl(&ts[k])?, &t)?;
+    }
+    Ok(t)
+}
+
+/// `right_build(ts) = right_build(target)`, one adjacent swap at a time.
+fn tmp_sort(ts: &[Expr], target: &[Expr]) -> Result<Thm, Error> {
+    let mut cur = ts.to_vec();
+    let mut steps: Vec<Thm> = Vec::new();
+    for i in 0..target.len() {
+        let found = cur[i..].iter().position(|t| *t == target[i]);
+        let j = i + match found {
+            Some(j) => j,
+            None => return Err(Error::Shape("tmp_sort: the target is not a permutation")),
+        };
+        for p in (i..j).rev() {
+            steps.push(tmp_swap_at(&cur, p)?);
+            cur.swap(p, p + 1);
+        }
+    }
+    if steps.is_empty() {
+        return refl(&tmp_right_build(ts));
+    }
+    peano::chain(&steps)
+}
+
+/// `(y + z) * x = y*x + z*x`, the right distribution read through `distrib_at`
+/// with the factor on the left: cheaper than the derived `mul_distrib_right`.
+fn tmp_distrib_right(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        peano::mul_comm_at(&(y.clone() + z.clone()), x)?, // (y+z)*x = x*(y+z)
+        peano::distrib_at(x, y, z)?,                      // x*(y+z) = x*y + x*z
+        add_congr(&peano::mul_comm_at(x, y)?, &peano::mul_comm_at(x, z)?)?, // = y*x + z*x
+    ])
+}
+
+/// `(x*y)*z` is the left-associated form; anything of the shape `x*(y*z)` is
+/// carried to it, so that two sides of an associativity claim can be compared
+/// term by term.
+fn tmp_left_assoc(t: &Expr) -> Result<Thm, Error> {
+    match t {
+        Expr::Mul(x, y) => match &**y {
+            Expr::Mul(p, q) => sym(&peano::mul_assoc_at(x, p, q)?),
+            _ => refl(t),
+        },
+        _ => refl(t),
+    }
+}
+
+/// Every product inside a sum carried to its left-associated form.
+fn tmp_norm_leaves(t: &Expr) -> Result<Thm, Error> {
+    match t {
+        Expr::Add(l, r) => add_congr(&tmp_norm_leaves(l)?, &tmp_norm_leaves(r)?),
+        _ => tmp_left_assoc(t),
+    }
+}
+
+/// `e` rewritten as the right-nested sum over its leaves, in left-to-right
+/// order. Both sides of an associativity claim are flattened this way, so the
+/// bracketing stops mattering and only the order of the terms is left.
+fn tmp_flatten(e: &Expr) -> Result<Thm, Error> {
+    let rhs_of = |t: &Thm| -> Result<Expr, Error> {
+        match t.concl() {
+            Prop::Eq(_, r) => Ok(r.clone()),
+            _ => Err(Error::Shape("tmp_flatten: not an equation")),
+        }
+    };
+    match e {
+        Expr::Add(l, r) => {
+            let fl = tmp_flatten(l)?;
+            let fr = tmp_flatten(r)?;
+            let (l2, r2) = (rhs_of(&fl)?, rhs_of(&fr)?);
+            let joined = add_congr(&fl, &fr)?; // e = l2 + r2
+            match l2 {
+                Expr::Add(l1, rest) => {
+                    let assoc = peano::add_assoc_at(&l1, &rest, &r2)?; // (l1+rest)+r2 = l1+(rest+r2)
+                    let deeper = tmp_flatten(&((*rest).clone() + r2.clone()))?;
+                    peano::chain(&[joined, assoc, add_congr(&refl(&l1)?, &deeper)?])
+                }
+                _ => Ok(joined), // l2 + r2 is already right-nested
+            }
+        }
+        _ => refl(e),
+    }
+}
+
+/// `t` carried to a canonical form: every product left-associated and the whole
+/// sum right-nested with its terms in one fixed order. Two sums that are
+/// permutations of each other land on the same term, which is what makes an
+/// associativity claim provable without a search.
+fn tmp_canonical(t: &Expr) -> Result<(Thm, Expr, Vec<Expr>), Error> {
+    let norm = tmp_norm_leaves(t)?;
+    let t1 = match norm.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("tmp_canonical: not an equation")),
+    };
+    let nest = tmp_flatten(&t1)?;
+    let t2 = match nest.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("tmp_canonical: not an equation")),
+    };
+    let list = tmp_right_list(&t2);
+    let mut sorted = list.clone();
+    sorted.sort_by_key(|x| format!("{:?}", x));
+    let sort = tmp_sort(&list, &sorted)?;
+    Ok((peano::chain(&[norm, nest, sort])?, tmp_right_build(&sorted), sorted))
+}
+
+/// `t` carried to the order `target` gives, so that the second side of a claim
+/// costs one sort instead of two.
+fn tmp_canonical_to(t: &Expr, target: &[Expr]) -> Result<(Thm, Expr), Error> {
+    let norm = tmp_norm_leaves(t)?;
+    let t1 = match norm.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("tmp_canonical_to: not an equation")),
+    };
+    let nest = tmp_flatten(&t1)?;
+    let t2 = match nest.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("tmp_canonical_to: not an equation")),
+    };
+    let list = tmp_right_list(&t2);
+    let sort = tmp_sort(&list, target)?;
+    Ok((peano::chain(&[norm, nest, sort])?, tmp_right_build(target)))
+}
+
+/// `(a,b) * ((c,d) * (e,f)) = ((a,b) * (c,d)) * (e,f)`: the product associates.
+///
+/// Both sides are expanded by distributivity into the same eight products, then
+/// carried to one canonical sum: every product left-associated, the sum
+/// right-nested and its terms in one fixed order. Nothing is searched for; the
+/// two sides meet on the same term.
+pub fn z_mul_assoc(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    e: &Expr,
+    f: &Expr,
+) -> Result<Thm, Error> {
+    let (ce, df) = (c.clone() * e.clone(), d.clone() * f.clone());
+    let (cf, de) = (c.clone() * f.clone(), d.clone() * e.clone());
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let (right_first, right_second) = (ce.clone() + df.clone(), cf.clone() + de.clone());
+    let (left_first, left_second) = (ac.clone() + bd.clone(), ad.clone() + bc.clone());
+    let p1 = (a.clone() * right_first.clone()) + (b.clone() * right_second.clone());
+    let p2 = (a.clone() * right_second.clone()) + (b.clone() * right_first.clone());
+    let q1 = (left_first.clone() * e.clone()) + (left_second.clone() * f.clone());
+    let q2 = (left_first.clone() * f.clone()) + (left_second.clone() * e.clone());
+
+    // The two sides expanded by distributivity.
+    let exp_p1 = add_congr(
+        &peano::distrib_at(a, &ce, &df)?,
+        &peano::distrib_at(b, &cf, &de)?,
+    )?;
+    let exp_q2 = add_congr(
+        &tmp_distrib_right(f, &ac, &bd)?,
+        &tmp_distrib_right(e, &ad, &bc)?,
+    )?;
+    let exp_q1 = add_congr(
+        &tmp_distrib_right(e, &ac, &bd)?,
+        &tmp_distrib_right(f, &ad, &bc)?,
+    )?;
+    let exp_p2 = add_congr(
+        &peano::distrib_at(a, &cf, &de)?,
+        &peano::distrib_at(b, &ce, &df)?,
+    )?;
+
+    let lhs = p1.clone() + q2.clone();
+    let rhs = q1.clone() + p2.clone();
+    let lhs_exp = add_congr(&exp_p1, &exp_q2)?; // lhs = expanded lhs
+    let rhs_exp = add_congr(&exp_q1, &exp_p2)?; // rhs = expanded rhs
+    let expanded_lhs = match lhs_exp.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("z_mul_assoc: not an equation")),
+    };
+    let expanded_rhs = match rhs_exp.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("z_mul_assoc: not an equation")),
+    };
+
+    let (to_canon_lhs, canon_lhs, order) = tmp_canonical(&expanded_lhs)?;
+    let (to_canon_rhs, canon_rhs) = tmp_canonical_to(&expanded_rhs, &order)?;
+    if canon_lhs != canon_rhs {
+        eprintln!("LHS canon: {:?}", tmp_right_list(&canon_lhs));
+        eprintln!("RHS canon: {:?}", tmp_right_list(&canon_rhs));
+        return Err(Error::Mismatch("z_mul_assoc: the two sides do not meet"));
+    }
+
+    let rhs_to_canon = crate::kernel::trans(&rhs_exp, &to_canon_rhs)?; // rhs = canon
+    let eq = crate::kernel::trans(
+        &crate::kernel::trans(&lhs_exp, &to_canon_lhs)?, // lhs = canon
+        &sym(&rhs_to_canon)?,                            // canon = rhs
+    )?;
+    let _ = (lhs, rhs);
+    z_intro(&p1, &p2, &q1, &q2, &eq)
+}
+
 /// The four terms of an integer equality./// The four terms of an integer equality.
 fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
     match t.concl() {
