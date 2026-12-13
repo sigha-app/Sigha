@@ -37,6 +37,10 @@ fn statement(p: &Prop) -> Option<(Vec<String>, String)> {
             Some((binders, text))
         }
         Prop::Eq(a, b) => Some((Vec::new(), format!("{} = {}", term(a)?, term(b)?))),
+        Prop::Le(a, b, k) => Some((
+            Vec::new(),
+            format!("{} <= {} (witness {})", term(a)?, term(b)?, term(k)?),
+        )),
         _ => {
             sigha_base::law!(catchall);
             None
@@ -108,6 +112,7 @@ fn shapes(p: &Prop, out: &mut Vec<&'static str>) {
 }
 
 fn main() {
+    let sources_only = std::env::args().any(|a| a == "--sources");
     let mut written = 0usize;
     let mut solved = 0usize;
     let mut closed: Vec<String> = Vec::new();
@@ -135,7 +140,19 @@ fn main() {
                 format!("({} : Nat) ", all.join(" "))
             };
             let source = format!("burhan 1\ntheorem {name} {binder}: {text} := by auto");
-            match check_module(&source, Limits::default()) {
+            let started = std::time::Instant::now();
+            if sources_only {
+                println!("{name}\t{}", source.replace('\n', "\\n"));
+                continue;
+            }
+            // A budget, and a stated one: the prover's default spends up to a
+            // minute on a goal it cannot close, and this walks 96 statements.
+            let outcome = check_module(&source, Limits { depth: 4, budget: 200 });
+            let took = started.elapsed().as_millis();
+            if took > 200 {
+                eprintln!("slow: {name} {took} ms");
+            }
+            match outcome {
                 Ok(checked) if checked.outcomes.first().is_some_and(|o| o.solved()) => {
                     solved += 1;
                     closed.push(name.to_string());
