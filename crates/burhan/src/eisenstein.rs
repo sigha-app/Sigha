@@ -407,6 +407,51 @@ pub fn norm_nonneg() -> Result<Thm, Error> {
     all_intro("a1", &t)
 }
 
+/// `forall a1 a2 b1 b2. exists n. ZEq(norm_first, norm_second, n, 0)`: the norm's
+/// integer value is a natural number.
+///
+/// `norm_nonneg` gives `(0 + norm_second) + k = norm_first + 0`, which is
+/// `norm_second + k = norm_first`; read the other way round and with the zero
+/// clauses back, that is `norm_first + 0 = k + norm_second`, which is the pair
+/// equality `z_intro` takes. So the value is the same witness the order handed
+/// over, and nothing is chosen here.
+pub fn norm_is_nat() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let (norm_first, norm_second) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
+    let k = Expr::var("k");
+    let body = crate::zorder::zle(&zero, &zero, &norm_first, &norm_second, &k);
+    let nonneg = norm_nonneg()?;
+    let nonneg = all_elim(&all_elim(&all_elim(&all_elim(&nonneg, &a1)?, &a2)?, &b1)?, &b2)?;
+
+    let inner = {
+        let h = assume(body.clone())?;
+        let le = le_elim(&h)?; // (0 + norm_second) + k = norm_first + 0
+        let eq = peano::chain(&[
+            sym(&le)?,                                       // norm_first + 0 = (0 + norm_second) + k
+            add_congr(&zero_add_ax(&norm_second)?, &refl(&k)?)?, //   = norm_second + k
+            peano::add_comm_at(&norm_second, &k)?,           //            = k + norm_second
+        ])?;
+        z_intro(&norm_first, &norm_second, &k, &zero, &eq)?
+    };
+    let value = exists_intro(
+        &Prop::ZEq(norm_first.clone(), norm_second.clone(), Expr::var("n"), zero.clone()),
+        "n",
+        &k,
+        &inner,
+    )?;
+    let t = exists_elim(&nonneg, "k", &value)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
 /// `forall a b. exists k n. NormNat(a, b, k, n)`: every pair of naturals has a
 /// distance and a norm.
 ///
@@ -761,5 +806,13 @@ mod tests {
         assert!(t.hyps().is_empty(), "nonnegativity carries no hypothesis");
         println!("norm_nonneg {}", crate::peano::show(t.concl()));
         println!("norm_nonneg kernel_steps={}", t.steps());
+    }
+
+    #[test]
+    fn the_norm_has_a_natural_value() {
+        let t = norm_is_nat().expect("the value is a natural number");
+        assert!(t.hyps().is_empty(), "the natural value carries no hypothesis");
+        println!("norm_is_nat {}", crate::peano::show(t.concl()));
+        println!("norm_is_nat kernel_steps={}", t.steps());
     }
 }

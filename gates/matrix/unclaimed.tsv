@@ -158,3 +158,4 @@ eisenstein_norm_difference_free	pending	eisenstein.rs
 square_nonneg	pending	eisenstein.rs
 z_le_neg	pending	zorder.rs
 norm_nonneg	pending	eisenstein.rs
+norm_is_nat	pending	eisenstein.rs
