@@ -104,7 +104,44 @@ pub(crate) fn distinct_steps(step: &Step) -> usize {
     })
 }
 
+
+/// Whether every rule application in this theorem's derivation has a record.
+///
+/// A premise that is `None` is a theorem that came from outside the recorder:
+/// the step was applied, the kernel accepted it, and nothing wrote down what
+/// it was applied to. A derivation that leans on one cannot be emitted, and a
+/// count taken from it is a count of the part that was recorded - so the
+/// question "is this derivation complete" is asked here, once, and everything
+/// that measures a proof reads the answer from here instead of deciding for
+/// itself what a missing record means.
+pub(crate) fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
+    let Some(root) = theorem.trace.as_deref() else {
+        return Err("no derivation was recorded");
+    };
+    let mut seen = std::collections::HashSet::<*const Step>::new();
+    let mut stack = vec![root];
+    while let Some(step) = stack.pop() {
+        if !seen.insert(std::ptr::from_ref(step)) {
+            continue;
+        }
+        for premise in &step.premises {
+            match premise {
+                None => {
+                    return Err(
+                        "a premise has no record: the derivation contains an unrecorded kernel call",
+                    )
+                }
+                Some(p) => stack.push(p),
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
+    // The completeness question is answered in one place; `emit` reads it here
+    // rather than discovering it again premise by premise.
+    trace_complete(theorem).map_err(Error::Shape)?;
     let missing = || Error::Shape("artifact: the derivation contains an unrecorded kernel call");
     let root = theorem.trace.as_deref().ok_or(Error::Shape("artifact: no derivation was recorded"))?;
     let mut ids = HashMap::<*const Step, usize>::new();

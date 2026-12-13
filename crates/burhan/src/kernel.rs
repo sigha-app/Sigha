@@ -264,6 +264,14 @@ impl Thm {
     pub fn occurrences(&self) -> usize {
         self.steps
     }
+    /// Whether the recorded derivation is complete: every rule application in
+    /// it has a record of what it was applied to. `Ok(())` when it is, and the
+    /// reason it is not when it is not. A proof measured through a derivation
+    /// that is not complete is measured through part of itself.
+    pub fn trace_complete(&self) -> Result<(), &'static str> {
+        crate::recorder::trace_complete(self)
+    }
+
     /// The nodes in the conclusion, so a statement that grew is a number and not
     /// a diff nobody reads.
     pub fn goal_size(&self) -> usize {
