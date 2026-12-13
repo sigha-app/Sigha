@@ -410,7 +410,10 @@ fn hypothesis_steps(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
             Prop::Le(_, _, _) => recorder::assume(hypothesis.clone())
                 .ok()
                 .and_then(|assumed| recorder::le_elim(&assumed).ok()),
-            _ => None,
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            }
         };
         let Some(licensed) = licensed else { continue };
         let Prop::Eq(left, right) = licensed.concl().clone() else { continue };
@@ -450,7 +453,10 @@ fn strip_sum(e: &Expr, d: &Expr) -> Option<Expr> {
     match e {
         Expr::Add(left, right) if **right == *d => Some((**left).clone()),
         Expr::Add(left, right) => Some(Expr::Add(left.clone(), Box::new(strip_sum(right, d)?))),
-        _ => None,
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        }
     }
 }
 

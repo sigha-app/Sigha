@@ -66,6 +66,7 @@ check_prop	data.rs	a03eff32809eb136
 normalize	data.rs	40040213006f7709
 of_source	data.rs	194150fc2282b7f4
 parse	defs.rs	52330f0f8f936d56
+insert	defs.rs	50030f1430059278
 read	defs.rs	4fa011fad265c284
 get	defs.rs	e1839f3e1faa65df
 names	defs.rs	c5c63fbfa4e7afe0
@@ -100,6 +101,17 @@ norm_nat_swap	eisenstein.rs	865832bbc902c0b5
 norm_nat_distance	eisenstein.rs	3945b809988e9917
 norm_nat_unique	eisenstein.rs	f79d1c74e4577d95
 derived	eisenstein.rs	4b0a28763e305a56
+sort_of	elaborate.rs	6c971194ba4074c6
+environment	elaborate.rs	6ee70ca8b78cfd74
+expr	elaborate.rs	f121f12ffa9877e4
+expr_in	elaborate.rs	b2422c690178dc0d
+prop	elaborate.rs	dd0d92f4083e9ac2
+prop_in	elaborate.rs	1f0f3ed0f329c749
+statement	elaborate.rs	26dc5dd7399f5c52
+statement_in	elaborate.rs	be69ebf58109837a
+definition	elaborate.rs	7086526a00a263e0
+definition_in	elaborate.rs	793280f52ae84997
+show_term	elaborate.rs	c28e45a34bd17567
 new	environment.rs	5c2f092c4d82d96a
 insert	environment.rs	abda239dbcd782a4
 from_module	environment.rs	ee62681ad66bcf28
@@ -345,7 +357,7 @@ pow_add_at	pow.rs	6707cfc77581cfde
 library	prove.rs	9cf6ccf5b0db14dd
 artifact	prove.rs	cbc256ab9883694e
 prove	prove.rs	f8b42eaf8c1494dd
-prove_with	prove.rs	59f2ee18ab338f40
+prove_with	prove.rs	b243f141c81a4d1b
 pi_statement	prove.rs	aa9e248e2528c8c3
 pi_statement_in	prove.rs	41f6d4724c157182
 as_pi	prove.rs	5a4f7f9b63538ca9
@@ -353,7 +365,10 @@ prove_by_induction	prove.rs	6a7ed4c6ad855b63
 prove_goal	prove.rs	287ed14a06b1b30a
 solved	prove.rs	1cbef277fe418cc5
 statement_of	prove.rs	7192af72447e9530
+statement_of_in	prove.rs	52bf87fc2f5ad398
+statement_of_in_env	prove.rs	24309157cb064f8c
 check_source	prove.rs	15e5cfaea3508ede
+check_module	prove.rs	6944ab3071596bab
 pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
 z_is_at_most_itself_over_z	quant.rs	48d1bba8860af531
 z_is_at_most_itself_over_z_artifact	quant.rs	f94d7bf22c927254
