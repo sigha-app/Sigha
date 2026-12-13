@@ -607,6 +607,14 @@ fn merge_runs(terms: &[Expr], mons: &[Monomial], proof: Thm) -> Result<(Vec<Expr
 /// One side of a sum, collected: every run of like monomials added into one, and
 /// the proof that the collected sum is the sum the expansion wrote.
 ///
+/// What it costs, measured on the general shear transport's left side - 96
+/// monomials collecting into 66, 30 runs of like terms: 761,440 kernel steps and
+/// 1,047 MB of peak memory, 23.6 seconds. One merge is 699 steps, so the merges
+/// are 21,000 of that; the rest is the per-monomial permutation and `map_sum` that
+/// put the monomials in the map's order. Two sides of that identity do not fit in
+/// one process on a 2 GB box, which is why the general transport is not paid for
+/// through this route.
+///
 /// The order it collects into is the map's - the monomials in key order, each
 /// written as its coefficient and its atoms - so two sides with the same map
 /// collect to the same term and the two proofs meet at it without a reordering
@@ -1518,5 +1526,65 @@ mod tests {
         let form = normal_form(&(b.clone() + a.clone())).expect("inside the fragment");
         assert_eq!(peano::show_term(&form), "(a + b)");
         assert!(!in_fragment(&Expr::lit(2)));
+    }
+
+    /// Recorded gap, not a fix. `same_sum_by_partitions` compares the two
+    /// expansions as multisets of monomials, so a term written twice and the same
+    /// term written once with a coefficient are two different sums to it: `x + x`
+    /// is `x` and `x`, and `2 * x` is `2 * x`, and no permutation of the first is
+    /// the second. The number is the same, and `ring_nf` proves it - it collects
+    /// each run of like monomials into one and reaches the other side there, 712
+    /// steps on this pair.
+    ///
+    /// The gap is what stops the general shear transport being paid for through
+    /// the cheap route: its two sides expand to 96 monomials each and 66 distinct
+    /// ones, 30 runs of like terms on each side, so the partition comparison fails
+    /// before it can match anything. Collecting is what the route needs; it is not
+    /// what it does.
+    #[test]
+    fn the_partition_route_does_not_collect_like_terms() {
+        let x = v("x1");
+        let twice = x.clone() + x.clone();
+        let coefficient = Expr::lit(2) * x.clone();
+        assert!(
+            matches!(
+                same_sum_by_partitions(&twice, &coefficient),
+                Err(Error::Mismatch(_))
+            ),
+            "the partitions route is expected to refuse `x + x = 2 * x`"
+        );
+        let proved = ring_nf(&twice, &coefficient).expect("ring_nf proves `x + x = 2 * x`");
+        assert_eq!(proved.occurrences(), 712);
+    }
+
+    /// The key does not fold numerals, and the expansion does, so the gap the key
+    /// leaves is not reachable today. `canonical_key(&[2, 2, x])` is
+    /// `#2*#2*vx1` and `canonical_key(&[4, x])` is `#4*vx1`: one number, two keys.
+    /// Nothing compares them, because `expand` folds each monomial's numerals into
+    /// one before any key is taken - `2 * (2 * x)` and `4 * x` are the same
+    /// monomial by the time the route looks at it, and the identity is proved, 509
+    /// steps through `ring_nf` and 529 through the partitions route.
+    ///
+    /// This is recorded so the folding is not taken for granted: move it out of
+    /// `expand`, or compare keys on an unfolded factor list, and `2 * (2 * x)` and
+    /// `4 * x` become two monomials again and a true identity is refused.
+    #[test]
+    fn the_key_does_not_fold_numerals_and_the_expansion_does() {
+        let x = v("x1");
+        let unfolded = canonical_key(&[Expr::lit(2), Expr::lit(2), x.clone()]);
+        let folded = canonical_key(&[Expr::lit(4), x.clone()]);
+        assert_ne!(unfolded, folded, "the key is expected to keep both numerals");
+        let left = Expr::lit(2) * (Expr::lit(2) * x.clone());
+        let right = Expr::lit(4) * x.clone();
+        assert_eq!(
+            ring_nf(&left, &right).expect("the expansion folds the numerals").occurrences(),
+            509
+        );
+        assert_eq!(
+            same_sum_by_partitions(&left, &right)
+                .expect("the partitions route sees folded monomials too")
+                .occurrences(),
+            529
+        );
     }
 }
