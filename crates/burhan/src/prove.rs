@@ -1599,7 +1599,7 @@ pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
                     elaborate::Elaborated::Function(name) => name,
                     elaborate::Elaborated::Prop(def) => {
                         let name = def.name.clone();
-                        defs.insert_prop(def)
+                        defs.insert_prop(*def)
                             .map_err(|message| Diagnostic { span: declaration.span, message })?;
                         checked.propositions.push(name.clone());
                         name
