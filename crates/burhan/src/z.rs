@@ -192,6 +192,23 @@ pub(crate) fn tmp_canonical(t: &Expr) -> Result<(Thm, Expr, Vec<Expr>), Error> {
     Ok((peano::chain(&[norm, nest, sort])?, tmp_right_build(&sorted), sorted))
 }
 
+/// `t` carried to its right-nested form with the terms in the order they arrive,
+/// and the list of those terms. Sorting is left to the other side of the claim, so
+/// that only one side pays for a permutation.
+pub(crate) fn tmp_flattened(t: &Expr) -> Result<(Thm, Vec<Expr>), Error> {
+    let norm = tmp_norm_leaves(t)?;
+    let t1 = match norm.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("tmp_flattened: not an equation")),
+    };
+    let nest = tmp_flatten(&t1)?;
+    let t2 = match nest.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("tmp_flattened: not an equation")),
+    };
+    Ok((peano::chain(&[norm, nest])?, tmp_right_list(&t2)))
+}
+
 /// `t` carried to the order `target` gives, so that the second side of a claim
 /// costs one sort instead of two.
 pub(crate) fn tmp_canonical_to(t: &Expr, target: &[Expr]) -> Result<(Thm, Expr), Error> {
