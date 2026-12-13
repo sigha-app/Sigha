@@ -1,0 +1,112 @@
+//! The permutations a proof of an arithmetic identity needs, each one a named
+//! chain of `add_assoc_at` and `add_comm_at`.
+//!
+//! Nothing here is a search and nothing here is a normal form: every lemma states
+//! one permutation and its proof is the sequence of two rules that performs it, in
+//! the order the terms need. A caller that has to move summands reaches for the
+//! lemma whose statement is the move it wants, instead of handing the goal to
+//! `prove` and reading a number afterwards.
+
+use crate::kernel::{Error, Expr, Thm};
+use crate::peano;
+
+/// `(a + b) + c = (a + c) + b`: the last two summands of three swap.
+pub fn add_swap_last(a: &Expr, b: &Expr, c: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        peano::add_assoc_at(a, b, c)?,                           // (a+b)+c = a+(b+c)
+        kernel::add_congr(
+            &kernel::refl(a)?,
+            &peano::add_comm_at(b, c)?,
+        )?,                                                       // = a+(c+b)
+        kernel::sym(&peano::add_assoc_at(a, c, b)?)?,             // = (a+c)+b
+    ])
+}
+
+/// `(a + b) + c = (b + c) + a`: three summands rotate by one.
+pub fn add3_rotate(a: &Expr, b: &Expr, c: &Expr) -> Result<Thm, Error> {
+    let bc = b.clone() + c.clone();
+    peano::chain(&[
+        peano::add_assoc_at(a, b, c)?,                // (a+b)+c = a+(b+c)
+        peano::add_comm_at(a, &bc)?,                  // = (b+c)+a
+    ])
+}
+
+/// `(a + b) + (c + d) = (a + c) + (b + d)`: the middle two of four swap.
+///
+/// `peano::add4_at` is the same statement; this names it where the permutation
+/// library is read, so a caller looking for the move does not have to know which
+/// module owns it.
+pub fn add4_swap(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    peano::add4_at(a, b, c, d)
+}
+
+/// `((a+b)+(c+d)) + ((e+f)+(g+h)) = ((a+e)+(b+f)) + ((c+g)+(d+h))`: the eight
+/// summands of two products of two sums, transposed.
+///
+/// Each half is `add4_swap`; the join is the associativity that puts the two
+/// halves back in the shape the statement names.
+pub fn sum8_perm(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    e: &Expr,
+    f: &Expr,
+    g: &Expr,
+    h: &Expr,
+) -> Result<Thm, Error> {
+    let (ab, cd) = (a.clone() + b.clone(), c.clone() + d.clone());
+    let (ef, gh) = (e.clone() + f.clone(), g.clone() + h.clone());
+    peano::chain(&[
+        peano::add4_at(&ab, &cd, &ef, &gh)?, // ((a+b)+(c+d))+((e+f)+(g+h)) = ((a+b)+(e+f))+((c+d)+(g+h))
+        kernel::add_congr(
+            &peano::add4_at(a, b, e, f)?, // (a+b)+(e+f) = (a+e)+(b+f)
+            &peano::add4_at(c, d, g, h)?, // (c+d)+(g+h) = (c+g)+(d+h)
+        )?,
+    ])
+}
+
+use crate::kernel;
+
+/// `t` closed under `a`, `b`, `c`, innermost binder last.
+fn close3(t: Thm) -> Result<Thm, Error> {
+    let t = kernel::all_intro("c", &t)?;
+    let t = kernel::all_intro("b", &t)?;
+    kernel::all_intro("a", &t)
+}
+
+/// The same with `d` outermost.
+fn close4(t: Thm) -> Result<Thm, Error> {
+    let t = kernel::all_intro("d", &t)?;
+    close3(t)
+}
+
+/// The same with `e`..`h` outside `a`..`d`.
+fn close8(t: Thm) -> Result<Thm, Error> {
+    let t = kernel::all_intro("h", &t)?;
+    let t = kernel::all_intro("g", &t)?;
+    let t = kernel::all_intro("f", &t)?;
+    let t = kernel::all_intro("e", &t)?;
+    close4(t)
+}
+
+/// The list this module registers.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
+    let d = Expr::var("d");
+    let (e, f, g, h) = (
+        Expr::var("e"),
+        Expr::var("f"),
+        Expr::var("g"),
+        Expr::var("h"),
+    );
+    Ok(vec![
+        ("add_swap_last", close3(add_swap_last(&a, &b, &c)?)?),
+        ("add3_rotate", close3(add3_rotate(&a, &b, &c)?)?),
+        ("add4_swap", close4(add4_swap(&a, &b, &c, &d)?)?),
+        (
+            "sum8_perm",
+            close8(sum8_perm(&a, &b, &c, &d, &e, &f, &g, &h)?)?,
+        ),
+    ])
+}
