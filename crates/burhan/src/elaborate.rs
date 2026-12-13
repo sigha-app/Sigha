@@ -33,7 +33,7 @@
 //! cannot unfold and re-check, so `defs::Defs::insert` refuses it.
 
 use crate::data::{self, Env};
-use crate::defs::{Def, Defs};
+use crate::defs::{Def, Defs, PropDef};
 use crate::kernel::{Expr, Prop};
 use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Proof, Term};
 
@@ -142,11 +142,12 @@ pub fn expr_in(term: &Term, env: &Env) -> Result<Expr, String> {
 
 /// A source term in a proposition position, lowered to a kernel proposition.
 pub fn prop(term: &Term) -> Result<Prop, String> {
-    prop_in(term, &Env::new())
+    prop_in(term, &Env::new(), &Defs::default())
 }
 
-/// The same, in the environment a file's `inductive` declarations built.
-pub fn prop_in(term: &Term, env: &Env) -> Result<Prop, String> {
+/// The same, in the environment a file's `inductive` declarations built and
+/// against the proposition-valued definitions it wrote before this point.
+pub fn prop_in(term: &Term, env: &Env, defs: &Defs) -> Result<Prop, String> {
     match term {
         // `a ^ b = c` is the kernel's `Pow(a, b, c)`: a power is a relation and
         // not a term, so this is the one place a `Pow` may appear.
@@ -162,12 +163,12 @@ pub fn prop_in(term: &Term, env: &Env) -> Result<Prop, String> {
             }
         },
         Term::Arrow(left, right) => Ok(Prop::Imp(
-            Box::new(prop_in(left, env)?),
-            Box::new(prop_in(right, env)?),
+            Box::new(prop_in(left, env, defs)?),
+            Box::new(prop_in(right, env, defs)?),
         )),
         Term::And(left, right) => Ok(Prop::And(
-            Box::new(prop_in(left, env)?),
-            Box::new(prop_in(right, env)?),
+            Box::new(prop_in(left, env, defs)?),
+            Box::new(prop_in(right, env, defs)?),
         )),
         Term::Le(left, right, witness) => Ok(Prop::Le(
             expr_in(left, env)?,
@@ -180,6 +181,22 @@ pub fn prop_in(term: &Term, env: &Env) -> Result<Prop, String> {
             expr_in(c, env)?,
             expr_in(d, env)?,
         )),
+        // A name that stands for a proposition, written alone or applied.
+        Term::Ident(name) if defs.proposition(name).is_some() => defs.expand_prop_name(name, &[]),
+        Term::App(head, args) => match head.as_ref() {
+            Term::Ident(name) if defs.proposition(name).is_some() => {
+                let arguments = args
+                    .iter()
+                    .map(|a| expr_in(a, env))
+                    .collect::<Result<Vec<Expr>, String>>()?;
+                defs.expand_prop_name(name, &arguments)
+            }
+            _ => Err(format!(
+                "`{}` is applied in a proposition position, and the only name that can be is a \
+                 proposition-valued definition",
+                show_term(term)
+            )),
+        },
         Term::Ident(name) if name == "False" => Ok(Prop::False),
         Term::Ident(name) => Err(format!(
             "`{name}` is a name, and this kernel has no propositional atoms: \
@@ -211,13 +228,22 @@ pub fn statement_in(
         .type_expr
         .as_ref()
         .ok_or_else(|| at("a theorem needs a statement after `:`".to_string()))?;
-    let mut statement = prop_in(type_expr, env).map_err(at)?;
+    let mut statement = prop_in(type_expr, env, defs).map_err(at)?;
     for binder in declaration.binders.iter().rev() {
         for name in binder.names.iter().rev() {
             statement = Prop::All(name.clone(), Box::new(statement));
         }
     }
     defs.expand_prop(&statement).map_err(at)
+}
+
+/// What a `def` elaborated to: a row that stands for a term, or one that stands
+/// for a proposition. They are different tables because they are used in
+/// different positions, and the kernel refuses a name in both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Elaborated {
+    Term(Def),
+    Prop(PropDef),
 }
 
 /// A `def` declaration, elaborated to the row the notation table holds.
@@ -227,8 +253,8 @@ pub fn statement_in(
 /// body of the same sort. Whether the body only mentions its parameters, whether
 /// it mentions itself, and whether the names form a cycle are `Defs::insert`'s,
 /// because they are facts about the whole table and not about one row.
-pub fn definition(declaration: &Declaration) -> Result<Def, Diagnostic> {
-    definition_in(declaration, &Env::new())
+pub fn definition(declaration: &Declaration) -> Result<Elaborated, Diagnostic> {
+    definition_in(declaration, &Env::new(), &Defs::default())
 }
 
 /// The same, in the environment a file's `inductive` declarations built.
@@ -237,7 +263,11 @@ pub fn definition(declaration: &Declaration) -> Result<Def, Diagnostic> {
 /// declared type the body is a constructor of that type applied to its
 /// arguments, or one of the definition's own parameters: a term of a declared
 /// type, which is what the kernel's `Expr::Sym` carries.
-pub fn definition_in(declaration: &Declaration, env: &Env) -> Result<Def, Diagnostic> {
+pub fn definition_in(
+    declaration: &Declaration,
+    env: &Env,
+    defs: &Defs,
+) -> Result<Elaborated, Diagnostic> {
     let at = |message: String| Diagnostic { span: declaration.span, message };
     if declaration.kind != DeclarationKind::Definition {
         return Err(at("only a `def` declaration elaborates to a definition".to_string()));
@@ -269,6 +299,7 @@ pub fn definition_in(declaration: &Declaration, env: &Env) -> Result<Def, Diagno
         .ok_or_else(|| at("a definition needs a result type after `:`".to_string()))?;
     let declared = match type_expr {
         Term::Ident(type_name) if type_name == "Nat" => None,
+        Term::Ident(type_name) if type_name == "Prop" => Some("Prop".to_string()),
         Term::Ident(type_name) if env.signature(type_name).is_some() => Some(type_name.clone()),
         other => {
             return Err(at(format!(
@@ -290,6 +321,15 @@ pub fn definition_in(declaration: &Declaration, env: &Env) -> Result<Def, Diagno
             "the body is a proposition and the declared type is `Nat`".to_string(),
         ));
     }
+    if declared.as_deref() == Some("Prop") {
+        if sort_of(body_term) != Sort::Prop {
+            return Err(at(
+                "the declared type is `Prop` and the body is a natural-number term".to_string(),
+            ));
+        }
+        let body = prop_in(body_term, env, defs).map_err(at)?;
+        return Ok(Elaborated::Prop(PropDef { name, params, body }));
+    }
     let body = expr_in(body_term, env).map_err(at)?;
     match &declared {
         None => {}
@@ -310,7 +350,7 @@ pub fn definition_in(declaration: &Declaration, env: &Env) -> Result<Def, Diagno
             }
         }
     }
-    Ok(Def { name, params, body })
+    Ok(Elaborated::Term(Def { name, params, body }))
 }
 
 /// A source term as one line of text, in the syntax the parser reads back.
@@ -375,7 +415,9 @@ mod tests {
     #[test]
     fn a_definition_lowers_to_one_table_row() {
         let declaration = one("def double (n : Nat) : Nat := n + n");
-        let def = definition(&declaration).expect("the definition elaborates");
+        let Elaborated::Term(def) = definition(&declaration).expect("the definition elaborates") else {
+            panic!("a Nat-valued definition is a term")
+        };
 
         assert_eq!(def.name, "double");
         assert_eq!(def.params, vec!["n".to_string()]);
@@ -401,7 +443,9 @@ mod tests {
     #[test]
     fn a_nullary_definition_is_a_term_with_no_parameters() {
         let declaration = one("def zero : Nat := 0");
-        let def = definition(&declaration).expect("a definition with no parameter elaborates");
+        let Elaborated::Term(def) = definition(&declaration).expect("a definition with no parameter elaborates") else {
+            panic!("a Nat-valued definition is a term")
+        };
 
         assert!(def.params.is_empty());
         assert_eq!(def.body, Expr::Lit(0));
@@ -430,7 +474,10 @@ mod tests {
     fn a_statement_unfolds_the_names_it_mentions() {
         let declaration = one("theorem double_eq (n : Nat) : double(n) = n + n := by auto");
         let mut defs = Defs::default();
-        defs.insert(definition(&one("def double (n : Nat) : Nat := n + n")).expect("elaborates"))
+        defs.insert(match definition(&one("def double (n : Nat) : Nat := n + n")).expect("elaborates") {
+            Elaborated::Term(def) => def,
+            Elaborated::Prop(_) => panic!("a Nat-valued definition is a term"),
+        })
             .expect("the row is valid");
 
         let statement = statement(&declaration, &defs).expect("the statement elaborates");
@@ -509,11 +556,15 @@ mod tests {
         let env = environment(&module).expect("the type declares");
         let declarations = module.declarations;
 
-        let zero = definition_in(&declarations[1], &env).expect("a nullary definition elaborates");
+        let Elaborated::Term(zero) = definition_in(&declarations[1], &env, &Defs::default()).expect("a nullary definition elaborates") else {
+            panic!("a Bit-valued definition is a term")
+        };
         assert_eq!(zero.params.len(), 0, "a definition with no parameter is a term");
         assert_eq!(zero.body, Expr::Sym("zero".into(), Vec::new()));
 
-        let copy = definition_in(&declarations[2], &env).expect("a parameter of a declared type");
+        let Elaborated::Term(copy) = definition_in(&declarations[2], &env, &Defs::default()).expect("a parameter of a declared type") else {
+            panic!("a Bit-valued definition is a term")
+        };
         assert_eq!(copy.body, Expr::var("b"));
     }
 
@@ -525,7 +576,7 @@ mod tests {
         )
         .expect("source parses");
         let env = environment(&module).expect("the type declares");
-        let error = definition_in(&module.declarations[1], &env).expect_err("arity is wrong");
+        let error = definition_in(&module.declarations[1], &env, &Defs::default()).expect_err("arity is wrong");
 
         assert!(error.message.contains("constructor of 2 argument(s)"), "{}", error.message);
     }
@@ -538,7 +589,7 @@ mod tests {
         )
         .expect("source parses");
         let env = environment(&module).expect("the type declares");
-        let error = definition_in(&module.declarations[1], &env).expect_err("1 is not a Bit");
+        let error = definition_in(&module.declarations[1], &env, &Defs::default()).expect_err("1 is not a Bit");
 
         assert!(error.message.contains("not a term of `Bit`"), "{}", error.message);
     }
