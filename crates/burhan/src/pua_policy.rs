@@ -510,7 +510,10 @@ mod tests {
             crate::artifact::check(&text).unwrap_or_else(|e| panic!("{:?}", &e[..e.len().min(3)]));
         assert_eq!(report.conclusion, *t.concl());
         assert_eq!(report.remaining_hypotheses, t.hyps());
-        assert_eq!(report.kernel_steps, t.steps());
+        // The replay applies a premise once per use, so it makes as many kernel
+        // calls as the tree has applications - not as many as it has records.
+        assert_eq!(report.kernel_steps, t.occurrences());
+        assert_eq!(report.steps, t.steps());
         let names: std::collections::BTreeSet<_> = text
             .lines()
             .filter(|s| s.starts_with("step\t"))
