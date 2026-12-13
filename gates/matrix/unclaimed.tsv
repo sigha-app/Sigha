@@ -117,6 +117,7 @@ denominator_product	pending	fraction.rs
 equivalent_refl	pending	fraction.rs
 fact_zero	pending	data.rs
 fact_succ	pending	data.rs
+fact_positive	pending	data.rs
 fraction_symmetric	pending	fraction.rs
 fraction_literal_comparison	pending	fraction.rs
 pua_policy_minimum	applied	pua_policy.rs
