@@ -122,17 +122,32 @@ pub fn run(args: &[String]) -> i32 {
     let mut failed = Vec::new();
     for gate in GATES {
         let parts: Vec<&str> = gate.split(' ').collect();
-        let out = Command::new("cargo")
-            .arg("xtask")
-            .args(&parts)
-            .current_dir(&root)
-            .output();
+        let mut command = Command::new("cargo");
+        command.arg("xtask").args(&parts).current_dir(&root);
+        // `clippy --check` refuses a target directory it finds fresh: a warm run
+        // holds the diagnostics of no unit, and a count of nothing is not a
+        // measurement. It gets a directory of its own under `target/` so the first
+        // run of a tree is the cold one the check asks for, and a run that is warm
+        // is a warning here and not a push nobody can make - a push stopped by a
+        // gate that could not measure anything stops every lane behind it, and the
+        // `linux` job still measures clippy on the pull request.
+        if parts[0] == "clippy" {
+            command.env("CARGO_TARGET_DIR", root.join("target").join("clippy-gate"));
+        }
+        let out = command.output();
         match out {
             Ok(o) if o.status.success() => {}
             Ok(o) => {
                 let name = parts[0];
-                eprintln!("push: {name} failed");
                 let text = String::from_utf8_lossy(&o.stderr);
+                if name == "clippy" && text.contains("units were fresh") {
+                    eprintln!(
+                        "push: clippy did not run cold in target/clippy-gate, so this push carries \
+                         no clippy count; the `linux` job still measures it on the pull request"
+                    );
+                    continue;
+                }
+                eprintln!("push: {name} failed");
                 for line in text.lines().filter(|l| !l.trim().is_empty()).take(3) {
                     eprintln!("push:   {line}");
                 }
