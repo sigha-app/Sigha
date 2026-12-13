@@ -340,3 +340,4 @@ square_nonneg	eisenstein.rs	6733475204f23f7e
 z_le_neg	zorder.rs	95c39b14e04998d9
 norm_nonneg	eisenstein.rs	4cdc7faf1ebca31f
 norm_is_nat	eisenstein.rs	59cd98adb7466388
+z_le_add_zero	zorder.rs	a5e74e1d8226138e

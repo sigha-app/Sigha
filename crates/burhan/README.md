@@ -300,7 +300,9 @@ both ends and stops where the two meet, which is the same chain at half the widt
   integer to both sides and multiplying both sides by a natural. The two `z` cells that
   said `z.rs` has no order (`monotone`, `total`) are proved here, and `z_le_neg`
   (94) is the negation: an integer at most zero, negated, is at least zero - the
-  same `a <= b` with the zero clauses on the other ends
+  same `a <= b` with the zero clauses on the other ends. `z_le_add_zero` (898) is the
+  sum: two nonnegative integers whose sum is zero are both zero, read off
+  `add_cancel_at` once `z_le_elim` has handed each inequality its sum
 - src/eisenstein.rs  the norm of `a + bω` as a natural number. `a² − ab + b²` has a
   subtraction in it and the naturals have none, so the form is written `k*k + a*b`,
   with the difference `a - b` standing in as the witness `k` that `b <= a` carries.
