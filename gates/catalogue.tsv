@@ -36,9 +36,7 @@ z	6	3835	5	0015643177a7223a
 zorder	5	2844	0	f461ea14f186ddb2
 all	100	136301	25	3c20b4df6ef18834
 #
-# trace-incomplete: 4 theorem(s) whose recorded derivation the recorder cannot emit, so
+# trace-incomplete: 2 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.
 #   divmod/mul_one
-#   dual/power_rule_three
-#   dual/power_rule_two
 #   order/le_antisym_of

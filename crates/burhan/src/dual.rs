@@ -22,8 +22,9 @@
 //!
 //! No kernel rule is added and no trusted list moves.
 
-use crate::kernel::{add_congr, refl, sym, Error, Expr, Thm};
+use crate::kernel::{Error, Expr, Thm};
 use crate::peano;
+use crate::recorder::*;
 
 /// A dual number `re + eps_part*eps`, over the naturals.
 #[derive(Clone)]
@@ -106,10 +107,10 @@ fn one_mul(x: &Expr) -> Result<Thm, Error> {
 fn times_one(x: &Expr) -> Result<Thm, Error> {
     let zero = Expr::lit(0);
     peano::chain(&[
-        crate::kernel::mul_congr(&refl(x)?, &sym(&crate::kernel::succ_lit(0)?)?)?, // x*1 = x*S(0)
+        mul_congr(&refl(x)?, &sym(&succ_lit(0)?)?)?, // x*1 = x*S(0)
         peano::mul_succ_at(x, &zero)?,                                     // = x*0 + x
         add_congr(&peano::mul_zero_at(x)?, &refl(x)?)?,                    // = 0 + x
-        crate::kernel::zero_add_ax(x)?,                                    // = x
+        zero_add_ax(x)?,                                    // = x
     ])
 }
 
@@ -117,7 +118,7 @@ fn times_one(x: &Expr) -> Result<Thm, Error> {
 /// `peano::mul_succ_at` step the *right* factor (`x * S(n) = x*n + x`), which is not
 /// the shape a power needs.
 fn mul_succ_left(x: &Expr, n: u128) -> Result<Thm, Error> {
-    crate::kernel::succ_mul_ax(&Expr::lit(n), x)
+    succ_mul_ax(&Expr::lit(n), x)
 }
 
 /// The `eps` coordinate of a sum is the sum of the `eps` coordinates.
@@ -175,7 +176,7 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
         add_congr(&one_mul(x)?, &times_one(x)?)?, // 1*x + x*1 = x + x
         sym(&add_congr(&refl(x)?, &one_mul(x)?)?)?, // x + x = x + 1*x
         sym(&mul_succ_left(x, 1)?)?, // x + 1*x = S(1)*x
-        crate::kernel::mul_congr(&crate::kernel::succ_lit(1)?, &refl(x)?)?, // = 2*x
+        mul_congr(&succ_lit(1)?, &refl(x)?)?, // = 2*x
     ])?;
     let _ = &two;
     for k in 3..=n {
@@ -186,7 +187,7 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
         let coeff = Expr::lit(k - 1);
         let step = peano::chain(&[
             add_congr(
-                &crate::kernel::mul_congr(&thm, &refl(x)?)?,
+                &mul_congr(&thm, &refl(x)?)?,
                 &refl(&(prev_re.clone() * Expr::lit(1)))?,
             )?, // (eps_prev * x) + re_prev * 1
             add_congr(
@@ -196,7 +197,7 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
             add_congr(&refl(&(coeff.clone() * xn.clone()))?, &times_one(&prev_re)?)?,
             peano::add_comm_at(&(coeff.clone() * xn.clone()), &xn)?,
             sym(&mul_succ_left(&xn, k - 1)?)?, // x^(k-1) + (k-1)*x^(k-1) = S(k-1) * x^(k-1)
-            crate::kernel::mul_congr(&crate::kernel::succ_lit(k - 1)?, &refl(&xn)?)?, // = k * x^(k-1)
+            mul_congr(&succ_lit(k - 1)?, &refl(&xn)?)?, // = k * x^(k-1)
         ])?;
         thm = step;
         acc = next;
@@ -215,4 +216,5 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("power_rule_three", power_rule(&x, 3)?),
     ])
 }
+
 
