@@ -1,0 +1,138 @@
+//! The library index: every theorem the tree registers, as the kernel holds it.
+//!
+//! A library you cannot search is not a library. Until this module existed, the
+//! only way to find a theorem was to read the Rust that builds it: the seven
+//! `derived()` lists were the registry, nothing put them in one place, nothing
+//! printed a statement beside a name, and nothing noticed a module whose list no
+//! report read. `zorder`'s six theorems were in that state on 13 December 2026:
+//! proved, registered, and printed by no report.
+//!
+//! So the index is built, not written. [`build`] calls every module's
+//! `derived()` and reads each theorem the way the kernel holds it: the statement
+//! through `peano::show`, the step count from `Thm::steps`, the hypotheses, and
+//! the variables the statement leaves free. `cargo xtask catalogue` prints it,
+//! and `cargo xtask catalogue --check` holds it to `gates/catalogue.tsv`.
+//!
+//! The module table below is the only hand-written thing here, and the check
+//! does not read it: it scans `crates/burhan/src` for every module that defines
+//! `derived()` and refuses one this table does not name. A module that registers
+//! theorems therefore cannot fall out of the index because somebody forgot to
+//! edit a list.
+
+use crate::kernel::{Error, Thm};
+use crate::peano::{free_vars, show};
+
+/// One theorem, as the kernel holds it.
+///
+/// Nothing here is a copy of a claim somebody wrote down: `statement` is the
+/// kernel's own printing of the conclusion of a theorem the kernel built, so a
+/// row cannot say something the proof does not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    /// The module that registers it: the file the theorem belongs to.
+    pub module: &'static str,
+    /// The name it is registered under.
+    pub name: &'static str,
+    /// The statement, printed by `peano::show`.
+    pub statement: String,
+    /// The hypotheses it is proved under, printed the same way.
+    pub under: Vec<String>,
+    /// The variables the statement leaves free: a scheme, not a closed theorem.
+    pub free: Vec<String>,
+    /// Kernel rule applications, counted where they happen.
+    pub steps: usize,
+}
+
+impl Entry {
+    /// The assumption count: the hypotheses the theorem is proved under.
+    pub fn assumptions(&self) -> usize {
+        self.under.len()
+    }
+}
+
+/// The list one module keeps: its theorems, by name, built through the kernel.
+pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
+
+/// The modules that register theorems, and the list each one keeps.
+///
+/// Ordered by module, and within a module by the order of its `derived()` list,
+/// so the index has one order that is the tree's rather than a second one
+/// somebody chose here.
+pub const MODULES: [(&str, List); 7] = [
+    ("divmod", crate::divmod::derived),
+    ("order", crate::order::derived),
+    ("peano", crate::peano::derived),
+    ("pow", crate::pow::derived),
+    ("total", crate::total::derived),
+    ("z", crate::z::derived),
+    ("zorder", crate::zorder::derived),
+];
+
+/// Every registered theorem, rebuilt through the kernel.
+///
+/// The build is the tree's own code, so this cannot report a theorem the tree
+/// does not have, and a proof that stops building stops the index rather than
+/// leaving a row behind.
+pub fn build() -> Result<Vec<Entry>, Error> {
+    let mut out = Vec::new();
+    for (module, list) in MODULES {
+        for (name, thm) in list()? {
+            out.push(Entry {
+                module,
+                name,
+                statement: show(thm.concl()),
+                under: thm.hyps().iter().map(show).collect(),
+                free: free_vars(thm.concl()),
+                steps: thm.steps(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The index builds, and every row is a theorem with a statement and at
+    /// least one kernel step: a row with no statement would be a name with
+    /// nothing behind it, which is the shape this module exists to refuse.
+    #[test]
+    fn every_registered_theorem_arrives_with_a_statement() {
+        let entries = build().expect("the index builds");
+        assert!(!entries.is_empty(), "the index is empty");
+        for e in &entries {
+            assert!(!e.statement.is_empty(), "{} has no statement", e.name);
+            assert!(e.steps > 0, "{} reports no kernel steps", e.name);
+            assert!(
+                e.assumptions() == e.under.len(),
+                "{} counts its hypotheses two ways",
+                e.name
+            );
+        }
+    }
+
+    /// A name is registered once. Two modules registering one name would make
+    /// the index ambiguous: a search would return one theorem and hide the
+    /// other.
+    #[test]
+    fn no_name_is_registered_twice() {
+        let entries = build().expect("the index builds");
+        let mut seen = std::collections::BTreeSet::new();
+        for e in &entries {
+            assert!(seen.insert(e.name), "{} is registered twice", e.name);
+        }
+    }
+
+    /// Every module in the table is a module that exists and returns a list: the
+    /// check compares this table against the tree from outside, and this is the
+    /// half that can be answered from inside.
+    #[test]
+    fn the_table_names_seven_modules_and_each_one_builds() {
+        assert_eq!(MODULES.len(), 7, "the module table changed size");
+        for (module, list) in MODULES {
+            let v = list().expect("a module's list builds");
+            assert!(!v.is_empty(), "{module} registers nothing");
+        }
+    }
+}

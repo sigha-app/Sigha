@@ -755,6 +755,25 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    // The integers' order was the one list no report read: six theorems,
+    // proved and registered, printed by nothing. `cargo xtask catalogue --check`
+    // compares the index against this report and found them.
+    let zorder = crate::zorder::derived()?;
+    out.push_str(&format!(
+        "derived about the integers' order ({}):\n",
+        zorder.len()
+    ));
+    for (name, t) in &zorder {
+        out.push_str(&format!(
+            "  {}: {}{}\n",
+            name,
+            show(t.concl()),
+            free_note(t.concl())
+        ));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let powers = crate::pow::derived()?;
     out.push_str(&format!("derived about powers ({}):\n", powers.len()));
     for (name, t) in &powers {

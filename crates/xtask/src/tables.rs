@@ -24,13 +24,14 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 6] = [
+const CHECKS: [(&str, &str); 7] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("matrix", "the claims matrix, and the evidence each cell names"),
     ("fixtures", "every declared format has a real fixture"),
     ("checks-wired", "every --check a workflow runs, or the reason it does not"),
     ("lanes", "the generated lane page is well formed"),
     ("generated", "the files a function of the tree are absent from it"),
+    ("catalogue", "the library index, and the pin the tree is held to"),
 ];
 
 const USAGE: &str = "usage: cargo xtask tables --check";
@@ -67,6 +68,7 @@ pub fn run(args: &[String]) -> i32 {
             "checks-wired" => crate::wiring::run(&["--check".to_string()]),
             "lanes" => crate::lanes::run(&["--check".to_string()]),
             "generated" => crate::generated::run(&["--check".to_string()]),
+            "catalogue" => crate::catalogue::run(&["--check".to_string()]),
             other => {
                 eprintln!("tables: `{other}` is in the list and has no command");
                 return 2;

@@ -107,6 +107,7 @@ digraph dependencies {
   "sigha-squashfs" -> "sigha-guardmax" [style=solid, label="normal"];
   "sigha-text" -> "sigha-base" [style=solid, label="normal"];
   "sigha-text" -> "sigha-guardmax" [style=solid, label="normal"];
+  "xtask" -> "burhan" [style=solid, label="normal"];
   "xtask" -> "sigha" [style=solid, label="normal"];
   "xtask" -> "sigha-base" [style=solid, label="normal"];
   "xtask" -> "sigha-formats" [style=solid, label="normal"];
