@@ -49,7 +49,7 @@ fn zero_remainder_ceiling(
     let qk = q.clone() * k.clone();
     // n = q*k, because the remainder is zero.
     let n_is_qk = chain(&[
-        divmod_eq(hdm)?,                    // n = q*k + r
+        crate::divmod::divmod_eq(hdm)?,                    // n = q*k + r
         add_congr(&refl(&qk)?, &hr)?,       // = q*k + 0
         add_zero_at(&qk)?,                  // = q*k
     ])?;
@@ -106,11 +106,11 @@ fn successor_remainder_ceiling(
     let hj = assume(Prop::Eq(r.clone(), sj.clone()))?;
     // n = q*k + S(j)
     let n_is = chain(&[
-        divmod_eq(hdm)?,                 // n = q*k + r
+        crate::divmod::divmod_eq(hdm)?,                 // n = q*k + r
         add_congr(&refl(&qk)?, &hj)?,    // = q*k + S(j)
     ])?;
     // S(j) + w = 7: the division leaves that much room under S(7).
-    let lt = divmod_lt(hdm)?;            // S(r) + w = k
+    let lt = crate::divmod::divmod_lt(hdm)?;            // S(r) + w = k
     let sr_is_ssj = succ_congr(&hj)?;    // S(r) = S(S(j))
     let s_sj_w = chain(&[
         sym(&add_congr(&sr_is_ssj, &refl(w)?)?)?, // S(S(j)) + w = S(r) + w
@@ -186,7 +186,7 @@ pub fn ceil_by_eight_exists() -> Result<Thm, Error> {
     let k = divisor();
     let (q, r, w) = (Expr::var("q"), Expr::var("r"), Expr::var("w"));
 
-    let hdm = assume(Prop::DivMod(n.clone(), k.clone(), q.clone(), r.clone(), w.clone()))?;
+    let hdm = assume(crate::divmod::divmod(&n.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone()))?;
 
     // The remainder decides the ceiling: zero keeps the quotient, a successor
     // takes one more.
@@ -203,7 +203,7 @@ pub fn ceil_by_eight_exists() -> Result<Thm, Error> {
     let both = or_elim(&split, &zero_case, &succ_case)?;
     // The division is a hypothesis, the way every lemma in `divmod` takes it:
     // the caller already holds one, and this says what its ceiling is.
-    let t = imp_intro(&Prop::DivMod(n.clone(), k.clone(), q.clone(), r.clone(), w.clone()), &both)?;
+    let t = imp_intro(&crate::divmod::divmod(&n.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone()), &both)?;
     let t = all_intro("w", &t)?;
     let t = all_intro("r", &t)?;
     let t = all_intro("q", &t)?;

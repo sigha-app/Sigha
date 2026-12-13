@@ -589,12 +589,6 @@ impl Env {
                 self.check_term(b)?;
                 self.check_term(k)
             }
-            Prop::DivMod(a, k, q, r, w) => {
-                for e in [a, k, q, r, w] {
-                    self.check_term(e)?;
-                }
-                Ok(())
-            }
             Prop::Ceil(a, k, c, e, u, d) => {
                 for t in [a, k, c, e, u, d] {
                     self.check_term(t)?;

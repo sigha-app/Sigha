@@ -93,13 +93,7 @@ fn dividing_by_one_keeps_the_number() {
     let a = Expr::var("a");
     let want = Prop::All(
         "a".into(),
-        Box::new(Prop::DivMod(
-            a.clone(),
-            Expr::Succ(Box::new(Expr::lit(0))),
-            a,
-            Expr::lit(0),
-            Expr::lit(0),
-        )),
+        Box::new(burhan::divmod::divmod(&a.clone(), &Expr::Succ(Box::new(Expr::lit(0))), &a, &Expr::lit(0), &Expr::lit(0))),
     );
     assert_eq!(*t.concl(), want, "quotient a, remainder 0, no room left");
     // and the whole report rebuilds it, which is the check that matters
@@ -116,13 +110,7 @@ fn division_is_total() {
     let t = burhan::divmod::divmod_total().expect("the kernel accepts every step");
     assert!(t.hyps().is_empty(), "no hypotheses: nothing about division is assumed");
     let a = Expr::var("a");
-    let dm = Prop::DivMod(
-        a.clone(),
-        Expr::Succ(Box::new(Expr::var("m"))),
-        Expr::var("q"),
-        Expr::var("r"),
-        Expr::var("w"),
-    );
+    let dm = burhan::divmod::divmod(&a.clone(), &Expr::Succ(Box::new(Expr::var("m"))), &Expr::var("q"), &Expr::var("r"), &Expr::var("w"));
     let body = Prop::Exists(
         "w".into(),
         Box::new(Prop::Exists(
@@ -457,11 +445,11 @@ fn a_dividend_that_changed_by_an_equation_keeps_its_division() {
         let room = all_elim(&burhan::peano::add_zero().expect("add_zero"), &two).expect("at 2");
         join(&[widened, room])
     };
-    let division = divmod_intro(&seven, &two, &three, &one, &zero, &eq, &lt)
+    let division = burhan::divmod::divmod_intro(&seven, &two, &three, &one, &zero, &eq, &lt)
         .expect("the kernel accepts the division it is handed");
     assert_eq!(
         *division.concl(),
-        Prop::DivMod(seven.clone(), two.clone(), three.clone(), one.clone(), zero.clone()),
+        burhan::divmod::divmod(&seven.clone(), &two.clone(), &three.clone(), &one.clone(), &zero.clone()),
         "7 = 3*2 + 1 with S(1) + 0 = 2 is DivMod(7, 2, 3, 1, 0)"
     );
     assert!(division.hyps().is_empty(), "no hypotheses: both equations are the kernel's");
@@ -471,13 +459,7 @@ fn a_dividend_that_changed_by_an_equation_keeps_its_division() {
     let transported = divmod_congr_left(&moved, &division).expect("the kernel takes the transport");
     assert_eq!(
         *transported.concl(),
-        Prop::DivMod(
-            Expr::lit(5) + Expr::lit(2),
-            two.clone(),
-            three.clone(),
-            one.clone(),
-            zero.clone()
-        ),
+        burhan::divmod::divmod(&(Expr::lit(5) + Expr::lit(2)), &two.clone(), &three.clone(), &one.clone(), &zero.clone()),
         "the same quotient, remainder and room at the value that equals the dividend"
     );
     assert!(transported.hyps().is_empty());
@@ -487,13 +469,7 @@ fn a_dividend_that_changed_by_an_equation_keeps_its_division() {
     let at_successor = divmod_congr_divisor(&other_two, &division).expect("the divisor's transport");
     assert_eq!(
         *at_successor.concl(),
-        Prop::DivMod(
-            seven.clone(),
-            Expr::Succ(Box::new(one.clone())),
-            three.clone(),
-            one.clone(),
-            zero.clone()
-        ),
+        burhan::divmod::divmod(&seven.clone(), &Expr::Succ(Box::new(one.clone())), &three.clone(), &one.clone(), &zero.clone()),
         "the divisor moves in both equations the division carries"
     );
     assert!(at_successor.hyps().is_empty());

@@ -185,7 +185,7 @@ fn division_bounds_both_outputs_from_the_division_alone() {
         Box::new(Prop::Le(Expr::Succ(Box::new(r.clone())), k.clone(), w.clone())),
     );
     let body = Prop::And(
-        Box::new(Prop::DivMod(a.clone(), k.clone(), q.clone(), r.clone(), w.clone())),
+        Box::new(burhan::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())),
         Box::new(pair),
     );
     let statement = Prop::All(
