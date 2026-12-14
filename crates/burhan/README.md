@@ -143,6 +143,8 @@ both ends and stops where the two meet, which is the same chain at half the widt
   `numerator <= denominator` written as a witness. The internal count is a
   `KraftDepth` value, and `denominator = 2^cap` is proved separately, so no
   equality between the constructor zero and the numeral is assumed.
+  A name in these lists that is not a theorem of this tree any more is listed in
+  [`docs/removed-theorems.md`](../../docs/removed-theorems.md), with what happened to it.
   What each theorem costs, in kernel applications, with no hypotheses anywhere:
   `kraft_finite_tree` 1729, `kraft_denominator_is_two_to_the_cap` 1181,
   `kraft_cap_measure` 32, `kraft_cap_measure_adds` 17,
@@ -348,7 +350,7 @@ both ends and stops where the two meet, which is the same chain at half the widt
   addition was never defined in this tree, only `z_add_congr` for integers - and
   `add_is_commutative` (909) is the first check on it: each coordinate is a sum of
   two naturals on either side, one `sum_equal` at degree one per axis.
-  In `z`: `z_mul_add` (4,905) is the product over a sum with the sum on the left,
+  In `z`: `z_mul_add` (3,005) is the product over a sum with the sum on the left,
   `(p + q)*r = p*r + q*r` - `z_mul_distrib` states the element-level shape and this
   is the plain one a chain over three factors needs when it splits a sum apart -
   and `z_mul_sub` (5,186) is the product over a difference, `(p - q)*r = p*r -

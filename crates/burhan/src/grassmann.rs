@@ -18,6 +18,10 @@
 //! names it: for two vectors in the two-generator algebra the `e_12` coordinate of
 //! their product is `x_1*y_2 - x_2*y_1`, the two-by-two determinant, and that
 //! difference is where the sign lives.
+//! Neither that name nor `blades_commute_with_the_koszul_sign` is a theorem of this
+//! module on this tree - the module registers `dimension_is_two_to_the_n` and the two
+//! names above are the shape the arithmetic would have to satisfy, not a proof that it
+//! does. `docs/removed-theorems.md` carries them.
 //!
 //! **The sign is Rust data, and the kernel checks its results and not the function.**
 //! The inversion parities above are computed in this file and never stated as a
