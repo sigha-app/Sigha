@@ -341,4 +341,5 @@ brahma_k_sum_mirror	pending	eisenstein.rs
 norm_mul_at_mirror	pending	eisenstein.rs
 norm_mul_at_unconditional	pending	eisenstein.rs
 norm_mul_z	pending	eisenstein.rs
+z_add_zero	pending	z.rs
 six_is_k_products	pending	eisenstein.rs
