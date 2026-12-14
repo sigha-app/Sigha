@@ -150,10 +150,22 @@ fn blend_gradient(data: &mut [u8], w: u32, cov: &Coverage, g: &Gradient, inv: Ma
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn paint_coverage(
-    data: &mut [u8],
+/// The pixels a shape is painted into, and how wide the picture is: the two
+/// travel together through every painter in this file.
+struct Pixels<'a> {
+    data: &'a mut [u8],
     w: u32,
+}
+
+/// The finished page a filtered layer is composited onto: its bytes and its size.
+struct Page<'a> {
+    data: &'a [u8],
+    w: u32,
+    h: u32,
+}
+
+fn paint_coverage(
+    target: Pixels<'_>,
     cov: &Coverage,
     paint: &Paint,
     scene: &Scene,
@@ -161,6 +173,7 @@ fn paint_coverage(
     m: Mat,
     opacity: f32,
 ) {
+    let Pixels { data, w } = target;
     match paint {
         Paint::Solid(rgba) => blend(data, w, cov, *rgba, opacity),
         Paint::Ref(id) => {
@@ -1035,17 +1048,15 @@ fn eval_nodes(nodes: &[FxNode], source: Layer, dest: &Dest, w: u32, h: u32, regi
 
 /// The finished image of one filtered element: a plain chain uses the blur and
 /// the colour matrix, a graph evaluates its nodes.
-#[allow(clippy::too_many_arguments)]
 fn finish_layer(
     f: &Filter,
     sigma: f32,
     l: Layer,
     stack: &[(Filter, f32, Layer)],
-    data: &[u8],
-    w: u32,
-    h: u32,
+    page: Page<'_>,
     scale: f32,
 ) -> Layer {
+    let Page { data, w, h } = page;
     if f.nodes.is_empty() {
         let mut l = l;
         l.blur(sigma, f.region);
@@ -1092,7 +1103,7 @@ pub fn render(scene: &Scene, scale: f32) -> Target {
         }
         while stack.len() > common {
             let Some((f, sigma, l)) = stack.pop() else { break };
-            let out = finish_layer(&f, sigma, l, &stack, &data, w, h, f.scale * base_scale);
+            let out = finish_layer(&f, sigma, l, &stack, Page { data: &data, w, h }, f.scale * base_scale);
             match stack.last_mut() {
                 Some(parent) => out.composite_into(&mut parent.2, f.region),
                 None => out.composite(&mut data, f.region),
@@ -1134,7 +1145,7 @@ pub fn render(scene: &Scene, scale: f32) -> Target {
                 }
                 match stack.last_mut() {
                     Some(l) => l.2.paint(&cov, paint, scene, &loops, m, item.opacity),
-                    None => paint_coverage(&mut data, w, &cov, paint, scene, &loops, m, item.opacity),
+                    None => paint_coverage(Pixels { data: &mut data, w }, &cov, paint, scene, &loops, m, item.opacity),
                 }
             }
         }
@@ -1221,13 +1232,13 @@ pub fn render(scene: &Scene, scale: f32) -> Target {
                 }
                 match stack.last_mut() {
                     Some(l) => l.2.paint(&cov, &stroke.paint, scene, &loops, m, item.opacity),
-                    None => paint_coverage(&mut data, w, &cov, &stroke.paint, scene, &loops, m, item.opacity),
+                    None => paint_coverage(Pixels { data: &mut data, w }, &cov, &stroke.paint, scene, &loops, m, item.opacity),
                 }
             }
         }
     }
     while let Some((f, sigma, l)) = stack.pop() {
-        let out = finish_layer(&f, sigma, l, &stack, &data, w, h, f.scale * base_scale);
+        let out = finish_layer(&f, sigma, l, &stack, Page { data: &data, w, h }, f.scale * base_scale);
         match stack.last_mut() {
             Some(parent) => out.composite_into(&mut parent.2, f.region),
             None => out.composite(&mut data, f.region),
