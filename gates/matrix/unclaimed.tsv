@@ -46,6 +46,7 @@
 # pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
 # operations the grid already names and an affine map is none of them
 # pending: the order the tropical algebra is built on, three lemmas it uses and no cell names: transitivity of <= (le_trans), monotonicity of + on the left (add_le_left), and antisymmetry (le_antisym). The matrix rows are the two operations the algebra carries, min and +, and neither row is an order law; these three are the work list for a tropical order row, not a second statement of a cell that exists.
+# pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -316,3 +317,4 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
+same_terms_flat	pending	eisenstein.rs
