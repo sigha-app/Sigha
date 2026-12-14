@@ -82,7 +82,7 @@ c3_g_is_not_g2	applied	c3.rs
 c3_square_of_g2_is_one	applied	c3.rs
 c3_square_of_g_is_one	applied	c3.rs
 cancel_difference	pending	eisenstein.rs
-ceil_by_eight_exists	applied	crates/burhan/src/tiff.rs
+ceil_by_eight_exists	applied	tiff.rs
 ceil_costs_one	applied	divmod.rs
 ceil_down	rule	kernel.rs
 ceil_intro	rule	kernel.rs
@@ -107,9 +107,9 @@ divides_mul_right	pending	eisenstein_nt.rs
 divides_of_coordinates	pending	eisenstein_nt.rs
 divides_refl	pending	eisenstein_nt.rs
 divides_zero	pending	eisenstein_nt.rs
-divmod_eq	rule	kernel.rs
-divmod_intro	rule	kernel.rs
-divmod_lt	rule	kernel.rs
+divmod_eq	rule	divmod.rs
+divmod_intro	rule	divmod.rs
+divmod_lt	rule	divmod.rs
 double_mul	pending	eisenstein.rs
 double_square	pending	eisenstein.rs
 element_sym	structural	eisenstein_nt.rs
