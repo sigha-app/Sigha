@@ -24,7 +24,7 @@
 //! No kernel rule is added, and the three trusted lists do not move.
 
 use crate::kernel::{
-    add_congr, le_intro, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
+    add_congr, le_elim, le_intro, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
     exists_intro, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
     refl,
     sym, z_elim, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
@@ -40,6 +40,45 @@ use crate::{divmod, order, peano, total};
 /// same value, which is what `norm_nat_unique` turns into one value per pair.
 pub fn norm_nat(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
     Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
+}
+
+/// `y <= x  |-  y*y <= x*x`: the square does not shrink the order.
+///
+/// `x = y + d`, so `x*x = (y+d)*(y+d) = y*y + (d*y + (y*d + d*d))` and the gap is
+/// the witness. Both cases of the hexagon bound need it, and it is the only place
+/// the square of a bound is opened.
+pub fn square_monotone(t: &Thm) -> Result<Thm, Error> {
+    let (y, x, d) = match t.concl() {
+        Prop::Le(a, b, k) => (a.clone(), b.clone(), k.clone()),
+        _ => return Err(Error::Shape("square_monotone needs an inequality")),
+    };
+    // the bound is `y + d = x`, so the square is opened at `y + d` first and the
+    // result is carried to `x*x` along the equation itself
+    let at_sum = square_monotone_at(&y, &d)?;
+    let eq = mul_congr(&le_elim(t)?, &le_elim(t)?)?; // (y+d)*(y+d) = x*x
+    order::le_congr_right(&at_sum, &eq)
+}
+
+/// `y*y <= (y+d)*(y+d)`: the square of a sum is the square of the first term plus
+/// a gap, and the gap is the witness.
+pub fn square_monotone_at(y: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let sum = y.clone() + d.clone();
+    let (yy, dy, yd, dd) = (
+        y.clone() * y.clone(),
+        d.clone() * y.clone(),
+        y.clone() * d.clone(),
+        d.clone() * d.clone(),
+    );
+    let expand = peano::chain(&[
+        peano::distrib_at(&sum, y, d)?,                          // (y+d)*(y+d) = (y+d)*y + (y+d)*d
+        add_congr(&peano::mul_distrib_right(y, y, d)?, &peano::mul_distrib_right(d, y, d)?)?,
+    ])?;                                                          // = (y*y + d*y) + (y*d + d*d)
+    let gap = dy.clone() + (yd.clone() + dd.clone());
+    let with_gap = peano::chain(&[
+        sym(&peano::add_assoc_at(&yy, &dy, &(yd.clone() + dd.clone()))?)?,
+        sym(&expand)?,
+    ])?;                                                          // y*y + gap = (y+d)*(y+d)
+    le_intro(&yy, &(sum.clone() * sum.clone()), &gap, &with_gap)
 }
 
 /// `NormZ(a1, b1, a2, b2, n)`: the norm of the point `(a1 - b1, a2 - b2)`, with the
