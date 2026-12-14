@@ -2969,7 +2969,40 @@ pub fn flatten_factors(e: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// `same_terms` for products whose factors are bracketed differently.
+/// `e = e'` with every `+ 0` summand dropped.
+///
+/// `align` needs a sum on both sides, so `a + 0` against `a` was refused with
+/// `align needs two sums` even though the two are equal. The zero summands are
+/// dropped here, before the comparison, and the proof of the drop is carried.
+fn strip_zeros(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(a, b) => {
+            if matches!(**b, Expr::Lit(0)) {
+                let (a2, pa) = strip_zeros(a)?;
+                let drop = peano::add_zero_at(&a2)?; //          a2 + 0 = a2
+                let cong = add_congr(&pa, &refl(b)?)?; //        a + 0 = a2 + 0
+                Ok((a2, crate::kernel::trans(&cong, &drop)?))
+            } else {
+                let (a2, pa) = strip_zeros(a)?;
+                let (b2, pb) = strip_zeros(b)?;
+                Ok((a2 + b2, add_congr(&pa, &pb)?))
+            }
+        }
+        _ => Ok((e.clone(), refl(e)?)),
+    }
+}
+
 pub fn same_terms_flat(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    // A trailing `+ 0` would leave one side not a sum, which `align` refuses.
+    let (a, za) = strip_zeros(a)?;
+    let (b, zb) = strip_zeros(b)?;
+    let a = &a;
+    let b = &b;
+    let inner = same_terms_flat_inner(a, b)?;
+    peano::chain(&[za, inner, sym(&zb)?])
+}
+
+fn same_terms_flat_inner(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     let (a2, pa) = flatten_factors(a)?;
     let (b2, pb) = flatten_factors(b)?;
     let nested_a = right_nest(&a2)?;
