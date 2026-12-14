@@ -15,10 +15,10 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# emittable: 128 theorem(s) of 204 carry a derivation `recorder::emit` can write. This number
+# emittable: 130 theorem(s) of 206 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# prover-backed: 3 theorem(s) of 204 were closed by a search in `prove`, not by a proof the
+# prover-backed: 3 theorem(s) of 206 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
@@ -29,7 +29,7 @@ affine	4	600667	0	ceedf814d7f52842
 data	3	886	0	1ce08ac3fa076f91
 divmod	22	32393	9	615929e26274d28a
 dual	4	1864	0	5fc232427ef2b40d
-eisenstein	64	463393	3	b2e429a557ce9a5c
+eisenstein	66	499406	3	cb256a4ccf5592c6
 eisenstein_nt	19	90943	0	93e8c57881530438
 fraction	4	14393	0	2cfe334664a515eb
 grassmann	5	1993	0	462b77949a0a7dbe
@@ -45,7 +45,7 @@ trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
 z	7	10328	7	1b56028ecac6fc02
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	204	1243069	30	05acf4245e1a3b59
+all	206	1279082	30	452efbf9a75effa3
 #
 # trace-incomplete: 3 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.

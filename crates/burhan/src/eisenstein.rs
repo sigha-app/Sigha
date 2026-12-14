@@ -2731,7 +2731,90 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("norm_mul_at_unconditional", norm_mul_at_unconditional(
             &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
         )?),
+        ("six_is_k_products", six_is_k_products(
+            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
+        )?),
+        ("norm_mul_z", norm_mul_z(
+            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
+        )?),
     ])
+}
+
+/// `6*((a*b)*(c*d)) = (a*c)*(3*(b*d)) + (3*(b*d))*(a*c)`.
+///
+/// The cross term of the Brahmagupta identity, written as the two products the
+/// integer coordinates of `a*c - 3*b*d` actually form. Both sides are the same
+/// six products; the point is the shape, because `(a*c)*(3*(b*d))` is the first
+/// coordinate of `k*k` for `k = a*c - 3*b*d` read as a pair.
+pub fn six_is_k_products(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let three = Expr::lit(3);
+    let (ab, cd) = (a.clone() * b.clone(), c.clone() * d.clone());
+    let m = ab.clone() * cd.clone();
+    let bd = b.clone() * d.clone();
+    let three_bd = three.clone() * bd.clone();
+    let k1 = a.clone() * c.clone();
+    let k1_k2 = k1.clone() * three_bd.clone();
+    let k2_k1 = three_bd.clone() * k1.clone();
+    let to_six = |start: &Expr| -> Result<Thm, Error> {
+        // `(a*c)*(3*(b*d)) = 3*((a*b)*(c*d))`, and the same with the factors swapped
+        let at_pair = peano::mul_assoc_at(&three, &bd, &k1)?;
+        let at_m = mul_congr(&refl(&three)?, &bd_ac(a, b, c, d)?)?;
+        if *start == k1_k2 {
+            peano::chain(&[
+                peano::mul_comm_at(&k1, &three_bd)?,      // (a*c)*(3*(b*d)) = (3*(b*d))*(a*c)
+                at_pair,                                  // = 3*((b*d)*(a*c))
+                at_m,                                     // = 3*((a*b)*(c*d))
+            ])
+        } else {
+            peano::chain(&[at_pair, at_m])
+        }
+    };
+    peano::chain(&[
+        sym(&twice_three(&m)?)?,                    // 6*((a*b)*(c*d)) = 3*m + 3*m
+        add_congr(&sym(&to_six(&k1_k2)?)?, &sym(&to_six(&k2_k1)?)?)?, // = k1*k2 + k2*k1
+    ])
+}
+
+/// Multiplicativity of the norm on the integer carrier, with no case split.
+///
+/// `norm_mul_at_unconditional` has to decide which side of `a*c = 3*b*d` it is on,
+/// because on `N` the difference `a*c - 3*b*d` need not be a natural and the `k`
+/// exists only after the decision. On the integer carrier the difference is a
+/// term: `k = a*c - 3*b*d` is the pair `(a*c, 3*(b*d))`, and `k*k` is the pair
+///
+///     ( (a*c)*(a*c) + (3*(b*d))*(3*(b*d)),  (a*c)*(3*(b*d)) + (3*(b*d))*(a*c) )
+///
+/// so the identity is one equation with no `Exists` and no `Imp`:
+///
+///     ZEq( (a²+3b²)*(c²+3d²), 0, (k₁k₁ + k₂k₂) + 3(ad+bc)², k₁k₂ + k₂k₁ )
+///
+/// with `k₁ = a*c` and `k₂ = 3*(b*d)`. Nothing decides anything.
+pub fn norm_mul_z(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let (three, zero) = (Expr::lit(3), Expr::lit(0));
+    let (aa, bb) = (a.clone() * a.clone(), b.clone() * b.clone());
+    let (cc, dd) = (c.clone() * c.clone(), d.clone() * d.clone());
+    let p = (aa + three.clone() * bb) * (cc + three.clone() * dd);
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let s = ad + bc;
+    let x = s.clone() * s.clone();
+    let three_x = three.clone() * x.clone();
+    let bd = b.clone() * d.clone();
+    let three_bd = three.clone() * bd.clone();
+    let k1 = a.clone() * c.clone();
+    let k1_k1 = k1.clone() * k1.clone();
+    let k2_k2 = three_bd.clone() * three_bd.clone();
+    let r1 = (k1_k1.clone() + k2_k2.clone()) + three_x.clone();
+    let r2 = k1.clone() * three_bd.clone() + three_bd.clone() * k1.clone();
+    let closed = brahma(a, b, c, d)?;
+    let six = six_is_k_products(a, b, c, d)?;
+    let nine = sym(&pull_nine_at(&bd)?)?;
+    let eq = peano::chain(&[
+        sym(&add_congr(&refl(&p)?, &six)?)?,      // p + r2 = p + 6abcd
+        closed,                                   //        = (k1k1 + 9*bd*bd) + 3x
+        add_congr(&add_congr(&refl(&k1_k1)?, &nine)?, &refl(&three_x)?)?, // = (k1k1 + k2k2) + 3x
+        sym(&peano::add_zero_at(&r1)?)?,          //        = r1 + 0
+    ])?;
+    z_intro(&p, &zero, &r1, &r2, &eq)
 }
 
 #[cfg(test)]
