@@ -326,3 +326,5 @@ brahma_k_sum_right_mirror	pending	eisenstein.rs
 brahma_k_sum_mirror	pending	eisenstein.rs
 norm_mul_at_mirror	pending	eisenstein.rs
 norm_mul_at_unconditional	pending	eisenstein.rs
+# pending: z_add_zero is x + 0 = x on the integer carrier. The matrix's rows are the two operations on naturals; this one's carrier is the pair, and its whole proof is two add_zero_at on the naturals plus z_intro, so no cell of the matrix is a statement it could be the proof of.
+z_add_zero	pending	z.rs
