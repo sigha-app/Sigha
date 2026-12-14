@@ -270,6 +270,11 @@ pub fn run(args: &[String]) -> i32 {
             built.steps(),
             built.retired
         );
+        // The tree this measured, named. A number without the tree it came from
+        // is a number about a tree nobody is looking at: a binary built from one
+        // worktree wrote 128 into another worktree's pin, and only the diff said
+        // so. Printing the sha and the dirty flag costs one call and ends that.
+        println!("catalogue: measured tree {}", tree_of(&root));
         return 0;
     }
 
@@ -279,6 +284,29 @@ pub fn run(args: &[String]) -> i32 {
 
     print!("{}", built.index);
     0
+}
+
+/// The commit and the dirty flag of the tree a measurement was taken on.
+fn tree_of(root: &Path) -> String {
+    let sha = std::process::Command::new("git")
+        .args(["rev-parse", "--short=9", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+    let dirty = std::process::Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .map(|o| !o.stdout.is_empty())
+        .unwrap_or(true);
+    if dirty {
+        format!("{sha} (dirty)")
+    } else {
+        format!("{sha} (clean)")
+    }
 }
 
 /// The cost gate: a theorem above the threshold is named, not refused.
