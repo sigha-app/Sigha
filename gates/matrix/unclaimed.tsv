@@ -43,6 +43,7 @@ distrib_at	instance	peano.rs
 divmod_eq	rule	kernel.rs
 divmod_intro	rule	kernel.rs
 divmod_lt	rule	kernel.rs
+euclidean_division	pending	divmod.rs
 eval_lit	rule	kernel.rs
 exists_elim	rule	kernel.rs
 exists_intro	rule	kernel.rs
