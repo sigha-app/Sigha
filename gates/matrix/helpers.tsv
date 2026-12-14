@@ -488,7 +488,7 @@ power_rule	dual.rs	a4e978281d15a079
 premises_of	chain.rs	de3207473f25f41f
 prime	eisenstein_nt.rs	2bc12fb3cdae9ffd
 prime_is_not_unit	eisenstein_nt.rs	3504b91b18238d29
-product_of_three_sums	eisenstein.rs	d0cb738089862e8b
+product_of_three_sums	eisenstein.rs	bca696a4b5cc90d9
 products_normal	t2.rs	91e4f36f87248ad1
 proof	pi.rs	94f1f1db2d817fa9
 prop	elaborate.rs	f3430aa2f607eca2
@@ -609,7 +609,7 @@ square_monotone	eisenstein.rs	a48a0b39f3c46e43
 square_monotone_at	eisenstein.rs	f02f0298cbc655f1
 square_of_pair	eisenstein.rs	7a36abc0741d84ef
 square_of_two_terms	eisenstein.rs	b37c95edabe19400
-square_shift_is_four_norms	eisenstein.rs	29e7743244fb975c
+square_shift_is_four_norms	eisenstein.rs	1b74455db01fb700
 square_succ_le	eisenstein.rs	fda9664b1cf94967
 statement	affine.rs	6d0374f9b9add785
 statement	elaborate.rs	26dc5dd7399f5c52
@@ -739,14 +739,14 @@ ceil_parts	kernel.rs	88d40c3146659cbd
 derivation_state	kernel.rs	fd51bd81cf19cb40
 rule_uses	kernel.rs	06e93f545d182659
 cached	peano.rs	8c04a71672577d27
-assoc_to_right	eisenstein.rs	375f4bdb1191973f
+assoc_to_right	eisenstein.rs	82df908c005f572d
 swap_head	eisenstein.rs	e2ea7ea6444886db
 swap_at	eisenstein.rs	9e3c4300ee9b315c
 same_terms_flat_inner	eisenstein.rs	5fb00d110d805e86
-flat_mul	eisenstein.rs	0ef878ac9738f4f0
-sort_factors	eisenstein.rs	e73c5d101740584e
-flatten_factors	eisenstein.rs	bf41767d68c333ff
-strip_zeros	eisenstein.rs	cd396982148a4e0a
+flat_mul	eisenstein.rs	31feee6e62b4415a
+sort_factors	eisenstein.rs	f3845432f41e50e2
+flatten_factors	eisenstein.rs	7fbeef84f7200b23
+strip_zeros	eisenstein.rs	c100c14a6b5ec188
 expand_all	eisenstein.rs	d9a5ce87a61520d9
 leaf_count	eisenstein.rs	bbc226c56ea516b2
 unfold_two	measure.rs	28bc5098be12f976

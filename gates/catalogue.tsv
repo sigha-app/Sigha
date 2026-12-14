@@ -15,7 +15,7 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# emittable: 136 theorem(s) of 217 carry a derivation `recorder::emit` can write. This number
+# emittable: 137 theorem(s) of 217 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
 # prover-backed: 3 theorem(s) of 217 were closed by a search in `prove`, not by a proof the
@@ -47,9 +47,8 @@ z	14	20339	7	83898f12fcea9b60
 zorder	6	3677	0	1ca3cb38fb6defa6
 all	217	1299968	30	1ca05f6c6b00a37e
 #
-# trace-incomplete: 4 theorem(s) whose recorded derivation the recorder cannot emit, so
+# trace-incomplete: 3 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.
 #   eisenstein/norm_mul_at_mirror
 #   eisenstein/norm_mul_at_unconditional
 #   pow/pow_add_all
-#   z/z_mul_assoc
