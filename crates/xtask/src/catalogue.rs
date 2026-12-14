@@ -390,7 +390,7 @@ fn print_module(module: &str) -> i32 {
     let clean = |s: &str| s.replace(['\t', '\n'], " ");
     for e in &entries {
         println!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             e.module,
             e.name,
             e.steps,
@@ -403,7 +403,8 @@ fn print_module(module: &str) -> i32 {
                 .iter()
                 .map(|(r, n)| format!("{r}={n}"))
                 .collect::<Vec<_>>()
-                .join(";")
+                .join(";"),
+            e.derivation
         );
     }
     0
@@ -466,7 +467,7 @@ fn dump_rows(path: &str) -> Result<(), String> {
     let mut out = String::new();
     for e in &entries {
         out.push_str(&format!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             e.module,
             e.name,
             e.steps,
@@ -474,7 +475,13 @@ fn dump_rows(path: &str) -> Result<(), String> {
             e.under.join("; "),
             e.free.join(", "),
             if e.trace_complete { "1" } else { "0" },
-            if e.prover_backed { "1" } else { "0" }
+            if e.prover_backed { "1" } else { "0" },
+            e.rules
+                .iter()
+                .map(|(r, n)| format!("{r}={n}"))
+                .collect::<Vec<_>>()
+                .join(";"),
+            e.derivation
         ));
     }
     std::fs::write(path, out).map_err(|e| format!("cannot write {path}: {e}"))
@@ -536,6 +543,7 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
             free: split(free),
             steps,
             rules: rules_field,
+            derivation: f.next().unwrap_or("").to_string(),
             trace_complete: trace == "1",
             prover_backed: prover,
         });
