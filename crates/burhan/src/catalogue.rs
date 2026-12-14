@@ -208,7 +208,7 @@ mod tests {
     /// half that can be answered from inside.
     #[test]
     fn the_table_names_every_module_and_each_one_builds() {
-        assert_eq!(MODULES.len(), 16, "the module table changed size");
+        assert_eq!(MODULES.len(), 17, "the module table changed size");
         for (module, list) in MODULES {
             let v = list().expect("a module's list builds");
             assert!(!v.is_empty(), "{module} registers nothing");
