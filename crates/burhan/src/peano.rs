@@ -254,6 +254,38 @@ pub fn add_zero_at(x: &Expr) -> Result<Thm, Error> {
     all_elim(&add_zero()?, x)
 }
 
+/// `1 * x = x`: the left unit of multiplication.
+///
+/// The numeral `1` is the leaf `Lit(1)`, and `succ_mul_ax` only spends a
+/// successor, so `succ_lit` first reads `Lit(1)` as `S(Lit(0))`. Then
+/// `succ_mul_ax` gives `x + Lit(0) * x`, `zero_mul_ax` kills the product and
+/// `add_zero_at` finishes. Four rules already on the pin.
+pub fn one_mul_at(x: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    chain(&[
+        mul_congr(&sym(&succ_lit(0)?)?, &refl(x)?)?,           // Lit(1)*x = S(Lit(0))*x
+        succ_mul_ax(&zero, x)?,                               //         = x + Lit(0)*x
+        add_congr(&refl(x)?, &zero_mul_ax(x)?)?,              //         = x + Lit(0)
+        add_zero_at(x)?,                                      //         = x
+    ])
+}
+
+/// `2 * x = x + x`.
+///
+/// Same reading as `one_mul_at`, one successor further: `succ_lit` gives
+/// `Lit(2) = S(Lit(1))`, `succ_mul_ax` gives `x + Lit(1) * x`, and `one_mul_at`
+/// turns that product into `x`. The prover does not fold numerals, so
+/// `Lit(2) * (u * v)` and `(u * v) + (u * v)` are different leaves until this
+/// is applied.
+pub fn two_mul_at(x: &Expr) -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    chain(&[
+        mul_congr(&sym(&succ_lit(1)?)?, &refl(x)?)?,           // Lit(2)*x = S(Lit(1))*x
+        succ_mul_ax(&one, x)?,                                //         = x + Lit(1)*x
+        add_congr(&refl(x)?, &one_mul_at(x)?)?,               //         = x + x
+    ])
+}
+
 /// `m + S(n) = S(m + n)`: the defining equation of addition read on the left
 /// argument instead of the right.
 pub fn add_succ() -> Result<Thm, Error> {
@@ -1291,7 +1323,7 @@ cell! {
     row: "add",
     column: "commutative",
     state: "proved",
-    evidence: [theorem("add_comm", "peano.rs", 280, "2160a00d099c0415")],
+    evidence: [theorem("add_comm", "peano.rs", 312, "2160a00d099c0415")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1301,7 +1333,7 @@ cell! {
     row: "add",
     column: "associative",
     state: "proved",
-    evidence: [theorem("add_assoc", "peano.rs", 300, "56f432b0d34414e3")],
+    evidence: [theorem("add_assoc", "peano.rs", 332, "56f432b0d34414e3")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1341,7 +1373,7 @@ cell! {
     row: "add",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("add_cancel", "peano.rs", 468, "f5c2c2a9211b4aff"), test("crates/burhan/tests/implication.rs::cancellation_is_statable_and_proved")],
+    evidence: [theorem("add_cancel", "peano.rs", 500, "f5c2c2a9211b4aff"), test("crates/burhan/tests/implication.rs::cancellation_is_statable_and_proved")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1371,7 +1403,7 @@ cell! {
     row: "add",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("add_distinct", "peano.rs", 557, "6c077cc5300ee138"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
+    evidence: [theorem("add_distinct", "peano.rs", 589, "6c077cc5300ee138"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1381,7 +1413,7 @@ cell! {
     row: "add",
     column: "injective",
     state: "proved",
-    evidence: [theorem("add_cancel", "peano.rs", 468, "f5c2c2a9211b4aff")],
+    evidence: [theorem("add_cancel", "peano.rs", 500, "f5c2c2a9211b4aff")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1411,7 +1443,7 @@ cell! {
     row: "mul",
     column: "commutative",
     state: "proved",
-    evidence: [theorem("mul_comm", "peano.rs", 364, "5eb7a34656f0e8dd")],
+    evidence: [theorem("mul_comm", "peano.rs", 396, "5eb7a34656f0e8dd")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1421,7 +1453,7 @@ cell! {
     row: "mul",
     column: "associative",
     state: "proved",
-    evidence: [theorem("mul_assoc", "peano.rs", 390, "dd80e782b108b73c"), test("crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says")],
+    evidence: [theorem("mul_assoc", "peano.rs", 422, "dd80e782b108b73c"), test("crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1431,7 +1463,7 @@ cell! {
     row: "mul",
     column: "distributive-left",
     state: "proved",
-    evidence: [theorem("distrib", "peano.rs", 429, "e49f6350af554283")],
+    evidence: [theorem("distrib", "peano.rs", 461, "e49f6350af554283")],
     risk: "-",
     shape: "-",
     note: "a * (c + d) = a * c + a * d, the left direction only",
@@ -1441,7 +1473,7 @@ cell! {
     row: "mul",
     column: "distributive-right",
     state: "proved",
-    evidence: [theorem("distrib_right", "peano.rs", 534, "a2eb7e1481669778"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
+    evidence: [theorem("distrib_right", "peano.rs", 566, "a2eb7e1481669778"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1451,7 +1483,7 @@ cell! {
     row: "mul",
     column: "identity",
     state: "proved",
-    evidence: [theorem("mul_one", "divmod.rs", 673, "5f9cb767657aa58e"), theorem("mul_zero", "peano.rs", 323, "fbfe917767ac2aa0")],
+    evidence: [theorem("mul_one", "divmod.rs", 673, "5f9cb767657aa58e"), theorem("mul_zero", "peano.rs", 355, "fbfe917767ac2aa0")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1461,7 +1493,7 @@ cell! {
     row: "mul",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("mul_cancel", "peano.rs", 1065, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
+    evidence: [theorem("mul_cancel", "peano.rs", 1097, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1491,7 +1523,7 @@ cell! {
     row: "mul",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("mul_distinct", "peano.rs", 1110, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
+    evidence: [theorem("mul_distinct", "peano.rs", 1142, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1501,7 +1533,7 @@ cell! {
     row: "mul",
     column: "injective",
     state: "proved",
-    evidence: [theorem("mul_injective", "peano.rs", 1135, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
+    evidence: [theorem("mul_injective", "peano.rs", 1167, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",
