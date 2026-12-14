@@ -620,7 +620,7 @@ cell! {
     row: "pow",
     column: "transport",
     state: "proved",
-    evidence: [theorem("pow_congr", "kernel.rs", 1043, "8c36977f96dbd56d"), test("crates/burhan/tests/pow_congr.rs::an_exponent_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::a_base_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::every_occurrence_is_rewritten")],
+    evidence: [theorem("pow_congr", "kernel.rs", 1092, "8c36977f96dbd56d"), test("crates/burhan/tests/pow_congr.rs::an_exponent_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::a_base_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::every_occurrence_is_rewritten")],
     risk: "-",
     shape: "-",
     note: "-",
