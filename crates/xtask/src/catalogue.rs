@@ -267,6 +267,26 @@ pub fn run(args: &[String]) -> i32 {
     0
 }
 
+/// The cost gate: a theorem above the threshold is named, not refused.
+///
+/// The pin's total says what the library costs; it does not say that one
+/// theorem took 406,578 steps of it. Naming the row when it is added is what
+/// makes an expensive derivation visible before the pin doubles, and a warning
+/// rather than a refusal is what keeps a real theorem from being blocked by a
+/// number somebody chose.
+const COST_WARN: usize = 50_000;
+
+fn warn_costs(built: &Built) {
+    let mut rows: Vec<&Row> = built.rows.iter().filter(|r| r.steps > COST_WARN).collect();
+    rows.sort_by(|a, b| b.steps.cmp(&a.steps));
+    for r in rows {
+        println!(
+            "catalogue: warning: `{}` costs {} steps, above the {} a theorem should cost; the cost is the derivation, not the statement",
+            r.name, r.steps, COST_WARN
+        );
+    }
+}
+
 /// The index as the tree has it, the pin it implies, and everything about the
 /// tree the index cannot vouch for.
 struct Built {
@@ -1433,6 +1453,7 @@ fn pinned_unregistered(pin: &str) -> Option<usize> {
 
 /// Compare the tree with the pin, and say which line differs when one does.
 fn check_pin(root: &Path, built: &Built) -> i32 {
+    warn_costs(built);
     let path = root.join(PIN);
     let have = match std::fs::read_to_string(&path) {
         Ok(t) => t,
