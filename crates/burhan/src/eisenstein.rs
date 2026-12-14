@@ -419,6 +419,58 @@ pub fn two_k_le(v: &Expr, k: &Expr, u_bound: &Thm) -> Result<Thm, Error> {
     order::le_trans(&bare, &at_bound)
 }
 
+/// `(v+k)+(v+k) <= N` and `(v+v) <= N`  |-  `4*(k*k + (v+k)*v) <= 3*(N*N)`: the
+/// norm of a point whose coordinates are within half the bound is under three
+/// quarters of the square of the bound.
+///
+/// The form is `k*k + (v+k)*v` and four times it is `4*(v*v) + 4*(k*k) + 4*(v*k)`
+/// once the product is opened. Each of the three is under `N*N`: a doubled
+/// coordinate is within the bound, so its square and the product of the two
+/// doubles are, and the distance `k` is within it as well. Three terms under
+/// `N*N` are under `3*(N*N)`.
+pub fn four_norm_le(
+    v: &Expr,
+    k: &Expr,
+    n: &Expr,
+    u_bound: &Thm,
+    v_bound: &Thm,
+) -> Result<Thm, Error> {
+    let (four, three) = (Expr::lit(4), Expr::lit(3));
+    let (vv, kk) = (v.clone() + v.clone(), k.clone() + k.clone());
+    let (vkv, vk) = (v.clone() + k.clone(), v.clone() + k.clone());
+    let (sq_v, sq_k, cross) = (
+        v.clone() * v.clone(),
+        k.clone() * k.clone(),
+        v.clone() * k.clone(),
+    );
+    let four_vv = four.clone() * sq_v.clone();
+    let four_kk = four.clone() * sq_k.clone();
+    let four_vk = four.clone() * cross.clone();
+    let nn = n.clone() * n.clone();
+    let k2 = two_k_le(v, k, u_bound)?;                       // (k+k) <= N
+    // each of the three terms under N*N
+    let bound_vv = order::le_congr_left(&sym(&double_square(v)?)?, &mul_le_mul(v_bound, v_bound)?)?;
+    let bound_kk = order::le_congr_left(&sym(&double_square(k)?)?, &mul_le_mul(&k2, &k2)?)?;
+    let bound_vk = order::le_congr_left(&sym(&double_mul(v, k)?)?, &mul_le_mul(v_bound, &k2)?)?;
+    let two_terms = order::le_add(&bound_vv, &bound_kk)?;    // 4v²+4k² <= N²+N²
+    let three_terms = order::le_add(&two_terms, &bound_vk)?; // +4vk
+    // the form opened: 4*(k*k + (v+k)*v) = (4v² + 4k²) + 4vk
+    let open_v = peano::chain(&[
+        peano::mul_distrib_right(v, v, k)?,                  // (v+k)*v = v*v + k*v
+        add_congr(&refl(&sq_v)?, &peano::mul_comm_at(k, v)?)?, // = v*v + v*k
+    ])?;
+    let form = peano::chain(&[
+        peano::distrib_at(&four, &sq_k, &(vkv.clone() * v.clone()))?, // 4*(k*k + (v+k)*v) = 4k² + 4*((v+k)*v)
+        add_congr(&refl(&four_kk)?, &mul_congr(&refl(&four)?, &open_v)?)?, // = 4k² + 4*(v*v + v*k)
+        add_congr(&refl(&four_kk)?, &peano::distrib_at(&four, &sq_v, &cross)?)?, // = 4k² + (4v² + 4vk)
+        sym(&peano::add_assoc_at(&four_kk, &four_vv, &four_vk)?)?,   // = (4k² + 4v²) + 4vk
+        add_congr(&peano::add_comm_at(&four_kk, &four_vv)?, &refl(&four_vk)?)?, // = (4v² + 4k²) + 4vk
+    ])?;
+    let _ = (vv, kk, vk);
+    let lhs = order::le_congr_left(&form, &three_terms)?;
+    order::le_congr_right(&lhs, &sym(&three_at(&nn)?)?)
+}
+
 /// `a <= c` and `b <= d`  |-  `a*b <= c*d`: both factors may grow.
 ///
 /// The tree had one factor at a time (`order::mul_le_left` grows the right one,
@@ -1143,6 +1195,17 @@ fn two_k_le_stated() -> Result<Thm, Error> {
     imp_intro(&hyp, &two_k_le(&v, &k, &h)?)
 }
 
+/// `four_norm_le` with both of its hypotheses in front of it.
+fn four_norm_le_stated() -> Result<Thm, Error> {
+    let (v, k, n) = (Expr::var("v"), Expr::var("k"), Expr::var("N"));
+    let u = v.clone() + k.clone();
+    let hu = Prop::Le(u.clone() + u.clone(), n.clone(), Expr::var("a"));
+    let hv = Prop::Le(v.clone() + v.clone(), n.clone(), Expr::var("b"));
+    let (h_u, h_v) = (assume(hu.clone())?, assume(hv.clone())?);
+    let t = four_norm_le(&v, &k, &n, &h_u, &h_v)?;
+    imp_intro(&hv, &imp_intro(&hu, &t)?)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -1164,6 +1227,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("double_square", double_square(&Expr::var("x"))?),
         ("double_mul", double_mul(&Expr::var("x"), &Expr::var("y"))?),
         ("two_k_le", two_k_le_stated()?),
+        ("four_norm_le", four_norm_le_stated()?),
     ])
 }
 
