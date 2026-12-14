@@ -175,6 +175,7 @@ norm_nat_distance	pending	eisenstein.rs
 norm_nat_swap	pending	eisenstein.rs
 norm_nat_total	pending	eisenstein.rs
 norm_nat_unique	pending	eisenstein.rs
+norm_value_at_the_distance	instance	eisenstein.rs
 norm_z_unique	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs

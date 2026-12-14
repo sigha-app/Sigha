@@ -1129,6 +1129,64 @@ pub fn align(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     }
 }
 
+/// `b + k = a  |-  k*k + 2*(a*b) = a*a + b*b`: the distance form of the norm and
+/// the squared form are the same number.
+///
+/// `a² + b² = (a − b)² + 2ab`, which is `norm_z`'s equation on the real point
+/// read against `norm_nat`'s value `k*k + a*b`. The hypothesis is the direction
+/// `b + k = a` that `apart` carries; the conclusion has no subtraction in it.
+///
+/// The two sides meet after `right_nest` and one `align`: the left is five
+/// monomials once `2*(a*b)` is opened, and the right is the square of the sum
+/// opened the same way, so the work is the coefficient folding (`2*b*b` and
+/// `2*k*b` written as pairs) and one `mul_comm` on `b*k`.
+pub fn norm_value_at_the_distance(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let s = b.clone() + k.clone();
+    let (bb, kb, kk) = (
+        b.clone() * b.clone(),
+        k.clone() * b.clone(),
+        k.clone() * k.clone(),
+    );
+    let hyp = Prop::Eq(s.clone(), a.clone());
+    let h = assume(hyp.clone())?;
+    let back = sym(&h)?;
+    let ab = a.clone() * b.clone();
+    let aa = a.clone() * a.clone();
+    let ab_back = rewrite_in(&ab, &back)?;
+    let aa1 = rewrite_in(&aa, &back)?;
+    let aa_mid = match aa1.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value aa")) };
+    let aa2 = rewrite_in(&aa_mid, &back)?;
+    let aa_back = peano::chain(&[aa1, aa2])?;
+    let open_ab = peano::mul_distrib_right(&b, &b, &k)?;
+    let two_back = mul_congr(&refl(&two)?, &ab_back)?;
+    let two_open = mul_congr(&refl(&two)?, &open_ab)?;
+    let two_split = peano::distrib_at(&two, &bb, &kb)?;
+    let two_pair = add_congr(&two_at(&bb)?, &two_at(&kb)?)?;
+    let two_fold = peano::chain(&[two_open, two_split, two_pair])?;
+    let l1 = add_congr(&refl(&kk)?, &two_back)?;
+    let l2 = add_congr(&refl(&kk)?, &two_fold)?;
+    let left = peano::chain(&[l1, l2])?;
+    let open_aa = peano::distrib_at(&s, &b, &k)?;
+    let r1 = peano::mul_distrib_right(&b, &b, &k)?;
+    let r2 = peano::mul_distrib_right(&k, &b, &k)?;
+    let r2 = peano::chain(&[r2, add_congr(&peano::mul_comm_at(&b, &k)?, &refl(&kk)?)?])?;
+    let open_full = peano::chain(&[open_aa, add_congr(&r1, &r2)?])?;
+    let right = peano::chain(&[
+        add_congr(&aa_back, &refl(&bb)?)?,
+        add_congr(&open_full, &refl(&bb)?)?,
+    ])?;
+    let lt = match left.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value left")) };
+    let rt = match right.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value right")) };
+    let ln = right_nest(&lt)?;
+    let rn = right_nest(&rt)?;
+    let ltn = match ln.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value lnest")) };
+    let rtn = match rn.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value rnest")) };
+    let matched = align(&ltn, &rtn)?;
+    let body = peano::chain(&[left, ln, matched, sym(&rn)?, sym(&right)?])?;
+    imp_intro(&hyp, &body)
+}
+
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two
@@ -2603,6 +2661,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
                 &Expr::var("n"),
             )?,
         ),
+        ("norm_value_at_the_distance", norm_value_at_the_distance(&Expr::var("a"), &Expr::var("b"), &Expr::var("k"))?),
         ("norm_mul_at", norm_mul_at(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
         ("two_at", two_at(&Expr::var("x"))?),
         ("two_u_is_x", two_u_is_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
