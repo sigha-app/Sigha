@@ -3012,6 +3012,61 @@ pub fn leaf_count(e: &Expr) -> usize {
     }
 }
 
+/// `x + x = 2*x`: a doubled term written as a numeral times it.
+///
+/// `x + x` is `x*1 + x*1`, which is `x*(1+1)`, which is `x*2`. The prover does not
+/// fold numerals, so the `1+1` has to be carried to `2` with `numeral_value`.
+fn self_double(x: &Expr) -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    let sum = one.clone() + one.clone();
+    let (_two, at_two) = crate::eisenstein_nt::numeral_value(&sum)?; // 1+1 = 2
+    peano::chain(&[
+        add_congr(
+            &sym(&crate::divmod::mul_one(x)?)?,
+            &sym(&crate::divmod::mul_one(x)?)?,
+        )?, // x+x = x*1 + x*1
+        sym(&peano::distrib_at(x, &one, &one)?)?, // = x*(1+1)
+        mul_congr(&refl(x)?, &at_two)?,           // = x*2
+        peano::mul_comm_at(x, &Expr::lit(2))?,    // = 2*x
+    ])
+}
+
+/// `C = 4*N`, the second half of the join: the correction is the crossed norm.
+///
+/// `C` is `as*af + af*as + 3*(v2*v1) + 3*(v1*v2)`, which is two copies of
+/// `af*as` and two of `3*(v1*v2)` once the factors are commuted, so it is
+/// `2*(af*as + 3*v1*v2)`; `tie_cross` says that inner sum is `2*N`, and `2*(2*N)`
+/// is `4*N` by `mul_assoc`.
+pub fn tie_c(u1: &Expr, u2: &Expr, v1: &Expr, v2: &Expr) -> Result<Thm, Error> {
+    let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+    let af = two.clone() * u1.clone() + v2.clone();
+    let as_ = two.clone() * u2.clone() + v1.clone();
+    let (ab, ba) = (af.clone() * as_.clone(), as_.clone() * af.clone());
+    let (p, q) = (v1.clone() * v2.clone(), v2.clone() * v1.clone());
+    let (tp, tq) = (three.clone() * p.clone(), three.clone() * q.clone());
+    let c = (ba.clone() + ab.clone()) + (tq.clone() + tp.clone());
+    let n = (two.clone() * (u1.clone() * u2.clone()))
+        + (u1.clone() * v1.clone() + u2.clone() * v2.clone())
+        + (two.clone() * (v1.clone() * v2.clone()));
+    let inner = ab.clone() + tp.clone();
+    // af*as + af*as + 3pq + 3pq, with the factors put in one order first.
+    let ordered = same_terms_flat(&c, &((ab.clone() + ab.clone()) + (tp.clone() + tp.clone())))?;
+    let doubled = peano::chain(&[
+        add_congr(&self_double(&ab)?, &self_double(&tp)?)?, // = 2*(af*as) + 2*(3pq)
+        sym(&peano::distrib_at(&two, &ab, &tp)?)?,          // = 2*((af*as) + 3pq)
+    ])?;
+    let cross = {
+        let t = tie_cross(u1, u2, v1, v2)?;
+        all_elim(&all_elim(&all_elim(&all_elim(&t, u1)?, u2)?, v1)?, v2)?
+    };
+    let to_cross = mul_congr(&refl(&two)?, &cross)?; // 2*inner = 2*(2*N)
+    let four_n = sym(&peano::mul_assoc_at(&two, &two, &n)?)?; // 2*(2*N) = 4*N
+    peano::chain(&[ordered, doubled, to_cross, four_n]).map(|t| {
+        let _ = (&q, &four, &inner);
+        t
+    })
+}
+
 /// `a*a + 3*(b*b) = 4*P + C`, the first half of the join: the tree's square
 /// against the tie's.
 ///
@@ -3318,6 +3373,7 @@ mod glue_scratch {
             ("square_of_sum", square_of_sum(&af, &as_)),
             ("three_b", three_b(&v1, &v2)),
             ("tie_open", tie_open(&u1, &u2, &v1, &v2)),
+            ("tie_c", tie_c(&u1, &u2, &v1, &v2)),
         ] {
             match t {
                 Ok(t) => println!("{name}: steps={} hyps={} goal_size={}", t.steps(), t.hyps().len(), t.goal_size()),
