@@ -1356,8 +1356,29 @@ fn theorem_line(src: &str, name: &str) -> Option<usize> {
 /// literals, so a scan over raw bytes would end a function at the first `}` of a
 /// message and call the rest of the file a body.
 fn theorem_text(src: &str, name: &str) -> Option<String> {
+    fn_body(src, name).map(|(_, text)| text)
+}
+
+/// A function's body as one line, and whether the tree says `pub` about it.
+///
+/// The `pub` is optional here and that is not a detail: `gates/matrix/helpers.tsv`
+/// records a private function a proof is built out of, and a private function has
+/// a body and a digest the same way a public one does. What a row may not do is
+/// stand for a function that takes no arguments - see `helper_problem`.
+fn fn_body(src: &str, name: &str) -> Option<(bool, String)> {
+    // The public function first. A row written before a private one could be
+    // recorded has to keep meaning the function it meant, so a name the tree says
+    // `pub` about is never read as the private one beside it.
+    if let Some(text) = body_of(src, name, true) {
+        return Some((true, text));
+    }
+    body_of(src, name, false).map(|text| (false, text))
+}
+
+/// The body of the `pub fn` or the `fn` called `name`, as one line.
+fn body_of(src: &str, name: &str, public: bool) -> Option<String> {
     let b = src.as_bytes();
-    let needle = format!("pub fn {name}");
+    let needle = if public { format!("pub fn {name}") } else { format!("fn {name}") };
     let mut at = 0;
     let start = loop {
         let p = src.get(at..)?.find(&needle)?;
@@ -1500,6 +1521,54 @@ fn theorem_text(src: &str, name: &str) -> Option<String> {
         return None;
     }
     Some(out.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// Whether the first `(...)` in a function's text has anything in it.
+///
+/// This is the line between the two kinds of function a proof is built out of: a
+/// function that takes arguments is a combinator or a builder, and one that takes
+/// none can be a theorem. `None` means the signature could not be read at all.
+fn takes_arguments(text: &str) -> Option<bool> {
+    let open = text.find('(')?;
+    let mut depth = 0i32;
+    for (i, c) in text[open..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(!text[open + 1..open + i].trim().is_empty());
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Why a `helpers.tsv` row for `name` is not one, or `None` when it is.
+///
+/// A row is evidence that somebody looked at a function a proof is built out of.
+/// A public function may always be one. A private function may be one only when it
+/// takes arguments: a function that takes none can be a theorem, and recording a
+/// theorem as a helper would hide it from the catalogue, which counts exactly that
+/// - a function that builds a theorem and no `derived()` list names. That is the
+/// one rule this must not lose: a private helper becomes recordable, a theorem
+/// does not become a helper.
+fn helper_problem(src: &str, name: &str) -> Option<String> {
+    let (public, text) = fn_body(src, name)?;
+    if public {
+        return None;
+    }
+    match takes_arguments(&text) {
+        Some(true) => None,
+        Some(false) => Some(format!(
+            "`{name}` takes no arguments, so it is not a helper: a function with no arguments can be a theorem, and this row would record a theorem nobody registered as one somebody looked at"
+        )),
+        None => Some(format!(
+            "`{name}` has no signature this can read, so it cannot be recorded as a helper"
+        )),
+    }
 }
 
 /// Whether `b[i]` opens a raw string: an `r`, not the tail of an identifier,
@@ -2412,11 +2481,14 @@ pub fn run(args: &[String]) -> i32 {
                 continue;
             }
         };
-        match theorem_text(&src, hname) {
+        match fn_body(&src, hname) {
             None => failures.push(format!(
-                "helper `{hname}`: {hfile} has no `pub fn {hname}`, so its fingerprint is a row about nothing"
+                "helper `{hname}`: {hfile} has no `fn {hname}`, so its fingerprint is a row about nothing"
             )),
-            Some(text) => {
+            Some((_, text)) => {
+                if let Some(why) = helper_problem(&src, hname) {
+                    failures.push(format!("helper `{hname}` in {hfile}: {why}"));
+                }
                 let now = digest_of(&text);
                 if now != *hdigest {
                     failures.push(format!(
@@ -3332,4 +3404,38 @@ fn bound_failures(bounds: &[RowBound]) -> Vec<String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PRIVATE_HELPER: &str =
+        "fn statement(x: &Affine, y: &Affine, names: &[String]) -> Result<Thm, Error> {\n    let mut acc = None;\n    acc\n}\n";
+
+    #[test]
+    fn the_tree_is_read_for_a_private_function_too() {
+        let (public, text) = fn_body(PRIVATE_HELPER, "statement").expect("a private function has a body");
+        assert!(!public);
+        assert_eq!(takes_arguments(&text), Some(true));
+    }
+
+    #[test]
+    fn a_private_function_that_takes_arguments_can_be_recorded() {
+        assert_eq!(helper_problem(PRIVATE_HELPER, "statement"), None);
+    }
+
+    #[test]
+    fn a_function_that_takes_no_arguments_cannot_be_recorded_as_a_helper() {
+        let src = "fn compose_is_associative() -> Result<Thm, Error> {\n    let t = refl(&e)?;\n    Ok(t)\n}\n";
+        let why = helper_problem(src, "compose_is_associative")
+            .expect("a function that takes no arguments is not a helper");
+        assert!(why.contains("takes no arguments"), "{why}");
+    }
+
+    #[test]
+    fn a_public_function_is_a_helper_row_the_tree_already_prints() {
+        let src = "pub fn identity() -> Affine {\n    Affine { m00: one() }\n}\n";
+        assert_eq!(helper_problem(src, "identity"), None);
+    }
 }
