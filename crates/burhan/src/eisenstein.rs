@@ -3040,7 +3040,6 @@ pub fn brahma_scaled_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) ->
 pub fn brahma_k_left_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
     let (two, three, six) = (Expr::lit(2), Expr::lit(3), Expr::lit(6));
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
-    let ab_cd = (a.clone() * b.clone()) * (c.clone() * d.clone());
     let ac_bd = ac.clone() * bd.clone();
     let three_bd = three.clone() * bd.clone();
     let shift = ac.clone() + k.clone();
@@ -3076,7 +3075,7 @@ pub fn brahma_k_left_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) ->
 
 /// `a*c + k = 3*(b*d)  |-  (ac)*(ac) + 9*(bd*bd) = k*k + (2*(ac*ac) + 2*(ac*k))`.
 pub fn brahma_k_sum_right_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let (two, nine) = (Expr::lit(2), Expr::lit(9));
+    let nine = Expr::lit(9);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = Expr::lit(3) * bd.clone();
     let hyp = Prop::Eq(ac.clone() + k.clone(), three_bd.clone());
@@ -3085,9 +3084,6 @@ pub fn brahma_k_sum_right_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Exp
     let big_b = ac.clone() * k.clone();
     let big_c = k.clone() * ac.clone();
     let big_k = k.clone() * k.clone();
-    let two_a = two.clone() * big_a.clone();
-    let two_b = two.clone() * big_b.clone();
-    let mid = big_k.clone() + (two_a.clone() + two_b.clone());
 
     let sq = imp_elim(&brahma_square_mirror(a, b, c, d, k)?, &h)?;
     let nine_p = pull_nine_at(&bd)?;
