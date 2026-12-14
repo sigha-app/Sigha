@@ -88,6 +88,12 @@ rules! {
     imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     induction(n: &str, p: &Prop, a: &Thm, b: &Thm) => [n.to_owned(), show_prop(p)], [a, b];
     convert(env: &crate::data::Env, a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
+    // The integer pair's two directions. `artifact` already replays both, so a
+    // `ZEq` closed by `z_intro` is a step the checker can read; leaving them out
+    // of this list only meant the trace stopped at the last rule, and a theorem
+    // that ends there was measured at its tree size under both names.
+    z_intro(a: &Expr, b: &Expr, c: &Expr, d: &Expr, t: &Thm) => [show_term(a), show_term(b), show_term(c), show_term(d)], [t];
+    z_elim(t: &Thm) => [], [t];
     false_elim(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     exists_intro(p: &Prop, n: &str, e: &Expr, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
     exists_elim(t: &Thm, n: &str, b: &Thm) => [n.to_owned()], [t, b];
@@ -95,6 +101,14 @@ rules! {
     or_intro_right(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     or_elim(t: &Thm, a: &Thm, b: &Thm) => [], [t, a, b];
     assume(p: Prop) => [], [];
+    // The three the integer and division modules were still reaching the kernel
+    // for. Each has a replay arm in `artifact` already, so a step recorded here
+    // is a step the checker can run again.
+    lit_ne(t: &Thm) => [], [t];
+    ceil_intro(a: &Expr, k: &Expr, c: &Expr, e: &Expr, up: &Thm, down: &Thm, ek: &Thm) =>
+        [show_term(a), show_term(k), show_term(c), show_term(e)], [up, down, ek];
+    ceil_up(t: &Thm) => [], [t];
+    ceil_down(t: &Thm) => [], [t];
 }
 
 /// The rule applications a derivation holds, each counted once.

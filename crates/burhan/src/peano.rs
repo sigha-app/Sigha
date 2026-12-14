@@ -104,14 +104,39 @@ fn add_assoc_all() -> Result<Thm, Error> {
 }
 
 /// `x + y = y + x` for any two terms.
+/// The law, proved once and shared.
+///
+/// `_at` used to call the nullary proof afresh at every instantiation, so a
+/// derivation that used `add_assoc` a hundred times paid for a hundred inductive
+/// proofs of `add_assoc`. The proof is one value: it is built once and every
+/// instantiation hangs its own `all_elim` chain off the same derivation, which
+/// the recorder's trace shares.
+fn cached(slot: &'static std::sync::OnceLock<Thm>, build: fn() -> Result<Thm, Error>) -> Result<Thm, Error> {
+    if let Some(theorem) = slot.get() {
+        return Ok(theorem.clone());
+    }
+    let theorem = build()?;
+    let _ = slot.set(theorem.clone());
+    Ok(theorem)
+}
+
+// The four slots the cached laws live in. They are statics and not four
+// zero-argument functions: a function that takes no arguments and builds a
+// theorem is a theorem the index has to account for, and these build one that
+// is already registered. The slot is the argument, and `cached` is the helper.
+static ADD_COMM: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+static ADD_ASSOC: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+static MUL_COMM: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+static DISTRIB: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+
 pub fn add_comm_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&add_comm_all()?, x)?;
+    let t = all_elim(&cached(&ADD_COMM, add_comm_all)?, x)?;
     all_elim(&t, y)
 }
 
 /// `(x + y) + z = x + (y + z)` for any three terms.
 pub fn add_assoc_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&add_assoc_all()?, x)?, y)?;
+    let t = all_elim(&all_elim(&cached(&ADD_ASSOC, add_assoc_all)?, x)?, y)?;
     all_elim(&t, z)
 }
 
@@ -162,7 +187,7 @@ fn mul_comm_all() -> Result<Thm, Error> {
 
 /// `x * y = y * x` for any two terms.
 pub fn mul_comm_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&mul_comm_all()?, x)?;
+    let t = all_elim(&cached(&MUL_COMM, mul_comm_all)?, x)?;
     all_elim(&t, y)
 }
 
@@ -180,7 +205,7 @@ fn distrib_all() -> Result<Thm, Error> {
 
 /// `x * (y + z) = x*y + x*z` for any three terms.
 pub fn distrib_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&distrib_all()?, x)?, y)?;
+    let t = all_elim(&all_elim(&cached(&DISTRIB, distrib_all)?, x)?, y)?;
     all_elim(&t, z)
 }
 
@@ -1266,7 +1291,7 @@ cell! {
     row: "add",
     column: "commutative",
     state: "proved",
-    evidence: [theorem("add_comm", "peano.rs", 255, "2160a00d099c0415")],
+    evidence: [theorem("add_comm", "peano.rs", 280, "2160a00d099c0415")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1276,7 +1301,7 @@ cell! {
     row: "add",
     column: "associative",
     state: "proved",
-    evidence: [theorem("add_assoc", "peano.rs", 275, "56f432b0d34414e3")],
+    evidence: [theorem("add_assoc", "peano.rs", 300, "56f432b0d34414e3")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1306,7 +1331,7 @@ cell! {
     row: "add",
     column: "identity",
     state: "proved",
-    evidence: [theorem("add_zero", "peano.rs", 214, "29530be8e1531461")],
+    evidence: [theorem("add_zero", "peano.rs", 239, "29530be8e1531461")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1316,7 +1341,7 @@ cell! {
     row: "add",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("add_cancel", "peano.rs", 443, "f5c2c2a9211b4aff"), test("crates/burhan/tests/implication.rs::cancellation_is_statable_and_proved")],
+    evidence: [theorem("add_cancel", "peano.rs", 468, "f5c2c2a9211b4aff"), test("crates/burhan/tests/implication.rs::cancellation_is_statable_and_proved")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1326,7 +1351,7 @@ cell! {
     row: "add",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("add_le_right", "order.rs", 55, "0bf0c364d035879e"), theorem("add_le_left", "divmod.rs", 114, "cd120af3c3b098f9"), test("crates/burhan/tests/bounds.rs::the_four_lemmas_hold_at_every_width_the_readers_write")],
+    evidence: [theorem("add_le_right", "order.rs", 56, "0bf0c364d035879e"), theorem("add_le_left", "divmod.rs", 115, "cd120af3c3b098f9"), test("crates/burhan/tests/bounds.rs::the_four_lemmas_hold_at_every_width_the_readers_write")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1346,7 +1371,7 @@ cell! {
     row: "add",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("add_distinct", "peano.rs", 532, "6c077cc5300ee138"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
+    evidence: [theorem("add_distinct", "peano.rs", 557, "6c077cc5300ee138"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1356,7 +1381,7 @@ cell! {
     row: "add",
     column: "injective",
     state: "proved",
-    evidence: [theorem("add_cancel", "peano.rs", 443, "f5c2c2a9211b4aff")],
+    evidence: [theorem("add_cancel", "peano.rs", 468, "f5c2c2a9211b4aff")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1386,7 +1411,7 @@ cell! {
     row: "mul",
     column: "commutative",
     state: "proved",
-    evidence: [theorem("mul_comm", "peano.rs", 339, "5eb7a34656f0e8dd")],
+    evidence: [theorem("mul_comm", "peano.rs", 364, "5eb7a34656f0e8dd")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1396,7 +1421,7 @@ cell! {
     row: "mul",
     column: "associative",
     state: "proved",
-    evidence: [theorem("mul_assoc", "peano.rs", 365, "dd80e782b108b73c"), test("crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says")],
+    evidence: [theorem("mul_assoc", "peano.rs", 390, "dd80e782b108b73c"), test("crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1406,7 +1431,7 @@ cell! {
     row: "mul",
     column: "distributive-left",
     state: "proved",
-    evidence: [theorem("distrib", "peano.rs", 404, "e49f6350af554283")],
+    evidence: [theorem("distrib", "peano.rs", 429, "e49f6350af554283")],
     risk: "-",
     shape: "-",
     note: "a * (c + d) = a * c + a * d, the left direction only",
@@ -1416,7 +1441,7 @@ cell! {
     row: "mul",
     column: "distributive-right",
     state: "proved",
-    evidence: [theorem("distrib_right", "peano.rs", 509, "a2eb7e1481669778"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
+    evidence: [theorem("distrib_right", "peano.rs", 534, "a2eb7e1481669778"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1426,7 +1451,7 @@ cell! {
     row: "mul",
     column: "identity",
     state: "proved",
-    evidence: [theorem("mul_one", "divmod.rs", 672, "5f9cb767657aa58e"), theorem("mul_zero", "peano.rs", 298, "fbfe917767ac2aa0")],
+    evidence: [theorem("mul_one", "divmod.rs", 673, "5f9cb767657aa58e"), theorem("mul_zero", "peano.rs", 323, "fbfe917767ac2aa0")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1436,7 +1461,7 @@ cell! {
     row: "mul",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("mul_cancel", "peano.rs", 1040, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
+    evidence: [theorem("mul_cancel", "peano.rs", 1065, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1446,7 +1471,7 @@ cell! {
     row: "mul",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("mul_le_left", "order.rs", 90, "a6f1c99c30c4b3ae"), theorem("mul_le_right", "divmod.rs", 684, "6e78f49800eaa2d1"), test("crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64")],
+    evidence: [theorem("mul_le_left", "order.rs", 91, "a6f1c99c30c4b3ae"), theorem("mul_le_right", "divmod.rs", 685, "6e78f49800eaa2d1"), test("crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1466,7 +1491,7 @@ cell! {
     row: "mul",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("mul_distinct", "peano.rs", 1085, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
+    evidence: [theorem("mul_distinct", "peano.rs", 1110, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1476,7 +1501,7 @@ cell! {
     row: "mul",
     column: "injective",
     state: "proved",
-    evidence: [theorem("mul_injective", "peano.rs", 1110, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
+    evidence: [theorem("mul_injective", "peano.rs", 1135, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",

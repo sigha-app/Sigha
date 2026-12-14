@@ -6,7 +6,8 @@
 //! `le_elim` and the arithmetic in `peano`.
 
 use crate::at;
-use crate::kernel::*;
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::*;
 use crate::peano::*;
 
 fn split(t: &Thm) -> Result<(Expr, Expr, Expr), Error> {
@@ -386,7 +387,7 @@ cell! {
     row: "le",
     column: "identity",
     state: "proved",
-    evidence: [theorem("le_refl", "order.rs", 20, "a633e52830ff63c2"), theorem("zero_le", "order.rs", 26, "9d7fa65acecf5a9d")],
+    evidence: [theorem("le_refl", "order.rs", 21, "a633e52830ff63c2"), theorem("zero_le", "order.rs", 27, "9d7fa65acecf5a9d")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -396,7 +397,7 @@ cell! {
     row: "le",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("le_cancel_right", "order.rs", 203, "7e8f40f3e2d1343f"), test("crates/burhan/tests/proofs.rs::a_term_cancels_on_the_right_of_an_inequality")],
+    evidence: [theorem("le_cancel_right", "order.rs", 204, "7e8f40f3e2d1343f"), test("crates/burhan/tests/proofs.rs::a_term_cancels_on_the_right_of_an_inequality")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -406,7 +407,7 @@ cell! {
     row: "le",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("le_trans", "order.rs", 138, "70fac73972266d89")],
+    evidence: [theorem("le_trans", "order.rs", 139, "70fac73972266d89")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -426,7 +427,7 @@ cell! {
     row: "le",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("le_antisym", "order.rs", 471, "da299fc9be39b585"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
+    evidence: [theorem("le_antisym", "order.rs", 472, "da299fc9be39b585"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
     risk: "-",
     shape: "-",
     note: "two numbers each at most the other are equal: `add_cancel_at` on `(k + j) + a = 0 + a` gives `k + j = 0`, and `peano::zero_sum_all` gives `k = 0`. That theorem is still `pending` in this matrix: the cell is proved and it leans on one theorem with no cell, named here rather than smoothed over",
@@ -446,7 +447,7 @@ cell! {
     row: "le",
     column: "transport",
     state: "proved",
-    evidence: [theorem("le_congr_left", "order.rs", 123, "a36be31478f134fb"), theorem("le_congr_right", "order.rs", 106, "4f2425d2bff2241f")],
+    evidence: [theorem("le_congr_left", "order.rs", 124, "a36be31478f134fb"), theorem("le_congr_right", "order.rs", 107, "4f2425d2bff2241f")],
     risk: "-",
     shape: "-",
     note: "-",

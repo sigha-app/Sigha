@@ -91,11 +91,18 @@
 //!
 //! No kernel rule is added, and the three trusted lists do not move.
 
-use crate::kernel::{
-    add_congr, le_elim, le_intro, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
-    exists_intro, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
-    refl,
-    sym, z_elim, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
+// Every rule that can appear in a derivation comes from the recorder, not from
+// the kernel: a theorem whose derivation stops at an unwrapped rule carries no
+// trace there, and `Thm::steps` then reports the tree size instead of the size
+// of the derivation. The rules are the same rules - `recorder` wraps the
+// kernel's own and writes down that they happened - so no statement and no law
+// changes; what changes is that the derivation is written down.
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::{
+    add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit,
+    exists_elim, exists_intro, imp_elim, imp_intro, le_elim, le_intro, mul_congr, or_elim,
+    or_intro_left, or_intro_right, refl, succ_add_ax, succ_congr, succ_inj, succ_lit, succ_mul_ax,
+    succ_ne_zero, sym, trans, z_elim, z_intro, zero_add_ax,
 };
 use crate::{divmod, order, peano, total};
 
@@ -131,8 +138,8 @@ pub fn succ_slack_cancel(y: &Expr, t: &Expr, x: &Expr, j: &Expr) -> Result<Thm, 
         peano::add_comm_at(x, &yt)?,                    // = (y+t)+x
     ])?;
     let moved = peano::chain(&[
-        crate::kernel::succ_congr(&inner)?,             // S(y+(x+t)) = S((y+t)+x)
-        sym(&crate::kernel::succ_add_ax(&yt, x)?)?,     // S((y+t)+x) = S(y+t)+x
+        succ_congr(&inner)?,             // S(y+(x+t)) = S((y+t)+x)
+        sym(&succ_add_ax(&yt, x)?)?,     // S((y+t)+x) = S(y+t)+x
     ])?;
     let h2 = order::le_congr_left(&sym(&moved)?, &h)?; // S(y+t)+x <= x+x
     let sy = Expr::Succ(Box::new(yt.clone()));
@@ -164,9 +171,9 @@ pub fn square_succ_le(t: &Thm) -> Result<Thm, Error> {
     let (yy, y1, one1) = (y.clone() * y.clone(), y.clone() * one.clone(), one.clone() * one.clone());
     // y + 1 = S(y)
     let succ_eq = peano::chain(&[
-        add_congr(&refl(&y)?, &sym(&crate::kernel::succ_lit(0)?)?)?, // y+1 = y+S(0)
+        add_congr(&refl(&y)?, &sym(&succ_lit(0)?)?)?, // y+1 = y+S(0)
         peano::add_succ_at(&y, &Expr::lit(0))?,                      // y+S(0) = S(y+0)
-        crate::kernel::succ_congr(&peano::add_zero_at(&y)?)?,        // S(y+0) = S(y)
+        succ_congr(&peano::add_zero_at(&y)?)?,        // S(y+0) = S(y)
     ])?;
     // y*y <= (y+1)*(y+1), carried to S(y)*S(y)
     let at_one = square_monotone_at(&y, &one)?;
@@ -287,8 +294,8 @@ pub fn cancel_difference(shifted: &Thm, bound: &Thm) -> Result<Thm, Error> {
 fn three_plus_one(z: &Expr) -> Result<Thm, Error> {
     let three = Expr::lit(3);
     peano::chain(&[
-        sym(&crate::kernel::succ_mul_ax(&three, z)?)?,                        // z+3*z = S(3)*z
-        sym(&mul_congr(&sym(&crate::kernel::succ_lit(3)?)?, &refl(z)?)?)?,    // = 4*z
+        sym(&succ_mul_ax(&three, z)?)?,                        // z+3*z = S(3)*z
+        sym(&mul_congr(&sym(&succ_lit(3)?)?, &refl(z)?)?)?,    // = 4*z
     ])
 }
 
@@ -394,18 +401,18 @@ pub fn four_at(x: &Expr) -> Result<Thm, Error> {
     let (one, two, three) = (Expr::lit(1), Expr::lit(2), Expr::lit(3));
     let xx = x.clone() + x.clone();
     let to_succ = |m: u128| -> Result<Thm, Error> {
-        mul_congr(&sym(&crate::kernel::succ_lit(m)?)?, &refl(x)?)
+        mul_congr(&sym(&succ_lit(m)?)?, &refl(x)?)
     };
     let inner = |t: &Thm| add_congr(&refl(x)?, t);
     // 1*x = x, the shape the numeral leaves behind
     let one_mul = peano::chain(&[peano::mul_comm_at(&one, x)?, divmod::mul_one(x)?])?;
     peano::chain(&[
         to_succ(3)?,                                    // 4*x = S(3)*x
-        crate::kernel::succ_mul_ax(&three, x)?,         // = x + 3*x
+        succ_mul_ax(&three, x)?,         // = x + 3*x
         inner(&to_succ(2)?)?,                           // = x + S(2)*x
-        inner(&crate::kernel::succ_mul_ax(&two, x)?)?,  // = x + (x + 2*x)
+        inner(&succ_mul_ax(&two, x)?)?,  // = x + (x + 2*x)
         inner(&inner(&to_succ(1)?)?)?,                  // = x + (x + S(1)*x)
-        inner(&inner(&crate::kernel::succ_mul_ax(&one, x)?)?)?, // = x + (x + (x + 1*x))
+        inner(&inner(&succ_mul_ax(&one, x)?)?)?, // = x + (x + (x + 1*x))
         inner(&inner(&inner(&one_mul)?)?)?,               // = x + (x + (x + x))
         sym(&peano::add_assoc_at(x, x, &xx)?)?,         // = (x+x) + (x+x)
     ])
@@ -415,15 +422,15 @@ pub fn four_at(x: &Expr) -> Result<Thm, Error> {
 pub fn three_at(x: &Expr) -> Result<Thm, Error> {
     let (one, two) = (Expr::lit(1), Expr::lit(2));
     let to_succ = |m: u128| -> Result<Thm, Error> {
-        mul_congr(&sym(&crate::kernel::succ_lit(m)?)?, &refl(x)?)
+        mul_congr(&sym(&succ_lit(m)?)?, &refl(x)?)
     };
     let inner = |t: &Thm| add_congr(&refl(x)?, t);
     let one_mul = peano::chain(&[peano::mul_comm_at(&one, x)?, divmod::mul_one(x)?])?;
     peano::chain(&[
         to_succ(2)?,                                            // 3*x = S(2)*x
-        crate::kernel::succ_mul_ax(&two, x)?,                   // = x + 2*x
+        succ_mul_ax(&two, x)?,                   // = x + 2*x
         inner(&to_succ(1)?)?,                                   // = x + S(1)*x
-        inner(&crate::kernel::succ_mul_ax(&one, x)?)?,          // = x + (x + 1*x)
+        inner(&succ_mul_ax(&one, x)?)?,          // = x + (x + 1*x)
         inner(&inner(&one_mul)?)?,                              // = x + (x + x)
         sym(&peano::add_assoc_at(x, x, x)?)?,                   // = (x+x) + x
     ])
@@ -496,8 +503,8 @@ pub fn succ_le_of_le(t: &Thm) -> Result<Thm, Error> {
     let sa = Expr::Succ(Box::new(a.clone()));
     let sb = Expr::Succ(Box::new(b.clone()));
     let body = peano::chain(&[
-        crate::kernel::succ_add_ax(&a, &k)?,          // S(a)+k = S(a+k)
-        crate::kernel::succ_congr(&le_elim(t)?)?,     // = S(b)
+        succ_add_ax(&a, &k)?,          // S(a)+k = S(a+k)
+        succ_congr(&le_elim(t)?)?,     // = S(b)
     ])?;
     le_intro(&sa, &sb, &k, &body)
 }
@@ -513,10 +520,10 @@ pub fn succ_le_inj(t: &Thm) -> Result<Thm, Error> {
         _ => return Err(Error::Shape("succ_le_inj needs two successors")),
     };
     let at_succ = peano::chain(&[
-        sym(&crate::kernel::succ_add_ax(&a, &k)?)?,   // S(a+k) = S(a)+k
+        sym(&succ_add_ax(&a, &k)?)?,   // S(a+k) = S(a)+k
         le_elim(t)?,                                  // = S(b)
     ])?;
-    let body = crate::kernel::succ_inj(&at_succ)?;     // a+k = b
+    let body = succ_inj(&at_succ)?;     // a+k = b
     le_intro(&a, &b, &k, &body)
 }
 
@@ -600,7 +607,7 @@ pub fn not_succ_le_self(t: &Thm) -> Result<Thm, Error> {
     let h = t.clone();
     let sj = Expr::Succ(Box::new(j.clone()));
     let moved = peano::chain(&[
-        crate::kernel::succ_add_ax(&x, &j)?,        // S(x)+j = S(x+j)
+        succ_add_ax(&x, &j)?,        // S(x)+j = S(x+j)
         sym(&peano::add_succ_at(&x, &j)?)?,         // = x+S(j)
     ])?;
     let at_x = peano::chain(&[
@@ -610,11 +617,11 @@ pub fn not_succ_le_self(t: &Thm) -> Result<Thm, Error> {
     let left_first = peano::chain(&[
         peano::add_comm_at(&sj, &x)?,                 // S(j)+x = x+S(j)
         at_x,                                         // = x
-        sym(&crate::kernel::zero_add_ax(&x)?)?,       // = 0+x
+        sym(&zero_add_ax(&x)?)?,       // = 0+x
     ])?;
     let sj_zero = peano::add_cancel_at(&sj, &Expr::lit(0), &x)?;
     let zero = imp_elim(&sj_zero, &left_first)?;      // S(j) = 0
-    crate::kernel::succ_ne_zero(&zero)
+    succ_ne_zero(&zero)
 }
 
 /// `not_succ_le_self` with its inequality in front of it.
@@ -634,9 +641,9 @@ pub fn three_lt_four(x: &Expr, positive: &Thm) -> Result<Thm, Error> {
     let at_three = three_x.clone() + x.clone();
     let padded = order::le_add(positive, &order::le_refl(&three_x)?)?; // 1+3x <= x+3x
     let left = peano::chain(&[
-        add_congr(&sym(&crate::kernel::succ_lit(0)?)?, &refl(&three_x)?)?, // 1+3x = S(0)+3x
-        crate::kernel::succ_add_ax(&Expr::lit(0), &three_x)?,   // = S(0+3x)
-        crate::kernel::succ_congr(&crate::kernel::zero_add_ax(&three_x)?)?, // = S(3x)
+        add_congr(&sym(&succ_lit(0)?)?, &refl(&three_x)?)?, // 1+3x = S(0)+3x
+        succ_add_ax(&Expr::lit(0), &three_x)?,   // = S(0+3x)
+        succ_congr(&zero_add_ax(&three_x)?)?, // = S(3x)
     ])?;
     let at_left = order::le_congr_left(&sym(&left)?, &padded)?; // S(3x) <= x+3x
     let right = three_plus_one(x)?;                             // x+3x = 4x
@@ -1112,7 +1119,7 @@ pub fn align(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 pub fn twice_three(x: &Expr) -> Result<Thm, Error> {
     let (three, six) = (Expr::lit(3), Expr::lit(6));
     let split = peano::mul_distrib_right(x, &three, &three)?; // (3+3)*x = 3*x + 3*x
-    let at_six = mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Add, 3, 3)?, &refl(x)?)?;
+    let at_six = mul_congr(&eval_lit(crate::kernel::Op::Add, 3, 3)?, &refl(x)?)?;
     let _ = six;
     peano::chain(&[sym(&split)?, at_six])
 }
@@ -1182,7 +1189,7 @@ pub fn pull_nine(b: &Expr, d: &Expr) -> Result<Thm, Error> {
         peano::mul_assoc_at(&three, &bb, &three_dd)?,               // (3*bb)*(3*dd) = 3*(bb*(3*dd))
         mul_congr(&refl(&three)?, &pull_three(b, d)?)?,             // = 3*(3*(bb*dd))
         sym(&peano::mul_assoc_at(&three, &three, &(bb.clone() * dd.clone()))?)?, // = (3*3)*(bb*dd)
-        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&(bb.clone() * dd.clone()))?)?, // = 9*(bb*dd)
+        mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&(bb.clone() * dd.clone()))?)?, // = 9*(bb*dd)
         mul_congr(&refl(&nine)?, &regroup(b, b, d, d)?)?,           // = 9*((b*d)*(b*d))
     ])
 }
@@ -1309,7 +1316,7 @@ pub fn pull_nine_at(x: &Expr) -> Result<Thm, Error> {
         mul_congr(&refl(&three)?, &peano::mul_comm_at(x, &three_x)?)?,    // = 3*((3*x)*x)
         mul_congr(&refl(&three)?, &peano::mul_assoc_at(&three, x, x)?)?,  // = 3*(3*(x*x))
         sym(&peano::mul_assoc_at(&three, &three, &xx)?)?,                 // = (3*3)*(x*x)
-        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&xx)?)?, // = 9*(x*x)
+        mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&xx)?)?, // = 9*(x*x)
     ])
 }
 
@@ -1329,7 +1336,7 @@ pub fn six_times_three(x: &Expr) -> Result<Thm, Error> {
     let eighteen_x = eighteen * x.clone();
     peano::chain(&[
         sym(&peano::mul_assoc_at(&six, &three, x)?)?,                       // 6*(3*x) = (6*3)*x
-        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 6, 3)?, &refl(x)?)?, // = 18*x
+        mul_congr(&eval_lit(crate::kernel::Op::Mul, 6, 3)?, &refl(x)?)?, // = 18*x
     ])
     .map(|t| { let _ = (&three_x, &eighteen_x); t })
 }
@@ -1352,7 +1359,7 @@ pub fn k_times_three(x: &Expr, k: &Expr) -> Result<Thm, Error> {
 pub fn twice_nine(x: &Expr) -> Result<Thm, Error> {
     let nine = Expr::lit(9);
     let split = peano::mul_distrib_right(x, &nine, &nine)?; // (9+9)*x = 9*x + 9*x
-    let at_eighteen = mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Add, 9, 9)?, &refl(x)?)?;
+    let at_eighteen = mul_congr(&eval_lit(crate::kernel::Op::Add, 9, 9)?, &refl(x)?)?;
     peano::chain(&[sym(&split)?, at_eighteen])
 }
 
@@ -1523,8 +1530,8 @@ pub fn two_at(x: &Expr) -> Result<Thm, Error> {
     let two_x = two.clone() * x.clone();
     let _ = &two_x;
     peano::chain(&[
-        mul_congr(&sym(&crate::kernel::succ_lit(1)?)?, &refl(x)?)?,   // 2*x = S(1)*x
-        crate::kernel::succ_mul_ax(&one, x)?,                        // = x + 1*x
+        mul_congr(&sym(&succ_lit(1)?)?, &refl(x)?)?,   // 2*x = S(1)*x
+        succ_mul_ax(&one, x)?,                        // = x + 1*x
         add_congr(
             &refl(x)?,
             &peano::chain(&[peano::mul_comm_at(&one, x)?, divmod::mul_one(x)?])?,
@@ -1649,7 +1656,7 @@ pub fn pull_factor(k: u128, a: u128, p: &Expr, q: &Expr) -> Result<Thm, Error> {
     let (aa, pq) = (Expr::lit(a), p.clone() * q.clone());
     peano::chain(&[
         sym(&peano::mul_assoc_at(&kk, &aa, &pq)?)?,        // k*(a*(p*q)) = (k*a)*(p*q)
-        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, k, a)?, &refl(&pq)?)?,
+        mul_congr(&eval_lit(crate::kernel::Op::Mul, k, a)?, &refl(&pq)?)?,
     ])
     .map(|t| { let _ = &ka; t })
 }
@@ -1659,7 +1666,7 @@ pub fn coeffs(a: u128, b: u128, x: &Expr) -> Result<Thm, Error> {
     let (ea, eb) = (Expr::lit(a), Expr::lit(b));
     peano::chain(&[
         sym(&peano::mul_distrib_right(x, &ea, &eb)?)?,   // a*x + b*x = (a+b)*x
-        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Add, a, b)?, &refl(x)?)?,
+        mul_congr(&eval_lit(crate::kernel::Op::Add, a, b)?, &refl(x)?)?,
     ])
 }
 
@@ -2441,13 +2448,13 @@ fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
                 let swapped = peano::mul_comm_at(&a2, &b2)?; // a2*b2 = b2*a2
                 Ok((
                     b2.clone() * a2.clone(),
-                    crate::kernel::trans(&joined, &swapped)?,
+                    trans(&joined, &swapped)?,
                 ))
             }
         }
         Expr::Succ(a) => {
             let (a2, pa) = factors_ordered(a)?;
-            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => {
             sigha_base::law!(catchall);
@@ -2513,7 +2520,7 @@ fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         Expr::Succ(a) => {
             let (a2, pa) = distributed(a)?;
-            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => {
             sigha_base::law!(catchall);
