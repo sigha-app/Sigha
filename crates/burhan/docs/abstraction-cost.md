@@ -109,6 +109,11 @@ true and they are not the same count: the rules are not all in `kernel.rs`.
 `divmod_intro`, `divmod_eq` and `divmod_lt` are `pub fn`s in `divmod.rs`, and the README
 counts them.
 
+Since this paragraph was written the count was settled by name, and it is **48**: the
+README's prose list is short `subst_eq` (`kernel.rs:871`, which ends in `conclude` and is
+named among the logic rules by the module comment at `kernel.rs:12`). Issue #515 carries
+that.
+
 A count of the rules has to say which scope it counted, exactly as a step count has to say
 which tree and which counter. "43 rules" is a count of one file's one-line signatures, and
 an enumeration that walks it leaves at least `ceil_intro`, `induction_on`,

@@ -49,8 +49,10 @@ it, discharge the assumption — and differ only in the refutation:
 | 5 (9 vs 4) | 3 | 7 |
 
 Counter: `Thm::steps()`, rule applications in one derivation. Measured by
-running both constructions on a throwaway tree (`71d43c3792`, `cargo run
---example diag --release`); the numbers are the kernel's own, not hand counts.
+running both constructions on `8724c9f2c8` (`cargo run -p burhan --example sep
+--release`, an example file that is not in the tree); the numbers are the
+kernel's own, not hand counts. The same run on `71d43c3792`, the earlier branch,
+gives the same ten numbers.
 
 Reading the table:
 
@@ -76,11 +78,16 @@ For numerals `m != n`, in either encoding:
 > every derivation of `S^m(0) != S^n(0)` has at least 3 rule applications, and
 > one exists with at most `3 + min(m, n)` (and exactly 3 in the `Lit` encoding).
 
-Lower bound, by hand: the conclusion is an implication `Eq -> False`. Its only
-introduction is `imp_intro`, which needs a derivation of `False` under the
-assumption; `False` is concluded only by a rule that refutes an equation, and
-that rule needs an equation, which at the bottom is the assumption. Three rule
-applications, and no gap enters the argument.
+Lower bound, by hand, and the three applications are named because a reader
+counting them should not have to infer one: `assume` the equation, apply the
+refuting rule to it, and `imp_intro` to discharge the assumption. That is three.
+
+Why there cannot be fewer: the conclusion is an implication `Eq -> False`, and
+its only introduction is `imp_intro`, so one application is that rule; below it
+there must be a derivation of `False`, and `False` is concluded only by a rule
+that refutes an equation, so a second; and that rule needs an equation it did
+not build from nothing, which at the bottom is the assumption, so a third. No
+gap enters the argument.
 
 Upper bound: the table, and the construction that produced it.
 
@@ -91,13 +98,13 @@ Upper bound: the table, and the construction that produced it.
   `succ_inj` or `succ_ne_zero` would move them.
 - **Not checked:** the lower bound of 3. It is a hand argument over the rule
   set: it claims that `imp_intro` is the only way to a `Imp`, that `False` comes
-  only from a refuting rule, and that a refuting rule needs an equation. I have
-  not enumerated the rules to confirm those three claims, and the count of rules
-  is itself unresolved: the `kernel.rs` README says 47, `kernel.rs` holds 45
-  `pub fn` returning `Result<Thm, Error>`, and three rules (`divmod_intro`,
-  `divmod_eq`, `divmod_lt`) live in `divmod.rs`. An enumeration over any of those
-  numbers must also settle `induction_on`, which can conclude under a hypothesis
-  and is exactly where a length bound stops being a bound.
+  only from a refuting rule, and that a refuting rule needs an equation. The
+  enumeration behind those three claims is below. When this argument was written
+  the count of rules was unresolved — the README said 47, `kernel.rs` held 45
+  `pub fn` returning `Result<Thm, Error>`, and three rules live in `divmod.rs` —
+  and it is settled in the next bullet, which is the number this argument is
+  made over. The enumeration also settles `induction_on`, which can conclude
+  under a hypothesis and is exactly where a length bound stops being a bound.
 - **The count of rules, settled by counting what the kernel exposes as a rule:**
   48, not 47. `kernel.rs` holds 45 `pub fn ... -> Result<Thm, Error>`, three more
   live in `divmod.rs` (`divmod_intro`, `divmod_eq`, `divmod_lt`), and the
