@@ -80,9 +80,16 @@ only inside `eisenstein.rs` by that family.
 ## The finding
 
 Specialised lemmas buy fewer steps and more code; a general normaliser buys fewer lemmas
-and more steps. Deleting `ring` was not a mistake: it chose one side of a trade that
-nobody had the numbers for at the time. The difference between the two routes for this
-identity is what abstraction costs in this calculus.
+and more steps. The difference between the two routes for this identity is what
+abstraction costs in this calculus.
+
+**By the counter the library is pinned by, deleting `ring` was the wrong side of the
+trade, not the right one.** That sentence has a limit and the limit belongs in the same
+breath: it is one identity, and the specialised route also pays for its lemma family
+elsewhere in the tree, so it does not follow that a general normaliser would be cheaper
+for the library as a whole. What follows is narrower and still worth having: for the
+identity we can measure both ways, the counter we hold ourselves to prefers the route
+that was deleted.
 
 Two numbers for the same identity by two routes are never put in one table without
 saying which route each is, and "the general route is more expensive" always carries
