@@ -521,6 +521,40 @@ pub fn z_mul_comm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> 
     z_intro(&l1, &l2, &r1, &r2, &eq)
 }
 
+/// `((a - b)*(c - d))*(e - f) = (a - b)*((c - d)*(e - f))`: the product of
+/// integers is associative.
+///
+/// The two sides are the same eight products of three factors, bracketed
+/// differently. `expand_all` opens both, and `same_terms_flat` flattens each
+/// product to its factors and sorts them - `ordered_products` alone will not do
+/// it, because it sorts the two factors of a `*` node and never moves one past a
+/// bracket, so `(a*c)*e` and `a*(c*e)` stay different.
+pub fn z_mul_assoc(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    e: &Expr,
+    f: &Expr,
+) -> Result<Thm, Error> {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let first = (p(a, c) + p(b, d), p(a, d) + p(b, c));
+    let left = (
+        first.0.clone() * e.clone() + first.1.clone() * f.clone(),
+        first.0.clone() * f.clone() + first.1.clone() * e.clone(),
+    );
+    let second = (p(c, e) + p(d, f), p(c, f) + p(d, e));
+    let right = (
+        p(a, &second.0) + p(b, &second.1),
+        p(a, &second.1) + p(b, &second.0),
+    );
+    let (lv, lp) = crate::eisenstein::expand_all(&(left.0.clone() + right.1.clone()))?;
+    let (rv, rp) = crate::eisenstein::expand_all(&(right.0.clone() + left.1.clone()))?;
+    let mid = crate::eisenstein::same_terms_flat(&lv, &rv)?;
+    let eq = peano::chain(&[lp, mid, sym(&rp)?])?;
+    z_intro(&left.0, &left.1, &right.0, &right.1, &eq)
+}
+
 /// `ZEq(a*1 + b*0, a*0 + b*1, a, b)`: the product with the integer `1` is the
 /// integer itself.
 ///
@@ -731,6 +765,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("z_distinct", z_distinct()?),
         ("z_neg", z_neg(&a, &b)?),
         ("z_mul_comm", z_mul_comm(&a, &b, &c, &d)?),
+        ("z_mul_assoc", z_mul_assoc(&a, &b, &c, &d, &e, &f)?),
         ("z_mul_one", z_mul_one(&a, &b)?),
         ("z_mul_zero", z_mul_zero(&a, &b)?),
         ("z_mul_neg", z_mul_neg(&a, &b)?),

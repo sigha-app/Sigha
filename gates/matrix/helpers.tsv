@@ -41,6 +41,7 @@ arity	data.rs	5f9c6da0fb1a6325
 artifact	prove.rs	cbc256ab9883694e
 as_pi	prove.rs	5a4f7f9b63538ca9
 assembly_z	t2.rs	34db15fb63294786
+assoc_to_right	eisenstein.rs	016bb461c0ee083b
 associated	eisenstein_nt.rs	044e4e7dbf0c52d1
 associated_refl	eisenstein_nt.rs	ff8466c4315a68cc
 assume	artifact.rs	8cf18d389d0b83f5
@@ -144,7 +145,6 @@ derived	affine.rs	97bc945791016f64
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	4886f445cc695597
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	babd039979ef2aaa
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
 derived	metric.rs	c6631cd8a0110e66
@@ -159,7 +159,8 @@ derived	trig.rs	ea9876ddbca1721b
 derived	tropical.rs	0d9bc7500da768ab
 derived	zorder.rs	e60428224bb3f58c
 derived	eisenstein_nt.rs	5725cb8bbabaeb79
-derived	z.rs	ca29dbebfd2d1b76
+derived	z.rs	597bb973e0819326
+derived	eisenstein.rs	babd039979ef2aaa
 det	affine.rs	2d668a4ee1454c25
 difference	affine.rs	7ea22f532dcc22bd
 difference_square_le	eisenstein.rs	61bedc0ba20eef5c
@@ -228,6 +229,8 @@ factors_ordered	eisenstein_nt.rs	0f0ead8b4e640938
 false_elim	kernel.rs	4d8c231d254fd86d
 field_value	machine.rs	db390450ca601d76
 find	counterexample.rs	e1ba5614079eaf16
+flat_mul	eisenstein.rs	925d3198459e8c0d
+flatten_factors	eisenstein.rs	a4a7c2cb47e2ce2b
 fold_product_literals	t2.rs	1d6f663abfb3e077
 fold_sum	t2.rs	92340379dec7d7ec
 fold_sum_literals	t2.rs	a3ed4eedf2c8d12c
@@ -573,6 +576,7 @@ same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
 same_terms	eisenstein_nt.rs	2b50e3dd8b000547
 same_terms	eisenstein.rs	a0062fae6c5a647e
+same_terms_flat	eisenstein.rs	74fa167e52ced7e0
 scaled_left	z.rs	308591454ca9a7f0
 scaled_right	z.rs	5c4b9f0b3f464f67
 shear_determinant_z	t2.rs	3199f58413841aba
@@ -596,6 +600,7 @@ six_units_are_distinct	eisenstein_nt.rs	66951bb322a4ab94
 solved	prove.rs	1cbef277fe418cc5
 sort	pi.rs	a6f2f268b5228032
 sort_factors	prove.rs	a24539d3344e7ecb
+sort_factors	eisenstein.rs	4f0ede0a4fa05d69
 sort_list	prove.rs	1cbef1371a13187e
 sort_of	elaborate.rs	f03360b5d6a09321
 sort_sum	t2.rs	9b0c04293668ff61
@@ -648,6 +653,8 @@ sum_fits_from	bounds.rs	497afb1fbdf04a7e
 sum_square_at	eisenstein.rs	67ac266c422b93e4
 sums_equal	eisenstein.rs	2aad05258cedbf4b
 swap	prove.rs	7ef7fab0ef004e08
+swap_at	eisenstein.rs	467ef497effa549a
+swap_head	eisenstein.rs	e2ea7ea6444886db
 swap_last	fraction.rs	a85fd82d00c6d527
 sym	kernel.rs	48354207cc85876a
 synthesize_bound	machine.rs	dd7f263557c560a6
@@ -710,6 +717,7 @@ z_le_scale	zorder.rs	00b9c67490729161
 z_le_trans	zorder.rs	132b92c51edb1f31
 z_mul	z.rs	f2b73dce983260a6
 z_mul_add	z.rs	1736b0c2ff59580b
+z_mul_assoc	z.rs	6d620890ede53407
 z_mul_comm	z.rs	3267b263ca251640
 z_mul_congr	z.rs	e9afc76d01769e01
 z_mul_neg	z.rs	80ffa50637b69a35
