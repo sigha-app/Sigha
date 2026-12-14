@@ -101,6 +101,37 @@ rules! {
 ///
 /// This is what `emit` writes: one line per step, and a premise used twice is one
 /// line with two uses of it. `Thm::steps` counts uses; this counts records.
+/// The rule applications in a derivation, by rule name, counting a premise
+/// once per use.
+///
+/// `steps` says how many rule applications there were; this says which rules
+/// they were. A pin carried by two rules and a pin carried by forty look the
+/// same in a total, and the fix is different in each case.
+pub(crate) fn rule_uses(step: &Step) -> Vec<(&'static str, usize)> {
+    fn walk(
+        step: &Step,
+        memo: &mut std::collections::HashMap<*const Step, std::collections::HashMap<&'static str, usize>>,
+    ) -> std::collections::HashMap<&'static str, usize> {
+        let key = std::ptr::from_ref(step);
+        if let Some(hit) = memo.get(&key) {
+            return hit.clone();
+        }
+        let mut out = std::collections::HashMap::<&'static str, usize>::new();
+        *out.entry(step.rule).or_insert(0) += 1;
+        for premise in step.premises.iter().flatten() {
+            for (rule, n) in walk(premise, memo) {
+                *out.entry(rule).or_insert(0) += n;
+            }
+        }
+        memo.insert(key, out.clone());
+        out
+    }
+    let mut memo = std::collections::HashMap::new();
+    let mut out: Vec<(&'static str, usize)> = walk(step, &mut memo).into_iter().collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    out
+}
+
 pub(crate) fn distinct_steps(step: &Step) -> usize {
     *step.dag.get_or_init(|| {
         let mut seen = std::collections::HashSet::<*const Step>::new();

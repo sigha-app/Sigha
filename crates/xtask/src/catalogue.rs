@@ -40,7 +40,7 @@ const SRC: &str = "crates/burhan/src";
 const RETIRED: &str = "gates/catalogue-retired.tsv";
 /// The theorems the census prints that no `derived()` list registers.
 const OUTSIDE: &str = "gates/catalogue-outside.tsv";
-const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--raise-pin REASON[,REASON]] [--root DIR] [--rows PATH] [--dump-rows PATH] [--census PATH] [--dump-census PATH]";
+const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--raise-pin REASON[,REASON]] [--root DIR] [--rows PATH] [--dump-rows PATH] [--dump-rules PATH] [--census PATH] [--dump-census PATH]";
 
 /// A pinned number that a run of `--write` would push up.
 #[derive(Debug, PartialEq, Eq)]
@@ -130,6 +130,20 @@ pub fn run(args: &[String]) -> i32 {
                         return 2;
                     }
                 }
+            }
+            "--dump-rules" => {
+                i += 1;
+                let Some(path) = args.get(i) else {
+                    eprintln!("{USAGE}");
+                    return 2;
+                };
+                return match dump_rules(path) {
+                    Ok(()) => 0,
+                    Err(e) => {
+                        eprintln!("catalogue: {e}");
+                        1
+                    }
+                };
             }
             "--dump-rows" => {
                 i += 1;
@@ -376,7 +390,7 @@ fn print_module(module: &str) -> i32 {
     let clean = |s: &str| s.replace(['\t', '\n'], " ");
     for e in &entries {
         println!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             e.module,
             e.name,
             e.steps,
@@ -384,7 +398,12 @@ fn print_module(module: &str) -> i32 {
             clean(&e.under.join("; ")),
             clean(&e.free.join(", ")),
             if e.trace_complete { "1" } else { "0" },
-            if e.prover_backed { "1" } else { "0" }
+            if e.prover_backed { "1" } else { "0" },
+            e.rules
+                .iter()
+                .map(|(r, n)| format!("{r}={n}"))
+                .collect::<Vec<_>>()
+                .join(";")
         );
     }
     0
@@ -423,6 +442,21 @@ fn collect_entries() -> Result<Vec<burhan::catalogue::Entry>, String> {
 /// the length of the run, and the module and theorem names are a few dozen.
 fn leak(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
+}
+
+/// The rule applications behind each theorem, one line per rule.
+///
+/// A pin carried by two rules and a pin carried by forty look the same in a
+/// total; this says which rules the cost is, so the fix can be named.
+fn dump_rules(path: &str) -> Result<(), String> {
+    let entries = collect_entries()?;
+    let mut out = String::new();
+    for e in &entries {
+        for (rule, n) in &e.rules {
+            out.push_str(&format!("RULE\t{}\t{}\t{}\n", e.name, rule, n));
+        }
+    }
+    std::fs::write(path, out).map_err(|e| format!("cannot write {path}: {e}"))
 }
 
 /// The rows `--dump-rows` writes, so a run too long for one window can be split
@@ -470,6 +504,20 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
         // to say which theorems a search built, and a row that predates it was
         // measured when nothing could say.
         let prover = f.next().map(|v| v == "1").unwrap_or(false);
+        // The rules column is the ninth. A row written before it existed has
+        // eight, and reads as "no rule names recorded".
+        let rules_field: Vec<(String, usize)> = f
+            .next()
+            .filter(|v| !v.is_empty())
+            .map(|v| {
+                v.split(';')
+                    .filter_map(|pair| {
+                        let (rule, n) = pair.split_once('=')?;
+                        Some((rule.to_string(), n.parse::<usize>().ok()?))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let steps: usize = steps
             .parse()
             .map_err(|_| format!("catalogue: {name} reports `{steps}` steps"))?;
@@ -487,6 +535,7 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
             under: split(under),
             free: split(free),
             steps,
+            rules: rules_field,
             trace_complete: trace == "1",
             prover_backed: prover,
         });

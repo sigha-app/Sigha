@@ -275,6 +275,15 @@ impl Thm {
     pub fn occurrences(&self) -> usize {
         self.steps
     }
+
+    /// The rule applications behind this theorem, by rule name, counted once
+    /// per use. Empty when the derivation was not recorded.
+    pub fn rule_uses(&self) -> Vec<(&'static str, usize)> {
+        match self.trace.as_deref() {
+            Some(root) => crate::recorder::rule_uses(root),
+            None => Vec::new(),
+        }
+    }
     /// Whether the recorded derivation is complete: every rule application in
     /// it has a record of what it was applied to. `Ok(())` when it is, and the
     /// reason it is not when it is not. A proof measured through a derivation
