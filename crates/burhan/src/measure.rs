@@ -11,8 +11,10 @@
 
 use crate::eisenstein::{
     brahma, brahma_k_left, brahma_k_sum, brahma_left_norm, brahma_right_norm, brahma_scaled,
-    brahma_square, expand_all, leaf_count, norm_mul_at, norm_mul_imag, norm_mul_real,
-    norm_nat_swap, norm_nat_total, same_terms_flat,
+    brahma_square, brahma_scaled_mirror, brahma_square_mirror, brahma_k_left_mirror,
+    brahma_k_sum_mirror, brahma_k_sum_right_mirror, expand_all, leaf_count, norm_mul_at,
+    norm_mul_at_mirror, norm_mul_at_unconditional, norm_mul_imag, norm_mul_real, norm_nat_swap,
+    norm_nat_total, same_terms_flat,
 };
 use crate::kernel::{
     add_congr, assume, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym,
@@ -189,6 +191,13 @@ pub fn report() -> Result<Vec<(&'static str, usize, usize, &'static str)>, Error
     rows.push(("brahma_scaled", brahma_scaled(&a, &b, &c, &d, &v("k"))?.steps(), brahma_scaled(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
     rows.push(("brahma_k_left", brahma_k_left(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_left(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
     rows.push(("brahma_k_sum", brahma_k_sum(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_sum(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma_square_mirror", brahma_square_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_square_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma_scaled_mirror", brahma_scaled_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_scaled_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma_k_left_mirror", brahma_k_left_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_left_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma_k_sum_right_mirror", brahma_k_sum_right_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_sum_right_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma_k_sum_mirror", brahma_k_sum_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_sum_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("norm_mul_at_mirror (hyp ac+k=3bd)", norm_mul_at_mirror(&a, &b, &c, &d, &v("k"))?.steps(), norm_mul_at_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("norm_mul_at_unconditional", norm_mul_at_unconditional(&a, &b, &c, &d)?.steps(), norm_mul_at_unconditional(&a, &b, &c, &d)?.occurrences(), "4 naturals"));
     rows.push(("norm_nat_total", norm_nat_total()?.steps(), norm_nat_total()?.occurrences(), "2 naturals"));
     rows.push(("norm_nat_swap", norm_nat_swap()?.steps(), norm_nat_swap()?.occurrences(), "2 naturals"));
     rows.push(("norm_mul_real", norm_mul_real()?.steps(), norm_mul_real()?.occurrences(), "2 naturals"));
