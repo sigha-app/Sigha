@@ -214,6 +214,7 @@ or_intro_right	rule	kernel.rs
 ordered_products	pending	metric.rs
 pair_add_zero	pending	metric.rs
 picture_fits_budget	applied	divmod.rs
+plen_append	structural	triangulation.rs
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
 pow_at	instance	pow.rs

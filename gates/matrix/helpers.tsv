@@ -442,9 +442,11 @@ pi	pi.rs	0e3094134632fa8d
 pi_statement	prove.rs	aa9e248e2528c8c3
 pi_statement_in	prove.rs	41f6d4724c157182
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
+plen_append	triangulation.rs	101ac599a8d9ccf9
 plus	fraction.rs	7972e986a80bbc66
 plus	pi.rs	ac44a41aeca180b3
 point_variables	affine.rs	500069a4cfc31cea
+poly_environment	triangulation.rs	c9db4cd20f027c35
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
 pow_add_all	pow.rs	e4f7fd2948aadcc9
 pow_add_at	pow.rs	6707cfc77581cfde

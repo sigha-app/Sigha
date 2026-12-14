@@ -49,6 +49,7 @@ mod recorder;
 pub mod subtract;
 pub mod tiff;
 pub mod total;
+pub mod triangulation;
 pub mod trig;
 pub mod tropical;
 pub mod tactics;
