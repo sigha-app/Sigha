@@ -3073,3 +3073,50 @@ pub fn brahma_k_left_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) ->
     let _ = (&six, &two_ac_sq, &two_ac_k);
     imp_intro(&hyp, &add_congr(&refl(&kk)?, &full)?)
 }
+
+/// `a*c + k = 3*(b*d)  |-  (ac)*(ac) + 9*(bd*bd) = k*k + (2*(ac*ac) + 2*(ac*k))`.
+pub fn brahma_k_sum_right_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let (two, nine) = (Expr::lit(2), Expr::lit(9));
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let three_bd = Expr::lit(3) * bd.clone();
+    let hyp = Prop::Eq(ac.clone() + k.clone(), three_bd.clone());
+    let h = assume(hyp.clone())?;
+    let big_a = ac.clone() * ac.clone();
+    let big_b = ac.clone() * k.clone();
+    let big_c = k.clone() * ac.clone();
+    let big_k = k.clone() * k.clone();
+    let two_a = two.clone() * big_a.clone();
+    let two_b = two.clone() * big_b.clone();
+    let mid = big_k.clone() + (two_a.clone() + two_b.clone());
+
+    let sq = imp_elim(&brahma_square_mirror(a, b, c, d, k)?, &h)?;
+    let nine_p = pull_nine_at(&bd)?;
+    let s1 = trans(&sq, &nine_p)?;                                   // four monomials = 9*(bd*bd)
+    let s2 = add_congr(&refl(&big_a)?, &sym(&s1)?)?;                 // A + 9bd² = A + ((A+C)+(B+K))
+    let c_to_b = add_congr(
+        &refl(&big_a)?,
+        &add_congr(
+            &add_congr(&refl(&big_a)?, &peano::mul_comm_at(&k, &ac)?)?,
+            &refl(&(big_b.clone() + big_k.clone()))?,
+        )?,
+    )?;                                                              // = A + ((A+B)+(B+K))
+    let flat_l = big_a.clone() + ((big_a.clone() + big_b.clone()) + (big_b.clone() + big_k.clone()));
+    let flat_r = big_k.clone() + ((big_a.clone() + big_a.clone()) + (big_b.clone() + big_b.clone()));
+    let aligned = same_terms_flat(&flat_l, &flat_r)?;                // = MID' 
+    let two_back = add_congr(
+        &refl(&big_k)?,
+        &add_congr(&sym(&peano::two_mul_at(&big_a)?)?, &sym(&peano::two_mul_at(&big_b)?)?)?,
+    )?;                                                              // MID' = MID
+    let _ = (&nine, &big_c);
+    imp_intro(&hyp, &peano::chain(&[s2, c_to_b, aligned, two_back])?)
+}
+
+/// `a*c + k = 3*(b*d)  |-  k*k + 6*((a*b)*(c*d)) = (ac)*(ac) + 9*(bd*bd)`.
+pub fn brahma_k_sum_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let three_bd = Expr::lit(3) * (b.clone() * d.clone());
+    let hyp = Prop::Eq((a.clone() * c.clone()) + k.clone(), three_bd);
+    let h = assume(hyp.clone())?;
+    let left = imp_elim(&brahma_k_left_mirror(a, b, c, d, k)?, &h)?;
+    let right = imp_elim(&brahma_k_sum_right_mirror(a, b, c, d, k)?, &h)?;
+    imp_intro(&hyp, &trans(&left, &sym(&right)?)?)
+}
