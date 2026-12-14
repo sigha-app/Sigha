@@ -1927,6 +1927,50 @@ fn returns_a_theorem(text: &str) -> bool {
     }
 }
 
+/// What is wrong with the reasons in `unclaimed.tsv`, given the theorems the
+/// tree has and the ones a proved cell names.
+///
+/// Every key here is the pair, name and file. A name is not a key in this tree:
+/// `le_trans` is a theorem in one module and again in another, so a reason filed
+/// under one of them must not answer for the other, and a cell that names one
+/// must not silence the other.
+fn theorem_reason_failures(
+    theorems: &[(String, String)],
+    unclaimed: &[(String, String, String)],
+    claimed: &BTreeSet<(String, String)>,
+) -> Vec<String> {
+    let mut failures = Vec::new();
+    let excepted: BTreeSet<(String, String)> = unclaimed
+        .iter()
+        .map(|(n, _, f)| (n.clone(), f.clone()))
+        .collect();
+    let known: BTreeSet<(String, String)> =
+        theorems.iter().map(|(n, f)| (n.clone(), f.clone())).collect();
+    for (name, file) in theorems {
+        let key = (name.clone(), file.clone());
+        if claimed.contains(&key) || excepted.contains(&key) {
+            continue;
+        }
+        failures.push(format!(
+            "theorem `{name}` in {file}: no cell names it and {UNCLAIMED} does not carry a reason"
+        ));
+    }
+    for (name, _, file) in unclaimed {
+        let key = (name.clone(), file.clone());
+        if !known.contains(&key) {
+            failures.push(format!(
+                "`{name}` is listed in {UNCLAIMED} as a theorem in {file}, and it is not one any more"
+            ));
+        }
+        if claimed.contains(&key) {
+            failures.push(format!(
+                "`{name}` is a cell's evidence in {file} and also carries a reason in {UNCLAIMED}; drop the reason"
+            ));
+        }
+    }
+    failures
+}
+
 /// The helper fingerprints: one row per function no cell names.
 fn read_helpers(path: &Path) -> Result<Vec<(String, String, String)>, String> {
     let text = match std::fs::read_to_string(path) {
@@ -2601,32 +2645,13 @@ pub fn run(args: &[String]) -> i32 {
 
     // Rule two: a theorem has a cell or a reason, and a reason that is now a
     // cell is a list that stopped being true.
-    let claimed: BTreeSet<String> = cells
+    let claimed: BTreeSet<(String, String)> = cells
         .iter()
         .filter(|c| c.state == "proved")
-        .flat_map(|c| evidence_theorems(&c.evidence))
+        .flat_map(|c| evidence_theorems_in_files(&c.evidence))
         .collect();
-    let excepted: BTreeSet<String> = unclaimed.iter().map(|(n, _, _)| n.clone()).collect();
-    let known: BTreeSet<String> = theorems.iter().map(|(n, _)| n.clone()).collect();
-    for (name, file) in &theorems {
-        if claimed.contains(name) || excepted.contains(name) {
-            continue;
-        }
-        failures.push(format!(
-            "theorem `{name}` in {file}: no cell names it and {UNCLAIMED} does not carry a reason"
-        ));
-    }
-    for (name, _, file) in &unclaimed {
-        if !known.contains(name) {
-            failures.push(format!(
-                "`{name}` is listed in {UNCLAIMED} as a theorem in {file}, and it is not one any more"
-            ));
-        }
-        if claimed.contains(name) {
-            failures.push(format!(
-                "`{name}` is a cell's evidence and also carries a reason in {UNCLAIMED}; drop the reason"
-            ));
-        }
+    for f in theorem_reason_failures(&theorems, &unclaimed, &claimed) {
+        failures.push(f);
     }
 
     // Rule three: a test has a cell or a reason. The population is the tests in
@@ -3529,6 +3554,43 @@ mod tests {
     fn a_private_function_that_takes_nothing_is_not_recorded_by_the_printer() {
         let src = "fn add_comm_all() -> Result<Thm, Error> {\n    let t = refl(&e)?;\n    Ok(t)\n}\n";
         assert!(recordable_fns_in(src).is_empty());
+    }
+
+    fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
+        items.iter().map(|(n, f)| (n.to_string(), f.to_string())).collect()
+    }
+
+    #[test]
+    fn two_theorems_with_one_name_in_two_files_each_carry_their_own_reason() {
+        let theorems = pairs(&[("le_trans", "tropical.rs"), ("le_trans", "order.rs")]);
+        let unclaimed: Vec<(String, String, String)> = vec![
+            ("le_trans".into(), "structural".into(), "tropical.rs".into()),
+            ("le_trans".into(), "structural".into(), "order.rs".into()),
+        ];
+        let claimed = BTreeSet::new();
+        assert!(theorem_reason_failures(&theorems, &unclaimed, &claimed).is_empty());
+    }
+
+    #[test]
+    fn a_reason_that_is_dropped_fails_the_file_that_lost_it() {
+        let theorems = pairs(&[("le_trans", "tropical.rs"), ("le_trans", "order.rs")]);
+        let unclaimed: Vec<(String, String, String)> =
+            vec![("le_trans".into(), "structural".into(), "tropical.rs".into())];
+        let claimed = BTreeSet::new();
+        let failures = theorem_reason_failures(&theorems, &unclaimed, &claimed);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(failures[0].contains("order.rs"), "{failures:?}");
+    }
+
+    #[test]
+    fn a_cell_that_names_one_file_does_not_answer_for_the_other() {
+        let theorems = pairs(&[("le_trans", "tropical.rs"), ("le_trans", "order.rs")]);
+        let unclaimed: Vec<(String, String, String)> = vec![];
+        let claimed: BTreeSet<(String, String)> =
+            pairs(&[("le_trans", "tropical.rs")]).into_iter().collect();
+        let failures = theorem_reason_failures(&theorems, &unclaimed, &claimed);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(failures[0].contains("order.rs"), "{failures:?}");
     }
 
     #[test]
