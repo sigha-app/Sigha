@@ -1104,6 +1104,33 @@ pub fn align(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     }
 }
 
+/// `j*j + 3*(A*A) = 4*(kk*kk + A*(j+kk))` at `A = (j + kk) + kk`: the square of
+/// `2*w2 - w1` and three times the square of `w1` make four norms.
+///
+/// This is `(2w2 - w1)² + 3w1² = 4(w1² - w1w2 + w2²)` at the distances the
+/// naturals allow: `j` is `2*w2 - w1` and `kk` the distance between the two
+/// coordinates, so `w2 = j + kk` and `w1 = w2 + kk`, and the right side is
+/// `four_norm`'s `4*(kk*kk + w1*w2)` with `w2` opened. Nothing is subtracted.
+///
+/// Both sides are the polynomial `4*(j*j) + 12*(j*kk) + 12*(kk*kk)`, so
+/// `t2::polynomial` is what closes it: one call a side, and the two normal forms
+/// are the same term.
+pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
+    let (three, four) = (Expr::lit(3), Expr::lit(4));
+    let b = j.clone() + kk.clone();
+    let a = b.clone() + kk.clone();
+    let lhs = j.clone() * j.clone() + three * (a.clone() * a.clone());
+    let rhs = four * (kk.clone() * kk.clone() + a * b);
+    let (l, pl) = crate::t2::polynomial(&lhs)?;
+    let (r, pr) = crate::t2::polynomial(&rhs)?;
+    if l != r {
+        return Err(Error::Shape(
+            "square_shift_is_four_norms: the two sides are not one polynomial",
+        ));
+    }
+    crate::kernel::trans(&pl, &sym(&pr)?)
+}
+
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two

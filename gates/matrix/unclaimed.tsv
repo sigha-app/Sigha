@@ -250,6 +250,7 @@ split_doubling	pending	metric.rs
 square_monotone	pending	eisenstein.rs
 square_monotone_at	pending	eisenstein.rs
 square_of_pair	pending	eisenstein.rs
+square_shift_is_four_norms	instance	eisenstein.rs
 square_succ_le	pending	eisenstein.rs
 sub_exists	pending	subtract.rs
 sub_self	pending	subtract.rs
