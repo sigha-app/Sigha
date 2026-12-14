@@ -43,7 +43,6 @@ distrib_at	instance	peano.rs
 divmod_eq	rule	kernel.rs
 divmod_intro	rule	kernel.rs
 divmod_lt	rule	kernel.rs
-euclidean_division	pending	divmod.rs
 eval_lit	rule	kernel.rs
 exists_elim	rule	kernel.rs
 exists_intro	rule	kernel.rs
@@ -156,7 +155,6 @@ norm_nat_distance	pending	eisenstein.rs
 norm_nat_unique	pending	eisenstein.rs
 z_le_neg	pending	zorder.rs
 mul_eq_zero	pending	peano.rs
-divmod_unique	pending	divmod.rs
 norm_is_zero_at_zero	pending	eisenstein.rs
 mul_real_is_associative	pending	eisenstein.rs
 irreducible_is_not_unit	pending	eisenstein_nt.rs
