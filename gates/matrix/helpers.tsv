@@ -1,7 +1,7 @@
 abs_exists	subtract.rs	2dc17cb718004639
 abs_rel	subtract.rs	cf68105c93f241b5
 apply	artifact.rs	5c7fe21065a20368
-apply_with	artifact.rs	bc36c22a9ad72e72
+apply_with	artifact.rs	3aad09ab32fa2f16
 assume	artifact.rs	8cf18d389d0b83f5
 check	artifact.rs	885ba7d1e227ca1b
 ctor	artifact.rs	38314442c1773050
@@ -163,7 +163,6 @@ variables	grassmann.rs	157f1a5e4728f2f4
 vector	grassmann.rs	b6d356ffb64c20e1
 zero	grassmann.rs	0b17ea83e152e8b2
 all_elim	kernel.rs	c266c2b13f3d0447
-all_elim_of	kernel.rs	9cd9da7ad5c02885
 all_intro	kernel.rs	258646e82a08260a
 all_intro_of	kernel.rs	0362cbfe862445df
 and_elim_left	kernel.rs	400d031f2403a155
