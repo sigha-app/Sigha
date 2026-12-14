@@ -95,6 +95,25 @@ Two numbers for the same identity by two routes are never put in one table witho
 saying which route each is, and "the general route is more expensive" always carries
 "than what" and which counter.
 
+## A count carries its scope, the way a number carries its tree
+
+Not a defect in the library: a trap I fell into while counting the kernel's rules, recorded
+because it is the same lesson as the counters above wearing different clothes.
+
+`crates/burhan/README.md:464` says forty-seven rules are trusted, in three lists, and the
+lists add up: 24 arithmetic axioms, 20 logic rules, 1 numeral computation, and the 2
+inductive rules. Scanning `crates/burhan/src/kernel.rs` for `pub fn ... -> Result<Thm,
+Error>` finds **45** (43 written on one line, `ceil_intro` and `induction_on` across
+several), and counting only the single-line ones gives **43**. The three numbers are all
+true and they are not the same count: the rules are not all in `kernel.rs`.
+`divmod_intro`, `divmod_eq` and `divmod_lt` are `pub fn`s in `divmod.rs`, and the README
+counts them.
+
+A count of the rules has to say which scope it counted, exactly as a step count has to say
+which tree and which counter. "43 rules" is a count of one file's one-line signatures, and
+an enumeration that walks it leaves at least `ceil_intro`, `induction_on`,
+`divmod_intro`, `divmod_eq` and `divmod_lt` out of the induction it is trying to make.
+
 ## Not implemented and not measured: class-level lower bounds
 
 Everything above is measured. Nothing in this section is. It is recorded here because it
