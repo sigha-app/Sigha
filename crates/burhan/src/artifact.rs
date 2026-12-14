@@ -111,12 +111,6 @@ pub const RULES: &[Rule] = &[
     // list, so a statement that binds two names (the integers are a pair) is one
     // step and not a new rule.
     Rule {
-        name: "all_intro_of",
-        args: 2,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
         name: "induction",
         args: 2,
         premises: 2,
@@ -429,14 +423,6 @@ pub fn apply_with(
         "mul_congr" => kernel::mul_congr(&premises[0], &premises[1]).map_err(refused),
         "all_elim" => kernel::all_elim(&premises[0], &term(0)?).map_err(refused),
         "all_intro" => kernel::all_intro(&name(0)?, &premises[0]).map_err(refused),
-        "all_intro_of" => {
-            let domain = name(0)?;
-            let vars: Vec<&str> = args[1].split_whitespace().collect();
-            if vars.is_empty() {
-                return Err("artifact: `all_intro_of` names no binder".to_string());
-            }
-            kernel::all_intro_of(&domain, &vars, &premises[0]).map_err(refused)
-        }
         "induction" => {
             kernel::induction(&name(0)?, &prop(1)?, &premises[0], &premises[1]).map_err(refused)
         }

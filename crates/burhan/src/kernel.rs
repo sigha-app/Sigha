@@ -8,7 +8,7 @@
 //!   rule. Not one of them
 //!   says a fact about `+`, `*` or `<=`; each is the meaning of a sign. They
 //!   are listed as strings in `peano::TRUSTED`.
-//! - **Logic rules (24).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
+//! - **Logic rules (23).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
 //!   `mul_congr`, `subst_eq`, `all_elim`, `all_intro`,
 //!   `all_intro_of`, `induction`, `imp_intro`, `imp_elim`, `or_intro_left`,
 //!   `or_intro_right`, `or_elim`, `and_intro`, `and_elim_left`, `and_elim_right`,
@@ -1474,33 +1474,6 @@ pub fn all_intro(name: &str, t: &Thm) -> Result<Thm, Error> {
 /// what this rule adds over `all_intro` is that the statement says which domain
 /// its names range over - which is what the Pi bridge needs to stop guessing
 /// `Nat`, and what a statement about the integers needs to say at all, since an
-/// integer is a pair and so takes two names.
-pub fn all_intro_of(domain: &str, names: &[&str], t: &Thm) -> Result<Thm, Error> {
-    if names.is_empty() {
-        return Err(Error::Shape(
-            "all_intro_of: a quantifier binds at least one name",
-        ));
-    }
-    for (i, name) in names.iter().enumerate() {
-        if names[..i].contains(name) {
-            return Err(Error::Shape("all_intro_of: a name is bound twice"));
-        }
-        if t.hyps.iter().any(|h| mentions(h, name)) {
-            return Err(Error::Shape(
-                "all_intro_of: the variable is free in a hypothesis",
-            ));
-        }
-    }
-    conclude(
-        &[t],
-        &[],
-        Prop::AllOf(
-            domain.to_string(),
-            names.iter().map(|n| n.to_string()).collect(),
-            Box::new(t.concl.clone()),
-        ),
-    )
-}
 
 // --- Induction -------------------------------------------------------------
 
@@ -1753,7 +1726,6 @@ mod trusted_lists {
         "subst_eq",
         "all_elim",
         "all_intro",
-        "all_intro_of",
         "induction",
         "imp_intro",
         "imp_elim",
@@ -1952,12 +1924,12 @@ mod trusted_lists {
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
         assert_eq!(ARITHMETIC.len(), 21, "the arithmetic axioms are 21");
-        assert_eq!(LOGIC.len(), 24, "the logic rules are 24");
+        assert_eq!(LOGIC.len(), 23, "the logic rules are 23");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            46,
-            "21 + 24 + 1 = 46"
+            45,
+            "21 + 23 + 1 = 45"
         );
     }
 
@@ -2036,8 +2008,8 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 62, "public functions in kernel.rs");
-        assert_eq!(rules, 46, "of them are the rules");
+        assert_eq!(fns.len(), 61, "public functions in kernel.rs");
+        assert_eq!(rules, 45, "of them are the rules");
         assert_eq!(
             helpers, 3,
             "free functions that build nothing: mentions, subst and prop_convert"
