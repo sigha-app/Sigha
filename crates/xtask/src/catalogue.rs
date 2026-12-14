@@ -40,7 +40,7 @@ const SRC: &str = "crates/burhan/src";
 const RETIRED: &str = "gates/catalogue-retired.tsv";
 /// The theorems the census prints that no `derived()` list registers.
 const OUTSIDE: &str = "gates/catalogue-outside.tsv";
-const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--raise-pin REASON] [--root DIR] [--rows PATH] [--dump-rows PATH] [--census PATH] [--dump-census PATH]";
+const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--raise-pin REASON[,REASON]] [--root DIR] [--rows PATH] [--dump-rows PATH] [--census PATH] [--dump-census PATH]";
 
 /// A pinned number that a run of `--write` would push up.
 #[derive(Debug, PartialEq, Eq)]
@@ -69,10 +69,34 @@ fn pin_rises(have: &str, unregistered: usize, prover_backed: usize) -> Vec<PinRi
     out
 }
 
+/// The rises a run was not told about. A rise is a decision, and naming the pin
+/// in `--raise-pin` is how the decision is made; every rise outside that list is
+/// refused.
+fn refused_rises<'a>(rises: &'a [PinRise], named: &[&str]) -> Vec<&'a PinRise> {
+    rises.iter().filter(|r| !named.contains(&r.name)).collect()
+}
+
+/// `--raise-pin` names the pins whose rise this run may make: one name, or both
+/// separated by a comma. Both is not a convenience - a tree can carry two rises
+/// at once, and a gate that could only be told about one of them would refuse the
+/// other on a run that meant to make both, which is a pin that cannot be written
+/// down rather than one that was raised quietly.
+fn named_pins(value: &str) -> Option<Vec<&'static str>> {
+    let mut out = Vec::new();
+    for part in value.split(',') {
+        match part.trim() {
+            "unregistered" => out.push("unregistered"),
+            "prover-backed" => out.push("prover-backed"),
+            _ => return None,
+        }
+    }
+    if out.is_empty() { None } else { Some(out) }
+}
+
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut check = false;
-    let mut raise_pin: Option<&str> = None;
+    let mut raise_pin: Vec<&'static str> = Vec::new();
     let mut rows_from: Option<PathBuf> = None;
     let mut census_from: Option<PathBuf> = None;
     let mut root = match crate::repo_root() {
@@ -89,11 +113,10 @@ pub fn run(args: &[String]) -> i32 {
             "--check" => check = true,
             "--raise-pin" => {
                 i += 1;
-                match args.get(i).map(|v| v.trim()) {
-                    Some("unregistered") => raise_pin = Some("unregistered"),
-                    Some("prover-backed") => raise_pin = Some("prover-backed"),
-                    _ => {
-                        eprintln!("catalogue: --raise-pin names the pin whose rise is the decision: `--raise-pin unregistered` or `--raise-pin prover-backed`. The reason goes in the commit that carries it");
+                match args.get(i).and_then(|v| named_pins(v)) {
+                    Some(names) => raise_pin.extend(names),
+                    None => {
+                        eprintln!("catalogue: --raise-pin names the pin whose rise is the decision: `--raise-pin unregistered`, `--raise-pin prover-backed`, or both at once - `--raise-pin unregistered,prover-backed`. The reason goes in the commit that carries it");
                         return 2;
                     }
                 }
@@ -204,10 +227,7 @@ pub fn run(args: &[String]) -> i32 {
         if let Ok(have) = std::fs::read_to_string(&path) {
             let rises = pin_rises(&have, built.unregistered, built.prover_backed);
             if !rises.is_empty() {
-                let refused: Vec<&PinRise> = rises
-                    .iter()
-                    .filter(|r| Some(r.name) != raise_pin)
-                    .collect();
+                let refused = refused_rises(&rises, &raise_pin);
                 if !refused.is_empty() {
                     for r in &refused {
                         eprintln!(
@@ -1376,6 +1396,31 @@ mod pin_tests {
             pin_rises(HAVE, 101, 3),
             vec![PinRise { name: "prover-backed", from: 1, to: 3 }]
         );
+    }
+
+    #[test]
+    fn one_name_does_not_cover_the_other_rise() {
+        let rises = pin_rises(HAVE, 102, 3);
+        let refused = refused_rises(&rises, &["prover-backed"]);
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0].name, "unregistered");
+    }
+
+    #[test]
+    fn both_names_cover_both_rises() {
+        let rises = pin_rises(HAVE, 102, 3);
+        assert!(refused_rises(&rises, &["unregistered", "prover-backed"]).is_empty());
+    }
+
+    #[test]
+    fn the_two_pins_are_read_from_one_value() {
+        assert_eq!(
+            named_pins("unregistered,prover-backed"),
+            Some(vec!["unregistered", "prover-backed"])
+        );
+        assert_eq!(named_pins(" prover-backed "), Some(vec!["prover-backed"]));
+        assert_eq!(named_pins("unregistered,everything"), None);
+        assert_eq!(named_pins(""), None);
     }
 }
 
