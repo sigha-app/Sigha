@@ -58,5 +58,6 @@ pub mod source;
 pub mod environment;
 pub mod fraction;
 pub mod grassmann;
+pub mod t2;
 
 pub use kernel::{Error, Expr, Prop, Thm};
