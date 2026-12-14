@@ -169,6 +169,52 @@ pub fn difference_square_le(t: &Thm, bound: &Thm) -> Result<Thm, Error> {
     square_monotone(&d_le_n)
 }
 
+/// `q + d = p`, `p <= n + q`, `r + e = s`, `s <= n + r`  |-  `d*e <= n*n`.
+///
+/// The cross term: two differences, each bounded by `n`, and their product under
+/// `n*n`. This is the `-u*v` of the quadratic form in the case where the two
+/// differences run the same way, and it is `mul_le_mul` at the two bounds the
+/// cancellation gives.
+pub fn cross_le(
+    left: &Thm,
+    left_bound: &Thm,
+    right: &Thm,
+    right_bound: &Thm,
+) -> Result<Thm, Error> {
+    let d_le_n = cancel_difference(left, left_bound)?;
+    let e_le_n = cancel_difference(right, right_bound)?;
+    mul_le_mul(&d_le_n, &e_le_n)
+}
+
+/// `q + d = p` and `p <= n + q`  |-  `d <= n`.
+pub fn cancel_difference(shifted: &Thm, bound: &Thm) -> Result<Thm, Error> {
+    let (d, q) = match shifted.concl() {
+        Prop::Eq(l, _) => match l {
+            Expr::Add(q, d) => ((**d).clone(), (**q).clone()),
+            _ => return Err(Error::Shape("cancel_difference needs q + d = p")),
+        },
+        _ => return Err(Error::Shape("cancel_difference needs q + d = p")),
+    };
+    let n = match bound.concl() {
+        Prop::Le(_, r, _) => match r {
+            Expr::Add(n, _) => (**n).clone(),
+            _ => return Err(Error::Shape("cancel_difference needs p <= n + q")),
+        },
+        _ => return Err(Error::Shape("cancel_difference needs p <= n + q")),
+    };
+    let j = match bound.concl() {
+        Prop::Le(_, _, j) => j.clone(),
+        _ => return Err(Error::Shape("cancel_difference needs an inequality")),
+    };
+    let at_sum = peano::chain(&[
+        peano::add_comm_at(&d, &q)?, // d+q = q+d
+        shifted.clone(),             // q+d = p
+    ])?;
+    let moved = order::le_congr_left(&at_sum, bound)?; // d+q <= n+q
+    let cancel = order::le_cancel_right(&d, &n, &q, &j)?;
+    imp_elim(&cancel, &moved)
+}
+
 /// `a <= c` and `b <= d`  |-  `a*b <= c*d`: both factors may grow.
 ///
 /// The tree had one factor at a time (`order::mul_le_left` grows the right one,
