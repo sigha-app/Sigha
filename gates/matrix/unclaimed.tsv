@@ -213,6 +213,7 @@ square_monotone	pending	eisenstein.rs
 square_monotone_at	pending	eisenstein.rs
 square_of_pair	pending	eisenstein.rs
 square_succ_le	pending	eisenstein.rs
+squares_zero	instance	eisenstein.rs
 sub_exists	pending	subtract.rs
 sub_self	pending	subtract.rs
 sub_unique	pending	subtract.rs

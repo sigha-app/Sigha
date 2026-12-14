@@ -105,7 +105,7 @@ derivation_is_a_product_rule	dual.rs	7baedc668939dc86
 derivation_is_additive	dual.rs	8318acc342e0874a
 derived	subtract.rs	abcf8d4c52e0c531
 derived	divmod.rs	cc0e90a844b2439b
-derived	eisenstein.rs	d3c20e906dae928b
+derived	eisenstein.rs	714e5383bfd70a2d
 derived	eisenstein_nt.rs	68fbe3ba1a3173d2
 derived	grassmann.rs	a3a79b9e08c1de36
 derived	order.rs	fb03580d43db85c8
@@ -445,6 +445,7 @@ square_monotone	eisenstein.rs	a48a0b39f3c46e43
 square_monotone_at	eisenstein.rs	f02f0298cbc655f1
 square_of_pair	eisenstein.rs	7a36abc0741d84ef
 square_succ_le	eisenstein.rs	fa5a331caeadde55
+squares_zero	eisenstein.rs	39a20a21addd1074
 statement	elaborate.rs	26dc5dd7399f5c52
 statement_in	elaborate.rs	034c70973bb6dfca
 statement_of	prove.rs	7192af72447e9530

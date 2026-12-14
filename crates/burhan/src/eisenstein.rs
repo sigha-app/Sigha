@@ -1229,6 +1229,23 @@ pub fn norm_value_le_the_larger(sa: &Expr, sb: &Expr, k: &Expr) -> Result<Thm, E
     imp_intro(&hyp, &at)
 }
 
+/// `x*x = 0  |-  x = 0`: the only square that is zero is zero's.
+///
+/// `mul_eq_zero` already says a product of naturals is zero only when a factor
+/// is, and at `a = b = x` both disjuncts are the same proposition, so the two
+/// branches of `or_elim` are one `imp_intro` written twice.
+pub fn squares_zero(x: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let xx = x.clone() * x.clone();
+    let is_zero = Prop::Eq(x.clone(), zero.clone());
+    let hyp = Prop::Eq(xx.clone(), zero.clone());
+    let h = assume(hyp.clone())?;
+    let either = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, x)?, x)?, &h)?;
+    let same = imp_intro(&is_zero.clone(), &assume(is_zero.clone())?)?;
+    let t = or_elim(&either, &same, &same)?;
+    imp_intro(&hyp, &t)
+}
+
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two
@@ -2704,6 +2721,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
             )?,
         ),
         ("norm_value_at_the_distance", norm_value_at_the_distance(&Expr::var("a"), &Expr::var("b"), &Expr::var("k"))?),
+        ("squares_zero", squares_zero(&Expr::var("x"))?),
         ("norm_value_le_the_larger", norm_value_le_the_larger(&Expr::var("sa"), &Expr::var("sb"), &Expr::var("k"))?),
         ("norm_mul_at", norm_mul_at(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
         ("two_at", two_at(&Expr::var("x"))?),
