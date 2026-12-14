@@ -1131,6 +1131,49 @@ pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
     crate::kernel::trans(&pl, &sym(&pr)?)
 }
 
+/// The positive side of the product's norm, opened into monomials, with its proof.
+///
+/// `norm_z` states `n + negative = positive`, so the two sides of a
+/// multiplicativity claim are sums of products and nothing compares them while
+/// they are still written as products. `distributed` opens every bracket: the
+/// squares with the left factor split first, the mixed products with whichever
+/// factor is a sum.
+pub fn norm_positive_opened(
+    s1: &Expr,
+    t1: &Expr,
+    s2: &Expr,
+    t2: &Expr,
+) -> Result<(Expr, Thm), Error> {
+    distributed(&norm_positive_at(s1, t1, s2, t2))
+}
+
+/// The negative side of the product's norm, opened into monomials, with its proof.
+pub fn norm_negative_opened(
+    s1: &Expr,
+    t1: &Expr,
+    s2: &Expr,
+    t2: &Expr,
+) -> Result<(Expr, Thm), Error> {
+    distributed(&norm_negative_at(s1, t1, s2, t2))
+}
+
+/// `pos(s)` as `norm_z` writes it, before anything is opened.
+fn norm_positive_at(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Expr {
+    let (a1, b1, a2, b2) = (s1, t1, s2, t2);
+    (a1.clone() * a1.clone())
+        + (b1.clone() * b1.clone())
+        + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
+        + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()))
+}
+
+/// `neg(s)` as `norm_z` writes it, before anything is opened.
+fn norm_negative_at(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Expr {
+    let (a1, b1, a2, b2) = (s1, t1, s2, t2);
+    (Expr::lit(2) * (a1.clone() * b1.clone()))
+        + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
+        + (Expr::lit(2) * (a2.clone() * b2.clone()))
+}
+
 /// `pos(s)` regrouped as the two positive blocks of the product: `s1² + s2²` and
 /// `t1² + t2²`, next to the cross block `s1t2 + t1s2`.
 ///
@@ -1145,7 +1188,7 @@ pub fn norm_positive_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result
     let (c, d) = (s2.clone() * s2.clone(), t2.clone() * t2.clone());
     let cross = s1.clone() * t2.clone() + t1.clone() * s2.clone();
     let lhs = a.clone() + b.clone() + (c.clone() + d.clone()) + cross.clone();
-    let rhs = a.clone() + c.clone() + (b.clone() + d.clone()) + cross.clone();
+    let _rhs = a.clone() + c.clone() + (b.clone() + d.clone()) + cross.clone();
     let four = peano::chain(&[
         peano::add_assoc_at(&a, &b, &(c.clone() + d.clone()))?, // = a + (b + (c+d))
         add_congr(&refl(&a)?, &sym(&peano::add_assoc_at(&b, &c, &d)?)?)?, // = a + ((b+c) + d)
@@ -1221,7 +1264,6 @@ pub fn product_of_three_sums(
     r: &Expr,
 ) -> Result<Thm, Error> {
     let xy = x.clone() + y.clone();
-    let xyz = xy.clone() + z.clone();
     let pq = p.clone() + q.clone();
     let pqr = pq.clone() + r.clone();
     let one = |a: &Expr| -> Result<Thm, Error> {

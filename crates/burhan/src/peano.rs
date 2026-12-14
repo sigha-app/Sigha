@@ -488,6 +488,15 @@ pub fn add_cancel_at(x: &Expr, y: &Expr, d: &Expr) -> Result<Thm, Error> {
 
 /// `(y + z) * x = y * x + z * x`: the other side of `distrib`.
 ///
+/// This law costs 648 and `distrib_at` costs 201, because this one buys its
+/// direction with three `mul_comm` at 148 apiece. The derivation rule that
+/// follows: **open the left factor first**. A product of two sums needs the right
+/// direction once, to split the left sum, and then only `distrib_at` for the rest.
+/// Done the other way round it needs the right direction once per summand.
+///
+/// Measured on the two places it was applied: the product of two three-term sums
+/// went from 4,305 to 2,517, and the square of a two-term sum from 1,499 to 1,052.
+///
 /// `distrib` states `x * (y + z) = x*y + x*z`, so a sum on the left of a product
 /// had no law at all. Three steps and no induction: commute the product, split
 /// it, commute the two halves back.
