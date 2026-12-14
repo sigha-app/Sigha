@@ -65,7 +65,7 @@ fn zero_remainder_ceiling(
     // The gap is one less than the divisor, and the divisor is `S(7)`: the
     // equation the rule asks for is `S(7) = S(7)`, which is `refl`.
     let ek = refl(&Expr::Succ(Box::new(seven())))?;
-    let ceil = ceil_intro(n, k, q, &seven(), &up, &down, &ek)?;
+    let ceil = crate::recorder::ceil_intro(n, k, q, &seven(), &up, &down, &ek)?;
     let over_d = crate::kernel::ceil_prop(&n, &k, &q, &seven(), &zero(), &Expr::var("d"));
     let t = exists_intro(&over_d, "d", &seven(), &ceil)?;
     let over_u = Prop::Exists(
@@ -158,7 +158,7 @@ fn successor_remainder_ceiling(
     ])?;
     let down = le_intro(&(sq.clone() * k.clone()), &(n.clone() + seven()), &j, &down)?;
     let ek = refl(&Expr::Succ(Box::new(seven())))?;
-    let ceil = ceil_intro(n, k, &sq, &seven(), &up, &down, &ek)?;
+    let ceil = crate::recorder::ceil_intro(n, k, &sq, &seven(), &up, &down, &ek)?;
     let over_d = crate::kernel::ceil_prop(&n, &k, &sq, &seven(), &sw, &Expr::var("d"));
     let t = exists_intro(&over_d, "d", &j, &ceil)?;
     let over_u = Prop::Exists(

@@ -630,7 +630,7 @@ succ_mul	prove.rs	58c1ffdcc851bc3f
 succ_mul_ax	kernel.rs	8780c635ce18d799
 succ_ne_zero	kernel.rs	6f06f9ba640bfac5
 succ_slack_cancel	eisenstein.rs	5b536682ca273526
-successor_remainder_ceiling	tiff.rs	af6124c7f8d6ac95
+successor_remainder_ceiling	tiff.rs	263ac92614de9e40
 sum8_perm	perm.rs	c5bd976ef450e714
 sum_fits	bounds.rs	53cd71dceb680b97
 sum_fits_from	bounds.rs	497afb1fbdf04a7e
@@ -712,7 +712,7 @@ zero_mul	prove.rs	6ff7c73820331ef9
 zero_mul_ax	kernel.rs	61493a2a8226d5b8
 zero_or_succ_all	total.rs	bfbc76dd52dd99a5
 zero_or_succ_at	total.rs	912a0ea5897e4060
-zero_remainder_ceiling	tiff.rs	c41eb0cccd418d09
+zero_remainder_ceiling	tiff.rs	e56fa3f1228b592a
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 zle	zorder.rs	650c4daf3f8c040a
