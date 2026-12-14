@@ -42,6 +42,64 @@ pub fn norm_nat(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
     Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
 }
 
+/// `NormZ(a1, b1, a2, b2, n)`: the norm of the point `(a1 - b1, a2 - b2)`, with the
+/// subtraction carried as a pair of naturals rather than as a negative number.
+///
+/// `x = a1 - b1` and `y = a2 - b2`, and the value is `x*x - x*y + y*y`. Expanded,
+/// the positive terms are `a1*a1 + b1*b1 + a2*a2 + b2*b2 + a1*b2 + b1*a2` and the
+/// negative ones are `2*a1*b1 + a1*a2 + b1*b2 + 2*a2*b2`, so the value is written
+/// the way this tree writes every value it cannot name as a term: one equation
+/// between two sums of naturals, `n + negative = positive`. A pair `(a, b)` is the
+/// signed coordinate `a - b`, which is the shape the integers already have here,
+/// and the two coordinates are a pair of pairs.
+pub fn norm_z(a1: &Expr, b1: &Expr, a2: &Expr, b2: &Expr, n: &Expr) -> Prop {
+    let positive = (a1.clone() * a1.clone())
+        + (b1.clone() * b1.clone())
+        + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
+        + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()));
+    let negative = (Expr::lit(2) * (a1.clone() * b1.clone()))
+        + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
+        + (Expr::lit(2) * (a2.clone() * b2.clone()));
+    Prop::Eq(n.clone() + negative, positive)
+}
+
+/// The norm of a signed point is one value: two naturals that both carry it are
+/// equal.
+///
+/// `n1 + negative = positive` and `n2 + negative = positive` give `n1 + negative =
+/// n2 + negative`, and cancelling the common sum is `peano::add_cancel_at`. This is
+/// what lets `norm_z` be read as a value rather than as a relation with several
+/// answers, which is the same service `norm_nat_unique` does for the unsigned pair.
+pub fn norm_z_unique(
+    a1: &Expr,
+    b1: &Expr,
+    a2: &Expr,
+    b2: &Expr,
+) -> Result<Thm, Error> {
+    let (n1, n2) = (Expr::var("n1"), Expr::var("n2"));
+    let h1 = assume(norm_z(a1, b1, a2, b2, &n1))?;
+    let h2 = assume(norm_z(a1, b1, a2, b2, &n2))?;
+    let positive = match h1.concl() {
+        Prop::Eq(_, p) => p.clone(),
+        _ => return Err(Error::Shape("norm_z_unique needs the norm equation")),
+    };
+    let negative = match h1.concl() {
+        Prop::Eq(l, _) => match l {
+            Expr::Add(_, b) => (**b).clone(),
+            _ => return Err(Error::Shape("norm_z_unique needs n + negative")),
+        },
+        _ => return Err(Error::Shape("norm_z_unique needs the norm equation")),
+    };
+    let chain_eq = peano::chain(&[h1.clone(), sym(&h2)?])?; // n1 + negative = n2 + negative
+    let eq = peano::add_cancel_at(&n1, &n2, &negative)?;
+    let _ = positive;
+    let t = imp_elim(&eq, &chain_eq)?;
+    let t = imp_intro(&norm_z(a1, b1, a2, b2, &n2), &t)?;
+    let t = imp_intro(&norm_z(a1, b1, a2, b2, &n1), &t)?;
+    let t = all_intro("n2", &t)?;
+    all_intro("n1", &t)
+}
+
 /// `k*k + x*y <= x*x`, where `y + k = x`: the form is at most the square of the
 /// larger coordinate.
 ///
