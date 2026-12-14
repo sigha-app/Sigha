@@ -103,6 +103,21 @@ pub fn z_add_assoc(a: &Expr, b: &Expr, c: &Expr, d: &Expr, e: &Expr, f: &Expr) -
     z_intro(&ace, &bdf, &(a.clone() + c_e), &(b.clone() + d_f), &eq)
 }
 
+/// `ZEq(a + 0, b + 0, a, b)`: adding zero to an integer leaves it alone.
+///
+/// The pair `(a, b)` plus the pair `(0, 0)` is `(a + 0, b + 0)`, and the claim is
+/// that it is the same integer as `(a, b)`, which by `z_intro` is
+/// `(a + 0) + b = a + (b + 0)`. Both sides are the same sum with a zero in it, so
+/// `add_zero_at` drops one zero on each side and the two meet at `a + b`.
+pub fn z_add_zero(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let (a0, b0) = (a.clone() + zero.clone(), b.clone() + zero.clone());
+    let left = add_congr(&peano::add_zero_at(a)?, &refl(b)?)?; // (a+0) + b = a + b
+    let right = add_congr(&refl(a)?, &peano::add_zero_at(b)?)?; // a + (b+0) = a + b
+    let eq = peano::chain(&[left, sym(&right)?])?;
+    z_intro(&a0, &b0, a, b, &eq)
+}
+
 /// `ZEq(a+c, b+d, e+c, f+d)  |-  ZEq(a, b, e, f)`: an integer cancels out of a
 /// sum.
 ///
@@ -699,6 +714,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let other = assume(Prop::ZEq(e.clone(), f.clone(), g.clone(), h.clone()))?;
     Ok(vec![
         ("z_refl", z_refl(&a, &b)?),
+        ("z_add_zero", z_add_zero(&a, &b)?),
         ("z_sym", z_sym(&first)?),
         ("z_add_congr", z_add_congr(&first, &other)?),
         ("z_trans", z_trans(&first, &second)?),
