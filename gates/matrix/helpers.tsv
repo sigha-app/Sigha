@@ -402,6 +402,7 @@ mul_succ_left	dual.rs	4df06d2821c96746
 mul_swap	prove.rs	e9ff879e92c0e377
 mul_zero	prove.rs	754ea19964f8bf1f
 mul_zero_at	peano.rs	fde12a812b4fe2e7
+one_mul_at	peano.rs	d94059f459a2ebf4
 names	defs.rs	c5c63fbfa4e7afe0
 names	metric.rs	00b9f5a967431a6a
 nat	pi.rs	fa6c87d6a568d23d
@@ -661,6 +662,7 @@ trace_complete	kernel.rs	caec47647143689a
 trans	kernel.rs	fc9b4f8f319020cd
 transport_key	pua_policy.rs	54aafdbf88b390e9
 transport_pua	pua_policy.rs	fcb53a1841f44fdc
+two_mul_at	peano.rs	d51c1c342ce8ca78
 twice_nine	eisenstein.rs	fae64b6d09666036
 twice_three	eisenstein.rs	5acb858571a3fd03
 two_as_sum	kraft.rs	abfe9696b7ce3ae1
@@ -717,9 +719,29 @@ zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 zle	zorder.rs	650c4daf3f8c040a
 zsub	eisenstein.rs	5acb94de72c5f736
-
 ceil_prop	kernel.rs	d01ae3b14d9f8f9c
 ceil_parts	kernel.rs	88d40c3146659cbd
 derivation_state	kernel.rs	fd51bd81cf19cb40
 rule_uses	kernel.rs	06e93f545d182659
 cached	peano.rs	8c04a71672577d27
+assoc_to_right	eisenstein.rs	375f4bdb1191973f
+swap_head	eisenstein.rs	e2ea7ea6444886db
+swap_at	eisenstein.rs	9e3c4300ee9b315c
+same_terms_flat_inner	eisenstein.rs	5fb00d110d805e86
+flat_mul	eisenstein.rs	0ef878ac9738f4f0
+sort_factors	eisenstein.rs	e73c5d101740584e
+flatten_factors	eisenstein.rs	bf41767d68c333ff
+strip_zeros	eisenstein.rs	cd396982148a4e0a
+expand_all	eisenstein.rs	d9a5ce87a61520d9
+leaf_count	eisenstein.rs	bbc226c56ea516b2
+unfold_two	measure.rs	28bc5098be12f976
+by_expansion	measure.rs	c884ee56cd7f98af
+transform	measure.rs	1a2fb593711d6c6c
+transform_occurrences	measure.rs	c4b30149b6b40bb4
+norm_symmetries	measure.rs	a2a9f0d49173a224
+witness_collapse	measure.rs	0feb6ef88e97200d
+or_elim_cost	measure.rs	30dbc5702d0dafb1
+report	measure.rs	5a96492738954804
+transform_leaf_counts	measure.rs	c281bedcc552dd87
+same_terms_flat	eisenstein.rs	43a89ec6ab10203e
+transform_statement	measure.rs	0e7db70ba704f6d8
