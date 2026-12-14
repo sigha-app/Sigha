@@ -260,3 +260,8 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
+# operations the grid already names and an affine map is none of them
+compose_is_associative	pending	affine.rs
+identity_is_neutral_on_the_left	pending	affine.rs
+identity_is_neutral_on_the_right	pending	affine.rs
+adjugate_identity	pending	affine.rs

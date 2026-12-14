@@ -13,6 +13,8 @@ add_succ	peano.rs	ab62574c5e51f931
 add_succ_at	peano.rs	0cd2b2b5b74fbb94
 add_swap_last	perm.rs	f3e1408e59ac9e35
 add_zero_at	peano.rs	7313fefc0147cacf
+adjugate	affine.rs	a5f50c2b28ee2c32
+adjugate_identity	affine.rs	774851463cb698b4
 align	eisenstein.rs	659eeecfe1dd9cc8
 all	pi.rs	bbe15b98ab45e977
 all4	eisenstein_nt.rs	0c07c0883b2f7875
@@ -24,6 +26,7 @@ and_intro	kernel.rs	bbe08e47fc0c2ff2
 ap	pi.rs	486aa7fb0f6f7f12
 app	pi.rs	16529e805815ecb8
 apply	artifact.rs	5c7fe21065a20368
+apply	affine.rs	755e017073d09c42
 apply_with	artifact.rs	556427f8f2de1d9e
 arity	data.rs	5f9c6da0fb1a6325
 artifact	prove.rs	cbc256ab9883694e
@@ -74,11 +77,14 @@ check_term	data.rs	bf27ac5a17dacac2
 check_text	chain.rs	02464cc9db632d7b
 claim_term	chain.rs	93616a620228c682
 coeffs	eisenstein.rs	3fb36f5008896450
+compose	affine.rs	68df655c12c418d1
+compose_is_associative	affine.rs	023dcf9442b91cc2
 concl	kernel.rs	1247ef5402a106ad
 congruence_lemmas	kraft.rs	56a35f78b01b6067
 constant	dual.rs	3322ad78b35d64d7
 contracts	contracts.rs	459299b2f9357e9b
 convert	kernel.rs	b308578dfc1bcd38
+cross	affine.rs	fb6816f0e4a8e6df
 cross_le	eisenstein.rs	452b15d4cba6dd42
 cross_six	eisenstein.rs	46899c670b01a3b7
 cross_square	eisenstein.rs	9d06a433595cbbfb
@@ -114,6 +120,9 @@ derived	perm.rs	29f0edc1d5ffdcb9
 derived	data.rs	49de90a831eeef99
 derived	parity.rs	c179cdb2ec3c08ff
 derived	dual.rs	7b54d992ee180cb5
+derived	affine.rs	97bc945791016f64
+det	affine.rs	2d668a4ee1454c25
+difference	affine.rs	7ea22f532dcc22bd
 difference_square_le	eisenstein.rs	61bedc0ba20eef5c
 dimension_is_two_to_the_n	grassmann.rs	03f65f06d52c4b13
 distrib_at	peano.rs	9ebcb9723f4551ec
@@ -185,6 +194,9 @@ gif_side_field	machine.rs	551500ec9fea003d
 goal_size	kernel.rs	92ab3b57d8d059de
 hyps	kernel.rs	b8a44290f4794057
 id	pi.rs	889d076172aae150
+identity	affine.rs	0f5dcbd62dd30f63
+identity_is_neutral_on_the_left	affine.rs	a0b76b2427ce2d59
+identity_is_neutral_on_the_right	affine.rs	fa31178af01d32a2
 imp_elim	kernel.rs	1da2c85bca4b0cf9
 imp_intro	kernel.rs	57054de29ac635c1
 induction	kernel.rs	996251ee9cbfdd98
@@ -194,6 +206,10 @@ infer	pi.rs	77de9f0e3231df10
 insert	defs.rs	50030f1430059278
 insert	environment.rs	abda239dbcd782a4
 insert_prop	defs.rs	057e3caf9311ae79
+int_add	affine.rs	c0d833a1cb2e9468
+int_lit	affine.rs	6604a8b51c02e6fb
+int_mul	affine.rs	e73766ea5310f9f0
+int_neg	affine.rs	1d8fe665f7163b15
 intro4	eisenstein_nt.rs	ad250b716b815c6d
 irreducible	eisenstein_nt.rs	6056bcb1d84d2c17
 irreducible_is_not_unit	eisenstein_nt.rs	f25d5713f79d978c
@@ -331,6 +347,7 @@ pi_statement_in	prove.rs	41f6d4724c157182
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 plus	fraction.rs	7972e986a80bbc66
 plus	pi.rs	ac44a41aeca180b3
+point_variables	affine.rs	500069a4cfc31cea
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
 pow_add_all	pow.rs	e4f7fd2948aadcc9
 pow_add_at	pow.rs	6707cfc77581cfde
@@ -396,7 +413,7 @@ regroup4	eisenstein.rs	54025f941d3dcfd1
 remainder_le_one	divmod.rs	f7e4693eff249fbe
 render_rgb_bytes	machine.rs	1f660e24b5475843
 report	bridge.rs	8381b59e1be19637
-report	peano.rs	d7455b26b6e61d9e
+report	peano.rs	77cd82557d65a941
 rewrite_in	eisenstein.rs	60b6cc3a44b2b2bf
 rgba_bytes	machine.rs	08cf6b9a0f9a673a
 right_nest	eisenstein.rs	2ede1db60090dbb3
@@ -481,6 +498,7 @@ unpack	divmod.rs	5db14f2655a56407
 var	kernel.rs	faa85a39bc05f31c
 var	pi.rs	5f248f8d503ba5c9
 variables	grassmann.rs	157f1a5e4728f2f4
+variables	affine.rs	9f1a6377b9a05ba9
 vector	grassmann.rs	b6d356ffb64c20e1
 with_env	pi.rs	a3803fe46a9d66a1
 z_add_congr	z.rs	42ee58eaa10d8e34
@@ -500,6 +518,7 @@ z_mul_zero	z.rs	d231583f458c2dc3
 z_neg	z.rs	732e5e57741c77a4
 z_neg_congr	eisenstein_nt.rs	4b145a8987101909
 zero	grassmann.rs	0b17ea83e152e8b2
+zero	affine.rs	f2ba655ad54a54cf
 zero_add_ax	kernel.rs	de6c6c489698f94b
 zero_mul_ax	kernel.rs	61493a2a8226d5b8
 zero_or_succ_all	total.rs	bfbc76dd52dd99a5
