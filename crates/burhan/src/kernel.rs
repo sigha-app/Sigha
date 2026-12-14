@@ -276,6 +276,22 @@ impl Thm {
         self.steps
     }
 
+    /// Whether the derivation behind this theorem can be emitted.
+    ///
+    /// `trace_complete` answers `Ok` for a theorem with no derivation at all,
+    /// because no derivation is not a hole in one. This says which of the three
+    /// states the theorem is in: emittable, a derivation with a hole, or no
+    /// derivation to emit.
+    pub fn derivation_state(&self) -> &'static str {
+        match self.trace.as_deref() {
+            None => "no-derivation",
+            Some(_) => match crate::recorder::trace_complete(self) {
+                Ok(()) => "emittable",
+                Err(_) => "hole",
+            },
+        }
+    }
+
     /// The rule applications behind this theorem, by rule name, counted once
     /// per use. Empty when the derivation was not recorded.
     pub fn rule_uses(&self) -> Vec<(&'static str, usize)> {

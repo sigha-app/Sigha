@@ -43,6 +43,8 @@ pub struct Entry {
     pub steps: usize,
     /// The rule applications behind it, by rule name, counted once per use.
     pub rules: Vec<(String, usize)>,
+    /// Whether the derivation behind it can be emitted.
+    pub derivation: String,
     /// Whether the recorded derivation is complete: every rule application in
     /// it has a record of what it was applied to. A theorem whose derivation
     /// is not complete is measured through part of itself, and this is the
@@ -130,6 +132,7 @@ pub fn build_module(module: &str) -> Result<Vec<Entry>, Error> {
             free: free_vars(thm.concl()),
             steps: thm.occurrences(),
             rules: thm.rule_uses().into_iter().map(|(r, n)| (r.to_string(), n)).collect(),
+            derivation: thm.derivation_state().to_string(),
             trace_complete: thm.trace_complete().is_ok(),
             prover_backed: thm.prover_backed(),
         });
