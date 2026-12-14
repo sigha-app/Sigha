@@ -1,9 +1,16 @@
+abs_exists	subtract.rs	2dc17cb718004639
+abs_rel	subtract.rs	cf68105c93f241b5
 apply	artifact.rs	5c7fe21065a20368
 apply_with	artifact.rs	bc36c22a9ad72e72
 assume	artifact.rs	8cf18d389d0b83f5
 check	artifact.rs	885ba7d1e227ca1b
 ctor	artifact.rs	38314442c1773050
+derived	subtract.rs	abcf8d4c52e0c531
 inductive	artifact.rs	823510c29ba39489
+max_exists	subtract.rs	664d1036fee8d7c8
+max_rel	subtract.rs	df5c4025430eb2c5
+min_exists	subtract.rs	cabf35477104b211
+min_rel	subtract.rs	1b547fc77c562c1b
 new	artifact.rs	ca42da1863d2e19c
 parse_prop	artifact.rs	575d0f1df9b2624e
 parse_term	artifact.rs	808108aad43dfe38
@@ -11,6 +18,11 @@ rule_named	artifact.rs	18c7359534202996
 show_prop	artifact.rs	271e6307c88e1295
 show_term	artifact.rs	0114c7c844083abe
 step	artifact.rs	07296f2baa2bd96f
+sub	subtract.rs	5627389ef8e310ed
+sub_exists	subtract.rs	b32c65634b451dfa
+sub_self	subtract.rs	749725170620915d
+sub_unique	subtract.rs	95320af3092388ed
+sub_zero	subtract.rs	597ff3211e40e5a4
 text	artifact.rs	00f193528d6b9de0
 mask_is_the_fields_top	bits.rs	d06eb3daf007e164
 shift_entry_is_a_bit	bits.rs	12d79866aa164302
@@ -301,7 +313,7 @@ mul_succ	peano.rs	1567eded8d705561
 mul_succ_at	peano.rs	f77ad0704d8c7a8d
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 no_self_successor	peano.rs	abed7c20ad23ffc5
-report	peano.rs	f2ff44654972890b
+report	peano.rs	e5a3b2a312065ef6
 show	peano.rs	e7a992ef55c2cb7a
 show_term	peano.rs	d85153873fc3ece0
 zero_sum_all	peano.rs	9cd212c331c9506a
