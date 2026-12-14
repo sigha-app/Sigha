@@ -141,7 +141,7 @@ derived	affine.rs	97bc945791016f64
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	cc0e90a844b2439b
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	7576b18f844dac9b
+derived	eisenstein.rs	babd039979ef2aaa
 derived	eisenstein_nt.rs	1f3158690ce77759
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
@@ -166,6 +166,7 @@ distrib	prove.rs	1d636ec64011e4fe
 distrib_at	peano.rs	9ebcb9723f4551ec
 distrib_right	prove.rs	3acf7455dcbda431
 distributed	eisenstein_nt.rs	b90c3f6fd816b1cd
+distributed	eisenstein.rs	e5726da3d768e12f
 divides	eisenstein_nt.rs	66458ae939299d01
 divides_mul_left	eisenstein_nt.rs	92c2787087fff259
 divides_mul_right	eisenstein_nt.rs	0d2a3f9ec07929e3
@@ -218,6 +219,7 @@ fact_succ	data.rs	b96572c7442f4e08
 fact_zero	data.rs	1adf66d40666d23e
 factorial_env	data.rs	c2265201a537332b
 factors_ordered	eisenstein_nt.rs	0f0ead8b4e640938
+factors_ordered	eisenstein.rs	ee1ec366671b6c44
 false_elim	kernel.rs	4d8c231d254fd86d
 field_value	machine.rs	db390450ca601d76
 find	counterexample.rs	e1ba5614079eaf16
@@ -366,10 +368,12 @@ mul_distrib_right	peano.rs	0710eb3f7a6d83e9
 mul_eq_zero	peano.rs	c9acacc27961c362
 mul_fits	bounds.rs	3c1a8f22f80ef2e7
 mul_fits_from	bounds.rs	942b5351f5504f7e
+mul_imag_is_the_integer_sum	eisenstein.rs	f0753615fcdcee86
 mul_le_mul	eisenstein.rs	72276820e755c42d
 mul_le_right	machine.rs	66003fc68747a9ab
 mul_one_at	eisenstein_nt.rs	b71e06b98e86b3ca
 mul_real_is_associative	eisenstein.rs	7d8de32bdad17632
+mul_real_is_the_integer_difference	eisenstein.rs	9a29c360dce19549
 mul_succ	peano.rs	1567eded8d705561
 mul_succ	prove.rs	62322152a63a7051
 mul_succ_at	peano.rs	f77ad0704d8c7a8d
@@ -396,6 +400,7 @@ norm_mul_imag	eisenstein.rs	1abae104eb23f8fe
 norm_mul_real	eisenstein.rs	bb46e64af4d1634a
 norm_nat	eisenstein.rs	368c4f4d4f12b569
 norm_nat_distance	eisenstein.rs	3945b809988e9917
+norm_nat_shape	eisenstein.rs	aae97b3830cc603f
 norm_nat_swap	eisenstein.rs	865832bbc902c0b5
 norm_nat_total	eisenstein.rs	bac271a8f8829071
 norm_nat_unique	eisenstein.rs	f79d1c74e4577d95
@@ -530,6 +535,7 @@ rule_table	chain.rs	6d190a8cc7841cf1
 same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
 same_terms	eisenstein_nt.rs	2b50e3dd8b000547
+same_terms	eisenstein.rs	dc612a3e647f93af
 scaled_left	z.rs	308591454ca9a7f0
 scaled_right	z.rs	5c4b9f0b3f464f67
 shift_entry_is_a_bit	bits.rs	12d79866aa164302
@@ -597,6 +603,7 @@ sum8_perm	perm.rs	c5bd976ef450e714
 sum_fits	bounds.rs	53cd71dceb680b97
 sum_fits_from	bounds.rs	497afb1fbdf04a7e
 sum_square_at	eisenstein.rs	67ac266c422b93e4
+sums_equal	eisenstein.rs	2aad05258cedbf4b
 swap	prove.rs	7ef7fab0ef004e08
 swap_last	fraction.rs	a85fd82d00c6d527
 sym	kernel.rs	48354207cc85876a
