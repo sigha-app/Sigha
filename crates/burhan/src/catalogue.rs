@@ -69,7 +69,7 @@ pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
 /// Ordered by module, and within a module by the order of its `derived()` list,
 /// so the index has one order that is the tree's rather than a second one
 /// somebody chose here.
-pub const MODULES: [(&str, List); 18] = [
+pub const MODULES: [(&str, List); 19] = [
     ("affine", crate::affine::derived),
     ("data", crate::data::derived),
     ("divmod", crate::divmod::derived),
@@ -86,6 +86,7 @@ pub const MODULES: [(&str, List); 18] = [
     ("subtract", crate::subtract::derived),
     ("total", crate::total::derived),
     ("trig", crate::trig::derived),
+    ("tropical", crate::tropical::derived),
     ("z", crate::z::derived),
     ("zorder", crate::zorder::derived),
 ];
@@ -209,7 +210,7 @@ mod tests {
     /// half that can be answered from inside.
     #[test]
     fn the_table_names_every_module_and_each_one_builds() {
-        assert_eq!(MODULES.len(), 18, "the module table changed size");
+        assert_eq!(MODULES.len(), 19, "the module table changed size");
         for (module, list) in MODULES {
             let v = list().expect("a module's list builds");
             assert!(!v.is_empty(), "{module} registers nothing");

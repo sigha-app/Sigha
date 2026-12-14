@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 44 `mod`, 913 `use`, 988 path expressions written in the code. Glob imports in this tree: **127**, in **86** of the 605 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 45 `mod`, 916 `use`, 991 path expressions written in the code. Glob imports in this tree: **128**, in **87** of the 607 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-72 modules.
+74 modules.
 
 ```mermaid
 graph LR
@@ -303,6 +303,8 @@ graph LR
   crate__total(["total"])
   crate__trig(["trig"])
   crate__trig__tests(["trig::tests"])
+  crate__tropical(["tropical"])
+  crate__tropical__tests(["tropical::tests"])
   crate__z(["z"])
   crate__z__tests(["z::tests"])
   crate__zorder(["zorder"])
@@ -1088,7 +1090,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1605 |
+| EXTRACTED | 1612 |
 | INFERRED | 340 |
 | AMBIGUOUS | 0 |
 

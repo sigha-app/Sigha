@@ -901,6 +901,16 @@ pub fn report() -> Result<String, Error> {
     for (name, t) in &subtract {
         out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
     }
+    // The first layer of the tropical algebra: `min` as a relation, and the
+    // three laws a semiring operation needs before anything can be built on it.
+    let tropical = crate::tropical::derived()?;
+    out.push_str(&format!("derived about the smaller of two numbers ({}):\n", tropical.len()));
+    for (name, t) in &tropical {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let perms = crate::perm::derived()?;
     out.push_str(&format!(
         "derived about the permutations of a sum ({}):\n",

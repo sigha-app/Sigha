@@ -11,6 +11,8 @@ add_assoc_at	peano.rs	31e5553b5f2950b8
 add_cancel_at	peano.rs	825cc65bcbd566e0
 add_comm	prove.rs	6163ef75787cbc3d
 add_comm_at	peano.rs	cf6465519077e3b0
+add_distributes_over_min	tropical.rs	8d78972357ed3c22
+add_le_left	tropical.rs	c43c54d1a52ae902
 add_succ	peano.rs	ab62574c5e51f931
 add_succ	prove.rs	0bdfe804c3eb2419
 add_succ_at	peano.rs	0cd2b2b5b74fbb94
@@ -147,6 +149,7 @@ derived	pow.rs	072b70036615b863
 derived	subtract.rs	abcf8d4c52e0c531
 derived	total.rs	0319e46702362606
 derived	trig.rs	ea9876ddbca1721b
+derived	tropical.rs	0d9bc7500da768ab
 derived	z.rs	7730dfb704482abd
 derived	zorder.rs	e60428224bb3f58c
 det	affine.rs	2d668a4ee1454c25
@@ -302,6 +305,7 @@ lam	pi.rs	13c9c1c34af7ec71
 le	fraction.rs	c656ca5a0748ff4c
 le_add	order.rs	3157c0cced0083e9
 le_add_right	divmod.rs	a91e88e4d3518121
+le_antisym	tropical.rs	b4883f95b4766fb0
 le_antisym_at	order.rs	ab028e02f572f38f
 le_antisym_of	order.rs	6ef67aed40082ba5
 le_by_quotient	fraction.rs	2e309fd8e905288e
@@ -311,9 +315,12 @@ le_exists	fraction.rs	f43a0aa52bc69bc2
 le_intro	kernel.rs	4e62dc4df2e0b91c
 le_mul_cancel_right	order.rs	6777f18ce41f08a5
 le_of_eq	order.rs	643dcb72d2c7ab43
+le_of_eq_left	tropical.rs	7577425f08991ad9
+le_of_eq_right	tropical.rs	845f19b985aa8323
 le_of_not_succ_le	total.rs	9241d1f0d7dfe6d5
 le_prop	fraction.rs	2b041046bed993a8
 le_refl	pua_policy.rs	88ccee57bfd81776
+le_trans	tropical.rs	30341afc46d247a5
 len	environment.rs	340b50651b2a2a96
 level	pi.rs	7c6b931f47d36472
 library	prove.rs	9cf6ccf5b0db14dd
@@ -333,8 +340,12 @@ meet_in_the_middle	prove.rs	7c88b8135d169739
 mentions	kernel.rs	82d822baa1b97757
 mentions_self	data.rs	b666ef0645e6d697
 merge	eisenstein.rs	9bf0af03b37f6cb0
+min_assoc	tropical.rs	5ae5a234d1afbe4d
 min_exists	subtract.rs	cabf35477104b211
+min_is_the_least	tropical.rs	6286da2ba53ec927
+min_left	tropical.rs	62d6f2c2c731361e
 min_rel	subtract.rs	1b547fc77c562c1b
+min_right	tropical.rs	95efef1ad5707842
 mk	pi.rs	bbc883ee60169842
 mono_mul	prove.rs	8684744c7f1f7d03
 move_le_right	pua_policy.rs	0eaf0d6d11f666a8
@@ -499,7 +510,7 @@ regroup_split	kraft.rs	eccf2485362c2381
 remainder_le_one	divmod.rs	f7e4693eff249fbe
 render_rgb_bytes	machine.rs	1f660e24b5475843
 report	bridge.rs	8381b59e1be19637
-report	peano.rs	77cd82557d65a941
+report	peano.rs	fe00d508a7237b36
 rewrite	eisenstein_nt.rs	cf64e6e9b601681e
 rewrite_in	eisenstein.rs	60b6cc3a44b2b2bf
 rgba_bytes	machine.rs	08cf6b9a0f9a673a
