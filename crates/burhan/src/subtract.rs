@@ -214,6 +214,63 @@ pub fn max_exists() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// `Abs(a, b, c)`: `c` is the distance between the two, which is `a - b` one way or
+/// `b - a` the other.
+pub fn abs_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
+    Prop::Or(
+        Box::new(sub(a, b, c)),
+        Box::new(sub(b, a, c)),
+    )
+}
+
+/// `forall a b. exists c. Abs(a, b, c)`: two naturals have a distance.
+///
+/// `total::le_total` gives one of the two inequalities, and its witness `k` is the
+/// distance: if `a + k = b` then `b = a + k`, which is the second disjunct, and if
+/// `b + k = a` then `a = b + k`, which is the first.
+pub fn abs_exists() -> Result<Thm, Error> {
+    use crate::kernel::{or_elim, or_intro_left, or_intro_right};
+    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let c = Expr::var("c");
+    let k = Expr::var("k");
+    let le = |x: &Expr, y: &Expr| {
+        Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
+        )
+    };
+    let body = abs_rel(&a, &b, &c);
+    let left = le(&a, &b);
+    let right = le(&b, &a);
+    let total = crate::kernel::all_elim(&crate::kernel::all_elim(&crate::total::le_total()?, &a)?, &b)?;
+
+    // inside a branch: the witness is the `k` the inequality carries
+    let branch = |hyp: &Prop, first: bool| -> Result<Thm, Error> {
+        let h = assume(hyp.clone())?;
+        let fresh = Expr::var("__d");
+        let inner = match hyp {
+            Prop::Exists(_, body) => (**body).clone(),
+            _ => return Err(Error::Shape("abs_exists: the case is not an existential")),
+        };
+        let at_fresh = crate::kernel::subst(&inner, "k", &fresh)?;
+        let assumed = assume(at_fresh.clone())?; // `x + __d = y`
+        let eq = sym(&assumed)?; // `y = x + __d`
+        let disjunct = if first {
+            or_intro_left(&eq, &sub(&b, &a, &fresh))?
+        } else {
+            or_intro_right(&sub(&a, &b, &fresh), &eq)?
+        };
+        let ex = exists_intro(&body, "c", &fresh, &disjunct)?;
+        let out = crate::kernel::exists_elim(&h, "__d", &ex)?;
+        imp_intro(hyp, &out)
+    };
+    let left_branch = branch(&left, false)?; // a + k = b  ->  b = a + k  (second disjunct)
+    let right_branch = branch(&right, true)?; // b + k = a  ->  a = b + k  (first disjunct)
+    let t = or_elim(&total, &left_branch, &right_branch)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
 /// The two theorems, for the catalogue.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
@@ -223,5 +280,6 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("sub_self", sub_self()?),
         ("min_exists", min_exists()?),
         ("max_exists", max_exists()?),
+        ("abs_exists", abs_exists()?),
     ])
 }
