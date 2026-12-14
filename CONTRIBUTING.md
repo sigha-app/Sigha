@@ -741,6 +741,15 @@ indexes a table it was built from is the fixture, not a bug.
   registration, because an allow in code that ships is the lint switched off where
   it was doing work.
 
+**A count of allows moves with the size of the tree, not with the quality of it.**
+`a19ab833` deleted `ring.rs` and the fifty-five theorems that leaned on it, and the
+`too_many_arguments` allow on `z_le_trans` went with the function it sat on; the
+three proofs that came back in #462 brought that allow back with them, unchanged and
+on the same function. A fall that arrives because code left is not a lint somebody
+fixed, and a rise that arrives because the code came back is not a lint somebody
+introduced. Read this count beside the diff that moved it, or not at all: a number
+read alone says the opposite of what happened.
+
 ## Landing
 
 One lane pushes, and it pushes through the queue:
