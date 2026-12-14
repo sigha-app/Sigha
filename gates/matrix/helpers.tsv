@@ -490,3 +490,4 @@ disc_is_preserved_by_the_shear	gauss.rs	af7bda3b9b3316aa
 disc_is_preserved_by_the_rotation	gauss.rs	f8f6d26dfb08c8ee
 derived	gauss.rs	83309a339e3aabf3
 trace_complete	kernel.rs	caec47647143689a
+unit_norms_are_one	eisenstein.rs	703b869ec12f4c2b
