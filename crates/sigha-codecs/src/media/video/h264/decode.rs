@@ -167,12 +167,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                 reconstruct::reconstruct_intra(
                     &parsed,
                     &m.residuals,
-                    f,
-                    mb_x,
-                    mb_y,
-                    next_qp,
-                    &sps,
-                    &pps,
+                    reconstruct::IntraJob { frame: f, mb_x, mb_y, qp: next_qp, sps: &sps, pps: &pps },
                     &mut modes,
                     slice_start,
                 )
@@ -210,12 +205,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
             let recon = reconstruct::reconstruct_intra(
                 &parsed,
                 &residuals,
-                f,
-                mb_x,
-                mb_y,
-                next_qp,
-                &sps,
-                &pps,
+                reconstruct::IntraJob { frame: f, mb_x, mb_y, qp: next_qp, sps: &sps, pps: &pps },
                 &mut modes,
                 slice_start,
             );

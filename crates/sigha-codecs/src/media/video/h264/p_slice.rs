@@ -438,12 +438,7 @@ fn decode_picture(
                         reconstruct::reconstruct_intra(
                             &parsed_mb,
                             &mb.residuals,
-                            &mut frame,
-                            mb_x,
-                            mb_y,
-                            qp,
-                            sps,
-                            pps,
+                            reconstruct::IntraJob { frame: &mut frame, mb_x, mb_y, qp, sps, pps },
                             &mut modes,
                             slice_start,
                         )
@@ -603,12 +598,7 @@ fn decode_picture(
                 reconstruct::reconstruct_intra(
                     &parsed,
                     &residuals,
-                    &mut frame,
-                    mb_x,
-                    mb_y,
-                    qp,
-                    sps,
-                    pps,
+                    reconstruct::IntraJob { frame: &mut frame, mb_x, mb_y, qp, sps, pps },
                     &mut modes,
                     slice_start,
                 )
