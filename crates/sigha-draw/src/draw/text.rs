@@ -90,22 +90,26 @@ pub fn place<F: GlyphOutlines + ?Sized>(
 /// outer contour of an O runs one way and its hole runs the other, so the hole is
 /// covered by winding 0 and stays open. Even-odd would also open the hole here,
 /// and would close it again wherever two contours of one glyph overlap.
-// i and (i + 1) % c.len() stay inside c, whose length the loop bound keeps non-zero.
-#[allow(clippy::indexing_slicing)]
 fn spans(contours: &[Vec<Point2>], y: f64) -> Vec<(f64, f64)> {
     let mut crossings: Vec<(f64, i32)> = Vec::new();
     for c in contours {
         if c.len() < 2 {
             continue;
         }
-        for i in 0..c.len() {
-            let a = c[i];
-            let b = c[(i + 1) % c.len()];
-            if (a[1] <= y) == (b[1] <= y) {
-                continue;
+        // Every edge of the contour, walked from the last point back to the
+        // first and then on through the list: the closing edge is the one the
+        // modulo used to make, and the crossings are sorted below, so the order
+        // the edges arrive in is not read.
+        let Some(&last) = c.last() else {
+            continue;
+        };
+        let mut a = last;
+        for &b in c.iter() {
+            if (a[1] <= y) != (b[1] <= y) {
+                let t = (y - a[1]) / (b[1] - a[1]);
+                crossings.push((a[0] + t * (b[0] - a[0]), if b[1] > a[1] { 1 } else { -1 }));
             }
-            let t = (y - a[1]) / (b[1] - a[1]);
-            crossings.push((a[0] + t * (b[0] - a[0]), if b[1] > a[1] { 1 } else { -1 }));
+            a = b;
         }
     }
     crossings.sort_by(|p, q| p.0.partial_cmp(&q.0).unwrap_or(std::cmp::Ordering::Equal));

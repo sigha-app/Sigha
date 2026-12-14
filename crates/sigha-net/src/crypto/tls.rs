@@ -468,9 +468,14 @@ impl Messages {
     fn next(&mut self, src: &mut dyn Source, keys: Option<&TrafficKeys>, seq: &mut u64) -> Result<Vec<u8>, Error> {
         loop {
             if self.pending.len() >= 4 {
-                // The `pending.len() >= 4` guard above is what makes these three in range.
-                #[allow(clippy::indexing_slicing)]
-                let len = u32::from_be_bytes([0, self.pending[1], self.pending[2], self.pending[3]]) as usize;
+                // The `pending.len() >= 4` guard above is what makes this a
+                // four-byte pattern; the `else` is the record that is still
+                // shorter than its own length field, and it says so instead of
+                // reading past the end.
+                let Some([_, b1, b2, b3]) = self.pending.get(..4) else {
+                    return Err(handshake_refusal("a handshake record shorter than its length field".into()));
+                };
+                let len = u32::from_be_bytes([0, *b1, *b2, *b3]) as usize;
                 if len > MAX_HANDSHAKE {
                     return Err(handshake_refusal(format!("a handshake message of {} bytes is longer than this client buffers", len)));
                 }

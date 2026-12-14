@@ -63,10 +63,9 @@ struct P<'a> {
     i: usize,
 }
 
-#[allow(clippy::indexing_slicing)]
 impl<'a> P<'a> {
     fn ws(&mut self) {
-        while self.i < self.b.len() && matches!(self.b[self.i], b' ' | b'\t' | b'\n' | b'\r') {
+        while matches!(self.b.get(self.i), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             self.i += 1;
         }
     }
@@ -74,7 +73,7 @@ impl<'a> P<'a> {
         Err(format!("{} at byte {}", m, self.i))
     }
     fn lit(&mut self, w: &str, v: Value) -> Result<Value, String> {
-        if self.b[self.i..].starts_with(w.as_bytes()) {
+        if self.b.get(self.i..).is_some_and(|rest| rest.starts_with(w.as_bytes())) {
             self.i += w.len();
             Ok(v)
         } else {
@@ -147,11 +146,12 @@ impl<'a> P<'a> {
             }
             Some(_) => {
                 let st = self.i;
-                while self.i < self.b.len() && matches!(self.b[self.i], b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9') {
+                while matches!(self.b.get(self.i), Some(b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')) {
                     self.i += 1;
                 }
                 
-                let t = std::str::from_utf8(&self.b[st..self.i]).map_err(|_| format!("invalid number at byte {}", st))?;
+                let digits = self.b.get(st..self.i).ok_or_else(|| format!("invalid number at byte {}", st))?;
+                let t = std::str::from_utf8(digits).map_err(|_| format!("invalid number at byte {}", st))?;
                 match t.parse::<f64>() {
                     Ok(n) if n.is_finite() => Ok(Value::Num(n)),
                     _ => {
@@ -163,10 +163,10 @@ impl<'a> P<'a> {
         }
     }
     fn hex4(&mut self) -> Result<u32, String> {
-        if self.i + 4 > self.b.len() {
+        let Some(four) = self.b.get(self.i..self.i + 4) else {
             return self.err("short \\u escape");
-        }
-        let t = std::str::from_utf8(&self.b[self.i..self.i + 4]).map_err(|_| "bad \\u escape".to_string())?;
+        };
+        let t = std::str::from_utf8(four).map_err(|_| "bad \\u escape".to_string())?;
         let n = u32::from_str_radix(t, 16).map_err(|_| format!("bad \\u escape at byte {}", self.i))?;
         self.i += 4;
         Ok(n)
@@ -194,7 +194,7 @@ impl<'a> P<'a> {
                         b'u' => {
                             let mut n = self.hex4()?;
                             if (0xD800..0xDC00).contains(&n) {
-                                if self.b[self.i..].starts_with(b"\\u") {
+                                if self.b.get(self.i..).is_some_and(|rest| rest.starts_with(b"\\u")) {
                                     self.i += 2;
                                     let lo = self.hex4()?;
                                     if !(0xDC00..0xE000).contains(&lo) {
