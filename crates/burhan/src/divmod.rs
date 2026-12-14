@@ -174,6 +174,75 @@ where
     all_intro("a", &t)
 }
 
+/// `close_division` with the names of the six variables it opens chosen by the
+/// caller.
+///
+/// Two divisions opened in the same proof must not share these names: a caller
+/// that nests two of them would get one variable standing for both remainders.
+#[allow(dead_code)] // step 2 of the assembly, called by the corners next
+pub(crate) fn close_division_named<F>(
+    total: &Thm,
+    a: &Expr,
+    k: &Expr,
+    bound: (&str, &str, &str),
+    inner: (&str, &str, &str),
+    extra: F,
+) -> Result<Thm, Error>
+where
+    F: Fn(&Thm) -> Result<Thm, Error>,
+{
+    let (qb, rb, wb) = bound;
+    let (qi, ri, wi) = inner;
+    let (q, r, w) = (Expr::var(qb), Expr::var(rb), Expr::var(wb));
+    let (q0, r0, w0) = (Expr::var(qi), Expr::var(ri), Expr::var(wi));
+    let dm = |q: &Expr, r: &Expr, w: &Expr| {
+        crate::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())
+    };
+
+    let core = {
+        let h = assume(dm(&q0, &r0, &w0))?;
+        let e = extra(&h)?;
+        let pair = and_intro(&h, &e)?;
+        let body = Prop::And(Box::new(dm(&q0, &r0, &w0)), Box::new(e.concl().clone()));
+            let over_q = exists_intro(&subst(&body, qi, &q)?, qb, &q0, &pair)?;
+        let over_r = exists_intro(&subst(over_q.concl(), ri, &r)?, rb, &r0, &over_q)?;
+        exists_intro(&subst(over_r.concl(), wi, &w)?, wb, &w0, &over_r)?
+    };
+
+    // The existentials still to be opened keep the statement's own binder names:
+    // only the one being eliminated takes the caller's fresh name, because that is
+    // the body the branch has to assume.
+    let (qs_name, rs_name) = ("q", "r");
+    let q_stmt = Expr::var(qs_name);
+    let r_stmt = Expr::var(rs_name);
+    let after_q = {
+        let h = assume(Prop::Exists(
+            qs_name.to_string(),
+            Box::new(dm(&q_stmt, &r0, &w0)),
+        ))?;
+        exists_elim(&h, qi, &core)?
+    };
+    let after_r = {
+        let h = assume(Prop::Exists(
+            rs_name.to_string(),
+            Box::new(Prop::Exists(
+                qs_name.to_string(),
+                Box::new(dm(&q_stmt, &r_stmt, &w0)),
+            )),
+        ))?;
+        exists_elim(&h, ri, &after_q)?
+    };
+    let t = exists_elim(total, wi, &after_r)?;
+    // The statement is `forall a`, and the dividend the caller handed over is that
+    // `a`: abstracting the name it actually has keeps the theorem closed. A caller
+    // that passes a compound term gets the theorem with that term in place of the
+    // variable, which is what it asked for.
+    match a {
+        Expr::Var(name) => all_intro(name, &t),
+        _ => Ok(t),
+    }
+}
+
 /// `exists q r w. DivMod(a, 2, q, r, w)`: the total division at the literal two.
 ///
 /// `divmod_total` states its divisor as `S(m)`, so the two is `m = 1` and the
