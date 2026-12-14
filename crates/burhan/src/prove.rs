@@ -15,8 +15,10 @@
 //! axiom the kernel already names, every substitution is the kernel's own
 //! `all_elim`, and every rewrite is lifted from a subterm to the whole term by
 //! `add_congr`, `mul_congr` or `succ_congr`. The search is bounded twice - by
-//! depth and by a budget of expansions - so a goal it cannot reach is answered
-//! `unsolved` instead of searched forever.
+//! depth and by a budget of states kept - so a goal it cannot reach is answered
+//! `unsolved` instead of searched forever, and a budget of four thousand is
+//! four thousand terms rather than four thousand expansions of an unbounded
+//! number of terms.
 //!
 //! What it does not do: no induction, no case analysis, no arithmetic on
 //! numerals beyond what the rewrite rules fire on, and no goals that are not an
@@ -494,7 +496,12 @@ pub(crate) fn key(term: &Expr) -> String {
 pub struct Limits {
     /// The longest chain of rewrites it will try.
     pub depth: usize,
-    /// How many states it will expand in total, across every depth.
+    /// How many new states it may keep in total, across every depth.
+    ///
+    /// Counted per state the frontier stores, not per state it expands: an
+    /// expansion is one term and produces every rewrite at every subterm of it,
+    /// so counting expansions counts the side that does not grow while the
+    /// states - each carrying its own proof - are what the memory is.
     pub budget: usize,
 }
 
@@ -1278,15 +1285,20 @@ fn meet_in_the_middle(
             let mut next: Vec<String> = Vec::new();
             for queued in std::mem::take(&mut near.queue) {
                 let Some((term, proof)) = near.terms.get(&queued).cloned() else { continue };
-                if budget == 0 {
-                    return Ok(None);
-                }
-                budget -= 1;
                 for step in rewrites(&term, assumed) {
                     let step_key = key(&step.next);
                     if near.terms.contains_key(&step_key) {
                         continue;
                     }
+                    // The budget is charged here, per state kept, and not per
+                    // state expanded: one expansion produces every rewrite at
+                    // every subterm, so a count of expansions counts the side
+                    // that does not grow. What the frontier holds - and what
+                    // the memory is - is the states.
+                    if budget == 0 {
+                        return Ok(None);
+                    }
+                    budget -= 1;
                     let joined = recorder::trans(&proof, &step.proof)?;
                     // The two sides meet here: one proof runs from the left term
                     // to this one, the other from the right term to it.
