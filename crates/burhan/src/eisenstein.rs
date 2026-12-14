@@ -2812,3 +2812,267 @@ mod tests {
 
 
 
+
+
+
+/// `(2*x)*y = 2*(x*y)`: a two on the left comes out of a product.
+pub fn pull_two_left(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let xy = x.clone() * y.clone();
+    peano::chain(&[
+        peano::mul_assoc_at(&two, x, y)?, // (2x)y = 2*(xy)
+    ])
+    .map(|t| { let _ = &xy; t })
+}
+
+/// `x*(2*y) = 2*(x*y)`: a two on the right comes out of a product.
+pub fn pull_two_right(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let xy = x.clone() * y.clone();
+    peano::chain(&[
+        peano::mul_comm_at(x, &(two.clone() * y.clone()))?, // x*(2y) = (2y)*x
+        peano::mul_assoc_at(&two, y, x)?,                   // = 2*(y*x)
+        mul_congr(&refl(&two)?, &peano::mul_comm_at(y, x)?)?, // = 2*(x*y)
+    ])
+    .map(|t| { let _ = &xy; t })
+}
+
+
+/// `af*as + 3*v1*v2 = 2*N`, the cross-term half of the tie between the norm and
+/// the `a^2+3b^2` form: `af = 2u1+v2`, `as = 2u2+v1`, and `N` is `norm_z`'s
+/// negative part at the real pair `(u1,u2)` and the imaginary pair `(v1,v2)`.
+fn chain_dbg(steps: &[Thm]) -> Result<Thm, Error> {
+    let mut acc = steps[0].clone();
+    for (i, step) in steps.iter().enumerate().skip(1) {
+        let m = match acc.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("dbg")) };
+        let st = match step.concl() { Prop::Eq(l, _) => l.clone(), _ => return Err(Error::Shape("dbg")) };
+        if m != st {
+            println!("STEP {i} left ends {}", peano::show(&Prop::Eq(m.clone(), m.clone())));
+            println!("STEP {i} right begins {}", peano::show(&Prop::Eq(st.clone(), st.clone())));
+        }
+        acc = crate::kernel::trans(&acc, step)?;
+    }
+    Ok(acc)
+}
+
+pub fn tie_cross(u1: &Expr, u2: &Expr, v1: &Expr, v2: &Expr) -> Result<Thm, Error> {
+    let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+    let af = two.clone() * u1.clone() + v2.clone();
+    let as_ = two.clone() * u2.clone() + v1.clone();
+    let (uu, u1v1, u2v2, vv) = (
+        u1.clone() * u2.clone(),
+        u1.clone() * v1.clone(),
+        u2.clone() * v2.clone(),
+        v1.clone() * v2.clone(),
+    );
+    let n = (two.clone() * uu.clone()) + (u1v1.clone() + u2v2.clone()) + (two.clone() * vv.clone());
+    let left = af.clone() * as_.clone() + three.clone() * vv.clone();
+
+    let e = expand_mul(&af, &as_)?;                 // af*as = ((X1+X2) + (X3+X4))
+    let x1 = (two.clone() * u1.clone()) * (two.clone() * u2.clone());
+    let x2 = v2.clone() * (two.clone() * u2.clone());
+    let x3 = (two.clone() * u1.clone()) * v1.clone();
+    let x4 = v2.clone() * v1.clone();
+
+    let s1 = add_congr(&e, &refl(&(three.clone() * vv.clone()))?)?;
+    let t1 = pull_four(u1, u2)?;                    // X1 = 4*(u1u2)
+    let t2 = pull_two_right(&v2, u2)?;              // X2 = 2*(v2u2)
+    let t3 = pull_two_left(u1, &v1)?;               // X3 = 2*(u1v1)
+    let t4 = refl(&x4)?;
+    let s2 = add_congr(&add_congr(&t1, &t2)?, &add_congr(&t3, &t4)?)?;
+    let four_uu = four.clone() * uu.clone();
+    let two_v2u2 = two.clone() * (v2.clone() * u2.clone());
+    let two_u1v1 = two.clone() * u1v1.clone();
+    let s3 = add_congr(
+        &add_congr(
+            &refl(&four_uu)?,
+            &mul_congr(&refl(&two)?, &peano::mul_comm_at(&v2, u2)?)?,
+        )?,
+        &add_congr(&refl(&two_u1v1)?, &peano::mul_comm_at(&v2, &v1)?)?,
+    )?;                                             // ((4uu + 2u2v2) + (2u1v1 + v1v2))
+    let s4 = add_congr(
+        &add_congr(&four_at(&uu)?, &two_at(&u2v2)?)?,
+        &add_congr(&two_at(&u1v1)?, &refl(&vv)?)?,
+    )?;
+    let core = chain_dbg(&[s2, s3, s4])?;
+    let s5 = add_congr(&core, &three_at(&vv)?)?;
+    let l = chain_dbg(&[s1, s5])?;
+
+    let r1 = two_at(&n)?;                           // 2N = N + N
+    let n_exp = add_congr(
+        &add_congr(&two_at(&uu)?, &refl(&(u1v1.clone() + u2v2.clone()))?)?,
+        &two_at(&vv)?,
+    )?;
+    let r2 = add_congr(&n_exp, &n_exp)?;
+    let r = chain_dbg(&[r1, r2])?;
+
+    let lm = match l.concl() { Prop::Eq(_, x) => x.clone(), _ => return Err(Error::Shape("tie_cross: left")) };
+    let rm = match r.concl() { Prop::Eq(_, x) => x.clone(), _ => return Err(Error::Shape("tie_cross: right")) };
+    let ln = right_nest(&lm)?;
+    let rn = right_nest(&rm)?;
+    let lt = match ln.concl() { Prop::Eq(_, x) => x.clone(), _ => return Err(Error::Shape("tie_cross: nest")) };
+    let rt = match rn.concl() { Prop::Eq(_, x) => x.clone(), _ => return Err(Error::Shape("tie_cross: nest")) };
+    if std::env::var("TIE_DEBUG").is_ok() {
+        println!("L  -> {}", peano::show(&Prop::Eq(lm.clone(), lm.clone())));
+        println!("R  -> {}", peano::show(&Prop::Eq(rm.clone(), rm.clone())));
+        println!("LN -> {}", peano::show(&Prop::Eq(lt.clone(), lt.clone())));
+        println!("RN -> {}", peano::show(&Prop::Eq(rt.clone(), rt.clone())));
+    }
+    let matched = align(&lt, &rt)?;
+    let body = peano::chain(&[l, ln, matched, sym(&rn)?, sym(&r)?])?;
+    let mut body = body;
+    for name in ["v2", "v1", "u2", "u1"].iter() {
+        body = all_intro(name, &body)?;
+    }
+    Ok(body)
+}
+
+/// `(2*x)*(2*y) = 4*(x*y)`: the two numerals come out of a product and meet.
+///
+/// The tie between the norm and the `a^2+3b^2` form squares a sum whose terms
+/// carry a numeral two, and the correction it subtracts carries fours. Nothing
+/// folds a numeral inside a product, so the four is made here: `(2x)(2y)` is
+/// `2*(x*(2y))`, which is `2*(2*(x*y))`, which is `(2*2)*(x*y)`.
+pub fn pull_four(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+    let (two, four) = (Expr::lit(2), Expr::lit(4));
+    let xy = x.clone() * y.clone();
+    let two_y = two.clone() * y.clone();
+    peano::chain(&[
+        peano::mul_assoc_at(&two, x, &two_y)?,                       // (2x)(2y) = 2*(x*(2y))
+        mul_congr(
+            &refl(&two)?,
+            &peano::chain(&[
+                peano::mul_comm_at(x, &two_y)?,                       // x*(2y) = (2y)*x
+                peano::mul_assoc_at(&two, y, x)?,                     // = 2*(y*x)
+                mul_congr(&refl(&two)?, &peano::mul_comm_at(y, x)?)?, // = 2*(x*y)
+            ])?,
+        )?,                                                          // = 2*(2*(x*y))
+        sym(&peano::mul_assoc_at(&two, &two, &xy)?)?,                // = (2*2)*(x*y)
+        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 2, 2)?, &refl(&xy)?)?, // = 4*(x*y)
+    ])
+}
+
+#[cfg(test)]
+mod glue_scratch {
+    use super::*;
+    use crate::prove::{prove, Limits};
+
+    fn try_goal(name: &str, goal: Prop) {
+        match prove(&goal, Limits { depth: 8, budget: 4_000 }) {
+            Ok(Some(p)) => println!("{name}: steps={}", p.theorem.steps()),
+            Ok(None) => println!("{name}: NO PROOF"),
+            Err(e) => println!("{name}: {e:?}"),
+        }
+    }
+
+    #[test]
+    fn pull() {
+        let (x, y) = (Expr::var("x"), Expr::var("y"));
+        match pull_four(&x, &y) {
+            Ok(t) => println!("pull_four: steps={} goal_size={}", t.steps(), t.goal_size()),
+            Err(e) => println!("pull_four: FAILED {e:?}"),
+        }
+    }
+
+    /// The tie with every numeral written as a sum, so the search sees a
+    /// polynomial identity and no numeral folding at all.
+    #[test]
+    fn cross() {
+        let (u1, u2, v1, v2) = (Expr::var("u1"), Expr::var("u2"), Expr::var("v1"), Expr::var("v2"));
+        match tie_cross(&u1, &u2, &v1, &v2) {
+            Ok(t) => println!("tie_cross: steps={} goal_size={}", t.steps(), t.goal_size()),
+            Err(e) => println!("tie_cross: FAILED {e:?}"),
+        }
+    }
+
+    #[test]
+    fn shapes() {
+        let (u1, u2, v1, v2) = (Expr::var("u1"), Expr::var("u2"), Expr::var("v1"), Expr::var("v2"));
+        let (two, three) = (Expr::lit(2), Expr::lit(3));
+        let af = two.clone() * u1.clone() + v2.clone();
+        let as_ = two.clone() * u2.clone() + v1.clone();
+        let e = expand_mul(&af, &as_).expect("expand");
+        if let Prop::Eq(_, r) = e.concl() {
+            println!("expand af*as: {}", peano::show(&Prop::Eq(r.clone(), r.clone())));
+        }
+        let neg = (two.clone() * (u1.clone() * u2.clone())) + ((u1.clone() * v1.clone()) + (u2.clone() * v2.clone())) + (two.clone() * (v1.clone() * v2.clone()));
+        let tn = two_at(&neg).expect("two_at");
+        if let Prop::Eq(_, r) = tn.concl() {
+            println!("two_at neg: {}", peano::show(&Prop::Eq(r.clone(), r.clone())));
+        }
+        let _ = three;
+    }
+
+    #[test]
+    fn plain() {
+        let (u1, u2, v1, v2) = (
+            Expr::var("u1"),
+            Expr::var("u2"),
+            Expr::var("v1"),
+            Expr::var("v2"),
+        );
+        let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+        let twice = |x: &Expr| x.clone() + x.clone();
+        let four = |x: &Expr| twice(&twice(x));
+        let af = twice(&u1) + v2.clone();
+        let as_ = twice(&u2) + v1.clone();
+        let a = af.clone() + as_.clone();
+        let b = v1.clone() + v2.clone();
+        let positive = p(&u1, &u1) + p(&u2, &u2) + (p(&v1, &v1) + p(&v2, &v2)) + (p(&u1, &v2) + p(&u2, &v1));
+        let negative = (twice(&p(&u1, &u2))) + (p(&u1, &v1) + p(&u2, &v2)) + (twice(&p(&v1, &v2)));
+        let correction = four(&(p(&af, &as_) + four(&p(&v1, &v2))));
+        let lhs = four(&positive) + correction;
+        let rhs = p(&a, &a) + four(&p(&b, &b)) + four(&negative);
+        match prove(&Prop::Eq(lhs, rhs), Limits { depth: 8, budget: 4_000 }) {
+            Ok(Some(pf)) => println!("plain tie: steps={}", pf.theorem.steps()),
+            Ok(None) => println!("plain tie: NO PROOF"),
+            Err(e) => println!("plain tie: {e:?}"),
+        }
+    }
+
+    #[test]
+    fn pieces() {
+        let (u1, u2, v1, v2) = (
+            Expr::var("u1"),
+            Expr::var("u2"),
+            Expr::var("v1"),
+            Expr::var("v2"),
+        );
+        let (four, three, two) = (Expr::lit(4), Expr::lit(3), Expr::lit(2));
+        let af = two.clone() * u1.clone() + v2.clone();
+        let as_ = two.clone() * u2.clone() + v1.clone();
+        let a = af.clone() + as_.clone();
+        let b = v1.clone() + v2.clone();
+        let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+        let positive = p(&u1, &u1) + p(&u2, &u2) + (p(&v1, &v1) + p(&v2, &v2)) + (p(&u1, &v2) + p(&u2, &v1));
+        let negative = (two.clone() * p(&u1, &u2)) + (p(&u1, &v1) + p(&u2, &v2)) + (two.clone() * p(&v1, &v2));
+        try_goal(
+            "A",
+            Prop::Eq(
+                four.clone() * positive.clone(),
+                p(&af, &af) + p(&as_, &as_) + (three.clone() * p(&v1, &v1) + three.clone() * p(&v2, &v2)),
+            ),
+        );
+        try_goal(
+            "B",
+            Prop::Eq(
+                p(&af, &as_) + three.clone() * p(&v1, &v2),
+                two.clone() * negative.clone(),
+            ),
+        );
+        try_goal(
+            "a2",
+            Prop::Eq(
+                p(&a, &a),
+                p(&af, &af) + two.clone() * p(&af, &as_) + p(&as_, &as_),
+            ),
+        );
+        try_goal(
+            "b2",
+            Prop::Eq(
+                three.clone() * p(&b, &b),
+                three.clone() * p(&v1, &v1) + Expr::lit(6) * p(&v1, &v2) + three.clone() * p(&v2, &v2),
+            ),
+        );
+    }
+}
