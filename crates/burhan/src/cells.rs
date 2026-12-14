@@ -267,7 +267,7 @@ pub const fn test(path: &'static str) -> Evidence {
 ///     row: "add",
 ///     column: "commutative",
 ///     state: "proved",
-///     evidence: [theorem("add_comm", "peano.rs", 255, "2160a00d099c0415")],
+///     evidence: [theorem("add_comm", "peano.rs", 291, "2160a00d099c0415")],
 ///     risk: "-",
 ///     shape: "-",
 ///     note: "-",
