@@ -49,6 +49,7 @@ exists_intro	rule	kernel.rs
 false_elim	rule	kernel.rs
 form_at_most_square	pending	eisenstein.rs
 four_at	pending	eisenstein.rs
+four_norm	pending	eisenstein.rs
 imp_elim	rule	kernel.rs
 imp_intro	rule	kernel.rs
 induction	structural	kernel.rs
@@ -98,6 +99,7 @@ succ_lit	rule	kernel.rs
 succ_mul_ax	rule	kernel.rs
 succ_ne_zero	rule	kernel.rs
 succ_slack_cancel	pending	eisenstein.rs
+sum_square_at	pending	eisenstein.rs
 sym	structural	kernel.rs
 trans	structural	kernel.rs
 z_add_congr	applied	z.rs

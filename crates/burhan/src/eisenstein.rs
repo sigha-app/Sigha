@@ -215,6 +215,112 @@ pub fn cancel_difference(shifted: &Thm, bound: &Thm) -> Result<Thm, Error> {
     imp_elim(&cancel, &moved)
 }
 
+/// `z + 3*z = 4*z`: the numeral four is three plus one.
+fn three_plus_one(z: &Expr) -> Result<Thm, Error> {
+    let three = Expr::lit(3);
+    peano::chain(&[
+        sym(&crate::kernel::succ_mul_ax(&three, z)?)?,                        // z+3*z = S(3)*z
+        sym(&mul_congr(&sym(&crate::kernel::succ_lit(3)?)?, &refl(z)?)?)?,    // = 4*z
+    ])
+}
+
+/// `4*(k*k + (v+k)*v) = ((v+k)+v)*((v+k)+v) + 3*(k*k)`: four times the norm is a
+/// sum of two squares.
+///
+/// This is `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`, with the distance
+/// `k` the norm already carries. Both sides are carried to `4*(k*k + (v*v + v*k))`:
+/// nothing is subtracted, so a bound on the norm is a bound on two squares.
+pub fn four_norm(v: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let (four, three) = (Expr::lit(4), Expr::lit(3));
+    let (x, y, z) = (
+        v.clone() * v.clone(),
+        v.clone() * k.clone(),
+        k.clone() * k.clone(),
+    );
+    let sum = (v.clone() + k.clone()) + v.clone();
+    let four_sum = four.clone() * (x.clone() + y.clone());
+    // u*v = v*v + v*k
+    let uv = peano::chain(&[
+        peano::mul_distrib_right(v, v, k)?,                   // (v+k)*v = v*v + k*v
+        add_congr(&refl(&x)?, &peano::mul_comm_at(k, v)?)?,   // = v*v + v*k
+    ])?;
+    let left = mul_congr(&refl(&four)?, &add_congr(&refl(&z)?, &uv)?)?;
+    // right: sum*sum + 3*z = 4*(z + (x+y))
+    let right = peano::chain(&[
+        add_congr(&sum_square_at(v, k)?, &refl(&(three.clone() * z.clone()))?)?,
+        peano::add_assoc_at(&four_sum, &z, &(three.clone() * z.clone()))?,
+        add_congr(&refl(&four_sum)?, &three_plus_one(&z)?)?,
+        sym(&peano::distrib_at(&four, &(x.clone() + y.clone()), &z)?)?,
+        mul_congr(&refl(&four)?, &peano::add_comm_at(&(x.clone() + y.clone()), &z)?)?,
+    ])?;
+    let out = peano::chain(&[left, sym(&right)?])?;
+    Ok(out)
+}
+
+/// `((v+k)+v)*((v+k)+v) = 4*(v*v + v*k) + k*k`: the square of the sum, with the
+/// numeral work done by `four_at`.
+///
+/// The right-hand side of `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`.
+pub fn sum_square_at(v: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let four = Expr::lit(4);
+    let (x, y, z) = (
+        v.clone() * v.clone(),
+        v.clone() * k.clone(),
+        k.clone() * k.clone(),
+    );
+    let (xx, yy) = (x.clone() + x.clone(), y.clone() + y.clone());
+    let sum = (v.clone() + k.clone()) + v.clone();
+    let vv2 = v.clone() + v.clone();
+    let sum_as = vv2.clone() + k.clone();
+    // sum = (v+v)+k
+    let reorder = peano::chain(&[
+        peano::add_assoc_at(v, k, v)?,                        // (v+k)+v = v+(k+v)
+        add_congr(&refl(v)?, &peano::add_comm_at(k, v)?)?,    // = v+(v+k)
+        sym(&peano::add_assoc_at(v, v, k)?)?,                 // = (v+v)+k
+    ])?;
+    // (v+v)*(v+v) = 4*x
+    let four_x = peano::chain(&[
+        peano::mul_distrib_right(&vv2, v, v)?,                // (v+v)*(v+v) = v*(v+v) + v*(v+v)
+        add_congr(&peano::distrib_at(v, v, v)?, &peano::distrib_at(v, v, v)?)?, // = (x+x)+(x+x)
+        sym(&four_at(&x)?)?,                                  // = 4*x
+    ])?;
+    // k*(v+v) = y+y
+    let k_vv = peano::chain(&[
+        peano::distrib_at(k, v, v)?,                          // k*(v+v) = k*v + k*v
+        add_congr(&peano::mul_comm_at(k, v)?, &peano::mul_comm_at(k, v)?)?, // = v*k + v*k
+    ])?;
+    // (v+v)*k = y+y
+    let vv_k = peano::mul_distrib_right(k, v, v)?;             // (v+v)*k = v*k + v*k
+    let expanded = peano::chain(&[
+        mul_congr(&reorder, &reorder)?,                       // sum*sum = ((v+v)+k)*((v+v)+k)
+        peano::distrib_at(&sum_as, &vv2, &k)?,                // = ((v+v)+k)*(v+v) + ((v+v)+k)*k
+        add_congr(
+            &peano::mul_distrib_right(&vv2, &vv2, k)?,        // = ((v+v)*(v+v) + k*(v+v))
+            &peano::mul_distrib_right(k, &vv2, k)?,           //   + ((v+v)*k + k*k)
+        )?,
+        add_congr(&add_congr(&four_x, &k_vv)?, &add_congr(&vv_k, &refl(&z)?)?)?,
+    ])?;                                                      // = (4x + (y+y)) + ((y+y) + z)
+    let _ = (&four, &xx, &yy);
+    // reassociate to (4*(x+y)) + k*k
+    let with_z = peano::chain(&[
+        peano::add_assoc_at(&(four.clone() * x.clone()), &yy, &(yy.clone() + z.clone()))?,
+        add_congr(
+            &refl(&(four.clone() * x.clone()))?,
+            &sym(&peano::add_assoc_at(&yy, &yy, &z)?)?,
+        )?,
+        add_congr(
+            &refl(&(four.clone() * x.clone()))?,
+            &add_congr(&sym(&four_at(&y)?)?, &refl(&z)?)?,
+        )?,
+        sym(&peano::add_assoc_at(&(four.clone() * x.clone()), &(four.clone() * y.clone()), &z)?)?,
+        add_congr(
+            &sym(&peano::distrib_at(&four, &x, &y)?)?,
+            &refl(&z)?,
+        )?,
+    ])?;                                                      // = 4*(x+y) + k*k
+    peano::chain(&[expanded, with_z])
+}
+
 /// `(x+x) + (x+x) = 4*x`: the numeral four is two twos added.
 pub fn four_at(x: &Expr) -> Result<Thm, Error> {
     let (one, two, three) = (Expr::lit(1), Expr::lit(2), Expr::lit(3));
@@ -965,6 +1071,8 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("norm_nat_swap", norm_nat_swap()?),
         ("norm_nat_distance", norm_nat_distance()?),
         ("norm_nat_unique", norm_nat_unique()?),
+        ("sum_square_at", sum_square_at(&Expr::var("v"), &Expr::var("k"))?),
+        ("four_norm", four_norm(&Expr::var("v"), &Expr::var("k"))?),
     ])
 }
 
