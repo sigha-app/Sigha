@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 43 `mod`, 913 `use`, 987 path expressions written in the code. Glob imports in this tree: **126**, in **85** of the 604 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 44 `mod`, 913 `use`, 987 path expressions written in the code. Glob imports in this tree: **127**, in **86** of the 605 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -1024,7 +1024,7 @@ graph LR
 
 ### `xtask`
 
-51 modules.
+52 modules.
 
 ```mermaid
 graph LR
@@ -1055,6 +1055,7 @@ graph LR
   crate__laws__tests(["laws::tests"])
   crate__map(["map"])
   crate__matrix(["matrix"])
+  crate__matrix__tests(["matrix::tests"])
   crate__memory(["memory"])
   crate__mutate(["mutate"])
   crate__pdf_digest(["pdf_digest"])
@@ -1087,7 +1088,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1604 |
+| EXTRACTED | 1605 |
 | INFERRED | 339 |
 | AMBIGUOUS | 0 |
 
