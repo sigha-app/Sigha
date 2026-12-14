@@ -91,6 +91,7 @@ succ_inj	rule	kernel.rs
 succ_lit	rule	kernel.rs
 succ_mul_ax	rule	kernel.rs
 succ_ne_zero	rule	kernel.rs
+succ_slack_cancel	pending	eisenstein.rs
 sym	structural	kernel.rs
 trans	structural	kernel.rs
 z_add_congr	applied	z.rs
