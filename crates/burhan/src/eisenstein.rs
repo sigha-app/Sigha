@@ -97,7 +97,7 @@ use crate::kernel::{
     refl,
     sym, z_elim, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
 };
-use crate::{divmod, order, peano, total};
+use crate::{divmod, order, peano, total, zorder};
 
 /// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
 /// `a² − ab + b²` written without a subtraction.
@@ -2401,6 +2401,428 @@ fn four_norm_lt_square_stated() -> Result<Thm, Error> {
     imp_intro(&h2, &imp_intro(&h1, &t)?)
 }
 
+
+/// `ZEq(norm_first, norm_second, X1, X2)`: the norm, written as the pair `z.rs`
+/// gives it, is the integer `(u - v)^2 + u*v`.
+///
+/// `u` is `a1 - a2` and `v` is `b1 - b2`, so `u - v` is the pair
+/// `(a1 + b2, a2 + b1)` and the product is `(a1*b1 + a2*b2, a1*b2 + a2*b1)`. The
+/// form `u^2 - u*v + v^2` has a subtraction in it; this is the same integer with
+/// none, and it is what the sign split reads.
+pub fn eisenstein_norm_difference_free(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+) -> Result<Thm, Error> {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (norm_first, norm_second) = crate::z::norm_coordinates(a1, a2, b1, b2);
+    let (d1, d2) = (a1.clone() + b2.clone(), a2.clone() + b1.clone());
+    let square_first = p(&d1, &d1) + p(&d2, &d2);
+    let square_second = p(&d1, &d2) + p(&d2, &d1);
+    let product_first = p(a1, b1) + p(a2, b2);
+    let product_second = p(a1, b2) + p(a2, b1);
+    let first = square_first + product_first;
+    let second = square_second + product_second;
+    crate::t2::z_eq_by_identity(&norm_first, &norm_second, &first, &second)
+}
+
+/// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(Lr1, Lr2, Rr1, Rr2) and
+/// ZEq(Li1, Li2, Ri1, Ri2)`: the product in `Z[w]` does not depend on the order.
+pub fn mul_is_commutative() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let Coords { r1: lr1, r2: lr2, i1: li1, i2: li2 } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
+    let Coords { r1: rr1, r2: rr2, i1: ri1, i2: ri2 } =
+        mul_coordinates(&Coords::new(&c1, &c2, &d1, &d2), &Coords::new(&a1, &a2, &b1, &b2));
+    let real = crate::t2::z_eq_by_identity(&lr1, &lr2, &rr1, &rr2)?;
+    let imag = crate::t2::z_eq_by_identity(&li1, &li2, &ri1, &ri2)?;
+    let t = and_intro(&real, &imag)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+
+/// The four units as literals: `1`, `-1`, `w` and `-w`.
+pub(crate) fn unit(index: usize) -> Coords {
+    let (r1, r2, i1, i2) = match index {
+        0 => (1, 0, 0, 0),
+        1 => (0, 1, 0, 0),
+        2 => (0, 0, 1, 0),
+        3 => (0, 0, 0, 1),
+        _ => panic!("unit: there are four coordinates"),
+    };
+    Coords::new(
+        &Expr::lit(r1),
+        &Expr::lit(r2),
+        &Expr::lit(i1),
+        &Expr::lit(i2),
+    )
+}
+
+/// `(x*y)*z = x*(y*z)` when `x` is one of the four units.
+///
+/// The associativity of the element product is trilinear, so an induction on the
+/// coordinates of `x` has four base cases and these are they: with `x` a unit the
+/// product is a sign and a swap, and the identity is a polynomial in `y` and `z`.
+pub(crate) fn mul_is_associative_at_a_unit(index: usize) -> Result<Thm, Error> {
+    let x = unit(index);
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let (e1, e2, f1, f2) = (
+        Expr::var("e1"),
+        Expr::var("e2"),
+        Expr::var("f1"),
+        Expr::var("f2"),
+    );
+    let y = Coords::new(&c1, &c2, &d1, &d2);
+    let z = Coords::new(&e1, &e2, &f1, &f2);
+    let left = mul_coordinates(&mul_coordinates(&x, &y), &z);
+    let right = mul_coordinates(&x, &mul_coordinates(&y, &z));
+    let real = crate::t2::z_eq_by_identity(&left.r1, &left.r2, &right.r1, &right.r2)?;
+    let imag = crate::t2::z_eq_by_identity(&left.i1, &left.i2, &right.i1, &right.i2)?;
+    let t = and_intro(&real, &imag)?;
+    let t = all_intro("f2", &t)?;
+    let t = all_intro("f1", &t)?;
+    let t = all_intro("e2", &t)?;
+    let t = all_intro("e1", &t)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    all_intro("c1", &t)
+}
+
+
+/// `(a2 + j = a1)  |-  (a1*a2 + a2*a1) + j*j = a1*a1 + a2*a2`: the square of an
+/// integer is not negative, at the distance the caller already holds.
+fn square_at(a2: &Expr, j: &Expr, h: &Thm) -> Result<Thm, Error> {
+    let back = sym(h)?; // a1 = a2 + j
+    let ap = a2.clone() + j.clone();
+    let k = j.clone() * j.clone();
+    let square = |x: &Expr| (x.clone() * x.clone()) + (a2.clone() * a2.clone());
+    let cross = |x: &Expr| (x.clone() * a2.clone()) + (a2.clone() * x.clone());
+    let at = |x: &Expr| cross(x) + k.clone();
+
+    let left = add_congr(
+        &add_congr(
+            &mul_congr(&back, &refl(a2)?)?, // a1*a2 = (a2+j)*a2
+            &mul_congr(&refl(a2)?, &back)?, // a2*a1 = a2*(a2+j)
+        )?,
+        &refl(&k)?,
+    )?; // cross(a1) + j*j = cross(a2+j) + j*j
+    let identity = crate::t2::identity(&at(&ap), &square(&ap))?;
+    let right = add_congr(&mul_congr(&back, &back)?, &refl(&(a2.clone() * a2.clone()))?)?;
+    peano::chain(&[left, identity, sym(&right)?])
+}
+
+/// `forall a1 a2. exists k. (a1*a2 + a2*a1) + k = a1*a1 + a2*a2`: the square of an
+/// integer is at least zero.
+///
+/// The witness is the square of the distance between the coordinates:
+/// `le_total` decides which coordinate is the larger and hands the distance over,
+/// and `square_at` closes each branch.
+pub fn square_nonneg() -> Result<Thm, Error> {
+    let (a1, a2) = (Expr::var("a1"), Expr::var("a2"));
+    let square = (a1.clone() * a1.clone()) + (a2.clone() * a2.clone());
+    let cross = (a1.clone() * a2.clone()) + (a2.clone() * a1.clone());
+    let goal = Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Le(cross.clone(), square.clone(), Expr::var("k"))),
+    );
+    let split = all_elim(&all_elim(&total::le_total()?, &a2)?, &a1)?;
+
+    // a2 <= a1: the distance is `j` and the witness is `j*j`.
+    let up = {
+        let j = Expr::var("j");
+        let h = assume(Prop::Eq(a2.clone() + j.clone(), a1.clone()))?;
+        let identity = square_at(&a2, &j, &h)?;
+        let le = le_intro(&cross, &square, &(j.clone() * j.clone()), &identity)?;
+        let done = exists_elim(
+            &assume(Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a2.clone() + Expr::var("k"), a1.clone())),
+            ))?,
+            "j",
+            &exists_intro(
+                &Prop::Le(cross.clone(), square.clone(), Expr::var("k")),
+                "k",
+                &(j.clone() * j.clone()),
+                &le,
+            )?,
+        )?;
+        imp_intro(
+            &Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a2.clone() + Expr::var("k"), a1.clone())),
+            ),
+            &done,
+        )?
+    };
+
+    // a1 <= a2: the same identity with the two coordinates the other way round.
+    let down = {
+        let j = Expr::var("j");
+        let h = assume(Prop::Eq(a1.clone() + j.clone(), a2.clone()))?;
+        let swapped = square_at(&a1, &j, &h)?;
+        let (swapped_cross, swapped_square) = (
+            (a2.clone() * a1.clone()) + (a1.clone() * a2.clone()),
+            (a2.clone() * a2.clone()) + (a1.clone() * a1.clone()),
+        );
+        let k = j.clone() * j.clone();
+        let identity = peano::chain(&[
+            crate::t2::identity(&(cross.clone() + k.clone()), &(swapped_cross + k.clone()))?,
+            swapped,
+            crate::t2::identity(&swapped_square, &square)?,
+        ])?;
+        let le = le_intro(&cross, &square, &(j.clone() * j.clone()), &identity)?;
+        let done = exists_elim(
+            &assume(Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a1.clone() + Expr::var("k"), a2.clone())),
+            ))?,
+            "j",
+            &exists_intro(
+                &Prop::Le(cross.clone(), square.clone(), Expr::var("k")),
+                "k",
+                &(j.clone() * j.clone()),
+                &le,
+            )?,
+        )?;
+        imp_intro(
+            &Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a1.clone() + Expr::var("k"), a2.clone())),
+            ),
+            &done,
+        )?
+    };
+
+    let t = or_elim(&split, &up, &down)?;
+    debug_assert_eq!(*t.concl(), goal, "the square lemma proves the statement it names");
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+
+/// `x + k = y`  |-  `ZLe(0, 0, x, y, k)`: `x - y` is at most zero, with the room
+/// the caller already holds as the witness.
+fn zle_zero_at(x: &Expr, y: &Expr, k: &Expr, eq: &Thm) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let step = peano::chain(&[
+        add_congr(&zero_add_ax(y)?, &refl(k)?)?, // (0 + y) + k = y + k
+        eq.clone(),                              //             = x
+        sym(&peano::add_zero_at(x)?)?,           //             = x + 0
+    ])?;
+    le_intro(&(zero.clone() + y.clone()), &(x.clone() + zero.clone()), k, &step)
+}
+
+/// `forall a1 a2 b1 b2. exists k. ZLe(0, 0, norm_first, norm_second, k)`: the norm
+/// is never negative.
+///
+/// `norm_first - norm_second = (u^2 - uv + v^2)` at `u = a1 - a2` and `v = b1 - b2`,
+/// which is `(u - v)^2 + uv`. The sign of `uv` is the whole question, so `le_total`
+/// splits on which of `product_first` and `product_second` is the larger, and each
+/// branch is a square that `square_nonneg` hands over.
+pub fn norm_nonneg() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let (norm_first, norm_second) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
+    let value = |k: &Expr| zorder::zle(&zero, &zero, &norm_first, &norm_second, k);
+    let goal = Prop::Exists("k".to_string(), Box::new(value(&Expr::var("k"))));
+
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let product_first = p(&a1, &b1) + p(&a2, &b2);
+    let product_second = p(&a1, &b2) + p(&a2, &b1);
+    let d1 = a1.clone() + b2.clone();
+    let d2 = a2.clone() + b1.clone();
+    let square_first = p(&d1, &d1) + p(&d2, &d2);
+    let square_second = p(&d1, &d2) + p(&d2, &d1);
+    let u_cross = p(&a1, &a2) + p(&a2, &a1);
+    let u_square = p(&a1, &a1) + p(&a2, &a2);
+    let v_cross = p(&b1, &b2) + p(&b2, &b1);
+    let v_square = p(&b1, &b1) + p(&b2, &b2);
+
+    let split = all_elim(&all_elim(&total::le_total()?, &product_second)?, &product_first)?;
+
+    let up = {
+        let m = Expr::var("m0");
+        let h = assume(Prop::Eq(
+            product_second.clone() + m.clone(),
+            product_first.clone(),
+        ))?;
+        let k1 = Expr::var("k1");
+        let sq_body = Prop::Le(square_second.clone(), square_first.clone(), Expr::var("k1"));
+        let sq_exists = all_elim(&all_elim(&square_nonneg()?, &d1)?, &d2)?;
+        let inner = {
+            let h_sq = assume(sq_body.clone())?;
+            let sq = le_elim(&h_sq)?;
+            let k = k1.clone() + m.clone();
+            let second_plus = square_second.clone() + product_second.clone();
+            let sum = peano::chain(&[
+                crate::t2::identity(
+                    &(second_plus.clone() + k.clone()),
+                    &((square_second.clone() + k1.clone())
+                        + (product_second.clone() + m.clone())),
+                )?,
+                add_congr(&sq, &h)?,
+            ])?;
+            let same = crate::kernel::z_elim(&eisenstein_norm_difference_free(&a1, &a2, &b1, &b2)?)?;
+            let rewritten = peano::chain(&[
+                same,
+                add_congr(&sym(&sum)?, &refl(&norm_second)?)?,
+            ])?;
+            let kb = k.clone() + norm_second.clone();
+            let rearranged = crate::t2::identity(
+                &((second_plus.clone() + k.clone()) + norm_second.clone()),
+                &(kb.clone() + second_plus.clone()),
+            )?;
+            let as_cancel = peano::chain(&[rewritten, rearranged])?;
+            let first_is =
+                imp_elim(&peano::add_cancel_at(&norm_first, &kb, &second_plus)?, &as_cancel)?;
+            let ny_is = peano::chain(&[
+                peano::add_comm_at(&norm_second, &k)?,
+                sym(&first_is)?,
+            ])?;
+            let le = zle_zero_at(&norm_first, &norm_second, &k, &ny_is)?;
+            exists_intro(&value(&Expr::var("k")), "k", &k, &le)?
+        };
+        let after_sq = exists_elim(&sq_exists, "k1", &inner)?;
+        let over_m = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                product_second.clone() + Expr::var("k"),
+                product_first.clone(),
+            )),
+        );
+        let opened = exists_elim(&assume(over_m.clone())?, "m0", &after_sq)?;
+        imp_intro(&over_m, &opened)?
+    };
+
+    let down = {
+        let m = Expr::var("m0");
+        let h = assume(Prop::Eq(
+            product_first.clone() + m.clone(),
+            product_second.clone(),
+        ))?;
+        let (k1, k2) = (Expr::var("k1"), Expr::var("k2"));
+        let u_body = Prop::Le(u_cross.clone(), u_square.clone(), Expr::var("k1"));
+        let v_body = Prop::Le(v_cross.clone(), v_square.clone(), Expr::var("k2"));
+        let u_exists = all_elim(&all_elim(&square_nonneg()?, &a1)?, &a2)?;
+        let v_exists = all_elim(&all_elim(&square_nonneg()?, &b1)?, &b2)?;
+        let under_v = {
+            let h_v = assume(v_body.clone())?;
+            let k = k1.clone() + (k2.clone() + m.clone());
+            let sum = peano::chain(&[
+                crate::t2::identity(
+                    &(norm_second.clone() + k.clone()),
+                    &((u_cross.clone() + k1.clone())
+                        + ((v_cross.clone() + k2.clone())
+                            + (product_first.clone() + m.clone()))),
+                )?,
+                add_congr(
+                    &le_elim(&assume(u_body.clone())?)?,
+                    &add_congr(&le_elim(&h_v)?, &h)?,
+                )?,
+                crate::t2::identity(
+                    &(u_square.clone() + (v_square.clone() + product_second.clone())),
+                    &norm_first,
+                )?,
+            ])?;
+            let le = zle_zero_at(&norm_first, &norm_second, &k, &sum)?;
+            exists_intro(&value(&Expr::var("k")), "k", &k, &le)?
+        };
+        let after_v = exists_elim(&v_exists, "k2", &under_v)?;
+        let after_u = exists_elim(&u_exists, "k1", &after_v)?;
+        let over_m = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                product_first.clone() + Expr::var("k"),
+                product_second.clone(),
+            )),
+        );
+        let opened = exists_elim(&assume(over_m.clone())?, "m0", &after_u)?;
+        imp_intro(&over_m, &opened)?
+    };
+
+    let t = or_elim(&split, &up, &down)?;
+    debug_assert_eq!(*t.concl(), goal, "nonnegativity proves the statement it names");
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+
+/// `forall a1 a2 b1 b2. exists n. ZEq(norm_first, norm_second, n, 0)`: the norm's
+/// integer value is a natural number.
+///
+/// `norm_nonneg` gives `(0 + norm_second) + k = norm_first + 0`, which is
+/// `norm_second + k = norm_first`; read the other way round and with the zero
+/// clauses back, that is `norm_first + 0 = k + norm_second`, which is the pair
+/// equality `z_intro` takes. The value is the witness the order handed over.
+pub fn norm_is_nat() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let (norm_first, norm_second) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
+    let k = Expr::var("k");
+    let body = zorder::zle(&zero, &zero, &norm_first, &norm_second, &k);
+    let nonneg = norm_nonneg()?;
+    let nonneg = all_elim(&all_elim(&all_elim(&all_elim(&nonneg, &a1)?, &a2)?, &b1)?, &b2)?;
+
+    let inner = {
+        let h = assume(body.clone())?;
+        let le = le_elim(&h)?; // (0 + norm_second) + k = norm_first + 0
+        let eq = peano::chain(&[
+            sym(&le)?, // norm_first + 0 = (0 + norm_second) + k
+            add_congr(&zero_add_ax(&norm_second)?, &refl(&k)?)?, // = norm_second + k
+            peano::add_comm_at(&norm_second, &k)?, //              = k + norm_second
+        ])?;
+        z_intro(&norm_first, &norm_second, &k, &zero, &eq)?
+    };
+    let value = exists_intro(
+        &Prop::ZEq(norm_first.clone(), norm_second.clone(), Expr::var("n"), zero.clone()),
+        "n",
+        &k,
+        &inner,
+    )?;
+    let t = exists_elim(&nonneg, "k", &value)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -2411,6 +2833,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("mul_real_is_associative", mul_real_is_associative()?),
         ("norm_is_zero_at_zero", norm_is_zero_at_zero()?),
+        ("eisenstein_norm_difference_free", eisenstein_norm_difference_free(&Expr::var("a1"), &Expr::var("a2"), &Expr::var("b1"), &Expr::var("b2"))?),
+        ("mul_is_commutative", mul_is_commutative()?),
+        ("mul_is_associative_at_a_unit", mul_is_associative_at_a_unit(0)?),
+        ("square_nonneg", square_nonneg()?),
+        ("norm_nonneg", norm_nonneg()?),
+        ("norm_is_nat", norm_is_nat()?),
         ("norm_nat_total", norm_nat_total()?),
         ("norm_nat_swap", norm_nat_swap()?),
         ("norm_nat_distance", norm_nat_distance()?),
@@ -2495,6 +2923,26 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The two laws of this batch, measured on their own.
+    #[test]
+    fn the_t2_laws_are_measured_on_their_own() {
+        let v = |n: &str| Expr::var(n);
+        let show = |name: &str, t: Result<Thm, Error>| {
+            let t = t.expect(name);
+            assert!(t.hyps().is_empty(), "{name} carries a hypothesis");
+            println!("{name} kernel_steps={}", t.steps());
+        };
+        show(
+            "eisenstein_norm_difference_free",
+            eisenstein_norm_difference_free(&v("a1"), &v("a2"), &v("b1"), &v("b2")),
+        );
+        show("mul_is_commutative", mul_is_commutative());
+        show("mul_is_associative_at_a_unit", mul_is_associative_at_a_unit(0));
+        show("square_nonneg", square_nonneg());
+        show("norm_nonneg", norm_nonneg());
+        show("norm_is_nat", norm_is_nat());
+    }
 
 
 
