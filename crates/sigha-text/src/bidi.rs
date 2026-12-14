@@ -168,11 +168,7 @@ pub fn strong_dir(text: &str) -> Option<Dir> {
     }
 }
 
-// Still indexed below: the explicit-level loop writes four parallel vectors at
-// one position and reads the isolate pairs beside them. The `unwrap_used` half is
-// a separate decision this task did not open - the nine `stack.last().unwrap()`
-// reads are argued in the comment above them - so it stays as it was.
-#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
+#[allow(clippy::unwrap_used)]
 pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
     debug_assert_eq!(br.len(), cls.len(), "resolve: one bracket per class");
     let n = cls.len();
@@ -210,12 +206,13 @@ pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
             (l + 2) & !1
         }
     };
-    for i in 0..n {
-        let c = cls[i];
+    for (i, &c) in cls.iter().enumerate().take(n) {
         match c {
             RLE | LRE | RLO | LRO => {
                 let top = stack.last().copied().unwrap_or(base);
-                lvl[i] = top.level;
+                if let Some(slot) = lvl.get_mut(i) {
+                    *slot = top.level;
+                }
                 let nl = next_level(top.level, matches!(c, RLE | RLO));
                 if (nl as usize) <= MAX_DEPTH && ov_iso == 0 && ov_emb == 0 {
                     let ovr = match c {
@@ -230,15 +227,17 @@ pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
             }
             RLI | LRI | FSI => {
                 let top = stack.last().copied().unwrap_or(base);
-                lvl[i] = top.level;
-                if let Some(o) = top.ovr {
-                    cur[i] = o;
+                if let Some(slot) = lvl.get_mut(i) {
+                    *slot = top.level;
+                }
+                if let (Some(o), Some(slot)) = (top.ovr, cur.get_mut(i)) {
+                    *slot = o;
                 }
                 let rtl = match c {
                     RLI => true,
                     LRI => false,
                     _ => {
-                        let end = pdi_of[i].unwrap_or(n);
+                        let end = pdi_of.get(i).copied().flatten().unwrap_or(n);
                         first_strong(cls, &pdi_of, i + 1, end) == Some(1)
                     }
                 };
@@ -262,14 +261,18 @@ pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
                     valid_iso -= 1;
                 }
                 let top = stack.last().copied().unwrap_or(base);
-                lvl[i] = top.level;
-                if let Some(o) = top.ovr {
-                    cur[i] = o;
+                if let Some(slot) = lvl.get_mut(i) {
+                    *slot = top.level;
+                }
+                if let (Some(o), Some(slot)) = (top.ovr, cur.get_mut(i)) {
+                    *slot = o;
                 }
             }
             PDF => {
                 let top = stack.last().copied().unwrap_or(base);
-                lvl[i] = top.level;
+                if let Some(slot) = lvl.get_mut(i) {
+                    *slot = top.level;
+                }
                 if ov_iso > 0 {
                 } else if ov_emb > 0 {
                     ov_emb -= 1;
@@ -277,24 +280,43 @@ pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
                     stack.pop();
                 }
             }
-            B => lvl[i] = para,
-            BN => lvl[i] = stack.last().copied().unwrap_or(base).level,
+            B => {
+                if let Some(slot) = lvl.get_mut(i) {
+                    *slot = para;
+                }
+            }
+            BN => {
+                let level = stack.last().copied().unwrap_or(base).level;
+                if let Some(slot) = lvl.get_mut(i) {
+                    *slot = level;
+                }
+            }
             _ => {
                 let top = stack.last().copied().unwrap_or(base);
-                lvl[i] = top.level;
-                if let Some(o) = top.ovr {
-                    cur[i] = o;
+                if let Some(slot) = lvl.get_mut(i) {
+                    *slot = top.level;
+                }
+                if let (Some(o), Some(slot)) = (top.ovr, cur.get_mut(i)) {
+                    *slot = o;
                 }
             }
         }
     }
 
-    let kept: Vec<usize> = (0..n).filter(|&i| !is_removed(cls[i])).collect();
+    // The positions that survive the removed classes, in order.
+    let kept: Vec<usize> = cls
+        .iter()
+        .enumerate()
+        .take(n)
+        .filter(|&(_, &c)| !is_removed(c))
+        .map(|(i, _)| i)
+        .collect();
     
     let mut runs: Vec<(usize, usize)> = Vec::new();
     let mut s = 0;
     for k in 1..=kept.len() {
-        if k == kept.len() || lvl[kept[k]] != lvl[kept[s]] {
+        let at = |pos: usize| kept.get(pos).and_then(|&i| lvl.get(i)).copied();
+        if k == kept.len() || at(k) != at(s) {
             if k > s {
                 runs.push((s, k));
             }
@@ -303,50 +325,65 @@ pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
     }
     let mut run_starting_at = vec![usize::MAX; n]; 
     for (ri, &(a, _)) in runs.iter().enumerate() {
-        run_starting_at[kept[a]] = ri;
+        if let Some(&i) = kept.get(a)
+            && let Some(slot) = run_starting_at.get_mut(i) {
+                *slot = ri;
+            }
     }
     
     let mut kpos = vec![usize::MAX; n];
     for (k, &i) in kept.iter().enumerate() {
-        kpos[i] = k;
+        if let Some(slot) = kpos.get_mut(i) {
+            *slot = k;
+        }
     }
 
     let mut out_level: Vec<Option<u8>> = vec![None; n];
     for (ri, &(a, b)) in runs.iter().enumerate() {
-        let first = kept[a];
-        if cls[first] == PDI && init_of[first].is_some() {
+        let Some(&first) = kept.get(a) else { continue };
+        if cls.get(first) == Some(&PDI) && init_of.get(first).copied().flatten().is_some() {
             continue; 
         }
         
         let mut seq: Vec<usize> = Vec::new(); 
         let mut r = ri;
-        loop {
-            let (ra, rb) = runs[r];
-            seq.extend(kept[ra..rb].iter().copied());
+        while let Some(&(ra, rb)) = runs.get(r) {
+            if let Some(part) = kept.get(ra..rb) {
+                seq.extend(part.iter().copied());
+            }
+            // An isolating run continues into the run its last character opens,
+            // when that run starts immediately after this one ends.
             let last = seq.last().copied().unwrap_or(first);
-            if is_isolate_init(cls[last])
-                && let Some(p) = pdi_of[last]
-                    && run_starting_at[p] != usize::MAX && kpos[last] + 1 == rb {
-                        r = run_starting_at[p];
-                        continue;
-                    }
-            break;
+            let is_init = cls.get(last).is_some_and(|&c| is_isolate_init(c));
+            let paired = pdi_of.get(last).copied().flatten();
+            let next_run = paired.map_or(usize::MAX, |p| run_starting_at.get(p).copied().unwrap_or(usize::MAX));
+            let last_pos = kpos.get(last).copied().unwrap_or(usize::MAX);
+            if !(is_init && next_run != usize::MAX && last_pos + 1 == rb) {
+                break;
+            }
+            r = next_run;
         }
         let _ = b;
-        let level = lvl[seq[0]];
-        let before = if kpos[seq[0]] == 0 { para } else { lvl[kept[kpos[seq[0]] - 1]] };
-        let last = seq.last().copied().unwrap_or(first);
-        let after = if is_isolate_init(cls[last]) || kpos[last] + 1 >= kept.len() {
+        let Some(&level) = seq.first().and_then(|&i| lvl.get(i)) else { continue };
+        let first_pos = seq.first().and_then(|&i| kpos.get(i)).copied().unwrap_or(0);
+        let before = if first_pos == 0 {
             para
         } else {
-            lvl[kept[kpos[last] + 1]]
+            kept.get(first_pos - 1).and_then(|&i| lvl.get(i)).copied().unwrap_or(para)
+        };
+        let last = seq.last().copied().unwrap_or(first);
+        let last_pos = kpos.get(last).copied().unwrap_or(usize::MAX);
+        let after = if cls.get(last).is_some_and(|&c| is_isolate_init(c)) || last_pos + 1 >= kept.len() {
+            para
+        } else {
+            kept.get(last_pos + 1).and_then(|&i| lvl.get(i)).copied().unwrap_or(para)
         };
         let sos = if level.max(before) & 1 == 1 { R } else { L };
         let eos = if level.max(after) & 1 == 1 { R } else { L };
         resolve_sequence(&seq, cls, &mut cur, br, level, sos, eos);
         for &i in &seq {
             
-            let c = cur[i];
+            let Some(&c) = cur.get(i) else { continue };
             let l = if level & 1 == 0 {
                 match c {
                     R => level + 1,
@@ -359,20 +396,24 @@ pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
                     _ => level,
                 }
             };
-            out_level[i] = Some(l);
+            if let Some(slot) = out_level.get_mut(i) {
+                *slot = Some(l);
+            }
         }
     }
 
     let mut trailing = true;
-    for i in (0..n).rev() {
-        let c = cls[i];
+    for (i, &c) in cls.iter().enumerate().rev().take(n) {
         if c == B || c == S {
-            out_level[i] = Some(para);
+            if let Some(slot) = out_level.get_mut(i) {
+                *slot = Some(para);
+            }
             trailing = true;
         } else if matches!(c, WS | FSI | LRI | RLI | PDI) {
-            if trailing {
-                out_level[i] = Some(para);
-            }
+            if trailing
+                && let Some(slot) = out_level.get_mut(i) {
+                    *slot = Some(para);
+                }
         } else if is_removed(c) {
             
         } else {
