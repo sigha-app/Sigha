@@ -102,7 +102,9 @@ close3	perm.rs	d6c718ce798feb2d
 close4	perm.rs	4424e227a774b962
 close8	perm.rs	411d7f11fa5b9671
 closes_to_zero	eisenstein.rs	b1576ea1d6d5321d
+coefficient_form	t2.rs	44a0149a54debd69
 coeffs	eisenstein.rs	3fb36f5008896450
+collect_sorted	t2.rs	ba3201435eaf5ac1
 compose	affine.rs	68df655c12c418d1
 compose_is_associative	affine.rs	023dcf9442b91cc2
 concl	kernel.rs	1247ef5402a106ad
@@ -165,8 +167,9 @@ distinct	c3.rs	d1f20c756cf8ecfc
 distrib	prove.rs	1d636ec64011e4fe
 distrib_at	peano.rs	9ebcb9723f4551ec
 distrib_right	prove.rs	3acf7455dcbda431
-distributed	eisenstein_nt.rs	b90c3f6fd816b1cd
 distributed	eisenstein.rs	e5726da3d768e12f
+distributed	eisenstein_nt.rs	b90c3f6fd816b1cd
+distributed	t2.rs	44a92a8c3e6242e6
 divides	eisenstein_nt.rs	66458ae939299d01
 divides_mul_left	eisenstein_nt.rs	92c2787087fff259
 divides_mul_right	eisenstein_nt.rs	0d2a3f9ec07929e3
@@ -218,11 +221,14 @@ fact_positive	data.rs	d2a6fa890286a07e
 fact_succ	data.rs	b96572c7442f4e08
 fact_zero	data.rs	1adf66d40666d23e
 factorial_env	data.rs	c2265201a537332b
-factors_ordered	eisenstein_nt.rs	0f0ead8b4e640938
 factors_ordered	eisenstein.rs	ee1ec366671b6c44
+factors_ordered	eisenstein_nt.rs	0f0ead8b4e640938
 false_elim	kernel.rs	4d8c231d254fd86d
 field_value	machine.rs	db390450ca601d76
 find	counterexample.rs	e1ba5614079eaf16
+fold_product_literals	t2.rs	3d4962a4db3e3098
+fold_sum	t2.rs	b497367bdd3a8d75
+fold_sum_literals	t2.rs	9880ce00cf4c27b5
 form_at_most_square	eisenstein.rs	be709aacabfe56d3
 four_a3_is_k_plus_three_x	eisenstein.rs	eb7a225cc43224b0
 four_at	eisenstein.rs	2ce4b7249c6b2cd7
@@ -245,12 +251,14 @@ functions	data.rs	c53f7fa1a426e3fc
 get	defs.rs	e1839f3e1faa65df
 get	environment.rs	3ab2ca0f99f6f5c8
 gif_side_field	machine.rs	551500ec9fea003d
+go	t2.rs	f348e831146fce21
 goal_size	kernel.rs	92ab3b57d8d059de
 head_step	eisenstein_nt.rs	cdfa6ddd8ae37a56
 hypothesis	kernel.rs	34504cd987ecda3b
 hyps	kernel.rs	b8a44290f4794057
 id	pi.rs	889d076172aae150
 identity	affine.rs	0f5dcbd62dd30f63
+identity	t2.rs	3ba2094748b19310
 identity_is_neutral_on_the_left	affine.rs	a0b76b2427ce2d59
 identity_is_neutral_on_the_right	affine.rs	fa31178af01d32a2
 imp_elim	kernel.rs	1da2c85bca4b0cf9
@@ -261,6 +269,7 @@ inductive	artifact.rs	823510c29ba39489
 infer	pi.rs	77de9f0e3231df10
 insert	defs.rs	50030f1430059278
 insert	environment.rs	abda239dbcd782a4
+insert	t2.rs	d051fcb326820412
 insert_prop	defs.rs	057e3caf9311ae79
 int_add	affine.rs	c0d833a1cb2e9468
 int_lit	affine.rs	6604a8b51c02e6fb
@@ -332,6 +341,7 @@ len	environment.rs	340b50651b2a2a96
 level	pi.rs	7c6b931f47d36472
 library	prove.rs	9cf6ccf5b0db14dd
 lift	pi.rs	5d1f13e6330be4f6
+lift	t2.rs	069c45038cd38e69
 lit	kernel.rs	6d75299c706722ff
 lit	pi.rs	604de49c79a6feaa
 lit_le	order.rs	9ac09fe2c881373f
@@ -347,6 +357,8 @@ meet_in_the_middle	prove.rs	7c88b8135d169739
 mentions	kernel.rs	82d822baa1b97757
 mentions_self	data.rs	b666ef0645e6d697
 merge	eisenstein.rs	9bf0af03b37f6cb0
+merge_sorted	t2.rs	48eaf1a89bf7daff
+merge_two	t2.rs	d3949c170497370e
 min_assoc	tropical.rs	5ae5a234d1afbe4d
 min_exists	subtract.rs	cabf35477104b211
 min_is_the_least	tropical.rs	6286da2ba53ec927
@@ -371,6 +383,7 @@ mul_fits_from	bounds.rs	942b5351f5504f7e
 mul_imag_is_the_integer_sum	eisenstein.rs	f0753615fcdcee86
 mul_le_mul	eisenstein.rs	72276820e755c42d
 mul_le_right	machine.rs	66003fc68747a9ab
+mul_one	t2.rs	e7762362cd5d5968
 mul_one_at	eisenstein_nt.rs	b71e06b98e86b3ca
 mul_real_is_associative	eisenstein.rs	7d8de32bdad17632
 mul_real_is_the_integer_difference	eisenstein.rs	9a29c360dce19549
@@ -406,6 +419,7 @@ norm_nat_total	eisenstein.rs	bac271a8f8829071
 norm_nat_unique	eisenstein.rs	f79d1c74e4577d95
 norm_z	eisenstein.rs	bb4a312b2f248a1f
 norm_z_unique	eisenstein.rs	2ddbaf1ad75b61c0
+normal	t2.rs	8b900d2c1a5fdb00
 normalise	prove.rs	c1ccaec87b5b30e0
 normalize	data.rs	40040213006f7709
 normalize	pi.rs	581a7df15ebc32bf
@@ -423,6 +437,7 @@ odd	parity.rs	0f77a0307b26960a
 of_source	data.rs	194150fc2282b7f4
 one_minus_omega_squared_divides_three	eisenstein_nt.rs	53d05da21f9d88d2
 one_mul	dual.rs	ff0a5ae27ac9f327
+one_mul	t2.rs	b074849b18bf88ce
 one_mul_at	eisenstein_nt.rs	1cfdce310d9748bb
 one_plus	divmod.rs	a2be5ef3f6650b27
 open	pua_policy.rs	4ed08b6007d6b8de
@@ -443,6 +458,7 @@ picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 plus	fraction.rs	7972e986a80bbc66
 plus	pi.rs	ac44a41aeca180b3
 point_variables	affine.rs	500069a4cfc31cea
+polynomial	t2.rs	8be3303df248b0e8
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
 pow_add_all	pow.rs	e4f7fd2948aadcc9
 pow_add_at	pow.rs	6707cfc77581cfde
@@ -457,6 +473,7 @@ power_rule	dual.rs	a4e978281d15a079
 premises_of	chain.rs	de3207473f25f41f
 prime	eisenstein_nt.rs	2bc12fb3cdae9ffd
 prime_is_not_unit	eisenstein_nt.rs	3504b91b18238d29
+products_normal	t2.rs	91e4f36f87248ad1
 proof	pi.rs	94f1f1db2d817fa9
 prop	elaborate.rs	f3430aa2f607eca2
 prop	pi.rs	4baa668fb948c745
@@ -529,13 +546,15 @@ rewrite	eisenstein_nt.rs	cf64e6e9b601681e
 rewrite_in	eisenstein.rs	60b6cc3a44b2b2bf
 rgba_bytes	machine.rs	08cf6b9a0f9a673a
 right_nest	eisenstein.rs	2ede1db60090dbb3
+right_nest_sum	t2.rs	69e168d73b1e9fd9
+right_spine	t2.rs	4618442f39780dda
 ring_at	kraft.rs	5dab582714afae72
 rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
 same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
-same_terms	eisenstein_nt.rs	2b50e3dd8b000547
 same_terms	eisenstein.rs	dc612a3e647f93af
+same_terms	eisenstein_nt.rs	2b50e3dd8b000547
 scaled_left	z.rs	308591454ca9a7f0
 scaled_right	z.rs	5c4b9f0b3f464f67
 shift_entry_is_a_bit	bits.rs	12d79866aa164302
@@ -559,10 +578,12 @@ sort	pi.rs	a6f2f268b5228032
 sort_factors	prove.rs	a24539d3344e7ecb
 sort_list	prove.rs	1cbef1371a13187e
 sort_of	elaborate.rs	f03360b5d6a09321
+sort_sum	t2.rs	9b0c04293668ff61
 sound	pi.rs	1ab5ef037d3b5b6e
 split	pua_policy.rs	5ceeb19b6920eec2
 split_denominator	kraft.rs	3329e26ac1ed2871
 split_doubling	metric.rs	876457c56a3cdd39
+split_right	t2.rs	50e46d2b0721098a
 square_monotone	eisenstein.rs	a48a0b39f3c46e43
 square_monotone_at	eisenstein.rs	f02f0298cbc655f1
 square_of_pair	eisenstein.rs	7a36abc0741d84ef
@@ -655,6 +676,7 @@ with_env	pi.rs	a3803fe46a9d66a1
 wrap	divmod.rs	6a9ae44c504c2d32
 z_add_congr	z.rs	42ee58eaa10d8e34
 z_elim	kernel.rs	7d512d2c4af1538a
+z_eq_by_identity	t2.rs	5df297752253eb3e
 z_intro	kernel.rs	e364a94c62f7036a
 z_le_add	zorder.rs	eb23a1b84bdfc7a8
 z_le_antisym	zorder.rs	ed4a55ddb68ecbb5

@@ -146,6 +146,7 @@ fraction_le_respects_the_right_equivalence	pending	fraction.rs
 fraction_literal_comparison	pending	fraction.rs
 fraction_symmetric	pending	fraction.rs
 fraction_transitive	pending	fraction.rs
+identity	pending	t2.rs
 identity_is_neutral_on_the_left	pending	affine.rs
 identity_is_neutral_on_the_right	pending	affine.rs
 imp_elim	rule	kernel.rs
@@ -286,6 +287,7 @@ unit_one	pending	eisenstein_nt.rs
 wedge_is_antisymmetric	pending	metric.rs
 z_add_congr	applied	z.rs
 z_elim	rule	kernel.rs
+z_eq_by_identity	pending	t2.rs
 z_intro	rule	kernel.rs
 z_le_antisym	pending	zorder.rs
 z_le_neg	pending	zorder.rs
