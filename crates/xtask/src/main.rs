@@ -15,7 +15,6 @@ mod git_identity;
 mod hooks;
 mod prepush;
 mod push;
-#[allow(dead_code)]
 mod json;
 mod lanes;
 mod laws;

@@ -243,26 +243,26 @@ impl<'a> Image<'a> {
         let mode = meta.u16()?;
         let _uid = meta.u16()?;
         let _gid = meta.u16()?;
-        let mtime = meta.u32()?;
-        let number = meta.u32()?;
+        let _mtime = meta.u32()?;
+        let _number = meta.u32()?;
         let data = match kind {
             1 => {
                 let start_block = meta.u32()?;
                 let _nlink = meta.u32()?;
                 let file_size = u32::from(meta.u16()?);
                 let offset = meta.u16()?;
-                let parent = meta.u32()?;
-                Data::Dir(DirData { start_block, offset, file_size, parent })
+                let _parent = meta.u32()?;
+                Data::Dir(DirData { start_block, offset, file_size })
             }
             8 => {
                 let _nlink = meta.u32()?;
                 let file_size = meta.u32()?;
                 let start_block = meta.u32()?;
-                let parent = meta.u32()?;
+                let _parent = meta.u32()?;
                 let _index_count = meta.u16()?;
                 let offset = meta.u16()?;
                 let _xattr = meta.u32()?;
-                Data::Dir(DirData { start_block, offset, file_size, parent })
+                Data::Dir(DirData { start_block, offset, file_size })
             }
             2 => {
                 let start_block = u64::from(meta.u32()?);
@@ -270,22 +270,22 @@ impl<'a> Image<'a> {
                 let offset = meta.u32()?;
                 let file_size = u64::from(meta.u32()?);
                 let blocks = self.block_list(&mut meta, file_size, fragment)?;
-                Data::File(FileData { start_block, file_size, fragment, offset, blocks, sparse: 0 })
+                Data::File(FileData { start_block, file_size, fragment, offset, blocks })
             }
             9 => {
                 let start_block = meta.u64()?;
                 let file_size = meta.u64()?;
-                let sparse = meta.u64()?;
+                let _sparse = meta.u64()?;
                 let _nlink = meta.u32()?;
                 let fragment = meta.u32()?;
                 let offset = meta.u32()?;
                 let _xattr = meta.u32()?;
                 let blocks = self.block_list(&mut meta, file_size, fragment)?;
-                Data::File(FileData { start_block, file_size, fragment, offset, blocks, sparse })
+                Data::File(FileData { start_block, file_size, fragment, offset, blocks })
             }
             _ => Data::Other,
         };
-        Ok(Inode { kind, mode, mtime, number, data })
+        Ok(Inode { mode, data })
     }
 
     /// How many blocks a file has in its own block list.
@@ -403,15 +403,14 @@ impl<'a> Image<'a> {
     }
 }
 
+/// One inode's record, as far as this reader uses it.
+///
+/// `kind` selects the shape of the record and is matched where it is read, and
+/// `mtime` and `number` are fields the format carries that nothing here asks
+/// for: they are read to move the cursor and dropped, the way `_uid`, `_gid`
+/// and `_nlink` already were.
 struct Inode {
-    #[allow(dead_code)]
-    kind: u16,
-    #[allow(dead_code)]
     mode: u16,
-    #[allow(dead_code)]
-    mtime: u32,
-    #[allow(dead_code)]
-    number: u32,
     data: Data,
 }
 
@@ -425,8 +424,6 @@ struct DirData {
     start_block: u32,
     offset: u16,
     file_size: u32,
-    #[allow(dead_code)]
-    parent: u32,
 }
 
 struct FileData {
@@ -435,8 +432,6 @@ struct FileData {
     fragment: u32,
     offset: u32,
     blocks: Vec<u32>,
-    #[allow(dead_code)]
-    sparse: u64,
 }
 
 /// Reads across metadata block boundaries, which a table entry is allowed to.
