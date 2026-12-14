@@ -331,10 +331,18 @@ impl Built {
     fn steps(&self) -> usize {
         self.rows.iter().map(|r| r.steps).sum()
     }
+
+    /// The theorems whose derivation can be emitted, which is the number the
+    /// artifact a checker verifies actually exists for.
+    fn emittable(&self) -> usize {
+        self.rows.iter().filter(|r| r.emittable).count()
+    }
 }
 
 /// One theorem's row.
 struct Row {
+    /// Whether the derivation behind it can be emitted.
+    emittable: bool,
     name: String,
     module: String,
     statement: String,
@@ -839,6 +847,7 @@ fn build_with(
             },
             trace_complete: e.trace_complete,
             prover_backed: e.prover_backed,
+            emittable: e.derivation == "emittable",
         });
     }
 
@@ -1382,6 +1391,12 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str("# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint\n");
     out.push_str(&format!(
         "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts\n# for a function that takes arguments, which can only be a helper; a function that takes none\n# can be a theorem, and a helper row does not make it one. The helpers file counts because it\n# is printed from the tree, not because somebody wrote a row in it.\n"
+    ));
+    let emittable = rows.iter().filter(|r| r.emittable).count();
+    out.push_str(&format!(
+        "# emittable: {} theorem(s) of {} carry a derivation `recorder::emit` can write. This number\n# may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot\n# verify, and the artifact that verification runs on does not exist for it.\n",
+        emittable,
+        rows.len()
     ));
     let mut backed: Vec<&Row> = rows.iter().filter(|r| r.prover_backed).collect();
     backed.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
