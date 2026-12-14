@@ -832,6 +832,11 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    let shift = crate::shift::derived()?;
+    out.push_str(&format!("derived about shifting ({}):\n", shift.len()));
+    for (name, t) in &shift {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+    }
     let grassmann = crate::grassmann::derived()?;
     out.push_str(&format!(
         "derived about the exterior algebra ({}):\n",
