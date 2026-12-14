@@ -1131,18 +1131,41 @@ pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
     crate::kernel::trans(&pl, &sym(&pr)?)
 }
 
+/// `(a+b)*(a+b) = (a*a + b*a) + (a*b + b*b)`: the square of a two-term sum, all
+/// four products.
+///
+/// One `distrib_at` splits the right factor and two `mul_distrib_right` split the
+/// left one. The squares and cross products the norm opens into are all of this
+/// shape, so this is the step that every coordinate expansion repeats.
+pub fn square_of_two_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let sum = a.clone() + b.clone();
+    let (sa, sb) = (sum.clone() * a.clone(), sum.clone() * b.clone());
+    peano::chain(&[
+        peano::distrib_at(&sum, a, b)?,                 // (a+b)*(a+b) = (a+b)*a + (a+b)*b
+        add_congr(
+            &peano::mul_distrib_right(a, a, b)?,        // (a+b)*a = a*a + b*a
+            &peano::mul_distrib_right(b, a, b)?,        // (a+b)*b = a*b + b*b
+        )?,
+    ])
+    .map(|t| {
+        let _ = (&sa, &sb);
+        t
+    })
+}
+
 /// `(x+y+z)*(p+q+r)` written out: the product of two three-term sums, all nine
-/// products, in the order distribution hands them over.
+/// products, grouped by the left factor.
 ///
-/// This is the base of the multiplicative route to the norm. `distrib` splits the
-/// right sum once, then each of the three products `(x+y+z)*v` splits on its left
-/// factor with `mul_distrib_right`. Nothing is commuted, nothing is reassociated,
-/// and the nine products come out grouped by the right factor, which is the order
-/// the two distributions produce.
+/// This is the base of the multiplicative route to the norm. The left sum splits
+/// first, with two `mul_distrib_right`, and each of `x*v`, `y*v`, `z*v` then splits
+/// its right factor with two `distrib_at`. Nine products, eight additions, and no
+/// reassociation: the target shape is the one the splits hand over.
 ///
-/// Nine products and eight additions would be a degree-four polynomial identity if
-/// it were handed to `t2`, and `t2` prices that at 17,395 steps. Written this way
-/// it is the two distribution laws and no arithmetic at all.
+/// Grouping by the left factor is the cheaper of the two spellings. `distrib_at`
+/// is 201 steps and `mul_distrib_right` is 648, because the right law buys its
+/// direction with three `mul_comm` at 148 each. Grouping by the right factor needs
+/// three of the expensive one; grouping by the left needs two, and six of the cheap
+/// one.
 pub fn product_of_three_sums(
     x: &Expr,
     y: &Expr,
@@ -1155,24 +1178,19 @@ pub fn product_of_three_sums(
     let xyz = xy.clone() + z.clone();
     let pq = p.clone() + q.clone();
     let pqr = pq.clone() + r.clone();
-    let (tp, tq, tr) = (xyz.clone() * p.clone(), xyz.clone() * q.clone(), xyz.clone() * r.clone());
-    let ep = peano::chain(&[
-        peano::mul_distrib_right(p, &xy, z)?,        // (x+y+z)*p = (x+y)*p + z*p
-        add_congr(&peano::mul_distrib_right(p, x, y)?, &refl(&(z.clone() * p.clone()))?)?,
-    ])?;                                             //             = (x*p + y*p) + z*p
-    let eq = peano::chain(&[
-        peano::mul_distrib_right(q, &xy, z)?,
-        add_congr(&peano::mul_distrib_right(q, x, y)?, &refl(&(z.clone() * q.clone()))?)?,
-    ])?;
-    let er = peano::chain(&[
-        peano::mul_distrib_right(r, &xy, z)?,
-        add_congr(&peano::mul_distrib_right(r, x, y)?, &refl(&(z.clone() * r.clone()))?)?,
-    ])?;
+    let one = |a: &Expr| -> Result<Thm, Error> {
+        peano::chain(&[
+            peano::distrib_at(a, &pq, r)?,                          // a*pqr = a*(p+q) + a*r
+            add_congr(&peano::distrib_at(a, p, q)?, &refl(&(a.clone() * r.clone()))?)?,
+        ])
+    };                                                              //       = (a*p + a*q) + a*r
+    let (ex, ey, ez) = (one(x)?, one(y)?, one(z)?);
+    let zu = z.clone() * pqr.clone();
     let split = peano::chain(&[
-        peano::distrib_at(&xyz, &pq, r)?,            // xyz*pqr = xyz*(p+q) + xyz*r
-        add_congr(&peano::distrib_at(&xyz, p, q)?, &refl(&tr)?)?,
-    ])?;                                             //         = (tp + tq) + tr
-    let all = add_congr(&add_congr(&ep, &eq)?, &er)?;
+        peano::mul_distrib_right(&pqr, &xy, z)?,                    // xyz*pqr = (x+y)*pqr + z*pqr
+        add_congr(&peano::mul_distrib_right(&pqr, x, y)?, &refl(&zu)?)?,
+    ])?;
+    let all = add_congr(&add_congr(&ex, &ey)?, &ez)?;
     crate::kernel::trans(&split, &all)
 }
 

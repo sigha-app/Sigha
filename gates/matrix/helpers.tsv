@@ -481,7 +481,7 @@ power_rule	dual.rs	a4e978281d15a079
 premises_of	chain.rs	de3207473f25f41f
 prime	eisenstein_nt.rs	2bc12fb3cdae9ffd
 prime_is_not_unit	eisenstein_nt.rs	3504b91b18238d29
-product_of_three_sums	eisenstein.rs	4baac15f83a4eb6d
+product_of_three_sums	eisenstein.rs	558439b8bd1f1fc3
 products_normal	t2.rs	91e4f36f87248ad1
 proof	pi.rs	94f1f1db2d817fa9
 prop	elaborate.rs	f3430aa2f607eca2
@@ -599,6 +599,7 @@ split_right	t2.rs	50e46d2b0721098a
 square_monotone	eisenstein.rs	a48a0b39f3c46e43
 square_monotone_at	eisenstein.rs	f02f0298cbc655f1
 square_of_pair	eisenstein.rs	7a36abc0741d84ef
+square_of_two_terms	eisenstein.rs	bdfb601759afebfc
 square_shift_is_four_norms	eisenstein.rs	29e7743244fb975c
 square_succ_le	eisenstein.rs	fa5a331caeadde55
 statement	affine.rs	6d0374f9b9add785
