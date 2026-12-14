@@ -36,7 +36,7 @@ append	prove.rs	ca68d42e888b17f7
 apply	affine.rs	755e017073d09c42
 apply	artifact.rs	5c7fe21065a20368
 apply	chain.rs	19a593ba5d784b06
-apply_with	artifact.rs	556427f8f2de1d9e
+apply_with	artifact.rs	fded4599d6ce72a7
 arity	data.rs	5f9c6da0fb1a6325
 artifact	prove.rs	cbc256ab9883694e
 as_pi	prove.rs	5a4f7f9b63538ca9
@@ -107,6 +107,7 @@ compose	affine.rs	68df655c12c418d1
 compose_is_associative	affine.rs	023dcf9442b91cc2
 concl	kernel.rs	1247ef5402a106ad
 conclude	kernel.rs	1aff5bd452d4dd94
+congr_at	kernel.rs	d75a9c931902574e
 congruence_lemmas	kraft.rs	56a35f78b01b6067
 conjoin	grassmann.rs	d5f3813e44c87444
 constant	dual.rs	3322ad78b35d64d7
@@ -245,6 +246,7 @@ functions	data.rs	c53f7fa1a426e3fc
 get	defs.rs	e1839f3e1faa65df
 get	environment.rs	3ab2ca0f99f6f5c8
 gif_side_field	machine.rs	551500ec9fea003d
+go	kernel.rs	208ea1dfeb015791
 goal_size	kernel.rs	92ab3b57d8d059de
 head_step	eisenstein_nt.rs	cdfa6ddd8ae37a56
 hypothesis	kernel.rs	34504cd987ecda3b
