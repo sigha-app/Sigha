@@ -12,9 +12,6 @@
 
 use sigha_claims::{claim, claims_list};
 
-use crate::rtf::MAX_CODEPAGE_INDEX;
-use crate::zip_write::MAX_BYTES;
-
 // The most bytes one part of a package may be, as `Limits::DOCUMENT` states it:
 // the ceiling a table's row index is under, because a row costs a byte of it.
 const MAX_PART: u64 = 64 << 20;
@@ -27,7 +24,7 @@ claim!(
     site: "crates/sigha-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(bytes.len() as u32).to_le_bytes());",
     claim: "a member's length is measured into the u32 the central directory holds",
     limit: "MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header",
-    ceiling: MAX_BYTES as u128,
+    ceiling: crate::zip_write::MAX_BYTES as u128,
     fits: u32,
 );
 
@@ -39,7 +36,7 @@ claim!(
     site: "crates/sigha-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(offset as u32).to_le_bytes());",
     claim: "a member's offset is measured into the u32 the central directory holds",
     limit: "MAX_BYTES (u32::MAX): add_entry refuses an offset past it before it writes the header",
-    ceiling: MAX_BYTES as u128,
+    ceiling: crate::zip_write::MAX_BYTES as u128,
     fits: u32,
 );
 
@@ -51,7 +48,7 @@ claim!(
     site: "crates/sigha-formats/src/zip_write.rs::finish_with | self.out.extend_from_slice(&(dir_len as u32).to_le_bytes());",
     claim: "the directory's length is measured into the u32 its record holds",
     limit: "MAX_BYTES (u32::MAX): finish_with refuses a directory past it before it writes the record",
-    ceiling: MAX_BYTES as u128,
+    ceiling: crate::zip_write::MAX_BYTES as u128,
     fits: u32,
 );
 
@@ -63,7 +60,7 @@ claim!(
     site: "crates/sigha-formats/src/rtf.rs::decode | t[i] = i as u8 as char;",
     claim: "a codepage index below the table's 256 entries is carried by a byte whole",
     cannot: "the loop fills the table up to `MAX_CODEPAGE_INDEX`, 255, and a byte holds every index the table has",
-    ceiling: MAX_CODEPAGE_INDEX as u128,
+    ceiling: crate::rtf::MAX_CODEPAGE_INDEX as u128,
     fits: u8,
 );
 
@@ -89,7 +86,7 @@ claim!(
     site: "crates/sigha-formats/src/docx_model.rs::table | first_row: row as u32,",
     claim: "a table's row index is measured into the u32 a merge record holds",
     cannot: "a row costs at least one byte of the part, and `Limits::DOCUMENT` caps a part at 64 MiB",
-    ceiling: MAX_PART as u128,
+    ceiling: super::MAX_PART as u128,
     fits: u32,
 );
 

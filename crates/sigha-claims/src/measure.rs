@@ -200,11 +200,6 @@ macro_rules! measured_as {
     ($id:ident, $site:expr, $claim:expr, $falsifier:expr, $covers:expr, $proves:expr, $measure:path $(,)?) => {
         #[doc = concat!("The claim `", stringify!($id), "`, and the measurement that holds the tree to it.")]
         pub mod $id {
-            // The case families and the measurement are written where the claim
-            // is, and this module is one level below that.
-            #[allow(unused_imports)]
-            use super::*;
-
             /// The claim, as the registry reads it.
             pub static MEASUREMENT: $crate::Measurement = $crate::Measurement {
                 id: stringify!($id),
