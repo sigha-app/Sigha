@@ -109,6 +109,11 @@ true and they are not the same count: the rules are not all in `kernel.rs`.
 `divmod_intro`, `divmod_eq` and `divmod_lt` are `pub fn`s in `divmod.rs`, and the README
 counts them.
 
+Since this paragraph was written the count was settled by name, and it is **48**: the
+README's prose list is short `subst_eq` (`kernel.rs:871`, which ends in `conclude` and is
+named among the logic rules by the module comment at `kernel.rs:12`). Issue #515 carries
+that.
+
 A count of the rules has to say which scope it counted, exactly as a step count has to say
 which tree and which counter. "43 rules" is a count of one file's one-line signatures, and
 an enumeration that walks it leaves at least `ceil_intro`, `induction_on`,
@@ -134,8 +139,18 @@ inside the calculus, that is, reflection. Theorems are objects in our system tod
 derivations are not. Without reflection, a class-level statement is a theorem about the
 calculus in the meta-language, not in the calculus.
 
-**The first sensible class if reflection existed.** "`S^m(0) = S^n(0)` with `m != n`
-needs at least `|m - n|` steps", a constant bound over an infinite family.
+**The first sensible class if reflection existed.** The guess written here first was
+"`S^m(0) = S^n(0)` with `m != n` needs at least `|m - n|` steps". It was wrong twice
+over and `numeral-separation-bound.md` withdraws it: the equality version is vacuous
+(nothing proves it), and the disproof costs a constant 3 rule applications at every gap,
+because `lit_ne` refutes two `Lit` numerals in one step and `succ_ne_zero` matches
+`Succ(_) = Lit 0` without looking inside. Read that document before quoting any class
+statement from this one.
+
+**A limit of the instrument.** `Step` (`recorder.rs:10`) holds the rule, its arguments,
+its premise steps and its printed conclusion, and no calling module. So the recorder can
+say which rule ran and not who asked for it: "which module is paying for this" cannot be
+answered from a derivation, and no walk over one recovers the caller.
 
 None of this is implemented, and none of it is measured. The numbers in the sections
 above are the only measured things in this file.
