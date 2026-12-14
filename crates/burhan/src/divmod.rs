@@ -589,6 +589,51 @@ pub fn divmod_unique() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// `forall m a. exists w r q. DivMod(a, S(m), q, r, w) and S(r) <= S(m) and
+/// (forall q2 r2 w2. DivMod(a, S(m), q2, r2, w2) -> (q2 = q and r2 = r))`.
+///
+/// Division with remainder, whole: the quotient and the remainder exist, the
+/// remainder is under the divisor, and no other pair carries the same dividend.
+/// The three parts are the three theorems above it, joined at one statement, so a
+/// caller that holds a division holds all of what a division is.
+pub fn euclidean_division() -> Result<Thm, Error> {
+    let (m, a) = (Expr::var("m"), Expr::var("a"));
+    let k = Expr::Succ(Box::new(m.clone()));
+    let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
+    let t = close_division(&total, &a, &k, |h| {
+        let Some((_, k, q, r, w)) = unpack(h.concl()) else {
+            return Err(Error::Shape("euclidean_division needs a division with remainder"));
+        };
+        let sr = Expr::Succ(Box::new(r.clone()));
+        let bound = le_intro(&sr, &k, &w, &divmod_lt(h)?)?;
+        // the same division, written at a second triple
+        let (q2, r2, w2) = (Expr::var("q2"), Expr::var("r2"), Expr::var("w2"));
+        let d2 = divmod(&a, &k, &q2, &r2, &w2);
+        let law = all_elim(
+            &all_elim(
+                &all_elim(
+                    &all_elim(
+                        &all_elim(&all_elim(&all_elim(&all_elim(&divmod_unique()?, &a)?, &k)?, &q)?, &r)?,
+                        &w,
+                    )?,
+                    &q2,
+                )?,
+                &r2,
+            )?,
+            &w2,
+        )?;
+        let h2 = assume(d2.clone())?;
+        let pair = imp_elim(&imp_elim(&law, h)?, &h2)?;
+        let flipped = and_intro(&sym(&and_elim_left(&pair)?)?, &sym(&and_elim_right(&pair)?)?)?;
+        let unique = imp_intro(&d2, &flipped)?;
+        let unique = all_intro("w2", &unique)?;
+        let unique = all_intro("r2", &unique)?;
+        let unique = all_intro("q2", &unique)?;
+        and_intro(&bound, &unique)
+    })?;
+    all_intro("m", &t)
+}
+
 /// `pictures * (w*h + 2*(qw + rw)*(qh + rh)) <= budget`  |-
 /// `pictures * (w*h) <= budget`, where `DivMod(w, 2, qw, rw, _)` and
 /// `DivMod(h, 2, qh, rh, _)` are the two divisions the caller holds.
@@ -1071,6 +1116,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("divmod_total", divmod_total()?),
         ("nearest_division", nearest_division()?),
         ("divmod_unique", divmod_unique()?),
+        ("euclidean_division", euclidean_division()?),
         ("le_add_right", le_add_right(&x, &Expr::var("c"))?),
         ("aligned16_stride", ceil_up(&h16)?),
         ("aligned16_least", ceil_down(&h16)?),
