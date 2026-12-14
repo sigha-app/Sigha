@@ -42,6 +42,37 @@ pub fn norm_nat(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
     Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
 }
 
+/// `S(y + (x + t)) <= x + x  |-  S(y + t) <= x`: the slack the constraint states
+/// is the same one after the divisor comes out of the sum.
+///
+/// The constraint on the hexagon case is stated at `y + N` with `N = x + t`, and
+/// what the bound is compared against is `x`. `S(y + (x + t))` is `S(y + t) + x`,
+/// so the hypothesis is `S(y + t) + x <= x + x` and `x` cancels on the right.
+pub fn succ_slack_cancel(y: &Expr, t: &Expr, x: &Expr, j: &Expr) -> Result<Thm, Error> {
+    let (yt, xt) = (y.clone() + t.clone(), x.clone() + t.clone());
+    let hyp = Prop::Le(
+        Expr::Succ(Box::new(y.clone() + xt.clone())),
+        x.clone() + x.clone(),
+        j.clone(),
+    );
+    let h = assume(hyp.clone())?;
+    let inner = peano::chain(&[
+        sym(&peano::add_assoc_at(y, x, t)?)?,           // y+(x+t) = (y+x)+t
+        add_congr(&peano::add_comm_at(y, x)?, &refl(t)?)?, // = (x+y)+t
+        peano::add_assoc_at(x, y, t)?,                  // = x+(y+t)
+        peano::add_comm_at(x, &yt)?,                    // = (y+t)+x
+    ])?;
+    let moved = peano::chain(&[
+        crate::kernel::succ_congr(&inner)?,             // S(y+(x+t)) = S((y+t)+x)
+        sym(&crate::kernel::succ_add_ax(&yt, x)?)?,     // S((y+t)+x) = S(y+t)+x
+    ])?;
+    let h2 = order::le_congr_left(&sym(&moved)?, &h)?; // S(y+t)+x <= x+x
+    let sy = Expr::Succ(Box::new(yt.clone()));
+    let cancel = order::le_cancel_right(&sy, x, x, j)?;
+    let le = imp_elim(&cancel, &h2)?;
+    imp_intro(&hyp, &le)
+}
+
 /// `y <= x  |-  y*y <= x*x`: the square does not shrink the order.
 ///
 /// `x = y + d`, so `x*x = (y+d)*(y+d) = y*y + (d*y + (y*d + d*d))` and the gap is
