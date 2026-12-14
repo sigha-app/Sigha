@@ -2401,6 +2401,232 @@ fn four_norm_lt_square_stated() -> Result<Thm, Error> {
     imp_intro(&h2, &imp_intro(&h1, &t)?)
 }
 
+
+// ---------------------------------------------------------------------------
+// Sums of monomials, matched by hand
+// ---------------------------------------------------------------------------
+
+/// The right side of an equation.
+fn rhs(t: &Thm) -> Result<Expr, Error> {
+    match t.concl() {
+        Prop::Eq(_, r) => Ok(r.clone()),
+        _ => Err(Error::Shape("expected an equation")),
+    }
+}
+
+/// The order the two factors of a product are written in, for `factors_ordered`.
+fn shape_key(e: &Expr) -> String {
+    format!("{e:?}")
+}
+
+/// Every product's two factors in one fixed order, and the proof.
+///
+/// One `mul_comm` per product, lifted by `mul_congr`: the order is chosen by the
+/// printed shape of the two factors, so the same product written either way round
+/// arrives at the same term. Nothing else moves.
+fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(a, b) => {
+            let (a2, pa) = factors_ordered(a)?;
+            let (b2, pb) = factors_ordered(b)?;
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
+        }
+        Expr::Mul(a, b) => {
+            let (a2, pa) = factors_ordered(a)?;
+            let (b2, pb) = factors_ordered(b)?;
+            let joined = mul_congr(&pa, &pb)?; // a*b = a2*b2
+            if shape_key(&a2) <= shape_key(&b2) {
+                Ok((a2 * b2, joined))
+            } else {
+                let swapped = peano::mul_comm_at(&a2, &b2)?; // a2*b2 = b2*a2
+                Ok((
+                    b2.clone() * a2.clone(),
+                    crate::kernel::trans(&joined, &swapped)?,
+                ))
+            }
+        }
+        Expr::Succ(a) => {
+            let (a2, pa) = factors_ordered(a)?;
+            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+        }
+        _ => {
+            sigha_base::law!(catchall);
+            Ok((e.clone(), refl(e)?))
+        }
+    }
+}
+
+/// `a = b` when the two sums carry the same product terms, in any order.
+///
+/// `factors_ordered` puts each product's factors in one order with `mul_comm`,
+/// `right_nest` carries each side to the shape `t1 + (t2 + (t3 + t4))` with one
+/// `add_assoc` per level, and `align` moves the summands into place one at a time.
+/// A term on one side that is not on the other is an error, not something to
+/// compute away.
+fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let (a2, pa) = factors_ordered(a)?;
+    let (b2, pb) = factors_ordered(b)?;
+    let nested_a = right_nest(&a2)?;
+    let a3 = rhs(&nested_a)?;
+    let nested_b = right_nest(&b2)?;
+    let b3 = rhs(&nested_b)?;
+    let middle = align(&a3, &b3)?;
+    peano::chain(&[pa, nested_a, middle, sym(&nested_b)?, sym(&pb)?])
+}
+
+/// Every product of a sum opened out, and the proof.
+///
+/// `distrib_at` and `mul_distrib_right` at each product that has a sum as a
+/// factor, and nothing else: a product of two variables is left as it is.
+fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(a, b) => {
+            let (a2, pa) = distributed(a)?;
+            let (b2, pb) = distributed(b)?;
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
+        }
+        Expr::Mul(a, b) => {
+            let (a2, pa) = distributed(a)?;
+            let (b2, pb) = distributed(b)?;
+            let joined = mul_congr(&pa, &pb)?; // a*b = a2*b2
+            match &b2 {
+                Expr::Add(p, q) => {
+                    let split = peano::distrib_at(&a2, p, q)?; // a2*(p+q) = a2*p + a2*q
+                    let opened = a2.clone() * p.as_ref().clone() + a2.clone() * q.as_ref().clone();
+                    let (value, tail) = distributed(&opened)?;
+                    Ok((value, peano::chain(&[joined, split, tail])?))
+                }
+                _ => match &a2 {
+                    Expr::Add(p, q) => {
+                        let split = peano::mul_distrib_right(&b2, p, q)?;
+                        let opened =
+                            p.as_ref().clone() * b2.clone() + q.as_ref().clone() * b2.clone();
+                        let (value, tail) = distributed(&opened)?;
+                        Ok((value, peano::chain(&[joined, split, tail])?))
+                    }
+                    _ => {
+                        sigha_base::law!(catchall);
+                        Ok((a2 * b2, joined))
+                    }
+                },
+            }
+        }
+        Expr::Succ(a) => {
+            let (a2, pa) = distributed(a)?;
+            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+        }
+        _ => {
+            sigha_base::law!(catchall);
+            Ok((e.clone(), refl(e)?))
+        }
+    }
+}
+
+/// `a = b` for two sums of products: both sides opened with the two distributive
+/// laws, then the summands permuted into one order.
+fn sums_equal(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let (a2, pa) = distributed(a)?;
+    let (b2, pb) = distributed(b)?;
+    let perm = same_terms(&a2, &b2)?;
+    peano::chain(&[pa, perm, sym(&pb)?])
+}
+
+/// `forall b k. k*k + (b + k)*b = (b + k)*k + b*b`: the norm has two shapes and
+/// they are the same number.
+///
+/// The left side is `(a - b)^2 + a*b` at `a = b + k`, the right side is
+/// `a*(a - b) + b^2` at the same `a`. Opened out, both are `k*k + b*b + k*b` and
+/// `b*k + k*k + b*b`: the same three products, and the permutation between them is
+/// one `mul_comm` on `k*b` and the summands moved.
+pub fn norm_nat_shape() -> Result<Thm, Error> {
+    let (b, k) = (Expr::var("b"), Expr::var("k"));
+    let a = b.clone() + k.clone();
+    let left = (k.clone() * k.clone()) + (a.clone() * b.clone());
+    let right = (a.clone() * k.clone()) + (b.clone() * b.clone());
+    let eq = sums_equal(&left, &right)?;
+    let t = all_intro("k", &eq)?;
+    all_intro("b", &t)
+}
+
+/// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(real(x*y), real(x)*real(y) - imag(x)*imag(y))`
+/// at the pairs.
+///
+/// The right side is `z_mul`'s formula at `(a, c)` and at `(b, d)`, with the
+/// second difference written the way a pair writes a difference: `p - q` is
+/// `(p_first + q_second, p_second + q_first)`. Both sides of `z_intro`'s equation
+/// are eight products, and the permutation between them is the whole proof.
+pub fn mul_real_is_the_integer_difference() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let Coords { r1: real_first, r2: real_second, i1: _, i2: _ } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
+    let (ac_first, ac_second) = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
+    let (bd_first, bd_second) = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
+    let left = ac_first.clone() + bd_second.clone();
+    let right = ac_second.clone() + bd_first.clone();
+
+    let eq = sums_equal(&(real_first.clone() + right.clone()), &(left.clone() + real_second.clone()))?;
+    let t = z_intro(&real_first, &real_second, &left, &right, &eq)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+/// `ZEq(imag(x*y), real(x)*imag(y) + imag(x)*real(y) - imag(x)*imag(y))`.
+///
+/// The same reading on the other axis: three `z_mul`s, added and with the last one
+/// subtracted by swapping its sides. Twelve products a side, and the permutation
+/// between them.
+pub fn mul_imag_is_the_integer_sum() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let Coords { r1: _, r2: _, i1: imag_first, i2: imag_second } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
+    let (ad_first, ad_second) = (p(&a1, &d1) + p(&a2, &d2), p(&a1, &d2) + p(&a2, &d1));
+    let (bc_first, bc_second) = (p(&b1, &c1) + p(&b2, &c2), p(&b1, &c2) + p(&b2, &c1));
+    let (bd_first, bd_second) = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
+    let left = ad_first.clone() + bc_first.clone() + bd_second.clone();
+    let right = ad_second.clone() + bc_second.clone() + bd_first.clone();
+
+    let eq = sums_equal(&(imag_first.clone() + right.clone()), &(left.clone() + imag_second.clone()))?;
+    let t = z_intro(&imag_first, &imag_second, &left, &right, &eq)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -2411,6 +2637,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("mul_real_is_associative", mul_real_is_associative()?),
         ("norm_is_zero_at_zero", norm_is_zero_at_zero()?),
+        ("norm_nat_shape", norm_nat_shape()?),
+        ("mul_real_is_the_integer_difference", mul_real_is_the_integer_difference()?),
+        ("mul_imag_is_the_integer_sum", mul_imag_is_the_integer_sum()?),
         ("norm_nat_total", norm_nat_total()?),
         ("norm_nat_swap", norm_nat_swap()?),
         ("norm_nat_distance", norm_nat_distance()?),
@@ -2495,6 +2724,20 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The three laws of this batch, measured on their own.
+    #[test]
+    fn the_hand_proved_laws_are_measured_on_their_own() {
+        for (name, t) in [
+            ("norm_nat_shape", norm_nat_shape()),
+            ("mul_real_is_the_integer_difference", mul_real_is_the_integer_difference()),
+            ("mul_imag_is_the_integer_sum", mul_imag_is_the_integer_sum()),
+        ] {
+            let t = t.expect("the law builds");
+            assert!(t.hyps().is_empty(), "{name} carries a hypothesis");
+            println!("{name} kernel_steps={}", t.steps());
+        }
+    }
 
 
 
