@@ -207,6 +207,8 @@ norm_nat_shape	pending	eisenstein.rs
 norm_nat_swap	pending	eisenstein.rs
 norm_nat_total	pending	eisenstein.rs
 norm_nat_unique	pending	eisenstein.rs
+norm_negative_split	instance	eisenstein.rs
+norm_positive_split	instance	eisenstein.rs
 norm_z_unique	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs

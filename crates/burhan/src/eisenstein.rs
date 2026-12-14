@@ -1131,6 +1131,52 @@ pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
     crate::kernel::trans(&pl, &sym(&pr)?)
 }
 
+/// `pos(s)` regrouped as the two positive blocks of the product: `s1² + s2²` and
+/// `t1² + t2²`, next to the cross block `s1t2 + t1s2`.
+///
+/// `norm_z` writes the positive side as `s1² + t1² + (s2² + t2²) + (s1t2 + t1s2)`,
+/// which pairs the two coordinates of different elements. The split that
+/// multiplicativity needs pairs each element with itself, so that `s1² + s2²`
+/// minus `s1s2 + t1t2` can be read as `N(δ)` and `t1² + t2²` minus the rest as
+/// `N(ε)`. Nothing is multiplied or expanded: this is four summands moving inside
+/// a sum, and the outer cross block never moves.
+pub fn norm_positive_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result<Thm, Error> {
+    let (a, b) = (s1.clone() * s1.clone(), t1.clone() * t1.clone());
+    let (c, d) = (s2.clone() * s2.clone(), t2.clone() * t2.clone());
+    let cross = s1.clone() * t2.clone() + t1.clone() * s2.clone();
+    let lhs = a.clone() + b.clone() + (c.clone() + d.clone()) + cross.clone();
+    let rhs = a.clone() + c.clone() + (b.clone() + d.clone()) + cross.clone();
+    let four = peano::chain(&[
+        peano::add_assoc_at(&a, &b, &(c.clone() + d.clone()))?, // = a + (b + (c+d))
+        add_congr(&refl(&a)?, &sym(&peano::add_assoc_at(&b, &c, &d)?)?)?, // = a + ((b+c) + d)
+        add_congr(
+            &refl(&a)?,
+            &add_congr(&peano::add_comm_at(&b, &c)?, &refl(&d)?)?,
+        )?,                                                          // = a + ((c+b) + d)
+        add_congr(&refl(&a)?, &peano::add_assoc_at(&c, &b, &d)?)?,    // = a + (c + (b+d))
+        sym(&peano::add_assoc_at(&a, &c, &(b.clone() + d.clone()))?)?, // = (a+c) + (b+d)
+    ])?;
+    add_congr(&four, &refl(&cross)?)
+}
+
+/// `neg(s)` regrouped as `s1s2 + t1t2` next to `2*s1t1 + 2*s2t2`: the two blocks
+/// the product's negative side is the sum of.
+///
+/// Three summands rotating inside a sum. `norm_z` writes `2*s1t1 + (s1s2 + t1t2) +
+/// 2*s2t2`, and the second element's own block has to come out in front of the
+/// doubled cross term for the split to line up with `N(ε)`.
+pub fn norm_negative_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result<Thm, Error> {
+    let x = Expr::lit(2) * (s1.clone() * t1.clone());
+    let y = s1.clone() * s2.clone() + t1.clone() * t2.clone();
+    let z = Expr::lit(2) * (s2.clone() * t2.clone());
+    peano::chain(&[
+        peano::add_assoc_at(&x, &y, &z)?,        // (x+y)+z = x + (y+z)
+        add_congr(&refl(&x)?, &peano::add_comm_at(&y, &z)?)?, // = x + (z+y)
+        sym(&peano::add_assoc_at(&x, &z, &y)?)?, // = (x+z) + y
+        peano::add_comm_at(&(x.clone() + z.clone()), &y)?, // = y + (x+z)
+    ])
+}
+
 /// `(a+b)*(a+b) = (a*a + b*a) + (a*b + b*b)`: the square of a two-term sum, all
 /// four products.
 ///
