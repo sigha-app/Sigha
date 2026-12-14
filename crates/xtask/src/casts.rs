@@ -17,8 +17,17 @@
 //! ```text
 //! cargo xtask casts            check the tree against gates/laws/casts.txt
 //! cargo xtask casts --write    rewrite the list from the tree, keeping reasons
+//! cargo xtask casts --write --lower-pin   rewrite it below `LEGACY_PIN`, on purpose
 //! cargo xtask casts --log F    check a captured clippy run instead of running one
 //! ```
+//!
+//! `--write` is the one mode that can lose the measurement, so it is the one mode
+//! that refuses: a run that named no cast at all writes nothing (an empty stream
+//! is a measurement of nothing, not a tree with no casts), and a rewrite whose
+//! legacy count lands below `LEGACY_PIN` writes nothing either, because a pin
+//! that stays where it was while the tree moved measures nothing. Lowering the
+//! pin is a decision, so it is a flag on the command and an edit in this file,
+//! and neither happens by accident.
 //!
 //! A row is `path::fn | the code on the line` and a reason, one of:
 //!
@@ -69,7 +78,7 @@ const LIST: &str = "gates/laws/casts.txt";
 /// left with their code, so the pin comes down to the rows: 1470.
 const LEGACY_PIN: usize = 1466;
 
-const USAGE: &str = "usage: cargo xtask casts [--check] [--write] [--log FILE]";
+const USAGE: &str = "usage: cargo xtask casts [--check] [--write [--lower-pin]] [--log FILE]";
 
 /// One cast, as the tree has it: the key it is written down under, and the
 /// reason the list gives, if any.
@@ -79,12 +88,14 @@ struct Site {
 
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
+    let mut lower_pin = false;
     let mut log: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--check" => {}
             "--write" => write = true,
+            "--lower-pin" => lower_pin = true,
             "--log" => {
                 i += 1;
                 match args.get(i) {
@@ -121,7 +132,17 @@ pub fn run(args: &[String]) -> i32 {
     let path = root.join(LIST);
     let rows = read_rows(&path);
     if write {
-        return write_list(&path, &rows, &sites);
+        // The freshness of the run is a fact about the run, not about the tree, so
+        // it is read where the run happened and only `--write` acts on it.
+        let (fresh, total) = crate::clippy_sites::units(&text);
+        if !may_write(fresh, total) {
+            return 1;
+        }
+        return write_list(&path, &rows, &sites, lower_pin);
+    }
+    if lower_pin {
+        eprintln!("casts: --lower-pin is a mode of --write; on its own it changes nothing");
+        return 2;
     }
     check(&rows, &sites)
 }
@@ -147,6 +168,35 @@ pub(crate) fn check_text(text: &str) -> i32 {
 /// cargo re-check the crates - diagnostics are emitted when a crate is built, not
 /// replayed from a cache - so this command costs a clippy pass every time it runs.
 fn capture() -> Result<String, i32> {
+    capture_with_program("cargo")
+}
+
+/// Whether a run may be written down.
+///
+/// A run that left units fresh holds the diagnostics of whatever the target
+/// directory had built and not of the rest, and a list written from that is a
+/// list that lost the rows it did not see. `--check` reads such a stream and lets
+/// the comparison decide - a partial stream shows up as rows the tree no longer
+/// has, and an empty one as zero sites - but `--write` has nothing to compare
+/// against, so it refuses first. The same test `cargo xtask clippy --check` makes
+/// on the shared stream, made here because this command runs its own pass.
+fn may_write(fresh: usize, total: usize) -> bool {
+    if fresh == 0 {
+        return true;
+    }
+    eprintln!(
+        "casts: {fresh} of {total} units were fresh, so this run holds the diagnostics of {} of \
+         {total} units and not of the rest. A list written from it would lose the rows it did not \
+         see. Nothing was written; run it cold: CARGO_TARGET_DIR=$(mktemp -d) cargo xtask casts --write",
+        total - fresh
+    );
+    false
+}
+
+/// `capture` with the program named, so a test can hand it a `cargo` that is not
+/// installed and a `cargo` that answers nothing, and check that both are red. A
+/// measurement that could not be taken is not a tree with no casts.
+fn capture_with_program(program: &str) -> Result<String, i32> {
     // The cache is keyed by the tree. Cargo's diagnostics are replayed from the
     // target directory, and a target directory shared between worktrees answers
     // for whichever tree last built it: measured on 11 December, the same tree
@@ -165,7 +215,7 @@ fn capture() -> Result<String, i32> {
             own.display()
         );
     }
-    let out = std::process::Command::new("cargo")
+    let out = std::process::Command::new(program)
         .args([
             "clippy",
             "--offline",
@@ -186,19 +236,54 @@ fn capture() -> Result<String, i32> {
         .current_dir(&root)
         .env("CARGO_TARGET_DIR", &own)
         .output();
-    match out {
-        Ok(o) => {
-            if !o.status.success() {
-                eprintln!("casts: clippy exited {} - the count is from a failed run", o.status.code().unwrap_or(-1));
-                return Err(1);
-            }
-            Ok(String::from_utf8_lossy(&o.stdout).into_owned())
-        }
-        Err(e) => {
-            eprintln!("casts: could not run cargo: {e}");
-            Err(2)
-        }
+    read_run(program, out)
+}
+
+/// A run, as far as this command cares about one: whether it started at all,
+/// whether it succeeded, the code it exited with for the message, and what it
+/// wrote to stdout.
+///
+/// The verdict is split from the spawn so that every way a run can fail is tested
+/// without a program that has to be executable: a test that fakes `cargo` with a
+/// shell script is a test that passes on one platform and fails on another with
+/// "not a valid Win32 application", which says nothing about this command. The
+/// one thing a test cannot build here is a program that does not start, and that
+/// case has a test of its own that spawns a name no machine has.
+struct Run {
+    started: Result<(), String>,
+    ok: bool,
+    code: Option<i32>,
+    stdout: Vec<u8>,
+}
+
+/// What a finished run means: a run that could not start is red (2), a run that
+/// exited non-zero is red (1), and a run that finished is its stdout.
+fn read_run(program: &str, out: std::io::Result<std::process::Output>) -> Result<String, i32> {
+    let run = match out {
+        Ok(o) => Run {
+            started: Ok(()),
+            ok: o.status.success(),
+            code: o.status.code(),
+            stdout: o.stdout,
+        },
+        Err(e) => Run { started: Err(e.to_string()), ok: false, code: None, stdout: Vec::new() },
+    };
+    verdict(program, run)
+}
+
+fn verdict(program: &str, run: Run) -> Result<String, i32> {
+    if let Err(e) = run.started {
+        eprintln!("casts: could not run {program}: {e}");
+        return Err(2);
     }
+    if !run.ok {
+        eprintln!(
+            "casts: clippy exited {} - the count is from a failed run",
+            run.code.unwrap_or(-1)
+        );
+        return Err(1);
+    }
+    Ok(String::from_utf8_lossy(&run.stdout).into_owned())
 }
 
 /// Every site clippy named, deduped on the line it is on, keyed the way the list
@@ -417,7 +502,17 @@ fn write_list(
     path: &std::path::Path,
     rows: &BTreeMap<String, String>,
     sites: &[Site],
+    lower_pin: bool,
 ) -> i32 {
+    if sites.is_empty() {
+        eprintln!(
+            "casts: zero sites, so there is no list to write. The rule did not fire - the lint is \
+             probably not enabled in the run that produced this - and writing what it found would \
+             replace {} rows with none. A measurement of nothing does not become the list",
+            rows.len()
+        );
+        return 1;
+    }
     let now: BTreeSet<&str> = sites.iter().map(|s| s.key.as_str()).collect();
     let mut out = String::from(
         "# Every cast clippy can prove can lose bits, and why it is safe.\n\
@@ -426,6 +521,23 @@ fn write_list(
          # cannot lose a bit, or `legacy: not examined` for one nobody has looked at. The legacy\n\
          # count may only go down. Rewritten by `cargo xtask casts --write`.\n",
     );
+    // What the rewrite would leave saying nobody has looked: the surviving rows
+    // that still say it, plus every key that arrives without a reason. A count
+    // below the pin is a repair, and a repair lowers the pin in the same change.
+    let legacy_after = rows
+        .iter()
+        .filter(|(k, r)| now.contains(k.as_str()) && r.starts_with("legacy:"))
+        .count()
+        + sites.iter().filter(|s| !rows.contains_key(&s.key)).count();
+    if legacy_after < LEGACY_PIN && !lower_pin {
+        eprintln!(
+            "casts: this rewrite would leave {legacy_after} rows saying nobody has looked, below \
+             the pin of {LEGACY_PIN}. A pin above the tree measures nothing, so the pin comes down \
+             with the rows - edit LEGACY_PIN in this file to {legacy_after}, or pass --lower-pin if \
+             you are lowering it in the same change. Nothing was written"
+        );
+        return 1;
+    }
     let mut arrived = 0usize;
     let mut left = 0usize;
     for k in rows.keys() {
@@ -458,5 +570,119 @@ fn write_list(
         "casts: {} rows written, {arrived} new, {left} gone",
         now.len()
     );
+    if legacy_after > LEGACY_PIN {
+        eprintln!(
+            "casts: {legacy_after} of those rows say nobody has looked, above the pin of \
+             {LEGACY_PIN}; `cargo xtask casts` refuses this list until the {arrived} new row(s) say \
+             why they are safe. Written, because a row that is in the list and wrong is a row \
+             somebody can find"
+        );
+    }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A run that finished and failed: the count it would print is the count of a
+    /// failed compile, and it is refused rather than read.
+    #[test]
+    fn a_run_that_failed_is_red() {
+        let code = verdict(
+            "cargo",
+            Run { started: Ok(()), ok: false, code: Some(1), stdout: Vec::new() },
+        )
+        .err()
+        .expect("a clippy that exited non-zero is not a measurement");
+        assert_eq!(code, 1, "a failed run is red");
+    }
+
+    /// A run that never started: no toolchain, or a cargo that is not there. The
+    /// gate cannot measure, so it says so rather than reading an empty stream.
+    #[test]
+    fn a_run_that_could_not_start_is_red() {
+        let code = verdict(
+            "cargo",
+            Run {
+                started: Err("No such file or directory (os error 2)".to_string()),
+                ok: false,
+                code: None,
+                stdout: Vec::new(),
+            },
+        )
+        .err()
+        .expect("a program that did not start is not a measurement");
+        assert_eq!(code, 2, "a program that could not be started is red");
+    }
+
+    /// A `cargo` that is not on this machine at all, through the real spawn: the
+    /// half of the check a test cannot build by hand.
+    #[test]
+    fn a_cargo_that_is_not_there_is_red() {
+        let code = capture_with_program("cargo-that-sigha-does-not-install")
+            .err()
+            .expect("a program that does not exist is not a measurement");
+        assert_eq!(code, 2, "a program that could not be started is red");
+    }
+
+    /// A run that finished, exited zero, and named no cast: clippy measured
+    /// nothing. That stream is a measurement of nothing, and the check that reads
+    /// it has to be red rather than empty-and-therefore-fine.
+    #[test]
+    fn a_run_that_named_nothing_is_red_at_the_check() {
+        let text = verdict(
+            "cargo",
+            Run { started: Ok(()), ok: true, code: Some(0), stdout: Vec::new() },
+        )
+        .expect("a run that exited zero is a run that finished");
+        assert!(text.is_empty(), "the run wrote nothing to stdout");
+        assert_ne!(
+            check_text(&text),
+            0,
+            "a stream with no cast in it is a measurement of nothing, and the check has to be red"
+        );
+    }
+
+    /// A run whose units were all fresh: cargo answered from the target directory
+    /// and not from the tree. `--write` refuses it outright, and `--check` finds no
+    /// cast in it and is red for that.
+    #[test]
+    fn a_warm_run_is_not_written_and_does_not_pass_the_check() {
+        let text = verdict(
+            "cargo",
+            Run {
+                started: Ok(()),
+                ok: true,
+                code: Some(0),
+                stdout: b"{\"reason\":\"compiler-artifact\",\"fresh\":true}\n".to_vec(),
+            },
+        )
+        .expect("a run that exited zero is a run that finished");
+        let (fresh, total) = crate::clippy_sites::units(&text);
+        assert_eq!((fresh, total), (1, 1), "the run says every unit was fresh");
+        assert!(!may_write(fresh, total), "--write refuses a warm run");
+        assert!(may_write(0, total), "a cold run is written");
+        assert_ne!(check_text(&text), 0, "a warm stream names no cast, so the check is red");
+    }
+
+    /// `--write` from a run that measured nothing would replace the whole list
+    /// with its header. The rows are the measurement; a run that found none is
+    /// not evidence that there are none.
+    #[test]
+    fn writing_from_a_run_that_measured_nothing_leaves_the_list_alone() {
+        let dir = std::env::temp_dir().join(format!("casts-write-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("casts.txt");
+        let row = "crates/a/src/lib.rs::f | x as u8\tlegacy: not examined\n";
+        std::fs::write(&path, row).unwrap();
+        let rows = read_rows(&path);
+        assert_eq!(rows.len(), 1, "the fixture row is the list before the write");
+
+        let code = write_list(&path, &rows, &[], false);
+
+        assert_ne!(code, 0, "a list written from no sites is red");
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(after, row, "the list is where it was");
+    }
 }
