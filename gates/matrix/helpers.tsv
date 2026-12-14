@@ -105,7 +105,7 @@ derivation_is_a_product_rule	dual.rs	7baedc668939dc86
 derivation_is_additive	dual.rs	8318acc342e0874a
 derived	subtract.rs	abcf8d4c52e0c531
 derived	divmod.rs	cc0e90a844b2439b
-derived	eisenstein.rs	7576b18f844dac9b
+derived	eisenstein.rs	ed3ffc02a3ef1557
 derived	eisenstein_nt.rs	68fbe3ba1a3173d2
 derived	grassmann.rs	a3a79b9e08c1de36
 derived	order.rs	fb03580d43db85c8
@@ -315,6 +315,7 @@ node	pi.rs	e026758f162fa3e0
 norm_is_zero_at_zero	eisenstein.rs	4becdacb114e3269
 norm_mul_at	eisenstein.rs	6e8da2d85f192584
 norm_mul_imag	eisenstein.rs	1abae104eb23f8fe
+norm_mul_is_the_sum_form	eisenstein.rs	f89d2643650544ad
 norm_mul_real	eisenstein.rs	bb46e64af4d1634a
 norm_nat	eisenstein.rs	368c4f4d4f12b569
 norm_nat_distance	eisenstein.rs	3945b809988e9917

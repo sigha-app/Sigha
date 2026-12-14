@@ -169,6 +169,7 @@ no_self_successor	pending	peano.rs
 norm_is_zero_at_zero	pending	eisenstein.rs
 norm_mul_at	pending	eisenstein.rs
 norm_mul_imag	pending	eisenstein.rs
+norm_mul_is_the_sum_form	pending	eisenstein.rs
 norm_mul_real	pending	eisenstein.rs
 norm_nat_distance	pending	eisenstein.rs
 norm_nat_swap	pending	eisenstein.rs
