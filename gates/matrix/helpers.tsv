@@ -745,7 +745,7 @@ swap_at	eisenstein.rs	9e3c4300ee9b315c
 same_terms_flat_inner	eisenstein.rs	5fb00d110d805e86
 flat_mul	eisenstein.rs	31feee6e62b4415a
 sort_factors	eisenstein.rs	f3845432f41e50e2
-flatten_factors	eisenstein.rs	7fbeef84f7200b23
+flatten_factors	eisenstein.rs	0a3889e9651502d7
 strip_zeros	eisenstein.rs	c100c14a6b5ec188
 expand_all	eisenstein.rs	d9a5ce87a61520d9
 leaf_count	eisenstein.rs	bbc226c56ea516b2
@@ -762,7 +762,7 @@ same_terms_flat	eisenstein.rs	43a89ec6ab10203e
 transform_statement	measure.rs	0e7db70ba704f6d8
 brahma_square_mirror	eisenstein.rs	65ba3f4a07f3cca1
 brahma_scaled_mirror	eisenstein.rs	877e81f61d7de955
-brahma_k_left_mirror	eisenstein.rs	956a5972f5777b6f
+brahma_k_left_mirror	eisenstein.rs	9716e83b075f6d83
 brahma_k_sum_right_mirror	eisenstein.rs	6455c553c9e3cf0e
 brahma_k_sum_mirror	eisenstein.rs	8ada47362f14704b
 norm_mul_at_mirror	eisenstein.rs	74ebc82a5ba3f11a
