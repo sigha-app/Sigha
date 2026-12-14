@@ -2329,4 +2329,117 @@ mod tests {
         );
     }
 
+
+    /// Every rule in the kernel has a wrapper in the recorder, and every wrapper
+    /// names a rule the kernel has.
+    ///
+    /// `recorder.rs` is what writes a step into a trace. A rule the kernel has and
+    /// the recorder does not wrap is a proof that runs, a trace that loses the
+    /// step, and a count that comes back from somewhere other than the proof: the
+    /// rule fires, nothing is recorded, and the number the theorem reports is not
+    /// about the tree of steps that produced it. That is the shape of the defect
+    /// the other three guards in this module close, one layer further out.
+    ///
+    /// The two lists below are closed on purpose. A name in neither fails the
+    /// test, so a rule added tomorrow cannot arrive without a wrapper and cannot
+    /// arrive silently unwrapped.
+    #[test]
+    fn every_rule_in_the_kernel_has_a_recorder_wrapper() {
+        // Rules the kernel builds and the recorder does not wrap yet. Every one of
+        // them is a rule: it takes premises and returns a theorem. The list may
+        // only shrink, and it does so in the commit that writes the wrapper,
+        // because the second assertion below fails on a name that is wrapped and
+        // still listed here.
+        const UNWRAPPED: [&str; 10] = [
+            "ceil_down",
+            "ceil_intro",
+            "ceil_up",
+            "induction_on",
+            "lit_ne",
+            "pow_succ_inv",
+            "pow_zero_inv",
+            "subst_eq",
+            "z_elim",
+            "z_intro",
+        ];
+
+        let kernel = include_str!("kernel.rs");
+        let recorder = include_str!("recorder.rs");
+
+        // A rule is a `pub fn` whose signature returns a theorem. Read the
+        // signature, not the body: the body is where the rule is built and a
+        // reader who wants the list should not have to follow it.
+        let mut rules: Vec<String> = Vec::new();
+        let mut rest = kernel;
+        while let Some(at) = rest.find("pub fn ") {
+            let after = &rest[at + "pub fn ".len()..];
+            let name: String = after
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            let tail = &after[name.len()..];
+            let signature_ends = tail.find('{').unwrap_or(tail.len());
+            if tail[..signature_ends].contains("Result<Thm, Error>") && !name.is_empty() {
+                rules.push(name);
+            }
+            rest = &after[signature_ends.min(after.len())..];
+        }
+        assert!(
+            rules.len() > 30,
+            "the scan found {} rules, so it is not reading the file it thinks it is",
+            rules.len()
+        );
+
+        let wrapped: Vec<String> = {
+            let head = recorder
+                .find("rules! {")
+                .expect("recorder.rs has no `rules!` block, so this scan read nothing");
+            let block = &recorder[head..];
+            let end = block.find("\n}").expect("the `rules!` block never closes");
+            block[..end]
+                .lines()
+                .filter_map(|line| {
+                    let trimmed = line.trim_start();
+                    let name: String = trimmed
+                        .chars()
+                        .take_while(|c| c.is_alphanumeric() || *c == '_')
+                        .collect();
+                    if trimmed[name.len()..].starts_with('(') && !name.is_empty() {
+                        Some(name)
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        };
+        assert!(
+            wrapped.len() > 30,
+            "the scan found {} wrappers, so it is not reading the file it thinks it is",
+            wrapped.len()
+        );
+
+        for rule in &rules {
+            assert!(
+                wrapped.contains(rule) || UNWRAPPED.contains(&rule.as_str()),
+                "`{rule}` builds a theorem in kernel.rs and `rules!` in recorder.rs does not wrap it, so a proof that uses it records no step: write the wrapper, or name it in UNWRAPPED with the reason it is not a rule"
+            );
+        }
+        for name in UNWRAPPED {
+            assert!(
+                rules.iter().any(|rule| rule == name),
+                "`{name}` is listed as unwrapped and the kernel no longer has a rule by that name"
+            );
+            assert!(
+                !wrapped.iter().any(|wrapper| wrapper == name),
+                "`{name}` has a wrapper now, so it leaves UNWRAPPED in the same commit"
+            );
+        }
+        for wrapper in &wrapped {
+            assert!(
+                rules.iter().any(|rule| rule == wrapper),
+                "recorder.rs wraps `{wrapper}` and the kernel has no `pub fn {wrapper}` that returns a theorem"
+            );
+        }
+    }
+
 }
