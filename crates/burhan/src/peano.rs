@@ -753,6 +753,16 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    // The lattice: the triangle law, the polarisation, the two forms and
+    // Pythagoras, all over `Z[w]` and all built through `derive`.
+    let lattice = crate::lattice::derived()?;
+    out.push_str(&format!("derived about the lattice ({}):\n", lattice.len()));
+    for (name, t) in &lattice {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let divmod = crate::divmod::derived()?;
     out.push_str(&format!("derived about division ({}):\n", divmod.len()));
     for (name, t) in &divmod {
