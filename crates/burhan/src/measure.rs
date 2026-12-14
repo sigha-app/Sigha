@@ -76,12 +76,11 @@ fn negative(p: &Expr, q: &Expr, r: &Expr, s: &Expr) -> Expr {
 /// The forward direction is `(x, y) -> (2x - y, y)`, which divides by nothing,
 /// so this needs no parity condition. Measured 2,851.
 pub fn transform() -> Result<usize, Error> {
-    transform_pair().map(|t| t.steps())
+    transform_statement(&Expr::var("a"), &Expr::var("b")).map(|t| t.steps())
 }
 
-fn transform_pair() -> Result<Thm, Error> {
-    let v = |n: &str| Expr::var(n);
-    let (a, b) = (v("a"), v("b"));
+/// `(a+b)^2 + 4b^2 = a^2 + 3b^2 + 2ab + 2b^2` for the two variables given.
+fn transform_statement(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     let bb = b.clone() * b.clone();
     let ab = a.clone() * b.clone();
     let lhs = (a.clone() + b.clone()) * (a.clone() + b.clone())
@@ -95,7 +94,7 @@ fn transform_pair() -> Result<Thm, Error> {
 
 /// `occurrences` of the transform, for the comparison note.
 pub fn transform_occurrences() -> Result<usize, Error> {
-    transform_pair().map(|t| t.occurrences())
+    transform_statement(&Expr::var("a"), &Expr::var("b")).map(|t| t.occurrences())
 }
 
 /// `N(-z) = N(z)`, `N(wz) = N(z)`, `N(w^2 z) = N(z)` at four naturals, i.e. two

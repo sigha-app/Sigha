@@ -736,11 +736,12 @@ expand_all	eisenstein.rs	53b2d49cacdb6cbc
 leaf_count	eisenstein.rs	bbc226c56ea516b2
 unfold_two	measure.rs	d16eb21d287c0ce7
 by_expansion	measure.rs	c884ee56cd7f98af
-transform	measure.rs	a105bd26b8732778
-transform_occurrences	measure.rs	1442f014cb27aeaa
+transform	measure.rs	1a2fb593711d6c6c
+transform_occurrences	measure.rs	c4b30149b6b40bb4
 norm_symmetries	measure.rs	a2a9f0d49173a224
 witness_collapse	measure.rs	0feb6ef88e97200d
 or_elim_cost	measure.rs	30dbc5702d0dafb1
 report	measure.rs	5a96492738954804
 transform_leaf_counts	measure.rs	c281bedcc552dd87
 same_terms_flat	eisenstein.rs	43a89ec6ab10203e
+transform_statement	measure.rs	0e7db70ba704f6d8
