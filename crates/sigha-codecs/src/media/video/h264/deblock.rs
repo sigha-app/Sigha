@@ -187,20 +187,31 @@ struct Plane<'a> {
     height: usize,
 }
 
+/// The filter's own numbers for one edge: the boundary strength, the averaged QP
+/// the thresholds come from, the two offsets the slice header carries, and
+/// whether this is a chroma plane. None of them changes from one edge to the
+/// next, so they travel as one value rather than as five.
+#[derive(Clone, Copy)]
+struct EdgeFilter {
+    bs: u8,
+    qp_avg: i32,
+    alpha_offset: i32,
+    beta_offset: i32,
+    chroma: bool,
+}
+
+/// The grid a plane's edges are filtered over: the macroblock records, the QP
+/// per macroblock, and how many macroblocks wide the picture is.
+struct PlaneGrid<'a> {
+    qp: &'a [i32],
+    mbs: &'a [MbFilter],
+    width_mbs: usize,
+    height_mbs: usize,
+}
+
 impl Plane<'_> {
     
-    #[allow(clippy::too_many_arguments)]
-    fn vertical(
-        &mut self,
-        x0: usize,
-        y0: usize,
-        lines: usize,
-        bs: u8,
-        qp_avg: i32,
-        alpha_offset: i32,
-        beta_offset: i32,
-        chroma: bool,
-    ) {
+        fn vertical(&mut self, x0: usize, y0: usize, lines: usize, f: EdgeFilter) {
         if x0 < 4 || x0 + 4 > self.width {
             return;
         }
@@ -214,25 +225,14 @@ impl Plane<'_> {
             for (k, slot) in s.iter_mut().enumerate() {
                 *slot = self.data[row + k] as i32;
             }
-            filter_edge(&mut s, bs, qp_avg, alpha_offset, beta_offset, chroma);
+            filter_edge(&mut s, f.bs, f.qp_avg, f.alpha_offset, f.beta_offset, f.chroma);
             for (k, v) in s.iter().enumerate() {
                 self.data[row + k] = (*v).clamp(0, 255) as u8;
             }
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn horizontal(
-        &mut self,
-        x0: usize,
-        y0: usize,
-        samples: usize,
-        bs: u8,
-        qp_avg: i32,
-        alpha_offset: i32,
-        beta_offset: i32,
-        chroma: bool,
-    ) {
+        fn horizontal(&mut self, x0: usize, y0: usize, samples: usize, f: EdgeFilter) {
         if y0 < 4 || y0 + 4 > self.height {
             return;
         }
@@ -245,7 +245,7 @@ impl Plane<'_> {
             for (k, slot) in s.iter_mut().enumerate() {
                 *slot = self.data[(y0 - 4 + k) * self.stride + x] as i32;
             }
-            filter_edge(&mut s, bs, qp_avg, alpha_offset, beta_offset, chroma);
+            filter_edge(&mut s, f.bs, f.qp_avg, f.alpha_offset, f.beta_offset, f.chroma);
             for (k, v) in s.iter().enumerate() {
                 self.data[(y0 - 4 + k) * self.stride + x] = (*v).clamp(0, 255) as u8;
             }
@@ -277,13 +277,9 @@ fn luma_blocks(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn filter_plane(
     plane: &mut Plane<'_>,
-    qp: &[i32],
-    mbs: &[MbFilter],
-    width_mbs: usize,
-    height_mbs: usize,
+    grid: PlaneGrid<'_>,
     alpha_offset: i32,
     beta_offset: i32,
     plane_index: usize,
@@ -295,10 +291,10 @@ fn filter_plane(
     
     let groups = if chroma { 2 } else { 1 };
     let lines = if chroma { 2 } else { 4 };
-    for mb_y in 0..height_mbs {
-        for mb_x in 0..width_mbs {
-            let addr = mb_y * width_mbs + mb_x;
-            let qp_q = qp[addr];
+    for mb_y in 0..grid.height_mbs {
+        for mb_x in 0..grid.width_mbs {
+            let addr = mb_y * grid.width_mbs + mb_x;
+            let qp_q = grid.qp[addr];
             let (x0, y0) = (mb_x * size, mb_y * size);
             for e in 0..edges {
                 let edge_x = x0 + e * 4;
@@ -307,12 +303,12 @@ fn filter_plane(
                 }
                 
                 let p_addr = if e == 0 { addr - 1 } else { addr };
-                let qp_p = if e == 0 { qp[p_addr] } else { qp_q };
+                let qp_p = if e == 0 { grid.qp[p_addr] } else { qp_q };
                 let qp_avg = (qp_p + qp_q + 1) >> 1;
                 for seg in 0..edges {
                     for part in 0..groups {
                         let (p_blk, q_blk) = luma_blocks(seg, e, edges, chroma, true, part);
-                        let bs = boundary_strength(&mbs[p_addr], &mbs[addr], e == 0, p_blk, q_blk);
+                        let bs = boundary_strength(&grid.mbs[p_addr], &grid.mbs[addr], e == 0, p_blk, q_blk);
                         if bs == 0 {
                             continue;
                         }
@@ -320,11 +316,7 @@ fn filter_plane(
                             edge_x,
                             y0 + seg * 4 + part * lines,
                             lines,
-                            bs,
-                            qp_avg,
-                            alpha_offset,
-                            beta_offset,
-                            chroma,
+                            EdgeFilter { bs, qp_avg, alpha_offset, beta_offset, chroma },
                         );
                     }
                 }
@@ -337,13 +329,13 @@ fn filter_plane(
                 if edge_y == 0 {
                     continue;
                 }
-                let p_addr = if e == 0 { addr - width_mbs } else { addr };
-                let qp_p = if e == 0 { qp[p_addr] } else { qp_q };
+                let p_addr = if e == 0 { addr - grid.width_mbs } else { addr };
+                let qp_p = if e == 0 { grid.qp[p_addr] } else { qp_q };
                 let qp_avg = (qp_p + qp_q + 1) >> 1;
                 for seg in 0..edges {
                     for part in 0..groups {
                         let (p_blk, q_blk) = luma_blocks(seg, e, edges, chroma, false, part);
-                        let bs = boundary_strength(&mbs[p_addr], &mbs[addr], e == 0, p_blk, q_blk);
+                        let bs = boundary_strength(&grid.mbs[p_addr], &grid.mbs[addr], e == 0, p_blk, q_blk);
                         if bs == 0 {
                             continue;
                         }
@@ -351,11 +343,7 @@ fn filter_plane(
                             x0 + seg * 4 + part * lines,
                             edge_y,
                             lines,
-                            bs,
-                            qp_avg,
-                            alpha_offset,
-                            beta_offset,
-                            chroma,
+                            EdgeFilter { bs, qp_avg, alpha_offset, beta_offset, chroma },
                         );
                     }
                 }
@@ -395,10 +383,7 @@ pub fn filter_picture(
     let mut luma = Plane { data: y, stride: *stride_y, width, height };
     filter_plane(
         &mut luma,
-        qp,
-        mbs,
-        width_mbs,
-        height_mbs,
+        PlaneGrid { qp, mbs, width_mbs, height_mbs },
         alpha_offset,
         beta_offset,
         0,
@@ -419,10 +404,7 @@ pub fn filter_picture(
         };
         filter_plane(
             &mut p,
-            &chroma_qp,
-            mbs,
-            width_mbs,
-            height_mbs,
+            PlaneGrid { qp: &chroma_qp, mbs, width_mbs, height_mbs },
             alpha_offset,
             beta_offset,
             plane + 1,

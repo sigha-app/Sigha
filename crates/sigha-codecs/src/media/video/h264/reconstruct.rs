@@ -233,7 +233,6 @@ impl Residuals {
 
 
 
-#[allow(clippy::too_many_arguments)]
 pub fn parse_residuals_cavlc(
     rbsp: &mut Rbsp,
     mb: &Macroblock,
