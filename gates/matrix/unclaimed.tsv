@@ -60,6 +60,7 @@ luma_fits_budget	applied	divmod.rs
 mask_is_the_fields_top	applied	bits.rs
 mul_assoc_at	instance	peano.rs
 mul_comm_at	instance	peano.rs
+mul_le_mul	pending	eisenstein.rs
 mul_succ	applied	peano.rs
 mul_succ_at	instance	peano.rs
 mul_zero_at	instance	peano.rs
