@@ -446,11 +446,9 @@ pub fn run(args: &[String]) -> i32 {
     );
     let casts = crate::casts::read_rows(&root.join(CASTS)).len();
     println!(
-        "trust: for reference, not counted here: {casts} cast sites in {CASTS} and {} clippy sites \
-         against CLIPPY_PIN. They ask whether a conversion is safe, which is a different question \
-         from whether a function's behaviour is known, so they move no cell above and the two \
-         ratios ignore them",
-        crate::gates::CLIPPY_PIN
+        "trust: for reference, not counted here: {casts} cast sites in {CASTS}. They ask whether a \
+         conversion is safe, which is a different question from whether a function's behaviour is \
+         known, so they move no cell above and the two ratios ignore them"
     );
     if write {
         return match write_matrix(&root, &counts) {

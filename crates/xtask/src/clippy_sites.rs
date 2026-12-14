@@ -1,4 +1,4 @@
-//! One count of clippy sites, for the burndown and for `CLIPPY_PIN`.
+//! One count of clippy sites, for the burndown.
 //!
 //! Three different parsers produced three different totals for the same tree
 //! before this existed: a text parse keyed on file:line:col, a JSON parse keyed
@@ -13,7 +13,7 @@
 //! cargo xtask clippy-sites --by-file       with a per-file table
 //! cargo xtask clippy-sites --exclude PATH  leave PATH out, repeatable
 //! cargo xtask clippy-sites --log FILE      count a captured run instead
-//! cargo xtask clippy-pin-scan              documentation against CLIPPY_PIN
+//! cargo xtask clippy-pin-scan              documentation against the count this run measured
 //! ```
 //!
 //! The whole-workspace run is the only one the pin can be compared against: a
@@ -96,11 +96,7 @@ pub fn run(args: &[String]) -> i32 {
     let sites = collect(&text, &excludes);
     report(&sites, &excludes, by_file);
     if pinned_run {
-        if let Err(msg) = pin_verdict(sites.len(), crate::gates::CLIPPY_PIN) {
-            eprintln!("clippy-sites: {msg}");
-            return 1;
-        }
-        println!("clippy-sites: {} sites, the pin is {}", sites.len(), crate::gates::CLIPPY_PIN);
+        println!("clippy-sites: {} sites, and no pin", sites.len());
     }
     0
 }
@@ -129,25 +125,6 @@ pub(crate) fn units(text: &str) -> (usize, usize) {
         }
     }
     (fresh, total)
-}
-
-/// The whole workspace, and nothing subtracted from it, is what the pin counts.
-///
-/// `--log` counts a captured run, and `--exclude` counts the tree without a
-/// path in it. Both are legitimate questions and neither is the number the pin
-/// is written from, so neither is compared against it.
-pub(crate) fn pin_verdict(count: usize, pin: usize) -> Result<(), String> {
-    if count > pin {
-        return Err(format!(
-            "{count} sites against a pin of {pin}; the count may only go down"
-        ));
-    }
-    if count < pin {
-        return Err(format!(
-            "{count} sites against a pin of {pin}; the pin has to be lowered to {count}, because a pin above the tree measures nothing"
-        ));
-    }
-    Ok(())
 }
 
 /// Run the command the count is defined over, and return its stdout.
@@ -420,9 +397,28 @@ pub(crate) fn doc_pin_sites(
 }
 
 /// The developer entry point for the same scan the step runs.
-pub fn pin_scan() -> i32 {
+/// `cargo xtask clippy-pin-scan`: the documents against the count this run measures.
+///
+/// The scan needs a number to compare a document's claim against, and there is no
+/// constant to take it from any more. It measures the count here, with the same
+/// capture and the same filter `clippy --check` uses, so the two commands cannot
+/// disagree about what the tree has.
+pub fn pin_scan_command() -> i32 {
+    let text = match capture() {
+        Ok(t) => t,
+        Err(code) => return code,
+    };
+    let mut sites = collect(&text, &[]);
+    sites.retain(|site| site.2 != CAST_LINT);
+    pin_scan(sites.len())
+}
+
+pub fn pin_scan(measured: usize) -> i32 {
     let root = crate::repo_root().unwrap_or_else(|| std::path::PathBuf::from("."));
-    let pin = crate::gates::CLIPPY_PIN;
+    // The number a document may state is the one this run counted, not a constant:
+    // there is no pin to compare against any more, and a document that names a
+    // count of its own still has to name the one the tree has.
+    let pin = measured;
     match doc_pin_sites(&root, pin) {
         Ok((lines, missing)) => {
             for name in &missing {

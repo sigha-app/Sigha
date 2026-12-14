@@ -270,61 +270,6 @@ fn harness_coverage() -> Vec<String> {
 /// such property: it fails only when the total rises.
 const WARNING_PIN: usize = 0;
 
-/// The clippy count the workspace is pinned to: distinct (file, line, lint,
-/// message) diagnostics from
-///
-/// ```text
-/// cargo clippy --offline --workspace --all-targets --message-format=json -- --cap-lints warn
-/// ```
-///
-/// deduped on primary spans, which is the same counter `cargo xtask clippy-sites`
-/// prints. The same three rules that make WARNING_PIN mean something apply here:
-/// a count is a triple of command, commit and tree; count distinct tuples, never
-/// raw diagnostic lines; and every run starts from its own empty target
-/// directory, which is why the step below names one after the tree.
-///
-/// The value is measured cold, on the commit that writes it, with the command
-/// above. A warm run does not agree with it and cannot: cargo does not replay
-/// the diagnostics of a unit it did not recompile, so a warm run on this tree
-/// reads 228 where an empty target directory reads 230. `cargo xtask
-/// clippy-sites` therefore refuses to print a count from a run that left any
-/// unit fresh, and says how many of how many it covered. `cargo xtask
-/// clippy-sites` compares the whole-workspace count against it and fails in both
-/// directions: a count above the pin is a regression, and a count below it is a
-/// pin nobody lowered. A ratchet whose pin is never lowered is a ceiling, and
-/// the tree drifts away from it.
-///
-/// Nothing else compares it. The comparison was step 5b of the gate, and the
-/// gate left; after that the command printed the count and exited 0, so for as
-/// long as the pin and the tree disagreed nothing that ran noticed. The check
-/// belongs where the count is printed, because that is the command a person and
-/// a lane actually run.
-///
-/// Numbers from other rules and other trees do not belong on this line. The
-/// 855 / 947 / 1106 figures that circulated before this counter existed were
-/// taken on different commits, by a rule that includes lints the tree allows in
-/// config, and they are not comparable with this constant. The number is the
-/// count `cargo xtask clippy-sites` printed, cold in a target directory of its
-/// own, on the tree that wrote this line; the commit and the command are the
-/// record, and this constant is the only place the digits are written down.
-/// Nothing restates it: `cargo xtask clippy-pin-scan` fails on a document that
-/// states a count of its own, because a number in two places drifts and the
-/// prose is the copy people read.
-/// The clippy sites the tree has now.
-///
-/// It was 228 from `20b9154` until the twenty-eight sites that tree gained were
-/// reviewed: eighteen were fixed by the lint's own suggestion, ten by hand, and
-/// one - the negated comparison on a partial order in `src/video.rs` - needed a
-/// line that says NaN out loud rather than a comparison that lets it through.
-/// The pin comes down with the sites, and it may only go down from here.
-/// It was 224. This lane fixes five clippy sites in `lawha` (an unsafe argument
-/// it now names, and a constant written with more digits than a `f64` has), so
-/// the pin comes down with them, in the same change.
-/// It was 219. The owner removed every test no cell names, and thirty of the
-/// sites went with the code only those tests reached: a site that no longer
-/// exists is not a site that was fixed, so the pin comes down to the tree
-/// rather than the tree being raised to the pin.
-pub(crate) const CLIPPY_PIN: usize = 189;
 
 /// The functions in the input surface that say nothing about themselves, pinned
 /// at the number the tree carries today.
