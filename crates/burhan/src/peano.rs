@@ -236,7 +236,7 @@ pub fn add_zero_at(x: &Expr) -> Result<Thm, Error> {
 /// `succ_mul_ax` gives `x + Lit(0) * x`, `zero_mul_ax` kills the product and
 /// `add_zero_at` finishes. Four rules already on the pin.
 pub fn one_mul_at(x: &Expr) -> Result<Thm, Error> {
-    let (zero, one) = (Expr::lit(0), Expr::lit(1));
+    let zero = Expr::lit(0);
     chain(&[
         mul_congr(&sym(&succ_lit(0)?)?, &refl(x)?)?,           // Lit(1)*x = S(Lit(0))*x
         succ_mul_ax(&zero, x)?,                               //         = x + Lit(0)*x
