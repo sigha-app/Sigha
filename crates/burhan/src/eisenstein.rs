@@ -53,6 +53,31 @@
 //! norm `n`. The substitution of `K = 4V - 2U` into a square is the one place
 //! `z::z_mul_congr` is needed, and it is needed once.
 //!
+//! What this costs, measured, so that the next lane does not rediscover it.
+//! The identity is already here: `brahma` is `4(a²-ab+b²)(c²-cd+d²) = B² + 3W²`
+//! at 21,074 steps, registered in `derived()`. Where those steps go is the part
+//! that is not obvious from the source:
+//!
+//! * `brahma_left_norm` 6,709 and `brahma_right_norm` 11,687 carry the two sides
+//!   to one shape. That is 18,396, **87% of the identity**.
+//! * The matching is cheap: one `align`, two `right_nest`, one `regroup`, about
+//!   2,678 together.
+//!
+//! So the price is not the number of reorderings and not the size of the
+//! polynomial. It is that each side has to be carried on its own, and the two
+//! meet only at the end. Measured on their own, a four-atom monomial respelled
+//! from `(a*p)*(c*q)` to `(a*q)*(c*p)` by `regroup` costs 4,405, of which
+//! `regroup` alone is 2,126; substituting the distance witness,
+//! `ku*ku + 2*(a*b) = a*a + b*b` at `a = b + ku`, costs 3,778. Every route that
+//! expands to the coordinates pays one of those, which is why the alternatives
+//! all land in the same range instead of under it.
+//!
+//! The whole chain to `N(x*y) = N(x)N(y)`, with every piece already measured:
+//! `brahma` 21,074 + `k_is_four_v_minus_two_u` 9,212 + `norm_mul_is_the_sum_form`
+//! 6,846 + `two_u_is_x` 1,808 + `four_v_is_k_plus_x` 6,946, and about 3,000 to
+//! assemble, so roughly 49,000. That is the number to decide on, and it is the
+//! same number four different routes arrived at.
+//!
 //! The division is stated as `4*N(r) <= 3*N(beta)`, never as three quarters: the
 //! three comes from `|a|, |b| <= 1/2` giving `a² - ab + b² <= 1/4 + 1/4 + 1/4`, and
 //! `divmod.rs` is over the naturals, so a division in `Z[omega]` is a new theorem
