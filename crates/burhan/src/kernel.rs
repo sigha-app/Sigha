@@ -8,8 +8,8 @@
 //!   rule. Not one of them
 //!   says a fact about `+`, `*` or `<=`; each is the meaning of a sign. They
 //!   are listed as strings in `peano::TRUSTED`.
-//! - **Logic rules (25).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
-//!   `mul_congr`, `subst_eq`, `all_elim`, `all_intro`, `all_elim_of`,
+//! - **Logic rules (24).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
+//!   `mul_congr`, `subst_eq`, `all_elim`, `all_intro`,
 //!   `all_intro_of`, `induction`, `imp_intro`, `imp_elim`, `or_intro_left`,
 //!   `or_intro_right`, `or_elim`, `and_intro`, `and_elim_left`, `and_elim_right`,
 //!   `false_elim`, `exists_intro`, `exists_elim`, `convert` and `induction_on`.
@@ -1502,29 +1502,6 @@ pub fn all_intro_of(domain: &str, names: &[&str], t: &Thm) -> Result<Thm, Error>
     )
 }
 
-/// `|- p[xs := ss]` from `|- AllOf(domain, xs, p)`.
-///
-/// One term per name, in the order the names were bound: the integers bind two
-/// and take two, a declared type binds one and takes one. A count that does not
-/// match is refused rather than padded.
-pub fn all_elim_of(t: &Thm, args: &[Expr]) -> Result<Thm, Error> {
-    match t.concl() {
-        Prop::AllOf(_, xs, body) => {
-            if xs.len() != args.len() {
-                return Err(Error::Mismatch(
-                    "all_elim_of: the terms are not one per binder",
-                ));
-            }
-            let mut p = (**body).clone();
-            for (x, s) in xs.iter().zip(args.iter()) {
-                p = subst(&p, x, s)?;
-            }
-            conclude(&[t], &[], p)
-        }
-        _ => Err(Error::Shape("all_elim_of needs a quantified theorem")),
-    }
-}
-
 // --- Induction -------------------------------------------------------------
 
 /// Induction on the natural `var` for the proposition `p`.
@@ -1776,7 +1753,6 @@ mod trusted_lists {
         "subst_eq",
         "all_elim",
         "all_intro",
-        "all_elim_of",
         "all_intro_of",
         "induction",
         "imp_intro",
@@ -1976,16 +1952,16 @@ mod trusted_lists {
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
         assert_eq!(ARITHMETIC.len(), 21, "the arithmetic axioms are 21");
-        assert_eq!(LOGIC.len(), 25, "the logic rules are 25");
+        assert_eq!(LOGIC.len(), 24, "the logic rules are 24");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            47,
-            "21 + 25 + 1 = 47"
+            46,
+            "21 + 24 + 1 = 46"
         );
     }
 
-    /// The three lists as one: the 50 names.
+    /// The three lists as one: the 46 names.
     fn declared() -> Vec<&'static str> {
         ARITHMETIC
             .iter()
@@ -2060,8 +2036,8 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 63, "public functions in kernel.rs");
-        assert_eq!(rules, 47, "of them are the rules");
+        assert_eq!(fns.len(), 62, "public functions in kernel.rs");
+        assert_eq!(rules, 46, "of them are the rules");
         assert_eq!(
             helpers, 3,
             "free functions that build nothing: mentions, subst and prop_convert"

@@ -109,17 +109,10 @@ pub const RULES: &[Rule] = &[
     // The domain-carrying quantifier. Two arguments, and neither is a count: the
     // first is the domain, and the second is the binders as one space-separated
     // list, so a statement that binds two names (the integers are a pair) is one
-    // step and not a new rule. `all_elim_of` takes its terms the same way, comma
-    // separated, because a term's own text never carries either separator.
+    // step and not a new rule.
     Rule {
         name: "all_intro_of",
         args: 2,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "all_elim_of",
-        args: 1,
         premises: 1,
         needs_env: false,
     },
@@ -443,13 +436,6 @@ pub fn apply_with(
                 return Err("artifact: `all_intro_of` names no binder".to_string());
             }
             kernel::all_intro_of(&domain, &vars, &premises[0]).map_err(refused)
-        }
-        "all_elim_of" => {
-            let mut terms: Vec<Expr> = Vec::new();
-            for piece in args[0].split(',') {
-                terms.push(parse_term(piece)?);
-            }
-            kernel::all_elim_of(&premises[0], &terms).map_err(refused)
         }
         "induction" => {
             kernel::induction(&name(0)?, &prop(1)?, &premises[0], &premises[1]).map_err(refused)

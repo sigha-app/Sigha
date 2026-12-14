@@ -21,8 +21,9 @@
 //!
 //! Neither theorem needed a rule for its own shape: `le_intro`, `refl`,
 //! `assume` and `imp_intro` are generic over terms, and `Apply` is a term like any
-//! other. What needed rules is the quantifier - `all_intro_of` and `all_elim_of`,
-//! two, both named and counted in `kernel::trusted_lists`.
+//! other. What needed a rule is the quantifier - `all_intro_of`, one, named and
+//! counted in `kernel::trusted_lists`; the elimination that applies it is the
+//! generic `all_elim`.
 
 use crate::kernel::{self, Error, Expr, Prop, Thm};
 
@@ -174,17 +175,6 @@ mod tests {
             printed
         );
     }
-
-    #[test]
-    fn the_integer_statement_instantiates_at_a_pair() {
-        let t = z_is_at_most_itself_over_z().unwrap();
-        let at = kernel::all_elim_of(&t, &[Expr::lit(3), Expr::lit(1)]).unwrap();
-        let printed = peano::show(at.concl());
-        assert!(printed.contains("3"), "the instance does not mention 3: {printed}");
-        assert!(at.hyps().is_empty());
-        println!("Z-INSTANCE: kernel_steps={} concl={}", at.steps(), printed);
-    }
-
     #[test]
     fn a_statement_applies_a_function_to_a_bound_variable() {
         let t = applying_a_function_to_a_bound_variable().unwrap();
@@ -233,14 +223,6 @@ mod tests {
             peano::show(&report.conclusion)
         );
     }
-
-    #[test]
-    fn a_binder_count_that_does_not_match_is_refused() {
-        let t = z_is_at_most_itself_over_z().unwrap();
-        assert!(kernel::all_elim_of(&t, &[Expr::lit(3)]).is_err());
-        assert!(kernel::all_elim_of(&t, &[]).is_err());
-    }
-
     #[test]
     fn an_integer_statement_replays_through_the_artifact() {
         use crate::artifact::{self, Recorder};
@@ -283,54 +265,6 @@ mod tests {
             peano::show(&report.conclusion)
         );
     }
-
-    #[test]
-    fn an_elimination_at_two_terms_replays_through_the_artifact() {
-        use crate::artifact::{self, Recorder};
-        let (a, b) = (Expr::var("a"), Expr::var("b"));
-        let sum = a.clone() + b.clone();
-        let eq = kernel::refl(&sum).unwrap();
-        let z = kernel::z_intro(&a, &b, &a, &b, &eq).unwrap();
-        let general = kernel::all_intro_of("Z", &["a", "b"], &z).unwrap();
-        let at = kernel::all_elim_of(&general, &[Expr::lit(3), Expr::lit(1)]).unwrap();
-
-        let mut rec = Recorder::new();
-        let s1 = rec.step("refl", &[crate::artifact::show_term(&sum)], &[], &eq);
-        let s2 = rec.step(
-            "z_intro",
-            &[
-                crate::artifact::show_term(&a),
-                crate::artifact::show_term(&b),
-                crate::artifact::show_term(&a),
-                crate::artifact::show_term(&b),
-            ],
-            &[s1],
-            &z,
-        );
-        let s3 = rec.step(
-            "all_intro_of",
-            &["Z".to_string(), "a b".to_string()],
-            &[s2],
-            &general,
-        );
-        let s4 = rec.step(
-            "all_elim_of",
-            &[format!("{},{}", crate::artifact::show_term(&Expr::lit(3)), crate::artifact::show_term(&Expr::lit(1)))],
-            &[s3],
-            &at,
-        );
-        let text = rec.text(s4);
-        let report = artifact::check(&text)
-            .unwrap_or_else(|failures| panic!("the artifact replays: {failures:?}\n{text}"));
-        assert_eq!(report.conclusion, *at.concl());
-        println!(
-            "ARTIFACT-Z-INSTANCE: steps={} kernel_steps={} concl={}",
-            report.steps,
-            report.kernel_steps,
-            peano::show(&report.conclusion)
-        );
-    }
-
     #[test]
     fn a_name_free_in_a_hypothesis_cannot_be_generalized() {
         // `a = 0` assumed, so `a` is free in a hypothesis and cannot be
