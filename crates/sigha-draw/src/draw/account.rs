@@ -355,8 +355,6 @@ fn account_inner(drawing: &Drawing, report: &Report, face: Option<&'static str>)
         }
     }
 
-    // family_ix returns 0..4 and the array it indexes has four entries.
-    #[allow(clippy::indexing_slicing)]
     fn family_ix(f: Family) -> usize {
         match f {
             Family::Drawn => 0,

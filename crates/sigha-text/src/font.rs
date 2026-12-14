@@ -204,7 +204,6 @@ impl Font {
         be16(t, 88).map(|v| v as i16)
     }
 
-    #[allow(clippy::indexing_slicing)]
     pub fn postscript_name(&self) -> Option<String> {
         let &(o, l) = self.tables.get(b"name")?;
         let t = self.data.get(o..o.checked_add(l)?)?;
