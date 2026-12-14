@@ -82,7 +82,7 @@ pub fn sub_zero() -> Result<Thm, Error> {
 /// `forall a. Sub(a, a, 0)`: taking the whole out leaves nothing.
 pub fn sub_self() -> Result<Thm, Error> {
     let a = Expr::var("a");
-    let zero = Expr::lit(0);
+    let _zero = Expr::lit(0);
     let eq = sym(&peano::add_zero_at(&a)?)?; // a = a + 0
     all_intro("a", &eq)
 }

@@ -20,9 +20,9 @@ show_term	artifact.rs	0114c7c844083abe
 step	artifact.rs	07296f2baa2bd96f
 sub	subtract.rs	5627389ef8e310ed
 sub_exists	subtract.rs	b32c65634b451dfa
-sub_self	subtract.rs	749725170620915d
+sub_self	subtract.rs	0f98002a5583a73c
 sub_unique	subtract.rs	95320af3092388ed
-sub_zero	subtract.rs	597ff3211e40e5a4
+sub_zero	subtract.rs	ff51d853405b6696
 text	artifact.rs	00f193528d6b9de0
 mask_is_the_fields_top	bits.rs	d06eb3daf007e164
 shift_entry_is_a_bit	bits.rs	12d79866aa164302
