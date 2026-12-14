@@ -24,12 +24,12 @@
 //! No kernel rule is added, and the three trusted lists do not move.
 
 use crate::kernel::{
-    add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
+    add_congr, le_intro, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim,
     exists_intro, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right,
     refl,
     sym, z_elim, z_intro, zero_add_ax, Error, Expr, Prop, Thm,
 };
-use crate::{peano, total};
+use crate::{divmod, order, peano, total};
 
 /// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
 /// `a² − ab + b²` written without a subtraction.
@@ -40,6 +40,31 @@ use crate::{peano, total};
 /// same value, which is what `norm_nat_unique` turns into one value per pair.
 pub fn norm_nat(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
     Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
+}
+
+/// `k*k + x*y <= x*x`, where `y + k = x`: the form is at most the square of the
+/// larger coordinate.
+///
+/// The form `x*x - x*y + y*y` is written the way the tree writes it, `k*k + x*y`
+/// with `k` the distance between the coordinates. `x*x` is `x*y + x*k`, so the
+/// claim is `k*k + x*y <= x*y + x*k`, and that is `k*k <= x*k`, which is `k <= x`
+/// with both sides multiplied by `k`. The gap is `x*y - y*y`, which is what the
+/// inequality carries and the equation would not.
+pub fn form_at_most_square(y: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let x = y.clone() + k.clone();
+    let (xy, xk, kk) = (x.clone() * y.clone(), x.clone() * k.clone(), k.clone() * k.clone());
+    // k <= x, witness y: k + y = x
+    let k_le_x = le_intro(k, &x, y, &peano::add_comm_at(k, y)?)?;
+    // k*k <= k*x, then k*x = x*k
+    let step = order::mul_le_left(&k_le_x, k)?;
+    let kk_le_xk = order::le_congr_right(&step, &peano::mul_comm_at(k, &x)?)?;
+    // x*y + k*k <= x*y + x*k
+    let with_xy = divmod::add_le_left(&kk_le_xk, &xy)?;
+    // x*y + x*k = x*x
+    let expand = sym(&peano::distrib_at(&x, y, k)?)?;
+    let both = order::le_congr_right(&with_xy, &expand)?;
+    // k*k + x*y <= x*x
+    order::le_congr_left(&peano::add_comm_at(&kk, &xy)?, &both)
 }
 
 /// `b + k = a or a + k = b`: `k` is the distance between the two coordinates.
