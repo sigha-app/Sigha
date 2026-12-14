@@ -128,6 +128,24 @@ pub fn square_succ_le(t: &Thm) -> Result<Thm, Error> {
     order::le_trans(&at_upper, &upper)
 }
 
+/// `a <= c` and `b <= d`  |-  `a*b <= c*d`: both factors may grow.
+///
+/// The tree had one factor at a time (`order::mul_le_left` grows the right one,
+/// `divmod::mul_le_right` the left one); a bound on a product needs both, and the
+/// two steps meet at `c*b`.
+pub fn mul_le_mul(ac: &Thm, bd: &Thm) -> Result<Thm, Error> {
+    let (a, c, b, d) = match (ac.concl(), bd.concl()) {
+        (Prop::Le(a, c, _), Prop::Le(b, d, _)) => {
+            (a.clone(), c.clone(), b.clone(), d.clone())
+        }
+        _ => return Err(Error::Shape("mul_le_mul needs two inequalities")),
+    };
+    let left = divmod::mul_le_right(ac, &b)?; // a*b <= c*b
+    let right = order::mul_le_left(bd, &c)?; // c*b <= c*d
+    let _ = (a, d);
+    order::le_trans(&left, &right)
+}
+
 /// `y <= x  |-  y*y <= x*x`: the square does not shrink the order.
 ///
 /// `x = y + d`, so `x*x = (y+d)*(y+d) = y*y + (d*y + (y*d + d*d))` and the gap is
