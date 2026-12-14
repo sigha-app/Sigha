@@ -545,6 +545,15 @@ pub fn add_cancel_at(x: &Expr, y: &Expr, d: &Expr) -> Result<Thm, Error> {
 
 /// `(y + z) * x = y * x + z * x`: the other side of `distrib`.
 ///
+/// This law costs 648 and `distrib_at` costs 201, because this one buys its
+/// direction with three `mul_comm` at 148 apiece. The derivation rule that
+/// follows: **open the left factor first**. A product of two sums needs the right
+/// direction once, to split the left sum, and then only `distrib_at` for the rest.
+/// Done the other way round it needs the right direction once per summand.
+///
+/// Measured on the two places it was applied: the product of two three-term sums
+/// went from 4,305 to 2,517, and the square of a two-term sum from 1,499 to 1,052.
+///
 /// `distrib` states `x * (y + z) = x*y + x*z`, so a sum on the left of a product
 /// had no law at all. Three steps and no induction: commute the product, split
 /// it, commute the two halves back.
@@ -1403,7 +1412,7 @@ cell! {
     row: "add",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("add_distinct", "peano.rs", 589, "6c077cc5300ee138"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
+    evidence: [theorem("add_distinct", "peano.rs", 598, "6c077cc5300ee138"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1473,7 +1482,7 @@ cell! {
     row: "mul",
     column: "distributive-right",
     state: "proved",
-    evidence: [theorem("distrib_right", "peano.rs", 566, "a2eb7e1481669778"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
+    evidence: [theorem("distrib_right", "peano.rs", 575, "a2eb7e1481669778"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1493,7 +1502,7 @@ cell! {
     row: "mul",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("mul_cancel", "peano.rs", 1097, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
+    evidence: [theorem("mul_cancel", "peano.rs", 1106, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1523,7 +1532,7 @@ cell! {
     row: "mul",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("mul_distinct", "peano.rs", 1142, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
+    evidence: [theorem("mul_distinct", "peano.rs", 1151, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1533,7 +1542,7 @@ cell! {
     row: "mul",
     column: "injective",
     state: "proved",
-    evidence: [theorem("mul_injective", "peano.rs", 1167, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
+    evidence: [theorem("mul_injective", "peano.rs", 1176, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",

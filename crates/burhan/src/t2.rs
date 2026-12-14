@@ -567,6 +567,17 @@ fn collect_sorted(list: &[Expr]) -> Result<(Expr, Thm), Error> {
 
 /// A sum of products as one sorted sum of sorted products, and the proof.
 ///
+/// This is a low-degree tool, and the price is steep enough that the degree is
+/// worth checking before the call. Measured on the two identities this tree
+/// actually tried:
+///
+/// - degree two in two variables: 12,393 + 8,087 steps, one side each.
+/// - degree four in six variables: 308,092 + 213,848.
+///
+/// That is a factor of twenty-five for one step of degree. Anything that can be
+/// written as the distribution laws instead should be: the product of two
+/// three-term sums costs 17,395 here and 4,305 as `eisenstein::product_of_three_sums`.
+///
 /// `distributed` first, so every summand is a product of atoms; then each
 /// summand is put in the product normal form, the sum is nested to the right, and
 /// the summands are sorted by printed shape. Two spellings of one polynomial
