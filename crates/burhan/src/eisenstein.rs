@@ -2838,6 +2838,36 @@ pub fn pull_two_right(x: &Expr, y: &Expr) -> Result<Thm, Error> {
 }
 
 
+
+/// `(af+as)^2 = af*af + (af*as + (as*af + as*as))`: the square of the sum the
+/// tie carries, opened in the order `expand_mul` writes it.
+pub fn square_of_sum(af: &Expr, as_: &Expr) -> Result<Thm, Error> {
+    let a = af.clone() + as_.clone();
+    expand_mul(&a, &a)
+}
+
+/// `3*(b*b) = 3*(v1*v1) + (3*(v1*v2) + (3*(v2*v1) + 3*(v2*v2)))`: the numeral
+/// three carried into the opened square of `b = v1 + v2`.
+pub fn three_b(v1: &Expr, v2: &Expr) -> Result<Thm, Error> {
+    let (three, b) = (Expr::lit(3), v1.clone() + v2.clone());
+    let bb = b.clone() * b.clone();
+    let e = expand_mul(&b, &b)?;                      // b*b = (v1v1 + v2v1) + (v1v2 + v2v2)
+    let opened = match e.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("three_b: shape")) };
+    let (l, r) = match opened { Expr::Add(l, r) => (*l, *r), _ => return Err(Error::Shape("three_b: sum")) };
+    let (ll, lr) = match l { Expr::Add(a, b) => (*a, *b), _ => return Err(Error::Shape("three_b: left")) };
+    let (rl, rr) = match r { Expr::Add(a, b) => (*a, *b), _ => return Err(Error::Shape("three_b: right")) };
+    let spread = peano::chain(&[
+        mul_congr(&refl(&three)?, &e)?,                                   // 3*(b*b) = 3*((v1v1+v2v1)+(v1v2+v2v2))
+        peano::distrib_at(&three, &(ll.clone() + lr.clone()), &(rl.clone() + rr.clone()))?,
+        add_congr(
+            &peano::distrib_at(&three, &ll, &lr)?,
+            &peano::distrib_at(&three, &rl, &rr)?,
+        )?,
+    ])?;
+    let _ = bb;
+    Ok(spread)
+}
+
 /// `af*as + 3*v1*v2 = 2*N`, the cross-term half of the tie between the norm and
 /// the `a^2+3b^2` form: `af = 2u1+v2`, `as = 2u2+v1`, and `N` is `norm_z`'s
 /// negative part at the real pair `(u1,u2)` and the imaginary pair `(v1,v2)`.
