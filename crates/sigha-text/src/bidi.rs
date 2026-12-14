@@ -22,7 +22,6 @@ pub enum Dir {
     Auto,
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn class_of(c: char) -> Class {
     let cp = c as u32;
     if cp < 0x80 {
@@ -41,33 +40,29 @@ pub fn class_of(c: char) -> Class {
         };
     }
     let t = data::CLASS_RANGES;
-    match t.binary_search_by(|&(a, b, _)| {
-        if cp < a {
-            std::cmp::Ordering::Greater
-        } else if cp > b {
-            std::cmp::Ordering::Less
-        } else {
-            std::cmp::Ordering::Equal
-        }
-    }) {
-        Ok(i) => t[i].2,
-        Err(_) => L,
+    // The first range that does not end before `cp`, taken by `get`: either it
+    // holds `cp` and its class is the answer, or no range does and the answer is
+    // L. The walk is a binary search, so the cost is the same as the lookup it
+    // replaces.
+    let i = t.partition_point(|&(_, end, _)| end < cp);
+    match t.get(i) {
+        Some(&(start, end, class)) if cp >= start && cp <= end => class,
+        _ => L,
     }
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn bracket_of(c: char) -> Bracket {
     let cp = c as u32;
-    match data::BRACKETS.binary_search_by_key(&cp, |e| e.0) {
-        Ok(i) => {
-            let (_, pair, open) = data::BRACKETS[i];
+    let i = data::BRACKETS.partition_point(|e| e.0 < cp);
+    match data::BRACKETS.get(i) {
+        Some(&(key, pair, open)) if key == cp => {
             if open {
                 Bracket::Open(canon_bracket(cp))
             } else {
                 Bracket::Close(canon_bracket(pair))
             }
         }
-        Err(_) => Bracket::None,
+        _ => Bracket::None,
     }
 }
 
@@ -79,13 +74,13 @@ fn canon_bracket(cp: u32) -> u32 {
     }
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn mirror(c: char) -> Option<char> {
     let cp = c as u32;
+    let i = data::MIRROR.partition_point(|e| e.0 < cp);
     data::MIRROR
-        .binary_search_by_key(&cp, |e| e.0)
-        .ok()
-        .and_then(|i| char::from_u32(data::MIRROR[i].1))
+        .get(i)
+        .filter(|e| e.0 == cp)
+        .and_then(|e| char::from_u32(e.1))
 }
 
 fn is_removed(c: Class) -> bool {
@@ -106,36 +101,40 @@ pub struct Resolved {
     pub levels: Vec<Option<u8>>,
 }
 
-#[allow(clippy::indexing_slicing)]
 fn match_isolates(cls: &[Class]) -> (Vec<Option<usize>>, Vec<Option<usize>>) {
     let n = cls.len();
     let mut pdi_of = vec![None; n];
     let mut init_of = vec![None; n];
     let mut stack: Vec<usize> = Vec::new();
-    for i in 0..n {
-        if is_isolate_init(cls[i]) {
+    for (i, &c) in cls.iter().enumerate() {
+        if is_isolate_init(c) {
             stack.push(i);
-        } else if cls[i] == PDI
+        } else if c == PDI
             && let Some(s) = stack.pop() {
-                pdi_of[s] = Some(i);
-                init_of[i] = Some(s);
+                // The two entries are the pair's two ends: the initiator's
+                // matching PDI and the PDI's initiator. Both are indexes this
+                // walk has already been through, so both are in range.
+                if let (Some(p), Some(q)) = (pdi_of.get_mut(s), init_of.get_mut(i)) {
+                    *p = Some(i);
+                    *q = Some(s);
+                }
             }
     }
     (pdi_of, init_of)
 }
 
-#[allow(clippy::indexing_slicing)]
 fn first_strong(cls: &[Class], pdi_of: &[Option<usize>], start: usize, end: usize) -> Option<u8> {
     debug_assert!(end <= cls.len() && end <= pdi_of.len());
     let mut i = start;
     while i < end {
-        match cls[i] {
-            L => return Some(0),
-            R | AL => return Some(1),
-            LRI | RLI | FSI => {
-                let p = pdi_of[i]?;
-                i = p
-            },
+        match cls.get(i).copied() {
+            Some(L) => return Some(0),
+            Some(R) | Some(AL) => return Some(1),
+            Some(LRI) | Some(RLI) | Some(FSI) => {
+                // An isolate initiator's matching PDI, which `match_isolates`
+                // recorded in the same index space.
+                i = pdi_of.get(i).copied().flatten()?;
+            }
             _ => {}
         }
         i += 1;
@@ -150,7 +149,6 @@ fn first_strong(cls: &[Class], pdi_of: &[Option<usize>], start: usize, end: usiz
 /// exposed so a caller that only needs the direction can ask for it instead of
 /// running the whole algorithm - or, which is what the window did, counting
 /// characters and comparing the totals.
-#[allow(clippy::indexing_slicing)]
 pub fn paragraph_dir(text: &str) -> Dir {
     strong_dir(text).unwrap_or(Dir::Ltr)
 }
@@ -160,7 +158,6 @@ pub fn paragraph_dir(text: &str) -> Dir {
 /// deciding something larger than one paragraph - which way a whole document
 /// runs, say - has to be able to tell "this paragraph is left to right" from
 /// "this paragraph did not say".
-#[allow(clippy::indexing_slicing)]
 pub fn strong_dir(text: &str) -> Option<Dir> {
     let cls: Vec<Class> = text.chars().map(class_of).collect();
     let (pdi_of, _) = match_isolates(&cls);
@@ -381,6 +378,8 @@ pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
     Resolved { para_level: para, levels: out_level }
 }
 
+// Still indexed below: the W rules look back and forward by position, and the
+// conversion of this one is the next batch.
 #[allow(clippy::indexing_slicing)]
 fn resolve_sequence(
     seq: &[usize],
@@ -562,11 +561,12 @@ fn resolve_sequence(
     }
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn reorder(levels: &[Option<u8>]) -> Vec<usize> {
     
-    let mut slots: Vec<(usize, u8)> = (0..levels.len())
-        .filter_map(|i| levels[i].map(|l| (i, l)))
+    let mut slots: Vec<(usize, u8)> = levels
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| l.map(|l| (i, l)))
         .collect();
     let max = slots.iter().map(|s| s.1).max().unwrap_or(0);
     let min_odd = slots.iter().map(|s| s.1).filter(|l| l & 1 == 1).min();
@@ -577,12 +577,17 @@ pub fn reorder(levels: &[Option<u8>]) -> Vec<usize> {
     while l >= min_odd {
         let mut i = 0;
         while i < slots.len() {
-            if slots[i].1 >= l {
+            // A run is the stretch of slots at or above this level, reversed in
+            // place. Every read of a slot is a `get`, and the run is a `get_mut`
+            // over the range the walk just measured.
+            if slots.get(i).is_some_and(|s| s.1 >= l) {
                 let s = i;
-                while i < slots.len() && slots[i].1 >= l {
+                while slots.get(i).is_some_and(|s| s.1 >= l) {
                     i += 1;
                 }
-                slots[s..i].reverse();
+                if let Some(run) = slots.get_mut(s..i) {
+                    run.reverse();
+                }
             } else {
                 i += 1;
             }
@@ -595,16 +600,17 @@ pub fn reorder(levels: &[Option<u8>]) -> Vec<usize> {
     slots.into_iter().map(|s| s.0).collect()
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn resolve_str(text: &str, dir: Dir) -> Vec<(std::ops::Range<usize>, Resolved)> {
     let chars: Vec<char> = text.chars().collect();
     let cls: Vec<Class> = chars.iter().map(|&c| class_of(c)).collect();
     let br: Vec<Bracket> = chars.iter().map(|&c| bracket_of(c)).collect();
     let mut out = Vec::new();
     let mut s = 0;
-    for i in 0..chars.len() {
-        if cls[i] == B || i + 1 == chars.len() {
-            out.push((s..i + 1, resolve(&cls[s..i + 1], &br[s..i + 1], dir)));
+    for (i, &c) in cls.iter().enumerate() {
+        if c == B || i + 1 == chars.len() {
+            if let (Some(cs), Some(bs)) = (cls.get(s..i + 1), br.get(s..i + 1)) {
+                out.push((s..i + 1, resolve(cs, bs, dir)));
+            }
             s = i + 1;
         }
     }
@@ -615,7 +621,6 @@ pub fn visual_runs(text: &str) -> Vec<(bool, String)> {
     visual_runs_dir(text, Dir::Auto)
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn visual_runs_dir(text: &str, dir: Dir) -> Vec<(bool, String)> {
     let chars: Vec<char> = text.chars().collect();
     let mut res: Vec<(bool, String)> = Vec::new();
@@ -639,13 +644,16 @@ pub fn visual_runs_dir(text: &str, dir: Dir) -> Vec<(bool, String)> {
             })
             .collect();
         let mut lv = lv;
-        merge_numeric_islands(&chars[range.clone()], &mut lv, 0, range.len(), r.para_level);
+        // The paragraph's own characters, taken once: the merge and the run
+        // walk both read this slice instead of the whole text by range.
+        let Some(seg) = chars.get(range.clone()) else { continue };
+        merge_numeric_islands(seg, &mut lv, 0, range.len(), r.para_level);
         
         let mut runs: Vec<(u8, String)> = Vec::new();
-        for (k, &c) in chars[range.clone()].iter().enumerate() {
+        for (&c, &level) in seg.iter().zip(lv.iter()) {
             match runs.last_mut() {
-                Some((l, s)) if *l == lv[k] => s.push(c),
-                _ => runs.push((lv[k], c.to_string())),
+                Some((l, s)) if *l == level => s.push(c),
+                _ => runs.push((level, c.to_string())),
             }
         }
 
@@ -657,7 +665,6 @@ fn is_num_sep(c: char) -> bool {
     matches!(c, ' ' | '\u{00A0}' | ',' | '.' | ':' | '/' | '-' | '\u{066B}' | '\u{066C}' | '\u{060C}')
 }
 
-#[allow(clippy::indexing_slicing)]
 fn merge_numeric_islands(chars: &[char], lv: &mut [u8], from: usize, to: usize, para: u8) {
     debug_assert!(to <= chars.len() && to <= lv.len(), "merge_numeric_islands: to past an input");
     
@@ -679,7 +686,8 @@ fn merge_numeric_islands(chars: &[char], lv: &mut [u8], from: usize, to: usize, 
         // resolver gave it, which is the paragraph's, so it is drawn on the
         // side it was written on instead of being carried to the number's
         // other end with the number's run.
-        let start = if is_num(chars[i]) {
+        let Some(&c) = chars.get(i) else { break };
+        let start = if is_num(c) {
             i
         } else {
             i += 1;
@@ -688,18 +696,21 @@ fn merge_numeric_islands(chars: &[char], lv: &mut [u8], from: usize, to: usize, 
         let mut j = start;
         let mut digits = 0;
         loop {
-            if j < to && is_num(chars[j]) {
-                digits += 1;
-                j += 1;
-            } else if j + 1 < to && is_num_sep(chars[j]) && is_num(chars[j + 1]) {
-                j += 1;
-            } else {
-                break;
+            match (chars.get(j).copied(), chars.get(j + 1).copied()) {
+                (Some(cj), _) if j < to && is_num(cj) => {
+                    digits += 1;
+                    j += 1;
+                }
+                (Some(cj), Some(cnext)) if j + 1 < to && is_num_sep(cj) && is_num(cnext) => {
+                    j += 1;
+                }
+                _ => break,
             }
         }
-        if digits >= 2 {
-            lv[start..j].fill(base);
-        }
+        if digits >= 2
+            && let Some(run) = lv.get_mut(start..j) {
+                run.fill(base);
+            }
         i = j.max(i + 1);
     }
 }
@@ -707,8 +718,9 @@ fn merge_numeric_islands(chars: &[char], lv: &mut [u8], from: usize, to: usize, 
         let levels: Vec<Option<u8>> = runs.iter().map(|r| Some(r.0)).collect();
         for i in reorder(&levels) {
             debug_assert!(i < runs.len());
-            let (l, s) = &runs[i];
-            res.push((l & 1 == 1, s.clone()));
+            if let Some((l, s)) = runs.get(i) {
+                res.push((l & 1 == 1, s.clone()));
+            }
         }
     }
     res
