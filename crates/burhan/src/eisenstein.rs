@@ -215,6 +215,28 @@ pub fn cancel_difference(shifted: &Thm, bound: &Thm) -> Result<Thm, Error> {
     imp_elim(&cancel, &moved)
 }
 
+/// `(x+x) + (x+x) = 4*x`: the numeral four is two twos added.
+pub fn four_at(x: &Expr) -> Result<Thm, Error> {
+    let (one, two, three) = (Expr::lit(1), Expr::lit(2), Expr::lit(3));
+    let xx = x.clone() + x.clone();
+    let to_succ = |m: u128| -> Result<Thm, Error> {
+        mul_congr(&sym(&crate::kernel::succ_lit(m)?)?, &refl(x)?)
+    };
+    let inner = |t: &Thm| add_congr(&refl(x)?, t);
+    // 1*x = x, the shape the numeral leaves behind
+    let one_mul = peano::chain(&[peano::mul_comm_at(&one, x)?, divmod::mul_one(x)?])?;
+    peano::chain(&[
+        to_succ(3)?,                                    // 4*x = S(3)*x
+        crate::kernel::succ_mul_ax(&three, x)?,         // = x + 3*x
+        inner(&to_succ(2)?)?,                           // = x + S(2)*x
+        inner(&crate::kernel::succ_mul_ax(&two, x)?)?,  // = x + (x + 2*x)
+        inner(&inner(&to_succ(1)?)?)?,                  // = x + (x + S(1)*x)
+        inner(&inner(&crate::kernel::succ_mul_ax(&one, x)?)?)?, // = x + (x + (x + 1*x))
+        inner(&inner(&inner(&one_mul)?)?)?,               // = x + (x + (x + x))
+        sym(&peano::add_assoc_at(x, x, &xx)?)?,         // = (x+x) + (x+x)
+    ])
+}
+
 /// `a <= c` and `b <= d`  |-  `a*b <= c*d`: both factors may grow.
 ///
 /// The tree had one factor at a time (`order::mul_le_left` grows the right one,
