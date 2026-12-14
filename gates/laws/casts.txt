@@ -926,7 +926,7 @@ crates/sigha-scene/src/mesh/obj.rs::read | vs.push(v as u32);	legacy: not examin
 crates/sigha-scene/src/mesh/obj.rs::resolve | Ok(r as usize)	legacy: not examined
 crates/sigha-scene/src/mesh/obj.rs::resolve | if r < 0 || r as usize >= count {	legacy: not examined
 crates/sigha-scene/src/mesh/ply.rs::index | Ok(v as usize)	legacy: not examined
-crates/sigha-scene/src/mesh/ply.rs::read | mesh.triangles.push([idx[0] as u32, idx[k] as u32, idx[k + 1] as u32]);	legacy: not examined
+crates/sigha-scene/src/mesh/ply.rs::read | mesh.triangles.push([v0 as u32, prev as u32, cur as u32]);	legacy: not examined
 crates/sigha-scene/src/mesh/ply.rs::write_binary | out.extend_from_slice(&((t * 3 + k) as i32).to_le_bytes());	legacy: not examined
 crates/sigha-scene/src/mesh/ply.rs::write_binary | out.extend_from_slice(&(v as f32).to_le_bytes());	legacy: not examined
 crates/sigha-scene/src/mesh/stl.rs::read | return read_binary(bytes, count as usize);	legacy: not examined
@@ -941,12 +941,12 @@ crates/sigha-scene/src/scene/raster3d.rs::triangle | let x_hi = p0.x.max(p1.x).m
 crates/sigha-scene/src/scene/raster3d.rs::triangle | let x_lo = p0.x.min(p1.x).min(p2.x).floor().max(0.0) as i64;	legacy: not examined
 crates/sigha-scene/src/scene/raster3d.rs::triangle | let y_hi = p0.y.max(p1.y).max(p2.y).ceil().min(frame.height() as f64) as i64;	legacy: not examined
 crates/sigha-scene/src/scene/raster3d.rs::triangle | let y_lo = p0.y.min(p1.y).min(p2.y).floor().max(0.0) as i64;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::modulate | out[k] = ((base[k] as u32 * texel[k] as u32 + 127) / 255) as u8;	legacy: not examined
+crates/sigha-scene/src/scene/texture.rs::modulate | *slot = ((b as u32 * t as u32 + 127) / 255) as u8;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let x0 = x0 as i64;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let xi = x.rem_euclid(self.width as i64) as usize;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let y0 = y0 as i64;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let yi = y.rem_euclid(self.height as i64) as usize;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_bilinear | out[k] = (a * (1.0 - ty) + b * ty).round().clamp(0.0, 255.0) as u8;	legacy: not examined
+crates/sigha-scene/src/scene/texture.rs::sample_bilinear | *slot = (a * (1.0 - ty) + b * ty).round().clamp(0.0, 255.0) as u8;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_nearest | let x = (self.wrapped(uv[0]) * self.width as f64).floor() as usize;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_nearest | let y = (self.wrapped(uv[1]) * self.height as f64).floor() as usize;	legacy: not examined
 crates/sigha-squashfs/src/lib.rs::file_bytes | at += u64::from(on_disk as u32);	legacy: not examined

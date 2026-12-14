@@ -95,7 +95,6 @@ impl Texture {
     }
 
     // k is the 0..4 loop index and every texel in this file is four bytes wide.
-    #[allow(clippy::indexing_slicing)]
     pub fn sample_bilinear(&self, uv: [f64; 2]) -> [u8; 3] {
         if self.width == 0 || self.height == 0 {
             return [0, 0, 0];
@@ -117,11 +116,16 @@ impl Texture {
             self.texel(xi, yi)
         };
         let (c00, c10, c01, c11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+        // One channel at a time, all four texels and the output walked together:
+        // the four colours are the same width, so nothing here needs an index.
         let mut out = [0u8; 3];
-        for k in 0..3 {
-            let a = c00[k] as f64 * (1.0 - tx) + c10[k] as f64 * tx;
-            let b = c01[k] as f64 * (1.0 - tx) + c11[k] as f64 * tx;
-            out[k] = (a * (1.0 - ty) + b * ty).round().clamp(0.0, 255.0) as u8;
+        for (slot, ((&tl, &tr), (&bl, &br))) in out
+            .iter_mut()
+            .zip(c00.iter().zip(c10.iter()).zip(c01.iter().zip(c11.iter())))
+        {
+            let a = tl as f64 * (1.0 - tx) + tr as f64 * tx;
+            let b = bl as f64 * (1.0 - tx) + br as f64 * tx;
+            *slot = (a * (1.0 - ty) + b * ty).round().clamp(0.0, 255.0) as u8;
         }
         out
     }
@@ -130,11 +134,10 @@ impl Texture {
 /// A texel over a shaded surface: the light's colour and the texture's, each
 /// scaled by the other in sixteenths of a byte.
 // k is the 0..4 loop index and both colours are three bytes wide.
-#[allow(clippy::indexing_slicing)]
 pub fn modulate(base: [u8; 3], texel: [u8; 3]) -> [u8; 3] {
     let mut out = [0u8; 3];
-    for k in 0..3 {
-        out[k] = ((base[k] as u32 * texel[k] as u32 + 127) / 255) as u8;
+    for (slot, (&b, &t)) in out.iter_mut().zip(base.iter().zip(texel.iter())) {
+        *slot = ((b as u32 * t as u32 + 127) / 255) as u8;
     }
     out
 }
