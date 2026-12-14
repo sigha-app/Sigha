@@ -237,7 +237,7 @@ pub fn four_norm(v: &Expr, k: &Expr) -> Result<Thm, Error> {
         v.clone() * k.clone(),
         k.clone() * k.clone(),
     );
-    let sum = (v.clone() + k.clone()) + v.clone();
+    let _sum = (v.clone() + k.clone()) + v.clone();
     let four_sum = four.clone() * (x.clone() + y.clone());
     // u*v = v*v + v*k
     let uv = peano::chain(&[
@@ -269,7 +269,7 @@ pub fn sum_square_at(v: &Expr, k: &Expr) -> Result<Thm, Error> {
         k.clone() * k.clone(),
     );
     let (xx, yy) = (x.clone() + x.clone(), y.clone() + y.clone());
-    let sum = (v.clone() + k.clone()) + v.clone();
+    let _sum = (v.clone() + k.clone()) + v.clone();
     let vv2 = v.clone() + v.clone();
     let sum_as = vv2.clone() + k.clone();
     // sum = (v+v)+k
@@ -383,7 +383,7 @@ pub fn double_square(x: &Expr) -> Result<Thm, Error> {
 /// four times `u*v`.
 pub fn double_mul(x: &Expr, y: &Expr) -> Result<Thm, Error> {
     let xx = x.clone() + x.clone();
-    let yy = y.clone() + y.clone();
+    let _yy = y.clone() + y.clone();
     let xy = x.clone() * y.clone();
     peano::chain(&[
         peano::distrib_at(&xx, y, y)?,                          // (x+x)*(y+y) = (x+x)*y + (x+x)*y
@@ -401,8 +401,8 @@ pub fn double_mul(x: &Expr, y: &Expr) -> Result<Thm, Error> {
 pub fn two_k_le(v: &Expr, k: &Expr, u_bound: &Thm) -> Result<Thm, Error> {
     let (vv, kk) = (v.clone() + v.clone(), k.clone() + k.clone());
     let (vk, u) = (v.clone() + k.clone(), v.clone() + k.clone());
-    let at_u = u.clone() + u.clone();
-    let at_parts = vv.clone() + kk.clone();
+    let _at_u = u.clone() + u.clone();
+    let _at_parts = vv.clone() + kk.clone();
     let both = peano::chain(&[
         peano::add_assoc_at(v, k, &vk)?,   // (v+k)+(v+k) = v+(k+(v+k))
         add_congr(&refl(v)?, &sym(&peano::add_assoc_at(k, v, k)?)?)?, // = v+((k+v)+k)
@@ -434,40 +434,133 @@ pub fn succ_le_of_le(t: &Thm) -> Result<Thm, Error> {
     le_intro(&sa, &sb, &k, &body)
 }
 
+/// `S(a) <= S(b)  |-  a <= b`: the successor loses nothing on the way back.
+pub fn succ_le_inj(t: &Thm) -> Result<Thm, Error> {
+    let (sa, sb, k) = match t.concl() {
+        Prop::Le(a, b, k) => (a.clone(), b.clone(), k.clone()),
+        _ => return Err(Error::Shape("succ_le_inj needs an inequality")),
+    };
+    let (a, b) = match (&sa, &sb) {
+        (Expr::Succ(a), Expr::Succ(b)) => ((**a).clone(), (**b).clone()),
+        _ => return Err(Error::Shape("succ_le_inj needs two successors")),
+    };
+    let at_succ = peano::chain(&[
+        sym(&crate::kernel::succ_add_ax(&a, &k)?)?,   // S(a+k) = S(a)+k
+        le_elim(t)?,                                  // = S(b)
+    ])?;
+    let body = crate::kernel::succ_inj(&at_succ)?;     // a+k = b
+    le_intro(&a, &b, &k, &body)
+}
+
+/// `4*n <= 3*(N*N)` and `1 <= N`  |-  `S(n) <= N*N`: a number whose four is under
+/// three quarters of the square is under the square.
+///
+/// The bound `0 < N` alone does not carry this: at `N = 1` there is no `4 <= N*N`,
+/// and the case closes because `4*n <= 3` leaves `n = 0`. So the proof divides by
+/// four instead of multiplying the bound: `S(4*n) <= 4*(N*N)` because the three
+/// quarters plus one is under the four, and a number that were not under `N*N`
+/// would give `4*(N*N) <= 4*n` and so a number at most its own predecessor.
+pub fn four_norm_lt_square(
+    n: &Expr,
+    big: &Expr,
+    four_n_le: &Thm,
+    positive: &Thm,
+) -> Result<Thm, Error> {
+    let (four, three) = (Expr::lit(4), Expr::lit(3));
+    let (_four_n, _three_big, _four_big) = (
+        four.clone() * n.clone(),
+        three.clone() * big.clone(),
+        four.clone() * big.clone(),
+    );
+    // 1 <= N*N
+    let one_le_square = {
+        let one = Expr::lit(1);
+        let at_one = mul_le_mul(positive, positive)?;   // 1*1 <= N*N
+        order::le_congr_left(&sym(&divmod::mul_one(&one)?)?, &at_one)?
+    };
+    let over_three = three_lt_four(big, &one_le_square)?; // S(3*big) <= 4*big
+    let stepped = succ_le_of_le(four_n_le)?;              // S(4n) <= S(3*big)
+    let under_four = order::le_trans(&stepped, &over_three)?; // S(4n) <= 4*big
+    let sbig = Expr::Succ(Box::new(big.clone()));
+    let sn = Expr::Succ(Box::new(n.clone()));
+    // `big <= n` is refuted: it scales to `4*big <= 4*n`, and then `S(4n) <= 4n`.
+    let refute_le = {
+        let j = Expr::var("k");
+        let body = Prop::Eq(big.clone() + j.clone(), n.clone());
+        let ex = Prop::Exists("k".to_string(), Box::new(body.clone()));
+        let hex = assume(ex.clone())?;
+        let opened = assume(body.clone())?;
+        let le_big_n = le_intro(big, n, &j, &opened)?;
+        let scaled = order::mul_le_left(&le_big_n, &four)?;      // 4*big <= 4*n
+        let collapsed = order::le_trans(&under_four, &scaled)?;  // S(4n) <= 4*n
+        let absurd = not_succ_le_self(&collapsed)?;              // false
+        let closed = exists_elim(&hex, "k", &absurd)?;
+        imp_intro(&ex, &closed)?
+    };
+    // `S(big) <= S(n)` is refuted the same way, through `big <= n`.
+    let refute_succ = {
+        let j = Expr::var("k");
+        let body = Prop::Eq(sbig.clone() + j.clone(), sn.clone());
+        let ex = Prop::Exists("k".to_string(), Box::new(body.clone()));
+        let hex = assume(ex.clone())?;
+        let opened = assume(body.clone())?;
+        let as_le = le_intro(&sbig, &sn, &j, &opened)?;
+        let back = succ_le_inj(&as_le)?;                          // big <= n
+        let as_exists = exists_intro(&Prop::Eq(big.clone() + j.clone(), n.clone()), "k", &j, &le_elim(&back)?)?;
+        let absurd = imp_elim(&refute_le, &as_exists)?;
+        let closed = exists_elim(&hex, "k", &absurd)?;
+        imp_intro(&ex, &closed)?
+    };
+    imp_elim(&crate::total::le_of_not_succ_le(&sn, big)?, &refute_succ)
+}
+
 /// `S(x) <= x  |-  False`: nothing is at most its own predecessor.
 ///
 /// A division step needs it: an inequality that survives multiplying by four and
 /// still holds one short of the next multiple would make a number its own
 /// successor.
-pub fn not_succ_le_self(x: &Expr) -> Result<Thm, Error> {
-    let j = Expr::var("j");
-    let sx = Expr::Succ(Box::new(x.clone()));
-    let hyp = Prop::Le(sx.clone(), x.clone(), j.clone());
-    let h = assume(hyp.clone())?;
+pub fn not_succ_le_self(t: &Thm) -> Result<Thm, Error> {
+    let (sx, _x, j) = match t.concl() {
+        Prop::Le(a, b, k) => (a.clone(), b.clone(), k.clone()),
+        _ => return Err(Error::Shape("not_succ_le_self needs an inequality")),
+    };
+    let x = match &sx {
+        Expr::Succ(inner) => (**inner).clone(),
+        _ => return Err(Error::Shape("not_succ_le_self needs a successor on the left")),
+    };
+    let _sx = Expr::Succ(Box::new(x.clone()));
+    let h = t.clone();
     let sj = Expr::Succ(Box::new(j.clone()));
     let moved = peano::chain(&[
-        crate::kernel::succ_add_ax(x, &j)?,           // S(x)+j = S(x+j)
-        sym(&peano::add_succ_at(x, &j)?)?,            // = x+S(j)
+        crate::kernel::succ_add_ax(&x, &j)?,        // S(x)+j = S(x+j)
+        sym(&peano::add_succ_at(&x, &j)?)?,         // = x+S(j)
     ])?;
     let at_x = peano::chain(&[
         sym(&moved)?,                                 // x+S(j) = S(x)+j
         le_elim(&h)?,                                 // = x
     ])?;
     let left_first = peano::chain(&[
-        peano::add_comm_at(&sj, x)?,                  // S(j)+x = x+S(j)
+        peano::add_comm_at(&sj, &x)?,                 // S(j)+x = x+S(j)
         at_x,                                         // = x
-        sym(&crate::kernel::zero_add_ax(x)?)?,        // = 0+x
+        sym(&crate::kernel::zero_add_ax(&x)?)?,       // = 0+x
     ])?;
-    let sj_zero = peano::add_cancel_at(&sj, &Expr::lit(0), x)?;
+    let sj_zero = peano::add_cancel_at(&sj, &Expr::lit(0), &x)?;
     let zero = imp_elim(&sj_zero, &left_first)?;      // S(j) = 0
-    let absurd = crate::kernel::succ_ne_zero(&zero)?;
-    imp_intro(&hyp, &absurd)
+    crate::kernel::succ_ne_zero(&zero)
+}
+
+/// `not_succ_le_self` with its inequality in front of it.
+fn not_succ_le_self_stated() -> Result<Thm, Error> {
+    let x = Expr::var("x");
+    let hyp = Prop::Le(Expr::Succ(Box::new(x.clone())), x, Expr::var("j"));
+    let h = assume(hyp.clone())?;
+    imp_intro(&hyp, &not_succ_le_self(&h)?)
 }
 
 /// `1 <= x  |-  S(3*x) <= 4*x`: a positive number is one short of four of itself
 /// being one of itself.
 pub fn three_lt_four(x: &Expr, positive: &Thm) -> Result<Thm, Error> {
-    let one = Expr::lit(1);
+    let _one = Expr::lit(1);
     let three = Expr::lit(3);
     let (three_x, four_x) = (three.clone() * x.clone(), Expr::lit(4) * x.clone());
     let at_three = three_x.clone() + x.clone();
@@ -499,7 +592,7 @@ pub fn four_norm_le(
     u_bound: &Thm,
     v_bound: &Thm,
 ) -> Result<Thm, Error> {
-    let (four, three) = (Expr::lit(4), Expr::lit(3));
+    let (four, _three) = (Expr::lit(4), Expr::lit(3));
     let (vv, kk) = (v.clone() + v.clone(), k.clone() + k.clone());
     let (vkv, vk) = (v.clone() + k.clone(), v.clone() + k.clone());
     let (sq_v, sq_k, cross) = (
@@ -1286,6 +1379,33 @@ fn three_lt_four_stated() -> Result<Thm, Error> {
     imp_intro(&hyp, &three_lt_four(&x, &h)?)
 }
 
+/// `succ_le_inj` with its inequality in front of it.
+fn succ_le_inj_stated() -> Result<Thm, Error> {
+    let (a, b, k) = (Expr::var("a"), Expr::var("b"), Expr::var("k"));
+    let hyp = Prop::Le(
+        Expr::Succ(Box::new(a.clone())),
+        Expr::Succ(Box::new(b.clone())),
+        k,
+    );
+    let h = assume(hyp.clone())?;
+    imp_intro(&hyp, &succ_le_inj(&h)?)
+}
+
+/// `four_norm_lt_square` with both of its hypotheses in front of it.
+fn four_norm_lt_square_stated() -> Result<Thm, Error> {
+    let (n, big_n) = (Expr::var("n"), Expr::var("N"));
+    let big = big_n.clone() * big_n.clone();
+    let h1 = Prop::Le(
+        Expr::lit(4) * n.clone(),
+        Expr::lit(3) * big.clone(),
+        Expr::var("s"),
+    );
+    let h2 = Prop::Le(Expr::lit(1), big_n.clone(), Expr::var("p"));
+    let (a, b) = (assume(h1.clone())?, assume(h2.clone())?);
+    let t = four_norm_lt_square(&n, &big, &a, &b)?;
+    imp_intro(&h2, &imp_intro(&h1, &t)?)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -1309,8 +1429,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("two_k_le", two_k_le_stated()?),
         ("four_norm_le", four_norm_le_stated()?),
         ("succ_le_of_le", succ_le_of_le_stated()?),
-        ("not_succ_le_self", not_succ_le_self(&Expr::var("x"))?),
+        ("not_succ_le_self", not_succ_le_self_stated()?),
         ("three_lt_four", three_lt_four_stated()?),
+        ("succ_le_inj", succ_le_inj_stated()?),
+        ("four_norm_lt_square", four_norm_lt_square_stated()?),
     ])
 }
 

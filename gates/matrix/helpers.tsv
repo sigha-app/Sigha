@@ -103,7 +103,7 @@ luma_fits_budget	divmod.rs	925b475066867a63
 nearest_division	divmod.rs	d43aaa6093f2869e
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 remainder_le_one	divmod.rs	f7e4693eff249fbe
-derived	eisenstein.rs	c64df3dae7185671
+derived	eisenstein.rs	fec9007f24f81856
 mul_real_is_associative	eisenstein.rs	7d8de32bdad17632
 norm_is_zero_at_zero	eisenstein.rs	4becdacb114e3269
 norm_nat	eisenstein.rs	368c4f4d4f12b569
@@ -456,3 +456,16 @@ derivation_is_additive	dual.rs	8318acc342e0874a
 derivation_is_a_product_rule	dual.rs	7baedc668939dc86
 power_rule	dual.rs	a4e978281d15a079
 derived	dual.rs	7b54d992ee180cb5
+four_norm	eisenstein.rs	3693b40076b693d8
+sum_square_at	eisenstein.rs	67ac266c422b93e4
+four_at	eisenstein.rs	2ce4b7249c6b2cd7
+three_at	eisenstein.rs	d22deb439eb04b3b
+double_square	eisenstein.rs	4a389114a89b451c
+double_mul	eisenstein.rs	5e0b9e64dfd38f43
+two_k_le	eisenstein.rs	6f876cc0d651d606
+succ_le_of_le	eisenstein.rs	63b94606eaf2a9d1
+succ_le_inj	eisenstein.rs	ec909f3a0b2f18a2
+four_norm_lt_square	eisenstein.rs	15769f8e72733701
+not_succ_le_self	eisenstein.rs	a880054b44fef538
+three_lt_four	eisenstein.rs	9140b5174b34a72f
+four_norm_le	eisenstein.rs	26ef7c2d94c5613f
