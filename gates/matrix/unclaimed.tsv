@@ -18,6 +18,32 @@
 # Checked both ways: a theorem in no cell and not here fails, a row here whose theorem is gone
 # fails, and a row here whose theorem now has a cell fails too.
 #
+# pending: a + S(k) = a -> False. It is the add row's distinct law in scheme form; add/distinct already carries `add_distinct`, and this theorem is the same claim stated for a sum against its own first term, so it needs either that cell to take it as evidence or a column "a sum cannot be its own addend", which the matrix does not have
+# pending: a^(p+q) = a^p * a^q. No column holds it: the matrix's columns are properties of one operation, and this law is about two (+ inside the exponent, * outside). It needs a column for cross-operation laws, or the applied matrix `unclaimed.tsv` says does not exist yet
+# pending: forall k. k = 0 or exists j. k = S(j). It is a fact about Nat, not about any row or column of this matrix: no operation appears in it
+# pending: k + j = 0 -> k = 0. It is add/distinct's territory, but the cell carries `add_distinct` and this is the zero case of it, stated under two binders; it needs that cell to take it or a column for "a sum is zero only when both are"
+# pending: not (S(b) <= a) -> a <= b. It is a consequence of le/total, which already carries `le_total`; it is the same law in the contrapositive, so it needs that cell to take it or a column for the order's trichotomy
+# pending: the norm of a + bω, as a natural number. The matrix's rows are the
+# operations it carries and the norm is not one of them: these five need a row
+# of their own, and the integer norm on top of them, before they can be cells.
+# pending: the number of blades is the power, and the matrix has no row for the exterior algebra's multiplication
+# pending: e_i * e_i = 0 is the wedge row's own law and there is no wedge row
+# pending: the same law at the top blade of the two-generator algebra
+# pending: graded commutativity: the matrix's commutativity column is for one operation and this law carries a sign that depends on the two degrees
+# pending: associativity on the sixty-four triples of blades: the table's own law, and no wedge row exists
+# pending: associativity with a blade in the middle, one step of the bilinear route
+# pending: associativity with a blade on the left, one step of the bilinear route
+# pending: the wedge distributes over a sum on the right, and no wedge row exists
+# pending: the same law with the sides the other way
+# pending: the wedge distributes over a sum on the left, and no wedge row exists
+# pending: the e_12 coordinate of a product of two vectors is the two-by-two minor: it is the sign of the algebra, and no wedge row exists
+# pending: the function that measures one coordinate of the associativity identity; it is a measurement and not a claim
+# pending: one coordinate of the distributivity law; it is the size of a single link in a per-coordinate construction and not a claim of its own
+# pending: the law of cosines at 120 degrees is an identity in two naturals; the matrix's rows are one operation's properties and this is a cross-operation law
+# pending: the square of a difference is the two squared lengths less the two mixed terms: the law of cosines before an angle is chosen, and the matrix's rows are one operation's properties
+# pending: the same law at the argument of 1+w, where the mixed term is -ab; a cross-operation law
+# pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
+# pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
 add4_at	instance	peano.rs
 add_assoc_at	instance	peano.rs
 add_cancel_at	instance	peano.rs
@@ -25,12 +51,21 @@ add_comm_at	instance	peano.rs
 add_succ	applied	peano.rs
 add_succ_at	instance	peano.rs
 add_zero_at	instance	peano.rs
+align	pending	eisenstein.rs
 all_elim	structural	kernel.rs
 all_intro	structural	kernel.rs
 and_elim_left	rule	kernel.rs
 and_elim_right	rule	kernel.rs
 and_intro	rule	kernel.rs
 assume	structural	kernel.rs
+bd_ac	pending	eisenstein.rs
+brahma	pending	eisenstein.rs
+brahma_k_left	pending	eisenstein.rs
+brahma_k_sum	pending	eisenstein.rs
+brahma_left_norm	pending	eisenstein.rs
+brahma_right_norm	pending	eisenstein.rs
+brahma_scaled	pending	eisenstein.rs
+brahma_square	pending	eisenstein.rs
 cancel_difference	pending	eisenstein.rs
 ceil_costs_one	applied	divmod.rs
 ceil_down	rule	kernel.rs
@@ -38,6 +73,8 @@ ceil_intro	rule	kernel.rs
 ceil_up	rule	kernel.rs
 convert	structural	kernel.rs
 cross_le	pending	eisenstein.rs
+cross_six	pending	eisenstein.rs
+cross_square	pending	eisenstein.rs
 difference_square_le	pending	eisenstein.rs
 distrib_at	instance	peano.rs
 divmod_eq	rule	kernel.rs
@@ -48,16 +85,22 @@ double_square	pending	eisenstein.rs
 eval_lit	rule	kernel.rs
 exists_elim	rule	kernel.rs
 exists_intro	rule	kernel.rs
+expand_mul	pending	eisenstein.rs
 false_elim	rule	kernel.rs
 form_at_most_square	pending	eisenstein.rs
+four_a3_is_k_plus_three_x	pending	eisenstein.rs
 four_at	pending	eisenstein.rs
+four_b3_is_x_minus_k	pending	eisenstein.rs
 four_norm	pending	eisenstein.rs
 four_norm_le	pending	eisenstein.rs
 four_norm_lt_square	pending	eisenstein.rs
+four_v_is_k_plus_x	pending	eisenstein.rs
 imp_elim	rule	kernel.rs
 imp_intro	rule	kernel.rs
 induction	structural	kernel.rs
 induction_on	structural	kernel.rs
+k_is_four_v_minus_two_u	pending	eisenstein.rs
+k_times_three	pending	eisenstein.rs
 le_add_right	applied	divmod.rs
 le_antisym_at	instance	order.rs
 le_elim	rule	kernel.rs
@@ -67,14 +110,17 @@ lit_le	applied	order.rs
 lit_ne	rule	kernel.rs
 luma_fits_budget	applied	divmod.rs
 mask_is_the_fields_top	applied	bits.rs
+move_to_front	pending	eisenstein.rs
 mul_assoc_at	instance	peano.rs
 mul_comm_at	instance	peano.rs
 mul_le_mul	pending	eisenstein.rs
 mul_succ	applied	peano.rs
 mul_succ_at	instance	peano.rs
 mul_zero_at	instance	peano.rs
-# pending: a + S(k) = a -> False. It is the add row's distinct law in scheme form; add/distinct already carries `add_distinct`, and this theorem is the same claim stated for a sum against its own first term, so it needs either that cell to take it as evidence or a column "a sum cannot be its own addend", which the matrix does not have
 no_self_successor	pending	peano.rs
+norm_mul_at	pending	eisenstein.rs
+norm_mul_imag	pending	eisenstein.rs
+norm_mul_real	pending	eisenstein.rs
 norm_z_unique	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs
@@ -83,7 +129,6 @@ or_elim	rule	kernel.rs
 or_intro_left	rule	kernel.rs
 or_intro_right	rule	kernel.rs
 picture_fits_budget	applied	divmod.rs
-# pending: a^(p+q) = a^p * a^q. No column holds it: the matrix's columns are properties of one operation, and this law is about two (+ inside the exponent, * outside). It needs a column for cross-operation laws, or the applied matrix `unclaimed.tsv` says does not exist yet
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
 pow_at	instance	pow.rs
@@ -92,10 +137,18 @@ pow_succ_inv	rule	kernel.rs
 pow_zero	rule	kernel.rs
 pow_zero_inv	rule	kernel.rs
 prove_field_is_exact_from	applied	machine.rs
+pull_nine	pending	eisenstein.rs
+pull_nine_at	pending	eisenstein.rs
+pull_three	pending	eisenstein.rs
 refl	structural	kernel.rs
+regroup	pending	eisenstein.rs
+regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
+right_nest	pending	eisenstein.rs
+six_times_three	pending	eisenstein.rs
 square_monotone	pending	eisenstein.rs
 square_monotone_at	pending	eisenstein.rs
+square_of_pair	pending	eisenstein.rs
 square_succ_le	pending	eisenstein.rs
 succ_add_ax	rule	kernel.rs
 succ_congr	rule	kernel.rs
@@ -109,9 +162,14 @@ succ_slack_cancel	pending	eisenstein.rs
 sum_square_at	pending	eisenstein.rs
 sym	structural	kernel.rs
 three_at	pending	eisenstein.rs
+three_bd_square	pending	eisenstein.rs
 three_lt_four	pending	eisenstein.rs
 trans	structural	kernel.rs
+twice_nine	pending	eisenstein.rs
+twice_three	pending	eisenstein.rs
+two_at	pending	eisenstein.rs
 two_k_le	pending	eisenstein.rs
+two_u_is_x	pending	eisenstein.rs
 z_add_congr	applied	z.rs
 z_elim	rule	kernel.rs
 z_intro	rule	kernel.rs
@@ -119,9 +177,7 @@ z_le_refl	pending	zorder.rs
 z_le_antisym	pending	zorder.rs
 zero_add_ax	rule	kernel.rs
 zero_mul_ax	rule	kernel.rs
-# pending: forall k. k = 0 or exists j. k = S(j). It is a fact about Nat, not about any row or column of this matrix: no operation appears in it
 zero_or_succ_all	pending	total.rs
-# pending: k + j = 0 -> k = 0. It is add/distinct's territory, but the cell carries `add_distinct` and this is the zero case of it, stated under two binders; it needs that cell to take it or a column for "a sum is zero only when both are"
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 mul_fits_from	applied	bounds.rs
@@ -130,7 +186,6 @@ sum_fits_from	applied	bounds.rs
 ceil_by_eight_exists	applied	crates/burhan/src/tiff.rs
 shift_entry_is_a_bit	applied	bits.rs
 two_positions_are_two_bits	applied	bits.rs
-# pending: not (S(b) <= a) -> a <= b. It is a consequence of le/total, which already carries `le_total`; it is the same law in the contrapositive, so it needs that cell to take it or a column for the order's trichotomy
 le_of_not_succ_le	pending	total.rs
 le_antisym_of	instance	order.rs
 mul_distrib_right	instance	peano.rs
@@ -159,9 +214,6 @@ c3_g_is_not_g2	applied	c3.rs
 c3_square_of_g_is_one	applied	c3.rs
 c3_square_of_g2_is_one	applied	c3.rs
 the_sign_cannot_be_closed	applied	c3.rs
-# pending: the norm of a + bω, as a natural number. The matrix's rows are the
-# operations it carries and the norm is not one of them: these five need a row
-# of their own, and the integer norm on top of them, before they can be cells.
 norm_nat_total	pending	eisenstein.rs
 norm_nat_swap	pending	eisenstein.rs
 norm_nat_distance	pending	eisenstein.rs
@@ -178,26 +230,8 @@ element_trans	structural	eisenstein_nt.rs
 element_sym	structural	eisenstein_nt.rs
 z_neg_congr	structural	eisenstein_nt.rs
 four_units_are_distinct	pending	eisenstein_nt.rs
-# pending: the number of blades is the power, and the matrix has no row for the exterior algebra's multiplication
 dimension_is_two_to_the_n	pending	grassmann.rs
-# pending: e_i * e_i = 0 is the wedge row's own law and there is no wedge row
-# pending: the same law at the top blade of the two-generator algebra
-# pending: graded commutativity: the matrix's commutativity column is for one operation and this law carries a sign that depends on the two degrees
-# pending: associativity on the sixty-four triples of blades: the table's own law, and no wedge row exists
-# pending: associativity with a blade in the middle, one step of the bilinear route
-# pending: associativity with a blade on the left, one step of the bilinear route
-# pending: the wedge distributes over a sum on the right, and no wedge row exists
-# pending: the same law with the sides the other way
-# pending: the wedge distributes over a sum on the left, and no wedge row exists
-# pending: the e_12 coordinate of a product of two vectors is the two-by-two minor: it is the sign of the algebra, and no wedge row exists
-# pending: the function that measures one coordinate of the associativity identity; it is a measurement and not a claim
-# pending: one coordinate of the distributivity law; it is the size of a single link in a per-coordinate construction and not a claim of its own
-# pending: the law of cosines at 120 degrees is an identity in two naturals; the matrix's rows are one operation's properties and this is a cross-operation law
-# pending: the square of a difference is the two squared lengths less the two mixed terms: the law of cosines before an angle is chosen, and the matrix's rows are one operation's properties
-# pending: the same law at the argument of 1+w, where the mixed term is -ab; a cross-operation law
-# pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
 three_four_five_is_a_pythagorean_triple	pending	trig.rs
-# pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
 nearest_division	pending	divmod.rs
 fraction_le_respects_the_left_equivalence	pending	fraction.rs
 fraction_le_respects_the_right_equivalence	pending	fraction.rs
@@ -222,3 +256,4 @@ z_mul_congr	structural	z.rs
 derivation_is_additive	pending	dual.rs
 derivation_is_a_product_rule	pending	dual.rs
 power_rule	pending	dual.rs
+zsub	pending	eisenstein.rs
