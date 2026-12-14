@@ -254,6 +254,38 @@ pub fn add_zero_at(x: &Expr) -> Result<Thm, Error> {
     all_elim(&add_zero()?, x)
 }
 
+/// `1 * x = x`: the left unit of multiplication.
+///
+/// The numeral `1` is the leaf `Lit(1)`, and `succ_mul_ax` only spends a
+/// successor, so `succ_lit` first reads `Lit(1)` as `S(Lit(0))`. Then
+/// `succ_mul_ax` gives `x + Lit(0) * x`, `zero_mul_ax` kills the product and
+/// `add_zero_at` finishes. Four rules already on the pin.
+pub fn one_mul_at(x: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    chain(&[
+        mul_congr(&sym(&succ_lit(0)?)?, &refl(x)?)?,           // Lit(1)*x = S(Lit(0))*x
+        succ_mul_ax(&zero, x)?,                               //         = x + Lit(0)*x
+        add_congr(&refl(x)?, &zero_mul_ax(x)?)?,              //         = x + Lit(0)
+        add_zero_at(x)?,                                      //         = x
+    ])
+}
+
+/// `2 * x = x + x`.
+///
+/// Same reading as `one_mul_at`, one successor further: `succ_lit` gives
+/// `Lit(2) = S(Lit(1))`, `succ_mul_ax` gives `x + Lit(1) * x`, and `one_mul_at`
+/// turns that product into `x`. The prover does not fold numerals, so
+/// `Lit(2) * (u * v)` and `(u * v) + (u * v)` are different leaves until this
+/// is applied.
+pub fn two_mul_at(x: &Expr) -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    chain(&[
+        mul_congr(&sym(&succ_lit(1)?)?, &refl(x)?)?,           // Lit(2)*x = S(Lit(1))*x
+        succ_mul_ax(&one, x)?,                                //         = x + Lit(1)*x
+        add_congr(&refl(x)?, &one_mul_at(x)?)?,               //         = x + x
+    ])
+}
+
 /// `m + S(n) = S(m + n)`: the defining equation of addition read on the left
 /// argument instead of the right.
 pub fn add_succ() -> Result<Thm, Error> {

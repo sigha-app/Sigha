@@ -212,6 +212,7 @@ not_elim	structural	neg.rs
 not_intro	structural	neg.rs
 not_succ_le_self	pending	eisenstein.rs
 one_minus_omega_squared_divides_three	pending	eisenstein_nt.rs
+one_mul_at	instance	peano.rs
 or_elim	rule	kernel.rs
 or_intro_left	rule	kernel.rs
 or_intro_right	rule	kernel.rs
@@ -283,6 +284,7 @@ twice_nine	pending	eisenstein.rs
 twice_three	pending	eisenstein.rs
 two_at	pending	eisenstein.rs
 two_k_le	pending	eisenstein.rs
+two_mul_at	instance	peano.rs
 two_positions_are_two_bits	applied	bits.rs
 two_u_is_x	pending	eisenstein.rs
 unit_minus_omega	pending	eisenstein_nt.rs
