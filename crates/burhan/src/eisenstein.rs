@@ -2851,6 +2851,128 @@ pub fn three_b(v1: &Expr, v2: &Expr) -> Result<Thm, Error> {
 }
 
 
+/// `4*P = (af*af + 3*(v2*v2)) + (as*as + 3*(v1*v1))`: the positive part of the
+/// norm is the tie's two squares plus the correction that came with them.
+///
+/// `P` is `norm_z`'s positive sum at `(u1, v1)` and `(u2, v2)`, `af = 2*u1 + v2`
+/// and `as = 2*u2 + v1`. Opened out, each side is six products that carry a four:
+/// `(2u1)(2u1)` is `4*(u1*u1)` (`pull_four`), the cross term `u1*v2` arrives twice
+/// as `2*(u1*v2)` and meets itself as `4*(u1*v2)`, and `v2*v2` meets `3*(v2*v2)`
+/// the same way. `same_terms` then puts the six terms in one order; it is the only
+/// comparison in this lemma, and it is called in one place so that a stronger
+/// comparison can replace it without touching the rest.
+pub fn tie_sum(u1: &Expr, u2: &Expr, v1: &Expr, v2: &Expr) -> Result<Thm, Error> {
+    fn split2(e: &Expr, what: &'static str) -> Result<(Expr, Expr), Error> {
+        match e {
+            Expr::Add(l, r) => Ok(((**l).clone(), (**r).clone())),
+            _ => Err(Error::Shape(what)),
+        }
+    }
+    let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+    let (p1, p2, p3, p4) = (
+        u1.clone() * u1.clone(),
+        v1.clone() * v1.clone(),
+        u2.clone() * u2.clone(),
+        v2.clone() * v2.clone(),
+    );
+    let c1 = u1.clone() * v2.clone();
+    let c3 = u2.clone() * v1.clone();
+    let af = two.clone() * u1.clone() + v2.clone();
+    let as_ = two.clone() * u2.clone() + v1.clone();
+
+    // The left side is `norm_z`'s own positive sum, taken from `norm_z` so the two
+    // cannot drift apart.
+    let positive = match norm_z(u1, v1, u2, v2, &Expr::var("n")) {
+        Prop::Eq(_, p) => p,
+        _ => return Err(Error::Shape("tie_sum: norm_z")),
+    };
+    let three_p4 = three.clone() * p4.clone();
+    let three_p2 = three.clone() * p2.clone();
+    let goal = (af.clone() * af.clone() + three_p4.clone())
+        + (as_.clone() * as_.clone() + three_p2.clone());
+
+    // One square: `(2u+v)^2` opened is `((2u)(2u) + v*(2u)) + ((2u)*v + v*v)`, and
+    // its four terms come back as `4*(u*u)` and `2*(u*v)` twice.
+    let square = |u: &Expr, v: &Expr| -> Result<Thm, Error> {
+        let sum = two.clone() * u.clone() + v.clone();
+        let two_u = two.clone() * u.clone();
+        let e = expand_mul(&sum, &sum)?;
+        let (left, right) = split2(&rhs(&e)?, "tie_sum: square")?;
+        let (a0, b0) = split2(&left, "tie_sum: square left")?;
+        let (c0, d0) = split2(&right, "tie_sum: square right")?;
+        if a0 != two_u.clone() * two_u.clone()
+            || b0 != v.clone() * two_u.clone()
+            || c0 != two_u.clone() * v.clone()
+            || d0 != v.clone() * v.clone()
+        {
+            return Err(Error::Shape("tie_sum: square terms"));
+        }
+        let a = pull_four(u, u)?; // (2u)(2u) = 4*(u*u)
+        let b = peano::chain(&[
+            peano::mul_comm_at(v, &two_u)?, // v*(2u) = (2u)*v
+            peano::mul_assoc_at(&two, u, v)?, // = 2*(u*v)
+        ])?;
+        let c = peano::mul_assoc_at(&two, u, v)?; // (2u)*v = 2*(u*v)
+        let d = refl(&(v.clone() * v.clone()))?;
+        let lifted = add_congr(&add_congr(&a, &b)?, &add_congr(&c, &d)?)?;
+        peano::chain(&[e, lifted])
+    };
+
+    // `((x + 2b) + (2b + z)) + 3z` is `x + (4b + 4z)`: the doubled cross term meets
+    // itself, and the square meets the correction.
+    let block = |x: &Expr, b: &Expr, z: &Expr| -> Result<Thm, Error> {
+        let (y, t) = (two.clone() * b.clone(), three.clone() * z.clone());
+        let zz = z.clone() + z.clone();
+        let a1 = peano::add_assoc_at(&(x.clone() + y.clone()), &(y.clone() + z.clone()), &t)?;
+        let a2 = peano::add_assoc_at(x, &y, &((y.clone() + z.clone()) + t.clone()))?;
+        let a3 = peano::chain(&[
+            sym(&peano::add_assoc_at(&y, &(y.clone() + z.clone()), &t)?)?,
+            add_congr(&sym(&peano::add_assoc_at(&y, &y, z)?)?, &refl(&t)?)?,
+            peano::add_assoc_at(&(y.clone() + y.clone()), z, &t)?,
+        ])?;
+        let a4a = peano::chain(&[
+            add_congr(&two_at(b)?, &two_at(b)?)?, // 2b + 2b = (b+b) + (b+b)
+            sym(&four_at(b)?)?,                   // = 4*b
+        ])?;
+        let a4b = peano::chain(&[
+            add_congr(&refl(z)?, &three_at(z)?)?, // z + 3z = z + ((z+z)+z)
+            sym(&peano::add_assoc_at(z, &zz, z)?)?, // = (z + (z+z)) + z
+            add_congr(&sym(&peano::add_assoc_at(z, z, z)?)?, &refl(z)?)?, // = ((z+z)+z) + z
+            peano::add_assoc_at(&zz, z, z)?,      // = (z+z) + (z+z)
+            sym(&four_at(z)?)?,                   // = 4*z
+        ])?;
+        let a4 = add_congr(&a4a, &a4b)?;
+        peano::chain(&[
+            a1,
+            a2,
+            add_congr(&refl(x)?, &a3)?,
+            add_congr(&refl(x)?, &a4)?,
+        ])
+    };
+
+    let af_sq = square(u1, v2)?; // af*af = (4p1 + 2c1) + (2c1 + p4)
+    let as_sq = square(u2, v1)?; // as*as = (4p3 + 2c3) + (2c3 + p2)
+    let opened = add_congr(
+        &add_congr(&af_sq, &refl(&three_p4)?)?,
+        &add_congr(&as_sq, &refl(&three_p2)?)?,
+    )?;
+    let block_a = block(&(four.clone() * p1.clone()), &c1, &p4)?;
+    let block_b = block(&(four.clone() * p3.clone()), &c3, &p2)?;
+    let flat_right = add_congr(&block_a, &block_b)?;
+    let flat_left = expand_mul(&four, &positive)?;
+
+    // The one comparison: six terms, any order.
+    let matched = same_terms(&rhs(&flat_left)?, &rhs(&flat_right)?)?;
+    let mut body = peano::chain(&[flat_left, matched, sym(&flat_right)?, sym(&opened)?])?;
+    if *body.concl() != Prop::Eq(four.clone() * positive.clone(), goal.clone()) {
+        return Err(Error::Shape("tie_sum: goal"));
+    }
+    for name in ["v2", "v1", "u2", "u1"].iter() {
+        body = all_intro(name, &body)?;
+    }
+    Ok(body)
+}
+
 pub fn tie_cross(u1: &Expr, u2: &Expr, v1: &Expr, v2: &Expr) -> Result<Thm, Error> {
     let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
     let af = two.clone() * u1.clone() + v2.clone();
@@ -2963,6 +3085,7 @@ mod glue_scratch {
         let (x, y) = (Expr::var("x"), Expr::var("y"));
         let (af, as_) = (Expr::var("af"), Expr::var("as"));
         for (name, t) in [
+            ("tie_sum", tie_sum(&u1, &u2, &v1, &v2)),
             ("tie_cross", tie_cross(&u1, &u2, &v1, &v2)),
             ("pull_four", pull_four(&x, &y)),
             ("square_of_sum", square_of_sum(&af, &as_)),
