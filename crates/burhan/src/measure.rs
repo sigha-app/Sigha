@@ -76,6 +76,10 @@ fn negative(p: &Expr, q: &Expr, r: &Expr, s: &Expr) -> Expr {
 /// The forward direction is `(x, y) -> (2x - y, y)`, which divides by nothing,
 /// so this needs no parity condition. Measured 2,851.
 pub fn transform() -> Result<usize, Error> {
+    transform_pair().map(|t| t.steps())
+}
+
+fn transform_pair() -> Result<Thm, Error> {
     let v = |n: &str| Expr::var(n);
     let (a, b) = (v("a"), v("b"));
     let bb = b.clone() * b.clone();
@@ -86,7 +90,12 @@ pub fn transform() -> Result<usize, Error> {
         + ((bb.clone() + bb.clone()) + bb.clone())
         + (ab.clone() + ab.clone())
         + (bb.clone() + bb.clone());
-    Ok(by_expansion(&lhs, &rhs)?.1.steps())
+    Ok(by_expansion(&lhs, &rhs)?.1)
+}
+
+/// `occurrences` of the transform, for the comparison note.
+pub fn transform_occurrences() -> Result<usize, Error> {
+    transform_pair().map(|t| t.occurrences())
 }
 
 /// `N(-z) = N(z)`, `N(wz) = N(z)`, `N(w^2 z) = N(z)` at four naturals, i.e. two
@@ -157,31 +166,36 @@ pub fn or_elim_cost() -> Result<usize, Error> {
     Ok(t.steps() - o.steps() - l.steps() - r.steps())
 }
 
-/// The whole table. Each row is `name, steps, carrier`.
-pub fn report() -> Result<Vec<(&'static str, usize, &'static str)>, Error> {
+/// The whole table. Each row is `name, steps, occurrences, carrier`.
+///
+/// `steps` is `Thm::steps`, the canonical counter: it walks the derivation and
+/// counts each record once. `occurrences` counts a lemma once per use, so a
+/// lemma used three times reads three times there and once in `steps`. Report
+/// `steps`; `occurrences` is printed only so the two are never confused again.
+pub fn report() -> Result<Vec<(&'static str, usize, usize, &'static str)>, Error> {
     let v = |n: &str| Expr::var(n);
     let (a, b, c, d) = (v("a"), v("b"), v("c"), v("d"));
-    let mut rows: Vec<(&'static str, usize, &'static str)> = Vec::new();
-    rows.push(("transform 4N=(2x-y)^2+3y^2", transform()?, "2 vars"));
+    let mut rows: Vec<(&'static str, usize, usize, &'static str)> = Vec::new();
+    rows.push(("transform 4N=(2x-y)^2+3y^2", transform()?, transform_occurrences()?, "2 vars"));
     let (neg, om, om2) = norm_symmetries()?;
-    rows.push(("N(-z)=N(z)", neg, "2 integers"));
-    rows.push(("N(wz)=N(z)", om, "2 integers"));
-    rows.push(("N(w^2z)=N(z) direct", om2, "2 integers"));
-    rows.push(("three symmetries by composition", neg + om + om, "2 integers"));
-    rows.push(("norm_mul_at (hyp 3bd+k=ac)", norm_mul_at(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma", brahma(&a, &b, &c, &d)?.steps(), "4 naturals"));
-    rows.push(("brahma_left_norm", brahma_left_norm(&a, &b, &c, &d)?.steps(), "4 naturals"));
-    rows.push(("brahma_right_norm", brahma_right_norm(&a, &b, &c, &d)?.steps(), "4 naturals"));
-    rows.push(("brahma_square", brahma_square(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_scaled", brahma_scaled(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_k_left", brahma_k_left(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_k_sum", brahma_k_sum(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("norm_nat_total", norm_nat_total()?.steps(), "2 naturals"));
-    rows.push(("norm_nat_swap", norm_nat_swap()?.steps(), "2 naturals"));
-    rows.push(("norm_mul_real", norm_mul_real()?.steps(), "2 naturals"));
-    rows.push(("norm_mul_imag", norm_mul_imag()?.steps(), "2 naturals"));
-    rows.push(("witness collapse k=0", witness_collapse()?, "2 naturals"));
-    rows.push(("or_elim", or_elim_cost()?, "any"));
+    rows.push(("N(-z)=N(z)", neg, 0, "2 integers"));
+    rows.push(("N(wz)=N(z)", om, 0, "2 integers"));
+    rows.push(("N(w^2z)=N(z) direct", om2, 0, "2 integers"));
+    rows.push(("three symmetries by composition", neg + om + om, 0, "2 integers"));
+    rows.push(("norm_mul_at (hyp 3bd+k=ac)", norm_mul_at(&a, &b, &c, &d, &v("k"))?.steps(), norm_mul_at(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma", brahma(&a, &b, &c, &d)?.steps(), brahma(&a, &b, &c, &d)?.occurrences(), "4 naturals"));
+    rows.push(("brahma_left_norm", brahma_left_norm(&a, &b, &c, &d)?.steps(), brahma_left_norm(&a, &b, &c, &d)?.occurrences(), "4 naturals"));
+    rows.push(("brahma_right_norm", brahma_right_norm(&a, &b, &c, &d)?.steps(), brahma_right_norm(&a, &b, &c, &d)?.occurrences(), "4 naturals"));
+    rows.push(("brahma_square", brahma_square(&a, &b, &c, &d, &v("k"))?.steps(), brahma_square(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma_scaled", brahma_scaled(&a, &b, &c, &d, &v("k"))?.steps(), brahma_scaled(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma_k_left", brahma_k_left(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_left(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("brahma_k_sum", brahma_k_sum(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_sum(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
+    rows.push(("norm_nat_total", norm_nat_total()?.steps(), norm_nat_total()?.occurrences(), "2 naturals"));
+    rows.push(("norm_nat_swap", norm_nat_swap()?.steps(), norm_nat_swap()?.occurrences(), "2 naturals"));
+    rows.push(("norm_mul_real", norm_mul_real()?.steps(), norm_mul_real()?.occurrences(), "2 naturals"));
+    rows.push(("norm_mul_imag", norm_mul_imag()?.steps(), norm_mul_imag()?.occurrences(), "2 naturals"));
+    rows.push(("witness collapse k=0", witness_collapse()?, 0, "2 naturals"));
+    rows.push(("or_elim", or_elim_cost()?, 0, "any"));
     // same_terms_flat regressions
     let cases: [(&'static str, Expr, Expr); 3] = [
         ("same_terms_flat a+0 vs a", a.clone() + Expr::lit(0), a.clone()),
@@ -193,7 +207,7 @@ pub fn report() -> Result<Vec<(&'static str, usize, &'static str)>, Error> {
         ),
     ];
     for (name, l, r) in cases {
-        rows.push((name, same_terms_flat(&l, &r)?.steps(), "products"));
+        rows.push((name, same_terms_flat(&l, &r)?.steps(), 0, "products"));
     }
     Ok(rows)
 }
