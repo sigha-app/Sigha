@@ -52,9 +52,10 @@ separated from its twin.
 - Folding numerals is not free either. After `2 * 2` to `4` and `2 + 2` to `4`,
   the three loops cost +196, +52 and +48 steps (0.3% to 0.7%). Small, and not
   zero.
-- The partitions route does not collect like terms: `x + x` against `2 * x` is
-  refused there and proved by `ring_nf` in 712 steps. This is the recorded gap
-  that stops route 5 from matching anything.
+- The partitions route did not collect like terms: `x + x` against `2 * x` was
+  refused there and proved by `ring_nf` in 712 steps, and that was the recorded
+  gap that stopped route 5 from matching anything. `t2.rs` closes it: equal
+  monomials merge into one coefficient, so `x + x` and `2 * x` are one key.
 
 ## The floor for one part
 
