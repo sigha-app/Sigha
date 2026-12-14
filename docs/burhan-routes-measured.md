@@ -42,9 +42,10 @@ separated from its twin.
 - `canonical_key` does not fold numerals, but `expand` folds them first, so the
   gap is a fragility, not a reachable defect. `2 * (2 * x)` against `4 * x`
   proves, 509 steps through `ring_nf`.
-- The partitions route does not collect like terms: `x + x` against `2 * x` is
-  refused there and proved by `ring_nf` in 712 steps. This is the recorded gap
-  that stops route 5 from matching anything.
+- The partitions route did not collect like terms: `x + x` against `2 * x` was
+  refused there and proved by `ring_nf` in 712 steps, and that was the recorded
+  gap that stopped route 5 from matching anything. `t2.rs` closes it: equal
+  monomials merge into one coefficient, so `x + x` and `2 * x` are one key.
 
 ## The floor for one part
 
