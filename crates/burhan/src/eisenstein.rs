@@ -3192,7 +3192,7 @@ pub fn flatten_factors(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         Expr::Succ(a) => {
             let (a2, pa) = flatten_factors(a)?;
-            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
@@ -3320,7 +3320,7 @@ pub fn brahma_k_left_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) ->
     let two_ac_k = two.clone() * ac_k.clone();
 
     // Lit(6) = Lit(2) * Lit(3)
-    let six_is = sym(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 2, 3)?)?;
+    let six_is = sym(&eval_lit(crate::kernel::Op::Mul, 2, 3)?)?;
     // (a*b)*(c*d) = (a*c)*(b*d)
     let rg = regroup(a, b, c, d)?;
     let c6 = mul_congr(&six_is, &rg)?;                    // 6*X = (2*3)*Y
