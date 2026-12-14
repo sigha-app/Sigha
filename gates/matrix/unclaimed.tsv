@@ -46,12 +46,16 @@
 # pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
 # operations the grid already names and an affine map is none of them
 abs_exists	pending	subtract.rs
+abs_exists	pending	subtract.rs
+abs_exists	pending	subtract.rs
+abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
 add4_swap	structural	perm.rs
 add_assoc_at	instance	peano.rs
 add_cancel_at	instance	peano.rs
 add_comm_at	instance	peano.rs
+add_distributes_over_min	pending	tropical.rs
 add_succ	applied	peano.rs
 add_succ_at	instance	peano.rs
 add_swap_last	structural	perm.rs
@@ -158,13 +162,19 @@ le_elim	rule	kernel.rs
 le_intro	rule	kernel.rs
 le_mul_cancel_right	pending	order.rs
 le_of_eq	applied	order.rs
+le_of_eq_left	structural	tropical.rs
+le_of_eq_right	structural	tropical.rs
 le_of_not_succ_le	pending	total.rs
 lit_le	applied	order.rs
 lit_ne	rule	kernel.rs
 luma_fits_budget	applied	divmod.rs
 mask_is_the_fields_top	applied	bits.rs
 max_exists	pending	subtract.rs
+min_assoc	pending	tropical.rs
 min_exists	pending	subtract.rs
+min_is_the_least	pending	tropical.rs
+min_left	structural	tropical.rs
+min_right	structural	tropical.rs
 move_to_front	pending	eisenstein.rs
 mul_assoc_at	instance	peano.rs
 mul_comm_at	instance	peano.rs
