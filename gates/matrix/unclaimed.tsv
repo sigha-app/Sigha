@@ -146,11 +146,6 @@ norm_nat_unique	pending	eisenstein.rs
 z_le_neg	pending	zorder.rs
 mul_eq_zero	pending	peano.rs
 divmod_unique	pending	divmod.rs
-z_is_at_most_itself_over_z	structural	quant.rs
-applying_a_function_to_a_bound_variable	structural	quant.rs
-an_equation_about_an_application	structural	quant.rs
-all_intro_of	rule	kernel.rs
-an_integer_equality_over_z	structural	quant.rs
 norm_is_zero_at_zero	pending	eisenstein.rs
 mul_real_is_associative	pending	eisenstein.rs
 irreducible_is_not_unit	pending	eisenstein_nt.rs

@@ -1,7 +1,7 @@
 abs_exists	subtract.rs	2dc17cb718004639
 abs_rel	subtract.rs	cf68105c93f241b5
 apply	artifact.rs	5c7fe21065a20368
-apply_with	artifact.rs	3aad09ab32fa2f16
+apply_with	artifact.rs	556427f8f2de1d9e
 assume	artifact.rs	8cf18d389d0b83f5
 check	artifact.rs	885ba7d1e227ca1b
 ctor	artifact.rs	38314442c1773050
@@ -164,7 +164,6 @@ vector	grassmann.rs	b6d356ffb64c20e1
 zero	grassmann.rs	0b17ea83e152e8b2
 all_elim	kernel.rs	c266c2b13f3d0447
 all_intro	kernel.rs	258646e82a08260a
-all_intro_of	kernel.rs	0362cbfe862445df
 and_elim_left	kernel.rs	400d031f2403a155
 and_elim_right	kernel.rs	cd9b6b4f15a87573
 and_intro	kernel.rs	bbe08e47fc0c2ff2
@@ -380,11 +379,6 @@ statement_of	prove.rs	7192af72447e9530
 statement_of_in	prove.rs	52bf87fc2f5ad398
 statement_of_in_env	prove.rs	24309157cb064f8c
 pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
-an_equation_about_an_application	quant.rs	f1dd13589de0f037
-an_integer_equality_over_z	quant.rs	61f7c165bf9c146e
-applying_a_function_to_a_bound_variable	quant.rs	849262b3dc61a6c7
-z_is_at_most_itself_over_z	quant.rs	48d1bba8860af531
-z_is_at_most_itself_over_z_artifact	quant.rs	f94d7bf22c927254
 encode	source.rs	b6bac541957c9b95
 parse	source.rs	3ee2843e1bc4b914
 ceil_by_eight_exists	tiff.rs	4e512b7515dfaf74
