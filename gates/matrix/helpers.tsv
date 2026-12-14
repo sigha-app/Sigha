@@ -158,7 +158,7 @@ derived	subtract.rs	abcf8d4c52e0c531
 derived	total.rs	0319e46702362606
 derived	trig.rs	ea9876ddbca1721b
 derived	tropical.rs	0d9bc7500da768ab
-derived	z.rs	7730dfb704482abd
+derived	z.rs	3a9b3b2f1a56a529
 derived	zorder.rs	e60428224bb3f58c
 det	affine.rs	2d668a4ee1454c25
 difference	affine.rs	7ea22f532dcc22bd
@@ -754,3 +754,4 @@ brahma_k_sum_right_mirror	eisenstein.rs	6455c553c9e3cf0e
 brahma_k_sum_mirror	eisenstein.rs	8ada47362f14704b
 norm_mul_at_mirror	eisenstein.rs	74ebc82a5ba3f11a
 norm_mul_at_unconditional	eisenstein.rs	aae6a755e0ed1c1c
+z_add_zero	z.rs	3267ed5d644daa3d

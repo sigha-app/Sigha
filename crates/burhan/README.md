@@ -507,7 +507,6 @@ both ends and stops where the two meet, which is the same chain at half the widt
 - Equality "result = 2x+1" is checked by differential test (10,006 values), not by a kernel theorem.
 - Untrusted prover helper uses unchecked u128 arithmetic for huge bounds (cannot cause false acceptance).
 
-
 ## The witness measurement
 
 Counted on `a1ab2d67` with `grep -rn 'exists_intro(' crates/burhan/src | grep -v 'pub fn'`:
