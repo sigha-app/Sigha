@@ -745,3 +745,8 @@ report	measure.rs	5a96492738954804
 transform_leaf_counts	measure.rs	c281bedcc552dd87
 same_terms_flat	eisenstein.rs	43a89ec6ab10203e
 transform_statement	measure.rs	0e7db70ba704f6d8
+brahma_square_mirror	eisenstein.rs	65ba3f4a07f3cca1
+brahma_scaled_mirror	eisenstein.rs	877e81f61d7de955
+brahma_k_left_mirror	eisenstein.rs	956a5972f5777b6f
+brahma_k_sum_right_mirror	eisenstein.rs	6455c553c9e3cf0e
+brahma_k_sum_mirror	eisenstein.rs	8ada47362f14704b
