@@ -134,8 +134,18 @@ inside the calculus, that is, reflection. Theorems are objects in our system tod
 derivations are not. Without reflection, a class-level statement is a theorem about the
 calculus in the meta-language, not in the calculus.
 
-**The first sensible class if reflection existed.** "`S^m(0) = S^n(0)` with `m != n`
-needs at least `|m - n|` steps", a constant bound over an infinite family.
+**The first sensible class if reflection existed.** The guess written here first was
+"`S^m(0) = S^n(0)` with `m != n` needs at least `|m - n|` steps". It was wrong twice
+over and `numeral-separation-bound.md` withdraws it: the equality version is vacuous
+(nothing proves it), and the disproof costs a constant 3 rule applications at every gap,
+because `lit_ne` refutes two `Lit` numerals in one step and `succ_ne_zero` matches
+`Succ(_) = Lit 0` without looking inside. Read that document before quoting any class
+statement from this one.
+
+**A limit of the instrument.** `Step` (`recorder.rs:10`) holds the rule, its arguments,
+its premise steps and its printed conclusion, and no calling module. So the recorder can
+say which rule ran and not who asked for it: "which module is paying for this" cannot be
+answered from a derivation, and no walk over one recovers the caller.
 
 None of this is implemented, and none of it is measured. The numbers in the sections
 above are the only measured things in this file.
