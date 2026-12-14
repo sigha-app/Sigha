@@ -34,14 +34,14 @@ assume	kernel.rs	d586ddfda27ed150
 assumptions	catalogue.rs	c50d2099d2f1c318
 at	pi.rs	8a99a4a38a3571d6
 auto_certify	machine.rs	4cdc5c229f745006
-bd_ac	eisenstein.rs	46c53b5f7b6062b3
+bd_ac	eisenstein.rs	de392688a7286ede
 bind	pi.rs	3fcb738d2f330e00
 blade	grassmann.rs	32c45206b4bfeaae
 blades	grassmann.rs	47cea32ddf7f0b66
 brahma	eisenstein.rs	5e4724bf8fb50bef
 brahma_k_left	eisenstein.rs	3a73be31bc23e248
-brahma_k_sum	eisenstein.rs	064d482cb3120a61
-brahma_left_norm	eisenstein.rs	6932890613ad0804
+brahma_k_sum	eisenstein.rs	611dcf3d2998750b
+brahma_left_norm	eisenstein.rs	e04275b3dd6f38e1
 brahma_right_norm	eisenstein.rs	79e1d405b9129473
 brahma_scaled	eisenstein.rs	2443200812873ccc
 brahma_square	eisenstein.rs	4b1e08b4f456d7eb
@@ -80,7 +80,7 @@ constant	dual.rs	3322ad78b35d64d7
 contracts	contracts.rs	459299b2f9357e9b
 convert	kernel.rs	b308578dfc1bcd38
 cross_le	eisenstein.rs	452b15d4cba6dd42
-cross_six	eisenstein.rs	94d4527c850318cd
+cross_six	eisenstein.rs	46899c670b01a3b7
 cross_square	eisenstein.rs	9d06a433595cbbfb
 ctor	artifact.rs	38314442c1773050
 ctor	data.rs	0d83863af60cd5c5
@@ -380,8 +380,8 @@ prove_zip_length_is_exact	machine.rs	18bfafb67133bba6
 prover_backed	kernel.rs	9625b81fd202e20d
 pua_policy_minimum	pua_policy.rs	ef9fd40ee8c6969a
 pull_factor	eisenstein.rs	9897aacd42fae8dd
-pull_nine	eisenstein.rs	d8b6167a5a694e30
-pull_nine_at	eisenstein.rs	0d874fc81cd16852
+pull_nine	eisenstein.rs	dcf9dc529b6a73f1
+pull_nine_at	eisenstein.rs	4e48e99606ad72d2
 pull_three	eisenstein.rs	3476ad66afc3f5df
 quot	pi.rs	2e5393215c4c5e32
 rational	eisenstein_nt.rs	a1d5222cea17adc7
@@ -391,7 +391,7 @@ rec	pi.rs	13602d9236cb06d2
 recursive_args	data.rs	c70250d85b1e9034
 refl	kernel.rs	a3038ca531b62f87
 refl	pi.rs	db3abc1a2a86921c
-regroup	eisenstein.rs	401e3df84c2cb887
+regroup	eisenstein.rs	8a2cde85cb1b1ad5
 regroup4	eisenstein.rs	54025f941d3dcfd1
 remainder_le_one	divmod.rs	f7e4693eff249fbe
 render_rgb_bytes	machine.rs	1f660e24b5475843
