@@ -39,9 +39,19 @@ separated from its twin.
 - Memory is not a function of the step count: 140,296 steps took 16 MB and
   99,564 steps took 171 MB.
 - `estimate` is wrong in both directions: −68%, −36%, −2.77×, +10%.
-- `canonical_key` does not fold numerals, but `expand` folds them first, so the
-  gap is a fragility, not a reachable defect. `2 * (2 * x)` against `4 * x`
-  proves, 509 steps through `ring_nf`.
+- `canonical_key` did not fold numerals, and that was recorded here as a
+  fragility rather than a reachable defect. That reading was optimistic: it was
+  reached twice in one day, `2 * 2` against `4` inside `(2a - b)^2` and the
+  repeated terms `2x + 2x` against `4x`. It is a reachable defect with a price,
+  not a fragility. `2 * (2 * x)` against `4 * x` proves, 509 steps through
+  `ring_nf`.
+- Folding numerals is not the lever it looks like. `linear_step_z` went 69,519 to
+  69,523 (+4) when the fold was added, because the whole loop is variables. The
+  lever was the order the sums are built in: merging instead of inserting took
+  the same loop to 47,015, 32.7% down.
+- Folding numerals is not free either. After `2 * 2` to `4` and `2 + 2` to `4`,
+  the three loops cost +196, +52 and +48 steps (0.3% to 0.7%). Small, and not
+  zero.
 - The partitions route does not collect like terms: `x + x` against `2 * x` is
   refused there and proved by `ring_nf` in 712 steps. This is the recorded gap
   that stops route 5 from matching anything.
