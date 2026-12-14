@@ -96,10 +96,10 @@ proposition	defs.rs	06afd9d4e9aff78c
 read	defs.rs	4fa011fad265c284
 term	defs.rs	0e776a3a3b503161
 ceil_costs_one	divmod.rs	2917f9de24dcc320
-derived	divmod.rs	dcb979070d48d63c
+derived	divmod.rs	4241c08903c4606a
 divmod_unique	divmod.rs	f3e6b42001645803
 le_add_right	divmod.rs	a91e88e4d3518121
-luma_fits_budget	divmod.rs	9512652c7f4e85bb
+luma_fits_budget	divmod.rs	925b475066867a63
 nearest_division	divmod.rs	d43aaa6093f2869e
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 remainder_le_one	divmod.rs	f7e4693eff249fbe
@@ -419,8 +419,8 @@ prover_backed	kernel.rs	9625b81fd202e20d
 add3_rotate	perm.rs	e5293284ab1d59c7
 add4_swap	perm.rs	1ed6654e7d3f2f5c
 add_swap_last	perm.rs	f3e1408e59ac9e35
-derived	perm.rs	0353e5c47ccf4eab
-sum8_perm	perm.rs	fde85586dc9ba9a9
+derived	perm.rs	29f0edc1d5ffdcb9
+sum8_perm	perm.rs	c5bd976ef450e714
 z_mul_add	z.rs	1736b0c2ff59580b
 factorial_env	data.rs	c2265201a537332b
 fact_zero	data.rs	1adf66d40666d23e

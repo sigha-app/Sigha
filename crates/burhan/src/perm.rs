@@ -45,20 +45,23 @@ pub fn add4_swap(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 ///
 /// Each half is `add4_swap`; the join is the associativity that puts the two
 /// halves back in the shape the statement names.
-// Eight terms are the rule's own statement: a, b, c, d, e, f, g and h are the
-// eight summands the law names, and a struct would rename them at the one call
-// site that names the law without making the statement any shorter.
-#[allow(clippy::too_many_arguments)]
-pub fn sum8_perm(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    e: &Expr,
-    f: &Expr,
-    g: &Expr,
-    h: &Expr,
-) -> Result<Thm, Error> {
+/// The eight summands the permutation law is stated over, in the order the
+/// statement names them. The names are the law's, so the struct is the law's
+/// shape rather than a bag of arguments.
+#[derive(Clone, Copy)]
+pub struct Summands<'a> {
+    pub a: &'a Expr,
+    pub b: &'a Expr,
+    pub c: &'a Expr,
+    pub d: &'a Expr,
+    pub e: &'a Expr,
+    pub f: &'a Expr,
+    pub g: &'a Expr,
+    pub h: &'a Expr,
+}
+
+pub fn sum8_perm(terms: &Summands<'_>) -> Result<Thm, Error> {
+    let Summands { a, b, c, d, e, f, g, h } = *terms;
     let (ab, cd) = (a.clone() + b.clone(), c.clone() + d.clone());
     let (ef, gh) = (e.clone() + f.clone(), g.clone() + h.clone());
     peano::chain(&[
@@ -110,7 +113,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("add4_swap", close4(add4_swap(&a, &b, &c, &d)?)?),
         (
             "sum8_perm",
-            close8(sum8_perm(&a, &b, &c, &d, &e, &f, &g, &h)?)?,
+            close8(sum8_perm(&Summands { a: &a, b: &b, c: &c, d: &d, e: &e, f: &f, g: &g, h: &h })?)?,
         ),
     ])
 }

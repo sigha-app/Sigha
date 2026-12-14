@@ -599,19 +599,23 @@ pub fn divmod_unique() -> Result<Thm, Error> {
 /// `w*h + 2*ceil(w/2)*ceil(h/2)`, so a budget that holds every picture holds
 /// every picture's luma plane too, which is the part an allocation is sized
 /// from.
-// Eight premises are the lemma's hypotheses; a struct would only rename them at the one
-// call site that names the law, and the law table reads better with them in the signature.
-#[allow(clippy::too_many_arguments)]
-pub fn luma_fits_budget(
-    w: &Expr,
-    h: &Expr,
-    qw: &Expr,
-    rw: &Expr,
-    qh: &Expr,
-    rh: &Expr,
-    pictures: &Expr,
-    guard: &Thm,
-) -> Result<Thm, Error> {
+/// The picture the lemma is stated over: its width and height, the quotients and
+/// remainders the two macroblock counts leave, and how many pictures the budget
+/// covers. The guard is not in here: it is the theorem those numbers are
+/// measured against, and it is proved rather than stated.
+#[derive(Clone, Copy)]
+pub struct Picture<'a> {
+    pub w: &'a Expr,
+    pub h: &'a Expr,
+    pub qw: &'a Expr,
+    pub rw: &'a Expr,
+    pub qh: &'a Expr,
+    pub rh: &'a Expr,
+    pub pictures: &'a Expr,
+}
+
+pub fn luma_fits_budget(picture: &Picture<'_>, guard: &Thm) -> Result<Thm, Error> {
+    let Picture { w, h, qw, rw, qh, rh, pictures } = *picture;
     let luma = w.clone() * h.clone();
     let chroma = Expr::lit(2) * ((qw.clone() + rw.clone()) * (qh.clone() + rh.clone()));
     let inside = le_add_right(&luma, &chroma)?; // luma <= luma + chroma
@@ -1080,7 +1084,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ),
         (
             "luma_fits_budget",
-            luma_fits_budget(&dw, &dh, &qw, &rw, &qh, &rh, &pictures, &guard)?,
+            luma_fits_budget(&Picture { w: &dw, h: &dh, qw: &qw, rw: &rw, qh: &qh, rh: &rh, pictures: &pictures }, &guard)?,
         ),
         ("add_le_left", add_le_left(&h, &Expr::var("c"))?),
         ("remainder_le_divisor", remainder_le_divisor()?),

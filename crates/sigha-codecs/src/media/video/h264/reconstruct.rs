@@ -326,19 +326,26 @@ pub fn parse_residuals_cavlc(
 
 
 
-#[allow(clippy::too_many_arguments)]
+/// Where one intra macroblock is reconstructed: the frame it is written into, the
+/// macroblock's position in it, the QP its residuals are dequantised with, and
+/// the two parameter sets the prediction and the scaling lists come from.
+pub struct IntraJob<'a> {
+    pub frame: &'a mut Frame,
+    pub mb_x: usize,
+    pub mb_y: usize,
+    pub qp: i32,
+    pub sps: &'a Sps,
+    pub pps: &'a Pps,
+}
+
 pub fn reconstruct_intra(
     mb: &Macroblock,
     residuals: &Residuals,
-    frame: &mut Frame,
-    mb_x: usize,
-    mb_y: usize,
-    qp: i32,
-    _sps: &Sps,
-    pps: &Pps,
+    job: IntraJob<'_>,
     modes: &mut Modes,
     slice: SliceStart,
 ) -> Result<()> {
+    let IntraJob { frame, mb_x, mb_y, qp, sps: _sps, pps } = job;
     let (px, py) = (mb_x * 16, mb_y * 16);
     // An intra macroblock is dequantised with the Intra lists, and the two
     // chroma planes have one each (7.4.1.2.1.1). A picture that states no list
