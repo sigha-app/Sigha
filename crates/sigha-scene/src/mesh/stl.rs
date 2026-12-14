@@ -1,3 +1,16 @@
+//! STL: the binary and the text form of the format, read and written.
+//!
+//! The binary form keeps a triangle count in four bytes at offset 80. That header
+//! is a claim, not a source of trust: nothing in the format makes a writer state
+//! a count that matches the facets behind it, and files in the wild state one
+//! that does not. What makes the number safe to act on is the reader, not the
+//! file - `read` takes the binary path only when `84 + 50 * count == len`, so a
+//! header that disagrees with the length of the file it is in is refused with the
+//! count named, and the count the reader acts on is the one the length implies.
+//! The measurement behind that sentence is in
+//! `crates/sigha-scene/tests/stl_declared_count.rs`, and the row it feeds is the
+//! `described` one in `gates/contracts.tsv`.
+
 use crate::mesh::loss::Kind;
 use crate::mesh::*;
 use std::collections::HashMap;
@@ -44,10 +57,10 @@ impl Builder {
 /// The little-endian triangle count a binary STL keeps at byte 80, or `None`
 /// when the file does not reach that far.
 ///
-/// no-claim: it reads four bytes at a fixed offset and says whether the file is
-/// long enough to have them. What decides the format's reading is the caller's
-/// two uses of it - the length check that picks the binary path and the error
-/// that names the count - and both are in `read`, which has a claim.
+/// The record for this one is a `described` row in `gates/contracts.tsv`: the
+/// count stated here is measured against the count the reader produces, on every
+/// STL the tree holds and on a header rewritten to a lie, by
+/// `crates/sigha-scene/tests/stl_declared_count.rs`.
 fn declared_count(bytes: &[u8]) -> Option<u64> {
     let field = bytes.get(80..84)?;
     let four: [u8; 4] = field.try_into().ok()?;

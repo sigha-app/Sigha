@@ -38,7 +38,7 @@ crates/sigha-hash	6	2	0	0	0	0	6	0
 crates/sigha-json	13	3	0	0	0	0	13	0
 crates/sigha-net	356	61	0	0	0	0	350	6
 crates/sigha-ocr	3	1	0	0	0	0	3	0
-crates/sigha-scene	180	34	0	0	0	0	177	3
+crates/sigha-scene	181	34	0	1	0	0	177	3
 crates/sigha-squashfs	36	6	0	0	0	0	36	0
 crates/sigha-text	193	28	0	0	0	0	193	0
 src (root crate)	1273	143	0	0	0	3	1235	35
