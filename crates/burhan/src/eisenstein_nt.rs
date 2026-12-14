@@ -1325,6 +1325,36 @@ pub fn unit_minus_omega_squared() -> Result<Thm, Error> {
     )
 }
 
+/// `x*y = y*x`: the product of two elements does not care which came first.
+///
+/// Nothing is multiplied or expanded. `mul_coordinates` writes each axis as the
+/// same list of monomials whichever order the factors arrive in - the real axis
+/// as four products, the imaginary axis as six - so the two spellings differ only
+/// in the order of the factors inside each product and the order of the products
+/// inside the sum. `same_terms` puts the factors in one order and aligns the
+/// summands, and the axis follows from `axis_from_sides`.
+pub fn mul_is_commutative(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+    let p = mul_coordinates(x, y);
+    let q = mul_coordinates(y, x);
+    let real = axis_from_sides(
+        &p.r1,
+        &p.r2,
+        &q.r1,
+        &q.r2,
+        &same_terms(&p.r1, &q.r1)?,
+        &same_terms(&p.r2, &q.r2)?,
+    )?;
+    let imag = axis_from_sides(
+        &p.i1,
+        &p.i2,
+        &q.i1,
+        &q.i2,
+        &same_terms(&p.i1, &q.i1)?,
+        &same_terms(&p.i2, &q.i2)?,
+    )?;
+    and_intro(&real, &imag)
+}
+
 /// The six units are pairwise different: `1`, `-1`, `w`, `-w`, `w*w`, `-w*w`.
 ///
 /// The four of `four_units_are_distinct` and the two squares. Fifteen pairs, each
@@ -1402,6 +1432,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("unit_omega_squared", unit_omega_squared()?),
         ("unit_minus_omega_squared", unit_minus_omega_squared()?),
         ("six_units_are_distinct", six_units_are_distinct()?),
+        ("mul_is_commutative", all4(xs, &all4(ys, &mul_is_commutative(&x, &y)?)?)?),
     ])
 }
 

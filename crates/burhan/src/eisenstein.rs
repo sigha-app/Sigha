@@ -2076,6 +2076,38 @@ pub fn expand_mul(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     }
 }
 
+/// Every product of sums opened all the way down, with the proof.
+///
+/// `distributed` opens brackets where it meets them; this walks the whole term
+/// first and hands each product of two fully opened sides to `expand_mul`, so the
+/// result is a sum of monomials and not a sum of sums of products.
+pub fn expand_all(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(a, b) => {
+            let (a2, pa) = expand_all(a)?;
+            let (b2, pb) = expand_all(b)?;
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
+        }
+        Expr::Mul(a, b) => {
+            let (a2, pa) = expand_all(a)?;
+            let (b2, pb) = expand_all(b)?;
+            let joined = mul_congr(&pa, &pb)?;      // a*b = a2*b2
+            let opened = expand_mul(&a2, &b2)?;     // a2*b2 = the monomials
+            let value = rhs(&opened)?;
+            Ok((value, peano::chain(&[joined, opened])?))
+        }
+        _ => Ok((e.clone(), refl(e)?)),
+    }
+}
+
+/// How many summands a term carries once every bracket is open.
+pub fn leaf_count(e: &Expr) -> usize {
+    match e {
+        Expr::Add(l, r) => leaf_count(l) + leaf_count(r),
+        _ => 1,
+    }
+}
+
 /// The real axis of the product, opened: `p.r1 * p.r2` as a sum of monomials.
 pub fn norm_mul_real() -> Result<Thm, Error> {
     let v = |n: &str| Expr::var(n);

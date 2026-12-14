@@ -145,7 +145,6 @@ derived	data.rs	49de90a831eeef99
 derived	divmod.rs	4886f445cc695597
 derived	dual.rs	7b54d992ee180cb5
 derived	eisenstein.rs	babd039979ef2aaa
-derived	eisenstein_nt.rs	9c9bd10fd7061d62
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
 derived	metric.rs	c6631cd8a0110e66
@@ -160,6 +159,7 @@ derived	trig.rs	ea9876ddbca1721b
 derived	tropical.rs	0d9bc7500da768ab
 derived	z.rs	7730dfb704482abd
 derived	zorder.rs	e60428224bb3f58c
+derived	eisenstein_nt.rs	5725cb8bbabaeb79
 det	affine.rs	2d668a4ee1454c25
 difference	affine.rs	7ea22f532dcc22bd
 difference_square_le	eisenstein.rs	61bedc0ba20eef5c
@@ -209,6 +209,7 @@ exists_elim	kernel.rs	9cc0787dcb7e585a
 exists_intro	kernel.rs	88f5f7267b486d93
 expand	defs.rs	9b12c038802f2d2f
 expand	prove.rs	6512406ab2802bbf
+expand_all	eisenstein.rs	53b2d49cacdb6cbc
 expand_mul	eisenstein.rs	5d7b5770be8f677e
 expand_mul	prove.rs	a878cd008e66f7e1
 expand_prop	defs.rs	dbd1781179b511e1
@@ -344,6 +345,7 @@ le_of_not_succ_le	total.rs	9241d1f0d7dfe6d5
 le_prop	fraction.rs	2b041046bed993a8
 le_refl	pua_policy.rs	88ccee57bfd81776
 le_trans	tropical.rs	30341afc46d247a5
+leaf_count	eisenstein.rs	bbc226c56ea516b2
 len	environment.rs	340b50651b2a2a96
 level	pi.rs	7c6b931f47d36472
 library	prove.rs	9cf6ccf5b0db14dd
@@ -389,6 +391,7 @@ mul_eq_zero	peano.rs	c9acacc27961c362
 mul_fits	bounds.rs	3c1a8f22f80ef2e7
 mul_fits_from	bounds.rs	942b5351f5504f7e
 mul_imag_is_the_integer_sum	eisenstein.rs	f0753615fcdcee86
+mul_is_commutative	eisenstein_nt.rs	90207e2be4263791
 mul_le_mul	eisenstein.rs	72276820e755c42d
 mul_le_right	machine.rs	66003fc68747a9ab
 mul_one	t2.rs	e7762362cd5d5968
