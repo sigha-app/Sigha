@@ -945,9 +945,31 @@ fn build_with(
     // arguments can be a theorem, and a row in the helpers file does not make it
     // one - that rule would have hidden the seventeen `eisenstein` theorems,
     // which had helper rows and no list.
+    // A function that only a test calls is a harness, not an unregistered proof.
+    // The counter's job is the pile of theorems the catalogue cannot see; harness
+    // code in that pile makes the number unusable as a floor, because a new test
+    // that builds a theorem would raise it and the honest response to that is not
+    // to stop writing tests.
+    //
+    // The rule is the one agreed with the lane: every reachable caller inside
+    // `#[cfg(test)]` or under `tests/`. It is a source rule, not a judgement: the
+    // two `subst_eq_refuses_*` functions, which never return a theorem at all,
+    // drop out under it because their only callers are tests.
+    //
+    // A separate rule for "never returns `Ok`" was tried and removed: a textual
+    // test for `Ok(` in the body misreads the functions that end in `conclude(...)`
+    // or another rule call, and dropped 25 of the 27. A rule that has to be
+    // argued case by case is not a counter.
+    let test_only: BTreeSet<(String, String)> = builders
+        .iter()
+        .filter(|(_, name)| only_called_from_tests(name, &files))
+        .cloned()
+        .collect();
+
     let unnamed_list: Vec<String> = builders
         .iter()
         .filter(|k| !built_names.contains(*k) && !(accounted.contains(*k) && !zero_arg.contains(*k)))
+        .filter(|k| !test_only.contains(*k))
         .map(|(file, name)| format!("{file}.rs::{name}"))
         .collect();
     let unnamed = unnamed_list.len();
@@ -1016,6 +1038,44 @@ fn file_of(files: &[File], module: &str) -> String {
 
 /// Every function defined in one file: its name, where it starts, the body it
 /// owns, and whether its signature says it returns a theorem.
+
+/// Whether every call to `name` in the tree sits in a test.
+///
+/// A call is a test call when it is in a file under `tests/`, or when it appears
+/// after the first `#[cfg(test)]` in its own file - the rule the lane agreed on:
+/// every reachable caller inside `#[cfg(test)]` or under `tests/`. A name with no
+/// call site at all is not test-only: nothing calls it, and an uncalled function
+/// that builds a theorem is exactly the pile this counter is for.
+fn only_called_from_tests(name: &str, files: &[File]) -> bool {
+    let needle = format!("{name}(");
+    let def_needle = format!("fn {name}(");
+    let mut calls = 0usize;
+    let mut test_calls = 0usize;
+    for f in files {
+        let text = &f.masked;
+        let first_test = text.find("#[cfg(test)]");
+        let mut at = 0usize;
+        while let Some(p) = text[at..].find(&needle) {
+            let s = at + p;
+            at = s + needle.len();
+            // the definition itself is not a call
+            if s >= 3 && &text[s - 3..s] == "fn " {
+                continue;
+            }
+            if text[..s].ends_with(&def_needle[..def_needle.len() - needle.len()]) {
+                continue;
+            }
+            calls += 1;
+            let in_test = f.file.contains("tests/")
+                || first_test.map_or(false, |t| s > t);
+            if in_test {
+                test_calls += 1;
+            }
+        }
+    }
+    calls > 0 && calls == test_calls
+}
+
 fn defs_in(f: &File) -> Vec<(String, Def, bool)> {
     let b = f.masked.as_bytes();
     let mut out = Vec::new();
