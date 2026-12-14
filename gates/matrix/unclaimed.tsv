@@ -31,11 +31,13 @@ and_elim_left	rule	kernel.rs
 and_elim_right	rule	kernel.rs
 and_intro	rule	kernel.rs
 assume	structural	kernel.rs
+cancel_difference	pending	eisenstein.rs
 ceil_costs_one	applied	divmod.rs
 ceil_down	rule	kernel.rs
 ceil_intro	rule	kernel.rs
 ceil_up	rule	kernel.rs
 convert	structural	kernel.rs
+cross_le	pending	eisenstein.rs
 difference_square_le	pending	eisenstein.rs
 distrib_at	instance	peano.rs
 divmod_eq	rule	kernel.rs

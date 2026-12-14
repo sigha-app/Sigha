@@ -3,7 +3,9 @@ abs_rel	subtract.rs	cf68105c93f241b5
 apply	artifact.rs	5c7fe21065a20368
 apply_with	artifact.rs	556427f8f2de1d9e
 assume	artifact.rs	8cf18d389d0b83f5
+cancel_difference	eisenstein.rs	88d1423055d7c4f0
 check	artifact.rs	885ba7d1e227ca1b
+cross_le	eisenstein.rs	452b15d4cba6dd42
 ctor	artifact.rs	38314442c1773050
 derived	subtract.rs	abcf8d4c52e0c531
 inductive	artifact.rs	823510c29ba39489
