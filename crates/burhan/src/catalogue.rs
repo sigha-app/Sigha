@@ -82,7 +82,6 @@ pub const MODULES: [(&str, List); 16] = [
     ("perm", crate::perm::derived),
     ("pow", crate::pow::derived),
     ("subtract", crate::subtract::derived),
-    ("subtract", crate::subtract::derived),
     ("total", crate::total::derived),
     ("trig", crate::trig::derived),
     ("z", crate::z::derived),
