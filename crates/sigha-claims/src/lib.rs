@@ -176,9 +176,6 @@ macro_rules! claim_floor {
     ($id:ident, site: $site:expr, claim: $claim:expr, floor: $floor:expr, refused: $refused:expr, bits: $bits:expr, fits: $fits:ty, why: $why:expr $(,)?) => {
         #[doc = concat!("The floor claim `", stringify!($id), "`, and the test that holds it to its numbers.")]
         pub mod $id {
-            #[allow(unused_imports)]
-            use super::*;
-
             /// The smallest value the guard leaves.
             pub const FLOOR: u128 = $floor;
             /// The largest value the guard refuses: the field's own top.
@@ -230,13 +227,6 @@ macro_rules! claim_as {
     ($id:ident, $site:expr, $claim:expr, $kind:expr, $why:expr, $ceiling:expr, $fits:ty $(,)?) => {
         #[doc = concat!("The claim `", stringify!($id), "`, and the test that holds it to its numbers.")]
         pub mod $id {
-            // The ceiling is an expression written where the claim is, and the
-            // expansion is one module deeper than that. This brings the names the
-            // claim module imported into the scope the ceiling is evaluated in, so
-            // a claim can say `MAX_BYTES` instead of `crate::zip_write::MAX_BYTES`.
-            #[allow(unused_imports)]
-            use super::*;
-
             /// The largest value the cast can see.
             pub const CEILING: u128 = $ceiling;
             /// The claim, as the gate reads it.

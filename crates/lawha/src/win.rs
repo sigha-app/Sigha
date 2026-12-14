@@ -276,7 +276,9 @@ impl Win {
         match self {
             #[cfg(target_os = "macos")]
             Win::Mac(_) => true,
-            #[allow(unreachable_patterns)]
+            // Every other backend is event driven. On macOS the arm above is the
+            // only variant the enum has, so this one is not compiled there.
+            #[cfg(not(target_os = "macos"))]
             _ => false,
         }
     }

@@ -601,7 +601,7 @@ measured! {
     claim: "every picture the writer carries comes back sample for sample",
     falsifier: "one sample of one case differs, or the reader refuses bytes the writer wrote",
     covers: &["grid:"],
-    measure: grid,
+    measure: crate::grid,
 }
 
 measured! {
@@ -610,7 +610,7 @@ measured! {
     claim: "a picture of any size the writer takes, with any samples, comes back sample for sample",
     falsifier: "one sample of one of the 400 seeded draws differs, or the reader refuses the bytes",
     covers: &["random:"],
-    measure: random,
+    measure: crate::random,
 }
 
 measured! {
@@ -619,7 +619,7 @@ measured! {
     claim: "a strip whose compressed size crosses 255 bytes is still written with its whole length",
     falsifier: "one width in 1..=300 comes back with a different sample count or different samples",
     covers: &["sweep:"],
-    measure: sweep,
+    measure: crate::sweep,
 }
 
 measured! {
@@ -628,5 +628,5 @@ measured! {
     claim: "a picture whose layout the writer has no tag for is refused by name, and nothing is written",
     falsifier: "the writer writes bytes for one of La8, La16 or Rgba16, or refuses it without saying which picture and what it cannot carry",
     covers: &["refuse:"],
-    measure: refused_variants,
+    measure: crate::refused_variants,
 }

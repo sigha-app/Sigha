@@ -8,6 +8,7 @@
 use crate::xor::{RowState, XorEngine};
 use std::time::Instant;
 
+#[cfg(feature = "prof")]
 #[inline(always)] fn tsc() -> u64 { #[cfg(all(feature = "prof", target_arch = "x86_64"))] unsafe { core::arch::x86_64::_rdtsc() } #[cfg(not(all(feature = "prof", target_arch = "x86_64")))] { 0 } }
 macro_rules! tp { ($s:ident, $i:expr, $e:expr) => {{
     #[cfg(feature = "prof")] { let t = tsc(); let r = $e; $s.pc[$i] += tsc() - t; r }
@@ -1342,7 +1343,10 @@ impl Solver {
             if !self.preprocess_bve(deadline) { return Ok(None); }
         }
         let t0 = Instant::now();
-        #[allow(unused_variables)] let tsc0 = tsc();
+        // The start of the run, for the per-phase timers below. Only the `prof`
+        // build reads it, so only that build makes the call.
+        #[cfg(feature = "prof")]
+        let tsc0 = tsc();
         let mut iter: u64 = 0;
         let mut last_report = Instant::now();
         let mut first_phase_done = false;

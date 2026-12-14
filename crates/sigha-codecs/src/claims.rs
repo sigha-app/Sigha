@@ -17,9 +17,6 @@
 
 use sigha_claims::{claim, claim_floor, claims_list};
 
-use crate::media::video::h264::cavlc::CAVLC_MAX_LEVEL_PREFIX;
-use crate::media::video::hevc::pps::MAX_TILE_ROWS;
-
 // A reference list length comes from a `num_ref_idx_active_minus1` field.
 //
 // proven: cast_fits
@@ -52,7 +49,7 @@ claim!(
     site: "crates/sigha-codecs/src/media/video/hevc/pps.rs::parse | if num_tile_rows > MAX_TILE_ROWS {",
     claim: "a tile grid a PPS states is at most 20 columns by 22 rows, and both counts fit five bits",
     limit: "MAX_TILE_COLUMNS is 20 and MAX_TILE_ROWS is 22, each refused before the grid is built; `merge_minus2 > 2` is checked in the same function",
-    ceiling: MAX_TILE_ROWS as u128,
+    ceiling: crate::media::video::hevc::pps::MAX_TILE_ROWS as u128,
     fits: u8,
 );
 
@@ -64,7 +61,7 @@ claim!(
     site: "crates/sigha-codecs/src/media/video/h264/cavlc.rs::level | if level_prefix > CAVLC_MAX_LEVEL_PREFIX {",
     claim: "a level prefix is at most 32 and a suffix length at most 6, so `level_prefix - 3` and the suffix are shift counts an i64 takes",
     limit: "CAVLC_MAX_LEVEL_PREFIX is 32 and CAVLC_MAX_SUFFIX_LENGTH is 6; the span a long prefix states is refused below 4096 so the subtraction cannot borrow",
-    ceiling: CAVLC_MAX_LEVEL_PREFIX as u128,
+    ceiling: crate::media::video::h264::cavlc::CAVLC_MAX_LEVEL_PREFIX as u128,
     fits: u8,
 );
 
