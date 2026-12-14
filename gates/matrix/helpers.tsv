@@ -7,10 +7,10 @@ add4	prove.rs	008a055314318d7a
 add4_at	peano.rs	40eda4ced901ec69
 add4_swap	perm.rs	1ed6654e7d3f2f5c
 add_assoc	prove.rs	98adccd2fdbf943a
-add_assoc_at	peano.rs	376ee0cd5c3dc649
+add_assoc_at	peano.rs	073e00f1b06c7475
 add_cancel_at	peano.rs	825cc65bcbd566e0
 add_comm	prove.rs	6163ef75787cbc3d
-add_comm_at	peano.rs	59cec7f9fe1ca277
+add_comm_at	peano.rs	370937a2305dc89e
 add_distributes_over_min	tropical.rs	8d78972357ed3c22
 add_le_left	tropical.rs	c43c54d1a52ae902
 add_succ	peano.rs	ab62574c5e51f931
@@ -166,7 +166,7 @@ difference_square_le	eisenstein.rs	61bedc0ba20eef5c
 dimension_is_two_to_the_n	grassmann.rs	03f65f06d52c4b13
 distinct	c3.rs	d1f20c756cf8ecfc
 distrib	prove.rs	1d636ec64011e4fe
-distrib_at	peano.rs	98253ae8c787d845
+distrib_at	peano.rs	e093788ae9650357
 distrib_right	prove.rs	3acf7455dcbda431
 distributed	eisenstein.rs	adc3aac6e26fd16b
 distributed	eisenstein_nt.rs	b90c3f6fd816b1cd
@@ -383,7 +383,7 @@ mul_append	prove.rs	3890a10d245f8305
 mul_assoc	prove.rs	27b3debc7f0b9aec
 mul_assoc_at	peano.rs	3e201ffb8c6dddd2
 mul_comm	prove.rs	73e6f11d4ab55d61
-mul_comm_at	peano.rs	26f553235716f1bf
+mul_comm_at	peano.rs	f92604dc4d0de84d
 mul_distrib_right	peano.rs	0710eb3f7a6d83e9
 mul_eq_zero	peano.rs	c9acacc27961c362
 mul_fits	bounds.rs	3c1a8f22f80ef2e7
