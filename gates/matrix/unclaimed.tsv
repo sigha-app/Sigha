@@ -196,11 +196,4 @@ sub_exists	pending	subtract.rs
 sub_self	pending	subtract.rs
 sub_unique	pending	subtract.rs
 sub_zero	pending	subtract.rs
-tmp_swap3	structural	z.rs
-tmp_move2	structural	z.rs
-tmp_move3	structural	z.rs
-tmp_swap_mid	structural	z.rs
-tmp_move4	structural	z.rs
-tmp_move5	structural	z.rs
-tmp_move_a	structural	z.rs
 z_mul_congr	structural	z.rs
