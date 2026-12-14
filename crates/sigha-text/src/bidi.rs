@@ -168,6 +168,10 @@ pub fn strong_dir(text: &str) -> Option<Dir> {
     }
 }
 
+// Still indexed below: the explicit-level loop writes four parallel vectors at
+// one position and reads the isolate pairs beside them. The `unwrap_used` half is
+// a separate decision this task did not open - the nine `stack.last().unwrap()`
+// reads are argued in the comment above them - so it stays as it was.
 #[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
     debug_assert_eq!(br.len(), cls.len(), "resolve: one bracket per class");
@@ -378,9 +382,6 @@ pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
     Resolved { para_level: para, levels: out_level }
 }
 
-// Still indexed below: the W rules look back and forward by position, and the
-// conversion of this one is the next batch.
-#[allow(clippy::indexing_slicing)]
 fn resolve_sequence(
     seq: &[usize],
     orig: &[Class],
@@ -392,18 +393,30 @@ fn resolve_sequence(
 ) {
     debug_assert!(seq.iter().all(|&i| i < cur.len() && i < br.len()));
     let m = seq.len();
-    let mut t: Vec<Class> = seq.iter().map(|&i| cur[i]).collect();
+    // The sequence's classes, in the sequence's own order. A position the
+    // paragraph does not have means the caller's sequence does not describe this
+    // paragraph, and there is nothing to resolve, so the function returns having
+    // written nothing rather than reading past the end.
+    let mut t: Vec<Class> = Vec::with_capacity(m);
+    for &i in seq {
+        let Some(&c) = cur.get(i) else { return };
+        t.push(c);
+    }
     let was_nsm: Vec<bool> = t.iter().map(|&c| c == NSM).collect();
 
     for k in 0..m {
-        if t[k] == NSM {
-            t[k] = if k == 0 {
-                sos
-            } else if is_isolate_init(t[k - 1]) || t[k - 1] == PDI {
-                ON
-            } else {
-                t[k - 1]
-            };
+        if t.get(k) != Some(&NSM) {
+            continue;
+        }
+        // The class before this one: the start-of-sequence class when there is
+        // no before, and the previous character's class otherwise.
+        let replacement = match k.checked_sub(1).and_then(|p| t.get(p).copied()) {
+            None => sos,
+            Some(p) if is_isolate_init(p) || p == PDI => ON,
+            Some(p) => p,
+        };
+        if let Some(slot) = t.get_mut(k) {
+            *slot = replacement;
         }
     }
     
@@ -421,29 +434,46 @@ fn resolve_sequence(
         }
     }
     
+    // W4 and W5: a separator between two numbers, or between two numbers of the
+    // same kind, becomes a number. The neighbours are read by position because
+    // the walk is left to right and a class this loop has just written is what
+    // the next step reads.
     for k in 1..m.saturating_sub(1) {
-        let (p, n) = (t[k - 1], t[k + 1]);
-        if t[k] == ES && p == EN && n == EN {
-            t[k] = EN;
-        } else if t[k] == CS && p == n && (p == EN || p == AN) {
-            t[k] = p;
-        }
+        let Some(&cur) = t.get(k) else { continue };
+        let (Some(p), Some(n)) = (k.checked_sub(1).and_then(|i| t.get(i).copied()), t.get(k + 1).copied()) else {
+            continue;
+        };
+        let new = if cur == ES && p == EN && n == EN {
+            Some(EN)
+        } else if cur == CS && p == n && (p == EN || p == AN) {
+            Some(p)
+        } else {
+            None
+        };
+        if let Some(v) = new
+            && let Some(slot) = t.get_mut(k) {
+                *slot = v;
+            }
     }
     
     let mut k = 0;
     while k < m {
-        if t[k] == ET {
-            let s = k;
-            while k < m && t[k] == ET {
-                k += 1;
-            }
-            let adj = (s > 0 && t[s - 1] == EN) || (k < m && t[k] == EN);
-            if adj {
-                t[s..k].fill(EN);
-            }
-        } else {
+        if t.get(k) != Some(&ET) {
+            k += 1;
+            continue;
+        }
+        let s = k;
+        while t.get(k) == Some(&ET) {
             k += 1;
         }
+        // A run of European terminators takes the number's class when a number
+        // touches it on either side.
+        let before = s.checked_sub(1).and_then(|p| t.get(p).copied());
+        let after = t.get(k).copied();
+        if (before == Some(EN) || after == Some(EN))
+            && let Some(run) = t.get_mut(s..k) {
+                run.fill(EN);
+            }
     }
     
     for c in t.iter_mut() {
@@ -473,11 +503,12 @@ fn resolve_sequence(
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     {
         let mut stack: Vec<(u32, usize)> = Vec::new();
-        'outer: for k in 0..m {
-            if t[k] != ON {
+        'outer: for (k, &at) in t.iter().enumerate().take(m) {
+            if at != ON {
                 continue;
             }
-            match br[seq[k]] {
+            let Some(&b) = seq.get(k).and_then(|&i| br.get(i)) else { continue };
+            match b {
                 Bracket::Open(id) => {
                     if stack.len() >= 63 {
                         break 'outer;
@@ -486,8 +517,9 @@ fn resolve_sequence(
                 }
                 Bracket::Close(id) => {
                     for si in (0..stack.len()).rev() {
-                        if stack[si].0 == id {
-                            pairs.push((stack[si].1, k));
+                        let Some(&(sid, sk)) = stack.get(si) else { continue };
+                        if sid == id {
+                            pairs.push((sk, k));
                             stack.truncate(si);
                             break;
                         }
@@ -501,7 +533,7 @@ fn resolve_sequence(
     for &(o, c) in &pairs {
         let mut found_e = false;
         let mut found_opp = false;
-        for &cell in &t[o + 1..c] {
+        for &cell in t.get(o + 1..c).unwrap_or(&[]) {
             if let Some(s) = strong_of(cell) {
                 if s == e {
                     found_e = true;
@@ -514,8 +546,8 @@ fn resolve_sequence(
             Some(e)
         } else if found_opp {
             let mut ctx = sos;
-            for k in (0..o).rev() {
-                if let Some(s) = strong_of(t[k]) {
+            for &cell in t.get(..o).unwrap_or(&[]).iter().rev() {
+                if let Some(s) = strong_of(cell) {
                     ctx = s;
                     break;
                 }
@@ -525,11 +557,16 @@ fn resolve_sequence(
             None
         };
         if let Some(d) = set {
-            for &b in &[o, c] {
-                t[b] = d;
+            // The bracket itself and every non-spacing mark that followed it.
+            for b in [o, c] {
+                if let Some(slot) = t.get_mut(b) {
+                    *slot = d;
+                }
                 let mut k = b + 1;
-                while k < m && was_nsm[k] {
-                    t[k] = d;
+                while k < m && was_nsm.get(k).copied().unwrap_or(false) {
+                    if let Some(slot) = t.get_mut(k) {
+                        *slot = d;
+                    }
                     k += 1;
                 }
             }
@@ -538,26 +575,36 @@ fn resolve_sequence(
 
     let mut k = 0;
     while k < m {
-        if is_ni(t[k]) {
-            let s = k;
-            while k < m && is_ni(t[k]) {
-                k += 1;
-            }
-            let side = |c: Class| match c {
-                L => L,
-                _ => R, 
-            };
-            let lead = if s == 0 { sos } else { side(t[s - 1]) };
-            let trail = if k == m { eos } else { side(t[k]) };
-            let d = if lead == trail { lead } else { e };
-            t[s..k].fill(d);
-        } else {
+        if !t.get(k).is_some_and(|&c| is_ni(c)) {
             k += 1;
+            continue;
+        }
+        let s = k;
+        while t.get(k).is_some_and(|&c| is_ni(c)) {
+            k += 1;
+        }
+        let side = |c: Class| match c {
+            L => L,
+            _ => R, 
+        };
+        let lead = match s.checked_sub(1).and_then(|p| t.get(p).copied()) {
+            Some(c) => side(c),
+            None => sos,
+        };
+        let trail = match t.get(k).copied() {
+            Some(c) => side(c),
+            None => eos,
+        };
+        let d = if lead == trail { lead } else { e };
+        if let Some(run) = t.get_mut(s..k) {
+            run.fill(d);
         }
     }
     let _ = orig;
-    for (j, &i) in seq.iter().enumerate() {
-        cur[i] = t[j];
+    for (&i, &v) in seq.iter().zip(t.iter()) {
+        if let Some(slot) = cur.get_mut(i) {
+            *slot = v;
+        }
     }
 }
 
