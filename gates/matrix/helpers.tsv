@@ -12,11 +12,15 @@ max_rel	subtract.rs	df5c4025430eb2c5
 min_exists	subtract.rs	cabf35477104b211
 min_rel	subtract.rs	1b547fc77c562c1b
 new	artifact.rs	ca42da1863d2e19c
+norm_z	eisenstein.rs	bb4a312b2f248a1f
+norm_z_unique	eisenstein.rs	2ddbaf1ad75b61c0
 parse_prop	artifact.rs	575d0f1df9b2624e
 parse_term	artifact.rs	808108aad43dfe38
 rule_named	artifact.rs	18c7359534202996
 show_prop	artifact.rs	271e6307c88e1295
 show_term	artifact.rs	0114c7c844083abe
+square_monotone	eisenstein.rs	dd3bd476fb091ff2
+square_monotone_at	eisenstein.rs	f02f0298cbc655f1
 step	artifact.rs	07296f2baa2bd96f
 sub	subtract.rs	5627389ef8e310ed
 sub_exists	subtract.rs	b32c65634b451dfa
