@@ -47,7 +47,7 @@
 # operations the grid already names and an affine map is none of them
 # pending: the order the tropical algebra is built on, three lemmas it uses and no cell names: transitivity of <= (le_trans), monotonicity of + on the left (add_le_left), and antisymmetry (le_antisym). The matrix rows are the two operations the algebra carries, min and +, and neither row is an order law; these three are the work list for a tropical order row, not a second statement of a cell that exists.
 # pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
-# pending: the mirror of a hypothesis-carrying branch of norm multiplicativity on N^4, one lemma each; they are steps of one path, and the path has no cell until its assembly lemma exists
+# pending: the mirror of a hypothesis-carrying branch of norm multiplicativity on N^4, one lemma each, and the assembly that closes them (norm_mul_at_unconditional: Exists k, no hypothesis, 23589 steps). The path is one theorem now, but it states an existence, not a bound, so no row of the matrix holds it and the cell it needs is an existence column, not a row that exists.
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -324,3 +324,5 @@ brahma_scaled_mirror	pending	eisenstein.rs
 brahma_k_left_mirror	pending	eisenstein.rs
 brahma_k_sum_right_mirror	pending	eisenstein.rs
 brahma_k_sum_mirror	pending	eisenstein.rs
+norm_mul_at_mirror	pending	eisenstein.rs
+norm_mul_at_unconditional	pending	eisenstein.rs

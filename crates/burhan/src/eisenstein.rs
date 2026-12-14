@@ -102,7 +102,7 @@ use crate::recorder::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit,
     exists_elim, exists_intro, imp_elim, imp_intro, le_elim, le_intro, mul_congr, or_elim,
     or_intro_left, or_intro_right, refl, succ_add_ax, succ_congr, succ_inj, succ_lit, succ_mul_ax,
-    succ_ne_zero, sym, trans, z_elim, z_intro, zero_add_ax,
+    subst, succ_ne_zero, sym, trans, z_elim, z_intro, zero_add_ax,
 };
 use crate::{divmod, order, peano, total};
 
@@ -2725,6 +2725,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         )?),
         ("norm_mul_real", norm_mul_real()?),
         ("norm_mul_imag", norm_mul_imag()?),
+        ("norm_mul_at_mirror", norm_mul_at_mirror(
+            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"),
+        )?),
+        ("norm_mul_at_unconditional", norm_mul_at_unconditional(
+            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
+        )?),
     ])
 }
 
@@ -3115,4 +3121,97 @@ pub fn brahma_k_sum_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> 
     let left = imp_elim(&brahma_k_left_mirror(a, b, c, d, k)?, &h)?;
     let right = imp_elim(&brahma_k_sum_right_mirror(a, b, c, d, k)?, &h)?;
     imp_intro(&hyp, &trans(&left, &sym(&right)?)?)
+}
+
+/// The mirror of `norm_mul_at`: the same conclusion, decided on the other side.
+///
+/// `norm_mul_at` needs `3*b*d + k = a*c`. When the real part of the product is
+/// the smaller of the two, what holds is `a*c + k = 3*b*d`, and the same chain
+/// runs on `brahma_k_sum_mirror` instead of `brahma_k_sum`.
+pub fn norm_mul_at_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let (three, six) = (Expr::lit(3), Expr::lit(6));
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let three_bd = three.clone() * bd.clone();
+    let abcd = (a.clone() * b.clone()) * (c.clone() * d.clone());
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let cross = (ad.clone() + bc.clone()) * (ad.clone() + bc.clone());
+    let three_cross = three.clone() * cross.clone();
+    let kk = k.clone() * k.clone();
+    let six_abcd = six.clone() * abcd.clone();
+    let hyp = Prop::Eq(ac.clone() + k.clone(), three_bd.clone());
+    let h = assume(hyp.clone())?;
+    let closed = brahma(a, b, c, d)?;
+    let at_k = imp_elim(&brahma_k_sum_mirror(a, b, c, d, k)?, &h)?;
+    let moved = peano::chain(&[
+        closed,                                                      // LHS + 6abcd = (ac)²+9bd² + 3X
+        add_congr(&sym(&at_k)?, &refl(&three_cross)?)?,              // = (k² + 6abcd) + 3X
+        peano::add_assoc_at(&kk, &six_abcd, &three_cross)?,          // = k² + (6abcd + 3X)
+        add_congr(&refl(&kk)?, &peano::add_comm_at(&six_abcd, &three_cross)?)?, // = k² + (3X + 6abcd)
+        sym(&peano::add_assoc_at(&kk, &three_cross, &six_abcd)?)?,   // = (k² + 3X) + 6abcd
+    ])?;
+    let cancel = peano::add_cancel_at(
+        &match moved.concl() {
+            Prop::Eq(l, _) => match l {
+                Expr::Add(x, _) => (**x).clone(),
+                _ => return Err(Error::Shape("norm_mul_at_mirror left")),
+            },
+            _ => return Err(Error::Shape("norm_mul_at_mirror")),
+        },
+        &(kk.clone() + three_cross.clone()),
+        &six_abcd,
+    )?;
+    imp_intro(&hyp, &imp_elim(&cancel, &moved)?)
+}
+
+/// Multiplicativity of the norm on `N^4`, with no hypothesis at the top.
+///
+/// `norm_mul_at` decides the equation once it is told which side of
+/// `a*c = 3*b*d` it is on. `norm_nat_total` says every pair of naturals is on
+/// one side or the other, and the two lemmas cover the two branches, so the
+/// `k` exists for every `a b c d`.
+pub fn norm_mul_at_unconditional(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+) -> Result<Thm, Error> {
+    let three = Expr::lit(3);
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let three_bd = three.clone() * bd.clone();
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let cross = (ad.clone() + bc.clone()) * (ad.clone() + bc.clone());
+    let lhs = (a.clone() * a.clone() + three.clone() * (b.clone() * b.clone()))
+        * (c.clone() * c.clone() + three.clone() * (d.clone() * d.clone()));
+    let (k0, n0) = ("k0", "n0");
+    let kv = Expr::var(k0);
+    let left = Prop::Eq(three_bd.clone() + kv.clone(), ac.clone());
+    let right = Prop::Eq(ac.clone() + kv.clone(), three_bd.clone());
+    let value = Prop::Eq(
+        Expr::var(n0),
+        kv.clone() * kv.clone() + ac.clone() * three_bd.clone(),
+    );
+    let body = Prop::And(Box::new(Prop::Or(Box::new(left.clone()), Box::new(right.clone()))), Box::new(value.clone()));
+    // the conclusion's body in the bound name; the branches prove it at `k0`
+    let body_k = Prop::Eq(
+        lhs,
+        Expr::var("k") * Expr::var("k") + three * cross,
+    );
+    let branch = |side: &Prop, step: &dyn Fn() -> Result<Thm, Error>| -> Result<Thm, Error> {
+        let h = assume(side.clone())?;
+        let eq = imp_elim(&step()?, &h)?;
+        imp_intro(side, &exists_intro(&body_k, "k", &kv, &eq)?)
+    };
+    let b1 = branch(&left, &|| norm_mul_at(a, b, c, d, &kv))?;
+    let b2 = branch(&right, &|| norm_mul_at_mirror(a, b, c, d, &kv))?;
+    let t0 = norm_nat_total()?;
+    let at = all_elim(&all_elim(&t0, &ac)?, &three_bd)?;
+    let hk = assume(match at.concl() {
+        Prop::Exists(_, body) => subst(body, "k", &kv)?,
+        _ => return Err(Error::Shape("norm_mul_at_unconditional: total is not an existential")),
+    })?;
+    let hn = assume(body.clone())?;
+    let disj = and_elim_left(&hn)?;
+    let decided = or_elim(&disj, &b1, &b2)?;
+    let inner = exists_elim(&hk, n0, &decided)?;
+    exists_elim(&at, k0, &inner)
 }
