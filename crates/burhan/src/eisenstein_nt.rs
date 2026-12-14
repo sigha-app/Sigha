@@ -1399,6 +1399,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("unit_omega", unit_omega()?),
         ("unit_minus_omega", unit_minus_omega()?),
         ("four_units_are_distinct", four_units_are_distinct()?),
+        ("unit_omega_squared", unit_omega_squared()?),
+        ("unit_minus_omega_squared", unit_minus_omega_squared()?),
+        ("six_units_are_distinct", six_units_are_distinct()?),
     ])
 }
 

@@ -145,7 +145,7 @@ derived	data.rs	49de90a831eeef99
 derived	divmod.rs	4886f445cc695597
 derived	dual.rs	7b54d992ee180cb5
 derived	eisenstein.rs	babd039979ef2aaa
-derived	eisenstein_nt.rs	1f3158690ce77759
+derived	eisenstein_nt.rs	9c9bd10fd7061d62
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
 derived	metric.rs	c6631cd8a0110e66
