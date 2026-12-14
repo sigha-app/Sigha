@@ -1187,6 +1187,48 @@ pub fn norm_value_at_the_distance(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, E
     imp_intro(&hyp, &body)
 }
 
+/// `sB + k = sA  |-  k*k + sA*sB <= sA*sA`: the norm of the point whose distance
+/// is `k` is under the square of the larger coordinate.
+///
+/// The step is `a <= a + m` and nothing else. `sA*sA` is `sA*(sB + k)`, which is
+/// `sA*sB + sA*k`, and `sA*k` is `(sB + k)*k`, which is `k*sB + k*k`; so the
+/// square is `sA*sB + (k*sB + k*k)`, the left side `k*k + sA*sB` plus `k*sB`
+/// written in another order. One `mul_comm`, two `add_assoc` and one
+/// `add_comm` take the sum to that shape, and no `align` is needed.
+pub fn norm_value_le_the_larger(sa: &Expr, sb: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let s = sb.clone() + k.clone();
+    let (kk, kb) = (k.clone() * k.clone(), k.clone() * sb.clone());
+    let hyp = Prop::Eq(s.clone(), sa.clone());
+    let h = assume(hyp.clone())?;
+    let back = sym(&h)?;
+    let asa = sa.clone() * sa.clone();
+    let aa1 = rewrite_in(&asa, &back)?;
+    let aa_mid = match aa1.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("le_larger aa")) };
+    let aa2 = rewrite_in(&aa_mid, &back)?;
+    let asb = sa.clone() * sb.clone();
+    let ab_back = rewrite_in(&asb, &back)?;
+    // `sA*sA = sA*sB + (k*sB + k*k)`
+    let split = peano::distrib_at(&s, &sb, &k)?;          // sA*(sB+k) = sA*sB + sA*k
+    let sak = sa.clone() * k.clone();
+    let open_k = peano::mul_distrib_right(&k, &sb, &k)?;   // (sB+k)*k = sB*k + k*k
+    let open_k = peano::chain(&[open_k, add_congr(&peano::mul_comm_at(&sb, &k)?, &refl(&kk)?)?])?;
+    let sak_back = rewrite_in(&sak, &back)?;              // sA*k = (sB+k)*k
+    let inner = peano::chain(&[sak_back.clone(), open_k])?;        // sA*k = k*sB + k*k
+    let s2 = add_congr(&refl(&(s.clone() * sb.clone()))?, &sym(&sak_back.clone())?)?;
+    let s3 = add_congr(&sym(&ab_back)?, &refl(&sak)?)?;
+    let s4 = add_congr(&refl(&asb)?, &inner)?;
+    let right = peano::chain(&[aa1, aa2, split, s2, s3, s4])?;
+    // `(k*k + sA*sB) + k*sB = k*k + (sA*sB + k*sB)` and on to the square
+    let x = kk.clone() + asb.clone();
+    let l1 = peano::add_assoc_at(&kk, &asb, &kb)?;
+    let l2 = peano::add_comm_at(&kk, &(asb.clone() + kb.clone()))?;
+    let l3 = peano::add_assoc_at(&asb, &kb, &kk)?;
+    let left = peano::chain(&[l1, l2, l3])?;
+    let bound = divmod::le_add_right(&x, &kb)?;            // x <= x + kb
+    let at = crate::order::le_congr_right(&bound, &peano::chain(&[left, sym(&right)?])?)?;
+    imp_intro(&hyp, &at)
+}
+
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two
@@ -2662,6 +2704,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
             )?,
         ),
         ("norm_value_at_the_distance", norm_value_at_the_distance(&Expr::var("a"), &Expr::var("b"), &Expr::var("k"))?),
+        ("norm_value_le_the_larger", norm_value_le_the_larger(&Expr::var("sa"), &Expr::var("sb"), &Expr::var("k"))?),
         ("norm_mul_at", norm_mul_at(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
         ("two_at", two_at(&Expr::var("x"))?),
         ("two_u_is_x", two_u_is_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
