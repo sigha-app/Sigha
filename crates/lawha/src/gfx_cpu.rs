@@ -372,6 +372,21 @@ struct Shade {
     solid: bool,
 }
 
+/// Everything one span walk of one band reads: the framebuffer it writes, the
+/// rows the band covers, how wide the picture is, and the triangles with the
+/// paint, texture and clip they are drawn under. Eight values the caller has in
+/// hand already and passes down unchanged.
+struct SpanPass<'a> {
+    fb: &'a mut [u8],
+    y0: u32,
+    y1: u32,
+    fw: u32,
+    tris: &'a [raster::Triangle],
+    shade: &'a [Shade],
+    tex: &'a TexRef<'a>,
+    clip: Option<(i32, i32, i32, i32)>,
+}
+
 impl CpuBackend {
     
     #[cfg(target_os = "linux")]
@@ -507,22 +522,15 @@ impl CpuBackend {
         out
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn span_band(
-        fb: &mut [u8],
-        band_y0: u32,
-        band_y1: u32,
-        fw: u32,
-        tris: &[raster::Triangle],
-        shade: &[Shade],
-        tex: &TexRef,
-        clip: Option<(i32, i32, i32, i32)>,
+        pass: SpanPass<'_>,
         dump: bool,
         prof: &mut Profile,
         skip: u8,
         walk: &mut raster::SpanWalk,
         slanted: bool,
     ) -> Option<(u32, u32, u32, u32, Vec<u8>)> {
+        let SpanPass { fb, y0: band_y0, y1: band_y1, fw, tris, shade, tex, clip } = pass;
         if tris.is_empty() {
             return None;
         }
@@ -1018,14 +1026,16 @@ impl CpuBackend {
                     None => Some(damage),
                 };
                 let covered = Self::span_band(
-                    band,
-                    by0,
-                    by1,
-                    fw,
-                    tris,
-                    shade,
-                    &tex,
-                    clip,
+                    SpanPass {
+                        fb: band,
+                        y0: by0,
+                        y1: by1,
+                        fw,
+                        tris,
+                        shade,
+                        tex: &tex,
+                        clip,
+                    },
                     dump_out.is_some(),
                     prof,
                     skip,
