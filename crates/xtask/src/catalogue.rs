@@ -285,6 +285,18 @@ fn warn_costs(built: &Built) {
             r.name, r.steps, COST_WARN
         );
     }
+    // The warning says there is an expensive theorem; the list says where the
+    // expense is concentrated. Two rows holding most of the pin is a different
+    // fact from ten rows holding the same total, and only the list shows it.
+    let total = built.steps();
+    let mut top: Vec<&Row> = built.rows.iter().collect();
+    top.sort_by(|a, b| b.steps.cmp(&a.steps));
+    top.truncate(10);
+    println!("catalogue: the ten most expensive theorems, and their share of the {} steps:", total);
+    for (i, r) in top.iter().enumerate() {
+        let share = if total == 0 { 0 } else { r.steps * 100 / total };
+        println!("catalogue:   {}. {} {} steps, {}%", i + 1, r.name, r.steps, share);
+    }
 }
 
 /// The index as the tree has it, the pin it implies, and everything about the
