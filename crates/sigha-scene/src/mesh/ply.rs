@@ -96,7 +96,6 @@ enum Encoding {
 /// The header, and the offset of the first byte of the body.
 // nl comes from position() on rest, and lines holds at least the "ply" line checked above,
 // so every slice end here is one the search already proved.
-#[allow(clippy::indexing_slicing)]
 fn header(bytes: &[u8]) -> Result<(Encoding, Vec<Element>, usize), Error> {
     let mut at = 0usize;
     let mut lines: Vec<String> = vec![];
@@ -202,7 +201,6 @@ impl Body<'_> {
     }
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
     let (encoding, els, body_at) = header(bytes)?;
     let mut body = match encoding {
@@ -319,8 +317,16 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
                             return Err(mal("face", format!("corner {} is past the {} vertices the file declares", v, mesh.positions.len())));
                         }
                     }
-                    for k in 1..idx.len() - 1 {
-                        mesh.triangles.push([idx[0] as u32, idx[k] as u32, idx[k + 1] as u32]);
+                    // A fan: the first corner paired with every neighbouring
+                    // pair of the rest. The corners are walked by iterator, so no
+                    // index is written and none of them can be out of range.
+                    let mut fan = idx.iter();
+                    if let (Some(&v0), Some(&prev0)) = (fan.next(), fan.next()) {
+                        let mut prev = prev0;
+                        for &cur in fan {
+                            mesh.triangles.push([v0 as u32, prev as u32, cur as u32]);
+                            prev = cur;
+                        }
                     }
                 }
             }
@@ -408,12 +414,27 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
         ));
     }
 
-    if normal_vertices == mesh.positions.len() && !normals.is_empty() {
-        let corner: Vec<[Vec3; 3]> = mesh
-            .triangles
+    // A triangle names three vertices, and every corner was checked against the
+    // vertex count when the face was read. `get` says that here rather than
+    // assuming it: a corner with no normal leaves the whole set unset, so the
+    // file is treated as one with no per-vertex normals and the facets are
+    // computed below - which is what this branch already does when the counts
+    // disagree.
+    let corner: Option<Vec<[Vec3; 3]>> = if normal_vertices == mesh.positions.len() && !normals.is_empty() {
+        mesh.triangles
             .iter()
-            .map(|t| [normals[t[0] as usize], normals[t[1] as usize], normals[t[2] as usize]])
-            .collect();
+            .map(|t| {
+                Some([
+                    *normals.get(t[0] as usize)?,
+                    *normals.get(t[1] as usize)?,
+                    *normals.get(t[2] as usize)?,
+                ])
+            })
+            .collect()
+    } else {
+        None
+    };
+    if let Some(corner) = corner {
         mesh.corner_normals = Some(corner);
     } else {
         let mut computed = 0usize;
@@ -433,7 +454,6 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
     finish(mesh, report, "PLY")
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn write_binary(mesh: &Mesh) -> Result<Written, Error> {
     mesh.validate("PLY")?;
     let mut report = Report::new(Convention::of(Format::Ply));
@@ -472,15 +492,14 @@ pub fn write_binary(mesh: &Mesh) -> Result<Written, Error> {
         let normals = mesh.corner_normals.as_ref();
         for t in 0..mesh.triangles.len() {
             let c = mesh.corners(t);
-            let n = match normals {
-                Some(n) => n[t],
-                None => [[0.0; 3]; 3],
-            };
-            for k in 0..3 {
-                for &v in &c[k] {
+            // A corner with no recorded normal is written as zeros, which is what
+            // the no-normals arm wrote for a model without them.
+            let n = normals.and_then(|n| n.get(t)).copied().unwrap_or([[0.0; 3]; 3]);
+            for (ck, nk) in c.iter().zip(n.iter()) {
+                for &v in ck {
                     put(v, &mut out);
                 }
-                for &v in &n[k] {
+                for &v in nk {
                     put(v, &mut out);
                 }
             }
