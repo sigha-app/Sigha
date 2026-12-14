@@ -1590,9 +1590,9 @@ fn is_raw_string_start(b: &[u8], i: usize) -> bool {
 /// `NAME<TAB>FILE<TAB>LINE<TAB>FINGERPRINT` line each.
 fn print_digests(root: &Path, cells: &[Cell], all: bool) {
     let dir = root.join(SRC);
-    let named: BTreeSet<String> = cells
+    let named: BTreeSet<(String, String)> = cells
         .iter()
-        .flat_map(|c| evidence_theorems(&c.evidence))
+        .flat_map(|c| evidence_theorems_in_files(&c.evidence))
         .collect();
     if all {
         // Every function a proof is built out of, including the ones no cell
@@ -1609,8 +1609,8 @@ fn print_digests(root: &Path, cells: &[Cell], all: bool) {
                 continue;
             };
             let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            for name in pub_fns_in(&src) {
-                if named.contains(&name) {
+            for name in recordable_fns_in(&src) {
+                if named.contains(&(name.clone(), file.to_string())) {
                     continue;
                 }
                 match theorem_text(&src, &name) {
@@ -1853,12 +1853,37 @@ fn expect(text: &str, i: usize, want: char) -> Option<usize> {
     }
 }
 
-/// Every `pub fn` in this file, by name, in the order they are written.
-fn pub_fns_in(text: &str) -> Vec<String> {
+/// Every function `helpers.tsv` can carry a row for, by name, in the order they
+/// are written: the public ones, and the private ones that take arguments and
+/// give back a theorem.
+///
+/// A private function that takes no arguments is not here on purpose. It can be a
+/// theorem, and a row for it would be a theorem recorded as a helper: the
+/// catalogue counts exactly that, and this file is what it counts against.
+fn recordable_fns_in(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for name in fn_names_in(text) {
+        if body_of(text, &name, true).is_some() {
+            out.push(name);
+            continue;
+        }
+        let Some(body) = body_of(text, &name, false) else {
+            continue;
+        };
+        if takes_arguments(&body) == Some(true) && returns_a_theorem(&body) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// Every `fn` in this file, public or not, by name, in the order they are written.
+fn fn_names_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for line in text.lines() {
         let t = line.trim_start();
-        let Some(rest) = t.strip_prefix("pub fn ") else {
+        let t = t.strip_prefix("pub ").unwrap_or(t);
+        let Some(rest) = t.strip_prefix("fn ") else {
             continue;
         };
         let name: String = rest
@@ -1870,6 +1895,36 @@ fn pub_fns_in(text: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether the return type of a function carries a theorem.
+fn returns_a_theorem(text: &str) -> bool {
+    let Some(open) = text.find('(') else {
+        return false;
+    };
+    let mut depth = 0i32;
+    let mut close = None;
+    for (i, c) in text[open..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(open + i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(close) = close else {
+        return false;
+    };
+    let sig = text[close + 1..].split('{').next().unwrap_or("");
+    match sig.split_once("->") {
+        Some((_, ret)) => ret.contains("Thm"),
+        None => false,
+    }
 }
 
 /// The helper fingerprints: one row per function no cell names.
@@ -1958,6 +2013,29 @@ fn evidence_theorems(evidence: &str) -> Vec<String> {
             && let Some(name) = rest.split_whitespace().next() {
                 out.push(name.to_string());
             }
+    }
+    out
+}
+
+/// The theorems a cell names, each with the file it is in.
+///
+/// A name is not a key in this tree: `le_trans` and `le_antisym` are written in
+/// `order.rs` and again beside other proofs, so a set of names alone lets one
+/// file's theorem stand for another's - the row is skipped where it was needed,
+/// or checked against the wrong body.
+fn evidence_theorems_in_files(evidence: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for piece in evidence.split(';') {
+        let piece = piece.trim();
+        let Some(rest) = piece.strip_prefix("theorem ") else {
+            continue;
+        };
+        let mut it = rest.split_whitespace();
+        let (Some(name), Some(where_)) = (it.next(), it.next()) else {
+            continue;
+        };
+        let file = where_.rsplit_once(':').map(|(f, _)| f).unwrap_or(where_);
+        out.push((name.to_string(), file.to_string()));
     }
     out
 }
@@ -2457,9 +2535,9 @@ pub fn run(args: &[String]) -> i32 {
     // fingerprint, and the tree still hashes to it. The cells' theorems carry
     // theirs in the declaration; the helpers carry theirs here, because a helper
     // is where most of the edges in a proof actually are.
-    let named_by_cell: BTreeSet<String> = cells
+    let named_by_cell: BTreeSet<(String, String)> = cells
         .iter()
-        .flat_map(|c| evidence_theorems(&c.evidence))
+        .flat_map(|c| evidence_theorems_in_files(&c.evidence))
         .collect();
     let helper_rows = match read_helpers(&root.join(HELPERS)) {
         Ok(h) => h,
@@ -2509,8 +2587,10 @@ pub fn run(args: &[String]) -> i32 {
             continue;
         };
         let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        for name in pub_fns_in(&src) {
-            if named_by_cell.contains(&name) || recorded.contains(&(name.clone(), file.to_string())) {
+        for name in recordable_fns_in(&src) {
+            if named_by_cell.contains(&(name.clone(), file.to_string()))
+                || recorded.contains(&(name.clone(), file.to_string()))
+            {
                 continue;
             }
             failures.push(format!(
@@ -3437,5 +3517,23 @@ mod tests {
     fn a_public_function_is_a_helper_row_the_tree_already_prints() {
         let src = "pub fn identity() -> Affine {\n    Affine { m00: one() }\n}\n";
         assert_eq!(helper_problem(src, "identity"), None);
+    }
+
+    #[test]
+    fn a_private_function_that_gives_back_a_theorem_is_recorded_by_the_printer() {
+        let src = "fn merge(xs: &[Expr], ys: &[Expr]) -> Result<Thm, Error> {\n    let t = refl(&xs[0])?;\n    Ok(t)\n}\n";
+        assert_eq!(recordable_fns_in(src), vec!["merge".to_string()]);
+    }
+
+    #[test]
+    fn a_private_function_that_takes_nothing_is_not_recorded_by_the_printer() {
+        let src = "fn add_comm_all() -> Result<Thm, Error> {\n    let t = refl(&e)?;\n    Ok(t)\n}\n";
+        assert!(recordable_fns_in(src).is_empty());
+    }
+
+    #[test]
+    fn a_private_function_that_gives_back_no_theorem_is_not_recorded() {
+        let src = "fn numeral(e: &Expr) -> Option<u128> {\n    None\n}\n";
+        assert!(recordable_fns_in(src).is_empty());
     }
 }
