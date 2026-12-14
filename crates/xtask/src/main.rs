@@ -262,10 +262,10 @@ mod build_stamp_tests {
         touch(&root.join("crates/xtask/src/main.rs"), base);
         touch(&root.join("crates/burhan/src/lib.rs"), base - Duration::from_secs(10));
         let before = newest_source(&root).unwrap();
-        assert!(before.1.ends_with("crates/xtask/src/main.rs"), "{}", before.1);
+        assert!(std::path::Path::new(&before.1).ends_with("crates/xtask/src/main.rs"), "{}", before.1);
         touch(&root.join("crates/burhan/src/eisenstein.rs"), base + Duration::from_secs(500));
         let after = newest_source(&root).unwrap();
-        assert!(after.1.ends_with("crates/burhan/src/eisenstein.rs"), "{}", after.1);
+        assert!(std::path::Path::new(&after.1).ends_with("crates/burhan/src/eisenstein.rs"), "{}", after.1);
         assert!(after.0 > before.0);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -277,7 +277,7 @@ mod build_stamp_tests {
         let now = SystemTime::now();
         touch(&root.join("crates/xtask/src/main.rs"), now - Duration::from_secs(100));
         touch(&root.join("target/debug/build/x.rs"), now);
-        assert!(newest_source(&root).unwrap().1.ends_with("main.rs"));
+        assert!(std::path::Path::new(&newest_source(&root).unwrap().1).ends_with("main.rs"));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
