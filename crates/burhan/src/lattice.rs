@@ -87,23 +87,6 @@ fn sum_of(terms: Vec<Expr>) -> Expr {
     }
 }
 
-fn is_zero(x: &Int) -> bool {
-    matches!(x.first, Expr::Lit(0)) && matches!(x.second, Expr::Lit(0))
-}
-
-fn numeral(e: &Expr) -> Option<u128> {
-    match e {
-        Expr::Lit(n) => Some(*n),
-        Expr::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        Expr::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
-        Expr::Mul(a, b) => Some(numeral(a)?.saturating_mul(numeral(b)?)),
-        _ => {
-            sigha_base::law!(catchall);
-            None
-        }
-    }
-}
-
 /// The sum of two integers: `(a - b) + (c - d) = (a + c) - (b + d)`.
 pub fn int_add(x: &Int, y: &Int) -> Int {
     Int {
@@ -131,20 +114,14 @@ pub fn twice(x: &Int) -> Int {
 ///
 /// This is `z_mul`'s formula, and it is written here rather than called because
 /// `z_mul` returns a theorem about the formula: what a builder needs is the term.
+///
+/// Nothing is folded. A builder that recognised a zero factor, or multiplied two
+/// numeral pairs into their product, would hand `statement` two sides that are the
+/// same term before the kernel has said a word - which is what `D(1, omega)`
+/// showed: the instance came out `(0 - 1) = (0 - 1)` and its proof was `refl`,
+/// five steps of binders and nothing else. The term a coordinate of `D` stands for
+/// is the term, and the arithmetic on numerals is the kernel's work.
 pub fn int_mul(x: &Int, y: &Int) -> Int {
-    if is_zero(x) || is_zero(y) {
-        return int_lit(0, 0);
-    }
-    // A product of numerals is the numeral product, so an instance such as
-    // `D(1, omega)` never meets a term the normal form has to read.
-    if let (Some(a), Some(b), Some(c), Some(d)) =
-        (numeral(&x.first), numeral(&x.second), numeral(&y.first), numeral(&y.second))
-    {
-        return int_lit(
-            a.saturating_mul(c).saturating_add(b.saturating_mul(d)),
-            a.saturating_mul(d).saturating_add(b.saturating_mul(c)),
-        );
-    }
     let (a, b) = (x.first.clone(), x.second.clone());
     let (c, d) = (y.first.clone(), y.second.clone());
     Int {
@@ -499,15 +476,57 @@ mod tests {
         assert_eq!(under_binders(&t, 4), same(&form(&z, &z), &twice(&norm(&z))));
     }
 
-    /// `D(1, omega) = -1`: the statement is `0 - 1 = 0 - 1`, and it is the whole
-    /// theorem - there is nothing to quantify and nothing to search.
+    /// `D(1, omega) = -1`, with the form written as the term it is.
+    ///
+    /// The two sides are different terms on purpose: a builder that folded the
+    /// numerals made this `(0 - 1) = (0 - 1)`, and five steps of `refl` behind
+    /// binders is not a proof that `D(1, omega) = -1`. The assertions below are
+    /// that guard, so the day a builder starts computing its answer again this
+    /// test says so instead of the number going quietly to five.
     #[test]
     fn one_and_omega_are_one_hundred_and_twenty_degrees() {
         let t = form_one_omega().expect("form_one_omega builds");
-        println!("{}", t.measure_line());
+        println!("{} prover_backed={}", t.measure_line(), t.prover_backed());
         assert!(t.hyps().is_empty(), "nothing is assumed");
         assert_eq!(t.concl(), &same(&form(&one(), &omega()), &int_lit(0, 1)));
-        assert_eq!(t.concl(), &Prop::ZEq(Expr::lit(0), Expr::lit(1), Expr::lit(0), Expr::lit(1)));
+        match t.concl() {
+            Prop::ZEq(first, second, _, _) => {
+                assert!(!matches!(first, Expr::Lit(_)), "the form is not pre-computed");
+                assert!(!matches!(second, Expr::Lit(_)), "the form is not pre-computed");
+            }
+            other => panic!("expected a ZEq, found {other:?}"),
+        }
+    }
+
+    /// No theorem here states the same term on both sides.
+    ///
+    /// A statement whose two sides are one term is proved by `refl` and says
+    /// nothing, and the step count cannot tell you: it is small either way. This
+    /// test builds the pairs and compares them, without asking the kernel for a
+    /// proof, so a builder that starts folding its own arithmetic fails here.
+    #[test]
+    fn no_statement_is_the_same_term_twice() {
+        let (z, w) = (variables("a"), variables("b"));
+        let pairs: [(&str, Int, Int); 6] = [
+            ("norm_add", norm(&add(&z, &w)), int_add(&int_add(&norm(&z), &norm(&w)), &form(&z, &w))),
+            ("norm_sub", norm(&sub(&z, &w)), int_add(&int_add(&norm(&z), &norm(&w)), &int_neg(&form(&z, &w)))),
+            (
+                "form_is_norm_difference",
+                form(&z, &w),
+                int_sub(&int_sub(&norm(&add(&z, &w)), &norm(&z)), &norm(&w)),
+            ),
+            ("form_diagonal", form(&z, &z), twice(&norm(&z))),
+            ("form_one_omega", form(&one(), &omega()), int_lit(0, 1)),
+            ("pythagoras", norm(&add(&z, &w)), int_add(&norm(&z), &norm(&w))),
+        ];
+        for (name, left, right) in pairs {
+            assert_ne!(left, right, "{name}: the two integers are one term");
+            assert_ne!(
+                left.first.clone() + right.second.clone(),
+                right.first.clone() + left.second.clone(),
+                "{name}: the equation behind the two integers has one side"
+            );
+        }
     }
 
     /// `D(z, w) = 0` exactly when `N(z + w) = N(z) + N(w)`, both directions
