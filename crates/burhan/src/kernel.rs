@@ -2405,10 +2405,8 @@ mod tests {
         // only shrink, and it does so in the commit that writes the wrapper,
         // because the second assertion below fails on a name that is wrapped and
         // still listed here.
-        const UNWRAPPED: [&str; 4] = [
+        const UNWRAPPED: [&str; 2] = [
             "induction_on",
-            "pow_succ_inv",
-            "pow_zero_inv",
             "subst_eq",
         ];
 

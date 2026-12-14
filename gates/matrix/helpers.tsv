@@ -475,7 +475,7 @@ plus	pi.rs	ac44a41aeca180b3
 point_variables	affine.rs	500069a4cfc31cea
 polynomial	t2.rs	8be3303df248b0e8
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
-pow_add_all	pow.rs	e4f7fd2948aadcc9
+pow_add_all	pow.rs	2e48343b2c25e26b
 pow_add_at	pow.rs	6707cfc77581cfde
 pow_at	pow.rs	3496235d93700008
 pow_succ	kernel.rs	5b7cdb508734330d
