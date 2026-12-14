@@ -1034,28 +1034,6 @@ pub fn brahma_scaled(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result
     imp_intro(&hyp, &t)
 }
 
-/// The terms of a sum, left to right.
-fn sum_terms(e: &Expr) -> Vec<Expr> {
-    match e {
-        Expr::Add(l, r) => {
-            let mut v = sum_terms(l);
-            v.push((**r).clone());
-            v
-        }
-        _ => vec![e.clone()],
-    }
-}
-
-/// The same terms, right-nested: `t1 + (t2 + (t3 + t4))`.
-fn nest(e: &Expr) -> Expr {
-    let ts = sum_terms(e);
-    let mut acc = ts[ts.len() - 1].clone();
-    for t in ts[..ts.len() - 1].iter().rev() {
-        acc = t.clone() + acc;
-    }
-    acc
-}
-
 /// The right-nested form of a list of terms: `t1 + (t2 + (t3 + t4))`.
 fn right_of(ts: &[Expr]) -> Expr {
     let mut acc = ts[ts.len() - 1].clone();
@@ -1677,184 +1655,6 @@ pub fn four_v_is_k_plus_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<
     z_intro(&pos, &neg, &four_uv_vu, &four_vv, &eq)
 }
 
-/// `16*pos + (4*k1*k2 + 12*x1*x2)` opened to `sixteen_canon`.
-///
-/// The five terms of `pos`, the four of `k1*k2` and the one of `x1*x2` are opened
-/// with `expand_mul`, the numerals inside the factors are pulled out with
-/// `regroup` and `eval_lit`, and the like terms are added with `coeffs`. The
-/// result is the canonical sum, so the right side only has to reach the same one.
-pub fn sixteen_left_is_canon() -> Result<Thm, Error> {
-    let (uu, vv, r) = (Expr::var("uu"), Expr::var("vv"), Expr::var("r"));
-    let (two, four, twelve, sixteen) = (
-        Expr::lit(2),
-        Expr::lit(4),
-        Expr::lit(12),
-        Expr::lit(16),
-    );
-    let (uu2, vv2, r2) = (
-        uu.clone() * uu.clone(),
-        vv.clone() * vv.clone(),
-        r.clone() * r.clone(),
-    );
-    let (uuvv, uur, rvv) = (
-        uu.clone() * vv.clone(),
-        uu.clone() * r.clone(),
-        r.clone() * vv.clone(),
-    );
-    let pos = (uu2.clone() + vv2.clone())
-        + ((r2.clone() + vv2.clone()) + (uuvv.clone() + rvv.clone()));
-    let k1 = four.clone() * r.clone() + two.clone() * vv.clone();
-    let k2 = four.clone() * vv.clone() + two.clone() * uu.clone();
-    let x1 = two.clone() * uu.clone();
-    let x2 = two.clone() * vv.clone();
-    let k1k2 = k1.clone() * k2.clone();
-    let x1x2 = x1.clone() * x2.clone();
-    let lhs = sixteen.clone() * pos.clone()
-        + (four.clone() * k1k2.clone() + twelve.clone() * x1x2.clone());
-
-    let mut cur = lhs.clone();
-    let mut steps: Vec<Thm> = Vec::new();
-    let mut go = |th: Thm, cur: &mut Expr, steps: &mut Vec<Thm>| -> Result<(), Error> {
-        *cur = rhs_of(&th)?;
-        steps.push(th);
-        Ok(())
-    };
-    // 16*pos, then k1*k2, then 4*(that), then x1*x2 normalised, then 12*(that)
-    let e = expand_mul(&sixteen, &pos)?;
-    let th = rewrite_in(&cur, &e)?;
-    go(th, &mut cur, &mut steps)?;
-    let e = expand_mul(&k1, &k2)?;
-    let th = rewrite_in(&cur, &e)?;
-    go(th, &mut cur, &mut steps)?;
-    let kk_open = rhs_of(&e)?;
-    let e = expand_mul(&four, &kk_open)?;
-    let th = rewrite_in(&cur, &e)?;
-    go(th, &mut cur, &mut steps)?;
-    let xx_norm = peano::chain(&[
-        regroup(&two, &uu, &two, &vv)?,                                  // (2uu)*(2vv) = (2*2)*(uu*vv)
-        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 2, 2)?, &refl(&uuvv)?)?,
-    ])?;                                                                 // = 4*(uu*vv)
-    let th = rewrite_in(&cur, &xx_norm)?;
-    go(th, &mut cur, &mut steps)?;
-    let e = pull_factor(12, 4, &uu, &vv)?;                               // 12*(4*(uu*vv)) = 48*(uu*vv)
-    let th = rewrite_in(&cur, &e)?;
-    go(th, &mut cur, &mut steps)?;
-    // the numerals inside the four products of k1*k2
-    for (a_lit, b_lit, p, q) in [
-        (4u128, 4u128, &r, &vv),
-        (2, 4, &vv, &vv),
-        (4, 2, &r, &uu),
-        (2, 2, &vv, &uu),
-    ] {
-        let pq = p.clone() * q.clone();
-        let inner = peano::chain(&[
-            regroup(&Expr::lit(a_lit), p, &Expr::lit(b_lit), q)?,  // (a*p)*(b*q) = (a*b)*(p*q)
-            mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, a_lit, b_lit)?, &refl(&pq)?)?,
-        ])?;
-        let th = rewrite_in(&cur, &inner)?;
-        go(th, &mut cur, &mut steps)?;
-        let th = rewrite_in(&cur, &pull_factor(4, a_lit * b_lit, p, q)?)?;
-        go(th, &mut cur, &mut steps)?;
-    }
-    // the order the like terms are collected in, and the tail each one sits on
-    let order = vec![
-        Expr::lit(16) * (uu.clone() * uu.clone()),
-        Expr::lit(16) * (vv.clone() * vv.clone()),
-        Expr::lit(16) * (vv.clone() * vv.clone()),
-        Expr::lit(32) * (vv.clone() * vv.clone()),
-        Expr::lit(16) * (r.clone() * r.clone()),
-        Expr::lit(16) * (uu.clone() * vv.clone()),
-        Expr::lit(48) * (uu.clone() * vv.clone()),
-        Expr::lit(16) * (vv.clone() * uu.clone()),
-        Expr::lit(16) * (r.clone() * vv.clone()),
-        Expr::lit(64) * (r.clone() * vv.clone()),
-        Expr::lit(32) * (r.clone() * uu.clone()),
-    ];
-    let tail = |from: usize| -> Expr {
-        let mut acc = order[10].clone();
-        for term in order[from..10].iter().rev() {
-            acc = term.clone() + acc;
-        }
-        acc
-    };
-    let nested = right_nest(&cur)?;
-    let chosen = {
-        let mut acc = order[10].clone();
-        for term in order[..10].iter().rev() {
-            acc = term.clone() + acc;
-        }
-        acc
-    };
-    let matched = align(&rhs_of(&nested)?, &chosen)?;
-    steps.push(nested);
-    steps.push(matched);
-    cur = chosen;
-
-    // collect the like terms, two at a time, from the front
-    let mut collect = |steps: &mut Vec<Thm>, cur: &mut Expr, a: &Expr, b: &Expr, rest: &Expr, coef: &Thm| -> Result<(), Error> {
-        let assoc = sym(&peano::add_assoc_at(a, b, rest)?)?;   // a+(b+rest) = (a+b)+rest
-        let th = rewrite_in(cur, &assoc)?;
-        *cur = rhs_of(&th)?;
-        steps.push(th);
-        let th = rewrite_in(cur, coef)?;
-        *cur = rhs_of(&th)?;
-        steps.push(th);
-        Ok(())
-    };
-    collect(&mut steps, &mut cur, &order[1], &order[2], &tail(3), &coeffs(16, 16, &(vv.clone() * vv.clone()))?)?;
-    collect(&mut steps, &mut cur, &order[3], &(Expr::lit(32) * (vv.clone() * vv.clone())), &tail(4), &coeffs(32, 32, &(vv.clone() * vv.clone()))?)?;
-    collect(&mut steps, &mut cur, &order[5], &order[6], &tail(7), &coeffs(16, 48, &(uu.clone() * vv.clone()))?)?;
-    let comm_vu = mul_congr(&refl(&Expr::lit(16))?, &peano::mul_comm_at(&vv, &uu)?)?;   // 16*(vv*uu) = 16*(uu*vv)
-    let th = rewrite_in(&cur, &comm_vu)?;
-    cur = rhs_of(&th)?;
-    steps.push(th);
-    collect(&mut steps, &mut cur, &(Expr::lit(64) * (uu.clone() * vv.clone())), &(Expr::lit(16) * (uu.clone() * vv.clone())), &tail(8), &coeffs(64, 16, &(uu.clone() * vv.clone()))?)?;
-    collect(&mut steps, &mut cur, &order[8], &order[9], &tail(10), &coeffs(16, 64, &(r.clone() * vv.clone()))?)?;
-    let comm_ru = mul_congr(&refl(&Expr::lit(32))?, &peano::mul_comm_at(&r, &uu)?)?;   // 32*(r*uu) = 32*(uu*r)
-    let th = rewrite_in(&cur, &comm_ru)?;
-    cur = rhs_of(&th)?;
-    steps.push(th);
-
-    let canon = sixteen_canon(&uu, &vv, &r);
-    let final_nest = right_nest(&cur)?;
-    let fin = align(&rhs_of(&final_nest)?, &canon)?;
-    steps.push(final_nest);
-    steps.push(fin);
-    let _ = (&uur, &rvv, &uu2, &vv2, &r2, &uuvv, &sixteen);
-    peano::chain(&steps)
-}
-
-/// The six monomials the sixteen identity settles into, at their coefficients.
-///
-/// `16uu^2 + 64vv^2 + 16r^2 + 80*uu*vv + 32*uu*r + 80*r*vv`, left-nested in that
-/// order. Both sides of `sixteen_norm_is_k2_three_x2` reach it, and the identity
-/// is `align` once they do.
-fn sixteen_canon(uu: &Expr, vv: &Expr, r: &Expr) -> Expr {
-    let (uu2, vv2, r2) = (
-        uu.clone() * uu.clone(),
-        vv.clone() * vv.clone(),
-        r.clone() * r.clone(),
-    );
-    let (uuvv, uur, rvv) = (
-        uu.clone() * vv.clone(),
-        uu.clone() * r.clone(),
-        r.clone() * vv.clone(),
-    );
-    let mut terms: Vec<Expr> = vec![
-        Expr::lit(16) * uu2,
-        Expr::lit(64) * vv2,
-        Expr::lit(16) * r2,
-        Expr::lit(80) * uuvv,
-        Expr::lit(32) * uur,
-        Expr::lit(80) * rvv,
-    ];
-    let mut acc = terms.pop().expect("six terms");
-    while let Some(t) = terms.pop() {
-        acc = t + acc;
-    }
-    acc
-}
-
 /// `k*(a*(p*q)) = (k*a)*(p*q)`: the numeral inside a factor comes out.
 pub fn pull_factor(k: u128, a: u128, p: &Expr, q: &Expr) -> Result<Thm, Error> {
     let (kk, ka) = (Expr::lit(k), Expr::lit(k * a));
@@ -1920,14 +1720,6 @@ fn holds(e: &Expr, target: &Expr) -> bool {
     match e {
         Expr::Add(l, r) | Expr::Mul(l, r) => holds(l, target) || holds(r, target),
         _ => false,
-    }
-}
-
-/// The right side of an equation, which is where a chain stands next.
-fn rhs_of(t: &Thm) -> Result<Expr, Error> {
-    match t.concl() {
-        Prop::Eq(_, r) => Ok(r.clone()),
-        _ => Err(Error::Shape("rhs_of needs an equation")),
     }
 }
 
@@ -2664,7 +2456,6 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("regroup4", regroup4(&Expr::var("x"), &Expr::var("y"), &Expr::var("z"), &Expr::var("w"))?),
         ("coeffs", coeffs(2, 3, &Expr::var("x"))?),
         ("pull_factor", pull_factor(2, 3, &Expr::var("x"), &Expr::var("y"))?),
-        ("sixteen_left_is_canon", sixteen_left_is_canon()?),
         (
             "rewrite_in",
             rewrite_in(
