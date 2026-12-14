@@ -2782,11 +2782,15 @@ pub fn six_is_k_products(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, 
 /// exists only after the decision. On the integer carrier the difference is a
 /// term: `k = a*c - 3*b*d` is the pair `(a*c, 3*(b*d))`, and `k*k` is the pair
 ///
+/// ```text
 ///     ( (a*c)*(a*c) + (3*(b*d))*(3*(b*d)),  (a*c)*(3*(b*d)) + (3*(b*d))*(a*c) )
+/// ```
 ///
 /// so the identity is one equation with no `Exists` and no `Imp`:
 ///
+/// ```text
 ///     ZEq( (a²+3b²)*(c²+3d²), 0, (k₁k₁ + k₂k₂) + 3(ad+bc)², k₁k₂ + k₂k₁ )
+/// ```
 ///
 /// with `k₁ = a*c` and `k₂ = 3*(b*d)`. Nothing decides anything.
 pub fn norm_mul_z(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
