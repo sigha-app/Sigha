@@ -207,3 +207,6 @@ sub_self	pending	subtract.rs
 sub_unique	pending	subtract.rs
 sub_zero	pending	subtract.rs
 z_mul_congr	structural	z.rs
+derivation_is_additive	pending	dual.rs
+derivation_is_a_product_rule	pending	dual.rs
+power_rule	pending	dual.rs

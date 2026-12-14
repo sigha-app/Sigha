@@ -318,7 +318,7 @@ mul_succ	peano.rs	1567eded8d705561
 mul_succ_at	peano.rs	f77ad0704d8c7a8d
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 no_self_successor	peano.rs	abed7c20ad23ffc5
-report	peano.rs	e5a3b2a312065ef6
+report	peano.rs	d7455b26b6e61d9e
 show	peano.rs	e7a992ef55c2cb7a
 show_term	peano.rs	d85153873fc3ece0
 zero_sum_all	peano.rs	9cd212c331c9506a
@@ -445,3 +445,14 @@ succ_slack_cancel	eisenstein.rs	8570b6166e4a3a74
 difference_square_le	eisenstein.rs	61bedc0ba20eef5c
 mul_le_mul	eisenstein.rs	72276820e755c42d
 form_at_most_square	eisenstein.rs	be709aacabfe56d3
+constant	dual.rs	3322ad78b35d64d7
+shifted	dual.rs	6b313fcb95663f97
+deriv	dual.rs	512707d590b22469
+dual_add	dual.rs	40870d7a2d90c490
+dual_mul	dual.rs	00fd602f5bd22435
+dual_pow	dual.rs	23fe8d64bde93135
+power	dual.rs	33983ed0b318a14c
+derivation_is_additive	dual.rs	8318acc342e0874a
+derivation_is_a_product_rule	dual.rs	7baedc668939dc86
+power_rule	dual.rs	a4e978281d15a079
+derived	dual.rs	7b54d992ee180cb5
