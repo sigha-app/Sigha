@@ -2815,27 +2815,9 @@ mod tests {
 
 
 
-/// `(2*x)*y = 2*(x*y)`: a two on the left comes out of a product.
-pub fn pull_two_left(x: &Expr, y: &Expr) -> Result<Thm, Error> {
-    let two = Expr::lit(2);
-    let xy = x.clone() * y.clone();
-    peano::chain(&[
-        peano::mul_assoc_at(&two, x, y)?, // (2x)y = 2*(xy)
-    ])
-    .map(|t| { let _ = &xy; t })
-}
 
-/// `x*(2*y) = 2*(x*y)`: a two on the right comes out of a product.
-pub fn pull_two_right(x: &Expr, y: &Expr) -> Result<Thm, Error> {
-    let two = Expr::lit(2);
-    let xy = x.clone() * y.clone();
-    peano::chain(&[
-        peano::mul_comm_at(x, &(two.clone() * y.clone()))?, // x*(2y) = (2y)*x
-        peano::mul_assoc_at(&two, y, x)?,                   // = 2*(y*x)
-        mul_congr(&refl(&two)?, &peano::mul_comm_at(y, x)?)?, // = 2*(x*y)
-    ])
-    .map(|t| { let _ = &xy; t })
-}
+
+
 
 
 
@@ -2890,8 +2872,14 @@ pub fn tie_cross(u1: &Expr, u2: &Expr, v1: &Expr, v2: &Expr) -> Result<Thm, Erro
 
     let s1 = add_congr(&e, &refl(&(three.clone() * vv.clone()))?)?;
     let t1 = pull_four(u1, u2)?;                    // X1 = 4*(u1u2)
-    let t2 = pull_two_right(&v2, u2)?;              // X2 = 2*(v2u2)
-    let t3 = pull_two_left(u1, &v1)?;               // X3 = 2*(u1v1)
+    // X2 = v2*(2u2) = 2*(u2*v2), and X3 = (2u1)*v1 = 2*(u1*v1): the two
+    // numerals come out of the products here rather than in a lemma of their own.
+    let t2 = peano::chain(&[
+        peano::mul_comm_at(&v2, &(two.clone() * u2.clone()))?,
+        peano::mul_assoc_at(&two, u2, &v2)?,
+        mul_congr(&refl(&two)?, &peano::mul_comm_at(u2, &v2)?)?,
+    ])?;
+    let t3 = peano::mul_assoc_at(&two, u1, &v1)?;
     let t4 = refl(&x4)?;
     let s2 = add_congr(&add_congr(&t1, &t2)?, &add_congr(&t3, &t4)?)?;
     let four_uu = four.clone() * uu.clone();
@@ -2977,8 +2965,6 @@ mod glue_scratch {
         for (name, t) in [
             ("tie_cross", tie_cross(&u1, &u2, &v1, &v2)),
             ("pull_four", pull_four(&x, &y)),
-            ("pull_two_left", pull_two_left(&x, &y)),
-            ("pull_two_right", pull_two_right(&x, &y)),
             ("square_of_sum", square_of_sum(&af, &as_)),
             ("three_b", three_b(&v1, &v2)),
         ] {
