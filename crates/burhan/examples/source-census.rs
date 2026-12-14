@@ -99,7 +99,6 @@ fn shapes(p: &Prop, out: &mut Vec<&'static str>) {
     match p {
         Prop::Eq(_, _) => {}
         Prop::Le(_, _, _) => push(out, "Le"),
-        Prop::Ceil(_, _, _, _, _, _) => push(out, "Ceil"),
         Prop::ZEq(_, _, _, _) => push(out, "ZEq"),
         Prop::Pow(_, _, _) => push(out, "Pow"),
         Prop::Exists(_, body) => {

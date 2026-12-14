@@ -6,7 +6,7 @@
 //! `kernel.rs`, and the `TRUSTED` count by the `const` assertion beside it: a
 //! change in the kernel breaks those pins, not this paragraph, which is why the
 //! paragraph says where they are measured.
-//! `TRUSTED` below names 32 of the 47: the twenty-one arithmetic axioms, the
+//! `TRUSTED` below names 29 of the 42: the eighteen arithmetic axioms, the
 //! arrow's two directions, the disjunction's three, the conjunction's three,
 //! `false_elim` and the existential's two - which is eleven of the twenty logic
 //! rules. So it is not the whole list: the nine structural rules (`assume`,
@@ -41,9 +41,6 @@ pub const TRUSTED: &[&str] = &[
     "lit_ne:       Lit m = Lit n, m /= n  |-  False   (two different numerals are different: the second arithmetic axiom the list was missing)",
     "le_intro:    a + k = b  |-  a <= b   (k is the witness; <= is the existence of that k, so this is that equation read one way)",
     "le_elim:     a <= b  |-  a + k = b   (the same equation read the other way)",
-    "ceil_intro:   a <= c*k, c*k <= a + e, e + 1 = k  |-  Ceil(a, k, c, e)   (the ceiling is the least multiple that covers a, and those are its three clauses)",
-    "ceil_up:      Ceil(a, k, c, e)  |-  a <= c*k   (the first clause, read back)",
-    "ceil_down:    Ceil(a, k, c, e)  |-  c*k <= a + e   (the second clause, read back)",
     "z_intro:      a + d = c + b  |-  ZEq(a, b, c, d)   (the integer a - b is c - d: the equation is the meaning)",
     "z_elim:       ZEq(a, b, c, d)  |-  a + d = c + b   (the equation is the whole meaning of integer equality, read back)",
     "imp_intro:    q under the hypothesis p  |-  p -> q   (the arrow is a proposition, because induction substitutes into the statement it inducts over)",
@@ -71,7 +68,7 @@ pub const TRUSTED: &[&str] = &[
 ///
 /// A `const` assertion, outside a test module, so a plain `cargo check` is the
 /// gate and `cargo test --all-targets` is not.
-const _: () = assert!(TRUSTED.len() == 32);
+const _: () = assert!(TRUSTED.len() == 29);
 
 /// Transitivity over a run of steps, so a proof reads as its rewrite chain.
 pub(crate) fn chain(steps: &[Thm]) -> Result<Thm, Error> {
@@ -583,10 +580,6 @@ pub fn show(p: &Prop) -> String {
     match p {
         Prop::Eq(a, c) => format!("{} = {}", se(a), se(c)),
         Prop::Le(a, c, k) => format!("{} <= {} (witness {})", se(a), se(c), se(k)),
-        Prop::Ceil(a, k, c, e, _, _) => format!(
-            "{} <= {} * {} and {} * {} <= {} + {}",
-            se(a), se(c), se(k), se(c), se(k), se(a), se(e)
-        ),
         Prop::And(_, _) if crate::divmod::unpack(p).is_some() => {
             let (a, k, q, r, w) = crate::divmod::unpack(p).expect("the guard checked it");
             format!(
@@ -674,11 +667,6 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
                 expr(a, bound, out);
                 expr(c, bound, out);
                 expr(k, bound, out)
-            }
-            Prop::Ceil(a, k, c, e, u, d) => {
-                for e in [a, k, c, e, u, d] {
-                    expr(e, bound, out)
-                }
             }
             Prop::ZEq(a, b, c, d) => {
                 for e in [a, b, c, d] {

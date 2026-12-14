@@ -66,18 +66,18 @@ fn zero_remainder_ceiling(
     // equation the rule asks for is `S(7) = S(7)`, which is `refl`.
     let ek = refl(&Expr::Succ(Box::new(seven())))?;
     let ceil = ceil_intro(n, k, q, &seven(), &up, &down, &ek)?;
-    let over_d = Prop::Ceil(n.clone(), k.clone(), q.clone(), seven(), zero(), Expr::var("d"));
+    let over_d = crate::kernel::ceil_prop(&n, &k, &q, &seven(), &zero(), &Expr::var("d"));
     let t = exists_intro(&over_d, "d", &seven(), &ceil)?;
     let over_u = Prop::Exists(
         "d".to_string(),
-        Box::new(Prop::Ceil(n.clone(), k.clone(), q.clone(), seven(), Expr::var("u"), Expr::var("d"))),
+        Box::new(crate::kernel::ceil_prop(&n, &k, &q, &seven(), &Expr::var("u"), &Expr::var("d"))),
     );
     let t = exists_intro(&over_u, "u", &zero(), &t)?;
     let over_c = Prop::Exists(
         "u".to_string(),
         Box::new(Prop::Exists(
             "d".to_string(),
-            Box::new(Prop::Ceil(n.clone(), k.clone(), Expr::var("c"), seven(), Expr::var("u"), Expr::var("d"))),
+            Box::new(crate::kernel::ceil_prop(&n, &k, &Expr::var("c"), &seven(), &Expr::var("u"), &Expr::var("d"))),
         )),
     );
     let t = exists_intro(&over_c, "c", q, &t)?;
@@ -159,18 +159,18 @@ fn successor_remainder_ceiling(
     let down = le_intro(&(sq.clone() * k.clone()), &(n.clone() + seven()), &j, &down)?;
     let ek = refl(&Expr::Succ(Box::new(seven())))?;
     let ceil = ceil_intro(n, k, &sq, &seven(), &up, &down, &ek)?;
-    let over_d = Prop::Ceil(n.clone(), k.clone(), sq.clone(), seven(), sw.clone(), Expr::var("d"));
+    let over_d = crate::kernel::ceil_prop(&n, &k, &sq, &seven(), &sw, &Expr::var("d"));
     let t = exists_intro(&over_d, "d", &j, &ceil)?;
     let over_u = Prop::Exists(
         "d".to_string(),
-        Box::new(Prop::Ceil(n.clone(), k.clone(), sq.clone(), seven(), Expr::var("u"), Expr::var("d"))),
+        Box::new(crate::kernel::ceil_prop(&n, &k, &sq, &seven(), &Expr::var("u"), &Expr::var("d"))),
     );
     let t = exists_intro(&over_u, "u", &sw, &t)?;
     let over_c = Prop::Exists(
         "u".to_string(),
         Box::new(Prop::Exists(
             "d".to_string(),
-            Box::new(Prop::Ceil(n.clone(), k.clone(), Expr::var("c"), seven(), Expr::var("u"), Expr::var("d"))),
+            Box::new(crate::kernel::ceil_prop(&n, &k, &Expr::var("c"), &seven(), &Expr::var("u"), &Expr::var("d"))),
         )),
     );
     let t = exists_intro(&over_c, "c", &sq, &t)?;

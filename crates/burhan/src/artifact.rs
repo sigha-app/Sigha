@@ -297,24 +297,6 @@ pub const RULES: &[Rule] = &[
         needs_env: false,
     },
     Rule {
-        name: "ceil_intro",
-        args: 4,
-        premises: 3,
-        needs_env: false,
-    },
-    Rule {
-        name: "ceil_up",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "ceil_down",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
         name: "z_intro",
         args: 4,
         premises: 1,
@@ -471,18 +453,6 @@ pub fn apply_with(
         .map_err(refused),
         "divmod_eq" => crate::divmod::divmod_eq(&premises[0]).map_err(refused),
         "divmod_lt" => crate::divmod::divmod_lt(&premises[0]).map_err(refused),
-        "ceil_intro" => kernel::ceil_intro(
-            &term(0)?,
-            &term(1)?,
-            &term(2)?,
-            &term(3)?,
-            &premises[0],
-            &premises[1],
-            &premises[2],
-        )
-        .map_err(refused),
-        "ceil_up" => kernel::ceil_up(&premises[0]).map_err(refused),
-        "ceil_down" => kernel::ceil_down(&premises[0]).map_err(refused),
         "z_intro" => kernel::z_intro(&term(0)?, &term(1)?, &term(2)?, &term(3)?, &premises[0])
             .map_err(refused),
         "z_elim" => kernel::z_elim(&premises[0]).map_err(refused),
@@ -685,11 +655,6 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
         Prop::And(a, b) => {
             syms_in_prop(a, out);
             syms_in_prop(b, out);
-        }
-        Prop::Ceil(a, k, c, e, u, d) => {
-            for t in [a, k, c, e, u, d] {
-                syms_in_expr(t, out);
-            }
         }
         Prop::ZEq(a, b, c, d) => {
             for e in [a, b, c, d] {
@@ -1444,14 +1409,6 @@ fn as_prop(node: &Node) -> Result<Prop, String> {
             &as_term(&rest[3])?,
             &as_term(&rest[4])?,
         )),
-        ("ceil", 6) => Ok(Prop::Ceil(
-            as_term(&rest[0])?,
-            as_term(&rest[1])?,
-            as_term(&rest[2])?,
-            as_term(&rest[3])?,
-            as_term(&rest[4])?,
-            as_term(&rest[5])?,
-        )),
         ("zeq", 4) => Ok(Prop::ZEq(
             as_term(&rest[0])?,
             as_term(&rest[1])?,
@@ -1548,15 +1505,6 @@ pub fn show_prop(p: &Prop) -> String {
                 show_term(&w)
             )
         }
-        Prop::Ceil(a, k, c, e, u, d) => format!(
-            "(ceil {} {} {} {} {} {})",
-            show_term(a),
-            show_term(k),
-            show_term(c),
-            show_term(e),
-            show_term(u),
-            show_term(d)
-        ),
         Prop::ZEq(a, b, c, d) => format!(
             "(zeq {} {} {} {})",
             show_term(a),

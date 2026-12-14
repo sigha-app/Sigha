@@ -589,12 +589,6 @@ impl Env {
                 self.check_term(b)?;
                 self.check_term(k)
             }
-            Prop::Ceil(a, k, c, e, u, d) => {
-                for t in [a, k, c, e, u, d] {
-                    self.check_term(t)?;
-                }
-                Ok(())
-            }
             Prop::ZEq(a, b, c, d) => {
                 for t in [a, b, c, d] {
                     self.check_term(t)?;
