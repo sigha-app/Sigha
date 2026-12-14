@@ -748,6 +748,46 @@ fn swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
     recorder::trans(&recorder::trans(&assoc, &commuted)?, &reassoc)
 }
 
+/// How many nodes of sorting work the normal form may do before it gives up.
+///
+/// Measured, not chosen for looks. The sort is a bubble sort: one exchange per
+/// inverted pair, and every exchange rebuilds the whole sum and carries a proof
+/// of it, so one exchange costs the size of the term it rebuilds and the memory
+/// is that size times the number of exchanges. Measured on a permutation of `m`
+/// monomials of `w` factors each, one side, on this machine:
+///
+/// | m | w | nodes | exchanges | steps | heap |
+/// |---|---|---|---|---|---|
+/// | 32 | 3 | 191 | 312 | 54,792 | 33 MB |
+/// | 56 | 3 | 335 | 1,210 | 196,302 | 199 MB |
+/// | 32 | 8 | 511 | 312 | 373,192 | 180 MB |
+/// | 48 | 8 | 767 | 840 | 614,000 | 427 MB |
+///
+/// The work is exchanges times nodes, and about half a kilobyte of heap goes
+/// with every unit of it. The largest normal form this tree builds is
+/// `affine::compose_is_associative`'s translation coordinate, 284 exchanges of
+/// 171 nodes: 48,564 units. The bound is eight times that.
+const SORT_WORK_LIMIT: usize = 400_000;
+
+/// The largest term, in nodes, the normal form is attempted on at all.
+///
+/// One exchange rebuilds the whole term, so this is the other half of the same
+/// product. Measured on permutations of `m` monomials of `w` factors: 32x8 is
+/// 511 nodes and closes in 3.8 s at 339 MB, 48x8 is 767 and 10.1 s at 705 MB,
+/// 64x8 is 1,023 and was killed. The largest normal form this tree builds is
+/// 171 nodes (`affine::compose_is_associative`'s translation coordinate), so
+/// this is four and a half times the tree's own worst case.
+const NORMAL_TERM_LIMIT: usize = 768;
+
+/// The number of nodes in a term, which is what one exchange costs to rebuild.
+fn nodes(term: &Expr) -> usize {
+    match term {
+        Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => 1,
+        Expr::Succ(a) => 1 + nodes(a),
+        Expr::Add(a, b) | Expr::Mul(a, b) => 1 + nodes(a) + nodes(b),
+    }
+}
+
 /// Sort a list of summands by exchanging adjacent ones until they are in order,
 /// carrying the proof of every exchange.
 ///
@@ -756,10 +796,11 @@ fn swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
 /// is total and the sort terminates; every exchange is `add_assoc` and
 /// `add_comm` read through congruence, so the proof is a kernel term and not a
 /// decision.
-fn sort_list(list: &[Expr], start: Thm) -> Result<(Vec<Expr>, Thm), Error> {
+fn sort_list(list: &[Expr], start: Thm) -> Result<Option<(Vec<Expr>, Thm)>, Error> {
     let mut current = list.to_vec();
     let mut theorem = start;
     let mut swapped = true;
+    let mut work = 0usize;
     while swapped {
         swapped = false;
         for index in 0..current.len().saturating_sub(1) {
@@ -780,13 +821,20 @@ fn sort_list(list: &[Expr], start: Thm) -> Result<(Vec<Expr>, Thm), Error> {
                 path.push(Dir::Right);
             }
             let whole = nest(&current).ok_or(Error::Shape("sort_list: an empty sum"))?;
+            // The one place the sort's cost is counted: every exchange rebuilds
+            // the whole sum, so the work is the term's size and the memory is
+            // that size times the exchanges made so far.
+            work += nodes(&whole);
+            if work > SORT_WORK_LIMIT {
+                return Ok(None);
+            }
             let lifted = lift(&whole, &path, &exchange)?;
             theorem = recorder::trans(&theorem, &lifted)?;
             current.swap(index, index + 1);
             swapped = true;
         }
     }
-    Ok((current, theorem))
+    Ok(Some((current, theorem)))
 }
 
 /// The product of a monomial: `[a, b, c]` reads as `a * (b * c)`.
@@ -990,7 +1038,11 @@ fn expand(term: &Expr) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
 
 /// The polynomial normal form of a term: its monomials in order, and the proof
 /// that the term equals their sum.
-fn normalise(term: &Expr) -> Result<(Vec<Expr>, Thm), Error> {
+///
+/// `Ok(None)` is neither a normal form nor an error: the sort would have cost
+/// more than `SORT_WORK_LIMIT`, so nothing was built. The caller reads it as a
+/// stop, not as a reason to try the other route.
+fn normalise(term: &Expr) -> Result<Option<(Vec<Expr>, Thm)>, Error> {
     let (monomials, start) = expand(term)?;
     sort_list(&mono_terms(&monomials)?, start)
 }
@@ -1208,10 +1260,33 @@ fn prove_inner(
     // are the same identity have the same normal form and the proof is the two
     // normalising proofs joined at the middle. This is where a permutation of ten
     // summands is closed without searching.
+    if assumed.is_empty()
+        && (nodes(&lhs) > NORMAL_TERM_LIMIT || nodes(&rhs) > NORMAL_TERM_LIMIT)
+    {
+        // Nothing is attempted on a term this size. The normal form rebuilds it
+        // once per exchange, `simplify` rebuilds it once per rewrite, and the
+        // search rebuilds it once per child, so every route from here is the
+        // same cost with a proof attached. Measured on a 767-node term,
+        // `simplify` alone reached 1,455 MB.
+        return Ok(None);
+    }
     if assumed.is_empty() {
-        if let (Ok((left, left_proof)), Ok((right, right_proof))) =
-            (normalise(&lhs), normalise(&rhs))
-        {
+        // A side that comes back `Ok(None)` was over the sort's work limit, and
+        // that ends the call for the same reason. Measured on the same 767-node
+        // term: refusing here and falling through reached 1,455 MB in `simplify`
+        // and was killed in the search; refusing here and stopping is 624 MB and
+        // no search.
+        let left = match normalise(&lhs) {
+            Ok(Some(form)) => Some(form),
+            Ok(None) => return Ok(None),
+            Err(_) => None,
+        };
+        let right = match normalise(&rhs) {
+            Ok(Some(form)) => Some(form),
+            Ok(None) => return Ok(None),
+            Err(_) => None,
+        };
+        if let (Some((left, left_proof)), Some((right, right_proof))) = (left, right) {
             if let (Some(left_term), Some(right_term)) = (nest(&left), nest(&right)) {
                 if key(&left_term) == key(&right_term) {
                     let mut theorem = recorder::trans(&left_proof, &recorder::sym(&right_proof)?)?;
