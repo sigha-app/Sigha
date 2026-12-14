@@ -124,6 +124,7 @@ divmod_intro	rule	divmod.rs
 divmod_lt	rule	divmod.rs
 double_mul	pending	eisenstein.rs
 double_square	pending	eisenstein.rs
+element_norm_unique	pending	eisenstein_nt.rs
 element_sym	structural	eisenstein_nt.rs
 element_trans	structural	eisenstein_nt.rs
 equivalent_refl	pending	fraction.rs
