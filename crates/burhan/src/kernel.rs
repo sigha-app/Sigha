@@ -1,6 +1,6 @@
 //! The kernel: 47 rules, in three lists.
 //!
-//! - **Arithmetic axioms (21).** The four equations that define `+` and `*`,
+//! - **Arithmetic axioms (18).** The four equations that define `+` and `*`,
 //!   the successor's three, `succ_ne_zero` and `lit_ne`, the four that write a
 //!   power as `a ^ b = c` and open it again, and the signs whose meaning is
 //!   an equation: `<=` as `a + k = b`, the ceiling, and equality of integer
@@ -140,10 +140,6 @@ pub enum Prop {
     /// when some `k` makes `a + k = b`. There is no rule that assumes an
     /// inequality; `le_intro`/`le_elim` only read the equation behind it.
     Le(Expr, Expr, Expr),
-    /// `Ceil(a, k, c, e, u, d)` is `a <= c*k` and `c*k <= a + e` with `e + 1 = k`:
-    /// the least multiple of `k` that covers `a`, written as two inequalities.
-    /// `u` and `d` are the witnesses the two inequalities carry.
-    Ceil(Expr, Expr, Expr, Expr, Expr, Expr),
     /// `ZEq(a, b, c, d)` is `a + d = c + b`: the integer `a - b` is the integer
     /// `c - d`.
     ///
@@ -309,9 +305,6 @@ fn prop_size(p: &Prop) -> usize {
     1 + match p {
         Prop::Eq(a, b) => expr_size(a) + expr_size(b),
         Prop::Le(a, b, k) => expr_size(a) + expr_size(b) + expr_size(k),
-        Prop::Ceil(a, k, c, e, u, d) => {
-            expr_size(a) + expr_size(k) + expr_size(c) + expr_size(e) + expr_size(u) + expr_size(d)
-        }
         Prop::ZEq(a, b, c, d) => expr_size(a) + expr_size(b) + expr_size(c) + expr_size(d),
         Prop::Pow(a, b, c) => expr_size(a) + expr_size(b) + expr_size(c),
         Prop::Imp(a, b) | Prop::Or(a, b) | Prop::And(a, b) => prop_size(a) + prop_size(b),
@@ -351,7 +344,6 @@ fn names_definition_in(p: &Prop) -> bool {
     match p {
         Prop::Eq(a, c) => names_definition(a) || names_definition(c),
         Prop::Le(a, c, k) => [a, c, k].iter().any(|e| names_definition(e)),
-        Prop::Ceil(a, k, c, e, u, d) => [a, k, c, e, u, d].iter().any(|v| names_definition(v)),
         Prop::ZEq(a, b, c, d) => [a, b, c, d].iter().any(|e| names_definition(e)),
         Prop::Imp(p, q) => names_definition_in(p) || names_definition_in(q),
         Prop::Or(p, q) => names_definition_in(p) || names_definition_in(q),
@@ -515,34 +507,67 @@ pub fn ceil_intro(
             "ceil_intro: e is not one less than the divisor",
         ));
     }
-    conclude(
-        &[up, down, ek],
-        &[],
-        Prop::Ceil(a.clone(), k.clone(), c.clone(), e.clone(), u, d),
+    // `ek` stays in the premises: the ceiling is the conjunction, but the
+    // theorem carries the same three premises it always did, so a hypothesis
+    // `ek` was proved under is still a hypothesis of the result.
+    conclude(&[up, down, ek], &[], ceil_prop(a, k, c, e, &u, &d))
+}
+
+/// The ceiling as the conjunction its two inequalities make: `a <= c*k` and
+/// `c*k <= a + e`, with `u` and `d` the witnesses they carry.
+///
+/// `e + 1 = k` is not a conjunct. It is checked by `ceil_intro` and stays among
+/// the premises, so a statement that says only the two inequalities says exactly
+/// what `Prop::Ceil` said before it was an `And`.
+pub fn ceil_prop(a: &Expr, k: &Expr, c: &Expr, e: &Expr, u: &Expr, d: &Expr) -> Prop {
+    let ck = c.clone() * k.clone();
+    Prop::And(
+        Box::new(Prop::Le(a.clone(), ck.clone(), u.clone())),
+        Box::new(Prop::Le(ck, a.clone() + e.clone(), d.clone())),
     )
+}
+
+/// The six parts of a ceiling, or `None` when the statement is not one.
+pub fn ceil_parts(p: &Prop) -> Option<(Expr, Expr, Expr, Expr, Expr, Expr)> {
+    let (l, r) = match p {
+        Prop::And(l, r) => (l, r),
+        _ => return None,
+    };
+    let (a, ck, u) = match &**l {
+        Prop::Le(a, ck, u) => (a.clone(), ck.clone(), u.clone()),
+        _ => return None,
+    };
+    let (ck2, ae, d) = match &**r {
+        Prop::Le(x, y, z) => (x.clone(), y.clone(), z.clone()),
+        _ => return None,
+    };
+    if ck != ck2 {
+        return None;
+    }
+    let (c, k) = match &ck {
+        Expr::Mul(c, k) => ((**c).clone(), (**k).clone()),
+        _ => return None,
+    };
+    let e = match &ae {
+        Expr::Add(x, y) if **x == a => (**y).clone(),
+        _ => return None,
+    };
+    Some((a, k, c, e, u, d))
 }
 
 /// `a <= c*k`: the multiple covers the dividend.
 pub fn ceil_up(t: &Thm) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::Ceil(a, k, c, _, u, _) => conclude(
-            &[t],
-            &[],
-            Prop::Le(a.clone(), c.clone() * k.clone(), u.clone()),
-        ),
-        _ => Err(Error::Shape("ceil_up needs a ceiling")),
+    match ceil_parts(t.concl()) {
+        Some((a, k, c, _, u, _)) => conclude(&[t], &[], Prop::Le(a, c * k, u)),
+        None => Err(Error::Shape("ceil_up needs a ceiling")),
     }
 }
 
 /// `c*k <= a + e`: the multiple is not one whole `k` too large.
 pub fn ceil_down(t: &Thm) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::Ceil(a, k, c, e, _, d) => conclude(
-            &[t],
-            &[],
-            Prop::Le(c.clone() * k.clone(), a.clone() + e.clone(), d.clone()),
-        ),
-        _ => Err(Error::Shape("ceil_down needs a ceiling")),
+    match ceil_parts(t.concl()) {
+        Some((a, k, c, e, _, d)) => conclude(&[t], &[], Prop::Le(c * k, a + e, d)),
+        None => Err(Error::Shape("ceil_down needs a ceiling")),
     }
 }
 
@@ -900,7 +925,6 @@ fn subst_in_prop(p: &Prop, from: &Expr, to: &Expr) -> Result<Prop, Error> {
     Ok(match p {
         Prop::Eq(a, b) => Prop::Eq(rw(a), rw(b)),
         Prop::Le(a, b, k) => Prop::Le(rw(a), rw(b), rw(k)),
-        Prop::Ceil(a, k, c, e, u, d) => Prop::Ceil(rw(a), rw(k), rw(c), rw(e), rw(u), rw(d)),
         Prop::ZEq(a, b, c, d) => Prop::ZEq(rw(a), rw(b), rw(c), rw(d)),
         Prop::AllOf(d, xs, body) => Prop::AllOf(
             d.clone(),
@@ -1129,11 +1153,6 @@ pub fn prop_convert(env: &crate::data::Env, a: &Prop, b: &Prop) -> Result<bool, 
     match (a, b) {
         (Prop::Eq(a1, a2), Prop::Eq(b1, b2)) => terms(env, &[a1, a2], &[b1, b2]),
         (Prop::Le(a1, a2, a3), Prop::Le(b1, b2, b3)) => terms(env, &[a1, a2, a3], &[b1, b2, b3]),
-        (Prop::Ceil(a1, a2, a3, a4, a5, a6), Prop::Ceil(b1, b2, b3, b4, b5, b6)) => terms(
-            env,
-            &[a1, a2, a3, a4, a5, a6],
-            &[b1, b2, b3, b4, b5, b6],
-        ),
         (Prop::ZEq(a1, a2, a3, a4), Prop::ZEq(b1, b2, b3, b4)) => {
             terms(env, &[a1, a2, a3, a4], &[b1, b2, b3, b4])
         }
@@ -1253,7 +1272,6 @@ pub fn mentions(p: &Prop, name: &str) -> bool {
         Prop::Le(a, c, k) => {
             mentions_expr(a, name) || mentions_expr(c, name) || mentions_expr(k, name)
         }
-        Prop::Ceil(a, k, c, e, u, d) => [a, k, c, e, u, d].iter().any(|v| mentions_expr(v, name)),
         Prop::ZEq(a, b, c, d) => [a, b, c, d].iter().any(|e| mentions_expr(e, name)),
         Prop::Imp(p, q) => mentions(p, name) || mentions(q, name),
         Prop::Or(p, q) => mentions(p, name) || mentions(q, name),
@@ -1349,14 +1367,6 @@ pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
             subst_expr(a, name, with),
             subst_expr(c, name, with),
             subst_expr(k, name, with),
-        )),
-        Prop::Ceil(a, k, c, e, u, d) => Ok(Prop::Ceil(
-            subst_expr(a, name, with),
-            subst_expr(k, name, with),
-            subst_expr(c, name, with),
-            subst_expr(e, name, with),
-            subst_expr(u, name, with),
-            subst_expr(d, name, with),
         )),
         Prop::ZEq(a, b, c, d) => Ok(Prop::ZEq(
             subst_expr(a, name, with),
@@ -1707,9 +1717,6 @@ mod trusted_lists {
         "pow_congr",
         "le_intro",
         "le_elim",
-        "ceil_intro",
-        "ceil_up",
-        "ceil_down",
         "z_intro",
         "z_elim",
     ];
@@ -1755,6 +1762,20 @@ mod trusted_lists {
     /// cannot make a theorem.
     const NOT_RULES: &[(&str, &str)] = &[
         ("mentions", "reads a term and answers a question; it builds no theorem"),
+        (
+            "ceil_intro",
+            "builds the ceiling conjunction from `and_intro`'s two halves, after checking `e + 1 = k`",
+        ),
+        (
+            "ceil_prop",
+            "builds the ceiling conjunction as a `Prop`; it is a statement, not a theorem",
+        ),
+        (
+            "ceil_parts",
+            "reads the six parts of a ceiling out of the conjunction; it builds no theorem",
+        ),
+        ("ceil_up", "reads the first half of the ceiling conjunction"),
+        ("ceil_down", "reads the second half of the ceiling conjunction"),
         (
             "prop_convert",
             "compares two propositions by normal form and answers a question; it builds no theorem",
@@ -1923,12 +1944,12 @@ mod trusted_lists {
 
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
-        assert_eq!(ARITHMETIC.len(), 21, "the arithmetic axioms are 21");
+        assert_eq!(ARITHMETIC.len(), 18, "the arithmetic axioms are 18");
         assert_eq!(LOGIC.len(), 23, "the logic rules are 23");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            45,
+            42,
             "21 + 23 + 1 = 45"
         );
     }
@@ -2008,11 +2029,12 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 61, "public functions in kernel.rs");
-        assert_eq!(rules, 45, "of them are the rules");
+        assert_eq!(fns.len(), 63, "public functions in kernel.rs");
+        assert_eq!(rules, 42, "of them are the rules");
         assert_eq!(
-            helpers, 3,
-            "free functions that build nothing: mentions, subst and prop_convert"
+            helpers, 8,
+            "free functions that build nothing: mentions, subst, prop_convert, the three \
+             ceiling helpers, and the two that build and read the ceiling conjunction"
         );
         assert_eq!(
             crate_only, 2,
@@ -2032,9 +2054,9 @@ mod trusted_lists {
     }
 
     #[test]
-    fn the_trusted_list_names_thirty_two_of_the_forty_seven() {
+    fn the_trusted_list_names_twenty_nine_of_the_forty_two() {
         let entries = crate::peano::TRUSTED;
-        assert_eq!(entries.len(), 32, "TRUSTED names 32 rules");
+        assert_eq!(entries.len(), 29, "TRUSTED names 29 rules");
         let mut arithmetic = 0usize;
         let mut logic = 0usize;
         for entry in entries {
@@ -2052,11 +2074,11 @@ mod trusted_lists {
             } else if LOGIC.contains(&function) {
                 logic += 1;
             } else {
-                panic!("`{name}` is in TRUSTED and is not one of the 47 rules");
+                panic!("`{name}` is in TRUSTED and is not one of the 42 rules");
             }
         }
-        assert_eq!(arithmetic, 21, "TRUSTED names the 21 arithmetic axioms");
-        assert_eq!(logic, 11, "TRUSTED names 11 of the 25 logic rules");
+        assert_eq!(arithmetic, 18, "TRUSTED names the 18 arithmetic axioms");
+        assert_eq!(logic, 11, "TRUSTED names 11 of the 23 logic rules");
     }
 }
 

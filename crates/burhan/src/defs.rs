@@ -309,14 +309,6 @@ impl Defs {
             ),
             Prop::Eq(a, c) => Prop::Eq(self.expand(a)?, self.expand(c)?),
             Prop::Le(a, c, k) => Prop::Le(self.expand(a)?, self.expand(c)?, self.expand(k)?),
-            Prop::Ceil(a, k, c, e, u, d) => Prop::Ceil(
-                self.expand(a)?,
-                self.expand(k)?,
-                self.expand(c)?,
-                self.expand(e)?,
-                self.expand(u)?,
-                self.expand(d)?,
-            ),
             Prop::ZEq(a, b, c, d) => Prop::ZEq(
                 self.expand(a)?,
                 self.expand(b)?,
@@ -384,11 +376,6 @@ fn called_in_prop(p: &Prop) -> Vec<String> {
                 go(c, out);
             }
             Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllOf(_, _, body) => go(body, out),
-            Prop::Ceil(a, k, c, e, u, d) => {
-                for e in [a, k, c, e, u, d] {
-                    out.extend(called(e));
-                }
-            }
             Prop::False => {}
         }
     }

@@ -1093,23 +1093,23 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     ))?;
     let (w16, a16) = (Expr::var("w"), Expr::var("A"));
     let (u16, d16) = (Expr::var("u"), Expr::var("d"));
-    let h16 = assume(Prop::Ceil(
-        w16.clone(),
-        Expr::lit(16),
-        a16.clone(),
-        Expr::lit(15),
-        u16,
-        d16,
+    let h16 = assume(crate::kernel::ceil_prop(
+        &w16,
+        &Expr::lit(16),
+        &a16,
+        &Expr::lit(15),
+        &u16,
+        &d16,
     ))?;
     let (ca, cc) = (Expr::var("a"), Expr::var("c"));
     let (u2, d2) = (Expr::var("u2"), Expr::var("d2"));
-    let h2 = assume(Prop::Ceil(
-        ca.clone(),
-        Expr::lit(2),
-        cc.clone(),
-        Expr::lit(1),
-        u2,
-        d2,
+    let h2 = assume(crate::kernel::ceil_prop(
+        &ca,
+        &Expr::lit(2),
+        &cc,
+        &Expr::lit(1),
+        &u2,
+        &d2,
     ))?;
     Ok(vec![
         ("divmod_identity", divmod_identity()?),
