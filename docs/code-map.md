@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 44 `mod`, 930 `use`, 1007 path expressions written in the code. Glob imports in this tree: **130**, in **89** of the 613 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 44 `mod`, 928 `use`, 1008 path expressions written in the code. Glob imports in this tree: **130**, in **89** of the 612 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -1031,13 +1031,12 @@ graph LR
 
 ### `xtask`
 
-53 modules.
+52 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
   crate__build(["build"])
-  crate__build_stamp_tests(["build_stamp_tests"])
   crate__casts(["casts"])
   crate__casts__tests(["casts::tests"])
   crate__catalogue(["catalogue"])
@@ -1096,8 +1095,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1638 |
-| INFERRED | 343 |
+| EXTRACTED | 1636 |
+| INFERRED | 344 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1126,6 +1125,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::counterexample` | `sigha-base::crate::pixels` | INFERRED |
 | `burhan::crate::data` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::defs` | `sigha-base::crate` | INFERRED |
+| `burhan::crate::divmod` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::eisenstein` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::eisenstein_nt` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::elaborate` | `sigha-base::crate` | INFERRED |
@@ -1305,7 +1305,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-formats::crate::xlsx` | `sigha-model::crate` | INFERRED |
 | `sigha-formats::crate::zip` | `sigha-base::crate::buf` | INFERRED |
 | `sigha-formats::crate::zip` | `sigha-base::crate::size` | INFERRED |
-| `sigha-formats::crate::zip` | `sigha-compress::crate::deflate` | INFERRED |
 
 ## Modules with a glob import
 

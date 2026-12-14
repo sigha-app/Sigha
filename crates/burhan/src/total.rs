@@ -9,7 +9,7 @@ fn zero() -> Expr {
 }
 
 /// `k = 0 or exists j. k = S(j)`, the statement.
-fn zero_or_succ(k: &Expr) -> Prop {
+fn zero_or_succ_prop(k: &Expr) -> Prop {
     Prop::Or(
         Box::new(Prop::Eq(k.clone(), zero())),
         Box::new(Prop::Exists(
@@ -28,7 +28,7 @@ fn zero_or_succ(k: &Expr) -> Prop {
 /// of a term into a disjunction the existing rules can split.
 pub fn zero_or_succ_all() -> Result<Thm, Error> {
     let k = Expr::var("k");
-    let p = zero_or_succ(&k);
+    let p = zero_or_succ_prop(&k);
 
     let base = {
         let left = refl(&zero())?; // 0 = 0
@@ -38,7 +38,7 @@ pub fn zero_or_succ_all() -> Result<Thm, Error> {
     let step = {
         let hyp = assume(p.clone())?;
         let sk = Expr::Succ(Box::new(k.clone()));
-        let at_succ = zero_or_succ(&sk);
+        let at_succ = zero_or_succ_prop(&sk);
 
         // The step's conclusion does not need the hypothesis, but the rule wants
         // it carried, so the split on it is what carries it: either case proves

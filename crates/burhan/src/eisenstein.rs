@@ -4247,100 +4247,12 @@ pub fn selection() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
-/// `m*m = 0  |-  m = 0`: a square vanishes only at zero.
-///
-/// The Euclidean lane proves this as `square_zero` on `wip/burhan-norm-positive`;
-/// this local copy goes away when that branch lands.
-fn square_zero_local(m: &Expr, t: &Thm) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
-    let p = Prop::Eq(m.clone(), zero);
-    let either = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, m)?, m)?, t)?;
-    let h = assume(p.clone())?;
-    let same = imp_intro(&p, &h)?;
-    or_elim(&either, &same, &same)
-}
-
 /// The two sides of a disjunction, for a caller that has to name them.
 fn or_parts(t: &Thm) -> Result<(Prop, Prop), Error> {
     match t.concl() {
         Prop::Or(l, r) => Ok((l.as_ref().clone(), r.as_ref().clone())),
         _ => Err(Error::Shape("or_parts needs a disjunction")),
     }
-}
-
-/// `m*m + k*k = m*k  |-  m = 0 and k = 0`: the form is positive definite.
-///
-/// If `m <= k` then `m*k <= k*k`, so `m*m + k*k <= k*k` and `k*k` cancels to
-/// leave `m*m <= 0`; a square is zero only at zero, and then the equation reads
-/// `0 + k*k = 0`. The other case is the same argument with the letters swapped.
-pub fn form_zero(m: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
-    let (mm, kk, mk) = (m.clone() * m.clone(), k.clone() * k.clone(), m.clone() * k.clone());
-    let zero = Expr::lit(0);
-    let tot = le_total_at(m, k)?;
-    let (dm, dk) = or_parts(&tot)?;
-
-    // one case: `small <= big`, and the equation holds at this pair
-    let case = |disj: &Prop, fresh: &str, small: &Expr, big: &Expr, ss: &Expr, bbs: &Expr, h_here: &Thm, bridge: &Thm, flip: bool| -> Result<Thm, Error> {
-        let hd = assume(disj.clone())?;
-        let (name, body) = match disj {
-            Prop::Exists(name, body) => (name.clone(), (**body).clone()),
-            _ => return Err(Error::Shape("form_zero: the case is not an existential")),
-        };
-        let w = Expr::var(fresh);
-        let eq = subst(&body, &name, &w)?;
-        let hw = assume(eq.clone())?;
-        let (lx, ry) = match &body {
-            Prop::Eq(Expr::Add(l, _), r) => (l.as_ref().clone(), r.clone()),
-            _ => return Err(Error::Shape("form_zero: the case is not x + k = y")),
-        };
-        let le = le_intro(&lx, &ry, &w, &hw)?;
-        // small*big <= big*big
-        let sb_le_bb = order::le_congr_left(&peano::mul_comm_at(small, big)?, &order::mul_le_left(&le, big)?)?;
-        // m*m + k*k <= big*big
-        let to_sb = order::le_congr_right(&order::le_of_eq(h_here)?, bridge)?;
-        let through = order::le_trans(&to_sb, &sb_le_bb)?;
-        let padded = order::le_congr_right(&through, &sym(&zero_add_ax(bbs)?)?)?;
-        let j = match padded.concl() {
-            Prop::Le(_, _, j) => j.clone(),
-            _ => return Err(Error::Shape("form_zero: no witness")),
-        };
-        let small_sq_zero = order::le_antisym_of(
-            &imp_elim(&order::le_cancel_right(ss, &zero, bbs, &j)?, &padded)?,
-            &order::zero_le(ss)?,
-        )?;
-        let small_zero = square_zero_local(small, &small_sq_zero)?;
-        // the equation at `small = 0` reads `0*small + big*big = 0`
-        // the rewrite of `m*k` at `small = 0` leaves either `0*big` or `big*0`
-        let mk_zero = if flip {
-            vec![peano::mul_zero_at(big)?]
-        } else {
-            vec![peano::mul_comm_at(&zero, big)?, peano::mul_zero_at(big)?]
-        };
-        let mut steps = vec![
-            sym(&rewrite_in(&(ss.clone() + bbs.clone()), &small_zero)?)?,
-            h_here.clone(),
-            rewrite_in(&mk, &small_zero)?,
-        ];
-        steps.extend(mk_zero);
-        let at_zero = chain_of(&steps)?;
-        let flat = chain_of(&[
-            rewrite_in(&(zero.clone() * small.clone() + bbs.clone()), &peano::mul_comm_at(&zero, small)?)?,
-            rewrite_in(&(small.clone() * zero.clone() + bbs.clone()), &peano::mul_zero_at(small)?)?,
-            zero_add_ax(bbs)?,
-        ])?;
-        let big_zero = square_zero_local(big, &chain_of(&[sym(&flat)?, at_zero])?)?;
-        let goal = if flip {
-            and_intro(&big_zero, &small_zero)?
-        } else {
-            and_intro(&small_zero, &big_zero)?
-        };
-        exists_elim(&hd, fresh, &goal)
-    };
-
-    let left = case(&dm, "jm", m, k, &mm, &kk, &h.clone(), &refl(&mk)?, false)?;
-    let swapped = chain_of(&[sym(&peano::add_comm_at(&mm, &kk)?)?, h.clone()])?;
-    let right = case(&dk, "jk", k, m, &kk, &mm, &swapped, &peano::mul_comm_at(m, k)?, true)?;
-    or_elim(&tot, &imp_intro(&dm, &left)?, &imp_intro(&dk, &right)?)
 }
 
 /// `e = e'` with every occurrence of the equation's left side replaced.
@@ -4399,17 +4311,6 @@ fn rewrite_chain(e: &Expr, eqs: &[Thm]) -> Result<Thm, Error> {
     Ok(acc)
 }
 
-/// `m*m + k*k + m*k = 0  |-  m = 0 and k = 0`: the other sign of the cross term.
-///
-/// A sum of three naturals is zero only when each is, so the two squares vanish
-/// and `squares_zero` finishes. This is the form the mixed-sign case of the point
-/// produces: `d1*d1 + d1*d2 + d2*d2`.
-pub fn form_zero_plus(m: &Expr, k: &Expr, t: &Thm) -> Result<Thm, Error> {
-    let (mm, kk, mk) = (m.clone() * m.clone(), k.clone() * k.clone(), m.clone() * k.clone());
-    let squares = imp_elim(&peano::zero_sum_at(&(mm.clone() + kk.clone()), &mk)?, t)?;
-    squares_zero(m, k, &squares)
-}
-
 /// The positive and negative halves of `norm_z` at a point whose two coordinates
 /// are unsigned, i.e. at `(a1, 0, a2, 0)`.
 fn octant_halves(a1: &Expr, a2: &Expr) -> (Expr, Expr) {
@@ -4450,7 +4351,7 @@ fn spread_doubles(e: &Expr) -> Result<(Expr, Thm), Error> {
             let (a2, pa) = spread_doubles(a)?;
             Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
         }
-        _ => Ok((e.clone(), refl(e)?)),
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
 }
 
@@ -4841,69 +4742,6 @@ pub fn norm_z_to_norm_nat(
     or_elim(ha, &a, &b)
 }
 
-/// `norm_z(a1,0,a2,0,M)` and `M = 0`  |-  `a1 = 0 and a2 = 0`: the norm is zero
-/// only at the origin, in the octant where the two coordinates carry no sign.
-///
-/// At this point the norm equation reads `M + a1*a2 = a1*a1 + a2*a2`, so `M = 0`
-/// leaves `a1*a1 + a2*a2 = a1*a2`, which is `form_zero`.
-pub fn norm_z_zero_octant(a1: &Expr, a2: &Expr, hn: &Thm, hm: &Thm) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
-    let (positive, negative) = octant_halves(a1, a2);
-    let mm = match hn.concl() {
-        Prop::Eq(l, _) => l.clone(),
-        _ => return Err(Error::Shape("norm_z_zero_octant needs the norm equation")),
-    };
-    // `0 + negative = positive`
-    let at_zero = chain_of(&[sym(&rewrite_in(&mm, hm)?)?, hn.clone()])?;
-    // the two halves with the zero factors taken out
-    let two = Expr::lit(2);
-    let aa = a1.clone() * a2.clone();
-    let ss = a1.clone() * a1.clone() + (a2.clone() * a2.clone());
-    let neg = rewrite_chain(&negative, &[
-        peano::mul_zero_at(a1)?,
-        peano::mul_zero_at(&two)?,
-        peano::mul_zero_at(&zero)?,
-        peano::mul_zero_at(a2)?,
-        peano::mul_zero_at(&two)?,
-        peano::add_zero_at(&aa)?,
-        peano::add_zero_at(&(zero.clone() + aa.clone()))?,
-        zero_add_ax(&aa)?,
-    ])?;
-    let pos = rewrite_chain(&positive, &[
-        peano::mul_zero_at(&zero)?,
-        peano::mul_zero_at(a1)?,
-        peano::mul_comm_at(&zero, a2)?,
-        peano::mul_zero_at(a2)?,
-        peano::add_zero_at(&(a1.clone() * a1.clone()))?,
-        peano::add_zero_at(&(a2.clone() * a2.clone()))?,
-        peano::add_zero_at(&zero)?,
-        peano::add_zero_at(&ss)?,
-    ])?;
-    let both = chain_of(&[
-        sym(&neg)?,
-        sym(&zero_add_ax(&negative)?)?,
-        at_zero,
-        pos,
-    ])?;
-    form_zero(a1, a2, &sym(&both)?)
-}
-
-/// `m*m + k*k = 0  |-  m = 0 and k = 0`.
-///
-/// Both addends are zero by `zero_sum_at`, one of them after the sum is
-/// commuted, and a square is zero only at zero. This is the last step of the
-/// positivity of the form: `m*m + k*k = m*k` is carried to `m*m + k*k = 0` by
-/// cancelling `m*k` against one of the squares.
-pub fn squares_zero(m: &Expr, k: &Expr, t: &Thm) -> Result<Thm, Error> {
-    let (mm, kk) = (m.clone() * m.clone(), k.clone() * k.clone());
-    let mm_zero = imp_elim(&peano::zero_sum_at(&mm, &kk)?, t)?;
-    let kk_zero = {
-        let flipped = chain_of(&[sym(&peano::add_comm_at(&mm, &kk)?)?, t.clone()])?;
-        imp_elim(&peano::zero_sum_at(&kk, &mm)?, &flipped)?
-    };
-    and_intro(&square_zero_local(m, &mm_zero)?, &square_zero_local(k, &kk_zero)?)
-}
-
 /// `2a <= b` from `a+b <= N` and `a+N <= 2b`.
 ///
 /// `a+(a+b) <= a+N <= 2b`, and `a+(a+b)` is `2a+b`, so `b` cancels.
@@ -5210,6 +5048,8 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("norm_mul_z", norm_mul_z(
             &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
         )?),
+        ("selection", selection()?),
+        ("zero_or_succ", zero_or_succ()?),
     ])
 }
 
@@ -5631,81 +5471,6 @@ mod tests {
         let t = align(&a, &b).expect("the same terms in another order");
         println!("align_five {}", crate::peano::show(t.concl()));
         println!("align_five kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn a_plus_form_that_vanishes_has_zero_coordinates() {
-        let (m, k) = (Expr::var("m"), Expr::var("k"));
-        let zero = Expr::lit(0);
-        let hyp = Prop::Eq(
-            m.clone() * m.clone() + (k.clone() * k.clone()) + (m.clone() * k.clone()),
-            zero.clone(),
-        );
-        let h = assume(hyp.clone()).expect("the hypothesis");
-        let t = form_zero_plus(&m, &k, &h).expect("both coordinates are zero");
-        assert_eq!(*t.concl(), Prop::And(
-            Box::new(Prop::Eq(m.clone(), zero.clone())),
-            Box::new(Prop::Eq(k.clone(), zero.clone())),
-        ));
-        let t = imp_intro(&hyp, &t).expect("discharge the form");
-        let t = all_intro("k", &t).expect("k");
-        let t = all_intro("m", &t).expect("m");
-        println!("form_zero_plus {}", crate::peano::show(t.concl()));
-        println!("form_zero_plus kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn a_norm_that_vanishes_puts_the_point_at_the_origin() {
-        let (a1, a2) = (Expr::var("a1"), Expr::var("a2"));
-        let zero = Expr::lit(0);
-        let n = Expr::var("M");
-        let hyp = norm_z(&a1, &zero, &a2, &zero, &n);
-        let h = assume(hyp.clone()).expect("the norm");
-        let hm_hyp = Prop::Eq(n.clone(), zero.clone());
-        let hm = assume(hm_hyp.clone()).expect("the value");
-        let t = norm_z_zero_octant(&a1, &a2, &h, &hm).expect("the point is the origin");
-        let t = imp_intro(&hm_hyp, &t).expect("discharge the value");
-        let t = imp_intro(&hyp, &t).expect("discharge the norm");
-        let t = all_intro("a2", &t).expect("a2");
-        let t = all_intro("a1", &t).expect("a1");
-        println!("norm_z_zero_octant {}", crate::peano::show(t.concl()));
-        println!("norm_z_zero_octant kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn a_form_that_vanishes_has_zero_coordinates() {
-        let (m, k) = (Expr::var("m"), Expr::var("k"));
-        let zero = Expr::lit(0);
-        let hyp = Prop::Eq(m.clone() * m.clone() + k.clone() * k.clone(), m.clone() * k.clone());
-        let h = assume(hyp.clone()).expect("the hypothesis");
-        let t = form_zero(&m, &k, &h).expect("both coordinates are zero");
-        assert_eq!(*t.concl(), Prop::And(
-            Box::new(Prop::Eq(m.clone(), zero.clone())),
-            Box::new(Prop::Eq(k.clone(), zero.clone())),
-        ));
-        let t = imp_intro(&hyp, &t).expect("discharge the form");
-        let t = all_intro("k", &t).expect("k");
-        let t = all_intro("m", &t).expect("m");
-        println!("form_zero {}", crate::peano::show(t.concl()));
-        println!("form_zero kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn a_sum_of_two_squares_is_zero_only_at_zero() {
-        let (m, k) = (Expr::var("m"), Expr::var("k"));
-        let zero = Expr::lit(0);
-        let hyp = Prop::Eq(m.clone() * m.clone() + k.clone() * k.clone(), zero.clone());
-        let h = assume(hyp.clone()).expect("the hypothesis");
-        let t = squares_zero(&m, &k, &h).expect("both coordinates are zero");
-        assert_eq!(*t.concl(), Prop::And(
-            Box::new(Prop::Eq(m.clone(), zero.clone())),
-            Box::new(Prop::Eq(k.clone(), zero.clone())),
-        ));
-        let t = imp_intro(&hyp, &t).expect("discharge the sum");
-        let t = all_intro("k", &t).expect("k");
-        let t = all_intro("m", &t).expect("m");
-        println!("squares_zero {}", crate::peano::show(t.concl()));
-        println!("squares_zero kernel_steps={}", t.steps());
     }
 
     #[test]
