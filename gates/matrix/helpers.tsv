@@ -402,6 +402,7 @@ mul_succ_left	dual.rs	4df06d2821c96746
 mul_swap	prove.rs	e9ff879e92c0e377
 mul_zero	prove.rs	754ea19964f8bf1f
 mul_zero_at	peano.rs	fde12a812b4fe2e7
+one_mul_at	peano.rs	3d7de05be2f1031e
 names	defs.rs	c5c63fbfa4e7afe0
 names	metric.rs	00b9f5a967431a6a
 nat	pi.rs	fa6c87d6a568d23d
@@ -661,6 +662,7 @@ trace_complete	kernel.rs	caec47647143689a
 trans	kernel.rs	fc9b4f8f319020cd
 transport_key	pua_policy.rs	54aafdbf88b390e9
 transport_pua	pua_policy.rs	fcb53a1841f44fdc
+two_mul_at	peano.rs	d51c1c342ce8ca78
 twice_nine	eisenstein.rs	0b9621e1d189ef84
 twice_three	eisenstein.rs	ee29f13ccdf99e11
 two_as_sum	kraft.rs	abfe9696b7ce3ae1
