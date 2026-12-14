@@ -1462,6 +1462,14 @@ fn fingerprint(rows: &[&Row]) -> String {
     crate::scan::digest_of(&text)
 }
 
+/// The `# emittable:` number the pin carries.
+fn pinned_emittable(pin: &str) -> Option<usize> {
+    pin.lines()
+        .find_map(|l| l.strip_prefix("# emittable: "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|n| n.parse().ok())
+}
+
 /// The `# unregistered:` number the pin carries.
 fn pinned_prover_backed(pin: &str) -> Option<usize> {
     pin.lines()
@@ -1550,6 +1558,24 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
     // function that builds a theorem and no list names it is the gap this index
     // exists to make visible, and a pin that recorded only the registered side
     // would let the library "grow" while the pile grew with it.
+    // The emittable count is a floor: a theorem whose derivation cannot be
+    // emitted is one the checker cannot verify, so the number may only go up.
+    match pinned_emittable(&have) {
+        None => {
+            eprintln!(
+                "catalogue: {PIN} carries no `# emittable:` line, so the theorems a checker can verify are unpinned; run `cargo xtask catalogue --write`"
+            );
+            return 1;
+        }
+        Some(pinned) if built.emittable() < pinned => {
+            eprintln!(
+                "catalogue: the emittable count fell from {pinned} to {}; a theorem whose derivation cannot be emitted is one the checker cannot verify, and the number may only go up",
+                built.emittable()
+            );
+            return 1;
+        }
+        Some(_) => {}
+    }
     match pinned_unregistered(&have) {
         None => {
             eprintln!(
