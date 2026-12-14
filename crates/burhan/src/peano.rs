@@ -880,6 +880,11 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    let subtract = crate::subtract::derived()?;
+    out.push_str(&format!("derived about subtraction ({}):\n", subtract.len()));
+    for (name, t) in &subtract {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+    }
     let perms = crate::perm::derived()?;
     out.push_str(&format!(
         "derived about the permutations of a sum ({}):\n",

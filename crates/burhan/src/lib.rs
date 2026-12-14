@@ -44,6 +44,7 @@ pub mod prove;
 pub mod quant;
 pub mod pua_policy;
 mod recorder;
+pub mod subtract;
 pub mod tiff;
 pub mod total;
 pub mod trig;
