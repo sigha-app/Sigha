@@ -1287,6 +1287,102 @@ pub fn unit_omega() -> Result<Thm, Error> {
     )
 }
 
+/// `w*w = -1 - w`: the square of `w`, with both axes negative.
+fn omega_squared() -> Coords {
+    Coords::new(&Expr::lit(0), &Expr::lit(1), &Expr::lit(0), &Expr::lit(1))
+}
+
+/// `-w*w = 1 + w`: minus the square of `w`, with both axes positive.
+fn minus_omega_squared() -> Coords {
+    Coords::new(&Expr::lit(1), &Expr::lit(0), &Expr::lit(1), &Expr::lit(0))
+}
+
+/// `w*w` is a unit: its inverse is `w`, because `w*w*w = 1`.
+pub fn unit_omega_squared() -> Result<Thm, Error> {
+    let u = omega_squared();
+    let inverse = omega();
+    let proof = element_by_value(&mul_coordinates(&u, &inverse), &one())?;
+    let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
+    intro4(
+        V,
+        &body,
+        [Expr::lit(0), Expr::lit(0), Expr::lit(1), Expr::lit(0)],
+        &proof,
+    )
+}
+
+/// `-w*w` is a unit: its inverse is `-w`, because `(-w*w)*(-w) = w*w*w = 1`.
+pub fn unit_minus_omega_squared() -> Result<Thm, Error> {
+    let u = minus_omega_squared();
+    let inverse = minus_omega();
+    let proof = element_by_value(&mul_coordinates(&u, &inverse), &one())?;
+    let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
+    intro4(
+        V,
+        &body,
+        [Expr::lit(0), Expr::lit(0), Expr::lit(0), Expr::lit(1)],
+        &proof,
+    )
+}
+
+/// `x*y = y*x`: the product of two elements does not care which came first.
+///
+/// Nothing is multiplied or expanded. `mul_coordinates` writes each axis as the
+/// same list of monomials whichever order the factors arrive in - the real axis
+/// as four products, the imaginary axis as six - so the two spellings differ only
+/// in the order of the factors inside each product and the order of the products
+/// inside the sum. `same_terms` puts the factors in one order and aligns the
+/// summands, and the axis follows from `axis_from_sides`.
+pub fn mul_is_commutative(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+    let p = mul_coordinates(x, y);
+    let q = mul_coordinates(y, x);
+    let real = axis_from_sides(
+        &p.r1,
+        &p.r2,
+        &q.r1,
+        &q.r2,
+        &same_terms(&p.r1, &q.r1)?,
+        &same_terms(&p.r2, &q.r2)?,
+    )?;
+    let imag = axis_from_sides(
+        &p.i1,
+        &p.i2,
+        &q.i1,
+        &q.i2,
+        &same_terms(&p.i1, &q.i1)?,
+        &same_terms(&p.i2, &q.i2)?,
+    )?;
+    and_intro(&real, &imag)
+}
+
+/// The six units are pairwise different: `1`, `-1`, `w`, `-w`, `w*w`, `-w*w`.
+///
+/// The four of `four_units_are_distinct` and the two squares. Fifteen pairs, each
+/// refuted the same way: assume the two equal, read one axis, and the numeral
+/// equation it becomes is false.
+pub fn six_units_are_distinct() -> Result<Thm, Error> {
+    let units = [
+        one(),
+        minus_one(),
+        omega(),
+        minus_omega(),
+        omega_squared(),
+        minus_omega_squared(),
+    ];
+    let n = units.len();
+    let mut parts: Vec<Thm> = Vec::new();
+    for i in 0..n {
+        for j in (i + 1)..n {
+            parts.push(units_differ(&units[i], &units[j])?);
+        }
+    }
+    let mut acc = parts.pop().expect("fifteen pairs");
+    while let Some(t) = parts.pop() {
+        acc = and_intro(&t, &acc)?;
+    }
+    Ok(acc)
+}
+
 /// `-w` is a unit: its inverse is `1 + w`, which is `(1, 0, 1, 0)`.
 pub fn unit_minus_omega() -> Result<Thm, Error> {
     let u = minus_omega();
@@ -1333,6 +1429,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("unit_omega", unit_omega()?),
         ("unit_minus_omega", unit_minus_omega()?),
         ("four_units_are_distinct", four_units_are_distinct()?),
+        ("unit_omega_squared", unit_omega_squared()?),
+        ("unit_minus_omega_squared", unit_minus_omega_squared()?),
+        ("six_units_are_distinct", six_units_are_distinct()?),
+        ("mul_is_commutative", all4(xs, &all4(ys, &mul_is_commutative(&x, &y)?)?)?),
     ])
 }
 

@@ -1111,6 +1111,182 @@ pub fn align(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     }
 }
 
+/// `j*j + 3*(A*A) = 4*(kk*kk + A*(j+kk))` at `A = (j + kk) + kk`: the square of
+/// `2*w2 - w1` and three times the square of `w1` make four norms.
+///
+/// This is `(2w2 - w1)² + 3w1² = 4(w1² - w1w2 + w2²)` at the distances the
+/// naturals allow: `j` is `2*w2 - w1` and `kk` the distance between the two
+/// coordinates, so `w2 = j + kk` and `w1 = w2 + kk`, and the right side is
+/// `four_norm`'s `4*(kk*kk + w1*w2)` with `w2` opened. Nothing is subtracted.
+///
+/// Both sides are the polynomial `4*(j*j) + 12*(j*kk) + 12*(kk*kk)`, so
+/// `t2::polynomial` is what closes it: one call a side, and the two normal forms
+/// are the same term.
+pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
+    let (three, four) = (Expr::lit(3), Expr::lit(4));
+    let b = j.clone() + kk.clone();
+    let a = b.clone() + kk.clone();
+    let lhs = j.clone() * j.clone() + three * (a.clone() * a.clone());
+    let rhs = four * (kk.clone() * kk.clone() + a * b);
+    let (l, pl) = crate::t2::polynomial(&lhs)?;
+    let (r, pr) = crate::t2::polynomial(&rhs)?;
+    if l != r {
+        return Err(Error::Shape(
+            "square_shift_is_four_norms: the two sides are not one polynomial",
+        ));
+    }
+    crate::kernel::trans(&pl, &sym(&pr)?)
+}
+
+/// The positive side of the product's norm, opened into monomials, with its proof.
+///
+/// `norm_z` states `n + negative = positive`, so the two sides of a
+/// multiplicativity claim are sums of products and nothing compares them while
+/// they are still written as products. `distributed` opens every bracket: the
+/// squares with the left factor split first, the mixed products with whichever
+/// factor is a sum.
+pub fn norm_positive_opened(
+    s1: &Expr,
+    t1: &Expr,
+    s2: &Expr,
+    t2: &Expr,
+) -> Result<(Expr, Thm), Error> {
+    distributed(&norm_positive_at(s1, t1, s2, t2))
+}
+
+/// The negative side of the product's norm, opened into monomials, with its proof.
+pub fn norm_negative_opened(
+    s1: &Expr,
+    t1: &Expr,
+    s2: &Expr,
+    t2: &Expr,
+) -> Result<(Expr, Thm), Error> {
+    distributed(&norm_negative_at(s1, t1, s2, t2))
+}
+
+/// `pos(s)` as `norm_z` writes it, before anything is opened.
+fn norm_positive_at(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Expr {
+    let (a1, b1, a2, b2) = (s1, t1, s2, t2);
+    (a1.clone() * a1.clone())
+        + (b1.clone() * b1.clone())
+        + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
+        + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()))
+}
+
+/// `neg(s)` as `norm_z` writes it, before anything is opened.
+fn norm_negative_at(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Expr {
+    let (a1, b1, a2, b2) = (s1, t1, s2, t2);
+    (Expr::lit(2) * (a1.clone() * b1.clone()))
+        + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
+        + (Expr::lit(2) * (a2.clone() * b2.clone()))
+}
+
+/// `pos(s)` regrouped as the two positive blocks of the product: `s1² + s2²` and
+/// `t1² + t2²`, next to the cross block `s1t2 + t1s2`.
+///
+/// `norm_z` writes the positive side as `s1² + t1² + (s2² + t2²) + (s1t2 + t1s2)`,
+/// which pairs the two coordinates of different elements. The split that
+/// multiplicativity needs pairs each element with itself, so that `s1² + s2²`
+/// minus `s1s2 + t1t2` can be read as `N(δ)` and `t1² + t2²` minus the rest as
+/// `N(ε)`. Nothing is multiplied or expanded: this is four summands moving inside
+/// a sum, and the outer cross block never moves.
+pub fn norm_positive_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result<Thm, Error> {
+    let (a, b) = (s1.clone() * s1.clone(), t1.clone() * t1.clone());
+    let (c, d) = (s2.clone() * s2.clone(), t2.clone() * t2.clone());
+    let cross = s1.clone() * t2.clone() + t1.clone() * s2.clone();
+    let four = peano::chain(&[
+        peano::add_assoc_at(&a, &b, &(c.clone() + d.clone()))?, // = a + (b + (c+d))
+        add_congr(&refl(&a)?, &sym(&peano::add_assoc_at(&b, &c, &d)?)?)?, // = a + ((b+c) + d)
+        add_congr(
+            &refl(&a)?,
+            &add_congr(&peano::add_comm_at(&b, &c)?, &refl(&d)?)?,
+        )?,                                                          // = a + ((c+b) + d)
+        add_congr(&refl(&a)?, &peano::add_assoc_at(&c, &b, &d)?)?,    // = a + (c + (b+d))
+        sym(&peano::add_assoc_at(&a, &c, &(b.clone() + d.clone()))?)?, // = (a+c) + (b+d)
+    ])?;
+    add_congr(&four, &refl(&cross)?)
+}
+
+/// `neg(s)` regrouped as `s1s2 + t1t2` next to `2*s1t1 + 2*s2t2`: the two blocks
+/// the product's negative side is the sum of.
+///
+/// Three summands rotating inside a sum. `norm_z` writes `2*s1t1 + (s1s2 + t1t2) +
+/// 2*s2t2`, and the second element's own block has to come out in front of the
+/// doubled cross term for the split to line up with `N(ε)`.
+pub fn norm_negative_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result<Thm, Error> {
+    let x = Expr::lit(2) * (s1.clone() * t1.clone());
+    let y = s1.clone() * s2.clone() + t1.clone() * t2.clone();
+    let z = Expr::lit(2) * (s2.clone() * t2.clone());
+    peano::chain(&[
+        peano::add_assoc_at(&x, &y, &z)?,        // (x+y)+z = x + (y+z)
+        add_congr(&refl(&x)?, &peano::add_comm_at(&y, &z)?)?, // = x + (z+y)
+        sym(&peano::add_assoc_at(&x, &z, &y)?)?, // = (x+z) + y
+        peano::add_comm_at(&(x.clone() + z.clone()), &y)?, // = y + (x+z)
+    ])
+}
+
+/// `(a+b)*(a+b) = (a*a + b*a) + (a*b + b*b)`: the square of a two-term sum, all
+/// four products.
+///
+/// One `distrib_at` splits the right factor and two `mul_distrib_right` split the
+/// left one. The squares and cross products the norm opens into are all of this
+/// shape, so this is the step that every coordinate expansion repeats.
+pub fn square_of_two_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let sum = a.clone() + b.clone();
+    let (sa, sb) = (sum.clone() * a.clone(), sum.clone() * b.clone());
+    peano::chain(&[
+        peano::mul_distrib_right(&sum, a, b)?,          // (a+b)*(a+b) = a*(a+b) + b*(a+b)
+        add_congr(
+            &peano::distrib_at(a, a, b)?,               // a*(a+b) = a*a + a*b
+            &peano::distrib_at(b, a, b)?,               // b*(a+b) = b*a + b*b
+        )?,
+    ])
+    .map(|t| {
+        let _ = (&sa, &sb);
+        t
+    })
+}
+
+/// `(x+y+z)*(p+q+r)` written out: the product of two three-term sums, all nine
+/// products, grouped by the left factor.
+///
+/// This is the base of the multiplicative route to the norm. The left sum splits
+/// first, with two `mul_distrib_right`, and each of `x*v`, `y*v`, `z*v` then splits
+/// its right factor with two `distrib_at`. Nine products, eight additions, and no
+/// reassociation: the target shape is the one the splits hand over.
+///
+/// Grouping by the left factor is the cheaper of the two spellings. `distrib_at`
+/// is 201 steps and `mul_distrib_right` is 648, because the right law buys its
+/// direction with three `mul_comm` at 148 each. Grouping by the right factor needs
+/// three of the expensive one; grouping by the left needs two, and six of the cheap
+/// one.
+pub fn product_of_three_sums(
+    x: &Expr,
+    y: &Expr,
+    z: &Expr,
+    p: &Expr,
+    q: &Expr,
+    r: &Expr,
+) -> Result<Thm, Error> {
+    let xy = x.clone() + y.clone();
+    let pq = p.clone() + q.clone();
+    let pqr = pq.clone() + r.clone();
+    let one = |a: &Expr| -> Result<Thm, Error> {
+        peano::chain(&[
+            peano::distrib_at(a, &pq, r)?,                          // a*pqr = a*(p+q) + a*r
+            add_congr(&peano::distrib_at(a, p, q)?, &refl(&(a.clone() * r.clone()))?)?,
+        ])
+    };                                                              //       = (a*p + a*q) + a*r
+    let (ex, ey, ez) = (one(x)?, one(y)?, one(z)?);
+    let zu = z.clone() * pqr.clone();
+    let split = peano::chain(&[
+        peano::mul_distrib_right(&pqr, &xy, z)?,                    // xyz*pqr = (x+y)*pqr + z*pqr
+        add_congr(&peano::mul_distrib_right(&pqr, x, y)?, &refl(&zu)?)?,
+    ])?;
+    let all = add_congr(&add_congr(&ex, &ey)?, &ez)?;
+    crate::kernel::trans(&split, &all)
+}
+
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two
@@ -1907,7 +2083,6 @@ pub fn expand_mul(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     }
 }
 
-/// The real axis of the product, opened: `p.r1 * p.r2` as a sum of monomials.
 pub fn norm_mul_real() -> Result<Thm, Error> {
     let v = |n: &str| Expr::var(n);
     let (a1, b1, a2, b2) = (v("a1"), v("b1"), v("a2"), v("b2"));
@@ -2470,7 +2645,7 @@ fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// `add_assoc` per level, and `align` moves the summands into place one at a time.
 /// A term on one side that is not on the other is an error, not something to
 /// compute away.
-fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     let (a2, pa) = factors_ordered(a)?;
     let (b2, pb) = factors_ordered(b)?;
     let nested_a = right_nest(&a2)?;
