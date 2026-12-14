@@ -1187,10 +1187,10 @@ pub fn square_of_two_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     let sum = a.clone() + b.clone();
     let (sa, sb) = (sum.clone() * a.clone(), sum.clone() * b.clone());
     peano::chain(&[
-        peano::distrib_at(&sum, a, b)?,                 // (a+b)*(a+b) = (a+b)*a + (a+b)*b
+        peano::mul_distrib_right(&sum, a, b)?,          // (a+b)*(a+b) = a*(a+b) + b*(a+b)
         add_congr(
-            &peano::mul_distrib_right(a, a, b)?,        // (a+b)*a = a*a + b*a
-            &peano::mul_distrib_right(b, a, b)?,        // (a+b)*b = a*b + b*b
+            &peano::distrib_at(a, a, b)?,               // a*(a+b) = a*a + a*b
+            &peano::distrib_at(b, a, b)?,               // b*(a+b) = b*a + b*b
         )?,
     ])
     .map(|t| {

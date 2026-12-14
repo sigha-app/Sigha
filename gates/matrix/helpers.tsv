@@ -601,7 +601,7 @@ split_right	t2.rs	50e46d2b0721098a
 square_monotone	eisenstein.rs	a48a0b39f3c46e43
 square_monotone_at	eisenstein.rs	f02f0298cbc655f1
 square_of_pair	eisenstein.rs	7a36abc0741d84ef
-square_of_two_terms	eisenstein.rs	bdfb601759afebfc
+square_of_two_terms	eisenstein.rs	b37c95edabe19400
 square_shift_is_four_norms	eisenstein.rs	29e7743244fb975c
 square_succ_le	eisenstein.rs	fa5a331caeadde55
 statement	affine.rs	6d0374f9b9add785
