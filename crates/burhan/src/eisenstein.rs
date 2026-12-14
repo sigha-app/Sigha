@@ -2851,6 +2851,233 @@ pub fn three_b(v1: &Expr, v2: &Expr) -> Result<Thm, Error> {
 }
 
 
+/// A right-nested product of a factor list, as a term.
+fn nest_right_value(v: &[Expr]) -> Expr {
+    let mut it = v.iter().rev();
+    let mut acc = it.next().expect("a factor list is never empty").clone();
+    for f in it {
+        acc = f.clone() * acc;
+    }
+    acc
+}
+
+/// `right_nest(va) * right_nest(vb) = right_nest(va ++ vb)`, one `mul_assoc` per
+/// factor of `va`.
+fn assoc_to_right(va: &[Expr], vb: &[Expr]) -> Result<Thm, Error> {
+    let rb = nest_right_value(vb);
+    if va.len() == 1 {
+        return refl(&(va[0].clone() * rb));
+    }
+    let f = va[0].clone();
+    let rest = &va[1..];
+    let rrest = nest_right_value(rest);
+    let step = peano::mul_assoc_at(&f, &rrest, &rb)?; // (f*rest)*rb = f*(rest*rb)
+    let inner = assoc_to_right(rest, vb)?; //             rest*rb = right_nest(rest++vb)
+    let congr = mul_congr(&refl(&f)?, &inner)?; //        f*(rest*rb) = f*right_nest(rest++vb)
+    crate::kernel::trans(&step, &congr)
+}
+
+/// The factors of a product, in order, with `e = right_nest(factors)`.
+fn flat_mul(e: &Expr) -> Result<(Vec<Expr>, Thm), Error> {
+    match e {
+        Expr::Mul(a, b) => {
+            let (va, pa) = flat_mul(a)?;
+            let (vb, pb) = flat_mul(b)?;
+            let joined = mul_congr(&pa, &pb)?; // a*b = right_nest(va) * right_nest(vb)
+            let moved = assoc_to_right(&va, &vb)?; //      = right_nest(va ++ vb)
+            let mut all = va;
+            all.extend(vb);
+            Ok((all, crate::kernel::trans(&joined, &moved)?))
+        }
+        _ => Ok((vec![e.clone()], refl(e)?)),
+    }
+}
+
+/// `f*(g*t) = g*(f*t)`: the first two factors of a right-nested product swap.
+fn swap_head(f: &Expr, g: &Expr, t: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        sym(&peano::mul_assoc_at(f, g, t)?)?,              // f*(g*t) = (f*g)*t
+        mul_congr(&peano::mul_comm_at(f, g)?, &refl(t)?)?, //         = (g*f)*t
+        peano::mul_assoc_at(g, f, t)?,                     //         = g*(f*t)
+    ])
+}
+
+/// `right_nest(v) = right_nest(v with positions i and i+1 swapped)`.
+fn swap_at(v: &[Expr], i: usize) -> Result<Thm, Error> {
+    if i + 1 >= v.len() {
+        return refl(&nest_right_value(v));
+    }
+    if i == 0 {
+        if v.len() == 2 {
+            // A two-factor product is one commutation; `swap_head` wants a tail.
+            return peano::mul_comm_at(&v[0], &v[1]);
+        }
+        let t = nest_right_value(&v[2..]);
+        return swap_head(&v[0], &v[1], &t);
+    }
+    let inner = swap_at(&v[1..], i - 1)?;
+    mul_congr(&refl(&v[0])?, &inner)
+}
+
+/// The factor list sorted by printed shape, with the proof that the product is
+/// unchanged.
+fn sort_factors(v: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
+    let mut cur = v.to_vec();
+    let mut proof = refl(&nest_right_value(v))?;
+    let n = cur.len();
+    for _ in 0..n {
+        let mut moved = false;
+        for i in 0..n.saturating_sub(1) {
+            if shape_key(&cur[i]) > shape_key(&cur[i + 1]) {
+                let step = swap_at(&cur, i)?;
+                cur.swap(i, i + 1);
+                proof = crate::kernel::trans(&proof, &step)?;
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    Ok((cur, proof))
+}
+
+/// Every product written as a right-nested product of its factors in printed
+/// order, with the proof.
+///
+/// `ordered_products` sorts the two factors of each `*` node; it never moves a
+/// factor past a bracket, so `(a*c)*e` and `a*(c*e)` come out different. This
+/// flattens first, with `mul_assoc`, then sorts the flat list.
+pub fn flatten_factors(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(a, b) => {
+            let (a2, pa) = flatten_factors(a)?;
+            let (b2, pb) = flatten_factors(b)?;
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
+        }
+        Expr::Mul(_, _) => {
+            let (v, p1) = flat_mul(e)?;
+            let (sorted, p2) = sort_factors(&v)?;
+            Ok((nest_right_value(&sorted), crate::kernel::trans(&p1, &p2)?))
+        }
+        Expr::Succ(a) => {
+            let (a2, pa) = flatten_factors(a)?;
+            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+        }
+        _ => Ok((e.clone(), refl(e)?)),
+    }
+}
+
+/// `same_terms` for products whose factors are bracketed differently.
+pub fn same_terms_flat(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    let (a2, pa) = flatten_factors(a)?;
+    let (b2, pb) = flatten_factors(b)?;
+    let nested_a = right_nest(&a2)?;
+    let a3 = rhs(&nested_a)?;
+    let nested_b = right_nest(&b2)?;
+    let b3 = rhs(&nested_b)?;
+    let middle = align(&a3, &b3)?;
+    peano::chain(&[pa, nested_a, middle, sym(&nested_b)?, sym(&pb)?])
+}
+
+/// Every product of sums opened all the way down, with the proof.
+///
+/// `distributed` opens brackets where it meets them; this walks the whole term
+/// first and hands each product of two fully opened sides to `expand_mul`, so the
+/// result is a sum of monomials and not a sum of sums of products.
+pub fn expand_all(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(a, b) => {
+            let (a2, pa) = expand_all(a)?;
+            let (b2, pb) = expand_all(b)?;
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
+        }
+        Expr::Mul(a, b) => {
+            let (a2, pa) = expand_all(a)?;
+            let (b2, pb) = expand_all(b)?;
+            let joined = mul_congr(&pa, &pb)?;      // a*b = a2*b2
+            let opened = expand_mul(&a2, &b2)?;     // a2*b2 = the monomials
+            let value = rhs(&opened)?;
+            Ok((value, peano::chain(&[joined, opened])?))
+        }
+        _ => Ok((e.clone(), refl(e)?)),
+    }
+}
+
+/// How many summands a term carries once every bracket is open.
+pub fn leaf_count(e: &Expr) -> usize {
+    match e {
+        Expr::Add(l, r) => leaf_count(l) + leaf_count(r),
+        _ => 1,
+    }
+}
+
+/// `a*a + 3*(b*b) = 4*P + C`, the first half of the join: the tree's square
+/// against the tie's.
+///
+/// `a = af + as` and `b = v1 + v2`, so `square_of_sum` opens `a*a` and `three_b`
+/// opens `3*(b*b)`; `tie_sum` says `4*P` is `af² + as² + 3v1² + 3v2²`. The eight
+/// monomials are the same on both sides and only their order differs, so
+/// `same_terms_flat` carries one to the other.
+///
+/// `C` is written out - `as*af + af*as + 3*(v2*v1) + 3*(v1*v2)` - and not as
+/// `2*(af*as + 3*v1*v2)`, because the prover does not fold numerals: `2*x` is one
+/// leaf and `x + x` is two, and the left side carries the two.
+pub fn tie_open(u1: &Expr, u2: &Expr, v1: &Expr, v2: &Expr) -> Result<Thm, Error> {
+    let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+    let af = two.clone() * u1.clone() + v2.clone();
+    let as_ = two.clone() * u2.clone() + v1.clone();
+    let (a, b) = (af.clone() + as_.clone(), v1.clone() + v2.clone());
+    let (p1, p2, p3, p4) = (
+        u1.clone() * u1.clone(),
+        v1.clone() * v1.clone(),
+        u2.clone() * u2.clone(),
+        v2.clone() * v2.clone(),
+    );
+    let positive = ((p1.clone() + p2.clone()) + (p3.clone() + p4.clone()))
+        + (u1.clone() * v2.clone() + v1.clone() * u2.clone());
+    let c = ((as_.clone() * af.clone()) + (af.clone() * as_.clone()))
+        + (three.clone() * (v2.clone() * v1.clone()) + three.clone() * (v1.clone() * v2.clone()));
+    // `a*a` distributed once on each side and NOT expanded further: `af*af` stays
+    // a product of two sums, which is the leaf `tie_sum` carries. `square_of_sum`
+    // expands it, and the expanded form then has to be matched against an
+    // unexpanded one, which is where 67,298 went.
+    let sq = peano::chain(&[
+        peano::distrib_at(&a, &af, &as_)?,                    // a*a = a*af + a*as
+        add_congr(
+            &peano::mul_distrib_right(&af, &af, &as_)?,       // a*af = af*af + as*af
+            &peano::mul_distrib_right(&as_, &af, &as_)?,      // a*as = af*as + as*as
+        )?,
+    ])?;
+    let tb = three_b(&v1, &v2)?;
+    let both = add_congr(&sq, &tb)?;
+    let opened = match both.concl() {
+        Prop::Eq(_, r) => r.clone(),
+        _ => return Err(Error::Shape("tie_open: shape")),
+    };
+    let ts = all_elim(
+        &all_elim(
+            &all_elim(&all_elim(&tie_sum(u1, u2, v1, v2)?, u1)?, u2)?,
+            v1,
+        )?,
+        v2,
+    )?;
+    let four_p = four.clone() * positive.clone();
+    let target = four_p.clone() + c.clone();
+    // `tie_sum` read backwards gives `af² + 3v2² + as² + 3v1² = 4*P`.
+    let back = sym(&ts)?;
+    let target_opened = match back.concl() {
+        Prop::Eq(l, _) => l.clone(),
+        _ => return Err(Error::Shape("tie_open: tie_sum is not an equation")),
+    };
+    let target_full = target_opened + c.clone();
+    let joined = same_terms_flat(&opened, &target_full)?;
+    peano::chain(&[both, joined, add_congr(&back, &refl(&c)?)?]).map(|t| {
+        let _ = (&a, &b, &target);
+        t
+    })
+}
+
 /// `4*P = (af*af + 3*(v2*v2)) + (as*as + 3*(v1*v1))`: the positive part of the
 /// norm is the tie's two squares plus the correction that came with them.
 ///
@@ -3090,6 +3317,7 @@ mod glue_scratch {
             ("pull_four", pull_four(&x, &y)),
             ("square_of_sum", square_of_sum(&af, &as_)),
             ("three_b", three_b(&v1, &v2)),
+            ("tie_open", tie_open(&u1, &u2, &v1, &v2)),
         ] {
             match t {
                 Ok(t) => println!("{name}: steps={} hyps={} goal_size={}", t.steps(), t.hyps().len(), t.goal_size()),
