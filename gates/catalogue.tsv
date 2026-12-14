@@ -15,7 +15,7 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# prover-backed: 1 theorem(s) of 166 were closed by a search in `prove`, not by a proof the
+# prover-backed: 1 theorem(s) of 126 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
@@ -23,7 +23,7 @@
 data	3	886	0	1ce08ac3fa076f91
 divmod	22	32393	9	f2dc7bad3d7385a7
 dual	4	1864	0	5fc232427ef2b40d
-eisenstein	59	353022	3	d14badcf18893a70
+eisenstein	19	164355	0	bdacae5b8d7a8735
 eisenstein_nt	3	127	0	6359c124ccc766dd
 fraction	4	14393	0	2cfe334664a515eb
 grassmann	1	5	0	605c06c01dcced5d
@@ -37,39 +37,15 @@ total	2	192	0	ece1286f82360133
 trig	1	4	0	f3df1291913a1054
 z	7	10328	7	1b56028ecac6fc02
 zorder	5	2844	0	f461ea14f186ddb2
-all	166	432772	30	611e9cdd643ec06e
+all	126	244105	27	395671e4c818eb63
 #
-# trace-incomplete: 32 theorem(s) whose recorded derivation the recorder cannot emit, so
+# trace-incomplete: 8 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.
 #   divmod/mul_one
-#   eisenstein/align
-#   eisenstein/bd_ac
-#   eisenstein/brahma
-#   eisenstein/brahma_left_norm
-#   eisenstein/coeffs
-#   eisenstein/cross_canonical
-#   eisenstein/cross_six
-#   eisenstein/cross_square
 #   eisenstein/double_mul
 #   eisenstein/double_square
-#   eisenstein/expand_mul
 #   eisenstein/four_norm
-#   eisenstein/k_times_three
-#   eisenstein/norm_mul_imag
-#   eisenstein/norm_mul_real
-#   eisenstein/pull_factor
-#   eisenstein/pull_nine
-#   eisenstein/pull_nine_at
-#   eisenstein/pull_three
-#   eisenstein/regroup
-#   eisenstein/regroup4
-#   eisenstein/right_nest
-#   eisenstein/six_times_three
 #   eisenstein/sum_square_at
 #   eisenstein/three_at
-#   eisenstein/three_bd_square
 #   eisenstein/three_plus_one
-#   eisenstein/twice_nine
-#   eisenstein/twice_three
-#   eisenstein/two_at
 #   order/le_antisym_of

@@ -40,11 +40,39 @@ const SRC: &str = "crates/burhan/src";
 const RETIRED: &str = "gates/catalogue-retired.tsv";
 /// The theorems the census prints that no `derived()` list registers.
 const OUTSIDE: &str = "gates/catalogue-outside.tsv";
-const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--root DIR] [--rows PATH] [--dump-rows PATH] [--census PATH] [--dump-census PATH]";
+const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--raise-pin REASON] [--root DIR] [--rows PATH] [--dump-rows PATH] [--census PATH] [--dump-census PATH]";
+
+/// A pinned number that a run of `--write` would push up.
+#[derive(Debug, PartialEq, Eq)]
+struct PinRise {
+    name: &'static str,
+    from: usize,
+    to: usize,
+}
+
+/// The pins a write would raise. `--write` used to take these from the tree and
+/// write them back, so a run that grew the pile it measures reported success and
+/// the gate only ever compared the file to the tree it had just been written
+/// from. A rise needs `--raise-pin` and a reason, and the reason is printed.
+fn pin_rises(have: &str, unregistered: usize, prover_backed: usize) -> Vec<PinRise> {
+    let mut out = Vec::new();
+    if let Some(pinned) = pinned_unregistered(have) {
+        if unregistered > pinned {
+            out.push(PinRise { name: "unregistered", from: pinned, to: unregistered });
+        }
+    }
+    if let Some(pinned) = pinned_prover_backed(have) {
+        if prover_backed > pinned {
+            out.push(PinRise { name: "prover-backed", from: pinned, to: prover_backed });
+        }
+    }
+    out
+}
 
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut check = false;
+    let mut raise_pin: Option<&str> = None;
     let mut rows_from: Option<PathBuf> = None;
     let mut census_from: Option<PathBuf> = None;
     let mut root = match crate::repo_root() {
@@ -59,6 +87,17 @@ pub fn run(args: &[String]) -> i32 {
         match args[i].as_str() {
             "--write" => write = true,
             "--check" => check = true,
+            "--raise-pin" => {
+                i += 1;
+                match args.get(i).map(|v| v.trim()) {
+                    Some("unregistered") => raise_pin = Some("unregistered"),
+                    Some("prover-backed") => raise_pin = Some("prover-backed"),
+                    _ => {
+                        eprintln!("catalogue: --raise-pin names the pin whose rise is the decision: `--raise-pin unregistered` or `--raise-pin prover-backed`. The reason goes in the commit that carries it");
+                        return 2;
+                    }
+                }
+            }
             "--root" => {
                 i += 1;
                 match args.get(i) {
@@ -161,6 +200,30 @@ pub fn run(args: &[String]) -> i32 {
         let path = root.join(PIN);
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(have) = std::fs::read_to_string(&path) {
+            let rises = pin_rises(&have, built.unregistered, built.prover_backed);
+            if !rises.is_empty() {
+                let refused: Vec<&PinRise> = rises
+                    .iter()
+                    .filter(|r| Some(r.name) != raise_pin)
+                    .collect();
+                if !refused.is_empty() {
+                    for r in &refused {
+                        eprintln!(
+                            "catalogue: --write would raise the pinned `{}` from {} to {}; a pin may only go down, so this is refused. Register what arrived, or name the pin in --raise-pin and record the reason in this commit",
+                            r.name, r.from, r.to
+                        );
+                    }
+                    return 1;
+                }
+                for r in &rises {
+                    eprintln!(
+                        "catalogue: raising the pinned `{}` from {} to {}: the decision is recorded in the commit that carries this file",
+                        r.name, r.from, r.to
+                    );
+                }
+            }
         }
         if let Err(e) = std::fs::write(&path, &built.pin) {
             eprintln!("catalogue: could not write {}: {e}", path.display());
@@ -1281,6 +1344,39 @@ fn pinned_prover_backed(pin: &str) -> Option<usize> {
         .find_map(|l| l.strip_prefix("# prover-backed: "))
         .and_then(|rest| rest.split_whitespace().next())
         .and_then(|n| n.parse().ok())
+}
+
+#[cfg(test)]
+mod pin_tests {
+    use super::*;
+
+    const HAVE: &str = "# unregistered: 101 function(s) in crates/burhan/src build a theorem\n# prover-backed: 1 theorem(s) of 126 were closed by a search in `prove`\n";
+
+    #[test]
+    fn a_flat_pin_is_not_a_rise() {
+        assert!(pin_rises(HAVE, 101, 1).is_empty());
+    }
+
+    #[test]
+    fn a_falling_pin_is_not_a_rise() {
+        assert!(pin_rises(HAVE, 100, 0).is_empty());
+    }
+
+    #[test]
+    fn a_growing_unregistered_pile_is_a_rise() {
+        assert_eq!(
+            pin_rises(HAVE, 102, 1),
+            vec![PinRise { name: "unregistered", from: 101, to: 102 }]
+        );
+    }
+
+    #[test]
+    fn a_growing_prover_backed_pile_is_a_rise() {
+        assert_eq!(
+            pin_rises(HAVE, 101, 3),
+            vec![PinRise { name: "prover-backed", from: 1, to: 3 }]
+        );
+    }
 }
 
 fn pinned_unregistered(pin: &str) -> Option<usize> {
