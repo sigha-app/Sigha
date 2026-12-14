@@ -86,6 +86,8 @@ ceil_intro	rule	kernel.rs
 ceil_up	rule	kernel.rs
 coeffs	pending	eisenstein.rs
 convert	structural	kernel.rs
+cosines_at_120	pending	trig.rs
+cosines_at_60	pending	trig.rs
 cross_le	pending	eisenstein.rs
 cross_six	pending	eisenstein.rs
 cross_square	pending	eisenstein.rs
@@ -246,6 +248,7 @@ z_intro	rule	kernel.rs
 z_le_antisym	pending	zorder.rs
 z_le_neg	pending	zorder.rs
 z_le_refl	pending	zorder.rs
+z_le_trans	pending	zorder.rs
 z_mul	applied	z.rs
 z_mul_add	structural	z.rs
 z_mul_congr	structural	z.rs
