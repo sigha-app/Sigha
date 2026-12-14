@@ -3006,3 +3006,70 @@ pub fn leaf_count(e: &Expr) -> usize {
         _ => 1,
     }
 }
+
+// TEMP MIRROR BUILD
+/// `a*c + k = 3*(b*d)  |-  (a*c+k)*(a*c+k) = (3*(b*d))*(3*(b*d))`, opened.
+pub fn brahma_square_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let three = Expr::lit(3);
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let three_bd = three * bd.clone();
+    let shift = ac.clone() + k.clone();
+    let hyp = Prop::Eq(shift.clone(), three_bd.clone());
+    let h = assume(hyp.clone())?;
+    let squared = mul_congr(&h, &h)?;
+    let opened = expand_mul(&shift, &shift)?;
+    let t = peano::chain(&[sym(&opened)?, squared])?;
+    imp_intro(&hyp, &t)
+}
+
+/// `a*c + k = 3*(b*d)  |-  (a*c)*(a*c) + (a*c)*k = (a*c)*(3*(b*d))`.
+pub fn brahma_scaled_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let three = Expr::lit(3);
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let three_bd = three * bd.clone();
+    let shift = ac.clone() + k.clone();
+    let hyp = Prop::Eq(shift.clone(), three_bd.clone());
+    let h = assume(hyp.clone())?;
+    let scaled = mul_congr(&refl(&ac)?, &h)?;
+    let opened = peano::distrib_at(&ac, &ac, &k)?;
+    let t = peano::chain(&[sym(&opened)?, scaled])?;
+    imp_intro(&hyp, &t)
+}
+
+/// `a*c + k = 3*(b*d)  |-  k*k + 6*((a*b)*(c*d)) = k*k + (2*(ac*ac) + 2*(ac*k))`.
+pub fn brahma_k_left_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let (two, three, six) = (Expr::lit(2), Expr::lit(3), Expr::lit(6));
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let ab_cd = (a.clone() * b.clone()) * (c.clone() * d.clone());
+    let ac_bd = ac.clone() * bd.clone();
+    let three_bd = three.clone() * bd.clone();
+    let shift = ac.clone() + k.clone();
+    let hyp = Prop::Eq(shift.clone(), three_bd.clone());
+    let h = assume(hyp.clone())?;
+    let kk = k.clone() * k.clone();
+    let ac_sq = ac.clone() * ac.clone();
+    let ac_k = ac.clone() * k.clone();
+    let two_ac_sq = two.clone() * ac_sq.clone();
+    let two_ac_k = two.clone() * ac_k.clone();
+
+    // Lit(6) = Lit(2) * Lit(3)
+    let six_is = sym(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 2, 3)?)?;
+    // (a*b)*(c*d) = (a*c)*(b*d)
+    let rg = regroup(a, b, c, d)?;
+    let c6 = mul_congr(&six_is, &rg)?;                    // 6*X = (2*3)*Y
+    let as1 = peano::mul_assoc_at(&two, &three, &ac_bd)?; // (2*3)*Y = 2*(3*Y)
+    let s1 = trans(&c6, &as1)?;                           // 6*X = 2*(3*Y)
+
+    // 3*(ac*bd) = ac*(3*bd)
+    let m1 = sym(&peano::mul_assoc_at(&three, &ac, &bd)?)?;      // 3*(ac*bd) = (3*ac)*bd
+    let m2 = mul_congr(&peano::mul_comm_at(&three, &ac)?, &refl(&bd)?)?; // = (ac*3)*bd
+    let m3 = peano::mul_assoc_at(&ac, &three, &bd)?;             // = ac*(3*bd)
+    let s2 = peano::chain(&[m1, m2, m3])?;
+    let s3 = mul_congr(&refl(&two)?, &s2)?;               // 2*(3*Y) = 2*(ac*(3bd))
+    let s4 = mul_congr(&refl(&two)?, &sym(&mul_congr(&refl(&ac)?, &h)?)?)?; // = 2*(ac*(ac+k))
+    let s5 = mul_congr(&refl(&two)?, &peano::distrib_at(&ac, &ac, &k)?)?; // = 2*(ac*ac + ac*k)
+    let s6 = peano::distrib_at(&two, &ac_sq, &ac_k)?;     // = 2*(ac*ac) + 2*(ac*k)
+    let full = peano::chain(&[s1, s3, s4, s5, s6])?;
+    let _ = (&six, &two_ac_sq, &two_ac_k);
+    imp_intro(&hyp, &add_congr(&refl(&kk)?, &full)?)
+}
