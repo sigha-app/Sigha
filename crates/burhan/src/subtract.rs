@@ -15,8 +15,7 @@
 //! a pair - so this is the one place that says what `a - b` means.
 
 use crate::kernel::{
-    add_congr, all_intro, assume, exists_intro, imp_elim, imp_intro, sym, trans, Error, Expr, Prop,
-    Thm,
+    all_intro, assume, exists_intro, imp_elim, imp_intro, sym, trans, Error, Expr, Prop, Thm,
 };
 use crate::peano;
 
@@ -76,7 +75,6 @@ pub fn sub_unique() -> Result<Thm, Error> {
 /// `forall a. Sub(a, 0, a)`: taking nothing out leaves the whole.
 pub fn sub_zero() -> Result<Thm, Error> {
     let a = Expr::var("a");
-    let zero = Expr::lit(0);
     let eq = sym(&crate::kernel::zero_add_ax(&a)?)?; // a = 0 + a
     all_intro("a", &eq)
 }
