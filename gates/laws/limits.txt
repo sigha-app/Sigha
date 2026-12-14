@@ -1,13 +1,19 @@
 # the key drops the message text: write  assert!(n <= 32, );  not the full assert, or the
 # row reads as new while the one you wrote reads as gone
+crates/burhan-parse/generated/axml_element_reader.rs|checked|let declared = fixed.checked_add(records)?;	format: the size the chunk declares is the fixed part plus every record, which is the relation the format states, and the sum is checked because both halves come from the file
+crates/burhan-parse/generated/axml_element_reader.rs|checked|let end = HEADER.checked_add(usize::try_from(records).ok()?)?;	format: the end of the chunk is the header plus every record, and it is computed before the slice so a size the file carries cannot walk past it
+crates/burhan-parse/generated/axml_element_reader.rs|checked|let records = count.checked_mul(STRIDE)?;	format: the axml element chunk fixes one attribute record at 0x14 bytes, and the count is a number the file carries, so the product is checked rather than wrapped
 crates/burhan/src/bits.rs|cmp|if k >= 127 || j >= 127 {	witness: k = 126 is accepted and k = 127 is refused, which is the last position a 128-bit numeral carries; the claim is stated for the positions a field can have, so the refusal is the claim's range and not a number the tool picks
 crates/burhan/src/bounds.rs|checked|.checked_add(b_top)	test: crates/burhan/tests/bounds.rs::the_four_lemmas_hold_at_every_width_the_readers_write
 crates/burhan/src/bounds.rs|checked|.checked_mul(b_top)	test: crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64
 crates/burhan/src/bounds.rs|checked|.checked_shl(u32::try_from(exp_top).map_err(|_| Error::Numeral( ))?)	test: crates/burhan/tests/bounds.rs::h264_sps_the_frame_num_width_is_a_shift_a_u32_can_take
 crates/burhan/src/bounds.rs|cmp|if bits == 0 || bits >= 127 {	format: a field wider than 126 bits has no top in u128, and bounds::top refuses the width instead of proving a claim about a number the checker cannot hold
-crates/burhan/src/kernel.rs|checked|n.checked_add(1)	none: unrecorded
+crates/burhan/src/data.rs|checked|Expr::Lit(n) => Ok(Expr::Lit(n.checked_add(1).ok_or(Error::Numeral(	format: a numeral is the successor iterated, and the successor of `u128::MAX` has no numeral in this term language; the case refuses rather than wrapping, which is the same refusal `eval_lit` and `succ_lit` make
+crates/burhan/src/data.rs|checked|match fuel.checked_sub(1) {	format: the step budget is a number this module states; a term that runs out of it is refused rather than reduced further, and the subtraction that spends it is the checked one
+crates/burhan/src/fraction.rs|checked|.checked_sub(1)	format: literal denominators must be positive; zero is refused when converting a denominator to its predecessor
 crates/burhan/src/kernel.rs|checked|Op::Add => a.checked_add(c),	none: unrecorded
 crates/burhan/src/kernel.rs|checked|Op::Mul => a.checked_mul(c),	none: unrecorded
+crates/burhan/src/kernel.rs|checked|n.checked_add(1)	none: unrecorded
 crates/burhan/src/machine.rs|checked|Expr::Add(a, b) => eval_math(a, env)?.checked_add(eval_math(b, env)?)?,	none: unrecorded
 crates/burhan/src/machine.rs|checked|Expr::Add(a, b) => eval_u64(a, env)?.checked_add(eval_u64(b, env)?),	none: unrecorded
 crates/burhan/src/machine.rs|checked|Expr::Mul(a, b) => eval_math(a, env)?.checked_mul(eval_math(b, env)?)?,	none: unrecorded
@@ -20,10 +26,13 @@ crates/burhan/src/machine.rs|checked|let sum = na.checked_add(nc).ok_or(Error::N
 crates/burhan/src/machine.rs|cmp|Expr::Lit(v) => if *v <= MAX { Ok(()) } else { Err(CertError::BadLit(*v)) },	none: unrecorded
 crates/burhan/src/peano.rs|assert|const _: () = assert!(TRUSTED.len() == 32);	guarded: the const assertion on the same line is the witness; `cargo check -p burhan` fails if the count moves
 crates/burhan/src/pow.rs|checked|.checked_mul(a)	test: crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused
-crates/burhan/src/prove.rs|cmp|if monomials.len() > POLY_LIMIT {	witness: `(a+b+c+d)*(a+b+c+d)` is sixteen monomials and closes in 38 ms, and the bound is where a larger product is left to the search instead of spending the budget on a proof nobody asked for
-crates/burhan/src/prove.rs|cmp|if left.len() * right.len() > POLY_LIMIT {	witness: the same bound read before the product is multiplied out, so a wide product is refused at its width and not after the expansion has been built
-crates/burhan/src/prove.rs|cmp|if work > SORT_WORK_LIMIT {	witness: the sort counts the work it rebuilds, and 400,000 units is 8x the largest work in the tree; a 767-node goal that used to be killed at 1,774 MB now returns UNSOLVED in 8.1 s using 624 MB (cargo test -p burhan --lib normal_form)
 crates/burhan/src/prove.rs|cmp|&& (nodes(&lhs) > NORMAL_TERM_LIMIT || nodes(&rhs) > NORMAL_TERM_LIMIT)	witness: 768 nodes is 4.5x the largest term in the tree, checked before any path because normal form, simplify and the search rebuild the same term; a 1,023-node goal returns UNSOLVED in 0.00 s using 4.3 MB instead of being killed (cargo test -p burhan --lib normal_form)
+crates/burhan/src/prove.rs|cmp|if left.len() * right.len() > POLY_LIMIT {	witness: the same bound read before the product is multiplied out, so a wide product is refused at its width and not after the expansion has been built
+crates/burhan/src/prove.rs|cmp|if monomials.len() > POLY_LIMIT {	witness: `(a+b+c+d)*(a+b+c+d)` is sixteen monomials and closes in 38 ms, and the bound is where a larger product is left to the search instead of spending the budget on a proof nobody asked for
+crates/burhan/src/prove.rs|cmp|if work > SORT_WORK_LIMIT {	witness: the sort counts the work it rebuilds, and 400,000 units is 8x the largest work in the tree; a 767-node goal that used to be killed at 1,774 MB now returns UNSOLVED in 8.1 s using 624 MB (cargo test -p burhan --lib normal_form)
+crates/burhan/src/t2.rs|checked|ca.checked_add(cb)	none: unrecorded
+crates/burhan/src/t2.rs|checked|x.checked_add(*y)	none: unrecorded
+crates/burhan/src/t2.rs|checked|x.checked_mul(*y)	none: unrecorded
 crates/lawha/src/demo.rs|assert|debug_assert!(lh.0 > 0.0 && lh.1 > 0.0, );	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 crates/lawha/src/demo.rs|cmp|if b >= 1024.0 * 1024.0 {	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 crates/lawha/src/demo.rs|cmp|let small = h < 500.0;	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
@@ -60,50 +69,7 @@ crates/sigha-audio/src/lib.rs|cmp|if scaled >= max { i32::MAX } else if scaled <
 crates/sigha-base/src/buf.rs|checked|.checked_add(n)	none: unrecorded
 crates/sigha-base/src/color.rs|cmp|if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 crates/sigha-base/src/color.rs|cmp|if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
-crates/sigha-claims/src/lib.rs|cmp|CEILING <= <$fits as $crate::Field>::MAX,	not-a-limit: a compile-time check that a claim's ceiling fits the field it names, not a limit on what the tool accepts
-crates/sigha-claims/src/lib.rs|cmp|REFUSED <= <$fits as $crate::Field>::MAX,	not-a-limit: a compile-time check that a floor claim's refused value fits the field it names, not a limit on what the tool accepts
-crates/sigha-claims/src/row.rs|cmp|c if (c as u32) < 0x20 => {	not-a-limit: an escape for the control characters a JSON string cannot hold, not a limit on what the tool accepts
-crates/sigha-codecs/src/media/audio/wav.rs|checked|if dlen.saturating_add(60) > u32::MAX as u64 { return err( ); }	none: unrecorded
-crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if chroma > 3 {	format: intra_chroma_pred_mode is 0..=3 (Table 9-4), and a fourth value names a plane layout this reader has no table for, so it refuses instead of decoding the wrong plane
-crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if mb_type > 25 {	format: the I-slice macroblock types end at 25 (Table 7-11); past it the value is a P or B type in an I slice, which is a stream the decoder would read as the wrong macroblock
-crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if st > 3 {	format: sub_mb_type has four values for a P macroblock of a 4:2:0 picture (Table 7-14), and 3 is the last of them
-crates/sigha-codecs/src/media/video/h264/pps.rs|cmp|if minus1 > 31 {	format: 7.4.2.2 and 7.4.3 put a *_minus1 reference count in 0..=31, so the count is 1..=32; `ue()` reaches u32::MAX - 1, and a count that large is a request for gigabytes before the loop that fills it reads a bit
-crates/sigha-codecs/src/media/video/h264/slice.rs|cmp|if luma_log2 > 7 || chroma_log2 > 7 {	format: the prediction weight denominators are log2 0..=7 (7.3.3.3), and a wider one shifts past the table the weights are built from
-crates/sigha-codecs/src/media/video/h264/slice.rs|cmp|if raw_type > 9 {	format: Table 7-6 has ten slice types, 0..=9; the five above 4 are the same types marked `all slices of the picture`, and anything past 9 is not a slice type at all
-crates/sigha-codecs/src/media/video/h264/sps.rs|cmp|if minus4 > 12 {	format: log2_max_frame_num_minus4 is 0..=12 (7.4.2.1.1), so the field is 4..=16 bits wide and the frame_num it sizes stays inside the width the slice header reads
-crates/sigha-codecs/src/media/video/hevc/pps.rs|cmp|if merge_minus2 > 2 {	format: 7.4.3.2.3 puts log2_parallel_merge_level_minus2 in 0..=2; the field is compared before the two is added, because `ue()` reaches u32::MAX - 1 and the sum would wrap before the check
-crates/sigha-codecs/src/media/video/hevc/slice.rs|cmp|if n > 32 {	format: a slice carries at most 32 long-term reference pictures (7.4.7.1), and the list it sizes is one entry per picture the SPS carries
-crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if diff > 3 {	format: log2_diff_max_min_luma_coding_block_size is 0..=3 (7.4.3.2.1), and the sum it makes is a shift width in residual.rs, so an unbounded value is a shift overflow
-crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if num_negative + num_positive > 16 {	format: a short-term reference picture set carries at most 16 pictures (7.4.8), and each one is a slot in the list the slice builds
-crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if pcm_diff > 3 {	format: log2_diff_max_min_pcm_coding_block_size is 0..=3 (7.4.3.2.1), and the sum it makes is the PCM block width
-crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if tb_diff > 3 {	format: log2_diff_max_min_transform_block_size is 0..=3 (7.4.3.2.1), and the sum it makes is a shift width
-crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if v > max {	limit: the ceiling is the caller's `max`, and every call site fills it with one: HEVC_MAX_BIT_DEPTH - 8 for the two bit depths, 12 for log2_max_poc_lsb, HEVC_MAX_LOG2_MIN_CB - 3, 3 and 2 for the coding block sizes. One guard holds six fields' ranges, which is why the row is here and not at the six callers
-crates/sigha-compress/src/deflate/crc.rs|cmp|while i < 256 {	none: unrecorded
-crates/sigha-compress/src/deflate/enc.rs|cmp|if (MIN_MATCH..MAX_MATCH).contains(&len) && i + 1 < input.len() {	none: unrecorded
-crates/sigha-compress/src/deflate/enc.rs|cmp|if best_len < MIN_MATCH { (0, 0) } else { (best_len, best_dist) }	none: unrecorded
-crates/sigha-compress/src/deflate/enc.rs|cmp|if i + MIN_MATCH > input.len() {	none: unrecorded
-crates/sigha-compress/src/deflate/enc.rs|cmp|if len == MIN_MATCH && dist > 4096 {	none: unrecorded
-crates/sigha-compress/src/deflate/enc.rs|cmp|if len >= MIN_MATCH {	none: unrecorded
-crates/sigha-compress/src/deflate/enc.rs|cmp|let hlit = lit_len.iter().rposition(|&l| l > 0).map(|p| p + 1).unwrap_or(257).max(257);	none: unrecorded
-crates/sigha-compress/src/deflate/inflate.rs|assert|assert!(n <= 32, );	test: crates/sigha-compress/src/deflate/inflate.rs::limits_that_the_callers_cannot_break::a_peek_reads_at_most_thirty_two_bits
-crates/sigha-compress/src/deflate/inflate.rs|checked|let Some(&e) = off.checked_add(idx).and_then(|i| self.sub.get(i)) else {	none: unrecorded
-crates/sigha-compress/src/deflate/inflate.rs|checked|let to = from.checked_add(left).ok_or(InflateError::Truncated)?;	none: unrecorded
-crates/sigha-compress/src/deflate/inflate.rs|cmp|if hlit > 286 || hdist > 30 {	none: unrecorded
-crates/sigha-compress/src/deflate/inflate.rs|cmp|if sym < 256 {	none: unrecorded
-crates/sigha-compress/src/deflate/inflate.rs|cmp|if sym > 285 {	none: unrecorded
-crates/sigha-compress/src/deflate/zlib.rs|assert|assert!(freqs.len() <= MAX_SYMBOLS, );	test: crates/sigha-compress/src/deflate/zlib.rs::limits_that_the_callers_cannot_break::a_symbol_past_the_alphabet_is_refused
-crates/sigha-compress/src/deflate/zlib.rs|assert|assert!(max_bits <= 15, );	test: crates/sigha-compress/src/deflate/zlib.rs::limits_that_the_callers_cannot_break::a_code_length_past_fifteen_is_refused
-crates/sigha-compress/src/deflate/zlib.rs|cmp|if at + MIN_MATCH > self.data.len() {	none: unrecorded
-crates/sigha-compress/src/deflate/zlib.rs|cmp|if best_len < MIN_MATCH {	none: unrecorded
-crates/sigha-compress/src/deflate/zlib.rs|cmp|if len < MIN_MATCH {	none: unrecorded
-crates/sigha-compress/src/deflate/zlib.rs|cmp|if rounds > 10_000 {	none: unrecorded
-crates/sigha-compress/src/deflate/zlib.rs|cmp|while hlit > 257 && lit_len[hlit - 1] == 0 {	none: unrecorded
 crates/sigha-base/src/escape.rs|cmp|c if (c as u32) < 0x20 && c != && c != => o.push( ),	none: unrecorded
-crates/sigha-json/src/lib.rs|cmp|Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
-crates/sigha-json/src/lib.rs|cmp|c if c < 0x20 => return self.err( ),	none: unrecorded
-crates/sigha-json/src/lib.rs|cmp|if depth > 128 {	none: unrecorded
-crates/sigha-compress/src/lzw.rs|checked|let idx = code.checked_sub(first).ok_or(LzwError::BadCode)? as usize;	none: unrecorded
-crates/sigha-compress/src/lzw.rs|cmp|&& entries.len() < 4096 - first as usize	none: unrecorded
 crates/sigha-base/src/pixel.rs|checked|.and_then(|row| row.checked_add(x as usize))	none: unrecorded
 crates/sigha-base/src/pixel.rs|checked|.and_then(|row| row.checked_add(x as usize))?;	none: unrecorded
 crates/sigha-base/src/pixel.rs|checked|.and_then(|row| row.checked_mul(self.width as usize))?;	none: unrecorded
@@ -122,6 +88,9 @@ crates/sigha-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.
 crates/sigha-base/src/pixels.rs|checked|wide.checked_mul(tall)?.checked_mul(384)	none: unrecorded
 crates/sigha-base/src/pixels.rs|cmp|if n > MAX_PIXELS {	none: unrecorded
 crates/sigha-base/src/pixels.rs|cmp|matches!(bytes, Some(n) if n <= MAX_RENDER_BYTES)	none: unrecorded
+crates/sigha-claims/src/lib.rs|cmp|CEILING <= <$fits as $crate::Field>::MAX,	not-a-limit: a compile-time check that a claim's ceiling fits the field it names, not a limit on what the tool accepts
+crates/sigha-claims/src/lib.rs|cmp|REFUSED <= <$fits as $crate::Field>::MAX,	not-a-limit: a compile-time check that a floor claim's refused value fits the field it names, not a limit on what the tool accepts
+crates/sigha-claims/src/row.rs|cmp|c if (c as u32) < 0x20 => {	not-a-limit: an escape for the control characters a JSON string cannot hold, not a limit on what the tool accepts
 crates/sigha-codecs/src/enc/h264/cavlc_enc.rs|assert|assert!(prefix <= 32, );	none: unrecorded
 crates/sigha-codecs/src/enc/h264/cavlc_enc.rs|cmp|if s >= 0 && if bits == 0 { s == 0 } else { s < (1i64 << bits) } {	none: unrecorded
 crates/sigha-codecs/src/enc/mkv_write.rs|cmp|if bits >= 64 || n < (1u64 << bits) - 1 {	none: unrecorded
@@ -199,6 +168,7 @@ crates/sigha-codecs/src/media/audio/vorbis.rs|cmp|if bs0 < 64 || bs1 > 8192 || b
 crates/sigha-codecs/src/media/audio/wav.rs|checked|&& tf.saturating_mul((nch * bytes) as u64).saturating_add(60) > u32::MAX as u64 { return err( ); }	none: unrecorded
 crates/sigha-codecs/src/media/audio/wav.rs|checked|.and_then(|v| v.checked_mul(bytes as u64))	none: unrecorded
 crates/sigha-codecs/src/media/audio/wav.rs|checked|.checked_mul(a.channels() as u64)	none: unrecorded
+crates/sigha-codecs/src/media/audio/wav.rs|checked|if dlen.saturating_add(60) > u32::MAX as u64 { return err( ); }	none: unrecorded
 crates/sigha-codecs/src/media/audio/wav.rs|cmp|.filter(|v| *v <= u32::MAX as u64);	none: unrecorded
 crates/sigha-codecs/src/media/container/avi.rs|checked|let body_end = match body_at.checked_add(size).filter(|e| *e <= end) {	none: unrecorded
 crates/sigha-codecs/src/media/container/avi_mux.rs|cmp|if d.streams.len() > MAX_STREAMS {	none: unrecorded
@@ -245,28 +215,54 @@ crates/sigha-codecs/src/media/video/h264/cabac_i.rs|cmp|if i >= super::cabac_res
 crates/sigha-codecs/src/media/video/h264/cabac_i.rs|cmp|while i < super::cabac_res::MAX_QP_DELTA_BINS && self.decision(60 + if i == 0 { inc } else if i == 1 { 2 } else { 3 })? == 1 {	none: unrecorded
 crates/sigha-codecs/src/media/video/h264/cabac_p.rs|cmp|if i >= super::cabac_res::MAX_QP_DELTA_BINS {	none: unrecorded
 crates/sigha-codecs/src/media/video/h264/cabac_p.rs|cmp|while i < super::cabac_res::MAX_QP_DELTA_BINS && self.decision(60 + if i == 0 { inc } else if i == 1 { 2 } else { 3 })? == 1 {	none: unrecorded
+crates/sigha-codecs/src/media/video/h264/cavlc.rs|assert|const _: () = assert!(CAVLC_MAX_LEVEL_PREFIX == 32);	guarded: the const assertion on the same line is the witness; `cargo check -p sigha-codecs` fails if the number moves, and the burhan test proves at it
+crates/sigha-codecs/src/media/video/h264/cavlc.rs|assert|const _: () = assert!(CAVLC_MAX_SUFFIX_LENGTH == 6);	guarded: the const assertion on the same line is the witness; `cargo check -p sigha-codecs` fails if the number moves, and the burhan test proves at it
+crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|&& suffix_length < CAVLC_MAX_SUFFIX_LENGTH	test: crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64
+crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|if *suffix_length > CAVLC_MAX_SUFFIX_LENGTH {	test: crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64
 crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|if c.unsigned_abs() > MAX_COEFF_LEVEL {	not-a-limit: the number is the transform's 16-bit coefficient range (`MAX_COEFF_LEVEL = 1 << 15`), not a limit on what the tool accepts; a level past it is a malformed stream, and the refusal says so
+crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|if level_prefix > CAVLC_MAX_LEVEL_PREFIX {	test: crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64
+crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|if span < 4096 {	provable: no test is owed and none can fire - the guard sits inside `if level_prefix >= 16`, so the span is 2^(level_prefix - 3) with an exponent of at least 13, and 2^13 = 8192 is above the 4096 the spec subtracts. The subtraction therefore never borrows, the branch cannot be taken, and the guard is what says so at the site instead of leaving it to be read off the shift; the bound the level code then sits under is `h264_cavlc_the_level_shift_stays_inside_an_i64`
 crates/sigha-codecs/src/media/video/h264/frame.rs|assert|debug_assert!(size <= 16);	none: unrecorded
+crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if chroma > 3 {	format: intra_chroma_pred_mode is 0..=3 (Table 9-4), and a fourth value names a plane layout this reader has no table for, so it refuses instead of decoding the wrong plane
+crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if mb_type > 25 {	format: the I-slice macroblock types end at 25 (Table 7-11); past it the value is a P or B type in an I slice, which is a stream the decoder would read as the wrong macroblock
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if num_ref_idx_l0_active > 1 && mb_type != 4 {	none: unrecorded
-crates/sigha-codecs/src/media/video/h264/slice.rs|cmp|if idr_pic_id > 65_535 {	none: unrecorded
-crates/sigha-codecs/src/media/video/h264/sps.rs|cmp|if n > 255 { return err(format!( )); }	none: unrecorded
+crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if st > 3 {	format: sub_mb_type has four values for a P macroblock of a 4:2:0 picture (Table 7-14), and 3 is the last of them
+crates/sigha-codecs/src/media/video/h264/pps.rs|cmp|if minus1 > 31 {	format: 7.4.2.2 and 7.4.3 put a *_minus1 reference count in 0..=31, so the count is 1..=32; `ue()` reaches u32::MAX - 1, and a count that large is a request for gigabytes before the loop that fills it reads a bit
+crates/sigha-codecs/src/media/video/h264/slice.rs|checked|doubled.checked_sub(1).ok_or_else(|| {	provable: no test is owed and none can fail - the two facts are in the code: `frame_num` reaches this function through `i32::try_from(h.frame_num)`, so it is never negative, and `prev_frame_num_offset` starts at zero and is only ever assigned `self.prev_frame_num_offset.wrapping_add(max_frame_num)`, so it is never negative either. Their sum is therefore at least zero, twice it is at least zero, and subtracting one from a value at least zero never borrows. The guard is defence in depth for a future edit that makes either input signed, and `twice_a_frame_count_that_is_not_an_i32_is_refused` is the test that reaches the branch it sits in
 crates/sigha-codecs/src/media/video/h264/slice.rs|checked|let bottom = top.checked_add(h.delta_pic_order_cnt_bottom).ok_or_else(|| {	none: unrecorded
+crates/sigha-codecs/src/media/video/h264/slice.rs|checked|let counted = (frame_num_offset as i32).checked_add(frame_num).ok_or_else(|| {	test: crates/sigha-codecs/src/media/video/h264/slice.rs::picture_order_count_guards::a_frame_count_added_to_its_offset_is_refused_past_an_i32
+crates/sigha-codecs/src/media/video/h264/slice.rs|checked|let doubled = 2i32.checked_mul(counted).ok_or_else(|| {	test: crates/sigha-codecs/src/media/video/h264/slice.rs::picture_order_count_guards::twice_a_frame_count_that_is_not_an_i32_is_refused
+crates/sigha-codecs/src/media/video/h264/slice.rs|checked|let top = msb.checked_add(lsb).ok_or_else(|| {	provable: no test needed - `msb` is always a multiple of MaxPicOrderCntLsb (it starts at zero and every step is +-MaxPicOrderCntLsb, refused when it would pass i32::MAX), and `lsb` is read with `log2_max_pic_order_cnt_lsb` bits so it is below MaxPicOrderCntLsb; the sum is therefore at most i32::MAX - 1 and the guard cannot fire. Defence in depth, kept so a future edit that makes `msb` something else cannot silently wrap
+crates/sigha-codecs/src/media/video/h264/slice.rs|checked|msb = self.prev_msb.checked_add(max_lsb).ok_or_else(|| {	untestable: reaching this needs `prev_msb` within one MaxPicOrderCntLsb of i32::MAX, and the msb moves one MaxPicOrderCntLsb per wrap while a wrap needs two frames (the lsb has to fall and then rise again), so the value is about 2^31 frames away - a test cannot walk it. The guard is what stands between a long stream and a wrapped picture order count, and `a_frame_count_added_to_its_offset_is_refused_past_an_i32` is the witness for the same shape one branch over
+crates/sigha-codecs/src/media/video/h264/slice.rs|checked|msb = self.prev_msb.checked_sub(max_lsb).ok_or_else(|| {	untestable: the other direction of the same walk, 2^31 frames from zero for the same reason
+crates/sigha-codecs/src/media/video/h264/slice.rs|cmp|if idr_pic_id > 65_535 {	none: unrecorded
+crates/sigha-codecs/src/media/video/h264/slice.rs|cmp|if luma_log2 > 7 || chroma_log2 > 7 {	format: the prediction weight denominators are log2 0..=7 (7.3.3.3), and a wider one shifts past the table the weights are built from
+crates/sigha-codecs/src/media/video/h264/slice.rs|cmp|if raw_type > 9 {	format: Table 7-6 has ten slice types, 0..=9; the five above 4 are the same types marked `all slices of the picture`, and anything past 9 is not a slice type at all
+crates/sigha-codecs/src/media/video/h264/sps.rs|cmp|if minus4 > 12 {	format: log2_max_frame_num_minus4 is 0..=12 (7.4.2.1.1), so the field is 4..=16 bits wide and the frame_num it sizes stays inside the width the slice header reads
+crates/sigha-codecs/src/media/video/h264/sps.rs|cmp|if n > 255 { return err(format!( )); }	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/cabac.rs|cmp|while self.range < 256 {	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/ctu.rs|cmp|&& log2_cb > self.cfg.log2_min_cb	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/ctu.rs|cmp|&& log2_tb > self.cfg.log2_min_tb	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/ctu.rs|cmp|if log2_tb <= self.cfg.log2_max_tb	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/ctu.rs|cmp|if log2_tb > 2 {	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/ctu.rs|cmp|if self.cfg.cu_qp_delta_enabled && log2_tb >= 3 {	none: unrecorded
+crates/sigha-codecs/src/media/video/hevc/pps.rs|cmp|if merge_minus2 > 2 {	format: 7.4.3.2.3 puts log2_parallel_merge_level_minus2 in 0..=2; the field is compared before the two is added, because `ue()` reaches u32::MAX - 1 and the sum would wrap before the check
 crates/sigha-codecs/src/media/video/hevc/pps.rs|cmp|if num_tile_columns > MAX_TILE_COLUMNS {	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/pps.rs|cmp|if num_tile_rows > MAX_TILE_ROWS {	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/residual.rs|cmp|if p.transform_skip_enabled && p.log2_size <= p.log2_max_transform_skip_size {	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/residual.rs|cmp|if self.have_last_flag && self.greater1_ctx > 0 {	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/slice.rs|cmp|if (from_l0 && h.num_ref_idx_l0_active > 1) || (!from_l0 && h.num_ref_idx_l1_active > 1) {	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/slice.rs|cmp|if len > 1024 {	none: unrecorded
+crates/sigha-codecs/src/media/video/hevc/slice.rs|cmp|if n > 32 {	format: a slice carries at most 32 long-term reference pictures (7.4.7.1), and the list it sizes is one entry per picture the SPS carries
 crates/sigha-codecs/src/media/video/hevc/sps.rs|assert|debug_assert!(reference.num_positive <= reference.delta_s1.len());	none: unrecorded
+crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if diff > 3 {	format: log2_diff_max_min_luma_coding_block_size is 0..=3 (7.4.3.2.1), and the sum it makes is a shift width in residual.rs, so an unbounded value is a shift overflow
 crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if num > 1024 {	none: unrecorded
+crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if num_negative + num_positive > 16 {	format: a short-term reference picture set carries at most 16 pictures (7.4.8), and each one is a slot in the list the slice builds
+crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if pcm_diff > 3 {	format: log2_diff_max_min_pcm_coding_block_size is 0..=3 (7.4.3.2.1), and the sum it makes is the PCM block width
 crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if s.log2_min_pcm_cb_size > s.log2_ctb_size {	none: unrecorded
 crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if self.log2_ctb_size < 4 || self.log2_ctb_size > 6 {	none: unrecorded
+crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if tb_diff > 3 {	format: log2_diff_max_min_transform_block_size is 0..=3 (7.4.3.2.1), and the sum it makes is a shift width
+crates/sigha-codecs/src/media/video/hevc/sps.rs|cmp|if v > max {	limit: the ceiling is the caller's `max`, and every call site fills it with one: HEVC_MAX_BIT_DEPTH - 8 for the two bit depths, 12 for log2_max_poc_lsb, HEVC_MAX_LOG2_MIN_CB - 3, 3 and 2 for the coding block sizes. One guard holds six fields' ranges, which is why the row is here and not at the six callers
 crates/sigha-codecs/src/media/video/mpeg4_decode.rs|cmp|if x >= m { x - (1i32 << bits) } else { x }	none: unrecorded
 crates/sigha-codecs/src/media/video/mpeg4_decode.rs|cmp|let level = if raw >= 0x800 { raw - 0x1000 } else { raw };	none: unrecorded
 crates/sigha-codecs/src/media/video/source.rs|cmp|if needed > MAX_DECODED_BYTES {	none: unrecorded
@@ -276,14 +272,14 @@ crates/sigha-codecs/src/ocr/gguf.rs|checked|.and_then(|v| v.checked_add(n))	none
 crates/sigha-codecs/src/ocr/gguf.rs|checked|.checked_add(t.offset)	none: unrecorded
 crates/sigha-codecs/src/ocr/gguf.rs|checked|.checked_mul(d)	none: unrecorded
 crates/sigha-codecs/src/ocr/gguf.rs|checked|if at.checked_add(declared).is_none_or(|end| end > self.file_len()) {	none: unrecorded
-crates/sigha-codecs/src/ocr/model.rs|checked|weight_bytes = weight_bytes.checked_add(o.nbytes_u64()).ok_or_else(|| {	none: unrecorded
-crates/sigha-codecs/src/ocr/model.rs|checked|weight_bytes = weight_bytes.checked_add(t.nbytes_u64()).ok_or_else(|| {	none: unrecorded
 crates/sigha-codecs/src/ocr/gguf.rs|cmp|if n > 4_000_000 {	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|assert|assert!(*i < m, );	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|assert|assert!(m > 0, );	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|assert|assert!(n <= self.max_ctx, );	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|assert|assert!(pos < kcache[0].len() / kv_dim, );	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|assert|assert!(pos0 + m <= self.max_ctx, );	none: unrecorded
+crates/sigha-codecs/src/ocr/model.rs|checked|weight_bytes = weight_bytes.checked_add(o.nbytes_u64()).ok_or_else(|| {	none: unrecorded
+crates/sigha-codecs/src/ocr/model.rs|checked|weight_bytes = weight_bytes.checked_add(t.nbytes_u64()).ok_or_else(|| {	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|cmp|c < 0x80	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|cmp|if c < 0x80 {	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|cmp|if id >= 151643 || head_token_allowed(&piece) {	none: unrecorded
@@ -300,6 +296,28 @@ crates/sigha-codecs/src/ocr/quant.rs|assert|debug_assert!(o <= buf.len());	none:
 crates/sigha-codecs/src/ocr/tok.rs|cmp|let printable = (33..=126).contains(&b) || (161..=172).contains(&b) || b >= 174;	none: unrecorded
 crates/sigha-codecs/src/ocr/vit.rs|assert|assert!(w.is_multiple_of(PATCH * MERGE) && h.is_multiple_of(PATCH * MERGE));	none: unrecorded
 crates/sigha-codecs/src/simd/mod.rs|assert|assert!(lo_i.len() == n && hi_r.len() == n && hi_i.len() == n && wr.len() == n && wi.len() == n);	none: unrecorded
+crates/sigha-compress/src/deflate/crc.rs|cmp|while i < 256 {	none: unrecorded
+crates/sigha-compress/src/deflate/enc.rs|cmp|if (MIN_MATCH..MAX_MATCH).contains(&len) && i + 1 < input.len() {	none: unrecorded
+crates/sigha-compress/src/deflate/enc.rs|cmp|if best_len < MIN_MATCH { (0, 0) } else { (best_len, best_dist) }	none: unrecorded
+crates/sigha-compress/src/deflate/enc.rs|cmp|if i + MIN_MATCH > input.len() {	none: unrecorded
+crates/sigha-compress/src/deflate/enc.rs|cmp|if len == MIN_MATCH && dist > 4096 {	none: unrecorded
+crates/sigha-compress/src/deflate/enc.rs|cmp|if len >= MIN_MATCH {	none: unrecorded
+crates/sigha-compress/src/deflate/enc.rs|cmp|let hlit = lit_len.iter().rposition(|&l| l > 0).map(|p| p + 1).unwrap_or(257).max(257);	none: unrecorded
+crates/sigha-compress/src/deflate/inflate.rs|assert|assert!(n <= 32, );	test: crates/sigha-compress/src/deflate/inflate.rs::limits_that_the_callers_cannot_break::a_peek_reads_at_most_thirty_two_bits
+crates/sigha-compress/src/deflate/inflate.rs|checked|let Some(&e) = off.checked_add(idx).and_then(|i| self.sub.get(i)) else {	none: unrecorded
+crates/sigha-compress/src/deflate/inflate.rs|checked|let to = from.checked_add(left).ok_or(InflateError::Truncated)?;	none: unrecorded
+crates/sigha-compress/src/deflate/inflate.rs|cmp|if hlit > 286 || hdist > 30 {	none: unrecorded
+crates/sigha-compress/src/deflate/inflate.rs|cmp|if sym < 256 {	none: unrecorded
+crates/sigha-compress/src/deflate/inflate.rs|cmp|if sym > 285 {	none: unrecorded
+crates/sigha-compress/src/deflate/zlib.rs|assert|assert!(freqs.len() <= MAX_SYMBOLS, );	test: crates/sigha-compress/src/deflate/zlib.rs::limits_that_the_callers_cannot_break::a_symbol_past_the_alphabet_is_refused
+crates/sigha-compress/src/deflate/zlib.rs|assert|assert!(max_bits <= 15, );	test: crates/sigha-compress/src/deflate/zlib.rs::limits_that_the_callers_cannot_break::a_code_length_past_fifteen_is_refused
+crates/sigha-compress/src/deflate/zlib.rs|cmp|if at + MIN_MATCH > self.data.len() {	none: unrecorded
+crates/sigha-compress/src/deflate/zlib.rs|cmp|if best_len < MIN_MATCH {	none: unrecorded
+crates/sigha-compress/src/deflate/zlib.rs|cmp|if len < MIN_MATCH {	none: unrecorded
+crates/sigha-compress/src/deflate/zlib.rs|cmp|if rounds > 10_000 {	none: unrecorded
+crates/sigha-compress/src/deflate/zlib.rs|cmp|while hlit > 257 && lit_len[hlit - 1] == 0 {	none: unrecorded
+crates/sigha-compress/src/lzw.rs|checked|let idx = code.checked_sub(first).ok_or(LzwError::BadCode)? as usize;	none: unrecorded
+crates/sigha-compress/src/lzw.rs|cmp|&& entries.len() < 4096 - first as usize	none: unrecorded
 crates/sigha-draw/src/draw/dxf.rs|cmp|Some(c) if c < 0 => Color::Index(c.unsigned_abs().min(255) as u8),	none: unrecorded
 crates/sigha-draw/src/draw/dxf.rs|cmp|Some(v) if v >= 0 => LineWeight::Stated(v as f32 / 100.0),	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 crates/sigha-draw/src/draw/dxf.rs|cmp|layer.lineweight_mm = i_of(rec, 370).filter(|v| *v > 0).map(|v| v as f32 / 100.0);	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
@@ -333,12 +351,13 @@ crates/sigha-formats/src/pdf.rs|cmp|if items.len() >= 1_000_000 {	none: unrecord
 crates/sigha-formats/src/pdf.rs|cmp|if out.len() > MAX_STREAM {	none: unrecorded
 crates/sigha-formats/src/pdf.rs|cmp|if out.len().saturating_add(4) > MAX_STREAM {	none: unrecorded
 crates/sigha-formats/src/pdf.rs|cmp|if out.len().saturating_add(n - 1) > MAX_STREAM {	none: unrecorded
-crates/sigha-formats/src/pdf.rs|cmp|if revisions > MAX_REVISIONS {	none: unrecorded
 crates/sigha-formats/src/pdf.rs|cmp|if revision > MAX_REVISION {	witness: revision 255 is taken and 256 is refused, which is the last revision the byte holds
+crates/sigha-formats/src/pdf.rs|cmp|if revisions > MAX_REVISIONS {	none: unrecorded
 crates/sigha-formats/src/pdf.rs|cmp|let default_method = if version >= 5 { Method::Aes256 } else { Method::Rc4 };	none: unrecorded
 crates/sigha-formats/src/pdf_cff.rs|checked|let code = u16::from(first).checked_add(k)?;	none: unrecorded
 crates/sigha-formats/src/pdf_cff.rs|checked|let i = usize::from(sid).checked_sub(STANDARD_STRINGS.len())?;	none: unrecorded
 crates/sigha-formats/src/pdf_cff.rs|checked|sids.push(first.checked_add(k)?);	none: unrecorded
+crates/sigha-formats/src/pdf_content/lex.rs|cmp|if depth > MAX_DEPTH {	witness: a nest of 64 arrays is read and a nest of 66 is refused (cargo test -p sigha-formats --lib nesting_past_the_limit_is_refused); the number is the object parser's MAX_DEPTH, chosen and not derived - see limits-classes.txt
 crates/sigha-formats/src/pdf_runs.rs|cmp|if level && dx.abs() >= MIN_RULE_LENGTH {	none: unrecorded
 crates/sigha-formats/src/pdf_runs.rs|cmp|} else if upright && dy.abs() >= MIN_RULE_LENGTH {	none: unrecorded
 crates/sigha-formats/src/pdf_text.rs|cmp|&& code < 256	none: unrecorded
@@ -399,9 +418,9 @@ crates/sigha-formats/src/zip_write.rs|cmp|if pad > 65_535 {	none: unrecorded
 crates/sigha-formats/src/zip_write.rs|cmp|if self.count >= MAX_ENTRIES {	none: unrecorded
 crates/sigha-ipc/src/framing.rs|cmp|if line.len() + take > MAX_LINE {	none: unrecorded
 crates/sigha-ipc/src/json.rs|cmp|c if (c as u32) < 0x20 => {	none: unrecorded
-src/kinds.rs|cmp|b.len() > 188 && b[0] == 0x47 && b[188] == 0x47	none: unrecorded
-src/kinds.rs|cmp|b.len() > 192 && b[0] == 0x47 && b[192] == 0x47	none: unrecorded
-src/kinds.rs|cmp|b.len() >= 7 && b[0] == 0xFF && b[1] & 0xF6 == 0xF0 && b[1] & 0x06 == 0	none: unrecorded
+crates/sigha-json/src/lib.rs|cmp|Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
+crates/sigha-json/src/lib.rs|cmp|c if c < 0x20 => return self.err( ),	none: unrecorded
+crates/sigha-json/src/lib.rs|cmp|if depth > 128 {	none: unrecorded
 crates/sigha-net/src/crypto/aead.rs|checked|let split = match sealed.len().checked_sub(poly1305::TAG) {	none: unrecorded
 crates/sigha-net/src/crypto/aead.rs|cmp|if len / chacha::BLOCK >= u32::MAX as usize {	none: unrecorded
 crates/sigha-net/src/crypto/aes.rs|cmp|while schedule.len() < 176 {	none: unrecorded
@@ -473,6 +492,10 @@ crates/sigha-text/src/bidi.rs|assert|debug_assert!(i < runs.len());	none: unreco
 crates/sigha-text/src/bidi.rs|assert|debug_assert!(range.start <= range.end && range.end <= chars.len());	none: unrecorded
 crates/sigha-text/src/bidi.rs|assert|debug_assert!(seq.iter().all(|&i| i < cur.len() && i < br.len()));	none: unrecorded
 crates/sigha-text/src/bidi.rs|assert|debug_assert!(to <= chars.len() && to <= lv.len(), );	none: unrecorded
+crates/sigha-text/src/bidi.rs|checked|let (Some(p), Some(n)) = (k.checked_sub(1).and_then(|i| t.get(i).copied()), t.get(k + 1).copied()) else {	guarded: W4 and W5 need both neighbours, so the loop runs 1..m-1 and the `checked_sub`/`get` pair says the same thing without an index; a separator with no neighbour on either side is left as it is
+crates/sigha-text/src/bidi.rs|checked|let before = s.checked_sub(1).and_then(|p| t.get(p).copied());	guarded: the subtraction is checked so a run that starts at position 0 has no `before` rather than wrapping to the end, and the `get` that follows is the bound; the `None` arm is the start-of-sequence class the rule names
+crates/sigha-text/src/bidi.rs|checked|let lead = match s.checked_sub(1).and_then(|p| t.get(p).copied()) {	guarded: the same walk as W6's, for W7's run of neutrals: a run at position 0 has no leading class and takes the start-of-sequence class, and the `get` is the bound
+crates/sigha-text/src/bidi.rs|checked|let replacement = match k.checked_sub(1).and_then(|p| t.get(p).copied()) {	guarded: W1's non-spacing mark takes the class before it; the subtraction is checked so the first position has no `before` rather than wrapping, and the `None` arm is the start-of-sequence class the rule names
 crates/sigha-text/src/bidi.rs|cmp|if (nl as usize) <= MAX_DEPTH && ov_iso == 0 && ov_emb == 0 {	none: unrecorded
 crates/sigha-text/src/bidi.rs|cmp|if cp < 0x80 {	none: unrecorded
 crates/sigha-text/src/cff.rs|checked|(be16(data, p.checked_add(2)?)?, p.checked_add(4)?)	none: unrecorded
@@ -497,6 +520,11 @@ crates/sigha-text/src/cff.rs|checked|out.push(first.checked_add(i)?);	none: unre
 crates/sigha-text/src/cff.rs|checked|p = p.checked_add(2)?;	none: unrecorded
 crates/sigha-text/src/cff.rs|checked|return Some((Index::default(), at.checked_add(2)?));	none: unrecorded
 crates/sigha-text/src/cff.rs|cmp|if upem.is_finite() && upem > 0.0 && upem < 1_000_000.0 {	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
+crates/sigha-text/src/charstring.rs|cmp|if count < 1240 {	format: the Type 2 subroutine index bias is 107 below 1240, 1131 below 33900 and 32768 above; the two thresholds are the format's own, and the code reads them instead of choosing them
+crates/sigha-text/src/charstring.rs|cmp|if depth > MAX_DEPTH {	format: a charstring that nests subroutine calls deeper than 10 is refused; the cap keeps a font that calls itself from running the interpreter out of stack, and 10 is the depth the interpreter allows
+crates/sigha-text/src/charstring.rs|cmp|if self.segs.len() >= MAX_SEGMENTS {	format: a cap on the segments one glyph may expand to (1 << 20), chosen for memory; a font that exceeds it is refused, and the number is the interpreter's budget rather than a claim about the format
+crates/sigha-text/src/charstring.rs|cmp|if self.stack.len() >= MAX_STACK {	format: the operand stack holds 48 entries; a charstring that asks for a 49th is malformed, and the interpreter refuses it rather than growing the stack
+crates/sigha-text/src/charstring.rs|cmp|} else if count < 33900 {	format: the same bias thresholds as the row above - 33900 is where the format's third bias starts, and no charstring is refused by it
 crates/sigha-text/src/font.rs|checked|if off.checked_add(len).map(|e| e <= data.len()) != Some(true) {	none: unrecorded
 crates/sigha-text/src/font.rs|checked|let i = if gid < n { gid } else { n.checked_sub(1)? };	none: unrecorded
 crates/sigha-text/src/font.rs|checked|let t = self.data.get(o..o.checked_add(l)?)?;	none: unrecorded
@@ -504,11 +532,10 @@ crates/sigha-text/src/font.rs|checked|let table = self.data.get(*o..o.checked_ad
 crates/sigha-text/src/font.rs|cmp|if depth >= MAX_COMPONENT_DEPTH {	none: unrecorded
 crates/sigha-text/src/font.rs|cmp|let cp = if self.symbolic && cp >= 0xf000 { cp & 0xff } else { cp };	none: unrecorded
 crates/sigha-text/src/font.rs|cmp|let t = |v: f32| (v.is_finite() && v >= f32::from(i16::MIN) && v <= f32::from(i16::MAX)).then_some(v as i16);	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
-crates/sigha-text/src/charstring.rs|cmp|if count < 1240 {	format: the Type 2 subroutine index bias is 107 below 1240, 1131 below 33900 and 32768 above; the two thresholds are the format's own, and the code reads them instead of choosing them
-crates/sigha-text/src/charstring.rs|cmp|} else if count < 33900 {	format: the same bias thresholds as the row above - 33900 is where the format's third bias starts, and no charstring is refused by it
-crates/sigha-text/src/charstring.rs|cmp|if depth > MAX_DEPTH {	format: a charstring that nests subroutine calls deeper than 10 is refused; the cap keeps a font that calls itself from running the interpreter out of stack, and 10 is the depth the interpreter allows
-crates/sigha-text/src/charstring.rs|cmp|if self.segs.len() >= MAX_SEGMENTS {	format: a cap on the segments one glyph may expand to (1 << 20), chosen for memory; a font that exceeds it is refused, and the number is the interpreter's budget rather than a claim about the format
-crates/sigha-text/src/charstring.rs|cmp|if self.stack.len() >= MAX_STACK {	format: the operand stack holds 48 entries; a charstring that asks for a 49th is malformed, and the interpreter refuses it rather than growing the stack
+crates/sigha-xorsat/src/bin/xorsat.rs|cmp|if buf.len() > 100 { buf.push( ); writeln!(f, , buf).ok(); buf = String::from( ); }	format: the model dump wraps its `v` line at 100 bytes; the number is a line width in a file the solver writes, not a bound on anything it reads
+crates/sigha-xorsat/src/cdcl.rs|assert|assert!(lits.len() <= old && lits.len() >= 2);	format: an invariant of 1-UIP learning - a learned clause is at least two literals and never longer than the clause it came from - asserted rather than assumed, because a violation would be a wrong clause and not a slow run
+crates/sigha-xorsat/src/cdcl.rs|cmp|if self.act[v as usize] > 1e100 {	format: the VSIDS activity rescale threshold, chosen so the f64 sum cannot reach the type's maximum; a property of the counter, not of the instance
+crates/sigha-xorsat/src/cdcl.rs|cmp|if self.wgarbage > self.watchers.len() / 2 && self.watchers.len() > 4096 { self.wcompact(); }	format: a watcher-arena compaction threshold chosen for memory cost - 4096 is where a compaction pays for itself - and not a limit on what the solver accepts
 src/bmp_read.rs|cmp|if dib >= 56 { u32_at(data, at + 12).unwrap_or(0) } else { 0 },	none: unrecorded
 src/bmp_write.rs|cmp|if w > i32::MAX as u32 || h > i32::MAX as u32 || total > u32::MAX as u64 {	none: unrecorded
 src/epub_write.rs|cmp|let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };	none: unrecorded
@@ -548,6 +575,9 @@ src/jbig2.rs|cmp|self.clow += if self.bp < self.data.len() { (self.data[self.bp]
 src/jbig2.rs|cmp|syms > 65536 || instances > 262144	none: unrecorded
 src/jbig2.rs|cmp||| (w as u64) * (h as u64) > crate::util::MAX_PIXELS	none: unrecorded
 src/jpeg_write.rs|cmp|if t > 255 {	none: unrecorded
+src/kinds.rs|cmp|b.len() > 188 && b[0] == 0x47 && b[188] == 0x47	none: unrecorded
+src/kinds.rs|cmp|b.len() > 192 && b[0] == 0x47 && b[192] == 0x47	none: unrecorded
+src/kinds.rs|cmp|b.len() >= 7 && b[0] == 0xFF && b[1] & 0xF6 == 0xF0 && b[1] & 0x06 == 0	none: unrecorded
 src/lib.rs|cmp|if thin < pdf_read::PAGE_MIN_CHARS {	none: unrecorded
 src/mcp.rs|cmp|if text.chars().count() > LIMIT {	none: unrecorded
 src/meta.rs|cmp|if exif.len() > EXIF_MAX {	none: unrecorded
@@ -604,6 +634,7 @@ src/util.rs|cmp|c if (c as u32) < 0x20 && c != && c != => o.push( ),	none: unrec
 src/util.rs|cmp|if n > MAX_PIXELS {	none: unrecorded
 src/util.rs|cmp|if pid > i32::MAX as u32 {	none: unrecorded
 src/util.rs|cmp|while v >= 1024.0 && i < U.len() - 1 {	none: unrecorded
+src/video.rs|checked|.checked_add(len)	witness: start is a sample's offset in the file and len its size, both read from the file's own sample table; the checked add is the guard that the sample lies inside the bytes that were read, and a file whose sample points past its own end is refused by name instead of read
 src/video.rs|cmp|a >= self.audio.len() || (v < self.video.len() && vpts * i64::from(rate) <= asamples * 90_000);	none: unrecorded
 src/video.rs|cmp|if pixels > GIF_MAX_FRAME_BYTES {	none: unrecorded
 src/video.rs|cmp|let bitrate = if channels > 1 { 128_000 } else { 96_000 };	none: unrecorded
@@ -635,32 +666,3 @@ src/xlsx_write.rs|cmp|if cols > MAX_COLS {	none: unrecorded
 src/xlsx_write.rs|cmp|if rows > MAX_ROWS {	none: unrecorded
 src/xlsx_write.rs|cmp|} else if z + 25_569 <= 60 {	none: unrecorded
 src/zip_dir.rs|cmp|if depth > MAX_DEPTH {	none: unrecorded
-crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|if level_prefix > CAVLC_MAX_LEVEL_PREFIX {	test: crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64
-crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|if *suffix_length > CAVLC_MAX_SUFFIX_LENGTH {	test: crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64
-crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|&& suffix_length < CAVLC_MAX_SUFFIX_LENGTH	test: crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64
-crates/sigha-codecs/src/media/video/h264/cavlc.rs|cmp|if span < 4096 {	provable: no test is owed and none can fire - the guard sits inside `if level_prefix >= 16`, so the span is 2^(level_prefix - 3) with an exponent of at least 13, and 2^13 = 8192 is above the 4096 the spec subtracts. The subtraction therefore never borrows, the branch cannot be taken, and the guard is what says so at the site instead of leaving it to be read off the shift; the bound the level code then sits under is `h264_cavlc_the_level_shift_stays_inside_an_i64`
-crates/sigha-codecs/src/media/video/h264/cavlc.rs|assert|const _: () = assert!(CAVLC_MAX_LEVEL_PREFIX == 32);	guarded: the const assertion on the same line is the witness; `cargo check -p sigha-codecs` fails if the number moves, and the burhan test proves at it
-crates/sigha-codecs/src/media/video/h264/cavlc.rs|assert|const _: () = assert!(CAVLC_MAX_SUFFIX_LENGTH == 6);	guarded: the const assertion on the same line is the witness; `cargo check -p sigha-codecs` fails if the number moves, and the burhan test proves at it
-src/video.rs|checked|.checked_add(len)	witness: start is a sample's offset in the file and len its size, both read from the file's own sample table; the checked add is the guard that the sample lies inside the bytes that were read, and a file whose sample points past its own end is refused by name instead of read
-
-crates/sigha-codecs/src/media/video/h264/slice.rs|checked|msb = self.prev_msb.checked_add(max_lsb).ok_or_else(|| {	untestable: reaching this needs `prev_msb` within one MaxPicOrderCntLsb of i32::MAX, and the msb moves one MaxPicOrderCntLsb per wrap while a wrap needs two frames (the lsb has to fall and then rise again), so the value is about 2^31 frames away - a test cannot walk it. The guard is what stands between a long stream and a wrapped picture order count, and `a_frame_count_added_to_its_offset_is_refused_past_an_i32` is the witness for the same shape one branch over
-crates/sigha-codecs/src/media/video/h264/slice.rs|checked|msb = self.prev_msb.checked_sub(max_lsb).ok_or_else(|| {	untestable: the other direction of the same walk, 2^31 frames from zero for the same reason
-crates/sigha-codecs/src/media/video/h264/slice.rs|checked|let top = msb.checked_add(lsb).ok_or_else(|| {	provable: no test needed - `msb` is always a multiple of MaxPicOrderCntLsb (it starts at zero and every step is +-MaxPicOrderCntLsb, refused when it would pass i32::MAX), and `lsb` is read with `log2_max_pic_order_cnt_lsb` bits so it is below MaxPicOrderCntLsb; the sum is therefore at most i32::MAX - 1 and the guard cannot fire. Defence in depth, kept so a future edit that makes `msb` something else cannot silently wrap
-crates/sigha-codecs/src/media/video/h264/slice.rs|checked|let counted = (frame_num_offset as i32).checked_add(frame_num).ok_or_else(|| {	test: crates/sigha-codecs/src/media/video/h264/slice.rs::picture_order_count_guards::a_frame_count_added_to_its_offset_is_refused_past_an_i32
-crates/sigha-codecs/src/media/video/h264/slice.rs|checked|let doubled = 2i32.checked_mul(counted).ok_or_else(|| {	test: crates/sigha-codecs/src/media/video/h264/slice.rs::picture_order_count_guards::twice_a_frame_count_that_is_not_an_i32_is_refused
-crates/sigha-codecs/src/media/video/h264/slice.rs|checked|doubled.checked_sub(1).ok_or_else(|| {	provable: no test is owed and none can fail - the two facts are in the code: `frame_num` reaches this function through `i32::try_from(h.frame_num)`, so it is never negative, and `prev_frame_num_offset` starts at zero and is only ever assigned `self.prev_frame_num_offset.wrapping_add(max_frame_num)`, so it is never negative either. Their sum is therefore at least zero, twice it is at least zero, and subtracting one from a value at least zero never borrows. The guard is defence in depth for a future edit that makes either input signed, and `twice_a_frame_count_that_is_not_an_i32_is_refused` is the test that reaches the branch it sits in
-crates/burhan/src/data.rs|checked|Expr::Lit(n) => Ok(Expr::Lit(n.checked_add(1).ok_or(Error::Numeral(	format: a numeral is the successor iterated, and the successor of `u128::MAX` has no numeral in this term language; the case refuses rather than wrapping, which is the same refusal `eval_lit` and `succ_lit` make
-crates/burhan/src/data.rs|checked|match fuel.checked_sub(1) {	format: the step budget is a number this module states; a term that runs out of it is refused rather than reduced further, and the subtraction that spends it is the checked one
-crates/burhan-parse/generated/axml_element_reader.rs|checked|let declared = fixed.checked_add(records)?;	format: the size the chunk declares is the fixed part plus every record, which is the relation the format states, and the sum is checked because both halves come from the file
-crates/burhan-parse/generated/axml_element_reader.rs|checked|let end = HEADER.checked_add(usize::try_from(records).ok()?)?;	format: the end of the chunk is the header plus every record, and it is computed before the slice so a size the file carries cannot walk past it
-crates/burhan-parse/generated/axml_element_reader.rs|checked|let records = count.checked_mul(STRIDE)?;	format: the axml element chunk fixes one attribute record at 0x14 bytes, and the count is a number the file carries, so the product is checked rather than wrapped
-crates/burhan/src/fraction.rs|checked|.checked_sub(1)	format: literal denominators must be positive; zero is refused when converting a denominator to its predecessor
-crates/sigha-formats/src/pdf_content/lex.rs|cmp|if depth > MAX_DEPTH {	witness: a nest of 64 arrays is read and a nest of 66 is refused (cargo test -p sigha-formats --lib nesting_past_the_limit_is_refused); the number is the object parser's MAX_DEPTH, chosen and not derived - see limits-classes.txt
-crates/sigha-xorsat/src/bin/xorsat.rs|cmp|if buf.len() > 100 { buf.push( ); writeln!(f, , buf).ok(); buf = String::from( ); }	format: the model dump wraps its `v` line at 100 bytes; the number is a line width in a file the solver writes, not a bound on anything it reads
-crates/sigha-xorsat/src/cdcl.rs|assert|assert!(lits.len() <= old && lits.len() >= 2);	format: an invariant of 1-UIP learning - a learned clause is at least two literals and never longer than the clause it came from - asserted rather than assumed, because a violation would be a wrong clause and not a slow run
-crates/sigha-xorsat/src/cdcl.rs|cmp|if self.act[v as usize] > 1e100 {	format: the VSIDS activity rescale threshold, chosen so the f64 sum cannot reach the type's maximum; a property of the counter, not of the instance
-crates/sigha-xorsat/src/cdcl.rs|cmp|if self.wgarbage > self.watchers.len() / 2 && self.watchers.len() > 4096 { self.wcompact(); }	format: a watcher-arena compaction threshold chosen for memory cost - 4096 is where a compaction pays for itself - and not a limit on what the solver accepts
-crates/sigha-text/src/bidi.rs|checked|let before = s.checked_sub(1).and_then(|p| t.get(p).copied());	guarded: the subtraction is checked so a run that starts at position 0 has no `before` rather than wrapping to the end, and the `get` that follows is the bound; the `None` arm is the start-of-sequence class the rule names
-crates/sigha-text/src/bidi.rs|checked|let lead = match s.checked_sub(1).and_then(|p| t.get(p).copied()) {	guarded: the same walk as W6's, for W7's run of neutrals: a run at position 0 has no leading class and takes the start-of-sequence class, and the `get` is the bound
-crates/sigha-text/src/bidi.rs|checked|let (Some(p), Some(n)) = (k.checked_sub(1).and_then(|i| t.get(i).copied()), t.get(k + 1).copied()) else {	guarded: W4 and W5 need both neighbours, so the loop runs 1..m-1 and the `checked_sub`/`get` pair says the same thing without an index; a separator with no neighbour on either side is left as it is
-crates/sigha-text/src/bidi.rs|checked|let replacement = match k.checked_sub(1).and_then(|p| t.get(p).copied()) {	guarded: W1's non-spacing mark takes the class before it; the subtraction is checked so the first position has no `before` rather than wrapping, and the `None` arm is the start-of-sequence class the rule names
