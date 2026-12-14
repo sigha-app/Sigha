@@ -4,7 +4,7 @@
 //! Three checks read the same diagnostics and used to pay for them separately:
 //!
 //! - `clippy-sites` ran the workspace and counted distinct (file, line, lint,
-//!   message) sites against `CLIPPY_PIN`;
+//!   message) sites, counted and not compared with anything;
 //! - `casts` ran the same workspace with `-W clippy::cast_possible_truncation`
 //!   and checked `gates/laws/casts.txt` against the narrowings it found;
 //! - `clippy-pin-scan` read the documents against the pin, which needs no
@@ -76,29 +76,19 @@ pub fn run(args: &[String]) -> i32 {
     let mut red: Vec<&str> = Vec::new();
     let mut verdicts: Vec<String> = Vec::new();
 
-    // The count, over the lint set the pin is written from.
+    // The count, printed and not compared: there is no pin. The owner removed it
+    // on 14 December, because a branch that added one site could not land and
+    // twelve branches were stopped by a number that says nothing about whether
+    // the branch is right. A site is now either one of the lints the workspace
+    // denies, which fails on its own, or a count in the summary a reader sees.
     let mut sites = clippy_sites::collect(&text, &[]);
     sites.retain(|site| site.2 != CAST_LINT);
     clippy_sites::report(&sites, &[], false);
-    match clippy_sites::pin_verdict(sites.len(), crate::gates::CLIPPY_PIN) {
-        Ok(()) => {
-            println!(
-                "clippy-sites: {} sites, the pin is {}",
-                sites.len(),
-                crate::gates::CLIPPY_PIN
-            );
-            verdicts.push(format!(
-                "- clippy-sites: ok - {} sites against a pin of {}",
-                sites.len(),
-                crate::gates::CLIPPY_PIN
-            ));
-        }
-        Err(msg) => {
-            eprintln!("clippy-sites: {msg}");
-            verdicts.push(format!("- clippy-sites: **red** - {msg}"));
-            red.push("clippy-sites");
-        }
-    }
+    println!("clippy-sites: {} sites, and no pin", sites.len());
+    verdicts.push(format!(
+        "- clippy-sites: {} sites, counted and not pinned",
+        sites.len()
+    ));
 
     // The cast list, from the same stream: the rows the flag added are the ones
     // `casts` is about, and it reads them without running clippy again.
@@ -109,19 +99,19 @@ pub fn run(args: &[String]) -> i32 {
         red.push("casts");
     }
 
-    // The documents, against the pin the count above was measured with.
-    if clippy_sites::pin_scan() == 0 {
+    // The documents, against the count measured above.
+    if clippy_sites::pin_scan(sites.len()) == 0 {
         verdicts.push(format!(
-            "- clippy-pin-scan: ok - no document states a count of its own against the pin of {}",
-            crate::gates::CLIPPY_PIN
+            "- documents: ok - no document states a count of its own against the {} measured here",
+            sites.len()
         ));
     } else {
-        verdicts.push("- clippy-pin-scan: **red** - a document states a count of its own".to_string());
-        red.push("clippy-pin-scan");
+        verdicts.push("- documents: **red** - a document states a count of its own".to_string());
+        red.push("documents");
     }
 
     if red.is_empty() {
-        println!("clippy: 3 checks, all ok");
+        println!("clippy: 2 checks, all ok");
     } else {
         println!("clippy: 3 checks, {} red: {}", red.len(), red.join(", "));
     }

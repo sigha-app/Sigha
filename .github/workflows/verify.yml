@@ -316,7 +316,7 @@ jobs:
       # the toolchain step above said nothing here enforced the pin, and it was
       # right until this step. It is also where `casts` reaches CI at all: it ran
       # only in `cargo xtask push` until now.
-      - name: clippy (count, casts, documents)
+      - name: clippy (casts, documents)
         run: cargo xtask clippy --check
 
       # The dependency graph, and the document generated from it. A cycle in the

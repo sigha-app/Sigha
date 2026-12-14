@@ -17,7 +17,7 @@ check names the command and the tree it ran on.
 | what it checks | the command |
 | --- | --- |
 | the six checks that read the tree against a committed list: the source-shape laws under `gates/laws/`, the claims matrix and the evidence each cell names, every declared format's fixture, every `--check` and the workflow that runs it, the generated lane page, and the files that are a function of the tree | `cargo xtask tables --check` |
-| the clippy count against `CLIPPY_PIN`, the proven narrowing casts in `gates/laws/casts.txt`, and the documents that must not restate the count | `cargo xtask clippy --check` |
+| the clippy sites, counted and not pinned, the proven narrowing casts in `gates/laws/casts.txt`, and the documents that must not restate the count | `cargo xtask clippy --check` |
 | the mutation run: five deliberate changes, and the mutants the suite missed (nightly on `main`, and on a pull request that carries the `mutate` label) | `cargo xtask mutate --check` |
 | every reader fed files that lie, and every crash ever found replayed | `cargo xtask fuzz` |
 | the harness binaries, which are programs and not `#[test]` cases | `cargo xtask harness-checks` |
@@ -68,7 +68,7 @@ cost the same order of time. Measured on one core on 12 December 2026 on
 0.9 s, generated 0.8 s. They are one command, `cargo xtask tables --check`, and
 they were already paying that time one after another inside one workflow step.
 
-Three more read clippy. `clippy-sites` counts the sites against `CLIPPY_PIN`,
+Three more read clippy. `clippy-sites` counts the sites and pins nothing,
 `casts` checks the proven narrowings against `gates/laws/casts.txt`, and
 | the functions in the input surface with neither a claim nor a reason, against `CLAIM_PIN` | `cargo xtask claims` |
 `clippy-pin-scan` reads the documents. `casts` needs
@@ -326,16 +326,19 @@ to run and the ones that cannot be run, each with its reason, and then runs the
 first list. A harness nobody listed is a harness that quietly stops checking
 anything.
 
-### The clippy pin
+### The clippy sites
 
 `cargo clippy` over the workspace with `--cap-lints warn`, counted by `cargo
-xtask clippy-sites` and compared against `CLIPPY_PIN` in
-`crates/xtask/src/gates.rs`, which is the only place the number is written down;
-| the functions in the input surface with neither a claim nor a reason, against `CLAIM_PIN` | `cargo xtask claims` |
-`cargo xtask clippy-pin-scan` fails if a document states a count of its own. The
-pin is checked in both directions: a count above it fails, and a count below it
-fails too, with the message naming the lower number, because a stale pin is a pin
-that has stopped measuring anything.
+xtask clippy-sites` and printed. There is no pin, and the count is not a gate: it
+is a number a reader sees in the run's summary.
+
+It was a pin of 189 until 14 December, when twelve branches were stopped by it -
+a branch that added one site could not land, however right the rest of it was -
+and the owner removed it. A site that matters is a lint the workspace denies, and
+denying it fails on its own, on the line that carries it.
+
+`cargo xtask clippy-pin-scan` still reads the documents: a document that states a
+count of its own has to state the one this run measured.
 
 ### The claim pin
 
