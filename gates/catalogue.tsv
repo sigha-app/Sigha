@@ -15,6 +15,9 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
+# emittable: 26 theorem(s) of 202 carry a derivation `recorder::emit` can write. This number
+# may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
+# verify, and the artifact that verification runs on does not exist for it.
 # prover-backed: 3 theorem(s) of 202 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
