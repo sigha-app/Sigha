@@ -3,7 +3,8 @@
 //! checked. Nothing here computes a division; every theorem takes the division
 //! as a hypothesis and says what follows from it.
 
-use crate::kernel::*;
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::*;
 use crate::order::*;
 use crate::peano::*;
 use crate::total::zero_or_succ_all;

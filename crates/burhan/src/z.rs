@@ -14,20 +14,9 @@
 //! `(a + f) + d` and `(e + b) + d` out of the two premises, and cancellation
 //! drops the `d`.
 
-use crate::kernel::{
-    Error,
-    Expr,
-    Prop,
-    Thm,
-    add_congr,
-    assume,
-    imp_elim,
-    imp_intro,
-    lit_ne,
-    refl,
-    sym,
-    z_elim,
-    z_intro,
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::{
+    add_congr, assume, imp_elim, imp_intro, lit_ne, mul_congr, refl, sym, z_elim, z_intro,
     zero_add_ax,
 };
 use crate::peano;
@@ -225,45 +214,45 @@ pub fn z_mul_add(
     let d11 = peano::chain(&[
         peano::mul_comm_at(&(a1.clone() + b1.clone()), c1)?,
         peano::distrib_at(c1, a1, b1)?,
-        crate::kernel::add_congr(&peano::mul_comm_at(c1, a1)?, &peano::mul_comm_at(c1, b1)?)?,
+        add_congr(&peano::mul_comm_at(c1, a1)?, &peano::mul_comm_at(c1, b1)?)?,
     ])?;
     let d22 = peano::chain(&[
         peano::mul_comm_at(&(a2.clone() + b2.clone()), c2)?,
         peano::distrib_at(c2, a2, b2)?,
-        crate::kernel::add_congr(&peano::mul_comm_at(c2, a2)?, &peano::mul_comm_at(c2, b2)?)?,
+        add_congr(&peano::mul_comm_at(c2, a2)?, &peano::mul_comm_at(c2, b2)?)?,
     ])?;
     let d12 = peano::chain(&[
         peano::mul_comm_at(&(a1.clone() + b1.clone()), c2)?,
         peano::distrib_at(c2, a1, b1)?,
-        crate::kernel::add_congr(&peano::mul_comm_at(c2, a1)?, &peano::mul_comm_at(c2, b1)?)?,
+        add_congr(&peano::mul_comm_at(c2, a1)?, &peano::mul_comm_at(c2, b1)?)?,
     ])?;
     let d21 = peano::chain(&[
         peano::mul_comm_at(&(a2.clone() + b2.clone()), c1)?,
         peano::distrib_at(c1, a2, b2)?,
-        crate::kernel::add_congr(&peano::mul_comm_at(c1, a2)?, &peano::mul_comm_at(c1, b2)?)?,
+        add_congr(&peano::mul_comm_at(c1, a2)?, &peano::mul_comm_at(c1, b2)?)?,
     ])?;
 
     // left = A: each factor of the sum distributes
-    let left_eq = crate::kernel::add_congr(&d11, &d22)?;
+    let left_eq = add_congr(&d11, &d22)?;
     // right = D
-    let right_eq = crate::kernel::add_congr(&d12, &d21)?;
+    let right_eq = add_congr(&d12, &d21)?;
 
     // left + other_right = A + B
-    let step1 = crate::kernel::add_congr(&left_eq, &crate::kernel::refl(&other_right)?)?;
+    let step1 = add_congr(&left_eq, &refl(&other_right)?)?;
     // A + B = C + D: the same eight monomials, paired the other way
-    let step2 = crate::kernel::add_congr(
+    let step2 = add_congr(
         &peano::add4_at(&x1, &x2, &x3, &x4)?,
         &peano::add4_at(&q1, &q2, &q3, &q4)?,
     )?;
     // C + D = other_left + right
-    let step3 = crate::kernel::sym(&crate::kernel::add_congr(
-        &crate::kernel::refl(&other_left)?,
+    let step3 = sym(&add_congr(
+        &refl(&other_left)?,
         &right_eq,
     )?)?;
 
     let _ = (&a_side, &d_side);
     let eq = peano::chain(&[step1, step2, step3])?;
-    crate::kernel::z_intro(&left, &right, &other_left, &other_right, &eq)
+    z_intro(&left, &right, &other_left, &other_right, &eq)
 }
 
 /// `ZEq(a, b, c, d)` and `ZEq(e, f, g, h)` give
@@ -914,7 +903,7 @@ mod tests {
 fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
     peano::chain(&[
         sym(&peano::distrib_at(k, x, y)?)?,       // k*(x+y) = k*x + k*y
-        crate::kernel::mul_congr(&refl(k)?, eq)?, //         = k*(z+w)
+        mul_congr(&refl(k)?, eq)?, //         = k*(z+w)
         peano::distrib_at(k, z, w)?,              //         = k*z + k*w
     ])
 }
@@ -922,7 +911,7 @@ fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Re
 fn scaled_right(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
     peano::chain(&[
         sym(&peano::mul_distrib_right(k, x, y)?)?, // (x+y)*k = x*k + y*k
-        crate::kernel::mul_congr(eq, &refl(k)?)?,  //          = (z+w)*k
+        mul_congr(eq, &refl(k)?)?,  //          = (z+w)*k
         peano::mul_distrib_right(k, z, w)?,        //          = z*k + w*k
     ])
 }

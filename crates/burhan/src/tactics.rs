@@ -20,7 +20,7 @@ macro_rules! at {
     ($t:expr, $($term:expr),+ $(,)?) => {{
         let mut __thm = $t;
         $(
-            __thm = $crate::kernel::all_elim(&__thm, $term)?;
+            __thm = $crate::recorder::all_elim(&__thm, $term)?;
         )+
         ::core::result::Result::<_, $crate::kernel::Error>::Ok(__thm)
     }};
@@ -36,7 +36,7 @@ macro_rules! close {
     ($t:expr, $($name:expr),+ $(,)?) => {{
         let mut __thm = $t;
         $(
-            __thm = $crate::kernel::all_intro($name, &__thm)?;
+            __thm = $crate::recorder::all_intro($name, &__thm)?;
         )+
         ::core::result::Result::<_, $crate::kernel::Error>::Ok(__thm)
     }};

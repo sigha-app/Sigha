@@ -104,14 +104,50 @@ fn add_assoc_all() -> Result<Thm, Error> {
 }
 
 /// `x + y = y + x` for any two terms.
+/// The law, proved once and shared.
+///
+/// `_at` used to call the nullary proof afresh at every instantiation, so a
+/// derivation that used `add_assoc` a hundred times paid for a hundred inductive
+/// proofs of `add_assoc`. The proof is one value: it is built once and every
+/// instantiation hangs its own `all_elim` chain off the same derivation, which
+/// the recorder's trace shares.
+fn cached(slot: &'static std::sync::OnceLock<Thm>, build: fn() -> Result<Thm, Error>) -> Result<Thm, Error> {
+    if let Some(theorem) = slot.get() {
+        return Ok(theorem.clone());
+    }
+    let theorem = build()?;
+    let _ = slot.set(theorem.clone());
+    Ok(theorem)
+}
+
+fn add_comm_cached() -> Result<Thm, Error> {
+    static SLOT: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+    cached(&SLOT, add_comm_all)
+}
+
+fn add_assoc_cached() -> Result<Thm, Error> {
+    static SLOT: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+    cached(&SLOT, add_assoc_all)
+}
+
+fn mul_comm_cached() -> Result<Thm, Error> {
+    static SLOT: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+    cached(&SLOT, mul_comm_all)
+}
+
+fn distrib_cached() -> Result<Thm, Error> {
+    static SLOT: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+    cached(&SLOT, distrib_all)
+}
+
 pub fn add_comm_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&add_comm_all()?, x)?;
+    let t = all_elim(&add_comm_cached()?, x)?;
     all_elim(&t, y)
 }
 
 /// `(x + y) + z = x + (y + z)` for any three terms.
 pub fn add_assoc_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&add_assoc_all()?, x)?, y)?;
+    let t = all_elim(&all_elim(&add_assoc_cached()?, x)?, y)?;
     all_elim(&t, z)
 }
 
@@ -162,7 +198,7 @@ fn mul_comm_all() -> Result<Thm, Error> {
 
 /// `x * y = y * x` for any two terms.
 pub fn mul_comm_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&mul_comm_all()?, x)?;
+    let t = all_elim(&mul_comm_cached()?, x)?;
     all_elim(&t, y)
 }
 
@@ -180,7 +216,7 @@ fn distrib_all() -> Result<Thm, Error> {
 
 /// `x * (y + z) = x*y + x*z` for any three terms.
 pub fn distrib_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&distrib_all()?, x)?, y)?;
+    let t = all_elim(&all_elim(&distrib_cached()?, x)?, y)?;
     all_elim(&t, z)
 }
 

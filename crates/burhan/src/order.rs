@@ -6,7 +6,8 @@
 //! `le_elim` and the arithmetic in `peano`.
 
 use crate::at;
-use crate::kernel::*;
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::*;
 use crate::peano::*;
 
 fn split(t: &Thm) -> Result<(Expr, Expr, Expr), Error> {
