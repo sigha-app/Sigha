@@ -1246,6 +1246,66 @@ pub fn squares_zero(x: &Expr) -> Result<Thm, Error> {
     imp_intro(&hyp, &t)
 }
 
+/// `norm_nat(a, b, k, n)  |-  n = 0 -> (a = 0 and b = 0)`: a pair whose norm is
+/// zero is the pair of zeros.
+///
+/// The norm is `k*k + a*b`, a sum of naturals, so a zero norm forces `k*k = 0`
+/// and `a*b = 0`. `squares_zero` makes `k = 0`, and `mul_eq_zero` makes one of
+/// `a`, `b` zero; `apart` is what turns that disjunction into a conjunction, since
+/// at `k = 0` its two branches both say `a = b`.
+pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let (kk, ab) = (k.clone() * k.clone(), a.clone() * b.clone());
+    let hyp = norm_nat(a, b, k, n);
+    let h = assume(hyp.clone())?;
+    let apart = and_elim_left(&h)?;
+    let value = and_elim_right(&h)?;
+    let hn = assume(Prop::Eq(n.clone(), zero.clone()))?;
+    let sum_zero = peano::chain(&[sym(&value)?, hn])?;          // k*k + a*b = 0
+    let kk_zero = imp_elim(&peano::zero_sum_at(&kk, &ab)?, &sum_zero)?;
+    let k_zero = imp_elim(&squares_zero(k)?, &kk_zero)?;
+    let ab_zero = imp_elim(
+        &peano::zero_sum_at(&ab, &kk)?,
+        &peano::chain(&[sym(&peano::add_comm_at(&kk, &ab)?)?, sum_zero])?,
+    )?;
+    let either = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, a)?, b)?, &ab_zero)?;
+    // a branch `x + k = y` at `k = 0` says `x = y`
+    let at_zero = |x: &Expr, y: &Expr, branch: &Thm| -> Result<Thm, Error> {
+        let opened = rewrite_in(&(x.clone() + k.clone()), &k_zero)?;
+        peano::chain(&[
+            sym(&peano::add_zero_at(x)?)?,
+            sym(&peano::chain(&[sym(branch)?, opened])?)?,
+        ])
+    };
+    let a_zero = Prop::Eq(a.clone(), zero.clone());
+    let b_zero = Prop::Eq(b.clone(), zero.clone());
+    let p1 = Prop::Eq(b.clone() + k.clone(), a.clone());
+    let p2 = Prop::Eq(a.clone() + k.clone(), b.clone());
+    let branch_1 = {
+        let hp = assume(p1.clone())?;
+        let b_eq_a = at_zero(b, a, &hp)?;
+        imp_intro(&p1, &sym(&b_eq_a)?)?
+    };
+    let branch_2 = {
+        let hp = assume(p2.clone())?;
+        let a_eq_b = at_zero(a, b, &hp)?;
+        imp_intro(&p2, &a_eq_b)?
+    };
+    let a_eq_b = or_elim(&apart, &branch_1, &branch_2)?;
+    let from_a = {
+        let ha = assume(a_zero.clone())?;
+        let bz = peano::chain(&[sym(&a_eq_b)?, ha.clone()])?;
+        imp_intro(&a_zero.clone(), &and_intro(&ha, &bz)?)?
+    };
+    let from_b = {
+        let hb = assume(b_zero.clone())?;
+        let az = peano::chain(&[a_eq_b, hb.clone()])?;
+        imp_intro(&b_zero.clone(), &and_intro(&az, &hb)?)?
+    };
+    let both = or_elim(&either, &from_a, &from_b)?;
+    imp_intro(&hyp, &imp_intro(&Prop::Eq(n.clone(), zero.clone()), &both)?)
+}
+
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two
@@ -2722,6 +2782,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ),
         ("norm_value_at_the_distance", norm_value_at_the_distance(&Expr::var("a"), &Expr::var("b"), &Expr::var("k"))?),
         ("squares_zero", squares_zero(&Expr::var("x"))?),
+        (
+            "norm_nat_zero",
+            norm_nat_zero(&Expr::var("a"), &Expr::var("b"), &Expr::var("k"), &Expr::var("n"))?,
+        ),
         ("norm_value_le_the_larger", norm_value_le_the_larger(&Expr::var("sa"), &Expr::var("sb"), &Expr::var("k"))?),
         ("norm_mul_at", norm_mul_at(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
         ("two_at", two_at(&Expr::var("x"))?),
