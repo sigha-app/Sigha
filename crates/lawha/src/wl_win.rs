@@ -219,10 +219,11 @@ pub struct Window {
     toplevel: *mut Proxy,
     shared: Rc<RefCell<Shared>>,
     
-    #[allow(dead_code)] 
-    keyboard_listener: Box<wl_ffi::KeyboardListener>,
-    #[allow(dead_code)] 
-    pointer_listener: Box<wl_ffi::PointerListener>,
+    // Held for their lifetime and never read: the `Proxy` keeps a pointer to
+    // each listener's vtable, and the listener is unregistered when its box
+    // drops. A field that is only a lifetime is a field with an underscore.
+    _keyboard_listener: Box<wl_ffi::KeyboardListener>,
+    _pointer_listener: Box<wl_ffi::PointerListener>,
 }
 
 impl Window {
@@ -447,8 +448,8 @@ impl Window {
                 xdg_surface,
                 toplevel,
                 shared,
-                keyboard_listener,
-                pointer_listener,
+                _keyboard_listener: keyboard_listener,
+                _pointer_listener: pointer_listener,
             };
             
             {

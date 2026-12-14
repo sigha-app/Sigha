@@ -55,19 +55,6 @@ pub struct Point {
     pub y: i32,
 }
 
-/// The point and private word a wheel message can be asked for, which the arm
-/// below asks for and then does nothing with.
-///
-/// Both fields go unread, exactly as they did in `win32.rs`, and the arm is
-/// kept line for line rather than tidied here: a move that also deletes is a
-/// move nobody can review.
-#[repr(C)]
-#[allow(dead_code)]
-struct MsgPoint {
-    pt: Point,
-    lprivate: u32,
-}
-
 /// What a window keeps between one message and the next.
 ///
 /// It was `Shared` in `win32.rs`. Nothing in it is a Windows type: the event
@@ -186,8 +173,6 @@ pub fn translate(
         }
         WM_MOUSEWHEEL => {
             let delta = ((wparam >> 16) & 0xffff) as i16 as f32 / 120.0;
-            let p = MsgPoint { pt: Point { x: 0, y: 0 }, lprivate: 0 };
-            let _ = p;
             let mut s = shared.borrow_mut();
             s.events.push(InputEvent::Scroll { dx: 0.0, dy: -delta });
             return Some(0);
