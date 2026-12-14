@@ -112,9 +112,9 @@ derived	order.rs	fb03580d43db85c8
 derived	peano.rs	a6f629669b252b27
 derived	pow.rs	072b70036615b863
 derived	total.rs	0319e46702362606
-derived	trig.rs	ce192935a0d0f341
+derived	trig.rs	ea9876ddbca1721b
 derived	z.rs	7730dfb704482abd
-derived	zorder.rs	289366d0abec6fb3
+derived	zorder.rs	e60428224bb3f58c
 derived	fraction.rs	60fe73a18e189b8a
 derived	perm.rs	29f0edc1d5ffdcb9
 derived	data.rs	49de90a831eeef99
@@ -481,6 +481,8 @@ text	artifact.rs	00f193528d6b9de0
 the_sign_cannot_be_closed	c3.rs	437f2036c8bc6c00
 three_at	eisenstein.rs	d22deb439eb04b3b
 three_bd_square	eisenstein.rs	9c1a772be75ee8a3
+cosines_at_120	trig.rs	277ce831914169c0
+cosines_at_60	trig.rs	b228dbccc8d2bb0d
 three_four_five_is_a_pythagorean_triple	trig.rs	14bba633a3524bc4
 three_lt_four	eisenstein.rs	9140b5174b34a72f
 times	fraction.rs	22924830288d2abd
@@ -509,6 +511,7 @@ z_le_antisym	zorder.rs	ed4a55ddb68ecbb5
 z_le_neg	zorder.rs	95c39b14e04998d9
 z_le_refl	zorder.rs	3dfb76d23b139c3f
 z_le_scale	zorder.rs	00b9c67490729161
+z_le_trans	zorder.rs	132b92c51edb1f31
 z_mul	z.rs	f2b73dce983260a6
 z_mul_add	z.rs	1736b0c2ff59580b
 z_mul_congr	z.rs	e9afc76d01769e01

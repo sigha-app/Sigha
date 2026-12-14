@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 43 `mod`, 912 `use`, 985 path expressions written in the code. Glob imports in this tree: **125**, in **84** of the 603 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 43 `mod`, 913 `use`, 987 path expressions written in the code. Glob imports in this tree: **126**, in **85** of the 604 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-71 modules.
+72 modules.
 
 ```mermaid
 graph LR
@@ -302,6 +302,7 @@ graph LR
   crate__tiff(["tiff"])
   crate__total(["total"])
   crate__trig(["trig"])
+  crate__trig__tests(["trig::tests"])
   crate__z(["z"])
   crate__z__tests(["z::tests"])
   crate__zorder(["zorder"])
@@ -1086,8 +1087,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1602 |
-| INFERRED | 338 |
+| EXTRACTED | 1604 |
+| INFERRED | 339 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1124,6 +1125,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::machine` | `sigha-base::crate::pixels` | INFERRED |
 | `burhan::crate::pi` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::prove` | `sigha-base::crate` | INFERRED |
+| `burhan::crate::trig` | `sigha-base::crate` | INFERRED |
 | `harness::crate` | `lawha::crate::term_probe` | INFERRED |
 | `harness::crate` | `lawha::crate::text` | INFERRED |
 | `harness::crate` | `sigha-base64::crate` | INFERRED |
@@ -1295,7 +1297,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-fuzz::crate` | `sigha-hash::crate::sha2` | INFERRED |
 | `sigha-fuzz::crate::target` | `sigha-compress::crate::deflate` | INFERRED |
 | `sigha-fuzz::crate::target` | `sigha-compress::crate::deflate::inflate` | INFERRED |
-| `sigha-ipc::crate::dispatch` | `sigha-json::crate` | INFERRED |
 
 ## Modules with a glob import
 

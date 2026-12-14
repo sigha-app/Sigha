@@ -113,6 +113,115 @@ pub fn z_le_neg(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// `forall a b c d e f k j. ZLe(a, b, c, d, k) -> ZLe(c, d, e, f, j) ->
+/// ZLe(a, b, e, f, k + j)`: the order is transitive, witnesses added.
+///
+/// The two premises read `(a + d) + k = c + b` and `(c + f) + j = e + d`. Adding
+/// `b` to the second puts `c + b` on its left, and the first replaces that with
+/// `(a + d) + k`; the two sides are then the same five summands with a `d` carried
+/// at the end of each, and `add_cancel_at` drops it. What is left is
+/// `e + b = (a + k) + (f + j)`, which is the claim's equation read backwards with
+/// the two witnesses added.
+///
+/// Every step is a named permutation of the same sum: two associativities to take
+/// a sum of three apart, the summand that moves in the middle, and two to put it
+/// back together. Nothing here is normalised and nothing is searched.
+// Eight terms are the rule's own statement: a, b, c, d, e, f and the two witnesses.
+// A struct would rename them at the one call site that names the law.
+#[allow(clippy::too_many_arguments)]
+pub fn z_le_trans(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    e: &Expr,
+    f: &Expr,
+    k: &Expr,
+    j: &Expr,
+) -> Result<Thm, Error> {
+    let first = assume(zle(a, b, c, d, k))?;
+    let second = assume(zle(c, d, e, f, j))?;
+    let h1 = le_elim(&first)?; // (a + d) + k = c + b
+    let h2 = le_elim(&second)?; // (c + f) + j = e + d
+    let cf = c.clone() + f.clone();
+    let fj = f.clone() + j.clone();
+    let (ak, eb) = (a.clone() + k.clone(), e.clone() + b.clone());
+    let akfj = ak.clone() + fj.clone();
+
+    // `(e + d) + b = (e + b) + d`: the `d` the cancellation will drop, carried to
+    // the end of the right side.
+    let right_moved = peano::chain(&[
+        peano::add_assoc_at(e, d, b)?, // (e+d)+b = e+(d+b)
+        add_congr(&refl(e)?, &peano::add_comm_at(d, b)?)?, // = e+(b+d)
+        sym(&peano::add_assoc_at(e, b, d)?)?, // = (e+b)+d
+    ])?;
+    // `((c + f) + j) + b = (c + b) + (f + j)`: the second premise's left side,
+    // widened by `b` and regrouped so that `c + b` is one summand.
+    let reshaped = peano::chain(&[
+        peano::add_assoc_at(&cf, j, b)?, // ((c+f)+j)+b = (c+f)+(j+b)
+        add_congr(&refl(&cf)?, &peano::add_comm_at(j, b)?)?, // = (c+f)+(b+j)
+        sym(&peano::add_assoc_at(&cf, b, j)?)?, // = ((c+f)+b)+j
+        add_congr(&peano::add_assoc_at(c, f, b)?, &refl(j)?)?, // = (c+(f+b))+j
+        add_congr(
+            &add_congr(&refl(c)?, &peano::add_comm_at(f, b)?)?,
+            &refl(j)?,
+        )?, // = (c+(b+f))+j
+        add_congr(&sym(&peano::add_assoc_at(c, b, f)?)?, &refl(j)?)?, // = ((c+b)+f)+j
+        peano::add_assoc_at(&(c.clone() + b.clone()), f, j)?, // = (c+b)+(f+j)
+    ])?;
+    // `((a + d) + k) + (f + j) = ((a + k) + (f + j)) + d`: the same sum with the
+    // `d` carried to the end, so it can be cancelled against the one above.
+    let moved = peano::chain(&[
+        add_congr(&peano::add_assoc_at(a, d, k)?, &refl(&fj)?)?, // (a+(d+k))+(f+j)
+        add_congr(
+            &add_congr(&refl(a)?, &peano::add_comm_at(d, k)?)?,
+            &refl(&fj)?,
+        )?, // = (a+(k+d))+(f+j)
+        add_congr(&sym(&peano::add_assoc_at(a, k, d)?)?, &refl(&fj)?)?, // = ((a+k)+d)+(f+j)
+        peano::add_assoc_at(&ak, d, &fj)?, // = (a+k)+(d+(f+j))
+        add_congr(&refl(&ak)?, &peano::add_comm_at(d, &fj)?)?, // = (a+k)+((f+j)+d)
+        sym(&peano::add_assoc_at(&ak, &fj, d)?)?, // = ((a+k)+(f+j))+d
+    ])?;
+
+    // `(e + d) + b` widened from the second premise, then the two left sides
+    // rewritten until they are the same five summands plus a `d` on each.
+    let widened = add_congr(&h2, &refl(b)?)?; // ((c+f)+j)+b = (e+d)+b
+    let left_chain = peano::chain(&[
+        reshaped,
+        add_congr(&sym(&h1)?, &refl(&fj)?)?, // (c+b)+(f+j) = ((a+d)+k)+(f+j)
+        moved,
+    ])?;
+    let both = peano::chain(&[sym(&widened)?, left_chain])?; // (e+d)+b = ((a+k)+(f+j))+d
+    let same = peano::chain(&[sym(&right_moved)?, both])?; // (e+b)+d = ((a+k)+(f+j))+d
+    let dropped = imp_elim(&peano::add_cancel_at(&eb, &akfj, d)?, &same)?; // e+b = (a+k)+(f+j)
+
+    // `(a + k) + (f + j) = (a + f) + (k + j)`: the witnesses gathered into the one
+    // sum the claim carries.
+    let reordered = peano::chain(&[
+        peano::add_assoc_at(a, k, &fj)?, // (a+k)+(f+j) = a+(k+(f+j))
+        add_congr(&refl(a)?, &sym(&peano::add_assoc_at(k, f, j)?)?)?, // = a+((k+f)+j)
+        add_congr(
+            &refl(a)?,
+            &add_congr(&peano::add_comm_at(k, f)?, &refl(j)?)?,
+        )?, // = a+((f+k)+j)
+        add_congr(&refl(a)?, &peano::add_assoc_at(f, k, j)?)?, // = a+(f+(k+j))
+        sym(&peano::add_assoc_at(a, f, &(k.clone() + j.clone()))?)?, // = (a+f)+(k+j)
+    ])?;
+    let goal = sym(&peano::chain(&[dropped, reordered])?)?; // (a+f)+(k+j) = e+b
+    let witness = k.clone() + j.clone();
+    let le = le_intro(&(a.clone() + f.clone()), &eb, &witness, &goal)?;
+    let t = imp_intro(&zle(c, d, e, f, j), &le)?;
+    let t = imp_intro(&zle(a, b, c, d, k), &t)?;
+    let t = all_intro("j", &t)?;
+    let t = all_intro("k", &t)?;
+    let t = all_intro("f", &t)?;
+    let t = all_intro("e", &t)?;
+    let t = all_intro("d", &t)?;
+    let t = all_intro("c", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
 /// `forall a b c d. (exists k. ZLe(a, b, c, d, k)) or (exists k. ZLe(c, d, a, b, k))`:
 /// the order on the integers is total.
 ///
@@ -289,6 +398,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("z_le_refl", z_le_refl(&a, &b)?),
         ("z_le_antisym", z_le_antisym(&a, &b, &c, &d, &k, &j)?),
+        ("z_le_trans", z_le_trans(&a, &b, &c, &d, &e, &f, &k, &j)?),
         ("z_le_scale", z_le_scale(&a, &b, &c, &d, &k, &m)?),
         ("z_le_add", z_le_add(&a, &b, &c, &d, &e, &f, &k)?),
         ("z_le_total", z_le_total()?),
@@ -348,6 +458,31 @@ mod tests {
         println!("z_le_neg {}", crate::peano::show(t.concl()));
         println!("z_le_neg kernel_steps={}", t.steps());
     }
+
+    /// Transitivity carries the two witnesses as one sum, and the statement says
+    /// so: the witness of the conclusion is `k + j`.
+    #[test]
+    fn transitivity_adds_the_two_witnesses() {
+        let (a, b, c, d) = vars();
+        let (e, f) = (Expr::var("e"), Expr::var("f"));
+        let (k, j) = (Expr::var("k"), Expr::var("j"));
+        let t = z_le_trans(&a, &b, &c, &d, &e, &f, &k, &j).expect("trans");
+        assert!(t.hyps().is_empty(), "both premises are discharged");
+        let expected = zle(&a, &b, &e, &f, &(k + j));
+        let mut current = t.concl().clone();
+        loop {
+            match current {
+                Prop::All(_, next) => current = (*next).clone(),
+                Prop::Imp(_, next) => current = (*next).clone(),
+                other => {
+                    assert_eq!(other, expected);
+                    break;
+                }
+            }
+        }
+        println!("z_le_trans kernel_steps={}", t.steps());
+    }
+
 
     #[test]
     fn totality_is_a_closed_disjunction_of_the_two_orders() {
