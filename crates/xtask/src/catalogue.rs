@@ -40,7 +40,7 @@ const SRC: &str = "crates/burhan/src";
 const RETIRED: &str = "gates/catalogue-retired.tsv";
 /// The theorems the census prints that no `derived()` list registers.
 const OUTSIDE: &str = "gates/catalogue-outside.tsv";
-const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--raise-pin REASON[,REASON]] [--root DIR] [--rows PATH] [--dump-rows PATH] [--dump-rules PATH] [--census PATH] [--dump-census PATH]";
+const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--raise-pin REASON[,REASON]] [--root DIR] [--rows PATH] [--dump-rows PATH] [--dump-rules PATH] [--census PATH] [--dump-census PATH] [--unregistered]";
 
 /// A pinned number that a run of `--write` would push up.
 #[derive(Debug, PartialEq, Eq)]
@@ -102,6 +102,7 @@ fn named_pins(value: &str) -> Option<Vec<&'static str>> {
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut check = false;
+    let mut list_unregistered = false;
     let mut raise_pin: Vec<&'static str> = Vec::new();
     let mut rows_from: Option<PathBuf> = None;
     let mut census_from: Option<PathBuf> = None;
@@ -117,6 +118,7 @@ pub fn run(args: &[String]) -> i32 {
         match args[i].as_str() {
             "--write" => write = true,
             "--check" => check = true,
+            "--unregistered" => list_unregistered = true,
             "--raise-pin" => {
                 i += 1;
                 match args.get(i).and_then(|v| named_pins(v)) {
@@ -228,6 +230,14 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
+    if list_unregistered {
+        for n in &built.unregistered_names {
+            println!("{n}");
+        }
+        eprintln!("catalogue: {} unregistered function(s) listed", built.unregistered);
+        return 0;
+    }
+
     for f in &built.failures {
         eprintln!("catalogue: {f}");
     }
@@ -254,6 +264,9 @@ pub fn run(args: &[String]) -> i32 {
                             "catalogue: --write would raise the pinned `{}` from {} to {}; a pin may only go down, so this is refused. Register what arrived, or name the pin in --raise-pin and record the reason in this commit",
                             r.name, r.from, r.to
                         );
+                    }
+                    for n in &built.unregistered_names {
+                        eprintln!("catalogue:   unregistered: {n}");
                     }
                     return 1;
                 }
@@ -357,6 +370,8 @@ struct Built {
     modules: usize,
     retired: usize,
     unregistered: usize,
+    /// The functions behind `unregistered`, as `file.rs::name`, in order.
+    unregistered_names: Vec<String>,
     /// How many of the registered theorems were built on a search.
     prover_backed: usize,
 }
@@ -903,10 +918,12 @@ fn build_with(
     // arguments can be a theorem, and a row in the helpers file does not make it
     // one - that rule would have hidden the seventeen `eisenstein` theorems,
     // which had helper rows and no list.
-    let unnamed = builders
+    let unnamed_list: Vec<String> = builders
         .iter()
         .filter(|k| !built_names.contains(*k) && !(accounted.contains(*k) && !zero_arg.contains(*k)))
-        .count();
+        .map(|(file, name)| format!("{file}.rs::{name}"))
+        .collect();
+    let unnamed = unnamed_list.len();
 
     let modules = listed.len();
     let backed_count = rows.iter().filter(|r| r.prover_backed).count();
@@ -920,6 +937,7 @@ fn build_with(
         modules,
         retired: retired_count,
         unregistered: unnamed,
+        unregistered_names: unnamed_list,
         prover_backed: backed_count,
     })
 }
@@ -1622,6 +1640,9 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
                 "catalogue: the unregistered count rose from {pinned} to {}: {} function(s) in {SRC} build a theorem and no `derived()` list names them. Register it in its module's `derived()` list, or say why it is a helper and lower the pin; a stage gate may not see the library grow while this pile grows with it",
                 built.unregistered, built.unregistered
             );
+            for n in &built.unregistered_names {
+                eprintln!("catalogue:   unregistered: {n}");
+            }
             return 1;
         }
         Some(pinned) if built.unregistered < pinned => {
