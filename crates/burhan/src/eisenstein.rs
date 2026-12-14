@@ -1135,7 +1135,7 @@ pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
             "square_shift_is_four_norms: the two sides are not one polynomial",
         ));
     }
-    crate::kernel::trans(&pl, &sym(&pr)?)
+    trans(&pl, &sym(&pr)?)
 }
 
 /// The positive side of the product's norm, opened into monomials, with its proof.
@@ -1284,7 +1284,7 @@ pub fn product_of_three_sums(
         add_congr(&peano::mul_distrib_right(&pqr, x, y)?, &refl(&zu)?)?,
     ])?;
     let all = add_congr(&add_congr(&ex, &ey)?, &ez)?;
-    crate::kernel::trans(&split, &all)
+    trans(&split, &all)
 }
 
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
@@ -3104,7 +3104,7 @@ fn assoc_to_right(va: &[Expr], vb: &[Expr]) -> Result<Thm, Error> {
     let step = peano::mul_assoc_at(&f, &rrest, &rb)?; // (f*rest)*rb = f*(rest*rb)
     let inner = assoc_to_right(rest, vb)?; //             rest*rb = right_nest(rest++vb)
     let congr = mul_congr(&refl(&f)?, &inner)?; //        f*(rest*rb) = f*right_nest(rest++vb)
-    crate::kernel::trans(&step, &congr)
+    trans(&step, &congr)
 }
 
 /// The factors of a product, in order, with `e = right_nest(factors)`.
@@ -3117,7 +3117,7 @@ fn flat_mul(e: &Expr) -> Result<(Vec<Expr>, Thm), Error> {
             let moved = assoc_to_right(&va, &vb)?; //      = right_nest(va ++ vb)
             let mut all = va;
             all.extend(vb);
-            Ok((all, crate::kernel::trans(&joined, &moved)?))
+            Ok((all, trans(&joined, &moved)?))
         }
         _ => { sigha_base::law!(catchall); Ok((vec![e.clone()], refl(e)?)) },
     }
@@ -3161,7 +3161,7 @@ fn sort_factors(v: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
             if shape_key(&cur[i]) > shape_key(&cur[i + 1]) {
                 let step = swap_at(&cur, i)?;
                 cur.swap(i, i + 1);
-                proof = crate::kernel::trans(&proof, &step)?;
+                proof = trans(&proof, &step)?;
                 moved = true;
             }
         }
@@ -3188,7 +3188,7 @@ pub fn flatten_factors(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Mul(_, _) => {
             let (v, p1) = flat_mul(e)?;
             let (sorted, p2) = sort_factors(&v)?;
-            Ok((nest_right_value(&sorted)?, crate::kernel::trans(&p1, &p2)?))
+            Ok((nest_right_value(&sorted)?, trans(&p1, &p2)?))
         }
         Expr::Succ(a) => {
             let (a2, pa) = flatten_factors(a)?;
@@ -3211,7 +3211,7 @@ fn strip_zeros(e: &Expr) -> Result<(Expr, Thm), Error> {
                 let (a2, pa) = strip_zeros(a)?;
                 let drop = peano::add_zero_at(&a2)?; //          a2 + 0 = a2
                 let cong = add_congr(&pa, &refl(b)?)?; //        a + 0 = a2 + 0
-                Ok((a2, crate::kernel::trans(&cong, &drop)?))
+                Ok((a2, trans(&cong, &drop)?))
             } else {
                 let (a2, pa) = strip_zeros(a)?;
                 let (b2, pb) = strip_zeros(b)?;
