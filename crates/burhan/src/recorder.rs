@@ -77,6 +77,11 @@ rules! {
     trans(a: &Thm, b: &Thm) => [], [a, b];
     add_congr(a: &Thm, b: &Thm) => [], [a, b];
     mul_congr(a: &Thm, b: &Thm) => [], [a, b];
+    // The two power inversions. `artifact` already replays both, so the
+    // serialisation side exists; what was missing was the recording side, and a
+    // proof that opened a power through the kernel recorded nothing for it.
+    pow_zero_inv(p: &Thm) => [], [p];
+    pow_succ_inv(p: &Thm) => [], [p];
     pow_congr(a: &Thm, b: &Thm) => [], [a, b];
     le_intro(a: &Expr, b: &Expr, k: &Expr, t: &Thm) => [show_term(a), show_term(b), show_term(k)], [t];
     le_elim(t: &Thm) => [], [t];

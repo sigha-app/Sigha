@@ -9,6 +9,7 @@
 use crate::at;
 use crate::close;
 use crate::kernel::*;
+use crate::recorder::{and_elim_left, and_elim_right, and_intro, exists_elim, pow_succ_inv, pow_zero_inv};
 use crate::peano::{
     add_assoc_at, add_comm_at, add_succ_at, add_zero_at, chain, mul_assoc_at, mul_succ_at, mul_zero_at,
 };
@@ -193,7 +194,7 @@ pub fn pow_add_all() -> Result<Thm, Error> {
     let base = {
         let h1 = assume(hx.clone())?;
         let h2 = assume(Prop::Pow(a.clone(), Expr::lit(0), y.clone()))?;
-        let y_is_one = crate::kernel::pow_zero_inv(&h2)?; // y = 1
+        let y_is_one = pow_zero_inv(&h2)?; // y = 1
         let one = Expr::lit(1);
         let t = pow_congr(&sym(&add_zero_at(&p_)?)?, &h1)?; // Pow(a, p+0, x)
         let t = pow_congr(&sym(&crate::divmod::mul_one(&x)?)?, &t)?; // Pow(a, p+0, x*1)
@@ -217,8 +218,8 @@ pub fn pow_add_all() -> Result<Thm, Error> {
                 Box::new(Prop::Pow(a.clone(), q.clone(), d0.clone())),
                 Box::new(Prop::Eq(d0.clone() * a.clone(), y.clone())),
             ))?;
-            let older = crate::kernel::and_elim_left(&both)?; // Pow(a, q, d0)
-            let product = crate::kernel::and_elim_right(&both)?; // d0*a = y
+            let older = and_elim_left(&both)?; // Pow(a, q, d0)
+            let product = and_elim_right(&both)?; // d0*a = y
             let ih_at = all_elim(&ih, &d0)?; // the hypothesis at the value the rule handed back
             let at_d0 = imp_elim(&imp_elim(&ih_at, &h1)?, &older)?; // Pow(a, p+q, x*d0)
             let times_a = chain(&[
@@ -230,7 +231,7 @@ pub fn pow_add_all() -> Result<Thm, Error> {
         };
         // the existential is opened first, so that `h2` itself is in the
         // hypotheses the arrows below discharge
-        let opened = crate::kernel::exists_elim(&crate::kernel::pow_succ_inv(&h2)?, "d0", &body)?;
+        let opened = exists_elim(&pow_succ_inv(&h2)?, "d0", &body)?;
         let t = imp_intro(&Prop::Pow(a.clone(), sq.clone(), y.clone()), &opened)?;
         let t = imp_intro(&hx, &t)?;
         all_intro("__py", &t)?
@@ -281,14 +282,14 @@ pub fn pow_associative() -> Result<Thm, Error> {
     let base = {
         let h1 = assume(outer.clone())?;
         let h2 = assume(Prop::Pow(b.clone(), Expr::lit(0), c.clone()))?;
-        let c_is_one = crate::kernel::pow_zero_inv(&h2)?; // c = 1
+        let c_is_one = pow_zero_inv(&h2)?; // c = 1
         let t = pow_zero(&a)?; // Pow(a, 0, 1)
         let t = pow_congr(&sym(&mul_zero_at(&m)?)?, &t)?; // Pow(a, m*0, 1)
         let t = pow_congr(&sym(&c_is_one)?, &t)?; // Pow(a, m*0, c)
         // the outer power is not needed at zero, so it rides along in a
         // conjunction: `induction` wants the step to assume it, and the arrow
         // has to discharge something the premise carries.
-        let t = crate::kernel::and_elim_right(&crate::kernel::and_intro(&h1, &t)?)?;
+        let t = and_elim_right(&and_intro(&h1, &t)?)?;
         let t = imp_intro(&Prop::Pow(b.clone(), Expr::lit(0), c.clone()), &t)?;
         let t = imp_intro(&outer, &t)?;
         all_intro("c", &t)?
@@ -305,8 +306,8 @@ pub fn pow_associative() -> Result<Thm, Error> {
                 Box::new(Prop::Pow(b.clone(), n.clone(), d0.clone())),
                 Box::new(Prop::Eq(d0.clone() * b.clone(), c.clone())),
             ))?;
-            let older = crate::kernel::and_elim_left(&both)?; // Pow(b, n, d0)
-            let product = crate::kernel::and_elim_right(&both)?; // d0*b = c
+            let older = and_elim_left(&both)?; // Pow(b, n, d0)
+            let product = and_elim_right(&both)?; // d0*b = c
             let ih_at = all_elim(&ih, &d0)?;
             let inner = imp_elim(&imp_elim(&ih_at, &h1)?, &older)?; // Pow(a, m*n, d0)
             let summed = pow_add_at(&a, &(m.clone() * n.clone()), &d0, &m, &b)?;
@@ -314,7 +315,7 @@ pub fn pow_associative() -> Result<Thm, Error> {
             let t = pow_congr(&product, &summed)?; // Pow(a, m*n+m, c)
             pow_congr(&sym(&mul_succ_at(&m, &n)?)?, &t)? // Pow(a, m*S(n), c)
         };
-        let opened = crate::kernel::exists_elim(&crate::kernel::pow_succ_inv(&h2)?, "d0", &body)?;
+        let opened = exists_elim(&pow_succ_inv(&h2)?, "d0", &body)?;
         let t = imp_intro(&Prop::Pow(b.clone(), sn.clone(), c.clone()), &opened)?;
         let t = imp_intro(&outer, &t)?;
         all_intro("c", &t)?
@@ -530,7 +531,7 @@ cell! {
     row: "pow",
     column: "associative",
     state: "proved",
-    evidence: [theorem("pow_associative", "pow.rs", 259, "03d2e913b83ef38b"), test("crates/burhan/tests/proofs.rs::a_power_of_a_power_multiplies_the_exponents")],
+    evidence: [theorem("pow_associative", "pow.rs", 260, "5531350bcb58afb7"), test("crates/burhan/tests/proofs.rs::a_power_of_a_power_multiplies_the_exponents")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -560,7 +561,7 @@ cell! {
     row: "pow",
     column: "identity",
     state: "proved",
-    evidence: [theorem("pow_identity", "pow.rs", 21, "cda47cf032cbafeb"), test("crates/burhan/tests/proofs.rs::the_first_power_of_a_base_is_the_base")],
+    evidence: [theorem("pow_identity", "pow.rs", 22, "cda47cf032cbafeb"), test("crates/burhan/tests/proofs.rs::the_first_power_of_a_base_is_the_base")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -580,7 +581,7 @@ cell! {
     row: "pow",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("pow_monotone", "pow.rs", 375, "3f3d6296fc688ead"), test("crates/burhan/tests/proofs.rs::a_power_grows_with_its_exponent"), test("crates/burhan/tests/bounds.rs::h264_sps_the_frame_num_width_is_a_shift_a_u32_can_take"), test("crates/burhan/tests/bounds.rs::hevc_sps_the_sizes_are_shifts_a_usize_can_take")],
+    evidence: [theorem("pow_monotone", "pow.rs", 376, "3f3d6296fc688ead"), test("crates/burhan/tests/proofs.rs::a_power_grows_with_its_exponent"), test("crates/burhan/tests/bounds.rs::h264_sps_the_frame_num_width_is_a_shift_a_u32_can_take"), test("crates/burhan/tests/bounds.rs::hevc_sps_the_sizes_are_shifts_a_usize_can_take")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -590,7 +591,7 @@ cell! {
     row: "pow",
     column: "total",
     state: "proved",
-    evidence: [theorem("pow_total", "pow.rs", 477, "f41b6cb6e62c7198"), test("crates/burhan/tests/proofs.rs::every_power_has_a_value"), test("crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused")],
+    evidence: [theorem("pow_total", "pow.rs", 478, "f41b6cb6e62c7198"), test("crates/burhan/tests/proofs.rs::every_power_has_a_value"), test("crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -610,7 +611,7 @@ cell! {
     row: "pow",
     column: "injective",
     state: "proved",
-    evidence: [theorem("pow_unique", "pow.rs", 32, "9ed43bd406c3a18d"), test("crates/burhan/tests/pow.rs::a_power_is_a_function_of_its_base_and_exponent"), test("crates/burhan/tests/pow.rs::uniqueness_at_an_exponent_ties_two_values_together"), test("crates/burhan/tests/pow.rs::a_wrong_value_for_a_power_collapses_to_a_false_equation")],
+    evidence: [theorem("pow_unique", "pow.rs", 33, "9ed43bd406c3a18d"), test("crates/burhan/tests/pow.rs::a_power_is_a_function_of_its_base_and_exponent"), test("crates/burhan/tests/pow.rs::uniqueness_at_an_exponent_ties_two_values_together"), test("crates/burhan/tests/pow.rs::a_wrong_value_for_a_power_collapses_to_a_false_equation")],
     risk: "-",
     shape: "-",
     note: "-",
