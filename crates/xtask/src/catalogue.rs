@@ -54,7 +54,13 @@ struct PinRise {
 /// write them back, so a run that grew the pile it measures reported success and
 /// the gate only ever compared the file to the tree it had just been written
 /// from. A rise needs `--raise-pin` and a reason, and the reason is printed.
-fn pin_rises(have: &str, unregistered: usize, emittable: usize, prover_backed: usize) -> Vec<PinRise> {
+fn pin_rises(
+    have: &str,
+    unregistered: usize,
+    emittable: usize,
+    prover_backed: usize,
+    trace_incomplete: usize,
+) -> Vec<PinRise> {
     let mut out = Vec::new();
     if let Some(pinned) = pinned_unregistered(have) {
         if unregistered > pinned {
@@ -69,6 +75,15 @@ fn pin_rises(have: &str, unregistered: usize, emittable: usize, prover_backed: u
     if let Some(pinned) = pinned_prover_backed(have) {
         if prover_backed > pinned {
             out.push(PinRise { name: "prover-backed", from: pinned, to: prover_backed });
+        }
+    }
+    if let Some(pinned) = pinned_trace_incomplete(have) {
+        if trace_incomplete > pinned {
+            out.push(PinRise {
+                name: "trace-incomplete",
+                from: pinned,
+                to: trace_incomplete,
+            });
         }
     }
     out
@@ -93,6 +108,7 @@ fn named_pins(value: &str) -> Option<Vec<&'static str>> {
             "unregistered" => out.push("unregistered"),
             "prover-backed" => out.push("prover-backed"),
             "emittable" => out.push("emittable"),
+            "trace-incomplete" => out.push("trace-incomplete"),
             _ => return None,
         }
     }
@@ -255,7 +271,13 @@ pub fn run(args: &[String]) -> i32 {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Ok(have) = std::fs::read_to_string(&path) {
-            let rises = pin_rises(&have, built.unregistered, built.emittable(), built.prover_backed);
+            let rises = pin_rises(
+                &have,
+                built.unregistered,
+                built.emittable(),
+                built.prover_backed,
+                built.trace_incomplete(),
+            );
             if !rises.is_empty() {
                 let refused = refused_rises(&rises, &raise_pin);
                 if !refused.is_empty() {
@@ -385,6 +407,11 @@ impl Built {
     /// artifact a checker verifies actually exists for.
     fn emittable(&self) -> usize {
         self.rows.iter().filter(|r| r.emittable).count()
+    }
+
+    /// The theorems whose recorded derivation the recorder cannot emit.
+    fn trace_incomplete(&self) -> usize {
+        self.rows.iter().filter(|r| !r.trace_complete).count()
     }
 }
 
@@ -1534,22 +1561,22 @@ fn pinned_prover_backed(pin: &str) -> Option<usize> {
 mod pin_tests {
     use super::*;
 
-    const HAVE: &str = "# unregistered: 101 function(s) in crates/burhan/src build a theorem\n# prover-backed: 1 theorem(s) of 126 were closed by a search in `prove`\n";
+    const HAVE: &str = "# unregistered: 101 function(s) in crates/burhan/src build a theorem\n# prover-backed: 1 theorem(s) of 126 were closed by a search in `prove`\n# trace-incomplete: 1 theorem(s) whose recorded derivation the recorder cannot emit\n";
 
     #[test]
     fn a_flat_pin_is_not_a_rise() {
-        assert!(pin_rises(HAVE, 101, 1, 1).is_empty());
+        assert!(pin_rises(HAVE, 101, 1, 1, 0).is_empty());
     }
 
     #[test]
     fn a_falling_pin_is_not_a_rise() {
-        assert!(pin_rises(HAVE, 100, 0, 0).is_empty());
+        assert!(pin_rises(HAVE, 100, 0, 0, 0).is_empty());
     }
 
     #[test]
     fn a_growing_unregistered_pile_is_a_rise() {
         assert_eq!(
-            pin_rises(HAVE, 102, 1, 1),
+            pin_rises(HAVE, 102, 1, 1, 0),
             vec![PinRise { name: "unregistered", from: 101, to: 102 }]
         );
     }
@@ -1557,14 +1584,22 @@ mod pin_tests {
     #[test]
     fn a_growing_prover_backed_pile_is_a_rise() {
         assert_eq!(
-            pin_rises(HAVE, 101, 3, 3),
+            pin_rises(HAVE, 101, 3, 3, 0),
             vec![PinRise { name: "prover-backed", from: 1, to: 3 }]
         );
     }
 
     #[test]
+    fn a_growing_trace_incomplete_pile_is_a_rise() {
+        assert_eq!(
+            pin_rises(HAVE, 101, 1, 1, 2),
+            vec![PinRise { name: "trace-incomplete", from: 1, to: 2 }]
+        );
+    }
+
+    #[test]
     fn one_name_does_not_cover_the_other_rise() {
-        let rises = pin_rises(HAVE, 102, 3, 3);
+        let rises = pin_rises(HAVE, 102, 3, 3, 0);
         let refused = refused_rises(&rises, &["prover-backed"]);
         assert_eq!(refused.len(), 1);
         assert_eq!(refused[0].name, "unregistered");
@@ -1572,7 +1607,7 @@ mod pin_tests {
 
     #[test]
     fn both_names_cover_both_rises() {
-        let rises = pin_rises(HAVE, 102, 3, 3);
+        let rises = pin_rises(HAVE, 102, 3, 3, 0);
         assert!(refused_rises(&rises, &["unregistered", "prover-backed"]).is_empty());
     }
 
@@ -1586,6 +1621,13 @@ mod pin_tests {
         assert_eq!(named_pins("unregistered,everything"), None);
         assert_eq!(named_pins(""), None);
     }
+}
+
+fn pinned_trace_incomplete(pin: &str) -> Option<usize> {
+    pin.lines()
+        .find_map(|l| l.strip_prefix("# trace-incomplete: "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|n| n.parse().ok())
 }
 
 fn pinned_unregistered(pin: &str) -> Option<usize> {
