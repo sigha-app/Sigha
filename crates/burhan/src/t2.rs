@@ -889,7 +889,7 @@ mod tests {
         println!("rank_one_determinant {}", peano::show(t.concl()));
 
         let (a, b, c, d) = (v("a"), v("b"), v("c"), v("d"));
-        let (_sp, _sn) = (v("sp"), v("sn"));
+        let (sp, sn) = (v("sp"), v("sn"));
         let cases: Vec<(&str, Expr, Expr)> = vec![
             ("distribute one", p(&(a.clone() + b.clone()), &c), p(&a, &c) + p(&b, &c)),
             (
