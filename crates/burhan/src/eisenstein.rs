@@ -1129,7 +1129,6 @@ pub fn cross_six(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
     let bc_ad = (b.clone() * c.clone()) * (a.clone() * d.clone());
     let ad_bc = (a.clone() * d.clone()) * (b.clone() * c.clone());
     let bc_bc = (b.clone() * c.clone()) * (b.clone() * c.clone());
-    let four = (ad_ad.clone() + bc_ad.clone()) + (ad_bc.clone() + bc_bc.clone());
     let scaled = mul_congr(&refl(&three)?, &opened)?;         // 3*sq = 3*four
     let distributed = peano::chain(&[
         peano::distrib_at(&three, &(ad_ad.clone() + bc_ad.clone()), &(ad_bc.clone() + bc_bc.clone()))?,
@@ -1150,8 +1149,6 @@ pub fn regroup(x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
     let xy = x.clone() * y.clone();
     let zw = z.clone() * w.clone();
     let xz = x.clone() * z.clone();
-    let yz = y.clone() * z.clone();
-    let zy = z.clone() * y.clone();
     let _ = &zw;
     peano::chain(&[
         sym(&peano::mul_assoc_at(&xy, z, w)?)?,                        // (x*y)*(z*w) = ((x*y)*z)*w
@@ -1180,9 +1177,7 @@ pub fn pull_three(a: &Expr, d: &Expr) -> Result<Thm, Error> {
 pub fn pull_nine(b: &Expr, d: &Expr) -> Result<Thm, Error> {
     let (three, nine) = (Expr::lit(3), Expr::lit(9));
     let (bb, dd) = (b.clone() * b.clone(), d.clone() * d.clone());
-    let three_bb = three.clone() * bb.clone();
     let three_dd = three.clone() * dd.clone();
-    let bd = b.clone() * d.clone();
     peano::chain(&[
         peano::mul_assoc_at(&three, &bb, &three_dd)?,               // (3*bb)*(3*dd) = 3*(bb*(3*dd))
         mul_congr(&refl(&three)?, &pull_three(b, d)?)?,             // = 3*(3*(bb*dd))
@@ -1211,9 +1206,6 @@ pub fn brahma_left_norm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, E
     let six_abcd = six * ab_cd.clone();
     let opened = expand_mul(&(aa.clone() + three_bb.clone()), &(cc.clone() + three_dd.clone()))?;
     let m1 = aa.clone() * cc.clone();
-    let m2 = three_bb.clone() * cc.clone();
-    let m3 = aa.clone() * three_dd.clone();
-    let m4 = three_bb.clone() * three_dd.clone();
     let n1 = refl(&m1)?;
     let n2 = peano::mul_assoc_at(&three, &bb, &cc)?;      // (3*bb)*cc = 3*(bb*cc)
     let n3 = pull_three(a, d)?;                           // aa*(3*dd) = 3*(aa*dd)
@@ -1309,7 +1301,7 @@ pub fn brahma(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 
 /// `(3*x)*(3*x) = 9*(x*x)`: two threes on one factor make a nine.
 pub fn pull_nine_at(x: &Expr) -> Result<Thm, Error> {
-    let (three, nine) = (Expr::lit(3), Expr::lit(9));
+    let three = Expr::lit(3);
     let three_x = three.clone() * x.clone();
     let xx = x.clone() * x.clone();
     peano::chain(&[
@@ -1324,9 +1316,6 @@ pub fn pull_nine_at(x: &Expr) -> Result<Thm, Error> {
 /// `(b*d)*(a*c) = (a*b)*(c*d)`: the product of the two coordinates read one way is
 /// the four coordinates read the other.
 pub fn bd_ac(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let (bd, ac) = (b.clone() * d.clone(), a.clone() * c.clone());
-    let (ba, dc) = (b.clone() * a.clone(), d.clone() * c.clone());
-    let (ab, cd) = (a.clone() * b.clone(), c.clone() * d.clone());
     peano::chain(&[
         regroup(b, d, a, c)?,                              // (b*d)*(a*c) = (b*a)*(d*c)
         mul_congr(&peano::mul_comm_at(b, a)?, &peano::mul_comm_at(d, c)?)?, // = (a*b)*(c*d)
@@ -1454,7 +1443,6 @@ pub fn brahma_k_sum(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three.clone() * bd.clone();
     let abcd = (a.clone() * b.clone()) * (c.clone() * d.clone());
-    let ac_sq = ac.clone() * ac.clone();
     let bd_sq = bd.clone() * bd.clone();
     let nine_bd = nine.clone() * bd_sq.clone();
     let bdk = bd.clone() * k.clone();
