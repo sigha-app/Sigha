@@ -185,8 +185,10 @@ mul_comm_at	instance	peano.rs
 mul_distrib_right	instance	peano.rs
 mul_eq_zero	pending	peano.rs
 mul_fits_from	applied	bounds.rs
+mul_imag_is_the_integer_sum	pending	eisenstein.rs
 mul_le_mul	pending	eisenstein.rs
 mul_real_is_associative	pending	eisenstein.rs
+mul_real_is_the_integer_difference	pending	eisenstein.rs
 mul_succ	applied	peano.rs
 mul_succ_at	instance	peano.rs
 mul_zero_at	instance	peano.rs
@@ -197,6 +199,7 @@ norm_mul_at	pending	eisenstein.rs
 norm_mul_imag	pending	eisenstein.rs
 norm_mul_real	pending	eisenstein.rs
 norm_nat_distance	pending	eisenstein.rs
+norm_nat_shape	pending	eisenstein.rs
 norm_nat_swap	pending	eisenstein.rs
 norm_nat_total	pending	eisenstein.rs
 norm_nat_unique	pending	eisenstein.rs
