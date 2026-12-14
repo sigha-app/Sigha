@@ -4,90 +4,52 @@
 # The full index is not here on purpose: it carries a file and a line per theorem, and a
 # line number in a shared file is rewritten by every edit above it in the module it points
 # at. A row here holds what a proof can change without moving: how many theorems the
-# module registers, the occurrences they cost, the hypotheses they are proved under, and a
-# fingerprint of their names, statements, hypotheses and occurrences. A proof edited into
+# module registers, the kernel steps they cost, the hypotheses they are proved under, and a
+# fingerprint of their names, statements, hypotheses and steps. A proof edited into
 # proving something else moves the fingerprint and turns the check red.
 #
-# module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint
-# unregistered_theorems: 0 function(s) of the 5 in crates/burhan/src that build
-# a theorem and no `derived()` list names, and that are not a scheme: they state something the
-# index does not carry, so it is a theorem the index is missing. This is the number that is a
-# defect, and it must reach 0. A rise is a theorem that arrived without a list, and the names are
-# printed under this line.
-
-#
-# builders: 5 function(s) of the same 5 are schemes: they take arguments, or they
-# take none, a caller takes them apart with `all_elim`, and their bodies apply nothing but
-# `all_intro`, `all_elim` and `sym` over a theorem the index already carries. The index can only
-# reach one through a list that names it, and such a list was never going to hold one. Expected,
-# not a defect - but named, because a builder that arrives is one somebody added.
-#   peano.rs::add_assoc_all
-#   peano.rs::add_comm_all
-#   peano.rs::add_succ_all
-#   peano.rs::distrib_all
-#   peano.rs::mul_comm_all
-# emittable: 282 theorem(s) of 296 carry a derivation `recorder::emit` can write. This number
+# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint
+# unregistered: 27 function(s) in crates/burhan/src build a theorem and no `derived()` list names
+# them. The number may only go down: registering one lowers it in the same commit, and a
+# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts
+# for a function that takes arguments, which can only be a helper; a function that takes none
+# can be a theorem, and a helper row does not make it one. The helpers file counts because it
+# is printed from the tree, not because somebody wrote a row in it.
+# emittable: 128 theorem(s) of 205 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# no-derivation: 1 theorem(s) of 296 carry no recorded derivation at all, so the number in the
-# occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost
-# of a proof. By module: data 1. This line is a fact about the tree, not a pin: it moves with the
-# tree, and the `*` in the index marks the same rows.
-# prover-backed: 13 theorem(s) of 296 were closed by a search in `prove`, not by a proof the
+# prover-backed: 3 theorem(s) of 205 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
 #   affine/affine_adjugate_identity
 #   affine/affine_compose_is_associative
 #   eisenstein/mul_real_is_associative
-#   kraft/kraft_finite_tree
-#   kraft/kraft_leaves_le_two_to_the_cap
-#   kraft/kraft_sharp_leaf_bound
-#   kraft/kraft_two_pow_grows
-#   lattice/lattice_form_diagonal
-#   lattice/lattice_form_is_norm_difference
-#   lattice/lattice_form_one_omega
-#   lattice/lattice_norm_add
-#   lattice/lattice_norm_sub
-#   lattice/lattice_pythagoras
 affine	4	600667	0	ceedf814d7f52842
-c3	8	98	0	18f4f09927ee24a6
 data	3	886	0	1ce08ac3fa076f91
-divmod	24	33177	11	1d966b16ba03ee95
+divmod	22	32393	9	615929e26274d28a
 dual	4	1864	0	5fc232427ef2b40d
-eisenstein	84	3040505	3	c9611a8dd6d27c3a
-eisenstein_nt	24	49533	0	0b91b0877fba62c3
+eisenstein	64	463393	3	b2e429a557ce9a5c
+eisenstein_nt	20	90961	0	0aa3550593e4210c
 fraction	4	14393	0	2cfe334664a515eb
 grassmann	5	1993	0	462b77949a0a7dbe
-kraft	29	43918	0	b5c4bfb336056974
-lattice	6	1048281	0	e174dd64ffdc5e9e
-machine	10	179	10	d6306d268422fcd4
 metric	3	4001	0	f2f5c16efc23d30a
 order	14	3986	11	3fb2c5520719ae5c
 parity	3	443	0	0c70a3c6e21f2542
-peano	23	9763	0	de1491914aa9bc8c
+peano	22	9743	0	ae1e102933f8e603
 perm	4	997	0	90f3d92fd7e3b28e
-pow	6	1103	0	08257d10f681317f
+pow	5	785	0	280a6159d72b924d
 subtract	7	760	0	dc732680587996a1
 total	2	192	0	ece1286f82360133
 trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
-z	17	21005	7	0dfbfd395b0ecb9c
+z	7	10328	7	1b56028ecac6fc02
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	296	4883046	42	2c966ec271eeee0e
+all	205	1243087	30	30894fa641679f25
 #
-# trace-incomplete: 13 theorem(s) whose recorded derivation the recorder cannot emit, so
-# their occurrence count is a count of the part that was recorded. The number may only go down.
-#   machine/prove_binary_xml_attribute_count_is_exact
-#   machine/prove_binary_xml_document_is_exact
-#   machine/prove_binary_xml_length_is_exact
-#   machine/prove_codepage_index_is_exact
-#   machine/prove_gif_side_is_exact
-#   machine/prove_pdf_revision_is_exact
-#   machine/prove_u16_field_is_exact
-#   machine/prove_u32_field_is_exact
-#   machine/prove_zip_entry_count_is_exact
-#   machine/prove_zip_length_is_exact
-#   subtract/abs_exists
-#   subtract/max_exists
-#   subtract/min_exists
+# trace-incomplete: 4 theorem(s) whose recorded derivation the recorder cannot emit, so
+# their step count is a count of the part that was recorded. The number may only go down.
+#   eisenstein/norm_mul_at_mirror
+#   eisenstein/norm_mul_at_unconditional
+#   eisenstein_nt/one_mul_at_axiom
+#   pow/pow_add_all

@@ -506,6 +506,26 @@ fn one_mul_at(x: &Expr) -> Result<Thm, Error> {
     peano::chain(&[peano::mul_comm_at(&Expr::lit(1), x)?, mul_one_at(x)?])
 }
 
+/// `1 * x = x` on the axiom path, next to the commutation one the tree uses.
+///
+/// `head_step` closes `1 * x` by commuting it to `x * 1` and calling
+/// `mul_one_at`, which pays the induction behind `x * 0 = 0`. The left
+/// recursion gives the same statement directly: `S(0) * x = x + 0 * x` is
+/// `succ_mul_ax`, `0 * x = 0` is `zero_mul_ax`, and `x + 0 = x` is
+/// `add_zero_at`.
+///
+/// Measured, not swapped in: the two close the same statement, and the test
+/// below is what holds them to it.
+fn one_mul_at_axiom(x: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    peano::chain(&[
+        mul_congr(&sym(&crate::kernel::succ_lit(0)?)?, &refl(x)?)?, // 1*x = S(0)*x
+        crate::kernel::succ_mul_ax(&zero, x)?,                     //     = x + 0*x
+        add_congr(&refl(x)?, &crate::kernel::zero_mul_ax(x)?)?,    //     = x + 0
+        peano::add_zero_at(x)?,                                    //     = x
+    ])
+}
+
 /// The one law that shrinks a term at its head, when there is one.
 ///
 /// `x*0`, `0*x`, `x*1`, `1*x`, `x+0`, `0+x` and a numeral computation are the
@@ -1462,6 +1482,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let ds = ["d1", "d2", "d3", "d4"];
     let zs = ["z1", "z2", "z3", "z4"];
     Ok(vec![
+        ("one_mul_at_axiom", one_mul_at_axiom(&Expr::var("x"))?),
         ("divides_refl", all4(names, &divides_refl(&x)?)?),
         ("divides_zero", all4(ds, &divides_zero(&d)?)?),
         ("zero_divides_only_zero", all4(zs, &zero_divides_only_zero(&zz)?)?),
@@ -1507,6 +1528,19 @@ mod tests {
             t.occurrences()
         );
         println!("  {}", crate::peano::show(t.concl()));
+    }
+
+    /// The two proofs of `1 * x = x` state the same thing, and the axiom path is
+    /// the cheaper one. If either changes, this is where it shows.
+    #[test]
+    fn the_two_proofs_of_one_times_x_state_the_same_thing() {
+        let x = Expr::var("x");
+        let axiom = one_mul_at_axiom(&x).expect("the axiom path closes");
+        let commuted = one_mul_at(&x).expect("the commutation path closes");
+        assert_eq!(axiom.concl(), commuted.concl(), "the two statements drifted apart");
+        println!("one_mul_at_axiom  steps={} occurrences={}", axiom.steps(), axiom.occurrences());
+        println!("one_mul_at        steps={} occurrences={}", commuted.steps(), commuted.occurrences());
+        assert!(axiom.hyps().is_empty() && commuted.hyps().is_empty(), "neither carries a hypothesis");
     }
     use super::*;
 
