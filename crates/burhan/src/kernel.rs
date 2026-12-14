@@ -1830,6 +1830,10 @@ mod trusted_lists {
             "rule_uses",
             "a method on `Thm`: it reads the rule applications behind it by name; it builds no theorem",
         ),
+        (
+            "derivation_state",
+            "a method on `Thm`: it says whether the derivation can be emitted; it builds no theorem",
+        ),
         ("goal_size", "a method on `Thm`: it reads the size of the conclusion"),
         ("measure_line", "a method on `Thm`: it renders the measurement"),
         (
@@ -2058,7 +2062,7 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 64, "public functions in kernel.rs");
+        assert_eq!(fns.len(), 65, "public functions in kernel.rs");
         assert_eq!(rules, 42, "of them are the rules");
         assert_eq!(
             helpers, 8,
@@ -2069,7 +2073,7 @@ mod trusted_lists {
             crate_only, 2,
             "the `pub(crate)` helpers: subst_expr and subst_expr_all"
         );
-        assert_eq!(methods, 12, "methods on `Expr` and `Thm`");
+        assert_eq!(methods, 13, "methods on `Expr` and `Thm`");
         assert_eq!(rules + helpers + crate_only + methods, fns.len());
         assert!(
             fns.iter().any(|f| f.name == "subst_expr" && f.restricted),
