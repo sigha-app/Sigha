@@ -295,3 +295,7 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
+blade_squares_to_zero	pending	grassmann.rs
+top_blade_squares_to_zero	pending	grassmann.rs
+blades_commute_with_the_koszul_sign	pending	grassmann.rs
+basis_is_associative	pending	grassmann.rs
