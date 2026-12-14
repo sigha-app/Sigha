@@ -664,3 +664,6 @@ crates/sigha-text/src/bidi.rs|checked|let before = s.checked_sub(1).and_then(|p|
 crates/sigha-text/src/bidi.rs|checked|let lead = match s.checked_sub(1).and_then(|p| t.get(p).copied()) {	guarded: the same walk as W6's, for W7's run of neutrals: a run at position 0 has no leading class and takes the start-of-sequence class, and the `get` is the bound
 crates/sigha-text/src/bidi.rs|checked|let (Some(p), Some(n)) = (k.checked_sub(1).and_then(|i| t.get(i).copied()), t.get(k + 1).copied()) else {	guarded: W4 and W5 need both neighbours, so the loop runs 1..m-1 and the `checked_sub`/`get` pair says the same thing without an index; a separator with no neighbour on either side is left as it is
 crates/sigha-text/src/bidi.rs|checked|let replacement = match k.checked_sub(1).and_then(|p| t.get(p).copied()) {	guarded: W1's non-spacing mark takes the class before it; the subtraction is checked so the first position has no `before` rather than wrapping, and the `None` arm is the start-of-sequence class the rule names
+crates/burhan/src/t2.rs|checked|ca.checked_add(cb)	none: unrecorded
+crates/burhan/src/t2.rs|checked|x.checked_add(*y)	none: unrecorded
+crates/burhan/src/t2.rs|checked|x.checked_mul(*y)	none: unrecorded
