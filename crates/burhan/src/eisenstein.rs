@@ -128,6 +128,47 @@ pub fn square_succ_le(t: &Thm) -> Result<Thm, Error> {
     order::le_trans(&at_upper, &upper)
 }
 
+/// `y + d = x` and `x <= n + y`  |-  `d*d <= n*n`: a difference bounded on both
+/// sides has its square under the bound's square.
+///
+/// This is the whole of `|u| <= N/2` read in the naturals: `x = 2a` and `y = 2b`
+/// are the doubled coordinates, `d = x - y` is the distance between them, and the
+/// hypothesis `x <= n + y` is one of the two sides of the absolute value. The
+/// other side is the same statement with the two names swapped, which is why the
+/// caller proves it twice and picks the one that holds.
+pub fn difference_square_le(t: &Thm, bound: &Thm) -> Result<Thm, Error> {
+    let d = match t.concl() {
+        Prop::Eq(l, _) => match l {
+            Expr::Add(_, d) => (**d).clone(),
+            _ => return Err(Error::Shape("difference_square_le needs y + d = x")),
+        },
+        _ => return Err(Error::Shape("difference_square_le needs y + d = x")),
+    };
+    let (n, y) = match bound.concl() {
+        Prop::Le(_, r, _) => match r {
+            Expr::Add(n, y) => ((**n).clone(), (**y).clone()),
+            _ => return Err(Error::Shape("difference_square_le needs x <= n + y")),
+        },
+        _ => return Err(Error::Shape("difference_square_le needs x <= n + y")),
+    };
+    let (d, n, y) = (d, n, y);
+    // d + y <= n + y, then cancel y
+    let j = match bound.concl() {
+        Prop::Le(_, _, j) => j.clone(),
+        _ => return Err(Error::Shape("difference_square_le needs an inequality")),
+    };
+    // d + y = x, so the bound is stated at the sum the cancellation needs
+    let at_sum = peano::chain(&[
+        peano::add_comm_at(&d, &y)?, // d+y = y+d
+        t.clone(),                   // y+d = x
+    ])?;
+    let moved = order::le_congr_left(&at_sum, bound)?; // d+y <= n+y
+    let cancel = order::le_cancel_right(&d, &n, &y, &j)?;
+    let d_le_n = imp_elim(&cancel, &moved)?;
+    let _ = t;
+    square_monotone(&d_le_n)
+}
+
 /// `a <= c` and `b <= d`  |-  `a*b <= c*d`: both factors may grow.
 ///
 /// The tree had one factor at a time (`order::mul_le_left` grows the right one,
