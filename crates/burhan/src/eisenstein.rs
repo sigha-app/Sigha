@@ -84,7 +84,7 @@ pub fn succ_slack_cancel(y: &Expr, t: &Expr, x: &Expr, j: &Expr) -> Result<Thm, 
 /// The square is opened at `y + 1` and then carried to `S(y)`, because the
 /// successor is the term the bound is stated at.
 pub fn square_succ_le(t: &Thm) -> Result<Thm, Error> {
-    let (left, x) = match t.concl() {
+    let (left, _x) = match t.concl() {
         Prop::Le(a, b, _) => (a.clone(), b.clone()),
         _ => return Err(Error::Shape("square_succ_le needs an inequality")),
     };
@@ -239,7 +239,7 @@ pub fn mul_le_mul(ac: &Thm, bd: &Thm) -> Result<Thm, Error> {
 /// the witness. Both cases of the hexagon bound need it, and it is the only place
 /// the square of a bound is opened.
 pub fn square_monotone(t: &Thm) -> Result<Thm, Error> {
-    let (y, x, d) = match t.concl() {
+    let (y, _x, d) = match t.concl() {
         Prop::Le(a, b, k) => (a.clone(), b.clone(), k.clone()),
         _ => return Err(Error::Shape("square_monotone needs an inequality")),
     };
@@ -340,7 +340,7 @@ pub fn norm_z_unique(
 /// inequality carries and the equation would not.
 pub fn form_at_most_square(y: &Expr, k: &Expr) -> Result<Thm, Error> {
     let x = y.clone() + k.clone();
-    let (xy, xk, kk) = (x.clone() * y.clone(), x.clone() * k.clone(), k.clone() * k.clone());
+    let (xy, _xk, kk) = (x.clone() * y.clone(), x.clone() * k.clone(), k.clone() * k.clone());
     // k <= x, witness y: k + y = x
     let k_le_x = le_intro(k, &x, y, &peano::add_comm_at(k, y)?)?;
     // k*k <= k*x, then k*x = x*k
