@@ -157,9 +157,9 @@ derived	subtract.rs	abcf8d4c52e0c531
 derived	total.rs	0319e46702362606
 derived	trig.rs	ea9876ddbca1721b
 derived	tropical.rs	0d9bc7500da768ab
-derived	z.rs	7730dfb704482abd
 derived	zorder.rs	e60428224bb3f58c
 derived	eisenstein_nt.rs	5725cb8bbabaeb79
+derived	z.rs	ca29dbebfd2d1b76
 det	affine.rs	2d668a4ee1454c25
 difference	affine.rs	7ea22f532dcc22bd
 difference_square_le	eisenstein.rs	61bedc0ba20eef5c
@@ -571,8 +571,8 @@ rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
 same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
-same_terms	eisenstein.rs	dc612a3e647f93af
 same_terms	eisenstein_nt.rs	2b50e3dd8b000547
+same_terms	eisenstein.rs	a0062fae6c5a647e
 scaled_left	z.rs	308591454ca9a7f0
 scaled_right	z.rs	5c4b9f0b3f464f67
 shear_determinant_z	t2.rs	3199f58413841aba
@@ -710,6 +710,7 @@ z_le_scale	zorder.rs	00b9c67490729161
 z_le_trans	zorder.rs	132b92c51edb1f31
 z_mul	z.rs	f2b73dce983260a6
 z_mul_add	z.rs	1736b0c2ff59580b
+z_mul_comm	z.rs	3267b263ca251640
 z_mul_congr	z.rs	e9afc76d01769e01
 z_mul_neg	z.rs	80ffa50637b69a35
 z_mul_one	z.rs	5861a7d293732c29

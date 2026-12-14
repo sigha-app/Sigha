@@ -506,6 +506,21 @@ peano::chain(&[
     )
 }
 
+/// `(a - b)*(c - d) = (c - d)*(a - b)`: the product of two integers commutes.
+///
+/// The product's coordinates are `a*c + b*d` and `a*d + b*c`; read the other way
+/// round they are `c*a + d*b` and `c*b + d*a`. The same four products, in another
+/// order inside each sum, so nothing is multiplied or expanded: `same_terms`
+/// puts the factors in one order and the summands in another, and `z_intro` reads
+/// the equation it produces.
+pub fn z_mul_comm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let (l1, l2) = (p(a, c) + p(b, d), p(a, d) + p(b, c));
+    let (r1, r2) = (p(c, a) + p(d, b), p(c, b) + p(d, a));
+    let eq = crate::eisenstein::same_terms(&(l1.clone() + r2.clone()), &(r1.clone() + l2.clone()))?;
+    z_intro(&l1, &l2, &r1, &r2, &eq)
+}
+
 /// `ZEq(a*1 + b*0, a*0 + b*1, a, b)`: the product with the integer `1` is the
 /// integer itself.
 ///
@@ -714,6 +729,11 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("z_add_congr", z_add_congr(&first, &other)?),
         ("z_trans", z_trans(&first, &second)?),
         ("z_distinct", z_distinct()?),
+        ("z_neg", z_neg(&a, &b)?),
+        ("z_mul_comm", z_mul_comm(&a, &b, &c, &d)?),
+        ("z_mul_one", z_mul_one(&a, &b)?),
+        ("z_mul_zero", z_mul_zero(&a, &b)?),
+        ("z_mul_neg", z_mul_neg(&a, &b)?),
         ("z_mul_congr", z_mul_congr(&first, &other)?),
         (
             "z_mul_add",

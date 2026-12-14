@@ -15,7 +15,7 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# prover-backed: 3 theorem(s) of 206 were closed by a search in `prove`, not by a proof the
+# prover-backed: 3 theorem(s) of 211 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
@@ -40,9 +40,9 @@ subtract	7	760	0	dc732680587996a1
 total	2	192	0	ece1286f82360133
 trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
-z	7	10328	7	1b56028ecac6fc02
+z	12	11941	7	a554bc3fbf6ca980
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	206	1146483	30	56cf1f3e67e4cdf6
+all	211	1148096	30	5ea8e502b09fee04
 #
 # trace-incomplete: 32 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.

@@ -2671,7 +2671,7 @@ fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// `add_assoc` per level, and `align` moves the summands into place one at a time.
 /// A term on one side that is not on the other is an error, not something to
 /// compute away.
-fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     let (a2, pa) = factors_ordered(a)?;
     let (b2, pb) = factors_ordered(b)?;
     let nested_a = right_nest(&a2)?;

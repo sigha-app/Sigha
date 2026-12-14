@@ -246,6 +246,7 @@ regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
 rewrite_in	pending	eisenstein.rs
 right_nest	pending	eisenstein.rs
+same_terms	structural	eisenstein.rs
 shear_determinant_z	pending	t2.rs
 shift_entry_is_a_bit	applied	bits.rs
 shift_fits_from	applied	bounds.rs
@@ -310,11 +311,12 @@ z_le_refl	pending	zorder.rs
 z_le_trans	pending	zorder.rs
 z_mul	applied	z.rs
 z_mul_add	structural	z.rs
+z_mul_comm	instance	z.rs
 z_mul_congr	structural	z.rs
-z_mul_neg	applied	z.rs
-z_mul_one	applied	z.rs
-z_mul_zero	applied	z.rs
-z_neg	applied	z.rs
+z_mul_neg	instance	z.rs
+z_mul_one	instance	z.rs
+z_mul_zero	instance	z.rs
+z_neg	instance	z.rs
 z_neg_congr	structural	eisenstein_nt.rs
 zero_add_ax	rule	kernel.rs
 zero_divides_only_zero	pending	eisenstein_nt.rs
