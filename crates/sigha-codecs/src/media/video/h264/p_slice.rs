@@ -385,16 +385,18 @@ fn decode_picture(
                         inter_recon::reconstruct_inter_decoded(
                             &parsed_mb,
                             &mb.residuals,
-                            &mut frame,
-                            &refs,
-                            mb_x,
-                            mb_y,
-                            qp,
-                            pps,
-                            header.weights.as_ref(),
-                            &cells,
-                            &mvs,
-                            &ref_idxs,
+                            inter_recon::InterPlacement {
+                                frame: &mut frame,
+                                refs: &refs,
+                                mb_x,
+                                mb_y,
+                                qp,
+                                pps,
+                                weights: header.weights.as_ref(),
+                                cells: &cells,
+                                mvs: &mvs,
+                                ref_idxs: &ref_idxs,
+                            },
                         )
                         .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
                         let mut record_mv = [Mv::ZERO; 16];
@@ -528,17 +530,19 @@ fn decode_picture(
                 inter_recon::reconstruct_inter(
                     &mut reader,
                     &parsed,
-                    &mut frame,
-                    &refs,
-                    mb_x,
-                    mb_y,
-                    qp,
-                    pps,
-                    header.weights.as_ref(),
+                    inter_recon::InterPlacement {
+                        frame: &mut frame,
+                        refs: &refs,
+                        mb_x,
+                        mb_y,
+                        qp,
+                        pps,
+                        weights: header.weights.as_ref(),
+                        cells: &cells,
+                        mvs: &mvs,
+                        ref_idxs: &ref_idxs,
+                    },
                     &mut counts,
-                    &cells,
-                    &mvs,
-                    &ref_idxs,
                     slice_start,
                 )
                 .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;

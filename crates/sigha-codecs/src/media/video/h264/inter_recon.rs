@@ -74,6 +74,25 @@ pub(super) fn weight_block(
     Ok(())
 }
 
+/// Where one inter macroblock goes, and what its prediction is built from: the
+/// frame it is written into, the reference frames it is predicted from, its
+/// position, and the per-picture parameters the residual and the weighting need.
+///
+/// The three functions below take the same ten values in the same order, and one
+/// of them hands them to another unchanged; the struct is that hand-off.
+pub struct InterPlacement<'a> {
+    pub frame: &'a mut Frame,
+    pub refs: &'a [&'a Frame],
+    pub mb_x: usize,
+    pub mb_y: usize,
+    pub qp: i32,
+    pub pps: &'a Pps,
+    pub weights: Option<&'a PredWeights>,
+    pub cells: &'a [SubPartition],
+    pub mvs: &'a [Mv],
+    pub ref_idxs: &'a [u32],
+}
+
 pub fn supported(partition: PPartition) -> bool {
     matches!(
         partition,
@@ -81,50 +100,29 @@ pub fn supported(partition: PPartition) -> bool {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn reconstruct_inter(
     rbsp: &mut Rbsp,
     mb: &Macroblock,
-    frame: &mut Frame,
-    refs: &[&Frame],
-    mb_x: usize,
-    mb_y: usize,
-    qp: i32,
-    pps: &Pps,
-    weights: Option<&PredWeights>,
+    at: InterPlacement<'_>,
     counts: &mut Counts,
-    cells: &[SubPartition],
-    mvs: &[Mv],
-    ref_idxs: &[u32],
     slice: crate::media::video::h264::reconstruct::SliceStart,
 ) -> Result<()> {
-    let residuals = inter_residuals_cavlc(rbsp, mb, mb_x, mb_y, counts, slice)?;
-    place_inter(mb, &residuals, frame, refs, mb_x, mb_y, qp, pps, weights, cells, mvs, ref_idxs)
+    let residuals = inter_residuals_cavlc(rbsp, mb, at.mb_x, at.mb_y, counts, slice)?;
+    place_inter(mb, &residuals, at)
 }
 
 /// The same reconstruction from levels that another reader decoded. The CABAC
 /// macroblock layer derives the coded-block contexts from its own neighbour
 /// state, so the nC counts this module fills for CAVLC are not needed here and
 /// nothing is written back to them.
-#[allow(clippy::too_many_arguments)]
 pub fn reconstruct_inter_decoded(
     mb: &Macroblock,
     residuals: &Residuals,
-    frame: &mut Frame,
-    refs: &[&Frame],
-    mb_x: usize,
-    mb_y: usize,
-    qp: i32,
-    pps: &Pps,
-    weights: Option<&PredWeights>,
-    cells: &[SubPartition],
-    mvs: &[Mv],
-    ref_idxs: &[u32],
+    at: InterPlacement<'_>,
 ) -> Result<()> {
-    place_inter(mb, residuals, frame, refs, mb_x, mb_y, qp, pps, weights, cells, mvs, ref_idxs)
+    place_inter(mb, residuals, at)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn inter_residuals_cavlc(
     rbsp: &mut Rbsp,
     mb: &Macroblock,
@@ -186,21 +184,8 @@ fn inter_residuals_cavlc(
     Ok(out)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn place_inter(
-    mb: &Macroblock,
-    residuals: &Residuals,
-    frame: &mut Frame,
-    refs: &[&Frame],
-    mb_x: usize,
-    mb_y: usize,
-    qp: i32,
-    pps: &Pps,
-    weights: Option<&PredWeights>,
-    cells: &[SubPartition],
-    mvs: &[Mv],
-    ref_idxs: &[u32],
-) -> Result<()> {
+fn place_inter(mb: &Macroblock, residuals: &Residuals, at: InterPlacement<'_>) -> Result<()> {
+    let InterPlacement { frame, refs, mb_x, mb_y, qp, pps, weights, cells, mvs, ref_idxs } = at;
     let partition = match &mb.kind {
         MbKind::Inter { partition, .. } => *partition,
         _ => return err("h264: reconstruct_inter was handed an intra macroblock"),
