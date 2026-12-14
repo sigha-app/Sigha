@@ -512,10 +512,11 @@ fn one_mul_at(x: &Expr) -> Result<Thm, Error> {
 fn head_step(e: &Expr) -> Result<Option<Thm>, Error> {
     match e {
         Expr::Mul(a, b) => match (&**a, &**b) {
-            (Expr::Lit(0), _) => Ok(Some(peano::chain(&[
-                peano::mul_comm_at(a, b)?, // 0*b = b*0
-                peano::mul_zero_at(b)?,    //     = 0
-            ])?)),
+            // `zero_mul_ax` is `0 * n = 0` as a rule of the trusted list. The
+            // chain this replaces reached the same conclusion in eleven steps by
+            // commuting to `n * 0` first and then killing that factor; the rule
+            // is the same statement, one step, and the term is identical.
+            (Expr::Lit(0), _) => Ok(Some(crate::kernel::zero_mul_ax(b)?)),
             (_, Expr::Lit(0)) => Ok(Some(peano::mul_zero_at(a)?)),
             (Expr::Lit(1), _) => Ok(Some(one_mul_at(b)?)),
             (_, Expr::Lit(1)) => Ok(Some(mul_one_at(a)?)),
