@@ -15,7 +15,7 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# emittable: 26 theorem(s) of 202 carry a derivation `recorder::emit` can write. This number
+# emittable: 128 theorem(s) of 202 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
 # prover-backed: 3 theorem(s) of 202 were closed by a search in `prove`, not by a proof the
@@ -47,37 +47,6 @@ z	7	10328	7	1b56028ecac6fc02
 zorder	6	3677	0	1ca3cb38fb6defa6
 all	202	1135608	30	b6690f3f5135c8d7
 #
-# trace-incomplete: 32 theorem(s) whose recorded derivation the recorder cannot emit, so
+# trace-incomplete: 1 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.
-#   divmod/mul_one
-#   eisenstein/align
-#   eisenstein/bd_ac
-#   eisenstein/brahma
-#   eisenstein/brahma_left_norm
-#   eisenstein/coeffs
-#   eisenstein/cross_canonical
-#   eisenstein/cross_six
-#   eisenstein/cross_square
-#   eisenstein/double_mul
-#   eisenstein/double_square
-#   eisenstein/expand_mul
-#   eisenstein/four_norm
-#   eisenstein/k_times_three
-#   eisenstein/norm_mul_imag
-#   eisenstein/norm_mul_real
-#   eisenstein/pull_factor
-#   eisenstein/pull_nine
-#   eisenstein/pull_nine_at
-#   eisenstein/pull_three
-#   eisenstein/regroup
-#   eisenstein/regroup4
-#   eisenstein/right_nest
-#   eisenstein/six_times_three
-#   eisenstein/sum_square_at
-#   eisenstein/three_at
-#   eisenstein/three_bd_square
-#   eisenstein/three_plus_one
-#   eisenstein/twice_nine
-#   eisenstein/twice_three
-#   eisenstein/two_at
-#   order/le_antisym_of
+#   pow/pow_add_all

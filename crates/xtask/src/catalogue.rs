@@ -54,11 +54,16 @@ struct PinRise {
 /// write them back, so a run that grew the pile it measures reported success and
 /// the gate only ever compared the file to the tree it had just been written
 /// from. A rise needs `--raise-pin` and a reason, and the reason is printed.
-fn pin_rises(have: &str, unregistered: usize, prover_backed: usize) -> Vec<PinRise> {
+fn pin_rises(have: &str, unregistered: usize, emittable: usize, prover_backed: usize) -> Vec<PinRise> {
     let mut out = Vec::new();
     if let Some(pinned) = pinned_unregistered(have) {
         if unregistered > pinned {
             out.push(PinRise { name: "unregistered", from: pinned, to: unregistered });
+        }
+    }
+    if let Some(pinned) = pinned_emittable(have) {
+        if emittable > pinned {
+            out.push(PinRise { name: "emittable", from: pinned, to: emittable });
         }
     }
     if let Some(pinned) = pinned_prover_backed(have) {
@@ -87,6 +92,7 @@ fn named_pins(value: &str) -> Option<Vec<&'static str>> {
         match part.trim() {
             "unregistered" => out.push("unregistered"),
             "prover-backed" => out.push("prover-backed"),
+            "emittable" => out.push("emittable"),
             _ => return None,
         }
     }
@@ -239,7 +245,7 @@ pub fn run(args: &[String]) -> i32 {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Ok(have) = std::fs::read_to_string(&path) {
-            let rises = pin_rises(&have, built.unregistered, built.prover_backed);
+            let rises = pin_rises(&have, built.unregistered, built.emittable(), built.prover_backed);
             if !rises.is_empty() {
                 let refused = refused_rises(&rises, &raise_pin);
                 if !refused.is_empty() {
@@ -1514,18 +1520,18 @@ mod pin_tests {
 
     #[test]
     fn a_flat_pin_is_not_a_rise() {
-        assert!(pin_rises(HAVE, 101, 1).is_empty());
+        assert!(pin_rises(HAVE, 101, 1, 1).is_empty());
     }
 
     #[test]
     fn a_falling_pin_is_not_a_rise() {
-        assert!(pin_rises(HAVE, 100, 0).is_empty());
+        assert!(pin_rises(HAVE, 100, 0, 0).is_empty());
     }
 
     #[test]
     fn a_growing_unregistered_pile_is_a_rise() {
         assert_eq!(
-            pin_rises(HAVE, 102, 1),
+            pin_rises(HAVE, 102, 1, 1),
             vec![PinRise { name: "unregistered", from: 101, to: 102 }]
         );
     }
@@ -1533,14 +1539,14 @@ mod pin_tests {
     #[test]
     fn a_growing_prover_backed_pile_is_a_rise() {
         assert_eq!(
-            pin_rises(HAVE, 101, 3),
+            pin_rises(HAVE, 101, 3, 3),
             vec![PinRise { name: "prover-backed", from: 1, to: 3 }]
         );
     }
 
     #[test]
     fn one_name_does_not_cover_the_other_rise() {
-        let rises = pin_rises(HAVE, 102, 3);
+        let rises = pin_rises(HAVE, 102, 3, 3);
         let refused = refused_rises(&rises, &["prover-backed"]);
         assert_eq!(refused.len(), 1);
         assert_eq!(refused[0].name, "unregistered");
@@ -1548,7 +1554,7 @@ mod pin_tests {
 
     #[test]
     fn both_names_cover_both_rises() {
-        let rises = pin_rises(HAVE, 102, 3);
+        let rises = pin_rises(HAVE, 102, 3, 3);
         assert!(refused_rises(&rises, &["unregistered", "prover-backed"]).is_empty());
     }
 

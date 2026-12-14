@@ -2405,17 +2405,11 @@ mod tests {
         // only shrink, and it does so in the commit that writes the wrapper,
         // because the second assertion below fails on a name that is wrapped and
         // still listed here.
-        const UNWRAPPED: [&str; 10] = [
-            "ceil_down",
-            "ceil_intro",
-            "ceil_up",
+        const UNWRAPPED: [&str; 4] = [
             "induction_on",
-            "lit_ne",
             "pow_succ_inv",
             "pow_zero_inv",
             "subst_eq",
-            "z_elim",
-            "z_intro",
         ];
 
         let kernel = include_str!("kernel.rs");

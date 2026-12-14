@@ -2251,7 +2251,14 @@ def even (xs : List) : Nat := match xs with
         assert_eq!(crate::artifact::show_prop(&report.conclusion).as_bytes(),
                    crate::artifact::show_prop(theorem.concl()).as_bytes());
         assert_eq!(report.remaining_hypotheses, theorem.hyps());
-        assert_eq!(report.kernel_steps, theorem.steps());
+        // Two different counts, and the artifact answers both. The text holds one
+        // record per distinct step, so `report.steps` is `theorem.steps()`; the
+        // replay applies a premise once per use, so `report.kernel_steps` is the
+        // whole tree, `theorem.occurrences()`. They coincide only while nothing
+        // is shared, which is why this compared the wrong one until a shared law
+        // made the two numbers differ.
+        assert_eq!(report.steps, theorem.steps());
+        assert_eq!(report.kernel_steps, theorem.occurrences());
         report
     }
 
