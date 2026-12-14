@@ -32,7 +32,7 @@
 //! No kernel rule is added and no trusted list moves.
 
 use crate::kernel::{
-    Error, Expr, Thm,
+    and_intro, eval_lit, sym, trans, z_intro, Error, Expr, Op, Thm,
 };
 use crate::pow;
 
@@ -189,7 +189,6 @@ pub fn vector(n: u32, tag: &str) -> Element {
     }
 }
 
-
 /// The coordinate-wise sum.
 pub fn add(x: &Element, y: &Element) -> Element {
     Element {
@@ -244,20 +243,100 @@ pub fn mul(n: u32, x: &Element, y: &Element) -> Element {
     }
 }
 
+/// `a + d = c + b` for two pairs of numerals, in either representation.
+fn numeral_pairs_are_equal(a: u128, b: u128, c: u128, d: u128) -> Result<Thm, Error> {
+    let left = eval_lit(Op::Add, a, d)?;
+    let right = eval_lit(Op::Add, c, b)?;
+    trans(&left, &sym(&right)?)
+}
 
+/// One integer equation per coordinate, conjoined in blade order.
+fn conjoin(parts: Vec<Thm>) -> Result<Thm, Error> {
+    let mut iter = parts.into_iter();
+    let mut acc = iter
+        .next()
+        .ok_or(Error::Shape("grassmann: no coordinate to state"))?;
+    for part in iter {
+        acc = and_intro(&acc, &part)?;
+    }
+    Ok(acc)
+}
+fn same_element(x: &Element, y: &Element) -> Result<Thm, Error> {
+    let mut parts = Vec::new();
+    for ((l1, l2), (r1, r2)) in x.coords.iter().zip(&y.coords) {
+        let (Expr::Lit(a), Expr::Lit(b), Expr::Lit(c), Expr::Lit(d)) = (l1, l2, r1, r2) else {
+            return Err(Error::Shape(
+                "same_element: a coordinate is not a numeral, and comparing two polynomials is the normaliser this tree does not have",
+            ));
+        };
+        let eq = numeral_pairs_are_equal(*a, *b, *c, *d)?;
+        parts.push(z_intro(l1, l2, r1, r2, &eq)?);
+    }
+    conjoin(parts)
+}
 
+/// `(e_a * e_b) * e_c = e_a * (e_b * e_c)` on every triple of blades.
+///
+/// The table's own associativity, which is the two-cocycle identity the sign has
+/// to satisfy: `sign(a, b) * sign(a | b, c) = sign(a, b | c) * sign(b, c)` on the
+/// triples that are disjoint, and zero on the rest. Sixty-four instances, one per
+/// triple, because a table has no quantifier over its own indices.
+pub fn basis_is_associative(n: u32) -> Result<Thm, Error> {
+    let count = 1u32 << n;
+    let mut parts = Vec::new();
+    for a in 0..count {
+        for b in 0..count {
+            for c in 0..count {
+                let left = mul(n, &mul(n, &blade(n, a), &blade(n, b)), &blade(n, c));
+                let right = mul(n, &blade(n, a), &mul(n, &blade(n, b), &blade(n, c)));
+                parts.push(same_element(&left, &right)?);
+            }
+        }
+    }
+    conjoin(parts)
+}
 
+/// `e_i * e_i = 0`, for every generator.
+///
+/// The overlap is the table's own rule, so this is a computation: the coordinate
+/// the product would have to land in is the one the pair of equal masks is
+/// excluded from, and every coordinate of the product is the numeral zero.
+pub fn blade_squares_to_zero(n: u32) -> Result<Thm, Error> {
+    let mut parts = Vec::new();
+    for i in 0..n {
+        let e = blade(n, 1 << i);
+        let product = mul(n, &e, &e);
+        parts.push(same_element(&product, &zero(n))?);
+    }
+    conjoin(parts)
+}
 
+/// `e_s * e_t = (-1)^(|s|*|t|) * (e_t * e_s)`, for every pair of blades.
+///
+/// The graded commutativity, and the sign is the Koszul one: a swap of two blades
+/// of degrees `p` and `q` costs `(-1)^(p*q)`, so two odd blades anticommute and
+/// anything with an even blade commutes. The exponent is not assumed either - the
+/// two table entries are read from the table, and the law says what the second is
+/// in terms of the first. Every pair is a separate instance because the table is
+/// data, and a table has no quantifier over its own indices.
+pub fn blades_commute_with_the_koszul_sign(n: u32) -> Result<Thm, Error> {
+    let count = 1u32 << n;
+    let mut parts = Vec::new();
+    for s in 0..count {
+        for t in 0..count {
+            let left = mul(n, &blade(n, s), &blade(n, t));
+            let swapped = mul(n, &blade(n, t), &blade(n, s));
+            let right = if koszul_is_plus(s, t) { swapped } else { neg(&swapped) };
+            parts.push(same_element(&left, &right)?);
+        }
+    }
+    conjoin(parts)
+}
 
-
-
-
-
-
-
-
-
-
+/// The Koszul sign of a swap: `true` for `+` when `|s| * |t|` is even.
+fn koszul_is_plus(s: u32, t: u32) -> bool {
+    (s.count_ones() * t.count_ones()).is_multiple_of(2)
+}
 
 /// `2 ^ n = the number of blades`: the algebra's dimension, at the numerals.
 ///
@@ -268,7 +347,13 @@ pub fn dimension_is_two_to_the_n(n: u32) -> Result<Thm, Error> {
     pow::pow_at(2, u128::from(n))
 }
 
-
+/// `e_12 * e_12 = 0` stated with the literal table entry: the top blade squares
+/// to zero in the two-generator algebra.
+pub fn top_blade_squares_to_zero() -> Result<Thm, Error> {
+    let e = blade(2, 3);
+    let product = mul(2, &e, &e);
+    same_element(&product, &zero(2))
+}
 
 /// The theorems this module registers, in the order a reader wants them.
 ///
@@ -282,6 +367,10 @@ pub fn dimension_is_two_to_the_n(n: u32) -> Result<Thm, Error> {
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("grassmann_dimension_is_two_to_the_n", dimension_is_two_to_the_n(2)?),
+        ("grassmann_blade_squares_to_zero", blade_squares_to_zero(2)?),
+        ("grassmann_top_blade_squares_to_zero", top_blade_squares_to_zero()?),
+        ("grassmann_blades_commute_with_the_koszul_sign", blades_commute_with_the_koszul_sign(2)?),
+        ("grassmann_basis_is_associative", basis_is_associative(2)?),
     ])
 }
 
@@ -331,15 +420,17 @@ mod tests {
         report("dimension", &t);
     }
 
+    #[test]
+    fn m_squares() {
+        let t = blade_squares_to_zero(2).expect("squares");
+        report("blade_squares_to_zero", &t);
+    }
 
-
-
-
-
-
-
-
-
+    #[test]
+    fn m_koszul() {
+        let t = blades_commute_with_the_koszul_sign(2).expect("koszul");
+        report("blades_commute_with_the_koszul_sign", &t);
+    }
 
     #[test]
     fn m_registered() {

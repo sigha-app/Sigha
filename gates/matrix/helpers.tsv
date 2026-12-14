@@ -49,10 +49,13 @@ at	pi.rs	8a99a4a38a3571d6
 at_eq	kraft.rs	2285cc0ed991381e
 auto_certify	machine.rs	4cdc5c229f745006
 axis_from_sides	eisenstein_nt.rs	ff8d55f146ce8691
+basis_is_associative	grassmann.rs	3779f2385e2d0407
 bd_ac	eisenstein.rs	de392688a7286ede
 bind	pi.rs	3fcb738d2f330e00
 blade	grassmann.rs	32c45206b4bfeaae
+blade_squares_to_zero	grassmann.rs	2581d0fc3eb9b6b5
 blades	grassmann.rs	47cea32ddf7f0b66
+blades_commute_with_the_koszul_sign	grassmann.rs	1785a632fcd49780
 brahma	eisenstein.rs	5e4724bf8fb50bef
 brahma_k_left	eisenstein.rs	3a73be31bc23e248
 brahma_k_sum	eisenstein.rs	611dcf3d2998750b
@@ -105,6 +108,7 @@ compose_is_associative	affine.rs	023dcf9442b91cc2
 concl	kernel.rs	1247ef5402a106ad
 conclude	kernel.rs	1aff5bd452d4dd94
 congruence_lemmas	kraft.rs	56a35f78b01b6067
+conjoin	grassmann.rs	d5f3813e44c87444
 constant	dual.rs	3322ad78b35d64d7
 contracts	contracts.rs	459299b2f9357e9b
 convert	kernel.rs	b308578dfc1bcd38
@@ -140,7 +144,7 @@ derived	dual.rs	7b54d992ee180cb5
 derived	eisenstein.rs	7576b18f844dac9b
 derived	eisenstein_nt.rs	1f3158690ce77759
 derived	fraction.rs	60fe73a18e189b8a
-derived	grassmann.rs	a3a79b9e08c1de36
+derived	grassmann.rs	c27c201910e6a246
 derived	order.rs	fb03580d43db85c8
 derived	parity.rs	c179cdb2ec3c08ff
 derived	peano.rs	a6f629669b252b27
@@ -404,6 +408,7 @@ not_intro	neg.rs	2192e30923d5e542
 not_none	c3.rs	60b8d298ea998088
 not_succ_le_self	eisenstein.rs	a880054b44fef538
 numeral_axis	eisenstein_nt.rs	2b077c43e3473c92
+numeral_pairs_are_equal	grassmann.rs	3f48a03c61b2cb03
 numeral_succ	bounds.rs	2cdc238c04ff798e
 numeral_value	eisenstein_nt.rs	9e036723f1f7fef6
 occurrences	kernel.rs	0486374cfcdd63fd
@@ -518,6 +523,7 @@ right_nest	eisenstein.rs	2ede1db60090dbb3
 ring_at	kraft.rs	5dab582714afae72
 rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
+same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
 same_terms	eisenstein_nt.rs	2b50e3dd8b000547
 scaled_left	z.rs	308591454ca9a7f0
@@ -604,6 +610,7 @@ times	fraction.rs	22924830288d2abd
 times	pi.rs	f0f2ec060cc0d752
 times_one	dual.rs	e96f8f664d6a11b2
 top	bounds.rs	282058177b68a46e
+top_blade_squares_to_zero	grassmann.rs	482d7c022a7b6693
 total	pua_policy.rs	a6f0fc9552b88b49
 total_two	divmod.rs	0022467e35659a92
 trace_complete	kernel.rs	caec47647143689a
