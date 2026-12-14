@@ -2804,25 +2804,28 @@ mod tests {
 
 
 /// A right-nested product of a factor list, as a term.
-fn nest_right_value(v: &[Expr]) -> Expr {
+fn nest_right_value(v: &[Expr]) -> Result<Expr, Error> {
     let mut it = v.iter().rev();
-    let mut acc = it.next().expect("a factor list is never empty").clone();
+    let mut acc = match it.next() {
+        Some(f) => f.clone(),
+        None => return Err(Error::Shape("nest_right_value needs a factor list")),
+    };
     for f in it {
         acc = f.clone() * acc;
     }
-    acc
+    Ok(acc)
 }
 
 /// `right_nest(va) * right_nest(vb) = right_nest(va ++ vb)`, one `mul_assoc` per
 /// factor of `va`.
 fn assoc_to_right(va: &[Expr], vb: &[Expr]) -> Result<Thm, Error> {
-    let rb = nest_right_value(vb);
+    let rb = nest_right_value(vb)?;
     if va.len() == 1 {
         return refl(&(va[0].clone() * rb));
     }
     let f = va[0].clone();
     let rest = &va[1..];
-    let rrest = nest_right_value(rest);
+    let rrest = nest_right_value(rest)?;
     let step = peano::mul_assoc_at(&f, &rrest, &rb)?; // (f*rest)*rb = f*(rest*rb)
     let inner = assoc_to_right(rest, vb)?; //             rest*rb = right_nest(rest++vb)
     let congr = mul_congr(&refl(&f)?, &inner)?; //        f*(rest*rb) = f*right_nest(rest++vb)
@@ -2857,14 +2860,14 @@ fn swap_head(f: &Expr, g: &Expr, t: &Expr) -> Result<Thm, Error> {
 /// `right_nest(v) = right_nest(v with positions i and i+1 swapped)`.
 fn swap_at(v: &[Expr], i: usize) -> Result<Thm, Error> {
     if i + 1 >= v.len() {
-        return refl(&nest_right_value(v));
+        return refl(&nest_right_value(v)?);
     }
     if i == 0 {
         if v.len() == 2 {
             // A two-factor product is one commutation; `swap_head` wants a tail.
             return peano::mul_comm_at(&v[0], &v[1]);
         }
-        let t = nest_right_value(&v[2..]);
+        let t = nest_right_value(&v[2..])?;
         return swap_head(&v[0], &v[1], &t);
     }
     let inner = swap_at(&v[1..], i - 1)?;
@@ -2875,7 +2878,7 @@ fn swap_at(v: &[Expr], i: usize) -> Result<Thm, Error> {
 /// unchanged.
 fn sort_factors(v: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
     let mut cur = v.to_vec();
-    let mut proof = refl(&nest_right_value(v))?;
+    let mut proof = refl(&nest_right_value(v)?)?;
     let n = cur.len();
     for _ in 0..n {
         let mut moved = false;
@@ -2910,7 +2913,7 @@ pub fn flatten_factors(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Mul(_, _) => {
             let (v, p1) = flat_mul(e)?;
             let (sorted, p2) = sort_factors(&v)?;
-            Ok((nest_right_value(&sorted), crate::kernel::trans(&p1, &p2)?))
+            Ok((nest_right_value(&sorted)?, crate::kernel::trans(&p1, &p2)?))
         }
         Expr::Succ(a) => {
             let (a2, pa) = flatten_factors(a)?;
