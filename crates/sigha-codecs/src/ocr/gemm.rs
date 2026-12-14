@@ -294,8 +294,17 @@ pub fn sgemm_square_avx2(a: &[f32], b: &[f32], c: &mut [f32], n: usize, threads:
 
 pub type PackB<'a> = &'a (dyn Fn(usize, usize, usize, usize, &mut [f32]) + Sync);
 
-#[allow(clippy::too_many_arguments)]
-fn gemm_packed_bq(micro: Micro, a: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize, pack_b: PackB, pool: Option<&crate::ocr::pool::Pool>) {
+/// The three sizes one packed GEMM runs over: rows of `a`, the inner length they
+/// are multiplied along, and columns of `c`.
+#[derive(Clone, Copy)]
+pub struct Shape {
+    pub m: usize,
+    pub k: usize,
+    pub n: usize,
+}
+
+fn gemm_packed_bq(micro: Micro, a: &[f32], c: &mut [f32], shape: Shape, threads: usize, pack_b: PackB, pool: Option<&crate::ocr::pool::Pool>) {
+    let Shape { m, k, n } = shape;
     assert_eq!(a.len(), m * k);
     assert_eq!(c.len(), m * n);
     if m == 0 || n == 0 {
@@ -438,13 +447,13 @@ fn gemm_packed_bq(micro: Micro, a: &[f32], c: &mut [f32], m: usize, k: usize, n:
 }
 
 pub fn sgemm_packed_bq_scalar(a: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize, pack_b: PackB) {
-    gemm_packed_bq(micro_scalar, a, c, m, k, n, threads, pack_b, None);
+    gemm_packed_bq(micro_scalar, a, c, Shape { m, k, n }, threads, pack_b, None);
 }
 
 #[cfg(sigha_simd)]
 pub fn sgemm_packed_bq_avx2(a: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize, pack_b: PackB) {
     assert!(avx2_available(), "AVX2+FMA not available on this CPU");
-    gemm_packed_bq(micro_avx2, a, c, m, k, n, threads, pack_b, None);
+    gemm_packed_bq(micro_avx2, a, c, Shape { m, k, n }, threads, pack_b, None);
 }
 
 pub fn sgemm_square_scalar(a: &[f32], b: &[f32], c: &mut [f32], n: usize, threads: usize) {
@@ -454,5 +463,5 @@ pub fn sgemm_square_scalar(a: &[f32], b: &[f32], c: &mut [f32], n: usize, thread
 #[cfg(sigha_simd)]
 pub fn sgemm_packed_bq_avx2_pool(a: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, pool: &crate::ocr::pool::Pool, pack_b: PackB) {
     assert!(avx2_available(), "AVX2+FMA not available on this CPU");
-    gemm_packed_bq(micro_avx2, a, c, m, k, n, pool.threads(), pack_b, Some(pool));
+    gemm_packed_bq(micro_avx2, a, c, Shape { m, k, n }, pool.threads(), pack_b, Some(pool));
 }
