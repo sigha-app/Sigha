@@ -1232,20 +1232,6 @@ fn position(t: &Expr, path: &[Move]) -> Result<Expr, Error> {
     Ok(here)
 }
 
-/// The term `t` with the subterm at `path` replaced by `with`.
-fn replace(t: &Expr, path: &[Move], with: &Expr) -> Result<Expr, Error> {
-    match path.split_first() {
-        None => Ok(with.clone()),
-        Some((m, rest)) => match (m, t) {
-            (Move::AddL, Expr::Add(a, c)) => Ok(replace(a, rest, with)? + c.as_ref().clone()),
-            (Move::AddR, Expr::Add(a, c)) => Ok(a.as_ref().clone() + replace(c, rest, with)?),
-            (Move::MulL, Expr::Mul(a, c)) => Ok(replace(a, rest, with)? * c.as_ref().clone()),
-            (Move::MulR, Expr::Mul(a, c)) => Ok(a.as_ref().clone() * replace(c, rest, with)?),
-            (Move::Succ, Expr::Succ(a)) => Ok(Expr::Succ(b(&replace(a, rest, with)?))),
-            _ => Err(Error::Shape("replace: the move does not match the term")),
-        },
-    }
-}
 
 /// `Eq(T[l/pi], T[r/pi])` from `Eq(l, r)`, where `pi` is a position in `T` and the
 /// subterm there is `l` exactly.
