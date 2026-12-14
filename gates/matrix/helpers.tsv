@@ -96,7 +96,7 @@ proposition	defs.rs	06afd9d4e9aff78c
 read	defs.rs	4fa011fad265c284
 term	defs.rs	0e776a3a3b503161
 ceil_costs_one	divmod.rs	2917f9de24dcc320
-derived	divmod.rs	4241c08903c4606a
+derived	divmod.rs	cc0e90a844b2439b
 divmod_unique	divmod.rs	f3e6b42001645803
 le_add_right	divmod.rs	a91e88e4d3518121
 luma_fits_budget	divmod.rs	925b475066867a63

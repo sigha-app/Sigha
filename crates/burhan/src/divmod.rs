@@ -1204,7 +1204,7 @@ cell! {
     row: "divmod",
     column: "identity",
     state: "proved",
-    evidence: [theorem("divmod_identity", "divmod.rs", 668, "8a961b7832fdd3d8"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
+    evidence: [theorem("divmod_identity", "divmod.rs", 717, "8a961b7832fdd3d8"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1234,7 +1234,7 @@ cell! {
     row: "divmod",
     column: "total",
     state: "proved",
-    evidence: [theorem("divmod_total", "divmod.rs", 898, "08da5a558cacef16"), test("crates/burhan/tests/proofs.rs::division_is_total")],
+    evidence: [theorem("divmod_total", "divmod.rs", 947, "08da5a558cacef16"), test("crates/burhan/tests/proofs.rs::division_is_total")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1253,11 +1253,11 @@ cell! {
 cell! {
     row: "divmod",
     column: "injective",
-    state: "not-a-shape",
-    evidence: [],
+    state: "proved",
+    evidence: [theorem("divmod_unique", "divmod.rs", 569, "f3e6b42001645803"), theorem("euclidean_division", "divmod.rs", 599, "d89fa866aafcb4dd")],
     risk: "-",
-    shape: "operation",
-    note: "same: injectivity presupposes the function the relation does not give",
+    shape: "-",
+    note: "the relation is functional without being a function: two pairs that carry the same dividend at the same divisor have the same quotient and the same remainder",
 }
 
 cell! {
