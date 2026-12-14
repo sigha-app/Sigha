@@ -215,8 +215,6 @@ one_minus_omega_squared_divides_three	pending	eisenstein_nt.rs
 or_elim	rule	kernel.rs
 or_intro_left	rule	kernel.rs
 or_intro_right	rule	kernel.rs
-ordered_products	pending	metric.rs
-pair_add_zero	pending	metric.rs
 picture_fits_budget	applied	divmod.rs
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
@@ -246,7 +244,6 @@ shear_determinant_z	pending	t2.rs
 shift_entry_is_a_bit	applied	bits.rs
 shift_fits_from	applied	bounds.rs
 six_times_three	pending	eisenstein.rs
-split_doubling	pending	metric.rs
 square_monotone	pending	eisenstein.rs
 square_monotone_at	pending	eisenstein.rs
 square_of_pair	pending	eisenstein.rs
@@ -290,7 +287,6 @@ unit_minus_one	pending	eisenstein_nt.rs
 unit_of_norm_one	pending	eisenstein_nt.rs
 unit_omega	pending	eisenstein_nt.rs
 unit_one	pending	eisenstein_nt.rs
-wedge_is_antisymmetric	pending	metric.rs
 z_add_congr	applied	z.rs
 z_elim	rule	kernel.rs
 z_eq_by_identity	pending	t2.rs
@@ -314,3 +310,20 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
+polarization	pending	metric.rs
+norm_of_a_sum	pending	metric.rs
+norm_of_a_difference	pending	metric.rs
+pairing_is_symmetric	pending	metric.rs
+parallelogram	pending	metric.rs
+pythagoras_when_orthogonal	pending	metric.rs
+expand_all	pending	metric.rs
+same_sum	pending	metric.rs
+statement	pending	metric.rs
+ordered_products	pending	metric.rs
+wedge_is_antisymmetric	pending	metric.rs
+pair_add_zero	pending	metric.rs
+split_doubling	pending	metric.rs
+determinant_is_additive_in_the_first_argument	pending	metric.rs
+determinant_is_additive_in_the_second_argument	pending	metric.rs
+unit_cell_is_the_unit_area	pending	metric.rs
+squared_distance_law	pending	trig.rs

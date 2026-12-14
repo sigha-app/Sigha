@@ -97,6 +97,29 @@ pub fn pairing(u: &Element, v: &Element) -> Int {
     int_add(&int_add(&twice(&ac), &twice(&bd)), &int_neg(&int_add(&ad, &bc)))
 }
 
+/// The twelve names a statement about three elements binds, outermost first.
+pub fn three_names() -> Vec<String> {
+    [
+        "a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "e1", "e2", "f1", "f2",
+    ]
+    .iter()
+    .map(|name| name.to_string())
+    .collect()
+}
+
+/// `u`, `v` and `w` at named variables, for the statements about the determinant.
+pub fn three_variables() -> (Element, Element, Element) {
+    let entry = |first: &str, second: &str| Int {
+        first: Expr::var(first),
+        second: Expr::var(second),
+    };
+    (
+        Element { real: entry("a1", "a2"), omega: entry("b1", "b2") },
+        Element { real: entry("c1", "c2"), omega: entry("d1", "d2") },
+        Element { real: entry("e1", "e2"), omega: entry("f1", "f2") },
+    )
+}
+
 /// The eight names a statement about two elements binds, outermost first.
 pub fn names() -> Vec<String> {
     ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2"]
@@ -357,6 +380,47 @@ pub fn pythagoras_when_orthogonal() -> Result<Thm, Error> {
     Ok(theorem)
 }
 
+/// `W(u + v, w) = W(u, w) + W(v, w)`: the determinant is additive in the first
+/// argument.
+///
+/// This is what makes `ad - bc` an area and not only a formula: an area is additive
+/// over the pieces it is cut into, alternating (which is the antisymmetry below) and
+/// normalised (which is the unit cell after this). Those three are the definition of
+/// a signed area, and the determinant is the only function with them - so the
+/// triangle `0, u, v` has the area the determinant gives it, in units of the
+/// fundamental cell, without a `3` or a half ever entering a statement.
+///
+/// The proof is `same_sum`: four products of sums opened by `distrib`, the eight
+/// monomials matched, nothing searched for.
+pub fn determinant_is_additive_in_the_first_argument() -> Result<Thm, Error> {
+    let (u, v, w) = three_variables();
+    let left = wedge(&add(&u, &v), &w);
+    let right = int_add(&wedge(&u, &w), &wedge(&v, &w));
+    statement(&left, &right, &three_names())
+}
+
+/// `W(u, v + w) = W(u, v) + W(u, w)`: the determinant is additive in the second
+/// argument.
+pub fn determinant_is_additive_in_the_second_argument() -> Result<Thm, Error> {
+    let (u, v, w) = three_variables();
+    let left = wedge(&u, &add(&v, &w));
+    let right = int_add(&wedge(&u, &v), &wedge(&u, &w));
+    statement(&left, &right, &three_names())
+}
+
+/// `W(1, w) = 1`: the fundamental cell is the unit of area.
+///
+/// `1` and `w` are the two generators, and the parallelogram they span is the cell
+/// the lattice is counted in. Saying its area is `1` is saying the determinant is
+/// measured in cells, which is why nothing in this module carries the `sqrt 3 / 2`
+/// that turns a cell into a Euclidean area: that factor is a change of unit, and a
+/// change of unit is not a theorem.
+pub fn unit_cell_is_the_unit_area() -> Result<Thm, Error> {
+    let one = Element { real: int_lit(1, 0), omega: int_lit(0, 0) };
+    let omega = Element { real: int_lit(0, 0), omega: int_lit(1, 0) };
+    statement(&wedge(&one, &omega), &int_lit(1, 0), &[])
+}
+
 /// The theorems this module registers, in the order a reader wants them.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
@@ -369,6 +433,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("metric_pair_add_zero", pair_add_zero()?),
         ("metric_split_doubling", split_doubling()?),
         ("metric_pythagoras_when_orthogonal", pythagoras_when_orthogonal()?),
+        ("metric_determinant_is_additive_in_the_first_argument", determinant_is_additive_in_the_first_argument()?),
+        ("metric_determinant_is_additive_in_the_second_argument", determinant_is_additive_in_the_second_argument()?),
+        ("metric_unit_cell_is_the_unit_area", unit_cell_is_the_unit_area()?),
     ])
 }
 
