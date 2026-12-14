@@ -43,6 +43,8 @@ distrib_at	instance	peano.rs
 divmod_eq	rule	kernel.rs
 divmod_intro	rule	kernel.rs
 divmod_lt	rule	kernel.rs
+double_mul	pending	eisenstein.rs
+double_square	pending	eisenstein.rs
 eval_lit	rule	kernel.rs
 exists_elim	rule	kernel.rs
 exists_intro	rule	kernel.rs
@@ -101,7 +103,9 @@ succ_ne_zero	rule	kernel.rs
 succ_slack_cancel	pending	eisenstein.rs
 sum_square_at	pending	eisenstein.rs
 sym	structural	kernel.rs
+three_at	pending	eisenstein.rs
 trans	structural	kernel.rs
+two_k_le	pending	eisenstein.rs
 z_add_congr	applied	z.rs
 z_elim	rule	kernel.rs
 z_intro	rule	kernel.rs
