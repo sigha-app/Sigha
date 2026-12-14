@@ -505,13 +505,17 @@ impl Program {
         self.gid_for_name(name, data)
     }
 
-    // g is drawn from 1..self.sids.len().
-    #[allow(clippy::indexing_slicing)]
     pub fn gid_for_name(&self, name: &str, data: &[u8]) -> Option<usize> {
         if self.cid {
             return None;
         }
-        (1..self.sids.len()).find(|&g| self.sid_name(self.sids[g], data).as_deref() == Some(name))
+        // Glyph 0 is `.notdef` and is not searched, so the walk starts at the
+        // entry after it; the position the walk reports is then the glyph id.
+        self.sids
+            .get(1..)?
+            .iter()
+            .position(|&sid| self.sid_name(sid, data).as_deref() == Some(name))
+            .map(|i| i + 1)
     }
 
     pub fn sid_name(&self, sid: u16, data: &[u8]) -> Option<String> {
