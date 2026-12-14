@@ -1187,8 +1187,6 @@ pub fn norm_positive_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result
     let (a, b) = (s1.clone() * s1.clone(), t1.clone() * t1.clone());
     let (c, d) = (s2.clone() * s2.clone(), t2.clone() * t2.clone());
     let cross = s1.clone() * t2.clone() + t1.clone() * s2.clone();
-    let lhs = a.clone() + b.clone() + (c.clone() + d.clone()) + cross.clone();
-    let _rhs = a.clone() + c.clone() + (b.clone() + d.clone()) + cross.clone();
     let four = peano::chain(&[
         peano::add_assoc_at(&a, &b, &(c.clone() + d.clone()))?, // = a + (b + (c+d))
         add_congr(&refl(&a)?, &sym(&peano::add_assoc_at(&b, &c, &d)?)?)?, // = a + ((b+c) + d)

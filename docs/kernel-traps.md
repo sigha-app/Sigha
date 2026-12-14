@@ -95,3 +95,16 @@ the branch where they are read, and the build fails there.
 The rule: a mechanical edit that came from another branch has its justification
 re-checked on the branch it lands on. When the re-check is not cheap, the edit
 does not travel.
+
+## 15. `distributed` opens brackets; it does not carry a sum of monomials to a normal form
+
+Two polynomials that are equal can leave `distributed` in different shapes, so a
+term count is a fact about the polynomial and a leaf count is a fact about the
+tree. The multiplicativity identity for the norm is 30 monomials a side after
+merging, difference zero by full coefficient comparison, and `distributed` returns
+86 leaves on one side and 67 on the other; `same_terms` then fails with
+`move_to_front needs a sum`, and the failure is not about order. `align`,
+`factors_ordered` and `right_nest` were written for six- and eight-term sums where
+the two shapes happen to coincide. Anything larger needs a normal form first, and
+the only one in the tree is `t2::polynomial`.
+
