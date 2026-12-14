@@ -65,6 +65,7 @@ mul_succ_at	instance	peano.rs
 mul_zero_at	instance	peano.rs
 # pending: a + S(k) = a -> False. It is the add row's distinct law in scheme form; add/distinct already carries `add_distinct`, and this theorem is the same claim stated for a sum against its own first term, so it needs either that cell to take it as evidence or a column "a sum cannot be its own addend", which the matrix does not have
 no_self_successor	pending	peano.rs
+norm_z_unique	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs
 or_elim	rule	kernel.rs
@@ -82,6 +83,8 @@ pow_zero_inv	rule	kernel.rs
 prove_field_is_exact_from	applied	machine.rs
 refl	structural	kernel.rs
 remainder_le_one	applied	divmod.rs
+square_monotone	pending	eisenstein.rs
+square_monotone_at	pending	eisenstein.rs
 succ_add_ax	rule	kernel.rs
 succ_congr	rule	kernel.rs
 succ_inj	rule	kernel.rs
