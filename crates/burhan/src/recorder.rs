@@ -11,6 +11,17 @@ pub(crate) struct Step {
     rule: &'static str,
     args: Vec<String>,
     premises: Vec<Option<Arc<Step>>>,
+    /// For a premise whose own derivation was never recorded, the rule
+    /// applications it holds, as its theorem counted them.
+    ///
+    /// A premise slot is `None` when the theorem it stands for was built by a
+    /// kernel rule and not by a wrapper, so the derivation of that premise
+    /// exists and nothing wrote it down. Stopping the walk there counts the
+    /// recorded part of a derivation and reports it as the whole: a proof of
+    /// six thousand rule applications measured one, because its last rule was
+    /// applied to two unrecorded premises. The count goes on through the hole,
+    /// at the number the premise itself carries.
+    unrecorded: Vec<usize>,
     /// The number of distinct rule applications in this step's derivation,
     /// filled the first time somebody asks. A premise used twice is one record
     /// in the artifact and two uses in the tree, and this is the record count.
@@ -29,6 +40,10 @@ fn record(mut thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]
     thm.trace = Some(Arc::new(Step {
         rule, args,
         premises: premises.iter().map(|t| t.trace.clone()).collect(),
+        unrecorded: premises
+            .iter()
+            .map(|t| if t.trace.is_none() { t.occurrences() } else { 0 })
+            .collect(),
         conclusion: show_prop(thm.concl()),
         dag: std::sync::OnceLock::new(),
     }));
@@ -95,7 +110,7 @@ pub(crate) fn distinct_steps(step: &Step) -> usize {
             if !seen.insert(std::ptr::from_ref(step)) {
                 continue;
             }
-            count += 1;
+            count += 1 + step.unrecorded.iter().sum::<usize>();
             for premise in step.premises.iter().flatten() {
                 stack.push(premise);
             }

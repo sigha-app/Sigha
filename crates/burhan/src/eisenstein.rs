@@ -1071,6 +1071,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("norm_nat_swap", norm_nat_swap()?),
         ("norm_nat_distance", norm_nat_distance()?),
         ("norm_nat_unique", norm_nat_unique()?),
+        ("three_plus_one", three_plus_one(&Expr::var("z"))?),
         ("sum_square_at", sum_square_at(&Expr::var("v"), &Expr::var("k"))?),
         ("four_norm", four_norm(&Expr::var("v"), &Expr::var("k"))?),
     ])
