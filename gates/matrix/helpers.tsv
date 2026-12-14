@@ -40,6 +40,7 @@ apply_with	artifact.rs	556427f8f2de1d9e
 arity	data.rs	5f9c6da0fb1a6325
 artifact	prove.rs	cbc256ab9883694e
 as_pi	prove.rs	5a4f7f9b63538ca9
+assembly_z	t2.rs	34db15fb63294786
 associated	eisenstein_nt.rs	044e4e7dbf0c52d1
 associated_refl	eisenstein_nt.rs	ff8466c4315a68cc
 assume	artifact.rs	8cf18d389d0b83f5
@@ -233,6 +234,7 @@ form_at_most_square	eisenstein.rs	be709aacabfe56d3
 four_a3_is_k_plus_three_x	eisenstein.rs	eb7a225cc43224b0
 four_at	eisenstein.rs	2ce4b7249c6b2cd7
 four_b3_is_x_minus_k	eisenstein.rs	359c37fb5285bbd3
+four_form_z	t2.rs	936ccb2156eb2c13
 four_norm	eisenstein.rs	3693b40076b693d8
 four_norm_le	eisenstein.rs	26ef7c2d94c5613f
 four_norm_lt_square	eisenstein.rs	15769f8e72733701
@@ -272,9 +274,14 @@ insert	environment.rs	abda239dbcd782a4
 insert	t2.rs	d051fcb326820412
 insert_prop	defs.rs	057e3caf9311ae79
 int_add	affine.rs	c0d833a1cb2e9468
+int_add	t2.rs	adcbbb03b4516b84
 int_lit	affine.rs	6604a8b51c02e6fb
+int_lit	t2.rs	854f7af82e41dd45
 int_mul	affine.rs	e73766ea5310f9f0
+int_mul	t2.rs	7e1132e2c790ddf8
 int_neg	affine.rs	1d8fe665f7163b15
+int_neg	t2.rs	12f36f898a9090d2
+int_sub	t2.rs	1474cc2f1c303e42
 intro4	eisenstein_nt.rs	ad250b716b815c6d
 irreducible	eisenstein_nt.rs	6056bcb1d84d2c17
 irreducible_is_not_unit	eisenstein_nt.rs	f25d5713f79d978c
@@ -342,6 +349,7 @@ level	pi.rs	7c6b931f47d36472
 library	prove.rs	9cf6ccf5b0db14dd
 lift	pi.rs	5d1f13e6330be4f6
 lift	t2.rs	069c45038cd38e69
+linear_step_z	t2.rs	453ae043f63dba37
 lit	kernel.rs	6d75299c706722ff
 lit	pi.rs	604de49c79a6feaa
 lit_le	order.rs	9ac09fe2c881373f
@@ -522,6 +530,8 @@ pull_out	fraction.rs	4e2bc10497257e23
 pull_three	eisenstein.rs	3476ad66afc3f5df
 quot	pi.rs	2e5393215c4c5e32
 quotient_le_exists	divmod.rs	b0ad4afa8f2f7f68
+rank_one_determinant	t2.rs	98c844bacf51a386
+rank_one_determinant_z	t2.rs	2dc3740e388f4249
 rational	eisenstein_nt.rs	a1d5222cea17adc7
 rational_coordinate_divides	eisenstein_nt.rs	e344d125eb78f9f8
 rational_mul	eisenstein_nt.rs	c1b150b14a59e6df
@@ -557,6 +567,7 @@ same_terms	eisenstein.rs	dc612a3e647f93af
 same_terms	eisenstein_nt.rs	2b50e3dd8b000547
 scaled_left	z.rs	308591454ca9a7f0
 scaled_right	z.rs	5c4b9f0b3f464f67
+shear_determinant_z	t2.rs	3199f58413841aba
 shift_entry_is_a_bit	bits.rs	12d79866aa164302
 shift_fits	bounds.rs	de6488284ab40856
 shift_fits_from	bounds.rs	3268236ae2c98897
