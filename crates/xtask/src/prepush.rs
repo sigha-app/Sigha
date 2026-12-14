@@ -9,8 +9,10 @@
 //!
 //! So two checks run first, and neither compiles anything:
 //!
-//! 1. `Base:` names the main the commit was built on, and it must be the tip of
-//!    main as the remote has it now. A commit whose base is not that tip is a
+//! 1. `Base:` names the main the commit was built on, and it must be a commit in
+//!    main's history as the remote has it now. A base main cannot apply at all is
+//!    a tree nobody ships; a base that is an ancestor of the tip is a tree main
+//!    already has, and the queue replays it. A commit whose base is not that tip is a
 //!    tree the queue will have to replay before it lands, and the run on it
 //!    measures a tree nobody ships.
 //! 2. A commit that carries `Lane:` or `Checked-by:` and no `Gates:` is a push
@@ -62,7 +64,7 @@ pub fn run(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         eprintln!("cargo xtask prepush [--check] [--range A..B] [--remote NAME]");
         eprintln!("  the two refusals `cargo xtask push` makes before its gates: a `Base:`");
-        eprintln!("  that is not the tip of main, and a `Lane:`/`Checked-by:` with no `Gates:`");
+        eprintln!("  that is not a commit in main's history, and a `Lane:`/`Checked-by:` with no `Gates:`");
         return 2;
     }
     let Some(root) = crate::repo_root() else {
@@ -191,12 +193,18 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
             )),
             Some(value) => {
                 judged += 1;
-                if !names_tip(&value, &tip) {
-                    findings.push(format!(
-                        "{} says `Base: {value}` and main is {tip} now - rebase onto {tip}, write \
-                         that sha in the trailer, and the run is spent on the tree that lands",
-                        short(sha)
-                    ));
+                match names_a_base(root, &value, &tip) {
+                    Ok(true) => {}
+                    Ok(false) => findings.push(format!(
+                        "{} says `Base: {value}` and that is not a commit in main's history - name \
+                         the main it was built on, and the queue can replay it onto {}",
+                        short(sha),
+                        short(&tip)
+                    )),
+                    Err(why) => {
+                        eprintln!("prepush: {why}");
+                        return 1;
+                    }
                 }
             }
             None if in_rule => {
@@ -231,8 +239,8 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
     );
     eprintln!(
         "prepush: a lane commit carries `Base: <sha>` of the main it was built on, and `Gates:` \
-         when it names a lane; `cargo xtask push` writes the `Gates:` line, and the base is the \
-         tip of main at the moment of the push"
+         when it names a lane; `cargo xtask push` writes the `Gates:` line, and the base is a \
+         commit in main's history"
     );
     1
 }
@@ -336,14 +344,47 @@ fn base_trailer(body: &str) -> Option<String> {
         .map(|rest| rest.split_whitespace().next().unwrap_or("").to_string())
 }
 
-/// Whether a trailer names the tip of main: the whole sha, or a prefix of it long
-/// enough to name one commit. Anything else - a sha of some other commit, a word,
-/// a sha too short to mean anything - is not this main.
-fn names_tip(value: &str, tip: &str) -> bool {
+/// Whether a trailer names a commit in main's history: the whole sha, or a prefix
+/// of it long enough to name one commit, and that commit an ancestor of the tip.
+///
+/// A base that is an ancestor and not the tip is a tree main already has, and the
+/// queue replays it onto the tip; the run still measures what this branch adds,
+/// which is what the gates are for. What the rule refuses is a base main cannot
+/// apply: a sha in no history this clone has, a word, a sha too short to name a
+/// commit, or a commit that is not an ancestor at all.
+fn names_a_base(root: &Path, value: &str, tip: &str) -> Result<bool, String> {
     let value = value.trim().to_ascii_lowercase();
-    (SHORTEST..=40).contains(&value.len())
-        && value.chars().all(|c| c.is_ascii_hexdigit())
-        && tip.starts_with(&value)
+    if !(SHORTEST..=40).contains(&value.len()) || !value.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Ok(false);
+    }
+    let resolved = Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", &format!("{value}^{{commit}}")])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cannot run git rev-parse {value}: {e}"))?;
+    if !resolved.status.success() {
+        return Ok(false);
+    }
+    let sha = String::from_utf8_lossy(&resolved.stdout).trim().to_string();
+    let ancestor = Command::new("git")
+        .args(["merge-base", "--is-ancestor", &sha, tip])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cannot run git merge-base --is-ancestor {sha} {tip}: {e}"))?;
+    match ancestor.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(format!(
+            "git merge-base --is-ancestor {sha} {tip} exited {}, so whether that base is in main's \
+             history is unknown: {}",
+            ancestor
+                .status
+                .code()
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "signal".into()),
+            String::from_utf8_lossy(&ancestor.stderr).trim()
+        )),
+    }
 }
 
 fn short(sha: &str) -> &str {
