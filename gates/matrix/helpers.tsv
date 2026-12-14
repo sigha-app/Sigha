@@ -169,7 +169,7 @@ distrib_at	peano.rs	9ebcb9723f4551ec
 distrib_right	prove.rs	3acf7455dcbda431
 distributed	eisenstein.rs	e5726da3d768e12f
 distributed	eisenstein_nt.rs	b90c3f6fd816b1cd
-distributed	t2.rs	44a92a8c3e6242e6
+distributed	t2.rs	f9bdbbcef27a41ca
 divides	eisenstein_nt.rs	66458ae939299d01
 divides_mul_left	eisenstein_nt.rs	92c2787087fff259
 divides_mul_right	eisenstein_nt.rs	0d2a3f9ec07929e3
@@ -226,9 +226,9 @@ factors_ordered	eisenstein_nt.rs	0f0ead8b4e640938
 false_elim	kernel.rs	4d8c231d254fd86d
 field_value	machine.rs	db390450ca601d76
 find	counterexample.rs	e1ba5614079eaf16
-fold_product_literals	t2.rs	3d4962a4db3e3098
-fold_sum	t2.rs	b497367bdd3a8d75
-fold_sum_literals	t2.rs	9880ce00cf4c27b5
+fold_product_literals	t2.rs	1d6f663abfb3e077
+fold_sum	t2.rs	92340379dec7d7ec
+fold_sum_literals	t2.rs	a3ed4eedf2c8d12c
 form_at_most_square	eisenstein.rs	be709aacabfe56d3
 four_a3_is_k_plus_three_x	eisenstein.rs	eb7a225cc43224b0
 four_at	eisenstein.rs	2ce4b7249c6b2cd7
@@ -419,7 +419,7 @@ norm_nat_total	eisenstein.rs	bac271a8f8829071
 norm_nat_unique	eisenstein.rs	f79d1c74e4577d95
 norm_z	eisenstein.rs	bb4a312b2f248a1f
 norm_z_unique	eisenstein.rs	2ddbaf1ad75b61c0
-normal	t2.rs	8b900d2c1a5fdb00
+normal	t2.rs	c8e60a464fc5fa7f
 normalise	prove.rs	c1ccaec87b5b30e0
 normalize	data.rs	40040213006f7709
 normalize	pi.rs	581a7df15ebc32bf
@@ -546,7 +546,7 @@ rewrite	eisenstein_nt.rs	cf64e6e9b601681e
 rewrite_in	eisenstein.rs	60b6cc3a44b2b2bf
 rgba_bytes	machine.rs	08cf6b9a0f9a673a
 right_nest	eisenstein.rs	2ede1db60090dbb3
-right_nest_sum	t2.rs	69e168d73b1e9fd9
+right_nest_sum	t2.rs	643482c4c98c2caf
 right_spine	t2.rs	4618442f39780dda
 ring_at	kraft.rs	5dab582714afae72
 rule_named	artifact.rs	18c7359534202996

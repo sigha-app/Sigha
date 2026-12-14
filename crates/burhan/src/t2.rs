@@ -188,7 +188,7 @@ fn fold_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
                 Ok((a2 + b2, joined))
             }
         }
-        _ => Ok((e.clone(), kernel::refl(e)?)),
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
     }
 }
 
@@ -239,7 +239,7 @@ pub fn normal(e: &Expr) -> Result<(Expr, Thm), Error> {
             let (folded, literals) = fold_product_literals(&cur)?;
             Ok((folded, peano::chain(&[canonical, literals])?))
         }
-        _ => Ok((e.clone(), kernel::refl(e)?)),
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
     }
 }
 
@@ -297,7 +297,7 @@ pub fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
                         let (value, tail) = distributed(&opened)?;
                         Ok((value, peano::chain(&[joined, split, tail])?))
                     }
-                    _ => Ok((a2 * b2, joined)),
+                    _ => { sigha_base::law!(catchall); Ok((a2 * b2, joined)) }
                 },
             }
         }
@@ -305,7 +305,7 @@ pub fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
             let (a2, pa) = distributed(a)?;
             Ok((Expr::Succ(Box::new(a2)), kernel::succ_congr(&pa)?))
         }
-        _ => Ok((e.clone(), kernel::refl(e)?)),
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
     }
 }
 
@@ -338,10 +338,10 @@ fn right_nest_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
                         peano::chain(&[joined, step, kernel::add_congr(&kernel::refl(&head)?, &tail)?])?;
                     Ok((head.clone() + inside, chained))
                 }
-                _ => Ok((a2 + b2, joined)),
+                _ => { sigha_base::law!(catchall); Ok((a2 + b2, joined)) }
             }
         }
-        _ => Ok((e.clone(), kernel::refl(e)?)),
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
     }
 }
 
@@ -645,7 +645,7 @@ fn fold_product_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
                 _ => { let term = a.as_ref().clone() * b2; Ok((term.clone(), kernel::refl(&term)?)) }
             }
         }
-        _ => Ok((e.clone(), kernel::refl(e)?)),
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
     }
 }
 
@@ -679,7 +679,7 @@ fn fold_sum_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
                 _ => { let term = a.as_ref().clone() + b2; Ok((term.clone(), kernel::refl(&term)?)) }
             }
         }
-        _ => Ok((e.clone(), kernel::refl(e)?)),
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
     }
 }
 
