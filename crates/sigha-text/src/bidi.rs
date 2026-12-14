@@ -168,7 +168,6 @@ pub fn strong_dir(text: &str) -> Option<Dir> {
     }
 }
 
-#[allow(clippy::unwrap_used)]
 pub fn resolve(cls: &[Class], br: &[Bracket], dir: Dir) -> Resolved {
     debug_assert_eq!(br.len(), cls.len(), "resolve: one bracket per class");
     let n = cls.len();
