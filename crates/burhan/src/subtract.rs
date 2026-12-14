@@ -73,10 +73,155 @@ pub fn sub_unique() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// `forall a. Sub(a, 0, a)`: taking nothing out leaves the whole.
+pub fn sub_zero() -> Result<Thm, Error> {
+    let a = Expr::var("a");
+    let zero = Expr::lit(0);
+    let eq = sym(&crate::kernel::zero_add_ax(&a)?)?; // a = 0 + a
+    all_intro("a", &eq)
+}
+
+/// `forall a. Sub(a, a, 0)`: taking the whole out leaves nothing.
+pub fn sub_self() -> Result<Thm, Error> {
+    let a = Expr::var("a");
+    let zero = Expr::lit(0);
+    let eq = sym(&peano::add_zero_at(&a)?)?; // a = a + 0
+    all_intro("a", &eq)
+}
+
+/// `Min(a, b, c)`: `c` is the smaller of the two, written as the one that is below
+/// the other.
+pub fn min_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
+    let k = Expr::var("k");
+    let le = |x: &Expr, y: &Expr| {
+        Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
+        )
+    };
+    Prop::Or(
+        Box::new(Prop::And(
+            Box::new(Prop::Eq(c.clone(), a.clone())),
+            Box::new(le(a, b)),
+        )),
+        Box::new(Prop::And(
+            Box::new(Prop::Eq(c.clone(), b.clone())),
+            Box::new(le(b, a)),
+        )),
+    )
+}
+
+/// `forall a b. exists c. Min(a, b, c)`: two naturals have a smaller one.
+///
+/// `total::le_total` says one of them is below the other; in each case that one is
+/// the witness, and the disjunct it satisfies is the one its own inequality picks.
+pub fn min_exists() -> Result<Thm, Error> {
+    use crate::kernel::{and_intro, or_elim, or_intro_left, or_intro_right, refl};
+    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let c = Expr::var("c");
+    let k = Expr::var("k");
+    let le = |x: &Expr, y: &Expr| {
+        Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
+        )
+    };
+    let body = min_rel(&a, &b, &c);
+    let left = le(&a, &b);
+    let right = le(&b, &a);
+    let total = crate::kernel::all_elim(&crate::kernel::all_elim(&crate::total::le_total()?, &a)?, &b)?;
+
+    // `a <= b`: the witness is `a`, and `a = a and a <= b` is the first disjunct
+    let branch = |witness: &Expr, other: &Expr, holds: &Thm, first: bool| -> Result<Thm, Error> {
+        let at_witness = crate::kernel::subst(&body, "c", witness)?;
+        let half = and_intro(&refl(witness)?, holds)?;
+        let disjunct = if first {
+            or_intro_left(&half, &Prop::And(Box::new(Prop::Eq(witness.clone(), other.clone())), Box::new(le(other, witness))))?
+        } else {
+            or_intro_right(&Prop::And(Box::new(Prop::Eq(witness.clone(), other.clone())), Box::new(le(other, witness))), &half)?
+        };
+        let ex = exists_intro(&body, "c", witness, &disjunct)?;
+        let _ = at_witness;
+        imp_intro(&holds.concl().clone(), &ex)
+    };
+    let left_branch = branch(&a, &b, &assume(left.clone())?, true)?;
+    let right_branch = branch(&b, &a, &assume(right.clone())?, false)?;
+    let t = or_elim(&total, &left_branch, &right_branch)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+/// `Max(a, b, c)`: `c` is the larger of the two.
+pub fn max_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
+    let k = Expr::var("k");
+    let le = |x: &Expr, y: &Expr| {
+        Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
+        )
+    };
+    Prop::Or(
+        Box::new(Prop::And(
+            Box::new(Prop::Eq(c.clone(), b.clone())),
+            Box::new(le(a, b)),
+        )),
+        Box::new(Prop::And(
+            Box::new(Prop::Eq(c.clone(), a.clone())),
+            Box::new(le(b, a)),
+        )),
+    )
+}
+
+/// `forall a b. exists c. Max(a, b, c)`: two naturals have a larger one.
+pub fn max_exists() -> Result<Thm, Error> {
+    use crate::kernel::{and_intro, or_elim, or_intro_left, or_intro_right, refl};
+    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let c = Expr::var("c");
+    let k = Expr::var("k");
+    let le = |x: &Expr, y: &Expr| {
+        Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
+        )
+    };
+    let body = max_rel(&a, &b, &c);
+    let left = le(&a, &b);
+    let right = le(&b, &a);
+    let total = crate::kernel::all_elim(&crate::kernel::all_elim(&crate::total::le_total()?, &a)?, &b)?;
+    let branch = |witness: &Expr, other: &Prop, holds: &Thm, first: bool| -> Result<Thm, Error> {
+        let half = and_intro(&refl(witness)?, holds)?;
+        let disjunct = if first {
+            or_intro_left(&half, other)?
+        } else {
+            or_intro_right(other, &half)?
+        };
+        let ex = exists_intro(&body, "c", witness, &disjunct)?;
+        imp_intro(&holds.concl().clone(), &ex)
+    };
+    // `a <= b` puts the larger at `b`, which is the first disjunct of `Max`
+    let at_b = Prop::And(
+        Box::new(Prop::Eq(b.clone(), a.clone())),
+        Box::new(le(&b, &a)),
+    );
+    let at_a = Prop::And(
+        Box::new(Prop::Eq(a.clone(), b.clone())),
+        Box::new(le(&a, &b)),
+    );
+    let left_branch = branch(&b, &at_b, &assume(left.clone())?, true)?;
+    let right_branch = branch(&a, &at_a, &assume(right.clone())?, false)?;
+    let t = or_elim(&total, &left_branch, &right_branch)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
 /// The two theorems, for the catalogue.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("sub_exists", sub_exists()?),
         ("sub_unique", sub_unique()?),
+        ("sub_zero", sub_zero()?),
+        ("sub_self", sub_self()?),
+        ("min_exists", min_exists()?),
+        ("max_exists", max_exists()?),
     ])
 }
