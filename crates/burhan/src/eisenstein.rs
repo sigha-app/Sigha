@@ -2725,6 +2725,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         )?),
         ("norm_mul_real", norm_mul_real()?),
         ("norm_mul_imag", norm_mul_imag()?),
+        ("six_is_k_products", six_is_k_products(
+            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
+        )?),
+        ("norm_mul_z", norm_mul_z(
+            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
+        )?),
         ("norm_mul_at_mirror", norm_mul_at_mirror(
             &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"),
         )?),

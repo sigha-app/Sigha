@@ -326,3 +326,6 @@ brahma_k_sum_right_mirror	pending	eisenstein.rs
 brahma_k_sum_mirror	pending	eisenstein.rs
 norm_mul_at_mirror	pending	eisenstein.rs
 norm_mul_at_unconditional	pending	eisenstein.rs
+# pending: norm_mul_z is the norm's multiplicativity on the integer carrier, and six_is_k_products is the numeral rewrite it needs. The matrix's rows are the two operations on naturals; the carrier here is the pair, and the statement is an identity between pairs, so no row holds it.
+norm_mul_z	pending	eisenstein.rs
+six_is_k_products	pending	eisenstein.rs
