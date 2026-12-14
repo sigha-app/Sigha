@@ -720,3 +720,5 @@ zsub	eisenstein.rs	5acb94de72c5f736
 
 ceil_prop	kernel.rs	d01ae3b14d9f8f9c
 ceil_parts	kernel.rs	88d40c3146659cbd
+derivation_state	kernel.rs	fd51bd81cf19cb40
+rule_uses	kernel.rs	06e93f545d182659
