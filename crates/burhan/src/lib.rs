@@ -35,6 +35,7 @@ pub mod eisenstein_nt;
 pub mod kernel;
 pub mod kraft;
 pub mod machine;
+pub mod metric;
 pub mod neg;
 pub mod order;
 pub mod parity;

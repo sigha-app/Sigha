@@ -71,7 +71,10 @@ apply	pending	artifact.rs
 apply_with	pending	artifact.rs
 associated_refl	pending	eisenstein_nt.rs
 assume	structural	kernel.rs
+basis_is_associative	pending	grassmann.rs
 bd_ac	pending	eisenstein.rs
+blade_squares_to_zero	pending	grassmann.rs
+blades_commute_with_the_koszul_sign	pending	grassmann.rs
 brahma	pending	eisenstein.rs
 brahma_k_left	pending	eisenstein.rs
 brahma_k_sum	pending	eisenstein.rs
@@ -205,6 +208,8 @@ one_minus_omega_squared_divides_three	pending	eisenstein_nt.rs
 or_elim	rule	kernel.rs
 or_intro_left	rule	kernel.rs
 or_intro_right	rule	kernel.rs
+ordered_products	pending	metric.rs
+pair_add_zero	pending	metric.rs
 picture_fits_budget	applied	divmod.rs
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
@@ -231,6 +236,7 @@ right_nest	pending	eisenstein.rs
 shift_entry_is_a_bit	applied	bits.rs
 shift_fits_from	applied	bounds.rs
 six_times_three	pending	eisenstein.rs
+split_doubling	pending	metric.rs
 square_monotone	pending	eisenstein.rs
 square_monotone_at	pending	eisenstein.rs
 square_of_pair	pending	eisenstein.rs
@@ -261,6 +267,7 @@ three_bd_square	pending	eisenstein.rs
 three_four_five_is_a_pythagorean_triple	pending	trig.rs
 three_is_one_plus_omega_times_one_minus_omega_squared	pending	eisenstein_nt.rs
 three_lt_four	pending	eisenstein.rs
+top_blade_squares_to_zero	pending	grassmann.rs
 trans	structural	kernel.rs
 twice_nine	pending	eisenstein.rs
 twice_three	pending	eisenstein.rs
@@ -273,6 +280,7 @@ unit_minus_one	pending	eisenstein_nt.rs
 unit_of_norm_one	pending	eisenstein_nt.rs
 unit_omega	pending	eisenstein_nt.rs
 unit_one	pending	eisenstein_nt.rs
+wedge_is_antisymmetric	pending	metric.rs
 z_add_congr	applied	z.rs
 z_elim	rule	kernel.rs
 z_intro	rule	kernel.rs
@@ -295,7 +303,3 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
-blade_squares_to_zero	pending	grassmann.rs
-top_blade_squares_to_zero	pending	grassmann.rs
-blades_commute_with_the_koszul_sign	pending	grassmann.rs
-basis_is_associative	pending	grassmann.rs

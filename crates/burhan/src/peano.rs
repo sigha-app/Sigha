@@ -755,6 +755,16 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    // The metric of `Z[w]`: the determinant's antisymmetry and the two atoms the
+    // identities about the norm are assembled from.
+    let metric = crate::metric::derived()?;
+    out.push_str(&format!("derived about the metric ({}):\n", metric.len()));
+    for (name, t) in &metric {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let divmod = crate::divmod::derived()?;
     out.push_str(&format!("derived about division ({}):\n", divmod.len()));
     for (name, t) in &divmod {
