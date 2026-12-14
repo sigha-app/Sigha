@@ -747,6 +747,14 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    let affine = crate::affine::derived()?;
+    out.push_str(&format!("derived about affine maps ({}):\n", affine.len()));
+    for (name, t) in &affine {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     let divmod = crate::divmod::derived()?;
     out.push_str(&format!("derived about division ({}):\n", divmod.len()));
     for (name, t) in &divmod {
@@ -1420,7 +1428,7 @@ cell! {
     row: "mul",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("mul_cancel", "peano.rs", 1024, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
+    evidence: [theorem("mul_cancel", "peano.rs", 1032, "447087621299a542"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1450,7 +1458,7 @@ cell! {
     row: "mul",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("mul_distinct", "peano.rs", 1069, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
+    evidence: [theorem("mul_distinct", "peano.rs", 1077, "a47eee4a3434d4f4"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1460,7 +1468,7 @@ cell! {
     row: "mul",
     column: "injective",
     state: "proved",
-    evidence: [theorem("mul_injective", "peano.rs", 1094, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
+    evidence: [theorem("mul_injective", "peano.rs", 1102, "7595caf06f6199a0"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
     risk: "-",
     shape: "-",
     note: "-",

@@ -14,6 +14,7 @@
 //! source file is the same notation written in the language: `elaborate` lowers
 //! it to a table row and `prove::check_module` unfolds it before the prover runs.
 
+pub mod affine;
 pub mod artifact;
 pub mod bounds;
 pub mod c3;

@@ -9,6 +9,14 @@
 //! is safe - with a ceiling that makes it safe, or with the reason it cannot
 //! lose a bit at all.
 //!
+//! **This gate reads a number clippy printed, so it is only as good as the clippy
+//! run behind it.** With no `clippy` component installed under the pinned
+//! toolchain - the minimal rustup profile has none - the compiler exits before it
+//! reads a line of source, and the failure is reported as `clippy exited 1 - the
+//! count is from a failed run` beside a count that measured nothing. Seen on 14
+//! December 2026 on the affine lane, where the same tree went from that line to a
+//! real count and a real list once `rustup component add clippy` ran. A cast count
+//! quoted without a clippy that ran is not a measurement.
 //! The sites come from clippy and not from `laws`' scanner on purpose. The
 //! scanner reads tokens and has no types: `count_ones() as u16` and `n as u16`
 //! look the same to it. Clippy has the types, so `cast_possible_truncation` is
