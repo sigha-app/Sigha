@@ -419,6 +419,70 @@ pub fn two_k_le(v: &Expr, k: &Expr, u_bound: &Thm) -> Result<Thm, Error> {
     order::le_trans(&bare, &at_bound)
 }
 
+/// `a <= b  |-  S(a) <= S(b)`: the successor keeps the order.
+pub fn succ_le_of_le(t: &Thm) -> Result<Thm, Error> {
+    let (a, b, k) = match t.concl() {
+        Prop::Le(a, b, k) => (a.clone(), b.clone(), k.clone()),
+        _ => return Err(Error::Shape("succ_le_of_le needs an inequality")),
+    };
+    let sa = Expr::Succ(Box::new(a.clone()));
+    let sb = Expr::Succ(Box::new(b.clone()));
+    let body = peano::chain(&[
+        crate::kernel::succ_add_ax(&a, &k)?,          // S(a)+k = S(a+k)
+        crate::kernel::succ_congr(&le_elim(t)?)?,     // = S(b)
+    ])?;
+    le_intro(&sa, &sb, &k, &body)
+}
+
+/// `S(x) <= x  |-  False`: nothing is at most its own predecessor.
+///
+/// A division step needs it: an inequality that survives multiplying by four and
+/// still holds one short of the next multiple would make a number its own
+/// successor.
+pub fn not_succ_le_self(x: &Expr) -> Result<Thm, Error> {
+    let j = Expr::var("j");
+    let sx = Expr::Succ(Box::new(x.clone()));
+    let hyp = Prop::Le(sx.clone(), x.clone(), j.clone());
+    let h = assume(hyp.clone())?;
+    let sj = Expr::Succ(Box::new(j.clone()));
+    let moved = peano::chain(&[
+        crate::kernel::succ_add_ax(x, &j)?,           // S(x)+j = S(x+j)
+        sym(&peano::add_succ_at(x, &j)?)?,            // = x+S(j)
+    ])?;
+    let at_x = peano::chain(&[
+        sym(&moved)?,                                 // x+S(j) = S(x)+j
+        le_elim(&h)?,                                 // = x
+    ])?;
+    let left_first = peano::chain(&[
+        peano::add_comm_at(&sj, x)?,                  // S(j)+x = x+S(j)
+        at_x,                                         // = x
+        sym(&crate::kernel::zero_add_ax(x)?)?,        // = 0+x
+    ])?;
+    let sj_zero = peano::add_cancel_at(&sj, &Expr::lit(0), x)?;
+    let zero = imp_elim(&sj_zero, &left_first)?;      // S(j) = 0
+    let absurd = crate::kernel::succ_ne_zero(&zero)?;
+    imp_intro(&hyp, &absurd)
+}
+
+/// `1 <= x  |-  S(3*x) <= 4*x`: a positive number is one short of four of itself
+/// being one of itself.
+pub fn three_lt_four(x: &Expr, positive: &Thm) -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    let three = Expr::lit(3);
+    let (three_x, four_x) = (three.clone() * x.clone(), Expr::lit(4) * x.clone());
+    let at_three = three_x.clone() + x.clone();
+    let padded = order::le_add(positive, &order::le_refl(&three_x)?)?; // 1+3x <= x+3x
+    let left = peano::chain(&[
+        add_congr(&sym(&crate::kernel::succ_lit(0)?)?, &refl(&three_x)?)?, // 1+3x = S(0)+3x
+        crate::kernel::succ_add_ax(&Expr::lit(0), &three_x)?,   // = S(0+3x)
+        crate::kernel::succ_congr(&crate::kernel::zero_add_ax(&three_x)?)?, // = S(3x)
+    ])?;
+    let at_left = order::le_congr_left(&sym(&left)?, &padded)?; // S(3x) <= x+3x
+    let right = three_plus_one(x)?;                             // x+3x = 4x
+    let _ = (at_three, four_x);
+    order::le_congr_right(&at_left, &right)
+}
+
 /// `(v+k)+(v+k) <= N` and `(v+v) <= N`  |-  `4*(k*k + (v+k)*v) <= 3*(N*N)`: the
 /// norm of a point whose coordinates are within half the bound is under three
 /// quarters of the square of the bound.
@@ -1206,6 +1270,22 @@ fn four_norm_le_stated() -> Result<Thm, Error> {
     imp_intro(&hv, &imp_intro(&hu, &t)?)
 }
 
+/// `succ_le_of_le` with its inequality in front of it.
+fn succ_le_of_le_stated() -> Result<Thm, Error> {
+    let (x, a) = (Expr::var("x"), Expr::var("a"));
+    let hyp = Prop::Le(Expr::var("y"), x.clone(), a);
+    let h = assume(hyp.clone())?;
+    imp_intro(&hyp, &succ_le_of_le(&h)?)
+}
+
+/// `three_lt_four` with its positivity in front of it.
+fn three_lt_four_stated() -> Result<Thm, Error> {
+    let (x, a) = (Expr::var("x"), Expr::var("a"));
+    let hyp = Prop::Le(Expr::lit(1), x.clone(), a);
+    let h = assume(hyp.clone())?;
+    imp_intro(&hyp, &three_lt_four(&x, &h)?)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -1228,6 +1308,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("double_mul", double_mul(&Expr::var("x"), &Expr::var("y"))?),
         ("two_k_le", two_k_le_stated()?),
         ("four_norm_le", four_norm_le_stated()?),
+        ("succ_le_of_le", succ_le_of_le_stated()?),
+        ("not_succ_le_self", not_succ_le_self(&Expr::var("x"))?),
+        ("three_lt_four", three_lt_four_stated()?),
     ])
 }
 
