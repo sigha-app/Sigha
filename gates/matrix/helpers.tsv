@@ -145,7 +145,7 @@ derived	data.rs	49de90a831eeef99
 derived	divmod.rs	4886f445cc695597
 derived	dual.rs	7b54d992ee180cb5
 derived	eisenstein.rs	63c85b83f265bb5a
-derived	eisenstein_nt.rs	1f3158690ce77759
+derived	eisenstein_nt.rs	5725cb8bbabaeb79
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
 derived	metric.rs	c6631cd8a0110e66
@@ -158,7 +158,7 @@ derived	subtract.rs	abcf8d4c52e0c531
 derived	total.rs	0319e46702362606
 derived	trig.rs	ea9876ddbca1721b
 derived	tropical.rs	0d9bc7500da768ab
-derived	z.rs	7730dfb704482abd
+derived	z.rs	597bb973e0819326
 derived	zorder.rs	e60428224bb3f58c
 det	affine.rs	2d668a4ee1454c25
 difference	affine.rs	7ea22f532dcc22bd
@@ -389,6 +389,7 @@ mul_eq_zero	peano.rs	c9acacc27961c362
 mul_fits	bounds.rs	3c1a8f22f80ef2e7
 mul_fits_from	bounds.rs	942b5351f5504f7e
 mul_imag_is_the_integer_sum	eisenstein.rs	f0753615fcdcee86
+mul_is_commutative	eisenstein_nt.rs	90207e2be4263791
 mul_le_mul	eisenstein.rs	72276820e755c42d
 mul_le_right	machine.rs	66003fc68747a9ab
 mul_one	t2.rs	e7762362cd5d5968
@@ -402,6 +403,8 @@ mul_succ_left	dual.rs	4df06d2821c96746
 mul_swap	prove.rs	e9ff879e92c0e377
 mul_zero	prove.rs	754ea19964f8bf1f
 mul_zero_at	peano.rs	fde12a812b4fe2e7
+norm_negative_opened	eisenstein.rs	99a583e96528053f
+norm_positive_opened	eisenstein.rs	b224c4462d69b4c7
 one_mul_at	peano.rs	d94059f459a2ebf4
 names	defs.rs	c5c63fbfa4e7afe0
 names	metric.rs	00b9f5a967431a6a
@@ -426,6 +429,8 @@ norm_nat_shape	eisenstein.rs	aae97b3830cc603f
 norm_nat_swap	eisenstein.rs	865832bbc902c0b5
 norm_nat_total	eisenstein.rs	bac271a8f8829071
 norm_nat_unique	eisenstein.rs	f79d1c74e4577d95
+norm_negative_split	eisenstein.rs	6db95988764f9d8e
+norm_positive_split	eisenstein.rs	200f69c195244e2e
 norm_z	eisenstein.rs	bb4a312b2f248a1f
 norm_z_unique	eisenstein.rs	2ddbaf1ad75b61c0
 normal	t2.rs	c8e60a464fc5fa7f
@@ -482,6 +487,7 @@ power_rule	dual.rs	a4e978281d15a079
 premises_of	chain.rs	de3207473f25f41f
 prime	eisenstein_nt.rs	2bc12fb3cdae9ffd
 prime_is_not_unit	eisenstein_nt.rs	3504b91b18238d29
+product_of_three_sums	eisenstein.rs	d0cb738089862e8b
 products_normal	t2.rs	91e4f36f87248ad1
 proof	pi.rs	94f1f1db2d817fa9
 prop	elaborate.rs	f3430aa2f607eca2
@@ -564,7 +570,7 @@ rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
 same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
-same_terms	eisenstein.rs	dc612a3e647f93af
+same_terms	eisenstein.rs	a0062fae6c5a647e
 same_terms	eisenstein_nt.rs	2b50e3dd8b000547
 scaled_left	z.rs	ff0d9debda16277c
 scaled_right	z.rs	83359c180c7526a1
@@ -585,6 +591,7 @@ signature	data.rs	110eb6a01f09e19a
 signatures	data.rs	2fa383c787510eaf
 simplify	prove.rs	55bf5c5ef17b2998
 six_times_three	eisenstein.rs	4fa219b54d6fd0e1
+six_units_are_distinct	eisenstein_nt.rs	66951bb322a4ab94
 solved	prove.rs	1cbef277fe418cc5
 sort	pi.rs	a6f2f268b5228032
 sort_factors	prove.rs	a24539d3344e7ecb
@@ -599,6 +606,8 @@ split_right	t2.rs	50e46d2b0721098a
 square_monotone	eisenstein.rs	a48a0b39f3c46e43
 square_monotone_at	eisenstein.rs	f02f0298cbc655f1
 square_of_pair	eisenstein.rs	7a36abc0741d84ef
+square_of_two_terms	eisenstein.rs	b37c95edabe19400
+square_shift_is_four_norms	eisenstein.rs	29e7743244fb975c
 square_succ_le	eisenstein.rs	fda9664b1cf94967
 statement	affine.rs	6d0374f9b9add785
 statement	elaborate.rs	26dc5dd7399f5c52
@@ -671,9 +680,11 @@ two_k_le	eisenstein.rs	6f876cc0d651d606
 two_positions_are_two_bits	bits.rs	ba8fa6ba74f9716b
 two_u_is_x	eisenstein.rs	986af10f6c33807e
 unit_minus_omega	eisenstein_nt.rs	535b48a263da1ea1
+unit_minus_omega_squared	eisenstein_nt.rs	173bae6d2f34be44
 unit_minus_one	eisenstein_nt.rs	ac38a239433f6fc3
 unit_of_norm_one	eisenstein_nt.rs	3b2569b23e16bc0e
 unit_omega	eisenstein_nt.rs	657d6a6b798d4d7d
+unit_omega_squared	eisenstein_nt.rs	2f5f26727d7eddeb
 unit_one	eisenstein_nt.rs	e43605b340f25584
 units_differ	eisenstein_nt.rs	5f3dfc3cd7794faf
 unpack	divmod.rs	5db14f2655a56407
@@ -699,6 +710,8 @@ z_le_scale	zorder.rs	00b9c67490729161
 z_le_trans	zorder.rs	132b92c51edb1f31
 z_mul	z.rs	f2b73dce983260a6
 z_mul_add	z.rs	ea85f5974402f807
+z_mul_assoc	z.rs	6d620890ede53407
+z_mul_comm	z.rs	3267b263ca251640
 z_mul_congr	z.rs	e9afc76d01769e01
 z_mul_neg	z.rs	80ffa50637b69a35
 z_mul_one	z.rs	5861a7d293732c29
