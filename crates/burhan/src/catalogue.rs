@@ -69,7 +69,7 @@ pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
 /// Ordered by module, and within a module by the order of its `derived()` list,
 /// so the index has one order that is the tree's rather than a second one
 /// somebody chose here.
-pub const MODULES: [(&str, List); 16] = [
+pub const MODULES: [(&str, List); 17] = [
     ("data", crate::data::derived),
     ("divmod", crate::divmod::derived),
     ("dual", crate::dual::derived),
