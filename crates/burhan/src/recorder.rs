@@ -105,8 +105,8 @@ rules! {
     // for. Each has a replay arm in `artifact` already, so a step recorded here
     // is a step the checker can run again.
     lit_ne(t: &Thm) => [], [t];
-    ceil_intro(a: &Expr, k: &Expr, c: &Expr, e: &Expr, up: &Thm, down: &Thm, ek: &Thm) =>
-        [show_term(a), show_term(k), show_term(c), show_term(e)], [up, down, ek];
+    // `ceil_intro` is not wrapped: the kernel's own is what the tree calls, and a
+    // wrapper nothing calls is a warning against a pin of zero.
     ceil_up(t: &Thm) => [], [t];
     ceil_down(t: &Thm) => [], [t];
 }
