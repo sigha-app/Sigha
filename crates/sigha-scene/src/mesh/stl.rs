@@ -41,18 +41,28 @@ impl Builder {
     }
 }
 
-#[allow(clippy::indexing_slicing)]
+/// The little-endian triangle count a binary STL keeps at byte 80, or `None`
+/// when the file does not reach that far.
+///
+/// no-claim: it reads four bytes at a fixed offset and says whether the file is
+/// long enough to have them. What decides the format's reading is the caller's
+/// two uses of it - the length check that picks the binary path and the error
+/// that names the count - and both are in `read`, which has a claim.
+fn declared_count(bytes: &[u8]) -> Option<u64> {
+    let field = bytes.get(80..84)?;
+    let four: [u8; 4] = field.try_into().ok()?;
+    Some(u32::from_le_bytes(four) as u64)
+}
+
 pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
     if bytes.is_empty() {
         return Err(Error::malformed("STL", "byte 0", "empty file"));
     }
-    if bytes.len() >= 84 {
-        let count = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as u64;
-        if 84 + 50 * count == bytes.len() as u64 {
-            return read_binary(bytes, count as usize);
-        }
+    let declared = declared_count(bytes);
+    if let Some(count) = declared.filter(|&c| 84 + 50 * c == bytes.len() as u64) {
+        return read_binary(bytes, count as usize);
     }
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).trim_start_matches('\u{feff}').trim_start().to_ascii_lowercase();
+    let head = String::from_utf8_lossy(bytes.get(..512).unwrap_or(bytes)).trim_start_matches('\u{feff}').trim_start().to_ascii_lowercase();
     if head.starts_with("solid") {
         let text = String::from_utf8_lossy(bytes);
         let lc = text.to_ascii_lowercase();
@@ -60,8 +70,7 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
             return read_ascii(&text);
         }
     }
-    if bytes.len() >= 84 {
-        let count = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as u64;
+    if let Some(count) = declared {
         return Err(Error::malformed(
             "STL binary",
             "byte 80",
@@ -125,15 +134,16 @@ fn num(tok: &str, line: usize) -> Result<f64, Error> {
     }
 }
 
-#[allow(clippy::indexing_slicing)]
 fn vec3(toks: &[&str], line: usize) -> Result<Vec3, Error> {
     if toks.len() != 3 {
         return Err(Error::malformed("STL ASCII", format!("line {}", line), format!("expected 3 numbers, found {}", toks.len())));
     }
-    Ok([num(toks[0], line)?, num(toks[1], line)?, num(toks[2], line)?])
+    let [a, b, c] = toks else {
+        return Err(Error::malformed("STL ASCII", format!("line {}", line), format!("expected 3 numbers, found {}", toks.len())));
+    };
+    Ok([num(a, line)?, num(b, line)?, num(c, line)?])
 }
 
-#[allow(clippy::indexing_slicing)]
 fn read_ascii(text: &str) -> Result<(Mesh, Report), Error> {
     let mut b = Builder::new(Format::StlAscii);
     let report = Report::new(b.mesh.convention);
@@ -155,20 +165,28 @@ fn read_ascii(text: &str) -> Result<(Mesh, Report), Error> {
             continue;
         }
         let toks: Vec<&str> = l.split_whitespace().collect();
-        let kw = toks[0].to_ascii_lowercase();
-        let bad = |exp: &str| Error::malformed("STL ASCII", format!("line {}", ln), format!("expected {}, found '{}'", exp, toks[0]));
+        // The keyword and the rest of the line, with an empty line handled by
+        // the absence of a keyword rather than by an index into nothing.
+        let Some((kw, rest)) = toks.split_first() else {
+            continue;
+        };
+        let kw = kw.to_ascii_lowercase();
+        let bad = |exp: &str| Error::malformed("STL ASCII", format!("line {}", ln), format!("expected {}, found '{}'", exp, kw));
         match (&st, kw.as_str()) {
             (S::Out, "solid") => {
-                name = l[5..].trim().to_string();
+                name = l.get(5..).unwrap_or("").trim().to_string();
                 first = b.mesh.triangles.len();
                 st = S::Solid;
             }
             (S::Out, _) => return Err(bad("solid")),
             (S::Solid, "facet") => {
-                if toks.len() < 2 || !toks[1].eq_ignore_ascii_case("normal") {
+                let [_, second, args @ ..] = rest else {
+                    return Err(bad("'facet normal'"));
+                };
+                if !second.eq_ignore_ascii_case("normal") {
                     return Err(bad("'facet normal'"));
                 }
-                normal = vec3(&toks[2..], ln)?;
+                normal = vec3(args, ln)?;
                 verts.clear();
                 st = S::Facet;
             }
@@ -179,18 +197,23 @@ fn read_ascii(text: &str) -> Result<(Mesh, Report), Error> {
             }
             (S::Solid, _) => return Err(bad("'facet' or 'endsolid'")),
             (S::Facet, "outer") => {
-                if toks.len() < 2 || !toks[1].eq_ignore_ascii_case("loop") {
+                let [_, second] = rest else {
+                    return Err(bad("'outer loop'"));
+                };
+                if !second.eq_ignore_ascii_case("loop") {
                     return Err(bad("'outer loop'"));
                 }
                 st = S::Loop;
             }
             (S::Facet, _) => return Err(bad("'outer loop'")),
-            (S::Loop, "vertex") => verts.push(vec3(&toks[1..], ln)?),
+            (S::Loop, "vertex") => verts.push(vec3(rest, ln)?),
             (S::Loop, "endloop") => {
-                if verts.len() != 3 {
+                // The three corners of the facet, taken as a pattern so a facet
+                // that does not have exactly three is the error it always was.
+                let [v0, v1, v2] = verts.as_slice() else {
                     return Err(Error::malformed("STL ASCII", format!("line {}", ln), format!("facet has {} vertices, expected 3", verts.len())));
-                }
-                b.facet(normal, [verts[0], verts[1], verts[2]]);
+                };
+                b.facet(normal, [*v0, *v1, *v2]);
                 verts.clear();
                 st = S::Closed;
             }
@@ -209,14 +232,12 @@ fn read_ascii(text: &str) -> Result<(Mesh, Report), Error> {
     b.finish(report, "STL ASCII")
 }
 
-#[allow(clippy::indexing_slicing)]
 fn facet_normals(mesh: &Mesh, report: &mut Report) -> Vec<Vec3> {
     let mut computed = 0usize;
     let mut averaged = 0usize;
     let out = (0..mesh.triangles.len())
-        .map(|t| match &mesh.corner_normals {
-            Some(n) => {
-                let c = n[t];
+        .map(|t| match mesh.corner_normals.as_ref().and_then(|n| n.get(t)) {
+            Some(&c) => {
                 if len(cross(c[0], c[1])) > 1e-9 || len(cross(c[0], c[2])) > 1e-9 {
                     averaged += 1;
                 }
@@ -296,7 +317,6 @@ fn sanitize(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn write_ascii(mesh: &Mesh) -> Result<Written, Error> {
     mesh.validate("STL")?;
     let mut report = Report::new(Convention::of(Format::StlAscii));
@@ -306,7 +326,7 @@ pub fn write_ascii(mesh: &Mesh) -> Result<Written, Error> {
     for p in mesh.effective_parts() {
         s.push_str(&format!("solid {}\n", sanitize(&p.name)));
         for t in p.first_triangle..p.first_triangle + p.triangle_count {
-            let n = normals[t];
+            let Some(&n) = normals.get(t) else { continue };
             s.push_str(&format!("facet normal {:e} {:e} {:e}\n outer loop\n", n[0], n[1], n[2]));
             for c in mesh.corners(t) {
                 s.push_str(&format!("  vertex {:e} {:e} {:e}\n", c[0], c[1], c[2]));
