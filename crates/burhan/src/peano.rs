@@ -120,34 +120,23 @@ fn cached(slot: &'static std::sync::OnceLock<Thm>, build: fn() -> Result<Thm, Er
     Ok(theorem)
 }
 
-fn add_comm_cached() -> Result<Thm, Error> {
-    static SLOT: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
-    cached(&SLOT, add_comm_all)
-}
-
-fn add_assoc_cached() -> Result<Thm, Error> {
-    static SLOT: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
-    cached(&SLOT, add_assoc_all)
-}
-
-fn mul_comm_cached() -> Result<Thm, Error> {
-    static SLOT: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
-    cached(&SLOT, mul_comm_all)
-}
-
-fn distrib_cached() -> Result<Thm, Error> {
-    static SLOT: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
-    cached(&SLOT, distrib_all)
-}
+// The four slots the cached laws live in. They are statics and not four
+// zero-argument functions: a function that takes no arguments and builds a
+// theorem is a theorem the index has to account for, and these build one that
+// is already registered. The slot is the argument, and `cached` is the helper.
+static ADD_COMM: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+static ADD_ASSOC: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+static MUL_COMM: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
+static DISTRIB: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
 
 pub fn add_comm_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&add_comm_cached()?, x)?;
+    let t = all_elim(&cached(&ADD_COMM, add_comm_all)?, x)?;
     all_elim(&t, y)
 }
 
 /// `(x + y) + z = x + (y + z)` for any three terms.
 pub fn add_assoc_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&add_assoc_cached()?, x)?, y)?;
+    let t = all_elim(&all_elim(&cached(&ADD_ASSOC, add_assoc_all)?, x)?, y)?;
     all_elim(&t, z)
 }
 
@@ -198,7 +187,7 @@ fn mul_comm_all() -> Result<Thm, Error> {
 
 /// `x * y = y * x` for any two terms.
 pub fn mul_comm_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&mul_comm_cached()?, x)?;
+    let t = all_elim(&cached(&MUL_COMM, mul_comm_all)?, x)?;
     all_elim(&t, y)
 }
 
@@ -216,7 +205,7 @@ fn distrib_all() -> Result<Thm, Error> {
 
 /// `x * (y + z) = x*y + x*z` for any three terms.
 pub fn distrib_at(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&distrib_cached()?, x)?, y)?;
+    let t = all_elim(&all_elim(&cached(&DISTRIB, distrib_all)?, x)?, y)?;
     all_elim(&t, z)
 }
 
