@@ -5,18 +5,21 @@ fn bad(ln: usize, m: impl Into<String>) -> Error {
     Error::malformed("OBJ", format!("line {}", ln), m)
 }
 
-fn floats(t: &[&str], n: usize, ln: usize, what: &str) -> Result<Vec<f64>, Error> {
-    if t.len() < n {
-        return Err(bad(ln, format!("{} needs at least {} numbers, found {}", what, n, t.len())));
+fn floats<const N: usize>(t: &[&str], ln: usize, what: &str) -> Result<[f64; N], Error> {
+    if t.len() < N {
+        return Err(bad(ln, format!("{} needs at least {} numbers, found {}", what, N, t.len())));
     }
-    t.iter()
-        .take(n)
-        .map(|s| match s.parse::<f64>() {
-            Ok(x) if x.is_finite() => Ok(x),
-            Ok(_) => Err(Error::NonFinite { format: "OBJ", location: format!("line {}", ln) }),
-            Err(_) => Err(bad(ln, format!("expected a number in {}, found '{}'", what, s))),
-        })
-        .collect()
+    // The count is the array's own length, so the caller reads its numbers by
+    // name instead of by index: the number of them is in the type.
+    let mut out = [0.0f64; N];
+    for (slot, s) in out.iter_mut().zip(t.iter()) {
+        *slot = match s.parse::<f64>() {
+            Ok(x) if x.is_finite() => x,
+            Ok(_) => return Err(Error::NonFinite { format: "OBJ", location: format!("line {}", ln) }),
+            Err(_) => return Err(bad(ln, format!("expected a number in {}, found '{}'", what, s))),
+        };
+    }
+    Ok(out)
 }
 
 fn resolve(tok: &str, count: usize, ln: usize, what: &str) -> Result<usize, Error> {
@@ -28,7 +31,6 @@ fn resolve(tok: &str, count: usize, ln: usize, what: &str) -> Result<usize, Erro
     Ok(r as usize)
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
     let text = String::from_utf8_lossy(bytes);
     let text = text.trim_start_matches('\u{feff}');
@@ -55,21 +57,22 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
         joined.push_str(piece);
         let line = std::mem::take(&mut joined);
         let toks: Vec<&str> = line.split_whitespace().collect();
-        if toks.is_empty() {
+        // The directive and its arguments, with the empty line handled by the
+        // absence of the directive rather than by an index into nothing.
+        let Some((directive, args)) = toks.split_first() else {
             continue;
-        }
-        let args = &toks[1..];
-        match toks[0] {
+        };
+        match *directive {
             "v" => {
-                let f = floats(args, 3, ln, "v")?;
+                let f = floats::<3>(args, ln, "v")?;
                 mesh.positions.push([f[0], f[1], f[2]]);
             }
             "vn" => {
-                let f = floats(args, 3, ln, "vn")?;
+                let f = floats::<3>(args, ln, "vn")?;
                 vn.push(normalize([f[0], f[1], f[2]]).unwrap_or([0.0; 3]));
             }
             "vt" => {
-                floats(args, 1, ln, "vt")?;
+                floats::<1>(args, ln, "vt")?;
                 dropped_vt += 1;
             }
             "f" => {
@@ -92,12 +95,22 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
                     vs.push(v as u32);
                     ns.push(n);
                 }
-                for k in 1..vs.len() - 1 {
-                    mesh.triangles.push([vs[0], vs[k], vs[k + 1]]);
-                    corner.push(match (ns[0], ns[k], ns[k + 1]) {
-                        (Some(a), Some(b), Some(c)) => Some([vn[a], vn[b], vn[c]]),
-                        _ => None,
-                    });
+                // A fan: the first vertex paired with every neighbouring pair of
+                // the rest. Both sides are walked by iterator, so no index is
+                // written and none of them can be out of range.
+                let mut fan = vs.iter().zip(ns.iter()).map(|(&v, &n)| (v, n));
+                if let (Some((v0, n0)), Some(mut prev)) = (fan.next(), fan.next()) {
+                    for cur in fan {
+                        mesh.triangles.push([v0, prev.0, cur.0]);
+                        corner.push(match (n0, prev.1, cur.1) {
+                            (Some(a), Some(b), Some(c)) => match (vn.get(a), vn.get(b), vn.get(c)) {
+                                (Some(&x), Some(&y), Some(&z)) => Some([x, y, z]),
+                                _ => None,
+                            },
+                            _ => None,
+                        });
+                        prev = cur;
+                    }
                 }
                 if vs.len() > 3 {
                     ngons += 1;
@@ -125,7 +138,7 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
                     smoothing.push(group);
                 }
             }
-            "usemap" | "maplib" => report.loss("obj.maps", Kind::TextureMapDeclarations, 1, format!("{} ignored", toks[0])),
+            "usemap" | "maplib" => report.loss("obj.maps", Kind::TextureMapDeclarations, 1, format!("{} ignored", directive)),
             "l" => skipped_lines += 1,
             "p" => skipped_points += 1,
             "curv" | "curv2" | "surf" | "cstype" | "deg" | "bmat" | "step" | "parm" | "trim" | "hole" | "scrv" | "sp" | "con" | "end" | "vp" => {
@@ -224,7 +237,6 @@ fn sanitize(s: &str) -> String {
     if t.is_empty() { "part".into() } else { t }
 }
 
-#[allow(clippy::indexing_slicing)]
 pub fn write(mesh: &Mesh) -> Result<Written, Error> {
     mesh.validate("OBJ")?;
     let mut report = Report::new(Convention::of(Format::Obj));
@@ -239,14 +251,15 @@ pub fn write(mesh: &Mesh) -> Result<Written, Error> {
     if let Some(ns) = &mesh.corner_normals {
         for tri in ns {
             let mut e = [0; 3];
-            for k in 0..3 {
-                let n = tri[k];
+            // The three corners of a triangle, taken by iterator on both sides
+            // so neither the slot nor the corner is named by index.
+            for (slot, &n) in e.iter_mut().zip(tri.iter()) {
                 let next = nmap.len() + 1;
                 let id = *nmap.entry(key(n)).or_insert_with(|| {
                     s.push_str(&format!("vn {} {} {}\n", n[0], n[1], n[2]));
                     next
                 });
-                e[k] = id;
+                *slot = id;
             }
             cn.push(e);
         }
@@ -256,9 +269,13 @@ pub fn write(mesh: &Mesh) -> Result<Written, Error> {
             s.push_str(&format!("o {}\n", sanitize(&p.name)));
         }
         for t in p.first_triangle..p.first_triangle + p.triangle_count {
-            let v = mesh.triangles[t];
+            // A part names a range of triangles. A range that runs past the end
+            // of the list is written as far as the list goes, and a corner whose
+            // normal is not recorded is left out rather than written without it.
+            let Some(&v) = mesh.triangles.get(t) else { continue };
             if mesh.corner_normals.is_some() {
-                s.push_str(&format!("f {}//{} {}//{} {}//{}\n", v[0] + 1, cn[t][0], v[1] + 1, cn[t][1], v[2] + 1, cn[t][2]));
+                let Some(&c) = cn.get(t) else { continue };
+                s.push_str(&format!("f {}//{} {}//{} {}//{}\n", v[0] + 1, c[0], v[1] + 1, c[1], v[2] + 1, c[2]));
             } else {
                 s.push_str(&format!("f {} {} {}\n", v[0] + 1, v[1] + 1, v[2] + 1));
             }
