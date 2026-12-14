@@ -34,6 +34,25 @@ counter `gates/catalogue.tsv` pins, the general route costs 1.18x less, because 
 specialised proof reaches the same sub-proofs again and again and the general one does
 not.
 
+## Which route is cheaper depends on the counter
+
+Read the table again with the two columns kept apart. They do not agree, and neither of
+them is wrong.
+
+- By `steps()` the specialised route is **3.25x cheaper** (7,638 against 24,809).
+- By `occurrences()` the general route is **1.18x cheaper** (24,809 against 29,370).
+- **`gates/catalogue.tsv` pins `occurrences()`.**
+
+**So under the counter we actually pin by, the general route is the cheaper one.** A
+statement that "the specialised route is cheaper" is true of `steps()` and false of the
+counter the library is held to, and the two are not a rounding difference in opposite
+directions: they are an order flip. The reason is that the specialised proof reaches the
+same sub-proofs again and again, which `steps()` counts once and `occurrences()` counts
+each time.
+
+There is no single ordering of these two routes. Any table that puts them side by side
+without naming the counter is not comparing anything.
+
 The general route is stated with the terms written so the comparison can see them:
 `6abcd` as `3abcd + 3abcd` and `9(bd)^2` as `(3*3)(bd)^2`. Written the way the tree
 states the identity (`6abcd`, `9(bd)^2`) it does not close at all.
@@ -68,3 +87,29 @@ identity is what abstraction costs in this calculus.
 Two numbers for the same identity by two routes are never put in one table without
 saying which route each is, and "the general route is more expensive" always carries
 "than what" and which counter.
+
+## Not implemented and not measured: class-level lower bounds
+
+Everything above is measured. Nothing in this section is. It is recorded here because it
+is the one idea from the night of 14 December that would produce a theorem rather than a
+number, and it is attributed to the merge gate's report of that night rather than to the
+measurements in this file.
+
+**Single-theorem certification.** Enumerate derivations up to a bound N. Feasible only
+for small N, roughly 9-10, with a goal-directed search over 43 kernel rules and a
+branching factor of 3-8; at N=15 the space is about 10^13 and it is out of reach. The
+certificate is deterministic replay, not a proof inside the calculus, and it only becomes
+a theorem about the system if the enumerator itself enters the trusted base.
+
+**Class-level lower bounds.** Not by enumeration. They would be proved by a fixed
+argument, induction on the derivation itself, of the form "any derivation of a statement
+in class P must apply rule R at least k times". This requires derivations to be objects
+inside the calculus, that is, reflection. Theorems are objects in our system today;
+derivations are not. Without reflection, a class-level statement is a theorem about the
+calculus in the meta-language, not in the calculus.
+
+**The first sensible class if reflection existed.** "`S^m(0) = S^n(0)` with `m != n`
+needs at least `|m - n|` steps", a constant bound over an infinite family.
+
+None of this is implemented, and none of it is measured. The numbers in the sections
+above are the only measured things in this file.
