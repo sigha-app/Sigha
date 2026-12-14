@@ -1,8 +1,13 @@
 // The H.264 context-model initialisation tables, Tables 9-11 to 9-33 of
-// ITU-T Rec. H.264. NOT COMPARED: 4,608 entries, cited from the standard and
-// not yet checked against it row by row. The tables' own boundaries were
-// checked: 9-21 ends at ctxIdx 275 and 9-22 begins at 277, which is why 276 is
-// refused rather than guessed.
+// ITU-T Rec. H.264. COMPARED, on 14 December 2026, row by row against Rec.
+// ITU-T H.264 (V16) (06/2026), Tables 9-12 to 9-33: of the 4,043 entries the
+// standard specifies, 4,040 agree and 3 differ, all of them I-slice contexts
+// this file leaves empty on purpose (ctxIdx 399 to 401, noted at the entry).
+// The tree holds 5,067 values: INIT_ALL's 4,096 and the 971 of INIT_I's 1,024
+// slots that are filled. The transcript is tests/fixtures/cabac-init/standard.tsv
+// and tools/check-cabac-init.py compares this file against it. The tables' own
+// boundaries were checked: 9-21 ends at ctxIdx 275 and 9-22 begins at 277,
+// which is why 276 is refused rather than guessed.
 
 use crate::media::util::{MediaError, Result};
 
@@ -406,6 +411,13 @@ pub const INIT_I: [Option<(i8, i16)>; 1024] = [
     Some((34, 26)),
     Some((29, 39)),
     Some((19, 66)),
+    // ctxIdx 399 to 401 carry the standard's I-slice values for
+    // transform_size_8x8_flag: (31, 21), (31, 31) and (25, 50) in Table 9-16.
+    // They are empty here because nothing reads them: Table 9-11 marks that
+    // flag na for I slices, and a CABAC picture that allows the 8x8 transform
+    // is refused by name in decode.rs before a macroblock is read, so the flag
+    // is parsed only by the variable-length path, which uses no CABAC context.
+    // INIT_ALL's I column keeps the zero ffmpeg keeps in the same three slots.
     None,
     None,
     None,
