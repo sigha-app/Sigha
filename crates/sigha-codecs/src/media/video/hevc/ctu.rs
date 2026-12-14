@@ -60,6 +60,26 @@ struct Walk<'a> {
     by_chroma: u64,
 }
 
+/// Where one transform block sits in the coding tree unit: its origin, the origin
+/// of the unit its prediction came from, and its size as a log2. The four travel
+/// together through the recursion, and the last one is what a split halves.
+#[derive(Clone, Copy)]
+struct TbPos {
+    x0: usize,
+    y0: usize,
+    x_base: usize,
+    y_base: usize,
+    log2_tb: usize,
+}
+
+/// The intra prediction modes one transform tree is coded under: the luma mode
+/// and the chroma mode the unit inherits.
+#[derive(Clone, Copy)]
+struct TbModes {
+    luma: u32,
+    chroma: u32,
+}
+
 impl<'a> Walk<'a> {
     fn new(cfg: &'a Config, frame: &'a mut Frame) -> Self {
         let grid_w = cfg.width.div_ceil(4);
@@ -238,15 +258,10 @@ impl<'a> Walk<'a> {
         let mut cbf = Cbf::default();
         self.transform_tree(
             cabac,
-            x0,
-            y0,
-            x0,
-            y0,
-            log2_cb,
+            TbPos { x0, y0, x_base: x0, y_base: y0, log2_tb: log2_cb },
             0,
             max_depth,
-            modes[0],
-            chroma_mode,
+            TbModes { luma: modes[0], chroma: chroma_mode },
             &mut cbf,
         )
     }
@@ -291,21 +306,16 @@ impl<'a> Walk<'a> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn transform_tree(
         &mut self,
         cabac: &mut Cabac,
-        x0: usize,
-        y0: usize,
-        x_base: usize,
-        y_base: usize,
-        log2_tb: usize,
+        tb: TbPos,
         trafo_depth: usize,
         max_depth: usize,
-        luma_mode: u32,
-        chroma_mode: u32,
+        modes: TbModes,
         cbf: &mut Cbf,
     ) -> Result<()> {
+        let TbPos { x0, y0, log2_tb, .. } = tb;
         let mut split = false;
         if log2_tb <= self.cfg.log2_max_tb
             && log2_tb > self.cfg.log2_min_tb
@@ -333,15 +343,10 @@ impl<'a> Walk<'a> {
             for (blk, (cx, cy)) in children.iter().enumerate() {
                 self.transform_tree(
                     cabac,
-                    *cx,
-                    *cy,
-                    x0,
-                    y0,
-                    log2_tb - 1,
+                    TbPos { x0: *cx, y0: *cy, x_base: x0, y_base: y0, log2_tb: log2_tb - 1 },
                     trafo_depth + 1,
                     max_depth,
-                    luma_mode,
-                    chroma_mode,
+                    modes,
                     cbf,
                 )?;
                 let _ = blk;
@@ -350,34 +355,25 @@ impl<'a> Walk<'a> {
             cbf.luma[trafo_depth] = cabac.decision(B_CBF_LUMA + trafo_depth.min(1)) == 1;
             self.transform_unit(
                 cabac,
-                x0,
-                y0,
-                x_base,
-                y_base,
-                log2_tb,
+                tb,
                 trafo_depth,
-                luma_mode,
-                chroma_mode,
+                modes,
                 cbf,
             )?;
         }
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn transform_unit(
         &mut self,
         cabac: &mut Cabac,
-        x0: usize,
-        y0: usize,
-        x_base: usize,
-        y_base: usize,
-        log2_tb: usize,
+        tb: TbPos,
         trafo_depth: usize,
-        luma_mode: u32,
-        chroma_mode: u32,
+        modes: TbModes,
         cbf: &mut Cbf,
     ) -> Result<()> {
+        let TbPos { x0, y0, x_base, y_base, log2_tb } = tb;
+        let TbModes { luma: luma_mode, chroma: chroma_mode } = modes;
         let log2_tb_c = (log2_tb - 1).max(2);
         let cbf_depth_c = if log2_tb == 2 {
             trafo_depth.saturating_sub(1)

@@ -2009,6 +2009,26 @@ pub(crate) fn icon_state(enabled: bool, on: bool, hot: bool) -> IconState {
     }
 }
 
+/// Where a drawn menu puts what it makes: the command list, the hit rectangles and
+/// the upload counter. The three are the frame's accumulators, and they travel
+/// together from the draw down to the list that fills them.
+struct Out<'a> {
+    cmds: &'a mut Vec<Cmd>,
+    hits: &'a mut Vec<(u64, (f32, f32, f32, f32))>,
+    uploads: &'a mut u32,
+}
+
+/// A menu as it is drawn: the size it is laid out in, the corner it hangs from,
+/// its labels, the id its first row carries and which row is selected.
+#[derive(Clone, Copy)]
+struct Menu<'a> {
+    size: (f32, f32),
+    at: (f32, f32),
+    labels: &'a [String],
+    id0: u64,
+    sel: Option<usize>,
+}
+
 impl Demo {
     pub fn new() -> Demo {
         Demo::assemble(std::env::var("SIGHA_DEMO").ok(), false)
@@ -8505,77 +8525,37 @@ measured: None,
         })
     }
 
-    fn draw_menu(
-        &self,
-        engine: &mut TextEngine,
-        sink: &mut dyn TextSink,
-        scale: f32,
-        size: (f32, f32),
-        cmds: &mut Vec<Cmd>,
-        hits: &mut Vec<(u64, (f32, f32, f32, f32))>,
-        uploads: &mut u32,
-    ) {
+    fn draw_menu(&self, engine: &mut TextEngine, sink: &mut dyn TextSink, scale: f32, size: (f32, f32), out: Out<'_>) {
         let (ax, ay, _aw, ah) = self.menu_anchor;
         let labels: Vec<String> = self.t().menu.iter().map(|s| s.to_string()).collect();
-        self.draw_list(
-            engine,
-            sink,
-            scale,
+        let menu = Menu {
             size,
-            cmds,
-            hits,
-            uploads,
-            (ax, ay + ah + 6.0),
-            &labels,
-            ID_MENU_ITEM0,
-            self.menu_idx,
-        );
+            at: (ax, ay + ah + 6.0),
+            labels: &labels,
+            id0: ID_MENU_ITEM0,
+            sel: self.menu_idx,
+        };
+        self.draw_list(engine, sink, scale, out, &menu);
     }
 
-    fn draw_ctx_list(
-        &self,
-        engine: &mut TextEngine,
-        sink: &mut dyn TextSink,
-        scale: f32,
-        size: (f32, f32),
-        cmds: &mut Vec<Cmd>,
-        hits: &mut Vec<(u64, (f32, f32, f32, f32))>,
-        uploads: &mut u32,
-    ) {
+    fn draw_ctx_list(&self, engine: &mut TextEngine, sink: &mut dyn TextSink, scale: f32, size: (f32, f32), out: Out<'_>) {
         let Some(menu) = self.ctx.as_ref() else {
             return;
         };
         let labels: Vec<String> = self.ctx_items().iter().map(|i| self.ctx_label(*i)).collect();
-        self.draw_list(
-            engine,
-            sink,
-            scale,
+        let spec = Menu {
             size,
-            cmds,
-            hits,
-            uploads,
-            menu.at,
-            &labels,
-            ID_CTX_ITEM0,
-            Some(menu.idx),
-        );
+            at: menu.at,
+            labels: &labels,
+            id0: ID_CTX_ITEM0,
+            sel: Some(menu.idx),
+        };
+        self.draw_list(engine, sink, scale, out, &spec);
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn draw_list(
-        &self,
-        engine: &mut TextEngine,
-        sink: &mut dyn TextSink,
-        scale: f32,
-        size: (f32, f32),
-        cmds: &mut Vec<Cmd>,
-        hits: &mut Vec<(u64, (f32, f32, f32, f32))>,
-        uploads: &mut u32,
-        at: (f32, f32),
-        labels: &[String],
-        id0: u64,
-        sel: Option<usize>,
-    ) {
+    fn draw_list(&self, engine: &mut TextEngine, sink: &mut dyn TextSink, scale: f32, out: Out<'_>, menu: &Menu<'_>) {
+        let Out { cmds, hits, uploads } = out;
+        let Menu { size, at, labels, id0, sel } = *menu;
         let mw = MENU_W.min(size.0 - 16.0).max(120.0);
         let mh = MENU_ROW_H * labels.len() as f32 + 2.0 * MENU_PAD;
         let mx = at.0.min((size.0 - mw - 8.0).max(8.0)).max(8.0);
@@ -10364,7 +10344,7 @@ measured: None,
         
         if self.ctx.is_some() {
             let mut h = base_hits;
-            self.draw_ctx_list(engine, sink, scale, size, &mut cmds, &mut h, &mut uploads);
+            self.draw_ctx_list(engine, sink, scale, size, Out { cmds: &mut cmds, hits: &mut h, uploads: &mut uploads });
             self.hits = h;
             self.frames_rendered += 1;
             self.last_secs = now_secs;
@@ -10419,7 +10399,7 @@ measured: None,
             return (cmds, uploads);
         }
         let mut h = base_hits;
-        self.draw_menu(engine, sink, scale, size, &mut cmds, &mut h, &mut uploads);
+        self.draw_menu(engine, sink, scale, size, Out { cmds: &mut cmds, hits: &mut h, uploads: &mut uploads });
         self.hits = h;
         self.frames_rendered += 1;
         self.last_secs = now_secs;
