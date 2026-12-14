@@ -85,6 +85,7 @@ pub fn paint_counted(mesh: &Mesh, view: &View) -> (Vec<Cmd>, Stats) {
     let focal = side * eye / (2.0 * radius);
     let (cx, cy) = (view.width * 0.5, view.height * 0.5);
     let light = normalize3(view.light).unwrap_or([0.0, 0.0, 1.0]);
+    let cam = Camera { view, centre, eye, focal, cx, cy, near };
 
     struct Piece {
         depth: f32,
@@ -108,9 +109,9 @@ pub fn paint_counted(mesh: &Mesh, view: &View) -> (Vec<Cmd>, Stats) {
             stats.back_faces += 1;
             continue;
         }
-        let pa = place(*a, view, centre, eye, focal, cx, cy, near);
-        let pb = place(*b, view, centre, eye, focal, cx, cy, near);
-        let pc = place(*c, view, centre, eye, focal, cx, cy, near);
+        let pa = place(*a, cam);
+        let pb = place(*b, cam);
+        let pc = place(*c, cam);
         let (Some(pa), Some(pb), Some(pc)) = (pa, pb, pc) else {
             continue;
         };
@@ -212,10 +213,25 @@ fn rotate(p: Vec3, view: &View) -> [f32; 3] {
     [x1 as f32, y2 as f32, z2 as f32]
 }
 
+/// The camera a point is placed in front of: where it stands, which way it looks,
+/// how wide its frustum is, and where the picture's centre is. The seven values
+/// are computed once and read for every corner of every triangle, so they travel
+/// as one value rather than as seven arguments.
+#[derive(Clone, Copy)]
+struct Camera<'a> {
+    view: &'a View,
+    centre: Vec3,
+    eye: f32,
+    focal: f32,
+    cx: f32,
+    cy: f32,
+    near: f32,
+}
+
 /// A point as a screen position and its distance from the camera, or nothing
 /// when it is at or behind the near plane.
-#[allow(clippy::too_many_arguments)]
-fn place(p: Vec3, view: &View, centre: Vec3, eye: f32, focal: f32, cx: f32, cy: f32, near: f32) -> Option<(f32, f32, f32)> {
+fn place(p: Vec3, cam: Camera<'_>) -> Option<(f32, f32, f32)> {
+    let Camera { view, centre, eye, focal, cx, cy, near } = cam;
     let v = rotate(sub3(p, centre), view);
     let depth = eye - v[2];
     if depth < near || !depth.is_finite() {

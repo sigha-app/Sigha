@@ -121,9 +121,19 @@ pub fn parse(bytes: &[u8]) -> Res<Manifest> {
             let set_lang = set.attr("lang").map(|s| s.to_string());
             let set_codecs = set.attr("codecs").unwrap_or("").to_string();
             let set_base_url = base_url(set).or_else(|| period_base.clone()).unwrap_or_default();
+            let ctx = SetContext {
+                tmpl: &set_tmpl,
+                base: &set_base,
+                list: &set_list,
+                mime: &set_mime,
+                lang: &set_lang,
+                codecs: &set_codecs,
+                period_seconds,
+                protected: set_protected.clone(),
+            };
             for rep in set.elements().filter(|e| e.local() == "Representation") {
                 let base = base_url(rep).unwrap_or_else(|| set_base_url.clone());
-                representations.push(read_rep(rep, &set_tmpl, &set_base, &set_list, &set_mime, &set_lang, &set_codecs, period_seconds, representations.len(), base, set_protected.clone())?);
+                representations.push(read_rep(rep, &ctx, representations.len(), base)?);
             }
         }
     }
@@ -133,20 +143,30 @@ pub fn parse(bytes: &[u8]) -> Res<Manifest> {
     Ok(Manifest { duration, live, representations })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn read_rep(
-    rep: &El,
-    set_tmpl: &Tmpl,
-    set_base: &Base,
-    set_list: &[ListEntry],
-    set_mime: &str,
-    set_lang: &Option<String>,
-    set_codecs: &str,
+/// The adaptation set a representation is read inside: the template, the base
+/// address, the segment list, the mime type, the language and the codecs its
+/// parent states, the period's length, and the protection it names. Eight values
+/// that travel from the set down to every representation under it.
+struct SetContext<'a> {
+    tmpl: &'a Tmpl,
+    base: &'a Base,
+    list: &'a [ListEntry],
+    mime: &'a str,
+    lang: &'a Option<String>,
+    codecs: &'a str,
     period_seconds: Option<f64>,
-    index: usize,
-    base_url: String,
-    set_protected: Option<String>,
-) -> Res<Representation> {
+    protected: Option<String>,
+}
+
+fn read_rep(rep: &El, set: &SetContext<'_>, index: usize, base_url: String) -> Res<Representation> {
+    let set_tmpl = set.tmpl;
+    let set_base = set.base;
+    let set_list = set.list;
+    let set_mime = set.mime;
+    let set_lang = set.lang;
+    let set_codecs = set.codecs;
+    let period_seconds = set.period_seconds;
+    let set_protected = set.protected.clone();
     let id = rep
         .attr("id")
         .map(|s| s.to_string())
