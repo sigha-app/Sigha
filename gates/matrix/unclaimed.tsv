@@ -36,6 +36,7 @@ ceil_down	rule	kernel.rs
 ceil_intro	rule	kernel.rs
 ceil_up	rule	kernel.rs
 convert	structural	kernel.rs
+difference_square_le	pending	eisenstein.rs
 distrib_at	instance	peano.rs
 divmod_eq	rule	kernel.rs
 divmod_intro	rule	kernel.rs
