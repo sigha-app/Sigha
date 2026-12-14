@@ -53,6 +53,7 @@ form_at_most_square	pending	eisenstein.rs
 four_at	pending	eisenstein.rs
 four_norm	pending	eisenstein.rs
 four_norm_le	pending	eisenstein.rs
+four_norm_lt_square	pending	eisenstein.rs
 imp_elim	rule	kernel.rs
 imp_intro	rule	kernel.rs
 induction	structural	kernel.rs
@@ -99,6 +100,7 @@ square_succ_le	pending	eisenstein.rs
 succ_add_ax	rule	kernel.rs
 succ_congr	rule	kernel.rs
 succ_inj	rule	kernel.rs
+succ_le_inj	pending	eisenstein.rs
 succ_le_of_le	pending	eisenstein.rs
 succ_lit	rule	kernel.rs
 succ_mul_ax	rule	kernel.rs
