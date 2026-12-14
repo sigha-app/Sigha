@@ -343,6 +343,82 @@ pub fn four_at(x: &Expr) -> Result<Thm, Error> {
     ])
 }
 
+/// `3*x = (x+x) + x`: the numeral three is two plus one.
+pub fn three_at(x: &Expr) -> Result<Thm, Error> {
+    let (one, two) = (Expr::lit(1), Expr::lit(2));
+    let to_succ = |m: u128| -> Result<Thm, Error> {
+        mul_congr(&sym(&crate::kernel::succ_lit(m)?)?, &refl(x)?)
+    };
+    let inner = |t: &Thm| add_congr(&refl(x)?, t);
+    let one_mul = peano::chain(&[peano::mul_comm_at(&one, x)?, divmod::mul_one(x)?])?;
+    peano::chain(&[
+        to_succ(2)?,                                            // 3*x = S(2)*x
+        crate::kernel::succ_mul_ax(&two, x)?,                   // = x + 2*x
+        inner(&to_succ(1)?)?,                                   // = x + S(1)*x
+        inner(&crate::kernel::succ_mul_ax(&one, x)?)?,          // = x + (x + 1*x)
+        inner(&inner(&one_mul)?)?,                              // = x + (x + x)
+        sym(&peano::add_assoc_at(x, x, x)?)?,                   // = (x+x) + x
+    ])
+}
+
+/// `(x+x)*(x+x) = 4*(x*x)`: the square of a double is four times the square.
+///
+/// The two coordinates of a point are each at most half the bound, so the bound
+/// on a coordinate is stated at its double; a bound on a square then has to read
+/// the doubled coordinate's square as four squares, and this is that step.
+pub fn double_square(x: &Expr) -> Result<Thm, Error> {
+    let xx = x.clone() + x.clone();
+    let sq = x.clone() * x.clone();
+    peano::chain(&[
+        peano::mul_distrib_right(&xx, x, x)?,                   // (x+x)*(x+x) = x*(x+x) + x*(x+x)
+        add_congr(&peano::distrib_at(x, x, x)?, &peano::distrib_at(x, x, x)?)?, // = (x*x + x*x) + (x*x + x*x)
+        sym(&four_at(&sq)?)?,                                   // = 4*(x*x)
+    ])
+}
+
+/// `(x+x)*(y+y) = 4*(x*y)`: a double times a double is four times the product.
+///
+/// The cross term `u*v` of the form is bounded by the product of the two
+/// doubled coordinates, and this is the step that reads that product back as
+/// four times `u*v`.
+pub fn double_mul(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+    let xx = x.clone() + x.clone();
+    let yy = y.clone() + y.clone();
+    let xy = x.clone() * y.clone();
+    peano::chain(&[
+        peano::distrib_at(&xx, y, y)?,                          // (x+x)*(y+y) = (x+x)*y + (x+x)*y
+        add_congr(&peano::mul_distrib_right(y, x, x)?, &peano::mul_distrib_right(y, x, x)?)?, // = (x*y + x*y) + (x*y + x*y)
+        sym(&four_at(&xy)?)?,                                   // = 4*(x*y)
+    ])
+}
+
+/// `(v+k)+(v+k) <= N` and `(v+v)+(k+k)` is the same sum  |-  `k+k <= N`: the
+/// distance between the coordinates is bounded by the bound too.
+///
+/// Both coordinates are within half the bound, so their distance is: the doubled
+/// coordinate is the doubled smaller one plus the doubled distance, and a sum is
+/// at least its own right summand.
+pub fn two_k_le(v: &Expr, k: &Expr, u_bound: &Thm) -> Result<Thm, Error> {
+    let (vv, kk) = (v.clone() + v.clone(), k.clone() + k.clone());
+    let (vk, u) = (v.clone() + k.clone(), v.clone() + k.clone());
+    let at_u = u.clone() + u.clone();
+    let at_parts = vv.clone() + kk.clone();
+    let both = peano::chain(&[
+        peano::add_assoc_at(v, k, &vk)?,   // (v+k)+(v+k) = v+(k+(v+k))
+        add_congr(&refl(v)?, &sym(&peano::add_assoc_at(k, v, k)?)?)?, // = v+((k+v)+k)
+        add_congr(&refl(v)?, &add_congr(&peano::add_comm_at(k, v)?, &refl(k)?)?)?, // = v+((v+k)+k)
+        add_congr(&refl(v)?, &peano::add_assoc_at(v, k, k)?)?, // = v+(v+(k+k))
+        sym(&peano::add_assoc_at(v, v, &kk)?)?,              // = (v+v)+(k+k)
+    ])?;
+    let _ = vk;
+    let at_bound = order::le_congr_left(&sym(&both)?, u_bound)?; // (v+v)+(k+k) <= N
+    let zero_v = order::zero_le(&vv)?;
+    let refl_kk = order::le_refl(&kk)?;
+    let padded = order::le_add(&zero_v, &refl_kk)?;              // 0+(k+k) <= (v+v)+(k+k)
+    let bare = order::le_congr_left(&sym(&zero_add_ax(&kk)?)?, &padded)?; // k+k <= (v+v)+(k+k)
+    order::le_trans(&bare, &at_bound)
+}
+
 /// `a <= c` and `b <= d`  |-  `a*b <= c*d`: both factors may grow.
 ///
 /// The tree had one factor at a time (`order::mul_le_left` grows the right one,
@@ -1057,6 +1133,16 @@ pub(crate) fn element_eq(x: &Coords, y: &Coords) -> Prop {
 /// reaches for: a total value, one value for a pair either way round, a distance
 /// between two naturals, and the value being the same number however it is
 /// reached.
+/// `two_k_le` with its hypothesis in front of it: the one form of the lemma a
+/// reader can state without assuming anything.
+fn two_k_le_stated() -> Result<Thm, Error> {
+    let (v, k, n) = (Expr::var("v"), Expr::var("k"), Expr::var("N"));
+    let u = v.clone() + k.clone();
+    let hyp = Prop::Le(u.clone() + u.clone(), n.clone(), Expr::var("a"));
+    let h = assume(hyp.clone())?;
+    imp_intro(&hyp, &two_k_le(&v, &k, &h)?)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -1074,6 +1160,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("three_plus_one", three_plus_one(&Expr::var("z"))?),
         ("sum_square_at", sum_square_at(&Expr::var("v"), &Expr::var("k"))?),
         ("four_norm", four_norm(&Expr::var("v"), &Expr::var("k"))?),
+        ("three_at", three_at(&Expr::var("x"))?),
+        ("double_square", double_square(&Expr::var("x"))?),
+        ("double_mul", double_mul(&Expr::var("x"), &Expr::var("y"))?),
+        ("two_k_le", two_k_le_stated()?),
     ])
 }
 
