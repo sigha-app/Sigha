@@ -1287,6 +1287,72 @@ pub fn unit_omega() -> Result<Thm, Error> {
     )
 }
 
+/// `w*w = -1 - w`: the square of `w`, with both axes negative.
+fn omega_squared() -> Coords {
+    Coords::new(&Expr::lit(0), &Expr::lit(1), &Expr::lit(0), &Expr::lit(1))
+}
+
+/// `-w*w = 1 + w`: minus the square of `w`, with both axes positive.
+fn minus_omega_squared() -> Coords {
+    Coords::new(&Expr::lit(1), &Expr::lit(0), &Expr::lit(1), &Expr::lit(0))
+}
+
+/// `w*w` is a unit: its inverse is `w`, because `w*w*w = 1`.
+pub fn unit_omega_squared() -> Result<Thm, Error> {
+    let u = omega_squared();
+    let inverse = omega();
+    let proof = element_by_value(&mul_coordinates(&u, &inverse), &one())?;
+    let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
+    intro4(
+        V,
+        &body,
+        [Expr::lit(0), Expr::lit(0), Expr::lit(1), Expr::lit(0)],
+        &proof,
+    )
+}
+
+/// `-w*w` is a unit: its inverse is `-w`, because `(-w*w)*(-w) = w*w*w = 1`.
+pub fn unit_minus_omega_squared() -> Result<Thm, Error> {
+    let u = minus_omega_squared();
+    let inverse = minus_omega();
+    let proof = element_by_value(&mul_coordinates(&u, &inverse), &one())?;
+    let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
+    intro4(
+        V,
+        &body,
+        [Expr::lit(0), Expr::lit(0), Expr::lit(0), Expr::lit(1)],
+        &proof,
+    )
+}
+
+/// The six units are pairwise different: `1`, `-1`, `w`, `-w`, `w*w`, `-w*w`.
+///
+/// The four of `four_units_are_distinct` and the two squares. Fifteen pairs, each
+/// refuted the same way: assume the two equal, read one axis, and the numeral
+/// equation it becomes is false.
+pub fn six_units_are_distinct() -> Result<Thm, Error> {
+    let units = [
+        one(),
+        minus_one(),
+        omega(),
+        minus_omega(),
+        omega_squared(),
+        minus_omega_squared(),
+    ];
+    let n = units.len();
+    let mut parts: Vec<Thm> = Vec::new();
+    for i in 0..n {
+        for j in (i + 1)..n {
+            parts.push(units_differ(&units[i], &units[j])?);
+        }
+    }
+    let mut acc = parts.pop().expect("fifteen pairs");
+    while let Some(t) = parts.pop() {
+        acc = and_intro(&t, &acc)?;
+    }
+    Ok(acc)
+}
+
 /// `-w` is a unit: its inverse is `1 + w`, which is `(1, 0, 1, 0)`.
 pub fn unit_minus_omega() -> Result<Thm, Error> {
     let u = minus_omega();

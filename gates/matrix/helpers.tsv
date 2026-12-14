@@ -589,6 +589,7 @@ signature	data.rs	110eb6a01f09e19a
 signatures	data.rs	2fa383c787510eaf
 simplify	prove.rs	55bf5c5ef17b2998
 six_times_three	eisenstein.rs	900aebcf1d7a96ff
+six_units_are_distinct	eisenstein_nt.rs	66951bb322a4ab94
 solved	prove.rs	1cbef277fe418cc5
 sort	pi.rs	a6f2f268b5228032
 sort_factors	prove.rs	a24539d3344e7ecb
@@ -676,9 +677,11 @@ two_k_le	eisenstein.rs	6f876cc0d651d606
 two_positions_are_two_bits	bits.rs	ba8fa6ba74f9716b
 two_u_is_x	eisenstein.rs	986af10f6c33807e
 unit_minus_omega	eisenstein_nt.rs	535b48a263da1ea1
+unit_minus_omega_squared	eisenstein_nt.rs	173bae6d2f34be44
 unit_minus_one	eisenstein_nt.rs	ac38a239433f6fc3
 unit_of_norm_one	eisenstein_nt.rs	3b2569b23e16bc0e
 unit_omega	eisenstein_nt.rs	657d6a6b798d4d7d
+unit_omega_squared	eisenstein_nt.rs	2f5f26727d7eddeb
 unit_one	eisenstein_nt.rs	e43605b340f25584
 units_differ	eisenstein_nt.rs	5f3dfc3cd7794faf
 unpack	divmod.rs	5db14f2655a56407
