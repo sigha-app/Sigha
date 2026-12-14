@@ -53,27 +53,23 @@ pub(crate) fn repo_root() -> Option<std::path::PathBuf> {
     if path.is_empty() { None } else { Some(std::path::PathBuf::from(path)) }
 }
 
-/// Prove the binary is the one the tree would build.
+/// The newest `.rs` or `.toml` file under the workspace root, skipping build
+/// output, and its modification time.
 ///
-/// `cargo xtask` builds before it runs, so this is belt and braces there. It is
-/// not belt and braces when the binary is run directly: on 11 December a
-/// negative test passed because `./target/debug/xtask` was older than the edit
-/// it was testing, and a gate that answers from a stale binary answers about a
-/// tree nobody is looking at. Two things, because they fail differently: a
-/// refusal stops it, and the stamp on every run makes the version visible in
-/// the output somebody quotes.
-fn build_stamp() -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("no current_exe: {e}"))?;
-    let built = exe.metadata().and_then(|m| m.modified()).map_err(|e| format!("no mtime on the binary: {e}"))?;
-    let root = crate::repo_root().ok_or_else(|| "not inside the repository".to_string())?;
+/// The guard used to walk `crates/xtask` only. The index `catalogue` builds is the
+/// copy of `burhan` compiled into this binary, so a binary built before a change
+/// under `crates/burhan/src` passed the guard and then answered about a tree
+/// that was not the one on disk (issue #481).
+fn newest_source(root: &std::path::Path) -> Option<(std::time::SystemTime, String)> {
     let mut newest: Option<(std::time::SystemTime, String)> = None;
-    let mut stack = vec![root.join("crates/xtask")];
+    let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                if path.file_name().and_then(|n| n.to_str()) != Some("target") {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if name != "target" && name != ".git" && name != "node_modules" {
                     stack.push(path);
                 }
                 continue;
@@ -88,6 +84,23 @@ fn build_stamp() -> Result<String, String> {
             }
         }
     }
+    newest
+}
+
+/// Prove the binary is the one the tree would build.
+///
+/// `cargo xtask` builds before it runs, so this is belt and braces there. It is
+/// not belt and braces when the binary is run directly: on 11 December a
+/// negative test passed because `./target/debug/xtask` was older than the edit
+/// it was testing, and a gate that answers from a stale binary answers about a
+/// tree nobody is looking at. Two things, because they fail differently: a
+/// refusal stops it, and the stamp on every run makes the version visible in
+/// the output somebody quotes.
+fn build_stamp() -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("no current_exe: {e}"))?;
+    let built = exe.metadata().and_then(|m| m.modified()).map_err(|e| format!("no mtime on the binary: {e}"))?;
+    let root = crate::repo_root().ok_or_else(|| "not inside the repository".to_string())?;
+    let newest = newest_source(&root);
     if let Some((when, path)) = newest
         && when > built {
             return Err(format!(
@@ -227,5 +240,44 @@ fn main() {
             eprintln!("       cargo xtask matrix [--check] [--root DIR]");
             std::process::exit(2);
         }
+    }
+}
+
+#[cfg(test)]
+mod build_stamp_tests {
+    use super::newest_source;
+    use std::time::{Duration, SystemTime};
+
+    fn touch(path: &std::path::Path, when: SystemTime) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "// x\n").unwrap();
+        std::fs::File::options().write(true).open(path).unwrap().set_modified(when).unwrap();
+    }
+
+    #[test]
+    fn a_change_under_burhan_src_is_the_newest_source() {
+        let root = std::env::temp_dir().join(format!("xtask-stamp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let base = SystemTime::now() - Duration::from_secs(1000);
+        touch(&root.join("crates/xtask/src/main.rs"), base);
+        touch(&root.join("crates/burhan/src/lib.rs"), base - Duration::from_secs(10));
+        let before = newest_source(&root).unwrap();
+        assert!(before.1.ends_with("crates/xtask/src/main.rs"), "{}", before.1);
+        touch(&root.join("crates/burhan/src/eisenstein.rs"), base + Duration::from_secs(500));
+        let after = newest_source(&root).unwrap();
+        assert!(after.1.ends_with("crates/burhan/src/eisenstein.rs"), "{}", after.1);
+        assert!(after.0 > before.0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn build_output_is_not_a_source() {
+        let root = std::env::temp_dir().join(format!("xtask-stamp-t-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let now = SystemTime::now();
+        touch(&root.join("crates/xtask/src/main.rs"), now - Duration::from_secs(100));
+        touch(&root.join("target/debug/build/x.rs"), now);
+        assert!(newest_source(&root).unwrap().1.ends_with("main.rs"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
