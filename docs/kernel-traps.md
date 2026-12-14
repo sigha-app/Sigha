@@ -95,3 +95,22 @@ the branch where they are read, and the build fails there.
 The rule: a mechanical edit that came from another branch has its justification
 re-checked on the branch it lands on. When the re-check is not cheap, the edit
 does not travel.
+
+## Cost
+
+A theorem's step count is a fact about its derivation, not about its statement.
+The traps below are the ones where the expensive derivation is the avoidable one.
+
+## 15. Open the left factor first
+
+`mul_distrib_right` costs 648 steps: it buys its direction with three
+`mul_comm`s at 148 each. `dist_at` costs 201. They do the same work and the
+second is three times cheaper.
+
+Measured on two shapes: a square of a binomial goes 1,499 to 1,052, and a
+product of a three-term sum goes 4,305 to 2,517.
+
+The rule: whenever the distribution can be rearranged so the left factor is the
+one that opens, rearrange it. This is not a small saving; it is a third of the
+cost at every use, and `catalogue --check` names any theorem it pushes over
+50,000 steps.
