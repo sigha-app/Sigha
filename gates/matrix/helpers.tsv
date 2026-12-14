@@ -21,6 +21,7 @@ show_prop	artifact.rs	271e6307c88e1295
 show_term	artifact.rs	0114c7c844083abe
 square_monotone	eisenstein.rs	dd3bd476fb091ff2
 square_monotone_at	eisenstein.rs	f02f0298cbc655f1
+square_succ_le	eisenstein.rs	95ac4ba087a46646
 step	artifact.rs	07296f2baa2bd96f
 sub	subtract.rs	5627389ef8e310ed
 sub_exists	subtract.rs	b32c65634b451dfa

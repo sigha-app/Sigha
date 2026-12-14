@@ -85,6 +85,7 @@ refl	structural	kernel.rs
 remainder_le_one	applied	divmod.rs
 square_monotone	pending	eisenstein.rs
 square_monotone_at	pending	eisenstein.rs
+square_succ_le	pending	eisenstein.rs
 succ_add_ax	rule	kernel.rs
 succ_congr	rule	kernel.rs
 succ_inj	rule	kernel.rs
