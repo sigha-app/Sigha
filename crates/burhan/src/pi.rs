@@ -304,14 +304,16 @@ impl Term {
     }
 
     /// `a + b` on the naturals.
-    #[allow(clippy::should_implement_trait)]
-    pub fn add(a: Term, b: Term) -> Term {
+    ///
+    /// `plus` and `times` rather than `add` and `mul`: these build the syntax
+    /// node, they do not add two terms the way `std::ops::Add` would, and a
+    /// constructor named after the operator is a constructor that reads as one.
+    pub fn plus(a: Term, b: Term) -> Term {
         Term(Node::Add(Box::new(a), Box::new(b)))
     }
 
     /// `a * b` on the naturals.
-    #[allow(clippy::should_implement_trait)]
-    pub fn mul(a: Term, b: Term) -> Term {
+    pub fn times(a: Term, b: Term) -> Term {
         Term(Node::Mul(Box::new(a), Box::new(b)))
     }
 
@@ -979,11 +981,11 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
             subst_term(a, name, with)?,
         )),
         Node::Prop(p) => Ok(Term::prop(kernel::subst(p, name, &expr_of(with)?)?)),
-        Node::Add(a, b) => Ok(Term::add(
+        Node::Add(a, b) => Ok(Term::plus(
             subst_term(a, name, with)?,
             subst_term(b, name, with)?,
         )),
-        Node::Mul(a, b) => Ok(Term::mul(
+        Node::Mul(a, b) => Ok(Term::times(
             subst_term(a, name, with)?,
             subst_term(b, name, with)?,
         )),
@@ -1346,7 +1348,7 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
                 let b = normalize_in(b, fuel)?;
                 match (as_numeral(&a), as_numeral(&b)) {
                     (Some(x), Some(y)) => Term::lit(x.saturating_add(y)),
-                    _ => return Ok(Term::add(a, b)),
+                    _ => return Ok(Term::plus(a, b)),
                 }
             }
             Node::Mul(a, b) => {
@@ -1354,7 +1356,7 @@ fn normalize_in(t: &Term, fuel: &mut u32) -> Result<Term, Error> {
                 let b = normalize_in(b, fuel)?;
                 match (as_numeral(&a), as_numeral(&b)) {
                     (Some(x), Some(y)) => Term::lit(x.saturating_mul(y)),
-                    _ => return Ok(Term::mul(a, b)),
+                    _ => return Ok(Term::times(a, b)),
                 }
             }
             Node::NatRec(motive, zero, case, scrutinee) => {
@@ -1987,7 +1989,7 @@ mod tests {
         let case = NatCase {
             binder: "n".to_string(),
             ih: "ih".to_string(),
-            body: Term::mul(
+            body: Term::times(
                 Term::succ(Term::var("n")),
                 Term::var("ih"),
             ),
@@ -2009,7 +2011,7 @@ mod tests {
             Term::id(
                 nat.clone(),
                 at(Term::succ(Term::var("n"))),
-                Term::mul(
+                Term::times(
                     Term::succ(Term::var("n")),
                     at(Term::var("n")),
                 ),
@@ -2020,7 +2022,7 @@ mod tests {
         let proof = Term::lam(
             "n",
             nat.clone(),
-            Term::refl(Term::mul(
+            Term::refl(Term::times(
                 Term::succ(Term::var("n")),
                 at(Term::var("n")),
             )),
@@ -2327,7 +2329,7 @@ mod tests {
         let case = NatCase {
             binder: "n".to_string(),
             ih: "ih".to_string(),
-            body: Term::mul(Term::succ(Term::var("n")), Term::var("ih")),
+            body: Term::times(Term::succ(Term::var("n")), Term::var("ih")),
         };
         let fact = Term::lam(
             "n",

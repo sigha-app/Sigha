@@ -306,7 +306,7 @@ show	peano.rs	e7a992ef55c2cb7a
 show_term	peano.rs	d85153873fc3ece0
 zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
-add	pi.rs	9b5fa5718b90f7a0
+plus	pi.rs	ac44a41aeca180b3
 all	pi.rs	bbe15b98ab45e977
 ap	pi.rs	486aa7fb0f6f7f12
 app	pi.rs	16529e805815ecb8
@@ -326,7 +326,7 @@ lift	pi.rs	5d1f13e6330be4f6
 lit	pi.rs	604de49c79a6feaa
 lookup	pi.rs	6274faa923292268
 mk	pi.rs	bbc883ee60169842
-mul	pi.rs	cc96db57c2162472
+times	pi.rs	f0f2ec060cc0d752
 nat	pi.rs	fa6c87d6a568d23d
 nat_rec	pi.rs	dd794c455a0d5cc6
 new	pi.rs	ff00f24b4fe7abaa
@@ -342,7 +342,7 @@ refl	pi.rs	db3abc1a2a86921c
 show	pi.rs	3a375be1a65485ec
 sort	pi.rs	a6f2f268b5228032
 sound	pi.rs	1ab5ef037d3b5b6e
-subst_term	pi.rs	c9945feceb136b71
+subst_term	pi.rs	4731ff3170c357e2
 succ	pi.rs	58fed87e5a4a0a7e
 var	pi.rs	5f248f8d503ba5c9
 with_env	pi.rs	a3803fe46a9d66a1
