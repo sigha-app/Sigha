@@ -227,6 +227,7 @@ pow_zero	rule	kernel.rs
 pow_zero_inv	rule	kernel.rs
 power_rule	pending	dual.rs
 prime_is_not_unit	pending	eisenstein_nt.rs
+product_of_three_sums	instance	eisenstein.rs
 prove_field_is_exact_from	applied	machine.rs
 pua_policy_minimum	applied	pua_policy.rs
 pull_factor	pending	eisenstein.rs

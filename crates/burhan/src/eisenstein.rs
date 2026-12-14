@@ -1131,6 +1131,51 @@ pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
     crate::kernel::trans(&pl, &sym(&pr)?)
 }
 
+/// `(x+y+z)*(p+q+r)` written out: the product of two three-term sums, all nine
+/// products, in the order distribution hands them over.
+///
+/// This is the base of the multiplicative route to the norm. `distrib` splits the
+/// right sum once, then each of the three products `(x+y+z)*v` splits on its left
+/// factor with `mul_distrib_right`. Nothing is commuted, nothing is reassociated,
+/// and the nine products come out grouped by the right factor, which is the order
+/// the two distributions produce.
+///
+/// Nine products and eight additions would be a degree-four polynomial identity if
+/// it were handed to `t2`, and `t2` prices that at 17,395 steps. Written this way
+/// it is the two distribution laws and no arithmetic at all.
+pub fn product_of_three_sums(
+    x: &Expr,
+    y: &Expr,
+    z: &Expr,
+    p: &Expr,
+    q: &Expr,
+    r: &Expr,
+) -> Result<Thm, Error> {
+    let xy = x.clone() + y.clone();
+    let xyz = xy.clone() + z.clone();
+    let pq = p.clone() + q.clone();
+    let pqr = pq.clone() + r.clone();
+    let (tp, tq, tr) = (xyz.clone() * p.clone(), xyz.clone() * q.clone(), xyz.clone() * r.clone());
+    let ep = peano::chain(&[
+        peano::mul_distrib_right(p, &xy, z)?,        // (x+y+z)*p = (x+y)*p + z*p
+        add_congr(&peano::mul_distrib_right(p, x, y)?, &refl(&(z.clone() * p.clone()))?)?,
+    ])?;                                             //             = (x*p + y*p) + z*p
+    let eq = peano::chain(&[
+        peano::mul_distrib_right(q, &xy, z)?,
+        add_congr(&peano::mul_distrib_right(q, x, y)?, &refl(&(z.clone() * q.clone()))?)?,
+    ])?;
+    let er = peano::chain(&[
+        peano::mul_distrib_right(r, &xy, z)?,
+        add_congr(&peano::mul_distrib_right(r, x, y)?, &refl(&(z.clone() * r.clone()))?)?,
+    ])?;
+    let split = peano::chain(&[
+        peano::distrib_at(&xyz, &pq, r)?,            // xyz*pqr = xyz*(p+q) + xyz*r
+        add_congr(&peano::distrib_at(&xyz, p, q)?, &refl(&tr)?)?,
+    ])?;                                             //         = (tp + tq) + tr
+    let all = add_congr(&add_congr(&ep, &eq)?, &er)?;
+    crate::kernel::trans(&split, &all)
+}
+
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two
