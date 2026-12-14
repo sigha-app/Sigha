@@ -69,6 +69,7 @@ and_elim_right	rule	kernel.rs
 and_intro	rule	kernel.rs
 apply	pending	artifact.rs
 apply_with	pending	artifact.rs
+assembly_z	pending	t2.rs
 associated_refl	pending	eisenstein_nt.rs
 assume	structural	kernel.rs
 basis_is_associative	pending	grassmann.rs
@@ -136,6 +137,7 @@ form_at_most_square	pending	eisenstein.rs
 four_a3_is_k_plus_three_x	pending	eisenstein.rs
 four_at	pending	eisenstein.rs
 four_b3_is_x_minus_k	pending	eisenstein.rs
+four_form_z	pending	t2.rs
 four_norm	pending	eisenstein.rs
 four_norm_le	pending	eisenstein.rs
 four_norm_lt_square	pending	eisenstein.rs
@@ -170,6 +172,7 @@ le_of_eq_left	structural	tropical.rs
 le_of_eq_right	structural	tropical.rs
 le_of_not_succ_le	pending	total.rs
 le_trans	pending	tropical.rs
+linear_step_z	pending	t2.rs
 lit_le	applied	order.rs
 lit_ne	rule	kernel.rs
 luma_fits_budget	applied	divmod.rs
@@ -230,6 +233,8 @@ pull_factor	pending	eisenstein.rs
 pull_nine	pending	eisenstein.rs
 pull_nine_at	pending	eisenstein.rs
 pull_three	pending	eisenstein.rs
+rank_one_determinant	pending	t2.rs
+rank_one_determinant_z	pending	t2.rs
 rational_mul	structural	eisenstein_nt.rs
 refl	structural	kernel.rs
 regroup	pending	eisenstein.rs
@@ -237,6 +242,7 @@ regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
 rewrite_in	pending	eisenstein.rs
 right_nest	pending	eisenstein.rs
+shear_determinant_z	pending	t2.rs
 shift_entry_is_a_bit	applied	bits.rs
 shift_fits_from	applied	bounds.rs
 six_times_three	pending	eisenstein.rs
