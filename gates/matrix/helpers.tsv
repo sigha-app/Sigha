@@ -1,28 +1,59 @@
+#
+# The fingerprint of every function a proof is built out of that no cell names.
 abs_exists	subtract.rs	2dc17cb718004639
 abs_rel	subtract.rs	cf68105c93f241b5
+align	eisenstein.rs	659eeecfe1dd9cc8
 apply	artifact.rs	5c7fe21065a20368
 apply_with	artifact.rs	556427f8f2de1d9e
 assume	artifact.rs	8cf18d389d0b83f5
+bd_ac	eisenstein.rs	46c53b5f7b6062b3
+brahma	eisenstein.rs	5e4724bf8fb50bef
+brahma_k_left	eisenstein.rs	3a73be31bc23e248
+brahma_k_sum	eisenstein.rs	064d482cb3120a61
+brahma_left_norm	eisenstein.rs	6932890613ad0804
+brahma_right_norm	eisenstein.rs	79e1d405b9129473
+brahma_scaled	eisenstein.rs	2443200812873ccc
+brahma_square	eisenstein.rs	4b1e08b4f456d7eb
 cancel_difference	eisenstein.rs	88d1423055d7c4f0
 check	artifact.rs	885ba7d1e227ca1b
 cross_le	eisenstein.rs	452b15d4cba6dd42
+cross_six	eisenstein.rs	94d4527c850318cd
+cross_square	eisenstein.rs	9d06a433595cbbfb
 ctor	artifact.rs	38314442c1773050
 derived	subtract.rs	abcf8d4c52e0c531
+expand_mul	eisenstein.rs	5d7b5770be8f677e
+four_a3_is_k_plus_three_x	eisenstein.rs	eb7a225cc43224b0
+four_b3_is_x_minus_k	eisenstein.rs	359c37fb5285bbd3
+four_v_is_k_plus_x	eisenstein.rs	ae68943152a1ac79
 inductive	artifact.rs	823510c29ba39489
+k_is_four_v_minus_two_u	eisenstein.rs	44887e7e1438be31
+k_times_three	eisenstein.rs	f49fda0976988627
 max_exists	subtract.rs	664d1036fee8d7c8
 max_rel	subtract.rs	df5c4025430eb2c5
 min_exists	subtract.rs	cabf35477104b211
 min_rel	subtract.rs	1b547fc77c562c1b
+move_to_front	eisenstein.rs	64bd3f5cdffd65fa
 new	artifact.rs	ca42da1863d2e19c
+norm_mul_at	eisenstein.rs	6e8da2d85f192584
+norm_mul_imag	eisenstein.rs	1abae104eb23f8fe
+norm_mul_real	eisenstein.rs	bb46e64af4d1634a
 norm_z	eisenstein.rs	bb4a312b2f248a1f
 norm_z_unique	eisenstein.rs	2ddbaf1ad75b61c0
 parse_prop	artifact.rs	575d0f1df9b2624e
 parse_term	artifact.rs	808108aad43dfe38
+pull_nine	eisenstein.rs	d8b6167a5a694e30
+pull_nine_at	eisenstein.rs	0d874fc81cd16852
+pull_three	eisenstein.rs	3476ad66afc3f5df
+regroup	eisenstein.rs	401e3df84c2cb887
+regroup4	eisenstein.rs	54025f941d3dcfd1
+right_nest	eisenstein.rs	2ede1db60090dbb3
 rule_named	artifact.rs	18c7359534202996
 show_prop	artifact.rs	271e6307c88e1295
 show_term	artifact.rs	0114c7c844083abe
+six_times_three	eisenstein.rs	900aebcf1d7a96ff
 square_monotone	eisenstein.rs	a48a0b39f3c46e43
 square_monotone_at	eisenstein.rs	f02f0298cbc655f1
+square_of_pair	eisenstein.rs	7a36abc0741d84ef
 square_succ_le	eisenstein.rs	fa5a331caeadde55
 step	artifact.rs	07296f2baa2bd96f
 sub	subtract.rs	5627389ef8e310ed
@@ -33,6 +64,10 @@ sub_zero	subtract.rs	ff51d853405b6696
 text	artifact.rs	00f193528d6b9de0
 mask_is_the_fields_top	bits.rs	d06eb3daf007e164
 shift_entry_is_a_bit	bits.rs	12d79866aa164302
+three_bd_square	eisenstein.rs	9c1a772be75ee8a3
+twice_nine	eisenstein.rs	0b9621e1d189ef84
+twice_three	eisenstein.rs	ee29f13ccdf99e11
+two_at	eisenstein.rs	e6d11fad30b91ca3
 two_positions_are_two_bits	bits.rs	ba8fa6ba74f9716b
 cast_fits	bounds.rs	546beb8831383add
 mul_fits	bounds.rs	3c1a8f22f80ef2e7
@@ -103,7 +138,7 @@ luma_fits_budget	divmod.rs	925b475066867a63
 nearest_division	divmod.rs	d43aaa6093f2869e
 picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 remainder_le_one	divmod.rs	f7e4693eff249fbe
-derived	eisenstein.rs	fec9007f24f81856
+derived	eisenstein.rs	b9630f6a8fbbead9
 mul_real_is_associative	eisenstein.rs	7d8de32bdad17632
 norm_is_zero_at_zero	eisenstein.rs	4becdacb114e3269
 norm_nat	eisenstein.rs	368c4f4d4f12b569
@@ -128,6 +163,7 @@ prime	eisenstein_nt.rs	2bc12fb3cdae9ffd
 prime_is_not_unit	eisenstein_nt.rs	3504b91b18238d29
 rational	eisenstein_nt.rs	a1d5222cea17adc7
 rational_coordinate_divides	eisenstein_nt.rs	e344d125eb78f9f8
+two_u_is_x	eisenstein.rs	986af10f6c33807e
 z_neg_congr	eisenstein_nt.rs	4b145a8987101909
 definition	elaborate.rs	7d79079e77b2a545
 definition_in	elaborate.rs	88ba97b80e904c24
@@ -406,8 +442,6 @@ z_le_antisym	zorder.rs	ed4a55ddb68ecbb5
 z_le_neg	zorder.rs	95c39b14e04998d9
 z_le_refl	zorder.rs	3dfb76d23b139c3f
 zle	zorder.rs	650c4daf3f8c040a
-#
-# The fingerprint of every function a proof is built out of that no cell names.
 derived	fraction.rs	60fe73a18e189b8a
 fraction_le_respects_the_left_equivalence	fraction.rs	fa098b5451ba5ddd
 fraction_le_respects_the_right_equivalence	fraction.rs	113c591360813c58
@@ -469,3 +503,4 @@ four_norm_lt_square	eisenstein.rs	15769f8e72733701
 not_succ_le_self	eisenstein.rs	a880054b44fef538
 three_lt_four	eisenstein.rs	9140b5174b34a72f
 four_norm_le	eisenstein.rs	26ef7c2d94c5613f
+zsub	eisenstein.rs	5acb94de72c5f736
