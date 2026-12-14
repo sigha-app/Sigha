@@ -73,6 +73,61 @@ pub fn succ_slack_cancel(y: &Expr, t: &Expr, x: &Expr, j: &Expr) -> Result<Thm, 
     imp_intro(&hyp, &le)
 }
 
+/// `S(y) <= x  |-  y*y + 1 <= x*x`: one more than the square of a number is at most
+/// the square of any number the successor is at most.
+///
+/// This is the `t = 0` case of the hexagon. `S(y)*S(y)` is `y*y` plus the gap
+/// `1*y + (y*1 + 1*1)`, and that gap is at least one, because `1 + (y + y)` is the
+/// same sum once the two factors of one are written down. So `y*y + 1 <= S(y)*S(y)
+/// <= x*x`, and the last step is `square_monotone` at `S(y) <= x`.
+///
+/// The square is opened at `y + 1` and then carried to `S(y)`, because the
+/// successor is the term the bound is stated at.
+pub fn square_succ_le(t: &Thm) -> Result<Thm, Error> {
+    let (left, x) = match t.concl() {
+        Prop::Le(a, b, _) => (a.clone(), b.clone()),
+        _ => return Err(Error::Shape("square_succ_le needs an inequality")),
+    };
+    let y = match left {
+        Expr::Succ(inner) => (*inner).clone(),
+        _ => return Err(Error::Shape("square_succ_le needs a successor on the left")),
+    };
+    let one = Expr::lit(1);
+    let (yy, y1, one1) = (y.clone() * y.clone(), y.clone() * one.clone(), one.clone() * one.clone());
+    // y + 1 = S(y)
+    let succ_eq = peano::chain(&[
+        add_congr(&refl(&y)?, &sym(&crate::kernel::succ_lit(0)?)?)?, // y+1 = y+S(0)
+        peano::add_succ_at(&y, &Expr::lit(0))?,                      // y+S(0) = S(y+0)
+        crate::kernel::succ_congr(&peano::add_zero_at(&y)?)?,        // S(y+0) = S(y)
+    ])?;
+    // y*y <= (y+1)*(y+1), carried to S(y)*S(y)
+    let at_one = square_monotone_at(&y, &one)?;
+    let sy = Expr::Succ(Box::new(y.clone()));
+    let syy = sy.clone() * sy.clone();
+    let at_succ = order::le_congr_right(&at_one, &mul_congr(&succ_eq, &succ_eq)?)?;
+    // 1 + (y + y) = 1*y + (y*1 + 1*1), which is the gap
+    let gap = (one.clone() * y.clone()) + (y1.clone() + one1.clone());
+    let one_mul = peano::chain(&[peano::mul_comm_at(&one, &y)?, divmod::mul_one(&y)?])?;
+    let w = y.clone() + y.clone();
+    let eq = peano::chain(&[
+        peano::add_comm_at(&one, &w)?,                                    // 1+(y+y) = (y+y)+1
+        peano::add_assoc_at(&y, &y, &one)?,                               // = y+(y+1)
+        add_congr(
+            &refl(&y)?,
+            &add_congr(&sym(&divmod::mul_one(&y)?)?, &sym(&divmod::mul_one(&one)?)?)?,
+        )?,                                                                // = y+(y*1+1*1)
+        sym(&add_congr(&one_mul, &refl(&(y1.clone() + one1.clone()))?)?)?,  // = 1*y+(y*1+1*1)
+    ])?;
+    let one_le_gap = le_intro(&one, &gap, &w, &eq)?;
+    // y*y + 1 <= y*y + gap = S(y)*S(y)
+    let with_one = divmod::add_le_left(&one_le_gap, &yy)?;
+    let at_upper = order::le_congr_right(&with_one, &le_elim(&at_succ)?)?;
+    // S(y)*S(y) <= x*x
+    let upper = square_monotone(t)?;
+    let _ = syy;
+    order::le_trans(&at_upper, &upper)
+}
+
 /// `y <= x  |-  y*y <= x*x`: the square does not shrink the order.
 ///
 /// `x = y + d`, so `x*x = (y+d)*(y+d) = y*y + (d*y + (y*d + d*d))` and the gap is
