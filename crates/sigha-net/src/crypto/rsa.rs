@@ -152,7 +152,7 @@ impl PublicKey {
             }
         }
         let em = full.get(k - em_len..).unwrap_or_default();
-        let h_len = d.len();
+        let h_len = d.hash_len();
         if em_len < h_len + salt_len + 2 {
             return Err(bad(
                 "pss",
@@ -210,7 +210,7 @@ impl PublicKey {
 /// MGF1 (RFC 8017 appendix B.2.1): the hash of the seed and a counter, repeated
 /// and cut to length.
 fn mgf1(d: Digest, seed: &[u8], len: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(len + d.len());
+    let mut out = Vec::with_capacity(len + d.hash_len());
     let mut counter: u32 = 0;
     while out.len() < len {
         let mut input = Vec::with_capacity(seed.len() + 4);

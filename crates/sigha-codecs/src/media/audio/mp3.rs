@@ -333,13 +333,17 @@ impl Dec {
 }
 
 // 2^(k/4) for k = 0..3, the fractional powers the requantisation step scales
-// by. The third entry is not std::f32::consts::SQRT_2: it parses to
-// 1.414213657 where the nearest f32 to sqrt2 is 1.414213538, one ulp apart, and
-// that ulp is part of this decoder's measured output. Replacing the literal
-// with the named constant changes decoded samples by up to one least
-// significant bit, so the lint is allowed here rather than satisfied.
-#[allow(clippy::approx_constant)]
-const POW2_FRAC: [f32; 4] = [1.0, 1.189_207_1, 1.414_213_6, 1.681_792_9];
+// by. The third entry is not std::f32::consts::SQRT_2: it is 1.414213657 where
+// the nearest f32 to sqrt2 is 1.414213538, one ulp apart, and that ulp is part
+// of this decoder's measured output. The three are written as the bits they
+// are, so the value is exact and the comment above it does not have to be
+// believed: 0x3FB5_04F4 is not 0x3FB5_04F3.
+const POW2_FRAC: [f32; 4] = [
+    1.0,
+    f32::from_bits(0x3F98_37F0),
+    f32::from_bits(0x3FB5_04F4),
+    f32::from_bits(0x3FD7_44FD),
+];
 #[inline(always)]
 fn pow2_q4(k: i32) -> f32 {
     let n = k >> 2;

@@ -49,10 +49,11 @@ impl Digest {
     }
 
     /// The hash length in bytes, hLen in RFC 8017.
-    // A digest's length is a constant of the algorithm it names and is never
-    // zero, so there is no empty digest for an is_empty() to report.
-    #[allow(clippy::len_without_is_empty)]
-    pub fn len(self) -> usize {
+    ///
+    /// Named `hash_len` rather than `len`: a digest is an algorithm, not a
+    /// collection, its length is a constant of that algorithm and it is never
+    /// zero, so there is no empty digest and no `is_empty` to sit beside a `len`.
+    pub fn hash_len(self) -> usize {
         match self {
             Digest::Sha256 => 32,
             Digest::Sha384 => 48,
