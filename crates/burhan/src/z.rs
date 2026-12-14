@@ -69,9 +69,8 @@ pub fn tmp_move2(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm
 /// The pair swaps first, the skeleton move does the bulk, and three steps at the
 /// end bring the tail back: `comm`, `assoc`, `comm`.
 pub fn tmp_move3(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
-    let (mw, _) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
+    let mw = m.clone() + w.clone();
     let tail = m.clone() + (z.clone() + w.clone());
-    let (xy, yx) = (x.clone() + y.clone(), y.clone() + x.clone());
     peano::chain(&[
         // (x+y) -> (y+x)
         add_congr(&peano::add_comm_at(x, y)?, &refl(&tail)?)?,
@@ -114,16 +113,9 @@ pub fn tmp_swap_mid(a: &Expr, b: &Expr, c: &Expr, x: &Expr) -> Result<Thm, Error
 /// the middle and `tmp_swap_mid` puts the last term where the claim wants it.
 pub fn tmp_move4(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
     let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
-    let mw = m.clone() + w.clone();
-    let yw = y.clone() + w.clone();
     let zx = pair(z, x);
     let wm = pair(w, m);
     let tail = m.clone() + (y.clone() + w.clone());
-    let (y_mw, w_m_y, zx_y) = (
-        y.clone() + mw.clone(),
-        w.clone() + m.clone(),
-        zx.clone() + y.clone(),
-    );
     peano::chain(&[
         add_congr(
             &peano::add_comm_at(x, y)?,
@@ -150,8 +142,6 @@ pub fn tmp_move4(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm
 /// behind it pair up as the claim wants them.
 pub fn tmp_move5(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
     // x=de, y=dh, m=be, z=cg, w=af; the claim is ((z+y)+(w+m))+x.
-    let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
-    let (yz, wm) = (pair(y, z), pair(w, m));
     let rest = m.clone() + (z.clone() + w.clone());
     peano::chain(&[
         add_congr(&peano::add_comm_at(x, y)?, &refl(&rest)?)?, // (y+x)+(m+(z+w))
@@ -171,10 +161,7 @@ pub fn tmp_move5(x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr) -> Result<Thm
 /// `((x+y)+(z+w))+v = (x+v)+(y+(z+w))`: the first move, from the hypothesis to
 /// `line_1`, where the carrier `v` joins the left factor.
 pub fn tmp_move_a(x: &Expr, y: &Expr, z: &Expr, w: &Expr, v: &Expr) -> Result<Thm, Error> {
-    let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
-    let zw = pair(z, w);
-    let xv = pair(x, v);
-    let yzw = y.clone() + zw.clone();
+    let xv = x.clone() + v.clone();
     peano::chain(&[
         add_congr(&tmp_swap_mid(x, y, z, w)?, &refl(v)?)?, // ((x+z)+(y+w))+v
         add_congr(
@@ -188,7 +175,7 @@ pub fn tmp_move_a(x: &Expr, y: &Expr, z: &Expr, w: &Expr, v: &Expr) -> Result<Th
     ])
 }
 
-/// The four terms of an integer equality./// The four terms of an integer equality.
+/// The four terms of an integer equality.
 fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
     match t.concl() {
         Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
@@ -735,6 +722,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("z_add_congr", z_add_congr(&first, &other)?),
         ("z_trans", z_trans(&first, &second)?),
         ("z_distinct", z_distinct()?),
+        ("z_mul_congr", z_mul_congr(&first, &other)?),
         (
             "z_mul_add",
             z_mul_add(
@@ -767,7 +755,7 @@ cell! {
     row: "z",
     column: "commutative",
     state: "proved",
-    evidence: [theorem("z_add_comm", "z.rs", 65, "f760f7506c2a2b63"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_order")],
+    evidence: [theorem("z_add_comm", "z.rs", 208, "f760f7506c2a2b63"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_order")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -777,7 +765,7 @@ cell! {
     row: "z",
     column: "associative",
     state: "proved",
-    evidence: [theorem("z_add_assoc", "z.rs", 82, "c2b4192286bcf8fb"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_bracketing")],
+    evidence: [theorem("z_add_assoc", "z.rs", 225, "c2b4192286bcf8fb"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_bracketing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -807,7 +795,7 @@ cell! {
     row: "z",
     column: "identity",
     state: "proved",
-    evidence: [theorem("z_refl", "z.rs", 44, "9f1b859492be1eb0")],
+    evidence: [theorem("z_refl", "z.rs", 187, "9f1b859492be1eb0")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -817,7 +805,7 @@ cell! {
     row: "z",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("z_cancel_right", "z.rs", 116, "d1b9fc0322db5da3"), test("crates/burhan/tests/proofs.rs::an_integer_cancels_out_of_a_sum")],
+    evidence: [theorem("z_cancel_right", "z.rs", 259, "d1b9fc0322db5da3"), test("crates/burhan/tests/proofs.rs::an_integer_cancels_out_of_a_sum")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -847,7 +835,7 @@ cell! {
     row: "z",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("z_distinct", "z.rs", 161, "d9dde8494ffee8ab"), test("crates/burhan/tests/proofs.rs::two_different_integers_are_different")],
+    evidence: [theorem("z_distinct", "z.rs", 304, "d9dde8494ffee8ab"), test("crates/burhan/tests/proofs.rs::two_different_integers_are_different")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -857,7 +845,7 @@ cell! {
     row: "z",
     column: "injective",
     state: "proved",
-    evidence: [theorem("z_injective", "z.rs", 144, "0c53d29e9c1721ba"), test("crates/burhan/tests/proofs.rs::writing_a_natural_as_an_integer_loses_nothing")],
+    evidence: [theorem("z_injective", "z.rs", 287, "0c53d29e9c1721ba"), test("crates/burhan/tests/proofs.rs::writing_a_natural_as_an_integer_loses_nothing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -867,7 +855,7 @@ cell! {
     row: "z",
     column: "transport",
     state: "proved",
-    evidence: [theorem("z_trans", "z.rs", 401, "4da6c9a8247241cf"), theorem("z_sym", "z.rs", 50, "35620a13bc9e1dd2"), test("crates/burhan/tests/integers.rs::two_integer_equalities_compose"), test("crates/burhan/tests/integers.rs::symmetry_is_reversible")],
+    evidence: [theorem("z_trans", "z.rs", 620, "4da6c9a8247241cf"), theorem("z_sym", "z.rs", 193, "35620a13bc9e1dd2"), test("crates/burhan/tests/integers.rs::two_integer_equalities_compose"), test("crates/burhan/tests/integers.rs::symmetry_is_reversible")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -919,3 +907,18 @@ mod tests {
 
 }
 
+fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        sym(&peano::distrib_at(k, x, y)?)?,       // k*(x+y) = k*x + k*y
+        crate::kernel::mul_congr(&refl(k)?, eq)?, //         = k*(z+w)
+        peano::distrib_at(k, z, w)?,              //         = k*z + k*w
+    ])
+}
+
+fn scaled_right(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        sym(&peano::mul_distrib_right(k, x, y)?)?, // (x+y)*k = x*k + y*k
+        crate::kernel::mul_congr(eq, &refl(k)?)?,  //          = (z+w)*k
+        peano::mul_distrib_right(k, z, w)?,        //          = z*k + w*k
+    ])
+}

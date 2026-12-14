@@ -387,7 +387,7 @@ le_of_not_succ_le	total.rs	9241d1f0d7dfe6d5
 zero_or_succ_all	total.rs	bfbc76dd52dd99a5
 derived	trig.rs	ce192935a0d0f341
 three_four_five_is_a_pythagorean_triple	trig.rs	14bba633a3524bc4
-derived	z.rs	b08203480f2cffea
+derived	z.rs	7730dfb704482abd
 z_add_congr	z.rs	42ee58eaa10d8e34
 z_mul	z.rs	f2b73dce983260a6
 z_mul_neg	z.rs	80ffa50637b69a35
@@ -433,3 +433,11 @@ unpack	divmod.rs	5db14f2655a56407
 divmod_intro	divmod.rs	030a3e3d89e866af
 divmod_eq	divmod.rs	ab9eff9e861c244d
 divmod_lt	divmod.rs	9902f7864d4bf852
+tmp_swap3	z.rs	554cc35c20a64878
+tmp_move2	z.rs	d8a199e7de24b490
+tmp_move3	z.rs	1543bfcc5d3c5df0
+tmp_swap_mid	z.rs	724bd2e3b14758ab
+tmp_move4	z.rs	b711c72d8061eb0d
+tmp_move5	z.rs	95a12bb2f72641f3
+tmp_move_a	z.rs	688ba7cb1f789f43
+z_mul_congr	z.rs	eecaaccb73e7efe8
