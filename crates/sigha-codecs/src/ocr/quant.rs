@@ -548,7 +548,7 @@ impl QTensor {
         match self {
             QTensor::F32 { data, .. } => {
                 let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
-                    pack_b_f32(data, k, pc, kc, jc, nc, n, buf);
+                    pack_b_f32(data, k, PackGeom { bpr: 0, pc, kc, jc, nc, nrows: n }, buf);
                 };
                 #[cfg(sigha_simd)]
                 if has_avx2 {
@@ -564,7 +564,7 @@ impl QTensor {
             QTensor::Q4 { blocks, .. } => {
                 let bpr = k / Q4_BLOCK;
                 let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
-                    pack_b_q4(blocks, bpr, pc, kc, jc, nc, n, buf);
+                    pack_b_q4(blocks, PackGeom { bpr, pc, kc, jc, nc, nrows: n }, buf);
                 };
                 #[cfg(sigha_simd)]
                 if has_avx2 {
@@ -580,7 +580,7 @@ impl QTensor {
             QTensor::Q4K { blocks, .. } => {
                 let bpr = k / Q4K_BLOCK;
                 let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
-                    pack_b_q4k(blocks, bpr, pc, kc, jc, nc, n, buf);
+                    pack_b_q4k(blocks, PackGeom { bpr, pc, kc, jc, nc, nrows: n }, buf);
                 };
                 #[cfg(sigha_simd)]
                 if has_avx2 {
@@ -858,8 +858,20 @@ fn pack_tile_transpose(tile: &BTile, rows_here: usize, kc: usize, o: &mut usize,
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn pack_b_q4(blocks: &[Q4Block], bpr: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
+/// The tiling coordinates one pack call works in: how long a block row is, where
+/// the blocks start, and which tile of the output it fills. They travel together
+/// and mean nothing apart, which is why they are one argument to every packer.
+struct PackGeom {
+    bpr: usize,
+    pc: usize,
+    kc: usize,
+    jc: usize,
+    nc: usize,
+    nrows: usize,
+}
+
+fn pack_b_q4(blocks: &[Q4Block], g: PackGeom, buf: &mut [f32]) {
+    let PackGeom { bpr, pc, kc, jc, nc, nrows } = g;
     debug_assert_eq!(pc % Q4_BLOCK + kc % Q4_BLOCK, 0, "Q4 pack bounds must be block aligned");
     let mut tile: BTile = [0.0; 16 * KC];
     let mut o = 0;
@@ -877,8 +889,8 @@ fn pack_b_q4(blocks: &[Q4Block], bpr: usize, pc: usize, kc: usize, jc: usize, nc
     debug_assert!(o <= buf.len());
 }
 
-#[allow(clippy::too_many_arguments)]
-fn pack_b_q4k(blocks: &[Q4KBlock], bpr: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
+fn pack_b_q4k(blocks: &[Q4KBlock], g: PackGeom, buf: &mut [f32]) {
+    let PackGeom { bpr, pc, kc, jc, nc, nrows } = g;
     let mut tile: BTile = [0.0; 16 * KC];
     let mut o = 0;
     let mut jr = 0;
@@ -893,18 +905,6 @@ fn pack_b_q4k(blocks: &[Q4KBlock], bpr: usize, pc: usize, kc: usize, jc: usize, 
         jr += crate::ocr::gemm::NR;
     }
     debug_assert!(o <= buf.len());
-}
-
-/// The tiling coordinates one pack_b_q8 call works in: how long a block row is,
-/// where the blocks start, and which tile of the output it fills. They travel
-/// together and mean nothing apart, which is why they are one argument.
-struct PackGeom {
-    bpr: usize,
-    pc: usize,
-    kc: usize,
-    jc: usize,
-    nc: usize,
-    nrows: usize,
 }
 
 fn pack_b_q8(blocks: &[Q8Block], g: PackGeom, buf: &mut [f32]) {
@@ -925,8 +925,8 @@ fn pack_b_q8(blocks: &[Q8Block], g: PackGeom, buf: &mut [f32]) {
     debug_assert!(o <= buf.len());
 }
 
-#[allow(clippy::too_many_arguments)]
-fn pack_b_f32(data: &[f32], k: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
+fn pack_b_f32(data: &[f32], k: usize, g: PackGeom, buf: &mut [f32]) {
+    let PackGeom { pc, kc, jc, nc, nrows, .. } = g;
     let mut tile: BTile = [0.0; 16 * KC];
     let mut o = 0;
     let mut jr = 0;
