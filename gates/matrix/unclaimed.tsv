@@ -83,7 +83,6 @@ brahma_left_norm	pending	eisenstein.rs
 brahma_right_norm	pending	eisenstein.rs
 brahma_scaled	pending	eisenstein.rs
 brahma_square	pending	eisenstein.rs
-by_expansion	instance	measure.rs
 c3_g2_is_not_e	applied	c3.rs
 c3_g_is_not_e	applied	c3.rs
 c3_g_is_not_g2	applied	c3.rs

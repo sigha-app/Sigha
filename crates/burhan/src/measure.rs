@@ -47,13 +47,14 @@ fn unfold_two(e: &Expr) -> Result<(Expr, Thm), Error> {
 
 /// `lhs = rhs` by unfolding the doubled products, opening every bracket and
 /// comparing the monomials.
-fn by_expansion(lhs: &Expr, rhs: &Expr) -> Result<Thm, Error> {
+fn by_expansion(lhs: &Expr, rhs: &Expr) -> Result<(Expr, Thm), Error> {
     let (l1, pl) = unfold_two(lhs)?;
     let (r1, pr) = unfold_two(rhs)?;
     let (l2, pe) = expand_all(&l1)?;
     let (r2, pf) = expand_all(&r1)?;
     let core = same_terms_flat(&l2, &r2)?;
-    peano::chain(&[pl, pe, core, sym(&pf)?, sym(&pr)?])
+    let t = peano::chain(&[pl, pe, core, sym(&pf)?, sym(&pr)?])?;
+    Ok((rhs.clone(), t))
 }
 
 fn positive(p: &Expr, q: &Expr, r: &Expr, s: &Expr) -> Expr {
@@ -85,7 +86,7 @@ pub fn transform() -> Result<usize, Error> {
         + ((bb.clone() + bb.clone()) + bb.clone())
         + (ab.clone() + ab.clone())
         + (bb.clone() + bb.clone());
-    Ok(by_expansion(&lhs, &rhs)?.steps())
+    Ok(by_expansion(&lhs, &rhs)?.1.steps())
 }
 
 /// `N(-z) = N(z)`, `N(wz) = N(z)`, `N(w^2 z) = N(z)` at four naturals, i.e. two
@@ -101,11 +102,11 @@ pub fn norm_symmetries() -> Result<(usize, usize, usize), Error> {
     let neg = by_expansion(
         &(positive(&p, &q, &r, &s) + negative(&q, &p, &s, &r)),
         &(positive(&q, &p, &s, &r) + negative(&p, &q, &r, &s)),
-    )?;
+    )?.1;
     let om = by_expansion(
         &(positive(&p, &q, &r, &s) + negative(&s, &r, &ps, &qr)),
         &(positive(&s, &r, &ps, &qr) + negative(&p, &q, &r, &s)),
-    )?;
+    )?.1;
     let (a1, a2, b1, b2) = (
         qr.clone(),
         ps.clone(),
@@ -115,7 +116,7 @@ pub fn norm_symmetries() -> Result<(usize, usize, usize), Error> {
     let om2 = by_expansion(
         &(positive(&p, &q, &r, &s) + negative(&a1, &a2, &b1, &b2)),
         &(positive(&a1, &a2, &b1, &b2) + negative(&p, &q, &r, &s)),
-    )?;
+    )?.1;
     Ok((neg.steps(), om.steps(), om2.steps()))
 }
 
