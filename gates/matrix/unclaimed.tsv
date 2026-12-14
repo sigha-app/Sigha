@@ -45,9 +45,7 @@
 # pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
 # pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
 # operations the grid already names and an affine map is none of them
-abs_exists	pending	subtract.rs
-abs_exists	pending	subtract.rs
-abs_exists	pending	subtract.rs
+# pending: the order the tropical algebra is built on, three lemmas it uses and no cell names: transitivity of <= (le_trans), monotonicity of + on the left (add_le_left), and antisymmetry (le_antisym). The matrix rows are the two operations the algebra carries, min and +, and neither row is an order law; these three are the work list for a tropical order row, not a second statement of a cell that exists.
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -56,6 +54,7 @@ add_assoc_at	instance	peano.rs
 add_cancel_at	instance	peano.rs
 add_comm_at	instance	peano.rs
 add_distributes_over_min	pending	tropical.rs
+add_le_left	pending	tropical.rs
 add_succ	applied	peano.rs
 add_succ_at	instance	peano.rs
 add_swap_last	structural	perm.rs
@@ -156,6 +155,7 @@ k_is_four_v_minus_two_u	pending	eisenstein.rs
 k_times_three	pending	eisenstein.rs
 le_add	pending	order.rs
 le_add_right	applied	divmod.rs
+le_antisym	pending	tropical.rs
 le_antisym_at	instance	order.rs
 le_antisym_of	instance	order.rs
 le_elim	rule	kernel.rs
@@ -165,6 +165,7 @@ le_of_eq	applied	order.rs
 le_of_eq_left	structural	tropical.rs
 le_of_eq_right	structural	tropical.rs
 le_of_not_succ_le	pending	total.rs
+le_trans	pending	tropical.rs
 lit_le	applied	order.rs
 lit_ne	rule	kernel.rs
 luma_fits_budget	applied	divmod.rs
