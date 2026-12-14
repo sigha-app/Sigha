@@ -48,6 +48,7 @@
 # pending: the order the tropical algebra is built on, three lemmas it uses and no cell names: transitivity of <= (le_trans), monotonicity of + on the left (add_le_left), and antisymmetry (le_antisym). The matrix rows are the two operations the algebra carries, min and +, and neither row is an order law; these three are the work list for a tropical order row, not a second statement of a cell that exists.
 # pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
 # pending: the mirror of a hypothesis-carrying branch of norm multiplicativity on N^4, one lemma each, and the assembly that closes them (norm_mul_at_unconditional: Exists k, no hypothesis, 23589 steps). The path is one theorem now, but it states an existence, not a bound, so no row of the matrix holds it and the cell it needs is an existence column, not a row that exists.
+# pending: norm_mul_z and six_is_k_products are one identity on the integer carrier `ZEq`, stated as a pair of numerals rather than an equation between naturals, and the matrix has no column for that carrier: its columns are properties of one operation on `N` and a `ZEq` row would need the z cell that `matrix` reports as not-a-shape. The unconditional theorem above is the same claim decided by a case split, so this one needs the cell the split avoided.
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -326,3 +327,5 @@ brahma_k_sum_right_mirror	pending	eisenstein.rs
 brahma_k_sum_mirror	pending	eisenstein.rs
 norm_mul_at_mirror	pending	eisenstein.rs
 norm_mul_at_unconditional	pending	eisenstein.rs
+norm_mul_z	pending	eisenstein.rs
+six_is_k_products	pending	eisenstein.rs

@@ -144,7 +144,7 @@ derived	affine.rs	97bc945791016f64
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	4886f445cc695597
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	63c85b83f265bb5a
+derived	eisenstein.rs	994d5c78f56e896e
 derived	eisenstein_nt.rs	1f3158690ce77759
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
@@ -402,6 +402,7 @@ mul_succ_left	dual.rs	4df06d2821c96746
 mul_swap	prove.rs	e9ff879e92c0e377
 mul_zero	prove.rs	754ea19964f8bf1f
 mul_zero_at	peano.rs	fde12a812b4fe2e7
+norm_mul_z	eisenstein.rs	81d14c15d5039973
 one_mul_at	peano.rs	d94059f459a2ebf4
 names	defs.rs	c5c63fbfa4e7afe0
 names	metric.rs	00b9f5a967431a6a
@@ -584,6 +585,7 @@ sign_environment	c3.rs	6fc51d5fc7d95587
 signature	data.rs	110eb6a01f09e19a
 signatures	data.rs	2fa383c787510eaf
 simplify	prove.rs	55bf5c5ef17b2998
+six_is_k_products	eisenstein.rs	32b93580fae1134f
 six_times_three	eisenstein.rs	4fa219b54d6fd0e1
 solved	prove.rs	1cbef277fe418cc5
 sort	pi.rs	a6f2f268b5228032
