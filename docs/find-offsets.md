@@ -116,6 +116,59 @@ Nothing was changed that was not measured: the 53 that hold are recorded, not ed
 | `crates/xtask/src/ra_diagnostics.rs` | 44 | 2 | holds | the offset `find` returned is a char boundary of that string, so the slice cannot split a char |
 | `crates/xtask/src/ra_diagnostics.rs` | 49 | 2 | holds | the offset is `find` + the length of an ASCII pattern, which lands on a boundary again |
 
+## The other way in: a number that never came from `find`
+
+An offset is not the only way to index a char vector with a byte quantity. `s.len()` is bytes,
+and a byte count used on a `Vec<char>` is the same mistake as shape 1 - it just does not start at
+`find`. So the question is narrower than "every `len` in the tree": **where is a `Vec<char>`
+built at all, and what indexes it?**
+
+```
+rg -n 'Vec<char>|chars\(\)\.collect' --glob '*.rs'    -> 38 declarations in 16 files
+```
+
+29 of those 38 index the vector. Every one of the 29 indices is a **char** index: it comes from
+`char_indices()`, from a scan over the char vector itself, or from a terminal column. None of
+them is a byte length or a byte offset. So `find` was not the only possible source of the bug,
+but it was the only one that had it.
+
+| file | the char vector | the index expression, escaped for the table |
+| --- | --- | --- |
+| `crates/sigha-formats/src/pdf_text.rs` | `chars` | `tail = chars.get(cut..).unwrap_or(&[]).iter().collect();` |
+| `crates/sigha-formats/src/pdf_text.rs` | `chars` | `let c = chars.get(i).copied().unwrap_or(' ');` |
+| `crates/lawha/src/term_view.rs` | `shaped` | `let mut ch = shaped.get(col).copied().unwrap_or(cell.ch);` |
+| `crates/lawha/src/term_view.rs` | `shaped` | `let ch = shaped.get(c).copied().unwrap_or(cell.ch);` |
+| `crates/sigha-codecs/src/ocr/tok.rs` | `ch` | `out.push(ch[i..end].iter().collect());` |
+| `crates/sigha-codecs/src/ocr/ocr.rs` | `cs` | `let tail = &cs[l - win_chars..];` |
+| `crates/sigha-text/src/cluster.rs` | `chars` | `let (Some(&prev), Some(&here)) = (chars.get(char_off - 1), chars.get(char_off)) else {` |
+| `crates/sigha-text/src/bidi.rs` | `chars` | `let Some(seg) = chars.get(range.clone()) else { continue };` |
+| `crates/sigha-text/src/bidi.rs` | `chars` | `let Some(seg) = chars.get(range.clone()) else { continue };` |
+| `crates/burhan/src/chain.rs` | `b` | `let c = b[i];` |
+| `crates/burhan/examples/library.rs` | `b` | `if b[i] == '/' && i + 1 < n && b[i + 1] == '/' {` |
+| `crates/burhan/examples/library.rs` | `bytes` | `if bytes[i] == '\n' { line += 1; i += 1; continue; }` |
+| `crates/burhan/examples/library.rs` | `chars` | `if is_ident(chars[i]) && (i == 0 \|\| !is_ident(chars[i - 1])) {` |
+| `crates/burhan/examples/library.rs` | `chars` | `if chars[s..s + pat.len()] == pat[..] { pos = Some(s); break; }` |
+| `crates/burhan/examples/library.rs` | `pat` | `if chars[s..s + pat.len()] == pat[..] { pos = Some(s); break; }` |
+| `crates/xtask/src/prove.rs` | `b` | `if b[i].is_ascii_digit() {` |
+| `crates/xtask/src/json.rs` | `b` | `fn ws(b: &[char], i: &mut usize) { while *i < b.len() && matches!(b[*i], ' ' \| '\t' \| ` |
+| `crates/xtask/src/laws.rs` | `b` | `let c = b[i];` |
+| `crates/xtask/src/laws.rs` | `b` | `let c = b[i];` |
+| `crates/xtask/src/laws.rs` | `chars` | `while start > 0 && (chars[start - 1].is_alphanumeric() \|\| chars[start - 1] == '_') {` |
+| `crates/xtask/src/laws.rs` | `bytes` | `let c = bytes[i];` |
+| `crates/xtask/src/laws.rs` | `bytes` | `let boundary = bytes.get(i).map(\|c\| !(c.is_ascii_alphanumeric() \|\| *c == '_')).unwra` |
+| `crates/xtask/src/laws.rs` | `code` | `if code[i..i + nd.len()] != nd[..] {` |
+| `crates/xtask/src/laws.rs` | `orig` | `while j < orig.len() && (orig[j] == ' ' \|\| orig[j] == '\n') {` |
+| `crates/xtask/src/laws.rs` | `nd` | `if code[i..i + nd.len()] != nd[..] {` |
+| `crates/xtask/src/laws.rs` | `code` | `if code[i..i + needle.len()] == needle[..] {` |
+| `crates/xtask/src/laws.rs` | `orig` | `while j < orig.len() && orig[j] != '"' {` |
+| `crates/xtask/src/laws.rs` | `needle` | `if code[i..i + needle.len()] == needle[..] {` |
+| `crates/sigha-net/src/punycode.rs` | `digits` | `let Some(&c) = digits.get(at) else {` |
+
+Two of the 29 read a vector they did not build themselves, and those are the ones to check
+first: `pdf_text.rs:1900` slices at `cut`, which is `chars.iter().rposition(..) + 1` on that
+same vector, and `cluster.rs:88` slices at `char_off - 1` and `char_off`, a char offset by name
+and by construction.
+
 ## The rule
 
 An offset from `find` is a **byte** offset. If it indexes a `Vec<char>`, the code is wrong and
