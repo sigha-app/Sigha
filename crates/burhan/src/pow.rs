@@ -239,7 +239,7 @@ pub fn pow_add_all() -> Result<Thm, Error> {
 
     // `p` already binds `__py`, so the induction leaves it in place
     let t = induction("__pq", &p, &base, &step)?;
-    close!(t, "__px", "__pp", "__pa")
+    close!(t, "__pa", "__pp", "__px")
 }
 
 /// `Pow(a, p, x)` and `Pow(a, q, y)`  |-  `Pow(a, p + q, x*y)`.

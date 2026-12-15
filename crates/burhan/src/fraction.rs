@@ -308,11 +308,8 @@ fn representative(n: &str, p: &str) -> Fraction {
     Fraction::from_predecessor(Expr::var(n), Expr::var(p))
 }
 
-fn close(mut t: Thm, names: &[&str]) -> Result<Thm, Error> {
-    for name in names.iter().rev() {
-        t = all_intro(name, &t)?;
-    }
-    Ok(t)
+fn close(t: Thm, names: &[&str]) -> Result<Thm, Error> {
+    crate::tactics::close_at(&t, names)
 }
 
 /// Equality of values is symmetric, regardless of the representatives.
@@ -518,9 +515,7 @@ mod script_probe {
         let (a, b) = (representative("n1", "p1"), representative("n2", "p2"));
         let eq = a.equivalent(&b);
         let t = crate::under!(eq.clone(), |h| { Ok::<Thm, Error>(sym(&h)?) }).expect("under");
-        // `close!` applies the names in the order given, innermost first; the module's own
-        // `close` helper reverses its list, so the same four names are written the other way.
-        let script = crate::close!(t, "p2", "n2", "p1", "n1").expect("close");
+        let script = crate::close!(t, "n1", "p1", "n2", "p2").expect("close");
         crate::tactics::report_probe("fraction_symmetric", &hand, &script);
         Ok(())
     }

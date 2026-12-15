@@ -119,7 +119,8 @@ check_term	data.rs	bf27ac5a17dacac2
 check_text	chain.rs	02464cc9db632d7b
 choose	pua_policy.rs	c2df9f5c2a19eed3
 claim_term	chain.rs	93616a620228c682
-close	fraction.rs	6a103b0ea8093eaf
+close	fraction.rs	b08525444f525254
+close_at	tactics.rs	77f2608e865b1bd2
 close3	perm.rs	ce8f8716170f41ce
 close4	perm.rs	e992e7550ad3f767
 close8	perm.rs	8657d9db19cfd65d
@@ -136,7 +137,7 @@ conjoin	grassmann.rs	d5f3813e44c87444
 constant	dual.rs	3322ad78b35d64d7
 contracts	contracts.rs	459299b2f9357e9b
 convert	kernel.rs	b308578dfc1bcd38
-coordinate_division	eisenstein.rs	bc5392e3f314a11a
+coordinate_division	eisenstein.rs	a0c655b14896a0c2
 coordinates_of_divides	eisenstein_nt.rs	78b1ee6388747460
 cosines_at_120	trig.rs	277ce831914169c0
 cosines_at_60	trig.rs	b228dbccc8d2bb0d
@@ -551,7 +552,7 @@ plus	pi.rs	ac44a41aeca180b3
 point_variables	affine.rs	500069a4cfc31cea
 polynomial	t2.rs	e110018a88628cb3
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
-pow_add_all	pow.rs	2e48343b2c25e26b
+pow_add_all	pow.rs	f53ef6b6c19c1143
 pow_add_at	pow.rs	6707cfc77581cfde
 pow_at	pow.rs	3496235d93700008
 pow_succ	kernel.rs	5b7cdb508734330d

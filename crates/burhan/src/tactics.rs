@@ -65,12 +65,29 @@ macro_rules! at {
 #[macro_export]
 macro_rules! close {
     ($t:expr, $($name:expr),+ $(,)?) => {{
-        let mut __thm = $t;
-        $(
-            __thm = $crate::recorder::all_intro($name, &__thm)?;
-        )+
-        ::core::result::Result::<_, $crate::kernel::Error>::Ok(__thm)
+        let __close_thm = $t;
+        let __close_names: &[&str] = &[$($name),+];
+        $crate::tactics::close_at(&__close_thm, __close_names)
     }};
+}
+
+/// Close a theorem over a list of variable names, outermost first.
+///
+/// One order for every list of binders in this crate: the order the statement reads,
+/// the order [`wrap_at`] takes, the order the published name constants are written,
+/// and the order a hand-written proof names its quantifiers. `fraction::close` used
+/// to reverse its own list while `close!` applied its own in the order given, so the
+/// same four names were written two ways and the second way was a trap. Both call
+/// this now.
+pub fn close_at(t: &Thm, names: &[&str]) -> Result<Thm, Error> {
+    if names.is_empty() {
+        return Err(Error::Shape("close_at: no binder names"));
+    }
+    let mut out = t.clone();
+    for name in names.iter().rev() {
+        out = crate::recorder::all_intro(name, &out)?;
+    }
+    Ok(out)
 }
 
 /// Assume a proposition, prove under it, and discharge it: `assume` then
@@ -91,6 +108,29 @@ macro_rules! under {
         let $h = $crate::recorder::assume(__under_hyp.clone())?;
         let __under_body = $body;
         $crate::recorder::imp_intro(&__under_hyp, &__under_body?)
+    }};
+}
+
+/// Assume a proposition and hand the proof to whatever consumes it: the body is the
+/// finisher, and it decides what the hypothesis is for.
+///
+/// [`under`] is the same shape with `imp_intro` welded on the end, which is right when
+/// the goal is an implication and wrong everywhere else: `induction`'s step is proved
+/// under the induction hypothesis and is not an implication, and a rule that takes a
+/// hypothesis as an argument is not one either. `given!` assumes and stops there, so
+/// the finisher can be `induction`, a chain, or any rule that wants the hypothesis.
+///
+/// ```ignore
+/// let step = given!(p.clone(), |ih| {
+///     chain(&[succ_add_ax(&m, &Expr::lit(0))?, succ_congr(&ih)?])
+/// })?;
+/// ```
+#[macro_export]
+macro_rules! given {
+    ($hyp:expr, |$h:ident| $body:block) => {{
+        let __given_hyp: $crate::kernel::Prop = $hyp;
+        let $h = $crate::recorder::assume(__given_hyp)?;
+        $body
     }};
 }
 
@@ -222,6 +262,24 @@ macro_rules! wrap {
         let __wrap_body = $body;
         let __wrap_template = $template;
         $crate::tactics::wrap(&__wrap_body, &__wrap_template)
+    }};
+}
+
+/// Close one existential at a witness: `exists_elim`'s dual, and the one shape
+/// [`wrap_at`] cannot do, because a witness is a term and `wrap_at` closes at the
+/// binder's own name.
+///
+/// ```ignore
+/// let at = exists_at!(body, "k", k.clone(), refl(&two_k)?)?;
+/// ```
+#[macro_export]
+macro_rules! exists_at {
+    ($body:expr, $name:expr, $witness:expr, $proof:expr) => {{
+        let __exists_body: $crate::kernel::Prop = $body;
+        let __exists_name: &str = $name;
+        let __exists_witness: $crate::kernel::Expr = $witness;
+        let __exists_proof = $proof;
+        $crate::recorder::exists_intro(&__exists_body, __exists_name, &__exists_witness, &__exists_proof)
     }};
 }
 
