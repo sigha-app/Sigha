@@ -16,10 +16,6 @@ use crate::eisenstein::{
     norm_mul_at_mirror, norm_mul_at_unconditional, norm_mul_imag, norm_mul_real, norm_nat_swap,
     norm_nat_total, same_terms_flat,
 };
-use crate::kernel::{
-    add_congr, assume, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym,
-    trans, Error, Expr, Prop, Thm,
-};
 use crate::kernel::{Error, Expr, Prop, Thm};
 use crate::recorder::{add_congr, assume, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym, trans};
 use crate::peano;
