@@ -59,6 +59,7 @@ pub mod environment;
 pub mod fraction;
 pub mod grassmann;
 pub mod t2;
+pub mod tensor;
 pub mod measure;
 
 pub use kernel::{Error, Expr, Prop, Thm};
