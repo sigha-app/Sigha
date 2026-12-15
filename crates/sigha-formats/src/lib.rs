@@ -138,7 +138,14 @@ fn refine_zip(bytes: &[u8]) -> Kind {
 pub fn identify(bytes: &[u8]) -> Option<Kind> {
     match sniff::identify(bytes)? {
         Kind::Zip => Some(refine_zip(bytes)),
-        k => Some(k),
+        // Every other kind is returned as the sniffer found it: `refine_zip` is
+        // the only refinement here, and it looks inside the bytes only for a
+        // zip. The arm answers for shapes it does not name, so the decision is
+        // declared - the answer was always right, it was just implied.
+        k => {
+            sigha_base::law!(catchall);
+            Some(k)
+        }
     }
 }
 
