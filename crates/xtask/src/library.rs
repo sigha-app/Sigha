@@ -912,7 +912,7 @@ fn reference_checks(template: &str, ctx: &Ctx, root: &Path) -> Result<(), String
     //    is grouped into: a module in the tree and in no domain would drop out of the index.
     let owns = marked_table(template, "modules")?;
     let listed: BTreeSet<String> = owns.iter().map(|r| unquote(&r[0])).collect();
-    for (module, _) in MODULES.iter() {
+    for (module, _label, _) in MODULES.iter() {
         if !listed.contains(*module) {
             problems.push(format!("`catalogue::MODULES` has `{module}` and the module table does not"));
         }
@@ -921,13 +921,13 @@ fn reference_checks(template: &str, ctx: &Ctx, root: &Path) -> Result<(), String
         }
     }
     for m in listed.iter() {
-        if !MODULES.iter().any(|(n, _)| n == m) {
+        if !MODULES.iter().any(|(n, _, _)| n == m) {
             problems.push(format!("the module table lists `{m}`, which registers nothing"));
         }
     }
     for d in DOMAINS.iter() {
         for m in d.iter() {
-            if !MODULES.iter().any(|(n, _)| n == m) {
+            if !MODULES.iter().any(|(n, _, _)| n == m) {
                 problems.push(format!("the index has a domain for `{m}`, which registers nothing"));
             }
         }

@@ -445,10 +445,10 @@ notation, each with the file and line that declares it, printed the way the kern
 | --- | --- | --- |
 | `ZEq(a, b, c, d)` | `kernel.rs` (`Prop`) | `(a - b) = (c - d)`, which the kernel reads as `a + d = c + b`: an integer as a pair of naturals |
 | `divmod(a, k, q, r, w)` | `divmod.rs:19` | `a = q * k + r and S(r) + w = k`: the division is a definition, and every theorem about it takes it as a hypothesis |
-| `element_eq(x, y)` | `eisenstein.rs:2820` | equality of two `Coords`: four naturals, the pair of pairs |
+| `element_eq(x, y)` | `eisenstein.rs:3017` | equality of two `Coords`: four naturals, the pair of pairs |
 | `element_norm(x, n)` | `eisenstein_nt.rs:899` | `N(x) = n` with the norm as a natural |
 | `norm_coordinates(a1, a2, b1, b2)` | `z.rs:725` | the two coordinates of `N(a1 - a2 + (b1 - b2)w)` as a pair of terms |
-| `self_double(x)` | `eisenstein.rs:5390` | `x + x = 2*x`, a four-rule chain; called from its test and from no registered theorem |
+| `self_double(x)` | `eisenstein.rs:5781` | `x + x = 2*x`, a four-rule chain; called from its test and from no registered theorem |
 
 The theorems that carry the division, with their counters:
 

@@ -261,7 +261,7 @@ pub fn rows() -> Result<Vec<Row>, String> {
     let src = format!("{root}/src/");
 
     let mut measured: Vec<(String, String, usize, usize, usize, usize, String, String, String, String, bool, bool)> = Vec::new();
-    for (module, list) in MODULES.iter() {
+    for (module, _label, list) in MODULES.iter() {
         let entries = match list() { Ok(v) => v, Err(e) => return Err(format!("{module}: {e:?}")) };
         for (name, thm) in entries.iter() {
             let prop = thm.concl();
