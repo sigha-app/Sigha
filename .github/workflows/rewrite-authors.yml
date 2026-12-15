@@ -83,12 +83,15 @@ jobs:
 
       - name: Four assertions, all fatal
         id: after
+        env:
+          TREE_BEFORE: ${{ steps.before.outputs.tree }}
+          COUNT_BEFORE: ${{ steps.before.outputs.count }}
         run: |
           set -euo pipefail
           tree="$(git rev-parse HEAD^{tree})"
           count="$(git rev-list --count HEAD)"
-          test "$tree" = "${{ steps.before.outputs.tree }}" || { echo "::error::the tree changed: $tree against ${{ steps.before.outputs.tree }}"; exit 1; }
-          test "$count" = "${{ steps.before.outputs.count }}" || { echo "::error::the commit count changed: $count against ${{ steps.before.outputs.count }}"; exit 1; }
+          test "$tree" = "$TREE_BEFORE" || { echo "::error::the tree changed: $tree against $TREE_BEFORE"; exit 1; }
+          test "$count" = "$COUNT_BEFORE" || { echo "::error::the commit count changed: $count against $COUNT_BEFORE"; exit 1; }
           burhan="$(git log --format='%ae' | grep -c 'burhan@local' || true)"
           test "$burhan" = "0" || { echo "::error::$burhan commits still carry the agent author"; exit 1; }
           git log --format='%cn <%ce>' | sort | uniq -c > /tmp/committers.after
