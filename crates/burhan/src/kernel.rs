@@ -1244,26 +1244,6 @@ pub fn succ_congr(t: &Thm) -> Result<Thm, Error> {
     }
 }
 
-/// A move into a term: which child of the constructor to descend into.
-///
-/// A position is a list of these, read from the root. The list is the whole of what
-/// A rewrite under a position needs to know where it happens, and it is checked
-/// against the term rather than trusted: a move that names a constructor the term
-/// does not have there is an error, never a guess.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Move {
-    /// the left argument of `+`
-    AddL,
-    /// the right argument of `+`
-    AddR,
-    /// the left argument of `*`
-    MulL,
-    /// the right argument of `*`
-    MulR,
-    /// the argument of `S`
-    Succ,
-}
-
 /// `S(a) = S(c)  |-  a = c`: the successor separates what it makes.
 ///
 /// This is a property of the constructor, not a fact about `+`, `*` or `<=`:

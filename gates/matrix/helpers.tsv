@@ -36,7 +36,6 @@ show_term	artifact.rs	0114c7c844083abe
 show_prop	artifact.rs	922dde1ed5c94a08
 parse_term	artifact.rs	808108aad43dfe38
 parse_prop	artifact.rs	575d0f1df9b2624e
-show_moves	artifact.rs	4755d7602606eee3
 entries	attempt.rs	d6e6dfec3bee03f3
 unknown_builders	attempt.rs	b4204196baff1182
 attempt	attempt.rs	55e96daaa16f99b2
