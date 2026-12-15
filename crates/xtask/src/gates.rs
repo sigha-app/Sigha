@@ -7,6 +7,16 @@
 //! now. CI's four required checks are the only automatic barrier, and they run
 //! after the push rather than before it.
 //!
+//! ## A deleted branch takes its documents with it, and nothing guards them
+//!
+//! `docs/removed-theorems.md` and `docs/removed-routes.md` are the record a theorem
+//! gets before a branch is deleted. There is no such record for the documents: a
+//! `README.md`, a page under `crates/burhan/docs`, any `.md` a branch edited goes
+//! with the branch and no gate notices. Before deleting one, list the files in it
+//! that are not code and say where each one lives - on main, in another live
+//! branch, or only there - and a file that lives only there is a reason to land the
+//! branch, not a reason to delete it.
+//!
 //! ## A green result is a result about a tree, not about a branch
 //!
 //! Any edit after the gates ran, including `git checkout` of a single file and
