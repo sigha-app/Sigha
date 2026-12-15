@@ -906,6 +906,6 @@ zsub	eisenstein.rs	5acb94de72c5f736
 append	sum.rs	90e1bf7a1757e70b
 to_nest	sum.rs	18d6b7014db03736
 swap	sum.rs	1793fe079d5896cf
-bubble	sum.rs	edf700f7f781a723
+bubble	sum.rs	982c11d70236b22a
 sort_proof	sum.rs	b0dbb50f9c192387
 canonical	sum.rs	bf3e2a688a2981e6
