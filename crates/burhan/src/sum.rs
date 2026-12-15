@@ -11,8 +11,8 @@
 //! journeys.
 
 use crate::kernel::{Error, Expr, Prop, Thm};
-use crate::peano::{add_assoc_at, add_comm_at};
-use crate::recorder::{add_congr, refl, sym, trans};
+use crate::peano::{add_assoc_at, add_comm_at, mul_comm_at, mul_zero_at, one_mul_at};
+use crate::recorder::{add_congr, mul_congr, refl, sym, trans};
 
 /// The atoms of a sum, left to right.
 fn atoms(t: &Expr) -> Vec<Expr> {
@@ -136,8 +136,90 @@ fn sort_proof(v: &[Expr]) -> Result<Thm, Error> {
     trans(&front, &congr)
 }
 
+/// `t = t with every product's two factors in the printed order`.
+///
+/// A product of two atoms is one atom to the sum sort, so `a * b` and `b * a` would sort
+/// as different atoms and two equal sums would stop with different canonical forms. The
+/// step is `mul_comm_at`, which is a two-factor swap and nothing more: no goal in the
+/// library needs a product of three factors rearranged, so associativity of `*` is not
+/// part of this and the sort stays a sort over atoms.
+///
+/// A subtree already in order comes back as `refl`, and `canonical` uses the identity when
+/// the whole term is unchanged, so a proof that closed before this step existed keeps its
+/// derivation and its step count.
+fn sort_factors(t: &Expr) -> Result<(Expr, Thm), Error> {
+    match t {
+        Expr::Add(a, b) => {
+            let (a2, pa) = sort_factors(a)?;
+            let (b2, pb) = sort_factors(b)?;
+            if &a2 == a.as_ref() && &b2 == b.as_ref() {
+                return Ok((t.clone(), refl(t)?));
+            }
+            let congr = add_congr(&pa, &pb)?;
+            Ok((a2 + b2, congr))
+        }
+        Expr::Mul(a, b) => {
+            let (a2, pa) = sort_factors(a)?;
+            let (b2, pb) = sort_factors(b)?;
+            let key = |e: &Expr| crate::artifact::show_term(e);
+            let flip = key(&b2) < key(&a2);
+            // A unit or a zero factor collapses the product before the order matters:
+            // `1 * x`, `x * 1`, `0 * x` and `x * 0` are four shapes the library states,
+            // and after the collapse there is no product of two atoms left.
+            let unit = is_lit(&a2, 1) || is_lit(&b2, 1);
+            let zero = is_lit(&a2, 0) || is_lit(&b2, 0);
+            if &a2 == a.as_ref() && &b2 == b.as_ref() && !flip && !unit && !zero {
+                return Ok((t.clone(), refl(t)?));
+            }
+            let congr = mul_congr(&pa, &pb)?;
+            if is_lit(&a2, 1) {
+                let step = one_mul_at(&b2)?;
+                return Ok((b2.clone(), trans(&congr, &step)?));
+            }
+            if is_lit(&b2, 1) {
+                let comm = mul_comm_at(&a2, &b2)?;
+                let step = one_mul_at(&a2)?;
+                return Ok((a2.clone(), trans(&trans(&congr, &comm)?, &step)?));
+            }
+            if is_lit(&a2, 0) {
+                let comm = mul_comm_at(&a2, &b2)?;
+                let step = mul_zero_at(&b2)?;
+                return Ok((Expr::lit(0), trans(&trans(&congr, &comm)?, &step)?));
+            }
+            if is_lit(&b2, 0) {
+                let step = mul_zero_at(&a2)?;
+                return Ok((Expr::lit(0), trans(&congr, &step)?));
+            }
+            if flip {
+                let swap = mul_comm_at(&a2, &b2)?;
+                let proof = trans(&congr, &swap)?;
+                Ok((b2.clone() * a2.clone(), proof))
+            } else {
+                Ok((a2 * b2, congr))
+            }
+        }
+        _ => Ok((t.clone(), refl(t)?)),
+    }
+}
+
+/// Whether the term is the literal `n`.
+fn is_lit(t: &Expr, n: u128) -> bool {
+    matches!(t, Expr::Lit(k) if *k == n)
+}
+
 /// `t = canonical(t)`, with the canonical form returned beside the proof.
 pub fn canonical(t: &Expr) -> Result<(Expr, Thm), Error> {
+    let (sorted, by_factors) = sort_factors(t)?;
+    if &sorted == t {
+        return sum_canonical(t);
+    }
+    let (canon, by_order) = sum_canonical(&sorted)?;
+    let proof = trans(&by_factors, &by_order)?;
+    Ok((canon, proof))
+}
+
+/// The sum sort on its own: `t = canonical(t)` with the atoms ordered.
+fn sum_canonical(t: &Expr) -> Result<(Expr, Thm), Error> {
     let v = atoms(t);
     let flat = to_nest(t)?;
     let ordered = sort_proof(&v)?;
