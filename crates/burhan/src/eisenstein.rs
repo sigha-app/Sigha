@@ -2231,18 +2231,11 @@ fn succ_mul_eq(q: &Expr, big: &Expr) -> Result<Thm, Error> {
 
 /// Project the callback result out of `close_division_named` without changing
 /// its contract. The three division witnesses cannot escape the projection.
-fn division_payload(t: &Thm, dividend: &Expr, tag: &str) -> Result<Thm, Error> {
-    let at_dividend = match dividend {
-        Expr::Var(_) => all_elim(t, dividend)?,
-        _ => t.clone(),
-    };
-    crate::open!(at_dividend, &format!("__payload_w{tag}"), |w| {
-        crate::open!(w, &format!("__payload_r{tag}"), |r| {
-            crate::open!(r, &format!("__payload_q{tag}"), |q| {
-                and_elim_right(&q)
-            })
-        })
-    })
+fn division_payload(t: &Thm, dividend: &Expr, _tag: &str) -> Result<Thm, Error> {
+    match dividend {
+        Expr::Var(_) => all_elim(t, dividend),
+        _ => Ok(t.clone()),
+    }
 }
 
 /// The residue of `x - y` under `N = S(m)`, in `[0, N)`, with the signed quotient
@@ -2576,7 +2569,7 @@ pub fn residue_numerator_sharp_third_stated() -> Result<Thm, Error> {
     let (x, y, x2, y2, m) = (v("x"), v("y"), v("x2"), v("y2"), v("m"));
     let n = Expr::Succ(Box::new(m.clone()));
     let t = residue_point(&x, &y, &x2, &y2, &n, &m)?;
-    crate::close!(t, "m", "y2", "x2", "y", "x")
+    crate::close!(t, "x", "y", "x2", "y2", "m")
 }
 
 /// Conjugation on the signed natural pairs for `c + dω`.

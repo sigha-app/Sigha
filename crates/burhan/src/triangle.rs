@@ -524,7 +524,7 @@ pub fn fold_triangle_stated() -> Result<Thm, Error> {
             })
         })
     })?;
-    crate::close!(t, "kt", "N", "y", "x", "b", "a")
+    crate::close!(t, "a", "b", "x", "y", "N", "kt")
 }
 
 /// Introduce witnesses from a single symbolic template. Outer witnesses are
@@ -772,7 +772,7 @@ impl Square<'_> {
                             let n = Expr::var("__corner_n");
                             let apart = and_elim_left(&norm)?;
                             let value = and_elim_right(&norm)?;
-                            let zero = crate::close!(rename_case_slack(&case_zero_stated()?)?, "j2", "j1", "N", "n", "k", "kd", "b", "a")?;
+                            let zero = crate::close!(rename_case_slack(&case_zero_stated()?)?, "a", "b", "kd", "k", "n", "N", "j1", "j2")?;
                             let at = crate::at!(zero, p, q, &kd, kt, &n, nn, &j1, &j2)?;
                             let bound = imp_elim(&at, &value)?;
                             let bound = imp_elim(&bound, sum)?;
@@ -793,13 +793,13 @@ impl Square<'_> {
                     + other.clone() * other.clone();
                 let shape = refl(&n)?;
                 let (case, comp) = if beta {
-                    let t = crate::close!(case_beta_stated()?, "j3", "N", "n", "kt", "d", "b", "a")?;
+                    let t = crate::close!(case_beta_stated()?, "a", "b", "d", "kt", "n", "N", "j3")?;
                     let comp = if reflected { ax.clone() } else {
                         chain_of(&[peano::add_comm_at(x, a)?, ax.clone()])?
                     };
                     (t, comp)
                 } else {
-                    let t = crate::close!(case_omega_stated()?, "j3", "N", "n", "kt", "e", "b", "a")?;
+                    let t = crate::close!(case_omega_stated()?, "a", "b", "e", "kt", "n", "N", "j3")?;
                     let comp = if reflected { by.clone() } else {
                         chain_of(&[peano::add_comm_at(y, b)?, by.clone()])?
                     };
@@ -837,7 +837,7 @@ pub(crate) fn square_corner_stated() -> Result<Thm, Error> {
             })
         })
     })?;
-    crate::close!(t, "N", "y", "x", "b", "a")
+    crate::close!(t, "a", "b", "x", "y", "N")
 }
 
 /// The heading `peano::report` prints this module under.

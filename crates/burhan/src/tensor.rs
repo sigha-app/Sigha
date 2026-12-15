@@ -226,7 +226,7 @@ pub fn pencil_coefficients_reproduce_ring_multiplication() -> Result<crate::kern
     let yx = entry(&b.m10, &first.i1, &first.i2)?;
     let yy = entry(&b.m11, &second.i1, &second.i2)?;
     let t = and_intro(&xx, &and_intro(&xy, &and_intro(&yx, &yy)?)?)?;
-    crate::close!(t, "dn", "dp", "cn", "cp")
+    crate::close!(t, "cp", "cn", "dp", "dn")
 }
 
 /// The heading `peano::report` prints this module under.
