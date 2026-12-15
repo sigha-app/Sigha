@@ -59,6 +59,7 @@ const ENTRIES: &[Entry] = &[
     Entry { name: "rewrite", shape: Shape::Goal, apply: Some(&crate::tactics::Rewrite) },
     Entry { name: "zeq", shape: Shape::Goal, apply: Some(&crate::tactics::Zeq) },
     Entry { name: "add_comm", shape: Shape::Goal, apply: Some(&crate::tactics::AddComm) },
+    Entry { name: "sum_norm", shape: Shape::Goal, apply: Some(&crate::tactics::SumNorm) },
     Entry { name: "run", shape: Shape::Script, apply: None },
     Entry { name: "close_at", shape: Shape::Theorem, apply: None },
     Entry { name: "assume_at_fresh", shape: Shape::Theorem, apply: None },
@@ -197,6 +198,7 @@ pub fn attempt_in(env: &crate::data::Env, goal: Goal) -> Result<Attempt, Error> 
         &crate::tactics::Rewrite,
         &crate::tactics::Zeq,
         &crate::tactics::AddComm,
+        &crate::tactics::SumNorm,
     ];
     prove_with(&list, &goal, "none", 0)
 }
@@ -673,11 +675,11 @@ mod tests {
 
     #[test]
     fn the_lists_say_what_they_hold() {
-        assert_eq!(entries().len(), 27, "eight goal steps, the script runner, seven theorem steps, eleven macros");
+        assert_eq!(entries().len(), 28, "nine goal steps, the script runner, seven theorem steps, eleven macros");
         assert_eq!(
             entries().iter().filter(|e| e.shape == Shape::Goal).count(),
-            8,
-            "intros, exact, refl, split, imp, rewrite, zeq and add_comm take a goal today"
+            9,
+            "intros, exact, refl, split, imp, rewrite, zeq, add_comm and sum_norm take a goal today"
         );
         assert_eq!(
             unknown_builders().len(),
