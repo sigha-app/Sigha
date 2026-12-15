@@ -6801,6 +6801,42 @@ mod tests {
         Ok(())
     }
 
+    /// MEASUREMENT, not registration: `N(x*y) = N(x)*N(y)` with all four halves
+    /// of each element a variable, which is the general case the four-variable
+    /// slice pins to `0`. Same construction as `norm_mul_is_multiplicative`.
+    #[test]
+    fn measure_norm_mul_at_eight_variables() -> Result<(), Error> {
+        let v = Expr::var;
+        let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
+        let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
+        let x = Coords::new(&a1, &a2, &b1, &b2);
+        let y = Coords::new(&c1, &c2, &d1, &d2);
+        let xy = mul_coordinates(&x, &y);
+        let (nxy_first, nxy_second) =
+            crate::z::norm_coordinates(&xy.r1, &xy.r2, &xy.i1, &xy.i2);
+        let (nx_first, nx_second) =
+            crate::z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+        let (ny_first, ny_second) =
+            crate::z::norm_coordinates(&y.r1, &y.r2, &y.i1, &y.i2);
+        let product_first =
+            nx_first.clone() * ny_first.clone() + nx_second.clone() * ny_second.clone();
+        let product_second = nx_first * ny_second + nx_second * ny_first;
+        let t = integer_pair_equal(&nxy_first, &nxy_second, &product_first, &product_second)?;
+        let mut t = t;
+        for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
+            t = all_intro(name, &t)?;
+        }
+        println!(
+            "EIGHT state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        println!("EIGHT concl {}", crate::peano::show(t.concl()));
+        Ok(())
+    }
+
     #[test]
     fn an_element_times_its_conjugate_is_its_real_integer_norm() -> Result<(), Error> {
         let v = Expr::var;
