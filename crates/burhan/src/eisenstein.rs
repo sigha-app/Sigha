@@ -5684,6 +5684,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("mul_is_three_products", mul_is_three_products()?),
         ("selection", selection()?),
         ("three_products_are_an_algorithm", three_products_are_an_algorithm()?),
+        ("norm_z_zero_signed", norm_z_zero_signed()?),
         ("zero_or_succ", zero_or_succ()?),
     ])
 }
@@ -7691,6 +7692,207 @@ mod coordinate_division_measured {
         assert_eq!(hand.occurrences(), script.occurrences());
         assert_eq!(a, b, "the script is not the same derivation");
     }
+}
+
+
+// ---- M1: the norm is zero only at zero, for a signed point ----
+
+/// One disjunct of `le_total`: assume the body at a fresh name, run `f` on the
+/// equation it gives, close the existential and discharge the disjunct.
+fn zero_norm_side(
+    disj: &Prop,
+    fresh: &str,
+    f: &dyn Fn(&Expr, &Thm) -> Result<Thm, Error>,
+) -> Result<Thm, Error> {
+    let hd = assume(disj.clone())?;
+    let body = match disj {
+        Prop::Exists(_, b) => (**b).clone(),
+        _ => return Err(Error::Shape("zero_norm_side: not an existential")),
+    };
+    let at = subst(&body, "k", &Expr::var(fresh))?;
+    let hk = assume(at)?;
+    let g = f(&Expr::var(fresh), &hk)?;
+    let out = exists_elim(&hd, fresh, &g)?;
+    imp_intro(disj, &out)
+}
+
+/// `q = p` from `p + k = q` and `k = 0`.
+fn zero_norm_big_is_small(p: &Expr, _q: &Expr, k: &Expr, h: &Thm, k_zero: &Thm) -> Result<Thm, Error> {
+    chain_of(&[
+        sym(h)?,                                              // q = p + k
+        rewrite_in(&(p.clone() + k.clone()), k_zero)?,        // p + k = p + 0
+        peano::add_zero_at(p)?,                               // p + 0 = p
+    ])
+}
+
+/// `ZEq(x, y, 0, 0)` from `x = y`.
+fn zero_norm_zeq(x: &Expr, y: &Expr, xy: &Thm, zero: &Expr) -> Result<Thm, Error> {
+    let padded = chain_of(&[
+        peano::add_zero_at(x)?,          // x + 0 = x
+        xy.clone(),                      // x = y
+        sym(&zero_add_ax(y)?)?,          // y = 0 + y
+    ])?;
+    z_intro(x, y, zero, zero, &padded)
+}
+
+/// One of the four cases: `h1 : p1 + k1 = q1` and `h2 : p2 + k2 = q2`, with
+/// `positive`/`negative` the two halves of the norm equation and `h_norm` the
+/// equation `negative = positive` it gives at `n = 0`.
+#[allow(clippy::too_many_arguments)]
+fn zero_norm_branch(
+    a1: &Expr,
+    b1: &Expr,
+    a2: &Expr,
+    b2: &Expr,
+    k1: &Expr,
+    h1: &Thm,
+    k2: &Expr,
+    h2: &Thm,
+    a1_big: bool,
+    a2_big: bool,
+    negative: &Expr,
+    positive: &Expr,
+    h_norm: &Thm,
+    zero: &Expr,
+) -> Result<Thm, Error> {
+    let (big1, small1) = if a1_big { (a1, b1) } else { (b1, a1) };
+    let (big2, small2) = if a2_big { (a2, b2) } else { (b2, a2) };
+    let same = a1_big == a2_big;
+
+    // `big = small + k` for each coordinate, then the two halves at the k's
+    let s1 = sym(h1)?;
+    let s2 = sym(h2)?;
+    let pos_a = rewrite_all(positive, &s1)?;
+    let pos_b = rewrite_all(&rhs(&pos_a)?, &s2)?;
+    let neg_a = rewrite_all(negative, &s1)?;
+    let neg_b = rewrite_all(&rhs(&neg_a)?, &s2)?;
+    let pos2 = rhs(&pos_b)?;
+    let neg2 = rhs(&neg_b)?;
+    let h_norm2 = chain_of(&[
+        sym(&neg_b)?,
+        sym(&neg_a)?,
+        h_norm.clone(),
+        pos_a.clone(),
+        pos_b.clone(),
+    ])?; // negative' = positive'
+
+    let kk = k1.clone() * k2.clone();
+    let ss = k1.clone() * k1.clone() + k2.clone() * k2.clone();
+    let form = if same {
+        // `positive' + k1*k2 = negative' + (k1*k1 + k2*k2)`, then cancel
+        let h_id = same_sum(&(pos2.clone() + kk.clone()), &(neg2.clone() + ss.clone()))?;
+        let padded = add_congr(&h_norm2, &refl(&kk)?)?; // negative' + kk = positive' + kk
+        let mid = chain_of(&[padded, h_id])?; // negative' + kk = negative' + ss
+        let turned = chain_of(&[
+            sym(&peano::add_comm_at(&neg2, &kk)?)?, // kk + negative' = negative' + kk
+            mid,
+            peano::add_comm_at(&neg2, &ss)?,        // negative' + ss = ss + negative'
+        ])?;
+        let kk_eq_ss = imp_elim(&peano::add_cancel_at(&kk, &ss, &neg2)?, &turned)?; // kk = ss
+        sym(&kk_eq_ss)? // ss = kk, the shape form_zero reads
+    } else {
+        // `positive' = negative' + (k1*k1 + k1*k2 + k2*k2)`, then `0 = that`
+        let s3 = ss.clone() + kk.clone();
+        let h_id = same_sum(&pos2.clone(), &(neg2.clone() + s3.clone()))?;
+        let mid = chain_of(&[h_norm2.clone(), h_id])?; // negative' = negative' + s3
+        let padded = chain_of(&[
+            zero_add_ax(&neg2)?,                    // 0 + negative' = negative'
+            mid,                                    // negative' = negative' + s3
+            peano::add_comm_at(&neg2, &s3)?,        // negative' + s3 = s3 + negative'
+        ])?;
+        let s3_zero = imp_elim(&peano::add_cancel_at(zero, &s3, &neg2)?, &padded)?; // 0 = s3
+        sym(&s3_zero)? // s3 = 0
+    };
+    let both = if same {
+        form_zero(k1, k2, &form)?
+    } else {
+        form_zero_plus(k1, k2, &form)?
+    };
+    let k1z = and_elim_left(&both)?;
+    let k2z = and_elim_right(&both)?;
+
+    let big1_eq_small1 = zero_norm_big_is_small(small1, big1, k1, h1, &k1z)?;
+    let big2_eq_small2 = zero_norm_big_is_small(small2, big2, k2, h2, &k2z)?;
+    let a1_eq_b1 = if a1_big { big1_eq_small1 } else { sym(&big1_eq_small1)? };
+    let a2_eq_b2 = if a2_big { big2_eq_small2 } else { sym(&big2_eq_small2)? };
+    let first = zero_norm_zeq(a1, b1, &a1_eq_b1, zero)?;
+    let second = zero_norm_zeq(a2, b2, &a2_eq_b2, zero)?;
+    and_intro(&first, &second)
+}
+
+/// `norm_z(a1,b1,a2,b2,0)  |-  ZEq(a1,b1,0,0) and ZEq(a2,b2,0,0)`: the norm is
+/// zero only at zero, for a point whose coordinates carry signs.
+///
+/// At `n = 0` the norm equation is `0 + negative = positive`, so `negative =
+/// positive`, and the identity behind it is `positive - negative = x*x - x*y +
+/// y*y` at `x = a1 - b1` and `y = a2 - b2`. Which of the two naturals in each
+/// coordinate is the larger is two uses of the total order, so four cases; the
+/// four collapse into two forms, because `(k, k)` and `(-k, -k)` give
+/// `k*k - k*k' + k'*k'` and `(k, -k)`, `(-k, k)` give `k*k + k*k' + k'*k'`.
+/// `form_zero` closes the first form and `form_zero_plus` the second, and both
+/// are at the two distances rather than at the coordinates.
+///
+/// `le_total` states `x + k = y`, so the branch equation is `small + k = big` and
+/// `sym` of it is the only orientation `rewrite_all` can use: it replaces the
+/// equation's left side, and that has to be a bare variable.
+pub fn norm_z_zero_signed() -> Result<Thm, Error> {
+    let (a1, b1, a2, b2) = (
+        Expr::var("a1"),
+        Expr::var("b1"),
+        Expr::var("a2"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let hyp = norm_z(&a1, &b1, &a2, &b2, &zero);
+    let h = assume(hyp.clone())?;
+    let (negative, positive) = match h.concl() {
+        Prop::Eq(l, r) => match l {
+            Expr::Add(_, neg) => ((**neg).clone(), r.clone()),
+            _ => return Err(Error::Shape("norm_z_zero_signed: not n + negative = positive")),
+        },
+        _ => return Err(Error::Shape("norm_z_zero_signed: not an equation")),
+    };
+    let h_norm = chain_of(&[sym(&zero_add_ax(&negative)?)?, h.clone()])?; // negative = positive
+
+    let split1 = le_total_at(&a1, &b1)?;
+    let (d1, e1) = or_parts(&split1)?;
+    let left = zero_norm_side(&d1, "k1", &|k1, h1| {
+        zero_norm_second(&a1, &b1, &a2, &b2, k1, h1, false, &negative, &positive, &h_norm, &zero)
+    })?;
+    let right = zero_norm_side(&e1, "k1b", &|k1, h1| {
+        zero_norm_second(&a1, &b1, &a2, &b2, k1, h1, true, &negative, &positive, &h_norm, &zero)
+    })?;
+    let t = or_elim(&split1, &left, &right)?;
+    let t = imp_intro(&hyp, &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("a2", &t)?;
+    let t = all_intro("b1", &t)?;
+    all_intro("a1", &t)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn zero_norm_second(
+    a1: &Expr,
+    b1: &Expr,
+    a2: &Expr,
+    b2: &Expr,
+    k1: &Expr,
+    h1: &Thm,
+    a1_big: bool,
+    negative: &Expr,
+    positive: &Expr,
+    h_norm: &Thm,
+    zero: &Expr,
+) -> Result<Thm, Error> {
+    let split2 = le_total_at(a2, b2)?;
+    let (d2, e2) = or_parts(&split2)?;
+    let l = zero_norm_side(&d2, "k2", &|k2, h2| {
+        zero_norm_branch(a1, b1, a2, b2, k1, h1, k2, h2, a1_big, false, negative, positive, h_norm, zero)
+    })?;
+    let r = zero_norm_side(&e2, "k2b", &|k2, h2| {
+        zero_norm_branch(a1, b1, a2, b2, k1, h1, k2, h2, a1_big, true, negative, positive, h_norm, zero)
+    })?;
+    or_elim(&split2, &l, &r)
 }
 
 #[cfg(test)]
