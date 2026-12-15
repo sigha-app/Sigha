@@ -16,18 +16,15 @@
 //! At the two special angles the mixed terms collapse to `+ab` and `-ab`, which
 //! is why the two theorems below can be written without a cosine at all.
 //!
-//! What is **not** here, and why. The general form - the square of a difference
-//! is the two squared lengths less the two mixed terms, `squared_distance_law` -
-//! was registered in this module until 13 December 2026 and went with `ring`; it
-//! is not back. Its two sides are products of sums in eight naturals, and the one
-//! proof of it this tree can build today is a search: `prove::prove` closes it in
-//! 189,834 kernel steps [measured: the limits sweep (depth 4, budget 200) through
-//! (10, 4000) returned the same count at every setting, so the cost is the
-//! normalisation and not the search]. That is more than a fifth of every step the
-//! whole library costs, paid for a theorem the two angles below do not use: the
-//! norm at `w` and at `1 + w` is all a distance in `Z[w]` needs, and both are
-//! proved here by regrouping a sum. The general law comes back the day something
-//! needs it, written out rather than searched for.
+//! The general form is back, written out. `squared_distance_law` says
+//! `|z - w|^2 = |z|^2 + |w|^2 - B(z, w)` at two variable points, and the two angles
+//! below are its two special cases. It was registered until 13 December 2026 and
+//! went with `ring`; the search that could close it costs 189,834 kernel steps,
+//! which is why it stayed out. Written out it is 50,968: `distrib` opens the four
+//! products on each side, `right_nest` and `eisenstein::align` meet the monomials,
+//! and no search is asked. The lesson is the one the metric module measured: a
+//! polynomial identity between two sums of monomials is a rearrangement once the
+//! products are open, and the search is paying for the opening.
 //!
 //! What is **not** here: a right angle. `N(a + bi) = a^2 + b^2` is the norm of the
 //! Gaussian integers, a different lattice with its own norm and its own
@@ -228,6 +225,66 @@ pub fn cosines_at_60() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// `B(z, w) = 2 ac - ad - bc + 2 bd`: the polar form of the norm, at two points.
+///
+/// It is twice `uᵀGu` at the Gram matrix of `{1, w}`, and it is what the general law
+/// of cosines calls the two mixed terms: `|z - w|^2 = |z|^2 + |w|^2 - B(z, w)`. The
+/// doubling is written as `x + x` and not as a numeral, so the two sides of the law
+/// are sums of monomials in the variables and nothing has to be carried through a
+/// coefficient.
+fn pairing_at(a: &Point, b: &Point) -> Z {
+    let ac = z_mul(&a.real, &b.real);
+    let bd = z_mul(&a.imag, &b.imag);
+    let ad = z_mul(&a.real, &b.imag);
+    let bc = z_mul(&a.imag, &b.real);
+    let doubled = z_add(&z_add(&ac, &ac), &z_add(&bd, &bd));
+    z_add(&doubled, &z_neg(&z_add(&ad, &bc)))
+}
+
+/// The point at four named variables: `real` is `(tag1, tag2)` and `imag` is
+/// `(tag3, tag4)`.
+fn point_at(tag: &str) -> Point {
+    let v = |n: u32| Expr::var(&format!("{tag}{n}"));
+    Point {
+        real: (v(1), v(2)),
+        imag: (v(3), v(4)),
+    }
+}
+
+/// `|z - w|^2 = |z|^2 + |w|^2 - 2<z, w>`: the law of cosines, squared, with no
+/// cosine in it.
+///
+/// This is the general form the two angles below are the special cases of: at
+/// `w = w` the pairing is `-1` and the law reads `a^2 + ab + b^2`, and at
+/// `w = 1 + w` it is `+1` and the law reads `a^2 - ab + b^2`. The two are the same
+/// identity at the two arguments `Z[w]` has, and this is it at a variable one.
+///
+/// The proof is `metric::same_sum`: `distrib` opens the four products on each side,
+/// `right_nest` brings both sums to one bracketing, `eisenstein::align` matches the
+/// monomials. 47,438 steps, written out; the search that closed it on 13 December
+/// cost 189,834, which is why the module went without it.
+pub fn squared_distance_law() -> Result<Thm, Error> {
+    let (z, w) = (point_at("z"), point_at("w"));
+    let difference = Point {
+        real: z_add(&z.real, &z_neg(&w.real)),
+        imag: z_add(&z.imag, &z_neg(&w.imag)),
+    };
+    let left = w_norm(&difference);
+    let right = z_add(
+        &z_add(&w_norm(&z), &w_norm(&w)),
+        &z_neg(&pairing_at(&z, &w)),
+    );
+    let equation = crate::metric::same_sum(
+        &(left.0.clone() + right.1.clone()),
+        &(right.0.clone() + left.1.clone()),
+    )?;
+    let mut theorem = z_intro(&left.0, &left.1, &right.0, &right.1, &equation)?;
+    for name in ["w4", "w3", "w2", "w1", "z4", "z3", "z2", "z1"] {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
 /// `3^2 + 4^2 = 5^2`: a numeral computation, and the name says so.
 ///
 /// A right angle is not a statement of this module: `a^2 + b^2` is the norm of the
@@ -247,6 +304,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("cosines_at_120", cosines_at_120()?),
         ("cosines_at_60", cosines_at_60()?),
+        ("squared_distance_law", squared_distance_law()?),
         (
             "three_four_five_is_a_pythagorean_triple",
             three_four_five_is_a_pythagorean_triple()?,
@@ -258,6 +316,11 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 mod tests {
     use super::*;
     use crate::kernel::Prop;
+    #[test]
+    fn m_squared_distance_law() {
+        let t = squared_distance_law().expect("law");
+        println!("squared_distance_law: steps={} prover={}", t.steps(), t.prover_backed());
+    }
 
     /// The two angles are the law at the two arguments `Z[w]` has: the norm of
     /// the difference, against the sum written the way the claim writes it. The

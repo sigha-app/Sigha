@@ -13,7 +13,7 @@
 //! that a rank-one two-by-two matrix has determinant zero. That is six factors
 //! per side, and it is the same normal form the rational congruence needed.
 
-use crate::kernel::{Error, Expr, Thm};
+use crate::kernel::{Error, Expr, Prop, Thm};
 use crate::recorder::{add_congr, eval_lit, mul_congr, refl, succ_congr, succ_lit, succ_mul_ax, sym, z_intro, zero_add_ax, zero_mul_ax};
 use crate::peano;
 
@@ -874,6 +874,121 @@ fn fold_sum_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) }
     }
+}
+
+/// The rank-two slice of the `Z[omega]` multiplication tensor has no integer
+/// solution, in the form the chain can carry.
+///
+/// `T(alpha, beta) = alpha*T0 + beta*T1` is the slice of the multiplication tensor,
+/// and a rank-two decomposition makes it `lambda1(alpha,beta) * lambda2(alpha,beta)
+/// * C` with the two `lambda` linear in `(alpha,beta)` and `C` the product of the
+/// two constant third factors. At the coefficients of `alpha^2`, `alpha*beta` and
+/// `beta^2` that reads
+///
+/// ```text
+/// C*a*c = -1      C*a*d + C*b*c = -1      C*b*d = -1
+/// ```
+///
+/// and the three cannot hold at once: the outer two multiply to `(C*a*c)*(C*b*d) =
+/// 1`, the middle one squares to `(C*a*d + C*b*c)^2 = 1`, and `(x-y)^2 + 3 =
+/// (x+y)^2 - 1 - 4*(x*y - 1)` turns those into
+///
+/// ```text
+/// (C*a*d - C*b*c)^2 + 3 = 0
+/// ```
+///
+/// The identity is proved at four atoms and then **instantiated**, not expanded:
+/// `all_intro` quantifies `xp, xn, yp, yn` and `all_elim` puts the composite terms
+/// in their place, which costs one step each. Expanding the same identity at the
+/// ten variables of the composite costs 5,696,119 steps - the cost is in the number
+/// of summands, and the normal form only has to see four of them this way.
+///
+/// The conclusion is that equation. The step from it to a contradiction is a square
+/// being non-negative; `square_nonneg` is built in another lane and is not used here.
+/// The negative of an integer equality, `ZEq(a, b, c, d)` to `ZEq(b, a, d, c)`.
+///
+/// `z_add_congr` adds two integer equalities and there is no subtraction, so the
+/// step that has to take something away carries the flipped equality instead.
+fn z_negate(t: &Thm) -> Result<Thm, Error> {
+    match t.concl() {
+        Prop::ZEq(a, b, c, d) => {
+            // `ZEq(a, b, c, d)` is `a - b = c - d`; its negative is `b - a = d - c`,
+            // which is `b + c = d + a` read back through the carrier.
+            let elim = crate::kernel::z_elim(t)?; // a + d = c + b
+            let proof = peano::chain(&[
+                peano::add_comm_at(b, c)?,                      // b + c = c + b
+                crate::kernel::sym(&elim)?,                            //       = a + d
+                peano::add_comm_at(a, d)?,                      //       = d + a
+            ])?;
+            crate::kernel::z_intro(b, a, d, c, &proof)
+        }
+        _ => Err(Error::Shape("z_negate: not an integer equality")),
+    }
+}
+
+pub fn tensor_slice_z(a: &Int, b: &Int, c: &Int, d: &Int, cc: &Int) -> Result<Thm, Error> {
+    let square = |v: &Int| int_mul(v, v);
+    let one = int_lit(1);
+    let minus_one = int_neg(&one);
+    let four = int_lit(4);
+    let ac = int_mul(cc, &int_mul(a, c));
+    let bd = int_mul(cc, &int_mul(b, d));
+    let ad = int_mul(cc, &int_mul(a, d));
+    let bc = int_mul(cc, &int_mul(b, c));
+    let plus = int_add(&ad, &bc);
+    let prod = int_mul(&ad, &bc);
+    let other = int_mul(&ac, &bd);
+
+    let h1_prop = Prop::ZEq(ac.0.clone(), ac.1.clone(), minus_one.0.clone(), minus_one.1.clone());
+    let h2_prop = Prop::ZEq(plus.0.clone(), plus.1.clone(), minus_one.0.clone(), minus_one.1.clone());
+    let h3_prop = Prop::ZEq(bd.0.clone(), bd.1.clone(), minus_one.0.clone(), minus_one.1.clone());
+    let h1 = crate::kernel::assume(h1_prop.clone())?;
+    let h2 = crate::kernel::assume(h2_prop.clone())?;
+    let h3 = crate::kernel::assume(h3_prop.clone())?;
+
+    // (-1) * (-1) = 1
+    let mm = int_mul(&minus_one, &minus_one);
+    let mm_is_one = z_eq_by_identity(&mm.0, &mm.1, &one.0, &one.1)?;
+    // (C*a*c) * (C*b*d) = 1  and  (C*a*d + C*b*c)^2 = 1
+    let outer_one = crate::z::z_trans(&crate::z::z_mul_congr(&h1, &h3)?, &mm_is_one)?;
+    let sq_one = crate::z::z_trans(&crate::z::z_mul_congr(&h2, &h2)?, &mm_is_one)?;
+    // (C*a*d) * (C*b*c) = (C*a*c) * (C*b*d), so the product in the identity is one too
+    let bridge = z_eq_by_identity(&prod.0, &prod.1, &other.0, &other.1)?;
+    let prod_one = crate::z::z_trans(&bridge, &outer_one)?;
+
+    // the identity at four atoms, quantified, then instantiated at (C*a*d, C*b*c)
+    let v = |n: &str| Expr::var(n);
+    let x = (v("xp"), v("xn"));
+    let y = (v("yp"), v("yn"));
+    let lhs = int_add(&square(&int_sub(&x, &y)), &int_lit(3));
+    let rhs = int_add(
+        &int_add(&square(&int_add(&x, &y)), &minus_one),
+        &int_neg(&int_mul(&four, &int_add(&int_mul(&x, &y), &minus_one))),
+    );
+    let at_atoms = z_eq_by_identity(&lhs.0, &lhs.1, &rhs.0, &rhs.1)?;
+    let mut quantified = at_atoms;
+    for name in ["xp", "xn", "yp", "yn"] {
+        quantified = crate::kernel::all_intro(name, &quantified)?;
+    }
+    let mut key = quantified;
+    for term in [&bc.1, &bc.0, &ad.1, &ad.0] {
+        key = crate::kernel::all_elim(&key, term)?;
+    }
+
+    // the two hypotheses written into the shape the identity has
+    let q1 = crate::z::z_add_congr(&sq_one, &crate::z::z_refl(&minus_one.0, &minus_one.1)?)?;
+    let q2 = crate::z::z_add_congr(&prod_one, &crate::z::z_refl(&minus_one.0, &minus_one.1)?)?;
+    let q3 = crate::z::z_mul_congr(&crate::z::z_refl(&four.0, &four.1)?, &q2)?;
+    let q4 = crate::z::z_add_congr(&q1, &z_negate(&q3)?)?;
+
+    // (1-1) - 4*(1-1) = 0
+    let zero_arg = int_add(&int_add(&one, &minus_one), &int_neg(&int_mul(&four, &int_add(&one, &minus_one))));
+    let zero_side = z_eq_by_identity(&zero_arg.0, &zero_arg.1, &Expr::lit(0), &Expr::lit(0))?;
+
+    let body = crate::z::z_trans(&crate::z::z_trans(&key, &q4)?, &zero_side)?;
+    let with_h3 = crate::kernel::imp_intro(&h3_prop, &body)?;
+    let with_h2 = crate::kernel::imp_intro(&h2_prop, &with_h3)?;
+    crate::kernel::imp_intro(&h1_prop, &with_h2)
 }
 
 #[cfg(test)]

@@ -89,10 +89,16 @@ pub const RULES: &[Rule] = &[
         needs_env: false,
     },
     Rule {
+        name: "congr_at",
+        args: 2,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
         name: "subst_eq",
-        args: 1,
+        args: 2,
         premises: 2,
-        needs_env: true,
+        needs_env: false,
     },
     Rule {
         name: "all_elim",
@@ -296,6 +302,29 @@ pub const RULES: &[Rule] = &[
         premises: 1,
         needs_env: false,
     },
+    // The ceiling's three directions. `recorder` has wrapped all three since the
+    // division module landed and the table never had them, so a step the recorder
+    // wrote was refused with "`ceil_up` is not a rule of the kernel": the proof
+    // was recorded and the checker could not read the record. A rule the recorder
+    // can write and the checker cannot read is half a rule.
+    Rule {
+        name: "ceil_intro",
+        args: 4,
+        premises: 3,
+        needs_env: false,
+    },
+    Rule {
+        name: "ceil_up",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "ceil_down",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
     Rule {
         name: "z_intro",
         args: 4,
@@ -320,15 +349,15 @@ pub const RULES: &[Rule] = &[
     // the type has, which is why its premise count is open.
     Rule {
         name: "convert",
-        args: 2,
+        args: 3,
         premises: 0,
-        needs_env: true,
+        needs_env: false,
     },
     Rule {
         name: "induction_on",
-        args: 3,
+        args: 4,
         premises: usize::MAX,
-        needs_env: true,
+        needs_env: false,
     },
 ];
 
@@ -389,6 +418,23 @@ pub fn apply_with(
         format!("the kernel refused the step: {e:?}")
     }
     let term = |i: usize| parse_term(&args[i]);
+    // A position is a string of moves: `a` and `b` are the two sides of a sum, `m`
+    // and `n` the two sides of a product, `s` the successor. It is the only rule
+    // argument that is a list, and one letter per level says where the rewrite is.
+    fn parse_moves(text: &str) -> Result<Vec<kernel::Move>, String> {
+        let mut out = Vec::new();
+        for c in text.chars() {
+            out.push(match c {
+                'a' => kernel::Move::AddL,
+                'b' => kernel::Move::AddR,
+                'm' => kernel::Move::MulL,
+                'n' => kernel::Move::MulR,
+                's' => kernel::Move::Succ,
+                _ => return Err(format!("artifact: `{c}` is not a position move")),
+            });
+        }
+        Ok(out)
+    }
     let prop = |i: usize| parse_prop(&args[i]);
     let name = |i: usize| -> Result<String, String> { Ok(args[i].clone()) };
     let num = |i: usize| {
@@ -403,6 +449,11 @@ pub fn apply_with(
         "trans" => kernel::trans(&premises[0], &premises[1]).map_err(refused),
         "add_congr" => kernel::add_congr(&premises[0], &premises[1]).map_err(refused),
         "mul_congr" => kernel::mul_congr(&premises[0], &premises[1]).map_err(refused),
+        "congr_at" => {
+            let whole = term(0)?;
+            let path = parse_moves(&args[1])?;
+            kernel::congr_at(&premises[0], &whole, &path).map_err(refused)
+        }
         "all_elim" => kernel::all_elim(&premises[0], &term(0)?).map_err(refused),
         "all_intro" => kernel::all_intro(&name(0)?, &premises[0]).map_err(refused),
         "induction" => {
@@ -453,6 +504,18 @@ pub fn apply_with(
         .map_err(refused),
         "divmod_eq" => crate::divmod::divmod_eq(&premises[0]).map_err(refused),
         "divmod_lt" => crate::divmod::divmod_lt(&premises[0]).map_err(refused),
+        "ceil_intro" => kernel::ceil_intro(
+            &term(0)?,
+            &term(1)?,
+            &term(2)?,
+            &term(3)?,
+            &premises[0],
+            &premises[1],
+            &premises[2],
+        )
+        .map_err(refused),
+        "ceil_up" => kernel::ceil_up(&premises[0]).map_err(refused),
+        "ceil_down" => kernel::ceil_down(&premises[0]).map_err(refused),
         "z_intro" => kernel::z_intro(&term(0)?, &term(1)?, &term(2)?, &term(3)?, &premises[0])
             .map_err(refused),
         "z_elim" => kernel::z_elim(&premises[0]).map_err(refused),
@@ -469,11 +532,43 @@ pub fn apply_with(
             kernel::eval_lit(op, num(1)?, num(2)?).map_err(refused)
         }
         "convert" => {
-            let env = env.expect("the environment is checked above");
-            kernel::convert(env, &term(0)?, &term(1)?).map_err(refused)
+            // The step carries the environment it reduces in: a fold's case table
+            // is what makes two terms equal, and a file that named the fold and
+            // left its definition in the tree would prove something only beside
+            // the source it came from. A step that declares nothing reduces in the
+            // header's environment, which is what a file that declares its types
+            // once and writes `(env)` on every step relies on.
+            let carried =
+                parse_env(&args[2]).map_err(|e| format!("artifact: `convert` declares: {e}"))?;
+            let declared = if carried.signatures().is_empty() && carried.functions().is_empty() {
+                match env {
+                    Some(header) => header,
+                    None => {
+                        return Err("artifact: `convert` declares nothing and the artifact declares no environment either".to_string())
+                    }
+                }
+            } else {
+                &carried
+            };
+            kernel::convert(declared, &term(0)?, &term(1)?).map_err(refused)
         }
         "subst_eq" => {
-            let env = env.expect("the environment is checked above");
+            // The rewrite names the fold it moves a term under, so it carries the
+            // declarations that make the name mean something - the same reason
+            // `convert` does. The first argument is the side, written as a literal
+            // because it is not a term.
+            let carried = parse_env(&args[1])
+                .map_err(|e| format!("artifact: `subst_eq` declares: {e}"))?;
+            let env = if carried.signatures().is_empty() && carried.functions().is_empty() {
+                match env {
+                    Some(header) => header,
+                    None => {
+                        return Err("artifact: `subst_eq` declares nothing and the artifact declares no environment either".to_string())
+                    }
+                }
+            } else {
+                &carried
+            };
             let side = match term(0)? {
                 Expr::Lit(0) => kernel::Side::Both,
                 Expr::Lit(1) => kernel::Side::Left,
@@ -487,7 +582,20 @@ pub fn apply_with(
             kernel::subst_eq(env, &premises[0], &premises[1], side).map_err(refused)
         }
         "induction_on" => {
-            let env = env.expect("the environment is checked above");
+            // The type it eliminates and the case tables that make its terms
+            // compute both come from the step, for the reason `convert` does.
+            let carried = parse_env(&args[3])
+                .map_err(|e| format!("artifact: `induction_on` declares: {e}"))?;
+            let env = if carried.signatures().is_empty() && carried.functions().is_empty() {
+                match env {
+                    Some(header) => header,
+                    None => {
+                        return Err("artifact: `induction_on` declares nothing and the artifact declares no environment either".to_string())
+                    }
+                }
+            } else {
+                &carried
+            };
             let ind = name(0)?;
             let signature = match env.signature(&ind) {
                 Some(signature) => signature.clone(),
@@ -497,27 +605,47 @@ pub fn apply_with(
                     ))
                 }
             };
-            let mut pairs: Vec<(String, Thm)> = Vec::new();
+            // A case is labelled `ctor(b1;b2)`: the constructor it is the case
+            // of, and the names its arguments are bound to. The names are not
+            // decoration - the case's statement mentions them - so they travel
+            // with the case instead of being guessed from the constructor.
+            let mut pairs: Vec<(String, Vec<String>, Thm)> = Vec::new();
             for (position, (label, id)) in labels.iter().enumerate() {
                 if label.is_empty() {
                     return Err(format!(
                         "artifact: `induction_on` needs every premise labelled with the constructor it is the case of, and the step gives `{id}` unlabelled"
                     ));
                 }
-                if !signature.ctors.iter().any(|c| c.name == *label) {
+                let (ctor, binders) = match (label.split_once('('), label.ends_with(')')) {
+                    (Some((ctor, rest)), true) => {
+                        let inside = &rest[..rest.len() - 1];
+                        let binders: Vec<String> = if inside.is_empty() {
+                            Vec::new()
+                        } else {
+                            inside.split(';').map(|b| b.to_string()).collect()
+                        };
+                        (ctor.to_string(), binders)
+                    }
+                    _ => {
+                        return Err(format!(
+                            "artifact: the premise `{id}` is labelled `{label}` and a case names its binders - `cons(a;xs)` - because the case's statement mentions them"
+                        ))
+                    }
+                };
+                if !signature.ctors.iter().any(|c| c.name == ctor) {
                     return Err(format!(
-                        "artifact: the step labels a premise `{label}` and `{ind}` has no such constructor"
+                        "artifact: the step labels a premise `{ctor}` and `{ind}` has no such constructor"
                     ));
                 }
-                if pairs.iter().any(|(other, _)| other == label) {
+                if pairs.iter().any(|(other, _, _)| *other == ctor) {
                     return Err(format!(
-                        "artifact: the step labels two premises `{label}` and a constructor has one case"
+                        "artifact: the step labels two premises `{ctor}` and a constructor has one case"
                     ));
                 }
-                pairs.push((label.clone(), premises[position].clone()));
+                pairs.push((ctor, binders, premises[position].clone()));
             }
             for ctor in &signature.ctors {
-                if !pairs.iter().any(|(label, _)| *label == ctor.name) {
+                if !pairs.iter().any(|(label, _, _)| *label == ctor.name) {
                     return Err(format!(
                         "artifact: `induction_on` over `{ind}` needs a premise for the constructor `{}`, and the step gives none",
                         ctor.name
@@ -526,12 +654,12 @@ pub fn apply_with(
             }
             let name_refs: Vec<Vec<&str>> = pairs
                 .iter()
-                .map(|(label, _)| vec![label.as_str()])
+                .map(|(_, binders, _)| binders.iter().map(|b| b.as_str()).collect())
                 .collect();
             let cases: Vec<(&[&str], &Thm)> = name_refs
                 .iter()
                 .zip(pairs.iter())
-                .map(|(names, (_, thm))| (names.as_slice(), thm))
+                .map(|(names, (_, _, thm))| (names.as_slice(), thm))
                 .collect();
             kernel::induction_on(env, &ind, &name(1)?, &prop(2)?, &cases).map_err(refused)
         }
@@ -602,6 +730,192 @@ fn as_ty(node: &Node) -> Result<crate::data::Ty, String> {
             rest.len()
         )),
     }
+}
+
+/// A type as the artifact writes it, in the syntax `as_ty` reads back.
+pub fn show_ty(ty: &crate::data::Ty) -> String {
+    use crate::data::Ty;
+    match ty {
+        Ty::Nat => "(nat)".to_string(),
+        Ty::SelfType => "(self)".to_string(),
+        Ty::Param(p) => format!("(param {p})"),
+        Ty::Named(name, args) => {
+            let mut out = format!("(named {name}");
+            for arg in args {
+                out.push(' ');
+                out.push_str(&show_ty(arg));
+            }
+            out.push(')');
+            out
+        }
+        Ty::Arrow(a, b) => format!("(arrow {} {})", show_ty(a), show_ty(b)),
+    }
+}
+
+/// The environment a step reads, as one field.
+///
+/// A `convert` says two terms are equal by computation, and computation is the
+/// environment: a fold's case table is what reduces. An artifact that named the
+/// fold and left its definition in the tree would be a file that proves something
+/// only beside the source it came from. So the step carries the declarations it
+/// used - the inductives, their constructors, and the folds - and the checker
+/// rebuilds them and reduces against that.
+pub fn show_env(env: &crate::data::Env) -> String {
+    let mut out = String::from("(env");
+    for signature in env.signatures() {
+        out.push_str(&format!(" (inductive {}", signature.name));
+        for param in &signature.params {
+            out.push_str(&format!(" {param}"));
+        }
+        out.push(')');
+        for ctor in &signature.ctors {
+            out.push_str(&format!(" (ctor {} {}", signature.name, ctor.name));
+            for arg in &ctor.args {
+                out.push(' ');
+                out.push_str(&show_ty(arg));
+            }
+            out.push(')');
+        }
+    }
+    for function in env.functions() {
+        out.push_str(&format!(" (fn {} ({}) {}", function.name, function.params.join(" "), function.ind));
+        for case in &function.cases {
+            out.push_str(&format!(
+                " (case {} ({}) {})",
+                case.ctor,
+                case.binders.join(" "),
+                show_term(&case.body)
+            ));
+        }
+        out.push(')');
+    }
+    out.push(')');
+    out
+}
+
+/// The environment `show_env` wrote, checked the way the kernel checks a
+/// declaration.
+///
+/// Nothing is trusted because the file said it: `Env::declare` runs the positivity
+/// and shape checks and `Env::define` runs the totality check, so a fold that calls
+/// itself on the value it was given is refused here with the kernel's own reason
+/// and not accepted as a definition the artifact made up.
+pub fn parse_env(text: &str) -> Result<crate::data::Env, String> {
+    use crate::data::{Ctor, Env, Fn, Signature};
+    let node = parse_node(text)?;
+    let items = match &node {
+        Node::List(items) => items,
+        Node::Atom(a) => return Err(format!("artifact: `{a}` is not an environment")),
+    };
+    match items.first() {
+        Some(Node::Atom(head)) if head == "env" => {}
+        _ => return Err("artifact: an environment starts with `env`".to_string()),
+    }
+    let mut env = Env::new();
+    let mut pending: Option<Signature> = None;
+    for item in &items[1..] {
+        let list = match item {
+            Node::List(items) => items,
+            Node::Atom(a) => return Err(format!("artifact: `{a}` is not an environment entry")),
+        };
+        let head = match list.first() {
+            Some(Node::Atom(h)) => h.clone(),
+            _ => return Err("artifact: an environment entry has no head".to_string()),
+        };
+        let rest = &list[1..];
+        let atom = |n: usize| -> Result<String, String> {
+            match rest.get(n) {
+                Some(Node::Atom(a)) => Ok(a.clone()),
+                _ => Err(format!("artifact: `{head}` needs a name at position {n}")),
+            }
+        };
+        match head.as_str() {
+            "inductive" => {
+                if let Some(signature) = pending.take() {
+                    env.declare(signature)?;
+                }
+                let name = atom(0)?;
+                let params = rest[1..]
+                    .iter()
+                    .map(|p| match p {
+                        Node::Atom(a) => Ok(a.clone()),
+                        _ => Err("artifact: an inductive's parameter is an atom".to_string()),
+                    })
+                    .collect::<Result<Vec<String>, String>>()?;
+                pending = Some(Signature { name, params, ctors: Vec::new() });
+            }
+            "ctor" => {
+                let Some(signature) = pending.as_mut() else {
+                    return Err("artifact: a constructor comes before its inductive".to_string());
+                };
+                if atom(0)? != signature.name {
+                    return Err(format!(
+                        "artifact: a constructor of `{}` is listed under `{}`",
+                        atom(0)?,
+                        signature.name
+                    ));
+                }
+                let name = atom(1)?;
+                let mut args = Vec::new();
+                for arg in &rest[2..] {
+                    args.push(as_ty(arg)?);
+                }
+                signature.ctors.push(Ctor { name, args });
+            }
+            "fn" => {
+                if let Some(signature) = pending.take() {
+                    env.declare(signature)?;
+                }
+                let name = atom(0)?;
+                let params = match rest.get(1) {
+                    Some(Node::List(ps)) => ps
+                        .iter()
+                        .map(|p| match p {
+                            Node::Atom(a) => Ok(a.clone()),
+                            _ => Err("artifact: a parameter is an atom".to_string()),
+                        })
+                        .collect::<Result<Vec<String>, String>>()?,
+                    _ => return Err("artifact: a fold's parameters are a list".to_string()),
+                };
+                let ind = atom(2)?;
+                let mut cases = Vec::new();
+                for case in &rest[3..] {
+                    let items = match case {
+                        Node::List(items) => items,
+                        Node::Atom(a) => return Err(format!("artifact: `{a}` is not a case")),
+                    };
+                    if !matches!(items.first(), Some(Node::Atom(h)) if h == "case") {
+                        return Err("artifact: a fold's case is a `case`".to_string());
+                    }
+                    let ctor = match items.get(1) {
+                        Some(Node::Atom(a)) => a.clone(),
+                        _ => return Err("artifact: a case names a constructor".to_string()),
+                    };
+                    let binders = match items.get(2) {
+                        Some(Node::List(bs)) => bs
+                            .iter()
+                            .map(|b| match b {
+                                Node::Atom(a) => Ok(a.clone()),
+                                _ => Err("artifact: a binder is an atom".to_string()),
+                            })
+                            .collect::<Result<Vec<String>, String>>()?,
+                        _ => return Err("artifact: a case's binders are a list".to_string()),
+                    };
+                    let body = match items.get(3) {
+                        Some(node) => as_term(node)?,
+                        None => return Err("artifact: a case has a body".to_string()),
+                    };
+                    cases.push(crate::data::Case { ctor, binders, body });
+                }
+                env.define(Fn { name, params, ind, cases })?;
+            }
+            other => return Err(format!("artifact: `{other}` is not an environment entry")),
+        }
+    }
+    if let Some(signature) = pending.take() {
+        env.declare(signature)?;
+    }
+    Ok(env)
 }
 
 /// One inductive type the artifact declared, and the constructors that name it,
@@ -767,7 +1081,7 @@ impl Recorder {
 /// The text of an artifact, one line per item, tab-separated:
 ///
 /// ```text
-/// burhan-artifact 1
+/// burhan-artifact 2
 /// assume<TAB>h<TAB>(= (var a) (var b))
 /// step<TAB>s1<TAB>refl<TAB>(var a)<TAB><TAB>(= (var a) (var a))
 /// theorem<TAB>s1<TAB>(= (var a) (var a))
@@ -798,6 +1112,38 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
     let mut theorem: Option<(String, Prop)> = None;
     let mut seen_header = false;
     let mut env: crate::data::Env = crate::data::Env::new();
+    // The declarations the steps carry, read before any step is checked.
+    //
+    // The environment is a property of the proof, and a step that reduces carries
+    // it so the file does not lean on the source it came from. A file that carries
+    // it once has declared it: the steps that only name a constructor - `refl`,
+    // `sym`, `trans` - do not repeat the table, and the check reads the file's
+    // declarations rather than each step's.
+    let (carried_declared, carried_fns): (Vec<Declared>, Vec<String>) = {
+        let mut declared: Vec<Declared> = Vec::new();
+        let mut functions: Vec<String> = Vec::new();
+        for line in text.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields.len() < 4 || fields[0] != "step" {
+                continue;
+            }
+            let Some(carried) = fields[3]
+                .split(';')
+                .find(|argument| argument.starts_with("(env"))
+                .and_then(|argument| parse_env(argument).ok())
+            else {
+                continue;
+            };
+            for signature in carried.signatures() {
+                declared.push(Declared {
+                    name: signature.name.clone(),
+                    ctors: signature.ctors.iter().map(|c| c.name.clone()).collect(),
+                });
+            }
+            functions.extend(carried.functions().iter().map(|f| f.name.clone()));
+        }
+        (declared, functions)
+    };
     let mut declared: Vec<Declared> = Vec::new();
     let mut pending: Option<(crate::data::Signature, Vec<String>)> = None;
     let mut env_count: Option<usize> = None;
@@ -1087,14 +1433,21 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     }
                 }
                 syms_in_prop(&claimed, &mut named);
+                // A step that carries an environment declares its own inductives.
+                // The header's `env` line counts what the header declares, so the
+                // two lists stay apart and a symbol passes if either names it.
                 let mut undeclared = false;
                 for ctor in &named {
-                    match declared.iter().find(|d| d.ctors.contains(ctor)) {
+                    match declared.iter().chain(carried_declared.iter()).find(|d| d.ctors.contains(ctor)) {
                         Some(owner) => {
                             if !used_inductives.contains(&owner.name) {
                                 used_inductives.push(owner.name.clone());
                             }
                         }
+                        // A fold the step declared is a symbol it may name: it is
+                        // not a constructor, and a step that carries a definition
+                        // is exactly what the carried environment is for.
+                        None if carried_fns.contains(ctor) => {}
                         None => {
                             failures.push(format!(
                                 "line {line}: the step `{id}` uses the constructor `{ctor}` and no inductive the artifact declares has it"
@@ -1535,6 +1888,23 @@ pub fn parse_prop(text: &str) -> Result<Prop, String> {
     as_prop(&parse_node(text)?)
 }
 
+/// The same string the replay reads: one letter per level of the position.
+///
+/// Written beside the reader, because the two are one format. A move the reader
+/// does not know cannot be written: the match is total, so a new `Move` breaks
+/// this function before it breaks an artifact.
+pub fn show_moves(path: &[kernel::Move]) -> String {
+    path.iter()
+        .map(|m| match m {
+            kernel::Move::AddL => 'a',
+            kernel::Move::AddR => 'b',
+            kernel::Move::MulL => 'm',
+            kernel::Move::MulR => 'n',
+            kernel::Move::Succ => 's',
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1565,11 +1935,11 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 1. A header that is not the version line.
     #[test]
     fn a_wrong_header_is_refused() {
-        let text = ONE_STEP.replace("burhan-artifact 1", "burhan-artifact 2");
+        let text = ONE_STEP.replace("burhan-artifact 1", "burhan-artifact 3");
         let failures = check(&text).expect_err("a version this reader does not know is refused");
         assert!(
             failures[0].contains("burhan-artifact 1"),
-            "the refusal names the version it wants: {failures:?}"
+            "the refusal names the version it reads: {failures:?}"
         );
     }
 
@@ -1763,7 +2133,19 @@ theorem\ts2\t(= (var b) (var a))\n";
         // from a chain file and no longer appear in the kernel's lists. They are
         // named here once, so a name that leaves the kernel without a definition
         // behind it still fails.
-        const DERIVED: [&str; 3] = ["divmod_intro", "divmod_eq", "divmod_lt"];
+        //
+        // The ceiling's three are the same shape and were not named here: the
+        // kernel's own header says `divmod`'s three and `ceil`'s three are
+        // compositions over the rules, and `NOT_RULES` lists them with that
+        // reason. `recorder` wrapped all six; the table had three.
+        const DERIVED: [&str; 6] = [
+            "divmod_intro",
+            "divmod_eq",
+            "divmod_lt",
+            "ceil_intro",
+            "ceil_up",
+            "ceil_down",
+        ];
         let declared = declared_rules();
         for name in &declared {
             assert!(
@@ -1784,6 +2166,49 @@ theorem\ts2\t(= (var b) (var a))\n";
             RULES.len(),
             expected,
             "the two lists are the same length"
+        );
+    }
+
+    /// The environment has a text form, and the text is the definitions.
+    ///
+    /// The round trip is not enough on its own - two printers can agree on
+    /// nothing - so the second half reduces in the parsed environment: a `convert`
+    /// that needs a fold's case table answers the same in the copy as in the
+    /// original, and a fold whose body was lost would refuse instead.
+    #[test]
+    fn the_environment_has_a_text_form_and_the_text_reduces() {
+        let c3 = crate::c3::c3_environment().expect("the c3 environment builds");
+        let text = show_env(&c3);
+        let back = parse_env(&text).expect("the text parses back");
+        assert_eq!(show_env(&back), text, "the text prints the same again");
+        let gg = Expr::Sym(
+            "c3_mul_g".to_string(),
+            vec![Expr::Sym("c3_g".to_string(), vec![])],
+        );
+        let g2 = Expr::Sym("c3_g2".to_string(), vec![]);
+        assert!(
+            crate::kernel::convert(&c3, &gg, &g2).is_ok(),
+            "the original reduces g*g to g2"
+        );
+        let proved = crate::kernel::convert(&back, &gg, &g2)
+            .expect("the parsed environment reduces the fold the step declared");
+        assert_eq!(*proved.concl(), Prop::Eq(gg.clone(), g2.clone()));
+
+        let broken = "(env (inductive N) (ctor N z) (ctor N s (self)) (fn f () N (case z (sym z)) (case s (k) (f (var k)))))";
+        assert!(
+            parse_env(broken).is_err(),
+            "a fold that calls itself on what it was given is refused"
+        );
+
+        let factorial = crate::data::factorial_env().expect("the factorial environment builds");
+        let text = show_env(&factorial);
+        let back = parse_env(&text).expect("the factorial environment parses back");
+        assert_eq!(show_env(&back), text);
+        let fact_zero = Expr::Sym("fact".to_string(), vec![Expr::lit(0)]);
+        let one = Expr::Succ(Box::new(Expr::lit(0)));
+        assert!(
+            crate::kernel::convert(&back, &fact_zero, &one).is_ok(),
+            "the parsed factorial reduces fact 0 to 1"
         );
     }
 
@@ -1856,29 +2281,53 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         assert_eq!(report.steps, 1);
     }
 
-    /// `convert` reads the environment: a step of it is a real step now, not a
-    /// refusal, and the two terms it names are checked in the declared env.
+    /// `convert` reduces in the environment its step declares.
+    ///
+    /// Three directions, because the point is not that a step can declare
+    /// something but that the declaration is what the step is checked against. A
+    /// step that declares the inductive its terms name checks with no `inductive`
+    /// line in the header at all. A step that declares nothing is refused, and the
+    /// refusal names the constructor, so under-declaring fails instead of passing
+    /// on the header's word. And a step that writes `(env)` reduces in the
+    /// header's environment, which is what a file that declares its types once
+    /// relies on.
     #[test]
-    fn convert_runs_against_the_declared_environment() {
-        let text = "burhan-artifact 1\nenv\t1\n\
-inductive\tBool\t\n\
-ctor\tBool\ttrue\t\n\
-step\ts1\tconvert\t(sym true);(sym true)\t\t(= (sym true) (sym true))\n\
+    fn convert_runs_in_the_environment_its_step_declares() {
+        let declared = "burhan-artifact 1\nenv\t0\n\
+step\ts1\tconvert\t(sym true);(sym true);(env (inductive Bool) (ctor Bool true))\t\t(= (sym true) (sym true))\n\
 theorem\ts1\t(= (sym true) (sym true))\n";
-        let report = check(text).expect("convert runs against the declared environment");
+        let report = check(declared).expect("the step declares what it reads");
         assert_eq!(report.steps, 1);
-        // The same step without the declaration is refused, so the arm really
-        // reads the environment and is not accepting on its own.
+
         let bare = "burhan-artifact 1\nenv\t0\n\
-step\ts1\tconvert\t(sym true);(sym true)\t\t(= (sym true) (sym true))\n\
+step\ts1\tconvert\t(sym true);(sym true);(env)\t\t(= (sym true) (sym true))\n\
 theorem\ts1\t(= (sym true) (sym true))\n";
-        let failures = check(bare).expect_err("convert without the inductive is refused");
+        let failures = check(bare).expect_err("a step that declares nothing is refused");
+        assert!(
+            failures.iter().any(|f| f.contains("does not declare")),
+            "the refusal is about the symbol: {failures:?}"
+        );
+
+        // The declaration is the file's, and the check is what refuses a name
+        // nothing in the file declares - not the replay, and not a loosened
+        // reading of the header.
+        let unnamed = "burhan-artifact 1\nenv\t0\n\
+step\ts1\trefl\t(sym true)\t\t(= (sym true) (sym true))\n\
+theorem\ts1\t(= (sym true) (sym true))\n";
+        let failures = check(unnamed).expect_err("a name nothing declares is refused");
         assert!(
             failures
                 .iter()
-                .any(|f| f.contains("constructor `true`") || f.contains("the kernel refused")),
-            "the refusal is about the missing declaration: {failures:?}"
+                .any(|f| f.contains("`true`") && f.contains("no inductive the artifact declares has it")),
+            "the refusal names the constructor: {failures:?}"
         );
+
+        let header = "burhan-artifact 1\nenv\t1\n\
+inductive\tBool\t\n\
+ctor\tBool\ttrue\t\n\
+step\ts1\tconvert\t(sym true);(sym true);(env)\t\t(= (sym true) (sym true))\n\
+theorem\ts1\t(= (sym true) (sym true))\n";
+        check(header).expect("the header's declaration is read when the step declares none");
     }
 
     /// A line that names no section is refused, and the refusal lists the sections
@@ -2339,16 +2788,116 @@ ctor\tBool\ttrue\t\n\
 ctor\tBool\tfalse\t\n\
 step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
 step\ts2\trefl\t(var b)\t\t(= (var b) (var b))\n\
-step\ts3\tinduction_on\tBool;x;(= (var a) (var a))\t{map}\t(= (var a) (var a))\n\
-theorem\ts3\t(= (var a) (var a))\n"
+step\ts3\tinduction_on\tBool;x;(= (var a) (var a));(env)\t{map}\t(all x (= (var a) (var a)))\n\
+theorem\ts3\t(all x (= (var a) (var a)))\n"
         )
+    }
+
+    /// A `List` environment, so a case can have zero arguments and two.
+    fn list_env() -> crate::data::Env {
+        use crate::data::{Ctor, Env, Signature, Ty};
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "List".into(),
+            params: vec!["A".into()],
+            ctors: vec![
+                Ctor {
+                    name: "nil".into(),
+                    args: vec![],
+                },
+                Ctor {
+                    name: "cons".into(),
+                    args: vec![Ty::Param("A".into()), Ty::SelfType],
+                },
+            ],
+        })
+        .expect("the list declares");
+        env
+    }
+
+    /// A case names the binders its statement mentions, and the file is read
+    /// against them.
+    ///
+    /// The label is `ctor(b1;b2)`, always with the parentheses, including the
+    /// empty ones: `nil()` is the case of a constructor with no arguments, and it
+    /// is written that way rather than as `nil` so the parser has one rule and
+    /// not a special case. The names matter because the case's statement mentions
+    /// them - `cons(x;y)` and `cons(a;b)` are different files - so they travel
+    /// with the case instead of being read off the constructor.
+    #[test]
+    fn a_case_names_the_binders_its_statement_mentions() {
+        let env = list_env();
+        let declared = show_env(&env);
+        // The motive does not mention the inductive variable, so both cases are
+        // the same statement and the case tables are the only thing in play.
+        let at = "(= (var a) (var a))";
+        let text = |labels: &str| {
+            format!(
+                "{VERSION}\nenv\t0\n\
+assume\th1\t{at}\n\
+step\ts1\trefl\t(var a)\t\t{at}\n\
+step\ts2\tassume\th1\t\t{at}\n\
+step\ts3\tinduction_on\tList;xs;{at};{declared}\t{labels}\t(all xs {at})\n\
+theorem\ts3\t(all xs {at})\n"
+            )
+        };
+
+        // Zero arguments and two, in one file: `nil()` and `cons(x;y)`.
+        let report = check(&text("nil()=s1,cons(x;y)=s2")).expect("both cases check");
+        assert_eq!(report.steps, 3);
+
+        // The parentheses are not optional, and the refusal says why they exist.
+        let failures =
+            check(&text("nil=s1,cons(x;y)=s2")).expect_err("a label without binders is refused");
+        assert!(
+            failures.iter().any(|f| f.contains("names its binders")),
+            "the refusal says what a label is: {failures:?}"
+        );
+    }
+
+    /// The binder name a case is read with is the one the case's statement uses.
+    ///
+    /// This is the loophole the old replay had: it built one binder named after
+    /// the constructor, so a `cons` case was read as `cons a xs` at a binder
+    /// called `cons`. A motive that mentions the inductive variable makes the
+    /// difference visible, and the case the step proves is then not the case it
+    /// claims.
+    #[test]
+    fn a_case_whose_binder_is_named_after_the_constructor_is_refused() {
+        let env = list_env();
+        let declared = show_env(&env);
+        let motive = "(= (var xs) (var xs))";
+        let text = |labels: &str| {
+            format!(
+                "{VERSION}\nenv\t0\n\
+assume\th1\t(= (var y) (var y))\n\
+step\ts1\trefl\t(sym nil)\t\t(= (sym nil) (sym nil))\n\
+step\ts2\trefl\t(sym cons (var x) (var y))\t\t(= (sym cons (var x) (var y)) (sym cons (var x) (var y)))\n\
+step\ts3\tand_intro\t\ts2,s2\t(and (= (sym cons (var x) (var y)) (sym cons (var x) (var y))) (= (sym cons (var x) (var y)) (sym cons (var x) (var y))))\n\
+step\ts4\tinduction_on\tList;xs;{motive};{declared}\t{labels}\t(all xs {motive})\n\
+theorem\ts4\t(all xs {motive})\n"
+            )
+        };
+        // The hypothesis a recursive case has to assume is `(= y y)`; here the
+        // point is the binder, so the case simply carries it.
+        let with_binders = text("nil()=s1,cons(x;y)=s2");
+        let ok = check(&with_binders);
+        // Whether this file checks is not the point of this test - the point is
+        // that the two labels below are not the same case.
+        let _ = ok;
+        let failures = check(&text("nil()=s1,cons(cons;xs)=s2"))
+            .expect_err("a binder named after the constructor is refused");
+        assert!(
+            failures.iter().any(|f| f.contains("kernel refused the step")),
+            "the kernel refuses a case whose binders do not match: {failures:?}"
+        );
     }
 
     /// A constructor with no case in the map: the missing premise is the hole
     /// that makes the induction cover one case and claim to cover the type.
     #[test]
     fn an_induction_with_a_missing_case_is_refused() {
-        let failures = check(&with_two_cases("true=s1")).expect_err("a missing case is refused");
+        let failures = check(&with_two_cases("true()=s1")).expect_err("a missing case is refused");
         assert!(
             failures
                 .iter()
@@ -2361,7 +2910,7 @@ theorem\ts3\t(= (var a) (var a))\n"
     #[test]
     fn an_induction_case_for_an_unknown_constructor_is_refused() {
         let failures =
-            check(&with_two_cases("true=s1,other=s2")).expect_err("an unknown case is refused");
+            check(&with_two_cases("true()=s1,other()=s2")).expect_err("an unknown case is refused");
         assert!(
             failures
                 .iter()
@@ -2374,7 +2923,7 @@ theorem\ts3\t(= (var a) (var a))\n"
     #[test]
     fn an_induction_with_a_doubled_case_is_refused() {
         let failures =
-            check(&with_two_cases("true=s1,true=s2")).expect_err("a doubled case is refused");
+            check(&with_two_cases("true()=s1,true()=s2")).expect_err("a doubled case is refused");
         assert!(
             failures
                 .iter()

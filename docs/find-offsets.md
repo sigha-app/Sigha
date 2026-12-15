@@ -21,21 +21,22 @@ let chars: Vec<char> = text.chars().collect();                        // char ve
 while i < chars.len() && chars[i] != '{' { i += 1; }                  // indexed with it
 ```
 
-`eisenstein.rs` has non-ASCII bytes in a comment before its `derived()` list, so the byte offset
+Measured at `b20afc16`, the tree this audit was run on: `eisenstein.rs` has non-ASCII bytes in a
+comment before its `derived()` list, so the byte offset
 and the char index disagreed, the scan started past the list, and `registered_in` returned an
 **empty list without an error**. `eisenstein` - 79 theorems - was simply not in the registered
 set, and 62 rows of the page came out with no dependencies in the generator's output. The page
 was right; the port was silently empty.
 
 Found by comparing the generator's 278 rows against the page's, row by row: 62 rows disagreed and
-all 62 were in `eisenstein`. Fixed in `ab59266a` by searching in the char vector, so both sides
+all 62 were in `eisenstein`. Fixed in `05e2ab52` by searching in the char vector, so both sides
 of the index are char indices. After the fix: 278 rows, 0 mismatches, field by field.
 
 **That is what shape 1 looks like from the outside: not a crash, a hole.**
 
 ## The audit
 
-Every `.find(`, `.rfind(` and `.position(` in `crates/` at `2e058887`, then every site where the
+Every `.find(`, `.rfind(` and `.position(` in `crates/` at `b20afc16`, then every site where the
 offset it returns is used as an index or inside a slice:
 
 ```
@@ -176,5 +177,5 @@ will not say so. If it slices a `&str` at `find(...) + k`, `k` has to be the len
 pattern or the slice can land inside a character.
 
 The check that catches shape 1 is not a compiler warning: it is a comparison against a source
-that was produced another way. That is how this one was found - 62 rows of disagreement, all in
-one module, from a function that returned an empty list and no error.
+that was produced another way. That is how this one was found at `b20afc16` - 62 rows of
+disagreement, all in one module, from a function that returned an empty list and no error.

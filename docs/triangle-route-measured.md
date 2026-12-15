@@ -12,7 +12,7 @@ Every number is a kernel step count printed by
 
     cargo test -p burhan --lib triangle --offline -- --nocapture
 
-on `331d39a` + `lane/burhan-triangle-third`. The column named *occurrences* is
+on `c999cebe` + `lane/burhan-triangle-third`. The column named *occurrences* is
 `Thm::occurrences()`, the same column `crates/burhan/src/catalogue.rs:133`
 writes into `gates/catalogue.tsv`; the tree's 35,022, 35,570, 70,454 and 6,100
 are that column, so the comparison below uses it. *Distinct* is `Thm::steps()`,
