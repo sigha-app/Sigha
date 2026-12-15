@@ -18,6 +18,7 @@ mod push;
 mod json;
 mod lanes;
 mod laws;
+mod library;
 mod prove;
 mod map;
 mod matrix;
@@ -159,6 +160,7 @@ fn main() {
         }
         Some("casts") => std::process::exit(casts::run(&args[1..])),
         Some("catalogue") => std::process::exit(catalogue::run(&args[1..])),
+        Some("library") => std::process::exit(library::run(&args[1..])),
         Some("tables") => std::process::exit(tables::run(&args[1..])),
         Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),

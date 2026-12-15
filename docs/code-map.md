@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 57 `mod`, 956 `use`, 1012 path expressions written in the code. Glob imports in this tree: **142**, in **92** of the 628 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 61 `mod`, 973 `use`, 1044 path expressions written in the code. Glob imports in this tree: **153**, in **96** of the 643 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-92 modules.
+106 modules.
 
 ```mermaid
 graph LR
@@ -240,6 +240,8 @@ graph LR
   crate__affine__tests(["affine::tests"])
   crate__artifact(["artifact"])
   crate__artifact__tests(["artifact::tests"])
+  crate__attempt(["attempt"])
+  crate__attempt__tests(["attempt::tests"])
   crate__bits(["bits"])
   crate__bounds(["bounds"])
   crate__bridge(["bridge"])
@@ -247,6 +249,7 @@ graph LR
   crate__c3__sign_tests(["c3::sign_tests"])
   crate__c3__tests(["c3::tests"])
   crate__catalogue(["catalogue"])
+  crate__catalogue__artifact_fingerprints(["catalogue::artifact_fingerprints"])
   crate__catalogue__printed_form_tests(["catalogue::printed_form_tests"])
   crate__catalogue__tests(["catalogue::tests"])
   crate__cells(["cells"])
@@ -257,6 +260,7 @@ graph LR
   crate__counterexample(["counterexample"])
   crate__counterexample__tests(["counterexample::tests"])
   crate__data(["data"])
+  crate__data__probe(["data::probe"])
   crate__data__tests(["data::tests"])
   crate__defs(["defs"])
   crate__divmod(["divmod"])
@@ -276,6 +280,7 @@ graph LR
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
   crate__fraction(["fraction"])
+  crate__fraction__script_probe(["fraction::script_probe"])
   crate__fraction__tests(["fraction::tests"])
   crate__grassmann(["grassmann"])
   crate__grassmann__tests(["grassmann::tests"])
@@ -284,6 +289,9 @@ graph LR
   crate__kernel__trusted_lists(["kernel::trusted_lists"])
   crate__kraft(["kraft"])
   crate__kraft__tests(["kraft::tests"])
+  crate__lattice(["lattice"])
+  crate__lattice__tests(["lattice::tests"])
+  crate__library(["library"])
   crate__machine(["machine"])
   crate__measure(["measure"])
   crate__metric(["metric"])
@@ -291,9 +299,12 @@ graph LR
   crate__neg(["neg"])
   crate__order(["order"])
   crate__order__antisym_tests(["order::antisym_tests"])
+  crate__order__script_probe(["order::script_probe"])
   crate__parity(["parity"])
+  crate__parity__script_probe(["parity::script_probe"])
   crate__peano(["peano"])
   crate__peano__report_tests(["peano::report_tests"])
+  crate__peano__script_probe(["peano::script_probe"])
   crate__perm(["perm"])
   crate__pi(["pi"])
   crate__pi__tests(["pi::tests"])
@@ -307,6 +318,8 @@ graph LR
   crate__source(["source"])
   crate__source__tests(["source::tests"])
   crate__subtract(["subtract"])
+  crate__sum(["sum"])
+  crate__sum__tests(["sum::tests"])
   crate__t2(["t2"])
   crate__t2__tests(["t2::tests"])
   crate__tactics(["tactics"])
@@ -322,6 +335,7 @@ graph LR
   crate__tropical(["tropical"])
   crate__tropical__tests(["tropical::tests"])
   crate__z(["z"])
+  crate__z__script_probe(["z::script_probe"])
   crate__z__tests(["z::tests"])
   crate__zorder(["zorder"])
   crate__zorder__measure_distance_bounds(["zorder::measure_distance_bounds"])
@@ -1044,7 +1058,7 @@ graph LR
 
 ### `xtask`
 
-55 modules.
+56 modules.
 
 ```mermaid
 graph LR
@@ -1076,6 +1090,7 @@ graph LR
   crate__lanes(["lanes"])
   crate__laws(["laws"])
   crate__laws__tests(["laws::tests"])
+  crate__library(["library"])
   crate__map(["map"])
   crate__matrix(["matrix"])
   crate__matrix__tests(["matrix::tests"])
@@ -1111,8 +1126,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1680 |
-| INFERRED | 345 |
+| EXTRACTED | 1727 |
+| INFERRED | 351 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1153,6 +1168,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::measure` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::pi` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::prove` | `sigha-base::crate` | INFERRED |
+| `burhan::crate::sum` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::t2` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::tactics` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::trig` | `sigha-base::crate` | INFERRED |
@@ -1320,7 +1336,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-formats::crate::threemf` | `sigha-scene::crate::mesh` | INFERRED |
 | `sigha-formats::crate::threemf` | `sigha-scene::crate::mesh::loss` | INFERRED |
 | `sigha-formats::crate::xlsx` | `sigha-model::crate` | INFERRED |
-| `sigha-formats::crate::zip` | `sigha-base::crate::buf` | INFERRED |
 
 ## Modules with a glob import
 
@@ -1330,12 +1345,12 @@ A glob brings names into a module with no edge written, so a count that passes t
 | --- | --- |
 | `crate` | 30 |
 | `crate::eisenstein` | 6 |
-| `crate::catalogue` | 4 |
+| `crate::catalogue` | 5 |
 | `crate::divmod` | 4 |
-| `crate::order` | 3 |
+| `crate::order` | 4 |
+| `crate::data` | 3 |
 | `crate::zorder` | 3 |
 | `crate::c3` | 2 |
 | `crate::chain` | 2 |
 | `crate::enc::mp4_write` | 2 |
-| `crate::mac_abi` | 2 |
 
