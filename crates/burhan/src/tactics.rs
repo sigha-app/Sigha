@@ -969,6 +969,40 @@ fn fresh_hole(goal: &Goal) -> Option<String> {
     None
 }
 
+/// The order relation: a goal `Le(a, b, k)` becomes the equation behind it.
+///
+/// `Le(a, b, k)` is `a + k = b` with the witness written down, so the goal is not closed
+/// here, it is stated in the shape the closers work on: the subgoal is that equation, and
+/// whatever closes it closes the order goal with `le_intro`. This is the same move `zeq`
+/// makes for the integer equality, and it is here because thirty-seven of the stops in
+/// the box "no entry for the shape" are `Le` goals whose sides are sums the normaliser
+/// can already order.
+pub struct Le;
+
+impl Tactic for Le {
+    fn name(&self) -> &'static str {
+        "le"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Le(a, b, k) = goal.target() else {
+            return Ok(None);
+        };
+        let (a, b, k) = (a.clone(), b.clone(), k.clone());
+        let eq = Prop::Eq(a.clone() + k.clone(), b.clone());
+        Ok(Some(Outcome::Split {
+            goals: vec![goal.with_target(eq)],
+            build: Box::new(move |subs| match subs.as_slice() {
+                [only] => crate::recorder::le_intro(&a, &b, &k, only),
+                _ => Err(Error::Shape("le: one witness takes one subgoal")),
+            }),
+        }))
+    }
+}
+
 /// The normaliser: `a = b` where both sides are sums of the same atoms closes with
 /// the sort's proof.
 ///
@@ -1132,7 +1166,7 @@ impl Tactic for Rewrite {
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     static LIST: &[&dyn Tactic] =
-        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
+        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &Le, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
     LIST
 }
 
