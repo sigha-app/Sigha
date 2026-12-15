@@ -639,6 +639,192 @@ fn as_ty(node: &Node) -> Result<crate::data::Ty, String> {
     }
 }
 
+/// A type as the artifact writes it, in the syntax `as_ty` reads back.
+pub fn show_ty(ty: &crate::data::Ty) -> String {
+    use crate::data::Ty;
+    match ty {
+        Ty::Nat => "(nat)".to_string(),
+        Ty::SelfType => "(self)".to_string(),
+        Ty::Param(p) => format!("(param {p})"),
+        Ty::Named(name, args) => {
+            let mut out = format!("(named {name}");
+            for arg in args {
+                out.push(' ');
+                out.push_str(&show_ty(arg));
+            }
+            out.push(')');
+            out
+        }
+        Ty::Arrow(a, b) => format!("(arrow {} {})", show_ty(a), show_ty(b)),
+    }
+}
+
+/// The environment a step reads, as one field.
+///
+/// A `convert` says two terms are equal by computation, and computation is the
+/// environment: a fold's case table is what reduces. An artifact that named the
+/// fold and left its definition in the tree would be a file that proves something
+/// only beside the source it came from. So the step carries the declarations it
+/// used - the inductives, their constructors, and the folds - and the checker
+/// rebuilds them and reduces against that.
+pub fn show_env(env: &crate::data::Env) -> String {
+    let mut out = String::from("(env");
+    for signature in env.signatures() {
+        out.push_str(&format!(" (inductive {}", signature.name));
+        for param in &signature.params {
+            out.push_str(&format!(" {param}"));
+        }
+        out.push(')');
+        for ctor in &signature.ctors {
+            out.push_str(&format!(" (ctor {} {}", signature.name, ctor.name));
+            for arg in &ctor.args {
+                out.push(' ');
+                out.push_str(&show_ty(arg));
+            }
+            out.push(')');
+        }
+    }
+    for function in env.functions() {
+        out.push_str(&format!(" (fn {} ({}) {}", function.name, function.params.join(" "), function.ind));
+        for case in &function.cases {
+            out.push_str(&format!(
+                " (case {} ({}) {})",
+                case.ctor,
+                case.binders.join(" "),
+                show_term(&case.body)
+            ));
+        }
+        out.push(')');
+    }
+    out.push(')');
+    out
+}
+
+/// The environment `show_env` wrote, checked the way the kernel checks a
+/// declaration.
+///
+/// Nothing is trusted because the file said it: `Env::declare` runs the positivity
+/// and shape checks and `Env::define` runs the totality check, so a fold that calls
+/// itself on the value it was given is refused here with the kernel's own reason
+/// and not accepted as a definition the artifact made up.
+pub fn parse_env(text: &str) -> Result<crate::data::Env, String> {
+    use crate::data::{Ctor, Env, Fn, Signature};
+    let node = parse_node(text)?;
+    let items = match &node {
+        Node::List(items) => items,
+        Node::Atom(a) => return Err(format!("artifact: `{a}` is not an environment")),
+    };
+    match items.first() {
+        Some(Node::Atom(head)) if head == "env" => {}
+        _ => return Err("artifact: an environment starts with `env`".to_string()),
+    }
+    let mut env = Env::new();
+    let mut pending: Option<Signature> = None;
+    for item in &items[1..] {
+        let list = match item {
+            Node::List(items) => items,
+            Node::Atom(a) => return Err(format!("artifact: `{a}` is not an environment entry")),
+        };
+        let head = match list.first() {
+            Some(Node::Atom(h)) => h.clone(),
+            _ => return Err("artifact: an environment entry has no head".to_string()),
+        };
+        let rest = &list[1..];
+        let atom = |n: usize| -> Result<String, String> {
+            match rest.get(n) {
+                Some(Node::Atom(a)) => Ok(a.clone()),
+                _ => Err(format!("artifact: `{head}` needs a name at position {n}")),
+            }
+        };
+        match head.as_str() {
+            "inductive" => {
+                if let Some(signature) = pending.take() {
+                    env.declare(signature)?;
+                }
+                let name = atom(0)?;
+                let params = rest[1..]
+                    .iter()
+                    .map(|p| match p {
+                        Node::Atom(a) => Ok(a.clone()),
+                        _ => Err("artifact: an inductive's parameter is an atom".to_string()),
+                    })
+                    .collect::<Result<Vec<String>, String>>()?;
+                pending = Some(Signature { name, params, ctors: Vec::new() });
+            }
+            "ctor" => {
+                let Some(signature) = pending.as_mut() else {
+                    return Err("artifact: a constructor comes before its inductive".to_string());
+                };
+                if atom(0)? != signature.name {
+                    return Err(format!(
+                        "artifact: a constructor of `{}` is listed under `{}`",
+                        atom(0)?,
+                        signature.name
+                    ));
+                }
+                let name = atom(1)?;
+                let mut args = Vec::new();
+                for arg in &rest[2..] {
+                    args.push(as_ty(arg)?);
+                }
+                signature.ctors.push(Ctor { name, args });
+            }
+            "fn" => {
+                if let Some(signature) = pending.take() {
+                    env.declare(signature)?;
+                }
+                let name = atom(0)?;
+                let params = match rest.get(1) {
+                    Some(Node::List(ps)) => ps
+                        .iter()
+                        .map(|p| match p {
+                            Node::Atom(a) => Ok(a.clone()),
+                            _ => Err("artifact: a parameter is an atom".to_string()),
+                        })
+                        .collect::<Result<Vec<String>, String>>()?,
+                    _ => return Err("artifact: a fold's parameters are a list".to_string()),
+                };
+                let ind = atom(2)?;
+                let mut cases = Vec::new();
+                for case in &rest[3..] {
+                    let items = match case {
+                        Node::List(items) => items,
+                        Node::Atom(a) => return Err(format!("artifact: `{a}` is not a case")),
+                    };
+                    if !matches!(items.first(), Some(Node::Atom(h)) if h == "case") {
+                        return Err("artifact: a fold's case is a `case`".to_string());
+                    }
+                    let ctor = match items.get(1) {
+                        Some(Node::Atom(a)) => a.clone(),
+                        _ => return Err("artifact: a case names a constructor".to_string()),
+                    };
+                    let binders = match items.get(2) {
+                        Some(Node::List(bs)) => bs
+                            .iter()
+                            .map(|b| match b {
+                                Node::Atom(a) => Ok(a.clone()),
+                                _ => Err("artifact: a binder is an atom".to_string()),
+                            })
+                            .collect::<Result<Vec<String>, String>>()?,
+                        _ => return Err("artifact: a case's binders are a list".to_string()),
+                    };
+                    let body = match items.get(3) {
+                        Some(node) => as_term(node)?,
+                        None => return Err("artifact: a case has a body".to_string()),
+                    };
+                    cases.push(crate::data::Case { ctor, binders, body });
+                }
+                env.define(Fn { name, params, ind, cases })?;
+            }
+            other => return Err(format!("artifact: `{other}` is not an environment entry")),
+        }
+    }
+    if let Some(signature) = pending.take() {
+        env.declare(signature)?;
+    }
+    Ok(env)
+}
+
 /// One inductive type the artifact declared, and the constructors that name it,
 /// so a declaration nothing uses can be named in a refusal.
 struct Declared {
@@ -1831,6 +2017,49 @@ theorem\ts2\t(= (var b) (var a))\n";
             RULES.len(),
             expected,
             "the two lists are the same length"
+        );
+    }
+
+    /// The environment has a text form, and the text is the definitions.
+    ///
+    /// The round trip is not enough on its own - two printers can agree on
+    /// nothing - so the second half reduces in the parsed environment: a `convert`
+    /// that needs a fold's case table answers the same in the copy as in the
+    /// original, and a fold whose body was lost would refuse instead.
+    #[test]
+    fn the_environment_has_a_text_form_and_the_text_reduces() {
+        let c3 = crate::c3::c3_environment().expect("the c3 environment builds");
+        let text = show_env(&c3);
+        let back = parse_env(&text).expect("the text parses back");
+        assert_eq!(show_env(&back), text, "the text prints the same again");
+        let gg = Expr::Sym(
+            "c3_mul_g".to_string(),
+            vec![Expr::Sym("c3_g".to_string(), vec![])],
+        );
+        let g2 = Expr::Sym("c3_g2".to_string(), vec![]);
+        assert!(
+            crate::kernel::convert(&c3, &gg, &g2).is_ok(),
+            "the original reduces g*g to g2"
+        );
+        let proved = crate::kernel::convert(&back, &gg, &g2)
+            .expect("the parsed environment reduces the fold the step declared");
+        assert_eq!(*proved.concl(), Prop::Eq(gg.clone(), g2.clone()));
+
+        let broken = "(env (inductive N) (ctor N z) (ctor N s (self)) (fn f () N (case z (sym z)) (case s (k) (f (var k)))))";
+        assert!(
+            parse_env(broken).is_err(),
+            "a fold that calls itself on what it was given is refused"
+        );
+
+        let factorial = crate::data::factorial_env().expect("the factorial environment builds");
+        let text = show_env(&factorial);
+        let back = parse_env(&text).expect("the factorial environment parses back");
+        assert_eq!(show_env(&back), text);
+        let fact_zero = Expr::Sym("fact".to_string(), vec![Expr::lit(0)]);
+        let one = Expr::Succ(Box::new(Expr::lit(0)));
+        assert!(
+            crate::kernel::convert(&back, &fact_zero, &one).is_ok(),
+            "the parsed factorial reduces fact 0 to 1"
         );
     }
 
