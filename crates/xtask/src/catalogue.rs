@@ -157,7 +157,7 @@ pub fn run(args: &[String]) -> i32 {
                 match args.get(i).and_then(|v| named_pins(v)) {
                     Some(names) => raise_pin.extend(names),
                     None => {
-                        eprintln!("catalogue: --raise-pin names the pin whose rise is the decision: `--raise-pin unregistered`, `--raise-pin prover-backed`, or both at once - `--raise-pin unregistered,prover-backed`. The reason goes in the commit that carries it");
+                        eprintln!("catalogue: --raise-pin names the pin whose rise is the decision: `--raise-pin unregistered`, `--raise-pin prover-backed`, `--raise-pin emittable`, `--raise-pin trace-incomplete`, or several at once - `--raise-pin prover-backed,emittable`. The reason goes in the commit that carries it");
                         return EXIT_USAGE;
                     }
                 }
