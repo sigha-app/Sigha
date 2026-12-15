@@ -59,6 +59,8 @@ const ENTRIES: &[Entry] = &[
     Entry { name: "rewrite", shape: Shape::Goal, apply: Some(&crate::tactics::Rewrite) },
     Entry { name: "zeq", shape: Shape::Goal, apply: Some(&crate::tactics::Zeq) },
     Entry { name: "le", shape: Shape::Goal, apply: Some(&crate::tactics::Le) },
+    Entry { name: "or_left", shape: Shape::Goal, apply: Some(&crate::tactics::OrLeft) },
+    Entry { name: "or_right", shape: Shape::Goal, apply: Some(&crate::tactics::OrRight) },
     Entry { name: "add_comm", shape: Shape::Goal, apply: Some(&crate::tactics::AddComm) },
     Entry { name: "sum_norm", shape: Shape::Goal, apply: Some(&crate::tactics::SumNorm) },
     Entry { name: "exists", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsWitness) },
@@ -711,11 +713,11 @@ mod tests {
 
     #[test]
     fn the_lists_say_what_they_hold() {
-        assert_eq!(entries().len(), 31, "twelve goal steps, the script runner, seven theorem steps, eleven macros");
+        assert_eq!(entries().len(), 33, "fourteen goal steps, the script runner, seven theorem steps, eleven macros");
         assert_eq!(
             entries().iter().filter(|e| e.shape == Shape::Goal).count(),
-            12,
-            "intros, exact, refl, split, imp, rewrite, zeq, le, add_comm, sum_norm, exists and exists_hole take a goal today"
+            14,
+            "intros, exact, refl, split, imp, rewrite, zeq, le, or_left, or_right, add_comm, sum_norm, exists and exists_hole take a goal today"
         );
         assert_eq!(
             unknown_builders().len(),
