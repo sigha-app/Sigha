@@ -819,6 +819,23 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    // Three modules that kept no list until 15 December 2026: the group of
+    // order three, the Kraft inequality and the constants the program uses.
+    let lists: [(&str, crate::catalogue::List); 3] = [
+        ("derived about the three-element group", crate::c3::derived),
+        ("derived about the Kraft inequality", crate::kraft::derived),
+        ("derived about the constants the program uses", crate::machine::derived),
+    ];
+    for (label, list) in lists {
+        let rows = list()?;
+        out.push_str(&format!("{label} ({}):\n", rows.len()));
+        for (name, t) in &rows {
+            out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+            if !t.hyps().is_empty() {
+                out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+            }
+        }
+    }
     let divmod = crate::divmod::derived()?;
     out.push_str(&format!("derived about division ({}):\n", divmod.len()));
     for (name, t) in &divmod {
