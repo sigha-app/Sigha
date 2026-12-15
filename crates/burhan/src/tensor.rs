@@ -184,6 +184,61 @@ pub fn pencil() -> [[[Int; 2]; 2]; 2] {
     out
 }
 
+/// Contract the right input of the multiplication tensor with `(c,d)`.
+/// The row is the output coefficient `k`; the column is the remaining input `i`.
+pub fn pencil_right_map(c: &Int, d: &Int) -> crate::affine::Affine {
+    use crate::affine::{self, Affine, Int as AffineInt};
+    let slices = pencil();
+    let pair = |z: &Int| AffineInt { first: z.0.clone(), second: z.1.clone() };
+    let (c, d) = (pair(c), pair(d));
+    let at = |k: usize, i: usize| {
+        affine::int_add(
+            &affine::int_mul(&pair(&slices[k][i][0]), &c),
+            &affine::int_mul(&pair(&slices[k][i][1]), &d),
+        )
+    };
+    Affine {
+        m00: at(0, 0), m01: at(0, 1), m10: at(1, 0), m11: at(1, 1),
+        tx: affine::int_lit(0, 0), ty: affine::int_lit(0, 0),
+    }
+}
+
+/// The stored pencil coefficients reproduce multiplication by `beta` on the
+/// basis `1, ω`. The left columns are contracted from the stored tensor; the
+/// right columns are computed independently by `mul_coordinates(beta, basis)`.
+/// The proof removes the zero and unit factors, not a cubic expansion.
+pub fn pencil_coefficients_reproduce_ring_multiplication() -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    use crate::eisenstein::{Coords, integer_pair_equal, mul_coordinates};
+    use crate::recorder::and_intro;
+    let v = Expr::var;
+    let (o, i) = (Expr::lit(0), Expr::lit(1));
+    let c = (v("cp"), v("cn"));
+    let d = (v("dp"), v("dn"));
+    let b = pencil_right_map(&c, &d);
+    let beta = Coords::new(&c.0, &c.1, &d.0, &d.1);
+    let first = mul_coordinates(&beta, &Coords::new(&i, &o, &o, &o));
+    let second = mul_coordinates(&beta, &Coords::new(&o, &o, &i, &o));
+    let entry = |left: &crate::affine::Int, r1: &Expr, r2: &Expr| {
+        integer_pair_equal(&left.first, &left.second, r1, r2)
+    };
+    let xx = entry(&b.m00, &first.r1, &first.r2)?;
+    let xy = entry(&b.m01, &second.r1, &second.r2)?;
+    let yx = entry(&b.m10, &first.i1, &first.i2)?;
+    let yy = entry(&b.m11, &second.i1, &second.i2)?;
+    let t = and_intro(&xx, &and_intro(&xy, &and_intro(&yx, &yy)?)?)?;
+    crate::close!(t, "dn", "dp", "cn", "cp")
+}
+
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the multiplication tensor";
+
+pub fn derived() -> Result<Vec<(&'static str, crate::kernel::Thm)>, crate::kernel::Error> {
+    Ok(vec![(
+        "pencil_coefficients_reproduce_ring_multiplication",
+        pencil_coefficients_reproduce_ring_multiplication()?,
+    )])
+}
+
 /// `det(c*M) = c^2 * det(M)` for a two-by-two matrix over the integers.
 ///
 /// The entries are `[[a, b], [c, d]]`, so both sides are the same polynomial in
@@ -240,6 +295,16 @@ pub fn reduced_form_zero(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pencil_is_the_ring_action_on_both_basis_vectors() -> Result<(), crate::kernel::Error> {
+        let t = pencil_coefficients_reproduce_ring_multiplication()?;
+        assert!(t.hyps().is_empty());
+        assert_eq!(t.trace_complete(), Ok(()));
+        println!("PENCIL_TALLY {} {} {}", t.steps(), t.occurrences(), t.derivation_state());
+        println!("PENCIL_STATEMENT {}", crate::peano::show(t.concl()));
+        Ok(())
+    }
 
     #[test]
     fn the_structure_constants_are_the_eight_from_the_basis() {
