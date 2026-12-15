@@ -1039,6 +1039,13 @@ fn build_with(
         .iter()
         .filter(|k| !built_names.contains(*k) && !(accounted.contains(*k) && !zero_arg.contains(*k)))
         .filter(|k| !test_only.contains(*k))
+        // `recorder.rs` is the recording layer, not a module of proofs: every
+        // wrapper in it returns a `Thm` by construction, so counting its functions
+        // as theorems no `derived()` list names measures the layer itself. The
+        // exclusion is by file, not by name shape, so a new wrapper needs no edit
+        // here and a new proof module still shows up. `file` is the module's name
+        // as the scan holds it - `recorder`, not `recorder.rs` and not a path.
+        .filter(|(file, _)| file != "recorder")
         .map(|(file, name)| format!("{file}.rs::{name}"))
         .collect();
     let unnamed = unnamed_list.len();
