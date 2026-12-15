@@ -15,7 +15,10 @@
 //! a pair - so this is the one place that says what `a - b` means.
 
 use crate::kernel::{Error, Expr, Prop, Thm};
-use crate::recorder::{all_elim, all_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, sym, trans, zero_add_ax};
+use crate::recorder::{
+    all_elim, all_intro, and_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, or_elim,
+    or_intro_left, or_intro_right, refl, sym, trans, zero_add_ax,
+};
 use crate::peano;
 
 /// `Sub(a, b, c)` is `a = b + c`.
@@ -113,7 +116,6 @@ pub fn min_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
 /// `total::le_total` says one of them is below the other; in each case that one is
 /// the witness, and the disjunct it satisfies is the one its own inequality picks.
 pub fn min_exists() -> Result<Thm, Error> {
-    use crate::kernel::{and_intro, or_elim, or_intro_left, or_intro_right, refl};
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let c = Expr::var("c");
     let k = Expr::var("k");
@@ -171,7 +173,6 @@ pub fn max_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
 
 /// `forall a b. exists c. Max(a, b, c)`: two naturals have a larger one.
 pub fn max_exists() -> Result<Thm, Error> {
-    use crate::kernel::{and_intro, or_elim, or_intro_left, or_intro_right, refl};
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let c = Expr::var("c");
     let k = Expr::var("k");
@@ -226,7 +227,6 @@ pub fn abs_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
 /// distance: if `a + k = b` then `b = a + k`, which is the second disjunct, and if
 /// `b + k = a` then `a = b + k`, which is the first.
 pub fn abs_exists() -> Result<Thm, Error> {
-    use crate::kernel::{or_elim, or_intro_left, or_intro_right};
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let c = Expr::var("c");
     let k = Expr::var("k");

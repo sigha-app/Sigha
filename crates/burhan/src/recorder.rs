@@ -506,7 +506,7 @@ mod tests {
     /// The list may only shrink. A module that leaves it fails this test until the
     /// row goes, which is the same rule `kernel`'s `UNWRAPPED` keeps; a module
     /// that joins it fails until a row arrives.
-    const BYPASS: [(&str, usize); 12] = [
+    const BYPASS: [(&str, usize); 11] = [
         ("bits", 4),
         ("bounds", 48),
         ("chain", 2),
@@ -516,7 +516,6 @@ mod tests {
         ("machine", 45),
         ("pi", 7),
         ("pow", 146),
-        ("subtract", 13),
         ("tensor", 7),
         ("tiff", 61),
     ];
