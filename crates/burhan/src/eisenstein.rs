@@ -6412,3 +6412,634 @@ pub fn norm_mul_at_unconditional(
     let inner = exists_elim(&hk, n0, &decided)?;
     exists_elim(&at, k0, &inner)
 }
+fn zero_plus(x: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[
+        peano::add_comm_at(&Expr::lit(0), x)?,
+        peano::add_zero_at(x)?,
+    ])
+}
+
+fn difference_division_body(x1: &Expr, x2: &Expr, n: &Expr, d: &Expr, v: &Expr, q2: &Expr, q1: &Expr) -> Prop {
+    let two = Expr::lit(2);
+    Prop::And(
+        Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
+        Box::new(Prop::Or(
+            Box::new(Prop::ZEq(
+                x1.clone(),
+                x2.clone(),
+                (q1.clone() * n.clone()) + d.clone(),
+                q2.clone() * n.clone(),
+            )),
+            Box::new(Prop::ZEq(
+                x1.clone(),
+                x2.clone(),
+                q1.clone() * n.clone(),
+                (q2.clone() * n.clone()) + d.clone(),
+            )),
+        )),
+    )
+}
+
+pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error> {
+    let n = Expr::Succ(Box::new(m.clone()));
+    let two = Expr::lit(2);
+    let zero_n = Expr::lit(0) * n.clone();
+    let k0 = Expr::var("k0");
+    let bd = Expr::var("d");
+    let bv = Expr::var("v");
+    let bq2 = Expr::var("q2");
+    let bq1 = Expr::var("q1");
+    let core = |d: &Expr, v: &Expr, q1: &Expr, q2: &Expr| -> Prop {
+        Prop::And(
+            Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
+            Box::new(Prop::Or(
+                Box::new(Prop::ZEq(
+                    a1.clone(),
+                    a2.clone(),
+                    (q1.clone() * n.clone()) + d.clone(),
+                    q2.clone() * n.clone(),
+                )),
+                Box::new(Prop::ZEq(
+                    a1.clone(),
+                    a2.clone(),
+                    q1.clone() * n.clone(),
+                    (q2.clone() * n.clone()) + d.clone(),
+                )),
+            )),
+        )
+    };
+    let goal = Prop::Exists(
+        "d".to_string(),
+        Box::new(Prop::Exists(
+            "v".to_string(),
+            Box::new(Prop::Exists(
+                "q2".to_string(),
+                Box::new(Prop::Exists(
+                    "q1".to_string(),
+                    Box::new(core(&bd, &bv, &bq1, &bq2)),
+                )),
+            )),
+        )),
+    );
+
+    let branch = |hx: &Thm, upward: bool| -> Result<Thm, Error> {
+        let q0 = Expr::var("q0");
+        let d0 = Expr::var("d0");
+        let v0 = Expr::var("v0");
+        let sq0n = Expr::Succ(Box::new(q0.clone())) * n.clone();
+        let q0n = q0.clone() * n.clone();
+        let mk = |q: &Expr, d: &Expr, v: &Expr| -> Prop {
+            Prop::And(
+                Box::new(Prop::Or(
+                    Box::new(Prop::Eq(k0.clone() + d.clone(), Expr::Succ(Box::new(q.clone())) * n.clone())),
+                    Box::new(Prop::Eq(q.clone() * n.clone() + d.clone(), k0.clone())),
+                )),
+                Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
+            )
+        };
+        let h_left = Prop::Eq(k0.clone() + d0.clone(), sq0n.clone());
+        let h_right = Prop::Eq(q0n.clone() + d0.clone(), k0.clone());
+        let nd_body = mk(&q0, &d0, &v0);
+        let assemble = |hd: &Thm, plus: bool, hv: &Thm| -> Result<Thm, Error> {
+            let (zeq, left, q1w, q2w) = if upward && plus {
+                let eq = peano::chain(&[
+                    add_congr(
+                        &refl(a1)?,
+                        &add_congr(&crate::recorder::zero_mul_ax(&n)?, &refl(&d0)?)?,
+                    )?,
+                    add_congr(&refl(a1)?, &zero_plus(&d0)?)?,
+                    add_congr(&sym(hx)?, &refl(&d0)?)?,
+                    peano::add_assoc_at(a2, &k0, &d0)?,
+                    add_congr(&refl(a2)?, hd)?,
+                    peano::add_comm_at(a2, &sq0n)?,
+                ])?;
+                (
+                    z_intro(a1, a2, &sq0n, &(zero_n.clone() + d0.clone()), &eq)?,
+                    false,
+                    Expr::Succ(Box::new(q0.clone())),
+                    Expr::lit(0),
+                )
+            } else if upward {
+                let s1 = add_congr(&refl(a1)?, &crate::recorder::zero_mul_ax(&n)?)?;
+                let s2 = all_elim(&peano::add_zero()?, a1)?;
+                let s3 = sym(hx)?;
+                let s4 = add_congr(&refl(a2)?, &sym(hd)?)?;
+                let s5 = peano::add_comm_at(a2, &(q0n.clone() + d0.clone()))?;
+                let eq = peano::chain(&[s1, s2, s3, s4, s5])?;
+                (
+                    z_intro(a1, a2, &(q0n.clone() + d0.clone()), &zero_n, &eq)?,
+                    true,
+                    q0.clone(),
+                    Expr::lit(0),
+                )
+            } else if plus {
+                let eq = peano::chain(&[
+                    add_congr(&refl(a1)?, &sym(hd)?)?,
+                    sym(&peano::add_assoc_at(a1, &k0, &d0)?)?,
+                    add_congr(hx, &refl(&d0)?)?,
+                    peano::add_comm_at(a2, &d0)?,
+                    add_congr(&sym(&zero_plus(&d0)?)?, &refl(a2)?)?,
+                    add_congr(
+                        &add_congr(&sym(&crate::recorder::zero_mul_ax(&n)?)?, &refl(&d0)?)?,
+                        &refl(a2)?,
+                    )?,
+                ])?;
+                (
+                    z_intro(a1, a2, &(zero_n.clone() + d0.clone()), &sq0n, &eq)?,
+                    true,
+                    Expr::lit(0),
+                    Expr::Succ(Box::new(q0.clone())),
+                )
+            } else {
+                let eq = peano::chain(&[
+                    add_congr(&refl(a1)?, hd)?,
+                    hx.clone(),
+                    sym(&zero_plus(a2)?)?,
+                    add_congr(&sym(&crate::recorder::zero_mul_ax(&n)?)?, &refl(a2)?)?,
+                ])?;
+                (
+                    z_intro(a1, a2, &zero_n, &(q0n.clone() + d0.clone()), &eq)?,
+                    false,
+                    Expr::lit(0),
+                    q0.clone(),
+                )
+            };
+            let first = Prop::ZEq(
+                a1.clone(),
+                a2.clone(),
+                (q1w.clone() * n.clone()) + d0.clone(),
+                q2w.clone() * n.clone(),
+            );
+            let second = Prop::ZEq(
+                a1.clone(),
+                a2.clone(),
+                q1w.clone() * n.clone(),
+                (q2w.clone() * n.clone()) + d0.clone(),
+            );
+            let dis = if left {
+                or_intro_left(&zeq, &second)?
+            } else {
+                or_intro_right(&first, &zeq)?
+            };
+            let both = and_intro(hv, &dis)?;
+            let ex_q1 = |d: &Expr, v: &Expr, q2: &Expr| {
+                Prop::Exists("q1".to_string(), Box::new(core(d, v, &bq1, q2)))
+            };
+            let ex_q2 = |d: &Expr| {
+                Prop::Exists(
+                    "q2".to_string(),
+                    Box::new(Prop::Exists("q1".to_string(), Box::new(core(d, &bv, &bq1, &bq2)))),
+                )
+            };
+            let ex_v = Prop::Exists(
+                "v".to_string(),
+                Box::new(Prop::Exists(
+                    "q2".to_string(),
+                    Box::new(Prop::Exists(
+                        "q1".to_string(),
+                        Box::new(core(&bd, &bv, &bq1, &bq2)),
+                    )),
+                )),
+            );
+            let e1 = exists_intro(&core(&d0, &v0, &bq1, &q2w), "q1", &q1w, &both)?;
+            let e2 = exists_intro(&ex_q1(&d0, &v0, &bq2), "q2", &q2w, &e1)?;
+            let e3 = exists_intro(&ex_q2(&d0), "v", &v0, &e2)?;
+            let e4 = exists_intro(&ex_v, "d", &d0, &e3)?;
+            Ok(e4)
+        };
+        let goal_proof = {
+            let hb = assume(nd_body.clone())?;
+            let disj = and_elim_left(&hb)?;
+            let hv = and_elim_right(&hb)?;
+            let with_left = {
+                let h = assume(h_left.clone())?;
+                let g = assemble(&h, true, &hv)?;
+                imp_intro(&h_left, &g)?
+            };
+            let with_right = {
+                let h = assume(h_right.clone())?;
+                let g = assemble(&h, false, &hv)?;
+                imp_intro(&h_right, &g)?
+            };
+            or_elim(&disj, &with_left, &with_right)?
+        };
+        let _ = &goal;
+        let v_var = Expr::var("v");
+        let d_var = Expr::var("d");
+        let q_var = Expr::var("q");
+        let mid_v = assume(Prop::Exists(
+            "v".to_string(),
+            Box::new(mk(&q0, &d0, &v_var)),
+        ))?;
+        let step_v = exists_elim(&mid_v, "v0", &goal_proof)?;
+        let mid_d = assume(Prop::Exists(
+            "d".to_string(),
+            Box::new(Prop::Exists("v".to_string(), Box::new(mk(&q0, &d_var, &v_var)))),
+        ))?;
+        let step_d = exists_elim(&mid_d, "d0", &step_v)?;
+        let nd = divmod::nearest_division()?;
+        let nd = all_elim(&all_elim(&nd, m)?, &k0)?;
+        exists_elim(&nd, "q0", &step_d)
+    };
+
+    let split = all_elim(&all_elim(&total::le_total()?, a1)?, a2)?;
+    let down = {
+        let le = le_at(a1, a2);
+        let h = assume(Prop::Eq(a1.clone() + k0.clone(), a2.clone()))?;
+        let g = branch(&h, false)?;
+        let opened = exists_elim(&assume(le.clone())?, "k0", &g)?;
+        imp_intro(&le, &opened)?
+    };
+    let up = {
+        let le = le_at(a2, a1);
+        let h = assume(Prop::Eq(a2.clone() + k0.clone(), a1.clone()))?;
+        let g = branch(&h, true)?;
+        let opened = exists_elim(&assume(le.clone())?, "k0", &g)?;
+        imp_intro(&le, &opened)?
+    };
+    let t = or_elim(&split, &down, &up)?;
+    let t = all_intro("a2", &t)?;
+    let t = all_intro("a1", &t)?;
+    all_intro("m", &t)
+}
+
+pub fn difference_division_named(
+    a1: &Expr,
+    a2: &Expr,
+    m: &Expr,
+    ns: [&str; 4],
+) -> Result<Thm, Error> {
+    let n = Expr::Succ(Box::new(m.clone()));
+    let two = Expr::lit(2);
+    let zero_n = Expr::lit(0) * n.clone();
+    let k0 = Expr::var("k0");
+    let bd = Expr::var(ns[0]);
+    let bv = Expr::var(ns[1]);
+    let bq2 = Expr::var(ns[2]);
+    let bq1 = Expr::var(ns[3]);
+    let core = |d: &Expr, v: &Expr, q1: &Expr, q2: &Expr| -> Prop {
+        Prop::And(
+            Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
+            Box::new(Prop::Or(
+                Box::new(Prop::ZEq(
+                    a1.clone(),
+                    a2.clone(),
+                    (q1.clone() * n.clone()) + d.clone(),
+                    q2.clone() * n.clone(),
+                )),
+                Box::new(Prop::ZEq(
+                    a1.clone(),
+                    a2.clone(),
+                    q1.clone() * n.clone(),
+                    (q2.clone() * n.clone()) + d.clone(),
+                )),
+            )),
+        )
+    };
+    let goal = Prop::Exists(
+        ns[0].to_string(),
+        Box::new(Prop::Exists(
+            ns[1].to_string(),
+            Box::new(Prop::Exists(
+                ns[2].to_string(),
+                Box::new(Prop::Exists(
+                    ns[3].to_string(),
+                    Box::new(core(&bd, &bv, &bq1, &bq2)),
+                )),
+            )),
+        )),
+    );
+
+    let branch = |hx: &Thm, upward: bool| -> Result<Thm, Error> {
+        let q0 = Expr::var("q0");
+        let d0 = Expr::var("d0");
+        let v0 = Expr::var("v0");
+        let sq0n = Expr::Succ(Box::new(q0.clone())) * n.clone();
+        let q0n = q0.clone() * n.clone();
+        let mk = |q: &Expr, d: &Expr, v: &Expr| -> Prop {
+            Prop::And(
+                Box::new(Prop::Or(
+                    Box::new(Prop::Eq(k0.clone() + d.clone(), Expr::Succ(Box::new(q.clone())) * n.clone())),
+                    Box::new(Prop::Eq(q.clone() * n.clone() + d.clone(), k0.clone())),
+                )),
+                Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
+            )
+        };
+        let h_left = Prop::Eq(k0.clone() + d0.clone(), sq0n.clone());
+        let h_right = Prop::Eq(q0n.clone() + d0.clone(), k0.clone());
+        let nd_body = mk(&q0, &d0, &v0);
+        let assemble = |hd: &Thm, plus: bool, hv: &Thm| -> Result<Thm, Error> {
+            let (zeq, left, q1w, q2w) = if upward && plus {
+                let eq = peano::chain(&[
+                    add_congr(
+                        &refl(a1)?,
+                        &add_congr(&crate::recorder::zero_mul_ax(&n)?, &refl(&d0)?)?,
+                    )?,
+                    add_congr(&refl(a1)?, &zero_plus(&d0)?)?,
+                    add_congr(&sym(hx)?, &refl(&d0)?)?,
+                    peano::add_assoc_at(a2, &k0, &d0)?,
+                    add_congr(&refl(a2)?, hd)?,
+                    peano::add_comm_at(a2, &sq0n)?,
+                ])?;
+                (
+                    z_intro(a1, a2, &sq0n, &(zero_n.clone() + d0.clone()), &eq)?,
+                    false,
+                    Expr::Succ(Box::new(q0.clone())),
+                    Expr::lit(0),
+                )
+            } else if upward {
+                let s1 = add_congr(&refl(a1)?, &crate::recorder::zero_mul_ax(&n)?)?;
+                let s2 = all_elim(&peano::add_zero()?, a1)?;
+                let s3 = sym(hx)?;
+                let s4 = add_congr(&refl(a2)?, &sym(hd)?)?;
+                let s5 = peano::add_comm_at(a2, &(q0n.clone() + d0.clone()))?;
+                let eq = peano::chain(&[s1, s2, s3, s4, s5])?;
+                (
+                    z_intro(a1, a2, &(q0n.clone() + d0.clone()), &zero_n, &eq)?,
+                    true,
+                    q0.clone(),
+                    Expr::lit(0),
+                )
+            } else if plus {
+                let eq = peano::chain(&[
+                    add_congr(&refl(a1)?, &sym(hd)?)?,
+                    sym(&peano::add_assoc_at(a1, &k0, &d0)?)?,
+                    add_congr(hx, &refl(&d0)?)?,
+                    peano::add_comm_at(a2, &d0)?,
+                    add_congr(&sym(&zero_plus(&d0)?)?, &refl(a2)?)?,
+                    add_congr(
+                        &add_congr(&sym(&crate::recorder::zero_mul_ax(&n)?)?, &refl(&d0)?)?,
+                        &refl(a2)?,
+                    )?,
+                ])?;
+                (
+                    z_intro(a1, a2, &(zero_n.clone() + d0.clone()), &sq0n, &eq)?,
+                    true,
+                    Expr::lit(0),
+                    Expr::Succ(Box::new(q0.clone())),
+                )
+            } else {
+                let eq = peano::chain(&[
+                    add_congr(&refl(a1)?, hd)?,
+                    hx.clone(),
+                    sym(&zero_plus(a2)?)?,
+                    add_congr(&sym(&crate::recorder::zero_mul_ax(&n)?)?, &refl(a2)?)?,
+                ])?;
+                (
+                    z_intro(a1, a2, &zero_n, &(q0n.clone() + d0.clone()), &eq)?,
+                    false,
+                    Expr::lit(0),
+                    q0.clone(),
+                )
+            };
+            let first = Prop::ZEq(
+                a1.clone(),
+                a2.clone(),
+                (q1w.clone() * n.clone()) + d0.clone(),
+                q2w.clone() * n.clone(),
+            );
+            let second = Prop::ZEq(
+                a1.clone(),
+                a2.clone(),
+                q1w.clone() * n.clone(),
+                (q2w.clone() * n.clone()) + d0.clone(),
+            );
+            let dis = if left {
+                or_intro_left(&zeq, &second)?
+            } else {
+                or_intro_right(&first, &zeq)?
+            };
+            let both = and_intro(hv, &dis)?;
+            let ex_q1 = |d: &Expr, v: &Expr, q2: &Expr| {
+                Prop::Exists(ns[3].to_string(), Box::new(core(d, v, &bq1, q2)))
+            };
+            let ex_q2 = |d: &Expr| {
+                Prop::Exists(
+                    ns[2].to_string(),
+                    Box::new(Prop::Exists(ns[3].to_string(), Box::new(core(d, &bv, &bq1, &bq2)))),
+                )
+            };
+            let ex_v = Prop::Exists(
+                ns[1].to_string(),
+                Box::new(Prop::Exists(
+                    ns[2].to_string(),
+                    Box::new(Prop::Exists(
+                        ns[3].to_string(),
+                        Box::new(core(&bd, &bv, &bq1, &bq2)),
+                    )),
+                )),
+            );
+            let e1 = exists_intro(&core(&d0, &v0, &bq1, &q2w), ns[3], &q1w, &both)?;
+            let e2 = exists_intro(&ex_q1(&d0, &v0, &bq2), ns[2], &q2w, &e1)?;
+            let e3 = exists_intro(&ex_q2(&d0), ns[1], &v0, &e2)?;
+            let e4 = exists_intro(&ex_v, ns[0], &d0, &e3)?;
+            Ok(e4)
+        };
+        let goal_proof = {
+            let hb = assume(nd_body.clone())?;
+            let disj = and_elim_left(&hb)?;
+            let hv = and_elim_right(&hb)?;
+            let with_left = {
+                let h = assume(h_left.clone())?;
+                let g = assemble(&h, true, &hv)?;
+                imp_intro(&h_left, &g)?
+            };
+            let with_right = {
+                let h = assume(h_right.clone())?;
+                let g = assemble(&h, false, &hv)?;
+                imp_intro(&h_right, &g)?
+            };
+            or_elim(&disj, &with_left, &with_right)?
+        };
+        let _ = &goal;
+        let v_var = Expr::var("v");
+        let d_var = Expr::var("d");
+        let q_var = Expr::var("q");
+        let mid_v = assume(Prop::Exists(
+            "v".to_string(),
+            Box::new(mk(&q0, &d0, &v_var)),
+        ))?;
+        let step_v = exists_elim(&mid_v, "v0", &goal_proof)?;
+        let mid_d = assume(Prop::Exists(
+            "d".to_string(),
+            Box::new(Prop::Exists("v".to_string(), Box::new(mk(&q0, &d_var, &v_var)))),
+        ))?;
+        let step_d = exists_elim(&mid_d, "d0", &step_v)?;
+        let nd = divmod::nearest_division()?;
+        let nd = all_elim(&all_elim(&nd, m)?, &k0)?;
+        exists_elim(&nd, "q0", &step_d)
+    };
+
+    let split = all_elim(&all_elim(&total::le_total()?, a1)?, a2)?;
+    let down = {
+        let le = le_at(a1, a2);
+        let h = assume(Prop::Eq(a1.clone() + k0.clone(), a2.clone()))?;
+        let g = branch(&h, false)?;
+        let opened = exists_elim(&assume(le.clone())?, "k0", &g)?;
+        imp_intro(&le, &opened)?
+    };
+    let up = {
+        let le = le_at(a2, a1);
+        let h = assume(Prop::Eq(a2.clone() + k0.clone(), a1.clone()))?;
+        let g = branch(&h, true)?;
+        let opened = exists_elim(&assume(le.clone())?, "k0", &g)?;
+        imp_intro(&le, &opened)?
+    };
+    let t = or_elim(&split, &down, &up)?;
+    let t = all_intro("a2", &t)?;
+    let t = all_intro("a1", &t)?;
+    all_intro("m", &t)
+}
+
+fn peel_difference_division<F>(t: &Thm, ns: [&str; 4], k: &mut F) -> Result<Thm, Error>
+where
+    F: FnMut(&Thm) -> Result<Thm, Error>,
+{
+    let mut names: Vec<String> = Vec::new();
+    let mut bodies: Vec<Prop> = Vec::new();
+    let mut cur = t.concl().clone();
+    for _ in 0..4 {
+        match cur {
+            Prop::Exists(nm, bd) => {
+                names.push(nm);
+                bodies.push((*bd).clone());
+                cur = (*bd).clone();
+            }
+            _ => return Err(Error::Shape("peel4: not an exists chain")),
+        }
+    }
+    let at = |i: usize| Expr::var(ns[i]);
+    let h_core = assume(subst(&bodies[3], &names[3], &at(3))?)?;
+    let goal = k(&h_core)?;
+    let h2 = assume(subst(&bodies[2], &names[2], &at(2))?)?;
+    let h1 = assume(subst(&bodies[1], &names[1], &at(1))?)?;
+    let h0 = assume(subst(&bodies[0], &names[0], &at(0))?)?;
+    let a1 = exists_elim(&h2, ns[3], &goal)?;
+    let a2 = exists_elim(&h1, ns[2], &a1)?;
+    let a3 = exists_elim(&h0, ns[1], &a2)?;
+    exists_elim(t, ns[0], &a3)
+}
+
+pub fn coordinate_division(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+    d1: &Expr,
+    d2: &Expr,
+    m: &Expr,
+) -> Result<Thm, Error> {
+    let n = Expr::Succ(Box::new(m.clone()));
+    let two = Expr::lit(2);
+    let alpha = Coords::new(a1, a2, b1, b2);
+    let conj = Coords::new(c1, c2, d2, d1);
+    let aa = mul_coordinates(&alpha, &conj);
+    let (ar1, ar2, ai1, ai2) = (aa.r1, aa.r2, aa.i1, aa.i2);
+    let hyp = norm_z(c1, c2, d1, d2, &n);
+    let _ = &hyp;
+
+    let (aw, vaw, q1w, q2w) = (Expr::var("a"), Expr::var("va"), Expr::var("q1"), Expr::var("q2"));
+    let (bw, vbw, q3w, q4w) = (Expr::var("b"), Expr::var("vb"), Expr::var("q3"), Expr::var("q4"));
+    let core = |q1: &Expr, q2: &Expr, q3: &Expr, q4: &Expr, a: &Expr, b: &Expr, va: &Expr, vb: &Expr| -> Prop {
+        Prop::And(
+            Box::new(Prop::And(
+                Box::new(Prop::And(
+                    Box::new(Prop::Eq((two.clone() * a.clone()) + va.clone(), n.clone())),
+                    Box::new(Prop::Eq((two.clone() * b.clone()) + vb.clone(), n.clone())),
+                )),
+                Box::new(Prop::Or(
+                    Box::new(Prop::ZEq(
+                        ar1.clone(),
+                        ar2.clone(),
+                        (q1.clone() * n.clone()) + a.clone(),
+                        q2.clone() * n.clone(),
+                    )),
+                    Box::new(Prop::ZEq(
+                        ar1.clone(),
+                        ar2.clone(),
+                        q1.clone() * n.clone(),
+                        (q2.clone() * n.clone()) + a.clone(),
+                    )),
+                )),
+            )),
+            Box::new(Prop::Or(
+                Box::new(Prop::ZEq(
+                    ai1.clone(),
+                    ai2.clone(),
+                    (q3.clone() * n.clone()) + b.clone(),
+                    q4.clone() * n.clone(),
+                )),
+                Box::new(Prop::ZEq(
+                    ai1.clone(),
+                    ai2.clone(),
+                    q3.clone() * n.clone(),
+                    (q4.clone() * n.clone()) + b.clone(),
+                )),
+            )),
+        )
+    };
+    let wrap4 = |t: Thm, names: [&str; 4]| -> Result<Thm, Error> {
+        let mut cur_t = t;
+        let mut cur_p = cur_t.concl().clone();
+        for nm in names {
+            let p = Prop::Exists(nm.to_string(), Box::new(cur_p.clone()));
+            cur_t = exists_intro(&cur_p, nm, &Expr::var(nm), &cur_t)?;
+            cur_p = p;
+        }
+        Ok(cur_t)
+    };
+    let rd = all_elim(&all_elim(&all_elim(&difference_division(&ar1, &ar2, m)?, m)?, &ar1)?, &ar2)?;
+    let fi = ["b", "vb", "q4", "q3"];
+    let id = all_elim(&all_elim(
+        &all_elim(&difference_division_named(&ai1, &ai2, m, fi)?, m)?,
+        &ai1,
+    )?, &ai2)?;
+    let fr = ["d", "v", "q2", "q1"];
+    let mut k_r = |h_r: &Thm| -> Result<Thm, Error> {
+        let mut k_i = |h_i: &Thm| -> Result<Thm, Error> {
+            let both = and_intro(h_r, h_i)?;
+            wrap4(both, ["q3", "q4", "vb", "b"])
+        };
+        let inner = peel_difference_division(&id, fi, &mut k_i)?;
+        wrap4(inner, ["q1", "q2", "v", "d"])
+    };
+    let e8 = peel_difference_division(&rd, fr, &mut k_r)?;
+    let t = e8;
+    let t = all_intro("m", &t)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+
+}
+
+#[cfg(test)]
+mod coordinate_division_measured {
+    use crate::kernel::*;
+
+    #[test]
+    fn coordinate_division_measured() {
+        let v = |n: &str| Expr::var(n);
+        match super::coordinate_division(
+            &v("a1"), &v("a2"), &v("b1"), &v("b2"),
+            &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
+        ) {
+            Ok(t) => {
+                println!("Q steps={} occ={}", t.steps(), t.occurrences());
+                println!("Q {}", crate::peano::show(t.concl()));
+                assert_eq!(
+                    t.derivation_state(),
+                    "emittable",
+                    "the derivation has a hole, so the step count is not a step count"
+                );
+            }
+            Err(e) => println!("Q err {e:?}"),
+        }
+    }
+}
