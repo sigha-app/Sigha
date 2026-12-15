@@ -53,6 +53,7 @@ pub mod sum;
 pub mod subtract;
 pub mod tiff;
 pub mod total;
+pub mod triangulation;
 pub mod trig;
 pub mod triangle;
 pub mod tropical;
