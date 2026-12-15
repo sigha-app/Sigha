@@ -17,7 +17,7 @@
 //! so nothing here is a normal form a search found.
 
 use crate::kernel::{Error, Expr, Prop, Thm};
-use crate::recorder::{add_congr, all_elim, all_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, le_elim, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym, z_intro};
+use crate::recorder::{add_congr, all_elim, all_intro, and_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, le_elim, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym, z_intro};
 use crate::order;
 use crate::peano;
 use crate::total;
@@ -485,4 +485,126 @@ mod tests {
         }
     }
 
+}
+
+/// `a = b + c  |-  ZLe(a, b, c, 0, 0) and ZLe(0, c, a, b, 2*c)`: the signed
+/// difference is at most its distance, and the negation of the distance is at
+/// most the difference.
+///
+/// This is the join the tree did not have. `subtract::abs_rel` and
+/// `subtract::abs_exists` say what a distance is, on the naturals, and this
+/// module is the signed order, and nothing connected the two: a caller that knows
+/// `a - b = c` had no way to read it as `-c <= a - b <= c`.
+///
+/// The witness is fixed and not existential: a caller who knows which branch of
+/// the distance it is on gets both bounds with the witnesses `0` and `2*c`, and
+/// an `exists` here would cost an extraction at every use.
+pub fn z_bounds_of_the_distance_left(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    h: &Thm,
+) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let two_c = Expr::lit(2) * c.clone();
+    // `(a + 0) + 0 = c + b`, from `a = b + c`
+    let s1 = peano::add_zero_at(&(a.clone() + zero.clone()))?;
+    let s2 = peano::add_zero_at(a)?;
+    let s3 = h.clone();
+    let s4 = peano::add_comm_at(b, c)?;
+    for (n, t) in [("s1", &s1), ("s2", &s2), ("s3", &s3), ("s4", &s4)] {
+        println!("UPPER {} {}", n, crate::peano::show(t.concl()));
+    }
+    let upper_eq = peano::chain(&[s1, s2, s3, s4])?;
+    let upper = le_intro(
+        &(a.clone() + zero.clone()),
+        &(c.clone() + b.clone()),
+        &zero,
+        &upper_eq,
+    )?;
+    // `(0 + b) + 2*c = a + c`, from `a = b + c`
+    let lower_eq = peano::chain(&[
+        crate::t2::identity(
+            &((zero.clone() + b.clone()) + two_c.clone()),
+            &((b.clone() + c.clone()) + c.clone()),
+        )?,
+        sym(&add_congr(h, &refl(c)?)?)?,
+    ])?;
+    let lower = le_intro(
+        &(zero.clone() + b.clone()),
+        &(a.clone() + c.clone()),
+        &two_c,
+        &lower_eq,
+    )?;
+    and_intro(&upper, &lower)
+}
+
+/// `b = a + c  |-  ZLe(a, b, c, 0, 2*c) and ZLe(0, c, a, b, 0)`: the same two
+/// bounds on the other branch of the distance.
+pub fn z_bounds_of_the_distance_right(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    h: &Thm,
+) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let two_c = Expr::lit(2) * c.clone();
+    // `(a + 0) + 2*c = c + b`, from `b = a + c`
+    let r1 = crate::t2::identity(
+        &((a.clone() + zero.clone()) + two_c.clone()),
+        &((a.clone() + c.clone()) + c.clone()),
+    )?;
+    let r2 = add_congr(&peano::add_comm_at(a, c)?, &refl(c)?)?;
+    let r3 = peano::add_assoc_at(c, a, c)?;
+    let r4 = add_congr(&refl(c)?, &sym(h)?)?;
+    let upper_eq = peano::chain(&[r1, r2, r3, r4])?;
+    let upper = le_intro(
+        &(a.clone() + zero.clone()),
+        &(c.clone() + b.clone()),
+        &two_c,
+        &upper_eq,
+    )?;
+    // `(0 + b) + 0 = a + c`, from `b = a + c`
+    let lower_eq = peano::chain(&[
+        crate::t2::identity(&((zero.clone() + b.clone()) + zero.clone()), b)?,
+        h.clone(),
+    ])?;
+    let lower = le_intro(
+        &(zero.clone() + b.clone()),
+        &(a.clone() + c.clone()),
+        &zero,
+        &lower_eq,
+    )?;
+    and_intro(&upper, &lower)
+}
+
+#[cfg(test)]
+mod measure_distance_bounds {
+    use super::*;
+
+    #[test]
+    fn the_two_branches_of_the_distance() -> Result<(), Error> {
+        let v = Expr::var;
+        let (a, b, c) = (v("a"), v("b"), v("c"));
+        let hl = assume(crate::subtract::sub(&a, &b, &c))?;
+        let t = z_bounds_of_the_distance_left(&a, &b, &c, &hl)?;
+        println!(
+            "BOUNDS_LEFT state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        let hr = assume(crate::subtract::sub(&b, &a, &c))?;
+        let u = z_bounds_of_the_distance_right(&a, &b, &c, &hr)?;
+        println!(
+            "BOUNDS_RIGHT state={} steps={} occ={} hyps={}",
+            u.derivation_state(),
+            u.steps(),
+            u.occurrences(),
+            u.hyps().len()
+        );
+        println!("BOUNDS_RIGHT concl {}", crate::peano::show(u.concl()));
+        Ok(())
+    }
 }
