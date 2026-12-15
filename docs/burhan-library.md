@@ -66,36 +66,36 @@ different things and a page that mixed them would be wrong twice over.
 
 | number | value | counter |
 | --- | --- | --- |
-| theorems | 300 | rows of `derived()`, rebuilt by the kernel |
+| theorems | 302 | rows of `derived()`, rebuilt by the kernel |
 | modules | 24 | `catalogue::MODULES` |
-| rule applications (uses) | 4,894,852 | `Thm::occurrences`, summed |
-| rule applications (records) | 774,173 = 773,289 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
+| rule applications (uses) | 4,905,698 | `Thm::occurrences`, summed |
+| rule applications (records) | 777,438 = 776,554 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
 | assumptions | 42 | `Thm::hyps`, summed |
-| emittable derivations | 284 | `Thm::derivation_state` |
+| emittable derivations | 286 | `Thm::derivation_state` |
 | derivations with a hole | 15 | `Thm::derivation_state` |
 | no derivation to emit | 1 | `Thm::derivation_state` |
 | prover-backed | 13 | `Thm::prover_backed` |
-| dependencies (edges) | 415 | `depends on`, below |
+| dependencies (edges) | 419 | `depends on`, below |
 
 ### The two counters, and the 1 rows that have no derivation
 
 The totals above mix two different measurements, and the split is the honest number:
 `Thm::steps` walks a recorded derivation, and a theorem with no derivation has none to walk,
-so the kernel returns its `occurrences` instead. A single 774,173 therefore holds real distinct
+so the kernel returns its `occurrences` instead. A single 777,438 therefore holds real distinct
 steps for the rows that have a trace and plain tree sizes for the rows that do not.
 
 | set | theorems | what `Thm::steps` returns | what that number is | `Thm::occurrences` |
 | --- | --- | --- | --- | --- |
-| with a recorded derivation | 299 | 773,289 | distinct rule applications, measured | 4,893,968 |
-| ... of which emittable | 284 | 771,842 | measured | 4,886,353 |
+| with a recorded derivation | 301 | 776,554 | distinct rule applications, measured | 4,904,814 |
+| ... of which emittable | 286 | 775,107 | measured | 4,897,199 |
 | ... of which a derivation with a hole | 15 | 1,447 | measured | 7,615 |
 | no derivation to record | 1 | 884 | **tree size, not a cost**: `occurrences` returned instead | 884 |
-| **all** | **300** | **774,173** = 773,289 + 884 | 773,289 measured, 884 tree size | **4,894,852** = 4,893,968 + 884 |
+| **all** | **302** | **777,438** = 776,554 + 884 | 776,554 measured, 884 tree size | **4,905,698** = 4,904,814 + 884 |
 
 **884 is not a cost and is never added to one.** It is the size of the trees of the 1 rows
-that have no derivation to walk, so a reader who takes the 774,173 as the price of the library is
+that have no derivation to walk, so a reader who takes the 777,438 as the price of the library is
 adding a measurement to a measurement of something else. The price of the derivations the
-tree holds is 773,289, and the other 884 is what those 1 statements weigh.
+tree holds is 776,554, and the other 884 is what those 1 statements weigh.
 
 The occurrences column needs no split: it counts the tree either way.
 
@@ -149,7 +149,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `dual` | 4 | 1,864 | 0 | agrees |
 | `eisenstein` | 87 | 3,052,293 | 3 | agrees |
 | `eisenstein_nt` | 25 | 49,551 | 0 | agrees |
-| `fraction` | 4 | 14,393 | 0 | agrees |
+| `fraction` | 6 | 25,239 | 0 | agrees |
 | `grassmann` | 5 | 1,993 | 0 | agrees |
 | `kraft` | 29 | 43,918 | 0 | agrees |
 | `lattice` | 6 | 1,048,281 | 0 | agrees |
@@ -166,7 +166,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `tropical` | 3 | 1,220 | 0 | agrees |
 | `z` | 17 | 21,005 | 7 | agrees |
 | `zorder` | 6 | 3,677 | 0 | agrees |
-| **all** | **300** | **4,894,852** | **42** | agrees with the pin's `all` row |
+| **all** | **302** | **4,905,698** | **42** | agrees with the pin's `all` row |
 
 The pin's own `all` row reads 278 theorems, 1,856,749 occurrences and 40 assumptions.
 Every one of the 23 module rows matches, so there is no difference to name on the count.
@@ -287,8 +287,8 @@ The kernel's own axioms plus the laws a reader meets first: commutativity, assoc
 | `zero_le` | `0 <= y (witness y)` | - | 2 | 2 | emittable | - | `four_norm_le`, `norm_z_zero_signed`, `two_k_le` | `order.rs:27` |
 | `lit_le` | `7 <= 9 (witness 2)` | - | 2 | 2 | emittable | - | `prove_zip_entry_count_is_exact` | `order.rs:32` |
 | `le_of_eq` | `a <= b (witness 0)` | `a = b` | 12 | 12 | emittable | `add_zero` | `divmod_unique`, `le_mul_cancel_right`, `norm_z_zero_signed` | `order.rs:42` |
-| `le_congr_left` | `b <= y (witness ky)` | `b = a; a <= y (witness ky)` | 7 | 7 | emittable | - | `distance_le_of_region`, `divmod_bounds`, `divmod_unique`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `le_mul_cancel_right`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `three_lt_four`, `two_k_le` | `order.rs:124` |
-| `le_congr_right` | `a <= c (witness ky)` | `a <= b (witness ky); b = c` | 5 | 5 | emittable | - | `distance_le_of_region`, `divmod_bounds`, `divmod_unique`, `fact_positive`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `kraft_leaves_le_two_to_the_cap`, `le_mul_cancel_right`, `mul_le_right`, `norm_value_le_the_larger`, `norm_z_zero_signed`, `picture_fits_budget`, `quotient_le_dividend`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `three_lt_four` | `order.rs:107` |
+| `le_congr_left` | `b <= y (witness ky)` | `b = a; a <= y (witness ky)` | 7 | 7 | emittable | - | `distance_le_of_region`, `divmod_bounds`, `divmod_unique`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `le_mul_cancel_right`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `proportion_implies_same_multiples`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `three_lt_four`, `two_k_le` | `order.rs:124` |
+| `le_congr_right` | `a <= c (witness ky)` | `a <= b (witness ky); b = c` | 5 | 5 | emittable | - | `distance_le_of_region`, `divmod_bounds`, `divmod_unique`, `fact_positive`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `kraft_leaves_le_two_to_the_cap`, `le_mul_cancel_right`, `mul_le_right`, `norm_value_le_the_larger`, `norm_z_zero_signed`, `picture_fits_budget`, `proportion_implies_same_multiples`, `quotient_le_dividend`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `three_lt_four` | `order.rs:107` |
 | `add_le_right` | `(x + 1) <= (y + 1) (witness k1)` | `x <= y (witness k1)` | 83 | 109 | emittable | - | `divmod_unique`, `region_mixed`, `region_same`, `region_sharp`, `selection` | `order.rs:56` |
 | `mul_le_left` | `(2 * x) <= (2 * y) (witness (2 * k1))` | `x <= y (witness k1)` | 130 | 208 | emittable | - | `divmod_bounds`, `divmod_unique`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `le_mul_cancel_right`, `luma_fits_budget`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `proportion_implies_same_multiples`, `region_mixed`, `region_same`, `region_sharp` | `order.rs:91` |
 | `le_trans` | `x <= z (witness (k1 + k2))` | `x <= y (witness k1); y <= z (witness k2)` | 39 | 39 | emittable | - | `divmod_bounds`, `divmod_unique`, `fact_positive`, `four_norm_le`, `four_norm_lt_square`, `kraft_leaves_le_two_to_the_cap`, `luma_fits_budget`, `norm_z_zero_signed`, `picture_fits_budget`, `prove_zip_entry_count_is_exact`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `two_k_le` | `order.rs:139` |
@@ -729,7 +729,7 @@ a route that comes back has to beat them first.
 
 ## The shape of the graph
 
-415 edges over 300 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
+419 edges over 302 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
 The twelve most-used theorems, by how many registered theorems reach them:
 
 | theorem | used by | steps | module |
@@ -737,11 +737,11 @@ The twelve most-used theorems, by how many registered theorems reach them:
 | `mul_distrib_right` | 30 | 214 | `peano` |
 | `mul_one` | 28 | 167 | `divmod` |
 | `align` | 21 | 91 | `eisenstein` |
+| `le_congr_right` | 21 | 5 | `order` |
 | `right_nest` | 21 | 35 | `eisenstein` |
-| `le_congr_right` | 20 | 5 | `order` |
-| `le_congr_left` | 17 | 7 | `order` |
+| `le_congr_left` | 18 | 7 | `order` |
 | `le_trans` | 15 | 39 | `order` |
-| `mul_le_left` | 14 | 130 | `order` |
+| `mul_le_left` | 15 | 130 | `order` |
 | `two_at` | 14 | 179 | `eisenstein` |
 | `expand_mul` | 12 | 218 | `eisenstein` |
 | `le_total` | 11 | 170 | `total` |
@@ -754,7 +754,7 @@ The twelve most-used theorems, by how many registered theorems reach them:
 ## Unused: 112 theorems nothing in the library calls
 
 A theorem is unused here when no function in `crates/burhan/src`, outside its own definition,
-`derived()` and `peano::report()`, calls its builder. That is 112 of 300. Almost all of them are
+`derived()` and `peano::report()`, calls its builder. That is 112 of 302. Almost all of them are
 the library's claims: a law, or a statement about a program constant, that exists to be read
 and to be checked by the matrix rather than to be used by the next proof. The rest are
 helpers nobody calls, and those are the orphans the library should either use or stop
