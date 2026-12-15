@@ -76,7 +76,7 @@ brahma_square	eisenstein.rs	4b1e08b4f456d7eb
 brahma_square_mirror	eisenstein.rs	65ba3f4a07f3cca1
 branch	pua_policy.rs	76ff42b8c6f34b8e
 build	catalogue.rs	fdbe8b510b7eac96
-build_module	catalogue.rs	598f168d6b878885
+build_module	catalogue.rs	006e60b656b7b0b2
 by_expansion	measure.rs	c884ee56cd7f98af
 by_total	triangle.rs	d7983a2c251d25a7
 c3_environment	c3.rs	64a9bd700507fcaa
