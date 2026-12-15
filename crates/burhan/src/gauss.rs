@@ -559,33 +559,43 @@ mod diagnose2 {
 
     #[test]
     fn stage_by_stage_on_the_transport_terms() -> Result<(), Error> {
-        let (f, q, x, y) = form_vars();
-        let shifted = z_add(&x, &z_mul(&q, &y));
-        let left = evaluate(&f, &shifted, &y);
-        let right = evaluate(&shear(&f, &q), &x, &y);
-        let ls = left.0.clone() + right.1.clone();
-        let rs = right.0.clone() + left.1.clone();
-        let (_, pl) = crate::t2::polynomial(&ls)?;
-        println!(
-            "POLY_LEFT state={} steps={} occ={}",
-            pl.derivation_state(),
-            pl.steps(),
-            pl.occurrences()
-        );
-        let (_, pr) = crate::t2::polynomial(&rs)?;
-        println!(
-            "POLY_RIGHT state={} steps={} occ={}",
-            pr.derivation_state(),
-            pr.steps(),
-            pr.occurrences()
-        );
-        let id = crate::t2::identity(&ls, &rs)?;
-        println!(
-            "IDENT state={} steps={} occ={}",
-            id.derivation_state(),
-            id.steps(),
-            id.occurrences()
-        );
+        // The proof is wide and the kernel walks it recursively; libtest runs a test on
+        // 8 MiB and that overflows. Measured on the aggregate branch: a 64 MiB stack
+        // carries it. The proof is unchanged - only the stack it runs on is.
+        let handle = std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| -> Result<(), Error> {
+            let (f, q, x, y) = form_vars();
+            let shifted = z_add(&x, &z_mul(&q, &y));
+            let left = evaluate(&f, &shifted, &y);
+            let right = evaluate(&shear(&f, &q), &x, &y);
+            let ls = left.0.clone() + right.1.clone();
+            let rs = right.0.clone() + left.1.clone();
+            let (_, pl) = crate::t2::polynomial(&ls)?;
+            println!(
+                "POLY_LEFT state={} steps={} occ={}",
+                pl.derivation_state(),
+                pl.steps(),
+                pl.occurrences()
+            );
+            let (_, pr) = crate::t2::polynomial(&rs)?;
+            println!(
+                "POLY_RIGHT state={} steps={} occ={}",
+                pr.derivation_state(),
+                pr.steps(),
+                pr.occurrences()
+            );
+            let id = crate::t2::identity(&ls, &rs)?;
+            println!(
+                "IDENT state={} steps={} occ={}",
+                id.derivation_state(),
+                id.steps(),
+                id.occurrences()
+            );
+                Ok(())
+            })
+            .expect("the measurement thread starts");
+        handle.join().expect("the measurement runs").expect("the proof builds");
         Ok(())
     }
 }
