@@ -1009,6 +1009,61 @@ fn reference_checks(template: &str, ctx: &Ctx, root: &Path) -> Result<(), String
     }
 }
 
+/// Every count in a hand-written document names the tree it was measured on.
+///
+/// The rule this enforces: a number in `docs/` that has no counter beside it is a number that
+/// goes stale silently. A generated document does not need the rule - the renderer wrote the
+/// number and `--check` compares it - so this reads the documents the renderer does not own,
+/// finds a count next to one of the words a counter would be named by, and requires the
+/// paragraph around it to carry a commit or say that it was measured. The paragraph, not the
+/// line: a sentence says which tree once.
+const COUNT_WORDS: [&str; 7] = ["theorems", "modules", "edges", "unused", "unregistered", "assumptions", "rows"];
+
+fn stamped(root: &Path) -> Result<Vec<String>, String> {
+    let dir = root.join("docs");
+    let mut entries: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("md"))
+        .collect();
+    entries.sort();
+    let generated: Vec<String> = DOCS.iter().map(|(_, out)| out.rsplit('/').next().unwrap_or(out).to_string()).collect();
+    let mut problems = Vec::new();
+    for path in entries.iter() {
+        let name = path.file_name().and_then(|f| f.to_str()).unwrap_or("");
+        if generated.iter().any(|g| g == name) || name == "code-map.md" {
+            continue;
+        }
+        let text = read(path)?;
+        for para in text.split("\n\n") {
+            let stamped = para.contains("measured") || para.contains("Measured");
+            let has_commit = para
+                .split(|c: char| !(c.is_ascii_alphanumeric()))
+                .any(|w| w.len() >= 7 && w.chars().all(|c| c.is_ascii_hexdigit() || c == '_') && w.chars().any(|c| c.is_ascii_digit()));
+            if stamped || has_commit {
+                continue;
+            }
+            for (i, line) in para.lines().enumerate() {
+                let _ = i;
+                for word in COUNT_WORDS.iter() {
+                    let mut rest = line;
+                    while let Some(at) = rest.find(word) {
+                        let before = rest[..at].trim_end();
+                        let digits: String = before.chars().rev().take_while(|c| c.is_ascii_digit() || *c == ',').collect();
+                        if !digits.is_empty() {
+                            let num: String = digits.chars().rev().collect();
+                            problems.push(format!("{}: `{num} {word}` and the paragraph does not say which tree it was measured on", name));
+                        }
+                        rest = &rest[at + word.len()..];
+                    }
+                }
+            }
+        }
+    }
+    Ok(problems)
+}
+
 // ---------------------------------------------------------------- the command
 
 fn load(root: &Path) -> Result<Ctx, String> {
@@ -1159,6 +1214,23 @@ pub fn run(args: &[String]) -> i32 {
             Ok(existing) => {
                 eprintln!("{out_path} does not match the tree: run `cargo xtask library --write` and read the change");
                 eprintln!("{}", diff(&existing, &page));
+                failures += 1;
+            }
+            Err(e) => {
+                eprintln!("xtask library: {e}");
+                failures += 1;
+            }
+        }
+    }
+    if !write {
+        match stamped(&root) {
+            Ok(problems) if problems.is_empty() => {}
+            Ok(problems) => {
+                eprintln!("xtask library: {} count(s) in `docs/` do not name the tree they were measured on:", problems.len());
+                for p in problems.iter() {
+                    eprintln!("  {p}");
+                }
+                eprintln!("name the commit in the paragraph, or say it was measured; a count with no counter is not a number this repository can hold");
                 failures += 1;
             }
             Err(e) => {

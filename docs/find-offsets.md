@@ -21,7 +21,8 @@ let chars: Vec<char> = text.chars().collect();                        // char ve
 while i < chars.len() && chars[i] != '{' { i += 1; }                  // indexed with it
 ```
 
-`eisenstein.rs` has non-ASCII bytes in a comment before its `derived()` list, so the byte offset
+Measured at `b20afc16`, the tree this audit was run on: `eisenstein.rs` has non-ASCII bytes in a
+comment before its `derived()` list, so the byte offset
 and the char index disagreed, the scan started past the list, and `registered_in` returned an
 **empty list without an error**. `eisenstein` - 79 theorems - was simply not in the registered
 set, and 62 rows of the page came out with no dependencies in the generator's output. The page
@@ -176,5 +177,5 @@ will not say so. If it slices a `&str` at `find(...) + k`, `k` has to be the len
 pattern or the slice can land inside a character.
 
 The check that catches shape 1 is not a compiler warning: it is a comparison against a source
-that was produced another way. That is how this one was found - 62 rows of disagreement, all in
-one module, from a function that returned an empty list and no error.
+that was produced another way. That is how this one was found at `b20afc16` - 62 rows of
+disagreement, all in one module, from a function that returned an empty list and no error.
