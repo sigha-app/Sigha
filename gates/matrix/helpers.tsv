@@ -56,7 +56,7 @@ at_eq	kraft.rs	2285cc0ed991381e
 at_three	tactics.rs	07febe9d641e2ead
 at_witness	eisenstein.rs	ac02fbeaa0270bc9
 attempt	attempt.rs	55e96daaa16f99b2
-attempt_in	attempt.rs	aa7be7a8a31cb0fb
+attempt_in	attempt.rs	8fad608cfa09eb32
 auto_certify	machine.rs	4cdc5c229f745006
 axis_from_sides	eisenstein_nt.rs	ff8d55f146ce8691
 basis_is_associative	grassmann.rs	3779f2385e2d0407
