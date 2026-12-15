@@ -408,3 +408,49 @@ mod printed_form_tests {
         assert!(nodes >= rows, "every row carries its node: {nodes} in {rows} rows");
     }
 }
+
+#[cfg(test)]
+mod artifact_fingerprints {
+    use super::*;
+
+    fn fnv(bytes: &[u8]) -> u64 {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in bytes {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h
+    }
+
+    /// One line per emittable theorem: `module/name<TAB>bytes<TAB>fnv`.
+    ///
+    /// This is how a change to the recorder's record is held to the tree it was made
+    /// on: run it before the change and after it, and the two files must be the same
+    /// file. `BURHAN_MODULE` runs one module, because all 23 in one process is the
+    /// memory the xtask splits across processes for the same reason.
+    #[test]
+    fn print_every_artifact() {
+        let only = std::env::var("BURHAN_MODULE").ok();
+        for (module, list) in MODULES {
+            if let Some(want) = &only {
+                if want != module {
+                    continue;
+                }
+            }
+            let Ok(theorems) = list() else { continue };
+            for (name, thm) in theorems {
+                if thm.derivation_state() != "emittable" {
+                    continue;
+                }
+                match crate::recorder::emit(&thm) {
+                    Ok(text) => println!(
+                        "{module}/{name}\t{}\t{:016x}",
+                        text.len(),
+                        fnv(text.as_bytes())
+                    ),
+                    Err(e) => println!("{module}/{name}\tERR\t{e:?}"),
+                }
+            }
+        }
+    }
+}
