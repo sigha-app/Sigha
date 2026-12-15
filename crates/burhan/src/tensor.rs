@@ -18,7 +18,7 @@
 //! and until it exists the lower bound in `t2` rests on three assumed equations.
 
 use crate::kernel::{Expr, Prop};
-use crate::t2::{int_add, int_lit, int_neg, Int};
+use crate::t2::{int_add, int_lit, int_mul, int_neg, int_sub, Int};
 
 /// One structure constant, as the integer it is.
 pub fn structure(i: usize, j: usize, k: usize) -> i128 {
@@ -159,6 +159,39 @@ pub fn slice_coefficients() -> [Int; 6] {
     ]
 }
 
+/// The pencil `M(lambda) = lambda1*T0 + lambda2*T1` as its two matrices.
+///
+/// `M(lambda)(x,y) = lambda(x*y)`, and writing `x*y = (x1y1 - x2y2) + (x1y2 + x2y1
+/// - x2y2)omega` gives `M(lambda) = [[lambda1, lambda2], [lambda2, -lambda1-lambda2]]`,
+/// so `T0 = [[1,0],[0,-1]]` and `T1 = [[0,1],[1,-1]]`. They are exactly the two
+/// structure constants: `T0[i][j] = c^1_{ij}` and `T1[i][j] = c^2_{ij}`.
+pub fn pencil() -> [[[Int; 2]; 2]; 2] {
+    let mut out: [[[Int; 2]; 2]; 2] = [
+        [[int_lit(0), int_lit(0)], [int_lit(0), int_lit(0)]],
+        [[int_lit(0), int_lit(0)], [int_lit(0), int_lit(0)]],
+    ];
+    for k in 0..2 {
+        for i in 0..2 {
+            for j in 0..2 {
+                out[k][i][j] = tensor_entry(i, j, k);
+            }
+        }
+    }
+    out
+}
+
+/// `det(mu*T0 + nu*T1) = -(mu*mu + mu*nu + nu*nu)`, proved as an identity of
+/// polynomials in `(mu, nu)`.
+///
+/// The determinant of `[[mu, nu], [nu, -mu-nu]]` is `mu*(-mu-nu) - nu*nu`. Both
+/// sides are the same polynomial, so this is one `z_eq_by_identity` and not a
+/// chain: the kernel compares canonical forms.
+pub fn pencil_determinant(mu: &Int, nu: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    let a = int_sub(&int_mul(mu, &int_add(&int_neg(mu), &int_neg(nu))), &int_mul(nu, nu));
+    let b = int_neg(&int_add(&int_mul(mu, mu), &int_add(&int_mul(mu, nu), &int_mul(nu, nu))));
+    crate::t2::z_eq_by_identity(&a.0, &a.1, &b.0, &b.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,6 +250,29 @@ mod tests {
             assert!(eq.contains("Var(\"u1") && eq.contains("Var(\"u2"), "at {label}: {eq}");
             println!("T{label} = {eq}");
         }
+    }
+
+    #[test]
+    fn the_pencil_is_the_structure_constants_and_its_determinant_is_the_form() {
+        let p = pencil();
+        // T0 = [[1,0],[0,-1]], T1 = [[0,1],[1,-1]] as (p,n) pairs
+        let show = |i: &Int| format!("{:?}/{:?}", i.0, i.1);
+        assert_eq!(show(&p[0][0][0]), "Lit(1)/Lit(0)", "T0[0][0]");
+        assert_eq!(show(&p[0][0][1]), "Lit(0)/Lit(0)", "T0[0][1]");
+        assert_eq!(show(&p[0][1][0]), "Lit(0)/Lit(0)", "T0[1][0]");
+        assert_eq!(show(&p[0][1][1]), "Lit(0)/Lit(1)", "T0[1][1] = -1");
+        assert_eq!(show(&p[1][0][0]), "Lit(0)/Lit(0)", "T1[0][0]");
+        assert_eq!(show(&p[1][0][1]), "Lit(1)/Lit(0)", "T1[0][1]");
+        assert_eq!(show(&p[1][1][0]), "Lit(1)/Lit(0)", "T1[1][0]");
+        assert_eq!(show(&p[1][1][1]), "Lit(0)/Lit(1)", "T1[1][1] = -1");
+
+        // det(mu*T0 + nu*T1) = -(mu^2 + mu*nu + nu^2), proved, not asserted
+        let mu = (Expr::var("mu"), Expr::lit(0));
+        let nu = (Expr::var("nu"), Expr::lit(0));
+        let t = pencil_determinant(&mu, &nu).expect("the determinant identity");
+        assert_eq!(t.hyps().len(), 0, "no hypotheses");
+        println!("pencil_determinant steps={} hyps={}", t.steps(), t.hyps().len());
+        println!("pencil_determinant {}", crate::peano::show(t.concl()));
     }
 
     #[test]
