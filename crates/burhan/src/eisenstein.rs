@@ -2571,7 +2571,7 @@ pub(crate) fn residue_point(
 
 /// Closed sharp bound for the numerator after adjusting the quotient in Z[ω].
 /// The later norm-multiplication step transports this bound to `alpha-q*beta`.
-pub fn residue_sharp_third_stated() -> Result<Thm, Error> {
+pub fn residue_numerator_sharp_third_stated() -> Result<Thm, Error> {
     let v = Expr::var;
     let (x, y, x2, y2, m) = (v("x"), v("y"), v("x2"), v("y2"), v("m"));
     let n = Expr::Succ(Box::new(m.clone()));
@@ -6315,7 +6315,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("region_sharp", region_sharp_stated()?),
         ("region_mixed", region_mixed_stated()?),
         ("region_same", region_same_stated()?),
-        ("residue_sharp_third", residue_sharp_third_stated()?),
+        ("residue_numerator_sharp_third", residue_numerator_sharp_third_stated()?),
         ("four_sum_form", four_sum_form(&Expr::var("p"), &Expr::var("q"))?),
         ("four_sum_square", four_sum_square(&Expr::var("m"), &Expr::var("k"))?),
         ("sharp_bound_attained", sharp_bound_attained()?),
@@ -7028,9 +7028,9 @@ mod tests {
             let t = residue_mod(&x, &y, &big, &m, "1", &go).expect("residue of x - y");
             assert!(t.hyps().is_empty());
             assert!(matches!(t.concl(), Prop::Exists(name, _) if name == "r"));
-            let sharp = residue_sharp_third_stated().expect("residues, corner, norm and sharp bound");
+            let sharp = residue_numerator_sharp_third_stated().expect("residues, corner, norm and sharp bound");
             assert!(sharp.hyps().is_empty());
-            println!("residue_sharp_third steps={} occurrences={} state={}: {}", sharp.steps(), sharp.occurrences(), sharp.derivation_state(), crate::peano::show(sharp.concl()));
+            println!("residue_numerator_sharp_third steps={} occurrences={} state={}: {}", sharp.steps(), sharp.occurrences(), sharp.derivation_state(), crate::peano::show(sharp.concl()));
             assert_eq!(sharp.derivation_state(), "emittable");
         }
     }

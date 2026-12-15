@@ -37,7 +37,7 @@
    جدول النقل تحت القطر `00/10/01` وفوقه `11/01/10`، وفي كل فرع برهان signed
    للإحداثيين، قبل إغلاق شاهد النورم. `selection` مش في المسار وما اتغيرتش.
 
-   `eisenstein::residue_sharp_third` يقفل التصريح بـ`forall x y x2 y2 m` و`N=S(m)`.
+   `eisenstein::residue_numerator_sharp_third` يقفل التصريح بـ`forall x y x2 y2 m` و`N=S(m)`.
    على قاعدة `a17dc381`: **45,811 `steps()` / 360,380 `occurrences()`**،
    `trace_complete() = Ok(())`، وحالة `emittable`. العمود السابع من
    `catalogue --dump-rows` فاضي: **0 free variables**. تشغيل الفهرس الشامل وقف
@@ -46,7 +46,7 @@
    `cargo test -p burhan --lib`: 326 passed / 0 failed / 1 ignored.
 
 ده حد **بسط** الباقي الموقّع، مش تصريح `3*N(α−qβ) <= N(β)`. المرافق
-مش في اشتقاق `residue_sharp_third`؛ نقل الحد لباقي القسمة الإقليدية يحتاج
+مش في اشتقاق `residue_numerator_sharp_third`؛ نقل الحد لباقي القسمة الإقليدية يحتاج
 ربط البسط بـ`(α−qβ)·conj(β)` وضربية النورم وإلغاء المقام.
 
 ## المنهج
