@@ -179,6 +179,106 @@ pub fn split_doubling() -> Result<Thm, Error> {
     Ok(theorem)
 }
 
+
+/// The matrix of multiplication by `x = a + b*w`, over the basis `{1, w}`.
+///
+/// The columns are where the basis goes: `x*1 = a + b*w`, and
+/// `x*w = a*w + b*w^2 = -b + (a - b)*w` because `w^2 = -1 - w`. So the matrix is
+/// `[[a, -b], [b, a - b]]`, and its determinant is `a*(a - b) + b*b`, which is
+/// `a^2 - a*b + b^2`: the norm.
+///
+/// It is a matrix and not an `Affine`. `affine::Affine` is a matrix *and* a
+/// translation, and `compose` adds the translations; multiplication by an element
+/// has no translation, and a product of two of these must be the product of the two
+/// matrices with nothing added. A type that carries an offset would make
+/// `M(x*y) = M(x)*M(y)` false as stated, and that law is the whole reason the
+/// matrix is here.
+pub fn multiplication(x: &Element) -> [[Int; 2]; 2] {
+    let neg = int_neg(&x.omega);
+    [
+        [x.real.clone(), neg.clone()],
+        [x.omega.clone(), int_add(&x.real, &neg)],
+    ]
+}
+
+/// The determinant of a two-by-two matrix of integers: `m00*m11 - m01*m10`.
+pub fn determinant(m: &[[Int; 2]; 2]) -> Int {
+    int_add(
+        &int_mul(&m[0][0], &m[1][1]),
+        &int_neg(&int_mul(&m[0][1], &m[1][0])),
+    )
+}
+
+/// The product of two two-by-two matrices of integers.
+pub fn matrix_product(a: &[[Int; 2]; 2], b: &[[Int; 2]; 2]) -> [[Int; 2]; 2] {
+    let entry = |i: usize, j: usize| {
+        int_add(&int_mul(&a[i][0], &b[0][j]), &int_mul(&a[i][1], &b[1][j]))
+    };
+    [[entry(0, 0), entry(0, 1)], [entry(1, 0), entry(1, 1)]]
+}
+
+/// `x*y = (a*c - b*d) + (a*d + b*c - b*d)w`: the element product, as a term.
+///
+/// The matrix law needs the product written before the matrix of it can be taken,
+/// and `eisenstein`'s `mul_coordinates` carries a proof; this is the term and
+/// nothing else.
+pub fn product(x: &Element, y: &Element) -> Element {
+    let (a, b) = (&x.real, &x.omega);
+    let (c, d) = (&y.real, &y.omega);
+    let ac = int_mul(a, c);
+    let bd = int_mul(b, d);
+    let ad = int_mul(a, d);
+    let bc = int_mul(b, c);
+    Element {
+        real: int_add(&ac, &int_neg(&bd)),
+        omega: int_add(&int_add(&ad, &bc), &int_neg(&bd)),
+    }
+}
+
+/// `N(x) = det M(x)`: the norm is the determinant of the multiplication.
+///
+/// Both sides are polynomials in the four halves of `x`, so this is
+/// `t2::z_eq_by_identity` and nothing else: no coordinate is expanded by hand and
+/// no rule is added.
+pub fn norm_is_the_determinant(x: &Element) -> Result<Thm, Error> {
+    let det = determinant(&multiplication(x));
+    let (first, second) = crate::z::norm_coordinates(
+        &x.real.first,
+        &x.real.second,
+        &x.omega.first,
+        &x.omega.second,
+    );
+    crate::t2::z_eq_by_identity(&det.first, &det.second, &first, &second)
+}
+
+/// `M(x*y) = M(x)*M(y)`: the multiplication matrix is multiplicative.
+///
+/// Four entries, each an integer equality between two polynomials in the eight
+/// halves, joined by `and_intro`. With `det_is_multiplicative` this is the whole
+/// route to `N(x*y) = N(x)*N(y)` that does not expand the norm of a product: the
+/// law is stated once at two matrices and instantiated at `M(x)` and `M(y)`.
+pub fn multiplication_is_multiplicative(x: &Element, y: &Element) -> Result<Thm, Error> {
+    let xy = product(x, y);
+    let left = multiplication(&xy);
+    let right = matrix_product(&multiplication(x), &multiplication(y));
+    let mut joined: Option<Thm> = None;
+    for i in 0..2 {
+        for j in 0..2 {
+            let one = crate::t2::z_eq_by_identity(
+                &left[i][j].first,
+                &left[i][j].second,
+                &right[i][j].first,
+                &right[i][j].second,
+            )?;
+            joined = Some(match joined {
+                None => one,
+                Some(acc) => crate::recorder::and_intro(&acc, &one)?,
+            });
+        }
+    }
+    joined.ok_or(Error::Shape("multiplication_is_multiplicative: no entries"))
+}
+
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the metric";
 
@@ -188,6 +288,23 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("metric_wedge_is_antisymmetric", wedge_is_antisymmetric()?),
         ("metric_pair_add_zero", pair_add_zero()?),
         ("metric_split_doubling", split_doubling()?),
+        (
+            "metric_norm_is_the_determinant",
+            crate::tactics::close_at(
+                &norm_is_the_determinant(&variables().0)?,
+                &["a1", "a2", "b1", "b2"],
+            )?,
+        ),
+        (
+            "metric_multiplication_is_multiplicative",
+            {
+                let (x, y) = variables();
+                crate::tactics::close_at(
+                    &multiplication_is_multiplicative(&x, &y)?,
+                    &["a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2"],
+                )?
+            },
+        ),
     ])
 }
 
@@ -219,5 +336,43 @@ mod tests {
         for (name, theorem) in derived().expect("derived") {
             report(name, &theorem);
         }
+    }
+}
+
+#[cfg(test)]
+mod measure_the_matrix_route {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn the_norm_is_the_determinant() -> Result<(), Error> {
+        let (x, _) = variables();
+        let t0 = Instant::now();
+        let t = norm_is_the_determinant(&x)?;
+        println!(
+            "NORMEQDET state={} steps={} occ={} hyps={} ms={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len(),
+            t0.elapsed().as_millis()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_matrix_is_multiplicative() -> Result<(), Error> {
+        let (x, y) = variables();
+        let t0 = Instant::now();
+        let t = multiplication_is_multiplicative(&x, &y)?;
+        println!(
+            "MULMAT state={} steps={} occ={} hyps={} ms={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len(),
+            t0.elapsed().as_millis()
+        );
+        Ok(())
     }
 }
