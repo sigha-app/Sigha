@@ -638,33 +638,21 @@ Its helpers, which are where the cost is: `chain_of` (`triangle.rs:70`), `le_exi
 | `squares_zero` | `eisenstein.rs:3087` | 191 | emittable |
 | `zero_or_succ` | `eisenstein.rs:4730` | 9 | emittable |
 
-**Route 2, built, measured and removed: the derivation lifter (`lane/derive`, `f06020ae`).**
-The route lifted a proof through a term path with `prove::lift` (`prove.rs:253`). It was
-measured and it was removed, and the branch goes off origin with it - so this page is now where
-its numbers live, and they are the numbers that removed it.
+**Route 2, built, measured and removed: the derivation lifter.** `prove::lift`
+(`prove.rs:253`), built on `lane/derive`, measured, and removed; the branch goes off origin
+with it. It paid 17x the size of the term it lifted for every step, and clipping that needs a
+kernel rule that is not allowed - so it was removed rather than optimised, and `ring` went
+earlier for the same kind of reason.
 
-| what was measured | the number |
-| --- | --- |
-| what `lift` pays per step | O(term size x path length) |
-| the average path | 24.8 levels |
-| nodes each step builds | about 21,000 |
-| the average term it lifts | 621 nodes |
-| the ratio | 17x the size of the term |
-| `add_congr` + `mul_congr` | 85% of `lift`'s time |
-| `refl` | 3% |
-| the whole route, on the measured identity | 102.7 million nodes for 1,042,352 uses |
+**Its numbers, the five caveats that belong to them, and the source line are in
+`docs/removed-routes.md`**, and that file is the source: the 24.8-level average path, the
+21,000 nodes a step against a 621-node term, the 85% in two congruence rules, the 102.7 million
+nodes for 1,042,352 uses, 263 ns a node, 1,499 MB and 41 s are there with what each one does
+not establish. This page does not repeat them.
 
-Clipping that cost needs a new kernel rule - a swap at a path instead of a swap at each level
-- and a new kernel rule is **not allowed**. So the cost is structural and not a bad
-implementation, and the route was removed rather than optimised. `ring` went earlier for the
-same kind of reason: `ring::collect_side` with `prove::sum_equal`, deleted in `a19ab833`, whose
-1,047 MB of terms and 761,440 steps **cannot be measured again**, and whose fourteen theorems
-are named in `docs/removed-theorems.md`.
-
-**The rule this route leaves behind, and it applies to every route from now on:** measure the
-per-step cost against the term size **before** building on a route. A step that pays for the
-path it walks is 17x the term it lifts before it has proved anything, and that measurement is
-what would have stopped this work at the start rather than at the end.
+**The rule both removals leave behind:** measure the per-step cost against the term size
+**before** building on a route. It is written in `docs/removed-routes.md` too, and it is the
+reason the two routes above are written down instead of deleted.
 
 **The normaliser the live route calls: `expand_all` + `same_terms_flat`.** Not a third route
 to the same statement - the tool the live proofs use, with 18 call sites (counted in *The pairs
@@ -1196,7 +1184,8 @@ count is a fact about the derivation, not about the statement.
 `a19ab833` ("burhan: ring is gone, and the proofs that leaned on it with it") deleted
 `ring.rs` and `gauss.rs`. Two functions went with them: `prove::sum_equal` and
 `ring::collect_side` (`ring.rs:655`). A cost quoted for either route is a cost nobody can
-re-measure on this tree: the code that produced it is not here.
+re-measure on this tree: the code that produced it is not here. The two removed routes, 
+their figures and the caveats on those figures are recorded in `docs/removed-routes.md`.
 
 ## The routes, measured against each other
 
