@@ -198,9 +198,18 @@ refuses v2, and a v2-aware checker reads v1 under the v1 grammar.
   in. `convert` and `subst_eq` end their arguments with `(env ...)`, so a file
   proves a theorem about a fold by saying what the fold is instead of relying on
   the header, and a step that names a constructor no declaration in the file has
-  is refused. The alternative - a header environment that every module has to
-  fill in before it can emit - pushes the same table through every caller and
-  still lets a step be read against a declaration it never named.
+  is refused.
+
+  What this fixed: the check read the header's declarations only, so the eight
+  `emittable` theorems of `c3` - every one of them unfolds a fold or rewrites a
+  term under one - were refused with "no inductive the artifact declares has it"
+  even though the tree they came from declares that inductive. The header is one
+  place a type can be declared, not the only one, and a theorem's file has to
+  carry what the theorem reads.
+
+  The alternative - a header environment that every module fills in before it can
+  emit - pushes the same table through every caller and still lets a step be read
+  against a declaration it never named.
 - Before first export: allow an earlier step id in more than one premise
   position. `trans(s1, s1)` is valid when `s1` is reflexive, and congruence can
   likewise use the same proof on both sides. The old refusal rejected these
