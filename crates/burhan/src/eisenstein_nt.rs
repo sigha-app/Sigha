@@ -36,6 +36,7 @@
 //! them compares two different terms and none is a normal form.
 
 use crate::eisenstein::{align, element_eq, mul_coordinates, right_nest, Coords};
+use crate::under;
 use crate::kernel::{Error, Expr, Op, Prop, Thm};
 use crate::recorder::{
     add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit, exists_elim,
@@ -953,6 +954,146 @@ pub fn element_norm_unique(x: &Coords, n: &Expr, np: &Expr) -> Result<Thm, Error
     Ok(t)
 }
 
+/// A statement, not a theorem: nothing here proves it, and it is not in `derived()`.
+/// `ElementEuclid(alpha, beta)`: a quotient whose remainder is under the divisor.
+///
+/// `beta != 0 -> exists q. N(alpha - q*beta) < N(beta)`, with the strict bound
+/// written the only way this kernel writes one: the two norms as naturals with
+/// their own witnesses, and `S(nr) + j = nb`.
+///
+/// The quotient is the only thing asked for. There is no remainder argument,
+/// because the remainder is `alpha - q*beta`: naming it would be naming a term
+/// the statement already writes. And there is no induction here: this is the
+/// property a nearest multiple has, and every division theorem is a corollary of
+/// it rather than the other way round.
+pub fn element_euclid(alpha: &Coords, beta: &Coords) -> Prop {
+    let q = named(["q1", "q2", "q3", "q4"]);
+    let product = mul_coordinates(&q, beta);
+    // `alpha - q*beta` coordinate-wise: `(a - b) - (c - d)` is `(a + d) - (c + b)`.
+    let rest = Coords {
+        r1: alpha.r1.clone() + product.r2.clone(),
+        r2: alpha.r2.clone() + product.r1.clone(),
+        i1: alpha.i1.clone() + product.i2.clone(),
+        i2: alpha.i2.clone() + product.i1.clone(),
+    };
+    let (nr, nb, j) = (Expr::var("nr"), Expr::var("nb"), Expr::var("j"));
+    let smaller = Prop::And(
+        Box::new(element_norm(&rest, &nr)),
+        Box::new(Prop::And(
+            Box::new(element_norm(beta, &nb)),
+            Box::new(Prop::Eq(Expr::Succ(Box::new(nr)) + j, nb)),
+        )),
+    );
+    Prop::Imp(
+        Box::new(not(is_zero(beta))),
+        Box::new(Prop::Exists(
+            "q1".to_string(),
+            Box::new(Prop::Exists(
+                "q2".to_string(),
+                Box::new(Prop::Exists(
+                    "q3".to_string(),
+                    Box::new(Prop::Exists(
+                        "q4".to_string(),
+                        Box::new(Prop::Exists(
+                            "nr".to_string(),
+                            Box::new(Prop::Exists(
+                                "nb".to_string(),
+                                Box::new(Prop::Exists("j".to_string(), Box::new(smaller.clone()))),
+                            )),
+                        )),
+                    )),
+                )),
+            )),
+        )),
+    )
+}
+
+/// `ElementDivMod(alpha, beta, q, r, w, nr, nb)`: `alpha = q*beta + r`, the two
+/// norms `N(r) = nr` and `N(beta) = nb`, and `S(nr) + w = nb`.
+///
+/// A definition and not a rule of the kernel, the same way `divmod` is: division
+/// with remainder is the conjunction of its equations, and the intro and the two
+/// eliminations are `and_intro` and the two eliminations. `nr` and `nb` are
+/// arguments for the reason `r` and `w` are: the norm on this carrier is a
+/// difference, so "the norm of `r`" is a witness that the statement names and a
+/// proof produces, not a term the statement can write.
+pub fn element_divmod(
+    alpha: &Coords,
+    beta: &Coords,
+    q: &Coords,
+    r: &Coords,
+    w: &Expr,
+    nr: &Expr,
+    nb: &Expr,
+) -> Prop {
+    let product = mul_coordinates(q, beta);
+    let sum = Coords {
+        r1: product.r1 + r.r1.clone(),
+        r2: product.r2 + r.r2.clone(),
+        i1: product.i1 + r.i1.clone(),
+        i2: product.i2 + r.i2.clone(),
+    };
+    Prop::And(
+        Box::new(element_eq(&sum, alpha)),
+        Box::new(Prop::And(
+            Box::new(element_norm(r, nr)),
+            Box::new(Prop::And(
+                Box::new(element_norm(beta, nb)),
+                Box::new(Prop::Eq(
+                    Expr::Succ(Box::new(nr.clone())) + w.clone(),
+                    nb.clone(),
+                )),
+            )),
+        )),
+    )
+}
+
+/// A statement, not a theorem: nothing here proves it, and it is not in `derived()`.
+/// `ElementToRegion(alpha, beta)`: a multiple whose remainder is under a third.
+///
+/// `beta != 0 -> exists q. exists n N. (N(alpha - q*beta) = n and N(beta) = N and
+/// 3*n <= N*N)`. This is the statement `region_sharp` delivers, lifted from the
+/// triangle's coordinates to elements: it names the quotient and the two norms,
+/// and the bound is `3*n <= N*N`, which `1/3 < 1` turns into `N(r) < N(beta)`.
+pub fn element_to_region(alpha: &Coords, beta: &Coords) -> Prop {
+    let q = named(["q1", "q2", "q3", "q4"]);
+    let product = mul_coordinates(&q, beta);
+    let rest = Coords {
+        r1: alpha.r1.clone() + product.r2.clone(),
+        r2: alpha.r2.clone() + product.r1.clone(),
+        i1: alpha.i1.clone() + product.i2.clone(),
+        i2: alpha.i2.clone() + product.i1.clone(),
+    };
+    let (n, big) = (Expr::var("n"), Expr::var("N"));
+    let body = Prop::And(
+        Box::new(element_norm(&rest, &n)),
+        Box::new(Prop::And(
+            Box::new(element_norm(beta, &big)),
+            Box::new(Prop::Le(
+                Expr::lit(3) * n.clone(),
+                big.clone() * big.clone(),
+                Expr::var("s"),
+            )),
+        )),
+    );
+    let mut wrapped = body;
+    for name in ["N", "n", "q4", "q3", "q2", "q1"] {
+        wrapped = Prop::Exists(name.to_string(), Box::new(wrapped));
+    }
+    Prop::Imp(Box::new(not(is_zero(beta))), Box::new(wrapped))
+}
+
+/// `element_euclid`, proved. The first line is the hypothesis; the rest is the
+/// reduction, which is where this stops today.
+pub fn element_euclid_total(alpha: &Coords, beta: &Coords) -> Result<Thm, Error> {
+    under!(not(is_zero(beta)), |h| {
+        let _ = h;
+        Err(Error::Shape(
+            "element_euclid: nothing maps (alpha, beta) to the region lemmas' coordinates",
+        ))
+    })
+}
+
 /// `N(x) = 1  |-  x` is a unit, the conjugate being the inverse.
 ///
 /// The norm is the integer `a*a + b*b - a*b` at the pair `z::norm_coordinates`, and
@@ -1606,3 +1747,24 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod scratch_element_divmod {
+    use crate::kernel::*;
+    #[test]
+    fn print_element_divmod() {
+        let v = |n: &str| Expr::var(n);
+        let alpha = super::Coords::new(&v("a1"), &v("a2"), &v("a3"), &v("a4"));
+        let beta = super::Coords::new(&v("b1"), &v("b2"), &v("b3"), &v("b4"));
+        let q = super::named(["q1", "q2", "q3", "q4"]);
+        let r = super::named(["r1", "r2", "r3", "r4"]);
+        let p = super::element_divmod(&alpha, &beta, &q, &r, &v("w"), &v("nr"), &v("nb"));
+        println!("ED :: {}", crate::peano::show(&p));
+        let e = super::element_euclid(&alpha, &beta);
+        println!("EU :: {}", crate::peano::show(&e));
+        println!("ER :: {}", crate::peano::show(&super::element_to_region(&alpha, &beta)));
+        match super::element_euclid_total(&alpha, &beta) {
+            Ok(t) => println!("EUT steps={} occ={} state={}", t.steps(), t.occurrences(), t.derivation_state()),
+            Err(e) => println!("EUT err {e:?}"),
+        }
+    }
+}

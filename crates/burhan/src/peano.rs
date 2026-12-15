@@ -812,12 +812,50 @@ pub fn report() -> Result<String, Error> {
     for (name, claim) in &bridge {
         out.push_str(&format!("  {}: {}\n", name, claim));
     }
-    // One block per module, generated from `catalogue::MODULES`: the module owns
-    // its heading (`LABEL` beside its `derived()`), so a module added to the index
-    // cannot be a module this report does not print. The twenty-three hand-written
-    // blocks this replaces were a list that could fall behind the tree, and did:
-    // `catalogue --check` found `lattice` registered and printed by nothing.
-    for (_, label, list) in crate::catalogue::MODULES {
+    let derived = derived()?;
+    out.push_str(&format!("derived ({}):\n", derived.len()));
+    for (name, t) in &derived {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
+    let affine = crate::affine::derived()?;
+    out.push_str(&format!("derived about affine maps ({}):\n", affine.len()));
+    for (name, t) in &affine {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
+    // The triangle: the sharp bound's own cases. Five rows, because the
+    // nearest-`0` case is `region_same` and is counted there.
+    let triangle = crate::triangle::derived()?;
+    out.push_str(&format!("derived about the triangle ({}):\n", triangle.len()));
+    for (name, t) in &triangle {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
+    // The metric of `Z[w]`: the determinant's antisymmetry and the two atoms the
+    // identities about the norm are assembled from.
+    let metric = crate::metric::derived()?;
+    out.push_str(&format!("derived about the metric ({}):\n", metric.len()));
+    for (name, t) in &metric {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
+    // Three modules that kept no list until 15 December 2026: the group of
+    // order three, the Kraft inequality and the constants the program uses.
+    let lists: [(&str, crate::catalogue::List); 3] = [
+        ("derived about the three-element group", crate::c3::derived),
+        ("derived about the Kraft inequality", crate::kraft::derived),
+        ("derived about the constants the program uses", crate::machine::derived),
+    ];
+    for (label, list) in lists {
         let rows = list()?;
         out.push_str(&format!("{label} ({}):\n", rows.len()));
         for (name, t) in &rows {
