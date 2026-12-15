@@ -7257,10 +7257,6 @@ mod coordinate_division_measured {
         let b = crate::recorder::emit(&script).expect("the script emits");
         println!("HAND bytes={} fnv={:016x}", a.len(), fnv(a.as_bytes()));
         println!("SCRIPT bytes={} fnv={:016x}", b.len(), fnv(b.as_bytes()));
-        // Same statement, same counters, and the artifact differs by a few bytes:
-        // the two proofs hold the same rule applications and lay a few of them out
-        // in a different order. That is the one thing this script does not yet
-        // reproduce, and it is named rather than smoothed over.
         assert_eq!(hand.steps(), script.steps(), "the script costs what the proof costs");
         assert_eq!(hand.occurrences(), script.occurrences());
         assert_eq!(a, b, "the script is not the same derivation");
