@@ -242,7 +242,7 @@ pub fn reduced_form_zero(
     h: &crate::kernel::Thm,
 ) -> Result<crate::kernel::Thm, crate::kernel::Error> {
     use crate::kernel::{and_intro, imp_elim};
-    use crate::recorder::sym;
+
     let zero = Expr::lit(0);
     let (mm, nn) = (mu.clone() * mu.clone(), nu.clone() * nu.clone());
     let mn = mu.clone() * nu.clone();
@@ -453,7 +453,7 @@ mod tests {
                 }
                 Prop::And(a, b) => {
                     let (ea, qa) = count(a);
-                    let (eb, qb) = count(b);
+                    let (_eb, qb) = count(b);
                     (ea, qa + qb)
                 }
                 Prop::ZEq(..) => (0, 1),

@@ -136,6 +136,7 @@ cross_square	pending	eisenstein.rs
 denominator_product	pending	fraction.rs
 derivation_is_a_product_rule	pending	dual.rs
 derivation_is_additive	pending	dual.rs
+det_scale	pending	tensor.rs
 difference_square_le	pending	eisenstein.rs
 dimension_is_two_to_the_n	pending	grassmann.rs
 distrib_at	instance	peano.rs
@@ -268,6 +269,7 @@ or_intro_left	rule	kernel.rs
 or_intro_right	rule	kernel.rs
 ordered_products	pending	metric.rs
 pair_add_zero	pending	metric.rs
+pencil_determinant	pending	tensor.rs
 picture_fits_budget	applied	divmod.rs
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
@@ -288,6 +290,7 @@ pull_three	pending	eisenstein.rs
 rank_one_determinant	pending	t2.rs
 rank_one_determinant_z	pending	t2.rs
 rational_mul	structural	eisenstein_nt.rs
+reduced_form_zero	pending	tensor.rs
 refl	structural	kernel.rs
 region_mixed	pending	eisenstein.rs
 region_same	pending	eisenstein.rs
@@ -310,6 +313,7 @@ shift_fits_from	applied	bounds.rs
 six_is_k_products	pending	eisenstein.rs
 six_times_three	pending	eisenstein.rs
 six_units_are_distinct	instance	eisenstein_nt.rs
+slice_determinant	pending	tensor.rs
 split_doubling	pending	metric.rs
 square_monotone	pending	eisenstein.rs
 square_monotone_at	pending	eisenstein.rs
