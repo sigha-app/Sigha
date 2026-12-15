@@ -728,6 +728,12 @@ fn place_of(ctx: &Ctx, name: &str) -> Result<String, String> {
     let mut files: Vec<String> = Vec::new();
     for path in entries.iter() {
         let text = read(path)?;
+        // A test that names a symbol is not a place that defines it: artifact.rs builds
+        // fact 0 in a round-trip test and defines nothing. Read the code, not the tests.
+        let text = match text.find("#[cfg(test)]") {
+            Some(at) => &text[..at],
+            None => &text[..],
+        };
         if text.contains(&format!("\"{name}\"")) {
             if let Some(f) = path.file_name().and_then(|f| f.to_str()) {
                 files.push(f.to_string());

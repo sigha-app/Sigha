@@ -36,7 +36,6 @@
 //! them compares two different terms and none is a normal form.
 
 use crate::eisenstein::{align, element_eq, mul_coordinates, right_nest, Coords};
-use crate::under;
 use crate::kernel::{Error, Expr, Op, Prop, Thm};
 use crate::recorder::{
     add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit, exists_elim,
@@ -1083,17 +1082,6 @@ pub fn element_to_region(alpha: &Coords, beta: &Coords) -> Prop {
     Prop::Imp(Box::new(not(is_zero(beta))), Box::new(wrapped))
 }
 
-/// `element_euclid`, proved. The first line is the hypothesis; the rest is the
-/// reduction, which is where this stops today.
-pub fn element_euclid_total(alpha: &Coords, beta: &Coords) -> Result<Thm, Error> {
-    under!(not(is_zero(beta)), |h| {
-        let _ = h;
-        Err(Error::Shape(
-            "element_euclid: nothing maps (alpha, beta) to the region lemmas' coordinates",
-        ))
-    })
-}
-
 /// `N(x) = 1  |-  x` is a unit, the conjugate being the inverse.
 ///
 /// The norm is the integer `a*a + b*b - a*b` at the pair `z::norm_coordinates`, and
@@ -1747,24 +1735,3 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-mod scratch_element_divmod {
-    use crate::kernel::*;
-    #[test]
-    fn print_element_divmod() {
-        let v = |n: &str| Expr::var(n);
-        let alpha = super::Coords::new(&v("a1"), &v("a2"), &v("a3"), &v("a4"));
-        let beta = super::Coords::new(&v("b1"), &v("b2"), &v("b3"), &v("b4"));
-        let q = super::named(["q1", "q2", "q3", "q4"]);
-        let r = super::named(["r1", "r2", "r3", "r4"]);
-        let p = super::element_divmod(&alpha, &beta, &q, &r, &v("w"), &v("nr"), &v("nb"));
-        println!("ED :: {}", crate::peano::show(&p));
-        let e = super::element_euclid(&alpha, &beta);
-        println!("EU :: {}", crate::peano::show(&e));
-        println!("ER :: {}", crate::peano::show(&super::element_to_region(&alpha, &beta)));
-        match super::element_euclid_total(&alpha, &beta) {
-            Ok(t) => println!("EUT steps={} occ={} state={}", t.steps(), t.occurrences(), t.derivation_state()),
-            Err(e) => println!("EUT err {e:?}"),
-        }
-    }
-}
