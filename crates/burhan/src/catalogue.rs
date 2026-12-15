@@ -228,3 +228,180 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod printed_form_tests {
+    use super::*;
+    use crate::kernel::{Expr, Prop};
+
+    /// A term as the printer writes it, back as a term.
+    ///
+    /// `show_term` parenthesises every compound term, so the operators the
+    /// division sentence prints between the five terms are unambiguous.
+    fn term(s: &str) -> Option<(Expr, &str)> {
+        let s = s.trim_start();
+        if let Some(rest) = s.strip_prefix('(') {
+            let (a, rest) = term(rest)?;
+            let rest = rest.trim_start();
+            if let Some(rest) = rest.strip_prefix("+ ") {
+                let (b, rest) = term(rest)?;
+                return Some((Expr::Add(Box::new(a), Box::new(b)), rest.trim_start().strip_prefix(')')?));
+            }
+            let rest = rest.strip_prefix("* ")?;
+            let (b, rest) = term(rest)?;
+            return Some((Expr::Mul(Box::new(a), Box::new(b)), rest.trim_start().strip_prefix(')')?));
+        }
+        if let Some(rest) = s.strip_prefix("S(") {
+            let (a, rest) = term(rest)?;
+            return Some((Expr::Succ(Box::new(a)), rest.trim_start().strip_prefix(')')?));
+        }
+        if s.starts_with(|c: char| c.is_ascii_digit()) {
+            let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+            return Some((Expr::Lit(s[..end].parse().ok()?), &s[end..]));
+        }
+        let end = s
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+            .unwrap_or(s.len());
+        if end == 0 {
+            return None;
+        }
+        let name = &s[..end];
+        let rest = s[end..].trim_start();
+        let Some(rest) = rest.strip_prefix('(') else {
+            return Some((Expr::Var(name.to_string()), rest));
+        };
+        let mut args = Vec::new();
+        let mut rest = rest.trim_start();
+        if let Some(r) = rest.strip_prefix(')') {
+            return Some((Expr::App(name.to_string(), args), r));
+        }
+        loop {
+            let (a, r) = term(rest)?;
+            args.push(a);
+            let r = r.trim_start();
+            if let Some(r) = r.strip_prefix(',') {
+                rest = r.trim_start();
+                continue;
+            }
+            return Some((Expr::App(name.to_string(), args), r.strip_prefix(')')?));
+        }
+    }
+
+    /// A term with the three call heads read by the name they print: `App`,
+    /// `Sym` and `Apply` all print as `head(args)`.
+    #[derive(PartialEq, Eq, Debug)]
+    enum T {
+        Var(String),
+        Lit(u128),
+        Succ(Box<T>),
+        Add(Box<T>, Box<T>),
+        Mul(Box<T>, Box<T>),
+        Call(String, Vec<T>),
+    }
+
+    fn canon(e: &Expr) -> T {
+        match e {
+            Expr::Var(v) => T::Var(v.clone()),
+            Expr::Lit(n) => T::Lit(*n),
+            Expr::Succ(a) => T::Succ(Box::new(canon(a))),
+            Expr::Add(a, b) => T::Add(Box::new(canon(a)), Box::new(canon(b))),
+            Expr::Mul(a, b) => T::Mul(Box::new(canon(a)), Box::new(canon(b))),
+            Expr::App(f, xs) | Expr::Sym(f, xs) => {
+                T::Call(f.clone(), xs.iter().map(canon).collect())
+            }
+            Expr::Apply(h, xs) => {
+                let head = match &**h {
+                    Expr::Var(v) => v.clone(),
+                    other => crate::peano::show_term(other),
+                };
+                T::Call(head, xs.iter().map(canon).collect())
+            }
+        }
+    }
+
+    /// The five terms of a printed division, read back out of the sentence.
+    fn division(text: &str) -> Option<(Expr, Expr, Expr, Expr, Expr)> {
+        let (a, r) = term(text)?;
+        let r = r.trim_start().strip_prefix('=')?.trim_start();
+        let (q, r) = term(r)?;
+        let r = r.trim_start().strip_prefix('*')?.trim_start();
+        let (k, r) = term(r)?;
+        let r = r.trim_start().strip_prefix('+')?.trim_start();
+        let (rem, r) = term(r)?;
+        let r = r.trim_start().strip_prefix("and S(")?;
+        let (rem2, r) = term(r)?;
+        let r = r.trim_start().strip_prefix(')')?.trim_start();
+        let r = r.strip_prefix('+')?.trim_start();
+        let (w, r) = term(r)?;
+        let r = r.trim_start().strip_prefix('=')?.trim_start();
+        let (k2, r) = term(r)?;
+        if !r.trim().is_empty() {
+            return None;
+        }
+        // The two remainders the sentence names are the same term, and the two
+        // divisors are the same term: a sentence that says `r` in one place and
+        // `S(r)` in the other is the shape this test exists to refuse.
+        if canon(&rem) != canon(&rem2) || canon(&k) != canon(&k2) {
+            return None;
+        }
+        Some((a, k, q, rem, w))
+    }
+
+    fn divisions(p: &Prop, out: &mut Vec<Prop>) {
+        if crate::divmod::unpack(p).is_some() {
+            out.push(p.clone());
+        }
+        match p {
+            Prop::Eq(a, b) => {
+                let _ = (a, b);
+            }
+            Prop::Le(..) | Prop::Pow(..) | Prop::ZEq(..) | Prop::False => {}
+            Prop::Imp(a, b) | Prop::Or(a, b) | Prop::And(a, b) => {
+                divisions(a, out);
+                divisions(b, out);
+            }
+            Prop::All(_, b) | Prop::AllOf(_, _, b) | Prop::Exists(_, b) => divisions(b, out),
+        }
+    }
+
+    /// Every division the index prints is the term the kernel holds.
+    ///
+    /// `show` printed the second equation of `DivMod` as `r + w = k` where the
+    /// kernel's term is `S(r) + w = k`, so 21 rows printed an equation that is
+    /// false as written: `divmod_identity` read `0 + 0 = S(0)` and the term is
+    /// `S(0) + 0 = S(0)`. This test reads the printed sentence back and rebuilds
+    /// the proposition from it, so the two cannot drift again: a printer that
+    /// rounds a term off fails here, and it failed on the tree before the fix.
+    #[test]
+    fn every_printed_division_is_the_kernel_term() {
+        let mut rows = 0;
+        let mut nodes = 0;
+        for (module, list) in MODULES {
+            let entries = list().unwrap_or_else(|e| panic!("{module} does not build: {e:?}"));
+            for (name, thm) in &entries {
+                let mut found = Vec::new();
+                divisions(thm.concl(), &mut found);
+                if found.is_empty() {
+                    continue;
+                }
+                rows += 1;
+                for node in &found {
+                    nodes += 1;
+                    let text = show(node);
+                    let Some((a, k, q, r, w)) = division(&text) else {
+                        panic!("{module}::{name}: `{text}` does not read back as a division");
+                    };
+                    assert_eq!(
+                        crate::divmod::divmod(&a, &k, &q, &r, &w),
+                        *node,
+                        "{module}::{name}: `{text}` is not the term the kernel holds"
+                    );
+                }
+            }
+        }
+        // The page lists 21 rows; a row that leaves the shape is a change to a
+        // statement and the pin's fingerprint says so, so this is a floor.
+        assert!(rows >= 21, "the division rows were read: {rows}");
+        assert!(nodes >= rows, "every row carries its node: {nodes} in {rows} rows");
+    }
+}
