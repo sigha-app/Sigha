@@ -8,8 +8,7 @@
 //!   rule. Not one of them
 //!   says a fact about `+`, `*` or `<=`; each is the meaning of a sign. They
 //!   are listed as strings in `peano::TRUSTED`.
-//! - **Logic rules (24).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
-//!   `congr_at`,
+//! - **Logic rules (23).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
 //!   `mul_congr`, `subst_eq`, `all_elim`, `all_intro`,
 //!   `all_intro_of`, `induction`, `imp_intro`, `imp_elim`, `or_intro_left`,
 //!   `or_intro_right`, `or_elim`, `and_intro`, `and_elim_left`, `and_elim_right`,
@@ -1248,7 +1247,7 @@ pub fn succ_congr(t: &Thm) -> Result<Thm, Error> {
 /// A move into a term: which child of the constructor to descend into.
 ///
 /// A position is a list of these, read from the root. The list is the whole of what
-/// [`congr_at`] needs to know about where the rewrite happens, and it is checked
+/// A rewrite under a position needs to know where it happens, and it is checked
 /// against the term rather than trusted: a move that names a constructor the term
 /// does not have there is an error, never a guess.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1263,65 +1262,6 @@ pub enum Move {
     MulR,
     /// the argument of `S`
     Succ,
-}
-
-/// The subterm of `t` at `path`.
-fn position(t: &Expr, path: &[Move]) -> Result<Expr, Error> {
-    let mut here = t.clone();
-    for m in path {
-        here = match (m, &here) {
-            (Move::AddL, Expr::Add(a, _)) => a.as_ref().clone(),
-            (Move::AddR, Expr::Add(_, b)) => b.as_ref().clone(),
-            (Move::MulL, Expr::Mul(a, _)) => a.as_ref().clone(),
-            (Move::MulR, Expr::Mul(_, b)) => b.as_ref().clone(),
-            (Move::Succ, Expr::Succ(a)) => a.as_ref().clone(),
-            _ => return Err(Error::Shape("position: the move does not match the term")),
-        };
-    }
-    Ok(here)
-}
-
-/// `Eq(T[l/pi], T[r/pi])` from `Eq(l, r)`, where `pi` is a position in `T` and the
-/// subterm there is `l` exactly.
-///
-/// This is a macro, not a new principle. The conclusion follows from the premise by
-/// `|pi|` applications of `add_congr` / `mul_congr` / `succ_congr` with `refl` on
-/// every sibling, and the derivation is fixed by `pi` alone: no search, no side
-/// goals, nothing outside the premise. So the set of provable propositions does not
-/// change, and the rule is sound whenever those four are.
-///
-/// The cost is what the derivation costs: two rule applications per level, one for
-/// the congruence and one for the `refl`, so the conclusion carries
-/// `steps(premise) + 2*|pi|`. That count is deliberate. A rule that counted one step
-/// would make every number in `gates/catalogue.tsv` mean something else and the pin
-/// would stop being comparable across commits.
-///
-/// Rewriting under a binder, or inside an `App`, an `Apply` or a `Sym`, is refused:
-/// the first needs a capture check and the rest cannot arise in a checked theorem.
-pub fn congr_at(t: &Thm, whole: &Expr, path: &[Move]) -> Result<Thm, Error> {
-    let l = match &t.concl {
-        Prop::Eq(l, _) => l.clone(),
-        _ => return Err(Error::Shape("congr_at needs an equation")),
-    };
-    if position(whole, path)? != l {
-        return Err(Error::Mismatch(
-            "congr_at: the subterm at that position is not the left side",
-        ));
-    }
-    fn go(here: &Expr, path: &[Move], t: &Thm) -> Result<Thm, Error> {
-        match path.split_first() {
-            None => Ok(t.clone()),
-            Some((m, rest)) => match (m, here) {
-                (Move::AddL, Expr::Add(a, c)) => add_congr(&go(a, rest, t)?, &refl(c)?),
-                (Move::AddR, Expr::Add(a, c)) => add_congr(&refl(a)?, &go(c, rest, t)?),
-                (Move::MulL, Expr::Mul(a, c)) => mul_congr(&go(a, rest, t)?, &refl(c)?),
-                (Move::MulR, Expr::Mul(a, c)) => mul_congr(&refl(a)?, &go(c, rest, t)?),
-                (Move::Succ, Expr::Succ(a)) => succ_congr(&go(a, rest, t)?),
-                _ => Err(Error::Shape("congr_at: the move does not match the term")),
-            },
-        }
-    }
-    go(whole, path, t)
 }
 
 /// `S(a) = S(c)  |-  a = c`: the successor separates what it makes.
@@ -1839,7 +1779,6 @@ mod trusted_lists {
         "sym",
         "trans",
         "add_congr",
-        "congr_at",
         "mul_congr",
         "subst_eq",
         "all_elim",
@@ -2064,7 +2003,7 @@ mod trusted_lists {
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
         assert_eq!(ARITHMETIC.len(), 18, "the arithmetic axioms are 18");
-        assert_eq!(LOGIC.len(), 24, "the logic rules are 24");
+        assert_eq!(LOGIC.len(), 23, "the logic rules are 23");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
@@ -2194,8 +2133,8 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 66, "public functions in kernel.rs");
-        assert_eq!(rules, 43, "of them are the rules");
+        assert_eq!(fns.len(), 65, "public functions in kernel.rs");
+        assert_eq!(rules, 42, "of them are the rules");
         assert_eq!(
             helpers, 8,
             "free functions that build nothing: mentions, subst, prop_convert, the three \
