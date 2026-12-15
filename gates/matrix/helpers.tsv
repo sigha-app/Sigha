@@ -144,7 +144,7 @@ derived	affine.rs	97bc945791016f64
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	4886f445cc695597
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	a9ccb977ecf17cd9
+derived	eisenstein.rs	758b6dc6d1ebfbba
 derived	eisenstein_nt.rs	5725cb8bbabaeb79
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
@@ -357,7 +357,7 @@ lit	pi.rs	604de49c79a6feaa
 lit_le	order.rs	9ac09fe2c881373f
 lit_ne	kernel.rs	f39cce0d33d23aaa
 literal	fraction.rs	66e9a34e54cc63c5
-literals_out	eisenstein.rs	6b779a3a2c9d23ae
+literals_out	eisenstein.rs	188d57b2108b473d
 lookup	pi.rs	6274faa923292268
 luma_fits_budget	divmod.rs	925b475066867a63
 mask_is_the_fields_top	bits.rs	d06eb3daf007e164
