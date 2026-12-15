@@ -74,7 +74,8 @@ second is never read. There is no empty leaf to close, because the split asks fo
 | route | pieces | occurrences |
 |---|---|---|
 | triangle, three cases | 70,454 + 42,529 + 42,441 | 155,424 |
-| triangle, with its split | + 389 | **155,813** |
+| triangle, with its split | + 389 | 155,813 |
+| triangle, with the fold | + 1,915 | **157,728** |
 | square, four corners, one chain each | 70,454 + 42,529 + 42,441 + 70,454 | 225,878 |
 | square, with its selection | + 6,100 | 231,978 |
 | six times `region_sharp` | 6 x 35,022 | 210,132 |
@@ -90,10 +91,11 @@ measurement of one theorem, and the triangle's rows are measured. The two square
 rows are the same chains the triangle uses, at the same costs, so the comparison
 between them is like for like even though only one side is a single measurement.
 
-## 5. Where the 76,165 goes
+## 5. Where the 68,150 goes
 
-The triangle's three cases are cheaper than the square's four corners by
-**76,165 occurrences**, and the geometry is not the reason. Three facts, in the
+The triangle's three cases plus the fold are cheaper than the square's four corners
+by **68,150 occurrences** (74,250 with `selection`), and the geometry is not the
+reason. Three facts, in the
 order they matter:
 
 1. **The corner the triangle removes is a full same-sign chain.** The square's
@@ -120,40 +122,44 @@ order they matter:
    mixed corners pay 7,000 each to enter, and the same-sign corner pays a second
    chain. Three geometric cases are four chains.
 
-## 6. The reduction step: what it costs to enter the triangle
+## 6. The reduction step: the fold, built
 
-This is the part the three-case count leaves out, and it does not close as one
-step. Reducing `alpha - q*beta` into the triangle takes two things:
+The three-case count leaves out the fold, so it was built rather than costed:
+`fold_stated` in `crates/burhan/src/triangle.rs`. It takes the far corner of the
+square - `x + a = N`, `y + b = N`, `N + kt = a + b`, `b + j = 2a`, `a + i = 2b` -
+and proves the three hypotheses the nearest-`0` case needs at `(x, y) = (N-a, N-b)`:
+`(x+y) + kt = N`, `2x + j = y + N`, and `2y + i = x + N`.
 
-1. **The residue mod `N`**, which both routes pay and which is measured in the
-   tree already: `residue_point` 37,741 steps, built and not in the chain
-   (`docs/sharp-third-assembly.md`). It does not decide between the routes.
-2. **The fold**, for a point of the square with `a + b > N`. Two readings, and
-   neither is free:
-   - As an operation on the point, the fold is a unit action followed by a
-     lattice translation. The tree measures the unit actions that keep the norm:
-     `norm_z_unit_omega` 14,680, `norm_z_unit_omega2` 62,696, `norm_z_unit_neg`
-     3,287, `norm_z_unit_neg_omega` 14,384, `norm_z_unit_neg_omega2` 61,800 -
-     and nothing for a translation, because in these coordinates a translation
-     changes the norm of the pair and only the norm of the *difference* is
-     invariant.
-   - As a choice of `q`, the fold is free - but then the three cases are not
-     three. Choosing a different representative of the same residue changes the
-     sign pattern of the difference, and the sign pattern is what picks the chain
-     (same-sign, mixed, or the same-sign pair with the order flipped). Stated
-     over the representatives, the three vertex cases become the six sign
-     patterns, which is the route already in the tree.
+It costs **1,915 occurrences** (619 distinct). Three chains, each of them "add the
+thing that makes both sides the same, then cancel":
 
-The second reading is the one that matters for the count: the three-case geometry
-is a statement about the plane, and the kernel's arithmetic does not live in the
-plane. It lives in the sign pattern of `alpha - q*beta`, and that has six values,
-not three.
+- `(x+y) + kt = N` from `((x+y)+kt) + N = (x+a) + (y+b) = N + N`;
+- `2x + j = y + N` from `(2x+j) + b = 2x + (j+b) = 2x + 2a = 2*(x+a) = N+N` and
+  `(y+N) + b = y + (b+N) = (y+b) + N = N+N`;
+- the mirror, from `a + i = 2b`.
+
+**What this settles.** The fold is a lattice translation - moving the point by
+`beta + beta*omega` - and nothing else. It changes `q`, so it does not change the
+difference; the difference it produces is `(a-N, b-N) = -(x, y)`, and `x + y <= N`
+follows from `N <= a+b`, which is the corner the point came from. So the far
+corner's points land on the near same-sign corner of the triangle, and the *same*
+`region_same` instance covers them. That is the difference between the two routes,
+and it is 1,915 steps, not a unit action.
+
+What the fold does **not** include, and should be said in the same breath: the norm
+identity. `N(a-N, b-N) = x*x - x*y + y*y` is the sign flip, and it is a hypothesis
+in every case function here, as the norm equation is in every region chain in the
+tree. If it is stated on `norm_z`'s signed pair it is `norm_z_unit_neg`, 3,287
+steps in the tree's own test. So the fold as a whole is 1,915 + at most 3,287, and
+the second number is one the route shares with any other way of writing the far
+corner.
 
 ## 7. What is measured, and what is not
 
 Measured here, on this branch, by the command at the top: the identity (6,086),
-the three cases (70,454 / 42,529 / 42,441), the split (389), and the five unit
-actions quoted in section 6 from the tree's own tests.
+the three cases (70,454 / 42,529 / 42,441), the split (389), and the fold
+(1,915). The five unit actions quoted in section 6 are the tree's own tests, not
+this branch's.
 
 Arithmetic over the tree's measured pieces, not measured as one theorem: the
 square's four-corner total (225,878) and its total with `selection` (231,978).
@@ -164,7 +170,7 @@ Not measured here: the assembled total of either route. Both pay the bridge from
 `3*n <= N*N` to `3*N(r) <= N(beta)` and the `sharp_step` that turns it into
 `exists k. 3*N(r) + k = N(beta)` - `sharp_step` is 8,563 in the assembly table -
 and neither is included above, because it is common to both and adds nothing to
-the comparison. The triangle's fold (section 6) is also outside the 155,813.
+the comparison.
 
 The three case functions are not registered in the catalogue: they are measured
 on a lane branch and no `derived()` list carries them, so `gates/catalogue.tsv`

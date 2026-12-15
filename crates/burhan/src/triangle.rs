@@ -191,6 +191,127 @@ fn far_bound(
     )
 }
 
+/// The fold, stated: the far corner of the square lands on the near corner of the
+/// triangle.
+///
+/// The point is `(a, b)` with `a + b >= N`, written `N + kt = a + b`. Moving it by
+/// the lattice vector `beta + beta*omega` gives the difference `(a-N, b-N)`, whose
+/// coordinates are both negative: `a-N = -(N-a)` and `b-N = -(N-b)`. The norm of
+/// that difference is the same-sign form read at `(x, y) = (N-a, N-b)`, because
+/// `N(-x, -y) = x*x - x*y + y*y`, and `x + y <= N` is `2N - (a+b) <= N`, which is
+/// `N <= a+b` - the corner the point came from.
+///
+/// So the fold is a lattice translation and nothing else: it changes `q`, it does
+/// not change the difference, and the difference it produces is the one the
+/// triangle's nearest-`0` case already covers. What this proves is that the three
+/// hypotheses that case needs hold at `(x, y)`: `(x+y) + kt = N`,
+/// `2x + j = y + N` from `b + j = 2a`, and `2y + i = x + N` from `a + i = 2b`.
+pub fn fold_stated() -> Result<Thm, Error> {
+    let (a, b, x, y, kt, j, i, nn) = (
+        Expr::var("a"),
+        Expr::var("b"),
+        Expr::var("x"),
+        Expr::var("y"),
+        Expr::var("kt"),
+        Expr::var("j"),
+        Expr::var("i"),
+        Expr::var("N"),
+    );
+    let hx = Prop::Eq(x.clone() + a.clone(), nn.clone());
+    let hy = Prop::Eq(y.clone() + b.clone(), nn.clone());
+    let hk = Prop::Eq(nn.clone() + kt.clone(), a.clone() + b.clone());
+    let h2a = Prop::Eq(b.clone() + j.clone(), two() * a.clone());
+    let h2b = Prop::Eq(a.clone() + i.clone(), two() * b.clone());
+    let px = assume(hx.clone())?;
+    let py = assume(hy.clone())?;
+    let pk = assume(hk.clone())?;
+    let p2a = assume(h2a.clone())?;
+    let p2b = assume(h2b.clone())?;
+
+    let nn_nn = nn.clone() + nn.clone();
+    let sum_xy = x.clone() + y.clone();
+    let two_x = two() * x.clone();
+    let two_y = two() * y.clone();
+
+    // (1) (x+y) + kt = N: add N on the right, both sides reach N+N, cancel.
+    let sum_left = chain_of(&[
+        peano::add_assoc_at(&sum_xy, &kt, &nn)?, // ((x+y)+kt)+N = (x+y)+(kt+N)
+        add_congr(
+            &refl(&sum_xy)?,
+            &chain_of(&[peano::add_comm_at(&kt, &nn)?, pk.clone()])?, // = (x+y)+(a+b)
+        )?,
+        sym(&peano::add_assoc_at(&sum_xy, &a, &b)?)?,
+        add_congr(
+            &chain_of(&[
+                peano::add_assoc_at(&x, &y, &a)?,          // (x+y)+a = x+(y+a)
+                add_congr(&refl(&x)?, &peano::add_comm_at(&y, &a)?)?, // x+(a+y)
+                sym(&peano::add_assoc_at(&x, &a, &y)?)?,   // (x+a)+y
+            ])?,
+            &refl(&b)?,
+        )?,                                                // ((x+a)+y)+b
+        peano::add_assoc_at(&(x.clone() + a.clone()), &y, &b)?, // (x+a)+(y+b)
+        add_congr(&px, &py)?,                              // N+N
+    ])?;
+    let sum_eq = imp_elim(
+        &peano::add_cancel_at(&(sum_xy.clone() + kt.clone()), &nn, &nn)?,
+        &sum_left,
+    )?;
+
+    // (2) 2x + j = y + N: add b on the right, both sides reach N+N, cancel.
+    let x_left = chain_of(&[
+        peano::add_assoc_at(&two_x, &j, &b)?,                    // (2x+j)+b = 2x+(j+b)
+        add_congr(
+            &refl(&two_x)?,
+            &chain_of(&[peano::add_comm_at(&j, &b)?, p2a.clone()])?, // = 2x+2a
+        )?,
+        sym(&peano::distrib_at(&two(), &x, &a)?)?,               // 2*(x+a)
+        mul_congr(&refl(&two())?, &px)?,                         // 2*N
+        two_at(&nn)?,                                            // N+N
+    ])?;
+    let x_right = chain_of(&[
+        peano::add_assoc_at(&y, &nn, &b)?,                       // (y+N)+b = y+(N+b)
+        add_congr(&refl(&y)?, &peano::add_comm_at(&nn, &b)?)?,   // y+(b+N)
+        sym(&peano::add_assoc_at(&y, &b, &nn)?)?,                // (y+b)+N
+        add_congr(&py, &refl(&nn)?)?,                            // N+N
+    ])?;
+    let x_eq = imp_elim(
+        &peano::add_cancel_at(&(two_x.clone() + j.clone()), &(y.clone() + nn.clone()), &b)?,
+        &chain_of(&[x_left, sym(&x_right)?])?,
+    )?;
+    let x_le = le_intro(&two_x, &(y.clone() + nn.clone()), &j, &x_eq)?;
+
+    // (3) 2y + i = x + N, the mirror.
+    let y_left = chain_of(&[
+        peano::add_assoc_at(&two_y, &i, &a)?,
+        add_congr(
+            &refl(&two_y)?,
+            &chain_of(&[peano::add_comm_at(&i, &a)?, p2b.clone()])?,
+        )?,
+        sym(&peano::distrib_at(&two(), &y, &b)?)?,
+        mul_congr(&refl(&two())?, &py)?,
+        two_at(&nn)?,
+    ])?;
+    let y_right = chain_of(&[
+        peano::add_assoc_at(&x, &nn, &a)?,
+        add_congr(&refl(&x)?, &peano::add_comm_at(&nn, &a)?)?,
+        sym(&peano::add_assoc_at(&x, &a, &nn)?)?,
+        add_congr(&px, &refl(&nn)?)?,
+    ])?;
+    let y_eq = imp_elim(
+        &peano::add_cancel_at(&(two_y.clone() + i.clone()), &(x.clone() + nn.clone()), &a)?,
+        &chain_of(&[y_left, sym(&y_right)?])?,
+    )?;
+    let y_le = le_intro(&two_y, &(x.clone() + nn.clone()), &i, &y_eq)?;
+
+    let sum_le = le_intro(&sum_xy, &nn, &kt, &sum_eq)?;
+    let _ = &nn_nn;
+    let t = and_intro(&sum_le, &and_intro(&x_le, &y_le)?)?;
+    imp_intro(
+        &h2b,
+        &imp_intro(&h2a, &imp_intro(&hk, &imp_intro(&hy, &imp_intro(&hx, &t)?)?)?)?,
+    )
+}
+
 /// The nearest-`0` case, stated: `region_same` at the triangle's own point.
 ///
 /// `(a+b)+k = N`, `2a <= b+N`, `2b <= a+N`, `n = kd*kd + a*b`, and the norm's own
@@ -372,6 +493,7 @@ mod tests {
         line("case_zero", &case_zero_stated().unwrap());
         line("case_beta", &case_beta_stated().unwrap());
         line("case_omega", &case_omega_stated().unwrap());
+        line("fold", &fold_stated().unwrap());
         let s = triangle_split_stated().unwrap();
         println!("triangle_split {}", crate::peano::show(s.concl()));
         line("triangle_split", &s);
