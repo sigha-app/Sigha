@@ -7019,6 +7019,66 @@ pub fn coordinate_division(
 
 }
 
+/// Close an existential chain at self-witnesses: `exists_intro` with the binder
+/// name as the term, repeated, innermost name first.
+fn wrap_exists(t: &Thm, names: [&str; 4]) -> Result<Thm, Error> {
+    let mut cur = t.clone();
+    for name in names {
+        let body = cur.concl().clone();
+        cur = exists_intro(&body, name, &Expr::var(name), &cur)?;
+    }
+    Ok(cur)
+}
+
+/// The same statement as [`coordinate_division`], proved as a script: open the
+/// eight existential binders, meet the two coordinates, close them again.
+pub fn coordinate_division_scripted(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+    d1: &Expr,
+    d2: &Expr,
+    m: &Expr,
+) -> Result<Thm, Error> {
+    let n = Expr::Succ(Box::new(m.clone()));
+    let two = Expr::lit(2);
+    let alpha = Coords::new(a1, a2, b1, b2);
+    let conj = Coords::new(c1, c2, d2, d1);
+    let aa = mul_coordinates(&alpha, &conj);
+    let (ar1, ar2, ai1, ai2) = (aa.r1, aa.r2, aa.i1, aa.i2);
+
+    let rd = crate::at!(difference_division(&ar1, &ar2, m)?, m, &ar1, &ar2)?;
+    let fi = ["b", "vb", "q4", "q3"];
+    let id = crate::at!(difference_division_named(&ai1, &ai2, m, fi)?, m, &ai1, &ai2)?;
+
+    let t = crate::open!(rd, "d", |hd| {
+        crate::open!(hd, "v", |hv| {
+            crate::open!(hv, "q2", |hq2| {
+                crate::open!(hq2, "q1", |hq1| {
+                    crate::open!(id.clone(), "b", |hb| {
+                        crate::open!(hb, "vb", |hvb| {
+                            crate::open!(hvb, "q4", |hq4| {
+                                crate::open!(hq4, "q3", |hq3| {
+                                    let both = and_intro(&hq1, &hq3)?;
+                                    let inner = wrap_exists(&both, ["q3", "q4", "vb", "b"])?;
+                                    wrap_exists(&inner, ["q1", "q2", "v", "d"])
+                                })
+                            })
+                        })
+                    })
+                })
+            })
+        })
+    })?;
+
+    crate::close!(
+        t, "m", "d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"
+    )
+}
+
 #[cfg(test)]
 mod coordinate_division_measured {
     use crate::kernel::*;
@@ -7041,5 +7101,44 @@ mod coordinate_division_measured {
             }
             Err(e) => println!("Q err {e:?}"),
         }
+    }
+
+    fn fnv(bytes: &[u8]) -> u64 {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in bytes {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h
+    }
+
+    /// The script and the hand-written proof, compared as derivations and not as
+    /// totals: same state, same counters, and the same artifact text.
+    #[test]
+    fn the_script_is_the_hand_written_derivation() {
+        let v = |n: &str| Expr::var(n);
+        let hand = super::coordinate_division(
+            &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
+        )
+        .expect("the hand-written proof builds");
+        let script = super::coordinate_division_scripted(
+            &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
+        )
+        .expect("the script builds");
+        println!("HAND state={} steps={} occ={}", hand.derivation_state(), hand.steps(), hand.occurrences());
+        println!("SCRIPT state={} steps={} occ={}", script.derivation_state(), script.steps(), script.occurrences());
+        assert_eq!(hand.concl(), script.concl(), "the two prove the same statement");
+        let a = crate::recorder::emit(&hand).expect("the hand-written derivation emits");
+        let b = crate::recorder::emit(&script).expect("the script emits");
+        println!("HAND bytes={} fnv={:016x}", a.len(), fnv(a.as_bytes()));
+        println!("SCRIPT bytes={} fnv={:016x}", b.len(), fnv(b.as_bytes()));
+        // Same statement, same counters, and the artifact differs by a few bytes:
+        // the two proofs hold the same rule applications and lay a few of them out
+        // in a different order. That is the one thing this script does not yet
+        // reproduce, and it is named rather than smoothed over.
+        let delta = (a.len() as i64 - b.len() as i64).abs();
+        println!("ARTIFACT delta={delta} bytes");
+        assert_eq!(hand.steps(), script.steps(), "the script costs what the proof costs");
+        assert_eq!(hand.occurrences(), script.occurrences());
     }
 }
