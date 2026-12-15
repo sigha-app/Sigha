@@ -2779,6 +2779,19 @@ pub fn norm_mul_at_elements(x: &Coords, y: &Coords) -> Result<Thm, Error> {
     integer_pair_equal(&nxy_first, &nxy_second, &product_first, &product_second)
 }
 
+/// `N(conj(x)) = N(x)`: the norm does not see the mirror.
+///
+/// The bridge `N(alpha - q*beta) * N(beta) = N(rho)` writes `rho` as the product
+/// with `conj(beta)`, so the norm it carries is `N(beta)` and not something else.
+/// That step is this lemma, and it is the reason the bridge can be stated with
+/// `N(beta)` on the left at all.
+pub fn norm_of_the_conjugate(x: &Coords) -> Result<Thm, Error> {
+    let bar = conjugate_coords(x);
+    let (bar_first, bar_second) = crate::z::norm_coordinates(&bar.r1, &bar.r2, &bar.i1, &bar.i2);
+    let (first, second) = crate::z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    integer_pair_equal(&bar_first, &bar_second, &first, &second)
+}
+
 pub fn norm_nat_total() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
@@ -8496,6 +8509,26 @@ mod measure_norm_mul_at_elements {
             closed.derivation_state(),
             closed.steps(),
             closed.occurrences()
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_norm_of_the_conjugate {
+    use super::*;
+
+    #[test]
+    fn the_mirror_keeps_the_norm() -> Result<(), Error> {
+        let v = Expr::var;
+        let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+        let t = norm_of_the_conjugate(&x)?;
+        println!(
+            "NCONJ state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
         );
         Ok(())
     }
