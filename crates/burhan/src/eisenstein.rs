@@ -3562,7 +3562,7 @@ fn distance_le_stated() -> Result<Thm, Error> {
 /// fails four steps from the end needs the pair, not the sentence: the pair says
 /// whether the order of two steps is wrong or the term is written differently.
 fn join(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
-    match crate::kernel::trans(t1, t2) {
+    match trans(t1, t2) {
         Ok(t) => Ok(t),
         Err(_) => {
             let ends = match t1.concl() {
@@ -3650,7 +3650,7 @@ pub fn region_sharp(
             ])?,
         )?,
         sym(&peano::mul_assoc_at(&three, &three, &kd2)?)?,
-        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&kd2)?)?,
+        mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&kd2)?)?,
     ])?;
     let nine_le = order::le_congr_left(&sym(&nine_eq)?, &squared)?;
     let with_mm = divmod::add_le_left(&nine_le, &three_mm)?;
@@ -3674,7 +3674,7 @@ pub fn region_sharp(
     let n_is = mul_congr(&refl(&four)?, hn)?;
     let twelve = chain_of(&[
         join(
-            &mul_congr(&sym(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 4)?)?, &refl(n)?)?,
+            &mul_congr(&sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?, &refl(n)?)?,
             &peano::mul_assoc_at(&three, &four, n)?,
         )?,
         mul_congr(&refl(&three)?, &n_is)?,
@@ -3684,14 +3684,14 @@ pub fn region_sharp(
             &refl(&three_mm)?,
             &chain_of(&[
                 sym(&peano::mul_assoc_at(&three, &three, &kd2)?)?,
-                mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&kd2)?)?,
+                mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&kd2)?)?,
             ])?,
         )?,
     ])?;
     let both = order::le_congr_left(&twelve, &at_nn)?;
     let three_n_four = chain_of(&[
         peano::mul_comm_at(&Expr::lit(12), n)?,
-        mul_congr(&refl(n)?, &sym(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 4)?)?)?,
+        mul_congr(&refl(n)?, &sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?)?,
         sym(&peano::mul_assoc_at(n, &three, &four)?)?,
         mul_congr(&peano::mul_comm_at(n, &three)?, &refl(&four)?)?,
     ])?;
@@ -3701,12 +3701,12 @@ pub fn region_sharp(
     let three_n = three.clone() * n.clone();
     let s3 = Expr::Succ(Box::new(three.clone()));
     let at_s3 = order::le_congr_left(
-        &sym(&mul_congr(&refl(&three_n)?, &sym(&crate::kernel::succ_lit(3)?)?)?)?,
+        &sym(&mul_congr(&refl(&three_n)?, &sym(&succ_lit(3)?)?)?)?,
         &swapped,
     )?;
     let at_s3 = order::le_congr_right(
         &at_s3,
-        &mul_congr(&refl(&nn)?, &sym(&crate::kernel::succ_lit(3)?)?)?,
+        &mul_congr(&refl(&nn)?, &sym(&succ_lit(3)?)?)?,
     )?;
     let j = match at_s3.concl() {
         Prop::Le(_, _, j) => j.clone(),
@@ -3946,7 +3946,7 @@ pub fn region_mixed(
             ])?,
         )?,
         sym(&peano::mul_assoc_at(&three, &three, &qq)?)?,
-        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&qq)?)?,
+        mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&qq)?)?,
     ])?;
     let nine_le = order::le_congr_left(&sym(&nine_eq)?, &squared)?;
     let with_aa = divmod::add_le_left(&nine_le, &three_aa)?;
@@ -3971,7 +3971,7 @@ pub fn region_mixed(
     let n_is = mul_congr(&refl(&four)?, hn)?;
     let twelve = chain_of(&[
         join(
-            &mul_congr(&sym(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 4)?)?, &refl(n)?)?,
+            &mul_congr(&sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?, &refl(n)?)?,
             &peano::mul_assoc_at(&three, &four, n)?,
         )?,
         mul_congr(&refl(&three)?, &n_is)?,
@@ -3981,7 +3981,7 @@ pub fn region_mixed(
             &refl(&three_aa)?,
             &chain_of(&[
                 sym(&peano::mul_assoc_at(&three, &three, &qq)?)?,
-                mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&qq)?)?,
+                mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&qq)?)?,
             ])?,
         )?,
     ])?;
@@ -3989,7 +3989,7 @@ pub fn region_mixed(
     let three_n = three.clone() * n.clone();
     let three_n_four = chain_of(&[
         peano::mul_comm_at(&Expr::lit(12), n)?,
-        mul_congr(&refl(n)?, &sym(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 3, 4)?)?)?,
+        mul_congr(&refl(n)?, &sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?)?,
         sym(&peano::mul_assoc_at(n, &three, &four)?)?,
         mul_congr(&peano::mul_comm_at(n, &three)?, &refl(&four)?)?,
     ])?;
@@ -3997,12 +3997,12 @@ pub fn region_mixed(
     let swapped = order::le_congr_right(&scaled, &peano::mul_comm_at(&four, &nn)?)?;
     let s3 = Expr::Succ(Box::new(three.clone()));
     let at_s3 = order::le_congr_left(
-        &sym(&mul_congr(&refl(&three_n)?, &sym(&crate::kernel::succ_lit(3)?)?)?)?,
+        &sym(&mul_congr(&refl(&three_n)?, &sym(&succ_lit(3)?)?)?)?,
         &swapped,
     )?;
     let at_s3 = order::le_congr_right(
         &at_s3,
-        &mul_congr(&refl(&nn)?, &sym(&crate::kernel::succ_lit(3)?)?)?,
+        &mul_congr(&refl(&nn)?, &sym(&succ_lit(3)?)?)?,
     )?;
     let j = match at_s3.concl() {
         Prop::Le(_, _, j) => j.clone(),
@@ -5168,10 +5168,10 @@ pub fn sharp_bound_attained() -> Result<Thm, Error> {
     let _ = (&kk, &pq);
     let form_is = peano::chain(&[
         add_congr(
-            &crate::kernel::eval_lit(crate::kernel::Op::Mul, 1, 1)?,
-            &crate::kernel::eval_lit(crate::kernel::Op::Mul, 2, 1)?,
+            &eval_lit(crate::kernel::Op::Mul, 1, 1)?,
+            &eval_lit(crate::kernel::Op::Mul, 2, 1)?,
         )?,                                                                // 1*1 + 2*1 = 1 + 2
-        crate::kernel::eval_lit(crate::kernel::Op::Add, 1, 2)?,             // = 3
+        eval_lit(crate::kernel::Op::Add, 1, 2)?,             // = 3
     ])?;
     mul_congr(&refl(&three)?, &form_is)
 }

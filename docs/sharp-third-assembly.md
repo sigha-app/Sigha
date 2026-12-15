@@ -1,7 +1,9 @@
 # التجميع: `3 * N(α − qβ) <= N(β)`
 
 خطة التجميع، مكتوبة عشان تفضل مع الكود مش مع رسالة. كل رقم هنا مقيس على
-`3531ec5` + الفرع `burhan-sharp-third`.
+`3531ec5` + الفرع `burhan-sharp-third`، والجدول تحت معاد قياسه على
+`lane/triangle-route` (`6b7b7975` + الكوميت اللي بعده): الأرقام ما اتغيرتش،
+والحالة اتغيّرت من `hole` لـ`emittable`.
 
 ## المنهج
 
@@ -14,26 +16,57 @@
 
 ## الحالة
 
-| القطعة | الخطوات | الحالة |
+العمود التاني **`occurrences()`** مش `steps()`: ده العمود اللي
+`gates/catalogue.tsv` بيكتبه (`catalogue.rs:133`)، وهو اللي كل الأرقام اللي فوق
+اتقالت بيه. العمود التالت حالة الاشتقاق من `derivation_state()`: `emittable`
+يعني كل مقدمة في البرهان مكتوبة، و`hole` يعني فيه مقدمة من غير سجل.
+
+| القطعة | occurrences | الحالة |
 |---|---|---|
-| `selection` | 6,100 | ✅ |
-| `distance_le_of_region` | 983 | ✅ |
-| `region_sharp` | 35,022 | ✅ |
-| `region_mixed` | 35,570 | ✅ |
-| `region_same` | 70,454 | ✅ |
-| `four_sum_form` | 7,182 | ✅ |
-| `four_sum_square` | 14,776 | ✅ |
-| `sharp_bound_attained` | 7 | ✅ |
-| `norm_z_to_norm_nat` | 7,515 | ✅ |
-| `squares_zero` / `form_zero` / `form_zero_plus` | 466 / 12,112 / 506 | ✅ |
-| `zero_or_succ` / `succ_of_ne_zero` | 9 / 20 | ✅ |
-| `sharp_step` | 8,563 | ✅ |
-| الوحدات الستة | 153,021 | ✅ (غير لازمة في المسار المصحّح) |
+| `selection` | 6,100 | emittable |
+| `distance_le_of_region` | 983 | emittable |
+| `region_sharp` | 35,022 | emittable |
+| `region_mixed` | 35,570 | emittable |
+| `region_same` | 70,454 | emittable |
+| `four_sum_form` | 7,182 | emittable |
+| `four_sum_square` | 14,776 | emittable |
+| `sharp_bound_attained` | 7 | emittable |
+| `squares_zero` | 191 | emittable |
+| `zero_or_succ` | 9 | emittable |
+| `norm_z_to_norm_nat` | 7,515 | — (مش صف في الكتالوج) |
+| `form_zero` / `form_zero_plus` | 12,112 / 506 | — (مش صفوف) |
+| `succ_of_ne_zero` | 20 | — (مش صف) |
+| `sharp_step` | 8,563 | — (مش صف) |
+| الوحدات الستة | 153,021 | — (تست، مش صف) |
 | `residue_point` | 37,741 | ⚠️ مقيسة، **مش في السلسلة** (تحت) |
 | ضرب Z[ω] | — | ⬜ |
 | هوية الإحداثيات | — | ⬜ |
 | ربط الركن بالـregion | — | ⬜ |
 | `norm_mul_mixed` | — | ⬜ عند لين الإقليدية |
+
+### الحفرة اللي كانت في التلاتة: `crate::kernel::` بدل الـwrapper
+
+`region_sharp` و`region_mixed` و`region_same` كانوا **`hole`** مش `emittable`،
+والسبب جوه الملف مش في الـrecorder: البرهان كان بينادي قواعد الكيرنل **مباشرة**
+في مكانين، فالخطوة تتطبق والكيرنل يقبلها ومحدش يكتبها.
+
+1. `join` كانت بتنادي `crate::kernel::trans` بدل `trans` بتاع `recorder`. و`join`
+   هي اللي بتبني كل خطوة في `chain_of`، فكل سلسلة في الملف كانت بتخسر سجلها عند
+   آخر خطوة فيها.
+2. `crate::kernel::eval_lit` و`crate::kernel::succ_lit` كانوا بينادوا الكيرنل
+   مباشرة في `region_sharp` و`region_mixed` (15 موضع)، بدل الـwrappers اللي
+   `recorder` بيعرّفهم بنفس التوقيع.
+
+بعد التصليح: التلاتة **`emittable`**، والأرقام زي ما هي (35,022 / 35,570 /
+70,454). و`four_sum_form` كمان بقى `emittable` بدل `no-derivation`، لأنه كان
+بينتهي بنفس `join`.
+
+**والفرق بين العمودين مش صغير، ولازم يتقال:** `steps()` للتلاتة **4,302 /
+4,422 / 8,447** بعد التصليح، وكان **27,674 / 29,033 / 55,491** قبله. الرقم نزل
+لأن `distinct_steps` كانت بتعدّ الحفرة نفسها: كل موضع مقدمة من غير سجل بيضيف
+`unrecorded` بتاع المقدمة على العدّاد، فالحفرة كانت بتتعدّ مرة لكل موضع. الرقم
+اللي نزل هو أثر قياس مش شغل اتحقق: البرهان نفسه ما اتغيرش، والقاعدة اللي
+بتتحسب هي اللي بقت صح.
 
 ### `residue_point`: رقم مقيس على دالة، مش نظرية في السلسلة
 
