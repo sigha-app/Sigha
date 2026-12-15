@@ -19,6 +19,15 @@
 //! occurrences - so a proof edited into proving something else turns the check red,
 //! and adding a theorem to a module rewrites that module's row and no other.
 //!
+//! `--write` is atomic and loud. The pin is written to a temporary file beside it
+//! and renamed on success, so a run killed inside the write leaves the old pin
+//! rather than a prefix of the new one, and a run killed before it leaves the old
+//! pin too - the file is the old one or the new one and never a mixture. The
+//! measuring process prints one line per module to stderr, so a log that stops
+//! short names the module it stopped in, and the pin is only written after the
+//! last module reports. A measurement that fails exits 3 and a refusal exits 1, so
+//! a caller can tell "the tree is wrong" from "the tool never finished".
+//!
 //! Three things the check refuses that a fingerprint cannot:
 //!
 //! - a module that defines `derived()` and is not in `catalogue::MODULES`, which
@@ -115,6 +124,14 @@ fn named_pins(value: &str) -> Option<Vec<&'static str>> {
     if out.is_empty() { None } else { Some(out) }
 }
 
+/// Exit codes, because two of these are different answers and a caller has to be
+/// able to tell them apart: a refusal is the tree's answer and retrying it changes
+/// nothing, while a failed measurement is the tool's and says nothing about the
+/// tree at all.
+const EXIT_REFUSED: i32 = 1;
+const EXIT_USAGE: i32 = 2;
+const EXIT_MEASUREMENT: i32 = 3;
+
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut check = false;
@@ -126,7 +143,7 @@ pub fn run(args: &[String]) -> i32 {
         Some(r) => r,
         None => {
             eprintln!("catalogue: not inside the repository");
-            return 2;
+            return EXIT_USAGE;
         }
     };
     let mut i = 0;
@@ -141,7 +158,7 @@ pub fn run(args: &[String]) -> i32 {
                     Some(names) => raise_pin.extend(names),
                     None => {
                         eprintln!("catalogue: --raise-pin names the pin whose rise is the decision: `--raise-pin unregistered`, `--raise-pin prover-backed`, or both at once - `--raise-pin unregistered,prover-backed`. The reason goes in the commit that carries it");
-                        return 2;
+                        return EXIT_USAGE;
                     }
                 }
             }
@@ -151,7 +168,7 @@ pub fn run(args: &[String]) -> i32 {
                     Some(v) => root = PathBuf::from(v),
                     None => {
                         eprintln!("{USAGE}");
-                        return 2;
+                        return EXIT_USAGE;
                     }
                 }
             }
@@ -159,13 +176,13 @@ pub fn run(args: &[String]) -> i32 {
                 i += 1;
                 let Some(path) = args.get(i) else {
                     eprintln!("{USAGE}");
-                    return 2;
+                    return EXIT_USAGE;
                 };
                 return match dump_rules(path) {
                     Ok(()) => 0,
                     Err(e) => {
                         eprintln!("catalogue: {e}");
-                        1
+                        EXIT_MEASUREMENT
                     }
                 };
             }
@@ -173,13 +190,13 @@ pub fn run(args: &[String]) -> i32 {
                 i += 1;
                 let Some(path) = args.get(i) else {
                     eprintln!("{USAGE}");
-                    return 2;
+                    return EXIT_USAGE;
                 };
                 return match dump_rows(path) {
                     Ok(()) => 0,
                     Err(e) => {
                         eprintln!("catalogue: {e}");
-                        1
+                        EXIT_MEASUREMENT
                     }
                 };
             }
@@ -187,7 +204,7 @@ pub fn run(args: &[String]) -> i32 {
                 i += 1;
                 let Some(path) = args.get(i) else {
                     eprintln!("{USAGE}");
-                    return 2;
+                    return EXIT_USAGE;
                 };
                 rows_from = Some(PathBuf::from(path));
             }
@@ -195,7 +212,7 @@ pub fn run(args: &[String]) -> i32 {
                 i += 1;
                 let Some(path) = args.get(i) else {
                     eprintln!("{USAGE}");
-                    return 2;
+                    return EXIT_USAGE;
                 };
                 census_from = Some(PathBuf::from(path));
             }
@@ -203,7 +220,7 @@ pub fn run(args: &[String]) -> i32 {
                 i += 1;
                 let Some(path) = args.get(i) else {
                     eprintln!("{USAGE}");
-                    return 2;
+                    return EXIT_USAGE;
                 };
                 let root = root.clone();
                 return match dump_census(&root, path) {
@@ -218,32 +235,32 @@ pub fn run(args: &[String]) -> i32 {
                 i += 1;
                 let Some(name) = args.get(i) else {
                     eprintln!("{USAGE}");
-                    return 2;
+                    return EXIT_USAGE;
                 };
                 return print_module(name);
             }
             "--help" | "-h" => {
                 eprintln!("{USAGE}");
-                return 2;
+                return EXIT_USAGE;
             }
             other => {
                 eprintln!("catalogue: unknown argument `{other}`");
                 eprintln!("{USAGE}");
-                return 2;
+                return EXIT_USAGE;
             }
         }
         i += 1;
     }
     if write && check {
         eprintln!("catalogue: --write and --check are different answers to different questions; pick one");
-        return 2;
+        return EXIT_USAGE;
     }
 
     let built = match build_with(&root, rows_from.as_deref(), census_from.as_deref()) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("catalogue: {e}");
-            return 2;
+            return EXIT_MEASUREMENT;
         }
     };
     if list_unregistered {
@@ -262,7 +279,7 @@ pub fn run(args: &[String]) -> i32 {
             "catalogue: {} problem(s) in the tree, so no row below is one to trust",
             built.failures.len()
         );
-        return 1;
+        return EXIT_REFUSED;
     }
 
     if write {
@@ -290,7 +307,7 @@ pub fn run(args: &[String]) -> i32 {
                     for n in &built.unregistered_names {
                         eprintln!("catalogue:   unregistered: {n}");
                     }
-                    return 1;
+                    return EXIT_REFUSED;
                 }
                 for r in &rises {
                     eprintln!(
@@ -300,9 +317,9 @@ pub fn run(args: &[String]) -> i32 {
                 }
             }
         }
-        if let Err(e) = std::fs::write(&path, &built.pin) {
+        if let Err(e) = write_atomic(&path, &built.pin) {
             eprintln!("catalogue: could not write {}: {e}", path.display());
-            return 2;
+            return EXIT_USAGE;
         }
         println!(
             "catalogue: wrote {PIN}: {} theorems in {} modules, {} occurrences, {} retired name(s)",
@@ -325,6 +342,41 @@ pub fn run(args: &[String]) -> i32 {
 
     print!("{}", built.index);
     0
+}
+
+/// Write `text` to `path`, and leave `path` as it was if anything fails.
+///
+/// `--write` called `std::fs::write` on the pin itself, so a run killed inside the
+/// write left a truncated file and a run killed before it left the old one, and the
+/// two looked the same from outside: the file either changed or it did not. A
+/// temporary beside the target and one rename on success makes the pin the old file
+/// or the new one and never a prefix of either. The temporary is removed on every
+/// failure path, because a file a killed tool leaves behind reads as a change
+/// nobody made.
+fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "pin".to_string());
+    let tmp = dir.join(format!(".{name}.tmp"));
+    let write = || -> std::io::Result<()> {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        // The rename is only durable once the bytes are on the disk it names.
+        f.sync_all()?;
+        Ok(())
+    };
+    if let Err(e) = write() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// The commit and the dirty flag of the tree a measurement was taken on.
@@ -505,7 +557,17 @@ fn collect_entries() -> Result<Vec<burhan::catalogue::Entry>, String> {
     let exe = std::env::current_exe()
         .map_err(|e| format!("catalogue: cannot find the running binary: {e}"))?;
     let mut out = Vec::new();
-    for (module, _) in burhan::catalogue::MODULES {
+    let modules = burhan::catalogue::MODULES;
+    // A run that is killed prints nothing, and nothing reads as a run with nothing
+    // to say. These lines are the difference: the log ends at the module the run
+    // died in, and the pin is still the old one because nothing is written until
+    // the last module reports.
+    eprintln!(
+        "catalogue: measuring {} module(s), one process each; the pin is written only after the last one reports",
+        modules.len()
+    );
+    for (i, (module, _)) in modules.iter().enumerate() {
+        eprintln!("catalogue: measuring {}/{}, {module}", i + 1, modules.len());
         let run = std::process::Command::new(&exe)
             .arg("catalogue")
             .arg("--module")
@@ -513,8 +575,15 @@ fn collect_entries() -> Result<Vec<burhan::catalogue::Entry>, String> {
             .output()
             .map_err(|e| format!("catalogue: cannot run {module} in its own process: {e}"))?;
         if !run.status.success() {
+            // The exit status is part of the finding: `exited 101` is a panic in the
+            // module's own build, and a signal is a kill from outside - a timeout
+            // wrapper, the kernel's OOM killer - which says nothing about the tree.
+            let how = match run.status.code() {
+                Some(code) => format!("exited {code}"),
+                None => "was killed by a signal".to_string(),
+            };
             return Err(format!(
-                "the index does not build, so the tree cannot be indexed: {}",
+                "the index does not build, so the tree cannot be indexed: module `{module}` {how}: {}",
                 String::from_utf8_lossy(&run.stderr).trim()
             ));
         }
@@ -1989,4 +2058,80 @@ mod entry_tests {
         // refuses it by the test above rather than silently.
         assert_eq!(case("all4(ns, &all4(ms, &z)?)?"), "all4");
     }
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("catalogue-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn temporaries(dir: &Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.contains(".tmp"))
+            .collect()
+    }
+
+    /// The pin is the old file or the new one, and never a mixture of them.
+    ///
+    /// `--write` used to write the pin in place, so a run killed inside the write
+    /// left a prefix of the new file where the old one had been, and the next
+    /// `--check` compared the tree against a file no run had ever finished. This
+    /// test holds the two halves of the fix: the write lands whole, and a write that
+    /// cannot land leaves nothing behind.
+    #[test]
+    fn a_pin_written_through_the_temporary_is_whole_or_untouched() {
+        let dir = scratch("pin");
+        let pin = dir.join("catalogue.tsv");
+        std::fs::write(&pin, "old\n").unwrap();
+        write_atomic(&pin, "new\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&pin).unwrap(), "new\n");
+        assert!(
+            temporaries(&dir).is_empty(),
+            "a successful write left its temporary behind: {:?}",
+            temporaries(&dir)
+        );
+        // A rename onto a directory cannot land. The old file has to survive it and
+        // the temporary has to go, because a leftover `.tmp` beside the pin is a
+        // change nobody made.
+        let blocked = dir.join("blocked.tsv");
+        std::fs::create_dir(&blocked).unwrap();
+        assert!(
+            write_atomic(&blocked, "new\n").is_err(),
+            "a write onto a directory reported success"
+        );
+        assert_eq!(
+            std::fs::read_dir(&blocked).unwrap().count(),
+            0,
+            "a failed write wrote into the path it could not replace"
+        );
+        assert!(
+            temporaries(&dir).is_empty(),
+            "a failed write left its temporary behind: {:?}",
+            temporaries(&dir)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The pin's header names the counter its third column holds.
+    ///
+    /// The column is `Thm::occurrences` and was labelled `steps`; a reader had no
+    /// way to know which of the two numbers the totals were, and two lanes read the
+    /// same theorem as 327 and as 3,005 without either of them being wrong.
+    #[test]
+    fn the_pin_header_names_the_counter_the_column_holds() {
+        let text = pin_text(&[], 0);
+        assert!(
+            text.contains("module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint"),
+            "the pin's column header does not name the counter"
+        );
+        assert!(
+            !text.contains("kernel steps"),
+            "the pin's header still calls the column steps"
+        );
+    }
+
 }
