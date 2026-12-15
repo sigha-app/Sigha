@@ -79,6 +79,11 @@ const ENTRIES: &[Entry] = &[
 ];
 
 /// Every tactic the tree has, with its shape.
+///
+/// `exact_in` is not here and the absence is deliberate: it cannot exist without an
+/// environment, so it is not an entry a caller can be handed - it is a list
+/// [`attempt_in`] builds per call. A list that pretended otherwise would carry an
+/// entry nothing could apply.
 pub fn entries() -> &'static [Entry] {
     ENTRIES
 }
@@ -171,13 +176,34 @@ pub fn attempt(goal: Goal) -> Result<Attempt, Error> {
     prove_with(goal_tactics(), &goal, "none", 0)
 }
 
+/// The same, with an environment for the entries that need one.
+///
+/// `exact_in` matches a hypothesis to the target up to conversion, and conversion is a
+/// fact about a module's definitions, so a layer that has an environment offers one
+/// more entry than a layer that does not. The static list stays the default: a caller
+/// with no environment is not silently given a weaker matcher, it is given a list
+/// without that entry.
+pub fn attempt_in(env: &crate::data::Env, goal: Goal) -> Result<Attempt, Error> {
+    let exact_in = crate::tactics::ExactIn { env };
+    let list: Vec<&dyn Tactic> = vec![
+        &crate::tactics::Intros,
+        &exact_in,
+        &crate::tactics::Exact,
+        &crate::tactics::Refl,
+        &crate::tactics::Split,
+        &crate::tactics::Imp,
+        &crate::tactics::Rewrite,
+    ];
+    prove_with(&list, &goal, "none", 0)
+}
+
 /// The same, over a list a caller supplies.
 ///
 /// The list is a parameter because a test needs to hand the layer a tactic that
 /// closes a goal without recording, and the only way to show that the layer
 /// refuses one is to have one.
 pub fn prove_with(
-    list: &[&'static dyn Tactic],
+    list: &[&dyn Tactic],
     goal: &Goal,
     last: &'static str,
     depth: usize,
@@ -410,64 +436,113 @@ mod tests {
 
     /// The layer against the whole library, one goal per registered theorem.
     ///
-    /// This is the baseline every new tactic is measured against: the number of
-    /// theorems the layer proves today, so a later commit can say "from X to Y"
-    /// instead of "one more tactic". A small number is the honest expected answer -
-    /// the list is five tactics and most of the library is inductions - and the
-    /// shapes the stops fall into are the map of what to add next.
+    /// The baseline every new tactic is measured against, and the comparison that
+    /// decides whether a stronger matcher earns its cost: the same goals through the
+    /// plain list and through the list with `exact_in`, counting proofs and the rule
+    /// applications those proofs cost.
+    ///
+    /// The environment is the module's when the module exposes one and empty
+    /// otherwise, which is a limitation and is printed rather than hidden: only `c3`
+    /// and `kraft` build theirs where a caller can reach it, so conversion is
+    /// measured with real definitions in two modules and without them in the rest.
     #[test]
     fn the_layer_measured_on_the_tree() {
         use std::collections::BTreeMap;
-        let (mut proved, mut stopped, mut refused, mut with_hyps) = (0usize, 0usize, 0usize, 0usize);
-        let (mut scoped, mut convertible_count) = (0usize, 0usize);
+        let mut plain = Tally::default();
+        let mut converted = Tally::default();
         let mut shapes: BTreeMap<String, usize> = BTreeMap::new();
-        let mut total = 0usize;
+        let mut real_env: Vec<&str> = Vec::new();
         for (module, list) in crate::catalogue::MODULES {
             let theorems = match list() {
                 Ok(t) => t,
                 Err(e) => panic!("{module} does not build: {e:?}"),
             };
-            for (name, thm) in theorems {
-                total += 1;
-                if !thm.hyps().is_empty() {
-                    with_hyps += 1;
+            let env = match module {
+                "c3" => {
+                    real_env.push(module);
+                    crate::c3::c3_environment().expect("c3 builds its environment")
                 }
-                match attempt(Goal::new(thm.concl().clone())).unwrap() {
-                    Attempt::Proved { .. } => {
-                        proved += 1;
+                "kraft" => {
+                    real_env.push(module);
+                    crate::kraft::kraft_environment().expect("kraft builds its environment")
+                }
+                _ => crate::data::Env::new(),
+            };
+            for (name, thm) in theorems {
+                plain.total += 1;
+                converted.total += 1;
+                if !thm.hyps().is_empty() {
+                    plain.with_hyps += 1;
+                }
+                let goal = Goal::new(thm.concl().clone());
+                match attempt(goal.clone()).unwrap() {
+                    Attempt::Proved { thm, .. } => {
+                        plain.proved += 1;
+                        plain.steps += thm.steps();
                         println!("PROVED {module}/{name}");
                     }
                     Attempt::Refused { why } => {
-                        refused += 1;
+                        plain.refused += 1;
                         println!("REFUSED {module}/{name}: {why}");
                     }
-                    Attempt::Stopped { goal, last, scope, convertible, .. } => {
-                        stopped += 1;
+                    Attempt::Stopped { goal, last, scope, .. } => {
+                        plain.stopped += 1;
                         let head = goal.split(' ').next().unwrap_or("?").to_string();
                         *shapes.entry(format!("{head} after {last}")).or_insert(0) += 1;
                         if !scope.is_empty() {
-                            scoped += 1;
+                            plain.scoped += 1;
+                        }
+                    }
+                }
+                match attempt_in(&env, goal).unwrap() {
+                    Attempt::Proved { thm, .. } => {
+                        converted.proved += 1;
+                        converted.steps += thm.steps();
+                    }
+                    Attempt::Refused { .. } => converted.refused += 1,
+                    Attempt::Stopped { scope, convertible, .. } => {
+                        converted.stopped += 1;
+                        if !scope.is_empty() {
+                            converted.scoped += 1;
                         }
                         if convertible {
-                            convertible_count += 1;
-                            println!("CONVERTIBLE {module}/{name}");
+                            converted.convertible += 1;
                         }
                     }
                 }
             }
         }
-        println!("LAYER proved={proved} stopped={stopped} refused={refused} total={total} with_hypotheses={with_hyps}");
-        println!("LAYER scoped_stops={scoped} convertible={convertible_count}");
+        for (label, t) in [("plain", &plain), ("with exact_in", &converted)] {
+            println!(
+                "LAYER {label}: proved={} stopped={} refused={} total={} steps={} scoped_stops={} convertible={}",
+                t.proved, t.stopped, t.refused, t.total, t.steps, t.scoped, t.convertible
+            );
+        }
+        println!("LAYER with_hypotheses={} modules_with_a_real_environment={real_env:?}", plain.with_hyps);
         let mut top: Vec<(&String, &usize)> = shapes.iter().collect();
         top.sort_by(|a, b| b.1.cmp(a.1));
         for (shape, n) in top.iter().take(8) {
             println!("LAYER stop {n:>4}  {shape}");
         }
         assert_eq!(
-            proved + stopped + refused,
-            total,
+            plain.proved + plain.stopped + plain.refused,
+            plain.total,
             "every theorem got one answer and none was skipped"
         );
+        assert_eq!(converted.total, plain.total);
+    }
+
+    /// One pass over the library, counted.
+    #[derive(Default)]
+    struct Tally {
+        proved: usize,
+        stopped: usize,
+        refused: usize,
+        total: usize,
+        steps: usize,
+        with_hyps: usize,
+        scoped: usize,
+        convertible: usize,
     }
 
     #[test]

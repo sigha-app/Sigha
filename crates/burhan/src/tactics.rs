@@ -759,6 +759,44 @@ impl Tactic for Exact {
     }
 }
 
+/// The hypothesis itself, matched up to conversion.
+///
+/// `Exact` compares by equality; this one asks the environment whether the two
+/// propositions are the same after normalisation, which is the only way a hypothesis
+/// stated one way can close a goal stated another. It carries the environment because
+/// conversion is a fact about a module's definitions and nothing else in the goal
+/// knows them.
+///
+/// The cost is the reason it is a separate entry: normalising can do work the equality
+/// check does not, so the layer measures what it buys and what it costs rather than
+/// assuming the stronger matcher is the better one.
+pub struct ExactIn<'e> {
+    /// The environment the propositions are normalised in.
+    pub env: &'e crate::data::Env,
+}
+
+impl Tactic for ExactIn<'_> {
+    fn name(&self) -> &'static str {
+        "exact_in"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        for hyp in goal.hyps() {
+            if let Hyp::Assumed { prop, by } = hyp {
+                if prop.as_ref() == goal.target()
+                    || crate::kernel::prop_convert(self.env, prop, goal.target())?
+                {
+                    return Ok(Some(Outcome::Closed(by.clone())));
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
 /// Rewriting the goal at the position it is posed at, with an equation in scope.
 ///
 /// The goal must say where: `at` is `[L]` or `[R]` and the target must be an
