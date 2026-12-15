@@ -1063,6 +1063,21 @@ fn build_with(
     // builder. No function in the pile is that case - each of the six is the `*_all`
     // scheme behind an `_at` accessor, four of them reached through `cached` - and a
     // theorem that a `derived()` list names is never in this pile at all.
+    // And instantiating it is not enough. A scheme states nothing new: it closes the
+    // binders of a theorem the index already carries, with `all_intro`, `all_elim` and
+    // `sym`. A function that proves its statement with any other rule - an induction, an
+    // assumption, an axiom - states something, and if the index does not carry it then it
+    // is a theorem the index is missing no matter who instantiates it. `no_zero_factor_all`
+    // is that case: `forall k. forall j. j * S(k) = 0 -> j = 0`, proved by induction, absent
+    // from the 284 rows, and its only caller is `cancel_given_sum`, which instantiates it.
+    // The test errs toward the defect pile: a re-closure that also used `trans` would be
+    // counted a theorem, where somebody sees it.
+    let recorded = recorded_rules(&masked_by_module);
+    let binder_only = |body: &str| -> bool {
+        recorded
+            .iter()
+            .all(|r| matches!(r.as_str(), "all_intro" | "all_elim" | "sym") || mentions(body, r).is_empty())
+    };
     let instantiated = |name: &str| -> bool {
         let own: Vec<(String, (usize, usize))> = defs
             .get(name)
@@ -1082,12 +1097,23 @@ fn build_with(
                 .any(|n| lines[n - 1].contains("all_elim"))
         })
     };
+    let scheme = |file: &str, name: &str| -> bool {
+        if !instantiated(name) {
+            return false;
+        }
+        let body = defs.get(name).and_then(|v| {
+            v.iter()
+                .find(|d| d.module == file)
+                .and_then(|d| masked_by_module.get(&d.module).map(|t| &t[d.body.0..d.body.1]))
+        });
+        body.map(binder_only).unwrap_or(false)
+    };
     let unnamed_all: Vec<(String, String)> = builders
         .iter()
         .filter(|k| !built_names.contains(*k) && !(accounted.contains(*k) && !zero_arg.contains(*k)))
         .filter(|k| !test_only.contains(*k))
         .map(|(file, name)| {
-            let kind = if zero_arg.contains(&(file.clone(), name.clone())) && !instantiated(name) {
+            let kind = if zero_arg.contains(&(file.clone(), name.clone())) && !scheme(file, name) {
                 "theorem"
             } else {
                 "builder"
@@ -1663,6 +1689,51 @@ fn census(root: &Path, from: Option<&Path>) -> Result<BTreeSet<String>, String> 
     Ok(set)
 }
 
+/// The rules the recorder records, read from the `rules!` block in `recorder.rs`.
+///
+/// The classifier needs to know which identifiers in a body are rule applications and
+/// which are helpers, and the tree already says which rules it records. A list typed
+/// here would drift from the recorder the first time a rule is added.
+fn recorded_rules(masked: &BTreeMap<String, &str>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Some(src) = masked.get("recorder") else {
+        return out;
+    };
+    let Some(start) = src.find("rules! {") else {
+        return out;
+    };
+    let mut depth = 0i32;
+    let mut end = src.len();
+    for (i, c) in src[start..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = start + i;
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    for line in src[start..end].lines() {
+        let t = line.trim_start();
+        let Some(open) = t.find('(') else {
+            continue;
+        };
+        let name = &t[..open];
+        let plain = !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        if plain {
+            out.insert(name.to_string());
+        }
+    }
+    out
+}
+
 /// The lines of `text` that name `name` as a whole identifier, so `pow_add_at`
 /// and `two_pow_add_claim` are not `pow_add`.
 fn mentions(text: &str, name: &str) -> Vec<usize> {
@@ -1770,7 +1841,7 @@ fn pin_text(
     out.push_str("#\n");
     out.push_str("# module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint\n");
     out.push_str(&format!(
-        "# unregistered_theorems: {unregistered_theorems} function(s) of the {unnamed} in {SRC} that build\n# a theorem and no `derived()` list names, and that nothing instantiates with `all_elim`: a\n# theorem the index is missing. This is the number that is a defect, and it must reach 0. A rise\n# is a theorem that arrived without a list, and the names are printed under this line.\n{}\n#\n# builders: {builders} function(s) of the same {unnamed} are schemes: they take arguments, or they\n# take none and a caller takes them apart with `all_elim`. The index can only reach one through a\n# list that names it, and such a list was never going to hold one. Expected, not a defect - but\n# named, because a builder that arrives is one somebody added.\n{}\n",
+        "# unregistered_theorems: {unregistered_theorems} function(s) of the {unnamed} in {SRC} that build\n# a theorem and no `derived()` list names, and that are not a scheme: they state something the\n# index does not carry, so it is a theorem the index is missing. This is the number that is a\n# defect, and it must reach 0. A rise is a theorem that arrived without a list, and the names are\n# printed under this line.\n{}\n#\n# builders: {builders} function(s) of the same {unnamed} are schemes: they take arguments, or they\n# take none, a caller takes them apart with `all_elim`, and their bodies apply nothing but\n# `all_intro`, `all_elim` and `sym` over a theorem the index already carries. The index can only\n# reach one through a list that names it, and such a list was never going to hold one. Expected,\n# not a defect - but named, because a builder that arrives is one somebody added.\n{}\n",
         unregistered_theorems_names
             .iter()
             .map(|n| format!("#   {n}\n"))

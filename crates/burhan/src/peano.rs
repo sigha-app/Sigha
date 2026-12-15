@@ -628,6 +628,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("pow_total", crate::pow::pow_total()?),
         ("pow_associative", crate::pow::pow_associative()?),
         ("pow_monotone", crate::pow::pow_monotone()?),
+        ("no_zero_factor", no_zero_factor_all()?),
         ("mul_cancel", mul_cancel()?),
         ("mul_distinct", mul_distinct()?),
         ("mul_injective", mul_injective()?),

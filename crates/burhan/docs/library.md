@@ -75,10 +75,19 @@ statement with the binders closed, for a caller to instantiate). Reading "takes 
 arguments" as "is a theorem" put the six `peano` `*_all` schemes in the defect pile
 and left the builder pile empty - the two numbers, inverted. So a function that
 takes arguments is a builder, and a function that takes none is a builder when
-another function applies `all_elim` to it and a theorem when nothing does. That
-rule can err one way, and the way is named here: a theorem whose only caller
-instantiates it would be counted a builder. No function in either pile is that
-case today, and a theorem a list registers is in neither pile.
+another function applies `all_elim` to it and a theorem when nothing does.
+
+Instantiation alone is not enough either, and the tree showed why. `peano.rs`
+`no_zero_factor_all` proves `forall k. forall j. j * S(k) = 0 -> j = 0` by
+induction, and its only caller, `cancel_given_sum`, instantiates it - so the
+caller rule counted a theorem the index was missing as a builder. So a
+zero-argument function is a builder only when it states nothing new: its body
+applies nothing but `all_intro`, `all_elim` and `sym` over a theorem the index
+already carries. That is the five re-closures left in the builder pile; anything
+else that states something is a theorem the index is missing, whoever
+instantiates it. `no_zero_factor_all` was that case and is registered as
+`no_zero_factor`. The test errs toward the visible pile: a re-closure that also
+used `trans` would be counted a theorem, where somebody sees it.
 
 That distinction was tested, not assumed. On the tree as it stood before
 `eisenstein` was registered, the wide rule - any helper row accounts - reported
