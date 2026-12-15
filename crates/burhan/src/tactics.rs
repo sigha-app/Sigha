@@ -969,6 +969,64 @@ fn fresh_hole(goal: &Goal) -> Option<String> {
     None
 }
 
+/// `false`, from a hypothesis that cannot hold.
+///
+/// The goal `false` is closed by refuting a hypothesis in scope: an equation between two
+/// different numerals by `lit_ne`, or a successor equated with zero by `succ_ne_zero`, and
+/// both are looked for inside a conjunction as well, because the library states several of
+/// these as `and (zeq ...) (zeq ...)`.
+///
+/// It is deliberately narrow. Ten of the fourteen `false` goals in the library have a
+/// symbolic hypothesis - `a + S(k) = a`, `S(x) + j = x` - and refuting those needs the
+/// arithmetic the layer does not have, not a longer search. A `false` entry that guessed at
+/// those would be proving something it had not checked.
+pub struct FalseFrom;
+
+impl Tactic for FalseFrom {
+    fn name(&self) -> &'static str {
+        "false_from"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        if !matches!(goal.target(), Prop::False) {
+            return Ok(None);
+        }
+        for hyp in goal.hyps() {
+            if let Hyp::Assumed { prop, by } = hyp {
+                if let Some(proof) = refutes(prop, by) {
+                    return Ok(Some(Outcome::Closed(proof)));
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// A proof of `false` from this hypothesis, when the shape is one this entry knows.
+fn refutes(prop: &Prop, by: &Thm) -> Option<Thm> {
+    match prop {
+        Prop::Eq(Expr::Lit(m), Expr::Lit(n)) if m != n => crate::recorder::lit_ne(by).ok(),
+        Prop::Eq(Expr::Succ(_), Expr::Lit(0)) => crate::recorder::succ_ne_zero(by).ok(),
+        Prop::And(a, b) => {
+            if let Ok(left) = crate::recorder::and_elim_left(by) {
+                if let Some(proof) = refutes(a, &left) {
+                    return Some(proof);
+                }
+            }
+            if let Ok(right) = crate::recorder::and_elim_right(by) {
+                if let Some(proof) = refutes(b, &right) {
+                    return Some(proof);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 /// The left disjunct: a goal `p or q` becomes the goal `p`.
 ///
 /// The other side is carried in the answer, because `or_intro_left` needs it to state the
@@ -1227,7 +1285,7 @@ impl Tactic for Rewrite {
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     static LIST: &[&dyn Tactic] =
-        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &Le, &OrLeft, &OrRight, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
+        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &Le, &OrLeft, &OrRight, &FalseFrom, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
     LIST
 }
 
