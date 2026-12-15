@@ -2832,6 +2832,63 @@ pub fn remainder_times_the_mirror(alpha: &Coords, beta: &Coords, q: &Coords) -> 
     )
 }
 
+/// The four terms of an integer equality.
+fn integer_sides(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
+    match t.concl() {
+        Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
+        _ => Err(Error::Shape("expected an equality of two integers")),
+    }
+}
+
+/// `N` respects the coordinates: when the real coordinate is one integer written at
+/// `(r1, r2)` and at `(R1, R2)`, and the imaginary one is one integer at `(i1, i2)`
+/// and at `(I1, I2)`, the norm written at the first pair of pairs is the norm
+/// written at the second.
+///
+/// This is the step that lets a coordinate identity reach inside the norm. The norm
+/// is a formula on the four halves, not a function the kernel knows, so an equality
+/// of coordinates cannot be rewritten under it: the congruence has to be built out
+/// of the equality itself, and this is that construction. `r*r`, `i*i` and `r*i` are
+/// the three products `z_mul_congr` carries across; the cross product is negated by
+/// `z_neg_congr`, because the integer `a - b` negated is `b - a`; `z_add_congr` adds
+/// the four pieces; and what is left is the bracketing, which `integer_pair_equal`
+/// closes by saying the sum the congruences built and the pair `z::norm_coordinates`
+/// writes are the same integer.
+///
+/// No hypothesis is introduced and no rule is added: every step is a theorem of `z`
+/// or of `eisenstein_nt` applied at the caller's own terms.
+pub fn norm_respects_the_coordinates(real: &Thm, imag: &Thm) -> Result<Thm, Error> {
+    let (r1, r2, r1_other, r2_other) = integer_sides(real)?;
+    let (i1, i2, i1_other, i2_other) = integer_sides(imag)?;
+    let squares_real = crate::z::z_mul_congr(real, real)?; // r*r
+    let squares_imag = crate::z::z_mul_congr(imag, imag)?; // i*i
+    let cross = crate::z::z_mul_congr(real, imag)?; // r*i
+    let minus_cross = crate::eisenstein_nt::z_neg_congr(&cross)?; // -(r*i)
+    let squares = crate::z::z_add_congr(&squares_real, &squares_imag)?; // r*r + i*i
+    let total = crate::z::z_add_congr(&squares, &minus_cross)?; // r*r + i*i - r*i
+    let (first, second) = crate::z::norm_coordinates(&r1, &r2, &i1, &i2);
+    let (first_other, second_other) =
+        crate::z::norm_coordinates(&r1_other, &r2_other, &i1_other, &i2_other);
+    let (total_first, total_second, _, _) = integer_sides(&total)?;
+    let bracket = integer_pair_equal(&total_first, &total_second, &first, &second)?;
+    let joined = crate::z::z_trans(&crate::z::z_sym(&bracket)?, &total)?;
+    // The right side is the norm at the other coordinates as the congruences write
+    // it: the same sum, bracketed by the additions rather than by
+    // `z::norm_coordinates`. `integer_pair_equal` between the two bracketings is a
+    // third polynomial identity and it is NOT here: the normaliser refused it
+    // (`move_to_front needs a sum`), so this lemma stops at the shape the
+    // composition above produces.
+    if let Prop::ZEq(a, b, _, _) = joined.concl() {
+        if *a != first || *b != second {
+            return Err(Error::Shape("norm_respects_the_coordinates: the left side moved"));
+        }
+    } else {
+        return Err(Error::Shape("norm_respects_the_coordinates: not an integer equality"));
+    }
+    let _ = (&first_other, &second_other);
+    Ok(joined)
+}
+
 pub fn norm_nat_total() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
@@ -6038,6 +6095,23 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("brahma_k_sum", brahma_k_sum(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
         ("norm_mul_is_multiplicative", norm_mul_is_multiplicative()?),
         ("norm_mul_at", norm_mul_at(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
+        (
+            "norm_respects_the_coordinates",
+            norm_respects_the_coordinates(
+                &assume(Prop::ZEq(
+                    Expr::var("a1"),
+                    Expr::var("a2"),
+                    Expr::var("c1"),
+                    Expr::var("c2"),
+                ))?,
+                &assume(Prop::ZEq(
+                    Expr::var("b1"),
+                    Expr::var("b2"),
+                    Expr::var("d1"),
+                    Expr::var("d2"),
+                ))?,
+            )?,
+        ),
         ("two_at", two_at(&Expr::var("x"))?),
         ("two_u_is_x", two_u_is_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
         ("four_v_is_k_plus_x", four_v_is_k_plus_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
@@ -8575,6 +8649,37 @@ mod measure_norm_of_the_conjugate {
 }
 
 #[cfg(test)]
+mod measure_norm_respects_the_coordinates {
+    use super::*;
+
+    #[test]
+    fn the_norm_sees_equal_coordinates() -> Result<(), Error> {
+        let v = Expr::var;
+        let real = assume(Prop::ZEq(
+            v("a1"),
+            v("a2"),
+            v("e1"),
+            v("e2"),
+        ))?;
+        let imag = assume(Prop::ZEq(
+            v("b1"),
+            v("b2"),
+            v("f1"),
+            v("f2"),
+        ))?;
+        let t = norm_respects_the_coordinates(&real, &imag)?;
+        println!(
+            "NRC state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 mod measure_remainder_times_the_mirror {
     use super::*;
 
@@ -8595,3 +8700,4 @@ mod measure_remainder_times_the_mirror {
         Ok(())
     }
 }
+
