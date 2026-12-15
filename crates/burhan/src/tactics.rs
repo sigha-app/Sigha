@@ -126,6 +126,78 @@ pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
     crate::recorder::assume(assumed)
 }
 
+/// Open an existential chain at its own binder names and close it again around
+/// whatever the continuation returns.
+pub fn peel<F>(ex: &Thm, k: &mut F) -> Result<Thm, Error>
+where
+    F: FnMut(&[Thm]) -> Result<Thm, Error>,
+{
+    let mut names: Vec<String> = Vec::new();
+    let mut bodies: Vec<Prop> = Vec::new();
+    let mut cur = ex.concl().clone();
+    while let Prop::Exists(name, body) = cur {
+        names.push(name);
+        bodies.push((*body).clone());
+        cur = (*body).clone();
+    }
+    if names.is_empty() {
+        return Err(Error::Shape("peel: the theorem is not an existential"));
+    }
+    let mut hyps: Vec<Thm> = Vec::with_capacity(names.len());
+    for i in 0..names.len() {
+        let assumed = crate::kernel::subst(&bodies[i], &names[i], &Expr::var(&names[i]))?;
+        hyps.push(crate::recorder::assume(assumed)?);
+    }
+    let mut out = k(&hyps)?;
+    for i in (0..names.len() - 1).rev() {
+        out = crate::recorder::exists_elim(&hyps[i], &names[i + 1], &out)?;
+    }
+    crate::recorder::exists_elim(ex, &names[0], &out)
+}
+
+/// Close an existential chain at self-witnesses, taking the chain from a theorem
+/// that already has it.
+pub fn wrap(body: &Thm, template: &Thm) -> Result<Thm, Error> {
+    let mut names: Vec<String> = Vec::new();
+    let mut cur = template.concl().clone();
+    while let Prop::Exists(name, inner) = cur {
+        names.push(name);
+        cur = (*inner).clone();
+    }
+    if names.is_empty() {
+        return Err(Error::Shape("wrap: the template is not an existential"));
+    }
+    let mut out = body.clone();
+    for name in names.iter().rev() {
+        let p = out.concl().clone();
+        out = crate::recorder::exists_intro(&p, name, &Expr::var(name), &out)?;
+    }
+    Ok(out)
+}
+
+/// Open an existential chain: `peel!(ex, |hyps| { .. })`.
+#[macro_export]
+macro_rules! peel {
+    ($ex:expr, |$h:ident| $body:block) => {{
+        let __peel_ex = $ex;
+        let mut __peel_k = |$h: &[$crate::kernel::Thm]| -> ::core::result::Result<
+            $crate::kernel::Thm,
+            $crate::kernel::Error,
+        > { $body };
+        $crate::tactics::peel(&__peel_ex, &mut __peel_k)
+    }};
+}
+
+/// Close an existential chain at the binder names of `template`.
+#[macro_export]
+macro_rules! wrap {
+    ($body:expr, $template:expr) => {{
+        let __wrap_body = $body;
+        let __wrap_template = $template;
+        $crate::tactics::wrap(&__wrap_body, &__wrap_template)
+    }};
+}
+
 /// Which child of a node a rewrite descends into.
 ///
 /// `Succ` has one child, so `L` is the only side that names anything there.
