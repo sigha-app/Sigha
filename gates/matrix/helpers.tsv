@@ -834,7 +834,7 @@ var	pi.rs	5f248f8d503ba5c9
 variables	affine.rs	9f1a6377b9a05ba9
 variables	grassmann.rs	157f1a5e4728f2f4
 variables	metric.rs	6eff64d5ef0ec677
-vars	tactics.rs	504737346df101b7
+vars	tactics.rs	1e9bc4f3975535eb
 vector	grassmann.rs	b6d356ffb64c20e1
 wedge	metric.rs	7fa89478d1e4086b
 wedge_is_antisymmetric	metric.rs	2034bab38507bef3
@@ -883,5 +883,8 @@ zsub	eisenstein.rs	5acb94de72c5f736
 entries	attempt.rs	d6e6dfec3bee03f3
 unknown_builders	attempt.rs	b4204196baff1182
 attempt	attempt.rs	55e96daaa16f99b2
-prove_with	attempt.rs	5c9e1c9b303462f1
-goal_tactics	tactics.rs	8c166598c83477b3
+prove_with	attempt.rs	c3694cd6a2b980b1
+goal_tactics	tactics.rs	31939121303d41a6
+state	tactics.rs	91a8f5f29cbc9f5f
+prop	tactics.rs	651c9e97a30f71b2
+label	tactics.rs	5b7d902726ae4ca3

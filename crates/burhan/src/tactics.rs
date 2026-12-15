@@ -433,15 +433,66 @@ use crate::kernel::{Error, Expr, Prop, Thm};
 /// The two are different questions for the kernel. `all_intro` refuses a name
 /// that is free in a hypothesis, and `imp_intro` discharges a proposition, so a
 /// goal that kept both in one list could not tell which check to make.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, Debug)]
 pub enum Hyp {
     /// A binder name, the thing `all_intro` closes over.
     Var(String),
-    /// A proposition in scope, the thing `assume` builds.
+    /// A proposition in scope, with the theorem that put it there.
     ///
-    /// Boxed so that a name and an assumed proposition cost the same in a
-    /// `Hyp`: a `Prop` is a term tree and a name is a string.
-    Assumed(Box<Prop>),
+    /// The theorem is not decoration. A hypothesis that came from `assume` has a
+    /// recorded derivation, one that arrived any other way may not, and the layer
+    /// has to be able to say which it is holding. Keeping only the proposition
+    /// hides that, and a hidden state is one somebody counts as an assumption when
+    /// it is a claim.
+    Assumed { prop: Box<Prop>, by: Thm },
+}
+
+/// Two hypotheses are the same when they say the same thing.
+///
+/// The theorem is how a hypothesis got into scope, not part of what it states, so
+/// equality reads the proposition and the binder name and nothing else. Comparing
+/// the theorems would compare derivations, and two scopes holding the same premise
+/// reached two ways are the same scope.
+impl PartialEq for Hyp {
+    fn eq(&self, other: &Hyp) -> bool {
+        match (self, other) {
+            (Hyp::Var(a), Hyp::Var(b)) => a == b,
+            (
+                Hyp::Assumed { prop: a, .. },
+                Hyp::Assumed { prop: b, .. },
+            ) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Hyp {}
+
+impl Hyp {
+    /// Where this hypothesis came from: `binder` for a name, and the state of the
+    /// theorem that put the proposition in scope otherwise.
+    pub fn state(&self) -> &'static str {
+        match self {
+            Hyp::Var(_) => "binder",
+            Hyp::Assumed { by, .. } => by.derivation_state(),
+        }
+    }
+
+    /// The proposition this hypothesis states, if it states one.
+    pub fn prop(&self) -> Option<&Prop> {
+        match self {
+            Hyp::Var(_) => None,
+            Hyp::Assumed { prop, .. } => Some(prop),
+        }
+    }
+
+    /// The name a report prints for this hypothesis.
+    pub fn label(&self) -> String {
+        match self {
+            Hyp::Var(name) => name.clone(),
+            Hyp::Assumed { prop, .. } => crate::artifact::show_prop(prop),
+        }
+    }
 }
 
 /// What is left to prove: the hypotheses in scope and the target.
@@ -476,7 +527,7 @@ impl Goal {
             .iter()
             .filter_map(|h| match h {
                 Hyp::Var(name) => Some(name.as_str()),
-                Hyp::Assumed(_) => {
+                Hyp::Assumed { .. } => {
                     sigha_base::law!(catchall);
                     None
                 }
@@ -588,6 +639,68 @@ impl Tactic for Split {
     }
 }
 
+/// The implication introduction: a goal `p -> q` becomes `q` with `p` assumed.
+///
+/// The assumption is a theorem, not a proposition: `assume` builds it and the
+/// hypothesis carries it, so the layer can tell a premise it was handed from a
+/// claim somebody made. `imp_intro` refuses a body that does not carry it, which is
+/// why `exact` exists next to this one: without something that uses the assumption,
+/// the only implication this list could prove would be one with an unused premise.
+pub struct Imp;
+
+impl Tactic for Imp {
+    fn name(&self) -> &'static str {
+        "imp"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        let Prop::Imp(premise, body) = goal.target() else {
+            return Ok(None);
+        };
+        let premise = (**premise).clone();
+        let body = (**body).clone();
+        let by = crate::recorder::assume(premise.clone())?;
+        let next = goal.under(
+            Hyp::Assumed {
+                prop: Box::new(premise.clone()),
+                by,
+            },
+            body,
+        );
+        Ok(Some(Outcome::Split {
+            goals: vec![next],
+            build: Box::new(move |subs| match subs.as_slice() {
+                [only] => crate::recorder::imp_intro(&premise, only),
+                _ => Err(Error::Shape("imp: one premise takes one subgoal")),
+            }),
+        }))
+    }
+}
+
+/// The hypothesis itself: a goal whose target is a proposition already in scope
+/// closes with the theorem that put it there.
+///
+/// This is the smallest consumer of an assumption, and it is what makes `imp` able
+/// to prove an implication whose premise is used rather than carried.
+pub struct Exact;
+
+impl Tactic for Exact {
+    fn name(&self) -> &'static str {
+        "exact"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        for hyp in goal.hyps() {
+            if let Hyp::Assumed { prop, by } = hyp {
+                if prop.as_ref() == goal.target() {
+                    return Ok(Some(Outcome::Closed(by.clone())));
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
 /// The tactics that take a goal, in the order the layer tries them.
 ///
 /// This is the list `attempt` applies. It is short on purpose: the rest of what
@@ -595,7 +708,7 @@ impl Tactic for Split {
 /// honest way to hand one of those a goal. `crate::attempt::entries` is the wider
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
-    static LIST: &[&dyn Tactic] = &[&Intros, &Refl, &Split];
+    static LIST: &[&dyn Tactic] = &[&Intros, &Exact, &Refl, &Split, &Imp];
     LIST
 }
 
@@ -637,7 +750,7 @@ pub(crate) fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
         let in_scope = goal
             .hyps()
             .iter()
-            .any(|h| matches!(h, Hyp::Assumed(p) if p.as_ref() == hyp));
+            .any(|h| h.prop() == Some(hyp));
         if !in_scope {
             return Err(Error::Shape(
                 "goal: the theorem uses a hypothesis that is not in scope",
