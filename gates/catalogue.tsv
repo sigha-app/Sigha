@@ -9,31 +9,33 @@
 # proving something else moves the fingerprint and turns the check red.
 #
 # module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint
-# unregistered_theorems: 0 function(s) of the 5 in crates/burhan/src that build
+# unregistered_theorems: 0 function(s) of the 7 in crates/burhan/src that build
 # a theorem and no `derived()` list names, and that are not a scheme: they state something the
 # index does not carry, so it is a theorem the index is missing. This is the number that is a
 # defect, and it must reach 0. A rise is a theorem that arrived without a list, and the names are
 # printed under this line.
 
 #
-# builders: 5 function(s) of the same 5 are schemes: they take arguments, or they
+# builders: 7 function(s) of the same 7 are schemes: they take arguments, or they
 # take none, a caller takes them apart with `all_elim`, and their bodies apply nothing but
 # `all_intro`, `all_elim` and `sym` over a theorem the index already carries. The index can only
 # reach one through a list that names it, and such a list was never going to hold one. Expected,
 # not a defect - but named, because a builder that arrives is one somebody added.
+#   metric.rs::multiplication_is_multiplicative
+#   metric.rs::norm_is_the_determinant
 #   peano.rs::add_assoc_all
 #   peano.rs::add_comm_all
 #   peano.rs::add_succ_all
 #   peano.rs::distrib_all
 #   peano.rs::mul_comm_all
-# emittable: 282 theorem(s) of 296 carry a derivation `recorder::emit` can write. This number
+# emittable: 292 theorem(s) of 306 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# no-derivation: 1 theorem(s) of 296 carry no recorded derivation at all, so the number in the
+# no-derivation: 1 theorem(s) of 306 carry no recorded derivation at all, so the number in the
 # occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost
 # of a proof. By module: data 1. This line is a fact about the tree, not a pin: it moves with the
 # tree, and the `*` in the index marks the same rows.
-# prover-backed: 13 theorem(s) of 296 were closed by a search in `prove`, not by a proof the
+# prover-backed: 13 theorem(s) of 306 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
@@ -55,14 +57,15 @@ c3	8	98	0	18f4f09927ee24a6
 data	3	886	0	1ce08ac3fa076f91
 divmod	24	33177	11	1d966b16ba03ee95
 dual	4	1864	0	5fc232427ef2b40d
-eisenstein	84	3040505	3	c9611a8dd6d27c3a
+eisenstein	85	3062866	5	7d7f088ca703ede1
 eisenstein_nt	24	49533	0	0b91b0877fba62c3
 fraction	4	14393	0	2cfe334664a515eb
+gauss	7	402434	0	759934a7cf977c71
 grassmann	5	1993	0	462b77949a0a7dbe
 kraft	29	43918	0	b5c4bfb336056974
 lattice	6	1048281	0	e174dd64ffdc5e9e
 machine	10	179	10	d6306d268422fcd4
-metric	3	4001	0	f2f5c16efc23d30a
+metric	5	54085	0	b1a1e71b3595ed3c
 order	14	3986	11	3fb2c5520719ae5c
 parity	3	443	0	0c70a3c6e21f2542
 peano	23	9763	0	de1491914aa9bc8c
@@ -74,7 +77,7 @@ trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
 z	17	21005	7	0dfbfd395b0ecb9c
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	296	4883046	42	2c966ec271eeee0e
+all	306	5357925	44	7f752648b72e435b
 #
 # trace-incomplete: 13 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their occurrence count is a count of the part that was recorded. The number may only go down.
