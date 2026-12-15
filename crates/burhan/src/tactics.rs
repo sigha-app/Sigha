@@ -797,6 +797,37 @@ impl Tactic for ExactIn<'_> {
     }
 }
 
+/// The commutativity of a sum, as a step: `x + y = y + x` closes on the spot.
+///
+/// The first entry that proves an equation whose two sides are different terms, and
+/// it is the smallest such step: the two sides are the same two atoms in the other
+/// order. Anything more - a sum of three atoms in a different order, a product
+/// distributed over a sum - is normalisation, and normalisation is a proof-producing
+/// sort rather than one lemma.
+pub struct AddComm;
+
+impl Tactic for AddComm {
+    fn name(&self) -> &'static str {
+        "add_comm"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Eq(left, right) = goal.target() else {
+            return Ok(None);
+        };
+        let (Expr::Add(x, y), Expr::Add(p, q)) = (left, right) else {
+            return Ok(None);
+        };
+        if x == q && y == p {
+            return Ok(Some(Outcome::Closed(crate::peano::add_comm_at(x, y)?)));
+        }
+        Ok(None)
+    }
+}
+
 /// The integer equality: a goal `ZEq(a, b, c, d)` becomes the equation behind it.
 ///
 /// `z_intro` needs `a + d = c + b`, so the goal is not closed here, it is stated in
@@ -893,7 +924,8 @@ impl Tactic for Rewrite {
 /// honest way to hand one of those a goal. `crate::attempt::entries` is the wider
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
-    static LIST: &[&dyn Tactic] = &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq];
+    static LIST: &[&dyn Tactic] =
+        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &AddComm];
     LIST
 }
 
