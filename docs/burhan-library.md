@@ -46,7 +46,7 @@ different things and a page that mixed them would be wrong twice over.
 | theorems | 278 | rows of `derived()`, rebuilt by the kernel |
 | modules | 23 | `catalogue::MODULES` |
 | rule applications (uses) | 1,856,749 | `Thm::occurrences`, summed |
-| rule applications (records) | 925,774 | `Thm::steps`, summed - see the split below |
+| rule applications (records) | 925,774 = 200,395 measured + 725,379 tree size | `Thm::steps`, summed - the split is the next table |
 | assumptions | 40 | `Thm::hyps`, summed |
 | emittable derivations | 152 | `Thm::derivation_state` |
 | derivations with a hole | 11 | `Thm::derivation_state` |
@@ -61,18 +61,20 @@ The totals above mix two different measurements, and the split is the honest num
 so the kernel returns its `occurrences` instead. A single 925,774 therefore holds real distinct
 steps for the rows that have a trace and plain tree sizes for the rows that do not.
 
-| set | theorems | `Thm::steps` | `Thm::occurrences` |
-| --- | --- | --- | --- |
-| with a recorded derivation | 163 | 200,395 | 1,131,370 |
-| ... of which emittable | 152 | 199,493 | 1,130,468 |
-| ... of which a derivation with a hole | 11 | 902 | 902 |
-| no derivation to record | 115 | 725,379 (this is `occurrences`: there is nothing to walk) | 725,379 |
-| **all** | **278** | **925,774** = 200,395 + 725,379 | **1,856,749** = 1,131,370 + 725,379 |
+| set | theorems | what `Thm::steps` returns | what that number is | `Thm::occurrences` |
+| --- | --- | --- | --- | --- |
+| with a recorded derivation | 163 | 200,395 | distinct rule applications, measured | 1,131,370 |
+| ... of which emittable | 152 | 199,493 | measured | 1,130,468 |
+| ... of which a derivation with a hole | 11 | 902 | measured | 902 |
+| no derivation to record | 115 | 725,379 | **tree size, not a cost**: `occurrences` returned instead | 725,379 |
+| **all** | **278** | **925,774** = 200,395 + 725,379 | 200,395 measured, 725,379 tree size | **1,856,749** = 1,131,370 + 725,379 |
 
-So the number that is a measurement of derivations is **200,395 distinct rule applications**
-over 163 theorems, and 725,379 of the 925,774 is the 115 rows counted at their tree size because they
-have no derivation to count. The occurrences column needs no split: it counts the tree
-either way.
+**725,379 is not a cost and is never added to one.** It is the size of the trees of the 115 rows
+that have no derivation to walk, so a reader who takes the 925,774 as the price of the library is
+adding a measurement to a measurement of something else. The price of the derivations the
+tree holds is 200,395, and the other 725,379 is what those 115 statements weigh.
+
+The occurrences column needs no split: it counts the tree either way.
 
 The 115, by module: `kraft` 29, `eisenstein_nt` 24, `c3` 8, `subtract` 7, `zorder` 6, `grassmann` 5, `affine` 4, `fraction` 4, `perm` 4, `pow` 4, `data` 3, `metric` 3, `parity` 3, `peano` 3, `trig` 3, `tropical` 3, `divmod` 2.
 
@@ -707,7 +709,7 @@ calls them, and no matrix cell claims them.
 | `z_mul_assoc` | `(((((a * c) + (b * d)) * e) + (((a * d) + (b * c)) * f)) - ((((a * c) + (b * d)) * f) + (((a * d) + (b * c)) * e))) = (((a * ((c * e) + (d * f))) + (b * ((c * f) + (d * e)))) - ((a * ((c * f) + (d * e))) + (b * ((c * e) + (d * f)))))` | 2,119 | `instance` | `z` |
 | `z_mul_comm` | `(((a * c) + (b * d)) - ((a * d) + (b * c))) = (((c * a) + (d * b)) - ((c * b) + (d * a)))` | 227 | `instance` | `z` |
 
-**The rule and its date.** A counter whose definition changes carries its definition and the date beside it, or the next reader compares two numbers that were never the same thing. This one is 98 unused at `a17dc381`, 15 December 2026, by the rule in the paragraph above. The number before it was 156, under a looser rule that counted any mention of a builder as a call; that rule is not used, and the 156 is not quoted as a comparison.
+**The rule and its date.** A counter whose definition changes carries its definition and the date beside it, or the next reader compares two numbers that were never the same thing. This one is 98 unused at `a17dc381`, 15 December 2026, by the rule in the paragraph above. The number before it was 156, under a looser rule that counted any mention of a builder as a call; that rule is not used, and the 156 is not quoted as a comparison. **A number that is retired stays written with its date.** A counter whose definition changes again leaves the old figure in place, dated, rather than deleting it: the date is what stops a retired number coming back later with nobody able to say where it came from.
 
 ### Unused claims: 87 final results nobody builds on
 
