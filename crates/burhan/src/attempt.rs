@@ -52,8 +52,10 @@ pub struct Entry {
 
 const ENTRIES: &[Entry] = &[
     Entry { name: "intros", shape: Shape::Goal, apply: Some(&crate::tactics::Intros) },
+    Entry { name: "exact", shape: Shape::Goal, apply: Some(&crate::tactics::Exact) },
     Entry { name: "refl", shape: Shape::Goal, apply: Some(&crate::tactics::Refl) },
     Entry { name: "split", shape: Shape::Goal, apply: Some(&crate::tactics::Split) },
+    Entry { name: "imp", shape: Shape::Goal, apply: Some(&crate::tactics::Imp) },
     Entry { name: "run", shape: Shape::Script, apply: None },
     Entry { name: "close_at", shape: Shape::Theorem, apply: None },
     Entry { name: "assume_at_fresh", shape: Shape::Theorem, apply: None },
@@ -124,9 +126,17 @@ pub fn unknown_builders() -> &'static [(&'static str, &'static str)] {
 pub enum Attempt {
     /// A theorem proves the goal, and its derivation is recorded.
     Proved(Thm),
-    /// No tactic applied. `goal` is the subgoal's shape and `last` the tactic that
-    /// made the last step towards it, or `none` if the goal was never touched.
-    Stopped { goal: String, last: &'static str },
+    /// No tactic applied. `goal` is the subgoal's shape, `last` the tactic that
+    /// made the last step towards it, or `none` if the goal was never touched, and
+    /// `scope` is what was in scope there: each hypothesis by name or shape, with
+    /// where it came from. A hypothesis whose state is not `emittable` is one the
+    /// checker cannot replay, and the answer says so instead of leaving it to be
+    /// guessed from the shape.
+    Stopped {
+        goal: String,
+        last: &'static str,
+        scope: Vec<(String, &'static str)>,
+    },
     /// Something closed the goal and its derivation is not one the checker can
     /// replay, so it is not counted as a proof.
     Refused { why: String },
@@ -157,7 +167,11 @@ pub fn prove_with(
     depth: usize,
 ) -> Result<Attempt, Error> {
     if depth > DEPTH {
-        return Ok(Attempt::Stopped { goal: show_prop(goal.target()), last });
+        return Ok(Attempt::Stopped {
+            goal: show_prop(goal.target()),
+            last,
+            scope: scope_of(goal),
+        });
     }
     for tactic in list {
         match tactic.apply(goal)? {
@@ -175,7 +189,19 @@ pub fn prove_with(
             }
         }
     }
-    Ok(Attempt::Stopped { goal: show_prop(goal.target()), last })
+    Ok(Attempt::Stopped {
+        goal: show_prop(goal.target()),
+        last,
+        scope: scope_of(goal),
+    })
+}
+
+/// What was in scope at a goal, with the state of each hypothesis.
+fn scope_of(goal: &Goal) -> Vec<(String, &'static str)> {
+    goal.hyps()
+        .iter()
+        .map(|h| (h.label(), h.state()))
+        .collect()
 }
 
 /// A closed goal, counted as proved only when it proves that goal and its
@@ -231,7 +257,7 @@ mod tests {
             "x".to_string(),
             Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())), x)),
         ));
-        let Attempt::Stopped { goal, last } = attempt(goal).unwrap() else {
+        let Attempt::Stopped { goal, last, scope } = attempt(goal).unwrap() else {
             panic!("nothing in the list proves a successor equal to its argument");
         };
         assert_eq!(last, "intros", "the stop is reported with the step that got there");
@@ -289,6 +315,41 @@ mod tests {
     }
 
     #[test]
+    fn an_implication_whose_premise_is_used_is_proved_from_the_assumption() {
+        // `(x = x) -> (x = x)`: `imp` assumes the premise and `exact` hands it
+        // back, which is the only way `imp_intro` accepts a body that carries it.
+        let v = Expr::var("x");
+        let eq = Prop::Eq(v.clone(), v);
+        let goal = Goal::new(Prop::Imp(Box::new(eq.clone()), Box::new(eq)));
+        let Attempt::Proved(thm) = attempt(goal).unwrap() else {
+            panic!("an implication from a premise to itself is one assumption and one use");
+        };
+        assert_eq!(thm.derivation_state(), "emittable");
+        let text = crate::recorder::emit(&thm).unwrap();
+        // The artifact carries the assumption twice and both are the point: once
+        // as the environment's hypothesis (`assume h1 <prop>`) and once as the step
+        // that built it. One discharge, one use.
+        assert_eq!(text.matches("assume").count(), 2, "one declaration and one step");
+        assert_eq!(text.matches("imp_intro").count(), 1, "and one discharge");
+        assert_eq!(text.matches("imp_intro").count(), 1, "and discharged once");
+    }
+
+    #[test]
+    fn the_scope_reports_where_each_hypothesis_came_from() {
+        // `forall x. S(x) = x` stops with `x` in scope as a binder: no proposition,
+        // no theorem, and the answer says `binder` rather than guessing.
+        let x = Expr::var("x");
+        let goal = Goal::new(Prop::All(
+            "x".to_string(),
+            Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())), x)),
+        ));
+        let Attempt::Stopped { scope, .. } = attempt(goal).unwrap() else {
+            panic!("nothing proves a successor equal to its argument");
+        };
+        assert_eq!(scope, vec![("x".to_string(), "binder")]);
+    }
+
+    #[test]
     fn every_goal_entry_carries_its_step_and_no_other_entry_does() {
         for e in entries() {
             assert_eq!(
@@ -311,11 +372,11 @@ mod tests {
 
     #[test]
     fn the_lists_say_what_they_hold() {
-        assert_eq!(entries().len(), 22, "three goal steps, the script runner, seven theorem steps, eleven macros");
+        assert_eq!(entries().len(), 24, "five goal steps, the script runner, seven theorem steps, eleven macros");
         assert_eq!(
             entries().iter().filter(|e| e.shape == Shape::Goal).count(),
-            3,
-            "intros, refl and split take a goal today"
+            5,
+            "intros, exact, refl, split and imp take a goal today"
         );
         assert_eq!(
             unknown_builders().len(),
