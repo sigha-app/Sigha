@@ -2947,7 +2947,28 @@ fn expanded(e: &Expr) -> Result<(Expr, Thm), Error> {
             let (a2, pa) = expanded(a)?;
             Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
-        _ => Ok((e.clone(), refl(e)?)),
+        // A variable and a numeral have no sum inside them, so they are the
+        // term itself. An application is not a leaf: it is a definition that
+        // `defs::Defs::expand` is supposed to have rewritten before any rule
+        // sees the term, and a theorem that still carries one cannot be built.
+        // Returning the term unchanged here would tell a caller it had been
+        // distributed when it had not, so it is an error instead of a catchall.
+        Expr::Var(..) | Expr::Lit(..) => Ok((e.clone(), refl(e)?)),
+        // Not leaves: a definition application, a rule application and a
+        // symbolic application all carry arguments that can hold sums, and none
+        // of them belongs in a proof. `defs::Defs::expand` rewrites the first
+        // before any rule sees it, and the other two are shapes this module has
+        // no term for; returning the term unchanged would tell a caller it had
+        // been distributed when it had not.
+        Expr::App(..) => Err(Error::Shape(
+            "expanded: a definition application reached a proof; expand definitions first",
+        )),
+        Expr::Apply(..) => Err(Error::Shape(
+            "expanded: a rule application reached a proof; there is no term for it here",
+        )),
+        Expr::Sym(..) => Err(Error::Shape(
+            "expanded: a symbolic application reached a proof; there is no term for it here",
+        )),
     }
 }
 
@@ -2984,7 +3005,14 @@ fn literals_out(e: &Expr) -> Result<(Expr, Thm), Error> {
                     let z = peano::add_zero_at(&l2)?;
                     Ok((l2.clone(), peano::chain(&[inner, z])?))
                 }
-                _ => Ok((l2.clone() + r2.clone(), inner)),
+                // Neither side is a literal zero, so the sum stands. This arm is
+                // over a *pair* of arbitrary terms, not over constructors: the
+                // rule set is "a literal zero on either side" and every other
+                // pair is the same answer, so there is nothing to enumerate.
+                _ => {
+                    sigha_base::law!(catchall);
+                    Ok((l2.clone() + r2.clone(), inner))
+                }
             }
         }
         Expr::Mul(l, r) => {
@@ -3016,14 +3044,38 @@ fn literals_out(e: &Expr) -> Result<(Expr, Thm), Error> {
                     l2.clone() + l2.clone(),
                     peano::chain(&[inner, times_two(&l2)?])?,
                 )),
-                _ => Ok((l2.clone() * r2.clone(), inner)),
+                // No numeral the pass knows is on either side, so the product
+                // stands. Same reason as the sum above: the arm is over a pair
+                // of terms, and a literal 3 is meant to stay a literal 3.
+                _ => {
+                    sigha_base::law!(catchall);
+                    Ok((l2.clone() * r2.clone(), inner))
+                }
             }
         }
         Expr::Succ(a) => {
             let (a2, pa) = literals_out(a)?;
             Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
-        _ => Ok((e.clone(), refl(e)?)),
+        // Leaves, as in `expanded`, and an application refused for the same
+        // reason: a definition that survived expansion is a caller's bug, not a
+        // term with nothing to take out.
+        Expr::Var(..) | Expr::Lit(..) => Ok((e.clone(), refl(e)?)),
+        // Not leaves: a definition application, a rule application and a
+        // symbolic application all carry arguments that can hold sums, and none
+        // of them belongs in a proof. `defs::Defs::expand` rewrites the first
+        // before any rule sees it, and the other two are shapes this module has
+        // no term for; returning the term unchanged would tell a caller it had
+        // been distributed when it had not.
+        Expr::App(..) => Err(Error::Shape(
+            "literals_out: a definition application reached a proof; expand definitions first",
+        )),
+        Expr::Apply(..) => Err(Error::Shape(
+            "literals_out: a rule application reached a proof; there is no term for it here",
+        )),
+        Expr::Sym(..) => Err(Error::Shape(
+            "literals_out: a symbolic application reached a proof; there is no term for it here",
+        )),
     }
 }
 
