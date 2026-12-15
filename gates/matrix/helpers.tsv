@@ -144,7 +144,7 @@ derived	affine.rs	97bc945791016f64
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	4886f445cc695597
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	994d5c78f56e896e
+derived	eisenstein.rs	a9ccb977ecf17cd9
 derived	eisenstein_nt.rs	5725cb8bbabaeb79
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
@@ -404,6 +404,7 @@ mul_swap	prove.rs	e9ff879e92c0e377
 mul_zero	prove.rs	754ea19964f8bf1f
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 norm_mul_z	eisenstein.rs	81d14c15d5039973
+norm_nat_zero	eisenstein.rs	40b3369cb21ecbbd
 norm_negative_opened	eisenstein.rs	99a583e96528053f
 norm_negative_split	eisenstein.rs	6db95988764f9d8e
 norm_positive_opened	eisenstein.rs	b224c4462d69b4c7
@@ -611,6 +612,7 @@ square_of_pair	eisenstein.rs	7a36abc0741d84ef
 square_of_two_terms	eisenstein.rs	b37c95edabe19400
 square_shift_is_four_norms	eisenstein.rs	1b74455db01fb700
 square_succ_le	eisenstein.rs	fda9664b1cf94967
+squares_zero	eisenstein.rs	39a20a21addd1074
 statement	affine.rs	6d0374f9b9add785
 statement	elaborate.rs	26dc5dd7399f5c52
 statement_in	elaborate.rs	034c70973bb6dfca
