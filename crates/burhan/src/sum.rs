@@ -198,7 +198,12 @@ fn sort_factors(t: &Expr) -> Result<(Expr, Thm), Error> {
                 Ok((a2 * b2, congr))
             }
         }
-        _ => Ok((t.clone(), refl(t)?)),
+        // A term that is neither a sum nor a product is its own factor form, and the
+        // arm says so where the law can read it.
+        _ => {
+            sigha_base::law!(catchall);
+            Ok((t.clone(), refl(t)?))
+        }
     }
 }
 
