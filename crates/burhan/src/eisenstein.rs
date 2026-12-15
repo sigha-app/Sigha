@@ -3360,6 +3360,81 @@ pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Erro
     imp_intro(&hyp, &imp_intro(&Prop::Eq(n.clone(), zero.clone()), &both)?)
 }
 
+// ---------------------------------------------------------------------------
+// The algorithm the lower bound is about.
+//
+// Nothing in this tree defined a bilinear algorithm, so the definition is written
+// here, once, as a proposition. What it says, for a length `r`:
+//
+//   exists  p_i q_i : Z (the coefficients of a linear form in x)
+//           r_i s_i : Z (the coefficients of a linear form in y)
+//           c_i     : Z[w]
+//   forall  x y : Z[w]
+//     x*y = sum_{i<r} (p_i*x_r + q_i*x_i)*(r_i*y_r + s_i*y_i) * c_i
+//
+// and the three decisions in it are these:
+//
+// * **The forms go to `Z`, not to `Z[w]`.** A linear form is `p*x_r + q*x_i`, so
+//   `phi_i(x)*psi_i(y)` is a product of two integers and one element multiplies it.
+//   That is the count `mu_Z` is a count of: one multiplication of two integers.
+//   A form to `Z[w]` would be four coefficients, and its product with another
+//   would not be a product of one integer by one integer, so the length would
+//   count something else.
+// * **The element is `c_i`, four naturals**, the pair of pairs the rest of this
+//   module writes an element as.
+// * **`r` is a length, not a bound.** The statement is a proposition per `r`, and
+//   `mu_Z = 3` is two of them: `not bilinear_algorithm(2)` and
+//   `bilinear_algorithm(3)`. There is no `mu` term and no least-operator: the
+//   kernel has no function on `Nat` to write one with, so "least" is the negation
+//   of the smaller length, which is the same statement said the other way round.
+//
+// The names are indexed, so the same builder writes the length the caller asks
+// for and no second builder is needed for a length of three.
+pub fn bilinear_algorithm(r: usize) -> Prop {
+    let zero = Expr::lit(0);
+    let xr = (Expr::var("x1"), Expr::var("x2"));
+    let xi = (Expr::var("x3"), Expr::var("x4"));
+    let yr = (Expr::var("y1"), Expr::var("y2"));
+    let yi = (Expr::var("y3"), Expr::var("y4"));
+    let mut terms: Vec<Coords> = Vec::new();
+    let mut coeffs: Vec<String> = Vec::new();
+    for i in 1..=r {
+        let n = |s: &str| Expr::var(&format!("{s}{i}"));
+        let p = (n("pp"), n("pn"));
+        let q = (n("qp"), n("qn"));
+        let rr = (n("rp"), n("rn"));
+        let ss = (n("sp"), n("sn"));
+        let c = Coords::new(&n("ca"), &n("cb"), &n("cc"), &n("cd"));
+        let phi = crate::t2::int_add(&crate::t2::int_mul(&p, &xr), &crate::t2::int_mul(&q, &xi));
+        let psi = crate::t2::int_add(&crate::t2::int_mul(&rr, &yr), &crate::t2::int_mul(&ss, &yi));
+        let u = crate::t2::int_mul(&phi, &psi);
+        let rational = Coords::new(&u.0, &u.1, &zero, &zero);
+        terms.push(mul_coordinates(&rational, &c));
+        for k in ["pp", "pn", "qp", "qn", "rp", "rn", "sp", "sn", "ca", "cb", "cc", "cd"] {
+            coeffs.push(format!("{k}{i}"));
+        }
+    }
+    let sum = terms
+        .into_iter()
+        .reduce(|a, b| Coords {
+            r1: a.r1 + b.r1,
+            r2: a.r2 + b.r2,
+            i1: a.i1 + b.i1,
+            i2: a.i2 + b.i2,
+        })
+        .expect("a length of at least one term");
+    let x = Coords::new(&xr.0, &xr.1, &xi.0, &xi.1);
+    let y = Coords::new(&yr.0, &yr.1, &yi.0, &yi.1);
+    let mut body = element_eq(&mul_coordinates(&x, &y), &sum);
+    for name in ["y4", "y3", "y2", "y1", "x4", "x3", "x2", "x1"] {
+        body = Prop::All(name.to_string(), Box::new(body));
+    }
+    for name in coeffs.into_iter().rev() {
+        body = Prop::Exists(name, Box::new(body));
+    }
+    body
+}
+
 /// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(real(x*y), real(x)*real(y) - imag(x)*imag(y))`
 /// at the pairs.
 ///
@@ -5788,6 +5863,19 @@ mod tests {
         let t = self_double(&x).expect("x + x = 2*x");
         assert_eq!(t.concl(), &Prop::Eq(sum, twice), "the conclusion is the bridge");
         assert_eq!(t.hyps().len(), 0, "and it assumes nothing");
+    }
+
+    #[test]
+    fn the_algorithm_statement_is_closed() {
+        for r in [2usize, 3] {
+            let p = bilinear_algorithm(r);
+            assert!(
+                crate::peano::free_vars(&p).is_empty(),
+                "the length-{r} statement leaves a variable free"
+            );
+            let text = crate::peano::show(&p);
+            println!("ALG r={r} chars={} head={}", text.len(), &text[..text.len().min(160)]);
+        }
     }
 
     use super::*;
