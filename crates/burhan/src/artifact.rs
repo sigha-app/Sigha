@@ -296,6 +296,29 @@ pub const RULES: &[Rule] = &[
         premises: 1,
         needs_env: false,
     },
+    // The ceiling's three directions. `recorder` has wrapped all three since the
+    // division module landed and the table never had them, so a step the recorder
+    // wrote was refused with "`ceil_up` is not a rule of the kernel": the proof
+    // was recorded and the checker could not read the record. A rule the recorder
+    // can write and the checker cannot read is half a rule.
+    Rule {
+        name: "ceil_intro",
+        args: 4,
+        premises: 3,
+        needs_env: false,
+    },
+    Rule {
+        name: "ceil_up",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
+        name: "ceil_down",
+        args: 0,
+        premises: 1,
+        needs_env: false,
+    },
     Rule {
         name: "z_intro",
         args: 4,
@@ -453,6 +476,18 @@ pub fn apply_with(
         .map_err(refused),
         "divmod_eq" => crate::divmod::divmod_eq(&premises[0]).map_err(refused),
         "divmod_lt" => crate::divmod::divmod_lt(&premises[0]).map_err(refused),
+        "ceil_intro" => kernel::ceil_intro(
+            &term(0)?,
+            &term(1)?,
+            &term(2)?,
+            &term(3)?,
+            &premises[0],
+            &premises[1],
+            &premises[2],
+        )
+        .map_err(refused),
+        "ceil_up" => kernel::ceil_up(&premises[0]).map_err(refused),
+        "ceil_down" => kernel::ceil_down(&premises[0]).map_err(refused),
         "z_intro" => kernel::z_intro(&term(0)?, &term(1)?, &term(2)?, &term(3)?, &premises[0])
             .map_err(refused),
         "z_elim" => kernel::z_elim(&premises[0]).map_err(refused),
@@ -1763,7 +1798,19 @@ theorem\ts2\t(= (var b) (var a))\n";
         // from a chain file and no longer appear in the kernel's lists. They are
         // named here once, so a name that leaves the kernel without a definition
         // behind it still fails.
-        const DERIVED: [&str; 3] = ["divmod_intro", "divmod_eq", "divmod_lt"];
+        //
+        // The ceiling's three are the same shape and were not named here: the
+        // kernel's own header says `divmod`'s three and `ceil`'s three are
+        // compositions over the rules, and `NOT_RULES` lists them with that
+        // reason. `recorder` wrapped all six; the table had three.
+        const DERIVED: [&str; 6] = [
+            "divmod_intro",
+            "divmod_eq",
+            "divmod_lt",
+            "ceil_intro",
+            "ceil_up",
+            "ceil_down",
+        ];
         let declared = declared_rules();
         for name in &declared {
             assert!(
