@@ -196,7 +196,7 @@ where
 pub(crate) fn close_division_named<F>(
     total: &Thm,
     a: &Expr,
-    k: &Expr,
+    _k: &Expr,
     bound: (&str, &str, &str),
     inner: (&str, &str, &str),
     extra: F,
@@ -207,9 +207,6 @@ where
     let _ = bound;
     let (qi, ri, wi) = inner;
     let (q0, r0, w0) = (Expr::var(qi), Expr::var(ri), Expr::var(wi));
-    let dm = |q: &Expr, r: &Expr, w: &Expr| {
-        crate::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())
-    };
     // The statement binds `w`, then `r`, then `q`, so the bodies nest that way.
     let e3 = total.concl().clone();
     let (_w_name, e2) = open_one(&e3, &w0)?;
