@@ -2540,4 +2540,130 @@ mod tests {
         }
     }
 
+    // The ceiling rule's two defects, pinned where the rule lives. They were
+    // pinned in `crates/burhan/tests/ceil.rs`, which went with the suite trim;
+    // a rule in this file is protected by this file's own tests, and those are
+    // not held to a cell the way `tests/` is.
+    //
+    // `a = 2, k = 2, c = 1, e = 1` is the case the defect was reported with:
+    // `2 <= 1*2` with witness `0`, `1*2 <= 2+1` with witness `1`, `1+1 = 2`.
+    fn lit(n: u128) -> Expr {
+        Expr::lit(n)
+    }
+
+    /// `1 <= 0` must not be derivable. The second premise is `1*1 <= 1*1`, whose
+    /// right side is not `0 + 0`, so it is a proof of a different inequality and
+    /// the rule refuses it by name instead of reading only its left side.
+    #[test]
+    fn a_ceiling_from_the_wrong_second_premise_is_refused() {
+        let one = lit(1) * lit(1); // 1 * 1
+        let up = le_intro(&lit(0), &one, &one, &zero_add_ax(&one).expect("0 + x = x"))
+            .expect("0 <= 1*1");
+        let down = le_intro(
+            &one,
+            &one,
+            &lit(0),
+            &all_elim(&crate::peano::add_zero().expect("add_zero"), &one).expect("x + 0 = x"),
+        )
+        .expect("1*1 <= 1*1");
+        let ek = succ_lit(0).expect("S(0) = 1");
+
+        match ceil_intro(&lit(0), &lit(1), &lit(1), &lit(0), &up, &down, &ek) {
+            Err(Error::Mismatch(m)) => assert_eq!(
+                m, "ceil_intro: the second premise is not c*k <= a + e",
+                "the refusal names the premise that was wrong"
+            ),
+            other => panic!(
+                "the kernel accepted a ceiling whose second premise is not c*k <= a + e: {:?}",
+                other.map(|t| t.concl().clone())
+            ),
+        }
+    }
+
+    /// A `Le` with a variable witness does not come out of `le_intro`: the rule
+    /// builds one only from `a + k = b`, so the witness it stores is the term the
+    /// premise names. With no such equation there is no inequality, and when the
+    /// equation is assumed the variable is a hypothesis of the theorem rather
+    /// than a value the rule invented.
+    #[test]
+    fn a_le_with_a_variable_witness_is_refused_by_le_intro() {
+        let (a, b) = (lit(2), lit(3));
+        let u = Expr::var("u");
+
+        // `2 + 1 = 3` is not `2 + u = 3`: the witness the caller asks for is not
+        // the one the proof carries, and the rule refuses it.
+        let two_plus_one = eval_lit(Op::Add, 2, 1).expect("2 + 1 = 3");
+        match le_intro(&a, &b, &u, &two_plus_one) {
+            Err(Error::Mismatch(m)) => assert_eq!(
+                m, "le_intro: the proof is not a + k = b",
+                "the rule refuses a witness its premise does not name"
+            ),
+            other => panic!(
+                "le_intro built a <= b with a witness nothing proved: {:?}",
+                other.map(|t| t.concl().clone())
+            ),
+        }
+
+        // The only way to read `2 <= 3` with `u` is to assume `2 + u = 3`, and
+        // then `u` comes in as a hypothesis rather than out of thin air.
+        let assumed = assume(Prop::Eq(a.clone() + u.clone(), b.clone())).expect("assumed");
+        let le = le_intro(&a, &b, &u, &assumed).expect("2 + u = 3 reads as 2 <= 3");
+        assert_eq!(le.concl(), &Prop::Le(a.clone(), b.clone(), u.clone()));
+        assert_eq!(le.hyps(), &[Prop::Eq(a + u, b)][..]);
+    }
+
+    /// A true ceiling goes through, and it carries the witnesses its premises
+    /// proved rather than fresh variables. The ceiling is the conjunction of the
+    /// two inequalities, so the eliminations hand back exactly those two, and the
+    /// second one read back is the equation the report had: `1*2 + 1 = 2 + 1`.
+    #[test]
+    fn a_true_ceiling_carries_the_premises_witnesses() {
+        // a = 2, k = 2, c = 1, e = 1: 2 <= 1*2, 1*2 <= 2+1, and 1+1 = 2.
+        let (a, k, c, e) = (lit(2), lit(2), lit(1), lit(1));
+        let ck = c.clone() * k.clone();
+
+        // 2 + 0 = 1*2, witness 0 for 2 <= 1*2
+        let up_proof = trans(
+            &eval_lit(Op::Add, 2, 0).expect("2 + 0 = 2"),
+            &sym(&eval_lit(Op::Mul, 1, 2).expect("1 * 2 = 2")).expect("symmetry"),
+        )
+        .expect("transitivity");
+        let up = le_intro(&a, &ck, &lit(0), &up_proof).expect("2 <= 1*2");
+
+        // (1*2) + 1 = 2 + 1, witness 1 for 1*2 <= 2+1
+        let down_proof = add_congr(
+            &eval_lit(Op::Mul, 1, 2).expect("1 * 2 = 2"),
+            &refl(&lit(1)).expect("reflexivity"),
+        )
+        .expect("congruence");
+        let down =
+            le_intro(&ck, &(a.clone() + e.clone()), &lit(1), &down_proof).expect("1*2 <= 2+1");
+
+        let ek = succ_lit(1).expect("S(1) = 2");
+
+        let t = ceil_intro(&a, &k, &c, &e, &up, &down, &ek).expect("a true ceiling");
+        assert_eq!(
+            t.concl(),
+            &Prop::And(
+                Box::new(Prop::Le(a.clone(), ck.clone(), lit(0))),
+                Box::new(Prop::Le(ck.clone(), a.clone() + e.clone(), lit(1))),
+            )
+        );
+        assert!(t.hyps().is_empty(), "no hypotheses: every premise was proved");
+
+        // and the two eliminations hand back the premises' witnesses
+        let up_out = ceil_up(&t).expect("ceil_up");
+        assert_eq!(up_out.concl(), &Prop::Le(a.clone(), ck.clone(), lit(0)));
+        let down_out = ceil_down(&t).expect("ceil_down");
+        assert_eq!(
+            down_out.concl(),
+            &Prop::Le(ck.clone(), a.clone() + e.clone(), lit(1))
+        );
+
+        // the equation behind the second one is the reported case's: 1*2 + 1 = 2 + 1
+        assert_eq!(
+            le_elim(&down_out).expect("le_elim").concl(),
+            &Prop::Eq(ck + lit(1), a + e)
+        );
+    }
 }
