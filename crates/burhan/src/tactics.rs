@@ -1184,9 +1184,11 @@ impl Tactic for SumNorm {
         let Prop::Eq(left, right) = goal.target() else {
             return Ok(None);
         };
-        // A goal with no `+` on either side has nothing for a sort to do, and
-        // `refl` or `add_comm` answers it if anything does.
-        if left == right || !is_sum(left) && !is_sum(right) {
+        // No `+` on either side used to be a reason to answer `None`, on the theory that
+        // a sort has nothing to do with a product. The unit and zero collapse gave that
+        // the lie: `x * 1 = x` is a product with no sum in it and the normaliser closes
+        // it. `divmod/mul_one` stopped here with `last = none` for exactly that reason.
+        if left == right {
             return Ok(None);
         }
         let (Ok((cl, pl)), Ok((cr, pr))) =
@@ -1205,12 +1207,6 @@ impl Tactic for SumNorm {
         };
         Ok(Some(Outcome::Closed(proof)))
     }
-}
-
-/// Whether the term is a sum at the top. A sum under a function symbol is an atom to
-/// the normaliser, so it is not one here either.
-fn is_sum(t: &Expr) -> bool {
-    matches!(t, Expr::Add(..))
 }
 
 /// The integer equality: a goal `ZEq(a, b, c, d)` becomes the equation behind it.
