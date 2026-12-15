@@ -1005,11 +1005,36 @@ impl Tactic for FalseFrom {
     }
 }
 
+/// `false` when both sides of this equation compute to different numerals.
+fn refute_by_computing(prop: &Prop, by: &Thm) -> Option<Thm> {
+    let Prop::Eq(l, r) = prop else {
+        return None;
+    };
+    let (m, pl) = crate::sum::eval_numeral(l).ok()?;
+    let (n, pr) = crate::sum::eval_numeral(r).ok()?;
+    if m == n {
+        return None;
+    }
+    // `l = Lit m` and `r = Lit n` give `Lit m = Lit n`, and `lit_ne` refutes that.
+    let left = crate::recorder::trans(&crate::recorder::sym(&pl).ok()?, by).ok()?;
+    let both = crate::recorder::trans(&left, &pr).ok()?;
+    crate::recorder::lit_ne(&both).ok()
+}
+
 /// A proof of `false` from this hypothesis, when the shape is one this entry knows.
 fn refutes(prop: &Prop, by: &Thm) -> Option<Thm> {
     match prop {
         Prop::Eq(Expr::Lit(m), Expr::Lit(n)) if m != n => crate::recorder::lit_ne(by).ok(),
         Prop::Eq(Expr::Succ(_), Expr::Lit(0)) => crate::recorder::succ_ne_zero(by).ok(),
+        // An equation whose sides are numerals once they are computed: `1 + 0 = 0 + 2` is
+        // `1 = 2`, and `lit_ne` refutes that.
+        Prop::Eq(_, _) => refute_by_computing(prop, by),
+        // The integer equality is an equation behind it, so the same computation applies
+        // after `z_elim`.
+        Prop::ZEq(_, _, _, _) => {
+            let eq = crate::recorder::z_elim(by).ok()?;
+            refute_by_computing(eq.concl(), &eq)
+        }
         Prop::And(a, b) => {
             if let Ok(left) = crate::recorder::and_elim_left(by) {
                 if let Some(proof) = refutes(a, &left) {

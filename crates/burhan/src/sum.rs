@@ -207,6 +207,28 @@ fn sort_factors(t: &Expr) -> Result<(Expr, Thm), Error> {
     }
 }
 
+/// `t = Lit n` when `t` is built only from numerals with `+` and `*`.
+pub fn eval_numeral(t: &Expr) -> Result<(u128, Thm), Error> {
+    match t {
+        Expr::Lit(n) => Ok((*n, refl(t)?)),
+        Expr::Add(a, b) => {
+            let (x, pa) = eval_numeral(a)?;
+            let (y, pb) = eval_numeral(b)?;
+            let congr = add_congr(&pa, &pb)?;
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Add, x, y)?;
+            Ok((x + y, trans(&congr, &step)?))
+        }
+        Expr::Mul(a, b) => {
+            let (x, pa) = eval_numeral(a)?;
+            let (y, pb) = eval_numeral(b)?;
+            let congr = mul_congr(&pa, &pb)?;
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, x, y)?;
+            Ok((x * y, trans(&congr, &step)?))
+        }
+        _ => Err(Error::Shape("eval_numeral: the term has something that is not a numeral")),
+    }
+}
+
 /// Whether the term is the literal `n`.
 fn is_lit(t: &Expr, n: u128) -> bool {
     matches!(t, Expr::Lit(k) if *k == n)
@@ -268,6 +290,24 @@ mod tests {
         let (canon, proof) = canonical(&t).unwrap();
         assert_eq!(canon, t);
         assert!(crate::recorder::emit(&proof).is_ok());
+    }
+
+    #[test]
+    fn a_numeral_evaluates_and_the_derivation_replays() {
+        // `1 + 0 = 1`, and the step has to be a step the checker can run again. This test
+        // failed the first time because `eval_numeral` called `kernel::eval_lit` instead of
+        // `recorder::eval_lit`: the arithmetic was right and the derivation was a hole, and
+        // the layer's own check refused the theorem it built. A numeral step that the
+        // checker cannot replay is not a step, whatever it computes.
+        let t = Expr::lit(1) + Expr::lit(0);
+        let (n, proof) = eval_numeral(&t).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(proof.concl(), &Prop::Eq(t, Expr::lit(1)));
+        assert_eq!(
+            proof.derivation_state(),
+            "emittable",
+            "the numeral step has to be replayable, not only correct"
+        );
     }
 
     #[test]
