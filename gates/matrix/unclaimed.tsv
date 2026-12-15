@@ -127,9 +127,8 @@ ceil_up	rule	kernel.rs
 close_at	structural	tactics.rs
 coeffs	pending	eisenstein.rs
 compose_is_associative	pending	affine.rs
+congr_at	rule	kernel.rs
 convert	structural	kernel.rs
-coordinate_division	pending	eisenstein.rs
-coordinate_division_scripted	structural	eisenstein.rs
 coordinates_of_divides	pending	eisenstein_nt.rs
 cosines_at_120	pending	trig.rs
 cosines_at_60	pending	trig.rs
@@ -255,6 +254,7 @@ norm_mul_at_mirror	pending	eisenstein.rs
 norm_mul_at_unconditional	pending	eisenstein.rs
 norm_mul_imag	pending	eisenstein.rs
 norm_mul_is_multiplicative	pending	eisenstein.rs
+norm_mul_is_the_sum_form	pending	eisenstein.rs
 norm_mul_real	pending	eisenstein.rs
 norm_mul_z	pending	eisenstein.rs
 norm_nat_distance	pending	eisenstein.rs
