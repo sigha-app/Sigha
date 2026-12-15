@@ -401,3 +401,4 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
+close_at	structural	tactics.rs

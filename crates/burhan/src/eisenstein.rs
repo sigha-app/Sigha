@@ -6962,7 +6962,7 @@ pub fn coordinate_division(
     })?;
 
     crate::close!(
-        t, "m", "d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"
+        t, "a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "m"
     )
 }
 

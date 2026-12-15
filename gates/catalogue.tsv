@@ -9,7 +9,7 @@
 # proving something else moves the fingerprint and turns the check red.
 #
 # module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint
-# unregistered: 20 function(s) in crates/burhan/src build a theorem and no `derived()` list names
+# unregistered: 19 function(s) in crates/burhan/src build a theorem and no `derived()` list names
 # them. The number may only go down: registering one lowers it in the same commit, and a
 # function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts
 # for a function that takes arguments, which can only be a helper; a function that takes none

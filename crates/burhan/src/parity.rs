@@ -217,18 +217,15 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 mod script_probe {
     use super::*;
 
-    /// `even_two_k`, the existential shape: a witness, then the binder closed.
+    /// `even_two_k`, the existential shape, written with `exists_at!` and `close!`.
     #[test]
     fn even_two_k_as_a_script() -> Result<(), Error> {
         let hand = super::even_two_k().expect("hand");
         let k = Expr::var("k");
         let two_k = two() * k.clone();
         let body = Prop::Eq(two_k.clone(), two() * Expr::var("k"));
-        // No macro closes an existential at a term: `wrap_at!` closes at the binder's
-        // own name, and here the witness is `k` while the binder is also `k` but the
-        // proof is `refl(two * k)`, so this call stays hand-written.
-        let at = exists_intro(&body, "k", &k, &refl(&two_k).expect("refl")).expect("exists_intro");
-        let script = crate::close!(at, "k").expect("close");
+        let at = crate::exists_at!(body, "k", k.clone(), refl(&two_k)?)?;
+        let script = crate::close!(at, "k")?;
         crate::tactics::report_probe("even_two_k", &hand, &script);
         Ok(())
     }
