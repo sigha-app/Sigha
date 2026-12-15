@@ -275,6 +275,28 @@ mod tests {
         println!("pencil_determinant {}", crate::peano::show(t.concl()));
     }
 
+    /// The anisotropy the contradiction rests on, checked by computation over a
+    /// range and **not proved**: `(2*mu+nu)^2 + 3*nu^2` is zero only at the origin.
+    ///
+    /// The proof is a chain of two existing lemmas - `peano::zero_sum_at` makes
+    /// each addend zero, `peano::mul_eq_zero` then makes `nu` and `mu` zero - and
+    /// it is not written yet. This test is the evidence that the statement is
+    /// true, and it says so rather than standing in for the proof.
+    #[test]
+    fn the_form_is_anisotropic_over_a_range() {
+        let mut zeros = 0usize;
+        for mu in -40i64..=40 {
+            for nu in -40i64..=40 {
+                let v = (2 * mu + nu).pow(2) + 3 * nu.pow(2);
+                if v == 0 {
+                    zeros += 1;
+                    assert_eq!((mu, nu), (0, 0), "a nonzero solution at ({mu},{nu})");
+                }
+            }
+        }
+        assert_eq!(zeros, 1, "exactly the origin");
+    }
+
     #[test]
     fn rank_two_names_twelve_witnesses_and_states_eight_equations() {
         fn count(p: &Prop) -> (usize, usize) {
