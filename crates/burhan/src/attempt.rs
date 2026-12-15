@@ -53,6 +53,7 @@ pub struct Entry {
 const ENTRIES: &[Entry] = &[
     Entry { name: "intros", shape: Shape::Goal, apply: Some(&crate::tactics::Intros) },
     Entry { name: "refl", shape: Shape::Goal, apply: Some(&crate::tactics::Refl) },
+    Entry { name: "split", shape: Shape::Goal, apply: Some(&crate::tactics::Split) },
     Entry { name: "run", shape: Shape::Script, apply: None },
     Entry { name: "close_at", shape: Shape::Theorem, apply: None },
     Entry { name: "assume_at_fresh", shape: Shape::Theorem, apply: None },
@@ -161,7 +162,7 @@ pub fn prove_with(
     for tactic in list {
         match tactic.apply(goal)? {
             None => continue,
-            Some(Outcome::Closed(thm)) => return Ok(closed(thm, tactic.name())),
+            Some(Outcome::Closed(thm)) => return Ok(closed(goal, thm, tactic.name())),
             Some(Outcome::Split { goals, build }) => {
                 let mut proofs = Vec::with_capacity(goals.len());
                 for sub in &goals {
@@ -170,15 +171,26 @@ pub fn prove_with(
                         other => return Ok(other),
                     }
                 }
-                return Ok(closed(build(proofs)?, tactic.name()));
+                return Ok(closed(goal, build(proofs)?, tactic.name()));
             }
         }
     }
     Ok(Attempt::Stopped { goal: show_prop(goal.target()), last })
 }
 
-/// A closed goal, counted as proved only when its derivation can be emitted.
-fn closed(thm: Thm, by: &'static str) -> Attempt {
+/// A closed goal, counted as proved only when it proves that goal and its
+/// derivation can be emitted.
+///
+/// The two checks answer different questions: `closes` says the theorem is about
+/// the goal that was asked (and leans on nothing out of scope), and the state says
+/// the checker can replay how it got there. A tactic that failed either one has
+/// not proved the goal, whatever it returned.
+fn closed(goal: &Goal, thm: Thm, by: &'static str) -> Attempt {
+    if let Err(e) = crate::tactics::closes(goal, &thm) {
+        return Attempt::Refused {
+            why: format!("`{by}` returned a theorem that is not a proof of this goal: {e:?}"),
+        };
+    }
     match thm.derivation_state() {
         "emittable" => Attempt::Proved(thm),
         state => Attempt::Refused {
@@ -257,6 +269,26 @@ mod tests {
     }
 
     #[test]
+    fn a_conjunction_is_proved_by_both_halves_and_not_by_either_alone() {
+        // `forall x. x = x and x = x`: intros, then split into two goals, each
+        // closed by refl. A split that returned one of its halves as the proof of
+        // the conjunction would be refused by `closes`.
+        let v = Expr::var("x");
+        let eq = Prop::Eq(v.clone(), v);
+        let goal = Goal::new(Prop::All(
+            "x".to_string(),
+            Box::new(Prop::And(Box::new(eq.clone()), Box::new(eq))),
+        ));
+        let Attempt::Proved(thm) = attempt(goal).unwrap() else {
+            panic!("a conjunction of two reflexive equations is two refls and a split");
+        };
+        assert_eq!(thm.derivation_state(), "emittable");
+        let text = crate::recorder::emit(&thm).unwrap();
+        assert_eq!(text.matches("refl").count(), 2, "one refl per half");
+        assert_eq!(text.matches("and_intro").count(), 1, "one and_intro for the pair");
+    }
+
+    #[test]
     fn every_goal_entry_carries_its_step_and_no_other_entry_does() {
         for e in entries() {
             assert_eq!(
@@ -279,11 +311,11 @@ mod tests {
 
     #[test]
     fn the_lists_say_what_they_hold() {
-        assert_eq!(entries().len(), 21, "one goal pair, the script runner, seven theorem steps, eleven macros");
+        assert_eq!(entries().len(), 22, "three goal steps, the script runner, seven theorem steps, eleven macros");
         assert_eq!(
             entries().iter().filter(|e| e.shape == Shape::Goal).count(),
-            2,
-            "only intros and refl take a goal today"
+            3,
+            "intros, refl and split take a goal today"
         );
         assert_eq!(
             unknown_builders().len(),
