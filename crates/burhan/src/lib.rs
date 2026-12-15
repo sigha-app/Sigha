@@ -16,6 +16,7 @@
 
 pub mod affine;
 pub mod artifact;
+pub mod attempt;
 pub mod bounds;
 pub mod c3;
 pub mod bits;
