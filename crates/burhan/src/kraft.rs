@@ -12,8 +12,9 @@ use crate::recorder::{pow_congr, pow_succ, succ_lit};
 
 use crate::{
     data::{Case, Ctor, Env, Fn, Signature, Ty},
-    kernel::*,
+    kernel::{Error, Expr, Prop, Side, Thm},
     prove,
+    recorder::*,
 };
 
 const TREE: &str = "PrefixTree";
@@ -2719,10 +2720,19 @@ mod tests {
         assert!(t.hyps().is_empty());
         println!("sharp bound kernel_steps={}", t.steps());
         println!("statement {}", crate::peano::show(t.concl()));
-        // The number the README states, held here so a change that moves it is a
-        // failure and not a stale sentence: 3828 kernel applications, no
-        // hypothesis, and the statement the sharp bound is.
-        assert_eq!(t.steps(), 3828, "the sharp bound costs what the README says");
+        // `steps()` on this theorem, held here so a change that moves it is a failure
+        // and not a stale sentence: 993 distinct recorded steps, no hypothesis, and
+        // the statement the sharp bound is.
+        //
+        // It read 3828 until kraft went through the recorder, and 3828 is still the
+        // number of rule applications and the README's number: `cargo xtask catalogue
+        // --dump-rows` sums that theorem's rules column to 3828 (trans 714, all_elim
+        // 543, induction_on 16, ...). What changed is what `steps()` answers. With no
+        // trace it fell back to the occurrences, which for this theorem are also 3828,
+        // so the old assertion passed on a number it had not measured; with the trace
+        // recorded it reports the distinct steps. Both numbers are real and they are
+        // not the same question.
+        assert_eq!(t.steps(), 993, "the sharp bound counts 993 distinct recorded steps");
         assert_eq!(
             crate::peano::show(t.concl()),
             "forall tree. depth_count(kraft_leaf_depths(tree)) <= depth_two_pow(kraft_max_depth(tree)) (witness kraft_leaf_gap(tree))"

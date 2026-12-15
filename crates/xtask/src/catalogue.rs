@@ -766,8 +766,12 @@ fn build_with(
         masked_by_module.insert(f.module.clone(), f.masked.as_str());
         for (name, def, builds) in defs_in(f) {
             // A rule of the kernel builds a theorem out of premises; it is not a
-            // theorem the tree has, so it is not a gap in the index.
-            if builds && f.module != "kernel" {
+            // theorem the tree has, so it is not a gap in the index. The recorder's
+            // wrappers are the same shape one layer up: `induction_on` there is the
+            // recording of a kernel rule, and the rules the macro generates are not
+            // `fn` definitions the scan can see, which is why the hand-written one
+            // appeared in the pile on its own and read as a theorem nobody registered.
+            if builds && f.module != "kernel" && f.module != "recorder" {
                 builders.insert((f.module.clone(), name.clone()));
                 if def.zero_args {
                     zero_arg.insert((f.module.clone(), name.clone()));

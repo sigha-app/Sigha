@@ -26,12 +26,12 @@
 #   peano.rs::add_succ_all
 #   peano.rs::distrib_all
 #   peano.rs::mul_comm_all
-# emittable: 240 theorem(s) of 285 carry a derivation `recorder::emit` can write. This number
+# emittable: 269 theorem(s) of 285 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# no-derivation: 32 theorem(s) of 285 carry no recorded derivation at all, so the number in the
+# no-derivation: 3 theorem(s) of 285 carry no recorded derivation at all, so the number in the
 # occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost
-# of a proof. By module: data 1, divmod 2, kraft 29. This line is a fact about the tree, not a pin: it moves with the
+# of a proof. By module: data 1, divmod 2. This line is a fact about the tree, not a pin: it moves with the
 # tree, and the `*` in the index marks the same rows.
 # prover-backed: 7 theorem(s) of 285 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
