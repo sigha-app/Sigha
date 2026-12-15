@@ -3347,6 +3347,187 @@ pub fn norm_mul_z(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> 
 mod tests {
     use super::*;
 
+    /// Does the order the three products are written in change what the match costs?
+    ///
+    /// `same_terms_flat` is `align`, which carries each term of one side to the
+    /// front of the other one at a time, so its cost is the distance each term
+    /// has to travel. The three products of the right side can be written in any
+    /// order without changing what the theorem says - it is a sum - so all six
+    /// orders are measured here and the table says which is cheapest.
+    #[test]
+    fn the_order_of_the_three_products_is_measured() {
+        let v = |n: &str| Expr::var(n);
+        let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
+        let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
+        let (zero, one, two) = (Expr::lit(0), Expr::lit(1), Expr::lit(2));
+        let x = Coords::new(&a1, &a2, &b1, &b2);
+        let y = Coords::new(&c1, &c2, &d1, &d2);
+        let p = |u: &Expr, w: &Expr| u.clone() * w.clone();
+        let ac = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
+        let bd = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
+        let ab = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
+        let cd = (c1.clone() + d1.clone(), c2.clone() + d2.clone());
+        let abcd = (
+            p(&ab.0, &cd.0) + p(&ab.1, &cd.1),
+            p(&ab.0, &cd.1) + p(&ab.1, &cd.0),
+        );
+        let rational = |u: &(Expr, Expr)| Coords::new(&u.0, &u.1, &zero, &zero);
+        let w1 = Coords::new(&one, &zero, &zero, &one);
+        let w2 = Coords::new(&zero, &one, &zero, &two);
+        let w3 = Coords::new(&zero, &zero, &one, &zero);
+        let t = [
+            mul_coordinates(&rational(&ac), &w1),
+            mul_coordinates(&rational(&bd), &w2),
+            mul_coordinates(&rational(&abcd), &w3),
+        ];
+        let lhs = mul_coordinates(&x, &y);
+        let perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        for pm in perms {
+            let (i, j, k) = (pm[0], pm[1], pm[2]);
+            let sum = Coords {
+                r1: t[i].r1.clone() + t[j].r1.clone() + t[k].r1.clone(),
+                r2: t[i].r2.clone() + t[j].r2.clone() + t[k].r2.clone(),
+                i1: t[i].i1.clone() + t[j].i1.clone() + t[k].i1.clone(),
+                i2: t[i].i2.clone() + t[j].i2.clone() + t[k].i2.clone(),
+            };
+            let mut out = Vec::new();
+            for (tag, l1, l2, r1, r2) in [
+                ("real", &lhs.r1, &lhs.r2, &sum.r1, &sum.r2),
+                ("imag", &lhs.i1, &lhs.i2, &sum.i1, &sum.i2),
+            ] {
+                let (a, _pa) = opened(&(l1.clone() + r2.clone())).expect("open a");
+                let (b, _pb) = opened(&(r1.clone() + l2.clone())).expect("open b");
+                let same = same_terms_flat(&a, &b).expect("same");
+                let back = same_terms_flat(&b, &a).expect("same reversed");
+                out.push(format!(
+                    "{tag}_same={}/{} {tag}_reversed={}/{}",
+                    same.steps(), same.occurrences(), back.steps(), back.occurrences()
+                ));
+            }
+            println!("ORDER {pm:?} {}", out.join(" "));
+        }
+    }
+
+    /// The cost of `mul_is_three_products`, stage by stage: a measurement of a
+    /// known theorem's shape, not a proof of anything.
+    ///
+    /// The theorem is rebuilt here one stage at a time - `expanded`,
+    /// `literals_out`, `opened`, `same_terms_flat`, the chain, `z_intro`,
+    /// `and_intro`, the eight `all_intro`s - and each stage prints its own
+    /// `kernel_steps` and `occurrences`. `kernel_steps` is what the pin records
+    /// and what `recorder::emit` writes and `artifact::check` recomputes;
+    /// `occurrences` is the same derivation counted in occurrences, which is
+    /// where a term that got big shows up. The rebuild is held to the theorem
+    /// itself at the end: the two derivations have to have the same size, so the
+    /// split below adds up to the recorded number and not to an estimate of it.
+    ///
+    /// What it settles: the 7,644 is four distributions plus one 20-leaf match.
+    /// The imaginary half is 66% of it. The leaf count is doubled by `-1 - 2w`
+    /// being read as `1 + 1`, which is what `literals_out` does to a numeral, and
+    /// the two sides of the match are 8 leaves each on the real half against 20
+    /// each on the imaginary one. In occurrences the weight is somewhere else
+    /// again: the four `expanded` calls are 79.7% of the 90,050, while
+    /// `same_terms_flat` is 12.1% of it. The two counters charge different stages,
+    /// so a change has to say which one it is being measured against.
+    ///
+    /// Two cheaper routes were measured here and rejected, so that nobody spends
+    /// another night on them:
+    ///
+    /// - The three products of the right side are a sum, so they can be written in
+    ///   any order, and all six were measured. The cheapest, `t1 + t3 + t2`, takes
+    ///   the imaginary match from 2,071 steps to 1,724 - 347 steps, 4.5% of the
+    ///   theorem. Rejected: it changes the statement a reader checks the
+    ///   mathematics against, and a reordering for a counter is the tree bending
+    ///   to the instrument.
+    /// - `t2::polynomial`, the normal form `square_shift_is_four_norms` uses, does
+    ///   accept both sides here and both halves do come out on the same normal
+    ///   form. It costs 1,248 + 1,248 on the real half, 296 steps better than
+    ///   2,792, and 8,636 + 9,180 on the imaginary half - 3.5x worse than 5,045.
+    ///   Rejected on the measurement.
+    ///
+    /// Neither route is the real lever. The real lever is the leaf count, and the
+    /// leaf count is bought by the shear that makes one proof serve three regions:
+    /// the same `(a + b)` that shares the proof is the one that doubles the leaves.
+    #[test]
+    fn the_cost_of_mul_is_three_products_is_measured_stage_by_stage() {
+        fn m(name: &str, t: &Thm) {
+            println!("MEASURE {name} kernel_steps={} occurrences={}", t.steps(), t.occurrences());
+        }
+        // One half of the identity: `opened` split into its two rules, then the match.
+        let half = |tag: &str, left: &Expr, right: &Expr| -> Thm {
+            let (le, pe) = expanded(left).expect("expanded left");
+            m(&format!("{tag}/expanded_left"), &pe);
+            let (l, pl) = literals_out(&le).expect("literals_out left");
+            m(&format!("{tag}/literals_out_left"), &pl);
+            let (re, qe) = expanded(right).expect("expanded right");
+            m(&format!("{tag}/expanded_right"), &qe);
+            let (r, ql) = literals_out(&re).expect("literals_out right");
+            m(&format!("{tag}/literals_out_right"), &ql);
+            println!("LEAVES {tag} left={} right={}", leaf_count(&l), leaf_count(&r));
+            let pl = peano::chain(&[pe, pl]).expect("open left");
+            m(&format!("{tag}/open_left"), &pl);
+            let ql = peano::chain(&[qe, ql]).expect("open right");
+            m(&format!("{tag}/open_right"), &ql);
+            let same = same_terms_flat(&l, &r).expect("same_terms_flat");
+            m(&format!("{tag}/same_terms_flat"), &same);
+            let sr = sym(&ql).expect("sym");
+            let eq = peano::chain(&[pl, same, sr]).expect("chain");
+            m(&format!("{tag}/chain"), &eq);
+            eq
+        };
+        let v = |n: &str| Expr::var(n);
+        let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
+        let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
+        let (zero, one, two) = (Expr::lit(0), Expr::lit(1), Expr::lit(2));
+        let x = Coords::new(&a1, &a2, &b1, &b2);
+        let y = Coords::new(&c1, &c2, &d1, &d2);
+        let p = |u: &Expr, w: &Expr| u.clone() * w.clone();
+        let ac = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
+        let bd = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
+        let ab = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
+        let cd = (c1.clone() + d1.clone(), c2.clone() + d2.clone());
+        let abcd = (
+            p(&ab.0, &cd.0) + p(&ab.1, &cd.1),
+            p(&ab.0, &cd.1) + p(&ab.1, &cd.0),
+        );
+        let rational = |u: &(Expr, Expr)| Coords::new(&u.0, &u.1, &zero, &zero);
+        let w1 = Coords::new(&one, &zero, &zero, &one);
+        let w2 = Coords::new(&zero, &one, &zero, &two);
+        let w3 = Coords::new(&zero, &zero, &one, &zero);
+        let t1 = mul_coordinates(&rational(&ac), &w1);
+        let t2 = mul_coordinates(&rational(&bd), &w2);
+        let t3 = mul_coordinates(&rational(&abcd), &w3);
+        let sum = Coords {
+            r1: t1.r1.clone() + t2.r1.clone() + t3.r1.clone(),
+            r2: t1.r2.clone() + t2.r2.clone() + t3.r2.clone(),
+            i1: t1.i1.clone() + t2.i1.clone() + t3.i1.clone(),
+            i2: t1.i2.clone() + t2.i2.clone() + t3.i2.clone(),
+        };
+        let lhs = mul_coordinates(&x, &y);
+        let real_eq = half("real", &(lhs.r1.clone() + sum.r2.clone()), &(sum.r1.clone() + lhs.r2.clone()));
+        let real = z_intro(&lhs.r1, &lhs.r2, &sum.r1, &sum.r2, &real_eq).expect("z_intro real");
+        m("real/integer_pair_equal", &real);
+        let imag_eq = half("imag", &(lhs.i1.clone() + sum.i2.clone()), &(sum.i1.clone() + lhs.i2.clone()));
+        let imag = z_intro(&lhs.i1, &lhs.i2, &sum.i1, &sum.i2, &imag_eq).expect("z_intro imag");
+        m("imag/integer_pair_equal", &imag);
+        let both = and_intro(&real, &imag).expect("and_intro");
+        m("and_intro", &both);
+        let mut t = both;
+        for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
+            t = all_intro(name, &t).expect("all_intro");
+            m(&format!("all_intro/{name}"), &t);
+        }
+        m("TOTAL_rebuilt", &t);
+        let whole = mul_is_three_products().expect("the law builds");
+        m("mul_is_three_products", &whole);
+        assert_eq!(
+            whole.steps(),
+            t.steps(),
+            "the rebuilt derivation is the size of the theorem's own"
+        );
+        assert_eq!(whole.occurrences(), t.occurrences(), "and the same in occurrences");
+    }
+
     /// The anisotropy, measured on its own: `x*x = 0 |- x = 0` and the norm's.
     #[test]
     fn the_norm_is_anisotropic_and_the_steps_are_these() {
