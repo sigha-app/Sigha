@@ -273,6 +273,8 @@ fold_stated	triangle.rs	ef91dd9cb7edea7c
 fold_sum	t2.rs	6f9de32a143cb937
 fold_sum_literals	t2.rs	544fd89a31cd03db
 form_at_most_square	eisenstein.rs	be709aacabfe56d3
+form_zero	eisenstein.rs	631fdd44abed0c0e
+form_zero_plus	eisenstein.rs	497ba55731d337ba
 four_a3_is_k_plus_three_x	eisenstein.rs	eb7a225cc43224b0
 four_at	eisenstein.rs	bb73e5917a867013
 four_b3_is_x_minus_k	eisenstein.rs	359c37fb5285bbd3
@@ -502,6 +504,7 @@ norm_z_unit_neg_omega	eisenstein.rs	bfb1802c3e38b5fd
 norm_z_unit_neg_omega2	eisenstein.rs	a50f3dcac69af7f5
 norm_z_unit_omega	eisenstein.rs	6e945bb1051fbbe7
 norm_z_unit_omega2	eisenstein.rs	5db2ee341049a1a1
+norm_z_zero_octant	eisenstein.rs	831bf926d60019b4
 normal	t2.rs	17443bbe11779ef6
 normalise	prove.rs	c1ccaec87b5b30e0
 normalize	data.rs	40040213006f7709
@@ -713,7 +716,9 @@ square_of_pair	eisenstein.rs	7a36abc0741d84ef
 square_of_two_terms	eisenstein.rs	b37c95edabe19400
 square_shift_is_four_norms	eisenstein.rs	1b74455db01fb700
 square_succ_le	eisenstein.rs	fda9664b1cf94967
+square_zero_local	eisenstein.rs	ddf58183e7564615
 squares_zero	eisenstein.rs	39a20a21addd1074
+squares_zero_sum	eisenstein.rs	4d958001cef71b81
 statement	affine.rs	6d0374f9b9add785
 statement	elaborate.rs	26dc5dd7399f5c52
 statement_in	elaborate.rs	034c70973bb6dfca
