@@ -8,4 +8,5 @@ sigha-base = { path = "../sigha-base" }
 
 [dev-dependencies]
 sigha-codecs = { path = "../sigha-codecs" }
+sigha-hash = { path = "../sigha-hash" }
 sigha-formats = { path = "../sigha-formats" }

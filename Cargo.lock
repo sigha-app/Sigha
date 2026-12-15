@@ -9,6 +9,7 @@ dependencies = [
  "sigha-base",
  "sigha-codecs",
  "sigha-formats",
+ "sigha-hash",
 ]
 
 [[package]]

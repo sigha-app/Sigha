@@ -116,7 +116,18 @@ fn cached(slot: &'static std::sync::OnceLock<Thm>, build: fn() -> Result<Thm, Er
         return Ok(theorem.clone());
     }
     let theorem = build()?;
-    let _ = slot.set(theorem.clone());
+    if slot.set(theorem.clone()).is_err() {
+        // Another thread filled the slot first. Its copy is the shared one: two
+        // copies of the same lemma are two derivations with their own `Step`
+        // objects, and a caller that kept the losing copy would carry a private
+        // sub-proof nobody else shares. Measured on Windows: the same tree
+        // reported 1019 recorded steps on a run that lost this race and 993 on
+        // the run that did not.
+        return Ok(slot
+            .get()
+            .expect("the set failed, so another thread filled the slot")
+            .clone());
+    }
     Ok(theorem)
 }
 
