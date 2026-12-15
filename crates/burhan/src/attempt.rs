@@ -136,6 +136,13 @@ pub enum Attempt {
         goal: String,
         last: &'static str,
         scope: Vec<(String, &'static str)>,
+        /// The tactics that applied and whose build then refused, with the reason.
+        ///
+        /// A tactic can take a goal apart and still fail to put it back: `imp`
+        /// assumes a premise, the subgoal closes without using it, and `imp_intro`
+        /// refuses to discharge a hypothesis the body does not carry. That is not a
+        /// crash and not a proof, so it is reported here instead of being swallowed.
+        tried: Vec<(&'static str, String)>,
     },
     /// Something closed the goal and its derivation is not one the checker can
     /// replay, so it is not counted as a proof.
@@ -167,33 +174,53 @@ pub fn prove_with(
     depth: usize,
 ) -> Result<Attempt, Error> {
     if depth > DEPTH {
-        return Ok(Attempt::Stopped {
-            goal: show_prop(goal.target()),
-            last,
-            scope: scope_of(goal),
-        });
+        return Ok(stop(goal, last, Vec::new()));
     }
+    let mut stopped: Option<Attempt> = None;
+    let mut tried: Vec<(&'static str, String)> = Vec::new();
     for tactic in list {
         match tactic.apply(goal)? {
             None => continue,
             Some(Outcome::Closed(thm)) => return Ok(closed(goal, thm, tactic.name())),
             Some(Outcome::Split { goals, build }) => {
                 let mut proofs = Vec::with_capacity(goals.len());
+                let mut blocked = false;
                 for sub in &goals {
                     match prove_with(list, sub, tactic.name(), depth + 1)? {
                         Attempt::Proved(thm) => proofs.push(thm),
-                        other => return Ok(other),
+                        other => {
+                            if stopped.is_none() {
+                                stopped = Some(other);
+                            }
+                            blocked = true;
+                            break;
+                        }
                     }
                 }
-                return Ok(closed(goal, build(proofs)?, tactic.name()));
+                if blocked {
+                    continue;
+                }
+                match build(proofs) {
+                    Ok(thm) => return Ok(closed(goal, thm, tactic.name())),
+                    Err(e) => tried.push((tactic.name(), format!("{e:?}"))),
+                }
             }
         }
     }
-    Ok(Attempt::Stopped {
+    match stopped {
+        Some(s) => Ok(s),
+        None => Ok(stop(goal, last, tried)),
+    }
+}
+
+/// A goal nothing closed, with what was in scope and what was tried.
+fn stop(goal: &Goal, last: &'static str, tried: Vec<(&'static str, String)>) -> Attempt {
+    Attempt::Stopped {
         goal: show_prop(goal.target()),
         last,
         scope: scope_of(goal),
-    })
+        tried,
+    }
 }
 
 /// What was in scope at a goal, with the state of each hypothesis.
@@ -257,7 +284,7 @@ mod tests {
             "x".to_string(),
             Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())), x)),
         ));
-        let Attempt::Stopped { goal, last, scope } = attempt(goal).unwrap() else {
+        let Attempt::Stopped { goal, last, scope, .. } = attempt(goal).unwrap() else {
             panic!("nothing in the list proves a successor equal to its argument");
         };
         assert_eq!(last, "intros", "the stop is reported with the step that got there");
@@ -347,6 +374,59 @@ mod tests {
             panic!("nothing proves a successor equal to its argument");
         };
         assert_eq!(scope, vec![("x".to_string(), "binder")]);
+    }
+
+    /// The layer against the whole library, one goal per registered theorem.
+    ///
+    /// This is the baseline every new tactic is measured against: the number of
+    /// theorems the layer proves today, so a later commit can say "from X to Y"
+    /// instead of "one more tactic". A small number is the honest expected answer -
+    /// the list is five tactics and most of the library is inductions - and the
+    /// shapes the stops fall into are the map of what to add next.
+    #[test]
+    fn the_layer_measured_on_the_tree() {
+        use std::collections::BTreeMap;
+        let (mut proved, mut stopped, mut refused, mut with_hyps) = (0usize, 0usize, 0usize, 0usize);
+        let mut shapes: BTreeMap<String, usize> = BTreeMap::new();
+        let mut total = 0usize;
+        for (module, list) in crate::catalogue::MODULES {
+            let theorems = match list() {
+                Ok(t) => t,
+                Err(e) => panic!("{module} does not build: {e:?}"),
+            };
+            for (name, thm) in theorems {
+                total += 1;
+                if !thm.hyps().is_empty() {
+                    with_hyps += 1;
+                }
+                match attempt(Goal::new(thm.concl().clone())).unwrap() {
+                    Attempt::Proved(_) => {
+                        proved += 1;
+                        println!("PROVED {module}/{name}");
+                    }
+                    Attempt::Refused { why } => {
+                        refused += 1;
+                        println!("REFUSED {module}/{name}: {why}");
+                    }
+                    Attempt::Stopped { goal, last, .. } => {
+                        stopped += 1;
+                        let head = goal.split(' ').next().unwrap_or("?").to_string();
+                        *shapes.entry(format!("{head} after {last}")).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        println!("LAYER proved={proved} stopped={stopped} refused={refused} total={total} with_hypotheses={with_hyps}");
+        let mut top: Vec<(&String, &usize)> = shapes.iter().collect();
+        top.sort_by(|a, b| b.1.cmp(a.1));
+        for (shape, n) in top.iter().take(8) {
+            println!("LAYER stop {n:>4}  {shape}");
+        }
+        assert_eq!(
+            proved + stopped + refused,
+            total,
+            "every theorem got one answer and none was skipped"
+        );
     }
 
     #[test]
