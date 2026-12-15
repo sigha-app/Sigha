@@ -87,22 +87,31 @@ fn swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
 }
 
 /// `nest(v) = nest(v with the atom at `k` moved to the front)`, for `k` in range.
+///
+/// Moving it one place left is `swap`; moving it `k` places is that, `k` times, and the
+/// recursion is what makes the second step possible. The first version of this function
+/// swapped once at the innermost position and then wrapped the result in `add_congr`
+/// with `refl`, which changes nothing: for `k >= 2` it proved
+/// `a + (b + 0) = a + (0 + b)` and called it `0 + (a + b)`, and `trans` refused it with
+/// `Mismatch("trans: the middle terms differ")`. That refusal is why seven goals whose
+/// two sides hold the same atoms stopped anyway.
 fn bubble(v: &[Expr], k: usize) -> Result<Thm, Error> {
-    if k == 0 {
+    if k == 0 || v.len() <= 1 {
         return refl(&nest(v));
     }
-    // The swap at the innermost position, then the prefix put back around it. At the
-    // last atom there is no rest to carry, so the step is commutativity itself rather
-    // than the swap lemma, which needs a third argument.
-    let mut inner = if k == v.len() - 1 {
-        add_comm_at(&v[k - 1], &v[k])?
+    // The atom first reaches the front of the tail, then swaps past the head.
+    let inner = bubble(&v[1..], k - 1)?;
+    let congr = add_congr(&refl(&v[0])?, &inner)?;
+    let mut tail = v[1..].to_vec();
+    tail.remove(k - 1);
+    // With nothing after the pair there is no `rest` to carry, and `swap` would prove
+    // `x + (y + 0)` instead of `x + y`: the last move is commutativity itself.
+    let step = if tail.is_empty() {
+        add_comm_at(&v[0], &v[k])?
     } else {
-        swap(&v[k - 1], &v[k], &nest(&v[k + 1..]))?
+        swap(&v[0], &v[k], &nest(&tail))?
     };
-    for i in (0..k - 1).rev() {
-        inner = add_congr(&refl(&v[i])?, &inner)?;
-    }
-    Ok(inner)
+    trans(&congr, &step)
 }
 
 /// `nest(v) = nest(sorted v)`, by insertion: the smallest atom goes to the front,
