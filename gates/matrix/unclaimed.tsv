@@ -127,7 +127,6 @@ ceil_up	rule	kernel.rs
 close_at	structural	tactics.rs
 coeffs	pending	eisenstein.rs
 compose_is_associative	pending	affine.rs
-congr_at	rule	kernel.rs
 convert	structural	kernel.rs
 coordinates_of_divides	pending	eisenstein_nt.rs
 cosines_at_120	pending	trig.rs
