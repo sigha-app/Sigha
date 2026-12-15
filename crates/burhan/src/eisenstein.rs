@@ -3596,7 +3596,7 @@ fn chain_of(steps: &[Thm]) -> Result<Thm, Error> {
 /// of it: `3kd <= m+2k` squares into `9kd^2 <= (m+2k)^2`, `four_sum_square` puts
 /// `3m^2 + (m+2k)^2` within `4*m*k` of `4*(m+k)^2`, and `four_norm` reads
 /// `12n` as `3m^2 + 9kd^2`.
-fn region_sharp(
+pub fn region_sharp(
     q: &Expr,
     kd: &Expr,
     k: &Expr,
@@ -3895,7 +3895,7 @@ fn distance_le_mixed(
 /// `n = (p*p + p*q) + q*q`. The chain is R1's at `m = 2p+q` and `kd = q`:
 /// `four_sum_form` supplies `4n = m^2 + 3q^2` where `four_norm` supplies
 /// `4n = m^2 + 3kd^2`, and the entry is `q <= p+k` where R1's is `kd <= q+k`.
-fn region_mixed(
+pub fn region_mixed(
     p: &Expr,
     q: &Expr,
     k: &Expr,
@@ -4049,7 +4049,7 @@ fn region_mixed_stated() -> Result<Thm, Error> {
 /// distance `norm_nat` carries is exactly the disjunction that says which order
 /// this is, so the proof is that disjunction split and `region_sharp` run at
 /// `(q, kd) = (b, kd)` and `(a, kd)`.
-fn region_same(
+pub fn region_same(
     a: &Expr,
     b: &Expr,
     kd: &Expr,

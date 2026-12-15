@@ -50,6 +50,7 @@ pub mod subtract;
 pub mod tiff;
 pub mod total;
 pub mod trig;
+pub mod triangle;
 pub mod tropical;
 pub mod tactics;
 pub mod z;
