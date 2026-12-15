@@ -93,9 +93,16 @@ three states, and the state is what says whether `Thm::steps` counted anything.
 
 | state | what the recorder holds | what `steps()` returns |
 | --- | --- | --- |
-| traced | the derivation, step by step | the rule applications in it |
+| traced | the derivation, step by step | **the records in it** - a premise used three times is one record and three uses |
 | no derivation | nothing | **the tree size**, silently |
 | hole | an assumption, not a derivation | the tree size |
+
+**`steps()` is two functions under one name.** On a traced theorem it counts the records the
+derivation holds; on every other state it returns `occurrences()`, the rule applications in the
+tree. So a `steps()` figure is only comparable to another `steps()` figure in the same state:
+comparing an `emittable` theorem with a `no-derivation` one compares records against
+applications and reads the sharing as a cost. `derivation_state()` says which meaning a row
+has, and `occurrences()` is the one number that means the same thing in all three states.
 
 **The fallback is silent.** `steps()` on a theorem with no recorded derivation returns
 `occurrences()`, and nothing in the value marks the row. So a total over `steps()` mixes two
