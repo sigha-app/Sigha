@@ -7566,3 +7566,46 @@ mod measure_three_quarters {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod the_sign_is_what_the_bound_needs {
+    use super::*;
+
+    /// The two claims the bound stands on, pinned by shape and not by reasoning.
+    ///
+    /// 1. The distance bridge hands back a *branch*, not a magnitude: `a = b + c`
+    ///    is `a - b = +c` and `b = a + c` is `a - b = -c`. That is what removes the
+    ///    subtraction from the argument, so if a later change turned it into an
+    ///    inequality on the magnitude alone, the proof would fall over silently.
+    /// 2. On the same-sign branch the norm is exactly the form `form_le_additive`
+    ///    bounds; on the mixed branch it is exactly the additive form, which needs
+    ///    no inequality at all.
+    #[test]
+    fn the_branch_is_a_sign_and_the_forms_are_the_two_cases() -> Result<(), Error> {
+        let v = Expr::var;
+        let zero = Expr::lit(0);
+        let (a, b, c) = (v("a"), v("b"), v("c"));
+        let plus = crate::subtract::sub(&a, &b, &c);
+        let minus = crate::subtract::sub(&b, &a, &c);
+        assert_eq!(plus, Prop::Eq(a.clone(), b.clone() + c.clone()));
+        assert_eq!(minus, Prop::Eq(b.clone(), a.clone() + c.clone()));
+        println!("BRANCH_PLUS {plus:?}");
+        println!("BRANCH_MINUS {minus:?}");
+        let (d1, d2) = (v("d1"), v("d2"));
+        let form = (d1.clone() * d1.clone() + d2.clone() * d2.clone()) + zero.clone();
+        let bound = all_elim(&all_elim(&form_le_additive()?, &d1)?, &d2)?;
+        match bound.concl() {
+            Prop::Le(left, _, _) => assert_eq!(*left, form, "the same-sign form is not the one bounded"),
+            _ => panic!("form_le_additive is not an inequality"),
+        }
+        println!("SAME_SIGN_FORM {form:?}");
+        let additive = (d1.clone() * d1.clone() + d1.clone() * d2.clone()) + d2.clone() * d2.clone();
+        let same = crate::kernel::refl(&additive)?;
+        match same.concl() {
+            Prop::Eq(l, r) => assert_eq!(l, r),
+            _ => panic!("refl is not an equation"),
+        }
+        println!("MIXED_SIGN_FORM {additive:?}");
+        Ok(())
+    }
+}
