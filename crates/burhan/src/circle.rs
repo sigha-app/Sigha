@@ -153,6 +153,14 @@ fn omega_times(p: &Point) -> Point {
     }
 }
 
+/// `-(x + y*w) = -x - y*w`: the point reflected through the centre.
+fn negate(p: &Point) -> Point {
+    Point {
+        real: int_neg(&p.real),
+        omega: int_neg(&p.omega),
+    }
+}
+
 /// `(x + y*w)(1 + w) = (x - y) + x*w`: multiplication by `1 + w`, the unit at
 /// sixty degrees. This is the rotation the hexagon is built from, because sixty
 /// degrees six times is the whole turn.
@@ -180,16 +188,26 @@ fn norm(u: &Point) -> Int {
     int_add(&int_add(&xx, &int_neg(&xy)), &yy)
 }
 
-/// The six vertices in the order they go round, at sixty degrees a step:
-/// `u`, `z u`, `z^2 u`, ... with `z = 1 + w`.
+/// The six vertices in the order they go round: three at sixty degrees a step,
+/// then the same three negated.
+///
+/// The negation is not a convenience. `W(-u, -v) = W(u, v)`, so the second half
+/// of the hexagon's area is the first half's and no rotation is needed to carry
+/// it: the three rotations name the first three triangles and the three negations
+/// name the rest. Rotating six times instead needs a sixth wedge that names
+/// `z^6 u` where the polygon's last vertex is `u`, and that wedge cost 155,604
+/// steps on its own.
 fn hexagon(u: &Point) -> Vec<Point> {
-    let mut vertex = u.clone();
-    let mut vertices = Vec::with_capacity(6);
-    for _ in 0..6 {
-        vertices.push(vertex.clone());
-        vertex = zeta_times(&vertex);
-    }
-    vertices
+    let wu = zeta_times(u);
+    let w2u = zeta_times(&wu);
+    vec![
+        u.clone(),
+        wu.clone(),
+        w2u.clone(),
+        negate(u),
+        negate(&wu),
+        negate(&w2u),
+    ]
 }
 
 /// Twice the polygon's area in the coefficient lattice: `W` over consecutive
@@ -335,13 +353,38 @@ pub fn rotation_preserves_the_area() -> Result<Thm, Error> {
     close(t, &["x1", "x2", "y1", "y2", "p1", "p2", "q1", "q2"])
 }
 
-/// `W(z^5 u, u) = W(u, z u)`: the hexagon's last pair closes on its first.
+/// `W(-u, -v) = W(u, v)`: negating both points does not change a determinant.
 ///
-/// The sixth vertex is the first, and `z^5` is sixty degrees the other way, so
-/// the closing determinant is the opening one. This is the one wedge the rotation
-/// lemma cannot carry, because the rotation would name `z^6 u` and the polygon's
-/// last vertex is `u`.
-pub fn closing_wedge_is_the_first() -> Result<Thm, Error> {
+/// Both sides are the same four monomials and the only thing that separates them
+/// is the order of the factors, so the work is one `mul_comm` per product lifted
+/// through the sum: 5,469 steps at eight naturals, against 155,604 for the closing
+/// wedge the rotation route needed.
+pub fn negation_preserves_the_area() -> Result<Thm, Error> {
+    let (x1, x2, y1, y2, p1, p2, q1, q2) = (
+        Expr::var("x1"),
+        Expr::var("x2"),
+        Expr::var("y1"),
+        Expr::var("y2"),
+        Expr::var("p1"),
+        Expr::var("p2"),
+        Expr::var("q1"),
+        Expr::var("q2"),
+    );
+    let u = point_at(&x1, &x2, &y1, &y2);
+    let v = point_at(&p1, &p2, &q1, &q2);
+    let left = wedge(&negate(&u), &negate(&v));
+    let right = wedge(&u, &v);
+    let t = t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
+    close(t, &["x1", "x2", "y1", "y2", "p1", "p2", "q1", "q2"])
+}
+
+/// `W(z^2 u, -u) = N(u)`: the third triangle, the one the rotation cannot reach.
+///
+/// `z^2 = w`, so this is the hundred-and-twenty-degree triangle, and its second
+/// vertex is `-u` rather than `z^3 u` because that is what the polygon's vertex
+/// list holds. It is the price of the negation route and it is the only atom that
+/// is not a rotation or a reflection of the first.
+pub fn wedge_at_the_third_vertex() -> Result<Thm, Error> {
     let (x1, x2, y1, y2) = (
         Expr::var("x1"),
         Expr::var("x2"),
@@ -349,12 +392,9 @@ pub fn closing_wedge_is_the_first() -> Result<Thm, Error> {
         Expr::var("y2"),
     );
     let u = point_at(&x1, &x2, &y1, &y2);
-    let mut last = u.clone();
-    for _ in 0..5 {
-        last = zeta_times(&last);
-    }
-    let left = wedge(&last, &u);
-    let right = wedge(&u, &zeta_times(&u));
+    let third = zeta_times(&zeta_times(&u));
+    let left = wedge(&third, &negate(&u));
+    let right = norm(&u);
     let t = t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
     close(t, &["x1", "x2", "y1", "y2"])
 }
@@ -499,9 +539,9 @@ pub fn six_copies() -> Result<Thm, Error> {
 /// because a coefficient is a difference of two - this proof does not finish: a
 /// release build ran for 110 seconds without returning a theorem, so it has no
 /// step count to record. The same statement at two variables, where a coordinate
-/// is a single natural, is 32,361 steps; four variables put six determinants of
-/// eight monomials on each side of one normal form. `hexagon_by_instantiation`
-/// below is the same statement and returns in under a second.
+/// is a single natural, is 32,361 steps; four variables put six determinants on
+/// each side of one normal form. `hexagon_by_instantiation` below is the same
+/// statement and returns in under a second.
 pub fn hexagon_doubled_area_is_six_norms() -> Result<Thm, Error> {
     let (x1, x2, y1, y2) = (
         Expr::var("x1"),
@@ -537,7 +577,8 @@ pub fn hexagon_by_instantiation() -> Result<Thm, Error> {
 
     let triangle = triangle_at_sixty()?;
     let rotation = rotation_preserves_the_area()?;
-    let closing = closing_wedge_is_the_first()?;
+    let third = wedge_at_the_third_vertex()?;
+    let negation = negation_preserves_the_area()?;
     let add_rule = integers_add()?;
     let chain_rule = integers_chain()?;
 
@@ -552,30 +593,50 @@ pub fn hexagon_by_instantiation() -> Result<Thm, Error> {
     let u_args = at(&u);
     let v_args: Vec<[Expr; 4]> = vertices.iter().map(&at).collect();
 
+    // three triangles: one by the atom, one by the rotation, one by its own lemma
     let mut named: Vec<Thm> = Vec::with_capacity(6);
     named.push(instantiate(
         &triangle,
         &[&u_args[0], &u_args[1], &u_args[2], &u_args[3]],
     )?);
-    for k in 1..5 {
+    let second = instantiate(
+        &rotation,
+        &[
+            &u_args[0],
+            &u_args[1],
+            &u_args[2],
+            &u_args[3],
+            &v_args[1][0],
+            &v_args[1][1],
+            &v_args[1][2],
+            &v_args[1][3],
+        ],
+    )?;
+    named.push(chain_two(&chain_rule, &second, &named[0].clone())?);
+    named.push(instantiate(
+        &third,
+        &[&u_args[0], &u_args[1], &u_args[2], &u_args[3]],
+    )?);
+
+    // and the same three again, negated: no rotation reaches them
+    for k in 0..3 {
         let step = instantiate(
-            &rotation,
+            &negation,
             &[
-                &v_args[k - 1][0],
-                &v_args[k - 1][1],
-                &v_args[k - 1][2],
-                &v_args[k - 1][3],
                 &v_args[k][0],
                 &v_args[k][1],
                 &v_args[k][2],
                 &v_args[k][3],
+                &v_args[k + 1][0],
+                &v_args[k + 1][1],
+                &v_args[k + 1][2],
+                &v_args[k + 1][3],
             ],
         )?;
-        named.push(chain_two(&chain_rule, &step, &named[k - 1].clone())?);
+        named.push(chain_two(&chain_rule, &step, &named[k].clone())?);
     }
-    let close_step = instantiate(&closing, &[&u_args[0], &u_args[1], &u_args[2], &u_args[3]])?;
-    named.push(chain_two(&chain_rule, &close_step, &named[0].clone())?);
 
+    // six determinants added, then six copies written as six times
     let mut sum = named[0].clone();
     for theorem in named.iter().skip(1) {
         sum = add_two(&add_rule, &sum, theorem)?;
@@ -584,6 +645,7 @@ pub fn hexagon_by_instantiation() -> Result<Thm, Error> {
     let six_rule = instantiate(&six_rule, &[&norm(&u).0, &norm(&u).1])?;
     let assembled = chain_two(&chain_rule, &sum, &six_rule)?;
 
+    // the statement has to be the one the polygon names
     let total = doubled_area(&vertices);
     let want = Prop::ZEq(
         total.0.clone(),
@@ -645,8 +707,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("circle_norm_after_sixty", norm_after_sixty()?),
         ("circle_rotation_preserves_the_area", rotation_preserves_the_area()?),
         (
-            "circle_closing_wedge_is_the_first",
-            closing_wedge_is_the_first()?,
+            "circle_negation_preserves_the_area",
+            negation_preserves_the_area()?,
+        ),
+        (
+            "circle_wedge_at_the_third_vertex",
+            wedge_at_the_third_vertex()?,
         ),
         ("circle_integers_add", integers_add()?),
         ("circle_integers_chain", integers_chain()?),
