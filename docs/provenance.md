@@ -28,6 +28,22 @@ theorems in 23 modules, 2791395 occurrences. The pin rose on `emittable`, 216 to
 217, in the branch's own commit and for the reason that commit names: the new
 theorem carries a derivation the recorder can write.
 
+## `0931ef1ec`: a message that named a module the tree does not have
+
+`0931ef1ec` ("library: the page regenerated on the element-to-region tree") says the module
+`element-to-region` adds four theorems. No module carries that name: `catalogue::MODULES`
+holds twenty-three and none of them is this, and `git grep element-to-region` over `crates/`
+and `docs/` returns nothing. `element_to_region` is not on main either - the page lists it
+under "Written, not on main yet".
+
+The four theorems are in `eisenstein.rs`, registered in `derived()`: `norm_sum_of_two`,
+`norm_sum_of_two_grows`, `norm_sum_of_two_mixed`, and `norm_z_zero_signed`. The numbers on
+the page and in the tree are right; the name in the message is not. It is recorded here and
+not rewritten, because main is not rewritten.
+
+The rule that follows from it: a commit message that names a module checks the name against
+`catalogue::MODULES` in the same tree before it is written.
+
 ## What this page does not cover
 
 The Euclidean series (`74963499` through `d1d6b515`, rebased as `85291e5ba` through
