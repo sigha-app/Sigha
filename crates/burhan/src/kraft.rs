@@ -2700,6 +2700,54 @@ pub fn kraft_sharp_leaf_bound() -> Result<(Env, Thm), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The artifact's own fingerprint: the count can stay the same while the
+    /// derivation behind it changes, and a number is not a witness for a proof.
+    fn fingerprint(t: &Thm) -> String {
+        let text = crate::recorder::emit(t).expect("the derivation emits");
+        let digest = sigha_hash::sha2::sha256(text.as_bytes());
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        format!("{} bytes sha256 {hex}", text.len())
+    }
+
+    /// The same theorem built on eight threads a hundred times: one count and one
+    /// artifact, or the derivation depends on who won a race.
+    ///
+    /// The four cached laws in `peano` are process-global, and a thread that lost
+    /// the race for one of them used to keep its own copy - a second derivation
+    /// with its own `Step` objects. The Windows runner, which runs the whole suite
+    /// in one process, reported 1019 recorded steps on one run and 993 on the
+    /// next for the same tree; Linux runs a test per process and never raced.
+    #[test]
+    fn the_sharp_bound_is_one_proof_on_eight_threads() {
+        use std::collections::BTreeMap;
+        use std::sync::{Arc, Mutex};
+        let seen: Arc<Mutex<BTreeMap<(usize, String), usize>>> = Arc::new(Mutex::new(BTreeMap::new()));
+        for _round in 0..100 {
+            let mut handles = Vec::new();
+            for _ in 0..8 {
+                let seen = Arc::clone(&seen);
+                handles.push(
+                    std::thread::Builder::new()
+                        .stack_size(8 * 1024 * 1024)
+                        .spawn(move || {
+                            let (_, t) = kraft_sharp_leaf_bound().expect("the sharp bound builds");
+                            let key = (t.steps(), fingerprint(&t));
+                            *seen.lock().expect("the tally").entry(key).or_insert(0) += 1;
+                        })
+                        .expect("the thread starts"),
+                );
+            }
+            for h in handles {
+                h.join().expect("the thread finishes");
+            }
+        }
+        let seen = seen.lock().expect("the tally");
+        for ((steps, artifact), runs) in seen.iter() {
+            println!("SHARP steps={steps} runs={runs} artifact={artifact}");
+        }
+        assert_eq!(seen.len(), 1, "the sharp bound must be one proof on every run");
+    }
+
     #[test]
     fn the_sharp_bound_on_leaves() {
         for (name, r) in [
@@ -2719,6 +2767,7 @@ mod tests {
         let (_, t) = kraft_sharp_leaf_bound().unwrap();
         assert!(t.hyps().is_empty());
         println!("sharp bound kernel_steps={}", t.steps());
+        println!("sharp bound artifact={}", fingerprint(&t));
         println!("statement {}", crate::peano::show(t.concl()));
         // `steps()` on this theorem, held here so a change that moves it is a failure
         // and not a stale sentence: 993 distinct recorded steps, no hypothesis, and

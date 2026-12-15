@@ -468,7 +468,16 @@ pub fn compose_is_associative() -> Result<Thm, Error> {
     names.extend(variable_names("b"));
     names.extend(variable_names("c"));
     let theorem = statement(&left, &right, &names)?;
-    let _ = CACHED.set(theorem.clone());
+    if CACHED.set(theorem.clone()).is_err() {
+        // Another thread filled the slot first. Its copy is the shared one: two
+        // copies of this theorem are two derivations with their own `Step`
+        // objects, and a caller that kept the losing copy would carry a private
+        // sub-proof nobody else shares.
+        return Ok(CACHED
+            .get()
+            .expect("the set failed, so another thread filled the slot")
+            .clone());
+    }
     Ok(theorem)
 }
 

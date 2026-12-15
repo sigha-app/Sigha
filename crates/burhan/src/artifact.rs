@@ -1860,23 +1860,6 @@ pub fn parse_prop(text: &str) -> Result<Prop, String> {
     as_prop(&parse_node(text)?)
 }
 
-/// The same string the replay reads: one letter per level of the position.
-///
-/// Written beside the reader, because the two are one format. A move the reader
-/// does not know cannot be written: the match is total, so a new `Move` breaks
-/// this function before it breaks an artifact.
-pub fn show_moves(path: &[kernel::Move]) -> String {
-    path.iter()
-        .map(|m| match m {
-            kernel::Move::AddL => 'a',
-            kernel::Move::AddR => 'b',
-            kernel::Move::MulL => 'm',
-            kernel::Move::MulR => 'n',
-            kernel::Move::Succ => 's',
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
