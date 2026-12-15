@@ -13,6 +13,12 @@ the artifact format with its refusals, the branches with their shas. Each of tho
 opens with a line saying which section of this page carries its facts. Read here first; go
 there for the working out.
 
+**Every absence claim on this page carries the command that checked it and the tree it was
+checked on.** A sentence that something is missing without a command behind it is a guess
+wearing a fact's clothes, and a stale absence is worse than a plain error: it sends the next
+person to build what is already there. The absence claims on this page that were wrong are
+corrected in place, each with the command that found it.
+
 Rebuild it:
 
 ```
@@ -939,9 +945,10 @@ can be measured and one that cannot, and it says so.
 
 ### Written, not on main yet
 
-Three statements were written today and are on no ref of this repository. They are recorded
-here because the record is what this page is for, and they are marked for what they are: the
-text is the request's, not something this page read out of the tree.
+Two statements were written and are on no ref of this repository: `element_euclid` and
+`element_to_region`. They are recorded here because the record is what this page is for, and
+they are marked for what they are: the text is the request's, not something this page read out
+of the tree.
 
 **`element_euclid(alpha, beta)`** - `beta != 0 -> exists q. N(alpha - q*beta) < N(beta)`, and
 'smallest' carried by a witness of the shape `N(alpha - q*beta) = nr and N(beta) = nb and
@@ -955,12 +962,17 @@ name the statement has.
 **`element_to_region(alpha, beta)`** - `beta != 0 -> exists q, exists n, exists N.
 N(alpha - q*beta) = n and N(beta) = N and 3*n <= N*N`, again with a witness.
 
-Tree: `e0a7ee5c`. **Checked at `f8b1a6bb`:** `git grep` for `element_euclid`,
-`element_to_region` and `coordinate_division` over every ref of this clone finds them only in
-this page's own text, and no file under `crates/burhan/src` contains any of the three. So this
-page gives them no line number, no counter and no row in the index above, and does not claim
-them as this tree's. When the lane lands they belong beside the `divmod` rows, with their own
-counter.
+Tree: `e0a7ee5c`. **Checked at `8ce33113`** with
+`git grep -n 'element_euclid\|element_to_region' origin/main -- crates/burhan/src`, which
+finds nothing: neither has a line, a counter or a row in the index above.
+
+**`coordinate_division` is not in that list, and this page said it was.** It is on main at
+`eisenstein.rs:7066`, with a scripted twin `coordinate_division_scripted` at
+`eisenstein.rs:7126` and a test module at `7160` - checked at `8ce33113` with
+`git grep -n 'coordinate_division' origin/main -- crates/burhan/src`. What is missing is not
+the code but the registration: `git grep -n '"coordinate_division"'` finds no row in any
+`derived()` list, so it has no counter and no row in the index. The absence was in the
+register, not in the tree, and a reader who grepped would have found the function.
 
 ### The chain that stands, link by link
 
@@ -969,8 +981,10 @@ between rounds: every link is proved or measured, and the chain still does not c
 
 **1. The division that exists divides the wrong thing.** `coordinate_division` divides on the
 coordinates of `alpha * conj(beta)`. The region lemmas need coordinates of `alpha - q*beta`.
-The two differ by the multiplication, and that is the whole gap. (`coordinate_division` is in
-the same unpushed lane as the three statements above: no ref, no line, no counter.)
+The two differ by the multiplication, and that is the whole gap. `coordinate_division` is on
+main at `eisenstein.rs:7066` (checked at `8ce33113` with `git grep -n 'coordinate_division'
+origin/main -- crates/burhan/src`) and it is **not registered**, so it has no row and no
+counter: the gap is in the register, not in the code.
 
 **2. One divisor, one `q`, and the remainder in two places.** The divisor is `S(m)` with
 `S(m) = N(beta) = N`, the same `q` serves both sides, and the remainder's norm appears once as
@@ -1000,7 +1014,7 @@ hypotheses, and all three are rows of the index above:
 | `four_v_is_k_plus_x` | `eisenstein.rs:1795` | 6,946 | 1,348 |
 | `k_is_four_v_minus_two_u` | `eisenstein.rs:2032` | 9,212 | 1,694 |
 
-Counters read per row from the index built at `5f31bddaad`; the places are the source lines
+Counters read per row from the index built at `f8b1a6bb`; the places are the source lines
 `builder_call` resolved. What is missing is the step that joins link 4 to link 5, not the
 pieces on either side.
 
@@ -1229,9 +1243,13 @@ cheaper one, and deleting `ring` was the wrong side of that comparison.
 `region_same` 70,454, `region_mixed` 35,570, `region_sharp` 35,022, `four_sum_square`
 14,776, `four_sum_form` 7,182, `selection` 6,100, `distance_le_of_region` 983, `squares_zero`
 191, `zero_or_succ` 9, `sharp_bound_attained` 7. Measured but **not in the chain**:
-`residue_point` 37,741, a number about a function and not a theorem. Not built at all: the
-multiplication on `Z[omega]`, the coordinate identity, the link from a corner to a region, and
-`norm_mul_mixed`, which waits on the Euclidean lane.
+`residue_point` 37,741, a number about a function and not a theorem. **Checked at `8ce33113`:**
+`git grep -n 'fn element_mul\|fn mul_element\|norm_mul_mixed' origin/main -- crates/burhan/src`
+finds neither an element multiplication nor `norm_mul_mixed`, so those two are not built. The
+link pieces are built and registered - `distance_le_of_region` (`eisenstein.rs:3498`) and
+`coordinates_of_divides` (`eisenstein_nt.rs:1194`) - so what is missing is the assembly, not
+the pieces. This page said the link was not in the tree; the pieces were, and the claim was
+wrong.
 
 **Two numerals, and the gap that never appears** (`numeral-separation-bound.md`, `Thm::steps()`):
 the `Lit` route is 3 steps at every gap from 1 to 12; the `Succ` route is 3 steps when one side
@@ -1304,6 +1322,13 @@ with it") and the dead code in `85e89784`; the fifteenth, `kraft_weight_extensio
 `norm_nonneg` 76,591, `conj_is_multiplicative` 39,467, `eisenstein_norm_difference_free` 18,565,
 `mul_is_commutative` 13,343, `square_nonneg` 6,525. The per-name table with README line numbers
 stays in that file.
+
+**One name in that list is a trap, and it was checked at `8ce33113`:** `mul_is_commutative` is
+**back in the tree as a different theorem**. `git grep -n '"mul_is_commutative"'
+origin/main -- crates/burhan/src` finds it registered in `eisenstein_nt`
+(`eisenstein_nt.rs:1484`), and it is not the one the README prices at 13,343. So a reader who
+greps the name finds a `mul_is_commutative` and concludes the README is current. The other
+thirteen names return nothing.
 
 ## Edge cases and small lemmas
 
