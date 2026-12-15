@@ -511,7 +511,7 @@ pub enum Outcome {
 pub type Builder = Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error>>;
 
 /// A step from a goal to subgoals.
-pub trait Tactic {
+pub trait Tactic: Sync {
     /// The name a failure or a measurement prints.
     fn name(&self) -> &'static str;
 
@@ -526,6 +526,41 @@ pub trait Tactic {
 /// A goal whose target is `forall x. p` becomes the goal `p` with `x` in scope,
 /// and the builder closes the subgoal with `all_intro(x, ..)`. On any other
 /// target it does not apply.
+/// The reflexivity tactic: a goal of the shape `a = a` closes on the spot.
+///
+/// It is the smallest step that finishes something, which is why it is here: the
+/// layer in `attempt` needs a goal the tree can actually close, and `intros` alone
+/// only ever produces subgoals. `refl` goes through the recorder, so the theorem it
+/// hands back has a derivation the checker can replay.
+pub struct Refl;
+
+impl Tactic for Refl {
+    fn name(&self) -> &'static str {
+        "refl"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        let Prop::Eq(a, b) = goal.target() else {
+            return Ok(None);
+        };
+        if a != b {
+            return Ok(None);
+        }
+        Ok(Some(Outcome::Closed(crate::recorder::refl(a)?)))
+    }
+}
+
+/// The tactics that take a goal, in the order the layer tries them.
+///
+/// This is the list `attempt` applies. It is short on purpose: the rest of what
+/// `tactics.rs` offers takes a theorem or a term inside a script, and there is no
+/// honest way to hand one of those a goal. `crate::attempt::entries` is the wider
+/// list with the shape of each entry written down.
+pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
+    static LIST: &[&dyn Tactic] = &[&Intros, &Refl];
+    LIST
+}
+
 pub struct Intros;
 
 impl Tactic for Intros {

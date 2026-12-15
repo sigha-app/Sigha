@@ -1,0 +1,294 @@
+//! A goal, the tactics the tree has, and what happened.
+//!
+//! This is not a prover. It applies the tactics in the order the list gives them
+//! and reports where it stopped. There is no search: no backtracking, no scoring,
+//! no attempt to guess which tactic a goal wants. A list applied in order is what
+//! the tree can honestly support today, because the tactics are a fixed set of
+//! functions and macros that a caller has to name - there is no registry to
+//! enumerate them from, and this module's list is that registry, typed out.
+//!
+//! Two lists live here and they answer different questions:
+//!
+//! - [`entries`] is what the tree can apply, with the shape each one has. Only a
+//!   `Shape::Goal` entry can be handed a goal; the rest take a theorem or a term
+//!   inside a script, and pretending otherwise would make the layer look larger
+//!   than it is.
+//! - [`unknown_builders`] is the theorems whose builder does not carry the
+//!   theorem's name, so a name-to-builder lookup misses them. They are listed
+//!   rather than dropped: a count that hides its exceptions is a count nobody can
+//!   check.
+//!
+//! A result is only a proof if its derivation is recorded. The layer refuses a
+//! closed goal whose `derivation_state` is not `emittable`, because a theorem the
+//! checker cannot replay is one nobody else can verify.
+
+use crate::artifact::show_prop;
+use crate::kernel::{Error, Thm};
+use crate::tactics::{goal_tactics, Goal, Outcome, Tactic};
+
+/// What an entry in the list takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    /// A goal, and an `Outcome`: subgoals or a closed goal.
+    Goal,
+    /// A theorem, or a term and a theorem, inside a script.
+    Theorem,
+    /// A macro, expanded at the call site before anything can hold it as a value.
+    Macro,
+    /// The driver that runs a tactic over a goal; it takes a goal and a leaf, and
+    /// it is not itself a step.
+    Script,
+}
+
+/// One tactic the tree has.
+pub struct Entry {
+    /// The name a failure or a measurement prints.
+    pub name: &'static str,
+    /// What it takes.
+    pub shape: Shape,
+    /// The step itself, for the entries that take a goal.
+    pub apply: Option<&'static dyn Tactic>,
+}
+
+const ENTRIES: &[Entry] = &[
+    Entry { name: "intros", shape: Shape::Goal, apply: Some(&crate::tactics::Intros) },
+    Entry { name: "refl", shape: Shape::Goal, apply: Some(&crate::tactics::Refl) },
+    Entry { name: "run", shape: Shape::Script, apply: None },
+    Entry { name: "close_at", shape: Shape::Theorem, apply: None },
+    Entry { name: "assume_at_fresh", shape: Shape::Theorem, apply: None },
+    Entry { name: "peel", shape: Shape::Theorem, apply: None },
+    Entry { name: "wrap", shape: Shape::Theorem, apply: None },
+    Entry { name: "wrap_at", shape: Shape::Theorem, apply: None },
+    Entry { name: "rewrite_at", shape: Shape::Theorem, apply: None },
+    Entry { name: "rewrite_back_at", shape: Shape::Theorem, apply: None },
+    Entry { name: "at!", shape: Shape::Macro, apply: None },
+    Entry { name: "close!", shape: Shape::Macro, apply: None },
+    Entry { name: "under!", shape: Shape::Macro, apply: None },
+    Entry { name: "given!", shape: Shape::Macro, apply: None },
+    Entry { name: "open!", shape: Shape::Macro, apply: None },
+    Entry { name: "peel!", shape: Shape::Macro, apply: None },
+    Entry { name: "wrap!", shape: Shape::Macro, apply: None },
+    Entry { name: "wrap_at!", shape: Shape::Macro, apply: None },
+    Entry { name: "exists_at!", shape: Shape::Macro, apply: None },
+    Entry { name: "rewrite!", shape: Shape::Macro, apply: None },
+    Entry { name: "rewrite_back!", shape: Shape::Macro, apply: None },
+];
+
+/// Every tactic the tree has, with its shape.
+pub fn entries() -> &'static [Entry] {
+    ENTRIES
+}
+
+/// The theorems whose builder does not carry the theorem's name.
+///
+/// Read off the tree by comparing each registered theorem with the `fn`s in its
+/// module: `peano/pow_total` is built in `pow.rs`, `peano/no_zero_factor` by
+/// `no_zero_factor_all`, and the cross-module entries look the same. A name
+/// lookup misses all of them, so the layer that picks a tactic by name cannot
+/// reach them either, and the number belongs where somebody can see it.
+pub fn unknown_builders() -> &'static [(&'static str, &'static str)] {
+    &[
+        ("affine", "affine_identity_is_neutral_on_the_right"),
+        ("affine", "affine_adjugate_identity"),
+        ("affine", "affine_compose_is_associative"),
+        ("divmod", "aligned16_stride"),
+        ("divmod", "aligned16_least"),
+        ("divmod", "ceil_two_costs_one"),
+        ("divmod", "ceil_two_covers"),
+        ("divmod", "divmod_bounds"),
+        ("divmod", "ceil_by_eight_exists"),
+        ("dual", "power_rule_two"),
+        ("dual", "power_rule_three"),
+        ("eisenstein_nt", "rational_mul_is_coordinatewise"),
+        ("grassmann", "grassmann_dimension_is_two_to_the_n"),
+        ("grassmann", "grassmann_blade_squares_to_zero"),
+        ("grassmann", "grassmann_top_blade_squares_to_zero"),
+        ("grassmann", "grassmann_blades_commute_with_the_koszul_sign"),
+        ("grassmann", "grassmann_basis_is_associative"),
+        ("metric", "metric_wedge_is_antisymmetric"),
+        ("metric", "metric_pair_add_zero"),
+        ("metric", "metric_split_doubling"),
+        ("peano", "pow_total"),
+        ("peano", "pow_associative"),
+        ("peano", "pow_monotone"),
+        ("peano", "no_zero_factor"),
+        ("pow", "mask_is_the_fields_top"),
+        ("pow", "shift_entry_is_a_bit"),
+        ("pow", "two_positions_are_two_bits"),
+    ]
+}
+
+/// What happened to a goal.
+#[derive(Debug)]
+pub enum Attempt {
+    /// A theorem proves the goal, and its derivation is recorded.
+    Proved(Thm),
+    /// No tactic applied. `goal` is the subgoal's shape and `last` the tactic that
+    /// made the last step towards it, or `none` if the goal was never touched.
+    Stopped { goal: String, last: &'static str },
+    /// Something closed the goal and its derivation is not one the checker can
+    /// replay, so it is not counted as a proof.
+    Refused { why: String },
+}
+
+/// The deepest the recursion goes before it stops and says so.
+///
+/// The list is applied in order and a step replaces a goal with subgoals, so the
+/// recursion is bounded by the goal's own structure. The cap is here so a tactic
+/// that returns its own goal cannot spin, and it is a number rather than a
+/// promise.
+const DEPTH: usize = 64;
+
+/// Try the tree's tactics on a goal, in the order [`entries`] gives them.
+pub fn attempt(goal: Goal) -> Result<Attempt, Error> {
+    prove_with(goal_tactics(), &goal, "none", 0)
+}
+
+/// The same, over a list a caller supplies.
+///
+/// The list is a parameter because a test needs to hand the layer a tactic that
+/// closes a goal without recording, and the only way to show that the layer
+/// refuses one is to have one.
+pub fn prove_with(
+    list: &[&'static dyn Tactic],
+    goal: &Goal,
+    last: &'static str,
+    depth: usize,
+) -> Result<Attempt, Error> {
+    if depth > DEPTH {
+        return Ok(Attempt::Stopped { goal: show_prop(goal.target()), last });
+    }
+    for tactic in list {
+        match tactic.apply(goal)? {
+            None => continue,
+            Some(Outcome::Closed(thm)) => return Ok(closed(thm, tactic.name())),
+            Some(Outcome::Split { goals, build }) => {
+                let mut proofs = Vec::with_capacity(goals.len());
+                for sub in &goals {
+                    match prove_with(list, sub, tactic.name(), depth + 1)? {
+                        Attempt::Proved(thm) => proofs.push(thm),
+                        other => return Ok(other),
+                    }
+                }
+                return Ok(closed(build(proofs)?, tactic.name()));
+            }
+        }
+    }
+    Ok(Attempt::Stopped { goal: show_prop(goal.target()), last })
+}
+
+/// A closed goal, counted as proved only when its derivation can be emitted.
+fn closed(thm: Thm, by: &'static str) -> Attempt {
+    match thm.derivation_state() {
+        "emittable" => Attempt::Proved(thm),
+        state => Attempt::Refused {
+            why: format!(
+                "`{by}` closed the goal and the derivation is `{state}`: the checker cannot replay it, so this is not a proof"
+            ),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kernel::{Expr, Prop};
+    use crate::tactics::{Goal, Outcome};
+
+    fn forall_eq(x: &str) -> Goal {
+        let v = Expr::var(x);
+        Goal::new(Prop::All(x.to_string(), Box::new(Prop::Eq(v.clone(), v))))
+    }
+
+    #[test]
+    fn a_goal_the_list_closes_is_proved_and_recorded() {
+        let Attempt::Proved(thm) = attempt(forall_eq("x")).unwrap() else {
+            panic!("`forall x. x = x` is the smallest thing intros and refl close");
+        };
+        assert_eq!(thm.derivation_state(), "emittable");
+        assert!(crate::recorder::emit(&thm).is_ok());
+        assert!(thm.hyps().is_empty());
+    }
+
+    #[test]
+    fn a_goal_the_list_cannot_close_stops_and_says_where() {
+        // `forall x. S(x) = x`: intros applies, and nothing in the list closes
+        // `S(x) = x`.
+        let x = Expr::var("x");
+        let goal = Goal::new(Prop::All(
+            "x".to_string(),
+            Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())), x)),
+        ));
+        let Attempt::Stopped { goal, last } = attempt(goal).unwrap() else {
+            panic!("nothing in the list proves a successor equal to its argument");
+        };
+        assert_eq!(last, "intros", "the stop is reported with the step that got there");
+        assert!(goal.contains("(s "), "the subgoal's shape is the target: {goal}");
+    }
+
+    /// Closes a goal by calling the kernel, so the theorem has no record.
+    struct Unrecorded;
+
+    impl Tactic for Unrecorded {
+        fn name(&self) -> &'static str {
+            "unrecorded"
+        }
+
+        fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+            let Prop::Eq(a, b) = goal.target() else {
+                return Ok(None);
+            };
+            if a != b {
+                return Ok(None);
+            }
+            Ok(Some(Outcome::Closed(crate::kernel::refl(a)?)))
+        }
+    }
+
+    #[test]
+    fn a_close_the_checker_cannot_replay_is_refused() {
+        static BAD: &[&'static dyn Tactic] = &[&Unrecorded];
+        let v = Expr::var("x");
+        let goal = Goal::new(Prop::Eq(v.clone(), v));
+        let Attempt::Refused { why } = prove_with(BAD, &goal, "none", 0).unwrap() else {
+            panic!("a theorem built by the kernel has no derivation and must not count");
+        };
+        assert!(why.contains("no-derivation"), "{why}");
+    }
+
+    #[test]
+    fn every_goal_entry_carries_its_step_and_no_other_entry_does() {
+        for e in entries() {
+            assert_eq!(
+                e.shape == Shape::Goal,
+                e.apply.is_some(),
+                "`{}` is a {:?} and its step is {}",
+                e.name,
+                e.shape,
+                if e.apply.is_some() { "set" } else { "absent" }
+            );
+        }
+        let goal_names: Vec<&str> = entries()
+            .iter()
+            .filter(|e| e.shape == Shape::Goal)
+            .map(|e| e.name)
+            .collect();
+        let listed: Vec<&str> = goal_tactics().iter().map(|t| t.name()).collect();
+        assert_eq!(goal_names, listed, "the two lists are one list");
+    }
+
+    #[test]
+    fn the_lists_say_what_they_hold() {
+        assert_eq!(entries().len(), 21, "one goal pair, the script runner, seven theorem steps, eleven macros");
+        assert_eq!(
+            entries().iter().filter(|e| e.shape == Shape::Goal).count(),
+            2,
+            "only intros and refl take a goal today"
+        );
+        assert_eq!(
+            unknown_builders().len(),
+            27,
+            "the theorems whose builder does not carry their name, measured on the tree"
+        );
+    }
+}
