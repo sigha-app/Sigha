@@ -833,7 +833,7 @@ z_mul	z.rs	f2b73dce983260a6
 z_mul_add	z.rs	ea85f5974402f807
 z_mul_assoc	z.rs	6d620890ede53407
 z_mul_comm	z.rs	3267b263ca251640
-z_mul_congr	z.rs	e9afc76d01769e01
+z_mul_congr	z.rs	eca89b0717633402
 z_mul_neg	z.rs	80ffa50637b69a35
 z_mul_one	z.rs	5861a7d293732c29
 z_mul_zero	z.rs	d231583f458c2dc3

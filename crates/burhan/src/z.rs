@@ -396,7 +396,7 @@ peano::chain(&[
     )?, // (y+x)+(m+(z+w))
     tmp_move3(y, x, m, z, w)?,                             // (x+z)+(m+(y+w))
     add_congr(&peano::add_comm_at(x, z)?, &refl(&tail)?)?, // (z+x)+(m+(y+w))
-    add_congr(&refl(&zx)?, &add_congr(&refl(m)?, &peano::add_comm_at(y, w)?)?)?, // (z+x)+(m+(w+y))
+    crate::rewrite!(zx.clone() + (m.clone() + (y.clone() + w.clone())), [R, R], peano::add_comm_at(y, w)?)?, // (z+x)+(m+(w+y))
     add_congr(&refl(&zx)?, &sym(&peano::add_assoc_at(m, w, y)?)?)?, // (z+x)+((m+w)+y)
     add_congr(
         &refl(&zx)?,
@@ -986,3 +986,4 @@ fn scaled_right(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> R
         peano::mul_distrib_right(k, z, w)?,        //          = z*k + w*k
     ])
 }
+
