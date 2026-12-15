@@ -6869,6 +6869,9 @@ pub fn difference_division_named(
     all_intro("m", &t)
 }
 
+/// Only the hand-written reference under `cfg(test)` peels a four-binder chain by
+/// name now: the script takes the names from the theorem with [`crate::peel!`].
+#[cfg(test)]
 fn peel_difference_division<F>(t: &Thm, ns: [&str; 4], k: &mut F) -> Result<Thm, Error>
 where
     F: FnMut(&Thm) -> Result<Thm, Error>,
@@ -6898,7 +6901,52 @@ where
     exists_elim(t, ns[0], &a3)
 }
 
+/// Proved as a script: instantiate with [`at!`], open the two existential
+/// chains with [`peel!`], meet the two coordinates, close the chains with
+/// [`wrap!`], and quantify over the nine names with [`close!`].
+///
+/// The derivation is the one the hand-written spelling builds, byte for byte:
+/// same artifact text, not only the same counters. That is what
+/// `coordinate_division_measured::the_script_is_the_hand_written_derivation`
+/// checks, against the hand body kept below under `cfg(test)`.
 pub fn coordinate_division(
+    a1: &Expr,
+    a2: &Expr,
+    b1: &Expr,
+    b2: &Expr,
+    c1: &Expr,
+    c2: &Expr,
+    d1: &Expr,
+    d2: &Expr,
+    m: &Expr,
+) -> Result<Thm, Error> {
+    let alpha = Coords::new(a1, a2, b1, b2);
+    let conj = Coords::new(c1, c2, d2, d1);
+    let aa = mul_coordinates(&alpha, &conj);
+    let (ar1, ar2, ai1, ai2) = (aa.r1, aa.r2, aa.i1, aa.i2);
+
+    let rd = crate::at!(difference_division(&ar1, &ar2, m)?, m, &ar1, &ar2)?;
+    let fi = ["b", "vb", "q4", "q3"];
+    let id = crate::at!(difference_division_named(&ai1, &ai2, m, fi)?, m, &ai1, &ai2)?;
+
+    let t = crate::peel!(rd.clone(), |r| {
+        let inner = crate::peel!(id.clone(), |i| {
+            let both = and_intro(&r[3], &i[3])?;
+            crate::wrap!(both, id.clone())
+        })?;
+        crate::wrap!(inner, rd.clone())
+    })?;
+
+    crate::close!(
+        t, "m", "d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"
+    )
+}
+
+#[cfg(test)]
+/// The hand-written spelling of [`coordinate_division`], kept as the reference
+/// the script is measured against. Nothing calls it but the test: it is here to
+/// be the derivation, not to prove the statement.
+pub(crate) fn coordinate_division_hand(
     a1: &Expr,
     a2: &Expr,
     b1: &Expr,
@@ -6956,41 +7004,6 @@ pub fn coordinate_division(
 
 }
 
-/// The same statement as [`coordinate_division`], proved as a script: open the
-/// eight existential binders, meet the two coordinates, close them again.
-pub fn coordinate_division_scripted(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
-    d1: &Expr,
-    d2: &Expr,
-    m: &Expr,
-) -> Result<Thm, Error> {
-    let alpha = Coords::new(a1, a2, b1, b2);
-    let conj = Coords::new(c1, c2, d2, d1);
-    let aa = mul_coordinates(&alpha, &conj);
-    let (ar1, ar2, ai1, ai2) = (aa.r1, aa.r2, aa.i1, aa.i2);
-
-    let rd = crate::at!(difference_division(&ar1, &ar2, m)?, m, &ar1, &ar2)?;
-    let fi = ["b", "vb", "q4", "q3"];
-    let id = crate::at!(difference_division_named(&ai1, &ai2, m, fi)?, m, &ai1, &ai2)?;
-
-    let t = crate::peel!(rd.clone(), |r| {
-        let inner = crate::peel!(id.clone(), |i| {
-            let both = and_intro(&r[3], &i[3])?;
-            crate::wrap!(both, id.clone())
-        })?;
-        crate::wrap!(inner, rd.clone())
-    })?;
-
-    crate::close!(
-        t, "m", "d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"
-    )
-}
-
 #[cfg(test)]
 mod coordinate_division_measured {
     use crate::kernel::*;
@@ -7029,11 +7042,11 @@ mod coordinate_division_measured {
     #[test]
     fn the_script_is_the_hand_written_derivation() {
         let v = |n: &str| Expr::var(n);
-        let hand = super::coordinate_division(
+        let hand = super::coordinate_division_hand(
             &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
         )
         .expect("the hand-written proof builds");
-        let script = super::coordinate_division_scripted(
+        let script = super::coordinate_division(
             &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
         )
         .expect("the script builds");
@@ -7044,10 +7057,8 @@ mod coordinate_division_measured {
         let b = crate::recorder::emit(&script).expect("the script emits");
         println!("HAND bytes={} fnv={:016x}", a.len(), fnv(a.as_bytes()));
         println!("SCRIPT bytes={} fnv={:016x}", b.len(), fnv(b.as_bytes()));
-        // Same statement, same counters, and the artifact differs by a few bytes:
-        // the two proofs hold the same rule applications and lay a few of them out
-        // in a different order. That is the one thing this script does not yet
-        // reproduce, and it is named rather than smoothed over.
+        // Same statement, same counters, and the same artifact text: the script
+        // is the derivation, not a proof that happens to cost the same.
         assert_eq!(hand.steps(), script.steps(), "the script costs what the proof costs");
         assert_eq!(hand.occurrences(), script.occurrences());
         assert_eq!(a, b, "the script is not the same derivation");
