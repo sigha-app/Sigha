@@ -2229,8 +2229,25 @@ fn succ_mul_eq(q: &Expr, big: &Expr) -> Result<Thm, Error> {
     ])
 }
 
+/// Project the callback result out of `close_division_named` without changing
+/// its contract. The three division witnesses cannot escape the projection.
+fn division_payload(t: &Thm, dividend: &Expr, tag: &str) -> Result<Thm, Error> {
+    let at_dividend = match dividend {
+        Expr::Var(_) => all_elim(t, dividend)?,
+        _ => t.clone(),
+    };
+    crate::open!(at_dividend, &format!("__payload_w{tag}"), |w| {
+        crate::open!(w, &format!("__payload_r{tag}"), |r| {
+            crate::open!(r, &format!("__payload_q{tag}"), |q| {
+                and_elim_right(&q)
+            })
+        })
+    })
+}
+
 /// The residue of `x - y` under `N = S(m)`, in `[0, N)`, with the signed quotient
-/// that takes it there: `x + qs*N = y + qf*N + r`.
+/// that takes it there: `x + qs*N = y + qf*N + r`. The callback also receives
+/// `Le(r, N, gap)` with a witnessed complement, for use in the triangle fold.
 ///
 /// Both coordinates of `s` are a difference of two naturals and the division rules
 /// want a natural, so the two sides are divided separately and the remainders
@@ -2250,7 +2267,7 @@ pub(crate) fn residue_mod<F>(
     go: &F,
 ) -> Result<Thm, Error>
 where
-    F: Fn(&Expr, &Expr, &Expr, &Thm) -> Result<Thm, Error>,
+    F: Fn(&Expr, &Expr, &Expr, &Thm, &Thm) -> Result<Thm, Error>,
 {
     // Every name this opens carries the caller's tag: two coordinates reduced in
     // one proof would otherwise share the bound names, and `subst` would rename
@@ -2266,14 +2283,14 @@ where
         format!("wx0{tag}"),
     );
     let total_x = all_elim(&all_elim(&crate::divmod::divmod_total()?, m)?, x)?;
-    crate::divmod::close_division_named(
+    let both_x = crate::divmod::close_division_named(
         &total_x,
         x,
         big,
         (&bx, &rx_, &wx_),
         (&ix, &irx, &iwx),
         |hx| {
-            let Some((_, _, qx, rx, _)) = crate::divmod::unpack(hx.concl()) else {
+            let Some((_, _, qx, rx, wx)) = crate::divmod::unpack(hx.concl()) else {
                 return Err(Error::Shape("residue_mod needs a division of x"));
             };
             let (by, ry_, wy_) = (
@@ -2287,7 +2304,7 @@ where
                 format!("wy0{tag}"),
             );
             let total_y = all_elim(&all_elim(&crate::divmod::divmod_total()?, m)?, y)?;
-            crate::divmod::close_division_named(
+            let both_y = crate::divmod::close_division_named(
                 &total_y,
                 y,
                 big,
@@ -2298,6 +2315,7 @@ where
                         return Err(Error::Shape("residue_mod needs a division of y"));
                     };
                     let eqx = crate::divmod::divmod_eq(hx)?;
+                    let lt_x = crate::divmod::divmod_lt(hx)?;
                     let eqy = crate::divmod::divmod_eq(hy)?;
                     let lt_y = crate::divmod::divmod_lt(hy)?;
                     let fresh_name = format!("__k{tag}");
@@ -2320,7 +2338,17 @@ where
                         let hk = assume(at)?;
                         let eq =
                             residue_eq(x, y, big, &qy, &qx, &fresh, &eqx, &eqy, &[sym(&hk)?])?;
-                        let out = go(&fresh, &qx, &qy, &eq)?;
+                        let sry = Expr::Succ(Box::new(ry.clone()));
+                        let gap = sry.clone() + wx.clone();
+                        let sum = chain_of(&[
+                            sym(&peano::add_assoc_at(&fresh, &sry, &wx)?)?,
+                            add_congr(&peano::add_comm_at(&fresh, &sry)?, &refl(&wx)?)?,
+                            add_congr(&succ_add_at(&ry, &fresh)?, &refl(&wx)?)?,
+                            add_congr(&succ_congr(&hk)?, &refl(&wx)?)?,
+                            lt_x.clone(),
+                        ])?;
+                        let bound = le_intro(&fresh, big, &gap, &sum)?;
+                        let out = go(&fresh, &qx, &qy, &eq, &bound)?;
                         let out = exists_elim(&h, &fresh_name, &out)?;
                         imp_intro(hyp, &out)
                     };
@@ -2347,7 +2375,12 @@ where
                                 hk.clone(),
                             ])?;
                             let eq = residue_eq(x, y, big, &qy, &qx, zero, &eqx, &eqy, &[same])?;
-                            let out = go(zero, &qx, &qy, &eq)?;
+                            let sum = chain_of(&[
+                                peano::add_comm_at(zero, big)?,
+                                peano::add_zero_at(big)?,
+                            ])?;
+                            let bound = le_intro(zero, big, big, &sum)?;
+                            let out = go(zero, &qx, &qy, &eq, &bound)?;
                             imp_intro(hz, &out)
                         };
                         let succ_case = |hs: &Prop| -> Result<Thm, Error> {
@@ -2373,9 +2406,18 @@ where
                             ])?;
                             let eq = residue_eq(
                                 x, y, big, &qs, &qx, &residue, &eqx, &eqy,
-                                &[succ_mul_eq(&qy, big)?, sym(&lt_y)?, sym(&eq_k)?, expand_sry],
+                                &[succ_mul_eq(&qy, big)?, sym(&lt_y)?, sym(&eq_k)?, expand_sry.clone()],
                             )?;
-                            let out = go(&residue, &qx, &qs, &eq)?;
+                            let srx = Expr::Succ(Box::new(rx.clone()));
+                            let sum = chain_of(&[
+                                peano::add_assoc_at(&srx, &wy, &step)?,
+                                add_congr(&refl(&srx)?, &peano::add_comm_at(&wy, &step)?)?,
+                                sym(&peano::add_assoc_at(&srx, &step, &wy)?)?,
+                                add_congr(&sym(&expand_sry)?, &refl(&wy)?)?,
+                                lt_y.clone(),
+                            ])?;
+                            let bound = le_intro(&residue, big, &step, &sum)?;
+                            let out = go(&residue, &qx, &qs, &eq, &bound)?;
                             let out = exists_elim(&h, name, &out)?;
                             imp_intro(hs, &out)
                         };
@@ -2397,38 +2439,144 @@ where
                     let a = above(&le(&ry, &rx))?;
                     or_elim(&total, &b, &a)
                 },
-            )
+            )?;
+            division_payload(&both_y, y, &format!("y{tag}"))
         },
-    )
+    )?;
+    division_payload(&both_x, x, &format!("x{tag}"))
 }
 
-/// Both coordinates reduced: `residue_mod` on `x1 - y1` and on `x2 - y2`, combined
-/// as a conjunction of the two existentials.
-///
-/// The two reductions are kept as two statements rather than one, because each
-/// reduction states its residue against its own quotient pair; a single
-/// existential over both would need the first pair to be symbolic where its leaf
-/// has it concrete. A conjunction has no such requirement, and `and_intro` joins
-/// them without either one knowing about the other.
-#[allow(dead_code)] // step 2 of the assembly, called by the corners next
-pub(crate) fn residue_point<F>(
-    x1: &Expr,
-    y1: &Expr,
-    x2: &Expr,
-    y2: &Expr,
-    big: &Expr,
-    m: &Expr,
-    go: &F,
-) -> Result<Thm, Error>
-where
-    F: Fn(&Expr, &Expr, &Expr, &Expr, &Expr, &Thm) -> Result<Thm, Error>,
-{
-    residue_mod(x1, y1, big, m, "1", &|a, qf, qs, eq| {
-        let first = go(x1, y1, a, qf, qs, eq)?;
-        let second =
-            residue_mod(x2, y2, big, m, "2", &|b, qf2, qs2, eq2| go(x2, y2, b, qf2, qs2, eq2))?;
-        and_intro(&first, &second)
+/// Open a specified chain of existentials at fresh names, then discharge each
+/// assumption around the one result returned by the continuation.
+fn open_chain(
+    t: &Thm,
+    fresh: &[&str],
+    close: impl FnOnce(&Thm) -> Result<Thm, Error>,
+) -> Result<Thm, Error> {
+    match fresh.split_first() {
+        Some((name, tail)) => crate::open!(t.clone(), *name, |h| { open_chain(&h, tail, close) }),
+        None => close(t),
+    }
+}
+
+/// The witnessed residue and complement, still at the unshifted quotient.
+fn residue_axis(x: &Expr, y: &Expr, nn: &Expr, m: &Expr, tag: &str) -> Result<Thm, Error> {
+    let v = Expr::var;
+    let (r, qf, qs, gap) = (v("res"), v("qf"), v("qs"), v("gap"));
+    let body = Prop::And(
+        Box::new(Prop::Eq(
+            x.clone() + qs * nn.clone(),
+            (y.clone() + qf * nn.clone()) + r.clone(),
+        )),
+        Box::new(Prop::Eq(r + gap, nn.clone())),
+    );
+    residue_mod(x, y, nn, m, tag, &|r, qf, qs, eq, bound| {
+        let Prop::Le(_, _, gap) = bound.concl() else {
+            return Err(Error::Shape("residue axis has no complement"));
+        };
+        let t = and_intro(eq, &le_elim(bound)?)?;
+        crate::triangle::pack(&body, &[("res", r), ("qf", qf), ("qs", qs), ("gap", gap)], &t)
     })
+}
+
+/// Add the chosen corner to the signed quotient. With `a + v = u + N*cx`,
+/// `x + qs*N = y + qf*N + a` becomes `(x + qs*N) - (y + (qf+cx)*N) = u-v`.
+fn shift_quotient(nn: &Expr, residue: &Thm, corner: &Thm, qf: &Expr, c: &Expr) -> Result<Thm, Error> {
+    let Prop::Eq(lhs, right) = residue.concl() else {
+        return Err(Error::Shape("shift_quotient needs the residue equation"));
+    };
+    let Prop::ZEq(a, nc, u, v) = corner.concl() else {
+        return Err(Error::Shape("shift_quotient needs the signed corner equation"));
+    };
+    let Expr::Add(quot, _) = right else {
+        return Err(Error::Shape("shift_quotient needs a residue on the right"));
+    };
+    let Expr::Add(y, _) = quot.as_ref() else {
+        return Err(Error::Shape("shift_quotient needs the original subtrahend"));
+    };
+    let dest = (**y).clone() + (qf.clone() + c.clone()) * nn.clone();
+    let eq = chain_of(&[
+        add_congr(residue, &refl(v)?)?,
+        peano::add_assoc_at(quot, a, v)?,
+        add_congr(&refl(quot)?, &z_elim(corner)?)?,
+        same_sum(&((**quot).clone() + (u.clone() + nc.clone())), &(u.clone() + dest.clone()))?,
+    ])?;
+    z_intro(lhs, &dest, u, v, &eq)
+}
+
+/// Choose a jointly bounded residue, not two independent scalar results.
+/// The original residues and quotients, `(cx,cy)`, and the signed numerator
+/// share one witness scope with `NormZ` and `exists kz. 3*n+kz=N*N`.
+pub(crate) fn residue_point(
+    x1: &Expr, y1: &Expr, x2: &Expr, y2: &Expr, nn: &Expr, m: &Expr,
+) -> Result<Thm, Error> {
+    let first = residue_axis(x1, y1, nn, m, "1")?;
+    let second = residue_axis(x2, y2, nn, m, "2")?;
+    let v = Expr::var;
+    let x_names = ["__rx", "__qx_pos", "__qx_neg", "__gap_x"];
+    let y_names = ["__ry", "__qy_pos", "__qy_neg", "__gap_y"];
+    let corner_names = ["__cx", "__cy", "__u", "__v", "__w", "__z", "__n"];
+    let [a, qx, sx, dx] = x_names.map(v);
+    let [b, qy, sy, dy] = y_names.map(v);
+    let [cx, cy, u, va, w, z, n] = corner_names.map(v);
+    let x_out = ["a", "qx_pos", "qx_neg"];
+    let y_out = ["b", "qy_pos", "qy_neg"];
+    let c_out = ["cx", "cy", "u", "v", "w", "z", "n"];
+    let [ar, xq, xs] = x_out.map(v);
+    let [br, yq, ys] = y_out.map(v);
+    let [c, d, up, un, wp, wn, norm] = c_out.map(v);
+    let x_l = x1.clone() + xs * nn.clone();
+    let y_l = x2.clone() + ys * nn.clone();
+    let basic_x = Prop::Eq(x_l.clone(), (y1.clone() + xq.clone() * nn.clone()) + ar);
+    let basic_y = Prop::Eq(y_l.clone(), (y2.clone() + yq.clone() * nn.clone()) + br);
+    let bits = crate::triangle::corner_bits(&c, &d);
+    let moved_x = Prop::ZEq(x_l, y1.clone() + (xq + c) * nn.clone(), up.clone(), un.clone());
+    let moved_y = Prop::ZEq(y_l, y2.clone() + (yq + d) * nn.clone(), wp.clone(), wn.clone());
+    let norm_eq = norm_z(&up, &un, &wp, &wn, &norm);
+    let bound = Prop::Exists("kz".into(), Box::new(Prop::Eq(
+        Expr::lit(3) * norm + v("kz"), nn.clone() * nn.clone(),
+    )));
+    let body = [basic_x, basic_y, bits, moved_x, moved_y, norm_eq].into_iter().rev().fold(bound, |rest, p| {
+        Prop::And(Box::new(p), Box::new(rest))
+    });
+    let witnesses = [
+        (x_out[0], &a), (x_out[1], &qx), (x_out[2], &sx),
+        (y_out[0], &b), (y_out[1], &qy), (y_out[2], &sy),
+        (c_out[0], &cx), (c_out[1], &cy), (c_out[2], &u), (c_out[3], &va),
+        (c_out[4], &w), (c_out[5], &z), (c_out[6], &n),
+    ];
+    open_chain(&first, &x_names, |rx| {
+        open_chain(&second, &y_names, |ry| {
+            let square = crate::at!(crate::triangle::square_corner_stated()?, &a, &b, &dx, &dy, nn)?;
+            let square = imp_elim(&imp_elim(&square, &and_elim_right(rx)?)?, &and_elim_right(ry)?)?;
+            open_chain(&square, &corner_names, |corner| {
+                let bits = and_elim_left(corner)?;
+                let rest = and_elim_right(corner)?;
+                let corner_x = and_elim_left(&rest)?;
+                let rest = and_elim_right(&rest)?;
+                let corner_y = and_elim_left(&rest)?;
+                let norm_and_bound = and_elim_right(&rest)?;
+                let rx = and_elim_left(rx)?;
+                let ry = and_elim_left(ry)?;
+                let moved_x = shift_quotient(nn, &rx, &corner_x, &qx, &cx)?;
+                let moved_y = shift_quotient(nn, &ry, &corner_y, &qy, &cy)?;
+                let t = [&rx, &ry, &bits, &moved_x, &moved_y].into_iter().rev().try_fold(norm_and_bound, |rest, h| {
+                    and_intro(h, &rest)
+                })?;
+                crate::triangle::pack(&body, &witnesses, &t)
+            })
+        })
+    })
+}
+
+/// Closed sharp bound for the numerator after adjusting the quotient in Z[ω].
+/// The later norm-multiplication step transports this bound to `alpha-q*beta`.
+pub fn residue_sharp_third_stated() -> Result<Thm, Error> {
+    let v = Expr::var;
+    let (x, y, x2, y2, m) = (v("x"), v("y"), v("x2"), v("y2"), v("m"));
+    let n = Expr::Succ(Box::new(m.clone()));
+    let t = residue_point(&x, &y, &x2, &y2, &n, &m)?;
+    crate::close!(t, "m", "y2", "x2", "y", "x")
 }
 
 /// Conjugation on the signed natural pairs for `c + dω`.
@@ -4288,7 +4436,7 @@ fn literals_out(e: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// `e` fully opened and with its numerals taken out, and the proof.
-fn opened(e: &Expr) -> Result<(Expr, Thm), Error> {
+pub(crate) fn opened(e: &Expr) -> Result<(Expr, Thm), Error> {
     let (a, pa) = expanded(e)?;
     let (b, pb) = literals_out(&a)?;
     Ok((b, peano::chain(&[pa, pb])?))
@@ -5652,7 +5800,7 @@ pub fn succ_of_ne_zero(n: &Expr, h: &Thm) -> Result<Thm, Error> {
 /// The shared matcher does the opening, the factor order and the permutation; the
 /// one thing it does not do is `2*x` against `x + x`, which `spread_doubles` adds
 /// before handing the two sides over.
-fn same_sum(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+pub(crate) fn same_sum(x: &Expr, y: &Expr) -> Result<Thm, Error> {
     let (xa, px) = spread_doubles(x)?;
     let (ya, py) = spread_doubles(y)?;
     let core = sums_equal(&xa, &ya)?;
@@ -6167,6 +6315,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("region_sharp", region_sharp_stated()?),
         ("region_mixed", region_mixed_stated()?),
         ("region_same", region_same_stated()?),
+        ("residue_sharp_third", residue_sharp_third_stated()?),
         ("four_sum_form", four_sum_form(&Expr::var("p"), &Expr::var("q"))?),
         ("four_sum_square", four_sum_square(&Expr::var("m"), &Expr::var("k"))?),
         ("sharp_bound_attained", sharp_bound_attained()?),
@@ -6861,7 +7010,8 @@ mod tests {
                     (y.clone() + qf.clone() * big.clone()) + r.clone(),
                 )
             };
-            let go = |r: &Expr, qf: &Expr, qs: &Expr, eq: &Thm| -> Result<Thm, Error> {
+            let go = |r: &Expr, qf: &Expr, qs: &Expr, eq: &Thm, bound: &Thm| -> Result<Thm, Error> {
+                assert!(matches!(bound.concl(), Prop::Le(a, b, _) if a == r && b == &big));
                 println!("leaf r={:?} qf={:?} qs={:?} steps={}", r, qf, qs, eq.steps());
                 let e1 = exists_intro(&body(r, qf), "qs", qs, eq)?;
                 let b2 = Prop::Exists("qs".to_string(), Box::new(body(r, &v("qf"))));
@@ -6875,49 +7025,13 @@ mod tests {
                 );
                 exists_intro(&b3, "r", r, &e2)
             };
-            let _t = residue_mod(&x, &y, &big, &m, "1", &go).expect("residue of x - y");
-            {
-                let (x2, y2) = (v("x2"), v("y2"));
-                // one uniform statement per coordinate: its residue and its own
-                // quotient pair, with the binders symbolic where they are opened
-                let t2 = residue_point(
-                    &x, &y, &x2, &y2, &big, &m,
-                    &|inp: &Expr, res_y: &Expr, res: &Expr, oq: &Expr, sq: &Expr, eq: &Thm| {
-                        let b1 = Prop::Eq(
-                            inp.clone() + Expr::var("sq") * big.clone(),
-                            (res_y.clone() + oq.clone() * big.clone()) + res.clone(),
-                        );
-                        let e1 = exists_intro(&b1, "sq", sq, eq)?;
-                        let b2 = Prop::Exists(
-                            "sq".to_string(),
-                            Box::new(Prop::Eq(
-                                inp.clone() + Expr::var("sq") * big.clone(),
-                                (res_y.clone() + Expr::var("oq") * big.clone()) + res.clone(),
-                            )),
-                        );
-                        let e2 = exists_intro(&b2, "oq", oq, &e1)?;
-                        let b3 = Prop::Exists(
-                            "oq".to_string(),
-                            Box::new(Prop::Exists(
-                                "sq".to_string(),
-                                Box::new(Prop::Eq(
-                                    inp.clone() + Expr::var("sq") * big.clone(),
-                                    (res_y.clone() + Expr::var("oq") * big.clone())
-                                        + Expr::var("out"),
-                                )),
-                            )),
-                        );
-                        exists_intro(&b3, "out", res, &e2)
-                    },
-                )
-                .expect("both coordinates reduced");
-                println!(
-                    "residue_point steps={} occurrences={}: {}",
-                    t2.steps(),
-                    t2.occurrences(),
-                    crate::peano::show(t2.concl())
-                );
-            }
+            let t = residue_mod(&x, &y, &big, &m, "1", &go).expect("residue of x - y");
+            assert!(t.hyps().is_empty());
+            assert!(matches!(t.concl(), Prop::Exists(name, _) if name == "r"));
+            let sharp = residue_sharp_third_stated().expect("residues, corner, norm and sharp bound");
+            assert!(sharp.hyps().is_empty());
+            println!("residue_sharp_third steps={} occurrences={} state={}: {}", sharp.steps(), sharp.occurrences(), sharp.derivation_state(), crate::peano::show(sharp.concl()));
+            assert_eq!(sharp.derivation_state(), "emittable");
         }
     }
 

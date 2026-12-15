@@ -98,6 +98,7 @@ pub const MODULES: [(&str, &str, List); 25] = [
     ("pow", crate::pow::LABEL, crate::pow::derived),
     ("subtract", crate::subtract::LABEL, crate::subtract::derived),
     ("total", crate::total::LABEL, crate::total::derived),
+    ("triangle", crate::triangle::LABEL, crate::triangle::derived),
     ("trig", crate::trig::LABEL, crate::trig::derived),
     ("tropical", crate::tropical::LABEL, crate::tropical::derived),
     ("z", crate::z::LABEL, crate::z::derived),
