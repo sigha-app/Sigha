@@ -831,6 +831,64 @@ impl Tactic for AddComm {
     }
 }
 
+/// The normaliser: `a = b` where both sides are sums of the same atoms closes with
+/// the sort's proof.
+///
+/// `crate::sum::canonical` gives each side a canonical form and the derivation that
+/// gets there, so the goal is closed by the composition of the two, not by comparing
+/// the terms and asserting they are equal.
+///
+/// It answers `None` for every goal it cannot normalise: a side that is not a sum, two
+/// different sets of atoms, a goal posed at a position, and any goal whose sort does
+/// not compose. That last one is the whole reason this is a separate entry rather than
+/// a first attempt: the first version of this tactic returned the sort's error, and
+/// `attempt` stops on an error, so the library measurement died on
+/// `affine/affine_compose_is_associative` with `Mismatch("trans: the middle terms
+/// differ")` instead of moving on to the next goal. A tactic that cannot answer says
+/// so by answering nothing.
+pub struct SumNorm;
+
+impl Tactic for SumNorm {
+    fn name(&self) -> &'static str {
+        "sum_norm"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Eq(left, right) = goal.target() else {
+            return Ok(None);
+        };
+        // A goal with no `+` on either side has nothing for a sort to do, and
+        // `refl` or `add_comm` answers it if anything does.
+        if left == right || !is_sum(left) && !is_sum(right) {
+            return Ok(None);
+        }
+        let (Ok((cl, pl)), Ok((cr, pr))) =
+            (crate::sum::canonical(left), crate::sum::canonical(right))
+        else {
+            return Ok(None);
+        };
+        if cl != cr {
+            return Ok(None);
+        }
+        let Ok(back) = crate::recorder::sym(&pr) else {
+            return Ok(None);
+        };
+        let Ok(proof) = crate::recorder::trans(&pl, &back) else {
+            return Ok(None);
+        };
+        Ok(Some(Outcome::Closed(proof)))
+    }
+}
+
+/// Whether the term is a sum at the top. A sum under a function symbol is an atom to
+/// the normaliser, so it is not one here either.
+fn is_sum(t: &Expr) -> bool {
+    matches!(t, Expr::Add(..))
+}
+
 /// The integer equality: a goal `ZEq(a, b, c, d)` becomes the equation behind it.
 ///
 /// `z_intro` needs `a + d = c + b`, so the goal is not closed here, it is stated in
@@ -928,7 +986,7 @@ impl Tactic for Rewrite {
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     static LIST: &[&dyn Tactic] =
-        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &AddComm];
+        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &AddComm, &SumNorm];
     LIST
 }
 
