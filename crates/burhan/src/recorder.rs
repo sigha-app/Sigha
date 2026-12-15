@@ -368,6 +368,197 @@ mod tests {
         })
     }
 
+    /// The crate's own modules, name and source, read at run time.
+    ///
+    /// A list written here would be one more thing to forget: the module added
+    /// tomorrow has to be scanned without a row of its own, and reading the
+    /// directory is what makes that true.
+    fn crate_modules() -> Vec<(String, String)> {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+        let mut out: Vec<(String, String)> = std::fs::read_dir(dir)
+            .expect("the crate has a src directory")
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("rs"))
+            .filter_map(|p| {
+                let name = p.file_name()?.to_str()?.to_string();
+                let text = std::fs::read_to_string(&p).ok()?;
+                Some((name, text))
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// Every rule the kernel builds: a `pub fn` whose signature returns a
+    /// theorem. Read the signature, not the body, so the answer is the kernel's
+    /// list and not a copy of it kept here.
+    fn kernel_rule_names(source: &str) -> std::collections::BTreeSet<String> {
+        let mut out = std::collections::BTreeSet::new();
+        let mut rest = source;
+        while let Some(at) = rest.find("pub fn ") {
+            let after = &rest[at + "pub fn ".len()..];
+            let name: String = after
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            let tail = &after[name.len()..];
+            let end = tail.find('{').unwrap_or(tail.len());
+            if !name.is_empty() && tail[..end].contains("Result<Thm") {
+                out.insert(name);
+            }
+            rest = &after[end.min(after.len())..];
+        }
+        out
+    }
+
+    /// The places this source reaches the kernel's rules directly: the line, and
+    /// the rule it names there.
+    ///
+    /// A rule is direct when the name resolves to the kernel - a glob, an explicit
+    /// kernel import the recorder does not shadow, or a `kernel::` path - and the
+    /// module calls it. A call through the recorder's own name is not direct, which
+    /// is why the imports are read and not just the calls.
+    fn direct_kernel_sites(
+        source: &str,
+        rules: &std::collections::BTreeSet<String>,
+    ) -> Vec<(usize, String)> {
+        let mut glob = false;
+        let mut imported: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut recorded: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut rest = source;
+        while let Some(at) = rest.find("use ") {
+            let after = &rest[at..];
+            let Some(end) = after.find(';') else { break };
+            let stmt = &after[..end];
+            if stmt.contains("kernel::*") {
+                glob = true;
+            }
+            for (from, into) in [("kernel::{", 0), ("recorder::{", 1)] {
+                let Some(p) = stmt.find(from) else { continue };
+                let Some(close) = stmt[p..].find('}') else { continue };
+                for name in stmt[p + from.len()..p + close].split(',') {
+                    let name = name.trim().split(" as ").next().unwrap_or("").trim().to_string();
+                    if name.is_empty() {
+                        continue;
+                    }
+                    if into == 0 {
+                        imported.insert(name);
+                    } else {
+                        recorded.insert(name);
+                    }
+                }
+            }
+            if stmt.contains("recorder::*") {
+                recorded.extend(rules.iter().cloned());
+            }
+            rest = &after[end..];
+        }
+        let mut in_scope: std::collections::BTreeSet<String> = if glob {
+            rules.iter().cloned().collect()
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        for name in imported {
+            if rules.contains(&name) {
+                in_scope.insert(name);
+            }
+        }
+        for name in &recorded {
+            in_scope.remove(name);
+        }
+        let mut sites: Vec<(usize, String)> = Vec::new();
+        for (i, line) in source.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            if code.trim_start().starts_with("use ") {
+                continue;
+            }
+            for name in rules {
+                if code.contains(&format!("kernel::{name}(")) {
+                    sites.push((i + 1, name.clone()));
+                    continue;
+                }
+                if !in_scope.contains(name) {
+                    continue;
+                }
+                let mut from = 0;
+                while let Some(p) = code[from..].find(name.as_str()) {
+                    let at = from + p;
+                    let before = code[..at].chars().last();
+                    let after = code[at + name.len()..].trim_start();
+                    let bare = !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ':');
+                    if bare && after.starts_with('(') {
+                        sites.push((i + 1, name.clone()));
+                    }
+                    from = at + name.len();
+                }
+            }
+        }
+        sites.sort();
+        sites
+    }
+
+    /// The modules that reach the kernel's rules directly, and how many of the
+    /// rules each one names. Every one of them builds theorems the recorder never
+    /// sees, so `trace_complete` answers `Ok` on the absence and nothing counts
+    /// the hole: `kraft` is twenty-nine theorems in that state.
+    ///
+    /// The list may only shrink. A module that leaves it fails this test until the
+    /// row goes, which is the same rule `kernel`'s `UNWRAPPED` keeps; a module
+    /// that joins it fails until a row arrives.
+    const BYPASS: [(&str, usize); 12] = [
+        ("bits", 4),
+        ("bounds", 48),
+        ("chain", 2),
+        ("data", 61),
+        ("eisenstein", 4),
+        ("kraft", 641),
+        ("machine", 45),
+        ("pi", 7),
+        ("pow", 146),
+        ("subtract", 13),
+        ("tensor", 7),
+        ("tiff", 61),
+    ];
+
+    /// Every module in the crate, against the kernel's rule list.
+    ///
+    /// The gate covered three modules by name (`prove`, `peano`, `total`) and the
+    /// kernel grew rules in eleven more places. A list of three is a list of the
+    /// places somebody looked at.
+    #[test]
+    fn every_module_in_the_crate_is_scanned_for_a_kernel_rule() {
+        let rules = kernel_rule_names(include_str!("kernel.rs"));
+        assert!(
+            rules.len() > 40,
+            "the scan found {} rules, so it is not reading the kernel it thinks it is",
+            rules.len()
+        );
+        let mut found: Vec<(String, usize)> = Vec::new();
+        let mut report = String::new();
+        for (file, source) in crate_modules() {
+            if ["kernel.rs", "recorder.rs", "artifact.rs"].contains(&file.as_str()) {
+                continue;
+            }
+            let sites = direct_kernel_sites(&source, &rules);
+            if sites.is_empty() {
+                continue;
+            }
+            found.push((file.trim_end_matches(".rs").to_string(), sites.len()));
+            for (line, rule) in sites {
+                report.push_str(&format!("\n  {file}:{line} {rule}"));
+            }
+        }
+        let pinned: Vec<(String, usize)> = BYPASS.iter().map(|(m, n)| (m.to_string(), *n)).collect();
+        assert_eq!(
+            found, pinned,
+            "a module that reaches the kernel directly is a module whose theorems the recorder \
+             never sees. The list may only shrink: drop the row in the commit that moves the \
+             module onto the recorder, and add the row in the commit that finds a new one. \
+             The sites found:{report}"
+        );
+    }
+
     #[test]
     fn auto_proof_sources_do_not_bypass_the_recorder() {
         for (name, source) in [
