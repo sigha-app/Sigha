@@ -797,6 +797,39 @@ impl Tactic for ExactIn<'_> {
     }
 }
 
+/// The integer equality: a goal `ZEq(a, b, c, d)` becomes the equation behind it.
+///
+/// `z_intro` needs `a + d = c + b`, so the goal is not closed here, it is stated in
+/// the shape the closers work on: the subgoal is that equation, and whatever closes it
+/// (`refl`, `exact`, a rewrite) closes the integer goal with it. Without this entry the
+/// twenty-two `zeq` goals in the library have no way into the list at all, which is
+/// what the box measurement said.
+pub struct Zeq;
+
+impl Tactic for Zeq {
+    fn name(&self) -> &'static str {
+        "zeq"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::ZEq(a, b, c, d) = goal.target() else {
+            return Ok(None);
+        };
+        let (a, b, c, d) = (a.clone(), b.clone(), c.clone(), d.clone());
+        let equation = Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone());
+        Ok(Some(Outcome::Split {
+            goals: vec![goal.with_target(equation)],
+            build: Box::new(move |subs| match subs.as_slice() {
+                [only] => crate::recorder::z_intro(&a, &b, &c, &d, only),
+                _ => Err(Error::Shape("zeq: one equation takes one subgoal")),
+            }),
+        }))
+    }
+}
+
 /// Rewriting the goal at the position it is posed at, with an equation in scope.
 ///
 /// The goal must say where: `at` is `[L]` or `[R]` and the target must be an
@@ -860,7 +893,7 @@ impl Tactic for Rewrite {
 /// honest way to hand one of those a goal. `crate::attempt::entries` is the wider
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
-    static LIST: &[&dyn Tactic] = &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite];
+    static LIST: &[&dyn Tactic] = &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq];
     LIST
 }
 
