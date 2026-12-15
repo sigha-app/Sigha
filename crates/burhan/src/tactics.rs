@@ -126,7 +126,98 @@ pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
     crate::recorder::assume(assumed)
 }
 
-use crate::kernel::{Error, Prop, Thm};
+/// Which child of a node a rewrite descends into.
+///
+/// `Succ` has one child, so `L` is the only side that names anything there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Side {
+    L,
+    R,
+}
+
+/// `term[l] = term[r]` from `l = r`, by congruence at `path`.
+///
+/// The composition is the one a proof writes by hand: `add_congr(&refl(other),
+/// &inner)` on the right, `add_congr(&inner, &refl(other))` on the left, and
+/// `mul_congr` for a product. Nothing else is called, so the derivation is the
+/// same tree the hand-written spelling builds.
+pub fn rewrite_at(term: &Expr, path: &[Side], eq: &Thm) -> Result<Thm, Error> {
+    rewrite_in(term, path, eq, false)
+}
+
+/// The same with the equation read the other way round: `sym` at the leaf, where
+/// a proof writes it.
+pub fn rewrite_back_at(term: &Expr, path: &[Side], eq: &Thm) -> Result<Thm, Error> {
+    rewrite_in(term, path, eq, true)
+}
+
+fn rewrite_in(term: &Expr, path: &[Side], eq: &Thm, back: bool) -> Result<Thm, Error> {
+    let Prop::Eq(l, r) = eq.concl() else {
+        return Err(Error::Shape("rewrite: the theorem is not an equation"));
+    };
+    if path.is_empty() {
+        let from = if back { r } else { l };
+        if term != from {
+            return Err(Error::Mismatch(
+                "rewrite: the term at the path is not the side of the equation",
+            ));
+        }
+        return if back { crate::recorder::sym(eq) } else { Ok(eq.clone()) };
+    }
+    match (term, path[0]) {
+        (Expr::Add(left, right), Side::L) => {
+            let inner = rewrite_in(left, &path[1..], eq, back)?;
+            let other = crate::recorder::refl(right)?;
+            crate::recorder::add_congr(&inner, &other)
+        }
+        (Expr::Add(left, right), Side::R) => {
+            let other = crate::recorder::refl(left)?;
+            let inner = rewrite_in(right, &path[1..], eq, back)?;
+            crate::recorder::add_congr(&other, &inner)
+        }
+        (Expr::Mul(left, right), Side::L) => {
+            let inner = rewrite_in(left, &path[1..], eq, back)?;
+            let other = crate::recorder::refl(right)?;
+            crate::recorder::mul_congr(&inner, &other)
+        }
+        (Expr::Mul(left, right), Side::R) => {
+            let other = crate::recorder::refl(left)?;
+            let inner = rewrite_in(right, &path[1..], eq, back)?;
+            crate::recorder::mul_congr(&other, &inner)
+        }
+        (Expr::Succ(inner_term), Side::L) => {
+            let t = rewrite_in(inner_term, &path[1..], eq, back)?;
+            crate::recorder::succ_congr(&t)
+        }
+        _ => Err(Error::Shape(
+            "rewrite: the path does not name a node of the term",
+        )),
+    }
+}
+
+/// Rewrite inside a term: `rewrite!(term, [R, R], eq)` is `rewrite_at`.
+#[macro_export]
+macro_rules! rewrite {
+    ($term:expr, [$($side:ident),*], $eq:expr) => {{
+        let __rw_term: $crate::kernel::Expr = $term;
+        let __rw_path: &[$crate::tactics::Side] = &[$($crate::tactics::Side::$side),*];
+        let __rw_eq = $eq;
+        $crate::tactics::rewrite_at(&__rw_term, __rw_path, &__rw_eq)
+    }};
+}
+
+/// The same, with the equation read the other way: `sym` at the leaf.
+#[macro_export]
+macro_rules! rewrite_back {
+    ($term:expr, [$($side:ident),*], $eq:expr) => {{
+        let __rw_term: $crate::kernel::Expr = $term;
+        let __rw_path: &[$crate::tactics::Side] = &[$($crate::tactics::Side::$side),*];
+        let __rw_eq = $eq;
+        $crate::tactics::rewrite_back_at(&__rw_term, __rw_path, &__rw_eq)
+    }};
+}
+
+use crate::kernel::{Error, Expr, Prop, Thm};
 
 // --- The goal stack --------------------------------------------------------
 
@@ -494,6 +585,69 @@ mod tests {
         assert_eq!(
             assume_at_fresh(&not_exists, "q0").err(),
             Some(Error::Shape("open: the theorem is not an existential"))
+        );
+    }
+
+    #[test]
+    fn a_two_level_rewrite_on_the_right_is_the_same_derivation() {
+        let (x, y, w, z) = (
+            Expr::var("x"),
+            Expr::var("y"),
+            Expr::var("w"),
+            Expr::var("z"),
+        );
+        let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
+        let term = x.clone() + (y.clone() + (w.clone() + z.clone()));
+        let manual = recorder::add_congr(
+            &recorder::refl(&x).unwrap(),
+            &recorder::add_congr(&recorder::refl(&y).unwrap(), &lemma).unwrap(),
+        )
+        .unwrap();
+        let scripted = crate::rewrite!(term.clone(), [R, R], lemma.clone()).unwrap();
+        assert_eq!(manual.steps(), scripted.steps());
+        assert_eq!(manual.occurrences(), scripted.occurrences());
+        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
+        assert_eq!(manual.concl(), scripted.concl());
+    }
+
+    #[test]
+    fn a_rewrite_on_the_left_puts_the_proved_side_first() {
+        let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
+        let lemma = crate::peano::add_comm_at(&a, &b).unwrap();
+        let term = (a.clone() + b.clone()) + c.clone();
+        let manual = recorder::add_congr(&lemma, &recorder::refl(&c).unwrap()).unwrap();
+        let scripted = crate::rewrite!(term.clone(), [L], lemma.clone()).unwrap();
+        assert_eq!(manual.steps(), scripted.steps());
+        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
+    }
+
+    #[test]
+    fn a_backwards_rewrite_is_sym_at_the_leaf() {
+        let (x, w, z) = (Expr::var("x"), Expr::var("w"), Expr::var("z"));
+        let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
+        let term = x.clone() + (z.clone() + w.clone());
+        let manual =
+            recorder::add_congr(&recorder::refl(&x).unwrap(), &recorder::sym(&lemma).unwrap())
+                .unwrap();
+        let scripted = crate::rewrite_back!(term.clone(), [R], lemma.clone()).unwrap();
+        assert_eq!(manual.steps(), scripted.steps());
+        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
+    }
+
+    #[test]
+    fn a_rewrite_refuses_a_path_that_does_not_name_the_side() {
+        let (x, w, z) = (Expr::var("x"), Expr::var("w"), Expr::var("z"));
+        let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
+        let wrong = x.clone() + x.clone();
+        assert_eq!(
+            crate::rewrite!(wrong, [R], lemma.clone()).err(),
+            Some(Error::Mismatch(
+                "rewrite: the term at the path is not the side of the equation"
+            ))
+        );
+        assert_eq!(
+            crate::rewrite!(x.clone() + (w + z), [R, R, R], lemma).err(),
+            Some(Error::Shape("rewrite: the path does not name a node of the term"))
         );
     }
 
