@@ -14,6 +14,7 @@
 //! per side, and it is the same normal form the rational congruence needed.
 
 use crate::kernel::{self, Error, Expr, Thm};
+use crate::recorder::{add_congr, eval_lit, mul_congr, refl, succ_congr, succ_lit, succ_mul_ax, sym, z_intro, zero_add_ax, zero_mul_ax};
 use crate::peano;
 
 /// The printed shape of a term, which is the order the factors are put in.
@@ -76,14 +77,14 @@ fn insert(x: &Expr, ys: &Expr) -> Result<(Expr, Thm), Error> {
             let rest = rest.as_ref().clone();
             if shape(x) <= shape(&y) {
                 let term = x.clone() * ys.clone();
-                Ok((term.clone(), kernel::refl(&term)?))
+                Ok((term.clone(), refl(&term)?))
             } else {
                 let (inside, proof) = insert(x, &rest)?;
                 let chained = peano::chain(&[
-                    kernel::sym(&peano::mul_assoc_at(x, &y, &rest)?)?, // x*(y*rest) = (x*y)*rest
-                    kernel::mul_congr(&peano::mul_comm_at(x, &y)?, &kernel::refl(&rest)?)?, // = (y*x)*rest
+                    sym(&peano::mul_assoc_at(x, &y, &rest)?)?, // x*(y*rest) = (x*y)*rest
+                    mul_congr(&peano::mul_comm_at(x, &y)?, &refl(&rest)?)?, // = (y*x)*rest
                     peano::mul_assoc_at(&y, x, &rest)?,                // = y*(x*rest)
-                    kernel::mul_congr(&kernel::refl(&y)?, &proof)?,    // = y*(inserted)
+                    mul_congr(&refl(&y)?, &proof)?,    // = y*(inserted)
                 ])?;
                 Ok((y.clone() * inside, chained))
             }
@@ -91,10 +92,10 @@ fn insert(x: &Expr, ys: &Expr) -> Result<(Expr, Thm), Error> {
         _ => {
             if shape(x) <= shape(ys) {
                 let term = x.clone() * ys.clone();
-                Ok((term.clone(), kernel::refl(&term)?))
+                Ok((term.clone(), refl(&term)?))
             } else {
                 let term = ys.clone() * x.clone();
-                Ok((term.clone(), kernel::sym(&peano::mul_comm_at(ys, x)?)?))
+                Ok((term.clone(), sym(&peano::mul_comm_at(ys, x)?)?))
             }
         }
     }
@@ -104,17 +105,17 @@ fn insert(x: &Expr, ys: &Expr) -> Result<(Expr, Thm), Error> {
 /// right, one `mul_assoc` per factor.
 fn right_spine(xs: &[Expr], b2: &Expr) -> Result<(Expr, Thm), Error> {
     if xs.is_empty() {
-        return Ok((b2.clone(), kernel::refl(b2)?));
+        return Ok((b2.clone(), refl(b2)?));
     }
     if xs.len() == 1 {
         let term = xs[0].clone() * b2.clone();
-        return Ok((term.clone(), kernel::refl(&term)?));
+        return Ok((term.clone(), refl(&term)?));
     }
     let head = xs[0].clone();
     let tail = rebuild(&xs[1..]);
     let (inside, proof) = right_spine(&xs[1..], b2)?;
     let step = peano::mul_assoc_at(&head, &tail, b2)?; // (head*tail)*b2 = head*(tail*b2)
-    let rest = kernel::mul_congr(&kernel::refl(&head)?, &proof)?; // = head*inside
+    let rest = mul_congr(&refl(&head)?, &proof)?; // = head*inside
     let chained = peano::chain(&[step, rest])?;
     Ok((head.clone() * inside, chained))
 }
@@ -125,7 +126,7 @@ fn lift(prefix: &[Expr], proof: &Thm) -> Result<Thm, Error> {
         return Ok(proof.clone());
     }
     let inner = lift(&prefix[1..], proof)?;
-    kernel::mul_congr(&kernel::refl(&prefix[0])?, &inner)
+    mul_congr(&refl(&prefix[0])?, &inner)
 }
 
 /// Is this term the numeral zero?
@@ -148,9 +149,9 @@ fn one_mul(x: &Expr) -> Result<Thm, Error> {
     // `S(0)`, so the literal is turned into a successor first and back into the
     // numeral only where `add_zero` closes the sum.
     peano::chain(&[
-        kernel::mul_congr(&kernel::sym(&kernel::succ_lit(0)?)?, &kernel::refl(x)?)?,
-        kernel::succ_mul_ax(&Expr::lit(0), x)?,
-        kernel::add_congr(&kernel::refl(x)?, &kernel::zero_mul_ax(x)?)?,
+        mul_congr(&sym(&succ_lit(0)?)?, &refl(x)?)?,
+        succ_mul_ax(&Expr::lit(0), x)?,
+        add_congr(&refl(x)?, &zero_mul_ax(x)?)?,
         peano::add_zero_at(x)?,
     ])
 }
@@ -158,10 +159,10 @@ fn one_mul(x: &Expr) -> Result<Thm, Error> {
 /// `x * 1 = x`.
 fn mul_one(x: &Expr) -> Result<Thm, Error> {
     peano::chain(&[
-        kernel::mul_congr(&kernel::refl(x)?, &kernel::sym(&kernel::succ_lit(0)?)?)?,
+        mul_congr(&refl(x)?, &sym(&succ_lit(0)?)?)?,
         peano::mul_succ_at(x, &Expr::lit(0))?,
-        kernel::add_congr(&peano::mul_zero_at(x)?, &kernel::refl(x)?)?,
-        kernel::zero_add_ax(x)?,
+        add_congr(&peano::mul_zero_at(x)?, &refl(x)?)?,
+        zero_add_ax(x)?,
     ])
 }
 
@@ -179,16 +180,16 @@ fn fold_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Add(a, b) => {
             let (a2, pa) = fold_sum(a)?;
             let (b2, pb) = fold_sum(b)?;
-            let joined = kernel::add_congr(&pa, &pb)?;
+            let joined = add_congr(&pa, &pb)?;
             if is_zero(&a2) {
-                Ok((b2.clone(), peano::chain(&[joined, kernel::zero_add_ax(&b2)?])?))
+                Ok((b2.clone(), peano::chain(&[joined, zero_add_ax(&b2)?])?))
             } else if is_zero(&b2) {
                 Ok((a2.clone(), peano::chain(&[joined, peano::add_zero_at(&a2)?])?))
             } else {
                 Ok((a2 + b2, joined))
             }
         }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) }
     }
 }
 
@@ -198,13 +199,13 @@ pub fn normal(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Mul(a, b) => {
             let (a2, left) = normal(a)?;
             let (b2, right) = normal(b)?;
-            let joined = kernel::mul_congr(&left, &right)?; // a*b = a2*b2
+            let joined = mul_congr(&left, &right)?; // a*b = a2*b2
             // A numeral is folded before the factors are sorted: a product with a
             // zero is zero, and a product with a one is the other factor. Without
             // this every identity written with numerals carries them as factors.
             if is_zero(&a2) || is_zero(&b2) {
                 let fold = if is_zero(&a2) {
-                    kernel::zero_mul_ax(&b2)?
+                    zero_mul_ax(&b2)?
                 } else {
                     peano::mul_zero_at(&a2)?
                 };
@@ -239,7 +240,7 @@ pub fn normal(e: &Expr) -> Result<(Expr, Thm), Error> {
             let (folded, literals) = fold_product_literals(&cur)?;
             Ok((folded, peano::chain(&[canonical, literals])?))
         }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) }
     }
 }
 
@@ -266,7 +267,7 @@ pub fn rank_one_determinant(
             "rank_one_determinant: the two sides are not the same product",
         ));
     }
-    peano::chain(&[first, kernel::sym(&second)?])
+    peano::chain(&[first, sym(&second)?])
 }
 
 
@@ -301,12 +302,12 @@ pub fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Add(a, b) => {
             let (a2, pa) = distributed(a)?;
             let (b2, pb) = distributed(b)?;
-            Ok((a2 + b2, kernel::add_congr(&pa, &pb)?))
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
         Expr::Mul(a, b) => {
             let (a2, pa) = distributed(a)?;
             let (b2, pb) = distributed(b)?;
-            let joined = kernel::mul_congr(&pa, &pb)?;
+            let joined = mul_congr(&pa, &pb)?;
             match &b2 {
                 Expr::Add(p, q) => {
                     let split = peano::distrib_at(&a2, p, q)?;
@@ -328,9 +329,9 @@ pub fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         Expr::Succ(a) => {
             let (a2, pa) = distributed(a)?;
-            Ok((Expr::Succ(Box::new(a2)), kernel::succ_congr(&pa)?))
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) }
     }
 }
 
@@ -340,7 +341,7 @@ fn products_normal(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Add(a, b) => {
             let (a2, pa) = products_normal(a)?;
             let (b2, pb) = products_normal(b)?;
-            Ok((a2 + b2, kernel::add_congr(&pa, &pb)?))
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
         _ => normal(e),
     }
@@ -352,7 +353,7 @@ fn right_nest_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Add(a, b) => {
             let (a2, pa) = right_nest_sum(a)?;
             let (b2, pb) = right_nest_sum(b)?;
-            let joined = kernel::add_congr(&pa, &pb)?;
+            let joined = add_congr(&pa, &pb)?;
             match &a2 {
                 Expr::Add(head, rest) => {
                     let head = head.as_ref().clone();
@@ -360,13 +361,13 @@ fn right_nest_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
                     let step = peano::add_assoc_at(&head, &rest, &b2)?;
                     let (inside, tail) = right_nest_sum(&(rest + b2.clone()))?;
                     let chained =
-                        peano::chain(&[joined, step, kernel::add_congr(&kernel::refl(&head)?, &tail)?])?;
+                        peano::chain(&[joined, step, add_congr(&refl(&head)?, &tail)?])?;
                     Ok((head.clone() + inside, chained))
                 }
                 _ => { sigha_base::law!(catchall); Ok((a2 + b2, joined)) }
             }
         }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) }
     }
 }
 
@@ -379,13 +380,13 @@ fn split_right(list: &[Expr], mid: usize) -> Result<Thm, Error> {
     let right = rebuild_sum(&list[mid..]);
     if mid == 1 {
         let want = head.clone() + rebuild_sum(&list[1..]);
-        return Ok(kernel::refl(&want)?);
+        return Ok(refl(&want)?);
     }
     let inside = split_right(&list[1..], mid - 1)?;
     let tail_left = rebuild_sum(&list[1..mid]);
     peano::chain(&[
-        kernel::add_congr(&kernel::refl(&head)?, &inside)?,
-        kernel::sym(&peano::add_assoc_at(&head, &tail_left, &right)?)?,
+        add_congr(&refl(&head)?, &inside)?,
+        sym(&peano::add_assoc_at(&head, &tail_left, &right)?)?,
     ])
 }
 
@@ -398,7 +399,7 @@ fn merge_sorted(xs: &[Expr], ys: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
     if xs.is_empty() || ys.is_empty() {
         let nonempty = if xs.is_empty() { ys } else { xs };
         let term = rebuild_sum(nonempty);
-        return Ok((nonempty.to_vec(), kernel::refl(&term)?));
+        return Ok((nonempty.to_vec(), refl(&term)?));
     }
     let (x, y) = (xs[0].clone(), ys[0].clone());
     let ys_sum = rebuild_sum(ys);
@@ -409,11 +410,11 @@ fn merge_sorted(xs: &[Expr], ys: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
         let chained = if xs.len() == 1 {
             // `rebuild(xs)` is `x` itself and the recursive call is the identity
             let term = x.clone() + ys_sum;
-            kernel::refl(&term)?
+            refl(&term)?
         } else {
             peano::chain(&[
                 peano::add_assoc_at(&x, &rebuild_sum(&xs[1..]), &ys_sum)?,
-                kernel::add_congr(&kernel::refl(&x)?, &proof)?,
+                add_congr(&refl(&x)?, &proof)?,
             ])?
         };
         Ok((merged, chained))
@@ -432,10 +433,10 @@ fn merge_sorted(xs: &[Expr], ys: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
         let xs_sum = rebuild_sum(xs);
         let yr_sum = rebuild_sum(&ys[1..]);
         let chained = peano::chain(&[
-            kernel::sym(&peano::add_assoc_at(&xs_sum, &y, &yr_sum)?)?, // s+(y+yr) = (s+y)+yr
-            kernel::add_congr(&peano::add_comm_at(&xs_sum, &y)?, &kernel::refl(&yr_sum)?)?, // = (y+s)+yr
+            sym(&peano::add_assoc_at(&xs_sum, &y, &yr_sum)?)?, // s+(y+yr) = (s+y)+yr
+            add_congr(&peano::add_comm_at(&xs_sum, &y)?, &refl(&yr_sum)?)?, // = (y+s)+yr
             peano::add_assoc_at(&y, &xs_sum, &yr_sum)?,                // = y+(s+yr)
-            kernel::add_congr(&kernel::refl(&y)?, &proof)?,            // = y+rebuild(rest)
+            add_congr(&refl(&y)?, &proof)?,            // = y+rebuild(rest)
         ])?;
         Ok((merged, chained))
     }
@@ -452,13 +453,13 @@ fn sort_sum(list: &[Expr]) -> Result<(Expr, Thm), Error> {
     fn go(list: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
         if list.len() <= 1 {
             let term = rebuild_sum(list);
-            return Ok((list.to_vec(), kernel::refl(&term)?));
+            return Ok((list.to_vec(), refl(&term)?));
         }
         let mid = list.len() / 2;
         let (l, pl) = go(&list[..mid])?;
         let (r, pr) = go(&list[mid..])?;
         let split = split_right(list, mid)?;
-        let joined = kernel::add_congr(&pl, &pr)?;
+        let joined = add_congr(&pl, &pr)?;
         let (merged, pm) = merge_sorted(&l, &r)?;
         Ok((merged, peano::chain(&[split, joined, pm])?))
     }
@@ -479,15 +480,15 @@ fn coefficient_form(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Add(a, b) => {
             let (a2, pa) = coefficient_form(a)?;
             let (b2, pb) = coefficient_form(b)?;
-            Ok((a2 + b2, kernel::add_congr(&pa, &pb)?))
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
         _ => {
             let (c, m) = coefficient(e);
             if c == 1 {
                 let term = Expr::lit(1) * m.clone();
-                Ok((term, kernel::sym(&one_mul(&m)?)?)) // `1 * M = M`, reversed
+                Ok((term, sym(&one_mul(&m)?)?)) // `1 * M = M`, reversed
             } else {
-                Ok((e.clone(), kernel::refl(e)?))
+                Ok((e.clone(), refl(e)?))
             }
         }
     }
@@ -512,14 +513,14 @@ fn merge_two(a: &Expr, b: &Expr) -> Result<(Expr, Thm), Error> {
             .ok_or(Error::Numeral("the coefficient sum overflows u128"))?
     };
     let term = Expr::Lit(total) * ma.clone();
-    let added = kernel::sym(&peano::mul_distrib_right(
+    let added = sym(&peano::mul_distrib_right(
         &ma,
         &Expr::Lit(ca),
         &Expr::Lit(cb),
     )?)?; // c*M + c'*M = (c+c')*M, with the sum still written as a sum
-    let sum_is_lit = kernel::mul_congr(
-        &kernel::eval_lit(crate::kernel::Op::Add, ca, cb)?,
-        &kernel::refl(&ma)?,
+    let sum_is_lit = mul_congr(
+        &eval_lit(crate::kernel::Op::Add, ca, cb)?,
+        &refl(&ma)?,
     )?; // (c+c')*M = Lit(c+c')*M
     Ok((term, peano::chain(&[added, sum_is_lit])?))
 }
@@ -538,10 +539,10 @@ fn collect_sorted(list: &[Expr]) -> Result<(Expr, Thm), Error> {
     }
     let head = &list[0];
     if list.len() == 1 {
-        return Ok((head.clone(), kernel::refl(head)?));
+        return Ok((head.clone(), refl(head)?));
     }
     let (rest_term, rest_proof) = collect_sorted(&list[1..])?;
-    let joined = kernel::add_congr(&kernel::refl(head)?, &rest_proof)?;
+    let joined = add_congr(&refl(head)?, &rest_proof)?;
     let (_, mh) = coefficient(head);
     let (_, ms) = coefficient(&list[1]);
     if mh != ms {
@@ -551,8 +552,8 @@ fn collect_sorted(list: &[Expr]) -> Result<(Expr, Thm), Error> {
         Expr::Add(s1, tail) => {
             let (s1, tail) = (s1.as_ref().clone(), tail.as_ref().clone());
             let (group, merge) = merge_two(head, &s1)?;
-            let assoc = kernel::sym(&peano::add_assoc_at(head, &s1, &tail)?)?; // head+(s1+tail) = (head+s1)+tail
-            let cong = kernel::add_congr(&merge, &kernel::refl(&tail)?)?;
+            let assoc = sym(&peano::add_assoc_at(head, &s1, &tail)?)?; // head+(s1+tail) = (head+s1)+tail
+            let cong = add_congr(&merge, &refl(&tail)?)?;
             Ok((
                 group.clone() + tail,
                 peano::chain(&[joined, assoc, cong])?,
@@ -591,7 +592,7 @@ pub fn polynomial(e: &Expr) -> Result<(Expr, Thm), Error> {
     let (kept, folded) = if has_zero_summand(&products) {
         fold_sum(&products)?
     } else {
-        (products.clone(), kernel::refl(&products)?)
+        (products.clone(), refl(&products)?)
     };
     if !matches!(kept, Expr::Add(..)) {
         let steps = vec![step, second, folded];
@@ -620,7 +621,7 @@ pub fn identity(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     if left != right {
         return Err(Error::Mismatch("identity: the two sides are not one polynomial"));
     }
-    peano::chain(&[first, kernel::sym(&second)?])
+    peano::chain(&[first, sym(&second)?])
 }
 
 /// `ZEq(x1, x2, y1, y2)` when `x1 + y2 = y1 + x2` is one polynomial.
@@ -633,7 +634,7 @@ pub fn z_eq_by_identity(x1: &Expr, x2: &Expr, y1: &Expr, y2: &Expr) -> Result<Th
     let left = x1.clone() + y2.clone();
     let right = y1.clone() + x2.clone();
     let proof = identity(&left, &right)?;
-    kernel::z_intro(x1, x2, y1, y2, &proof)
+    z_intro(x1, x2, y1, y2, &proof)
 }
 
 /// `s * u v^T` has determinant zero, for `s` an integer `(sp, sn)` and `u`, `v`
@@ -658,7 +659,7 @@ pub fn rank_one_determinant_z(
     let big_p = p(&p(u0, v0), &p(u1, v1));
     let big_q = p(&p(u0, v1), &p(u1, v0));
     let pq = identity(&big_p, &big_q)?; // P = Q
-    let qp = kernel::sym(&pq)?; //         Q = P
+    let qp = sym(&pq)?; //         Q = P
     // the four coordinates of the two products in the determinant
     let a1 = p(&p(sp, sp), &big_p) + p(&p(sn, sn), &big_p);
     let a2 = p(&p(sp, sn), &big_p) + p(&p(sn, sp), &big_p);
@@ -666,18 +667,18 @@ pub fn rank_one_determinant_z(
     let b2 = p(&p(sp, sn), &big_q) + p(&p(sn, sp), &big_q);
     let rewrite = |x: &Expr, y: &Expr| -> Result<Thm, Error> {
         // (x*Q) + (y*Q) = (x*P) + (y*P)
-        let first = kernel::mul_congr(&kernel::refl(x)?, &qp)?;
-        let second = kernel::mul_congr(&kernel::refl(y)?, &qp)?;
-        kernel::add_congr(&first, &second)
+        let first = mul_congr(&refl(x)?, &qp)?;
+        let second = mul_congr(&refl(y)?, &qp)?;
+        add_congr(&first, &second)
     };
     let b1_rewritten = rewrite(&p(sp, sp), &p(sn, sn))?; // b1 = (sp*sp)*P + (sn*sn)*P
     let b2_rewritten = rewrite(&p(sp, sn), &p(sn, sp))?; // b2 = (sp*sn)*P + (sn*sp)*P
     let _b1p = p(&p(sp, sp), &big_p) + p(&p(sn, sn), &big_p);
     let b2p = p(&p(sp, sn), &big_p) + p(&p(sn, sp), &big_p);
     let chained = peano::chain(&[
-        kernel::add_congr(&kernel::refl(&a1)?, &b2_rewritten)?, // a1 + b2 = a1 + b2'
+        add_congr(&refl(&a1)?, &b2_rewritten)?, // a1 + b2 = a1 + b2'
         peano::add_comm_at(&a1, &b2p)?,                         //        = b2' + a1
-        kernel::sym(&kernel::add_congr(&kernel::refl(&a2)?, &b1_rewritten)?)?, // = a2 + b1
+        sym(&add_congr(&refl(&a2)?, &b1_rewritten)?)?, // = a2 + b1
     ])?;
     let left = a1.clone() + b2.clone();
     let right = a2.clone() + b1.clone();
@@ -685,9 +686,9 @@ pub fn rank_one_determinant_z(
     let with_zero = peano::chain(&[
         peano::add_zero_at(&left)?,                        // left + 0 = left
         chained,                                           //        = right
-        kernel::sym(&kernel::zero_add_ax(&right)?)?,       //        = 0 + right
+        sym(&zero_add_ax(&right)?)?,       //        = 0 + right
     ])?;
-    kernel::z_intro(&left, &right, &zero, &zero, &with_zero)
+    z_intro(&left, &right, &zero, &zero, &with_zero)
 }
 
 /// An integer as its two sides: `(p, n)` is `p - n`.
@@ -822,22 +823,22 @@ fn fold_product_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
                         };
                         let combined = Expr::Lit(product);
                         let rest = rest.as_ref().clone();
-                        let inner_proof = kernel::mul_congr(
-                            &kernel::eval_lit(crate::kernel::Op::Mul, *x, *y)?,
-                            &kernel::refl(&rest)?,
+                        let inner_proof = mul_congr(
+                            &eval_lit(crate::kernel::Op::Mul, *x, *y)?,
+                            &refl(&rest)?,
                         )?; // (x*y)*rest = L(x*y)*rest
                         let chained = peano::chain(&[
-                            kernel::sym(&peano::mul_assoc_at(a, inner, &rest)?)?, // x*(y*rest) = (x*y)*rest
+                            sym(&peano::mul_assoc_at(a, inner, &rest)?)?, // x*(y*rest) = (x*y)*rest
                             inner_proof,                                          //           = L(x*y)*rest
                         ])?;
                         Ok((combined.clone() * rest, chained))
                     }
-                    _ => { let term = a.as_ref().clone() * b2; Ok((term.clone(), kernel::refl(&term)?)) }
+                    _ => { let term = a.as_ref().clone() * b2; Ok((term.clone(), refl(&term)?)) }
                 },
-                _ => { let term = a.as_ref().clone() * b2; Ok((term.clone(), kernel::refl(&term)?)) }
+                _ => { let term = a.as_ref().clone() * b2; Ok((term.clone(), refl(&term)?)) }
             }
         }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) }
     }
 }
 
@@ -856,22 +857,22 @@ fn fold_sum_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
                         };
                         let combined = Expr::Lit(sum);
                         let rest = rest.as_ref().clone();
-                        let inner_proof = kernel::add_congr(
-                            &kernel::eval_lit(crate::kernel::Op::Add, *x, *y)?,
-                            &kernel::refl(&rest)?,
+                        let inner_proof = add_congr(
+                            &eval_lit(crate::kernel::Op::Add, *x, *y)?,
+                            &refl(&rest)?,
                         )?;
                         let chained = peano::chain(&[
-                            kernel::sym(&peano::add_assoc_at(a, inner, &rest)?)?,
+                            sym(&peano::add_assoc_at(a, inner, &rest)?)?,
                             inner_proof,
                         ])?;
                         Ok((combined.clone() + rest, chained))
                     }
-                    _ => { let term = a.as_ref().clone() + b2; Ok((term.clone(), kernel::refl(&term)?)) }
+                    _ => { let term = a.as_ref().clone() + b2; Ok((term.clone(), refl(&term)?)) }
                 },
-                _ => { let term = a.as_ref().clone() + b2; Ok((term.clone(), kernel::refl(&term)?)) }
+                _ => { let term = a.as_ref().clone() + b2; Ok((term.clone(), refl(&term)?)) }
             }
         }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), kernel::refl(e)?)) }
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) }
     }
 }
 

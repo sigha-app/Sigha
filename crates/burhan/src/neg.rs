@@ -8,7 +8,8 @@
 //! This module stays intuitionistic. `p or not p` is not provable here and is
 //! not meant to be, and neither is `not (not p) -> p`.
 
-use crate::kernel::{imp_elim, imp_intro, Error, Prop, Thm};
+use crate::kernel::{Error, Prop, Thm};
+use crate::recorder::{imp_elim, imp_intro};
 
 /// `not p`, as the proposition `p -> False`.
 pub fn not(p: &Prop) -> Prop {

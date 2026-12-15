@@ -8,6 +8,8 @@
 //! The slack fold makes the unused mass explicit; for example, a single root
 //! leaf has zero slack. Infinite prefix sets are outside this representation.
 
+use crate::recorder::{pow_congr, pow_succ, succ_lit};
+
 use crate::{
     data::{Case, Ctor, Env, Fn, Signature, Ty},
     kernel::*,
@@ -1659,7 +1661,7 @@ pub fn kraft_weight_at_least_one() -> Result<(Env, Thm), Error> {
         let start = add_congr(&refl(&one)?, &convert(&env, &w, &m)?)?;
         let sum = crate::peano::chain(&[
             start,
-            add_congr(&sym(&crate::kernel::succ_lit(0)?)?, &refl(&m)?)?,
+            add_congr(&sym(&succ_lit(0)?)?, &refl(&m)?)?,
             succ_add_ax(&zero, &m)?,
             succ_congr(&zero_add_ax(&m)?)?,
         ])?;
@@ -1758,7 +1760,7 @@ pub fn kraft_count_le_sum() -> Result<(Env, Thm), Error> {
         let least = all_elim(&all_elim(&least, &d)?, &cap)?;
         let _ = (&k, &s, &at_cap);
         let c_one = crate::peano::chain(&[
-            add_congr(&refl(&c)?, &sym(&crate::kernel::succ_lit(0)?)?)?,
+            add_congr(&refl(&c)?, &sym(&succ_lit(0)?)?)?,
             crate::peano::add_succ_at(&c, &zero)?,
             succ_congr(&crate::peano::add_zero_at(&c)?)?,
         ])?;
@@ -1902,8 +1904,8 @@ pub fn kraft_two_pow_is_a_pow_of_the_measure() -> Result<(Env, Thm), Error> {
     let base = {
         let start = crate::pow::pow_at(2, 0)?;
         let with_exponent =
-            crate::kernel::pow_congr(&convert(&env, &Expr::lit(0), &at(MEASURE, &z))?, &start)?;
-        crate::kernel::pow_congr(&convert(&env, &one, &at(TWO_POW, &z))?, &with_exponent)?
+            pow_congr(&convert(&env, &Expr::lit(0), &at(MEASURE, &z))?, &start)?;
+        pow_congr(&convert(&env, &one, &at(TWO_POW, &z))?, &with_exponent)?
     };
     let next = at(DS, &k);
     let step = {
@@ -1913,8 +1915,8 @@ pub fn kraft_two_pow_is_a_pow_of_the_measure() -> Result<(Env, Thm), Error> {
             _ => unreachable!(),
         };
         let product = crate::peano::mul_comm_at(&two_pow_k, &two)?;
-        let lifted = crate::kernel::pow_succ(&smaller, &product)?;
-        let exponent = crate::kernel::pow_congr(
+        let lifted = pow_succ(&smaller, &product)?;
+        let exponent = pow_congr(
             &convert(
                 &env,
                 &Expr::Succ(Box::new(measure_k.clone())),
@@ -1922,7 +1924,7 @@ pub fn kraft_two_pow_is_a_pow_of_the_measure() -> Result<(Env, Thm), Error> {
             )?,
             &lifted,
         )?;
-        crate::kernel::pow_congr(
+        pow_congr(
             &convert(&env, &(two.clone() * two_pow_k), &at(TWO_POW, &next))?,
             &exponent,
         )?

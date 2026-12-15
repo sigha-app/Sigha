@@ -16,10 +16,8 @@ use crate::eisenstein::{
     norm_mul_at_mirror, norm_mul_at_unconditional, norm_mul_imag, norm_mul_real, norm_nat_swap,
     norm_nat_total, same_terms_flat,
 };
-use crate::kernel::{
-    add_congr, assume, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym,
-    trans, Error, Expr, Prop, Thm,
-};
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::{add_congr, assume, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym, trans};
 use crate::peano;
 
 /// `e` with every `Lit(2) * t` written as `t + t`, and the proof.
@@ -150,7 +148,7 @@ pub fn witness_collapse() -> Result<usize, Error> {
     let s1 = trans(&sym(&l)?, &both)?;
     let s2 = trans(&s1, &r)?;
     let c = peano::add_cancel_at(&k, &zero, &t)?;
-    Ok(crate::kernel::imp_elim(&c, &s2)?.steps())
+    Ok(imp_elim(&c, &s2)?.steps())
 }
 
 /// `or_elim` costs 1 step. Nothing is saved by avoiding it: every route needs it

@@ -33,11 +33,8 @@
 //! `le_antisym` and the two congruences for the arithmetic. Nothing goes through
 //! `prove`, so no theorem here is prover-backed.
 
-use crate::kernel::{
-    add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume,
-    exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl,
-    subst, sym, Error, Expr, Prop, Thm,
-};
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::{add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, subst, sym};
 use crate::peano::{self, chain};
 use crate::subtract::min_rel;
 
