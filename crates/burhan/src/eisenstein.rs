@@ -3436,6 +3436,145 @@ pub fn norm_sum_of_two_grows(
     le_intro(&nx.clone(), ns, &nb_t, &peano::chain(&[sym(&regroup)?, sym(&cancel)?])?)
 }
 
+/// `b + ka = a`, `c + kc = d`, `nx = ka*ka + a*b`, `nb = kc*kc + c*d`,
+/// `ns = ks*ks + (a+c)*(b+d)`, and one orientation of the two distances
+/// (`ka = kc + ks` or `kc = ka + ks`)  |-
+///   `ns + a*d + b*c = nx + nb + 2*(a*c) + 2*(b*d)`.
+///
+/// The identity of [`norm_sum_of_two`] on the other side of `apart`: the second
+/// element's larger coordinate is the smaller one plus its distance, so the sum's
+/// distance is the *difference* of the two, not the sum. That is why the two
+/// orientations are not one statement with a sign: `ka + kc` and `|ka - kc|` are
+/// different numbers, and which one the sum carries is decided by which of `ka`,
+/// `kc` is larger.
+fn norm_sum_mixed_branch(
+    a: &Expr,
+    b: &Expr,
+    nx: &Expr,
+    c: &Expr,
+    d: &Expr,
+    nb: &Expr,
+    ns: &Expr,
+    h_ax: &Thm,
+    h_cd: &Thm,
+    h_x: &Thm,
+    h_b: &Thm,
+    h_s: &Thm,
+    branch: &Thm,
+) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let lhs = ns.clone() + (ad + bc);
+    let goal = (nx.clone() + nb.clone()) + ((two.clone() * ac) + (two.clone() * bd));
+    let back_a = sym(h_ax)?;
+    let back_c = sym(h_cd)?;
+    let (l1, p1) = rewrite_everywhere(&lhs, h_s)?;
+    let (l2, p2) = rewrite_everywhere(&l1, &back_a)?;
+    let (l3, p3) = rewrite_everywhere(&l2, &back_c)?;
+    let (l4, p4) = rewrite_everywhere(&l3, branch)?;
+    let (l5, p5) = expand_all(&l4)?;
+    let (r1, q1) = rewrite_everywhere(&goal, h_x)?;
+    let (r2, q2) = rewrite_everywhere(&r1, h_b)?;
+    let (r3, q3) = rewrite_everywhere(&r2, &back_a)?;
+    let (r4, q4) = rewrite_everywhere(&r3, &back_c)?;
+    let (r5, q5) = rewrite_everywhere(&r4, branch)?;
+    let (r6, q6) = expand_all(&r5)?;
+    let core = same_sum(&l5, &r6)?;
+    peano::chain(&[
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        core,
+        sym(&q6)?,
+        sym(&q5)?,
+        sym(&q4)?,
+        sym(&q3)?,
+        sym(&q2)?,
+        sym(&q1)?,
+    ])
+}
+
+/// `b + ka = a`, `c + kc = d`, `(ka = kc + ks or kc = ka + ks)`, the three value
+/// equations  |-  the identity of [`norm_sum_of_two`] at the difference.
+///
+/// The disjunction is `ks = |ka - kc|` written without a subtraction, and it is
+/// the whole of the case: the sum of the two elements carries the difference of
+/// their distances, and the two orientations of that difference are the two
+/// branches.
+pub fn norm_sum_of_two_mixed(
+    a: &Expr,
+    b: &Expr,
+    nx: &Expr,
+    c: &Expr,
+    d: &Expr,
+    nb: &Expr,
+    ns: &Expr,
+    h_ax: &Thm,
+    h_cd: &Thm,
+    h_x: &Thm,
+    h_b: &Thm,
+    h_s: &Thm,
+    h_split: &Thm,
+) -> Result<Thm, Error> {
+    let (below, above) = match h_split.concl() {
+        Prop::Or(l, r) => (l.as_ref().clone(), r.as_ref().clone()),
+        _ => return Err(Error::Shape("norm_sum_of_two_mixed needs a disjunction")),
+    };
+    let left = {
+        let h = assume(below.clone())?;
+        let body = norm_sum_mixed_branch(a, b, nx, c, d, nb, ns, h_ax, h_cd, h_x, h_b, h_s, &h)?;
+        imp_intro(&below, &body)?
+    };
+    let right = {
+        let h = assume(above.clone())?;
+        let body = norm_sum_mixed_branch(a, b, nx, c, d, nb, ns, h_ax, h_cd, h_x, h_b, h_s, &h)?;
+        imp_intro(&above, &body)?
+    };
+    or_elim(h_split, &left, &right)
+}
+
+/// The mixed identity as a closed statement.
+fn norm_sum_of_two_mixed_stated() -> Result<Thm, Error> {
+    let v = |n: &str| Expr::var(n);
+    let (a, b, ka, nx) = (v("a"), v("b"), v("ka"), v("nx"));
+    let (c, d, kc, nb) = (v("c"), v("d"), v("kc"), v("nb"));
+    let (ns, ks) = (v("ns"), v("ks"));
+    let h_ax = Prop::Eq(b.clone() + ka.clone(), a.clone());
+    let h_cd = Prop::Eq(c.clone() + kc.clone(), d.clone());
+    let h_x = Prop::Eq(nx.clone(), (ka.clone() * ka.clone()) + (a.clone() * b.clone()));
+    let h_b = Prop::Eq(nb.clone(), (kc.clone() * kc.clone()) + (c.clone() * d.clone()));
+    let h_s = Prop::Eq(
+        ns.clone(),
+        (ks.clone() * ks.clone()) + (a.clone() + c.clone()) * (b.clone() + d.clone()),
+    );
+    let h_split = Prop::Or(
+        Box::new(Prop::Eq(ka.clone(), kc.clone() + ks.clone())),
+        Box::new(Prop::Eq(kc, ka + ks)),
+    );
+    let t_ax = assume(h_ax.clone())?;
+    let t_cd = assume(h_cd.clone())?;
+    let t_x = assume(h_x.clone())?;
+    let t_b = assume(h_b.clone())?;
+    let t_s = assume(h_s.clone())?;
+    let t_split = assume(h_split.clone())?;
+    let body = norm_sum_of_two_mixed(
+        &a, &b, &nx, &c, &d, &nb, &ns, &t_ax, &t_cd, &t_x, &t_b, &t_s, &t_split,
+    )?;
+    imp_intro(
+        &h_split,
+        &imp_intro(
+            &h_s,
+            &imp_intro(
+                &h_b,
+                &imp_intro(&h_x, &imp_intro(&h_cd, &imp_intro(&h_ax, &body)?)?)?,
+            )?,
+        )?,
+    )
+}
+
 /// The identity as a closed statement, at variables: the five hypotheses of
 /// [`norm_sum_of_two`] carried in front of it.
 fn norm_sum_of_two_stated() -> Result<Thm, Error> {
@@ -5795,6 +5934,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("norm_nat_shape", norm_nat_shape()?),
         ("norm_sum_of_two", norm_sum_of_two_stated()?),
         ("norm_sum_of_two_grows", norm_sum_of_two_grows_stated()?),
+        ("norm_sum_of_two_mixed", norm_sum_of_two_mixed_stated()?),
         ("mul_real_is_the_integer_difference", mul_real_is_the_integer_difference()?),
         ("mul_imag_is_the_integer_sum", mul_imag_is_the_integer_sum()?),
         ("norm_nat_total", norm_nat_total()?),
