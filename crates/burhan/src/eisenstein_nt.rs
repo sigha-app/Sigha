@@ -885,6 +885,52 @@ pub fn unit_one() -> Result<Thm, Error> {
     Ok(t)
 }
 
+/// `N(x) = n`: the norm of an element as a **natural**, with one witness.
+///
+/// The norm is the integer `first - second` at `z::norm_coordinates`. Written
+/// `second + n = first` it is a natural with a single witness, and no
+/// subtraction witness: that is the shape every comparison in this lane needs,
+/// because `Prop::Le` is the kernel's only order and it is over the naturals.
+///
+/// One witness, not three. A statement that carries a distance and a value
+/// separately pays for both in every proof under it.
+pub fn element_norm(x: &Coords, n: &Expr) -> Prop {
+    let (first, second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    Prop::Eq(second + n.clone(), first)
+}
+
+/// `N(x) = n  ->  N(x) = n'  ->  n = n'`: the norm has one value.
+///
+/// Both equations end at the norm's first side, so `n` and `n'` are equal after
+/// one commutation each and a cancellation. This is the half of the predicate's
+/// standing that is free; the other half is `element_norm_total`, which needs
+/// `4*N` to be a sum of two squares (`four_norm`) before a norm can be said to
+/// exist at all.
+pub fn element_norm_unique(x: &Coords, n: &Expr, np: &Expr) -> Result<Thm, Error> {
+    let (first, second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    let h1 = assume(element_norm(x, n))?; // second + n = first
+    let h2 = assume(element_norm(x, np))?; // second + n' = first
+    let chained = peano::chain(&[
+        sym(&peano::add_comm_at(&second, n)?)?, // n + second = second + n
+        h1,                                     //             = first
+        sym(&h2)?,                              //             = second + n'
+        peano::add_comm_at(&second, np)?,       //             = n' + second
+    ])?;
+    let eq = crate::recorder::imp_elim(&peano::add_cancel_at(n, np, &second)?, &chained)?;
+    let t = imp_intro(
+        &element_norm(x, n),
+        &imp_intro(&element_norm(x, np), &eq)?,
+    )?;
+    let mut t = t;
+    for name in ["np", "n"] {
+        t = all_intro(name, &t)?;
+    }
+    for name in ["x4", "x3", "x2", "x1"] {
+        t = all_intro(name, &t)?;
+    }
+    Ok(t)
+}
+
 /// `N(x) = 1  |-  x` is a unit, the conjugate being the inverse.
 ///
 /// The norm is the integer `a*a + b*b - a*b` at the pair `z::norm_coordinates`, and
@@ -1434,11 +1480,29 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("unit_minus_omega_squared", unit_minus_omega_squared()?),
         ("six_units_are_distinct", six_units_are_distinct()?),
         ("mul_is_commutative", all4(xs, &all4(ys, &mul_is_commutative(&x, &y)?)?)?),
-    ])
+            (
+            "element_norm_unique",
+            element_norm_unique(&coords("x"), &Expr::var("n"), &Expr::var("np"))?,
+        ),
+])
 }
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_element_norm_is_one_witness_and_one_value() {
+        let x = coords("x");
+        let (n, np) = (Expr::var("n"), Expr::var("np"));
+        println!("element_norm: {}", crate::peano::show(&element_norm(&x, &n)));
+        let t = element_norm_unique(&x, &n, &np).unwrap();
+        println!(
+            "element_norm_unique steps={} occ={}",
+            t.steps(),
+            t.occurrences()
+        );
+        println!("  {}", crate::peano::show(t.concl()));
+    }
     use super::*;
 
     #[test]
