@@ -9,13 +9,15 @@
 //! two is the successor chain. `Lit(2)` and `S(S(0))` are the same number and
 //! different terms, which is the same price `data::fact_positive` pays for one.
 //!
-//! Every proof below is written out: the inductions are `kernel::induction`, the
+//! Every proof below is written out: the inductions are `induction`, the
 //! case split is `or_elim`, and the arithmetic is `add_comm`, `add_assoc` and the
 //! two product equations. Nothing goes through `prove`.
 
-use crate::kernel::{
-    self, Error, Expr, Prop, Thm, all_intro, assume, exists_elim, exists_intro,
-    imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym, trans,
+use crate::{Error, Expr, Prop, Thm};
+use crate::recorder::{
+    add_congr, all_intro, assume, exists_elim, exists_intro, imp_intro, or_elim,
+    or_intro_left, or_intro_right, refl, succ_add_ax, succ_congr, succ_mul_ax, sym, trans,
+    zero_add_ax, zero_mul_ax, induction,
 };
 use crate::peano;
 
@@ -54,17 +56,17 @@ pub fn even_zero() -> Result<Thm, Error> {
     // A closure and not a `fn`: a named function that builds a `Thm` is a theorem
     // the index has to account for, and this is a step inside a proof.
         let twice = |k: &Expr| -> Result<Thm, Error> {
-            kernel::trans(
-                &kernel::succ_mul_ax(&one(), k)?, // S(S 0)*k = k + S(0)*k
-                &kernel::trans(
-                    &kernel::add_congr(
+            trans(
+                &succ_mul_ax(&one(), k)?, // S(S 0)*k = k + S(0)*k
+                &trans(
+                    &add_congr(
                         &refl(k)?,
-                        &kernel::trans(
-                            &kernel::succ_mul_ax(&Expr::Lit(0), k)?, // S(0)*k = k + 0*k
-                            &kernel::add_congr(&refl(k)?, &kernel::zero_mul_ax(k)?)?, // = k + 0
+                        &trans(
+                            &succ_mul_ax(&Expr::Lit(0), k)?, // S(0)*k = k + 0*k
+                            &add_congr(&refl(k)?, &zero_mul_ax(k)?)?, // = k + 0
                         )?,
                     )?, // = k + (k + 0)
-                    &kernel::add_congr(&refl(k)?, &peano::add_zero_at(k)?)?, // = k + k
+                    &add_congr(&refl(k)?, &peano::add_zero_at(k)?)?, // = k + k
                 )?,
             )
         };
@@ -103,26 +105,26 @@ pub fn even_or_odd() -> Result<Thm, Error> {
         // `x + 1 = S x`: `+` is defined on its right argument, so the one has to
         // cross to the left first.
         let plus_one = |x: &Expr| -> Result<Thm, Error> {
-            kernel::trans(
+            trans(
                 &peano::add_comm_at(x, &one())?, // x + S(0) = S(0) + x
-                &kernel::trans(
-                    &kernel::succ_add_ax(&Expr::Lit(0), x)?, // = S(0 + x)
-                    &kernel::succ_congr(&kernel::zero_add_ax(x)?)?, // = S x
+                &trans(
+                    &succ_add_ax(&Expr::Lit(0), x)?, // = S(0 + x)
+                    &succ_congr(&zero_add_ax(x)?)?, // = S x
                 )?,
             )
         };
         let twice = |k: &Expr| -> Result<Thm, Error> {
-            kernel::trans(
-                &kernel::succ_mul_ax(&one(), k)?, // S(S 0)*k = k + S(0)*k
-                &kernel::trans(
-                    &kernel::add_congr(
+            trans(
+                &succ_mul_ax(&one(), k)?, // S(S 0)*k = k + S(0)*k
+                &trans(
+                    &add_congr(
                         &refl(k)?,
-                        &kernel::trans(
-                            &kernel::succ_mul_ax(&Expr::Lit(0), k)?, // S(0)*k = k + 0*k
-                            &kernel::add_congr(&refl(k)?, &kernel::zero_mul_ax(k)?)?, // = k + 0
+                        &trans(
+                            &succ_mul_ax(&Expr::Lit(0), k)?, // S(0)*k = k + 0*k
+                            &add_congr(&refl(k)?, &zero_mul_ax(k)?)?, // = k + 0
                         )?,
                     )?, // = k + (k + 0)
-                    &kernel::add_congr(&refl(k)?, &peano::add_zero_at(k)?)?, // = k + k
+                    &add_congr(&refl(k)?, &peano::add_zero_at(k)?)?, // = k + k
                 )?,
             )
         };
@@ -136,7 +138,7 @@ pub fn even_or_odd() -> Result<Thm, Error> {
             let h = assume(inner.clone())?;
             // S n = S(2k0) = 2k0 + 1
             let at_succ = trans(
-                &kernel::succ_congr(&h)?,
+                &succ_congr(&h)?,
                 &sym(&plus_one(&(two() * k0.clone()))?)?,
             )?;
             let is_odd = exists_intro(
@@ -159,15 +161,15 @@ pub fn even_or_odd() -> Result<Thm, Error> {
             let h = assume(inner.clone())?;
             // S n = (2k0 + 1) + 1
             let opened_one = trans(
-                &kernel::succ_congr(&h)?,
+                &succ_congr(&h)?,
                 &sym(&plus_one(&(two_k.clone() + one()))?)?,
             )?;
             // (2k0 + 1) + 1 = 2k0 + (1 + 1)
             let regrouped = peano::add_assoc_at(&two_k, &one(), &one())?;
             // 1 + 1 = 2, and 2*1 = 2, so 2k0 + (1+1) = 2k0 + 2*1
             let one_plus_one = trans(
-                &kernel::succ_add_ax(&Expr::Lit(0), &one())?, // S(0) + S(0) = S(0 + S(0))
-                &kernel::succ_congr(&kernel::zero_add_ax(&one())?)?, // = S(S(0))
+                &succ_add_ax(&Expr::Lit(0), &one())?, // S(0) + S(0) = S(0 + S(0))
+                &succ_congr(&zero_add_ax(&one())?)?, // = S(S(0))
             )?;
             let two_times_one = trans(
                 &twice(&one())?, // 2*1 = 1 + 1
@@ -177,7 +179,7 @@ pub fn even_or_odd() -> Result<Thm, Error> {
             let bridge = trans(&one_plus_one, &sym(&two_times_one)?)?;
             let to_product = trans(
                 &regrouped,
-                &kernel::add_congr(&refl(&two_k)?, &bridge)?,
+                &add_congr(&refl(&two_k)?, &bridge)?,
             )?;
             // 2k0 + 2*1 = 2*(k0 + 1)
             let distrib = peano::distrib_at(&two(), &k0, &one())?; // 2*(k0+1) = 2*k0 + 2*1
@@ -199,7 +201,7 @@ pub fn even_or_odd() -> Result<Thm, Error> {
         or_elim(&ih, &from_even, &from_odd)?
     };
 
-    kernel::induction("n", &motive, &base, &step)
+    induction("n", &motive, &base, &step)
 }
 
 /// The list this module registers.
@@ -210,3 +212,4 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("even_or_odd", even_or_odd()?),
     ])
 }
+
