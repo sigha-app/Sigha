@@ -56,6 +56,7 @@
 //! burhan` tests: the suite runs them, and the count in the report is theirs.
 
 use crate::kernel::{self, Error, Expr, Prop, Thm};
+use crate::recorder::{convert, or_intro_left, or_intro_right, refl};
 use crate::peano;
 
 /// The most steps `normalize` takes before it refuses.
@@ -2295,7 +2296,7 @@ mod tests {
         let ctx = Ctx::with_env(env);
         let tree = Term::declared("Tree");
         let motive = Term::lam("t", tree.clone(), Term::prop(Prop::False));
-        let zero_is_zero = crate::kernel::refl(&Expr::lit(0)).expect("0 = 0 is a theorem");
+        let zero_is_zero = refl(&Expr::lit(0)).expect("0 = 0 is a theorem");
         let cases = vec![
             Case {
                 ctor: "leaf".to_string(),
@@ -2400,17 +2401,17 @@ mod tests {
 
         let proof_at = |t: &Term, n: u128| -> kernel::Thm {
             let computed =
-                kernel::convert(&env, &code(t), &Expr::lit(n)).expect("the code computes");
+                convert(&env, &code(t), &Expr::lit(n)).expect("the code computes");
             match n {
-                0 => kernel::or_intro_left(&computed, &inner(t)).expect("the left side"),
-                1 => kernel::or_intro_right(
+                0 => or_intro_left(&computed, &inner(t)).expect("the left side"),
+                1 => or_intro_right(
                     &eq_at(t, 0),
-                    &kernel::or_intro_left(&computed, &eq_at(t, 2)).expect("the middle"),
+                    &or_intro_left(&computed, &eq_at(t, 2)).expect("the middle"),
                 )
                 .expect("the right side"),
-                _ => kernel::or_intro_right(
+                _ => or_intro_right(
                     &eq_at(t, 0),
-                    &kernel::or_intro_right(&eq_at(t, 1), &computed).expect("the right of it"),
+                    &or_intro_right(&eq_at(t, 1), &computed).expect("the right of it"),
                 )
                 .expect("the right side"),
             }

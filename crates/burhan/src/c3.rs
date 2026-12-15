@@ -13,10 +13,9 @@
 //! them.
 
 use crate::data::{Case, Ctor, Env, Fn, Signature};
-use crate::kernel::{
-    Error, Expr, Prop, Thm, assume, convert, false_elim, imp_elim, imp_intro, lit_ne, refl, subst_eq,
-    sym, trans, Side,
-};
+use crate::kernel::{Error, Expr, Prop, Thm, Side};
+use crate::kernel::subst_eq;
+use crate::recorder::{all_elim, assume, convert, false_elim, imp_elim, imp_intro, lit_ne, refl, sym, trans};
 
 pub const C3: &str = "C3";
 pub const CE: &str = "c3_e";
@@ -431,7 +430,7 @@ pub fn the_sign_cannot_be_closed() -> Result<Thm, Error> {
     let h = assume(hyp.clone())?;
     let (one, six, seven) = (sn(1), sn(6), sn(7));
     let sum = Expr::Sym(SN_ADD.into(), vec![one.clone(), six.clone()]);
-    let instantiated = crate::kernel::all_elim(&crate::kernel::all_elim(&h, &one)?, &six)?;
+    let instantiated = all_elim(&all_elim(&h, &one)?, &six)?;
     let phi_one = convert(&env, &phi(&one), &term(CE4))?; // phi(1) = e
     let phi_six = convert(&env, &phi(&six), &term(CE4))?; // phi(6) = e
     let closed = imp_elim(&imp_elim(&instantiated, &phi_one)?, &phi_six)?; // phi(1+6) = e

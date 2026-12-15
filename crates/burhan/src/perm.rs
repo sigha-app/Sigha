@@ -8,17 +8,18 @@
 //! `prove` and reading a number afterwards.
 
 use crate::kernel::{Error, Expr, Thm};
+use crate::recorder::{add_congr, all_intro, refl, sym};
 use crate::peano;
 
 /// `(a + b) + c = (a + c) + b`: the last two summands of three swap.
 pub fn add_swap_last(a: &Expr, b: &Expr, c: &Expr) -> Result<Thm, Error> {
     peano::chain(&[
         peano::add_assoc_at(a, b, c)?,                           // (a+b)+c = a+(b+c)
-        kernel::add_congr(
-            &kernel::refl(a)?,
+        add_congr(
+            &refl(a)?,
             &peano::add_comm_at(b, c)?,
         )?,                                                       // = a+(c+b)
-        kernel::sym(&peano::add_assoc_at(a, c, b)?)?,             // = (a+c)+b
+        sym(&peano::add_assoc_at(a, c, b)?)?,             // = (a+c)+b
     ])
 }
 
@@ -66,7 +67,7 @@ pub fn sum8_perm(terms: &Summands<'_>) -> Result<Thm, Error> {
     let (ef, gh) = (e.clone() + f.clone(), g.clone() + h.clone());
     peano::chain(&[
         peano::add4_at(&ab, &cd, &ef, &gh)?, // ((a+b)+(c+d))+((e+f)+(g+h)) = ((a+b)+(e+f))+((c+d)+(g+h))
-        kernel::add_congr(
+        add_congr(
             &peano::add4_at(a, b, e, f)?, // (a+b)+(e+f) = (a+e)+(b+f)
             &peano::add4_at(c, d, g, h)?, // (c+d)+(g+h) = (c+g)+(d+h)
         )?,
@@ -77,23 +78,23 @@ use crate::kernel;
 
 /// `t` closed under `a`, `b`, `c`, innermost binder last.
 fn close3(t: Thm) -> Result<Thm, Error> {
-    let t = kernel::all_intro("c", &t)?;
-    let t = kernel::all_intro("b", &t)?;
-    kernel::all_intro("a", &t)
+    let t = all_intro("c", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
 }
 
 /// The same with `d` outermost.
 fn close4(t: Thm) -> Result<Thm, Error> {
-    let t = kernel::all_intro("d", &t)?;
+    let t = all_intro("d", &t)?;
     close3(t)
 }
 
 /// The same with `e`..`h` outside `a`..`d`.
 fn close8(t: Thm) -> Result<Thm, Error> {
-    let t = kernel::all_intro("h", &t)?;
-    let t = kernel::all_intro("g", &t)?;
-    let t = kernel::all_intro("f", &t)?;
-    let t = kernel::all_intro("e", &t)?;
+    let t = all_intro("h", &t)?;
+    let t = all_intro("g", &t)?;
+    let t = all_intro("f", &t)?;
+    let t = all_intro("e", &t)?;
     close4(t)
 }
 

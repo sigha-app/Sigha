@@ -27,9 +27,8 @@
 //! No kernel rule is added, and the three trusted lists do not move.
 
 use crate::affine::{int_add, int_mul, int_neg, Int};
-use crate::kernel::{
-    add_congr, all_intro, refl, sym, z_intro, Error, Expr, Prop, Thm,
-};
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::{add_congr, all_intro, refl, sym, z_intro};
 use crate::peano;
 
 /// An element `a + bw` of `Z[w]`: the coefficient of `1` and the coefficient of

@@ -14,9 +14,8 @@
 //! witness, `kraft` carries a difference of depths, and `zorder` carries the sign in
 //! a pair - so this is the one place that says what `a - b` means.
 
-use crate::kernel::{
-    all_intro, assume, exists_intro, imp_elim, imp_intro, sym, trans, Error, Expr, Prop, Thm,
-};
+use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::recorder::{all_elim, all_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, sym, trans, zero_add_ax};
 use crate::peano;
 
 /// `Sub(a, b, c)` is `a = b + c`.
@@ -75,7 +74,7 @@ pub fn sub_unique() -> Result<Thm, Error> {
 /// `forall a. Sub(a, 0, a)`: taking nothing out leaves the whole.
 pub fn sub_zero() -> Result<Thm, Error> {
     let a = Expr::var("a");
-    let eq = sym(&crate::kernel::zero_add_ax(&a)?)?; // a = 0 + a
+    let eq = sym(&zero_add_ax(&a)?)?; // a = 0 + a
     all_intro("a", &eq)
 }
 
@@ -127,7 +126,7 @@ pub fn min_exists() -> Result<Thm, Error> {
     let body = min_rel(&a, &b, &c);
     let left = le(&a, &b);
     let right = le(&b, &a);
-    let total = crate::kernel::all_elim(&crate::kernel::all_elim(&crate::total::le_total()?, &a)?, &b)?;
+    let total = all_elim(&all_elim(&crate::total::le_total()?, &a)?, &b)?;
 
     // `a <= b`: the witness is `a`, and `a = a and a <= b` is the first disjunct
     let branch = |witness: &Expr, other: &Expr, holds: &Thm, first: bool| -> Result<Thm, Error> {
@@ -185,7 +184,7 @@ pub fn max_exists() -> Result<Thm, Error> {
     let body = max_rel(&a, &b, &c);
     let left = le(&a, &b);
     let right = le(&b, &a);
-    let total = crate::kernel::all_elim(&crate::kernel::all_elim(&crate::total::le_total()?, &a)?, &b)?;
+    let total = all_elim(&all_elim(&crate::total::le_total()?, &a)?, &b)?;
     let branch = |witness: &Expr, other: &Prop, holds: &Thm, first: bool| -> Result<Thm, Error> {
         let half = and_intro(&refl(witness)?, holds)?;
         let disjunct = if first {
@@ -240,7 +239,7 @@ pub fn abs_exists() -> Result<Thm, Error> {
     let body = abs_rel(&a, &b, &c);
     let left = le(&a, &b);
     let right = le(&b, &a);
-    let total = crate::kernel::all_elim(&crate::kernel::all_elim(&crate::total::le_total()?, &a)?, &b)?;
+    let total = all_elim(&all_elim(&crate::total::le_total()?, &a)?, &b)?;
 
     // inside a branch: the witness is the `k` the inequality carries
     let branch = |hyp: &Prop, first: bool| -> Result<Thm, Error> {
@@ -259,7 +258,7 @@ pub fn abs_exists() -> Result<Thm, Error> {
             or_intro_right(&sub(&a, &b, &fresh), &eq)?
         };
         let ex = exists_intro(&body, "c", &fresh, &disjunct)?;
-        let out = crate::kernel::exists_elim(&h, "__d", &ex)?;
+        let out = exists_elim(&h, "__d", &ex)?;
         imp_intro(hyp, &out)
     };
     let left_branch = branch(&left, false)?; // a + k = b  ->  b = a + k  (second disjunct)

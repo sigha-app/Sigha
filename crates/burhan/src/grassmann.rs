@@ -35,9 +35,8 @@
 //!
 //! No kernel rule is added and no trusted list moves.
 
-use crate::kernel::{
-    and_intro, eval_lit, sym, trans, z_intro, Error, Expr, Op, Thm,
-};
+use crate::kernel::{Error, Expr, Op, Thm};
+use crate::recorder::{and_intro, eval_lit, sym, trans, z_intro};
 use crate::pow;
 
 /// The generator `e_i` is bit `i - 1` of a blade mask.
