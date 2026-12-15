@@ -831,6 +831,77 @@ impl Tactic for AddComm {
     }
 }
 
+/// The existential, closed with a witness the goal already carries.
+///
+/// `exists_intro` takes the witness as an argument, so a tactic that closes an
+/// existential has to produce the term, not just the proof. This one produces it from
+/// what is already in front of it: a binder in scope, or one of the literals a witness
+/// usually is. If a hypothesis states the body at that term, the goal closes with
+/// `exists_intro` over that hypothesis. If the body at the term is `t = t`, it closes by
+/// reflexivity, which is what `exists x. x = t` and `exists x. t = x` are.
+///
+/// It answers `None` for every existential it cannot witness that way, and that is most
+/// of them: the twenty-one in the library ask for a witness that has to be built, not
+/// found. `divmod_total` wants the quotient and remainder of `a` by `S(m)`, and no
+/// hypothesis states them. Inventing a term is not a step this layer can take, and a
+/// tactic that guessed one would be proving something else.
+pub struct ExistsWitness;
+
+impl Tactic for ExistsWitness {
+    fn name(&self) -> &'static str {
+        "exists"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Exists(name, body) = goal.target() else {
+            return Ok(None);
+        };
+        for witness in witnesses(goal) {
+            let Ok(at_witness) = crate::kernel::subst(body, name, &witness) else {
+                continue;
+            };
+            for hyp in goal.hyps() {
+                if let Hyp::Assumed { prop, by } = hyp {
+                    if prop.as_ref() == &at_witness {
+                        return Ok(Some(Outcome::Closed(crate::recorder::exists_intro(
+                            body, name, &witness, by,
+                        )?)));
+                    }
+                }
+            }
+            if let Prop::Eq(a, b) = &at_witness {
+                if a == b {
+                    let proof = crate::recorder::refl(a)?;
+                    return Ok(Some(Outcome::Closed(crate::recorder::exists_intro(
+                        body,
+                        name,
+                        &witness,
+                        &proof,
+                    )?)));
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// The terms a witness is taken from: the binders in scope, and the two literals a
+/// witness usually is. Nothing is built here, which is the whole limit of the tactic.
+fn witnesses(goal: &Goal) -> Vec<Expr> {
+    let mut out: Vec<Expr> = Vec::new();
+    for hyp in goal.hyps() {
+        if let Hyp::Var(name) = hyp {
+            out.push(Expr::var(name.as_str()));
+        }
+    }
+    out.push(Expr::lit(0));
+    out.push(Expr::lit(1));
+    out
+}
+
 /// The normaliser: `a = b` where both sides are sums of the same atoms closes with
 /// the sort's proof.
 ///
@@ -986,7 +1057,7 @@ impl Tactic for Rewrite {
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     static LIST: &[&dyn Tactic] =
-        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &AddComm, &SumNorm];
+        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &AddComm, &SumNorm, &ExistsWitness];
     LIST
 }
 
