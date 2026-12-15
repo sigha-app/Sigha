@@ -2534,6 +2534,106 @@ pub fn norm_is_zero_at_zero() -> Result<Thm, Error> {
 /// difference as the witness of the order it chose. The value is then the term
 /// `k*k + a*b`, so nothing has to be chosen for it: it is the same term the
 /// relation names, and the proof of it is `refl`.
+/// `b + k = a  |-  k*k + 2*(a*b) = a*a + b*b`: the distance form of the norm and
+/// the squared form are the same number.
+///
+/// `a² + b² = (a − b)² + 2ab`, which is `norm_z`'s equation on the real point
+/// read against `norm_nat`'s value `k*k + a*b`. The hypothesis is the direction
+/// `b + k = a` that `apart` carries; the conclusion has no subtraction in it.
+///
+/// The two sides meet after `right_nest` and one `align`: the left is five
+/// monomials once `2*(a*b)` is opened, and the right is the square of the sum
+/// opened the same way, so the work is the coefficient folding (`2*b*b` and
+/// `2*k*b` written as pairs) and one `mul_comm` on `b*k`.
+pub fn norm_value_at_the_distance(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let s = b.clone() + k.clone();
+    let (bb, kb, kk) = (
+        b.clone() * b.clone(),
+        k.clone() * b.clone(),
+        k.clone() * k.clone(),
+    );
+    let hyp = Prop::Eq(s.clone(), a.clone());
+    let h = assume(hyp.clone())?;
+    let back = sym(&h)?;
+    let ab = a.clone() * b.clone();
+    let aa = a.clone() * a.clone();
+    let ab_back = rewrite_in(&ab, &back)?;
+    let aa1 = rewrite_in(&aa, &back)?;
+    let aa_mid = match aa1.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value aa")) };
+    let aa2 = rewrite_in(&aa_mid, &back)?;
+    let aa_back = peano::chain(&[aa1, aa2])?;
+    let open_ab = peano::mul_distrib_right(&b, &b, &k)?;
+    let two_back = mul_congr(&refl(&two)?, &ab_back)?;
+    let two_open = mul_congr(&refl(&two)?, &open_ab)?;
+    let two_split = peano::distrib_at(&two, &bb, &kb)?;
+    let two_pair = add_congr(&two_at(&bb)?, &two_at(&kb)?)?;
+    let two_fold = peano::chain(&[two_open, two_split, two_pair])?;
+    let l1 = add_congr(&refl(&kk)?, &two_back)?;
+    let l2 = add_congr(&refl(&kk)?, &two_fold)?;
+    let left = peano::chain(&[l1, l2])?;
+    let open_aa = peano::distrib_at(&s, &b, &k)?;
+    let r1 = peano::mul_distrib_right(&b, &b, &k)?;
+    let r2 = peano::mul_distrib_right(&k, &b, &k)?;
+    let r2 = peano::chain(&[r2, add_congr(&peano::mul_comm_at(&b, &k)?, &refl(&kk)?)?])?;
+    let open_full = peano::chain(&[open_aa, add_congr(&r1, &r2)?])?;
+    let right = peano::chain(&[
+        add_congr(&aa_back, &refl(&bb)?)?,
+        add_congr(&open_full, &refl(&bb)?)?,
+    ])?;
+    let lt = match left.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value left")) };
+    let rt = match right.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value right")) };
+    let ln = right_nest(&lt)?;
+    let rn = right_nest(&rt)?;
+    let ltn = match ln.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value lnest")) };
+    let rtn = match rn.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value rnest")) };
+    let matched = align(&ltn, &rtn)?;
+    let body = peano::chain(&[left, ln, matched, sym(&rn)?, sym(&right)?])?;
+    imp_intro(&hyp, &body)
+}
+
+/// `sB + k = sA  |-  k*k + sA*sB <= sA*sA`: the norm of the point whose distance
+/// is `k` is under the square of the larger coordinate.
+///
+/// The step is `a <= a + m` and nothing else. `sA*sA` is `sA*(sB + k)`, which is
+/// `sA*sB + sA*k`, and `sA*k` is `(sB + k)*k`, which is `k*sB + k*k`; so the
+/// square is `sA*sB + (k*sB + k*k)`, the left side `k*k + sA*sB` plus `k*sB`
+/// written in another order. One `mul_comm`, two `add_assoc` and one
+/// `add_comm` take the sum to that shape, and no `align` is needed.
+pub fn norm_value_le_the_larger(sa: &Expr, sb: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let s = sb.clone() + k.clone();
+    let (kk, kb) = (k.clone() * k.clone(), k.clone() * sb.clone());
+    let hyp = Prop::Eq(s.clone(), sa.clone());
+    let h = assume(hyp.clone())?;
+    let back = sym(&h)?;
+    let asa = sa.clone() * sa.clone();
+    let aa1 = rewrite_in(&asa, &back)?;
+    let aa_mid = match aa1.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("le_larger aa")) };
+    let aa2 = rewrite_in(&aa_mid, &back)?;
+    let asb = sa.clone() * sb.clone();
+    let ab_back = rewrite_in(&asb, &back)?;
+    // `sA*sA = sA*sB + (k*sB + k*k)`
+    let split = peano::distrib_at(&s, &sb, &k)?;          // sA*(sB+k) = sA*sB + sA*k
+    let sak = sa.clone() * k.clone();
+    let open_k = peano::mul_distrib_right(&k, &sb, &k)?;   // (sB+k)*k = sB*k + k*k
+    let open_k = peano::chain(&[open_k, add_congr(&peano::mul_comm_at(&sb, &k)?, &refl(&kk)?)?])?;
+    let sak_back = rewrite_in(&sak, &back)?;              // sA*k = (sB+k)*k
+    let inner = peano::chain(&[sak_back.clone(), open_k])?;        // sA*k = k*sB + k*k
+    let s2 = add_congr(&refl(&(s.clone() * sb.clone()))?, &sym(&sak_back.clone())?)?;
+    let s3 = add_congr(&sym(&ab_back)?, &refl(&sak)?)?;
+    let s4 = add_congr(&refl(&asb)?, &inner)?;
+    let right = peano::chain(&[aa1, aa2, split, s2, s3, s4])?;
+    // `(k*k + sA*sB) + k*sB = k*k + (sA*sB + k*sB)` and on to the square
+    let x = kk.clone() + asb.clone();
+    let l1 = peano::add_assoc_at(&kk, &asb, &kb)?;
+    let l2 = peano::add_comm_at(&kk, &(asb.clone() + kb.clone()))?;
+    let l3 = peano::add_assoc_at(&asb, &kb, &kk)?;
+    let left = peano::chain(&[l1, l2, l3])?;
+    let bound = divmod::le_add_right(&x, &kb)?;            // x <= x + kb
+    let at = crate::order::le_congr_right(&bound, &peano::chain(&[left, sym(&right)?])?)?;
+    imp_intro(&hyp, &at)
+}
+
 pub fn norm_nat_total() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
@@ -7263,5 +7363,69 @@ mod coordinate_division_measured {
         assert_eq!(hand.steps(), script.steps(), "the script costs what the proof costs");
         assert_eq!(hand.occurrences(), script.occurrences());
         assert_eq!(a, b, "the script is not the same derivation");
+    }
+}
+
+#[cfg(test)]
+mod measure_quarter {
+    use super::*;
+
+    #[test]
+    fn the_two_pieces_alone() -> Result<(), Error> {
+        let v = Expr::var;
+        let t = norm_value_le_the_larger(&v("sA"), &v("sB"), &v("k"))?;
+        println!(
+            "LE_LARGER state={} steps={} occ={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences()
+        );
+        let d = norm_value_at_the_distance(&v("a"), &v("b"), &v("k"))?;
+        println!(
+            "AT_DIST state={} steps={} occ={}",
+            d.derivation_state(),
+            d.steps(),
+            d.occurrences()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_bound_the_three_quarters_route_needs() -> Result<(), Error> {
+        let v = Expr::var;
+        let (sa, sb, k, vv, n) = (v("sA"), v("sB"), v("k"), v("v"), v("N"));
+        let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+        let norm = k.clone() * k.clone() + sa.clone() * sb.clone();
+        let sa2 = sa.clone() * sa.clone();
+        let nn = n.clone() * n.clone();
+        let two_sa = two.clone() * sa.clone();
+        let h_pos = assume(Prop::Eq(two_sa.clone() + vv.clone(), n.clone()))?;
+        let h_apart = assume(Prop::Eq(sb.clone() + k.clone(), sa.clone()))?;
+        let le_n = imp_elim(&norm_value_le_the_larger(&sa, &sb, &k)?, &h_apart)?;
+        let le_2sa = le_intro(&two_sa, &n, &vv, &h_pos)?;
+        let scaled = order::mul_le_left(&le_n, &four)?;
+        let same = crate::t2::identity(
+            &(four.clone() * sa2.clone()),
+            &(two_sa.clone() * two_sa.clone()),
+        )?;
+        let at_square = order::le_congr_right(&scaled, &same)?;
+        let squared = square_monotone(&le_2sa)?;
+        let step1 = order::le_trans(&at_square, &squared)?;
+        let grown = divmod::le_add_right(&nn, &(two.clone() * nn.clone()))?;
+        let three_nn = crate::t2::identity(
+            &(nn.clone() + two.clone() * nn.clone()),
+            &(three.clone() * nn.clone()),
+        )?;
+        let step2 = order::le_congr_right(&grown, &three_nn)?;
+        let both = order::le_trans(&step1, &step2)?;
+        println!(
+            "QUARTER state={} steps={} occ={} hyps={}",
+            both.derivation_state(),
+            both.steps(),
+            both.occurrences(),
+            both.hyps().len()
+        );
+        println!("QUARTER concl {}", crate::peano::show(both.concl()));
+        Ok(())
     }
 }
