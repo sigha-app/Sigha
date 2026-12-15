@@ -378,6 +378,9 @@ mod tests {
             if a != b {
                 return Ok(None);
             }
+            // The point of this tactic is to close a goal with no record, so the test can
+            // show the engine refusing it.
+            // kernel-ok: an unrecorded step is what this fixture is for.
             Ok(Some(Outcome::Closed(crate::kernel::refl(a)?)))
         }
     }
@@ -726,4 +729,73 @@ mod tests {
             "the theorems whose builder does not carry their name, measured on the tree"
         );
     }
+
+/// Every `kernel::` call in the tactic layer has to say why it is not the recording one.
+///
+/// The kernel and the recorder export the same names, and one of each pair writes down what
+/// the step was applied to while the other does not. Calling the kernel one by mistake does
+/// not fail where it is written: the proof is built, the arithmetic is right, and the
+/// derivation comes back `no-derivation` or `hole` when the checker tries to replay it, ten
+/// steps later. It has happened three times in one day, 15 December 2026:
+///
+/// - `kernel::all_elim` instead of `recorder::all_elim` in the ring lane, which produced a
+///   number about a path with no sharing in it;
+/// - `kernel::eval_lit` instead of `recorder::eval_lit` in `sum::eval_numeral`, which made
+///   every theorem built on the numeral step a `hole` and had the engine refuse three of
+///   them;
+/// - `kernel::induction` instead of `recorder::induction` in the `induct` entry, written
+///   after the second one was found, which cost all forty-six proofs in the measurement.
+///
+/// So the default is inverted: a `kernel::` call in these files is refused unless its name
+/// is one of the few that build no theorem, or the line carries `kernel-ok: <reason>`.
+/// A reason is required because a guard that refuses for a reason nobody wrote stops people
+/// by luck.
+///
+/// This sits in the layer's own test module and not in `crates/burhan/tests/` because the
+/// claims matrix requires every test in that directory to be a cell's evidence or a contract
+/// row, and this guard is neither: it is a fact about the layer's code, not about a theorem.
+/// The kernel calls that build nothing: they answer a question about a proposition or a
+/// term and hand back no theorem, so there is no derivation to leave a hole in.
+const BUILD_NOTHING: &[&str] = &["subst", "prop_convert", "mentions"];
+
+/// The files that make up the tactic layer.
+const LAYER: &[&str] = &["tactics.rs", "sum.rs", "attempt.rs", "prove.rs"];
+
+#[test]
+fn no_unrecorded_kernel_call_in_the_layer() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut refused: Vec<String> = Vec::new();
+    for file in LAYER {
+        let text = std::fs::read_to_string(src.join(file))
+            .unwrap_or_else(|e| panic!("{file}: {e}"));
+        let mut previous = String::new();
+        for (index, line) in text.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            let mut rest = code;
+            while let Some(at) = rest.find("kernel::") {
+                let after = &rest[at + "kernel::".len()..];
+                let name: String = after
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                let excused = line.contains("kernel-ok:") || previous.contains("kernel-ok:");
+                // A type is not a rule: `kernel::Prop` builds nothing either.
+                let is_type = name.chars().next().is_some_and(|c| c.is_ascii_uppercase());
+                if !name.is_empty() && !is_type && !BUILD_NOTHING.contains(&name.as_str()) && !excused {
+                    refused.push(format!("{file}:{}: kernel::{name}", index + 1));
+                }
+                rest = &after[name.len()..];
+            }
+            previous = line.to_string();
+        }
+    }
+    assert!(
+        refused.is_empty(),
+        "these call the kernel where the recorder has the same name, so the step they take \
+         has no record and the checker cannot replay it:\n{}\n\nUse the recorder's name, or \
+         write `// kernel-ok: <reason>` on the line if the unrecorded call is the point.",
+        refused.join("\n")
+    );
+}
+
 }
