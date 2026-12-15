@@ -30,6 +30,36 @@ per-monomial shape pass 131,264 · the sort and the merges 405,653 · one merge
 699. Direct merging with no sorting merges nothing, because every duplicate is
 separated from its twin.
 
+## The same state on `t2::polynomial`
+
+The state in route 5 was measured again on the tree that carries `t2`: the same
+two sides, built by the same `evaluate` and `shear` - `gauss.rs` is not in this
+tree, so `crates/burhan/examples/measure_shear_t2.rs` carries the builder that
+tree had - and the check that it is the same state is the expansion: 96
+monomials a side, 66 distinct, 30 runs of like terms, on both sides.
+`cargo run --release -p burhan --example measure_shear_t2 -- shape`, `-- lhs`,
+`-- rhs`, `-- prove`.
+
+| state | route | `steps()` | `occurrences()` | tree |
+|-------|-------|-----------|-----------------|------|
+| 96 monomials, left side | `t2::polynomial` | 401,553 | 401,579 | `a536fcac` |
+| 96 monomials, right side | `t2::polynomial` | 396,518 | 396,544 | `a536fcac` |
+| the identity: both sides and the `trans` between them | `t2::polynomial` | 798,125 | 798,125 | `a536fcac` |
+
+`steps()` is `Thm::steps`, one record each; `occurrences()` is
+`Thm::occurrences`, a lemma once per use. Both are written down because they
+differ on these derivations, and a number is only comparable to one read off the
+same counter. The two normal forms are one term of 66 summands, so the identity
+closes. One side per process: 27 MB and 25 MB peak, 1.2 s each.
+
+Routes 1 and 5 cannot be measured on this tree. `prove::sum_equal` and
+`ring::collect_side`, the two functions those numbers came from, were removed in
+`a19ab833` ("burhan: ring is gone, and the proofs that leaned on it with it").
+`t2::polynomial` is the successor of route 5's stages on this state - the
+distribution, the per-monomial product form, the sort and the merge into one
+coefficient - so 401,553 and 396,518 are what those 96 monomials cost here, not
+the 761,440: the pipeline that produced 761,440 is not in this tree.
+
 ## What the table establishes about the engine
 
 - `collect_side` on 96 monomials collecting into 66 costs 761,440 steps and
