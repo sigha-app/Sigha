@@ -20,6 +20,8 @@
 # of their own, and the integer norm on top of them, before they can be cells.
 # operations it carries and the norm is not one of them: these five need a row
 # operations the grid already names and an affine map is none of them
+# pending: 3*N(2/3,1/3) = 3*3 at the deep hole: a numeral instance of the sharp bound, and the bound itself has no cell
+# pending: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q*q is the mixed corner's form as two squares; the matrix's columns are properties of one operation and a norm form is not one
 # pending: a + S(k) = a -> False. It is the add row's distinct law in scheme form; add/distinct already carries `add_distinct`, and this theorem is the same claim stated for a sum against its own first term, so it needs either that cell to take it as evidence or a column "a sum cannot be its own addend", which the matrix does not have
 # pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
 # pending: a^(p+q) = a^p * a^q. No column holds it: the matrix's columns are properties of one operation, and this law is about two (+ inside the exponent, * outside). It needs a column for cross-operation laws, or the applied matrix `unclaimed.tsv` says does not exist yet
@@ -28,16 +30,28 @@
 # pending: associativity with a blade on the left, one step of the bilinear route
 # pending: e_i * e_i = 0 is the wedge row's own law and there is no wedge row
 # pending: forall k. k = 0 or exists j. k = S(j). It is a fact about Nat, not about any row or column of this matrix: no operation appears in it
+# pending: forall n. n = 0 or exists s. n = S(s): a fact about Nat, not about any row or column of the matrix
 # pending: graded commutativity: the matrix's commutativity column is for one operation and this law carries a sign that depends on the two degrees
 # pending: k + j = 0 -> k = 0. It is add/distinct's territory, but the cell carries `add_distinct` and this is the zero case of it, stated under two binders; it needs that cell to take it or a column for "a sum is zero only when both are"
 # pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
 # pending: norm_mul_z and six_is_k_products are one identity on the integer carrier `ZEq`, stated as a pair of numerals rather than an equation between naturals, and the matrix has no column for that carrier: its columns are properties of one operation on `N` and a `ZEq` row would need the z cell that `matrix` reports as not-a-shape. The unconditional theorem above is the same claim decided by a case split, so this one needs the cell the split avoided.
 # pending: not (S(b) <= a) -> a <= b. It is a consequence of le/total, which already carries `le_total`; it is the same law in the contrapositive, so it needs that cell to take it or a column for the order's trichotomy
+# pending: not (n = 0) -> exists s. n = S(s): a fact about Nat, not about any row or column of the matrix
 # pending: one coordinate of the distributivity law; it is the size of a single link in a per-coordinate construction and not a claim of its own
+# pending: the bound scaled to the difference and cancelled against N(beta); it is the assembly's last step and states nothing beyond the bound
+# pending: the bridge from the signed norm to the natural one; it carries a hypothesis, and no row of the matrix states a norm
 # pending: the e_12 coordinate of a product of two vectors is the two-by-two minor: it is the sign of the algebra, and no wedge row exists
+# pending: the four corners are exhaustive for a point of the fundamental domain; it is a disjunction and no row of the matrix holds one
 # pending: the function that measures one coordinate of the associativity identity; it is a measurement and not a claim
+# pending: the gap identity the sharp region squares through; it is one step of a chain and states no bound of its own
 # pending: the law of cosines at 120 degrees is an identity in two naturals; the matrix's rows are one operation's properties and this is a cross-operation law
 # pending: the mirror of a hypothesis-carrying branch of norm multiplicativity on N^4, one lemma each, and the assembly that closes them (norm_mul_at_unconditional: Exists k, no hypothesis, 23589 steps). The path is one theorem now, but it states an existence, not a bound, so no row of the matrix holds it and the cell it needs is an existence column, not a row that exists.
+# pending: the mixed corner's bound 3*n <= N*N; no matrix cell states a covering-radius bound
+# pending: the norm does not move under -1; the matrix's rows are one operation's properties and a unit action on Z[omega] is not one
+# pending: the norm does not move under -omega; a unit action on Z[omega] is not one operation's property
+# pending: the norm does not move under -omega^2; a unit action on Z[omega] is not one operation's property
+# pending: the norm does not move under omega; a unit action on Z[omega] is not one operation's property
+# pending: the norm does not move under omega^2; a unit action on Z[omega] is not one operation's property
 # pending: the norm is anisotropic - a pair whose norm is zero is the pair of zeros. It is a fact about the norm, which is a relation and not one of the matrix rows, the same reason norm_nat is pending; it is the Z[omega] instance of the discriminant layer main asked for
 # pending: the norm of a + bω, as a natural number. The matrix's rows are the
 # pending: the number of blades is the power, and the matrix has no row for the exterior algebra's multiplication
@@ -45,28 +59,14 @@
 # pending: the same law at the argument of 1+w, where the mixed term is -ab; a cross-operation law
 # pending: the same law at the top blade of the two-generator algebra
 # pending: the same law with the sides the other way
+# pending: the same-sign corner's bound without an order on the pair; no matrix cell states a covering-radius bound
+# pending: the sharp region's bound 3*n <= N*N; no matrix cell states a covering-radius bound
 # pending: the square of a difference is the two squared lengths less the two mixed terms: the law of cosines before an angle is chosen, and the matrix's rows are one operation's properties
 # pending: the wedge distributes over a sum on the left, and no wedge row exists
 # pending: the wedge distributes over a sum on the right, and no wedge row exists
 # pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
 # pending: x*x = 0 -> x = 0. It is a fact about a square, not about an operation the matrix has a row for; it is the step norm_nat_zero stands on, and it goes with it when a column exists for "a square is zero only at zero"
 # reasons:
-# pending: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q*q is the mixed corner's form as two squares; the matrix's columns are properties of one operation and a norm form is not one
-# pending: the gap identity the sharp region squares through; it is one step of a chain and states no bound of its own
-# pending: the bridge from the signed norm to the natural one; it carries a hypothesis, and no row of the matrix states a norm
-# pending: the norm does not move under -1; the matrix's rows are one operation's properties and a unit action on Z[omega] is not one
-# pending: the norm does not move under -omega; a unit action on Z[omega] is not one operation's property
-# pending: the norm does not move under -omega^2; a unit action on Z[omega] is not one operation's property
-# pending: the norm does not move under omega; a unit action on Z[omega] is not one operation's property
-# pending: the norm does not move under omega^2; a unit action on Z[omega] is not one operation's property
-# pending: the mixed corner's bound 3*n <= N*N; no matrix cell states a covering-radius bound
-# pending: the same-sign corner's bound without an order on the pair; no matrix cell states a covering-radius bound
-# pending: the sharp region's bound 3*n <= N*N; no matrix cell states a covering-radius bound
-# pending: the four corners are exhaustive for a point of the fundamental domain; it is a disjunction and no row of the matrix holds one
-# pending: 3*N(2/3,1/3) = 3*3 at the deep hole: a numeral instance of the sharp bound, and the bound itself has no cell
-# pending: the bound scaled to the difference and cancelled against N(beta); it is the assembly's last step and states nothing beyond the bound
-# pending: not (n = 0) -> exists s. n = S(s): a fact about Nat, not about any row or column of the matrix
-# pending: forall n. n = 0 or exists s. n = S(s): a fact about Nat, not about any row or column of the matrix
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -127,6 +127,7 @@ ceil_up	rule	kernel.rs
 coeffs	pending	eisenstein.rs
 compose_is_associative	pending	affine.rs
 convert	structural	kernel.rs
+coordinate_division	pending	eisenstein.rs
 coordinate_division_scripted	structural	eisenstein.rs
 coordinates_of_divides	pending	eisenstein_nt.rs
 cosines_at_120	pending	trig.rs
@@ -138,6 +139,8 @@ denominator_product	pending	fraction.rs
 derivation_is_a_product_rule	pending	dual.rs
 derivation_is_additive	pending	dual.rs
 det_scale	pending	tensor.rs
+difference_division	pending	eisenstein.rs
+difference_division_named	pending	eisenstein.rs
 difference_square_le	pending	eisenstein.rs
 dimension_is_two_to_the_n	pending	grassmann.rs
 distrib_at	instance	peano.rs
