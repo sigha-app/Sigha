@@ -404,3 +404,9 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
+norm_value_le_the_larger	pending	eisenstein.rs
+norm_value_at_the_distance	pending	eisenstein.rs
+form_le_additive	pending	eisenstein.rs
+four_form_le_three_quarters	pending	eisenstein.rs
+z_bounds_of_the_distance_left	pending	zorder.rs
+z_bounds_of_the_distance_right	pending	zorder.rs

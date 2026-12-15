@@ -273,11 +273,13 @@ fold_stated	triangle.rs	ef91dd9cb7edea7c
 fold_sum	t2.rs	6f9de32a143cb937
 fold_sum_literals	t2.rs	544fd89a31cd03db
 form_at_most_square	eisenstein.rs	be709aacabfe56d3
+form_le_additive	eisenstein.rs	2b6769be5539876e
 form_zero	eisenstein.rs	631fdd44abed0c0e
 form_zero_plus	eisenstein.rs	497ba55731d337ba
 four_a3_is_k_plus_three_x	eisenstein.rs	eb7a225cc43224b0
 four_at	eisenstein.rs	bb73e5917a867013
 four_b3_is_x_minus_k	eisenstein.rs	359c37fb5285bbd3
+four_form_le_three_quarters	eisenstein.rs	f99e1378985b4c98
 four_form_z	t2.rs	936ccb2156eb2c13
 four_norm	eisenstein.rs	3693b40076b693d8
 four_norm_le	eisenstein.rs	26ef7c2d94c5613f
@@ -495,6 +497,8 @@ norm_negative_split	eisenstein.rs	6db95988764f9d8e
 norm_positive_opened	eisenstein.rs	b224c4462d69b4c7
 norm_positive_split	eisenstein.rs	200f69c195244e2e
 norm_symmetries	measure.rs	a2a9f0d49173a224
+norm_value_at_the_distance	eisenstein.rs	bb98693b0a153040
+norm_value_le_the_larger	eisenstein.rs	05e1f76db6e27809
 norm_z	eisenstein.rs	bb4a312b2f248a1f
 norm_z_to_norm_nat	eisenstein.rs	bea9b46318b1aaee
 norm_z_unique	eisenstein.rs	2ddbaf1ad75b61c0
@@ -836,6 +840,8 @@ wrap	divmod.rs	6a9ae44c504c2d32
 wrap	tactics.rs	ff9cf7f0001b23d2
 z_add_congr	z.rs	42ee58eaa10d8e34
 z_add_zero	z.rs	3267ed5d644daa3d
+z_bounds_of_the_distance_left	zorder.rs	ee6d01e6da3216f8
+z_bounds_of_the_distance_right	zorder.rs	c381b488596cd3a2
 z_elim	kernel.rs	7d512d2c4af1538a
 z_eq_by_identity	t2.rs	fe1358f8f864aa4d
 z_intro	kernel.rs	e364a94c62f7036a

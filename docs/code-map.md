@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 51 `mod`, 956 `use`, 1009 path expressions written in the code. Glob imports in this tree: **136**, in **92** of the 622 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 57 `mod`, 956 `use`, 1012 path expressions written in the code. Glob imports in this tree: **142**, in **92** of the 628 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-86 modules.
+92 modules.
 
 ```mermaid
 graph LR
@@ -264,7 +264,11 @@ graph LR
   crate__dual(["dual"])
   crate__eisenstein(["eisenstein"])
   crate__eisenstein__coordinate_division_measured(["eisenstein::coordinate_division_measured"])
+  crate__eisenstein__measure_quarter(["eisenstein::measure_quarter"])
+  crate__eisenstein__measure_sign(["eisenstein::measure_sign"])
+  crate__eisenstein__measure_three_quarters(["eisenstein::measure_three_quarters"])
   crate__eisenstein__tests(["eisenstein::tests"])
+  crate__eisenstein__the_sign_is_what_the_bound_needs(["eisenstein::the_sign_is_what_the_bound_needs"])
   crate__eisenstein_nt(["eisenstein_nt"])
   crate__eisenstein_nt__tests(["eisenstein_nt::tests"])
   crate__elaborate(["elaborate"])
@@ -320,7 +324,9 @@ graph LR
   crate__z(["z"])
   crate__z__tests(["z::tests"])
   crate__zorder(["zorder"])
+  crate__zorder__measure_distance_bounds(["zorder::measure_distance_bounds"])
   crate__zorder__tests(["zorder::tests"])
+  crate__zorder__the_direction_of_associativity(["zorder::the_direction_of_associativity"])
 ```
 
 ### `burhan-parse`
@@ -1105,7 +1111,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1671 |
+| EXTRACTED | 1680 |
 | INFERRED | 345 |
 | AMBIGUOUS | 0 |
 
@@ -1323,13 +1329,13 @@ A glob brings names into a module with no edge written, so a count that passes t
 | module | glob imports |
 | --- | --- |
 | `crate` | 30 |
+| `crate::eisenstein` | 6 |
 | `crate::catalogue` | 4 |
 | `crate::divmod` | 4 |
 | `crate::order` | 3 |
+| `crate::zorder` | 3 |
 | `crate::c3` | 2 |
 | `crate::chain` | 2 |
-| `crate::eisenstein` | 2 |
 | `crate::enc::mp4_write` | 2 |
 | `crate::mac_abi` | 2 |
-| `crate::simd::sad` | 2 |
 
