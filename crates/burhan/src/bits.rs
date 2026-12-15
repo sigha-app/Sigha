@@ -11,8 +11,9 @@
 //! width has to be a numeral for that, which is why the caller passes one.
 
 use crate::bounds;
-use crate::kernel::*;
+use crate::kernel::{Error, Expr, Op, Prop, Thm};
 use crate::pow;
+use crate::recorder::*;
 
 /// `top(w) + 1 = 2^w`: the mask of width `w` is `top(w)`, and the power it is
 /// built from is one more.

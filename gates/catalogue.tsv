@@ -15,12 +15,12 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# emittable: 229 theorem(s) of 284 carry a derivation `recorder::emit` can write. This number
+# emittable: 231 theorem(s) of 284 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# no-derivation: 36 theorem(s) of 284 carry no recorded derivation at all, so the number in the
+# no-derivation: 34 theorem(s) of 284 carry no recorded derivation at all, so the number in the
 # occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost
-# of a proof. By module: data 3, divmod 2, kraft 29, pow 2. This line is a fact about the tree, not a pin: it moves with the
+# of a proof. By module: data 3, divmod 2, kraft 29. This line is a fact about the tree, not a pin: it moves with the
 # tree, and the `*` in the index marks the same rows.
 # prover-backed: 7 theorem(s) of 284 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
