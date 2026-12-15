@@ -476,7 +476,7 @@ new	artifact.rs	ca42da1863d2e19c
 new	data.rs	5621d4af4c5f82fa
 new	environment.rs	5c2f092c4d82d96a
 new	pi.rs	ff00f24b4fe7abaa
-new	tactics.rs	f8460964e148c6c4
+new	tactics.rs	4e2ef976b991e468
 next	pi.rs	73f51381083fbe61
 no_self_successor	peano.rs	abed7c20ad23ffc5
 node	pi.rs	e026758f162fa3e0
@@ -883,8 +883,11 @@ zsub	eisenstein.rs	5acb94de72c5f736
 entries	attempt.rs	d6e6dfec3bee03f3
 unknown_builders	attempt.rs	b4204196baff1182
 attempt	attempt.rs	55e96daaa16f99b2
-prove_with	attempt.rs	aa4ee5d03cf30eec
-goal_tactics	tactics.rs	31939121303d41a6
+prove_with	attempt.rs	54917f9b51b1dff9
+goal_tactics	tactics.rs	86e6d60ec5165894
 state	tactics.rs	91a8f5f29cbc9f5f
 prop	tactics.rs	651c9e97a30f71b2
 label	tactics.rs	5b7d902726ae4ca3
+at	tactics.rs	7649fc27f980627c
+position	tactics.rs	a4d3e4ac1589cd61
+assuming	tactics.rs	f8166977dbbc4460
