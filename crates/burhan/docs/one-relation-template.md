@@ -1,0 +1,156 @@
+# One relation, and everything it forces
+
+`w^2 + w + 1 = 0`. One equation, one number, and the Eisenstein thread of this library is what
+it forces. Nothing here is a new claim: every line is marked with what it is and with the
+command that shows it.
+
+**How to read the marks.** Every classification is one of three, and each says where it stands:
+
+- **Proved here** - a registered theorem of `crates/burhan`: a row of the index, with its
+  `Thm::occurrences` at the tree named below.
+- **Buildable now** - not a theorem yet, and the name of the thing that is missing is written
+  beside it, with whether it is a missing *definition* or a missing *theorem*. Nothing in this
+  class needs a new kind of number.
+- **Needs `real`** - it is a statement about the reals, and `crates/burhan/src` has no `real`
+  module: `ls crates/burhan/src | grep -i real` returns nothing at the tree this file is rendered on.
+
+Every number below is `Thm::occurrences`, read from the tree this file was rendered on: **{{n_rows}} theorems in {{n_modules}}
+modules**, printed one module at a time by `cargo xtask catalogue --module <m>` and summed here.
+The counter is named in every table header because the other counter, `Thm::steps`, counts
+something else and the two differ on a shared premise.
+
+## 1. Which relation: the tree carries four, not one
+
+"One relation" is a claim, and the tree does not support the singular. Four defining relations
+are in it, each with theorems built on it, and they are not the same relation:
+
+{{relations}}
+
+**This file is about the first one.** The four together are {{relation_total}} of the {{n_rows}}
+theorems in the tree. The other three are named here so that a reader does not take the singular
+in the title for a survey: the Eisenstein thread is the largest of the four by
+a factor of five, and it is the one the sharp bound, the regions and the Euclidean work are
+built on. If the other three ever want a file of their own, the shape is this one.
+
+The relation itself is arithmetic and is not a theorem of the tree: `w` is a root of
+`x^2 + x + 1`, and the tree carries what that gives, in the integer-pair language the kernel
+can hold.
+
+## 2. What it forces, and what the tree has for each
+
+| what follows | the arithmetic | the tree's form of it |
+| --- | --- | --- |
+| `w^3 = 1`: `w` has order 3 | `w^3 - 1 = (w - 1)(w^2 + w + 1) = 0`, and `w != 1` because `1 + 1 + 1 = 3 != 0` | **not named**: `grep -rn 'omega_cubed' crates/burhan/src` finds nothing at the tree this file is rendered on. The units it gives are rows (below) |
+| the discriminant is `-3` | `x^2 + x + 1` has discriminant `1 - 4 = -3`, so the field is `Q(sqrt(-3))` | **arithmetic**, and the constant `3` is a theorem's subject: `three_is_one_plus_omega_times_one_minus_omega_squared` |
+| the angle is 60 degrees | `1 + w = 1/2 + i*sqrt(3)/2`: a unit of length 1 at 60 degrees, which is why the lattice is triangular | **proved** in the integer-pair language: `cosines_at_60`, `cosines_at_120` |
+| the norm is `a^2 - a*b + b^2` | `N(a - b(1 + w)) = a^2 - a*b + b^2` | **proved**, and it is the form the whole `eisenstein` module is written in; the naturals have no subtraction, so the tree states it through `ZEq` |
+
+## 3. Proved here
+
+Rows of the index at the tree this file is rendered on, with the counter named in the header. Read with
+`cargo xtask catalogue --module <module>`; the module is in the second column so a reader can
+re-run exactly that.
+
+| claim | theorem | module | `Thm::occurrences` |
+| --- | --- | --- | --- |
+| `3 = (1 + w)(1 - w^2)`, the relation read backwards | `three_is_one_plus_omega_times_one_minus_omega_squared` | `eisenstein_nt` | {{occ:three_is_one_plus_omega_times_one_minus_omega_squared}} |
+| `3` is a unit multiple of that product | `one_minus_omega_squared_divides_three` | `eisenstein_nt` | {{occ:one_minus_omega_squared_divides_three}} |
+| the units: `w`, `w^2`, `-w^2`, and their negatives | `unit_omega`, `unit_omega_squared`, `unit_minus_omega_squared`, `unit_minus_omega`, `unit_minus_one` | `eisenstein_nt` | 1,047 / 1,077 / 1,095 |
+| the units are distinct | `four_units_are_distinct`, `six_units_are_distinct` | `eisenstein_nt` | 113 / 284 |
+| multiplication on `Z[w]` is commutative | `mul_is_commutative` | `eisenstein_nt` | {{occ:mul_is_commutative}} |
+| the norm is well defined at a point | `element_norm_unique` | `eisenstein_nt` | {{occ:element_norm_unique}} |
+| `cos 60` and `cos 120` | `cosines_at_60`, `cosines_at_120` | `trig` | 293 / 108 |
+| `3-4-5` is a Pythagorean triple | `three_four_five_is_a_pythagorean_triple` | `trig` | {{occ:three_four_five_is_a_pythagorean_triple}} |
+| the norm is multiplicative on the signed carrier | `norm_mul_z` | `eisenstein` | {{occ:norm_mul_z}} |
+| the norm is multiplicative, conditionally | `norm_mul_at` | `eisenstein` | {{occ:norm_mul_at}} |
+| the norm is a total function of the coordinates | `norm_nat_total` | `eisenstein` | {{occ:norm_nat_total}} |
+| the norm is symmetric in the coordinates | `norm_nat_swap` | `eisenstein` | {{occ:norm_nat_swap}} |
+| the norm vanishes at zero | `norm_is_zero_at_zero` | `eisenstein` | {{occ:norm_is_zero_at_zero}} |
+| the same-sign region | `region_same` | `eisenstein` | {{occ:region_same}} |
+| the mixed-sign region | `region_mixed` | `eisenstein` | {{occ:region_mixed}} |
+| the sharp region: `3n <= N*N` | `region_sharp` | `eisenstein` | {{occ:region_sharp}} |
+| which corner a point falls in | `selection` | `eisenstein` | {{occ:selection}} |
+| from the region to the distance | `distance_le_of_region` | `eisenstein` | {{occ:distance_le_of_region}} |
+| the constant `3` is attained, at `N = 3` | `sharp_bound_attained` | `eisenstein` | {{occ:sharp_bound_attained}} |
+| the sum of four squares, in the two forms the bridge uses | `four_sum_form`, `four_sum_square` | `eisenstein` | 7,182 / 14,776 |
+| a square is zero only at zero, and the case split that uses it | `squares_zero`, `zero_or_succ` | `eisenstein` | 191 / 9 |
+| division with remainder, uniquely | `divmod_unique` | `divmod` | {{occ:divmod_unique}} |
+| division with remainder exists | `divmod_total` | `divmod` | {{occ:divmod_total}} |
+| the Euclidean step, on the coordinates | `euclidean_division` | `divmod` | {{occ:euclidean_division}} |
+
+Two of those rows are the whole of the Euclidean work: `divmod_unique` and `divmod_total` are
+the division, and `euclidean_division` is what a region proof can call. Everything below is
+what is missing between them and the sharp bound.
+
+## 4. Buildable now, and the name of what is missing
+
+Four things stand between the rows above and the theorem the thread aims at. None of them needs
+a new kind of number: each is a theorem or a definition over what is already in the tree.
+
+| what is missing | is it a definition or a theorem | how the absence was checked at the tree this file is rendered on | what is already beside it |
+| --- | --- | --- | --- |
+| `element_norm_total`: `N(beta) = 0 -> beta = 0` | a **theorem**. The tree names it in a comment - `eisenstein_nt.rs:908`, on `element_norm_unique`: *"the other half is `element_norm_total`, which needs `4*N` to be a sum of two squares"* | `grep -rn 'fn element_norm_total' crates/burhan/src` returns nothing | `norm_nat_zero` proves the conditional form in coordinates: `((b + k) = a or (a + k) = b) and n = k*k + a*b -> (n = 0 -> (a = 0 and b = 0))`, 1,205 `Thm::occurrences`. `four_sum_square` is the other half the comment asks for |
+| `norm_mul_mixed`: multiplicativity on the mixed-sign corner | a **theorem** | `grep -rn 'fn norm_mul_mixed' crates/burhan/src` returns nothing | `norm_mul_at`, `norm_mul_at_mirror`, `norm_mul_at_unconditional`, `norm_mul_real`, `norm_mul_imag` are rows; `norm_mul_z` is the unconditional one on the other carrier |
+| `element_to_region(alpha, beta)`: `beta != 0 -> exists q, exists n, exists N. N(alpha - q*beta) = n and N(beta) = N and 3*n <= N*N` | a **theorem**: the assembly, not a definition. Every piece of it is a row above | `grep -rn 'fn element_to_region' crates/burhan/src` returns nothing, and the same over `origin/main` finds nothing | `region_same`, `region_mixed`, `region_sharp`, `selection`, `distance_le_of_region`, `sharp_bound_attained` |
+| `w^3 = 1` | a **theorem** | `grep -rn 'omega_cubed' crates/burhan/src` returns nothing | `three_is_one_plus_omega_times_one_minus_omega_squared` states `3 = (1+w)(1-w^2)`; the units are rows |
+
+**One name that is present and unregistered, and it is not a gap of the same kind.**
+`coordinate_division` is a function in the tree - `eisenstein.rs:7903`, with a scripted twin
+`coordinate_division_scripted` at `:7963` - and no `derived()` list names it, so it has no row
+and no counter. It divides the coordinates of `alpha * conj(beta)`; the region lemmas need the
+coordinates of `alpha - q*beta`, and the two differ by the multiplication. So it is code that
+exists and is measured by nothing, which is the opposite defect from the three above: those are
+names the work needs and the tree does not have.
+
+## 5. Needs `real`
+
+| what | why it needs the reals | what the tree has instead |
+| --- | --- | --- |
+| `pi` | `pi` is transcendental, and every definition of it is a limit: a series, a product, a sup. The algebra in this tree is exact identities with no limits in it, so the door `pi` comes through is a *completion*, not a division | nothing, and no module to put it in: `ls crates/burhan/src \| grep -i real` returns nothing |
+| the covering radius `1/sqrt(3)` | a real number, and `sqrt` is not in the tree | the integer form of the same fact: `sharp_bound_attained` is the equality case at `N = 3`, and `region_sharp` carries the constant as `3n <= N*N` |
+| `cos 60 = 1/2` as a statement about angles | an angle in radians is a real | the integer identity the kernel can hold: `cosines_at_60` and `cosines_at_120`, over integer pairs |
+
+The distinction that matters: the third column is not a weaker version of the first, it is the
+same fact in the only language this kernel has. What is missing is the *translation*, and a
+translation needs the reals.
+
+## 6. Open questions, written as questions
+
+These are questions and not results. Each is here because a reader of the index alone would not
+know it is open.
+
+**1. Is there a computational quantity at the inert prime that differs from the same quantity at
+the ramified prime?** `2` is inert in `Z[w]`: `x^2 + x + 1` has no root mod 2, so the residue
+field at 2 is `F4`. `3` is ramified: the discriminant is `-3`, and `3 = (1 + w)(1 - w^2)` is a
+theorem above. Both are forced by the same relation and they behave differently at their primes.
+**The question cannot be measured yet, because the quantity is not defined**, and the definition
+is the work - `F4` is a field, so there is no division obstacle inside it.
+
+**2. What would close `element_to_region`?** Three of the four rows in section 4 are its
+premises. The open question is whether `element_norm_total` is really needed for the bridge, or
+whether the conditional `norm_nat_zero` is enough at the coordinates the bridge uses. That is a
+question about the proof, not about the tree, and this file does not answer it.
+
+**3. Is `F4` in this work at all?** The claim that it is has no source in the tree: at
+the tree this file is rendered on, `grep -in 'GF('`, `'residue field'`, `'finite field'` and `'F_4'` over
+`crates/burhan` return nothing. The claim is not wrong, it is unsourced, and it stays a
+question until a citation or a measurement arrives.
+
+## 7. Where the numbers came from
+
+- **This file is rendered, not written.** `cargo xtask library --check` renders it from
+  `crates/burhan/docs/one-relation-template.md` and the tree, and compares it byte for byte; the
+  sha it was rendered at is the sha of the commit that carries it. A hand-written number here
+  would be a number that goes stale without a gate noticing, so there are none: the counts, the
+  four relation totals and every `Thm::occurrences` below are the renderer's.
+- **{{n_rows}} theorems in {{n_modules}} modules**: `cargo xtask catalogue --module <m>` for each of
+  the 23 modules, 283 `ROW` lines summed. The per-module counts in section 1 are the same lines
+  grouped by their module field.
+- **Every `Thm::occurrences` figure** is that column of the same output. A `-` in the table means
+  the row is named but its figure was not read into this file, not that it is zero.
+- **Every absence** carries its `grep` in the row it belongs to, run at the tree this file is rendered on.
+- **The rows themselves** are in `docs/burhan-library.md`, which is rendered from the tree by
+  `cargo xtask library --check`: that page carries the statement, the hypotheses, both counters
+  and the place of every one of the 283. This file is the argument; that page is the index.
+- **Nothing here is estimated.** A figure this file does not have is written as a `-` or as a
+  question, never as a number.

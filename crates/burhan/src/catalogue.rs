@@ -76,7 +76,7 @@ pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
 /// Ordered by module, and within a module by the order of its `derived()` list,
 /// so the index has one order that is the tree's rather than a second one
 /// somebody chose here.
-pub const MODULES: [(&str, &str, List); 24] = [
+pub const MODULES: [(&str, &str, List); 25] = [
     ("affine", crate::affine::LABEL, crate::affine::derived),
     ("c3", crate::c3::LABEL, crate::c3::derived),
     ("data", crate::data::LABEL, crate::data::derived),
@@ -85,6 +85,7 @@ pub const MODULES: [(&str, &str, List); 24] = [
     ("eisenstein", crate::eisenstein::LABEL, crate::eisenstein::derived),
     ("eisenstein_nt", crate::eisenstein_nt::LABEL, crate::eisenstein_nt::derived),
     ("fraction", crate::fraction::LABEL, crate::fraction::derived),
+    ("gauss", crate::gauss::LABEL, crate::gauss::derived),
     ("grassmann", crate::grassmann::LABEL, crate::grassmann::derived),
     ("kraft", crate::kraft::LABEL, crate::kraft::derived),
     ("lattice", crate::lattice::LABEL, crate::lattice::derived),
