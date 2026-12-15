@@ -214,7 +214,7 @@ expand_mul	prove.rs	a878cd008e66f7e1
 expand_prop	defs.rs	dbd1781179b511e1
 expand_prop_name	defs.rs	419848947cdbe5db
 expand_row	prove.rs	94b867227684d01e
-expanded	eisenstein.rs	f8c8a480d1caaca7
+expanded	eisenstein.rs	e349143bd4b350cc
 expr	elaborate.rs	f121f12ffa9877e4
 expr_in	elaborate.rs	fa7c87300b80609a
 expr_with	elaborate.rs	73f9a7e8026d5fab
@@ -357,7 +357,7 @@ lit	pi.rs	604de49c79a6feaa
 lit_le	order.rs	9ac09fe2c881373f
 lit_ne	kernel.rs	f39cce0d33d23aaa
 literal	fraction.rs	66e9a34e54cc63c5
-literals_out	eisenstein.rs	188d57b2108b473d
+literals_out	eisenstein.rs	779f332461a42fdc
 lookup	pi.rs	6274faa923292268
 luma_fits_budget	divmod.rs	925b475066867a63
 mask_is_the_fields_top	bits.rs	d06eb3daf007e164
