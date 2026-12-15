@@ -1,5 +1,7 @@
 # Distinguishing two numerals: a constant floor, and the gap never appears
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The routes, measured against each other*. The long form stays here.
+
 A theorem about our calculus, proved in the meta-language. It is **not** a
 theorem in the calculus, it adds nothing to the catalogue, and it must not be
 read as one.

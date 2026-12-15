@@ -1,5 +1,7 @@
 # The library: how a theorem is named, and where it goes
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *How a theorem is named, and where it goes*. The long form stays here.
+
 A theorem in this tree is a function that builds a `Thm` through the kernel, and a
 name in one module's `derived()` list. The list is the index: `cargo xtask
 catalogue` prints every name in it with the statement the kernel prints, the step

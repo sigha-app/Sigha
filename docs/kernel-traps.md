@@ -1,5 +1,7 @@
 # Kernel traps
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *Kernel traps*. The long form stays here.
+
 Every entry here cost somebody hours. Each one is three lines: the signature,
 the mistake it causes, and the right way. Nothing else.
 

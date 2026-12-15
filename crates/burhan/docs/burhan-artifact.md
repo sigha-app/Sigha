@@ -1,5 +1,7 @@
 # burhan-artifact 1
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The artifact format*. The long form stays here.
+
 A proof artifact is a kernel derivation written down. It is not a proof search and
 not a source file: it is the derivation itself, one line per kernel step, in
 dependency order. The checker replays every line through the kernel's own rule

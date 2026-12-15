@@ -1,5 +1,7 @@
 # The metric thread in `Z[omega]`: what the tree proves, and what it does not
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The metric thread in `Z[omega]`*. The long form stays here.
+
 One sentence holds the thread: `N(a + b*w) = a^2 - ab + b^2` is a quadratic form,
 its polarisation is a bilinear form `B`, the determinant `W` sits beside it, and
 `B^2 + 3*W^2 = 4*N(u)*N(v)` ties the three together. This records where each

@@ -1,5 +1,7 @@
 # Branches, and what each one came to
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *Branches, and what each one came to*. The long form stays here.
+
 Every branch ends in one of two ways: it lands on `main`, or it is archived with
 its number here. A branch that is neither is work nobody can account for.
 

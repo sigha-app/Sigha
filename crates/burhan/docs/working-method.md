@@ -1,5 +1,7 @@
 # Working method
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The working method*. The long form stays here.
+
 Three rules that this tree already runs on, written down in one place because two
 of them exist only as machinery and the third does not exist at all.
 
