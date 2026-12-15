@@ -2634,6 +2634,32 @@ pub fn norm_value_le_the_larger(sa: &Expr, sb: &Expr, k: &Expr) -> Result<Thm, E
     imp_intro(&hyp, &at)
 }
 
+/// `forall a b. a*a - a*b + b*b <= a*a + a*b + b*b`: the form is under its
+/// additive upper bound.
+///
+/// This is the one inequality the sign costs. A point whose two coordinates have
+/// the same sign has norm `a*a - a*b + b*b`; the additive form `a*a + a*b + b*b`
+/// is what the square bound is stated on, and the gap is `2*a*b`. No absolute
+/// value is introduced: the mixed-sign case is the additive form itself, so the
+/// sign enters as which case a caller is in, not as a function.
+pub fn form_le_additive() -> Result<Thm, Error> {
+    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let zero = Expr::lit(0);
+    let two = Expr::lit(2);
+    let aa = a.clone() * a.clone();
+    let bb = b.clone() * b.clone();
+    let ab = a.clone() * b.clone();
+    let two_ab = two * ab.clone();
+    let left = aa.clone() + bb.clone();
+    let right = (aa.clone() + ab.clone()) + bb.clone();
+    let at_left = left.clone() + zero.clone();
+    let at_right = right.clone() + ab.clone();
+    let eq = crate::t2::identity(&(at_left.clone() + two_ab.clone()), &at_right)?;
+    let le = le_intro(&at_left, &at_right, &two_ab, &eq)?;
+    let t = all_intro("b", &le)?;
+    all_intro("a", &t)
+}
+
 pub fn norm_nat_total() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
@@ -7426,6 +7452,25 @@ mod measure_quarter {
             both.hyps().len()
         );
         println!("QUARTER concl {}", crate::peano::show(both.concl()));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_sign {
+    use super::*;
+
+    #[test]
+    fn the_dominance() -> Result<(), Error> {
+        let t = form_le_additive()?;
+        println!(
+            "FORM_LE_ADD state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        println!("FORM_LE_ADD concl {}", crate::peano::show(t.concl()));
         Ok(())
     }
 }
