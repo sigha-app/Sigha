@@ -15,6 +15,17 @@ a mark is a mistake in this page:
   checked it.
 - **absent** - established not to be in the tree, by the command printed beside it.
 
+Two rules about the numbers here, because the trees under them move. Every line number is read
+at the tree named beside it, and the command to re-check one is
+`git show <sha>:<file> | sed -n '<n>p'`, not `grep -n` on your own checkout. And a number
+without a tree beside it is not a number, it is a remembered number.
+
+Every `eisenstein.rs` line at 2408 or higher on this page is read at `2e058887`, except `2408`
+itself, which is read at `5185eaa1` - the tree where `conjugate_coords` landed. The two spaces
+disagree: `conjugate_product` is `eisenstein.rs:2414` at `2e058887` and `:2422` at `5185eaa1`,
+and `norm_is_zero_at_zero` is `:2456` there and `:2459` here. Everything below 2408 holds on
+both.
+
 ## 1. The mirror
 
 The mirror in `Z[omega]` is the conjugate. With `w^2 = -1 - w`, the conjugate of
@@ -40,22 +51,30 @@ tree leans on it.
   `chain`, `z_intro`, `z_elim`, `assume`, `imp_intro` and `imp_elim`. Not one of those swaps a
   coordinate or negates one. `z_injective`'s own doc says as much: "No axiom and no
   induction."
-- **absent** the index carries no count for any of the three, so this page prints none. All
-  three are in the unregistered list at `docs/burhan-library.md:1406-1409` - the functions that
-  build a theorem and that no `derived()` list names - so `cargo xtask catalogue` never
-  rebuilds them: `git grep -o` for each name at `5185eaa1` finds four occurrences, the
-  definition, its `evidence:` row, the test that calls it, and that list, and no number
-  anywhere. Three figures are quoted for them elsewhere (20, 161, 485); none is printed here,
-  because none came with a counter and a tree a reader could check, and this machine has no
-  Rust toolchain to measure them again.
+- **absent** the index carries no count for any of the three, and the reason is structural:
+  `catalogue::MODULES` is `[(&str, List); 23]` (`crates/burhan/src/catalogue.rs:79-103`) and
+  `collect_entries` walks only those 23 `derived()` lists
+  (`crates/xtask/src/catalogue.rs:556-560`), so a theorem no list names has no row in
+  `--dump-rows` and is not one of the 278. All three are in the unregistered list at
+  `docs/burhan-library.md:1406-1409`.
+- **measured** the three figures, both counters, on `4db6ea04`: `z_add_assoc` 57 steps /
+  161 occurrences, `z_cancel_right` 213 / 485, `z_injective` 20 / 20, all three `emittable`.
+  The tree is named because it is not `origin`: `4db6ea04` is a local commit, so the run
+  cannot be repeated from the repository as it stands, and a reader who runs `--dump-rows` on
+  main will find no row for any of the three.
+- **measured** what each takes, which is why the two counters agree for one and not the others:
+  `z_add_assoc(&a..&f)` six variables (`z.rs:78`), `z_cancel_right(&a..&f)` six (`z.rs:127`),
+  `z_injective(&a, &c)` two (`z.rs:155`). `steps()` counts a premise once and `occurrences()`
+  once per use, so the two-variable proof reads the same number both ways and the
+  six-variable ones do not.
 
 - **paper** `N(a + b*w) = a*a - a*b + b*b`, so `N(conj(a + b*w)) = (a-b)^2 - (a-b)(-b) + b^2
   = a^2 - ab + b^2 = N(a + b*w)`. That is the whole of `N(z) = N(z-bar)`.
 - **absent** no registered theorem states `N(z) = N(conj z)`.
-  `git grep -n -E '"[a-z0-9_]*conj[a-z0-9_]*"' HEAD -- crates/burhan/src` prints nothing:
-  no name in any `derived()` list contains `conj` or `conjugate`. `grep -c '(x1 + x4)'
-  docs/burhan-library.md` prints `0` - that is the shape the conjugate takes in the pair
-  encoding, and no statement in the index carries it.
+  `git grep -n -E '"[a-z0-9_]*conj[a-z0-9_]*"' 4c36699b -- crates/burhan/src` prints nothing:
+  no name in any `derived()` list contains `conj` or `conjugate`. `git grep -c '(x1 + x4)'
+  4c36699b -- docs/burhan-library.md` exits `1` and prints nothing - that is the shape the
+  conjugate takes in the pair encoding, and no statement in the index carries it.
 - **registered** the nearest rows are about the norm and not about the mirror:
   `norm_is_zero_at_zero` (`eisenstein.rs:2456`, 74 steps / 204 occurrences, `emittable`),
   `norm_nat_swap` (`eisenstein.rs:2600`, 167 / 168, `emittable`), `element_norm_unique`
@@ -73,14 +92,14 @@ pair untouched and the imaginary pair swapped, which is `c - d*w`. That is the c
 of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
 
 - **measured** the right one: `crates/burhan/src/eisenstein_nt.rs:947`, the pair built at
-  `:957-962`. `grep -n 'the conjugate is' crates/burhan/src/eisenstein_nt.rs` prints line
-  939, whose text is `/// the conjugate is` followed by the pair `(a1 + b2, a2 + b1, b2, b1)`.
+  `:957-962`. `git grep -n 'the conjugate is' 4c36699b -- crates/burhan/src/eisenstein_nt.rs`
+  prints line 939, whose text is `/// the conjugate is` followed by the pair `(a1 + b2, a2 + b1, b2, b1)`.
   It is registered at 1,152 steps / 6,390 occurrences, `emittable`.
 - **measured** the wrong ones, all of the form `let bar/conj = Coords::new(..., i2, i1)`:
   `conjugate_product` at `eisenstein.rs:2414` with its local `bar` at `:2418`,
   `coordinate_division` at `:7079`, `coordinate_division_scripted` at `:7138`. None of the
-  three is in a `derived()` list: `git grep -n '"coordinate_division"' HEAD -- crates/`
-  prints nothing, and `git grep -n '"conjugate_product"' HEAD -- crates/` prints nothing
+  three is in a `derived()` list: `git grep -n '"coordinate_division"' 4c36699b -- crates/`
+  prints nothing, and `git grep -n '"conjugate_product"' 4c36699b -- crates/` prints nothing
   either.
 - **comment** `conjugate_product`'s doc at `eisenstein.rs:2409-2412` states the wrong rule
   in words: "The conjugate is that factor with its imaginary pair swapped, so both are the
@@ -89,14 +108,15 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
   `conjugate_coords` (`r1: z.r1 + z.i2`, `r2: z.r2 + z.i1`, `i1: z.i2`, `i2: z.i1`) and
   replaces the local `bar` construction with `let bar = conjugate_coords(beta);`. Inside
   `conjugate_product` that is 6 lines out and 1 in, and the function goes from 34 lines to 29.
-- **measured** and it is on main, as a cherry-pick and not a merge: `origin/main` is
-  `5185eaa1` (`burhan: conjugate omega to its inverse`), whose change to `eisenstein.rs` is
-  identical to the patch cut for this page (`04656da2`), and which adds one row to
+- **measured** and it is on main, as a cherry-pick and not a merge: `5185eaa1`
+  (`burhan: conjugate omega to its inverse`) is on main's history, and
+  `git merge-base --is-ancestor 5185eaa1 4c36699b` exits `0`. Its change to `eisenstein.rs` is
+  identical to the patch cut for this page (`04656da2`), and it adds one row to
   `gates/matrix/helpers.tsv` - for `same_coords` (`eisenstein.rs`, `4111bf72183f2286`), and not
   for `conjugate_coords`, which is the conjugate itself (`eisenstein.rs:2408`) and gets no row
   there.
-  `git merge-base --is-ancestor cae1674d HEAD` still exits non-zero. That command proves one
-  thing: `cae1674d` is not an ancestor of `HEAD`, which is to say the cherry-pick is not a
+  `git merge-base --is-ancestor cae1674d 4c36699b` still exits non-zero. That command proves one
+  thing: `cae1674d` is not an ancestor of `4c36699b`, which is to say the cherry-pick is not a
   merge. It does not prove the change is missing from the tree, because a cherry-pick leaves
   the original commit outside the history it lands in. Stated as the negative half alone, the
   command reads like a confirmation of the sentence above it, which is the mistake it should
@@ -118,11 +138,11 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
   `(a - b, -b)`" at `crates/burhan/README.md:388` - which is the conjugate the code no
   longer builds in `conjugate_product`.
 - **absent** no function by that name is in the tree:
-  `git grep -n 'fn conj_is_multiplicative' HEAD -- crates/` prints nothing.
+  `git grep -n 'fn conj_is_multiplicative' 4c36699b -- crates/` prints nothing.
 
 ## 4. `preimage` was never code
 
-- **measured** `git grep -n -i -E 'pre-?image' HEAD -- .` prints two lines, both comments:
+- **measured** `git grep -n -i -E 'pre-?image' 4c36699b -- .` prints two lines, both comments:
   `crates/burhan/src/c3.rs:394` ("Defining the positive class as the preimage of `e` would
   make closure something to prove about one particular map") and
   `crates/burhan/src/eisenstein.rs:97` (the preimage of `alpha` modulo `beta` as "the `q`
@@ -131,7 +151,7 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
   comment edits in `eisenstein.rs`, `c3.rs` and `tensor.rs`. The word has never named a
   function, a theorem or a file.
 - **absent** the two statements that doc describes are not in the tree:
-  `git grep -n 'element_euclid\|element_to_region' HEAD -- crates/burhan/src` prints
+  `git grep -n 'element_euclid\|element_to_region' 4c36699b -- crates/burhan/src` prints
   nothing.
 
 ## 5. The `A2` frame
@@ -188,13 +208,14 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
 - **comment** `gauss.rs` never held the reduction. Its own module doc, in its last version
   at `a19ab833^`, ends with "Not here either: the discriminant `b^2 - 4 a c`, the rotation
   `[a, b, c] |-> [c, -b, a]`, the centring choice of `q`, and the descent loop."
-- **measured** nothing on main depends on what was removed:
-  `git grep -n 'crate::gauss\|gauss::' HEAD -- crates/` prints one hit, a comment at
+- **measured** nothing at `4c36699b` depends on what was removed:
+  `git grep -n 'crate::gauss\|gauss::' 4c36699b -- crates/` prints one hit, a comment at
   `crates/burhan/examples/measure_shear_t2.rs:9`, and none of the seven deleted theorem
   names appears anywhere - `git grep -n -E 'shear_inverse_b|shear_one_pulls|disc_is_preserved'
-  HEAD -- .` prints nothing.
+  4c36699b -- .` prints nothing.
 - **absent** the seven names are not in `gates/catalogue-retired.tsv` either:
-  `grep -vc '^#' gates/catalogue-retired.tsv` prints `1`, and that row is `pow_add`. The
+  `git show 4c36699b:gates/catalogue-retired.tsv | grep -vc '^#'` prints `1`, and that row is
+  `pow_add`. The
   ratchet in that file refuses a name that comes back; it does not record a module that
   left, which is why the seven survive only in the message of `a19ab833`.
 
@@ -217,14 +238,14 @@ The sharp bound is not a result beside the division; it is the division.
   reached, so the constant is not slack there.
 - **measured** the last step exists and is not registered: `sharp_step`
   (`eisenstein.rs:4640`) carries `3n + j = N*N`, `(N*N)*Nr = M*n` and `N = S(p)` to
-  `exists k. 3*Nr + k = M`. `git grep -n '"sharp_step"' HEAD -- crates/` prints nothing, and
+  `exists k. 3*Nr + k = M`. `git grep -n '"sharp_step"' 4c36699b -- crates/` prints nothing, and
   its only caller is the test at `eisenstein.rs:5995`.
 - **measured** that test assumes the bridge rather than building it: `eisenstein.rs:6009` is
   `let hb = assume(bridge_hyp.clone()).expect("bridge");`, and the hypothesis it assumes is
   `(N*N)*Nr = M*n`. Nothing in the tree produces that equation.
 - **absent** the bridge `N(alpha - q*beta) * N(beta) = N(rho)` at general elements. What is
   registered is a four-variable slice of the `Z[omega]` multiplicativity -
-  `norm_mul_is_multiplicative` (`eisenstein.rs:6135`, 30,412 steps / 303,322 occurrences,
+  `norm_mul_is_multiplicative` (`eisenstein.rs:6300`, 30,412 steps / 303,322 occurrences,
   `emittable`), whose statement fixes the two "negative half" coordinates at `0` - and the
   eight-variable multiplicativity on the other carrier, `norm_mul_z` (`eisenstein.rs:5353`,
   7,638 / 29,370, over `a*a + 3*b*b`). Neither is the bridge.
@@ -235,7 +256,7 @@ The sharp bound is not a result beside the division; it is the division.
   hypothesis the first line of this section needs.
 - **measured** the piece between those two - a nonzero natural is a successor - is
   `succ_of_ne_zero` (`eisenstein.rs:4759`), and it is not registered either:
-  `git grep -n '"succ_of_ne_zero"' HEAD -- crates/` prints nothing, and its only caller is
+  `git grep -n '"succ_of_ne_zero"' 4c36699b -- crates/` prints nothing, and its only caller is
   the test at `eisenstein.rs:6030`.
 
 **Euclid is not proved. It sits between something that exists and a bridge that is missing,
@@ -337,9 +358,10 @@ written.
 
 ## 11. Branches
 
-- **measured** ten branches are not merged into `main`, and their tips are as the table below
-  has them. Read at `222f910f`: `git merge-base --is-ancestor <tip> origin/main` exits non-zero
-  for every one of the ten, and the third column is `git rev-list --count <tip> ^origin/main`.
+- **measured** ten branches were not merged into `main` when this was read, and their tips are
+  as the table below has them. Read at `222f910f`: `git merge-base --is-ancestor <tip>
+  origin/main` exited non-zero for every one of the ten, and the third column is
+  `git rev-list --count <tip> ^origin/main`. Re-read every row before relying on it.
 
 | branch | tip | commits ahead of `main` |
 | --- | --- | --- |
@@ -354,14 +376,16 @@ written.
 | `wip/normmul2` | `dae2ed2ba6c072216a944865e65d566838ef754e` | 16 |
 | `wip/one-mul-axiom-2` | `14258f02a493e18d492a9c263480a687bffd380c` | 2 |
 
-- **measured** the pull requests, read the same day: `#530` is open against `lane/triangle`
-  (`https://github.com/sigha-app/Sigha/pull/530`) and `#493` is closed and not merged on
+- **measured** the pull requests, read on 15 December 2026: `#530` was open against `lane/triangle`
+  (`https://github.com/sigha-app/Sigha/pull/530`) and `#493` was closed and not merged on
   `wip/normmul2` (`https://github.com/sigha-app/Sigha/pull/493`). The other eight branches have
   no pull request.
-- **measured** the snapshot is already one commit old, which is the point of saying so: the tips
-  above were read at `222f910f`, and `origin/main` is now `5185eaa1` - the conjugate commit,
-  `burhan: conjugate omega to its inverse`. Re-read every row with
-  `git rev-parse origin/<branch>` before relying on it. A branch moves; this table does not.
+- **measured** the snapshot is already two commits old, which is the point of saying so: the
+  tips above were read at `222f910f`, and `origin/main` has moved twice since this page was
+  started - to `5185eaa1` (the conjugate commit, `burhan: conjugate omega to its inverse`) and
+  then to `4c36699b` (`record: f6f2e68bb went to main without its trailers`). `git rev-parse
+  origin/main` and `git rev-parse origin/<branch>` are the check, and a branch moves while this
+  table does not.
 
 **The rule that closes them.** Every branch is checked: is its work in `main` under the same
 name? If it is, the branch goes and its tip is recorded. If it is not, it either lands by
@@ -372,14 +396,14 @@ without a reason on the record.
 
 Nothing in it was built or run on the machine it was written on. There was no Rust toolchain
 there, so `cargo xtask catalogue` has not run and every counter above is the index's as
-committed at `2e058887` - with one exception, the eight-variable cost in section 10, which was
-measured elsewhere. The three tests the conjugate patch adds ran at the merge gate and passed;
-`5185eaa1` records it.
+committed at `2e058887` - with two exceptions, both measured elsewhere: the eight-variable
+cost in section 10, and the three figures in section 1, whose tree is named beside them. The
+three tests the conjugate patch adds ran at the merge gate and passed; `5185eaa1` records it.
 
-That exception is the only line here whose evidence is a run nobody else can inspect: the
-probe was reverted before any commit, so no `git grep` will find it and reproducing the number
-means rebuilding the probe. It is marked **measured** because it was measured, and the line
-says where.
+Those two exceptions are the lines here whose evidence is a run nobody else can inspect: the
+probe was reverted before any commit, so no `git grep` will find it, and the three figures come
+from a tree that is not on `origin`. They are marked **measured** because they were measured,
+and the lines say where.
 
 Every **paper** line is unchecked arithmetic. The `A2` frame, the covering radius, the
 `Z/7` splitting, the sharp bound as the division step and the structural route to norm
