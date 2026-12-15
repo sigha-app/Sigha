@@ -179,7 +179,10 @@ impl Goal {
             .iter()
             .filter_map(|h| match h {
                 Hyp::Var(name) => Some(name.as_str()),
-                Hyp::Assumed(_) => None,
+                Hyp::Assumed(_) => {
+                    sigha_base::law!(catchall);
+                    None
+                }
             })
             .collect()
     }
