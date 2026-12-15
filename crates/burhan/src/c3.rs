@@ -14,7 +14,7 @@
 
 use crate::data::{Case, Ctor, Env, Fn, Signature};
 use crate::kernel::{Error, Expr, Prop, Thm, Side};
-use crate::kernel::subst_eq;
+use crate::recorder::subst_eq;
 use crate::recorder::{all_elim, assume, convert, false_elim, imp_elim, imp_intro, lit_ne, refl, sym, trans};
 
 pub const C3: &str = "C3";
