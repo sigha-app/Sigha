@@ -21,7 +21,7 @@ derived	affine.rs	97bc945791016f64
 statement	affine.rs	6d0374f9b9add785
 rule_named	artifact.rs	18c7359534202996
 apply	artifact.rs	5c7fe21065a20368
-apply_with	artifact.rs	397d008e762b40de
+apply_with	artifact.rs	3efa9f58f979251d
 show_ty	artifact.rs	13f28b0b07f2d4cb
 show_env	artifact.rs	6aacba8e47ee1114
 parse_env	artifact.rs	cb39f1678d49bfab
@@ -510,8 +510,6 @@ prop_convert	kernel.rs	00dad97368f20f66
 zero_mul_ax	kernel.rs	61493a2a8226d5b8
 succ_mul_ax	kernel.rs	8780c635ce18d799
 succ_congr	kernel.rs	c4c0de5b24d60eb8
-congr_at	kernel.rs	d75a9c931902574e
-go	kernel.rs	208ea1dfeb015791
 succ_inj	kernel.rs	d386c877297bfd2c
 succ_lit	kernel.rs	af9c54ee2c34970a
 zero_add_ax	kernel.rs	de6c6c489698f94b
