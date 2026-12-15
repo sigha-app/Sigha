@@ -197,12 +197,63 @@ fn table_for(ctx: &Ctx, n: usize) -> Result<Option<String>, String> {
         22 => classed(ctx, ctx.claims(), "has a cell"),
         27 => divmod_counters(ctx)?,
         29 => bridge(ctx)?,
+        25 => environments()?,
         33 => lowest(ctx),
         34 => applied(ctx),
         35 => division_rows(ctx),
         _ => return Ok(None),
     };
     Ok(Some(t))
+}
+
+/// The declared types, their constructors, and the folds over them: printed from the
+/// environments the tree builds, so a type added to an environment lands on the page.
+fn environments() -> Result<String, String> {
+    let mut body: Vec<Vec<String>> = Vec::new();
+    for (label, env) in [
+        ("c3::c3_environment()", burhan::c3::c3_environment()),
+        ("c3::sign_environment()", burhan::c3::sign_environment()),
+        ("kraft::kraft_environment()", burhan::kraft::kraft_environment()),
+    ] {
+        let env = env.map_err(|e| format!("`{label}` does not build: {e:?}"))?;
+        let mut first = true;
+        for sig in env.signatures() {
+            let ctors: Vec<String> = sig.ctors.iter().map(|c| {
+                if c.args.is_empty() {
+                    format!("`{}`", c.name)
+                } else {
+                    let args: Vec<String> = c.args.iter().map(ty_name).collect();
+                    format!("`{}({})`", c.name, args.join(", "))
+                }
+            }).collect();
+            body.push(vec![
+                if first { format!("`{label}`") } else { String::new() },
+                format!("`{}`", sig.name),
+                ctors.join(", "),
+            ]);
+            first = false;
+        }
+    }
+    Ok(table(&["environment", "type", "constructors"], &body))
+}
+
+/// A constructor argument as the page prints it: `self` for the type being declared, `Nat`
+/// for the kernel's naturals, and a declared type by name.
+fn ty_name(t: &burhan::data::Ty) -> String {
+    use burhan::data::Ty;
+    match t {
+        Ty::Nat => "Nat".to_string(),
+        Ty::Param(p) => p.clone(),
+        Ty::SelfType => "self".to_string(),
+        Ty::Named(n, args) => {
+            if args.is_empty() {
+                n.clone()
+            } else {
+                format!("{}({})", n, args.iter().map(ty_name).collect::<Vec<_>>().join(", "))
+            }
+        }
+        Ty::Arrow(a, b) => format!("{} -> {}", ty_name(a), ty_name(b)),
+    }
 }
 
 fn class_or(ctx: &Ctx, name: &str, missing: &str) -> String {
@@ -562,10 +613,74 @@ fn fill(ctx: &Ctx, name: &str) -> Result<String, String> {
         }
         return Ok(domain_summary(ctx, DOMAINS[n - 7]));
     }
+    if let Some(what) = name.strip_prefix("where:") {
+        return place_of(ctx, what);
+    }
     match inline(ctx, name)? {
         Some(v) => Ok(v),
         None => Err(format!("unknown placeholder `{name}`")),
     }
+}
+
+/// Where a definition the page names is declared: the file and line of the `fn` that defines
+/// it, read from the tree every time the page is rendered.
+///
+/// This cell used to be typed. A line number typed into a generated file is the defect the
+/// page exists to stop: when `element-to-region` moved `self_double` from 5781 to 6140 the
+/// check went red, and `--write` could not fix it because the number was not the renderer's
+/// to write. Now it is.
+fn place_of(ctx: &Ctx, name: &str) -> Result<String, String> {
+    let root = repo_root()?;
+    let dir = root.join("crates/burhan/src");
+    let mut entries: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("rs"))
+        .collect();
+    entries.sort();
+    let needle = format!("fn {name}(");
+    let mut found: Vec<String> = Vec::new();
+    for path in entries.iter() {
+        let text = read(path)?;
+        for (i, line) in text.lines().enumerate() {
+            let t = line.trim_start();
+            let t = t.strip_prefix("pub ").or_else(|| t.strip_prefix("pub(crate) ")).unwrap_or(t);
+            if t.starts_with(&needle) || t.starts_with(&format!("fn {name}<")) {
+                let file = path.file_name().and_then(|f| f.to_str()).unwrap_or("");
+                found.push(format!("`{file}:{}`", i + 1));
+            }
+        }
+    }
+    match found.len() {
+        1 => return Ok(found.remove(0)),
+        0 => {}
+        _ => return Err(format!("`{name}` is defined in {} places: {}", found.len(), found.join(", "))),
+    }
+    // Not a function: the kernel's own proposition forms are variants of `Prop`, and the page
+    // names the type rather than a line.
+    let kernel = read(&dir.join("kernel.rs"))?;
+    if kernel.contains(&format!("{name}(")) {
+        return Ok("`kernel.rs` (`Prop`)".to_string());
+    }
+    // A definition the proof language carries has no `fn` either: `fact` is a name an
+    // environment defines, and the place to read it is the file that declares the environment.
+    let mut files: Vec<String> = Vec::new();
+    for path in entries.iter() {
+        let text = read(path)?;
+        if text.contains(&format!("\"{name}\"")) {
+            if let Some(f) = path.file_name().and_then(|f| f.to_str()) {
+                files.push(f.to_string());
+            }
+        }
+    }
+    if files.len() == 1 {
+        return Ok(format!("`{}`", files[0]));
+    }
+    let _ = ctx;
+    Err(format!(
+        "the page names `{name}`, and no `fn {name}`, no `Prop::{name}` and no environment declaring `{name}` is in the tree"
+    ))
 }
 
 // ---------------------------------------------------------------- the reference tables
@@ -639,63 +754,6 @@ fn names_in(rows: &[Vec<String>]) -> BTreeSet<String> {
     out
 }
 
-/// `a(x, y), b` split at the commas that are not inside parentheses.
-fn split_top_level(cell: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut depth = 0usize;
-    let mut cur = String::new();
-    for c in cell.chars() {
-        match c {
-            '(' => {
-                depth += 1;
-                cur.push(c);
-            }
-            ')' => {
-                depth = depth.saturating_sub(1);
-                cur.push(c);
-            }
-            ',' if depth == 0 => {
-                out.push(std::mem::take(&mut cur));
-            }
-            c => cur.push(c),
-        }
-    }
-    if !cur.trim().is_empty() {
-        out.push(cur);
-    }
-    out
-}
-
-/// The constructor names in a table cell: `sn_succ(self)` is `sn_succ`, and `r7_0` .. `r7_6`
-/// is the seven names it stands for. A range in a table is still a list.
-fn constructor_names(cell: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    for part in split_top_level(cell) {
-        let part = part.trim();
-        if let Some((a, b)) = part.split_once("..") {
-            let name = |s: &str| -> (String, usize) {
-                let t = unquote(s);
-                let n = t.rfind(|c: char| !c.is_ascii_digit()).map(|p| p + 1).unwrap_or(0);
-                (t[..n].to_string(), t[n..].parse().unwrap_or(0))
-            };
-            let (pa, na) = name(a);
-            let (pb, nb) = name(b);
-            if pa == pb && na <= nb {
-                for k in na..=nb {
-                    out.push(format!("{pa}{k}"));
-                }
-                continue;
-            }
-        }
-        let t = unquote(part);
-        let base = t.split('(').next().unwrap_or(&t).trim().to_string();
-        if !base.is_empty() {
-            out.push(base);
-        }
-    }
-    out
-}
-
 /// Where a `file.rs:line` cell points, and whether the name is there.
 fn place_exists(root: &Path, where_: &str, name: &str) -> Result<(), String> {
     let w = unquote(where_);
@@ -745,11 +803,18 @@ fn reference_checks(template: &str, ctx: &Ctx, root: &Path) -> Result<(), String
     //    the names the two definition tables or the environment table list.
     let defs = marked_table(template, "definitions")?;
     let notation = marked_table(template, "notation")?;
-    let envs = marked_table(template, "environments")?;
     for row in defs.iter().chain(notation.iter()) {
         for name in ticked(&row[0]) {
             let base = name.split('(').next().unwrap_or(&name).trim().to_string();
             let base = base.split(' ').next().unwrap_or(&base).trim().to_string();
+            // A `where` cell that is a placeholder is the renderer's to fill: the check asks
+            // that it resolves, not that it says what the template says.
+            if row[1].starts_with("{{where:") {
+                if let Err(e) = place_of(ctx, &base) {
+                    problems.push(format!("table of definitions: {e}"));
+                }
+                continue;
+            }
             if let Err(e) = place_exists(root, &row[1], &base) {
                 problems.push(format!("table of definitions: {e}"));
             }
@@ -757,13 +822,11 @@ fn reference_checks(template: &str, ctx: &Ctx, root: &Path) -> Result<(), String
     }
     let mut allowed: BTreeSet<String> = names_in(&defs);
     allowed.extend(names_in(&notation));
-    for row in envs.iter() {
-        for tok in ticked(&row[2]) {
-            for part in tok.split(',') {
-                let base = part.split('(').next().unwrap_or(part).trim().to_string();
-                if !base.is_empty() {
-                    allowed.insert(base);
-                }
+    for env in [burhan::c3::c3_environment(), burhan::c3::sign_environment(), burhan::kraft::kraft_environment()] {
+        let Ok(env) = env else { continue };
+        for sig in env.signatures() {
+            for c in sig.ctors.iter() {
+                allowed.insert(c.name.clone());
             }
         }
     }
@@ -799,73 +862,13 @@ fn reference_checks(template: &str, ctx: &Ctx, root: &Path) -> Result<(), String
         }
     }
 
-    // 2. The declared types and their constructors, both ways against the environments the
-    //    tree builds.
-    let mut tree_envs: BTreeMap<String, Vec<(String, Vec<String>)>> = BTreeMap::new();
-    for (label, env) in [
-        ("c3::c3_environment()", burhan::c3::c3_environment()),
-        ("c3::sign_environment()", burhan::c3::sign_environment()),
-        ("kraft::kraft_environment()", burhan::kraft::kraft_environment()),
-    ] {
-        let env = env.map_err(|e| format!("`{label}` does not build: {e:?}"))?;
-        let types: Vec<(String, Vec<String>)> = env
-            .signatures()
-            .iter()
-            .map(|s| (s.name.clone(), s.ctors.iter().map(|c| c.name.clone()).collect()))
-            .collect();
-        tree_envs.insert(label.to_string(), types);
-    }
-    let mut current: Option<String> = None;
-    let mut page_envs: BTreeMap<String, Vec<(String, Vec<String>)>> = BTreeMap::new();
-    for row in envs.iter() {
-        let label = unquote(&row[0]);
-        if !label.is_empty() {
-            current = Some(label.clone());
-            page_envs.entry(label).or_default();
-        }
-        let Some(cur) = current.clone() else {
-            problems.push(format!("a row of the environments table (`{}`) has no environment above it", row[1]));
-            continue;
-        };
-        let ty = unquote(&row[1]);
-        let ctors: Vec<String> = constructor_names(&row[2]);
-        page_envs.entry(cur).or_default().push((ty, ctors));
-    }
-    for (label, types) in tree_envs.iter() {
-        let Some(page) = page_envs.get(label) else {
-            problems.push(format!("`{label}` declares types and the table does not name it"));
-            continue;
-        };
-        for (ty, ctors) in types.iter() {
-            match page.iter().find(|(t, _)| t == ty) {
-                None => problems.push(format!("`{label}` declares `{ty}` and the table does not list it")),
-                Some((_, listed)) => {
-                    for c in ctors.iter() {
-                        if !listed.contains(c) {
-                            problems.push(format!("`{ty}` has constructor `{c}` and the table does not list it"));
-                        }
-                    }
-                    for c in listed.iter() {
-                        if !ctors.contains(c) {
-                            problems.push(format!("the table lists `{c}` as a constructor of `{ty}`, and `{label}` has no such constructor"));
-                        }
-                    }
-                }
-            }
-        }
-        for (ty, _) in page.iter() {
-            if !types.iter().any(|(t, _)| t == ty) {
-                problems.push(format!("the table lists `{ty}` under `{label}`, which declares no such type"));
-            }
-        }
-    }
+    // 2. The declared types and their constructors are rendered from the environments the
+    //    tree builds (`table 25`), so there is nothing to compare: the table cannot disagree
+    //    with the tree, because the tree wrote it.
 
     // 2b. The folds over the declared types: the paragraph beside the table names every
     //     function the environments define, and no name that none of them defines.
     let mut env_fns: BTreeSet<String> = BTreeSet::new();
-    for (_label, types) in tree_envs.iter() {
-        let _ = types;
-    }
     for env in [burhan::c3::c3_environment(), burhan::c3::sign_environment(), burhan::kraft::kraft_environment()] {
         let Ok(env) = env else { continue };
         for f in env.functions() {
@@ -993,7 +996,17 @@ fn diff(want: &str, got: &str) -> String {
         let a = w.get(i).copied().unwrap_or("<end of file>");
         let b = g.get(i).copied().unwrap_or("<end of file>");
         if a != b {
-            out.push_str(&format!("line {}:\n  page:     {}\n  rendered: {}\n", i + 1, a, b));
+            // A statement can be three thousand characters long, and five of those in a
+            // failure message hide the line that moved. The first 160 characters say which
+            // row it is.
+            let clip = |t: &str| -> String {
+                if t.chars().count() > 160 {
+                    format!("{} ... ({} characters)", t.chars().take(160).collect::<String>(), t.chars().count())
+                } else {
+                    t.to_string()
+                }
+            };
+            out.push_str(&format!("line {}:\n  page:     {}\n  rendered: {}\n", i + 1, clip(a), clip(b)));
             shown += 1;
             if shown == 5 {
                 break;
@@ -1072,8 +1085,8 @@ pub fn run(args: &[String]) -> i32 {
             0
         }
         Ok(existing) => {
-            eprintln!("{PAGE} does not match the tree:\n{}", diff(&existing, &page));
-            eprintln!("run `cargo xtask library --write` and read the change");
+            eprintln!("{PAGE} does not match the tree: run `cargo xtask library --write` and read the change");
+            eprintln!("{}", diff(&existing, &page));
             1
         }
         Err(e) => {

@@ -32,6 +32,21 @@ The `derived()` lists in `crates/burhan/src` are the registry; `burhan::catalogu
 rebuilds each theorem through the kernel and prints it. The rows on this page were taken one
 module a process, so the peak is the largest single module (`eisenstein`) and not the sum.
 
+## How this page is built
+
+`cargo xtask library --check` renders this page from the tree and compares it byte for byte;
+`--write` writes it, and no workflow runs `--write`. Of the 36 tables, **24 are rendered from
+the tree**: every count, every index row, every state, the declared types and their
+constructors, and the division rows. **Six carry numbers measured on a tree this repository no
+longer has** - the before column, the recorder rows, the shear route, the pairs round, the
+triangle against the square, and the six `triangle` builders - and each names its tree beside
+the number, or says plainly that the document it came from records none. **Three are prose**:
+what a counter counts, what the three states are, and what the kernel's proposition forms
+abbreviate. The **definitions and notation tables** carry their names and what each one means,
+and their `file:line` is read from the tree every time the page is rendered, so a line that
+moves is written and not checked. The **module table** is carried and checked in both
+directions against `catalogue::MODULES`: a module the table leaves out fails the gate.
+
 ## The counters
 
 Each number on this page names the counter that produced it, because two of them count
@@ -394,29 +409,20 @@ Built from those, and printed as the equations they are:
 <!-- check:definitions -->
 | name | where | what it is |
 | --- | --- | --- |
-| `sub(a, b, c)` | `subtract.rs:22` | `Prop::Eq(a, b + c)`: `a = b + c`, subtraction as a relation |
-| `min_rel(a, b, m)` | `subtract.rs:91` | `(m = a and exists k. a + k = b) or (m = b and exists k. b + k = a)` |
-| `abs_rel(a, b, c)` | `subtract.rs:216` | `sub(a, b, c) or sub(b, a, c)` |
-| `divmod(a, k, q, r, w)` | `divmod.rs:19` | `a = q * k + r and S(r) + w = k` |
-| `even n`, `odd n` | `parity.rs` | `exists k. n = 2 * k`, `exists k. n = 2 * k + 1` |
-| `fact n` | `data.rs` | a defined function over `Nat`, folded: `fact(0) = S(0)`, `fact(S(n)) = S(n) * fact(n)` |
+| `sub(a, b, c)` | {{where:sub}} | `Prop::Eq(a, b + c)`: `a = b + c`, subtraction as a relation |
+| `min_rel(a, b, m)` | {{where:min_rel}} | `(m = a and exists k. a + k = b) or (m = b and exists k. b + k = a)` |
+| `abs_rel(a, b, c)` | {{where:abs_rel}} | `sub(a, b, c) or sub(b, a, c)` |
+| `divmod(a, k, q, r, w)` | {{where:divmod}} | `a = q * k + r and S(r) + w = k` |
+| `even n` | {{where:even}} | `exists k. n = 2 * k` |
+| `odd n` | {{where:odd}} | `exists k. n = 2 * k + 1` |
+| `fact n` | {{where:fact}} | a defined function over `Nat`, folded: `fact(0) = S(0)`, `fact(S(n)) = S(n) * fact(n)` |
 
 ### Declared types, their constructors, and the functions defined over them
 
 Printed from the environments the tree builds (`Env::signatures`, `Env::functions`), so this
 is what a theorem proved under one of them is a theorem about.
 
-<!-- check:environments -->
-| environment | type | constructors |
-| --- | --- | --- |
-| `c3::c3_environment()` | `C3` | `c3_e`, `c3_g`, `c3_g2` |
-| `c3::sign_environment()` | `C3` | `c3_e`, `c3_g`, `c3_g2` |
-| | `SignNat` | `sn_zero`, `sn_succ(self)` |
-| | `R7` | `r7_0` .. `r7_6` |
-| | `C4` | `c4_e`, `c4_g`, `c4_g2`, `c4_none` |
-| `kraft::kraft_environment()` | `PrefixTree` | `prefix_empty`, `prefix_leaf`, `prefix_split(self, self)` |
-| | `KraftDepth` | `depth_zero`, `depth_next(self)` |
-| | `KraftDepthList` | `depth_nil`, `depth_cons(KraftDepth, self)` |
+{{table_25}}
 
 The folds defined over them, by name: `c3_mul_e`, `c3_mul_g`, `c3_mul_g2`, `c3_code` over
 `C3`; `sn_add`, `r7_inc`, `r7_of`, `c4_of`, `c4_code` over the sign environment;
@@ -443,12 +449,12 @@ notation, each with the file and line that declares it, printed the way the kern
 <!-- check:notation -->
 | name | where | what it is |
 | --- | --- | --- |
-| `ZEq(a, b, c, d)` | `kernel.rs` (`Prop`) | `(a - b) = (c - d)`, which the kernel reads as `a + d = c + b`: an integer as a pair of naturals |
-| `divmod(a, k, q, r, w)` | `divmod.rs:19` | `a = q * k + r and S(r) + w = k`: the division is a definition, and every theorem about it takes it as a hypothesis |
-| `element_eq(x, y)` | `eisenstein.rs:3017` | equality of two `Coords`: four naturals, the pair of pairs |
-| `element_norm(x, n)` | `eisenstein_nt.rs:899` | `N(x) = n` with the norm as a natural |
-| `norm_coordinates(a1, a2, b1, b2)` | `z.rs:725` | the two coordinates of `N(a1 - a2 + (b1 - b2)w)` as a pair of terms |
-| `self_double(x)` | `eisenstein.rs:5781` | `x + x = 2*x`, a four-rule chain; called from its test and from no registered theorem |
+| `ZEq(a, b, c, d)` | {{where:ZEq}} | `(a - b) = (c - d)`, which the kernel reads as `a + d = c + b`: an integer as a pair of naturals |
+| `divmod(a, k, q, r, w)` | {{where:divmod}} | `a = q * k + r and S(r) + w = k`: the division is a definition, and every theorem about it takes it as a hypothesis |
+| `element_eq(x, y)` | {{where:element_eq}} | equality of two `Coords`: four naturals, the pair of pairs |
+| `element_norm(x, n)` | {{where:element_norm}} | `N(x) = n` with the norm as a natural |
+| `norm_coordinates(a1, a2, b1, b2)` | {{where:norm_coordinates}} | the two coordinates of `N(a1 - a2 + (b1 - b2)w)` as a pair of terms |
+| `self_double(x)` | {{where:self_double}} | `x + x = 2*x`, a four-rule chain; called from its test and from no registered theorem |
 
 The theorems that carry the division, with their counters:
 
