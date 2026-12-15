@@ -127,6 +127,7 @@ ceil_up	rule	kernel.rs
 coeffs	pending	eisenstein.rs
 compose_is_associative	pending	affine.rs
 convert	structural	kernel.rs
+coordinate_division_scripted	structural	eisenstein.rs
 coordinates_of_divides	pending	eisenstein_nt.rs
 cosines_at_120	pending	trig.rs
 cosines_at_60	pending	trig.rs
@@ -269,6 +270,7 @@ or_intro_left	rule	kernel.rs
 or_intro_right	rule	kernel.rs
 ordered_products	pending	metric.rs
 pair_add_zero	pending	metric.rs
+peel	structural	tactics.rs
 picture_fits_budget	applied	divmod.rs
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
@@ -368,6 +370,7 @@ unit_omega	pending	eisenstein_nt.rs
 unit_omega_squared	instance	eisenstein_nt.rs
 unit_one	pending	eisenstein_nt.rs
 wedge_is_antisymmetric	pending	metric.rs
+wrap	structural	tactics.rs
 z_add_congr	applied	z.rs
 z_add_zero	pending	z.rs
 z_elim	rule	kernel.rs

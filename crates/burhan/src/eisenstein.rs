@@ -7019,17 +7019,6 @@ pub fn coordinate_division(
 
 }
 
-/// Close an existential chain at self-witnesses: `exists_intro` with the binder
-/// name as the term, repeated, innermost name first.
-fn wrap_exists(t: &Thm, names: [&str; 4]) -> Result<Thm, Error> {
-    let mut cur = t.clone();
-    for name in names {
-        let body = cur.concl().clone();
-        cur = exists_intro(&body, name, &Expr::var(name), &cur)?;
-    }
-    Ok(cur)
-}
-
 /// The same statement as [`coordinate_division`], proved as a script: open the
 /// eight existential binders, meet the two coordinates, close them again.
 pub fn coordinate_division_scripted(
@@ -7054,24 +7043,12 @@ pub fn coordinate_division_scripted(
     let fi = ["b", "vb", "q4", "q3"];
     let id = crate::at!(difference_division_named(&ai1, &ai2, m, fi)?, m, &ai1, &ai2)?;
 
-    let t = crate::open!(rd, "d", |hd| {
-        crate::open!(hd, "v", |hv| {
-            crate::open!(hv, "q2", |hq2| {
-                crate::open!(hq2, "q1", |hq1| {
-                    crate::open!(id.clone(), "b", |hb| {
-                        crate::open!(hb, "vb", |hvb| {
-                            crate::open!(hvb, "q4", |hq4| {
-                                crate::open!(hq4, "q3", |hq3| {
-                                    let both = and_intro(&hq1, &hq3)?;
-                                    let inner = wrap_exists(&both, ["q3", "q4", "vb", "b"])?;
-                                    wrap_exists(&inner, ["q1", "q2", "v", "d"])
-                                })
-                            })
-                        })
-                    })
-                })
-            })
-        })
+    let t = crate::peel!(rd.clone(), |r| {
+        let inner = crate::peel!(id.clone(), |i| {
+            let both = and_intro(&r[3], &i[3])?;
+            crate::wrap!(both, id.clone())
+        })?;
+        crate::wrap!(inner, rd.clone())
     })?;
 
     crate::close!(
@@ -7136,9 +7113,8 @@ mod coordinate_division_measured {
         // the two proofs hold the same rule applications and lay a few of them out
         // in a different order. That is the one thing this script does not yet
         // reproduce, and it is named rather than smoothed over.
-        let delta = (a.len() as i64 - b.len() as i64).abs();
-        println!("ARTIFACT delta={delta} bytes");
         assert_eq!(hand.steps(), script.steps(), "the script costs what the proof costs");
         assert_eq!(hand.occurrences(), script.occurrences());
+        assert_eq!(a, b, "the script is not the same derivation");
     }
 }
