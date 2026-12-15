@@ -223,6 +223,11 @@ jobs:
           # line per check to this run's summary, so a red one names itself there
           # the way a red step used to.
           cargo xtask tables --check
+          # `docs/burhan-library.md` is not written by hand: it is the template
+          # `crates/burhan/docs/library-template.md` with every number read from the tree,
+          # and `--check` renders it and compares byte for byte. `--write` is not in this
+          # file on purpose - a workflow that regenerated the page would hide a change in it.
+          cargo xtask library --check
           # The numeric guards `gates/contracts.tsv` states, read back out of the
           # source and compared with what burhan prints. It is here rather than in
           # `gates/wiring.tsv` because it is deterministic: it reads text and a

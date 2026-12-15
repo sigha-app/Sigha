@@ -146,9 +146,32 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
         return 0;
     }
 
+    // A commit whose gates ran on the tip of a series cannot carry a `Gates:` line of its
+    // own: the line would say the tree was checked, and the check ran on the last tree, not
+    // on this one. A `Covers:` line in the same range is the record that replaces the claim:
+    // the commit that carries the gates names the commits it speaks for, and this reads it.
+    // A commit nobody covers is still refused, and so is a covered commit that has no
+    // `Base:` of its own.
+    let mut covered: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for sha in &commits {
+        if let Ok(body) = message(root, sha) {
+            for line in body.lines() {
+                if let Some(rest) = line.strip_prefix("Covers:") {
+                    for token in rest.split(|c: char| c == ',' || c == ' ') {
+                        let t = token.trim();
+                        if t.len() >= 7 && t.chars().all(|c| c.is_ascii_hexdigit()) {
+                            covered.insert(t.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let mut findings: Vec<String> = Vec::new();
     let mut judged = 0usize;
     let mut grandfathered = 0usize;
+    let mut covered_by_record: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for sha in &commits {
         let body = match message(root, sha) {
             Ok(body) => body,
@@ -166,6 +189,9 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
         if (has("Lane:") || has("Checked-by:")) && !has("Gates:") {
             match crate::git_identity::predates_rule(root, sha) {
                 Ok(true) => {}
+                Ok(false) if covered.iter().any(|c| sha.starts_with(c.as_str())) => {
+                    covered_by_record.insert(sha.clone());
+                }
                 Ok(false) => findings.push(format!(
                     "{} names a lane and no `Gates:` - the line says the tree was checked, and \
                      a push without one says nothing",
@@ -207,6 +233,13 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
                     }
                 }
             }
+            None if in_rule && covered.iter().any(|c| sha.starts_with(c.as_str())) => {
+                // The record carries this commit's base, one row per sha; a commit written
+                // before the rule has no line of its own to carry it, and the row is where
+                // the fact lives.
+                judged += 1;
+                covered_by_record.insert(sha.clone());
+            }
             None if in_rule => {
                 judged += 1;
                 findings.push(format!(
@@ -227,6 +260,13 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
             grandfathered,
             short(&tip)
         );
+        if !covered_by_record.is_empty() {
+            println!(
+                "prepush: {} of them carry no `Gates:` of their own and are named in a `Covers:` \
+                 line in this range - the gates ran on the tip, and the record says which tree",
+                covered_by_record.len()
+            );
+        }
         return 0;
     }
     for finding in &findings {

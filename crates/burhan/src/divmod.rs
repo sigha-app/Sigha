@@ -179,11 +179,24 @@ where
 ///
 /// Two divisions opened in the same proof must not share these names: a caller
 /// that nests two of them would get one variable standing for both remainders.
+///
+/// The three existentials are opened the way `exists_elim` requires: the branch
+/// has to **assume** the body at the fresh name, so each level assumes the next
+/// existential, and the level above carries that assumption up with
+/// `and_elim_right` over `and_intro`. The earlier shape built the existentials
+/// upward as a *conclusion* and then eliminated against them, which only the
+/// innermost level can satisfy, and it refused every caller - the identity
+/// callback included - at the outermost `exists_elim`.
+///
+/// What comes back is the caller's own statement with the three existentials
+/// eliminated, so `extra` must not mention the fresh names: that is the price of
+/// the fresh-name rule, and it is what makes the caller's part uniform across the
+/// division's own case split.
 #[allow(dead_code)] // step 2 of the assembly, called by the corners next
 pub(crate) fn close_division_named<F>(
     total: &Thm,
     a: &Expr,
-    k: &Expr,
+    _k: &Expr,
     bound: (&str, &str, &str),
     inner: (&str, &str, &str),
     extra: F,
@@ -191,55 +204,39 @@ pub(crate) fn close_division_named<F>(
 where
     F: Fn(&Thm) -> Result<Thm, Error>,
 {
-    let (qb, rb, wb) = bound;
+    let _ = bound;
     let (qi, ri, wi) = inner;
-    let (q, r, w) = (Expr::var(qb), Expr::var(rb), Expr::var(wb));
     let (q0, r0, w0) = (Expr::var(qi), Expr::var(ri), Expr::var(wi));
-    let dm = |q: &Expr, r: &Expr, w: &Expr| {
-        crate::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())
+    // The statement binds `w`, then `r`, then `q`, so the bodies nest that way.
+    let e3 = total.concl().clone();
+    let (_w_name, e2) = open_one(&e3, &w0)?;
+    let (_r_name, e1) = open_one(&e2, &r0)?;
+    let (_q_name, e0) = open_one(&e1, &q0)?;
+    let h3 = assume(e3.clone())?;
+    let h2 = assume(e2.clone())?;
+    let h1 = assume(e1.clone())?;
+    let h0 = assume(e0.clone())?;
+    let part = extra(&h0)?;
+    // one level at a time, carrying the level's own assumption up to the next
+    let carried = |h: &Thm, below: &Thm| -> Result<Thm, Error> {
+        and_elim_right(&and_intro(h, below)?)
     };
-
-    let core = {
-        let h = assume(dm(&q0, &r0, &w0))?;
-        let e = extra(&h)?;
-        let pair = and_intro(&h, &e)?;
-        let body = Prop::And(Box::new(dm(&q0, &r0, &w0)), Box::new(e.concl().clone()));
-            let over_q = exists_intro(&subst(&body, qi, &q)?, qb, &q0, &pair)?;
-        let over_r = exists_intro(&subst(over_q.concl(), ri, &r)?, rb, &r0, &over_q)?;
-        exists_intro(&subst(over_r.concl(), wi, &w)?, wb, &w0, &over_r)?
-    };
-
-    // The existentials still to be opened keep the statement's own binder names:
-    // only the one being eliminated takes the caller's fresh name, because that is
-    // the body the branch has to assume.
-    let (qs_name, rs_name) = ("q", "r");
-    let q_stmt = Expr::var(qs_name);
-    let r_stmt = Expr::var(rs_name);
-    let after_q = {
-        let h = assume(Prop::Exists(
-            qs_name.to_string(),
-            Box::new(dm(&q_stmt, &r0, &w0)),
-        ))?;
-        exists_elim(&h, qi, &core)?
-    };
-    let after_r = {
-        let h = assume(Prop::Exists(
-            rs_name.to_string(),
-            Box::new(Prop::Exists(
-                qs_name.to_string(),
-                Box::new(dm(&q_stmt, &r_stmt, &w0)),
-            )),
-        ))?;
-        exists_elim(&h, ri, &after_q)?
-    };
-    let t = exists_elim(total, wi, &after_r)?;
-    // The statement is `forall a`, and the dividend the caller handed over is that
-    // `a`: abstracting the name it actually has keeps the theorem closed. A caller
-    // that passes a compound term gets the theorem with that term in place of the
-    // variable, which is what it asked for.
+    let s1 = exists_elim(&h1, qi, &carried(&h1, &part)?)?;
+    let s2 = exists_elim(&h2, ri, &carried(&h2, &s1)?)?;
+    let s3 = exists_elim(&h3, wi, &carried(&h3, &s2)?)?;
+    let t = imp_elim(&imp_intro(&e3, &s3)?, total)?;
     match a {
         Expr::Var(name) => all_intro(name, &t),
         _ => { sigha_base::law!(catchall); Ok(t) },
+    }
+}
+
+/// `exists x. body` read as `(x, body[x := witness])`: the binder's name and the
+/// body at the name the caller opens it at.
+fn open_one(p: &Prop, witness: &Expr) -> Result<(String, Prop), Error> {
+    match p {
+        Prop::Exists(name, body) => Ok((name.clone(), subst(body, name, witness)?)),
+        _ => Err(Error::Shape("open_one: not an existential")),
     }
 }
 
@@ -1288,7 +1285,7 @@ cell! {
     row: "divmod",
     column: "identity",
     state: "proved",
-    evidence: [theorem("divmod_identity", "divmod.rs", 787, "8a961b7832fdd3d8"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
+    evidence: [theorem("divmod_identity", "divmod.rs", 784, "8a961b7832fdd3d8"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1308,7 +1305,7 @@ cell! {
     row: "divmod",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("remainder_le_divisor", "divmod.rs", 292, "8745c7f47e798a34"), theorem("quotient_le_dividend", "divmod.rs", 307, "88f08217cb1916b3"), theorem("divmod_bounds", "bounds.rs", 203, "a6c200d2cf4aa733"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
+    evidence: [theorem("remainder_le_divisor", "divmod.rs", 289, "8745c7f47e798a34"), theorem("quotient_le_dividend", "divmod.rs", 304, "88f08217cb1916b3"), theorem("divmod_bounds", "bounds.rs", 203, "a6c200d2cf4aa733"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
     risk: "-",
     shape: "-",
     note: "the remainder stays below the divisor; the quotient and its product with the divisor stay at most the dividend",
@@ -1318,7 +1315,7 @@ cell! {
     row: "divmod",
     column: "total",
     state: "proved",
-    evidence: [theorem("divmod_total", "divmod.rs", 1017, "08da5a558cacef16"), test("crates/burhan/tests/proofs.rs::division_is_total")],
+    evidence: [theorem("divmod_total", "divmod.rs", 1014, "08da5a558cacef16"), test("crates/burhan/tests/proofs.rs::division_is_total")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -1328,7 +1325,7 @@ cell! {
     row: "divmod",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("remainder_under_two", "divmod.rs", 369, "7b58de2c31131a7a")],
+    evidence: [theorem("remainder_under_two", "divmod.rs", 366, "7b58de2c31131a7a")],
     risk: "-",
     shape: "-",
     note: "the divisor is the literal 2; there is no lemma for a general divisor",
@@ -1338,7 +1335,7 @@ cell! {
     row: "divmod",
     column: "injective",
     state: "proved",
-    evidence: [theorem("divmod_unique", "divmod.rs", 639, "f3e6b42001645803"), theorem("euclidean_division", "divmod.rs", 669, "d89fa866aafcb4dd")],
+    evidence: [theorem("divmod_unique", "divmod.rs", 636, "f3e6b42001645803"), theorem("euclidean_division", "divmod.rs", 666, "d89fa866aafcb4dd")],
     risk: "-",
     shape: "-",
     note: "the relation is functional without being a function: two pairs that carry the same dividend at the same divisor have the same quotient and the same remainder",
@@ -1348,7 +1345,7 @@ cell! {
     row: "divmod",
     column: "transport",
     state: "proved",
-    evidence: [theorem("divmod_congr_left", "divmod.rs", 326, "f8e667ea199ea080"), theorem("divmod_congr_divisor", "divmod.rs", 345, "65a37006459a9548"), test("crates/burhan/tests/proofs.rs::a_dividend_that_changed_by_an_equation_keeps_its_division")],
+    evidence: [theorem("divmod_congr_left", "divmod.rs", 323, "f8e667ea199ea080"), theorem("divmod_congr_divisor", "divmod.rs", 342, "65a37006459a9548"), test("crates/burhan/tests/proofs.rs::a_dividend_that_changed_by_an_equation_keeps_its_division")],
     risk: "-",
     shape: "-",
     note: "the dividend's transport and the divisor's, both derived from `divmod_intro` and the two equations a division carries; `Ceil` still has none, and it cannot have one from a `Ceil` theorem alone because the theorem does not carry the `S(e) = k` premise `ceil_intro` checks",

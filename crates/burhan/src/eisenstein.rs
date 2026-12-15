@@ -1914,6 +1914,35 @@ pub fn rewrite_in(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
     }
 }
 
+/// `e = e[target := rhs]` at **every** occurrence, from `eq : target = rhs`.
+///
+/// [`rewrite_in`] walks to the first occurrence and stops there, which is the
+/// right step for a chain but not enough for a substitution: a term that appears
+/// three times in a sum comes back twice with the target still in it, and the
+/// failure surfaces later as two sides that are not the same sum. This repeats
+/// the walk until the target is gone, so a caller can substitute a coordinate
+/// once and forget it.
+pub fn rewrite_everywhere(e: &Expr, eq: &Thm) -> Result<(Expr, Thm), Error> {
+    let target = match eq.concl() {
+        Prop::Eq(l, _) => l.clone(),
+        _ => return Err(Error::Shape("rewrite_everywhere needs an equation")),
+    };
+    let mut cur = e.clone();
+    let mut acc: Option<Thm> = None;
+    while holds(&cur, &target) {
+        let step = rewrite_in(&cur, eq)?;
+        cur = rhs(&step)?;
+        acc = Some(match acc {
+            None => step,
+            Some(prev) => peano::chain(&[prev, step])?,
+        });
+    }
+    match acc {
+        Some(t) => Ok((cur, t)),
+        None => Ok((cur.clone(), refl(&cur)?)),
+    }
+}
+
 /// Whether `target` sits somewhere inside `e`.
 fn holds(e: &Expr, target: &Expr) -> bool {
     if e == target {
@@ -2185,7 +2214,7 @@ fn succ_add_at(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     chain_of(&[
         peano::add_comm_at(&sa, b)?,                             // S(a) + b = b + S(a)
         peano::add_succ_at(b, a)?,                               // b + S(a) = S(b + a)
-        crate::kernel::succ_congr(&peano::add_comm_at(b, a)?)?,  // S(b + a) = S(a + b)
+        succ_congr(&peano::add_comm_at(b, a)?)?,  // S(b + a) = S(a + b)
     ])
 }
 
@@ -2339,7 +2368,7 @@ where
                             let residue = Expr::Succ(Box::new(rx.clone())) + wy.clone();
                             let qs = Expr::Succ(Box::new(qy.clone()));
                             let expand_sry = chain_of(&[
-                                crate::kernel::succ_congr(&sym(&eq_k)?)?,
+                                succ_congr(&sym(&eq_k)?)?,
                                 sym(&succ_add_at(&rx, &step)?)?,
                             ])?;
                             let eq = residue_eq(
@@ -3291,6 +3320,332 @@ pub fn squares_zero(x: &Expr) -> Result<Thm, Error> {
     let same = imp_intro(&is_zero.clone(), &assume(is_zero.clone())?)?;
     let t = or_elim(&either, &same, &same)?;
     imp_intro(&hyp, &t)
+}
+
+/// `b + ka = a`, `d + kc = c`, `nx = ka*ka + a*b`, `nb = kc*kc + c*d`,
+/// `ns = (ka+kc)*(ka+kc) + (a+c)*(b+d)`  |-
+///   `ns + a*d + b*c = nx + nb + 2*(a*c) + 2*(b*d)`.
+///
+/// The norm of a sum, with no subtraction on either side: `N(x+y) = N(x) + N(y)`
+/// plus the bilinear form, and the bilinear form is written as its two halves,
+/// `2*a*c + 2*b*d` on the side that grows and `a*d + b*c` on the side that
+/// shrinks. Which one is the larger is the whole of the comparison, and
+/// [`norm_sum_of_two_grows`] reads it when the doubling half wins.
+///
+/// The other direction is not expressible at this statement: with `a >= b` and
+/// `c >= d` the doubling half always wins, because
+/// `(2ac + 2bd) - (ad + bc) = a*(2c-d) + b*(2d-c) >= b*(c+d) >= 0`. So a sum of
+/// two elements of the cone is never nearer the origin than either of them, and
+/// the comparison that chooses the nearest vector has to be stated with the shift
+/// carrying a sign - which is the case split the region lemmas already make.
+///
+/// The coordinates are opened at `a = b + ka` and `c = d + kc`, because the
+/// carrier has no subtraction: the distance is a variable and the larger
+/// coordinate is the distance plus the smaller one. After that both sides are
+/// sums of the same monomials in `b`, `ka`, `d`, `kc` and `same_sum` closes it.
+pub fn norm_sum_of_two(
+    a: &Expr,
+    b: &Expr,
+    nx: &Expr,
+    c: &Expr,
+    d: &Expr,
+    nb: &Expr,
+    ns: &Expr,
+    h_ax: &Thm,
+    h_cd: &Thm,
+    h_x: &Thm,
+    h_b: &Thm,
+    h_s: &Thm,
+) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let cross = ad + bc;
+    let p = (two.clone() * ac) + (two.clone() * bd);
+    let lhs = ns.clone() + cross;
+    let goal = (nx.clone() + nb.clone()) + p;
+    let back_a = sym(h_ax)?;
+    let back_c = sym(h_cd)?;
+    let (l1, pl1) = rewrite_everywhere(&lhs, h_s)?; // the value of the sum, opened
+    let (l2, pl2) = rewrite_everywhere(&l1, &back_a)?; // a = b + ka, everywhere
+    let (l3, pl3) = rewrite_everywhere(&l2, &back_c)?; // c = d + kc, everywhere
+    let (l4, pl4) = expand_all(&l3)?;
+    let (r1, pr1) = rewrite_everywhere(&goal, h_x)?; // the value of x, opened
+    let (r2, pr2) = rewrite_everywhere(&r1, h_b)?; // the value of y, opened
+    let (r3, pr3) = rewrite_everywhere(&r2, &back_a)?;
+    let (r4, pr4) = rewrite_everywhere(&r3, &back_c)?;
+    let (r5, pr5) = expand_all(&r4)?;
+    let core = same_sum(&l4, &r5)?;
+    peano::chain(&[
+        pl1,
+        pl2,
+        pl3,
+        pl4,
+        core,
+        sym(&pr5)?,
+        sym(&pr4)?,
+        sym(&pr3)?,
+        sym(&pr2)?,
+        sym(&pr1)?,
+    ])
+}
+
+/// `ns + a*d + b*c = nx + nb + 2*(a*c) + 2*(b*d)`,
+/// `2*(a*c) + 2*(b*d) = a*d + b*c + t`  |-  `nx <= ns`.
+///
+/// The other direction: when the doubling half is the larger one, the sum is
+/// further from the origin, by `t` and by `N(y)`. The witness is `nb + t`.
+pub fn norm_sum_of_two_grows(
+    a: &Expr,
+    b: &Expr,
+    c: &Expr,
+    d: &Expr,
+    nx: &Expr,
+    nb: &Expr,
+    ns: &Expr,
+    t: &Expr,
+    h_sum: &Thm,
+    h_cross: &Thm,
+) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let p = (two.clone() * ac) + (two.clone() * bd);
+    let cross = ad + bc;
+    let (nx_nb, nb_t) = (nx.clone() + nb.clone(), nb.clone() + t.clone());
+    // `nx+nb+p` written as `nx+nb+(cross+t)`.
+    let opened = rewrite_in(&(nx_nb.clone() + p.clone()), h_cross)?;
+    let both = peano::chain(&[h_sum.clone(), opened])?; // ns+cross = nx+nb+(cross+t)
+    // cross to the front on the left, and to the front on the right
+    let right = peano::chain(&[
+        peano::add_comm_at(&nx_nb, &(cross.clone() + t.clone()))?, // = (cross+t)+(nx+nb)
+        peano::add_assoc_at(&cross, t, &nx_nb)?,                   // = cross+(t+(nx+nb))
+        peano::add_comm_at(&cross, &(t.clone() + nx_nb.clone()))?,  // = (t+(nx+nb))+cross
+    ])?;
+    let cancel = imp_elim(
+        &peano::add_cancel_at(&ns.clone(), &(t.clone() + nx_nb.clone()), &cross)?,
+        &peano::chain(&[
+            both,  // ns+cross = nx+nb+(cross+t)
+            right, // = (t+(nx+nb))+cross
+        ])?,
+    )?; // ns = t+(nx+nb)
+    let regroup = peano::chain(&[
+        peano::add_comm_at(&t.clone(), &nx_nb)?, // t+(nx+nb) = (nx+nb)+t
+        peano::add_assoc_at(&nx.clone(), nb, t)?, // = nx+(nb+t)
+    ])?;
+    le_intro(&nx.clone(), ns, &nb_t, &peano::chain(&[sym(&regroup)?, sym(&cancel)?])?)
+}
+
+/// `b + ka = a`, `c + kc = d`, `nx = ka*ka + a*b`, `nb = kc*kc + c*d`,
+/// `ns = ks*ks + (a+c)*(b+d)`, and one orientation of the two distances
+/// (`ka = kc + ks` or `kc = ka + ks`)  |-
+///   `ns + a*d + b*c = nx + nb + 2*(a*c) + 2*(b*d)`.
+///
+/// The identity of [`norm_sum_of_two`] on the other side of `apart`: the second
+/// element's larger coordinate is the smaller one plus its distance, so the sum's
+/// distance is the *difference* of the two, not the sum. That is why the two
+/// orientations are not one statement with a sign: `ka + kc` and `|ka - kc|` are
+/// different numbers, and which one the sum carries is decided by which of `ka`,
+/// `kc` is larger.
+fn norm_sum_mixed_branch(
+    a: &Expr,
+    b: &Expr,
+    nx: &Expr,
+    c: &Expr,
+    d: &Expr,
+    nb: &Expr,
+    ns: &Expr,
+    h_ax: &Thm,
+    h_cd: &Thm,
+    h_x: &Thm,
+    h_b: &Thm,
+    h_s: &Thm,
+    branch: &Thm,
+) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let lhs = ns.clone() + (ad + bc);
+    let goal = (nx.clone() + nb.clone()) + ((two.clone() * ac) + (two.clone() * bd));
+    let back_a = sym(h_ax)?;
+    let back_c = sym(h_cd)?;
+    let (l1, p1) = rewrite_everywhere(&lhs, h_s)?;
+    let (l2, p2) = rewrite_everywhere(&l1, &back_a)?;
+    let (l3, p3) = rewrite_everywhere(&l2, &back_c)?;
+    let (l4, p4) = rewrite_everywhere(&l3, branch)?;
+    let (l5, p5) = expand_all(&l4)?;
+    let (r1, q1) = rewrite_everywhere(&goal, h_x)?;
+    let (r2, q2) = rewrite_everywhere(&r1, h_b)?;
+    let (r3, q3) = rewrite_everywhere(&r2, &back_a)?;
+    let (r4, q4) = rewrite_everywhere(&r3, &back_c)?;
+    let (r5, q5) = rewrite_everywhere(&r4, branch)?;
+    let (r6, q6) = expand_all(&r5)?;
+    let core = same_sum(&l5, &r6)?;
+    peano::chain(&[
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        core,
+        sym(&q6)?,
+        sym(&q5)?,
+        sym(&q4)?,
+        sym(&q3)?,
+        sym(&q2)?,
+        sym(&q1)?,
+    ])
+}
+
+/// `b + ka = a`, `c + kc = d`, `(ka = kc + ks or kc = ka + ks)`, the three value
+/// equations  |-  the identity of [`norm_sum_of_two`] at the difference.
+///
+/// The disjunction is `ks = |ka - kc|` written without a subtraction, and it is
+/// the whole of the case: the sum of the two elements carries the difference of
+/// their distances, and the two orientations of that difference are the two
+/// branches.
+pub fn norm_sum_of_two_mixed(
+    a: &Expr,
+    b: &Expr,
+    nx: &Expr,
+    c: &Expr,
+    d: &Expr,
+    nb: &Expr,
+    ns: &Expr,
+    h_ax: &Thm,
+    h_cd: &Thm,
+    h_x: &Thm,
+    h_b: &Thm,
+    h_s: &Thm,
+    h_split: &Thm,
+) -> Result<Thm, Error> {
+    let (below, above) = match h_split.concl() {
+        Prop::Or(l, r) => (l.as_ref().clone(), r.as_ref().clone()),
+        _ => return Err(Error::Shape("norm_sum_of_two_mixed needs a disjunction")),
+    };
+    let left = {
+        let h = assume(below.clone())?;
+        let body = norm_sum_mixed_branch(a, b, nx, c, d, nb, ns, h_ax, h_cd, h_x, h_b, h_s, &h)?;
+        imp_intro(&below, &body)?
+    };
+    let right = {
+        let h = assume(above.clone())?;
+        let body = norm_sum_mixed_branch(a, b, nx, c, d, nb, ns, h_ax, h_cd, h_x, h_b, h_s, &h)?;
+        imp_intro(&above, &body)?
+    };
+    or_elim(h_split, &left, &right)
+}
+
+/// The mixed identity as a closed statement.
+fn norm_sum_of_two_mixed_stated() -> Result<Thm, Error> {
+    let v = |n: &str| Expr::var(n);
+    let (a, b, ka, nx) = (v("a"), v("b"), v("ka"), v("nx"));
+    let (c, d, kc, nb) = (v("c"), v("d"), v("kc"), v("nb"));
+    let (ns, ks) = (v("ns"), v("ks"));
+    let h_ax = Prop::Eq(b.clone() + ka.clone(), a.clone());
+    let h_cd = Prop::Eq(c.clone() + kc.clone(), d.clone());
+    let h_x = Prop::Eq(nx.clone(), (ka.clone() * ka.clone()) + (a.clone() * b.clone()));
+    let h_b = Prop::Eq(nb.clone(), (kc.clone() * kc.clone()) + (c.clone() * d.clone()));
+    let h_s = Prop::Eq(
+        ns.clone(),
+        (ks.clone() * ks.clone()) + (a.clone() + c.clone()) * (b.clone() + d.clone()),
+    );
+    let h_split = Prop::Or(
+        Box::new(Prop::Eq(ka.clone(), kc.clone() + ks.clone())),
+        Box::new(Prop::Eq(kc, ka + ks)),
+    );
+    let t_ax = assume(h_ax.clone())?;
+    let t_cd = assume(h_cd.clone())?;
+    let t_x = assume(h_x.clone())?;
+    let t_b = assume(h_b.clone())?;
+    let t_s = assume(h_s.clone())?;
+    let t_split = assume(h_split.clone())?;
+    let body = norm_sum_of_two_mixed(
+        &a, &b, &nx, &c, &d, &nb, &ns, &t_ax, &t_cd, &t_x, &t_b, &t_s, &t_split,
+    )?;
+    imp_intro(
+        &h_split,
+        &imp_intro(
+            &h_s,
+            &imp_intro(
+                &h_b,
+                &imp_intro(&h_x, &imp_intro(&h_cd, &imp_intro(&h_ax, &body)?)?)?,
+            )?,
+        )?,
+    )
+}
+
+/// The identity as a closed statement, at variables: the five hypotheses of
+/// [`norm_sum_of_two`] carried in front of it.
+fn norm_sum_of_two_stated() -> Result<Thm, Error> {
+    let v = |n: &str| Expr::var(n);
+    let (a, b, ka, nx) = (v("a"), v("b"), v("ka"), v("nx"));
+    let (c, d, kc, nb) = (v("c"), v("d"), v("kc"), v("nb"));
+    let ns = v("ns");
+    let ks = ka.clone() + kc.clone();
+    let h_ax = Prop::Eq(b.clone() + ka.clone(), a.clone());
+    let h_cd = Prop::Eq(d.clone() + kc.clone(), c.clone());
+    let h_x = Prop::Eq(nx.clone(), (ka.clone() * ka.clone()) + (a.clone() * b.clone()));
+    let h_b = Prop::Eq(nb.clone(), (kc.clone() * kc.clone()) + (c.clone() * d.clone()));
+    let h_s = Prop::Eq(
+        ns.clone(),
+        (ks.clone() * ks.clone()) + (a.clone() + c.clone()) * (b.clone() + d.clone()),
+    );
+    let t_ax = assume(h_ax.clone())?;
+    let t_cd = assume(h_cd.clone())?;
+    let t_x = assume(h_x.clone())?;
+    let t_b = assume(h_b.clone())?;
+    let t_s = assume(h_s.clone())?;
+    let body = norm_sum_of_two(&a, &b, &nx, &c, &d, &nb, &ns, &t_ax, &t_cd, &t_x, &t_b, &t_s)?;
+    imp_intro(
+        &h_s,
+        &imp_intro(
+            &h_b,
+            &imp_intro(&h_x, &imp_intro(&h_cd, &imp_intro(&h_ax, &body)?)?)?,
+        )?,
+    )
+}
+
+/// The comparison as a closed statement: the identity's five hypotheses and the
+/// cross-term equation, in front of `nx <= ns`.
+fn norm_sum_of_two_grows_stated() -> Result<Thm, Error> {
+    let v = |n: &str| Expr::var(n);
+    let (a, b, ka, nx) = (v("a"), v("b"), v("ka"), v("nx"));
+    let (c, d, kc, nb) = (v("c"), v("d"), v("kc"), v("nb"));
+    let (ns, t) = (v("ns"), v("t"));
+    let two = Expr::lit(2);
+    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
+    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
+    let p = (two.clone() * ac) + (two.clone() * bd);
+    let cross = ad + bc;
+    let ks = ka.clone() + kc.clone();
+    let h_ax = Prop::Eq(b.clone() + ka.clone(), a.clone());
+    let h_cd = Prop::Eq(d.clone() + kc.clone(), c.clone());
+    let h_x = Prop::Eq(nx.clone(), (ka.clone() * ka.clone()) + (a.clone() * b.clone()));
+    let h_b = Prop::Eq(nb.clone(), (kc.clone() * kc.clone()) + (c.clone() * d.clone()));
+    let h_s = Prop::Eq(
+        ns.clone(),
+        (ks.clone() * ks.clone()) + (a.clone() + c.clone()) * (b.clone() + d.clone()),
+    );
+    let h_p = Prop::Eq(p, cross + t.clone());
+    let t_ax = assume(h_ax.clone())?;
+    let t_cd = assume(h_cd.clone())?;
+    let t_x = assume(h_x.clone())?;
+    let t_b = assume(h_b.clone())?;
+    let t_s = assume(h_s.clone())?;
+    let t_p = assume(h_p.clone())?;
+    let sum = norm_sum_of_two(&a, &b, &nx, &c, &d, &nb, &ns, &t_ax, &t_cd, &t_x, &t_b, &t_s)?;
+    let body = norm_sum_of_two_grows(&a, &b, &c, &d, &nx, &nb, &ns, &t, &sum, &t_p)?;
+    imp_intro(
+        &h_p,
+        &imp_intro(
+            &h_s,
+            &imp_intro(
+                &h_b,
+                &imp_intro(&h_x, &imp_intro(&h_cd, &imp_intro(&h_ax, &body)?)?)?,
+            )?,
+        )?,
+    )
 }
 
 /// `norm_nat(a, b, k, n)  |-  n = 0 -> (a = 0 and b = 0)`: the norm is
@@ -4978,7 +5333,7 @@ fn spread_doubles(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         Expr::Succ(a) => {
             let (a2, pa) = spread_doubles(a)?;
-            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
@@ -5577,6 +5932,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("mul_real_is_associative", mul_real_is_associative()?),
         ("norm_is_zero_at_zero", norm_is_zero_at_zero()?),
         ("norm_nat_shape", norm_nat_shape()?),
+        ("norm_sum_of_two", norm_sum_of_two_stated()?),
+        ("norm_sum_of_two_grows", norm_sum_of_two_grows_stated()?),
+        ("norm_sum_of_two_mixed", norm_sum_of_two_mixed_stated()?),
         ("mul_real_is_the_integer_difference", mul_real_is_the_integer_difference()?),
         ("mul_imag_is_the_integer_sum", mul_imag_is_the_integer_sum()?),
         ("norm_nat_total", norm_nat_total()?),
@@ -5684,6 +6042,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("mul_is_three_products", mul_is_three_products()?),
         ("selection", selection()?),
         ("three_products_are_an_algorithm", three_products_are_an_algorithm()?),
+        ("norm_z_zero_signed", norm_z_zero_signed()?),
         ("zero_or_succ", zero_or_succ()?),
     ])
 }
@@ -7729,6 +8088,215 @@ mod coordinate_division_measured {
         assert_eq!(hand.occurrences(), script.occurrences());
         assert_eq!(a, b, "the script is not the same derivation");
     }
+}
+
+
+// ---- M1: the norm is zero only at zero, for a signed point ----
+
+/// One disjunct of `le_total`: assume the body at a fresh name, run `f` on the
+/// equation it gives, close the existential and discharge the disjunct.
+fn zero_norm_side(
+    disj: &Prop,
+    fresh: &str,
+    f: &dyn Fn(&Expr, &Thm) -> Result<Thm, Error>,
+) -> Result<Thm, Error> {
+    let hd = assume(disj.clone())?;
+    let body = match disj {
+        Prop::Exists(_, b) => (**b).clone(),
+        _ => return Err(Error::Shape("zero_norm_side: not an existential")),
+    };
+    let at = subst(&body, "k", &Expr::var(fresh))?;
+    let hk = assume(at)?;
+    let g = f(&Expr::var(fresh), &hk)?;
+    let out = exists_elim(&hd, fresh, &g)?;
+    imp_intro(disj, &out)
+}
+
+/// `q = p` from `p + k = q` and `k = 0`.
+fn zero_norm_big_is_small(p: &Expr, _q: &Expr, k: &Expr, h: &Thm, k_zero: &Thm) -> Result<Thm, Error> {
+    chain_of(&[
+        sym(h)?,                                              // q = p + k
+        rewrite_in(&(p.clone() + k.clone()), k_zero)?,        // p + k = p + 0
+        peano::add_zero_at(p)?,                               // p + 0 = p
+    ])
+}
+
+/// `ZEq(x, y, 0, 0)` from `x = y`.
+fn zero_norm_zeq(x: &Expr, y: &Expr, xy: &Thm, zero: &Expr) -> Result<Thm, Error> {
+    let padded = chain_of(&[
+        peano::add_zero_at(x)?,          // x + 0 = x
+        xy.clone(),                      // x = y
+        sym(&zero_add_ax(y)?)?,          // y = 0 + y
+    ])?;
+    z_intro(x, y, zero, zero, &padded)
+}
+
+/// One of the four cases: `h1 : p1 + k1 = q1` and `h2 : p2 + k2 = q2`, with
+/// `positive`/`negative` the two halves of the norm equation and `h_norm` the
+/// equation `negative = positive` it gives at `n = 0`.
+// Twelve coordinates and the two derivations that order them: `a1`, `b1`, `a2`, `b2` are the
+// two signed points, `k1`/`k2` the terms the norm is taken at, `h1`/`h2` the derivations that
+// put each point in its region, and `negative`, `positive`, `h_norm`, `zero` the four facts the
+// case splits on. They are the lemma's own statement, so a struct would rename them without
+// making any of them optional, and would hide which one the proof is reading. This is the case
+// the lint names, not a signature that grew.
+#[allow(clippy::too_many_arguments)]
+fn zero_norm_branch(
+    a1: &Expr,
+    b1: &Expr,
+    a2: &Expr,
+    b2: &Expr,
+    k1: &Expr,
+    h1: &Thm,
+    k2: &Expr,
+    h2: &Thm,
+    a1_big: bool,
+    a2_big: bool,
+    negative: &Expr,
+    positive: &Expr,
+    h_norm: &Thm,
+    zero: &Expr,
+) -> Result<Thm, Error> {
+    let (big1, small1) = if a1_big { (a1, b1) } else { (b1, a1) };
+    let (big2, small2) = if a2_big { (a2, b2) } else { (b2, a2) };
+    let same = a1_big == a2_big;
+
+    // `big = small + k` for each coordinate, then the two halves at the k's
+    let s1 = sym(h1)?;
+    let s2 = sym(h2)?;
+    let pos_a = rewrite_all(positive, &s1)?;
+    let pos_b = rewrite_all(&rhs(&pos_a)?, &s2)?;
+    let neg_a = rewrite_all(negative, &s1)?;
+    let neg_b = rewrite_all(&rhs(&neg_a)?, &s2)?;
+    let pos2 = rhs(&pos_b)?;
+    let neg2 = rhs(&neg_b)?;
+    let h_norm2 = chain_of(&[
+        sym(&neg_b)?,
+        sym(&neg_a)?,
+        h_norm.clone(),
+        pos_a.clone(),
+        pos_b.clone(),
+    ])?; // negative' = positive'
+
+    let kk = k1.clone() * k2.clone();
+    let ss = k1.clone() * k1.clone() + k2.clone() * k2.clone();
+    let form = if same {
+        // `positive' + k1*k2 = negative' + (k1*k1 + k2*k2)`, then cancel
+        let h_id = same_sum(&(pos2.clone() + kk.clone()), &(neg2.clone() + ss.clone()))?;
+        let padded = add_congr(&h_norm2, &refl(&kk)?)?; // negative' + kk = positive' + kk
+        let mid = chain_of(&[padded, h_id])?; // negative' + kk = negative' + ss
+        let turned = chain_of(&[
+            sym(&peano::add_comm_at(&neg2, &kk)?)?, // kk + negative' = negative' + kk
+            mid,
+            peano::add_comm_at(&neg2, &ss)?,        // negative' + ss = ss + negative'
+        ])?;
+        let kk_eq_ss = imp_elim(&peano::add_cancel_at(&kk, &ss, &neg2)?, &turned)?; // kk = ss
+        sym(&kk_eq_ss)? // ss = kk, the shape form_zero reads
+    } else {
+        // `positive' = negative' + (k1*k1 + k1*k2 + k2*k2)`, then `0 = that`
+        let s3 = ss.clone() + kk.clone();
+        let h_id = same_sum(&pos2.clone(), &(neg2.clone() + s3.clone()))?;
+        let mid = chain_of(&[h_norm2.clone(), h_id])?; // negative' = negative' + s3
+        let padded = chain_of(&[
+            zero_add_ax(&neg2)?,                    // 0 + negative' = negative'
+            mid,                                    // negative' = negative' + s3
+            peano::add_comm_at(&neg2, &s3)?,        // negative' + s3 = s3 + negative'
+        ])?;
+        let s3_zero = imp_elim(&peano::add_cancel_at(zero, &s3, &neg2)?, &padded)?; // 0 = s3
+        sym(&s3_zero)? // s3 = 0
+    };
+    let both = if same {
+        form_zero(k1, k2, &form)?
+    } else {
+        form_zero_plus(k1, k2, &form)?
+    };
+    let k1z = and_elim_left(&both)?;
+    let k2z = and_elim_right(&both)?;
+
+    let big1_eq_small1 = zero_norm_big_is_small(small1, big1, k1, h1, &k1z)?;
+    let big2_eq_small2 = zero_norm_big_is_small(small2, big2, k2, h2, &k2z)?;
+    let a1_eq_b1 = if a1_big { big1_eq_small1 } else { sym(&big1_eq_small1)? };
+    let a2_eq_b2 = if a2_big { big2_eq_small2 } else { sym(&big2_eq_small2)? };
+    let first = zero_norm_zeq(a1, b1, &a1_eq_b1, zero)?;
+    let second = zero_norm_zeq(a2, b2, &a2_eq_b2, zero)?;
+    and_intro(&first, &second)
+}
+
+/// `norm_z(a1,b1,a2,b2,0)  |-  ZEq(a1,b1,0,0) and ZEq(a2,b2,0,0)`: the norm is
+/// zero only at zero, for a point whose coordinates carry signs.
+///
+/// At `n = 0` the norm equation is `0 + negative = positive`, so `negative =
+/// positive`, and the identity behind it is `positive - negative = x*x - x*y +
+/// y*y` at `x = a1 - b1` and `y = a2 - b2`. Which of the two naturals in each
+/// coordinate is the larger is two uses of the total order, so four cases; the
+/// four collapse into two forms, because `(k, k)` and `(-k, -k)` give
+/// `k*k - k*k' + k'*k'` and `(k, -k)`, `(-k, k)` give `k*k + k*k' + k'*k'`.
+/// `form_zero` closes the first form and `form_zero_plus` the second, and both
+/// are at the two distances rather than at the coordinates.
+///
+/// `le_total` states `x + k = y`, so the branch equation is `small + k = big` and
+/// `sym` of it is the only orientation `rewrite_all` can use: it replaces the
+/// equation's left side, and that has to be a bare variable.
+pub fn norm_z_zero_signed() -> Result<Thm, Error> {
+    let (a1, b1, a2, b2) = (
+        Expr::var("a1"),
+        Expr::var("b1"),
+        Expr::var("a2"),
+        Expr::var("b2"),
+    );
+    let zero = Expr::lit(0);
+    let hyp = norm_z(&a1, &b1, &a2, &b2, &zero);
+    let h = assume(hyp.clone())?;
+    let (negative, positive) = match h.concl() {
+        Prop::Eq(l, r) => match l {
+            Expr::Add(_, neg) => ((**neg).clone(), r.clone()),
+            _ => return Err(Error::Shape("norm_z_zero_signed: not n + negative = positive")),
+        },
+        _ => return Err(Error::Shape("norm_z_zero_signed: not an equation")),
+    };
+    let h_norm = chain_of(&[sym(&zero_add_ax(&negative)?)?, h.clone()])?; // negative = positive
+
+    let split1 = le_total_at(&a1, &b1)?;
+    let (d1, e1) = or_parts(&split1)?;
+    let left = zero_norm_side(&d1, "k1", &|k1, h1| {
+        zero_norm_second(&a1, &b1, &a2, &b2, k1, h1, false, &negative, &positive, &h_norm, &zero)
+    })?;
+    let right = zero_norm_side(&e1, "k1b", &|k1, h1| {
+        zero_norm_second(&a1, &b1, &a2, &b2, k1, h1, true, &negative, &positive, &h_norm, &zero)
+    })?;
+    let t = or_elim(&split1, &left, &right)?;
+    let t = imp_intro(&hyp, &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("a2", &t)?;
+    let t = all_intro("b1", &t)?;
+    all_intro("a1", &t)
+}
+
+// The second case: the same coordinates without the second point's `k2` and `h2`, ten in all,
+// and the same reason - they belong to the statement the proof is about, not to the function.
+#[allow(clippy::too_many_arguments)]
+fn zero_norm_second(
+    a1: &Expr,
+    b1: &Expr,
+    a2: &Expr,
+    b2: &Expr,
+    k1: &Expr,
+    h1: &Thm,
+    a1_big: bool,
+    negative: &Expr,
+    positive: &Expr,
+    h_norm: &Thm,
+    zero: &Expr,
+) -> Result<Thm, Error> {
+    let split2 = le_total_at(a2, b2)?;
+    let (d2, e2) = or_parts(&split2)?;
+    let l = zero_norm_side(&d2, "k2", &|k2, h2| {
+        zero_norm_branch(a1, b1, a2, b2, k1, h1, k2, h2, a1_big, false, negative, positive, h_norm, zero)
+    })?;
+    let r = zero_norm_side(&e2, "k2b", &|k2, h2| {
+        zero_norm_branch(a1, b1, a2, b2, k1, h1, k2, h2, a1_big, true, negative, positive, h_norm, zero)
+    })?;
+    or_elim(&split2, &l, &r)
 }
 
 #[cfg(test)]

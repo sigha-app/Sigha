@@ -20,10 +20,12 @@ and again in the first caveat in the measuring agent's own words.
 to a normal form and compared them.
 
 Removed in `a19ab833` ("ring is gone, and the proofs that leaned on it with it") and the dead
-code that followed in `85e89784`. Recorded before it went: **1,047 MB of terms** and **761,440
-steps** on the identity it was measured on. It cannot be measured again: the code is not in the
-tree and not in any branch. The fourteen theorems that went with it are named in
-`docs/removed-theorems.md`, with the cost the README still states for each.
+code that followed in `85e89784`. **It was removed by the project owner's decision, not replaced
+by a better route:** there is no live alternative to pick, and nothing in the tree calls it or
+stands in for it. Recorded before it went: **1,047 MB of terms** and **761,440 steps** on the
+identity it was measured on. It cannot be measured again: the code is not in the tree and not in
+any branch. The fourteen theorems that went with it are named in `docs/removed-theorems.md`, with
+the cost the README still states for each.
 
 ## 2. The derivation lifter
 

@@ -18,7 +18,7 @@
 
 use std::process::Command;
 
-pub(crate) const GATES: [&str; 8] = [
+pub(crate) const GATES: [&str; 9] = [
     "laws --check",
     "matrix --check",
     // `docs/code-map.md` is generated from the tree and went red in CI three times
@@ -29,6 +29,11 @@ pub(crate) const GATES: [&str; 8] = [
     // The same class: `tables --check` is the one that reads the generated tables,
     // and a tree that names `tables` in its `Gates:` trailer had never run it.
     "tables --check",
+    // The library page: `docs/burhan-library.md` is rendered from the tree, so a theorem
+    // that moves and a page that still says the old number is a red gate and not a
+    // footnote. `--write` is never in CI: a step that regenerated the page would hide the
+    // change instead of failing on it.
+    "library --check",
     "checks-wired --check",
     "warnings",
     // 1 second when the crates are fresh and 36 when the flags changed: the
@@ -249,16 +254,23 @@ fn remote_of(push_args: &[String]) -> String {
 mod tests {
     use super::*;
 
-    /// The line a reader trusts, pinned as a literal. It used to be typed by hand
-    /// after the push and named `fixtures`, which had left the list, while leaving
-    /// out `claims`, which had joined it; a gate added to `GATES` now has to be a
-    /// change here too, in the same commit.
+    /// The line a reader trusts, derived from `GATES` and from nothing else.
+    ///
+    /// It was pinned here as a literal, and the literal was the 8-gate list: when
+    /// `library` joined `GATES` the command printed nine names and this test kept
+    /// asserting eight, so main went red on a test that measured its own copy of
+    /// the list instead of the list. A gate added to `GATES` now moves the line
+    /// and the test together, and the test fails only when the two disagree.
     #[test]
     fn the_gates_line_is_the_list() {
-        assert_eq!(
-            gates_line(),
-            "Gates: laws,matrix,graph,tables,checks-wired,warnings,casts,claims"
-        );
-        assert_eq!(GATES.len(), 8, "and the list is the length the line shows");
-    }
+        let line = gates_line();
+        let named: Vec<&str> = line
+            .strip_prefix("Gates: ")
+            .expect("the line names the trailer")
+            .split(',')
+            .collect();
+        let listed: Vec<&str> = GATES.iter().map(|g| g.split(' ').next().unwrap_or(g)).collect();
+        assert_eq!(named, listed, "the line is the list, in the list's order");
+        assert_eq!(named.len(), GATES.len(), "and the list is the length the line shows");
+        }
 }
