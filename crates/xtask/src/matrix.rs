@@ -1369,16 +1369,25 @@ fn fn_body(src: &str, name: &str) -> Option<(bool, String)> {
     // The public function first. A row written before a private one could be
     // recorded has to keep meaning the function it meant, so a name the tree says
     // `pub` about is never read as the private one beside it.
-    if let Some(text) = body_of(src, name, true) {
+    //
+    // `pub(crate)` is the third spelling and it was invisible here: the scan asked
+    // for `pub fn` and then for `fn` at the start of a line, and a wrapper declared
+    // `pub(crate) fn` is neither, so a row for one was refused as a row about
+    // nothing. The tree declares crate-visible functions and the scan reads the
+    // tree, so it reads all three.
+    if let Some(text) = body_of(src, name, "pub fn ") {
         return Some((true, text));
     }
-    body_of(src, name, false).map(|text| (false, text))
+    if let Some(text) = body_of(src, name, "pub(crate) fn ") {
+        return Some((false, text));
+    }
+    body_of(src, name, "fn ").map(|text| (false, text))
 }
 
 /// The body of the `pub fn` or the `fn` called `name`, as one line.
-fn body_of(src: &str, name: &str, public: bool) -> Option<String> {
+fn body_of(src: &str, name: &str, prefix: &str) -> Option<String> {
     let b = src.as_bytes();
-    let needle = if public { format!("pub fn {name}") } else { format!("fn {name}") };
+    let needle = format!("{prefix}{name}");
     let mut at = 0;
     let start = loop {
         let p = src.get(at..)?.find(&needle)?;
@@ -1863,11 +1872,16 @@ fn expect(text: &str, i: usize, want: char) -> Option<usize> {
 fn recordable_fns_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for name in fn_names_in(text) {
-        if body_of(text, &name, true).is_some() {
+        if body_of(text, &name, "pub fn ").is_some() {
             out.push(name);
             continue;
         }
-        let Some(body) = body_of(text, &name, false) else {
+        // A `pub(crate)` function is recordable the same way a private one is: it
+        // takes arguments, it gives back a theorem, and a row for it is the only
+        // thing that keeps it from being an unaccounted builder.
+        let private = body_of(text, &name, "pub(crate) fn ")
+            .or_else(|| body_of(text, &name, "fn "));
+        let Some(body) = private else {
             continue;
         };
         if takes_arguments(&body) == Some(true) && returns_a_theorem(&body) {
@@ -1882,7 +1896,12 @@ fn fn_names_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for line in text.lines() {
         let t = line.trim_start();
-        let t = t.strip_prefix("pub ").unwrap_or(t);
+        // `pub(crate)` is a spelling the scan did not know, so a crate-visible
+        // function was never enumerated and its missing row was never asked for.
+        let t = t
+            .strip_prefix("pub(crate) ")
+            .or_else(|| t.strip_prefix("pub "))
+            .unwrap_or(t);
         let Some(rest) = t.strip_prefix("fn ") else {
             continue;
         };
