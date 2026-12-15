@@ -358,6 +358,7 @@ three_bd_square	pending	eisenstein.rs
 three_four_five_is_a_pythagorean_triple	pending	trig.rs
 three_is_one_plus_omega_times_one_minus_omega_squared	pending	eisenstein_nt.rs
 three_lt_four	pending	eisenstein.rs
+three_products_are_an_algorithm	pending	eisenstein.rs
 top_blade_squares_to_zero	pending	grassmann.rs
 trans	structural	kernel.rs
 triangle_split_stated	pending	triangle.rs
