@@ -492,7 +492,11 @@ mod tests {
                     plain.with_hyps += 1;
                 }
                 let goal = Goal::new(thm.concl().clone());
-                match attempt(goal.clone()).unwrap() {
+                let outcome = match attempt(goal.clone()) {
+                    Ok(a) => a,
+                    Err(e) => panic!("{module}/{name}: {e:?}"),
+                };
+                match outcome {
                     Attempt::Proved { thm, .. } => {
                         plain.proved += 1;
                         plain.steps += thm.steps();
