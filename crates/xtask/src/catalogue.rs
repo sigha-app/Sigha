@@ -264,10 +264,18 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
     if list_unregistered {
-        for n in &built.unregistered_names {
-            println!("{n}");
+        // Two piles, listed apart: the theorems are the defect and the schemes are the
+        // expected six, and a list that mixes them is a list somebody reads as one number.
+        for n in &built.unregistered_theorems_names {
+            println!("theorem\t{n}");
         }
-        eprintln!("catalogue: {} unregistered function(s) listed", built.unregistered);
+        for n in &built.builders_names {
+            println!("builder\t{n}");
+        }
+        eprintln!(
+            "catalogue: {} unregistered theorem(s) and {} builder(s) listed",
+            built.unregistered_theorems, built.builders
+        );
         return 0;
     }
 
@@ -446,6 +454,12 @@ struct Built {
     unregistered: usize,
     /// The functions behind `unregistered`, as `file.rs::name`, in order.
     unregistered_names: Vec<String>,
+    /// Of the pile, the ones that take no argument: a theorem the index is missing.
+    unregistered_theorems: usize,
+    unregistered_theorems_names: Vec<String>,
+    /// Of the pile, the ones that take arguments: builders, which the index never reaches.
+    builders: usize,
+    builders_names: Vec<String>,
     /// How many of the registered theorems were built on a search.
     prover_backed: usize,
 }
@@ -1035,18 +1049,75 @@ fn build_with(
         .cloned()
         .collect();
 
-    let unnamed_list: Vec<String> = builders
+    // A zero-argument function that returns a theorem can be either pile, and the
+    // signature cannot tell them apart: a theorem here takes no arguments
+    // (`add_comm()` builds its statement from nothing), and so does a scheme
+    // (`add_comm_all()`, the same statement with the binders closed, so that a caller
+    // can instantiate it). What tells them apart is the caller. A scheme exists to be
+    // taken apart with `all_elim`; a theorem does not.
+    //
+    // So this is a source rule, not a judgement: a zero-argument unnamed function that
+    // another function applies `all_elim` to is a builder, and one that nothing
+    // instantiates is a theorem the index is missing. The rule can err in one direction
+    // worth naming: a real theorem whose only caller instantiates it would be counted a
+    // builder. No function in the pile is that case - each of the six is the `*_all`
+    // scheme behind an `_at` accessor, four of them reached through `cached` - and a
+    // theorem that a `derived()` list names is never in this pile at all.
+    let instantiated = |name: &str| -> bool {
+        let own: Vec<(String, (usize, usize))> = defs
+            .get(name)
+            .map(|v| v.iter().map(|d| (d.module.clone(), d.body)).collect())
+            .unwrap_or_default();
+        defs.values().flatten().any(|d| {
+            if own.contains(&(d.module.clone(), d.body)) {
+                return false;
+            }
+            let Some(text) = masked_by_module.get(&d.module) else {
+                return false;
+            };
+            let body = &text[d.body.0..d.body.1];
+            let lines: Vec<&str> = body.lines().collect();
+            mentions(body, name)
+                .into_iter()
+                .any(|n| lines[n - 1].contains("all_elim"))
+        })
+    };
+    let unnamed_all: Vec<(String, String)> = builders
         .iter()
         .filter(|k| !built_names.contains(*k) && !(accounted.contains(*k) && !zero_arg.contains(*k)))
         .filter(|k| !test_only.contains(*k))
-        .map(|(file, name)| format!("{file}.rs::{name}"))
+        .map(|(file, name)| {
+            let kind = if zero_arg.contains(&(file.clone(), name.clone())) && !instantiated(name) {
+                "theorem"
+            } else {
+                "builder"
+            };
+            (format!("{file}.rs::{name}"), kind.to_string())
+        })
         .collect();
+    // Two piles and not one: a function that returns a theorem and takes nothing can be
+    // a theorem the index is missing, and a function that takes arguments is a builder the
+    // index was never going to reach. One number for both made the first look like the
+    // second, and the first is the one that is a defect.
+    let unregistered_theorems_names: Vec<String> = unnamed_all
+        .iter()
+        .filter(|(_, kind)| kind == "theorem")
+        .map(|(n, _)| n.clone())
+        .collect();
+    let builders_names: Vec<String> = unnamed_all
+        .iter()
+        .filter(|(_, kind)| kind == "builder")
+        .map(|(n, _)| n.clone())
+        .collect();
+    let unregistered_theorems = unregistered_theorems_names.len();
+    let builders_count = builders_names.len();
+    let unnamed_list: Vec<String> = unnamed_all.into_iter().map(|(n, _)| n).collect();
     let unnamed = unnamed_list.len();
 
     let modules = listed.len();
     let backed_count = rows.iter().filter(|r| r.prover_backed).count();
     let index = index_text(&rows, modules, unnamed);
-    let pin = pin_text(&rows, unnamed);
+    let pin = pin_text(&rows, unnamed, unregistered_theorems, &unregistered_theorems_names, builders_count, &builders_names);
     Ok(Built {
         rows,
         index,
@@ -1056,6 +1127,10 @@ fn build_with(
         retired: retired_count,
         unregistered: unnamed,
         unregistered_names: unnamed_list,
+        unregistered_theorems,
+        unregistered_theorems_names,
+        builders: builders_count,
+        builders_names,
         prover_backed: backed_count,
     })
 }
@@ -1588,7 +1663,7 @@ fn census(root: &Path, from: Option<&Path>) -> Result<BTreeSet<String>, String> 
     Ok(set)
 }
 
-/// The lines of `text` that name `name` as a whole identifier/// The lines of `text` that name `name` as a whole identifier, so `pow_add_at`
+/// The lines of `text` that name `name` as a whole identifier, so `pow_add_at`
 /// and `two_pow_add_claim` are not `pow_add`.
 fn mentions(text: &str, name: &str) -> Vec<usize> {
     let mut out = Vec::new();
@@ -1674,7 +1749,14 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
 }
 
 /// The pin: one row per module, plus the total.
-fn pin_text(rows: &[Row], unnamed: usize) -> String {
+fn pin_text(
+    rows: &[Row],
+    unnamed: usize,
+    unregistered_theorems: usize,
+    unregistered_theorems_names: &[String],
+    builders: usize,
+    builders_names: &[String],
+) -> String {
     let mut out = String::new();
     out.push_str("# The library pin: one row per module that registers theorems.\n");
     out.push_str("#\n");
@@ -1688,7 +1770,17 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str("#\n");
     out.push_str("# module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint\n");
     out.push_str(&format!(
-        "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts\n# for a function that takes arguments, which can only be a helper; a function that takes none\n# can be a theorem, and a helper row does not make it one. The helpers file counts because it\n# is printed from the tree, not because somebody wrote a row in it.\n"
+        "# unregistered_theorems: {unregistered_theorems} function(s) of the {unnamed} in {SRC} that build\n# a theorem and no `derived()` list names, and that nothing instantiates with `all_elim`: a\n# theorem the index is missing. This is the number that is a defect, and it must reach 0. A rise\n# is a theorem that arrived without a list, and the names are printed under this line.\n{}\n#\n# builders: {builders} function(s) of the same {unnamed} are schemes: they take arguments, or they\n# take none and a caller takes them apart with `all_elim`. The index can only reach one through a\n# list that names it, and such a list was never going to hold one. Expected, not a defect - but\n# named, because a builder that arrives is one somebody added.\n{}\n",
+        unregistered_theorems_names
+            .iter()
+            .map(|n| format!("#   {n}\n"))
+            .collect::<String>()
+            .trim_end(),
+        builders_names
+            .iter()
+            .map(|n| format!("#   {n}\n"))
+            .collect::<String>()
+            .trim_end(),
     ));
     let emittable = rows.iter().filter(|r| r.emittable).count();
     out.push_str(&format!(
@@ -1800,7 +1892,7 @@ fn pinned_prover_backed(pin: &str) -> Option<usize> {
 mod pin_tests {
     use super::*;
 
-    const HAVE: &str = "# unregistered: 101 function(s) in crates/burhan/src build a theorem\n# prover-backed: 1 theorem(s) of 126 were closed by a search in `prove`\n# trace-incomplete: 1 theorem(s) whose recorded derivation the recorder cannot emit\n";
+    const HAVE: &str = "# unregistered_theorems: 95 function(s) of the 101 in crates/burhan/src build\n# builders: 6 function(s) of the same 101 are schemes\n# prover-backed: 1 theorem(s) of 126 were closed by a search in `prove`\n# trace-incomplete: 1 theorem(s) whose recorded derivation the recorder cannot emit\n";
 
     #[test]
     fn a_flat_pin_is_not_a_rise() {
@@ -1869,11 +1961,18 @@ fn pinned_trace_incomplete(pin: &str) -> Option<usize> {
         .and_then(|n| n.parse().ok())
 }
 
+/// The two piles the pin carries, summed: the theorems the index is missing and the
+/// builders it was never going to reach. They are pinned separately because one is a
+/// defect and the other is expected, and compared together because a rise in either is a
+/// change somebody has to answer for.
 fn pinned_unregistered(pin: &str) -> Option<usize> {
-    pin.lines()
-        .find_map(|l| l.strip_prefix("# unregistered: "))
-        .and_then(|rest| rest.split_whitespace().next())
-        .and_then(|n| n.parse().ok())
+    let count = |prefix: &str| -> Option<usize> {
+        pin.lines()
+            .find_map(|l| l.strip_prefix(prefix))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|n| n.parse::<usize>().ok())
+    };
+    Some(count("# unregistered_theorems: ")? + count("# builders: ")?)
 }
 
 /// Compare the tree with the pin, and say which line differs when one does.
@@ -2158,7 +2257,7 @@ mod entry_tests {
     /// same theorem as 327 and as 3,005 without either of them being wrong.
     #[test]
     fn the_pin_header_names_the_counter_the_column_holds() {
-        let text = pin_text(&[], 0);
+        let text = pin_text(&[], 0, 0, &[], 0, &[]);
         assert!(
             text.contains("module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint"),
             "the pin's column header does not name the counter"
