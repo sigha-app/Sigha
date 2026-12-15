@@ -95,7 +95,7 @@ c3_g_is_not_g2	c3.rs	8fbcd04d560e94f8
 c3_g_times_g	c3.rs	99ecb5c384a12f4d
 c3_square_of_g2_is_one	c3.rs	2b2d284fd08ba3e1
 c3_square_of_g_is_one	c3.rs	53969184c7559617
-cached	peano.rs	8c04a71672577d27
+cached	peano.rs	23c945039c2ac8bc
 cancel_difference	eisenstein.rs	88d1423055d7c4f0
 cancel_first	triangle.rs	38ed39f6ffa46083
 cancel_given_sum	peano.rs	6873717a6d634dfb
@@ -141,7 +141,7 @@ coefficient_form	t2.rs	2470174ea4324300
 coeffs	eisenstein.rs	4c1b645a79b3053c
 collect_sorted	t2.rs	b5ee59a0d34de629
 compose	affine.rs	68df655c12c418d1
-compose_is_associative	affine.rs	023dcf9442b91cc2
+compose_is_associative	affine.rs	09ca6ae068e663c5
 concl	kernel.rs	1247ef5402a106ad
 conclude	kernel.rs	1aff5bd452d4dd94
 congruence_lemmas	kraft.rs	56a35f78b01b6067

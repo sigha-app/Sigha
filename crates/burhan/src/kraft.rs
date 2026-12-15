@@ -2700,6 +2700,77 @@ pub fn kraft_sharp_leaf_bound() -> Result<(Env, Thm), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The artifact's own fingerprint: the count can stay the same while the
+    /// derivation behind it changes, and a number is not a witness for a proof.
+    ///
+    /// `std::hash` and not a digest crate: this is compared inside one process,
+    /// where the hasher's answer only has to be equal for equal bytes.
+    fn fingerprint(t: &Thm) -> String {
+        use std::hash::{Hash, Hasher};
+        let text = crate::recorder::emit(t).expect("the derivation emits");
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut hasher);
+        format!("{} bytes hash {:016x}", text.len(), hasher.finish())
+    }
+
+    /// The same theorem built on eight threads a hundred times: one count and one
+    /// artifact, or the derivation depends on who won a race.
+    ///
+    /// The four cached laws in `peano` are process-global, and a thread that lost
+    /// the race for one of them used to keep its own copy - a second derivation
+    /// with its own `Step` objects. The Windows runner, which runs the whole suite
+    /// in one process, reported 1019 recorded steps on one run and 993 on the
+    /// next for the same tree; Linux runs a test per process and never raced.
+    ///
+    /// The bytes are compared as well as the hash, against the first artifact the
+    /// test sees: a hash that agreed on two different proofs would still be two
+    /// proofs, and the count is what the rest of the suite asserts.
+    #[test]
+    fn the_sharp_bound_is_one_proof_on_eight_threads() {
+        use std::collections::BTreeMap;
+        use std::sync::{Arc, Mutex};
+        let seen: Arc<Mutex<BTreeMap<(usize, String), usize>>> =
+            Arc::new(Mutex::new(BTreeMap::new()));
+        let first: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        for _round in 0..100 {
+            let mut handles = Vec::new();
+            for _ in 0..8 {
+                let seen = Arc::clone(&seen);
+                let first = Arc::clone(&first);
+                handles.push(
+                    std::thread::Builder::new()
+                        .stack_size(8 * 1024 * 1024)
+                        .spawn(move || {
+                            let (_, t) = kraft_sharp_leaf_bound().expect("the sharp bound builds");
+                            let text = crate::recorder::emit(&t).expect("the derivation emits");
+                            let key = (t.steps(), fingerprint(&t));
+                            {
+                                let mut held = first.lock().expect("the reference");
+                                match held.as_ref() {
+                                    None => *held = Some(text),
+                                    Some(reference) => assert_eq!(
+                                        &text, reference,
+                                        "two threads built the same theorem and got different bytes"
+                                    ),
+                                }
+                            }
+                            *seen.lock().expect("the tally").entry(key).or_insert(0) += 1;
+                        })
+                        .expect("the thread starts"),
+                );
+            }
+            for h in handles {
+                h.join().expect("the thread finishes");
+            }
+        }
+        let seen = seen.lock().expect("the tally");
+        for ((steps, artifact), runs) in seen.iter() {
+            println!("SHARP steps={steps} runs={runs} artifact={artifact}");
+        }
+        assert_eq!(seen.len(), 1, "the sharp bound must be one proof on every run");
+    }
+
     #[test]
     fn the_sharp_bound_on_leaves() {
         for (name, r) in [
