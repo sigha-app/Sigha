@@ -6420,15 +6420,33 @@ fn zero_plus(x: &Expr) -> Result<Thm, Error> {
 }
 
 
+/// The four binder names `difference_division` closes its existential chain at,
+/// outermost first.
+///
+/// The names live here and nowhere else: the callee builds its goal from them, and
+/// a caller that has to close the same chain - `coordinate_division`, through
+/// `wrap_at!` - reads them from here instead of retyping the array. A name written
+/// twice is a name that can disagree with itself, and `exists_intro` would then
+/// close a chain the callee did not open.
+pub const DIFFERENCE_DIVISION_NAMES: [&str; 4] = ["d", "v", "q2", "q1"];
+
+/// The default binder names for [`difference_division_named`], outermost first.
+///
+/// `difference_division_named` takes its names from the caller so a proof can keep
+/// them apart from its own; this is the set `coordinate_division` uses, and the set
+/// it closes the chain with. The callee reads it, the script reads it, and neither
+/// writes the four strings out.
+pub const DIFFERENCE_DIVISION_NAMED_NAMES: [&str; 4] = ["b", "vb", "q4", "q3"];
+
 pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error> {
     let n = Expr::Succ(Box::new(m.clone()));
     let two = Expr::lit(2);
     let zero_n = Expr::lit(0) * n.clone();
     let k0 = Expr::var("k0");
-    let bd = Expr::var("d");
-    let bv = Expr::var("v");
-    let bq2 = Expr::var("q2");
-    let bq1 = Expr::var("q1");
+    let bd = Expr::var(DIFFERENCE_DIVISION_NAMES[0]);
+    let bv = Expr::var(DIFFERENCE_DIVISION_NAMES[1]);
+    let bq2 = Expr::var(DIFFERENCE_DIVISION_NAMES[2]);
+    let bq1 = Expr::var(DIFFERENCE_DIVISION_NAMES[3]);
     let core = |d: &Expr, v: &Expr, q1: &Expr, q2: &Expr| -> Prop {
         Prop::And(
             Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
@@ -6449,13 +6467,13 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
         )
     };
     let goal = Prop::Exists(
-        "d".to_string(),
+        DIFFERENCE_DIVISION_NAMES[0].to_string(),
         Box::new(Prop::Exists(
-            "v".to_string(),
+            DIFFERENCE_DIVISION_NAMES[1].to_string(),
             Box::new(Prop::Exists(
-                "q2".to_string(),
+                DIFFERENCE_DIVISION_NAMES[2].to_string(),
                 Box::new(Prop::Exists(
-                    "q1".to_string(),
+                    DIFFERENCE_DIVISION_NAMES[3].to_string(),
                     Box::new(core(&bd, &bv, &bq1, &bq2)),
                 )),
             )),
@@ -6563,28 +6581,28 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
             };
             let both = and_intro(hv, &dis)?;
             let ex_q1 = |d: &Expr, v: &Expr, q2: &Expr| {
-                Prop::Exists("q1".to_string(), Box::new(core(d, v, &bq1, q2)))
+                Prop::Exists(DIFFERENCE_DIVISION_NAMES[3].to_string(), Box::new(core(d, v, &bq1, q2)))
             };
             let ex_q2 = |d: &Expr| {
                 Prop::Exists(
-                    "q2".to_string(),
-                    Box::new(Prop::Exists("q1".to_string(), Box::new(core(d, &bv, &bq1, &bq2)))),
+                    DIFFERENCE_DIVISION_NAMES[2].to_string(),
+                    Box::new(Prop::Exists(DIFFERENCE_DIVISION_NAMES[3].to_string(), Box::new(core(d, &bv, &bq1, &bq2)))),
                 )
             };
             let ex_v = Prop::Exists(
-                "v".to_string(),
+                DIFFERENCE_DIVISION_NAMES[1].to_string(),
                 Box::new(Prop::Exists(
-                    "q2".to_string(),
+                    DIFFERENCE_DIVISION_NAMES[2].to_string(),
                     Box::new(Prop::Exists(
-                        "q1".to_string(),
+                        DIFFERENCE_DIVISION_NAMES[3].to_string(),
                         Box::new(core(&bd, &bv, &bq1, &bq2)),
                     )),
                 )),
             );
-            let e1 = exists_intro(&core(&d0, &v0, &bq1, &q2w), "q1", &q1w, &both)?;
-            let e2 = exists_intro(&ex_q1(&d0, &v0, &bq2), "q2", &q2w, &e1)?;
-            let e3 = exists_intro(&ex_q2(&d0), "v", &v0, &e2)?;
-            let e4 = exists_intro(&ex_v, "d", &d0, &e3)?;
+            let e1 = exists_intro(&core(&d0, &v0, &bq1, &q2w), DIFFERENCE_DIVISION_NAMES[3], &q1w, &both)?;
+            let e2 = exists_intro(&ex_q1(&d0, &v0, &bq2), DIFFERENCE_DIVISION_NAMES[2], &q2w, &e1)?;
+            let e3 = exists_intro(&ex_q2(&d0), DIFFERENCE_DIVISION_NAMES[1], &v0, &e2)?;
+            let e4 = exists_intro(&ex_v, DIFFERENCE_DIVISION_NAMES[0], &d0, &e3)?;
             Ok(e4)
         };
         let goal_proof = {
@@ -6604,16 +6622,16 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
             or_elim(&disj, &with_left, &with_right)?
         };
         let _ = &goal;
-        let v_var = Expr::var("v");
-        let d_var = Expr::var("d");
+        let v_var = Expr::var(DIFFERENCE_DIVISION_NAMES[1]);
+        let d_var = Expr::var(DIFFERENCE_DIVISION_NAMES[0]);
         let mid_v = assume(Prop::Exists(
-            "v".to_string(),
+            DIFFERENCE_DIVISION_NAMES[1].to_string(),
             Box::new(mk(&q0, &d0, &v_var)),
         ))?;
         let step_v = exists_elim(&mid_v, "v0", &goal_proof)?;
         let mid_d = assume(Prop::Exists(
-            "d".to_string(),
-            Box::new(Prop::Exists("v".to_string(), Box::new(mk(&q0, &d_var, &v_var)))),
+            DIFFERENCE_DIVISION_NAMES[0].to_string(),
+            Box::new(Prop::Exists(DIFFERENCE_DIVISION_NAMES[1].to_string(), Box::new(mk(&q0, &d_var, &v_var)))),
         ))?;
         let step_d = exists_elim(&mid_d, "d0", &step_v)?;
         let nd = divmod::nearest_division()?;
@@ -6675,6 +6693,7 @@ pub fn difference_division_named(
             )),
         )
     };
+
     let goal = Prop::Exists(
         ns[0].to_string(),
         Box::new(Prop::Exists(
@@ -6871,6 +6890,7 @@ pub fn difference_division_named(
 
 /// Only the hand-written reference under `cfg(test)` peels a four-binder chain by
 /// name now: the script takes the names from the theorem with [`crate::peel!`].
+
 #[cfg(test)]
 fn peel_difference_division<F>(t: &Thm, ns: [&str; 4], k: &mut F) -> Result<Thm, Error>
 where
@@ -6926,15 +6946,19 @@ pub fn coordinate_division(
     let (ar1, ar2, ai1, ai2) = (aa.r1, aa.r2, aa.i1, aa.i2);
 
     let rd = crate::at!(difference_division(&ar1, &ar2, m)?, m, &ar1, &ar2)?;
-    let fi = ["b", "vb", "q4", "q3"];
-    let id = crate::at!(difference_division_named(&ai1, &ai2, m, fi)?, m, &ai1, &ai2)?;
+    let id = crate::at!(
+        difference_division_named(&ai1, &ai2, m, DIFFERENCE_DIVISION_NAMED_NAMES)?,
+        m,
+        &ai1,
+        &ai2
+    )?;
 
-    let t = crate::peel!(rd.clone(), |r| {
-        let inner = crate::peel!(id.clone(), |i| {
+    let t = crate::peel!(rd, |r| {
+        let inner = crate::peel!(id, |i| {
             let both = and_intro(&r[3], &i[3])?;
-            crate::wrap!(both, id.clone())
+            crate::wrap_at!(both, DIFFERENCE_DIVISION_NAMED_NAMES)
         })?;
-        crate::wrap!(inner, rd.clone())
+        crate::wrap_at!(inner, DIFFERENCE_DIVISION_NAMES)
     })?;
 
     crate::close!(
@@ -6957,13 +6981,10 @@ pub(crate) fn coordinate_division_hand(
     d2: &Expr,
     m: &Expr,
 ) -> Result<Thm, Error> {
-    let n = Expr::Succ(Box::new(m.clone()));
     let alpha = Coords::new(a1, a2, b1, b2);
     let conj = Coords::new(c1, c2, d2, d1);
     let aa = mul_coordinates(&alpha, &conj);
     let (ar1, ar2, ai1, ai2) = (aa.r1, aa.r2, aa.i1, aa.i2);
-    let hyp = norm_z(c1, c2, d1, d2, &n);
-    let _ = &hyp;
 
     let wrap4 = |t: Thm, names: [&str; 4]| -> Result<Thm, Error> {
         let mut cur_t = t;

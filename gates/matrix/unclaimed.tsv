@@ -128,7 +128,6 @@ coeffs	pending	eisenstein.rs
 compose_is_associative	pending	affine.rs
 convert	structural	kernel.rs
 coordinate_division	pending	eisenstein.rs
-coordinate_division_scripted	structural	eisenstein.rs
 coordinates_of_divides	pending	eisenstein_nt.rs
 cosines_at_120	pending	trig.rs
 cosines_at_60	pending	trig.rs
@@ -373,6 +372,7 @@ unit_omega	pending	eisenstein_nt.rs
 unit_omega_squared	instance	eisenstein_nt.rs
 unit_one	pending	eisenstein_nt.rs
 wedge_is_antisymmetric	pending	metric.rs
+wrap_at	structural	tactics.rs
 wrap	structural	tactics.rs
 z_add_congr	applied	z.rs
 z_add_zero	pending	z.rs

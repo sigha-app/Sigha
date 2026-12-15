@@ -136,9 +136,9 @@ pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
 /// `occurrences()` stay equal. Wrapping what `peel` returns - `wrap!(peel!(..)?, t)`
 /// - is the shape a hand-written proof has, and the shape that makes the two
 /// artifacts identical. The counters cannot see this; the artifact text can.
-pub fn peel<F>(ex: &Thm, k: &mut F) -> Result<Thm, Error>
+pub fn peel<F>(ex: &Thm, k: F) -> Result<Thm, Error>
 where
-    F: FnMut(&[Thm]) -> Result<Thm, Error>,
+    F: FnOnce(&[Thm]) -> Result<Thm, Error>,
 {
     let mut names: Vec<String> = Vec::new();
     let mut bodies: Vec<Prop> = Vec::new();
@@ -183,16 +183,35 @@ pub fn wrap(body: &Thm, template: &Thm) -> Result<Thm, Error> {
     Ok(out)
 }
 
+/// Close an existential chain at a published list of binder names, outermost first.
+///
+/// [`wrap`] takes the chain from a theorem it is handed, so the caller has to keep
+/// that theorem alive and clone it. A callee that publishes its names - the four in
+/// [`crate::eisenstein::DIFFERENCE_DIVISION_NAMES`], for instance - lets the caller
+/// close the chain from the same list the callee opened it with, and then there is
+/// no template to hold and no second copy of the names to get wrong.
+pub fn wrap_at(body: &Thm, names: &[&str]) -> Result<Thm, Error> {
+    if names.is_empty() {
+        return Err(Error::Shape("wrap_at: no binder names"));
+    }
+    let mut out = body.clone();
+    for name in names.iter().rev() {
+        let p = out.concl().clone();
+        out = crate::recorder::exists_intro(&p, name, &Expr::var(name), &out)?;
+    }
+    Ok(out)
+}
+
 /// Open an existential chain: `peel!(ex, |hyps| { .. })`.
 #[macro_export]
 macro_rules! peel {
     ($ex:expr, |$h:ident| $body:block) => {{
         let __peel_ex = $ex;
-        let mut __peel_k = |$h: &[$crate::kernel::Thm]| -> ::core::result::Result<
+        let __peel_k = |$h: &[$crate::kernel::Thm]| -> ::core::result::Result<
             $crate::kernel::Thm,
             $crate::kernel::Error,
         > { $body };
-        $crate::tactics::peel(&__peel_ex, &mut __peel_k)
+        $crate::tactics::peel(&__peel_ex, __peel_k)
     }};
 }
 
@@ -203,6 +222,15 @@ macro_rules! wrap {
         let __wrap_body = $body;
         let __wrap_template = $template;
         $crate::tactics::wrap(&__wrap_body, &__wrap_template)
+    }};
+}
+
+/// Close an existential chain at a published list of binder names.
+#[macro_export]
+macro_rules! wrap_at {
+    ($body:expr, $names:expr) => {{
+        let __wrap_at_body = $body;
+        $crate::tactics::wrap_at(&__wrap_at_body, &$names)
     }};
 }
 

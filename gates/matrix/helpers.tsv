@@ -136,8 +136,7 @@ conjoin	grassmann.rs	d5f3813e44c87444
 constant	dual.rs	3322ad78b35d64d7
 contracts	contracts.rs	459299b2f9357e9b
 convert	kernel.rs	b308578dfc1bcd38
-coordinate_division	eisenstein.rs	3cd00c6147bd325d
-coordinate_division_scripted	eisenstein.rs	7c87aaba5cc5a270
+coordinate_division	eisenstein.rs	bc5392e3f314a11a
 coordinates_of_divides	eisenstein_nt.rs	78b1ee6388747460
 cosines_at_120	trig.rs	277ce831914169c0
 cosines_at_60	trig.rs	b228dbccc8d2bb0d
@@ -190,7 +189,7 @@ derived	zorder.rs	e60428224bb3f58c
 det	affine.rs	2d668a4ee1454c25
 det_scale	tensor.rs	53dafc6cd0ec0fb9
 difference	affine.rs	7ea22f532dcc22bd
-difference_division	eisenstein.rs	9210a0e6f785cf48
+difference_division	eisenstein.rs	768a783bae370ce2
 difference_division_named	eisenstein.rs	3ac8b76c8013f262
 difference_square_le	eisenstein.rs	61bedc0ba20eef5c
 dimension_is_two_to_the_n	grassmann.rs	03f65f06d52c4b13
@@ -539,7 +538,7 @@ parse	defs.rs	52330f0f8f936d56
 parse	source.rs	3ee2843e1bc4b914
 parse_prop	artifact.rs	575d0f1df9b2624e
 parse_term	artifact.rs	808108aad43dfe38
-peel	tactics.rs	a7e6c8a48809b5c6
+peel	tactics.rs	0b982ed4cd576705
 peel_difference_division	eisenstein.rs	15402d5713bf2b07
 pencil	tensor.rs	4a23c0f47c4ecad1
 phi	c3.rs	6f27c1215c06840c
@@ -828,6 +827,7 @@ with_env	pi.rs	a3803fe46a9d66a1
 witness_collapse	measure.rs	48e8757a219e12a9
 wrap	divmod.rs	6a9ae44c504c2d32
 wrap	tactics.rs	ff9cf7f0001b23d2
+wrap_at	tactics.rs	f5a4c6a8d3c46ca4
 z_add_congr	z.rs	42ee58eaa10d8e34
 z_add_zero	z.rs	3267ed5d644daa3d
 z_elim	kernel.rs	7d512d2c4af1538a
