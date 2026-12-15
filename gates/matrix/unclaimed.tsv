@@ -49,6 +49,8 @@
 # pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
 # pending: the mirror of a hypothesis-carrying branch of norm multiplicativity on N^4, one lemma each, and the assembly that closes them (norm_mul_at_unconditional: Exists k, no hypothesis, 23589 steps). The path is one theorem now, but it states an existence, not a bound, so no row of the matrix holds it and the cell it needs is an existence column, not a row that exists.
 # pending: norm_mul_z and six_is_k_products are one identity on the integer carrier `ZEq`, stated as a pair of numerals rather than an equation between naturals, and the matrix has no column for that carrier: its columns are properties of one operation on `N` and a `ZEq` row would need the z cell that `matrix` reports as not-a-shape. The unconditional theorem above is the same claim decided by a case split, so this one needs the cell the split avoided.
+# pending: x*x = 0 -> x = 0. It is a fact about a square, not about an operation the matrix has a row for; it is the step norm_nat_zero stands on, and it goes with it when a column exists for "a square is zero only at zero"
+# pending: the norm is anisotropic - a pair whose norm is zero is the pair of zeros. It is a fact about the norm, which is a relation and not one of the matrix rows, the same reason norm_nat is pending; it is the Z[omega] instance of the discriminant layer main asked for
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -211,6 +213,7 @@ norm_nat_shape	pending	eisenstein.rs
 norm_nat_swap	pending	eisenstein.rs
 norm_nat_total	pending	eisenstein.rs
 norm_nat_unique	pending	eisenstein.rs
+norm_nat_zero	pending	eisenstein.rs
 norm_negative_split	instance	eisenstein.rs
 norm_positive_split	instance	eisenstein.rs
 norm_z_unique	pending	eisenstein.rs
@@ -264,6 +267,7 @@ square_of_pair	pending	eisenstein.rs
 square_of_two_terms	instance	eisenstein.rs
 square_shift_is_four_norms	instance	eisenstein.rs
 square_succ_le	pending	eisenstein.rs
+squares_zero	pending	eisenstein.rs
 sub_exists	pending	subtract.rs
 sub_self	pending	subtract.rs
 sub_unique	pending	subtract.rs

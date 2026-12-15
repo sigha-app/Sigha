@@ -89,6 +89,21 @@
 //! expansion keeps its sign. The value is carried the way `<=` and division carry
 //! theirs: written down, and shown to be the only one.
 //!
+//! Where this belongs, recorded before the move rather than after it. The 2x2
+//! determinant, the norm form and its anisotropy are one layer, because in
+//! dimension two the determinant of two vectors *is* the area of the
+//! parallelogram they span. Three pieces of work read that one layer: Gauss
+//! reduction of a lattice uses `|b1 ∧ b2|` for correctness and termination, and
+//! on `Z[omega]` that reduction is the Euclidean algorithm; the preimage of
+//! `alpha` modulo `beta` - the `q` that minimises `|alpha - q*beta|` - is the
+//! closest-vector problem in dimension two, which Gauss reduction solves exactly,
+//! and it is the same `q` the sharp-1/3 bound needs; and the tensor lane's lower
+//! bound is the area form never vanishing off the origin. So the determinant
+//! theorems, `norm_nat` and `norm_nat_zero` want to sit together in one shared
+//! layer that all three cite. That move happens after the assembly lands and
+//! after the anisotropy is proved - not mid-flight - and this paragraph is the
+//! note that keeps it from being rediscovered.
+//!
 //! No kernel rule is added, and the three trusted lists do not move.
 
 // Every rule that can appear in a derivation comes from the recorder, not from
@@ -2730,6 +2745,90 @@ pub fn norm_nat_shape() -> Result<Thm, Error> {
     all_intro("b", &t)
 }
 
+/// `x*x = 0  |-  x = 0`: the only square that is zero is zero's.
+///
+/// `mul_eq_zero` already says a product of naturals is zero only when a factor
+/// is, and at `a = b = x` both disjuncts are the same proposition, so the two
+/// branches of `or_elim` are one `imp_intro` written twice.
+pub fn squares_zero(x: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let xx = x.clone() * x.clone();
+    let is_zero = Prop::Eq(x.clone(), zero.clone());
+    let hyp = Prop::Eq(xx.clone(), zero.clone());
+    let h = assume(hyp.clone())?;
+    let either = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, x)?, x)?, &h)?;
+    let same = imp_intro(&is_zero.clone(), &assume(is_zero.clone())?)?;
+    let t = or_elim(&either, &same, &same)?;
+    imp_intro(&hyp, &t)
+}
+
+/// `norm_nat(a, b, k, n)  |-  n = 0 -> (a = 0 and b = 0)`: the norm is
+/// anisotropic - the area form of `Z[omega]` is definite.
+///
+/// `N(x + y*omega) = x*x - x*y + y*y` is the area of the parallelogram the two
+/// coordinates span, so a norm that vanishes only at the origin is the statement
+/// that the area form has a definite sign. Its discriminant is 3, the same 3 that
+/// writes the form as `(2*mu + nu)*(2*mu + nu) + 3*(nu*nu)`, and the same 3 that
+/// makes the hexagonal lattice the densest one. It is named for the geometry and
+/// not for a shape: the shape a caller has is a corollary.
+///
+/// The norm is `k*k + a*b`, a sum of naturals, so a zero norm forces `k*k = 0`
+/// and `a*b = 0`. `squares_zero` makes `k = 0`, and `mul_eq_zero` makes one of
+/// `a`, `b` zero; `apart` is what turns that disjunction into a conjunction, since
+/// at `k = 0` its two branches both say `a = b`.
+pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let (kk, ab) = (k.clone() * k.clone(), a.clone() * b.clone());
+    let hyp = norm_nat(a, b, k, n);
+    let h = assume(hyp.clone())?;
+    let apart = and_elim_left(&h)?;
+    let value = and_elim_right(&h)?;
+    let hn = assume(Prop::Eq(n.clone(), zero.clone()))?;
+    let sum_zero = peano::chain(&[sym(&value)?, hn])?;          // k*k + a*b = 0
+    let kk_zero = imp_elim(&peano::zero_sum_at(&kk, &ab)?, &sum_zero)?;
+    let k_zero = imp_elim(&squares_zero(k)?, &kk_zero)?;
+    let ab_zero = imp_elim(
+        &peano::zero_sum_at(&ab, &kk)?,
+        &peano::chain(&[sym(&peano::add_comm_at(&kk, &ab)?)?, sum_zero])?,
+    )?;
+    let either = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, a)?, b)?, &ab_zero)?;
+    // a branch `x + k = y` at `k = 0` says `x = y`
+    let at_zero = |x: &Expr, _y: &Expr, branch: &Thm| -> Result<Thm, Error> {
+        let opened = rewrite_in(&(x.clone() + k.clone()), &k_zero)?;
+        peano::chain(&[
+            sym(&peano::add_zero_at(x)?)?,
+            sym(&peano::chain(&[sym(branch)?, opened])?)?,
+        ])
+    };
+    let a_zero = Prop::Eq(a.clone(), zero.clone());
+    let b_zero = Prop::Eq(b.clone(), zero.clone());
+    let p1 = Prop::Eq(b.clone() + k.clone(), a.clone());
+    let p2 = Prop::Eq(a.clone() + k.clone(), b.clone());
+    let branch_1 = {
+        let hp = assume(p1.clone())?;
+        let b_eq_a = at_zero(b, a, &hp)?;
+        imp_intro(&p1, &sym(&b_eq_a)?)?
+    };
+    let branch_2 = {
+        let hp = assume(p2.clone())?;
+        let a_eq_b = at_zero(a, b, &hp)?;
+        imp_intro(&p2, &a_eq_b)?
+    };
+    let a_eq_b = or_elim(&apart, &branch_1, &branch_2)?;
+    let from_a = {
+        let ha = assume(a_zero.clone())?;
+        let bz = peano::chain(&[sym(&a_eq_b)?, ha.clone()])?;
+        imp_intro(&a_zero.clone(), &and_intro(&ha, &bz)?)?
+    };
+    let from_b = {
+        let hb = assume(b_zero.clone())?;
+        let az = peano::chain(&[a_eq_b, hb.clone()])?;
+        imp_intro(&b_zero.clone(), &and_intro(&az, &hb)?)?
+    };
+    let both = or_elim(&either, &from_a, &from_b)?;
+    imp_intro(&hyp, &imp_intro(&Prop::Eq(n.clone(), zero.clone()), &both)?)
+}
+
 /// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(real(x*y), real(x)*real(y) - imag(x)*imag(y))`
 /// at the pairs.
 ///
@@ -2909,6 +3008,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("six_is_k_products", six_is_k_products(
             &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
         )?),
+        ("squares_zero", squares_zero(&Expr::var("x"))?),
+        ("norm_nat_zero", norm_nat_zero(
+            &Expr::var("a"), &Expr::var("b"), &Expr::var("k"), &Expr::var("n"),
+        )?),
         ("norm_mul_z", norm_mul_z(
             &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
         )?),
@@ -2999,6 +3102,20 @@ pub fn norm_mul_z(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The anisotropy, measured on its own: `x*x = 0 |- x = 0` and the norm's.
+    #[test]
+    fn the_norm_is_anisotropic_and_the_steps_are_these() {
+        let sq = squares_zero(&Expr::var("x")).expect("a square vanishes only at zero");
+        assert!(sq.hyps().is_empty());
+        println!("squares_zero kernel_steps={}", sq.steps());
+        let nz = norm_nat_zero(
+            &Expr::var("a"), &Expr::var("b"), &Expr::var("k"), &Expr::var("n"),
+        )
+        .expect("a zero norm forces the pair of zeros");
+        assert!(nz.hyps().is_empty());
+        println!("norm_nat_zero kernel_steps={}", nz.steps());
+    }
 
     /// The three laws of this batch, measured on their own.
     #[test]
