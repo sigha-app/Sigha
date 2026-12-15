@@ -664,6 +664,7 @@ rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
 rule_uses	kernel.rs	06e93f545d182659
 run	tactics.rs	8f7152325d53d3c5
+same_coords	eisenstein.rs	4111bf72183f2286
 same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
 same_sum	eisenstein.rs	654ea0aa0f2ceb34
