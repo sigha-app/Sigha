@@ -37,13 +37,43 @@ different things and a page that mixed them would be wrong twice over.
 | theorems | 268 | rows of `derived()`, rebuilt by the kernel |
 | modules | 23 | `catalogue::MODULES` |
 | rule applications (uses) | 1,686,475 | `Thm::occurrences`, summed |
-| rule applications (records) | 903,442 | `Thm::steps`, summed |
+| rule applications (records) | 903,442 | `Thm::steps`, summed - see the split below |
 | assumptions | 40 | `Thm::hyps`, summed |
 | emittable derivations | 143 | `Thm::derivation_state` |
 | derivations with a hole | 11 | `Thm::derivation_state` |
 | no derivation to emit | 114 | `Thm::derivation_state` |
 | prover-backed | 7 | `Thm::prover_backed` |
 | dependencies (edges) | 300 | `depends on`, below |
+
+### The two counters, and the 114 rows that have no derivation
+
+The totals above mix two different measurements, and the split is the honest number:
+`Thm::steps` walks a recorded derivation, and a theorem with no derivation has none to walk,
+so the kernel returns its `occurrences` instead. A single 903,442 therefore holds real
+distinct steps for the rows that have a trace and plain tree sizes for the rows that do not.
+
+| set | theorems | `Thm::steps` | `Thm::occurrences` |
+| --- | --- | --- | --- |
+| with a recorded derivation | 154 | 178,234 | 961,267 |
+| ... of which emittable | 143 | 177,332 | 960,365 |
+| ... of which a derivation with a hole | 11 | 902 | 902 |
+| no derivation to record | 114 | 725,208 (this is `occurrences`: there is nothing to walk) | 725,208 |
+| **all** | **268** | **903,442** = 178,234 + 725,208 | **1,686,475** = 961,267 + 725,208 |
+
+So the number that is a measurement of derivations is **178,234 distinct rule applications**
+over 154 theorems, and 725,208 of the 903,442 is the 114 rows counted at their tree size
+because they have no derivation to count. The occurrences column needs no split: it counts
+the tree either way.
+
+The 114, by module: `kraft` 29, `eisenstein_nt` 23, `c3` 8, `subtract` 7, `zorder` 6,
+`grassmann` 5, `affine` 4, `fraction` 4, `perm` 4, `pow` 4, `data` 3, `metric` 3, `parity` 3,
+`peano` 3, `trig` 3, `tropical` 3, `divmod` 2.
+
+The 11 with a hole: `pow_add_all`, and the ten `prove_*_is_exact` rows of `machine`
+(`prove_binary_xml_attribute_count_is_exact`, `prove_binary_xml_document_is_exact`,
+`prove_binary_xml_length_is_exact`, `prove_codepage_index_is_exact`, `prove_gif_side_is_exact`,
+`prove_pdf_revision_is_exact`, `prove_u16_field_is_exact`, `prove_u32_field_is_exact`,
+`prove_zip_entry_count_is_exact`, `prove_zip_length_is_exact`).
 
 ## Checked against the pin
 
@@ -121,7 +151,8 @@ read back as a division.
 **3. The pin.** The statements of those 21 rows changed, so the fingerprint of the two
 modules that hold them moved (`divmod` and `machine`). No pinned number moved: 268 theorems,
 1,686,475 occurrences, 40 assumptions, `unregistered: 18`, `emittable: 143`, `prover-backed: 7`.
-`catalogue --check` refused the pin before the rewrite and matches the tree after it.
+The rewrite moved three fingerprint lines and no number, and `catalogue --check` matches
+the tree with the new pin: 268 theorems in 23 modules, 1,686,475 kernel steps.
 
 ## The index, by domain
 
