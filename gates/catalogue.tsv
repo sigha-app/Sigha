@@ -4,11 +4,11 @@
 # The full index is not here on purpose: it carries a file and a line per theorem, and a
 # line number in a shared file is rewritten by every edit above it in the module it points
 # at. A row here holds what a proof can change without moving: how many theorems the
-# module registers, the kernel steps they cost, the hypotheses they are proved under, and a
-# fingerprint of their names, statements, hypotheses and steps. A proof edited into
+# module registers, the occurrences they cost, the hypotheses they are proved under, and a
+# fingerprint of their names, statements, hypotheses and occurrences. A proof edited into
 # proving something else moves the fingerprint and turns the check red.
 #
-# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint
+# module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint
 # unregistered: 20 function(s) in crates/burhan/src build a theorem and no `derived()` list names
 # them. The number may only go down: registering one lowers it in the same commit, and a
 # function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts
@@ -55,7 +55,7 @@ zorder	6	3677	0	1ca3cb38fb6defa6
 all	278	1856749	40	e7a8b267acb42c91
 #
 # trace-incomplete: 11 theorem(s) whose recorded derivation the recorder cannot emit, so
-# their step count is a count of the part that was recorded. The number may only go down.
+# their occurrence count is a count of the part that was recorded. The number may only go down.
 #   machine/prove_binary_xml_attribute_count_is_exact
 #   machine/prove_binary_xml_document_is_exact
 #   machine/prove_binary_xml_length_is_exact

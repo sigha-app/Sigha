@@ -4,7 +4,7 @@
 //! `cargo xtask catalogue --write`  write the pin, `gates/catalogue.tsv`
 //! `cargo xtask catalogue --check`  hold the tree to the pin, and refuse a gap
 //!
-//! The index is built, never written. Every statement, step count and hypothesis
+//! The index is built, never written. Every statement, occurrence count and hypothesis
 //! in it is read back from the kernel: `burhan::catalogue::build()` calls the
 //! seven `derived()` lists and prints each theorem the way the kernel holds it.
 //! So a row cannot claim a theorem the tree does not have, and a proof that stops
@@ -14,9 +14,9 @@
 //! theorem carries a file and a line, and a line number in a file that every
 //! branch edits is a line number every branch rewrites: that is the conflict
 //! this tree spent 12 December removing from its shared data files. A module row
-//! holds what a proof can change without moving - the count, the kernel steps,
+//! holds what a proof can change without moving - the count, the occurrences,
 //! the hypotheses, and a fingerprint of the names, statements, hypotheses and
-//! steps - so a proof edited into proving something else turns the check red,
+//! occurrences - so a proof edited into proving something else turns the check red,
 //! and adding a theorem to a module rewrites that module's row and no other.
 //!
 //! Three things the check refuses that a fingerprint cannot:
@@ -305,10 +305,10 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
         println!(
-            "catalogue: wrote {PIN}: {} theorems in {} modules, {} kernel steps, {} retired name(s)",
+            "catalogue: wrote {PIN}: {} theorems in {} modules, {} occurrences, {} retired name(s)",
             built.rows.len(),
             built.modules,
-            built.steps(),
+            built.occurrences(),
             built.retired
         );
         // The tree this measured, named. A number without the tree it came from
@@ -353,32 +353,32 @@ fn tree_of(root: &Path) -> String {
 /// The cost gate: a theorem above the threshold is named, not refused.
 ///
 /// The pin's total says what the library costs; it does not say that one
-/// theorem took 406,578 steps of it. Naming the row when it is added is what
+/// theorem took 406,578 occurrences of it. Naming the row when it is added is what
 /// makes an expensive derivation visible before the pin doubles, and a warning
 /// rather than a refusal is what keeps a real theorem from being blocked by a
 /// number somebody chose.
 const COST_WARN: usize = 50_000;
 
 fn warn_costs(built: &Built) {
-    let mut rows: Vec<&Row> = built.rows.iter().filter(|r| r.steps > COST_WARN).collect();
-    rows.sort_by(|a, b| b.steps.cmp(&a.steps));
+    let mut rows: Vec<&Row> = built.rows.iter().filter(|r| r.occurrences > COST_WARN).collect();
+    rows.sort_by(|a, b| b.occurrences.cmp(&a.occurrences));
     for r in rows {
         println!(
-            "catalogue: warning: `{}` costs {} steps, above the {} a theorem should cost; the cost is the derivation, not the statement",
-            r.name, r.steps, COST_WARN
+            "catalogue: warning: `{}` costs {} occurrences, above the {} a theorem should cost; the cost is the derivation, not the statement",
+            r.name, r.occurrences, COST_WARN
         );
     }
     // The warning says there is an expensive theorem; the list says where the
     // expense is concentrated. Two rows holding most of the pin is a different
     // fact from ten rows holding the same total, and only the list shows it.
-    let total = built.steps();
+    let total = built.occurrences();
     let mut top: Vec<&Row> = built.rows.iter().collect();
-    top.sort_by(|a, b| b.steps.cmp(&a.steps));
+    top.sort_by(|a, b| b.occurrences.cmp(&a.occurrences));
     top.truncate(10);
-    println!("catalogue: the ten most expensive theorems, and their share of the {} steps:", total);
+    println!("catalogue: the ten most expensive theorems, and their share of the {} occurrences:", total);
     for (i, r) in top.iter().enumerate() {
-        let share = if total == 0 { 0 } else { r.steps * 100 / total };
-        println!("catalogue:   {}. {} {} steps, {}%", i + 1, r.name, r.steps, share);
+        let share = if total == 0 { 0 } else { r.occurrences * 100 / total };
+        println!("catalogue:   {}. {} {} occurrences, {}%", i + 1, r.name, r.occurrences, share);
     }
 }
 
@@ -399,8 +399,8 @@ struct Built {
 }
 
 impl Built {
-    fn steps(&self) -> usize {
-        self.rows.iter().map(|r| r.steps).sum()
+    fn occurrences(&self) -> usize {
+        self.rows.iter().map(|r| r.occurrences).sum()
     }
 
     /// The theorems whose derivation can be emitted, which is the number the
@@ -422,7 +422,7 @@ struct Row {
     name: String,
     module: String,
     statement: String,
-    steps: usize,
+    occurrences: usize,
     assumptions: usize,
     free: String,
     under: String,
@@ -477,7 +477,7 @@ fn print_module(module: &str) -> i32 {
             "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             e.module,
             e.name,
-            e.steps,
+            e.occurrences,
             clean(&e.statement),
             clean(&e.under.join("; ")),
             clean(&e.free.join(", ")),
@@ -554,7 +554,7 @@ fn dump_rows(path: &str) -> Result<(), String> {
             "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             e.module,
             e.name,
-            e.steps,
+            e.occurrences,
             e.statement.replace(['\t', '\n'], " "),
             e.under.join("; "),
             e.free.join(", "),
@@ -585,7 +585,7 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
             continue;
         };
         let mut f = line.split('\t');
-        let (Some(module), Some(name), Some(steps), Some(statement), Some(under), Some(free), Some(trace)) =
+        let (Some(module), Some(name), Some(occurrences), Some(statement), Some(under), Some(free), Some(trace)) =
             (f.next(), f.next(), f.next(), f.next(), f.next(), f.next(), f.next())
         else {
             return Err(format!("catalogue: a row is not seven fields: {line}"));
@@ -609,9 +609,9 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
                     .collect()
             })
             .unwrap_or_default();
-        let steps: usize = steps
+        let occurrences: usize = occurrences
             .parse()
-            .map_err(|_| format!("catalogue: {name} reports `{steps}` steps"))?;
+            .map_err(|_| format!("catalogue: {name} reports `{occurrences}` occurrences"))?;
         let split = |s: &str| -> Vec<String> {
             if s.is_empty() {
                 Vec::new()
@@ -625,7 +625,7 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
             statement: statement.to_string(),
             under: split(under),
             free: split(free),
-            steps,
+            occurrences,
             rules: rules_field,
             derivation: f.next().unwrap_or("").to_string(),
             trace_complete: trace == "1",
@@ -903,7 +903,7 @@ fn build_with(
             name: e.name.to_string(),
             module: e.module.to_string(),
             statement: e.statement.clone(),
-            steps: e.steps,
+            occurrences: e.occurrences,
             assumptions: e.assumptions(),
             free: if e.free.is_empty() {
                 "-".to_string()
@@ -1550,13 +1550,13 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
     out.push_str("# The burhan library index: every theorem the tree registers, one row each.\n");
     out.push_str("#\n");
     out.push_str("# Built by `cargo xtask catalogue` from the `derived()` lists in crates/burhan/src,\n");
-    out.push_str("# with every statement, step count and hypothesis read back from the kernel. Nothing\n");
+    out.push_str("# with every statement, occurrence count and hypothesis read back from the kernel. Nothing\n");
     out.push_str("# here is a claim somebody typed: a row exists because the kernel built the theorem.\n");
     out.push_str("#\n");
-    out.push_str("# name<TAB>statement<TAB>kernel_steps<TAB>assumptions<TAB>module<TAB>where<TAB>free<TAB>under<TAB>depends_on\n");
+    out.push_str("# name<TAB>statement<TAB>occurrences<TAB>assumptions<TAB>module<TAB>where<TAB>free<TAB>under<TAB>depends_on\n");
     out.push_str("#\n");
     out.push_str("# statement     what `peano::show` prints for the conclusion of the theorem the kernel built\n");
-    out.push_str("# kernel_steps  rule applications, counted where they happen (`Thm::steps`)\n");
+    out.push_str("# occurrences   rule applications, counted once per use (`Thm::occurrences`)\n");
     out.push_str("# assumptions   the hypotheses the theorem is proved under\n");
     out.push_str("# module        the module whose `derived()` list registers it\n");
     out.push_str("# where         the file and line of the function that builds it\n");
@@ -1577,7 +1577,7 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             r.name,
             r.statement,
-            r.steps,
+            r.occurrences,
             r.assumptions,
             r.module,
             r.place,
@@ -1598,11 +1598,11 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str("# The full index is not here on purpose: it carries a file and a line per theorem, and a\n");
     out.push_str("# line number in a shared file is rewritten by every edit above it in the module it points\n");
     out.push_str("# at. A row here holds what a proof can change without moving: how many theorems the\n");
-    out.push_str("# module registers, the kernel steps they cost, the hypotheses they are proved under, and a\n");
-    out.push_str("# fingerprint of their names, statements, hypotheses and steps. A proof edited into\n");
+    out.push_str("# module registers, the occurrences they cost, the hypotheses they are proved under, and a\n");
+    out.push_str("# fingerprint of their names, statements, hypotheses and occurrences. A proof edited into\n");
     out.push_str("# proving something else moves the fingerprint and turns the check red.\n");
     out.push_str("#\n");
-    out.push_str("# module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint\n");
+    out.push_str("# module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint\n");
     out.push_str(&format!(
         "# unregistered: {unnamed} function(s) in {SRC} build a theorem and no `derived()` list names\n# them. The number may only go down: registering one lowers it in the same commit, and a\n# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts\n# for a function that takes arguments, which can only be a helper; a function that takes none\n# can be a theorem, and a helper row does not make it one. The helpers file counts because it\n# is printed from the tree, not because somebody wrote a row in it.\n"
     ));
@@ -1631,7 +1631,7 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
         out.push_str(&format!(
             "{module}\t{}\t{}\t{}\t{}\n",
             mine.len(),
-            mine.iter().map(|r| r.steps).sum::<usize>(),
+            mine.iter().map(|r| r.occurrences).sum::<usize>(),
             mine.iter().map(|r| r.assumptions).sum::<usize>(),
             fingerprint(&mine)
         ));
@@ -1641,7 +1641,7 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     out.push_str(&format!(
         "all\t{}\t{}\t{}\t{}\n",
         all.len(),
-        all.iter().map(|r| r.steps).sum::<usize>(),
+        all.iter().map(|r| r.occurrences).sum::<usize>(),
         all.iter().map(|r| r.assumptions).sum::<usize>(),
         fingerprint(&all)
     ));
@@ -1654,7 +1654,7 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
     let mut broken: Vec<&Row> = rows.iter().filter(|r| !r.trace_complete).collect();
     broken.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
     out.push_str(&format!(
-        "#\n# trace-incomplete: {} theorem(s) whose recorded derivation the recorder cannot emit, so\n# their step count is a count of the part that was recorded. The number may only go down.\n",
+        "#\n# trace-incomplete: {} theorem(s) whose recorded derivation the recorder cannot emit, so\n# their occurrence count is a count of the part that was recorded. The number may only go down.\n",
         broken.len()
     ));
     for r in &broken {
@@ -1670,7 +1670,7 @@ fn fingerprint(rows: &[&Row]) -> String {
     for r in rows {
         text.push_str(&format!(
             "{}\t{}\t{}\t{}\n",
-            r.name, r.statement, r.under, r.steps
+            r.name, r.statement, r.under, r.occurrences
         ));
     }
     crate::scan::digest_of(&text)
@@ -1860,10 +1860,10 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
     }
     if have == built.pin {
         println!(
-            "catalogue: {PIN} matches the tree: {} theorems in {} modules, {} kernel steps, and {} retired name(s) none of which the tree still carries",
+            "catalogue: {PIN} matches the tree: {} theorems in {} modules, {} occurrences, and {} retired name(s) none of which the tree still carries",
             built.rows.len(),
             built.modules,
-            built.steps(),
+            built.occurrences(),
             built.retired
         );
         return 0;
