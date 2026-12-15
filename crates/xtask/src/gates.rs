@@ -7,6 +7,16 @@
 //! now. CI's four required checks are the only automatic barrier, and they run
 //! after the push rather than before it.
 //!
+//! ## A green result is a result about a tree, not about a branch
+//!
+//! Any edit after the gates ran, including `git checkout` of a single file and
+//! `git commit --amend`, invalidates every gate result. Re-run all gates; a green
+//! result from before the edit is not evidence. On 15 December a warning cleanup
+//! removed one `use` line, the gates passed, `pi.rs` was then restored from main
+//! and the commit amended, and `graph --check` was red on main for two minutes:
+//! the map had been regenerated for a tree that was no longer the tree being
+//! pushed.
+//!
 //! What was kept is every check the aggregate ran, reachable on its own, each
 //! reporting its own verdict and its own exit code:
 //!
