@@ -331,6 +331,33 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
     // holds, and the boundary says the same thing without going stale, because a
     // commit rebased onto main becomes a descendant and the rule reaches it - which
     // is what the list did when a sha stopped matching.
+    // A commit written before the trailer rule cannot carry the line, and a series checked
+    // on its tip cannot carry one per commit without claiming a run per commit. A `Covers:`
+    // line in the range is the record that replaces both: it names the commits the tip's
+    // gates speak for. A commit nobody covers is still judged by the rule below.
+    let mut covered: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for sha in &commits {
+        if let Ok(out) = Command::new("git")
+            .args(["log", "-1", "--format=%B", sha])
+            .current_dir(root)
+            .output()
+        {
+            if out.status.success() {
+                let body = String::from_utf8_lossy(&out.stdout);
+                for line in body.lines() {
+                    if let Some(rest) = line.strip_prefix("Covers:") {
+                        for token in rest.split(|c: char| c == ',' || c == ' ') {
+                            let t = token.trim();
+                            if t.len() >= 7 && t.chars().all(|c| c.is_ascii_hexdigit()) {
+                                covered.insert(t.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let mut missing = Vec::new();
     let mut unexpected: Vec<String> = Vec::new();
     for sha in &commits {
@@ -349,6 +376,11 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
             .into_iter()
             .filter(|key| !body.lines().any(|line| line.starts_with(key)))
             .collect();
+        if covered.iter().any(|c| sha.starts_with(c.as_str())) {
+            // Named by a `Covers:` line: the record carries what this commit cannot.
+            lacks.clear();
+            continue;
+        }
         let before_rule = match predates_rule(root, sha) {
             Ok(before) => before,
             Err(e) => {
