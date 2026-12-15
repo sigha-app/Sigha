@@ -104,7 +104,11 @@ three states, and the state is what says whether `Thm::steps` counted anything.
 kinds of number, which is why every total above is split by state and why a bare `steps()`
 figure is not quoted anywhere in this page without its state.
 
-Three rows measured on `08c1ce52`, side by side:
+Three rows from `crates/burhan/docs/recorder-states.md`, side by side. `le_antisym` and
+`z_le_trans` were measured on `6a077782b1`; `q` on `08c1ce52`, the tree its recorded figure was
+read on. `6a077782b1` is in this repository; `08c1ce52` is not - `git cat-file -t 08c1ce52`
+finds no object - so the `q` row is a record of that measurement and no command on this page
+re-measures it.
 
 | theorem | `steps()` | `occurrences()` | state |
 | --- | --- | --- | --- |
@@ -158,7 +162,10 @@ under *Edge cases* below) and `prover-backed: 7`, which the table above carries 
 ## What the index got wrong, and what it prints now
 
 Two defects were in the columns this page is built from. Both are fixed on this branch, and
-the numbers below are the before and the after.
+the numbers below are the before and the after. The after column is this page's tree,
+`f8b1a6bb`, and every number in it is one this page's own tables carry. The before column is
+the index as it stood before the fix; no tree is recorded beside it, and no command here
+re-measures it, so it is read as the record of a defect and not as a measurement of a tree.
 
 **1. `depends_on` and `where` read the wrapper instead of the builder.** A `derived()` entry
 is `("name", <expression>)`, and the expression is the builder with wrappers around it
@@ -625,7 +632,10 @@ A theorem the live route needs is counted once in the index above.
 
 **Route 1, the only live route: `triangle`.** `crates/burhan/src/triangle.rs` proves the sharp bound in
 three cases against the six regions, and it has no `derived()` list at all - so it has no row
-in the index above and no counter of its own, and every number below is the harness's.
+in the index above and no counter of its own, and every number below is the harness's. The
+lines beside the six builders are `f8b1a6bb`'s: `four_norm_two_x_minus_y` is at
+`triangle.rs:150`, `fold_stated` at 229, `case_zero_stated` at 339, `triangle_split_stated` at
+452, and the other two are in the table.
 
 | builder | place |
 | --- | --- |
@@ -1025,7 +1035,10 @@ pieces on either side.
 ### The pairs round: new against old
 
 A round looking for a finished pair to sweep - a new statement that could replace an old one
-outright - came back with four findings, and the answer is that no pair is ready.
+outright - came back with four findings, and the answer is that no pair is ready. The two
+counters in the first row are `f8b1a6bb`'s and are rows of this index (`norm_mul_at` 7,525
+`Thm::steps` / 31,431 `Thm::occurrences`, `norm_mul_z` 7,638 / 29,370); the call-site counts in
+the second row are the same tree's.
 
 | new | old | the measured difference | verdict |
 | --- | --- | --- | --- |
@@ -1247,7 +1260,10 @@ cheaper one, and deleting `ring` was the wrong side of that comparison.
 401,553 `Thm::steps()` against 401,579 `Thm::occurrences()`; right side 396,518 against
 396,544; the identity 798,125 and 798,125.
 
-**The triangle against the square** (`triangle-route-measured.md`), occurrences:
+**The triangle against the square** (`triangle-route-measured.md`), occurrences. The document
+records no tree beside these numbers, so they are a record of a measurement nobody can point at
+a commit for, and no command on this page re-measures them: the route has no `derived()` list
+and no row of its own.
 
 | route | pieces | occurrences |
 | --- | --- | --- |
@@ -1258,7 +1274,9 @@ cheaper one, and deleting `ring` was the wrong side of that comparison.
 | square, with its selection | + 6,100 | 231,978 |
 | six times `region_sharp` | 6 x 35,022 | 210,132 |
 
-**The sharp third, piece by piece** (`sharp-third-assembly.md`, Arabic, occurrences):
+**The sharp third, piece by piece** (`sharp-third-assembly.md`, Arabic, occurrences; the
+document records no tree, and the pieces that are registered theorems carry their own counters
+in the table above):
 `region_same` 70,454, `region_mixed` 35,570, `region_sharp` 35,022, `four_sum_square`
 14,776, `four_sum_form` 7,182, `selection` 6,100, `distance_le_of_region` 983, `squares_zero`
 191, `zero_or_succ` 9, `sharp_bound_attained` 7. Measured but **not in the chain**:
