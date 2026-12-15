@@ -536,7 +536,6 @@ parse	source.rs	3ee2843e1bc4b914
 parse_prop	artifact.rs	575d0f1df9b2624e
 parse_term	artifact.rs	808108aad43dfe38
 pencil	tensor.rs	4a23c0f47c4ecad1
-pencil_determinant	tensor.rs	7775959e040e3346
 phi	c3.rs	6f27c1215c06840c
 pi	pi.rs	0e3094134632fa8d
 pi_statement	prove.rs	aa9e248e2528c8c3
@@ -685,7 +684,6 @@ six_is_k_products	eisenstein.rs	32b93580fae1134f
 six_times_three	eisenstein.rs	4fa219b54d6fd0e1
 six_units_are_distinct	eisenstein_nt.rs	66951bb322a4ab94
 slice_coefficients	tensor.rs	77d45d8d442adcb9
-slice_determinant	tensor.rs	4eecafe777db4b56
 solved	prove.rs	1cbef277fe418cc5
 sort	pi.rs	a6f2f268b5228032
 sort_factors	prove.rs	a24539d3344e7ecb

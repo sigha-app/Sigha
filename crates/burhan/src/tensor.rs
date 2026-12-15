@@ -184,18 +184,6 @@ pub fn pencil() -> [[[Int; 2]; 2]; 2] {
     out
 }
 
-/// `det(mu*T0 + nu*T1) = -(mu*mu + mu*nu + nu*nu)`, proved as an identity of
-/// polynomials in `(mu, nu)`.
-///
-/// The determinant of `[[mu, nu], [nu, -mu-nu]]` is `mu*(-mu-nu) - nu*nu`. Both
-/// sides are the same polynomial, so this is one `z_eq_by_identity` and not a
-/// chain: the kernel compares canonical forms.
-pub fn pencil_determinant(mu: &Int, nu: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
-    let a = int_sub(&int_mul(mu, &int_add(&int_neg(mu), &int_neg(nu))), &int_mul(nu, nu));
-    let b = int_neg(&int_add(&int_mul(mu, mu), &int_add(&int_mul(mu, nu), &int_mul(nu, nu))));
-    crate::t2::z_eq_by_identity(&a.0, &a.1, &b.0, &b.1)
-}
-
 /// `det(c*M) = c^2 * det(M)` for a two-by-two matrix over the integers.
 ///
 /// The entries are `[[a, b], [c, d]]`, so both sides are the same polynomial in
@@ -206,18 +194,6 @@ pub fn det_scale(k: &Int, a: &Int, b: &Int, c: &Int, d: &Int) -> Result<crate::k
     let det = int_sub(&int_mul(&int_mul(k, a), &int_mul(k, d)), &int_mul(&int_mul(k, b), &int_mul(k, c)));
     let scaled = int_mul(&int_mul(k, k), &int_sub(&int_mul(a, d), &int_mul(b, c)));
     crate::t2::z_eq_by_identity(&det.0, &det.1, &scaled.0, &scaled.1)
-}
-
-/// `det(w22*T0 - w21*T1) = -(w21^2 - w21*w22 + w22^2)`.
-///
-/// `w22*T0 - w21*T1 = [[w22, -w21], [-w21, w21-w22]]`, whose determinant is
-/// `w22*(w21-w22) - w21^2`. The right side is the anisotropic form with the sign
-/// pulled out, which is what the contradiction reads.
-pub fn slice_determinant(x: &Int, y: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
-    // x is w21, y is w22
-    let det = int_sub(&int_mul(y, &int_sub(x, y)), &int_mul(x, x));
-    let form = int_neg(&int_sub(&int_add(&int_mul(x, x), &int_mul(y, y)), &int_mul(x, y)));
-    crate::t2::z_eq_by_identity(&det.0, &det.1, &form.0, &form.1)
 }
 
 /// `mu*mu + mu*nu + nu*nu = 0  |-  mu = 0 and nu = 0`: the reduced form is
@@ -335,13 +311,6 @@ mod tests {
         assert_eq!(show(&p[1][1][0]), "Lit(1)/Lit(0)", "T1[1][0]");
         assert_eq!(show(&p[1][1][1]), "Lit(0)/Lit(1)", "T1[1][1] = -1");
 
-        // det(mu*T0 + nu*T1) = -(mu^2 + mu*nu + nu^2), proved, not asserted
-        let mu = (Expr::var("mu"), Expr::lit(0));
-        let nu = (Expr::var("nu"), Expr::lit(0));
-        let t = pencil_determinant(&mu, &nu).expect("the determinant identity");
-        assert_eq!(t.hyps().len(), 0, "no hypotheses");
-        println!("pencil_determinant steps={} hyps={}", t.steps(), t.hyps().len());
-        println!("pencil_determinant {}", crate::peano::show(t.concl()));
     }
 
     /// The anisotropy the contradiction rests on, checked by computation over a
@@ -367,18 +336,34 @@ mod tests {
     }
 
     #[test]
-    fn the_scaling_and_the_slice_determinant_are_polynomial_identities() {
+    fn the_scaling_is_a_polynomial_identity() {
         let v = |n: &str| (Expr::var(n), Expr::lit(0));
         let (k, a, b, c, d) = (v("k"), v("a"), v("b"), v("c"), v("d"));
         let t = det_scale(&k, &a, &b, &c, &d).expect("det(cM) = c^2 det M");
         assert_eq!(t.hyps().len(), 0);
         println!("det_scale steps={}", t.steps());
+    }
 
-        let (x, y) = (v("w21"), v("w22"));
-        let t = slice_determinant(&x, &y).expect("the slice determinant");
-        assert_eq!(t.hyps().len(), 0);
-        println!("slice_determinant steps={}", t.steps());
-        println!("slice_determinant {}", crate::peano::show(t.concl()));
+    /// The determinant identity this module used to state twice is `t2`'s, and it
+    /// is stated once, there.
+    ///
+    /// `det(b*T0 - a*T1) = -(a*a - a*b + b*b)` is `t2::shear_determinant_z`, and
+    /// `pencil_determinant`/`slice_determinant` here were that same sentence with
+    /// the arguments renamed. A second statement of one sentence is a second
+    /// thing to keep true, so this test fails if either name comes back.
+    #[test]
+    fn the_shear_determinant_is_stated_once_and_in_t2() {
+        let here = include_str!("tensor.rs");
+        for gone in ["fn pencil_determinant", "fn slice_determinant"] {
+            assert!(
+                !here.contains(gone),
+                "`{gone}` restates `t2::shear_determinant_z`; the statement lives in t2.rs"
+            );
+        }
+        assert!(
+            include_str!("t2.rs").contains("fn shear_determinant_z"),
+            "the determinant identity has to be stated somewhere"
+        );
     }
 
     /// The anisotropy in the form the kernel will actually see it.
@@ -404,7 +389,7 @@ mod tests {
     /// The cost probe: the same identity at terms of growing complexity.
     ///
     /// The question is whether the assembly is affordable. `det_scale` at five free
-    /// variables cost 41,701 steps and `slice_determinant` at two cost 1,864, so the
+    /// variables cost 41,701 steps and `shear_determinant_z` at two cost 1,864, so the
     /// cost is a function of how many variables the canonical form has to see. This
     /// prints the same identity at plain variables and at products of variables, so
     /// the growth is measured rather than guessed.
@@ -423,8 +408,8 @@ mod tests {
             ("one product", prod("w21", "u11"), prod("w22", "u11")),
             ("two products", prod("w21", "u11"), prod("w22", "v11")),
         ] {
-            let t = slice_determinant(&x, &y).expect("the slice determinant");
-            println!("slice_determinant {label}: steps={}", t.steps());
+            let t = crate::t2::shear_determinant_z(&x, &y).expect("the shear determinant");
+            println!("shear_determinant_z {label}: steps={}", t.steps());
         }
         for (label, k, a, b, c, d) in [
             ("plain", v("k"), v("a"), v("b"), v("c"), v("d")),
