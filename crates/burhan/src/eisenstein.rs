@@ -2185,7 +2185,7 @@ fn succ_add_at(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     chain_of(&[
         peano::add_comm_at(&sa, b)?,                             // S(a) + b = b + S(a)
         peano::add_succ_at(b, a)?,                               // b + S(a) = S(b + a)
-        crate::kernel::succ_congr(&peano::add_comm_at(b, a)?)?,  // S(b + a) = S(a + b)
+        succ_congr(&peano::add_comm_at(b, a)?)?,  // S(b + a) = S(a + b)
     ])
 }
 
@@ -2339,7 +2339,7 @@ where
                             let residue = Expr::Succ(Box::new(rx.clone())) + wy.clone();
                             let qs = Expr::Succ(Box::new(qy.clone()));
                             let expand_sry = chain_of(&[
-                                crate::kernel::succ_congr(&sym(&eq_k)?)?,
+                                succ_congr(&sym(&eq_k)?)?,
                                 sym(&succ_add_at(&rx, &step)?)?,
                             ])?;
                             let eq = residue_eq(
@@ -4978,7 +4978,7 @@ fn spread_doubles(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         Expr::Succ(a) => {
             let (a2, pa) = spread_doubles(a)?;
-            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
