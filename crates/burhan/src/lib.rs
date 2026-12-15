@@ -34,6 +34,7 @@ pub mod eisenstein;
 pub mod eisenstein_nt;
 pub mod kernel;
 pub mod kraft;
+pub mod library;
 pub mod machine;
 pub mod metric;
 pub mod neg;
