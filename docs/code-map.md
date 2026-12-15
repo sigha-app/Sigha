@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 44 `mod`, 940 `use`, 1032 path expressions written in the code. Glob imports in this tree: **135**, in **92** of the 620 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 50 `mod`, 957 `use`, 1028 path expressions written in the code. Glob imports in this tree: **136**, in **92** of the 621 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-85 modules.
+86 modules.
 
 ```mermaid
 graph LR
@@ -263,6 +263,7 @@ graph LR
   crate__divmod__nearest_tests(["divmod::nearest_tests"])
   crate__dual(["dual"])
   crate__eisenstein(["eisenstein"])
+  crate__eisenstein__coordinate_division_measured(["eisenstein::coordinate_division_measured"])
   crate__eisenstein__tests(["eisenstein::tests"])
   crate__eisenstein_nt(["eisenstein_nt"])
   crate__eisenstein_nt__tests(["eisenstein_nt::tests"])
@@ -1103,7 +1104,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1671 |
+| EXTRACTED | 1690 |
 | INFERRED | 345 |
 | AMBIGUOUS | 0 |
 
@@ -1326,8 +1327,8 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate::order` | 3 |
 | `crate::c3` | 2 |
 | `crate::chain` | 2 |
+| `crate::eisenstein` | 2 |
 | `crate::enc::mp4_write` | 2 |
 | `crate::mac_abi` | 2 |
 | `crate::simd::sad` | 2 |
-| `crate::tiff` | 2 |
 
