@@ -883,5 +883,5 @@ zsub	eisenstein.rs	5acb94de72c5f736
 entries	attempt.rs	d6e6dfec3bee03f3
 unknown_builders	attempt.rs	b4204196baff1182
 attempt	attempt.rs	55e96daaa16f99b2
-prove_with	attempt.rs	3b16fe85fcb7687d
-goal_tactics	tactics.rs	a76315f7db971719
+prove_with	attempt.rs	5c9e1c9b303462f1
+goal_tactics	tactics.rs	8c166598c83477b3

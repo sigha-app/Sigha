@@ -484,6 +484,15 @@ impl Goal {
             .collect()
     }
 
+    /// The same scope and a new target, for a tactic that splits one goal into
+    /// subgoals that are proved under the binders already in scope.
+    fn with_target(&self, target: Prop) -> Goal {
+        Goal {
+            hyps: self.hyps.clone(),
+            target,
+        }
+    }
+
     /// The same goal with one more thing in scope and a new target.
     fn under(&self, hyp: Hyp, target: Prop) -> Goal {
         let mut hyps = self.hyps.clone();
@@ -550,6 +559,35 @@ impl Tactic for Refl {
     }
 }
 
+/// The conjunction split: a goal `p and q` becomes the two goals `p` and `q`.
+///
+/// The first goal-shaped tactic that leaves more than one subgoal behind, and the
+/// reason the layer's `Split` arm exists at all: a proof of a conjunction is two
+/// proofs, and a tactic that closed it by guessing one of them would be a tactic
+/// that states more than it proves. The subgoals keep the parent's scope, so a
+/// binder introduced above the conjunction is still in scope below it.
+pub struct Split;
+
+impl Tactic for Split {
+    fn name(&self) -> &'static str {
+        "split"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        let Prop::And(left, right) = goal.target() else {
+            return Ok(None);
+        };
+        let (left, right) = ((**left).clone(), (**right).clone());
+        Ok(Some(Outcome::Split {
+            goals: vec![goal.with_target(left), goal.with_target(right)],
+            build: Box::new(|subs| match subs.as_slice() {
+                [a, b] => crate::recorder::and_intro(a, b),
+                _ => Err(Error::Shape("split: a conjunction takes two subgoals")),
+            }),
+        }))
+    }
+}
+
 /// The tactics that take a goal, in the order the layer tries them.
 ///
 /// This is the list `attempt` applies. It is short on purpose: the rest of what
@@ -557,7 +595,7 @@ impl Tactic for Refl {
 /// honest way to hand one of those a goal. `crate::attempt::entries` is the wider
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
-    static LIST: &[&dyn Tactic] = &[&Intros, &Refl];
+    static LIST: &[&dyn Tactic] = &[&Intros, &Refl, &Split];
     LIST
 }
 
@@ -591,7 +629,7 @@ impl Tactic for Intros {
 /// when they prove something else or lean on a hypothesis the goal does not
 /// carry. Without it a tactic would be a way to state one thing and prove
 /// another.
-fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
+pub(crate) fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
     if thm.concl() != goal.target() {
         return Err(Error::Shape("goal: the theorem proves a different proposition"));
     }
