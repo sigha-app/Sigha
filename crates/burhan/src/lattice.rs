@@ -129,7 +129,7 @@ pub fn add(z: &Eis, w: &Eis) -> Eis {
 }
 
 /// The difference of two Eisenstein integers.
-pub fn sub(z: &Eis, w: &Eis) -> Eis {
+pub fn lattice_sub(z: &Eis, w: &Eis) -> Eis {
     Eis { re: int_sub(&z.re, &w.re), im: int_sub(&z.im, &w.im) }
 }
 
@@ -257,7 +257,7 @@ pub fn norm_add() -> Result<Thm, Error> {
 /// sum of products than `N(z + w)` does.
 pub fn norm_sub() -> Result<Thm, Error> {
     let (z, w) = (variables("a"), variables("b"));
-    let left = norm(&sub(&z, &w));
+    let left = norm(&lattice_sub(&z, &w));
     let right = int_add(&int_add(&norm(&z), &norm(&w)), &int_neg(&form(&z, &w)));
     let mut names = variable_names("a");
     names.extend(variable_names("b"));
@@ -448,7 +448,7 @@ mod tests {
         assert!(t.hyps().is_empty(), "nothing is assumed");
         let (z, w) = (variables("a"), variables("b"));
         let right = int_add(&int_add(&norm(&z), &norm(&w)), &int_neg(&form(&z, &w)));
-        assert_eq!(under_binders(&t, 8), same(&norm(&sub(&z, &w)), &right));
+        assert_eq!(under_binders(&t, 8), same(&norm(&lattice_sub(&z, &w)), &right));
     }
 
     /// `D(z, w) = N(z + w) - N(z) - N(w)`, with nothing assumed.
@@ -505,7 +505,7 @@ mod tests {
         let (z, w) = (variables("a"), variables("b"));
         let pairs: [(&str, Int, Int); 6] = [
             ("norm_add", norm(&add(&z, &w)), int_add(&int_add(&norm(&z), &norm(&w)), &form(&z, &w))),
-            ("norm_sub", norm(&sub(&z, &w)), int_add(&int_add(&norm(&z), &norm(&w)), &int_neg(&form(&z, &w)))),
+            ("norm_sub", norm(&lattice_sub(&z, &w)), int_add(&int_add(&norm(&z), &norm(&w)), &int_neg(&form(&z, &w)))),
             (
                 "form_is_norm_difference",
                 form(&z, &w),
