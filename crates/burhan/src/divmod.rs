@@ -179,6 +179,19 @@ where
 ///
 /// Two divisions opened in the same proof must not share these names: a caller
 /// that nests two of them would get one variable standing for both remainders.
+///
+/// The three existentials are opened the way `exists_elim` requires: the branch
+/// has to **assume** the body at the fresh name, so each level assumes the next
+/// existential, and the level above carries that assumption up with
+/// `and_elim_right` over `and_intro`. The earlier shape built the existentials
+/// upward as a *conclusion* and then eliminated against them, which only the
+/// innermost level can satisfy, and it refused every caller - the identity
+/// callback included - at the outermost `exists_elim`.
+///
+/// What comes back is the caller's own statement with the three existentials
+/// eliminated, so `extra` must not mention the fresh names: that is the price of
+/// the fresh-name rule, and it is what makes the caller's part uniform across the
+/// division's own case split.
 #[allow(dead_code)] // step 2 of the assembly, called by the corners next
 pub(crate) fn close_division_named<F>(
     total: &Thm,
@@ -191,55 +204,42 @@ pub(crate) fn close_division_named<F>(
 where
     F: Fn(&Thm) -> Result<Thm, Error>,
 {
-    let (qb, rb, wb) = bound;
+    let _ = bound;
     let (qi, ri, wi) = inner;
-    let (q, r, w) = (Expr::var(qb), Expr::var(rb), Expr::var(wb));
     let (q0, r0, w0) = (Expr::var(qi), Expr::var(ri), Expr::var(wi));
     let dm = |q: &Expr, r: &Expr, w: &Expr| {
         crate::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())
     };
-
-    let core = {
-        let h = assume(dm(&q0, &r0, &w0))?;
-        let e = extra(&h)?;
-        let pair = and_intro(&h, &e)?;
-        let body = Prop::And(Box::new(dm(&q0, &r0, &w0)), Box::new(e.concl().clone()));
-            let over_q = exists_intro(&subst(&body, qi, &q)?, qb, &q0, &pair)?;
-        let over_r = exists_intro(&subst(over_q.concl(), ri, &r)?, rb, &r0, &over_q)?;
-        exists_intro(&subst(over_r.concl(), wi, &w)?, wb, &w0, &over_r)?
+    // The statement binds `w`, then `r`, then `q`, so the bodies nest that way.
+    let e3 = total.concl().clone();
+    let (_w_name, e2) = open_one(&e3, &w0)?;
+    let (_r_name, e1) = open_one(&e2, &r0)?;
+    let (_q_name, e0) = open_one(&e1, &q0)?;
+    let h3 = assume(e3.clone())?;
+    let h2 = assume(e2.clone())?;
+    let h1 = assume(e1.clone())?;
+    let h0 = assume(e0.clone())?;
+    let part = extra(&h0)?;
+    // one level at a time, carrying the level's own assumption up to the next
+    let carried = |h: &Thm, below: &Thm| -> Result<Thm, Error> {
+        and_elim_right(&and_intro(h, below)?)
     };
-
-    // The existentials still to be opened keep the statement's own binder names:
-    // only the one being eliminated takes the caller's fresh name, because that is
-    // the body the branch has to assume.
-    let (qs_name, rs_name) = ("q", "r");
-    let q_stmt = Expr::var(qs_name);
-    let r_stmt = Expr::var(rs_name);
-    let after_q = {
-        let h = assume(Prop::Exists(
-            qs_name.to_string(),
-            Box::new(dm(&q_stmt, &r0, &w0)),
-        ))?;
-        exists_elim(&h, qi, &core)?
-    };
-    let after_r = {
-        let h = assume(Prop::Exists(
-            rs_name.to_string(),
-            Box::new(Prop::Exists(
-                qs_name.to_string(),
-                Box::new(dm(&q_stmt, &r_stmt, &w0)),
-            )),
-        ))?;
-        exists_elim(&h, ri, &after_q)?
-    };
-    let t = exists_elim(total, wi, &after_r)?;
-    // The statement is `forall a`, and the dividend the caller handed over is that
-    // `a`: abstracting the name it actually has keeps the theorem closed. A caller
-    // that passes a compound term gets the theorem with that term in place of the
-    // variable, which is what it asked for.
+    let s1 = exists_elim(&h1, qi, &carried(&h1, &part)?)?;
+    let s2 = exists_elim(&h2, ri, &carried(&h2, &s1)?)?;
+    let s3 = exists_elim(&h3, wi, &carried(&h3, &s2)?)?;
+    let t = imp_elim(&imp_intro(&e3, &s3)?, total)?;
     match a {
         Expr::Var(name) => all_intro(name, &t),
         _ => { sigha_base::law!(catchall); Ok(t) },
+    }
+}
+
+/// `exists x. body` read as `(x, body[x := witness])`: the binder's name and the
+/// body at the name the caller opens it at.
+fn open_one(p: &Prop, witness: &Expr) -> Result<(String, Prop), Error> {
+    match p {
+        Prop::Exists(name, body) => Ok((name.clone(), subst(body, name, witness)?)),
+        _ => Err(Error::Shape("open_one: not an existential")),
     }
 }
 
