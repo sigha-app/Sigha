@@ -955,7 +955,7 @@ pieces on either side.
 ### The pairs round: new against old
 
 A round looking for a finished pair to sweep - a new statement that could replace an old one
-outright - came back with three answers, and the answer is that no pair is ready.
+outright - came back with four findings, and the answer is that no pair is ready.
 
 **`sum_equal` is not there to be replaced.** No `fn sum_equal` exists in `crates/burhan/src`;
 `affine.rs:31` and `affine.rs:397` both say it went with the `ring` normaliser it wrapped,
@@ -970,10 +970,17 @@ the other's rows.
 **`t2::polynomial` is used from one place.** `crate::t2::polynomial` is called at
 `eisenstein.rs:1162-1163`, in the theorem whose comment at `eisenstein.rs:5522` names it. The
 older normaliser `prove::polynomial` (`prove.rs:654`) also has one call site, `prove.rs:1569`,
-in the decision procedure. Counting by mentions instead gives 14 in `prove.rs` and 10 in
-`t2.rs`, which measures prose and not use. The request gives 18 for the old one; at
-`ccb77847` I cannot produce 18 by either count, so this page states the counts it measured and
-the command that measured them, and does not print the 18.
+in the decision procedure. Counting mentions rather than call sites gives 14 in `prove.rs`
+and 10 in `t2.rs`, which measures prose and not use.
+
+**The general route is called from 18 places.** `expand_all` and `same_terms_flat` - the pair
+the general route in `abstraction-cost.md` is built from - have 18 call sites at `ccb77847`:
+`eisenstein.rs` 9, at 3428, 5480, 5481, 5551, 6189, 6190, 6194, 6195 and 6304; `measure.rs`
+6, at 55, 56, 57, 218, 237 and 238; `z.rs` 3, at 555, 556 and 557. Counted by `grep -n` for
+either name over the three files and taking the lines that call one of them. Counting mentions
+instead of call sites gives 34 (18 in `eisenstein.rs`, 12 in `measure.rs`, 4 in `z.rs`), which
+adds the two definitions and the comments about them. So the general route is the one in use,
+and `t2::polynomial` - one call site - is the newcomer.
 
 ### The `term_type` defect: the guard is not a safety gate
 
