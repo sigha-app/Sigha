@@ -642,6 +642,17 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 }
 
 /// A proposition as one line of text.
+///
+/// **What this prints is written down in other files.** `gates/contracts.tsv`
+/// carries the line `burhan-contracts` printed for every contract the readers
+/// rest on, and `catalogue` prints statements into the index. A change to the
+/// text below is a change to every file generated from it, so those files are
+/// regenerated in the same commit and not in the one after: on 15 December a
+/// fix that kept the successor on the remainder (`S(r) + w = k` where the line
+/// said `r + w = k`) landed without its table, and eighteen contract rows in
+/// `crates/sigha-codecs` and `crates/sigha-formats` then named a statement the
+/// function did not prove - red on `main` for the next three hours. Run
+/// `cargo xtask contracts --check` before you commit a change here.
 pub fn show(p: &Prop) -> String {
     match p {
         Prop::Eq(a, c) => format!("{} = {}", se(a), se(c)),
