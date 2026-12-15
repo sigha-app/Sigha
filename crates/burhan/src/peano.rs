@@ -648,8 +648,12 @@ pub fn show(p: &Prop) -> String {
         Prop::Le(a, c, k) => format!("{} <= {} (witness {})", se(a), se(c), se(k)),
         Prop::And(_, _) if crate::divmod::unpack(p).is_some() => {
             let (a, k, q, r, w) = crate::divmod::unpack(p).expect("the guard checked it");
+            // The second equation keeps the successor the kernel holds. Printing
+            // `r + w = k` for `S(r) + w = k` printed an equation that is false as
+            // written: `divmod_identity` read `0 + 0 = S(0)` where the term is
+            // `S(0) + 0 = S(0)`, on 21 of the 268 rows.
             format!(
-                "{} = {} * {} + {} and {} + {} = {}",
+                "{} = {} * {} + {} and S({}) + {} = {}",
                 se(&a), se(&q), se(&k), se(&r), se(&r), se(&w), se(&k)
             )
         }

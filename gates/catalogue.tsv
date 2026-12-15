@@ -32,14 +32,14 @@
 affine	4	600667	0	ceedf814d7f52842
 c3	8	98	0	18f4f09927ee24a6
 data	3	886	0	1ce08ac3fa076f91
-divmod	22	32393	9	615929e26274d28a
+divmod	22	32393	9	b3335e69f45e7e12
 dual	4	1864	0	5fc232427ef2b40d
 eisenstein	70	894174	3	33f1e8828a913392
 eisenstein_nt	23	49362	0	686d7b27d88a7afc
 fraction	4	14393	0	2cfe334664a515eb
 grassmann	5	1993	0	462b77949a0a7dbe
 kraft	29	43918	0	b5c4bfb336056974
-machine	10	179	10	4f36c24abbef0ed6
+machine	10	179	10	d6306d268422fcd4
 metric	3	4001	0	f2f5c16efc23d30a
 order	14	3986	11	3fb2c5520719ae5c
 parity	3	443	0	0c70a3c6e21f2542
@@ -52,7 +52,7 @@ trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
 z	14	20339	7	83898f12fcea9b60
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	268	1686475	40	a0113c801b86dfaa
+all	268	1686475	40	113ed2cdb0fde0bc
 #
 # trace-incomplete: 11 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.

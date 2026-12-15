@@ -84,39 +84,44 @@ Two numbers in `gates/catalogue.tsv` are not on this page's totals and are not m
 `unregistered: 18` (functions that build a theorem and that no `derived()` list names, listed
 under *Edge cases* below) and `prover-backed: 7`, which the table above carries as a row.
 
-## Three things the tree's own index gets wrong
+## What the index got wrong, and what it prints now
 
-`cargo xtask catalogue` is the source of this page, and three of its columns are wrong on
-this tree. They are named here because a page that copied them would be wrong quietly.
+Two defects were in the columns this page is built from. Both are fixed on this branch, and
+the numbers below are the before and the after.
 
-**1. `depends_on` carries three phantom edges on every theorem that quantifies.** The entries
-`("rational_mul_is_coordinatewise", all_intro("p", &all4(names, &rational_mul(&p, &x)?)?)?)`
-and its two neighbours in `eisenstein_nt::derived()` wrap the builder in `all_intro`, and the
-index resolves an entry to the *first* call it makes. `all_intro` is one function in the tree
-(`kernel::all_intro`), so those three entries become its theorems, and every proof that ends
-with `all_intro` inherits them. 104 of the 268 rows carry them, and they are 312 of the 600
-edges the index prints: `rational_mul_is_coordinatewise`, `divides_of_coordinates`,
-`coordinates_of_divides` on `divmod_identity`, on `z_le_trans`, on `add_distributes_over_min`,
-on anything with a `forall`. The edges on this page skip the wrapper and resolve to the
-function that actually builds the theorem, so the three appear only where something really
-uses them (2 edges, all in `eisenstein_nt`).
+**1. `depends_on` and `where` read the wrapper instead of the builder.** A `derived()` entry
+is `("name", <expression>)`, and the expression is the builder with wrappers around it
+(`all_intro`, `all4`, `close3`, `close4`, `close8`). The index resolved an entry to the first
+call it made, so it resolved to the wrapper. Three `eisenstein_nt` entries open with
+`all_intro`, and `all_intro` is one function in the tree, so those three theorems became
+`kernel::all_intro`'s and every proof that ends with `all_intro` inherited them.
 
-**2. Nine rows lose their real dependencies the same way.** Seven `eisenstein_nt` theorems
-(`unit_of_norm_one`, `associated_refl`, `divides_mul_right`, `divides_mul_left`,
-`divides_of_coordinates`, `coordinates_of_divides`, `mul_is_commutative`) print `-` in the
-index where their builder calls registered theorems, because the walk started at the wrapper.
-`add4_swap` and `sum8_perm` are the other direction: the index reports `add3_rotate`,
-`add_swap_last` and `add4_swap` as their dependencies because those theorems are registered
-through the same `close4`/`close8` wrapper, and the builders themselves call none of them.
+| | before | after |
+| --- | --- | --- |
+| edges in the index | 600 | 300 |
+| phantom edges (the three, on rows that quantify) | 312 | 0 |
+| rows carrying a phantom edge | 104 | 0 |
+| rows with the wrong dependencies | 9 | 0 |
+| rows whose `where` pointed at a wrapper | 17 | 0 |
 
-**3. `where` points at a wrapper for 17 rows.** For every `eisenstein_nt` entry of the
-form `all4(names, &f(&x)?)?` the index prints `eisenstein_nt.rs:204`, which is the line
-`all4` is defined on, not the line `f` is defined on. The `where` column below is the line of
-the function that builds the theorem.
+The fix is `builder_call` in `crates/xtask/src/catalogue.rs`: the first call under the
+wrappers, paths kept. `entry_tests::no_entry_resolves_to_a_wrapper` reads all 268 entries from
+the source and refuses one that resolves to a wrapper, which is the check that would have
+caught the 312 edges on the day they arrived.
 
-None of the three changes a statement, a step count or an assumption: those come from the
-kernel and are the same numbers the pin holds. They change who-uses-whom, which is the part
-of this page that cannot be read off a single theorem.
+**2. `peano::show` printed the division relation without the successor.** The kernel's second
+equation is `S(r) + w = k` and the printer wrote `r + w = k`, so 21 rows printed an equation
+that is false as written: `divmod_identity` read `0 + 0 = S(0)` where the term is
+`S(0) + 0 = S(0)`. `show` now prints the term the kernel holds, and
+`catalogue::printed_form_tests::every_printed_division_is_the_kernel_term` reads each printed
+sentence back, rebuilds the proposition and compares it to the term the kernel built. On the
+tree before the fix it fails on the first row: `a = a * S(0) + 0 and 0 + 0 = S(0)` does not
+read back as a division.
+
+**3. The pin.** The statements of those 21 rows changed, so the fingerprint of the two
+modules that hold them moved (`divmod` and `machine`). No pinned number moved: 268 theorems,
+1,686,475 occurrences, 40 assumptions, `unregistered: 18`, `emittable: 143`, `prover-backed: 7`.
+`catalogue --check` refused the pin before the rewrite and matches the tree after it.
 
 ## The index, by domain
 
@@ -128,8 +133,8 @@ that appears in no `used by` column is still called by the tree's own helpers, a
 *Unused* section counts that the other way round.
 
 `†` marks a theorem a search in `prove` closed part of. `‡` marks a theorem whose statement
-carries the division relation, which `peano::show` prints without the successor on the
-remainder: the kernel's own reading of those 21 rows is in the last section.
+carries the division relation: `a = q * k + r and S(r) + w = k`, printed exactly as the
+kernel holds it. Those 21 rows are listed together in the last section.
 
 ### Natural arithmetic: `+`, `*`, powers, and totality
 
@@ -214,11 +219,11 @@ Nothing here computes a division: every theorem takes the division as a hypothes
 
 | theorem | statement | under | steps | occ | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `divmod_identity` ‡ | `forall a. a = a * S(0) + 0 and 0 + 0 = S(0)` | - | 191 | 191 | `add_zero`, `mul_one` | - | `divmod.rs:718` |
-| `divmod_total` ‡ | `forall m. forall a. exists w. exists r. exists q. a = q * S(m) + r and r + w = S(m)` | - | 217 | 220 | `zero_or_succ_all` | `ceil_costs_one`, `divmod_bounds`, `euclidean_division`, `nearest_division`, `quotient_le_dividend`, `remainder_le_divisor`, `remainder_le_one`, `remainder_under_two` | `divmod.rs:948` |
+| `divmod_identity` ‡ | `forall a. a = a * S(0) + 0 and S(0) + 0 = S(0)` | - | 191 | 191 | `add_zero`, `mul_one` | - | `divmod.rs:718` |
+| `divmod_total` ‡ | `forall m. forall a. exists w. exists r. exists q. a = q * S(m) + r and S(r) + w = S(m)` | - | 217 | 220 | `zero_or_succ_all` | `ceil_costs_one`, `divmod_bounds`, `euclidean_division`, `nearest_division`, `quotient_le_dividend`, `remainder_le_divisor`, `remainder_le_one`, `remainder_under_two` | `divmod.rs:948` |
 | `nearest_division` | `forall m. forall a. exists q. exists d. exists v. (((a + d) = (S(q) * S(m)) or ((q * S(m)) + d) = a) and ((2 * d) + v) = S(m))` | - | 739 | 1,469 | `divmod_total`, `le_total`, `mul_one` | - | `divmod.rs:790` |
-| `divmod_unique` ‡ | `forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (a = q1 * k + r1 and r1 + w1 = k -> (a = q2 * k + r2 and r2 + w2 = k -> (q1 = q2 and r1 = r2)))` | - | 1,598 | 8,744 | `add_le_right`, `le_add_right`, `le_antisym_of`, `le_congr_left`, `le_congr_right`, `le_of_eq`, `le_total`, `le_trans`, `mul_distrib_right`, `mul_le_left`, `mul_one`, `no_self_successor`, `zero_or_succ_all` | `euclidean_division` | `divmod.rs:570` |
-| `euclidean_division` ‡ | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (S(r) <= S(m) (witness w) and forall q2. forall r2. forall w2. (a = q2 * S(m) + r2 and r2 + w2 = S(m) -> (q2 = q and r2 = r))))` | - | 1,814 | 17,759 | `divmod_total`, `divmod_unique` | - | `divmod.rs:600` |
+| `divmod_unique` ‡ | `forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (a = q1 * k + r1 and S(r1) + w1 = k -> (a = q2 * k + r2 and S(r2) + w2 = k -> (q1 = q2 and r1 = r2)))` | - | 1,598 | 8,744 | `add_le_right`, `le_add_right`, `le_antisym_of`, `le_congr_left`, `le_congr_right`, `le_of_eq`, `le_total`, `le_trans`, `mul_distrib_right`, `mul_le_left`, `mul_one`, `no_self_successor`, `zero_or_succ_all` | `euclidean_division` | `divmod.rs:570` |
+| `euclidean_division` ‡ | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (S(r) <= S(m) (witness w) and forall q2. forall r2. forall w2. (a = q2 * S(m) + r2 and S(r2) + w2 = S(m) -> (q2 = q and r2 = r))))` | - | 1,814 | 17,759 | `divmod_total`, `divmod_unique` | - | `divmod.rs:600` |
 | `le_add_right` | `x <= (x + c) (witness c)` | - | 2 | 2 | - | `divmod_bounds`, `divmod_unique`, `luma_fits_budget`, `quotient_le_dividend` | `divmod.rs:109` |
 | `aligned16_stride` | `w <= (A * 16) (witness u)` | `(w <= (A * 16) (witness u) and (A * 16) <= (w + 15) (witness d))` | 2 | 2 | - | - | `divmod.rs:1122` |
 | `aligned16_least` | `(A * 16) <= (w + 15) (witness d)` | `(w <= (A * 16) (witness u) and (A * 16) <= (w + 15) (witness d))` | 2 | 2 | - | - | `divmod.rs:1123` |
@@ -229,13 +234,13 @@ Nothing here computes a division: every theorem takes the division as a hypothes
 | `picture_fits_budget` | `(384 * (A * B)) <= budget (witness (((384 * (A * B)) * kp) + kp2))` | `1 <= pictures (witness kp); (pictures * (384 * (A * B))) <= budget (witness kp2)` | 256 | 570 | `le_congr_left`, `le_congr_right`, `le_trans`, `mul_le_left`, `mul_one` | - | `divmod.rs:698` |
 | `luma_fits_budget` | `(pictures * (w * h)) <= budget (witness ((pictures * (2 * ((qw + rw) * (qh + rh)))) + rest))` | `(pictures * ((w * h) + (2 * ((qw + rw) * (qh + rh))))) <= budget (witness rest)` | 143 | 247 | `le_add_right`, `le_trans`, `mul_le_left` | - | `divmod.rs:663` |
 | `add_le_left` | `(c + x) <= (c + y) (witness k)` | `x <= y (witness k)` | 35 | 35 | - | `ceil_costs_one` | `divmod.rs:115` |
-| `remainder_le_divisor` ‡ | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and S(r) <= S(m) (witness w))` | - | 233 | 237 | `divmod_total` | - | `divmod.rs:223` |
-| `divmod_bounds` ‡ | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (q <= a (witness ((q * (r + w)) + r)) and S(r) <= S(m) (witness w)))` | - | 679 | 679 | `divmod_total`, `le_add_right`, `le_congr_left`, `le_congr_right`, `le_trans`, `mul_le_left`, `mul_one` | - | `bounds.rs:203` |
-| `quotient_le_dividend` ‡ | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (q * S(m)) <= a (witness r))` | - | 238 | 242 | `divmod_total`, `le_add_right`, `le_congr_right` | - | `divmod.rs:238` |
-| `remainder_under_two` ‡ | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and S(r) <= 2 (witness w))` | - | 251 | 257 | `divmod_total` | - | `divmod.rs:300` |
-| `remainder_le_one` ‡ | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and r <= 1 (witness w))` | - | 258 | 264 | `divmod_total` | - | `divmod.rs:313` |
-| `ceil_costs_one` ‡ | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and (a + r) <= (a + 1) (witness w))` | - | 292 | 298 | `add_le_left`, `divmod_total` | - | `divmod.rs:334` |
-| `ceil_by_eight_exists` ‡ | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and r + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` | - | 492 | 492 | `zero_or_succ_all` | - | `tiff.rs:184` |
+| `remainder_le_divisor` ‡ | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and S(r) <= S(m) (witness w))` | - | 233 | 237 | `divmod_total` | - | `divmod.rs:223` |
+| `divmod_bounds` ‡ | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q <= a (witness ((q * (r + w)) + r)) and S(r) <= S(m) (witness w)))` | - | 679 | 679 | `divmod_total`, `le_add_right`, `le_congr_left`, `le_congr_right`, `le_trans`, `mul_le_left`, `mul_one` | - | `bounds.rs:203` |
+| `quotient_le_dividend` ‡ | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q * S(m)) <= a (witness r))` | - | 238 | 242 | `divmod_total`, `le_add_right`, `le_congr_right` | - | `divmod.rs:238` |
+| `remainder_under_two` ‡ | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and S(r) <= 2 (witness w))` | - | 251 | 257 | `divmod_total` | - | `divmod.rs:300` |
+| `remainder_le_one` ‡ | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and r <= 1 (witness w))` | - | 258 | 264 | `divmod_total` | - | `divmod.rs:313` |
+| `ceil_costs_one` ‡ | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and (a + r) <= (a + 1) (witness w))` | - | 292 | 298 | `add_le_left`, `divmod_total` | - | `divmod.rs:334` |
+| `ceil_by_eight_exists` ‡ | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and S(r) + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` | - | 492 | 492 | `zero_or_succ_all` | - | `tiff.rs:184` |
 
 ### Parity
 
@@ -466,16 +471,16 @@ An affine map is `x |-> L*x + t` over the integer pairs; the dual numbers are `L
 | `c3_square_of_g_is_one` | `(c3_mul_g(c3_g()) = c3_e() -> c3_g() = c3_e())` | - | 18 | 18 | `c3_g2_is_not_e` | - | `c3.rs:158` |
 | `c3_square_of_g2_is_one` | `(c3_mul_g2(c3_g2()) = c3_e() -> c3_g2() = c3_e())` | - | 18 | 18 | `c3_g_is_not_e` | - | `c3.rs:171` |
 | `the_sign_cannot_be_closed` | `(forall sx. forall sy. (c4_of(r7_of(sx)) = c4_e() -> (c4_of(r7_of(sy)) = c4_e() -> c4_of(r7_of(sn_add(sx, sy))) = c4_e())) -> false)` | - | 27 | 27 | - | - | `c3.rs:428` |
-| `prove_gif_side_is_exact` ‡ | `w = 0 * 65536 + w and w + k = 65536` | `w <= 65535 (witness k)` | 14 | 14 | - | - | `machine.rs:469` |
-| `prove_zip_length_is_exact` ‡ | `w = 0 * 4294967296 + w and w + k = 4294967296` | `w <= 4294967295 (witness k)` | 14 | 14 | - | - | `machine.rs:487` |
-| `prove_zip_entry_count_is_exact` ‡ | `w = 0 * 65536 + w and w + (k + 45535) = 65536` | `w <= 20000 (witness k)` | 53 | 53 | `le_trans`, `lit_le` | - | `machine.rs:498` |
-| `prove_binary_xml_document_is_exact` ‡ | `w = 0 * 4294967296 + w and w + k = 4294967296` | `w <= 4294967295 (witness k)` | 14 | 14 | - | - | `machine.rs:515` |
-| `prove_binary_xml_length_is_exact` ‡ | `w = 0 * 32768 + w and w + k = 32768` | `w <= 32767 (witness k)` | 14 | 14 | - | - | `machine.rs:527` |
-| `prove_binary_xml_attribute_count_is_exact` ‡ | `w = 0 * 65536 + w and w + k = 65536` | `w <= 65535 (witness k)` | 14 | 14 | - | - | `machine.rs:537` |
-| `prove_pdf_revision_is_exact` ‡ | `w = 0 * 256 + w and w + k = 256` | `w <= 255 (witness k)` | 14 | 14 | - | - | `machine.rs:549` |
-| `prove_codepage_index_is_exact` ‡ | `w = 0 * 256 + w and w + k = 256` | `w <= 255 (witness k)` | 14 | 14 | - | - | `machine.rs:559` |
-| `prove_u32_field_is_exact` ‡ | `w = 0 * 4294967296 + w and w + k = 4294967296` | `w <= 4294967295 (witness k)` | 14 | 14 | - | - | `machine.rs:570` |
-| `prove_u16_field_is_exact` ‡ | `w = 0 * 65536 + w and w + k = 65536` | `w <= 65535 (witness k)` | 14 | 14 | - | - | `machine.rs:578` |
+| `prove_gif_side_is_exact` ‡ | `w = 0 * 65536 + w and S(w) + k = 65536` | `w <= 65535 (witness k)` | 14 | 14 | - | - | `machine.rs:469` |
+| `prove_zip_length_is_exact` ‡ | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | `w <= 4294967295 (witness k)` | 14 | 14 | - | - | `machine.rs:487` |
+| `prove_zip_entry_count_is_exact` ‡ | `w = 0 * 65536 + w and S(w) + (k + 45535) = 65536` | `w <= 20000 (witness k)` | 53 | 53 | `le_trans`, `lit_le` | - | `machine.rs:498` |
+| `prove_binary_xml_document_is_exact` ‡ | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | `w <= 4294967295 (witness k)` | 14 | 14 | - | - | `machine.rs:515` |
+| `prove_binary_xml_length_is_exact` ‡ | `w = 0 * 32768 + w and S(w) + k = 32768` | `w <= 32767 (witness k)` | 14 | 14 | - | - | `machine.rs:527` |
+| `prove_binary_xml_attribute_count_is_exact` ‡ | `w = 0 * 65536 + w and S(w) + k = 65536` | `w <= 65535 (witness k)` | 14 | 14 | - | - | `machine.rs:537` |
+| `prove_pdf_revision_is_exact` ‡ | `w = 0 * 256 + w and S(w) + k = 256` | `w <= 255 (witness k)` | 14 | 14 | - | - | `machine.rs:549` |
+| `prove_codepage_index_is_exact` ‡ | `w = 0 * 256 + w and S(w) + k = 256` | `w <= 255 (witness k)` | 14 | 14 | - | - | `machine.rs:559` |
+| `prove_u32_field_is_exact` ‡ | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | `w <= 4294967295 (witness k)` | 14 | 14 | - | - | `machine.rs:570` |
+| `prove_u16_field_is_exact` ‡ | `w = 0 * 65536 + w and S(w) + k = 65536` | `w <= 65535 (witness k)` | 14 | 14 | - | - | `machine.rs:578` |
 
 ### Inductive types
 
@@ -571,8 +576,8 @@ the `used by` column by hand.
 | `c3_g_times_g` | `c3_mul_g(c3_g()) = c3_g2()` | 1 | `has a cell` | `c3` |
 | `c3_square_of_g2_is_one` | `(c3_mul_g2(c3_g2()) = c3_e() -> c3_g2() = c3_e())` | 18 | `applied` | `c3` |
 | `c3_square_of_g_is_one` | `(c3_mul_g(c3_g()) = c3_e() -> c3_g() = c3_e())` | 18 | `applied` | `c3` |
-| `ceil_by_eight_exists` | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and r + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` | 492 | `applied` | `divmod` |
-| `ceil_costs_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and (a + r) <= (a + 1) (witness w))` | 292 | `applied` | `divmod` |
+| `ceil_by_eight_exists` | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and S(r) + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` | 492 | `applied` | `divmod` |
+| `ceil_costs_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and (a + r) <= (a + 1) (witness w))` | 292 | `applied` | `divmod` |
 | `ceil_two_costs_one` | `(c * 2) <= (a + 1) (witness d2)` | 2 | `has a cell` | `divmod` |
 | `ceil_two_covers` | `a <= (c * 2) (witness u2)` | 2 | `has a cell` | `divmod` |
 | `coeffs` | `((2 * x) + (3 * x)) = (5 * x)` | 219 | `pending` | `eisenstein` |
@@ -587,9 +592,9 @@ the `used by` column by hand.
 | `divides_of_coordinates` | `forall p. forall x1. forall x2. forall x3. forall x4. ((exists a. exists b. (x1 - x2) = ((p * a) - (p * b)) and exists c. exists d. (x3 - x4) = ((p * c) - (p * d))) -> exists w1. exists w2. exists w3. exists w4. ((((((p * w1) + (0 * w2)) + (0 * w4)) + (0 * w3)) - ((((p * w2) + (0 * w1)) + (0 * w3)) + (0 * w4))) = (x1 - x2) and (((((((p * w3) + (0 * w4)) + (0 * w1)) + (0 * w2)) + (0 * w4)) + (0 * w3)) - ((((((p * w4) + (0 * w3)) + (0 * w2)) + (0 * w1)) + (0 * w3)) + (0 * w4))) = (x3 - x4)))` | 1,529 | `pending` | `eisenstein_nt` |
 | `divides_refl` | `forall x1. forall x2. forall x3. forall x4. exists w1. exists w2. exists w3. exists w4. ((((((x1 * w1) + (x2 * w2)) + (x3 * w4)) + (x4 * w3)) - ((((x1 * w2) + (x2 * w1)) + (x3 * w3)) + (x4 * w4))) = (x1 - x2) and (((((((x1 * w3) + (x2 * w4)) + (x3 * w1)) + (x4 * w2)) + (x3 * w4)) + (x4 * w3)) - ((((((x1 * w4) + (x2 * w3)) + (x3 * w2)) + (x4 * w1)) + (x3 * w3)) + (x4 * w4))) = (x3 - x4))` | 839 | `pending` | `eisenstein_nt` |
 | `divides_zero` | `forall d1. forall d2. forall d3. forall d4. exists w1. exists w2. exists w3. exists w4. ((((((d1 * w1) + (d2 * w2)) + (d3 * w4)) + (d4 * w3)) - ((((d1 * w2) + (d2 * w1)) + (d3 * w3)) + (d4 * w4))) = (0 - 0) and (((((((d1 * w3) + (d2 * w4)) + (d3 * w1)) + (d4 * w2)) + (d3 * w4)) + (d4 * w3)) - ((((((d1 * w4) + (d2 * w3)) + (d3 * w2)) + (d4 * w1)) + (d3 * w3)) + (d4 * w4))) = (0 - 0))` | 433 | `pending` | `eisenstein_nt` |
-| `divmod_bounds` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (q <= a (witness ((q * (r + w)) + r)) and S(r) <= S(m) (witness w)))` | 679 | `has a cell` | `divmod` |
-| `divmod_identity` | `forall a. a = a * S(0) + 0 and 0 + 0 = S(0)` | 191 | `has a cell` | `divmod` |
-| `euclidean_division` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (S(r) <= S(m) (witness w) and forall q2. forall r2. forall w2. (a = q2 * S(m) + r2 and r2 + w2 = S(m) -> (q2 = q and r2 = r))))` | 1,814 | `has a cell` | `divmod` |
+| `divmod_bounds` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q <= a (witness ((q * (r + w)) + r)) and S(r) <= S(m) (witness w)))` | 679 | `has a cell` | `divmod` |
+| `divmod_identity` | `forall a. a = a * S(0) + 0 and S(0) + 0 = S(0)` | 191 | `has a cell` | `divmod` |
+| `euclidean_division` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (S(r) <= S(m) (witness w) and forall q2. forall r2. forall w2. (a = q2 * S(m) + r2 and S(r2) + w2 = S(m) -> (q2 = q and r2 = r))))` | 1,814 | `has a cell` | `divmod` |
 | `even_or_odd` | `forall n. (exists k. n = (S(S(0)) * k) or exists k. n = ((S(S(0)) * k) + S(0)))` | 409 | `pending` | `parity` |
 | `even_two_k` | `forall k. exists k. (S(S(0)) * k) = (S(S(0)) * k)` | 3 | `pending` | `parity` |
 | `fact_positive` | `forall n. exists k. S(0) <= fact(n) (witness k)` | 884 | `pending` | `data` |
@@ -651,21 +656,21 @@ the `used by` column by hand.
 | `power_rule_three` | `((((1 * x) + (x * 1)) * x) + ((x * x) * 1)) = (3 * (x * x))` | 697 | `has a cell` | `dual` |
 | `power_rule_two` | `((1 * x) + (x * 1)) = (2 * x)` | 383 | `has a cell` | `dual` |
 | `prime_is_not_unit` | `forall x1. forall x2. forall x3. forall x4. (((exists v1. exists v2. exists v3. exists v4. ((((((x1 * v1) + (x2 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((x1 * v2) + (x2 * v1)) + (x3 * v3)) + (x4 * v4))) = (1 - 0) and (((((((x1 * v3) + (x2 * v4)) + (x3 * v1)) + (x4 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((((x1 * v4) + (x2 * v3)) + (x3 * v2)) + (x4 * v1)) + (x3 * v3)) + (x4 * v4))) = (0 - 0)) -> false) and ((((x1 - x2) = (0 - 0) and (x3 - x4) = (0 - 0)) -> false) and forall p1. forall p2. forall p3. forall p4. forall q1. forall q2. forall q3. forall q4. (exists w1. exists w2. exists w3. exists w4. ((((((x1 * w1) + (x2 * w2)) + (x3 * w4)) + (x4 * w3)) - ((((x1 * w2) + (x2 * w1)) + (x3 * w3)) + (x4 * w4))) = (((((p1 * q1) + (p2 * q2)) + (p3 * q4)) + (p4 * q3)) - ((((p1 * q2) + (p2 * q1)) + (p3 * q3)) + (p4 * q4))) and (((((((x1 * w3) + (x2 * w4)) + (x3 * w1)) + (x4 * w2)) + (x3 * w4)) + (x4 * w3)) - ((((((x1 * w4) + (x2 * w3)) + (x3 * w2)) + (x4 * w1)) + (x3 * w3)) + (x4 * w4))) = (((((((p1 * q3) + (p2 * q4)) + (p3 * q1)) + (p4 * q2)) + (p3 * q4)) + (p4 * q3)) - ((((((p1 * q4) + (p2 * q3)) + (p3 * q2)) + (p4 * q1)) + (p3 * q3)) + (p4 * q4)))) -> (exists w1. exists w2. exists w3. exists w4. ((((((x1 * w1) + (x2 * w2)) + (x3 * w4)) + (x4 * w3)) - ((((x1 * w2) + (x2 * w1)) + (x3 * w3)) + (x4 * w4))) = (p1 - p2) and (((((((x1 * w3) + (x2 * w4)) + (x3 * w1)) + (x4 * w2)) + (x3 * w4)) + (x4 * w3)) - ((((((x1 * w4) + (x2 * w3)) + (x3 * w2)) + (x4 * w1)) + (x3 * w3)) + (x4 * w4))) = (p3 - p4)) or exists w1. exists w2. exists w3. exists w4. ((((((x1 * w1) + (x2 * w2)) + (x3 * w4)) + (x4 * w3)) - ((((x1 * w2) + (x2 * w1)) + (x3 * w3)) + (x4 * w4))) = (q1 - q2) and (((((((x1 * w3) + (x2 * w4)) + (x3 * w1)) + (x4 * w2)) + (x3 * w4)) + (x4 * w3)) - ((((((x1 * w4) + (x2 * w3)) + (x3 * w2)) + (x4 * w1)) + (x3 * w3)) + (x4 * w4))) = (q3 - q4)))))) -> (exists v1. exists v2. exists v3. exists v4. ((((((x1 * v1) + (x2 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((x1 * v2) + (x2 * v1)) + (x3 * v3)) + (x4 * v4))) = (1 - 0) and (((((((x1 * v3) + (x2 * v4)) + (x3 * v1)) + (x4 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((((x1 * v4) + (x2 * v3)) + (x3 * v2)) + (x4 * v1)) + (x3 * v3)) + (x4 * v4))) = (0 - 0)) -> false))` | 7 | `pending` | `eisenstein_nt` |
-| `prove_binary_xml_attribute_count_is_exact` | `w = 0 * 65536 + w and w + k = 65536` | 14 | `has a cell` | `machine` |
-| `prove_binary_xml_document_is_exact` | `w = 0 * 4294967296 + w and w + k = 4294967296` | 14 | `has a cell` | `machine` |
-| `prove_binary_xml_length_is_exact` | `w = 0 * 32768 + w and w + k = 32768` | 14 | `has a cell` | `machine` |
-| `prove_codepage_index_is_exact` | `w = 0 * 256 + w and w + k = 256` | 14 | `has a cell` | `machine` |
-| `prove_gif_side_is_exact` | `w = 0 * 65536 + w and w + k = 65536` | 14 | `has a cell` | `machine` |
-| `prove_pdf_revision_is_exact` | `w = 0 * 256 + w and w + k = 256` | 14 | `has a cell` | `machine` |
-| `prove_u16_field_is_exact` | `w = 0 * 65536 + w and w + k = 65536` | 14 | `has a cell` | `machine` |
-| `prove_u32_field_is_exact` | `w = 0 * 4294967296 + w and w + k = 4294967296` | 14 | `has a cell` | `machine` |
-| `prove_zip_entry_count_is_exact` | `w = 0 * 65536 + w and w + (k + 45535) = 65536` | 53 | `has a cell` | `machine` |
-| `prove_zip_length_is_exact` | `w = 0 * 4294967296 + w and w + k = 4294967296` | 14 | `has a cell` | `machine` |
+| `prove_binary_xml_attribute_count_is_exact` | `w = 0 * 65536 + w and S(w) + k = 65536` | 14 | `has a cell` | `machine` |
+| `prove_binary_xml_document_is_exact` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | 14 | `has a cell` | `machine` |
+| `prove_binary_xml_length_is_exact` | `w = 0 * 32768 + w and S(w) + k = 32768` | 14 | `has a cell` | `machine` |
+| `prove_codepage_index_is_exact` | `w = 0 * 256 + w and S(w) + k = 256` | 14 | `has a cell` | `machine` |
+| `prove_gif_side_is_exact` | `w = 0 * 65536 + w and S(w) + k = 65536` | 14 | `has a cell` | `machine` |
+| `prove_pdf_revision_is_exact` | `w = 0 * 256 + w and S(w) + k = 256` | 14 | `has a cell` | `machine` |
+| `prove_u16_field_is_exact` | `w = 0 * 65536 + w and S(w) + k = 65536` | 14 | `has a cell` | `machine` |
+| `prove_u32_field_is_exact` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | 14 | `has a cell` | `machine` |
+| `prove_zip_entry_count_is_exact` | `w = 0 * 65536 + w and S(w) + (k + 45535) = 65536` | 53 | `has a cell` | `machine` |
+| `prove_zip_length_is_exact` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | 14 | `has a cell` | `machine` |
 | `pull_factor` | `(2 * (3 * (x * y))) = (6 * (x * y))` | 290 | `pending` | `eisenstein` |
-| `quotient_le_dividend` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (q * S(m)) <= a (witness r))` | 238 | `has a cell` | `divmod` |
-| `remainder_le_divisor` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and S(r) <= S(m) (witness w))` | 233 | `has a cell` | `divmod` |
-| `remainder_le_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and r <= 1 (witness w))` | 258 | `applied` | `divmod` |
-| `remainder_under_two` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and S(r) <= 2 (witness w))` | 251 | `has a cell` | `divmod` |
+| `quotient_le_dividend` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q * S(m)) <= a (witness r))` | 238 | `has a cell` | `divmod` |
+| `remainder_le_divisor` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and S(r) <= S(m) (witness w))` | 233 | `has a cell` | `divmod` |
+| `remainder_le_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and r <= 1 (witness w))` | 258 | `applied` | `divmod` |
+| `remainder_under_two` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and S(r) <= 2 (witness w))` | 251 | `has a cell` | `divmod` |
 | `shift_entry_is_a_bit` | `2 ^ S(S(S(S(S(S(S(S(S(0))))))))) = 512` | 19 | `applied` | `pow` |
 | `square_of_pair` | `((((q + k) + q) * ((q + k) + q)) - (4 * ((q + k) * q))) = ((k * k) - 0)` | 504 | `pending` | `eisenstein` |
 | `sub_exists` | `forall a. forall b. forall k. ((b + k) = a -> exists c. a = (b + c))` | 7 | `pending` | `subtract` |
@@ -791,8 +796,8 @@ budget):
 | `c3_g_is_not_g2` | `(c3_g() = c3_g2() -> false)` | 11 | `c3` |
 | `c3_square_of_g2_is_one` | `(c3_mul_g2(c3_g2()) = c3_e() -> c3_g2() = c3_e())` | 18 | `c3` |
 | `c3_square_of_g_is_one` | `(c3_mul_g(c3_g()) = c3_e() -> c3_g() = c3_e())` | 18 | `c3` |
-| `ceil_by_eight_exists` | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and r + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` | 492 | `divmod` |
-| `ceil_costs_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and (a + r) <= (a + 1) (witness w))` | 292 | `divmod` |
+| `ceil_by_eight_exists` | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and S(r) + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` | 492 | `divmod` |
+| `ceil_costs_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and (a + r) <= (a + 1) (witness w))` | 292 | `divmod` |
 | `le_add_right` | `x <= (x + c) (witness c)` | 2 | `divmod` |
 | `le_of_eq` | `a <= b (witness 0)` | 12 | `order` |
 | `lit_le` | `7 <= 9 (witness 2)` | 2 | `order` |
@@ -800,7 +805,7 @@ budget):
 | `mask_is_the_fields_top` | `(255 + 1) = 256` | 1 | `pow` |
 | `mul_succ` | `forall __m. (__m * S(n)) = ((__m * n) + __m)` | 76 | `peano` |
 | `picture_fits_budget` | `(384 * (A * B)) <= budget (witness (((384 * (A * B)) * kp) + kp2))` | 256 | `divmod` |
-| `remainder_le_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and r <= 1 (witness w))` | 258 | `divmod` |
+| `remainder_le_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and r <= 1 (witness w))` | 258 | `divmod` |
 | `shift_entry_is_a_bit` | `2 ^ S(S(S(S(S(S(S(S(S(0))))))))) = 512` | 19 | `pow` |
 | `the_sign_cannot_be_closed` | `(forall sx. forall sy. (c4_of(r7_of(sx)) = c4_e() -> (c4_of(r7_of(sy)) = c4_e() -> c4_of(r7_of(sn_add(sx, sy))) = c4_e())) -> false)` | 27 | `c3` |
 | `two_positions_are_two_bits` | `(2 = 512 -> false)` | 3 | `pow` |
@@ -836,36 +841,34 @@ One more theorem is printed by the census and registered nowhere:
 `gates/catalogue-outside.tsv` declares `pua_policy_minimum` (module `pua_policy`, the Unicode
 private-use policy theorem), whose module keeps no `derived()` list at all.
 
-## The division rows, as the kernel reads them
+## The division rows
 
-`peano::show` prints the division relation as `a = q * k + r and r + w = k`, and the kernel's
-second equation is `a = q * k + r and S(r) + w = k`: the printer drops the successor on the
-remainder. `divmod_identity` is the proof: the index prints `forall a. a = a * S(0) + 0 and
-0 + 0 = S(0)`, whose second equation is false as printed, and the term the kernel holds is
-`S(0) + 0 = S(0)`. Every row below carries the printing above and the kernel's own reading
-here, so a reader can check either against `cargo xtask catalogue`.
+Every theorem whose statement carries the division relation, with the printed sentence beside
+the term the kernel holds. The two are the same text: before the printer was fixed the left
+column dropped the successor on the remainder (`0 + 0 = S(0)` for `S(0) + 0 = S(0)`) and this
+table is where that showed.
 
 | theorem | printed by `peano::show` | the kernel's term |
 | --- | --- | --- |
-| `ceil_by_eight_exists` | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and r + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and S(r) + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` |
-| `ceil_costs_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and (a + r) <= (a + 1) (witness w))` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and (a + r) <= (a + 1) (witness w))` |
-| `divmod_bounds` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (q <= a (witness ((q * (r + w)) + r)) and S(r) <= S(m) (witness w)))` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q <= a (witness ((q * (r + w)) + r)) and S(r) <= S(m) (witness w)))` |
-| `divmod_identity` | `forall a. a = a * S(0) + 0 and 0 + 0 = S(0)` | `forall a. a = a * S(0) + 0 and S(0) + 0 = S(0)` |
-| `divmod_total` | `forall m. forall a. exists w. exists r. exists q. a = q * S(m) + r and r + w = S(m)` | `forall m. forall a. exists w. exists r. exists q. a = q * S(m) + r and S(r) + w = S(m)` |
-| `divmod_unique` | `forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (a = q1 * k + r1 and r1 + w1 = k -> (a = q2 * k + r2 and r2 + w2 = k -> (q1 = q2 and r1 = r2)))` | `forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (a = q1 * k + r1 and S(r1) + w1 = k -> (a = q2 * k + r2 and S(r2) + w2 = k -> (q1 = q2 and r1 = r2)))` |
-| `euclidean_division` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (S(r) <= S(m) (witness w) and forall q2. forall r2. forall w2. (a = q2 * S(m) + r2 and r2 + w2 = S(m) -> (q2 = q and r2 = r))))` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (S(r) <= S(m) (witness w) and forall q2. forall r2. forall w2. (a = q2 * S(m) + r2 and S(r2) + w2 = S(m) -> (q2 = q and r2 = r))))` |
-| `prove_binary_xml_attribute_count_is_exact` | `w = 0 * 65536 + w and w + k = 65536` | `w = 0 * 65536 + w and S(w) + k = 65536` |
-| `prove_binary_xml_document_is_exact` | `w = 0 * 4294967296 + w and w + k = 4294967296` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` |
-| `prove_binary_xml_length_is_exact` | `w = 0 * 32768 + w and w + k = 32768` | `w = 0 * 32768 + w and S(w) + k = 32768` |
-| `prove_codepage_index_is_exact` | `w = 0 * 256 + w and w + k = 256` | `w = 0 * 256 + w and S(w) + k = 256` |
-| `prove_gif_side_is_exact` | `w = 0 * 65536 + w and w + k = 65536` | `w = 0 * 65536 + w and S(w) + k = 65536` |
-| `prove_pdf_revision_is_exact` | `w = 0 * 256 + w and w + k = 256` | `w = 0 * 256 + w and S(w) + k = 256` |
-| `prove_u16_field_is_exact` | `w = 0 * 65536 + w and w + k = 65536` | `w = 0 * 65536 + w and S(w) + k = 65536` |
-| `prove_u32_field_is_exact` | `w = 0 * 4294967296 + w and w + k = 4294967296` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` |
-| `prove_zip_entry_count_is_exact` | `w = 0 * 65536 + w and w + (k + 45535) = 65536` | `w = 0 * 65536 + w and S(w) + (k + 45535) = 65536` |
-| `prove_zip_length_is_exact` | `w = 0 * 4294967296 + w and w + k = 4294967296` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` |
-| `quotient_le_dividend` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and (q * S(m)) <= a (witness r))` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q * S(m)) <= a (witness r))` |
-| `remainder_le_divisor` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and r + w = S(m) and S(r) <= S(m) (witness w))` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and S(r) <= S(m) (witness w))` |
-| `remainder_le_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and r <= 1 (witness w))` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and r <= 1 (witness w))` |
-| `remainder_under_two` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and r + w = 2 and S(r) <= 2 (witness w))` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and S(r) <= 2 (witness w))` |
+| `ceil_by_eight_exists` | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and S(r) + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` | `forall n. forall q. forall r. forall w. (n = q * S(7) + r and S(r) + w = S(7) -> exists c. exists u. exists d. (n <= (c * S(7)) (witness u) and (c * S(7)) <= (n + 7) (witness d)))` |
+| `ceil_costs_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and (a + r) <= (a + 1) (witness w))` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and (a + r) <= (a + 1) (witness w))` |
+| `divmod_bounds` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q <= a (witness ((q * (r + w)) + r)) and S(r) <= S(m) (witness w)))` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q <= a (witness ((q * (r + w)) + r)) and S(r) <= S(m) (witness w)))` |
+| `divmod_identity` | `forall a. a = a * S(0) + 0 and S(0) + 0 = S(0)` | `forall a. a = a * S(0) + 0 and S(0) + 0 = S(0)` |
+| `divmod_total` | `forall m. forall a. exists w. exists r. exists q. a = q * S(m) + r and S(r) + w = S(m)` | `forall m. forall a. exists w. exists r. exists q. a = q * S(m) + r and S(r) + w = S(m)` |
+| `divmod_unique` | `forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (a = q1 * k + r1 and S(r1) + w1 = k -> (a = q2 * k + r2 and S(r2) + w2 = k -> (q1 = q2 and r1 = r2)))` | `forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (a = q1 * k + r1 and S(r1) + w1 = k -> (a = q2 * k + r2 and S(r2) + w2 = k -> (q1 = q2 and r1 = r2)))` |
+| `euclidean_division` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (S(r) <= S(m) (witness w) and forall q2. forall r2. forall w2. (a = q2 * S(m) + r2 and S(r2) + w2 = S(m) -> (q2 = q and r2 = r))))` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (S(r) <= S(m) (witness w) and forall q2. forall r2. forall w2. (a = q2 * S(m) + r2 and S(r2) + w2 = S(m) -> (q2 = q and r2 = r))))` |
+| `prove_binary_xml_attribute_count_is_exact` | `w = 0 * 65536 + w and S(w) + k = 65536` | `w = 0 * 65536 + w and S(w) + k = 65536` |
+| `prove_binary_xml_document_is_exact` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` |
+| `prove_binary_xml_length_is_exact` | `w = 0 * 32768 + w and S(w) + k = 32768` | `w = 0 * 32768 + w and S(w) + k = 32768` |
+| `prove_codepage_index_is_exact` | `w = 0 * 256 + w and S(w) + k = 256` | `w = 0 * 256 + w and S(w) + k = 256` |
+| `prove_gif_side_is_exact` | `w = 0 * 65536 + w and S(w) + k = 65536` | `w = 0 * 65536 + w and S(w) + k = 65536` |
+| `prove_pdf_revision_is_exact` | `w = 0 * 256 + w and S(w) + k = 256` | `w = 0 * 256 + w and S(w) + k = 256` |
+| `prove_u16_field_is_exact` | `w = 0 * 65536 + w and S(w) + k = 65536` | `w = 0 * 65536 + w and S(w) + k = 65536` |
+| `prove_u32_field_is_exact` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` |
+| `prove_zip_entry_count_is_exact` | `w = 0 * 65536 + w and S(w) + (k + 45535) = 65536` | `w = 0 * 65536 + w and S(w) + (k + 45535) = 65536` |
+| `prove_zip_length_is_exact` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` |
+| `quotient_le_dividend` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q * S(m)) <= a (witness r))` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and (q * S(m)) <= a (witness r))` |
+| `remainder_le_divisor` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and S(r) <= S(m) (witness w))` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and S(r) <= S(m) (witness w))` |
+| `remainder_le_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and r <= 1 (witness w))` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and r <= 1 (witness w))` |
+| `remainder_under_two` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and S(r) <= 2 (witness w))` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and S(r) <= 2 (witness w))` |
 
