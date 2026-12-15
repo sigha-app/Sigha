@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 64 `mod`, 979 `use`, 1055 path expressions written in the code. Glob imports in this tree: **158**, in **97** of the 650 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 60 `mod`, 976 `use`, 1048 path expressions written in the code. Glob imports in this tree: **154**, in **96** of the 645 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-113 modules.
+108 modules.
 
 ```mermaid
 graph LR
@@ -283,11 +283,6 @@ graph LR
   crate__fraction(["fraction"])
   crate__fraction__script_probe(["fraction::script_probe"])
   crate__fraction__tests(["fraction::tests"])
-  crate__gauss(["gauss"])
-  crate__gauss__diagnose(["gauss::diagnose"])
-  crate__gauss__diagnose2(["gauss::diagnose2"])
-  crate__gauss__measure(["gauss::measure"])
-  crate__gauss__tests(["gauss::tests"])
   crate__grassmann(["grassmann"])
   crate__grassmann__tests(["grassmann::tests"])
   crate__kernel(["kernel"])
@@ -1133,8 +1128,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1746 |
-| INFERRED | 352 |
+| EXTRACTED | 1733 |
+| INFERRED | 351 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1167,7 +1162,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::eisenstein` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::eisenstein_nt` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::elaborate` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::gauss` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::grassmann` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kernel` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kraft` | `burhan::crate::prove` | INFERRED |
@@ -1343,6 +1337,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-formats::crate::tables` | `sigha-model::crate` | INFERRED |
 | `sigha-formats::crate::threemf` | `sigha-scene::crate::mesh` | INFERRED |
 | `sigha-formats::crate::threemf` | `sigha-scene::crate::mesh::loss` | INFERRED |
+| `sigha-formats::crate::xlsx` | `sigha-model::crate` | INFERRED |
 
 ## Modules with a glob import
 
@@ -1354,10 +1349,10 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate::eisenstein` | 6 |
 | `crate::catalogue` | 5 |
 | `crate::divmod` | 4 |
-| `crate::gauss` | 4 |
 | `crate::order` | 4 |
 | `crate::data` | 3 |
 | `crate::zorder` | 3 |
 | `crate::c3` | 2 |
 | `crate::chain` | 2 |
+| `crate::eisenstein_nt` | 2 |
 

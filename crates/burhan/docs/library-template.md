@@ -415,7 +415,7 @@ Built from those, and printed as the equations they are:
 | `divmod(a, k, q, r, w)` | {{where:divmod}} | `a = q * k + r and S(r) + w = k` |
 | `even n` | {{where:even}} | `exists k. n = 2 * k` |
 | `odd n` | {{where:odd}} | `exists k. n = 2 * k + 1` |
-| `fact n` | {{where:fact}} | a defined function over `Nat`, folded: `fact(0) = S(0)`, `fact(S(n)) = S(n) * fact(n)` |
+| `fact n` | {{where:factorial_env}} | a defined function over `Nat`, folded: `fact(0) = S(0)`, `fact(S(n)) = S(n) * fact(n)` |
 
 ### Declared types, their constructors, and the functions defined over them
 
