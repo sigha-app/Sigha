@@ -21,6 +21,12 @@ wearing a fact's clothes, and a stale absence is worse than a plain error: it se
 person to build what is already there. The absence claims on this page that were wrong are
 corrected in place, each with the command that found it.
 
+**Every absence claim on this page carries the command that checked it and the tree it was
+checked on.** A sentence that something is missing without a command behind it is a guess
+wearing a fact's clothes, and a stale absence is worse than a plain error: it sends the next
+person to build what is already there. The absence claims on this page that were wrong are
+corrected in place, each with the command that found it.
+
 Rebuild it:
 
 ```
@@ -110,9 +116,16 @@ three states, and the state is what says whether `Thm::steps` counted anything.
 
 | state | what the recorder holds | what `steps()` returns |
 | --- | --- | --- |
-| traced | the derivation, step by step | the rule applications in it |
+| traced | the derivation, step by step | **the records in it** - a premise used three times is one record and three uses |
 | no derivation | nothing | **the tree size**, silently |
 | hole | an assumption, not a derivation | the tree size |
+
+**`steps()` is two functions under one name.** On a traced theorem it counts the records the
+derivation holds; on every other state it returns `occurrences()`, the rule applications in the
+tree. So a `steps()` figure is only comparable to another `steps()` figure in the same state:
+comparing an `emittable` theorem with a `no-derivation` one compares records against
+applications and reads the sharing as a cost. `derivation_state()` says which meaning a row
+has, and `occurrences()` is the one number that means the same thing in all three states.
 
 **The fallback is silent.** `steps()` on a theorem with no recorded derivation returns
 `occurrences()`, and nothing in the value marks the row. So a total over `steps()` mixes two
@@ -825,7 +838,6 @@ the `used by` column by hand.
 | `luma_fits_budget` | `(pictures * (w * h)) <= budget (witness ((pictures * (2 * ((qw + rw) * (qh + rh)))) + rest))` | 143 | `applied` | `divmod` |
 | `mask_is_the_fields_top` | `(255 + 1) = 256` | 1 | `applied` | `pow` |
 | `max_exists` | `forall a. forall b. exists c. ((c = b and exists k. (a + k) = b) or (c = a and exists k. (b + k) = a))` | 190 | `pending` | `subtract` |
-| `merge` | `(x + y) = (x + y)` | 1 | `has a cell` | `eisenstein` |
 | `metric_pair_add_zero` | `forall a. forall b. ((a + 0) - (b + 0)) = (a - b)` | 23 | `has a cell` | `metric` |
 | `metric_split_doubling` | `forall p. forall q. forall r. forall s. forall m. forall n. ((((p + r) + m) + ((p + r) + n)) - (((q + s) + n) + ((q + s) + m))) = (((p + p) + (r + r)) - ((q + q) + (s + s)))` | 354 | `has a cell` | `metric` |
 | `metric_wedge_is_antisymmetric` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall d1. forall d2. ((((a1 * d1) + (a2 * d2)) + ((b1 * c2) + (b2 * c1))) - (((a1 * d2) + (a2 * d1)) + ((b1 * c1) + (b2 * c2)))) = ((((c1 * b2) + (c2 * b1)) + ((d1 * a1) + (d2 * a2))) - (((c1 * b1) + (c2 * b2)) + ((d1 * a2) + (d2 * a1))))` | 412 | `has a cell` | `metric` |
@@ -1079,6 +1091,13 @@ outright - came back with four findings, and the answer is that no pair is ready
 counters in the first row are `f8b1a6bb`'s and are rows of this index (`norm_mul_at` 7,525
 `Thm::steps` / 31,431 `Thm::occurrences`, `norm_mul_z` 7,638 / 29,370); the call-site counts in
 the second row are the same tree's.
+
+| new | old | the measured difference | verdict |
+| --- | --- | --- | --- |
+| `norm_mul_z` 7,638 `Thm::steps()` / 29,370 `Thm::occurrences()`, zero hypotheses | `norm_mul_at` 7,525 / 31,431, one premise `(3*(b*d) + k) = ...` and a free `k` | 113 steps and 2,061 occurrences apart, and one hypothesis fewer on the new one | not a replacement: one is conditional and the other is not |
+| `t2::polynomial` (`t2.rs:585`), one call site | `prove::polynomial` (`prove.rs:654`), one call site | one call site each; 10 mentions against 14 | no pair: neither is retired, and the counts that matter are equal |
+| `expand_all` + `same_terms_flat`, 18 call sites | `ring::collect_side` + `prove::sum_equal`, removed in `a19ab833` | the old route cannot be measured again: 1,047 MB and 761,440 steps were recorded before it went | the general route is what the tree calls |
+| - | `sum_equal` | no `fn` of that name in `crates/burhan/src` | nothing to replace |
 
 | new | old | the measured difference | verdict |
 | --- | --- | --- | --- |

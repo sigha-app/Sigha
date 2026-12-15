@@ -1352,5 +1352,6 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate::zorder` | 3 |
 | `crate::c3` | 2 |
 | `crate::chain` | 2 |
+| `crate::eisenstein` | 2 |
 | `crate::enc::mp4_write` | 2 |
 

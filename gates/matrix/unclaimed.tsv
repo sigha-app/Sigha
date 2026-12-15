@@ -128,6 +128,8 @@ close_at	structural	tactics.rs
 coeffs	pending	eisenstein.rs
 compose_is_associative	pending	affine.rs
 convert	structural	kernel.rs
+coordinate_division	pending	eisenstein.rs
+coordinate_division_scripted	structural	eisenstein.rs
 coordinates_of_divides	pending	eisenstein_nt.rs
 cosines_at_120	pending	trig.rs
 cosines_at_60	pending	trig.rs
