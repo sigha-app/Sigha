@@ -152,6 +152,9 @@ pub enum Attempt {
     /// guessed from the shape.
     Stopped {
         goal: String,
+        /// The budget ran out before this goal was settled, so nothing here is a
+        /// verdict on the goal's shape: it is the layer saying it stopped looking.
+        exhausted: bool,
         last: &'static str,
         scope: Vec<(String, &'static str)>,
         /// The position the goal was posed at: empty for the whole target.
@@ -172,13 +175,32 @@ pub enum Attempt {
     Refused { why: String },
 }
 
-/// The deepest the recursion goes before it stops and says so.
+/// The deepest the recursion goes below one goal before it stops and says so.
 ///
 /// The list is applied in order and a step replaces a goal with subgoals, so the
 /// recursion is bounded by the goal's own structure. The cap is here so a tactic
 /// that returns its own goal cannot spin, and it is a number rather than a
 /// promise.
+///
+/// This is the depth. It is not what bounds a tactic that splits: induction's
+/// tree is wide and shallow, and 64 splits deep is already unreachable. See
+/// [`STEPS`] for that one.
 const DEPTH: usize = 64;
+
+/// How many goals one attempt may offer the list before it stops and says so.
+///
+/// A step is one goal handed to the list, and the count is per attempt: a fresh
+/// budget for each goal the caller asks about, so one expensive theorem cannot
+/// spend the budget of the theorem after it, and the same goal gets the same
+/// answer every time.
+///
+/// A thousand, because the library measurement closes 286 goals in 12354 steps,
+/// 43 to a goal, so this is twenty-three times the average: room for the
+/// expensive theorems and still a floor under a tactic that splits at every
+/// binder. That floor is what was missing when `tactics::Induct` was added to the
+/// list on 15 December 2026 and the same measurement did not finish in 110
+/// seconds, twice, against 13.6 seconds without it.
+const STEPS: usize = 1_000;
 
 /// Try the tree's tactics on a goal, in the order [`entries`] gives them.
 pub fn attempt(goal: Goal) -> Result<Attempt, Error> {
@@ -222,8 +244,28 @@ pub fn prove_with(
     last: &'static str,
     depth: usize,
 ) -> Result<Attempt, Error> {
+    let mut steps = STEPS;
+    prove_bounded(list, goal, last, depth, &mut steps)
+}
+
+/// The same walk, with the step count carried through the recursion.
+///
+/// The count is one number for the whole attempt and not one per goal: the thing
+/// being bounded is the size of the search, and a per-goal count bounds the depth
+/// again, which is [`DEPTH`]'s job.
+fn prove_bounded(
+    list: &[&dyn Tactic],
+    goal: &Goal,
+    last: &'static str,
+    depth: usize,
+    steps: &mut usize,
+) -> Result<Attempt, Error> {
+    if *steps == 0 {
+        return Ok(stop(goal, last, Vec::new(), true));
+    }
+    *steps -= 1;
     if depth > DEPTH {
-        return Ok(stop(goal, last, Vec::new()));
+        return Ok(stop(goal, last, Vec::new(), false));
     }
     let mut stopped: Option<Attempt> = None;
     let mut tried: Vec<(&'static str, String)> = Vec::new();
@@ -238,7 +280,7 @@ pub fn prove_with(
                 let mut proofs = Vec::with_capacity(goals.len());
                 let mut blocked = false;
                 for sub in &goals {
-                    match prove_with(list, sub, tactic.name(), depth + 1)? {
+                    match prove_bounded(list, sub, tactic.name(), depth + 1, steps)? {
                         Attempt::Proved { thm, paths: inner } => {
                             proofs.push(thm);
                             paths.extend(inner);
@@ -269,12 +311,17 @@ pub fn prove_with(
     }
     match stopped {
         Some(s) => Ok(s),
-        None => Ok(stop(goal, last, tried)),
+        None => Ok(stop(goal, last, tried, false)),
     }
 }
 
 /// A goal nothing closed, with what was in scope and what was tried.
-fn stop(goal: &Goal, last: &'static str, tried: Vec<(&'static str, String)>) -> Attempt {
+fn stop(
+    goal: &Goal,
+    last: &'static str,
+    tried: Vec<(&'static str, String)>,
+    exhausted: bool,
+) -> Attempt {
     // The cheapest answer to "is `exact` too literal here": would a hypothesis in
     // scope equal the target up to conversion? The environment is empty, so this is
     // a lower bound - a `false` is not evidence that conversion would not help.
@@ -286,6 +333,7 @@ fn stop(goal: &Goal, last: &'static str, tried: Vec<(&'static str, String)>) -> 
         .any(|p| crate::kernel::prop_convert(&env, p, goal.target()).unwrap_or(false));
     Attempt::Stopped {
         goal: show_prop(goal.target()),
+        exhausted,
         last,
         scope: scope_of(goal),
         at: goal.position().to_vec(),
@@ -523,7 +571,7 @@ mod tests {
                         plain.refused += 1;
                         println!("REFUSED {module}/{name}: {why}");
                     }
-                    Attempt::Stopped { goal, last, scope, at, tried, .. } => {
+                    Attempt::Stopped { goal, last, scope, at, tried, exhausted, .. } => {
                         plain.stopped += 1;
                         if goal.contains("hole") {
                             plain.reduced += 1;
@@ -533,7 +581,9 @@ mod tests {
                         }
                         let head = goal.split(' ').next().unwrap_or("?").to_string();
                         *shapes.entry(format!("{head} after {last}")).or_insert(0) += 1;
-                        let box_name = if !at.is_empty() {
+                        let box_name = if exhausted {
+                            "6 the budget ran out"
+                        } else if !at.is_empty() {
                             "3 posed at a position"
                         } else if !tried.is_empty() {
                             "4 applied and the build refused"
