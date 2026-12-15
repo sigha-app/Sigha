@@ -346,7 +346,7 @@ mod tests {
             "x".to_string(),
             Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())), x)),
         ));
-        let Attempt::Stopped { goal, last, scope, .. } = attempt(goal).unwrap() else {
+        let Attempt::Stopped { goal, last, .. } = attempt(goal).unwrap() else {
             panic!("nothing in the list proves a successor equal to its argument");
         };
         assert_eq!(last, "intros", "the stop is reported with the step that got there");
