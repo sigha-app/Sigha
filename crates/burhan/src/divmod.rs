@@ -1181,8 +1181,19 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         &u2,
         &d2,
     ))?;
+    // The two transports take a division and an equation, so the entry builds both:
+    // the division is `divmod_identity` at `a`, and each equation is the one the
+    // theorem rewrites along.
+    let da = Expr::var("a");
+    let da2 = Expr::var("a2");
+    let dk2 = Expr::var("k2");
+    let dm = all_elim(&divmod_identity()?, &da)?;
+    let dm_left = assume(Prop::Eq(da2.clone(), da.clone()))?;
+    let dm_divisor = assume(Prop::Eq(Expr::Succ(Box::new(Expr::lit(0))), dk2.clone()))?;
     Ok(vec![
         ("divmod_identity", divmod_identity()?),
+        ("divmod_congr_left", divmod_congr_left(&dm_left, &dm)?),
+        ("divmod_congr_divisor", divmod_congr_divisor(&dm_divisor, &dm)?),
         ("divmod_total", divmod_total()?),
         ("nearest_division", nearest_division()?),
         ("divmod_unique", divmod_unique()?),

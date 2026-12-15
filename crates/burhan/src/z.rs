@@ -775,6 +775,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("z_mul_zero", z_mul_zero(&a, &b)?),
         ("z_mul_neg", z_mul_neg(&a, &b)?),
         ("z_mul_congr", z_mul_congr(&first, &other)?),
+        ("z_add_assoc", z_add_assoc(&a, &b, &c, &d, &e, &f)?),
+        ("z_cancel_right", z_cancel_right(&a, &b, &c, &d, &e, &f)?),
+        ("z_injective", z_injective(&a, &c)?),
         (
             "z_mul_add",
             z_mul_add(
