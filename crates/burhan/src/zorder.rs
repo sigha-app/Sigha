@@ -608,3 +608,38 @@ mod measure_distance_bounds {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod the_direction_of_associativity {
+    use super::*;
+
+    /// `add_assoc` and `add_assoc_at` both read `(x + y) + z = x + (y + z)`.
+    ///
+    /// Associativity is written in both directions in ordinary use, so the
+    /// direction a rule takes is not something to assume: a chain written the
+    /// other way fails at `trans` with "the middle terms differ", which does not
+    /// say which step is wrong. This test is the answer, and it fails if either
+    /// direction ever changes.
+    #[test]
+    fn both_read_left_to_right() -> Result<(), Error> {
+        let v = Expr::var;
+        let (x, y, z) = (v("x"), v("y"), v("z"));
+        let pointwise = peano::add_assoc_at(&x, &y, &z)?;
+        let universal = all_elim(&peano::add_assoc()?, &x)?;
+        let (m, k) = (v("m"), v("k"));
+        for (name, t, a, b, c) in [
+            ("add_assoc_at", pointwise, x.clone(), y, z),
+            ("add_assoc", universal, x.clone(), m, k),
+        ] {
+            match t.concl() {
+                Prop::Eq(left, right) => {
+                    assert_eq!(*left, (a.clone() + b.clone()) + c.clone(), "{name} left side");
+                    assert_eq!(*right, a.clone() + (b.clone() + c.clone()), "{name} right side");
+                    println!("{name}: (({a:?} + {b:?}) + {c:?}) = ({a:?} + ({b:?} + {c:?}))");
+                }
+                _ => panic!("{name} is not an equation"),
+            }
+        }
+        Ok(())
+    }
+}
