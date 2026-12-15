@@ -11,7 +11,9 @@ number is read from the counter named beside it. Nothing on this page was typed 
 one section here: the route measurements with all their rows, the traps with their signatures,
 the artifact format with its refusals, the branches with their shas. Each of those files now
 opens with a line saying which section of this page carries its facts. Read here first; go
-there for the working out.
+there for the working out. One document is not a section of this page and says so:
+`docs/one-relation.md` is a paper about `w^2 + w + 1 = 0` and what it forces, and it stands on
+its own.
 
 **Every absence claim on this page carries the command that checked it and the tree it was
 checked on.** A sentence that something is missing without a command behind it is a guess
