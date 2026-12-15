@@ -360,6 +360,48 @@ mod tests {
         assert_eq!(zeros, 1);
     }
 
+    /// The cost probe: the same identity at terms of growing complexity.
+    ///
+    /// The question is whether the assembly is affordable. `det_scale` at five free
+    /// variables cost 41,701 steps and `slice_determinant` at two cost 1,864, so the
+    /// cost is a function of how many variables the canonical form has to see. This
+    /// prints the same identity at plain variables and at products of variables, so
+    /// the growth is measured rather than guessed.
+    #[test]
+    #[ignore]
+    fn the_cost_of_an_identity_at_growing_terms() {
+        let v = |n: &str| (Expr::var(n), Expr::lit(0));
+        let prod = |a: &str, b: &str| {
+            (
+                Expr::var(a) * Expr::var(b),
+                Expr::lit(0),
+            )
+        };
+        for (label, x, y) in [
+            ("plain", v("w21"), v("w22")),
+            ("one product", prod("w21", "u11"), prod("w22", "u11")),
+            ("two products", prod("w21", "u11"), prod("w22", "v11")),
+        ] {
+            let t = slice_determinant(&x, &y).expect("the slice determinant");
+            println!("slice_determinant {label}: steps={}", t.steps());
+        }
+        for (label, k, a, b, c, d) in [
+            ("plain", v("k"), v("a"), v("b"), v("c"), v("d")),
+            ("one product", prod("k", "a"), v("a"), v("b"), v("c"), v("d")),
+            (
+                "two products",
+                prod("k", "a"),
+                prod("a", "b"),
+                v("b"),
+                v("c"),
+                v("d"),
+            ),
+        ] {
+            let t = det_scale(&k, &a, &b, &c, &d).expect("det(cM) = c^2 det M");
+            println!("det_scale {label}: steps={}", t.steps());
+        }
+    }
+
     #[test]
     fn rank_two_names_twelve_witnesses_and_states_eight_equations() {
         fn count(p: &Prop) -> (usize, usize) {
