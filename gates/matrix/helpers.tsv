@@ -13,7 +13,7 @@ difference	affine.rs	7ea22f532dcc22bd
 variables	affine.rs	9f1a6377b9a05ba9
 point_variables	affine.rs	500069a4cfc31cea
 statement	affine.rs	6d0374f9b9add785
-compose_is_associative	affine.rs	023dcf9442b91cc2
+compose_is_associative	affine.rs	09ca6ae068e663c5
 identity_is_neutral_on_the_left	affine.rs	a0b76b2427ce2d59
 identity_is_neutral_on_the_right	affine.rs	fa31178af01d32a2
 adjugate_identity	affine.rs	774851463cb698b4
@@ -669,7 +669,7 @@ even_two_k	parity.rs	f1329c2e9d2dcba1
 even_or_odd	parity.rs	14cb46d59b218dce
 derived	parity.rs	c179cdb2ec3c08ff
 chain	peano.rs	211de149b9f6e040
-cached	peano.rs	8c04a71672577d27
+cached	peano.rs	23c945039c2ac8bc
 add_comm_at	peano.rs	370937a2305dc89e
 add_assoc_at	peano.rs	073e00f1b06c7475
 add4_at	peano.rs	40eda4ced901ec69
