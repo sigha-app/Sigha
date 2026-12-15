@@ -4312,7 +4312,7 @@ pub(crate) fn opened(e: &Expr) -> Result<(Expr, Thm), Error> {
 
 /// `ZEq(l1, l2, r1, r2)` from the equation behind it, both sides opened: the
 /// permutation of the summands is `same_terms_flat`'s and nothing else moves.
-fn integer_pair_equal(l1: &Expr, l2: &Expr, r1: &Expr, r2: &Expr) -> Result<Thm, Error> {
+pub(crate) fn integer_pair_equal(l1: &Expr, l2: &Expr, r1: &Expr, r2: &Expr) -> Result<Thm, Error> {
     let (a, pa) = opened(&(l1.clone() + r2.clone()))?;
     let (b, pb) = opened(&(r1.clone() + l2.clone()))?;
     let same = same_terms_flat(&a, &b)?;
@@ -5391,7 +5391,7 @@ fn or_parts(t: &Thm) -> Result<(Prop, Prop), Error> {
 ///
 /// `rewrite_in` replaces the first one; a sum of the same factor twice needs the
 /// rest, and counting the occurrences by hand is where such a chain goes wrong.
-fn rewrite_all(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
+pub(crate) fn rewrite_all(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
     let target = match eq.concl() {
         Prop::Eq(l, _) => l.clone(),
         _ => return Err(Error::Shape("rewrite_all needs an equation")),
