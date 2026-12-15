@@ -171,6 +171,8 @@ fact_zero	pending	data.rs
 false_elim	rule	kernel.rs
 fold_stated	pending	triangle.rs
 form_at_most_square	pending	eisenstein.rs
+form_zero	pending	eisenstein.rs
+form_zero_plus	pending	eisenstein.rs
 four_a3_is_k_plus_three_x	pending	eisenstein.rs
 four_at	pending	eisenstein.rs
 four_b3_is_x_minus_k	pending	eisenstein.rs
@@ -263,6 +265,7 @@ norm_z_unit_neg_omega	pending	eisenstein.rs
 norm_z_unit_neg_omega2	pending	eisenstein.rs
 norm_z_unit_omega	pending	eisenstein.rs
 norm_z_unit_omega2	pending	eisenstein.rs
+norm_z_zero_octant	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs
 not_succ_le_self	pending	eisenstein.rs
