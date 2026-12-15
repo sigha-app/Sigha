@@ -1140,6 +1140,71 @@ fn defs_in(f: &File) -> Vec<(String, Def, bool)> {
     out
 }
 
+/// The wrappers a `derived()` entry puts on top of the function that builds the
+/// theorem: `all_intro("p", &f(...)?)?` and `close4(f(...)?)?` are the entry,
+/// and `f` is the builder.
+const WRAPPERS: [&str; 5] = ["all_intro", "all4", "close3", "close4", "close8"];
+
+/// The call in one entry that builds the theorem, as written.
+///
+/// An entry is `("name", <expression>)` and the expression is the builder with
+/// any number of wrappers around it. Reading the first call read the wrapper
+/// instead: `all_intro` is one function in the tree, so the three
+/// `eisenstein_nt` entries that open with it became `kernel::all_intro`'s
+/// theorems, and every row whose proof ends with `all_intro` inherited three
+/// edges it does not have - 104 rows, 312 of the 600 edges the index printed.
+/// This reads the first call under the wrappers.
+fn builder_call(masked: &str, from: usize, end: usize) -> String {
+    let bytes = masked.as_bytes();
+    let mut first: Option<String> = None;
+    let mut i = from;
+    let mut depth = 0i32;
+    while i < end {
+        let c = bytes[i];
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                // The tuple's own `)` closes the entry; the wrappers are inside it.
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+            }
+            _ if c.is_ascii_alphabetic() || c == b'_' => {
+                let start = i;
+                while i < end
+                    && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_' || bytes[i] == b':')
+                {
+                    i += 1;
+                }
+                let name = &masked[start..i];
+                if i < end && bytes[i] == b'(' {
+                    let last = name.rsplit("::").next().unwrap_or(name);
+                    if !WRAPPERS.contains(&last) {
+                        return name.to_string();
+                    }
+                    if first.is_none() {
+                        first = Some(name.to_string());
+                    }
+                }
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    match first {
+        Some(f) => f,
+        // No call at all: the entry names something this scan cannot see, and the
+        // caller's own check refuses it by name rather than here.
+        None => masked[from..end]
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+            .next()
+            .unwrap_or("")
+            .to_string(),
+    }
+}
+
 /// What one `derived()` list says: `(name, the call that builds it, the line)`.
 ///
 /// The names are string literals and the calls are code, and the masked text has
@@ -1223,7 +1288,8 @@ fn registered_in(text: &str, masked: &str) -> Result<Vec<(String, String, usize)
         while i < end && (mb[i].is_ascii_alphanumeric() || mb[i] == b'_' || mb[i] == b':') {
             i += 1;
         }
-        let callee = masked[callee_start..i].to_string();
+        // The first call may be a wrapper the entry puts on top of the builder.
+        let callee = builder_call(masked, callee_start, end);
         if !name.is_empty() && !callee.is_empty() {
             out.push((name, callee, 1 + masked[..s].matches('\n').count()));
         }
@@ -1820,4 +1886,98 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
     }
     eprintln!("catalogue: run `cargo xtask catalogue --write` and read the diff before committing it");
     1
+}
+
+#[cfg(test)]
+mod entry_tests {
+    use super::*;
+
+    /// A source-level read of every `derived()` entry: the name it registers, and
+    /// the call that builds the theorem.
+    fn entries() -> Vec<(String, String, String)> {
+        let root = crate::repo_root().expect("the test runs inside the repository");
+        let files = read_src(&root).expect("crates/burhan/src reads");
+        let mut defs: BTreeMap<String, Vec<Def>> = BTreeMap::new();
+        for f in &files {
+            for (name, def, _builds) in defs_in(f) {
+                defs.entry(name).or_default().push(def);
+            }
+        }
+        let mut out = Vec::new();
+        for f in &files {
+            if !f.masked.contains("pub fn derived(") {
+                continue;
+            }
+            for (name, callee, _line) in registered_in(&f.text, &f.masked).expect("the list reads")
+            {
+                let resolved = resolve(&callee, &f.module, &defs);
+                out.push((
+                    f.module.clone(),
+                    name,
+                    match resolved {
+                        Some((m, n)) => format!("{m}::{n}"),
+                        None => callee,
+                    },
+                ));
+            }
+        }
+        out
+    }
+
+    /// No entry resolves to a wrapper, because a wrapper is not the theorem.
+    ///
+    /// This is the test that would have caught the three `eisenstein_nt` entries
+    /// that open with `all_intro`: they resolved to `kernel::all_intro`, and the
+    /// walk then put `rational_mul_is_coordinatewise`, `divides_of_coordinates`
+    /// and `coordinates_of_divides` on all 104 rows whose proof quantifies - 312
+    /// of the 600 edges the index printed. It reads the source, not the built
+    /// index, so it costs milliseconds.
+    #[test]
+    fn no_entry_resolves_to_a_wrapper() {
+        let entries = entries();
+        assert!(entries.len() >= 268, "the entries were read: {}", entries.len());
+        for (module, name, callee) in &entries {
+            let last = callee.rsplit("::").next().unwrap_or(callee.as_str());
+            assert!(
+                !WRAPPERS.contains(&last),
+                "{module}::{name} resolves to the wrapper `{callee}`, and a wrapper is not the function that builds the theorem"
+            );
+        }
+    }
+
+    /// The three entries that were read as `kernel::all_intro` now name their own
+    /// builders, and the two `perm` entries name theirs.
+    #[test]
+    fn a_wrapped_entry_names_the_builder_under_it() {
+        let entries = entries();
+        let find = |name: &str| {
+            entries
+                .iter()
+                .find(|(_, n, _)| n == name)
+                .map(|(_, _, c)| c.clone())
+                .unwrap_or_else(|| panic!("{name} is registered"))
+        };
+        assert_eq!(find("rational_mul_is_coordinatewise"), "eisenstein_nt::rational_mul");
+        assert_eq!(find("divides_of_coordinates"), "eisenstein_nt::divides_of_coordinates");
+        assert_eq!(find("coordinates_of_divides"), "eisenstein_nt::coordinates_of_divides");
+        assert_eq!(find("divides_refl"), "eisenstein_nt::divides_refl");
+        assert_eq!(find("add4_swap"), "perm::add4_swap");
+        assert_eq!(find("sum8_perm"), "perm::sum8_perm");
+        assert_eq!(find("pow_total"), "pow::pow_total");
+    }
+
+    /// The reading itself: the first call under the wrappers, paths kept.
+    #[test]
+    fn the_builder_is_the_first_call_under_the_wrappers() {
+        let case = |s: &str| builder_call(s, 0, s.len());
+        assert_eq!(case("f(&g(&x)?)?"), "f");
+        assert_eq!(case("all_intro(\"p\", &all4(ns, &h(&x)?)?)?"), "h");
+        assert_eq!(case("close4(k(&a, &b)?)?"), "k");
+        assert_eq!(case("close8(sum8(&s)?)?"), "sum8");
+        assert_eq!(case("all4(ns, &m(&x)?)?"), "m");
+        assert_eq!(case("crate::pow::pow_total()?"), "crate::pow::pow_total");
+        // Nothing but wrappers: the first one is still named, and the caller
+        // refuses it by the test above rather than silently.
+        assert_eq!(case("all4(ns, &all4(ms, &z)?)?"), "all4");
+    }
 }
