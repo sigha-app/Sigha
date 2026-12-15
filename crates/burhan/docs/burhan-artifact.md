@@ -46,8 +46,8 @@ is the number of inductive types declared below, and the checker refuses a count
 that disagrees with what the file declares.
 
 The header is not the only place a type can be declared. A step whose rule
-reduces - `convert` and `subst_eq` - ends its arguments with an `(env ...)`
-argument carrying the declarations it reads in, and the file's declarations are
+reads the environment - `convert`, `subst_eq`, and `induction_on` - ends its
+arguments with an `(env ...)` argument carrying the declarations it reads in, and the file's declarations are
 the header's together with every step's. That is why a file can prove something
 about a fold without an `inductive` line at all: the step that unfolds the fold
 says what the fold is. A step that writes `(env)` with nothing in it reads the
@@ -95,7 +95,11 @@ step<TAB>id<TAB>rule<TAB>args<TAB>premises<TAB>conclusion
 - `args` are the rule's arguments, separated by `;`, each an S-expression; empty
   when the rule takes none.
 - `premises` are the ordered ids of earlier steps, separated by `,`; empty when
-  the rule takes none. An id may appear in more than one premise position.
+  the rule takes none. An id may appear in more than one premise position. A
+  premise may be labelled `ctor(b1;b2)=id`, which is how `induction_on` says
+  which case a premise is and what its arguments are called. The parentheses are
+  part of the label even when there are no binders - `nil()` - so a label has one
+  grammar and not a special case.
 - `conclusion` is what the step claims. It is a claim and not an input: the
   kernel produces the real one and the two have to be the same.
 
@@ -210,6 +214,15 @@ refuses v2, and a v2-aware checker reads v1 under the v1 grammar.
   The alternative - a header environment that every module fills in before it can
   emit - pushes the same table through every caller and still lets a step be read
   against a declaration it never named.
+- Before first export: a premise carries the binders of the case it is.
+  `induction_on`'s premise label is `ctor(b1;b2)=id`. Before this, the replay
+  built one binder named after the constructor, which the kernel reads as a case
+  at the wrong names and, for any constructor that does not take exactly one
+  argument, as a case at the wrong arity. That is why the theorems of `data` and
+  `kraft` that induct could not be written down at all: 42 theorems in the tree
+  answer `no-derivation`, and the induction is one of the reasons. A label
+  without the parentheses is refused, and a case whose binders are not the names
+  its statement uses is refused by the kernel.
 - Before first export: allow an earlier step id in more than one premise
   position. `trans(s1, s1)` is valid when `s1` is reflexive, and congruence can
   likewise use the same proof on both sides. The old refusal rejected these

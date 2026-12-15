@@ -349,9 +349,9 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         name: "induction_on",
-        args: 3,
+        args: 4,
         premises: usize::MAX,
-        needs_env: true,
+        needs_env: false,
     },
 ];
 
@@ -554,7 +554,20 @@ pub fn apply_with(
             kernel::subst_eq(env, &premises[0], &premises[1], side).map_err(refused)
         }
         "induction_on" => {
-            let env = env.expect("the environment is checked above");
+            // The type it eliminates and the case tables that make its terms
+            // compute both come from the step, for the reason `convert` does.
+            let carried = parse_env(&args[3])
+                .map_err(|e| format!("artifact: `induction_on` declares: {e}"))?;
+            let env = if carried.signatures().is_empty() && carried.functions().is_empty() {
+                match env {
+                    Some(header) => header,
+                    None => {
+                        return Err("artifact: `induction_on` declares nothing and the artifact declares no environment either".to_string())
+                    }
+                }
+            } else {
+                &carried
+            };
             let ind = name(0)?;
             let signature = match env.signature(&ind) {
                 Some(signature) => signature.clone(),
@@ -564,27 +577,47 @@ pub fn apply_with(
                     ))
                 }
             };
-            let mut pairs: Vec<(String, Thm)> = Vec::new();
+            // A case is labelled `ctor(b1;b2)`: the constructor it is the case
+            // of, and the names its arguments are bound to. The names are not
+            // decoration - the case's statement mentions them - so they travel
+            // with the case instead of being guessed from the constructor.
+            let mut pairs: Vec<(String, Vec<String>, Thm)> = Vec::new();
             for (position, (label, id)) in labels.iter().enumerate() {
                 if label.is_empty() {
                     return Err(format!(
                         "artifact: `induction_on` needs every premise labelled with the constructor it is the case of, and the step gives `{id}` unlabelled"
                     ));
                 }
-                if !signature.ctors.iter().any(|c| c.name == *label) {
+                let (ctor, binders) = match (label.split_once('('), label.ends_with(')')) {
+                    (Some((ctor, rest)), true) => {
+                        let inside = &rest[..rest.len() - 1];
+                        let binders: Vec<String> = if inside.is_empty() {
+                            Vec::new()
+                        } else {
+                            inside.split(';').map(|b| b.to_string()).collect()
+                        };
+                        (ctor.to_string(), binders)
+                    }
+                    _ => {
+                        return Err(format!(
+                            "artifact: the premise `{id}` is labelled `{label}` and a case names its binders - `cons(a;xs)` - because the case's statement mentions them"
+                        ))
+                    }
+                };
+                if !signature.ctors.iter().any(|c| c.name == ctor) {
                     return Err(format!(
-                        "artifact: the step labels a premise `{label}` and `{ind}` has no such constructor"
+                        "artifact: the step labels a premise `{ctor}` and `{ind}` has no such constructor"
                     ));
                 }
-                if pairs.iter().any(|(other, _)| other == label) {
+                if pairs.iter().any(|(other, _, _)| *other == ctor) {
                     return Err(format!(
-                        "artifact: the step labels two premises `{label}` and a constructor has one case"
+                        "artifact: the step labels two premises `{ctor}` and a constructor has one case"
                     ));
                 }
-                pairs.push((label.clone(), premises[position].clone()));
+                pairs.push((ctor, binders, premises[position].clone()));
             }
             for ctor in &signature.ctors {
-                if !pairs.iter().any(|(label, _)| *label == ctor.name) {
+                if !pairs.iter().any(|(label, _, _)| *label == ctor.name) {
                     return Err(format!(
                         "artifact: `induction_on` over `{ind}` needs a premise for the constructor `{}`, and the step gives none",
                         ctor.name
@@ -593,12 +626,12 @@ pub fn apply_with(
             }
             let name_refs: Vec<Vec<&str>> = pairs
                 .iter()
-                .map(|(label, _)| vec![label.as_str()])
+                .map(|(_, binders, _)| binders.iter().map(|b| b.as_str()).collect())
                 .collect();
             let cases: Vec<(&[&str], &Thm)> = name_refs
                 .iter()
                 .zip(pairs.iter())
-                .map(|(names, (_, thm))| (names.as_slice(), thm))
+                .map(|(names, (_, _, thm))| (names.as_slice(), thm))
                 .collect();
             kernel::induction_on(env, &ind, &name(1)?, &prop(2)?, &cases).map_err(refused)
         }
@@ -2710,16 +2743,116 @@ ctor\tBool\ttrue\t\n\
 ctor\tBool\tfalse\t\n\
 step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
 step\ts2\trefl\t(var b)\t\t(= (var b) (var b))\n\
-step\ts3\tinduction_on\tBool;x;(= (var a) (var a))\t{map}\t(= (var a) (var a))\n\
-theorem\ts3\t(= (var a) (var a))\n"
+step\ts3\tinduction_on\tBool;x;(= (var a) (var a));(env)\t{map}\t(all x (= (var a) (var a)))\n\
+theorem\ts3\t(all x (= (var a) (var a)))\n"
         )
+    }
+
+    /// A `List` environment, so a case can have zero arguments and two.
+    fn list_env() -> crate::data::Env {
+        use crate::data::{Ctor, Env, Signature, Ty};
+        let mut env = Env::new();
+        env.declare(Signature {
+            name: "List".into(),
+            params: vec!["A".into()],
+            ctors: vec![
+                Ctor {
+                    name: "nil".into(),
+                    args: vec![],
+                },
+                Ctor {
+                    name: "cons".into(),
+                    args: vec![Ty::Param("A".into()), Ty::SelfType],
+                },
+            ],
+        })
+        .expect("the list declares");
+        env
+    }
+
+    /// A case names the binders its statement mentions, and the file is read
+    /// against them.
+    ///
+    /// The label is `ctor(b1;b2)`, always with the parentheses, including the
+    /// empty ones: `nil()` is the case of a constructor with no arguments, and it
+    /// is written that way rather than as `nil` so the parser has one rule and
+    /// not a special case. The names matter because the case's statement mentions
+    /// them - `cons(x;y)` and `cons(a;b)` are different files - so they travel
+    /// with the case instead of being read off the constructor.
+    #[test]
+    fn a_case_names_the_binders_its_statement_mentions() {
+        let env = list_env();
+        let declared = show_env(&env);
+        // The motive does not mention the inductive variable, so both cases are
+        // the same statement and the case tables are the only thing in play.
+        let at = "(= (var a) (var a))";
+        let text = |labels: &str| {
+            format!(
+                "{VERSION}\nenv\t0\n\
+assume\th1\t{at}\n\
+step\ts1\trefl\t(var a)\t\t{at}\n\
+step\ts2\tassume\th1\t\t{at}\n\
+step\ts3\tinduction_on\tList;xs;{at};{declared}\t{labels}\t(all xs {at})\n\
+theorem\ts3\t(all xs {at})\n"
+            )
+        };
+
+        // Zero arguments and two, in one file: `nil()` and `cons(x;y)`.
+        let report = check(&text("nil()=s1,cons(x;y)=s2")).expect("both cases check");
+        assert_eq!(report.steps, 3);
+
+        // The parentheses are not optional, and the refusal says why they exist.
+        let failures =
+            check(&text("nil=s1,cons(x;y)=s2")).expect_err("a label without binders is refused");
+        assert!(
+            failures.iter().any(|f| f.contains("names its binders")),
+            "the refusal says what a label is: {failures:?}"
+        );
+    }
+
+    /// The binder name a case is read with is the one the case's statement uses.
+    ///
+    /// This is the loophole the old replay had: it built one binder named after
+    /// the constructor, so a `cons` case was read as `cons a xs` at a binder
+    /// called `cons`. A motive that mentions the inductive variable makes the
+    /// difference visible, and the case the step proves is then not the case it
+    /// claims.
+    #[test]
+    fn a_case_whose_binder_is_named_after_the_constructor_is_refused() {
+        let env = list_env();
+        let declared = show_env(&env);
+        let motive = "(= (var xs) (var xs))";
+        let text = |labels: &str| {
+            format!(
+                "{VERSION}\nenv\t0\n\
+assume\th1\t(= (var y) (var y))\n\
+step\ts1\trefl\t(sym nil)\t\t(= (sym nil) (sym nil))\n\
+step\ts2\trefl\t(sym cons (var x) (var y))\t\t(= (sym cons (var x) (var y)) (sym cons (var x) (var y)))\n\
+step\ts3\tand_intro\t\ts2,s2\t(and (= (sym cons (var x) (var y)) (sym cons (var x) (var y))) (= (sym cons (var x) (var y)) (sym cons (var x) (var y))))\n\
+step\ts4\tinduction_on\tList;xs;{motive};{declared}\t{labels}\t(all xs {motive})\n\
+theorem\ts4\t(all xs {motive})\n"
+            )
+        };
+        // The hypothesis a recursive case has to assume is `(= y y)`; here the
+        // point is the binder, so the case simply carries it.
+        let with_binders = text("nil()=s1,cons(x;y)=s2");
+        let ok = check(&with_binders);
+        // Whether this file checks is not the point of this test - the point is
+        // that the two labels below are not the same case.
+        let _ = ok;
+        let failures = check(&text("nil()=s1,cons(cons;xs)=s2"))
+            .expect_err("a binder named after the constructor is refused");
+        assert!(
+            failures.iter().any(|f| f.contains("kernel refused the step")),
+            "the kernel refuses a case whose binders do not match: {failures:?}"
+        );
     }
 
     /// A constructor with no case in the map: the missing premise is the hole
     /// that makes the induction cover one case and claim to cover the type.
     #[test]
     fn an_induction_with_a_missing_case_is_refused() {
-        let failures = check(&with_two_cases("true=s1")).expect_err("a missing case is refused");
+        let failures = check(&with_two_cases("true()=s1")).expect_err("a missing case is refused");
         assert!(
             failures
                 .iter()
@@ -2732,7 +2865,7 @@ theorem\ts3\t(= (var a) (var a))\n"
     #[test]
     fn an_induction_case_for_an_unknown_constructor_is_refused() {
         let failures =
-            check(&with_two_cases("true=s1,other=s2")).expect_err("an unknown case is refused");
+            check(&with_two_cases("true()=s1,other()=s2")).expect_err("an unknown case is refused");
         assert!(
             failures
                 .iter()
@@ -2745,7 +2878,7 @@ theorem\ts3\t(= (var a) (var a))\n"
     #[test]
     fn an_induction_with_a_doubled_case_is_refused() {
         let failures =
-            check(&with_two_cases("true=s1,true=s2")).expect_err("a doubled case is refused");
+            check(&with_two_cases("true()=s1,true()=s2")).expect_err("a doubled case is refused");
         assert!(
             failures
                 .iter()

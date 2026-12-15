@@ -11,6 +11,11 @@ pub(crate) struct Step {
     rule: &'static str,
     args: Vec<String>,
     premises: Vec<Option<Arc<Step>>>,
+    /// The label each premise carries, when the rule pairs a premise with
+    /// something in the environment - `induction_on` pairs a case with the
+    /// constructor it is the case of, and with the names the case's arguments
+    /// are bound to. Empty for every rule whose premises are just premises.
+    labels: Vec<String>,
     /// For a premise whose own derivation was never recorded, the rule
     /// applications it holds, as its theorem counted them.
     ///
@@ -37,9 +42,23 @@ pub(crate) struct Step {
 }
 
 fn record(mut thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
+    record_labelled(thm, rule, args, premises, Vec::new())
+}
+
+/// `record`, for a rule whose premises are paired with something in the
+/// environment and the pairing has to reach the artifact.
+fn record_labelled(
+    mut thm: Thm,
+    rule: &'static str,
+    args: Vec<String>,
+    premises: &[&Thm],
+    labels: Vec<String>,
+) -> Thm {
+    debug_assert!(labels.is_empty() || labels.len() == premises.len());
     thm.trace = Some(Arc::new(Step {
         rule, args,
         premises: premises.iter().map(|t| t.trace.clone()).collect(),
+        labels,
         unrecorded: premises
             .iter()
             .map(|t| if t.trace.is_none() { t.occurrences() } else { 0 })
@@ -58,6 +77,41 @@ macro_rules! rules {
         })*
     };
 }
+/// The induction, recorded with the pairing the artifact needs.
+///
+/// The kernel takes one premise per constructor, in the type's own order, with
+/// the names that constructor's arguments are bound to. The artifact needs all
+/// of that written down: which case a premise is, and what its arguments are
+/// called, because the case's statement mentions them. Neither is a function of
+/// the premise's own text, so the wrapper writes `ctor(a;b)` as the label and
+/// `emit` puts it in front of the premise id.
+pub(crate) fn induction_on(
+    env: &crate::data::Env,
+    ind: &str,
+    var: &str,
+    p: &Prop,
+    premises: &[(&[&str], &Thm)],
+) -> Result<Thm, Error> {
+    let thm = kernel::induction_on(env, ind, var, p, premises)?;
+    let labels: Vec<String> = match env.signature(ind) {
+        Some(signature) => signature
+            .ctors
+            .iter()
+            .zip(premises.iter())
+            .map(|(ctor, (binders, _))| format!("{}({})", ctor.name, binders.join(";")))
+            .collect(),
+        None => Vec::new(),
+    };
+    let cases: Vec<&Thm> = premises.iter().map(|(_, premise)| *premise).collect();
+    Ok(record_labelled(
+        thm,
+        "induction_on",
+        vec![ind.to_owned(), var.to_owned(), show_prop(p), show_env(env)],
+        &cases,
+        labels,
+    ))
+}
+
 use artifact::{show_env, show_prop, show_term};
 rules! {
     refl(e: &Expr) => [show_term(e)], [];
@@ -242,10 +296,14 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
             continue;
         }
         let id = ids.len() + 1;
-        let premises = step.premises.iter().map(|p| {
+        let premises = step.premises.iter().enumerate().map(|(position, p)| {
             let p = p.as_deref().ok_or_else(missing)?;
-            ids.get(&std::ptr::from_ref(p)).map(|id| format!("s{id}")).ok_or(Error::Shape("artifact: premise not emitted"))
-        }).collect::<Result<Vec<_>, _>>()?.join(",");
+            let id = ids.get(&std::ptr::from_ref(p)).map(|id| format!("s{id}")).ok_or(Error::Shape("artifact: premise not emitted"))?;
+            Ok(match step.labels.get(position) {
+                Some(label) if !label.is_empty() => format!("{label}={id}"),
+                _ => id,
+            })
+        }).collect::<Result<Vec<_>, Error>>()?.join(",");
         let args = if step.rule == "assume" {
             let i = assumptions.iter().position(|p| *p == step.conclusion).unwrap_or_else(|| {
                 assumptions.push(step.conclusion.as_str());
@@ -594,9 +652,12 @@ mod tests {
         let mut measured = 0usize;
         let mut failures: Vec<String> = Vec::new();
         let mut seen: Vec<&str> = Vec::new();
+        let mut unemittable: std::collections::BTreeMap<&str, usize> = Default::default();
         for (module, list) in crate::catalogue::MODULES {
             for (name, thm) in list().expect("the module builds") {
-                if thm.derivation_state() != "emittable" {
+                let state = thm.derivation_state();
+                if state != "emittable" {
+                    *unemittable.entry(state).or_default() += 1;
                     continue;
                 }
                 if let Some((_, why)) = UNMEASURED.iter().find(|(unmeasured, _)| *unmeasured == name) {
@@ -632,7 +693,10 @@ mod tests {
             "{} of {measured} measured theorems do not check: {failures:#?}",
             failures.len()
         );
-        println!("gate: {measured} measured, {} unmeasured", UNMEASURED.len());
+        println!(
+            "gate: {measured} measured, {} unmeasured, and of the rest: {unemittable:?}",
+            UNMEASURED.len()
+        );
     }
 
     #[test]
