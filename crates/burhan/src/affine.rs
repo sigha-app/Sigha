@@ -509,6 +509,9 @@ pub fn adjugate_identity() -> Result<Thm, Error> {
     statement(&left, &right, &variable_names("a"))
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about affine maps";
+
 /// The theorems this module registers, in the order a reader wants them.
 ///
 /// `det_is_multiplicative` is not here and is not anywhere: see the header. Its

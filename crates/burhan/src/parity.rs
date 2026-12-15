@@ -204,6 +204,9 @@ pub fn even_or_odd() -> Result<Thm, Error> {
     induction("n", &motive, &base, &step)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about parity";
+
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![

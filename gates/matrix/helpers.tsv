@@ -48,15 +48,20 @@ associated_refl	eisenstein_nt.rs	ff8466c4315a68cc
 assume	artifact.rs	8cf18d389d0b83f5
 assume	kernel.rs	d586ddfda27ed150
 assume_at_fresh	tactics.rs	9c7ea56e51f2fcf0
+assuming	tactics.rs	f8166977dbbc4460
 assumptions	catalogue.rs	c50d2099d2f1c318
 at	pi.rs	8a99a4a38a3571d6
+at	tactics.rs	7649fc27f980627c
 at_eq	kraft.rs	2285cc0ed991381e
 at_three	tactics.rs	07febe9d641e2ead
 at_witness	eisenstein.rs	ac02fbeaa0270bc9
+attempt	attempt.rs	55e96daaa16f99b2
+attempt_in	attempt.rs	bdc2bad6ae42c795
 auto_certify	machine.rs	4cdc5c229f745006
 axis_from_sides	eisenstein_nt.rs	ff8d55f146ce8691
 basis_is_associative	grassmann.rs	3779f2385e2d0407
 bd_ac	eisenstein.rs	de392688a7286ede
+bilinear_algorithm	eisenstein.rs	e1c9bed8f06ca1cb
 bind	pi.rs	3fcb738d2f330e00
 blade	grassmann.rs	32c45206b4bfeaae
 blade_squares_to_zero	grassmann.rs	2581d0fc3eb9b6b5
@@ -75,8 +80,8 @@ brahma_scaled_mirror	eisenstein.rs	877e81f61d7de955
 brahma_square	eisenstein.rs	4b1e08b4f456d7eb
 brahma_square_mirror	eisenstein.rs	65ba3f4a07f3cca1
 branch	pua_policy.rs	76ff42b8c6f34b8e
-build	catalogue.rs	fdbe8b510b7eac96
-build_module	catalogue.rs	006e60b656b7b0b2
+build	catalogue.rs	84590cd583bd0c51
+build_module	catalogue.rs	d5f359e6a2bea20e
 by_expansion	measure.rs	c884ee56cd7f98af
 by_total	triangle.rs	d7983a2c251d25a7
 c3_environment	c3.rs	64a9bd700507fcaa
@@ -137,7 +142,7 @@ concl	kernel.rs	1247ef5402a106ad
 conclude	kernel.rs	1aff5bd452d4dd94
 congruence_lemmas	kraft.rs	56a35f78b01b6067
 conjoin	grassmann.rs	d5f3813e44c87444
-conjugate_product	eisenstein.rs	97e2ccbc65f5bc50
+conjugate_product	eisenstein.rs	e3a2c640e38f2fbe
 constant	dual.rs	3322ad78b35d64d7
 contracts	contracts.rs	459299b2f9357e9b
 convert	kernel.rs	b308578dfc1bcd38
@@ -174,7 +179,7 @@ derived	c3.rs	0b53a0dc2fecf184
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	6703180e5ce3c2fd
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	1beb27b255fff992
+derived	eisenstein.rs	b20cf5a4aec945f7
 derived	eisenstein_nt.rs	cf481996518f2231
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
@@ -219,7 +224,6 @@ divmod	divmod.rs	eb58f44d9c15b8f8
 divmod_eq	divmod.rs	ab9eff9e861c244d
 divmod_intro	divmod.rs	030a3e3d89e866af
 divmod_lt	divmod.rs	9902f7864d4bf852
-divmod_unique	divmod.rs	f3e6b42001645803
 double_mul	eisenstein.rs	5e0b9e64dfd38f43
 double_plus_one	machine.rs	67af516226de17c7
 double_square	eisenstein.rs	4a389114a89b451c
@@ -234,6 +238,7 @@ element_sym	eisenstein_nt.rs	893960142627ca55
 element_trans	eisenstein_nt.rs	2a931191452c35df
 elementary	tensor.rs	906132ae6267b771
 encode	source.rs	b6bac541957c9b95
+entries	attempt.rs	d6e6dfec3bee03f3
 env	pi.rs	c78ff4fba97824e2
 environment	elaborate.rs	6ee70ca8b78cfd74
 equation	defs.rs	f58090690fc90e2e
@@ -278,9 +283,13 @@ fold_stated	triangle.rs	ef91dd9cb7edea7c
 fold_sum	t2.rs	6f9de32a143cb937
 fold_sum_literals	t2.rs	544fd89a31cd03db
 form_at_most_square	eisenstein.rs	be709aacabfe56d3
+form_le_additive	eisenstein.rs	2b6769be5539876e
+form_zero	eisenstein.rs	631fdd44abed0c0e
+form_zero_plus	eisenstein.rs	497ba55731d337ba
 four_a3_is_k_plus_three_x	eisenstein.rs	eb7a225cc43224b0
 four_at	eisenstein.rs	bb73e5917a867013
 four_b3_is_x_minus_k	eisenstein.rs	359c37fb5285bbd3
+four_form_le_three_quarters	eisenstein.rs	f99e1378985b4c98
 four_form_z	t2.rs	936ccb2156eb2c13
 four_norm	eisenstein.rs	3693b40076b693d8
 four_norm_le	eisenstein.rs	26ef7c2d94c5613f
@@ -305,6 +314,7 @@ get	environment.rs	3ab2ca0f99f6f5c8
 gif_side_field	machine.rs	551500ec9fea003d
 go	t2.rs	e37aa22b380fed5d
 goal_size	kernel.rs	92ab3b57d8d059de
+goal_tactics	tactics.rs	c6be7c94bdac0c46
 hand_written	tactics.rs	f3c85e3dbbb90b0b
 head_step	eisenstein_nt.rs	c3762429271b3c6a
 hypothesis	kernel.rs	34504cd987ecda3b
@@ -319,6 +329,7 @@ imp_elim	kernel.rs	1da2c85bca4b0cf9
 imp_intro	kernel.rs	57054de29ac635c1
 induction	kernel.rs	996251ee9cbfdd98
 induction_on	kernel.rs	070557fcb064deca
+induction_on	recorder.rs	62b7ee03dd52d15f
 inductive	artifact.rs	823510c29ba39489
 infer	pi.rs	77de9f0e3231df10
 insert	defs.rs	50030f1430059278
@@ -378,6 +389,7 @@ kraft_two_pow_is_a_successor	kraft.rs	70653e1df22198c3
 kraft_two_pow_respects_the_measure	kraft.rs	ca51c5fc7fbb0317
 kraft_weight_at_least_one	kraft.rs	8a8c4fc53b78a9a7
 kraft_weight_scale	kraft.rs	fc152324625b11d6
+label	tactics.rs	5b7d902726ae4ca3
 lam	pi.rs	13c9c1c34af7ec71
 le	fraction.rs	c656ca5a0748ff4c
 le_add	order.rs	3157c0cced0083e9
@@ -500,6 +512,8 @@ norm_negative_split	eisenstein.rs	6db95988764f9d8e
 norm_positive_opened	eisenstein.rs	b224c4462d69b4c7
 norm_positive_split	eisenstein.rs	200f69c195244e2e
 norm_symmetries	measure.rs	a2a9f0d49173a224
+norm_value_at_the_distance	eisenstein.rs	bb98693b0a153040
+norm_value_le_the_larger	eisenstein.rs	05e1f76db6e27809
 norm_z	eisenstein.rs	bb4a312b2f248a1f
 norm_z_to_norm_nat	eisenstein.rs	bea9b46318b1aaee
 norm_z_unique	eisenstein.rs	2ddbaf1ad75b61c0
@@ -509,6 +523,7 @@ norm_z_unit_neg_omega	eisenstein.rs	bfb1802c3e38b5fd
 norm_z_unit_neg_omega2	eisenstein.rs	a50f3dcac69af7f5
 norm_z_unit_omega	eisenstein.rs	6e945bb1051fbbe7
 norm_z_unit_omega2	eisenstein.rs	5db2ee341049a1a1
+norm_z_zero_octant	eisenstein.rs	831bf926d60019b4
 normal	t2.rs	17443bbe11779ef6
 normalise	prove.rs	c1ccaec87b5b30e0
 normalize	data.rs	40040213006f7709
@@ -558,6 +573,7 @@ plus	fraction.rs	7972e986a80bbc66
 plus	pi.rs	ac44a41aeca180b3
 point_variables	affine.rs	500069a4cfc31cea
 polynomial	t2.rs	e110018a88628cb3
+position	tactics.rs	a4d3e4ac1589cd61
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
 pow_add_all	pow.rs	f53ef6b6c19c1143
 pow_add_at	pow.rs	6707cfc77581cfde
@@ -577,6 +593,7 @@ products_normal	t2.rs	468f5349d8b18230
 proof	pi.rs	94f1f1db2d817fa9
 prop	elaborate.rs	f3430aa2f607eca2
 prop	pi.rs	4baa668fb948c745
+prop	tactics.rs	651c9e97a30f71b2
 prop_convert	kernel.rs	00dad97368f20f66
 prop_in	elaborate.rs	87afb4ae3eee031b
 proposition	defs.rs	06afd9d4e9aff78c
@@ -607,6 +624,7 @@ prove_rgba_bytes	machine.rs	cdf06f519deb7543
 prove_swap	pua_policy.rs	adae92259638d268
 prove_u16_field_is_exact	machine.rs	7588291a55c676a0
 prove_u32_field_is_exact	machine.rs	7dfd8e8180c95482
+prove_with	attempt.rs	ba6c9962a591dd0e
 prove_with	prove.rs	fb8caf5b41a05c57
 prove_with_in	prove.rs	64f373e1a18b3eb7
 prove_zip_entry_count_is_exact	machine.rs	adc444e1853c6382
@@ -635,7 +653,6 @@ rec	pi.rs	13602d9236cb06d2
 reciprocal_keys_equal	pua_policy.rs	b26ce1c353e18407
 record	recorder.rs	72a3ad9b7f220ffe
 record_labelled	recorder.rs	16b5416ee4fbdc5d
-induction_on	recorder.rs	62b7ee03dd52d15f
 recursive_args	data.rs	c70250d85b1e9034
 reduced	eisenstein_nt.rs	a04bcef3f7a1b5a4
 reduced_form_zero	tensor.rs	c8527d9b88da56cb
@@ -654,7 +671,7 @@ remainder_le_one	divmod.rs	f7e4693eff249fbe
 render_rgb_bytes	machine.rs	1f660e24b5475843
 report	bridge.rs	8381b59e1be19637
 report	measure.rs	a057aa64782b2818
-report	peano.rs	4b51854b4695bf94
+report	peano.rs	8cb5173b33261096
 report_probe	tactics.rs	625f2958d7a924ac
 residue_eq	eisenstein.rs	2f9c820e5e0f9b1d
 residue_mod	eisenstein.rs	6aa39ce0bdf9c755
@@ -675,6 +692,7 @@ rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
 rule_uses	kernel.rs	06e93f545d182659
 run	tactics.rs	8f7152325d53d3c5
+same_coords	eisenstein.rs	4111bf72183f2286
 same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
 same_sum	eisenstein.rs	654ea0aa0f2ceb34
@@ -727,7 +745,10 @@ square_of_pair	eisenstein.rs	7a36abc0741d84ef
 square_of_two_terms	eisenstein.rs	b37c95edabe19400
 square_shift_is_four_norms	eisenstein.rs	1b74455db01fb700
 square_succ_le	eisenstein.rs	fda9664b1cf94967
+square_zero_local	eisenstein.rs	ddf58183e7564615
 squares_zero	eisenstein.rs	39a20a21addd1074
+squares_zero_sum	eisenstein.rs	4d958001cef71b81
+state	tactics.rs	91a8f5f29cbc9f5f
 statement	affine.rs	6d0374f9b9add785
 statement	elaborate.rs	26dc5dd7399f5c52
 statement_in	elaborate.rs	034c70973bb6dfca
@@ -789,6 +810,7 @@ three_four_five_is_a_pythagorean_triple	trig.rs	14bba633a3524bc4
 three_is_one_plus_omega_times_one_minus_omega_squared	eisenstein_nt.rs	b129581bbbfd5643
 three_lt_four	eisenstein.rs	89a191c017acc84f
 three_plus_one	eisenstein.rs	52ed8d36e6f94342
+three_products_are_an_algorithm	eisenstein.rs	b11473fabdf3939b
 times	fraction.rs	22924830288d2abd
 times	pi.rs	f0f2ec060cc0d752
 times_one	dual.rs	e96f8f664d6a11b2
@@ -828,6 +850,7 @@ unit_omega	eisenstein_nt.rs	657d6a6b798d4d7d
 unit_omega_squared	eisenstein_nt.rs	2f5f26727d7eddeb
 unit_one	eisenstein_nt.rs	e43605b340f25584
 units_differ	eisenstein_nt.rs	5bbeeb291069d673
+unknown_builders	attempt.rs	b4204196baff1182
 unpack	divmod.rs	5db14f2655a56407
 var	kernel.rs	faa85a39bc05f31c
 var	pi.rs	5f248f8d503ba5c9
@@ -845,14 +868,14 @@ wrap	tactics.rs	ff9cf7f0001b23d2
 wrap_at	tactics.rs	f5a4c6a8d3c46ca4
 z_add_congr	z.rs	42ee58eaa10d8e34
 z_add_zero	z.rs	3267ed5d644daa3d
+z_bounds_of_the_distance_left	zorder.rs	ee6d01e6da3216f8
+z_bounds_of_the_distance_right	zorder.rs	c381b488596cd3a2
 z_elim	kernel.rs	7d512d2c4af1538a
 z_eq_by_identity	t2.rs	fe1358f8f864aa4d
 z_intro	kernel.rs	e364a94c62f7036a
-z_le_add	zorder.rs	eb23a1b84bdfc7a8
 z_le_antisym	zorder.rs	ed4a55ddb68ecbb5
 z_le_neg	zorder.rs	95c39b14e04998d9
 z_le_refl	zorder.rs	3dfb76d23b139c3f
-z_le_scale	zorder.rs	00b9c67490729161
 z_le_trans	zorder.rs	132b92c51edb1f31
 z_mul	z.rs	f2b73dce983260a6
 z_mul_add	z.rs	ea85f5974402f807
@@ -880,15 +903,3 @@ zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 zle	zorder.rs	650c4daf3f8c040a
 zsub	eisenstein.rs	5acb94de72c5f736
-entries	attempt.rs	d6e6dfec3bee03f3
-unknown_builders	attempt.rs	b4204196baff1182
-attempt	attempt.rs	55e96daaa16f99b2
-prove_with	attempt.rs	ba6c9962a591dd0e
-goal_tactics	tactics.rs	86e6d60ec5165894
-state	tactics.rs	91a8f5f29cbc9f5f
-prop	tactics.rs	651c9e97a30f71b2
-label	tactics.rs	5b7d902726ae4ca3
-at	tactics.rs	7649fc27f980627c
-position	tactics.rs	a4d3e4ac1589cd61
-assuming	tactics.rs	f8166977dbbc4460
-attempt_in	attempt.rs	1dca51ea954e29d3

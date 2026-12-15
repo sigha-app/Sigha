@@ -139,6 +139,9 @@ pub fn pow_at(a: u128, b: u128) -> Result<Thm, Error> {
     Ok(t)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about powers";
+
 /// The theorems about powers that are stated at a base, in the order a reader
 /// wants them.
 ///
@@ -532,7 +535,7 @@ cell! {
     row: "pow",
     column: "associative",
     state: "proved",
-    evidence: [theorem("pow_associative", "pow.rs", 260, "5531350bcb58afb7"), test("crates/burhan/tests/proofs.rs::a_power_of_a_power_multiplies_the_exponents")],
+    evidence: [theorem("pow_associative", "pow.rs", 263, "5531350bcb58afb7"), test("crates/burhan/tests/proofs.rs::a_power_of_a_power_multiplies_the_exponents")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -582,7 +585,7 @@ cell! {
     row: "pow",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("pow_monotone", "pow.rs", 376, "3f3d6296fc688ead"), test("crates/burhan/tests/proofs.rs::a_power_grows_with_its_exponent"), test("crates/burhan/tests/bounds.rs::h264_sps_the_frame_num_width_is_a_shift_a_u32_can_take"), test("crates/burhan/tests/bounds.rs::hevc_sps_the_sizes_are_shifts_a_usize_can_take")],
+    evidence: [theorem("pow_monotone", "pow.rs", 379, "3f3d6296fc688ead"), test("crates/burhan/tests/proofs.rs::a_power_grows_with_its_exponent"), test("crates/burhan/tests/bounds.rs::h264_sps_the_frame_num_width_is_a_shift_a_u32_can_take"), test("crates/burhan/tests/bounds.rs::hevc_sps_the_sizes_are_shifts_a_usize_can_take")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -592,7 +595,7 @@ cell! {
     row: "pow",
     column: "total",
     state: "proved",
-    evidence: [theorem("pow_total", "pow.rs", 478, "f41b6cb6e62c7198"), test("crates/burhan/tests/proofs.rs::every_power_has_a_value"), test("crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused")],
+    evidence: [theorem("pow_total", "pow.rs", 481, "f41b6cb6e62c7198"), test("crates/burhan/tests/proofs.rs::every_power_has_a_value"), test("crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -622,7 +625,7 @@ cell! {
     row: "pow",
     column: "transport",
     state: "proved",
-    evidence: [theorem("pow_congr", "kernel.rs", 1092, "8c36977f96dbd56d"), test("crates/burhan/tests/pow_congr.rs::an_exponent_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::a_base_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::every_occurrence_is_rewritten")],
+    evidence: [theorem("pow_congr", "kernel.rs", 1097, "8c36977f96dbd56d"), test("crates/burhan/tests/pow_congr.rs::an_exponent_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::a_base_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::every_occurrence_is_rewritten")],
     risk: "-",
     shape: "-",
     note: "-",

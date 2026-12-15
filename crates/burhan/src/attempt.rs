@@ -467,7 +467,7 @@ mod tests {
         let mut proved: Vec<(String, String, usize)> = Vec::new();
         let mut blocked: Vec<(String, String)> = Vec::new();
         let mut real_env: Vec<&str> = Vec::new();
-        for (module, list) in crate::catalogue::MODULES {
+        for (module, _, list) in crate::catalogue::MODULES {
             let theorems = match list() {
                 Ok(t) => t,
                 Err(e) => panic!("{module} does not build: {e:?}"),

@@ -18,16 +18,17 @@
 //! names it: for two vectors in the two-generator algebra the `e_12` coordinate of
 //! their product is `x_1*y_2 - x_2*y_1`, the two-by-two determinant, and that
 //! difference is where the sign lives.
-//! Neither that name nor `blades_commute_with_the_koszul_sign` is a theorem of this
-//! module on this tree - the module registers `dimension_is_two_to_the_n` and the two
-//! names above are the shape the arithmetic would have to satisfy, not a proof that it
-//! does. `docs/removed-theorems.md` carries them.
+//! `blades_commute_with_the_koszul_sign` is a theorem of this module on this tree: it is
+//! registered in `derived()` below, with `blade_squares_to_zero`,
+//! `top_blade_squares_to_zero`, `basis_is_associative` and `dimension_is_two_to_the_n`.
+//! `top_coefficient_is_the_determinant` is not: it is the shape the arithmetic would have
+//! to satisfy, not a proof that it does. `docs/removed-theorems.md` carries no row for
+//! either name.
 //!
 //! **The sign is Rust data, and the kernel checks its results and not the function.**
 //! The inversion parities above are computed in this file and never stated as a
-//! theorem, so what `blades_commute_with_the_koszul_sign` and
-//! `top_coefficient_is_the_determinant` establish is that the entries this
-//! arithmetic produced satisfy the laws - not that the arithmetic is the inversion
+//! theorem, so what `blades_commute_with_the_koszul_sign` establishes is that the entries
+//! this arithmetic produced satisfy the laws - not that the arithmetic is the inversion
 //! parity of a permutation. A sign for a general `n` would need a definition of its
 //! own inside the kernel, and that is the capability this module does not have: a
 //! value-level case split in a definition body, a predecessor, or a fold that
@@ -358,15 +359,10 @@ pub fn top_blade_squares_to_zero() -> Result<Thm, Error> {
     same_element(&product, &zero(2))
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the exterior algebra";
+
 /// The theorems this module registers, in the order a reader wants them.
-///
-/// `assoc_with_a_blade_in_the_middle` and `assoc_with_a_blade_on_the_left` are
-/// proved and measured (25,444 and 27,141 steps at `b = 1`) and are **not**
-/// registered here: `cargo xtask catalogue` builds every theorem of every module
-/// in one process, and the index crosses this machine's 1,993 MB somewhere above
-/// 700,000 kernel steps. Registering the two puts it over and the index stops
-/// building, which turns the catalogue red for the whole tree and not for this
-/// module. They are in `gates/matrix/unclaimed.tsv` as `pending`, with the rest.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("grassmann_dimension_is_two_to_the_n", dimension_is_two_to_the_n(2)?),

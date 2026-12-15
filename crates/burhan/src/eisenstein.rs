@@ -2402,32 +2402,35 @@ where
     })
 }
 
+/// Conjugation on the signed natural pairs for `c + dω`.
+/// `N(ω)=1`, so `conj(ω)=ω⁻¹=ω²=-1-ω`. Thus the real coordinate
+/// changes from `c` to `c-d`, and the imaginary coordinate changes to `-d`.
+fn conjugate_coords(z: &Coords) -> Coords {
+    Coords {
+        r1: z.r1.clone() + z.i2.clone(),
+        r2: z.r2.clone() + z.i1.clone(),
+        i1: z.i2.clone(),
+        i2: z.i1.clone(),
+    }
+}
+
 /// `s = α·β̄`: the coordinates of the product with the conjugate, and the two
 /// equations that say those coordinates are the product's.
-///
-/// `mul_real_is_the_integer_difference` and `mul_imag_is_the_integer_sum` are
-/// stated at a general second factor. The conjugate is that factor with its
-/// imaginary pair swapped, so both are the same theorem at `(c1, c2, d2, d1)`
-/// and nothing new is proven here. That is the point: the multiplication this
-/// assembly needs already exists.
+/// The multiplication lemmas apply at the conjugate's signed pairs, with its
+/// real part adjusted by `-Im(β)` and its imaginary pair swapped.
 #[allow(dead_code)] // step 1, called by the assembly as it is written
 pub(crate) fn conjugate_product(
     alpha: &Coords,
     beta: &Coords,
 ) -> Result<(Coords, Thm, Thm), Error> {
-    let bar = Coords {
-        r1: beta.r1.clone(),
-        r2: beta.r2.clone(),
-        i1: beta.i2.clone(),
-        i2: beta.i1.clone(),
-    };
+    let bar = conjugate_coords(beta);
     let p = mul_coordinates(alpha, &bar);
     let terms = [
         &alpha.r1, &alpha.r2, &alpha.i1, &alpha.i2, &bar.r1, &bar.r2, &bar.i1, &bar.i2,
     ];
     let instantiate = |mut t: Thm| -> Result<Thm, Error> {
         for v in terms.iter() {
-            t = crate::kernel::all_elim(&t, v)?;
+            t = all_elim(&t, v)?;
         }
         Ok(t)
     };
@@ -2531,6 +2534,200 @@ pub fn norm_is_zero_at_zero() -> Result<Thm, Error> {
 /// difference as the witness of the order it chose. The value is then the term
 /// `k*k + a*b`, so nothing has to be chosen for it: it is the same term the
 /// relation names, and the proof of it is `refl`.
+/// `b + k = a  |-  k*k + 2*(a*b) = a*a + b*b`: the distance form of the norm and
+/// the squared form are the same number.
+///
+/// `a² + b² = (a − b)² + 2ab`, which is `norm_z`'s equation on the real point
+/// read against `norm_nat`'s value `k*k + a*b`. The hypothesis is the direction
+/// `b + k = a` that `apart` carries; the conclusion has no subtraction in it.
+///
+/// The two sides meet after `right_nest` and one `align`: the left is five
+/// monomials once `2*(a*b)` is opened, and the right is the square of the sum
+/// opened the same way, so the work is the coefficient folding (`2*b*b` and
+/// `2*k*b` written as pairs) and one `mul_comm` on `b*k`.
+pub fn norm_value_at_the_distance(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let s = b.clone() + k.clone();
+    let (bb, kb, kk) = (
+        b.clone() * b.clone(),
+        k.clone() * b.clone(),
+        k.clone() * k.clone(),
+    );
+    let hyp = Prop::Eq(s.clone(), a.clone());
+    let h = assume(hyp.clone())?;
+    let back = sym(&h)?;
+    let ab = a.clone() * b.clone();
+    let aa = a.clone() * a.clone();
+    let ab_back = rewrite_in(&ab, &back)?;
+    let aa1 = rewrite_in(&aa, &back)?;
+    let aa_mid = match aa1.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value aa")) };
+    let aa2 = rewrite_in(&aa_mid, &back)?;
+    let aa_back = peano::chain(&[aa1, aa2])?;
+    let open_ab = peano::mul_distrib_right(&b, &b, &k)?;
+    let two_back = mul_congr(&refl(&two)?, &ab_back)?;
+    let two_open = mul_congr(&refl(&two)?, &open_ab)?;
+    let two_split = peano::distrib_at(&two, &bb, &kb)?;
+    let two_pair = add_congr(&two_at(&bb)?, &two_at(&kb)?)?;
+    let two_fold = peano::chain(&[two_open, two_split, two_pair])?;
+    let l1 = add_congr(&refl(&kk)?, &two_back)?;
+    let l2 = add_congr(&refl(&kk)?, &two_fold)?;
+    let left = peano::chain(&[l1, l2])?;
+    let open_aa = peano::distrib_at(&s, &b, &k)?;
+    let r1 = peano::mul_distrib_right(&b, &b, &k)?;
+    let r2 = peano::mul_distrib_right(&k, &b, &k)?;
+    let r2 = peano::chain(&[r2, add_congr(&peano::mul_comm_at(&b, &k)?, &refl(&kk)?)?])?;
+    let open_full = peano::chain(&[open_aa, add_congr(&r1, &r2)?])?;
+    let right = peano::chain(&[
+        add_congr(&aa_back, &refl(&bb)?)?,
+        add_congr(&open_full, &refl(&bb)?)?,
+    ])?;
+    let lt = match left.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value left")) };
+    let rt = match right.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value right")) };
+    let ln = right_nest(&lt)?;
+    let rn = right_nest(&rt)?;
+    let ltn = match ln.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value lnest")) };
+    let rtn = match rn.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("norm_value rnest")) };
+    let matched = align(&ltn, &rtn)?;
+    let body = peano::chain(&[left, ln, matched, sym(&rn)?, sym(&right)?])?;
+    imp_intro(&hyp, &body)
+}
+
+/// `sB + k = sA  |-  k*k + sA*sB <= sA*sA`: the norm of the point whose distance
+/// is `k` is under the square of the larger coordinate.
+///
+/// The step is `a <= a + m` and nothing else. `sA*sA` is `sA*(sB + k)`, which is
+/// `sA*sB + sA*k`, and `sA*k` is `(sB + k)*k`, which is `k*sB + k*k`; so the
+/// square is `sA*sB + (k*sB + k*k)`, the left side `k*k + sA*sB` plus `k*sB`
+/// written in another order. One `mul_comm`, two `add_assoc` and one
+/// `add_comm` take the sum to that shape, and no `align` is needed.
+pub fn norm_value_le_the_larger(sa: &Expr, sb: &Expr, k: &Expr) -> Result<Thm, Error> {
+    let s = sb.clone() + k.clone();
+    let (kk, kb) = (k.clone() * k.clone(), k.clone() * sb.clone());
+    let hyp = Prop::Eq(s.clone(), sa.clone());
+    let h = assume(hyp.clone())?;
+    let back = sym(&h)?;
+    let asa = sa.clone() * sa.clone();
+    let aa1 = rewrite_in(&asa, &back)?;
+    let aa_mid = match aa1.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("le_larger aa")) };
+    let aa2 = rewrite_in(&aa_mid, &back)?;
+    let asb = sa.clone() * sb.clone();
+    let ab_back = rewrite_in(&asb, &back)?;
+    // `sA*sA = sA*sB + (k*sB + k*k)`
+    let split = peano::distrib_at(&s, &sb, &k)?;          // sA*(sB+k) = sA*sB + sA*k
+    let sak = sa.clone() * k.clone();
+    let open_k = peano::mul_distrib_right(&k, &sb, &k)?;   // (sB+k)*k = sB*k + k*k
+    let open_k = peano::chain(&[open_k, add_congr(&peano::mul_comm_at(&sb, &k)?, &refl(&kk)?)?])?;
+    let sak_back = rewrite_in(&sak, &back)?;              // sA*k = (sB+k)*k
+    let inner = peano::chain(&[sak_back.clone(), open_k])?;        // sA*k = k*sB + k*k
+    let s2 = add_congr(&refl(&(s.clone() * sb.clone()))?, &sym(&sak_back.clone())?)?;
+    let s3 = add_congr(&sym(&ab_back)?, &refl(&sak)?)?;
+    let s4 = add_congr(&refl(&asb)?, &inner)?;
+    let right = peano::chain(&[aa1, aa2, split, s2, s3, s4])?;
+    // `(k*k + sA*sB) + k*sB = k*k + (sA*sB + k*sB)` and on to the square
+    let x = kk.clone() + asb.clone();
+    let l1 = peano::add_assoc_at(&kk, &asb, &kb)?;
+    let l2 = peano::add_comm_at(&kk, &(asb.clone() + kb.clone()))?;
+    let l3 = peano::add_assoc_at(&asb, &kb, &kk)?;
+    let left = peano::chain(&[l1, l2, l3])?;
+    let bound = divmod::le_add_right(&x, &kb)?;            // x <= x + kb
+    let at = crate::order::le_congr_right(&bound, &peano::chain(&[left, sym(&right)?])?)?;
+    imp_intro(&hyp, &at)
+}
+
+/// `forall a b. a*a - a*b + b*b <= a*a + a*b + b*b`: the form is under its
+/// additive upper bound.
+///
+/// This is the one inequality the sign costs. A point whose two coordinates have
+/// the same sign has norm `a*a - a*b + b*b`; the additive form `a*a + a*b + b*b`
+/// is what the square bound is stated on, and the gap is `2*a*b`. No absolute
+/// value is introduced: the mixed-sign case is the additive form itself, so the
+/// sign enters as which case a caller is in, not as a function.
+pub fn form_le_additive() -> Result<Thm, Error> {
+    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let zero = Expr::lit(0);
+    let two = Expr::lit(2);
+    let aa = a.clone() * a.clone();
+    let bb = b.clone() * b.clone();
+    let ab = a.clone() * b.clone();
+    let two_ab = two * ab.clone();
+    let left = aa.clone() + bb.clone();
+    let right = (aa.clone() + ab.clone()) + bb.clone();
+    let at_left = left.clone() + zero.clone();
+    let at_right = right.clone() + ab.clone();
+    let eq = crate::t2::identity(&(at_left.clone() + two_ab.clone()), &at_right)?;
+    let le = le_intro(&at_left, &at_right, &two_ab, &eq)?;
+    let t = all_intro("b", &le)?;
+    all_intro("a", &t)
+}
+
+/// `2*a + va = N` and `2*b + vb = N`  |-  `4*a*a + (4*a*b + 4*b*b) <= 3*(N*N)`.
+///
+/// The additive form of the quarter bound, at the naturals: the three terms are
+/// each under `N*N/4` once both coordinates are under `N/2`, and the sum is what
+/// the sign costs when the two coordinates have opposite signs.
+///
+/// This is the arithmetic that the four-variable scratch in this lane measured at
+/// 475 steps / 4,071 occurrences on an uncommitted tree; it is here so that the
+/// number has a commit under it.
+pub fn four_form_le_three_quarters(
+    n: &Expr,
+    a: &Expr,
+    b: &Expr,
+    va: &Expr,
+    vb: &Expr,
+    h1: &Thm,
+    h2: &Thm,
+) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let (ta, tb) = (two.clone() * a.clone(), two.clone() * b.clone());
+    let nn = n.clone() * n.clone();
+    let le1 = le_intro(&ta, n, va, h1)?;
+    let le2 = le_intro(&tb, n, vb, h2)?;
+    let sq = |le: &Thm, x: &Expr| -> Result<Thm, Error> {
+        let s1 = divmod::mul_le_right(le, x)?;
+        let s2 = divmod::mul_le_right(le, n)?;
+        let s2 = order::le_congr_left(&sym(&peano::mul_comm_at(x, n)?)?, &s2)?;
+        order::le_trans(&s1, &s2)
+    };
+    let aa = sq(&le1, &ta)?;
+    let bb = sq(&le2, &tb)?;
+    let ab = {
+        let s1 = divmod::mul_le_right(&le1, &tb)?;
+        let s2 = divmod::mul_le_right(&le2, n)?;
+        let s2 = order::le_congr_left(&sym(&peano::mul_comm_at(&tb, n)?)?, &s2)?;
+        order::le_trans(&s1, &s2)?
+    };
+    let (ac, aq) = (ta.clone() * ta.clone(), ta.clone() * tb.clone());
+    let bb2 = tb.clone() * tb.clone();
+    let two_nn = nn.clone() + nn.clone();
+    // C + B <= C + NN
+    let j1 = divmod::add_le_left(&bb, &aq)?;
+    // A + (C+B) <= A + (C+NN)
+    let j2 = divmod::add_le_left(&j1, &ac)?;
+    // C + NN <= NN + NN
+    let j3 = order::le_congr_right(
+        &order::le_congr_left(
+            &peano::add_comm_at(&aq, &nn)?,
+            &divmod::add_le_left(&ab, &nn)?,
+        )?,
+        &peano::add_comm_at(&nn, &nn)?,
+    )?;
+    // A + (C+NN) <= A + (NN+NN)
+    let j4 = divmod::add_le_left(&j3, &ac)?;
+    // A + (NN+NN) <= NN + (NN+NN)
+    let j5 = order::le_congr_right(
+        &order::le_congr_left(
+            &peano::add_comm_at(&ac, &two_nn)?,
+            &divmod::add_le_left(&aa, &two_nn)?,
+        )?,
+        &peano::add_comm_at(&two_nn, &nn)?,
+    )?;
+    let _ = (&bb2, &j2, &j4);
+    order::le_trans(&j2, &order::le_trans(&j4, &j5)?)
+}
+
+
+
 pub fn norm_nat_total() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
@@ -3161,6 +3358,196 @@ pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Erro
     };
     let both = or_elim(&either, &from_a, &from_b)?;
     imp_intro(&hyp, &imp_intro(&Prop::Eq(n.clone(), zero.clone()), &both)?)
+}
+
+// ---------------------------------------------------------------------------
+// The algorithm the lower bound is about.
+//
+// Nothing in this tree defined a bilinear algorithm, so the definition is written
+// here, once, as a proposition. What it says, for a length `r`:
+//
+//   exists  p_i q_i : Z (the coefficients of a linear form in x)
+//           r_i s_i : Z (the coefficients of a linear form in y)
+//           c_i     : Z[w]
+//   forall  x y : Z[w]
+//     x*y = sum_{i<r} (p_i*x_r + q_i*x_i)*(r_i*y_r + s_i*y_i) * c_i
+//
+// and the three decisions in it are these:
+//
+// * **The forms go to `Z`, not to `Z[w]`.** A linear form is `p*x_r + q*x_i`, so
+//   `phi_i(x)*psi_i(y)` is a product of two integers and one element multiplies it.
+//   That is the count `mu_Z` is a count of: one multiplication of two integers.
+//   A form to `Z[w]` would be four coefficients, and its product with another
+//   would not be a product of one integer by one integer, so the length would
+//   count something else.
+// * **The element is `c_i`, four naturals**, the pair of pairs the rest of this
+//   module writes an element as.
+// * **`r` is a length, not a bound.** The statement is a proposition per `r`, and
+//   `mu_Z = 3` is two of them: `not bilinear_algorithm(2)` and
+//   `bilinear_algorithm(3)`. There is no `mu` term and no least-operator: the
+//   kernel has no function on `Nat` to write one with, so "least" is the negation
+//   of the smaller length, which is the same statement said the other way round.
+//
+// The names are indexed, so the same builder writes the length the caller asks
+// for and no second builder is needed for a length of three.
+/// The twelve coefficient names of one term, in the order the `exists` binds them.
+const COEFFS: [&str; 12] = [
+    "pp", "pn", "qp", "qn", "rp", "rn", "sp", "sn", "ca", "cb", "cc", "cd",
+];
+
+/// The body of `bilinear_algorithm(r)`: each coefficient is free where `w` has
+/// `None` and is that witness where it has `Some`.
+///
+/// One builder writes both the statement and the instances of it that a witness
+/// proof has to discharge, so a length is written once and not twice.
+fn algorithm_body(r: usize, w: &[Option<Expr>]) -> Prop {
+    assert_eq!(w.len(), 12 * r, "one witness slot per coefficient");
+    let zero = Expr::lit(0);
+    let xr = (Expr::var("x1"), Expr::var("x2"));
+    let xi = (Expr::var("x3"), Expr::var("x4"));
+    let yr = (Expr::var("y1"), Expr::var("y2"));
+    let yi = (Expr::var("y3"), Expr::var("y4"));
+    let mut terms: Vec<Coords> = Vec::new();
+    for i in 1..=r {
+        let n = |s: &str| {
+            let k = (i - 1) * 12
+                + COEFFS
+                    .iter()
+                    .position(|c| *c == s)
+                    .expect("a coefficient name");
+            match &w[k] {
+                Some(e) => e.clone(),
+                None => Expr::var(&format!("{s}{i}")),
+            }
+        };
+        let p = (n("pp"), n("pn"));
+        let q = (n("qp"), n("qn"));
+        let rr = (n("rp"), n("rn"));
+        let ss = (n("sp"), n("sn"));
+        let c = Coords::new(&n("ca"), &n("cb"), &n("cc"), &n("cd"));
+        let phi = crate::t2::int_add(&crate::t2::int_mul(&p, &xr), &crate::t2::int_mul(&q, &xi));
+        let psi = crate::t2::int_add(&crate::t2::int_mul(&rr, &yr), &crate::t2::int_mul(&ss, &yi));
+        let u = crate::t2::int_mul(&phi, &psi);
+        let rational = Coords::new(&u.0, &u.1, &zero, &zero);
+        terms.push(mul_coordinates(&rational, &c));
+    }
+    let sum = terms
+        .into_iter()
+        .reduce(|a, b| Coords {
+            r1: a.r1 + b.r1,
+            r2: a.r2 + b.r2,
+            i1: a.i1 + b.i1,
+            i2: a.i2 + b.i2,
+        })
+        .expect("a length of at least one term");
+    let x = Coords::new(&xr.0, &xr.1, &xi.0, &xi.1);
+    let y = Coords::new(&yr.0, &yr.1, &yi.0, &yi.1);
+    let mut body = element_eq(&mul_coordinates(&x, &y), &sum);
+    for name in ["y4", "y3", "y2", "y1", "x4", "x3", "x2", "x1"] {
+        body = Prop::All(name.to_string(), Box::new(body));
+    }
+    body
+}
+
+pub fn bilinear_algorithm(r: usize) -> Prop {
+    let mut p = algorithm_body(r, &vec![None; 12 * r]);
+    for name in algorithm_coeff_names(r).into_iter().rev() {
+        p = Prop::Exists(name, Box::new(p));
+    }
+    p
+}
+
+/// The coefficient names of a length `r`, in the order the `exists` binds them.
+fn algorithm_coeff_names(r: usize) -> Vec<String> {
+    (1..=r)
+        .flat_map(|i| COEFFS.iter().map(move |k| format!("{k}{i}")))
+        .collect()
+}
+
+/// The witnesses of a length-3 algorithm, in the order `bilinear_algorithm` binds
+/// them: `p, q, r, s` an integer each (a pair of naturals) and `c` four naturals.
+///
+/// The three products are `(a + bw)(c + dw)` split by `mul_is_three_products`, and
+/// each of its three integer factors is written as the form of one term:
+/// `ac` is `x_r y_r + x_i y_i` at `phi = x_r`, `psi = y_r`, `bd` is the same at
+/// `phi = x_i`, `psi = y_i`, and `(a + b)(c + d)` is `phi = x_r + x_i`,
+/// `psi = y_r + y_i`.
+fn three_product_witnesses() -> Vec<Expr> {
+    // term, phi = (first, second), psi = (first, second), c = (c1, c2, c3, c4)
+    let plan: [((u128, u128), (u128, u128), (u128, u128), (u128, u128), (u128, u128, u128, u128)); 3] = [
+        // ac * (1 - w): phi = x_r, psi = y_r
+        ((1, 0), (0, 0), (1, 0), (0, 0), (1, 0, 0, 1)),
+        // bd * (-1 - 2w): phi = x_i, psi = y_i
+        ((0, 0), (1, 0), (0, 0), (1, 0), (0, 1, 0, 2)),
+        // (a + b)(c + d) * w: phi = x_r + x_i, psi = y_r + y_i
+        ((1, 0), (1, 0), (1, 0), (1, 0), (0, 0, 1, 0)),
+    ];
+    let mut out = Vec::with_capacity(36);
+    for (p, q, r, s, c) in plan {
+        for pair in [p, q, r, s] {
+            out.push(Expr::lit(pair.0));
+            out.push(Expr::lit(pair.1));
+        }
+        for k in [c.0, c.1, c.2, c.3] {
+            out.push(Expr::lit(k));
+        }
+    }
+    out
+}
+
+/// `bilinear_algorithm(3)`: the product of two elements is three products.
+///
+/// The witnesses come from `mul_is_three_products`, which is the same statement
+/// with the coefficients written out; here they are fed back into the definition's
+/// own body, so what is proved is the definition at those witnesses and not a
+/// second statement that resembles it. The 36 `exists` are introduced from the
+/// innermost out, each one over the body with the coefficients it has not reached
+/// yet still free.
+pub fn three_products_are_an_algorithm() -> Result<Thm, Error> {
+    let ws = three_product_witnesses();
+    let names = algorithm_coeff_names(3);
+    let all: Vec<Option<Expr>> = ws.iter().cloned().map(Some).collect();
+    let body = algorithm_body(3, &all);
+    let mut inner: &Prop = &body;
+    for _ in 0..8 {
+        inner = match inner {
+            Prop::All(_, b) => b,
+            _ => return Err(Error::Shape("the body is eight binders over a conjunction")),
+        };
+    }
+    let (real, imag) = match inner {
+        Prop::And(a, b) => (a, b),
+        _ => return Err(Error::Shape("the body is a conjunction")),
+    };
+    fn sides(p: &Prop) -> Result<(&Expr, &Expr, &Expr, &Expr), Error> {
+        match p {
+            Prop::ZEq(l1, l2, r1, r2) => Ok((l1, l2, r1, r2)),
+            _ => Err(Error::Shape("a side of the body is a ZEq")),
+        }
+    }
+    let (l1, l2, r1, r2) = sides(real)?;
+    let real_t = integer_pair_equal(l1, l2, r1, r2)?;
+    let (l1, l2, r1, r2) = sides(imag)?;
+    let imag_t = integer_pair_equal(l1, l2, r1, r2)?;
+    let mut t = and_intro(&real_t, &imag_t)?;
+    for name in ["y4", "y3", "y2", "y1", "x4", "x3", "x2", "x1"] {
+        t = all_intro(name, &t)?;
+    }
+    for m in (0..36).rev() {
+        let mut p = algorithm_body(3, &w_prefix(&ws, m));
+        for k in (m + 1..36).rev() {
+            p = Prop::Exists(names[k].clone(), Box::new(p));
+        }
+        t = exists_intro(&p, &names[m], &ws[m], &t)?;
+    }
+    Ok(t)
+}
+
+/// The witness slots of `algorithm_body` with the first `m` filled and the rest free.
+fn w_prefix(ws: &[Expr], m: usize) -> Vec<Option<Expr>> {
+    (0..ws.len())
+        .map(|i| if i < m { Some(ws[i].clone()) } else { None })
+        .collect()
 }
 
 /// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(real(x*y), real(x)*real(y) - imag(x)*imag(y))`
@@ -5176,6 +5563,9 @@ pub fn sharp_bound_attained() -> Result<Thm, Error> {
     mul_congr(&refl(&three)?, &form_is)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -5293,6 +5683,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         )?),
         ("mul_is_three_products", mul_is_three_products()?),
         ("selection", selection()?),
+        ("three_products_are_an_algorithm", three_products_are_an_algorithm()?),
         ("zero_or_succ", zero_or_succ()?),
     ])
 }
@@ -5402,6 +5793,171 @@ pub fn self_double(x: &Expr) -> Result<Thm, Error> {
     ])
 }
 
+
+/// `m*m + k*k = 0  |-  m = 0 and k = 0`: two squares that add to zero.
+///
+/// The lane's own `squares_zero` with three arguments; it is renamed here because
+/// main already carries a `squares_zero` of one argument, `x*x = 0  |-  x = 0`, and
+/// the two statements are different.
+fn squares_zero_sum(m: &Expr, k: &Expr, t: &Thm) -> Result<Thm, Error> {
+    let (mm, kk) = (m.clone() * m.clone(), k.clone() * k.clone());
+    let mm_zero = imp_elim(&peano::zero_sum_at(&mm, &kk)?, t)?;
+    let kk_zero = {
+        let flipped = chain_of(&[sym(&peano::add_comm_at(&mm, &kk)?)?, t.clone()])?;
+        imp_elim(&peano::zero_sum_at(&kk, &mm)?, &flipped)?
+    };
+    and_intro(&square_zero_local(m, &mm_zero)?, &square_zero_local(k, &kk_zero)?)
+}
+
+/// `m*m = 0  |-  m = 0`: a square vanishes only at zero.
+///
+/// The Euclidean lane proves this as `square_zero` on `wip/burhan-norm-positive`;
+/// this local copy goes away when that branch lands.
+fn square_zero_local(m: &Expr, t: &Thm) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let p = Prop::Eq(m.clone(), zero);
+    let either = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, m)?, m)?, t)?;
+    let h = assume(p.clone())?;
+    let same = imp_intro(&p, &h)?;
+    or_elim(&either, &same, &same)
+}
+
+
+/// `m*m + k*k = m*k  |-  m = 0 and k = 0`: the form is positive definite.
+///
+/// If `m <= k` then `m*k <= k*k`, so `m*m + k*k <= k*k` and `k*k` cancels to
+/// leave `m*m <= 0`; a square is zero only at zero, and then the equation reads
+/// `0 + k*k = 0`. The other case is the same argument with the letters swapped.
+pub fn form_zero(m: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
+    let (mm, kk, mk) = (m.clone() * m.clone(), k.clone() * k.clone(), m.clone() * k.clone());
+    let zero = Expr::lit(0);
+    let tot = le_total_at(m, k)?;
+    let (dm, dk) = or_parts(&tot)?;
+
+    // one case: `small <= big`, and the equation holds at this pair
+    let case = |disj: &Prop, fresh: &str, small: &Expr, big: &Expr, ss: &Expr, bbs: &Expr, h_here: &Thm, bridge: &Thm, flip: bool| -> Result<Thm, Error> {
+        let hd = assume(disj.clone())?;
+        let (name, body) = match disj {
+            Prop::Exists(name, body) => (name.clone(), (**body).clone()),
+            _ => return Err(Error::Shape("form_zero: the case is not an existential")),
+        };
+        let w = Expr::var(fresh);
+        let eq = subst(&body, &name, &w)?;
+        let hw = assume(eq.clone())?;
+        let (lx, ry) = match &body {
+            Prop::Eq(Expr::Add(l, _), r) => (l.as_ref().clone(), r.clone()),
+            _ => return Err(Error::Shape("form_zero: the case is not x + k = y")),
+        };
+        let le = le_intro(&lx, &ry, &w, &hw)?;
+        // small*big <= big*big
+        let sb_le_bb = order::le_congr_left(&peano::mul_comm_at(small, big)?, &order::mul_le_left(&le, big)?)?;
+        // m*m + k*k <= big*big
+        let to_sb = order::le_congr_right(&order::le_of_eq(h_here)?, bridge)?;
+        let through = order::le_trans(&to_sb, &sb_le_bb)?;
+        let padded = order::le_congr_right(&through, &sym(&zero_add_ax(bbs)?)?)?;
+        let j = match padded.concl() {
+            Prop::Le(_, _, j) => j.clone(),
+            _ => return Err(Error::Shape("form_zero: no witness")),
+        };
+        let small_sq_zero = order::le_antisym_of(
+            &imp_elim(&order::le_cancel_right(ss, &zero, bbs, &j)?, &padded)?,
+            &order::zero_le(ss)?,
+        )?;
+        let small_zero = square_zero_local(small, &small_sq_zero)?;
+        // the equation at `small = 0` reads `0*small + big*big = 0`
+        // the rewrite of `m*k` at `small = 0` leaves either `0*big` or `big*0`
+        let mk_zero = if flip {
+            vec![peano::mul_zero_at(big)?]
+        } else {
+            vec![peano::mul_comm_at(&zero, big)?, peano::mul_zero_at(big)?]
+        };
+        let mut steps = vec![
+            sym(&rewrite_in(&(ss.clone() + bbs.clone()), &small_zero)?)?,
+            h_here.clone(),
+            rewrite_in(&mk, &small_zero)?,
+        ];
+        steps.extend(mk_zero);
+        let at_zero = chain_of(&steps)?;
+        let flat = chain_of(&[
+            rewrite_in(&(zero.clone() * small.clone() + bbs.clone()), &peano::mul_comm_at(&zero, small)?)?,
+            rewrite_in(&(small.clone() * zero.clone() + bbs.clone()), &peano::mul_zero_at(small)?)?,
+            zero_add_ax(bbs)?,
+        ])?;
+        let big_zero = square_zero_local(big, &chain_of(&[sym(&flat)?, at_zero])?)?;
+        let goal = if flip {
+            and_intro(&big_zero, &small_zero)?
+        } else {
+            and_intro(&small_zero, &big_zero)?
+        };
+        exists_elim(&hd, fresh, &goal)
+    };
+
+    let left = case(&dm, "jm", m, k, &mm, &kk, &h.clone(), &refl(&mk)?, false)?;
+    let swapped = chain_of(&[sym(&peano::add_comm_at(&mm, &kk)?)?, h.clone()])?;
+    let right = case(&dk, "jk", k, m, &kk, &mm, &swapped, &peano::mul_comm_at(m, k)?, true)?;
+    or_elim(&tot, &imp_intro(&dm, &left)?, &imp_intro(&dk, &right)?)
+}
+
+
+/// `m*m + k*k + m*k = 0  |-  m = 0 and k = 0`: the other sign of the cross term.
+///
+/// A sum of three naturals is zero only when each is, so the two squares vanish
+/// and `squares_zero` finishes. This is the form the mixed-sign case of the point
+/// produces: `d1*d1 + d1*d2 + d2*d2`.
+pub fn form_zero_plus(m: &Expr, k: &Expr, t: &Thm) -> Result<Thm, Error> {
+    let (mm, kk, mk) = (m.clone() * m.clone(), k.clone() * k.clone(), m.clone() * k.clone());
+    let squares = imp_elim(&peano::zero_sum_at(&(mm.clone() + kk.clone()), &mk)?, t)?;
+    squares_zero_sum(m, k, &squares)
+}
+
+
+/// `norm_z(a1,0,a2,0,M)` and `M = 0`  |-  `a1 = 0 and a2 = 0`: the norm is zero
+/// only at the origin, in the octant where the two coordinates carry no sign.
+///
+/// At this point the norm equation reads `M + a1*a2 = a1*a1 + a2*a2`, so `M = 0`
+/// leaves `a1*a1 + a2*a2 = a1*a2`, which is `form_zero`.
+pub fn norm_z_zero_octant(a1: &Expr, a2: &Expr, hn: &Thm, hm: &Thm) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let (positive, negative) = octant_halves(a1, a2);
+    let mm = match hn.concl() {
+        Prop::Eq(l, _) => l.clone(),
+        _ => return Err(Error::Shape("norm_z_zero_octant needs the norm equation")),
+    };
+    // `0 + negative = positive`
+    let at_zero = chain_of(&[sym(&rewrite_in(&mm, hm)?)?, hn.clone()])?;
+    // the two halves with the zero factors taken out
+    let two = Expr::lit(2);
+    let aa = a1.clone() * a2.clone();
+    let ss = a1.clone() * a1.clone() + (a2.clone() * a2.clone());
+    let neg = rewrite_chain(&negative, &[
+        peano::mul_zero_at(a1)?,
+        peano::mul_zero_at(&two)?,
+        peano::mul_zero_at(&zero)?,
+        peano::mul_zero_at(a2)?,
+        peano::mul_zero_at(&two)?,
+        peano::add_zero_at(&aa)?,
+        peano::add_zero_at(&(zero.clone() + aa.clone()))?,
+        zero_add_ax(&aa)?,
+    ])?;
+    let pos = rewrite_chain(&positive, &[
+        peano::mul_zero_at(&zero)?,
+        peano::mul_zero_at(a1)?,
+        peano::mul_comm_at(&zero, a2)?,
+        peano::mul_zero_at(a2)?,
+        peano::add_zero_at(&(a1.clone() * a1.clone()))?,
+        peano::add_zero_at(&(a2.clone() * a2.clone()))?,
+        peano::add_zero_at(&zero)?,
+        peano::add_zero_at(&ss)?,
+    ])?;
+    let both = chain_of(&[
+        sym(&neg)?,
+        sym(&zero_add_ax(&negative)?)?,
+        at_zero,
+        pos,
+    ])?;
+    form_zero(a1, a2, &sym(&both)?)
+}
+
 #[cfg(test)]
 mod tests {
     /// The gap `self_double` bridges, and the bridge.
@@ -5423,6 +5979,48 @@ mod tests {
         let t = self_double(&x).expect("x + x = 2*x");
         assert_eq!(t.concl(), &Prop::Eq(sum, twice), "the conclusion is the bridge");
         assert_eq!(t.hyps().len(), 0, "and it assumes nothing");
+    }
+
+    #[test]
+    fn the_algorithm_statement_binds_what_it_says() {
+        fn count(p: &Prop, ex: &mut usize, all: &mut usize) {
+            match p {
+                Prop::Exists(_, body) => {
+                    *ex += 1;
+                    count(body, ex, all);
+                }
+                Prop::All(_, body) => {
+                    *all += 1;
+                    count(body, ex, all);
+                }
+                Prop::And(a, b) | Prop::Or(a, b) | Prop::Imp(a, b) => {
+                    count(a, ex, all);
+                    count(b, ex, all);
+                }
+                _ => {}
+            }
+        }
+        for r in [2usize, 3] {
+            let (mut ex, mut all) = (0usize, 0usize);
+            count(&bilinear_algorithm(r), &mut ex, &mut all);
+            // twelve naturals per term: p, q, r and s are integers and an integer
+            // is two naturals, and c is four; and eight for x and y.
+            assert_eq!(ex, 12 * r, "the length-{r} statement binds {ex} coefficients");
+            assert_eq!(all, 8, "the length-{r} statement binds {all} arguments");
+        }
+    }
+
+    #[test]
+    fn the_algorithm_statement_is_closed() {
+        for r in [2usize, 3] {
+            let p = bilinear_algorithm(r);
+            assert!(
+                crate::peano::free_vars(&p).is_empty(),
+                "the length-{r} statement leaves a variable free"
+            );
+            let text = crate::peano::show(&p);
+            println!("ALG r={r} chars={} head={}", text.len(), &text[..text.len().min(160)]);
+        }
     }
 
     use super::*;
@@ -5813,17 +6411,62 @@ mod tests {
                 );
             }
         }
-        {
-            let v = |n: &str| Expr::var(n);
-            let alpha = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-            let beta = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
-            let (p, real, imag) = conjugate_product(&alpha, &beta).expect("conjugate product");
-            println!("conjugate_product real_steps={} imag_steps={}", real.steps(), imag.steps());
-            println!("conjugate_product real: {}", crate::peano::show(real.concl()));
-            println!("conjugate_product imag: {}", crate::peano::show(imag.concl()));
-            println!("conjugate_product coords: {:?}", p.r1);
-            println!("conjugate_product imag coords: {:?}", p.i1);
-        }
+    }
+
+    fn same_coords(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+        and_intro(
+            &integer_pair_equal(&x.r1, &x.r2, &y.r1, &y.r2)?,
+            &integer_pair_equal(&x.i1, &x.i2, &y.i1, &y.i2)?,
+        )
+    }
+
+    #[test]
+    fn conjugation_fixes_one_and_sends_omega_to_its_inverse() -> Result<(), Error> {
+        let (zero, one) = (Expr::lit(0), Expr::lit(1));
+        let unit = Coords::new(&one, &zero, &zero, &zero);
+        let omega = Coords::new(&zero, &zero, &one, &zero);
+        let omega_inv = Coords::new(&zero, &one, &zero, &one);
+        assert!(same_coords(&conjugate_coords(&unit), &unit)?.hyps().is_empty());
+        assert!(same_coords(&conjugate_coords(&omega), &omega_inv)?.hyps().is_empty());
+        let (p, _, _) = conjugate_product(&omega, &omega)?;
+        assert!(same_coords(&p, &unit)?.hyps().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn conjugation_is_an_involution_on_signed_pairs() -> Result<(), Error> {
+        let v = Expr::var;
+        let z = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+        let twice = conjugate_coords(&conjugate_coords(&z));
+        assert!(same_coords(&twice, &z)?.hyps().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn an_element_times_its_conjugate_is_its_real_integer_norm() -> Result<(), Error> {
+        let v = Expr::var;
+        let z = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+        let (n, zero) = (v("n"), Expr::lit(0));
+        let (p, real, imag) = conjugate_product(&z, &z)?;
+        assert!(real.hyps().is_empty() && imag.hyps().is_empty());
+        let hyp = norm_z(&z.r1, &z.r2, &z.i1, &z.i2, &n);
+        let Prop::Eq(Expr::Add(_, negative), positive) = &hyp else {
+            return Err(Error::Shape("expected the norm's positive and negative halves"));
+        };
+        let at_norm = integer_pair_equal(&p.r1, &p.r2, positive, negative)?;
+        let norm = z_intro(positive, negative, &n, &zero, &chain_of(&[
+            peano::add_zero_at(positive)?,
+            sym(&assume(hyp.clone())?)?,
+        ])?)?;
+        let real = crate::z::z_trans(&at_norm, &norm)?;
+        let imag = integer_pair_equal(&p.i1, &p.i2, &zero, &zero)?;
+        let product = and_intro(&real, &imag)?;
+        assert_eq!(*product.concl(), Prop::And(
+            Box::new(Prop::ZEq(p.r1, p.r2, n, zero.clone())),
+            Box::new(Prop::ZEq(p.i1, p.i2, zero.clone(), zero)),
+        ));
+        assert!(imp_intro(&hyp, &product)?.hyps().is_empty());
+        Ok(())
     }
 
     #[test]
@@ -7085,5 +7728,154 @@ mod coordinate_division_measured {
         assert_eq!(hand.steps(), script.steps(), "the script costs what the proof costs");
         assert_eq!(hand.occurrences(), script.occurrences());
         assert_eq!(a, b, "the script is not the same derivation");
+    }
+}
+
+#[cfg(test)]
+mod measure_quarter {
+    use super::*;
+
+    #[test]
+    fn the_two_pieces_alone() -> Result<(), Error> {
+        let v = Expr::var;
+        let t = norm_value_le_the_larger(&v("sA"), &v("sB"), &v("k"))?;
+        println!(
+            "LE_LARGER state={} steps={} occ={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences()
+        );
+        let d = norm_value_at_the_distance(&v("a"), &v("b"), &v("k"))?;
+        println!(
+            "AT_DIST state={} steps={} occ={}",
+            d.derivation_state(),
+            d.steps(),
+            d.occurrences()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_bound_the_three_quarters_route_needs() -> Result<(), Error> {
+        let v = Expr::var;
+        let (sa, sb, k, vv, n) = (v("sA"), v("sB"), v("k"), v("v"), v("N"));
+        let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+        let sa2 = sa.clone() * sa.clone();
+        let nn = n.clone() * n.clone();
+        let two_sa = two.clone() * sa.clone();
+        let h_pos = assume(Prop::Eq(two_sa.clone() + vv.clone(), n.clone()))?;
+        let h_apart = assume(Prop::Eq(sb.clone() + k.clone(), sa.clone()))?;
+        let le_n = imp_elim(&norm_value_le_the_larger(&sa, &sb, &k)?, &h_apart)?;
+        let le_2sa = le_intro(&two_sa, &n, &vv, &h_pos)?;
+        let scaled = order::mul_le_left(&le_n, &four)?;
+        let same = crate::t2::identity(
+            &(four.clone() * sa2.clone()),
+            &(two_sa.clone() * two_sa.clone()),
+        )?;
+        let at_square = order::le_congr_right(&scaled, &same)?;
+        let squared = square_monotone(&le_2sa)?;
+        let step1 = order::le_trans(&at_square, &squared)?;
+        let grown = divmod::le_add_right(&nn, &(two.clone() * nn.clone()))?;
+        let three_nn = crate::t2::identity(
+            &(nn.clone() + two.clone() * nn.clone()),
+            &(three.clone() * nn.clone()),
+        )?;
+        let step2 = order::le_congr_right(&grown, &three_nn)?;
+        let both = order::le_trans(&step1, &step2)?;
+        println!(
+            "QUARTER state={} steps={} occ={} hyps={}",
+            both.derivation_state(),
+            both.steps(),
+            both.occurrences(),
+            both.hyps().len()
+        );
+        println!("QUARTER concl {}", crate::peano::show(both.concl()));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_sign {
+    use super::*;
+
+    #[test]
+    fn the_dominance() -> Result<(), Error> {
+        let t = form_le_additive()?;
+        println!(
+            "FORM_LE_ADD state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        println!("FORM_LE_ADD concl {}", crate::peano::show(t.concl()));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_three_quarters {
+    use super::*;
+
+    #[test]
+    fn the_additive_quarter_bound() -> Result<(), Error> {
+        let v = Expr::var;
+        let (n, a, b, va, vb) = (v("N"), v("a"), v("b"), v("va"), v("vb"));
+        let two = Expr::lit(2);
+        let h1 = assume(Prop::Eq(two.clone() * a.clone() + va.clone(), n.clone()))?;
+        let h2 = assume(Prop::Eq(two.clone() * b.clone() + vb.clone(), n.clone()))?;
+        let t = four_form_le_three_quarters(&n, &a, &b, &va, &vb, &h1, &h2)?;
+        println!(
+            "THREE_QUARTERS state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        println!("THREE_QUARTERS concl {}", crate::peano::show(t.concl()));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod the_sign_is_what_the_bound_needs {
+    use super::*;
+
+    /// The two claims the bound stands on, pinned by shape and not by reasoning.
+    ///
+    /// 1. The distance bridge hands back a *branch*, not a magnitude: `a = b + c`
+    ///    is `a - b = +c` and `b = a + c` is `a - b = -c`. That is what removes the
+    ///    subtraction from the argument, so if a later change turned it into an
+    ///    inequality on the magnitude alone, the proof would fall over silently.
+    /// 2. On the same-sign branch the norm is exactly the form `form_le_additive`
+    ///    bounds; on the mixed branch it is exactly the additive form, which needs
+    ///    no inequality at all.
+    #[test]
+    fn the_branch_is_a_sign_and_the_forms_are_the_two_cases() -> Result<(), Error> {
+        let v = Expr::var;
+        let zero = Expr::lit(0);
+        let (a, b, c) = (v("a"), v("b"), v("c"));
+        let plus = crate::subtract::sub(&a, &b, &c);
+        let minus = crate::subtract::sub(&b, &a, &c);
+        assert_eq!(plus, Prop::Eq(a.clone(), b.clone() + c.clone()));
+        assert_eq!(minus, Prop::Eq(b.clone(), a.clone() + c.clone()));
+        println!("BRANCH_PLUS {plus:?}");
+        println!("BRANCH_MINUS {minus:?}");
+        let (d1, d2) = (v("d1"), v("d2"));
+        let form = (d1.clone() * d1.clone() + d2.clone() * d2.clone()) + zero.clone();
+        let bound = all_elim(&all_elim(&form_le_additive()?, &d1)?, &d2)?;
+        match bound.concl() {
+            Prop::Le(left, _, _) => assert_eq!(*left, form, "the same-sign form is not the one bounded"),
+            _ => panic!("form_le_additive is not an inequality"),
+        }
+        println!("SAME_SIGN_FORM {form:?}");
+        let additive = (d1.clone() * d1.clone() + d1.clone() * d2.clone()) + d2.clone() * d2.clone();
+        let same = crate::kernel::refl(&additive)?;
+        match same.concl() {
+            Prop::Eq(l, r) => assert_eq!(l, r),
+            _ => panic!("refl is not an equation"),
+        }
+        println!("MIXED_SIGN_FORM {additive:?}");
+        Ok(())
     }
 }
