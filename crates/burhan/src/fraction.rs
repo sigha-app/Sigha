@@ -3,7 +3,7 @@
 //! This is a library, not a general quotient type.
 
 use crate::kernel::{Error, Expr, Op, Prop, Thm};
-use crate::recorder::{assume, eval_lit, exists_elim, imp_elim, imp_intro, lit_ne, mul_congr, refl, succ_add_ax, succ_lit, succ_mul_ax, sym, trans};
+use crate::recorder::{and_intro, assume, eval_lit, exists_elim, exists_intro, imp_elim, imp_intro, le_intro, lit_ne, mul_congr, refl, succ_add_ax, succ_lit, succ_mul_ax, sym, trans};
 use crate::{order, peano};
 
 #[derive(Clone, Debug)]
@@ -294,16 +294,148 @@ pub fn fraction_transitive() -> Result<Thm, Error> {
     )
 }
 
+/// `forall n p. n*S(p) = n*S(p)`: reflexivity of `equivalent`, closed.
+///
+/// `Fraction::equivalent_refl` proves it at one representative and that is one
+/// `refl`; what it does not do is bind the two names, so the registry entry is
+/// this and not the method. The two `all_intro`s are the whole of the
+/// difference, and the statement is the one a caller rewriting with
+/// `equivalent` reaches for first.
+pub fn fraction_equivalent_refl() -> Result<Thm, Error> {
+    let a = representative("n1", "p1");
+    close(a.equivalent_refl()?, &["n1", "p1"])
+}
+
+/// The comparison of `m*a` with `n*S(p)` carried across a proportion, one way.
+///
+/// `eq` is `a*q = c*S(p)`: the proportion read for the representative being left
+/// (`a/S(p)`) and the one being entered (`c/q`). The hypothesis is the
+/// comparison `m*a <= n*S(p)` with its witness, and the conclusion is
+/// `m*c <= n*q` with a witness of its own.
+///
+/// The route is the one multiplication pays for, and nothing else: scale by `q`,
+/// which turns both sides into a product with `S(p)` on the right; rewrite the
+/// scaled left side into `(m*c)*S(p)` through the proportion; cancel `S(p)`.
+/// `q` is a successor by construction - it is a denominator - so the
+/// cancellation is `le_mul_cancel_right` and needs no case split on a sign.
+fn comparison_crosses_the_proportion(
+    own_num: &Expr,
+    own_pred: &Expr,
+    other_num: &Expr,
+    other_den: &Expr,
+    m: &Expr,
+    n: &Expr,
+    eq: &Thm,
+) -> Result<Thm, Error> {
+    let own_den = Expr::Succ(Box::new(own_pred.clone()));
+    let from_body = Prop::Le(
+        m.clone() * own_num.clone(),
+        n.clone() * own_den.clone(),
+        Expr::var("k"),
+    );
+    let from = Prop::Exists("k".to_string(), Box::new(from_body));
+    let to_body = Prop::Le(
+        m.clone() * other_num.clone(),
+        n.clone() * other_den.clone(),
+        Expr::var("k"),
+    );
+    let to = Prop::Exists("k".to_string(), Box::new(to_body.clone()));
+
+    let ex = assume(from.clone())?;
+    let j = Expr::var("j");
+    let branch = crate::open!(ex, "j", |hle| {
+        // q*(m*a) <= q*(n*S(p)), witness q*j
+        let scaled = order::mul_le_left(&hle, other_den)?;
+        // q*(m*a) = (m*c)*S(p)
+        let left = peano::chain(&[
+            pull_out(other_den, m, own_num)?,                            // q*(m*a) = (m*q)*a
+            peano::mul_assoc_at(m, other_den, own_num)?,                 // (m*q)*a = m*(q*a)
+            mul_congr(&refl(m)?, &peano::mul_comm_at(other_den, own_num)?)?, // m*(q*a) = m*(a*q)
+            mul_congr(&refl(m)?, eq)?,                                   // m*(a*q) = m*(c*S(p))
+            sym(&peano::mul_assoc_at(m, other_num, &own_den)?)?,         // m*(c*S(p)) = (m*c)*S(p)
+        ])?;
+        // q*(n*S(p)) = (n*q)*S(p)
+        let right = pull_out(other_den, n, &own_den)?;
+        let moved_left = order::le_congr_left(&sym(&left)?, &scaled)?;
+        let moved = order::le_congr_right(&moved_left, &right)?;
+        let cancel = order::le_mul_cancel_right(
+            &(m.clone() * other_num.clone()),
+            &(n.clone() * other_den.clone()),
+            own_pred,
+            &(other_den.clone() * j.clone()),
+        )?;
+        // m*c + k = n*q
+        let sums = imp_elim(&cancel, &moved)?;
+        crate::open!(sums, "j2", |hsum| {
+            let le = le_intro(
+                &(m.clone() * other_num.clone()),
+                &(n.clone() * other_den.clone()),
+                &Expr::var("j2"),
+                &hsum,
+            )?;
+            exists_intro(&to_body, "k", &Expr::var("j2"), &le)
+        })
+    })?;
+    let _ = to;
+    imp_intro(&from, &branch)
+}
+
+/// `a/S(p) = c/q  |-  forall m n. (m*a <= n*S(p)) <=> (m*c <= n*q)`.
+///
+/// The comparison that defines a proportion, at the tree's own `Le`: two
+/// representatives of the same value compare the same way against every pair of
+/// multiples. The arrow is not a new rule and the order is not strict - `Le`
+/// carries its witness, so each direction hands one over instead of deciding a
+/// sign.
+///
+/// Both directions are the same lemma with the two representatives swapped: the
+/// backward direction is `comparison_crosses_the_proportion` at `(c, q)` and
+/// `(a, S(p))` under the symmetric hypothesis, which `sym` reads off the one
+/// hypothesis. So the biconditional costs one proof, twice.
+pub fn proportion_implies_same_multiples() -> Result<Thm, Error> {
+    let (n1, p1) = (Expr::var("n1"), Expr::var("p1"));
+    let (n2, p2) = (Expr::var("n2"), Expr::var("p2"));
+    let (m, n) = (Expr::var("m"), Expr::var("n"));
+    let (a, b) = (representative("n1", "p1"), representative("n2", "p2"));
+    let proportion = a.equivalent(&b);
+    let h = assume(proportion.clone())?;
+    let forward = comparison_crosses_the_proportion(
+        &n1,
+        &p1,
+        &n2,
+        &b.denominator(),
+        &m,
+        &n,
+        &h,
+    )?;
+    let backward = comparison_crosses_the_proportion(
+        &n2,
+        &p2,
+        &n1,
+        &a.denominator(),
+        &m,
+        &n,
+        &sym(&h)?,
+    )?;
+    let both = and_intro(&forward, &backward)?;
+    close(
+        imp_intro(&proportion, &both)?,
+        &["n1", "p1", "n2", "p2", "m", "n"],
+    )
+}
+
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about fractions";
 
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
+        ("fraction_equivalent_refl", fraction_equivalent_refl()?),
         ("fraction_le_respects_the_left_equivalence", fraction_le_respects_the_left_equivalence()?),
         ("fraction_le_respects_the_right_equivalence", fraction_le_respects_the_right_equivalence()?),
         ("fraction_symmetric", fraction_symmetric()?),
         ("fraction_transitive", fraction_transitive()?),
+        ("proportion_implies_same_multiples", proportion_implies_same_multiples()?),
     ])
 }
 
@@ -386,6 +518,41 @@ mod tests {
 
     fn implies(a: Prop, b: Prop) -> Prop {
         Prop::Imp(Box::new(a), Box::new(b))
+    }
+
+    /// The comparison a proportion preserves, at the shape the kernel holds.
+    fn compared(x: &Expr, y: &Expr) -> Prop {
+        Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Le(x.clone(), y.clone(), Expr::var("k"))),
+        )
+    }
+
+    #[test]
+    fn a_proportion_is_the_same_comparison_at_every_pair_of_multiples() {
+        let (a, b) = (representative("n1", "p1"), representative("n2", "p2"));
+        let (m, n) = (Expr::var("m"), Expr::var("n"));
+
+        let refl = fraction_equivalent_refl().unwrap();
+        assert_eq!(peel(&refl, &["n1", "p1"]), &a.equivalent(&a));
+
+        let same = proportion_implies_same_multiples().unwrap();
+        let forward = implies(
+            compared(&(m.clone() * a.numerator.clone()), &(n.clone() * a.denominator())),
+            compared(&(m.clone() * b.numerator.clone()), &(n.clone() * b.denominator())),
+        );
+        let backward = implies(
+            compared(&(m.clone() * b.numerator.clone()), &(n.clone() * b.denominator())),
+            compared(&(m.clone() * a.numerator.clone()), &(n.clone() * a.denominator())),
+        );
+        assert_eq!(
+            peel(&same, &["n1", "p1", "n2", "p2", "m", "n"]),
+            &implies(
+                a.equivalent(&b),
+                Prop::And(Box::new(forward), Box::new(backward)),
+            )
+        );
+        println!("{}", same.measure_line());
     }
 
     #[test]
