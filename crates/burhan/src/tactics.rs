@@ -969,6 +969,67 @@ fn fresh_hole(goal: &Goal) -> Option<String> {
     None
 }
 
+/// The left disjunct: a goal `p or q` becomes the goal `p`.
+///
+/// The other side is carried in the answer, because `or_intro_left` needs it to state the
+/// disjunction it concludes. Two entries rather than one, `or_left` and `or_right`, is how
+/// the list chooses a side: `attempt` tries them in order and moves to the next entry when
+/// a subgoal stops, so a disjunction whose right side is the provable one closes on the
+/// second entry and nothing has to guess.
+pub struct OrLeft;
+
+impl Tactic for OrLeft {
+    fn name(&self) -> &'static str {
+        "or_left"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Or(p, q) = goal.target() else {
+            return Ok(None);
+        };
+        let (p, q) = ((**p).clone(), (**q).clone());
+        Ok(Some(Outcome::Split {
+            goals: vec![goal.with_target(p)],
+            build: Box::new(move |subs| match subs.as_slice() {
+                [only] => crate::recorder::or_intro_left(only, &q),
+                _ => Err(Error::Shape("or_left: one side takes one subgoal")),
+            }),
+        }))
+    }
+}
+
+/// The right disjunct: a goal `p or q` becomes the goal `q`.
+///
+/// The second half of the choice `or_left` starts, and the entry that closes a disjunction
+/// whose left side is false.
+pub struct OrRight;
+
+impl Tactic for OrRight {
+    fn name(&self) -> &'static str {
+        "or_right"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Or(p, q) = goal.target() else {
+            return Ok(None);
+        };
+        let (p, q) = ((**p).clone(), (**q).clone());
+        Ok(Some(Outcome::Split {
+            goals: vec![goal.with_target(q)],
+            build: Box::new(move |subs| match subs.as_slice() {
+                [only] => crate::recorder::or_intro_right(&p, only),
+                _ => Err(Error::Shape("or_right: one side takes one subgoal")),
+            }),
+        }))
+    }
+}
+
 /// The order relation: a goal `Le(a, b, k)` becomes the equation behind it.
 ///
 /// `Le(a, b, k)` is `a + k = b` with the witness written down, so the goal is not closed
@@ -1166,7 +1227,7 @@ impl Tactic for Rewrite {
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     static LIST: &[&dyn Tactic] =
-        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &Le, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
+        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &Le, &OrLeft, &OrRight, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
     LIST
 }
 
