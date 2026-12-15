@@ -234,6 +234,46 @@ macro_rules! wrap_at {
     }};
 }
 
+/// Print one coverage probe: the hand-written theorem beside the script that was
+/// written with the macros, as statement, counters, state and artifact.
+///
+/// This is a measurement, not a guard: it prints what the two spellings came to and
+/// refuses only a script that proves a different statement. Whether the artifacts
+/// are the same text is the number the caller is reading, and a probe that differs
+/// is a finding, not a broken test.
+#[cfg(test)]
+pub fn report_probe(label: &str, hand: &Thm, script: &Thm) {
+    assert_eq!(
+        hand.concl(),
+        script.concl(),
+        "{label}: the script proves a different statement"
+    );
+    let a = crate::recorder::emit(hand).expect("the hand-written derivation emits");
+    let b = crate::recorder::emit(script).expect("the script emits");
+    let fnv = |bytes: &[u8]| -> u64 {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for byte in bytes {
+            h ^= *byte as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h
+    };
+    println!(
+        "PROBE {label}: state {}/{} steps {}/{} occ {}/{} bytes {}/{} fnv {:016x}/{:016x} same={}",
+        hand.derivation_state(),
+        script.derivation_state(),
+        hand.steps(),
+        script.steps(),
+        hand.occurrences(),
+        script.occurrences(),
+        a.len(),
+        b.len(),
+        fnv(a.as_bytes()),
+        fnv(b.as_bytes()),
+        a == b
+    );
+}
+
 /// Which child of a node a rewrite descends into.
 ///
 /// `Succ` has one child, so `L` is the only side that names anything there.
