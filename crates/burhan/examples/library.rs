@@ -164,7 +164,15 @@ fn registered_in(text: &str, _masked: &str, module: &str) -> Vec<(String, String
     // The entries are string literals, which `mask` blanks, so this reads the original text.
     let mut out = Vec::new();
     let chars: Vec<char> = text.chars().collect();
-    let Some(pos) = text.find("pub fn derived()") else { return out };
+    // `text.find` gives a byte offset; every index below is a char index, so the pattern is
+    // found in the char vector. A file with one non-ASCII byte before the list made the two
+    // disagree and the parse came back empty.
+    let pat: Vec<char> = "pub fn derived()".chars().collect();
+    let mut pos = None;
+    for s in 0..chars.len().saturating_sub(pat.len()) {
+        if chars[s..s + pat.len()] == pat[..] { pos = Some(s); break; }
+    }
+    let Some(pos) = pos else { return out };
     let mut i = pos;
     while i < chars.len() && chars[i] != '{' { i += 1; }
     let open = i;
@@ -316,18 +324,21 @@ fn main() {
     }
     std::fs::write(&out_path, out).unwrap();
     eprintln!("rows {} unresolved {} defs {} thm_of {} registered {}", rows.len(), unresolved, defs.values().map(|v| v.len()).sum::<usize>(), thm_of.len(), registered.len());
+    for (m, es) in registered.iter() {
+        if m == "eisenstein" || m == "trig" { eprintln!("entries in {m}: {}", es.len()); }
+    }
     eprintln!("probe divmod_identity deps {:?}", deps_of.get("divmod_identity"));
     eprintln!("probe callers mul_one {}", callers.get("mul_one").map(|s| s.len()).unwrap_or(0));
-    for probe in ["norm_nat_total", "mul_le_right"] {
+    for probe in ["align", "brahma", "distance_le_of_region"] {
         if let Some(ds) = defs.get(probe) {
             for d in ds {
                 let calls = calls_in(masked_of.get(&d.module).map(|s| s.as_str()).unwrap_or(""), d.body);
-                eprintln!("probe {probe} in {} body {}..{} calls {:?}", d.module, d.body.0, d.body.1, &calls[..calls.len().min(12)]);
+                eprintln!("probe {probe} in {} body {}..{} calls {:?}", d.module, d.body.0, d.body.1, &calls[..calls.len().min(14)]);
             }
         }
         let reg = registered.values().flatten().find(|(n, _e, _l)| n == probe);
-        if let Some((n, e, l)) = reg {
-            eprintln!("probe {probe} entry line {l} expr {} -> resolve {:?}", &e[..e.len().min(90)], resolve(e, "eisenstein", &defs));
+        if let Some((_n, e, l)) = reg {
+            eprintln!("probe {probe} entry line {l} expr {} -> resolve {:?}", &e[..e.len().min(80)], resolve(e, "eisenstein", &defs));
         }
         eprintln!("probe {probe} walk {:?}", deps_of.get(probe));
     }
