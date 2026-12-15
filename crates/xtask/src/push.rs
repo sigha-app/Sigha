@@ -18,7 +18,7 @@
 
 use std::process::Command;
 
-pub(crate) const GATES: [&str; 8] = [
+pub(crate) const GATES: [&str; 9] = [
     "laws --check",
     "matrix --check",
     // `docs/code-map.md` is generated from the tree and went red in CI three times
@@ -29,6 +29,11 @@ pub(crate) const GATES: [&str; 8] = [
     // The same class: `tables --check` is the one that reads the generated tables,
     // and a tree that names `tables` in its `Gates:` trailer had never run it.
     "tables --check",
+    // The library page: `docs/burhan-library.md` is rendered from the tree, so a theorem
+    // that moves and a page that still says the old number is a red gate and not a
+    // footnote. `--write` is never in CI: a step that regenerated the page would hide the
+    // change instead of failing on it.
+    "library --check",
     "checks-wired --check",
     "warnings",
     // 1 second when the crates are fresh and 36 when the flags changed: the
