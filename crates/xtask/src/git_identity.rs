@@ -556,7 +556,7 @@ fn gates_trailer(body: &str) -> Gates {
 /// already holds. The boundary cannot go stale either. A commit that does not
 /// descend from it was written before the rule; a commit that does - including a
 /// rebased copy of an old one - is the rule's business.
-const RULE_LANDED: &str = "e587eb2262e3b2a906126570faaeeff21543e2ff";
+const RULE_LANDED: &str = "04ac983fb8e82bce3e6071a06972e255f72c5c67";
 
 /// Whether a commit was written before the rule landed.
 ///
