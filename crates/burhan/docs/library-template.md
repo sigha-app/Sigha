@@ -681,6 +681,7 @@ The module that owns the operation a statement is written with:
 | `eisenstein` | the norm on the Eisenstein integers, the arithmetic, and the distances |
 | `eisenstein_nt` | divides, unit, associate, prime and irreducible, with their laws |
 | `fraction` | fractions as representatives, and the equivalence the order respects |
+| `gauss` | the shear that carries a binary form, and the discriminant it keeps |
 | `grassmann` | the exterior algebra, one integer coordinate per subset of the basis |
 | `kraft` | the Kraft inequality on finite binary prefix trees, and the depth weights |
 | `lattice` | the triangle law, the polarisation, and Pythagoras over `Z[w]` |

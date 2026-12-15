@@ -33,7 +33,7 @@ const DOMAINS: [&[&str]; 10] = [
     &["parity"],
     &["z", "zorder"],
     &["fraction"],
-    &["eisenstein", "eisenstein_nt", "lattice", "metric", "trig"],
+    &["eisenstein", "eisenstein_nt", "gauss", "lattice", "metric", "trig"],
     &["affine", "dual", "grassmann"],
     &["kraft", "c3", "machine"],
     &["data"],
