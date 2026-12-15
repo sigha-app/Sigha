@@ -652,9 +652,15 @@ mod tests {
         // `graph` and `tables` are gates of the push now, which is why this uses the
         // name the hand-typed line carried after it had left the list: the case the
         // check is for is a name the command does not run, whatever it is.
-        let (missing, invented) = gate_names(
-            "laws,matrix,graph,tables,checks-wired,warnings,casts,claims,fixtures,trust",
+        // The list the push runs, read from the push itself, plus two names it does
+        // not run: a copy typed here goes stale the next time a gate is added, and
+        // the day `library` was added this test was the thing that stayed behind.
+        let line = crate::push::gates_line();
+        let names = format!(
+            "{},fixtures,trust",
+            line.strip_prefix("Gates: ").expect("the line names the trailer")
         );
+        let (missing, invented) = gate_names(&names);
         assert!(
             missing.is_empty(),
             "every gate the push runs is named here: {missing:?}"
