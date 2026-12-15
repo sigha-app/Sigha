@@ -195,10 +195,9 @@ jobs:
       # verdict cannot differ on a pull request from the verdict a push to main gets
       # minutes later: it mutates the tree and runs the suite, and the tree is the same
       # tree. The owner's decision on 16 December is that it stops here rather than being
-      # sharded or gated behind a label. It runs nightly on main in
-      # `.github/workflows/mutate.yml` and nowhere else, so a mutant lives at most until
-      # the next nightly. Every other check in this step still runs on every push and
-      # every pull request.
+      # sharded or gated behind a label, and `.github/workflows/mutate.yml` is deleted, so
+      # no schedule runs it either. `fuzz` stops by the same decision. Every other check
+      # in this step still runs on every push and every pull request.
       - name: the checks
         # The range the trailer check reads: the tree this job measures is the merge
         # result, and the commits it judges are the ones that will land. On a pull
@@ -215,74 +214,72 @@ jobs:
           TRAILERS_RANGE: ${{ github.event_name == 'pull_request' && format('origin/main..{0}', github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
         run: |
           set -euo pipefail
-          # The six checks that read the tree against a committed list, in one
-          # command: laws, matrix, fixtures, checks-wired, lanes, generated. They
-          # are one step because they are the same shape and the same order of
-          # time - measured on one core on 12 December, laws 18.0 s and the other
-          # five between 0.8 s and 3.4 s - and each still prints its own lines
-          # under its own name. `cargo xtask tables --check` writes one verdict
-          # line per check to this run's summary, so a red one names itself there
-          # the way a red step used to.
-          cargo xtask tables --check
-          # `docs/burhan-library.md` is not written by hand: it is the template
-          # `crates/burhan/docs/library-template.md` with every number read from the tree,
-          # and `--check` renders it and compares byte for byte. `--write` is not in this
-          # file on purpose - a workflow that regenerated the page would hide a change in it.
-          cargo xtask library --check
-          # The numeric guards `gates/contracts.tsv` states, read back out of the
-          # source and compared with what burhan prints. It is here rather than in
-          # `gates/wiring.tsv` because it is deterministic: it reads text and a
-          # binary's output, not a clock, so the answer is the same on this runner
-          # as on any machine. `cargo xtask contracts --check` runs the binary
-          # itself, so a fresh runner needs no build step in front of it.
-          cargo xtask contracts --check
-          # The trust counter's pin: every cell of `gates/trust/matrix.tsv` read
-          # against the tree. It ran only by hand until 13 December, and on that
-          # day main was green here while `trust --check` refused it - ten sites
-          # had moved into `named` and the pin still held the old numbers - so the
-          # refusal crossed a merge without a step to stop it.
-          cargo xtask trust --check
-          # The same shape, one counter over: the functions in the input surface
-          # with no claim, no `no-claim:` reason, no contract row and no edge row,
-          # against `CLAIM_PIN`. It was a push-time command too, and it is here for
-          # the reason the trust pin is here: a number only a person runs is a
-          # number that is right until somebody forgets.
-          cargo xtask claims --check
-          # The contract the tests carry: every test prints the numbers it measured
-          # and `gates/test-measurements.tsv` records them. Without `--write` the
-          # command compares and exits non-zero on a disagreement, a test that
-          # prints nothing, or a row no test prints.
-          cargo xtask test-measurements
-          # The six checks that read the tree against a committed list, in one
-          # command: laws, matrix, fixtures, checks-wired, lanes, generated. They
-          # are one step because they are the same shape and the same order of
-          # time - measured on one core on 12 December, laws 18.0 s and the other
-          # five between 0.8 s and 3.4 s - and each still prints its own lines
-          # under its own name. `cargo xtask tables --check` writes one verdict
-          # line per check to this run's summary, so a red one names itself there
-          # `mutate --check` does not run in this workflow at all. It was 181 s of this
-          # step's 218 s, and its verdict on a pull request cannot differ from the
-          # verdict a push to main gets minutes later: it mutates the tree and runs the
-          # suite, and the tree is the same tree. The owner's decision on 16 December is
-          # that it stops here rather than being sharded or gated, so the `mutate` label
-          # no longer starts it either: a label that starts a 181 s check is a check that
-          # runs because somebody remembered it, and the ones that mattered were the ones
-          # nobody labelled. It runs nightly on main in `.github/workflows/mutate.yml`
-          # and nowhere else, so a mutant lives at most until the next nightly.
+          # The checks below read the tree against a committed list and none of them
+          # reads another's output, so they run side by side instead of one after
+          # another. The step was 489 s of the ten commands' sum; `test-measurements`
+          # alone is 192 s of it, so the floor here is the slowest check and not the
+          # total. Two things make the concurrency safe rather than merely parallel:
+          # everything is compiled first (`cargo xtask` is `cargo run`, and four of
+          # those at once would serialize on the target-dir lock), and `mutate` is
+          # not in the set - it rewrites the tree, so it runs last, alone.
+          #
+          # Each check keeps its own log and its exit code and wall clock land in a
+          # status file, so a red one names itself in the table below and its output
+          # follows it; the step's verdict is the union, not the first failure.
+          cargo build --offline --quiet -p xtask -p sigha-cli
+          cargo test --offline --quiet -p burhan --no-run
+          out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
+          jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
+          names=(tables library contracts trust claims test-measurements harness-checks warnings git-identity)
+          cmds=(
+            "cargo xtask tables --check"
+            "cargo xtask library --check"
+            "cargo xtask contracts --check"
+            "cargo xtask trust --check"
+            "cargo xtask claims --check"
+            "cargo xtask test-measurements"
+            "cargo xtask harness-checks"
+            "cargo xtask warnings"
+            "cargo xtask git-identity --trailers --range $TRAILERS_RANGE"
+          )
+          running=0
+          for i in "${!names[@]}"; do
+            (
+              start=$(date +%s%N)
+              bash -c "${cmds[$i]}" >"$out/${names[$i]}.log" 2>&1
+              code=$?
+              end=$(date +%s%N)
+              echo "$code $(( (end - start) / 1000000 ))" >"$out/${names[$i]}.status"
+            ) &
+            running=$((running + 1))
+            if [ "$running" -ge "$jobs" ]; then wait -n || true; running=$((running - 1)); fi
+          done
+          wait
+          failed=0
+          echo
+          printf '%-20s %-4s %8s\n' check rc seconds
+          for name in "${names[@]}"; do
+            code=1; ms=0
+            if [ -f "$out/$name.status" ]; then read -r code ms <"$out/$name.status" || true; fi
+            printf '%-20s %-4s %8s\n' "$name" "$code" "$(awk -v ms="$ms" 'BEGIN { printf "%.1f", ms/1000 }')"
+            [ "$code" = "0" ] || failed=$((failed + 1))
+          done
+          # `mutate --check` is off by the owner's decision of 16 December: it does
+          # not run on a pull request, it does not run on a push, and
+          # `.github/workflows/mutate.yml` is deleted, so no schedule runs it either.
+          # The `mutate` label no longer starts it; the command still works by hand.
           echo "mutate --check: not run here, and not on a schedule either - .github/workflows/mutate.yml is deleted by the owner's decision of 16 December. The command still works by hand"
-          # `fuzz` stops here too, by the same decision as `mutate` on 16 December: it
-          # does not run on a pull request and it does not run on a push to main. It is
-          # not wired into any other workflow either, so nothing runs it now; the
-          # command is still in the tree and `cargo xtask fuzz` still works by hand.
-          echo "fuzz: not run here - it is off by the owner's decision of 16 December, and no workflow runs it"
-          cargo xtask harness-checks
-          cargo xtask warnings
-          # memory-graph --check compares the diagram in MEMORY.md against the
-          # edge list. This repository has never had a MEMORY.md (1327 commits,
-          # none of them touching it), so the step verified nothing on every run
-          # and is gone. The command now fails when the file is missing, so the
-          # day a MEMORY.md lands, this line comes back with it.
-          cargo xtask git-identity --trailers --range "${TRAILERS_RANGE}"
+          # `fuzz` stops by the same decision, so it is out of the set above.
+          if [ "$failed" -gt 0 ]; then
+            echo; echo "checks: $failed failed; their output follows"
+            for name in "${names[@]}"; do
+              code=0
+              if [ -f "$out/$name.status" ]; then read -r code _ <"$out/$name.status" || true; fi
+              if [ "$code" != "0" ]; then echo; echo "===== $name (rc=$code)"; cat "$out/$name.log" || true; fi
+            done
+            exit 1
+          fi
+          echo; echo "checks: all ${#names[@]} passed"
 
       # The generated tables left git on 12 December. `.github/LANES.md`,
       # `docs/burhan-matrix.md` and `gates/matrix/burhan-statements.tsv` are
@@ -381,7 +378,7 @@ jobs:
             echo "### linux-gnu"
             echo "- ran: host build, then the two-item bar a landing is measured by (cargo check --workspace --all-targets, cargo xtask ra-real --fail-on-errors)"
             echo "- ran: the doctests nextest does not run (cargo test --doc). The workspace suite is not here: it runs in the suite job, five shards, and this job does not run it a second time."
-            echo "- ran: the checks the gate used to aggregate (cargo xtask tables --check for laws, matrix, fixtures, checks-wired, lanes and generated; then fuzz, harness-checks, warnings, git-identity --trailers). There is no gate: nothing has to pass before a push."
+            echo "- ran: the checks the gate used to aggregate (cargo xtask tables --check for laws, matrix, fixtures, checks-wired, lanes and generated; then harness-checks, warnings, git-identity --trailers), side by side, each with its own line in the table above."
             echo "- ran: the three checks that read clippy, in one pass (cargo xtask clippy --check: clippy-sites, casts, clippy-pin-scan), with a verdict line each in this summary"
             echo "- not run: mutate --check and fuzz, both off by the owner on 16 December, and neither is wired anywhere now that .github/workflows/mutate.yml is deleted. The two commands still work by hand."
             echo "- ran: the tree shot twice in two separate processes on one X display (:98), compared md5 to md5 (the capture-settling acceptance)"
