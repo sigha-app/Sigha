@@ -310,12 +310,14 @@ EOF
   (`eisenstein.rs:6300`, 30,412 steps / **303,322 occurrences**, `emittable`) proves the
   identity at four variables, on the slice whose second half of each coordinate is the
   literal `0` (`eisenstein.rs:6308-6309`).
-- **measured** the general eight-variable statement was priced by an unregistered
-  `#[cfg(test)]` probe on `8ce33113` - built, measured, and reverted before any commit:
-  `derived()` was never touched, the catalogue never saw it, and it is in no tree and no
-  commit, so `git grep` will not find it. It costs **373,071 steps / 1,857,353 occurrences**,
-  `emittable`, no hypotheses, against 303,322 occurrences for the four-variable slice.
-  Building it needs a 256 MB thread stack; at the default the stack overflows.
+- **measured** the general eight-variable statement, on a commit: `70c28fde`, a
+  `#[cfg(test)]` probe on top of `763b4d3c`, test `measure_norm_mul_at_eight_variables`,
+  builds it and prints **373,079 steps / 1,857,361 occurrences**, `emittable`, no
+  hypotheses, against 303,322 occurrences for the four-variable slice. The command is
+  `RUST_MIN_STACK=268435456 cargo test -p burhan --lib measure_norm_mul_at_eight_variables
+  -- --nocapture`, and the stack is needed: at the default the test overflows. An earlier
+  count of 373,071 / 1,857,353 on `8ce33113` was the same proof without the eight
+  `all_intro` - 373,079 is 373,071 plus eight, and 1,857,361 is 1,857,353 plus eight.
 - **absent** the general eight-variable statement is not registered at `2e058887`, which is
   why the price above had to come from a probe. The nearest rows over eight coordinates are
   `norm_mul_real` (`eisenstein.rs:2117`, 401 steps / 8,425 occurrences) and `norm_mul_imag`
@@ -325,7 +327,7 @@ EOF
 The zero-monomial difference says what kind of statement this is: there is no content in it, so
 a structural justification exists in principle. What the eight variables add is coordinates the
 statement does not need - the same identity costs 303,322 occurrences at four and 1,857,353 at
-eight - and that is where the 373,071 steps come from. The tree's proof is a normalisation at
+eight - and that is where the 373,079 steps come from. The tree's proof is a normalisation at
 both sizes, and the structural route is described below with half of it unbuilt.
 
 - **paper** `N(x*y) = N(x)*N(y)` follows from a multiplicative conjugate plus commutativity and
