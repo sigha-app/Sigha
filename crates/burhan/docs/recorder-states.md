@@ -22,10 +22,6 @@ The third row is the one that reads as a cost and is not. Measured on
 - `zorder::z_le_trans` - `no-derivation`, 833 steps / 833 occurrences. That is
   not a proof of 833 steps measured twice; it is the kernel's own count reported
   under both names.
-- `q` (`coordinate_division`, on the prover's tree) - 3,256 / 7,196 with the
-  recorder that records every rule, and 7,196 / 7,196 on a tree whose recorder
-  does not record `z_intro`, `z_elim`, `lit_ne`, `ceil_*` or `pow_*_inv`. The
-  same proof, two different numbers, and the second one is the fallback.
 
 ## Equality of the two counters is not a failure
 

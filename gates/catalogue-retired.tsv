@@ -13,3 +13,4 @@
 #
 # name<TAB>the module that registered it<TAB>the reason
 pow_add	peano	the same theorem as pow_add_all: one proof, 723 kernel steps, and a statement identical character for character; `_all` closes the scheme and `pow_add_at` is its instance, so pow_add_all is the name that pairs with it
+coordinate_division	eisenstein	not a route: the region path takes q by existence - selection and the region lemmas hand back `exists q` with `3n <= N**2` - so a procedure computing q from the coordinates answers a question nothing in the chain asks; the script that proved it stays under cfg(test) as evidence about the tactics engine
