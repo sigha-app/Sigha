@@ -683,6 +683,7 @@ The module that owns the operation a statement is written with:
 | `fraction` | fractions as representatives, and the equivalence the order respects |
 | `grassmann` | the exterior algebra, one integer coordinate per subset of the basis |
 | `kraft` | the Kraft inequality on finite binary prefix trees, and the depth weights |
+| `lattice` | the triangle law, the polarisation, and Pythagoras over `Z[w]` |
 | `machine` | the readers' and writers' constants: `256`, `65536`, `4294967296` and the fields |
 | `metric` | the Gram matrix on `Z[w]`, and the polar forms |
 | `order` | `<=` on the naturals |
