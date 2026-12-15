@@ -22,11 +22,12 @@
 //! the site (see `tests/bounds.rs`).
 
 use crate::divmod;
-use crate::kernel::*;
+use crate::kernel::{Error, Expr, Prop, Thm};
 use crate::machine;
 use crate::order;
 use crate::peano::chain;
 use crate::pow;
+use crate::recorder::*;
 
 /// The largest value a field of `bits` bits carries.
 pub fn top(bits: u32) -> Result<u128, Error> {
