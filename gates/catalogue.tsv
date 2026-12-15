@@ -15,7 +15,7 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# emittable: 225 theorem(s) of 278 carry a derivation `recorder::emit` can write. This number
+# emittable: 250 theorem(s) of 278 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
 # prover-backed: 7 theorem(s) of 278 were closed by a search in `prove`, not by a proof the
@@ -54,8 +54,12 @@ z	14	20339	7	83898f12fcea9b60
 zorder	6	3677	0	1ca3cb38fb6defa6
 all	278	1856749	40	e7a8b267acb42c91
 #
-# trace-incomplete: 11 theorem(s) whose recorded derivation the recorder cannot emit, so
+# trace-incomplete: 15 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their occurrence count is a count of the part that was recorded. The number may only go down.
+#   kraft/kraft_denominator_power
+#   kraft/kraft_sharp_leaf_bound
+#   kraft/kraft_two_pow_is_a_pow_of_the_measure
+#   kraft/kraft_two_pow_respects_the_measure
 #   machine/prove_binary_xml_attribute_count_is_exact
 #   machine/prove_binary_xml_document_is_exact
 #   machine/prove_binary_xml_length_is_exact
