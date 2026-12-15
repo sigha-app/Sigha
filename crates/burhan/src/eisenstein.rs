@@ -2757,6 +2757,28 @@ pub fn four_form_le_three_quarters(
 
 
 
+/// `N(x*y) = N(x)*N(y)` at the pair carrier, with all four halves of each element
+/// free.
+///
+/// `norm_mul_is_multiplicative` proves this with the second half of each coordinate
+/// pinned to `0`, which is the non-negative slice. This is the statement a caller
+/// has when the coordinates are differences: `x` and `y` are `Coords`, and every
+/// half is a term the caller supplies.
+///
+/// Nothing is searched and no new rule is used: `mul_coordinates` writes the
+/// product's two coordinates, `z::norm_coordinates` writes each norm as a
+/// difference, and `integer_pair_equal` opens both sides and matches them.
+pub fn norm_mul_at_elements(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+    let xy = mul_coordinates(x, y);
+    let (nxy_first, nxy_second) = crate::z::norm_coordinates(&xy.r1, &xy.r2, &xy.i1, &xy.i2);
+    let (nx_first, nx_second) = crate::z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    let (ny_first, ny_second) = crate::z::norm_coordinates(&y.r1, &y.r2, &y.i1, &y.i2);
+    let product_first =
+        nx_first.clone() * ny_first.clone() + nx_second.clone() * ny_second.clone();
+    let product_second = nx_first * ny_second + nx_second * ny_first;
+    integer_pair_equal(&nxy_first, &nxy_second, &product_first, &product_second)
+}
+
 pub fn norm_nat_total() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
@@ -8444,6 +8466,37 @@ mod the_sign_is_what_the_bound_needs {
             _ => panic!("refl is not an equation"),
         }
         println!("MIXED_SIGN_FORM {additive:?}");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_norm_mul_at_elements {
+    use super::*;
+
+    #[test]
+    fn the_general_multiplicativity() -> Result<(), Error> {
+        let v = Expr::var;
+        let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+        let y = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
+        let t = norm_mul_at_elements(&x, &y)?;
+        println!(
+            "NMUL_AT state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        let mut closed = t;
+        for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
+            closed = all_intro(name, &closed)?;
+        }
+        println!(
+            "NMUL_CLOSED state={} steps={} occ={}",
+            closed.derivation_state(),
+            closed.steps(),
+            closed.occurrences()
+        );
         Ok(())
     }
 }
