@@ -354,9 +354,16 @@ mod tests {
     #[test]
     fn the_shear_determinant_is_stated_once_and_in_t2() {
         let here = include_str!("tensor.rs");
+        // The test reads its own file, so the search has to stop where the tests
+        // start: the names it looks for are written in this very assertion, and a
+        // search over the whole file finds them here and fails on itself.
+        let code = here
+            .split("#[cfg(test)]")
+            .next()
+            .expect("the file has a code section before its tests");
         for gone in ["fn pencil_determinant", "fn slice_determinant"] {
             assert!(
-                !here.contains(gone),
+                !code.contains(gone),
                 "`{gone}` restates `t2::shear_determinant_z`; the statement lives in t2.rs"
             );
         }
