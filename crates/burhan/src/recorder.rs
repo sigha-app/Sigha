@@ -11,6 +11,13 @@ pub(crate) struct Step {
     rule: &'static str,
     args: Vec<String>,
     premises: Vec<Option<Arc<Step>>>,
+    /// A label per premise, empty where the rule does not need one.
+    ///
+    /// `induction_on` takes one premise per constructor and the artifact has to
+    /// know which constructor each is the case of, so the label is part of the
+    /// step and not something the caller remembers. Every other rule leaves it
+    /// empty, and an empty label writes the premise field exactly as before.
+    labels: Vec<String>,
     /// For a premise whose own derivation was never recorded, the rule
     /// applications it holds, as its theorem counted them.
     ///
@@ -36,13 +43,27 @@ pub(crate) struct Step {
     conclusion: String,
 }
 
-fn record(mut thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
+fn record(thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
+    let unlabelled: Vec<(&str, &Thm)> = premises.iter().map(|t| ("", *t)).collect();
+    record_labelled(thm, rule, args, &unlabelled)
+}
+
+/// A step whose premises carry a label: the rule, its arguments, and one name per
+/// premise for the rules that need to know which case a premise is.
+fn record_labelled(
+    mut thm: Thm,
+    rule: &'static str,
+    args: Vec<String>,
+    premises: &[(&str, &Thm)],
+) -> Thm {
     thm.trace = Some(Arc::new(Step {
-        rule, args,
-        premises: premises.iter().map(|t| t.trace.clone()).collect(),
+        rule,
+        args,
+        premises: premises.iter().map(|(_, t)| t.trace.clone()).collect(),
+        labels: premises.iter().map(|(l, _)| l.to_string()).collect(),
         unrecorded: premises
             .iter()
-            .map(|t| if t.trace.is_none() { t.occurrences() } else { 0 })
+            .map(|(_, t)| if t.trace.is_none() { t.occurrences() } else { 0 })
             .collect(),
         conclusion: show_prop(thm.concl()),
         dag: std::sync::OnceLock::new(),
@@ -232,10 +253,16 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
             continue;
         }
         let id = ids.len() + 1;
-        let premises = step.premises.iter().map(|p| {
+        let premises = step.premises.iter().enumerate().map(|(i, p)| {
             let p = p.as_deref().ok_or_else(missing)?;
-            ids.get(&std::ptr::from_ref(p)).map(|id| format!("s{id}")).ok_or(Error::Shape("artifact: premise not emitted"))
-        }).collect::<Result<Vec<_>, _>>()?.join(",");
+            let id = ids.get(&std::ptr::from_ref(p)).map(|id| format!("s{id}")).ok_or(Error::Shape("artifact: premise not emitted"))?;
+            // `ctor=s3` is how the artifact already spells a labelled premise; an
+            // empty label writes the id alone, which is what every other rule does.
+            match step.labels.get(i) {
+                Some(label) if !label.is_empty() => Ok(format!("{label}={id}")),
+                _ => Ok(id),
+            }
+        }).collect::<Result<Vec<_>, Error>>()?.join(",");
         let args = if step.rule == "assume" {
             let i = assumptions.iter().position(|p| *p == step.conclusion).unwrap_or_else(|| {
                 assumptions.push(step.conclusion.as_str());
