@@ -192,6 +192,34 @@ mod tests {
     }
 
     #[test]
+    fn the_eight_equations_name_their_coefficient() {
+        // The mapping from witness to coefficient has to be visible, not inferred:
+        // this prints one line per (i,j,k) with the equation the rank-two statement
+        // asserts there. Twelve witnesses are named, eight equations come out, and
+        // the order below is the order `rank_two_body` builds them in.
+        let body = rank_two_body();
+        fn flatten(p: &Prop, out: &mut Vec<String>) {
+            match p {
+                Prop::And(a, b) => {
+                    flatten(a, out);
+                    flatten(b, out);
+                }
+                other => out.push(format!("{other:?}")),
+            }
+        }
+        let mut equations = Vec::new();
+        flatten(&body, &mut equations);
+        assert_eq!(equations.len(), 8);
+        let labels = [
+            "(1,1,1)", "(1,1,2)", "(1,2,1)", "(1,2,2)", "(2,1,1)", "(2,1,2)", "(2,2,1)", "(2,2,2)",
+        ];
+        for (label, eq) in labels.iter().zip(equations.iter()) {
+            assert!(eq.contains("Var(\"u1") && eq.contains("Var(\"u2"), "at {label}: {eq}");
+            println!("T{label} = {eq}");
+        }
+    }
+
+    #[test]
     fn rank_two_names_twelve_witnesses_and_states_eight_equations() {
         fn count(p: &Prop) -> (usize, usize) {
             match p {
