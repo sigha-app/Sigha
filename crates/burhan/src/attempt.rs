@@ -184,7 +184,7 @@ pub enum Attempt {
 ///
 /// This is the depth. It is not what bounds a tactic that splits: induction's
 /// tree is wide and shallow, and 64 splits deep is already unreachable. See
-/// [`STEPS`] for that one.
+/// [`PRESENTATIONS`] for that one.
 const DEPTH: usize = 64;
 
 /// How many goals one attempt may offer the list before it stops and says so.
@@ -194,13 +194,20 @@ const DEPTH: usize = 64;
 /// spend the budget of the theorem after it, and the same goal gets the same
 /// answer every time.
 ///
-/// A thousand, because the library measurement closes 286 goals in 12354 steps,
-/// 43 to a goal, so this is twenty-three times the average: room for the
-/// expensive theorems and still a floor under a tactic that splits at every
-/// binder. That floor is what was missing when `tactics::Induct` was added to the
-/// list on 15 December 2026 and the same measurement did not finish in 110
-/// seconds, twice, against 13.6 seconds without it.
-const STEPS: usize = 1_000;
+/// A presentation is not a step. `Thm::steps()` is the size of the derivation a
+/// theorem came with, and this is the size of the search that found it: the
+/// library measures 12354 steps of derivation and 40978 presentations, 143 to a
+/// goal. The two numbers share nothing but a temptation to read them as one, so
+/// this one is called a presentation everywhere.
+///
+/// A thousand is a first floor and it is not derived from anything: it is what
+/// bounded the first splitting entry at all, when `tactics::Induct` in the list
+/// on 15 December 2026 took the measurement from 9.41 seconds to no finish in 110
+/// seconds, twice. It is per goal, and the measurement is 286 goals, so it bounds
+/// a goal and not a run: 286 times a thousand is still a quarter of a million
+/// presentations, which is minutes and not seconds. The cap that matters is the
+/// one over the whole run, and it is not this constant.
+const PRESENTATIONS: usize = 1_000;
 
 /// Try the tree's tactics on a goal, in the order [`entries`] gives them.
 pub fn attempt(goal: Goal) -> Result<Attempt, Error> {
@@ -244,8 +251,8 @@ pub fn prove_with(
     last: &'static str,
     depth: usize,
 ) -> Result<Attempt, Error> {
-    let mut steps = STEPS;
-    prove_bounded(list, goal, last, depth, &mut steps)
+    let mut presentations = PRESENTATIONS;
+    prove_bounded(list, goal, last, depth, &mut presentations)
 }
 
 /// The same walk, with the step count carried through the recursion.
@@ -258,12 +265,12 @@ fn prove_bounded(
     goal: &Goal,
     last: &'static str,
     depth: usize,
-    steps: &mut usize,
+    presentations: &mut usize,
 ) -> Result<Attempt, Error> {
-    if *steps == 0 {
+    if *presentations == 0 {
         return Ok(stop(goal, last, Vec::new(), true));
     }
-    *steps -= 1;
+    *presentations -= 1;
     if depth > DEPTH {
         return Ok(stop(goal, last, Vec::new(), false));
     }
@@ -280,7 +287,7 @@ fn prove_bounded(
                 let mut proofs = Vec::with_capacity(goals.len());
                 let mut blocked = false;
                 for sub in &goals {
-                    match prove_bounded(list, sub, tactic.name(), depth + 1, steps)? {
+                    match prove_bounded(list, sub, tactic.name(), depth + 1, presentations)? {
                         Attempt::Proved { thm, paths: inner } => {
                             proofs.push(thm);
                             paths.extend(inner);
