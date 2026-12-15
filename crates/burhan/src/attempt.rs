@@ -188,18 +188,20 @@ pub fn attempt(goal: Goal) -> Result<Attempt, Error> {
 /// without that entry.
 pub fn attempt_in(env: &crate::data::Env, goal: Goal) -> Result<Attempt, Error> {
     let exact_in = crate::tactics::ExactIn { env };
-    let list: Vec<&dyn Tactic> = vec![
-        &crate::tactics::Intros,
-        &exact_in,
-        &crate::tactics::Exact,
-        &crate::tactics::Refl,
-        &crate::tactics::Split,
-        &crate::tactics::Imp,
-        &crate::tactics::Rewrite,
-        &crate::tactics::Zeq,
-        &crate::tactics::AddComm,
-        &crate::tactics::SumNorm,
-    ];
+    // The list is `goal_tactics()` with `exact_in` put after the binder, not a copy of
+    // it. A copy is a second list that goes stale in silence: an entry added to one and
+    // not the other leaves the two layers measuring different numbers, and both numbers
+    // look plausible. That is exactly what happened when `sum_norm` was added to
+    // `goal_tactics()` alone: `plain` printed 17 and `with exact_in` printed 13 in the
+    // same run.
+    let mut list: Vec<&dyn Tactic> = Vec::with_capacity(crate::tactics::goal_tactics().len() + 1);
+    let mut steps = crate::tactics::goal_tactics().iter();
+    // The binder first, so `exact_in` sees the hypotheses a goal actually carries.
+    if let Some(first) = steps.next() {
+        list.push(*first);
+    }
+    list.push(&exact_in);
+    list.extend(steps);
     prove_with(&list, &goal, "none", 0)
 }
 
