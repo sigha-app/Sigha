@@ -10,8 +10,9 @@
 //! any width. What is new is the first: the ceiling, because that is where the
 //! reader does arithmetic the kernel had no lemma for.
 
-use crate::kernel::*;
+use crate::kernel::{Error, Expr, Prop, Thm};
 use crate::peano::*;
+use crate::recorder::*;
 use crate::total::zero_or_succ_all;
 
 /// The divisor, written the way `divmod_total` states it: `S(7)`.
