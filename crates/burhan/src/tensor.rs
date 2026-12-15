@@ -220,6 +220,47 @@ pub fn slice_determinant(x: &Int, y: &Int) -> Result<crate::kernel::Thm, crate::
     crate::t2::z_eq_by_identity(&det.0, &det.1, &form.0, &form.1)
 }
 
+/// `mu*mu + mu*nu + nu*nu = 0  |-  mu = 0 and nu = 0`: the reduced form is
+/// definite.
+///
+/// The form is the binary quadratic form `a*x*x + b*x*y + c*y*y` at
+/// `a = b = c = 1`, and `|b| <= a <= c` is Gauss's condition for a reduced form,
+/// so this is the reduced case of the standard bound that a reduced form is
+/// positive definite. In this kernel it is cheaper than the name suggests: the
+/// form is already a sum of three naturals, so a zero forces each addend to be
+/// zero - `peano::zero_sum_at` twice, since it hands back one addend at a time -
+/// and `eisenstein::squares_zero` turns the two squares into `mu = 0` and
+/// `nu = 0`. No coefficient 3, no doubling, no case split.
+///
+/// Where the 3 comes from: it is the discriminant of this form.
+/// `(2*mu + nu)*(2*mu + nu) + 3*(nu*nu)` is `4*(mu*mu + mu*nu + nu*nu)`, so the
+/// shape with the 3 is this form four times over, and the hexagonal lattice's 3
+/// is the same number seen from the other side. The proof does not need it.
+pub fn reduced_form_zero(
+    mu: &Expr,
+    nu: &Expr,
+    h: &crate::kernel::Thm,
+) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    use crate::kernel::{and_intro, imp_elim};
+    use crate::recorder::sym;
+    let zero = Expr::lit(0);
+    let (mm, nn) = (mu.clone() * mu.clone(), nu.clone() * nu.clone());
+    let mn = mu.clone() * nu.clone();
+    let left = mm.clone() + mn.clone();
+    let f = left.clone() + nn.clone();
+    debug_assert_eq!(h.concl(), &Prop::Eq(f, zero.clone()), "reduced_form_zero needs the form at zero");
+    let partial = imp_elim(&crate::peano::zero_sum_at(&left, &nn)?, h)?; // mm + mn = 0
+    let mm_zero = imp_elim(&crate::peano::zero_sum_at(&mm, &mn)?, &partial)?;
+    let flipped = crate::peano::chain(&[
+        crate::recorder::sym(&crate::peano::add_comm_at(&left, &nn)?)?, // nn + (mm + mn) = (mm + mn) + nn
+        h.clone(),
+    ])?;
+    let nn_zero = imp_elim(&crate::peano::zero_sum_at(&nn, &left)?, &flipped)?;
+    let mu_zero = imp_elim(&crate::eisenstein::squares_zero(mu)?, &mm_zero)?;
+    let nu_zero = imp_elim(&crate::eisenstein::squares_zero(nu)?, &nn_zero)?;
+    and_intro(&mu_zero, &nu_zero)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -422,5 +463,15 @@ mod tests {
         let (exists, equations) = count(&rank_two());
         assert_eq!(exists, 12);
         assert_eq!(equations, 8);
+    }
+
+    #[test]
+    fn the_reduced_form_is_definite_and_the_steps_are_these() {
+        let (mu, nu) = (Expr::var("mu"), Expr::var("nu"));
+        let f = (mu.clone() * mu.clone()) + (mu.clone() * nu.clone()) + (nu.clone() * nu.clone());
+        let h = crate::kernel::assume(Prop::Eq(f, Expr::lit(0))).expect("the form at zero is a proposition");
+        let t = reduced_form_zero(&mu, &nu, &h).expect("the reduced form is definite");
+        println!("reduced_form_zero kernel_steps={}", t.steps());
+        println!("reduced_form_zero {}", crate::peano::show(t.concl()));
     }
 }
