@@ -2234,7 +2234,10 @@ fn succ_mul_eq(q: &Expr, big: &Expr) -> Result<Thm, Error> {
 fn division_payload(t: &Thm, dividend: &Expr, _tag: &str) -> Result<Thm, Error> {
     match dividend {
         Expr::Var(_) => all_elim(t, dividend),
-        _ => Ok(t.clone()),
+        _ => {
+            sigha_base::law!(catchall);
+            Ok(t.clone())
+        }
     }
 }
 

@@ -67,21 +67,6 @@
 # pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
 # pending: x*x = 0 -> x = 0. It is a fact about a square, not about an operation the matrix has a row for; it is the step norm_nat_zero stands on, and it goes with it when a column exists for "a square is zero only at zero"
 # reasons:
-# pending: disc_is_preserved_by_the_rotation: the discriminant of the form is the same after the rotation: a property of a quadratic form, and the matrix's rows are operations, not forms
-# pending: disc_is_preserved_by_the_shear: the discriminant survives the shear: a property of a quadratic form, and no row is a form
-# pending: multiplication_is_multiplicative: multiplication read as a matrix is multiplicative: the mul row's own law stated on the matrix carrier, and the lane claimed no cell for it
-# pending: norm_is_the_determinant: the norm is the determinant of the multiplication matrix: a law of the norm on top of mul, and the matrix has no norm row
-# pending: norm_mul_at_elements: N(x*y) = N(x)*N(y) with all four halves free: a law of the norm, which is not a row of the matrix
-# pending: norm_of_the_conjugate: N(conj x) = N(x): a law of the norm and of conjugation, neither of which is a row
-# pending: norm_respects_the_coordinates: the norm written from the four coordinate halves: the bridge the norm's own lemmas need, and the matrix has no norm row
-# pending: remainder_times_the_mirror: the remainder written as a point: an identity between two ways of writing one product, and not a property of one operation
-# pending: shear_inverse_b: a shear with inverse b leaves the form alone: a property of a form, and no row is a form
-# pending: shear_inverse_c: the same for the inverse c: a property of a form
-# pending: shear_inverse_one_pulls_a_witness: a witness pulled through the inverse-one shear: a measurement of the transport, not a cell
-# pending: shear_one_pulls_a_witness: a witness pulled through the shear at one: a measurement of the transport, not a cell
-# pending: shear_transports_representation: the shear transports the representation: the measurement this module exists for, and a form is not a row
-# pending: shear_two_pulls_a_witness: a witness pulled through the shear at two: a measurement of the transport, not a cell
-
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -96,6 +81,8 @@ add_succ_at	instance	peano.rs
 add_swap_last	structural	perm.rs
 add_zero_at	instance	peano.rs
 adjugate_identity	pending	affine.rs
+affine_apply_compose	pending	affine.rs
+affine_apply_difference	pending	affine.rs
 align	pending	eisenstein.rs
 all4	structural	eisenstein_nt.rs
 all_elim	structural	kernel.rs
@@ -157,8 +144,6 @@ difference_division	pending	eisenstein.rs
 difference_division_named	pending	eisenstein.rs
 difference_square_le	pending	eisenstein.rs
 dimension_is_two_to_the_n	pending	grassmann.rs
-disc_is_preserved_by_the_rotation	pending	gauss.rs
-disc_is_preserved_by_the_shear	pending	gauss.rs
 distrib_at	instance	peano.rs
 divides_mul_left	pending	eisenstein_nt.rs
 divides_mul_right	pending	eisenstein_nt.rs
@@ -186,6 +171,7 @@ fact_succ	pending	data.rs
 fact_zero	pending	data.rs
 false_elim	rule	kernel.rs
 fold_stated	pending	triangle.rs
+fold_triangle_stated	pending	triangle.rs
 form_at_most_square	pending	eisenstein.rs
 form_diagonal	pending	lattice.rs
 form_is_norm_difference	pending	lattice.rs
@@ -261,14 +247,11 @@ mul_real_is_the_integer_difference	pending	eisenstein.rs
 mul_succ	applied	peano.rs
 mul_succ_at	instance	peano.rs
 mul_zero_at	instance	peano.rs
-multiplication_is_multiplicative	pending	metric.rs
 nearest_division	pending	divmod.rs
 no_self_successor	pending	peano.rs
 norm_add	pending	lattice.rs
-norm_is_the_determinant	pending	metric.rs
 norm_is_zero_at_zero	pending	eisenstein.rs
 norm_mul_at	pending	eisenstein.rs
-norm_mul_at_elements	pending	eisenstein.rs
 norm_mul_at_mirror	pending	eisenstein.rs
 norm_mul_at_unconditional	pending	eisenstein.rs
 norm_mul_imag	pending	eisenstein.rs
@@ -282,9 +265,7 @@ norm_nat_total	pending	eisenstein.rs
 norm_nat_unique	pending	eisenstein.rs
 norm_nat_zero	pending	eisenstein.rs
 norm_negative_split	instance	eisenstein.rs
-norm_of_the_conjugate	pending	eisenstein.rs
 norm_positive_split	instance	eisenstein.rs
-norm_respects_the_coordinates	pending	eisenstein.rs
 norm_sub	pending	lattice.rs
 norm_sum_of_two	pending	eisenstein.rs
 norm_sum_of_two_grows	pending	eisenstein.rs
@@ -311,6 +292,7 @@ or_intro_right	rule	kernel.rs
 ordered_products	pending	metric.rs
 pair_add_zero	pending	metric.rs
 peel	structural	tactics.rs
+pencil_coefficients_reproduce_ring_multiplication	pending	tensor.rs
 picture_fits_budget	applied	divmod.rs
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
@@ -340,7 +322,7 @@ region_sharp	pending	eisenstein.rs
 regroup	pending	eisenstein.rs
 regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
-remainder_times_the_mirror	pending	eisenstein.rs
+residue_numerator_sharp_third_stated	pending	eisenstein.rs
 rewrite_at	structural	tactics.rs
 rewrite_back_at	structural	tactics.rs
 rewrite_in	pending	eisenstein.rs
@@ -353,12 +335,6 @@ self_double	pending	eisenstein.rs
 sharp_bound_attained	pending	eisenstein.rs
 sharp_step	pending	eisenstein.rs
 shear_determinant_z	pending	t2.rs
-shear_inverse_b	pending	gauss.rs
-shear_inverse_c	pending	gauss.rs
-shear_inverse_one_pulls_a_witness	pending	gauss.rs
-shear_one_pulls_a_witness	pending	gauss.rs
-shear_transports_representation	pending	gauss.rs
-shear_two_pulls_a_witness	pending	gauss.rs
 shift_entry_is_a_bit	applied	bits.rs
 shift_fits_from	applied	bounds.rs
 six_is_k_products	pending	eisenstein.rs
