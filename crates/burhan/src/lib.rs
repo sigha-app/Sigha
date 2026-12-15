@@ -23,6 +23,7 @@ pub mod bridge;
 pub mod catalogue;
 pub mod cells;
 pub mod chain;
+pub mod circle;
 pub mod contracts;
 pub mod counterexample;
 pub mod data;

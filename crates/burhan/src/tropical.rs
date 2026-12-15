@@ -39,7 +39,7 @@ use crate::kernel::{
     subst, sym, Error, Expr, Prop, Thm,
 };
 use crate::peano::{self, chain};
-use crate::subtract::min_rel;
+use crate::subtract::{max_rel, min_rel};
 
 // ---------------------------------------------------------------------------
 // `<=`, spelled the way `min_rel` spells it.
@@ -487,12 +487,196 @@ pub fn min_right(p: &Expr, q: &Expr, c: &Expr, p_eq_c: &Thm, c_le_q: &Thm) -> Re
     or_intro_right(&other, &half)
 }
 
+// ---------------------------------------------------------------------------
+// The other half of the choice: `max`, and the laws it has.
+//
+// `subtract::max_rel` is already there, and `max_exists` with it; what the layer
+// did not have is the laws a reader needs to use it. They are the four below, and
+// each is the `min` proof above with the disjuncts read the other way round -
+// `max_rel` writes them in the order `m = b` then `m = a`, which is what makes the
+// swap a swap and not a copy.
+
+/// `Max(a, b, m) -> a <= m and b <= m`: the greater of two is above both.
+pub fn max_is_the_greatest() -> Result<Thm, Error> {
+    let (a, b, m) = (Expr::var("a"), Expr::var("b"), Expr::var("m"));
+    let premise = max_rel(&a, &b, &m);
+    let hyp = assume(premise.clone())?;
+
+    // the two disjuncts of `Max(a, b, m)`, in the order `max_rel` writes them
+    let m_is_b = Prop::And(
+        Box::new(Prop::Eq(m.clone(), b.clone())),
+        Box::new(le(&a, &b)),
+    );
+    let m_is_a = Prop::And(
+        Box::new(Prop::Eq(m.clone(), a.clone())),
+        Box::new(le(&b, &a)),
+    );
+
+    let branch =
+        |disjunct: &Prop, m_is: &Expr, _other: &Expr, m_is_first: bool| -> Result<Thm, Error> {
+            let h = assume(disjunct.clone())?;
+            let eq = and_elim_left(&h)?; // m = m_is
+            let other_below = and_elim_right(&h)?; // other <= m_is
+                                                   // `m_is <= m`, witness zero: `m_is + 0 = m_is = m`
+            let here = exists_intro(
+                &le_body(m_is, &m),
+                "k",
+                &Expr::lit(0),
+                &chain(&[peano::add_zero_at(m_is)?, sym(&eq)?])?,
+            )?;
+            // `other <= m`: the premise's inequality moved across `m = m_is`
+            let there = le_of_eq_right(&other_below, &sym(&eq)?)?;
+            let both = if m_is_first {
+                and_intro(&here, &there)? // m is a: (a <= m) and (b <= m)
+            } else {
+                and_intro(&there, &here)? // m is b: (a <= m) and (b <= m)
+            };
+            imp_intro(disjunct, &both)
+        };
+
+    let left_branch = branch(&m_is_b, &b, &a, false)?;
+    let right_branch = branch(&m_is_a, &a, &b, true)?;
+    let t = or_elim(&hyp, &left_branch, &right_branch)?;
+    let t = imp_intro(&premise, &t)?;
+    let t = all_intro("m", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+/// `forall a b c m. Max(b, c, m) -> Max(a + b, a + c, a + m)`.
+pub fn add_distributes_over_max() -> Result<Thm, Error> {
+    let (a, b, c, m) = (
+        Expr::var("a"),
+        Expr::var("b"),
+        Expr::var("c"),
+        Expr::var("m"),
+    );
+    let premise = max_rel(&b, &c, &m);
+    let hyp = assume(premise.clone())?;
+    let (ab, ac, am) = (
+        a.clone() + b.clone(),
+        a.clone() + c.clone(),
+        a.clone() + m.clone(),
+    );
+
+    let m_is_c = Prop::And(
+        Box::new(Prop::Eq(m.clone(), c.clone())),
+        Box::new(le(&b, &c)),
+    );
+    let m_is_b = Prop::And(
+        Box::new(Prop::Eq(m.clone(), b.clone())),
+        Box::new(le(&c, &b)),
+    );
+    // the two disjuncts of `Max(a + b, a + c, a + m)`
+    let answer_is_ac = Prop::And(
+        Box::new(Prop::Eq(am.clone(), ac.clone())),
+        Box::new(le(&ab, &ac)),
+    );
+    let answer_is_ab = Prop::And(
+        Box::new(Prop::Eq(am.clone(), ab.clone())),
+        Box::new(le(&ac, &ab)),
+    );
+
+    let left_branch = {
+        let h = assume(m_is_b.clone())?;
+        let eq = and_elim_left(&h)?; // m = b
+        let below = and_elim_right(&h)?; // c <= b
+        let here = add_congr(&refl(&a)?, &eq)?; // a + m = a + b
+        let there = add_le_left(&below, &a)?; // a + c <= a + b
+        let half = and_intro(&here, &there)?;
+        let disjunct = or_intro_right(&answer_is_ac, &half)?;
+        imp_intro(&m_is_b, &disjunct)?
+    };
+    let right_branch = {
+        let h = assume(m_is_c.clone())?;
+        let eq = and_elim_left(&h)?; // m = c
+        let below = and_elim_right(&h)?; // b <= c
+        let here = add_congr(&refl(&a)?, &eq)?; // a + m = a + c
+        let there = add_le_left(&below, &a)?; // a + b <= a + c
+        let half = and_intro(&here, &there)?;
+        let disjunct = or_intro_left(&half, &answer_is_ab)?;
+        imp_intro(&m_is_c, &disjunct)?
+    };
+
+    let t = or_elim(&hyp, &right_branch, &left_branch)?;
+    let t = imp_intro(&premise, &t)?;
+    let t = all_intro("m", &t)?;
+    let t = all_intro("c", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
+/// `forall x. Max(x, x, x)`: two equal numbers have that number as their larger.
+///
+/// The left disjunct of `max_rel` is `m = b` and `a <= b`, and at `x, x, x` both
+/// halves are `x = x` and `x <= x` with a zero witness.
+pub fn max_of_equal_terms() -> Result<Thm, Error> {
+    let x = Expr::var("x");
+    let self_le = exists_intro(&le_body(&x, &x), "k", &Expr::lit(0), &peano::add_zero_at(&x)?)?;
+    let half = and_intro(&refl(&x)?, &self_le)?;
+    let right = Prop::And(
+        Box::new(Prop::Eq(x.clone(), x.clone())),
+        Box::new(le(&x, &x)),
+    );
+    let t = or_intro_left(&half, &right)?;
+    all_intro("x", &t)
+}
+
+/// `forall a b m. Max(a, b, m) -> m <= a + b`: the choice never exceeds the sum.
+///
+/// This is the one law that says what a tropical sum costs: the greater of two is
+/// at most their sum, so a tropical sum of `n` terms is at most the ordinary sum
+/// and is exactly one of them. Nothing here is a metric statement - it is the
+/// arithmetic of `max`, and it is all the tropical reading of an area can be.
+pub fn max_is_at_most_the_sum() -> Result<Thm, Error> {
+    let (a, b, m) = (Expr::var("a"), Expr::var("b"), Expr::var("m"));
+    let premise = max_rel(&a, &b, &m);
+    let hyp = assume(premise.clone())?;
+    let total = a.clone() + b.clone();
+
+    let m_is_b = Prop::And(
+        Box::new(Prop::Eq(m.clone(), b.clone())),
+        Box::new(le(&a, &b)),
+    );
+    let m_is_a = Prop::And(
+        Box::new(Prop::Eq(m.clone(), a.clone())),
+        Box::new(le(&b, &a)),
+    );
+
+    // m = b: `b <= a + b`, witness `a`, because `b + a = a + b`
+    let left_branch = {
+        let h = assume(m_is_b.clone())?;
+        let eq = and_elim_left(&h)?; // m = b
+        let at_b = exists_intro(&le_body(&b, &total), "k", &a, &peano::add_comm_at(&b, &a)?)?;
+        let moved = le_of_eq_left(&eq, &at_b)?; // m <= a + b
+        imp_intro(&m_is_b, &moved)?
+    };
+    // m = a: `a <= a + b`, witness `b`, which is the equation itself
+    let right_branch = {
+        let h = assume(m_is_a.clone())?;
+        let eq = and_elim_left(&h)?; // m = a
+        let at_a = exists_intro(&le_body(&a, &total), "k", &b, &refl(&total)?)?;
+        let moved = le_of_eq_left(&eq, &at_a)?;
+        imp_intro(&m_is_a, &moved)?
+    };
+
+    let t = or_elim(&hyp, &left_branch, &right_branch)?;
+    let t = imp_intro(&premise, &t)?;
+    let t = all_intro("m", &t)?;
+    let t = all_intro("b", &t)?;
+    all_intro("a", &t)
+}
+
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("min_is_the_least", min_is_the_least()?),
         ("add_distributes_over_min", add_distributes_over_min()?),
         ("min_assoc", min_assoc()?),
+        ("max_is_the_greatest", max_is_the_greatest()?),
+        ("add_distributes_over_max", add_distributes_over_max()?),
+        ("max_of_equal_terms", max_of_equal_terms()?),
+        ("max_is_at_most_the_sum", max_is_at_most_the_sum()?),
     ])
 }
 
@@ -510,6 +694,22 @@ mod tests {
             };
         }
         current
+    }
+
+    #[test]
+    fn the_max_laws_cost() {
+        let cases: Vec<(&str, Result<Thm, Error>)> = vec![
+            ("max_is_the_greatest", max_is_the_greatest()),
+            ("add_distributes_over_max", add_distributes_over_max()),
+            ("max_of_equal_terms", max_of_equal_terms()),
+            ("max_is_at_most_the_sum", max_is_at_most_the_sum()),
+        ];
+        for (name, t) in cases {
+            match t {
+                Ok(t) => println!("{name}: steps={} hyps={}", t.steps(), t.hyps().len()),
+                Err(e) => println!("{name}: ERR {e:?}"),
+            }
+        }
     }
 
     /// `Min(a, b, m) -> m <= a and m <= b`, and nothing assumed.
