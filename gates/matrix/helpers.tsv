@@ -140,6 +140,7 @@ closes_to_zero	eisenstein.rs	b1576ea1d6d5321d
 coefficient_form	t2.rs	2470174ea4324300
 coeffs	eisenstein.rs	4c1b645a79b3053c
 collect_sorted	t2.rs	b5ee59a0d34de629
+comparison_crosses_the_proportion	fraction.rs	272d73ef1e94c658
 compose	affine.rs	68df655c12c418d1
 compose_is_associative	affine.rs	023dcf9442b91cc2
 concl	kernel.rs	1247ef5402a106ad
@@ -185,7 +186,7 @@ derived	divmod.rs	6703180e5ce3c2fd
 derived	dual.rs	7b54d992ee180cb5
 derived	eisenstein.rs	d3f89dc099c98b69
 derived	eisenstein_nt.rs	cf481996518f2231
-derived	fraction.rs	60fe73a18e189b8a
+derived	fraction.rs	2714abb4e912f9ea
 derived	grassmann.rs	c27c201910e6a246
 derived	kraft.rs	d77dd3170232061c
 derived	lattice.rs	b6d2084eb9d00f42
@@ -310,6 +311,7 @@ four_sum_form	eisenstein.rs	b372d843b4e68a87
 four_sum_square	eisenstein.rs	c510e2a1252e4095
 four_units_are_distinct	eisenstein_nt.rs	34492db6582f42f8
 four_v_is_k_plus_x	eisenstein.rs	ae68943152a1ac79
+fraction_equivalent_refl	fraction.rs	8ca0480c9bae33cb
 fraction_le_respects_the_left_equivalence	fraction.rs	54b1364a7e6f9922
 fraction_le_respects_the_right_equivalence	fraction.rs	656f8b656ce23e9b
 fraction_literal_comparison	fraction.rs	1391910eb24ebea6
@@ -624,6 +626,7 @@ prop	pi.rs	4baa668fb948c745
 prop	tactics.rs	9e61a695c309519a
 prop_convert	kernel.rs	00dad97368f20f66
 prop_in	elaborate.rs	87afb4ae3eee031b
+proportion_implies_same_multiples	fraction.rs	bb1d981df0339e35
 proposition	defs.rs	06afd9d4e9aff78c
 prove	prove.rs	f8b42eaf8c1494dd
 prove_binary_xml_attribute_count_is_exact	machine.rs	8fc33aec04a8f053

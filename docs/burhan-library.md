@@ -66,36 +66,36 @@ different things and a page that mixed them would be wrong twice over.
 
 | number | value | counter |
 | --- | --- | --- |
-| theorems | 296 | rows of `derived()`, rebuilt by the kernel |
+| theorems | 298 | rows of `derived()`, rebuilt by the kernel |
 | modules | 24 | `catalogue::MODULES` |
-| rule applications (uses) | 4,883,046 | `Thm::occurrences`, summed |
-| rule applications (records) | 772,751 = 771,867 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
+| rule applications (uses) | 4,893,892 | `Thm::occurrences`, summed |
+| rule applications (records) | 776,016 = 775,132 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
 | assumptions | 42 | `Thm::hyps`, summed |
-| emittable derivations | 282 | `Thm::derivation_state` |
+| emittable derivations | 284 | `Thm::derivation_state` |
 | derivations with a hole | 13 | `Thm::derivation_state` |
 | no derivation to emit | 1 | `Thm::derivation_state` |
 | prover-backed | 13 | `Thm::prover_backed` |
-| dependencies (edges) | 404 | `depends on`, below |
+| dependencies (edges) | 408 | `depends on`, below |
 
 ### The two counters, and the 1 rows that have no derivation
 
 The totals above mix two different measurements, and the split is the honest number:
 `Thm::steps` walks a recorded derivation, and a theorem with no derivation has none to walk,
-so the kernel returns its `occurrences` instead. A single 772,751 therefore holds real distinct
+so the kernel returns its `occurrences` instead. A single 776,016 therefore holds real distinct
 steps for the rows that have a trace and plain tree sizes for the rows that do not.
 
 | set | theorems | what `Thm::steps` returns | what that number is | `Thm::occurrences` |
 | --- | --- | --- | --- | --- |
-| with a recorded derivation | 295 | 771,867 | distinct rule applications, measured | 4,882,162 |
-| ... of which emittable | 282 | 771,116 | measured | 4,881,411 |
+| with a recorded derivation | 297 | 775,132 | distinct rule applications, measured | 4,893,008 |
+| ... of which emittable | 284 | 774,381 | measured | 4,892,257 |
 | ... of which a derivation with a hole | 13 | 751 | measured | 751 |
 | no derivation to record | 1 | 884 | **tree size, not a cost**: `occurrences` returned instead | 884 |
-| **all** | **296** | **772,751** = 771,867 + 884 | 771,867 measured, 884 tree size | **4,883,046** = 4,882,162 + 884 |
+| **all** | **298** | **776,016** = 775,132 + 884 | 775,132 measured, 884 tree size | **4,893,892** = 4,893,008 + 884 |
 
 **884 is not a cost and is never added to one.** It is the size of the trees of the 1 rows
-that have no derivation to walk, so a reader who takes the 772,751 as the price of the library is
+that have no derivation to walk, so a reader who takes the 776,016 as the price of the library is
 adding a measurement to a measurement of something else. The price of the derivations the
-tree holds is 771,867, and the other 884 is what those 1 statements weigh.
+tree holds is 775,132, and the other 884 is what those 1 statements weigh.
 
 The occurrences column needs no split: it counts the tree either way.
 
@@ -149,7 +149,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `dual` | 4 | 1,864 | 0 | agrees |
 | `eisenstein` | 84 | 3,040,505 | 3 | agrees |
 | `eisenstein_nt` | 24 | 49,533 | 0 | agrees |
-| `fraction` | 4 | 14,393 | 0 | agrees |
+| `fraction` | 6 | 25,239 | 0 | agrees |
 | `grassmann` | 5 | 1,993 | 0 | agrees |
 | `kraft` | 29 | 43,918 | 0 | agrees |
 | `lattice` | 6 | 1,048,281 | 0 | agrees |
@@ -166,7 +166,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `tropical` | 3 | 1,220 | 0 | agrees |
 | `z` | 17 | 21,005 | 7 | agrees |
 | `zorder` | 6 | 3,677 | 0 | agrees |
-| **all** | **296** | **4,883,046** | **42** | agrees with the pin's `all` row |
+| **all** | **298** | **4,893,892** | **42** | agrees with the pin's `all` row |
 
 The pin's own `all` row reads 278 theorems, 1,856,749 occurrences and 40 assumptions.
 Every one of the 23 module rows matches, so there is no difference to name on the count.
@@ -287,13 +287,13 @@ The kernel's own axioms plus the laws a reader meets first: commutativity, assoc
 | `zero_le` | `0 <= y (witness y)` | - | 2 | 2 | emittable | - | `four_norm_le`, `norm_z_zero_signed`, `two_k_le` | `order.rs:27` |
 | `lit_le` | `7 <= 9 (witness 2)` | - | 2 | 2 | emittable | - | `prove_zip_entry_count_is_exact` | `order.rs:32` |
 | `le_of_eq` | `a <= b (witness 0)` | `a = b` | 12 | 12 | emittable | `add_zero` | `divmod_unique`, `le_mul_cancel_right`, `norm_z_zero_signed` | `order.rs:42` |
-| `le_congr_left` | `b <= y (witness ky)` | `b = a; a <= y (witness ky)` | 7 | 7 | emittable | - | `distance_le_of_region`, `divmod_bounds`, `divmod_unique`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `le_mul_cancel_right`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `three_lt_four`, `two_k_le` | `order.rs:124` |
-| `le_congr_right` | `a <= c (witness ky)` | `a <= b (witness ky); b = c` | 5 | 5 | emittable | - | `distance_le_of_region`, `divmod_bounds`, `divmod_unique`, `fact_positive`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `kraft_leaves_le_two_to_the_cap`, `le_mul_cancel_right`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `quotient_le_dividend`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `three_lt_four` | `order.rs:107` |
+| `le_congr_left` | `b <= y (witness ky)` | `b = a; a <= y (witness ky)` | 7 | 7 | emittable | - | `distance_le_of_region`, `divmod_bounds`, `divmod_unique`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `le_mul_cancel_right`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `proportion_implies_same_multiples`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `three_lt_four`, `two_k_le` | `order.rs:124` |
+| `le_congr_right` | `a <= c (witness ky)` | `a <= b (witness ky); b = c` | 5 | 5 | emittable | - | `distance_le_of_region`, `divmod_bounds`, `divmod_unique`, `fact_positive`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `kraft_leaves_le_two_to_the_cap`, `le_mul_cancel_right`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `proportion_implies_same_multiples`, `quotient_le_dividend`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `three_lt_four` | `order.rs:107` |
 | `add_le_right` | `(x + 1) <= (y + 1) (witness k1)` | `x <= y (witness k1)` | 83 | 109 | emittable | - | `divmod_unique`, `region_mixed`, `region_same`, `region_sharp`, `selection` | `order.rs:56` |
-| `mul_le_left` | `(2 * x) <= (2 * y) (witness (2 * k1))` | `x <= y (witness k1)` | 130 | 208 | emittable | - | `divmod_bounds`, `divmod_unique`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `le_mul_cancel_right`, `luma_fits_budget`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `region_mixed`, `region_same`, `region_sharp` | `order.rs:91` |
+| `mul_le_left` | `(2 * x) <= (2 * y) (witness (2 * k1))` | `x <= y (witness k1)` | 130 | 208 | emittable | - | `divmod_bounds`, `divmod_unique`, `four_norm_le`, `four_norm_lt_square`, `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `le_mul_cancel_right`, `luma_fits_budget`, `mul_le_right`, `norm_z_zero_signed`, `picture_fits_budget`, `proportion_implies_same_multiples`, `region_mixed`, `region_same`, `region_sharp` | `order.rs:91` |
 | `le_trans` | `x <= z (witness (k1 + k2))` | `x <= y (witness k1); y <= z (witness k2)` | 39 | 39 | emittable | - | `divmod_bounds`, `divmod_unique`, `fact_positive`, `four_norm_le`, `four_norm_lt_square`, `kraft_leaves_le_two_to_the_cap`, `luma_fits_budget`, `norm_z_zero_signed`, `picture_fits_budget`, `prove_zip_entry_count_is_exact`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `two_k_le` | `order.rs:139` |
 | `le_cancel_right` | `((x + z) <= (y + z) (witness k1) -> x <= y (witness k1))` | - | 159 | 185 | emittable | - | `distance_le_of_region`, `norm_z_zero_signed`, `region_mixed`, `region_same`, `region_sharp`, `selection` | `order.rs:204` |
-| `le_mul_cancel_right` | `((x * S(z)) <= (y * S(z)) (witness k2) -> exists k. (x + k) = y)` | - | 1,017 | 2,766 | emittable | `le_antisym_of`, `le_congr_left`, `le_congr_right`, `le_of_eq`, `le_total`, `mul_cancel`, `mul_le_left` | `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `region_mixed`, `region_same`, `region_sharp` | `order.rs:233` |
+| `le_mul_cancel_right` | `((x * S(z)) <= (y * S(z)) (witness k2) -> exists k. (x + k) = y)` | - | 1,017 | 2,766 | emittable | `le_antisym_of`, `le_congr_left`, `le_congr_right`, `le_of_eq`, `le_total`, `mul_cancel`, `mul_le_left` | `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `proportion_implies_same_multiples`, `region_mixed`, `region_same`, `region_sharp` | `order.rs:233` |
 | `le_antisym` | `forall __a. forall __b. forall __k. forall __j. (__a <= __b (witness __k) -> (__b <= __a (witness __j) -> __a = __b))` | - | 197 | 199 | emittable | `zero_sum_all` | `le_antisym_at` | `order.rs:474` |
 | `le_antisym_at` | `(1 <= 1 (witness 0) -> (1 <= 1 (witness 0) -> 1 = 1))` | - | 201 | 203 | emittable | `le_antisym` | `z_le_antisym` | `order.rs:507` |
 | `le_antisym_of` | `x = y` | `x <= y (witness k1); y <= x (witness k1)` | 201 | 241 | emittable | - | `divmod_unique`, `le_mul_cancel_right`, `norm_z_zero_signed` | `order.rs:162` |
@@ -389,14 +389,16 @@ Nothing here computes a division: every theorem takes the division as a hypothes
 
 Nonnegative fractions as representatives with positive denominators. Equality of values is a proposition, not equality of representatives: this is a library, not a quotient type.
 
-4 theorems: `fraction` 4. Cost 14,393 occurrences, 4,369 records.
+6 theorems: `fraction` 6. Cost 25,239 occurrences, 7,634 records.
 
 | theorem | statement | under | steps | occ | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `fraction_equivalent_refl` | `forall n1. forall p1. (n1 * S(p1)) = (n1 * S(p1))` | - | 3 | 3 | emittable | - | - | `fraction.rs:304` |
 | `fraction_le_respects_the_left_equivalence` | `forall n1. forall p1. forall n2. forall p2. forall n3. forall p3. ((n1 * S(p2)) = (n2 * S(p1)) -> (exists k. (n1 * S(p3)) <= (n3 * S(p1)) (witness k) -> exists k. ((n2 * S(p3)) + k) = (n3 * S(p2))))` | - | 1,578 | 5,087 | emittable | `le_congr_left`, `le_congr_right`, `le_mul_cancel_right`, `mul_le_left` | - | `fraction.rs:156` |
 | `fraction_le_respects_the_right_equivalence` | `forall n1. forall p1. forall n2. forall p2. forall n3. forall p3. ((n2 * S(p3)) = (n3 * S(p2)) -> (exists k. (n1 * S(p2)) <= (n2 * S(p1)) (witness k) -> exists k. ((n1 * S(p3)) + k) = (n3 * S(p1))))` | - | 1,574 | 5,083 | emittable | `le_congr_left`, `le_congr_right`, `le_mul_cancel_right`, `mul_le_left` | - | `fraction.rs:204` |
-| `fraction_symmetric` | `forall n1. forall p1. forall n2. forall p2. ((n1 * S(p2)) = (n2 * S(p1)) -> (n2 * S(p1)) = (n1 * S(p2)))` | - | 7 | 7 | emittable | - | - | `fraction.rs:319` |
+| `fraction_symmetric` | `forall n1. forall p1. forall n2. forall p2. ((n1 * S(p2)) = (n2 * S(p1)) -> (n2 * S(p1)) = (n1 * S(p2)))` | - | 7 | 7 | emittable | - | - | `fraction.rs:451` |
 | `fraction_transitive` | `forall n1. forall p1. forall n2. forall p2. forall n3. forall p3. ((n1 * S(p2)) = (n2 * S(p1)) -> ((n2 * S(p3)) = (n3 * S(p2)) -> (n1 * S(p3)) = (n3 * S(p1))))` | - | 1,210 | 4,216 | emittable | `mul_cancel` | - | `fraction.rs:254` |
+| `proportion_implies_same_multiples` | `forall n1. forall p1. forall n2. forall p2. forall m. forall n. ((n1 * S(p2)) = (n2 * S(p1)) -> ((exists k. (m * n1) <= (n * S(p1)) (witness k) -> exists k. (m * n2) <= (n * S(p2)) (witness k)) and (exists k. (m * n2) <= (n * S(p2)) (witness k) -> exists k. (m * n1) <= (n * S(p1)) (witness k))))` | - | 3,262 | 10,843 | emittable | `le_congr_left`, `le_congr_right`, `le_mul_cancel_right`, `mul_le_left` | - | `fraction.rs:395` |
 
 ### The Eisenstein integers `Z[w]`: norm, number theory, metric, law of cosines
 
@@ -721,7 +723,7 @@ a route that comes back has to beat them first.
 
 ## The shape of the graph
 
-404 edges over 296 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
+408 edges over 298 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
 The twelve most-used theorems, by how many registered theorems reach them:
 
 | theorem | used by | steps | module |
@@ -729,11 +731,11 @@ The twelve most-used theorems, by how many registered theorems reach them:
 | `mul_one` | 28 | 167 | `divmod` |
 | `mul_distrib_right` | 27 | 214 | `peano` |
 | `align` | 20 | 91 | `eisenstein` |
+| `le_congr_right` | 20 | 5 | `order` |
 | `right_nest` | 20 | 35 | `eisenstein` |
-| `le_congr_right` | 19 | 5 | `order` |
-| `le_congr_left` | 17 | 7 | `order` |
+| `le_congr_left` | 18 | 7 | `order` |
 | `le_trans` | 15 | 39 | `order` |
-| `mul_le_left` | 14 | 130 | `order` |
+| `mul_le_left` | 15 | 130 | `order` |
 | `expand_mul` | 12 | 218 | `eisenstein` |
 | `two_at` | 12 | 179 | `eisenstein` |
 | `le_total` | 11 | 170 | `total` |
@@ -746,7 +748,7 @@ The twelve most-used theorems, by how many registered theorems reach them:
 ## Unused: 111 theorems nothing in the library calls
 
 A theorem is unused here when no function in `crates/burhan/src`, outside its own definition,
-`derived()` and `peano::report()`, calls its builder. That is 111 of 296. Almost all of them are
+`derived()` and `peano::report()`, calls its builder. That is 111 of 298. Almost all of them are
 the library's claims: a law, or a statement about a program constant, that exists to be read
 and to be checked by the matrix rather than to be used by the next proof. The rest are
 helpers nobody calls, and those are the orphans the library should either use or stop

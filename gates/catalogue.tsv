@@ -26,14 +26,14 @@
 #   peano.rs::add_succ_all
 #   peano.rs::distrib_all
 #   peano.rs::mul_comm_all
-# emittable: 282 theorem(s) of 296 carry a derivation `recorder::emit` can write. This number
+# emittable: 284 theorem(s) of 298 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# no-derivation: 1 theorem(s) of 296 carry no recorded derivation at all, so the number in the
+# no-derivation: 1 theorem(s) of 298 carry no recorded derivation at all, so the number in the
 # occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost
 # of a proof. By module: data 1. This line is a fact about the tree, not a pin: it moves with the
 # tree, and the `*` in the index marks the same rows.
-# prover-backed: 13 theorem(s) of 296 were closed by a search in `prove`, not by a proof the
+# prover-backed: 13 theorem(s) of 298 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
@@ -57,7 +57,7 @@ divmod	24	33177	11	1d966b16ba03ee95
 dual	4	1864	0	5fc232427ef2b40d
 eisenstein	84	3040505	3	c9611a8dd6d27c3a
 eisenstein_nt	24	49533	0	0b91b0877fba62c3
-fraction	4	14393	0	2cfe334664a515eb
+fraction	6	25239	0	1edc1bc67810605f
 grassmann	5	1993	0	462b77949a0a7dbe
 kraft	29	43918	0	b5c4bfb336056974
 lattice	6	1048281	0	e174dd64ffdc5e9e
@@ -74,7 +74,7 @@ trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
 z	17	21005	7	0dfbfd395b0ecb9c
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	296	4883046	42	2c966ec271eeee0e
+all	298	4893892	42	f520f9d36726d14a
 #
 # trace-incomplete: 13 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their occurrence count is a count of the part that was recorded. The number may only go down.

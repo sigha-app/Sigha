@@ -67,6 +67,8 @@
 # pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
 # pending: x*x = 0 -> x = 0. It is a fact about a square, not about an operation the matrix has a row for; it is the step norm_nat_zero stands on, and it goes with it when a column exists for "a square is zero only at zero"
 # reasons:
+# pending: forall m n. (m*a <= n*b) <=> (m*c <= n*d) is a proportion read as a comparison. The matrix's rows are operations on N and `le`, and a proportion is a relation between two pairs of naturals: no row names it, so it needs a row before it can be a cell
+# pending: forall n p. n*S(p) = n*S(p) is reflexivity of `equivalent`, the relation on representatives that `fraction` defines. No row names that relation, and the matrix's `le` row is the order on one pair, not the equivalence of two
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -189,6 +191,7 @@ four_sum_form	pending	eisenstein.rs
 four_sum_square	pending	eisenstein.rs
 four_units_are_distinct	pending	eisenstein_nt.rs
 four_v_is_k_plus_x	pending	eisenstein.rs
+fraction_equivalent_refl	pending	fraction.rs
 fraction_le_respects_the_left_equivalence	pending	fraction.rs
 fraction_le_respects_the_right_equivalence	pending	fraction.rs
 fraction_literal_comparison	pending	fraction.rs
@@ -300,6 +303,7 @@ pow_zero_inv	rule	kernel.rs
 power_rule	pending	dual.rs
 prime_is_not_unit	pending	eisenstein_nt.rs
 product_of_three_sums	instance	eisenstein.rs
+proportion_implies_same_multiples	pending	fraction.rs
 prove_field_is_exact_from	applied	machine.rs
 pua_policy_minimum	applied	pua_policy.rs
 pull_factor	pending	eisenstein.rs
