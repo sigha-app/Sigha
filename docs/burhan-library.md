@@ -7,6 +7,12 @@ Tree `sigha-app/Sigha`, `main` at `ccb77847`, working tree clean. Every row was 
 Every statement below is what the kernel prints for a theorem the kernel built, and every
 number is read from the counter named beside it. Nothing on this page was typed from memory.
 
+**This page is the entry point.** Every other burhan document in the tree is the long form of
+one section here: the route measurements with all their rows, the traps with their signatures,
+the artifact format with its refusals, the branches with their shas. Each of those files now
+opens with a line saying which section of this page carries its facts. Read here first; go
+there for the working out.
+
 Rebuild it:
 
 ```
