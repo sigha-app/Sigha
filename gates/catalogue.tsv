@@ -9,12 +9,22 @@
 # proving something else moves the fingerprint and turns the check red.
 #
 # module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint
-# unregistered: 6 function(s) in crates/burhan/src build a theorem and no `derived()` list names
-# them. The number may only go down: registering one lowers it in the same commit, and a
-# function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts
-# for a function that takes arguments, which can only be a helper; a function that takes none
-# can be a theorem, and a helper row does not make it one. The helpers file counts because it
-# is printed from the tree, not because somebody wrote a row in it.
+# unregistered_theorems: 0 function(s) of the 6 in crates/burhan/src that build
+# a theorem and no `derived()` list names, and that nothing instantiates with `all_elim`: a
+# theorem the index is missing. This is the number that is a defect, and it must reach 0. A rise
+# is a theorem that arrived without a list, and the names are printed under this line.
+
+#
+# builders: 6 function(s) of the same 6 are schemes: they take arguments, or they
+# take none and a caller takes them apart with `all_elim`. The index can only reach one through a
+# list that names it, and such a list was never going to hold one. Expected, not a defect - but
+# named, because a builder that arrives is one somebody added.
+#   peano.rs::add_assoc_all
+#   peano.rs::add_comm_all
+#   peano.rs::add_succ_all
+#   peano.rs::distrib_all
+#   peano.rs::mul_comm_all
+#   peano.rs::no_zero_factor_all
 # emittable: 239 theorem(s) of 284 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.

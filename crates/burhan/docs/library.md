@@ -56,15 +56,29 @@ so the index carries both and shows the duplicate instead of hiding it. Fixing
 the duplicate is a change to the library, and the index is where the evidence
 for it sits.
 
-**A row somebody generated counts, and only where it can be evidence.** The
-`# unregistered:` number in the pin counts the functions that build a theorem and
-that no `derived()` list names. A row in `gates/matrix/helpers.tsv` accounts for
-one of them when the function takes arguments: such a function is a combinator or
-a builder, and the index can only reach it through a list that names it. A
-function that takes no arguments can be a theorem, and a helper row does not make
-it one. The file counts because `cargo xtask matrix --print-digests --all` prints
-it from the tree; a row typed without running that command would be a claim, and
-the matrix gate is what keeps it from being one.
+**A row somebody generated counts, and only where it can be evidence.** The pin
+counts the functions that build a theorem and that no `derived()` list names, in
+two numbers rather than one: `# unregistered_theorems:` is a theorem the index is
+missing, and `# builders:` is a scheme the index was never going to reach. The
+first is the defect and must reach 0. The second is expected and named, because a
+builder that arrives is one somebody added. A row in
+`gates/matrix/helpers.tsv` accounts for a builder: the index can only reach one
+through a list that names it. A theorem is not accounted for by a helper row, and
+the file counts because `cargo xtask matrix --print-digests --all` prints it from
+the tree; a row typed without running that command would be a claim, and the
+matrix gate is what keeps it from being one.
+
+The line between the two piles is the caller, not the signature. The signature
+cannot draw it: a theorem here takes no arguments (`add_comm()` builds its
+statement from nothing) and so does a scheme (`add_comm_all()` builds the same
+statement with the binders closed, for a caller to instantiate). Reading "takes no
+arguments" as "is a theorem" put the six `peano` `*_all` schemes in the defect pile
+and left the builder pile empty - the two numbers, inverted. So a function that
+takes arguments is a builder, and a function that takes none is a builder when
+another function applies `all_elim` to it and a theorem when nothing does. That
+rule can err one way, and the way is named here: a theorem whose only caller
+instantiates it would be counted a builder. No function in either pile is that
+case today, and a theorem a list registers is in neither pile.
 
 That distinction was tested, not assumed. On the tree as it stood before
 `eisenstein` was registered, the wide rule - any helper row accounts - reported
