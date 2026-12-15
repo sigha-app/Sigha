@@ -136,8 +136,8 @@ conjoin	grassmann.rs	d5f3813e44c87444
 constant	dual.rs	3322ad78b35d64d7
 contracts	contracts.rs	459299b2f9357e9b
 convert	kernel.rs	b308578dfc1bcd38
-coordinate_division	eisenstein.rs	ef38187122c57fdc
-coordinate_division_scripted	eisenstein.rs	4803a02588a3d0be
+coordinate_division	eisenstein.rs	3cd00c6147bd325d
+coordinate_division_scripted	eisenstein.rs	7c87aaba5cc5a270
 coordinates_of_divides	eisenstein_nt.rs	78b1ee6388747460
 cosines_at_120	trig.rs	277ce831914169c0
 cosines_at_60	trig.rs	b228dbccc8d2bb0d
@@ -190,8 +190,8 @@ derived	zorder.rs	e60428224bb3f58c
 det	affine.rs	2d668a4ee1454c25
 det_scale	tensor.rs	53dafc6cd0ec0fb9
 difference	affine.rs	7ea22f532dcc22bd
-difference_division	eisenstein.rs	bd106692af3b8ea2
-difference_division_named	eisenstein.rs	cd74056564207838
+difference_division	eisenstein.rs	9210a0e6f785cf48
+difference_division_named	eisenstein.rs	3ac8b76c8013f262
 difference_square_le	eisenstein.rs	61bedc0ba20eef5c
 dimension_is_two_to_the_n	grassmann.rs	03f65f06d52c4b13
 distance_le_mixed	eisenstein.rs	eaf74ca9568e5abe

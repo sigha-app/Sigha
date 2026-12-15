@@ -74,7 +74,6 @@ pub fn sum8_perm(terms: &Summands<'_>) -> Result<Thm, Error> {
     ])
 }
 
-use crate::kernel;
 
 /// `t` closed under `a`, `b`, `c`, innermost binder last.
 fn close3(t: Thm) -> Result<Thm, Error> {

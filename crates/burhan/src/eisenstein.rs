@@ -6419,26 +6419,6 @@ fn zero_plus(x: &Expr) -> Result<Thm, Error> {
     ])
 }
 
-fn difference_division_body(x1: &Expr, x2: &Expr, n: &Expr, d: &Expr, v: &Expr, q2: &Expr, q1: &Expr) -> Prop {
-    let two = Expr::lit(2);
-    Prop::And(
-        Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
-        Box::new(Prop::Or(
-            Box::new(Prop::ZEq(
-                x1.clone(),
-                x2.clone(),
-                (q1.clone() * n.clone()) + d.clone(),
-                q2.clone() * n.clone(),
-            )),
-            Box::new(Prop::ZEq(
-                x1.clone(),
-                x2.clone(),
-                q1.clone() * n.clone(),
-                (q2.clone() * n.clone()) + d.clone(),
-            )),
-        )),
-    )
-}
 
 pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error> {
     let n = Expr::Succ(Box::new(m.clone()));
@@ -6626,7 +6606,6 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
         let _ = &goal;
         let v_var = Expr::var("v");
         let d_var = Expr::var("d");
-        let q_var = Expr::var("q");
         let mid_v = assume(Prop::Exists(
             "v".to_string(),
             Box::new(mk(&q0, &d0, &v_var)),
@@ -6854,7 +6833,6 @@ pub fn difference_division_named(
         let _ = &goal;
         let v_var = Expr::var("v");
         let d_var = Expr::var("d");
-        let q_var = Expr::var("q");
         let mid_v = assume(Prop::Exists(
             "v".to_string(),
             Box::new(mk(&q0, &d0, &v_var)),
@@ -6932,7 +6910,6 @@ pub fn coordinate_division(
     m: &Expr,
 ) -> Result<Thm, Error> {
     let n = Expr::Succ(Box::new(m.clone()));
-    let two = Expr::lit(2);
     let alpha = Coords::new(a1, a2, b1, b2);
     let conj = Coords::new(c1, c2, d2, d1);
     let aa = mul_coordinates(&alpha, &conj);
@@ -6940,46 +6917,6 @@ pub fn coordinate_division(
     let hyp = norm_z(c1, c2, d1, d2, &n);
     let _ = &hyp;
 
-    let (aw, vaw, q1w, q2w) = (Expr::var("a"), Expr::var("va"), Expr::var("q1"), Expr::var("q2"));
-    let (bw, vbw, q3w, q4w) = (Expr::var("b"), Expr::var("vb"), Expr::var("q3"), Expr::var("q4"));
-    let core = |q1: &Expr, q2: &Expr, q3: &Expr, q4: &Expr, a: &Expr, b: &Expr, va: &Expr, vb: &Expr| -> Prop {
-        Prop::And(
-            Box::new(Prop::And(
-                Box::new(Prop::And(
-                    Box::new(Prop::Eq((two.clone() * a.clone()) + va.clone(), n.clone())),
-                    Box::new(Prop::Eq((two.clone() * b.clone()) + vb.clone(), n.clone())),
-                )),
-                Box::new(Prop::Or(
-                    Box::new(Prop::ZEq(
-                        ar1.clone(),
-                        ar2.clone(),
-                        (q1.clone() * n.clone()) + a.clone(),
-                        q2.clone() * n.clone(),
-                    )),
-                    Box::new(Prop::ZEq(
-                        ar1.clone(),
-                        ar2.clone(),
-                        q1.clone() * n.clone(),
-                        (q2.clone() * n.clone()) + a.clone(),
-                    )),
-                )),
-            )),
-            Box::new(Prop::Or(
-                Box::new(Prop::ZEq(
-                    ai1.clone(),
-                    ai2.clone(),
-                    (q3.clone() * n.clone()) + b.clone(),
-                    q4.clone() * n.clone(),
-                )),
-                Box::new(Prop::ZEq(
-                    ai1.clone(),
-                    ai2.clone(),
-                    q3.clone() * n.clone(),
-                    (q4.clone() * n.clone()) + b.clone(),
-                )),
-            )),
-        )
-    };
     let wrap4 = |t: Thm, names: [&str; 4]| -> Result<Thm, Error> {
         let mut cur_t = t;
         let mut cur_p = cur_t.concl().clone();
@@ -7032,8 +6969,6 @@ pub fn coordinate_division_scripted(
     d2: &Expr,
     m: &Expr,
 ) -> Result<Thm, Error> {
-    let n = Expr::Succ(Box::new(m.clone()));
-    let two = Expr::lit(2);
     let alpha = Coords::new(a1, a2, b1, b2);
     let conj = Coords::new(c1, c2, d2, d1);
     let aa = mul_coordinates(&alpha, &conj);

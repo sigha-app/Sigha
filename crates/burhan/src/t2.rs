@@ -13,7 +13,7 @@
 //! that a rank-one two-by-two matrix has determinant zero. That is six factors
 //! per side, and it is the same normal form the rational congruence needed.
 
-use crate::kernel::{self, Error, Expr, Thm};
+use crate::kernel::{Error, Expr, Thm};
 use crate::recorder::{add_congr, eval_lit, mul_congr, refl, succ_congr, succ_lit, succ_mul_ax, sym, z_intro, zero_add_ax, zero_mul_ax};
 use crate::peano;
 
