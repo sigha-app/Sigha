@@ -8,12 +8,20 @@
 //! The slack fold makes the unused mass explicit; for example, a single root
 //! leaf has zero slack. Infinite prefix sets are outside this representation.
 
-use crate::recorder::{pow_congr, pow_succ, succ_lit};
-
 use crate::{
     data::{Case, Ctor, Env, Fn, Signature, Ty},
-    kernel::*,
+    kernel::{Error, Expr, Prop, Side, Thm},
     prove,
+    recorder::{
+    add_congr, all_elim, all_intro, and_elim_left,
+    and_elim_right, and_intro, assume, convert,
+    false_elim, imp_elim, imp_intro, induction_on,
+    le_elim, le_intro, mul_congr, pow_congr,
+    pow_succ, pow_zero, refl, subst_eq,
+    succ_add_ax, succ_congr, succ_inj, succ_lit,
+    succ_mul_ax, succ_ne_zero, sym, trans,
+    zero_add_ax,
+    },
 };
 
 const TREE: &str = "PrefixTree";
@@ -2722,7 +2730,19 @@ mod tests {
         // The number the README states, held here so a change that moves it is a
         // failure and not a stale sentence: 3828 kernel applications, no
         // hypothesis, and the statement the sharp bound is.
-        assert_eq!(t.steps(), 3828, "the sharp bound costs what the README says");
+        //
+        // The README counts applications, and the derivation keeps fewer records
+        // than that because a lemma used three times is one record and three
+        // uses. `steps()` answers the records once there is a derivation to
+        // count, so the README's number is `occurrences()` - and both are held
+        // here, because a change in the sharing is a change in the cost of the
+        // file even when the proof is the same.
+        assert_eq!(
+            t.occurrences(),
+            3828,
+            "the sharp bound costs what the README says"
+        );
+        assert_eq!(t.steps(), 995, "and the file that writes it down holds 995 records");
         assert_eq!(
             crate::peano::show(t.concl()),
             "forall tree. depth_count(kraft_leaf_depths(tree)) <= depth_two_pow(kraft_max_depth(tree)) (witness kraft_leaf_gap(tree))"

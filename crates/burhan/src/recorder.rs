@@ -41,7 +41,7 @@ pub(crate) struct Step {
     conclusion: String,
 }
 
-fn record(mut thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
+fn record(thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
     record_labelled(thm, rule, args, premises, Vec::new())
 }
 
@@ -567,13 +567,12 @@ mod tests {
     /// The list may only shrink. A module that leaves it fails this test until the
     /// row goes, which is the same rule `kernel`'s `UNWRAPPED` keeps; a module
     /// that joins it fails until a row arrives.
-    const BYPASS: [(&str, usize); 11] = [
+    const BYPASS: [(&str, usize); 10] = [
         ("bits", 4),
         ("bounds", 48),
         ("chain", 2),
         ("data", 61),
         ("eisenstein", 4),
-        ("kraft", 641),
         ("machine", 45),
         ("pi", 7),
         ("pow", 146),
