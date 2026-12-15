@@ -169,8 +169,8 @@ pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
 /// Open an existential chain at its own binder names and close it again around
 /// whatever the continuation returns.
 ///
-/// **Wrap the result of this, not the body inside it.** Measured on
-/// `coordinate_division`: wrapping the continuation's body with [`wrap`] puts the
+/// **Wrap the result of this, not the body inside it.** Measured on the
+/// division test: wrapping the continuation's body with [`wrap`] puts the
 /// `exists_intro` records under the `exists_elim` ones, and the artifact then
 /// differs from the hand-written proof by 184 bytes while `steps()` and
 /// `occurrences()` stay equal. Wrapping what `peel` returns - `wrap!(peel!(..)?, t)`

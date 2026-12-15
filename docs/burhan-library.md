@@ -903,22 +903,25 @@ name the statement has.
 **`element_to_region(alpha, beta)`** - `beta != 0 -> exists q, exists n, exists N.
 N(alpha - q*beta) = n and N(beta) = N and 3*n <= N*N`, again with a witness.
 
-Tree: `e0a7ee5c`. **Checked at `ccb77847`:** `git grep` for `element_euclid`,
-`element_to_region` and `coordinate_division` over every ref of this clone finds them only in
-this page's own text, and no file under `crates/burhan/src` contains any of the three. So this
-page gives them no line number, no counter and no row in the index above, and does not claim
-them as this tree's. When the lane lands they belong beside the `divmod` rows, with their own
-counter.
+Tree: `e0a7ee5c`. **Checked at `ccb77847`:** `git grep` for `element_euclid` and
+`element_to_region` over every ref of this clone finds them only in this page's own text, and no
+file under `crates/burhan/src` contains either. So this page gives them no line number, no
+counter and no row in the index above, and does not claim them as this tree's. When the lane
+lands they belong beside the `divmod` rows, with their own counter. The third name this paragraph
+carried, `coordinate_division`, is not in that list any more: it reached `crates/burhan/src` with
+the tactics lane, and it was retired from it on 2026-12-15, so it has no row either - for the
+opposite reason, having left rather than not arrived.
 
 ### The chain that stands, link by link
 
 This is the one place the whole chain is written down, because it is the part that gets lost
 between rounds: every link is proved or measured, and the chain still does not close.
 
-**1. The division that exists divides the wrong thing.** `coordinate_division` divides on the
+**1. The division that exists divides the wrong thing.** `coordinate_division` divided on the
 coordinates of `alpha * conj(beta)`. The region lemmas need coordinates of `alpha - q*beta`.
-The two differ by the multiplication, and that is the whole gap. (`coordinate_division` is in
-the same unpushed lane as the three statements above: no ref, no line, no counter.)
+The two differ by the multiplication, and that is the whole gap. (It was in the same lane as the
+three statements above when this was written; it reached the tree and was retired on 2026-12-15,
+so it carries no counter because it is no longer a theorem here, not because it never arrived.)
 
 **2. One divisor, one `q`, and the remainder in two places.** The divisor is `S(m)` with
 `S(m) = N(beta) = N`, the same `q` serves both sides, and the remainder's norm appears once as
@@ -1185,11 +1188,16 @@ picking between two routes is the number of free variables the statement carries
 the one with fewer steps. It is a rule for choosing between routes, not a measurement: no number
 in this section was re-taken by it.
 
-**`coordinate_division` is a second route, not a replacement.** The division of coordinates is
-written in the tactics script (`peel!`/`wrap!`) and built by the tactics engine, and it runs
-alongside the coverage route rather than instead of it. The covering radius `1/sqrt(3)` from the
-triangle identity stays the primary route for the bound; the two are measured against each other
-when both are on the tree.
+**`coordinate_division` was retired on 2026-12-15; the note that called it a second route is kept
+above as the decision it was.** It was taken on at 09:54 as a route running alongside the
+coverage route, to be measured against it. The owner has since decided it is not a route at all,
+and the reason is not a preference: the region path takes `q` **by existence** - `selection` and
+the region lemmas hand back `exists q` together with `3n <= N**2` - so a procedure that computes
+`q` from the coordinates answers a question nothing in the chain asks. The theorem left
+`crates/burhan/src` and its name is in `gates/catalogue-retired.tsv`. What stays is the script
+that proved it, under `cfg(test)` in `eisenstein.rs`, because that script is evidence about the
+tactics engine and not about `q`: it and the hand-written body are the same artifact, byte for
+byte, at 3,256 steps and 7,196 occurrences.
 
 ## The artifact format
 

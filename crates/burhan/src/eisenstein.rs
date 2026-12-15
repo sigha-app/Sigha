@@ -6424,7 +6424,7 @@ fn zero_plus(x: &Expr) -> Result<Thm, Error> {
 /// outermost first.
 ///
 /// The names live here and nowhere else: the callee builds its goal from them, and
-/// a caller that has to close the same chain - `coordinate_division`, through
+/// a caller that has to close the same chain - the division test, through
 /// `wrap_at!` - reads them from here instead of retyping the array. A name written
 /// twice is a name that can disagree with itself, and `exists_intro` would then
 /// close a chain the callee did not open.
@@ -6433,8 +6433,8 @@ pub const DIFFERENCE_DIVISION_NAMES: [&str; 4] = ["d", "v", "q2", "q1"];
 /// The default binder names for [`difference_division_named`], outermost first.
 ///
 /// `difference_division_named` takes its names from the caller so a proof can keep
-/// them apart from its own; this is the set `coordinate_division` uses, and the set
-/// it closes the chain with. The callee reads it, the script reads it, and neither
+/// them apart from its own; this is the set the division test uses, and the set it
+/// closes the chain with. The callee reads it, the script reads it, and neither
 /// writes the four strings out.
 pub const DIFFERENCE_DIVISION_NAMED_NAMES: [&str; 4] = ["b", "vb", "q4", "q3"];
 
@@ -6921,15 +6921,17 @@ where
     exists_elim(t, ns[0], &a3)
 }
 
-/// Proved as a script: instantiate with [`at!`], open the two existential
-/// chains with [`peel!`], meet the two coordinates, close the chains with
-/// [`wrap!`], and quantify over the nine names with [`close!`].
+/// The script spelling of the retired division theorem, kept as the proof the engine
+/// is measured on: instantiate with [`crate::at!`], open the two existential
+/// chains with [`crate::peel!`], meet the two coordinates, close the chains with
+/// [`crate::wrap_at!`], and quantify over the nine names with [`crate::close!`].
 ///
-/// The derivation is the one the hand-written spelling builds, byte for byte:
-/// same artifact text, not only the same counters. That is what
-/// `coordinate_division_measured::the_script_is_the_hand_written_derivation`
-/// checks, against the hand body kept below under `cfg(test)`.
-pub fn coordinate_division(
+/// The theorem itself is retired - `q` is not a route, see
+/// `gates/catalogue-retired.tsv` - so this lives under `cfg(test)` with the
+/// hand-written body it is compared to. What it proves is the engine: the script and
+/// the hand body are the same artifact, byte for byte.
+#[cfg(test)]
+pub(crate) fn coordinate_division_script(
     a1: &Expr,
     a2: &Expr,
     b1: &Expr,
@@ -6967,7 +6969,7 @@ pub fn coordinate_division(
 }
 
 #[cfg(test)]
-/// The hand-written spelling of [`coordinate_division`], kept as the reference
+/// The hand-written spelling of the retired division theorem, kept as the reference
 /// the script is measured against. Nothing calls it but the test: it is here to
 /// be the derivation, not to prove the statement.
 pub(crate) fn coordinate_division_hand(
@@ -7032,7 +7034,7 @@ mod coordinate_division_measured {
     #[test]
     fn coordinate_division_measured() {
         let v = |n: &str| Expr::var(n);
-        match super::coordinate_division(
+        match super::coordinate_division_script(
             &v("a1"), &v("a2"), &v("b1"), &v("b2"),
             &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
         ) {
@@ -7067,7 +7069,7 @@ mod coordinate_division_measured {
             &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
         )
         .expect("the hand-written proof builds");
-        let script = super::coordinate_division(
+        let script = super::coordinate_division_script(
             &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
         )
         .expect("the script builds");

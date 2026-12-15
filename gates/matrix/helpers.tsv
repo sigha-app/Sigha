@@ -137,7 +137,6 @@ conjoin	grassmann.rs	d5f3813e44c87444
 constant	dual.rs	3322ad78b35d64d7
 contracts	contracts.rs	459299b2f9357e9b
 convert	kernel.rs	b308578dfc1bcd38
-coordinate_division	eisenstein.rs	a0c655b14896a0c2
 coordinates_of_divides	eisenstein_nt.rs	78b1ee6388747460
 cosines_at_120	trig.rs	277ce831914169c0
 cosines_at_60	trig.rs	b228dbccc8d2bb0d
