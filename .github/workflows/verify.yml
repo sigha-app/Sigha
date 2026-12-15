@@ -74,6 +74,10 @@ jobs:
   linux:
     name: linux-gnu (build, analyzer, suite, capture settles)
     runs-on: ubuntu-latest
+    # The one job that writes to the repository: it commits the regenerated files
+    # back to the pull request branch. Everything else in this workflow reads.
+    permissions:
+      contents: write
     # A bound, not a budget. The job has never come close to it - a cold gate
     # run is minutes and the whole job is well under half this - but with no
     # bound GitHub's default is 360 minutes, and a job that stalls for six
@@ -133,6 +137,26 @@ jobs:
       # the restore-key still hands that run the previous tree, which cargo
       # reuses by fingerprint: an artifact whose inputs moved is rebuilt, not
       # trusted, so a stale cache cannot make a build wrong.
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge.
+      - name: the sha this job built
+        # bash on every runner, because the windows job's default shell is pwsh and
+        # `$EVENT_SHA` there is a PowerShell variable, not the environment variable:
+        # the two env-derived lines printed empty in run 49667569317 on windows.
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+
       - name: toolchain
         run: |
           # Clippy is installed because a step in this job calls it, and a runner
@@ -198,6 +222,24 @@ jobs:
       # it now with the `mutate` label. A mutant then lives at most until the next
       # nightly, which is the trade the owner chose: the gap between merges was 88% this
       # job. Every other check here still runs on every push and every pull request.
+      # The generated files are functions of the tree: a line number that moved, a
+      # module that gained a theorem, a fingerprint that follows the proof it names.
+      # A pull request should not go red because one of them moved, and nobody should
+      # hand-maintain them, so they are written here - before the gates read them, so
+      # the gates measure a tree whose artifacts are true. `catalogue --write` refuses
+      # to raise a pin without `--raise-pin`, so a real regression still fails here
+      # instead of being written away; that is the line between bookkeeping and a
+      # content check, and this step does not cross it.
+      - name: regenerate the generated files
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          cargo xtask matrix --write
+          cargo xtask library --write
+          cargo xtask graph --write
+          cargo xtask catalogue --write
+          echo "regenerated: $(git status --porcelain | wc -l) path(s) differ from the tree"
+
       - name: the checks
         # The range the trailer check reads: the tree this job measures is the merge
         # result, and the commits it judges are the ones that will land. On a pull
@@ -342,6 +384,43 @@ jobs:
       # `.git/hooks` that no clone shares. The check names the value git will
       # actually use and where it came from, so a clone that has been told not to
       # run hooks says so rather than pushing past the gates quietly.
+      # The commit carries the tree the gates above measured: the regeneration ran
+      # before them and nothing has touched the working tree since, so every path in
+      # this commit is a path those gates read. `Files:` is computed from what changed
+      # rather than typed, and the message says a machine wrote it.
+      - name: commit the regenerated files back to the pull request branch
+        if: success() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "regenerated: nothing to commit"
+            exit 0
+          fi
+          files=$(git status --porcelain | awk '{print $2}' | paste -sd, -)
+          base=$(git rev-parse origin/main)
+          {
+            echo "ci: the generated files, written from the tree"
+            echo
+            echo "Produced by CI, not by a person. The workflow regenerated the files that"
+            echo "are a function of the tree and committed them here, so a pull request"
+            echo "does not go red because a line number or a module count moved. No human"
+            echo "reviewed these lines: they are what the write commands print."
+            echo
+            echo "Files: $files"
+            echo "Gates: laws,matrix,graph,tables,library,checks-wired,warnings,casts,claims"
+            echo "Base: $base"
+            echo "Lane: ci-regenerated-artifacts"
+            echo "Checked-by: the linux job of this run, which regenerated before the gates and ran all nine of them on this tree before this commit was made"
+          } > /tmp/message.txt
+          git config user.name "sigha-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -q -F /tmp/message.txt
+          git push origin "HEAD:refs/heads/$BRANCH"
+
       - name: the pre-push hook, and what will git actually run
         run: cargo xtask hooks --check
 
@@ -406,7 +485,33 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # No `ref:`, so this job checks out what the linux and windows jobs check
+          # out: on a pull request the merge ref refs/pull/N/merge, on a push the
+          # pushed commit. It was `github.event.pull_request.head.sha`, which made
+          # this job the one place a run measured a different tree from the rest of
+          # it. The trade is written in the pull request that made the change: the
+          # merge ref is the tree that lands but it is regenerated when main moves,
+          # while the head is stable per push and is not what lands.
+
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge.
+      - name: the sha this job built
+        # bash on every runner, because the windows job's default shell is pwsh and
+        # `$EVENT_SHA` there is a PowerShell variable, not the environment variable:
+        # the two env-derived lines printed empty in run 49667569317 on windows.
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
 
       - name: toolchain
         run: |
@@ -448,6 +553,26 @@ jobs:
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v7
+
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge.
+      - name: the sha this job built
+        # bash on every runner, because the windows job's default shell is pwsh and
+        # `$EVENT_SHA` there is a PowerShell variable, not the environment variable:
+        # the two env-derived lines printed empty in run 49667569317 on windows.
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
 
       # The suite's wall clock is mostly compiling test binaries, and a cold
       # runner recompiles every one of them for a commit that changed none of the
@@ -573,6 +698,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge.
+      - name: the sha this job built
+        # bash on every runner, because the windows job's default shell is pwsh and
+        # `$EVENT_SHA` there is a PowerShell variable, not the environment variable:
+        # the two env-derived lines printed empty in run 49667569317 on windows.
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+
       - name: toolchain
         run: |
           rustc --version
@@ -625,6 +770,26 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge.
+      - name: the sha this job built
+        # bash on every runner, because the windows job's default shell is pwsh and
+        # `$EVENT_SHA` there is a PowerShell variable, not the environment variable:
+        # the two env-derived lines printed empty in run 49667569317 on windows.
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
 
       - name: toolchain
         run: |
