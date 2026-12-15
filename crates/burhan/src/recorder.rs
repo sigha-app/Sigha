@@ -141,6 +141,40 @@ rules! {
     ceil_down(t: &Thm) => [], [t];
 }
 
+/// `induction_on`: the elimination of a declared inductive, one premise per constructor.
+///
+/// The premise is positional - the kernel pairs it with the signature's constructor at
+/// the same index - and the artifact needs the constructor by name, because a premise
+/// without one is a case nobody can place. So the label is read from the signature
+/// rather than taken from the caller: a caller passes binder names, not constructor
+/// names, and asking every caller to repeat what the environment already knows is how
+/// the two get out of step. This is the rule the kraft module reaches for, and the one
+/// whose absence kept its twenty-nine theorems out of the recorder.
+pub(crate) fn induction_on(
+    env: &crate::data::Env,
+    ind: &str,
+    var: &str,
+    p: &Prop,
+    premises: &[(&[&str], &Thm)],
+) -> Result<Thm, Error> {
+    let thm = kernel::induction_on(env, ind, var, p, premises)?;
+    let ctors: Vec<String> = env
+        .signature(ind)
+        .map(|s| s.ctors.iter().map(|c| c.name.clone()).collect())
+        .unwrap_or_default();
+    let labelled: Vec<(&str, &Thm)> = premises
+        .iter()
+        .enumerate()
+        .map(|(i, (_, t))| (ctors.get(i).map(|s| s.as_str()).unwrap_or(""), *t))
+        .collect();
+    Ok(record_labelled(
+        thm,
+        "induction_on",
+        vec![ind.to_owned(), var.to_owned(), show_prop(p)],
+        &labelled,
+    ))
+}
+
 /// The rule applications a derivation holds, each counted once.
 ///
 /// This is what `emit` writes: one line per step, and a premise used twice is one
