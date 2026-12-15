@@ -824,12 +824,34 @@ pub fn report() -> Result<String, Error> {
     // and one in a second process each printed 96,903 bytes at FNV-1a
     // 15f07b3eae39a7f4, so the second call can be the first call's answer.
     // The error is not cached: a build that failed once is tried again.
-    if let Some(text) = REPORT.get() {
-        return Ok(text.clone());
+    once(&REPORT, &BUILDING, build_report)
+}
+
+/// The lock that makes `once` build once, rather than once per caller.
+static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Build `build()` once, even when several threads ask at the same time.
+///
+/// `OnceLock::get_or_init` cannot carry a `Result` on the stable channel, so
+/// this is the same shape by hand: the check before the lock is the common
+/// path, and the check after it is what makes the builder run once - every
+/// caller that waited on the lock sees what the first one stored. A build that
+/// failed is not stored, so the next caller tries again.
+fn once<T: Clone>(
+    slot: &std::sync::OnceLock<T>,
+    building: &std::sync::Mutex<()>,
+    build: impl FnOnce() -> Result<T, Error>,
+) -> Result<T, Error> {
+    if let Some(value) = slot.get() {
+        return Ok(value.clone());
     }
-    let text = build_report()?;
-    let _ = REPORT.set(text.clone());
-    Ok(text)
+    let _held = building.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(value) = slot.get() {
+        return Ok(value.clone());
+    }
+    let value = build()?;
+    let _ = slot.set(value.clone());
+    Ok(value)
 }
 
 /// The report `report` hands out, built from the catalogue.
@@ -1480,5 +1502,45 @@ mod script_probe {
         let script = induction("__m", &p, &base, &step)?;
         crate::tactics::report_probe("add_zero", &hand, &script);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod once_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::OnceLock;
+    use std::time::Duration;
+
+    /// Eight threads ask at once; the builder counts how often it ran.
+    ///
+    /// The sleep is the point: without the lock every thread is inside the
+    /// builder before the first one stores, and the count is eight. A build
+    /// that ran twice would be the "once per process" claim being false on the
+    /// harness that runs tests in threads - `cargo test --workspace` on
+    /// Windows - and not on the one that gives each test its own process.
+    #[test]
+    fn the_builder_runs_once_for_every_thread_that_asks_at_the_same_time() {
+        static SLOT: OnceLock<usize> = OnceLock::new();
+        static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        static BUILDS: AtomicUsize = AtomicUsize::new(0);
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                std::thread::spawn(|| {
+                    once(&SLOT, &BUILDING, || {
+                        BUILDS.fetch_add(1, Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(100));
+                        Ok(7usize)
+                    })
+                })
+            })
+            .collect();
+        for t in threads {
+            match t.join().expect("the thread finished") {
+                Ok(value) => assert_eq!(value, 7, "every caller reads the one build"),
+                Err(_) => panic!("the builder returned an error"),
+            }
+        }
+        assert_eq!(BUILDS.load(Ordering::SeqCst), 1, "the builder ran more than once");
     }
 }
