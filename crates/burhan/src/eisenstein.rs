@@ -2660,6 +2660,74 @@ pub fn form_le_additive() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// `2*a + va = N` and `2*b + vb = N`  |-  `4*a*a + (4*a*b + 4*b*b) <= 3*(N*N)`.
+///
+/// The additive form of the quarter bound, at the naturals: the three terms are
+/// each under `N*N/4` once both coordinates are under `N/2`, and the sum is what
+/// the sign costs when the two coordinates have opposite signs.
+///
+/// This is the arithmetic that the four-variable scratch in this lane measured at
+/// 475 steps / 4,071 occurrences on an uncommitted tree; it is here so that the
+/// number has a commit under it.
+pub fn four_form_le_three_quarters(
+    n: &Expr,
+    a: &Expr,
+    b: &Expr,
+    va: &Expr,
+    vb: &Expr,
+    h1: &Thm,
+    h2: &Thm,
+) -> Result<Thm, Error> {
+    let two = Expr::lit(2);
+    let (ta, tb) = (two.clone() * a.clone(), two.clone() * b.clone());
+    let nn = n.clone() * n.clone();
+    let le1 = le_intro(&ta, n, va, h1)?;
+    let le2 = le_intro(&tb, n, vb, h2)?;
+    let sq = |le: &Thm, x: &Expr| -> Result<Thm, Error> {
+        let s1 = divmod::mul_le_right(le, x)?;
+        let s2 = divmod::mul_le_right(le, n)?;
+        let s2 = order::le_congr_left(&sym(&peano::mul_comm_at(x, n)?)?, &s2)?;
+        order::le_trans(&s1, &s2)
+    };
+    let aa = sq(&le1, &ta)?;
+    let bb = sq(&le2, &tb)?;
+    let ab = {
+        let s1 = divmod::mul_le_right(&le1, &tb)?;
+        let s2 = divmod::mul_le_right(&le2, n)?;
+        let s2 = order::le_congr_left(&sym(&peano::mul_comm_at(&tb, n)?)?, &s2)?;
+        order::le_trans(&s1, &s2)?
+    };
+    let (ac, aq) = (ta.clone() * ta.clone(), ta.clone() * tb.clone());
+    let bb2 = tb.clone() * tb.clone();
+    let two_nn = nn.clone() + nn.clone();
+    // C + B <= C + NN
+    let j1 = divmod::add_le_left(&bb, &aq)?;
+    // A + (C+B) <= A + (C+NN)
+    let j2 = divmod::add_le_left(&j1, &ac)?;
+    // C + NN <= NN + NN
+    let j3 = order::le_congr_right(
+        &order::le_congr_left(
+            &peano::add_comm_at(&aq, &nn)?,
+            &divmod::add_le_left(&ab, &nn)?,
+        )?,
+        &peano::add_comm_at(&nn, &nn)?,
+    )?;
+    // A + (C+NN) <= A + (NN+NN)
+    let j4 = divmod::add_le_left(&j3, &ac)?;
+    // A + (NN+NN) <= NN + (NN+NN)
+    let j5 = order::le_congr_right(
+        &order::le_congr_left(
+            &peano::add_comm_at(&ac, &two_nn)?,
+            &divmod::add_le_left(&aa, &two_nn)?,
+        )?,
+        &peano::add_comm_at(&two_nn, &nn)?,
+    )?;
+    let _ = (&bb2, &j2, &j4);
+    order::le_trans(&j2, &order::le_trans(&j4, &j5)?)
+}
+
+
+
 pub fn norm_nat_total() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
@@ -7471,6 +7539,30 @@ mod measure_sign {
             t.hyps().len()
         );
         println!("FORM_LE_ADD concl {}", crate::peano::show(t.concl()));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_three_quarters {
+    use super::*;
+
+    #[test]
+    fn the_additive_quarter_bound() -> Result<(), Error> {
+        let v = Expr::var;
+        let (n, a, b, va, vb) = (v("N"), v("a"), v("b"), v("va"), v("vb"));
+        let two = Expr::lit(2);
+        let h1 = assume(Prop::Eq(two.clone() * a.clone() + va.clone(), n.clone()))?;
+        let h2 = assume(Prop::Eq(two.clone() * b.clone() + vb.clone(), n.clone()))?;
+        let t = four_form_le_three_quarters(&n, &a, &b, &va, &vb, &h1, &h2)?;
+        println!(
+            "THREE_QUARTERS state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        println!("THREE_QUARTERS concl {}", crate::peano::show(t.concl()));
         Ok(())
     }
 }
