@@ -603,12 +603,12 @@ in a footnote on purpose.
 
 ## The routes: more than one way to the same statement
 
-The project keeps more than one route to the same statement, and this page records the routes
-and not only the theorems. `triangle` is the primary route; `ring` is a second one, behind a
-choice. A theorem both routes need is counted once in the index above and named under each
-route here.
+Two routes were built to the same statement: `triangle`, which is live, and the derivation
+lifter, which was built, measured and removed. **`triangle` is the only live route now.** The
+choice between them is not open any more: it was closed by a number, and the number is below.
+A theorem the live route needs is counted once in the index above.
 
-**Route 1, primary: `triangle`.** `crates/burhan/src/triangle.rs` proves the sharp bound in
+**Route 1, the only live route: `triangle`.** `crates/burhan/src/triangle.rs` proves the sharp bound in
 three cases against the six regions, and it has no `derived()` list at all - so it has no row
 in the index above and no counter of its own, and every number below is the harness's.
 
@@ -638,23 +638,46 @@ Its helpers, which are where the cost is: `chain_of` (`triangle.rs:70`), `le_exi
 | `squares_zero` | `eisenstein.rs:3087` | 191 | emittable |
 | `zero_or_succ` | `eisenstein.rs:4730` | 9 | emittable |
 
-**Route 2, second and removed: `ring`.** The normaliser `ring::collect_side` with
-`prove::sum_equal`, deleted in `a19ab833`. Its numbers were recorded before it went - 1,047 MB
-of terms and 761,440 steps - and **cannot be measured again**; the fourteen theorems that went
-with it are named in `docs/removed-theorems.md`. This route is a choice the tree made once and
-reversed, and the page keeps it so the reversal can be re-read.
+**Route 2, built, measured and removed: the derivation lifter (`lane/derive`, `f06020ae`).**
+The route lifted a proof through a term path with `prove::lift` (`prove.rs:253`). It was
+measured and it was removed, and the branch goes off origin with it - so this page is now where
+its numbers live, and they are the numbers that removed it.
 
-**Route 3, live and general: `expand_all` + `same_terms_flat`.** The normaliser in the tree
-today, with 18 call sites (counted in *The pairs round* below). On the one identity measured
-both ways (`abstraction-cost.md`, tree `4d434d22`): specialised `norm_mul_z` 7,638
-`Thm::steps()` / 29,370 `Thm::occurrences()`; general 24,809 of each.
+| what was measured | the number |
+| --- | --- |
+| what `lift` pays per step | O(term size x path length) |
+| the average path | 24.8 levels |
+| nodes each step builds | about 21,000 |
+| the average term it lifts | 621 nodes |
+| the ratio | 17x the size of the term |
+| `add_congr` + `mul_congr` | 85% of `lift`'s time |
+| `refl` | 3% |
+| the whole route, on the measured identity | 102.7 million nodes for 1,042,352 uses |
 
-**What every route shares.** The arithmetic and order core - `peano` 22, `order` 14, `perm` 4, and the integer pair in `z` 14 and `zorder` 6 - is in the dependency closure of all three routes. Those rows are counted once, above, and every route rests on them: 60 theorems, 38,742 occurrences, of the library's 1,856,749.
+Clipping that cost needs a new kernel rule - a swap at a path instead of a swap at each level
+- and a new kernel rule is **not allowed**. So the cost is structural and not a bad
+implementation, and the route was removed rather than optimised. `ring` went earlier for the
+same kind of reason: `ring::collect_side` with `prove::sum_equal`, deleted in `a19ab833`, whose
+1,047 MB of terms and 761,440 steps **cannot be measured again**, and whose fourteen theorems
+are named in `docs/removed-theorems.md`.
 
-**The choice, stated.** `triangle` is the primary route and the one to extend; `ring` is gone
-and is kept as a recorded route; the general normaliser is what the tree calls today and what
-the pin measures. A statement that only one route reaches is not a statement the other route
-has, so the two lists are not interchangeable.
+**The rule this route leaves behind, and it applies to every route from now on:** measure the
+per-step cost against the term size **before** building on a route. A step that pays for the
+path it walks is 17x the term it lifts before it has proved anything, and that measurement is
+what would have stopped this work at the start rather than at the end.
+
+**The normaliser the live route calls: `expand_all` + `same_terms_flat`.** Not a third route
+to the same statement - the tool the live proofs use, with 18 call sites (counted in *The pairs
+round* below). On the one identity measured both ways (`abstraction-cost.md`, tree `4d434d22`):
+specialised `norm_mul_z` 7,638 `Thm::steps()` / 29,370 `Thm::occurrences()`; general 24,809 of
+each.
+
+**What every route shares.** The arithmetic and order core - `peano` 22, `order` 14, `perm` 4, and the integer pair in `z` 14 and `zorder` 6 - is in the dependency closure of the live route. A route to this bound cannot avoid it: the statement is `3 * n <= N * N` over `+` and `*`, so the arithmetic and the order are the floor every route stands on. Those rows are counted once, above: 60 theorems, 38,742 occurrences, of the library's 1,856,749.
+
+**The choice, stated.** One live route: `triangle`, and it is the one to extend. One removed
+route: the lifter, kept here with the measurement that removed it, and `ring` before it. There
+is no route a reader can still choose between - the choice was made by the numbers above, and
+a route that comes back has to beat them first.
 
 ## The shape of the graph
 
