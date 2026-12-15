@@ -359,6 +359,9 @@ pub fn top_blade_squares_to_zero() -> Result<Thm, Error> {
     same_element(&product, &zero(2))
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the exterior algebra";
+
 /// The theorems this module registers, in the order a reader wants them.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![

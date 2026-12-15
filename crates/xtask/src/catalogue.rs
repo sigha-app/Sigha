@@ -566,7 +566,7 @@ fn collect_entries() -> Result<Vec<burhan::catalogue::Entry>, String> {
         "catalogue: measuring {} module(s), one process each; the pin is written only after the last one reports",
         modules.len()
     );
-    for (i, (module, _)) in modules.iter().enumerate() {
+    for (i, (module, _, _)) in modules.iter().enumerate() {
         eprintln!("catalogue: measuring {}/{}, {module}", i + 1, modules.len());
         let run = std::process::Command::new(&exe)
             .arg("catalogue")
@@ -726,7 +726,7 @@ fn build_with(
         .collect();
     let listed: BTreeSet<String> = burhan::catalogue::MODULES
         .iter()
-        .map(|(m, _)| m.to_string())
+        .map(|(m, _, _)| m.to_string())
         .collect();
     for m in &registering {
         if !listed.contains(m) {

@@ -740,6 +740,9 @@ pub(crate) fn norm_coordinates(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> (E
 
 
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about integers";
+
 /// The theorems about integers, in the order a reader wants them.
 ///
 /// Every one of these takes a theorem and gives one back, so none of them has a

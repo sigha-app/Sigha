@@ -276,6 +276,9 @@ pub fn le_mul_cancel_right(
     imp_intro(&hyp, &result)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about <=";
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (x, y, z) = (Expr::var("x"), Expr::var("y"), Expr::var("z"));
     let (k1, k2) = (Expr::var("k1"), Expr::var("k2"));

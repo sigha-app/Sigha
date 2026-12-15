@@ -76,30 +76,30 @@ pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
 /// Ordered by module, and within a module by the order of its `derived()` list,
 /// so the index has one order that is the tree's rather than a second one
 /// somebody chose here.
-pub const MODULES: [(&str, List); 23] = [
-    ("affine", crate::affine::derived),
-    ("c3", crate::c3::derived),
-    ("data", crate::data::derived),
-    ("divmod", crate::divmod::derived),
-    ("dual", crate::dual::derived),
-    ("eisenstein", crate::eisenstein::derived),
-    ("eisenstein_nt", crate::eisenstein_nt::derived),
-    ("fraction", crate::fraction::derived),
-    ("grassmann", crate::grassmann::derived),
-    ("kraft", crate::kraft::derived),
-    ("machine", crate::machine::derived),
-    ("metric", crate::metric::derived),
-    ("order", crate::order::derived),
-    ("parity", crate::parity::derived),
-    ("peano", crate::peano::derived),
-    ("perm", crate::perm::derived),
-    ("pow", crate::pow::derived),
-    ("subtract", crate::subtract::derived),
-    ("total", crate::total::derived),
-    ("trig", crate::trig::derived),
-    ("tropical", crate::tropical::derived),
-    ("z", crate::z::derived),
-    ("zorder", crate::zorder::derived),
+pub const MODULES: [(&str, &str, List); 23] = [
+    ("affine", crate::affine::LABEL, crate::affine::derived),
+    ("c3", crate::c3::LABEL, crate::c3::derived),
+    ("data", crate::data::LABEL, crate::data::derived),
+    ("divmod", crate::divmod::LABEL, crate::divmod::derived),
+    ("dual", crate::dual::LABEL, crate::dual::derived),
+    ("eisenstein", crate::eisenstein::LABEL, crate::eisenstein::derived),
+    ("eisenstein_nt", crate::eisenstein_nt::LABEL, crate::eisenstein_nt::derived),
+    ("fraction", crate::fraction::LABEL, crate::fraction::derived),
+    ("grassmann", crate::grassmann::LABEL, crate::grassmann::derived),
+    ("kraft", crate::kraft::LABEL, crate::kraft::derived),
+    ("machine", crate::machine::LABEL, crate::machine::derived),
+    ("metric", crate::metric::LABEL, crate::metric::derived),
+    ("order", crate::order::LABEL, crate::order::derived),
+    ("parity", crate::parity::LABEL, crate::parity::derived),
+    ("peano", crate::peano::LABEL, crate::peano::derived),
+    ("perm", crate::perm::LABEL, crate::perm::derived),
+    ("pow", crate::pow::LABEL, crate::pow::derived),
+    ("subtract", crate::subtract::LABEL, crate::subtract::derived),
+    ("total", crate::total::LABEL, crate::total::derived),
+    ("trig", crate::trig::LABEL, crate::trig::derived),
+    ("tropical", crate::tropical::LABEL, crate::tropical::derived),
+    ("z", crate::z::LABEL, crate::z::derived),
+    ("zorder", crate::zorder::LABEL, crate::zorder::derived),
 ];
 
 /// Every registered theorem, rebuilt through the kernel.
@@ -109,7 +109,7 @@ pub const MODULES: [(&str, List); 23] = [
 /// leaving a row behind.
 pub fn build() -> Result<Vec<Entry>, Error> {
     let mut out = Vec::new();
-    for (module, _) in MODULES {
+    for (module, _, _) in MODULES {
         out.extend(build_module(module)?);
     }
     Ok(out)
@@ -125,7 +125,7 @@ pub fn build() -> Result<Vec<Entry>, Error> {
 /// a process a module, so the ceiling is the largest single module and not the
 /// sum of them.
 pub fn build_module(module: &str) -> Result<Vec<Entry>, Error> {
-    let Some((name, list)) = MODULES.iter().find(|(m, _)| *m == module) else {
+    let Some((name, _, list)) = MODULES.iter().find(|(m, _, _)| *m == module) else {
         return Err(Error::Shape("catalogue: no module of that name"));
     };
     let mut out = Vec::new();
@@ -170,8 +170,8 @@ mod tests {
         for (module, want) in wanted {
             let list = MODULES
                 .iter()
-                .find(|(m, _)| *m == module)
-                .map(|(_, l)| l())
+                .find(|(m, _, _)| *m == module)
+                .map(|(_, _, l)| l())
                 .expect("the module registers theorems")
                 .expect("its theorems build");
             let (name, thm) = list
@@ -231,7 +231,7 @@ mod tests {
     /// that adds a module adds its row and this test asks nothing of the next lane.
     #[test]
     fn the_table_names_every_module_and_each_one_builds() {
-        for (module, list) in MODULES {
+        for (module, _, list) in MODULES {
             let v = list().expect("a module's list builds");
             assert!(!v.is_empty(), "{module} registers nothing");
         }
@@ -252,11 +252,27 @@ mod tests {
             rows.len(),
             MODULES.len()
         );
-        for (module, _) in MODULES {
+        for (module, _, _) in MODULES {
             assert!(
                 rows.contains(module),
                 "{module} registers theorems and has no row in gates/catalogue.tsv"
             );
+        }
+    }
+
+    /// A module owns the heading `peano::report` prints it under, so the report
+    /// cannot have a module it does not print. The compiler is the first half of
+    /// that: `MODULES` carries a label per entry, and an entry without one does
+    /// not build. This is the second half: a label that is blank or that another
+    /// module already uses prints two blocks a reader cannot tell apart.
+    #[test]
+    fn every_module_prints_under_a_heading_of_its_own() {
+        let mut seen = std::collections::BTreeMap::new();
+        for (module, label, _) in MODULES {
+            assert!(!label.trim().is_empty(), "{module} prints under no heading");
+            if let Some(other) = seen.insert(label, module) {
+                assert!(false, "{module} and {other} print under `{label}`");
+            }
         }
     }
 }
@@ -409,7 +425,7 @@ mod printed_form_tests {
     fn every_printed_division_is_the_kernel_term() {
         let mut rows = 0;
         let mut nodes = 0;
-        for (module, list) in MODULES {
+        for (module, _, list) in MODULES {
             let entries = list().unwrap_or_else(|e| panic!("{module} does not build: {e:?}"));
             for (name, thm) in &entries {
                 let mut found = Vec::new();

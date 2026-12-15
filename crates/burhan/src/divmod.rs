@@ -1135,6 +1135,9 @@ pub fn divmod_total() -> Result<Thm, Error> {
     all_intro("m", &t)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about division";
+
 /// The theorems about division, in the order a reader wants them.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     // `divmod_identity` is first: it is the one division every caller can name.

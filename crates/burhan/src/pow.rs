@@ -139,6 +139,9 @@ pub fn pow_at(a: u128, b: u128) -> Result<Thm, Error> {
     Ok(t)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about powers";
+
 /// The theorems about powers that are stated at a base, in the order a reader
 /// wants them.
 ///

@@ -205,6 +205,9 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
     Ok(thm)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the dual numbers";
+
 /// The laws, as the catalogue reads them.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (x, y) = (Expr::var("x"), Expr::var("y"));
