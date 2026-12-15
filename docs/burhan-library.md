@@ -1179,6 +1179,18 @@ is `0`, and `3 + min(m, n)` when both sides are nonzero. So the cost tracks the 
 and not the difference. The floor of 3 is a hand argument over the rule list, **not**
 machine-checked; the table is.
 
+**Choosing between two routes: fewest free variables.** The rule the owner set for
+picking between two routes is the number of free variables the statement carries, read from the
+`free` column of `catalogue --dump-rows`; in general the route with fewer free variables is also
+the one with fewer steps. It is a rule for choosing between routes, not a measurement: no number
+in this section was re-taken by it.
+
+**`coordinate_division` is a second route, not a replacement.** The division of coordinates is
+written in the tactics script (`peel!`/`wrap!`) and built by the tactics engine, and it runs
+alongside the coverage route rather than instead of it. The covering radius `1/sqrt(3)` from the
+triangle identity stays the primary route for the bound; the two are measured against each other
+when both are on the tree.
+
 ## The artifact format
 
 Merged from `crates/burhan/docs/burhan-artifact.md` (193 lines). A proof artifact is a kernel
