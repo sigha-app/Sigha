@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 50 `mod`, 956 `use`, 1009 path expressions written in the code. Glob imports in this tree: **136**, in **92** of the 621 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 51 `mod`, 959 `use`, 1012 path expressions written in the code. Glob imports in this tree: **137**, in **93** of the 623 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-86 modules.
+88 modules.
 
 ```mermaid
 graph LR
@@ -280,6 +280,8 @@ graph LR
   crate__kernel__trusted_lists(["kernel::trusted_lists"])
   crate__kraft(["kraft"])
   crate__kraft__tests(["kraft::tests"])
+  crate__lattice(["lattice"])
+  crate__lattice__tests(["lattice::tests"])
   crate__machine(["machine"])
   crate__measure(["measure"])
   crate__metric(["metric"])
@@ -1104,7 +1106,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1670 |
+| EXTRACTED | 1677 |
 | INFERRED | 345 |
 | AMBIGUOUS | 0 |
 

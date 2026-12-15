@@ -394,6 +394,9 @@ pub fn pythagoras() -> Result<Thm, Error> {
 }
 
 /// The theorems this module registers, in the order a reader wants them.
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the lattice on the Eisenstein integers";
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("lattice_norm_add", norm_add()?),

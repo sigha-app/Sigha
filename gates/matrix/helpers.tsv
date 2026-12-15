@@ -2,6 +2,7 @@ abs_exists	subtract.rs	0dc1103ad0be1da5
 abs_rel	subtract.rs	cf68105c93f241b5
 adapt	kraft.rs	288aa864315da21d
 add	grassmann.rs	9b315e1186f82617
+add	lattice.rs	c8b6edf3b13f5195
 add3_rotate	perm.rs	e5293284ab1d59c7
 add4	prove.rs	008a055314318d7a
 add4_at	peano.rs	40eda4ced901ec69
@@ -174,6 +175,7 @@ derived	eisenstein_nt.rs	cf481996518f2231
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
 derived	kraft.rs	d77dd3170232061c
+derived	lattice.rs	b6d2084eb9d00f42
 derived	machine.rs	6035f986c260d710
 derived	metric.rs	c6631cd8a0110e66
 derived	order.rs	fb03580d43db85c8
@@ -272,7 +274,11 @@ fold_product_literals	t2.rs	c07dc78afe2a5a44
 fold_stated	triangle.rs	ef91dd9cb7edea7c
 fold_sum	t2.rs	6f9de32a143cb937
 fold_sum_literals	t2.rs	544fd89a31cd03db
+form	lattice.rs	17a1e8e2353c310e
 form_at_most_square	eisenstein.rs	be709aacabfe56d3
+form_diagonal	lattice.rs	4c56a597217ea8f2
+form_is_norm_difference	lattice.rs	f2c1060ad5ec991c
+form_one_omega	lattice.rs	a1fdbd1e3587e77a
 form_zero	eisenstein.rs	631fdd44abed0c0e
 form_zero_plus	eisenstein.rs	497ba55731d337ba
 four_a3_is_k_plus_three_x	eisenstein.rs	eb7a225cc43224b0
@@ -323,13 +329,18 @@ insert	environment.rs	abda239dbcd782a4
 insert	t2.rs	07c6e49e84fe6de8
 insert_prop	defs.rs	057e3caf9311ae79
 int_add	affine.rs	c0d833a1cb2e9468
+int_add	lattice.rs	c0d833a1cb2e9468
 int_add	t2.rs	adcbbb03b4516b84
 int_lit	affine.rs	6604a8b51c02e6fb
+int_lit	lattice.rs	6604a8b51c02e6fb
 int_lit	t2.rs	854f7af82e41dd45
 int_mul	affine.rs	e73766ea5310f9f0
+int_mul	lattice.rs	a96b4499961820fb
 int_mul	t2.rs	7e1132e2c790ddf8
 int_neg	affine.rs	1d8fe665f7163b15
+int_neg	lattice.rs	1d8fe665f7163b15
 int_neg	t2.rs	12f36f898a9090d2
+int_sub	lattice.rs	1474cc2f1c303e42
 int_sub	t2.rs	1474cc2f1c303e42
 integer_pair_equal	eisenstein.rs	a85047445f614f5c
 intro4	eisenstein_nt.rs	04d6f3d8e219c253
@@ -467,6 +478,7 @@ nat	pi.rs	fa6c87d6a568d23d
 nat_rec	pi.rs	dd794c455a0d5cc6
 nearest_division	divmod.rs	d43aaa6093f2869e
 neg	grassmann.rs	c4ca6a33d1bd8185
+negate	lattice.rs	123725f155c31aa1
 new	artifact.rs	ca42da1863d2e19c
 new	data.rs	5621d4af4c5f82fa
 new	environment.rs	5c2f092c4d82d96a
@@ -475,6 +487,8 @@ new	tactics.rs	f8460964e148c6c4
 next	pi.rs	73f51381083fbe61
 no_self_successor	peano.rs	abed7c20ad23ffc5
 node	pi.rs	e026758f162fa3e0
+norm	lattice.rs	81c464de33ba42bc
+norm_add	lattice.rs	d7d2c902fef80daa
 norm_is_zero_at_zero	eisenstein.rs	4becdacb114e3269
 norm_mul_at	eisenstein.rs	6e8da2d85f192584
 norm_mul_at_mirror	eisenstein.rs	74ebc82a5ba3f11a
@@ -494,6 +508,7 @@ norm_negative_opened	eisenstein.rs	99a583e96528053f
 norm_negative_split	eisenstein.rs	6db95988764f9d8e
 norm_positive_opened	eisenstein.rs	b224c4462d69b4c7
 norm_positive_split	eisenstein.rs	200f69c195244e2e
+norm_sub	lattice.rs	81052e0fb103b621
 norm_symmetries	measure.rs	a2a9f0d49173a224
 norm_z	eisenstein.rs	bb4a312b2f248a1f
 norm_z_to_norm_nat	eisenstein.rs	bea9b46318b1aaee
@@ -523,6 +538,8 @@ octant_negative_eq	eisenstein.rs	9ea5c06d9b162955
 octant_positive_eq	eisenstein.rs	2dd19d6be298be8d
 odd	parity.rs	0f77a0307b26960a
 of_source	data.rs	194150fc2282b7f4
+omega	lattice.rs	79a72d4fec5413ad
+one	lattice.rs	4d79f733d43f2f38
 one_minus_omega_squared_divides_three	eisenstein_nt.rs	53d05da21f9d88d2
 one_mul	dual.rs	ff0a5ae27ac9f327
 one_mul	t2.rs	47978051c788b464
@@ -616,6 +633,7 @@ pull_nine	eisenstein.rs	edf479444530f1ff
 pull_nine_at	eisenstein.rs	952454616bd78e36
 pull_out	fraction.rs	89b447910f7e84ee
 pull_three	eisenstein.rs	3476ad66afc3f5df
+pythagoras	lattice.rs	5f2c9a5203115808
 quot	pi.rs	2e5393215c4c5e32
 quotient_le_exists	divmod.rs	b0ad4afa8f2f7f68
 rank_one_determinant	t2.rs	00766b500e6bf3ad
@@ -722,6 +740,7 @@ squares_zero	eisenstein.rs	39a20a21addd1074
 squares_zero_sum	eisenstein.rs	4d958001cef71b81
 statement	affine.rs	6d0374f9b9add785
 statement	elaborate.rs	26dc5dd7399f5c52
+statement	lattice.rs	3b39ea22b71b49eb
 statement_in	elaborate.rs	034c70973bb6dfca
 statement_of	prove.rs	7192af72447e9530
 statement_of_in	prove.rs	52bf87fc2f5ad398
@@ -732,6 +751,7 @@ step_right	total.rs	204c50bdae8532b2
 steps	kernel.rs	5c4bbe130875a519
 strip_zeros	eisenstein.rs	c100c14a6b5ec188
 structure	tensor.rs	d1e272f69b9a88f0
+sub	lattice.rs	5478c6d610eb596e
 sub	subtract.rs	5627389ef8e310ed
 sub_exists	subtract.rs	b32c65634b451dfa
 sub_self	subtract.rs	0f98002a5583a73c
@@ -799,6 +819,7 @@ transform_statement	measure.rs	0e7db70ba704f6d8
 transport_key	pua_policy.rs	54aafdbf88b390e9
 transport_pua	pua_policy.rs	fcb53a1841f44fdc
 triangle_split_stated	triangle.rs	e7e4e2f271956281
+twice	lattice.rs	9f667308a0eea0a6
 twice_nine	eisenstein.rs	fae64b6d09666036
 twice_three	eisenstein.rs	5acb858571a3fd03
 two_a_le_b	eisenstein.rs	a520c51cf938c12a
@@ -825,6 +846,7 @@ var	kernel.rs	faa85a39bc05f31c
 var	pi.rs	5f248f8d503ba5c9
 variables	affine.rs	9f1a6377b9a05ba9
 variables	grassmann.rs	157f1a5e4728f2f4
+variables	lattice.rs	6ddae37316efadf9
 variables	metric.rs	6eff64d5ef0ec677
 vars	tactics.rs	504737346df101b7
 vector	grassmann.rs	b6d356ffb64c20e1
