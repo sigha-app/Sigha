@@ -1,4 +1,4 @@
-//! The kernel: 47 rules, in three lists.
+//! The kernel: 42 rules, in three lists.
 //!
 //! - **Arithmetic axioms (18).** The four equations that define `+` and `*`,
 //!   the successor's three, `succ_ne_zero` and `lit_ne`, the four that write a
@@ -61,13 +61,18 @@
 //! - **Numeral computation (1).** `eval_lit`, which computes a numeral sum or
 //!   product and refuses to overflow.
 //!
-//! 21 + 25 + 1 = 47. The `trusted_lists` tests at the bottom of this file pin the
+//! 18 + 23 + 1 = 42. `divmod`'s three and `ceil`'s three are compositions over
+//! `and_intro` and its two halves rather than axioms - division with remainder is
+//! a definition in `divmod` now, and `ceil_intro` builds the ceiling conjunction
+//! out of `and_intro` - so they are not in these three lists, and the trusted
+//! base is forty-two however many public functions end in `conclude`. The
+//! `trusted_lists` tests at the bottom of this file pin the
 //! three numbers, the total, and the names: they read this file's own source, so a
 //! `pub fn` that builds a theorem and is not in one of the three lists fails them,
 //! and a name in a list that has no `pub fn` fails them too. They are unit tests in
 //! `src/` and not a file in `tests/` because the claims matrix refuses a test in
 //! `tests/` that is not a cell's evidence. `peano::TRUSTED` is not the whole list
-//! and never was: it names 35 of the 50, and neither of the inductive two.
+//! and never was: it names 29 of the 42, and neither of the inductive two.
 
 use std::ops::{Add, Mul};
 
@@ -1722,9 +1727,9 @@ mod trusted_lists {
     //! one is about the trusted base rather than about an arithmetic property of a
     //! row and a column.
 
-    /// The 21 arithmetic axioms: the two equations that define `+`, the two that
-    /// define `*`, the successor's four, the power lane's five, `<=`, division and
-    /// the ceiling, and equality of integer pairs.
+    /// The 18 arithmetic axioms: the two equations that define `+`, the two that
+    /// define `*`, the successor's four, `lit_ne`, the power lane's five, `<=`, and
+    /// equality of integer pairs.
     const ARITHMETIC: &[&str] = &[
         "zero_add_ax",
         "succ_add_ax",
@@ -1746,7 +1751,7 @@ mod trusted_lists {
         "z_elim",
     ];
 
-    /// The 25 logic rules: what a proof is built *with* rather than facts it is
+    /// The 23 logic rules: what a proof is built *with* rather than facts it is
     /// built about.
     const LOGIC: &[&str] = &[
         "assume",
@@ -1983,8 +1988,54 @@ mod trusted_lists {
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
             42,
-            "21 + 23 + 1 = 45"
+            "18 + 23 + 1 = 42"
         );
+    }
+
+    /// The README states the count, and this test is what holds the two documents
+    /// to one number.
+    ///
+    /// Before it, they were two numbers: the README said forty-seven rules and its
+    /// logic list did not name `subst_eq`, while the three lists here held
+    /// forty-two and did. Its arithmetic count was stale in the other direction,
+    /// still carrying `divmod`'s three and `ceil`'s three after division became a
+    /// definition and the ceiling became a composition. A number written twice in
+    /// prose is a number that drifts, so both are read back out of the README's own
+    /// text here, and every logic rule has to be named there.
+    #[test]
+    fn the_readme_states_the_count_the_lists_hold() {
+        let readme = include_str!("../README.md");
+        let total = ARITHMETIC.len() + LOGIC.len() + NUMERAL.len();
+        // The number written immediately before `phrase`, in digits.
+        let stated = |phrase: &str| -> usize {
+            let at = readme
+                .find(phrase)
+                .unwrap_or_else(|| panic!("the README does not say `{phrase}`"));
+            let digits: String = readme[..at]
+                .chars()
+                .rev()
+                .take_while(char::is_ascii_digit)
+                .collect::<Vec<char>>()
+                .into_iter()
+                .rev()
+                .collect();
+            digits
+                .parse()
+                .unwrap_or_else(|_| panic!("no number is written before `{phrase}`"))
+        };
+        assert_eq!(stated(" rules are trusted"), total, "the README's total");
+        assert_eq!(
+            stated(" arithmetic axioms**"),
+            ARITHMETIC.len(),
+            "the README's arithmetic count"
+        );
+        assert_eq!(stated(" logic rules**"), LOGIC.len(), "the README's logic count");
+        for name in LOGIC {
+            assert!(
+                readme.contains(&format!("`{name}`")),
+                "the README's logic list does not name `{name}`, so a reader does not know it exists"
+            );
+        }
     }
 
     /// The three lists as one: the 46 names.
