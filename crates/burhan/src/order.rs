@@ -543,4 +543,18 @@ mod antisym_tests {
     }
 }
 
+#[cfg(test)]
+mod script_probe {
+    use super::*;
 
+    /// `le_refl`, the floor: one `all_elim`, and `at!` is the whole script.
+    #[test]
+    fn le_refl_as_a_script() -> Result<(), Error> {
+        let a = Expr::var("a");
+        let hand = super::le_refl(&a).expect("hand");
+        let z = Expr::lit(0);
+        let script = le_intro(&a, &a, &z, &crate::at!(super::add_zero()?, &a).expect("at")).expect("le_intro");
+        crate::tactics::report_probe("le_refl", &hand, &script);
+        Ok(())
+    }
+}

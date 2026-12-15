@@ -646,6 +646,7 @@ report	peano.rs	4b51854b4695bf94
 residue_eq	eisenstein.rs	2f9c820e5e0f9b1d
 rewrite	eisenstein_nt.rs	af89fb0a5e29e5f2
 rewrite_all	eisenstein.rs	7b05fada07a66f72
+report_probe	tactics.rs	625f2958d7a924ac
 rewrite_at	tactics.rs	969598ffd7bd5d27
 rewrite_back_at	tactics.rs	d5490837a6719eac
 rewrite_chain	eisenstein.rs	d6b6e462d28874c7

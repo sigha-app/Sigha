@@ -987,3 +987,28 @@ fn scaled_right(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> R
     ])
 }
 
+#[cfg(test)]
+mod script_probe {
+    use super::*;
+
+    /// `z_add_comm`, the pair shape: two congruences and `z_intro`.
+    #[test]
+    fn z_add_comm_as_a_script() -> Result<(), Error> {
+        let (a, b, c, d) = (
+            Expr::var("a"),
+            Expr::var("b"),
+            Expr::var("c"),
+            Expr::var("d"),
+        );
+        let hand = super::z_add_comm(&a, &b, &c, &d).expect("hand");
+        let (ac, bd) = (a.clone() + c.clone(), b.clone() + d.clone());
+        let eq = crate::peano::chain(&[
+            add_congr(&refl(&ac).expect("refl"), &crate::peano::add_comm_at(&d, &b).expect("ac")).expect("c1"),
+            add_congr(&crate::peano::add_comm_at(&a, &c).expect("ac"), &refl(&bd).expect("refl")).expect("c2"),
+        ])
+        .expect("chain");
+        let script = z_intro(&ac, &bd, &(c.clone() + a.clone()), &(d.clone() + b.clone()), &eq).expect("z_intro");
+        crate::tactics::report_probe("z_add_comm", &hand, &script);
+        Ok(())
+    }
+}

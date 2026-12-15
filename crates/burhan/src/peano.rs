@@ -1649,3 +1649,28 @@ mod report_tests {
         println!("mul_eq_zero kernel_steps={}", t.steps());
     }
 }
+
+#[cfg(test)]
+mod script_probe {
+    use super::*;
+
+    /// `add_zero`, the induction shape: can the tactics write it?
+    #[test]
+    fn add_zero_as_a_script() -> Result<(), Error> {
+        let hand = super::add_zero().expect("hand");
+        let m = Expr::var("__m");
+        let p = Prop::Eq(m.clone() + Expr::lit(0), m.clone());
+        let base = zero_add_ax(&Expr::lit(0)).expect("base");
+        // No macro reaches here: the step is proved under an assumption and handed to
+        // `induction`, and `under!` ends in `imp_intro`, which is a different rule.
+        let step = {
+            let ih = assume(p.clone()).expect("ih");
+            let s1 = succ_add_ax(&m, &Expr::lit(0)).expect("s1");
+            let s2 = succ_congr(&ih).expect("s2");
+            chain(&[s1, s2]).expect("chain")
+        };
+        let script = induction("__m", &p, &base, &step).expect("script");
+        crate::tactics::report_probe("add_zero", &hand, &script);
+        Ok(())
+    }
+}
