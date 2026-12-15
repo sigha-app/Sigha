@@ -2550,32 +2550,35 @@ pub fn residue_sharp_third_stated() -> Result<Thm, Error> {
     crate::close!(t, "m", "y2", "x2", "y", "x")
 }
 
+/// Conjugation on the signed natural pairs for `c + dω`.
+/// `N(ω)=1`, so `conj(ω)=ω⁻¹=ω²=-1-ω`. Thus the real coordinate
+/// changes from `c` to `c-d`, and the imaginary coordinate changes to `-d`.
+fn conjugate_coords(z: &Coords) -> Coords {
+    Coords {
+        r1: z.r1.clone() + z.i2.clone(),
+        r2: z.r2.clone() + z.i1.clone(),
+        i1: z.i2.clone(),
+        i2: z.i1.clone(),
+    }
+}
+
 /// `s = α·β̄`: the coordinates of the product with the conjugate, and the two
 /// equations that say those coordinates are the product's.
-///
-/// `mul_real_is_the_integer_difference` and `mul_imag_is_the_integer_sum` are
-/// stated at a general second factor. The conjugate is that factor with its
-/// imaginary pair swapped, so both are the same theorem at `(c1, c2, d2, d1)`
-/// and nothing new is proven here. That is the point: the multiplication this
-/// assembly needs already exists.
+/// The multiplication lemmas apply at the conjugate's signed pairs, with its
+/// real part adjusted by `-Im(β)` and its imaginary pair swapped.
 #[allow(dead_code)] // step 1, called by the assembly as it is written
 pub(crate) fn conjugate_product(
     alpha: &Coords,
     beta: &Coords,
 ) -> Result<(Coords, Thm, Thm), Error> {
-    let bar = Coords {
-        r1: beta.r1.clone(),
-        r2: beta.r2.clone(),
-        i1: beta.i2.clone(),
-        i2: beta.i1.clone(),
-    };
+    let bar = conjugate_coords(beta);
     let p = mul_coordinates(alpha, &bar);
     let terms = [
         &alpha.r1, &alpha.r2, &alpha.i1, &alpha.i2, &bar.r1, &bar.r2, &bar.i1, &bar.i2,
     ];
     let instantiate = |mut t: Thm| -> Result<Thm, Error> {
         for v in terms.iter() {
-            t = crate::kernel::all_elim(&t, v)?;
+            t = all_elim(&t, v)?;
         }
         Ok(t)
     };
@@ -5927,17 +5930,62 @@ mod tests {
             println!("residue_sharp_third steps={} occurrences={} state={}: {}", sharp.steps(), sharp.occurrences(), sharp.derivation_state(), crate::peano::show(sharp.concl()));
             assert_eq!(sharp.derivation_state(), "emittable");
         }
-        {
-            let v = |n: &str| Expr::var(n);
-            let alpha = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-            let beta = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
-            let (p, real, imag) = conjugate_product(&alpha, &beta).expect("conjugate product");
-            println!("conjugate_product real_steps={} imag_steps={}", real.steps(), imag.steps());
-            println!("conjugate_product real: {}", crate::peano::show(real.concl()));
-            println!("conjugate_product imag: {}", crate::peano::show(imag.concl()));
-            println!("conjugate_product coords: {:?}", p.r1);
-            println!("conjugate_product imag coords: {:?}", p.i1);
-        }
+    }
+
+    fn same_coords(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+        and_intro(
+            &integer_pair_equal(&x.r1, &x.r2, &y.r1, &y.r2)?,
+            &integer_pair_equal(&x.i1, &x.i2, &y.i1, &y.i2)?,
+        )
+    }
+
+    #[test]
+    fn conjugation_fixes_one_and_sends_omega_to_its_inverse() -> Result<(), Error> {
+        let (zero, one) = (Expr::lit(0), Expr::lit(1));
+        let unit = Coords::new(&one, &zero, &zero, &zero);
+        let omega = Coords::new(&zero, &zero, &one, &zero);
+        let omega_inv = Coords::new(&zero, &one, &zero, &one);
+        assert!(same_coords(&conjugate_coords(&unit), &unit)?.hyps().is_empty());
+        assert!(same_coords(&conjugate_coords(&omega), &omega_inv)?.hyps().is_empty());
+        let (p, _, _) = conjugate_product(&omega, &omega)?;
+        assert!(same_coords(&p, &unit)?.hyps().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn conjugation_is_an_involution_on_signed_pairs() -> Result<(), Error> {
+        let v = Expr::var;
+        let z = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+        let twice = conjugate_coords(&conjugate_coords(&z));
+        assert!(same_coords(&twice, &z)?.hyps().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn an_element_times_its_conjugate_is_its_real_integer_norm() -> Result<(), Error> {
+        let v = Expr::var;
+        let z = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+        let (n, zero) = (v("n"), Expr::lit(0));
+        let (p, real, imag) = conjugate_product(&z, &z)?;
+        assert!(real.hyps().is_empty() && imag.hyps().is_empty());
+        let hyp = norm_z(&z.r1, &z.r2, &z.i1, &z.i2, &n);
+        let Prop::Eq(Expr::Add(_, negative), positive) = &hyp else {
+            return Err(Error::Shape("expected the norm's positive and negative halves"));
+        };
+        let at_norm = integer_pair_equal(&p.r1, &p.r2, positive, negative)?;
+        let norm = z_intro(positive, negative, &n, &zero, &chain_of(&[
+            peano::add_zero_at(positive)?,
+            sym(&assume(hyp.clone())?)?,
+        ])?)?;
+        let real = crate::z::z_trans(&at_norm, &norm)?;
+        let imag = integer_pair_equal(&p.i1, &p.i2, &zero, &zero)?;
+        let product = and_intro(&real, &imag)?;
+        assert_eq!(*product.concl(), Prop::And(
+            Box::new(Prop::ZEq(p.r1, p.r2, n, zero.clone())),
+            Box::new(Prop::ZEq(p.i1, p.i2, zero.clone(), zero)),
+        ));
+        assert!(imp_intro(&hyp, &product)?.hyps().is_empty());
+        Ok(())
     }
 
     #[test]
