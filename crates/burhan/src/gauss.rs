@@ -343,6 +343,9 @@ pub fn disc_is_preserved_by_the_rotation() -> Result<Thm, Error> {
 }
 
 /// The theorems this module registers.
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the Gaussian shear";
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         // `shear_transports_representation` is not registered: the proof needs
