@@ -4,7 +4,7 @@
 
 خطة التجميع، مكتوبة عشان تفضل مع الكود مش مع رسالة. كل رقم هنا مقيس على
 `3531ec5` + الفرع `burhan-sharp-third`، والجدول تحت معاد قياسه على
-`lane/triangle-route` (`6b7b7975` + الكوميت اللي بعده): الأرقام ما اتغيرتش،
+`lane/triangle-route` (`8a363efb` + الكوميت اللي بعده): الأرقام ما اتغيرتش،
 والحالة اتغيّرت من `hole` لـ`emittable`.
 
 ## المنهج
@@ -46,7 +46,7 @@
 | ربط الركن بالـregion | — | ⬜ |
 | `norm_mul_mixed` | — | ⬜ عند لين الإقليدية |
 
-**تصحيح، متحقَّق على `8ce33113`:** الـ⬜ اللي فوق مش كلهم صح. الأمر
+**تصحيح، متحقَّق على `fa02e1f7`:** الـ⬜ اللي فوق مش كلهم صح. الأمر
 `git grep -n 'fn element_mul\|fn mul_element\|norm_mul_mixed' origin/main -- crates/burhan/src`
 بيرجع فاضي، فضرب Z[ω] و`norm_mul_mixed` **لسه مش موجودين** — الـ⬜ بتاعهم صح. لكن
 `distance_le_of_region` (`eisenstein.rs:3498`) و`coordinates_of_divides`
@@ -80,7 +80,7 @@
 
 ### `residue_point`: رقم مقيس على دالة، مش نظرية في السلسلة
 
-`residue_point` بتتبني في **37,741 خطوة** (`steps()`، على `7c62a98069`)، وهي
+`residue_point` بتتبني في **37,741 خطوة** (`steps()`، على `fece87a3`)، وهي
 **مش في السلسلة**: مفيش نظرية مسجّلة بتعتمد عليها، والكود نفسه بيقول كده
 (`#[allow(dead_code)] // step 2 of the assembly, called by the corners next`)،
 والأركان لسه ما اتنقلتش لتناديها.
@@ -134,7 +134,7 @@
 (الحد `2|d_i| <= N` وليس `|d_i| <= ceil(N/2)`: الفرق بينهما هو بالضبط
 الحالات التي `N` فيها فردي.)
 
-## إمضاءات القطع الباقية (بعد الـrebase، `88b0bf6`)
+## إمضاءات القطع الباقية (بعد الـrebase، the commit "wip: burhan sharp third: same_sum delegates to the shared su")
 
 مسحٌ للدوال الموجودة، عشان الجولة الجاية تكون بناءً مش بحثًا:
 

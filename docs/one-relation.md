@@ -14,7 +14,7 @@ command that shows it.
 - **Needs `real`** - it is a statement about the reals, and `crates/burhan/src` has no `real`
   module: `ls crates/burhan/src | grep -i real` returns nothing at the tree this file is rendered on.
 
-Every number below is `Thm::occurrences`, read from the tree this file was rendered on: **283 theorems in 23
+Every number below is `Thm::occurrences`, read from the tree this file was rendered on: **296 theorems in 24
 modules**, printed one module at a time by `cargo xtask catalogue --module <m>` and summed here.
 The counter is named in every table header because the other counter, `Thm::steps`, counts
 something else and the two differ on a shared premise.
@@ -27,11 +27,11 @@ are in it, each with theorems built on it, and they are not the same relation:
 | relation | where the tree states it | theorems in the modules that carry it |
 | --- | --- | --- |
 | `w^2 + w + 1 = 0`, the Eisenstein relation | `eisenstein`, `eisenstein_nt`, `metric`, `trig` | **114** (`eisenstein` 84, `eisenstein_nt` 24, `metric` 3, `trig` 3) |
-| the integer pair `(a, b) ~ (c, d)` when `a + d = c + b` | `z`, `zorder` | **20** (`z` 14, `zorder` 6) |
+| the integer pair `(a, b) ~ (c, d)` when `a + d = c + b` | `z`, `zorder` | **23** (`z` 17, `zorder` 6) |
 | `e^2 = 0`, the dual numbers on one generator | `dual` | **4** (`dual` 4) |
 | `x_i x_j = -x_j x_i` and `x_i^2 = 0`, the exterior algebra | `grassmann` | **5** (`grassmann` 5) |
 
-**This file is about the first one.** The four together are 143 of the 283
+**This file is about the first one.** The four together are 146 of the 296
 theorems in the tree. The other three are named here so that a reader does not take the singular
 in the title for a survey: the Eisenstein thread is the largest of the four by
 a factor of five, and it is the one the sharp bound, the regions and the Euclidean work are
@@ -148,7 +148,7 @@ question until a citation or a measurement arrives.
   sha it was rendered at is the sha of the commit that carries it. A hand-written number here
   would be a number that goes stale without a gate noticing, so there are none: the counts, the
   four relation totals and every `Thm::occurrences` below are the renderer's.
-- **283 theorems in 23 modules**: `cargo xtask catalogue --module <m>` for each of
+- **296 theorems in 24 modules**: `cargo xtask catalogue --module <m>` for each of
   the 23 modules, 283 `ROW` lines summed. The per-module counts in section 1 are the same lines
   grouped by their module field.
 - **Every `Thm::occurrences` figure** is that column of the same output. A `-` in the table means

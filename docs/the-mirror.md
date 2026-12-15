@@ -1,11 +1,11 @@
 # The mirror: conjugation in `Z[omega]`, and what the tree carries of it
 
-Written on `2e058887`. Every claim below carries one of five marks, and a claim without
+Written on `b20afc16`. Every claim below carries one of five marks, and a claim without
 a mark is a mistake in this page:
 
 - **registered** - a theorem a `derived()` list names, with the `steps()`,
   `occurrences()` and `derivation_state` the index carries for it in
-  `docs/burhan-library.md` and the pin `gates/catalogue.tsv`, both read at `2e058887`.
+  `docs/burhan-library.md` and the pin `gates/catalogue.tsv`, both read at `b20afc16`.
   None of these numbers was produced by running anything: there is no Rust toolchain on
   the machine this page was written on, so `cargo xtask catalogue` has not run here.
 - **measured** - a fact read off the tree by the command printed beside it.
@@ -20,9 +20,9 @@ at the tree named beside it, and the command to re-check one is
 `git show <sha>:<file> | sed -n '<n>p'`, not `grep -n` on your own checkout. And a number
 without a tree beside it is not a number, it is a remembered number.
 
-Every `eisenstein.rs` line at 2408 or higher on this page is read at `2e058887`, except `2408`
-itself, which is read at `5185eaa1` - the tree where `conjugate_coords` landed. The two spaces
-disagree: `conjugate_product` is `eisenstein.rs:2414` at `2e058887` and `:2422` at `5185eaa1`,
+Every `eisenstein.rs` line at 2408 or higher on this page is read at `b20afc16`, except `2408`
+itself, which is read at `5922c55b` - the tree where `conjugate_coords` landed. The two spaces
+disagree: `conjugate_product` is `eisenstein.rs:2414` at `b20afc16` and `:2422` at `5922c55b`,
 and `norm_is_zero_at_zero` is `:2456` there and `:2459` here. Everything below 2408 holds on
 both.
 
@@ -57,9 +57,9 @@ tree leans on it.
   (`crates/xtask/src/catalogue.rs:556-560`), so a theorem no list names has no row in
   `--dump-rows` and is not one of the 278. All three are in the unregistered list at
   `docs/burhan-library.md:1406-1409`.
-- **measured** the three figures, both counters, on `4db6ea04`: `z_add_assoc` 57 steps /
+- **measured** the three figures, both counters, on the commit "docs: `steps()` counts records when there is a derivation an": `z_add_assoc` 57 steps /
   161 occurrences, `z_cancel_right` 213 / 485, `z_injective` 20 / 20, all three `emittable`.
-  The tree is named because it is not `origin`: `4db6ea04` is a local commit, so the run
+  The tree is named because it is not `origin`: the commit "docs: `steps()` counts records when there is a derivation an" is a local commit, so the run
   cannot be repeated from the repository as it stands, and a reader who runs `--dump-rows` on
   main will find no row for any of the three.
 - **measured** what each takes, which is why the two counters agree for one and not the others:
@@ -104,24 +104,24 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
 - **comment** `conjugate_product`'s doc at `eisenstein.rs:2409-2412` states the wrong rule
   in words: "The conjugate is that factor with its imaginary pair swapped, so both are the
   same theorem at `(c1, c2, d2, d1)`".
-- **measured** the change: on `origin/lane/sharp-third-assembly`, `cae1674d` adds
+- **measured** the change: on `origin/lane/sharp-third-assembly`, `5922c55b` adds
   `conjugate_coords` (`r1: z.r1 + z.i2`, `r2: z.r2 + z.i1`, `i1: z.i2`, `i2: z.i1`) and
   replaces the local `bar` construction with `let bar = conjugate_coords(beta);`. Inside
   `conjugate_product` that is 6 lines out and 1 in, and the function goes from 34 lines to 29.
-- **measured** and it is on main, as a cherry-pick and not a merge: `5185eaa1`
+- **measured** and it is on main, as a cherry-pick and not a merge: `5922c55b`
   (`burhan: conjugate omega to its inverse`) is on main's history, and
-  `git merge-base --is-ancestor 5185eaa1 4c36699b` exits `0`. Its change to `eisenstein.rs` is
-  identical to the patch cut for this page (`04656da2`), and it adds one row to
+  `git merge-base --is-ancestor 5922c55b 4c36699b` exits `0`. Its change to `eisenstein.rs` is
+  identical to the patch cut for this page, and it adds one row to
   `gates/matrix/helpers.tsv` - for `same_coords` (`eisenstein.rs`, `4111bf72183f2286`), and not
   for `conjugate_coords`, which is the conjugate itself (`eisenstein.rs:2408`) and gets no row
   there.
-  `git merge-base --is-ancestor cae1674d 4c36699b` still exits non-zero. That command proves one
-  thing: `cae1674d` is not an ancestor of `4c36699b`, which is to say the cherry-pick is not a
+  `git merge-base --is-ancestor 5922c55b 4c36699b` still exits non-zero. That command proves one
+  thing: `5922c55b` is not an ancestor of the commit "record: f6f2e68bb went to main without its trailers", which is to say the cherry-pick is not a
   merge. It does not prove the change is missing from the tree, because a cherry-pick leaves
   the original commit outside the history it lands in. Stated as the negative half alone, the
   command reads like a confirmation of the sentence above it, which is the mistake it should
   prevent.
-- **measured** the three tests ran at the gate: `5185eaa1` carries a `Checked-by: the merge
+- **measured** the three tests ran at the gate: `5922c55b` carries a `Checked-by: the merge
   gate (cargo test -p burhan --lib ...)` line naming
   `conjugation_fixes_one_and_sends_omega_to_its_inverse`,
   `conjugation_is_an_involution_on_signed_pairs` and
@@ -208,7 +208,7 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
 - **comment** `gauss.rs` never held the reduction. Its own module doc, in its last version
   at `a19ab833^`, ends with "Not here either: the discriminant `b^2 - 4 a c`, the rotation
   `[a, b, c] |-> [c, -b, a]`, the centring choice of `q`, and the descent loop."
-- **measured** nothing at `4c36699b` depends on what was removed:
+- **measured** nothing at the commit "record: f6f2e68bb went to main without its trailers" depends on what was removed:
   `git grep -n 'crate::gauss\|gauss::' 4c36699b -- crates/` prints one hit, a comment at
   `crates/burhan/examples/measure_shear_t2.rs:9`, and none of the seven deleted theorem
   names appears anywhere - `git grep -n -E 'shear_inverse_b|shear_one_pulls|disc_is_preserved'
@@ -311,12 +311,12 @@ EOF
   identity at four variables, on the slice whose second half of each coordinate is the
   literal `0` (`eisenstein.rs:6308-6309`).
 - **measured** the general eight-variable statement was priced by an unregistered
-  `#[cfg(test)]` probe on `8ce33113` - built, measured, and reverted before any commit:
+  `#[cfg(test)]` probe on `fa02e1f7` - built, measured, and reverted before any commit:
   `derived()` was never touched, the catalogue never saw it, and it is in no tree and no
   commit, so `git grep` will not find it. It costs **373,071 steps / 1,857,353 occurrences**,
   `emittable`, no hypotheses, against 303,322 occurrences for the four-variable slice.
   Building it needs a 256 MB thread stack; at the default the stack overflows.
-- **absent** the general eight-variable statement is not registered at `2e058887`, which is
+- **absent** the general eight-variable statement is not registered at `b20afc16`, which is
   why the price above had to come from a probe. The nearest rows over eight coordinates are
   `norm_mul_real` (`eisenstein.rs:2117`, 401 steps / 8,425 occurrences) and `norm_mul_imag`
   (`:2129`, 683 / 20,551), and they are the two per-axis products inside such a proof, not
@@ -359,31 +359,31 @@ written.
 ## 11. Branches
 
 - **measured** ten branches were not merged into `main` when this was read, and their tips are
-  as the table below has them. Read at `222f910f`: `git merge-base --is-ancestor <tip>
+  as the table below has them. Read at `3315344e`: `git merge-base --is-ancestor <tip>
   origin/main` exited non-zero for every one of the ten, and the third column is
   `git rev-list --count <tip> ^origin/main`. Re-read every row before relying on it.
 
 | branch | tip | commits ahead of `main` |
 | --- | --- | --- |
-| `lane/eisenstein-series` | `b67bf7f6f5442230a71a63250fdfd2cae17d4779` | 3 |
-| `lane/metric-area-2` | `22fa358c98e972a79ca2d2f1ff15b34d3be6e482` | 2 |
-| `lane/sharp-third-assembly` | `d741b0a73dcb2bf28bc86dfe0d8760ba66ba9c79` | 4 |
-| `lane/t2-verified` | `21c2477b4e298700ebafa9bcc0df1049073a430f` | 2 |
-| `lane/triangle` | `54b4a81bdeb149a3777a89b9e6440bc10c1041eb` | 5 |
-| `wip/burhan-norm-positive` | `b25375388d9bad64589f883a07b95a7752619914` | 6 |
-| `wip/burhan-triangulation` | `c392df34199aa8c4480558d4386df6e70c88d41a` | 2 |
-| `wip/congr-at-wrapper` | `5dafcc10f926be39614088d5c1c3f9282a218277` | 4 |
-| `wip/normmul2` | `dae2ed2ba6c072216a944865e65d566838ef754e` | 16 |
-| `wip/one-mul-axiom-2` | `14258f02a493e18d492a9c263480a687bffd380c` | 2 |
+| `lane/eisenstein-series` | the commit "lib: drop the gauss declaration, preserved (part of the lane" | 3 |
+| `lane/metric-area-2` | the commit "metric: the determinant is an area, and the distance law is" | 2 |
+| `lane/sharp-third-assembly` | the commit "burhan: certify the tensor columns and affine point action" | 4 |
+| `lane/t2-verified` | the commit "t2: the chain, the carrier and the tensor sentence, as verif" | 2 |
+| `lane/triangle` | the commit "catalogue: the table's size test says twenty-four" | 5 |
+| `wip/burhan-norm-positive` | the commit "eisenstein: a pair whose norm is zero is the pair of zeros" | 6 |
+| `wip/burhan-triangulation` | the commit "triangulation: the append length lemma, as a module" | 2 |
+| `wip/congr-at-wrapper` | the commit "wip: the recording side of congr_at, parked until the rule h" | 4 |
+| `wip/normmul2` | the commit "measure: print the counter, both of them" | 16 |
+| `wip/one-mul-axiom-2` | the commit "eisenstein_nt: 1 * x = x on the left recursion, 18 steps, no" | 2 |
 
 - **measured** the pull requests, read on 15 December 2026: `#530` was open against `lane/triangle`
   (`https://github.com/sigha-app/Sigha/pull/530`) and `#493` was closed and not merged on
   `wip/normmul2` (`https://github.com/sigha-app/Sigha/pull/493`). The other eight branches have
   no pull request.
 - **measured** the snapshot is already two commits old, which is the point of saying so: the
-  tips above were read at `222f910f`, and `origin/main` has moved twice since this page was
-  started - to `5185eaa1` (the conjugate commit, `burhan: conjugate omega to its inverse`) and
-  then to `4c36699b` (`record: f6f2e68bb went to main without its trailers`). `git rev-parse
+  tips above were read at `3315344e`, and `origin/main` has moved twice since this page was
+  started - to `5922c55b` (the conjugate commit, `burhan: conjugate omega to its inverse`) and
+  then to the commit "record: f6f2e68bb went to main without its trailers" (`record: d00ddedd went to main without its trailers`). `git rev-parse
   origin/main` and `git rev-parse origin/<branch>` are the check, and a branch moves while this
   table does not.
 
@@ -396,9 +396,9 @@ without a reason on the record.
 
 Nothing in it was built or run on the machine it was written on. There was no Rust toolchain
 there, so `cargo xtask catalogue` has not run and every counter above is the index's as
-committed at `2e058887` - with two exceptions, both measured elsewhere: the eight-variable
+committed at `b20afc16` - with two exceptions, both measured elsewhere: the eight-variable
 cost in section 10, and the three figures in section 1, whose tree is named beside them. The
-three tests the conjugate patch adds ran at the merge gate and passed; `5185eaa1` records it.
+three tests the conjugate patch adds ran at the merge gate and passed; `5922c55b` records it.
 
 Those two exceptions are the lines here whose evidence is a run nobody else can inspect: the
 probe was reverted before any commit, so no `git grep` will find it, and the three figures come
