@@ -902,6 +902,73 @@ fn witnesses(goal: &Goal) -> Vec<Expr> {
     out
 }
 
+/// The existential, with the witness left as a place for a later step to fill.
+///
+/// `exists_intro` needs the witness as a term. When the goal does not carry one, this
+/// entry states the goal at a fresh name instead: `exists x. p` becomes `p[x := hole0]`,
+/// and the builder closes the existential with `hole0` as the witness once that subgoal
+/// has a proof. Nothing is guessed and nothing is closed here, so a goal this entry
+/// touches is reported as a smaller goal rather than as a closed theorem.
+///
+/// The name says what it is on purpose. If the subgoal is never proved, no theorem is
+/// built at all, because the builder only runs on a proof of the subgoal: a proof with
+/// an unfilled hole cannot reach a `Thm`. If the subgoal is proved, the witness in the
+/// derivation is that name, and whoever reads the derivation sees which term the layer
+/// chose on the way.
+pub struct ExistsHole;
+
+impl Tactic for ExistsHole {
+    fn name(&self) -> &'static str {
+        "exists_hole"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Exists(name, body) = goal.target() else {
+            return Ok(None);
+        };
+        let Some(hole) = fresh_hole(goal) else {
+            return Ok(None);
+        };
+        let witness = Expr::var(&hole);
+        let Ok(sub) = crate::kernel::subst(body, name, &witness) else {
+            return Ok(None);
+        };
+        let body = (**body).clone();
+        let name = name.clone();
+        Ok(Some(Outcome::Split {
+            goals: vec![goal.with_target(sub)],
+            build: Box::new(move |subs| match subs.as_slice() {
+                [only] => crate::recorder::exists_intro(
+                    &body,
+                    &name,
+                    &Expr::var(&hole),
+                    only,
+                ),
+                _ => Err(Error::Shape("exists_hole: one witness takes one subgoal")),
+            }),
+        }))
+    }
+}
+
+/// A name no term in the goal carries, so the hole cannot capture one.
+fn fresh_hole(goal: &Goal) -> Option<String> {
+    for n in 0..64 {
+        let candidate = format!("hole{n}");
+        let in_target = crate::kernel::mentions(goal.target(), &candidate);
+        let in_hyps = goal.hyps().iter().any(|h| match h {
+            Hyp::Var(name) => name == &candidate,
+            Hyp::Assumed { prop, .. } => crate::kernel::mentions(prop, &candidate),
+        });
+        if !in_target && !in_hyps {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 /// The normaliser: `a = b` where both sides are sums of the same atoms closes with
 /// the sort's proof.
 ///
@@ -1057,7 +1124,7 @@ impl Tactic for Rewrite {
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     static LIST: &[&dyn Tactic] =
-        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &AddComm, &SumNorm, &ExistsWitness];
+        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
     LIST
 }
 

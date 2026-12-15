@@ -61,6 +61,7 @@ const ENTRIES: &[Entry] = &[
     Entry { name: "add_comm", shape: Shape::Goal, apply: Some(&crate::tactics::AddComm) },
     Entry { name: "sum_norm", shape: Shape::Goal, apply: Some(&crate::tactics::SumNorm) },
     Entry { name: "exists", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsWitness) },
+    Entry { name: "exists_hole", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsHole) },
     Entry { name: "run", shape: Shape::Script, apply: None },
     Entry { name: "close_at", shape: Shape::Theorem, apply: None },
     Entry { name: "assume_at_fresh", shape: Shape::Theorem, apply: None },
@@ -517,6 +518,9 @@ mod tests {
                     }
                     Attempt::Stopped { goal, last, scope, at, tried, .. } => {
                         plain.stopped += 1;
+                        if goal.contains("hole") {
+                            plain.reduced += 1;
+                        }
                         if !scope.is_empty() {
                             plain.scoped += 1;
                         }
@@ -549,8 +553,11 @@ mod tests {
                         converted.steps += thm.steps();
                     }
                     Attempt::Refused { .. } => converted.refused += 1,
-                    Attempt::Stopped { scope, convertible, .. } => {
+                    Attempt::Stopped { goal, scope, convertible, .. } => {
                         converted.stopped += 1;
+                        if goal.contains("hole") {
+                            converted.reduced += 1;
+                        }
                         if !scope.is_empty() {
                             converted.scoped += 1;
                         }
@@ -563,8 +570,8 @@ mod tests {
         }
         for (label, t) in [("plain", &plain), ("with exact_in", &converted)] {
             println!(
-                "LAYER {label}: proved={} stopped={} refused={} total={} steps={} scoped_stops={} convertible={}",
-                t.proved, t.stopped, t.refused, t.total, t.steps, t.scoped, t.convertible
+                "LAYER {label}: proved={} stopped={} refused={} total={} steps={} scoped_stops={} convertible={} reduced={}",
+                t.proved, t.stopped, t.refused, t.total, t.steps, t.scoped, t.convertible, t.reduced
             );
         }
         println!(
@@ -623,6 +630,9 @@ mod tests {
         with_hyps: usize,
         scoped: usize,
         convertible: usize,
+        /// Stops whose goal carries a witness hole: the layer got further, and the
+        /// place nobody filled is in the goal it stopped at.
+        reduced: usize,
     }
 
     #[test]
@@ -656,6 +666,28 @@ mod tests {
     }
 
     #[test]
+    fn an_unfilled_witness_hole_stops_and_is_never_a_theorem() {
+        // `exists k. S(k) = 0` has no witness. The hole states the goal at `hole0`,
+        // nothing closes `S(hole0) = 0`, and the answer has to be a stop that names the
+        // place nobody filled. A theorem with an unfilled hole would be a theorem about
+        // a term that does not exist.
+        let goal = Goal::new(Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                Expr::Succ(Box::new(Expr::var("k"))),
+                Expr::lit(0),
+            )),
+        ));
+        let Attempt::Stopped { goal: stopped, .. } = attempt(goal).unwrap() else {
+            panic!("an unfilled witness hole is not a proof");
+        };
+        assert!(
+            stopped.contains("hole"),
+            "the stop names the place nobody filled: {stopped}"
+        );
+    }
+
+    #[test]
     fn every_goal_entry_carries_its_step_and_no_other_entry_does() {
         for e in entries() {
             assert_eq!(
@@ -678,11 +710,11 @@ mod tests {
 
     #[test]
     fn the_lists_say_what_they_hold() {
-        assert_eq!(entries().len(), 29, "ten goal steps, the script runner, seven theorem steps, eleven macros");
+        assert_eq!(entries().len(), 30, "eleven goal steps, the script runner, seven theorem steps, eleven macros");
         assert_eq!(
             entries().iter().filter(|e| e.shape == Shape::Goal).count(),
-            10,
-            "intros, exact, refl, split, imp, rewrite, zeq, add_comm, sum_norm and exists take a goal today"
+            11,
+            "intros, exact, refl, split, imp, rewrite, zeq, add_comm, sum_norm, exists and exists_hole take a goal today"
         );
         assert_eq!(
             unknown_builders().len(),
