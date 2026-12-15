@@ -1,27 +1,19 @@
-//! The lattice triangle: `D(z, w) = 2 Re(z conj(w))` on the Eisenstein integers.
+//! The lattice triangle: the integer form `D` on the Eisenstein integers.
 //!
-//! `Z[omega]` is the hexagonal lattice, `N(z) = z conj(z) = a^2 - a*b + b^2` at
-//! `z = a + b*omega` is its squared distance from the origin, and the form this
-//! module is about is the one hiding inside `N(z + w)`:
+//! Work in `Z[omega]`, with `omega^2 + omega + 1 = 0`. The conjugate of
+//! `a + b*omega` is `(a - b) - b*omega`, so their sum is the integer `2*a - b`
+//! and their product is the norm `a^2 - a*b + b^2`.
 //!
-//! ```text
-//! N(z + w) = N(z) + N(w) + D(z, w),   D(z, w) = 2 Re(z conj(w))
-//! ```
-//!
-//! At `z = p + q*omega` and `w = r + s*omega`, writing `omega = -1/2 + i*sqrt(3)/2`
-//! and `conj(w) = (r - s) - s*omega`:
+//! At `z = p + q*omega` and `w = r + s*omega`:
 //!
 //! ```text
-//! z conj(w)   = (p*r - p*s + q*s) + (q*r - p*s) omega
-//! Re(...)     = (p*r - p*s + q*s) - (q*r - p*s)/2      (the omega coefficient
-//!                                                       carries Re(omega) = -1/2)
-//! D(z, w)     = 2*p*r - p*s - q*r + 2*q*s
+//! z conj(w) = (p*r - p*s + q*s) + (q*r - p*s) omega
+//! D(z, w)   = 2*p*r - p*s - q*r + 2*q*s
+//! N(z + w)  = N(z) + N(w) + D(z, w)
 //! ```
 //!
-//! So `D` is integer-valued and its coordinates are a difference of naturals,
-//! which is what `kernel::Prop::ZEq` states. Nothing here is a real number, an
-//! angle or a cosine: `D(1, omega) = -1` is `cos 120 = -1/2` written in integers,
-//! and that is the only sense in which this module is about a triangle.
+//! Here `D(z, w)` is the sum of `z conj(w)` and its conjugate. The integer
+//! coordinates are differences of naturals, as in `kernel::Prop::ZEq`.
 //!
 //! Every statement below is, with the pairs opened, a polynomial identity over the
 //! naturals, and `prove::prove` closes it in its own normal form: no kernel rule is
@@ -44,9 +36,10 @@
 //! monomial"), so `2` in a statement would take every theorem below out of the
 //! fragment that decides it.
 
-use crate::kernel::{
+use crate::kernel::{Error, Expr, Op, Prop, Thm};
+use crate::recorder::{
     add_congr, all_elim, all_intro, and_intro, assume, eval_lit, imp_elim,
-    imp_intro, refl, sym, trans, z_elim, z_intro, Error, Expr, Op, Prop, Thm,
+    imp_intro, refl, sym, trans, z_elim, z_intro,
 };
 use crate::peano;
 
@@ -167,7 +160,7 @@ pub fn norm(z: &Eis) -> Int {
     int_add(&square_re, &int_add(&int_neg(&cross), &square_im))
 }
 
-/// The form `D(z, w) = 2 Re(z conj(w)) = 2*re_z*re_w - re_z*im_w - im_z*re_w
+/// The integer form `D(z, w) = 2*re_z*re_w - re_z*im_w - im_z*re_w
 /// + 2*im_z*im_w`, as an integer.
 ///
 /// Symmetric, and `D(z, z) = 2*N(z)` - which is `form_diagonal` below, not a
@@ -245,8 +238,8 @@ fn statement(left: &Int, right: &Int, names: &[String]) -> Result<Thm, Error> {
 
 /// `N(z + w) = N(z) + N(w) + D(z, w)`.
 ///
-/// The law of cosines with the cosine taken out: the correction term is the
-/// integer form, and opening the pairs makes both sides the same polynomial.
+/// The correction term is the integer form. Opening the pairs makes both
+/// sides the same polynomial.
 pub fn norm_add() -> Result<Thm, Error> {
     let (z, w) = (variables("a"), variables("b"));
     let left = norm(&add(&z, &w));
@@ -293,10 +286,10 @@ pub fn form_diagonal() -> Result<Thm, Error> {
     statement(&left, &right, &variable_names("a"))
 }
 
-/// `D(1, omega) = -1`, which is `cos 120 = -1/2` written in integers.
+/// `D(1, omega) = -1`.
 ///
-/// Every coordinate here is a numeral, so nothing is searched: the statement is
-/// `0 - 1 = 0 - 1` and the proof is the two numeral sums agreeing.
+/// The left side keeps the products and sums of the form. The right side is
+/// the integer pair `(0, 1)`, and the proof checks the equation between them.
 pub fn form_one_omega() -> Result<Thm, Error> {
     let left = form(&one(), &omega());
     let right = int_lit(0, 1);
@@ -484,7 +477,7 @@ mod tests {
     /// that guard, so the day a builder starts computing its answer again this
     /// test says so instead of the number going quietly to five.
     #[test]
-    fn one_and_omega_are_one_hundred_and_twenty_degrees() {
+    fn form_of_one_and_omega_is_minus_one() {
         let t = form_one_omega().expect("form_one_omega builds");
         println!("{} prover_backed={}", t.measure_line(), t.prover_backed());
         assert!(t.hyps().is_empty(), "nothing is assumed");
