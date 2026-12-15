@@ -9,30 +9,31 @@
 # proving something else moves the fingerprint and turns the check red.
 #
 # module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint
-# unregistered_theorems: 0 function(s) of the 6 in crates/burhan/src that build
-# a theorem and no `derived()` list names, and that nothing instantiates with `all_elim`: a
-# theorem the index is missing. This is the number that is a defect, and it must reach 0. A rise
-# is a theorem that arrived without a list, and the names are printed under this line.
+# unregistered_theorems: 0 function(s) of the 5 in crates/burhan/src that build
+# a theorem and no `derived()` list names, and that are not a scheme: they state something the
+# index does not carry, so it is a theorem the index is missing. This is the number that is a
+# defect, and it must reach 0. A rise is a theorem that arrived without a list, and the names are
+# printed under this line.
 
 #
-# builders: 6 function(s) of the same 6 are schemes: they take arguments, or they
-# take none and a caller takes them apart with `all_elim`. The index can only reach one through a
-# list that names it, and such a list was never going to hold one. Expected, not a defect - but
-# named, because a builder that arrives is one somebody added.
+# builders: 5 function(s) of the same 5 are schemes: they take arguments, or they
+# take none, a caller takes them apart with `all_elim`, and their bodies apply nothing but
+# `all_intro`, `all_elim` and `sym` over a theorem the index already carries. The index can only
+# reach one through a list that names it, and such a list was never going to hold one. Expected,
+# not a defect - but named, because a builder that arrives is one somebody added.
 #   peano.rs::add_assoc_all
 #   peano.rs::add_comm_all
 #   peano.rs::add_succ_all
 #   peano.rs::distrib_all
 #   peano.rs::mul_comm_all
-#   peano.rs::no_zero_factor_all
-# emittable: 239 theorem(s) of 284 carry a derivation `recorder::emit` can write. This number
+# emittable: 240 theorem(s) of 285 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# no-derivation: 32 theorem(s) of 284 carry no recorded derivation at all, so the number in the
+# no-derivation: 32 theorem(s) of 285 carry no recorded derivation at all, so the number in the
 # occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost
 # of a proof. By module: data 1, divmod 2, kraft 29. This line is a fact about the tree, not a pin: it moves with the
 # tree, and the `*` in the index marks the same rows.
-# prover-backed: 7 theorem(s) of 284 were closed by a search in `prove`, not by a proof the
+# prover-backed: 7 theorem(s) of 285 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
@@ -57,7 +58,7 @@ machine	10	179	10	d6306d268422fcd4
 metric	3	4001	0	f2f5c16efc23d30a
 order	14	3986	11	3fb2c5520719ae5c
 parity	3	443	0	0c70a3c6e21f2542
-peano	22	9743	0	ae1e102933f8e603
+peano	23	9763	0	de1491914aa9bc8c
 perm	4	997	0	90f3d92fd7e3b28e
 pow	6	1103	0	08257d10f681317f
 subtract	7	760	0	dc732680587996a1
@@ -66,7 +67,7 @@ trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
 z	17	21005	7	0dfbfd395b0ecb9c
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	284	1858517	42	94683041eaf04f20
+all	285	1858537	42	28aee98272580b4f
 #
 # trace-incomplete: 13 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their occurrence count is a count of the part that was recorded. The number may only go down.
