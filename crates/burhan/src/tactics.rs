@@ -481,8 +481,14 @@ impl Hyp {
     /// The proposition this hypothesis states, if it states one.
     pub fn prop(&self) -> Option<&Prop> {
         match self {
-            Hyp::Var(_) => None,
             Hyp::Assumed { prop, .. } => Some(prop),
+            // A binder states no proposition, and the arm says so where the law can
+            // read it: an arm that answers `None` for a shape it did not name is the
+            // one the `catchall` law is about.
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            }
         }
     }
 
@@ -568,10 +574,7 @@ impl Goal {
             .iter()
             .filter_map(|h| match h {
                 Hyp::Var(name) => Some(name.as_str()),
-                Hyp::Assumed { .. } => {
-                    sigha_base::law!(catchall);
-                    None
-                }
+                Hyp::Assumed { .. } => None,
             })
             .collect()
     }
