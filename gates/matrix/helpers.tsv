@@ -903,3 +903,9 @@ zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 zle	zorder.rs	650c4daf3f8c040a
 zsub	eisenstein.rs	5acb94de72c5f736
+append	sum.rs	90e1bf7a1757e70b
+to_nest	sum.rs	18d6b7014db03736
+swap	sum.rs	1793fe079d5896cf
+bubble	sum.rs	edf700f7f781a723
+sort_proof	sum.rs	b0dbb50f9c192387
+canonical	sum.rs	bf3e2a688a2981e6
