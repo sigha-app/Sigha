@@ -117,7 +117,7 @@ use crate::recorder::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit,
 exists_elim, exists_intro, false_elim, imp_elim, imp_intro, induction, le_elim, le_intro,
     mul_congr, or_elim, or_intro_left, or_intro_right, refl, succ_add_ax, succ_congr, succ_inj,
-    succ_lit, succ_mul_ax, subst, succ_ne_zero, sym, trans, z_elim, z_intro, zero_add_ax,
+    succ_lit, succ_mul_ax, succ_ne_zero, sym, trans, z_elim, z_intro, zero_add_ax,
 };
 use crate::kernel::subst;
 use crate::{divmod, order, peano, total};
