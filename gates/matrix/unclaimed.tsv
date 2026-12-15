@@ -171,6 +171,9 @@ fact_zero	pending	data.rs
 false_elim	rule	kernel.rs
 fold_stated	pending	triangle.rs
 form_at_most_square	pending	eisenstein.rs
+form_diagonal	pending	lattice.rs
+form_is_norm_difference	pending	lattice.rs
+form_one_omega	pending	lattice.rs
 form_zero	pending	eisenstein.rs
 form_zero_plus	pending	eisenstein.rs
 four_a3_is_k_plus_three_x	pending	eisenstein.rs
@@ -242,6 +245,7 @@ mul_succ_at	instance	peano.rs
 mul_zero_at	instance	peano.rs
 nearest_division	pending	divmod.rs
 no_self_successor	pending	peano.rs
+norm_add	pending	lattice.rs
 norm_is_zero_at_zero	pending	eisenstein.rs
 norm_mul_at	pending	eisenstein.rs
 norm_mul_at_mirror	pending	eisenstein.rs
@@ -258,6 +262,7 @@ norm_nat_unique	pending	eisenstein.rs
 norm_nat_zero	pending	eisenstein.rs
 norm_negative_split	instance	eisenstein.rs
 norm_positive_split	instance	eisenstein.rs
+norm_sub	pending	lattice.rs
 norm_z_to_norm_nat	pending	eisenstein.rs
 norm_z_unique	pending	eisenstein.rs
 norm_z_unit_neg	pending	eisenstein.rs
@@ -295,6 +300,7 @@ pull_factor	pending	eisenstein.rs
 pull_nine	pending	eisenstein.rs
 pull_nine_at	pending	eisenstein.rs
 pull_three	pending	eisenstein.rs
+pythagoras	pending	lattice.rs
 rank_one_determinant	pending	t2.rs
 rank_one_determinant_z	pending	t2.rs
 rational_mul	structural	eisenstein_nt.rs
