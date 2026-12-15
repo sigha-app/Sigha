@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 44 `mod`, 930 `use`, 1014 path expressions written in the code. Glob imports in this tree: **130**, in **89** of the 613 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 46 `mod`, 930 `use`, 1014 path expressions written in the code. Glob imports in this tree: **132**, in **89** of the 615 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-79 modules.
+80 modules.
 
 ```mermaid
 graph LR
@@ -247,6 +247,7 @@ graph LR
   crate__c3__sign_tests(["c3::sign_tests"])
   crate__c3__tests(["c3::tests"])
   crate__catalogue(["catalogue"])
+  crate__catalogue__printed_form_tests(["catalogue::printed_form_tests"])
   crate__catalogue__tests(["catalogue::tests"])
   crate__cells(["cells"])
   crate__chain(["chain"])
@@ -1031,7 +1032,7 @@ graph LR
 
 ### `xtask`
 
-53 modules.
+54 modules.
 
 ```mermaid
 graph LR
@@ -1041,6 +1042,7 @@ graph LR
   crate__casts(["casts"])
   crate__casts__tests(["casts::tests"])
   crate__catalogue(["catalogue"])
+  crate__catalogue__entry_tests(["catalogue::entry_tests"])
   crate__catalogue__pin_tests(["catalogue::pin_tests"])
   crate__claims(["claims"])
   crate__claims__tests(["claims::tests"])
@@ -1096,7 +1098,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1645 |
+| EXTRACTED | 1647 |
 | INFERRED | 343 |
 | AMBIGUOUS | 0 |
 
@@ -1314,10 +1316,10 @@ A glob brings names into a module with no edge written, so a count that passes t
 | module | glob imports |
 | --- | --- |
 | `crate` | 30 |
+| `crate::catalogue` | 4 |
 | `crate::divmod` | 4 |
 | `crate::order` | 3 |
 | `crate::c3` | 2 |
-| `crate::catalogue` | 2 |
 | `crate::chain` | 2 |
 | `crate::enc::mp4_write` | 2 |
 | `crate::mac_abi` | 2 |
