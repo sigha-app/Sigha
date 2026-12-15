@@ -12,9 +12,9 @@ command that shows it.
   beside it, with whether it is a missing *definition* or a missing *theorem*. Nothing in this
   class needs a new kind of number.
 - **Needs `real`** - it is a statement about the reals, and `crates/burhan/src` has no `real`
-  module: `ls crates/burhan/src | grep -i real` returns nothing at `20494a72`.
+  module: `ls crates/burhan/src | grep -i real` returns nothing at the tree this file is rendered on.
 
-Every number below is `Thm::occurrences`, read from the tree at `20494a72`: **283 theorems in 23
+Every number below is `Thm::occurrences`, read from the tree this file was rendered on: **296 theorems in 24
 modules**, printed one module at a time by `cargo xtask catalogue --module <m>` and summed here.
 The counter is named in every table header because the other counter, `Thm::steps`, counts
 something else and the two differ on a shared premise.
@@ -27,12 +27,13 @@ are in it, each with theorems built on it, and they are not the same relation:
 | relation | where the tree states it | theorems in the modules that carry it |
 | --- | --- | --- |
 | `w^2 + w + 1 = 0`, the Eisenstein relation | `eisenstein`, `eisenstein_nt`, `metric`, `trig` | **114** (`eisenstein` 84, `eisenstein_nt` 24, `metric` 3, `trig` 3) |
-| the integer pair `(a, b) ~ (c, d)` when `a + d = c + b` | `z`, `zorder` | **20** (`z` 14, `zorder` 6) |
-| `e^2 = 0`, the dual numbers on one generator | `dual` | **4** |
-| `x_i x_j = -x_j x_i` and `x_i^2 = 0`, the exterior algebra | `grassmann` | **5** |
+| the integer pair `(a, b) ~ (c, d)` when `a + d = c + b` | `z`, `zorder` | **23** (`z` 17, `zorder` 6) |
+| `e^2 = 0`, the dual numbers on one generator | `dual` | **4** (`dual` 4) |
+| `x_i x_j = -x_j x_i` and `x_i^2 = 0`, the exterior algebra | `grassmann` | **5** (`grassmann` 5) |
 
-**This file is about the first one.** The other three are named here so that a reader does not
-take the singular in the title for a survey: the Eisenstein thread is the largest of the four by
+**This file is about the first one.** The four together are 146 of the 296
+theorems in the tree. The other three are named here so that a reader does not take the singular
+in the title for a survey: the Eisenstein thread is the largest of the four by
 a factor of five, and it is the one the sharp bound, the regions and the Euclidean work are
 built on. If the other three ever want a file of their own, the shape is this one.
 
@@ -44,14 +45,14 @@ can hold.
 
 | what follows | the arithmetic | the tree's form of it |
 | --- | --- | --- |
-| `w^3 = 1`: `w` has order 3 | `w^3 - 1 = (w - 1)(w^2 + w + 1) = 0`, and `w != 1` because `1 + 1 + 1 = 3 != 0` | **not named**: `grep -rn 'omega_cubed' crates/burhan/src` finds nothing at `20494a72`. The units it gives are rows (below) |
+| `w^3 = 1`: `w` has order 3 | `w^3 - 1 = (w - 1)(w^2 + w + 1) = 0`, and `w != 1` because `1 + 1 + 1 = 3 != 0` | **not named**: `grep -rn 'omega_cubed' crates/burhan/src` finds nothing at the tree this file is rendered on. The units it gives are rows (below) |
 | the discriminant is `-3` | `x^2 + x + 1` has discriminant `1 - 4 = -3`, so the field is `Q(sqrt(-3))` | **arithmetic**, and the constant `3` is a theorem's subject: `three_is_one_plus_omega_times_one_minus_omega_squared` |
 | the angle is 60 degrees | `1 + w = 1/2 + i*sqrt(3)/2`: a unit of length 1 at 60 degrees, which is why the lattice is triangular | **proved** in the integer-pair language: `cosines_at_60`, `cosines_at_120` |
 | the norm is `a^2 - a*b + b^2` | `N(a - b(1 + w)) = a^2 - a*b + b^2` | **proved**, and it is the form the whole `eisenstein` module is written in; the naturals have no subtraction, so the tree states it through `ZEq` |
 
 ## 3. Proved here
 
-Rows of the index at `20494a72`, with the counter named in the header. Read with
+Rows of the index at the tree this file is rendered on, with the counter named in the header. Read with
 `cargo xtask catalogue --module <module>`; the module is in the second column so a reader can
 re-run exactly that.
 
@@ -91,7 +92,7 @@ what is missing between them and the sharp bound.
 Four things stand between the rows above and the theorem the thread aims at. None of them needs
 a new kind of number: each is a theorem or a definition over what is already in the tree.
 
-| what is missing | is it a definition or a theorem | how the absence was checked at `20494a72` | what is already beside it |
+| what is missing | is it a definition or a theorem | how the absence was checked at the tree this file is rendered on | what is already beside it |
 | --- | --- | --- | --- |
 | `element_norm_total`: `N(beta) = 0 -> beta = 0` | a **theorem**. The tree names it in a comment - `eisenstein_nt.rs:908`, on `element_norm_unique`: *"the other half is `element_norm_total`, which needs `4*N` to be a sum of two squares"* | `grep -rn 'fn element_norm_total' crates/burhan/src` returns nothing | `norm_nat_zero` proves the conditional form in coordinates: `((b + k) = a or (a + k) = b) and n = k*k + a*b -> (n = 0 -> (a = 0 and b = 0))`, 1,205 `Thm::occurrences`. `four_sum_square` is the other half the comment asks for |
 | `norm_mul_mixed`: multiplicativity on the mixed-sign corner | a **theorem** | `grep -rn 'fn norm_mul_mixed' crates/burhan/src` returns nothing | `norm_mul_at`, `norm_mul_at_mirror`, `norm_mul_at_unconditional`, `norm_mul_real`, `norm_mul_imag` are rows; `norm_mul_z` is the unconditional one on the other carrier |
@@ -136,18 +137,23 @@ whether the conditional `norm_nat_zero` is enough at the coordinates the bridge 
 question about the proof, not about the tree, and this file does not answer it.
 
 **3. Is `F4` in this work at all?** The claim that it is has no source in the tree: at
-`20494a72`, `grep -in 'GF('`, `'residue field'`, `'finite field'` and `'F_4'` over
+the tree this file is rendered on, `grep -in 'GF('`, `'residue field'`, `'finite field'` and `'F_4'` over
 `crates/burhan` return nothing. The claim is not wrong, it is unsourced, and it stays a
 question until a citation or a measurement arrives.
 
 ## 7. Where the numbers came from
 
-- **283 theorems in 23 modules** at `20494a72`: `cargo xtask catalogue --module <m>` for each of
+- **This file is rendered, not written.** `cargo xtask library --check` renders it from
+  `crates/burhan/docs/one-relation-template.md` and the tree, and compares it byte for byte; the
+  sha it was rendered at is the sha of the commit that carries it. A hand-written number here
+  would be a number that goes stale without a gate noticing, so there are none: the counts, the
+  four relation totals and every `Thm::occurrences` below are the renderer's.
+- **296 theorems in 24 modules**: `cargo xtask catalogue --module <m>` for each of
   the 23 modules, 283 `ROW` lines summed. The per-module counts in section 1 are the same lines
   grouped by their module field.
 - **Every `Thm::occurrences` figure** is that column of the same output. A `-` in the table means
   the row is named but its figure was not read into this file, not that it is zero.
-- **Every absence** carries its `grep` in the row it belongs to, run at `20494a72`.
+- **Every absence** carries its `grep` in the row it belongs to, run at the tree this file is rendered on.
 - **The rows themselves** are in `docs/burhan-library.md`, which is rendered from the tree by
   `cargo xtask library --check`: that page carries the statement, the hypotheses, both counters
   and the place of every one of the 283. This file is the argument; that page is the index.

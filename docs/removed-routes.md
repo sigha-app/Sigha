@@ -81,7 +81,7 @@ A number without its caveats becomes an argument; a number with its caveats stay
 
 ## Source
 
-- The lifter: branch `lane/derive` at `f06020ae`, measured there, and the branch was deleted from
+- The lifter: branch `lane/derive` at the commit "derive: entry_at reads the last entry where it is, not insid", measured there, and the branch was deleted from
   origin. This file is the record.
 - `ring`: removed in `a19ab833`; its recorded figures are also in
   `docs/burhan-routes-measured.md`.

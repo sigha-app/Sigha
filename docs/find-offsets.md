@@ -28,14 +28,14 @@ set, and 62 rows of the page came out with no dependencies in the generator's ou
 was right; the port was silently empty.
 
 Found by comparing the generator's 278 rows against the page's, row by row: 62 rows disagreed and
-all 62 were in `eisenstein`. Fixed in `ab59266a` by searching in the char vector, so both sides
+all 62 were in `eisenstein`. Fixed in `05e2ab52` by searching in the char vector, so both sides
 of the index are char indices. After the fix: 278 rows, 0 mismatches, field by field.
 
 **That is what shape 1 looks like from the outside: not a crash, a hole.**
 
 ## The audit
 
-Every `.find(`, `.rfind(` and `.position(` in `crates/` at `2e058887`, then every site where the
+Every `.find(`, `.rfind(` and `.position(` in `crates/` at `b20afc16`, then every site where the
 offset it returns is used as an index or inside a slice:
 
 ```
