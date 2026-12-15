@@ -17,9 +17,15 @@ use std::path::{Path, PathBuf};
 use burhan::catalogue::MODULES;
 use burhan::library::Row;
 
-/// The page, and the template it is rendered from, from the repository root.
-const PAGE: &str = "docs/burhan-library.md";
-const TEMPLATE: &str = "crates/burhan/docs/library-template.md";
+/// The documents this renderer owns: the template it is rendered from, and the file it writes.
+///
+/// Both are rendered from the same rows, so a theorem that moves moves both or neither, and
+/// `--check` holds both to the tree. A document written by hand next to a document rendered
+/// from the tree is a document that goes stale without a gate noticing.
+const DOCS: [(&str, &str); 2] = [
+    ("crates/burhan/docs/library-template.md", "docs/burhan-library.md"),
+    ("crates/burhan/docs/one-relation-template.md", "docs/one-relation.md"),
+];
 
 /// The domains the index is grouped into, in page order, with the modules each owns.
 ///
@@ -37,6 +43,30 @@ const DOMAINS: [&[&str]; 10] = [
     &["affine", "dual", "grassmann"],
     &["kraft", "c3", "machine"],
     &["data"],
+];
+
+/// The defining relations in the tree, and the modules that carry each one.
+///
+/// "One relation" is a claim the tree does not support, so the table is data and the count is
+/// the tree's: a module that gains theorems moves its relation's total, and a module that is in
+/// none of these lists fails the check rather than dropping out of the table.
+const RELATIONS: [(&str, &str, &[&str]); 4] = [
+    (
+        "`w^2 + w + 1 = 0`, the Eisenstein relation",
+        "`eisenstein`, `eisenstein_nt`, `metric`, `trig`",
+        &["eisenstein", "eisenstein_nt", "metric", "trig"],
+    ),
+    (
+        "the integer pair `(a, b) ~ (c, d)` when `a + d = c + b`",
+        "`z`, `zorder`",
+        &["z", "zorder"],
+    ),
+    ("`e^2 = 0`, the dual numbers on one generator", "`dual`", &["dual"]),
+    (
+        "`x_i x_j = -x_j x_i` and `x_i^2 = 0`, the exterior algebra",
+        "`grassmann`",
+        &["grassmann"],
+    ),
 ];
 
 /// The registered pieces the live route stands on, in the order the page lists them.
@@ -488,6 +518,30 @@ fn division_rows(ctx: &Ctx) -> String {
 
 // ---------------------------------------------------------------- the lines around the tables
 
+/// The four defining relations, with the number of theorems the modules behind each one carry.
+fn relations(ctx: &Ctx) -> String {
+    let body: Vec<Vec<String>> = RELATIONS
+        .iter()
+        .map(|(relation, modules, mods)| {
+            let n: usize = ctx.rows.iter().filter(|r| mods.iter().any(|m| &r.module == m)).count();
+            let per: Vec<String> = mods
+                .iter()
+                .map(|m| format!("`{m}` {}", ctx.rows.iter().filter(|r| &r.module == m).count()))
+                .collect();
+            vec![relation.to_string(), modules.to_string(), format!("**{n}** ({})", per.join(", "))]
+        })
+        .collect();
+    table(&["relation", "where the tree states it", "theorems in the modules that carry it"], &body)
+}
+
+/// How many theorems the four relations carry between them.
+fn relation_total(ctx: &Ctx) -> usize {
+    ctx.rows
+        .iter()
+        .filter(|r| RELATIONS.iter().any(|(_, _, mods)| mods.iter().any(|m| &r.module == m)))
+        .count()
+}
+
 /// The one-line summary a domain section opens with.
 fn domain_summary(ctx: &Ctx, mods: &[&str]) -> String {
     let rows: Vec<&Row> = ctx.rows.iter().filter(|r| mods.iter().any(|m| &r.module == m)).collect();
@@ -508,6 +562,9 @@ fn domain_summary(ctx: &Ctx, mods: &[&str]) -> String {
 fn inline(ctx: &Ctx, name: &str) -> Result<Option<String>, String> {
     let v = match name {
         "n_theorems" => ctx.rows.len().to_string(),
+        "n_rows" => ctx.rows.len().to_string(),
+        "relation_total" => relation_total(ctx).to_string(),
+        "relations" => relations(ctx),
         "n_modules" => ctx.modules().len().to_string(),
         "n_no_deriv" => ctx.count_state("no-derivation").to_string(),
         "steps_total" => comma(ctx.tot_steps()),
@@ -615,6 +672,9 @@ fn fill(ctx: &Ctx, name: &str) -> Result<String, String> {
     }
     if let Some(what) = name.strip_prefix("where:") {
         return place_of(ctx, what);
+    }
+    if let Some(what) = name.strip_prefix("occ:") {
+        return Ok(comma(ctx.row(what)?.occ));
     }
     match inline(ctx, name)? {
         Some(v) => Ok(v),
@@ -797,6 +857,12 @@ fn tree_source(root: &Path) -> Result<String, String> {
 /// the tree against the table.
 fn reference_checks(template: &str, ctx: &Ctx, root: &Path) -> Result<(), String> {
     let mut problems: Vec<String> = Vec::new();
+
+    // The reference tables live in one of the two templates. A template that carries none of
+    // the markers has nothing of this kind to check, and saying so is not a failure.
+    if !template.contains("<!-- check:") {
+        return Ok(());
+    }
 
     // 1. The definitions, and the notation they are written with: every name the table lists
     //    is in the tree at the place it names, and every function a statement calls is one of
@@ -1024,8 +1090,8 @@ pub fn run(args: &[String]) -> i32 {
             "--check" => check = true,
             "--write" => write = true,
             "--help" | "-h" => {
-                eprintln!("xtask library --check    render `{PAGE}` from the tree and compare it byte for byte");
-                eprintln!("xtask library --write    write it (never in CI: a regenerated page hides a change)");
+                eprintln!("xtask library --check    render `docs/burhan-library.md` and `docs/one-relation.md` from the tree and compare both byte for byte");
+                eprintln!("xtask library --write    write them (never in CI: a regenerated page hides a change)");
                 return 0;
             }
             other => {
@@ -1052,46 +1118,54 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let template = match read(&root.join(TEMPLATE)) {
-        Ok(t) => t,
-        Err(e) => {
+    // Both documents, in the order they are declared: rendered, then written or compared.
+    let mut failures = 0;
+    for (template_path, out_path) in DOCS.iter() {
+        let template = match read(&root.join(template_path)) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("xtask library: {e}");
+                failures += 1;
+                continue;
+            }
+        };
+        if let Err(e) = reference_checks(&template, &ctx, &root) {
             eprintln!("xtask library: {e}");
-            return 1;
+            failures += 1;
+            continue;
         }
-    };
-    if let Err(e) = reference_checks(&template, &ctx, &root) {
-        eprintln!("xtask library: {e}");
-        return 1;
-    }
-    let page = match render(&template, &ctx) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("xtask library: {e}");
-            return 1;
+        let page = match render(&template, &ctx) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("xtask library: {e}");
+                failures += 1;
+                continue;
+            }
+        };
+        let path = root.join(out_path);
+        if write {
+            if let Err(e) = std::fs::write(&path, &page) {
+                eprintln!("xtask library: {}: {e}", path.display());
+                failures += 1;
+                continue;
+            }
+            println!("wrote {out_path}: {} lines", page.lines().count());
+            continue;
         }
-    };
-    let path = root.join(PAGE);
-    if write {
-        if let Err(e) = std::fs::write(&path, &page) {
-            eprintln!("xtask library: {}: {e}", path.display());
-            return 1;
-        }
-        println!("wrote {PAGE}: {} lines", page.lines().count());
-        return 0;
-    }
-    match read(&path) {
-        Ok(existing) if existing == page => {
-            println!("{PAGE}: {} lines, every number from the tree", page.lines().count());
-            0
-        }
-        Ok(existing) => {
-            eprintln!("{PAGE} does not match the tree: run `cargo xtask library --write` and read the change");
-            eprintln!("{}", diff(&existing, &page));
-            1
-        }
-        Err(e) => {
-            eprintln!("xtask library: {e}");
-            1
+        match read(&path) {
+            Ok(existing) if existing == page => {
+                println!("{out_path}: {} lines, every number from the tree", page.lines().count());
+            }
+            Ok(existing) => {
+                eprintln!("{out_path} does not match the tree: run `cargo xtask library --write` and read the change");
+                eprintln!("{}", diff(&existing, &page));
+                failures += 1;
+            }
+            Err(e) => {
+                eprintln!("xtask library: {e}");
+                failures += 1;
+            }
         }
     }
+    if failures > 0 { 1 } else { 0 }
 }
