@@ -662,6 +662,7 @@ same_terms_flat_inner	eisenstein.rs	5fb00d110d805e86
 scaled_left	z.rs	ff0d9debda16277c
 scaled_right	z.rs	83359c180c7526a1
 selection	eisenstein.rs	3637e0b79ec964ea
+self_double	eisenstein.rs	0dfe733ed523fcfb
 sharp_bound_attained	eisenstein.rs	2bfcedc66c390b14
 sharp_step	eisenstein.rs	78a8fad19277114b
 shear_determinant_z	t2.rs	3199f58413841aba

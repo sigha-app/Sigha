@@ -304,6 +304,7 @@ same_terms	structural	eisenstein.rs
 same_terms_flat	pending	eisenstein.rs
 same_terms_flat	structural	eisenstein.rs
 selection	pending	eisenstein.rs
+self_double	pending	eisenstein.rs
 sharp_bound_attained	pending	eisenstein.rs
 sharp_step	pending	eisenstein.rs
 shear_determinant_z	pending	t2.rs

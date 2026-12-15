@@ -5378,8 +5378,53 @@ pub fn norm_mul_z(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> 
     z_intro(&p, &zero, &r1, &r2, &eq)
 }
 
+/// `x + x = 2*x`: a doubled term written as a numeral times it.
+///
+/// `x + x` is `x*1 + x*1`, which is `x*(1+1)`, which is `x*2`. The prover does not
+/// fold numerals, so the `1+1` has to be carried to `2` with `numeral_value`.
+///
+/// This is the smallest case of the gap `docs/burhan-routes-measured.md` records:
+/// the representation compares terms as a multiset and does not add coefficients,
+/// so `x + x` and `2*x` are different terms to the kernel even though they are the
+/// same polynomial. A lane that needs them equal pays for this bridge.
+pub fn self_double(x: &Expr) -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    let sum = one.clone() + one.clone();
+    let (_two, at_two) = crate::eisenstein_nt::numeral_value(&sum)?; // 1+1 = 2
+    peano::chain(&[
+        add_congr(
+            &sym(&crate::divmod::mul_one(x)?)?,
+            &sym(&crate::divmod::mul_one(x)?)?,
+        )?, // x+x = x*1 + x*1
+        sym(&peano::distrib_at(x, &one, &one)?)?, // = x*(1+1)
+        mul_congr(&refl(x)?, &at_two)?,           // = x*2
+        peano::mul_comm_at(x, &Expr::lit(2))?,    // = 2*x
+    ])
+}
+
 #[cfg(test)]
 mod tests {
+    /// The gap `self_double` bridges, and the bridge.
+    ///
+    /// The printer does not fold `x + x` into `2*x`: they are different terms and
+    /// the kernel says so. `self_double` is the four-rule chain that carries one
+    /// to the other, and this test records that the gap is real before it closes
+    /// it.
+    #[test]
+    fn a_doubled_term_is_two_times_it() {
+        let x = Expr::var("x");
+        let sum = x.clone() + x.clone();
+        let twice = Expr::lit(2) * x.clone();
+        assert_ne!(
+            crate::artifact::show_term(&sum),
+            crate::artifact::show_term(&twice),
+            "the tree folds `x + x` into `2*x`, so there is no gap for this to guard"
+        );
+        let t = self_double(&x).expect("x + x = 2*x");
+        assert_eq!(t.concl(), &Prop::Eq(sum, twice), "the conclusion is the bridge");
+        assert_eq!(t.hyps().len(), 0, "and it assumes nothing");
+    }
+
     use super::*;
 
     /// Does the order the three products are written in change what the match costs?
