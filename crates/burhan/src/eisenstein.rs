@@ -5866,6 +5866,35 @@ mod tests {
     }
 
     #[test]
+    fn the_algorithm_statement_binds_what_it_says() {
+        fn count(p: &Prop, ex: &mut usize, all: &mut usize) {
+            match p {
+                Prop::Exists(_, body) => {
+                    *ex += 1;
+                    count(body, ex, all);
+                }
+                Prop::All(_, body) => {
+                    *all += 1;
+                    count(body, ex, all);
+                }
+                Prop::And(a, b) | Prop::Or(a, b) | Prop::Imp(a, b) => {
+                    count(a, ex, all);
+                    count(b, ex, all);
+                }
+                _ => {}
+            }
+        }
+        for r in [2usize, 3] {
+            let (mut ex, mut all) = (0usize, 0usize);
+            count(&bilinear_algorithm(r), &mut ex, &mut all);
+            // twelve naturals per term: p, q, r and s are integers and an integer
+            // is two naturals, and c is four; and eight for x and y.
+            assert_eq!(ex, 12 * r, "the length-{r} statement binds {ex} coefficients");
+            assert_eq!(all, 8, "the length-{r} statement binds {all} arguments");
+        }
+    }
+
+    #[test]
     fn the_algorithm_statement_is_closed() {
         for r in [2usize, 3] {
             let p = bilinear_algorithm(r);
