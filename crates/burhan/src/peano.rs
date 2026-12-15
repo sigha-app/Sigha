@@ -812,7 +812,28 @@ fn free_note(p: &Prop) -> String {
 fn se(e: &Expr) -> String { show_term(e) }
 
 /// The trusted list and the derived theorems, each rebuilt through the kernel.
+/// The report once per process, so the six tests that ask for it pay for it once.
+static REPORT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 pub fn report() -> Result<String, Error> {
+    // Built once per process. Every call rebuilds every module's catalogue -
+    // 332,063 steps in `affine` alone - and six tests in this crate end with
+    // `report()`, which was the same bytes rebuilt six times: measured one
+    // process per test, 25.0 s each cold and 60.16 s for four of them in one
+    // process. The bytes do not move between calls: two calls in one process
+    // and one in a second process each printed 96,903 bytes at FNV-1a
+    // 15f07b3eae39a7f4, so the second call can be the first call's answer.
+    // The error is not cached: a build that failed once is tried again.
+    if let Some(text) = REPORT.get() {
+        return Ok(text.clone());
+    }
+    let text = build_report()?;
+    let _ = REPORT.set(text.clone());
+    Ok(text)
+}
+
+/// The report `report` hands out, built from the catalogue.
+fn build_report() -> Result<String, Error> {
     let mut out = String::new();
     out.push_str(&format!("trusted arithmetic and arrow rules ({}):\n", TRUSTED.len()));
     for t in TRUSTED {

@@ -251,16 +251,16 @@ The kernel's own axioms plus the laws a reader meets first: commutativity, assoc
 | `distrib_right` | `((a + b) * c) = ((a * c) + (b * c))` | - | 214 | 648 | emittable | - | - | `peano.rs:586` |
 | `add_cancel` | `forall x. forall y. forall __d. ((x + __d) = (y + __d) -> x = y)` | - | 72 | 72 | emittable | `add_succ`, `add_zero` | `add_distinct`, `mul_cancel`, `no_self_successor` | `peano.rs:511` |
 | `add_distinct` | `((a + S(0)) = (a + 0) -> false)` | - | 124 | 162 | emittable | `add_cancel` | - | `peano.rs:609` |
-| `zero_sum_all` | `forall j. forall k. ((k + j) = 0 -> k = 0)` | - | 17 | 17 | emittable | - | `le_antisym`, `mul_eq_zero` | `peano.rs:1024` |
-| `no_self_successor` | `forall a. forall k. ((a + S(k)) = a -> false)` | - | 125 | 125 | emittable | `add_cancel` | `divmod_unique` | `peano.rs:1122` |
+| `zero_sum_all` | `forall j. forall k. ((k + j) = 0 -> k = 0)` | - | 17 | 17 | emittable | - | `le_antisym`, `mul_eq_zero` | `peano.rs:1045` |
+| `no_self_successor` | `forall a. forall k. ((a + S(k)) = a -> false)` | - | 125 | 125 | emittable | `add_cancel` | `divmod_unique` | `peano.rs:1143` |
 | `pow_total` | `forall a. forall b. exists c. a ^ b = c` | - | 10 | 10 | emittable | - | - | `pow.rs:482` |
 | `pow_associative` | `forall a. forall m. forall b. forall n. forall c. (a ^ m = b -> (b ^ n = c -> a ^ (m * n) = c))` | - | 556 | 855 | emittable | `pow_add_all` | - | `pow.rs:264` |
 | `pow_monotone` | `forall j. forall m. forall k. forall n. forall b. forall c. (m <= n (witness k) -> (S(j) ^ m = b -> (S(j) ^ n = c -> exists w. b <= c (witness w))))` | - | 261 | 290 | emittable | `pow_unique` | - | `pow.rs:380` |
-| `no_zero_factor` | `forall k. forall j. ((j * S(k)) = 0 -> j = 0)` | - | 20 | 20 | emittable | - | `mul_cancel` | `peano.rs:853` |
-| `mul_cancel` | `forall a. forall b. forall m. ((a * S(m)) = (b * S(m)) -> a = b)` | - | 662 | 1,814 | emittable | `add_cancel`, `add_zero`, `le_total`, `no_zero_factor` | `fraction_transitive`, `le_mul_cancel_right`, `mul_distinct`, `mul_injective` | `peano.rs:929` |
-| `mul_distinct` | `forall a. forall b. forall m. ((a = b -> false) -> ((a * S(m)) = (b * S(m)) -> false))` | - | 674 | 1,826 | emittable | `mul_cancel` | - | `peano.rs:974` |
-| `mul_injective` | `forall a. forall b. forall m. ((S(m) * a) = (S(m) * b) -> a = b)` | - | 678 | 2,122 | emittable | `mul_cancel` | - | `peano.rs:999` |
-| `mul_eq_zero` | `forall a. forall b. ((a * b) = 0 -> (a = 0 or b = 0))` | - | 181 | 181 | emittable | `mul_succ`, `zero_or_succ_all`, `zero_sum_all` | `norm_nat_zero`, `norm_z_zero_signed`, `squares_zero` | `peano.rs:1073` |
+| `no_zero_factor` | `forall k. forall j. ((j * S(k)) = 0 -> j = 0)` | - | 20 | 20 | emittable | - | `mul_cancel` | `peano.rs:874` |
+| `mul_cancel` | `forall a. forall b. forall m. ((a * S(m)) = (b * S(m)) -> a = b)` | - | 662 | 1,814 | emittable | `add_cancel`, `add_zero`, `le_total`, `no_zero_factor` | `fraction_transitive`, `le_mul_cancel_right`, `mul_distinct`, `mul_injective` | `peano.rs:950` |
+| `mul_distinct` | `forall a. forall b. forall m. ((a = b -> false) -> ((a * S(m)) = (b * S(m)) -> false))` | - | 674 | 1,826 | emittable | `mul_cancel` | - | `peano.rs:995` |
+| `mul_injective` | `forall a. forall b. forall m. ((S(m) * a) = (S(m) * b) -> a = b)` | - | 678 | 2,122 | emittable | `mul_cancel` | - | `peano.rs:1020` |
+| `mul_eq_zero` | `forall a. forall b. ((a * b) = 0 -> (a = 0 or b = 0))` | - | 181 | 181 | emittable | `mul_succ`, `zero_or_succ_all`, `zero_sum_all` | `norm_nat_zero`, `norm_z_zero_signed`, `squares_zero` | `peano.rs:1094` |
 | `mul_distrib_right` | `((y + z) * x) = ((y * x) + (z * x))` | - | 214 | 648 | emittable | - | `coeffs`, `divmod_unique`, `double_mul`, `double_square`, `expand_mul`, `fact_positive`, `four_norm`, `four_norm_le`, `four_sum_form`, `four_sum_square`, `mul_imag_is_the_integer_sum`, `mul_real_is_the_integer_difference`, `norm_nat_shape`, `norm_sum_of_two`, `norm_sum_of_two_grows`, `norm_sum_of_two_mixed`, `norm_z_zero_signed`, `region_mixed`, `region_same`, `region_sharp`, `square_of_pair`, `sum_square_at`, `twice_nine`, `twice_three`, `unit_of_norm_one`, `z_le_scale`, `z_mul_congr` | `peano.rs:571` |
 | `pow_unique` | `forall b. forall c. forall __c. (a ^ b = c -> (a ^ b = __c -> c = __c))` | - | 37 | 39 | emittable | - | `kraft_two_pow_respects_the_measure`, `pow_monotone` | `pow.rs:33` |
 | `pow_add_all` | `forall __pa. forall __pp. forall __px. forall __pq. forall __py. (__pa ^ __pp = __px -> (__pa ^ __pq = __py -> __pa ^ (__pp + __pq) = (__px * __py)))` | - | 452 | 723 | emittable | `mul_one` | `pow_associative` | `pow.rs:175` |
