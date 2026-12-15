@@ -436,21 +436,34 @@ mod tests {
 
     /// The layer against the whole library, one goal per registered theorem.
     ///
-    /// The baseline every new tactic is measured against, and the comparison that
-    /// decides whether a stronger matcher earns its cost: the same goals through the
-    /// plain list and through the list with `exact_in`, counting proofs and the rule
-    /// applications those proofs cost.
+    /// The baseline every new tactic is measured against, and the classification of
+    /// every stop by the reason it stopped, because the largest box is the tactic
+    /// worth writing next and guessing is not a measurement.
+    ///
+    /// The boxes, and how each is decided from what the layer already knows:
+    ///
+    /// 1. no entry can ever apply, because the target's shape is one the list has no
+    ///    entry for: `exists`, `or`, `le`, `zeq`, `pow`, `false`.
+    /// 2. the target is an equation and nothing closed it: the closers exist (`refl`,
+    ///    `exact`, `rewrite`) and every one declined, so what is missing is an
+    ///    equation to rewrite with - a theorem the library does not have in scope.
+    /// 3. the goal was posed at a position and the guards refused it: `refl` and
+    ///    `exact` prove the whole target or nothing, so a posed goal is not theirs.
+    /// 4. something applied and its build refused: `tried` is not empty. `imp` taking
+    ///    a premise apart and `imp_intro` refusing to discharge it is the shape.
     ///
     /// The environment is the module's when the module exposes one and empty
-    /// otherwise, which is a limitation and is printed rather than hidden: only `c3`
-    /// and `kraft` build theirs where a caller can reach it, so conversion is
-    /// measured with real definitions in two modules and without them in the rest.
+    /// otherwise, which is a limitation and is printed rather than hidden.
     #[test]
     fn the_layer_measured_on_the_tree() {
         use std::collections::BTreeMap;
         let mut plain = Tally::default();
         let mut converted = Tally::default();
+        let mut boxes: BTreeMap<&'static str, usize> = BTreeMap::new();
+        let mut box_shapes: BTreeMap<(&'static str, String), usize> = BTreeMap::new();
         let mut shapes: BTreeMap<String, usize> = BTreeMap::new();
+        let mut proved: Vec<(String, String, usize)> = Vec::new();
+        let mut blocked: Vec<(String, String)> = Vec::new();
         let mut real_env: Vec<&str> = Vec::new();
         for (module, list) in crate::catalogue::MODULES {
             let theorems = match list() {
@@ -479,19 +492,42 @@ mod tests {
                     Attempt::Proved { thm, .. } => {
                         plain.proved += 1;
                         plain.steps += thm.steps();
-                        println!("PROVED {module}/{name}");
+                        proved.push((
+                            format!("{module}/{name}"),
+                            show_prop(thm.concl()),
+                            thm.steps(),
+                        ));
                     }
                     Attempt::Refused { why } => {
                         plain.refused += 1;
                         println!("REFUSED {module}/{name}: {why}");
                     }
-                    Attempt::Stopped { goal, last, scope, .. } => {
+                    Attempt::Stopped { goal, last, scope, at, tried, .. } => {
                         plain.stopped += 1;
-                        let head = goal.split(' ').next().unwrap_or("?").to_string();
-                        *shapes.entry(format!("{head} after {last}")).or_insert(0) += 1;
                         if !scope.is_empty() {
                             plain.scoped += 1;
                         }
+                        let head = goal.split(' ').next().unwrap_or("?").to_string();
+                        *shapes.entry(format!("{head} after {last}")).or_insert(0) += 1;
+                        let box_name = if !at.is_empty() {
+                            "3 posed at a position"
+                        } else if !tried.is_empty() {
+                            "4 applied and the build refused"
+                        } else if matches!(
+                            head.as_str(),
+                            "(exists" | "(or" | "(<=" | "(zeq" | "(pow" | "false"
+                        ) {
+                            "1 no entry for the shape"
+                        } else if head == "(=" {
+                            "2 needs an equation to rewrite with"
+                        } else {
+                            "5 other"
+                        };
+                        *boxes.entry(box_name).or_insert(0) += 1;
+                        *box_shapes
+                            .entry((box_name, format!("{head} after {last}")))
+                            .or_insert(0) += 1;
+                        blocked.push((format!("{module}/{name}"), head));
                     }
                 }
                 match attempt_in(&env, goal).unwrap() {
@@ -518,16 +554,47 @@ mod tests {
                 t.proved, t.stopped, t.refused, t.total, t.steps, t.scoped, t.convertible
             );
         }
-        println!("LAYER with_hypotheses={} modules_with_a_real_environment={real_env:?}", plain.with_hyps);
+        println!(
+            "LAYER with_hypotheses={} modules_with_a_real_environment={real_env:?}",
+            plain.with_hyps
+        );
+        for (name, n) in &boxes {
+            println!("BOX {n:>4}  {name}");
+            let mut inner: Vec<(&(&'static str, String), &usize)> = box_shapes
+                .iter()
+                .filter(|((b, _), _)| b == name)
+                .collect();
+            inner.sort_by(|a, b| b.1.cmp(a.1));
+            for ((_, shape), m) in inner.iter().take(4) {
+                println!("      {m:>4}  {shape}");
+            }
+        }
         let mut top: Vec<(&String, &usize)> = shapes.iter().collect();
         top.sort_by(|a, b| b.1.cmp(a.1));
         for (shape, n) in top.iter().take(8) {
             println!("LAYER stop {n:>4}  {shape}");
         }
+        for (name, statement, steps) in &proved {
+            println!("PROVED {name} steps={steps} :: {statement}");
+            // The nearest stop in the same module with the same shape: what separates
+            // a theorem this list proves from its neighbour it does not.
+            let module = name.split('/').next().unwrap_or("");
+            if let Some((near, head)) = blocked
+                .iter()
+                .find(|(n, h)| n.starts_with(module) && statement.starts_with(h.as_str()))
+            {
+                println!("   nearest blocked in the same module: {near} shape={head}");
+            }
+        }
         assert_eq!(
             plain.proved + plain.stopped + plain.refused,
             plain.total,
             "every theorem got one answer and none was skipped"
+        );
+        assert_eq!(
+            boxes.values().sum::<usize>(),
+            plain.stopped,
+            "every stop landed in one box"
         );
         assert_eq!(converted.total, plain.total);
     }
