@@ -257,8 +257,7 @@ pub struct Row {
 /// Every registered theorem, rebuilt through the kernel, with its dependencies resolved from the
 /// source: the whole index the page is made of.
 pub fn rows() -> Result<Vec<Row>, String> {
-    let root = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| "crates/burhan".into());
-    let src = format!("{root}/src/");
+    let src = source_dir()?;
 
     let mut measured: Vec<(String, String, usize, usize, usize, usize, String, String, String, String, bool, bool)> = Vec::new();
     for (module, _label, list) in MODULES.iter() {
@@ -286,12 +285,25 @@ pub fn rows() -> Result<Vec<Row>, String> {
         files.push((module, text, masked));
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
+    if files.is_empty() {
+        return Err(format!(
+            "{src}: no module read. The index is made of the modules themselves, and a directory \
+             with none of them in it renders every row with no place and no dependencies - a page \
+             of zeros that reads like a measurement"
+        ));
+    }
 
     let mut defs: BTreeMap<String, Vec<Def>> = BTreeMap::new();
     for (module, _t, masked) in files.iter() {
         for d in find_defs(module, masked) {
             defs.entry(d.name.clone()).or_default().push(d);
         }
+    }
+    if defs.is_empty() {
+        return Err(format!(
+            "{src}: the modules name no definition. The dependencies and the places are read off \
+             them, and a scan that finds none is an empty page, not a tree without definitions"
+        ));
     }
     let mut registered: BTreeMap<String, Vec<(String, String, usize)>> = BTreeMap::new();
     for (module, text, masked) in files.iter() {
@@ -320,6 +332,12 @@ pub fn rows() -> Result<Vec<Row>, String> {
         deps_of.insert(name.clone(), walk(cmod, cfn, &thm_of, &defs, &masked_of));
         place_of.insert(name.clone(), format!("{pmod}.rs:{pline}"));
     }
+    if deps_of.is_empty() {
+        return Err(format!(
+            "{src}: no theorem's dependencies were resolved, so every row would render an empty \
+             `depends on` and a `where` with no file in it"
+        ));
+    }
     let mut callers: BTreeMap<String, BTreeSet<(String, String)>> = BTreeMap::new();
     for (module, _t, masked) in files.iter() {
         for d in defs.values().flatten().filter(|d| &d.module == module) {
@@ -344,6 +362,49 @@ pub fn rows() -> Result<Vec<Row>, String> {
         });
     }
     Ok(out)
+}
+
+/// The directory `rows()` reads the modules from.
+///
+/// It used to be `CARGO_MANIFEST_DIR` and nothing else, read at run time: that variable names the
+/// crate that is *running*, so `cargo xtask library --check` looked in `crates/xtask/src`, which
+/// is a directory full of Rust, and the scan found no theorem in it. The page then rendered zero
+/// dependencies and an empty `where` for every row, took four times as long, and printed
+/// `every number from the tree`. The variable is trusted only when it names burhan's own crate,
+/// and a directory is accepted only when the modules are in it; anything else is refused here
+/// rather than rendered as a zero.
+fn source_dir() -> Result<String, String> {
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(dir) = std::env::var_os("CARGO_MANIFEST_DIR") {
+        let p = std::path::PathBuf::from(dir);
+        if p.file_name().and_then(|x| x.to_str()) == Some("burhan") {
+            candidates.push(p.join("src"));
+        }
+    }
+    // From the directory the command was run in, and from every directory above it: the
+    // repository root is where `crates/burhan/src` is, and a run from a subdirectory used
+    // to read that subdirectory's `src` instead.
+    if let Ok(cwd) = std::env::current_dir() {
+        for dir in cwd.ancestors() {
+            candidates.push(dir.join("crates/burhan/src"));
+        }
+    }
+    let mut tried: Vec<String> = Vec::new();
+    for c in candidates {
+        if c.join("peano.rs").is_file() && c.join("eisenstein.rs").is_file() {
+            let mut s = c.to_string_lossy().into_owned();
+            if !s.ends_with('/') {
+                s.push('/');
+            }
+            return Ok(s);
+        }
+        tried.push(c.display().to_string());
+    }
+    Err(format!(
+        "burhan's source is not at {}. The index is read from the modules themselves, and a \
+         directory that does not hold them renders zero rows, so this is an error and not a page",
+        tried.join(" or ")
+    ))
 }
 
 fn resolve(expr: &str, module: &str, defs: &BTreeMap<String, Vec<Def>>) -> Option<(String, String)> {
