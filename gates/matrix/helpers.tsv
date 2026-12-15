@@ -437,7 +437,10 @@ swap_last	fraction.rs	6e2945d1a0541460
 fraction_le_respects_the_left_equivalence	fraction.rs	54b1364a7e6f9922
 fraction_le_respects_the_right_equivalence	fraction.rs	656f8b656ce23e9b
 fraction_transitive	fraction.rs	5cd55a70686ba2dc
-derived	fraction.rs	60fe73a18e189b8a
+derived	fraction.rs	2714abb4e912f9ea
+comparison_crosses_the_proportion	fraction.rs	272d73ef1e94c658
+fraction_equivalent_refl	fraction.rs	8ca0480c9bae33cb
+proportion_implies_same_multiples	fraction.rs	bb1d981df0339e35
 close	fraction.rs	b08525444f525254
 fraction_symmetric	fraction.rs	54029087e23bb747
 fraction_literal_comparison	fraction.rs	1391910eb24ebea6
