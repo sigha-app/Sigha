@@ -24,7 +24,7 @@
 
 use crate::artifact::show_prop;
 use crate::kernel::{Error, Thm};
-use crate::tactics::{goal_tactics, Goal, Outcome, Tactic};
+use crate::tactics::{goal_tactics, Goal, Outcome, Side, Tactic};
 
 /// What an entry in the list takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +56,7 @@ const ENTRIES: &[Entry] = &[
     Entry { name: "refl", shape: Shape::Goal, apply: Some(&crate::tactics::Refl) },
     Entry { name: "split", shape: Shape::Goal, apply: Some(&crate::tactics::Split) },
     Entry { name: "imp", shape: Shape::Goal, apply: Some(&crate::tactics::Imp) },
+    Entry { name: "rewrite", shape: Shape::Goal, apply: Some(&crate::tactics::Rewrite) },
     Entry { name: "run", shape: Shape::Script, apply: None },
     Entry { name: "close_at", shape: Shape::Theorem, apply: None },
     Entry { name: "assume_at_fresh", shape: Shape::Theorem, apply: None },
@@ -125,7 +126,10 @@ pub fn unknown_builders() -> &'static [(&'static str, &'static str)] {
 #[derive(Debug)]
 pub enum Attempt {
     /// A theorem proves the goal, and its derivation is recorded.
-    Proved(Thm),
+    ///
+    /// `paths` is every position a step worked at on the way, in the order they were
+    /// used. Empty means the proof never left the whole target.
+    Proved { thm: Thm, paths: Vec<Vec<Side>> },
     /// No tactic applied. `goal` is the subgoal's shape, `last` the tactic that
     /// made the last step towards it, or `none` if the goal was never touched, and
     /// `scope` is what was in scope there: each hypothesis by name or shape, with
@@ -136,6 +140,8 @@ pub enum Attempt {
         goal: String,
         last: &'static str,
         scope: Vec<(String, &'static str)>,
+        /// The position the goal was posed at: empty for the whole target.
+        at: Vec<Side>,
         /// Whether a hypothesis in scope would equal the target up to conversion,
         /// with an empty environment, so this is a lower bound and not a verdict.
         convertible: bool,
@@ -181,16 +187,22 @@ pub fn prove_with(
     }
     let mut stopped: Option<Attempt> = None;
     let mut tried: Vec<(&'static str, String)> = Vec::new();
+    let mut paths: Vec<Vec<Side>> = Vec::new();
     for tactic in list {
         match tactic.apply(goal)? {
             None => continue,
-            Some(Outcome::Closed(thm)) => return Ok(closed(goal, thm, tactic.name())),
+            Some(Outcome::Closed(thm)) => {
+                return Ok(closed(goal, thm, tactic.name(), paths))
+            }
             Some(Outcome::Split { goals, build }) => {
                 let mut proofs = Vec::with_capacity(goals.len());
                 let mut blocked = false;
                 for sub in &goals {
                     match prove_with(list, sub, tactic.name(), depth + 1)? {
-                        Attempt::Proved(thm) => proofs.push(thm),
+                        Attempt::Proved { thm, paths: inner } => {
+                            proofs.push(thm);
+                            paths.extend(inner);
+                        }
                         other => {
                             if stopped.is_none() {
                                 stopped = Some(other);
@@ -203,8 +215,13 @@ pub fn prove_with(
                 if blocked {
                     continue;
                 }
+                // The position belongs to the goal that was worked at, not to the
+                // subgoals: a step that splits a posed goal worked at that position.
+                if !goal.position().is_empty() {
+                    paths.push(goal.position().to_vec());
+                }
                 match build(proofs) {
-                    Ok(thm) => return Ok(closed(goal, thm, tactic.name())),
+                    Ok(thm) => return Ok(closed(goal, thm, tactic.name(), paths)),
                     Err(e) => tried.push((tactic.name(), format!("{e:?}"))),
                 }
             }
@@ -231,6 +248,7 @@ fn stop(goal: &Goal, last: &'static str, tried: Vec<(&'static str, String)>) -> 
         goal: show_prop(goal.target()),
         last,
         scope: scope_of(goal),
+        at: goal.position().to_vec(),
         convertible,
         tried,
     }
@@ -251,14 +269,14 @@ fn scope_of(goal: &Goal) -> Vec<(String, &'static str)> {
 /// the goal that was asked (and leans on nothing out of scope), and the state says
 /// the checker can replay how it got there. A tactic that failed either one has
 /// not proved the goal, whatever it returned.
-fn closed(goal: &Goal, thm: Thm, by: &'static str) -> Attempt {
+fn closed(goal: &Goal, thm: Thm, by: &'static str, paths: Vec<Vec<Side>>) -> Attempt {
     if let Err(e) = crate::tactics::closes(goal, &thm) {
         return Attempt::Refused {
             why: format!("`{by}` returned a theorem that is not a proof of this goal: {e:?}"),
         };
     }
     match thm.derivation_state() {
-        "emittable" => Attempt::Proved(thm),
+        "emittable" => Attempt::Proved { thm, paths },
         state => Attempt::Refused {
             why: format!(
                 "`{by}` closed the goal and the derivation is `{state}`: the checker cannot replay it, so this is not a proof"
@@ -280,12 +298,13 @@ mod tests {
 
     #[test]
     fn a_goal_the_list_closes_is_proved_and_recorded() {
-        let Attempt::Proved(thm) = attempt(forall_eq("x")).unwrap() else {
+        let Attempt::Proved { thm, paths } = attempt(forall_eq("x")).unwrap() else {
             panic!("`forall x. x = x` is the smallest thing intros and refl close");
         };
         assert_eq!(thm.derivation_state(), "emittable");
         assert!(crate::recorder::emit(&thm).is_ok());
         assert!(thm.hyps().is_empty());
+        assert!(paths.is_empty(), "nothing was rewritten, so no position was used");
     }
 
     #[test]
@@ -345,7 +364,7 @@ mod tests {
             "x".to_string(),
             Box::new(Prop::And(Box::new(eq.clone()), Box::new(eq))),
         ));
-        let Attempt::Proved(thm) = attempt(goal).unwrap() else {
+        let Attempt::Proved { thm, .. } = attempt(goal).unwrap() else {
             panic!("a conjunction of two reflexive equations is two refls and a split");
         };
         assert_eq!(thm.derivation_state(), "emittable");
@@ -361,7 +380,7 @@ mod tests {
         let v = Expr::var("x");
         let eq = Prop::Eq(v.clone(), v);
         let goal = Goal::new(Prop::Imp(Box::new(eq.clone()), Box::new(eq)));
-        let Attempt::Proved(thm) = attempt(goal).unwrap() else {
+        let Attempt::Proved { thm, .. } = attempt(goal).unwrap() else {
             panic!("an implication from a premise to itself is one assumption and one use");
         };
         assert_eq!(thm.derivation_state(), "emittable");
@@ -414,7 +433,7 @@ mod tests {
                     with_hyps += 1;
                 }
                 match attempt(Goal::new(thm.concl().clone())).unwrap() {
-                    Attempt::Proved(_) => {
+                    Attempt::Proved { .. } => {
                         proved += 1;
                         println!("PROVED {module}/{name}");
                     }
@@ -452,6 +471,36 @@ mod tests {
     }
 
     #[test]
+    fn a_goal_posed_at_a_position_is_rewritten_there_and_the_path_is_in_the_answer() {
+        // `x = x` posed at the left, with the hypothesis `x = x`: the rewrite turns
+        // the target into `x = x` again, `refl` closes it, and the answer says which
+        // position was used.
+        let v = Expr::var("x");
+        let eq = Prop::Eq(v.clone(), v);
+        let by = crate::recorder::assume(eq.clone()).unwrap();
+        let goal = Goal::at(eq.clone(), vec![Side::L]).assuming(eq, by);
+        let Attempt::Proved { thm, paths } = attempt(goal).unwrap() else {
+            panic!("a rewrite at a position plus refl closes this");
+        };
+        assert_eq!(thm.derivation_state(), "emittable");
+        assert_eq!(paths, vec![vec![Side::L]], "the answer names the position");
+        let text = crate::recorder::emit(&thm).unwrap();
+        assert_eq!(text.matches("trans").count(), 1, "the rewrite composes with trans");
+    }
+
+    #[test]
+    fn a_goal_posed_at_the_whole_target_never_rewrites() {
+        // The same equation with no position: `rewrite` has nothing to say, and the
+        // goal closes by `refl` with no path in the answer.
+        let v = Expr::var("x");
+        let eq = Prop::Eq(v.clone(), v);
+        let Attempt::Proved { paths, .. } = attempt(Goal::new(eq)).unwrap() else {
+            panic!("a reflexive equation closes without a rewrite");
+        };
+        assert!(paths.is_empty());
+    }
+
+    #[test]
     fn every_goal_entry_carries_its_step_and_no_other_entry_does() {
         for e in entries() {
             assert_eq!(
@@ -474,11 +523,11 @@ mod tests {
 
     #[test]
     fn the_lists_say_what_they_hold() {
-        assert_eq!(entries().len(), 24, "five goal steps, the script runner, seven theorem steps, eleven macros");
+        assert_eq!(entries().len(), 25, "six goal steps, the script runner, seven theorem steps, eleven macros");
         assert_eq!(
             entries().iter().filter(|e| e.shape == Shape::Goal).count(),
-            5,
-            "intros, exact, refl, split and imp take a goal today"
+            6,
+            "intros, exact, refl, split, imp and rewrite take a goal today"
         );
         assert_eq!(
             unknown_builders().len(),

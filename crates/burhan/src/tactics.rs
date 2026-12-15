@@ -500,14 +500,55 @@ impl Hyp {
 pub struct Goal {
     hyps: Vec<Hyp>,
     target: Prop,
+    /// The position in the target a step is allowed to work at.
+    ///
+    /// Empty means the whole target, which is what every tactic that closes or
+    /// takes the target apart wants. A non-empty path is a goal posed *at* a
+    /// position, and only a tactic that rewrites there will touch it: the layer does
+    /// not search positions, it is told one. The path is a field and not a hidden
+    /// detail so that an answer can print it.
+    at: Vec<Side>,
 }
 
 impl Goal {
-    /// A goal with nothing in scope.
+    /// A goal with nothing in scope, at the whole target.
     pub fn new(target: Prop) -> Goal {
         Goal {
             hyps: Vec::new(),
             target,
+            at: Vec::new(),
+        }
+    }
+
+    /// The same goal posed at a position in its target.
+    pub fn at(target: Prop, at: Vec<Side>) -> Goal {
+        Goal {
+            hyps: Vec::new(),
+            target,
+            at,
+        }
+    }
+
+    /// The position this goal is posed at: empty for the whole target.
+    pub fn position(&self) -> &[Side] {
+        &self.at
+    }
+
+    /// The same goal with a hypothesis in scope.
+    ///
+    /// A caller posing a goal in a context it already holds a theorem for needs
+    /// this; the tactics build their own through `under`, and the difference is
+    /// only who owns the assumption.
+    pub fn assuming(&self, prop: Prop, by: Thm) -> Goal {
+        let mut hyps = self.hyps.clone();
+        hyps.push(Hyp::Assumed {
+            prop: Box::new(prop),
+            by,
+        });
+        Goal {
+            hyps,
+            target: self.target.clone(),
+            at: self.at.clone(),
         }
     }
 
@@ -541,6 +582,7 @@ impl Goal {
         Goal {
             hyps: self.hyps.clone(),
             target,
+            at: Vec::new(),
         }
     }
 
@@ -548,7 +590,11 @@ impl Goal {
     fn under(&self, hyp: Hyp, target: Prop) -> Goal {
         let mut hyps = self.hyps.clone();
         hyps.push(hyp);
-        Goal { hyps, target }
+        Goal {
+            hyps,
+            target,
+            at: Vec::new(),
+        }
     }
 }
 
@@ -600,6 +646,12 @@ impl Tactic for Refl {
     }
 
     fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        // A goal posed at a position is not the whole target, and closing it with
+        // reflexivity would prove the wrong thing: `a = a` at the left of `a = b`
+        // says something about the left side, not about the equation.
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
         let Prop::Eq(a, b) = goal.target() else {
             return Ok(None);
         };
@@ -690,12 +742,74 @@ impl Tactic for Exact {
     }
 
     fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        // The same rule as `refl`: a hypothesis proves the whole target or nothing.
+        // A goal posed at a position is asking about one side of it, and handing back
+        // the hypothesis would answer the wrong question.
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
         for hyp in goal.hyps() {
             if let Hyp::Assumed { prop, by } = hyp {
                 if prop.as_ref() == goal.target() {
                     return Ok(Some(Outcome::Closed(by.clone())));
                 }
             }
+        }
+        Ok(None)
+    }
+}
+
+/// Rewriting the goal at the position it is posed at, with an equation in scope.
+///
+/// The goal must say where: `at` is `[L]` or `[R]` and the target must be an
+/// equation, because the rewrite `rewrite_at` builds is an equation between terms
+/// and the step that carries it into the goal is `trans`. A goal `l = r` posed at
+/// the left, with a hypothesis `l = l'`, becomes the goal `l' = r`, and the proof is
+/// the hypothesis composed with the subgoal's proof.
+///
+/// This is the first tactic that reads `at`, and it is why `at` exists: the layer
+/// does not search positions. A goal posed at the whole target leaves this tactic
+/// with nothing to say, which is a fact about the goal and not a failure.
+pub struct Rewrite;
+
+impl Tactic for Rewrite {
+    fn name(&self) -> &'static str {
+        "rewrite"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        let Prop::Eq(left, right) = goal.target() else {
+            return Ok(None);
+        };
+        let (from, to, side) = match goal.position() {
+            [Side::L] => (left.clone(), right.clone(), true),
+            [Side::R] => (right.clone(), left.clone(), false),
+            _ => return Ok(None),
+        };
+        for hyp in goal.hyps() {
+            let Hyp::Assumed { prop, by } = hyp else {
+                continue;
+            };
+            let Prop::Eq(a, b) = prop.as_ref() else {
+                continue;
+            };
+            let (old, new) = if side { (a, b) } else { (b, a) };
+            if *old != from {
+                continue;
+            }
+            let target = if side {
+                Prop::Eq(new.clone(), to.clone())
+            } else {
+                Prop::Eq(to.clone(), new.clone())
+            };
+            let by = by.clone();
+            return Ok(Some(Outcome::Split {
+                goals: vec![goal.with_target(target)],
+                build: Box::new(move |subs| match subs.as_slice() {
+                    [only] => crate::recorder::trans(&by, only),
+                    _ => Err(Error::Shape("rewrite: one position takes one subgoal")),
+                }),
+            }));
         }
         Ok(None)
     }
@@ -708,7 +822,7 @@ impl Tactic for Exact {
 /// honest way to hand one of those a goal. `crate::attempt::entries` is the wider
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
-    static LIST: &[&dyn Tactic] = &[&Intros, &Exact, &Refl, &Split, &Imp];
+    static LIST: &[&dyn Tactic] = &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite];
     LIST
 }
 
