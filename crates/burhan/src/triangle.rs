@@ -34,6 +34,26 @@
 //! The three cases are exhaustive: given `a + b <= N`, either both inequalities
 //! hold, or `2a >= b+N`, or `2b >= a+N`.
 
+//! Six functions here are helpers and not theorems: each takes arguments and
+//! builds one step for a caller, and none states a claim of its own. They are in
+//! `gates/matrix/helpers.tsv` with the fingerprint of their bodies.
+//!
+//! * `chain_of` - joins a list of equations into one by `trans`, and prints the
+//!   two terms that did not meet when they do not.
+//! * `by_total` - the two branches of a total order, each read as an inequality
+//!   at the witness the existential names.
+//! * `le_exists_at` - an inequality as the existential a split carries.
+//! * `cancel_first` - cancels the addend the triangle's sum and the residue's sum
+//!   share, which is how `b <= d` and `a <= e` come out.
+//! * `far_bound` - `2d + b <= N` from the corner `b + N <= 2a`, by adding `2d` to
+//!   both sides and cancelling the two `N`s.
+//! * `mixed_slack` - `d + 2b <= N` from that and `b <= d`.
+//!
+//! The six `*_stated` functions are theorems and not helpers: they take no
+//! arguments, their numbers are in `docs/triangle-route-measured.md`, and
+//! `gates/matrix/unclaimed.tsv` carries them as `pending` because no cell names
+//! them yet.
+
 use crate::eisenstein::{four_norm, region_mixed, region_same, two_at};
 use crate::kernel::{Error, Expr, Prop, Thm};
 use crate::order;

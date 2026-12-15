@@ -99,6 +99,9 @@ c3_g_is_not_g2	applied	c3.rs
 c3_square_of_g2_is_one	applied	c3.rs
 c3_square_of_g_is_one	applied	c3.rs
 cancel_difference	pending	eisenstein.rs
+case_beta_stated	pending	triangle.rs
+case_omega_stated	pending	triangle.rs
+case_zero_stated	pending	triangle.rs
 ceil_by_eight_exists	applied	tiff.rs
 ceil_costs_one	applied	divmod.rs
 ceil_down	rule	kernel.rs
@@ -144,6 +147,7 @@ fact_positive	pending	data.rs
 fact_succ	pending	data.rs
 fact_zero	pending	data.rs
 false_elim	rule	kernel.rs
+fold_stated	pending	triangle.rs
 form_at_most_square	pending	eisenstein.rs
 four_a3_is_k_plus_three_x	pending	eisenstein.rs
 four_at	pending	eisenstein.rs
@@ -152,6 +156,7 @@ four_form_z	pending	t2.rs
 four_norm	pending	eisenstein.rs
 four_norm_le	pending	eisenstein.rs
 four_norm_lt_square	pending	eisenstein.rs
+four_norm_two_x_minus_y	pending	triangle.rs
 four_units_are_distinct	pending	eisenstein_nt.rs
 four_v_is_k_plus_x	pending	eisenstein.rs
 fraction_le_respects_the_left_equivalence	pending	fraction.rs
@@ -309,6 +314,7 @@ three_is_one_plus_omega_times_one_minus_omega_squared	pending	eisenstein_nt.rs
 three_lt_four	pending	eisenstein.rs
 top_blade_squares_to_zero	pending	grassmann.rs
 trans	structural	kernel.rs
+triangle_split_stated	pending	triangle.rs
 twice_nine	pending	eisenstein.rs
 twice_three	pending	eisenstein.rs
 two_at	pending	eisenstein.rs

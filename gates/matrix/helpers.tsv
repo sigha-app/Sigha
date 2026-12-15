@@ -67,6 +67,7 @@ brahma_square	eisenstein.rs	4b1e08b4f456d7eb
 branch	pua_policy.rs	76ff42b8c6f34b8e
 build	catalogue.rs	fdbe8b510b7eac96
 build_module	catalogue.rs	598f168d6b878885
+by_total	triangle.rs	d7983a2c251d25a7
 c3_environment	c3.rs	64a9bd700507fcaa
 c3_g2_is_not_e	c3.rs	f464c65cd33a4ab7
 c3_g2_times_g2	c3.rs	6211730e027b8233
@@ -76,6 +77,7 @@ c3_g_times_g	c3.rs	99ecb5c384a12f4d
 c3_square_of_g2_is_one	c3.rs	2b2d284fd08ba3e1
 c3_square_of_g_is_one	c3.rs	53969184c7559617
 cancel_difference	eisenstein.rs	88d1423055d7c4f0
+cancel_first	triangle.rs	38ed39f6ffa46083
 cancel_given_sum	peano.rs	6873717a6d634dfb
 cap_succ_congr	kraft.rs	9fcf862aaefe7c77
 case_eq	kraft.rs	cf4e84cf4991e24d
@@ -87,6 +89,7 @@ ceil_intro	kernel.rs	9373eb3fb6691a7d
 ceil_up	kernel.rs	331a21112d67dacb
 certify_no_overflow	machine.rs	b7b375bf71e48e63
 chain_of	total.rs	38c8742813132f15
+chain_of	triangle.rs	800e913a1657172c
 check	artifact.rs	885ba7d1e227ca1b
 check	data.rs	590f831e4f2ede80
 check	pi.rs	cc6b47bf86fb716b
@@ -229,6 +232,7 @@ factorial_env	data.rs	c2265201a537332b
 factors_ordered	eisenstein.rs	df2b0baa3247701c
 factors_ordered	eisenstein_nt.rs	0f0ead8b4e640938
 false_elim	kernel.rs	4d8c231d254fd86d
+far_bound	triangle.rs	2636645a39999c64
 field_value	machine.rs	db390450ca601d76
 find	counterexample.rs	e1ba5614079eaf16
 fold_product_literals	t2.rs	1d6f663abfb3e077
@@ -340,6 +344,7 @@ le_by_quotient	fraction.rs	2e309fd8e905288e
 le_decidable	pua_policy.rs	d2965e9c2a6b01ba
 le_elim	kernel.rs	5e7c21257812df23
 le_exists	fraction.rs	f43a0aa52bc69bc2
+le_exists_at	triangle.rs	f994695ce36b0b26
 le_intro	kernel.rs	4e62dc4df2e0b91c
 le_mul_cancel_right	order.rs	6777f18ce41f08a5
 le_of_eq	order.rs	643dcb72d2c7ab43
@@ -379,6 +384,7 @@ min_is_the_least	tropical.rs	6286da2ba53ec927
 min_left	tropical.rs	62d6f2c2c731361e
 min_rel	subtract.rs	1b547fc77c562c1b
 min_right	tropical.rs	95efef1ad5707842
+mixed_slack	triangle.rs	708d215bbaa246d0
 mk	pi.rs	bbc883ee60169842
 mono_mul	prove.rs	8684744c7f1f7d03
 move_le_right	pua_policy.rs	0eaf0d6d11f666a8
