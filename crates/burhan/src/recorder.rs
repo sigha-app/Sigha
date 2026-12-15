@@ -269,6 +269,45 @@ mod tests {
         assert_eq!(report.kernel_steps, theorem.occurrences());
     }
 
+    /// The three states a derivation can be in, named, and what each one does
+    /// to the two counters.
+    ///
+    /// `steps()` and `occurrences()` answer the same question - how much proof
+    /// there is - from two sides: records in the derivation, and uses in the
+    /// tree. They are equal when nothing is shared, so equality alone is not a
+    /// failure. What is a failure is a theorem that cannot be emitted while
+    /// reporting numbers as if its derivation were whole, and this test pins the
+    /// answer to "which state is this" on all three shapes at once.
+    #[test]
+    fn the_three_states_of_a_derivation_are_named_and_only_one_emits() {
+        let leaf = super::refl(&super::Expr::lit(0)).unwrap();
+        // 1. Emittable, and the sharing is visible: two records, three uses.
+        let shared = super::trans(&leaf, &leaf).unwrap();
+        assert_eq!(shared.derivation_state(), "emittable");
+        assert_eq!((shared.steps(), shared.occurrences()), (2, 3));
+        assert!(super::emit(&shared).is_ok());
+
+        // 2. A derivation with a hole: the rule was recorded, the premise under
+        // it was not. The counters still read as a proof - the hole is counted
+        // at the number the premise carries - so the state is the only thing
+        // that says the derivation is not whole.
+        let raw = super::kernel::refl(&super::Expr::lit(0)).unwrap();
+        let holed = super::sym(&raw).unwrap();
+        assert_eq!(holed.derivation_state(), "hole");
+        assert_eq!((holed.steps(), holed.occurrences()), (2, 2));
+        assert_eq!(holed.trace_complete(), Err("a premise has no record: the derivation contains an unrecorded kernel call"));
+        assert!(super::emit(&holed).is_err());
+
+        // 3. No derivation at all: the theorem was built by the kernel and
+        // nothing wrote it down. `steps()` falls back to `occurrences()`, which
+        // is the same number twice and not a cost: 833/833 is what this looks
+        // like on `zorder::z_le_trans` (measured), and 3,256/7,196 against
+        // 7,196/7,196 is the same fallback seen from the other side.
+        assert_eq!(raw.derivation_state(), "no-derivation");
+        assert_eq!((raw.steps(), raw.occurrences()), (1, 1));
+        assert!(super::emit(&raw).is_err());
+    }
+
     #[test]
     fn an_unrecorded_premise_cannot_be_silently_omitted() {
         let raw = super::kernel::refl(&super::Expr::lit(0)).unwrap();

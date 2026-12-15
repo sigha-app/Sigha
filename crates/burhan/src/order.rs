@@ -427,7 +427,7 @@ cell! {
     row: "le",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("le_antisym", "order.rs", 472, "da299fc9be39b585"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
+    evidence: [theorem("le_antisym", "order.rs", 472, "6f146f02e6fef2d2"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
     risk: "-",
     shape: "-",
     note: "two numbers each at most the other are equal: `add_cancel_at` on `(k + j) + a = 0 + a` gives `k + j = 0`, and `peano::zero_sum_all` gives `k = 0`. That theorem is still `pending` in this matrix: the cell is proved and it leans on one theorem with no cell, named here rather than smoothed over",
@@ -496,10 +496,9 @@ pub fn le_antisym() -> Result<Thm, Error> {
 
     let t = imp_intro(&Prop::Le(b.clone(), a.clone(), j.clone()), &a_is_b)?;
     let t = imp_intro(&Prop::Le(a.clone(), b.clone(), k.clone()), &t)?;
-    let t = all_intro("__j", &t)?;
-    let t = all_intro("__k", &t)?;
-    let t = all_intro("__b", &t)?;
-    all_intro("__a", &t)
+    // The four binders in one call: `close!` is `all_intro` repeated, in the
+    // order written, so the derivation is the same four records.
+    crate::close!(t, "__j", "__k", "__b", "__a")
 }
 
 /// `Le(a, b, k)` and `Le(b, a, j)` at the terms the caller has.
@@ -544,3 +543,4 @@ mod antisym_tests {
         Ok(())
     }
 }
+
