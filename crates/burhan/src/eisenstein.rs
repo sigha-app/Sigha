@@ -7489,7 +7489,6 @@ mod measure_quarter {
         let v = Expr::var;
         let (sa, sb, k, vv, n) = (v("sA"), v("sB"), v("k"), v("v"), v("N"));
         let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
-        let norm = k.clone() * k.clone() + sa.clone() * sb.clone();
         let sa2 = sa.clone() * sa.clone();
         let nn = n.clone() * n.clone();
         let two_sa = two.clone() * sa.clone();
