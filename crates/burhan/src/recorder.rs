@@ -93,6 +93,17 @@ rules! {
     imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     induction(n: &str, p: &Prop, a: &Thm, b: &Thm) => [n.to_owned(), show_prop(p)], [a, b];
     convert(env: &crate::data::Env, a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
+    // The rewrite `c3`'s distinctions go through. `artifact` already replays it
+    // (`artifact.rs`, the `subst_eq` arm), so a step recorded here is a step the
+    // checker can run again; the recording side was the one missing, and every
+    // proof that used it had a premise nobody wrote down. The side is encoded the
+    // way the replay reads it: `0` both, `1` left, `2` right.
+    subst_eq(env: &crate::data::Env, eq: &Thm, p: &Thm, side: crate::kernel::Side) =>
+        [String::from(match side {
+            crate::kernel::Side::Both => "0",
+            crate::kernel::Side::Left => "1",
+            crate::kernel::Side::Right => "2",
+        })], [eq, p];
     // The integer pair's two directions. `artifact` already replays both, so a
     // `ZEq` closed by `z_intro` is a step the checker can read; leaving them out
     // of this list only meant the trace stopped at the last rule, and a theorem
