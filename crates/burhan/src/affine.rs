@@ -527,6 +527,58 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     ])
 }
 
+/// The action of composed affine maps on a point is their successive action.
+pub fn affine_apply_compose() -> Result<Thm, Error> {
+    use crate::eisenstein::integer_pair_equal;
+    use crate::recorder as r;
+    let (a, b, q) = (variables("a"), variables("b"), point_variables("q"));
+    let left = apply(&compose(&a, &b), &q);
+    let right = apply(&a, &apply(&b, &q));
+    let same = |p: &Int, q: &Int| integer_pair_equal(&p.first, &p.second, &q.first, &q.second);
+    let mut t = r::and_intro(&same(&left.x, &right.x)?, &same(&left.y, &right.y)?)?;
+    for name in variable_names("a").into_iter().chain(variable_names("b")).chain(
+        ["qx_1", "qx_2", "qy_1", "qy_2"].map(str::to_owned),
+    ).rev() {
+        t = r::all_intro(&name, &t)?;
+    }
+    Ok(t)
+}
+
+/// An affine map with zero translation preserves differences. Both zero
+/// translations are hypotheses about the actual signed representatives:
+/// `tx.first = tx.second` and `ty.first = ty.second`.
+pub fn affine_apply_difference() -> Result<Thm, Error> {
+    use crate::eisenstein::{opened, rewrite_all, same_terms_flat};
+    use crate::recorder as r;
+    let (a, p, q) = (variables("a"), point_variables("p"), point_variables("q"));
+    let left = apply(&a, &difference(&p, &q));
+    let right = difference(&apply(&a, &p), &apply(&a, &q));
+    let same = |p: &Int, q: &Int, zero: &Thm| -> Result<Thm, Error> {
+        let x = p.first.clone() + q.second.clone();
+        let y = q.first.clone() + p.second.clone();
+        let px = rewrite_all(&x, zero)?;
+        let py = rewrite_all(&y, zero)?;
+        let (Prop::Eq(_, x), Prop::Eq(_, y)) = (px.concl(), py.concl()) else {
+            return Err(Error::Shape("affine difference needs two rewritten sums"));
+        };
+        let (x, xp) = opened(x)?;
+        let (y, yp) = opened(y)?;
+        let eq = crate::peano::chain(&[px, xp, same_terms_flat(&x, &y)?, r::sym(&yp)?, r::sym(&py)?])?;
+        r::z_intro(&p.first, &p.second, &q.first, &q.second, &eq)
+    };
+    let mut t = crate::under!(Prop::Eq(a.tx.first.clone(), a.tx.second.clone()), |x| {
+        crate::under!(Prop::Eq(a.ty.first.clone(), a.ty.second.clone()), |y| {
+            r::and_intro(&same(&left.x, &right.x, &x)?, &same(&left.y, &right.y, &y)?)
+        })
+    })?;
+    for name in variable_names("a").into_iter().chain(
+        ["px_1", "px_2", "py_1", "py_2", "qx_1", "qx_2", "qy_1", "qy_2"].map(str::to_owned),
+    ).rev() {
+        t = r::all_intro(&name, &t)?;
+    }
+    Ok(t)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
