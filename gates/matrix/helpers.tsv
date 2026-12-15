@@ -911,4 +911,6 @@ sort_proof	sum.rs	b0dbb50f9c192387
 canonical	sum.rs	19ae6479ec014595
 sort_factors	sum.rs	61029e19ef96d51d
 sum_canonical	sum.rs	d8e6b99995d943e1
-refutes	tactics.rs	591bde40c4f0225b
+refutes	tactics.rs	59224034bf7164bf
+eval_numeral	sum.rs	8d8bba7429bbb294
+refute_by_computing	tactics.rs	cbdc9a363645229f
