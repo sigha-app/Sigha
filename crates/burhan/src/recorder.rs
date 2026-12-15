@@ -79,7 +79,7 @@ macro_rules! rules {
         })*
     };
 }
-use artifact::{show_prop, show_term};
+use artifact::{show_moves, show_prop, show_term};
 rules! {
     refl(e: &Expr) => [show_term(e)], [];
     zero_add_ax(e: &Expr) => [show_term(e)], [];
@@ -103,6 +103,11 @@ rules! {
     // proof that opened a power through the kernel recorded nothing for it.
     pow_zero_inv(p: &Thm) => [], [p];
     pow_succ_inv(p: &Thm) => [], [p];
+    // `congr_at` takes a position as well as a term, and the position is a list.
+    // `artifact` replays it from one letter per level, so the recording side has
+    // to write that same string: the two are one format, and `show_moves` sits
+    // beside the reader for that reason.
+    congr_at(t: &Thm, whole: &Expr, path: &[crate::kernel::Move]) => [show_term(whole), show_moves(path)], [t];
     pow_congr(a: &Thm, b: &Thm) => [], [a, b];
     le_intro(a: &Expr, b: &Expr, k: &Expr, t: &Thm) => [show_term(a), show_term(b), show_term(k)], [t];
     le_elim(t: &Thm) => [], [t];

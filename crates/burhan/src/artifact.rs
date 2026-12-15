@@ -89,6 +89,12 @@ pub const RULES: &[Rule] = &[
         needs_env: false,
     },
     Rule {
+        name: "congr_at",
+        args: 2,
+        premises: 1,
+        needs_env: false,
+    },
+    Rule {
         name: "subst_eq",
         args: 1,
         premises: 2,
@@ -389,6 +395,23 @@ pub fn apply_with(
         format!("the kernel refused the step: {e:?}")
     }
     let term = |i: usize| parse_term(&args[i]);
+    // A position is a string of moves: `a` and `b` are the two sides of a sum, `m`
+    // and `n` the two sides of a product, `s` the successor. It is the only rule
+    // argument that is a list, and one letter per level says where the rewrite is.
+    fn parse_moves(text: &str) -> Result<Vec<kernel::Move>, String> {
+        let mut out = Vec::new();
+        for c in text.chars() {
+            out.push(match c {
+                'a' => kernel::Move::AddL,
+                'b' => kernel::Move::AddR,
+                'm' => kernel::Move::MulL,
+                'n' => kernel::Move::MulR,
+                's' => kernel::Move::Succ,
+                _ => return Err(format!("artifact: `{c}` is not a position move")),
+            });
+        }
+        Ok(out)
+    }
     let prop = |i: usize| parse_prop(&args[i]);
     let name = |i: usize| -> Result<String, String> { Ok(args[i].clone()) };
     let num = |i: usize| {
@@ -403,6 +426,11 @@ pub fn apply_with(
         "trans" => kernel::trans(&premises[0], &premises[1]).map_err(refused),
         "add_congr" => kernel::add_congr(&premises[0], &premises[1]).map_err(refused),
         "mul_congr" => kernel::mul_congr(&premises[0], &premises[1]).map_err(refused),
+        "congr_at" => {
+            let whole = term(0)?;
+            let path = parse_moves(&args[1])?;
+            kernel::congr_at(&premises[0], &whole, &path).map_err(refused)
+        }
         "all_elim" => kernel::all_elim(&premises[0], &term(0)?).map_err(refused),
         "all_intro" => kernel::all_intro(&name(0)?, &premises[0]).map_err(refused),
         "induction" => {
@@ -1533,6 +1561,23 @@ pub fn parse_term(text: &str) -> Result<Expr, String> {
 /// The proposition a field names, or an error naming the field.
 pub fn parse_prop(text: &str) -> Result<Prop, String> {
     as_prop(&parse_node(text)?)
+}
+
+/// The same string the replay reads: one letter per level of the position.
+///
+/// Written beside the reader, because the two are one format. A move the reader
+/// does not know cannot be written: the match is total, so a new `Move` breaks
+/// this function before it breaks an artifact.
+pub fn show_moves(path: &[kernel::Move]) -> String {
+    path.iter()
+        .map(|m| match m {
+            kernel::Move::AddL => 'a',
+            kernel::Move::AddR => 'b',
+            kernel::Move::MulL => 'm',
+            kernel::Move::MulR => 'n',
+            kernel::Move::Succ => 's',
+        })
+        .collect()
 }
 
 #[cfg(test)]
