@@ -337,10 +337,32 @@ pub fn fold_stated() -> Result<Thm, Error> {
 /// `(a+b)+k = N`, `2a <= b+N`, `2b <= a+N`, `n = kd*kd + a*b`, and the norm's own
 /// disjunction on the pair's order.
 pub fn case_zero_stated() -> Result<Thm, Error> {
-    // `region_same` unchanged: the nearest-`0` case is that theorem at the
-    // triangle's own point, so the name stays for its callers and the index
-    // counts the proof once.
-    crate::eisenstein::region_same_stated()
+    let (a, b, kd, k, n, nn) = (
+        Expr::var("a"),
+        Expr::var("b"),
+        Expr::var("kd"),
+        Expr::var("k"),
+        Expr::var("n"),
+        Expr::var("N"),
+    );
+    let apart = Prop::Or(
+        Box::new(Prop::Eq(b.clone() + kd.clone(), a.clone())),
+        Box::new(Prop::Eq(a.clone() + kd.clone(), b.clone())),
+    );
+    let h_ab = Prop::Le(two() * a.clone(), b.clone() + nn.clone(), Expr::var("j1"));
+    let h_ba = Prop::Le(two() * b.clone(), a.clone() + nn.clone(), Expr::var("j2"));
+    let h_n = Prop::Eq((a.clone() + b.clone()) + k.clone(), nn.clone());
+    let hn = Prop::Eq(n.clone(), kd.clone() * kd.clone() + a.clone() * b.clone());
+    let pa = assume(apart.clone())?;
+    let pab = assume(h_ab.clone())?;
+    let pba = assume(h_ba.clone())?;
+    let pn = assume(h_n.clone())?;
+    let phn = assume(hn.clone())?;
+    let t = region_same(&a, &b, &kd, &k, &n, &nn, &pa, &pab, &pba, &pn, &phn)?;
+    imp_intro(
+        &hn,
+        &imp_intro(&h_n, &imp_intro(&h_ba, &imp_intro(&h_ab, &imp_intro(&apart, &t)?)?)?)?,
+    )
 }
 
 /// The nearest-`beta` case, stated.
@@ -496,18 +518,4 @@ mod tests {
         println!("triangle_split {}", crate::peano::show(s.concl()));
         line("triangle_split", &s);
     }
-}
-
-/// The theorems about the triangle, in the order a reader wants them.
-///
-/// Six proofs that were in the tree and in no index: the module was not in
-/// `catalogue::MODULES`, so nothing counted it and nothing checked it.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("four_norm_two_x_minus_y", four_norm_two_x_minus_y()?),
-        ("fold_stated", fold_stated()?),
-        ("case_beta_stated", case_beta_stated()?),
-        ("case_omega_stated", case_omega_stated()?),
-        ("triangle_split_stated", triangle_split_stated()?),
-    ])
 }
