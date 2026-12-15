@@ -36,9 +36,11 @@
 //! them compares two different terms and none is a normal form.
 
 use crate::eisenstein::{align, element_eq, mul_coordinates, right_nest, Coords};
-use crate::kernel::{
+use crate::kernel::{Error, Expr, Op, Prop, Thm};
+use crate::recorder::{
     add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit, exists_elim,
-    exists_intro, imp_intro, mul_congr, refl, sym, z_elim, z_intro, Error, Expr, Op, Prop, Thm,
+    exists_intro, imp_intro, lit_ne, mul_congr, refl, subst, succ_congr, succ_lit, sym, trans,
+    z_elim, z_intro, zero_add_ax, zero_mul_ax,
 };
 use crate::{peano, z};
 
@@ -190,7 +192,7 @@ pub fn intro4(
     for i in (0..4).rev() {
         let mut p = body.clone();
         for j in 0..i {
-            p = crate::kernel::subst(&p, names[j], &witnesses[j])?;
+            p = subst(&p, names[j], &witnesses[j])?;
         }
         for j in (i + 1..4).rev() {
             p = Prop::Exists(names[j].to_string(), Box::new(p));
@@ -248,13 +250,13 @@ fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
 /// pair. Two commutations and one symmetry, no arithmetic.
 pub fn z_neg_congr(t: &Thm) -> Result<Thm, Error> {
     let (a, b, c, d) = parts(t)?;
-    let behind = crate::kernel::z_elim(t)?; // a + d = c + b
+    let behind = z_elim(t)?; // a + d = c + b
     let eq = peano::chain(&[
         peano::add_comm_at(&b, &c)?,          // b + c = c + b
-        crate::kernel::sym(&behind)?,         //      = a + d
+        sym(&behind)?,         //      = a + d
         peano::add_comm_at(&a, &d)?,          //      = d + a
     ])?;
-    crate::kernel::z_intro(&b, &a, &d, &c, &eq)
+    z_intro(&b, &a, &d, &c, &eq)
 }
 
 
@@ -270,16 +272,16 @@ pub fn numeral_value(term: &Expr) -> Result<(Expr, Thm), Error> {
             let (left, left_proof) = numeral_value(a)?;
             let (right, right_proof) = numeral_value(b)?;
             let joined = match term {
-                Expr::Add(..) => crate::kernel::add_congr(&left_proof, &right_proof)?,
-                _ => crate::kernel::mul_congr(&left_proof, &right_proof)?,
+                Expr::Add(..) => add_congr(&left_proof, &right_proof)?,
+                _ => mul_congr(&left_proof, &right_proof)?,
             };
             match (&left, &right) {
                 (Expr::Lit(m), Expr::Lit(n)) => {
                     let op = match term {
-                        Expr::Add(..) => crate::kernel::Op::Add,
-                        _ => crate::kernel::Op::Mul,
+                        Expr::Add(..) => Op::Add,
+                        _ => Op::Mul,
                     };
-                    let computed = crate::kernel::eval_lit(op, *m, *n)?;
+                    let computed = eval_lit(op, *m, *n)?;
                     let result = match computed.concl() {
                         Prop::Eq(_, right) => right.clone(),
                         _ => {
@@ -293,7 +295,7 @@ pub fn numeral_value(term: &Expr) -> Result<(Expr, Thm), Error> {
                 _ => (left.clone() + right.clone(), joined),
             }
         }
-        _ => (term.clone(), crate::kernel::refl(term)?),
+        _ => (term.clone(), refl(term)?),
     };
     Ok(value)
 }
@@ -330,7 +332,7 @@ fn units_differ(u: &Coords, v: &Coords) -> Result<Thm, Error> {
     let hypothesis = element_eq(u, v);
     let h = assume(hypothesis.clone())?;
     let attempt = |axis: &Thm| -> Result<Thm, Error> {
-        let eq = crate::kernel::z_elim(axis)?; // first + fourth = third + second
+        let eq = z_elim(axis)?; // first + fourth = third + second
         let (a, b) = match eq.concl() {
             Prop::Eq(a, b) => (a.clone(), b.clone()),
             _ => return Err(Error::Shape("units_differ: not an equation")),
@@ -338,12 +340,12 @@ fn units_differ(u: &Coords, v: &Coords) -> Result<Thm, Error> {
         let (left, left_proof) = numeral_value(&a)?;
         let (right, right_proof) = numeral_value(&b)?;
         let joined = crate::peano::chain(&[
-            crate::kernel::sym(&left_proof)?,
+            sym(&left_proof)?,
             eq.clone(),
             right_proof,
         ])?;
         let _ = (left, right);
-        crate::kernel::lit_ne(&joined)
+        lit_ne(&joined)
     };
     let refuted = match attempt(&and_elim_left(&h)?) {
         Ok(t) => t,
@@ -483,7 +485,7 @@ fn rewrite(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
     match e {
         Expr::Add(a, b) => add_congr(&rewrite(a, eq)?, &rewrite(b, eq)?),
         Expr::Mul(a, b) => mul_congr(&rewrite(a, eq)?, &rewrite(b, eq)?),
-        Expr::Succ(a) => crate::kernel::succ_congr(&rewrite(a, eq)?),
+        Expr::Succ(a) => succ_congr(&rewrite(a, eq)?),
         _ => refl(e),
     }
 }
@@ -492,10 +494,10 @@ fn rewrite(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
 fn mul_one_at(x: &Expr) -> Result<Thm, Error> {
     let zero = Expr::lit(0);
     peano::chain(&[
-        mul_congr(&refl(x)?, &sym(&crate::kernel::succ_lit(0)?)?)?, // x*1 = x*S(0)
+        mul_congr(&refl(x)?, &sym(&succ_lit(0)?)?)?, // x*1 = x*S(0)
         peano::mul_succ_at(x, &zero)?,                              //     = x*0 + x
         add_congr(&peano::mul_zero_at(x)?, &refl(x)?)?,             //     = 0 + x
-        crate::kernel::zero_add_ax(x)?,                             //     = x
+        zero_add_ax(x)?,                             //     = x
     ])
 }
 
@@ -516,7 +518,7 @@ fn head_step(e: &Expr) -> Result<Option<Thm>, Error> {
             // chain this replaces reached the same conclusion in eleven steps by
             // commuting to `n * 0` first and then killing that factor; the rule
             // is the same statement, one step, and the term is identical.
-            (Expr::Lit(0), _) => Ok(Some(crate::kernel::zero_mul_ax(b)?)),
+            (Expr::Lit(0), _) => Ok(Some(zero_mul_ax(b)?)),
             (_, Expr::Lit(0)) => Ok(Some(peano::mul_zero_at(a)?)),
             (Expr::Lit(1), _) => Ok(Some(one_mul_at(b)?)),
             (_, Expr::Lit(1)) => Ok(Some(mul_one_at(a)?)),
@@ -524,7 +526,7 @@ fn head_step(e: &Expr) -> Result<Option<Thm>, Error> {
             _ => { sigha_base::law!(catchall); Ok(None) },
         },
         Expr::Add(a, b) => match (&**a, &**b) {
-            (Expr::Lit(0), _) => Ok(Some(crate::kernel::zero_add_ax(b)?)),
+            (Expr::Lit(0), _) => Ok(Some(zero_add_ax(b)?)),
             (_, Expr::Lit(0)) => Ok(Some(peano::add_zero_at(a)?)),
             (Expr::Lit(m), Expr::Lit(n)) => Ok(Some(eval_lit(Op::Add, *m, *n)?)),
             _ => { sigha_base::law!(catchall); Ok(None) },
@@ -555,7 +557,7 @@ fn reduced(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         Expr::Succ(a) => {
             let (a2, pa) = reduced(a)?;
-            (Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?)
+            (Expr::Succ(Box::new(a2)), succ_congr(&pa)?)
         }
         _ => (e.clone(), refl(e)?),
     };
@@ -568,8 +570,8 @@ fn reduced(e: &Expr) -> Result<(Expr, Thm), Error> {
                 return Err(Error::Shape("reduced: the law did not change the term"));
             }
             let (value, tail) = reduced(&next)?;
-            let joined = crate::kernel::trans(&proof, &at)?;
-            Ok((value, crate::kernel::trans(&joined, &tail)?))
+            let joined = trans(&proof, &at)?;
+            Ok((value, trans(&joined, &tail)?))
         }
     }
 }
@@ -665,13 +667,13 @@ fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
                 let swapped = peano::mul_comm_at(&a2, &b2)?; // a2*b2 = b2*a2
                 Ok((
                     b2.clone() * a2.clone(),
-                    crate::kernel::trans(&joined, &swapped)?,
+                    trans(&joined, &swapped)?,
                 ))
             }
         }
         Expr::Succ(a) => {
             let (a2, pa) = factors_ordered(a)?;
-            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
@@ -731,7 +733,7 @@ fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         Expr::Succ(a) => {
             let (a2, pa) = distributed(a)?;
-            Ok((Expr::Succ(Box::new(a2)), crate::kernel::succ_congr(&pa)?))
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
@@ -1258,10 +1260,10 @@ pub fn coordinates_of_divides(p: &Expr, z: &Coords) -> Result<Thm, Error> {
             p.clone() * Expr::var("d"),
         )),
     );
-    let real_at_s1 = crate::kernel::subst(&real_body, "a", &Expr::var(s1))?;
+    let real_at_s1 = subst(&real_body, "a", &Expr::var(s1))?;
     let real_exists = exists_intro(&real_at_s1, "b", &Expr::var(s2), &real)?;
     let real_exists = exists_intro(&real_pair, "a", &Expr::var(s1), &real_exists)?;
-    let imag_at_s3 = crate::kernel::subst(&imag_body, "c", &Expr::var(s3))?;
+    let imag_at_s3 = subst(&imag_body, "c", &Expr::var(s3))?;
     let imag_exists = exists_intro(&imag_at_s3, "d", &Expr::var(s4), &imag)?;
     let imag_exists = exists_intro(&imag_pair, "c", &Expr::var(s3), &imag_exists)?;
     let both = and_intro(&real_exists, &imag_exists)?;
@@ -1566,3 +1568,4 @@ mod tests {
         println!("prime {}", peano::show(&prime(&x)));
     }
 }
+
