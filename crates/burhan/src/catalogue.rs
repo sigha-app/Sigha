@@ -221,12 +221,42 @@ mod tests {
     /// Every module in the table is a module that exists and returns a list: the
     /// check compares this table against the tree from outside, and this is the
     /// half that can be answered from inside.
+    ///
+    /// Nothing here is a number written by hand. A count typed into the test is a
+    /// number two lanes have to edit in the same commit, and two lanes editing one
+    /// number in different commits is a conflict in a file that has nothing to do
+    /// with either of them. What the count was protecting is the agreement between
+    /// this table and the pin: every module in the table builds, and every module
+    /// in the table has a row in the pin. Both are read off the tree, so a lane
+    /// that adds a module adds its row and this test asks nothing of the next lane.
     #[test]
     fn the_table_names_every_module_and_each_one_builds() {
-        assert_eq!(MODULES.len(), 23, "the module table changed size");
         for (module, list) in MODULES {
             let v = list().expect("a module's list builds");
             assert!(!v.is_empty(), "{module} registers nothing");
+        }
+
+        // The pin writes one row per module and a last row named `all` that totals
+        // them; the total is not a module, so it is not one of the rows compared.
+        const PIN: &str = include_str!("../../../gates/catalogue.tsv");
+        let rows: std::collections::BTreeSet<&str> = PIN
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+            .filter_map(|line| line.split('\t').next())
+            .filter(|module| *module != "all")
+            .collect();
+        assert_eq!(
+            rows.len(),
+            MODULES.len(),
+            "gates/catalogue.tsv pins {} module(s) and the table registers {}",
+            rows.len(),
+            MODULES.len()
+        );
+        for (module, _) in MODULES {
+            assert!(
+                rows.contains(module),
+                "{module} registers theorems and has no row in gates/catalogue.tsv"
+            );
         }
     }
 }
