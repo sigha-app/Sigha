@@ -609,6 +609,9 @@ pub fn add_distinct(a: &Expr) -> Result<Thm, Error> {
     imp_intro(&hyp, &no)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived";
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("add_zero", add_zero()?),
@@ -808,40 +811,12 @@ pub fn report() -> Result<String, Error> {
     for (name, claim) in &bridge {
         out.push_str(&format!("  {}: {}\n", name, claim));
     }
-    let derived = derived()?;
-    out.push_str(&format!("derived ({}):\n", derived.len()));
-    for (name, t) in &derived {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let affine = crate::affine::derived()?;
-    out.push_str(&format!("derived about affine maps ({}):\n", affine.len()));
-    for (name, t) in &affine {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    // The metric of `Z[w]`: the determinant's antisymmetry and the two atoms the
-    // identities about the norm are assembled from.
-    let metric = crate::metric::derived()?;
-    out.push_str(&format!("derived about the metric ({}):\n", metric.len()));
-    for (name, t) in &metric {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    // Three modules that kept no list until 15 December 2026: the group of
-    // order three, the Kraft inequality and the constants the program uses.
-    let lists: [(&str, crate::catalogue::List); 3] = [
-        ("derived about the three-element group", crate::c3::derived),
-        ("derived about the Kraft inequality", crate::kraft::derived),
-        ("derived about the constants the program uses", crate::machine::derived),
-    ];
-    for (label, list) in lists {
+    // One block per module, generated from `catalogue::MODULES`: the module owns
+    // its heading (`LABEL` beside its `derived()`), so a module added to the index
+    // cannot be a module this report does not print. The twenty-three hand-written
+    // blocks this replaces were a list that could fall behind the tree, and did:
+    // `catalogue --check` found `lattice` registered and printed by nothing.
+    for (_, label, list) in crate::catalogue::MODULES {
         let rows = list()?;
         out.push_str(&format!("{label} ({}):\n", rows.len()));
         for (name, t) in &rows {
@@ -849,202 +824,6 @@ pub fn report() -> Result<String, Error> {
             if !t.hyps().is_empty() {
                 out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
             }
-        }
-    }
-    let divmod = crate::divmod::derived()?;
-    out.push_str(&format!("derived about division ({}):\n", divmod.len()));
-    for (name, t) in &divmod {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    // The factorial: two theorems about a declared inductive type, closed by
-    // `kernel::convert` reading `data::Env`. They are the first rows in the index
-    // that are about a definition rather than about the naturals' own rules.
-    let factorial = crate::data::derived()?;
-    out.push_str(&format!("derived by computation ({}):\n", factorial.len()));
-    for (name, t) in &factorial {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    // Parity: two theorems about evenness and one about the disjunction, which
-    // is the only one proved by induction over a disjunctive motive.
-    let parity = crate::parity::derived()?;
-    out.push_str(&format!("derived about parity ({}):\n", parity.len()));
-    for (name, t) in &parity {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let order = crate::order::derived()?;
-    out.push_str(&format!("derived about <= ({}):\n", order.len()));
-    for (name, t) in &order {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let integers = crate::z::derived()?;
-    out.push_str(&format!("derived about integers ({}):\n", integers.len()));
-    for (name, t) in &integers {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    // The integers' order was the one list no report read: six theorems,
-    // proved and registered, printed by nothing. `cargo xtask catalogue --check`
-    // compares the index against this report and found them.
-    let zorder = crate::zorder::derived()?;
-    out.push_str(&format!(
-        "derived about the integers' order ({}):\n",
-        zorder.len()
-    ));
-    for (name, t) in &zorder {
-        out.push_str(&format!(
-            "  {}: {}{}\n",
-            name,
-            show(t.concl()),
-            free_note(t.concl())
-        ));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    // The norm on the Eisenstein integers, which was the second list no report
-    // read: proved, and printed by nothing until the index compared itself
-    // against this report.
-    let eisenstein = crate::eisenstein::derived()?;
-    out.push_str(&format!(
-        "derived about the norm on the Eisenstein integers ({}):\n",
-        eisenstein.len()
-    ));
-    for (name, t) in &eisenstein {
-        out.push_str(&format!(
-            "  {}: {}{}\n",
-            name,
-            show(t.concl()),
-            free_note(t.concl())
-        ));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    // The number theory on the Eisenstein integers: the predicates and the laws
-    // that carry a proof today.
-    let number_theory = crate::eisenstein_nt::derived()?;
-    out.push_str(&format!(
-        "derived about the number theory on the Eisenstein integers ({}):\n",
-        number_theory.len()
-    ));
-    for (name, t) in &number_theory {
-        out.push_str(&format!(
-            "  {}: {}{}\n",
-            name,
-            show(t.concl()),
-            free_note(t.concl())
-        ));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let dual = crate::dual::derived()?;
-    out.push_str(&format!("derived about the dual numbers ({}):\n", dual.len()));
-    for (name, t) in &dual {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let grassmann = crate::grassmann::derived()?;
-    out.push_str(&format!(
-        "derived about the exterior algebra ({}):\n",
-        grassmann.len()
-    ));
-    for (name, t) in &grassmann {
-        out.push_str(&format!(
-            "  {}: {}{}\n",
-            name,
-            show(t.concl()),
-            free_note(t.concl())
-        ));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let fractions = crate::fraction::derived()?;
-    out.push_str(&format!(
-        "derived about fractions ({}):\n",
-        fractions.len()
-    ));
-    for (name, t) in &fractions {
-        out.push_str(&format!(
-            "  {}: {}{}\n",
-            name,
-            show(t.concl()),
-            free_note(t.concl())
-        ));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let subtract = crate::subtract::derived()?;
-    out.push_str(&format!("derived about subtraction ({}):\n", subtract.len()));
-    for (name, t) in &subtract {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-    }
-    // The first layer of the tropical algebra: `min` as a relation, and the
-    // three laws a semiring operation needs before anything can be built on it.
-    let tropical = crate::tropical::derived()?;
-    out.push_str(&format!("derived about the smaller of two numbers ({}):\n", tropical.len()));
-    for (name, t) in &tropical {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let perms = crate::perm::derived()?;
-    out.push_str(&format!(
-        "derived about the permutations of a sum ({}):\n",
-        perms.len()
-    ));
-    for (name, t) in &perms {
-        out.push_str(&format!(
-            "  {}: {}{}\n",
-            name,
-            show(t.concl()),
-            free_note(t.concl())
-        ));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let powers = crate::pow::derived()?;
-    out.push_str(&format!("derived about powers ({}):\n", powers.len()));
-    for (name, t) in &powers {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let trig = crate::trig::derived()?;
-    out.push_str(&format!("derived about the law of cosines ({}):\n", trig.len()));
-    for (name, t) in &trig {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-        }
-    }
-    let total = crate::total::derived()?;
-    out.push_str(&format!("derived about totality ({}):\n", total.len()));
-    for (name, t) in &total {
-        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
-        if !t.hyps().is_empty() {
-            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
     Ok(out)

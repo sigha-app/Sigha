@@ -1036,6 +1036,9 @@ pub fn fact_positive() -> Result<Thm, Error> {
     )
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived by computation";
+
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![

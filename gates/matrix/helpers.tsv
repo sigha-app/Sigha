@@ -75,8 +75,8 @@ brahma_scaled_mirror	eisenstein.rs	877e81f61d7de955
 brahma_square	eisenstein.rs	4b1e08b4f456d7eb
 brahma_square_mirror	eisenstein.rs	65ba3f4a07f3cca1
 branch	pua_policy.rs	76ff42b8c6f34b8e
-build	catalogue.rs	fdbe8b510b7eac96
-build_module	catalogue.rs	006e60b656b7b0b2
+build	catalogue.rs	84590cd583bd0c51
+build_module	catalogue.rs	d5f359e6a2bea20e
 by_expansion	measure.rs	c884ee56cd7f98af
 by_total	triangle.rs	d7983a2c251d25a7
 c3_environment	c3.rs	64a9bd700507fcaa
@@ -646,7 +646,7 @@ remainder_le_one	divmod.rs	f7e4693eff249fbe
 render_rgb_bytes	machine.rs	1f660e24b5475843
 report	bridge.rs	8381b59e1be19637
 report	measure.rs	a057aa64782b2818
-report	peano.rs	4b51854b4695bf94
+report	peano.rs	8cb5173b33261096
 residue_eq	eisenstein.rs	2f9c820e5e0f9b1d
 rewrite	eisenstein_nt.rs	af89fb0a5e29e5f2
 rewrite_all	eisenstein.rs	7b05fada07a66f72

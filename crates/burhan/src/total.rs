@@ -354,6 +354,9 @@ fn chain_of(steps: &[Thm]) -> Result<Thm, Error> {
     Ok(acc)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about totality";
+
 /// The theorems about totality, in the order a reader wants them.
 ///
 /// Both were in the tree and in no report until the report gate found them:

@@ -458,6 +458,9 @@ mod sign_tests {
     }
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the three-element group";
+
 /// The theorems this module proves, in the order they are built.
 ///
 /// the three-element group and the sign it cannot carry. This list did not exist until 15 December 2026: the

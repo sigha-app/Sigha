@@ -268,6 +268,9 @@ pub fn abs_exists() -> Result<Thm, Error> {
     all_intro("a", &t)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about subtraction";
+
 /// The two theorems, for the catalogue.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![

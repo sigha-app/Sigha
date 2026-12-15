@@ -365,6 +365,9 @@ pub fn z_le_add(
     all_intro("a", &t)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the integers' order";
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (a, b, c, d) = (
         Expr::var("a"),

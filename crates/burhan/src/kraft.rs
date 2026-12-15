@@ -2981,6 +2981,9 @@ mod tests {
     }
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the Kraft inequality";
+
 /// The theorems this module proves, in the order they are built.
 ///
 /// the Kraft inequality, from the depth bookkeeping to the finite tree. This list did not exist until 15 December 2026: the

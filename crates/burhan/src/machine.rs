@@ -608,6 +608,9 @@ pub fn prove_index_in_range(len: u128, count: u128) -> Result<(Prop, Thm), Error
     Ok((hyp, t))
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the constants the program uses";
+
 /// The theorems this module proves, in the order they are built.
 ///
 /// the constants the program uses, each proved exact against its field. This list did not exist until 15 December 2026: the

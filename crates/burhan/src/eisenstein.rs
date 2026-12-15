@@ -5179,6 +5179,9 @@ pub fn sharp_bound_attained() -> Result<Thm, Error> {
     mul_congr(&refl(&three)?, &form_is)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
