@@ -887,13 +887,110 @@ can be measured and one that cannot, and it says so.
 
 ### Written, not on main yet
 
-Two definitions of a division on `Z[w]` are written in a proof lane and are not pushed:
-`element_divmod(alpha, beta, q, r, w, nr, nb)` and `element_euclid(alpha, beta)`, the second
-stated as `beta != 0 -> exists q. N(alpha - q*beta) < N(beta)`. They are in no ref of this
-repository - `git grep` for both names over all 25 refs at `5f31bddaad` finds nothing - so
-this page quotes them from the request and does not claim them as this tree's: no statement
-the kernel prints, no counter, no line. When the lane lands they belong beside `divmod`
-above, with their own row.
+Three statements were written today and are on no ref of this repository. They are recorded
+here because the record is what this page is for, and they are marked for what they are: the
+text is the request's, not something this page read out of the tree.
+
+**`element_euclid(alpha, beta)`** - `beta != 0 -> exists q. N(alpha - q*beta) < N(beta)`, and
+'smallest' carried by a witness of the shape `N(alpha - q*beta) = nr and N(beta) = nb and
+S(nr) + j = nb`.
+
+**`element_divmod(alpha, beta, q, r, w, nr, nb)`** - the definition the statement above is
+written against. `nr` and `nb` are parameters and not locally bound because the remainder's
+norm and the divisor's norm are named in the witness, and a name the witness uses has to be a
+name the statement has.
+
+**`element_to_region(alpha, beta)`** - `beta != 0 -> exists q, exists n, exists N.
+N(alpha - q*beta) = n and N(beta) = N and 3*n <= N*N`, again with a witness.
+
+Tree: `e0a7ee5c`. **Checked at `ccb77847`:** `git grep` for `element_euclid`,
+`element_to_region` and `coordinate_division` over every ref of this clone finds them only in
+this page's own text, and no file under `crates/burhan/src` contains any of the three. So this
+page gives them no line number, no counter and no row in the index above, and does not claim
+them as this tree's. When the lane lands they belong beside the `divmod` rows, with their own
+counter.
+
+### The chain that stands, link by link
+
+This is the one place the whole chain is written down, because it is the part that gets lost
+between rounds: every link is proved or measured, and the chain still does not close.
+
+**1. The division that exists divides the wrong thing.** `coordinate_division` divides on the
+coordinates of `alpha * conj(beta)`. The region lemmas need coordinates of `alpha - q*beta`.
+The two differ by the multiplication, and that is the whole gap. (`coordinate_division` is in
+the same unpushed lane as the three statements above: no ref, no line, no counter.)
+
+**2. One divisor, one `q`, and the remainder in two places.** The divisor is `S(m)` with
+`S(m) = N(beta) = N`, the same `q` serves both sides, and the remainder's norm appears once as
+`n` and once as `nr` depending on which statement you are reading. The region lemmas are
+stated over `q`, `kd`, `k` and `N` - `region_sharp` at `eisenstein.rs:3725` is
+`n = kd*kd + (q+kd)*q -> (((q+kd)+q)+k) = N -> 2*(q+kd) <= q+N -> exists k. 3*n + k = N*N` -
+and `selection` at `eisenstein.rs:4305` and `distance_le_of_region` at `eisenstein.rs:3538`
+are stated the same way, in those names and not in `u1, u2, v1, v2`.
+
+**3. Moving the remainder across the multiplication** needs
+`N(alpha - q*beta) * N(beta) = N(alpha*conj(beta) - q*N(beta))`, which is multiplicativity and
+nothing else.
+
+**4. The multiplicativity that is proved is on the other carrier.** `norm_mul_z`
+(`eisenstein.rs:5353`, `Thm::steps()` 7,638, `Thm::occurrences()` 29,370, zero hypotheses,
+`emittable`) is stated over `(a*a + 3*(b*b)) * (c*c + 3*(d*d))` - the norm of `Z[sqrt(-3)]`.
+The region work is on `Z[omega]`, whose norm is `a*a - a*b + b*b`. **The difference is a
+factor of 4**: `4*(a*a - a*b + b*b) = (2*a - b)*(2*a - b) + 3*(b*b)`, so the two carriers are
+the same lattice scaled, and a proof cannot simply be carried across.
+
+**5. The statements that would carry it exist.** All three are `emittable` with zero
+hypotheses, and all three are rows of the index above:
+
+| theorem | place | `Thm::occurrences` | `Thm::steps` |
+| --- | --- | --- | --- |
+| `two_u_is_x` | `eisenstein.rs:1751` | 1,808 | 418 |
+| `four_v_is_k_plus_x` | `eisenstein.rs:1795` | 6,946 | 1,348 |
+| `k_is_four_v_minus_two_u` | `eisenstein.rs:2032` | 9,212 | 1,694 |
+
+Counters read per row from the index built at `5f31bddaad`; the places are the source lines
+`builder_call` resolved. What is missing is the step that joins link 4 to link 5, not the
+pieces on either side.
+
+### The pairs round: new against old
+
+A round looking for a finished pair to sweep - a new statement that could replace an old one
+outright - came back with three answers, and the answer is that no pair is ready.
+
+**`sum_equal` is not there to be replaced.** No `fn sum_equal` exists in `crates/burhan/src`;
+`affine.rs:31` and `affine.rs:397` both say it went with the `ring` normaliser it wrapped,
+removed in `a19ab833`.
+
+**`norm_mul_z` is not a replacement for `norm_mul_at`.** They are different statements on the
+same carrier: `norm_mul_at` (`eisenstein.rs:1697`, 7,525 steps / 31,431 occurrences) carries a
+premise `(3*(b*d) + k) = ...` and a free `k`; `norm_mul_z` (`eisenstein.rs:5353`, 7,638 /
+29,370) has zero hypotheses. One is conditional and one is not, so neither can stand in for
+the other's rows.
+
+**`t2::polynomial` is used from one place.** `crate::t2::polynomial` is called at
+`eisenstein.rs:1162-1163`, in the theorem whose comment at `eisenstein.rs:5522` names it. The
+older normaliser `prove::polynomial` (`prove.rs:654`) also has one call site, `prove.rs:1569`,
+in the decision procedure. Counting by mentions instead gives 14 in `prove.rs` and 10 in
+`t2.rs`, which measures prose and not use. The request gives 18 for the old one; at
+`ccb77847` I cannot produce 18 by either count, so this page states the counts it measured and
+the command that measured them, and does not print the 18.
+
+### The `term_type` defect: the guard is not a safety gate
+
+`term_type` is `kernel.rs:886`, and the comment above it (`kernel.rs:883-885`) says what it is
+worth: a variable's type is not known there, so the check says nothing about it. `Expr::Lit`
+is `Nat`; `Succ` passes its argument's type through; `Add` and `Mul` return a type only when
+both sides agree; `Apply` returns `None`; a variable returns nothing at all.
+
+So `assume` (`artifact.rs:400`, which hands the proposition straight to `kernel::assume`)
+takes any proposition, and `check_prop` (`data.rs:580`) checks that every symbol in it is
+declared - by name and arity, through `check_term` - and nothing about types. Variables are
+untyped throughout.
+
+**No theorem was accepted because of it**: the guard is not what keeps the kernel consistent,
+the rules are, and a wrongly typed term fails at the rule that needs its type. The cost is in
+expressiveness, not in soundness: a statement that needs a typed variable cannot be written,
+and the format says so rather than pretending.
 
 ### Present, and not registered
 
