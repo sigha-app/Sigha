@@ -51,6 +51,22 @@
 # pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
 # pending: x*x = 0 -> x = 0. It is a fact about a square, not about an operation the matrix has a row for; it is the step norm_nat_zero stands on, and it goes with it when a column exists for "a square is zero only at zero"
 # reasons:
+# pending: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q*q is the mixed corner's form as two squares; the matrix's columns are properties of one operation and a norm form is not one
+# pending: the gap identity the sharp region squares through; it is one step of a chain and states no bound of its own
+# pending: the bridge from the signed norm to the natural one; it carries a hypothesis, and no row of the matrix states a norm
+# pending: the norm does not move under -1; the matrix's rows are one operation's properties and a unit action on Z[omega] is not one
+# pending: the norm does not move under -omega; a unit action on Z[omega] is not one operation's property
+# pending: the norm does not move under -omega^2; a unit action on Z[omega] is not one operation's property
+# pending: the norm does not move under omega; a unit action on Z[omega] is not one operation's property
+# pending: the norm does not move under omega^2; a unit action on Z[omega] is not one operation's property
+# pending: the mixed corner's bound 3*n <= N*N; no matrix cell states a covering-radius bound
+# pending: the same-sign corner's bound without an order on the pair; no matrix cell states a covering-radius bound
+# pending: the sharp region's bound 3*n <= N*N; no matrix cell states a covering-radius bound
+# pending: the four corners are exhaustive for a point of the fundamental domain; it is a disjunction and no row of the matrix holds one
+# pending: 3*N(2/3,1/3) = 3*3 at the deep hole: a numeral instance of the sharp bound, and the bound itself has no cell
+# pending: the bound scaled to the difference and cancelled against N(beta); it is the assembly's last step and states nothing beyond the bound
+# pending: not (n = 0) -> exists s. n = S(s): a fact about Nat, not about any row or column of the matrix
+# pending: forall n. n = 0 or exists s. n = S(s): a fact about Nat, not about any row or column of the matrix
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -157,6 +173,8 @@ four_norm	pending	eisenstein.rs
 four_norm_le	pending	eisenstein.rs
 four_norm_lt_square	pending	eisenstein.rs
 four_norm_two_x_minus_y	pending	triangle.rs
+four_sum_form	pending	eisenstein.rs
+four_sum_square	pending	eisenstein.rs
 four_units_are_distinct	pending	eisenstein_nt.rs
 four_v_is_k_plus_x	pending	eisenstein.rs
 fraction_le_respects_the_left_equivalence	pending	fraction.rs
@@ -232,7 +250,13 @@ norm_nat_unique	pending	eisenstein.rs
 norm_nat_zero	pending	eisenstein.rs
 norm_negative_split	instance	eisenstein.rs
 norm_positive_split	instance	eisenstein.rs
+norm_z_to_norm_nat	pending	eisenstein.rs
 norm_z_unique	pending	eisenstein.rs
+norm_z_unit_neg	pending	eisenstein.rs
+norm_z_unit_neg_omega	pending	eisenstein.rs
+norm_z_unit_neg_omega2	pending	eisenstein.rs
+norm_z_unit_omega	pending	eisenstein.rs
+norm_z_unit_omega2	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs
 not_succ_le_self	pending	eisenstein.rs
@@ -264,6 +288,9 @@ rank_one_determinant	pending	t2.rs
 rank_one_determinant_z	pending	t2.rs
 rational_mul	structural	eisenstein_nt.rs
 refl	structural	kernel.rs
+region_mixed	pending	eisenstein.rs
+region_same	pending	eisenstein.rs
+region_sharp	pending	eisenstein.rs
 regroup	pending	eisenstein.rs
 regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
@@ -272,6 +299,9 @@ right_nest	pending	eisenstein.rs
 same_terms	structural	eisenstein.rs
 same_terms_flat	pending	eisenstein.rs
 same_terms_flat	structural	eisenstein.rs
+selection	pending	eisenstein.rs
+sharp_bound_attained	pending	eisenstein.rs
+sharp_step	pending	eisenstein.rs
 shear_determinant_z	pending	t2.rs
 shift_entry_is_a_bit	applied	bits.rs
 shift_fits_from	applied	bounds.rs
@@ -301,6 +331,7 @@ succ_le_of_le	pending	eisenstein.rs
 succ_lit	rule	kernel.rs
 succ_mul_ax	rule	kernel.rs
 succ_ne_zero	rule	kernel.rs
+succ_of_ne_zero	pending	eisenstein.rs
 succ_slack_cancel	pending	eisenstein.rs
 sum8_perm	structural	perm.rs
 sum_fits_from	applied	bounds.rs
@@ -352,6 +383,7 @@ z_neg_congr	structural	eisenstein_nt.rs
 zero_add_ax	rule	kernel.rs
 zero_divides_only_zero	pending	eisenstein_nt.rs
 zero_mul_ax	rule	kernel.rs
+zero_or_succ	pending	eisenstein.rs
 zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
