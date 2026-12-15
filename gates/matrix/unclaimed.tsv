@@ -1,56 +1,56 @@
-# The theorems of crates/burhan that no cell names, one line each, with the reason.
 #
-# name<TAB>reason<TAB>file
 #
-# reasons:
-#   rule        a trusted rule, or the function behind one. Pinned by the `trusted_lists`
-#               tests at the bottom of `src/kernel.rs`;
-#               a rule is not a property of an operation, so it is not a cell.
-#   structural  a rule about the shape of a proof (assume, refl, sym, trans, induction, the
-#               quantifier rules, the definition of negation), not about an operation.
-#   instance    a numeral instance of a theorem that does have a cell (add_comm_at is add_comm
-#               at three numerals). The general claim is the cell; the instance is not a second one.
-#   applied     a claim about a number the program uses. It belongs in the applied matrix, which
-#               does not exist yet; putting it in this one would mix a proof about arithmetic with
+#
+#
 #               a proof about a constant.
+#               a rule is not a property of an operation, so it is not a cell.
+#               at three numerals). The general claim is the cell; the instance is not a second one.
+#               does not exist yet; putting it in this one would mix a proof about arithmetic with
+#               quantifier rules, the definition of negation), not about an operation.
+#               tests at the bottom of `src/kernel.rs`;
+#   applied     a claim about a number the program uses. It belongs in the applied matrix, which
+#   instance    a numeral instance of a theorem that does have a cell (add_comm_at is add_comm
 #   pending     a theorem that should have a cell and does not. This is the work list.
-#
+#   rule        a trusted rule, or the function behind one. Pinned by the `trusted_lists`
+#   structural  a rule about the shape of a proof (assume, refl, sym, trans, induction, the
 # Checked both ways: a theorem in no cell and not here fails, a row here whose theorem is gone
+# The theorems of crates/burhan that no cell names, one line each, with the reason.
 # fails, and a row here whose theorem now has a cell fails too.
-#
-# pending: a + S(k) = a -> False. It is the add row's distinct law in scheme form; add/distinct already carries `add_distinct`, and this theorem is the same claim stated for a sum against its own first term, so it needs either that cell to take it as evidence or a column "a sum cannot be its own addend", which the matrix does not have
-# pending: a^(p+q) = a^p * a^q. No column holds it: the matrix's columns are properties of one operation, and this law is about two (+ inside the exponent, * outside). It needs a column for cross-operation laws, or the applied matrix `unclaimed.tsv` says does not exist yet
-# pending: forall k. k = 0 or exists j. k = S(j). It is a fact about Nat, not about any row or column of this matrix: no operation appears in it
-# pending: k + j = 0 -> k = 0. It is add/distinct's territory, but the cell carries `add_distinct` and this is the zero case of it, stated under two binders; it needs that cell to take it or a column for "a sum is zero only when both are"
-# pending: not (S(b) <= a) -> a <= b. It is a consequence of le/total, which already carries `le_total`; it is the same law in the contrapositive, so it needs that cell to take it or a column for the order's trichotomy
-# pending: the norm of a + bω, as a natural number. The matrix's rows are the
-# operations it carries and the norm is not one of them: these five need a row
+# name<TAB>reason<TAB>file
 # of their own, and the integer norm on top of them, before they can be cells.
-# pending: the number of blades is the power, and the matrix has no row for the exterior algebra's multiplication
-# pending: e_i * e_i = 0 is the wedge row's own law and there is no wedge row
-# pending: the same law at the top blade of the two-generator algebra
-# pending: graded commutativity: the matrix's commutativity column is for one operation and this law carries a sign that depends on the two degrees
+# operations it carries and the norm is not one of them: these five need a row
+# operations the grid already names and an affine map is none of them
+# pending: a + S(k) = a -> False. It is the add row's distinct law in scheme form; add/distinct already carries `add_distinct`, and this theorem is the same claim stated for a sum against its own first term, so it needs either that cell to take it as evidence or a column "a sum cannot be its own addend", which the matrix does not have
+# pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
+# pending: a^(p+q) = a^p * a^q. No column holds it: the matrix's columns are properties of one operation, and this law is about two (+ inside the exponent, * outside). It needs a column for cross-operation laws, or the applied matrix `unclaimed.tsv` says does not exist yet
 # pending: associativity on the sixty-four triples of blades: the table's own law, and no wedge row exists
 # pending: associativity with a blade in the middle, one step of the bilinear route
 # pending: associativity with a blade on the left, one step of the bilinear route
-# pending: the wedge distributes over a sum on the right, and no wedge row exists
-# pending: the same law with the sides the other way
-# pending: the wedge distributes over a sum on the left, and no wedge row exists
+# pending: e_i * e_i = 0 is the wedge row's own law and there is no wedge row
+# pending: forall k. k = 0 or exists j. k = S(j). It is a fact about Nat, not about any row or column of this matrix: no operation appears in it
+# pending: graded commutativity: the matrix's commutativity column is for one operation and this law carries a sign that depends on the two degrees
+# pending: k + j = 0 -> k = 0. It is add/distinct's territory, but the cell carries `add_distinct` and this is the zero case of it, stated under two binders; it needs that cell to take it or a column for "a sum is zero only when both are"
+# pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
+# pending: norm_mul_z and six_is_k_products are one identity on the integer carrier `ZEq`, stated as a pair of numerals rather than an equation between naturals, and the matrix has no column for that carrier: its columns are properties of one operation on `N` and a `ZEq` row would need the z cell that `matrix` reports as not-a-shape. The unconditional theorem above is the same claim decided by a case split, so this one needs the cell the split avoided.
+# pending: not (S(b) <= a) -> a <= b. It is a consequence of le/total, which already carries `le_total`; it is the same law in the contrapositive, so it needs that cell to take it or a column for the order's trichotomy
+# pending: one coordinate of the distributivity law; it is the size of a single link in a per-coordinate construction and not a claim of its own
 # pending: the e_12 coordinate of a product of two vectors is the two-by-two minor: it is the sign of the algebra, and no wedge row exists
 # pending: the function that measures one coordinate of the associativity identity; it is a measurement and not a claim
-# pending: one coordinate of the distributivity law; it is the size of a single link in a per-coordinate construction and not a claim of its own
 # pending: the law of cosines at 120 degrees is an identity in two naturals; the matrix's rows are one operation's properties and this is a cross-operation law
-# pending: the square of a difference is the two squared lengths less the two mixed terms: the law of cosines before an angle is chosen, and the matrix's rows are one operation's properties
-# pending: the same law at the argument of 1+w, where the mixed term is -ab; a cross-operation law
-# pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
-# pending: nearest-multiple rounding bounds the distance to a quotient; no matrix cell states this bound.
-# operations the grid already names and an affine map is none of them
-# pending: the order the tropical algebra is built on, three lemmas it uses and no cell names: transitivity of <= (le_trans), monotonicity of + on the left (add_le_left), and antisymmetry (le_antisym). The matrix rows are the two operations the algebra carries, min and +, and neither row is an order law; these three are the work list for a tropical order row, not a second statement of a cell that exists.
-# pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
 # pending: the mirror of a hypothesis-carrying branch of norm multiplicativity on N^4, one lemma each, and the assembly that closes them (norm_mul_at_unconditional: Exists k, no hypothesis, 23589 steps). The path is one theorem now, but it states an existence, not a bound, so no row of the matrix holds it and the cell it needs is an existence column, not a row that exists.
-# pending: norm_mul_z and six_is_k_products are one identity on the integer carrier `ZEq`, stated as a pair of numerals rather than an equation between naturals, and the matrix has no column for that carrier: its columns are properties of one operation on `N` and a `ZEq` row would need the z cell that `matrix` reports as not-a-shape. The unconditional theorem above is the same claim decided by a case split, so this one needs the cell the split avoided.
-# pending: x*x = 0 -> x = 0. It is a fact about a square, not about an operation the matrix has a row for; it is the step norm_nat_zero stands on, and it goes with it when a column exists for "a square is zero only at zero"
 # pending: the norm is anisotropic - a pair whose norm is zero is the pair of zeros. It is a fact about the norm, which is a relation and not one of the matrix rows, the same reason norm_nat is pending; it is the Z[omega] instance of the discriminant layer main asked for
+# pending: the norm of a + bω, as a natural number. The matrix's rows are the
+# pending: the number of blades is the power, and the matrix has no row for the exterior algebra's multiplication
+# pending: the order the tropical algebra is built on, three lemmas it uses and no cell names: transitivity of <= (le_trans), monotonicity of + on the left (add_le_left), and antisymmetry (le_antisym). The matrix rows are the two operations the algebra carries, min and +, and neither row is an order law; these three are the work list for a tropical order row, not a second statement of a cell that exists.
+# pending: the same law at the argument of 1+w, where the mixed term is -ab; a cross-operation law
+# pending: the same law at the top blade of the two-generator algebra
+# pending: the same law with the sides the other way
+# pending: the square of a difference is the two squared lengths less the two mixed terms: the law of cosines before an angle is chosen, and the matrix's rows are one operation's properties
+# pending: the wedge distributes over a sum on the left, and no wedge row exists
+# pending: the wedge distributes over a sum on the right, and no wedge row exists
+# pending: two sums of the same products, in a different order and bracketing, are equal. It is a law about + and * together, with no one-operation column to hold it; it needs the cross-operation column the pending laws above already ask for
+# pending: x*x = 0 -> x = 0. It is a fact about a square, not about an operation the matrix has a row for; it is the step norm_nat_zero stands on, and it goes with it when a column exists for "a square is zero only at zero"
+# reasons:
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -83,11 +83,16 @@ blade_squares_to_zero	pending	grassmann.rs
 blades_commute_with_the_koszul_sign	pending	grassmann.rs
 brahma	pending	eisenstein.rs
 brahma_k_left	pending	eisenstein.rs
+brahma_k_left_mirror	pending	eisenstein.rs
 brahma_k_sum	pending	eisenstein.rs
+brahma_k_sum_mirror	pending	eisenstein.rs
+brahma_k_sum_right_mirror	pending	eisenstein.rs
 brahma_left_norm	pending	eisenstein.rs
 brahma_right_norm	pending	eisenstein.rs
 brahma_scaled	pending	eisenstein.rs
+brahma_scaled_mirror	pending	eisenstein.rs
 brahma_square	pending	eisenstein.rs
+brahma_square_mirror	pending	eisenstein.rs
 c3_g2_is_not_e	applied	c3.rs
 c3_g_is_not_e	applied	c3.rs
 c3_g_is_not_g2	applied	c3.rs
@@ -196,6 +201,7 @@ mul_eq_zero	pending	peano.rs
 mul_fits_from	applied	bounds.rs
 mul_imag_is_the_integer_sum	pending	eisenstein.rs
 mul_is_commutative	instance	eisenstein_nt.rs
+mul_is_three_products	pending	eisenstein.rs
 mul_le_mul	pending	eisenstein.rs
 mul_real_is_associative	pending	eisenstein.rs
 mul_real_is_the_integer_difference	pending	eisenstein.rs
@@ -206,8 +212,12 @@ nearest_division	pending	divmod.rs
 no_self_successor	pending	peano.rs
 norm_is_zero_at_zero	pending	eisenstein.rs
 norm_mul_at	pending	eisenstein.rs
+norm_mul_at_mirror	pending	eisenstein.rs
+norm_mul_at_unconditional	pending	eisenstein.rs
 norm_mul_imag	pending	eisenstein.rs
+norm_mul_is_multiplicative	pending	eisenstein.rs
 norm_mul_real	pending	eisenstein.rs
+norm_mul_z	pending	eisenstein.rs
 norm_nat_distance	pending	eisenstein.rs
 norm_nat_shape	pending	eisenstein.rs
 norm_nat_swap	pending	eisenstein.rs
@@ -254,10 +264,12 @@ remainder_le_one	applied	divmod.rs
 rewrite_in	pending	eisenstein.rs
 right_nest	pending	eisenstein.rs
 same_terms	structural	eisenstein.rs
+same_terms_flat	pending	eisenstein.rs
 same_terms_flat	structural	eisenstein.rs
 shear_determinant_z	pending	t2.rs
 shift_entry_is_a_bit	applied	bits.rs
 shift_fits_from	applied	bounds.rs
+six_is_k_products	pending	eisenstein.rs
 six_times_three	pending	eisenstein.rs
 six_units_are_distinct	instance	eisenstein_nt.rs
 split_doubling	pending	metric.rs
@@ -312,6 +324,7 @@ unit_omega_squared	instance	eisenstein_nt.rs
 unit_one	pending	eisenstein_nt.rs
 wedge_is_antisymmetric	pending	metric.rs
 z_add_congr	applied	z.rs
+z_add_zero	pending	z.rs
 z_elim	rule	kernel.rs
 z_eq_by_identity	pending	t2.rs
 z_intro	rule	kernel.rs
@@ -336,15 +349,3 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
-same_terms_flat	pending	eisenstein.rs
-brahma_square_mirror	pending	eisenstein.rs
-brahma_scaled_mirror	pending	eisenstein.rs
-brahma_k_left_mirror	pending	eisenstein.rs
-brahma_k_sum_right_mirror	pending	eisenstein.rs
-brahma_k_sum_mirror	pending	eisenstein.rs
-norm_mul_at_mirror	pending	eisenstein.rs
-norm_mul_at_unconditional	pending	eisenstein.rs
-norm_mul_z	pending	eisenstein.rs
-z_add_zero	pending	z.rs
-six_is_k_products	pending	eisenstein.rs
-mul_is_three_products	pending	eisenstein.rs
