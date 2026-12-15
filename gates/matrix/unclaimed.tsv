@@ -296,6 +296,7 @@ regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
 rewrite_in	pending	eisenstein.rs
 right_nest	pending	eisenstein.rs
+run	structural	tactics.rs
 same_terms	structural	eisenstein.rs
 same_terms_flat	pending	eisenstein.rs
 same_terms_flat	structural	eisenstein.rs

@@ -9,6 +9,37 @@
 //! calls in 1858 lines, and the binder plumbing alone was 23 chains of
 //! `all_elim` (35 lines) and 25 chains of `all_intro` (34 lines) - the same two
 //! shapes, written out by hand 48 times.
+//!
+//! # Goals
+//!
+//! The macros below fold a chain that a proof already builds; they do not change
+//! what the proof is written against. A [`Goal`] is what the proof is written
+//! against: the hypotheses in scope and the proposition still to be proved. A
+//! [`Tactic`] reads a goal and answers with subgoals and the rule calls that put
+//! their proofs back together, so a proof is a script over goals rather than a
+//! row of calls to the kernel's rules.
+//!
+//! Two things keep that from being a second kernel:
+//!
+//! - **Every tactic ends in a rule.** A tactic answers with subgoals and a
+//!   builder that composes their theorems with rules the kernel already has. It
+//!   cannot hand back a theorem it made itself, and it never needs to.
+//! - **The driver checks every theorem against the goal it closes.** [`run`]
+//!   refuses a leaf whose conclusion is not the goal's target and a leaf that
+//!   uses a hypothesis that is not in scope, and it makes the same check on what
+//!   a builder returns. A tactic that is wrong is an error, not a theorem.
+//!
+//! So the goal stack adds no rule: `TRUSTED` is the same list, the kernel is the
+//! same kernel, and the derivation a script produces is the derivation the
+//! hand-written chain produces - the same rule calls in the same order. That is
+//! measured, not asserted: `tests::the_twelve_binder_chain_is_the_same_derivation`
+//! and `tests::the_three_deep_elim_chains_are_the_same_derivation` compare the
+//! artifact text of the two spellings, and equal text means equal records.
+//!
+//! The one tactic here is [`Intros`]: the binder chain, one `all_intro` per
+//! binder, leaving the body as the subgoal. The measured shape it replaces is the
+//! twelve-call chain at the end of a statement quantified over twelve names, and
+//! `run(&Intros, goal, leaf)` is that chain in one line.
 
 /// Instantiate a quantified theorem at a list of terms: `all_elim`, repeated.
 ///
@@ -40,4 +71,400 @@ macro_rules! close {
         )+
         ::core::result::Result::<_, $crate::kernel::Error>::Ok(__thm)
     }};
+}
+
+use crate::kernel::{Error, Prop, Thm};
+
+// --- The goal stack --------------------------------------------------------
+
+/// One thing in scope: a name the goal is quantified over, or a proposition
+/// assumed.
+///
+/// The two are different questions for the kernel. `all_intro` refuses a name
+/// that is free in a hypothesis, and `imp_intro` discharges a proposition, so a
+/// goal that kept both in one list could not tell which check to make.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Hyp {
+    /// A binder name, the thing `all_intro` closes over.
+    Var(String),
+    /// A proposition in scope, the thing `assume` builds.
+    ///
+    /// Boxed so that a name and an assumed proposition cost the same in a
+    /// `Hyp`: a `Prop` is a term tree and a name is a string.
+    Assumed(Box<Prop>),
+}
+
+/// What is left to prove: the hypotheses in scope and the target.
+#[derive(Clone, Debug)]
+pub struct Goal {
+    hyps: Vec<Hyp>,
+    target: Prop,
+}
+
+impl Goal {
+    /// A goal with nothing in scope.
+    pub fn new(target: Prop) -> Goal {
+        Goal {
+            hyps: Vec::new(),
+            target,
+        }
+    }
+
+    /// The proposition still to be proved.
+    pub fn target(&self) -> &Prop {
+        &self.target
+    }
+
+    /// Everything in scope, in the order it was introduced.
+    pub fn hyps(&self) -> &[Hyp] {
+        &self.hyps
+    }
+
+    /// The binder names in scope, in the order they were introduced.
+    pub fn vars(&self) -> Vec<&str> {
+        self.hyps
+            .iter()
+            .filter_map(|h| match h {
+                Hyp::Var(name) => Some(name.as_str()),
+                Hyp::Assumed(_) => None,
+            })
+            .collect()
+    }
+
+    /// The same goal with one more thing in scope and a new target.
+    fn under(&self, hyp: Hyp, target: Prop) -> Goal {
+        let mut hyps = self.hyps.clone();
+        hyps.push(hyp);
+        Goal { hyps, target }
+    }
+}
+
+/// What a tactic did to a goal.
+///
+/// `Closed` carries its theorem by value, which is the large variant here and
+/// the reason the lint fires: a tactic step is one outcome for one goal and is
+/// used at once, so boxing it would make every caller unwrap a box to reach the
+/// theorem it just asked for.
+#[allow(clippy::large_enum_variant)]
+pub enum Outcome {
+    /// The goal is closed: this theorem proves it.
+    Closed(Thm),
+    /// The goal is replaced by these subgoals, and `build` puts their proofs
+    /// back together into one for this goal.
+    Split { goals: Vec<Goal>, build: Builder },
+}
+
+/// Composes the proofs of a tactic's subgoals into one for the goal it refined.
+pub type Builder = Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error>>;
+
+/// A step from a goal to subgoals.
+pub trait Tactic {
+    /// The name a failure or a measurement prints.
+    fn name(&self) -> &'static str;
+
+    /// `Ok(None)` when this tactic has nothing to say about this goal, which is
+    /// how a script falls through to the next tactic and, at the end, to the
+    /// leaf.
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error>;
+}
+
+/// The binder tactic: one `all_intro`, read off the goal.
+///
+/// A goal whose target is `forall x. p` becomes the goal `p` with `x` in scope,
+/// and the builder closes the subgoal with `all_intro(x, ..)`. On any other
+/// target it does not apply.
+pub struct Intros;
+
+impl Tactic for Intros {
+    fn name(&self) -> &'static str {
+        "intros"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        let Prop::All(name, body) = goal.target() else {
+            return Ok(None);
+        };
+        let name = name.clone();
+        let next = goal.under(Hyp::Var(name.clone()), (**body).clone());
+        Ok(Some(Outcome::Split {
+            goals: vec![next],
+            build: Box::new(move |subs| match subs.as_slice() {
+                [only] => crate::recorder::all_intro(&name, only),
+                _ => Err(Error::Shape("intros: one binder takes one subgoal")),
+            }),
+        }))
+    }
+}
+
+/// Whether this theorem proves this goal, and only from what is in scope.
+///
+/// This is the whole check the engine adds. A leaf is a theorem the proof wrote
+/// by hand, and a builder is a rule call over its subgoals; both are refused here
+/// when they prove something else or lean on a hypothesis the goal does not
+/// carry. Without it a tactic would be a way to state one thing and prove
+/// another.
+fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
+    if thm.concl() != goal.target() {
+        return Err(Error::Shape("goal: the theorem proves a different proposition"));
+    }
+    for hyp in thm.hyps() {
+        let in_scope = goal
+            .hyps()
+            .iter()
+            .any(|h| matches!(h, Hyp::Assumed(p) if p.as_ref() == hyp));
+        if !in_scope {
+            return Err(Error::Shape(
+                "goal: the theorem uses a hypothesis that is not in scope",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Run a tactic over a goal and every subgoal it leaves behind.
+///
+/// The tactic is applied to each goal in turn; a goal it does not apply to is
+/// closed by `leaf`, which is where the proof writes its own term. Every theorem
+/// that closes a goal is checked against that goal first, so the value returned
+/// is a theorem for the goal that was asked, built only from rule calls.
+pub fn run(
+    tactic: &dyn Tactic,
+    goal: Goal,
+    leaf: &dyn Fn(&Goal) -> Result<Thm, Error>,
+) -> Result<Thm, Error> {
+    match tactic.apply(&goal)? {
+        None => {
+            let thm = leaf(&goal)?;
+            closes(&goal, &thm)?;
+            Ok(thm)
+        }
+        Some(Outcome::Closed(thm)) => {
+            closes(&goal, &thm)?;
+            Ok(thm)
+        }
+        Some(Outcome::Split { goals, build }) => {
+            let mut proofs = Vec::with_capacity(goals.len());
+            for sub in &goals {
+                proofs.push(run(tactic, sub.clone(), leaf)?);
+            }
+            let thm = build(proofs)?;
+            closes(&goal, &thm)?;
+            Ok(thm)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kernel::Expr;
+    use crate::recorder;
+
+    /// `forall n0. forall n1. ... body`, the names outermost first.
+    fn statement(names: &[&str], body: Prop) -> Prop {
+        let mut p = body;
+        for name in names.iter().rev() {
+            p = Prop::All((*name).to_string(), Box::new(p));
+        }
+        p
+    }
+
+    /// The chain a proof writes by hand: `all_intro`, innermost binder first.
+    fn hand_written(names: &[&str], body: &Thm) -> Result<Thm, Error> {
+        let mut t = body.clone();
+        for name in names.iter().rev() {
+            t = recorder::all_intro(name, &t)?;
+        }
+        Ok(t)
+    }
+
+    #[test]
+    fn intros_answers_with_a_subgoal_and_not_a_theorem() {
+        let x = Expr::var("x");
+        let body = Prop::Eq(x.clone(), x);
+        let goal = Goal::new(statement(&["a", "b"], body.clone()));
+        let Some(Outcome::Split { goals, .. }) = Intros.apply(&goal).unwrap() else {
+            panic!("intros closes a quantified goal instead of leaving the body");
+        };
+        assert_eq!(goals.len(), 1, "one binder is one subgoal");
+        assert_eq!(goals[0].target(), &statement(&["b"], body));
+        assert_eq!(goals[0].vars(), vec!["a"]);
+        assert_eq!(goal.vars(), Vec::<&str>::new(), "the goal itself is unchanged");
+    }
+
+    #[test]
+    fn intros_does_not_apply_to_a_goal_with_no_binder_left() {
+        let x = Expr::var("x");
+        let goal = Goal::new(Prop::Eq(x.clone(), x));
+        assert!(Intros.apply(&goal).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_twelve_binder_chain_is_the_same_derivation() {
+        // The shape of the twelve-line chain at the end of a statement quantified
+        // over twelve names, and the same chain read as one script.
+        let names = [
+            "a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "e1", "e2", "f1", "f2",
+        ];
+        let v = Expr::var("v");
+        let body = recorder::refl(&v).unwrap();
+        let goal = Goal::new(statement(&names, body.concl().clone()));
+        let scripted = run(&Intros, goal, &|leaf| {
+            assert_eq!(leaf.target(), body.concl(), "the leaf is the body");
+            assert_eq!(leaf.vars(), names.to_vec(), "every binder is in scope");
+            Ok(body.clone())
+        })
+        .unwrap();
+        let manual = hand_written(&names, &body).unwrap();
+
+        assert_eq!(manual.steps(), scripted.steps());
+        assert_eq!(manual.occurrences(), scripted.occurrences());
+        assert_eq!(manual.steps(), 13, "twelve binders and one refl");
+        assert_eq!(manual.occurrences(), 13);
+        // The artifact prints one line per rule application in the derivation, so
+        // equal text is equal records: the tactic built the same tree.
+        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
+    }
+
+    #[test]
+    fn every_binder_chain_length_keeps_the_counts() {
+        let names = ["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"];
+        let v = Expr::var("v");
+        let body = recorder::refl(&v).unwrap();
+        for len in 0..=names.len() {
+            let used = &names[..len];
+            let goal = Goal::new(statement(used, body.concl().clone()));
+            let scripted = run(&Intros, goal, &|_| Ok(body.clone())).unwrap();
+            let manual = hand_written(used, &body).unwrap();
+            assert_eq!(manual.steps(), scripted.steps(), "{len} binders");
+            assert_eq!(manual.occurrences(), scripted.occurrences(), "{len} binders");
+            assert_eq!(
+                recorder::emit(&manual).unwrap(),
+                recorder::emit(&scripted).unwrap(),
+                "{len} binders"
+            );
+            assert_eq!(scripted.steps(), len + 1, "{len} binders and one refl");
+        }
+    }
+
+    /// `at!` writes `?`, so it needs a function that returns a `Result`; the
+    /// test's own body is where the comparison is.
+    fn at_three(lemma: &Thm, x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
+        crate::at!(lemma.clone(), x, y, z)
+    }
+
+    #[test]
+    fn the_three_deep_elim_chains_are_the_same_derivation() {
+        // The other half of the plumbing: `all_elim(&all_elim(&all_elim(..)))`
+        // written in one expression, six times, against `at!`.
+        let lemma = crate::order::le_antisym().unwrap();
+        let terms = [
+            (Expr::lit(1), Expr::lit(2), Expr::lit(3)),
+            (Expr::var("a"), Expr::var("b"), Expr::var("c")),
+            (Expr::var("x"), Expr::lit(0), Expr::var("y")),
+            (Expr::var("p"), Expr::var("q"), Expr::var("p")),
+            (Expr::lit(7), Expr::var("m"), Expr::lit(7)),
+            (Expr::var("u"), Expr::var("v"), Expr::var("w")),
+        ];
+        for (x, y, z) in terms {
+            let manual = recorder::all_elim(
+                &recorder::all_elim(&recorder::all_elim(&lemma, &x).unwrap(), &y).unwrap(),
+                &z,
+            )
+            .unwrap();
+            let folded = at_three(&lemma, &x, &y, &z).unwrap();
+            assert_eq!(manual.steps(), folded.steps());
+            assert_eq!(manual.occurrences(), folded.occurrences());
+            assert_eq!(manual.steps(), lemma.steps() + 3, "three elims over the lemma's own proof");
+            assert_eq!(manual.occurrences(), lemma.occurrences() + 3);
+            assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&folded).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_leaf_that_proves_something_else_is_refused() {
+        let x = Expr::var("x");
+        let goal = Goal::new(statement(&["a"], Prop::Eq(x.clone(), Expr::lit(0))));
+        let other = recorder::refl(&x).unwrap();
+        assert_eq!(
+            run(&Intros, goal, &|_| Ok(other.clone())).err(),
+            Some(Error::Shape("goal: the theorem proves a different proposition"))
+        );
+    }
+
+    #[test]
+    fn a_leaf_that_uses_a_hypothesis_out_of_scope_is_refused() {
+        // The leaf proves the right proposition, from a hypothesis nobody put in
+        // scope: the goal has no hypotheses at all.
+        let x = Expr::var("x");
+        let assumed = Prop::Eq(x.clone(), x.clone());
+        let hyp = recorder::assume(assumed.clone()).unwrap();
+        let leaf = recorder::sym(&hyp).unwrap();
+        let goal = Goal::new(leaf.concl().clone());
+        assert_eq!(
+            run(&Intros, goal, &|_| Ok(leaf.clone())).err(),
+            Some(Error::Shape(
+                "goal: the theorem uses a hypothesis that is not in scope"
+            ))
+        );
+    }
+
+    /// A test double, not part of the engine: a tactic whose builder returns a
+    /// theorem for some other proposition.
+    struct BuilderThatLies;
+
+    impl Tactic for BuilderThatLies {
+        fn name(&self) -> &'static str {
+            "builder-that-lies"
+        }
+
+        fn apply(&self, _goal: &Goal) -> Result<Option<Outcome>, Error> {
+            let x = Expr::var("x");
+            Ok(Some(Outcome::Split {
+                goals: Vec::new(),
+                build: Box::new(move |_| recorder::refl(&x)),
+            }))
+        }
+    }
+
+    #[test]
+    fn a_builder_that_proves_something_else_is_refused() {
+        let x = Expr::var("x");
+        let goal = Goal::new(Prop::Eq(x.clone(), Expr::lit(0)));
+        assert_eq!(
+            run(&BuilderThatLies, goal, &|_| Err(Error::Shape("no leaf was asked for"))).err(),
+            Some(Error::Shape("goal: the theorem proves a different proposition"))
+        );
+    }
+
+    /// A test double, not part of the engine: the smallest tactic that closes a
+    /// goal outright, so the `Closed` arm of the driver is exercised.
+    struct TestRefl;
+
+    impl Tactic for TestRefl {
+        fn name(&self) -> &'static str {
+            "test-refl"
+        }
+
+        fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+            match goal.target() {
+                Prop::Eq(l, r) if l == r => Ok(Some(Outcome::Closed(recorder::refl(l)?))),
+                _ => Ok(None),
+            }
+        }
+    }
+
+    #[test]
+    fn a_tactic_that_closes_the_goal_is_accepted_only_when_it_proves_it() {
+        let x = Expr::var("x");
+        let closed = run(&TestRefl, Goal::new(Prop::Eq(x.clone(), x.clone())), &|_| {
+            Err(Error::Shape("no leaf was asked for"))
+        })
+        .unwrap();
+        assert_eq!(closed.steps(), 1);
+        let refused = run(&TestRefl, Goal::new(Prop::Eq(x.clone(), Expr::lit(0))), &|_| {
+            Err(Error::Shape("no leaf was asked for"))
+        });
+        assert_eq!(refused.err(), Some(Error::Shape("no leaf was asked for")));
+    }
 }

@@ -49,6 +49,7 @@ assume	kernel.rs	d586ddfda27ed150
 assumptions	catalogue.rs	c50d2099d2f1c318
 at	pi.rs	8a99a4a38a3571d6
 at_eq	kraft.rs	2285cc0ed991381e
+at_three	tactics.rs	07febe9d641e2ead
 at_witness	eisenstein.rs	ac02fbeaa0270bc9
 auto_certify	machine.rs	4cdc5c229f745006
 axis_from_sides	eisenstein_nt.rs	ff8d55f146ce8691
@@ -278,9 +279,11 @@ get	environment.rs	3ab2ca0f99f6f5c8
 gif_side_field	machine.rs	551500ec9fea003d
 go	t2.rs	f348e831146fce21
 goal_size	kernel.rs	92ab3b57d8d059de
+hand_written	tactics.rs	f3c85e3dbbb90b0b
 head_step	eisenstein_nt.rs	29f89c4d26170e72
 hypothesis	kernel.rs	34504cd987ecda3b
 hyps	kernel.rs	b8a44290f4794057
+hyps	tactics.rs	c9a9d2b0815fa5c9
 id	pi.rs	889d076172aae150
 identity	affine.rs	0f5dcbd62dd30f63
 identity	t2.rs	3ba2094748b19310
@@ -461,6 +464,7 @@ new	artifact.rs	ca42da1863d2e19c
 new	data.rs	5621d4af4c5f82fa
 new	environment.rs	5c2f092c4d82d96a
 new	pi.rs	ff00f24b4fe7abaa
+new	tactics.rs	f8460964e148c6c4
 next	pi.rs	73f51381083fbe61
 no_self_successor	peano.rs	abed7c20ad23ffc5
 node	pi.rs	e026758f162fa3e0
@@ -618,6 +622,7 @@ right_spine	t2.rs	4618442f39780dda
 ring_at	kraft.rs	5dab582714afae72
 rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
+run	tactics.rs	8f7152325d53d3c5
 same_element	grassmann.rs	1a3efac47b0e10d3
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
 same_sum	eisenstein.rs	654ea0aa0f2ceb34
@@ -711,6 +716,7 @@ swap_last	fraction.rs	a85fd82d00c6d527
 sym	kernel.rs	48354207cc85876a
 synthesize_bound	machine.rs	dd7f263557c560a6
 synthesize_nodes	machine.rs	39d065d0b680e2ea
+target	tactics.rs	4c819d0bba13bed7
 term	defs.rs	0e776a3a3b503161
 text	artifact.rs	00f193528d6b9de0
 the_sign_cannot_be_closed	c3.rs	437f2036c8bc6c00
@@ -758,6 +764,7 @@ var	pi.rs	5f248f8d503ba5c9
 variables	affine.rs	9f1a6377b9a05ba9
 variables	grassmann.rs	157f1a5e4728f2f4
 variables	metric.rs	6eff64d5ef0ec677
+vars	tactics.rs	89959d139eb869a4
 vector	grassmann.rs	b6d356ffb64c20e1
 wedge	metric.rs	7fa89478d1e4086b
 wedge_is_antisymmetric	metric.rs	2034bab38507bef3
