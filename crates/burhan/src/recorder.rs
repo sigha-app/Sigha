@@ -573,6 +573,68 @@ mod tests {
         }
     }
 
+    /// The theorems the gate cannot reach on this machine, each with why.
+    ///
+    /// This list may only shrink. A name here that the tree no longer has, or no
+    /// longer calls `emittable`, fails the gate, so it cannot quietly become the
+    /// place where a broken derivation hides.
+    const UNMEASURED: &[(&str, &str)] = &[(
+        "affine_compose_is_associative",
+        "592,779 steps: emitting it alone exhausts the memory ceiling",
+    )];
+
+    /// Every `emittable` theorem emits, and the checker replays what it emits.
+    ///
+    /// `derivation_state` says a theorem has a derivation worth writing down.
+    /// This test is what makes that a claim: a theorem that cannot be emitted, or
+    /// whose artifact the checker refuses, fails here with its module, its name
+    /// and the reason the checker gave.
+    #[test]
+    fn every_emittable_theorem_emits_and_the_checker_replays_it() {
+        let mut measured = 0usize;
+        let mut failures: Vec<String> = Vec::new();
+        let mut seen: Vec<&str> = Vec::new();
+        for (module, list) in crate::catalogue::MODULES {
+            for (name, thm) in list().expect("the module builds") {
+                if thm.derivation_state() != "emittable" {
+                    continue;
+                }
+                if let Some((_, why)) = UNMEASURED.iter().find(|(unmeasured, _)| *unmeasured == name) {
+                    println!("unmeasured {module}::{name}: {why}");
+                    seen.push(name);
+                    continue;
+                }
+                measured += 1;
+                match super::emit(&thm) {
+                    Ok(text) => {
+                        if let Err(refusals) = crate::artifact::check(&text) {
+                            let reason = format!("{module}::{name}: {}", refusals.join(" | "));
+                            println!("FAIL {reason}");
+                            failures.push(reason);
+                        }
+                    }
+                    Err(e) => {
+                        let reason = format!("{module}::{name}: emit refused: {e:?}");
+                        println!("FAIL {reason}");
+                        failures.push(reason);
+                    }
+                }
+            }
+        }
+        for (unmeasured, _) in UNMEASURED {
+            assert!(
+                seen.contains(unmeasured),
+                "`{unmeasured}` is listed as unmeasured and the tree no longer calls it emittable"
+            );
+        }
+        assert!(
+            failures.is_empty(),
+            "{} of {measured} measured theorems do not check: {failures:#?}",
+            failures.len()
+        );
+        println!("gate: {measured} measured, {} unmeasured", UNMEASURED.len());
+    }
+
     #[test]
     fn the_gate_rejects_direct_calls_imports_and_old_tactics() {
         let source = include_str!("prove.rs");
