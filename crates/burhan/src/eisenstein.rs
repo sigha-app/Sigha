@@ -5724,7 +5724,7 @@ mod tests {
                 );
                 exists_intro(&b3, "r", r, &e2)
             };
-            let t = residue_mod(&x, &y, &big, &m, "1", &go).expect("residue of x - y");
+            let _t = residue_mod(&x, &y, &big, &m, "1", &go).expect("residue of x - y");
             {
                 let (x2, y2) = (v("x2"), v("y2"));
                 // one uniform statement per coordinate: its residue and its own

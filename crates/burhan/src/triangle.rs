@@ -379,14 +379,14 @@ pub fn case_beta_stated() -> Result<Thm, Error> {
         Expr::var("n"),
         Expr::var("N"),
     );
-    let hT = Prop::Eq((a.clone() + b.clone()) + kt.clone(), nn.clone());
+    let h_t = Prop::Eq((a.clone() + b.clone()) + kt.clone(), nn.clone());
     let hd = Prop::Eq(d.clone() + a.clone(), nn.clone());
     let h_far = Prop::Le(b.clone() + nn.clone(), two() * a.clone(), Expr::var("j3"));
     let hn = Prop::Eq(
         n.clone(),
         (d.clone() * d.clone() + d.clone() * b.clone()) + b.clone() * b.clone(),
     );
-    let pT = assume(hT.clone())?;
+    let p_t = assume(h_t.clone())?;
     let pd = assume(hd.clone())?;
     let pf = assume(h_far.clone())?;
     let pn = assume(hn.clone())?;
@@ -394,7 +394,7 @@ pub fn case_beta_stated() -> Result<Thm, Error> {
     // (b+a)+kt = N, so that the `a` in `(a+b)+kt` cancels against the `a` in `d+a`
     let sum_ba = chain_of(&[
         add_congr(&sym(&peano::add_comm_at(&a, &b)?)?, &refl(&kt)?)?,
-        pT.clone(),
+        p_t.clone(),
     ])?;
     let h_bd = cancel_first(&b, &a, &d, &kt, &sum_ba, &pd)?;
     let h_two_d = far_bound(&d, &a, &b, &nn, &pf, &pd)?;
@@ -405,7 +405,7 @@ pub fn case_beta_stated() -> Result<Thm, Error> {
         _ => return Err(Error::Shape("case_beta: no witness")),
     };
     let t = region_mixed(&d, &b, &k, &n, &nn, &h_slack, &h_n, &pn)?;
-    imp_intro(&hn, &imp_intro(&h_far, &imp_intro(&hd, &imp_intro(&hT, &t)?)?)?)
+    imp_intro(&hn, &imp_intro(&h_far, &imp_intro(&hd, &imp_intro(&h_t, &t)?)?)?)
 }
 
 /// The nearest-`beta*omega` case, stated: the mirror, `e = N - b`.
@@ -418,19 +418,19 @@ pub fn case_omega_stated() -> Result<Thm, Error> {
         Expr::var("n"),
         Expr::var("N"),
     );
-    let hT = Prop::Eq((a.clone() + b.clone()) + kt.clone(), nn.clone());
+    let h_t = Prop::Eq((a.clone() + b.clone()) + kt.clone(), nn.clone());
     let he = Prop::Eq(e.clone() + b.clone(), nn.clone());
     let h_far = Prop::Le(a.clone() + nn.clone(), two() * b.clone(), Expr::var("j3"));
     let hn = Prop::Eq(
         n.clone(),
         (e.clone() * e.clone() + e.clone() * a.clone()) + a.clone() * a.clone(),
     );
-    let pT = assume(hT.clone())?;
+    let p_t = assume(h_t.clone())?;
     let pe = assume(he.clone())?;
     let pf = assume(h_far.clone())?;
     let pn = assume(hn.clone())?;
 
-    let h_ae = cancel_first(&a, &b, &e, &kt, &pT, &pe)?;
+    let h_ae = cancel_first(&a, &b, &e, &kt, &p_t, &pe)?;
     let h_two_e = far_bound(&e, &b, &a, &nn, &pf, &pe)?;
     let h_slack = mixed_slack(&e, &a, &h_two_e, &h_ae)?;
     let h_n = le_elim(&h_two_e)?;
@@ -439,7 +439,7 @@ pub fn case_omega_stated() -> Result<Thm, Error> {
         _ => return Err(Error::Shape("case_omega: no witness")),
     };
     let t = region_mixed(&e, &a, &k, &n, &nn, &h_slack, &h_n, &pn)?;
-    imp_intro(&hn, &imp_intro(&h_far, &imp_intro(&he, &imp_intro(&hT, &t)?)?)?)
+    imp_intro(&hn, &imp_intro(&h_far, &imp_intro(&he, &imp_intro(&h_t, &t)?)?)?)
 }
 
 /// The three corners cover the triangle: `a + b <= N` gives one of

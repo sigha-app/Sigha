@@ -907,7 +907,7 @@ pub fn element_norm(x: &Coords, n: &Expr) -> Prop {
 /// `4*N` to be a sum of two squares (`four_norm`) before a norm can be said to
 /// exist at all.
 pub fn element_norm_unique(x: &Coords, n: &Expr, np: &Expr) -> Result<Thm, Error> {
-    let (first, second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    let (_first, second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
     let h1 = assume(element_norm(x, n))?; // second + n = first
     let h2 = assume(element_norm(x, np))?; // second + n' = first
     let chained = peano::chain(&[

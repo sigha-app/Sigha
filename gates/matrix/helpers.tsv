@@ -82,9 +82,9 @@ cancel_difference	eisenstein.rs	88d1423055d7c4f0
 cancel_first	triangle.rs	38ed39f6ffa46083
 cancel_given_sum	peano.rs	6873717a6d634dfb
 cap_succ_congr	kraft.rs	9fcf862aaefe7c77
-case_beta_stated	triangle.rs	a3ed228263ead5d7
+case_beta_stated	triangle.rs	a8d30cc953061c00
 case_eq	kraft.rs	cf4e84cf4991e24d
-case_omega_stated	triangle.rs	bc5f4097bf4fc398
+case_omega_stated	triangle.rs	3593617d3bea59c9
 case_zero_stated	triangle.rs	161da325c6be6fbf
 cast_fits	bounds.rs	546beb8831383add
 ceil_by_eight_exists	tiff.rs	4e512b7515dfaf74
@@ -205,7 +205,7 @@ dual_mul	dual.rs	00fd602f5bd22435
 dual_pow	dual.rs	23fe8d64bde93135
 element_by_value	eisenstein_nt.rs	0a25cfbe3ac7573b
 element_norm	eisenstein_nt.rs	a046627365e1b763
-element_norm_unique	eisenstein_nt.rs	3842596a2c0ddce1
+element_norm_unique	eisenstein_nt.rs	dce266fc3f8135e0
 element_refl	eisenstein_nt.rs	f04e458bdd37e1e6
 element_sym	eisenstein_nt.rs	893960142627ca55
 element_trans	eisenstein_nt.rs	2a931191452c35df
