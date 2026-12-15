@@ -57,6 +57,7 @@ auto_certify	machine.rs	4cdc5c229f745006
 axis_from_sides	eisenstein_nt.rs	ff8d55f146ce8691
 basis_is_associative	grassmann.rs	3779f2385e2d0407
 bd_ac	eisenstein.rs	de392688a7286ede
+bilinear_algorithm	eisenstein.rs	e1c9bed8f06ca1cb
 bind	pi.rs	3fcb738d2f330e00
 blade	grassmann.rs	32c45206b4bfeaae
 blade_squares_to_zero	grassmann.rs	2581d0fc3eb9b6b5
@@ -169,7 +170,7 @@ derived	c3.rs	0b53a0dc2fecf184
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	4886f445cc695597
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	1beb27b255fff992
+derived	eisenstein.rs	b20cf5a4aec945f7
 derived	eisenstein_nt.rs	cf481996518f2231
 derived	fraction.rs	60fe73a18e189b8a
 derived	grassmann.rs	c27c201910e6a246
@@ -785,6 +786,7 @@ three_four_five_is_a_pythagorean_triple	trig.rs	14bba633a3524bc4
 three_is_one_plus_omega_times_one_minus_omega_squared	eisenstein_nt.rs	b129581bbbfd5643
 three_lt_four	eisenstein.rs	89a191c017acc84f
 three_plus_one	eisenstein.rs	52ed8d36e6f94342
+three_products_are_an_algorithm	eisenstein.rs	b11473fabdf3939b
 times	fraction.rs	22924830288d2abd
 times	pi.rs	f0f2ec060cc0d752
 times_one	dual.rs	e96f8f664d6a11b2

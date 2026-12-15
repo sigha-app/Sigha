@@ -3390,16 +3390,36 @@ pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Erro
 //
 // The names are indexed, so the same builder writes the length the caller asks
 // for and no second builder is needed for a length of three.
-pub fn bilinear_algorithm(r: usize) -> Prop {
+/// The twelve coefficient names of one term, in the order the `exists` binds them.
+const COEFFS: [&str; 12] = [
+    "pp", "pn", "qp", "qn", "rp", "rn", "sp", "sn", "ca", "cb", "cc", "cd",
+];
+
+/// The body of `bilinear_algorithm(r)`: each coefficient is free where `w` has
+/// `None` and is that witness where it has `Some`.
+///
+/// One builder writes both the statement and the instances of it that a witness
+/// proof has to discharge, so a length is written once and not twice.
+fn algorithm_body(r: usize, w: &[Option<Expr>]) -> Prop {
+    assert_eq!(w.len(), 12 * r, "one witness slot per coefficient");
     let zero = Expr::lit(0);
     let xr = (Expr::var("x1"), Expr::var("x2"));
     let xi = (Expr::var("x3"), Expr::var("x4"));
     let yr = (Expr::var("y1"), Expr::var("y2"));
     let yi = (Expr::var("y3"), Expr::var("y4"));
     let mut terms: Vec<Coords> = Vec::new();
-    let mut coeffs: Vec<String> = Vec::new();
     for i in 1..=r {
-        let n = |s: &str| Expr::var(&format!("{s}{i}"));
+        let n = |s: &str| {
+            let k = (i - 1) * 12
+                + COEFFS
+                    .iter()
+                    .position(|c| *c == s)
+                    .expect("a coefficient name");
+            match &w[k] {
+                Some(e) => e.clone(),
+                None => Expr::var(&format!("{s}{i}")),
+            }
+        };
         let p = (n("pp"), n("pn"));
         let q = (n("qp"), n("qn"));
         let rr = (n("rp"), n("rn"));
@@ -3410,9 +3430,6 @@ pub fn bilinear_algorithm(r: usize) -> Prop {
         let u = crate::t2::int_mul(&phi, &psi);
         let rational = Coords::new(&u.0, &u.1, &zero, &zero);
         terms.push(mul_coordinates(&rational, &c));
-        for k in ["pp", "pn", "qp", "qn", "rp", "rn", "sp", "sn", "ca", "cb", "cc", "cd"] {
-            coeffs.push(format!("{k}{i}"));
-        }
     }
     let sum = terms
         .into_iter()
@@ -3429,10 +3446,108 @@ pub fn bilinear_algorithm(r: usize) -> Prop {
     for name in ["y4", "y3", "y2", "y1", "x4", "x3", "x2", "x1"] {
         body = Prop::All(name.to_string(), Box::new(body));
     }
-    for name in coeffs.into_iter().rev() {
-        body = Prop::Exists(name, Box::new(body));
-    }
     body
+}
+
+pub fn bilinear_algorithm(r: usize) -> Prop {
+    let mut p = algorithm_body(r, &vec![None; 12 * r]);
+    for name in algorithm_coeff_names(r).into_iter().rev() {
+        p = Prop::Exists(name, Box::new(p));
+    }
+    p
+}
+
+/// The coefficient names of a length `r`, in the order the `exists` binds them.
+fn algorithm_coeff_names(r: usize) -> Vec<String> {
+    (1..=r)
+        .flat_map(|i| COEFFS.iter().map(move |k| format!("{k}{i}")))
+        .collect()
+}
+
+/// The witnesses of a length-3 algorithm, in the order `bilinear_algorithm` binds
+/// them: `p, q, r, s` an integer each (a pair of naturals) and `c` four naturals.
+///
+/// The three products are `(a + bw)(c + dw)` split by `mul_is_three_products`, and
+/// each of its three integer factors is written as the form of one term:
+/// `ac` is `x_r y_r + x_i y_i` at `phi = x_r`, `psi = y_r`, `bd` is the same at
+/// `phi = x_i`, `psi = y_i`, and `(a + b)(c + d)` is `phi = x_r + x_i`,
+/// `psi = y_r + y_i`.
+fn three_product_witnesses() -> Vec<Expr> {
+    // term, phi = (first, second), psi = (first, second), c = (c1, c2, c3, c4)
+    let plan: [((u128, u128), (u128, u128), (u128, u128), (u128, u128), (u128, u128, u128, u128)); 3] = [
+        // ac * (1 - w): phi = x_r, psi = y_r
+        ((1, 0), (0, 0), (1, 0), (0, 0), (1, 0, 0, 1)),
+        // bd * (-1 - 2w): phi = x_i, psi = y_i
+        ((0, 0), (1, 0), (0, 0), (1, 0), (0, 1, 0, 2)),
+        // (a + b)(c + d) * w: phi = x_r + x_i, psi = y_r + y_i
+        ((1, 0), (1, 0), (1, 0), (1, 0), (0, 0, 1, 0)),
+    ];
+    let mut out = Vec::with_capacity(36);
+    for (p, q, r, s, c) in plan {
+        for pair in [p, q, r, s] {
+            out.push(Expr::lit(pair.0));
+            out.push(Expr::lit(pair.1));
+        }
+        for k in [c.0, c.1, c.2, c.3] {
+            out.push(Expr::lit(k));
+        }
+    }
+    out
+}
+
+/// `bilinear_algorithm(3)`: the product of two elements is three products.
+///
+/// The witnesses come from `mul_is_three_products`, which is the same statement
+/// with the coefficients written out; here they are fed back into the definition's
+/// own body, so what is proved is the definition at those witnesses and not a
+/// second statement that resembles it. The 36 `exists` are introduced from the
+/// innermost out, each one over the body with the coefficients it has not reached
+/// yet still free.
+pub fn three_products_are_an_algorithm() -> Result<Thm, Error> {
+    let ws = three_product_witnesses();
+    let names = algorithm_coeff_names(3);
+    let all: Vec<Option<Expr>> = ws.iter().cloned().map(Some).collect();
+    let body = algorithm_body(3, &all);
+    let mut inner: &Prop = &body;
+    for _ in 0..8 {
+        inner = match inner {
+            Prop::All(_, b) => b,
+            _ => return Err(Error::Shape("the body is eight binders over a conjunction")),
+        };
+    }
+    let (real, imag) = match inner {
+        Prop::And(a, b) => (a, b),
+        _ => return Err(Error::Shape("the body is a conjunction")),
+    };
+    fn sides(p: &Prop) -> Result<(&Expr, &Expr, &Expr, &Expr), Error> {
+        match p {
+            Prop::ZEq(l1, l2, r1, r2) => Ok((l1, l2, r1, r2)),
+            _ => Err(Error::Shape("a side of the body is a ZEq")),
+        }
+    }
+    let (l1, l2, r1, r2) = sides(real)?;
+    let real_t = integer_pair_equal(l1, l2, r1, r2)?;
+    let (l1, l2, r1, r2) = sides(imag)?;
+    let imag_t = integer_pair_equal(l1, l2, r1, r2)?;
+    let mut t = and_intro(&real_t, &imag_t)?;
+    for name in ["y4", "y3", "y2", "y1", "x4", "x3", "x2", "x1"] {
+        t = all_intro(name, &t)?;
+    }
+    for m in (0..36).rev() {
+        let mut p = algorithm_body(3, &w_prefix(&ws, m));
+        for k in (m + 1..36).rev() {
+            p = Prop::Exists(names[k].clone(), Box::new(p));
+        }
+        t = exists_intro(&p, &names[m], &ws[m], &t)?;
+    }
+    Ok(t)
+}
+
+/// The witness slots of `algorithm_body` with the first `m` filled and the rest free.
+fn w_prefix(ws: &[Expr], m: usize) -> Vec<Option<Expr>> {
+    (0..ws.len())
+        .map(|i| if i < m { Some(ws[i].clone()) } else { None })
+        .collect()
 }
 
 /// `forall a1 a2 b1 b2 c1 c2 d1 d2. ZEq(real(x*y), real(x)*real(y) - imag(x)*imag(y))`
@@ -5568,6 +5683,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         )?),
         ("mul_is_three_products", mul_is_three_products()?),
         ("selection", selection()?),
+        ("three_products_are_an_algorithm", three_products_are_an_algorithm()?),
         ("zero_or_succ", zero_or_succ()?),
     ])
 }
