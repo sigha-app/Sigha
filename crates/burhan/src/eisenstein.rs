@@ -6941,7 +6941,14 @@ mod tests {
     /// of each element a variable, which is the general case the four-variable
     /// slice pins to `0`. Same construction as `norm_mul_is_multiplicative`.
     #[test]
-    fn measure_norm_mul_at_eight_variables() -> Result<(), Error> {
+    fn measure_norm_mul_at_eight_variables() {
+        // The proof is eight variables wide and the kernel walks it recursively;
+        // libtest runs a test on 8 MiB and that overflows. Measured on 4b7804d:
+        // a 64 MiB stack carries it in 53.5 s at 1.24 GB peak. The proof is
+        // unchanged - only the stack it runs on is.
+        let handle = std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| -> Result<(), Error> {
         let v = Expr::var;
         let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
         let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
@@ -6971,6 +6978,9 @@ mod tests {
         );
         println!("EIGHT concl {}", crate::peano::show(t.concl()));
         Ok(())
+            })
+            .expect("the measurement thread starts");
+        handle.join().expect("the measurement runs").expect("the proof builds");
     }
 
     #[test]
