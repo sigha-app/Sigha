@@ -136,6 +136,9 @@ pub enum Attempt {
         goal: String,
         last: &'static str,
         scope: Vec<(String, &'static str)>,
+        /// Whether a hypothesis in scope would equal the target up to conversion,
+        /// with an empty environment, so this is a lower bound and not a verdict.
+        convertible: bool,
         /// The tactics that applied and whose build then refused, with the reason.
         ///
         /// A tactic can take a goal apart and still fail to put it back: `imp`
@@ -215,10 +218,20 @@ pub fn prove_with(
 
 /// A goal nothing closed, with what was in scope and what was tried.
 fn stop(goal: &Goal, last: &'static str, tried: Vec<(&'static str, String)>) -> Attempt {
+    // The cheapest answer to "is `exact` too literal here": would a hypothesis in
+    // scope equal the target up to conversion? The environment is empty, so this is
+    // a lower bound - a `false` is not evidence that conversion would not help.
+    let env = crate::data::Env::new();
+    let convertible = goal
+        .hyps()
+        .iter()
+        .filter_map(|h| h.prop())
+        .any(|p| crate::kernel::prop_convert(&env, p, goal.target()).unwrap_or(false));
     Attempt::Stopped {
         goal: show_prop(goal.target()),
         last,
         scope: scope_of(goal),
+        convertible,
         tried,
     }
 }
@@ -387,6 +400,7 @@ mod tests {
     fn the_layer_measured_on_the_tree() {
         use std::collections::BTreeMap;
         let (mut proved, mut stopped, mut refused, mut with_hyps) = (0usize, 0usize, 0usize, 0usize);
+        let (mut scoped, mut convertible_count) = (0usize, 0usize);
         let mut shapes: BTreeMap<String, usize> = BTreeMap::new();
         let mut total = 0usize;
         for (module, list) in crate::catalogue::MODULES {
@@ -408,15 +422,23 @@ mod tests {
                         refused += 1;
                         println!("REFUSED {module}/{name}: {why}");
                     }
-                    Attempt::Stopped { goal, last, .. } => {
+                    Attempt::Stopped { goal, last, scope, convertible, .. } => {
                         stopped += 1;
                         let head = goal.split(' ').next().unwrap_or("?").to_string();
                         *shapes.entry(format!("{head} after {last}")).or_insert(0) += 1;
+                        if !scope.is_empty() {
+                            scoped += 1;
+                        }
+                        if convertible {
+                            convertible_count += 1;
+                            println!("CONVERTIBLE {module}/{name}");
+                        }
                     }
                 }
             }
         }
         println!("LAYER proved={proved} stopped={stopped} refused={refused} total={total} with_hypotheses={with_hyps}");
+        println!("LAYER scoped_stops={scoped} convertible={convertible_count}");
         let mut top: Vec<(&String, &usize)> = shapes.iter().collect();
         top.sort_by(|a, b| b.1.cmp(a.1));
         for (shape, n) in top.iter().take(8) {
