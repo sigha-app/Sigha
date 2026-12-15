@@ -908,4 +908,6 @@ to_nest	sum.rs	18d6b7014db03736
 swap	sum.rs	1793fe079d5896cf
 bubble	sum.rs	982c11d70236b22a
 sort_proof	sum.rs	b0dbb50f9c192387
-canonical	sum.rs	bf3e2a688a2981e6
+canonical	sum.rs	19ae6479ec014595
+sort_factors	sum.rs	c21bcef177fea7b6
+sum_canonical	sum.rs	d8e6b99995d943e1
