@@ -1354,3 +1354,5 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate::chain` | 2 |
 | `crate::enc::mp4_write` | 2 |
 
+
+stale line written by hand for the CI regeneration test
