@@ -1,5 +1,7 @@
 # The names the README gives a cost that are not theorems of this tree
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The README's costs that are not theorems of this tree*. The long form stays here.
+
 `crates/burhan/README.md` says what each theorem costs in kernel applications. Some of
 the names it carries are no longer theorems of this tree, and a reader who meets one
 there has no way to find out from the README alone. This page is the list.

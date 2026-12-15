@@ -1,5 +1,7 @@
 # The triangle route, measured: three cases against six regions
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The routes, measured against each other*. The long form stays here.
+
 The claim: for `alpha, beta` in `Z[omega]` with `beta != 0` there is a `q` with
 `3*N(alpha - q*beta) <= N(beta)`. The route this document measures is the
 geometric one - reduce into the fundamental triangle with vertices `0`, `beta`,

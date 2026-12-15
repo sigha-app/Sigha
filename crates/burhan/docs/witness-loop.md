@@ -1,5 +1,7 @@
 # The witness loop: how an existential is closed here
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The witness loop: how an existential is closed*. The long form stays here.
+
 One page on the one thing burhan does with `∃`, written because the loop was
 being described from outside as "a solver proposes, the checker verifies" and
 that is not what happens in this tree. The numbers below are from

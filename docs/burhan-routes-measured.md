@@ -1,5 +1,7 @@
 # Routes measured for the shear transport, and what each one cost
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The routes, measured against each other*. The long form stays here.
+
 The identity under test is the one the reduction needs: a shear does not change
 what a form represents.
 

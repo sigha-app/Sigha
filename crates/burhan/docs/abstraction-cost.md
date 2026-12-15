@@ -1,5 +1,7 @@
 # What abstraction costs here, measured once
 
+Its facts are carried in the one library page, `docs/burhan-library.md`, section *The routes, measured against each other*. The long form stays here.
+
 One identity, two routes, the same tree, the same kernel rules.
 
 The identity is the multiplicativity of the Eisenstein norm on the integer carrier:

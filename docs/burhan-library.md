@@ -1,6 +1,9 @@
 # The burhan library: every theorem, its statement, its cost, and what leans on what
 
-Tree `sigha-app/Sigha`, `main` at `5f31bddaad0b7461a06ed1ca96c5f059d4a4f1fa`, working tree clean.
+Tree `sigha-app/Sigha`, `main` at `ccb77847`, working tree clean. Every row was measured on
+`5f31bddaad0b7461a06ed1ca96c5f059d4a4f1fa`; between that tree and `ccb77847` only
+`docs/branches-measured.md` changed (22 lines added), and no file under `crates/burhan/src`,
+`crates/burhan/examples` or `gates/`, so each number below still belongs to `ccb77847`.
 Every statement below is what the kernel prints for a theorem the kernel built, and every
 number is read from the counter named beside it. Nothing on this page was typed from memory.
 
@@ -68,6 +71,34 @@ either way.
 The 115, by module: `kraft` 29, `eisenstein_nt` 24, `c3` 8, `subtract` 7, `zorder` 6, `grassmann` 5, `affine` 4, `fraction` 4, `perm` 4, `pow` 4, `data` 3, `metric` 3, `parity` 3, `peano` 3, `trig` 3, `tropical` 3, `divmod` 2.
 
 The 11 with a hole: `pow_add_all`, `prove_binary_xml_attribute_count_is_exact`, `prove_binary_xml_document_is_exact`, `prove_binary_xml_length_is_exact`, `prove_codepage_index_is_exact`, `prove_gif_side_is_exact`, `prove_pdf_revision_is_exact`, `prove_u16_field_is_exact`, `prove_u32_field_is_exact`, `prove_zip_entry_count_is_exact`, `prove_zip_length_is_exact`.
+
+## The three states of a derivation
+
+Merged from `crates/burhan/docs/recorder-states.md` (46 lines). A row in this index is in one of
+three states, and the state is what says whether `Thm::steps` counted anything.
+
+| state | what the recorder holds | what `steps()` returns |
+| --- | --- | --- |
+| traced | the derivation, step by step | the rule applications in it |
+| no derivation | nothing | **the tree size**, silently |
+| hole | an assumption, not a derivation | the tree size |
+
+**The fallback is silent.** `steps()` on a theorem with no recorded derivation returns
+`occurrences()`, and nothing in the value marks the row. So a total over `steps()` mixes two
+kinds of number, which is why every total above is split by state and why a bare `steps()`
+figure is not quoted anywhere in this page without its state.
+
+Three rows measured on `08c1ce52`, side by side:
+
+| theorem | `steps()` | `occurrences()` | state |
+| --- | --- | --- | --- |
+| `le_antisym` | 197 | 199 | traced |
+| `z_le_trans` | 833 | 833 | traced |
+| `q` | 3,256 | 7,196 | no derivation |
+
+`q` reads 3,256 in one column and 7,196 in the other, and on `08c1ce52` its recorded figure
+was 7,196 - the fallback, not a derivation. `le_antisym` differs by 2 because the tree and the
+derivation count different things.
 
 ## Checked against the pin
 
@@ -896,12 +927,213 @@ and its proof hands the kernel a term, not a recursive function over pairs.
 form in the kernel is `ZEq`, and `peano::show` prints it as `(a - b) = (c - d)`: no negative
 numeral, no subtraction, no sign. 65 of the 278 rows print that form.
 
+## How a theorem is named, and where it goes
+
+Merged from `crates/burhan/docs/library.md` (115 lines).
+
+**The name is the statement read aloud, shortest first.** `a * b = b * a` is `mul_comm`;
+`a <= b` when some `k` makes `a + k = b` is `le_of_eq`, `le_trans`, `le_antisym`.
+
+**Operation first, property second**: `add_assoc`, `le_antisym`, `divmod_total`, `pow_unique`.
+When the statement is about a carrier, the carrier is the first word: `z_trans`, `z_le_add`.
+**`_all` closes the scheme** (`zero_sum_all`, `pow_add_all`) and **`_at` is the instance**
+(`add_comm_at`), which is a helper and is not registered unless the instance is a claim of its
+own. A theorem about a program fact names the fact, not the code: `picture_fits_budget`,
+`mask_is_the_fields_top`, `aligned16_stride`. The binding to the site is `contracts.rs` and
+`gates/contracts.tsv`, not the name.
+
+**One statement, one name**, and **the index follows the library**: a theorem the tree proves
+and calls is registered even when another entry registers the same statement. `le_of_eq` and
+`mul_distrib_right` were demoted on 13 December 2026 and put back the same day for that reason.
+
+The module that owns the operation a statement is written with:
+
+| module | owns |
+| --- | --- |
+| `peano` | `+`, `*`, and the numerals |
+| `order` | `<=` on the naturals |
+| `divmod` | division, its remainder, and the ceilings built on it |
+| `eisenstein` | the norm on the Eisenstein integers |
+| `pow` | `a ^ b = c` |
+| `z` | the integer pair, its equality and its addition |
+| `zorder` | `<=` on the integer pair |
+| `total` | totality: every case is zero or a successor, and `<=` is total |
+
+A new carrier gets a new module with its own `derived()` list, named in `catalogue::MODULES`;
+`catalogue --check` scans for a `derived()` the table does not name, so a module cannot be left
+out of the index by forgetting that line.
+
+**What the index cannot do:** it lists what is registered. On 13 December 2026 the tree held
+128 functions that build a theorem that no list named and no helper row accounted for - the
+tactics in `prove.rs`, the builders the modules keep, and the lemma libraries in `kraft`, `pi`
+and `fraction`. That is the number printed at the top of every `catalogue` run; it is 20 today,
+and the 20 are named at the end of this page.
+
+## The witness loop: how an existential is closed
+
+Merged from `crates/burhan/docs/witness-loop.md` (67 lines, numbers on `a1ab2d67`).
+`exists_intro` (`kernel.rs:699`) takes the body, the name, a witness term, and a theorem of the
+body at that witness; it substitutes and compares (`kernel.rs:700-705`), so a premise about
+anything else is refused. `exists_elim` (`kernel.rs:712`) opens the existential on a fresh
+variable and the branch proves the goal under the body at that variable; a witness that occurs
+in the goal or in another hypothesis is refused.
+
+The loop on `shift_fits_from` (`bounds.rs:141`): five `all_elim`s instantiate `pow_monotone`
+(`bounds.rs:121-127`), three `imp_elim`s leave an existential (`bounds.rs:128`), the code reads
+its shape and assumes the body at the eigenvariable (`bounds.rs:133-138`), the branch builds the
+witness `eigen + lit(room)` with `room = max - top_value` (`bounds.rs:143`), the premise is
+`le_trans` with `lit_le(top_value, max)` (`bounds.rs:142`), and `exists_intro` closes it.
+
+**A SAT solver is not part of it and cannot be.** Of the 38 sites of `exists_intro` in
+`crates/burhan/src`, zero have a closed body: every one sits inside a universally quantified
+theorem, and in every site the witness is built from the case's own terms - a variable
+(`total.rs:47`), `zero()` (`total.rs:122`), `seven()` (`tiff.rs:70`), a product
+(`eisenstein.rs:267`), a sum (`bounds.rs:143`), or the output of a division (`divmod.rs:249`).
+Nothing proposes a witness.
+
+## Kernel traps
+
+Merged from `docs/kernel-traps.md` (128 lines): sixteen traps in the interface, each three
+lines there - the signature, the trap, the rule. One line each here.
+
+1. `exists_intro` takes the body, not the `Exists`: passing an `Exists` nests a quantifier.
+2. `exists_elim` takes the branch that still assumes the body, not an implication.
+3. `at_witness` reads the inequality out of the `exists` body, not from your terms.
+4. `le_congr_left` and `le_congr_right` are not general rewriting.
+5. `le_cancel_right(a, b, c, j)` has `Add` in its premise, so `2b` becomes `b+b` first.
+6. `add_assoc_at` needs `sym` on the opening step of a chain, not on the closing one.
+7. `rewrite_in(e, eq)` replaces the first occurrence only.
+8. `mul_zero_at(x)` is `x*0 = 0`, not `0*x = 0`.
+9. `conclude` collects the premises' hypotheses, not their conclusions.
+10. `induction` needs the step to carry the hypothesis even when it is unused.
+11. `le_congr_left` wants `new = old`; `le_congr_right` wants `old = new`.
+12. A fold whose parameter changes in the recursive call passes `define` and stops
+    `induction_on`: if you plan to induct on the function, the parameter stays fixed.
+13. The induction hypothesis is a hypothesis of the case, not an `imp_intro` in front of it.
+14. A mechanical edit justified by dead code does not carry its justification across a rebase.
+15. **Open the left factor first**: a square of a binomial goes 1,499 steps to 1,052.
+16. `distributed` opens brackets; it does not carry a sum of monomials to a normal form.
+
+The last two are the cost traps: the expensive derivation is the avoidable one, and a step
+count is a fact about the derivation, not about the statement.
+
 ## Routes that were removed, and cannot be measured again
 
 `a19ab833` ("burhan: ring is gone, and the proofs that leaned on it with it") deleted
 `ring.rs` and `gauss.rs`. Two functions went with them: `prove::sum_equal` and
 `ring::collect_side` (`ring.rs:655`). A cost quoted for either route is a cost nobody can
 re-measure on this tree: the code that produced it is not here.
+
+## The routes, measured against each other
+
+Merged from `docs/burhan-routes-measured.md`, `docs/triangle-route-measured.md`,
+`docs/sharp-third-assembly.md`, `crates/burhan/docs/abstraction-cost.md` and
+`crates/burhan/docs/numeral-separation-bound.md`. Every number keeps the tree it was measured
+on; none of them is a row of this index.
+
+**Two routes for one identity, and the two counters disagree** (`abstraction-cost.md`, tree
+`4d434d22`): the multiplicativity of the Eisenstein norm, specialised through `norm_mul_z`
+costs 7,638 `Thm::steps()` and 29,370 `Thm::occurrences()`; the general route through
+`expand_all` and `same_terms_flat` costs 24,809 of each. By steps the specialised route is
+3.25x cheaper; by occurrences the general route is 1.18x cheaper, and `gates/catalogue.tsv`
+pins occurrences. So by the counter the library is pinned by, the general route was the
+cheaper one, and deleting `ring` was the wrong side of that comparison.
+
+**The shear, 96 monomials** (`burhan-routes-measured.md`, tree `a536fcac`, harness
+`crates/burhan/examples/measure_shear_t2.rs`, 1.2 s, 27 MB and 25 MB of terms): left side
+401,553 `Thm::steps()` against 401,579 `Thm::occurrences()`; right side 396,518 against
+396,544; the identity 798,125 and 798,125.
+
+**The triangle against the square** (`triangle-route-measured.md`), occurrences:
+
+| route | pieces | occurrences |
+| --- | --- | --- |
+| triangle, three cases | 70,454 + 42,529 + 42,441 | 155,424 |
+| triangle, with its split | + 389 | 155,813 |
+| triangle, with the fold | + 1,915 | **157,728** |
+| square, four corners | 70,454 + 42,529 + 42,441 + 70,454 | 225,878 |
+| square, with its selection | + 6,100 | 231,978 |
+| six times `region_sharp` | 6 x 35,022 | 210,132 |
+
+**The sharp third, piece by piece** (`sharp-third-assembly.md`, Arabic, occurrences):
+`region_same` 70,454, `region_mixed` 35,570, `region_sharp` 35,022, `four_sum_square`
+14,776, `four_sum_form` 7,182, `selection` 6,100, `distance_le_of_region` 983, `squares_zero`
+191, `zero_or_succ` 9, `sharp_bound_attained` 7. Measured but **not in the chain**:
+`residue_point` 37,741, a number about a function and not a theorem. Not built at all: the
+multiplication on `Z[omega]`, the coordinate identity, the link from a corner to a region, and
+`norm_mul_mixed`, which waits on the Euclidean lane.
+
+**Two numerals, and the gap that never appears** (`numeral-separation-bound.md`, `Thm::steps()`):
+the `Lit` route is 3 steps at every gap from 1 to 12; the `Succ` route is 3 steps when one side
+is `0`, and `3 + min(m, n)` when both sides are nonzero. So the cost tracks the smaller numeral
+and not the difference. The floor of 3 is a hand argument over the rule list, **not**
+machine-checked; the table is.
+
+## The artifact format
+
+Merged from `crates/burhan/docs/burhan-artifact.md` (193 lines). A proof artifact is a kernel
+derivation written down, not a proof search. UTF-8, one item per line, fields separated by one
+tab, blank lines ignored, no comments. The first non-blank line is the version line and nothing
+else: `burhan-artifact 1`.
+
+The sections, in the only spelling the parser accepts: `env` (once, before the first `assume`
+and the first `step`; carries the count), `inductive` and `ctor` for the types, `assume` for the
+hypotheses (each named in the header), `step` (id, rule by the name `kernel.rs` gives it, args as
+S-expressions separated by `;`, premises as ordered ids separated by `,`, and a conclusion that
+is a claim, checked and not trusted), and exactly one `theorem` naming the step whose conclusion
+it claims.
+
+Terms are canonical S-expressions, one term one spelling: `0`, `1`, `2`; `(var x)`;
+`(succ t)`; `(+ a b)`; `(* a b)`; `(sym NAME t;t)`; `(param A)`; `(self)`; `(named T t;t)`;
+`(arrow t;t)`. Propositions: `(= a b)`, `(<= a b k)`, `(all x p)`, `(and p q)`, `(or p q)`.
+Every refusal in the document has a test that breaks it, and the format is frozen at the first
+export: nothing arrives later as a version 2.
+
+## The working method
+
+Merged from `crates/burhan/docs/working-method.md` (52 lines). Three rules, and they are the
+reason this page is shaped the way it is.
+
+1. **A dead idea keeps its reason.** A route that was measured and dropped stays written down
+   with the number that killed it, or the next person pays for it again.
+2. **Every number says what kind of number it is**: which counter, which tree, and whether it
+   was measured, recorded or checked by hand.
+3. **A review answers in a table.** Prose that says `cheaper` without the two numbers beside it
+   is not an answer.
+
+## The metric thread in `Z[omega]`
+
+Merged from `docs/metric-in-z-omega.md` (195 lines, numbers on `189d77c`). The form
+`a^2 - ab + b^2` with its matrix `G`; `B` and `W` in three agreeing forms; the identity with its
+two trigonometric readings; Brahmagupta one substitution away (`brahma` 21,074 occurrences,
+`brahma_left_norm` 6,709, `brahma_right_norm` 11,687 - 87.3% of the work carried on the two
+sides separately); `four_norm_le` 10,284 and `four_norm_lt_square` 1,983; `cosines_at_120` 108
+and `cosines_at_60` 293; the general law of cosines 189,834 by search and not in the tree.
+Checked by hand: `u^T G u = a^2 - ab + b^2` over 289 pairs in `[-8, 8]`; the two constants over
+nine cases in `{-1/2, 0, 1/2}`; the covering radius squared of the hexagonal lattice, `1/3`,
+exact at `(2 + w)/3` with a 200,000-point sample. **Not in the tree:** the substitution from
+Brahmagupta to the norm form, and the statement it would give.
+
+## Branches, and what each one came to
+
+Merged from `docs/branches-measured.md` (34 lines): 22 branches, every one of them superseded,
+each with its sha and commit count. The test is the same for all of them - no function in
+`crates/burhan/src` that `main` lacks - except `wip/normmul2`, superseded because its
+`measure.rs` is older than the one on `main` (232 lines against 240). The table stays in that
+file because it is a list of shas, not a fact about the library.
+
+## The README's costs that are not theorems of this tree
+
+Merged from `docs/removed-theorems.md` (74 lines, measured against `cargo xtask catalogue
+--dump-rows` on `75f898d3`: 199 rows). `crates/burhan/README.md` states a cost for each theorem,
+and some of those names are no longer theorems here, so a reader cannot check them from the
+README alone. Fourteen went with `a19ab833` ("ring is gone, and the proofs that leaned on it
+with it") and the dead code in `85e89784`; the fifteenth, `kraft_weight_extension` (README line
+153, cost 1,738), was never in the tree's history. The largest costs that left with `ring`:
+`norm_is_nonzero_of_not_zero` 209,595, `norm_zero_only_at_zero` 209,581, `norm_is_nat` 76,650,
+`norm_nonneg` 76,591, `conj_is_multiplicative` 39,467, `eisenstein_norm_difference_free` 18,565,
+`mul_is_commutative` 13,343, `square_nonneg` 6,525. The per-name table with README line numbers
+stays in that file.
 
 ## Edge cases and small lemmas
 
