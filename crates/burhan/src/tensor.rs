@@ -124,6 +124,10 @@ pub fn rank_two() -> Prop {
 /// The slice of the tensor at `(alpha, beta)` in the first two factors, as the three
 /// quadratic monomials `alpha^2, alpha*beta, beta^2` times an element of the algebra.
 ///
+/// **Off the path.** The lower bound goes through the pencil below, not through
+/// this object; it stays because it is correct and tested, and because removing it
+/// would remove the record that this route was tried.
+///
 /// `S(alpha,beta) = sum_{i,j} alpha_i beta_j (e_i e_j)`, so the coefficient of
 /// `alpha^2` is `e1 e1 = e1`, of `alpha*beta` is `e1 e2 + e2 e1 = 2 e2`, and of
 /// `beta^2` is `e2 e2 = -e1 - e2`. Six integers: two basis coordinates per monomial.
@@ -190,6 +194,30 @@ pub fn pencil_determinant(mu: &Int, nu: &Int) -> Result<crate::kernel::Thm, crat
     let a = int_sub(&int_mul(mu, &int_add(&int_neg(mu), &int_neg(nu))), &int_mul(nu, nu));
     let b = int_neg(&int_add(&int_mul(mu, mu), &int_add(&int_mul(mu, nu), &int_mul(nu, nu))));
     crate::t2::z_eq_by_identity(&a.0, &a.1, &b.0, &b.1)
+}
+
+/// `det(c*M) = c^2 * det(M)` for a two-by-two matrix over the integers.
+///
+/// The entries are `[[a, b], [c, d]]`, so both sides are the same polynomial in
+/// `(c, a, b, c, d)` - the names collide with the scalar on purpose here, the
+/// scalar is `k` in the body - and the kernel proves it by comparing canonical
+/// forms.
+pub fn det_scale(k: &Int, a: &Int, b: &Int, c: &Int, d: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    let det = int_sub(&int_mul(&int_mul(k, a), &int_mul(k, d)), &int_mul(&int_mul(k, b), &int_mul(k, c)));
+    let scaled = int_mul(&int_mul(k, k), &int_sub(&int_mul(a, d), &int_mul(b, c)));
+    crate::t2::z_eq_by_identity(&det.0, &det.1, &scaled.0, &scaled.1)
+}
+
+/// `det(w22*T0 - w21*T1) = -(w21^2 - w21*w22 + w22^2)`.
+///
+/// `w22*T0 - w21*T1 = [[w22, -w21], [-w21, w21-w22]]`, whose determinant is
+/// `w22*(w21-w22) - w21^2`. The right side is the anisotropic form with the sign
+/// pulled out, which is what the contradiction reads.
+pub fn slice_determinant(x: &Int, y: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    // x is w21, y is w22
+    let det = int_sub(&int_mul(y, &int_sub(x, y)), &int_mul(x, x));
+    let form = int_neg(&int_sub(&int_add(&int_mul(x, x), &int_mul(y, y)), &int_mul(x, y)));
+    crate::t2::z_eq_by_identity(&det.0, &det.1, &form.0, &form.1)
 }
 
 #[cfg(test)]
@@ -295,6 +323,41 @@ mod tests {
             }
         }
         assert_eq!(zeros, 1, "exactly the origin");
+    }
+
+    #[test]
+    fn the_scaling_and_the_slice_determinant_are_polynomial_identities() {
+        let v = |n: &str| (Expr::var(n), Expr::lit(0));
+        let (k, a, b, c, d) = (v("k"), v("a"), v("b"), v("c"), v("d"));
+        let t = det_scale(&k, &a, &b, &c, &d).expect("det(cM) = c^2 det M");
+        assert_eq!(t.hyps().len(), 0);
+        println!("det_scale steps={}", t.steps());
+
+        let (x, y) = (v("w21"), v("w22"));
+        let t = slice_determinant(&x, &y).expect("the slice determinant");
+        assert_eq!(t.hyps().len(), 0);
+        println!("slice_determinant steps={}", t.steps());
+        println!("slice_determinant {}", crate::peano::show(t.concl()));
+    }
+
+    /// The anisotropy in the form the kernel will actually see it.
+    ///
+    /// With naturals `x = (X, 0)` and `y = (Y, 0)`, the integer `x^2 - xy + y^2`
+    /// is the pair `(X*X + Y*Y, X*Y)`, so `x^2 - xy + y^2 = 0` reads
+    /// **`X*X + Y*Y = X*Y`** over the naturals. This test checks that reading over
+    /// a range; it is evidence for the statement, not a proof of it.
+    #[test]
+    fn the_pair_form_is_x_squared_plus_y_squared_equals_xy() {
+        let mut zeros = 0usize;
+        for x in 0u64..=200 {
+            for y in 0u64..=200 {
+                if x * x + y * y == x * y {
+                    zeros += 1;
+                    assert_eq!((x, y), (0, 0), "a nonzero solution at ({x},{y})");
+                }
+            }
+        }
+        assert_eq!(zeros, 1);
     }
 
     #[test]
