@@ -984,6 +984,14 @@ fn fresh_hole(goal: &Goal) -> Option<String> {
 /// `affine/affine_compose_is_associative` with `Mismatch("trans: the middle terms
 /// differ")` instead of moving on to the next goal. A tactic that cannot answer says
 /// so by answering nothing.
+///
+/// Where to look when a goal that should normalise stops here: not at this entry. On 15
+/// December 2026 that `Mismatch("trans: the middle terms differ")` was read as this
+/// tactic's fault for an hour, and it came from the sort. `sum::bubble` proved one swap
+/// and called it `k`, so `a + (b + 0)` was reported as `0 + (a + b)`, the two halves did
+/// not compose, and this entry answered `None`. Fixing the sort closed twelve theorems
+/// without a new entry. The test that tells the two cases apart: the error names `trans`
+/// and the goal names its atoms, so equal atoms on both sides with a stop means the sort.
 pub struct SumNorm;
 
 impl Tactic for SumNorm {
