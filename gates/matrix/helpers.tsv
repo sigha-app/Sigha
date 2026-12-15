@@ -46,6 +46,7 @@ associated	eisenstein_nt.rs	044e4e7dbf0c52d1
 associated_refl	eisenstein_nt.rs	ff8466c4315a68cc
 assume	artifact.rs	8cf18d389d0b83f5
 assume	kernel.rs	d586ddfda27ed150
+assume_at_fresh	tactics.rs	9c7ea56e51f2fcf0
 assumptions	catalogue.rs	c50d2099d2f1c318
 at	pi.rs	8a99a4a38a3571d6
 at_eq	kraft.rs	2285cc0ed991381e
@@ -366,7 +367,7 @@ le_exists	fraction.rs	f43a0aa52bc69bc2
 le_exists_at	triangle.rs	f994695ce36b0b26
 le_exists_at	eisenstein.rs	f994695ce36b0b26
 le_intro	kernel.rs	4e62dc4df2e0b91c
-le_mul_cancel_right	order.rs	6777f18ce41f08a5
+le_mul_cancel_right	order.rs	95c9a20cef069fbe
 le_of_eq	order.rs	643dcb72d2c7ab43
 le_of_eq_left	tropical.rs	7577425f08991ad9
 le_of_eq_right	tropical.rs	845f19b985aa8323
@@ -502,6 +503,7 @@ one_mul	t2.rs	b074849b18bf88ce
 one_mul_at	eisenstein_nt.rs	1cfdce310d9748bb
 one_plus	divmod.rs	a2be5ef3f6650b27
 open	pua_policy.rs	4ed08b6007d6b8de
+open_ignoring	tactics.rs	ff67da300eb9d473
 opened	eisenstein.rs	2d19bc63ee001047
 or_elim	kernel.rs	74bfc5e711a30b2d
 or_intro_left	kernel.rs	6195a22eb25cd4b6
@@ -750,6 +752,8 @@ two_at	eisenstein.rs	ad2d406752febac3
 two_k_le	eisenstein.rs	6f876cc0d651d606
 two_positions_are_two_bits	bits.rs	ba8fa6ba74f9716b
 two_u_is_x	eisenstein.rs	986af10f6c33807e
+under_ignoring	tactics.rs	d1a9254d08eca47b
+under_sym	tactics.rs	fdc10edef16afbbf
 unit_minus_omega	eisenstein_nt.rs	535b48a263da1ea1
 unit_minus_omega_squared	eisenstein_nt.rs	173bae6d2f34be44
 unit_minus_one	eisenstein_nt.rs	ac38a239433f6fc3

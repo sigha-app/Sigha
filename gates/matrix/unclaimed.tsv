@@ -93,6 +93,7 @@ apply_with	pending	artifact.rs
 assembly_z	pending	t2.rs
 associated_refl	pending	eisenstein_nt.rs
 assume	structural	kernel.rs
+assume_at_fresh	structural	tactics.rs
 basis_is_associative	pending	grassmann.rs
 bd_ac	pending	eisenstein.rs
 blade_squares_to_zero	pending	grassmann.rs

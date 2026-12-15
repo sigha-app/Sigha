@@ -256,10 +256,9 @@ pub fn le_mul_cancel_right(
             "k".to_string(),
             Box::new(Prop::Eq(b.clone() + Expr::var("k"), a.clone())),
         );
-        let ex = assume(disjunct.clone())?;
         let w = Expr::var("__w");
-        let opened = Prop::Eq(b.clone() + w.clone(), a.clone());
-        let hsum = assume(opened.clone())?;
+        crate::under!(disjunct, |ex| {
+        crate::open!(ex, "__w", |hsum| {
         let le_ba = le_intro(b, a, &w, &hsum)?; // b <= a
         let scaled = mul_le_left(&le_ba, &sm)?; // S(m)*b <= S(m)*a
         let moved_left = le_congr_left(&crate::peano::mul_comm_at(b, &sm)?, &scaled)?; // b*S(m) <= S(m)*a
@@ -268,9 +267,9 @@ pub fn le_mul_cancel_right(
         let cancel = crate::at!(crate::peano::mul_cancel()?, a, b, m)?;
         let eq = imp_elim(&cancel, &same)?; // a = b
         let le = le_of_eq(&eq)?; // a + 0 = b
-        let at_zero = exists_intro(&goal_body, "k", &Expr::lit(0), &le_elim(&le)?)?;
-        let closed = exists_elim(&ex, "__w", &at_zero)?;
-        imp_intro(&disjunct, &closed)?
+        exists_intro(&goal_body, "k", &Expr::lit(0), &le_elim(&le)?)
+        })
+        })?
     };
 
     let result = or_elim(&tot, &left, &right)?;
@@ -427,7 +426,7 @@ cell! {
     row: "le",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("le_antisym", "order.rs", 472, "6f146f02e6fef2d2"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
+    evidence: [theorem("le_antisym", "order.rs", 471, "6f146f02e6fef2d2"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
     risk: "-",
     shape: "-",
     note: "two numbers each at most the other are equal: `add_cancel_at` on `(k + j) + a = 0 + a` gives `k + j = 0`, and `peano::zero_sum_all` gives `k = 0`. That theorem is still `pending` in this matrix: the cell is proved and it leans on one theorem with no cell, named here rather than smoothed over",
@@ -543,4 +542,5 @@ mod antisym_tests {
         Ok(())
     }
 }
+
 

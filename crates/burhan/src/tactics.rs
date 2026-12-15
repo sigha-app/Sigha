@@ -73,6 +73,59 @@ macro_rules! close {
     }};
 }
 
+/// Assume a proposition, prove under it, and discharge it: `assume` then
+/// `imp_intro`, in that order.
+///
+/// The hypothesis lives inside the closure and nowhere else: the binding is the
+/// macro's, so it cannot escape, and `imp_intro` refuses a body that does not
+/// carry it. That refusal is the point - a body that ignored its hypothesis
+/// would be a proof of an implication from a premise nobody used.
+///
+/// ```ignore
+/// let t = under!(premise, |h| { let eq = sym(&h)?; ... })?;
+/// ```
+#[macro_export]
+macro_rules! under {
+    ($hyp:expr, |$h:ident| $body:block) => {{
+        let __under_hyp: $crate::kernel::Prop = $hyp;
+        let $h = $crate::recorder::assume(__under_hyp.clone())?;
+        let __under_body = $body;
+        $crate::recorder::imp_intro(&__under_hyp, &__under_body?)
+    }};
+}
+
+/// Open an existential at a fresh name: `exists_elim`, with the branch as a
+/// closure over the assumption it is allowed to use.
+///
+/// The branch sees the body of the existential at `$fresh` as a theorem, which is
+/// the assumption `exists_elim` discharges. The fresh name is the caller's: the
+/// kernel refuses a branch whose conclusion mentions it, and this macro cannot
+/// choose one for the caller without guessing what the goal is about.
+///
+/// ```ignore
+/// let closed = open!(ex, "__w", |opened| { ...; exists_intro(&body, "k", &w, &eq)? })?;
+/// ```
+#[macro_export]
+macro_rules! open {
+    ($exists:expr, $fresh:expr, |$h:ident| $body:block) => {{
+        let __open_exists = $exists;
+        let __open_fresh: &str = $fresh;
+        let $h = $crate::tactics::assume_at_fresh(&__open_exists, __open_fresh)?;
+        let __open_branch = $body;
+        $crate::recorder::exists_elim(&__open_exists, __open_fresh, &__open_branch?)
+    }};
+}
+
+/// The body of an existential at a fresh name, assumed: what a branch needs
+/// before `exists_elim` will take it.
+pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
+    let Prop::Exists(name, body) = exists.concl() else {
+        return Err(Error::Shape("open: the theorem is not an existential"));
+    };
+    let assumed = crate::kernel::subst(body, name, &crate::kernel::Expr::var(fresh))?;
+    crate::recorder::assume(assumed)
+}
+
 use crate::kernel::{Error, Prop, Thm};
 
 // --- The goal stack --------------------------------------------------------
@@ -379,6 +432,66 @@ mod tests {
             assert_eq!(manual.occurrences(), lemma.occurrences() + 3);
             assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&folded).unwrap());
         }
+    }
+
+    /// The macros write `?`, so they need a function that returns a `Result`;
+    /// these are the bodies the tests measure.
+    fn under_sym(premise: Prop) -> Result<Thm, Error> {
+        crate::under!(premise, |h| { recorder::sym(&h) })
+    }
+
+    fn under_ignoring(premise: Prop, x: &Expr) -> Result<Thm, Error> {
+        crate::under!(premise, |_h| { recorder::refl(x) })
+    }
+
+    fn open_ignoring(ex: Thm, x: &Expr) -> Result<Thm, Error> {
+        crate::open!(ex, "q0", |_opened| { recorder::refl(x) })
+    }
+
+    #[test]
+    fn under_is_assume_then_imp_intro_and_nothing_else() {
+        let x = Expr::var("x");
+        let premise = Prop::Eq(x.clone(), Expr::lit(0));
+        let scripted = under_sym(premise.clone()).unwrap();
+        let manual = {
+            let h = recorder::assume(premise.clone()).unwrap();
+            let body = recorder::sym(&h).unwrap();
+            recorder::imp_intro(&premise, &body).unwrap()
+        };
+        assert_eq!(scripted.steps(), manual.steps());
+        assert_eq!(scripted.occurrences(), manual.occurrences());
+        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
+        assert!(scripted.hyps().is_empty(), "the hypothesis is discharged");
+    }
+
+    #[test]
+    fn under_refuses_a_body_that_ignores_the_hypothesis() {
+        let x = Expr::var("x");
+        let premise = Prop::Eq(x.clone(), Expr::lit(0));
+        assert_eq!(
+            under_ignoring(premise, &x).err(),
+            Some(Error::Mismatch(
+                "imp_intro: the premise does not carry the hypothesis it discharges"
+            ))
+        );
+    }
+
+    #[test]
+    fn open_refuses_a_branch_that_ignores_the_witness_and_a_theorem_that_is_not_an_exists() {
+        let x = Expr::var("x");
+        let exists = Prop::Exists("c".to_string(), Box::new(Prop::Eq(Expr::var("c"), x.clone())));
+        let ex = recorder::assume(exists.clone()).unwrap();
+        assert_eq!(
+            open_ignoring(ex, &x).err(),
+            Some(Error::Mismatch(
+                "exists_elim: the branch does not assume the body at the fresh name"
+            ))
+        );
+        let not_exists = recorder::refl(&x).unwrap();
+        assert_eq!(
+            assume_at_fresh(&not_exists, "q0").err(),
+            Some(Error::Shape("open: the theorem is not an existential"))
+        );
     }
 
     #[test]
