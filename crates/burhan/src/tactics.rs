@@ -128,6 +128,14 @@ pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
 
 /// Open an existential chain at its own binder names and close it again around
 /// whatever the continuation returns.
+///
+/// **Wrap the result of this, not the body inside it.** Measured on
+/// `coordinate_division`: wrapping the continuation's body with [`wrap`] puts the
+/// `exists_intro` records under the `exists_elim` ones, and the artifact then
+/// differs from the hand-written proof by 184 bytes while `steps()` and
+/// `occurrences()` stay equal. Wrapping what `peel` returns - `wrap!(peel!(..)?, t)`
+/// - is the shape a hand-written proof has, and the shape that makes the two
+/// artifacts identical. The counters cannot see this; the artifact text can.
 pub fn peel<F>(ex: &Thm, k: &mut F) -> Result<Thm, Error>
 where
     F: FnMut(&[Thm]) -> Result<Thm, Error>,
