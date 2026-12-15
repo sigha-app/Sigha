@@ -121,6 +121,44 @@ pub fn rank_two() -> Prop {
     p
 }
 
+/// The slice of the tensor at `(alpha, beta)` in the first two factors, as the three
+/// quadratic monomials `alpha^2, alpha*beta, beta^2` times an element of the algebra.
+///
+/// `S(alpha,beta) = sum_{i,j} alpha_i beta_j (e_i e_j)`, so the coefficient of
+/// `alpha^2` is `e1 e1 = e1`, of `alpha*beta` is `e1 e2 + e2 e1 = 2 e2`, and of
+/// `beta^2` is `e2 e2 = -e1 - e2`. Six integers: two basis coordinates per monomial.
+pub fn slice_coefficients() -> [Int; 6] {
+    let monomials: [(usize, usize); 3] = [(0, 0), (0, 1), (1, 1)];
+    let mut out: Vec<Int> = Vec::with_capacity(6);
+    for &(i, j) in monomials.iter() {
+        for k in 0..2 {
+            let acc = if i == j {
+                tensor_entry(i, j, k)
+            } else {
+                // The two orderings are numerals, so the sum is folded here rather
+                // than left as `Add(Lit(a), Lit(b))`: the slice is read by a human
+                // and compared by a proof, and both want the numeral.
+                let left = tensor_entry(i, j, k);
+                let right = tensor_entry(j, i, k);
+                match (&left.0, &left.1, &right.0, &right.1) {
+                    (Expr::Lit(a), Expr::Lit(0), Expr::Lit(b), Expr::Lit(0)) => int_lit(a + b),
+                    _ => int_add(&left, &right),
+                }
+            };
+            out.push(acc);
+        }
+    }
+    let mut it = out.into_iter();
+    [
+        it.next().unwrap(),
+        it.next().unwrap(),
+        it.next().unwrap(),
+        it.next().unwrap(),
+        it.next().unwrap(),
+        it.next().unwrap(),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +177,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_slice_reads_e1_two_e2_and_minus_e1_minus_e2() {
+        let s = slice_coefficients();
+        let show = |i: &Int| format!("{:?}-{:?}", i.0, i.1);
+        assert_eq!(show(&s[0]), "Lit(1)-Lit(0)", "alpha^2 e1");
+        assert_eq!(show(&s[1]), "Lit(0)-Lit(0)", "alpha^2 e2");
+        assert_eq!(show(&s[2]), "Lit(0)-Lit(0)", "alpha*beta e1");
+        assert_eq!(show(&s[3]), "Lit(2)-Lit(0)", "alpha*beta e2");
+        assert_eq!(show(&s[4]), "Lit(0)-Lit(1)", "beta^2 e1 = -1");
+        assert_eq!(show(&s[5]), "Lit(0)-Lit(1)", "beta^2 e2 = -1");
     }
 
     #[test]
