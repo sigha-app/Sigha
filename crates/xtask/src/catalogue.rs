@@ -1625,7 +1625,9 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
     out.push_str("# name<TAB>statement<TAB>occurrences<TAB>assumptions<TAB>module<TAB>where<TAB>free<TAB>under<TAB>depends_on\n");
     out.push_str("#\n");
     out.push_str("# statement     what `peano::show` prints for the conclusion of the theorem the kernel built\n");
-    out.push_str("# occurrences   rule applications, counted once per use (`Thm::occurrences`)\n");
+    out.push_str("# occurrences   rule applications, counted once per use (`Thm::occurrences`); a `*`\n");
+    out.push_str("#               after the count marks a theorem whose derivation is not recorded, so\n");
+    out.push_str("#               `Thm::steps` falls back to this number and the two cannot differ there\n");
     out.push_str("# assumptions   the hypotheses the theorem is proved under\n");
     out.push_str("# module        the module whose `derived()` list registers it\n");
     out.push_str("# where         the file and line of the function that builds it\n");
@@ -1634,6 +1636,11 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
     out.push_str("# depends_on    the other registered theorems this theorem's build function calls,\n");
     out.push_str("#               directly or through the helpers beside it; `-` when it calls none\n");
     out.push_str("#\n");
+    let use_counts = rows.iter().filter(|r| !r.emittable && r.trace_complete).count();
+    out.push_str(&format!(
+        "#\n# {use_counts} of the {} theorems report a use count and not a step count: their derivation is\n# not recorded, so `Thm::steps` falls back to `Thm::occurrences` and the number is true without\n# being the cost of a derivation. A `*` marks one.\n",
+        rows.len()
+    ));
     out.push_str(&format!(
         "# {} theorems in {modules} modules. {unnamed} function(s) in {SRC} build a theorem, no\n",
         rows.len()
@@ -1642,11 +1649,19 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
     out.push_str("# that is the part of the tree this index does not reach yet, counted here so the gap is a\n");
     out.push_str("# number and not a silence.\n");
     for r in rows {
+        // The count is `occurrences` for every row; the star says this one has no derivation
+        // behind it, so the same number is also what `Thm::steps` reports, and it cannot be
+        // read as the cost of a proof.
+        let count = if !r.emittable && r.trace_complete {
+            format!("{}*", r.occurrences)
+        } else {
+            r.occurrences.to_string()
+        };
         out.push_str(&format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             r.name,
             r.statement,
-            r.occurrences,
+            count,
             r.assumptions,
             r.module,
             r.place,
@@ -1680,6 +1695,26 @@ fn pin_text(rows: &[Row], unnamed: usize) -> String {
         "# emittable: {} theorem(s) of {} carry a derivation `recorder::emit` can write. This number\n# may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot\n# verify, and the artifact that verification runs on does not exist for it.\n",
         emittable,
         rows.len()
+    ));
+    let mut use_counts: Vec<&Row> = rows.iter().filter(|r| !r.emittable && r.trace_complete).collect();
+    use_counts.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
+    let mut by_module: Vec<(String, usize)> = Vec::new();
+    for r in &use_counts {
+        match by_module.last_mut() {
+            Some((m, n)) if *m == r.module => *n += 1,
+            _ => by_module.push((r.module.clone(), 1)),
+        }
+    }
+    let spread = by_module
+        .iter()
+        .map(|(m, n)| format!("{m} {n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    out.push_str(&format!(
+        "# no-derivation: {} theorem(s) of {} carry no recorded derivation at all, so the number in the\n# occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost\n# of a proof. By module: {}. This line is a fact about the tree, not a pin: it moves with the\n# tree, and the `*` in the index marks the same rows.\n",
+        use_counts.len(),
+        rows.len(),
+        spread
     ));
     let mut backed: Vec<&Row> = rows.iter().filter(|r| r.prover_backed).collect();
     backed.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
