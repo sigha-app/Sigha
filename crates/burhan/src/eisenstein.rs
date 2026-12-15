@@ -4135,7 +4135,7 @@ pub fn region_same(
 }
 
 /// `region_same` with its five hypotheses in front of it.
-fn region_same_stated() -> Result<Thm, Error> {
+pub(crate) fn region_same_stated() -> Result<Thm, Error> {
     let (a, b, kd, k, n, nn) = (
         Expr::var("a"),
         Expr::var("b"),

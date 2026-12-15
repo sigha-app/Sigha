@@ -824,6 +824,16 @@ pub fn report() -> Result<String, Error> {
             out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
         }
     }
+    // The triangle: the sharp bound's own cases. Five rows, because the
+    // nearest-`0` case is `region_same` and is counted there.
+    let triangle = crate::triangle::derived()?;
+    out.push_str(&format!("derived about the triangle ({}):\n", triangle.len()));
+    for (name, t) in &triangle {
+        out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+        if !t.hyps().is_empty() {
+            out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
+        }
+    }
     // The metric of `Z[w]`: the determinant's antisymmetry and the two atoms the
     // identities about the norm are assembled from.
     let metric = crate::metric::derived()?;
