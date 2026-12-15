@@ -458,3 +458,21 @@ mod sign_tests {
         println!("refuted kernel_steps={}", t.steps());
     }
 }
+
+/// The theorems this module proves, in the order they are built.
+///
+/// the three-element group and the sign it cannot carry. This list did not exist until 15 December 2026: the
+/// module proved its theorems and no index saw them, so every count the tree
+/// quoted was short of it.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    Ok(vec![
+        ("c3_g_is_not_e", c3_g_is_not_e()?),
+        ("c3_g2_is_not_e", c3_g2_is_not_e()?),
+        ("c3_g_is_not_g2", c3_g_is_not_g2()?),
+        ("c3_g_times_g", c3_g_times_g()?.1),
+        ("c3_g2_times_g2", c3_g2_times_g2()?.1),
+        ("c3_square_of_g_is_one", c3_square_of_g_is_one()?),
+        ("c3_square_of_g2_is_one", c3_square_of_g2_is_one()?),
+        ("the_sign_cannot_be_closed", the_sign_cannot_be_closed()?),
+    ])
+}

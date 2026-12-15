@@ -9,23 +9,28 @@
 # proving something else moves the fingerprint and turns the check red.
 #
 # module<TAB>theorems<TAB>steps<TAB>assumptions<TAB>fingerprint
-# unregistered: 20 function(s) in crates/burhan/src build a theorem and no `derived()` list names
+# unregistered: 18 function(s) in crates/burhan/src build a theorem and no `derived()` list names
 # them. The number may only go down: registering one lowers it in the same commit, and a
 # function that arrives without a list raises it. A row in `gates/matrix/helpers.tsv` accounts
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# emittable: 141 theorem(s) of 219 carry a derivation `recorder::emit` can write. This number
+# emittable: 141 theorem(s) of 266 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# prover-backed: 3 theorem(s) of 219 were closed by a search in `prove`, not by a proof the
+# prover-backed: 7 theorem(s) of 266 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
 #   affine/affine_adjugate_identity
 #   affine/affine_compose_is_associative
 #   eisenstein/mul_real_is_associative
+#   kraft/kraft_finite_tree
+#   kraft/kraft_leaves_le_two_to_the_cap
+#   kraft/kraft_sharp_leaf_bound
+#   kraft/kraft_two_pow_grows
 affine	4	600667	0	ceedf814d7f52842
+c3	8	98	0	18f4f09927ee24a6
 data	3	886	0	1ce08ac3fa076f91
 divmod	22	32393	9	615929e26274d28a
 dual	4	1864	0	5fc232427ef2b40d
@@ -33,6 +38,8 @@ eisenstein	68	500802	3	f8cba531f879f016
 eisenstein_nt	23	49362	0	686d7b27d88a7afc
 fraction	4	14393	0	2cfe334664a515eb
 grassmann	5	1993	0	462b77949a0a7dbe
+kraft	29	43918	0	b5c4bfb336056974
+machine	10	179	10	4f36c24abbef0ed6
 metric	3	4001	0	f2f5c16efc23d30a
 order	14	3986	11	3fb2c5520719ae5c
 parity	3	443	0	0c70a3c6e21f2542
@@ -45,8 +52,18 @@ trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
 z	14	20339	7	83898f12fcea9b60
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	219	1248908	30	93574cf133d3cf27
+all	266	1293103	40	eb711a0328f6a7fe
 #
-# trace-incomplete: 1 theorem(s) whose recorded derivation the recorder cannot emit, so
+# trace-incomplete: 11 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their step count is a count of the part that was recorded. The number may only go down.
+#   machine/prove_binary_xml_attribute_count_is_exact
+#   machine/prove_binary_xml_document_is_exact
+#   machine/prove_binary_xml_length_is_exact
+#   machine/prove_codepage_index_is_exact
+#   machine/prove_gif_side_is_exact
+#   machine/prove_pdf_revision_is_exact
+#   machine/prove_u16_field_is_exact
+#   machine/prove_u32_field_is_exact
+#   machine/prove_zip_entry_count_is_exact
+#   machine/prove_zip_length_is_exact
 #   pow/pow_add_all

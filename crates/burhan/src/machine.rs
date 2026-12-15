@@ -607,3 +607,23 @@ pub fn prove_index_in_range(len: u128, count: u128) -> Result<(Prop, Thm), Error
     let t = order::le_trans(&below, &count_le_len)?;
     Ok((hyp, t))
 }
+
+/// The theorems this module proves, in the order they are built.
+///
+/// the constants the program uses, each proved exact against its field. This list did not exist until 15 December 2026: the
+/// module proved its theorems and no index saw them, so every count the tree
+/// quoted was short of it.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    Ok(vec![
+        ("prove_gif_side_is_exact", prove_gif_side_is_exact()?.1),
+        ("prove_zip_length_is_exact", prove_zip_length_is_exact()?.1),
+        ("prove_zip_entry_count_is_exact", prove_zip_entry_count_is_exact()?.1),
+        ("prove_binary_xml_document_is_exact", prove_binary_xml_document_is_exact()?.1),
+        ("prove_binary_xml_length_is_exact", prove_binary_xml_length_is_exact()?.1),
+        ("prove_binary_xml_attribute_count_is_exact", prove_binary_xml_attribute_count_is_exact()?.1),
+        ("prove_pdf_revision_is_exact", prove_pdf_revision_is_exact()?.1),
+        ("prove_codepage_index_is_exact", prove_codepage_index_is_exact()?.1),
+        ("prove_u32_field_is_exact", prove_u32_field_is_exact()?.1),
+        ("prove_u16_field_is_exact", prove_u16_field_is_exact()?.1),
+    ])
+}

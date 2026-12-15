@@ -9,5 +9,3 @@
 #
 # name<TAB>the module that builds it<TAB>why it is outside the lists
 pua_policy_minimum	pua_policy	the Unicode private-use policy theorem; the module keeps no `derived()` list
-kraft_finite_tree	kraft	the Kraft bound; the module keeps no `derived()` list and returns its environment with the theorem
-kraft_denominator_is_two_to_the_cap	kraft	the denominator identity the Kraft bound rests on; same module, same reason

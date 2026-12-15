@@ -1287,10 +1287,6 @@ pub fn kraft_cap_succ_right() -> Result<(Env, Thm), Error> {
     let [k, p] = ["sk", "sp"].map(Expr::var);
     let z = symb(DZ, vec![]);
     let next = at(DS, &p);
-    println!(
-        "S want = {:?}",
-        env.normalize(&at(DS, &uadd(&z, &p))).unwrap()
-    );
     let base = convert(&env, &uadd(&z, &next), &at(DS, &uadd(&z, &p)))?;
     let step = crate::peano::chain(&[
         convert(&env, &uadd(&at(DS, &k), &next), &at(DS, &uadd(&k, &next)))?,
@@ -1957,22 +1953,16 @@ pub fn kraft_count_shift() -> Result<(Env, Thm), Error> {
     let base = {
         let a = count(&at(SHIFT, &nil));
         let b = count(&nil);
-        eprintln!("B1 {:?}", env.normalize(&a));
-        eprintln!("B2 {:?}", env.normalize(&b));
         convert(&env, &a, &b)?
     };
     let step = {
         let smaller = assume(count_shift_claim(&rest))?;
         let a = count(&at(SHIFT, &head));
         let b = suc(count(&at(SHIFT, &rest)));
-        eprintln!("S1 {:?}", env.normalize(&a));
-        eprintln!("S2 {:?}", env.normalize(&b));
         let opening = convert(&env, &a, &b)?;
         let mid = succ_congr(&smaller)?;
         let c = suc(count(&rest));
         let dd = count(&head);
-        eprintln!("S3 {:?}", env.normalize(&c));
-        eprintln!("S4 {:?}", env.normalize(&dd));
         let closing = convert(&env, &c, &dd)?;
         crate::peano::chain(&[opening, mid, closing])?
     };
@@ -2989,3 +2979,41 @@ mod tests {
     }
 }
 
+/// The theorems this module proves, in the order they are built.
+///
+/// the Kraft inequality, from the depth bookkeeping to the finite tree. This list did not exist until 15 December 2026: the
+/// module proved its theorems and no index saw them, so every count the tree
+/// quoted was short of it.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    Ok(vec![
+        ("kraft_depth_append", kraft_depth_append()?.1),
+        ("kraft_depth_shift", kraft_depth_shift()?.1),
+        ("kraft_weight_scale", kraft_weight_scale()?.1),
+        ("kraft_excess_append", kraft_excess_append()?.1),
+        ("kraft_excess_shift", kraft_excess_shift()?.1),
+        ("kraft_excess_raise", kraft_excess_raise()?.1),
+        ("kraft_finite_tree", kraft_finite_tree()?.1),
+        ("kraft_denominator_is_two_to_the_cap", kraft_denominator_is_two_to_the_cap()?.1),
+        ("kraft_sum_scale", kraft_sum_scale()?.1),
+        ("kraft_cap_add_zero", kraft_cap_add_zero()?.1),
+        ("kraft_cap_succ_right", kraft_cap_succ_right()?.1),
+        ("kraft_cap_add_commutes", kraft_cap_add_commutes()?.1),
+        ("kraft_tree_bridge", kraft_tree_bridge()?.1),
+        ("kraft_cap_measure_adds", kraft_cap_measure_adds()?.1),
+        ("kraft_cap_measure", kraft_cap_measure()?.1),
+        ("kraft_two_pow_is_a_successor", kraft_two_pow_is_a_successor()?.1),
+        ("kraft_weight_at_least_one", kraft_weight_at_least_one()?.1),
+        ("kraft_count_le_sum", kraft_count_le_sum()?.1),
+        ("kraft_leaves_le_two_to_the_cap", kraft_leaves_le_two_to_the_cap()?.1),
+        ("kraft_two_pow_adds", kraft_two_pow_adds()?.1),
+        ("kraft_two_pow_is_a_pow_of_the_measure", kraft_two_pow_is_a_pow_of_the_measure()?.1),
+        ("kraft_count_shift", kraft_count_shift()?.1),
+        ("kraft_count_append", kraft_count_append()?.1),
+        ("kraft_denominator_power", kraft_denominator_power()?.1),
+        ("kraft_depth_diff_of_zero", kraft_depth_diff_of_zero()?.1),
+        ("kraft_two_pow_grows", kraft_two_pow_grows()?.1),
+        ("kraft_max_depth_adds", kraft_max_depth_adds()?.1),
+        ("kraft_two_pow_respects_the_measure", kraft_two_pow_respects_the_measure()?.1),
+        ("kraft_sharp_leaf_bound", kraft_sharp_leaf_bound()?.1),
+    ])
+}
