@@ -8096,6 +8096,12 @@ fn zero_norm_zeq(x: &Expr, y: &Expr, xy: &Thm, zero: &Expr) -> Result<Thm, Error
 /// One of the four cases: `h1 : p1 + k1 = q1` and `h2 : p2 + k2 = q2`, with
 /// `positive`/`negative` the two halves of the norm equation and `h_norm` the
 /// equation `negative = positive` it gives at `n = 0`.
+// Twelve coordinates and the two derivations that order them: `a1`, `b1`, `a2`, `b2` are the
+// two signed points, `k1`/`k2` the terms the norm is taken at, `h1`/`h2` the derivations that
+// put each point in its region, and `negative`, `positive`, `h_norm`, `zero` the four facts the
+// case splits on. They are the lemma's own statement, so a struct would rename them without
+// making any of them optional, and would hide which one the proof is reading. This is the case
+// the lint names, not a signature that grew.
 #[allow(clippy::too_many_arguments)]
 fn zero_norm_branch(
     a1: &Expr,
@@ -8228,6 +8234,8 @@ pub fn norm_z_zero_signed() -> Result<Thm, Error> {
     all_intro("a1", &t)
 }
 
+// The second case: the same coordinates without the second point's `k2` and `h2`, ten in all,
+// and the same reason - they belong to the statement the proof is about, not to the function.
 #[allow(clippy::too_many_arguments)]
 fn zero_norm_second(
     a1: &Expr,
