@@ -8,6 +8,12 @@ Nothing here is a row of the library index (`docs/burhan-library.md`). Every num
 measurement on the tree named beside it, and the caveats at the end are part of the numbers, not
 a footnote to them.
 
+**The numbers below are for the same identity, not the same code.** The measured statement is
+the one the library proves; the code that produced it in the harness is not the library's code
+path, and one function in the chain is not on origin at all. If that sentence is dropped, the
+24.8 and the 21,000 become numbers about something that is not there - so it is here, first,
+and again in the first caveat in the measuring agent's own words.
+
 ## 1. `ring`
 
 `ring::collect_side` with `prove::sum_equal`: a normaliser that carried both sides of an identity
@@ -43,19 +49,31 @@ origin with it.
 swap at each level, and a new kernel rule is not allowed. So the cost is structural and not a bad
 implementation, and the route was removed rather than optimised.
 
-## The caveats, which are part of the numbers
+## The caveats, in the words of the measurement
 
-1. **The shape `cost ∝ path length x term size` is inferred from the totals**, not from binding a
-   call to a call: the measurement gives the sum, and the sum is what the shape explains.
-2. **`recorder::*_congr` is not measured to copy.** That the congruence rules duplicate work is
-   the reading the 85% supports, not something the harness counted node by node.
-3. **The harness used the same identity, not the same code.** The measured identity is the same
-   statement the library proves; the code that produced it in the harness is not the library's
-   code path.
-4. **The 4 GB and 6 GB figures are not measured.** The peak that was measured is 1,499 MB, and
-   anything above it is an extrapolation.
-5. **The 1,042,352 is `Thm::occurrences()` of the theorem, not a count taken from `lift`.** It is
-   the size of the theorem's tree, which is what the route had to lift.
+Five things the measurement does not establish. They are quoted as written, and a number without
+them would be a stronger claim than the one that was made.
+
+> الأرقام دي لنفس الهوية (6 أعداد، 96 مونوميال)، مش لنفس الكود.
+> `shear_transports_representation` نفسها مش على origin؛ الـharness بيبنيها بـbuilder من
+> `measure_shear_t2.rs` ويديها لـ`derive_terms`.
+
+> مش مقيس: علاقة الزمن بحجم كل نداء على حدة (قست الإجمالي بس)، فـ«تربيعي» استنتاج من الإجمالي
+> مش من ربط نداء بنداء. ومش مقيس: هل `recorder::*_congr` بيعمل نسخ كاملة ولا شغل تاني بالنسبة
+> للعقدة.
+
+> الصندوق 2 جيجا RAM و1 نواة. درجتا 4 و6 جيجا **مش مقيستين هنا** (مش مستحيلتين). اللي اتقاس:
+> 2 جيجا (`ulimit -v`، بالـsnapshots مات OOM، من غيرها خلص بذروة 1,499MB).
+
+> `instantiations()`: grep على كل `crates/*.rs`: لا نداء ليها خارج تعريفها (`derive.rs` سطر 179)
+> ولا في أي اختبار في `derive.rs`. بتقرأ `before`/`after` عن طريق `Step::instantiation()`
+> (سطر 145-146) فقط. على الشجرة اللي عندي مش مستخدمة.
+
+> مرجع النهائي: `steps()`=459,022، `occurrences()`=1,042,352 على ثبات (DAG مشارك).
+
+The last one is the one to read twice: **1,042,352 is `Thm::occurrences()` of the theorem, not a
+count taken from `lift`.** It is the size of the theorem's tree, which is what the route had to
+lift, and the 459,022 `Thm::steps()` beside it is the same theorem's distinct records.
 
 A number without its caveats becomes an argument; a number with its caveats stays a measurement.
 

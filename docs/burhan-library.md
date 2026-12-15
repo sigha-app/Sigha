@@ -644,11 +644,11 @@ with it. It paid 17x the size of the term it lifted for every step, and clipping
 kernel rule that is not allowed - so it was removed rather than optimised, and `ring` went
 earlier for the same kind of reason.
 
-**Its numbers, the five caveats that belong to them, and the source line are in
+**Its numbers, the five caveats in the measuring agent's own words, and the source line are in
 `docs/removed-routes.md`**, and that file is the source: the 24.8-level average path, the
 21,000 nodes a step against a 621-node term, the 85% in two congruence rules, the 102.7 million
 nodes for 1,042,352 uses, 263 ns a node, 1,499 MB and 41 s are there with what each one does
-not establish. This page does not repeat them.
+not establish. This page does not repeat them. The first line of that file is the one that matters: the numbers are for the same identity, not the same code.
 
 **The rule both removals leave behind:** measure the per-step cost against the term size
 **before** building on a route. It is written in `docs/removed-routes.md` too, and it is the
