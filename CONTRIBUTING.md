@@ -111,6 +111,26 @@ declaration whose sentence no site computes is refused, and a reason cannot drif
 away from the code it is about. `lzw` is declared by position: the functions that
 call the decoder are what that law is.
 
+A `catchall` declaration goes on the arm that answers for shapes it does not name,
+and it has to be that arm's first statement. The check strips the declaration and
+asks whether the rest of the body is the answer, so a declaration written after
+something else is a declaration the gate cannot see. A declaration on a named arm
+is a `stray` even when that arm answers `None`, because a named arm answers for the
+shape it names and not for the shapes it does not know.
+
+The failure text is where this is easy to get wrong. On `burhan/at-close`, 15
+December 2026, `prop` was declared on `Hyp::Var(_) => None` and the gate printed
+
+    catchall: 168 sites checked, 1 with an arm that carries no declaration, 1 declarations where no such arm is
+    no law crates/burhan/src/tactics.rs:486: crates/burhan/src/tactics.rs::prop | match self {
+    stray  crates/burhan/src/tactics.rs: 1 declaration(s) and 0 arm(s) that answer for a shape they do not know
+
+The fix it suggests, moving the declaration onto the `_` arm, was already the fix;
+what it printed was `_ => false` while the arm answers `None`, and taking that
+literally moved the reported site from 483 to 486 and left `stray` at 1. Declaring
+inside the `_` arm that answers `None` cleared both numbers in one edit. So read the
+arm's answer before reading the suggestion.
+
 Why a row could not do this job, measured on 12 December 2026. On the tree at
 `5cfd1a5`, inserting one comment line above a `match` that carries a catch-all
 arm - changing no decision - printed
