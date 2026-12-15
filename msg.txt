@@ -1,0 +1,46 @@
+eisenstein: the norm is anisotropic - the area form of Z[omega] is definite
+
+`norm_nat(a, b, k, n) |- n = 0 -> (a = 0 and b = 0)`, and the step it stands
+on, `squares_zero`: `x*x = 0 |- x = 0`. Named for the geometry: `N(x + y*omega)`
+is the area of the parallelogram the two coordinates span, so a norm that
+vanishes only at the origin is the area form having a definite sign. The 3 in
+`(2*mu + nu)^2 + 3*nu^2` is the discriminant of that same form, which is why it
+keeps turning up in the hexagonal lattice; a reader should not have to
+rediscover that.
+
+Where it came from: `wip/burhan-norm-positive` at `b25375388d` carried these two
+off the old base `6bc193d1e8`. They are landed here, re-authored, on the current
+tree, so that one theorem is the home of this fact rather than one per lane. The
+sharp-third lane proves the same thing three ways over - `square_zero_local`,
+`squares_zero`, `form_zero`, `form_zero_plus` - and its own comment already says
+the local square lemma goes when this lands. That dedupe is the point of this
+commit; it is not done in the sharp-third lane because that lane is mid-assembly
+and nothing is refactored mid-flight.
+
+The shared layer, recorded now and moved later: in dimension two the
+determinant of two vectors is the area they span, so the 2x2 determinant
+theorems, `norm_nat` and this theorem are one layer. Three lanes read it - Gauss
+reduction of a lattice uses `|b1 and b2|` for correctness and termination and on
+Z[omega] that reduction is the Euclidean algorithm; the preimage of `alpha` mod
+`beta` is the closest-vector problem in dimension two, which Gauss reduction
+solves exactly, and it is the same `q` the sharp-1/3 bound needs; and the tensor
+lane's lower bound is the area form never vanishing. The paragraph saying so is
+in the module header, so the move is not rediscovered later.
+
+Counters, tree `d330ef8faf`, counter `steps()` with the tree's own recorder:
+`squares_zero` 189, `norm_nat_zero` 406, both with no hypothesis left.
+Catalogue, counter `occurrences()`: eisenstein 499,406 -> 500,802, all
+1,247,512 -> 1,248,908; theorems 217 -> 219. The pin that moves is `emittable`,
+139 -> 141, raised by name: both theorems carry a derivation `recorder::emit` can
+write, so the number of theorems the checker can verify rises by two, which is
+what that pin counts.
+
+What is not there: `norm_nat_zero` has no consumer in this commit. `squares_zero`
+is cited by the tensor lane's anisotropy next, and `norm_nat_zero` waits for the
+sharp-third lane to rebase and delete its four copies.
+
+Checked-by: the merge gate (cargo test -p burhan --lib eisenstein: 8 passed; build 0 warnings; catalogue --check clean on this tree)
+Lane: lane/norm-anisotropy
+Gates: catalogue --check; emittable 139 -> 141 by name
+Base: d330ef8faf
+Files: crates/burhan/src/eisenstein.rs, gates/catalogue.tsv
