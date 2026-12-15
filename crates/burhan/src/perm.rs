@@ -97,6 +97,9 @@ fn close8(t: Thm) -> Result<Thm, Error> {
     close4(t)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the permutations of a sum";
+
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));

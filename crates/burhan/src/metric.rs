@@ -179,6 +179,9 @@ pub fn split_doubling() -> Result<Thm, Error> {
     Ok(theorem)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the metric";
+
 /// The theorems this module registers, in the order a reader wants them.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![

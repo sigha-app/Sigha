@@ -740,6 +740,9 @@ pub(crate) fn norm_coordinates(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> (E
 
 
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about integers";
+
 /// The theorems about integers, in the order a reader wants them.
 ///
 /// Every one of these takes a theorem and gives one back, so none of them has a
@@ -870,7 +873,7 @@ cell! {
     row: "z",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("z_le_add", "zorder.rs", 334, "eb23a1b84bdfc7a8"), theorem("z_le_scale", "zorder.rs", 293, "00b9c67490729161"), test("crates/burhan/tests/proofs.rs::the_integer_order_survives_adding_and_scaling")],
+    evidence: [theorem("z_le_add", "zorder.rs", 313, "eb23a1b84bdfc7a8"), theorem("z_le_scale", "zorder.rs", 272, "00b9c67490729161"), test("crates/burhan/tests/proofs.rs::the_integer_order_survives_adding_and_scaling")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -880,7 +883,7 @@ cell! {
     row: "z",
     column: "total",
     state: "proved",
-    evidence: [theorem("z_le_total", "zorder.rs", 232, "365342f8fc03db28"), test("crates/burhan/tests/proofs.rs::the_integer_order_is_total")],
+    evidence: [theorem("z_le_total", "zorder.rs", 211, "365342f8fc03db28"), test("crates/burhan/tests/proofs.rs::the_integer_order_is_total")],
     risk: "-",
     shape: "-",
     note: "-",

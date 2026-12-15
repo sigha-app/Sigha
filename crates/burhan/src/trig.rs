@@ -239,6 +239,9 @@ pub fn three_four_five_is_a_pythagorean_triple() -> Result<Thm, Error> {
     trans(&total, &sym(&square)?)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the law of cosines";
+
 /// The theorems this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![

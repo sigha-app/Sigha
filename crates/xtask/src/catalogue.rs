@@ -157,7 +157,7 @@ pub fn run(args: &[String]) -> i32 {
                 match args.get(i).and_then(|v| named_pins(v)) {
                     Some(names) => raise_pin.extend(names),
                     None => {
-                        eprintln!("catalogue: --raise-pin names the pin whose rise is the decision: `--raise-pin unregistered`, `--raise-pin prover-backed`, or both at once - `--raise-pin unregistered,prover-backed`. The reason goes in the commit that carries it");
+                        eprintln!("catalogue: --raise-pin names the pin whose rise is the decision: `--raise-pin unregistered`, `--raise-pin prover-backed`, `--raise-pin emittable`, `--raise-pin trace-incomplete`, or several at once - `--raise-pin prover-backed,emittable`. The reason goes in the commit that carries it");
                         return EXIT_USAGE;
                     }
                 }
@@ -537,10 +537,24 @@ fn print_module(module: &str) -> i32 {
             return 1;
         }
     };
+    print!("{}", row_text(&entries));
+    0
+}
+
+/// The rows of a module, as the text `--dump-rows` writes and the dump reads back.
+///
+/// One function for both halves on purpose: the dump is built by printing a module
+/// in a subprocess and reading the lines here, and a statement that carries a tab
+/// or a newline is the way one printed row becomes two fields or two lines. The
+/// replacement is what makes the round trip a round trip, and a test beside this
+/// one holds it: whatever the tree carries, the rows read back are as many as the
+/// module has theorems.
+fn row_text(entries: &[burhan::catalogue::Entry]) -> String {
     let clean = |s: &str| s.replace(['\t', '\n'], " ");
-    for e in &entries {
-        println!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+    let mut out = String::new();
+    for e in entries {
+        out.push_str(&format!(
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             e.module,
             e.name,
             e.occurrences,
@@ -555,9 +569,9 @@ fn print_module(module: &str) -> i32 {
                 .collect::<Vec<_>>()
                 .join(";"),
             e.derivation
-        );
+        ));
     }
-    0
+    out
 }
 
 /// Every module's rows, one process a module.
@@ -580,7 +594,7 @@ fn collect_entries() -> Result<Vec<burhan::catalogue::Entry>, String> {
         "catalogue: measuring {} module(s), one process each; the pin is written only after the last one reports",
         modules.len()
     );
-    for (i, (module, _)) in modules.iter().enumerate() {
+    for (i, (module, _, _)) in modules.iter().enumerate() {
         eprintln!("catalogue: measuring {}/{}, {module}", i + 1, modules.len());
         let run = std::process::Command::new(&exe)
             .arg("catalogue")
@@ -740,7 +754,7 @@ fn build_with(
         .collect();
     let listed: BTreeSet<String> = burhan::catalogue::MODULES
         .iter()
-        .map(|(m, _)| m.to_string())
+        .map(|(m, _, _)| m.to_string())
         .collect();
     for m in &registering {
         if !listed.contains(m) {
@@ -2343,4 +2357,28 @@ mod entry_tests {
         );
     }
 
+}
+
+#[cfg(test)]
+mod row_tests {
+    /// A row printed and a row read back are one row. `--dump-rows` prints each
+    /// module in a subprocess and reads the lines back here, so a statement that
+    /// carries a newline is a printed row that becomes two lines and a theorem the
+    /// dump loses. Whatever the tree carries, the rows read back are as many as
+    /// the module has theorems.
+    #[test]
+    fn a_printed_row_reads_back_as_one_row() {
+        for (module, _, _) in burhan::catalogue::MODULES {
+            let entries = burhan::catalogue::build_module(module).expect("the module builds");
+            let text = super::row_text(&entries);
+            let back = super::parse_rows(&text).expect("the rows it printed are rows it can read");
+            assert_eq!(
+                back.len(),
+                entries.len(),
+                "{module} prints {} row(s) for {} theorem(s)",
+                back.len(),
+                entries.len()
+            );
+        }
+    }
 }

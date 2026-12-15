@@ -484,6 +484,9 @@ pub fn min_right(p: &Expr, q: &Expr, c: &Expr, p_eq_c: &Thm, c_le_q: &Thm) -> Re
     or_intro_right(&other, &half)
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the smaller of two numbers";
+
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![

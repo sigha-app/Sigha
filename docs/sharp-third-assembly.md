@@ -46,6 +46,14 @@
 | ربط الركن بالـregion | — | ⬜ |
 | `norm_mul_mixed` | — | ⬜ عند لين الإقليدية |
 
+**تصحيح، متحقَّق على `8ce33113`:** الـ⬜ اللي فوق مش كلهم صح. الأمر
+`git grep -n 'fn element_mul\|fn mul_element\|norm_mul_mixed' origin/main -- crates/burhan/src`
+بيرجع فاضي، فضرب Z[ω] و`norm_mul_mixed` **لسه مش موجودين** — الـ⬜ بتاعهم صح. لكن
+`distance_le_of_region` (`eisenstein.rs:3498`) و`coordinates_of_divides`
+(`eisenstein_nt.rs:1194`) **موجودين ومسجلين**، فسطر «ربط الركن بالـregion» مش دقيق: القطعة موجودة،
+الناقص هو التجميع. وسطر «هوية الإحداثيات» محتاج يسمّي الهوية المقصودة
+(`N(r)*(N*N) = N(β)*n`) عشان مايتلخبطش مع `coordinates_of_divides`.
+
 ### الحفرة اللي كانت في التلاتة: `crate::kernel::` بدل الـwrapper
 
 `region_sharp` و`region_mixed` و`region_same` كانوا **`hole`** مش `emittable`،

@@ -1,7 +1,4 @@
 #
-#
-#
-#
 #               a proof about a constant.
 #               a rule is not a property of an operation, so it is not a cell.
 #               at three numerals). The general claim is the cell; the instance is not a second one.
@@ -124,6 +121,7 @@ ceil_costs_one	applied	divmod.rs
 ceil_down	rule	kernel.rs
 ceil_intro	rule	kernel.rs
 ceil_up	rule	kernel.rs
+close_at	structural	tactics.rs
 coeffs	pending	eisenstein.rs
 compose_is_associative	pending	affine.rs
 convert	structural	kernel.rs
@@ -169,9 +167,13 @@ fact_zero	pending	data.rs
 false_elim	rule	kernel.rs
 fold_stated	pending	triangle.rs
 form_at_most_square	pending	eisenstein.rs
+form_le_additive	pending	eisenstein.rs
+form_zero	pending	eisenstein.rs
+form_zero_plus	pending	eisenstein.rs
 four_a3_is_k_plus_three_x	pending	eisenstein.rs
 four_at	pending	eisenstein.rs
 four_b3_is_x_minus_k	pending	eisenstein.rs
+four_form_le_three_quarters	pending	eisenstein.rs
 four_form_z	pending	t2.rs
 four_norm	pending	eisenstein.rs
 four_norm_le	pending	eisenstein.rs
@@ -254,6 +256,8 @@ norm_nat_unique	pending	eisenstein.rs
 norm_nat_zero	pending	eisenstein.rs
 norm_negative_split	instance	eisenstein.rs
 norm_positive_split	instance	eisenstein.rs
+norm_value_at_the_distance	pending	eisenstein.rs
+norm_value_le_the_larger	pending	eisenstein.rs
 norm_z_to_norm_nat	pending	eisenstein.rs
 norm_z_unique	pending	eisenstein.rs
 norm_z_unit_neg	pending	eisenstein.rs
@@ -261,6 +265,7 @@ norm_z_unit_neg_omega	pending	eisenstein.rs
 norm_z_unit_neg_omega2	pending	eisenstein.rs
 norm_z_unit_omega	pending	eisenstein.rs
 norm_z_unit_omega2	pending	eisenstein.rs
+norm_z_zero_octant	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs
 not_succ_le_self	pending	eisenstein.rs
@@ -353,6 +358,7 @@ three_bd_square	pending	eisenstein.rs
 three_four_five_is_a_pythagorean_triple	pending	trig.rs
 three_is_one_plus_omega_times_one_minus_omega_squared	pending	eisenstein_nt.rs
 three_lt_four	pending	eisenstein.rs
+three_products_are_an_algorithm	pending	eisenstein.rs
 top_blade_squares_to_zero	pending	grassmann.rs
 trans	structural	kernel.rs
 triangle_split_stated	pending	triangle.rs
@@ -371,10 +377,12 @@ unit_omega	pending	eisenstein_nt.rs
 unit_omega_squared	instance	eisenstein_nt.rs
 unit_one	pending	eisenstein_nt.rs
 wedge_is_antisymmetric	pending	metric.rs
-wrap_at	structural	tactics.rs
 wrap	structural	tactics.rs
+wrap_at	structural	tactics.rs
 z_add_congr	applied	z.rs
 z_add_zero	pending	z.rs
+z_bounds_of_the_distance_left	pending	zorder.rs
+z_bounds_of_the_distance_right	pending	zorder.rs
 z_elim	rule	kernel.rs
 z_eq_by_identity	pending	t2.rs
 z_intro	rule	kernel.rs
@@ -400,4 +408,3 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
-close_at	structural	tactics.rs

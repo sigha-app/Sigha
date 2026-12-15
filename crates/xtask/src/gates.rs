@@ -7,6 +7,49 @@
 //! now. CI's four required checks are the only automatic barrier, and they run
 //! after the push rather than before it.
 //!
+//! ## A deleted branch takes its documents with it, and nothing guards them
+//!
+//! `docs/removed-theorems.md` and `docs/removed-routes.md` are the record a theorem
+//! gets before a branch is deleted. There is no such record for the documents: a
+//! `README.md`, a page under `crates/burhan/docs`, any `.md` a branch edited goes
+//! with the branch and no gate notices. Before deleting one, list the files in it
+//! that are not code and say where each one lives - on main, in another live
+//! branch, or only there - and a file that lives only there is a reason to land the
+//! branch, not a reason to delete it.
+//!
+//! ## The pin is measured, and CI is the instrument when the tool cannot finish
+//!
+//! The pin is measured. When the tool cannot finish measuring in this environment,
+//! CI is the instrument, and the merge waits on its result, not on an estimate. A
+//! number typed into `gates/catalogue.tsv` from arithmetic is a number nobody took.
+//!
+//! ## A module that is not in `MODULES` is not in the index
+//!
+//! `catalogue.rs` names every module that registers theorems. A branch that adds a
+//! module and forgets that list breaks nothing: the tree builds, the tests pass, and
+//! every theorem in the new module is outside the index. On 15 December a lane added
+//! `lattice` with six theorems and no `MODULES` row; the missing row was found by
+//! reading the file, not by a gate. When a branch adds a module, the row is part of
+//! the change, and `catalogue --check` on the merged tree is what says so.
+//!
+//! ## A claim of absence names the command and the tree
+//!
+//! A document that says something is not in the tree carries the command it checked
+//! with and the tree it checked, beside the claim. On 15 December the library page
+//! said `coordinate_division` was on no ref while the function was on main, unregistered,
+//! at `eisenstein.rs:7066`: the sentence and the tree disagreed and nothing compared
+//! them. The rule is not library-specific.
+//!
+//! ## A green result is a result about a tree, not about a branch
+//!
+//! Any edit after the gates ran, including `git checkout` of a single file and
+//! `git commit --amend`, invalidates every gate result. Re-run all gates; a green
+//! result from before the edit is not evidence. On 15 December a warning cleanup
+//! removed one `use` line, the gates passed, `pi.rs` was then restored from main
+//! and the commit amended, and `graph --check` was red on main for two minutes:
+//! the map had been regenerated for a tree that was no longer the tree being
+//! pushed.
+//!
 //! What was kept is every check the aggregate ran, reachable on its own, each
 //! reporting its own verdict and its own exit code:
 //!

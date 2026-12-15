@@ -1446,6 +1446,9 @@ pub fn unit_minus_omega() -> Result<Thm, Error> {
     )
 }
 
+/// The heading `peano::report` prints this module under.
+pub const LABEL: &str = "derived about the number theory on the Eisenstein integers";
+
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let x = coords("x");

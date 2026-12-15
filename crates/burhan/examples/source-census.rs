@@ -133,7 +133,7 @@ fn main() {
     let mut unsolved: Vec<String> = Vec::new();
     let mut outside: Vec<String> = Vec::new();
     let mut symbolic: Vec<String> = Vec::new();
-    for (module, list) in burhan::catalogue::MODULES {
+    for (module, _, list) in burhan::catalogue::MODULES {
         let theorems = list().unwrap_or_else(|e| panic!("the {module} list builds: {e:?}"));
         for (name, theorem) in theorems {
             written += 1;
@@ -224,7 +224,7 @@ fn main() {
     println!("in the grammar, closed by `by auto`: {solved} {closed:?}");
     // The shape split: what each statement outside the grammar is waiting on.
     let mut groups: Vec<(Vec<&'static str>, Vec<String>)> = Vec::new();
-    for (module, list) in burhan::catalogue::MODULES {
+    for (module, _, list) in burhan::catalogue::MODULES {
         for (name, theorem) in list().unwrap_or_else(|e| panic!("the {module} list builds: {e:?}")) {
             let mut set = Vec::new();
             shapes(theorem.concl(), &mut set);
