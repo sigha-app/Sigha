@@ -574,6 +574,7 @@ stops at an assumption. It is a column of the index above, not a footnote, becau
 
 | theorem | place | hypotheses | `Thm::occurrences` | what the assumption is |
 | --- | --- | --- | --- | --- |
+| `pow_add_all` | `pow.rs:171` | 0 | 723 | none: the row carries no hypothesis and still has no derivation |
 | `prove_gif_side_is_exact` | `machine.rs:469` | 1 | 14 | the step the derivation stops at, carried as a hypothesis |
 | `prove_zip_length_is_exact` | `machine.rs:487` | 1 | 14 | the step the derivation stops at, carried as a hypothesis |
 | `prove_zip_entry_count_is_exact` | `machine.rs:498` | 1 | 53 | the step the derivation stops at, carried as a hypothesis |
@@ -584,12 +585,19 @@ stops at an assumption. It is a column of the index above, not a footnote, becau
 | `prove_codepage_index_is_exact` | `machine.rs:559` | 1 | 14 | the step the derivation stops at, carried as a hypothesis |
 | `prove_u32_field_is_exact` | `machine.rs:570` | 1 | 14 | the step the derivation stops at, carried as a hypothesis |
 | `prove_u16_field_is_exact` | `machine.rs:578` | 1 | 14 | the step the derivation stops at, carried as a hypothesis |
-| `pow_add_all` | `pow.rs:171` | 0 | 723 | none: the row carries no hypothesis and still has no derivation |
 
-`pow_add_all` is the one that needs a sentence: zero hypotheses and a hole, so it is not an
-assumption a reader can see - the derivation is missing and the statement stands on the
-kernel's word. The ten `machine` rows each carry one hypothesis, which is the step their
-derivation stops at.
+`pow_add_all` is first because it is the cleanest kind of hole: zero hypotheses, so there is no
+hidden assumption to read - the derivation itself is missing and the statement stands on the
+kernel's word. The ten `machine` rows after it each carry one hypothesis, which is the step
+their derivation stops at, and a reader can see what they rest on.
+
+**A named hole, and the largest one: the primary route has no counter.** `triangle.rs` has no
+`derived()` list at all, so the primary route has no row in this index and no counter, and its
+numbers are not in the index: what this page can give it is six builders and their lines, which
+is documentation and not measurement. The pin does not see the route the project calls primary.
+Registering it is work in hand elsewhere; when it lands the route gets a counter and this page
+is recounted from the tree. Until then this paragraph is the record, and it is here rather than
+in a footnote on purpose.
 
 ## The routes: more than one way to the same statement
 
@@ -698,6 +706,8 @@ calls them, and no matrix cell claims them.
 | `z_mul_add` | `((((a1 + b1) * c1) + ((a2 + b2) * c2)) - (((a1 + b1) * c2) + ((a2 + b2) * c1))) = ((((a1 * c1) + (a2 * c2)) + ((b1 * c1) + (b2 * c2))) - (((a1 * c2) + (a2 * c1)) + ((b1 * c2) + (b2 * c1))))` | 327 | `structural` | `z` |
 | `z_mul_assoc` | `(((((a * c) + (b * d)) * e) + (((a * d) + (b * c)) * f)) - ((((a * c) + (b * d)) * f) + (((a * d) + (b * c)) * e))) = (((a * ((c * e) + (d * f))) + (b * ((c * f) + (d * e)))) - ((a * ((c * f) + (d * e))) + (b * ((c * e) + (d * f)))))` | 2,119 | `instance` | `z` |
 | `z_mul_comm` | `(((a * c) + (b * d)) - ((a * d) + (b * c))) = (((c * a) + (d * b)) - ((c * b) + (d * a)))` | 227 | `instance` | `z` |
+
+**The rule and its date.** A counter whose definition changes carries its definition and the date beside it, or the next reader compares two numbers that were never the same thing. This one is 98 unused at `a17dc381`, 15 December 2026, by the rule in the paragraph above. The number before it was 156, under a looser rule that counted any mention of a builder as a call; that rule is not used, and the 156 is not quoted as a comparison.
 
 ### Unused claims: 87 final results nobody builds on
 
@@ -978,6 +988,13 @@ pieces on either side.
 
 A round looking for a finished pair to sweep - a new statement that could replace an old one
 outright - came back with four findings, and the answer is that no pair is ready.
+
+| new | old | the measured difference | verdict |
+| --- | --- | --- | --- |
+| `norm_mul_z` 7,638 `Thm::steps()` / 29,370 `Thm::occurrences()`, zero hypotheses | `norm_mul_at` 7,525 / 31,431, one premise `(3*(b*d) + k) = ...` and a free `k` | 113 steps and 2,061 occurrences apart, and one hypothesis fewer on the new one | not a replacement: one is conditional and the other is not |
+| `t2::polynomial` (`t2.rs:585`), one call site | `prove::polynomial` (`prove.rs:654`), one call site | one call site each; 10 mentions against 14 | no pair: neither is retired, and the counts that matter are equal |
+| `expand_all` + `same_terms_flat`, 18 call sites | `ring::collect_side` + `prove::sum_equal`, removed in `a19ab833` | the old route cannot be measured again: 1,047 MB and 761,440 steps were recorded before it went | the general route is what the tree calls |
+| - | `sum_equal` | no `fn` of that name in `crates/burhan/src` | nothing to replace |
 
 **`sum_equal` is not there to be replaced.** No `fn sum_equal` exists in `crates/burhan/src`;
 `affine.rs:31` and `affine.rs:397` both say it went with the `ring` normaliser it wrapped,
