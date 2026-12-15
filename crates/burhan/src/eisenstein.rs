@@ -8603,27 +8603,37 @@ mod measure_norm_mul_at_elements {
 
     #[test]
     fn the_general_multiplicativity() -> Result<(), Error> {
-        let v = Expr::var;
-        let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-        let y = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
-        let t = norm_mul_at_elements(&x, &y)?;
-        println!(
-            "NMUL_AT state={} steps={} occ={} hyps={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences(),
-            t.hyps().len()
-        );
-        let mut closed = t;
-        for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
-            closed = all_intro(name, &closed)?;
-        }
-        println!(
-            "NMUL_CLOSED state={} steps={} occ={}",
-            closed.derivation_state(),
-            closed.steps(),
-            closed.occurrences()
-        );
+        // The proof is wide and the kernel walks it recursively; libtest gives a test
+        // 8 MiB and that overflows. The proof is unchanged - only the stack it runs on.
+        let handle = std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| -> Result<(), Error> {
+            let v = Expr::var;
+            let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+            let y = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
+            let t = norm_mul_at_elements(&x, &y)?;
+            println!(
+                "NMUL_AT state={} steps={} occ={} hyps={}",
+                t.derivation_state(),
+                t.steps(),
+                t.occurrences(),
+                t.hyps().len()
+            );
+            let mut closed = t;
+            for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
+                closed = all_intro(name, &closed)?;
+            }
+            println!(
+                "NMUL_CLOSED state={} steps={} occ={}",
+                closed.derivation_state(),
+                closed.steps(),
+                closed.occurrences()
+            );
+            Ok(())
+    
+            })
+            .expect("the measurement thread starts");
+        handle.join().expect("the measurement runs").expect("the proof builds");
         Ok(())
     }
 }

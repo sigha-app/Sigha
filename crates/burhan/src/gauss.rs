@@ -504,14 +504,24 @@ mod measure {
     /// never registered, priced at the normaliser that collects like terms.
     #[test]
     fn the_transport_identity_at_the_new_normaliser() -> Result<(), Error> {
-        let t = shear_transports_representation()?;
-        println!(
-            "SHEAR_TRANSPORT state={} steps={} occ={} hyps={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences(),
-            t.hyps().len()
-        );
+        // The proof is wide and the kernel walks it recursively; libtest gives a test
+        // 8 MiB and that overflows. The proof is unchanged - only the stack it runs on.
+        let handle = std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| -> Result<(), Error> {
+            let t = shear_transports_representation()?;
+            println!(
+                "SHEAR_TRANSPORT state={} steps={} occ={} hyps={}",
+                t.derivation_state(),
+                t.steps(),
+                t.occurrences(),
+                t.hyps().len()
+            );
+            Ok(())
+    
+            })
+            .expect("the measurement thread starts");
+        handle.join().expect("the measurement runs").expect("the proof builds");
         Ok(())
     }
 }
