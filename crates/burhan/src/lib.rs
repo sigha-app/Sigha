@@ -62,6 +62,7 @@ pub mod zorder;
 pub mod source;
 pub mod environment;
 pub mod fraction;
+pub mod gauss;
 pub mod grassmann;
 pub mod t2;
 pub mod tensor;
