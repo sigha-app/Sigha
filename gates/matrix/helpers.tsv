@@ -217,6 +217,7 @@ expand_mul	prove.rs	a878cd008e66f7e1
 expand_prop	defs.rs	dbd1781179b511e1
 expand_prop_name	defs.rs	419848947cdbe5db
 expand_row	prove.rs	94b867227684d01e
+expanded	eisenstein.rs	f8c8a480d1caaca7
 expr	elaborate.rs	f121f12ffa9877e4
 expr_in	elaborate.rs	fa7c87300b80609a
 expr_with	elaborate.rs	73f9a7e8026d5fab
@@ -285,6 +286,7 @@ int_mul	t2.rs	7e1132e2c790ddf8
 int_neg	affine.rs	1d8fe665f7163b15
 int_neg	t2.rs	12f36f898a9090d2
 int_sub	t2.rs	1474cc2f1c303e42
+integer_pair_equal	eisenstein.rs	a85047445f614f5c
 intro4	eisenstein_nt.rs	ad250b716b815c6d
 irreducible	eisenstein_nt.rs	6056bcb1d84d2c17
 irreducible_is_not_unit	eisenstein_nt.rs	f25d5713f79d978c
@@ -358,6 +360,7 @@ lit	pi.rs	604de49c79a6feaa
 lit_le	order.rs	9ac09fe2c881373f
 lit_ne	kernel.rs	f39cce0d33d23aaa
 literal	fraction.rs	66e9a34e54cc63c5
+literals_out	eisenstein.rs	6b779a3a2c9d23ae
 lookup	pi.rs	6274faa923292268
 luma_fits_budget	divmod.rs	925b475066867a63
 mask_is_the_fields_top	bits.rs	d06eb3daf007e164
@@ -393,6 +396,7 @@ mul_fits	bounds.rs	3c1a8f22f80ef2e7
 mul_fits_from	bounds.rs	942b5351f5504f7e
 mul_imag_is_the_integer_sum	eisenstein.rs	f0753615fcdcee86
 mul_is_commutative	eisenstein_nt.rs	90207e2be4263791
+mul_is_three_products	eisenstein.rs	a36b063717ec2d98
 mul_le_mul	eisenstein.rs	72276820e755c42d
 mul_le_right	machine.rs	66003fc68747a9ab
 mul_one	t2.rs	e7762362cd5d5968
@@ -460,6 +464,7 @@ one_mul	t2.rs	b074849b18bf88ce
 one_mul_at	eisenstein_nt.rs	1cfdce310d9748bb
 one_plus	divmod.rs	a2be5ef3f6650b27
 open	pua_policy.rs	4ed08b6007d6b8de
+opened	eisenstein.rs	2d19bc63ee001047
 or_elim	kernel.rs	74bfc5e711a30b2d
 or_intro_left	kernel.rs	6195a22eb25cd4b6
 or_intro_right	kernel.rs	7302d3696433f633
@@ -670,6 +675,8 @@ three_plus_one	eisenstein.rs	52ed8d36e6f94342
 times	fraction.rs	22924830288d2abd
 times	pi.rs	f0f2ec060cc0d752
 times_one	dual.rs	e96f8f664d6a11b2
+times_one	eisenstein.rs	f2f6523de0408a80
+times_two	eisenstein.rs	e45b811bf3b8fcd5
 top	bounds.rs	282058177b68a46e
 top_blade_squares_to_zero	grassmann.rs	482d7c022a7b6693
 total	pua_policy.rs	a6f0fc9552b88b49

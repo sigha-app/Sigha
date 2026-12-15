@@ -2908,6 +2908,197 @@ pub fn mul_imag_is_the_integer_sum() -> Result<Thm, Error> {
     all_intro("a1", &t)
 }
 
+// ---------------------------------------------------------------------------
+// The product as three products.
+//
+// `x * y` is four integer products read one way (`ac`, `bd` and the two halves
+// of the cross term) and the algorithm below is the same product read as three:
+// the two squares and one product of sums. It is the upper bound the lower-bound
+// lane is measured against, and it is the first statement in this module that is
+// about a *count* of products rather than about one of them.
+//
+// The identity, at `x = a + bw` and `y = c + dw` with `a`, `b`, `c`, `d` the
+// integers the pairs carry:
+//
+//   (a + bw)(c + dw) = ac(1 - w) + bd(-1 - 2w) + (a + b)(c + d)w
+//
+// and the right side is three products of one integer by one integer by one
+// element, which is what a bilinear algorithm of length three is. Nothing here
+// says that no algorithm of length two exists: that is a different statement
+// about every pair of linear forms, and this module cannot state it.
+
+/// Every product in a term distributed over every sum in it, with the proof.
+fn expanded(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(l, r) => {
+            let (l2, pl) = expanded(l)?;
+            let (r2, pr) = expanded(r)?;
+            Ok((l2.clone() + r2.clone(), add_congr(&pl, &pr)?))
+        }
+        Expr::Mul(l, r) => {
+            let (l2, pl) = expanded(l)?;
+            let (r2, pr) = expanded(r)?;
+            let congr = mul_congr(&pl, &pr)?;
+            let dist = expand_mul(&l2, &r2)?;
+            let flat = rhs(&dist)?;
+            Ok((flat, peano::chain(&[congr, dist])?))
+        }
+        Expr::Succ(a) => {
+            let (a2, pa) = expanded(a)?;
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+        }
+        _ => Ok((e.clone(), refl(e)?)),
+    }
+}
+
+/// `x * 1 = x`, from `one_mul_at` and one commutation.
+fn times_one(x: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[peano::mul_comm_at(x, &Expr::lit(1))?, peano::one_mul_at(x)?])
+}
+
+/// `x * 2 = x + x`, the same way round.
+fn times_two(x: &Expr) -> Result<Thm, Error> {
+    peano::chain(&[peano::mul_comm_at(x, &Expr::lit(2))?, peano::two_mul_at(x)?])
+}
+
+/// `e = e'` with the numerals a monomial carries taken out: `* 0` is zero, `* 1`
+/// drops the factor, and `* 2` is the sum of two copies.
+///
+/// The kernel does not fold numerals, so `Lit(2) * (u * v)` and
+/// `(u * v) + (u * v)` are different leaves until `two_mul_at` is applied, and
+/// the two sides of the identity below reach their common form one way or the
+/// other. This is the pass that makes them meet: it is not a normal form, it
+/// only removes the three numerals the coordinate formula writes.
+fn literals_out(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(l, r) => {
+            let (l2, pl) = literals_out(l)?;
+            let (r2, pr) = literals_out(r)?;
+            let inner = add_congr(&pl, &pr)?;
+            match (&l2, &r2) {
+                (Expr::Lit(0), _) => {
+                    let z = zero_add_ax(&r2)?;
+                    Ok((r2.clone(), peano::chain(&[inner, z])?))
+                }
+                (_, Expr::Lit(0)) => {
+                    let z = peano::add_zero_at(&l2)?;
+                    Ok((l2.clone(), peano::chain(&[inner, z])?))
+                }
+                _ => Ok((l2.clone() + r2.clone(), inner)),
+            }
+        }
+        Expr::Mul(l, r) => {
+            let (l2, pl) = literals_out(l)?;
+            let (r2, pr) = literals_out(r)?;
+            let inner = mul_congr(&pl, &pr)?;
+            match (&l2, &r2) {
+                (Expr::Lit(0), _) => Ok((
+                    Expr::lit(0),
+                    peano::chain(&[inner, crate::recorder::zero_mul_ax(&r2)?])?,
+                )),
+                (_, Expr::Lit(0)) => Ok((
+                    Expr::lit(0),
+                    peano::chain(&[inner, peano::mul_zero_at(&l2)?])?,
+                )),
+                (Expr::Lit(1), _) => Ok((
+                    r2.clone(),
+                    peano::chain(&[inner, peano::one_mul_at(&r2)?])?,
+                )),
+                (_, Expr::Lit(1)) => Ok((
+                    l2.clone(),
+                    peano::chain(&[inner, times_one(&l2)?])?,
+                )),
+                (Expr::Lit(2), _) => Ok((
+                    r2.clone() + r2.clone(),
+                    peano::chain(&[inner, peano::two_mul_at(&r2)?])?,
+                )),
+                (_, Expr::Lit(2)) => Ok((
+                    l2.clone() + l2.clone(),
+                    peano::chain(&[inner, times_two(&l2)?])?,
+                )),
+                _ => Ok((l2.clone() * r2.clone(), inner)),
+            }
+        }
+        Expr::Succ(a) => {
+            let (a2, pa) = literals_out(a)?;
+            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+        }
+        _ => Ok((e.clone(), refl(e)?)),
+    }
+}
+
+/// `e` fully opened and with its numerals taken out, and the proof.
+fn opened(e: &Expr) -> Result<(Expr, Thm), Error> {
+    let (a, pa) = expanded(e)?;
+    let (b, pb) = literals_out(&a)?;
+    Ok((b, peano::chain(&[pa, pb])?))
+}
+
+/// `ZEq(l1, l2, r1, r2)` from the equation behind it, both sides opened: the
+/// permutation of the summands is `same_terms_flat`'s and nothing else moves.
+fn integer_pair_equal(l1: &Expr, l2: &Expr, r1: &Expr, r2: &Expr) -> Result<Thm, Error> {
+    let (a, pa) = opened(&(l1.clone() + r2.clone()))?;
+    let (b, pb) = opened(&(r1.clone() + l2.clone()))?;
+    let same = same_terms_flat(&a, &b)?;
+    let eq = peano::chain(&[pa, same, sym(&pb)?])?;
+    z_intro(l1, l2, r1, r2, &eq)
+}
+
+/// `(a + bw)(c + dw) = ac(1 - w) + bd(-1 - 2w) + (a + b)(c + d)w`.
+///
+/// The left side is `mul_coordinates` read at `x` and `y`; the right side is the
+/// three products the algorithm names, each an integer (`ac`, `bd`, `(a+b)(c+d)`,
+/// as pairs) times one of the three elements `1 - w`, `-1 - 2w` and `w`. The two
+/// sides are equal as *integers*, which is what `ZEq` says: at the pairs they are
+/// not the same pair of naturals, they are the same difference of them.
+///
+/// Each axis is proved by opening both sides and matching the summands; the only
+/// numerals in the way are the `2` of `-1 - 2w`, and `literals_out` reads it as a
+/// sum. No hypothesis, and no search.
+pub fn mul_is_three_products() -> Result<Thm, Error> {
+    let v = |n: &str| Expr::var(n);
+    let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
+    let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
+    let (zero, one, two) = (Expr::lit(0), Expr::lit(1), Expr::lit(2));
+    let x = Coords::new(&a1, &a2, &b1, &b2);
+    let y = Coords::new(&c1, &c2, &d1, &d2);
+    let p = |u: &Expr, w: &Expr| u.clone() * w.clone();
+    // The three integers the forms produce, each as the pair that writes it.
+    let ac = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
+    let bd = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
+    let ab = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
+    let cd = (c1.clone() + d1.clone(), c2.clone() + d2.clone());
+    let abcd = (
+        p(&ab.0, &cd.0) + p(&ab.1, &cd.1),
+        p(&ab.0, &cd.1) + p(&ab.1, &cd.0),
+    );
+    let rational = |u: &(Expr, Expr)| Coords::new(&u.0, &u.1, &zero, &zero);
+    let w1 = Coords::new(&one, &zero, &zero, &one);
+    let w2 = Coords::new(&zero, &one, &zero, &two);
+    let w3 = Coords::new(&zero, &zero, &one, &zero);
+    let t1 = mul_coordinates(&rational(&ac), &w1);
+    let t2 = mul_coordinates(&rational(&bd), &w2);
+    let t3 = mul_coordinates(&rational(&abcd), &w3);
+    let sum = Coords {
+        r1: t1.r1.clone() + t2.r1.clone() + t3.r1.clone(),
+        r2: t1.r2.clone() + t2.r2.clone() + t3.r2.clone(),
+        i1: t1.i1.clone() + t2.i1.clone() + t3.i1.clone(),
+        i2: t1.i2.clone() + t2.i2.clone() + t3.i2.clone(),
+    };
+    let lhs = mul_coordinates(&x, &y);
+    let real = integer_pair_equal(&lhs.r1, &lhs.r2, &sum.r1, &sum.r2)?;
+    let imag = integer_pair_equal(&lhs.i1, &lhs.i2, &sum.i1, &sum.i2)?;
+    let both = and_intro(&real, &imag)?;
+    let t = all_intro("d2", &both)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -3015,6 +3206,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("norm_mul_z", norm_mul_z(
             &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
         )?),
+        ("mul_is_three_products", mul_is_three_products()?),
     ])
 }
 
