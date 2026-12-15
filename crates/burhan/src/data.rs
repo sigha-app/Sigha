@@ -36,6 +36,7 @@
 //! `induction_on`, cases in `normalize`) instead of one higher-order constant.
 
 use crate::kernel::{self, Error, Expr, Prop, Thm};
+use crate::recorder::*;
 
 /// The most iota steps `normalize` takes before it refuses.
 ///
@@ -894,7 +895,7 @@ pub fn fact_zero() -> Result<Thm, Error> {
         .map_err(|_| Error::Shape("fact_zero: the factorial environment does not build"))?;
     let zero = Expr::Lit(0);
     let one = Expr::Succ(Box::new(Expr::Lit(0)));
-    kernel::convert(&env, &Expr::Sym("fact".to_string(), vec![zero]), &one)
+    convert(&env, &Expr::Sym("fact".to_string(), vec![zero]), &one)
 }
 
 /// `fact (S n) = S n * fact n`: the step of the definition, at a variable.
@@ -908,7 +909,7 @@ pub fn fact_succ() -> Result<Thm, Error> {
     let n = Expr::var("n");
     let succ_n = Expr::Succ(Box::new(n.clone()));
     let fact_n = Expr::Sym("fact".to_string(), vec![n]);
-    kernel::convert(
+    convert(
         &env,
         &Expr::Sym("fact".to_string(), vec![succ_n.clone()]),
         &(succ_n * fact_n),
@@ -942,13 +943,13 @@ pub fn fact_positive() -> Result<Thm, Error> {
     let base = {
         let zero = Expr::Lit(0);
         // 1 + 0 = 1 = fact 0
-        let spine = kernel::trans(
+        let spine = trans(
             &crate::peano::add_zero_at(&one)?,
-            &kernel::sym(&fact_zero()?)?,
+            &sym(&fact_zero()?)?,
         )?;
         // the inequality the existential quantifies over, not the equation behind it
-        let at_zero = kernel::le_intro(&one, &fact(zero.clone()), &zero, &spine)?;
-        kernel::exists_intro(
+        let at_zero = le_intro(&one, &fact(zero.clone()), &zero, &spine)?;
+        exists_intro(
             &Prop::Le(one.clone(), fact(zero.clone()), Expr::var("k")),
             "k",
             &zero,
@@ -958,59 +959,59 @@ pub fn fact_positive() -> Result<Thm, Error> {
 
     let step = {
         let succ_n = Expr::Succ(Box::new(n.clone()));
-        let ih = kernel::assume(motive.clone())?;
+        let ih = assume(motive.clone())?;
         let k0 = Expr::var("k0");
         let inner = Prop::Le(one.clone(), fact(n.clone()), k0.clone());
-        let h = kernel::assume(inner.clone())?;
+        let h = assume(inner.clone())?;
 
         // (1 + k0) * S n = fact n * S n
-        let scaled = kernel::mul_congr(&kernel::le_elim(&h)?, &kernel::refl(&succ_n)?)?;
+        let scaled = mul_congr(&le_elim(&h)?, &refl(&succ_n)?)?;
         // (1 + k0) * S n = 1 * S n + k0 * S n
         let dist = crate::peano::mul_distrib_right(&succ_n, &one, &k0)?;
         // 1 * S n = S n, from the two equations that define `*`: there is no
         // `one_mul` at this spelling of one, and `mul_one` in `divmod` is at
         // `1` the literal, which is a different term even though `convert` reads
         // them as the same number.
-        let one_mul = kernel::trans(
-            &kernel::trans(
-                &kernel::succ_mul_ax(&Expr::Lit(0), &succ_n)?, // S(0)*S n = S n + 0*S n
-                &kernel::add_congr(
-                    &kernel::refl(&succ_n)?,
-                    &kernel::zero_mul_ax(&succ_n)?,
+        let one_mul = trans(
+            &trans(
+                &succ_mul_ax(&Expr::Lit(0), &succ_n)?, // S(0)*S n = S n + 0*S n
+                &add_congr(
+                    &refl(&succ_n)?,
+                    &zero_mul_ax(&succ_n)?,
                 )?,                                            // = S n + 0
             )?,
             &crate::peano::add_zero_at(&succ_n)?,              // = S n
         )?;
         // S n + k0 * S n = 1 * S n + k0 * S n
-        let back = kernel::add_congr(
-            &kernel::sym(&one_mul)?,
-            &kernel::refl(&(k0.clone() * succ_n.clone()))?,
+        let back = add_congr(
+            &sym(&one_mul)?,
+            &refl(&(k0.clone() * succ_n.clone()))?,
         )?;
         // S n + k0 * S n = (1 + k0) * S n
-        let to_product = kernel::trans(&back, &kernel::sym(&dist)?)?;
+        let to_product = trans(&back, &sym(&dist)?)?;
         // S n + k0 * S n = fact n * S n
-        let equation = kernel::trans(&to_product, &scaled)?;
+        let equation = trans(&to_product, &scaled)?;
         // S n <= fact n * S n
-        let bounded = kernel::le_intro(
+        let bounded = le_intro(
             &succ_n,
             &(fact(n.clone()) * succ_n.clone()),
             &(k0.clone() * succ_n.clone()),
             &equation,
         )?;
         // fact n * S n = S n * fact n = fact (S n)
-        let turned = kernel::trans(
+        let turned = trans(
             &crate::peano::mul_comm_at(&fact(n.clone()), &succ_n)?,
-            &kernel::sym(&fact_succ()?)?,
+            &sym(&fact_succ()?)?,
         )?;
         let at_succ = crate::order::le_congr_right(&bounded, &turned)?;
         // 1 <= S n, at the witness n: 1 + n = S(0 + n) = S n
-        let first = kernel::le_intro(
+        let first = le_intro(
             &one,
             &succ_n,
             &n,
-            &kernel::trans(
-                &kernel::succ_add_ax(&Expr::Lit(0), &n)?,
-                &kernel::succ_congr(&kernel::zero_add_ax(&n)?)?,
+            &trans(
+                &succ_add_ax(&Expr::Lit(0), &n)?,
+                &succ_congr(&zero_add_ax(&n)?)?,
             )?,
         )?;
         let both = crate::order::le_trans(&first, &at_succ)?;
@@ -1018,13 +1019,13 @@ pub fn fact_positive() -> Result<Thm, Error> {
             Prop::Le(_, _, w) => w.clone(),
             _ => return Err(Error::Shape("fact_positive: le_trans did not give an inequality")),
         };
-        let opened = kernel::exists_intro(
+        let opened = exists_intro(
             &Prop::Le(one.clone(), fact(succ_n.clone()), Expr::var("k")),
             "k",
             &witness,
             &both,
         )?;
-        kernel::exists_elim(&ih, "k0", &opened)?
+        exists_elim(&ih, "k0", &opened)?
     };
 
     kernel::induction_on(
@@ -1601,5 +1602,31 @@ mod tests {
         let sig = Signature::of_source(&module.declarations[0]).unwrap();
         let err = sig.check(&[]).unwrap_err();
         assert!(err.contains("negative occurrence"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod probe {
+    use super::*;
+
+    /// The three factorial theorems, measured as numbers rather than as a total: what
+    /// `steps()` and `occurrences()` report for each, and whether the derivation is
+    /// recorded at all.
+    #[test]
+    fn the_factorial_theorems_report_their_numbers() {
+        let built = [
+            ("fact_zero", fact_zero()),
+            ("fact_succ", fact_succ()),
+            ("fact_positive", fact_positive()),
+        ];
+        for (name, t) in built {
+            let t = t.expect(name);
+            println!(
+                "PROBE {name}: state={} steps={} occ={}",
+                t.derivation_state(),
+                t.steps(),
+                t.occurrences()
+            );
+        }
     }
 }

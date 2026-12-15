@@ -255,9 +255,9 @@ expr	elaborate.rs	f121f12ffa9877e4
 expr_in	elaborate.rs	fa7c87300b80609a
 expr_with	elaborate.rs	73f9a7e8026d5fab
 extended_weight	kraft.rs	46c1d2e2a6260d32
-fact_positive	data.rs	d2a6fa890286a07e
-fact_succ	data.rs	b96572c7442f4e08
-fact_zero	data.rs	1adf66d40666d23e
+fact_positive	data.rs	5e9de6a9eba499b1
+fact_succ	data.rs	7f654ac929dd3be9
+fact_zero	data.rs	61034d2e1a78ff75
 factorial_env	data.rs	c2265201a537332b
 factors_ordered	eisenstein.rs	df2b0baa3247701c
 factors_ordered	eisenstein_nt.rs	bef4ffbce38285b0
