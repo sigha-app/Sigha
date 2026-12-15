@@ -412,3 +412,6 @@ form_le_additive	pending	eisenstein.rs
 four_form_le_three_quarters	pending	eisenstein.rs
 z_bounds_of_the_distance_left	pending	zorder.rs
 z_bounds_of_the_distance_right	pending	zorder.rs
+norm_sum_of_two	pending	eisenstein.rs
+norm_sum_of_two_grows	pending	eisenstein.rs
+norm_sum_of_two_mixed	pending	eisenstein.rs
