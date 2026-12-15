@@ -32,6 +32,21 @@ The `derived()` lists in `crates/burhan/src` are the registry; `burhan::catalogu
 rebuilds each theorem through the kernel and prints it. The rows on this page were taken one
 module a process, so the peak is the largest single module (`eisenstein`) and not the sum.
 
+## How this page is built
+
+`cargo xtask library --check` renders this page from the tree and compares it byte for byte;
+`--write` writes it, and no workflow runs `--write`. Of the 36 tables, **24 are rendered from
+the tree**: every count, every index row, every state, the declared types and their
+constructors, and the division rows. **Six carry numbers measured on a tree this repository no
+longer has** - the before column, the recorder rows, the shear route, the pairs round, the
+triangle against the square, and the six `triangle` builders - and each names its tree beside
+the number, or says plainly that the document it came from records none. **Three are prose**:
+what a counter counts, what the three states are, and what the kernel's proposition forms
+abbreviate. The **definitions and notation tables** carry their names and what each one means,
+and their `file:line` is read from the tree every time the page is rendered, so a line that
+moves is written and not checked. The **module table** is carried and checked in both
+directions against `catalogue::MODULES`: a module the table leaves out fails the gate.
+
 ## The counters
 
 Each number on this page names the counter that produced it, because two of them count
@@ -875,7 +890,8 @@ Built from those, and printed as the equations they are:
 | `min_rel(a, b, m)` | `subtract.rs:91` | `(m = a and exists k. a + k = b) or (m = b and exists k. b + k = a)` |
 | `abs_rel(a, b, c)` | `subtract.rs:216` | `sub(a, b, c) or sub(b, a, c)` |
 | `divmod(a, k, q, r, w)` | `divmod.rs:19` | `a = q * k + r and S(r) + w = k` |
-| `even n`, `odd n` | `parity.rs` | `exists k. n = 2 * k`, `exists k. n = 2 * k + 1` |
+| `even n` | `parity.rs:35` | `exists k. n = 2 * k` |
+| `odd n` | `parity.rs:43` | `exists k. n = 2 * k + 1` |
 | `fact n` | `data.rs` | a defined function over `Nat`, folded: `fact(0) = S(0)`, `fact(S(n)) = S(n) * fact(n)` |
 
 ### Declared types, their constructors, and the functions defined over them
@@ -887,12 +903,12 @@ is what a theorem proved under one of them is a theorem about.
 | --- | --- | --- |
 | `c3::c3_environment()` | `C3` | `c3_e`, `c3_g`, `c3_g2` |
 | `c3::sign_environment()` | `C3` | `c3_e`, `c3_g`, `c3_g2` |
-| | `SignNat` | `sn_zero`, `sn_succ(self)` |
-| | `R7` | `r7_0` .. `r7_6` |
-| | `C4` | `c4_e`, `c4_g`, `c4_g2`, `c4_none` |
+|  | `SignNat` | `sn_zero`, `sn_succ(self)` |
+|  | `R7` | `r7_0`, `r7_1`, `r7_2`, `r7_3`, `r7_4`, `r7_5`, `r7_6` |
+|  | `C4` | `c4_e`, `c4_g`, `c4_g2`, `c4_none` |
 | `kraft::kraft_environment()` | `PrefixTree` | `prefix_empty`, `prefix_leaf`, `prefix_split(self, self)` |
-| | `KraftDepth` | `depth_zero`, `depth_next(self)` |
-| | `KraftDepthList` | `depth_nil`, `depth_cons(KraftDepth, self)` |
+|  | `KraftDepth` | `depth_zero`, `depth_next(self)` |
+|  | `KraftDepthList` | `depth_nil`, `depth_cons(KraftDepth, self)` |
 
 The folds defined over them, by name: `c3_mul_e`, `c3_mul_g`, `c3_mul_g2`, `c3_code` over
 `C3`; `sn_add`, `r7_inc`, `r7_of`, `c4_of`, `c4_code` over the sign environment;
