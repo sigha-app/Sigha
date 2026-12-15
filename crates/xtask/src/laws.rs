@@ -1058,7 +1058,7 @@ fn sites_in(rel: &str, src: &str, index: &EnumIndex,
         let mut arms = 0usize;
         let mut declared_here = true;
         for a in aa.iter() {
-            let wild = a.pat == "_" || a.pat == "other" || a.pat == "rest" || a.pat.ends_with("(_)");
+            let wild = is_catchall_pattern(&a.pat);
             if !wild {
                 continue;
             }
@@ -3852,5 +3852,36 @@ mod tests {
             "a skipped list is not created"
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+/// Whether an arm's pattern is a catchall: it is `_`, or a single bare binding.
+///
+/// The test reads the pattern's *shape*, not its spelling. `_` matches anything
+/// and binds nothing; a bare identifier matches anything and binds the scrutinee
+/// to a name, which is the same reach with a name on it. Anything with a path
+/// (`Expr::Var(_)`), a constructor (`Foo(_, _)`), a guard, or an alternation
+/// matches only part of the type, so it is not a catchall however it is written.
+///
+/// Before this, the test was `pat == "_" || pat == "other" || pat == "rest" ||
+/// pat.ends_with("(_)")`: a string test that treated `Foo(_)` - one variant - as
+/// a catchall and `Foo(_, _)` - one variant - as not one, and that only
+/// recognised two of the names a binding can have.
+fn is_catchall_pattern(pat: &str) -> bool {
+    let p = pat.trim();
+    if p == "_" {
+        return true;
+    }
+    if p.contains("::") || p.contains('(') || p.contains('|') || p.contains('{') || p.contains(" if ") {
+        return false;
+    }
+    // A binding starts lowercase (or with `_`); an identifier that starts
+    // uppercase is a constant or a unit variant, and `RLO => ...` matches one
+    // value rather than everything left. Treating those as catchalls was the
+    // first version of this rule and it flagged `bidi.rs`'s `RLO`/`LRO` arms.
+    let mut chars = p.chars();
+    match chars.next() {
+        Some(c) if c.is_lowercase() || c == '_' => p.chars().all(|c| c.is_alphanumeric() || c == '_'),
+        _ => false,
     }
 }
