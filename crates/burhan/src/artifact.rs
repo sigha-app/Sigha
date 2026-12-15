@@ -90,9 +90,9 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         name: "subst_eq",
-        args: 1,
+        args: 2,
         premises: 2,
-        needs_env: true,
+        needs_env: false,
     },
     Rule {
         name: "all_elim",
@@ -343,9 +343,9 @@ pub const RULES: &[Rule] = &[
     // the type has, which is why its premise count is open.
     Rule {
         name: "convert",
-        args: 2,
+        args: 3,
         premises: 0,
-        needs_env: true,
+        needs_env: false,
     },
     Rule {
         name: "induction_on",
@@ -504,11 +504,43 @@ pub fn apply_with(
             kernel::eval_lit(op, num(1)?, num(2)?).map_err(refused)
         }
         "convert" => {
-            let env = env.expect("the environment is checked above");
-            kernel::convert(env, &term(0)?, &term(1)?).map_err(refused)
+            // The step carries the environment it reduces in: a fold's case table
+            // is what makes two terms equal, and a file that named the fold and
+            // left its definition in the tree would prove something only beside
+            // the source it came from. A step that declares nothing reduces in the
+            // header's environment, which is what a file that declares its types
+            // once and writes `(env)` on every step relies on.
+            let carried =
+                parse_env(&args[2]).map_err(|e| format!("artifact: `convert` declares: {e}"))?;
+            let declared = if carried.signatures().is_empty() && carried.functions().is_empty() {
+                match env {
+                    Some(header) => header,
+                    None => {
+                        return Err("artifact: `convert` declares nothing and the artifact declares no environment either".to_string())
+                    }
+                }
+            } else {
+                &carried
+            };
+            kernel::convert(declared, &term(0)?, &term(1)?).map_err(refused)
         }
         "subst_eq" => {
-            let env = env.expect("the environment is checked above");
+            // The rewrite names the fold it moves a term under, so it carries the
+            // declarations that make the name mean something - the same reason
+            // `convert` does. The first argument is the side, written as a literal
+            // because it is not a term.
+            let carried = parse_env(&args[1])
+                .map_err(|e| format!("artifact: `subst_eq` declares: {e}"))?;
+            let env = if carried.signatures().is_empty() && carried.functions().is_empty() {
+                match env {
+                    Some(header) => header,
+                    None => {
+                        return Err("artifact: `subst_eq` declares nothing and the artifact declares no environment either".to_string())
+                    }
+                }
+            } else {
+                &carried
+            };
             let side = match term(0)? {
                 Expr::Lit(0) => kernel::Side::Both,
                 Expr::Lit(1) => kernel::Side::Left,
@@ -988,7 +1020,7 @@ impl Recorder {
 /// The text of an artifact, one line per item, tab-separated:
 ///
 /// ```text
-/// burhan-artifact 1
+/// burhan-artifact 2
 /// assume<TAB>h<TAB>(= (var a) (var b))
 /// step<TAB>s1<TAB>refl<TAB>(var a)<TAB><TAB>(= (var a) (var a))
 /// theorem<TAB>s1<TAB>(= (var a) (var a))
@@ -1019,6 +1051,38 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
     let mut theorem: Option<(String, Prop)> = None;
     let mut seen_header = false;
     let mut env: crate::data::Env = crate::data::Env::new();
+    // The declarations the steps carry, read before any step is checked.
+    //
+    // The environment is a property of the proof, and a step that reduces carries
+    // it so the file does not lean on the source it came from. A file that carries
+    // it once has declared it: the steps that only name a constructor - `refl`,
+    // `sym`, `trans` - do not repeat the table, and the check reads the file's
+    // declarations rather than each step's.
+    let (carried_declared, carried_fns): (Vec<Declared>, Vec<String>) = {
+        let mut declared: Vec<Declared> = Vec::new();
+        let mut functions: Vec<String> = Vec::new();
+        for line in text.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields.len() < 4 || fields[0] != "step" {
+                continue;
+            }
+            let Some(carried) = fields[3]
+                .split(';')
+                .find(|argument| argument.starts_with("(env"))
+                .and_then(|argument| parse_env(argument).ok())
+            else {
+                continue;
+            };
+            for signature in carried.signatures() {
+                declared.push(Declared {
+                    name: signature.name.clone(),
+                    ctors: signature.ctors.iter().map(|c| c.name.clone()).collect(),
+                });
+            }
+            functions.extend(carried.functions().iter().map(|f| f.name.clone()));
+        }
+        (declared, functions)
+    };
     let mut declared: Vec<Declared> = Vec::new();
     let mut pending: Option<(crate::data::Signature, Vec<String>)> = None;
     let mut env_count: Option<usize> = None;
@@ -1308,14 +1372,21 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     }
                 }
                 syms_in_prop(&claimed, &mut named);
+                // A step that carries an environment declares its own inductives.
+                // The header's `env` line counts what the header declares, so the
+                // two lists stay apart and a symbol passes if either names it.
                 let mut undeclared = false;
                 for ctor in &named {
-                    match declared.iter().find(|d| d.ctors.contains(ctor)) {
+                    match declared.iter().chain(carried_declared.iter()).find(|d| d.ctors.contains(ctor)) {
                         Some(owner) => {
                             if !used_inductives.contains(&owner.name) {
                                 used_inductives.push(owner.name.clone());
                             }
                         }
+                        // A fold the step declared is a symbol it may name: it is
+                        // not a constructor, and a step that carries a definition
+                        // is exactly what the carried environment is for.
+                        None if carried_fns.contains(ctor) => {}
                         None => {
                             failures.push(format!(
                                 "line {line}: the step `{id}` uses the constructor `{ctor}` and no inductive the artifact declares has it"
@@ -1786,11 +1857,11 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 1. A header that is not the version line.
     #[test]
     fn a_wrong_header_is_refused() {
-        let text = ONE_STEP.replace("burhan-artifact 1", "burhan-artifact 2");
+        let text = ONE_STEP.replace("burhan-artifact 1", "burhan-artifact 3");
         let failures = check(&text).expect_err("a version this reader does not know is refused");
         assert!(
             failures[0].contains("burhan-artifact 1"),
-            "the refusal names the version it wants: {failures:?}"
+            "the refusal names the version it reads: {failures:?}"
         );
     }
 
@@ -2132,29 +2203,53 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         assert_eq!(report.steps, 1);
     }
 
-    /// `convert` reads the environment: a step of it is a real step now, not a
-    /// refusal, and the two terms it names are checked in the declared env.
+    /// `convert` reduces in the environment its step declares.
+    ///
+    /// Three directions, because the point is not that a step can declare
+    /// something but that the declaration is what the step is checked against. A
+    /// step that declares the inductive its terms name checks with no `inductive`
+    /// line in the header at all. A step that declares nothing is refused, and the
+    /// refusal names the constructor, so under-declaring fails instead of passing
+    /// on the header's word. And a step that writes `(env)` reduces in the
+    /// header's environment, which is what a file that declares its types once
+    /// relies on.
     #[test]
-    fn convert_runs_against_the_declared_environment() {
-        let text = "burhan-artifact 1\nenv\t1\n\
-inductive\tBool\t\n\
-ctor\tBool\ttrue\t\n\
-step\ts1\tconvert\t(sym true);(sym true)\t\t(= (sym true) (sym true))\n\
+    fn convert_runs_in_the_environment_its_step_declares() {
+        let declared = "burhan-artifact 1\nenv\t0\n\
+step\ts1\tconvert\t(sym true);(sym true);(env (inductive Bool) (ctor Bool true))\t\t(= (sym true) (sym true))\n\
 theorem\ts1\t(= (sym true) (sym true))\n";
-        let report = check(text).expect("convert runs against the declared environment");
+        let report = check(declared).expect("the step declares what it reads");
         assert_eq!(report.steps, 1);
-        // The same step without the declaration is refused, so the arm really
-        // reads the environment and is not accepting on its own.
+
         let bare = "burhan-artifact 1\nenv\t0\n\
-step\ts1\tconvert\t(sym true);(sym true)\t\t(= (sym true) (sym true))\n\
+step\ts1\tconvert\t(sym true);(sym true);(env)\t\t(= (sym true) (sym true))\n\
 theorem\ts1\t(= (sym true) (sym true))\n";
-        let failures = check(bare).expect_err("convert without the inductive is refused");
+        let failures = check(bare).expect_err("a step that declares nothing is refused");
+        assert!(
+            failures.iter().any(|f| f.contains("does not declare")),
+            "the refusal is about the symbol: {failures:?}"
+        );
+
+        // The declaration is the file's, and the check is what refuses a name
+        // nothing in the file declares - not the replay, and not a loosened
+        // reading of the header.
+        let unnamed = "burhan-artifact 1\nenv\t0\n\
+step\ts1\trefl\t(sym true)\t\t(= (sym true) (sym true))\n\
+theorem\ts1\t(= (sym true) (sym true))\n";
+        let failures = check(unnamed).expect_err("a name nothing declares is refused");
         assert!(
             failures
                 .iter()
-                .any(|f| f.contains("constructor `true`") || f.contains("the kernel refused")),
-            "the refusal is about the missing declaration: {failures:?}"
+                .any(|f| f.contains("`true`") && f.contains("no inductive the artifact declares has it")),
+            "the refusal names the constructor: {failures:?}"
         );
+
+        let header = "burhan-artifact 1\nenv\t1\n\
+inductive\tBool\t\n\
+ctor\tBool\ttrue\t\n\
+step\ts1\tconvert\t(sym true);(sym true);(env)\t\t(= (sym true) (sym true))\n\
+theorem\ts1\t(= (sym true) (sym true))\n";
+        check(header).expect("the header's declaration is read when the step declares none");
     }
 
     /// A line that names no section is refused, and the refusal lists the sections

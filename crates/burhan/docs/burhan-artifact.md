@@ -43,9 +43,16 @@ env<TAB>count
 
 Mandatory, exactly once, before the first `assume` and the first `step`. `count`
 is the number of inductive types declared below, and the checker refuses a count
-that disagrees with what the file declares. An artifact that carries no
-environment cannot state a step for a rule that reads the environment, and the
-checker says so rather than pretending the rule is not there.
+that disagrees with what the file declares.
+
+The header is not the only place a type can be declared. A step whose rule
+reduces - `convert` and `subst_eq` - ends its arguments with an `(env ...)`
+argument carrying the declarations it reads in, and the file's declarations are
+the header's together with every step's. That is why a file can prove something
+about a fold without an `inductive` line at all: the step that unfolds the fold
+says what the fold is. A step that writes `(env)` with nothing in it reads the
+header's environment, and a step that names a constructor no declaration in the
+file has is refused, with the constructor named in the refusal.
 
 ## `inductive` and `ctor` - the types
 
@@ -108,7 +115,7 @@ the printer parses back to the same term.
 
 | node | spelling |
 | --- | --- |
-| literal | `0`, `1`, `2`, ... |
+| literal | `(lit 0)`, `(lit 1)`, ... |
 | variable | `(var x)` |
 | successor | `(succ t)` |
 | addition | `(+ a b)` |
@@ -187,6 +194,13 @@ After that export, a change to the format needs `burhan-artifact 2` and a reason
 that explains why the difference is worth a new version. A v1-only checker
 refuses v2, and a v2-aware checker reads v1 under the v1 grammar.
 
+- Before first export: a step that reduces carries the environment it reduces
+  in. `convert` and `subst_eq` end their arguments with `(env ...)`, so a file
+  proves a theorem about a fold by saying what the fold is instead of relying on
+  the header, and a step that names a constructor no declaration in the file has
+  is refused. The alternative - a header environment that every module has to
+  fill in before it can emit - pushes the same table through every caller and
+  still lets a step be read against a declaration it never named.
 - Before first export: allow an earlier step id in more than one premise
   position. `trans(s1, s1)` is valid when `s1` is reflexive, and congruence can
   likewise use the same proof on both sides. The old refusal rejected these

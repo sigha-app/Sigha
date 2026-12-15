@@ -58,7 +58,7 @@ macro_rules! rules {
         })*
     };
 }
-use artifact::{show_prop, show_term};
+use artifact::{show_env, show_prop, show_term};
 rules! {
     refl(e: &Expr) => [show_term(e)], [];
     zero_add_ax(e: &Expr) => [show_term(e)], [];
@@ -92,18 +92,21 @@ rules! {
     all_intro(n: &str, t: &Thm) => [n.to_owned()], [t];
     imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     induction(n: &str, p: &Prop, a: &Thm, b: &Thm) => [n.to_owned(), show_prop(p)], [a, b];
-    convert(env: &crate::data::Env, a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
+    // The environment is the third argument: a `convert` is true by computation,
+    // and computation is the fold's case table, so the step that says two terms
+    // are equal carries the declarations that make them equal.
+    convert(env: &crate::data::Env, a: &Expr, b: &Expr) => [show_term(a), show_term(b), show_env(env)], [];
     // The rewrite `c3`'s distinctions go through. `artifact` already replays it
     // (`artifact.rs`, the `subst_eq` arm), so a step recorded here is a step the
     // checker can run again; the recording side was the one missing, and every
     // proof that used it had a premise nobody wrote down. The side is encoded the
     // way the replay reads it: `0` both, `1` left, `2` right.
     subst_eq(env: &crate::data::Env, eq: &Thm, p: &Thm, side: crate::kernel::Side) =>
-        [String::from(match side {
-            crate::kernel::Side::Both => "0",
-            crate::kernel::Side::Left => "1",
-            crate::kernel::Side::Right => "2",
-        })], [eq, p];
+        [format!("(lit {})", match side {
+            crate::kernel::Side::Both => 0,
+            crate::kernel::Side::Left => 1,
+            crate::kernel::Side::Right => 2,
+        }), show_env(env)], [eq, p];
     // The integer pair's two directions. `artifact` already replays both, so a
     // `ZEq` closed by `z_intro` is a step the checker can read; leaving them out
     // of this list only meant the trace stopped at the last rule, and a theorem
