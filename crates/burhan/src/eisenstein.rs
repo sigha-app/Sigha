@@ -3188,6 +3188,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("brahma_scaled", brahma_scaled(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
         ("right_nest", right_nest(&((Expr::var("x") + Expr::var("y")) + Expr::var("z")))?),
         ("brahma_k_sum", brahma_k_sum(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
+        ("norm_mul_is_multiplicative", norm_mul_is_multiplicative()?),
         ("norm_mul_at", norm_mul_at(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
         ("two_at", two_at(&Expr::var("x"))?),
         ("two_u_is_x", two_u_is_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
@@ -3581,6 +3582,39 @@ fn strip_zeros(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
+}
+
+/// `N(x*y) = N(x)*N(y)`: the norm is multiplicative, at the pair carrier.
+///
+/// `mul_real_is_the_integer_difference` and `mul_imag_is_the_integer_sum` say
+/// what the product's two coordinates are; substituted into
+/// `z::norm_coordinates` the identity becomes an equation between two sums of
+/// nine monomials, and `integer_pair_equal` opens both sides and matches them.
+/// Nothing is searched: the two sides are the same polynomial written in the two
+/// orders the two coordinate formulas produce.
+pub fn norm_mul_is_multiplicative() -> Result<Thm, Error> {
+    let (a, b, c, d) = (
+        Expr::var("a"),
+        Expr::var("b"),
+        Expr::var("c"),
+        Expr::var("d"),
+    );
+    let zero = Expr::lit(0);
+    let x = Coords::new(&a, &zero, &b, &zero);
+    let y = Coords::new(&c, &zero, &d, &zero);
+    let xy = mul_coordinates(&x, &y);
+    let (nxy_first, nxy_second) = crate::z::norm_coordinates(&xy.r1, &xy.r2, &xy.i1, &xy.i2);
+    let (nx_first, nx_second) = crate::z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    let (ny_first, ny_second) = crate::z::norm_coordinates(&y.r1, &y.r2, &y.i1, &y.i2);
+    let product_first =
+        nx_first.clone() * ny_first.clone() + nx_second.clone() * ny_second.clone();
+    let product_second = nx_first * ny_second + nx_second * ny_first;
+    let t = integer_pair_equal(&nxy_first, &nxy_second, &product_first, &product_second)?;
+    let mut t = t;
+    for name in ["d", "c", "b", "a"] {
+        t = all_intro(name, &t)?;
+    }
+    Ok(t)
 }
 
 pub fn same_terms_flat(a: &Expr, b: &Expr) -> Result<Thm, Error> {
