@@ -473,6 +473,362 @@ pub fn triangle_split_stated() -> Result<Thm, Error> {
     all_intro("N", &all_intro("b", &all_intro("a", &t)?)?)
 }
 
+/// The upper half folds into the triangle:
+/// `forall a b x y N kt. a+x=N -> b+y=N -> N+kt=a+b -> (x+y)+kt=N`.
+///
+/// This does not pick a corner. For `(a,b,N)=(2,9,10)`, `b<=2a` is false and
+/// the reflected `(8,1)` is in the beta corner, not the zero corner.
+/// `fold_stated` also proves the zero-corner inequalities, under stronger
+/// hypotheses; neither that theorem nor its proof is changed here.
+pub fn fold_triangle_stated() -> Result<Thm, Error> {
+    let v = Expr::var;
+    let (a, b, x, y, nn, kt) = (v("a"), v("b"), v("x"), v("y"), v("N"), v("kt"));
+    let ax = a.clone() + x.clone();
+    let by = b.clone() + y.clone();
+    let ab = a.clone() + b.clone();
+    let xy = x.clone() + y.clone();
+    let above = nn.clone() + kt.clone();
+    let below = xy.clone() + kt.clone();
+    let t = crate::under!(Prop::Eq(ax.clone(), nn.clone()), |ha| {
+        crate::under!(Prop::Eq(by.clone(), nn.clone()), |hb| {
+            crate::under!(Prop::Eq(above.clone(), ab.clone()), |h_above| {
+                let with_nn = chain_of(&[
+                    crate::eisenstein::same_sum(&(below.clone() + nn.clone()), &(xy.clone() + above))?,
+                    add_congr(&refl(&xy)?, &h_above)?,
+                    crate::eisenstein::same_sum(&(xy.clone() + ab), &(ax + by))?,
+                    add_congr(&ha, &hb)?,
+                ])?;
+                imp_elim(&peano::add_cancel_at(&below, &nn, &nn)?, &with_nn)
+            })
+        })
+    })?;
+    crate::close!(t, "kt", "N", "y", "x", "b", "a")
+}
+
+/// Introduce witnesses from a single symbolic template. Outer witnesses are
+/// substituted before introducing the inner binder, never inferred from the
+/// concrete branch expression.
+pub(crate) fn pack(body: &Prop, witnesses: &[(&str, &Expr)], proof: &Thm) -> Result<Thm, Error> {
+    let Some(((name, term), tail)) = witnesses.split_first() else {
+        return Ok(proof.clone());
+    };
+    let inner = pack(&subst(body, name, term)?, tail, proof)?;
+    let template = tail.iter().rev().fold(body.clone(), |p, (name, _)| {
+        Prop::Exists((*name).to_string(), Box::new(p))
+    });
+    exists_intro(&template, name, term, &inner)
+}
+
+/// Rewrite all occurrences in one pass over a norm polynomial. Do not revisit
+/// a replacement or treat a natural term as a subtraction.
+fn norm_rewrite(term: &Expr, eq: &Thm) -> Result<Thm, Error> {
+    let Prop::Eq(from, _) = eq.concl() else {
+        return Err(Error::Shape("norm_rewrite needs an equation"));
+    };
+    if term == from {
+        return Ok(eq.clone());
+    }
+    match term {
+        Expr::Add(l, r) => add_congr(&norm_rewrite(l, eq)?, &norm_rewrite(r, eq)?),
+        Expr::Mul(l, r) => mul_congr(&norm_rewrite(l, eq)?, &norm_rewrite(r, eq)?),
+        _ => refl(term),
+    }
+}
+
+/// A case's natural norm formula is the norm of its signed numerator.
+/// Same signs use one direction of `apart`; opposite signs are a polynomial
+/// identity without any extra hypothesis.
+fn corner_norm(
+    coords: &[Expr; 4],
+    n: &Expr,
+    value: &Thm,
+    apart: Option<&Thm>,
+) -> Result<Thm, Error> {
+    let [a, b, c, d] = coords;
+    let Prop::Eq(lhs, rhs) = crate::eisenstein::norm_z(a, b, c, d, n) else {
+        return Err(Error::Shape("corner_norm needs a norm equation"));
+    };
+    let with_value = crate::eisenstein::rewrite_in(&lhs, value)?;
+    let finish = |direction: Option<&Thm>| -> Result<Thm, Error> {
+        let Prop::Eq(_, start) = with_value.concl() else {
+            return Err(Error::Shape("corner_norm needs the norm's value"));
+        };
+        let (l, r) = match direction {
+            Some(eq) => (norm_rewrite(start, &sym(eq)?)?, norm_rewrite(&rhs, &sym(eq)?)?),
+            None => (refl(start)?, refl(&rhs)?),
+        };
+        let (Prop::Eq(_, ln), Prop::Eq(_, rn)) = (l.concl(), r.concl()) else {
+            return Err(Error::Shape("corner_norm needs polynomial equations"));
+        };
+        let (left, pl) = crate::eisenstein::opened(ln)?;
+        let (right, pr) = crate::eisenstein::opened(rn)?;
+        let identity = crate::eisenstein::same_terms_flat(&left, &right)?;
+        chain_of(&[with_value.clone(), l.clone(), pl, identity, sym(&pr)?, sym(&r)?])
+    };
+    match apart {
+        Some(disj) => {
+            let Prop::Or(l, r) = disj.concl() else {
+                return Err(Error::Shape("corner_norm needs the two directions of apart"));
+            };
+            let branch = |p: &Prop| imp_intro(p, &finish(Some(&assume(p.clone())?))?);
+            or_elim(disj, &branch(l)?, &branch(r)?)
+        }
+        None => finish(None),
+    }
+}
+
+/// The translation adds one lattice corner, never a larger displacement.
+pub(crate) fn corner_bits(cx: &Expr, cy: &Expr) -> Prop {
+    let bit = |c: &Expr| Prop::Or(
+        Box::new(Prop::Eq(c.clone(), Expr::lit(0))),
+        Box::new(Prop::Eq(c.clone(), Expr::lit(1))),
+    );
+    Prop::And(Box::new(bit(cx)), Box::new(bit(cy)))
+}
+
+/// The common corner result. The two signed pairs are the actual numerator
+/// after subtracting the corner, and the bound uses its norm, not a free `n`.
+fn corner_body(a: &Expr, b: &Expr, nn: &Expr) -> Prop {
+    let v = Expr::var;
+    let (cx, cy, u, v1, w, z, n) = (
+        v("corner_x"), v("corner_y"), v("xr_pos"), v("xr_neg"),
+        v("yi_pos"), v("yi_neg"), v("chosen_norm"),
+    );
+    let x_eq = Prop::ZEq(a.clone(), nn.clone() * cx.clone(), u.clone(), v1.clone());
+    let y_eq = Prop::ZEq(b.clone(), nn.clone() * cy.clone(), w.clone(), z.clone());
+    let norm = crate::eisenstein::norm_z(&u, &v1, &w, &z, &n);
+    let limit = Prop::Exists("kz".to_string(), Box::new(Prop::Eq(
+        Expr::lit(3) * n + v("kz"), nn.clone() * nn.clone(),
+    )));
+    [corner_bits(&cx, &cy), x_eq, y_eq, norm].into_iter().rev().fold(limit, |rest, p| {
+        Prop::And(Box::new(p), Box::new(rest))
+    })
+}
+
+/// Choose the corner, then bind the normalized signed coordinates and their
+/// norm in the same result. `present` supplies `r + gap = N` for a shifted axis.
+fn corner_result(
+    a: &Expr, b: &Expr, nn: &Expr,
+    ax: Option<(&Expr, &Thm)>, ay: Option<(&Expr, &Thm)>,
+    n: &Expr, value: &Thm, apart: Option<&Thm>, bound: &Thm,
+) -> Result<Thm, Error> {
+    let axis = |r: &Expr, present: Option<(&Expr, &Thm)>| -> Result<_, Error> {
+        let zero = Expr::lit(0);
+        if let Some((gap, sum)) = present {
+            let one = Expr::lit(1);
+            let multiple = nn.clone() * one.clone();
+            let eq = chain_of(&[
+                sum.clone(),
+                sym(&chain_of(&[
+                    crate::recorder::zero_add_ax(&multiple)?,
+                    peano::mul_comm_at(nn, &one)?,
+                    peano::one_mul_at(nn)?,
+                ])?)?,
+            ])?;
+            let t = crate::recorder::z_intro(r, &multiple, &zero, gap, &eq)?;
+            let bit = or_intro_right(&Prop::Eq(one.clone(), zero.clone()), &refl(&one)?)?;
+            Ok((one, zero, gap.clone(), t, bit))
+        } else {
+            let multiple = nn.clone() * zero.clone();
+            let eq = add_congr(&refl(r)?, &sym(&peano::mul_zero_at(nn)?)?)?;
+            let t = crate::recorder::z_intro(r, &multiple, r, &zero, &eq)?;
+            let bit = or_intro_left(&refl(&zero)?, &Prop::Eq(zero.clone(), Expr::lit(1)))?;
+            Ok((zero.clone(), r.clone(), zero, t, bit))
+        }
+    };
+    let (cx, u, v, xe, x_bit) = axis(a, ax)?;
+    let (cy, w, z, ye, y_bit) = axis(b, ay)?;
+    let norm = corner_norm(&[u.clone(), v.clone(), w.clone(), z.clone()], n, value, apart)?;
+    let slack = crate::open!(bound, "__corner_slack", |h| {
+        let goal = Prop::Eq(Expr::lit(3) * n.clone() + Expr::var("kz"), nn.clone() * nn.clone());
+        exists_intro(&goal, "kz", &Expr::var("__corner_slack"), &h)
+    })?;
+    let bits = and_intro(&x_bit, &y_bit)?;
+    let proof = [&bits, &xe, &ye, &norm].into_iter().rev().try_fold(slack, |rest, h| {
+        and_intro(h, &rest)
+    })?;
+    pack(&corner_body(a, b, nn), &[
+        ("corner_x", &cx), ("corner_y", &cy), ("xr_pos", &u), ("xr_neg", &v),
+        ("yi_pos", &w), ("yi_neg", &z), ("chosen_norm", n),
+    ], &proof)
+}
+
+/// Eliminate the exact alternatives in the theorem, without re-stating them.
+fn cases(
+    split: &Thm,
+    left: impl FnOnce(&Thm) -> Result<Thm, Error>,
+    right: impl FnOnce(&Thm) -> Result<Thm, Error>,
+) -> Result<Thm, Error> {
+    let Prop::Or(l, r) = split.concl() else {
+        return Err(Error::Shape("cases needs a disjunction"));
+    };
+    let l = crate::under!((**l).clone(), |h| { left(&h) })?;
+    let r = crate::under!((**r).clone(), |h| { right(&h) })?;
+    or_elim(split, &l, &r)
+}
+
+/// The zero case uses `k` both for the input triangle slack and for the
+/// existential bound's binder. Rename the latter by elimination/introduction
+/// before universally closing the former; the kernel refuses shadowing.
+fn rename_case_slack(t: &Thm) -> Result<Thm, Error> {
+    match t.concl() {
+        Prop::Imp(hyp, _) => crate::under!((**hyp).clone(), |h| {
+            rename_case_slack(&imp_elim(t, &h)?)
+        }),
+        Prop::Exists(name, body) => {
+            let binder = "__case_slack";
+            let template = subst(body, name, &Expr::var(binder))?;
+            crate::open!(t.clone(), "__case_slack_witness", |h| {
+                exists_intro(&template, binder, &Expr::var("__case_slack_witness"), &h)
+            })
+        }
+        _ => Err(Error::Shape("corner case has no existential bound")),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum TriangleCorner {
+    Zero,
+    Beta,
+    Omega,
+}
+
+impl TriangleCorner {
+    fn original_shift(self, reflected: bool) -> (bool, bool) {
+        use TriangleCorner::{Beta, Omega, Zero};
+        match (reflected, self) {
+            (false, Zero) => (false, false),
+            (false, Beta) => (true, false),
+            (false, Omega) => (false, true),
+            (true, Zero) => (true, true),
+            (true, Beta) => (false, true),
+            (true, Omega) => (true, false),
+        }
+    }
+}
+
+struct Square<'a> {
+    a: &'a Expr,
+    b: &'a Expr,
+    x: &'a Expr,
+    y: &'a Expr,
+    nn: &'a Expr,
+    ax: &'a Thm,
+    by: &'a Thm,
+}
+
+impl Square<'_> {
+    fn triangle(&self, reflected: bool, kt: &Expr, sum: &Thm) -> Result<Thm, Error> {
+        use crate::recorder::{and_elim_left, and_elim_right};
+        let Self { a, b, x, y, nn, ax, by } = *self;
+        let (p, q, d, e) = if reflected { (x, y, a, b) } else { (a, b, x, y) };
+        let split = crate::at!(triangle_split_stated()?, nn, q, p)?;
+        let finish = |corner: TriangleCorner, n: &Expr, value: &Thm, apart: Option<&Thm>, bound: &Thm| {
+            // The reflected point is the negative of the original point
+            // translated by (N,N). A local corner (cx,cy) therefore maps to
+            // (1-cx,1-cy), not to (1+cx,1+cy).
+            let (cx, cy) = corner.original_shift(reflected);
+            let ax = cx.then_some((x, ax));
+            let ay = cy.then_some((y, by));
+            corner_result(a, b, nn, ax, ay, n, value, apart, bound)
+        };
+        let lift_le = |h: &Thm, w: &Expr| {
+            let Prop::Eq(Expr::Add(lhs, _), rhs) = h.concl() else {
+                return Err(Error::Shape("corner comparison needs an additive witness"));
+            };
+            le_intro(lhs, rhs, w, h)
+        };
+        let same = |h: &Thm| {
+            crate::open!(and_elim_left(h)?, "__corner_j1", |h1| {
+                crate::open!(and_elim_right(h)?, "__corner_j2", |h2| {
+                    let j1 = Expr::var("__corner_j1");
+                    let j2 = Expr::var("__corner_j2");
+                    let pn = crate::at!(crate::eisenstein::norm_nat_total()?, p, q)?;
+                    crate::open!(pn, "__corner_d", |distance| {
+                        crate::open!(distance, "__corner_n", |norm| {
+                            let kd = Expr::var("__corner_d");
+                            let n = Expr::var("__corner_n");
+                            let apart = and_elim_left(&norm)?;
+                            let value = and_elim_right(&norm)?;
+                            let zero = crate::close!(rename_case_slack(&case_zero_stated()?)?, "j2", "j1", "N", "n", "k", "kd", "b", "a")?;
+                            let at = crate::at!(zero, p, q, &kd, kt, &n, nn, &j1, &j2)?;
+                            let bound = imp_elim(&at, &value)?;
+                            let bound = imp_elim(&bound, sum)?;
+                            let bound = imp_elim(&bound, &lift_le(&h2, &j2)?)?;
+                            let bound = imp_elim(&bound, &lift_le(&h1, &j1)?)?;
+                            let bound = imp_elim(&bound, &apart)?;
+                            finish(TriangleCorner::Zero, &n, &value, Some(&apart), &bound)
+                        })
+                    })
+                })
+            })
+        };
+        let mixed = |h: &Thm, beta: bool| {
+            crate::open!(h.clone(), "__corner_far", |far| {
+                let j = Expr::var("__corner_far");
+                let (less, other) = if beta { (d, q) } else { (e, p) };
+                let n = (less.clone() * less.clone() + less.clone() * other.clone())
+                    + other.clone() * other.clone();
+                let shape = refl(&n)?;
+                let (case, comp) = if beta {
+                    let t = crate::close!(case_beta_stated()?, "j3", "N", "n", "kt", "d", "b", "a")?;
+                    let comp = if reflected { ax.clone() } else {
+                        chain_of(&[peano::add_comm_at(x, a)?, ax.clone()])?
+                    };
+                    (t, comp)
+                } else {
+                    let t = crate::close!(case_omega_stated()?, "j3", "N", "n", "kt", "e", "b", "a")?;
+                    let comp = if reflected { by.clone() } else {
+                        chain_of(&[peano::add_comm_at(y, b)?, by.clone()])?
+                    };
+                    (t, comp)
+                };
+                let at = crate::at!(case, p, q, less, kt, &n, nn, &j)?;
+                let bound = imp_elim(&at, &shape)?;
+                let bound = imp_elim(&bound, &lift_le(&far, &j)?)?;
+                let bound = imp_elim(&bound, &comp)?;
+                let bound = imp_elim(&bound, sum)?;
+                let corner = if beta { TriangleCorner::Beta } else { TriangleCorner::Omega };
+                finish(corner, &n, &shape, None, &bound)
+            })
+        };
+        cases(&split, same, |h| cases(h, |h| mixed(h, true), |h| mixed(h, false)))
+    }
+}
+
+/// A corner of the residue square, with its signed numerator, norm and slack.
+/// Below the diagonal use the triangle at `(a,b)`. Above it use `fold_triangle`
+/// and apply exactly the same triangle split at the reflected coordinates.
+pub(crate) fn square_corner_stated() -> Result<Thm, Error> {
+    let v = Expr::var;
+    let (a, b, x, y, nn) = (v("a"), v("b"), v("x"), v("y"), v("N"));
+    let sum = a.clone() + b.clone();
+    let t = crate::under!(Prop::Eq(a.clone() + x.clone(), nn.clone()), |ax| {
+        crate::under!(Prop::Eq(b.clone() + y.clone(), nn.clone()), |by| {
+            let square = Square { a: &a, b: &b, x: &x, y: &y, nn: &nn, ax: &ax, by: &by };
+            by_total(&sum, &nn, "__triangle_kt", &|kt, h| {
+                square.triangle(false, kt, &le_elim(h)?)
+            }, &|kt, h| {
+                let fold = crate::at!(fold_triangle_stated()?, &a, &b, &x, &y, &nn, kt)?;
+                let fold = imp_elim(&imp_elim(&imp_elim(&fold, &ax)?, &by)?, &le_elim(h)?)?;
+                square.triangle(true, kt, &fold)
+            })
+        })
+    })?;
+    crate::close!(t, "N", "y", "x", "b", "a")
+}
+
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    Ok(vec![
+        ("fold_triangle", fold_triangle_stated()?),
+        ("four_norm_two_x_minus_y", four_norm_two_x_minus_y()?),
+        ("fold_stated", fold_stated()?),
+        ("case_beta_stated", case_beta_stated()?),
+        ("case_omega_stated", case_omega_stated()?),
+        ("triangle_split_stated", triangle_split_stated()?),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -486,28 +842,45 @@ mod tests {
     }
 
     #[test]
+    fn upper_fold_keeps_the_two_mixed_corners() -> Result<(), Error> {
+        use TriangleCorner::{Beta, Omega, Zero};
+        let (a, b, x, y, nn, kt) = (2, 9, 8, 1, 10, 1);
+        assert!(a + b > nn && b > 2 * a);
+        let [a, b, x, y, nn, kt] = [a, b, x, y, nn, kt].map(Expr::lit);
+        let prove_sum = |a: &Expr, b: &Expr| {
+            let (Expr::Lit(i), Expr::Lit(j)) = (a, b) else { unreachable!() };
+            crate::recorder::eval_lit(crate::kernel::Op::Add, *i, *j)
+        };
+        let folded = crate::at!(fold_triangle_stated()?, &a, &b, &x, &y, &nn, &kt)?;
+        let folded = imp_elim(&folded, &prove_sum(&a, &x)?)?;
+        let folded = imp_elim(&folded, &prove_sum(&b, &y)?)?;
+        let above = chain_of(&[prove_sum(&nn, &kt)?, sym(&prove_sum(&a, &b)?)?])?;
+        let folded = imp_elim(&folded, &above)?;
+        assert_eq!(*folded.concl(), Prop::Eq((x + y) + kt, nn));
+        assert!(1 + 10 < 2 * 8);
+        assert_eq!(Beta.original_shift(true), (false, true));
+        assert_eq!(Omega.original_shift(true), (true, false));
+        assert_eq!(Zero.original_shift(true), (true, true));
+        Ok(())
+    }
+
+    #[test]
     fn the_identity_and_the_three_cases() {
         line("four_norm_two_x_minus_y", &four_norm_two_x_minus_y().unwrap());
         line("case_zero", &case_zero_stated().unwrap());
         line("case_beta", &case_beta_stated().unwrap());
         line("case_omega", &case_omega_stated().unwrap());
         line("fold", &fold_stated().unwrap());
+        let fold_triangle = fold_triangle_stated().unwrap();
+        assert!(fold_triangle.hyps().is_empty());
+        assert_eq!(fold_triangle.derivation_state().to_string(), "emittable");
+        line("fold_triangle", &fold_triangle);
+        let corner = square_corner_stated().expect("every point in the square has a bounded corner");
+        line("square_corner", &corner);
+        assert_eq!(corner.derivation_state().to_string(), "emittable");
         let s = triangle_split_stated().unwrap();
         println!("triangle_split {}", crate::peano::show(s.concl()));
         line("triangle_split", &s);
     }
 }
 
-/// The theorems about the triangle, in the order a reader wants them.
-///
-/// Six proofs that were in the tree and in no index: the module was not in
-/// `catalogue::MODULES`, so nothing counted it and nothing checked it.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("four_norm_two_x_minus_y", four_norm_two_x_minus_y()?),
-        ("fold_stated", fold_stated()?),
-        ("case_beta_stated", case_beta_stated()?),
-        ("case_omega_stated", case_omega_stated()?),
-        ("triangle_split_stated", triangle_split_stated()?),
-    ])
-}
