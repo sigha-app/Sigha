@@ -98,6 +98,10 @@ rules! {
     // of this list only meant the trace stopped at the last rule, and a theorem
     // that ends there was measured at its tree size under both names.
     z_intro(a: &Expr, b: &Expr, c: &Expr, d: &Expr, t: &Thm) => [show_term(a), show_term(b), show_term(c), show_term(d)], [t];
+    // The equality rewrite, and the side it rewrites. The artifact replays it from one
+    // encoded argument and two premises, so the side travels as the numeral the artifact
+    // already reads: 0 both, 1 left, 2 right.
+    subst_eq(env: &crate::data::Env, eq: &Thm, p: &Thm, side: crate::kernel::Side) => [show_term(&Expr::Lit(match side { crate::kernel::Side::Both => 0, crate::kernel::Side::Left => 1, crate::kernel::Side::Right => 2 }))], [eq, p];
     z_elim(t: &Thm) => [], [t];
     false_elim(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     exists_intro(p: &Prop, n: &str, e: &Expr, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];

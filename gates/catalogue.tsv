@@ -15,7 +15,7 @@
 # for a function that takes arguments, which can only be a helper; a function that takes none
 # can be a theorem, and a helper row does not make it one. The helpers file counts because it
 # is printed from the tree, not because somebody wrote a row in it.
-# emittable: 233 theorem(s) of 284 carry a derivation `recorder::emit` can write. This number
+# emittable: 239 theorem(s) of 284 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
 # no-derivation: 32 theorem(s) of 284 carry no recorded derivation at all, so the number in the
@@ -58,14 +58,8 @@ z	17	21005	7	0dfbfd395b0ecb9c
 zorder	6	3677	0	1ca3cb38fb6defa6
 all	284	1858517	42	94683041eaf04f20
 #
-# trace-incomplete: 19 theorem(s) whose recorded derivation the recorder cannot emit, so
+# trace-incomplete: 13 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their occurrence count is a count of the part that was recorded. The number may only go down.
-#   c3/c3_g2_is_not_e
-#   c3/c3_g_is_not_e
-#   c3/c3_g_is_not_g2
-#   c3/c3_square_of_g2_is_one
-#   c3/c3_square_of_g_is_one
-#   c3/the_sign_cannot_be_closed
 #   machine/prove_binary_xml_attribute_count_is_exact
 #   machine/prove_binary_xml_document_is_exact
 #   machine/prove_binary_xml_length_is_exact
