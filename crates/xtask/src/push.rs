@@ -113,6 +113,35 @@ pub fn run(args: &[String]) -> i32 {
         return 1;
     }
 
+    // The tests, before the gates. Every gate in the list above reads source files
+    // or tables, and not one of them runs a burhan test: on 15 December a test that
+    // failed on every tree sat on main through eight green gates, because nothing
+    // here ran it. The whole library suite is about 42 seconds, which is cheap next
+    // to a red main.
+    let suite = Command::new("cargo")
+        .args(["test", "-p", "burhan", "--lib"])
+        .current_dir(&root)
+        .output();
+    match suite {
+        Ok(o) if o.status.success() => {}
+        Ok(o) => {
+            eprintln!("push: the burhan library suite failed");
+            let text = String::from_utf8_lossy(&o.stderr);
+            for line in text
+                .lines()
+                .filter(|l| l.starts_with("test ") || l.contains("FAILED"))
+                .take(5)
+            {
+                eprintln!("push:   {line}");
+            }
+            return 1;
+        }
+        Err(e) => {
+            eprintln!("push: cannot run cargo test -p burhan --lib: {e}");
+            return 1;
+        }
+    }
+
     let mut failed = Vec::new();
     for gate in GATES {
         let parts: Vec<&str> = gate.split(' ').collect();
