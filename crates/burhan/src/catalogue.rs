@@ -9,7 +9,7 @@
 //!
 //! So the index is built, not written. [`build`] calls every module's
 //! `derived()` and reads each theorem the way the kernel holds it: the statement
-//! through `peano::show`, the step count from `Thm::steps`, the hypotheses, and
+//! through `peano::show`, the occurrence count from `Thm::occurrences`, the hypotheses, and
 //! the variables the statement leaves free. `cargo xtask catalogue` prints it,
 //! and `cargo xtask catalogue --check` holds it to `gates/catalogue.tsv`.
 //!
@@ -39,8 +39,11 @@ pub struct Entry {
     pub under: Vec<String>,
     /// The variables the statement leaves free: a scheme, not a closed theorem.
     pub free: Vec<String>,
-    /// Kernel rule applications, counted where they happen.
-    pub steps: usize,
+    /// Rule applications, counted once per use: a premise used twice counts twice.
+    ///
+    /// This is `Thm::occurrences` and not `Thm::steps`: the two disagree for a proof
+    /// that shares a sub-proof, and the pin's totals are this one.
+    pub occurrences: usize,
     /// The rule applications behind it, by rule name, counted once per use.
     pub rules: Vec<(String, usize)>,
     /// Whether the derivation behind it can be emitted.
@@ -133,7 +136,7 @@ pub fn build_module(module: &str) -> Result<Vec<Entry>, Error> {
             statement: show(thm.concl()),
             under: thm.hyps().iter().map(show).collect(),
             free: free_vars(thm.concl()),
-            steps: thm.occurrences(),
+            occurrences: thm.occurrences(),
             rules: thm.rule_uses().into_iter().map(|(r, n)| (r.to_string(), n)).collect(),
             derivation: thm.derivation_state().to_string(),
             trace_complete: thm.trace_complete().is_ok(),
@@ -151,7 +154,7 @@ mod tests {
     /// least one kernel step: a row with no statement would be a name with
     /// nothing behind it, which is the shape this module exists to refuse.
     /// Four theorems whose derivations are complete and whose two counters
-    /// disagree, because one lemma is used more than once: `steps` counts the
+    /// disagree, because one lemma is used more than once: `steps()` counts the
     /// records in the derivation and `occurrences` counts the uses. Sharing is
     /// not a fault, and a counter that looks for incomplete derivations has to
     /// let these four through - so they are named here, and the day one of
@@ -194,7 +197,7 @@ mod tests {
         assert!(!entries.is_empty(), "the index is empty");
         for e in &entries {
             assert!(!e.statement.is_empty(), "{} has no statement", e.name);
-            assert!(e.steps > 0, "{} reports no kernel steps", e.name);
+            assert!(e.occurrences > 0, "{} reports no rule applications", e.name);
             assert!(
                 e.assumptions() == e.under.len(),
                 "{} counts its hypotheses two ways",
