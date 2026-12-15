@@ -2024,6 +2024,18 @@ fn blast_radius(
     }
 }
 
+/// Does this signature give back a theorem?
+///
+/// The path is part of the type: `Result<Thm, Error>` and
+/// `Result<crate::kernel::Thm, crate::kernel::Error>` are the same return type.
+/// The scan read the first spelling only, so four functions in `tensor.rs` that
+/// build a theorem were counted as helpers, and `tensor` read as a module with
+/// no theorems in it.
+fn signature_returns_a_theorem(sig: &str) -> bool {
+    let flat = sig.replace("crate::kernel::", "").replace("kernel::", "");
+    flat.contains("Result<Thm") || flat.contains("-> Thm")
+}
+
 /// Every `pub fn` in this file whose return type is a theorem.
 fn theorems_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -2037,7 +2049,7 @@ fn theorems_in(text: &str) -> Vec<String> {
         match text[start..].find('{') {
             Some(b) => {
                 let sig = &text[start..start + b];
-                if sig.contains("Result<Thm") && !name.is_empty() {
+                if signature_returns_a_theorem(sig) && !name.is_empty() {
                     out.push(name);
                 }
                 at = start + b;
@@ -3536,6 +3548,18 @@ mod tests {
         let why = helper_problem(src, "compose_is_associative")
             .expect("a function that takes no arguments is not a helper");
         assert!(why.contains("takes no arguments"), "{why}");
+    }
+
+    #[test]
+    fn a_theorem_whose_return_type_names_its_path_is_a_theorem() {
+        let src = "pub fn pencil_determinant(mu: &Int, nu: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {\n    Ok(t)\n}\n";
+        assert_eq!(theorems_in(src), vec!["pencil_determinant".to_string()]);
+    }
+
+    #[test]
+    fn a_theorem_whose_return_type_is_the_bare_name_is_still_a_theorem() {
+        let src = "pub fn le_antisym(a: &Expr) -> Result<Thm, Error> {\n    Ok(t)\n}\n";
+        assert_eq!(theorems_in(src), vec!["le_antisym".to_string()]);
     }
 
     #[test]

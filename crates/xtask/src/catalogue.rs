@@ -1119,7 +1119,16 @@ fn defs_in(f: &File) -> Vec<(String, Def, bool)> {
             at = i;
             continue;
         };
-        let builds = f.masked[i..open].contains("-> Result<Thm") || f.masked[i..open].contains("-> Thm");
+        // The path is part of the type: `Result<crate::kernel::Thm, ...>` and
+        // `Result<Thm, ...>` are the same return type, and a function that
+        // spells the path out builds a theorem just the same. `tensor.rs` writes
+        // it the long way, so four of its functions were counted as helpers.
+        let builds = {
+            let flat = f.masked[i..open]
+                .replace("crate::kernel::", "")
+                .replace("kernel::", "");
+            flat.contains("-> Result<Thm") || flat.contains("-> Thm")
+        };
         let sig = &f.masked[i..open];
         let zero_args = match (sig.find('('), sig.rfind(')')) {
             (Some(l), Some(r)) if r > l => sig[l + 1..r].trim().is_empty(),
