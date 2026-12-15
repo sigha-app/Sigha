@@ -44,6 +44,19 @@ not rewritten, because main is not rewritten.
 The rule that follows from it: a commit message that names a module checks the name against
 `catalogue::MODULES` in the same tree before it is written.
 
+## The triangle lane: two commits written before the trailer rule
+
+The lane opened its work on `4d7851373` and wrote these two commits before `Base:` and `Gates:`
+were required. They were rebased onto `92dffa822`, which is the base the table names - the main
+each commit was actually built on after the rebase, not the one the lane started from. They are
+recorded here rather than rewritten, and the gates for the tree that lands are on the commit
+that carries this file.
+
+| commit | base | subject |
+|---|---|---|
+| `c2eb413a3` | `92dffa822` | lattice: the builder stops computing the answer for D(1, omega) |
+| `dfd4508cd` | `92dffa822` | lattice: the triangle law, the polarisation and Pythagoras over Z[omega] |
+
 ## What this page does not cover
 
 The Euclidean series (`74963499` through `d1d6b515`, rebased as `85291e5ba` through
