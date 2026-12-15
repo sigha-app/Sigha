@@ -5921,6 +5921,139 @@ pub fn sharp_bound_attained() -> Result<Thm, Error> {
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
 
+/// `16n + 2*k1*k2 + 6*x1*x2 = k1*k1 + k2*k2 + 3*(x1*x1 + x2*x2)  |-`
+/// `16n + 4*(k1*k2 + 3*x1*x2) = (k1+k2)*(k1+k2) + 3*((x1+x2)*(x1+x2))`.
+///
+/// The last line of the norm's multiplicativity, at the atoms and nothing else:
+/// `k1`, `k2`, `x1`, `x2` and `n` are variables here, so no product is expanded
+/// and no coefficient is folded. The hypothesis is `16n = (k1-k2)^2 + 3(x1-x2)^2`
+/// in the shape the naturals allow; the conclusion is the same equation with the
+/// two squares written as the squares of sums.
+///
+/// Measured: 6,845 steps. The left side costs 2,214 (rearranging the sum, then
+/// `2+2 = 4` and `6+6 = 12` by `mul_distrib_right` and `eval_lit`), and the right
+/// side 4,624 (`(k1+k2)^2` and `(x1+x2)^2` by `mul_distrib_right` and
+/// `distrib_at`, 1,052 each, two pair swaps at 208 and 201, and the two numerals).
+pub fn norm_mul_is_the_sum_form(
+    k1: &Expr,
+    k2: &Expr,
+    x1: &Expr,
+    x2: &Expr,
+    n: &Expr,
+) -> Result<Thm, Error> {
+    let (two, three, four, six, sixteen) = (
+        Expr::lit(2),
+        Expr::lit(3),
+        Expr::lit(4),
+        Expr::lit(6),
+        Expr::lit(16),
+    );
+    let k1k2 = k1.clone() * k2.clone();
+    let x1x2 = x1.clone() * x2.clone();
+    let (k1s, k2s) = (k1.clone() * k1.clone(), k2.clone() * k2.clone());
+    let (x1s, x2s) = (x1.clone() * x1.clone(), x2.clone() * x2.clone());
+    let n16 = sixteen.clone() * n.clone();
+    let p = two.clone() * k1k2.clone();
+    let q = six.clone() * x1x2.clone();
+    let t = p.clone() + q.clone();
+    let hyp = Prop::Eq(
+        n16.clone() + p.clone() + q.clone(),
+        k1s.clone() + k2s.clone() + (three.clone() * x1s.clone() + three.clone() * x2s.clone()),
+    );
+    let h = assume(hyp.clone())?;
+    let both = add_congr(&h, &refl(&t)?)?;
+    // the left: `(16n + P + Q) + (P+Q)` to `16n + 4*(k1k2 + 3*x1x2)`
+    let a = peano::add_assoc_at(&(n16.clone() + p.clone()), &q, &t)?;
+    let b = peano::chain(&[
+        sym(&peano::add_assoc_at(&q, &p, &q)?)?,
+        add_congr(&peano::add_comm_at(&q, &p)?, &refl(&q)?)?,
+        peano::add_assoc_at(&p, &q, &q)?,
+    ])?;
+    let c = peano::add_assoc_at(&n16, &p, &(p.clone() + (q.clone() + q.clone())))?;
+    let d = sym(&peano::add_assoc_at(&p, &p, &(q.clone() + q.clone()))?)?;
+    let up_to = peano::chain(&[
+        a,
+        add_congr(&refl(&(n16.clone() + p.clone()))?, &b)?,
+        c,
+        add_congr(&refl(&n16)?, &d)?,
+    ])?;
+    let pp = peano::chain(&[
+        sym(&peano::mul_distrib_right(&k1k2, &two, &two)?)?,
+        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Add, 2, 2)?, &refl(&k1k2)?)?,
+    ])?;
+    let qq = peano::chain(&[
+        sym(&peano::mul_distrib_right(&x1x2, &six, &six)?)?,
+        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Add, 6, 6)?, &refl(&x1x2)?)?,
+    ])?;
+    let with_numerals = peano::chain(&[up_to, add_congr(&refl(&n16)?, &add_congr(&pp, &qq)?)?])?;
+    let pull = peano::chain(&[
+        peano::distrib_at(&four, &k1k2, &(three.clone() * x1x2.clone()))?,
+        add_congr(&refl(&(four.clone() * k1k2.clone()))?, &sym(&peano::mul_assoc_at(&four, &three, &x1x2)?)?)?,
+        add_congr(&refl(&(four.clone() * k1k2.clone()))?, &mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Mul, 4, 3)?, &refl(&x1x2)?)?)?,
+    ])?;
+    let left = peano::chain(&[with_numerals, add_congr(&refl(&n16)?, &sym(&pull)?)?])?;
+    // the right: the two squares, expanded and put in the goal's order
+    let sq = |x: &Expr, y: &Expr| -> Result<Thm, Error> {
+        let sum = x.clone() + y.clone();
+        let xx = x.clone() * x.clone();
+        let xy = x.clone() * y.clone();
+        let yy = y.clone() * y.clone();
+        peano::chain(&[
+            peano::mul_distrib_right(&sum, x, y)?,
+            add_congr(&peano::distrib_at(x, x, y)?, &peano::distrib_at(y, x, y)?)?,
+            add_congr(&refl(&(xx + xy.clone()))?, &add_congr(&peano::mul_comm_at(y, x)?, &refl(&yy)?)?)?,
+        ])
+    };
+    let sq1 = sq(k1, k2)?;
+    let sq2 = sq(x1, x2)?;
+    let d1 = peano::distrib_at(&three, &(x1s.clone() + x1x2.clone()), &(x1x2.clone() + x2s.clone()))?;
+    let d2 = peano::distrib_at(&three, &x1s, &x1x2)?;
+    let d3 = peano::distrib_at(&three, &x1x2, &x2s)?;
+    let three_sq = peano::chain(&[d1, add_congr(&d2, &d3)?])?;
+    let three_times_sq = mul_congr(&refl(&three)?, &sq2)?;
+    let sq_rhs = match sq1.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("sum form")) };
+    let both_sq = peano::chain(&[
+        add_congr(&sq1, &three_times_sq)?,
+        add_congr(&refl(&sq_rhs)?, &three_sq)?,
+    ])?;
+    let regroup_pair = |a: &Expr, b: &Expr, c: &Expr| -> Result<Thm, Error> {
+        peano::chain(&[
+            peano::add_assoc_at(a, b, &(b.clone() + c.clone()))?,
+            add_congr(&refl(a)?, &sym(&peano::add_assoc_at(b, b, c)?)?)?,
+            sym(&peano::add_assoc_at(a, &(b.clone() + b.clone()), c)?)?,
+            peano::add_comm_at(&(a.clone() + (b.clone() + b.clone())), c)?,
+            sym(&peano::add_assoc_at(c, a, &(b.clone() + b.clone()))?)?,
+            add_congr(&peano::add_comm_at(c, a)?, &refl(&(b.clone() + b.clone()))?)?,
+        ])
+    };
+    let a1 = k1s.clone();
+    let b1 = k1k2.clone();
+    let c1 = k2s.clone();
+    let a2 = three.clone() * x1s.clone();
+    let b2 = three.clone() * x1x2.clone();
+    let c2 = three.clone() * x2s.clone();
+    let assembled = peano::chain(&[both_sq, add_congr(&regroup_pair(&a1, &b1, &c1)?, &regroup_pair(&a2, &b2, &c2)?)?])?;
+    let (p1, q1) = (a1.clone() + c1.clone(), b1.clone() + b1.clone());
+    let (r1, s1) = (a2.clone() + c2.clone(), b2.clone() + b2.clone());
+    let swapped = peano::chain(&[
+        peano::add_assoc_at(&p1, &q1, &(r1.clone() + s1.clone()))?,
+        add_congr(&refl(&p1)?, &sym(&peano::add_assoc_at(&q1, &r1, &s1)?)?)?,
+        sym(&peano::add_assoc_at(&p1, &(q1.clone() + r1.clone()), &s1)?)?,
+        add_congr(&add_congr(&refl(&p1)?, &peano::add_comm_at(&q1, &r1)?)?, &refl(&s1)?)?,
+        add_congr(&sym(&peano::add_assoc_at(&p1, &r1, &q1)?)?, &refl(&s1)?)?,
+        peano::add_assoc_at(&(p1.clone() + r1.clone()), &q1, &s1)?,
+    ])?;
+    let fold1 = sym(&two_at(&k1k2)?)?;
+    let fold2 = peano::chain(&[
+        sym(&peano::mul_distrib_right(&x1x2, &three, &three)?)?,
+        mul_congr(&crate::kernel::eval_lit(crate::kernel::Op::Add, 3, 3)?, &refl(&x1x2)?)?,
+    ])?;
+    let pr = a1.clone() + c1.clone() + (a2.clone() + c2.clone());
+    let rhs_full = peano::chain(&[assembled, swapped, add_congr(&refl(&pr)?, &add_congr(&fold1, &fold2)?)?])?;
+    let whole = peano::chain(&[sym(&left)?, both, sym(&rhs_full)?])?;
+    imp_intro(&hyp, &whole)
+}
+
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
         Expr::var("a1"),
@@ -6044,7 +6177,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("three_products_are_an_algorithm", three_products_are_an_algorithm()?),
         ("norm_z_zero_signed", norm_z_zero_signed()?),
         ("zero_or_succ", zero_or_succ()?),
-    ])
+        ("norm_value_at_the_distance", norm_value_at_the_distance(&Expr::var("a"), &Expr::var("b"), &Expr::var("k"))?),
+    ("norm_value_le_the_larger", norm_value_le_the_larger(&Expr::var("sa"), &Expr::var("sb"), &Expr::var("k"))?),
+    ("norm_mul_is_the_sum_form", norm_mul_is_the_sum_form(&Expr::var("k1"), &Expr::var("k2"), &Expr::var("x1"), &Expr::var("x2"), &Expr::var("n"))?),
+])
 }
 
 /// `6*((a*b)*(c*d)) = (a*c)*(3*(b*d)) + (3*(b*d))*(a*c)`.
