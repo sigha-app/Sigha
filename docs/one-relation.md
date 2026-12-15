@@ -139,6 +139,22 @@ it.** A "minimum between 2 and 3" therefore has to be *defined* before it can be
 the definition is the work - not the details around it. Until that definition exists, this file
 does not have a theorem to state, and it says so.
 
+## Named and not there
+
+A reader who sees only the index sees what exists. Two names are written in the tree as things
+this work needs, and neither of them exists anywhere - and one of them carries the bound.
+
+| name | where it is named | what it is | how the absence was checked |
+| --- | --- | --- | --- |
+| `element_norm_total` | `eisenstein_nt.rs:908`, in the comment on `element_norm_unique`: *"the other half is `element_norm_total`, which needs `4*N` to be a sum of two squares"* | `N(beta) = 0 -> beta = 0`: the statement the sharp bound's bridge stands on, because a norm that can vanish at a non-zero element is not a norm | `git grep -n 'fn element_norm_total' -- crates` finds nothing; the same search over 44 refs of origin finds nothing |
+| `norm_mul_mixed` | `docs/sharp-third-assembly.md:121` and `:155`, in the bridge `N(r)*(N*N) = N(beta)*n` | the multiplicativity on the mixed-sign corner, used twice in that bridge | `git grep -n 'fn norm_mul_mixed' -- crates` finds nothing; the same search over 44 refs of origin finds nothing |
+
+Both checked at `2e058887`. The index in `docs/burhan-library.md` lists what exists; without
+this table it reads as if the tree were complete, and the bound above would look one step
+closer than it is. `element_norm_total` is not a detail: the bridge that carries the remainder
+from the coordinates of `alpha*conj(beta)` to the coordinates of `alpha - q*beta` needs the norm
+to be zero only at zero, and the tree does not have that statement.
+
 ## Where the numbers came from
 
 Every number above is `Thm::steps` or `Thm::occurrences` of a registered theorem, rebuilt through
