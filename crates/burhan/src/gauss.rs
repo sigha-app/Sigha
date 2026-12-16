@@ -23,6 +23,18 @@
 //! products of sums, so the expansion writes them in multiplication order and the
 //! sort is what costs; the comparison is not the wall any more, the reordering is.
 //!
+//! The distributive route was measured on `ea026045` and does not remove that
+//! wall: expand both sides with `peano::distrib` and `peano::mul_distrib_right`
+//! and the two lists are 96 terms a side, of which 8 are identical as written,
+//! folding to 66 distinct monomials a side with 0 coefficient differences. So the
+//! polynomial is equal and the writing is not, and `eisenstein::align` - which
+//! finds a term by matching it - refuses with `move_to_front needs a sum` because
+//! 88 of the 96 terms are written in a different factor order. Distribution is
+//! cheap and it is not the work; the order is, and it is the same order the
+//! exchanges above were paying for. The four numbers are the clearest statement of
+//! the problem: the identity is true and its two sides are two writings of one
+//! sum.
+//!
 //! The reduction theorem this module is for needs `a > 0`. Discriminant `-3`
 //! alone does not put a form in the class of `[1, 1, 1]`: `[-1, -1, -1]` has
 //! `b^2 - 4 a c = -3` and represents `-(x^2 + x y + y^2)`, which is negative at
