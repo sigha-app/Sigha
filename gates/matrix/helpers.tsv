@@ -343,7 +343,7 @@ go	t2.rs	e37aa22b380fed5d
 goal_size	kernel.rs	92ab3b57d8d059de
 goal_tactics	tactics.rs	0a851d14ce5efc04
 hand_written	tactics.rs	f3c85e3dbbb90b0b
-head_step	eisenstein_nt.rs	c3762429271b3c6a
+head_step	eisenstein_nt.rs	62d08f96b2098713
 hypothesis	kernel.rs	34504cd987ecda3b
 hyps	kernel.rs	b8a44290f4794057
 hyps	tactics.rs	c9a9d2b0815fa5c9
@@ -600,7 +600,6 @@ one	lattice.rs	4d79f733d43f2f38
 one_minus_omega_squared_divides_three	eisenstein_nt.rs	53d05da21f9d88d2
 one_mul	dual.rs	ff0a5ae27ac9f327
 one_mul	t2.rs	47978051c788b464
-one_mul_at	eisenstein_nt.rs	1cfdce310d9748bb
 one_mul_at	peano.rs	d94059f459a2ebf4
 one_plus	divmod.rs	a2be5ef3f6650b27
 open	pua_policy.rs	4ed08b6007d6b8de
