@@ -42,6 +42,7 @@ append	sum.rs	90e1bf7a1757e70b
 apply	affine.rs	755e017073d09c42
 apply	artifact.rs	5c7fe21065a20368
 apply	chain.rs	19a593ba5d784b06
+apply	tensor.rs	88e07656d16837d5
 apply_with	artifact.rs	badb9ae90b75725f
 arity	data.rs	5f9c6da0fb1a6325
 artifact	prove.rs	cbc256ab9883694e
@@ -58,6 +59,7 @@ assumptions	catalogue.rs	c50d2099d2f1c318
 at	pi.rs	8a99a4a38a3571d6
 at	tactics.rs	7649fc27f980627c
 at_eq	kraft.rs	2285cc0ed991381e
+at_pairs	tensor.rs	f806deb15edee2b6
 at_three	tactics.rs	07febe9d641e2ead
 at_witness	eisenstein.rs	ac02fbeaa0270bc9
 attempt	attempt.rs	55e96daaa16f99b2
@@ -205,7 +207,7 @@ derived	peano.rs	42fa6404de8c7cf0
 derived	perm.rs	29f0edc1d5ffdcb9
 derived	pow.rs	5e7054c8a544e536
 derived	subtract.rs	abcf8d4c52e0c531
-derived	tensor.rs	642f8df843aee693
+derived	tensor.rs	8cfacad9caab15f0
 derived	total.rs	0319e46702362606
 derived	triangle.rs	3339ac517a9bb558
 derived	trig.rs	ea9876ddbca1721b
@@ -213,6 +215,7 @@ derived	tropical.rs	0d9bc7500da768ab
 derived	z.rs	25a717fd3be4260b
 derived	zorder.rs	e60428224bb3f58c
 det	affine.rs	2d668a4ee1454c25
+det_congr	tensor.rs	dd61208acacbe264
 det_scale	tensor.rs	53dafc6cd0ec0fb9
 determinant	metric.rs	f908be8e928f51a5
 difference	affine.rs	7ea22f532dcc22bd
@@ -530,6 +533,7 @@ new	pi.rs	ff00f24b4fe7abaa
 new	tactics.rs	4e2ef976b991e468
 next	pi.rs	73f51381083fbe61
 no_self_successor	peano.rs	abed7c20ad23ffc5
+no_signed_rank_two	tensor.rs	35e72c84e19e63a4
 node	pi.rs	e026758f162fa3e0
 norm	lattice.rs	81c464de33ba42bc
 norm_add	lattice.rs	d7d2c902fef80daa
@@ -703,6 +707,7 @@ quadratic_form_zero	eisenstein.rs	5507a9e19155fa1a
 quot	pi.rs	2e5393215c4c5e32
 quotient_eq	divmod.rs	18ebab75759ce6ba
 quotient_le_exists	divmod.rs	b0ad4afa8f2f7f68
+rank_one_action_det	tensor.rs	85ec44ca246e7112
 rank_one_determinant	t2.rs	00766b500e6bf3ad
 rank_one_determinant_z	t2.rs	868a1d88e519f12f
 rank_two	tensor.rs	17987b875fe30498
@@ -733,6 +738,8 @@ regroup_split	kraft.rs	eccf2485362c2381
 remainder_eq	divmod.rs	b9ff944750ff255e
 remainder_le_one	divmod.rs	f7e4693eff249fbe
 remainder_times_the_mirror	eisenstein.rs	4c1f38c48392454e
+remove_left_add_zero	tensor.rs	e75dd287895617ec
+remove_left_mul_zero	tensor.rs	5e9041a2ecc594c1
 rename_case_slack	triangle.rs	620bd660f06d7920
 render	calc.rs	468dba6a89ab4660
 render_rgb_bytes	machine.rs	1f660e24b5475843
@@ -766,6 +773,7 @@ rule_uses	kernel.rs	06e93f545d182659
 run	tactics.rs	8f7152325d53d3c5
 same_coords	eisenstein.rs	4111bf72183f2286
 same_element	grassmann.rs	1a3efac47b0e10d3
+same_int	tensor.rs	5eccd68f2b112e41
 same_or_better	pua_policy.rs	8f8744f471b5e2ba
 same_sum	eisenstein.rs	d6f93a401df44143
 same_terms	eisenstein.rs	a0062fae6c5a647e
@@ -803,6 +811,7 @@ show_term	peano.rs	d85153873fc3ece0
 sign_environment	c3.rs	6fc51d5fc7d95587
 signature	data.rs	110eb6a01f09e19a
 signatures	data.rs	2fa383c787510eaf
+signed_rank_two	tensor.rs	be75d23ef0c68e6e
 simplify	prove.rs	55bf5c5ef17b2998
 six_is_k_products	eisenstein.rs	32b93580fae1134f
 six_times_three	eisenstein.rs	4fa219b54d6fd0e1
@@ -889,6 +898,7 @@ synthesize_bound	machine.rs	dd7f263557c560a6
 synthesize_nodes	machine.rs	39d065d0b680e2ea
 target	tactics.rs	4c819d0bba13bed7
 tensor	tensor.rs	5f22ed2c33727ca4
+tensor_body_false	tensor.rs	15181f5de31cfa03
 tensor_entry	tensor.rs	c3d2029ea175ac1b
 term	defs.rs	0e776a3a3b503161
 text	artifact.rs	00f193528d6b9de0
