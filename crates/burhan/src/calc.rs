@@ -453,13 +453,18 @@ mod tests {
     /// it started from.
     #[test]
     fn a_split_goal_reports_the_subgoal_that_stayed_open() {
-        let answer = answer("a + 0 = a /\\ a = a").expect("the statement reads");
+        // `a = b` is the conjunct on purpose: the layer closes `a + 0 = a` and
+        // `a = a` on its own now that it can name a law, so a conjunction of two
+        // laws is a statement the layer proves and not one it leaves open. What
+        // this test is about is the answer when a subgoal stays open, so the
+        // statement needs a subgoal that does.
+        let answer = answer("a = b /\\ a = a").expect("the statement reads");
         let Answer::Unclosed(unclosed) = &answer else {
-            panic!("no layer closes a conjunction of laws: {}", render(&answer));
+            panic!("no layer proves `a = b`: {}", render(&answer));
         };
         assert_eq!(unclosed.after, "split", "the split is the step that got there");
         assert!(
-            unclosed.goal.contains("(var a)"),
+            unclosed.goal.contains("(var a)") && unclosed.goal.contains("(var b)"),
             "the open goal is one of the conjuncts: {}",
             unclosed.goal
         );
