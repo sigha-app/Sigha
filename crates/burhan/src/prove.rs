@@ -1681,6 +1681,150 @@ pub struct Checked {
     pub outcomes: Vec<Outcome>,
 }
 
+/// Run a tactic script on a goal.
+///
+/// A script is a list of steps applied to the one goal in hand, in order. `auto`
+/// is not a step: it hands the goal to the search, which is what `:= by auto` has
+/// always done, so a script that names nothing but `auto` reads exactly as it did
+/// before there was an executor.
+///
+/// What a script cannot say yet: a step that splits the goal into more than one.
+/// `constructor` on a conjunction makes two goals, and a flat list has no way to
+/// say which of the following steps belongs to which half. That is refused by
+/// name rather than guessed at; a block form is what closes it, and it is a
+/// decision about the surface, not about the engine.
+///
+/// `Ok(None)` is a script that ran out of steps with the goal still open, which is
+/// an unsolved goal and not an error.
+fn run_script(
+    script: &[Tactic],
+    statement: &Prop,
+    env: Option<&crate::data::Env>,
+    limits: Limits,
+) -> Result<Option<Proof>, String> {
+    use crate::tactics::{Goal, Outcome, Tactic as Step};
+
+    let mut goal = Goal::new(statement.clone());
+    let mut builds: Vec<Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error>>> = Vec::new();
+    let mut closed: Option<Thm> = None;
+    // The cost of the script is the cost of the searches it runs plus one for
+    // each step the kernel takes on its own. `Proof::steps` counts search steps
+    // everywhere else in this module, so a script that is one `auto` reports what
+    // `:= by auto` reported before there was an executor.
+    let mut steps = 0usize;
+    for (index, step) in script.iter().enumerate() {
+        let number = index + 1;
+        if closed.is_some() {
+            return Err(format!("step {number} comes after the goal was already closed"));
+        }
+        if matches!(step, Tactic::Auto) {
+            let assumed: Vec<Prop> =
+                goal.hyps().iter().filter_map(|h| h.prop().cloned()).collect();
+            let found = if assumed.is_empty() {
+                prove_goal_in(goal.target(), env, limits)
+            } else {
+                prove_with(goal.target(), &assumed, limits)
+            }
+            .map_err(|error| {
+                format!("step {number} (`auto`): the kernel refused a search step: {error:?}")
+            })?;
+            match found {
+                Some(proof) => {
+                    steps += proof.steps;
+                    closed = Some(proof.theorem);
+                }
+                None => return Ok(None),
+            }
+            continue;
+        }
+        // `intros` is the plural form and means every binder in reach; `intro`
+        // names one. The engine's step is one binder, so the plural is the step
+        // repeated while it applies, which is the only reading of the two forms
+        // that keeps them different from each other.
+        if matches!(step, Tactic::Intros) {
+            let mut applied = 0usize;
+            loop {
+                // A binder and an implication's antecedent are both what `intros`
+                // takes, and the engine has one step for each.
+                let taken = crate::tactics::Intros
+                    .apply(&goal)
+                    .map_err(|error| {
+                        format!("step {number} (`intros`): the kernel refused it: {error:?}")
+                    })?
+                    .or(crate::tactics::Imp.apply(&goal).map_err(|error| {
+                        format!("step {number} (`intros`): the kernel refused it: {error:?}")
+                    })?);
+                let Some(outcome) = taken else { break };
+                match outcome {
+                    Outcome::Split { mut goals, build } if goals.len() == 1 => {
+                        steps += 1;
+                        goal = goals.remove(0);
+                        builds.push(build);
+                        applied += 1;
+                    }
+                    _ => break,
+                }
+            }
+            if applied == 0 {
+                return Err(format!(
+                    "step {number} (`intros`) does not apply to this goal: {}",
+                    crate::peano::show(goal.target())
+                ));
+            }
+            continue;
+        }
+        let tactic: &dyn Step = match step {
+            Tactic::Intro(_) => &crate::tactics::Intros,
+            Tactic::Rfl => &crate::tactics::Refl,
+            Tactic::Exact(_) | Tactic::Assumption => &crate::tactics::Exact,
+            Tactic::Constructor => &crate::tactics::Split,
+            Tactic::Left => &crate::tactics::OrLeft,
+            Tactic::Right => &crate::tactics::OrRight,
+            Tactic::Apply(_) => {
+                return Err(format!(
+                    "step {number} (`apply`): the surface has this form and this build has no step for it"
+                ))
+            }
+            Tactic::Intros => unreachable!("handled above"),
+            Tactic::Auto => unreachable!("handled above"),
+        };
+        let outcome = tactic.apply(&goal).map_err(|error| {
+            format!("step {number} (`{}`): the kernel refused it: {error:?}", tactic.name())
+        })?;
+        match outcome {
+            None => {
+                return Err(format!(
+                    "step {number} (`{}`) does not apply to this goal: {}",
+                    tactic.name(),
+                    crate::peano::show(goal.target())
+                ))
+            }
+            Some(Outcome::Closed(thm)) => {
+                steps += 1;
+                closed = Some(thm);
+            }
+            Some(Outcome::Split { mut goals, build }) => {
+                if goals.len() != 1 {
+                    return Err(format!(
+                        "step {number} (`{}`) splits the goal into {} goals, and a flat script has no way to say which step belongs to which",
+                        tactic.name(),
+                        goals.len()
+                    ));
+                }
+                steps += 1;
+                goal = goals.remove(0);
+                builds.push(build);
+            }
+        }
+    }
+    let Some(mut theorem) = closed else { return Ok(None) };
+    while let Some(build) = builds.pop() {
+        theorem = build(vec![theorem])
+            .map_err(|error| format!("the script's steps do not compose: {error:?}"))?;
+    }
+    Ok(Some(Proof { theorem, steps }))
+}
+
 /// Prove every `:= by auto` declaration in a source file.
 ///
 /// A declaration with a proof script is refused rather than skipped: this build
@@ -1734,20 +1878,19 @@ pub fn check_module(text: &str, limits: Limits) -> Result<Checked, Diagnostic> {
             }
             DeclarationKind::Theorem | DeclarationKind::Example => {}
         }
-        match &declaration.proof {
-            source::Proof::Tactics(tactics)
-                if tactics.len() == 1 && tactics.first() == Some(&Tactic::Auto) => {}
+        let script = match &declaration.proof {
+            source::Proof::Tactics(script) => script,
             _ => {
                 return Err(Diagnostic {
                     span: declaration.span,
-                    message: "this build proves `:= by auto` and nothing else".to_string(),
+                    message: "a theorem is proved by a tactic script".to_string(),
                 })
             }
-        }
+        };
         let statement = statement_of_in_env(declaration, &defs, &env)?;
-        let proof = prove_goal_in(&statement, Some(&env), limits).map_err(|error| Diagnostic {
+        let proof = run_script(script, &statement, Some(&env), limits).map_err(|message| Diagnostic {
             span: declaration.span,
-            message: format!("the kernel refused a search step: {error:?}"),
+            message,
         })?;
         let name = declaration
             .name
