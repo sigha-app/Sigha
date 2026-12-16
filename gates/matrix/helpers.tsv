@@ -105,6 +105,7 @@ cached	peano.rs	23c945039c2ac8bc
 cancel_difference	eisenstein.rs	88d1423055d7c4f0
 cancel_first	triangle.rs	38ed39f6ffa46083
 cancel_given_sum	peano.rs	6873717a6d634dfb
+canonical	compose.rs	0fbee3ddccbc7cf3
 canonical	sum.rs	19ae6479ec014595
 cap_succ_congr	kraft.rs	9fcf862aaefe7c77
 case_beta_stated	triangle.rs	a8d30cc953061c00
@@ -137,6 +138,8 @@ check_term	data.rs	bf27ac5a17dacac2
 check_text	chain.rs	02464cc9db632d7b
 choose	pua_policy.rs	c2df9f5c2a19eed3
 claim_term	chain.rs	93616a620228c682
+cli	compose_cli.rs	8f3c1aa50fa83559
+close	compose.rs	b5b0e5153bd3cd35
 close	fraction.rs	b08525444f525254
 close3	perm.rs	ce8f8716170f41ce
 close4	perm.rs	e992e7550ad3f767
@@ -148,8 +151,12 @@ closes_to_zero	eisenstein.rs	b1576ea1d6d5321d
 coefficient_form	t2.rs	2470174ea4324300
 coeffs	eisenstein.rs	4c1b645a79b3053c
 collect_sorted	t2.rs	b5ee59a0d34de629
+components	compose.rs	932afc2790c4fafd
+components_of	compose.rs	f3c6ab2169cec78e
 compose	affine.rs	68df655c12c418d1
+compose	compose.rs	3a7cdadbe2184051
 compose_is_associative	affine.rs	09ca6ae068e663c5
+compose_terms	compose.rs	2577781bae990c90
 concl	kernel.rs	1247ef5402a106ad
 conclude	kernel.rs	1aff5bd452d4dd94
 congruence_lemmas	kraft.rs	56a35f78b01b6067
@@ -165,6 +172,7 @@ corner_norm	triangle.rs	dbaf4b63bc844430
 corner_result	triangle.rs	60d47cc3699a2e46
 cosines_at_120	trig.rs	277ce831914169c0
 cosines_at_60	trig.rs	b228dbccc8d2bb0d
+cost	compose.rs	4b5ed92806d7209e
 cross	affine.rs	fb6816f0e4a8e6df
 cross_canonical	eisenstein.rs	ac34c0515e40d897
 cross_le	eisenstein.rs	452b15d4cba6dd42
@@ -266,6 +274,7 @@ entries	attempt.rs	d6e6dfec3bee03f3
 env	pi.rs	c78ff4fba97824e2
 environment	elaborate.rs	6ee70ca8b78cfd74
 equation	defs.rs	f58090690fc90e2e
+equation_after_opening	compose.rs	6ea28b6afe3f7088
 equivalent	fraction.rs	44529a99a4d05235
 equivalent_refl	fraction.rs	5d95298b9e2041a1
 eval_closed	tactics.rs	6a2640e0248f31bb
@@ -337,17 +346,20 @@ fraction_le_respects_the_right_equivalence	fraction.rs	656f8b656ce23e9b
 fraction_literal_comparison	fraction.rs	1391910eb24ebea6
 fraction_symmetric	fraction.rs	54029087e23bb747
 fraction_transitive	fraction.rs	5cd55a70686ba2dc
+free_names	compose.rs	a428a93a76e0bfaf
 free_vars	peano.rs	5dd4e68ba19c89b5
 from_module	environment.rs	ee62681ad66bcf28
 from_predecessor	fraction.rs	1abcce4e1d4a3e34
 function	data.rs	340dbe0df6ae6335
 functions	data.rs	c53f7fa1a426e3fc
+gates_from_rows	compose.rs	321a47426e4145eb
 get	defs.rs	e1839f3e1faa65df
 get	environment.rs	3ab2ca0f99f6f5c8
 gif_side_field	machine.rs	551500ec9fea003d
 go	t2.rs	e37aa22b380fed5d
 goal_size	kernel.rs	92ab3b57d8d059de
 goal_tactics	tactics.rs	0a851d14ce5efc04
+graph	compose.rs	9aeb6b1109973a84
 hand_written	tactics.rs	f3c85e3dbbb90b0b
 head_step	eisenstein_nt.rs	62d08f96b2098713
 hypothesis	kernel.rs	34504cd987ecda3b
@@ -467,6 +479,7 @@ lit_le	order.rs	9ac09fe2c881373f
 lit_ne	kernel.rs	f39cce0d33d23aaa
 literal	fraction.rs	66e9a34e54cc63c5
 literals_out	eisenstein.rs	779f332461a42fdc
+longest_path	compose.rs	b65b4cc8a475bf82
 lookup	pi.rs	6274faa923292268
 luma_fits_budget	divmod.rs	925b475066867a63
 mark_prover_backed	kernel.rs	73f38ec065588760
@@ -490,6 +503,7 @@ min_right	tropical.rs	95efef1ad5707842
 mirror_identity	eisenstein.rs	ed6f3b642d911b99
 mixed_slack	triangle.rs	708d215bbaa246d0
 mk	pi.rs	bbc883ee60169842
+module_theorems	compose.rs	24e56f6ef1834782
 mono_mul	prove.rs	8684744c7f1f7d03
 move_le_right	pua_policy.rs	0eaf0d6d11f666a8
 move_to_front	eisenstein.rs	64bd3f5cdffd65fa
@@ -605,10 +619,12 @@ numeral_pairs_are_equal	grassmann.rs	3f48a03c61b2cb03
 numeral_succ	bounds.rs	2cdc238c04ff798e
 numeral_value	eisenstein_nt.rs	4f0364e421116ecc
 numeral_value	t2.rs	601c35a4b7a5e5f8
+occurrences	compose.rs	fd587992dfc5c988
 occurrences	kernel.rs	0486374cfcdd63fd
 octant_negative_eq	eisenstein.rs	9ea5c06d9b162955
 octant_positive_eq	eisenstein.rs	2dd19d6be298be8d
 odd	parity.rs	0f77a0307b26960a
+of	compose.rs	95634001305523b5
 of_source	data.rs	194150fc2282b7f4
 omega	lattice.rs	79a72d4fec5413ad
 omega_cubed	eisenstein_nt.rs	b8d8c0434ef892c5
@@ -618,6 +634,7 @@ one_mul	dual.rs	ff0a5ae27ac9f327
 one_mul	t2.rs	47978051c788b464
 one_mul_at	peano.rs	d94059f459a2ebf4
 one_plus	divmod.rs	a2be5ef3f6650b27
+open	compose.rs	5db121830a0d491b
 open	pua_policy.rs	4ed08b6007d6b8de
 open_chain	eisenstein.rs	d0052bacafdff1c7
 open_ignoring	tactics.rs	ff67da300eb9d473
@@ -633,6 +650,7 @@ parse	defs.rs	52330f0f8f936d56
 parse	source.rs	3ee2843e1bc4b914
 parse_prop	artifact.rs	575d0f1df9b2624e
 parse_term	artifact.rs	808108aad43dfe38
+path	compose.rs	6c71f3b7d4e4517e
 peel	tactics.rs	0b982ed4cd576705
 peel_difference_division	eisenstein.rs	15402d5713bf2b07
 pencil	tensor.rs	4a23c0f47c4ecad1
@@ -783,6 +801,7 @@ rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
 rule_uses	kernel.rs	06e93f545d182659
 run	tactics.rs	8f7152325d53d3c5
+safe	compose.rs	b51a71b25dc8778b
 same_coords	eisenstein.rs	4111bf72183f2286
 same_element	grassmann.rs	1a3efac47b0e10d3
 same_int	tensor.rs	5eccd68f2b112e41
@@ -794,6 +813,8 @@ same_terms_flat	eisenstein.rs	43a89ec6ab10203e
 same_terms_flat_inner	eisenstein.rs	5fb00d110d805e86
 scaled_left	z.rs	ff0d9debda16277c
 scaled_right	z.rs	83359c180c7526a1
+script	compose.rs	f6571e70b3061ab7
+script_terms	compose.rs	68ea8ddd27619f4e
 scripted	prove.rs	994cbf5fcb14eacc
 selection	eisenstein.rs	3637e0b79ec964ea
 self_double	eisenstein.rs	0dfe733ed523fcfb
@@ -820,6 +841,8 @@ show_prop	artifact.rs	922dde1ed5c94a08
 show_term	artifact.rs	0114c7c844083abe
 show_term	elaborate.rs	935e2b6862f3b5fd
 show_term	peano.rs	d85153873fc3ece0
+sides_from_rows	compose.rs	b5b1b955e0ee78d7
+sides_of	compose.rs	f09d6fa4fb8b575a
 sign_environment	c3.rs	6fc51d5fc7d95587
 signature	data.rs	110eb6a01f09e19a
 signatures	data.rs	2fa383c787510eaf
@@ -916,8 +939,10 @@ tensor	tensor.rs	5f22ed2c33727ca4
 tensor_body_false	tensor.rs	15181f5de31cfa03
 tensor_entry	tensor.rs	c3d2029ea175ac1b
 term	defs.rs	0e776a3a3b503161
+term_graph	compose.rs	50a07b8343cb443b
 text	artifact.rs	00f193528d6b9de0
 the_sign_cannot_be_closed	c3.rs	f6323f480478aeae
+theorem	compose.rs	32c5167ec64d9626
 three_at	eisenstein.rs	7fd3dacf32dbdc21
 three_bd_square	eisenstein.rs	9c1a772be75ee8a3
 three_four_five_is_a_pythagorean_triple	trig.rs	14bba633a3524bc4
@@ -969,6 +994,7 @@ unit_one	eisenstein_nt.rs	e43605b340f25584
 units_differ	eisenstein_nt.rs	5bbeeb291069d673
 unknown_builders	attempt.rs	b4204196baff1182
 unpack	divmod.rs	5db14f2655a56407
+vanished	compose.rs	912c6b6b1367bac5
 var	kernel.rs	faa85a39bc05f31c
 var	pi.rs	5f248f8d503ba5c9
 variables	affine.rs	9f1a6377b9a05ba9
