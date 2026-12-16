@@ -1069,6 +1069,33 @@ pub fn mul_imag_is_associative() -> Result<Thm, Error> {
 }
 
 
+/// `forall a1 .. f2. element_eq((x*y)*z, x*(y*z))`: the product on `Z[w]` is
+/// associative.
+///
+/// Nothing new is proved here: the statement is the conjunction of the two axes,
+/// `mul_real_is_associative` and `mul_imag_is_associative`, read at the same
+/// twelve coordinates. It exists because every caller that wants associativity
+/// wants the element law and not its two halves, and `element_eq` is the pair of
+/// axis equalities the carrier defines equality as.
+pub fn mul_is_associative() -> Result<Thm, Error> {
+    let names = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "e1", "e2", "f1", "f2"];
+    let terms: Vec<Expr> = names.iter().map(|n| Expr::var(n)).collect();
+    let at = |mut t: Thm| -> Result<Thm, Error> {
+        for e in &terms {
+            t = all_elim(&t, e)?;
+        }
+        Ok(t)
+    };
+    let real = at(mul_real_is_associative()?)?;
+    let imag = at(mul_imag_is_associative()?)?;
+    let mut t = and_intro(&real, &imag)?;
+    for n in names.iter().rev() {
+        t = all_intro(n, &t)?;
+    }
+    Ok(t)
+}
+
+
 /// The four coordinates of the product `x * y` in `Z[w]`, as pairs of naturals.
 ///
 /// `x` is `(a1 - a2) + (b1 - b2)w` and `y` is `(c1 - c2) + (d1 - d2)w`, and
@@ -7204,6 +7231,15 @@ mod tests {
     /// the real axis's 131,240. What stopped it before was the stack: on a thread
     /// with 512 MB it is the cheapest limit that works, so "killed for memory"
     /// was a frame overflow and not an exhausted search.
+    #[test]
+    #[test]
+    fn the_product_is_associative_on_the_element() {
+        let t = mul_is_associative().expect("the element law builds");
+        assert!(t.hyps().is_empty(), "no hypothesis");
+        println!("mul_is_associative kernel_steps={} occurrences={}", t.steps(), t.occurrences());
+        println!("mul_is_associative {}", crate::peano::show(t.concl()));
+    }
+
     #[test]
     fn the_w_coordinate_of_a_product_is_associative() {
         let t = mul_imag_is_associative().expect("the w axis builds");
