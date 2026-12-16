@@ -181,6 +181,8 @@ pub enum Tactic {
     /// says so: whatever proves the equation is the proof of the integer claim,
     /// by `z_intro`. Nothing is guessed and no rule is added.
     Zeq,
+    /// `eval`: a goal between two closed numeral expressions, computed.
+    Eval,
     /// `auto`: hand the goal to the prover. The tactic itself proves nothing -
     /// `prove::check_source` reads this marker and searches - so a proof script
     /// that names it is a request, not a step.
@@ -462,6 +464,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Assumption => "assumption".into(),
         Tactic::ExactLaw(name) => format!("exact_law {name}"),
         Tactic::Zeq => "zeq".into(),
+        Tactic::Eval => "eval".into(),
         Tactic::Auto => "auto".into(),
     }
 }
@@ -894,6 +897,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 tactics.push(Tactic::ExactLaw(law));
             }
             "zeq" => tactics.push(Tactic::Zeq),
+            "eval" => tactics.push(Tactic::Eval),
             "auto" => tactics.push(Tactic::Auto),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }

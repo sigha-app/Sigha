@@ -4,6 +4,6 @@ theorem merge_script (x : Nat) (y : Nat) : x + y = x + y := by intros rfl
 
 theorem rewrite_in_script (x : Nat) (y : Nat) : x + y = x + y := by intros rfl
 
-theorem sharp_bound_attained_script : 3 * ((1 * 1) + (2 * 1)) = 3 * 3 := by auto
+theorem sharp_bound_attained_script : 3 * ((1 * 1) + (2 * 1)) = 3 * 3 := by eval
 
 theorem succ_le_of_le_script (y : Nat) (x : Nat) (a : Nat) : (y <= x (witness a)) -> S(y) <= S(x) (witness a) := by intros auto

@@ -1301,6 +1301,98 @@ impl Tactic for Zeq {
     }
 }
 
+/// `eval`: a goal whose two sides are closed, computed to their value.
+///
+/// The step is the kernel's own numeral rule, `kernel::eval_lit`, applied to
+/// every operation in the term until nothing but a literal is left. It searches
+/// nothing, asks no side condition, and adds no rule: a term with a variable in
+/// it is not closed, and the step does not apply rather than guessing.
+pub struct Eval;
+
+impl Tactic for Eval {
+    fn name(&self) -> &'static str {
+        "eval"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Eq(left, right) = goal.target() else {
+            return Ok(None);
+        };
+        if !closed(left) || !closed(right) {
+            return Ok(None);
+        }
+        let (lv, lp) = eval_closed(left)?;
+        let (rv, rp) = eval_closed(right)?;
+        if lv != rv {
+            return Err(Error::Shape(
+                "eval: the two sides compute to different numbers",
+            ));
+        }
+        let t = crate::peano::chain(&[lp, crate::kernel::sym(&rp)?])?;
+        Ok(Some(Outcome::Closed(t)))
+    }
+}
+
+/// Whether a term is a numeral expression: literals combined by `+` and `*`.
+fn closed(e: &Expr) -> bool {
+    match e {
+        Expr::Lit(_) => true,
+        Expr::Add(a, b) | Expr::Mul(a, b) => closed(a) && closed(b),
+        _ => false,
+    }
+}
+
+/// `e = Lit(v)`, with the numeral steps that compute it.
+pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
+    match e {
+        Expr::Lit(n) => Ok((*n, crate::kernel::refl(e)?)),
+        Expr::Add(a, b) if matches!(**a, Expr::Lit(_)) && matches!(**b, Expr::Lit(_)) => {
+            let (Expr::Lit(va), Expr::Lit(vb)) = (&**a, &**b) else {
+                return Err(Error::Shape("eval: a literal is not a literal"));
+            };
+            let step = crate::kernel::eval_lit(crate::kernel::Op::Add, *va, *vb)?;
+            let value = va
+                .checked_add(*vb)
+                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+            Ok((value, step))
+        }
+        Expr::Add(a, b) => {
+            let (va, pa) = eval_closed(a)?;
+            let (vb, pb) = eval_closed(b)?;
+            let cong = crate::kernel::add_congr(&pa, &pb)?;
+            let step = crate::kernel::eval_lit(crate::kernel::Op::Add, va, vb)?;
+            let value = va
+                .checked_add(vb)
+                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+            Ok((value, crate::peano::chain(&[cong, step])?))
+        }
+        Expr::Mul(a, b) if matches!(**a, Expr::Lit(_)) && matches!(**b, Expr::Lit(_)) => {
+            let (Expr::Lit(va), Expr::Lit(vb)) = (&**a, &**b) else {
+                return Err(Error::Shape("eval: a literal is not a literal"));
+            };
+            let step = crate::kernel::eval_lit(crate::kernel::Op::Mul, *va, *vb)?;
+            let value = va
+                .checked_mul(*vb)
+                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+            Ok((value, step))
+        }
+        Expr::Mul(a, b) => {
+            let (va, pa) = eval_closed(a)?;
+            let (vb, pb) = eval_closed(b)?;
+            let cong = crate::kernel::mul_congr(&pa, &pb)?;
+            let step = crate::kernel::eval_lit(crate::kernel::Op::Mul, va, vb)?;
+            let value = va
+                .checked_mul(vb)
+                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+            Ok((value, crate::peano::chain(&[cong, step])?))
+        }
+        _ => Err(Error::Shape("eval: the expression is not a numeral expression")),
+    }
+}
+
 /// Rewriting the goal at the position it is posed at, with an equation in scope.
 ///
 /// The goal must say where: `at` is `[L]` or `[R]` and the target must be an
