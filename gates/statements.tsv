@@ -258,6 +258,7 @@ shear_inverse_one_pulls_a_witness	gauss	e603ac61b508d6a6
 shear_one_pulls_a_witness	gauss	56cc05a6f8f4f5c1
 shear_two_pulls_a_witness	gauss	cb7cc87eeeed073e
 shift_entry_is_a_bit	pow	8b49e7ce9f12390a
+signed_rank_at_most_three	tensor	540177708f1497e0
 six_is_k_products	eisenstein	37e7a73dba76c9c0
 six_times_three	eisenstein	3062210b656f1461
 six_units_are_distinct	eisenstein_nt	9c244848d42d8f3c

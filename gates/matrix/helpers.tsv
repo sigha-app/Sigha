@@ -128,6 +128,7 @@ chain_of	triangle.rs	800e913a1657172c
 check	artifact.rs	885ba7d1e227ca1b
 check	data.rs	590f831e4f2ede80
 check	pi.rs	cc6b47bf86fb716b
+check_entries	tensor.rs	ff5def6d0399dc85
 check_file	chain.rs	eba194d9a4219183
 check_module	prove.rs	52c5c5075bd84cf7
 check_prop	data.rs	c36bf7c342a6faf2
@@ -207,7 +208,7 @@ derived	peano.rs	42fa6404de8c7cf0
 derived	perm.rs	29f0edc1d5ffdcb9
 derived	pow.rs	5e7054c8a544e536
 derived	subtract.rs	abcf8d4c52e0c531
-derived	tensor.rs	8cfacad9caab15f0
+derived	tensor.rs	53d0870943f4580d
 derived	total.rs	0319e46702362606
 derived	triangle.rs	3339ac517a9bb558
 derived	trig.rs	ea9876ddbca1721b
@@ -517,6 +518,7 @@ mul_zero	prove.rs	754ea19964f8bf1f
 mul_zero_at	peano.rs	fde12a812b4fe2e7
 multiplication	metric.rs	f50f3f719fb6ac01
 multiplication_is_multiplicative	metric.rs	8232149ec9c2a774
+multiplication_tensor_rank_is_three	tensor.rs	7370bb9537650633
 name	calc.rs	ce5e33b5f6caee3e
 names	defs.rs	c5c63fbfa4e7afe0
 names	metric.rs	00b9f5a967431a6a
@@ -811,7 +813,9 @@ show_term	peano.rs	d85153873fc3ece0
 sign_environment	c3.rs	6fc51d5fc7d95587
 signature	data.rs	110eb6a01f09e19a
 signatures	data.rs	2fa383c787510eaf
-signed_rank_two	tensor.rs	be75d23ef0c68e6e
+signed_rank_at_most_three	tensor.rs	c8bddb67137c2fc8
+signed_rank_three	tensor.rs	df9bf20378aca7cd
+signed_rank_two	tensor.rs	8cbc06baf65480e2
 simplify	prove.rs	55bf5c5ef17b2998
 six_is_k_products	eisenstein.rs	32b93580fae1134f
 six_times_three	eisenstein.rs	4fa219b54d6fd0e1

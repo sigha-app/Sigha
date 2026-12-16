@@ -258,13 +258,14 @@ impl SignedTerm {
 
 }
 
-fn signed_rank_two_body(a: &SignedTerm, b: &SignedTerm) -> Prop {
+fn signed_tensor_body(terms: &[SignedTerm]) -> Prop {
     let mut equations = Vec::with_capacity(8);
     for i in 0..2 {
         for j in 0..2 {
             for k in 0..2 {
                 let t = tensor_entry(i, j, k);
-                let sum = int_add(&a.entry(i, j, k), &b.entry(i, j, k));
+                let sum = terms.iter().map(|term| term.entry(i, j, k))
+                    .reduce(|left, right| int_add(&left, &right)).expect("at least one tensor term");
                 equations.push(Prop::ZEq(t.0, t.1, sum.0, sum.1));
             }
         }
@@ -278,8 +279,13 @@ fn signed_rank_two_body(a: &SignedTerm, b: &SignedTerm) -> Prop {
 
 /// Existence of a decomposition into two signed elementary tensors.
 pub fn signed_rank_two() -> Prop {
-    let mut body = signed_rank_two_body(&SignedTerm::at(&SIGNED_WITNESSES[..12]), &SignedTerm::at(&SIGNED_WITNESSES[12..]));
-    for name in SIGNED_WITNESSES.iter().rev() {
+    signed_tensor_decomposition(&SIGNED_WITNESSES)
+}
+
+fn signed_tensor_decomposition(names: &[&str]) -> Prop {
+    let terms: Vec<_> = names.chunks_exact(12).map(SignedTerm::at).collect();
+    let mut body = signed_tensor_body(&terms);
+    for name in names.iter().rev() {
         body = Prop::Exists((*name).to_owned(), Box::new(body));
     }
     body
@@ -489,6 +495,65 @@ pub fn no_signed_rank_two() -> Result<crate::kernel::Thm, crate::kernel::Error> 
     imp_intro(&prop, &proof)
 }
 
+/// Existence of a decomposition into three signed elementary tensors.
+pub fn signed_rank_three() -> Prop {
+    const THIRD_TERM: [&str; 12] = [
+        "cu0p", "cu0n", "cu1p", "cu1n", "cv0p", "cv0n", "cv1p", "cv1n", "cw0p", "cw0n", "cw1p", "cw1n",
+    ];
+    signed_tensor_decomposition(&[SIGNED_WITNESSES.as_slice(), THIRD_TERM.as_slice()].concat())
+}
+
+/// Tensor-rank upper bound in Z[omega]. The three product coefficients are
+/// ac*(1 - omega), bd*(-1 - 2*omega), and (a+b)(c+d)*omega. Substitute these
+/// witnesses into the eight tensor entries, then check the resulting numerals.
+pub fn signed_rank_at_most_three() -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    use crate::kernel::{subst, Error, Thm};
+    use crate::recorder::{and_intro, exists_intro};
+
+    fn check_entries(prop: &Prop) -> Result<Thm, Error> {
+        match prop {
+            Prop::And(left, right) => and_intro(&check_entries(left)?, &check_entries(right)?),
+            Prop::ZEq(ap, an, bp, bn) => {
+                let (_, left) = crate::eisenstein_nt::numeral_value(&(ap.clone() + bn.clone()))?;
+                let (_, right) = crate::eisenstein_nt::numeral_value(&(bp.clone() + an.clone()))?;
+                let eq = crate::recorder::trans(&left, &crate::recorder::sym(&right)?)?;
+                crate::recorder::z_intro(ap, an, bp, bn, &eq)
+            }
+            _ => Err(Error::Shape("expected integer equalities in the tensor decomposition")),
+        }
+    }
+
+    let witnesses = crate::eisenstein::three_product_witnesses();
+    let mut at = signed_rank_three();
+    let mut scopes = Vec::with_capacity(witnesses.len());
+    for value in &witnesses {
+        let Prop::Exists(name, body) = at else {
+            return Err(Error::Shape("expected a binder for each signed coefficient half"));
+        };
+        at = subst(&body, &name, value)?;
+        scopes.push((name, body));
+    }
+    let mut proof = check_entries(&at)?;
+    for ((name, body), value) in scopes.iter().zip(&witnesses).rev() {
+        proof = exists_intro(body, name, value, &proof)?;
+    }
+    Ok(proof)
+}
+
+/// Exact tensor rank 3 over Z: no two-term decomposition of multiplication
+/// in Z[omega], and an explicit three-term decomposition. Any shorter one
+/// could be padded by zero terms to give a two-term decomposition.
+/// The exact statement, as the conjunction of the two bounds.
+///
+/// Not registered in `derived()` on purpose: its derivation is
+/// `and_intro(lower, upper)`, so registering it would count both bounds a second
+/// time - 2,726,729 occurrences for a statement whose content is the two rows
+/// beside it. A consumer that wants the conjunction pays one `and_intro` at the
+/// use site, which is a kernel rule and not a catalogue row.
+pub fn multiplication_tensor_rank_is_three() -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    crate::recorder::and_intro(&no_signed_rank_two()?, &signed_rank_at_most_three()?)
+}
+
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the multiplication tensor";
 
@@ -496,6 +561,7 @@ pub fn derived() -> Result<Vec<(&'static str, crate::kernel::Thm)>, crate::kerne
     Ok(vec![
         ("pencil_coefficients_reproduce_ring_multiplication", pencil_coefficients_reproduce_ring_multiplication()?),
         ("no_signed_rank_two", no_signed_rank_two()?),
+        ("signed_rank_at_most_three", signed_rank_at_most_three()?),
     ])
 }
 
@@ -555,6 +621,23 @@ pub fn reduced_form_zero(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_tensor_rank_upper_and_exact_bounds() -> Result<(), crate::kernel::Error> {
+        let upper = signed_rank_at_most_three()?;
+        let exact = multiplication_tensor_rank_is_three()?;
+        assert_eq!(upper.concl(), &signed_rank_three());
+        assert_eq!(exact.concl(), &Prop::And(
+            Box::new(Prop::Imp(Box::new(signed_rank_two()), Box::new(Prop::False))),
+            Box::new(signed_rank_three()),
+        ));
+        for (label, proof) in [("UPPER", &upper), ("EXACT", &exact)] {
+            assert!(proof.hyps().is_empty());
+            assert_eq!(proof.derivation_state(), "emittable");
+            println!("{label}_TALLY {} {} {}", crate::recorder::distinct_steps(proof.trace.as_ref().unwrap()), proof.occurrences(), proof.derivation_state());
+        }
+        Ok(())
+    }
 
     #[test]
     fn signed_tensor_rank_lower_bound() {
