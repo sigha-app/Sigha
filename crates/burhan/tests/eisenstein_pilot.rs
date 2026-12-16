@@ -5,16 +5,18 @@
 //! file states the four in `proofs/eisenstein_pilot.burhan` and records what the
 //! surface can and cannot do with them.
 //!
-//! Two prove and cost more than the hand-built routes, because a script has to
-//! say `intros` before the goal is the equation: 3 records against 1.
+//! Two prove at 3 records against the hand-built 1, and the difference is the
+//! object and not the step: `eisenstein::merge` and `eisenstein::rewrite_in` are
+//! open proofs over free variables, one record each, while a theorem in the
+//! surface closes its binders and every binder closed is an `all_intro` record.
+//! Two binders plus the one-record body is the floor, so 3 is the cheapest a
+//! script can be here.
 //!
 //! One used to be refused, and it was the interesting one: `sharp_bound_attained`
 //! is `3 * ((1*1) + (2*1)) = 3 * 3`, and the hand-built proof is `eval_lit` - it
-//! computes the numerals, which no tactic could do. `eval` is that step now: the
-//! theorem proves, at 12 records against the hand-built 7. The gap is the shape
-//! of the step and not a defect: `eval` computes both sides all the way to their
-//! value, and the hand-built proof stops as soon as the two sides meet at
-//! `3 * 3`, never computing the outer product.
+//! computes the numerals, which no tactic could do. `eval` is that step now, and
+//! it proves the theorem at exactly the hand-built 7: it stops at the first node
+//! where the two sides already agree and computes only the halves that differ.
 //!
 //! `succ_le_of_le` proves but at 87 records against the hand-built 7, so the
 //! search is far from the hand-built route on the `<=` layer too.
@@ -45,10 +47,20 @@ fn the_norm_bound_proves_by_eval() {
     let (steps, occurrences) = run("sharp_bound_attained_script").expect("`eval` proves it");
     println!("sharp_bound_attained: {steps} records / {occurrences} occurrences (hand-built: 7 / 7)");
     assert_eq!(
-        steps, 12,
-        "`eval` computes both sides to their value, which is 12 records here; the hand-built 7 \
-         stops as soon as the two sides meet at `3 * 3` instead of computing the outer product"
+        steps, 7,
+        "`eval` stops at the first node where the two sides agree, which is the hand-built route"
     );
+}
+
+/// The case the early stop does not cover: the two sides never share a spine, so
+/// `eval` computes both of them to their value. That is the behaviour it had
+/// before the stop existed, and it still has it.
+#[test]
+fn eval_still_computes_both_sides_when_they_never_meet() {
+    let (steps, occurrences) = run("eval_computes_where_the_sides_never_meet")
+        .expect("`eval` computes a closed expression");
+    println!("(1 + 1) * (2 + 2) = 8: {steps} records / {occurrences} occurrences");
+    assert!(steps > 0 && steps < 12, "a full computation of four numerals: {steps}");
 }
 
 #[test]

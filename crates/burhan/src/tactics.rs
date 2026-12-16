@@ -1324,15 +1324,50 @@ impl Tactic for Eval {
         if !closed(left) || !closed(right) {
             return Ok(None);
         }
-        let (lv, lp) = eval_closed(left)?;
-        let (rv, rp) = eval_closed(right)?;
-        if lv != rv {
-            return Err(Error::Shape(
-                "eval: the two sides compute to different numbers",
-            ));
+        Ok(Some(Outcome::Closed(eval_pair(left, right)?)))
+    }
+}
+
+/// `l = r` for two closed expressions, stopping at the first node where the two
+/// sides already agree.
+///
+/// This is what keeps the step from computing more than it has to: the two sides
+/// of a numeral identity usually share a spine, and where they do the step keeps
+/// the shared part and computes only the halves that differ. The full computation
+/// is the case where the sides never meet, so this subsumes it rather than
+/// replacing it. Nothing is searched: at each node the two terms are compared and
+/// the recursion takes the one branch the comparison allows.
+fn eval_pair(l: &Expr, r: &Expr) -> Result<Thm, Error> {
+    if l == r {
+        return crate::kernel::refl(l);
+    }
+    match (l, r) {
+        (Expr::Add(a, b), Expr::Add(c, d)) if a == c => {
+            let inner = eval_pair(b, d)?;
+            crate::kernel::add_congr(&crate::kernel::refl(a)?, &inner)
         }
-        let t = crate::peano::chain(&[lp, crate::kernel::sym(&rp)?])?;
-        Ok(Some(Outcome::Closed(t)))
+        (Expr::Mul(a, b), Expr::Mul(c, d)) if a == c => {
+            let inner = eval_pair(b, d)?;
+            crate::kernel::mul_congr(&crate::kernel::refl(a)?, &inner)
+        }
+        _ => {
+            let (lv, lp) = eval_closed(l)?;
+            let (rv, rp) = eval_closed(r)?;
+            if lv != rv {
+                return Err(Error::Shape(
+                    "eval: the two sides compute to different numbers",
+                ));
+            }
+            // One side already a numeral: the computed proof of the other side is
+            // the proof of the goal, with no `trans` and no `sym` to carry it.
+            if matches!(r, Expr::Lit(_)) {
+                return Ok(lp);
+            }
+            if matches!(l, Expr::Lit(_)) {
+                return crate::kernel::sym(&rp);
+            }
+            crate::peano::chain(&[lp, crate::kernel::sym(&rp)?])
+        }
     }
 }
 
