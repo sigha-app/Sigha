@@ -337,6 +337,35 @@ pub fn blades_commute_with_the_koszul_sign(n: u32) -> Result<Thm, Error> {
     conjoin(parts)
 }
 
+/// `(e_s + e_t) * e_u = e_s * e_u + e_t * e_u`: the product is linear on the
+/// right, on every triple of blades.
+///
+/// The table is bilinear by construction - each coordinate of the product is a
+/// sum of the table entries the pairs contribute - and this states that fact
+/// where the kernel can check it: for every `s`, `t` and `u`, the product of the
+/// sum is the sum of the products. At two generators that is 64 instances, one
+/// per triple, because a table has no quantifier over its own indices.
+///
+/// Nothing here is a new rule: each coordinate is a numeral identity, and
+/// `same_element` discharges them with `z_intro` over `eval_lit`.
+pub fn mul_add_right(n: u32) -> Result<Thm, Error> {
+    let count = 1u32 << n;
+    let mut parts = Vec::new();
+    for s in 0..count {
+        for t in 0..count {
+            for u in 0..count {
+                let left = mul(n, &add(&blade(n, s), &blade(n, t)), &blade(n, u));
+                let right = add(
+                    &mul(n, &blade(n, s), &blade(n, u)),
+                    &mul(n, &blade(n, t), &blade(n, u)),
+                );
+                parts.push(same_element(&left, &right)?);
+            }
+        }
+    }
+    conjoin(parts)
+}
+
 /// The Koszul sign of a swap: `true` for `+` when `|s| * |t|` is even.
 fn koszul_is_plus(s: u32, t: u32) -> bool {
     (s.count_ones() * t.count_ones()).is_multiple_of(2)
