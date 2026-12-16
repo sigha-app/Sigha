@@ -1357,6 +1357,85 @@ impl Tactic for Rewrite {
     }
 }
 
+/// The whole goal's left side rewritten by one law from the library.
+///
+/// This is the entry the list was missing. [`Rewrite`] rewrites with an equation
+/// that is in scope and only at a position the goal names, and a goal posed at the
+/// whole target has no position, so `Rewrite` has nothing to say about it;
+/// `SumNorm` normalises both sides and compares, and its normal form keeps a bare
+/// `0` as an atom, so `a + 0 = a` is not the same normal form as `a`. The search in
+/// `prove` closes those goals because it matches subterms against the fourteen laws
+/// in [`crate::prove::library`], and until now the list had no way to ask for one
+/// of those laws by name.
+///
+/// One step, one law, at the left side of the target and nowhere else: `l = r`
+/// becomes `l' = r` when a law rewrites `l` to `l'`, and the proof is that law
+/// composed with the subgoal's proof. It does not search. The repeat policy that
+/// turns this into `simp` is a later decision, and it is a decision about the
+/// driver and not about this step.
+pub struct RewriteLaw;
+
+impl Tactic for RewriteLaw {
+    fn name(&self) -> &'static str {
+        "rewrite_law"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Eq(left, right) = goal.target() else {
+            return Ok(None);
+        };
+        // Two passes: the laws that only make a term plainer first, then the ones
+        // that rearrange it. `add_comm` matches `a + 0` as readily as `add_zero`
+        // does, and it is the wrong first step - it reaches `0 + a`, whose only
+        // match is `add_comm` back again. The order is the tree's own list of
+        // reducing laws (`prove::reduces`), not a second copy of it.
+        for reducing_only in [true, false] {
+        for rule in crate::prove::library() {
+            for reversed in [false, true] {
+                if reducing_only && (reversed || !crate::prove::reduces(rule.name)) {
+                    continue;
+                }
+                if !reducing_only && reversed {
+                    continue;
+                }
+                let pattern = if reversed { &rule.rhs } else { &rule.lhs };
+                let mut bound: Vec<Option<Expr>> = vec![None; rule.vars.len()];
+                if !crate::prove::match_pattern(pattern, left, &rule.vars, &mut bound) {
+                    continue;
+                }
+                let Some(arguments) = bound.into_iter().collect::<Option<Vec<Expr>>>() else {
+                    continue;
+                };
+                let Ok(theorem) = rule.build_at(&arguments) else { continue };
+                let Ok(theorem) = (if reversed { crate::recorder::sym(&theorem) } else { Ok(theorem) })
+                else {
+                    continue;
+                };
+                let Prop::Eq(_, to) = theorem.concl() else { continue };
+                // A law that rewrites a term to itself is not a step: it would
+                // hand back the goal it was given and the layer would keep
+                // offering it.
+                if to == left {
+                    continue;
+                }
+                let next = goal.with_target(Prop::Eq(to.clone(), right.clone()));
+                return Ok(Some(Outcome::Split {
+                    goals: vec![next],
+                    build: Box::new(move |subs| match subs.as_slice() {
+                        [only] => crate::recorder::trans(&theorem, only),
+                        _ => Err(Error::Shape("rewrite_law: one position takes one subgoal")),
+                    }),
+                }));
+            }
+        }
+        }
+        Ok(None)
+    }
+}
+
 /// The tactics that take a goal, in the order the layer tries them.
 ///
 /// This is the list `attempt` applies. It is short on purpose: the rest of what
@@ -1365,7 +1444,7 @@ impl Tactic for Rewrite {
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     static LIST: &[&dyn Tactic] =
-        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &Zeq, &Le, &OrLeft, &OrRight, &FalseFrom, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
+        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &RewriteLaw, &Zeq, &Le, &OrLeft, &OrRight, &FalseFrom, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
     LIST
 }
 

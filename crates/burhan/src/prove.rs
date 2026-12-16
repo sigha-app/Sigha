@@ -49,6 +49,19 @@ pub struct Rule {
     build: fn(&[Expr]) -> Result<Thm, Error>,
 }
 
+impl Rule {
+    /// The law at these arguments: the theorem the kernel already proves.
+    ///
+    /// The builder is private because it is the one thing a `Rule` may not have
+    /// written down by hand - it is the theorem, and the pattern above it was read
+    /// off the theorem at fresh variables. A layer outside this module that wants
+    /// to rewrite with a law needs the theorem, so it gets it here and not the
+    /// field.
+    pub(crate) fn build_at(&self, arguments: &[Expr]) -> Result<Thm, Error> {
+        (self.build)(arguments)
+    }
+}
+
 struct RuleDef {
     name: &'static str,
     arity: usize,
@@ -155,7 +168,7 @@ pub enum Dir {
 
 /// A match of a pattern against a term: the term each pattern variable stands
 /// for, in the order the variables were declared.
-fn match_pattern(
+pub(crate) fn match_pattern(
     pattern: &Expr,
     subject: &Expr,
     vars: &[String],
@@ -532,17 +545,30 @@ fn reducing(step: &Step) -> bool {
     if step.reversed {
         return false;
     }
+    match step.rule {
+        None => true,
+        Some(name) => reduces(name),
+    }
+}
+
+/// Whether this law, applied forwards, only ever makes a term smaller or plainer.
+///
+/// The same list `reducing` reads, by name, so a layer that wants to try the laws
+/// that reduce before the ones that rearrange does not keep a second copy of it.
+/// A law that is not here is not forbidden, it is only tried later: `add_comm`
+/// rewrites `a + 0` to `0 + a`, which is true and is not progress towards `a`.
+pub(crate) fn reduces(name: &str) -> bool {
     matches!(
-        step.rule,
-        None | Some("add_zero")
-            | Some("zero_add")
-            | Some("mul_zero")
-            | Some("zero_mul")
-            | Some("add_succ")
-            | Some("mul_succ")
-            | Some("succ_mul")
-            | Some("distrib")
-            | Some("distrib_right")
+        name,
+        "add_zero"
+            | "zero_add"
+            | "mul_zero"
+            | "zero_mul"
+            | "add_succ"
+            | "mul_succ"
+            | "succ_mul"
+            | "distrib"
+            | "distrib_right"
     )
 }
 
