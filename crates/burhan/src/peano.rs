@@ -1733,3 +1733,58 @@ mod once_tests {
         assert_eq!(BUILDS.load(Ordering::SeqCst), 1, "the builder ran more than once");
     }
 }
+
+#[cfg(test)]
+mod strong_induction_records {
+    use crate::kernel::{Expr, Prop};
+    use crate::recorder::{all_intro, and_elim_right, and_intro, assume, imp_intro, refl};
+
+    /// Strong induction runs off the ordinary induction rule.
+    ///
+    /// The statement is only `forall n. n = n`: what this checks is the shape the
+    /// rule demands, not a mathematical corollary. `induction` reads the step at
+    /// `S(var)` with `var` the induction variable itself, refuses a step stated as
+    /// an implication, and refuses a step that does not carry `p` in its
+    /// hypotheses, so a step for strong induction has to assume `Q(__m)` and prove
+    /// `Q(S __m)` with `Q(__m)` still assumed.
+    ///
+    /// The step is built through the recorder, not by raw kernel calls: a proof
+    /// that hands the rule an unrecorded premise has shown the shape and not the
+    /// property. With both halves recorded the result's derivation is complete and
+    /// the numbers below are a claim about a recorded derivation - 141 records and
+    /// 143 occurrences, the step included; the rule alone is 135.
+    #[test]
+    fn strong_induction_gives_forall_n_n_eq_n() {
+        let n = Expr::var("n");
+        let k = Expr::var("k");
+        let lt = |x: &Expr, y: &Expr| {
+            Prop::Exists(
+                "i".to_string(),
+                Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())) + Expr::var("i"), y.clone())),
+            )
+        };
+        let p = Prop::Eq(n.clone(), n.clone());
+        let premise = Prop::All(
+            "k".to_string(),
+            Box::new(Prop::Imp(
+                Box::new(lt(&k, &n)),
+                Box::new(Prop::Eq(k.clone(), k.clone())),
+            )),
+        );
+        let step = {
+            let ih = assume(premise.clone()).expect("assume");
+            let body = refl(&n).expect("refl");
+            let carried = and_elim_right(&and_intro(&ih, &body).expect("and")).expect("right");
+            let t = imp_intro(&premise, &carried).expect("intro");
+            all_intro("n", &t).expect("forall")
+        };
+        let t = super::strong_induction("n", &p, &step).expect("strong induction");
+        assert_eq!(super::show(t.concl()), "forall n. n = n");
+        assert!(
+            crate::recorder::trace_complete(&t).is_ok(),
+            "the derivation must be recorded end to end"
+        );
+        assert_eq!(crate::recorder::distinct_steps(t.trace.as_ref().expect("trace")), 141);
+        assert_eq!(t.occurrences(), 143);
+    }
+}
