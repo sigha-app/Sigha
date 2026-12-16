@@ -244,7 +244,6 @@ fn head_sha(root: &Path) -> Result<String, String> {
 }
 
 fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
-    const KEYS: [&str; 2] = ["Checked-by:", "Lane:"];
     let base = match landed_range(root, range) {
         Ok(base) => base,
         Err(e) => {
@@ -292,6 +291,27 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
                 return EMPTY_RANGE;
             }
         }
+    }
+    // The merge commit GitHub writes for a pull request is not a commit a lane
+    // hands over: nobody wrote its message, and it carries no trailers. On a pull
+    // request the range stops at the head, so it is never read. On a push to main
+    // the range is `before..sha` and it is in it, which is how every merge turned
+    // main red on a line no lane could fix - the only fix would be a rewrite of
+    // main, and main is never rewritten. The rule that identifies it is the one
+    // GitHub itself leaves: it committed the merge, and the merge has two parents.
+    let named = commits.len();
+    commits.retain(|sha| !github_merge_commit(root, sha));
+    if commits.len() != named {
+        println!(
+            "git-identity: {} of {named} commit(s) in {range} are merge commits GitHub wrote, and are not read",
+            named - commits.len()
+        );
+    }
+    if commits.is_empty() {
+        println!(
+            "git-identity: {range} names no commit a lane handed over; every commit in it is a merge commit GitHub wrote"
+        );
+        return 0;
     }
     // A tool killed in the middle of a move leaves the file it moved in the
     // tree, and the next commit picks it up without asking. A handover starts
@@ -359,6 +379,7 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
     }
 
     let mut missing = Vec::new();
+    let mut wrong: Vec<String> = Vec::new();
     let mut unexpected: Vec<String> = Vec::new();
     for sha in &commits {
         let body = match Command::new("git")
@@ -372,10 +393,14 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
                 return 1;
             }
         };
-        let mut lacks: Vec<&str> = KEYS
-            .into_iter()
-            .filter(|key| !body.lines().any(|line| line.starts_with(key)))
-            .collect();
+        // Whose name is on it. The owner asked for his own name on every commit,
+        // and an agent's name on his history is the one thing a trailer cannot
+        // repair: the author line is written when the commit is made.
+        if let Identity::Other(who) = identity_of(root, sha) {
+            wrong.push(format!("{} is {who}, and every commit is his", short(sha)));
+            continue;
+        }
+        let mut lacks: Vec<&str> = missing_keys(&body);
         if covered.iter().any(|c| sha.starts_with(c.as_str())) {
             // Named by a `Covers:` line: the record carries what this commit cannot.
             lacks.clear();
@@ -441,9 +466,20 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
             missing.push(format!("{} has no {}", short(sha), lacks.join(" and no ")));
         }
     }
+    if !wrong.is_empty() {
+        for line in &wrong {
+            eprintln!("git-identity: {line}");
+        }
+        eprintln!(
+            "git-identity: {} of {} commit(s) in {range} carry a name that is not his. Set `user.name` and `user.email` to his before the commit is made (`cargo xtask git-identity` writes them); the author line cannot be repaired by a trailer",
+            wrong.len(),
+            commits.len()
+        );
+        return 1;
+    }
     if missing.is_empty() && unexpected.is_empty() {
         println!(
-            "git-identity: checked {} commit(s) in {range}, every one names a checker and a lane, and none of them carries a file its message does not name",
+            "git-identity: checked {} commit(s) in {range}, every one names its checker and its lane under his name, and none of them carries a file its message does not name",
             commits.len()
         );
         return 0;
@@ -477,6 +513,93 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
     1
 }
 
+
+/// The committer GitHub writes on the merge commit it authors for a pull request.
+const GITHUB_COMMITTER: &str = "noreply@github.com";
+
+/// Who a commit says wrote it, judged against the owner's identity.
+///
+/// The author line is the person the repository is his. A commit authored as an
+/// agent puts a tool's name on his history, and the trailer rule cannot repair
+/// that: the line is written when the commit is made. The committer is judged with
+/// it, except on the merge commit GitHub writes, whose committer is GitHub by
+/// construction and whose author is the person who pressed the button.
+enum Identity {
+    /// His name on the author and the committer line.
+    Owner,
+    /// GitHub's own merge commit: not a commit a lane hands over.
+    GithubMerge,
+    /// Somebody else's name, which is what this check is for.
+    Other(String),
+}
+
+fn identity(author_name: &str, author_email: &str, committer_email: &str, parents: usize) -> Identity {
+    if committer_email.trim().eq_ignore_ascii_case(GITHUB_COMMITTER) && parents > 1 {
+        return Identity::GithubMerge;
+    }
+    if author_name == NAME && author_email == EMAIL {
+        return Identity::Owner;
+    }
+    Identity::Other(format!("{} <{}>", author_name, author_email))
+}
+
+/// What git says about one commit's author, committer and parents.
+fn identity_of(root: &Path, sha: &str) -> Identity {
+    let out = match Command::new("git")
+        .args(["log", "-1", "--format=%an%x00%ae%x00%ce%x00%P", sha])
+        .current_dir(root)
+        .output()
+    {
+        Ok(out) if out.status.success() => out,
+        // A commit that cannot be read is not evidence that it is his: the caller
+        // treats it as read and finds the trailers it needs.
+        _ => return Identity::Owner,
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut fields = text.trim_end().split('\u{0}');
+    let name = fields.next().unwrap_or("");
+    let email = fields.next().unwrap_or("");
+    let committer_email = fields.next().unwrap_or("");
+    let parents = fields.next().unwrap_or("").split_whitespace().count();
+    identity(name, email, committer_email, parents)
+}
+
+/// The trailer keys a commit message does not carry.
+fn missing_keys(body: &str) -> Vec<&'static str> {
+    const KEYS: [&str; 2] = ["Checked-by:", "Lane:"];
+    KEYS.into_iter()
+        .filter(|key| !body.lines().any(|line| line.starts_with(key)))
+        .collect()
+}
+
+/// The commits in `range` whose author is not his, and who they say wrote them.
+///
+/// `cargo xtask push` refuses on this before the gates: the author line is written
+/// when the commit is made, so the only place it can be fixed for free is here.
+pub(crate) fn wrong_identity(root: &Path, range: &str) -> Vec<String> {
+    let out = match Command::new("git")
+        .args(["rev-list", range])
+        .current_dir(root)
+        .output()
+    {
+        Ok(out) if out.status.success() => out,
+        _ => return Vec::new(),
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
+        .filter_map(|sha| match identity_of(root, &sha) {
+            Identity::Other(who) => Some(format!("{} is {who}", short(&sha))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether this commit is the merge commit GitHub writes for a pull request.
+fn github_merge_commit(root: &Path, sha: &str) -> bool {
+    matches!(identity_of(root, sha), Identity::GithubMerge)
+}
 
 /// The files a commit touches, with renames shown as both sides.
 fn touched_paths(root: &Path, sha: &str) -> Vec<String> {
@@ -751,5 +874,47 @@ mod tests {
         assert_eq!(normal.range, format!("{root_commit}..{new_head}"));
         assert!(normal.note.is_none(), "an ancestor base is not a fallback");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The merge commit GitHub writes for a pull request carries no trailers, and on
+    /// a push to main it is inside the range. It is not a commit a lane hands over,
+    /// so it is skipped - before this, every merge turned main red on a line the
+    /// only fix for was a rewrite of main.
+    #[test]
+    fn the_merge_commit_github_writes_does_not_fail_the_check() {
+        assert!(
+            matches!(identity(NAME, EMAIL, GITHUB_COMMITTER, 2), Identity::GithubMerge),
+            "two parents and GitHub on the committer line is GitHub's merge commit"
+        );
+        assert!(
+            matches!(identity(NAME, EMAIL, GITHUB_COMMITTER, 1), Identity::Owner),
+            "one parent is a commit somebody wrote, whatever the committer line says"
+        );
+    }
+
+    /// The skip above is about GitHub's merge commit and nothing else: a real commit
+    /// with no trailer still fails, and the two lines it is missing are named.
+    #[test]
+    fn a_commit_with_no_trailer_is_still_missing_one() {
+        assert_eq!(missing_keys(""), vec!["Checked-by:", "Lane:"]);
+        assert_eq!(missing_keys("a subject\n"), vec!["Checked-by:", "Lane:"]);
+        assert!(
+            missing_keys("Checked-by: cargo xtask push\nLane: main").is_empty(),
+            "a commit that carries both is not missing one"
+        );
+    }
+
+    /// An agent's name on the author line is refused. The owner asked for his own
+    /// name on every commit, and no trailer can repair the author line.
+    #[test]
+    fn a_commit_authored_under_another_name_is_refused() {
+        assert!(matches!(
+            identity("Instinct Agent", "agent@instinct.com", "agent@instinct.com", 1),
+            Identity::Other(_)
+        ));
+        assert!(
+            matches!(identity(NAME, EMAIL, EMAIL, 1), Identity::Owner),
+            "his own name on both lines is the one that passes"
+        );
     }
 }
