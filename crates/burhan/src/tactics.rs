@@ -1339,16 +1339,16 @@ impl Tactic for Eval {
 /// the recursion takes the one branch the comparison allows.
 fn eval_pair(l: &Expr, r: &Expr) -> Result<Thm, Error> {
     if l == r {
-        return crate::kernel::refl(l);
+        return crate::recorder::refl(l);
     }
     match (l, r) {
         (Expr::Add(a, b), Expr::Add(c, d)) if a == c => {
             let inner = eval_pair(b, d)?;
-            crate::kernel::add_congr(&crate::kernel::refl(a)?, &inner)
+            crate::recorder::add_congr(&crate::recorder::refl(a)?, &inner)
         }
         (Expr::Mul(a, b), Expr::Mul(c, d)) if a == c => {
             let inner = eval_pair(b, d)?;
-            crate::kernel::mul_congr(&crate::kernel::refl(a)?, &inner)
+            crate::recorder::mul_congr(&crate::recorder::refl(a)?, &inner)
         }
         _ => {
             let (lv, lp) = eval_closed(l)?;
@@ -1364,9 +1364,9 @@ fn eval_pair(l: &Expr, r: &Expr) -> Result<Thm, Error> {
                 return Ok(lp);
             }
             if matches!(l, Expr::Lit(_)) {
-                return crate::kernel::sym(&rp);
+                return crate::recorder::sym(&rp);
             }
-            crate::peano::chain(&[lp, crate::kernel::sym(&rp)?])
+            crate::peano::chain(&[lp, crate::recorder::sym(&rp)?])
         }
     }
 }
@@ -1383,12 +1383,12 @@ fn closed(e: &Expr) -> bool {
 /// `e = Lit(v)`, with the numeral steps that compute it.
 pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
     match e {
-        Expr::Lit(n) => Ok((*n, crate::kernel::refl(e)?)),
+        Expr::Lit(n) => Ok((*n, crate::recorder::refl(e)?)),
         Expr::Add(a, b) if matches!(**a, Expr::Lit(_)) && matches!(**b, Expr::Lit(_)) => {
             let (Expr::Lit(va), Expr::Lit(vb)) = (&**a, &**b) else {
                 return Err(Error::Shape("eval: a literal is not a literal"));
             };
-            let step = crate::kernel::eval_lit(crate::kernel::Op::Add, *va, *vb)?;
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Add, *va, *vb)?;
             let value = va
                 .checked_add(*vb)
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
@@ -1397,8 +1397,8 @@ pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
         Expr::Add(a, b) => {
             let (va, pa) = eval_closed(a)?;
             let (vb, pb) = eval_closed(b)?;
-            let cong = crate::kernel::add_congr(&pa, &pb)?;
-            let step = crate::kernel::eval_lit(crate::kernel::Op::Add, va, vb)?;
+            let cong = crate::recorder::add_congr(&pa, &pb)?;
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Add, va, vb)?;
             let value = va
                 .checked_add(vb)
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
@@ -1408,7 +1408,7 @@ pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
             let (Expr::Lit(va), Expr::Lit(vb)) = (&**a, &**b) else {
                 return Err(Error::Shape("eval: a literal is not a literal"));
             };
-            let step = crate::kernel::eval_lit(crate::kernel::Op::Mul, *va, *vb)?;
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, *va, *vb)?;
             let value = va
                 .checked_mul(*vb)
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
@@ -1417,8 +1417,8 @@ pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
         Expr::Mul(a, b) => {
             let (va, pa) = eval_closed(a)?;
             let (vb, pb) = eval_closed(b)?;
-            let cong = crate::kernel::mul_congr(&pa, &pb)?;
-            let step = crate::kernel::eval_lit(crate::kernel::Op::Mul, va, vb)?;
+            let cong = crate::recorder::mul_congr(&pa, &pb)?;
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, va, vb)?;
             let value = va
                 .checked_mul(vb)
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
