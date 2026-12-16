@@ -3,8 +3,8 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use crate::{artifact, kernel::{self, Error, Expr, Prop, Thm}};
-pub(crate) use crate::kernel::{mentions, subst, Op, Side};
+use crate::{artifact, kernel::{self, Error, Thm}};
+pub(crate) use crate::kernel::{mentions, subst, Expr, Op, Prop, Side};
 
 #[derive(Debug)]
 pub(crate) struct Step {

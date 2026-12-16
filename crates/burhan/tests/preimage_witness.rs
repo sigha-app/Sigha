@@ -43,6 +43,7 @@ fn the_region_existential_takes_a_witness() {
     let right = eval_lit(Op::Mul, 2, 2).expect("2*2 = 4");
     let both = trans(&left, &sym(&right).expect("symmetry")).expect("3*1 + 1 = 2*2");
     let t = exists_intro(&body, "k", &witness, &both).expect("the existential takes the witness");
+    println!("{}", t.measure_line());
     println!("preimage region instance: {} records, {}", t.steps(), t.occurrences());
     assert!(matches!(t.concl(), Prop::Exists(..)), "the conclusion is an existential");
 }
@@ -87,6 +88,7 @@ fn the_quotient_at_the_unit_denominator() {
     );
     let _ = inner;
     let t = exists_intro(&in_q, "q", &one, &at_r).expect("the quotient takes one");
+    println!("{}", t.measure_line());
     println!("preimage unit quotient: {} records, {}", t.steps(), t.occurrences());
     assert!(matches!(t.concl(), Prop::Exists(..)));
 }

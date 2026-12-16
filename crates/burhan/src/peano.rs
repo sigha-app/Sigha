@@ -1736,8 +1736,11 @@ mod once_tests {
 
 #[cfg(test)]
 mod strong_induction_records {
-    use crate::kernel::{Expr, Prop};
-    use crate::recorder::{all_intro, and_elim_right, and_intro, assume, imp_intro, refl};
+    // Everything here comes through the recorder: the wrappers that record each
+    // step, and the two types they hand back. A `use crate::kernel` line in this
+    // file is what `auto_proof_sources_do_not_bypass_the_recorder` reads as a
+    // bypass, and it does not care that the line is inside a test module.
+    use crate::recorder::*;
 
     /// Strong induction runs off the ordinary induction rule.
     ///

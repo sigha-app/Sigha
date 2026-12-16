@@ -21,13 +21,21 @@ fn the_transport_identity_builds_with_stack_to_spare() {
         .stack_size(512 * 1024 * 1024)
         .spawn(|| {
             burhan::gauss::shear_transports_representation()
-                .map(|t| (t.steps(), t.occurrences(), format!("{:?}", t.derivation_state())))
+                .map(|t| {
+                    (
+                        t.steps(),
+                        t.occurrences(),
+                        format!("{:?}", t.derivation_state()),
+                        t.measure_line(),
+                    )
+                })
         })
         .expect("the thread starts");
-    let (steps, occurrences, state) = handle
+    let (steps, occurrences, state, measure) = handle
         .join()
         .expect("the identity builds")
         .expect("the identity is a theorem");
+    println!("{measure}");
     println!("shear_transports_representation: {steps} records, {occurrences} occurrences, {state}");
     assert_eq!(state, "\"emittable\"", "the derivation has to be emittable");
     assert!(steps > 0 && occurrences > 0);

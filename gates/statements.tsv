@@ -166,6 +166,7 @@ metric_wedge_is_antisymmetric	metric	90e1a6d6457a5dd4
 min_assoc	tropical	c3d57d3a3a726cad
 min_exists	subtract	8d96b7e7327e34c2
 min_is_the_least	tropical	fbfd98eb14b4a257
+mirror_identity	eisenstein	28e378626164e1e7
 move_to_front	eisenstein	26163ed49812b370
 mul_assoc	peano	c8b00a80fec8c6ec
 mul_cancel	peano	0eb71f7883d64b29
@@ -173,8 +174,10 @@ mul_comm	peano	36809ff2ad6a82da
 mul_distinct	peano	4fa3de2b5e8a672b
 mul_distrib_right	peano	8cbaa9a078b57d3d
 mul_eq_zero	peano	c82ef296823481fe
+mul_imag_is_associative	eisenstein	9c189a097e81ba44
 mul_imag_is_the_integer_sum	eisenstein	443e63c13a999698
 mul_injective	peano	968501515855d25b
+mul_is_associative	eisenstein	ae6ef26f57222ff1
 mul_is_commutative	eisenstein_nt	6681dfc5e972182f
 mul_is_three_products	eisenstein	41f029e5be230add
 mul_le_left	order	63335da20c0b28e6

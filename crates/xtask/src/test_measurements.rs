@@ -13,6 +13,16 @@
 use std::path::Path;
 
 const TABLE: &str = "gates/test-measurements.tsv";
+
+/// The targets that print no measurement, one path and one reason each.
+///
+/// A target whose tests build no `Thm` has nothing to measure, and the gate would
+/// otherwise demand a number from it: `tests/monomial_order_key.rs` compares printed
+/// keys and never builds a theorem. The list is the only way to say that, and it is
+/// bounded on both sides - a target that is neither measured nor declared is red,
+/// and a declared target that starts printing a measurement is red until its row
+/// goes. A row with no reason is refused when the file is read.
+const EXEMPT: &str = "gates/test-measurements-exempt.txt";
 const CRATE: &str = "burhan";
 
 struct Row {
@@ -39,8 +49,9 @@ fn targets(root: &Path) -> Vec<(String, Vec<String>)> {
     out
 }
 
-fn measure(targets: &[(String, Vec<String>)]) -> Result<Vec<Row>, String> {
+fn measure(targets: &[(String, Vec<String>)]) -> Result<(Vec<Row>, Vec<String>), String> {
     let mut rows = Vec::new();
+    let mut silent: Vec<String> = Vec::new();
     for (label, args) in targets {
         let mut cmd = std::process::Command::new("cargo");
         cmd.arg("test")
@@ -74,14 +85,53 @@ fn measure(targets: &[(String, Vec<String>)]) -> Result<Vec<Row>, String> {
             rows.push(Row { key: format!("{file}::{name}"), line: tail.trim().to_string() });
             seen += 1;
         }
-        if seen == 0 && !args.is_empty() {
-            return Err(format!(
-                "{label}: no test printed a measurement, and every test has to print one"
-            ));
+        if seen == 0 {
+            silent.push(format!("crates/{CRATE}/{label}"));
         }
     }
     rows.sort_by(|a, b| a.key.cmp(&b.key));
-    Ok(rows)
+    Ok((rows, silent))
+}
+
+/// The declared exemptions, as `(path, reason)`. A row without a reason is an error.
+fn read_exempt(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let path = root.join(EXEMPT);
+    let text =
+        std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        if line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        let Some((at, why)) = line.split_once('\t') else {
+            return Err(format!("a row in {EXEMPT} is not `path<TAB>reason`: {line}"));
+        };
+        let why = why.trim();
+        if why.is_empty() {
+            return Err(format!(
+                "`{}` is exempt in {EXEMPT} with no reason, and an exemption says why it has nothing to measure",
+                at.trim()
+            ));
+        }
+        out.push((at.trim().to_string(), why.to_string()));
+    }
+    Ok(out)
+}
+
+/// The two ways an exemption list can be wrong: a target that printed nothing and
+/// is not declared, and a declared target that does print a measurement.
+fn exempt_review(declared: &[(String, String)], silent: &[String]) -> (Vec<String>, Vec<String>) {
+    let undeclared = silent
+        .iter()
+        .filter(|label| !declared.iter().any(|(path, _)| path == *label))
+        .cloned()
+        .collect();
+    let stale = declared
+        .iter()
+        .map(|(path, _)| path.clone())
+        .filter(|path| !silent.iter().any(|label| label == path))
+        .collect();
+    (undeclared, stale)
 }
 
 fn read_table(path: &Path) -> Result<Vec<Row>, String> {
@@ -118,13 +168,36 @@ pub fn run(args: &[String]) -> i32 {
     }
     let root = crate::repo_root().unwrap_or_else(|| std::path::PathBuf::from("."));
     let targets = targets(&root);
-    let rows = match measure(&targets) {
+    let (rows, silent) = match measure(&targets) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("xtask test-measurements: {e}");
             return 2;
         }
     };
+    let exempt = match read_exempt(&root) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("xtask test-measurements: {e}");
+            return 2;
+        }
+    };
+    let (undeclared, stale) = exempt_review(&exempt, &silent);
+    for label in &undeclared {
+        eprintln!(
+            "xtask test-measurements: {label}: no test printed a measurement, and every test has to \
+             print one unless the target is declared in {EXEMPT} with a reason"
+        );
+    }
+    for path in &stale {
+        eprintln!(
+            "xtask test-measurements: {path} is declared in {EXEMPT} and its tests do print a \
+             measurement; drop the row"
+        );
+    }
+    if !undeclared.is_empty() || !stale.is_empty() {
+        return 2;
+    }
     if rows.is_empty() {
         eprintln!("xtask test-measurements: no test printed a measurement, so this would compare nothing");
         return 2;
@@ -193,4 +266,58 @@ pub fn run(args: &[String]) -> i32 {
         rows.len()
     );
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dir(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("xtask-test-measurements-{name}"));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(path.join("gates")).unwrap();
+        path
+    }
+
+    #[test]
+    fn an_exemption_needs_a_reason() {
+        let root = dir("no-reason");
+        std::fs::write(root.join(EXEMPT), "# a comment\ncrates/burhan/tests/one.rs\n").unwrap();
+        let err = read_exempt(&root).expect_err("a row with no reason is refused");
+        assert!(err.contains("not `path<TAB>reason`"), "{err}");
+
+        std::fs::write(root.join(EXEMPT), "crates/burhan/tests/one.rs\t   \n").unwrap();
+        let err = read_exempt(&root).expect_err("an empty reason is refused");
+        assert!(err.contains("no reason"), "{err}");
+    }
+
+    #[test]
+    fn a_reason_after_the_tab_is_read_with_the_path() {
+        let root = dir("with-reason");
+        std::fs::write(
+            root.join(EXEMPT),
+            "# a comment\ncrates/burhan/tests/one.rs\tbuilds no theorem\n",
+        )
+        .unwrap();
+        let rows = read_exempt(&root).expect("the row reads");
+        assert_eq!(rows, vec![("crates/burhan/tests/one.rs".to_string(), "builds no theorem".to_string())]);
+    }
+
+    #[test]
+    fn a_silent_target_that_is_not_declared_is_named() {
+        let declared = vec![("declared.rs".to_string(), "no theorem".to_string())];
+        let silent = vec!["declared.rs".to_string(), "forgotten.rs".to_string()];
+        let (undeclared, stale) = exempt_review(&declared, &silent);
+        assert_eq!(undeclared, vec!["forgotten.rs".to_string()]);
+        assert!(stale.is_empty(), "{stale:?}");
+    }
+
+    #[test]
+    fn a_declared_target_that_measures_is_stale() {
+        let declared = vec![("now-measures.rs".to_string(), "no theorem".to_string())];
+        let silent: Vec<String> = Vec::new();
+        let (undeclared, stale) = exempt_review(&declared, &silent);
+        assert!(undeclared.is_empty(), "{undeclared:?}");
+        assert_eq!(stale, vec!["now-measures.rs".to_string()]);
+    }
 }

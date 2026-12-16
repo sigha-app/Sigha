@@ -16,17 +16,27 @@
 use burhan::kernel::Expr;
 use burhan::prove::scripted;
 
-fn both(name: &str) -> (usize, usize) {
+/// The theorem `name` in the pilot file, proved by script.
+///
+/// The tests print `t.measure_line()` before their own summary: `test-measurements`
+/// reads a measurement off the line the cargo harness opens, so the first
+/// `println!` in a test is what completes it.
+fn both(name: &str) -> burhan::kernel::Thm {
     let text = std::fs::read_to_string("proofs/z_pilot.burhan").expect("the pilot file is there");
-    let t = scripted(&text, name).expect("the script proves it");
+    scripted(&text, name).expect("the script proves it")
+}
+
+fn counts(t: &burhan::kernel::Thm) -> (usize, usize) {
     (t.steps(), t.occurrences())
 }
 
 #[test]
 fn the_three_integer_theorems_are_proved_by_script() {
-    let (refl_steps, refl_occ) = both("z_refl_script");
-    let (add_zero_steps, add_zero_occ) = both("z_add_zero_script");
-    let (neg_steps, neg_occ) = both("z_neg_script");
+    let first = both("z_refl_script");
+    println!("{}", first.measure_line());
+    let (refl_steps, refl_occ) = counts(&first);
+    let (add_zero_steps, add_zero_occ) = counts(&both("z_add_zero_script"));
+    let (neg_steps, neg_occ) = counts(&both("z_neg_script"));
     println!(
         "script: z_refl {refl_steps}/{refl_occ}, z_add_zero {add_zero_steps}/{add_zero_occ}, \
          z_neg {neg_steps}/{neg_occ}"
@@ -44,10 +54,11 @@ fn the_hand_built_routes_are_the_shorter_ones() {
         ("z_add_zero", burhan::z::z_add_zero(&a, &b).expect("add zero")),
         ("z_neg", burhan::z::z_neg(&a, &b).expect("neg")),
     ];
+    println!("{}", built[0].1.measure_line());
     for (name, t) in built {
         println!("built: {name} {}/{}", t.steps(), t.occurrences());
     }
-    let (scripted_add_zero, _) = both("z_add_zero_script");
+    let (scripted_add_zero, _) = counts(&both("z_add_zero_script"));
     let built_add_zero = burhan::z::z_add_zero(&a, &b).expect("add zero").steps();
     assert!(
         scripted_add_zero >= built_add_zero,
