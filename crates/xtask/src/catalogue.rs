@@ -47,6 +47,10 @@ const PIN: &str = "gates/catalogue.tsv";
 const SRC: &str = "crates/burhan/src";
 /// The names the index retired, and why. A name here is refused if it comes back.
 const RETIRED: &str = "gates/catalogue-retired.tsv";
+/// A fingerprint of every theorem's statement, one row each. The pin above counts
+/// the derivations; this file is what says the theorems still say what they said,
+/// because a statement can be re-posed as a weaker one without moving any count.
+const STATEMENTS: &str = "gates/statements.tsv";
 /// The theorems the census prints that no `derived()` list registers.
 const OUTSIDE: &str = "gates/catalogue-outside.tsv";
 const USAGE: &str = "usage: cargo xtask catalogue [--write | --check] [--raise-pin REASON[,REASON]] [--root DIR] [--rows PATH] [--dump-rows PATH] [--dump-rules PATH] [--census PATH] [--dump-census PATH] [--unregistered]";
@@ -118,6 +122,7 @@ fn named_pins(value: &str) -> Option<Vec<&'static str>> {
             "prover-backed" => out.push("prover-backed"),
             "emittable" => out.push("emittable"),
             "trace-incomplete" => out.push("trace-incomplete"),
+            "statements" => out.push("statements"),
             _ => return None,
         }
     }
@@ -327,6 +332,31 @@ pub fn run(args: &[String]) -> i32 {
         }
         if let Err(e) = write_atomic(&path, &built.pin) {
             eprintln!("catalogue: could not write {}: {e}", path.display());
+            return EXIT_USAGE;
+        }
+        // The statements, after the counts: a theorem whose statement moved is a
+        // decision, and a decision needs a name in `--raise-pin` and a reason in
+        // the commit that carries this file.
+        let statements_path = root.join(STATEMENTS);
+        let want = built.statements_text();
+        let have = std::fs::read_to_string(&statements_path).unwrap_or_default();
+        let moved = moved_statements(&have, &want);
+        if !moved.is_empty() {
+            if !raise_pin.contains(&"statements") {
+                for m in &moved {
+                    eprintln!("catalogue: {m}");
+                }
+                eprintln!(
+                    "catalogue: a statement that moved is a decision, and this run was not told about it: name `statements` in --raise-pin and record the reason in this commit. A weaker statement must never take a stronger one's name quietly"
+                );
+                return EXIT_REFUSED;
+            }
+            for m in &moved {
+                eprintln!("catalogue: {m} - the decision is recorded in the commit that carries this file");
+            }
+        }
+        if let Err(e) = write_atomic(&statements_path, &want) {
+            eprintln!("catalogue: could not write {}: {e}", statements_path.display());
             return EXIT_USAGE;
         }
         println!(
@@ -2065,6 +2095,69 @@ fn pinned_unregistered(pin: &str) -> Option<usize> {
 }
 
 /// Compare the tree with the pin, and say which line differs when one does.
+impl Built {
+    /// Every theorem's statement, fingerprinted, one row each and sorted by name.
+    ///
+    /// The pin counts derivations; this says what each derivation proves. A
+    /// statement re-posed as a weaker one moves no count at all - the theorem is
+    /// still there, still registered, still emittable - which is why the counts
+    /// could not see it.
+    fn statements_text(&self) -> String {
+        let mut out = String::from(
+            "# A fingerprint of every theorem's statement, one row each: `cargo xtask catalogue --write` writes it.\n\
+             # A row that changed is a statement that changed, and it may only change when the\n\
+             # commit names it in `--raise-pin statements` and says why.\n\
+             # name\tmodule\tfingerprint\n",
+        );
+        let mut rows: Vec<&Row> = self.rows.iter().collect();
+        rows.sort_by(|a, b| a.name.cmp(&b.name));
+        for row in rows {
+            out.push_str(&format!(
+                "{}\t{}\t{}\n",
+                row.name,
+                row.module,
+                crate::scan::digest_of(&row.statement)
+            ));
+        }
+        out
+    }
+}
+
+/// The statements that moved: a name whose fingerprint changed, and a name that is
+/// gone. Both are the same defect seen from two sides - a theorem that says
+/// something other than what it said - so both are refused the same way.
+fn moved_statements(have: &str, want: &str) -> Vec<String> {
+    let read = |text: &str| -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        for line in text.lines() {
+            if line.starts_with('#') || line.trim().is_empty() {
+                continue;
+            }
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields.len() >= 3 {
+                out.insert(fields[0].to_string(), fields[2].to_string());
+            }
+        }
+        out
+    };
+    let have = read(have);
+    let want = read(want);
+    let mut moved = Vec::new();
+    for (name, fingerprint) in &want {
+        if let Some(old) = have.get(name) {
+            if old != fingerprint {
+                moved.push(format!("{name} (statement changed)"));
+            }
+        }
+    }
+    for name in have.keys() {
+        if !want.contains_key(name) {
+            moved.push(format!("{name} (gone from the tree)"));
+        }
+    }
+    moved
+}
+
 fn check_pin(root: &Path, built: &Built) -> i32 {
     warn_costs(built);
     let path = root.join(PIN);
@@ -2150,9 +2243,33 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
         }
         Some(_) => {}
     }
+    // The statements, before the counts are reported as matching: a pin that
+    // matches a tree whose theorems say something else is the one failure the
+    // counts cannot see.
+    let statements_path = root.join(STATEMENTS);
+    let statements_have = match std::fs::read_to_string(&statements_path) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!(
+                "catalogue: {STATEMENTS} is not in the tree ({e}); run `cargo xtask catalogue --write`"
+            );
+            return 1;
+        }
+    };
+    let moved = moved_statements(&statements_have, &built.statements_text());
+    if !moved.is_empty() {
+        for m in &moved {
+            eprintln!("catalogue: {m}");
+        }
+        eprintln!(
+            "catalogue: {STATEMENTS} records what each theorem said, and {} of them no longer say it. A statement that changed is a decision: raise the `statements` pin with `--raise-pin statements` and say why in the commit, or put the statement back",
+            moved.len()
+        );
+        return 1;
+    }
     if have == built.pin {
         println!(
-            "catalogue: {PIN} matches the tree: {} theorems in {} modules, {} occurrences, and {} retired name(s) none of which the tree still carries",
+            "catalogue: {PIN} and {STATEMENTS} match the tree: {} theorems in {} modules, {} occurrences, and {} retired name(s) none of which the tree still carries",
             built.rows.len(),
             built.modules,
             built.occurrences(),
@@ -2192,6 +2309,22 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
 #[cfg(test)]
 mod entry_tests {
     use super::*;
+
+    /// A statement that changed is named, a statement that arrived is not (it is
+    /// new, and a new theorem is registered by the same write), and a theorem that
+    /// left the tree is named as loudly as one that changed.
+    #[test]
+    fn a_moved_statement_is_named_and_a_new_one_is_not() {
+        let have = "# name\tmodule\tfingerprint\na\tmetric\t111\nb\tmetric\t222\n";
+        let same = "# name\tmodule\tfingerprint\na\tmetric\t111\nb\tmetric\t222\n";
+        assert!(moved_statements(have, same).is_empty());
+        let changed = "# name\tmodule\tfingerprint\na\tmetric\t111\nb\tmetric\t999\n";
+        assert_eq!(moved_statements(have, changed), vec!["b (statement changed)".to_string()]);
+        let added = "# name\tmodule\tfingerprint\na\tmetric\t111\nb\tmetric\t222\nc\tmetric\t333\n";
+        assert!(moved_statements(have, added).is_empty());
+        let gone = "# name\tmodule\tfingerprint\na\tmetric\t111\n";
+        assert_eq!(moved_statements(have, gone), vec!["b (gone from the tree)".to_string()]);
+    }
 
     /// A source-level read of every `derived()` entry: the name it registers, and
     /// the call that builds the theorem.
