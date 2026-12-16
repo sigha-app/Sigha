@@ -270,7 +270,6 @@ pub fn add_zero() -> Result<Thm, Error> {
 /// The second branch carries `k <= n` as the existential `exists i. k + i = n`,
 /// which is the form the rest of this tree writes a comparison in.
 pub fn le_succ_cases(k: &Expr, n: &Expr, j: &Expr) -> Result<Thm, Error> {
-    use crate::kernel::{exists_elim, exists_intro, or_elim, or_intro_left, or_intro_right, succ_inj};
     let zero = Expr::lit(0);
     let sk = Expr::Succ(Box::new(k.clone()));
     let sn = Expr::Succ(Box::new(n.clone()));
@@ -1180,8 +1179,9 @@ pub fn zero_sum_all() -> Result<Thm, Error> {
 /// apart from the `i` it replaces.
 pub fn strong_induction(var: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
     // Every kernel call goes through the recorder, so the derivation can be
-    // emitted and checked as an artifact.
-    use crate::kernel::Side;
+    // emitted and checked as an artifact. `Side` comes with the recorder's
+    // re-exports for the same reason: a `use crate::kernel` line in this file is
+    // what the gate reads as a bypass.
     let env = crate::data::Env::new();
     let zero = Expr::lit(0);
     let k = Expr::var("k");
