@@ -702,7 +702,7 @@ remainder_le_one	divmod.rs	f7e4693eff249fbe
 render_rgb_bytes	machine.rs	1f660e24b5475843
 report	bridge.rs	8381b59e1be19637
 report	measure.rs	a057aa64782b2818
-report	peano.rs	8cb5173b33261096
+report	peano.rs	907ca142916eea17
 report_probe	tactics.rs	625f2958d7a924ac
 residue_eq	eisenstein.rs	2f9c820e5e0f9b1d
 residue_mod	eisenstein.rs	66e4227a149468a7
