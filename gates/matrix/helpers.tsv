@@ -84,6 +84,7 @@ brahma_square_mirror	eisenstein.rs	65ba3f4a07f3cca1
 branch	pua_policy.rs	76ff42b8c6f34b8e
 bubble	sum.rs	982c11d70236b22a
 build	catalogue.rs	84590cd583bd0c51
+build_at	prove.rs	5df6221a4a205bf1
 build_module	catalogue.rs	d5f359e6a2bea20e
 by_expansion	measure.rs	c884ee56cd7f98af
 by_total	triangle.rs	d7983a2c251d25a7
@@ -331,7 +332,7 @@ get	environment.rs	3ab2ca0f99f6f5c8
 gif_side_field	machine.rs	551500ec9fea003d
 go	t2.rs	e37aa22b380fed5d
 goal_size	kernel.rs	92ab3b57d8d059de
-goal_tactics	tactics.rs	a177cc509719563c
+goal_tactics	tactics.rs	0a851d14ce5efc04
 hand_written	tactics.rs	f3c85e3dbbb90b0b
 head_step	eisenstein_nt.rs	c3762429271b3c6a
 hypothesis	kernel.rs	34504cd987ecda3b
