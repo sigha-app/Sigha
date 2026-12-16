@@ -118,6 +118,27 @@ pub fn run(args: &[String]) -> i32 {
         return 1;
     }
 
+    // Whose name is on the commits this push would send. The owner asked for his
+    // own name on every commit; the author line is written when the commit is made,
+    // so a commit that carries somebody else's is refused here, where it is still
+    // free to amend, and not at the queue where the only fix is a rewrite.
+    let branch = current_branch(&root);
+    let remote = remote_of(&push_args);
+    let range = format!("{remote}/{branch}..HEAD");
+    let named = crate::git_identity::wrong_identity(&root, &range);
+    if !named.is_empty() {
+        for line in named.iter().take(5) {
+            eprintln!("push:   {line}");
+        }
+        eprintln!(
+            "push: refused - {} commit(s) in {range} are not authored as {} <{}>. Amend them (`git commit --amend --reset-author --no-edit`) before the push",
+            named.len(),
+            crate::git_identity::NAME,
+            crate::git_identity::EMAIL
+        );
+        return 1;
+    }
+
     // The tests, before the gates. Every gate in the list above reads source files
     // or tables, and not one of them runs a burhan test: on 15 December a test that
     // failed on every tree sat on main through eight green gates, because nothing
@@ -273,4 +294,16 @@ mod tests {
         assert_eq!(named, listed, "the line is the list, in the list's order");
         assert_eq!(named.len(), GATES.len(), "and the list is the length the line shows");
         }
+}
+
+/// The branch this clone is on, or `main` when git cannot say.
+fn current_branch(root: &std::path::Path) -> String {
+    Command::new("git")
+        .args(["rev-parse", "--abbrev-ref", "HEAD"])
+        .current_dir(root)
+        .output()
+        .ok()
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+        .filter(|name| !name.is_empty() && name != "HEAD")
+        .unwrap_or_else(|| "main".to_string())
 }

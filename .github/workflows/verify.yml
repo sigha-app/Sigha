@@ -190,14 +190,15 @@ jobs:
       # it read was empty, which on a push to main is the honest state (there is
       # nothing ahead of main), so that code is allowed and prints what it verified.
       #
-      # `mutate --check` is 181 s of the 218 s this step took in run 48923751606, and it is the one check
-      # here whose verdict cannot differ on a pull request from the verdict a push to
-      # main gets minutes later: it mutates the tree and runs the suite, and the tree is
-      # the same tree. So it is scheduled rather than paid per merge - nightly on main in
-      # `.github/workflows/mutate.yml` - and a pull request that touches a limit asks for
-      # it now with the `mutate` label. A mutant then lives at most until the next
-      # nightly, which is the trade the owner chose: the gap between merges was 88% this
-      # job. Every other check here still runs on every push and every pull request.
+      # `mutate --check` is not in this step any more, on a pull request or anywhere
+      # else. It was 181 s of the 218 s this step took in run 48923751606, and its
+      # verdict cannot differ on a pull request from the verdict a push to main gets
+      # minutes later: it mutates the tree and runs the suite, and the tree is the same
+      # tree. The owner's decision on 16 December is that it stops here rather than being
+      # sharded or gated behind a label. It runs nightly on main in
+      # `.github/workflows/mutate.yml` and nowhere else, so a mutant lives at most until
+      # the next nightly. Every other check in this step still runs on every push and
+      # every pull request.
       - name: the checks
         # The range the trailer check reads: the tree this job measures is the merge
         # result, and the commits it judges are the ones that will land. On a pull
@@ -259,19 +260,21 @@ jobs:
           # five between 0.8 s and 3.4 s - and each still prints its own lines
           # under its own name. `cargo xtask tables --check` writes one verdict
           # line per check to this run's summary, so a red one names itself there
-          # `mutate --check` is the one check here that does not run on a push to main
-          # any more: it is 181 s of this step's 218 s, and the gap between two merges was
-          # 88% this job. It runs
-          # nightly on main (`.github/workflows/mutate.yml`) and on a pull request that
-          # carries the `mutate` label. The check is not skipped - it is scheduled - so a
-          # mutant lives at most until the next nightly, and a pull request that touches a
-          # limit can ask for the verdict now.
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && .github/scripts/label-gated.sh mutate; then
-            cargo xtask mutate --check
-          else
-            echo "mutate --check: not run here - it runs nightly on main (.github/workflows/mutate.yml) and on a pull request that carries the \`mutate\` label"
-          fi
-          cargo xtask fuzz
+          # `mutate --check` does not run in this workflow at all. It was 181 s of this
+          # step's 218 s, and its verdict on a pull request cannot differ from the
+          # verdict a push to main gets minutes later: it mutates the tree and runs the
+          # suite, and the tree is the same tree. The owner's decision on 16 December is
+          # that it stops here rather than being sharded or gated, so the `mutate` label
+          # no longer starts it either: a label that starts a 181 s check is a check that
+          # runs because somebody remembered it, and the ones that mattered were the ones
+          # nobody labelled. It runs nightly on main in `.github/workflows/mutate.yml`
+          # and nowhere else, so a mutant lives at most until the next nightly.
+          echo "mutate --check: not run here, and not on a schedule either - .github/workflows/mutate.yml is deleted by the owner's decision of 16 December. The command still works by hand"
+          # `fuzz` stops here too, by the same decision as `mutate` on 16 December: it
+          # does not run on a pull request and it does not run on a push to main. It is
+          # not wired into any other workflow either, so nothing runs it now; the
+          # command is still in the tree and `cargo xtask fuzz` still works by hand.
+          echo "fuzz: not run here - it is off by the owner's decision of 16 December, and no workflow runs it"
           cargo xtask harness-checks
           cargo xtask warnings
           # memory-graph --check compares the diagram in MEMORY.md against the
@@ -380,7 +383,7 @@ jobs:
             echo "- ran: the doctests nextest does not run (cargo test --doc). The workspace suite is not here: it runs in the suite job, five shards, and this job does not run it a second time."
             echo "- ran: the checks the gate used to aggregate (cargo xtask tables --check for laws, matrix, fixtures, checks-wired, lanes and generated; then fuzz, harness-checks, warnings, git-identity --trailers). There is no gate: nothing has to pass before a push."
             echo "- ran: the three checks that read clippy, in one pass (cargo xtask clippy --check: clippy-sites, casts, clippy-pin-scan), with a verdict line each in this summary"
-            echo '- ran or asked for: mutate --check, 181 s of the 218 s this step took in run 48923751606. It runs nightly on main (`.github/workflows/mutate.yml`), and on a pull request that carries the `mutate` label; a push to main does not pay for it.'
+            echo "- not run: mutate --check and fuzz, both off by the owner on 16 December, and neither is wired anywhere now that .github/workflows/mutate.yml is deleted. The two commands still work by hand."
             echo "- ran: the tree shot twice in two separate processes on one X display (:98), compared md5 to md5 (the capture-settling acceptance)"
             echo "- the darwin type-checks are not here: they run in the macos job, on a runner that has the SDK, and a merge does not wait on that job"
             echo "- skipped: the Vulkan rows, because a hosted runner has no DRM device and no Vulkan driver that llvmpipe is pinned to here"
