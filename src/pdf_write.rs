@@ -183,9 +183,21 @@ impl Fonts {
         // `x + xo` and `baseline + yo`, so they are used, one loop later, on the
         // same tuple.
         for (i, (gid, adv, _, _, cluster_text, cluster)) in shaped.iter().enumerate() {
-            font.used
-                .entry(*gid)
-                .or_insert((*adv as f32, cluster_text.clone()));
+            // The width the page states for a glyph is the font's own advance for
+            // it, never the advance of the run it happened to appear in. The
+            // shaper folds kerning into `x_advance` in place (`shaper.rs` sets it
+            // from `hmtx`, then GPOS and the `kern` fallback modify it), so a
+            // glyph whose first appearance is a kerned pair would pin the kerned
+            // width here and every other occurrence of that glyph would be drawn
+            // at the unkerned one. A reader then reads the gap as a word break:
+            // `F.Foo` came back from poppler as `F.F oo`, and README.md's
+            // `PROFILE` as `PROF ILE`.
+            let own = font
+                .parsed
+                .glyph_hor_advance(*gid)
+                .map(f32::from)
+                .unwrap_or(*adv as f32);
+            font.used.entry(*gid).or_insert((own, cluster_text.clone()));
             if carrier.get(cluster) == Some(&i) {
                 font.carriers.insert(*gid);
             }
