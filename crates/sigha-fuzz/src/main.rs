@@ -228,7 +228,7 @@ fn exec_batch(o: &Opts) -> i32 {
 // ---- the runner ------------------------------------------------------------
 
 fn is_break(class: &str) -> bool {
-    class != "ok" && class != "refused"
+    !matches!(class, "ok" | "refused" | "stall")
 }
 
 struct Batch {
@@ -238,6 +238,21 @@ struct Batch {
     hung: bool,
     /// The child died without a line: a signal, or an exit of its own.
     died: String,
+}
+
+/// The batch deadline is wall clock on a shared machine: a box busy with
+/// anything else can miss it on an input that answers in microseconds. So a
+/// batch that stops answering is not a finding yet. Only the bytes alone, in
+/// their own child with their own deadline, can say the input is at fault.
+/// `None` means the bytes answered on their own, so the missed deadline was the
+/// machine's and not the reader's.
+fn confirm(exe: &Path, tname: &str, bytes: &[u8], work: &Path, o: &Opts) -> Option<(String, String)> {
+    let path = work.join("confirm.bin");
+    if fs::write(&path, bytes).is_err() {
+        return None;
+    }
+    let (class, detail) = one_child(exe, tname, &path, o.limit, o.timeout_ms);
+    is_break(&class).then_some((class, detail))
 }
 
 fn split_line(line: &str) -> (String, String) {
@@ -437,33 +452,41 @@ fn search(o: &Opts, tname: &str, iters: u64) -> (Stats, Option<Finding>) {
         // flight is the one after the last line it sent.
         if b.hung || !b.died.is_empty() {
             let idx = i + b.lines.len() as u64;
-            let (class, detail) = if b.hung {
-                ("HANG".to_string(), format!("no result within {} ms; child killed", o.timeout_ms))
+            let why = if b.hung {
+                format!("no result within {} ms; child killed", o.timeout_ms)
             } else {
-                ("SIGNAL".to_string(), b.died.clone())
+                b.died.clone()
             };
-            *counts.entry(class.clone()).or_insert(0) += 1;
             let bytes = mutate::input(o.seed, idx, &seeds);
-            let (bin, text) = save_finding(FindingSite {
-                dir: &findings,
-                tname,
-                class: &class,
-                bytes: &bytes,
-                detail: &detail,
-                o,
-                iteration: idx,
-                current: &cur,
-            });
-            println!(
-                "FINDING {class} at input {idx} ({} bytes, sha256 {}) -> {}",
-                bytes.len(),
-                sha256_hex(&bytes),
-                bin.display()
-            );
-            println!("  {detail}");
-            found = Some(Finding { class, detail, bytes, iteration: idx, bin, text });
-            if !o.keep_going {
-                break;
+            match confirm(&exe, tname, &bytes, &work, o) {
+                Some((class, detail)) => {
+                    *counts.entry(class.clone()).or_insert(0) += 1;
+                    let (bin, text) = save_finding(FindingSite {
+                        dir: &findings,
+                        tname,
+                        class: &class,
+                        bytes: &bytes,
+                        detail: &detail,
+                        o,
+                        iteration: idx,
+                        current: &cur,
+                    });
+                    println!(
+                        "FINDING {class} at input {idx} ({} bytes, sha256 {}) -> {}",
+                        bytes.len(),
+                        sha256_hex(&bytes),
+                        bin.display()
+                    );
+                    println!("  {detail}");
+                    found = Some(Finding { class, detail, bytes, iteration: idx, bin, text });
+                    if !o.keep_going {
+                        break;
+                    }
+                }
+                None => {
+                    *counts.entry("stall".to_string()).or_insert(0) += 1;
+                    println!("stall at input {idx}: {why}; the same bytes alone answer");
+                }
             }
         }
         i += n;
@@ -532,8 +555,9 @@ fn run(o: &Opts) -> i32 {
     let ok = *stats.counts.get("ok").unwrap_or(&0);
     let refused = *stats.counts.get("refused").unwrap_or(&0);
     let breaks: u64 = stats.counts.iter().filter(|(k, _)| is_break(k)).map(|(_, v)| *v).sum();
+    let stalls = *stats.counts.get("stall").unwrap_or(&0);
     println!(
-        "{}: {} inputs in {:.2}s = {:.0}/s (ok {ok}, refused {refused}, breaks {breaks})",
+        "{}: {} inputs in {:.2}s = {:.0}/s (ok {ok}, refused {refused}, breaks {breaks}, stalls {stalls})",
         o.target,
         o.iters,
         stats.secs,
@@ -722,4 +746,21 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The one property the stall class exists for: a missed deadline on a
+    /// shared machine must not end a campaign, and a real break must.
+    #[test]
+    fn a_stall_is_not_a_break_and_a_break_is() {
+        for quiet in ["ok", "refused", "stall"] {
+            assert!(!is_break(quiet), "{quiet} must not count as a break");
+        }
+        for loud in ["HANG", "PANIC", "SIGNAL", "exit"] {
+            assert!(is_break(loud), "{loud} must count as a break");
+        }
+    }
 }
