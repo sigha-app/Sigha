@@ -1162,6 +1162,24 @@ pub fn zero_sum_all() -> Result<Thm, Error> {
     all_intro("j", &t)
 }
 
+/// `S k + j = 0` is false: nothing is below zero.
+///
+/// The base of strong induction is the vacuous case - there is no `k` with
+/// `k < 0` - and this is the arithmetic behind it: a successor plus anything is a
+/// successor, and a successor is not zero.
+pub fn nothing_is_below_zero() -> Result<Thm, Error> {
+    let (k, j) = (Expr::var("k"), Expr::var("j"));
+    let zero = Expr::lit(0);
+    let sk = Expr::Succ(Box::new(k.clone()));
+    let hyp = Prop::Eq(sk.clone() + j.clone(), zero.clone());
+    let h = assume(hyp.clone())?;
+    let is_zero = imp_elim(&zero_sum_at(&sk, &j)?, &h)?; // S k = 0
+    let absurd = succ_ne_zero(&is_zero)?;
+    let t = imp_intro(&hyp, &absurd)?;
+    let t = all_intro("j", &t)?;
+    all_intro("k", &t)
+}
+
 /// `k + j = 0 -> k = 0`, at the terms the caller needs.
 ///
 /// `j` is bound first, so it comes out outermost: the first elimination is the
