@@ -36,6 +36,7 @@ mod ra_real;
 mod shaders;
 mod shot;
 mod tables;
+mod test_count;
 mod test_measurements;
 mod trust;
 mod thread_sweep;
@@ -189,6 +190,7 @@ fn main() {
         Some("git-identity") => std::process::exit(git_identity::run(&args[1..])),
         Some("mutate") => std::process::exit(mutate::run(&args[1..])),
         Some("test-measurements") => std::process::exit(test_measurements::run(&args[1..])),
+        Some("test-count") => std::process::exit(test_count::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),
         Some("pdf-digest") => std::process::exit(pdf_digest::run(&args[1..])),
         Some("perf") => std::process::exit(perf::run(&args[1..])),
