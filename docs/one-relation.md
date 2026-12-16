@@ -44,7 +44,7 @@ can hold.
 
 | what follows | the arithmetic | the tree's form of it |
 | --- | --- | --- |
-| `w^3 = 1`: `w` has order 3 | `w^3 - 1 = (w - 1)(w^2 + w + 1) = 0`, and `w != 1` because `1 + 1 + 1 = 3 != 0` | **not named**: `grep -rn 'omega_cubed' crates/burhan/src` finds nothing at `20494a72`. The units it gives are rows (below) |
+| `w^3 = 1`: `w` has order 3 | `w^3 - 1 = (w - 1)(w^2 + w + 1) = 0`, and `w != 1` because `1 + 1 + 1 = 3 != 0` | **named**: `omega_cubed`, registered in `eisenstein_nt::derived()`, 703 `Thm::steps` and 1,073 `occurrences`, emittable. It was unnamed at `20494a72`, which is what this cell said before the theorem existed |
 | the discriminant is `-3` | `x^2 + x + 1` has discriminant `1 - 4 = -3`, so the field is `Q(sqrt(-3))` | **arithmetic**, and the constant `3` is a theorem's subject: `three_is_one_plus_omega_times_one_minus_omega_squared` |
 | the angle is 60 degrees | `1 + w = 1/2 + i*sqrt(3)/2`: a unit of length 1 at 60 degrees, which is why the lattice is triangular | **proved** in the integer-pair language: `cosines_at_60`, `cosines_at_120` |
 | the norm is `a^2 - a*b + b^2` | `N(a - b(1 + w)) = a^2 - a*b + b^2` | **proved**, and it is the form the whole `eisenstein` module is written in; the naturals have no subtraction, so the tree states it through `ZEq` |
@@ -96,7 +96,8 @@ a new kind of number: each is a theorem or a definition over what is already in 
 | `element_norm_total`: `N(beta) = 0 -> beta = 0` | a **theorem**. The tree names it in a comment - `eisenstein_nt.rs:908`, on `element_norm_unique`: *"the other half is `element_norm_total`, which needs `4*N` to be a sum of two squares"* | `grep -rn 'fn element_norm_total' crates/burhan/src` returns nothing | `norm_nat_zero` proves the conditional form in coordinates: `((b + k) = a or (a + k) = b) and n = k*k + a*b -> (n = 0 -> (a = 0 and b = 0))`, 1,205 `Thm::occurrences`. `four_sum_square` is the other half the comment asks for |
 | `norm_mul_mixed`: multiplicativity on the mixed-sign corner | a **theorem** | `grep -rn 'fn norm_mul_mixed' crates/burhan/src` returns nothing | `norm_mul_at`, `norm_mul_at_mirror`, `norm_mul_at_unconditional`, `norm_mul_real`, `norm_mul_imag` are rows; `norm_mul_z` is the unconditional one on the other carrier |
 | `element_to_region(alpha, beta)`: `beta != 0 -> exists q, exists n, exists N. N(alpha - q*beta) = n and N(beta) = N and 3*n <= N*N` | a **theorem**: the assembly, not a definition. Every piece of it is a row above | `grep -rn 'fn element_to_region' crates/burhan/src` returns nothing, and the same over `origin/main` finds nothing | `region_same`, `region_mixed`, `region_sharp`, `selection`, `distance_le_of_region`, `sharp_bound_attained` |
-| `w^3 = 1` | a **theorem** | `grep -rn 'omega_cubed' crates/burhan/src` returns nothing | `three_is_one_plus_omega_times_one_minus_omega_squared` states `3 = (1+w)(1-w^2)`; the units are rows |
+
+`w^3 = 1` was in that table and is not any more: it is a theorem now, `omega_cubed` in `eisenstein_nt.rs`, 703 `Thm::steps` and 1,073 `occurrences`, registered in `derived()`. The absence the row recorded was checked at `20494a72` and was true there.
 
 **One name that is present and unregistered, and it is not a gap of the same kind.**
 `coordinate_division` is a function in the tree - `eisenstein.rs:7903`, with a scripted twin
