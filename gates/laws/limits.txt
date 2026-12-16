@@ -132,6 +132,7 @@ crates/sigha-codecs/src/enc/mp4_write.rs|cmp|if duration > u32::MAX as u64 {	non
 crates/sigha-codecs/src/enc/mp4_write.rs|cmp|if len < 0x80 {	none: unrecorded
 crates/sigha-codecs/src/enc/mp4_write.rs|cmp|if len > MAX_DESC_LEN {	test: crates/sigha-codecs/src/enc/mp4_write.rs::a_descriptor_length_past_twenty_eight_bits_is_refused_not_truncated
 crates/sigha-codecs/src/enc/mp4_write.rs|cmp|if s.bytes.len() > MAX_SAMPLE {	none: unrecorded
+crates/sigha-codecs/src/enc/mp4_write.rs|cmp|if spec.sps.len() > u16::MAX as usize || spec.pps.len() > u16::MAX as usize {	test: crates/sigha-codecs/src/enc/mp4_write.rs::a_parameter_set_past_the_16_bit_length_is_refused
 crates/sigha-codecs/src/enc/mp4_write.rs|cmp|if spec.width > u16::MAX as u32 || spec.height > u16::MAX as u32 {	none: unrecorded
 crates/sigha-codecs/src/enc/mp4_write.rs|cmp|let wide = offsets.iter().any(|&o| o > u32::MAX as u64);	none: unrecorded
 crates/sigha-codecs/src/media/audio/aac_bits.rs|assert|assert!(n <= 32, );	none: unrecorded

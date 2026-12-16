@@ -108,6 +108,24 @@ impl Mp4Writer {
         if spec.sps.is_empty() || spec.pps.is_empty() {
             return err("mp4_write: avcC needs one SPS and one PPS; an empty parameter set is not a stream a decoder can start on");
         }
+        // `avcc_payload` reads the profile, compatibility and level bytes out of
+        // the SPS by index before it writes any length, so a set shorter than
+        // those four bytes is a panic there rather than a file anyone can use.
+        if spec.sps.len() < 4 {
+            return err(format!(
+                "mp4_write: a {} byte SPS has no profile, compatibility or level byte for avcC",
+                spec.sps.len()
+            ));
+        }
+        // Both sets are written behind a 16-bit length, so a longer one would be
+        // given a length that disagrees with the bytes behind it.
+        if spec.sps.len() > u16::MAX as usize || spec.pps.len() > u16::MAX as usize {
+            return err(format!(
+                "mp4_write: an SPS of {} bytes and a PPS of {} bytes do not fit avcC's 16-bit lengths",
+                spec.sps.len(),
+                spec.pps.len()
+            ));
+        }
         self.video = Some(spec);
         Ok(())
     }
@@ -818,6 +836,10 @@ fn avc1_entry(spec: &VideoSpec) -> Vec<u8> {
     boxed(b"avc1", &e)
 }
 
+/// The `avcC` record for one SPS and one PPS. The three bytes after the version
+/// come from the SPS by index and both sets are written behind a 16-bit length,
+/// so a caller has to have refused an SPS shorter than four bytes and either set
+/// longer than `u16::MAX` first; `Mp4Writer::set_video` is where that happens.
 pub fn avcc_payload(sps: &[u8], pps: &[u8]) -> Vec<u8> {
     let mut b = vec![1, sps[1], sps[2], sps[3], 0xFC | 3, 0xE0 | 1];
     b.extend_from_slice(&(sps.len() as u16).to_be_bytes());
@@ -882,5 +904,48 @@ mod tests {
             over.windows(8).any(|w| w == want.as_slice()),
             "the 64-bit duration is in the box, not the truncated low half"
         );
+    }
+    /// `set_video`, `if spec.sps.len() < 4 {`: `avcc_payload` reads sps[1],
+    /// sps[2] and sps[3] by index before it writes anything, so a one-byte SPS
+    /// reached an index panic instead of a refusal. A caller can act on a
+    /// refusal; a panic in a public API is a crash it cannot.
+    #[test]
+    fn a_one_byte_sps_is_refused_rather_than_panicking() {
+        let mut w = Mp4Writer::new();
+        let spec = VideoSpec {
+            width: 64,
+            height: 64,
+            timescale: 1000,
+            sps: vec![0x67],
+            pps: vec![0x68],
+        };
+        let e = w.set_video(spec).expect_err("a one-byte SPS has no profile byte to write");
+        assert!(e.to_string().contains("SPS"), "the refusal names the SPS: {e}");
+    }
+
+    /// `set_video`, `if spec.sps.len() > u16::MAX as usize`: avcC gives each
+    /// parameter set a 16-bit length, so a longer one has to be refused rather
+    /// than written with a length that does not match the bytes behind it.
+    #[test]
+    fn a_parameter_set_past_the_16_bit_length_is_refused() {
+        let long = vec![0u8; u16::MAX as usize + 1];
+        let mut w = Mp4Writer::new();
+        let spec = VideoSpec {
+            width: 64,
+            height: 64,
+            timescale: 1000,
+            sps: long.clone(),
+            pps: vec![0x68],
+        };
+        assert!(w.set_video(spec).is_err(), "an SPS past u16::MAX is refused");
+        let mut w = Mp4Writer::new();
+        let spec = VideoSpec {
+            width: 64,
+            height: 64,
+            timescale: 1000,
+            sps: vec![0x67, 0x42, 0xc0, 0x1e],
+            pps: long,
+        };
+        assert!(w.set_video(spec).is_err(), "a PPS past u16::MAX is refused");
     }
 }
