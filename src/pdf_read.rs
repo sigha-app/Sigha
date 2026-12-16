@@ -115,6 +115,9 @@ fn drawn_note(s: &crate::pdf_raster::Stats) -> Option<String> {
     if !s.text_refusals.is_empty() {
         notes.push(format!("text not drawn: {}", counted(&s.text_refusals)));
     }
+    if !s.text_scaled.is_empty() {
+        notes.push(format!("text scaled: {}", counted(&s.text_scaled)));
+    }
     // Operators the renderer did not honour, minus the ones that cannot change a
     // pixel (marked-content markers, the interpolation flag): an operator that
     // cannot change the page is not a loss and saying it would teach a person to

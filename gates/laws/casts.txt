@@ -1387,6 +1387,8 @@ src/svg_draw.rs::convolution | let sy = (y + t as i32 - r).clamp(0, h - 1);	lega
 src/svg_draw.rs::region_rect | (x0.floor() as i32, y0.floor() as i32, x1.ceil() as i32, y1.ceil() as i32)	legacy: not examined
 src/svg_draw.rs::render | let h = ((scene.height * scale).ceil() as u32).max(1);	legacy: not examined
 src/svg_draw.rs::render | let w = ((scene.width * scale).ceil() as u32).max(1);	legacy: not examined
+src/text_tex.rs::blank_glyphs | .map(|(i, _)| Glyph { font: fi, gid, cluster: i as u32, advance: size_dev * 0.25, offset: 0.0, y_off: 0.0 })	cannot: `i` is the index of a character in the segment being drawn, so it is bounded by that segment's length
+src/text_tex.rs::shaped_runs | cluster: (offsets[si]	cannot: the index is bounded by the character count of the shaped text, which `src/text_tex.rs:415` returns as a Vec this process holds
 src/text_tex.rs::render_dir | let a = (cov[i].min(full) as u32 * 255 / full as u32) as u8;	legacy: not examined
 src/text_tex.rs::render_dir | let first = a.floor().max(0.0) as u32;	legacy: not examined
 src/text_tex.rs::render_dir | let full = (SS * SS) as u16;	legacy: not examined

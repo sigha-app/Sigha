@@ -259,6 +259,11 @@ fn faces_and_bytes(
 pub struct Glyph {
     pub font: usize,
     pub gid: u16,
+
+    /// Which code produced this glyph: the code point index of its cluster in
+    /// the text that was shaped. One code can produce several glyphs and several
+    /// codes one glyph, so this is a grouping and not a one to one mapping.
+    pub cluster: u32,
     
     pub advance: f32,
     
@@ -292,9 +297,23 @@ pub fn shaped_runs(
 ) -> Shaped {
     let mut runs: Vec<(bool, Vec<Glyph>)> = Vec::new();
     let mut lost: Vec<String> = Vec::new();
+    let mut base_chars = 0usize;
     for (rtl, shown) in shown_runs(text, dir) {
         let mut glyphs: Vec<Glyph> = Vec::new();
         let segments = face_segments(&shown, faces);
+        // Where each segment starts in the shaped text, so a glyph's cluster can
+        // be an index into the whole text and not into its own segment.
+        let mut offsets: Vec<usize> = Vec::with_capacity(segments.len());
+        {
+            let mut at = 0usize;
+            let mut chars_before = 0usize;
+            for (_, seg) in &segments {
+                let byte = shown[at..].find(seg.as_str()).unwrap_or(0);
+                chars_before += shown[at..at + byte].chars().count();
+                offsets.push(base_chars + chars_before);
+                at += byte + seg.len();
+            }
+        }
         
         let order: Vec<usize> = if rtl {
             (0..segments.len()).rev().collect()
@@ -310,9 +329,15 @@ pub fn shaped_runs(
                     match shape_segment(f, Some(layout), seg, rtl) {
                         Ok(shaped) => shaped
                             .into_iter()
-                            .map(|(gid, adv, xo, yo)| Glyph {
+                            .map(|(gid, adv, xo, yo, cluster)| Glyph {
                                 font: fi,
                                 gid,
+                                // The shaper's cluster is a byte offset into the
+                                // segment; the widths are per character, so it
+                                // is turned into one here and made absolute.
+                                cluster: (offsets[si]
+                                    + seg.get(..cluster as usize).map(|s| s.chars().count()).unwrap_or(0))
+                                    as u32,
                                 advance: adv as f32 * scale,
                                 offset: xo as f32 * scale,
                                 y_off: yo as f32 * scale,
@@ -336,6 +361,7 @@ pub fn shaped_runs(
             };
             glyphs.extend(drawn);
         }
+        base_chars += shown.chars().count();
         runs.push((rtl, glyphs));
     }
     Shaped { runs, lost }
@@ -355,7 +381,8 @@ fn blank_glyphs(
         return Vec::new();
     };
     seg.chars()
-        .map(|_| Glyph { font: fi, gid, advance: size_dev * 0.25, offset: 0.0, y_off: 0.0 })
+        .enumerate()
+        .map(|(i, _)| Glyph { font: fi, gid, cluster: i as u32, advance: size_dev * 0.25, offset: 0.0, y_off: 0.0 })
         .collect()
 }
 
@@ -417,7 +444,7 @@ pub fn shape_segment(
     layout: Option<&crate::font_layout::FontLayout>,
     seg: &str,
     rtl: bool,
-) -> Result<Vec<(u16, i32, i32, i32)>, String> {
+) -> Result<Vec<(u16, i32, i32, i32, u32)>, String> {
     let shaper = match layout {
         Some(l) => crate::shaper::Shaper::with_layout(font, seg, rtl, l),
         None => crate::shaper::Shaper::new(font, seg, rtl),
@@ -425,7 +452,7 @@ pub fn shape_segment(
     let shaped = shaper.shape_positioned_text(seg)?;
     Ok(shaped
         .into_iter()
-        .map(|(gid, adv, xo, yo, _src, _cluster)| (gid, adv, xo, yo))
+        .map(|(gid, adv, xo, yo, _src, cluster)| (gid, adv, xo, yo, cluster))
         .collect())
 }
 

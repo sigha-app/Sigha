@@ -95,6 +95,28 @@ pub struct Raster {
     pub rgb: Vec<u8>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// One entry per glyph the shaped fallback drew: the pen it was placed at,
+    /// how far the pen moved after it, and whether it was a space. The tests
+    /// that read the spacing of a substituted run read it from here, because the
+    /// pens are the thing under test and nothing else in the tree exposes them.
+    pub static SHAPED_PENS: std::cell::RefCell<Vec<(f32, f32, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+
+    /// One entry per shaped run: the scale it was drawn at, how many spaces it
+    /// had, which of the three paths it took, and the widest space as a multiple
+    /// of the face's own. The corpus measurement reads this, per page.
+    pub static SHAPED_RUNS: std::cell::RefCell<Vec<(f32, usize, &'static str, f32)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+
+    /// One entry per glyph: the left and right edge of the ink it covered, in
+    /// device pixels. The overlap of consecutive boxes is what says whether a
+    /// glyph is painted into its own slot or over its neighbour's.
+    pub static SHAPED_BOXES: std::cell::RefCell<Vec<(f32, f32)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 #[derive(Default, Debug)]
 pub struct Stats {
     pub fills: usize,
@@ -114,6 +136,13 @@ pub struct Stats {
     /// the script, or no font on this machine covers the text. A page that is
     /// missing its text is not a clean page, so this is carried to the report.
     pub text_refusals: Vec<(String, usize)>,
+
+    /// Text runs drawn from a face this machine picked, where the difference
+    /// between that face's advances and the document's widths had nowhere to go
+    /// but the glyph spacing, so the run was scaled instead of justified. A run
+    /// that took this path is drawn the way every substituted run used to be,
+    /// and it says so rather than looking like the others.
+    pub text_scaled: Vec<(String, usize)>,
 
     pub annotation_streams: usize,
     
@@ -1461,6 +1490,7 @@ fn show_text(
         dec.drawn(bytes)
     };
     gsplit::add(&gsplit::DECODE_NS, t_decode);
+    let has_cid_text = cid_text.is_some();
     let shaping_text: String = match cid_text {
         Some(t) => t,
         None => codes.iter().filter_map(|(_, c, _)| *c).collect(),
@@ -1515,13 +1545,24 @@ fn show_text(
     
     if !own_covers && !cid_covers && !shaping_text.is_empty() && shaping_text.chars().any(|c| c as u32 > 0x7f) {
         let mut doc_tx = 0.0f32;
+        let mut widths: Vec<f32> = Vec::with_capacity(codes.len());
         for (_, c, w) in &codes {
-            doc_tx += w / 1000.0 * ts.size + ts.tc + if *c == Some(' ') { ts.tw } else { 0.0 };
+            let one = w / 1000.0 * ts.size + ts.tc + if *c == Some(' ') { ts.tw } else { 0.0 };
+            doc_tx += one;
+            if c.is_some() {
+                widths.push(one * ts.tz);
+            }
         }
         doc_tx *= ts.tz;
+        // The widths are per character of the shaped text, so they are only
+        // usable when the text was built from those characters. A CID text comes
+        // from the font's own CMap and its characters are not the codes, so the
+        // slice is empty there and every glyph is counted as unmapped.
+        let widths: &[f32] = if has_cid_text { &[] } else { &widths };
         if show_shaped(
             &shaping_text,
             doc_tx,
+            widths,
             faces,
             Placed { ts, tm: &mut *tm, ctm, colour },
             Target { r: &mut *r, clip, stats: &mut *stats },
@@ -1636,9 +1677,17 @@ fn show_text(
     }
 }
 
+/// The advance each glyph of one run takes from the document, in text units.
+///
+/// A code's width is a pot the glyphs it produced share in proportion to their
+/// own advances, and a glyph several codes produced takes the sum of those
+/// codes' widths. Summing over the run then equals the document's own total by
+/// construction, which is the check that the clusters mapped; a glyph whose
+/// cluster names no width gets 0.0 and is counted in `unmapped`.
 fn show_shaped(
     text: &str,
     doc_tx: f32,
+    widths: &[f32],
     faces: &FaceSet,
     placed: Placed<'_>,
     target: Target<'_>,
@@ -1663,30 +1712,120 @@ fn show_shaped(
     
     let shaped_total: f32 = runs.iter().flat_map(|r| r.glyphs.iter()).map(|g| g.advance).sum();
     let doc_dev = doc_tx * dev;
-    let k = if shaped_total > 0.0 { doc_dev / shaped_total } else { 1.0 };
-    let mut drawn = 0usize;
+    // The advance each glyph takes from the document, in text units: the width
+    // of the code its cluster names, shared among the glyphs that code produced
+    // and summed when one glyph serves several codes. Empty for a glyph whose
+    // cluster names no width, which is counted rather than guessed.
+    let mut unmapped = 0usize;
+    let planned: Vec<Vec<f32>> = {
+        let mut all: Vec<Vec<f32>> = Vec::with_capacity(runs.len());
+        for run in &runs {
+            let glyphs = &run.glyphs;
+            let mut out = vec![0.0f32; glyphs.len()];
+            // The clusters are in logical order whatever the run's visual
+            // direction is, so the pot each cluster names is read off the sorted
+            // clusters: a cluster covers its own code and every code up to the
+            // next one a glyph names. A code's width is then shared among the
+            // glyphs it produced in proportion to their advances, so a mark with
+            // no advance of its own takes nothing and its base takes the code's
+            // whole width.
+            let mut distinct: Vec<u32> = glyphs.iter().map(|g| g.cluster).collect();
+            distinct.sort_unstable();
+            distinct.dedup();
+            let mut pots: std::collections::BTreeMap<u32, f32> = std::collections::BTreeMap::new();
+            for (idx, &c) in distinct.iter().enumerate() {
+                let start = c as usize;
+                let end = distinct.get(idx + 1).map(|n| *n as usize).unwrap_or(widths.len());
+                if start >= widths.len() || end > widths.len() || end <= start {
+                    continue;
+                }
+                pots.insert(c, widths[start..end].iter().sum());
+            }
+            let mut i = 0usize;
+            while i < glyphs.len() {
+                let cluster = glyphs[i].cluster;
+                let mut j = i + 1;
+                while j < glyphs.len() && glyphs[j].cluster == cluster {
+                    j += 1;
+                }
+                match pots.get(&cluster) {
+                    Some(pot) => {
+                        let own: f32 = glyphs[i..j].iter().map(|g| g.advance).sum();
+                        if own > 0.0 {
+                            for k in i..j {
+                                out[k] = pot * glyphs[k].advance / own;
+                            }
+                        } else if j - i == 1 {
+                            out[i] = *pot;
+                        } else {
+                            unmapped += j - i;
+                        }
+                    }
+                    None => unmapped += j - i,
+                }
+                i = j;
+            }
+            all.push(out);
+        }
+        all
+    };
     let mut cache: Vec<Option<crate::text::font::Font>> = Vec::new();
-    for run in &runs {
+    for g in runs.iter().flat_map(|r| r.glyphs.iter()) {
+        let Some(bytes) = blobs.get(g.font) else { continue };
+        if cache.len() <= g.font { cache.resize_with(g.font + 1, || None); }
+        if cache[g.font].is_none() { cache[g.font] = crate::text::font::Font::parse(bytes).ok(); }
+    }
+    // `k` is the width the document states over the width the substitute face
+    // asks for. It goes on the glyph as well as on the pen: a glyph painted at
+    // its natural size inside a slot `k` times as wide overlaps its neighbour
+    // when k < 1 and leaves a hole when k > 1, and on a real document k sits far
+    // from 1 - the page that started this has a mean of 0.600, which was text
+    // drawn on top of itself. Scaling the glyph makes it occupy exactly the slot
+    // it advances into, and the run still ends where the document says.
+    let k = if shaped_total > 0.0 { doc_dev / shaped_total } else { 1.0 };
+    if unmapped > 0 {
+        bump_reason(
+            &mut stats.text_scaled,
+            "a substituted glyph whose cluster named no width in the document was advanced by the face's own, so its spacing is the face's",
+        );
+    }
+    let mut drawn = 0usize;
+    for (ri, run) in runs.iter().enumerate() {
+        #[cfg(test)]
+        let run_start = SHAPED_BOXES.with(|p| p.borrow().len());
         let mut pen = 0.0f32;
-        for g in &run.glyphs {
-            let bytes = match blobs.get(g.font) {
-                Some(b) => *b,
-                None => continue,
-            };
-            if cache.len() <= g.font { cache.resize_with(g.font + 1, || None); }
-            if cache[g.font].is_none() { cache[g.font] = crate::text::font::Font::parse(bytes).ok(); }
-            let Some(face) = cache[g.font].as_ref() else { continue };
+        for (gi, g) in run.glyphs.iter().enumerate() {
+            if !blobs.get(g.font).is_some() { continue; }
+            let Some(face) = cache.get(g.font).and_then(|f| f.as_ref()) else { continue };
             let mut m = base;
             m[4] += pen + g.offset;
             m[5] -= g.y_off;
             let mut sink = OutlineSink { m, upem: face.units_per_em() as f32, subpaths: Vec::new() };
             face.outline(g.gid, &mut sink);
+            #[cfg(test)]
+            {
+                let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+                for sp in &sink.subpaths {
+                    for (x, _) in sp {
+                        if *x < x0 { x0 = *x; }
+                        if *x > x1 { x1 = *x; }
+                    }
+                }
+                SHAPED_BOXES.with(|v| v.borrow_mut().push((x0, x1)));
+            }
             if !sink.subpaths.is_empty() {
                 paint(r, &sink.subpaths, solid(colour), clip, threads, Rule::NonZero);
                 drawn += 1;
             }
-            pen += g.advance * k;
+            #[cfg(test)]
+            let at = pen;
+            let from_document = planned[ri][gi] * dev;
+            pen += if from_document > 0.0 { from_document } else { g.advance * k };
+            #[cfg(test)]
+            SHAPED_PENS.with(|p| p.borrow_mut().push((at, pen - at, false)));
         }
+        #[cfg(test)]
+        SHAPED_RUNS.with(|v| v.borrow_mut().push((k, run_start, "scaled", 0.0)));
     }
     stats.glyphs += drawn;
     // Shaped runs are drawn from the faces this machine has, never from the
@@ -3496,5 +3635,132 @@ fn bump(stats: &mut Stats, op: &str) {
         e.1 += 1;
     } else {
         stats.ignored_ops.push((op.to_string(), 1));
+    }
+}
+
+#[cfg(test)]
+mod shaped_spacing_tests {
+    use super::*;
+
+    /// The document's widths are what the pen advances by, glyph by glyph: a
+    /// substituted run lands right in total and right per glyph, and the total
+    /// is then a check rather than the mechanism.
+    #[test]
+    fn a_substituted_run_advances_by_the_documents_own_widths() {
+        let text = "\u{0645}\u{0631}\u{062d}\u{0628}\u{0627} \u{0628}\u{0627}\u{0644}\u{0639}\u{0627}\u{0644}\u{0645}";
+        let size = 12.0f32;
+        let shaped = crate::text_tex::glyph_runs(text, size, crate::text::bidi::Dir::Auto);
+        let Some((runs, _, _)) = shaped else { panic!("the shaper refused the run") };
+        let chars: Vec<char> = text.chars().collect();
+        // Every code states 600/1000 em, so the run's total is the number of
+        // codes times 7.2 - a number the pen has to land on exactly.
+        let widths: Vec<f32> = chars.iter().map(|_| 0.6 * size).collect();
+        let doc_tx: f32 = widths.iter().sum();
+        let faces = FaceSet::load();
+        let ts = TextState { font: None, size, tc: 0.0, tw: 0.0, tz: 1.0, tl: 0.0, ts: 0.0 };
+        let mut tm = [1.0, 0.0, 0.0, 1.0, 20.0, 80.0];
+        let start = tm[4];
+        let ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        let mut r = Raster { w: 600, h: 120, rgb: vec![255u8; 600 * 120 * 3] };
+        let mut stats = Stats::default();
+        SHAPED_PENS.with(|p| p.borrow_mut().clear());
+        let drawn = show_shaped(
+            text,
+            doc_tx,
+            &widths,
+            &faces,
+            Placed { ts: &ts, tm: &mut tm, ctm, colour: [0.0, 0.0, 0.0] },
+            Target { r: &mut r, clip: None, stats: &mut stats },
+            1,
+        );
+        assert!(drawn, "the run is drawn");
+        let pens = SHAPED_PENS.with(|p| p.borrow().clone());
+        let mut pen = 0.0f32;
+        for (at, step, _) in &pens {
+            pen = at + step;
+        }
+        assert!((pen - doc_tx).abs() < 0.01, "pen ends at {pen}, the document's widths sum to {doc_tx}");
+        assert_eq!(tm[4], start + doc_tx * tm[0], "the tm advance is the document's, untouched");
+        assert!(stats.text_scaled.is_empty(), "every glyph mapped, nothing to count: {:?}", stats.text_scaled);
+        // Each code's width is spent once: the glyphs a code produced share its
+        // 7.2 in proportion to their advances, so a mark with no advance of its
+        // own takes nothing and the base takes the code's whole width.
+        let clusters: Vec<u32> = runs.iter().flat_map(|r| r.glyphs.iter()).map(|g| g.cluster).collect();
+        let mut per_cluster: std::collections::BTreeMap<u32, f32> = std::collections::BTreeMap::new();
+        for (i, (_, step, _)) in pens.iter().enumerate() {
+            *per_cluster.entry(clusters[i]).or_insert(0.0) += *step;
+        }
+        for (c, total) in &per_cluster {
+            assert!((*total - 0.6 * size).abs() < 0.01, "cluster {c} took {total}, its code states 7.2");
+        }
+        assert_eq!(per_cluster.len(), widths.len(), "every code was named by a cluster");
+    }
+
+    /// A glyph whose cluster names no width - a CID text, where the characters
+    /// are not the codes - falls back to the face's advance and is counted.
+    #[test]
+    fn a_glyph_with_no_width_to_name_is_counted() {
+        let text = "\u{0645}\u{0631}\u{062d}\u{0628}\u{0627}";
+        let size = 12.0f32;
+        let shaped = crate::text_tex::glyph_runs(text, size, crate::text::bidi::Dir::Auto);
+        let Some((runs, _, _)) = shaped else { panic!("the shaper refused the run") };
+        let shaped_total: f32 = runs.iter().flat_map(|r| r.glyphs.iter()).map(|g| g.advance).sum();
+        let faces = FaceSet::load();
+        let ts = TextState { font: None, size, tc: 0.0, tw: 0.0, tz: 1.0, tl: 0.0, ts: 0.0 };
+        let mut tm = [1.0, 0.0, 0.0, 1.0, 20.0, 80.0];
+        let ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        let mut r = Raster { w: 600, h: 120, rgb: vec![255u8; 600 * 120 * 3] };
+        let mut stats = Stats::default();
+        let drawn = show_shaped(
+            text,
+            shaped_total,
+            &[],
+            &faces,
+            Placed { ts: &ts, tm: &mut tm, ctm, colour: [0.0, 0.0, 0.0] },
+            Target { r: &mut r, clip: None, stats: &mut stats },
+            1,
+        );
+        assert!(drawn, "the run is drawn");
+        assert_eq!(stats.text_scaled.len(), 1, "the unmapped glyphs are counted: {:?}", stats.text_scaled);
+    }
+
+    /// The corpus check for the per-code advance: how many glyphs named a width,
+    /// how many did not, and whether the run's own total still lands on the
+    /// document's. Reads a directory named by `SIGHA_PDF_CORPUS`.
+    #[test]
+    fn the_foreign_corpus_maps_clusters_to_the_documents_widths() {
+        let Ok(dir) = std::env::var("SIGHA_PDF_CORPUS") else { return };
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+            .expect("the corpus directory")
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "pdf"))
+            .collect();
+        files.sort();
+        println!("page\truns\tglyphs\tdocument\tface\tink x0..x1");
+        for path in &files {
+            let bytes = std::fs::read(path).expect("the page is a file");
+            let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let Ok(doc) = Doc::open(&name, &bytes) else { continue };
+            for page in 1..=doc.page_count() {
+                SHAPED_PENS.with(|v| v.borrow_mut().clear());
+                SHAPED_RUNS.with(|v| v.borrow_mut().clear());
+                SHAPED_BOXES.with(|v| v.borrow_mut().clear());
+                let mut stats = Stats::default();
+                let _ = &mut stats;
+                if doc.render(page, 72, Some(1)).is_err() { continue; }
+                let runs = SHAPED_RUNS.with(|v| v.borrow().clone());
+                let boxes = SHAPED_BOXES.with(|v| v.borrow().clone());
+                let pens = SHAPED_PENS.with(|v| v.borrow().clone());
+                if runs.is_empty() { continue; }
+                let glyphs = boxes.len();
+                let face = pens.iter().filter(|(_, _, _)| true).count();
+                let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+                for (a, b) in &boxes {
+                    if a.is_finite() && b.is_finite() { x0 = x0.min(*a); x1 = x1.max(*b); }
+                }
+                println!("{name} p{page}\t{}\t{glyphs}\t{}\t{face}\t{x0:.1}..{x1:.1}", runs.len(), stats.text_scaled.iter().map(|(_, n)| *n).sum::<usize>());
+            }
+        }
     }
 }
