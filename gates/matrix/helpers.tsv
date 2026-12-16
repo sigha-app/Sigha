@@ -295,6 +295,7 @@ spread_doubles	eisenstein.rs	3679670457a6ddb6
 octant_negative_eq	eisenstein.rs	9ea5c06d9b162955
 octant_positive_eq	eisenstein.rs	2dd19d6be298be8d
 sharp_step	eisenstein.rs	78a8fad19277114b
+sharp_step_stated	eisenstein.rs	7e5bb8d33deed176
 zero_or_succ	eisenstein.rs	518aad11a9401d52
 succ_of_ne_zero	eisenstein.rs	96a1adedac3726a2
 same_sum	eisenstein.rs	d6f93a401df44143
@@ -309,7 +310,7 @@ two_a_le_b	eisenstein.rs	a520c51cf938c12a
 two_a_le_two_b	eisenstein.rs	cb0ce061a10c8418
 four_sum_square	eisenstein.rs	c510e2a1252e4095
 sharp_bound_attained	eisenstein.rs	2bfcedc66c390b14
-derived	eisenstein.rs	c9b67f04df88b657
+derived	eisenstein.rs	4ef5059022d39ce2
 six_is_k_products	eisenstein.rs	32b93580fae1134f
 norm_mul_z	eisenstein.rs	81d14c15d5039973
 self_double	eisenstein.rs	0dfe733ed523fcfb

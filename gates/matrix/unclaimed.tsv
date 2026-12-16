@@ -356,6 +356,7 @@ selection	pending	eisenstein.rs
 self_double	pending	eisenstein.rs
 sharp_bound_attained	pending	eisenstein.rs
 sharp_step	pending	eisenstein.rs
+sharp_step_stated	structural	eisenstein.rs
 shear_determinant_z	pending	t2.rs
 shear_inverse_b	pending	gauss.rs
 shear_inverse_c	pending	gauss.rs
