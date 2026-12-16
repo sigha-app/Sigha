@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 58 `mod`, 988 `use`, 1077 path expressions written in the code. Glob imports in this tree: **164**, in **98** of the 656 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 59 `mod`, 988 `use`, 1077 path expressions written in the code. Glob imports in this tree: **165**, in **98** of the 657 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -858,13 +858,14 @@ graph LR
 
 ### `sigha-fuzz`
 
-3 modules.
+4 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
   crate__mutate(["mutate"])
   crate__target(["target"])
+  crate__tests(["tests"])
 ```
 
 ### `sigha-guardmax`
@@ -1139,7 +1140,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1771 |
+| EXTRACTED | 1772 |
 | INFERRED | 352 |
 | AMBIGUOUS | 0 |
 
@@ -1356,7 +1357,7 @@ A glob brings names into a module with no edge written, so a count that passes t
 
 | module | glob imports |
 | --- | --- |
-| `crate` | 30 |
+| `crate` | 31 |
 | `crate::eisenstein` | 10 |
 | `crate::catalogue` | 5 |
 | `crate::divmod` | 4 |
