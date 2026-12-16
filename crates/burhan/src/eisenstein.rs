@@ -6494,6 +6494,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("mirror_identity", mirror_identity(&x)?),
         ("mul_real_is_associative", mul_real_is_associative()?),
         ("mul_imag_is_associative", mul_imag_is_associative()?),
+        ("mul_is_associative", mul_is_associative()?),
         ("norm_is_zero_at_zero", norm_is_zero_at_zero()?),
         ("norm_nat_shape", norm_nat_shape()?),
         ("norm_sum_of_two", norm_sum_of_two_stated()?),
