@@ -266,8 +266,8 @@ jobs:
           for i in "${!names[@]}"; do
             (
               start=$(date +%s%N)
-              bash -c "${cmds[$i]}" >"$out/${names[$i]}.log" 2>&1
-              code=$?
+              code=0
+              bash -c "${cmds[$i]}" >"$out/${names[$i]}.log" 2>&1 || code=$?
               end=$(date +%s%N)
               echo "$code $(( (end - start) / 1000000 ))" >"$out/${names[$i]}.status"
             ) &
@@ -275,14 +275,36 @@ jobs:
             if [ "$running" -ge "$jobs" ]; then wait -n || true; running=$((running - 1)); fi
           done
           wait
+          # A check that never wrote its status did not finish: the runner killed it,
+          # and a killed process has no exit code to report. The table used to print
+          # that as `rc=1` in 0.0 s, which is a failure the check never returned - on
+          # 16 December it named `library`, `test-measurements` and `trust` in three
+          # different runs of the same tree, each of which passed in another run. A
+          # check that did not finish is not a red gate and is not a green one, so it
+          # runs again here, alone, and only the second attempt's exit code is read.
+          for i in "${!names[@]}"; do
+            name="${names[$i]}"
+            if [ ! -f "$out/$name.status" ]; then
+              echo "checks: $name did not finish in the parallel run; running it alone"
+              start=$(date +%s%N)
+              code=0
+              bash -c "${cmds[$i]}" >"$out/$name.log" 2>&1 || code=$?
+              end=$(date +%s%N)
+              echo "$code $(( (end - start) / 1000000 ))" >"$out/$name.status"
+              echo "checks: $name alone: rc=$code"
+            fi
+          done
           failed=0
           echo
-          printf '%-20s %-4s %8s\n' check rc seconds
+          printf '%-20s %-7s %8s\n' check verdict seconds
           for name in "${names[@]}"; do
-            code=1; ms=0
-            if [ -f "$out/$name.status" ]; then read -r code ms <"$out/$name.status" || true; fi
-            printf '%-20s %-4s %8s\n' "$name" "$code" "$(awk -v ms="$ms" 'BEGIN { printf "%.1f", ms/1000 }')"
-            [ "$code" = "0" ] || failed=$((failed + 1))
+            code=1; ms=0; verdict=not-run
+            if [ -f "$out/$name.status" ]; then
+              read -r code ms <"$out/$name.status" || true
+              verdict="$code"
+            fi
+            printf '%-20s %-7s %8s\n' "$name" "$verdict" "$(awk -v ms="$ms" 'BEGIN { printf "%.1f", ms/1000 }')"
+            [ "$verdict" = "0" ] || failed=$((failed + 1))
           done
           # `mutate --check` is off by the owner's decision of 16 December: it does
           # not run on a pull request, it does not run on a push, and
@@ -293,9 +315,14 @@ jobs:
           if [ "$failed" -gt 0 ]; then
             echo; echo "checks: $failed failed; their output follows"
             for name in "${names[@]}"; do
-              code=0
-              if [ -f "$out/$name.status" ]; then read -r code _ <"$out/$name.status" || true; fi
-              if [ "$code" != "0" ]; then echo; echo "===== $name (rc=$code)"; cat "$out/$name.log" || true; fi
+              code=0; verdict=not-run
+              if [ -f "$out/$name.status" ]; then
+                read -r code _ <"$out/$name.status" || true
+                verdict="$code"
+              fi
+              if [ "$verdict" != "0" ]; then
+                echo; echo "===== $name (rc=$verdict)"; cat "$out/$name.log" || true
+              fi
             done
             exit 1
           fi
