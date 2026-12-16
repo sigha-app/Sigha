@@ -237,6 +237,10 @@ pub fn attempt_in(env: &crate::data::Env, goal: Goal) -> Result<Attempt, Error> 
         list.push(*first);
     }
     list.push(&exact_in);
+    // The positional rewrite comes next: it rewrites inside a side rather than a
+    // whole side, which is what a goal posed at the whole target needs when the
+    // equation fits a subterm and not the side itself.
+    list.push(&crate::tactics::RewriteIn);
     list.extend(steps);
     prove_with(&list, &goal, "none", 0)
 }
