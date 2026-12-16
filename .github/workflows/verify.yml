@@ -217,6 +217,18 @@ jobs:
       # sharded or gated behind a label, and `.github/workflows/mutate.yml` is deleted, so
       # no schedule runs it either. `fuzz` stops by the same decision. Every other check
       # in this step still runs on every push and every pull request.
+      # `cargo xtask outside --check` writes one file with each writer and has a
+      # program that is not this build open it: Pillow for the images, qpdf for the
+      # pdf, LibreOffice for the documents, ffprobe for the media. Those programs are
+      # the check, so they are installed here rather than assumed - a runner has none
+      # of them by default. LibreOffice is the heavy one and the reason this is a step
+      # of its own: a check that quietly found nothing installed would report on an
+      # empty list.
+      - name: the programs that are not this build
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil qpdf ffmpeg libreoffice-writer libreoffice-calc
+
       - name: the checks
         # The range the trailer check reads: the tree this job measures is the merge
         # result, and the commits it judges are the ones that will land. On a pull
@@ -290,15 +302,46 @@ jobs:
           echo "mutate --check: not run here, and not on a schedule either - .github/workflows/mutate.yml is deleted by the owner's decision of 16 December. The command still works by hand"
           # `fuzz` stops by the same decision, so it is out of the set above.
           if [ "$failed" -gt 0 ]; then
+            # Nothing here may abort the dump: `bash -e` above would stop at the first
+            # non-zero command inside it, and a red check whose log never reaches the
+            # run is a red nobody can read. That happened on 16 December: the header
+            # printed, the loop's output did not, and `outside` failed with no message
+            # anywhere in the job log. So the block turns `-e` off for itself, and it
+            # writes each failing log into the step summary as well as the log.
+            set +e
+            # The annotation, not only the log. `cat` into the job log was the only
+            # channel, and on 16 December it delivered nothing for a check that
+            # failed in the same millisecond it started, twice, with the loop
+            # present and `-e` off. An annotation is a separate channel: the run
+            # shows it, and the API returns it, so a red check can always say why.
             echo; echo "checks: $failed failed; their output follows"
             for name in "${names[@]}"; do
               code=0
               if [ -f "$out/$name.status" ]; then read -r code _ <"$out/$name.status" || true; fi
-              if [ "$code" != "0" ]; then echo; echo "===== $name (rc=$code)"; cat "$out/$name.log" || true; fi
+              if [ "$code" != "0" ]; then
+                echo; echo "===== $name (rc=$code)"
+                echo "::error title=check $name (rc=$code)::$(head -c 1500 "$out/$name.log" 2>/dev/null | tr '\n' '|' || true)"
+                cat "$out/$name.log" 2>&1 || true
+                {
+                  echo "### $name failed (rc=$code)"
+                  echo '```'
+                  cat "$out/$name.log" 2>&1 || true
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
             done
             exit 1
           fi
           echo; echo "checks: all ${#names[@]} passed"
+
+      # `outside` is its own step, not a row in the aggregate above. A row's output
+      # goes to a file and is printed only if the aggregate fails, and on 16 December
+      # that path delivered nothing at all for this check: twice the table said
+      # `outside 1`, the dump loop ran, and neither the log nor an `::error`
+      # annotation reached the run. A step of its own cannot lose its output: the job
+      # log is the step's own stdout.
+      - name: the writers, opened by a program that is not this build
+        run: cargo xtask outside --check
 
       # The generated tables left git on 12 December. `.github/LANES.md`,
       # `docs/burhan-matrix.md` and `gates/matrix/burhan-statements.tsv` are

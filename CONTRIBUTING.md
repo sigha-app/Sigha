@@ -26,6 +26,7 @@ check names the command and the tree it ran on.
 | the edge list parses, and `MEMORY.md` matches it | `cargo xtask memory-graph --check` |
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
 | the trust counter: the five states of every function in the input surface, and the change in each cell since the pin in `gates/trust/matrix.tsv` | `cargo xtask trust --check` |
+| every writer's output opened by a program that is not this build: Pillow for the images, `qpdf` for the pdf, LibreOffice for the documents, `ffprobe` for the media, and the writers with no such program named in `gates/outside.tsv` with the reason | `cargo xtask outside --check` |
 
 ### Four rules the counters enforce
 
@@ -401,6 +402,30 @@ type-checks the Darwin paths, and runs the capture settles; none of that is here
 and a green `cargo xtask laws --check` is not a claim about it. When a fix is
 platform-specific, the way to check it is to synthesise that platform's input so
 the witness goes red on Linux, not to wait for the other platform's runner.
+
+### What we write, and who reads it
+
+Every check in this tree reads what this tree writes with the reader in this tree.
+`cargo xtask fuzz` converts a file and reads it back, and a writer and a reader
+that share one mistake pass together. `gates/fixtures/sources.tsv` closes that gap
+for the *readers*: the samples are a docx LibreOffice wrote and a wav ffmpeg wrote,
+so a reader is held against bytes it did not produce. The *writers* had no such
+witness until `gates/outside.tsv`, which writes one file with each writer and has a
+program that is not this build open it.
+
+What that covers today: `png`, `jpg`, `webp`, `bmp`, `tiff` and `gif` opened by
+Pillow; `pdf` by `qpdf --check`; `docx`, `odt`, `rtf`, `html`, `epub` and `xlsx` by
+LibreOffice; `wav`, `flac` and `mp4` by `ffprobe`.
+
+What it does not: `md` and `txt` (the output is the input's own bytes, so there is
+nothing a reader could disagree with), and `stl`, `obj`, `gltf` and `glb` (no model
+loader is installed, and `file` reading a magic number is not a model). Those six
+rows say `no-reference` and why, and the check prints them rather than inventing a
+guard.
+
+The rule for this paragraph: a writer comes off the list above when its row in
+`gates/outside.tsv` says `checked`, and this list shrinks with it. A list of gaps
+that only grows is a caveat nobody reads.
 
 ### A green test on one platform is not a test
 

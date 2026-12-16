@@ -1,0 +1,44 @@
+# What this build writes, opened by a program that is not this build.
+#
+# One row per writer in `TARGET_EXTS`, because a writer with no row is the thing
+# this check exists to find. `writer<TAB>recipe<TAB>reader<TAB>verdict<TAB>status<TAB>reason`
+#
+# `recipe` makes the input and `reader` opens our output, and both are the same
+# foreign implementation, so a row never has this tree on both sides of it. The
+# recipes are named rather than spelled out here: `pillow-png` writes a 16x12 png
+# with Pillow, `libreoffice-docx` has LibreOffice write a docx from a text file,
+# `csv` writes nine numbers, `ffmpeg-wav` writes a quarter second of a 440 Hz
+# sine, `ffmpeg-avi` writes 0.3 s of testsrc as MPEG-4 Part 2 in an avi.
+#
+# `verdict` is what the reader answered when the row was recorded, not a sentence
+# of ours about the answer. A reader that changes what it says turns the row red,
+# and that is the point: the row is a witness of an answer, not a promise.
+#
+# `no-reference` is a row whose writer has no program in this list that can read
+# its output. It carries the reason and the check prints it. It is not a pass and
+# it is not a guard: `file` reads a magic number, and a magic number is not a
+# model.
+#
+# Measured on 83a1b5b2 with Pillow 12.3.0, qpdf, LibreOffice, ffprobe and ffmpeg.
+png	pillow-png	pillow	ok PNG 16x12	checked	
+jpg	pillow-png	pillow	ok JPEG 16x12	checked	
+webp	pillow-png	pillow	ok WEBP 16x12	checked	
+bmp	pillow-png	pillow	ok BMP 16x12	checked	
+tiff	pillow-png	pillow	ok TIFF 16x12	checked	
+gif	pillow-png	pillow	ok GIF 16x12	checked	
+pdf	libreoffice-docx	qpdf	no syntax errors	checked	
+docx	md	soffice	pdf	checked	
+odt	libreoffice-docx	soffice	pdf	checked	
+rtf	libreoffice-docx	soffice	pdf	checked	
+html	libreoffice-docx	soffice	pdf	checked	
+epub	libreoffice-docx	soffice	pdf	checked	
+xlsx	csv	soffice	pdf	checked	
+wav	ffmpeg-wav	ffprobe	wav	checked	
+flac	ffmpeg-wav	ffprobe	flac	checked	
+mp4	ffmpeg-avi	ffprobe	mov,mp4,m4a,3gp,3g2,mj2	checked	
+md	-	-		no-reference	a plain text writer: no program in this list reads markdown back as markdown, and the bytes are the input's own text, so there is nothing here a reader could disagree with
+txt	-	-		no-reference	the same as md: a text writer whose output is the input's own bytes, and `file` answering "ASCII text" is a magic-number check, not a reader
+stl	-	-		no-reference	no model loader is installed: `file` reads the magic and stops, and a magic number is not a triangle
+obj	-	-		no-reference	the same as stl, and obj has no magic at all: nothing outside this tree has opened one of these
+gltf	-	-		no-reference	no glTF loader is installed; `file` calls it JSON, which it is, and a JSON parser would accept a document with no mesh in it
+glb	-	-		no-reference	no glTF loader is installed; `file` reads the four-byte magic and the length, and neither is the model
