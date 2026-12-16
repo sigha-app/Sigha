@@ -761,6 +761,7 @@ pow_at	pow.rs	3496235d93700008
 derived	pow.rs	5e7054c8a544e536
 pow_add_all	pow.rs	f53ef6b6c19c1143
 pow_add_at	pow.rs	6707cfc77581cfde
+build_at	prove.rs	5df6221a4a205bf1
 add_comm	prove.rs	6163ef75787cbc3d
 add_assoc	prove.rs	98adccd2fdbf943a
 add4	prove.rs	008a055314318d7a
@@ -908,7 +909,7 @@ hyps	tactics.rs	c9a9d2b0815fa5c9
 vars	tactics.rs	76fcf31b20b68a20
 refute_by_computing	tactics.rs	cbdc9a363645229f
 refutes	tactics.rs	59224034bf7164bf
-goal_tactics	tactics.rs	a177cc509719563c
+goal_tactics	tactics.rs	0a851d14ce5efc04
 run	tactics.rs	8f7152325d53d3c5
 hand_written	tactics.rs	f3c85e3dbbb90b0b
 at_three	tactics.rs	07febe9d641e2ead
