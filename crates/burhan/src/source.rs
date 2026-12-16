@@ -175,6 +175,14 @@ pub enum Tactic {
     /// `exact_law <name>`: a law from the library, at the arguments the goal
     /// fixes. The name is a law's, not a hypothesis's.
     ExactLaw(String),
+    /// `zeq`: a `ZEq(a, b, c, d)` goal becomes the equation `a + d = c + b`.
+    ///
+    /// The integer's meaning is the equation behind it, and this is the step that
+    /// says so: whatever proves the equation is the proof of the integer claim,
+    /// by `z_intro`. Nothing is guessed and no rule is added.
+    Zeq,
+    /// `eval`: a goal between two closed numeral expressions, computed.
+    Eval,
     /// `auto`: hand the goal to the prover. The tactic itself proves nothing -
     /// `prove::check_source` reads this marker and searches - so a proof script
     /// that names it is a request, not a step.
@@ -455,6 +463,8 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Right => "right".into(),
         Tactic::Assumption => "assumption".into(),
         Tactic::ExactLaw(name) => format!("exact_law {name}"),
+        Tactic::Zeq => "zeq".into(),
+        Tactic::Eval => "eval".into(),
         Tactic::Auto => "auto".into(),
     }
 }
@@ -886,6 +896,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 let (law, _) = c.ident()?;
                 tactics.push(Tactic::ExactLaw(law));
             }
+            "zeq" => tactics.push(Tactic::Zeq),
+            "eval" => tactics.push(Tactic::Eval),
             "auto" => tactics.push(Tactic::Auto),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }

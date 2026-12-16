@@ -1301,6 +1301,133 @@ impl Tactic for Zeq {
     }
 }
 
+/// `eval`: a goal whose two sides are closed, computed to their value.
+///
+/// The step is the kernel's own numeral rule, `kernel::eval_lit`, applied to
+/// every operation in the term until nothing but a literal is left. It searches
+/// nothing, asks no side condition, and adds no rule: a term with a variable in
+/// it is not closed, and the step does not apply rather than guessing.
+pub struct Eval;
+
+impl Tactic for Eval {
+    fn name(&self) -> &'static str {
+        "eval"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Eq(left, right) = goal.target() else {
+            return Ok(None);
+        };
+        if !closed(left) || !closed(right) {
+            return Ok(None);
+        }
+        Ok(Some(Outcome::Closed(eval_pair(left, right)?)))
+    }
+}
+
+/// `l = r` for two closed expressions, stopping at the first node where the two
+/// sides already agree.
+///
+/// This is what keeps the step from computing more than it has to: the two sides
+/// of a numeral identity usually share a spine, and where they do the step keeps
+/// the shared part and computes only the halves that differ. The full computation
+/// is the case where the sides never meet, so this subsumes it rather than
+/// replacing it. Nothing is searched: at each node the two terms are compared and
+/// the recursion takes the one branch the comparison allows.
+fn eval_pair(l: &Expr, r: &Expr) -> Result<Thm, Error> {
+    if l == r {
+        return crate::recorder::refl(l);
+    }
+    match (l, r) {
+        (Expr::Add(a, b), Expr::Add(c, d)) if a == c => {
+            let inner = eval_pair(b, d)?;
+            crate::recorder::add_congr(&crate::recorder::refl(a)?, &inner)
+        }
+        (Expr::Mul(a, b), Expr::Mul(c, d)) if a == c => {
+            let inner = eval_pair(b, d)?;
+            crate::recorder::mul_congr(&crate::recorder::refl(a)?, &inner)
+        }
+        _ => {
+            let (lv, lp) = eval_closed(l)?;
+            let (rv, rp) = eval_closed(r)?;
+            if lv != rv {
+                return Err(Error::Shape(
+                    "eval: the two sides compute to different numbers",
+                ));
+            }
+            // One side already a numeral: the computed proof of the other side is
+            // the proof of the goal, with no `trans` and no `sym` to carry it.
+            if matches!(r, Expr::Lit(_)) {
+                return Ok(lp);
+            }
+            if matches!(l, Expr::Lit(_)) {
+                return crate::recorder::sym(&rp);
+            }
+            crate::peano::chain(&[lp, crate::recorder::sym(&rp)?])
+        }
+    }
+}
+
+/// Whether a term is a numeral expression: literals combined by `+` and `*`.
+fn closed(e: &Expr) -> bool {
+    match e {
+        Expr::Lit(_) => true,
+        Expr::Add(a, b) | Expr::Mul(a, b) => closed(a) && closed(b),
+        _ => false,
+    }
+}
+
+/// `e = Lit(v)`, with the numeral steps that compute it.
+pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
+    match e {
+        Expr::Lit(n) => Ok((*n, crate::recorder::refl(e)?)),
+        Expr::Add(a, b) if matches!(**a, Expr::Lit(_)) && matches!(**b, Expr::Lit(_)) => {
+            let (Expr::Lit(va), Expr::Lit(vb)) = (&**a, &**b) else {
+                return Err(Error::Shape("eval: a literal is not a literal"));
+            };
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Add, *va, *vb)?;
+            let value = va
+                .checked_add(*vb)
+                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+            Ok((value, step))
+        }
+        Expr::Add(a, b) => {
+            let (va, pa) = eval_closed(a)?;
+            let (vb, pb) = eval_closed(b)?;
+            let cong = crate::recorder::add_congr(&pa, &pb)?;
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Add, va, vb)?;
+            let value = va
+                .checked_add(vb)
+                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+            Ok((value, crate::peano::chain(&[cong, step])?))
+        }
+        Expr::Mul(a, b) if matches!(**a, Expr::Lit(_)) && matches!(**b, Expr::Lit(_)) => {
+            let (Expr::Lit(va), Expr::Lit(vb)) = (&**a, &**b) else {
+                return Err(Error::Shape("eval: a literal is not a literal"));
+            };
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, *va, *vb)?;
+            let value = va
+                .checked_mul(*vb)
+                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+            Ok((value, step))
+        }
+        Expr::Mul(a, b) => {
+            let (va, pa) = eval_closed(a)?;
+            let (vb, pb) = eval_closed(b)?;
+            let cong = crate::recorder::mul_congr(&pa, &pb)?;
+            let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, va, vb)?;
+            let value = va
+                .checked_mul(vb)
+                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
+            Ok((value, crate::peano::chain(&[cong, step])?))
+        }
+        _ => Err(Error::Shape("eval: the expression is not a numeral expression")),
+    }
+}
+
 /// Rewriting the goal at the position it is posed at, with an equation in scope.
 ///
 /// The goal must say where: `at` is `[L]` or `[R]` and the target must be an

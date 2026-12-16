@@ -260,6 +260,70 @@ pub fn add_zero() -> Result<Thm, Error> {
     induction("__m", &p, &base, &step)
 }
 
+/// `k + j = S n` gives `k = S n` or `k <= n`.
+///
+/// The case lemma strong induction needs: a slack that is zero means the bound is
+/// met exactly, and a slack that is a successor means the bound can be lowered by
+/// one. `zero_or_succ` splits the slack, `add_succ_at` reads the successor out of
+/// the sum, and `succ_inj` takes the successor off both sides.
+///
+/// The second branch carries `k <= n` as the existential `exists i. k + i = n`,
+/// which is the form the rest of this tree writes a comparison in.
+pub fn le_succ_cases(k: &Expr, n: &Expr, j: &Expr) -> Result<Thm, Error> {
+    let zero = Expr::lit(0);
+    let sk = Expr::Succ(Box::new(k.clone()));
+    let sn = Expr::Succ(Box::new(n.clone()));
+    let hyp = Prop::Eq(k.clone() + j.clone(), sn.clone());
+    let h = assume(hyp.clone())?;
+    // The two branches of `zero_or_succ j`.
+    let none = Prop::Eq(j.clone(), zero.clone());
+    let some = Prop::Exists(
+        "s0".to_string(),
+        Box::new(Prop::Eq(j.clone(), Expr::Succ(Box::new(Expr::var("s0"))))),
+    );
+    let le = Prop::Exists(
+        "i".to_string(),
+        Box::new(Prop::Eq(k.clone() + Expr::var("i"), n.clone())),
+    );
+    let left = {
+        let hj = assume(none.clone())?;
+        // `k + j = k + 0` along `j = 0`, then `k + 0 = S n`, and `k + 0 = k`.
+        let at_zero = add_congr(&refl(k)?, &hj)?;
+        let rewritten = trans(&sym(&at_zero)?, &h)?; // k + 0 = S n
+        let drop = add_zero_at(k)?;
+        let eq = trans(&sym(&drop)?, &rewritten)?; // k = S n
+        imp_intro(&none, &or_intro_left(&eq, &le)?)?
+    };
+    let right = {
+        let hj = assume(some.clone())?; // exists s0. j = S s0
+        let at = Prop::Eq(j.clone(), Expr::Succ(Box::new(Expr::var("s1"))));
+        let branch = {
+            let hs = assume(at.clone())?; // j = S s0
+            let s0 = Expr::var("s1");
+            let at_succ = add_congr(&refl(k)?, &hs)?; // k + j = k + S s0
+            let rewritten = trans(&sym(&at_succ)?, &h)?; // k + S s0 = S n
+            let read = add_succ_at(k, &s0)?; // k + S s0 = S (k + s0)
+            let both = trans(&sym(&read)?, &rewritten)?; // S (k + s0) = S n
+            let same = succ_inj(&both)?; // k + s0 = n
+            let there = exists_intro(
+                &Prop::Eq(k.clone() + Expr::var("i"), n.clone()),
+                "i",
+                &s0,
+                &same,
+            )?;
+            or_intro_right(&Prop::Eq(k.clone(), sn.clone()), &there)?
+        };
+        imp_intro(&some, &exists_elim(&hj, "s1", &branch)?)?
+    };
+    let split = all_elim(&crate::eisenstein::zero_or_succ()?, j)?;
+    let cases = or_elim(&split, &left, &right)?;
+    let t = imp_intro(&hyp, &cases)?;
+    let t = all_intro("j", &t)?;
+    let t = all_intro("n", &t)?;
+    let _ = (&sk, &sn);
+    all_intro("k", &t)
+}
+
 /// `x + 0 = x`, for the term the caller needs.
 pub fn add_zero_at(x: &Expr) -> Result<Thm, Error> {
     all_elim(&add_zero()?, x)
@@ -1097,6 +1161,131 @@ pub fn zero_sum_all() -> Result<Thm, Error> {
     all_intro("j", &t)
 }
 
+/// Strong induction from ordinary induction.
+///
+/// `step` is `forall n. (forall k. k < n -> p[k]) -> p[n]` and the answer is
+/// `forall n. p[n]`. The ordinary induction runs over the accumulated property
+/// `Q(y) = forall k. k < y -> p[k]`:
+///
+/// - `Q(0)` is vacuous, and `nothing_is_below_zero` closes it;
+/// - `Q(w) -> Q(S w)` is the case split `le_succ_cases` gives: from `k < S w`,
+///   either `k = S w` - so `p[k]` from the step applied to `Q(w)`, rewritten
+///   along the equation - or `k < w`, which is `Q(w)` itself.
+///
+/// `x < y` is the existential `exists i. S x + i = y`, the form the rest of this
+/// tree writes a comparison in. The binder of `Q` is `k`, the same name the
+/// step's own hypothesis uses, so the two are the same proposition and not only
+/// alpha-equivalent ones; the witness `exists_elim` hands over is `u`, named
+/// apart from the `i` it replaces.
+pub fn strong_induction(var: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
+    // Every kernel call goes through the recorder, so the derivation can be
+    // emitted and checked as an artifact. `Side` comes with the recorder's
+    // re-exports for the same reason: a `use crate::kernel` line in this file is
+    // what the gate reads as a bypass.
+    let env = crate::data::Env::new();
+    let zero = Expr::lit(0);
+    let k = Expr::var("k");
+    let u = Expr::var("u");
+    // `induction` reads the step at `S(var)` with `var` the induction variable,
+    // so the step case is built at `S(__m)` itself.
+    let w = Expr::var("__m");
+    let sk = Expr::Succ(Box::new(k.clone()));
+    let sw = Expr::Succ(Box::new(w.clone()));
+    let lt = |x: &Expr, y: &Expr| {
+        Prop::Exists(
+            "i".to_string(),
+            Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())) + Expr::var("i"), y.clone())),
+        )
+    };
+    let at = |y: &Expr| -> Result<Prop, Error> {
+        Ok(Prop::All(
+            "k".to_string(),
+            Box::new(Prop::Imp(Box::new(lt(&k, y)), Box::new(subst(p, var, &k)?))),
+        ))
+    };
+    let pk = subst(p, var, &k)?;
+    // Q(0): no k is below zero.
+    let base = {
+        let h = assume(lt(&k, &zero))?;
+        let branch = {
+            let hj = assume(Prop::Eq(sk.clone() + u.clone(), zero.clone()))?;
+            let closed = imp_elim(&all_elim(&all_elim(&nothing_is_below_zero()?, &k)?, &u)?, &hj)
+                .map_err(|_| Error::Shape("strong_induction: base elimination"))?;
+            false_elim(&closed, &pk)?
+        };
+        let eliminated = exists_elim(&h, "u", &branch)?;
+        let imp = imp_intro(&lt(&k, &zero), &eliminated)?;
+        all_intro("k", &imp)?
+    };
+    // Q(w) -> Q(S w).
+    let step_at = {
+        let ih = assume(at(&w)?)?;
+        let h = assume(lt(&k, &sw))?;
+        let branch = {
+            let hj = assume(Prop::Eq(sk.clone() + u.clone(), sw.clone()))?;
+            // `le_succ_cases` takes its terms, so the body already carries them;
+            // the three binders it generalizes over are read back at the same
+            // terms.
+            let split =
+                all_elim(&all_elim(&all_elim(&le_succ_cases(&sk, &w, &u)?, &k)?, &w)?, &u)?;
+            let cases =
+                imp_elim(&split, &hj).map_err(|_| Error::Shape("strong_induction: case split"))?;
+            let at_bound = {
+                let hk = assume(Prop::Eq(sk.clone(), sw.clone()))?;
+                let kn = succ_inj(&hk)?; // k = w
+                let pw = imp_elim(&all_elim(step, &w)?, &ih)
+                    .map_err(|_| Error::Shape("strong_induction: step at w"))?; // p[w]
+                let back = subst_eq(&env, &sym(&kn)?, &pw, Side::Both)?; // p[k]
+                imp_intro(&Prop::Eq(sk.clone(), sw.clone()), &back)?
+            };
+            let below = {
+                let hb = assume(lt(&k, &w))?;
+                let got = imp_elim(&all_elim(&ih, &k)?, &hb)
+                    .map_err(|_| Error::Shape("strong_induction: the hypothesis at k"))?;
+                imp_intro(&lt(&k, &w), &got)?
+            };
+            or_elim(&cases, &at_bound, &below)?
+        };
+        let eliminated = exists_elim(&h, "u", &branch)?;
+        let imp = imp_intro(&lt(&k, &sw), &eliminated)?;
+        // The step's conclusion is `Q(S __m)` itself, with `Q(__m)` riding in the
+        // hypotheses; `induction` refuses a step stated as an implication.
+        all_intro("k", &imp)?
+    };
+    let accumulated = induction("__m", &at(&w)?, &base, &step_at)?;
+    // Q(S n) gives p[n] because n < S n, witnessed by zero.
+    let n = Expr::var(var);
+    let sn = Expr::Succ(Box::new(n.clone()));
+    let at_sn = all_elim(&all_elim(&accumulated, &sn)?, &n)?;
+    let lt_n = exists_intro(
+        &Prop::Eq(Expr::Succ(Box::new(n.clone())) + Expr::var("i"), sn.clone()),
+        "i",
+        &zero,
+        &add_zero_at(&sn)?,
+    )?;
+    let pn =
+        imp_elim(&at_sn, &lt_n).map_err(|_| Error::Shape("strong_induction: the final read"))?;
+    all_intro(var, &pn)
+}
+
+/// `S k + j = 0` is false: nothing is below zero.
+///
+/// The base of strong induction is the vacuous case - there is no `k` with
+/// `k < 0` - and this is the arithmetic behind it: a successor plus anything is a
+/// successor, and a successor is not zero.
+pub fn nothing_is_below_zero() -> Result<Thm, Error> {
+    let (k, j) = (Expr::var("k"), Expr::var("j"));
+    let zero = Expr::lit(0);
+    let sk = Expr::Succ(Box::new(k.clone()));
+    let hyp = Prop::Eq(sk.clone() + j.clone(), zero.clone());
+    let h = assume(hyp.clone())?;
+    let is_zero = imp_elim(&zero_sum_at(&sk, &j)?, &h)?; // S k = 0
+    let absurd = succ_ne_zero(&is_zero)?;
+    let t = imp_intro(&hyp, &absurd)?;
+    let t = all_intro("j", &t)?;
+    all_intro("k", &t)
+}
+
 /// `k + j = 0 -> k = 0`, at the terms the caller needs.
 ///
 /// `j` is bound first, so it comes out outermost: the first elimination is the
@@ -1542,5 +1731,60 @@ mod once_tests {
             }
         }
         assert_eq!(BUILDS.load(Ordering::SeqCst), 1, "the builder ran more than once");
+    }
+}
+
+#[cfg(test)]
+mod strong_induction_records {
+    use crate::kernel::{Expr, Prop};
+    use crate::recorder::{all_intro, and_elim_right, and_intro, assume, imp_intro, refl};
+
+    /// Strong induction runs off the ordinary induction rule.
+    ///
+    /// The statement is only `forall n. n = n`: what this checks is the shape the
+    /// rule demands, not a mathematical corollary. `induction` reads the step at
+    /// `S(var)` with `var` the induction variable itself, refuses a step stated as
+    /// an implication, and refuses a step that does not carry `p` in its
+    /// hypotheses, so a step for strong induction has to assume `Q(__m)` and prove
+    /// `Q(S __m)` with `Q(__m)` still assumed.
+    ///
+    /// The step is built through the recorder, not by raw kernel calls: a proof
+    /// that hands the rule an unrecorded premise has shown the shape and not the
+    /// property. With both halves recorded the result's derivation is complete and
+    /// the numbers below are a claim about a recorded derivation - 141 records and
+    /// 143 occurrences, the step included; the rule alone is 135.
+    #[test]
+    fn strong_induction_gives_forall_n_n_eq_n() {
+        let n = Expr::var("n");
+        let k = Expr::var("k");
+        let lt = |x: &Expr, y: &Expr| {
+            Prop::Exists(
+                "i".to_string(),
+                Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())) + Expr::var("i"), y.clone())),
+            )
+        };
+        let p = Prop::Eq(n.clone(), n.clone());
+        let premise = Prop::All(
+            "k".to_string(),
+            Box::new(Prop::Imp(
+                Box::new(lt(&k, &n)),
+                Box::new(Prop::Eq(k.clone(), k.clone())),
+            )),
+        );
+        let step = {
+            let ih = assume(premise.clone()).expect("assume");
+            let body = refl(&n).expect("refl");
+            let carried = and_elim_right(&and_intro(&ih, &body).expect("and")).expect("right");
+            let t = imp_intro(&premise, &carried).expect("intro");
+            all_intro("n", &t).expect("forall")
+        };
+        let t = super::strong_induction("n", &p, &step).expect("strong induction");
+        assert_eq!(super::show(t.concl()), "forall n. n = n");
+        assert!(
+            crate::recorder::trace_complete(&t).is_ok(),
+            "the derivation must be recorded end to end"
+        );
+        assert_eq!(crate::recorder::distinct_steps(t.trace.as_ref().expect("trace")), 141);
+        assert_eq!(t.occurrences(), 143);
     }
 }

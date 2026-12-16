@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 59 `mod`, 989 `use`, 1083 path expressions written in the code. Glob imports in this tree: **166**, in **99** of the 660 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 56 `mod`, 993 `use`, 1089 path expressions written in the code. Glob imports in this tree: **166**, in **99** of the 662 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-120 modules.
+121 modules.
 
 ```mermaid
 graph LR
@@ -319,6 +319,7 @@ graph LR
   crate__peano__once_tests(["peano::once_tests"])
   crate__peano__report_tests(["peano::report_tests"])
   crate__peano__script_probe(["peano::script_probe"])
+  crate__peano__strong_induction_records(["peano::strong_induction_records"])
   crate__perm(["perm"])
   crate__pi(["pi"])
   crate__pi__tests(["pi::tests"])
@@ -1074,7 +1075,7 @@ graph LR
 
 ### `xtask`
 
-57 modules.
+58 modules.
 
 ```mermaid
 graph LR
@@ -1123,6 +1124,7 @@ graph LR
   crate__ra_baseline(["ra_baseline"])
   crate__ra_diagnostics(["ra_diagnostics"])
   crate__ra_real(["ra_real"])
+  crate__routes(["routes"])
   crate__scan(["scan"])
   crate__shaders(["shaders"])
   crate__shot(["shot"])
@@ -1143,8 +1145,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1779 |
-| INFERRED | 352 |
+| EXTRACTED | 1784 |
+| INFERRED | 354 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed

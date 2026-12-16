@@ -1268,6 +1268,66 @@ fn contract_tests(root: &Path) -> BTreeSet<String> {
     out
 }
 
+/// The tests that pin a number, and the number they pin.
+///
+/// A test that asserts a step count or an occurrence count is making a real claim
+/// in this tree - the catalogue pins those numbers and the gates compare them - but
+/// it is not the evidence of a cell: a cell is a property of an operation on a
+/// carrier, and an instrument test is about the cost of a route. It is not a
+/// contract row either, because those are keyed to a guard site and name the test
+/// that drives the guard, not a measurement. So the matrix has a third home for
+/// them, keyed by `path::test`, and the row says which number and which object.
+///
+/// The row is read, not trusted: a row whose test is not in the tree, that does
+/// not say what the test pins, or that says nothing about what it measures, is a
+/// failure here. What the test pins is a number, a bound or a state - several of
+/// these tests pin `emittable` or a range rather than one count, and the row says
+/// which.
+const INSTRUMENTS: &str = "gates/matrix/instruments.tsv";
+
+/// The `path::test` keys in `INSTRUMENTS`, and what is wrong with the rows.
+fn instrument_tests(root: &Path) -> (BTreeSet<String>, Vec<String>) {
+    let mut out = BTreeSet::new();
+    let mut failures = Vec::new();
+    let path = root.join(INSTRUMENTS);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return (out, failures);
+    };
+    for (n, line) in text.lines().enumerate() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() < 3 {
+            failures.push(format!(
+                "{INSTRUMENTS}:{}: a row needs three columns - the test, the number it asserts, and what the number measures",
+                n + 1
+            ));
+            continue;
+        }
+        if fields[1].trim().is_empty() || fields[1].trim() == "-" {
+            failures.push(format!(
+                "{INSTRUMENTS}:{}: the row does not say what the test pins",
+                n + 1
+            ));
+        }
+        if fields[2].trim().is_empty() || fields[2].trim() == "-" {
+            failures.push(format!(
+                "{INSTRUMENTS}:{}: the row does not say what the number measures",
+                n + 1
+            ));
+        }
+        if !out.insert(fields[0].trim().to_string()) {
+            failures.push(format!(
+                "{INSTRUMENTS}:{}: `{}` is listed twice",
+                n + 1,
+                fields[0].trim()
+            ));
+        }
+    }
+    (out, failures)
+}
+
 /// The theorem names a `report()` rebuilds: the three `derived()` lists and
 /// `TRUSTED`. A theorem in none of them is rebuilt by nothing.
 fn reported(root: &Path) -> BTreeSet<String> {
@@ -2705,6 +2765,11 @@ pub fn run(args: &[String]) -> i32 {
     // that drives each guard in its ninth column, and a test named there is bound
     // too. The contract gate is what checks the name exists; this reads the column.
     bound.extend(contract_tests(&root));
+    // The third home: a test that pins a number. `gates/matrix/instruments.tsv` names
+    // the test, the number and what the number measures; the rows are checked below.
+    let (instruments, instrument_failures) = instrument_tests(&root);
+    failures.extend(instrument_failures);
+    bound.extend(instruments);
     // The rule is a rule and not a list: every test in this crate has to be the
     // evidence of a cell. A test with no cell is not recorded with a reason any
     // more - it is removed, so a tree where one exists is a tree that did not
@@ -2716,10 +2781,12 @@ pub fn run(args: &[String]) -> i32 {
         }
         let file = test.split("::").next().unwrap_or(test);
         failures.push(format!(
-            "test `{test}` in {file}: no cell names it and no contract row carries it, and every \
-             test in this crate has to be the evidence of one or the other. Name it in a cell's \
-             `evidence`, or in the ninth column of its row in gates/contracts.tsv, or remove it \
-             and record it in gates/matrix/removed-tests.tsv"
+            "test `{test}` in {file}: no cell names it, no contract row carries it and no \
+             instrument row records it, and every test in this crate has to be the evidence of \
+             a cell, the witness of a contract row, or an instrument that pins a number. Name it \
+             in a cell's `evidence`, in the ninth column of its row in gates/contracts.tsv, in \
+             gates/matrix/instruments.tsv with the number it asserts, or remove it and record it \
+             in gates/matrix/removed-tests.tsv"
         ));
     }
     if !unbound.is_empty() {

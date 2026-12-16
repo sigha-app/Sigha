@@ -236,6 +236,7 @@ le_of_eq	applied	order.rs
 le_of_eq_left	structural	tropical.rs
 le_of_eq_right	structural	tropical.rs
 le_of_not_succ_le	pending	total.rs
+le_succ_cases	rule	peano.rs
 le_trans	pending	tropical.rs
 linear_step_z	pending	t2.rs
 lit_le	applied	order.rs
@@ -248,13 +249,17 @@ min_exists	pending	subtract.rs
 min_is_the_least	pending	tropical.rs
 min_left	structural	tropical.rs
 min_right	structural	tropical.rs
+mirror_identity	pending	eisenstein.rs
 move_to_front	pending	eisenstein.rs
+mul_add_right	pending	grassmann.rs
 mul_assoc_at	instance	peano.rs
 mul_comm_at	instance	peano.rs
 mul_distrib_right	instance	peano.rs
 mul_eq_zero	pending	peano.rs
 mul_fits_from	applied	bounds.rs
+mul_imag_is_associative	pending	eisenstein.rs
 mul_imag_is_the_integer_sum	pending	eisenstein.rs
+mul_is_associative	pending	eisenstein.rs
 mul_is_commutative	instance	eisenstein_nt.rs
 mul_is_three_products	pending	eisenstein.rs
 mul_le_mul	pending	eisenstein.rs
@@ -307,6 +312,7 @@ norm_z_zero_signed	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs
 not_succ_le_self	pending	eisenstein.rs
+nothing_is_below_zero	applied	peano.rs
 omega_cubed	structural	eisenstein_nt.rs
 one_minus_omega_squared_divides_three	pending	eisenstein_nt.rs
 one_mul_at	instance	peano.rs
@@ -335,6 +341,7 @@ pull_nine	pending	eisenstein.rs
 pull_nine_at	pending	eisenstein.rs
 pull_three	pending	eisenstein.rs
 pythagoras	pending	lattice.rs
+quadratic_form_zero	pending	eisenstein.rs
 rank_one_determinant	pending	t2.rs
 rank_one_determinant_z	pending	t2.rs
 rational_mul	structural	eisenstein_nt.rs
@@ -382,6 +389,7 @@ square_of_two_terms	instance	eisenstein.rs
 square_shift_is_four_norms	instance	eisenstein.rs
 square_succ_le	pending	eisenstein.rs
 squares_zero	pending	eisenstein.rs
+strong_induction	rule	peano.rs
 sub_exists	pending	subtract.rs
 sub_self	pending	subtract.rs
 sub_unique	pending	subtract.rs
@@ -460,4 +468,3 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
-quadratic_form_zero	pending	eisenstein.rs
