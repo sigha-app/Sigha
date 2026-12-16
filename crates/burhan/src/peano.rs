@@ -260,6 +260,71 @@ pub fn add_zero() -> Result<Thm, Error> {
     induction("__m", &p, &base, &step)
 }
 
+/// `k + j = S n` gives `k = S n` or `k <= n`.
+///
+/// The case lemma strong induction needs: a slack that is zero means the bound is
+/// met exactly, and a slack that is a successor means the bound can be lowered by
+/// one. `zero_or_succ` splits the slack, `add_succ_at` reads the successor out of
+/// the sum, and `succ_inj` takes the successor off both sides.
+///
+/// The second branch carries `k <= n` as the existential `exists i. k + i = n`,
+/// which is the form the rest of this tree writes a comparison in.
+pub fn le_succ_cases(k: &Expr, n: &Expr, j: &Expr) -> Result<Thm, Error> {
+    use crate::kernel::{exists_elim, exists_intro, or_elim, or_intro_left, or_intro_right, succ_inj};
+    let zero = Expr::lit(0);
+    let sk = Expr::Succ(Box::new(k.clone()));
+    let sn = Expr::Succ(Box::new(n.clone()));
+    let hyp = Prop::Eq(k.clone() + j.clone(), sn.clone());
+    let h = assume(hyp.clone())?;
+    // The two branches of `zero_or_succ j`.
+    let none = Prop::Eq(j.clone(), zero.clone());
+    let some = Prop::Exists(
+        "s0".to_string(),
+        Box::new(Prop::Eq(j.clone(), Expr::Succ(Box::new(Expr::var("s0"))))),
+    );
+    let le = Prop::Exists(
+        "i".to_string(),
+        Box::new(Prop::Eq(k.clone() + Expr::var("i"), n.clone())),
+    );
+    let left = {
+        let hj = assume(none.clone())?;
+        // `k + j = k + 0` along `j = 0`, then `k + 0 = S n`, and `k + 0 = k`.
+        let at_zero = add_congr(&refl(k)?, &hj)?;
+        let rewritten = trans(&sym(&at_zero)?, &h)?; // k + 0 = S n
+        let drop = add_zero_at(k)?;
+        let eq = trans(&sym(&drop)?, &rewritten)?; // k = S n
+        imp_intro(&none, &or_intro_left(&eq, &le)?)?
+    };
+    let right = {
+        let hj = assume(some.clone())?; // exists s0. j = S s0
+        let at = Prop::Eq(j.clone(), Expr::Succ(Box::new(Expr::var("s1"))));
+        let branch = {
+            let hs = assume(at.clone())?; // j = S s0
+            let s0 = Expr::var("s1");
+            let at_succ = add_congr(&refl(k)?, &hs)?; // k + j = k + S s0
+            let rewritten = trans(&sym(&at_succ)?, &h)?; // k + S s0 = S n
+            let read = add_succ_at(k, &s0)?; // k + S s0 = S (k + s0)
+            let both = trans(&sym(&read)?, &rewritten)?; // S (k + s0) = S n
+            let same = succ_inj(&both)?; // k + s0 = n
+            let there = exists_intro(
+                &Prop::Eq(k.clone() + Expr::var("i"), n.clone()),
+                "i",
+                &s0,
+                &same,
+            )?;
+            or_intro_right(&Prop::Eq(k.clone(), sn.clone()), &there)?
+        };
+        imp_intro(&some, &exists_elim(&hj, "s1", &branch)?)?
+    };
+    let split = all_elim(&crate::eisenstein::zero_or_succ()?, j)?;
+    let cases = or_elim(&split, &left, &right)?;
+    let t = imp_intro(&hyp, &cases)?;
+    let t = all_intro("j", &t)?;
+    let t = all_intro("n", &t)?;
+    let _ = (&sk, &sn);
+    all_intro("k", &t)
+}
+
 /// `x + 0 = x`, for the term the caller needs.
 pub fn add_zero_at(x: &Expr) -> Result<Thm, Error> {
     all_elim(&add_zero()?, x)
