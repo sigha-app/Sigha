@@ -186,6 +186,7 @@ mul_succ	peano	8a102716bc089a22
 mul_zero	peano	519a2e8c30ec2015
 nearest_division	divmod	e0e3c6957d1f101f
 no_self_successor	peano	c36e8122b655b922
+no_signed_rank_two	tensor	453ff63b7684881f
 no_zero_factor	peano	077076ecb9db553a
 norm_is_zero_at_zero	eisenstein	2dca991066861cd6
 norm_mul_at	eisenstein	f4b6d32527e12d9f

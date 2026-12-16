@@ -266,6 +266,7 @@ mul_zero_at	instance	peano.rs
 multiplication_is_multiplicative	pending	metric.rs
 nearest_division	pending	divmod.rs
 no_self_successor	pending	peano.rs
+no_signed_rank_two	pending	tensor.rs
 norm_add	pending	lattice.rs
 norm_is_the_determinant	pending	metric.rs
 norm_is_zero_at_zero	pending	eisenstein.rs

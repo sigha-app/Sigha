@@ -12,10 +12,9 @@
 //! so the eight integers `T(i,j,k)` are `1, 0, 0, 1, 0, 1, -1, -1` read as
 //! `(i,j,k) = (1,1,1), (1,1,2), (1,2,1), (1,2,2), (2,1,1), (2,1,2), (2,2,1), (2,2,2)`.
 //!
-//! Nothing here is a proof yet. The tensor exists, an elementary tensor exists, and
-//! `rank_two` is the statement that the tensor is a sum of two of them. The
-//! derivation of the three coefficient equations from `rank_two` is the next step,
-//! and until it exists the lower bound in `t2` rests on three assumed equations.
+//! `rank_two` is the original positive existence proposition with natural
+//! coefficients. `signed_rank_two` gives each coefficient an integer pair;
+//! `no_signed_rank_two` refutes that signed decomposition via the pencil.
 
 use crate::kernel::{Expr, Prop};
 use crate::t2::{int_add, int_lit, int_mul, int_neg, int_sub, Int};
@@ -229,14 +228,275 @@ pub fn pencil_coefficients_reproduce_ring_multiplication() -> Result<crate::kern
     crate::close!(t, "cp", "cn", "dp", "dn")
 }
 
+/// Signed coefficients are differences of two natural witnesses each. The old
+/// `rank_two` proposition only allows natural coefficients; its negative entries
+/// would already rule out a decomposition without a rank argument.
+struct SignedTerm {
+    u: [Int; 2],
+    v: [Int; 2],
+    w: [Int; 2],
+}
+
+const SIGNED_WITNESSES: [&str; 24] = [
+    "au0p", "au0n", "au1p", "au1n", "av0p", "av0n", "av1p", "av1n", "aw0p", "aw0n", "aw1p", "aw1n",
+    "bu0p", "bu0n", "bu1p", "bu1n", "bv0p", "bv0n", "bv1p", "bv1n", "bw0p", "bw0n", "bw1p", "bw1n",
+];
+
+impl SignedTerm {
+    fn at(names: &[&str]) -> Self {
+        let pair = |i: usize| (Expr::var(names[2 * i]), Expr::var(names[2 * i + 1]));
+        Self { u: [pair(0), pair(1)], v: [pair(2), pair(3)], w: [pair(4), pair(5)] }
+    }
+
+    fn outer(&self, i: usize, k: usize) -> Int {
+        int_mul(&self.u[i], &self.w[k])
+    }
+
+    fn entry(&self, i: usize, j: usize, k: usize) -> Int {
+        int_mul(&self.v[j], &self.outer(i, k))
+    }
+
+}
+
+fn signed_rank_two_body(a: &SignedTerm, b: &SignedTerm) -> Prop {
+    let mut equations = Vec::with_capacity(8);
+    for i in 0..2 {
+        for j in 0..2 {
+            for k in 0..2 {
+                let t = tensor_entry(i, j, k);
+                let sum = int_add(&a.entry(i, j, k), &b.entry(i, j, k));
+                equations.push(Prop::ZEq(t.0, t.1, sum.0, sum.1));
+            }
+        }
+    }
+    let mut body = equations.pop().expect("eight coefficients");
+    for eq in equations.into_iter().rev() {
+        body = Prop::And(Box::new(eq), Box::new(body));
+    }
+    body
+}
+
+/// Existence of a decomposition into two signed elementary tensors.
+pub fn signed_rank_two() -> Prop {
+    let mut body = signed_rank_two_body(&SignedTerm::at(&SIGNED_WITNESSES[..12]), &SignedTerm::at(&SIGNED_WITNESSES[12..]));
+    for name in SIGNED_WITNESSES.iter().rev() {
+        body = Prop::Exists((*name).to_owned(), Box::new(body));
+    }
+    body
+}
+
+fn det(m: &[Int; 4]) -> Int {
+    int_sub(&int_mul(&m[0], &m[3]), &int_mul(&m[1], &m[2]))
+}
+
+fn same_int(a: &Int, b: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    crate::eisenstein::integer_pair_equal(&a.0, &a.1, &b.0, &b.1)
+}
+
+// Share one derivation of multiplication congruence across the matrix entries.
+struct ProductCongruence(crate::kernel::Thm);
+
+impl ProductCongruence {
+    fn build() -> Result<Self, crate::kernel::Error> {
+        use crate::recorder::{assume, imp_intro};
+        let [a, b, c, d] = ["a", "b", "c", "d"].map(pair_var);
+        let first = Prop::ZEq(a.0, a.1, b.0, b.1);
+        let second = Prop::ZEq(c.0, c.1, d.0, d.1);
+        let t = crate::z::z_mul_congr(&assume(first.clone())?, &assume(second.clone())?)?;
+        let t = imp_intro(&first, &imp_intro(&second, &t)?)?;
+        Ok(Self(crate::close!(t, "ap", "an", "bp", "bn", "cp", "cn", "dp", "dn")?))
+    }
+
+    fn apply(&self, x: &crate::kernel::Thm, y: &crate::kernel::Thm) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+        use crate::recorder::imp_elim;
+        let t = at_pairs(&self.0, &[&pair(x, false)?, &pair(x, true)?, &pair(y, false)?, &pair(y, true)?])?;
+        imp_elim(&imp_elim(&t, x)?, y)
+    }
+}
+
+fn det_congr(product: &ProductCongruence, m: &[crate::kernel::Thm; 4]) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    crate::z::z_add_congr(&product.apply(&m[0], &m[3])?, &crate::eisenstein_nt::z_neg_congr(&product.apply(&m[1], &m[2])?)?)
+}
+
+// Prove the identities at variables before putting the pencil's products in.
+// Otherwise the same calculation is expanded four times at much bigger terms.
+fn contraction_lemmas() -> Result<(crate::kernel::Thm, crate::kernel::Thm), crate::kernel::Error> {
+    let [a, b, e, f, c, d] = ["a", "b", "e", "f", "c", "d"].map(pair_var);
+    let left = int_add(&int_mul(&int_add(&a, &b), &c), &int_mul(&int_add(&e, &f), &d));
+    let first = int_add(&int_mul(&a, &c), &int_mul(&e, &d));
+    let second = int_add(&int_mul(&b, &c), &int_mul(&f, &d));
+    let split = crate::close!(same_int(&left, &int_add(&first, &second))?, "ap", "an", "bp", "bn", "ep", "en", "fp", "fn", "cp", "cn", "dp", "dn")?;
+
+    let [v, w, p] = ["v", "w", "p"].map(pair_var);
+    let left = int_add(&int_mul(&int_mul(&v, &p), &c), &int_mul(&int_mul(&w, &p), &d));
+    let scalar = int_add(&int_mul(&v, &c), &int_mul(&w, &d));
+    let outer = crate::close!(same_int(&left, &int_mul(&scalar, &p))?, "vp", "vn", "wp", "wn", "pp", "pn", "cp", "cn", "dp", "dn")?;
+    Ok((split, outer))
+}
+
+fn pair_var(name: &str) -> Int {
+    (Expr::var(&format!("{name}p")), Expr::var(&format!("{name}n")))
+}
+
+fn at_pairs(t: &crate::kernel::Thm, pairs: &[&Int]) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    let mut out = t.clone();
+    for p in pairs {
+        out = crate::at!(out, &p.0, &p.1)?;
+    }
+    Ok(out)
+}
+
+fn rank_one_action_det(product: &ProductCongruence, b: &SignedTerm) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    use crate::z::{z_refl, z_sym, z_trans};
+    let [s, e, f] = ["scale_", "e", "f"].map(pair_var);
+    let target = int_mul(&int_mul(&s, &s), &int_mul(&e, &f));
+    let scale_two = crate::close!(same_int(&int_mul(&int_mul(&s, &e), &int_mul(&s, &f)), &target)?, "ep", "en", "fp", "fn")?;
+    let m = [b.outer(0, 0), b.outer(1, 0), b.outer(0, 1), b.outer(1, 1)];
+    let (diagonal, antidiagonal) = (int_mul(&m[0], &m[3]), int_mul(&m[1], &m[2]));
+    let minor = same_int(&diagonal, &antidiagonal)?;
+    let square = int_mul(&s, &s);
+    let scaled_minor = product.apply(&z_refl(&square.0, &square.1)?, &minor)?;
+    let diagonal = at_pairs(&scale_two, &[&m[0], &m[3]])?;
+    let antidiagonal = at_pairs(&scale_two, &[&m[1], &m[2]])?;
+    let equal_products = z_trans(&z_trans(&diagonal, &scaled_minor)?, &z_sym(&antidiagonal)?)?;
+    let rhs = pair(&equal_products, true)?;
+    let flipped = int_neg(&rhs);
+    let difference = crate::z::z_add_congr(&equal_products, &z_refl(&flipped.0, &flipped.1)?)?;
+    let x = pair_var("x");
+    let cancels = crate::close!(same_int(&int_sub(&x, &x), &int_lit(0))?, "xp", "xn")?;
+    let done = z_trans(&difference, &at_pairs(&cancels, &[&rhs])?)?;
+    crate::close!(done, "scale_p", "scale_n")
+}
+
+fn remove_left_add_zero(p: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    let x = pair_var("x");
+    let law = crate::close!(same_int(&int_add(&int_lit(0), &x), &x)?, "xp", "xn")?;
+    at_pairs(&law, &[p])
+}
+
+fn remove_left_mul_zero(p: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    let zero = Expr::lit(0);
+    crate::z::z_trans(&crate::z::z_mul_comm(&zero, &zero, &p.0, &p.1)?, &crate::z::z_mul_zero(&p.0, &p.1)?)
+}
+
+fn pair(h: &crate::kernel::Thm, right: bool) -> Result<Int, crate::kernel::Error> {
+    match h.concl() {
+        Prop::ZEq(ap, an, bp, bn) => Ok(if right { (bp.clone(), bn.clone()) } else { (ap.clone(), an.clone()) }),
+        _ => Err(crate::kernel::Error::Shape("tensor entry must be an integer equality")),
+    }
+}
+
+fn tensor_body_false(a: &SignedTerm, b: &SignedTerm, mut body: crate::kernel::Thm) -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    use crate::kernel::Error;
+    use crate::recorder::{and_elim_left, and_elim_right, assume, imp_elim, imp_intro, lit_ne, sym, z_elim};
+    use crate::z::{z_add_congr, z_refl, z_trans};
+    let product = ProductCongruence::build()?;
+
+    let mut eq = Vec::with_capacity(8);
+    for _ in 0..7 {
+        eq.push(and_elim_left(&body)?);
+        body = and_elim_right(&body)?;
+    }
+    eq.push(body);
+    let coefficient = |i: usize, j: usize, k: usize| &eq[4 * i + 2 * j + k];
+    let z = Expr::lit(0);
+    let zero = int_lit(0);
+
+    // Contract with (-v1[1], v1[0]), so the first summand cancels. The
+    // remaining matrix is a rank-one action with scalar c*v2[0] + d*v2[1].
+    let c = int_neg(&a.v[1]);
+    let d = &a.v[0];
+    let scale = int_add(&int_mul(&b.v[0], &c), &int_mul(&b.v[1], d));
+    let (split, factor) = contraction_lemmas()?;
+    let cancelled = same_int(&int_add(&int_mul(&a.v[0], &c), &int_mul(&a.v[1], d)), &zero)?;
+    let contracted = |i, k| -> Result<_, Error> {
+        let t = z_add_congr(
+            &product.apply(coefficient(i, 0, k), &z_refl(&c.0, &c.1)?)?,
+            &product.apply(coefficient(i, 1, k), &z_refl(&d.0, &d.1)?)?,
+        )?;
+        let separate = at_pairs(&split, &[&a.entry(i, 0, k), &b.entry(i, 0, k), &a.entry(i, 1, k), &b.entry(i, 1, k), &c, d])?;
+        let pa = a.outer(i, k);
+        let pb = b.outer(i, k);
+        let outer_a = at_pairs(&factor, &[&a.v[0], &a.v[1], &pa, &c, d])?;
+        let outer_b = at_pairs(&factor, &[&b.v[0], &b.v[1], &pb, &c, d])?;
+        let outer_zero = product.apply(&cancelled, &z_refl(&pa.0, &pa.1)?)?;
+        let kill = z_trans(&z_trans(&outer_a, &outer_zero)?, &remove_left_mul_zero(&pa)?)?;
+        let sum = z_add_congr(&kill, &outer_b)?;
+        let remaining = int_mul(&scale, &pb);
+        let drop_zero = remove_left_add_zero(&remaining)?;
+        z_trans(&z_trans(&z_trans(&t, &separate)?, &sum)?, &drop_zero)
+    };
+    let m = [contracted(0, 0)?, contracted(1, 0)?, contracted(0, 1)?, contracted(1, 1)?];
+    let one_rank = rank_one_action_det(&product, b)?;
+    let det_zero = z_trans(&det_congr(&product, &m)?, &crate::at!(one_rank.clone(), &scale.0, &scale.1)?)?;
+
+    // This contracted pencil is multiplication by (c + d*omega); its
+    // determinant is the Eisenstein norm c*c - c*d + d*d.
+    let matrix = pencil_right_map(&c, d);
+    let det_of_pencil = det(&[matrix.m00, matrix.m01, matrix.m10, matrix.m11].map(|x| (x.first, x.second)));
+    let norm = crate::eisenstein::norm_z(&c.0, &c.1, &d.0, &d.1, &z);
+    let Prop::Eq(Expr::Add(_, negative), positive) = &norm else {
+        return Err(Error::Shape("tensor norm must be a natural cross sum"));
+    };
+    let norm_pair = (positive.clone(), negative.as_ref().clone());
+    let norm_bridge = z_trans(&same_int(&norm_pair, &det_of_pencil)?, &same_int(&det_of_pencil, &pair(&det_zero, false)?)?)?;
+    let h = z_elim(&z_trans(&norm_bridge, &det_zero)?)?;
+    let norm_zero = sym(&crate::peano::chain(&[sym(&crate::peano::add_zero_at(positive)?)?, h])?)?;
+    let both = imp_elim(&crate::at!(crate::eisenstein::norm_z_zero_signed()?, &c.0, &c.1, &d.0, &d.1)?, &norm_zero)?;
+    let d_zero = and_elim_right(&both)?;
+    let d_zero_hyp = assume(d_zero.concl().clone())?;
+
+    // Thus on right input 1 the first summand still vanishes, making the
+    // identity action rank one. Its determinant is 1, a contradiction.
+    let basis = |i: usize, k: usize| -> Result<_, Error> {
+        let pa = a.outer(i, k);
+        let zero_term = product.apply(&d_zero_hyp, &z_refl(&pa.0, &pa.1)?)?;
+        let second = b.entry(i, 0, k);
+        let zero_term = z_trans(&zero_term, &remove_left_mul_zero(&pa)?)?;
+        let sum = z_add_congr(&zero_term, &z_refl(&second.0, &second.1)?)?;
+        z_trans(&z_trans(coefficient(i, 0, k), &sum)?, &remove_left_add_zero(&second)?)
+    };
+    let basis_matrix = [basis(0, 0)?, basis(1, 0)?, basis(0, 1)?, basis(1, 1)?];
+    let bad = z_trans(&det_congr(&product, &basis_matrix)?, &crate::at!(one_rank, &b.v[0].0, &b.v[0].1)?)?;
+    let one = int_lit(1);
+    let contradiction = z_trans(&same_int(&one, &pair(&bad, false)?)?, &bad)?;
+    let eq = crate::peano::chain(&[sym(&crate::peano::add_zero_at(&one.0)?)?, z_elim(&contradiction)?, crate::peano::add_zero_at(&zero.0)?])?;
+    imp_elim(&imp_intro(d_zero.concl(), &lit_ne(&eq)?)?, &d_zero)
+}
+
+/// The multiplication tensor is not a sum of two signed elementary tensors.
+pub fn no_signed_rank_two() -> Result<crate::kernel::Thm, crate::kernel::Error> {
+    use crate::recorder::{assume, exists_elim, imp_intro};
+    // Use fresh names for the branch, distinct from the names bound in the goal.
+    let fresh: Vec<_> = SIGNED_WITNESSES.iter().map(|n| format!("w_{n}")).collect();
+    let names: Vec<_> = fresh.iter().map(String::as_str).collect();
+    let a = SignedTerm::at(&names[..12]);
+    let b = SignedTerm::at(&names[12..]);
+    let prop = signed_rank_two();
+    let mut branch = prop.clone();
+    let mut assumptions = Vec::with_capacity(names.len());
+    for name in &names {
+        assumptions.push(assume(branch.clone())?);
+        let Prop::Exists(bound, body) = branch else {
+            return Err(crate::kernel::Error::Shape("tensor decomposition must bind all coefficient halves"));
+        };
+        branch = crate::kernel::subst(&body, &bound, &Expr::var(name))?;
+    }
+    let mut proof = tensor_body_false(&a, &b, assume(branch)?)?;
+    for (name, hyp) in names.iter().zip(&assumptions).rev() {
+        proof = exists_elim(hyp, name, &proof)?;
+    }
+    imp_intro(&prop, &proof)
+}
+
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the multiplication tensor";
 
 pub fn derived() -> Result<Vec<(&'static str, crate::kernel::Thm)>, crate::kernel::Error> {
-    Ok(vec![(
-        "pencil_coefficients_reproduce_ring_multiplication",
-        pencil_coefficients_reproduce_ring_multiplication()?,
-    )])
+    Ok(vec![
+        ("pencil_coefficients_reproduce_ring_multiplication", pencil_coefficients_reproduce_ring_multiplication()?),
+        ("no_signed_rank_two", no_signed_rank_two()?),
+    ])
 }
 
 /// `det(c*M) = c^2 * det(M)` for a two-by-two matrix over the integers.
@@ -296,6 +556,14 @@ pub fn reduced_form_zero(
 mod tests {
     use super::*;
 
+    #[test]
+    fn signed_tensor_rank_lower_bound() {
+        let t = no_signed_rank_two().unwrap();
+        assert_eq!(t.concl(), &Prop::Imp(Box::new(signed_rank_two()), Box::new(Prop::False)));
+        assert!(t.hyps().is_empty());
+        assert_eq!(t.trace_complete(), Ok(()));
+        println!("RANK_TALLY {} {} {}", crate::recorder::distinct_steps(t.trace.as_ref().unwrap()), t.occurrences(), t.derivation_state());
+    }
     #[test]
     fn the_pencil_is_the_ring_action_on_both_basis_vectors() -> Result<(), crate::kernel::Error> {
         let t = pencil_coefficients_reproduce_ring_multiplication()?;
