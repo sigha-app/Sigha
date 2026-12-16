@@ -926,7 +926,7 @@ variables3	metric.rs	578bf69b27b9e4a7
 vars	tactics.rs	76fcf31b20b68a20
 vector	grassmann.rs	b6d356ffb64c20e1
 wedge	metric.rs	7fa89478d1e4086b
-wedge_bilinear	metric.rs	cfe171f0e9a7374e
+wedge_bilinear	metric.rs	20225f665839614d
 wedge_is_antisymmetric	metric.rs	2034bab38507bef3
 with_env	pi.rs	a3803fe46a9d66a1
 witness_collapse	measure.rs	48e8757a219e12a9

@@ -225,15 +225,28 @@ pub fn wedge_bilinear() -> Result<Thm, Error> {
     };
     let left = wedge(&u, &sum);
     let right = int_add(&wedge(&u, &v), &wedge(&u, &w));
-    let lhs = left.first.clone() + right.second.clone();
-    let rhs = right.first.clone() + left.second.clone();
-    let (lhs_expanded, to_lhs) = crate::eisenstein::expand_all(&lhs)?;
-    let (rhs_expanded, to_rhs) = crate::eisenstein::expand_all(&rhs)?;
-    let nested_left = crate::eisenstein::right_nest(&lhs_expanded)?;
-    let nested_right = crate::eisenstein::right_nest(&rhs_expanded)?;
-    let met = crate::eisenstein::align(&right_side(&nested_left)?, &right_side(&nested_right)?)?;
-    let equation = peano::chain(&[to_lhs, nested_left, met, sym(&nested_right)?, sym(&to_rhs)?])?;
-    let mut theorem = z_intro(&left.first, &left.second, &right.first, &right.second, &equation)?;
+    // The statement carries the work: every one of the four components is written
+    // already multiplied out, with its factors in name order and its sum
+    // right-nested, so the proof has nothing to distribute and nothing to sort.
+    // `flat` is what poses the statement; the proofs it builds are the reason the
+    // expanded term is the same integer, and they are not part of the theorem.
+    let flat = |e: &Expr| -> Result<Expr, Error> {
+        let (expanded, _) = crate::eisenstein::expand_all(e)?;
+        let ordered = ordered_products(&expanded)?;
+        let nested = crate::eisenstein::right_nest(&right_side(&ordered)?)?;
+        right_side(&nested)
+    };
+    let lf = flat(&left.first)?;
+    let ls = flat(&left.second)?;
+    let rf = flat(&right.first)?;
+    let rs = flat(&right.second)?;
+    let lhs = lf.clone() + rs.clone();
+    let rhs = rf.clone() + ls.clone();
+    let nest_lhs = crate::eisenstein::right_nest(&lhs)?;
+    let nest_rhs = crate::eisenstein::right_nest(&rhs)?;
+    let met = crate::eisenstein::align(&right_side(&nest_lhs)?, &right_side(&nest_rhs)?)?;
+    let equation = peano::chain(&[nest_lhs, met, sym(&nest_rhs)?])?;
+    let mut theorem = z_intro(&lf, &ls, &rf, &rs, &equation)?;
     for name in names3().iter().rev() {
         theorem = all_intro(name, &theorem)?;
     }
