@@ -191,7 +191,7 @@ derived	grassmann.rs	c27c201910e6a246
 derived	kraft.rs	d77dd3170232061c
 derived	lattice.rs	b6d2084eb9d00f42
 derived	machine.rs	6035f986c260d710
-derived	metric.rs	2fa8930c2c1a0b38
+derived	metric.rs	8a2e61c758e9e612
 derived	order.rs	fb03580d43db85c8
 derived	parity.rs	c179cdb2ec3c08ff
 derived	peano.rs	42fa6404de8c7cf0
@@ -506,6 +506,7 @@ multiplication	metric.rs	f50f3f719fb6ac01
 multiplication_is_multiplicative	metric.rs	8232149ec9c2a774
 names	defs.rs	c5c63fbfa4e7afe0
 names	metric.rs	00b9f5a967431a6a
+names3	metric.rs	a412c9644baa908d
 nat	pi.rs	fa6c87d6a568d23d
 nat_rec	pi.rs	dd794c455a0d5cc6
 nearest_division	divmod.rs	d43aaa6093f2869e
@@ -921,9 +922,11 @@ variables	affine.rs	9f1a6377b9a05ba9
 variables	grassmann.rs	157f1a5e4728f2f4
 variables	lattice.rs	6ddae37316efadf9
 variables	metric.rs	6eff64d5ef0ec677
+variables3	metric.rs	578bf69b27b9e4a7
 vars	tactics.rs	76fcf31b20b68a20
 vector	grassmann.rs	b6d356ffb64c20e1
 wedge	metric.rs	7fa89478d1e4086b
+wedge_bilinear	metric.rs	cfe171f0e9a7374e
 wedge_is_antisymmetric	metric.rs	2034bab38507bef3
 with_env	pi.rs	a3803fe46a9d66a1
 witness_collapse	measure.rs	48e8757a219e12a9
