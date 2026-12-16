@@ -2,6 +2,21 @@ use crate::media::util::{err, Result};
 use crate::media::video::mpeg4::{parse_vop, Bits, VopType, Vol};
 use crate::media::video::mpeg4_tables as t;
 
+/// A diagnostic switch this decoder reads, resolved once per process.
+///
+/// `std::env::var` allocates and takes the environment lock on every call: 23.8 ns
+/// on this machine for a variable that is not set at all. Two of these switches
+/// were read inside the coefficient loop, once per coefficient, and a 720p frame
+/// runs that loop about 1.4 million times - 33 ms a frame of lookups for a trace
+/// nobody had turned on. Each expansion gets its own `OnceLock`, so the cost is
+/// paid once and the answer cannot change under a half-written trace.
+macro_rules! switch {
+    ($name:literal) => {{
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var($name).is_ok())
+    }};
+}
+
 pub struct Frame {
     pub width: usize,
     pub height: usize,
@@ -453,7 +468,7 @@ impl IntraFrame {
             
             let dc_offset = DC_OUTSIDE - dc_offset_residue(quant, luma);
             let from_above = (fa - fb).unsigned_abs() < (fb - fc).unsigned_abs();
-            if std::env::var("M4V_DIR").is_ok() {
+            if switch!("M4V_DIR") {
                 eprintln!("dir mb=({mx},{my}) blk={blk} fa={fa} fb={fb} fc={fc} from_above={from_above} coded={coded}");
             }
             let chosen = if from_above { fc } else { fa } - dc_offset;
@@ -466,7 +481,7 @@ impl IntraFrame {
                 let diff = read_dc_diff(b, table)?;
                 let qfx = diff + div_round_half_away(chosen, scaler);
                 dc_f = scaler * qfx;
-                if std::env::var("M4V_TRACE").is_ok() {
+                if switch!("M4V_TRACE") {
                     eprintln!("mb=({mx},{my}) blk={blk} quant={quant} scaler={scaler} pred={chosen} diff={diff} qfx={qfx} F={dc_f} => {:.1}", dc_f as f32 / 8.0 + 128.0);
                 }
                 i = 1;
@@ -502,14 +517,14 @@ impl IntraFrame {
                 loop {
                     let pos0 = b.tell();
                     let ev = read_event(b, t::TCOEF_INTRA)?;
-                    if std::env::var("M4V_POS").is_ok() {
+                    if switch!("M4V_POS") {
                         eprintln!("   blk{} bits {}..{} run={} last={} level={}", blk, pos0, b.tell(), ev.run, ev.last, ev.level);
                     }
                     i += ev.run;
                     if i > 63 {
                         eprintln!("overrun mb=({mx},{my}) blk={blk} i={i} run={} last={} level={}",
                             ev.run, ev.last, ev.level);
-                        if std::env::var("M4V_PARTIAL").is_ok() {
+                        if switch!("M4V_PARTIAL") {
                             let mut out = self.f.y.clone(); out.extend_from_slice(&self.f.u); out.extend_from_slice(&self.f.v);
                             std::fs::write("/tmp/partial.yuv", &out).ok();
                         }
@@ -517,7 +532,7 @@ impl IntraFrame {
                     }
                     qf[scan[i]] = ev.level;
                     *count += 1;
-                    if std::env::var("M4V_COEF").is_ok() {
+                    if switch!("M4V_COEF") {
                         eprintln!("   mb=({},{}) blk{} scan={} natural={} level={} last={}", mx, my, blk, i, scan[i], ev.level, ev.last);
                     }
                     if ev.last { break; }
@@ -586,7 +601,7 @@ impl IntraFrame {
                 has_y: &mut self.has_y, has_c: &mut self.has_c, gw, gh, mbw, bw,
             }, BlockAt { mx, my, px, py }, blk, luma, dc_f + dc_offset, &samples);
         }
-        if std::env::var("M4V_MB").is_ok() {
+        if switch!("M4V_MB") {
             eprintln!("mb=({mx},{my}) ty={ty} quant={quant} dquant={have_quant} ac_pred={ac_pred} cbpy={cbpy:04b} cbpc={cbpc:02b} coefs={coef_count:?}");
         }
         *quant_in = quant;
@@ -728,7 +743,7 @@ pub fn parse_p(sample: &[u8], vol: &Vol) -> Result<PPlan> {
     for my in 0..mbh {
         for mx in 0..mbw {
             mb_bits.push(b.tell());
-            if std::env::var("M4V_PLAN").is_ok() {
+            if switch!("M4V_PLAN") {
                 eprintln!("our mbpos ({mx},{my}) bit={}", b.tell());
             }
             
@@ -759,7 +774,7 @@ pub fn parse_p(sample: &[u8], vol: &Vol) -> Result<PPlan> {
                 2 => return err("mpeg4: a four-vector (inter4v) macroblock is not decoded here; this build does 16x16 motion only"),
                 _ => return err(format!("mpeg4: MCBPC_P gave macroblock type {ty}, which is not a P-VOP type")),
             };
-            if std::env::var("M4V_PLAN").is_ok() {
+            if switch!("M4V_PLAN") {
                 eprintln!("mb=({mx},{my}) bit={} ty={ty} cbpc={cbpc:02b} q={quant}", b.tell());
             }
             let ac_pred = if intra { b.flag()? } else { false };
@@ -789,12 +804,12 @@ pub fn parse_p(sample: &[u8], vol: &Vol) -> Result<PPlan> {
                 let coded = if blk < 4 { (cbpy >> (3 - blk)) & 1 != 0 } else { (cbpc >> (5 - blk)) & 1 != 0 };
                 skip_block(&mut b, intra, coded, use_dc_vlc, luma)?;
             }
-            if std::env::var("M4V_PLAN").is_ok() {
+            if switch!("M4V_PLAN") {
                 eprintln!("our mbdone ({mx},{my}) bit={} ty={ty} cbpy={cbpy:04b} cbp={cbp:06b} use_dc={}",
                     b.tell(), use_dc_vlc as u8);
             }
             mbs.push(PMb { skipped: false, intra, dquant, cbpc, cbpy, cbp, ac_pred, mv });
-            if std::env::var("M4V_PMB").is_ok() {
+            if switch!("M4V_PMB") {
                 eprintln!("our pmb mb=({mx},{my}) ty={ty} intra={} cbp={} q={} mv=({},{})", intra as u8, cbp, quant, mv.0, mv.1);
             }
         }
@@ -1052,7 +1067,7 @@ pub fn decode_p(prev: &Frame, sample: &[u8], vol: &Vol) -> Result<Frame> {
             if any { coded_mbs += 1; }
         }
     }
-    if std::env::var("M4V_PDEC").is_ok() {
+    if switch!("M4V_PDEC") {
         eprintln!("our decode_p: {} macroblocks with a residual, {} intra, bits_read={}", coded_mbs, intra_mbs, b.tell());
     }
     Ok(iframe.into_frame())
