@@ -145,7 +145,7 @@ close_at	tactics.rs	77f2608e865b1bd2
 close_division	divmod.rs	1db01d5b14072045
 close_division_named	divmod.rs	2522f5f553eb5993
 closes_to_zero	eisenstein.rs	b1576ea1d6d5321d
-coefficient_form	t2.rs	2470174ea4324300
+coefficient_form	t2.rs	85f95dbdf55052a2
 coeffs	eisenstein.rs	4c1b645a79b3053c
 collect_sorted	t2.rs	b5ee59a0d34de629
 compose	affine.rs	68df655c12c418d1
@@ -174,6 +174,7 @@ ctor	artifact.rs	38314442c1773050
 ctor	data.rs	0d83863af60cd5c5
 ctor	pi.rs	ff9588a7a10edf0b
 ctor_arity	data.rs	371f89620e1b9b13
+cube_le_window	divmod.rs	a5d5393ba498dfdf
 decide_and	pua_policy.rs	f72eb489eaf0181e
 decide_or	pua_policy.rs	6f9b1cd5ad3bde1d
 declare	data.rs	07f6f750a58f19a5
@@ -306,10 +307,11 @@ field_value	machine.rs	db390450ca601d76
 find	counterexample.rs	e1ba5614079eaf16
 flat_mul	eisenstein.rs	31feee6e62b4415a
 flatten_factors	eisenstein.rs	0a3889e9651502d7
-fold_product_literals	t2.rs	c07dc78afe2a5a44
+fold_product_literals	t2.rs	e1f60941ab29482a
+fold_products_in_sum	t2.rs	5f03863e798b628f
 fold_stated	triangle.rs	ef91dd9cb7edea7c
 fold_sum	t2.rs	6f9de32a143cb937
-fold_sum_literals	t2.rs	544fd89a31cd03db
+fold_sum_literals	t2.rs	881d031e655ecaad
 fold_triangle_stated	triangle.rs	dee474d000d59fe0
 form	lattice.rs	17a1e8e2353c310e
 form_at_most_square	eisenstein.rs	be709aacabfe56d3
@@ -644,7 +646,7 @@ picture_fits_budget	divmod.rs	4f9e69b8f7ed7df7
 plus	fraction.rs	7972e986a80bbc66
 plus	pi.rs	ac44a41aeca180b3
 point_variables	affine.rs	500069a4cfc31cea
-polynomial	t2.rs	e110018a88628cb3
+polynomial	t2.rs	5b9369efd37f3c97
 position	tactics.rs	a4d3e4ac1589cd61
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
 pow_add_all	pow.rs	f53ef6b6c19c1143
@@ -978,6 +980,7 @@ vars	tactics.rs	76fcf31b20b68a20
 vector	grassmann.rs	b6d356ffb64c20e1
 wedge	metric.rs	7fa89478d1e4086b
 wedge_bilinear	metric.rs	20225f665839614d
+wedge_bilinear_first	metric.rs	fb9390f34e115996
 wedge_is_antisymmetric	metric.rs	2034bab38507bef3
 with_env	pi.rs	a3803fe46a9d66a1
 with_hypothesis	tactics.rs	db2f39394b62f0d6
@@ -1027,5 +1030,3 @@ zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 zle	zorder.rs	650c4daf3f8c040a
 zsub	eisenstein.rs	5acb94de72c5f736
-cube_le_window	divmod.rs	a5d5393ba498dfdf
-wedge_bilinear_first	metric.rs	fb9390f34e115996

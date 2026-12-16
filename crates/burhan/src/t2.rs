@@ -33,6 +33,10 @@ fn coefficient(e: &Expr) -> (u128, Expr) {
             Expr::Lit(c) => (*c, b.as_ref().clone()),
             _ => (1, e.clone()),
         },
+        // A bare literal is the coefficient over the monomial `1`, not coefficient
+        // one over itself: every constant summand has to share one monomial key or
+        // the run `3 + 3 + 1` never collects and never becomes `7`.
+        Expr::Lit(c) => (*c, Expr::lit(1)),
         _ => (1, e.clone()),
     }
 }
@@ -484,13 +488,35 @@ fn coefficient_form(e: &Expr) -> Result<(Expr, Thm), Error> {
         }
         _ => {
             let (c, m) = coefficient(e);
+            let term = Expr::lit(c) * m.clone();
+            if *e == term {
+                return Ok((e.clone(), refl(e)?));
+            }
             if c == 1 {
-                let term = Expr::lit(1) * m.clone();
                 Ok((term, sym(&one_mul(&m)?)?)) // `1 * M = M`, reversed
             } else {
-                Ok((e.clone(), refl(e)?))
+                // `Lit(c)` is `Lit(c) * Lit(1)`.
+                Ok((term, sym(&crate::divmod::mul_one(e)?)?))
             }
         }
+    }
+}
+
+/// `Lit(a) * Lit(b)` folded to `Lit(a*b)` in every summand of a sum, with the
+/// proof.
+///
+/// Collecting a run `1*M + 1*M` produces `Lit(2) * Lit(1)`, which is the same
+/// number as `Lit(2)` and not the same term, so the fold has to reach the
+/// summands and not only the products.
+fn fold_products_in_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
+    match e {
+        Expr::Add(a, b) => {
+            let (a2, pa) = fold_products_in_sum(a)?;
+            let (b2, pb) = fold_products_in_sum(b)?;
+            Ok((a2 + b2, add_congr(&pa, &pb)?))
+        }
+        Expr::Mul(..) => fold_product_literals(e),
+        _ => Ok((e.clone(), refl(e)?)),
     }
 }
 
@@ -595,8 +621,13 @@ pub fn polynomial(e: &Expr) -> Result<(Expr, Thm), Error> {
         (products.clone(), refl(&products)?)
     };
     if !matches!(kept, Expr::Add(..)) {
-        let steps = vec![step, second, folded];
-        return Ok((kept, peano::chain(&steps)?));
+        // A single summand is written the way a summand of a sum is written, and
+        // its numeral product folded the same way, or `2` and `1+1` have two
+        // canonical forms.
+        let (written, third) = coefficient_form(&kept)?;
+        let (literal, fourth) = fold_products_in_sum(&written)?;
+        let steps = vec![step, second, folded, third, fourth];
+        return Ok((literal, peano::chain(&steps)?));
     }
     let (nested, third) = right_nest_sum(&kept)?;
     let (written, fourth) = coefficient_form(&nested)?;
@@ -606,8 +637,9 @@ pub fn polynomial(e: &Expr) -> Result<(Expr, Thm), Error> {
     let mut sorted_list = Vec::new();
     summands(&sorted, &mut sorted_list);
     let (collected, sixth) = collect_sorted(&sorted_list)?;
-    let steps = vec![step, second, folded, third, fourth, fifth, sixth];
-    Ok((collected, peano::chain(&steps)?))
+    let (literal, seventh) = fold_products_in_sum(&collected)?;
+    let steps = vec![step, second, folded, third, fourth, fifth, sixth, seventh];
+    Ok((literal, peano::chain(&steps)?))
 }
 
 /// `a = b` when the two sides are one polynomial written two ways.
@@ -814,6 +846,14 @@ fn fold_product_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Mul(a, b) => {
             let (b2, _pb) = fold_product_literals(b)?;
             match (a.as_ref(), &b2) {
+                (Expr::Lit(x), Expr::Lit(y)) => {
+                    let product = {
+                        sigha_base::law!(limits, unclassified);
+                        x.checked_mul(*y)
+                            .ok_or(Error::Numeral("the numeral product overflows u128"))?
+                    };
+                    Ok((Expr::Lit(product), eval_lit(crate::kernel::Op::Mul, *x, *y)?))
+                }
                 (Expr::Lit(x), Expr::Mul(inner, rest)) => match inner.as_ref() {
                     Expr::Lit(y) => {
                         let product = {
@@ -848,6 +888,14 @@ fn fold_sum_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
         Expr::Add(a, b) => {
             let (b2, _pb) = fold_sum_literals(b)?;
             match (a.as_ref(), &b2) {
+                (Expr::Lit(x), Expr::Lit(y)) => {
+                    let sum = {
+                        sigha_base::law!(limits, unclassified);
+                        x.checked_add(*y)
+                            .ok_or(Error::Numeral("the numeral sum overflows u128"))?
+                    };
+                    Ok((Expr::Lit(sum), eval_lit(crate::kernel::Op::Add, *x, *y)?))
+                }
                 (Expr::Lit(x), Expr::Add(inner, rest)) => match inner.as_ref() {
                     Expr::Lit(y) => {
                         let sum = {
@@ -997,5 +1045,57 @@ mod tests {
             })
             .expect("the thread starts");
         handle.join().expect("the sort runs");
+    }
+}
+
+#[cfg(test)]
+mod numerals_in_the_normal_form {
+    use crate::kernel::Expr;
+
+    fn b() -> Expr {
+        Expr::var("b")
+    }
+
+    /// `Lit(a) + Lit(b)` is folded to one literal: a polynomial whose coefficients
+    /// are numerals has one normal form and not two spellings of it.
+    #[test]
+    fn one_plus_one_is_two() {
+        let one = Expr::lit(1);
+        let t = super::identity(&(one.clone() + one), &Expr::lit(2)).expect("1+1=2");
+        println!("1+1=2 steps={} occurrences={}", t.steps(), t.occurrences());
+    }
+
+    #[test]
+    fn two_b_is_b_plus_b() {
+        let two_b = Expr::lit(2) * b();
+        let t = super::identity(&two_b, &(b() + b())).expect("2*B = B+B");
+        println!("2B=B+B steps={} occurrences={}", t.steps(), t.occurrences());
+    }
+
+    #[test]
+    fn b_plus_zero_is_b() {
+        let t = super::identity(&(b() + Expr::lit(0)), &b()).expect("B+0 = B");
+        println!("B+0=B steps={} occurrences={}", t.steps(), t.occurrences());
+    }
+
+    /// `3(B+1)^2 + 3(B+1) + 1 = 3B^2 + 9B + 7`. The expansion of the square makes
+    /// `3*1` and `3*1*1`, and the coefficients only add up if the literals fold and
+    /// the constant summands share one monomial.
+    #[test]
+    fn three_squares_plus_three_plus_one() {
+        let bp1 = b() + Expr::lit(1);
+        let left = ((Expr::lit(3) * bp1.clone()) * bp1.clone()) + (Expr::lit(3) * bp1) + Expr::lit(1);
+        let right = ((Expr::lit(3) * b()) * b()) + (Expr::lit(9) * b()) + Expr::lit(7);
+        let t = super::identity(&left, &right).expect("3(B+1)^2+3(B+1)+1 = 3B^2+9B+7");
+        println!("square steps={} occurrences={}", t.steps(), t.occurrences());
+    }
+
+    /// The cubic on both sides: the cost of normalising it, and the number the
+    /// folding has to move.
+    #[test]
+    fn the_cubic_in_b_normalises() {
+        let term = ((Expr::lit(3) * b()) * b()) + (Expr::lit(3) * b()) + Expr::lit(1);
+        let t = super::identity(&term, &term).expect("the cubic");
+        println!("CUBIC steps={} occurrences={}", t.steps(), t.occurrences());
     }
 }
