@@ -127,4 +127,6 @@ merging, difference zero by full coefficient comparison, and `distributed` retur
 `move_to_front needs a sum`, and the failure is not about order. `align`,
 `factors_ordered` and `right_nest` were written for six- and eight-term sums where
 the two shapes happen to coincide. Anything larger needs a normal form first, and
-the only one in the tree is `t2::polynomial`.
+the only one that sorts monomials is `t2::polynomial`, in a layer that is not
+registered; the normaliser the library's proofs are built with is
+`eisenstein::expand_all` with `same_terms_flat`.
