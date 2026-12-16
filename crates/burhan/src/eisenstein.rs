@@ -5649,6 +5649,49 @@ fn octant_positive_eq(a1: &Expr, a2: &Expr) -> Result<Thm, Error> {
     ])
 }
 
+/// The sharp step as a statement, so the index can carry it:
+/// `(exists j. 3n + j = N*N) -> (N*N)*Nr = M*n -> N = S(p) -> exists k. 3*Nr + k = M`.
+///
+/// `sharp_step` is a step and takes its three premises in hand, so no `derived()`
+/// list could name it and the pin could not see it. This is the same theorem with
+/// the premises written as hypotheses and the variables bound over it, which is
+/// what every other entry in the catalogue is.
+pub fn sharp_step_stated() -> Result<Thm, Error> {
+    let (n, nr, nn, mm, p) = (
+        Expr::var("n"),
+        Expr::var("nr"),
+        Expr::var("nn"),
+        Expr::var("mm"),
+        Expr::var("p"),
+    );
+    let three = Expr::lit(3);
+    let nn_nn = nn.clone() * nn.clone();
+    let h_region = Prop::Exists(
+        "j".to_string(),
+        Box::new(Prop::Eq(three.clone() * n.clone() + Expr::var("j"), nn_nn.clone())),
+    );
+    let h_bridge = Prop::Eq(nn_nn.clone() * nr.clone(), mm.clone() * n.clone());
+    let h_pos = Prop::Eq(nn.clone(), Expr::Succ(Box::new(p.clone())));
+    let goal = Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Eq(three.clone() * nr.clone() + Expr::var("k"), mm.clone())),
+    );
+
+    let region = assume(h_region.clone())?;
+    let bridge = assume(h_bridge.clone())?;
+    let positive = assume(h_pos.clone())?;
+    let body = sharp_step(&n, &nr, &nn, &mm, &p, &region, &bridge, &positive)?;
+    if body.concl() != &goal {
+        return Err(Error::Shape("sharp_step_stated: the step does not prove the goal"));
+    }
+    let t = imp_intro(&h_pos, &imp_intro(&h_bridge, &imp_intro(&h_region, &body)?)?)?;
+    let t = all_intro("p", &t)?;
+    let t = all_intro("mm", &t)?;
+    let t = all_intro("nn", &t)?;
+    let t = all_intro("nr", &t)?;
+    all_intro("n", &t)
+}
+
 /// `3n + j = N*N`, `(N*N)*Nr = M*n`, `N = S(p)`  |-  `exists k. 3*Nr + k = M`.
 ///
 /// The last step of the sharp bound. The region lemma bounds the numerator's form
@@ -6312,6 +6355,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("region_mixed", region_mixed_stated()?),
         ("region_same", region_same_stated()?),
         ("residue_numerator_sharp_third", residue_numerator_sharp_third_stated()?),
+        ("sharp_step", sharp_step_stated()?),
         ("four_sum_form", four_sum_form(&Expr::var("p"), &Expr::var("q"))?),
         ("four_sum_square", four_sum_square(&Expr::var("m"), &Expr::var("k"))?),
         ("sharp_bound_attained", sharp_bound_attained()?),

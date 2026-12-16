@@ -248,6 +248,7 @@ rewrite_in	eisenstein	c0a3f391ca0ad8a0
 right_nest	eisenstein	fa1f0fed03683870
 selection	eisenstein	189db562706b0634
 sharp_bound_attained	eisenstein	36d21ca736403d34
+sharp_step	eisenstein	448eca34b3d67fc3
 shear_inverse_b	gauss	2633806c28cc15c0
 shear_inverse_c	gauss	5c9eeda886fc22ec
 shear_inverse_one_pulls_a_witness	gauss	e603ac61b508d6a6
