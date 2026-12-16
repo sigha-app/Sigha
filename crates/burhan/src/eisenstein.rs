@@ -7233,7 +7233,6 @@ mod tests {
     /// with 512 MB it is the cheapest limit that works, so "killed for memory"
     /// was a frame overflow and not an exhausted search.
     #[test]
-    #[test]
     fn the_product_is_associative_on_the_element() {
         let t = mul_is_associative().expect("the element law builds");
         assert!(t.hyps().is_empty(), "no hypothesis");
