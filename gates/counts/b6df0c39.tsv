@@ -1,0 +1,12 @@
+# sha	metric	scope	value	unit	site
+b6df0c39e7da8551174063602f12709b20c8c89a	bytes	crates/**/*.rs	8574364	bytes	crates
+b6df0c39e7da8551174063602f12709b20c8c89a	files	crates/**/*.rs	474	files	crates
+b6df0c39e7da8551174063602f12709b20c8c89a	format.in_loop.sites	crates/**/demo.rs	17	sites	demo.rs
+b6df0c39e7da8551174063602f12709b20c8c89a	format.in_loop.sites	crates/**/laws.rs	53	sites	laws.rs
+b6df0c39e7da8551174063602f12709b20c8c89a	format.in_loop.sites	crates/**/matrix.rs	107	sites	matrix.rs
+b6df0c39e7da8551174063602f12709b20c8c89a	read_to_string.calls	crates/**/demo.rs	1	calls	demo.rs
+b6df0c39e7da8551174063602f12709b20c8c89a	read_to_string.calls	crates/**/laws.rs	19	calls	laws.rs
+b6df0c39e7da8551174063602f12709b20c8c89a	read_to_string.calls	crates/**/matrix.rs	24	calls	matrix.rs
+b6df0c39e7da8551174063602f12709b20c8c89a	read_to_string.sites	crates/**/demo.rs	1	sites	demo.rs
+b6df0c39e7da8551174063602f12709b20c8c89a	read_to_string.sites	crates/**/laws.rs	19	sites	laws.rs
+b6df0c39e7da8551174063602f12709b20c8c89a	read_to_string.sites	crates/**/matrix.rs	24	sites	matrix.rs

@@ -4,6 +4,7 @@ mod catalogue;
 mod clippy;
 mod claims;
 mod contracts;
+mod count;
 mod clippy_sites;
 mod gates;
 mod fixtures;
@@ -175,6 +176,7 @@ fn main() {
         Some("contracts") => std::process::exit(contracts::run(&args[1..])),
         Some("laws") => std::process::exit(laws::run(&args[1..])),
         Some("matrix") => std::process::exit(matrix::run(&args[1..])),
+        Some("count") => std::process::exit(count::run(&args[1..])),
         Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),
         Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
         Some("workflows") => std::process::exit(workflows::run(&args[1..])),
