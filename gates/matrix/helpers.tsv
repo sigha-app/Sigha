@@ -388,6 +388,7 @@ unit_one	eisenstein_nt.rs	e43605b340f25584
 element_norm	eisenstein_nt.rs	a046627365e1b763
 element_norm_unique	eisenstein_nt.rs	dce266fc3f8135e0
 unit_of_norm_one	eisenstein_nt.rs	3b2569b23e16bc0e
+omega_cubed	eisenstein_nt.rs	b8d8c0434ef892c5
 associated_refl	eisenstein_nt.rs	ff8466c4315a68cc
 divides_mul_right	eisenstein_nt.rs	0d2a3f9ec07929e3
 divides_mul_left	eisenstein_nt.rs	92c2787087fff259
@@ -403,7 +404,7 @@ unit_minus_omega_squared	eisenstein_nt.rs	173bae6d2f34be44
 mul_is_commutative	eisenstein_nt.rs	90207e2be4263791
 six_units_are_distinct	eisenstein_nt.rs	66951bb322a4ab94
 unit_minus_omega	eisenstein_nt.rs	535b48a263da1ea1
-derived	eisenstein_nt.rs	cf481996518f2231
+derived	eisenstein_nt.rs	ee0d7c39db235e4c
 sort_of	elaborate.rs	f03360b5d6a09321
 environment	elaborate.rs	6ee70ca8b78cfd74
 expr	elaborate.rs	f121f12ffa9877e4

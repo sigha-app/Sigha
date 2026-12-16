@@ -305,6 +305,7 @@ norm_z_zero_signed	pending	eisenstein.rs
 not_elim	structural	neg.rs
 not_intro	structural	neg.rs
 not_succ_le_self	pending	eisenstein.rs
+omega_cubed	structural	eisenstein_nt.rs
 one_minus_omega_squared_divides_three	pending	eisenstein_nt.rs
 one_mul_at	instance	peano.rs
 or_elim	rule	kernel.rs

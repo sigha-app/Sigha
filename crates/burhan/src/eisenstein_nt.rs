@@ -1360,6 +1360,18 @@ pub fn unit_omega_squared() -> Result<Thm, Error> {
     )
 }
 
+/// `w*w*w = 1`: three multiplications by `w` come back to `1`.
+///
+/// The relation is in the representation - `w*w` is the pair `-1 - w` - so this is
+/// the evaluation of `(w*w)*w` and nothing else. `unit_omega_squared` already
+/// performs that evaluation inside its own proof, because `w` is the inverse of
+/// `w*w` and the inverse is found by multiplying; here it is the statement, which
+/// is what anything counting the three multiplications wants to name.
+pub fn omega_cubed() -> Result<Thm, Error> {
+    let cube = mul_coordinates(&omega_squared(), &omega());
+    element_by_value(&cube, &one())
+}
+
 /// `-w*w` is a unit: its inverse is `-w`, because `(-w*w)*(-w) = w*w*w = 1`.
 pub fn unit_minus_omega_squared() -> Result<Thm, Error> {
     let u = minus_omega_squared();
@@ -1466,6 +1478,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("divides_zero", all4(ds, &divides_zero(&d)?)?),
         ("zero_divides_only_zero", all4(zs, &zero_divides_only_zero(&zz)?)?),
         ("unit_one", unit_one()?),
+        ("omega_cubed", omega_cubed()?),
         ("unit_of_norm_one", all4(names, &unit_of_norm_one(&x)?)?),
         ("associated_refl", all4(names, &associated_refl(&x)?)?),
         ("irreducible_is_not_unit", all4(names, &irreducible_is_not_unit(&x)?)?),
