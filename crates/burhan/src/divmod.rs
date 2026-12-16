@@ -757,6 +757,51 @@ pub fn mul_le_right(t: &Thm, c: &Expr) -> Result<Thm, Error> {
     le_congr_right(&step, &mul_comm_at(c, &b)?) // c*b = b*c
 }
 
+/// `forall M. M*M*M <= M*(M+1)*(M+2)`: the cube is under the window of three
+/// consecutive factors.
+///
+/// Two inequalities and one transitivity:
+///
+/// - `M <= M+1` with the witness `1`, multiplied on the left by `M`, gives
+///   `M*M <= M*(M+1)`;
+/// - that multiplied on the right by `M` gives `M*M*M <= M*(M+1)*M`;
+/// - `M <= M+2` with the witness `2`, multiplied on the left by `M*(M+1)`, gives
+///   `M*(M+1)*M <= M*(M+1)*(M+2)`, and transitivity joins the two.
+///
+/// No coefficient identity is used anywhere: `identity` does not combine
+/// coefficients in this kernel, so a sum that would be collected is written out
+/// on both sides instead.
+pub fn cube_le_window(m: &Expr) -> Result<Thm, Error> {
+    let one = Expr::lit(1);
+    let two = Expr::lit(2);
+    let m1 = m.clone() + one.clone();
+    let m2 = m.clone() + two.clone();
+    let mm = m.clone() * m.clone();
+    let mm1 = m.clone() * m1.clone();
+    let window = mm1.clone() * m2.clone();
+    let cube = mm.clone() * m.clone();
+    // M <= M+1, witness 1.
+    let m_le_m1 = le_intro(m, &m1, &one, &refl(&m1)?)?;
+    // M*M <= M*(M+1).
+    let mm_le = mul_le_left(&m_le_m1, m)?;
+    // M*M*M <= M*(M+1)*M.
+    let cube_le_mm1m = mul_le_right(&mm_le, m)?;
+    // M <= M+2, witness 2.
+    let m_le_m2 = le_intro(m, &m2, &two, &refl(&m2)?)?;
+    // M*(M+1)*M <= M*(M+1)*(M+2).
+    let mm1m_le_window = mul_le_left(&m_le_m2, &mm1)?;
+    let out = le_trans(&cube_le_mm1m, &mm1m_le_window)?;
+    match out.concl() {
+        Prop::Le(a, b, _) if *a == cube && *b == window => {}
+        _ => {
+            return Err(Error::Mismatch(
+                "cube_le_window: the composed inequality is not M*M*M <= M*(M+1)*(M+2)",
+            ));
+        }
+    }
+    all_intro("m", &out)
+}
+
 /// `1 <= pictures` and `pictures * per <= budget`  |-  `per <= budget`.
 ///
 /// One picture's allocation is inside the budget the whole stream is allowed,
@@ -1205,6 +1250,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("ceil_two_covers", ceil_up(&h2)?),
         ("mul_one", mul_one(&x)?),
         ("mul_le_right", mul_le_right(&h, &Expr::var("c"))?),
+        ("cube_le_window", cube_le_window(&Expr::var("m"))?),
         (
             "picture_fits_budget",
             picture_fits_budget(&per, &one_le, &budget_guard)?,
@@ -1373,5 +1419,20 @@ mod nearest_tests {
         assert_eq!(t.concl(), &expected);
         println!("nearest_division steps={} hyps={}", t.steps(), t.hyps().len());
         println!("nearest_division {}", crate::peano::show(t.concl()));
+    }
+}
+
+#[cfg(test)]
+mod cube_le_window {
+    use crate::kernel::Expr;
+
+    /// `forall M. M*M*M <= M*(M+1)*(M+2)`, one variable and no hypothesis.
+    #[test]
+    fn the_cube_is_under_the_window() {
+        let m = Expr::var("m");
+        let t = super::cube_le_window(&m).expect("the bound builds");
+        assert!(t.hyps().is_empty(), "no hypothesis");
+        println!("cube_le_window steps={} occurrences={}", t.steps(), t.occurrences());
+        println!("cube_le_window {}", crate::peano::show(t.concl()));
     }
 }

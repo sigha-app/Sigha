@@ -191,7 +191,7 @@ derivation_state	kernel.rs	fd51bd81cf19cb40
 derived	affine.rs	f53e3d605620ca14
 derived	c3.rs	0b53a0dc2fecf184
 derived	data.rs	49de90a831eeef99
-derived	divmod.rs	6703180e5ce3c2fd
+derived	divmod.rs	25185fe8518aa0cc
 derived	dual.rs	7b54d992ee180cb5
 derived	eisenstein.rs	eae3b2389b4f62fc
 derived	eisenstein_nt.rs	ee0d7c39db235e4c
@@ -1027,3 +1027,4 @@ zero_sum_all	peano.rs	9cd212c331c9506a
 zero_sum_at	peano.rs	ac2ff4bbb4384af4
 zle	zorder.rs	650c4daf3f8c040a
 zsub	eisenstein.rs	5acb94de72c5f736
+cube_le_window	divmod.rs	a5d5393ba498dfdf

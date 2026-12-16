@@ -150,6 +150,7 @@ cosines_at_60	pending	trig.rs
 cross_le	pending	eisenstein.rs
 cross_six	pending	eisenstein.rs
 cross_square	pending	eisenstein.rs
+cube_le_window	pending	divmod.rs
 denominator_product	pending	fraction.rs
 derivation_is_a_product_rule	pending	dual.rs
 derivation_is_additive	pending	dual.rs
