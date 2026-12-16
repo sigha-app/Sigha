@@ -1,0 +1,18 @@
+# How many tests each target lists, one row each: `cargo xtask test-count` reads
+# the number off `cargo test -- --list` and `--write` records what it read.
+# A row is `crate<TAB>target<TAB>count`. The gate fails in both directions: a
+# target that lists fewer tests than its row (a test lost its `#[test]`, which
+# a green suite cannot see), and a target that lists more (a number nobody
+# raised has stopped describing the tree). A `tests/*.rs` file with no row fails.
+burhan	--lib	407
+burhan	--test=bounds	6
+burhan	--test=contract_sites	10
+burhan	--test=field_widths	7
+burhan	--test=implication	1
+burhan	--test=integers	2
+burhan	--test=mul_assoc	1
+burhan	--test=pow	4
+burhan	--test=pow_congr	3
+burhan	--test=proofs	20
+burhan	--test=refutations	2
+burhan	--test=total	1
