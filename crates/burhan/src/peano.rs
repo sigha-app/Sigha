@@ -1736,7 +1736,7 @@ mod once_tests {
 
 #[cfg(test)]
 mod strong_induction_records {
-    use crate::kernel::{Expr, Prop};
+    use super::{Expr, Prop};
     use crate::recorder::{all_intro, and_elim_right, and_intro, assume, imp_intro, refl};
 
     /// Strong induction runs off the ordinary induction rule.
