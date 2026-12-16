@@ -674,3 +674,5 @@ crates/burhan/src/tactics.rs|checked|.checked_add(*vb)	none: unrecorded
 crates/burhan/src/tactics.rs|checked|.checked_add(vb)	none: unrecorded
 crates/burhan/src/tactics.rs|checked|.checked_mul(*vb)	none: unrecorded
 crates/burhan/src/tactics.rs|checked|.checked_mul(vb)	none: unrecorded
+crates/burhan/src/t2.rs|checked|x.checked_add(y)	none: unrecorded
+crates/burhan/src/t2.rs|checked|x.checked_mul(y)	none: unrecorded
