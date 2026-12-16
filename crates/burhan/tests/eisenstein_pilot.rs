@@ -23,17 +23,24 @@
 
 use burhan::prove::scripted;
 
-fn run(name: &str) -> Result<(usize, usize), String> {
+/// The theorem `name` in the pilot file, proved by script.
+///
+/// Each test prints `t.measure_line()` before anything else: `test-measurements`
+/// reads a measurement off the line the cargo harness opens (`test <name> ... `,
+/// no newline), so the first `println!` in a test is what completes it. A test
+/// that says something else first reads as a target that printed no measurement
+/// at all, which is what this file did until the gate named it.
+fn run(name: &str) -> Result<burhan::kernel::Thm, String> {
     let text = std::fs::read_to_string("proofs/eisenstein_pilot.burhan").expect("the pilot file");
-    scripted(&text, name)
-        .map(|t| (t.steps(), t.occurrences()))
-        .map_err(|d| d.message)
+    scripted(&text, name).map_err(|d| d.message)
 }
 
 #[test]
 fn the_one_record_theorems_prove_by_script() {
     for name in ["merge_script", "rewrite_in_script"] {
-        let (steps, occurrences) = run(name).expect("the one-record theorem proves");
+        let t = run(name).expect("the one-record theorem proves");
+        println!("{}", t.measure_line());
+        let (steps, occurrences) = (t.steps(), t.occurrences());
         println!("{name}: {steps} records / {occurrences} occurrences");
         assert_eq!(steps, 3, "{name}: the hand-built proof is 1 record, the script says intros first");
     }
@@ -44,7 +51,9 @@ fn the_one_record_theorems_prove_by_script() {
 /// script is at or near seven and not refused.
 #[test]
 fn the_norm_bound_proves_by_eval() {
-    let (steps, occurrences) = run("sharp_bound_attained_script").expect("`eval` proves it");
+    let t = run("sharp_bound_attained_script").expect("`eval` proves it");
+    println!("{}", t.measure_line());
+    let (steps, occurrences) = (t.steps(), t.occurrences());
     println!("sharp_bound_attained: {steps} records / {occurrences} occurrences (hand-built: 7 / 7)");
     assert_eq!(
         steps, 7,
@@ -57,15 +66,19 @@ fn the_norm_bound_proves_by_eval() {
 /// before the stop existed, and it still has it.
 #[test]
 fn eval_still_computes_both_sides_when_they_never_meet() {
-    let (steps, occurrences) = run("eval_computes_where_the_sides_never_meet")
+    let t = run("eval_computes_where_the_sides_never_meet")
         .expect("`eval` computes a closed expression");
+    println!("{}", t.measure_line());
+    let (steps, occurrences) = (t.steps(), t.occurrences());
     println!("(1 + 1) * (2 + 2) = 8: {steps} records / {occurrences} occurrences");
     assert!(steps > 0 && steps < 12, "a full computation of four numerals: {steps}");
 }
 
 #[test]
 fn the_le_layer_proves_but_far_from_the_hand_built_route() {
-    let (steps, occurrences) = run("succ_le_of_le_script").expect("the le theorem proves");
+    let t = run("succ_le_of_le_script").expect("the le theorem proves");
+    println!("{}", t.measure_line());
+    let (steps, occurrences) = (t.steps(), t.occurrences());
     println!("succ_le_of_le: {steps} records / {occurrences} occurrences (hand-built: 7 / 7)");
     assert!(steps > 7, "the script is not the hand-built route: {steps}");
 }

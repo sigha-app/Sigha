@@ -30,6 +30,10 @@ crates/burhan/tests/contract_sites.rs::the_h264_sps_log2_from_minus4_bound_12_is
 crates/burhan/tests/contract_sites.rs::the_hevc_pps_parse_bound_20_is_the_one_the_guard_states	assumptions=1 goal_size=16 kernel_steps=53
 crates/burhan/tests/contract_sites.rs::the_hevc_pps_parse_bound_22_is_the_one_the_guard_states	assumptions=1 goal_size=16 kernel_steps=53
 crates/burhan/tests/contract_sites.rs::the_hevc_pps_parse_bound_2_is_the_one_the_guard_states	assumptions=1 goal_size=16 kernel_steps=53
+crates/burhan/tests/eisenstein_pilot.rs::eval_still_computes_both_sides_when_they_never_meet	assumptions=0 goal_size=9 kernel_steps=5
+crates/burhan/tests/eisenstein_pilot.rs::the_le_layer_proves_but_far_from_the_hand_built_route	assumptions=0 goal_size=14 kernel_steps=125
+crates/burhan/tests/eisenstein_pilot.rs::the_norm_bound_proves_by_eval	assumptions=0 goal_size=13 kernel_steps=7
+crates/burhan/tests/eisenstein_pilot.rs::the_one_record_theorems_prove_by_script	assumptions=0 goal_size=9 kernel_steps=3
 crates/burhan/tests/field_widths.rs::the_binary_xml_attribute_bound_is_the_one_the_writer_refuses_past	assumptions=1 goal_size=14 kernel_steps=14
 crates/burhan/tests/field_widths.rs::the_binary_xml_document_bound_is_the_one_the_writer_refuses_past	assumptions=1 goal_size=14 kernel_steps=14
 crates/burhan/tests/field_widths.rs::the_binary_xml_string_bound_is_the_one_the_writer_refuses_past	assumptions=1 goal_size=14 kernel_steps=14
