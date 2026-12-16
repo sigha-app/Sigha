@@ -779,8 +779,10 @@ on; none of them is a row of this index.
 costs 7,638 `Thm::steps()` and 29,370 `Thm::occurrences()`; the general route through
 `expand_all` and `same_terms_flat` costs 24,809 of each. By steps the specialised route is
 3.25x cheaper; by occurrences the general route is 1.18x cheaper, and `gates/catalogue.tsv`
-pins occurrences. So by the counter the library is pinned by, the general route was the
-cheaper one, and deleting `ring` was the wrong side of that comparison.
+pins occurrences. These are the numbers of a route that was abandoned: `ring` the tactic was
+removed in `a19ab833` because it failed as a route. Z is a ring, and the algebra here is that
+ring, built its own way; the normaliser that builds proofs is `expand_all` with
+`same_terms_flat`.
 
 **The shear, 96 monomials** (`burhan-routes-measured.md`, tree `a536fcac`, harness
 `crates/burhan/examples/measure_shear_t2.rs`, 1.2 s, 27 MB and 25 MB of terms): left side
