@@ -66,12 +66,12 @@ different things and a page that mixed them would be wrong twice over.
 
 | number | value | counter |
 | --- | --- | --- |
-| theorems | 316 | rows of `derived()`, rebuilt by the kernel |
+| theorems | 317 | rows of `derived()`, rebuilt by the kernel |
 | modules | 27 | `catalogue::MODULES` |
-| rule applications (uses) | 6,338,523 | `Thm::occurrences`, summed |
-| rule applications (records) | 1,014,009 = 1,013,125 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
+| rule applications (uses) | 6,339,596 | `Thm::occurrences`, summed |
+| rule applications (records) | 1,014,712 = 1,013,828 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
 | assumptions | 44 | `Thm::hyps`, summed |
-| emittable derivations | 302 | `Thm::derivation_state` |
+| emittable derivations | 303 | `Thm::derivation_state` |
 | derivations with a hole | 13 | `Thm::derivation_state` |
 | no derivation to emit | 1 | `Thm::derivation_state` |
 | prover-backed | 13 | `Thm::prover_backed` |
@@ -81,21 +81,21 @@ different things and a page that mixed them would be wrong twice over.
 
 The totals above mix two different measurements, and the split is the honest number:
 `Thm::steps` walks a recorded derivation, and a theorem with no derivation has none to walk,
-so the kernel returns its `occurrences` instead. A single 1,014,009 therefore holds real distinct
+so the kernel returns its `occurrences` instead. A single 1,014,712 therefore holds real distinct
 steps for the rows that have a trace and plain tree sizes for the rows that do not.
 
 | set | theorems | what `Thm::steps` returns | what that number is | `Thm::occurrences` |
 | --- | --- | --- | --- | --- |
-| with a recorded derivation | 315 | 1,013,125 | distinct rule applications, measured | 6,337,639 |
-| ... of which emittable | 302 | 1,012,374 | measured | 6,336,888 |
+| with a recorded derivation | 316 | 1,013,828 | distinct rule applications, measured | 6,338,712 |
+| ... of which emittable | 303 | 1,013,077 | measured | 6,337,961 |
 | ... of which a derivation with a hole | 13 | 751 | measured | 751 |
 | no derivation to record | 1 | 884 | **tree size, not a cost**: `occurrences` returned instead | 884 |
-| **all** | **316** | **1,014,009** = 1,013,125 + 884 | 1,013,125 measured, 884 tree size | **6,338,523** = 6,337,639 + 884 |
+| **all** | **317** | **1,014,712** = 1,013,828 + 884 | 1,013,828 measured, 884 tree size | **6,339,596** = 6,338,712 + 884 |
 
 **884 is not a cost and is never added to one.** It is the size of the trees of the 1 rows
-that have no derivation to walk, so a reader who takes the 1,014,009 as the price of the library is
+that have no derivation to walk, so a reader who takes the 1,014,712 as the price of the library is
 adding a measurement to a measurement of something else. The price of the derivations the
-tree holds is 1,013,125, and the other 884 is what those 1 statements weigh.
+tree holds is 1,013,828, and the other 884 is what those 1 statements weigh.
 
 The occurrences column needs no split: it counts the tree either way.
 
@@ -148,7 +148,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `divmod` | 24 | 33,177 | 11 | agrees |
 | `dual` | 4 | 1,864 | 0 | agrees |
 | `eisenstein` | 86 | 3,423,246 | 5 | agrees |
-| `eisenstein_nt` | 24 | 49,533 | 0 | agrees |
+| `eisenstein_nt` | 25 | 50,606 | 0 | agrees |
 | `fraction` | 4 | 14,393 | 0 | agrees |
 | `gauss` | 7 | 402,434 | 0 | agrees |
 | `grassmann` | 5 | 1,993 | 0 | agrees |
@@ -169,7 +169,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `tropical` | 3 | 1,220 | 0 | agrees |
 | `z` | 17 | 21,005 | 7 | agrees |
 | `zorder` | 6 | 3,677 | 0 | agrees |
-| **all** | **316** | **6,338,523** | **44** | agrees with the pin's `all` row |
+| **all** | **317** | **6,339,596** | **44** | agrees with the pin's `all` row |
 
 The pin's own `all` row reads 278 theorems, 1,856,749 occurrences and 40 assumptions.
 Every one of the 23 module rows matches, so there is no difference to name on the count.
@@ -405,7 +405,7 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 
 `N(a + bw) = a^2 - ab + b^2` is the form this lane is built on, and the naturals have no `-`, so the form is stated through `ZEq`. `eisenstein_nt` carries the predicates (divides, unit, associate, prime, irreducible) and their laws; `metric` the Gram matrix and the polar forms; `trig` the law of cosines in the one place this kernel can state it, distances in `Z[w]` squared.
 
-137 theorems: `eisenstein` 86, `eisenstein_nt` 24, `gauss` 7, `lattice` 6, `metric` 5, `trig` 3, `triangle` 6. Cost 5,471,811 occurrences, 779,188 records.
+138 theorems: `eisenstein` 86, `eisenstein_nt` 25, `gauss` 7, `lattice` 6, `metric` 5, `trig` 3, `triangle` 6. Cost 5,472,884 occurrences, 779,891 records.
 
 | theorem | statement | under | steps | occ | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -499,6 +499,7 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 | `divides_zero` | `forall d1. forall d2. forall d3. forall d4. exists w1. exists w2. exists w3. exists w4. ((((((d1 * w1) + (d2 * w2)) + (d3 * w4)) + (d4 * w3)) - ((((d1 * w2) + (d2 * w1)) + (d3 * w3)) + (d4 * w4))) = (0 - 0) and (((((((d1 * w3) + (d2 * w4)) + (d3 * w1)) + (d4 * w2)) + (d3 * w4)) + (d4 * w3)) - ((((((d1 * w4) + (d2 * w3)) + (d3 * w2)) + (d4 * w1)) + (d3 * w3)) + (d4 * w4))) = (0 - 0))` | - | 433 | 433 | emittable | - | - | `eisenstein_nt.rs:795` |
 | `zero_divides_only_zero` | `forall z1. forall z2. forall z3. forall z4. (exists w1. exists w2. exists w3. exists w4. ((((((0 * w1) + (0 * w2)) + (0 * w4)) + (0 * w3)) - ((((0 * w2) + (0 * w1)) + (0 * w3)) + (0 * w4))) = (z1 - z2) and (((((((0 * w3) + (0 * w4)) + (0 * w1)) + (0 * w2)) + (0 * w4)) + (0 * w3)) - ((((((0 * w4) + (0 * w3)) + (0 * w2)) + (0 * w1)) + (0 * w3)) + (0 * w4))) = (z3 - z4)) -> ((z1 - z2) = (0 - 0) and (z3 - z4) = (0 - 0)))` | - | 257 | 258 | emittable | - | - | `eisenstein_nt.rs:816` |
 | `unit_one` | `exists v1. exists v2. exists v3. exists v4. ((((((1 * v1) + (0 * v2)) + (0 * v4)) + (0 * v3)) - ((((1 * v2) + (0 * v1)) + (0 * v3)) + (0 * v4))) = (1 - 0) and (((((((1 * v3) + (0 * v4)) + (0 * v1)) + (0 * v2)) + (0 * v4)) + (0 * v3)) - ((((((1 * v4) + (0 * v3)) + (0 * v2)) + (0 * v1)) + (0 * v3)) + (0 * v4))) = (0 - 0))` | - | 515 | 541 | emittable | - | `associated_refl` | `eisenstein_nt.rs:873` |
+| `omega_cubed` | `((((((0 * 0) + (1 * 0)) + (0 * 0)) + (1 * 1)) - ((((0 * 0) + (1 * 0)) + (0 * 1)) + (1 * 0))) = (1 - 0) and (((((((0 * 1) + (1 * 0)) + (0 * 0)) + (1 * 0)) + (0 * 0)) + (1 * 1)) - ((((((0 * 0) + (1 * 1)) + (0 * 0)) + (1 * 0)) + (0 * 1)) + (1 * 0))) = (0 - 0))` | - | 703 | 1,073 | emittable | - | - | `eisenstein_nt.rs:1370` |
 | `unit_of_norm_one` | `forall x1. forall x2. forall x3. forall x4. (((((x1 * x1) + (x2 * x2)) + (((x3 * x3) + (x4 * x4)) + ((x1 * x4) + (x2 * x3)))) - (((x1 * x2) + (x2 * x1)) + (((x3 * x4) + (x4 * x3)) + ((x1 * x3) + (x2 * x4))))) = (1 - 0) -> exists v1. exists v2. exists v3. exists v4. ((((((x1 * v1) + (x2 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((x1 * v2) + (x2 * v1)) + (x3 * v3)) + (x4 * v4))) = (1 - 0) and (((((((x1 * v3) + (x2 * v4)) + (x3 * v1)) + (x4 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((((x1 * v4) + (x2 * v3)) + (x3 * v2)) + (x4 * v1)) + (x3 * v3)) + (x4 * v4))) = (0 - 0)))` | - | 1,152 | 6,390 | emittable | `align`, `mul_distrib_right`, `right_nest` | - | `eisenstein_nt.rs:947` |
 | `associated_refl` | `forall x1. forall x2. forall x3. forall x4. exists u1. exists u2. exists u3. exists u4. (exists v1. exists v2. exists v3. exists v4. ((((((u1 * v1) + (u2 * v2)) + (u3 * v4)) + (u4 * v3)) - ((((u1 * v2) + (u2 * v1)) + (u3 * v3)) + (u4 * v4))) = (1 - 0) and (((((((u1 * v3) + (u2 * v4)) + (u3 * v1)) + (u4 * v2)) + (u3 * v4)) + (u4 * v3)) - ((((((u1 * v4) + (u2 * v3)) + (u3 * v2)) + (u4 * v1)) + (u3 * v3)) + (u4 * v4))) = (0 - 0)) and ((((((u1 * x1) + (u2 * x2)) + (u3 * x4)) + (u4 * x3)) - ((((u1 * x2) + (u2 * x1)) + (u3 * x3)) + (u4 * x4))) = (x1 - x2) and (((((((u1 * x3) + (u2 * x4)) + (u3 * x1)) + (u4 * x2)) + (u3 * x4)) + (u4 * x3)) - ((((((u1 * x4) + (u2 * x3)) + (u3 * x2)) + (u4 * x1)) + (u3 * x3)) + (u4 * x4))) = (x3 - x4)))` | - | 1,155 | 1,869 | emittable | `unit_one` | - | `eisenstein_nt.rs:1018` |
 | `irreducible_is_not_unit` | `forall x1. forall x2. forall x3. forall x4. (((exists v1. exists v2. exists v3. exists v4. ((((((x1 * v1) + (x2 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((x1 * v2) + (x2 * v1)) + (x3 * v3)) + (x4 * v4))) = (1 - 0) and (((((((x1 * v3) + (x2 * v4)) + (x3 * v1)) + (x4 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((((x1 * v4) + (x2 * v3)) + (x3 * v2)) + (x4 * v1)) + (x3 * v3)) + (x4 * v4))) = (0 - 0)) -> false) and ((((x1 - x2) = (0 - 0) and (x3 - x4) = (0 - 0)) -> false) and forall p1. forall p2. forall p3. forall p4. forall q1. forall q2. forall q3. forall q4. (((((((p1 * q1) + (p2 * q2)) + (p3 * q4)) + (p4 * q3)) - ((((p1 * q2) + (p2 * q1)) + (p3 * q3)) + (p4 * q4))) = (x1 - x2) and (((((((p1 * q3) + (p2 * q4)) + (p3 * q1)) + (p4 * q2)) + (p3 * q4)) + (p4 * q3)) - ((((((p1 * q4) + (p2 * q3)) + (p3 * q2)) + (p4 * q1)) + (p3 * q3)) + (p4 * q4))) = (x3 - x4)) -> (exists v1. exists v2. exists v3. exists v4. ((((((p1 * v1) + (p2 * v2)) + (p3 * v4)) + (p4 * v3)) - ((((p1 * v2) + (p2 * v1)) + (p3 * v3)) + (p4 * v4))) = (1 - 0) and (((((((p1 * v3) + (p2 * v4)) + (p3 * v1)) + (p4 * v2)) + (p3 * v4)) + (p4 * v3)) - ((((((p1 * v4) + (p2 * v3)) + (p3 * v2)) + (p4 * v1)) + (p3 * v3)) + (p4 * v4))) = (0 - 0)) or exists v1. exists v2. exists v3. exists v4. ((((((q1 * v1) + (q2 * v2)) + (q3 * v4)) + (q4 * v3)) - ((((q1 * v2) + (q2 * v1)) + (q3 * v3)) + (q4 * v4))) = (1 - 0) and (((((((q1 * v3) + (q2 * v4)) + (q3 * v1)) + (q4 * v2)) + (q3 * v4)) + (q4 * v3)) - ((((((q1 * v4) + (q2 * v3)) + (q3 * v2)) + (q4 * v1)) + (q3 * v3)) + (q4 * v4))) = (0 - 0)))))) -> (exists v1. exists v2. exists v3. exists v4. ((((((x1 * v1) + (x2 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((x1 * v2) + (x2 * v1)) + (x3 * v3)) + (x4 * v4))) = (1 - 0) and (((((((x1 * v3) + (x2 * v4)) + (x3 * v1)) + (x4 * v2)) + (x3 * v4)) + (x4 * v3)) - ((((((x1 * v4) + (x2 * v3)) + (x3 * v2)) + (x4 * v1)) + (x3 * v3)) + (x4 * v4))) = (0 - 0)) -> false))` | - | 7 | 7 | emittable | - | - | `eisenstein_nt.rs:423` |
@@ -512,12 +513,12 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 | `one_minus_omega_squared_divides_three` | `exists w1. exists w2. exists w3. exists w4. ((((((((((1 * 1) + (0 * 0)) + (0 * 1)) + (1 * 0)) * w1) + (((((1 * 0) + (0 * 1)) + (0 * 0)) + (1 * 1)) * w2)) + (((((((1 * 0) + (0 * 1)) + (0 * 1)) + (1 * 0)) + (0 * 1)) + (1 * 0)) * w4)) + (((((((1 * 1) + (0 * 0)) + (0 * 0)) + (1 * 1)) + (0 * 0)) + (1 * 1)) * w3)) - ((((((((1 * 1) + (0 * 0)) + (0 * 1)) + (1 * 0)) * w2) + (((((1 * 0) + (0 * 1)) + (0 * 0)) + (1 * 1)) * w1)) + (((((((1 * 0) + (0 * 1)) + (0 * 1)) + (1 * 0)) + (0 * 1)) + (1 * 0)) * w3)) + (((((((1 * 1) + (0 * 0)) + (0 * 0)) + (1 * 1)) + (0 * 0)) + (1 * 1)) * w4))) = (3 - 0) and (((((((((((1 * 1) + (0 * 0)) + (0 * 1)) + (1 * 0)) * w3) + (((((1 * 0) + (0 * 1)) + (0 * 0)) + (1 * 1)) * w4)) + (((((((1 * 0) + (0 * 1)) + (0 * 1)) + (1 * 0)) + (0 * 1)) + (1 * 0)) * w1)) + (((((((1 * 1) + (0 * 0)) + (0 * 0)) + (1 * 1)) + (0 * 0)) + (1 * 1)) * w2)) + (((((((1 * 0) + (0 * 1)) + (0 * 1)) + (1 * 0)) + (0 * 1)) + (1 * 0)) * w4)) + (((((((1 * 1) + (0 * 0)) + (0 * 0)) + (1 * 1)) + (0 * 0)) + (1 * 1)) * w3)) - ((((((((((1 * 1) + (0 * 0)) + (0 * 1)) + (1 * 0)) * w4) + (((((1 * 0) + (0 * 1)) + (0 * 0)) + (1 * 1)) * w3)) + (((((((1 * 0) + (0 * 1)) + (0 * 1)) + (1 * 0)) + (0 * 1)) + (1 * 0)) * w2)) + (((((((1 * 1) + (0 * 0)) + (0 * 0)) + (1 * 1)) + (0 * 0)) + (1 * 1)) * w1)) + (((((((1 * 0) + (0 * 1)) + (0 * 1)) + (1 * 0)) + (0 * 1)) + (1 * 0)) * w3)) + (((((((1 * 1) + (0 * 0)) + (0 * 0)) + (1 * 1)) + (0 * 0)) + (1 * 1)) * w4))) = (0 - 0))` | - | 4,532 | 9,624 | emittable | - | - | `eisenstein_nt.rs:1292` |
 | `unit_minus_one` | `exists v1. exists v2. exists v3. exists v4. ((((((0 * v1) + (1 * v2)) + (0 * v4)) + (0 * v3)) - ((((0 * v2) + (1 * v1)) + (0 * v3)) + (0 * v4))) = (1 - 0) and (((((((0 * v3) + (1 * v4)) + (0 * v1)) + (0 * v2)) + (0 * v4)) + (0 * v3)) - ((((((0 * v4) + (1 * v3)) + (0 * v2)) + (0 * v1)) + (0 * v3)) + (0 * v4))) = (0 - 0))` | - | 509 | 535 | emittable | - | - | `eisenstein_nt.rs:1313` |
 | `unit_omega` | `exists v1. exists v2. exists v3. exists v4. ((((((0 * v1) + (0 * v2)) + (1 * v4)) + (0 * v3)) - ((((0 * v2) + (0 * v1)) + (1 * v3)) + (0 * v4))) = (1 - 0) and (((((((0 * v3) + (0 * v4)) + (1 * v1)) + (0 * v2)) + (1 * v4)) + (0 * v3)) - ((((((0 * v4) + (0 * v3)) + (1 * v2)) + (0 * v1)) + (1 * v3)) + (0 * v4))) = (0 - 0))` | - | 677 | 1,047 | emittable | - | - | `eisenstein_nt.rs:1326` |
-| `unit_minus_omega` | `exists v1. exists v2. exists v3. exists v4. ((((((0 * v1) + (0 * v2)) + (0 * v4)) + (1 * v3)) - ((((0 * v2) + (0 * v1)) + (0 * v3)) + (1 * v4))) = (1 - 0) and (((((((0 * v3) + (0 * v4)) + (0 * v1)) + (1 * v2)) + (0 * v4)) + (1 * v3)) - ((((((0 * v4) + (0 * v3)) + (0 * v2)) + (1 * v1)) + (0 * v3)) + (1 * v4))) = (0 - 0))` | - | 659 | 1,029 | emittable | - | - | `eisenstein_nt.rs:1436` |
+| `unit_minus_omega` | `exists v1. exists v2. exists v3. exists v4. ((((((0 * v1) + (0 * v2)) + (0 * v4)) + (1 * v3)) - ((((0 * v2) + (0 * v1)) + (0 * v3)) + (1 * v4))) = (1 - 0) and (((((((0 * v3) + (0 * v4)) + (0 * v1)) + (1 * v2)) + (0 * v4)) + (1 * v3)) - ((((((0 * v4) + (0 * v3)) + (0 * v2)) + (1 * v1)) + (0 * v3)) + (1 * v4))) = (0 - 0))` | - | 659 | 1,029 | emittable | - | - | `eisenstein_nt.rs:1448` |
 | `four_units_are_distinct` | `((((1 - 0) = (0 - 1) and (0 - 0) = (0 - 0)) -> false) and ((((1 - 0) = (0 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((1 - 0) = (0 - 0) and (0 - 0) = (0 - 1)) -> false) and ((((0 - 1) = (0 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 1) = (0 - 0) and (0 - 0) = (0 - 1)) -> false) and (((0 - 0) = (0 - 0) and (1 - 0) = (0 - 1)) -> false))))))` | - | 113 | 113 | emittable | - | - | `eisenstein_nt.rs:358` |
 | `unit_omega_squared` | `exists v1. exists v2. exists v3. exists v4. ((((((0 * v1) + (1 * v2)) + (0 * v4)) + (1 * v3)) - ((((0 * v2) + (1 * v1)) + (0 * v3)) + (1 * v4))) = (1 - 0) and (((((((0 * v3) + (1 * v4)) + (0 * v1)) + (1 * v2)) + (0 * v4)) + (1 * v3)) - ((((((0 * v4) + (1 * v3)) + (0 * v2)) + (1 * v1)) + (0 * v3)) + (1 * v4))) = (0 - 0))` | - | 707 | 1,077 | emittable | - | - | `eisenstein_nt.rs:1350` |
-| `unit_minus_omega_squared` | `exists v1. exists v2. exists v3. exists v4. ((((((1 * v1) + (0 * v2)) + (1 * v4)) + (0 * v3)) - ((((1 * v2) + (0 * v1)) + (1 * v3)) + (0 * v4))) = (1 - 0) and (((((((1 * v3) + (0 * v4)) + (1 * v1)) + (0 * v2)) + (1 * v4)) + (0 * v3)) - ((((((1 * v4) + (0 * v3)) + (1 * v2)) + (0 * v1)) + (1 * v3)) + (0 * v4))) = (0 - 0))` | - | 725 | 1,095 | emittable | - | - | `eisenstein_nt.rs:1364` |
-| `six_units_are_distinct` | `((((1 - 0) = (0 - 1) and (0 - 0) = (0 - 0)) -> false) and ((((1 - 0) = (0 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((1 - 0) = (0 - 0) and (0 - 0) = (0 - 1)) -> false) and ((((1 - 0) = (0 - 1) and (0 - 0) = (0 - 1)) -> false) and ((((1 - 0) = (1 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 1) = (0 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 1) = (0 - 0) and (0 - 0) = (0 - 1)) -> false) and ((((0 - 1) = (0 - 1) and (0 - 0) = (0 - 1)) -> false) and ((((0 - 1) = (1 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 0) = (0 - 0) and (1 - 0) = (0 - 1)) -> false) and ((((0 - 0) = (0 - 1) and (1 - 0) = (0 - 1)) -> false) and ((((0 - 0) = (1 - 0) and (1 - 0) = (1 - 0)) -> false) and ((((0 - 0) = (0 - 1) and (0 - 1) = (0 - 1)) -> false) and ((((0 - 0) = (1 - 0) and (0 - 1) = (1 - 0)) -> false) and (((0 - 1) = (1 - 0) and (0 - 1) = (1 - 0)) -> false)))))))))))))))` | - | 284 | 284 | emittable | - | - | `eisenstein_nt.rs:1412` |
-| `mul_is_commutative` | `forall x1. forall x2. forall x3. forall x4. forall y1. forall y2. forall y3. forall y4. ((((((x1 * y1) + (x2 * y2)) + (x3 * y4)) + (x4 * y3)) - ((((x1 * y2) + (x2 * y1)) + (x3 * y3)) + (x4 * y4))) = (((((y1 * x1) + (y2 * x2)) + (y3 * x4)) + (y4 * x3)) - ((((y1 * x2) + (y2 * x1)) + (y3 * x3)) + (y4 * x4))) and (((((((x1 * y3) + (x2 * y4)) + (x3 * y1)) + (x4 * y2)) + (x3 * y4)) + (x4 * y3)) - ((((((x1 * y4) + (x2 * y3)) + (x3 * y2)) + (x4 * y1)) + (x3 * y3)) + (x4 * y4))) = (((((((y1 * x3) + (y2 * x4)) + (y3 * x1)) + (y4 * x2)) + (y3 * x4)) + (y4 * x3)) - ((((((y1 * x4) + (y2 * x3)) + (y3 * x2)) + (y4 * x1)) + (y3 * x3)) + (y4 * x4))))` | - | 795 | 5,259 | emittable | `align`, `right_nest` | - | `eisenstein_nt.rs:1385` |
+| `unit_minus_omega_squared` | `exists v1. exists v2. exists v3. exists v4. ((((((1 * v1) + (0 * v2)) + (1 * v4)) + (0 * v3)) - ((((1 * v2) + (0 * v1)) + (1 * v3)) + (0 * v4))) = (1 - 0) and (((((((1 * v3) + (0 * v4)) + (1 * v1)) + (0 * v2)) + (1 * v4)) + (0 * v3)) - ((((((1 * v4) + (0 * v3)) + (1 * v2)) + (0 * v1)) + (1 * v3)) + (0 * v4))) = (0 - 0))` | - | 725 | 1,095 | emittable | - | - | `eisenstein_nt.rs:1376` |
+| `six_units_are_distinct` | `((((1 - 0) = (0 - 1) and (0 - 0) = (0 - 0)) -> false) and ((((1 - 0) = (0 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((1 - 0) = (0 - 0) and (0 - 0) = (0 - 1)) -> false) and ((((1 - 0) = (0 - 1) and (0 - 0) = (0 - 1)) -> false) and ((((1 - 0) = (1 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 1) = (0 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 1) = (0 - 0) and (0 - 0) = (0 - 1)) -> false) and ((((0 - 1) = (0 - 1) and (0 - 0) = (0 - 1)) -> false) and ((((0 - 1) = (1 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 0) = (0 - 0) and (1 - 0) = (0 - 1)) -> false) and ((((0 - 0) = (0 - 1) and (1 - 0) = (0 - 1)) -> false) and ((((0 - 0) = (1 - 0) and (1 - 0) = (1 - 0)) -> false) and ((((0 - 0) = (0 - 1) and (0 - 1) = (0 - 1)) -> false) and ((((0 - 0) = (1 - 0) and (0 - 1) = (1 - 0)) -> false) and (((0 - 1) = (1 - 0) and (0 - 1) = (1 - 0)) -> false)))))))))))))))` | - | 284 | 284 | emittable | - | - | `eisenstein_nt.rs:1424` |
+| `mul_is_commutative` | `forall x1. forall x2. forall x3. forall x4. forall y1. forall y2. forall y3. forall y4. ((((((x1 * y1) + (x2 * y2)) + (x3 * y4)) + (x4 * y3)) - ((((x1 * y2) + (x2 * y1)) + (x3 * y3)) + (x4 * y4))) = (((((y1 * x1) + (y2 * x2)) + (y3 * x4)) + (y4 * x3)) - ((((y1 * x2) + (y2 * x1)) + (y3 * x3)) + (y4 * x4))) and (((((((x1 * y3) + (x2 * y4)) + (x3 * y1)) + (x4 * y2)) + (x3 * y4)) + (x4 * y3)) - ((((((x1 * y4) + (x2 * y3)) + (x3 * y2)) + (x4 * y1)) + (x3 * y3)) + (x4 * y4))) = (((((((y1 * x3) + (y2 * x4)) + (y3 * x1)) + (y4 * x2)) + (y3 * x4)) + (y4 * x3)) - ((((((y1 * x4) + (y2 * x3)) + (y3 * x2)) + (y4 * x1)) + (y3 * x3)) + (y4 * x4))))` | - | 795 | 5,259 | emittable | `align`, `right_nest` | - | `eisenstein_nt.rs:1397` |
 | `element_norm_unique` | `forall x1. forall x2. forall x3. forall x4. forall n. forall np. (((((x1 * x2) + (x2 * x1)) + (((x3 * x4) + (x4 * x3)) + ((x1 * x3) + (x2 * x4)))) + n) = (((x1 * x1) + (x2 * x2)) + (((x3 * x3) + (x4 * x4)) + ((x1 * x4) + (x2 * x3)))) -> (((((x1 * x2) + (x2 * x1)) + (((x3 * x4) + (x4 * x3)) + ((x1 * x3) + (x2 * x4)))) + np) = (((x1 * x1) + (x2 * x2)) + (((x3 * x3) + (x4 * x4)) + ((x1 * x4) + (x2 * x3)))) -> n = np))` | - | 133 | 171 | emittable | - | - | `eisenstein_nt.rs:48` |
 | `shear_inverse_b` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall q1. forall q2. forall x1. forall x2. forall y1. forall y2. (((((2 * (a1 * q1)) + (2 * (a2 * q2))) + b1) + ((2 * (a1 * q2)) + (2 * (a2 * q1)))) - ((((2 * (a1 * q2)) + (2 * (a2 * q1))) + b2) + ((2 * (a1 * q1)) + (2 * (a2 * q2))))) = (b1 - b2)` | - | 775 | 1,795 | emittable | - | - | `gauss.rs:231` |
 | `shear_inverse_c` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall q1. forall q2. forall x1. forall x2. forall y1. forall y2. (((((((b1 * q1) + (b2 * q2)) + c1) + ((((a1 * q1) + (a2 * q2)) * q1) + (((a1 * q2) + (a2 * q1)) * q2))) + (((((2 * (a1 * q1)) + (2 * (a2 * q2))) + b1) * q2) + ((((2 * (a1 * q2)) + (2 * (a2 * q1))) + b2) * q1))) + ((((a1 * q1) + (a2 * q2)) * q1) + (((a1 * q2) + (a2 * q1)) * q2))) - ((((((b1 * q2) + (b2 * q1)) + c2) + ((((a1 * q1) + (a2 * q2)) * q2) + (((a1 * q2) + (a2 * q1)) * q1))) + (((((2 * (a1 * q1)) + (2 * (a2 * q2))) + b1) * q1) + ((((2 * (a1 * q2)) + (2 * (a2 * q1))) + b2) * q2))) + ((((a1 * q1) + (a2 * q2)) * q2) + (((a1 * q2) + (a2 * q1)) * q1)))) = (c1 - c2)` | - | 10,924 | 48,230 | emittable | - | - | `gauss.rs:244` |
@@ -744,7 +745,7 @@ a route that comes back has to beat them first.
 
 ## The shape of the graph
 
-451 edges over 316 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
+451 edges over 317 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
 The twelve most-used theorems, by how many registered theorems reach them:
 
 | theorem | used by | steps | module |
@@ -766,10 +767,10 @@ The twelve most-used theorems, by how many registered theorems reach them:
 `right_nest` and `align` are `eisenstein`'s own rewriters, and `le_congr_left`,
 `le_congr_right`, `le_trans` and `le_total` are what `order` and `total` exist for.
 
-## Unused: 127 theorems nothing in the library calls
+## Unused: 128 theorems nothing in the library calls
 
 A theorem is unused here when no function in `crates/burhan/src`, outside its own definition,
-`derived()` and `peano::report()`, calls its builder. That is 127 of 316. Almost all of them are
+`derived()` and `peano::report()`, calls its builder. That is 128 of 317. Almost all of them are
 the library's claims: a law, or a statement about a program constant, that exists to be read
 and to be checked by the matrix rather than to be used by the next proof. The rest are
 helpers nobody calls, and those are the orphans the library should either use or stop
@@ -777,7 +778,7 @@ registering.
 
 ### Orphans: unused, and not a claim
 
-`11` theorems. Each is classed `instance` or `structural` in `gates/matrix/unclaimed.tsv`:
+`12` theorems. Each is classed `instance` or `structural` in `gates/matrix/unclaimed.tsv`:
 an instance of a law that has its own cell, or a lemma about the shape of a proof. Nothing
 calls them, and no matrix cell claims them.
 
@@ -787,6 +788,7 @@ calls them, and no matrix cell claims them.
 | `add4_swap` | `forall a. forall b. forall c. forall d. ((a + b) + (c + d)) = ((a + c) + (b + d))` | 101 | `structural` | `perm` |
 | `add_swap_last` | `forall a. forall b. forall c. ((a + b) + c) = ((a + c) + b)` | 80 | `structural` | `perm` |
 | `mul_is_commutative` | `forall x1. forall x2. forall x3. forall x4. forall y1. forall y2. forall y3. forall y4. ((((((x1 * y1) + (x2 * y2)) + (x3 * y4)) + (x4 * y3)) - ((((x1 * y2) + (x2 * y1)) + (x3 * y3)) + (x4 * y4))) = (((((y1 * x1) + (y2 * x2)) + (y3 * x4)) + (y4 * x3)) - ((((y1 * x2) + (y2 * x1)) + (y3 * x3)) + (y4 * x4))) and (((((((x1 * y3) + (x2 * y4)) + (x3 * y1)) + (x4 * y2)) + (x3 * y4)) + (x4 * y3)) - ((((((x1 * y4) + (x2 * y3)) + (x3 * y2)) + (x4 * y1)) + (x3 * y3)) + (x4 * y4))) = (((((((y1 * x3) + (y2 * x4)) + (y3 * x1)) + (y4 * x2)) + (y3 * x4)) + (y4 * x3)) - ((((((y1 * x4) + (y2 * x3)) + (y3 * x2)) + (y4 * x1)) + (y3 * x3)) + (y4 * x4))))` | 795 | `instance` | `eisenstein_nt` |
+| `omega_cubed` | `((((((0 * 0) + (1 * 0)) + (0 * 0)) + (1 * 1)) - ((((0 * 0) + (1 * 0)) + (0 * 1)) + (1 * 0))) = (1 - 0) and (((((((0 * 1) + (1 * 0)) + (0 * 0)) + (1 * 0)) + (0 * 0)) + (1 * 1)) - ((((((0 * 0) + (1 * 1)) + (0 * 0)) + (1 * 0)) + (0 * 1)) + (1 * 0))) = (0 - 0))` | 703 | `structural` | `eisenstein_nt` |
 | `six_units_are_distinct` | `((((1 - 0) = (0 - 1) and (0 - 0) = (0 - 0)) -> false) and ((((1 - 0) = (0 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((1 - 0) = (0 - 0) and (0 - 0) = (0 - 1)) -> false) and ((((1 - 0) = (0 - 1) and (0 - 0) = (0 - 1)) -> false) and ((((1 - 0) = (1 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 1) = (0 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 1) = (0 - 0) and (0 - 0) = (0 - 1)) -> false) and ((((0 - 1) = (0 - 1) and (0 - 0) = (0 - 1)) -> false) and ((((0 - 1) = (1 - 0) and (0 - 0) = (1 - 0)) -> false) and ((((0 - 0) = (0 - 0) and (1 - 0) = (0 - 1)) -> false) and ((((0 - 0) = (0 - 1) and (1 - 0) = (0 - 1)) -> false) and ((((0 - 0) = (1 - 0) and (1 - 0) = (1 - 0)) -> false) and ((((0 - 0) = (0 - 1) and (0 - 1) = (0 - 1)) -> false) and ((((0 - 0) = (1 - 0) and (0 - 1) = (1 - 0)) -> false) and (((0 - 1) = (1 - 0) and (0 - 1) = (1 - 0)) -> false)))))))))))))))` | 284 | `instance` | `eisenstein_nt` |
 | `sum8_perm` | `forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (((a + b) + (c + d)) + ((e + f) + (g + h))) = (((a + e) + (b + f)) + ((c + g) + (d + h)))` | 173 | `structural` | `perm` |
 | `unit_minus_omega_squared` | `exists v1. exists v2. exists v3. exists v4. ((((((1 * v1) + (0 * v2)) + (1 * v4)) + (0 * v3)) - ((((1 * v2) + (0 * v1)) + (1 * v3)) + (0 * v4))) = (1 - 0) and (((((((1 * v3) + (0 * v4)) + (1 * v1)) + (0 * v2)) + (1 * v4)) + (0 * v3)) - ((((((1 * v4) + (0 * v3)) + (1 * v2)) + (0 * v1)) + (1 * v3)) + (0 * v4))) = (0 - 0))` | 725 | `instance` | `eisenstein_nt` |
