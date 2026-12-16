@@ -352,6 +352,7 @@ right_nest	pending	eisenstein.rs
 run	structural	tactics.rs
 same_terms	structural	eisenstein.rs
 same_terms_flat	structural	eisenstein.rs
+scripted	structural	prove.rs
 selection	pending	eisenstein.rs
 self_double	pending	eisenstein.rs
 sharp_bound_attained	pending	eisenstein.rs
