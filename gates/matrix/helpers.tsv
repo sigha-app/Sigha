@@ -294,6 +294,7 @@ rewrite_chain	eisenstein.rs	d6b6e462d28874c7
 spread_doubles	eisenstein.rs	3679670457a6ddb6
 octant_negative_eq	eisenstein.rs	9ea5c06d9b162955
 octant_positive_eq	eisenstein.rs	2dd19d6be298be8d
+sharp_step_stated	eisenstein.rs	7e5bb8d33deed176
 sharp_step	eisenstein.rs	78a8fad19277114b
 zero_or_succ	eisenstein.rs	518aad11a9401d52
 succ_of_ne_zero	eisenstein.rs	96a1adedac3726a2
@@ -309,7 +310,7 @@ two_a_le_b	eisenstein.rs	a520c51cf938c12a
 two_a_le_two_b	eisenstein.rs	cb0ce061a10c8418
 four_sum_square	eisenstein.rs	c510e2a1252e4095
 sharp_bound_attained	eisenstein.rs	2bfcedc66c390b14
-derived	eisenstein.rs	c9b67f04df88b657
+derived	eisenstein.rs	4ef5059022d39ce2
 six_is_k_products	eisenstein.rs	32b93580fae1134f
 norm_mul_z	eisenstein.rs	81d14c15d5039973
 self_double	eisenstein.rs	0dfe733ed523fcfb
@@ -388,7 +389,6 @@ unit_one	eisenstein_nt.rs	e43605b340f25584
 element_norm	eisenstein_nt.rs	a046627365e1b763
 element_norm_unique	eisenstein_nt.rs	dce266fc3f8135e0
 unit_of_norm_one	eisenstein_nt.rs	3b2569b23e16bc0e
-omega_cubed	eisenstein_nt.rs	b8d8c0434ef892c5
 associated_refl	eisenstein_nt.rs	ff8466c4315a68cc
 divides_mul_right	eisenstein_nt.rs	0d2a3f9ec07929e3
 divides_mul_left	eisenstein_nt.rs	92c2787087fff259
@@ -400,6 +400,7 @@ one_minus_omega_squared_divides_three	eisenstein_nt.rs	53d05da21f9d88d2
 unit_minus_one	eisenstein_nt.rs	ac38a239433f6fc3
 unit_omega	eisenstein_nt.rs	657d6a6b798d4d7d
 unit_omega_squared	eisenstein_nt.rs	2f5f26727d7eddeb
+omega_cubed	eisenstein_nt.rs	b8d8c0434ef892c5
 unit_minus_omega_squared	eisenstein_nt.rs	173bae6d2f34be44
 mul_is_commutative	eisenstein_nt.rs	90207e2be4263791
 six_units_are_distinct	eisenstein_nt.rs	66951bb322a4ab94
@@ -808,8 +809,8 @@ solved	prove.rs	1cbef277fe418cc5
 statement_of	prove.rs	7192af72447e9530
 statement_of_in	prove.rs	52bf87fc2f5ad398
 statement_of_in_env	prove.rs	24309157cb064f8c
-check_source	prove.rs	15e5cfaea3508ede
 scripted	prove.rs	994cbf5fcb14eacc
+check_source	prove.rs	15e5cfaea3508ede
 check_module	prove.rs	52c5c5075bd84cf7
 branch	pua_policy.rs	76ff42b8c6f34b8e
 split	pua_policy.rs	5ceeb19b6920eec2

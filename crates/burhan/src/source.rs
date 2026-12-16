@@ -172,6 +172,9 @@ pub enum Tactic {
     Left,
     Right,
     Assumption,
+    /// `exact_law <name>`: a law from the library, at the arguments the goal
+    /// fixes. The name is a law's, not a hypothesis's.
+    ExactLaw(String),
     /// `auto`: hand the goal to the prover. The tactic itself proves nothing -
     /// `prove::check_source` reads this marker and searches - so a proof script
     /// that names it is a request, not a step.
@@ -451,6 +454,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Left => "left".into(),
         Tactic::Right => "right".into(),
         Tactic::Assumption => "assumption".into(),
+        Tactic::ExactLaw(name) => format!("exact_law {name}"),
         Tactic::Auto => "auto".into(),
     }
 }
@@ -878,6 +882,10 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "left" => tactics.push(Tactic::Left),
             "right" => tactics.push(Tactic::Right),
             "assumption" => tactics.push(Tactic::Assumption),
+            "exact_law" => {
+                let (law, _) = c.ident()?;
+                tactics.push(Tactic::ExactLaw(law));
+            }
             "auto" => tactics.push(Tactic::Auto),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }

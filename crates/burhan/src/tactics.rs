@@ -1436,6 +1436,49 @@ impl Tactic for RewriteLaw {
     }
 }
 
+/// One law from the library, at the arguments the goal already fixes.
+///
+/// This is the theorem environment a script was missing: `Exact` reads the goal's
+/// own hypotheses, so a script could only ever name something it had introduced
+/// first. A law is not a hypothesis - it is a theorem the tree proves, quantified
+/// over its variables - so naming one means matching the goal against the law's
+/// left side, taking the arguments the match found, and building the law there.
+///
+/// It refuses rather than guesses: a law whose conclusion is not the goal at those
+/// arguments is `Ok(None)`. Nothing is instantiated that the goal does not fix.
+pub struct ExactLaw<'a> {
+    /// The law's name, as `prove::library` lists it.
+    pub name: &'a str,
+}
+
+impl Tactic for ExactLaw<'_> {
+    fn name(&self) -> &'static str {
+        "exact_law"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Some(rule) = crate::prove::library().iter().find(|rule| rule.name == self.name) else {
+            return Ok(None);
+        };
+        let Prop::Eq(left, _) = goal.target() else { return Ok(None) };
+        let mut bound: Vec<Option<Expr>> = vec![None; rule.vars.len()];
+        if !crate::prove::match_pattern(&rule.lhs, left, &rule.vars, &mut bound) {
+            return Ok(None);
+        }
+        let Some(arguments) = bound.into_iter().collect::<Option<Vec<Expr>>>() else {
+            return Ok(None);
+        };
+        let Ok(theorem) = rule.build_at(&arguments) else { return Ok(None) };
+        if theorem.concl() != goal.target() {
+            return Ok(None);
+        }
+        Ok(Some(Outcome::Closed(theorem)))
+    }
+}
+
 /// The tactics that take a goal, in the order the layer tries them.
 ///
 /// This is the list `attempt` applies. It is short on purpose: the rest of what
