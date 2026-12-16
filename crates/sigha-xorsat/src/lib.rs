@@ -21,6 +21,18 @@
 #![allow(unused_variables, unused_assignments, unused_mut)]
 #![allow(unsafe_code)]
 
+/// `XS_DEBUG`, read once per process instead of once per call.
+///
+/// Two of its four call sites sit inside a loop over a row's literals (`xor.rs`,
+/// `explain_conflict` and `explain_unit`) and one inside the conflict loop of
+/// `cdcl.rs`, so the environment was being read once per literal and once per
+/// conflict. `std::env::var` is 23.8 ns a call on this machine with the variable
+/// unset, and a 220-variable instance runs those loops about five million times.
+pub fn debug_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("XS_DEBUG").is_ok())
+}
+
 pub mod cdcl;
 pub mod dimacs;
 pub mod inproc;

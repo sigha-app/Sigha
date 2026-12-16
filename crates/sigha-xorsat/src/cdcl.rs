@@ -1227,7 +1227,7 @@ impl Solver {
             }
         }
         for v in 1..=self.nvars { if self.eliminated[v] { model[v] = vals[2 * v] > 0; } }
-        if std::env::var("XS_DEBUG").is_ok() {
+        if crate::debug_on() {
             let mut bad = 0;
             for (ei, (pivot, clause)) in self.elim_stack.iter().enumerate() {
                 let sat = clause.iter().any(|&l| { let v = var(l); (l & 1 == 0) == model[v] });
@@ -1387,7 +1387,7 @@ impl Solver {
                     let mx = buf.iter().map(|&l| self.level[var(l)]).max().unwrap_or(0);
                     if mx == 0 { self.ok = false; return Ok(None); }
                     if mx < self.decision_level() {
-                        if std::env::var_os("XS_DEBUG").is_some() {
+                        if crate::debug_on() {
                             eprintln!("MXLOW mx={} dl={}", mx, self.decision_level());
                         }
                         self.cancel_until(mx);
