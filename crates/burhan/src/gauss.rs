@@ -360,9 +360,12 @@ pub const LABEL: &str = "derived about the Gaussian shear";
 
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
-        // `shear_transports_representation` is not registered: the proof needs
-        // the ordered expansion that `ring` no longer has, and the identity is
-        // defined below and measurable - it just cannot be paid for yet.
+        // `shear_transports_representation` is not registered here yet, and the
+        // reason has changed: the proof builds today - 237,751 records and
+        // 893,659 occurrences, emittable - but it needs more stack than a test
+        // thread gets by default, and registering it moves the catalogue pin,
+        // which moves only through `cargo xtask catalogue --raise-pin` with a
+        // reason. `tests/gauss_transport.rs` measures it with the stack it needs.
 
         ("shear_inverse_b", shear_inverse_b()?),
         ("shear_inverse_c", shear_inverse_c()?),
