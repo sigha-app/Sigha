@@ -1785,6 +1785,25 @@ fn run_script(
                     "step {number} (`apply`): the surface has this form and this build has no step for it"
                 ))
             }
+            Tactic::ExactLaw(name) => {
+                let step = crate::tactics::ExactLaw { name };
+                let found = step.apply(&goal).map_err(|error| {
+                    format!("step {number} (`exact_law {name}`): the kernel refused it: {error:?}")
+                })?;
+                match found {
+                    Some(Outcome::Closed(theorem)) => {
+                        steps += 1;
+                        closed = Some(theorem);
+                    }
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`exact_law {name}`): the law does not conclude this goal at the arguments the goal fixes: {}",
+                            crate::peano::show(goal.target())
+                        ))
+                    }
+                }
+                continue;
+            }
             Tactic::Intros => unreachable!("handled above"),
             Tactic::Auto => unreachable!("handled above"),
         };
