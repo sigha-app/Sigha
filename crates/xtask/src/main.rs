@@ -4,6 +4,7 @@ mod catalogue;
 mod clippy;
 mod claims;
 mod contracts;
+mod compose;
 mod clippy_sites;
 mod gates;
 mod fixtures;
@@ -162,6 +163,8 @@ fn main() {
         }
         Some("casts") => std::process::exit(casts::run(&args[1..])),
         Some("catalogue") => std::process::exit(catalogue::run(&args[1..])),
+        // Not built or run anywhere yet: see the module comment for why.
+        Some("compose") => std::process::exit(compose::run(&args[1..])),
         Some("library") => std::process::exit(library::run(&args[1..])),
         Some("tables") => std::process::exit(tables::run(&args[1..])),
         Some("routes") => std::process::exit(routes::run(&args[1..])),
@@ -232,6 +235,7 @@ fn main() {
             eprintln!("       cargo xtask map [--no-symbols] [--root DIR]");
             eprintln!("       cargo xtask graph [--write|--check] [--png] [--dependents NAME]");
             eprintln!("       cargo xtask catalogue [--write|--check]");
+            eprintln!("       cargo xtask compose [--search [--slice FROM TO]] [--between A B] [--script A B [--out PATH]]");
             eprintln!("       cargo xtask find NAME [--root DIR] [--defs-only]");
     eprintln!("       cargo xtask callers NAME [--depth N] [--root DIR]");
         eprintln!("       cargo xtask verify -p PACKAGE [-p PACKAGE ...] [--list] [--dry-run]");
