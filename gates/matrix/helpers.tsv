@@ -807,6 +807,7 @@ statement_of	prove.rs	7192af72447e9530
 statement_of_in	prove.rs	52bf87fc2f5ad398
 statement_of_in_env	prove.rs	24309157cb064f8c
 check_source	prove.rs	15e5cfaea3508ede
+scripted	prove.rs	994cbf5fcb14eacc
 check_module	prove.rs	e802cf285c030f86
 branch	pua_policy.rs	76ff42b8c6f34b8e
 split	pua_policy.rs	5ceeb19b6920eec2
