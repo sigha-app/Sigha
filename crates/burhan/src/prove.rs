@@ -1681,6 +1681,39 @@ pub struct Checked {
     pub outcomes: Vec<Outcome>,
 }
 
+/// The theorem a script proves, by name.
+///
+/// A script is a proof that lives in text instead of in Rust, and the catalogue
+/// needs the theorem it proves to register it. This is that bridge and nothing
+/// else: the text is read once, every declaration in it is checked, and the
+/// theorem the name asks for is returned - or the reason it is not there.
+///
+/// The text is `&str` rather than a path so a module can carry its scripts with
+/// `include_str!`: the script is then part of the binary the same way the Rust
+/// proof was, and a checkout cannot run a different proof than the one that was
+/// reviewed.
+pub fn scripted(text: &str, name: &str) -> Result<Thm, Diagnostic> {
+    let point = source::Span { start: 0, end: 0, line: 1, column: 1 };
+    let fail = |message: String| Diagnostic { span: point.clone(), message };
+    let checked = check_module(text, Limits::default()).map_err(|diagnostic| {
+        fail(format!("scripted: the script does not check: {}", diagnostic.message))
+    })?;
+    let mut found = None;
+    for outcome in &checked.outcomes {
+        if outcome.name == name {
+            found = Some(outcome.proof.clone());
+            break;
+        }
+    }
+    match found {
+        None => Err(fail(format!("scripted: the script declares no theorem named `{name}`"))),
+        Some(None) => {
+            Err(fail(format!("scripted: the script declares `{name}` and does not prove it")))
+        }
+        Some(Some(proof)) => Ok(proof.theorem),
+    }
+}
+
 /// Prove every `:= by auto` declaration in a source file.
 ///
 /// A declaration with a proof script is refused rather than skipped: this build
@@ -2347,6 +2380,18 @@ def even (xs : List) : Nat := match xs with
         }
         assert!(deepest.1 > 1, "the corpus must test composed trans steps");
         println!("most trans records: {most_trans:?}; deepest consecutive trans chain: {deepest:?}");
+    }
+
+    #[test]
+    fn a_scripted_theorem_is_the_theorem_the_script_proves() {
+        let text = "burhan 1\n\ntheorem zero_right (a : Nat) : a + 0 = a := by auto\n";
+        let theorem = scripted(text, "zero_right").expect("the script proves it");
+        assert!(theorem.hyps().is_empty(), "a scripted theorem carries no hypotheses");
+        assert!(matches!(theorem.concl(), Prop::All(..)), "the binders are closed over it");
+        let absent = scripted(text, "no_such_theorem");
+        assert!(absent.is_err(), "a name the script does not declare is refused");
+        let broken = scripted("burhan 1\n\ntheorem bad (a : Nat) : a + 0 = 1 := by auto\n", "bad");
+        assert!(broken.is_err(), "a theorem the script does not prove is refused");
     }
 
     #[test]
