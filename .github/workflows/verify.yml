@@ -310,12 +310,18 @@ jobs:
             # anywhere in the job log. So the block turns `-e` off for itself, and it
             # writes each failing log into the step summary as well as the log.
             set +e
+            # The annotation, not only the log. `cat` into the job log was the only
+            # channel, and on 16 December it delivered nothing for a check that
+            # failed in the same millisecond it started, twice, with the loop
+            # present and `-e` off. An annotation is a separate channel: the run
+            # shows it, and the API returns it, so a red check can always say why.
             echo; echo "checks: $failed failed; their output follows"
             for name in "${names[@]}"; do
               code=0
               if [ -f "$out/$name.status" ]; then read -r code _ <"$out/$name.status" || true; fi
               if [ "$code" != "0" ]; then
                 echo; echo "===== $name (rc=$code)"
+                echo "::error title=check $name (rc=$code)::$(head -c 1500 "$out/$name.log" 2>/dev/null | tr '\n' '|' || true)"
                 cat "$out/$name.log" 2>&1 || true
                 {
                   echo "### $name failed (rc=$code)"
