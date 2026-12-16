@@ -174,6 +174,15 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
   `N(beta) = 1`: `min_q N(alpha - q*beta) <= N(beta)/3` says the farthest a point can sit
   from `beta*Z[omega]` is `|beta|/sqrt(3)`, and the covering radius of the hexagonal
   lattice with minimal vector `1` is `1/sqrt(3)`.
+- **paper** whose fact this is, since the number is not this tree's: the Euclidean
+  algorithm in `Z[omega]` is Gauss's (`Theoria residuorum biquadraticorum II`, Werke
+  II, 93-148) and Cauchy's (`Comptes rendus` 24, 1847); the constant `1/3` is
+  Dirichlet's (`Recherches sur les formes quadratiques a coefficients et a
+  indeterminees complexes`, J. Reine Angew. Math. 24, 1842, 291-371), which is
+  Proposition 4.2 of Lemmermeyer's survey read at `m = 3`; and that no planar lattice
+  does better than the hexagonal one is Kershner, "The Number of Circles Covering a
+  Set", Amer. J. Math. 61 (1939). What is this tree's is the derivation, not the
+  number.
 - **paper** the parallelogram gives `4*N(r) <= 3*N(beta)`, that is `3/4` and not `1/3`.
   Reduce into the fundamental rhombus spanned by `1` and `w`; its long diagonal is
   `sqrt(3)`, so half of it is `sqrt(3)/2` and its square is `3/4`.

@@ -152,6 +152,11 @@ the nearest lattice point is `1/3`, attained at `(2 + w)/3`:
     N(2/3, 1/3) = 4/9 - 2/9 + 1/9 = 1/3                checked, exactly
     checked, 200,000 random points: largest squared distance 0.33263, under 1/3
 
+Whose number it is: Dirichlet (1842), as Proposition 4.2 of Lemmermeyer's survey reads
+at `m = 3`; the Euclidean algorithm it belongs to is Gauss's and Cauchy's (1847), and
+the fact that no planar lattice covers the plane more thinly is Kershner's (1939). The
+`1/3` is textbook and the derivation of it is what this tree adds.
+
 So the sharp constant in `N(r) <= c*N(beta)` is `1/3`, and `3/4` is what the nine
 integer cases give - true, and not sharp. For the division, any `c < 1` is enough:
 `N(r) <= c*N(beta) < N(beta)` whenever `N(beta) > 0`, which is the descent the

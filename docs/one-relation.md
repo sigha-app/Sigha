@@ -114,6 +114,13 @@ names the work needs and the tree does not have.
 | the covering radius `1/sqrt(3)` | a real number, and `sqrt` is not in the tree | the integer form of the same fact: `sharp_bound_attained` is the equality case at `N = 3`, and `region_sharp` carries the constant as `3n <= N*N` |
 | `cos 60 = 1/2` as a statement about angles | an angle in radians is a real | the integer identity the kernel can hold: `cosines_at_60` and `cosines_at_120`, over integer pairs |
 
+Whose numbers the first two rows are, since a reader of the third column would not
+guess: the covering radius is the same fact as the Euclidean algorithm in `Z[omega]`,
+which is Gauss's and Cauchy's (1847); the constant `1/3` is Dirichlet's (1842), which
+is Proposition 4.2 of Lemmermeyer's survey at `m = 3`; and that the hexagonal lattice
+is the thinnest covering of the plane is Kershner (1939). The third column is this
+tree's own statement of it in integers, and the statement is not the contribution.
+
 The distinction that matters: the third column is not a weaker version of the first, it is the
 same fact in the only language this kernel has. What is missing is the *translation*, and a
 translation needs the reals.
