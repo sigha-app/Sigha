@@ -989,6 +989,86 @@ pub fn mul_real_is_associative() -> Result<Thm, Error> {
 }
 
 
+/// `forall a1 .. f2. ZEq(Li1, Li2, Ri1, Ri2)`: the `w` coordinate of `(x*y)*z` is
+/// the `w` coordinate of `x*(y*z)`.
+///
+/// The real axis's sibling, and the two axes do not cost the same: this one
+/// closes on the cheapest limits the search offers, depth 6 and budget 400, at
+/// 341,138 occurrences - about 2.6 times the real axis's 131,240 - in under seven
+/// seconds.
+///
+/// The comment here used to say the opposite: that the same call on this axis was
+/// "killed for memory at every limit tried, (12, 40,000), (8, 4,000) and (4, 600)",
+/// and that associativity was therefore half-built. That was a stack, not a
+/// search. The proof needs more stack than a test thread gets by default, and a
+/// thread that overflows is killed the same way a run that exhausts memory is, so
+/// the failure read as the search being too expensive when it was the frame being
+/// too small. On a thread with 512 MB the smallest limit closes it. The function
+/// therefore runs its own search on such a thread rather than making every caller
+/// remember.
+pub fn mul_imag_is_associative() -> Result<Thm, Error> {
+    let (a1, a2, b1, b2) = (
+        Expr::var("a1"),
+        Expr::var("a2"),
+        Expr::var("b1"),
+        Expr::var("b2"),
+    );
+    let (c1, c2, d1, d2) = (
+        Expr::var("c1"),
+        Expr::var("c2"),
+        Expr::var("d1"),
+        Expr::var("d2"),
+    );
+    let (e1, e2, f1, f2) = (
+        Expr::var("e1"),
+        Expr::var("e2"),
+        Expr::var("f1"),
+        Expr::var("f2"),
+    );
+    let Coords { r1: xy_r1, r2: xy_r2, i1: xy_i1, i2: xy_i2 } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
+    let Coords { r1: yz_r1, r2: yz_r2, i1: yz_i1, i2: yz_i2 } =
+        mul_coordinates(&Coords::new(&c1, &c2, &d1, &d2), &Coords::new(&e1, &e2, &f1, &f2));
+    let Coords { r1: _, r2: _, i1: li1, i2: li2 } =
+        mul_coordinates(&Coords::new(&xy_r1, &xy_r2, &xy_i1, &xy_i2), &Coords::new(&e1, &e2, &f1, &f2));
+    let Coords { r1: _, r2: _, i1: ri1, i2: ri2 } =
+        mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&yz_r1, &yz_r2, &yz_i1, &yz_i2));
+
+    let goal = Prop::Eq(li1.clone() + ri2.clone(), ri1.clone() + li2.clone());
+    let eq = std::thread::Builder::new()
+        .stack_size(512 * 1024 * 1024)
+        .spawn(move || {
+            let limits = crate::prove::Limits {
+                depth: 6,
+                budget: 400,
+            };
+            match crate::prove::prove(&goal, limits) {
+                Ok(Some(proof)) => Ok(proof.theorem),
+                Ok(None) => Err(Error::Shape(
+                    "mul_imag_is_associative: the search found nothing",
+                )),
+                Err(e) => Err(e),
+            }
+        })
+        .map_err(|_| Error::Shape("mul_imag_is_associative: the thread did not start"))?
+        .join()
+        .map_err(|_| Error::Shape("mul_imag_is_associative: the search thread panicked"))??;
+    let t = z_intro(&li1, &li2, &ri1, &ri2, &eq)?;
+    let t = all_intro("f2", &t)?;
+    let t = all_intro("f1", &t)?;
+    let t = all_intro("e2", &t)?;
+    let t = all_intro("e1", &t)?;
+    let t = all_intro("d2", &t)?;
+    let t = all_intro("d1", &t)?;
+    let t = all_intro("c2", &t)?;
+    let t = all_intro("c1", &t)?;
+    let t = all_intro("b2", &t)?;
+    let t = all_intro("b1", &t)?;
+    let t = all_intro("a2", &t)?;
+    all_intro("a1", &t)
+}
+
+
 /// The four coordinates of the product `x * y` in `Z[w]`, as pairs of naturals.
 ///
 /// `x` is `(a1 - a2) + (b1 - b2)w` and `y` is `(c1 - c2) + (d1 - d2)w`, and
@@ -6386,6 +6466,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("mirror_identity", mirror_identity(&x)?),
         ("mul_real_is_associative", mul_real_is_associative()?),
+        ("mul_imag_is_associative", mul_imag_is_associative()?),
         ("norm_is_zero_at_zero", norm_is_zero_at_zero()?),
         ("norm_nat_shape", norm_nat_shape()?),
         ("norm_sum_of_two", norm_sum_of_two_stated()?),
@@ -7115,6 +7196,20 @@ mod tests {
         assert!(t.hyps().is_empty(), "the real axis carries no hypothesis");
         println!("mul_real_is_associative kernel_steps={}", t.steps());
         println!("mul_real_is_associative {}", crate::peano::show(t.concl()));
+    }
+
+    /// The `w` axis, which the doc comment here used to call unreachable.
+    ///
+    /// The search closes at depth 6 and budget 400, 341,138 occurrences against
+    /// the real axis's 131,240. What stopped it before was the stack: on a thread
+    /// with 512 MB it is the cheapest limit that works, so "killed for memory"
+    /// was a frame overflow and not an exhausted search.
+    #[test]
+    fn the_w_coordinate_of_a_product_is_associative() {
+        let t = mul_imag_is_associative().expect("the w axis builds");
+        assert!(t.hyps().is_empty(), "the w axis carries no hypothesis");
+        println!("mul_imag_is_associative kernel_steps={}", t.steps());
+        println!("mul_imag_is_associative occurrences={}", t.occurrences());
     }
 
 
