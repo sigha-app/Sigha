@@ -67,6 +67,11 @@ not_none	c3.rs	60b8d298ea998088
 positive_is_closed_under_addition	c3.rs	6b95fa5781ac5796
 the_sign_cannot_be_closed	c3.rs	f6323f480478aeae
 derived	c3.rs	0b53a0dc2fecf184
+name	calc.rs	ce5e33b5f6caee3e
+proved	calc.rs	4854145414e80153
+statement	calc.rs	19d8c8057fc41964
+answer	calc.rs	727d01c4d1ef8f42
+render	calc.rs	468dba6a89ab4660
 assumptions	catalogue.rs	c50d2099d2f1c318
 build	catalogue.rs	84590cd583bd0c51
 build_module	catalogue.rs	d5f359e6a2bea20e

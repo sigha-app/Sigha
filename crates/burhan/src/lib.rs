@@ -19,6 +19,7 @@ pub mod artifact;
 pub mod attempt;
 pub mod bounds;
 pub mod c3;
+pub mod calc;
 pub mod bits;
 pub mod bridge;
 pub mod catalogue;
