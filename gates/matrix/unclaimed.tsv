@@ -81,7 +81,6 @@
 # pending: shear_one_pulls_a_witness: a witness pulled through the shear at one: a measurement of the transport, not a cell
 # pending: shear_transports_representation: the shear transports the representation: the measurement this module exists for, and a form is not a row
 # pending: shear_two_pulls_a_witness: a witness pulled through the shear at two: a measurement of the transport, not a cell
-
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
@@ -96,6 +95,8 @@ add_succ_at	instance	peano.rs
 add_swap_last	structural	perm.rs
 add_zero_at	instance	peano.rs
 adjugate_identity	pending	affine.rs
+affine_apply_compose	pending	affine.rs
+affine_apply_difference	pending	affine.rs
 align	pending	eisenstein.rs
 all4	structural	eisenstein_nt.rs
 all_elim	structural	kernel.rs
@@ -186,6 +187,7 @@ fact_succ	pending	data.rs
 fact_zero	pending	data.rs
 false_elim	rule	kernel.rs
 fold_stated	pending	triangle.rs
+fold_triangle_stated	pending	triangle.rs
 form_at_most_square	pending	eisenstein.rs
 form_diagonal	pending	lattice.rs
 form_is_norm_difference	pending	lattice.rs
@@ -311,6 +313,7 @@ or_intro_right	rule	kernel.rs
 ordered_products	pending	metric.rs
 pair_add_zero	pending	metric.rs
 peel	structural	tactics.rs
+pencil_coefficients_reproduce_ring_multiplication	pending	tensor.rs
 picture_fits_budget	applied	divmod.rs
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
@@ -341,6 +344,7 @@ regroup	pending	eisenstein.rs
 regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
 remainder_times_the_mirror	pending	eisenstein.rs
+residue_numerator_sharp_third_stated	pending	eisenstein.rs
 rewrite_at	structural	tactics.rs
 rewrite_back_at	structural	tactics.rs
 rewrite_in	pending	eisenstein.rs
