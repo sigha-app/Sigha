@@ -40,7 +40,7 @@ crates/sigha-squashfs/src/appimage.rs		on-path: crates/sigha-appimage/src/launch
 crates/sigha-squashfs/src/lib.rs	gap: its foreign fixture was removed with the rest of the tree's foreign bytes (12 December), so nothing foreign stands behind this reader	on-path: src/pdf_write.rs:1197
 crates/sigha-text/src/cff.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/pdf_cff.rs:3
 crates/sigha-text/src/font.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/lawha/src/draw_export.rs:20
-crates/sigha-text/src/font_cache.rs	gap: no provenance recorded for this format's fixtures	on-path: src/pdf_raster.rs:597
+crates/sigha-text/src/font_cache.rs	gap: no provenance recorded for this format's fixtures	on-path: src/pdf_raster.rs:603
 src/bmp_read.rs	gap: no provenance recorded for this format's fixtures	on-path: src/imgconv.rs:48
 src/ccitt.rs	gap: no provenance recorded for this format's fixtures	on-path: src/jbig2.rs:237
 src/csv_read.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/lawha/src/demo.rs:834
@@ -48,7 +48,7 @@ src/fetch/mpd.rs	gap: no provenance recorded for this format's fixtures	on-path:
 src/font_layout.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/lawha/src/text.rs:24
 src/gif_read.rs	gap: the only GIFs are the ones our writer produces, and it never sets the interlace flag	on-path: src/imgconv.rs:60
 src/imgconv.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/lawha/src/demo.rs:749
-src/jbig2.rs	gap: no provenance recorded for this format's fixtures	on-path: src/pdf_read.rs:742
+src/jbig2.rs	gap: no provenance recorded for this format's fixtures	on-path: src/pdf_read.rs:745
 src/jpeg_read.rs	gap: no provenance recorded for this format's fixtures	on-path: src/imgconv.rs:38
 src/md_read.rs	gap: no provenance recorded for this format's fixtures	on-path: src/lib.rs:1722
 src/pdf_raster.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/lawha/src/demo.rs:615

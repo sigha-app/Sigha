@@ -144,6 +144,12 @@ pub struct Stats {
     /// and it says so rather than looking like the others.
     pub text_scaled: Vec<(String, usize)>,
 
+    /// Notes about the fonts a page was drawn with, carried to the report instead
+    /// of written to stderr: which program each face was drawn from, and which
+    /// ones this renderer could not use. A library does not get to print on a
+    /// caller's stderr.
+    pub font_notes: Vec<(String, usize)>,
+
     pub annotation_streams: usize,
     
     pub annotation_streams_refused: usize,
@@ -1424,6 +1430,11 @@ fn show_text(
             .cid_fonts
             .entry(font_id)
             .or_insert_with(|| load_cid_font(doc, font_id));
+        if let Some(note) = loaded.as_ref().and_then(|f| f.note.clone())
+            && caches.embedded_trace.insert(font_id)
+        {
+            bump_reason(&mut stats.font_notes, &note);
+        }
         if let Some(font) = loaded.as_ref() {
             let m = mul(mul([ts.size * ts.tz, 0.0, 0.0, ts.size, 0.0, ts.ts], *tm), ctm);
             let mut sink = OutlineSink { m, upem: 1000.0, subpaths: Vec::new() };
@@ -1464,9 +1475,12 @@ fn show_text(
             }
             
             if handled && caches.embedded_trace.insert(font_id) {
-                eprintln!(
-                    "sigha: pdf: font {} drawn from its embedded program by CID (pre-shaped text, one glyph per text object)",
-                    font_id.0
+                bump_reason(
+                    &mut stats.font_notes,
+                    &format!(
+                        "font {} drawn from its embedded program by CID (pre-shaped text, one glyph per text object)",
+                        font_id.0
+                    ),
                 );
             }
             if handled {
@@ -1518,8 +1532,13 @@ fn show_text(
     let cid_font = caches
         .cid_fonts
         .entry(font_id)
-        .or_insert_with(|| load_cid_font(doc, font_id))
-        .as_ref();
+        .or_insert_with(|| load_cid_font(doc, font_id));
+    if let Some(note) = cid_font.as_ref().and_then(|f| f.note.clone())
+        && caches.embedded_trace.insert(font_id)
+    {
+        bump_reason(&mut stats.font_notes, &note);
+    }
+    let cid_font = cid_font.as_ref();
     let cid_covers = cid_font.is_some_and(|f| {
         codes.iter().all(|(code, c, _)| *c == Some(' ') || cid_gid(f, *code).is_some())
     });
@@ -1590,15 +1609,21 @@ fn show_text(
         }
     }
     if own_face.is_some() && caches.embedded_trace.insert(font_id) {
-        eprintln!(
-            "sigha: pdf: font {} drawn from its embedded TrueType program (simple font, glyph by glyph)",
-            font_id.0
+        bump_reason(
+            &mut stats.font_notes,
+            &format!(
+                "font {} drawn from its embedded TrueType program (simple font, glyph by glyph)",
+                font_id.0
+            ),
         );
     }
     if own_face.is_none() && own_cff.is_some() && caches.embedded_trace.insert(font_id) {
-        eprintln!(
-            "sigha: pdf: font {} drawn from its embedded CFF program (simple font, glyph by glyph)",
-            font_id.0
+        bump_reason(
+            &mut stats.font_notes,
+            &format!(
+                "font {} drawn from its embedded CFF program (simple font, glyph by glyph)",
+                font_id.0
+            ),
         );
     }
     for (code, ch, w) in glyphs {
@@ -1851,48 +1876,77 @@ enum CidProgram {
     Cff(Vec<u8>),
 }
 
-fn embedded_cid_program(doc: &Pdf, font_id: Oid) -> Option<CidProgram> {
-    let d = acc::dict_at(doc, font_id)?;
-    if d.name("Subtype")? != "Type0" {
-        return None;
-    }
-    let arr = d.array("DescendantFonts")?;
-    let cid_id = acc::oid(arr.first()?)?;
-    let cid = acc::dict_at(doc, cid_id)?;
-    
-    if let Some(Obj::Ref(..)) = cid.get("CIDToGIDMap") {
-        return None;
-    }
-    let fd = match cid.get("FontDescriptor")? {
-        Obj::Ref(n, g) => acc::dict_at(doc, (*n, *g))?,
-        Obj::Dict(x) => x.clone(),
-        _ => return None,
-    };
-    if let Some(o) = fd.get("FontFile3") {
-        let ff = acc::oid(o)?;
-        let st = acc::stream_at(doc, ff)?;
-        
-        let subtype = st.dict.name("Subtype").map(str::to_owned).unwrap_or_default();
-        return match subtype.as_str() {
-            "CIDFontType0C" => Some(CidProgram::Cff(acc::data_or_raw(doc, &st))),
-            
-            "OpenType" => Some(CidProgram::TrueType(acc::data_or_raw(doc, &st))),
-            other => {
-                eprintln!(
-                    "sigha: pdf: {} is a CFF CID font (FontFile3 /{}), not drawn by CID",
-                    font_id.0, other
-                );
-                None
-            }
+fn embedded_cid_program(doc: &Pdf, font_id: Oid) -> (Option<CidProgram>, Option<String>) {
+    let prog = || -> Option<CidProgram> {
+        let d = acc::dict_at(doc, font_id)?;
+        if d.name("Subtype")? != "Type0" {
+            return None;
+        }
+        let arr = d.array("DescendantFonts")?;
+        let cid_id = acc::oid(arr.first()?)?;
+        let cid = acc::dict_at(doc, cid_id)?;
+
+        if let Some(Obj::Ref(..)) = cid.get("CIDToGIDMap") {
+            return None;
+        }
+        let fd = match cid.get("FontDescriptor")? {
+            Obj::Ref(n, g) => acc::dict_at(doc, (*n, *g))?,
+            Obj::Dict(x) => x.clone(),
+            _ => return None,
         };
+        if let Some(o) = fd.get("FontFile3") {
+            let ff = acc::oid(o)?;
+            let st = acc::stream_at(doc, ff)?;
+
+            let subtype = st.dict.name("Subtype").map(str::to_owned).unwrap_or_default();
+            return match subtype.as_str() {
+                "CIDFontType0C" => Some(CidProgram::Cff(acc::data_or_raw(doc, &st))),
+
+                "OpenType" => Some(CidProgram::TrueType(acc::data_or_raw(doc, &st))),
+                _ => None,
+            };
+        }
+        let ff = acc::oid(fd.get("FontFile2")?)?;
+        let st = acc::stream_at(doc, ff)?;
+        Some(CidProgram::TrueType(acc::data_or_raw(doc, &st)))
+    };
+
+    if let Some(p) = prog() {
+        return (Some(p), None);
     }
-    let ff = acc::oid(fd.get("FontFile2")?)?;
-    let st = acc::stream_at(doc, ff)?;
-    Some(CidProgram::TrueType(acc::data_or_raw(doc, &st)))
+    // Nothing drawable came back. Say why only when the document does carry a
+    // FontFile3 this renderer cannot use: that is a loss a caller can see and we
+    // cannot fix, and it is the one case where the font was there to draw.
+    let note = (|| -> Option<String> {
+        let d = acc::dict_at(doc, font_id)?;
+        let arr = d.array("DescendantFonts")?;
+        let cid_id = acc::oid(arr.first()?)?;
+        let cid = acc::dict_at(doc, cid_id)?;
+        let fd = match cid.get("FontDescriptor")? {
+            Obj::Ref(n, g) => acc::dict_at(doc, (*n, *g))?,
+            Obj::Dict(x) => x.clone(),
+            _ => return None,
+        };
+        let st = acc::stream_at(doc, acc::oid(fd.get("FontFile3")?)?)?;
+        let subtype = st.dict.name("Subtype").map(str::to_owned).unwrap_or_default();
+        match subtype.as_str() {
+            "CIDFontType0C" | "OpenType" => None,
+            other => Some(format!(
+                "font {} is a CFF CID font (FontFile3 /{other}), not drawn by CID",
+                font_id.0
+            )),
+        }
+    })();
+    (None, note)
 }
 
 struct CidFont {
     program: CidProgram,
+
+    /// Why this renderer could not use the embedded program, when it could not.
+    /// Carried out of the font reader so the caller reports it in stats; the
+    /// reader itself has no stats to bump and does not get to print.
+    note: Option<String>,
     
     face: Option<crate::text::font::Font>,
     
@@ -1900,12 +1954,13 @@ struct CidFont {
 }
 
 fn load_cid_font(doc: &Pdf, font_id: Oid) -> Option<CidFont> {
-    let program = embedded_cid_program(doc, font_id)?;
+    let (program, note) = embedded_cid_program(doc, font_id);
+    let program = program?;
     let (face, cff) = match &program {
         CidProgram::TrueType(b) => (crate::text::font::Font::parse(b).ok(), None),
         CidProgram::Cff(b) => (None, crate::text::cff::Program::parse(b)),
     };
-    Some(CidFont { program, face, cff })
+    Some(CidFont { program, note, face, cff })
 }
 
 /// The glyph a CID selects in the program the document embeds.
