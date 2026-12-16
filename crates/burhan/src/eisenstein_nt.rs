@@ -501,11 +501,6 @@ fn mul_one_at(x: &Expr) -> Result<Thm, Error> {
     ])
 }
 
-/// `1 * x = x`: `x * 1` with the factors commuted.
-fn one_mul_at(x: &Expr) -> Result<Thm, Error> {
-    peano::chain(&[peano::mul_comm_at(&Expr::lit(1), x)?, mul_one_at(x)?])
-}
-
 /// The one law that shrinks a term at its head, when there is one.
 ///
 /// `x*0`, `0*x`, `x*1`, `1*x`, `x+0`, `0+x` and a numeral computation are the
@@ -520,7 +515,12 @@ fn head_step(e: &Expr) -> Result<Option<Thm>, Error> {
             // is the same statement, one step, and the term is identical.
             (Expr::Lit(0), _) => Ok(Some(zero_mul_ax(b)?)),
             (_, Expr::Lit(0)) => Ok(Some(peano::mul_zero_at(a)?)),
-            (Expr::Lit(1), _) => Ok(Some(one_mul_at(b)?)),
+            // `1 * x = x` on the axiom path: 18 steps against 222 for the
+            // commuted form, and the same statement. `peano::one_mul_at` reads
+            // `Lit(1)` as `S(Lit(0))`, spends `succ_mul_ax`, kills `Lit(0) * x`
+            // and adds zero; the chain this replaces commuted to `x * 1` first
+            // and then walked `mul_one_at`.
+            (Expr::Lit(1), _) => Ok(Some(peano::one_mul_at(b)?)),
             (_, Expr::Lit(1)) => Ok(Some(mul_one_at(a)?)),
             (Expr::Lit(m), Expr::Lit(n)) => Ok(Some(eval_lit(Op::Mul, *m, *n)?)),
             _ => { sigha_base::law!(catchall); Ok(None) },
@@ -1585,3 +1585,21 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod one_mul_on_the_axiom_path {
+    use crate::kernel::Expr;
+
+    /// `1 * x = x` at the head costs 18 recorded steps, against 222 for the
+    /// commuted form it replaced: `mul_comm_at(Lit(1), x)` alone was 148 and
+    /// `mul_one_at` 99, and the two together are the same statement.
+    #[test]
+    fn head_step_reads_one_mul_in_eighteen_steps() {
+        let x = Expr::var("x");
+        let e = Expr::lit(1) * x.clone();
+        let t = super::head_step(&e).unwrap().expect("a head step");
+        assert_eq!(*t.concl(), crate::kernel::Prop::Eq(e.clone(), x.clone()));
+        let steps = crate::recorder::distinct_steps(t.trace.as_ref().expect("recorded"));
+        assert_eq!(steps, 18, "1 * x = x at the head");
+    }
+}
