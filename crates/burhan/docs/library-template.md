@@ -695,6 +695,8 @@ The module that owns the operation a statement is written with:
 | `subtract` | subtraction as `a = b + c`, and `min`, `max`, `abs` as disjunctions over it |
 | `total` | totality: every case is zero or a successor, and `<=` is total |
 | `trig` | the law of cosines as distances squared: the 60, 120 and 3-4-5 cases |
+| `triangle` | the sharp third: the fundamental triangle, its split, and the bound attained |
+| `tensor` | the multiplication tensor of `Z[omega]` as eight integers, and rank <= 2 |
 | `tropical` | the first layer of the tropical algebra over `min` |
 | `z` | the integer pair, its equality and its arithmetic |
 | `zorder` | `<=` on the integer pair |
