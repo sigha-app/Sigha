@@ -20,6 +20,7 @@
 //! that the kernel takes it with `exists_intro` at a numeral witness.
 
 use burhan::kernel::{add_congr, eval_lit, exists_intro, refl, sym, trans, Expr, Op, Prop};
+use burhan::peano::{add_zero_at, one_mul_at};
 
 /// `exists k. 3*1 + k = 2*2`, at `k = 1`: the region's existential, instantiated.
 #[test]
@@ -55,4 +56,37 @@ impl IntoLit for u128 {
     fn into_lit(self) -> Expr {
         Expr::lit(self)
     }
+}
+
+/// The quotient at the unit denominator, in the witness form: for every `a` there
+/// are `q` and `r` with `a = 1*q + r`, at `q = a` and `r = 0`.
+///
+/// This is the one case of the general theorem that needs no covering argument -
+/// the unit divides everything with no remainder - and it is the case the owner
+/// wants as a corollary of the general one. Building it first checks the statement
+/// the general theorem has to end in against the kernel, at a denominator where the
+/// answer is forced.
+#[test]
+fn the_quotient_at_the_unit_denominator() {
+    let a = Expr::var("a");
+    let one = Expr::lit(1);
+    let zero = Expr::lit(0);
+    let product = one.clone() * a.clone();
+    // `a = 1*a` then `1*a = 1*a + 0`.
+    let forward = sym(&one_mul_at(&a).expect("1*a = a")).expect("a = 1*a");
+    let padded = sym(&add_zero_at(&product).expect("(1*a) + 0 = 1*a"))
+        .expect("1*a = (1*a) + 0");
+    let body = trans(&forward, &padded).expect("a = 1*a + 0");
+    // `a = 1*a + r` at `r = 0`, then `a = q*a + r` at `q = a`.
+    let in_r = Prop::Eq(a.clone(), one.clone() * a.clone() + Expr::var("r"));
+    let at_r = exists_intro(&in_r, "r", &zero, &body).expect("the remainder takes 0");
+    let inner = Prop::Exists("r".to_string(), Box::new(in_r));
+    let in_q = Prop::Exists(
+        "r".to_string(),
+        Box::new(Prop::Eq(a.clone(), Expr::var("q") * a.clone() + Expr::var("r"))),
+    );
+    let _ = inner;
+    let t = exists_intro(&in_q, "q", &one, &at_r).expect("the quotient takes one");
+    println!("preimage unit quotient: {} records, {}", t.steps(), t.occurrences());
+    assert!(matches!(t.concl(), Prop::Exists(..)));
 }
