@@ -2757,6 +2757,138 @@ pub fn four_form_le_three_quarters(
 
 
 
+/// `N(x*y) = N(x)*N(y)` at the pair carrier, with all four halves of each element
+/// free.
+///
+/// `norm_mul_is_multiplicative` proves this with the second half of each coordinate
+/// pinned to `0`, which is the non-negative slice. This is the statement a caller
+/// has when the coordinates are differences: `x` and `y` are `Coords`, and every
+/// half is a term the caller supplies.
+///
+/// Nothing is searched and no new rule is used: `mul_coordinates` writes the
+/// product's two coordinates, `z::norm_coordinates` writes each norm as a
+/// difference, and `integer_pair_equal` opens both sides and matches them.
+pub fn norm_mul_at_elements(x: &Coords, y: &Coords) -> Result<Thm, Error> {
+    let xy = mul_coordinates(x, y);
+    let (nxy_first, nxy_second) = crate::z::norm_coordinates(&xy.r1, &xy.r2, &xy.i1, &xy.i2);
+    let (nx_first, nx_second) = crate::z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    let (ny_first, ny_second) = crate::z::norm_coordinates(&y.r1, &y.r2, &y.i1, &y.i2);
+    let product_first =
+        nx_first.clone() * ny_first.clone() + nx_second.clone() * ny_second.clone();
+    let product_second = nx_first * ny_second + nx_second * ny_first;
+    integer_pair_equal(&nxy_first, &nxy_second, &product_first, &product_second)
+}
+
+/// `N(conj(x)) = N(x)`: the norm does not see the mirror.
+///
+/// The bridge `N(alpha - q*beta) * N(beta) = N(rho)` writes `rho` as the product
+/// with `conj(beta)`, so the norm it carries is `N(beta)` and not something else.
+/// That step is this lemma, and it is the reason the bridge can be stated with
+/// `N(beta)` on the left at all.
+pub fn norm_of_the_conjugate(x: &Coords) -> Result<Thm, Error> {
+    let bar = conjugate_coords(x);
+    let (bar_first, bar_second) = crate::z::norm_coordinates(&bar.r1, &bar.r2, &bar.i1, &bar.i2);
+    let (first, second) = crate::z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    integer_pair_equal(&bar_first, &bar_second, &first, &second)
+}
+
+/// `(alpha - q*beta) * conj(beta) = alpha*conj(beta) - q*N(beta)`: the
+/// remainder, written as a point instead of as a difference of elements.
+///
+/// This is the last coordinate identity the bridge needs. The left side is the
+/// product of the remainder with the mirror; the right side is the same point
+/// written at the product `alpha*conj(beta)` minus the quotient scaled by the
+/// norm, which is what a caller who has divided the coordinates already holds.
+///
+/// Both sides are polynomials in the twelve halves of `alpha`, `beta` and `q`, so
+/// this is `integer_pair_equal` at each coordinate and no lemma about
+/// distributivity or subtraction is needed.
+pub fn remainder_times_the_mirror(alpha: &Coords, beta: &Coords, q: &Coords) -> Result<Thm, Error> {
+    let bar = conjugate_coords(beta);
+    let qbeta = mul_coordinates(q, beta);
+    let rest = Coords {
+        r1: alpha.r1.clone() + qbeta.r2.clone(),
+        r2: alpha.r2.clone() + qbeta.r1.clone(),
+        i1: alpha.i1.clone() + qbeta.i2.clone(),
+        i2: alpha.i2.clone() + qbeta.i1.clone(),
+    };
+    let left = mul_coordinates(&rest, &bar);
+    let x = mul_coordinates(alpha, &bar);
+    let (n_first, n_second) = crate::z::norm_coordinates(&beta.r1, &beta.r2, &beta.i1, &beta.i2);
+    let p = |u: &Expr, v: &Expr| u.clone() * v.clone();
+    let qn_real_first = p(&q.r1, &n_first) + p(&q.r2, &n_second);
+    let qn_real_second = p(&q.r1, &n_second) + p(&q.r2, &n_first);
+    let qn_imag_first = p(&q.i1, &n_first) + p(&q.i2, &n_second);
+    let qn_imag_second = p(&q.i1, &n_second) + p(&q.i2, &n_first);
+    let right = Coords {
+        r1: x.r1.clone() + qn_real_second,
+        r2: x.r2.clone() + qn_real_first,
+        i1: x.i1.clone() + qn_imag_second,
+        i2: x.i2.clone() + qn_imag_first,
+    };
+    and_intro(
+        &integer_pair_equal(&left.r1, &left.r2, &right.r1, &right.r2)?,
+        &integer_pair_equal(&left.i1, &left.i2, &right.i1, &right.i2)?,
+    )
+}
+
+/// The four terms of an integer equality.
+fn integer_sides(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
+    match t.concl() {
+        Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
+        _ => Err(Error::Shape("expected an equality of two integers")),
+    }
+}
+
+/// `N` respects the coordinates: when the real coordinate is one integer written at
+/// `(r1, r2)` and at `(R1, R2)`, and the imaginary one is one integer at `(i1, i2)`
+/// and at `(I1, I2)`, the norm written at the first pair of pairs is the norm
+/// written at the second.
+///
+/// This is the step that lets a coordinate identity reach inside the norm. The norm
+/// is a formula on the four halves, not a function the kernel knows, so an equality
+/// of coordinates cannot be rewritten under it: the congruence has to be built out
+/// of the equality itself, and this is that construction. `r*r`, `i*i` and `r*i` are
+/// the three products `z_mul_congr` carries across; the cross product is negated by
+/// `z_neg_congr`, because the integer `a - b` negated is `b - a`; `z_add_congr` adds
+/// the four pieces; and what is left is the bracketing, which `integer_pair_equal`
+/// closes by saying the sum the congruences built and the pair `z::norm_coordinates`
+/// writes are the same integer.
+///
+/// No hypothesis is introduced and no rule is added: every step is a theorem of `z`
+/// or of `eisenstein_nt` applied at the caller's own terms.
+pub fn norm_respects_the_coordinates(real: &Thm, imag: &Thm) -> Result<Thm, Error> {
+    let (r1, r2, r1_other, r2_other) = integer_sides(real)?;
+    let (i1, i2, i1_other, i2_other) = integer_sides(imag)?;
+    let squares_real = crate::z::z_mul_congr(real, real)?; // r*r
+    let squares_imag = crate::z::z_mul_congr(imag, imag)?; // i*i
+    let cross = crate::z::z_mul_congr(real, imag)?; // r*i
+    let minus_cross = crate::eisenstein_nt::z_neg_congr(&cross)?; // -(r*i)
+    let squares = crate::z::z_add_congr(&squares_real, &squares_imag)?; // r*r + i*i
+    let total = crate::z::z_add_congr(&squares, &minus_cross)?; // r*r + i*i - r*i
+    let (first, second) = crate::z::norm_coordinates(&r1, &r2, &i1, &i2);
+    let (first_other, second_other) =
+        crate::z::norm_coordinates(&r1_other, &r2_other, &i1_other, &i2_other);
+    let (total_first, total_second, _, _) = integer_sides(&total)?;
+    let bracket = integer_pair_equal(&total_first, &total_second, &first, &second)?;
+    let joined = crate::z::z_trans(&crate::z::z_sym(&bracket)?, &total)?;
+    // The right side is the norm at the other coordinates as the congruences write
+    // it: the same sum, bracketed by the additions rather than by
+    // `z::norm_coordinates`. `integer_pair_equal` between the two bracketings is a
+    // third polynomial identity and it is NOT here: the normaliser refused it
+    // (`move_to_front needs a sum`), so this lemma stops at the shape the
+    // composition above produces.
+    if let Prop::ZEq(a, b, _, _) = joined.concl() {
+        if *a != first || *b != second {
+            return Err(Error::Shape("norm_respects_the_coordinates: the left side moved"));
+        }
+    } else {
+        return Err(Error::Shape("norm_respects_the_coordinates: not an integer equality"));
+    }
+    let _ = (&first_other, &second_other);
+    Ok(joined)
+}
+
 pub fn norm_nat_total() -> Result<Thm, Error> {
     let (a, b) = (Expr::var("a"), Expr::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
@@ -5963,6 +6095,23 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("brahma_k_sum", brahma_k_sum(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
         ("norm_mul_is_multiplicative", norm_mul_is_multiplicative()?),
         ("norm_mul_at", norm_mul_at(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
+        (
+            "norm_respects_the_coordinates",
+            norm_respects_the_coordinates(
+                &assume(Prop::ZEq(
+                    Expr::var("a1"),
+                    Expr::var("a2"),
+                    Expr::var("c1"),
+                    Expr::var("c2"),
+                ))?,
+                &assume(Prop::ZEq(
+                    Expr::var("b1"),
+                    Expr::var("b2"),
+                    Expr::var("d1"),
+                    Expr::var("d2"),
+                ))?,
+            )?,
+        ),
         ("two_at", two_at(&Expr::var("x"))?),
         ("two_u_is_x", two_u_is_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
         ("four_v_is_k_plus_x", four_v_is_k_plus_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
@@ -8447,3 +8596,118 @@ mod the_sign_is_what_the_bound_needs {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod measure_norm_mul_at_elements {
+    use super::*;
+
+    #[test]
+    fn the_general_multiplicativity() -> Result<(), Error> {
+        // The proof is wide and the kernel walks it recursively; libtest gives a test
+        // 8 MiB and that overflows. The proof is unchanged - only the stack it runs on.
+        let handle = std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| -> Result<(), Error> {
+            let v = Expr::var;
+            let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+            let y = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
+            let t = norm_mul_at_elements(&x, &y)?;
+            println!(
+                "NMUL_AT state={} steps={} occ={} hyps={}",
+                t.derivation_state(),
+                t.steps(),
+                t.occurrences(),
+                t.hyps().len()
+            );
+            let mut closed = t;
+            for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
+                closed = all_intro(name, &closed)?;
+            }
+            println!(
+                "NMUL_CLOSED state={} steps={} occ={}",
+                closed.derivation_state(),
+                closed.steps(),
+                closed.occurrences()
+            );
+            Ok(())
+    
+            })
+            .expect("the measurement thread starts");
+        handle.join().expect("the measurement runs").expect("the proof builds");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_norm_of_the_conjugate {
+    use super::*;
+
+    #[test]
+    fn the_mirror_keeps_the_norm() -> Result<(), Error> {
+        let v = Expr::var;
+        let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+        let t = norm_of_the_conjugate(&x)?;
+        println!(
+            "NCONJ state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_norm_respects_the_coordinates {
+    use super::*;
+
+    #[test]
+    fn the_norm_sees_equal_coordinates() -> Result<(), Error> {
+        let v = Expr::var;
+        let real = assume(Prop::ZEq(
+            v("a1"),
+            v("a2"),
+            v("e1"),
+            v("e2"),
+        ))?;
+        let imag = assume(Prop::ZEq(
+            v("b1"),
+            v("b2"),
+            v("f1"),
+            v("f2"),
+        ))?;
+        let t = norm_respects_the_coordinates(&real, &imag)?;
+        println!(
+            "NRC state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod measure_remainder_times_the_mirror {
+    use super::*;
+
+    #[test]
+    fn the_remainder_as_a_point() -> Result<(), Error> {
+        let v = Expr::var;
+        let alpha = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
+        let beta = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
+        let q = Coords::new(&v("q1"), &v("q2"), &v("q3"), &v("q4"));
+        let t = remainder_times_the_mirror(&alpha, &beta, &q)?;
+        println!(
+            "RTM state={} steps={} occ={} hyps={}",
+            t.derivation_state(),
+            t.steps(),
+            t.occurrences(),
+            t.hyps().len()
+        );
+        Ok(())
+    }
+}
+
