@@ -161,6 +161,7 @@ metric_multiplication_is_multiplicative	metric	44ca298a1b6f3833
 metric_norm_is_the_determinant	metric	f84940faa3817c7e
 metric_pair_add_zero	metric	026cd48d86e671dd
 metric_split_doubling	metric	4532829e590a150b
+metric_wedge_bilinear	metric	e6b483b74ba593b2
 metric_wedge_is_antisymmetric	metric	90e1a6d6457a5dd4
 min_assoc	tropical	c3d57d3a3a726cad
 min_exists	subtract	8d96b7e7327e34c2

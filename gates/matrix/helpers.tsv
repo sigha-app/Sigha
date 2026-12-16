@@ -660,13 +660,16 @@ ordered_products	metric.rs	83b6f65773d52460
 wedge_is_antisymmetric	metric.rs	2034bab38507bef3
 pair_add_zero	metric.rs	db2565864309bcd6
 split_doubling	metric.rs	876457c56a3cdd39
+names3	metric.rs	a412c9644baa908d
+variables3	metric.rs	578bf69b27b9e4a7
+wedge_bilinear	metric.rs	20225f665839614d
 multiplication	metric.rs	f50f3f719fb6ac01
 determinant	metric.rs	f908be8e928f51a5
 matrix_product	metric.rs	91cbc67b56e543e9
 product	metric.rs	009ff965cabb409d
 norm_is_the_determinant	metric.rs	7f4450aee7c3fef6
 multiplication_is_multiplicative	metric.rs	8232149ec9c2a774
-derived	metric.rs	2fa8930c2c1a0b38
+derived	metric.rs	8a2e61c758e9e612
 not	neg.rs	9f446016deafd6b1
 not_intro	neg.rs	2192e30923d5e542
 not_elim	neg.rs	a461e0e306241eb0
