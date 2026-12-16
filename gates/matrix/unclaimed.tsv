@@ -257,7 +257,9 @@ mul_comm_at	instance	peano.rs
 mul_distrib_right	instance	peano.rs
 mul_eq_zero	pending	peano.rs
 mul_fits_from	applied	bounds.rs
+mul_imag_is_associative	pending	eisenstein.rs
 mul_imag_is_the_integer_sum	pending	eisenstein.rs
+mul_is_associative	pending	eisenstein.rs
 mul_is_commutative	instance	eisenstein_nt.rs
 mul_is_three_products	pending	eisenstein.rs
 mul_le_mul	pending	eisenstein.rs
@@ -337,6 +339,7 @@ pull_nine	pending	eisenstein.rs
 pull_nine_at	pending	eisenstein.rs
 pull_three	pending	eisenstein.rs
 pythagoras	pending	lattice.rs
+quadratic_form_zero	pending	eisenstein.rs
 rank_one_determinant	pending	t2.rs
 rank_one_determinant_z	pending	t2.rs
 rational_mul	structural	eisenstein_nt.rs
@@ -462,4 +465,3 @@ zero_or_succ_all	pending	total.rs
 zero_sum_all	pending	peano.rs
 zero_sum_at	instance	peano.rs
 zsub	pending	eisenstein.rs
-quadratic_form_zero	pending	eisenstein.rs

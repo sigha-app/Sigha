@@ -190,7 +190,7 @@ derived	c3.rs	0b53a0dc2fecf184
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	6703180e5ce3c2fd
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	c5c69e12d6e0aac0
+derived	eisenstein.rs	eae3b2389b4f62fc
 derived	eisenstein_nt.rs	ee0d7c39db235e4c
 derived	fraction.rs	60fe73a18e189b8a
 derived	gauss.rs	83309a339e3aabf3
@@ -501,7 +501,9 @@ mul_distrib_right	peano.rs	0710eb3f7a6d83e9
 mul_eq_zero	peano.rs	c9acacc27961c362
 mul_fits	bounds.rs	3c1a8f22f80ef2e7
 mul_fits_from	bounds.rs	942b5351f5504f7e
+mul_imag_is_associative	eisenstein.rs	098dc0ffcae71307
 mul_imag_is_the_integer_sum	eisenstein.rs	f0753615fcdcee86
+mul_is_associative	eisenstein.rs	81835cc3cb261df5
 mul_is_commutative	eisenstein_nt.rs	90207e2be4263791
 mul_is_three_products	eisenstein.rs	a36b063717ec2d98
 mul_le_mul	eisenstein.rs	72276820e755c42d
