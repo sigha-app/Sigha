@@ -190,7 +190,7 @@ derived	c3.rs	0b53a0dc2fecf184
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	6703180e5ce3c2fd
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	ce44cac13894101b
+derived	eisenstein.rs	c5c69e12d6e0aac0
 derived	eisenstein_nt.rs	ee0d7c39db235e4c
 derived	fraction.rs	60fe73a18e189b8a
 derived	gauss.rs	83309a339e3aabf3
@@ -264,9 +264,11 @@ environment	elaborate.rs	6ee70ca8b78cfd74
 equation	defs.rs	f58090690fc90e2e
 equivalent	fraction.rs	44529a99a4d05235
 equivalent_refl	fraction.rs	5d95298b9e2041a1
+eval_closed	tactics.rs	6a2640e0248f31bb
 eval_lit	kernel.rs	bf2bb3e2b6dcdb41
 eval_math	machine.rs	837ef03bb4e94c6c
 eval_numeral	sum.rs	8d8bba7429bbb294
+eval_pair	tactics.rs	f121c1be44ac87de
 eval_u64	machine.rs	fff39bb2ed21619b
 evaluate	gauss.rs	26e0e0455ab0ecf8
 even	parity.rs	04ef50a1f7575372
@@ -444,6 +446,7 @@ le_of_eq_right	tropical.rs	845f19b985aa8323
 le_of_not_succ_le	total.rs	9241d1f0d7dfe6d5
 le_prop	fraction.rs	2b041046bed993a8
 le_refl	pua_policy.rs	88ccee57bfd81776
+le_succ_cases	peano.rs	e64b77081746da60
 le_total_at	eisenstein.rs	1aa8bc0f279dc897
 le_trans	tropical.rs	30341afc46d247a5
 leaf_count	eisenstein.rs	bbc226c56ea516b2
@@ -480,6 +483,7 @@ min_is_the_least	tropical.rs	6286da2ba53ec927
 min_left	tropical.rs	62d6f2c2c731361e
 min_rel	subtract.rs	1b547fc77c562c1b
 min_right	tropical.rs	95efef1ad5707842
+mirror_identity	eisenstein.rs	ed6f3b642d911b99
 mixed_slack	triangle.rs	708d215bbaa246d0
 mk	pi.rs	bbc883ee60169842
 mono_mul	prove.rs	8684744c7f1f7d03
@@ -487,6 +491,7 @@ move_le_right	pua_policy.rs	0eaf0d6d11f666a8
 move_to_front	eisenstein.rs	64bd3f5cdffd65fa
 mp4_side_field	machine.rs	d017262a5410275e
 mul	grassmann.rs	a448b57c9cfd4f9c
+mul_add_right	grassmann.rs	7d5eab1c8f81f734
 mul_append	prove.rs	3890a10d245f8305
 mul_assoc	prove.rs	27b3debc7f0b9aec
 mul_assoc_at	peano.rs	3e201ffb8c6dddd2
@@ -585,6 +590,7 @@ not_elim	neg.rs	a461e0e306241eb0
 not_intro	neg.rs	2192e30923d5e542
 not_none	c3.rs	60b8d298ea998088
 not_succ_le_self	eisenstein.rs	02361653313f19a0
+nothing_is_below_zero	peano.rs	a740eb7e15526eb8
 numeral_axis	eisenstein_nt.rs	2b077c43e3473c92
 numeral_pairs_are_equal	grassmann.rs	3f48a03c61b2cb03
 numeral_succ	bounds.rs	2cdc238c04ff798e
@@ -848,6 +854,7 @@ step_left	total.rs	f8669dd133aac104
 step_right	total.rs	204c50bdae8532b2
 steps	kernel.rs	5c4bbe130875a519
 strip_zeros	eisenstein.rs	c100c14a6b5ec188
+strong_induction	peano.rs	c68742533b115df3
 structure	tensor.rs	d1e272f69b9a88f0
 sub	subtract.rs	5627389ef8e310ed
 sub_exists	subtract.rs	b32c65634b451dfa
