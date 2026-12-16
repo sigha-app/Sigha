@@ -180,6 +180,79 @@ pub fn split_doubling() -> Result<Thm, Error> {
 }
 
 
+/// The twelve names a statement about three elements binds, outermost first.
+pub fn names3() -> Vec<String> {
+    ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "e1", "e2", "f1", "f2"]
+        .iter()
+        .map(|name| name.to_string())
+        .collect()
+}
+
+/// Three elements at named variables: `u = (a1 - a2) + (b1 - b2)w`, and the same
+/// for `v` with `c, d` and for `w` with `e, f`.
+pub fn variables3() -> (Element, Element, Element) {
+    let entry = |first: &str, second: &str| Int {
+        first: Expr::var(first),
+        second: Expr::var(second),
+    };
+    (
+        Element { real: entry("a1", "a2"), omega: entry("b1", "b2") },
+        Element { real: entry("c1", "c2"), omega: entry("d1", "d2") },
+        Element { real: entry("e1", "e2"), omega: entry("f1", "f2") },
+    )
+}
+
+/// `W(u, v + w) = W(u, v) + W(u, w)`: the determinant is linear in its second
+/// argument, by the rules.
+///
+/// This is the one shape `wedge_is_antisymmetric` does not need. There both sides
+/// are sums of the same eight monomials and the proof is a rearrangement; here the
+/// left side carries `a * (d_v + d_w)` and the right side carries `a*d_v` and
+/// `a*d_w`, so something has to be distributed before anything can be rearranged.
+/// `eisenstein::expand_all` is that something: it opens every product of sums to a
+/// sum of monomials and hands back the proof, so what is left is the same
+/// rearrangement the antisymmetry theorem does.
+///
+/// No field, no signed term, no division: the statement is `ZEq` on the two integer
+/// pairs of each side, which is `a + d = c + b` at the naturals, and `int_neg` is a
+/// pair swap. Nothing new is introduced and no rule is added.
+pub fn wedge_bilinear() -> Result<Thm, Error> {
+    let (u, v, w) = variables3();
+    // `v + w` is an element, which is one `int_add` per coordinate.
+    let sum = Element {
+        real: int_add(&v.real, &w.real),
+        omega: int_add(&v.omega, &w.omega),
+    };
+    let left = wedge(&u, &sum);
+    let right = int_add(&wedge(&u, &v), &wedge(&u, &w));
+    // The statement carries the work: every one of the four components is written
+    // already multiplied out, with its factors in name order and its sum
+    // right-nested, so the proof has nothing to distribute and nothing to sort.
+    // `flat` is what poses the statement; the proofs it builds are the reason the
+    // expanded term is the same integer, and they are not part of the theorem.
+    let flat = |e: &Expr| -> Result<Expr, Error> {
+        let (expanded, _) = crate::eisenstein::expand_all(e)?;
+        let ordered = ordered_products(&expanded)?;
+        let nested = crate::eisenstein::right_nest(&right_side(&ordered)?)?;
+        right_side(&nested)
+    };
+    let lf = flat(&left.first)?;
+    let ls = flat(&left.second)?;
+    let rf = flat(&right.first)?;
+    let rs = flat(&right.second)?;
+    let lhs = lf.clone() + rs.clone();
+    let rhs = rf.clone() + ls.clone();
+    let nest_lhs = crate::eisenstein::right_nest(&lhs)?;
+    let nest_rhs = crate::eisenstein::right_nest(&rhs)?;
+    let met = crate::eisenstein::align(&right_side(&nest_lhs)?, &right_side(&nest_rhs)?)?;
+    let equation = peano::chain(&[nest_lhs, met, sym(&nest_rhs)?])?;
+    let mut theorem = z_intro(&lf, &ls, &rf, &rs, &equation)?;
+    for name in names3().iter().rev() {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
 /// The matrix of multiplication by `x = a + b*w`, over the basis `{1, w}`.
 ///
 /// The columns are where the basis goes: `x*1 = a + b*w`, and
@@ -286,6 +359,7 @@ pub const LABEL: &str = "derived about the metric";
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("metric_wedge_is_antisymmetric", wedge_is_antisymmetric()?),
+        ("metric_wedge_bilinear", wedge_bilinear()?),
         ("metric_pair_add_zero", pair_add_zero()?),
         ("metric_split_doubling", split_doubling()?),
         (

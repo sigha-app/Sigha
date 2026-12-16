@@ -66,36 +66,36 @@ different things and a page that mixed them would be wrong twice over.
 
 | number | value | counter |
 | --- | --- | --- |
-| theorems | 318 | rows of `derived()`, rebuilt by the kernel |
+| theorems | 319 | rows of `derived()`, rebuilt by the kernel |
 | modules | 27 | `catalogue::MODULES` |
-| rule applications (uses) | 6,348,164 | `Thm::occurrences`, summed |
-| rule applications (records) | 1,017,455 = 1,016,571 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
+| rule applications (uses) | 6,349,975 | `Thm::occurrences`, summed |
+| rule applications (records) | 1,017,886 = 1,017,002 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
 | assumptions | 44 | `Thm::hyps`, summed |
-| emittable derivations | 304 | `Thm::derivation_state` |
+| emittable derivations | 305 | `Thm::derivation_state` |
 | derivations with a hole | 13 | `Thm::derivation_state` |
 | no derivation to emit | 1 | `Thm::derivation_state` |
 | prover-backed | 13 | `Thm::prover_backed` |
-| dependencies (edges) | 455 | `depends on`, below |
+| dependencies (edges) | 457 | `depends on`, below |
 
 ### The two counters, and the 1 rows that have no derivation
 
 The totals above mix two different measurements, and the split is the honest number:
 `Thm::steps` walks a recorded derivation, and a theorem with no derivation has none to walk,
-so the kernel returns its `occurrences` instead. A single 1,017,455 therefore holds real distinct
+so the kernel returns its `occurrences` instead. A single 1,017,886 therefore holds real distinct
 steps for the rows that have a trace and plain tree sizes for the rows that do not.
 
 | set | theorems | what `Thm::steps` returns | what that number is | `Thm::occurrences` |
 | --- | --- | --- | --- | --- |
-| with a recorded derivation | 317 | 1,016,571 | distinct rule applications, measured | 6,347,280 |
-| ... of which emittable | 304 | 1,015,820 | measured | 6,346,529 |
+| with a recorded derivation | 318 | 1,017,002 | distinct rule applications, measured | 6,349,091 |
+| ... of which emittable | 305 | 1,016,251 | measured | 6,348,340 |
 | ... of which a derivation with a hole | 13 | 751 | measured | 751 |
 | no derivation to record | 1 | 884 | **tree size, not a cost**: `occurrences` returned instead | 884 |
-| **all** | **318** | **1,017,455** = 1,016,571 + 884 | 1,016,571 measured, 884 tree size | **6,348,164** = 6,347,280 + 884 |
+| **all** | **319** | **1,017,886** = 1,017,002 + 884 | 1,017,002 measured, 884 tree size | **6,349,975** = 6,349,091 + 884 |
 
 **884 is not a cost and is never added to one.** It is the size of the trees of the 1 rows
-that have no derivation to walk, so a reader who takes the 1,017,455 as the price of the library is
+that have no derivation to walk, so a reader who takes the 1,017,886 as the price of the library is
 adding a measurement to a measurement of something else. The price of the derivations the
-tree holds is 1,016,571, and the other 884 is what those 1 statements weigh.
+tree holds is 1,017,002, and the other 884 is what those 1 statements weigh.
 
 The occurrences column needs no split: it counts the tree either way.
 
@@ -155,7 +155,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `kraft` | 29 | 43,918 | 0 | agrees |
 | `lattice` | 6 | 1,048,281 | 0 | agrees |
 | `machine` | 10 | 179 | 10 | agrees |
-| `metric` | 5 | 54,085 | 0 | agrees |
+| `metric` | 6 | 55,896 | 0 | agrees |
 | `order` | 14 | 3,986 | 11 | agrees |
 | `parity` | 3 | 443 | 0 | agrees |
 | `peano` | 23 | 9,763 | 0 | agrees |
@@ -169,7 +169,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `tropical` | 3 | 1,220 | 0 | agrees |
 | `z` | 17 | 21,005 | 7 | agrees |
 | `zorder` | 6 | 3,677 | 0 | agrees |
-| **all** | **318** | **6,348,164** | **44** | agrees with the pin's `all` row |
+| **all** | **319** | **6,349,975** | **44** | agrees with the pin's `all` row |
 
 The pin's own `all` row reads 278 theorems, 1,856,749 occurrences and 40 assumptions.
 Every one of the 23 module rows matches, so there is no difference to name on the count.
@@ -405,7 +405,7 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 
 `N(a + bw) = a^2 - ab + b^2` is the form this lane is built on, and the naturals have no `-`, so the form is stated through `ZEq`. `eisenstein_nt` carries the predicates (divides, unit, associate, prime, irreducible) and their laws; `metric` the Gram matrix and the polar forms; `trig` the law of cosines in the one place this kernel can state it, distances in `Z[w]` squared.
 
-139 theorems: `eisenstein` 87, `eisenstein_nt` 25, `gauss` 7, `lattice` 6, `metric` 5, `trig` 3, `triangle` 6. Cost 5,481,452 occurrences, 782,634 records.
+140 theorems: `eisenstein` 87, `eisenstein_nt` 25, `gauss` 7, `lattice` 6, `metric` 6, `trig` 3, `triangle` 6. Cost 5,483,263 occurrences, 783,065 records.
 
 | theorem | statement | under | steps | occ | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -439,7 +439,7 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 | `cross_square` | `(((a * d) + (b * c)) * ((a * d) + (b * c))) = ((((a * d) * (a * d)) + ((b * c) * (a * d))) + (((a * d) * (b * c)) + ((b * c) * (b * c))))` | - | 239 | 1,507 | emittable | `expand_mul` | `cross_six` | `eisenstein.rs:1778` |
 | `brahma_square` | `(((3 * (b * d)) + k) = (a * c) -> ((((3 * (b * d)) * (3 * (b * d))) + (k * (3 * (b * d)))) + (((3 * (b * d)) * k) + (k * k))) = ((a * c) * (a * c)))` | - | 244 | 1,513 | emittable | `expand_mul` | `brahma_k_sum` | `eisenstein.rs:1029` |
 | `brahma_scaled` | `(((3 * (b * d)) + k) = (a * c) -> (((b * d) * (3 * (b * d))) + ((b * d) * k)) = ((b * d) * (a * c)))` | - | 129 | 207 | emittable | - | `brahma_k_left` | `eisenstein.rs:1047` |
-| `right_nest` | `((x + y) + z) = (x + (y + z))` | - | 35 | 35 | emittable | - | `brahma`, `divides_mul_left`, `four_sum_square`, `four_v_is_k_plus_x`, `metric_split_doubling`, `metric_wedge_is_antisymmetric`, `mul_imag_is_the_integer_sum`, `mul_is_commutative`, `mul_is_three_products`, `mul_real_is_the_integer_difference`, `norm_mul_at_mirror`, `norm_mul_is_multiplicative`, `norm_nat_shape`, `norm_respects_the_coordinates`, `norm_sum_of_two`, `norm_sum_of_two_grows`, `norm_sum_of_two_mixed`, `norm_z_zero_signed`, `residue_numerator_sharp_third`, `three_products_are_an_algorithm`, `two_u_is_x`, `unit_of_norm_one` | `eisenstein.rs:1086` |
+| `right_nest` | `((x + y) + z) = (x + (y + z))` | - | 35 | 35 | emittable | - | `brahma`, `divides_mul_left`, `four_sum_square`, `four_v_is_k_plus_x`, `metric_split_doubling`, `metric_wedge_bilinear`, `metric_wedge_is_antisymmetric`, `mul_imag_is_the_integer_sum`, `mul_is_commutative`, `mul_is_three_products`, `mul_real_is_the_integer_difference`, `norm_mul_at_mirror`, `norm_mul_is_multiplicative`, `norm_nat_shape`, `norm_respects_the_coordinates`, `norm_sum_of_two`, `norm_sum_of_two_grows`, `norm_sum_of_two_mixed`, `norm_z_zero_signed`, `residue_numerator_sharp_third`, `three_products_are_an_algorithm`, `two_u_is_x`, `unit_of_norm_one` | `eisenstein.rs:1086` |
 | `brahma_k_sum` | `(((3 * (b * d)) + k) = (a * c) -> ((k * k) + (6 * ((a * b) * (c * d)))) = (((a * c) * (a * c)) + (9 * ((b * d) * (b * d)))))` | - | 2,246 | 10,170 | emittable | `brahma_k_left`, `brahma_square`, `three_bd_square`, `twice_nine` | `norm_mul_at` | `eisenstein.rs:1655` |
 | `norm_mul_is_multiplicative` | `forall a. forall b. forall c. forall d. ((((((((a * c) + (0 * 0)) + (b * 0)) + (0 * d)) * ((((a * c) + (0 * 0)) + (b * 0)) + (0 * d))) + (((((a * 0) + (0 * c)) + (b * d)) + (0 * 0)) * ((((a * 0) + (0 * c)) + (b * d)) + (0 * 0)))) + (((((((((a * d) + (0 * 0)) + (b * c)) + (0 * 0)) + (b * 0)) + (0 * d)) * ((((((a * d) + (0 * 0)) + (b * c)) + (0 * 0)) + (b * 0)) + (0 * d))) + (((((((a * 0) + (0 * d)) + (b * 0)) + (0 * c)) + (b * d)) + (0 * 0)) * ((((((a * 0) + (0 * d)) + (b * 0)) + (0 * c)) + (b * d)) + (0 * 0)))) + ((((((a * c) + (0 * 0)) + (b * 0)) + (0 * d)) * ((((((a * 0) + (0 * d)) + (b * 0)) + (0 * c)) + (b * d)) + (0 * 0))) + (((((a * 0) + (0 * c)) + (b * d)) + (0 * 0)) * ((((((a * d) + (0 * 0)) + (b * c)) + (0 * 0)) + (b * 0)) + (0 * d)))))) - (((((((a * c) + (0 * 0)) + (b * 0)) + (0 * d)) * ((((a * 0) + (0 * c)) + (b * d)) + (0 * 0))) + (((((a * 0) + (0 * c)) + (b * d)) + (0 * 0)) * ((((a * c) + (0 * 0)) + (b * 0)) + (0 * d)))) + (((((((((a * d) + (0 * 0)) + (b * c)) + (0 * 0)) + (b * 0)) + (0 * d)) * ((((((a * 0) + (0 * d)) + (b * 0)) + (0 * c)) + (b * d)) + (0 * 0))) + (((((((a * 0) + (0 * d)) + (b * 0)) + (0 * c)) + (b * d)) + (0 * 0)) * ((((((a * d) + (0 * 0)) + (b * c)) + (0 * 0)) + (b * 0)) + (0 * d)))) + ((((((a * c) + (0 * 0)) + (b * 0)) + (0 * d)) * ((((((a * d) + (0 * 0)) + (b * c)) + (0 * 0)) + (b * 0)) + (0 * d))) + (((((a * 0) + (0 * c)) + (b * d)) + (0 * 0)) * ((((((a * 0) + (0 * d)) + (b * 0)) + (0 * c)) + (b * d)) + (0 * 0))))))) = ((((((a * a) + (0 * 0)) + (((b * b) + (0 * 0)) + ((a * 0) + (0 * b)))) * (((c * c) + (0 * 0)) + (((d * d) + (0 * 0)) + ((c * 0) + (0 * d))))) + ((((a * 0) + (0 * a)) + (((b * 0) + (0 * b)) + ((a * b) + (0 * 0)))) * (((c * 0) + (0 * c)) + (((d * 0) + (0 * d)) + ((c * d) + (0 * 0)))))) - (((((a * a) + (0 * 0)) + (((b * b) + (0 * 0)) + ((a * 0) + (0 * b)))) * (((c * 0) + (0 * c)) + (((d * 0) + (0 * d)) + ((c * d) + (0 * 0))))) + ((((a * 0) + (0 * a)) + (((b * 0) + (0 * b)) + ((a * b) + (0 * 0)))) * (((c * c) + (0 * 0)) + (((d * d) + (0 * 0)) + ((c * 0) + (0 * d)))))))` | - | 30,412 | 303,322 | emittable | `align`, `expand_mul`, `right_nest` | - | `eisenstein.rs:7440` |
 | `norm_mul_at` | `(((3 * (b * d)) + k) = (a * c) -> (((a * a) + (3 * (b * b))) * ((c * c) + (3 * (d * d)))) = ((k * k) + (3 * (((a * d) + (b * c)) * ((a * d) + (b * c))))))` | - | 7,525 | 31,431 | emittable | `brahma`, `brahma_k_sum` | `norm_mul_at_unconditional` | `eisenstein.rs:1697` |
@@ -473,7 +473,7 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 | `regroup` | `((x * y) * (z * w)) = ((x * z) * (y * w))` | - | 878 | 2,126 | emittable | - | `bd_ac`, `brahma`, `brahma_right_norm`, `cross_canonical`, `norm_mul_at_mirror`, `pull_nine` | `eisenstein.rs:1362` |
 | `twice_three` | `((3 * x) + (3 * x)) = (6 * x)` | - | 219 | 653 | emittable | `mul_distrib_right` | `brahma_right_norm`, `six_is_k_products`, `three_bd_square` | `eisenstein.rs:1326` |
 | `cross_six` | `(3 * (((a * d) + (b * c)) * ((a * d) + (b * c)))) = (((3 * ((a * d) * (a * d))) + (3 * ((b * c) * (a * d)))) + ((3 * ((a * d) * (b * c))) + (3 * ((b * c) * (b * c)))))` | - | 253 | 2,115 | emittable | `cross_square` | `brahma_right_norm` | `eisenstein.rs:1336` |
-| `align` | `(x + (y + z)) = (z + (y + x))` | - | 91 | 193 | emittable | `move_to_front` | `brahma`, `divides_mul_left`, `four_sum_square`, `four_v_is_k_plus_x`, `metric_split_doubling`, `metric_wedge_is_antisymmetric`, `mul_imag_is_the_integer_sum`, `mul_is_commutative`, `mul_is_three_products`, `mul_real_is_the_integer_difference`, `norm_mul_at_mirror`, `norm_mul_is_multiplicative`, `norm_nat_shape`, `norm_respects_the_coordinates`, `norm_sum_of_two`, `norm_sum_of_two_grows`, `norm_sum_of_two_mixed`, `norm_z_zero_signed`, `residue_numerator_sharp_third`, `three_products_are_an_algorithm`, `two_u_is_x`, `unit_of_norm_one` | `eisenstein.rs:1105` |
+| `align` | `(x + (y + z)) = (z + (y + x))` | - | 91 | 193 | emittable | `move_to_front` | `brahma`, `divides_mul_left`, `four_sum_square`, `four_v_is_k_plus_x`, `metric_split_doubling`, `metric_wedge_bilinear`, `metric_wedge_is_antisymmetric`, `mul_imag_is_the_integer_sum`, `mul_is_commutative`, `mul_is_three_products`, `mul_real_is_the_integer_difference`, `norm_mul_at_mirror`, `norm_mul_is_multiplicative`, `norm_nat_shape`, `norm_respects_the_coordinates`, `norm_sum_of_two`, `norm_sum_of_two_grows`, `norm_sum_of_two_mixed`, `norm_z_zero_signed`, `residue_numerator_sharp_third`, `three_products_are_an_algorithm`, `two_u_is_x`, `unit_of_norm_one` | `eisenstein.rs:1105` |
 | `distance_le_of_region` | `((((q + kd) + q) + k) = N -> ((2 * (q + kd)) <= (q + N) (witness j1) -> kd <= (q + k) (witness j1)))` | - | 427 | 983 | emittable | `le_cancel_right`, `le_congr_left`, `le_congr_right`, `two_at` | - | `eisenstein.rs:4556` |
 | `region_sharp` | `(n = ((kd * kd) + ((q + kd) * q)) -> ((((q + kd) + q) + k) = N -> ((2 * (q + kd)) <= (q + N) (witness j1) -> exists k. ((3 * n) + k) = (N * N))))` | - | 4,302 | 35,022 | emittable | `add_le_left`, `add_le_right`, `four_norm`, `four_sum_square`, `le_cancel_right`, `le_congr_left`, `le_congr_right`, `le_mul_cancel_right`, `le_trans`, `mul_distrib_right`, `mul_le_left`, `three_at`, `two_at` | - | `eisenstein.rs:4743` |
 | `region_mixed` | `(n = (((p * p) + (p * q)) + (q * q)) -> ((((2 * p) + q) + k) = N -> ((p + (2 * q)) <= N (witness j2) -> exists k. ((3 * n) + k) = (N * N))))` | - | 4,422 | 35,570 | emittable | `add_le_left`, `add_le_right`, `four_sum_form`, `four_sum_square`, `le_cancel_right`, `le_congr_left`, `le_congr_right`, `le_mul_cancel_right`, `le_trans`, `mul_distrib_right`, `mul_le_left`, `three_at`, `two_at` | - | `eisenstein.rs:5036` |
@@ -535,6 +535,7 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 | `lattice_form_one_omega` † | `((((((1 * 0) + (0 * 0)) + ((1 * 0) + (0 * 0))) + ((1 * 0) + (0 * 1))) + ((((0 * 1) + (0 * 0)) + ((0 * 1) + (0 * 0))) + ((0 * 0) + (0 * 0)))) - (((((1 * 0) + (0 * 0)) + ((1 * 0) + (0 * 0))) + ((1 * 1) + (0 * 0))) + ((((0 * 0) + (0 * 1)) + ((0 * 0) + (0 * 1))) + ((0 * 0) + (0 * 0))))) = (0 - 1)` | - | 491 | 491 | emittable | - | - | `lattice.rs:293` |
 | `lattice_pythagoras` † | `forall are_1. forall are_2. forall aim_1. forall aim_2. forall bre_1. forall bre_2. forall bim_1. forall bim_2. (((((((are_1 * bre_1) + (are_2 * bre_2)) + ((are_1 * bre_1) + (are_2 * bre_2))) + ((are_1 * bim_2) + (are_2 * bim_1))) + ((((aim_1 * bim_1) + (aim_2 * bim_2)) + ((aim_1 * bim_1) + (aim_2 * bim_2))) + ((aim_1 * bre_2) + (aim_2 * bre_1)))) = (((((are_1 * bre_2) + (are_2 * bre_1)) + ((are_1 * bre_2) + (are_2 * bre_1))) + ((are_1 * bim_1) + (are_2 * bim_2))) + ((((aim_1 * bim_2) + (aim_2 * bim_1)) + ((aim_1 * bim_2) + (aim_2 * bim_1))) + ((aim_1 * bre_1) + (aim_2 * bre_2)))) -> (((((are_1 + bre_1) * (are_1 + bre_1)) + ((are_2 + bre_2) * (are_2 + bre_2))) + ((((are_1 + bre_1) * (aim_2 + bim_2)) + ((are_2 + bre_2) * (aim_1 + bim_1))) + (((aim_1 + bim_1) * (aim_1 + bim_1)) + ((aim_2 + bim_2) * (aim_2 + bim_2))))) - ((((are_1 + bre_1) * (are_2 + bre_2)) + ((are_2 + bre_2) * (are_1 + bre_1))) + ((((are_1 + bre_1) * (aim_1 + bim_1)) + ((are_2 + bre_2) * (aim_2 + bim_2))) + (((aim_1 + bim_1) * (aim_2 + bim_2)) + ((aim_2 + bim_2) * (aim_1 + bim_1)))))) = (((((are_1 * are_1) + (are_2 * are_2)) + (((are_1 * aim_2) + (are_2 * aim_1)) + ((aim_1 * aim_1) + (aim_2 * aim_2)))) + (((bre_1 * bre_1) + (bre_2 * bre_2)) + (((bre_1 * bim_2) + (bre_2 * bim_1)) + ((bim_1 * bim_1) + (bim_2 * bim_2))))) - ((((are_1 * are_2) + (are_2 * are_1)) + (((are_1 * aim_1) + (are_2 * aim_2)) + ((aim_1 * aim_2) + (aim_2 * aim_1)))) + (((bre_1 * bre_2) + (bre_2 * bre_1)) + (((bre_1 * bim_1) + (bre_2 * bim_2)) + ((bim_1 * bim_2) + (bim_2 * bim_1))))))) and ((((((are_1 + bre_1) * (are_1 + bre_1)) + ((are_2 + bre_2) * (are_2 + bre_2))) + ((((are_1 + bre_1) * (aim_2 + bim_2)) + ((are_2 + bre_2) * (aim_1 + bim_1))) + (((aim_1 + bim_1) * (aim_1 + bim_1)) + ((aim_2 + bim_2) * (aim_2 + bim_2))))) - ((((are_1 + bre_1) * (are_2 + bre_2)) + ((are_2 + bre_2) * (are_1 + bre_1))) + ((((are_1 + bre_1) * (aim_1 + bim_1)) + ((are_2 + bre_2) * (aim_2 + bim_2))) + (((aim_1 + bim_1) * (aim_2 + bim_2)) + ((aim_2 + bim_2) * (aim_1 + bim_1)))))) = (((((are_1 * are_1) + (are_2 * are_2)) + (((are_1 * aim_2) + (are_2 * aim_1)) + ((aim_1 * aim_1) + (aim_2 * aim_2)))) + (((bre_1 * bre_1) + (bre_2 * bre_2)) + (((bre_1 * bim_2) + (bre_2 * bim_1)) + ((bim_1 * bim_1) + (bim_2 * bim_2))))) - ((((are_1 * are_2) + (are_2 * are_1)) + (((are_1 * aim_1) + (are_2 * aim_2)) + ((aim_1 * aim_2) + (aim_2 * aim_1)))) + (((bre_1 * bre_2) + (bre_2 * bre_1)) + (((bre_1 * bim_1) + (bre_2 * bim_2)) + ((bim_1 * bim_2) + (bim_2 * bim_1)))))) -> (((((are_1 * bre_1) + (are_2 * bre_2)) + ((are_1 * bre_1) + (are_2 * bre_2))) + ((are_1 * bim_2) + (are_2 * bim_1))) + ((((aim_1 * bim_1) + (aim_2 * bim_2)) + ((aim_1 * bim_1) + (aim_2 * bim_2))) + ((aim_1 * bre_2) + (aim_2 * bre_1)))) = (((((are_1 * bre_2) + (are_2 * bre_1)) + ((are_1 * bre_2) + (are_2 * bre_1))) + ((are_1 * bim_1) + (are_2 * bim_2))) + ((((aim_1 * bim_2) + (aim_2 * bim_1)) + ((aim_1 * bim_2) + (aim_2 * bim_1))) + ((aim_1 * bre_1) + (aim_2 * bre_2))))))` | - | 70,509 | 406,578 | emittable | `lattice_norm_add` | - | `lattice.rs:307` |
 | `metric_wedge_is_antisymmetric` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall d1. forall d2. ((((a1 * d1) + (a2 * d2)) + ((b1 * c2) + (b2 * c1))) - (((a1 * d2) + (a2 * d1)) + ((b1 * c1) + (b2 * c2)))) = ((((c1 * b2) + (c2 * b1)) + ((d1 * a1) + (d2 * a2))) - (((c1 * b1) + (c2 * b2)) + ((d1 * a2) + (d2 * a1))))` | - | 412 | 2,438 | emittable | `align`, `right_nest` | - | `metric.rs:120` |
+| `metric_wedge_bilinear` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall d1. forall d2. forall e1. forall e2. forall f1. forall f2. (((a1 * d1) + ((a1 * f1) + ((a2 * d2) + ((a2 * f2) + ((b1 * c2) + ((b1 * e2) + ((b2 * c1) + (b2 * e1)))))))) - ((a1 * d2) + ((a1 * f2) + ((a2 * d1) + ((a2 * f1) + ((b1 * c1) + ((b1 * e1) + ((b2 * c2) + (b2 * e2))))))))) = (((a1 * d1) + ((a2 * d2) + ((b1 * c2) + ((b2 * c1) + ((a1 * f1) + ((a2 * f2) + ((b1 * e2) + (b2 * e1)))))))) - ((a1 * d2) + ((a2 * d1) + ((b1 * c1) + ((b2 * c2) + ((a1 * f2) + ((a2 * f1) + ((b1 * e1) + (b2 * e2)))))))))` | - | 431 | 1,811 | emittable | `align`, `right_nest` | - | `metric.rs:219` |
 | `metric_pair_add_zero` | `forall a. forall b. ((a + 0) - (b + 0)) = (a - b)` | - | 23 | 23 | emittable | - | - | `metric.rs:142` |
 | `metric_split_doubling` | `forall p. forall q. forall r. forall s. forall m. forall n. ((((p + r) + m) + ((p + r) + n)) - (((q + s) + n) + ((q + s) + m))) = (((p + p) + (r + r)) - ((q + q) + (s + s)))` | - | 354 | 1,540 | emittable | `align`, `right_nest` | - | `metric.rs:164` |
 | `metric_norm_is_the_determinant` | `forall a1. forall a2. forall b1. forall b2. ((((a1 * (a1 + b2)) + (a2 * (a2 + b1))) + ((b2 * b2) + (b1 * b1))) - (((a1 * (a2 + b1)) + (a2 * (a1 + b2))) + ((b2 * b1) + (b1 * b2)))) = ((((a1 * a1) + (a2 * a2)) + (((b1 * b1) + (b2 * b2)) + ((a1 * b2) + (a2 * b1)))) - (((a1 * a2) + (a2 * a1)) + (((b1 * b2) + (b2 * b1)) + ((a1 * b1) + (a2 * b2)))))` | - | 2,311 | 9,309 | emittable | - | `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `fraction_symmetric`, `fraction_transitive` | `tactics.rs:82` |
@@ -746,16 +747,16 @@ a route that comes back has to beat them first.
 
 ## The shape of the graph
 
-455 edges over 318 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
+457 edges over 319 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
 The twelve most-used theorems, by how many registered theorems reach them:
 
 | theorem | used by | steps | module |
 | --- | --- | --- | --- |
 | `mul_distrib_right` | 28 | 214 | `peano` |
 | `mul_one` | 28 | 167 | `divmod` |
-| `align` | 22 | 91 | `eisenstein` |
+| `align` | 23 | 91 | `eisenstein` |
+| `right_nest` | 23 | 35 | `eisenstein` |
 | `le_congr_right` | 22 | 5 | `order` |
-| `right_nest` | 22 | 35 | `eisenstein` |
 | `le_congr_left` | 20 | 7 | `order` |
 | `le_trans` | 17 | 39 | `order` |
 | `mul_le_left` | 15 | 130 | `order` |
@@ -768,10 +769,10 @@ The twelve most-used theorems, by how many registered theorems reach them:
 `right_nest` and `align` are `eisenstein`'s own rewriters, and `le_congr_left`,
 `le_congr_right`, `le_trans` and `le_total` are what `order` and `total` exist for.
 
-## Unused: 128 theorems nothing in the library calls
+## Unused: 129 theorems nothing in the library calls
 
 A theorem is unused here when no function in `crates/burhan/src`, outside its own definition,
-`derived()` and `peano::report()`, calls its builder. That is 128 of 318. Almost all of them are
+`derived()` and `peano::report()`, calls its builder. That is 129 of 319. Almost all of them are
 the library's claims: a law, or a statement about a program constant, that exists to be read
 and to be checked by the matrix rather than to be used by the next proof. The rest are
 helpers nobody calls, and those are the orphans the library should either use or stop
@@ -800,7 +801,7 @@ calls them, and no matrix cell claims them.
 
 **The rule and its date.** A counter whose definition changes carries its definition and the date beside it, or the next reader compares two numbers that were never the same thing. This one is 98 unused at `f8b1a6bb`, 15 December 2026, by the rule in the paragraph above. The number before it was 156, under a looser rule that counted any mention of a builder as a call; that rule is not used, and the 156 is not quoted as a comparison. **A number that is retired stays written with its date.** A counter whose definition changes again leaves the old figure in place, dated, rather than deleting it: the date is what stops a retired number coming back later with nobody able to say where it came from.
 
-### Unused claims: 116 final results nobody builds on
+### Unused claims: 117 final results nobody builds on
 
 These are not orphans. Each is a law the module exists to state (`pending` in
 `gates/matrix/unclaimed.tsv`: it should have a matrix cell and does not), a claim that
@@ -862,6 +863,7 @@ the `used by` column by hand.
 | `metric_norm_is_the_determinant` | `forall a1. forall a2. forall b1. forall b2. ((((a1 * (a1 + b2)) + (a2 * (a2 + b1))) + ((b2 * b2) + (b1 * b1))) - (((a1 * (a2 + b1)) + (a2 * (a1 + b2))) + ((b2 * b1) + (b1 * b2)))) = ((((a1 * a1) + (a2 * a2)) + (((b1 * b1) + (b2 * b2)) + ((a1 * b2) + (a2 * b1)))) - (((a1 * a2) + (a2 * a1)) + (((b1 * b2) + (b2 * b1)) + ((a1 * b1) + (a2 * b2)))))` | 2,311 | `has a cell` | `metric` |
 | `metric_pair_add_zero` | `forall a. forall b. ((a + 0) - (b + 0)) = (a - b)` | 23 | `has a cell` | `metric` |
 | `metric_split_doubling` | `forall p. forall q. forall r. forall s. forall m. forall n. ((((p + r) + m) + ((p + r) + n)) - (((q + s) + n) + ((q + s) + m))) = (((p + p) + (r + r)) - ((q + q) + (s + s)))` | 354 | `has a cell` | `metric` |
+| `metric_wedge_bilinear` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall d1. forall d2. forall e1. forall e2. forall f1. forall f2. (((a1 * d1) + ((a1 * f1) + ((a2 * d2) + ((a2 * f2) + ((b1 * c2) + ((b1 * e2) + ((b2 * c1) + (b2 * e1)))))))) - ((a1 * d2) + ((a1 * f2) + ((a2 * d1) + ((a2 * f1) + ((b1 * c1) + ((b1 * e1) + ((b2 * c2) + (b2 * e2))))))))) = (((a1 * d1) + ((a2 * d2) + ((b1 * c2) + ((b2 * c1) + ((a1 * f1) + ((a2 * f2) + ((b1 * e2) + (b2 * e1)))))))) - ((a1 * d2) + ((a2 * d1) + ((b1 * c1) + ((b2 * c2) + ((a1 * f2) + ((a2 * f1) + ((b1 * e1) + (b2 * e2)))))))))` | 431 | `has a cell` | `metric` |
 | `metric_wedge_is_antisymmetric` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall d1. forall d2. ((((a1 * d1) + (a2 * d2)) + ((b1 * c2) + (b2 * c1))) - (((a1 * d2) + (a2 * d1)) + ((b1 * c1) + (b2 * c2)))) = ((((c1 * b2) + (c2 * b1)) + ((d1 * a1) + (d2 * a2))) - (((c1 * b1) + (c2 * b2)) + ((d1 * a2) + (d2 * a1))))` | 412 | `has a cell` | `metric` |
 | `min_exists` | `forall a. forall b. exists c. ((c = a and exists k. (a + k) = b) or (c = b and exists k. (b + k) = a))` | 190 | `pending` | `subtract` |
 | `mul_distinct` | `forall a. forall b. forall m. ((a = b -> false) -> ((a * S(m)) = (b * S(m)) -> false))` | 674 | `has a cell` | `peano` |
