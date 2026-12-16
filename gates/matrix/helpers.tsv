@@ -190,7 +190,7 @@ derived	c3.rs	0b53a0dc2fecf184
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	6703180e5ce3c2fd
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	4ef5059022d39ce2
+derived	eisenstein.rs	ce44cac13894101b
 derived	eisenstein_nt.rs	ee0d7c39db235e4c
 derived	fraction.rs	60fe73a18e189b8a
 derived	gauss.rs	83309a339e3aabf3
@@ -700,6 +700,7 @@ pull_nine_at	eisenstein.rs	952454616bd78e36
 pull_out	fraction.rs	89b447910f7e84ee
 pull_three	eisenstein.rs	3476ad66afc3f5df
 pythagoras	lattice.rs	5f2c9a5203115808
+quadratic_form_zero	eisenstein.rs	5507a9e19155fa1a
 quot	pi.rs	2e5393215c4c5e32
 quotient_eq	divmod.rs	18ebab75759ce6ba
 quotient_le_exists	divmod.rs	b0ad4afa8f2f7f68

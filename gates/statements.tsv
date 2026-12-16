@@ -234,6 +234,7 @@ pull_factor	eisenstein	27dba7c9060a448a
 pull_nine	eisenstein	9a0c6730c5a29b62
 pull_nine_at	eisenstein	175cd9ff3a98af9a
 pull_three	eisenstein	7dc68fcfdef44c84
+quadratic_form_zero	eisenstein	4b9de391fbe7f3ec
 quotient_le_dividend	divmod	6eb225348bd86f6c
 rational_mul_is_coordinatewise	eisenstein_nt	36b87ba8660dcd23
 region_mixed	eisenstein	d626417fba5080dd
