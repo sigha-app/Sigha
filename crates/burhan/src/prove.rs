@@ -1731,7 +1731,11 @@ pub fn scripted(text: &str, name: &str) -> Result<Thm, Diagnostic> {
 ///
 /// `Ok(None)` is a script that ran out of steps with the goal still open, which is
 /// an unsolved goal and not an error.
-fn run_script(
+///
+/// The one walker: `:= by` blocks reach it through `check_module`, and a
+/// standalone script reaches it through `script::run`. It is `pub(crate)` so
+/// there is one meaning for a step and not two.
+pub(crate) fn run_script(
     script: &[Tactic],
     statement: &Prop,
     env: Option<&crate::data::Env>,
@@ -1809,11 +1813,26 @@ fn run_script(
             continue;
         }
         let tactic: &dyn Step = match step {
-            Tactic::Intro(_) => &crate::tactics::Intros,
+            Tactic::Intro(written) => {
+                // `intro x` names the binder it opens. The engine takes the name
+                // from the goal, so a name written here that is not the goal's
+                // would be a word the step did not mean: refuse it rather than
+                // read it as `intro` and let the script say one thing and do
+                // another.
+                if let (Some(written), Prop::All(bound, _)) = (written, goal.target()) {
+                    if written != bound {
+                        return Err(format!(
+                            "step {number} (`intro {written}`): the goal's binder is `{bound}`"
+                        ));
+                    }
+                }
+                &crate::tactics::Intros
+            }
             Tactic::Rfl => &crate::tactics::Refl,
             Tactic::Exact(_) | Tactic::Assumption => &crate::tactics::Exact,
             Tactic::Constructor => &crate::tactics::Split,
             Tactic::Left => &crate::tactics::OrLeft,
+            Tactic::Le => &crate::tactics::Le,
             Tactic::Zeq => &crate::tactics::Zeq,
             Tactic::Eval => &crate::tactics::Eval,
             Tactic::Right => &crate::tactics::OrRight,

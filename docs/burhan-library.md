@@ -381,7 +381,7 @@ Nothing here computes a division: every theorem takes the division as a hypothes
 | `z_cancel_right` | `(((a + c) - (b + d)) = ((e + c) - (f + d)) -> (a - b) = (e - f))` | - | 213 | 485 | emittable | - | - | `z.rs:127` |
 | `z_injective` | `((a - 0) = (c - 0) -> a = c)` | - | 20 | 20 | emittable | - | - | `z.rs:155` |
 | `z_mul_add` | `((((a1 + b1) * c1) + ((a2 + b2) * c2)) - (((a1 + b1) * c2) + ((a2 + b2) * c1))) = ((((a1 * c1) + (a2 * c2)) + ((b1 * c1) + (b2 * c2))) - (((a1 * c2) + (a2 * c1)) + ((b1 * c2) + (b2 * c1))))` | - | 327 | 3,005 | emittable | - | - | `z.rs:193` |
-| `z_le_refl` | `forall a. forall b. (a + b) <= (a + b) (witness 0)` | - | 10 | 10 | emittable | - | - | `zorder.rs:40` |
+| `z_le_refl` | `forall a. forall b. (a + b) <= (a + b) (witness 0)` | - | 10 | 10 | emittable | - | - | `script.rs:380` |
 | `z_le_antisym` | `forall a. forall b. forall c. forall d. forall k. forall j. ((a + d) <= (c + b) (witness k) -> ((c + b) <= (a + d) (witness j) -> (a - b) = (c - d)))` | - | 214 | 216 | emittable | `le_antisym_at` | - | `zorder.rs:55` |
 | `z_le_trans` | `forall a. forall b. forall c. forall d. forall e. forall f. forall k. forall j. ((a + d) <= (c + b) (witness k) -> ((c + f) <= (e + d) (witness j) -> (a + f) <= (e + b) (witness (k + j))))` | - | 279 | 833 | emittable | - | - | `zorder.rs:111` |
 | `z_le_scale` | `forall a. forall b. forall c. forall d. forall k. forall m. ((a + d) <= (c + b) (witness k) -> ((a * m) + (d * m)) <= ((c * m) + (b * m)) (witness (k * m)))` | - | 256 | 1,962 | emittable | `mul_distrib_right` | - | `zorder.rs:272` |
