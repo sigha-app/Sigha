@@ -38,6 +38,7 @@ mod shot;
 mod tables;
 mod test_count;
 mod test_measurements;
+mod routes;
 mod trust;
 mod thread_sweep;
 mod verify;
@@ -163,6 +164,7 @@ fn main() {
         Some("catalogue") => std::process::exit(catalogue::run(&args[1..])),
         Some("library") => std::process::exit(library::run(&args[1..])),
         Some("tables") => std::process::exit(tables::run(&args[1..])),
+        Some("routes") => std::process::exit(routes::run(&args[1..])),
         Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
         Some("claims") => std::process::exit(claims::run(&args[1..])),
