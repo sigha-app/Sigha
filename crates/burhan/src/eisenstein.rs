@@ -698,7 +698,7 @@ pub fn four_norm_le(
     let k2 = two_k_le(v, k, u_bound)?;                       // (k+k) <= N
     // each of the three terms under N*N
     let bound_vv = order::le_congr_left(&sym(&double_square(v)?)?, &mul_le_mul(v_bound, v_bound)?)?;
-    let bound_kk = order::le_congr_left(&sym(&double_square(k)?)?, &mul_le_mul(&k2, &k2)?)?;
+    let bound_kk = order::le_congr_left(&sym(&double_square(&k)?)?, &mul_le_mul(&k2, &k2)?)?;
     let bound_vk = order::le_congr_left(&sym(&double_mul(v, k)?)?, &mul_le_mul(v_bound, &k2)?)?;
     let two_terms = order::le_add(&bound_vv, &bound_kk)?;    // 4v²+4k² <= N²+N²
     let three_terms = order::le_add(&two_terms, &bound_vk)?; // +4vk
@@ -3991,6 +3991,116 @@ pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Erro
     imp_intro(&hyp, &imp_intro(&Prop::Eq(n.clone(), zero.clone()), &both)?)
 }
 
+/// `x*x + y*y = x*y  |-  x = 0 and y = 0`: the quadratic form is definite, stated
+/// on the two variables it has.
+///
+/// `norm_nat_zero` states the same fact at three variables. Its `NormNat(a, b, k, n)`
+/// carries a distance `k` with `a = b + k` and the value `n = k*k + a*b`, so every
+/// use has to bring a quadratic form into that shape first, and `le_total` makes
+/// that two uses, one at `x = y + k` and one at `y = x + k`. Stated here at two
+/// variables the split is paid once, in this proof, and a caller pays a
+/// substitution.
+///
+/// The split is the whole of the argument. On the branch `p + k = q`, substituting
+/// `q` gives `p*p + (p+k)*(p+k) = p*(p+k)`; the identity
+/// `p*p + (p+k)*(p+k) = k*k + ((p*(p+k)) + (p*(p+k)))` turns the left side into
+/// `k*k` plus twice the mixed term; cancellation at the mixed term leaves
+/// `k*k + q*p = 0`, which is `NormNat(q, p, k, 0)` and gives `q = 0` and `p = 0`.
+///
+/// Both branches conclude the goal in the order the goal is written. Building one
+/// conclusion and reordering it with `and_elim_left` and `and_elim_right` costs
+/// twice the branch, because each elimination carries the whole derivation behind
+/// it: measured at 80,229 that way against 26,950 this way.
+///
+/// The two branches are 39 steps apart and neither the kernel nor the atom order is
+/// why: every piece of the two costs the same at `(x, y)` and at `(y, x)`. The
+/// mirrored side pays 189 to rearrange the hypothesis into `y*y + x*x = y*x` and the
+/// other pays 150 to turn the product `q*p` into `p*q` for the norm fact, and
+/// 189 - 150 is the 39.
+pub fn quadratic_form_zero() -> Result<Thm, Error> {
+    let (x, y) = (Expr::var("x"), Expr::var("y"));
+    let k = Expr::var("k");
+    let zero = Expr::lit(0);
+    let square = |e: &Expr| e.clone() * e.clone();
+
+    // `a = b` from the kernel's polynomial normal form, as a plain equation: the
+    // answer is a `ZEq`, so the pair is read back through `z_elim` and the two
+    // trailing zeros come off.
+    let identity = |a: &Expr, b: &Expr| -> Result<Thm, Error> {
+        let z = crate::t2::z_eq_by_identity(a, &zero, b, &zero)?;
+        let e = z_elim(&z)?;
+        let left = peano::add_zero_at(a)?;
+        let right = peano::add_zero_at(b)?;
+        trans(&sym(&left)?, &trans(&e, &right)?)
+    };
+
+    // One branch: `p + k = q` and the hypothesis give the goal, `mirrored` saying
+    // the pair is `(y, x)` so the norm fact is called at `(x, y)` either way.
+    let branch = |p: &Expr, q: &Expr, plus: &Thm, h: &Thm, mirrored: bool| -> Result<Thm, Error> {
+        let q_back = sym(plus)?;
+        let pk = p.clone() + k.clone();
+        let left = add_congr(&refl(&square(p))?, &mul_congr(&q_back, &q_back)?)?;
+        let right = mul_congr(&refl(p)?, &q_back)?;
+        let h_at = trans(&trans(&sym(&left)?, h)?, &right)?;
+        let pq = p.clone() * pk.clone();
+        let twice = pq.clone() + pq.clone();
+        let id = identity(&(square(p) + square(&pk)), &(square(&k) + twice.clone()))?;
+        let step2 = trans(&sym(&id)?, &h_at)?;
+        let regroup = identity(
+            &(square(&k) + twice),
+            &((square(&k) + pq.clone()) + pq.clone()),
+        )?;
+        let step3 = trans(&sym(&regroup)?, &step2)?;
+        let step4 = trans(&step3, &sym(&zero_add_ax(&pq)?)?)?;
+        let cancel = peano::add_cancel_at(&(square(&k) + pq.clone()), &zero, &pq)?;
+        let kk_pq = imp_elim(&cancel, &step4)?;
+        let comm = peano::mul_comm_at(&pk, p)?;
+        let swapped = add_congr(&refl(&square(&k))?, &sym(&comm)?)?;
+        let value = trans(&sym(&swapped)?, &kk_pq)?;
+        let to_q = add_congr(&refl(&square(&k))?, &mul_congr(plus, &refl(p)?)?)?;
+        let base = trans(&sym(&value)?, &to_q)?;
+        let product = if mirrored {
+            base
+        } else {
+            trans(&base, &add_congr(&refl(&square(&k))?, &peano::mul_comm_at(q, p)?)?)?
+        };
+        let fact = norm_nat_zero(&x, &y, &k, &zero)?;
+        let apart = if mirrored {
+            or_intro_left(plus, &Prop::Eq(x.clone() + k.clone(), y.clone()))?
+        } else {
+            or_intro_right(&Prop::Eq(y.clone() + k.clone(), x.clone()), plus)?
+        };
+        let hyp = and_intro(&apart, &product)?;
+        let body = imp_elim(&fact, &hyp)?;
+        imp_elim(&body, &refl(&zero)?)
+    };
+
+    let hyp = Prop::Eq(square(&x) + square(&y), x.clone() * y.clone());
+    let h = assume(hyp.clone())?;
+    let disj = all_elim(&all_elim(&total::le_total()?, &x)?, &y)?;
+    let side = |p: &Expr, q: &Expr, hh: &Thm| -> Result<Thm, Error> {
+        let outer = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(p.clone() + k.clone(), q.clone())),
+        );
+        let assumed = assume(outer.clone())?;
+        let plus = assume(Prop::Eq(p.clone() + k.clone(), q.clone()))?;
+        let body = branch(p, q, &plus, hh, *p != x)?;
+        let elim = exists_elim(&assumed, "k", &body)?;
+        imp_intro(&outer, &elim)
+    };
+    let h_mirror = {
+        let swapped = peano::add_comm_at(&square(&y), &square(&x))?;
+        let one = trans(&swapped, &h)?;
+        trans(&one, &peano::mul_comm_at(&x, &y)?)?
+    };
+    let a = side(&x, &y, &h)?;
+    let b = side(&y, &x, &h_mirror)?;
+    let both = or_elim(&disj, &a, &b)?;
+    let t = imp_intro(&hyp, &both)?;
+    all_intro("y", &all_intro("x", &t)?)
+}
+
 // ---------------------------------------------------------------------------
 // The algorithm the lower bound is about.
 //
@@ -6138,7 +6248,7 @@ pub fn four_sum_square(m: &Expr, k: &Expr) -> Result<Thm, Error> {
             ])?,
             &peano::chain(&[
                 mul_congr(&two_at(k)?, &two_at(k)?)?,
-                double_square(k)?,
+                double_square(&k)?,
             ])?,
         )?,
     ])?;
@@ -6371,6 +6481,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
             &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
         )?),
         ("squares_zero", squares_zero(&Expr::var("x"))?),
+        ("quadratic_form_zero", quadratic_form_zero()?),
         ("norm_nat_zero", norm_nat_zero(
             &Expr::var("a"), &Expr::var("b"), &Expr::var("k"), &Expr::var("n"),
         )?),
