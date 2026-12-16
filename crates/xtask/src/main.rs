@@ -4,6 +4,7 @@ mod catalogue;
 mod clippy;
 mod claims;
 mod contracts;
+mod outside;
 mod clippy_sites;
 mod gates;
 mod fixtures;
@@ -170,6 +171,7 @@ fn main() {
         Some("clippy-sites") => std::process::exit(clippy_sites::run(&args[1..])),
         Some("clippy-pin-scan") => std::process::exit(clippy_sites::pin_scan_command()),
         Some("contracts") => std::process::exit(contracts::run(&args[1..])),
+        Some("outside") => std::process::exit(outside::run(&args[1..])),
         Some("laws") => std::process::exit(laws::run(&args[1..])),
         Some("matrix") => std::process::exit(matrix::run(&args[1..])),
         Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),

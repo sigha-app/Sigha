@@ -217,6 +217,18 @@ jobs:
       # sharded or gated behind a label, and `.github/workflows/mutate.yml` is deleted, so
       # no schedule runs it either. `fuzz` stops by the same decision. Every other check
       # in this step still runs on every push and every pull request.
+      # `cargo xtask outside --check` writes one file with each writer and has a
+      # program that is not this build open it: Pillow for the images, qpdf for the
+      # pdf, LibreOffice for the documents, ffprobe for the media. Those programs are
+      # the check, so they are installed here rather than assumed - a runner has none
+      # of them by default. LibreOffice is the heavy one and the reason this is a step
+      # of its own: a check that quietly found nothing installed would report on an
+      # empty list.
+      - name: the programs that are not this build
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil qpdf ffmpeg libreoffice-writer libreoffice-calc
+
       - name: the checks
         # The range the trailer check reads: the tree this job measures is the merge
         # result, and the commits it judges are the ones that will land. On a pull
@@ -249,7 +261,7 @@ jobs:
           cargo test --offline --quiet -p burhan --no-run
           out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
           jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
-          names=(tables library contracts trust claims test-measurements harness-checks warnings git-identity)
+          names=(tables library contracts trust claims test-measurements harness-checks warnings git-identity outside)
           cmds=(
             "cargo xtask tables --check"
             "cargo xtask library --check"
@@ -260,6 +272,7 @@ jobs:
             "cargo xtask harness-checks"
             "cargo xtask warnings"
             "cargo xtask git-identity --trailers --range $TRAILERS_RANGE"
+            "cargo xtask outside --check"
           )
           running=0
           for i in "${!names[@]}"; do
