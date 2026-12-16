@@ -8,6 +8,7 @@
 #[test]
 fn nothing_is_below_zero() {
     let t = burhan::peano::nothing_is_below_zero().expect("the lemma builds");
+    println!("{}", t.measure_line());
     println!(
         "nothing_is_below_zero: {} records, {} occurrences\n  {}",
         t.steps(),

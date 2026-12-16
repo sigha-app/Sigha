@@ -20,6 +20,7 @@ fn the_mirror_identity_is_registered_and_measures() {
         .iter()
         .find(|(name, _)| *name == "mirror_identity")
         .expect("the identity is registered");
+    println!("{}", t.measure_line());
     println!(
         "mirror_identity: {} records, {} occurrences, {:?}",
         t.steps(),

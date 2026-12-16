@@ -16,6 +16,7 @@ use burhan::kernel::Expr;
 fn the_slack_split_builds() {
     let (k, n, j) = (Expr::var("k"), Expr::var("n"), Expr::var("j"));
     let t = burhan::peano::le_succ_cases(&k, &n, &j).expect("the split builds");
+    println!("{}", t.measure_line());
     println!(
         "le_succ_cases: {} records, {} occurrences\n  {}",
         t.steps(),

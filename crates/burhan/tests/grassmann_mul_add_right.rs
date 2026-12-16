@@ -17,6 +17,7 @@ use burhan::grassmann::mul_add_right;
 #[test]
 fn the_product_is_linear_on_the_right() {
     let t = mul_add_right(2).expect("the theorem builds");
+    println!("{}", t.measure_line());
     println!(
         "mul_add_right: {} records, {} occurrences, {} hypotheses",
         t.steps(),
@@ -37,5 +38,7 @@ fn the_product_is_linear_on_the_right() {
 /// conjunction, not to find a bug here.
 #[test]
 fn two_generators_is_the_shape() {
-    assert!(mul_add_right(2).is_ok());
+    let t = mul_add_right(2).expect("the theorem builds");
+    println!("{}", t.measure_line());
+    assert!(t.occurrences() > 0);
 }

@@ -1,0 +1,9 @@
+# The test targets that print no measurement, one path and one reason each.
+#
+# `cargo xtask test-measurements` reads this list and refuses a target that is
+# neither measured nor declared here, so a new target that forgets to print its
+# `Thm::measure_line()` is still red. It also refuses a row here whose target does
+# print a measurement, so a target that starts measuring leaves the list. A path
+# with no reason after the tab is an error: an exemption says why it has nothing
+# to measure, and that sentence is the whole of what makes it acceptable.
+crates/burhan/tests/monomial_order_key.rs	the tests compare printed monomial keys and build no Thm, so there is no assumptions/goal_size/kernel_steps to print
