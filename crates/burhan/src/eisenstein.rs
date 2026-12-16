@@ -2936,6 +2936,26 @@ pub fn norm_of_the_conjugate(x: &Coords) -> Result<Thm, Error> {
     integer_pair_equal(&bar_first, &bar_second, &first, &second)
 }
 
+/// `alpha * conj(alpha) = (N, 0)`: the product with the mirror is the norm.
+///
+/// The mirror is `conjugate_coords`, which is addition only - the real
+/// coordinate gains `-Im(alpha)` and the imaginary pair is swapped - so this is
+/// the identity that says what the mirror is for: multiplying by it lands on the
+/// norm in the real coordinate and on zero in the imaginary one.
+///
+/// Both coordinates are polynomials in the four halves of `alpha`, so each is
+/// `integer_pair_equal` and nothing else: the real coordinate is
+/// `N(alpha)` as a pair, and the imaginary coordinate is `ZEq(i1, i2, 0, 0)`.
+pub fn mirror_identity(x: &Coords) -> Result<Thm, Error> {
+    let bar = conjugate_coords(x);
+    let product = mul_coordinates(x, &bar);
+    let (first, second) = crate::z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
+    let zero = Expr::lit(0);
+    let real = integer_pair_equal(&product.r1, &product.r2, &first, &second)?;
+    let imaginary = integer_pair_equal(&product.i1, &product.i2, &zero, &zero)?;
+    and_intro(&real, &imaginary)
+}
+
 /// `(alpha - q*beta) * conj(beta) = alpha*conj(beta) - q*N(beta)`: the
 /// remainder, written as a point instead of as a difference of elements.
 ///
@@ -6357,7 +6377,14 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         Expr::var("b1"),
         Expr::var("b2"),
     );
+    let x = Coords::new(
+        &Expr::var("a1"),
+        &Expr::var("a2"),
+        &Expr::var("b1"),
+        &Expr::var("b2"),
+    );
     Ok(vec![
+        ("mirror_identity", mirror_identity(&x)?),
         ("mul_real_is_associative", mul_real_is_associative()?),
         ("norm_is_zero_at_zero", norm_is_zero_at_zero()?),
         ("norm_nat_shape", norm_nat_shape()?),
