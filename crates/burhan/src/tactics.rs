@@ -1397,23 +1397,37 @@ impl Tactic for RewriteIn {
             let Hyp::Assumed { prop, by } = hyp else {
                 continue;
             };
-            let Prop::Eq(a, b) = prop.as_ref() else {
+            // An integer equality in scope is an equation one level up: `z_elim`
+            // reads `a - b = c - d` as `a + d = c + b`, and that is the form a
+            // natural equation is rewritten with.
+            let equations: Vec<Thm> = match prop.as_ref() {
+                Prop::Eq(..) => vec![by.clone()],
+                Prop::ZEq(..) => match crate::recorder::z_elim(by) {
+                    Ok(equation) => vec![equation],
+                    Err(_) => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            for by in &equations {
+            let Prop::Eq(a, b) = by.concl() else {
                 continue;
             };
+            let (a, b) = (a.clone(), b.clone());
             for on_left in [true, false] {
                 let term = if on_left { left } else { right };
                 let mut path = Vec::new();
                 let mut found = Vec::new();
-                paths_where(term, a, &mut path, &mut found);
+                paths_where(term, &a, &mut path, &mut found);
                 for p in found {
                     forward.push((p, on_left, by.clone()));
                 }
                 let mut path = Vec::new();
                 let mut found = Vec::new();
-                paths_where(term, b, &mut path, &mut found);
+                paths_where(term, &b, &mut path, &mut found);
                 for p in found {
                     backward.push((p, on_left, by.clone()));
                 }
+            }
             }
         }
         let (path, on_left, back, by) = match (forward.len(), backward.len()) {
@@ -1926,6 +1940,28 @@ mod tests {
         let sub = recorder::assume(goals[0].target().clone()).unwrap();
         let step = build(vec![sub]).unwrap();
         assert_eq!(step.concl(), &target, "and the step still lands on the goal");
+    }
+
+    /// An integer equality in scope is an equation one level up, and the rewrite
+    /// reads it that way: `z_elim` turns `a - 0 = b - 0` into `a + 0 = b + 0`.
+    #[test]
+    fn rewrite_in_reads_an_integer_equality_as_the_equation_behind_it() {
+        let (a, b) = (Expr::var("a"), Expr::var("b"));
+        let zero = Expr::lit(0);
+        let premise = Prop::ZEq(a.clone(), zero.clone(), b.clone(), zero.clone());
+        let target = Prop::Eq(a.clone() + zero.clone(), b.clone() + zero.clone());
+        let (goal, _) = with_hypothesis(target.clone(), premise);
+        let Some(Outcome::Split { goals, build }) = RewriteIn.apply(&goal).unwrap() else {
+            panic!("the equation behind the integer equality fits the left side");
+        };
+        assert_eq!(
+            goals[0].target(),
+            &Prop::Eq(b.clone() + zero.clone(), b.clone() + zero.clone()),
+            "the left side is the one the equation rewrites"
+        );
+        let sub = recorder::assume(goals[0].target().clone()).unwrap();
+        let step = build(vec![sub]).unwrap();
+        assert_eq!(step.concl(), &target, "the step lands on the goal");
     }
 
     /// Two places the equation fits is a decision the tactic does not take.
