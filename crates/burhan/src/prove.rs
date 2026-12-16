@@ -664,9 +664,11 @@ fn numeral_value(term: &Expr) -> Option<u128> {
 /// The prover's own normal form.
 ///
 /// This is the two-sided sort: expand a side, sort its monomials, and compare the
-/// two sorted sums. It is the only normal form in the tree now: the separate ring
-/// normaliser was deleted on 13 December 2026, and the theorems that leaned on it
-/// went with it. A theorem this closes is marked `prover_backed` in the catalogue,
+/// two sorted sums. It is the tree's only *refutation* normal form: it decides a
+/// refutation and proves nothing, and the separate `ring.rs` normaliser was deleted
+/// on 13 December 2026 with the theorems that leaned on it. The normaliser that
+/// builds proofs is `eisenstein::expand_all` with `same_terms_flat`.
+/// A theorem this closes is marked `prover_backed` in the catalogue,
 /// because a search answered it and nobody wrote the proof.
 /// The polynomial normal form of a term, or `None` when the term is outside the
 /// fragment this decides: `+` and `*` over variables, with no numeral and no
