@@ -253,6 +253,49 @@ pub fn wedge_bilinear() -> Result<Thm, Error> {
     Ok(theorem)
 }
 
+/// `W(u + v, w) = W(u, w) + W(v, w)`: the determinant is linear in its first
+/// argument.
+///
+/// The sibling of `wedge_bilinear`, which is the same statement in the second
+/// slot, and the proof is the same shape: distribute every product of sums, order
+/// the factors and the summands, and the two sides meet. It is a separate theorem
+/// because linearity in one argument does not give linearity in the other - that
+/// is antisymmetry plus linearity, and antisymmetry is `wedge_is_antisymmetric`,
+/// which this does not use.
+///
+/// No field, no signed term, no division: the statement is `ZEq` on the two integer
+/// pairs of each side, and `int_neg` is a pair swap.
+pub fn wedge_bilinear_first() -> Result<Thm, Error> {
+    let (u, v, w) = variables3();
+    let sum = Element {
+        real: int_add(&u.real, &v.real),
+        omega: int_add(&u.omega, &v.omega),
+    };
+    let left = wedge(&sum, &w);
+    let right = int_add(&wedge(&u, &w), &wedge(&v, &w));
+    let flat = |e: &Expr| -> Result<Expr, Error> {
+        let (expanded, _) = crate::eisenstein::expand_all(e)?;
+        let ordered = ordered_products(&expanded)?;
+        let nested = crate::eisenstein::right_nest(&right_side(&ordered)?)?;
+        right_side(&nested)
+    };
+    let lf = flat(&left.first)?;
+    let ls = flat(&left.second)?;
+    let rf = flat(&right.first)?;
+    let rs = flat(&right.second)?;
+    let lhs = lf.clone() + rs.clone();
+    let rhs = rf.clone() + ls.clone();
+    let nest_lhs = crate::eisenstein::right_nest(&lhs)?;
+    let nest_rhs = crate::eisenstein::right_nest(&rhs)?;
+    let met = crate::eisenstein::align(&right_side(&nest_lhs)?, &right_side(&nest_rhs)?)?;
+    let equation = peano::chain(&[nest_lhs, met, sym(&nest_rhs)?])?;
+    let mut theorem = z_intro(&lf, &ls, &rf, &rs, &equation)?;
+    for name in names3().iter().rev() {
+        theorem = all_intro(name, &theorem)?;
+    }
+    Ok(theorem)
+}
+
 /// The matrix of multiplication by `x = a + b*w`, over the basis `{1, w}`.
 ///
 /// The columns are where the basis goes: `x*1 = a + b*w`, and
@@ -360,6 +403,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
         ("metric_wedge_is_antisymmetric", wedge_is_antisymmetric()?),
         ("metric_wedge_bilinear", wedge_bilinear()?),
+        ("metric_wedge_bilinear_first", wedge_bilinear_first()?),
         ("metric_pair_add_zero", pair_add_zero()?),
         ("metric_split_doubling", split_doubling()?),
         (
@@ -388,6 +432,15 @@ mod tests {
 
     fn report(name: &str, t: &Thm) {
         println!("{name}: steps={} hyps={} prover={}", t.steps(), t.hyps().len(), t.prover_backed());
+    }
+
+    /// The first-argument linearity, measured against its sibling.
+    #[test]
+    fn the_determinant_is_linear_in_the_first_argument() {
+        let t = wedge_bilinear_first().expect("the first slot builds");
+        assert!(t.hyps().is_empty(), "no hypothesis");
+        println!("wedge_bilinear_first steps={} occurrences={}", t.steps(), t.occurrences());
+        println!("wedge_bilinear_first {}", crate::peano::show(t.concl()));
     }
 
     #[test]

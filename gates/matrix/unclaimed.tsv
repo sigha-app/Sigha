@@ -437,6 +437,7 @@ unit_omega	pending	eisenstein_nt.rs
 unit_omega_squared	instance	eisenstein_nt.rs
 unit_one	pending	eisenstein_nt.rs
 wedge_bilinear	pending	metric.rs
+wedge_bilinear_first	pending	metric.rs
 wedge_is_antisymmetric	pending	metric.rs
 wrap	structural	tactics.rs
 wrap_at	structural	tactics.rs

@@ -201,7 +201,7 @@ derived	grassmann.rs	c27c201910e6a246
 derived	kraft.rs	d77dd3170232061c
 derived	lattice.rs	b6d2084eb9d00f42
 derived	machine.rs	6035f986c260d710
-derived	metric.rs	8a2e61c758e9e612
+derived	metric.rs	8fbb4b7c37ef716a
 derived	order.rs	fb03580d43db85c8
 derived	parity.rs	c179cdb2ec3c08ff
 derived	peano.rs	42fa6404de8c7cf0
@@ -1028,3 +1028,4 @@ zero_sum_at	peano.rs	ac2ff4bbb4384af4
 zle	zorder.rs	650c4daf3f8c040a
 zsub	eisenstein.rs	5acb94de72c5f736
 cube_le_window	divmod.rs	a5d5393ba498dfdf
+wedge_bilinear_first	metric.rs	fb9390f34e115996
