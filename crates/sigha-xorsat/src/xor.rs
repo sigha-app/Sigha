@@ -292,7 +292,7 @@ impl XorEngine {
     pub fn explain_conflict(&self, r: u32, assigns: &[i8], out: &mut Vec<i32>) {
         out.clear();
         for &v in self.row(r as usize) {
-            if std::env::var_os("XS_DEBUG").is_some() && assigns[v as usize] == 0 {
+            if crate::debug_on() && assigns[v as usize] == 0 {
                 eprintln!("HOLE-CONFL row={} var={}", r, v);
             }
             out.push(if assigns[v as usize] > 0 { -(v as i32) } else { v as i32 });
@@ -306,7 +306,7 @@ impl XorEngine {
         let lv = lit.unsigned_abs();
         for &v in self.row(r as usize) {
             if v == lv { continue; }
-            if std::env::var_os("XS_DEBUG").is_some() && assigns[v as usize] == 0 {
+            if crate::debug_on() && assigns[v as usize] == 0 {
                 eprintln!("HOLE-UNIT row={} var={} lit={}", r, v, lit);
             }
             out.push(if assigns[v as usize] > 0 { -(v as i32) } else { v as i32 });
