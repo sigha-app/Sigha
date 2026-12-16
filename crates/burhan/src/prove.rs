@@ -1814,6 +1814,7 @@ fn run_script(
             Tactic::Exact(_) | Tactic::Assumption => &crate::tactics::Exact,
             Tactic::Constructor => &crate::tactics::Split,
             Tactic::Left => &crate::tactics::OrLeft,
+            Tactic::Zeq => &crate::tactics::Zeq,
             Tactic::Right => &crate::tactics::OrRight,
             Tactic::Apply(_) => {
                 return Err(format!(
