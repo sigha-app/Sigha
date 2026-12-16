@@ -115,6 +115,9 @@ fn drawn_note(s: &crate::pdf_raster::Stats) -> Option<String> {
     if !s.text_refusals.is_empty() {
         notes.push(format!("text not drawn: {}", counted(&s.text_refusals)));
     }
+    if !s.font_notes.is_empty() {
+        notes.push(format!("fonts: {}", counted(&s.font_notes)));
+    }
     if !s.text_scaled.is_empty() {
         notes.push(format!("text scaled: {}", counted(&s.text_scaled)));
     }
