@@ -261,7 +261,7 @@ jobs:
           cargo test --offline --quiet -p burhan --no-run
           out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
           jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
-          names=(tables library contracts trust claims test-measurements harness-checks warnings git-identity outside)
+          names=(tables library contracts trust claims test-measurements harness-checks warnings git-identity)
           cmds=(
             "cargo xtask tables --check"
             "cargo xtask library --check"
@@ -272,7 +272,6 @@ jobs:
             "cargo xtask harness-checks"
             "cargo xtask warnings"
             "cargo xtask git-identity --trailers --range $TRAILERS_RANGE"
-            "cargo xtask outside --check"
           )
           running=0
           for i in "${!names[@]}"; do
@@ -334,6 +333,15 @@ jobs:
             exit 1
           fi
           echo; echo "checks: all ${#names[@]} passed"
+
+      # `outside` is its own step, not a row in the aggregate above. A row's output
+      # goes to a file and is printed only if the aggregate fails, and on 16 December
+      # that path delivered nothing at all for this check: twice the table said
+      # `outside 1`, the dump loop ran, and neither the log nor an `::error`
+      # annotation reached the run. A step of its own cannot lose its output: the job
+      # log is the step's own stdout.
+      - name: the writers, opened by a program that is not this build
+        run: cargo xtask outside --check
 
       # The generated tables left git on 12 December. `.github/LANES.md`,
       # `docs/burhan-matrix.md` and `gates/matrix/burhan-statements.tsv` are
