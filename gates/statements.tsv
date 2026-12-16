@@ -186,6 +186,7 @@ mul_succ	peano	8a102716bc089a22
 mul_zero	peano	519a2e8c30ec2015
 nearest_division	divmod	e0e3c6957d1f101f
 no_self_successor	peano	c36e8122b655b922
+no_signed_rank_two	tensor	453ff63b7684881f
 no_zero_factor	peano	077076ecb9db553a
 norm_is_zero_at_zero	eisenstein	2dca991066861cd6
 norm_mul_at	eisenstein	f4b6d32527e12d9f
@@ -257,6 +258,7 @@ shear_inverse_one_pulls_a_witness	gauss	e603ac61b508d6a6
 shear_one_pulls_a_witness	gauss	56cc05a6f8f4f5c1
 shear_two_pulls_a_witness	gauss	cb7cc87eeeed073e
 shift_entry_is_a_bit	pow	8b49e7ce9f12390a
+signed_rank_at_most_three	tensor	540177708f1497e0
 six_is_k_products	eisenstein	37e7a73dba76c9c0
 six_times_three	eisenstein	3062210b656f1461
 six_units_are_distinct	eisenstein_nt	9c244848d42d8f3c

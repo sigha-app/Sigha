@@ -269,8 +269,10 @@ mul_succ	applied	peano.rs
 mul_succ_at	instance	peano.rs
 mul_zero_at	instance	peano.rs
 multiplication_is_multiplicative	pending	metric.rs
+multiplication_tensor_rank_is_three	pending	tensor.rs
 nearest_division	pending	divmod.rs
 no_self_successor	pending	peano.rs
+no_signed_rank_two	pending	tensor.rs
 norm_add	pending	lattice.rs
 norm_is_the_determinant	pending	metric.rs
 norm_is_zero_at_zero	pending	eisenstein.rs
@@ -375,6 +377,7 @@ shear_transports_representation	pending	gauss.rs
 shear_two_pulls_a_witness	pending	gauss.rs
 shift_entry_is_a_bit	applied	bits.rs
 shift_fits_from	applied	bounds.rs
+signed_rank_at_most_three	pending	tensor.rs
 six_is_k_products	pending	eisenstein.rs
 six_times_three	pending	eisenstein.rs
 six_units_are_distinct	instance	eisenstein_nt.rs

@@ -4340,7 +4340,7 @@ fn algorithm_coeff_names(r: usize) -> Vec<String> {
 /// `ac` is `x_r y_r + x_i y_i` at `phi = x_r`, `psi = y_r`, `bd` is the same at
 /// `phi = x_i`, `psi = y_i`, and `(a + b)(c + d)` is `phi = x_r + x_i`,
 /// `psi = y_r + y_i`.
-fn three_product_witnesses() -> Vec<Expr> {
+pub(crate) fn three_product_witnesses() -> Vec<Expr> {
     // term, phi = (first, second), psi = (first, second), c = (c1, c2, c3, c4)
     let plan: [((u128, u128), (u128, u128), (u128, u128), (u128, u128), (u128, u128, u128, u128)); 3] = [
         // ac * (1 - w): phi = x_r, psi = y_r

@@ -26,14 +26,14 @@
 #   peano.rs::add_succ_all
 #   peano.rs::distrib_all
 #   peano.rs::mul_comm_all
-# emittable: 306 theorem(s) of 320 carry a derivation `recorder::emit` can write. This number
+# emittable: 308 theorem(s) of 322 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# no-derivation: 1 theorem(s) of 320 carry no recorded derivation at all, so the number in the
+# no-derivation: 1 theorem(s) of 322 carry no recorded derivation at all, so the number in the
 # occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost
 # of a proof. By module: data 1. This line is a fact about the tree, not a pin: it moves with the
 # tree, and the `*` in the index marks the same rows.
-# prover-backed: 13 theorem(s) of 320 were closed by a search in `prove`, not by a proof the
+# prover-backed: 13 theorem(s) of 322 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
@@ -56,7 +56,7 @@ data	3	886	0	1ce08ac3fa076f91
 divmod	24	33177	11	1d966b16ba03ee95
 dual	4	1864	0	5fc232427ef2b40d
 eisenstein	88	3437264	5	83235d0c003dbf28
-eisenstein_nt	25	50606	0	98f0b054a96535d4
+eisenstein_nt	25	31056	0	b998a7e860c023d9
 fraction	4	14393	0	2cfe334664a515eb
 gauss	7	402434	0	759934a7cf977c71
 grassmann	5	1993	0	462b77949a0a7dbe
@@ -70,14 +70,14 @@ peano	23	9763	0	de1491914aa9bc8c
 perm	4	997	0	90f3d92fd7e3b28e
 pow	6	1103	0	08257d10f681317f
 subtract	7	760	0	dc732680587996a1
-tensor	1	2985	0	ccb1c1201fbfa375
+tensor	3	2729713	0	97755a79415325dc
 total	2	192	0	ece1286f82360133
 triangle	6	493827	0	fd5ca9c1e5a3b8fc
 trig	3	405	0	d7b31ef579da0738
 tropical	3	1220	0	21bcf550e85cb593
 z	17	21005	7	0dfbfd395b0ecb9c
 zorder	6	3677	0	1ca3cb38fb6defa6
-all	320	6355425	44	a0557715c68280dd
+all	322	9062603	44	cd11b5dc06767aff
 #
 # trace-incomplete: 13 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their occurrence count is a count of the part that was recorded. The number may only go down.
