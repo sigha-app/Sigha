@@ -2611,6 +2611,34 @@ impl<'a, 'd> Interp<'a, 'd> {
     for t in toks {
         match t {
             Tok::Op(op) => {
+                // One place decides what a pending `W` does when a path ends.
+                //
+                // The fill operators, the stroke operators and `n` each wrote
+                // this out in full, and three copies of one decision are three
+                // things a later edit has to find together. What would make them
+                // diverge: a fourth operator that ends a path, a clip that costs
+                // the stats something the ending operator decides, or a rule that
+                // depends on the operator rather than on the `W` before it.
+                if let Some(rule) = self.pending_clip
+                    && matches!(
+                        op.as_str(),
+                        "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "S" | "s" | "n"
+                    )
+                {
+                    set_clip(
+                        &mut self.clip,
+                        &self.subpaths,
+                        self.r.w,
+                        self.r.h,
+                        &mut self.stats,
+                        rule,
+                    );
+                    self.pending_clip = None;
+                    self.subpaths.clear();
+                    self.cur = None;
+                    self.ops.clear();
+                    continue;
+                }
                 match op.as_str() {
                     "BT" => {
                         self.tm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -2967,32 +2995,20 @@ impl<'a, 'd> Interp<'a, 'd> {
                         }
                         let do_fill = op.starts_with('f') || op.starts_with('B');
                         let do_stroke = op.starts_with('S') || op.starts_with('s') || op.starts_with('B') || closing;
-                        if let Some(rule) = self.pending_clip {
-                            set_clip(
-                                &mut self.clip,
+                        if do_fill {
+                            paint(
+                                &mut self.r,
                                 &self.subpaths,
-                                self.r.w,
-                                self.r.h,
-                                &mut self.stats,
-                                rule,
+                                solid(self.gs.fill),
+                                self.clip.as_deref(),
+                                self.threads,
+                                rule_of(op.as_str()),
                             );
-                            self.pending_clip = None;
-                        } else {
-                            if do_fill {
-                                paint(
-                                    &mut self.r,
-                                    &self.subpaths,
-                                    solid(self.gs.fill),
-                                    self.clip.as_deref(),
-                                    self.threads,
-                                    rule_of(op.as_str()),
-                                );
-                                self.stats.fills += 1;
-                            }
-                            if do_stroke {
-                                stroke_paint(&mut self.r, &self.subpaths, closing, &self.gs, self.sc, self.clip.as_deref(), self.threads);
-                                self.stats.strokes += 1;
-                            }
+                            self.stats.fills += 1;
+                        }
+                        if do_stroke {
+                            stroke_paint(&mut self.r, &self.subpaths, closing, &self.gs, self.sc, self.clip.as_deref(), self.threads);
+                            self.stats.strokes += 1;
                         }
                         self.subpaths.clear();
                         self.cur = None;
@@ -3002,35 +3018,12 @@ impl<'a, 'd> Interp<'a, 'd> {
                         if closing {
                             close_all(&mut self.subpaths);
                         }
-                        if let Some(rule) = self.pending_clip {
-                            set_clip(
-                                &mut self.clip,
-                                &self.subpaths,
-                                self.r.w,
-                                self.r.h,
-                                &mut self.stats,
-                                rule,
-                            );
-                            self.pending_clip = None;
-                        } else {
-                            stroke_paint(&mut self.r, &self.subpaths, closing, &self.gs, self.sc, self.clip.as_deref(), self.threads);
-                            self.stats.strokes += 1;
-                        }
+                        stroke_paint(&mut self.r, &self.subpaths, closing, &self.gs, self.sc, self.clip.as_deref(), self.threads);
+                        self.stats.strokes += 1;
                         self.subpaths.clear();
                         self.cur = None;
                     }
                     "n" => {
-                        if let Some(rule) = self.pending_clip {
-                            set_clip(
-                                &mut self.clip,
-                                &self.subpaths,
-                                self.r.w,
-                                self.r.h,
-                                &mut self.stats,
-                                rule,
-                            );
-                            self.pending_clip = None;
-                        }
                         self.subpaths.clear();
                         self.cur = None;
                     }
