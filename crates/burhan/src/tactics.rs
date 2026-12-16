@@ -1357,6 +1357,166 @@ impl Tactic for Rewrite {
     }
 }
 
+/// One subterm of the goal rewritten with an equation that is in scope.
+///
+/// [`Rewrite`] rewrites a whole side, and only when the equation's side is that
+/// whole side: a goal posed at the whole target has no smaller position to offer
+/// it. `rewrite_at` already builds the congruence a hand-written proof builds, so
+/// this is the tactic that offers it - a path into the left side or the right, one
+/// node, and the step composes that congruence with the subgoal's proof.
+///
+/// The path is what makes it exact. `kernel::subst_eq` rewrites every occurrence of
+/// a term in a side, so reversing it after a positional step can land on a
+/// different term than the goal; `rewrite_at` names one node, so the composition
+/// `sym(cong) ; trans` lands on the goal by construction.
+///
+/// A target with more than one place the equation fits is refused rather than
+/// resolved: which one a step took is a decision, and a tactic that picks for the
+/// reader is a tactic whose proofs cannot be read back.
+pub struct RewriteIn;
+
+impl Tactic for RewriteIn {
+    fn name(&self) -> &'static str {
+        "rewrite_in"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Eq(left, right) = goal.target() else {
+            return Ok(None);
+        };
+        // Forwards before backwards, the left side before the right, leftmost
+        // path first. Two places in the same direction is an ambiguity and is
+        // refused; one place in each direction is not, because they are different
+        // steps and the first is the one taken.
+        let mut forward: Vec<(Vec<Side>, bool, Thm)> = Vec::new();
+        let mut backward: Vec<(Vec<Side>, bool, Thm)> = Vec::new();
+        for hyp in goal.hyps() {
+            let Hyp::Assumed { prop, by } = hyp else {
+                continue;
+            };
+            let Prop::Eq(a, b) = prop.as_ref() else {
+                continue;
+            };
+            for on_left in [true, false] {
+                let term = if on_left { left } else { right };
+                let mut path = Vec::new();
+                let mut found = Vec::new();
+                paths_where(term, a, &mut path, &mut found);
+                for p in found {
+                    forward.push((p, on_left, by.clone()));
+                }
+                let mut path = Vec::new();
+                let mut found = Vec::new();
+                paths_where(term, b, &mut path, &mut found);
+                for p in found {
+                    backward.push((p, on_left, by.clone()));
+                }
+            }
+        }
+        let (path, on_left, back, by) = match (forward.len(), backward.len()) {
+            (1, _) => {
+                let (p, l, t) = forward.remove(0);
+                (p, l, false, t)
+            }
+            (0, 1) => {
+                let (p, l, t) = backward.remove(0);
+                (p, l, true, t)
+            }
+            _ => return Ok(None),
+        };
+        let (side, other) = if on_left {
+            (left.clone(), right.clone())
+        } else {
+            (right.clone(), left.clone())
+        };
+        let congruence = if back {
+            rewrite_back_at(&side, &path, &by)?
+        } else {
+            rewrite_at(&side, &path, &by)?
+        };
+        // The congruence concludes `original = rewritten`: `rewrite_at` builds the
+        // same `add_congr`/`mul_congr` a hand-written proof builds, and that is the
+        // direction it states.
+        let Prop::Eq(original, new_side) = congruence.concl() else {
+            return Err(Error::Shape("rewrite_in: the congruence is not an equation"));
+        };
+        if original != &side {
+            return Err(Error::Mismatch(
+                "rewrite_in: the congruence does not start from the side it rewrote",
+            ));
+        }
+        let new_side = new_side.clone();
+        let target = if on_left {
+            Prop::Eq(new_side, other)
+        } else {
+            Prop::Eq(other, new_side)
+        };
+        let wanted = goal.target().clone();
+        Ok(Some(Outcome::Split {
+            goals: vec![goal.with_target(target)],
+            build: Box::new(move |subs| match subs.as_slice() {
+                [only] => {
+                    let step = crate::recorder::trans(&congruence, only)?;
+                    if step.concl() != &wanted {
+                        return Err(Error::Mismatch(
+                            "rewrite_in: the step does not land on the goal it was taken from",
+                        ));
+                    }
+                    Ok(step)
+                }
+                _ => Err(Error::Shape("rewrite_in: one position takes one subgoal")),
+            }),
+        }))
+    }
+}
+
+/// Every path in `term` whose subterm is `subject`, leftmost first.
+///
+/// A node equal to the subject is recorded and not descended into: rewriting it is
+/// the step, and the paths inside it are other steps.
+fn paths_where(term: &Expr, subject: &Expr, path: &mut Vec<Side>, out: &mut Vec<Vec<Side>>) {
+    if term == subject {
+        out.push(path.clone());
+        return;
+    }
+    match term {
+        Expr::Var(_) | Expr::Lit(_) => {}
+        Expr::Succ(inner) => {
+            path.push(Side::L);
+            paths_where(inner, subject, path, out);
+            path.pop();
+        }
+        Expr::Add(l, r) | Expr::Mul(l, r) => {
+            path.push(Side::L);
+            paths_where(l, subject, path, out);
+            path.pop();
+            path.push(Side::R);
+            paths_where(r, subject, path, out);
+            path.pop();
+        }
+        Expr::App(_, args) | Expr::Sym(_, args) => {
+            for arg in args {
+                path.push(Side::L);
+                paths_where(arg, subject, path, out);
+                path.pop();
+            }
+        }
+        Expr::Apply(head, args) => {
+            path.push(Side::L);
+            paths_where(head, subject, path, out);
+            path.pop();
+            for arg in args {
+                path.push(Side::L);
+                paths_where(arg, subject, path, out);
+                path.pop();
+            }
+        }
+    }
+}
+
 /// The whole goal's left side rewritten by one law from the library.
 ///
 /// This is the entry the list was missing. [`Rewrite`] rewrites with an equation
@@ -1711,6 +1871,74 @@ mod tests {
 
     fn open_ignoring(ex: Thm, x: &Expr) -> Result<Thm, Error> {
         crate::open!(ex, "q0", |_opened| { recorder::refl(x) })
+    }
+
+    fn with_hypothesis(target: Prop, premise: Prop) -> (Goal, Thm) {
+        let by = recorder::assume(premise.clone()).unwrap();
+        let goal = Goal::new(target.clone());
+        (goal.under(Hyp::Assumed { prop: Box::new(premise), by: by.clone() }, target), by)
+    }
+
+    /// The rewrite lands on the node the path names, and the step it builds lands
+    /// on the goal it was taken from.
+    #[test]
+    fn rewrite_in_rewrites_the_node_the_path_names() {
+        let (a, b, c, d) = (
+            Expr::var("a"),
+            Expr::var("b"),
+            Expr::var("c"),
+            Expr::var("d"),
+        );
+        let premise = Prop::Eq(b.clone(), d.clone());
+        let target = Prop::Eq(a.clone() + b.clone(), c.clone());
+        let (goal, _) = with_hypothesis(target.clone(), premise);
+        let Some(Outcome::Split { goals, build }) = RewriteIn.apply(&goal).unwrap() else {
+            panic!("the equation fits one node of the left side");
+        };
+        assert_eq!(goals.len(), 1);
+        assert_eq!(
+            goals[0].target(),
+            &Prop::Eq(a.clone() + d.clone(), c.clone()),
+            "the subterm the path names is the one replaced"
+        );
+        let sub = recorder::assume(goals[0].target().clone()).unwrap();
+        let step = build(vec![sub]).unwrap();
+        assert_eq!(step.concl(), &target, "the step lands on the goal");
+    }
+
+    /// The case that bites: the replacement's own term already occurs in the side,
+    /// so a step that rewrote every occurrence backwards would land on a different
+    /// goal. Naming one node is what makes this land.
+    #[test]
+    fn rewrite_in_is_exact_when_the_replacement_already_occurs() {
+        let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
+        let premise = Prop::Eq(a.clone(), b.clone());
+        let target = Prop::Eq(a.clone() + b.clone(), c.clone());
+        let (goal, _) = with_hypothesis(target.clone(), premise);
+        let Some(Outcome::Split { goals, build }) = RewriteIn.apply(&goal).unwrap() else {
+            panic!("the equation fits exactly one node");
+        };
+        assert_eq!(
+            goals[0].target(),
+            &Prop::Eq(b.clone() + b.clone(), c.clone()),
+            "the left `a` became `b`, and the `b` that was already there did not move"
+        );
+        let sub = recorder::assume(goals[0].target().clone()).unwrap();
+        let step = build(vec![sub]).unwrap();
+        assert_eq!(step.concl(), &target, "and the step still lands on the goal");
+    }
+
+    /// Two places the equation fits is a decision the tactic does not take.
+    #[test]
+    fn rewrite_in_refuses_a_target_with_two_places_the_equation_fits() {
+        let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
+        let premise = Prop::Eq(a.clone(), b.clone());
+        let target = Prop::Eq(a.clone() + a.clone(), c.clone());
+        let (goal, _) = with_hypothesis(target, premise);
+        assert!(
+            RewriteIn.apply(&goal).unwrap().is_none(),
+            "two places is a refusal, not a choice"
+        );
     }
 
     #[test]
