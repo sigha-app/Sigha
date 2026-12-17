@@ -175,7 +175,7 @@ mod measure_distance_bounds {
     fn the_two_branches_of_the_distance() -> Result<(), Error> {
         let v = Term::var;
         let (a, b, c) = (v("a"), v("b"), v("c"));
-        let hl = assume(nat_env(), crate::subtract::sub(&a, &b, &c))?;
+        let hl = assume(crate::subtract::sub(&a, &b, &c))?;
         let t = z_bounds_of_the_distance_left(&a, &b, &c, &hl)?;
         println!(
             "BOUNDS_LEFT state={} steps={} occ={} hyps={}",
@@ -184,7 +184,7 @@ mod measure_distance_bounds {
             t.occurrences(),
             t.hyps().len()
         );
-        let hr = assume(nat_env(), crate::subtract::sub(&b, &a, &c))?;
+        let hr = assume(crate::subtract::sub(&b, &a, &c))?;
         let u = z_bounds_of_the_distance_right(&a, &b, &c, &hr)?;
         println!(
             "BOUNDS_RIGHT state={} steps={} occ={} hyps={}",

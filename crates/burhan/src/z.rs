@@ -233,8 +233,8 @@ mod tests {
     fn the_product_does_not_depend_on_the_representative() {
         let (a, b, c, d) = (Term::var("za"), Term::var("zb"), Term::var("zc"), Term::var("zd"));
         let (e, f, g, h) = (Term::var("ze"), Term::var("zf"), Term::var("zg"), Term::var("zh"));
-        let first = assume(nat_env(), Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone())).expect("the first equality is assumed");
-        let second = assume(nat_env(), Prop::Eq(e.clone() + h.clone(), g.clone() + f.clone())).expect("the second equality is assumed");
+        let first = assume(Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone())).expect("the first equality is assumed");
+        let second = assume(Prop::Eq(e.clone() + h.clone(), g.clone() + f.clone())).expect("the second equality is assumed");
         let product = z_mul_congr(&first, &second).expect("the product respects the representatives");
         assert_eq!(product.hyps().len(), 2, "the two integer equalities are the whole hypothesis");
         println!("z_mul_congr {}", crate::peano::show(product.concl()));

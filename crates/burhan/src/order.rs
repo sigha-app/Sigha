@@ -210,8 +210,8 @@ mod antisym_tests {
     fn two_bounds_add() {
         let env = crate::data::Env::new();
         let [a, b, c, d, k, j] = ["a", "b", "c", "d", "k", "j"].map(Term::var);
-        let one = assume(nat_env(), Prop::Le(a.clone(), b.clone(), k.clone())).unwrap();
-        let two = assume(nat_env(), Prop::Le(c.clone(), d.clone(), j.clone())).unwrap();
+        let one = assume(Prop::Le(a.clone(), b.clone(), k.clone())).unwrap();
+        let two = assume(Prop::Le(c.clone(), d.clone(), j.clone())).unwrap();
         let t = le_add(&one, &two).unwrap();
         assert_eq!(t.concl(), &Prop::Le(a + c, b + d, k + j),);
         assert_eq!(t.hyps().len(), 2);
@@ -299,7 +299,7 @@ mod lt_tests {
     #[test]
     fn nothing_is_below_itself() -> Result<(), Error> {
         let (three, zero) = (Term::lit(3), Term::lit(0));
-        let hyp = assume(nat_env(), lt(&three, &three, &zero))?;
+        let hyp = assume(lt(&three, &three, &zero))?;
         let t = imp_elim(&at!(lt_irrefl()?, &three, &zero)?, &hyp)?;
         assert_eq!(t.concl(), &Prop::False);
         println!("lt_irrefl at 3: steps={}", t.steps());
@@ -309,8 +309,8 @@ mod lt_tests {
     #[test]
     fn at_most_and_not_equal_is_smaller() -> Result<(), Error> {
         let (two, five, three) = (Term::lit(2), Term::lit(5), Term::lit(3));
-        let le = assume(nat_env(), Prop::Le(two.clone(), five.clone(), three.clone()))?;
-        let ne = assume(nat_env(), Prop::Imp(
+        let le = assume(Prop::Le(two.clone(), five.clone(), three.clone()))?;
+        let ne = assume(Prop::Imp(
             Box::new(Prop::Eq(two.clone(), five.clone())),
             Box::new(Prop::False),
         ))?;
@@ -329,8 +329,8 @@ mod lt_tests {
     fn a_chain_of_two_small_steps() -> Result<(), Error> {
         let (one, two, three) = (Term::lit(1), Term::lit(2), Term::lit(3));
         let z = Term::lit(0);
-        let h1 = assume(nat_env(), lt(&one, &two, &z))?;
-        let h2 = assume(nat_env(), lt(&two, &three, &z))?;
+        let h1 = assume(lt(&one, &two, &z))?;
+        let h2 = assume(lt(&two, &three, &z))?;
         let law = at!(lt_trans()?, &one, &two, &three, &z, &z)?;
         let t = imp_elim(&imp_elim(&law, &h1)?, &h2)?;
         let witness = Term::Succ(Box::new(z.clone())) + z.clone();

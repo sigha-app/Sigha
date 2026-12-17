@@ -669,7 +669,7 @@ mod strong_induction_records {
             )),
         );
         let step = {
-            let ih = assume(nat_env(), premise.clone()).expect("assume");
+            let ih = assume(premise.clone()).expect("assume");
             let body = refl(nat_env(), &n).expect("refl");
             let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &ih, &body).expect("and")).expect("right");
             let t = imp_intro(nat_env(), &premise, &carried).expect("intro");
