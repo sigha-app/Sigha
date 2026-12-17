@@ -408,8 +408,8 @@ cell! {
 cell! {
     row: "mul",
     column: "associative",
-    state: "proved",
-    evidence: [none("mul_assoc"), test("crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says")],
+    state: "owed",
+    evidence: [none("mul_assoc")],
     risk: "-",
     shape: "-",
     note: "-",

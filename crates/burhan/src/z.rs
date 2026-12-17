@@ -202,8 +202,8 @@ cell! {
 cell! {
     row: "z",
     column: "transport",
-    state: "proved",
-    evidence: [none("z_trans"), none("z_sym"), test("crates/burhan/tests/integers.rs::two_integer_equalities_compose"), test("crates/burhan/tests/integers.rs::symmetry_is_reversible")],
+    state: "owed",
+    evidence: [none("z_trans"), none("z_sym")],
     risk: "-",
     shape: "-",
     note: "-",
