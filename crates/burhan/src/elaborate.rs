@@ -57,9 +57,7 @@ pub fn sort_of(term: &STerm) -> Sort {
         | STerm::And(_, _)
         | STerm::Or(_, _)
         | STerm::Exists(_, _)
-        | STerm::Pow(_, _)
-        | STerm::Le(_, _, _)
-        | STerm::ZEq(_, _, _, _) => Sort::Prop,
+        => Sort::Prop,
         STerm::Ident(name) if name == "False" => Sort::Prop,
         _ => Sort::Nat,
     }
@@ -213,11 +211,6 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
         STerm::Exists(name, body) => Ok(Prop::Exists(
             name.clone(),
             Box::new(prop_in(body, env, defs)?),
-        )),
-        STerm::Le(left, right, witness) => Ok(Prop::Le(
-            expr_in(left, env)?,
-            expr_in(right, env)?,
-            expr_in(witness, env)?,
         )),
         // `a - b = c - d` is the equation between naturals, `a + d = c + b`.
         STerm::ZEq(a, b, c, d) => Ok(Prop::Eq(
