@@ -900,6 +900,11 @@ pub(crate) fn run_script(
                 }
                 continue;
             }
+            Tactic::Exists(_) | Tactic::Obtain(_) => {
+                return Err(format!(
+                    "step {number}: `exists` and `obtain` are the kernel walker's steps, and this engine has no meaning for them yet"
+                ))
+            }
             Tactic::Intros => unreachable!("handled above"),
             Tactic::Auto => unreachable!("handled above"),
         };

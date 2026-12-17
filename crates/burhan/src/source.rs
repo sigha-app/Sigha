@@ -202,6 +202,20 @@ pub enum Tactic {
     /// `rewrite`: rewrite the goal's left side with the last hypothesis, which
     /// is an equation.
     Rewrite,
+    /// `exists <witness>`: an `Exists` goal, proved by its body at that term.
+    ///
+    /// The step is `exists_intro` and nothing more: the witness is written in the
+    /// step, the goal after it is the body with the bound name replaced, and no
+    /// term is guessed. A script that cannot say which term makes the claim true
+    /// cannot make the claim.
+    Exists(Term),
+    /// `obtain <fresh>`: open the last hypothesis, which is an existential, and
+    /// carry on under its body at a fresh name.
+    ///
+    /// The step is `exists_elim`, and it is the only way an assumption like
+    /// `a + b <= N` can be used at all: an inequality is an existential, so
+    /// without this the assumption is a hypothesis nothing can reach into.
+    Obtain(String),
     /// `auto`: hand the goal to the prover. The tactic itself proves nothing -
     /// `prove::check_source` reads this marker and searches - so a proof script
     /// that names it is a request, not a step.
@@ -836,6 +850,11 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "zeq" => tactics.push(Tactic::Zeq),
             "eval" => tactics.push(Tactic::Eval),
             "identity" => tactics.push(Tactic::Identity),
+            "exists" => tactics.push(Tactic::Exists(parse_term(c)?)),
+            "obtain" => {
+                let (fresh, _) = c.ident()?;
+                tactics.push(Tactic::Obtain(fresh));
+            }
             "rewrite" => tactics.push(Tactic::Rewrite),
             "auto" => tactics.push(Tactic::Auto),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),

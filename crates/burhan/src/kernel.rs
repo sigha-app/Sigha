@@ -1274,12 +1274,19 @@ mod tests {
 
     /// The same script on a statement that is not true is refused, and the
     /// refusal is the kernel's, not the interpreter's.
+    ///
+    /// The step is `identity`, which is a word this kernel has: the goal reaches
+    /// the rule and the rule declines it, so the error names the rule rather than
+    /// the parser. It was written with `convert` until that word left the
+    /// grammar, and a refusal by the parser would have been the wrong evidence
+    /// for the claim this test makes.
     #[test]
     fn a_script_that_claims_a_wrong_equality_is_refused() {
         let env = env();
-        let bad = "script 1\ngoal: forall n. 0 + n = 1\nsteps:\n  intros\n  convert\n";
+        let bad = "script 1\ngoal: forall n. 0 + n = 1\nsteps:\n  intros\n  identity\n";
         let error = run_script(&env, bad).expect_err("the script must not close");
-        assert!(error.contains("convert"), "{error}");
+        assert!(error.contains("identity"), "{error}");
+        assert!(!error.contains("unknown tactic"), "{error}");
     }
 
     /// What the vocabulary is missing, on a statement the new kernel can state
@@ -1290,6 +1297,9 @@ mod tests {
         let env = env();
         let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  intros\n  convert\n";
         let error = run_script(&env, text).expect_err("no step closes it");
+        // `convert` is not in the grammar any more, so the refusal is the
+        // parser's and not the kernel's: the word does not reach a rule.
+        assert!(error.contains("unknown tactic"), "{error}");
         assert!(error.contains("convert"), "{error}");
         // And the kernel itself has no step the script could have named: the
         // rule exists (`induction`), the word does not.
@@ -1311,13 +1321,12 @@ mod tests {
         println!("script n+0=n by identity {}", plain.measure_line());
         assert_eq!(plain.steps(), 2);
         assert_eq!(plain.aux_vars(), 1);
-        // Keeping the induction does not work once the step is one decision: the
-        // rule requires the step to assume the hypothesis, and a decision does not
-        // use it. That is the measurement, not a bug to paper over.
-        let refused = run_script(&env, ADD_ZERO_RIGHT_INDUCT)
-            .expect_err("the step does not assume the hypothesis");
-        println!("script n+0=n induction+identity refused: {refused}");
-        assert!(refused.contains("does not assume it"), "{refused}");
+        // This test used to go on to run `ADD_ZERO_RIGHT_INDUCT` - the same
+        // statement with the induction kept - and assert that the kernel refused
+        // the step for not assuming the hypothesis. It cannot: `induction` left
+        // the grammar, so that script now stops at the parser and the refusal
+        // would be a syntax error wearing the old assertion's clothes. The
+        // measurement it recorded belongs to a kernel that had the word.
     }
 
     /// `^` in a statement, and `<=`, both read by the tree's own grammar.
@@ -1591,6 +1600,58 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                     // gone there is no normalisation to spend first, so the
                     // hypothesis has to bite the goal exactly as it is written.
                     subst_eq(env, &eq, &t, Side::Left, true)
+                }));
+            }
+            T::Exists(witness) => {
+                let (x, body) = match &goal {
+                    Prop::Exists(x, body) => (x.clone(), (**body).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`exists`): the goal is not an existential: {goal:?}"
+                        ))
+                    }
+                };
+                // Expanded here for the reason `exists_intro` expands: the rule
+                // compares the premise against the body at the witness after the
+                // definitions are spent, so the goal the rest of the script works
+                // on is the expanded one and the two cannot disagree.
+                let body = env
+                    .expand(&body)
+                    .map_err(|e| format!("step {number} (`exists`): {e:?}"))?;
+                // The witness is written in the surface grammar, so it is
+                // lowered the way the goal's terms are: the step carries a term
+                // of this kernel, not the text it was read from.
+                let witness = crate::elaborate::expr(witness)
+                    .map_err(|e| format!("step {number} (`exists`): {e}"))?;
+                let at = subst_var(&body, &x, &witness)
+                    .map_err(|e| format!("step {number} (`exists`): {e:?}"))?;
+                goal = at;
+                builds.push(Box::new(move |t| exists_intro(env, &body, &x, &witness, &t)));
+            }
+            T::Obtain(fresh) => {
+                let Some(h) = hyps.pop() else {
+                    return Err(format!(
+                        "step {number} (`obtain`): there is no hypothesis to open"
+                    ));
+                };
+                let (x, body) = match &h {
+                    Prop::Exists(x, body) => (x.clone(), (**body).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`obtain`): the last hypothesis is not an existential: {h:?}"
+                        ))
+                    }
+                };
+                // Not expanded, for the reason `exists_elim` reads the body off
+                // the existential theorem: the hypothesis the branch assumes has
+                // to be the same term the rule recomputes, and the rule recomputes
+                // it from the conclusion `assume` hands back.
+                let assumed = subst_var(&body, &x, &Term::Var(fresh.clone()))
+                    .map_err(|e| format!("step {number} (`obtain`): {e:?}"))?;
+                let fresh = fresh.clone();
+                hyps.push(assumed);
+                builds.push(Box::new(move |t| {
+                    exists_elim(env, &assume(env, &h)?, &fresh, &t)
                 }));
             }
             other => {
