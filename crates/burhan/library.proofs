@@ -668,3 +668,23 @@ steps:
   rewrite right b + j = c
   rewrite right a + kk = b
   identity
+
+=== divmod_identity
+source: `DivMod(a, S(0), a, 0, 0)`: dividing by one keeps the number. `a = a*S(0) + 0` and `S(0) + 0 = S(0)`, and `identity` reads `S(0)` as the numeral it is, so the two equations are one polynomial each and nothing is assumed
+state: closed steps=4 aux_vars=1
+script 1
+goal: forall a. DivMod(a, S(0), a, 0, 0)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== distrib_right
+source: `(a + b)*c = a*c + b*c`: distribution on the right. The left form plus `mul_comm` reaches it, and `identity` reads both sides as one polynomial and cites nothing
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. (a+b)*c = a*c + b*c
+steps:
+  intros
+  identity

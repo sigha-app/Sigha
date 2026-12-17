@@ -105,3 +105,5 @@ r1_named	script	r1_named	6	closed		R1(A, N, cx, r1) -> R1(A, N, cx, r1), the tab
 r1_expanded	script	r1_expanded	6	closed		the same statement with the definition written out
 remainder_under_two	script	remainder_under_two	15	closed		the second conjunct of DivMod, out of the hypothesis by `cases`
 le_trans	script	le_trans	47	closed		transitivity of <= over the two witnesses, with `obtain first`
+divmod_identity	script	divmod_identity	4	closed		dividing by one keeps the number, both equations by `identity`
+distrib_right	script	distrib_right	4	closed		distribution on the right, by `identity`

@@ -143,11 +143,11 @@ cell! {
 cell! {
     row: "divmod",
     column: "identity",
-    state: "owed",
-    evidence: [none("divmod_identity")],
+    state: "proved",
+    evidence: [script("divmod_identity", "library.proofs")],
     risk: "-",
     shape: "-",
-    note: "-",
+    note: "`DivMod(a, S(0), a, 0, 0)` at 4 steps: `and_intro` and two `identity`, because `S(0)` is the numeral 1 to the polynomial reader",
 }
 
 cell! {
