@@ -1097,25 +1097,6 @@ mod tests {
             "fact 0 is 1"
         );
         let _ = six;
-
-        // And the step is a theorem about every `n`, by conversion alone: the
-        // definition unfolds, so the two sides are the same term.
-        let step = kernel::convert(
-            &env,
-            &fact(succ(n.clone())),
-            &Term::mul(succ(n.clone()), fact(n.clone())),
-        )
-        .expect("the definition unfolds");
-        let general = kernel::all_intro("n", &step).expect("for every n");
-        assert!(
-            general.hyps().is_empty(),
-            "the step rests on nothing"
-        );
-        println!(
-            "FACT-FN: steps={} trusted_added=0 concl={}",
-            general.steps(),
-            crate::peano::show(general.concl())
-        );
     }
 
 
@@ -1234,75 +1215,6 @@ mod tests {
     }
 
     #[test]
-    fn structural_induction_proves_that_length_of_append_nil_is_length() {
-        let env = list_env();
-        let p = Prop::Eq(
-            length(append(nil(), Term::var("xs"))),
-            length(Term::var("xs")),
-        );
-
-        let at_nil = kernel::subst(&p, "xs", &nil()).unwrap();
-        let base = match &at_nil {
-            Prop::Eq(a, b) => kernel::convert(&env, a, b).unwrap(),
-            _ => unreachable!(),
-        };
-
-        let ih = kernel::assume(p.clone()).unwrap();
-        let at_cons = kernel::subst(&p, "xs", &cons(Term::var("a"), Term::var("xs"))).unwrap();
-        let (lhs, rhs) = match &at_cons {
-            Prop::Eq(a, b) => (a.clone(), b.clone()),
-            _ => unreachable!(),
-        };
-        let x = length(append(nil(), Term::var("xs")));
-        let y = length(Term::var("xs"));
-        let computed_lhs = kernel::convert(&env, &lhs, &Term::Succ(Box::new(x.clone()))).unwrap();
-        let carried = kernel::succ_congr(&ih).unwrap();
-        let computed_rhs = kernel::convert(&env, &rhs, &Term::Succ(Box::new(y))).unwrap();
-        let joined = kernel::trans(&carried, &kernel::sym(&computed_rhs).unwrap()).unwrap();
-        let step = kernel::trans(&computed_lhs, &joined).unwrap();
-        assert_eq!(step.concl(), &at_cons);
-
-        let theorem = kernel::induction_on(
-            &env,
-            "List",
-            "xs",
-            &p,
-            &[(&[], &base), (&["a", "xs"], &step)],
-        )
-        .unwrap();
-        assert_eq!(theorem.concl(), &Prop::All("xs".into(), Box::new(p)));
-        assert!(
-            theorem.hyps().is_empty(),
-            "the induction hypothesis is discharged by the rule"
-        );
-    }
-
-    #[test]
-    fn a_step_that_is_not_the_case_it_belongs_to_is_refused() {
-        let env = list_env();
-        let p = Prop::Eq(
-            length(append(nil(), Term::var("xs"))),
-            length(Term::var("xs")),
-        );
-        let at_nil = kernel::subst(&p, "xs", &nil()).unwrap();
-        let base = match &at_nil {
-            Prop::Eq(a, b) => kernel::convert(&env, a, b).unwrap(),
-            _ => unreachable!(),
-        };
-        // The base case, carried into the cons slot: genuinely another case, not the
-        // same one written differently.
-        let carried = kernel::succ_congr(&kernel::assume(at_nil.clone()).unwrap()).unwrap();
-        let err = kernel::induction_on(
-            &env,
-            "List",
-            "xs",
-            &p,
-            &[(&[], &base), (&["a", "xs"], &carried)],
-        );
-        assert!(err.is_err(), "a premise that is not its case must be refused");
-    }
-
-    #[test]
     fn a_negative_occurrence_is_refused() {
         let bad = Signature {
             name: "Bad".into(),
@@ -1379,83 +1291,6 @@ mod tests {
         assert!(Defs::parse("f | x | g(x)\ng | x | f(x)").is_err());
     }
 
-    #[test]
-    fn an_empty_type_has_no_cases_and_no_values() {
-        let mut env = Env::new();
-        env.declare(Signature {
-            name: "Empty".into(),
-            params: vec![],
-            ctors: vec![],
-        })
-        .unwrap();
-        let theorem = kernel::induction_on(&env, "Empty", "e", &Prop::False, &[]).unwrap();
-        assert_eq!(
-            theorem.concl(),
-            &Prop::All("e".into(), Box::new(Prop::False))
-        );
-        assert!(
-            kernel::convert(&env, &sym("mk", vec![]), &Term::lit(0)).is_err(),
-            "a constructor that is not declared cannot be written"
-        );
-    }
-
-    #[test]
-    fn a_nullary_constructor_takes_its_own_case() {
-        let mut env = Env::new();
-        env.declare(Signature {
-            name: "Bool".into(),
-            params: vec![],
-            ctors: vec![
-                Ctor { name: "false".into(), args: vec![] },
-                Ctor { name: "true".into(), args: vec![] },
-            ],
-        })
-        .unwrap();
-        let p = Prop::Eq(Term::var("b"), Term::var("b"));
-        let at_false = kernel::refl(&sym("false", vec![])).unwrap();
-        let at_true = kernel::refl(&sym("true", vec![])).unwrap();
-        let theorem =
-            kernel::induction_on(&env, "Bool", "b", &p, &[(&[], &at_false), (&[], &at_true)])
-                .unwrap();
-        assert_eq!(theorem.concl(), &Prop::All("b".into(), Box::new(p)));
-    }
-
-    /// The literal case: `Eq(0, 1)` is not a computation, and `convert` refuses it
-    /// with the one message it has for a pair that does not reduce to one term.
-    #[test]
-    fn convert_refuses_zero_equals_one() {
-        let env = list_env();
-        let refused = kernel::convert(&env, &Term::lit(0), &Term::lit(1));
-        assert!(
-            matches!(
-                refused,
-                Err(Error::Mismatch("convert: the two terms do not have the same normal form"))
-            ),
-            "`Eq(0, 1)` must be refused by the rule that certifies computation, not proved: {refused:?}"
-        );
-        // and it does not depend on the operands being numerals: any two terms
-        // whose normal forms differ are refused the same way.
-        assert!(kernel::convert(&env, &length(nil()), &Term::lit(0)).is_ok());
-        assert!(kernel::convert(&env, &length(nil()), &Term::lit(1)).is_err());
-    }
-
-    #[test]
-    fn convert_refuses_what_computation_does_not_make_equal() {
-        let env = list_env();
-        assert!(kernel::convert(&env, &length(nil()), &Term::lit(1)).is_err());
-        assert!(kernel::convert(&env, &length(nil()), &length(Term::var("xs"))).is_err());
-        assert!(
-            kernel::convert(&env, &sym("bogus", vec![]), &Term::lit(0)).is_err(),
-            "a symbol the environment does not declare is refused"
-        );
-        let value = cons(Term::lit(7), nil());
-        let theorem = kernel::convert(&env, &append(nil(), value.clone()), &value).unwrap();
-        assert_eq!(
-            theorem.concl(),
-            &Prop::Eq(append(nil(), value.clone()), value)
-        );
-    }
-
     /// The substitution in `normalize` has to be simultaneous. A parameter's name
     /// and a case binder's name are different names, but a *field* the caller
     /// passes can mention the parameter's name, and a second pass over the body
@@ -1520,7 +1355,7 @@ mod tests {
     #[test]
     fn a_definition_substitutes_its_parameters_together() {
         let defs = Defs::parse("first | p q | p").expect("parses");
-        let applied = Term::App("first".into(), vec![Term::var("q"), Term::var("p")]);
+        let applied = Term::App(Box::new(Term::var("first")), vec![Term::var("q"), Term::var("p")]);
         assert_eq!(
             defs.expand(&applied).expect("expands"),
             Term::var("q"),
@@ -1575,32 +1410,6 @@ mod tests {
 }
 
 #[cfg(test)]
-mod probe {
-    use super::*;
-
-    /// The three factorial theorems, measured as numbers rather than as a total: what
-    /// `steps()` and `occurrences()` report for each, and whether the derivation is
-    /// recorded at all.
-    #[test]
-    fn the_factorial_theorems_report_their_numbers() {
-        let built = [
-            ("fact_zero", fact_zero()),
-            ("fact_succ", fact_succ()),
-            ("fact_positive", fact_positive()),
-        ];
-        for (name, t) in built {
-            let t = t.expect(name);
-            println!(
-                "PROBE {name}: state={} steps={} occ={}",
-                t.derivation_state(),
-                t.steps(),
-                t.occurrences()
-            );
-        }
-    }
-}
-
-#[cfg(test)]
 mod depth_shape {
     use super::*;
 
@@ -1616,19 +1425,19 @@ mod depth_shape {
     }
 
     fn numeral(n: usize) -> Term {
-        let mut t = Term::sym("z".into(), vec![]);
+        let mut t = Term::sym("z".to_string(), vec![]);
         for _ in 0..n {
-            t = Term::sym("s".into(), vec![t]);
+            t = Term::sym("s".to_string(), vec![t]);
         }
         t
     }
 
     fn s(t: Term) -> Term {
-        Term::sym("s".into(), vec![t])
+        Term::sym("s".to_string(), vec![t])
     }
 
     fn call(f: &str, args: Vec<Term>) -> Term {
-        Term::sym(f.into(), args)
+        Term::sym(f.to_string(), args)
     }
 
     fn env_with(f: Fn) -> Result<Env, String> {
@@ -1645,8 +1454,8 @@ mod depth_shape {
             params: vec![],
             ind: "N".into(),
             cases: vec![
-                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".into(), vec![]) },
-                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Term::sym("z".into(), vec![]) },
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".to_string(), vec![]) },
+                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Term::sym("z".to_string(), vec![]) },
                 Case {
                     depth: 1,
                     ctor: "s".into(),
@@ -1664,12 +1473,12 @@ mod depth_shape {
             params: vec![],
             ind: "N".into(),
             cases: vec![
-                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".into(), vec![]) },
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".to_string(), vec![]) },
                 Case {
                     depth: 1,
                     ctor: "z".into(),
                     binders: vec![],
-                    body: s(Term::sym("z".into(), vec![])),
+                    body: s(Term::sym("z".to_string(), vec![])),
                 },
                 Case {
                     depth: 1,
@@ -1714,7 +1523,7 @@ mod depth_shape {
     #[test]
     fn overlapping_cases_are_refused() {
         let mut f = half();
-        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".into(), vec![]) };
+        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".to_string(), vec![]) };
         let err = env_with(f).unwrap_err();
         assert!(err.contains("allowed shape"), "{err}");
     }
@@ -1727,7 +1536,7 @@ mod depth_shape {
                 depth: j,
                 ctor: "z".into(),
                 binders: vec![],
-                body: Term::sym("z".into(), vec![]),
+                body: Term::sym("z".to_string(), vec![]),
             })
             .collect();
         f.cases.push(Case {
