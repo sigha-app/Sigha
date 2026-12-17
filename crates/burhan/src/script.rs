@@ -694,6 +694,36 @@ mod tests {
         );
     }
 
+    /// `and_intro` is the first word that needs a second goal: the left conjunct
+    /// becomes the goal, the right one waits on the interpreter's stack, and both
+    /// branches close before the conjunction is built.
+    #[test]
+    fn and_intro_splits_the_goal_and_both_branches_close() {
+        let text = "script 1\ngoal: forall a. (a = a) /\\ (a = a)\nsteps:\n  intros\n  and_intro\n  rfl\n  rfl\n";
+        let script = parse_text(text).expect("the script parses");
+        assert_eq!(script.steps.len(), 4, "`intros`, `and_intro`, `rfl`, `rfl`");
+        let theorem = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect("both conjuncts are the same equation, and `rfl` closes each");
+        assert!(theorem.hyps().is_empty());
+        assert_eq!(theorem.steps(), 4);
+        assert!(
+            theorem.rule_uses().iter().any(|(name, _)| *name == "and_intro"),
+            "the conjunction was built by the rule: {:?}",
+            theorem.rule_uses()
+        );
+    }
+
+    /// And it refuses a goal that is not a conjunction, naming the step and the goal
+    /// it saw rather than the word it wanted.
+    #[test]
+    fn and_intro_on_a_goal_that_is_not_a_conjunction_is_refused() {
+        let text = "script 1\ngoal: forall a. a = a\nsteps:\n  intros\n  and_intro\n";
+        let error = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect_err("`a = a` is not a conjunction");
+        assert!(error.contains("step 2"), "{error}");
+        assert!(error.contains("the goal is not a conjunction"), "{error}");
+    }
+
     /// A step nobody has is a parse error naming the word, not a step ignored.
     #[test]
     fn a_step_that_does_not_exist_is_refused() {

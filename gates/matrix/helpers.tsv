@@ -216,7 +216,7 @@ sym	kernel.rs	5f415c47182b97c5
 trans	kernel.rs	51d80b73282833ba
 succ_congr	kernel.rs	9b6100c22715b225
 run_script	kernel.rs	e9d2b2907535facc
-run_script_traced	kernel.rs	dd84af108644b632
+run_script_traced	kernel.rs	072f0455a1acdaf5
 kraft_environment	kraft.rs	6763e3c6039d2945
 kraft_bound_environment	kraft.rs	acf02b6bd323b159
 int_lit	lattice.rs	39292278cece9e5b

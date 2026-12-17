@@ -21,12 +21,14 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let mut show_goal = false;
+    let mut census = false;
     let mut path: Option<String> = None;
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
             "--show-goal" => show_goal = true,
+            "--census" => census = true,
             other if other.starts_with('-') => {
-                eprintln!("usage: burhan-script [--show-goal] <file>");
+                eprintln!("usage: burhan-script [--show-goal] [--census] <file>");
                 return ExitCode::from(2);
             }
             other => path = Some(other.to_string()),
@@ -63,6 +65,17 @@ fn main() -> ExitCode {
     match result {
         Ok(theorem) => {
             println!("{path}\tsteps={}", theorem.steps());
+            if census {
+                // The census is what an acceptance reads: a row that closed is not
+                // a row that closed by the rule it was written for.
+                let mut uses = theorem.rule_uses();
+                uses.sort();
+                let line: Vec<String> = uses
+                    .iter()
+                    .map(|(name, count)| format!("{name}={count}"))
+                    .collect();
+                println!("{path}\trules={}", line.join(","));
+            }
             ExitCode::SUCCESS
         }
         Err(why) => {

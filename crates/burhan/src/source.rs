@@ -218,6 +218,14 @@ pub enum Tactic {
     /// the goal, and the premise has to be a hypothesis already, because the step
     /// has no way to prove one.
     ImpElim,
+    /// `and_intro`: a conjunction goal becomes two goals, left first.
+    ///
+    /// The first word that needs a second goal. `intros` and `exists` change the
+    /// goal and the script carries on with the new one; this one has to remember
+    /// the right conjunct, and the interpreter's stack is what remembers it. Both
+    /// branches see the same hypotheses, so this word cannot show a hypothesis
+    /// leak - `or_elim` is the one that can.
+    AndIntro,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -448,6 +456,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
+        Tactic::AndIntro => "and_intro".into(),
     }
 }
 
@@ -990,6 +999,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "rewrite" => tactics.push(Tactic::Rewrite),
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),
+            "and_intro" => tactics.push(Tactic::AndIntro),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
         c.skip_space();

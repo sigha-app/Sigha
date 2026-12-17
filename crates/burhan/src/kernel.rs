@@ -2101,6 +2101,20 @@ struct Frame<'e> {
     hyps: Vec<Prop>,
     builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>>,
     closed: Option<Thm>,
+    /// What this frame waits for once a step has split it.
+    split: Option<Split<'e>>,
+}
+
+/// The subgoals a split frame is waiting for.
+///
+/// `todo` holds the branches still to prove with the hypotheses each one starts
+/// from, `done` the proofs that have arrived, and `combine` turns them into this
+/// frame's own theorem. A branch's hypotheses are its own: that is why they travel
+/// here and not in one list shared by the frame.
+struct Split<'e> {
+    todo: Vec<(Prop, Vec<Prop>)>,
+    done: Vec<Thm>,
+    combine: Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error> + 'e>,
 }
 
 pub fn run_script_traced<'e>(
@@ -2114,17 +2128,20 @@ pub fn run_script_traced<'e>(
         hyps: Vec::new(),
         builds: Vec::new(),
         closed: None,
+        split: None,
     }];
+    let mut answer: Option<Thm> = None;
     for (index, step) in parsed.steps.iter().enumerate() {
         let number = index + 1;
         // The current frame comes off the stack and goes back on, so a step works
         // on the frame it is about and a step that splits can leave a second one
         // behind without knowing anything about this one.
-        let Frame { mut goal, mut hyps, mut builds, mut closed } =
+        let Frame { mut goal, mut hyps, mut builds, mut closed, mut split } =
             stack.pop().expect("a frame is always current");
         if closed.is_some() {
             return Err(format!("step {number} comes after the goal was closed"));
         }
+        debug_assert!(split.is_none() || closed.is_none(), "a split frame is not closed");
         on_goal(number, &goal);
         use crate::source::Tactic as T;
         match step {
@@ -2338,6 +2355,30 @@ pub fn run_script_traced<'e>(
                 let b = assume(env, &premise).map_err(|e| format!("step {number}: {e:?}"))?;
                 closed = Some(imp_elim(env, &a, &b).map_err(|e| format!("step {number}: {e:?}"))?);
             }
+            T::AndIntro => {
+                let (p, q) = match &goal {
+                    Prop::And(p, q) => ((**p).clone(), (**q).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`and_intro`): the goal is not a conjunction: {goal:?}"
+                        ))
+                    }
+                };
+                // The left conjunct is the goal from here, and the right one waits
+                // with the hypotheses this frame already has: both branches of a
+                // conjunction see the same context, which is why this word cannot
+                // leak one branch's assumption into the other.
+                split = Some(Split {
+                    todo: vec![(q, hyps.clone())],
+                    done: Vec::new(),
+                    combine: Box::new(|mut proofs| {
+                        let right = proofs.remove(0);
+                        let left = proofs.remove(0);
+                        and_intro(env, &left, &right)
+                    }),
+                });
+                goal = p;
+            }
             T::Assumption => {
                 if !hyps.iter().any(|h| h == &goal) {
                     return Err(format!(
@@ -2352,15 +2393,65 @@ pub fn run_script_traced<'e>(
                 ))
             }
         }
-        stack.push(Frame { goal, hyps, builds, closed });
+        stack.push(Frame { goal, hyps, builds, closed, split });
+        // A frame that has its theorem collapses: its builders run, and the theorem
+        // is a branch of the frame below it or the script's answer.
+        loop {
+            if !stack.last().map(|f| f.closed.is_some()).unwrap_or(false) {
+                break;
+            }
+            let mut frame = stack.pop().expect("a closed frame is on the stack");
+            let mut theorem = frame.closed.take().expect("a closed frame carries its theorem");
+            while let Some(build) = frame.builds.pop() {
+                theorem = build(theorem).map_err(|e| format!("the steps do not compose: {e:?}"))?;
+            }
+            if let Some(mut waiting) = frame.split.take() {
+                waiting.done.push(theorem);
+                if waiting.todo.is_empty() {
+                    let proofs = std::mem::take(&mut waiting.done);
+                    frame.closed = Some(
+                        (waiting.combine)(proofs)
+                            .map_err(|e| format!("the steps do not compose: {e:?}"))?,
+                    );
+                    stack.push(frame);
+                    continue;
+                }
+                let (next_goal, next_hyps) = waiting.todo.remove(0);
+                frame.goal = next_goal;
+                frame.hyps = next_hyps;
+                frame.split = Some(waiting);
+                stack.push(frame);
+                break;
+            }
+            let Some(parent) = stack.last_mut() else {
+                answer = Some(theorem);
+                break;
+            };
+            let waiting = parent
+                .split
+                .as_mut()
+                .expect("a frame with a branch below it has split");
+            waiting.done.push(theorem);
+            if !waiting.todo.is_empty() {
+                let (next_goal, next_hyps) = waiting.todo.remove(0);
+                parent.goal = next_goal;
+                parent.hyps = next_hyps;
+                break;
+            }
+            let proofs = std::mem::take(&mut waiting.done);
+            let combine = parent
+                .split
+                .take()
+                .expect("the frame was waiting for these")
+                .combine;
+            parent.closed = Some(
+                combine(proofs).map_err(|e| format!("the steps do not compose: {e:?}"))?,
+            );
+        }
     }
-    let Frame { mut builds, closed, .. } = stack.pop().expect("a frame is always current");
-    let Some(mut theorem) = closed else {
+    let Some(theorem) = answer else {
         return Err("the script ran out of steps with the goal open".to_string());
     };
-    while let Some(build) = builds.pop() {
-        theorem = build(theorem).map_err(|e| format!("the steps do not compose: {e:?}"))?;
-    }
     Ok(theorem)
 }
 
