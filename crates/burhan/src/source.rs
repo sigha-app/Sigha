@@ -249,6 +249,20 @@ pub enum Tactic {
     /// would close a goal it has no right to close. The branch hypotheses travel in
     /// the frame's split for exactly that reason.
     OrElim,
+    /// `carry`: keep the first hypothesis in the proof without using it.
+    ///
+    /// A step that assumes a hypothesis and never spends it cannot discharge it:
+    /// `imp_intro` wants the premise to hold it. In Rust the idiom is `and_intro`
+    /// then `and_elim_right`; this is that idiom as a step, for the branches a
+    /// case split produces where one constructor's hypothesis is not needed.
+    Carry,
+    /// `cases`: split a universal goal into its two constructors, `p 0` and
+    /// `all n. p n -> p (S n)`, and close them with `induction_on`.
+    ///
+    /// The step the case principle needs and the strong rule cannot supply: it
+    /// decides which constructor a variable stands for, so the two subgoals are
+    /// the two constructors and nothing is assumed about either.
+    Cases,
     /// `induction`: a universal goal is proved by strong induction on its variable.
     ///
     /// The word builds the step the rule wants - `all n. (all m. m < n -> p[m]) -> p`
@@ -491,6 +505,8 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::OrElim => "or_elim".into(),
         Tactic::NoConfusion => "no_confusion".into(),
         Tactic::Trans => "trans".into(),
+        Tactic::Carry => "carry".into(),
+        Tactic::Cases => "cases".into(),
         Tactic::Induction => "induction".into(),
     }
 }
@@ -1038,6 +1054,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
+            "carry" => tactics.push(Tactic::Carry),
+            "cases" => tactics.push(Tactic::Cases),
             "induction" => tactics.push(Tactic::Induction),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }

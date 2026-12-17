@@ -59,25 +59,20 @@ is no `le_intro`: a proof that wants `a < b` writes `Env::le(Succ(a), b)`, and
 the induction rule reads the existential the definition expands to. The order
 above is what the tree already carries.
 
-## 4. Ordinary induction — decided
+## 4. Ordinary induction — the primitive
 
-Ordinary induction is not derived from strong induction in this kernel: `nat_strong_ind` is one step at a
-free variable and cannot bind on `0` and `S k`, so the case split that separates them is not a
-corollary of the rule here.
+Ordinary induction is a rule here, and it is the primitive one: `induction_on` takes
+one premise per constructor of `Nat`, `p 0` and `all n. p n -> p (S n)`, and concludes
+`all n. p n`. Being the eliminator, it is what decides which constructor a variable
+stands for.
 
-**In the tree now:** the rule, and not the corollary. `nat_strong_ind` is one
-rule: one uniform step, no base case, and nothing that branches on a
-constructor. `kernel::induction` is not a rule in this tree and
-`peano::strong_induction` is not a theorem in it; both left with the library at `333e7b89`. The
-special case above does not follow from the rule here, and the reason is not that
-the derivation is awkward: going from the uniform step to `p 0` and
-`all n. p n -> p (S n)` needs a case split on whether a variable is `0` or a
-successor, and nothing among the rules decides which constructor a variable is.
-A reader looking for ordinary induction in this kernel is looking for a theorem
-that cannot be written, and the gap is the case principle, not strong induction.
-The decision this section records is the one above: the kernel keeps the rule it has, and the case
-principle is not in it.
-about it.
+**In the tree now:** both rules, and the difference between them measured. The case
+split `nat_strong_ind` could not supply is a theorem of `induction_on`:
+`all n. n = 0 or exists k. n = S k` closes in 11 kernel steps, in
+`tests/induction_on.rs`. `nat_strong_ind` is still a rule in this tree. The strong step
+is the weak step at the accumulated property `all m. m <= n -> p m`, so deriving it is
+the next measurement on the branch that added `induction_on`; until that lands this
+section says which rule is primitive, not which one stays.
 
 ## 5. The counter — decided
 
