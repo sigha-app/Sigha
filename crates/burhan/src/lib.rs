@@ -54,6 +54,7 @@ pub mod script;
 mod recorder;
 pub mod sum;
 pub mod subtract;
+pub mod termination;
 pub mod tiff;
 pub mod total;
 pub mod trig;
