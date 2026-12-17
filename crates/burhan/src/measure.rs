@@ -92,11 +92,6 @@ fn transform_statement(a: &Term, b: &Term) -> Result<Thm, Error> {
     Ok(by_expansion(&lhs, &rhs)?.1)
 }
 
-/// `occurrences` of the transform, for the comparison note.
-pub fn transform_occurrences() -> Result<usize, Error> {
-    transform_statement(&Term::var("a"), &Term::var("b")).map(|t| t.occurrences())
-}
-
 /// `N(-z) = N(z)`, `N(wz) = N(z)`, `N(w^2 z) = N(z)` at four naturals, i.e. two
 /// integers. Measured 2,091 / 13,364 / 60,544.
 ///
@@ -165,41 +160,42 @@ pub fn or_elim_cost() -> Result<usize, Error> {
     Ok(t.steps() - o.steps() - l.steps() - r.steps())
 }
 
-/// The whole table. Each row is `name, steps, occurrences, carrier`.
+/// The whole table. Each row is `name, steps, carrier`.
 ///
-/// `steps` is `Thm::steps`, the canonical counter: it walks the derivation and
-/// counts each record once. `occurrences` counts a lemma once per use, so a
-/// lemma used three times reads three times there and once in `steps`. Report
-/// `steps`; `occurrences` is printed only so the two are never confused again.
-pub fn report() -> Result<Vec<(&'static str, usize, usize, &'static str)>, Error> {
+/// `steps` is `Thm::steps`, the only counter the new kernel keeps: it walks the
+/// derivation and counts each record once. The second column this table used to
+/// print was `occurrences`, a lemma counted once per use; that trace is gone
+/// with the old kernel and the column is retired rather than replaced, because a
+/// different number under the old name would be worse than the missing one.
+pub fn report() -> Result<Vec<(&'static str, usize, &'static str)>, Error> {
     let v = |n: &str| Term::var(n);
     let (a, b, c, d) = (v("a"), v("b"), v("c"), v("d"));
-    let mut rows: Vec<(&'static str, usize, usize, &'static str)> = Vec::new();
-    rows.push(("transform 4N=(2x-y)^2+3y^2", transform()?, transform_occurrences()?, "2 vars"));
+    let mut rows: Vec<(&'static str, usize, &'static str)> = Vec::new();
+    rows.push(("transform 4N=(2x-y)^2+3y^2", transform()?, "2 vars"));
     let (neg, om, om2) = norm_symmetries()?;
-    rows.push(("N(-z)=N(z)", neg, 0, "2 integers"));
-    rows.push(("N(wz)=N(z)", om, 0, "2 integers"));
-    rows.push(("N(w^2z)=N(z) direct", om2, 0, "2 integers"));
-    rows.push(("three symmetries by composition", neg + om + om, 0, "2 integers"));
-    rows.push(("norm_mul_at (hyp 3bd+k=ac)", norm_mul_at(&a, &b, &c, &d, &v("k"))?.steps(), norm_mul_at(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma", brahma(&a, &b, &c, &d)?.steps(), brahma(&a, &b, &c, &d)?.occurrences(), "4 naturals"));
-    rows.push(("brahma_left_norm", brahma_left_norm(&a, &b, &c, &d)?.steps(), brahma_left_norm(&a, &b, &c, &d)?.occurrences(), "4 naturals"));
-    rows.push(("brahma_right_norm", brahma_right_norm(&a, &b, &c, &d)?.steps(), brahma_right_norm(&a, &b, &c, &d)?.occurrences(), "4 naturals"));
-    rows.push(("brahma_square", brahma_square(&a, &b, &c, &d, &v("k"))?.steps(), brahma_square(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma_scaled", brahma_scaled(&a, &b, &c, &d, &v("k"))?.steps(), brahma_scaled(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma_k_left", brahma_k_left(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_left(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma_k_sum", brahma_k_sum(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_sum(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma_square_mirror", brahma_square_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_square_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma_scaled_mirror", brahma_scaled_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_scaled_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma_k_left_mirror", brahma_k_left_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_left_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma_k_sum_right_mirror", brahma_k_sum_right_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_sum_right_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("brahma_k_sum_mirror", brahma_k_sum_mirror(&a, &b, &c, &d, &v("k"))?.steps(), brahma_k_sum_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("norm_mul_at_mirror (hyp ac+k=3bd)", norm_mul_at_mirror(&a, &b, &c, &d, &v("k"))?.steps(), norm_mul_at_mirror(&a, &b, &c, &d, &v("k"))?.occurrences(), "4 naturals"));
-    rows.push(("norm_mul_at_unconditional", norm_mul_at_unconditional(&a, &b, &c, &d)?.steps(), norm_mul_at_unconditional(&a, &b, &c, &d)?.occurrences(), "4 naturals"));
-    rows.push(("norm_nat_total", norm_nat_total()?.steps(), norm_nat_total()?.occurrences(), "2 naturals"));
-    rows.push(("norm_nat_swap", norm_nat_swap()?.steps(), norm_nat_swap()?.occurrences(), "2 naturals"));
-    rows.push(("norm_mul_real", norm_mul_real()?.steps(), norm_mul_real()?.occurrences(), "2 naturals"));
-    rows.push(("norm_mul_imag", norm_mul_imag()?.steps(), norm_mul_imag()?.occurrences(), "2 naturals"));
+    rows.push(("N(-z)=N(z)", neg, "2 integers"));
+    rows.push(("N(wz)=N(z)", om, "2 integers"));
+    rows.push(("N(w^2z)=N(z) direct", om2, "2 integers"));
+    rows.push(("three symmetries by composition", neg + om + om, "2 integers"));
+    rows.push(("norm_mul_at (hyp 3bd+k=ac)", norm_mul_at(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma", brahma(&a, &b, &c, &d)?.steps(), "4 naturals"));
+    rows.push(("brahma_left_norm", brahma_left_norm(&a, &b, &c, &d)?.steps(), "4 naturals"));
+    rows.push(("brahma_right_norm", brahma_right_norm(&a, &b, &c, &d)?.steps(), "4 naturals"));
+    rows.push(("brahma_square", brahma_square(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma_scaled", brahma_scaled(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma_k_left", brahma_k_left(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma_k_sum", brahma_k_sum(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma_square_mirror", brahma_square_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma_scaled_mirror", brahma_scaled_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma_k_left_mirror", brahma_k_left_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma_k_sum_right_mirror", brahma_k_sum_right_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("brahma_k_sum_mirror", brahma_k_sum_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("norm_mul_at_mirror (hyp ac+k=3bd)", norm_mul_at_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
+    rows.push(("norm_mul_at_unconditional", norm_mul_at_unconditional(&a, &b, &c, &d)?.steps(), "4 naturals"));
+    rows.push(("norm_nat_total", norm_nat_total()?.steps(), "2 naturals"));
+    rows.push(("norm_nat_swap", norm_nat_swap()?.steps(), "2 naturals"));
+    rows.push(("norm_mul_real", norm_mul_real()?.steps(), "2 naturals"));
+    rows.push(("norm_mul_imag", norm_mul_imag()?.steps(), "2 naturals"));
     rows.push(("witness collapse k=0", witness_collapse()?, 0, "2 naturals"));
     rows.push(("or_elim", or_elim_cost()?, 0, "any"));
     // same_terms_flat regressions

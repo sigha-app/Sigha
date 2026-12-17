@@ -9,7 +9,7 @@
 //!
 //! So the index is built, not written. [`build`] calls every module's
 //! `derived()` and reads each theorem the way the kernel holds it: the statement
-//! through `peano::show`, the occurrence count from `Thm::occurrences`, the hypotheses, and
+//! through `peano::show`, the step count from `Thm::steps`, the hypotheses, and
 //! the variables the statement leaves free. `cargo xtask catalogue` prints it,
 //! and `cargo xtask catalogue --check` holds it to `gates/catalogue.tsv`.
 //!
@@ -39,26 +39,17 @@ pub struct Entry {
     pub under: Vec<String>,
     /// The variables the statement leaves free: a scheme, not a closed theorem.
     pub free: Vec<String>,
-    /// Rule applications, counted once per use: a premise used twice counts twice.
+    /// The kernel steps behind it, counted once per record.
     ///
-    /// This is `Thm::occurrences` and not `Thm::steps`: the two disagree for a proof
-    /// that shares a sub-proof, and the pin's totals are this one.
-    pub occurrences: usize,
-    /// The rule applications behind it, by rule name, counted once per use.
+    /// This is `Thm::steps`. The row used to carry `occurrences` beside it - a
+    /// lemma counted once per use - and `derivation`, `trace_complete` and
+    /// `prover_backed` beside that. All four described the derivation the old
+    /// `Thm` kept, the new one keeps none, and they are retired rather than
+    /// replaced: a different number under an old name is worse than a missing
+    /// one.
+    pub steps: usize,
+    /// The rule applications behind it, by rule name.
     pub rules: Vec<(String, usize)>,
-    /// Whether the derivation behind it can be emitted.
-    pub derivation: String,
-    /// Whether the recorded derivation is complete: every rule application in
-    /// it has a record of what it was applied to. A theorem whose derivation
-    /// is not complete is measured through part of itself, and this is the
-    /// field that says so instead of leaving it to be inferred from a count.
-    pub trace_complete: bool,
-    /// Whether a search closed part of this derivation: `prove` answered a goal
-    /// the tree did not write a proof for, and this theorem is built on that
-    /// answer. A prover-backed theorem is still a theorem - the kernel checked
-    /// every step - but it is not a proof somebody wrote, and the index says
-    /// which is which instead of leaving the two in one pile.
-    pub prover_backed: bool,
 }
 
 impl Entry {
@@ -140,11 +131,8 @@ pub fn build_module(module: &str) -> Result<Vec<Entry>, Error> {
             statement: show(thm.concl()),
             under: thm.hyps().iter().map(show).collect(),
             free: free_vars(thm.concl()),
-            occurrences: thm.occurrences(),
+            steps: thm.steps(),
             rules: thm.rule_uses().into_iter().map(|(r, n)| (r.to_string(), n)).collect(),
-            derivation: thm.derivation_state().to_string(),
-            trace_complete: thm.trace_complete().is_ok(),
-            prover_backed: thm.prover_backed(),
         });
     }
     Ok(out)
@@ -157,51 +145,13 @@ mod tests {
     /// The index builds, and every row is a theorem with a statement and at
     /// least one kernel step: a row with no statement would be a name with
     /// nothing behind it, which is the shape this module exists to refuse.
-    /// Four theorems whose derivations are complete and whose two counters
-    /// disagree, because one lemma is used more than once: `steps()` counts the
-    /// records in the derivation and `occurrences` counts the uses. Sharing is
-    /// not a fault, and a counter that looks for incomplete derivations has to
-    /// let these four through - so they are named here, and the day one of
-    /// them stops sharing or stops being complete, this test says so.
-    #[test]
-    fn sharing_is_not_an_incomplete_derivation() {
-        let wanted = [
-            ("peano", "mul_cancel"),
-            ("peano", "mul_distinct"),
-            ("peano", "mul_injective"),
-            ("total", "le_total"),
-        ];
-        for (module, want) in wanted {
-            let list = MODULES
-                .iter()
-                .find(|(m, _, _)| *m == module)
-                .map(|(_, _, l)| l())
-                .expect("the module registers theorems")
-                .expect("its theorems build");
-            let (name, thm) = list
-                .iter()
-                .find(|(n, _)| *n == want)
-                .unwrap_or_else(|| panic!("{module}::{want} is gone"));
-            assert!(
-                thm.steps() < thm.occurrences(),
-                "{module}::{name} no longer shares a premise: {} records, {} uses",
-                thm.steps(),
-                thm.occurrences()
-            );
-            assert!(
-                thm.trace_complete().is_ok(),
-                "{module}::{name} shares a premise and its derivation is incomplete"
-            );
-        }
-    }
-
     #[test]
     fn every_registered_theorem_arrives_with_a_statement() {
         let entries = build().expect("the index builds");
         assert!(!entries.is_empty(), "the index is empty");
         for e in &entries {
             assert!(!e.statement.is_empty(), "{} has no statement", e.name);
-            assert!(e.occurrences > 0, "{} reports no rule applications", e.name);
+            assert!(e.steps > 0, "{} reports no kernel steps", e.name);
             assert!(
                 e.assumptions() == e.under.len(),
                 "{} counts its hypotheses two ways",
