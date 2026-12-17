@@ -61,7 +61,12 @@ fn command(package: &str, kind: Kind) -> String {
 /// measured 7 one minute and 218 the next depending on which binary cargo reached
 /// last. The number is the sum over the binaries, and the library test target is
 /// left out of it so that each row measures one thing.
-fn measure(root: &Path, package: &str, kind: Kind) -> Result<usize, String> {
+fn measure(
+    root: &Path,
+    package: &str,
+    kind: Kind,
+    failing: &mut std::collections::BTreeSet<String>,
+) -> Result<usize, String> {
     let args: Vec<&str> = match kind {
         Kind::Lib => vec!["test", "-p", package, "--lib", "--offline", "--no-run"],
         Kind::Tests => vec!["build", "-p", package, "--tests", "--offline", "--keep-going"],
@@ -90,6 +95,11 @@ fn measure(root: &Path, package: &str, kind: Kind) -> Result<usize, String> {
         if let Ok(n) = num.parse::<usize>() {
             total += n;
             reported = true;
+            if let Some(after) = line.split("(test \"").nth(1)
+                && let Some(name) = after.split('"').next()
+            {
+                failing.insert(format!("crates/{package}/tests/{name}.rs"));
+            }
         }
     }
     match reported.then_some(total) {
@@ -140,6 +150,60 @@ fn write_pin(root: &Path, name: &str, n: usize) -> Result<(), String> {
     std::fs::write(&path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The `proved` cells whose evidence is a test in a file that does not compile.
+///
+/// This is the check the matrix could not make: `matrix --check` compares a cited
+/// line with the tree, and a citation whose file does not build still compares
+/// fine. Twenty cells were `proved` on evidence in a test file that stopped
+/// compiling at `333e7b89`, and nothing said so. This gate is the one that builds,
+/// so it owns the claim about building: no second build, no artifact between two
+/// gates, and no ordering that can go stale.
+fn proved_on_broken_evidence(root: &Path, failing: &std::collections::BTreeSet<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    if failing.is_empty() {
+        return out;
+    }
+    let dir = root.join("crates/burhan/src");
+    let Ok(entries) = std::fs::read_dir(&dir) else { return out };
+    let mut files: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    files.sort();
+    for path in files {
+        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        for block in text.split("cell!").skip(1) {
+            // The block ends at the closing brace of the declaration, which is the
+            // last field's brace: cutting at the first "\n}" truncated the name off
+            // a cell whose evidence came before it, and the report said `<unnamed>`.
+            let Some(body) = block.split("row_bound!").next() else { continue };
+            if !body.contains("state: \"proved\"") {
+                continue;
+            }
+            // A cell has no `name:` field: its name is the row and the column, the
+            // way the matrix prints it.
+            let field = |key: &str| -> String {
+                body.split(&format!("{key}: \""))
+                    .nth(1)
+                    .and_then(|r| r.split('"').next())
+                    .unwrap_or("?")
+                    .to_string()
+            };
+            let name = format!("{}/{}", field("row"), field("column"));
+            for piece in body.split("test(\"").skip(1) {
+                let Some(cite) = piece.split('"').next() else { continue };
+                let file = cite.split("::").next().unwrap_or(cite);
+                if failing.contains(file) {
+                    out.push(format!(
+                        "{name}: proved, and its evidence `{cite}` is in {file}, which does not compile"
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn run(args: &[String]) -> i32 {
     let write_mode = args.iter().any(|a| a == "--write");
     let root = match std::env::current_dir() {
@@ -157,8 +221,9 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
     let mut red = false;
+    let mut failing: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for (name, package, kind) in TARGETS {
-        let now = match measure(&root, package, *kind) {
+        let now = match measure(&root, package, *kind, &mut failing) {
             Ok(n) => n,
             Err(e) => {
                 eprintln!("test-errors: {name}: {e}");
@@ -194,6 +259,17 @@ pub fn run(args: &[String]) -> i32 {
         } else {
             println!("test-errors: {name}: {now}, unchanged  ({command})");
         }
+    }
+    let broken = proved_on_broken_evidence(&root, &failing);
+    for b in &broken {
+        eprintln!("test-errors: {b}");
+        red = true;
+    }
+    if !write_mode && broken.is_empty() && !failing.is_empty() {
+        println!(
+            "test-errors: no proved cell cites a test in a file that does not compile ({} file(s) checked)",
+            failing.len()
+        );
     }
     if red { 1 } else { 0 }
 }
