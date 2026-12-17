@@ -1214,6 +1214,47 @@ mod tests {
         );
     }
 
+    /// The case principle refuses a premise that is not the case it belongs to.
+    ///
+    /// `induction_on` reads `p[0]` and `all n. p -> p[S n]`. The rule in the tree is
+    /// at one variable over the naturals, so what an induction on `List` used to
+    /// check is checked here instead: a base that is not the body at zero, and a
+    /// step that is not the body's implication at the successor, are refused by
+    /// name rather than accepted because they happen to typecheck.
+    #[test]
+    fn the_case_principle_refuses_a_premise_that_is_not_its_case() {
+        use crate::kernel::{self, Term};
+        let env = crate::kernel::Env::nat();
+        let p = Prop::Eq(Term::var("n"), Term::var("n"));
+        let base = kernel::refl(&env, &Term::lit(0)).expect("0 = 0, the body at zero");
+
+        let wrong_base = kernel::refl(&env, &Term::succ(Term::lit(0))).expect("S 0 = S 0");
+        let refused = kernel::induction_on(&env, "n", &p, &wrong_base, &base)
+            .expect_err("a base that is not the body at zero");
+        assert!(
+            format!("{refused:?}").contains("not the body at zero"),
+            "the refusal names the premise: {refused:?}"
+        );
+
+        let refused = kernel::induction_on(&env, "n", &p, &base, &base)
+            .expect_err("a step that is not the case at the successor");
+        assert!(
+            format!("{refused:?}").contains("not a universal"),
+            "the refusal names the shape: {refused:?}"
+        );
+
+        // And the two premises the rule does read close the theorem.
+        let ih = kernel::assume(&env, &p).expect("assume the body at n");
+        let at_succ = kernel::refl(&env, &Term::succ(Term::var("n"))).expect("S n = S n");
+        let carried = kernel::and_intro(&env, &ih, &at_succ).expect("carry the hypothesis");
+        let read_back = kernel::and_elim_right(&env, &carried).expect("read the goal back out");
+        let arrow = kernel::imp_intro(&env, &p, &read_back).expect("discharge");
+        let step = kernel::all_intro(&env, "n", &arrow).expect("generalise the step");
+        let theorem = kernel::induction_on(&env, "n", &p, &base, &step).expect("the case principle");
+        assert_eq!(theorem.concl(), &Prop::All("n".into(), Box::new(p)));
+        assert!(theorem.hyps().is_empty(), "the hypothesis is discharged");
+    }
+
     #[test]
     fn a_negative_occurrence_is_refused() {
         let bad = Signature {
