@@ -606,3 +606,16 @@ steps:
   intros
   rewrite a + b = c
   identity
+
+=== bezout_successor
+source: a Bézout instance from the proposer: `a = k + 1` gives x = a, y = k, and `a*a = (a+1)*k + 1` is one polynomial identity
+state: closed steps=9 aux_vars=1
+script 1
+goal: forall a. (exists k. a = k + 1) -> (exists x. exists y. a * x = (a + 1) * y + 1)
+steps:
+  intros
+  obtain k
+  exists a
+  exists k
+  rewrite
+  identity
