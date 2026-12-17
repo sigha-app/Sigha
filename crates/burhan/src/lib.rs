@@ -71,6 +71,7 @@ pub mod gauss;
 pub mod t2;
 pub mod tensor;
 pub mod measure;
+pub mod experiment;
 
 pub use kernel::{Error, Term, Prop, Thm};
 

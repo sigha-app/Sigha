@@ -1,0 +1,252 @@
+# The relations: what the experimenter kept, one direction each.
+# Written by `cargo run -p burhan --bin burhan-experiment -- --write`.
+# Every entry is a script; `tests/experiment.rs` re-runs each one and
+# holds it to the counts on its own `measure:` line.
+# 17 entries.
+
+=== 02_assoc_add_at_p_mul_p__p_q_mul_2__mul_p__q_r_mul_q__q
+source: 02_assoc_add
+host: 09_binomial
+bind: p:=mul(p, p) q:=mul(2, mul(p, q)) r:=mul(q, q)
+measure: before=3 after=2 saved=1
+before: p q r
+after: p q
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall p. forall q. add(add(mul(p, p), mul(2, mul(p, q))), mul(q, q)) = add(mul(p, p), add(mul(2, mul(p, q)), mul(q, q)))
+steps:
+  intros
+  identity
+
+=== 02_assoc_add_at_p_mul_p__q_q_p_r_q
+source: 02_assoc_add
+host: 12_succ_succ
+bind: p:=mul(p, q) q:=p r:=q
+measure: before=3 after=2 saved=1
+before: p q r
+after: p q
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall p. forall q. add(add(mul(p, q), p), q) = add(mul(p, q), add(p, q))
+steps:
+  intros
+  identity
+
+=== 02_assoc_add_at_p_add_mul_xr__xr___mul_0__0_q_mul_xi__xi_r_mul_xr__xi
+source: 02_assoc_add
+host: area_identity
+bind: p:=add(mul(xr, xr), mul(0, 0)) q:=mul(xi, xi) r:=mul(xr, xi)
+measure: before=3 after=2 saved=1
+before: p q r
+after: xi xr
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall xi. forall xr. add(add(add(mul(xr, xr), mul(0, 0)), mul(xi, xi)), mul(xr, xi)) = add(add(mul(xr, xr), mul(0, 0)), add(mul(xi, xi), mul(xr, xi)))
+steps:
+  intros
+  identity
+
+=== 02_assoc_add_at_p_mul_a__a_q_mul_a__b_r_mul_b__b
+source: 02_assoc_add
+host: norm_identity
+bind: p:=mul(a, a) q:=mul(a, b) r:=mul(b, b)
+measure: before=3 after=2 saved=1
+before: p q r
+after: a b
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. add(add(mul(a, a), mul(a, b)), mul(b, b)) = add(mul(a, a), add(mul(a, b), mul(b, b)))
+steps:
+  intros
+  identity
+
+=== 03_distrib_at_p_add_p__q_q_p_r_q
+source: 03_distrib
+host: 09_binomial
+bind: p:=add(p, q) q:=p r:=q
+measure: before=3 after=2 saved=1
+before: p q r
+after: p q
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall p. forall q. mul(add(p, q), add(p, q)) = add(mul(add(p, q), p), mul(add(p, q), q))
+steps:
+  intros
+  identity
+
+=== 03_distrib_at_p_a_q_a_r_b
+source: 03_distrib
+host: norm_identity
+bind: p:=a q:=a r:=b
+measure: before=3 after=2 saved=1
+before: p q r
+after: a b
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. mul(a, add(a, b)) = add(mul(a, a), mul(a, b))
+steps:
+  intros
+  identity
+
+=== 15_four_vars_at_a_p_b_q_c_p_d_q
+source: 15_four_vars
+host: 09_binomial
+bind: a:=p b:=q c:=p d:=q
+measure: before=4 after=2 saved=2
+before: a b c d
+after: p q
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall p. forall q. mul(add(p, q), add(p, q)) = add(add(add(mul(p, p), mul(p, q)), mul(q, p)), mul(q, q))
+steps:
+  intros
+  identity
+
+=== 15_four_vars_at_a_add_a__b_b_k_c_add_a__b_d_k
+source: 15_four_vars
+host: norm_identity
+bind: a:=add(a, b) b:=k c:=add(a, b) d:=k
+measure: before=4 after=3 saved=1
+before: a b c d
+after: a b k
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall k. mul(add(add(a, b), k), add(add(a, b), k)) = add(add(add(mul(add(a, b), add(a, b)), mul(add(a, b), k)), mul(k, add(a, b))), mul(k, k))
+steps:
+  intros
+  identity
+
+=== power_unique_at_an_exponent_at_c_b
+source: power_unique_at_an_exponent
+host: 15_four_vars
+bind: c:=b
+measure: before=3 after=2 saved=1
+before: b c d
+after: b d
+state: closed steps=21 aux_vars=2
+script 1
+goal: forall b. forall d. (pow(2, b) = b -> (pow(2, b) = d -> b = d))
+steps:
+  intros
+  rewrite pow(2, b) = b
+  assumption
+
+=== power_unique_at_an_exponent_at_c_S_b
+source: power_unique_at_an_exponent
+host: succ_in_sum
+bind: c:=S(b)
+measure: before=3 after=2 saved=1
+before: b c d
+after: b d
+state: closed steps=21 aux_vars=2
+script 1
+goal: forall b. forall d. (pow(2, b) = S(b) -> (pow(2, b) = d -> S(b) = d))
+steps:
+  intros
+  rewrite pow(2, b) = S(b)
+  assumption
+
+=== rewrite_inside_a_product_at_a_b_c_c
+source: rewrite_inside_a_product
+host: 15_four_vars
+bind: a:=b c:=c
+measure: before=3 after=2 saved=1
+before: a b c
+after: b c
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall b. forall c. (add(b, b) = c -> mul(b, add(b, b)) = mul(b, c))
+steps:
+  intros
+  rewrite add(b, b) = c
+  identity
+
+=== rewrite_inside_a_product_at_a_n_b_n
+source: rewrite_inside_a_product
+host: 19_two_n
+bind: a:=n b:=n
+measure: before=3 after=2 saved=1
+before: a b c
+after: c n
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall c. forall n. (add(n, n) = c -> mul(n, add(n, n)) = mul(n, c))
+steps:
+  intros
+  rewrite add(n, n) = c
+  identity
+
+=== rewrite_inside_a_product_at_c_add_add_mul_a__a___mul_a__b____mul_b__b
+source: rewrite_inside_a_product
+host: norm_identity
+bind: c:=add(add(mul(a, a), mul(a, b)), mul(b, b))
+measure: before=3 after=2 saved=1
+before: a b c
+after: a b
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall a. forall b. (add(a, b) = add(add(mul(a, a), mul(a, b)), mul(b, b)) -> mul(a, add(a, b)) = mul(a, add(add(mul(a, a), mul(a, b)), mul(b, b))))
+steps:
+  intros
+  rewrite add(a, b) = add(add(mul(a, a), mul(a, b)), mul(b, b))
+  identity
+
+=== rewrite_inside_a_product_at_c_add_a__S_b
+source: rewrite_inside_a_product
+host: succ_in_sum
+bind: c:=add(a, S(b))
+measure: before=3 after=2 saved=1
+before: a b c
+after: a b
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall a. forall b. (add(a, b) = add(a, S(b)) -> mul(a, add(a, b)) = mul(a, add(a, S(b))))
+steps:
+  intros
+  rewrite add(a, b) = add(a, S(b))
+  identity
+
+=== rewrite_inside_a_product_at_c_S_a
+source: rewrite_inside_a_product
+host: succ_plus_one
+bind: c:=S(a)
+measure: before=3 after=2 saved=1
+before: a b c
+after: a b
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall a. forall b. (add(a, b) = S(a) -> mul(a, add(a, b)) = mul(a, S(a)))
+steps:
+  intros
+  rewrite add(a, b) = S(a)
+  identity
+
+=== rewrite_inside_a_product_at_c_mul_S_a___S_b
+source: rewrite_inside_a_product
+host: succ_product
+bind: c:=mul(S(a), S(b))
+measure: before=3 after=2 saved=1
+before: a b c
+after: a b
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall a. forall b. (add(a, b) = mul(S(a), S(b)) -> mul(a, add(a, b)) = mul(a, mul(S(a), S(b))))
+steps:
+  intros
+  rewrite add(a, b) = mul(S(a), S(b))
+  identity
+
+=== rewrite_inside_a_product_at_c_add_a__1
+source: rewrite_inside_a_product
+host: bezout_successor
+bind: c:=add(a, 1)
+measure: before=3 after=2 saved=1
+before: a b c
+after: a b
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall a. forall b. (add(a, b) = add(a, 1) -> mul(a, add(a, b)) = mul(a, add(a, 1)))
+steps:
+  intros
+  rewrite add(a, b) = add(a, 1)
+  identity
