@@ -639,3 +639,13 @@ goal: forall n. 2*n = n + n
 steps:
   induction
   identity
+
+=== rewrite_inside_a_product
+source: the part-as-subterm fallback in `sub_polynomial_rewrite`
+state: closed steps=19 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. (a + b = c) -> a*(a + b) = a*c
+steps:
+  intros
+  rewrite a + b = c
+  identity

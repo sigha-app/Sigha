@@ -2518,16 +2518,41 @@ fn sub_polynomial_rewrite<'e>(
     let (p_from, p_to) = (poly(&hn_from)?, poly(&hn_to)?);
     // Which side of the goal, which orientation of the hypothesis, the part that was
     // matched, what it becomes, and what is left of the side.
-    let mut chosen: Option<(bool, bool, Poly, Poly, Poly)> = None;
+    let mut chosen: Option<(bool, bool, Poly, Poly, Option<Poly>)> = None;
     for (left, side) in [(true, &p_ln), (false, &p_rn)] {
         for (forward, part, target) in [(true, &p_from, &p_to), (false, &p_to, &p_from)] {
             if let Some(rest) = sub_poly(side, part) {
-                chosen = Some((left, forward, part.clone(), target.clone(), rest));
+                chosen = Some((left, forward, part.clone(), target.clone(), Some(rest)));
                 break;
             }
         }
         if chosen.is_some() {
             break;
+        }
+    }
+    // A part that is not an additive component of the side can still be a term of it:
+    // `D` inside `6*(D*D)` is a factor, not a summand, and a substitution that only
+    // reads sums cannot reach it. The match is the same one - a subterm whose
+    // polynomial is the part - and the substitution is the same one, at the path it
+    // was found at, so nothing is respelled and no `rest` is needed.
+    if chosen.is_none() {
+        for (left, side) in [(true, &ln), (false, &rn)] {
+            // The right side of the hypothesis first, and the order matters: a term
+            // that is a factor rather than a summand is usually the name the goal is
+            // being moved into (`D` for `2*R1 + k1`), and once one occurrence is
+            // substituted the *other* side of the hypothesis is a term of the goal -
+            // so the forward orientation matches too, substitutes it straight back,
+            // and two consecutive steps undo each other. Trying the right side first
+            // keeps every step in the same direction until the part is gone.
+            for (forward, part, target) in [(false, &p_to, &p_from), (true, &p_from, &p_to)] {
+                if subterm_path_with_poly(side, part).is_some() {
+                    chosen = Some((left, forward, part.clone(), target.clone(), None));
+                    break;
+                }
+            }
+            if chosen.is_some() {
+                break;
+            }
         }
     }
     let Some((left, forward, part, target, rest)) = chosen else {
@@ -2542,7 +2567,7 @@ fn sub_polynomial_rewrite<'e>(
     };
     let m_term = poly_to_term(&part);
     let target_term = poly_to_term(&target);
-    let rest_term = poly_to_term(&rest);
+    let rest_term = rest.as_ref().map(poly_to_term);
     // The side as it stands, and the same side with the matched part replaced. When
     // the part occurs in the side as a term - the ordinary case for the second of two
     // rewrites - the substitution bites that occurrence and nothing is respelled:
@@ -2564,7 +2589,16 @@ fn sub_polynomial_rewrite<'e>(
     let spelled = if direct {
         replaced
     } else {
-        Term::add(target_term.clone(), rest_term.clone())
+        match &rest_term {
+            Some(rest_term) => Term::add(target_term.clone(), rest_term.clone()),
+            None => {
+                return Err(format!(
+                    "step {number} (`rewrite`): `{}` is already what the equation makes it, so \
+                     the step would change nothing",
+                    crate::peano::show_term(&side_term)
+                ))
+            }
+        }
     };
     let new_goal = if left {
         Prop::Eq(spelled.clone(), rn.clone())
@@ -2574,7 +2608,9 @@ fn sub_polynomial_rewrite<'e>(
     // The bridge is built over normal forms only, because `identity(env, &Eq(a, b))`
     // concludes `Eq(a, normal(b))`: an equation whose right side is not normal is an
     // equation whose right side is not the term the next `subst_eq` will look for.
-    let whole = Term::add(m_term.clone(), rest_term.clone());
+    let whole = rest_term
+        .as_ref()
+        .map(|rest| Term::add(m_term.clone(), rest.clone()));
     let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t: Thm| {
         let side = if left { Side::Left } else { Side::Right };
         // `identity` concludes the goal it was handed, so an equation between two
@@ -2632,7 +2668,10 @@ fn sub_polynomial_rewrite<'e>(
                 .map_err(|e| refuse("matched", e))?;
             // The side was respelled as `matched + rest`, so that spelling has to be
             // shown equal to the side the goal states.
-            let id_whole = eq_terms(whole.clone(), side_term.clone())?;
+            let whole = whole.clone().ok_or_else(|| {
+                Error::Refused("rewrite: the respelled side has no `rest` to join".to_string())
+            })?;
+            let id_whole = eq_terms(whole, side_term.clone())?;
             subst_eq(env, &id_whole, &at_part, side, false)
                 .map_err(|e| refuse("spelled", e))?
         };
