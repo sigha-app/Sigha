@@ -1839,6 +1839,13 @@ mod repeated_add_tests {
     }
 
     #[test]
+    fn the_registered_four_is_measured() {
+        let t = repeated_add_at(4, &Expr::var("x")).expect("the family builds");
+        println!("{}", t.measure_line());
+        assert_eq!(t.steps(), 45, "the registered theorem costs 45 rule applications");
+    }
+
+    #[test]
     fn the_product_is_n_copies_of_x() {
         let x = Expr::var("x");
         for n in 0..=5u128 {
