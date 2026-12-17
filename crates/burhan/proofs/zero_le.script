@@ -1,6 +1,0 @@
-script 1
-goal: forall n. 0 <= n (witness n)
-steps:
-  intros
-  le
-  exact_law zero_add

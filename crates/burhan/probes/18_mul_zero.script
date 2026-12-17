@@ -1,5 +1,0 @@
-script 1
-goal: forall n. n * 0 = 0
-steps:
-  intros
-  identity

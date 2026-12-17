@@ -1,5 +1,0 @@
-script 1
-goal: forall xr. forall xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi
-steps:
-  intros
-  identity

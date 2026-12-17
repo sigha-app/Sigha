@@ -1,7 +1,0 @@
-script 1
-goal: forall a. ((a = a) \/ (S(a) = S(a))) -> (a = a)
-steps:
-  intros
-  or_elim
-  assumption
-  assumption

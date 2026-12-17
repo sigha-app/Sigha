@@ -1,7 +1,0 @@
-script 1
-goal: forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)
-steps:
-  intros
-  obtain k
-  exists a*b + k*N
-  identity

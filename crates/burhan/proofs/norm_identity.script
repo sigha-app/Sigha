@@ -1,5 +1,0 @@
-script 1
-goal: forall a. forall b. forall k. a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = ((a+b)+k)*((a+b)+k)
-steps:
-  intros
-  identity

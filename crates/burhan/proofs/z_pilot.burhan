@@ -1,7 +1,0 @@
-burhan 1
-
-theorem z_refl_script (a : Nat) (b : Nat) : a - b = a - b := by intros zeq rfl
-
-theorem z_add_zero_script (a : Nat) (b : Nat) : (a + 0) - (b + 0) = a - b := by intros zeq auto
-
-theorem z_neg_script (a : Nat) (b : Nat) : (a + b) - (b + a) = 0 - 0 := by intros zeq auto

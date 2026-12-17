@@ -1,5 +1,0 @@
-script 1
-goal: forall a. forall b. forall c. forall d. (a+b)*(c+d) = a*c + a*d + b*c + b*d
-steps:
-  intros
-  identity

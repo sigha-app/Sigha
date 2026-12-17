@@ -1,6 +1,0 @@
-script 1
-goal: forall a. exists k. a + k = a
-steps:
-  intros
-  exists 0
-  identity
