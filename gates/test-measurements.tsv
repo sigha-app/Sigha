@@ -13,6 +13,9 @@ crates/burhan/src::lattice::tests::the_form_vanishes_exactly_when_the_norm_adds	
 crates/burhan/src::lattice::tests::the_norm_of_a_difference_subtracts_the_form	assumptions=0 goal_size=293 kernel_steps=203197
 crates/burhan/src::lattice::tests::the_norm_of_a_sum_carries_the_form	assumptions=0 goal_size=293 kernel_steps=203015
 crates/burhan/src::order::antisym_tests::two_numbers_each_at_most_the_other_are_the_same	assumptions=0 goal_size=13 kernel_steps=203
+crates/burhan/src::order::lt_tests::lt_irrefl_is_measured	assumptions=0 goal_size=9 kernel_steps=158
+crates/burhan/src::order::lt_tests::lt_of_le_of_ne_is_measured	assumptions=0 goal_size=20 kernel_steps=83
+crates/burhan/src::order::lt_tests::lt_trans_is_measured	assumptions=0 goal_size=25 kernel_steps=71
 crates/burhan/src::peano::repeated_add_tests::the_registered_four_is_measured	assumptions=0 goal_size=11 kernel_steps=45
 crates/burhan/src::prove::tests::one_solved_goal_is_measured	assumptions=0 goal_size=14 kernel_steps=338
 crates/burhan/src::script::tests::five_theorems_are_proved_by_script	assumptions=0 goal_size=5 kernel_steps=9
