@@ -34,9 +34,13 @@
 
 use std::process::Command;
 
-pub(crate) const GATES: [&str; 9] = [
+pub(crate) const GATES: [&str; 10] = [
     "laws --check",
     "matrix --check",
+    // The measured probes: thirty rows that name a step count or a canonical form, and
+    // a gate that re-derives each one. It costs about two seconds on a warm target,
+    // measured, which is the price of a number in a file that nothing else runs.
+    "probes --check",
     // `docs/code-map.md` is generated from the tree and went red in CI three times
     // on 13 December, on pull requests whose pushes had run the six gates that
     // were here and not this one. A generated file that a gate reads has to be
