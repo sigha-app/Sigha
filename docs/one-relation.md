@@ -150,6 +150,34 @@ Every step count here is the count after unfolding, and the unfolding is not cou
 sixteen variables expands to 135,781, so these counts compare to each other and do not measure what a
 definition costs.
 
+The two rows that can be written as scripts, in the surface `kernel::run_script` takes - the one
+entry the driver calls (`measure.rs:66`). Neither has been through it: the tree does not build, so
+nothing here has run.
+
+```
+script 1
+goal: forall xr. forall xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi
+steps:
+  intros
+  identity
+```
+
+```
+script 1
+goal: forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)
+steps:
+  intros
+  obtain k
+  exists a*b + k*((a+b)+k+(a+b))
+  rewrite
+  identity
+```
+
+One thing that bounds what they can report: `run_script` calls the kernel directly and records no
+`Step`, so what comes back is `Thm::steps` and not `distinct_steps`. The distinct counter needs the
+recorder wrappers, and they went with the trace, so the number this section can produce today is the
+weaker of the two.
+
 ## 6. Needs `real`
 
 | what | why it needs the reals | what the tree has instead |
