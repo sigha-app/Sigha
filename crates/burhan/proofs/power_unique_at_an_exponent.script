@@ -1,0 +1,5 @@
+script 1
+goal: forall b. forall c. forall d. 2 ^ b = c -> 2 ^ b = d -> c = d
+steps:
+  intros
+  trans
