@@ -235,6 +235,15 @@ pub enum Tactic {
     /// `a + b <= N` can be used at all: an inequality is an existential, so
     /// without this the assumption is a hypothesis nothing can reach into.
     Obtain(String),
+    /// `obtain <fresh> first`: open the first hypothesis that is an existential,
+    /// not the last.
+    ///
+    /// `obtain` alone takes the last hypothesis, which is where `intros` leaves the
+    /// premise it opened. A statement with two existential premises - transitivity
+    /// of `<=` is the one that asked - leaves the first one behind the second, and
+    /// without this word it can never be opened: a script cannot state its own
+    /// order, and a goal's premise order is the statement's, not the prover's.
+    ObtainFirst(String),
     /// `exact_law <name>`: close the goal by citing a library entry.
     ///
     /// The entry's statement has to be the goal at a substitution of the entry's own
@@ -546,6 +555,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         ),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
+        Tactic::ObtainFirst(fresh) => format!("obtain {fresh} first"),
         Tactic::Cite(name) => format!("exact_law {name}"),
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
@@ -1091,7 +1101,25 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "exists" => tactics.push(Tactic::Exists(parse_term(c)?)),
             "obtain" => {
                 let (fresh, _) = c.ident()?;
-                tactics.push(Tactic::Obtain(fresh));
+                // `obtain <fresh> first` names the end of the frame to take it
+                // from; without the word the last hypothesis is the one, which is
+                // what every script written so far means.
+                c.skip_space();
+                let mut first = false;
+                if c.text[c.pos..].starts_with("first") {
+                    let after = &c.text[c.pos + "first".len()..];
+                    if after.starts_with('\n') || after.starts_with(' ') || after.is_empty() {
+                        for _ in 0.."first".len() {
+                            c.advance();
+                        }
+                        first = true;
+                    }
+                }
+                tactics.push(if first {
+                    Tactic::ObtainFirst(fresh)
+                } else {
+                    Tactic::Obtain(fresh)
+                });
             }
             "exact_law" => {
                 // An entry is named the way the library names it, and the library's

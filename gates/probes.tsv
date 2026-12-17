@@ -104,3 +104,4 @@ le_congr_right	script	le_congr_right	27	closed		the right side of an inequality 
 r1_named	script	r1_named	6	closed		R1(A, N, cx, r1) -> R1(A, N, cx, r1), the table's row used
 r1_expanded	script	r1_expanded	6	closed		the same statement with the definition written out
 remainder_under_two	script	remainder_under_two	15	closed		the second conjunct of DivMod, out of the hypothesis by `cases`
+le_trans	script	le_trans	47	closed		transitivity of <= over the two witnesses, with `obtain first`

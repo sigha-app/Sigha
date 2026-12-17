@@ -3229,6 +3229,29 @@ pub fn run_script_traced<'e>(
                         .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?,
                 );
             }
+            T::ObtainFirst(fresh) => {
+                if hyps.is_empty() {
+                    return Err(format!(
+                        "step {number} (`obtain`): there is no hypothesis to open"
+                    ));
+                }
+                let h = hyps.remove(0);
+                let (x, body) = match &h {
+                    Prop::Exists(x, body) => (x.clone(), (**body).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`obtain {fresh} first`): the first hypothesis is not an existential: {h:?}"
+                        ))
+                    }
+                };
+                let assumed = subst_var(&body, &x, &Term::Var(fresh.clone()))
+                    .map_err(|e| format!("step {number} (`obtain`): {e:?}"))?;
+                let fresh = fresh.clone();
+                hyps.push(assumed);
+                builds.push(Box::new(move |t| {
+                    exists_elim(env, &assume(env, &h)?, &fresh, &t)
+                }));
+            }
             T::Obtain(fresh) => {
                 let Some(h) = hyps.pop() else {
                     return Err(format!(
