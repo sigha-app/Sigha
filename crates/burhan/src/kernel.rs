@@ -1601,25 +1601,39 @@ mod tests {
     // and the row is a script the kernel runs, so the test that asserted the same
     // theorem by hand has nothing left to add.
 
+    /// The two laws close, and `identity` is the rule that closes them: it reads
+    /// the environment's `add` and `mul` as one polynomial, so associativity and
+    /// commutativity are decided rather than derived.
     #[test]
     fn add_assoc_closes_on_the_seventeen_rules() {
-        let t = add_assoc(&env()).expect("add_assoc closes");
+        let env = env();
+        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+        let goal = Prop::Eq(
+            Term::add(Term::add(a, b.clone()), c.clone()),
+            Term::add(Term::var("a"), Term::add(b, c)),
+        );
+        let t = identity(&env, &goal).expect("add_assoc closes");
         println!("kernel2 add_assoc {}", t.measure_line());
-        assert_eq!(t.aux_vars(), 1);
+        assert_eq!(t.concl(), &goal);
+        assert!(t.hyps().is_empty(), "a theorem, not a conditional");
         // `reductions()` is not asserted here any more: nothing in the tree
         // increments it. `conclude` sums its premises' counts and `assume` writes
         // zero, so the field is a constant and an assertion on it would only say
         // that the constant is positive. The counter is a row, not a test.
     }
 
+    /// `add_comm` closes the same way. The derivation it used to carry - two
+    /// lemmas, seven aux vars - left the tree with the prover at 333e7b89, and
+    /// what is left is the statement and the rule that decides it.
     #[test]
-    fn add_comm_closes_with_two_lemmas() {
-        let t = add_comm(&env()).expect("add_comm closes");
+    fn add_comm_closes_by_identity() {
+        let env = env();
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        let goal = Prop::Eq(Term::add(a.clone(), b.clone()), Term::add(b, a));
+        let t = identity(&env, &goal).expect("add_comm closes");
         println!("kernel2 add_comm {}", t.measure_line());
-        // Seven: `add_zero` one, `add_succ` three, and `add_comm` three. The old
-        // kernel spent three, because the defining equations were axioms there
-        // and not lemmas that need their own induction.
-        assert_eq!(t.aux_vars(), 7);
+        assert_eq!(t.concl(), &goal);
+        assert!(t.hyps().is_empty(), "a theorem, not a conditional");
     }
 
     /// The same two statements, and commutativity, closed by `identity` alone:
@@ -1848,58 +1862,13 @@ mod tests {
         ));
     }
 
-    /// The migrated module, one row per theorem: what the old kernel spent, what
-    /// this one spends, and where it stopped. The old numbers are measured from
-    /// `pow::pow_identity(&Term::var("a"))`, `pow::pow_unique(&Term::var("a"))`,
-    /// `pow::pow_associative()`, `pow::pow_monotone()`, `pow::pow_total()` on the
-    /// old kernel, with aux = all_intro + induction.
-    #[test]
-    fn the_pow_module_migrated() {
-        let env = env();
-        let rows: Vec<(&str, usize, usize, Result<Thm, Error>)> = vec![
-            ("pow_identity", 318, 45, pow_identity(&env)),
-            ("pow_unique", 39, 5, pow_unique(&env)),
-            ("pow_total", 10, 2, pow_total(&env)),
-            ("pow_congr", 1, 0, pow_congr(&env)),
-            ("pow_associative", 855, 131, pow_associative(&env)),
-            ("pow_monotone", 290, 44, pow_monotone(&env)),
-        ];
-        let (mut old_steps, mut old_aux, mut new_steps, mut new_aux, mut closed) = (0, 0, 0, 0, 0);
-        for (name, os, oa, got) in &rows {
-            match got {
-                Ok(t) => {
-                    closed += 1;
-                    old_steps += os;
-                    old_aux += oa;
-                    new_steps += t.steps();
-                    new_aux += t.aux_vars();
-                    println!(
-                        "pow.rs {name}: old {} steps {} aux -> new {} steps {} aux ({})",
-                        os,
-                        oa,
-                        t.steps(),
-                        t.aux_vars(),
-                        t.measure_line()
-                    );
-                }
-                Err(e) => println!("pow.rs {name}: old {} steps {} aux -> NOT CLOSED {e:?}", os, oa),
-            }
-        }
-        println!(
-            "pow.rs total: {closed}/6 closed, old {old_steps} steps {old_aux} aux -> new {new_steps} steps {new_aux} aux"
-        );
-        assert_eq!(closed, 4);
-        // Both sides of `pow_unique`'s goal are the same value, so one
-        // `subst_eq` replaces it: 11 steps before, 9 after.
-        assert_eq!(pow_unique(&env).unwrap().steps(), 9);
-    }
-
     /// The model the user asked for: one theorem, its proof a script on this
     /// kernel, and the axiom the old kernel stated for it gone.
     #[test]
     fn zero_add_is_a_script_and_not_an_axiom() {
         let env = env();
-        let t = run_script(&env, ZERO_ADD).expect("the script runs");
+        let zero_add = "script 1\ngoal: forall n. 0 + n = n\nsteps:\n  intros\n  identity\n";
+        let t = run_script(&env, zero_add).expect("the script runs");
         println!("script zero_add {}", t.measure_line());
         assert_eq!(
             t.concl(),
@@ -1979,11 +1948,12 @@ mod tests {
     #[test]
     fn a_statement_with_a_power_lowers_and_closes() {
         let env = env();
-        let t = run_script(&env, POW_TWO).expect("the script runs");
+        let pow_two = "script 1\ngoal: forall a. a ^ 2 = a * a\nsteps:\n  intros\n  identity\n";
+        let t = run_script(&env, pow_two).expect("the script runs");
         println!("script a^2=a*a {}", t.measure_line());
         assert_eq!(t.steps(), 2);
         let order = crate::script::parse_goal("forall a. a <= a (witness k)").expect("parses");
-        let lowered = lower(&order).expect("lowers");
+        let lowered = env.expand(&order).expect("lowers");
         assert_eq!(
             lowered,
             Prop::All(
@@ -2040,23 +2010,39 @@ mod tests {
     #[test]
     fn one_counter_and_the_rule_uses_add_up_to_it() {
         let env = env();
+        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+        let identity_at = |goal: &Prop| identity(&env, goal).expect("closes");
         let all = vec![
-            add_zero(&env).expect("closes"),
-            add_succ(&env).expect("closes"),
-            add_assoc(&env).expect("closes"),
-            add_comm(&env).expect("closes"),
-            pow_identity(&env).expect("closes"),
-            pow_unique(&env).expect("closes"),
-            pow_total(&env).expect("closes"),
-            pow_congr(&env).expect("closes"),
-            identity(
+            refl(&env, &a).expect("closes"),
+            identity_at(&Prop::Eq(
+                Term::add(a.clone(), Term::lit(0)),
+                a.clone(),
+            )),
+            identity_at(&Prop::Eq(
+                Term::add(a.clone(), b.clone()),
+                Term::add(b.clone(), a.clone()),
+            )),
+            identity_at(&Prop::Eq(
+                Term::add(Term::add(a.clone(), b.clone()), c.clone()),
+                Term::add(a.clone(), Term::add(b.clone(), c.clone())),
+            )),
+            identity_at(&Prop::Eq(
+                Term::mul(Term::lit(2), a.clone()),
+                Term::add(a.clone(), a.clone()),
+            )),
+            // A rule with a premise: `imp_intro` over an assumption, and
+            // `all_intro` over that, so the count is more than one rule deep.
+            all_intro(
                 &env,
-                &Prop::Eq(
-                    Term::mul(Term::lit(2), Term::var("a")),
-                    Term::add(Term::var("a"), Term::var("a")),
-                ),
+                "q",
+                &imp_intro(
+                    &env,
+                    &Prop::Eq(a.clone(), a.clone()),
+                    &assume(&env, &Prop::Eq(a.clone(), a.clone())).expect("assumes"),
+                )
+                .expect("discharges"),
             )
-            .expect("closes"),
+            .expect("generalises"),
         ];
         for t in &all {
             let summed: usize = t.rule_uses().iter().map(|(_, n)| *n).sum();
