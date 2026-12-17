@@ -183,24 +183,80 @@ pub fn run(args: &[String]) -> i32 {
 /// found by reading the two source files. No proof is run and no module is
 /// measured.
 fn numbers(root: &Path) -> Result<Vec<(&'static str, String)>, String> {
-    let arithmetic = burhan::kernel::ARITHMETIC.len();
-    let logic = burhan::kernel::LOGIC.len();
-    let numeral = burhan::kernel::NUMERAL.len();
-    let pow = burhan::kernel::ARITHMETIC
-        .iter()
-        .filter(|name| name.starts_with("pow_"))
-        .count();
     let kernel_src = read(root, KERNEL_SRC)?;
+    let rules = rules_in(&kernel_src);
+    let derived = derived_in(&kernel_src, &rules);
     Ok(vec![
-        ("rules", (arithmetic + logic + numeral).to_string()),
-        ("arithmetic", arithmetic.to_string()),
-        ("logic", logic.to_string()),
-        ("numeral", numeral.to_string()),
-        ("pow_rules", pow.to_string()),
+        ("rules", rules.len().to_string()),
+        ("derived", derived.len().to_string()),
         ("refl_line", line_of(&kernel_src, "pub fn refl(", KERNEL_SRC)?),
         ("sym_line", line_of(&kernel_src, "pub fn sym(", KERNEL_SRC)?),
         ("trans_line", line_of(&kernel_src, "pub fn trans(", KERNEL_SRC)?),
     ])
+}
+
+/// The rules the checker actually applies, read from the checker.
+///
+/// Not from a constant: the page used to count `ARITHMETIC`, `LOGIC` and
+/// `NUMERAL`, and that census was twenty names of which sixteen were rules, four
+/// were consequences built out of rules, and one rule - `identity` - was missing
+/// altogether. A rule is a place a `Thm` is built: a `conclude(env, "NAME", ..)`
+/// call, and `assume`, which builds its `Thm` directly. Everything else in that
+/// file that returns a `Thm` is a function of the rules, and the page says how
+/// many of those there are separately.
+fn rules_in(src: &str) -> Vec<String> {
+    let lines: Vec<&str> = src.lines().collect();
+    let mut out: Vec<String> = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let found = if line.contains("conclude(") {
+            // The name is the first string literal in the call, which may be on the
+            // next line: `conclude(\n    env,\n    "exists_elim",`.
+            lines[i..(i + 5).min(lines.len())]
+                .iter()
+                .find_map(|l| quoted_name(l))
+        } else if line.contains("rules.insert(\"") {
+            quoted_name(line)
+        } else {
+            None
+        };
+        if let Some(name) = found
+            && !out.contains(&name)
+        {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// The first `"name"` on a line, when it is a bare identifier.
+fn quoted_name(line: &str) -> Option<String> {
+    let start = line.find('"')?;
+    let rest = &line[start + 1..];
+    let end = rest.find('"')?;
+    let name = &rest[..end];
+    if !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit()) {
+        Some(name.to_string())
+    } else {
+        None
+    }
+}
+
+/// The functions in the kernel that return a `Thm` and are not rules: they are
+/// built out of rules, and the page counts them apart so that the two numbers
+/// cannot be read as one.
+fn derived_in(src: &str, rules: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in src.lines() {
+        let Some(rest) = line.strip_prefix("pub fn ") else { continue };
+        if !line.contains("-> Result<Thm, Error>") {
+            continue;
+        }
+        let name = rest.split(['(', '<']).next().unwrap_or("").to_string();
+        if !name.is_empty() && !rules.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
 }
 
 fn read(root: &Path, path: &str) -> Result<String, String> {

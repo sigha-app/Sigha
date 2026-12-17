@@ -85,12 +85,14 @@ And the three that stay in their place differently:
 - `refl` is the check;
 - `sym` and `trans` are theorems, derived from `subst_eq`.
 
-**In the tree now:** the kernel has {{rules}} rules - {{arithmetic}} arithmetic, {{logic}} logic,
-{{numeral}} numeral. The four arithmetic axioms above and the `pow` lane ({{pow_rules}} rules
-starting `pow_`) are decided and not in the tree: they left with the library at `333e7b89`, and
-there is no `TRUSTED` list left to count, because that list was those axioms. `refl`, `sym` and
-`trans` are kernel functions (`kernel.rs:{{refl_line}}`, `:{{sym_line}}`, `:{{trans_line}}`), not
-theorems. The numbers here are counted from the three lists beside the rules, not typed.
+**In the tree now:** the kernel has {{rules}} rules, and {{derived}} functions that are built out of
+them (`sym`, `trans`, `succ_congr`, `add_congr`). The number is read from the checker - every place a
+theorem is built, `conclude` and `assume` - and not from a list of names, because a list of names was
+wrong about this for as long as anybody looked at it: it counted twenty, of which sixteen were rules,
+four were consequences, and `identity` was missing. The four arithmetic axioms above and the `pow`
+lane are decided and not in the tree; they left with the library at `333e7b89`. `refl` is a rule
+(`kernel.rs:{{refl_line}}`), and `sym` (`:{{sym_line}}`) and `trans` (`:{{trans_line}}`) are
+functions of it.
 
 ## 7. Still open
 

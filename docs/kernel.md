@@ -85,12 +85,14 @@ And the three that stay in their place differently:
 - `refl` is the check;
 - `sym` and `trans` are theorems, derived from `subst_eq`.
 
-**In the tree now:** the kernel has 20 rules - 1 arithmetic, 19 logic,
-0 numeral. The four arithmetic axioms above and the `pow` lane (0 rules
-starting `pow_`) are decided and not in the tree: they left with the library at `333e7b89`, and
-there is no `TRUSTED` list left to count, because that list was those axioms. `refl`, `sym` and
-`trans` are kernel functions (`kernel.rs:865`, `:1255`, `:1265`), not
-theorems. The numbers here are counted from the three lists beside the rules, not typed.
+**In the tree now:** the kernel has 17 rules, and 4 functions that are built out of
+them (`sym`, `trans`, `succ_congr`, `add_congr`). The number is read from the checker - every place a
+theorem is built, `conclude` and `assume` - and not from a list of names, because a list of names was
+wrong about this for as long as anybody looked at it: it counted twenty, of which sixteen were rules,
+four were consequences, and `identity` was missing. The four arithmetic axioms above and the `pow`
+lane are decided and not in the tree; they left with the library at `333e7b89`. `refl` is a rule
+(`kernel.rs:869`), and `sym` (`:1259`) and `trans` (`:1269`) are
+functions of it.
 
 ## 7. Still open
 
@@ -104,4 +106,4 @@ Three items, and none of them is decided:
   function with a proof of totality, or something else — is not settled.
 - **The script.** The tree refuses it by design today. Whether that refusal is
   permanent, and what would replace it, is not settled.
-_Generated from the tree at `4de94691`; every line above this one is compared by `cargo xtask kernel-doc --check`._
+_Generated from the tree at `299e4875`; every line above this one is compared by `cargo xtask kernel-doc --check`._

@@ -565,7 +565,11 @@ fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop, Error> {
 /// A theorem, and the four numbers the counter keeps.
 ///
 /// The old kernel keeps `steps` and the derivation tree. Here there is a third
-/// number: `reductions`, the clause rewrites `convert` and `identity` spent. It
+/// number: `reductions`, the clause rewrites `convert` and `identity` spent - and
+/// nothing increments it since `convert` left, so it is zero on every theorem
+/// today. It is kept because the field is part of the theorem's shape and a reader
+/// comparing two trees would want it, and it is named here rather than left to be
+/// discovered: a counter that never moves reads as "no computation happened". It
 /// is not a rule application and the old counter cannot see it, which is the
 /// second finding: a rule that computes has to say how much it computed, or the
 /// step count is an accounting artifact.
@@ -850,7 +854,7 @@ fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
     }
 }
 
-// --- The nineteen rules ----------------------------------------------------
+// --- The seventeen rules ----------------------------------------------------
 
 /// `p |- p`.
 pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
@@ -1303,7 +1307,7 @@ pub fn add_congr(env: &Env, t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     subst_eq(env, t2, &step, Side::Right, false)
 }
 
-// --- Two theorems, closed on the nineteen rules ----------------------------
+// --- Two theorems, closed on the seventeen rules ----------------------------
 
 
 
@@ -1357,11 +1361,14 @@ mod tests {
     // theorem by hand has nothing left to add.
 
     #[test]
-    fn add_assoc_closes_on_the_nineteen_rules() {
+    fn add_assoc_closes_on_the_seventeen_rules() {
         let t = add_assoc(&env()).expect("add_assoc closes");
         println!("kernel2 add_assoc {}", t.measure_line());
         assert_eq!(t.aux_vars(), 1);
-        assert!(t.reductions() > 0);
+        // `reductions()` is not asserted here any more: nothing in the tree
+        // increments it. `conclude` sums its premises' counts and `assume` writes
+        // zero, so the field is a constant and an assertion on it would only say
+        // that the constant is positive. The counter is a row, not a test.
     }
 
     #[test]
