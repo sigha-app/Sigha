@@ -254,7 +254,9 @@ impl Defs {
     /// something else.
     pub fn expand(&self, e: &Term) -> Result<Term, String> {
         match e {
-            Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
+            // A declared constructor is not a definition, so there is nothing to
+            // unfold: it expands to itself.
+            Term::Name(_) | Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.expand(a)?))),
             _ if add_parts(e).is_some() => { let (a, c) = add_parts(e).unwrap(); Ok(Term::add(self.expand(a)?, self.expand(c)?)) },
             _ if mul_parts(e).is_some() => { let (a, c) = mul_parts(e).unwrap(); Ok(Term::mul(self.expand(a)?, self.expand(c)?)) },
@@ -262,10 +264,17 @@ impl Defs {
             _ if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); Ok(Term::sym(f.clone(), args.iter()
                     .map(|a| self.expand(a))
                     .collect::<Result<_, _>>()?)) },
-            Term::App(f, args) => {
+            Term::App(head, args) => {
+                // Only a name can be applied: the head is a declared constructor
+                // or a variable standing for a definition.
+                let f = match head.as_ref() {
+                    Term::Name(n) => n.clone(),
+                    Term::Var(v) => v.clone(),
+                    _ => return Err("a term is applied, and only a name can be".to_string()),
+                };
                 let def = self
-                    .get(f)
-                    .ok_or_else(|| format!("`{}` is not a definition", f))?;
+                    .get(&f)
+                    .ok_or_else(|| format!("`{f}` is not a definition"))?;
                 if def.params.len() != args.len() {
                     return Err(format!(
                         "`{}` takes {} parameter(s), given {}",
@@ -283,13 +292,13 @@ impl Defs {
                 // no binders, so nothing is captured either way; what a single pass
                 // keeps is that an argument mentioning another parameter's name is
                 // not rewritten by that parameter's own pass.
-                let pairs: Vec<(&str, &Term)> = def
+                let bind: std::collections::BTreeMap<String, Term> = def
                     .params
                     .iter()
-                    .map(|p| p.as_str())
-                    .zip(args.iter())
+                    .cloned()
+                    .zip(args.iter().cloned())
                     .collect();
-                Ok(kernel::subst_expr_all(&expanded, &pairs))
+                Ok(kernel::subst_term(&expanded, &bind))
             }
         }
     }
@@ -349,26 +358,17 @@ fn called_in_prop(p: &Prop) -> Vec<String> {
                 out.extend(called(a));
                 out.extend(called(c));
             }
-            Prop::Le(a, c, k) => {
-                out.extend(called(a));
-                out.extend(called(c));
-                out.extend(called(k));
-            }
-            Prop::ZEq(a, b, c, d) => {
-                for e in [a, b, c, d] {
-                    out.extend(called(e));
-                }
-            }
-            Prop::Pow(a, b, c) => {
-                for e in [a, b, c] {
-                    out.extend(called(e));
-                }
-            }
             Prop::Imp(a, c) | Prop::Or(a, c) | Prop::And(a, c) => {
                 go(a, out);
                 go(c, out);
             }
-            Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllOf(_, _, body) => go(body, out),
+            Prop::All(_, body) | Prop::Exists(_, body) => go(body, out),
+            Prop::Call(name, args) => {
+                out.push(name.clone());
+                for a in args {
+                    out.extend(called(a));
+                }
+            }
             Prop::False => {}
         }
     }
@@ -393,6 +393,8 @@ fn is_name(s: &str) -> bool {
 /// The first free variable of the body that is not one of `params`.
 fn free_outside(e: &Term, params: &[String]) -> Option<String> {
     match e {
+        // A declared constructor is not a free variable.
+        Term::Name(_) => None,
         Term::Var(v) => {
             if params.iter().any(|p| p == v) {
                 None
@@ -415,8 +417,14 @@ fn called(e: &Term) -> Vec<String> {
     let mut out = Vec::new();
     fn go(e: &Term, out: &mut Vec<String>) {
         match e {
-            Term::Var(_) | Term::Lit(_) => {}
+            Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) => go(a, out),
+            Term::App(head, args) => {
+                go(head, out);
+                for a in args {
+                    go(a, out);
+                }
+            }
             _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); go(a, out);
                 go(c, out);
             }
