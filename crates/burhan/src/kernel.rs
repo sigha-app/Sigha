@@ -2186,6 +2186,10 @@ struct Split<'e> {
     todo: Vec<(Prop, Vec<Prop>)>,
     done: Vec<Thm>,
     combine: Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error> + 'e>,
+    /// How many builders the frame held when it split. The ones below the
+    /// watermark were steps taken before the split and belong to the frame; the
+    /// ones above it were taken inside a branch and belong to that branch.
+    watermark: usize,
 }
 
 pub fn run_script_traced<'e>(
@@ -2440,6 +2444,7 @@ pub fn run_script_traced<'e>(
                 // conjunction see the same context, which is why this word cannot
                 // leak one branch's assumption into the other.
                 split = Some(Split {
+                    watermark: builds.len(),
                     todo: vec![(q, hyps.clone())],
                     done: Vec::new(),
                     combine: Box::new(|mut proofs| {
@@ -2478,6 +2483,7 @@ pub fn run_script_traced<'e>(
                 // The branch's goal is the goal itself, unchanged: what differs
                 // between the branches is the hypothesis each one may assume.
                 split = Some(Split {
+                    watermark: builds.len(),
                     todo: vec![(goal.clone(), right_hyps)],
                     done: Vec::new(),
                     combine: Box::new(move |mut proofs| {
@@ -2531,6 +2537,7 @@ pub fn run_script_traced<'e>(
                     Box::new(Prop::Imp(Box::new(body.clone()), Box::new(at_succ))),
                 );
                 split = Some(Split {
+                    watermark: builds.len(),
                     todo: vec![(step_goal, hyps.clone())],
                     done: Vec::new(),
                     combine: Box::new(move |mut proofs| {
@@ -2604,7 +2611,17 @@ pub fn run_script_traced<'e>(
             // branch that just closed: draining them here would turn a branch into
             // the frame's own theorem before the combine saw it.
             if let Some(mut waiting) = frame.split.take() {
-                waiting.done.push(closed);
+                // The builders above the watermark were pushed after the split,
+                // inside the branch that just closed: they are that branch's own
+                // steps, and the combine has to see their result rather than the
+                // innermost goal they were working on.
+                let mut branch = closed;
+                while frame.builds.len() > waiting.watermark {
+                    let build = frame.builds.pop().expect("a builder above the watermark");
+                    branch = build(branch)
+                        .map_err(|e| format!("the steps do not compose: {e:?}"))?;
+                }
+                waiting.done.push(branch);
                 if waiting.todo.is_empty() {
                     let proofs = std::mem::take(&mut waiting.done);
                     frame.closed = Some(
