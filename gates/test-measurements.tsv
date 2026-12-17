@@ -51,8 +51,8 @@ crates/burhan/tests/gauss_transport.rs::the_transport_identity_builds_with_stack
 crates/burhan/tests/grassmann_mul_add_right.rs::the_product_is_linear_on_the_right	assumptions=0 goal_size=1535 kernel_steps=1535
 crates/burhan/tests/grassmann_mul_add_right.rs::two_generators_is_the_shape	assumptions=0 goal_size=1535 kernel_steps=1535
 crates/burhan/tests/implication.rs::cancellation_is_statable_and_proved	assumptions=0 goal_size=14 kernel_steps=72
-crates/burhan/tests/integers.rs::symmetry_is_reversible	assumptions=0 goal_size=9 kernel_steps=16
-crates/burhan/tests/integers.rs::two_integer_equalities_compose	assumptions=0 goal_size=5 kernel_steps=406
+crates/burhan/tests/integers.rs::symmetry_is_reversible	assumptions=0 goal_size=15 kernel_steps=3
+crates/burhan/tests/integers.rs::two_integer_equalities_compose	assumptions=0 goal_size=9 kernel_steps=1
 crates/burhan/tests/le_succ_cases.rs::the_slack_split_builds	assumptions=0 goal_size=21 kernel_steps=67
 crates/burhan/tests/mirror_identity.rs::the_mirror_identity_is_registered_and_measures	assumptions=0 goal_size=143 kernel_steps=6985
 crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says	assumptions=0 goal_size=14 kernel_steps=488
