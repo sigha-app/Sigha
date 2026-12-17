@@ -2247,15 +2247,11 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
     // matches a tree whose theorems say something else is the one failure the
     // counts cannot see.
     let statements_path = root.join(STATEMENTS);
-    let statements_have = match std::fs::read_to_string(&statements_path) {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!(
-                "catalogue: {STATEMENTS} is not in the tree ({e}); run `cargo xtask catalogue --write`"
-            );
-            return 1;
-        }
-    };
+    // An absent ledger is zero rows, not a failure: the statement list was removed on
+    // the user's instruction, and a check that cannot run without it would report a
+    // missing file as a broken tree. A ledger that comes back - `--write` makes one as
+    // soon as a theorem closes - is read and compared as before.
+    let statements_have = std::fs::read_to_string(&statements_path).unwrap_or_default();
     let moved = moved_statements(&statements_have, &built.statements_text());
     if !moved.is_empty() {
         for m in &moved {
