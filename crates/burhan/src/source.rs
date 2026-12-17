@@ -202,9 +202,16 @@ pub enum Tactic {
     /// hypothesis on the goal's terms, and this joins two hypotheses at a middle
     /// term neither of them mentions in the goal.
     Trans,
-    /// `rewrite`: rewrite the goal's left side with the last hypothesis, which
-    /// is an equation.
+    /// `rewrite`: rewrite the goal with the last hypothesis, which is an equation.
     Rewrite,
+    /// `rewrite <a> = <b>`: the same step with the hypothesis written down.
+    ///
+    /// A frame's hypotheses carry no names in this interpreter, so the step names
+    /// one by the equation it states - `rewrite n = q*(k0 + 1) + r` - and the
+    /// hypothesis the frame holds for that equation is the one spent. An index
+    /// would count from the newest and break when a hypothesis is added in front
+    /// of it; the tree's rule is that a script says what it does.
+    RewriteOn(Term, Term),
     /// `exists <witness>`: an `Exists` goal, proved by its body at that term.
     ///
     /// The step is `exists_intro` and nothing more: the witness is written in the
@@ -511,6 +518,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Assumption => "assumption".into(),
         Tactic::Identity => "identity".into(),
         Tactic::Rewrite => "rewrite".into(),
+        Tactic::RewriteOn(a, b) => format!("rewrite {} = {}", encode_term(a), encode_term(b)),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::FalseElim => "false_elim".into(),
@@ -1064,7 +1072,25 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             }
             "no_confusion" => tactics.push(Tactic::NoConfusion),
             "trans" => tactics.push(Tactic::Trans),
-            "rewrite" => tactics.push(Tactic::Rewrite),
+            "rewrite" => {
+                // `rewrite <a> = <b>` names the equation; a bare `rewrite` reads the
+                // last hypothesis, which is what the entries already written do.
+                c.skip_space();
+                if c.line == line_start && c.peek().is_some() && c.peek() != Some('\n') && c.peek() != Some(')') {
+                    // The equation is one term in this grammar, `Term::Eq`, so the
+                    // step reads it as written rather than splitting on `=`.
+                    match parse_term(c)? {
+                        Term::Eq(a, b) => tactics.push(Tactic::RewriteOn(*a, *b)),
+                        _ => {
+                            return Err(c.error(
+                                "a `rewrite` names an equation: write `rewrite a = b`",
+                            ))
+                        }
+                    }
+                } else {
+                    tactics.push(Tactic::Rewrite);
+                }
+            }
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "and_intro" => tactics.push(Tactic::AndIntro),

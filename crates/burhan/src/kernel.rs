@@ -2263,6 +2263,61 @@ fn disjunction_split<'e>(
     Some((split, goal.clone(), left_hyps))
 }
 
+/// One rewrite step: the goal with the hypothesis's equation spent on it, and the
+/// builder that turns the rewritten proof back into the proof of the goal as it
+/// was written.
+///
+/// `word` is the step as the script spelled it, so a refusal names what the script
+/// wrote. The hypothesis bites wherever it occurs, on either side of the goal and
+/// not only on the left: a goal whose two sides both carry the term is the ordinary
+/// case, and the side reported to `subst_eq` is the side that actually changed.
+fn rewrite_goal<'e>(
+    env: &'e Env,
+    h: &Prop,
+    goal: &Prop,
+    word: &str,
+    number: usize,
+) -> Result<(Prop, Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>), String> {
+    let (from, to) = match h {
+        Prop::Eq(a, b) => (a.clone(), b.clone()),
+        _ => {
+            return Err(format!(
+                "step {number} (`{word}`): the hypothesis is not an equation"
+            ))
+        }
+    };
+    let (l, r) = match goal {
+        Prop::Eq(l, r) => (l.clone(), r.clone()),
+        _ => {
+            return Err(format!(
+                "step {number} (`{word}`): the goal is not an equation"
+            ))
+        }
+    };
+    let l2 = rewrite(&l, &from, &to);
+    let r2 = rewrite(&r, &from, &to);
+    let side = match (l2 != l, r2 != r) {
+        (true, true) => Side::Both,
+        (true, false) => Side::Left,
+        (false, true) => Side::Right,
+        (false, false) => {
+            return Err(format!(
+                "step {number} (`{word}`): the hypothesis does not occur in the goal"
+            ))
+        }
+    };
+    let h = h.clone();
+    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t| {
+        let eq = assume(env, &h)?;
+        // Backwards: the proof is of the rewritten statement and the step hands
+        // back the statement before it. With `convert` gone there is no
+        // normalisation to spend first, so the hypothesis has to bite the goal
+        // exactly as it is written.
+        subst_eq(env, &eq, &t, side, true)
+    });
+    Ok((Prop::Eq(l2, r2), build))
+}
+
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
@@ -2344,53 +2399,58 @@ pub fn run_script_traced<'e>(
                         "step {number} (`rewrite`): there is no hypothesis to rewrite with"
                     ));
                 };
-                let (from, to) = match &h {
-                    Prop::Eq(a, b) => (a.clone(), b.clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`rewrite`): the last hypothesis is not an equation"
-                        ))
-                    }
+                let (new_goal, build) = rewrite_goal(env, &h, &goal, "rewrite", number)?;
+                goal = new_goal;
+                builds.push(build);
+            }
+            T::RewriteOn(a, b) => {
+                // The equation as the script wrote it, lowered the way the goal's
+                // terms were, and then the hypothesis that states it. Naming the
+                // equation rather than a position is what keeps the step the same
+                // when a hypothesis is added in front of it.
+                let left = crate::elaborate::expr(a)
+                    .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
+                let right = crate::elaborate::expr(b)
+                    .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
+                let want = Prop::Eq(left, right);
+                let shown = match &want {
+                    Prop::Eq(a, b) => format!(
+                        "{} = {}",
+                        crate::peano::show_term(a),
+                        crate::peano::show_term(b)
+                    ),
+                    _ => String::new(),
                 };
-                let (l, r) = match &goal {
-                    Prop::Eq(l, r) => (l.clone(), r.clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`rewrite`): the goal is not an equation"
-                        ))
-                    }
+                let Some(h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
+                    let frame: Vec<String> = hyps
+                        .iter()
+                        .filter_map(|h| match h {
+                            Prop::Eq(a, b) => Some(format!(
+                                "{} = {}",
+                                crate::peano::show_term(a),
+                                crate::peano::show_term(b)
+                            )),
+                            _ => {
+                                sigha_base::law!(catchall);
+                                None
+                            }
+                        })
+                        .collect();
+                    return Err(format!(
+                        "step {number} (`rewrite {}`): no hypothesis states that equation; the \
+                         equations in the frame are: {}",
+                        shown,
+                        if frame.is_empty() {
+                            "none".to_string()
+                        } else {
+                            frame.join("; ")
+                        }
+                    ));
                 };
-                // The hypothesis bites wherever it occurs, on either side of the
-                // goal and not only on the left: `(a + b) + k = N` has to be
-                // spendable inside the right side of a goal as readily as on the
-                // left, and a goal whose two sides both carry the term is the
-                // ordinary case, not the exception. The side reported to
-                // `subst_eq` is the side that actually changed, so the rule
-                // checks the positions the interpreter rewrote: a hypothesis that
-                // bit only the left stays a left rewrite and one that bit only
-                // the right is a right rewrite, which the rule could not have
-                // checked as `Both`.
-                let l2 = rewrite(&l, &from, &to);
-                let r2 = rewrite(&r, &from, &to);
-                let side = match (l2 != l, r2 != r) {
-                    (true, true) => Side::Both,
-                    (true, false) => Side::Left,
-                    (false, true) => Side::Right,
-                    (false, false) => {
-                        return Err(format!(
-                            "step {number} (`rewrite`): the hypothesis does not occur in the goal"
-                        ))
-                    }
-                };
-                goal = Prop::Eq(l2, r2);
-                builds.push(Box::new(move |t| {
-                    let eq = assume(env, &h)?;
-                    // Backwards: the proof is of the rewritten statement and the
-                    // step hands back the statement before it. With `convert`
-                    // gone there is no normalisation to spend first, so the
-                    // hypothesis has to bite the goal exactly as it is written.
-                    subst_eq(env, &eq, &t, side, true)
-                }));
+                let word = format!("rewrite {shown}");
+                let (new_goal, build) = rewrite_goal(env, &h, &goal, &word, number)?;
+                goal = new_goal;
+                builds.push(build);
             }
             T::Trans => {
                 // Two hypotheses joined at a middle term: `c = d` from `2 ^ b = c`
