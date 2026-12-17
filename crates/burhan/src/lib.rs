@@ -28,6 +28,7 @@ pub mod compose_cli;
 pub mod cells;
 pub mod chain;
 pub mod close;
+pub mod close_dag;
 pub mod contracts;
 pub mod counterexample;
 pub mod data;
