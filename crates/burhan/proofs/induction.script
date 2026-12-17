@@ -1,5 +1,0 @@
-script 1
-goal: forall n. n = n
-steps:
-  induction
-  rfl

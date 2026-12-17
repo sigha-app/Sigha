@@ -1,5 +1,0 @@
-script 1
-goal: 7 <= 9 (witness 2)
-steps:
-  le
-  eval

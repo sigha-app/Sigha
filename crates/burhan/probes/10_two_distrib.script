@@ -1,5 +1,0 @@
-script 1
-goal: forall p. forall q. forall r. 2*(p+q) = 2*p + 2*q
-steps:
-  intros
-  identity

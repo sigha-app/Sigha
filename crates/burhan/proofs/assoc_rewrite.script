@@ -1,6 +1,0 @@
-script 1
-goal: forall a. forall b. forall k. forall N. (a+b) + k = N -> a + (b + k) = N
-steps:
-  intros
-  rewrite
-  identity

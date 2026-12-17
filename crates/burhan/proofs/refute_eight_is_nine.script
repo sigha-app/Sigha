@@ -1,5 +1,0 @@
-script 1
-goal: 8 = 9 -> False
-steps:
-  intros
-  no_confusion

@@ -1,5 +1,0 @@
-script 1
-goal: forall p. forall q. forall r. 0 + p = p
-steps:
-  intros
-  identity

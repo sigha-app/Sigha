@@ -1,7 +1,0 @@
-script 1
-goal: forall a. (a = a) /\ (a = a)
-steps:
-  intros
-  and_intro
-  rfl
-  rfl
