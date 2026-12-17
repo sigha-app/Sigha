@@ -1696,8 +1696,13 @@ pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = 
 
 /// Run a script on this kernel.
 ///
-/// Seven words: `intros`, `intro`, `rfl`, `rewrite`, `identity`, `exists` and
-/// `obtain`. Every other word the grammar can write is refused by name, and each
+/// Ten words: `intros`, `intro`, `rfl`, `rewrite`, `identity`, `exists`, `obtain`,
+/// `left`, `right` and `assumption`. This said seven until 17 December, and the seven
+/// were the ones a report had listed rather than the ones the grammar parses: `left`,
+/// `right` and `assumption` were reachable, with arms, the whole time. A vocabulary
+/// count read off a summary is the same defect as a pin read off a description.
+///
+/// Every other word the grammar can write is refused by name, and each
 /// refusal says which step this kernel does not have: `le` and `zeq` lower a
 /// proposition that is a definition here rather than a shape, `auto` would need a
 /// search this kernel does not carry, and `exact_law` lost its law table when the
