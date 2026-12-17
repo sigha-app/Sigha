@@ -1,0 +1,5 @@
+script 1
+goal: forall p. forall q. p <= q (witness j) -> q <= p (witness k) -> p = q
+steps:
+  intros
+  identity

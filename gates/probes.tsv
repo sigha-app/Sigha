@@ -15,6 +15,11 @@
 #
 # A row that refuses is a true row: it records a statement the canonical part does not
 # cover, and it says so rather than being deleted. Measured at 448c7107.
+# Round four's eight rows. Every number and every refusal below was produced by
+# running the script on b059b945. The statements are authored, not lifted from a
+# test body: round four measured a set the critic wrote. `n * n = n * n` is
+# deliberately absent - both sides are the same term, so it is a control and not a
+# law.
 name	kind	file	steps	outcome	compare	statement
 comm_add	script	probes/01_comm_add.script	4	closed		p + q = q + p
 assoc_add	script	probes/02_assoc_add.script	4	closed		(p+q)+r = p+(q+r)
@@ -49,3 +54,11 @@ assoc_right	term	(a + b) + c			assoc_left	the same sum written right-associated;
 le_refl	script	proofs/le_refl.script	3	closed		forall a. exists k. a + k = a - a <= a, the law `order::le_refl` used to build by hand
 add_zero	script	proofs/add_zero.script	2	closed		forall a. a + 0 = a - the law `kernel::add_zero`, which the test used to assert by hand
 le_antisym_open	search	gates/laws-statements.tsv		open	O2	forall a. forall b. forall k. forall j. a + k = b -> b + j = a -> a = b - the law the round found no sequence for
+zero_add	script	probes/16_zero_add.script	2	closed		forall n. 0 + n = n
+mul_one	script	probes/17_mul_one.script	2	closed		forall n. n * 1 = n
+mul_zero	script	probes/18_mul_zero.script	2	closed		forall n. n * 0 = 0
+two_n	script	probes/19_two_n.script	2	closed		forall n. n + n = 2 * n
+le_self_add	script	probes/20_le_self_add.script	4	closed		forall p. forall q. p <= p + q (witness q)
+mul_eq_zero	script	probes/21_mul_eq_zero.script		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p * q = 0 -> p = 0
+add_eq_zero	script	probes/22_add_eq_zero.script		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p + q = 0 -> p = 0
+antisym	script	probes/23_antisym.script		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1*(var q)		forall p. forall q. p <= q (witness j) -> q <= p (witness k) -> p = q

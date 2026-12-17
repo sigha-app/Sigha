@@ -1,0 +1,5 @@
+script 1
+goal: forall n. 0 + n = n
+steps:
+  intros
+  identity
