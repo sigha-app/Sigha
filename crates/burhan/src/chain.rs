@@ -1,6 +1,6 @@
 //! Reading a chain: every step is recomputed by the kernel.
 //!
-//! This module depends on `kernel` and on the derived theorems (`peano`,
+//! This module depends on `kernel` and on the derived theorems (`pow`,
 //! `order`), and on nothing that builds a proof for a program. A derived rule is
 //! not trusted here either: calling it rebuilds its proof through the kernel.
 //!
@@ -13,7 +13,7 @@
 use crate::numeral::Op;
 use crate::defs::Defs;
 use crate::kernel::*;
-use crate::{kernel, order, peano};
+use crate::{kernel, order, show};
 use crate::term_ops::{add_parts, mul_parts, apply_parts};
 use std::collections::{HashMap, HashSet};
 
@@ -232,7 +232,7 @@ fn same(got: &Prop, stated: &Prop) -> bool {
     }
 }
 
-fn se(e: &Term) -> String { peano::show_term(e) }
+fn se(e: &Term) -> String { show::show_term(e) }
 
 fn walk_nodes(e: &Term, f: &mut dyn FnMut(&Term)) {
     match e {

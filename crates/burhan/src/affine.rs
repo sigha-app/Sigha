@@ -390,7 +390,7 @@ fn scaled_diagonal(k: &Int, t: &Affine) -> Affine {
 }
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about affine maps";
 
 

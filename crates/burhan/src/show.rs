@@ -1,4 +1,10 @@
-//! What Peano arithmetic gives burhan, and what is still taken on trust.
+//! The printer: the terms and propositions of this tree, as the tree writes them.
+//!
+//! This is not a proof module. It builds no `Thm` and states no `Prop` of its own: the
+//! proofs are the scripts in `crates/burhan/library.proofs`, and the 51 files that name
+//! this module name it for `show`, `show_term` and the headings `report` prints. Kept as
+//! a printer, and named one here, because a file whose name says `peano` and whose body
+//! has no theorem in it reads like a proof module that lost its proofs.
 //!
 //! Nothing in this module is taken on trust any more. The old kernel kept 50
 //! rules on trust and this file listed 29 of them; the new kernel derives
@@ -117,7 +123,7 @@ pub const MUL_ASSOC: &str =
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived";
 
 
@@ -585,7 +591,7 @@ mod script_probe {
         assert_eq!(t.steps(), 2, "intros and identity");
         assert!(t.hyps().is_empty(), "a theorem, not a conditional");
         assert_eq!(
-            crate::peano::show(t.concl()),
+            crate::show::show(t.concl()),
             "forall a. add(a, 0) = a",
             "the entry proves the law it is named for"
         );

@@ -115,7 +115,7 @@
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro, false_elim, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans};
 use crate::kernel::subst_var as subst;
-use crate::{divmod, order, peano, total};
+use crate::{divmod, order, show, total};
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
 
@@ -936,7 +936,7 @@ fn omega2_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term
 /// this theorem is what says the constant in it is the right one.
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
 
 
@@ -998,10 +998,10 @@ mod tests {
         for r in [2usize, 3] {
             let p = bilinear_algorithm(r);
             assert!(
-                crate::peano::free_vars(&p).is_empty(),
+                crate::show::free_vars(&p).is_empty(),
                 "the length-{r} statement leaves a variable free"
             );
-            let text = crate::peano::show(&p);
+            let text = crate::show::show(&p);
             println!("ALG r={r} chars={} head={}", text.len(), &text[..text.len().min(160)]);
         }
     }

@@ -118,7 +118,7 @@ pub enum Evidence {
     Test { path: &'static str },
     /// A row whose proof is a script the kernel runs, rather than a function that builds it.
     ///
-    /// The proofs that used to stand here were functions in `peano.rs` and its neighbours,
+    /// The proofs that used to stand here were functions in `show.rs` and its neighbours,
     /// deleted at `333e7b89`. A row that has a proof today names the script; a row that has
     /// none says `none`, which is a promise the law should be proved and never a way to say
     /// it was given up on.

@@ -19,7 +19,7 @@ fn main() {
             contract.site,
             contract.bits,
             contract.bound,
-            burhan::peano::show(contract.proof.concl())
+            burhan::show::show(contract.proof.concl())
         );
     }
 }

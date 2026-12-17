@@ -34,7 +34,7 @@
 //!   is a module whose theorems the index silently omits;
 //! - a name registered twice, which makes a search return one theorem and hide
 //!   the other;
-//! - a registered theorem that `peano::report()` does not print, which is a
+//! - a registered theorem that `show::report()` does not print, which is a
 //!   theorem nobody reading the axioms report can see. On 13 December 2026 that
 //!   was `zorder`, six theorems in a row.
 
@@ -1001,13 +1001,13 @@ fn build_with(
 
     // 9. Every registered theorem is printed by the axioms report. A theorem the
     //    report does not print is a theorem nobody reading the report can see.
-    match burhan::peano::report() {
+    match burhan::show::report() {
         Ok(report) => {
             for e in &entries {
                 let needle = format!("  {}: ", e.name);
                 if !report.contains(&needle) {
                     failures.push(format!(
-                        "`{}` is registered in {}::derived() and `peano::report()` does not print it",
+                        "`{}` is registered in {}::derived() and `show::report()` does not print it",
                         e.name, e.module
                     ));
                 }
@@ -1833,7 +1833,7 @@ fn index_text(rows: &[Row], modules: usize, unnamed: usize) -> String {
     out.push_str("#\n");
     out.push_str("# name<TAB>statement<TAB>occurrences<TAB>assumptions<TAB>module<TAB>where<TAB>free<TAB>under<TAB>depends_on\n");
     out.push_str("#\n");
-    out.push_str("# statement     what `peano::show` prints for the conclusion of the theorem the kernel built\n");
+    out.push_str("# statement     what `show::show` prints for the conclusion of the theorem the kernel built\n");
     out.push_str("# occurrences   rule applications, counted once per use (`Thm::occurrences`); a `*`\n");
     out.push_str("#               after the count marks a theorem whose derivation is not recorded, so\n");
     out.push_str("#               `Thm::steps` falls back to this number and the two cannot differ there\n");

@@ -5,7 +5,7 @@
 //! kernel has no rule for `Term::App`, and `mk` refuses a theorem that still
 //! mentions one, so a name cannot reach a proof. `expand` rewrites every
 //! application to the body it names, and what the kernel then checks is the
-//! expansion. `peano::TRUSTED` does not grow.
+//! expansion. the kernel's rule list does not grow.
 //!
 //! Nothing in this module is trusted. The table is data, `expand` is total
 //! because `parse` refuses everything that could make it partial (a duplicate
@@ -152,7 +152,7 @@ impl Defs {
                 return Err(format!("`{}` lists `{}` twice", def.name, p));
             }
         }
-        for v in crate::peano::free_vars(&def.body) {
+        for v in crate::show::free_vars(&def.body) {
             if !def.params.contains(&v) {
                 return Err(format!(
                     "the body of `{}` mentions `{}`, which is not one of its parameters",

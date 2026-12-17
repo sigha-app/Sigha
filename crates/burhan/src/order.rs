@@ -3,12 +3,12 @@
 //!
 //! Nothing here is assumed. Every theorem builds a witness and hands the kernel
 //! the equation behind it, so the only rules involved are `le_intro`,
-//! `le_elim` and the arithmetic in `peano`.
+//! `le_elim` and the arithmetic in `show`.
 
 use crate::at;
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
-use crate::peano::*;
+use crate::show::*;
 
 fn split(t: &Thm) -> Result<(Term, Term, Term), Error> {
     // An inequality is sugar: `a <= b (witness k)` means `a + k = b`, and that
@@ -55,7 +55,7 @@ pub fn le_parts(p: &Prop) -> Option<(&Term, &Term)> {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about <=";
 
 
@@ -161,7 +161,7 @@ cell! {
     evidence: [none("le_antisym")],
     risk: "-",
     shape: "-",
-    note: "two numbers each at most the other are equal: `add_cancel_at` on `(k + j) + a = 0 + a` gives `k + j = 0`, and `peano::zero_sum_all` gives `k = 0`. The test that witnessed it here called `le_antisym_at`, which left at 333e7b89, and `<=` is the defined name `Env::le` now, so the statement has to be restated before a script can state it. The cell is owed, and the withdrawal is recorded in gates/matrix/withdrawn.tsv",
+    note: "two numbers each at most the other are equal: `add_cancel_at` on `(k + j) + a = 0 + a` gives `k + j = 0`, and the zero-sum theorem gives `k = 0`. The test that witnessed it here called `le_antisym_at`, which left at 333e7b89, and `<=` is the defined name `Env::le` now, so the statement has to be restated before a script can state it. The cell is owed, and the withdrawal is recorded in gates/matrix/withdrawn.tsv",
 }
 
 cell! {

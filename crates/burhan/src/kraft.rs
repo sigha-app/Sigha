@@ -529,7 +529,7 @@ fn raise_claim(k: &Term, j: &Term, xs: &Term) -> Prop {
 }
 
 fn show(t: &Thm) -> String {
-    crate::peano::show(t.concl())
+    crate::show::show(t.concl())
 }
 
 fn trace(label: &str, t: &Thm) {

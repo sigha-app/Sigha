@@ -24,7 +24,7 @@
 //! sort is what costs; the comparison is not the wall any more, the reordering is.
 //!
 //! The distributive route was measured on `ea026045` and does not remove that
-//! wall: expand both sides with `peano::distrib` and `peano::mul_distrib_right`
+//! wall: expand both sides with `identity`
 //! and the two lists are 96 terms a side, of which 8 are identical as written,
 //! folding to 66 distinct monomials a side with 0 coefficient differences. So the
 //! polynomial is equal and the writing is not, and `eisenstein::align` - which
@@ -236,7 +236,7 @@ fn form_vars() -> (Form, Z, Z, Z) {
 
 
 /// The theorems this module registers.
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the Gaussian shear";
 
 

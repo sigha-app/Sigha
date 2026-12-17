@@ -15,7 +15,7 @@
 use crate::data::Env;
 use crate::elaborate;
 use crate::kernel::{self, Term};
-use crate::peano;
+use crate::show;
 use crate::source;
 
 /// One term, as it was written and as the kernel's polynomial reads it.
@@ -58,7 +58,7 @@ fn show(poly: &[(u128, Vec<Term>)]) -> String {
     for (coefficient, monomial) in poly {
         let body = monomial
             .iter()
-            .map(peano::show_term)
+            .map(show::show_term)
             .collect::<Vec<_>>()
             .join("*");
         parts.push(match (coefficient, body.is_empty()) {
@@ -94,8 +94,8 @@ pub fn canonical(text: &str) -> Result<Canonical, String> {
         "a coefficient of this polynomial does not fit in a u128, so it has no canonical form here"
             .to_string()
     })?;
-    let input = peano::show_term(&term);
-    let after = peano::show_term(&reduced);
+    let input = show::show_term(&term);
+    let after = show::show_term(&reduced);
     Ok(Canonical {
         reduced: (after != input).then_some(after),
         input,

@@ -16,7 +16,7 @@
 
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{all_elim, all_intro, exists_elim, exists_intro, imp_elim, imp_intro, sym, trans};
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 
 /// `Sub(a, b, c)` is `a = b + c`.
@@ -91,7 +91,7 @@ pub fn abs_rel(a: &Term, b: &Term, c: &Term) -> Prop {
 }
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about subtraction";
 
 

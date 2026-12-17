@@ -18,25 +18,10 @@ First property: if x <= 2^63-1 then every Add and Mul node of `2*x+1` is <= u64:
 
 Second property, on code the tree really calls: if `w` and `h` are `u32` and `(w*h)*4 <= 320_000_000` (the budget `util::check_pixels` enforces), then every node of `sigha_limits::rgba_bytes` stays inside u64, so the byte count of an RGBA8 raster is the true one and `None` happens exactly when it does not fit.
 
-Third property, on code that writes a file, and it is one proof at every field
-width: a narrowing write is exact under the field's own width. Given
-`w <= 2^bits - 1`, dividing `w` by `2^bits` has quotient zero and remainder `w`
-(`machine::prove_field_is_exact`), and one past the bound the field carries
-zero. Six writers are bound to it, each through its own guard and its own
-constant, in the three shapes a guard takes: `gif_write::encode_with` (`MAX_SIDE`),
-`mp4_write`'s `avc1_entry` (`u16::MAX`) and `mpegts_mux`'s packet length
-(`u16::MAX`) refuse a value over the bound; `mp4_write`'s five durations
-(`u32::MAX`) clamp to it with a `min` before the cast; and `mp4_write`'s movie
-header widens the field to 64 bits one past it. The guard is the whole difference
-between a correct file and a number the file states and the picture does not
-have.
-Fourth property, the first one about a bound the code states as a length: an
-index is in range when it is below a count and the count is at most the length.
-`machine::prove_index_in_range` derives that from the fifteen rules, and the site
-it is bound to is `cavlc_enc::write_residual`, which walks
-`levels.iter().take(max)` over a `&[i32; 16]` with `max` of 16, 15 or 4 by block
-kind. A count past the array is refused rather than assumed, and the type itself
-is the binding's business, not the logic's.
+The two properties after this one were proved against `machine`, a module the tree no
+longer has: the narrowing write that is exact under its field's width, and the index
+that is in range below a count that is below the length. They went with it, and this
+file does not claim them.
 
 ## The prover
 
@@ -76,21 +61,20 @@ both ends and stops where the two meet, which is the same chain at half the widt
 - src/prove.rs   the prover: goals in, kernel-checked proofs out. Thirteen laws read
   off `peano`'s own theorems, a bounded rewrite search, and `check_source` for a
   whole file of `:= by auto` goals
-- src/kernel.rs  the rules (Thm has private fields; only a rule builds one): 47 of them,
-  in three lists - 24 arithmetic axioms, 22 logic rules and 1 numeral computation - and
-  the module comment at the top of the file names every one. The last two logic rules are
-  the inductive pair: `convert`, which proves an equation by computation, and
-  `induction_on`, which is a declared type's elimination principle
+- src/kernel.rs  the rules (Thm has private fields; only a rule builds one). A rule is a
+  place a `Thm` is built: a `conclude(env, "NAME", ..)` call, and `assume`, which builds
+  its own. [docs/kernel.md](docs/kernel.md) lists them with the line each is on, rendered
+  from the file by `cargo xtask kernel-doc`; no count is typed here, because a count in
+  prose is where a number stops being true. `identity` proves an equation by normalising
+  both sides in `add` and `mul`, and `induction_on` is the elimination principle of a
+  declared inductive type
 - src/data.rs    inductive types: a declared signature, the positivity check, functions by
-  structural recursion with the termination check, and the delta/iota reduction `convert`
+  structural recursion with the termination check, and the delta/iota reduction `identity`
   certifies. It builds no theorem: the two rules that read it are in the kernel
-- src/peano.rs   the theorems built from those rules, and `TRUSTED`, which names 35 of
-  the 45: the arithmetic axioms, the arrow's two directions, the disjunction's three,
-  the conjunction's three, the false lane's two, the existential lane's two, `lit_ne`
-  and the power lane's five. `mul_eq_zero` (181) is the integral-domain fact the
-  integer norm needs: `a * b = 0` leaves `a = 0` or `b = 0`, read off `zero_sum_at`
-  once `b` is split into zero and a successor - the hypothesis on `a * m` is never
-  read, so no induction is needed
+- src/peano.rs   the printer: `report` and `show`, the terms and propositions as the
+  tree writes them, plus the environment the numerals are read in. It builds no theorem -
+  every proof is a script in `crates/burhan/library.proofs` - and the 51 files that name
+  it name it for the headings they print
 - src/catalogue.rs  the library index: every theorem the seven `derived()` lists
   register, with the statement the kernel prints, its step count, its hypotheses and
   the theorems its proof calls. `cargo xtask catalogue` prints it, `cargo xtask
@@ -239,11 +223,11 @@ both ends and stops where the two meet, which is the same chain at half the widt
   the mistake surfaces two steps later as `trans: the middle terms differ`.
   `z_intro(a, b, c, d, proof)` wants `a + d = c + b`, so the product's own two
   coordinates go in first and the integer they are equal to second:
-  `z_intro(&left, &right, a, b, &eq)`. `convert` compares after normalization
+  `z_intro(&left, &right, a, b, &eq)`. `identity` compares after normalization
   but returns the equation between the terms it was given, so
   `refl(&gap(&split))` is `GAP(SPLIT l r) = GAP(SPLIT l r)` and not its
   unfolding; a chain that needs the unfolded shape has to carry its own
-  `convert`, or `trans` refuses two sides that look equal. And `induction_on`
+  `identity`, or `trans` refuses two sides that look equal. And `induction_on`
   refuses a motive whose binder is the induction variable
   (`subst: the binder shadows the variable being replaced`): the motive holds
   the variable free, and the `all` comes from the induction's result.
@@ -411,9 +395,9 @@ both ends and stops where the two meet, which is the same chain at half the widt
   No rule is added and the three pinned numbers do not move.
 - src/total.rs   totality of `<=`: `zero_or_succ` is the case split as a theorem, and
   `le_total` is `forall a b. exists k. a + k = b or exists k. b + k = a`. No rule and
-  no entry in `TRUSTED`: both are proved
+  no rule of its own: both are proved
 - src/neg.rs     negation as notation over the arrow: `not p` is `p -> False`, stated by
-  `imp_intro` and used by `imp_elim`. No rule, no entry in `TRUSTED`
+  `imp_intro` and used by `imp_elim`. No rule of its own
 - src/defs.rs    definitions: a checked table of `name | parameters | body`, unfolded before
   the kernel sees a term. A name is notation, never a rule
 - src/pi.rs      the Pi layer: sorts with levels, dependent function types, a bidirectional
@@ -461,7 +445,12 @@ both ends and stops where the two meet, which is the same chain at half the widt
   need it are about a variable exponent or a recursive definition, and the language has
   neither yet.
 - Naturals with +, *, <= only. No subtraction, division, signed types, loops or proof search. Proofs are written by hand. `forall` and induction exist; induction is on one named variable at a time, not a general induction schema. Integers exist as pairs of naturals in `z`: there is no subtraction operation, but two integer equalities compose (`z_trans`), which is what the arrow and cancellation were proved for - `(a + f) + d = (e + b) + d` gives `a + f = e + b` by `peano::add_cancel`, and `+`'s own laws carry the two premises into that shape. The arrow itself is `Prop::Imp` with `imp_intro` and `imp_elim`. A disjunction exists too: `Prop::Or` with `or_intro_left`, `or_intro_right` and `or_elim`, so a case split can be stated and taken, and a disjunction goes under a binder and substitutes like any other `Prop`. A conjunction exists too: `Prop::And` with `and_intro`, `and_elim_left` and `and_elim_right`, so two facts can be held as one and taken apart again, and it goes under a binder and substitutes like any other `Prop`. Negation is that arrow to `Prop::False` (`src/neg.rs`), stated and used with the same two rules, and `False` is reachable: `succ_ne_zero` refutes `S(a) = 0`, so `not (S(x) = 0)` is a theorem about every term. `lit_ne` refutes `1 = 2` the same way: two different numerals are different, and the rule that says so is arithmetic rather than logic. An existential exists too: `Prop::Exists` with `exists_intro`, which takes the witness, and `exists_elim`, which opens one under a variable of the branch's own and refuses a name that escapes into the goal or into another hypothesis, so `exists k. a + k = b` can be stated and both directions used, which is what an inequality stated without a witness in hand needs. What is still closed: the logic is intuitionistic, so `p or not p` and `not (not p) -> p` are not provable and are not meant to be. The first theorem that needed a split is `le_total` (`forall a b. a <= b or b <= a`), and it is proved in `src/total.rs` from `zero_or_succ`, which is the split itself as a theorem: every natural is zero or a successor. Both are theorems, so nothing here is trusted that was not trusted before.
-- The kernel is reviewed only by its author, not formally verified. **42 rules are trusted**, in three lists: **18 arithmetic axioms** (the two equations defining +, the two defining *, `succ_congr`/`succ_lit`/`succ_inj`, `succ_ne_zero`, which says zero is not a successor, and `lit_ne`, which says two different numerals are different, `pow_zero`/`pow_succ`/`pow_zero_inv`/`pow_succ_inv`, which write a power as `a ^ b = c` and open it again, `pow_congr`, which carries a power across an equation, `le_intro`/`le_elim` defining `<=` as `a + k = b`, and `z_intro`/`z_elim` defining equality of integer pairs by `a + d = c + b`), **23 logic rules** (`assume`, `refl`, `sym`, `trans`, `add_congr`, `mul_congr`, `subst_eq`, which rewrites a proposition under an equation, `all_elim`, `all_intro`, `induction`, the arrow's `imp_intro`/`imp_elim`, the disjunction's `or_intro_left`/`or_intro_right`/`or_elim`, the conjunction's `and_intro`/`and_elim_left`/`and_elim_right`, `false_elim`, the way out of `False`, and `exists_intro`/`exists_elim`, which state an existential from a witness and open one under an eigenvariable), and **1 numeral computation** (`eval_lit`); the **2 inductive rules** `convert` (`Eq(a, b)` when the two terms have the same normal form under delta and iota) and `induction_on` (the elimination principle of a declared inductive type, one premise per constructor) are two of the twenty-three. `divmod_intro`/`divmod_eq`/`divmod_lt` and `ceil_intro`/`ceil_up`/`ceil_down` are compositions over `and_intro` and its two halves rather than axioms, which is why the count is forty-two and not forty-eight. Not one of the eighteen says a fact about +, * or <=. `peano::TRUSTED` names 29 of the 42 - the eighteen arithmetic axioms, the arrow's two directions, the disjunction's three, the conjunction's three, `false_elim`, and the existential lane's two - and is not the whole list; the `const _: () = assert!(TRUSTED.len() == 29);` beside `TRUSTED` pins the count at compile time, and the three lists are the module comment at the top of `kernel.rs`. Everything else is a theorem in `peano`, `order`, `divmod` and `z`, and `peano::report` rebuilds all of them on every call: 66 theorems in six sections, 27 of them closed and 39 carrying a free variable the caller binds through a `*_at` wrapper. A printed row says which of the two it is, in the row itself: `[n free]` after the statement, or nothing when the statement is closed. The report prints each section once and the number in a heading is the rows under it, which a test in `src/peano.rs` holds. The split and `le_total` are theorems in `src/total.rs`, so this lane adds no trusted rule and moves none of the three numbers.
+- The kernel is reviewed only by its author, not formally verified. **The rules it trusts are
+  the ones [docs/kernel.md](docs/kernel.md) lists**: a rule is a place a `Thm` is built,
+  and that page is rendered from `kernel.rs` by `cargo xtask kernel-doc`, so the list and
+  the line each rule is on come from the file. There is no second count in prose, and no
+  compile-time constant to pin one: the constant that pinned it left with the theorems it
+  named at 333e7b89.
 - Definitions are notation and recursion is not supported. `defs::Defs` accepts `name | parameters | body`, refuses a body that mentions its own name or that closes a cycle, and unfolds every application before the kernel sees a term; `mk` refuses a theorem that still names one. A recursive definition would need a termination check and a rule that is not notation, so it is refused rather than accepted and unrolled.
 - `subst` refuses a term that a binder would capture, and `induction` refuses a premise that depends on the induction variable. It refuses; it never renames.
 - Binding to real code is by single-source generics over the `Arith` trait; it does not read arbitrary Rust. Compiler behaviour is assumed to match the u64 reading.

@@ -1,7 +1,7 @@
 //! The ordering key the normaliser sorts monomials by must survive multiplication.
 //!
 //! `metric::ordered_products` put the two factors of a product in order by
-//! comparing their printed forms (`peano::show_term(a) <= peano::show_term(b)`),
+//! comparing their printed forms (`show::show_term(a) <= show::show_term(b)`),
 //! and the key is still the printed form, now `artifact::show_term` over a `Term`.
 //! The ordering prototype rests on that key being compatible with multiplication:
 //! for every pair of monomials `m1 < m2` and every atom `a`, `m1*a < m2*a`. If it

@@ -39,7 +39,7 @@
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
 use crate::recorder::{add_congr, all_elim, all_intro, and_intro, imp_elim, imp_intro, refl, sym, trans};
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.
@@ -198,7 +198,7 @@ fn variable_names(tag: &str) -> Vec<String> {
 
 
 /// The theorems this module registers, in the order a reader wants them.
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the lattice on the Eisenstein integers";
 
 

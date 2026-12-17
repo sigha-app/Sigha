@@ -15,7 +15,7 @@
 
 use crate::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_intro, exists_elim, exists_intro, imp_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans};
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 
 /// `S(S(0))`: two as the successor chain the product equations read.
@@ -50,7 +50,7 @@ pub fn odd(n: &Term) -> Prop {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about parity";
 
 

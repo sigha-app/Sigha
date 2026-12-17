@@ -11,7 +11,7 @@
 //! journeys.
 
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::peano::{};
+use crate::show::{};
 use crate::recorder::{add_congr, refl, sym, trans};
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};

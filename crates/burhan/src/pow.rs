@@ -43,7 +43,7 @@ fn assumed_body(t: &Thm, fresh: &str) -> Result<Prop, Error> {
 }
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about powers";
 
 

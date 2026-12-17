@@ -6,7 +6,7 @@
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
 use crate::order::*;
-use crate::peano::*;
+use crate::show::*;
 
 /// `DivMod(a, k, q, r, w)`: `a = q*k + r` together with `S(r) + w = k`.
 ///
@@ -152,7 +152,7 @@ fn nearest_body(a: &Term, k: &Term, q: &Term, d: &Term, v: &Term, two: &Term) ->
 }
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about division";
 
 

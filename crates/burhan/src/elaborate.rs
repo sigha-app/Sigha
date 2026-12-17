@@ -12,7 +12,7 @@
 //! and no rule: `defs::Defs::expand` rewrites every application to the body it
 //! names, `prove::check_module` expands the statement before the prover sees it,
 //! and `kernel::mk` refuses a theorem that still carries a definition name. So
-//! the kernel checks the expansion, `peano::TRUSTED` does not grow, and the
+//! the kernel checks the expansion, the kernel's rule list does not grow, and the
 //! count of rules stays where the trusted-lists test pins it.
 //!
 //! The definitional equation is a theorem like any other - `theorem double_eq

@@ -85,7 +85,7 @@ pub fn row_from(name: &'static str, source: &'static str, thm: &Thm) -> Row {
         steps: thm.steps(),
         goal_size: thm.goal_size(),
         hyps: thm.hyps().len(),
-        statement: crate::peano::show(thm.concl()),
+        statement: crate::show::show(thm.concl()),
         refusal: None,
     }
 }

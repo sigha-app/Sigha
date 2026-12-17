@@ -108,7 +108,7 @@ fn check(path: &str) -> ExitCode {
         return match burhan::kernel::run_script(&env, &text) {
             Ok(thm) => {
                 println!("checked: script, {} steps", thm.steps());
-                println!("conclusion: {}", burhan::peano::show(thm.concl()));
+                println!("conclusion: {}", burhan::show::show(thm.concl()));
                 ExitCode::SUCCESS
             }
             Err(reason) => {
@@ -124,12 +124,12 @@ fn check(path: &str) -> ExitCode {
                 "checked: {} steps, {} kernel rule applications, {} assumption(s)",
                 report.steps, report.kernel_steps, report.assumptions
             );
-            println!("conclusion: {}", burhan::peano::show(&report.conclusion));
+            println!("conclusion: {}", burhan::show::show(&report.conclusion));
             if !report.remaining_hypotheses.is_empty() {
                 let open: Vec<String> = report
                     .remaining_hypotheses
                     .iter()
-                    .map(burhan::peano::show)
+                    .map(burhan::show::show)
                     .collect();
                 println!("remaining hypotheses: {}", open.join("; "));
             }

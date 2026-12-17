@@ -9,7 +9,7 @@
 
 use crate::kernel::{Error, Term, Thm};
 use crate::recorder::{add_congr, all_intro, refl, sym};
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 
 /// `(a + b) + c = (a + c) + b`: the last two summands of three swap.
@@ -24,7 +24,7 @@ pub const ADD3_ROTATE: &str =
 
 /// `(a + b) + (c + d) = (a + c) + (b + d)`: the middle two of four swap.
 ///
-/// `peano::add4_at` is the same statement; this names it where the permutation
+/// the same statement is the same statement; this names it where the permutation
 /// library is read, so a caller looking for the move does not have to know which
 /// module owns it.
 pub const ADD4_SWAP: &str =
@@ -59,7 +59,7 @@ pub const SUM8_PERM: &str =
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the permutations of a sum";
 
 

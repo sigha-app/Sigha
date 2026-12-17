@@ -2,7 +2,7 @@
 //!
 //! Nothing here is a theorem and nothing here is an axiom. A bridge is a fact
 //! about a Rust type that the compiler enforces, named so that every proof
-//! leaning on it says so. The count in `peano::report` keeps them in their own
+//! leaning on it says so. The count in `show::report` keeps them in their own
 //! category: "15 axioms + bridge", never "16".
 
 /// A `u16` is at most `2^16 - 1`. The compiler enforces the range.
