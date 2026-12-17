@@ -65,55 +65,15 @@ pub const RULES: &[Rule] = &[
         needs_env: false,
     },
     Rule {
-        name: "sym",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "trans",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "add_congr",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "mul_congr",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
         name: "subst_eq",
         args: 1,
         premises: 2,
         needs_env: true,
     },
     Rule {
-        name: "all_elim",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
         name: "all_intro",
         args: 1,
         premises: 1,
-        needs_env: false,
-    },
-    // The domain-carrying quantifier. Two arguments, and neither is a count: the
-    // first is the domain, and the second is the binders as one space-separated
-    // list, so a statement that binds two names (the integers are a pair) is one
-    // step and not a new rule.
-    Rule {
-        name: "induction",
-        args: 2,
-        premises: 2,
         needs_env: false,
     },
     Rule {
@@ -123,62 +83,8 @@ pub const RULES: &[Rule] = &[
         needs_env: false,
     },
     Rule {
-        name: "imp_elim",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "or_intro_left",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "or_intro_right",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "or_elim",
-        args: 0,
-        premises: 3,
-        needs_env: false,
-    },
-    Rule {
         name: "and_intro",
         args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "and_elim_left",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "and_elim_right",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "false_elim",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "exists_intro",
-        args: 3,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "exists_elim",
-        args: 1,
         premises: 2,
         needs_env: false,
     },
@@ -297,42 +203,11 @@ pub const RULES: &[Rule] = &[
         needs_env: false,
     },
     Rule {
-        name: "z_intro",
-        args: 4,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "z_elim",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "eval_lit",
-        args: 3,
-        premises: 0,
-        needs_env: false,
-    },
-    // The two rules the inductive types added. `convert` takes the two terms it
-    // says are equal; `induction_on` takes the inductive's name, the variable it
-    // inducts on, the proposition, and one premise per constructor - as many as
-    // the type has, which is why its premise count is open.
-    Rule {
         name: "convert",
         args: 2,
         premises: 0,
         needs_env: true,
     },
-    Rule {
-        name: "induction_on",
-        args: 3,
-        premises: usize::MAX,
-        needs_env: true,
-    },
-    // The polynomial decision: one proposition, no premise, no environment. It
-    // says the two sides of an `Eq` - or of a `ZEq`, at the cross sums - are one
-    // polynomial written two ways, and the kernel's own normal form decides that.
     Rule {
         name: "identity",
         args: 1,

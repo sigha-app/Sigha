@@ -41,24 +41,14 @@ pub const TRUSTED: &[&str] = &[
     "lit_ne:       Lit m = Lit n, m /= n  |-  False   (two different numerals are different: the second arithmetic axiom the list was missing)",
     "le_intro:    a + k = b  |-  a <= b   (k is the witness; <= is the existence of that k, so this is that equation read one way)",
     "le_elim:     a <= b  |-  a + k = b   (the same equation read the other way)",
-    "z_intro:      a + d = c + b  |-  ZEq(a, b, c, d)   (the integer a - b is c - d: the equation is the meaning)",
-    "z_elim:       ZEq(a, b, c, d)  |-  a + d = c + b   (the equation is the whole meaning of integer equality, read back)",
     "imp_intro:    q under the hypothesis p  |-  p -> q   (the arrow is a proposition, because induction substitutes into the statement it inducts over)",
-    "imp_elim:     p -> q and a proof of p  |-  q   (modus ponens: the elimination rule for the arrow)",
-    "or_intro_left:  p  |-  p or q   (the left way into a disjunction)",
-    "or_intro_right: q  |-  p or q   (the right way in)",
-    "or_elim:      p or q, p -> r, q -> r  |-  r   (the case split: both branches start from a disjunct and end at the same proposition)",
     "and_intro:    p and q  |-  p and q   (both halves carried)",
-    "and_elim_left:  p and q  |-  p   (a conjunction gives either half back)",
-    "and_elim_right: p and q  |-  q   (the other half)",
-    "false_elim:   False  |-  p   (ex falso, for any p)",
-    "exists_intro: p[x := t]  |-  exists x. p   (t is the witness, and the rule that states it is the one that knows it)",
-    "exists_elim:  exists x. p and q under p[x := fresh]  |-  q   (the eigenvariable rule: fresh occurs in neither q nor another hypothesis, and that condition is the whole of what keeps the elimination from naming the witness)",
     "pow_zero:     Pow(a, 0, 1)   (the base clause of the power relation: a^0 = 1 is where the recursion starts, so it is stated and not proved)",
     "pow_succ:     Pow(a, b, c) and c * a = d  |-  Pow(a, S(b), d)   (the step clause: the next power is the last one times the base, and the product is a premise because the kernel does not compute)",
     "pow_zero_inv: Pow(a, 0, c)  |-  c = 1   (the base clause read backwards: a power at exponent zero has one value, and the kernel states that instead of deriving it)",
     "pow_succ_inv: Pow(a, S(b), c)  |-  exists d. Pow(a, b, d) and d * a = c   (the step clause read backwards: the predecessor's power exists and multiplies to this one)",
     "pow_congr:    a = a' and Pow(a, b, c)  |-  Pow(a', b, c)   (every occurrence rewritten; a power is a relation, so nothing else carries a theorem across an equation)",
+
 ];
 
 /// The count the list above holds, pinned at compile time: adding an axiom
@@ -68,7 +58,7 @@ pub const TRUSTED: &[&str] = &[
 ///
 /// A `const` assertion, outside a test module, so a plain `cargo check` is the
 /// gate and `cargo test --all-targets` is not.
-const _: () = assert!(TRUSTED.len() == 29);
+const _: () = assert!(TRUSTED.len() == 18);
 
 /// Transitivity over a run of steps, so a proof reads as its rewrite chain.
 pub(crate) fn chain(steps: &[Thm]) -> Result<Thm, Error> {

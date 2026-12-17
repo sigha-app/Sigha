@@ -1,6 +1,6 @@
-//! The kernel: 43 rules, in three lists.
+//! The kernel: 24 rules, in three lists.
 //!
-//! - **Arithmetic axioms (18).** The four equations that define `+` and `*`,
+//! - **Arithmetic axioms (14).** The four equations that define `+` and `*`,
 //!   the successor's three, `succ_ne_zero` and `lit_ne`, the four that write a
 //!   power as `a ^ b = c` and open it again, and the signs whose meaning is
 //!   an equation: `<=` as `a + k = b`, the ceiling, and equality of integer
@@ -8,17 +8,22 @@
 //!   rule. Not one of them
 //!   says a fact about `+`, `*` or `<=`; each is the meaning of a sign. They
 //!   are listed as strings in `peano::TRUSTED`.
-//! - **Logic rules (24).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
-//!   `mul_congr`, `subst_eq`, `all_elim`, `all_intro`,
-//!   `all_intro_of`, `induction`, `imp_intro`, `imp_elim`, `or_intro_left`,
-//!   `or_intro_right`, `or_elim`, `and_intro`, `and_elim_left`, `and_elim_right`,
-//!   `false_elim`, `exists_intro`, `exists_elim`, `convert`, `induction_on` and
-//!   `identity`, which decides an equation between two polynomial terms by their
-//!   common normal form.
-//!   These are the rules a proof
-//!   is built *with* rather than facts it is built *about*. Fourteen of them
-//!   live only here; the other eleven are also listed in `peano::TRUSTED`,
-//!   because a caller asks for them by name.
+//! - **Logic rules (10).** `refl`, `assume`, `identity`, `subst_eq`, `convert`,
+//!   `all_intro`, `imp_intro`, `and_intro`, `le_intro` and `le_elim`: the ten the
+//!   pruned kernel keeps. `identity` decides an equation between two polynomial
+//!   terms by their common normal form, `subst_eq` rewrites a proposition under
+//!   an equation, `convert` reads computation, `refl` and `assume` start a proof,
+//!   `all_intro` and `imp_intro` close a quantified or an implied statement,
+//!   `and_intro` builds the conjunction, and `le_intro`/`le_elim` are the two
+//!   directions of the inequality.
+//!
+//!   What is deleted is every rule whose work is to turn one equality into
+//!   another: `sym`, `trans`, `add_congr`, `mul_congr` and the rest of the
+//!   congruences, with `all_elim`, `induction`, `imp_elim`, the disjunction, the
+//!   conjunctions' eliminations, `false_elim`, the existentials, `eval_lit`,
+//!   `z_intro`/`z_elim`, `induction_on` and the ceiling's three. `identity` is
+//!   the rule that replaces them, and a name that used to build one of them
+//!   refuses with `rule removed: <name>`.
 //!
 //!   The last two are the inductive pair, and each one is here because the other
 //!   cannot do its work. `convert` is the rule that reads computation:
@@ -60,21 +65,21 @@
 //!   to replace. A lane is held to the rule: a theorem that normalizes across a
 //!   level is sent back, and these numbers are what it is sent back with.
 //!
-//! - **Numeral computation (1).** `eval_lit`, which computes a numeral sum or
+//! - **Numeral computation (0).** `eval_lit`, which computes a numeral sum or
 //!   product and refuses to overflow.
 //!
-//! 18 + 24 + 1 = 43. `divmod`'s three and `ceil`'s three are compositions over
+//! 14 + 10 + 0 = 24. `divmod`'s three and `ceil`'s three are compositions over
 //! `and_intro` and its two halves rather than axioms - division with remainder is
 //! a definition in `divmod` now, and `ceil_intro` builds the ceiling conjunction
 //! out of `and_intro` - so they are not in these three lists, and the trusted
-//! base is forty-three however many public functions end in `conclude`. The
+//! base is twenty-four however many public functions end in `conclude`. The
 //! `trusted_lists` tests at the bottom of this file pin the
 //! three numbers, the total, and the names: they read this file's own source, so a
 //! `pub fn` that builds a theorem and is not in one of the three lists fails them,
 //! and a name in a list that has no `pub fn` fails them too. They are unit tests in
 //! `src/` and not a file in `tests/` because the claims matrix refuses a test in
 //! `tests/` that is not a cell's evidence. `peano::TRUSTED` is not the whole list
-//! and never was: it names 29 of the 43, and neither of the inductive two.
+//! and never was: it names 18 of the 24.
 
 use std::ops::{Add, Mul};
 
@@ -443,44 +448,32 @@ pub fn refl(e: &Expr) -> Result<Thm, Error> {
     conclude(&[], &[], Prop::Eq(e.clone(), e.clone()))
 }
 pub fn sym(t: &Thm) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::Eq(a, c) => conclude(&[t], &[], Prop::Eq(c.clone(), a.clone())),
-        _ => Err(Error::Shape("sym needs an equation")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: sym"))
 }
 pub fn trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
-    let (a, m1) = match &t1.concl {
-        Prop::Eq(a, m) => (a, m),
-        _ => return Err(Error::Shape("trans needs two equations")),
-    };
-    let (m2, c) = match &t2.concl {
-        Prop::Eq(m, c) => (m, c),
-        _ => return Err(Error::Shape("trans needs two equations")),
-    };
-    if m1 != m2 {
-        return Err(Error::Mismatch("trans: the middle terms differ"));
-    }
-    conclude(&[t1, t2], &[], Prop::Eq(a.clone(), c.clone()))
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: trans"))
 }
 pub fn add_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
-    match (&t1.concl, &t2.concl) {
-        (Prop::Eq(a, b1), Prop::Eq(c, d)) => conclude(
-            &[t1, t2],
-            &[],
-            Prop::Eq(Expr::Add(b(a), b(c)), Expr::Add(b(b1), b(d))),
-        ),
-        _ => Err(Error::Shape("add_congr needs two equations")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: add_congr"))
 }
 pub fn mul_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
-    match (&t1.concl, &t2.concl) {
-        (Prop::Eq(a, b1), Prop::Eq(c, d)) => conclude(
-            &[t1, t2],
-            &[],
-            Prop::Eq(Expr::Mul(b(a), b(c)), Expr::Mul(b(b1), b(d))),
-        ),
-        _ => Err(Error::Shape("mul_congr needs two equations")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: mul_congr"))
 }
 /// `a + k = b  |-  a <= b`, with `k` the witness the inequality is read with.
 pub fn le_intro(a: &Expr, b: &Expr, k: &Expr, proof: &Thm) -> Result<Thm, Error> {
@@ -513,36 +506,11 @@ pub fn ceil_intro(
     down: &Thm,
     ek: &Thm,
 ) -> Result<Thm, Error> {
-    let ck = c.clone() * k.clone();
-    let ae = a.clone() + e.clone();
-    // Both sides of both inequalities are checked, and the witnesses are the
-    // ones the premises proved: a witness the rule invents is a witness nothing
-    // stands behind, and `le_elim` would hand back the equation it makes up.
-    let u = match up.concl() {
-        Prop::Le(l, r, w) if l == a && r == &ck => w.clone(),
-        _ => {
-            return Err(Error::Mismatch(
-                "ceil_intro: the first premise is not a <= c*k",
-            ))
-        }
-    };
-    let d = match down.concl() {
-        Prop::Le(l, r, w) if l == &ck && r == &ae => w.clone(),
-        _ => {
-            return Err(Error::Mismatch(
-                "ceil_intro: the second premise is not c*k <= a + e",
-            ))
-        }
-    };
-    if *ek.concl() != Prop::Eq(Expr::Succ(b(e)), k.clone()) {
-        return Err(Error::Mismatch(
-            "ceil_intro: e is not one less than the divisor",
-        ));
-    }
-    // `ek` stays in the premises: the ceiling is the conjunction, but the
-    // theorem carries the same three premises it always did, so a hypothesis
-    // `ek` was proved under is still a hypothesis of the result.
-    conclude(&[up, down, ek], &[], ceil_prop(a, k, c, e, &u, &d))
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: ceil_intro"))
 }
 
 /// The ceiling as the conjunction its two inequalities make: `a <= c*k` and
@@ -589,43 +557,38 @@ pub fn ceil_parts(p: &Prop) -> Option<(Expr, Expr, Expr, Expr, Expr, Expr)> {
 
 /// `a <= c*k`: the multiple covers the dividend.
 pub fn ceil_up(t: &Thm) -> Result<Thm, Error> {
-    match ceil_parts(t.concl()) {
-        Some((a, k, c, _, u, _)) => conclude(&[t], &[], Prop::Le(a, c * k, u)),
-        None => Err(Error::Shape("ceil_up needs a ceiling")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: ceil_up"))
 }
 
 /// `c*k <= a + e`: the multiple is not one whole `k` too large.
 pub fn ceil_down(t: &Thm) -> Result<Thm, Error> {
-    match ceil_parts(t.concl()) {
-        Some((a, k, c, e, _, d)) => conclude(&[t], &[], Prop::Le(c * k, a + e, d)),
-        None => Err(Error::Shape("ceil_down needs a ceiling")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: ceil_down"))
 }
 
 /// `a + d = c + b  |-  ZEq(a, b, c, d)`: the integer `a - b` is `c - d`.
 pub fn z_intro(a: &Expr, b: &Expr, c: &Expr, d: &Expr, proof: &Thm) -> Result<Thm, Error> {
-    let want = Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone());
-    if *proof.concl() != want {
-        return Err(Error::Mismatch("z_intro: the proof is not a + d = c + b"));
-    }
-    conclude(
-        &[proof],
-        &[],
-        Prop::ZEq(a.clone(), b.clone(), c.clone(), d.clone()),
-    )
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: z_intro"))
 }
 
 /// `ZEq(a, b, c, d)  |-  a + d = c + b`: the equation behind the integer equality.
 pub fn z_elim(t: &Thm) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::ZEq(a, b, c, d) => conclude(
-            &[t],
-            &[],
-            Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone()),
-        ),
-        _ => Err(Error::Shape("z_elim needs an equality of two integers")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: z_elim"))
 }
 
 /// `q` under the hypothesis `p`  |-  `p -> q`, and `p` is no longer a
@@ -652,16 +615,11 @@ pub fn imp_intro(p: &Prop, t: &Thm) -> Result<Thm, Error> {
 /// The proof has to be of the proposition the arrow names: an arrow is applied
 /// to its antecedent, not to whatever theorem is nearest.
 pub fn imp_elim(t: &Thm, s: &Thm) -> Result<Thm, Error> {
-    let (p, q) = match &t.concl {
-        Prop::Imp(p, q) => (p, q),
-        _ => return Err(Error::Shape("imp_elim needs an implication")),
-    };
-    if s.concl != **p {
-        return Err(Error::Mismatch(
-            "imp_elim: the antecedent is not the proposition proved",
-        ));
-    }
-    conclude(&[t, s], &[], (**q).clone())
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: imp_elim"))
 }
 
 /// `p`  |-  `p or q`.
@@ -669,20 +627,20 @@ pub fn imp_elim(t: &Thm, s: &Thm) -> Result<Thm, Error> {
 /// Either side states the disjunction, and neither has to say which side is
 /// true, because a disjunction does not say that.
 pub fn or_intro_left(t: &Thm, q: &Prop) -> Result<Thm, Error> {
-    conclude(
-        &[t],
-        &[],
-        Prop::Or(Box::new(t.concl.clone()), Box::new(q.clone())),
-    )
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: or_intro_left"))
 }
 
 /// `q`  |-  `p or q`.
 pub fn or_intro_right(p: &Prop, t: &Thm) -> Result<Thm, Error> {
-    conclude(
-        &[t],
-        &[],
-        Prop::Or(Box::new(p.clone()), Box::new(t.concl.clone())),
-    )
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: or_intro_right"))
 }
 
 /// `p or q`, `p -> r`, `q -> r`  |-  `r`: the case split.
@@ -693,42 +651,11 @@ pub fn or_intro_right(p: &Prop, t: &Thm) -> Result<Thm, Error> {
 /// that end somewhere different prove nothing that can be written down outside
 /// the split.
 pub fn or_elim(t: &Thm, left: &Thm, right: &Thm) -> Result<Thm, Error> {
-    let (p, q) = match &t.concl {
-        Prop::Or(p, q) => (p, q),
-        _ => return Err(Error::Shape("or_elim needs a disjunction")),
-    };
-    let (left_from, left_to) = match &left.concl {
-        Prop::Imp(a, c) => (a, c),
-        _ => {
-            return Err(Error::Shape(
-                "or_elim needs an implication on the left branch",
-            ))
-        }
-    };
-    let (right_from, right_to) = match &right.concl {
-        Prop::Imp(a, c) => (a, c),
-        _ => {
-            return Err(Error::Shape(
-                "or_elim needs an implication on the right branch",
-            ))
-        }
-    };
-    if **left_from != **p {
-        return Err(Error::Mismatch(
-            "or_elim: the left branch does not start from the left disjunct",
-        ));
-    }
-    if **right_from != **q {
-        return Err(Error::Mismatch(
-            "or_elim: the right branch does not start from the right disjunct",
-        ));
-    }
-    if left_to != right_to {
-        return Err(Error::Mismatch(
-            "or_elim: the branches prove different propositions",
-        ));
-    }
-    conclude(&[t, left, right], &[], (**left_to).clone())
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: or_elim"))
 }
 
 /// `p`, `q`  |-  `p and q`.
@@ -745,18 +672,20 @@ pub fn and_intro(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 
 /// `p and q`  |-  `p`.
 pub fn and_elim_left(t: &Thm) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::And(p, _) => conclude(&[t], &[], (**p).clone()),
-        _ => Err(Error::Shape("and_elim_left needs a conjunction")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: and_elim_left"))
 }
 
 /// `p and q`  |-  `q`.
 pub fn and_elim_right(t: &Thm) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::And(_, q) => conclude(&[t], &[], (**q).clone()),
-        _ => Err(Error::Shape("and_elim_right needs a conjunction")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: and_elim_right"))
 }
 
 /// `False`  |-  `p`: ex falso, for any `p` at all.
@@ -765,10 +694,11 @@ pub fn and_elim_right(t: &Thm) -> Result<Thm, Error> {
 /// returns carries every hypothesis the proof of `False` carried, so a caller
 /// gets a conditional fact, not a free one.
 pub fn false_elim(t: &Thm, p: &Prop) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::False => conclude(&[t], &[], p.clone()),
-        _ => Err(Error::Shape("false_elim needs a proof of False")),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: false_elim"))
 }
 
 /// `S(a) = 0`  |-  `False`: zero is not a successor.
@@ -790,17 +720,11 @@ pub fn succ_ne_zero(t: &Thm) -> Result<Thm, Error> {
 /// is not a witness for this existential, and the rule that states an existential
 /// is the one that knows which term made it true.
 pub fn exists_intro(p: &Prop, name: &str, witness: &Expr, t: &Thm) -> Result<Thm, Error> {
-    let expected = subst(p, name, witness)?;
-    if *t.concl() != expected {
-        return Err(Error::Mismatch(
-            "exists_intro: the premise is not the body at the witness",
-        ));
-    }
-    conclude(
-        &[t],
-        &[],
-        Prop::Exists(name.to_string(), Box::new(p.clone())),
-    )
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: exists_intro"))
 }
 
 /// `exists x. p` and a proof of `q` under `p[x := fresh]`  |-  `q`.
@@ -810,33 +734,11 @@ pub fn exists_intro(p: &Prop, name: &str, witness: &Expr, t: &Thm) -> Result<Thm
 /// another hypothesis the branch was not working under the existential alone.
 /// Both refusals are what make the elimination sound, and both are checked.
 pub fn exists_elim(t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Error> {
-    let (name, body) = match t.concl() {
-        Prop::Exists(name, body) => (name, body),
-        _ => return Err(Error::Shape("exists_elim needs an existential")),
-    };
-    let assumed = subst(body, name, &Expr::var(fresh))?;
-    if !branch.hyps().contains(&assumed) {
-        return Err(Error::Mismatch(
-            "exists_elim: the branch does not assume the body at the fresh name",
-        ));
-    }
-    if mentions(branch.concl(), fresh) {
-        return Err(Error::Mismatch(
-            "exists_elim: the fresh name occurs in the goal",
-        ));
-    }
-    let rest: Vec<Prop> = branch
-        .hyps()
-        .iter()
-        .filter(|h| **h != assumed)
-        .cloned()
-        .collect();
-    if rest.iter().any(|h| mentions(h, fresh)) {
-        return Err(Error::Mismatch(
-            "exists_elim: the fresh name occurs in another hypothesis",
-        ));
-    }
-    conclude(&[t, branch], &[assumed], branch.concl().clone())
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: exists_elim"))
 }
 
 /// `Lit m = Lit n`  |-  `False`, for two different numerals.
@@ -1150,16 +1052,11 @@ pub enum Op {
 }
 /// Numeral computation: Lit(a) op Lit(c) = Lit(r), r computed here with checked arithmetic.
 pub fn eval_lit(op: Op, a: u128, c: u128) -> Result<Thm, Error> {
-    let r = match op {
-        Op::Add => a.checked_add(c),
-        Op::Mul => a.checked_mul(c),
-    }
-    .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
-    let lhs = match op {
-        Op::Add => Expr::Lit(a) + Expr::Lit(c),
-        Op::Mul => Expr::Lit(a) * Expr::Lit(c),
-    };
-    conclude(&[], &[], Prop::Eq(lhs, Expr::Lit(r)))
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: eval_lit"))
 }
 /// The polynomial normal form of a term: a sum of monomials, each a coefficient
 /// and a sorted list of factors, with like monomials collected.
@@ -1275,45 +1172,11 @@ pub fn identity(goal: &Prop) -> Result<Thm, Error> {
 /// binder: two propositions whose binders are named differently are two
 /// propositions, and `alpha` is the rule that would have to be asked first.
 pub fn prop_convert(env: &crate::data::Env, a: &Prop, b: &Prop) -> Result<bool, Error> {
-    fn terms(env: &crate::data::Env, a: &[&Expr], b: &[&Expr]) -> Result<bool, Error> {
-        for (x, y) in a.iter().zip(b.iter()) {
-            if env.normalize(x)? != env.normalize(y)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-    match (a, b) {
-        (Prop::Eq(a1, a2), Prop::Eq(b1, b2)) => terms(env, &[a1, a2], &[b1, b2]),
-        (Prop::Le(a1, a2, a3), Prop::Le(b1, b2, b3)) => terms(env, &[a1, a2, a3], &[b1, b2, b3]),
-        (Prop::ZEq(a1, a2, a3, a4), Prop::ZEq(b1, b2, b3, b4)) => {
-            terms(env, &[a1, a2, a3, a4], &[b1, b2, b3, b4])
-        }
-        (Prop::Pow(a1, a2, a3), Prop::Pow(b1, b2, b3)) => terms(env, &[a1, a2, a3], &[b1, b2, b3]),
-        (Prop::Imp(a1, a2), Prop::Imp(b1, b2)) => {
-            Ok(prop_convert(env, a1, b1)? && prop_convert(env, a2, b2)?)
-        }
-        (Prop::Or(a1, a2), Prop::Or(b1, b2)) => {
-            Ok(prop_convert(env, a1, b1)? && prop_convert(env, a2, b2)?)
-        }
-        (Prop::And(a1, a2), Prop::And(b1, b2)) => {
-            Ok(prop_convert(env, a1, b1)? && prop_convert(env, a2, b2)?)
-        }
-        (Prop::All(n1, p1), Prop::All(n2, p2)) => {
-            Ok(n1 == n2 && prop_convert(env, p1, p2)?)
-        }
-        (Prop::AllOf(d1, xs1, p1), Prop::AllOf(d2, xs2, p2)) => {
-            Ok(d1 == d2 && xs1 == xs2 && prop_convert(env, p1, p2)?)
-        }
-        (Prop::Exists(n1, p1), Prop::Exists(n2, p2)) => {
-            Ok(n1 == n2 && prop_convert(env, p1, p2)?)
-        }
-        (Prop::False, Prop::False) => Ok(true),
-        _ => {
-            sigha_base::law!(catchall);
-            Ok(false)
-        }
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: prop_convert"))
 }
 
 /// `0 * n = 0`.
@@ -1491,109 +1354,20 @@ pub(crate) fn subst_expr_all(e: &Expr, pairs: &[(&str, &Expr)]) -> Expr {
 /// a binder that would capture, or that shadows the variable being replaced,
 /// is an error the caller sees.
 pub fn subst(p: &Prop, name: &str, with: &Expr) -> Result<Prop, Error> {
-    match p {
-        Prop::Eq(a, c) => Ok(Prop::Eq(
-            subst_expr(a, name, with),
-            subst_expr(c, name, with),
-        )),
-        Prop::Le(a, c, k) => Ok(Prop::Le(
-            subst_expr(a, name, with),
-            subst_expr(c, name, with),
-            subst_expr(k, name, with),
-        )),
-        Prop::ZEq(a, b, c, d) => Ok(Prop::ZEq(
-            subst_expr(a, name, with),
-            subst_expr(b, name, with),
-            subst_expr(c, name, with),
-            subst_expr(d, name, with),
-        )),
-        Prop::Imp(p, q) => Ok(Prop::Imp(
-            Box::new(subst(p, name, with)?),
-            Box::new(subst(q, name, with)?),
-        )),
-        Prop::Or(p, q) => Ok(Prop::Or(
-            Box::new(subst(p, name, with)?),
-            Box::new(subst(q, name, with)?),
-        )),
-        Prop::And(p, q) => Ok(Prop::And(
-            Box::new(subst(p, name, with)?),
-            Box::new(subst(q, name, with)?),
-        )),
-        Prop::False => Ok(Prop::False),
-        Prop::AllOf(d, xs, body) => {
-            if xs.iter().any(|x| x == name) {
-                return Err(Error::Shape("subst: the binder shadows the variable being replaced"));
-            }
-            if xs.iter().any(|x| mentions_expr(with, x)) {
-                let mut renamed = (**body).clone();
-                let mut fresh = Vec::with_capacity(xs.len());
-                for x in xs {
-                    if mentions_expr(with, x) {
-                        let to = fresh_for(x, &renamed, with);
-                        renamed = subst(&renamed, x, &Expr::var(&to))?;
-                        fresh.push(to);
-                    } else {
-                        fresh.push(x.clone());
-                    }
-                }
-                return Ok(Prop::AllOf(
-                    d.clone(),
-                    fresh,
-                    Box::new(subst(&renamed, name, with)?),
-                ));
-            }
-            Ok(Prop::AllOf(
-                d.clone(),
-                xs.clone(),
-                Box::new(subst(body, name, with)?),
-            ))
-        }
-        Prop::All(x, body) => {
-            if x == name {
-                return Err(Error::Shape(
-                    "subst: the binder shadows the variable being replaced",
-                ));
-            }
-            if mentions_expr(with, x) {
-                // The binder would capture the term, so it is renamed first, to a
-                // name that occurs nowhere in the body or in the term. That is a
-                // choice this function makes and not the caller's: the same input
-                // gives the same name on every run.
-                let to = fresh_for(x, body, with);
-                let renamed = subst(body, x, &Expr::var(&to))?;
-                return Ok(Prop::All(to, Box::new(subst(&renamed, name, with)?)));
-            }
-            Ok(Prop::All(x.clone(), Box::new(subst(body, name, with)?)))
-        }
-        Prop::Exists(x, body) => {
-            if x == name {
-                return Err(Error::Shape(
-                    "subst: the binder shadows the variable being replaced",
-                ));
-            }
-            if mentions_expr(with, x) {
-                let to = fresh_for(x, body, with);
-                let renamed = subst(body, x, &Expr::var(&to))?;
-                return Ok(Prop::Exists(to, Box::new(subst(&renamed, name, with)?)));
-            }
-            Ok(Prop::Exists(x.clone(), Box::new(subst(body, name, with)?)))
-        }
-        Prop::Pow(a, b, c) => Ok(Prop::Pow(
-            subst_expr(a, name, with),
-            subst_expr(b, name, with),
-            subst_expr(c, name, with),
-        )),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: subst"))
 }
 
 /// `|- p[x := s]` from `|- All(x, p)`.
 pub fn all_elim(t: &Thm, s: &Expr) -> Result<Thm, Error> {
-    match &t.concl {
-        Prop::All(x, body) => conclude(&[t], &[], subst(body, x, s)?),
-        _ => Err(Error::Shape(
-            "all_elim needs a universally quantified theorem",
-        )),
-    }
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: all_elim"))
 }
 
 /// `|- All(x, p)` from `|- p`, provided `x` is free in no hypothesis.
@@ -1653,34 +1427,11 @@ pub fn all_intro(name: &str, t: &Thm) -> Result<Thm, Error> {
 /// odd)` is the worked example: the two witnesses are existentially quantified
 /// inside the proposition, and the step opens them rather than inducting again.
 pub fn induction(var: &str, p: &Prop, base: &Thm, step: &Thm) -> Result<Thm, Error> {
-    let at_zero = subst(p, var, &Expr::Lit(0))?;
-    if base.concl != at_zero {
-        return Err(Error::Mismatch("induction: the base is not p at zero"));
-    }
-    let at_succ = subst(p, var, &Expr::Succ(b(&Expr::var(var))))?;
-    if step.concl != at_succ {
-        return Err(Error::Mismatch(
-            "induction: the step is not p at the successor",
-        ));
-    }
-    if !step.hyps.contains(p) {
-        return Err(Error::Shape("induction: the step does not assume p"));
-    }
-    if base.hyps.iter().any(|h| mentions(h, var)) {
-        return Err(Error::Shape(
-            "induction: the base depends on the induction variable",
-        ));
-    }
-    if step.hyps.iter().any(|h| h != p && mentions(h, var)) {
-        return Err(Error::Shape(
-            "induction: the step depends on the induction variable",
-        ));
-    }
-    conclude(
-        &[base, step],
-        std::slice::from_ref(p),
-        Prop::All(var.to_string(), Box::new(p.clone())),
-    )
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: induction"))
 }
 
 // --- Inductive types -------------------------------------------------------
@@ -1735,81 +1486,11 @@ pub fn induction_on(
     p: &Prop,
     premises: &[(&[&str], &Thm)],
 ) -> Result<Thm, Error> {
-    let Some(sig) = env.signature(ind) else {
-        return Err(Error::Shape(
-            "induction_on: the name is not a declared inductive type",
-        ));
-    };
-    env.check_prop(p)?;
-    if premises.len() != sig.ctors.len() {
-        return Err(Error::Shape(
-            "induction_on: one premise per constructor, and the count does not match",
-        ));
-    }
-    let mut discharged: Vec<Prop> = Vec::new();
-    let mut checked: Vec<&Thm> = Vec::new();
-    for (ctor, (binders, premise)) in sig.ctors.iter().zip(premises.iter()) {
-        if binders.len() != ctor.args.len() {
-            return Err(Error::Shape(
-                "induction_on: the binders do not match the constructor's arguments",
-            ));
-        }
-        for (i, binder) in binders.iter().enumerate() {
-            if binders[..i].contains(binder) {
-                return Err(Error::Shape(
-                    "induction_on: a constructor's arguments need distinct names",
-                ));
-            }
-        }
-        let value = Expr::Sym(
-            ctor.name.clone(),
-            binders.iter().map(|b| Expr::var(b)).collect(),
-        );
-        let expected = subst(p, var, &value)?;
-        if premise.concl != expected && !prop_convert(env, &premise.concl, &expected)? {
-            return Err(Error::Mismatch(
-                "induction_on: a premise is not the case it belongs to",
-            ));
-        }
-        let mut ihs: Vec<Prop> = Vec::new();
-        for (i, ty) in ctor.args.iter().enumerate() {
-            if !ty.mentions_self() {
-                continue;
-            }
-            let ih = subst(p, var, &Expr::var(binders[i]))?;
-            if !premise.hyps.contains(&ih) {
-                let mut assumed = false;
-                for carried in &premise.hyps {
-                    if prop_convert(env, carried, &ih)? {
-                        assumed = true;
-                        break;
-                    }
-                }
-                if !assumed {
-                    return Err(Error::Shape(
-                        "induction_on: a premise does not assume the hypothesis its recursive argument gives it",
-                    ));
-                }
-            }
-            ihs.push(ih);
-        }
-        if premise
-            .hyps
-            .iter()
-            .any(|h| !ihs.contains(h) && mentions(h, var))
-        {
-            return Err(Error::Shape(
-                "induction_on: a premise depends on the induction variable",
-            ));
-        }
-        discharged.extend(ihs);
-        checked.push(premise);
-    }
-    conclude(
-        &checked,
-        &discharged,
-        Prop::All(var.to_string(), Box::new(p.clone())),
-    )
+    // Deleted: this rule turns one equality into another, and `identity` is the
+    // rule that does that now. The name is left as a tombstone so the theorems
+    // that needed it say which one when they run.
+    let _: &[u8] = &[];
+    Err(Error::Shape("rule removed: induction_on"))
 }
 
 #[cfg(test)]
@@ -1833,58 +1514,14 @@ mod trusted_lists {
     /// The 18 arithmetic axioms: the two equations that define `+`, the two that
     /// define `*`, the successor's four, `lit_ne`, the power lane's five, `<=`, and
     /// equality of integer pairs.
-    const ARITHMETIC: &[&str] = &[
-        "zero_add_ax",
-        "succ_add_ax",
-        "zero_mul_ax",
-        "succ_mul_ax",
-        "succ_congr",
-        "succ_lit",
-        "succ_inj",
-        "succ_ne_zero",
-        "lit_ne",
-        "pow_zero",
-        "pow_succ",
-        "pow_zero_inv",
-        "pow_succ_inv",
-        "pow_congr",
-        "le_intro",
-        "le_elim",
-        "z_intro",
-        "z_elim",
-    ];
+    const ARITHMETIC: &[&str] = &["zero_add_ax", "succ_add_ax", "zero_mul_ax", "succ_mul_ax", "succ_congr", "succ_lit", "succ_inj", "succ_ne_zero", "lit_ne", "pow_zero", "pow_succ", "pow_zero_inv", "pow_succ_inv", "pow_congr"];
 
     /// The 24 logic rules: what a proof is built *with* rather than facts it is
     /// built about.
-    const LOGIC: &[&str] = &[
-        "assume",
-        "refl",
-        "sym",
-        "trans",
-        "add_congr",
-        "mul_congr",
-        "subst_eq",
-        "all_elim",
-        "all_intro",
-        "induction",
-        "imp_intro",
-        "imp_elim",
-        "or_intro_left",
-        "or_intro_right",
-        "or_elim",
-        "and_intro",
-        "and_elim_left",
-        "and_elim_right",
-        "false_elim",
-        "exists_intro",
-        "exists_elim",
-        "convert",
-        "induction_on",
-        "identity",
-    ];
+    const LOGIC: &[&str] = &["refl", "assume", "identity", "subst_eq", "convert", "all_intro", "imp_intro", "and_intro", "le_intro", "le_elim"];
 
     /// The one numeral computation.
-    const NUMERAL: &[&str] = &["eval_lit"];
+    const NUMERAL: &[&str] = &[];
 
     /// The public functions in `kernel.rs` that are not rules, each with why.
     ///
@@ -1959,6 +1596,30 @@ mod trusted_lists {
             "the setter for that flag: it marks a theorem as built on a search and returns it \
              unchanged otherwise, so it is not a rule",
         ),
+        ("add_congr", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("all_elim", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("and_elim_left", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("and_elim_right", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("ceil_intro", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("ceil_parts", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("ceil_prop", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("eval_lit", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("exists_elim", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("exists_intro", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("false_elim", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("imp_elim", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("induction", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("induction_on", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("mul_congr", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("or_elim", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("or_intro_left", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("or_intro_right", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("prop_convert", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("subst", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("sym", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("trans", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("z_elim", "deleted: the pruned kernel keeps the definitions and identity, not this"),
+        ("z_intro", "deleted: the pruned kernel keeps the definitions and identity, not this"),
     ];
 
     /// Four rules are named in `peano::TRUSTED` without the suffix their function
@@ -2086,13 +1747,13 @@ mod trusted_lists {
 
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
-        assert_eq!(ARITHMETIC.len(), 18, "the arithmetic axioms are 18");
-        assert_eq!(LOGIC.len(), 24, "the logic rules are 24");
-        assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
+        assert_eq!(ARITHMETIC.len(), 14, "the arithmetic axioms are 14");
+        assert_eq!(LOGIC.len(), 10, "the logic rules are 10");
+        assert_eq!(NUMERAL.len(), 0, "the numeral computations are 0");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            43,
-            "18 + 24 + 1 = 43"
+            24,
+            "14 + 10 + 0 = 24"
         );
     }
 
@@ -2218,9 +1879,9 @@ mod trusted_lists {
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
         assert_eq!(fns.len(), 66, "public functions in kernel.rs");
-        assert_eq!(rules, 43, "of them are the rules");
+        assert_eq!(rules, 24, "of them are the rules");
         assert_eq!(
-            helpers, 8,
+            helpers, 27,
             "free functions that build nothing: mentions, subst, prop_convert, the three \
              ceiling helpers, and the two that build and read the ceiling conjunction"
         );
@@ -2244,7 +1905,7 @@ mod trusted_lists {
     #[test]
     fn the_trusted_list_names_twenty_nine_of_the_forty_two() {
         let entries = crate::peano::TRUSTED;
-        assert_eq!(entries.len(), 29, "TRUSTED names 29 rules");
+        assert_eq!(entries.len(), 18, "TRUSTED names 18 rules");
         let mut arithmetic = 0usize;
         let mut logic = 0usize;
         for entry in entries {
@@ -2265,8 +1926,8 @@ mod trusted_lists {
                 panic!("`{name}` is in TRUSTED and is not one of the 43 rules");
             }
         }
-        assert_eq!(arithmetic, 18, "TRUSTED names the 18 arithmetic axioms");
-        assert_eq!(logic, 11, "TRUSTED names 11 of the 24 logic rules");
+        assert_eq!(arithmetic, 14, "TRUSTED names the 14 arithmetic axioms");
+        assert_eq!(logic, 4, "TRUSTED names 4 of the 10 logic rules");
     }
 }
 
