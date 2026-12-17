@@ -524,6 +524,15 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
     match e {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => self_calls(a, name, out),
+        // A call's arguments are walked. A substitution that skips them misses
+        // occurrences, and a substitution that misses occurrences looks like it
+        // worked, which is worse than a refusal.
+        Term::App(head, args) => {
+            self_calls(&head, name, out);
+            for a in args {
+                self_calls(&a, name, out);
+            }
+        }
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self_calls(a, name, out);
             self_calls(b, name, out);
         }
@@ -714,7 +723,9 @@ impl Env {
 
     fn normalize_in(&self, e: &Term, fuel: &mut u32) -> Result<Term, Error> {
         match e {
-            Term::Var(_) | Term::Lit(_) => {
+            // A declared constructor normalises to itself: it has no definition to
+            // unfold and no arguments to descend into.
+            Term::Name(_) | Term::Var(_) | Term::Lit(_) => {
                 sigha_base::law!(catchall);
                 Ok(e.clone())
             }
@@ -792,7 +803,7 @@ impl Env {
                     let Some(head) = peel(value, case.depth) else { continue };
                     let nat = self.naturals() == Some(function.ind.as_str());
                     let (ctor, fields) = match head {
-                        _ if sym_parts(head).is_some() => { let (c, f) = sym_parts(head).unwrap(); (c.to_string(), f.to_vec()) },
+                        _ if sym_parts(&head).is_some() => { let (c, f) = sym_parts(&head).unwrap(); (c.to_string(), f.to_vec()) },
                         Term::Lit(0) if nat => ("zero".to_string(), Vec::new()),
                         Term::Lit(n) if nat => ("succ".to_string(), vec![Term::Lit(n - 1)]),
                         Term::Succ(a) if nat => ("succ".to_string(), vec![*a]),
