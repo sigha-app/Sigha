@@ -33,3 +33,7 @@ crates/burhan/tests/cases_a_hypothesis.rs::the_named_binder_is_the_step_the_bare
 crates/burhan/tests/cases_a_hypothesis.rs::a_conjunction_hypothesis_measures_like_the_hand_built_route	12 kernel steps, 2 aux vars, both routes	a conjunction hypothesis split into its two halves, measured against the hand-built `and_elim_left`/`and_elim_right` + two `imp_elim` route
 crates/burhan/tests/cases_a_hypothesis.rs::a_disjunction_hypothesis_is_the_or_elim_route	9 kernel steps, `cases` and `or_elim`	a disjunction hypothesis's two sides, which must be one route under both spellings
 crates/burhan/tests/cases_a_hypothesis.rs::the_word_refuses_what_it_cannot_split	3 refusals	the three shapes the word does not have, each refused by name
+
+crates/burhan/tests/interpreter_splits.rs::a_split_inside_a_branch_keeps_the_split_it_is_inside_of	9 kernel steps, 2 aux vars, and one refusal	a split inside a branch keeps the split it is inside of: the short script is refused as short, and the same script with the branch written out proves the statement it states
+crates/burhan/tests/interpreter_splits.rs::a_step_after_the_goal_is_closed_is_a_refusal	1 refusal	a step after the answer is handed out is a refusal and not a panic
+crates/burhan/tests/interpreter_splits.rs::every_entry_builds_the_goal_it_states	38 build the goal they state, 16 refuse and say so	every entry in the library, compared as a `Prop`: the theorem it builds is the goal it states, and a `closed` state line has to agree with the walk
