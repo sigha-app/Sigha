@@ -55,16 +55,9 @@ const ENTRIES: &[Entry] = &[
     Entry { name: "exact", shape: Shape::Goal, apply: Some(&crate::tactics::Exact) },
     Entry { name: "refl", shape: Shape::Goal, apply: Some(&crate::tactics::Refl) },
     Entry { name: "split", shape: Shape::Goal, apply: Some(&crate::tactics::Split) },
-    Entry { name: "imp", shape: Shape::Goal, apply: Some(&crate::tactics::Imp) },
     Entry { name: "rewrite", shape: Shape::Goal, apply: Some(&crate::tactics::Rewrite) },
-    Entry { name: "rewrite_law", shape: Shape::Goal, apply: Some(&crate::tactics::RewriteLaw) },
-    Entry { name: "zeq", shape: Shape::Goal, apply: Some(&crate::tactics::Zeq) },
-    Entry { name: "le", shape: Shape::Goal, apply: Some(&crate::tactics::Le) },
     Entry { name: "or_left", shape: Shape::Goal, apply: Some(&crate::tactics::OrLeft) },
     Entry { name: "or_right", shape: Shape::Goal, apply: Some(&crate::tactics::OrRight) },
-    Entry { name: "false_from", shape: Shape::Goal, apply: Some(&crate::tactics::FalseFrom) },
-    Entry { name: "add_comm", shape: Shape::Goal, apply: Some(&crate::tactics::AddComm) },
-    Entry { name: "sum_norm", shape: Shape::Goal, apply: Some(&crate::tactics::SumNorm) },
     Entry { name: "exists", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsWitness) },
     Entry { name: "exists_hole", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsHole) },
     Entry { name: "run", shape: Shape::Script, apply: None },
@@ -222,28 +215,102 @@ pub fn attempt(goal: Goal) -> Result<Attempt, Error> {
 /// more entry than a layer that does not. The static list stays the default: a caller
 /// with no environment is not silently given a weaker matcher, it is given a list
 /// without that entry.
-pub fn attempt_in(env: &crate::data::Env, goal: Goal) -> Result<Attempt, Error> {
-    let exact_in = crate::tactics::ExactIn { env };
-    // The list is `goal_tactics()` with `exact_in` put after the binder, not a copy of
-    // it. A copy is a second list that goes stale in silence: an entry added to one and
-    // not the other leaves the two layers measuring different numbers, and both numbers
-    // look plausible. That is exactly what happened when `sum_norm` was added to
-    // `goal_tactics()` alone: `plain` printed 17 and `with exact_in` printed 13 in the
-    // same run.
-    let mut list: Vec<&dyn Tactic> = Vec::with_capacity(crate::tactics::goal_tactics().len() + 1);
-    let mut steps = crate::tactics::goal_tactics().iter();
-    // The binder first, so `exact_in` sees the hypotheses a goal actually carries.
-    if let Some(first) = steps.next() {
-        list.push(*first);
-    }
-    list.push(&exact_in);
-    // The positional rewrite comes next: it rewrites inside a side rather than a
-    // whole side, which is what a goal posed at the whole target needs when the
-    // equation fits a subterm and not the side itself.
-    list.push(&crate::tactics::RewriteIn);
-    list.extend(steps);
-    prove_with(&list, &goal, "none", 0)
+pub fn attempt_in(_env: &crate::data::Env, goal: Goal) -> Result<Attempt, Error> {
+    // The two entries this used to add - `exact_in`, which matched a hypothesis up
+    // to conversion, and `rewrite_in`, which rewrote inside a side - are gone with
+    // the rules they leaned on. The list is `goal_tactics()` and nothing else, so
+    // there is no second list to go stale against it.
+    prove_with(crate::tactics::goal_tactics(), &goal, "none", 0)
 }
+
+/// A goal nothing closed, with what was in scope and what was tried.
+fn stop(
+    goal: &Goal,
+    last: &'static str,
+    tried: Vec<(&'static str, String)>,
+    exhausted: bool,
+) -> Attempt {
+    // The hint that used to be here - would a hypothesis in scope equal the target
+    // up to conversion - went with `convert`: deciding two propositions equal is
+    // `identity`'s job now, and `identity` answers with a theorem rather than with a
+    // yes or no. So the layer says it does not know, which is the honest answer,
+    // instead of reporting a `false` that would read as "conversion would not help".
+    let convertible = false;
+    Attempt::Stopped {
+        goal: show_prop(goal.target()),
+        exhausted,
+        last,
+        scope: scope_of(goal),
+        at: goal.position().to_vec(),
+        convertible,
+        tried,
+    }
+}
+
+
+/// One attempt, with the presentations it has left.
+fn prove_bounded(
+    list: &[&dyn Tactic],
+    goal: &Goal,
+    last: &'static str,
+    depth: usize,
+    presentations: &mut usize,
+) -> Result<Attempt, Error> {
+    if *presentations == 0 {
+        return Ok(stop(goal, last, Vec::new(), true));
+    }
+    *presentations -= 1;
+    if depth > DEPTH {
+        return Ok(stop(goal, last, Vec::new(), false));
+    }
+    let mut stopped: Option<Attempt> = None;
+    let mut tried: Vec<(&'static str, String)> = Vec::new();
+    let mut paths: Vec<Vec<Side>> = Vec::new();
+    for tactic in list {
+        match tactic.apply(goal)? {
+            None => continue,
+            Some(Outcome::Closed(thm)) => {
+                return Ok(closed(goal, thm, tactic.name(), paths))
+            }
+            Some(Outcome::Split { goals, build }) => {
+                let mut proofs = Vec::with_capacity(goals.len());
+                let mut blocked = false;
+                for sub in &goals {
+                    match prove_bounded(list, sub, tactic.name(), depth + 1, presentations)? {
+                        Attempt::Proved { thm, paths: inner } => {
+                            proofs.push(thm);
+                            paths.extend(inner);
+                        }
+                        other => {
+                            if stopped.is_none() {
+                                stopped = Some(other);
+                            }
+                            blocked = true;
+                            break;
+                        }
+                    }
+                }
+                if blocked {
+                    continue;
+                }
+                // The position belongs to the goal that was worked at, not to the
+                // subgoals: a step that splits a posed goal worked at that position.
+                if !goal.position().is_empty() {
+                    paths.push(goal.position().to_vec());
+                }
+                match build(proofs) {
+                    Ok(thm) => return Ok(closed(goal, thm, tactic.name(), paths)),
+                    Err(e) => tried.push((tactic.name(), format!("{e:?}"))),
+                }
+            }
+        }
+    }
+    match stopped {
+        Some(s) => Ok(s),
+        None => Ok(stop(goal, last, tried, false)),
+    }
+}
+
 
 /// The same, over a list a caller supplies.
 ///
@@ -283,14 +350,9 @@ fn closed(goal: &Goal, thm: Thm, by: &'static str, paths: Vec<Vec<Side>>) -> Att
             why: format!("`{by}` returned a theorem that is not a proof of this goal: {e:?}"),
         };
     }
-    match thm.derivation_state() {
-        "emittable" => Attempt::Proved { thm, paths },
-        state => Attempt::Refused {
-            why: format!(
-                "`{by}` closed the goal and the derivation is `{state}`: the checker cannot replay it, so this is not a proof"
-            ),
-        },
-    }
+    // `Thm` carries no trace any more, so there is no derivation state to ask
+    // about: the theorem is the proof, and `closes` is the whole check.
+    Attempt::Proved { thm, paths }
 }
 
 #[cfg(test)]

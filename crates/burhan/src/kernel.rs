@@ -438,26 +438,55 @@ impl Env {
                 }
                 let bind: BTreeMap<String, Term> =
                     def.params.iter().cloned().zip(args.iter().cloned()).collect();
-                self.expand(&subst_prop(&def.body, &bind))?
+                self.expand(&subst_prop(&def.body, &bind)?)?
             }
         })
     }
 }
 
-fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Prop {
-    match p {
+fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop, Error> {
+    // Substitution stops at a binder it would capture into. Without this the
+    // statement silently becomes a different one: `Env::le(a, k)` expands a body
+    // `exists k. a + k = b` by putting `k` in for `b`, and the `k` that goes in is
+    // the `k` that is already bound there - the free variable is gone and nothing
+    // raised. `subst_var` already refuses capture; this is the same refusal one
+    // level up.
+    fn under(
+        x: &str,
+        bind: &BTreeMap<String, Term>,
+        body: &Prop,
+        build: fn(String, Box<Prop>) -> Prop,
+    ) -> Result<Prop, Error> {
+        if bind.contains_key(x) || bind.values().any(|t| mentions(t, x)) {
+            return Err(Error::Refused(format!(
+                "a substitution under the binder `{x}` would capture it: the statement would \
+                 become a different statement"
+            )));
+        }
+        Ok(build(x.to_string(), Box::new(subst_prop(body, bind)?)))
+    }
+    Ok(match p {
         Prop::Eq(a, b) => Prop::Eq(subst_term(a, bind), subst_term(b, bind)),
-        Prop::All(x, b) => Prop::All(x.clone(), Box::new(subst_prop(b, bind))),
-        Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(subst_prop(b, bind))),
-        Prop::Imp(a, b) => Prop::Imp(Box::new(subst_prop(a, bind)), Box::new(subst_prop(b, bind))),
-        Prop::And(a, b) => Prop::And(Box::new(subst_prop(a, bind)), Box::new(subst_prop(b, bind))),
-        Prop::Or(a, b) => Prop::Or(Box::new(subst_prop(a, bind)), Box::new(subst_prop(b, bind))),
+        Prop::All(x, b) => under(x, bind, b, Prop::All)?,
+        Prop::Exists(x, b) => under(x, bind, b, Prop::Exists)?,
+        Prop::Imp(a, b) => Prop::Imp(
+            Box::new(subst_prop(a, bind)?),
+            Box::new(subst_prop(b, bind)?),
+        ),
+        Prop::And(a, b) => Prop::And(
+            Box::new(subst_prop(a, bind)?),
+            Box::new(subst_prop(b, bind)?),
+        ),
+        Prop::Or(a, b) => Prop::Or(
+            Box::new(subst_prop(a, bind)?),
+            Box::new(subst_prop(b, bind)?),
+        ),
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
             n.clone(),
             args.iter().map(|a| subst_term(a, bind)).collect(),
         ),
-    }
+    })
 }
 
 /// A theorem, and the four numbers the counter keeps.
