@@ -27,3 +27,9 @@ crates/burhan/tests/z_pilot.rs::the_three_integer_theorems_are_proved_by_script	
 crates/burhan/tests/induction_on.rs::a_premise_the_proof_never_used_is_still_discharged	2 kernel steps	the premise is discharged without being assumed, and nothing is invented
 crates/burhan/tests/induction_on.rs::a_premise_the_proof_used_is_still_recorded_and_discharged	2 kernel steps	the assumed premise is still recorded and still discharged
 crates/burhan/tests/strong_from_weak.rs::strong_induction_follows_from_the_case_principle	72 kernel steps, 9 aux vars	the strong form derived from `induction_on` at the accumulated property, which no script step can do: `induction` calls `nat_strong_ind` and would assume the rule this proof derives
+
+crates/burhan/tests/cases_a_hypothesis.rs::a_free_variable_s_two_constructors_measure_like_the_hand_built_route	7 kernel steps, 3 aux vars, both routes	`cases n` on a variable free in the goal, measured against the hand-built `induction_on` + `all_elim` route
+crates/burhan/tests/cases_a_hypothesis.rs::the_named_binder_is_the_step_the_bare_word_means	5 kernel steps, named and bare	`cases n` on the goal's own binder is the step `cases` already means, and the name does not change the measure
+crates/burhan/tests/cases_a_hypothesis.rs::a_conjunction_hypothesis_measures_like_the_hand_built_route	12 kernel steps, 2 aux vars, both routes	a conjunction hypothesis split into its two halves, measured against the hand-built `and_elim_left`/`and_elim_right` + two `imp_elim` route
+crates/burhan/tests/cases_a_hypothesis.rs::a_disjunction_hypothesis_is_the_or_elim_route	9 kernel steps, `cases` and `or_elim`	a disjunction hypothesis's two sides, which must be one route under both spellings
+crates/burhan/tests/cases_a_hypothesis.rs::the_word_refuses_what_it_cannot_split	3 refusals	the three shapes the word does not have, each refused by name

@@ -262,7 +262,21 @@ pub enum Tactic {
     /// The step the case principle needs and the strong rule cannot supply: it
     /// decides which constructor a variable stands for, so the two subgoals are
     /// the two constructors and nothing is assumed about either.
+    ///
+    /// A goal that is not universal is a hypothesis's step instead: the last
+    /// hypothesis, if it is a disjunction, gives its two sides, and if it is a
+    /// conjunction, gives its two halves as two hypotheses. Those are `or_elim`
+    /// and the two eliminations, and the word is the way a script reaches them
+    /// without a name - the hypotheses carry none.
     Cases,
+    /// `cases <name>`: the same constructor split, with the variable written down.
+    ///
+    /// The shape the word without a name could not reach: a script that has taken
+    /// its binder apart has a variable free in the goal, the goal is no longer a
+    /// universal, and there is nothing left to split. The two subgoals are the same
+    /// two - `p 0` and `all n. p n -> p (S n)` - and the step reads the universal
+    /// back at the variable with `all_elim`, which is what the frame's goal is.
+    CasesOn(String),
     /// `induction`: a universal goal is proved by strong induction on its variable.
     ///
     /// The word builds the step the rule wants - `all n. (all m. m < n -> p[m]) -> p`
@@ -507,6 +521,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Trans => "trans".into(),
         Tactic::Carry => "carry".into(),
         Tactic::Cases => "cases".into(),
+        Tactic::CasesOn(name) => format!("cases {name}"),
         Tactic::Induction => "induction".into(),
     }
 }
@@ -1055,7 +1070,24 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
             "carry" => tactics.push(Tactic::Carry),
-            "cases" => tactics.push(Tactic::Cases),
+            "cases" => {
+                // `cases <name>` writes the variable down; a bare `cases` reads the
+                // goal and, when the goal has no binder left, the last hypothesis.
+                c.skip_space();
+                let named = if c.line == line_start
+                    && c.peek().is_some()
+                    && c.peek() != Some('\n')
+                    && c.peek() != Some(')')
+                {
+                    Some(c.ident()?.0)
+                } else {
+                    None
+                };
+                tactics.push(match named {
+                    Some(name) => Tactic::CasesOn(name),
+                    None => Tactic::Cases,
+                });
+            }
             "induction" => tactics.push(Tactic::Induction),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
