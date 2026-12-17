@@ -49,7 +49,6 @@ pub mod parity;
 pub mod peano;
 pub mod perm;
 pub mod pow;
-pub mod prove;
 pub mod pua_policy;
 pub mod script;
 mod recorder;

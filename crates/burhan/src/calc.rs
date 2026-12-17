@@ -33,15 +33,13 @@ use crate::artifact::{self, Report};
 use crate::attempt::{self, Attempt};
 use crate::defs::Defs;
 use crate::kernel::Prop;
-use crate::prove::{self, Limits};
+use crate::elaborate;
 use crate::source::{self, Binder, Term};
 use crate::tactics::Goal;
 
 /// Which of the tree's two proving layers closed the statement.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
-    /// `prove::prove_goal_in`: the rewrite search, the one `:= by auto` uses.
-    Search,
     /// `attempt::attempt_in`: the tactic list, in the order it is written down.
     Tactics,
 }
@@ -50,7 +48,6 @@ impl Engine {
     /// The word a run prints for this engine.
     pub fn name(self) -> &'static str {
         match self {
-            Engine::Search => "search",
             Engine::Tactics => "tactics",
         }
     }
@@ -146,7 +143,7 @@ pub fn statement(text: &str) -> Result<Prop, String> {
     } else {
         vec![Binder { names, type_name: Some("Nat".to_string()), span: declaration.span }]
     };
-    prove::statement_of_in_env(&declaration, &Defs::default(), &crate::data::Env::new())
+    elaborate::statement_in(&declaration, &Defs::default(), &crate::data::Env::new())
         .map_err(|diagnostic| at_statement(&diagnostic, PREFIX))
 }
 
@@ -179,15 +176,6 @@ fn at_statement(diagnostic: &source::Diagnostic, prefix: usize) -> String {
 pub fn answer(text: &str) -> Result<Answer, String> {
     let statement = statement(text)?;
     let env = crate::data::Env::new();
-    let limits = Limits::default();
-    if let Some(proof) = prove::prove_goal_in(&statement, Some(&env), limits)
-        .map_err(|error| format!("the kernel refused a search step: {error:?}"))?
-    {
-        let text = proof
-            .artifact()
-            .map_err(|error| format!("the derivation cannot be emitted: {error:?}"))?;
-        return checked(statement, Engine::Search, text);
-    }
     let outcome = attempt::attempt_in(&env, Goal::new(statement.clone()))
         .map_err(|error| format!("the kernel refused a tactic step: {error:?}"))?;
     match outcome {
@@ -199,11 +187,7 @@ pub fn answer(text: &str) -> Result<Answer, String> {
         Attempt::Stopped { goal, exhausted, last, scope, tried, .. } => {
             Ok(Answer::Unclosed(Unclosed {
                 statement,
-                search: format!(
-                    "the search found no chain of rewrites from the left side to the right side \
-                     (depth {}, budget {})",
-                    limits.depth, limits.budget
-                ),
+                search: "not solved: the tactic list stopped with the goal open".to_string(),
                 goal,
                 after: last,
                 scope,
@@ -214,11 +198,7 @@ pub fn answer(text: &str) -> Result<Answer, String> {
         }
         Attempt::Refused { why } => Ok(Answer::Unclosed(Unclosed {
             statement,
-            search: format!(
-                "the search found no chain of rewrites from the left side to the right side \
-                 (depth {}, budget {})",
-                limits.depth, limits.budget
-            ),
+            search: "not solved: the tactic list stopped with the goal open".to_string(),
             goal: String::new(),
             after: "none",
             scope: Vec::new(),

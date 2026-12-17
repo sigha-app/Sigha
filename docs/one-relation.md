@@ -107,7 +107,60 @@ coordinates of `alpha - q*beta`, and the two differ by the multiplication. So it
 exists and is measured by nothing, which is the opposite defect from the three above: those are
 names the work needs and the tree does not have.
 
-## 5. Needs `real`
+## 5. The three rows the bridge carries
+
+One object, two statements. The object is `det M(x)`, the area of the lattice `x·Z[w]`; A and the
+composition both read it, so neither is a second definition to reconcile.
+
+| row | form | variables | hypotheses | reads through | steps |
+| --- | --- | --- | --- | --- | --- |
+| the area, as a pair | `forall xr xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi` | 2 | 0 | the matrix. Its four entries are the pairs `(xr,0)`, `(0,xi)`, `(xi,0)`, `(xr,xi)`; the left side is the determinant written out, `(xr,0)(xr,xi) - (0,xi)(xi,0)`, and the right side is the coordinate form | 3, expected: `intros`, one `identity`, and the `all_intro` that close the two binders again. Checked arithmetically in this exact form, lowered the way the elaborator lowers it: 400 pairs, zero difference |
+| A, the sharp inequality | `forall a b N. (exists k. (a+b) + k = N) -> a*a + a*b + b*b <= N*N (witness a*b + k*((a+b)+k+(a+b)))` | 3 | 1 | `det M` at `(a, -b)`, since `det M(a,-b) = a*a + a*b + b*b` | 10, measured at `a7f50fbb`: `assume` 1, `identity` 1, `subst_eq` 1, `exists_intro` 1, `assume` 1, `exists_elim` 1, `imp_intro` 1, `all_intro` 3. Witness `a*b + kc*((a+b)+kc+(a+b))` with `(a+b)+kc = N` |
+| the norm composition | `forall a b c d. 4*((a*a+b*b)*(c*c+d*d) + a*b*c*d) - 4*((a*a+b*b)*c*d + a*b*(c*c+d*d)) = 3*(a*d)*(a*d) + 3*(b*c)*(b*c) + (2*a*c+2*b*d)*(2*a*c+2*b*d) + (a*d+b*c)*(a*d+b*c) - (6*a*b*c*d + 2*(2*a*c+2*b*d)*(a*d+b*c))` | 4 | 0 | `det M` twice. `N(a,b)` is the pair `(a*a+b*b, a*b)`, the left side is `4*N(a,b)*N(c,d)` written as a difference of its two components, and the right side is `3*W*W + B'*B'` the same way | 5, expected: four `all_intro` and one `identity`. Checked arithmetically in this exact form, lowered the way the elaborator lowers it: 20,000 quadruples, zero difference |
+
+The surface language has one place a `-` may be written: `a - b = c - d`, and it is lowered to the
+equation `a + d = c + b` before the kernel sees it. The integer `a - b` is the pair `(a,b)`, so `Z`
+is built out of `N` here rather than borrowed from it: no rule, no new symbol, and nothing in these
+rows is a difference of naturals after lowering.
+
+`<=` carries its witness in the source, and the elaborator lowers `x <= y (witness k)` to the
+existential `exists k. x + k = y` - the witness names the variable that gets closed, and it is read
+and checked. It does not lower to a call with the witness dropped: a user who wrote a wrong witness
+would then get a statement that passes, because `identity` would never see what he wrote.
+
+A step count here is the count after unfolding, and the unfolding is not counted. That applies to
+`le` in the second row and to `det` in any row written through it: `det` on sixteen variables
+expands to 135,781, so the counts compare to each other and do not measure what a definition costs.
+The third row has no unfolding in it at all, because the difference is lowered before the kernel.
+
+The counts include the `all_intro` that close the binders again after `intros`, which is why the
+first row is 3 and the third is 5. A row whose script is a single `identity` is 1 step if those are
+not counted. The second row is the reference: it is measured at 10, and its breakdown already counts
+its three `all_intro`.
+
+Neither of the two scripts below has been run. The tree does not build, so nothing has been through
+the driver, and a script that has never been through the driver is not a result:
+
+```
+burhan 1
+theorem lattice_area (xr xi : Nat) : xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi := by
+  intros
+  identity
+```
+
+```
+burhan 1
+theorem norm_composition (a b c d : Nat) : 4*((a*a+b*b)*(c*c+d*d) + a*b*c*d) - 4*((a*a+b*b)*c*d + a*b*(c*c+d*d)) = 3*(a*d)*(a*d) + 3*(b*c)*(b*c) + (2*a*c+2*b*d)*(2*a*c+2*b*d) + (a*d+b*c)*(a*d+b*c) - (6*a*b*c*d + 2*(2*a*c+2*b*d)*(a*d+b*c)) := by
+  intros
+  identity
+```
+
+One thing the first row does not say, and should not be read as saying: its proof is one `identity`
+on an equation whose two sides are the same polynomial, so what the kernel checks is that the two
+sides are one term. What says the determinant is the area is the pair multiplication written in the
+statement, not the proof. The content of that row is in its wording.
+
+## 6. Needs `real`
 
 | what | why it needs the reals | what the tree has instead |
 | --- | --- | --- |
@@ -119,7 +172,7 @@ The distinction that matters: the third column is not a weaker version of the fi
 same fact in the only language this kernel has. What is missing is the *translation*, and a
 translation needs the reals.
 
-## 6. Open questions, written as questions
+## 7. Open questions, written as questions
 
 These are questions and not results. Each is here because a reader of the index alone would not
 know it is open.
@@ -141,7 +194,7 @@ question about the proof, not about the tree, and this file does not answer it.
 `crates/burhan` return nothing. The claim is not wrong, it is unsourced, and it stays a
 question until a citation or a measurement arrives.
 
-## 7. Where the numbers came from
+## 8. Where the numbers came from
 
 - **283 theorems in 23 modules** at `20494a72`: `cargo xtask catalogue --module <m>` for each of
   the 23 modules, 283 `ROW` lines summed. The per-module counts in section 1 are the same lines
