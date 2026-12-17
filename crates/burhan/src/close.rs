@@ -132,7 +132,7 @@ pub fn close(goal: &Prop, hyps: &[Prop], limits: Limits) -> Result<Option<(Thm, 
 /// `ky = 0`. The result carries the inequality, and the equation when one was used, as
 /// its hypotheses: it is a consequence of the context, not a new assumption. It rests on
 /// `peano::add_cancel`, which is derived by induction.
-fn equations_from_inequalities(hyps: &[Prop]) -> Vec<Thm> {
+pub(crate) fn equations_from_inequalities(hyps: &[Prop]) -> Vec<Thm> {
     let mut out = Vec::new();
     for h in hyps {
         let Prop::Le(p, q, k) = h else { continue };
@@ -204,7 +204,7 @@ fn relabel(t: &Thm, want: &Expr) -> Option<Thm> {
 /// The same, with the equation `want = w` supplied instead of read off the tensor: a
 /// witness carried by a context equation is still carried, and the statement that comes
 /// back is the goal's.
-fn relabel_with(t: &Thm, want: &Expr, supplied: Option<&Thm>) -> Option<Thm> {
+pub(crate) fn relabel_with(t: &Thm, want: &Expr, supplied: Option<&Thm>) -> Option<Thm> {
     let Prop::Le(a, b, w) = t.concl() else { return None };
     if w == want {
         return Some(t.clone());
@@ -225,7 +225,7 @@ fn relabel_with(t: &Thm, want: &Expr, supplied: Option<&Thm>) -> Option<Thm> {
     kernel::le_intro(a, b, want, &joined).ok()
 }
 
-fn quantify(thm: &Thm) -> Result<Thm, Error> {
+pub(crate) fn quantify(thm: &Thm) -> Result<Thm, Error> {
     let mut t = thm.clone();
     for h in thm.hyps().to_vec() {
         t = imp_intro(&h, &t)?;
@@ -279,7 +279,7 @@ fn quantify(thm: &Thm) -> Result<Thm, Error> {
     Ok(t)
 }
 
-fn head(p: &Prop) -> (Vec<String>, Vec<Prop>, Prop) {
+pub(crate) fn head(p: &Prop) -> (Vec<String>, Vec<Prop>, Prop) {
     let mut vars = Vec::new();
     let mut body = p.clone();
     while let Prop::All(n, inner) = body {
@@ -294,7 +294,7 @@ fn head(p: &Prop) -> (Vec<String>, Vec<Prop>, Prop) {
     (vars, ants, body)
 }
 
-fn peel(p: &Prop) -> (Vec<String>, Vec<Prop>, Prop) {
+pub(crate) fn peel(p: &Prop) -> (Vec<String>, Vec<Prop>, Prop) {
     let mut vars = Vec::new();
     let mut body = p.clone();
     while let Prop::All(n, inner) = body {
@@ -309,7 +309,7 @@ fn peel(p: &Prop) -> (Vec<String>, Vec<Prop>, Prop) {
     (vars, hyps, body)
 }
 
-fn unify(p: &Expr, s: &Expr, b: &mut HashMap<String, Expr>) -> bool {
+pub(crate) fn unify(p: &Expr, s: &Expr, b: &mut HashMap<String, Expr>) -> bool {
     match p {
         Expr::Var(name) => match b.get(name) {
             Some(bound) => bound == s,
@@ -326,7 +326,7 @@ fn unify(p: &Expr, s: &Expr, b: &mut HashMap<String, Expr>) -> bool {
     }
 }
 
-fn unify_prop(pat: &Prop, hyp: &Prop, b: &mut HashMap<String, Expr>) -> bool {
+pub(crate) fn unify_prop(pat: &Prop, hyp: &Prop, b: &mut HashMap<String, Expr>) -> bool {
     match (pat, hyp) {
         (Prop::Le(a, c, k), Prop::Le(d, e, l)) => unify(a, d, b) && unify(c, e, b) && unify(k, l, b),
         (Prop::Eq(a, c), Prop::Eq(d, e)) => unify(a, d, b) && unify(c, e, b),
@@ -349,7 +349,12 @@ fn subst_expr(e: &Expr, m: &HashMap<String, Expr>) -> Expr {
     }
 }
 
-fn subst_prop(p: &Prop, m: &HashMap<String, Expr>) -> Prop {
+#[cfg(test)]
+pub(crate) fn parse_public(s: &str) -> Prop { tests::parse(s) }
+
+pub(crate) fn subst_expr_public(e: &Expr, m: &HashMap<String, Expr>) -> Expr { subst_expr(e, m) }
+
+pub(crate) fn subst_prop(p: &Prop, m: &HashMap<String, Expr>) -> Prop {
     match p {
         Prop::Le(a, b, k) => Prop::Le(subst_expr(a, m), subst_expr(b, m), subst_expr(k, m)),
         Prop::Eq(a, b) => Prop::Eq(subst_expr(a, m), subst_expr(b, m)),
@@ -364,7 +369,7 @@ fn subst_prop(p: &Prop, m: &HashMap<String, Expr>) -> Prop {
     }
 }
 
-fn terms(p: &Prop, out: &mut Vec<Expr>) {
+pub(crate) fn terms(p: &Prop, out: &mut Vec<Expr>) {
     fn one(e: &Expr, out: &mut Vec<Expr>) {
         if !out.contains(e) {
             out.push(e.clone());
