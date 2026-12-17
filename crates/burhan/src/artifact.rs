@@ -8,10 +8,13 @@
 //! what came back with what the artifact claimed. A checker that re-implements the
 //! rules would be a second implementation that can disagree with the first.
 //!
-//! Terms and propositions are written as S-expressions - `(+ a b)`, `(<= a b k)`,
-//! `(all x (= x x))` - so the encoding is canonical, prefix, and needs no
-//! precedence: one artifact has one spelling, and a term printed by `show_term`
-//! parses back to the same term.
+//! Terms and propositions are written as S-expressions - `(app (name add) a b)`,
+//! `(call le a b)`, `(all x (= x x))` - so the encoding is canonical, prefix, and
+//! needs no precedence: one artifact has one spelling, and a term printed by
+//! `show_term` parses back to the same term. The spelling is the kernel's shape
+//! and not sugar over it: `+` is the name `add` applied to two terms, and `<=` is
+//! the proposition name `le`, so the format cannot outlive a change to the kernel
+//! without saying so.
 //!
 //! Two limits are written down here rather than hidden:
 //!
@@ -340,28 +343,19 @@ struct Declared {
 /// Every constructor a term names.
 fn syms_in_expr(e: &Term, out: &mut Vec<String>) {
     match e {
-        Term::Sym(name, args) => {
-            out.push(name.clone());
-            for a in args {
-                syms_in_expr(a, out);
-            }
-        }
-        Term::Apply(head, args) => {
+        // A name is the constant itself, and it is what an artifact's header has
+        // to declare: `add` in a term is a name the environment holds, and a term
+        // that uses one the artifact did not declare is a term with a hole.
+        Term::Name(name) => out.push(name.clone()),
+        // The head of an application is a term, so a variable of function type
+        // contributes whatever names it carries and nothing of its own.
+        Term::App(head, args) => {
             syms_in_expr(head, out);
             for a in args {
                 syms_in_expr(a, out);
             }
         }
-        Term::App(_, args) => {
-            for a in args {
-                syms_in_expr(a, out);
-            }
-        }
         Term::Succ(inner) => syms_in_expr(inner, out),
-        Term::Add(a, b) | Term::Mul(a, b) => {
-            syms_in_expr(a, out);
-            syms_in_expr(b, out);
-        }
         Term::Var(_) | Term::Lit(_) => {}
     }
 }
@@ -373,32 +367,23 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
             syms_in_expr(a, out);
             syms_in_expr(b, out);
         }
-        Prop::Le(a, b, k) => {
-            syms_in_expr(a, out);
-            syms_in_expr(b, out);
-            syms_in_expr(k, out);
-        }
         Prop::And(a, b) => {
             syms_in_prop(a, out);
             syms_in_prop(b, out);
         }
-        Prop::ZEq(a, b, c, d) => {
-            for e in [a, b, c, d] {
-                syms_in_expr(e, out);
-            }
-        }
-        Prop::Pow(a, b, c) => {
-            for e in [a, b, c] {
-                syms_in_expr(e, out);
+        // A proposition name is declared the way a term name is: `le` in a
+        // statement is a name in the environment, not a connective.
+        Prop::Call(name, args) => {
+            out.push(name.clone());
+            for a in args {
+                syms_in_expr(a, out);
             }
         }
         Prop::Imp(p, q) | Prop::Or(p, q) => {
             syms_in_prop(p, out);
             syms_in_prop(q, out);
         }
-        Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllOf(_, _, body) => {
-            syms_in_prop(body, out)
-        }
+        Prop::All(_, body) | Prop::Exists(_, body) => syms_in_prop(body, out),
         Prop::False => {}
     }
 }
@@ -1041,37 +1026,24 @@ fn as_term(node: &Node) -> Result<Term, String> {
             _ => Err("artifact: a literal is an atom".to_string()),
         },
         ("s", 1) => Ok(Term::Succ(Box::new(as_term(&rest[0])?))),
-        ("apply", n) if n >= 1 => {
+        // A name is a declared constant, written as a list so that it cannot be
+        // mistaken for a variable: `(name add)` and `(var add)` are different
+        // terms and the format says which one it means.
+        ("name", 1) => match &rest[0] {
+            Node::Atom(name) => Ok(Term::Name(name.clone())),
+            _ => Err("artifact: a name is written as an atom".to_string()),
+        },
+        // `(app f a b)`: the head is a term, because in this kernel it is. The old
+        // format had two forms here, `(apply f a b)` with a term head and
+        // `(app add a b)` with a name, and the name case is `(app (name add) a b)`
+        // now. One form, one meaning.
+        ("app", n) if n >= 1 => {
             let head = as_term(&rest[0])?;
             let mut args = Vec::new();
             for item in &rest[1..] {
                 args.push(as_term(item)?);
             }
-            Ok(Term::Apply(Box::new(head), args))
-        }
-        ("+", 2) => Ok(as_term(&rest[0])? + as_term(&rest[1])?),
-        ("*", 2) => Ok(as_term(&rest[0])? * as_term(&rest[1])?),
-        ("sym", n) if n >= 1 => {
-            let name = match &rest[0] {
-                Node::Atom(name) => name.clone(),
-                _ => return Err("artifact: a constructor is named by an atom".to_string()),
-            };
-            let mut args = Vec::new();
-            for item in &rest[1..] {
-                args.push(as_term(item)?);
-            }
-            Ok(Term::Sym(name, args))
-        }
-        ("app", n) if n >= 1 => {
-            let name = match &rest[0] {
-                Node::Atom(name) => name.clone(),
-                _ => return Err("artifact: an application names a definition".to_string()),
-            };
-            let mut args = Vec::new();
-            for item in &rest[1..] {
-                args.push(as_term(item)?);
-            }
-            Ok(Term::App(name, args))
+            Ok(Term::App(Box::new(head), args))
         }
         _ => Err(format!(
             "artifact: `{head}` with {} argument(s) is not a term",
@@ -1080,9 +1052,8 @@ fn as_term(node: &Node) -> Result<Term, String> {
     }
 }
 
-/// The propositions, as S-expressions: `(= a b)`, `(<= a b k)`, `(divmod a k q r w)`,
-/// `(ceil a k c e u d)`, `(zeq a b c d)`, `(pow a b c)`, `(imp p q)`, `(or p q)`,
-/// `(and p q)`, `(all x p)`, `(exists x p)`, `false`.
+/// The propositions, as S-expressions: `(= a b)`, `(call le a b)`, `(imp p q)`,
+/// `(or p q)`, `(and p q)`, `(all x p)`, `(exists x p)`, `false`.
 fn as_prop(node: &Node) -> Result<Prop, String> {
     let list = match node {
         Node::List(items) => items,
@@ -1099,53 +1070,23 @@ fn as_prop(node: &Node) -> Result<Prop, String> {
     };
     let rest = &list[1..];
     match (head.as_str(), rest.len()) {
-        ("allof", 3) => {
-            let domain = match &rest[0] {
-                Node::Atom(d) => d.clone(),
-                _ => return Err("artifact: a domain is named by an atom".to_string()),
-            };
-            let names = match &rest[1] {
-                Node::List(items) => {
-                    let mut out = Vec::new();
-                    for item in items {
-                        match item {
-                            Node::Atom(n) => out.push(n.clone()),
-                            _ => return Err("artifact: a binder is an atom".to_string()),
-                        }
-                    }
-                    out
-                }
-                _ => return Err("artifact: the binders are a list".to_string()),
-            };
-            if names.is_empty() {
-                return Err("artifact: `allof` binds no name".to_string());
-            }
-            Ok(Prop::AllOf(domain, names, Box::new(as_prop(&rest[2])?)))
-        }
         ("=", 2) => Ok(Prop::Eq(as_term(&rest[0])?, as_term(&rest[1])?)),
-        ("<=", 3) => Ok(Prop::Le(
-            as_term(&rest[0])?,
-            as_term(&rest[1])?,
-            as_term(&rest[2])?,
-        )),
-        ("divmod", 5) => Ok(crate::divmod::divmod(
-            &as_term(&rest[0])?,
-            &as_term(&rest[1])?,
-            &as_term(&rest[2])?,
-            &as_term(&rest[3])?,
-            &as_term(&rest[4])?,
-        )),
-        ("zeq", 4) => Ok(Prop::ZEq(
-            as_term(&rest[0])?,
-            as_term(&rest[1])?,
-            as_term(&rest[2])?,
-            as_term(&rest[3])?,
-        )),
-        ("pow", 3) => Ok(Prop::Pow(
-            as_term(&rest[0])?,
-            as_term(&rest[1])?,
-            as_term(&rest[2])?,
-        )),
+        // `(call le a b)`: a proposition named by the environment, the way `(name
+        // add)` names a term. `le` is not a connective in this kernel - it is a
+        // definition whose body is `exists k. a + k = b` - so the format writes the
+        // name it is, and `(<= a b)` with no witness would be a spelling for a
+        // proposition the kernel no longer has.
+        ("call", n) if n >= 1 => {
+            let name = match &rest[0] {
+                Node::Atom(name) => name.clone(),
+                _ => return Err("artifact: a proposition name is an atom".to_string()),
+            };
+            let mut args = Vec::new();
+            for item in &rest[1..] {
+                args.push(as_term(item)?);
+            }
+            Ok(Prop::Call(name, args))
+        }
         ("imp", 2) => Ok(Prop::Imp(
             Box::new(as_prop(&rest[0])?),
             Box::new(as_prop(&rest[1])?),
@@ -1183,28 +1124,9 @@ pub fn show_term(e: &Term) -> String {
         Term::Var(name) => format!("(var {name})"),
         Term::Lit(n) => format!("(lit {n})"),
         Term::Succ(inner) => format!("(s {})", show_term(inner)),
-        Term::Add(a, b) => format!("(+ {} {})", show_term(a), show_term(b)),
-        Term::Mul(a, b) => format!("(* {} {})", show_term(a), show_term(b)),
-        Term::Apply(head, args) => {
-            let mut out = format!("(apply {}", show_term(head));
-            for a in args {
-                out.push(' ');
-                out.push_str(&show_term(a));
-            }
-            out.push(')');
-            out
-        }
-        Term::Sym(name, args) => {
-            let mut out = format!("(sym {name}");
-            for a in args {
-                out.push(' ');
-                out.push_str(&show_term(a));
-            }
-            out.push(')');
-            out
-        }
-        Term::App(name, args) => {
-            let mut out = format!("(app {name}");
+        Term::Name(name) => format!("(name {name})"),
+        Term::App(head, args) => {
+            let mut out = format!("(app {}", show_term(head));
             for a in args {
                 out.push(' ');
                 out.push_str(&show_term(a));
@@ -1219,33 +1141,19 @@ pub fn show_term(e: &Term) -> String {
 pub fn show_prop(p: &Prop) -> String {
     match p {
         Prop::Eq(a, b) => format!("(= {} {})", show_term(a), show_term(b)),
-        Prop::Le(a, b, k) => format!("(<= {} {} {})", show_term(a), show_term(b), show_term(k)),
-        Prop::And(_, _) if crate::divmod::unpack(p).is_some() => {
-            let (a, k, q, r, w) = crate::divmod::unpack(p).expect("the guard checked it");
-            format!(
-                "(divmod {} {} {} {} {})",
-                show_term(&a),
-                show_term(&k),
-                show_term(&q),
-                show_term(&r),
-                show_term(&w)
-            )
+        Prop::Call(name, args) => {
+            let mut out = format!("(call {name}");
+            for a in args {
+                out.push(' ');
+                out.push_str(&show_term(a));
+            }
+            out.push(')');
+            out
         }
-        Prop::ZEq(a, b, c, d) => format!(
-            "(zeq {} {} {} {})",
-            show_term(a),
-            show_term(b),
-            show_term(c),
-            show_term(d)
-        ),
-        Prop::Pow(a, b, c) => format!("(pow {} {} {})", show_term(a), show_term(b), show_term(c)),
         Prop::Imp(p, q) => format!("(imp {} {})", show_prop(p), show_prop(q)),
         Prop::Or(p, q) => format!("(or {} {})", show_prop(p), show_prop(q)),
         Prop::And(p, q) => format!("(and {} {})", show_prop(p), show_prop(q)),
         Prop::All(name, body) => format!("(all {name} {})", show_prop(body)),
-        Prop::AllOf(d, xs, body) => {
-            format!("(allof {d} ({}) {})", xs.join(" "), show_prop(body))
-        }
         Prop::Exists(name, body) => format!("(exists {name} {})", show_prop(body)),
         Prop::False => "false".to_string(),
     }
