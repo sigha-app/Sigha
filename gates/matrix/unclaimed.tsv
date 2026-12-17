@@ -92,7 +92,6 @@
 # pending: a <= b and a != b give a witness for a < b. It is the bridge between the le row and the strict order, and the matrix has no strict-order row to put it in.
 # pending: n * x = x + (x + (x + ...)), n copies. It is the general family the mul row states at two numerals, so no column of that row takes it; the matrix would need a column for the numeral index itself.
 all_elim	rule	kernel.rs
-all_elim_hyp	rule	kernel.rs
 all_intro	rule	kernel.rs
 and_elim_left	rule	kernel.rs
 and_elim_right	rule	kernel.rs

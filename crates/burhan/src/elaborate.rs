@@ -212,10 +212,6 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
             name.clone(),
             Box::new(prop_in(body, env, defs)?),
         )),
-        STerm::Forall(name, body) => Ok(Prop::All(
-            name.clone(),
-            Box::new(prop_in(body, env, defs)?),
-        )),
         // `a - b = c - d` is the equation between naturals, `a + d = c + b`.
         STerm::ZEq(a, b, c, d) => Ok(Prop::Eq(
             expr_in(a, env)? + expr_in(d, env)?,
@@ -515,7 +511,6 @@ pub fn show_term(term: &STerm) -> String {
             show_term(right),
             show_term(witness)
         ),
-        STerm::Forall(name, body) => format!("forall {name}. {}", show_term(body)),
         STerm::ZEq(a, b, c, d) => format!(
             "({} - {} = {} - {})",
             show_term(a),

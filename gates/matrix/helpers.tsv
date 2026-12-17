@@ -135,12 +135,12 @@ expr	elaborate.rs	6c1808b4d5f2d646
 expr_in	elaborate.rs	87a23a31e82b964a
 expr_with	elaborate.rs	d91c8ac49daca29c
 prop	elaborate.rs	b14760b0ff2d9c0d
-prop_in	elaborate.rs	961d277ea899c793
+prop_in	elaborate.rs	51c49d45e9dc4738
 statement	elaborate.rs	26dc5dd7399f5c52
 statement_in	elaborate.rs	034c70973bb6dfca
 definition	elaborate.rs	7d79079e77b2a545
 definition_in	elaborate.rs	bb512425f63f02b9
-show_term	elaborate.rs	495a12929805b2b6
+show_term	elaborate.rs	cdca3ec2ac07e8bd
 new	environment.rs	5c2f092c4d82d96a
 insert	environment.rs	abda239dbcd782a4
 from_module	environment.rs	ee62681ad66bcf28
@@ -201,7 +201,6 @@ or_elim	kernel.rs	11f63a02eadf356e
 false_elim	kernel.rs	cf2e3e06db30ccc2
 all_intro	kernel.rs	21c11c6953a26a12
 all_elim	kernel.rs	b48ee15b367462ef
-all_elim_hyp	kernel.rs	0abe7fbc0c299e2a
 exists_intro	kernel.rs	7b9132fd4bef9d9d
 exists_elim	kernel.rs	8e3a1cbe956d5b71
 subst_eq	kernel.rs	eb034062d327b53b
@@ -216,7 +215,7 @@ run_script	kernel.rs	e9d2b2907535facc
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
 subst_eq_at	kernel.rs	febf06d403383779
 sub_polynomial_rewrite	kernel.rs	b2c54375a712216b
-run_script_traced	kernel.rs	47d589cd80d26ad0
+run_script_traced	kernel.rs	377a5d6845a2ea1f
 kraft_environment	kraft.rs	6763e3c6039d2945
 kraft_bound_environment	kraft.rs	acf02b6bd323b159
 int_lit	lattice.rs	39292278cece9e5b
@@ -273,11 +272,11 @@ subst_eq	recorder.rs	616f8ae377535462
 trace_complete	recorder.rs	04c1d44041adafd1
 occurrences	recorder.rs	d702b48d07f0440d
 emission	recorder.rs	043818cf6a53826b
-parse_goal	script.rs	c57e8a1f43c792da
+parse_goal	script.rs	de4cb7840c160e7b
 parse_text	script.rs	e4eada2361990c80
 parse_json	script.rs	8337fa2f0545ee3a
 repeated_sum	show.rs	19dd2523f0b2c39d
-show	show.rs	8b064e61e5dd6526
+show	show.rs	7786de292632f836
 show_term	show.rs	cbd49449d51d4e3c
 report	show.rs	907ca142916eea17
 free_vars	show.rs	16111049defe4aa0

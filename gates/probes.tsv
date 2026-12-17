@@ -99,4 +99,3 @@ route_c	script	proofs/route_c.script	104	closed		the division of a natural by `k
 doubled_by_strong_induction	script	proofs/doubled_by_strong_induction.script	2	closed		`2*n = n + n`, which is one identity: the statement the deleted `strong_from_weak` test proved, and it never needed the strong rule
 rewrite_inside_a_product	script	proofs/rewrite_inside_a_product.script	19	closed		the part is a factor, not a summand: `a + b` inside `a*(a + b)`, which a matcher that only reads sums cannot reach
 bezout_successor	script	proofs/bezout_successor.script	9	closed		forall a. (exists k. a = add(k, 1)) -> (exists x. exists y. mul(a, x) = add(mul(add(a, 1), y), 1))
-all_elim_at_a_hypothesis	script	proofs/all_elim_at_a_hypothesis.script	9	closed		forall a. forall b. ((forall d. add(d, a) = b -> d = 0) -> (add(1, a) = b -> 1 = 0))

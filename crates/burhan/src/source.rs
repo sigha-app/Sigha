@@ -148,14 +148,6 @@ pub enum Term {
     /// `exists x. p`: the kernel's `Exists`, which `exists_intro` and
     /// `exists_elim` are the two directions of.
     Exists(String, Box<Term>),
-    /// `forall x. p`: the kernel's `All`, which `all_intro` and `all_elim` are the
-    /// two directions of.
-    ///
-    /// The binder scopes to the end of the proposition it sits in, arrows
-    /// included, so `forall d. p -> q` is `forall d. (p -> q)` and
-    /// `(forall d. p) -> q` is a universal antecedent - the parenthesis is the
-    /// only thing that says which one is meant.
-    Forall(String, Box<Term>),
     /// `a - b = c - d`: the kernel's `ZEq(a, b, c, d)`, which is `a + d = c + b`.
     /// The pair is display: the equation between naturals is the whole meaning,
     /// and `z_intro`/`z_elim` are its two directions.
@@ -243,15 +235,6 @@ pub enum Tactic {
     /// `a + b <= N` can be used at all: an inequality is an existential, so
     /// without this the assumption is a hypothesis nothing can reach into.
     Obtain(String),
-    /// `all_elim <term>`: instantiate the last hypothesis at a term, which must be
-    /// a universal.
-    ///
-    /// The rule is `all_elim` on an assumption instead of on the conclusion, and
-    /// it is what a hypothesis like `forall d. d | a -> d | b -> d = 1` needs: a
-    /// universal assumption is otherwise a hypothesis nothing can reach into, the
-    /// same gap `obtain` fills for an existential one. The step names the term and
-    /// takes the hypothesis the way `obtain` and a bare `rewrite` do, the newest.
-    AllElim(Term),
     /// `false_elim`: close the goal from a hypothesis that is `false`.
     ///
     /// One of the seven rules the checker applies that the language had no word
@@ -500,7 +483,6 @@ fn encode_term(term: &Term) -> String {
         Term::And(left, right) => format!("({} /\\ {})", encode_term(left), encode_term(right)),
         Term::Or(left, right) => format!("({} \\/ {})", encode_term(left), encode_term(right)),
         Term::Exists(name, body) => format!("exists {name}. {}", encode_term(body)),
-        Term::Forall(name, body) => format!("forall {name}. {}", encode_term(body)),
         Term::App(head, args) => format!(
             "{}({})",
             encode_term(head),
@@ -553,7 +535,6 @@ fn encode_tactic(tactic: &Tactic) -> String {
             encode_term(b)
         ),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
-        Tactic::AllElim(term) => format!("all_elim {}", encode_term(term)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
@@ -825,24 +806,6 @@ fn parse_or(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
 }
 
 fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
-    // `forall x. p`: the binder is written before the body, and the body runs to
-    // the end of the proposition at this level, arrows included - `forall x. p ->
-    // q` binds over the implication, which is the reading the library's goals have
-    // always had. In hypothesis position the level ends at the closing parenthesis,
-    // so `(forall d. p) -> q` is a universal antecedent.
-    let save = c.pos;
-    if c.keyword("forall") {
-        c.skip_space();
-        let (name, _) = c.ident()?;
-        c.skip_space();
-        if c.peek() != Some('.') {
-            return Err(c.error("a binder is closed with `.`: write `forall x. p`"));
-        }
-        c.advance();
-        let body = parse_arrow(c)?;
-        return Ok(Term::Forall(name, Box::new(body)));
-    }
-    c.pos = save;
     // `exists x. p`: the binder is written before the body, and the body runs to
     // the end of the proposition at this level, the way `forall` does in a goal.
     let save = c.pos;
@@ -1119,7 +1082,6 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 let (fresh, _) = c.ident()?;
                 tactics.push(Tactic::Obtain(fresh));
             }
-            "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
             "no_confusion" => tactics.push(Tactic::NoConfusion),
             "trans" => tactics.push(Tactic::Trans),
             "rewrite" => {

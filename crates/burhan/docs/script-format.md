@@ -57,25 +57,14 @@ steps:                the heading
 goal: forall x. forall y. <term>
 ```
 
-`forall` binds a `Nat` name and closes over everything after the `.`, arrows
-included, so `forall d. p -> q` is `forall d. (p -> q)`. It is a node of the
-proposition grammar like `exists`, which means it can stand anywhere a
-proposition can: `(forall d. p d) -> q` is a proposition, and its antecedent is a
-universal. The parentheses are what say which of the two readings is meant, and
-`show` prints them for exactly that reason. The body is a term in the module
-grammar, lowered by the module's elaborator, so `a + b`, `a - b = c - d`,
-`p /\ q`, `a <= b (witness k)` and `p -> q` mean here what they mean in a
-theorem's statement.
+`forall` binds a `Nat` name and closes over everything after the `.`. The body is
+a term in the module grammar, lowered by the module's elaborator, so `a + b`,
+`a - b = c - d`, `p /\ q`, `a <= b (witness k)` and `p -> q` mean here what they
+mean in a theorem's statement.
 
 The binders are written in the goal because a module takes them from its
 declaration header and a script has no header. `intros` is the step that takes
 them apart, outermost first.
-
-A universal *hypothesis* is instantiated by the step `all_elim <term>`: it takes
-the newest hypothesis that is a universal and assumes the body at that term, which
-is `all_elim` on an assumption instead of on the conclusion. Before the grammar
-had `forall` in hypothesis position the step had nothing to act on, because such a
-hypothesis could not be written down.
 
 ## The steps
 
