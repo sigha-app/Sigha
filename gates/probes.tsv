@@ -117,3 +117,5 @@ pow_congr	script	pow_congr	37	closed		a power survives an equal base and an equa
 divmod_monotone	script	divmod_monotone	35	closed		the remainder is under the divisor and the quotient times it is at most the dividend
 refute_three_squared_is_eight	script	refute_three_squared_is_eight	7	closed		3^2 is 9 and not 8, so a power does not commute
 refute_one_le_zero	script	refute_one_le_zero	9	closed		1 <= 0 is false, so <= does not run both ways
+add_monotone	script	add_monotone	26	closed		adding a term to both sides keeps <=, the same witness
+mul_monotone	script	mul_monotone	26	closed		multiplying both sides keeps <=, the witness times the factor

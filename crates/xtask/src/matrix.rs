@@ -125,15 +125,16 @@ const FLOOR_CELLS: usize = 66;
 /// deleted on the owner's instruction. Both withdrawals are in
 /// `gates/matrix/withdrawn.tsv`, and the floor moves with the count the tool
 /// prints - fourteen.
-/// Twenty-three now. `mul/associative` was a cell whose proof was only a name:
+/// Twenty-five now. `mul/associative` was a cell whose proof was only a name:
 /// the entry was already in the library and the cell cited `none("mul_assoc")`.
 /// The rest are entries: the right distribution and the division by one at 4
 /// steps each, the two integer laws at 5 and 7, the first power at 2, the two
 /// transports of a division at 21 and 39, the integer distinction at 7, a
-/// power's transport at 37, and a division's two bounds at 35. The withdrawals
-/// are out of `gates/matrix/withdrawn.tsv`, and the floor moves with the count
-/// the tool prints - twenty-three.
-const FLOOR_PROVED: usize = 23;
+/// power's transport at 37, a division's two bounds at 35, and the two
+/// monotone cells at 26 each. The withdrawals are out of
+/// `gates/matrix/withdrawn.tsv`, and the floor moves with the count the tool
+/// prints - twenty-five.
+const FLOOR_PROVED: usize = 25;
 
 /// The reasons a theorem is not a cell. A reason outside this list is a word
 /// nobody defined, and the row is refused rather than counted.
