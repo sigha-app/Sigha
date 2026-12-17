@@ -139,6 +139,7 @@ check_text	chain.rs	02464cc9db632d7b
 choose	pua_policy.rs	c2df9f5c2a19eed3
 claim_term	chain.rs	93616a620228c682
 cli	compose_cli.rs	8f3c1aa50fa83559
+close	close.rs	0d3cc14eff5f9d81
 close	compose.rs	b5b0e5153bd3cd35
 close	fraction.rs	b08525444f525254
 close3	perm.rs	ce8f8716170f41ce
@@ -275,6 +276,7 @@ env	pi.rs	c78ff4fba97824e2
 environment	elaborate.rs	6ee70ca8b78cfd74
 equation	defs.rs	f58090690fc90e2e
 equation_after_opening	compose.rs	6ea28b6afe3f7088
+equations_from_inequalities	close.rs	d8d7ddb54987056c
 equivalent	fraction.rs	44529a99a4d05235
 equivalent_refl	fraction.rs	5d95298b9e2041a1
 eval_closed	tactics.rs	6a2640e0248f31bb
@@ -734,6 +736,7 @@ pull_out	fraction.rs	89b447910f7e84ee
 pull_three	eisenstein.rs	3476ad66afc3f5df
 pythagoras	lattice.rs	5f2c9a5203115808
 quadratic_form_zero	eisenstein.rs	5507a9e19155fa1a
+quantify	close.rs	02204a119b82a065
 quot	pi.rs	2e5393215c4c5e32
 quotient_eq	divmod.rs	18ebab75759ce6ba
 quotient_le_exists	divmod.rs	b0ad4afa8f2f7f68
@@ -765,6 +768,8 @@ regroup	eisenstein.rs	8a2cde85cb1b1ad5
 regroup4	eisenstein.rs	54025f941d3dcfd1
 regroup_doubles	kraft.rs	10e1ab2eb135818f
 regroup_split	kraft.rs	eccf2485362c2381
+relabel	close.rs	b0a22ca5ce3c3869
+relabel_with	close.rs	d3a04c382e991b43
 remainder_eq	divmod.rs	b9ff944750ff255e
 remainder_le_one	divmod.rs	f7e4693eff249fbe
 remainder_times_the_mirror	eisenstein.rs	4c1f38c48392454e
@@ -800,6 +805,7 @@ rows	library.rs	7a90ea6e0d7315dd
 rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
 rule_uses	kernel.rs	06e93f545d182659
+rules	close.rs	f049cae27ba5702a
 run	tactics.rs	8f7152325d53d3c5
 safe	compose.rs	b51a71b25dc8778b
 same_coords	eisenstein.rs	4111bf72183f2286
@@ -816,6 +822,7 @@ scaled_right	z.rs	83359c180c7526a1
 script	compose.rs	f6571e70b3061ab7
 script_terms	compose.rs	68ea8ddd27619f4e
 scripted	prove.rs	994cbf5fcb14eacc
+search	close.rs	97aae122b65725af
 selection	eisenstein.rs	3637e0b79ec964ea
 self_double	eisenstein.rs	0dfe733ed523fcfb
 sharp_bound_attained	eisenstein.rs	2bfcedc66c390b14
@@ -889,6 +896,7 @@ statement_of	prove.rs	7192af72447e9530
 statement_of_in	prove.rs	52bf87fc2f5ad398
 statement_of_in_env	prove.rs	24309157cb064f8c
 step	artifact.rs	07296f2baa2bd96f
+step	close.rs	42edf04987af0aa3
 step_left	total.rs	f8669dd133aac104
 step_right	total.rs	204c50bdae8532b2
 steps	kernel.rs	5c4bbe130875a519
@@ -1010,6 +1018,7 @@ wedge_is_antisymmetric	metric.rs	2034bab38507bef3
 with_env	pi.rs	a3803fe46a9d66a1
 with_hypothesis	tactics.rs	db2f39394b62f0d6
 witness_collapse	measure.rs	48e8757a219e12a9
+witness_eq	close.rs	a7c8410bbea6441c
 wrap	divmod.rs	6a9ae44c504c2d32
 wrap	tactics.rs	ff9cf7f0001b23d2
 wrap_at	tactics.rs	f5a4c6a8d3c46ca4
