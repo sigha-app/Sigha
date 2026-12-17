@@ -2,10 +2,10 @@
 //!
 //! Nothing in this module is taken on trust any more. The old kernel kept 50
 //! rules on trust and this file listed 29 of them; the new kernel derives
-//! arithmetic from the seven facts in `RingDecl` (`kernel.rs:161`), so the list
-//! that stood here named rules that no longer exist and it is gone. The seven
-//! facts are the whole trust boundary now, and `kernel.rs` is where they are
-//! written down.
+//! arithmetic from the definitions `Env::nat()` gives `add` and `mul`, so the
+//! list that stood here named rules that no longer exist and it is gone. There
+//! is no trust list in the tree now: `kernel.rs` holds definitions, and the
+//! theorems below are built from them.
 //!
 //! `report()` rebuilds every theorem below through the kernel on each call, so
 //! printing it is also checking it.

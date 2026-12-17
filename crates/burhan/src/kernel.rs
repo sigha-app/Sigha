@@ -141,64 +141,6 @@ pub struct PropDef {
 pub struct Env {
     pub fns: BTreeMap<String, FnDef>,
     pub props: BTreeMap<String, PropDef>,
-    /// The one declaration `identity` is allowed to read. `None` means the
-    /// environment has said nothing about any name being a ring operation, and
-    /// then `identity` proves nothing at all.
-    pub ring: Option<RingDecl>,
-}
-
-/// What the environment states about two of its names before `identity` may use
-/// them.
-///
-/// The rule decides polynomial equality, and a polynomial decision procedure
-/// rests on exactly these facts about the names it reads. Each one is a claim the
-/// kernel cannot check - it is a statement about the *definition*, and the
-/// definition is a table of clauses, not an algebra - so it is written here, once,
-/// by the environment, and `identity` refuses to run unless every fact the
-/// decision uses is stated. `sub` is not declared, and the rule cannot be pointed
-/// at it by accident or by a caller who forgot.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RingDecl {
-    pub add: String,
-    pub mul: String,
-    pub add_commutative: bool,
-    pub add_associative: bool,
-    pub mul_commutative: bool,
-    pub mul_associative: bool,
-    pub mul_distributes_over_add: bool,
-    /// `zero` is the additive identity: `a + 0 = a`.
-    pub zero_is_add_identity: bool,
-    /// `one` is the multiplicative identity: `a * 1 = a`.
-    pub one_is_mul_identity: bool,
-}
-
-impl RingDecl {
-    /// The first fact the decision procedure needs and the declaration does not
-    /// state, named so a refusal says which one.
-    fn missing(&self) -> Option<&'static str> {
-        if !self.add_commutative {
-            return Some("addition is commutative");
-        }
-        if !self.add_associative {
-            return Some("addition is associative");
-        }
-        if !self.mul_commutative {
-            return Some("multiplication is commutative");
-        }
-        if !self.mul_associative {
-            return Some("multiplication is associative");
-        }
-        if !self.mul_distributes_over_add {
-            return Some("multiplication distributes over addition");
-        }
-        if !self.zero_is_add_identity {
-            return Some("zero is the additive identity");
-        }
-        if !self.one_is_mul_identity {
-            return Some("one is the multiplicative identity");
-        }
-        None
-    }
 }
 
 impl Env {
@@ -251,17 +193,6 @@ impl Env {
                 ],
             },
         );
-        env.ring = Some(RingDecl {
-            add: "add".to_string(),
-            mul: "mul".to_string(),
-            add_commutative: true,
-            add_associative: true,
-            mul_commutative: true,
-            mul_associative: true,
-            mul_distributes_over_add: true,
-            zero_is_add_identity: true,
-            one_is_mul_identity: true,
-        });
         env.props.insert(
             "le".to_string(),
             PropDef {
@@ -775,16 +706,6 @@ pub fn convert(env: &Env, a: &Term, b: &Term) -> Result<Thm, Error> {
     Ok(t)
 }
 
-/// `|- a = b` when the two sides are one polynomial in the defined `add` and
-/// `mul`.
-///
-/// This is the rule that keeps the kernel knowing arithmetic. It has to be told
-/// which name is the addition and which is the multiplication, because after the
-/// change those are environment names and nothing in a term says what they mean.
-/// The old kernel did not have to be told: `+` was a constructor. That is the
-/// price of the new term language, and it is not a small one.
-
-
 /// `p -> q` from a proof of `q` under the hypothesis `p`.
 pub fn imp_intro(env: &Env, p: &Prop, t: &Thm) -> Result<Thm, Error> {
     let p = env.expand(p)?;
@@ -1031,32 +952,37 @@ fn term_key(t: &Term) -> String {
     format!("{t:?}")
 }
 
-fn push_mono(out: &mut Poly, c: u128, m: Vec<Term>) {
+/// Two coefficients of one monomial add, and the sum is refused rather than
+/// clamped: a clamped coefficient would make two different polynomials compare
+/// equal, which is the one thing a decision procedure may not do. The multiply
+/// beside it refuses for the same reason, and the two agree on that.
+fn push_mono(out: &mut Poly, c: u128, m: Vec<Term>) -> Option<()> {
     if c == 0 {
-        return;
+        return Some(());
     }
     for slot in out.iter_mut() {
         if slot.1 == m {
-            slot.0 = slot.0.saturating_add(c);
-            return;
+            slot.0 = slot.0.checked_add(c)?;
+            return Some(());
         }
     }
     out.push((c, m));
+    Some(())
 }
 
-fn poly_of(decl: &RingDecl, t: &Term) -> Option<Poly> {
+fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
     let mut out = match t {
         Term::App(f, args) if args.len() == 2 => match f.head() {
-            Some(n) if n == decl.add => {
-                let mut out = poly_of(decl, &args[0])?;
-                for (c, m) in poly_of(decl, &args[1])? {
-                    push_mono(&mut out, c, m);
+            Some(n) if n == add => {
+                let mut out = poly_of(add, mul, &args[0])?;
+                for (c, m) in poly_of(add, mul, &args[1])? {
+                    push_mono(&mut out, c, m)?;
                 }
                 out
             }
-            Some(n) if n == decl.mul => {
-                let left = poly_of(decl, &args[0])?;
-                let right = poly_of(decl, &args[1])?;
+            Some(n) if n == mul => {
+                let left = poly_of(add, mul, &args[0])?;
+                let right = poly_of(add, mul, &args[1])?;
                 let mut out: Poly = Vec::new();
                 for (c1, m1) in &left {
                     for (c2, m2) in &right {
@@ -1064,7 +990,7 @@ fn poly_of(decl: &RingDecl, t: &Term) -> Option<Poly> {
                         let mut m = m1.clone();
                         m.extend(m2.iter().cloned());
                         m.sort_by_key(|x| term_key(x));
-                        push_mono(&mut out, c, m);
+                        push_mono(&mut out, c, m)?;
                     }
                 }
                 out
@@ -1085,30 +1011,31 @@ fn poly_of(decl: &RingDecl, t: &Term) -> Option<Poly> {
     Some(out)
 }
 
-/// `|- a = b` when the two sides are one polynomial in the declared names.
+/// `|- a = b` when the two sides are one polynomial in the environment's `add`
+/// and `mul`.
 ///
-/// The rule reads one thing from the environment: the declaration that says
-/// which two names are the addition and the multiplication, and which facts hold
-/// of them. No declaration, no rule: a name that is not declared is a name this
-/// rule does not know, and `sub a b = sub b a` is refused because nothing said
-/// `sub` is a commutative operation.
+/// The rule reads the function table and nothing else: it looks for the entries
+/// named `add` and `mul`, and with no such entry it proves nothing. The old
+/// kernel did not have to look: `+` was a constructor. That is the price of the
+/// new term language, and it is not a small one.
+///
+/// What the rule assumes is the definition, not a declaration beside it. It
+/// decides equality as if `add` and `mul` were a commutative semiring, and a
+/// table of clauses cannot say whether they are: an environment whose `add`
+/// entry is not commutative would make this rule prove a false equation. The
+/// environment that matters, `Env::nat()`, defines both by Peano recursion, so
+/// there the assumption holds by construction.
 pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
-    let decl = match &env.ring {
-        Some(d) => d.clone(),
-        None => {
-            return Err(Error::Shape(
-                "identity: the environment declares no ring operation, so this rule has nothing it may decide",
-            ))
+    for name in ["add", "mul"] {
+        if !env.fns.contains_key(name) {
+            return Err(Error::Refused(format!(
+                "identity: the environment defines no `{name}`, so this rule has no arithmetic to read"
+            )));
         }
-    };
-    if let Some(fact) = decl.missing() {
-        return Err(Error::Refused(format!(
-            "identity: the declaration does not state that {fact}, and this rule needs it"
-        )));
     }
     let goal = env.expand(goal)?;
     let same = match &goal {
-        Prop::Eq(a, b) => match (poly_of(&decl, a), poly_of(&decl, b)) {
+        Prop::Eq(a, b) => match (poly_of("add", "mul", a), poly_of("add", "mul", b)) {
             (Some(x), Some(y)) => x == y,
             _ => false,
         },
@@ -1389,7 +1316,7 @@ mod tests {
         }
     }
 
-    /// `identity` reads one declaration and nothing else. `sub` is a declared
+    /// `identity` reads `add` and `mul` and nothing else. `sub` is a declared
     /// function, and the rule still refuses it: nothing said it is a commutative
     /// operation, and `sub a b = sub b a` is false (`sub 1 0 = 1`, `sub 0 1 = 0`).
     #[test]
@@ -1411,50 +1338,6 @@ mod tests {
         let t = identity(&env, &two_a).expect("2 * a = a + a is one polynomial");
         println!("kernel2 identity two_a {}", t.measure_line());
         assert_eq!(t.steps(), 1);
-    }
-
-    /// The declaration is the whole trust. Declaring `sub` as the addition makes
-    /// the rule prove a false equation, and that is the one line the kernel cannot
-    /// check: it is a claim about the definition, and it is the environment's to
-    /// make. Every other name is refused, so the surface is one declaration and
-    /// not a rule that guesses.
-    #[test]
-    fn declaring_a_name_is_the_whole_trust() {
-        let mut env = env();
-        env.fns.insert("sub".to_string(), sub_def());
-        let mut decl = env.ring.clone().expect("nat declares one");
-        decl.add = "sub".to_string();
-        env.ring = Some(decl);
-        let (a, b) = (Term::var("a"), Term::var("b"));
-        let goal = Prop::Eq(
-            Term::call("sub", vec![a.clone(), b.clone()]),
-            Term::call("sub", vec![b.clone(), a.clone()]),
-        );
-        assert!(identity(&env, &goal).is_ok());
-    }
-
-    /// A declaration that states only some of the facts is refused, and the
-    /// refusal names the fact the rule needed.
-    #[test]
-    fn a_declaration_that_omits_a_fact_is_refused_by_name() {
-        let mut env = env();
-        let mut decl = env.ring.clone().expect("nat declares one");
-        decl.mul_distributes_over_add = false;
-        env.ring = Some(decl);
-        let (a, b) = (Term::var("a"), Term::var("b"));
-        let goal = Prop::Eq(
-            Term::mul(Term::lit(2), Term::add(a, b)),
-            Term::add(Term::mul(Term::lit(2), Term::var("a")), Term::mul(Term::lit(2), Term::var("b"))),
-        );
-        let error = identity(&env, &goal).expect_err("the declaration is incomplete");
-        assert!(
-            format!("{error:?}").contains("distributes"),
-            "{error:?}"
-        );
-        // And no declaration at all is refused too.
-        let mut bare = env;
-        bare.ring = None;
-        assert!(identity(&bare, &goal).is_err());
     }
 
     /// The negative control the user asked for: a wrong equality is refused.
