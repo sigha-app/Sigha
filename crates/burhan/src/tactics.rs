@@ -1008,8 +1008,10 @@ fn paths_where(term: &Term, subject: &Term, path: &mut Vec<Side>, out: &mut Vec<
 /// honest way to hand one of those a goal. `crate::attempt::entries` is the wider
 /// list with the shape of each entry written down.
 pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
-    static LIST: &[&dyn Tactic] =
-        &[&Intros, &Exact, &Refl, &Split, &Imp, &Rewrite, &RewriteLaw, &Zeq, &Le, &OrLeft, &OrRight, &FalseFrom, &AddComm, &SumNorm, &ExistsWitness, &ExistsHole];
+    // The list shrank to the tactics that still have a step behind them: the nine
+    // whose bodies were old kernel rules are deleted, and a name in this list that
+    // cannot apply is a step the search would try and never take.
+    static LIST: &[&dyn Tactic] = &[&Intros, &Refl, &Split, &Rewrite, &OrLeft, &OrRight, &ExistsWitness, &ExistsHole];
     LIST
 }
 
