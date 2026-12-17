@@ -1,26 +1,39 @@
-# gates/probes.tsv: every row is one script file, its statement, and the step
-# count it closed at. `cargo xtask probes --check` runs each file and compares.
-# `file` is a path under `crates/burhan/`. Measured at fe56815d. A row whose script refuses is a row the canonical part
-# does not cover, and it must say so rather than be deleted.
-name	file	steps	statement
-comm_add	probes/01_comm_add.script	4	p + q = q + p
-assoc_add	probes/02_assoc_add.script	4	(p+q)+r = p+(q+r)
-distrib	probes/03_distrib.script	4	p*(q+r) = p*q + p*r
-unit_mul	probes/04_unit_mul.script	4	p*1 = p
-one_left	probes/05_one_left.script	4	p + 1 = 1 + p
-comm_mul	probes/06_comm_mul.script	4	p*q = q*p
-assoc_mul	probes/07_assoc_mul.script	4	p*(q*r) = (p*q)*r
-zero_left	probes/08_zero_left.script	4	0 + p = p
-binomial	probes/09_binomial.script	4	(p+q)*(p+q) = p*p + 2*(p*q) + q*q
-two_distrib	probes/10_two_distrib.script	4	2*(p+q) = 2*p + 2*q
-mul_succ_right	probes/11_mul_succ_right.script	4	p*(q+1) = p*q + p
-succ_succ	probes/12_succ_succ.script	4	(p+1)*(q+1) = p*q + p + q + 1
-zero_mul	probes/13_zero_mul.script	2	0*a = 0
-zero_left_mul	probes/14_zero_left_mul.script	3	(0+p)*q = p*q
-four_vars	probes/15_four_vars.script	5	(a+b)*(c+d) = a*c + a*d + b*c + b*d
-# the four successor probes: they close on both sides of fe56815d, so they do not
-# reach the Succ arm the commit replaced - that is what each row records
-succ_plus_one	proofs/succ_plus_one.script	2	forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
-succ_in_sum	proofs/succ_in_sum.script	3	forall a. forall b. a + S(b) = a + b + 1; closes on both sides, does not reach the Succ arm
-succ_product	proofs/succ_product.script	3	forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
-zero_times	proofs/zero_times.script	2	forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
+# gates/probes.tsv: every row is one script file, the statement it states, and what
+# running it produced. `cargo xtask probes --check` runs each file and compares.
+# `file` is a path under `crates/burhan/`. Measured at 05d25273.
+#
+# `steps` is a number and only a number, and it is empty when there is none.
+# `outcome` says which kind of row it is: `closed`, or `refused at step N: <the
+# reason the kernel gave>`. A `closed` row with an empty `steps` is an error, and
+# so is a refusal carrying a step count. A row that refuses is a true row: it
+# records a statement the canonical part does not cover, and it says so rather
+# than being deleted.
+name	file	steps	outcome	statement
+comm_add	probes/01_comm_add.script	4	closed	p + q = q + p
+assoc_add	probes/02_assoc_add.script	4	closed	(p+q)+r = p+(q+r)
+distrib	probes/03_distrib.script	4	closed	p*(q+r) = p*q + p*r
+unit_mul	probes/04_unit_mul.script	4	closed	p*1 = p
+one_left	probes/05_one_left.script	4	closed	p + 1 = 1 + p
+comm_mul	probes/06_comm_mul.script	4	closed	p*q = q*p
+assoc_mul	probes/07_assoc_mul.script	4	closed	p*(q*r) = (p*q)*r
+zero_left	probes/08_zero_left.script	4	closed	0 + p = p
+binomial	probes/09_binomial.script	4	closed	(p+q)*(p+q) = p*p + 2*(p*q) + q*q
+two_distrib	probes/10_two_distrib.script	4	closed	2*(p+q) = 2*p + 2*q
+mul_succ_right	probes/11_mul_succ_right.script	4	closed	p*(q+1) = p*q + p
+succ_succ	probes/12_succ_succ.script	4	closed	(p+1)*(q+1) = p*q + p + q + 1
+zero_mul	probes/13_zero_mul.script	2	closed	0*a = 0
+zero_left_mul	probes/14_zero_left_mul.script	3	closed	(0+p)*q = p*q
+four_vars	probes/15_four_vars.script	5	closed	(a+b)*(c+d) = a*c + a*d + b*c + b*d
+succ_plus_one	proofs/succ_plus_one.script	2	closed	forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
+succ_in_sum	proofs/succ_in_sum.script	3	closed	forall a. forall b. a + S(b) = a + b + 1; closes on both sides, does not reach the Succ arm
+succ_product	proofs/succ_product.script	3	closed	forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
+zero_times	proofs/zero_times.script	2	closed	forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
+succ_one	proofs/succ_one.script	2	closed	forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
+area_identity	proofs/area_identity.script	3	closed	the area of a Gaussian integer: subtraction and a zero product inside a polynomial
+norm_identity	proofs/norm_identity.script	4	closed	the norm expansion with N substituted
+norm_identity_extra_parens	proofs/norm_identity_extra_parens.script	4	closed	the same statement with one more pair of brackets - the brackets are not the term
+norm_witness	proofs/norm_witness.script		refused at step 5: identity: the two sides are not one polynomial	if (a+b) + k = N then a*a + a*b + b*b has a complement to N*N; the witness is right and the step that spends the hypothesis rewrites only the left side
+norm_witness_collapsed	proofs/norm_witness_collapsed.script		refused at step 4: identity: the two sides are not one polynomial	the same with the witness written as a*b + k*N; writing it in terms of N loses the ak and bk the hypothesis supplies
+norm_witness_two_rewrites	proofs/norm_witness_two_rewrites.script		refused at step 5: rewrite: the hypothesis does not occur in the goal	the first rewrite bites the left side, the second has nothing to bite and is refused by name
+norm_witness_short	proofs/norm_witness_short.script		the script ran out of steps with the goal open	the last two steps removed: every step applied, goal still open - see trap 17 in docs/kernel-traps.md
+assoc_rewrite	proofs/assoc_rewrite.script		refused at step 2: rewrite: the hypothesis does not occur in the goal	(a+b) + k = N -> a + (b + k) = N; rewrite is a syntactic step and the term it names is not a subterm of the goal

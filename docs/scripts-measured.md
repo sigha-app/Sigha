@@ -27,19 +27,12 @@ to earn its own cost first.
 
 ## Rows
 
-Taken on `6639974e`.
+The nine are rows in `gates/probes.tsv` now, with their `steps` and their `outcome` -
+`closed`, or `refused at step N: <the reason the kernel gave>`. One record of one kind
+in one place: a number that lives in a table here and in a row there is a number with
+two values waiting to happen.
 
-| script | command | exit | result |
-| --- | --- | --- | --- |
-| `proofs/succ_one.script` | `./target/debug/burhan-script crates/burhan/proofs/succ_one.script` | 0 | `steps=2` |
-| `proofs/area_identity.script` | `./target/debug/burhan-script crates/burhan/proofs/area_identity.script` | 0 | `steps=3` |
-| `proofs/norm_identity.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_identity.script` | 0 | `steps=4` |
-| `proofs/norm_identity_extra_parens.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_identity_extra_parens.script` | 0 | `steps=4` |
-| `proofs/norm_witness.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_witness.script` | 1 | `step 5` `identity` refuses |
-| `proofs/norm_witness_collapsed.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_witness_collapsed.script` | 1 | `step 4` `identity` refuses |
-| `proofs/norm_witness_two_rewrites.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_witness_two_rewrites.script` | 1 | `step 5` `rewrite`: the hypothesis does not occur in the goal |
-| `proofs/norm_witness_short.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_witness_short.script` | 1 | the script ran out of steps with the goal open |
-| `proofs/assoc_rewrite.script` | `./target/debug/burhan-script crates/burhan/proofs/assoc_rewrite.script` | 1 | `step 2` `rewrite`: the hypothesis does not occur in the goal |
+What follows is what each row is for, which is the part a table cannot hold.
 
 ### What each row is for
 
