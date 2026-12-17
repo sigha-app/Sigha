@@ -2086,18 +2086,42 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
 /// `on_goal` is called with the step's number and the goal as that step sees it,
 /// before the step runs, so a caller can print the state a refusal happened in.
 /// The interpreter does not format anything itself: presentation is the caller's.
+/// One goal on a script's stack, and everything the steps that follow it need.
+///
+/// The interpreter kept these four as locals while a script had one goal. A rule
+/// whose premise is a theorem about a different proposition - `and_intro` with two
+/// subgoals, `or_elim` with two branches, `exists_elim` with a branch,
+/// `nat_strong_ind` with its step - has nowhere to put that theorem in a single
+/// goal, so the four move into a frame and the interpreter holds a stack of them.
+///
+/// `hyps` is the frame's own: a branch that assumes a hypothesis must not leave it
+/// for its sibling to use, which a flat list cannot say.
+struct Frame<'e> {
+    goal: Prop,
+    hyps: Vec<Prop>,
+    builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>>,
+    closed: Option<Thm>,
+}
+
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
     on_goal: &mut dyn FnMut(usize, &Prop),
 ) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
-    let mut goal = parsed.goal.clone();
-    let mut builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>> = Vec::new();
-    let mut hyps: Vec<Prop> = Vec::new();
-    let mut closed: Option<Thm> = None;
+    let mut stack: Vec<Frame<'e>> = vec![Frame {
+        goal: parsed.goal.clone(),
+        hyps: Vec::new(),
+        builds: Vec::new(),
+        closed: None,
+    }];
     for (index, step) in parsed.steps.iter().enumerate() {
         let number = index + 1;
+        // The current frame comes off the stack and goes back on, so a step works
+        // on the frame it is about and a step that splits can leave a second one
+        // behind without knowing anything about this one.
+        let Frame { mut goal, mut hyps, mut builds, mut closed } =
+            stack.pop().expect("a frame is always current");
         if closed.is_some() {
             return Err(format!("step {number} comes after the goal was closed"));
         }
@@ -2328,7 +2352,9 @@ pub fn run_script_traced<'e>(
                 ))
             }
         }
+        stack.push(Frame { goal, hyps, builds, closed });
     }
+    let Frame { mut builds, closed, .. } = stack.pop().expect("a frame is always current");
     let Some(mut theorem) = closed else {
         return Err("the script ran out of steps with the goal open".to_string());
     };
