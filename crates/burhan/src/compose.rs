@@ -74,8 +74,14 @@ pub struct Gate {
     /// The hypotheses, printed the same way. A name free in a hypothesis cannot be
     /// instantiated, so the list is carried beside the ports rather than inferred.
     pub under: Vec<String>,
-    /// Rule applications, counted once per use: the cost of the theorem.
-    pub occurrences: usize,
+    /// The kernel records behind the theorem, which is what the index counts now.
+    ///
+    /// This was `occurrences` - rule applications counted once per use, so a shared
+    /// premise cost what it was used. The new `Thm` does not carry that count: a
+    /// trace is gone and with it the number of times a premise was used. What the
+    /// index does carry is `steps`, the distinct records, and the cost of a
+    /// composition is measured in those.
+    pub steps: usize,
 }
 
 impl Gate {
@@ -86,7 +92,7 @@ impl Gate {
             statement: entry.statement.clone(),
             free: entry.free.clone(),
             under: entry.under.clone(),
-            occurrences: entry.occurrences,
+            steps: entry.steps,
         }
     }
 }
@@ -117,7 +123,7 @@ pub fn gates_from_rows(text: &str) -> Vec<Gate> {
         out.push(Gate {
             module: f[0].to_string(),
             name: f[1].to_string(),
-            occurrences: f[2].parse().unwrap_or(0),
+            steps: f[2].parse().unwrap_or(0),
             statement: f[3].to_string(),
             under,
             free,
@@ -250,9 +256,9 @@ impl Link {
             && occurrences(&gates[self.to].statement, &self.pivot) == 1
     }
 
-    /// The cost of the two theorems a step links, on `Thm::occurrences`.
+    /// The cost of the two theorems a step links, on the records behind them.
     pub fn cost(&self, gates: &[Gate]) -> usize {
-        gates[self.from].occurrences + gates[self.to].occurrences
+        gates[self.from].steps + gates[self.to].steps
     }
 }
 
@@ -327,7 +333,7 @@ fn open(theorem: &Thm) -> Result<(Thm, Vec<String>), Error> {
     let mut names = Vec::new();
     let mut cur = theorem.clone();
     while let Prop::All(x, _) = cur.concl().clone() {
-        cur = crate::recorder::all_elim(&cur, &Term::Var(x.clone()))?;
+        cur = crate::recorder::all_elim(crate::recorder::nat_env(), &cur, &Term::Var(x.clone()))?;
         names.push(x);
     }
     Ok((cur, names))
@@ -342,7 +348,7 @@ fn close(theorem: Thm, names: &[String]) -> (Thm, Vec<String>) {
         if !free_vars(cur.concl()).iter().any(|v| v == name) {
             continue;
         }
-        match crate::recorder::all_intro(name, &cur) {
+        match crate::recorder::all_intro(crate::recorder::nat_env(), name, &cur) {
             Ok(t) => {
                 cur = t;
                 closed.push(name.clone());
@@ -403,7 +409,7 @@ fn compose_open(t1: &Thm, t2: &Thm, pivot: &str) -> Result<Composition, String> 
     }
     let mut refusal = String::new();
     for (x, y, order) in [(t1, t2, "forward"), (t2, t1, "backward")] {
-        match crate::recorder::trans(x, y) {
+        match crate::recorder::trans(crate::recorder::nat_env(), x, y) {
             Ok(thm) => {
                 return Ok(Composition {
                     deleted: !free_vars(thm.concl()).iter().any(|v| v == pivot),
@@ -417,15 +423,15 @@ fn compose_open(t1: &Thm, t2: &Thm, pivot: &str) -> Result<Composition, String> 
     }
     // The substitution route: bind the name, then instantiate both at one term.
     let tau = fresh_name(&[t1.concl(), t2.concl()], pivot);
-    let a = crate::recorder::all_intro(pivot, t1)
+    let a = crate::recorder::all_intro(crate::recorder::nat_env(), pivot, t1)
         .map_err(|e| format!("{refusal}all_intro on the first: {e:?}"))?;
-    let b = crate::recorder::all_intro(pivot, t2)
+    let b = crate::recorder::all_intro(crate::recorder::nat_env(), pivot, t2)
         .map_err(|e| format!("{refusal}all_intro on the second: {e:?}"))?;
     let at = Term::Var(tau.clone());
-    let a2 = crate::recorder::all_elim(&a, &at).map_err(|e| format!("all_elim on the first: {e:?}"))?;
-    let b2 = crate::recorder::all_elim(&b, &at).map_err(|e| format!("all_elim on the second: {e:?}"))?;
+    let a2 = crate::recorder::all_elim(crate::recorder::nat_env(), &a, &at).map_err(|e| format!("all_elim on the first: {e:?}"))?;
+    let b2 = crate::recorder::all_elim(crate::recorder::nat_env(), &b, &at).map_err(|e| format!("all_elim on the second: {e:?}"))?;
     for (x, y, order) in [(&a2, &b2, "forward"), (&b2, &a2, "backward")] {
-        match crate::recorder::trans(x, y) {
+        match crate::recorder::trans(crate::recorder::nat_env(), x, y) {
             Ok(thm) => {
                 return Ok(Composition {
                     deleted: !free_vars(thm.concl()).iter().any(|v| v == pivot),
@@ -453,7 +459,7 @@ pub fn compose_terms(t1: &Thm, t2: &Thm) -> Result<Composition, String> {
     opened.extend(n2);
     let mut refusal = String::new();
     for (x, y, order) in [(&o1, &o2, "forward"), (&o2, &o1, "backward")] {
-        match crate::recorder::trans(x, y) {
+        match crate::recorder::trans(crate::recorder::nat_env(), x, y) {
             Ok(thm) => {
                 let (thm, _) = close(thm, &opened);
                 return Ok(Composition { thm, rule: "trans", deleted: false, opened });
@@ -741,20 +747,12 @@ pub fn sides_of(theorem: &Thm) -> (Option<(String, String, String)>, Vec<(String
     fn collect(p: &Prop, out: &mut Vec<(String, String)>) {
         match p {
             Prop::Eq(a, b) => out.push((show_term(a), show_term(b))),
-            Prop::Le(a, b, _) => out.push((show_term(a), show_term(b))),
-            Prop::ZEq(a, b, c, d) => {
-                let left = Term::Add(Box::new(a.clone()), Box::new(d.clone()));
-                let right = Term::Add(Box::new(c.clone()), Box::new(b.clone()));
-                out.push((show_term(&left), show_term(&right)));
-            }
             Prop::And(x, y) | Prop::Or(x, y) => {
                 collect(x, out);
                 collect(y, out);
             }
             Prop::Imp(_, q) => collect(q, out),
-            Prop::All(_, body) | Prop::AllOf(_, _, body) | Prop::Exists(_, body) => {
-                collect(body, out)
-            }
+            Prop::All(_, body) | Prop::Exists(_, body) => collect(body, out),
             _ => {}
         }
     }
@@ -767,7 +765,7 @@ pub fn sides_of(theorem: &Thm) -> (Option<(String, String, String)>, Vec<(String
     let mut cur = theorem.concl();
     loop {
         match cur {
-            Prop::All(_, body) | Prop::AllOf(_, _, body) => cur = body,
+            Prop::All(_, body) => cur = body,
             _ => break,
         }
     }
@@ -775,10 +773,6 @@ pub fn sides_of(theorem: &Thm) -> (Option<(String, String, String)>, Vec<(String
         Prop::Eq(a, b) => {
             let (l, r) = canonical(&show_term(a), &show_term(b));
             Some((l, r, "eq".to_string()))
-        }
-        Prop::Le(a, b, _) => {
-            let (l, r) = canonical(&show_term(a), &show_term(b));
-            Some((l, r, "le".to_string()))
         }
         // A conclusion that is neither an equation nor an inequality has no top side:
         // this module joins the two shapes `trans` and `le_trans` state, and a third
