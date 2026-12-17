@@ -1,6 +1,6 @@
 # The burhan library
 
-76 entries, 970 kernel steps and 199 auxiliary variables over all of them.
+77 entries, 1056 kernel steps and 205 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -86,3 +86,4 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `refute_one_le_zero` | `closed steps=9 aux_vars=0` | `(exists k. 1 + k = 0) -> False` | 9 | 0 | ``1 <= 0` is false: it asks for a `k` with `1 + k = 0`, and `1 + k` is `S(k)`, which is not zero at any `k`. So `<=` does not run both ways, and the one direction that holds is `0 <= 1`` |
 | `add_monotone` | `closed steps=26 aux_vars=3` | `forall a. forall b. forall c. (exists k. a + k = b) -> (exists t. (a + c) + t = b + c)` | 26 | 3 | `adding the same term to both sides keeps `<=`: the witness the premise carries is the witness here, and the only step after `exists` is the regrouping `(a + c) + k = (a + k) + c`, which is `identity` once `b` is written as `a + k`` |
 | `mul_monotone` | `closed steps=26 aux_vars=3` | `forall a. forall b. forall c. (exists k. a + k = b) -> (exists t. a*c + t = b*c)` | 26 | 3 | `multiplying both sides by a term keeps `<=`, and the witness is the premise's own witness times that term: `a*c + k*c = (a + k)*c = b*c`, the first step `identity` and the second the premise read backwards` |
+| `le_total` | `closed steps=86 aux_vars=6` | `forall a. forall b. (exists k. a + k = b) \/ (exists k. b + k = a)` | 86 | 6 | `every two naturals are comparable, and the proof is a split on the left number with the right one held fixed. At zero the left disjunct is the right number itself. The step assumes `a <= b` or `b <= a` and splits the first case's witness: at a zero witness the numbers are equal and one step of `+ 1` gives `b <= S a`, and at a successor the same `S` moves to the other side and `S a <= b` holds. The second case needs no split, because `b <= a` is already `b <= S a`` |

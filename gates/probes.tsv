@@ -119,3 +119,4 @@ refute_three_squared_is_eight	script	refute_three_squared_is_eight	7	closed		3^2
 refute_one_le_zero	script	refute_one_le_zero	9	closed		1 <= 0 is false, so <= does not run both ways
 add_monotone	script	add_monotone	26	closed		adding a term to both sides keeps <=, the same witness
 mul_monotone	script	mul_monotone	26	closed		multiplying both sides keeps <=, the witness times the factor
+le_total	script	le_total	86	closed		every two naturals are comparable, by a split on the left one and on its witness

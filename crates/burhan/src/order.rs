@@ -133,8 +133,8 @@ cell! {
 cell! {
     row: "le",
     column: "total",
-    state: "owed",
-    evidence: [none("le_total")],
+    state: "proved",
+    evidence: [script("le_total", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",

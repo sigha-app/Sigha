@@ -818,3 +818,33 @@ steps:
   exists k*c
   rewrite right a + k = b
   identity
+
+=== le_total
+source: every two naturals are comparable, and the proof is a split on the left number with the right one held fixed. At zero the left disjunct is the right number itself. The step assumes `a <= b` or `b <= a` and splits the first case's witness: at a zero witness the numbers are equal and one step of `+ 1` gives `b <= S a`, and at a successor the same `S` moves to the other side and `S a <= b` holds. The second case needs no split, because `b <= a` is already `b <= S a`
+state: closed steps=86 aux_vars=6
+script 1
+goal: forall a. forall b. (exists k. a + k = b) \/ (exists k. b + k = a)
+steps:
+  intros
+  cases a
+  left
+  exists b
+  identity
+  intros
+  or_elim
+  obtain k
+  cases k
+  right
+  exists 1
+  rewrite left a + 0 = b
+  identity
+  intros
+  left
+  exists k
+  rewrite left a + S(k) = b
+  identity
+  obtain k
+  right
+  exists S(k)
+  rewrite right b + k = a
+  identity
