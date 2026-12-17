@@ -1735,8 +1735,8 @@ fn print_digests(root: &Path, cells: &[Cell], all: bool) {
     }
 }
 
-/// `matrix --renumber`: write into the source the line number and the fingerprint
-/// the tree has for every theorem a cell names.
+/// `matrix --renumber`: write into the source the line number the tree has for
+/// every theorem a cell names, and nothing else unless asked.
 ///
 /// Both are written by hand beside the cell -
 /// `theorem("z_distinct", "z.rs", 161, "d9dde8494ffee8ab")` - and a commit that
@@ -1746,12 +1746,18 @@ fn print_digests(root: &Path, cells: &[Cell], all: bool) {
 /// does is write the number the tree has, so the next move is a one-command fix
 /// instead of a list of fifty that everybody has learned to scroll past.
 ///
-/// It touches two spans on a line and nothing else: the digits of the line number
-/// and the characters inside the fingerprint's quotes. Everything else - the
-/// spacing, the order of the arguments, the rest of the line - is copied through,
-/// so `git diff` after a run is the numbers and the fingerprints and no more.
-/// Running it twice writes nothing the second time.
-fn renumber(root: &Path) -> i32 {
+/// It touches the digits of the line number and nothing else. Everything else -
+/// the spacing, the order of the arguments, the rest of the line - is copied
+/// through, so `git diff` after a run is the numbers and no more. Running it twice
+/// writes nothing the second time.
+///
+/// A fingerprint is a different kind of statement from a number. The number says
+/// where the theorem is, and the tree answers it mechanically; the fingerprint says
+/// the proof still says what the cell was written about, and only a person knows
+/// that. So this refuses to write one unless `--digests` says so, and the refusal
+/// is loud: a command that quietly re-blessed an edited proof body would be the
+/// same defect as a check that stopped running - the failure loud, the fix silent.
+fn renumber(root: &Path, digests: bool) -> i32 {
     let dir = root.join(SRC);
     let mut files: Vec<PathBuf> = match std::fs::read_dir(&dir) {
         Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.path())).collect(),
@@ -1779,6 +1785,7 @@ fn renumber(root: &Path) -> i32 {
     }
     let mut moved_lines = 0usize;
     let mut moved_digests = 0usize;
+    let mut refused_digests: Vec<String> = Vec::new();
     let mut rewritten = 0usize;
     for path in &files {
         if path.extension().and_then(|e| e.to_str()) != Some("rs") {
@@ -1790,7 +1797,14 @@ fn renumber(root: &Path) -> i32 {
         let mut out = String::with_capacity(text.len());
         let mut touched = false;
         for chunk in text.split_inclusive('\n') {
-            match renumber_line(chunk, &sources, &mut moved_lines, &mut moved_digests) {
+            match renumber_line(
+                chunk,
+                &sources,
+                &mut moved_lines,
+                &mut moved_digests,
+                &mut refused_digests,
+                digests,
+            ) {
                 Some(new) => {
                     out.push_str(&new);
                     touched = true;
@@ -1810,7 +1824,20 @@ fn renumber(root: &Path) -> i32 {
     println!(
         "matrix: renumbered {rewritten} evidence record(s) in {SRC}: {moved_lines} line number(s) and {moved_digests} fingerprint(s)"
     );
-    0
+    if refused_digests.is_empty() {
+        return 0;
+    }
+    for r in &refused_digests {
+        println!("matrix: fingerprint refused {r}");
+    }
+    eprintln!(
+        "matrix: {} fingerprint(s) differ from the tree and this command does not write those; a \
+         number says where the theorem is and the tree answers it, a fingerprint says the proof \
+         still says the same thing and only a person knows that. Write the digest the check \
+         printed, or pass --digests to have this command write it",
+        refused_digests.len()
+    );
+    1
 }
 
 /// The `theorem(NAME, FILE, LINE, FINGERPRINT)` on one line, rewritten in place.
@@ -1823,6 +1850,8 @@ fn renumber_line(
     sources: &BTreeMap<String, String>,
     moved_lines: &mut usize,
     moved_digests: &mut usize,
+    refused_digests: &mut Vec<String>,
+    digests: bool,
 ) -> Option<String> {
     const OPEN: &str = "theorem(";
     let mut out = String::with_capacity(line.len() + 8);
@@ -1831,7 +1860,14 @@ fn renumber_line(
     while let Some(rel) = line[cursor..].find(OPEN) {
         let open_end = cursor + rel + OPEN.len();
         out.push_str(&line[cursor..open_end]);
-        match rewrite_one(&line[open_end..], sources, moved_lines, moved_digests) {
+        match rewrite_one(
+            &line[open_end..],
+            sources,
+            moved_lines,
+            moved_digests,
+            refused_digests,
+            digests,
+        ) {
             Some((new, used)) => {
                 out.push_str(&new);
                 cursor = open_end + used;
@@ -1859,6 +1895,8 @@ fn rewrite_one(
     sources: &BTreeMap<String, String>,
     moved_lines: &mut usize,
     moved_digests: &mut usize,
+    refused_digests: &mut Vec<String>,
+    digests: bool,
 ) -> Option<(String, usize)> {
     let (name, i) = quoted(rest, 0)?;
     let i = skip_ws(rest, i);
@@ -1896,15 +1934,25 @@ fn rewrite_one(
     if line_moved {
         *moved_lines += 1;
     }
-    if digest_moved {
+    let write_digest = digest_moved && digests;
+    if write_digest {
         *moved_digests += 1;
+    }
+    if digest_moved && !digests {
+        refused_digests.push(format!(
+            "{file}: `{name}` records `{digest}` and the tree hashes to `{want_digest}`"
+        ));
     }
 
     let mut new = String::with_capacity(close + 8);
     new.push_str(&rest[..number_start]);
     new.push_str(&want_line.to_string());
     new.push_str(&rest[number_end..digest_start]);
-    new.push_str(&want_digest);
+    if write_digest {
+        new.push_str(&want_digest);
+    } else {
+        new.push_str(&digest);
+    }
     // `digest_end - 1` is the closing quote, and it has to survive.
     new.push_str(&rest[digest_end - 1..close]);
     Some((new, close))
@@ -2415,6 +2463,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut print_digests_wanted = false;
     let mut renumber_wanted = false;
+    let mut digests_wanted = false;
     let mut all = false;
     let mut census_from: Option<PathBuf> = None;
     let mut i = 0;
@@ -2434,6 +2483,7 @@ pub fn run(args: &[String]) -> i32 {
                 }
             }
             "--renumber" => renumber_wanted = true,
+            "--digests" => digests_wanted = true,
             "--all" => all = true,
             "--root" => {
                 i += 1;
@@ -2448,7 +2498,7 @@ pub fn run(args: &[String]) -> i32 {
             other => {
                 eprintln!("matrix: unknown argument `{other}`");
                 eprintln!(
-                    "usage: cargo xtask matrix [--check | --write | --renumber | --print-digests [--all]] [--census PATH] [--root DIR]"
+                    "usage: cargo xtask matrix [--check | --write | --renumber [--digests] | --print-digests [--all]] [--census PATH] [--root DIR]"
                 );
                 return 2;
             }
@@ -2468,7 +2518,7 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
     if renumber_wanted {
-        return renumber(&root);
+        return renumber(&root, digests_wanted);
     }
     // A citation that was true when written and nothing since. Both checks name the row,
     // and both run before either mode does anything with the grid.
