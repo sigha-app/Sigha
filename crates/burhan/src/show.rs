@@ -374,11 +374,11 @@ cell! {
 cell! {
     row: "add",
     column: "injective",
-    state: "proved",
+    state: "owed",
     evidence: [none("add_cancel")],
     risk: "-",
     shape: "-",
-    note: "-",
+    note: "not statable: cancellation needs the induction hypothesis applied under the successor, and the surface has no step that rewrites inside a hypothesis",
 }
 
 cell! {

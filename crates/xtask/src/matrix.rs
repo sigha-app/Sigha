@@ -125,7 +125,7 @@ const FLOOR_CELLS: usize = 66;
 /// deleted on the owner's instruction. Both withdrawals are in
 /// `gates/matrix/withdrawn.tsv`, and the floor moves with the count the tool
 /// prints - fourteen.
-const FLOOR_PROVED: usize = 14;
+const FLOOR_PROVED: usize = 11;
 
 /// The reasons a theorem is not a cell. A reason outside this list is a word
 /// nobody defined, and the row is refused rather than counted.
@@ -2466,6 +2466,24 @@ fn citations_resolve(root: &Path, cells: &[Cell]) -> Vec<String> {
     let mut defined: Option<BTreeSet<String>> = None;
     let library = library_states(root);
     let mut out = Vec::new();
+    // A `proved` cell has to be proved by something: `none(name)` says there is no
+    // proof of `name`, which is the truth for an `owed` cell and a contradiction on a
+    // `proved` one. `add/commutative` stood that way - proved, with `none(add_comm)`
+    // as its whole evidence, and no theorem called `add_comm` anywhere.
+    for cell in cells {
+        if cell.state == "proved"
+            && !cell.evidence.split(';').any(|piece| {
+                let piece = piece.trim();
+                piece.starts_with("script ") || piece.starts_with("theorem ") || piece.starts_with("test ")
+            })
+        {
+            out.push(format!(
+                "{}: is `proved` and every piece of its evidence is `none` - a cell proved on nothing: {}",
+                cell.name(),
+                cell.evidence.trim()
+            ));
+        }
+    }
     for cell in cells {
         for piece in cell.evidence.split(';') {
             let piece = piece.trim();
