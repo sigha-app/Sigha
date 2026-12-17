@@ -243,6 +243,12 @@ le_trans	pending	tropical.rs
 linear_step_z	pending	t2.rs
 lit_le	applied	order.rs
 lit_ne	rule	kernel.rs
+# pending: not (a < a). It is a law of the strict order, and the matrix's le row is not-a-shape (`Le(a, b, k)` is a relation with a witness), so no column of that row can take it; a strict-order row would.
+lt_irrefl	pending	order.rs
+# pending: a < b and b < c give a < c. Same reason as lt_irrefl: the matrix has no strict-order row, and the le row is not-a-shape.
+# pending: a <= b and a != b give a witness for a < b. It is the bridge between the le row and the strict order, and the matrix has no strict-order row to put it in.
+lt_of_le_of_ne	pending	order.rs
+lt_trans	pending	order.rs
 luma_fits_budget	applied	divmod.rs
 mask_is_the_fields_top	applied	bits.rs
 max_exists	pending	subtract.rs
