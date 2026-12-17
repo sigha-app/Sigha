@@ -34,13 +34,18 @@
 
 use std::process::Command;
 
-pub(crate) const GATES: [&str; 10] = [
+pub(crate) const GATES: [&str; 11] = [
     "laws --check",
     "matrix --check",
     // The measured probes: thirty rows that name a step count or a canonical form, and
     // a gate that re-derives each one. It costs about two seconds on a warm target,
     // measured, which is the price of a number in a file that nothing else runs.
     "probes --check",
+    // The test target's error count, held as a ratchet. `cargo check` does not compile
+    // `#[cfg(test)]` code, so a test module can name a constant the tree never declared
+    // and no check gate sees it - which is how `POW_TWO` named a thing that existed at no
+    // commit. Five seconds on a warm tree, and it is the only gate that reads the tests.
+    "test-errors",
     // `docs/code-map.md` is generated from the tree and went red in CI three times
     // on 13 December, on pull requests whose pushes had run the six gates that
     // were here and not this one. A generated file that a gate reads has to be
