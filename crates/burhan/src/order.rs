@@ -11,8 +11,15 @@ use crate::recorder::*;
 use crate::peano::*;
 
 fn split(t: &Thm) -> Result<(Term, Term, Term), Error> {
+    // An inequality is sugar: `a <= b (witness k)` means `a + k = b`, and that
+    // equation is what the kernel holds. The three parts are read off it, so a
+    // theorem about an inequality is a theorem about the sum.
     match t.concl() {
-        Prop::Le(a, b, k) => Ok((a.clone(), b.clone(), k.clone())),
+        Prop::Eq(lhs, b) => {
+            let (a, k) = crate::term_ops::add_parts(lhs)
+                .ok_or(Error::Shape("expected an inequality"))?;
+            Ok((a.clone(), b.clone(), k.clone()))
+        }
         _ => Err(Error::Shape("expected an inequality")),
     }
 }
@@ -180,10 +187,12 @@ cell! {
 
 /// `lt(a, b, k)` is `a < b`: `S(a) + k = b`.
 ///
-/// The same proposition the tree wrote by hand as `Prop::Le(Succ(a), b, k)` -
+/// The same proposition the tree wrote by hand as a `Le` with a witness -
 /// `eisenstein::three_lt_four` at `eisenstein.rs:653` is one place - with a name.
 pub fn lt(a: &Term, b: &Term, k: &Term) -> Prop {
-    Prop::Le(Term::Succ(Box::new(a.clone())), b.clone(), k.clone())
+    // `S a <= b (witness k)` is the equation `S a + k = b`. The witness is
+    // written, so the statement is the equation and not the existential.
+    Prop::Eq(Term::add(Term::succ(a.clone()), k.clone()), b.clone())
 }
 
 

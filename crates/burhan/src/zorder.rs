@@ -29,7 +29,9 @@ use crate::recorder::nat_env;
 /// witness `le_intro` takes and the statement is a `Prop` the kernel already
 /// has: nothing here is a new relation.
 pub fn zle(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Prop {
-    Prop::Le(a.clone() + d.clone(), c.clone() + b.clone(), k.clone())
+    // `a + d <= c + b (witness k)` is the equation `(a + d) + k = c + b`: the
+    // witness is written, so the statement is that equation.
+    Prop::Eq(Term::add(Term::add(a.clone(), d.clone()), k.clone()), Term::add(c.clone(), b.clone()))
 }
 
 /// The two sides of `ZLe`, as the `<=` the kernel sees.
