@@ -973,6 +973,36 @@ pub fn all_elim(env: &Env, t: &Thm, s: &Term) -> Result<Thm, Error> {
     }
 }
 
+/// `all_elim` at a hypothesis: from a theorem that assumes `all x. p`, and one that
+/// assumes `p[x := s]`, the theorem that assumes the universal instead.
+///
+/// The dual of `exists_elim`, and the step a universal *assumption* needs: a proof
+/// that instantiates one works under the instance, and the theorem it builds has to
+/// carry the assumption the goal carried rather than the instance the step made.
+/// The direction is the sound one - `all x. p` gives `p[x := s]` by `all_elim`, so a
+/// proof from the instance is a proof from the universal - and the instance is
+/// discharged here for the same reason `exists_elim` discharges the assumed body:
+/// it is the step's own, and it is not in the goal.
+pub fn all_elim_hyp(env: &Env, universal: &Thm, s: &Term, branch: &Thm) -> Result<Thm, Error> {
+    let (x, p) = match universal.concl() {
+        Prop::All(x, p) => (x.clone(), (**p).clone()),
+        _ => return Err(Error::Shape("all_elim: not a universal")),
+    };
+    let instance = subst_var(&p, &x, s)?;
+    if !branch.hyps.contains(&instance) {
+        return Err(Error::Shape(
+            "all_elim: the branch does not assume the instance",
+        ));
+    }
+    conclude(
+        env,
+        "all_elim",
+        &[universal, branch],
+        std::slice::from_ref(&instance),
+        branch.concl.clone(),
+    )
+}
+
 pub fn exists_intro(
     env: &Env,
     p: &Prop,
@@ -3075,6 +3105,36 @@ pub fn run_script_traced<'e>(
                 hyps.push(assumed);
                 builds.push(Box::new(move |t| {
                     exists_elim(env, &assume(env, &h)?, &fresh, &t)
+                }));
+            }
+            T::AllElim(term) => {
+                // The newest universal hypothesis, which is the one the last `intros`
+                // left: a proof that assumes an arrow and a universal and wants the
+                // universal instantiated should not have to order the two to suit the
+                // step. `imp_elim` reads the hypotheses for the arrow into the goal in
+                // the same way, and a step that finds nothing refuses rather than
+                // picking one.
+                let Some(index) = hyps.iter().rposition(|h| matches!(h, Prop::All(..))) else {
+                    return Err(format!(
+                        "step {number} (`all_elim`): no hypothesis is a universal, and the step \
+                         instantiates one"
+                    ));
+                };
+                let h = hyps.remove(index);
+                let (x, body) = match &h {
+                    Prop::All(x, body) => (x.clone(), (**body).clone()),
+                    _ => unreachable!("the index was found by the same match"),
+                };
+                // The term is written in the surface grammar, so it is lowered the
+                // way the goal's terms are, the same reading `exists` gives its
+                // witness.
+                let s = crate::elaborate::expr(term)
+                    .map_err(|e| format!("step {number} (`all_elim`): {e}"))?;
+                let instance = subst_var(&body, &x, &s)
+                    .map_err(|e| format!("step {number} (`all_elim`): {e:?}"))?;
+                hyps.push(instance);
+                builds.push(Box::new(move |t| {
+                    all_elim_hyp(env, &assume(env, &h)?, &s, &t)
                 }));
             }
             T::Left => {
