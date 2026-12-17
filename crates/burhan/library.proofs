@@ -40,26 +40,6 @@ steps:
   intros
   identity
 
-=== 04_unit_mul
-source: crates/burhan/probes/04_unit_mul.script
-why: the body names `p` and the statement bound `q` and `r` as well, so two `all_intro`s bought nothing; no call site, probe or test instantiates them. 2 steps, 1 aux var, the floor.
-state: closed steps=2 aux_vars=1
-script 1
-goal: forall p. p*1 = p
-steps:
-  intros
-  identity
-
-=== 05_one_left
-source: crates/burhan/probes/05_one_left.script
-why: the body names `p` and the statement bound `q` and `r` as well, so two `all_intro`s bought nothing; no call site, probe or test instantiates them. 2 steps, 1 aux var, the floor.
-state: closed steps=2 aux_vars=1
-script 1
-goal: forall p. p + 1 = 1 + p
-steps:
-  intros
-  identity
-
 === 06_comm_mul
 source: crates/burhan/probes/06_comm_mul.script
 state: closed steps=4 aux_vars=3
@@ -74,16 +54,6 @@ source: crates/burhan/probes/07_assoc_mul.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall p. forall q. forall r. p*(q*r) = (p*q)*r
-steps:
-  intros
-  identity
-
-=== 08_zero_left
-source: crates/burhan/probes/08_zero_left.script
-why: the body names `p` and the statement bound `q` and `r` as well, so two `all_intro`s bought nothing; no call site, probe or test instantiates them. 2 steps, 1 aux var, the floor.
-state: closed steps=2 aux_vars=1
-script 1
-goal: forall p. 0 + p = p
 steps:
   intros
   identity

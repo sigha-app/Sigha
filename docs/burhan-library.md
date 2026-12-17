@@ -1,6 +1,6 @@
 # The burhan library
 
-58 entries, 327 kernel steps and 88 auxiliary variables over all of them.
+55 entries, 321 kernel steps and 85 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -13,11 +13,8 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `01_comm_add` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. p + q = q + p` | 4 | 3 | `crates/burhan/probes/01_comm_add.script` |
 | `02_assoc_add` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. (p+q)+r = p+(q+r)` | 4 | 3 | `crates/burhan/probes/02_assoc_add.script` |
 | `03_distrib` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. p*(q+r) = p*q + p*r` | 4 | 3 | `crates/burhan/probes/03_distrib.script` |
-| `04_unit_mul` | `closed steps=2 aux_vars=1` | `forall p. p*1 = p` | 2 | 1 | `crates/burhan/probes/04_unit_mul.script` |
-| `05_one_left` | `closed steps=2 aux_vars=1` | `forall p. p + 1 = 1 + p` | 2 | 1 | `crates/burhan/probes/05_one_left.script` |
 | `06_comm_mul` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. p*q = q*p` | 4 | 3 | `crates/burhan/probes/06_comm_mul.script` |
 | `07_assoc_mul` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. p*(q*r) = (p*q)*r` | 4 | 3 | `crates/burhan/probes/07_assoc_mul.script` |
-| `08_zero_left` | `closed steps=2 aux_vars=1` | `forall p. 0 + p = p` | 2 | 1 | `crates/burhan/probes/08_zero_left.script` |
 | `09_binomial` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. (p+q)*(p+q) = p*p + 2*(p*q) + q*q` | 4 | 3 | `crates/burhan/probes/09_binomial.script` |
 | `10_two_distrib` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. 2*(p+q) = 2*p + 2*q` | 4 | 3 | `crates/burhan/probes/10_two_distrib.script` |
 | `11_mul_succ_right` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. p*(q+1) = p*q + p` | 4 | 3 | `crates/burhan/probes/11_mul_succ_right.script` |
