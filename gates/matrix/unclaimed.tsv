@@ -22,6 +22,7 @@
 # operations the grid already names and an affine map is none of them
 # pending: 3*N(2/3,1/3) = 3*3 at the deep hole: a numeral instance of the sharp bound, and the bound itself has no cell
 # pending: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q*q is the mixed corner's form as two squares; the matrix's columns are properties of one operation and a norm form is not one
+# pending: `theorem` in compose.rs is a catalogue lookup: it returns the theorem a name already identifies and states nothing of its own, so no cell can name it. It is filed under pending because that is the bucket this file has for a function whose return type carries a theorem and which proves none; if the matrix grows a bucket for a lookup, this row belongs there.
 # pending: a + S(k) = a -> False. It is the add row's distinct law in scheme form; add/distinct already carries `add_distinct`, and this theorem is the same claim stated for a sum against its own first term, so it needs either that cell to take it as evidence or a column "a sum cannot be its own addend", which the matrix does not have
 # pending: a numeral computation, not a theorem about a right angle: a^2 + b^2 = c^2 is false for a pair of naturals
 # pending: a^(p+q) = a^p * a^q. No column holds it: the matrix's columns are properties of one operation, and this law is about two (+ inside the exponent, * outside). It needs a column for cross-operation laws, or the applied matrix `unclaimed.tsv` says does not exist yet
@@ -412,6 +413,7 @@ sum_fits_from	applied	bounds.rs
 sum_square_at	pending	eisenstein.rs
 sym	structural	kernel.rs
 the_sign_cannot_be_closed	applied	c3.rs
+theorem	pending	compose.rs
 three_at	pending	eisenstein.rs
 three_bd_square	pending	eisenstein.rs
 three_four_five_is_a_pythagorean_triple	pending	trig.rs

@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 58 `mod`, 992 `use`, 1089 path expressions written in the code. Glob imports in this tree: **168**, in **100** of the 663 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 55 `mod`, 999 `use`, 1100 path expressions written in the code. Glob imports in this tree: **169**, in **101** of the 667 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-121 modules.
+124 modules.
 
 ```mermaid
 graph LR
@@ -257,6 +257,9 @@ graph LR
   crate__cells(["cells"])
   crate__chain(["chain"])
   crate__chain__tests(["chain::tests"])
+  crate__compose(["compose"])
+  crate__compose__tests(["compose::tests"])
+  crate__compose_cli(["compose_cli"])
   crate__contracts(["contracts"])
   crate__contracts__tests(["contracts::tests"])
   crate__counterexample(["counterexample"])
@@ -1075,7 +1078,7 @@ graph LR
 
 ### `xtask`
 
-59 modules.
+60 modules.
 
 ```mermaid
 graph LR
@@ -1092,6 +1095,7 @@ graph LR
   crate__claims__tests(["claims::tests"])
   crate__clippy(["clippy"])
   crate__clippy_sites(["clippy_sites"])
+  crate__compose(["compose"])
   crate__contracts(["contracts"])
   crate__fixtures(["fixtures"])
   crate__gates(["gates"])
@@ -1146,8 +1150,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1785 |
-| INFERRED | 354 |
+| EXTRACTED | 1798 |
+| INFERRED | 356 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1172,6 +1176,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate` | `sigha-formats::crate::zip_write` | INFERRED |
 | `burhan::crate::affine` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::bounds` | `sigha-base::crate` | INFERRED |
+| `burhan::crate::compose` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::counterexample` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::counterexample` | `sigha-base::crate::pixels` | INFERRED |
 | `burhan::crate::data` | `sigha-base::crate` | INFERRED |
@@ -1355,7 +1360,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-formats::crate::rtf` | `sigha-model::crate` | INFERRED |
 | `sigha-formats::crate::tables` | `sigha-model::crate` | INFERRED |
 | `sigha-formats::crate::threemf` | `sigha-scene::crate::mesh` | INFERRED |
-| `sigha-formats::crate::threemf` | `sigha-scene::crate::mesh::loss` | INFERRED |
 
 ## Modules with a glob import
 

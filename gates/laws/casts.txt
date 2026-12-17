@@ -3,6 +3,7 @@
 # A row says `limit:` with the ceiling that makes it safe, `cannot:` with the reason it
 # cannot lose a bit, or `legacy: not examined` for one nobody has looked at. The legacy
 # count may only go down. Rewritten by `cargo xtask casts --write`.
+crates/burhan/src/bin/burhan-compose.rs::main | ExitCode::from(burhan::compose_cli::cli(&args, &[]) as u8)	limit: `compose_cli::cli` returns 0, 1 or 2 and nothing else, and `ExitCode::from` takes a u8
 crates/lawha/examples/raster_probe.rs::dump | ((px[i] as u32 * 299 + px[i + 1] as u32 * 587 + px[i + 2] as u32 * 114)	legacy: not examined
 crates/lawha/examples/raster_probe.rs::main | hi as i32,	legacy: not examined
 crates/lawha/examples/raster_probe.rs::main | lo as i32,	legacy: not examined
@@ -942,11 +943,11 @@ crates/sigha-scene/src/scene/raster3d.rs::triangle | let x_lo = p0.x.min(p1.x).m
 crates/sigha-scene/src/scene/raster3d.rs::triangle | let y_hi = p0.y.max(p1.y).max(p2.y).ceil().min(frame.height() as f64) as i64;	legacy: not examined
 crates/sigha-scene/src/scene/raster3d.rs::triangle | let y_lo = p0.y.min(p1.y).min(p2.y).floor().max(0.0) as i64;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::modulate | *slot = ((b as u32 * t as u32 + 127) / 255) as u8;	legacy: not examined
+crates/sigha-scene/src/scene/texture.rs::sample_bilinear | *slot = (a * (1.0 - ty) + b * ty).round().clamp(0.0, 255.0) as u8;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let x0 = x0 as i64;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let xi = x.rem_euclid(self.width as i64) as usize;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let y0 = y0 as i64;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let yi = y.rem_euclid(self.height as i64) as usize;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_bilinear | *slot = (a * (1.0 - ty) + b * ty).round().clamp(0.0, 255.0) as u8;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_nearest | let x = (self.wrapped(uv[0]) * self.width as f64).floor() as usize;	legacy: not examined
 crates/sigha-scene/src/scene/texture.rs::sample_nearest | let y = (self.wrapped(uv[1]) * self.height as f64).floor() as usize;	legacy: not examined
 crates/sigha-squashfs/src/lib.rs::file_bytes | at += u64::from(on_disk as u32);	legacy: not examined
@@ -1388,13 +1389,13 @@ src/svg_draw.rs::region_rect | (x0.floor() as i32, y0.floor() as i32, x1.ceil() 
 src/svg_draw.rs::render | let h = ((scene.height * scale).ceil() as u32).max(1);	legacy: not examined
 src/svg_draw.rs::render | let w = ((scene.width * scale).ceil() as u32).max(1);	legacy: not examined
 src/text_tex.rs::blank_glyphs | .map(|(i, _)| Glyph { font: fi, gid, cluster: i as u32, advance: size_dev * 0.25, offset: 0.0, y_off: 0.0 })	cannot: `i` is the index of a character in the segment being drawn, so it is bounded by that segment's length
-src/text_tex.rs::shaped_runs | cluster: (offsets[si]	cannot: the index is bounded by the character count of the shaped text, which `src/text_tex.rs:415` returns as a Vec this process holds
 src/text_tex.rs::render_dir | let a = (cov[i].min(full) as u32 * 255 / full as u32) as u8;	legacy: not examined
 src/text_tex.rs::render_dir | let first = a.floor().max(0.0) as u32;	legacy: not examined
 src/text_tex.rs::render_dir | let full = (SS * SS) as u16;	legacy: not examined
 src/text_tex.rs::render_dir | let h = (base_y + bottom).ceil().max(1.0) as u32 + 1;	legacy: not examined
 src/text_tex.rs::render_dir | let last = (b.ceil() as u32).min(w);	legacy: not examined
 src/text_tex.rs::render_dir | let w = cursor.ceil().max(1.0) as u32 + 1;	legacy: not examined
+src/text_tex.rs::shaped_runs | cluster: (offsets[si]	cannot: the index is bounded by the character count of the shaped text, which `src/text_tex.rs:415` returns as a Vec this process holds
 src/tiff_read.rs::decode_inner | y += this_rows as u32;	legacy: not examined
 src/tiff_read.rs::dimensions | let h = ifd.int(data, TAG_HEIGHT)? as u32;	legacy: not examined
 src/tiff_read.rs::dimensions | let w = ifd.int(data, TAG_WIDTH)? as u32;	legacy: not examined

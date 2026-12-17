@@ -23,6 +23,8 @@ pub mod calc;
 pub mod bits;
 pub mod bridge;
 pub mod catalogue;
+pub mod compose;
+pub mod compose_cli;
 pub mod cells;
 pub mod chain;
 pub mod contracts;
