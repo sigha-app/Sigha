@@ -147,7 +147,6 @@ crates/sigha-formats/src/elf.rs|cmp|if zero.size > u64::from(u16::MAX) {	format:
 crates/sigha-formats/src/epub.rs|cmp|(n > 0 && n < 100_000).then(|| n * EMU_PER_PX)	witness-untested: an image dimension past a hundred thousand pixels is not converted; no test yet: the dimension comes out of a packaged EPUB, so the fixture is a document rather than a number
 crates/sigha-formats/src/pdf.rs|cmp|if revision > MAX_REVISION {	witness: `sigha_formats::pdf::tests::a_revision_the_byte_holds_is_taken_and_one_past_it_is_refused` takes 255 and refuses 256
 crates/burhan/src/machine.rs|checked|let sum = na.checked_add(nc).ok_or(Error::Numeral( ))?;	witness: `burhan::tests::proofs::a_bound_that_runs_past_u128_is_refused_not_wrapped` drives it with `x + x` under `x <= u128::MAX`
-crates/burhan/src/peano.rs|assert|const _: () = assert!(TRUSTED.len() == 29);	not-a-limit: a compile-time assertion that two constants agree, not a guard on input; the compiler refuses the build if they disagree and no input reaches it
 crates/burhan/src/pow.rs|checked|.checked_mul(a)	test: crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused
 crates/lawha/src/demo.rs|cmp|self.split && self.view == VIEW_TREE && self.doc_count() >= 2 && content_w >= 648.0;	not-a-limit: a layout threshold in the window, not a limit on what the tool accepts
 crates/lawha/src/strings.rs|assert|const _: () = assert!(ALL.len() == LANGS);	not-a-limit: a compile-time assertion that two constants agree, not a guard on input; the compiler refuses the build if they disagree and no input reaches it

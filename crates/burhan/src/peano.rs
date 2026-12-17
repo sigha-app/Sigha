@@ -1,17 +1,12 @@
 //! What Peano arithmetic gives burhan, and what is still taken on trust.
 //!
-//! The kernel's rules are three lists, described at the top of `kernel.rs`: 24
-//! arithmetic axioms, 25 logic rules and 1 numeral computation, 50 in all. The
-//! three numbers are pinned by the `trusted_lists` tests at the bottom of
-//! `kernel.rs`, and the `TRUSTED` count by the `const` assertion beside it: a
-//! change in the kernel breaks those pins, not this paragraph, which is why the
-//! paragraph says where they are measured.
-//! `TRUSTED` below names 29 of the 42: the eighteen arithmetic axioms, the
-//! arrow's two directions, the disjunction's three, the conjunction's three,
-//! `false_elim` and the existential's two - which is eleven of the twenty logic
-//! rules. So it is not the whole list: the nine structural rules (`assume`,
-//! `refl`, `sym`, `trans`, `add_congr`, `mul_congr`, `all_elim`, `all_intro`,
-//! `induction`) and `eval_lit` are trusted as well and live only in the kernel.
+//! Nothing in this module is taken on trust any more. The old kernel kept 50
+//! rules on trust and this file listed 29 of them; the new kernel derives
+//! arithmetic from the seven facts in `RingDecl` (`kernel.rs:161`), so the list
+//! that stood here named rules that no longer exist and it is gone. The seven
+//! facts are the whole trust boundary now, and `kernel.rs` is where they are
+//! written down.
+//!
 //! `report()` rebuilds every theorem below through the kernel on each call, so
 //! printing it is also checking it.
 //!
@@ -22,53 +17,6 @@
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
 
-/// The arithmetic axioms and the eleven logic rules a caller asks for by name,
-/// as strings: 35 of the kernel's 50 rules. Not one of them says
-/// what `+`, `*` or `<=` *is*: the four equations define `+` and `*`,
-/// `succ_congr`/`succ_lit` say what a successor is, and `le_intro`/`le_elim`
-/// define `<=` as `a + k = b` with the witness written down. Everything else
-/// about them is a theorem. The other ten trusted rules - the nine structural
-/// logic rules and `eval_lit` - are in `kernel.rs` and are not listed here.
-pub const TRUSTED: &[&str] = &[
-    "zero_add:    0 + n = n   (the first clause of +: addition recurses on its left argument)",
-    "succ_add:    S(m) + n = S(m + n)   (the second clause of +)",
-    "zero_mul:    0 * n = 0   (the first clause of *)",
-    "succ_mul:    S(m) * n = n + m * n   (the second clause of *, with the addend first because the recursion is on the left)",
-    "succ_congr:  a = c  |-  S(a) = S(c)   (a term former respects equality: without it a numeral could not be substituted)",
-    "succ_lit:    S(Lit n) = Lit (n + 1)   (a numeral is the constructor iterated, so the successor of a numeral is the next numeral)",
-    "succ_inj:    S(a) = S(c)  |-  a = c   (a property of the constructor, not a fact about +, *, <=; becomes a theorem when structural induction lands)",
-    "succ_ne_zero: S(a) = 0  |-  False   (zero is not a successor: the Peano axiom the arithmetic list was missing)",
-    "lit_ne:       Lit m = Lit n, m /= n  |-  False   (two different numerals are different: the second arithmetic axiom the list was missing)",
-    "le_intro:    a + k = b  |-  a <= b   (k is the witness; <= is the existence of that k, so this is that equation read one way)",
-    "le_elim:     a <= b  |-  a + k = b   (the same equation read the other way)",
-    "z_intro:      a + d = c + b  |-  ZEq(a, b, c, d)   (the integer a - b is c - d: the equation is the meaning)",
-    "z_elim:       ZEq(a, b, c, d)  |-  a + d = c + b   (the equation is the whole meaning of integer equality, read back)",
-    "imp_intro:    q under the hypothesis p  |-  p -> q   (the arrow is a proposition, because induction substitutes into the statement it inducts over)",
-    "imp_elim:     p -> q and a proof of p  |-  q   (modus ponens: the elimination rule for the arrow)",
-    "or_intro_left:  p  |-  p or q   (the left way into a disjunction)",
-    "or_intro_right: q  |-  p or q   (the right way in)",
-    "or_elim:      p or q, p -> r, q -> r  |-  r   (the case split: both branches start from a disjunct and end at the same proposition)",
-    "and_intro:    p and q  |-  p and q   (both halves carried)",
-    "and_elim_left:  p and q  |-  p   (a conjunction gives either half back)",
-    "and_elim_right: p and q  |-  q   (the other half)",
-    "false_elim:   False  |-  p   (ex falso, for any p)",
-    "exists_intro: p[x := t]  |-  exists x. p   (t is the witness, and the rule that states it is the one that knows it)",
-    "exists_elim:  exists x. p and q under p[x := fresh]  |-  q   (the eigenvariable rule: fresh occurs in neither q nor another hypothesis, and that condition is the whole of what keeps the elimination from naming the witness)",
-    "pow_zero:     Pow(a, 0, 1)   (the base clause of the power relation: a^0 = 1 is where the recursion starts, so it is stated and not proved)",
-    "pow_succ:     Pow(a, b, c) and c * a = d  |-  Pow(a, S(b), d)   (the step clause: the next power is the last one times the base, and the product is a premise because the kernel does not compute)",
-    "pow_zero_inv: Pow(a, 0, c)  |-  c = 1   (the base clause read backwards: a power at exponent zero has one value, and the kernel states that instead of deriving it)",
-    "pow_succ_inv: Pow(a, S(b), c)  |-  exists d. Pow(a, b, d) and d * a = c   (the step clause read backwards: the predecessor's power exists and multiplies to this one)",
-    "pow_congr:    a = a' and Pow(a, b, c)  |-  Pow(a', b, c)   (every occurrence rewritten; a power is a relation, so nothing else carries a theorem across an equation)",
-];
-
-/// The count the list above holds, pinned at compile time: adding an axiom
-/// fails `cargo check -p burhan` until the number is raised in the same
-/// commit, with the reason written down. The count walks one way only. What
-/// the 32 is made of is the module doc above and the doc comment on `TRUSTED`.
-///
-/// A `const` assertion, outside a test module, so a plain `cargo check` is the
-/// gate and `cargo test --all-targets` is not.
-const _: () = assert!(TRUSTED.len() == 29);
 
 /// Transitivity over a run of steps, so a proof reads as its rewrite chain.
 pub(crate) fn chain(steps: &[Thm]) -> Result<Thm, Error> {
@@ -849,10 +797,6 @@ fn once<T: Clone>(
 /// The report `report` hands out, built from the catalogue.
 fn build_report() -> Result<String, Error> {
     let mut out = String::new();
-    out.push_str(&format!("trusted arithmetic and arrow rules ({}):\n", TRUSTED.len()));
-    for t in TRUSTED {
-        out.push_str(&format!("  {}\n", t));
-    }
     let bridge = crate::bridge::report();
     out.push_str(&format!("bridge ({}):\n", bridge.len()));
     for (name, claim) in &bridge {
