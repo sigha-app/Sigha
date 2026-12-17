@@ -139,6 +139,9 @@ rules! {
         [show_term(a), show_term(k), show_term(c), show_term(e)], [up, down, ek];
     ceil_up(t: &Thm) => [], [t];
     ceil_down(t: &Thm) => [], [t];
+    // The polynomial decision: the proposition it decides is the whole input, so
+    // it travels as the statement and the artifact replays the same decision.
+    identity(p: &Prop) => [show_prop(p)], [];
 }
 
 /// `induction_on`: the elimination of a declared inductive, one premise per constructor.

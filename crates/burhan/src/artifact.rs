@@ -330,12 +330,12 @@ pub const RULES: &[Rule] = &[
         premises: usize::MAX,
         needs_env: true,
     },
-    // The polynomial decision: two terms, no premise, no environment. It says the
-    // two sides are one polynomial written two ways, and the kernel's own normal
-    // form is what decides that.
+    // The polynomial decision: one proposition, no premise, no environment. It
+    // says the two sides of an `Eq` - or of a `ZEq`, at the cross sums - are one
+    // polynomial written two ways, and the kernel's own normal form decides that.
     Rule {
         name: "identity",
-        args: 2,
+        args: 1,
         premises: 0,
         needs_env: false,
     },
@@ -481,7 +481,7 @@ pub fn apply_with(
             let env = env.expect("the environment is checked above");
             kernel::convert(env, &term(0)?, &term(1)?).map_err(refused)
         }
-        "identity" => kernel::identity(&term(0)?, &term(1)?).map_err(refused),
+        "identity" => kernel::identity(&prop(0)?).map_err(refused),
         "subst_eq" => {
             let env = env.expect("the environment is checked above");
             let side = match term(0)? {

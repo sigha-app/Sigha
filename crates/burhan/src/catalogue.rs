@@ -508,7 +508,7 @@ mod artifact_fingerprints {
 #[cfg(test)]
 mod scratch_identity {
     use super::*;
-    use crate::kernel::{self, Prop};
+    use crate::kernel::{self, Expr, Prop};
 
     fn strip(p: &Prop) -> (usize, &Prop) {
         let mut wraps = 0;
@@ -529,15 +529,49 @@ mod scratch_identity {
         (wraps, body)
     }
 
+    fn kinds(e: &Expr, out: &mut Vec<&'static str>) {
+        match e {
+            Expr::Var(_) | Expr::Lit(_) => {}
+            Expr::Succ(a) => {
+                out.push("Succ");
+                kinds(a, out);
+            }
+            Expr::Add(a, b) | Expr::Mul(a, b) => {
+                kinds(a, out);
+                kinds(b, out);
+            }
+            Expr::App(_, args) => {
+                out.push("App");
+                for a in args {
+                    kinds(a, out);
+                }
+            }
+            Expr::Sym(_, args) => {
+                out.push("Sym");
+                for a in args {
+                    kinds(a, out);
+                }
+            }
+            Expr::Apply(h, args) => {
+                out.push("Apply");
+                kinds(h, out);
+                for a in args {
+                    kinds(a, out);
+                }
+            }
+        }
+    }
+
     #[test]
     fn measure_identity_path() {
         let mut total = 0usize;
-        let mut eq_body = 0usize;
+        let mut equations = 0usize;
         let mut closed = 0usize;
         let mut closed_steps = 0usize;
-        let mut closed_with_hyps = 0usize;
-        let mut others: Vec<String> = Vec::new();
-        let mut closed_names: Vec<String> = Vec::new();
+        let mut closed_eq = 0usize;
+        let mut closed_zeq = 0usize;
+        let mut outside: Vec<(String, String)> = Vec::new();
+        let mut other: Vec<String> = Vec::new();
         let mut failed_lists: Vec<String> = Vec::new();
         for (module, _, list) in MODULES {
             let rows = match list() {
@@ -551,29 +585,56 @@ mod scratch_identity {
                 total += 1;
                 let (wraps, body) = strip(thm.concl());
                 match body {
-                    Prop::Eq(a, b) => {
-                        eq_body += 1;
-                        if kernel::identity(a, b).is_ok() {
+                    Prop::Eq(..) | Prop::ZEq(..) => {
+                        equations += 1;
+                        if kernel::identity(body).is_ok() {
                             closed += 1;
                             closed_steps += 1 + wraps + thm.hyps().len();
-                            if !thm.hyps().is_empty() {
-                                closed_with_hyps += 1;
+                            match body {
+                                Prop::Eq(..) => closed_eq += 1,
+                                _ => closed_zeq += 1,
                             }
-                            closed_names.push(format!("{module}::{name} wraps={wraps} hyps={}", thm.hyps().len()));
                         } else {
-                            others.push(format!("{module}::{name} (Eq, not one polynomial)"));
+                            let mut found = Vec::new();
+                            match body {
+                                Prop::Eq(a, b) => {
+                                    kinds(a, &mut found);
+                                    kinds(b, &mut found);
+                                }
+                                Prop::ZEq(a, b, c, d) => {
+                                    kinds(a, &mut found);
+                                    kinds(b, &mut found);
+                                    kinds(c, &mut found);
+                                    kinds(d, &mut found);
+                                }
+                                _ => {}
+                            }
+                            found.sort();
+                            found.dedup();
+                            outside.push((
+                                format!(
+                                    "{module}::{name} :: {} :: hyps={}",
+                                    found.join("+"),
+                                    thm.hyps().len()
+                                ),
+                                crate::peano::show(thm.concl()),
+                            ));
                         }
                     }
-                    _ => others.push(format!("{module}::{name} (not an equation)")),
+                    _ => other.push(format!("{module}::{name}")),
                 }
             }
         }
-        println!("IDENTITY total={total} eq_body={eq_body} closed={closed} steps={closed_steps} closed_with_hyps={closed_with_hyps} others={}", others.len());
-        for row in &closed_names {
-            println!("CLOSED {row}");
+        println!(
+            "IDENTITY total={total} equations={equations} closed={closed} (eq={closed_eq} zeq={closed_zeq}) steps={closed_steps} outside={} other={}",
+            outside.len(),
+            other.len()
+        );
+        for (name, statement) in outside.iter() {
+            println!("OUTSIDE {name} :: {statement}");
         }
-        for row in &others {
-            println!("OTHER {row}");
+        for name in other.iter().take(8) {
+            println!("NOTEQ {name}");
         }
         for row in &failed_lists {
             println!("LISTFAIL {row}");

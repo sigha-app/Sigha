@@ -1228,17 +1228,33 @@ fn polynomial_monomials(term: &Expr) -> Option<Vec<(u128, Vec<String>)>> {
     }
 }
 
-/// `a = b` when the two sides are one polynomial written two ways.
+/// The goal, when its two sides are one polynomial written two ways.
 ///
 /// One rule, one step: `2 * a = a + a` is the same monomial with coefficient two
 /// on both sides, and the kernel says so once instead of leaving the fact to a
-/// chain of distributivity. What it certifies is equality of polynomial terms and
-/// nothing else: it cannot prove `a + 0 = a` when the zero is under a successor,
-/// and it cannot look inside a variable.
-pub fn identity(a: &Expr, b: &Expr) -> Result<Thm, Error> {
-    match (polynomial_normal(a), polynomial_normal(b)) {
-        (Some(left), Some(right)) if left == right => {
-            conclude(&[], &[], Prop::Eq(a.clone(), b.clone()))
+/// chain of distributivity.
+///
+/// It decides two shapes and not one. `Eq(a, b)` is the polynomial identity it is
+/// named for. `ZEq(a, b, c, d)` - the integer `a - b = c - d` - is the same
+/// decision at `a + d` and `c + b`, because that equation is the whole meaning of
+/// the integer equality: a pair is a difference, and two differences are equal
+/// exactly when the sums of the cross terms are. So the integers cost the same one
+/// step as the naturals, and no second rule is needed for them.
+///
+/// What it certifies is equality of polynomial terms and nothing else: it cannot
+/// prove `a + 0 = a` when the zero is under a successor, and it cannot look inside
+/// a variable.
+pub fn identity(goal: &Prop) -> Result<Thm, Error> {
+    let decides = |left: &Expr, right: &Expr| -> bool {
+        match (polynomial_normal(left), polynomial_normal(right)) {
+            (Some(left), Some(right)) => left == right,
+            _ => false,
+        }
+    };
+    match goal {
+        Prop::Eq(a, b) if decides(a, b) => conclude(&[], &[], goal.clone()),
+        Prop::ZEq(a, b, c, d) if decides(&(a.clone() + d.clone()), &(c.clone() + b.clone())) => {
+            conclude(&[], &[], goal.clone())
         }
         _ => Err(Error::Mismatch(
             "identity: the two sides are not one polynomial",
