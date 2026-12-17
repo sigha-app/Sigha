@@ -1,8 +1,8 @@
 # The measured scripts
 
 One row per script that has to keep closing, with the command that runs it and the
-exit code it returned when the row was last taken. The number is the row: a script
-that closes with `exit 0` and a step count, or a refusal message that names the step
+exit code it returned when the row was last taken. A row is the script file and the
+number it produced: `exit 0` with a step count, or the refusal that names the step
 that refused.
 
 The command is always the same binary:
@@ -16,43 +16,105 @@ cargo build -p burhan --offline --bin burhan-script
 against the state that produced it.
 
 A row is added when a case earns one: a script that names a gap the kernel had, and
-that closes or refuses in a way worth remembering. This file is a record, not a gate.
-Nothing in the build reads it, which is deliberate - a case kept alive by a person
-who runs the row is the shape this tree already uses for work measured on this
-machine, and a gate that ran these would have to earn its own cost.
+that closes or refuses in a way worth remembering. A row that refuses is a true row -
+it records a statement the kernel cannot yet decide, which is the more useful half of
+the corpus.
+
+This file is a record, not a gate. Nothing in the build reads it, and no test runs
+these files: a case kept alive by a person who runs the row is the shape this tree
+already uses for work measured on this machine, and a gate that ran them would have
+to earn its own cost first.
 
 ## Rows
 
-| script | goal | command | exit | result |
-| --- | --- | --- | --- | --- |
-| `crates/burhan/proofs/succ_one.script` | `forall p. p + 1 = 1 + p` | `./target/debug/burhan-script crates/burhan/proofs/succ_one.script` | 0 | `steps=2` |
+Taken on `6639974e`.
 
-### Why `succ_one` is a row
+| script | command | exit | result |
+| --- | --- | --- | --- |
+| `proofs/succ_one.script` | `./target/debug/burhan-script crates/burhan/proofs/succ_one.script` | 0 | `steps=2` |
+| `proofs/area_identity.script` | `./target/debug/burhan-script crates/burhan/proofs/area_identity.script` | 0 | `steps=3` |
+| `proofs/norm_identity.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_identity.script` | 0 | `steps=4` |
+| `proofs/norm_identity_extra_parens.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_identity_extra_parens.script` | 0 | `steps=4` |
+| `proofs/norm_witness.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_witness.script` | 1 | `step 5` `identity` refuses |
+| `proofs/norm_witness_collapsed.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_witness_collapsed.script` | 1 | `step 4` `identity` refuses |
+| `proofs/norm_witness_two_rewrites.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_witness_two_rewrites.script` | 1 | `step 5` `rewrite`: the hypothesis does not occur in the goal |
+| `proofs/norm_witness_short.script` | `./target/debug/burhan-script crates/burhan/proofs/norm_witness_short.script` | 1 | the script ran out of steps with the goal open |
+| `proofs/assoc_rewrite.script` | `./target/debug/burhan-script crates/burhan/proofs/assoc_rewrite.script` | 1 | `step 2` `rewrite`: the hypothesis does not occur in the goal |
 
-It refused until today with
+### What each row is for
+
+**`succ_one`** - `forall p. p + 1 = 1 + p`. It refused until the definitions were
+completed:
 
 ```
 step 2: Refused("identity: the two sides are not one polynomial.
   Left: 1*(s (app (name add) (var p) (lit 0))). Right: 1*(s (var p))")
 ```
 
-and the reason was not `identity` and not `poly_of`. `add` was defined by recursion
-on its first argument - `add(0,n) = n`, `add(S k,n) = S(add(k,n))`,
-`add(m,S k) = S(add(m,k))` - so `p + 1` reduced to `S(add(p,0))` and stuck there,
-while `1 + p` reduced to `S p`. The clause `add(m,0) = m`, the other of Peano's two
-addition axioms, was absent, so a variable plus zero had no normal form. With the
-clause in, the row closes in two steps.
+The reason was not `identity` and not `poly_of`. `add` recursed on its first
+argument, so `add(0,n) = n` was the base case and `add(m,0) = m` - the other of
+Peano's two addition axioms - had no clause. `p + 1` reduced to `S (add p 0)` and
+stuck, `1 + p` reduced to `S p`, and no law with a variable on one side and a
+numeral on the other could close. `mul` had the same hole (`mul(m,0)` stuck),
+invisible because `identity` reads products symbolically instead of reducing them.
+Both clauses landed in `6639974e`.
 
-`mul` had the same hole (`mul(m,0)` was stuck) and it was invisible because
-`identity` reads products symbolically through `poly_of` instead of reducing them.
-Both clauses landed together.
+**`area_identity`** - the area of a Gaussian integer, `xr*xr + 0*0 + xi*xi - (xr*xi
++ 0*xi + xi*0) = xr*xr + xi*xi - xr*xi`. Closes by `identity` alone. It is the row
+that shows subtraction and a zero product inside a polynomial.
 
-## The measured set that is not in this file
+**`norm_identity`** and **`norm_identity_extra_parens`** - the norm expansion
+`a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = ((a+b)+k)*((a+b)+k)` with `N` already
+substituted. Both close in four steps; the second is the same statement written with
+one more pair of brackets, and it is here because it closed identically, which is
+what "the brackets are not the term" means for this parser.
 
-Eight more scripts were measured on 17 December 2026 and are not in git: `area`
-(closes, `steps=3`), `norm` and `n3` (refuse at `identity`, both comparing
-`N*k + a^2 + 2ab (+ ak + bk) + b^2` against `N^2`), `rw` and `n2` (refuse at
-`rewrite`: the hypothesis does not occur in the goal), `n1` (ran out of steps with
-the goal open), and `norm_final` and `norm_noN` (both close, `steps=4`). They live
-in `/tmp` and will not survive the machine. Bringing them in is a decision, not a
-chore: each one is a row, and a row is a claim about the kernel worth keeping.
+**`norm_witness`** - the statement the bridge needs: if `(a+b) + k = N` then
+`a*a + a*b + b*b` has a complement to `N*N`. It refuses at `identity` with
+
+```
+Left: 1*(var N)*(var k) + 1*(var a)*(var a) + 2*(var a)*(var b)
+      + 1*(var a)*(var k) + 1*(var b)*(var b) + 1*(var b)*(var k)
+Right: 1*(var N)*(var N)
+```
+
+which is the honest shape of the gap: the witness the script offers is right and the
+step that has to spend the hypothesis rewrites only the left side of the equation.
+
+**`norm_witness_collapsed`** - the same statement with the witness written as
+`a*b + k*N` instead of `a*b + k*((a+b)+k+(a+b))`. It refuses one step earlier, at
+`identity`, with `N*k + a^2 + 2ab + b^2` against `N^2`: writing the witness in terms
+of `N` loses the `ak` and `bk` terms that the hypothesis would have supplied.
+
+**`norm_witness_two_rewrites`** - the same statement with a second `rewrite` step. The
+first rewrite bites the left side; the second has nothing left to bite and is refused
+by name, which is the diagnostic that did not exist before `26a02b16`.
+
+**`norm_witness_short`** - the same statement with the last two steps removed. It
+records the message a script gets when it simply runs out: every step applied, goal
+still open. See trap 17 in `docs/kernel-traps.md` for why that message cannot be read
+as progress.
+
+**`assoc_rewrite`** - `(a+b) + k = N -> a + (b + k) = N`. The hypothesis is
+associativity, and the rewrite cannot use it, because the term it names is not a
+subterm of the goal: `add(add(a,b),k)` does not occur inside `add(a,add(b,k))`, and
+`identity` sees both as the same polynomial `a + b + k` only after the rewrite has
+already been refused. It is the row that says what `rewrite` is: a syntactic step, not
+a polynomial one.
+
+## Not rows: the five scripts that do not parse
+
+`proofs/le_refl.script`, `proofs/lit_le.script`, `proofs/z_le_refl.script`,
+`proofs/z_refl.script` and `proofs/zero_le.script` name the tactics `le` and `zeq`,
+which the interpreter no longer has:
+
+```
+crates/burhan/proofs/le_refl.script	Syntax { line: 5, message: "unknown tactic `le`" }
+crates/burhan/proofs/z_refl.script	Syntax { line: 5, message: "unknown tactic `zeq`" }
+```
+
+They are not deleted here because they belong to the module migration rather than to
+this record: the tactics they name may come back with the modules that had them, and
+two tests in `script.rs` still `include_str!` `z_le_refl.script`. Those tests do not
+compile today, so nothing reports the break. A row is added for each one if and when
+it parses again.
