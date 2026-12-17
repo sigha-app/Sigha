@@ -190,6 +190,22 @@ pub enum Tactic {
     Zeq,
     /// `eval`: a goal between two closed numeral expressions, computed.
     Eval,
+    /// `induction <x>`: the goal is `forall x. p`, the base case at zero is
+    /// closed by computation, and the rest of the script proves the step, whose
+    /// goal is `p -> p[x := S x]`.
+    ///
+    /// The step is an implication and not an assumption, because a flat script
+    /// has one goal at a time: the hypothesis the induction gives has to arrive
+    /// through `intros` like any other, and the rule that consumes it is the same
+    /// one that would consume a premise.
+    Induction(String),
+    /// `simp`: both sides of the goal's equation are put in normal form. This is
+    /// the step that lets the rest of the script talk about what computation
+    /// made, and it is the one the arithmetic proofs need most.
+    Simp,
+    /// `rewrite`: the last hypothesis is an equation, and it is used left to
+    /// right everywhere in the goal.
+    Rewrite,
     /// `convert`: the goal is an equation whose two sides have one normal form
     /// under the definitions in the environment. It is the step that reads
     /// computation, and on a kernel whose arithmetic is a definition it is the
@@ -498,6 +514,9 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Apply(term) => format!("apply {}", encode_term(term)),
         Tactic::Rfl => "rfl".into(),
         Tactic::Convert => "convert".into(),
+        Tactic::Induction(name) => format!("induction {name}"),
+        Tactic::Simp => "simp".into(),
+        Tactic::Rewrite => "rewrite".into(),
         Tactic::Constructor => "constructor".into(),
         Tactic::Left => "left".into(),
         Tactic::Right => "right".into(),
@@ -930,6 +949,12 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "apply" => tactics.push(Tactic::Apply(parse_term(c)?)),
             "rfl" => tactics.push(Tactic::Rfl),
             "convert" => tactics.push(Tactic::Convert),
+            "simp" => tactics.push(Tactic::Simp),
+            "rewrite" => tactics.push(Tactic::Rewrite),
+            "induction" => {
+                let (name, _) = c.ident()?;
+                tactics.push(Tactic::Induction(name));
+            }
             "constructor" => tactics.push(Tactic::Constructor),
             "left" => tactics.push(Tactic::Left),
             "right" => tactics.push(Tactic::Right),

@@ -1828,6 +1828,11 @@ pub(crate) fn run_script(
                 }
                 &crate::tactics::Intros
             }
+            Tactic::Induction(_) | Tactic::Simp | Tactic::Rewrite => {
+                return Err(format!(
+                    "step {number}: `induction`, `simp` and `rewrite` are the new kernel's steps and this walker has none of them"
+                ))
+            }
             Tactic::Convert => {
                 // Definitional equality, which needs the environment and nothing
                 // else. The arm is here rather than in `tactics` because a

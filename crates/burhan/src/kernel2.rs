@@ -954,6 +954,14 @@ pub fn subst_eq(env: &Env, eq: &Thm, p: &Thm, side: Side, back: bool) -> Result<
             ))
         }
     };
+    // A rewrite that replaced nothing would hand back the premise as if it were
+    // the conclusion, which is how a transitivity step with two different middle
+    // terms would pass. The occurrence is required.
+    if a != b && concl == *p.concl() {
+        return Err(Error::Mismatch(
+            "subst_eq: the term being replaced does not occur on that side",
+        ));
+    }
     conclude(env, "subst_eq", &[eq, p], &[], concl)
 }
 
@@ -1129,6 +1137,19 @@ pub fn sym(env: &Env, t: &Thm) -> Result<Thm, Error> {
 
 /// `a = b` and `b = c` give `a = c`, one `subst_eq` above its premises.
 pub fn trans(env: &Env, h1: &Thm, h2: &Thm) -> Result<Thm, Error> {
+    let middle = match h1.concl() {
+        Prop::Eq(_, b) => b.clone(),
+        _ => return Err(Error::Shape("trans: the first premise is not an equation")),
+    };
+    match h2.concl() {
+        Prop::Eq(l, _) if *l == middle => {}
+        Prop::Eq(..) => {
+            return Err(Error::Mismatch(
+                "trans: the middle terms are not the same term",
+            ))
+        }
+        _ => return Err(Error::Shape("trans: the second premise is not an equation")),
+    }
     let back = sym(env, h1)?;
     subst_eq(env, &back, h2, Side::Left, false)
 }
@@ -1550,6 +1571,86 @@ mod tests {
         );
     }
 
+    /// The theorem that needs an induction, as a script: `induction` closes the
+    /// base case by computation, the rest of the script proves the step, and the
+    /// counter is the one in `Thm`.
+    #[test]
+    fn the_theorem_that_needs_induction_closes_as_a_script() {
+        let env = env();
+        let t = run_script(&env, ADD_ZERO_RIGHT).expect("the script runs");
+        println!("script n+0=n {}", t.measure_line());
+        println!("script n+0=n rules {:?}", t.rule_uses());
+        assert_eq!(
+            t.concl(),
+            &Prop::All(
+                "n".to_string(),
+                Box::new(Prop::Eq(
+                    Term::add(Term::var("n"), Term::lit(0)),
+                    Term::var("n")
+                ))
+            )
+        );
+        assert_eq!(t.aux_vars(), 1);
+    }
+
+    /// `^` in a statement, and `<=`, both read by the tree's own grammar.
+    #[test]
+    fn a_statement_with_a_power_lowers_and_closes() {
+        let env = env();
+        let t = run_script(&env, POW_TWO).expect("the script runs");
+        println!("script a^2=a*a {}", t.measure_line());
+        assert_eq!(t.steps(), 2);
+        let order = crate::script::parse_goal("forall a. a <= a (witness k)").expect("parses");
+        let lowered = lower(&order).expect("lowers");
+        assert_eq!(
+            lowered,
+            Prop::All(
+                "a".to_string(),
+                Box::new(Prop::Exists(
+                    "k".to_string(),
+                    Box::new(Prop::Eq(
+                        Term::add(Term::var("a"), Term::var("k")),
+                        Term::var("a")
+                    ))
+                ))
+            )
+        );
+    }
+
+    /// `trans` with two different middle terms used to hand back the second
+    /// premise as if it were the conclusion, because it delegated to `subst_eq`,
+    /// which rewrote nothing. It refuses by name now, and this is the test that
+    /// holds that refusal.
+    #[test]
+    fn trans_refuses_two_different_middle_terms() {
+        let env = env();
+        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+        let ab = assume(&env, &Prop::Eq(a, b.clone())).expect("assume a = b");
+        let cb = assume(&env, &Prop::Eq(c, b.clone())).expect("assume c = b");
+        let error = trans(&env, &ab, &cb).expect_err("the middle terms differ");
+        assert!(
+            format!("{error:?}").contains("middle terms"),
+            "the refusal names the middle terms: {error:?}"
+        );
+    }
+
+    /// `subst_eq` that replaces a term which does not occur on the side it is
+    /// given rewrote nothing and handed the premise back as the conclusion. It
+    /// refuses by name now.
+    #[test]
+    fn subst_eq_refuses_a_term_that_does_not_occur() {
+        let env = env();
+        let (a, b, z) = (Term::var("a"), Term::var("b"), Term::var("z"));
+        let eq = assume(&env, &Prop::Eq(a, b.clone())).expect("assume a = b");
+        let p = assume(&env, &Prop::Eq(z.clone(), z)).expect("assume z = z");
+        let error =
+            subst_eq(&env, &eq, &p, Side::Left, false).expect_err("`a` does not occur on the left");
+        assert!(
+            format!("{error:?}").contains("does not occur"),
+            "the refusal names the missing occurrence: {error:?}"
+        );
+    }
+
     /// One counter, and it is the rules it counted: `steps` is `1 + the
     /// premises` where each rule is applied and is never recomputed by walking
     /// anything, and `rule_uses` adds up to it. There is no second count in this
@@ -1753,7 +1854,30 @@ pub fn lower(p: &crate::kernel::Prop) -> Result<Prop, Error> {
         K::False => Prop::False,
         K::All(x, b) => Prop::All(x.clone(), Box::new(lower(b)?)),
         K::Exists(x, b) => Prop::Exists(x.clone(), Box::new(lower(b)?)),
-        K::Le(..) | K::ZEq(..) | K::Pow(..) | K::AllOf(..) => {
+        // `a ^ b = c` is written as an equation in the grammar and arrives as the
+        // relation `Pow(a, b, c)`; here the power is a term, so the statement is
+        // the equation between the term and the value.
+        K::Pow(a, b, c) => Prop::Eq(
+            Term::pow(lower_term(a)?, lower_term(b)?),
+            lower_term(c)?,
+        ),
+        // `a <= b (witness k)` is the same statement as `exists k. a + k = b`,
+        // and the witness the grammar writes down becomes the binder.
+        K::Le(a, b, k) => {
+            let name = match k {
+                crate::kernel::Expr::Var(n) => n.clone(),
+                _ => {
+                    return Err(Error::Shape(
+                        "<= needs a name for its witness: write `a <= b (witness k)`",
+                    ))
+                }
+            };
+            Prop::Exists(
+                name,
+                Box::new(Prop::Eq(Term::add(lower_term(a)?, Term::var("k")), lower_term(b)?)),
+            )
+        }
+        K::ZEq(..) | K::AllOf(..) => {
             return Err(Error::Shape(
                 "the statement is written in a shape this kernel does not have: `<=`, integer equality, a power and a sorted quantifier are definitions here, so the statement itself has to be rewritten",
             ))
@@ -1788,6 +1912,13 @@ fn lower_term(e: &crate::kernel::Expr) -> Result<Term, Error> {
 ///
 /// The text is the tree's own script format, read by `script::parse_text`, and
 /// the steps are the tree's own tactic words. Nothing here is a second language.
+/// `n + 0 = n`, the theorem that needs a real induction: the base is a
+/// computation, and the step is the hypothesis used under a successor.
+pub const ADD_ZERO_RIGHT: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  simp\n  rewrite\n  convert\n";
+
+/// `a ^ 2 = a * a`, which is the definition and nothing else.
+pub const POW_TWO: &str = "script 1\ngoal: forall a. a ^ 2 = a * a\nsteps:\n  intros\n  convert\n";
+
 pub const ZERO_ADD: &str = "script 1\ngoal: forall n. 0 + n = n\nsteps:\n  intros\n  convert\n";
 
 /// Run a script on this kernel.
@@ -1800,6 +1931,7 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
     let mut goal = lower(&parsed.goal).map_err(|e| format!("the goal does not lower: {e:?}"))?;
     let mut builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>> = Vec::new();
+    let mut hyps: Vec<Prop> = Vec::new();
     let mut closed: Option<Thm> = None;
     for (index, step) in parsed.steps.iter().enumerate() {
         let number = index + 1;
@@ -1817,6 +1949,7 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                             goal = *body;
                         }
                         Prop::Imp(p, q) => {
+                            hyps.push((*p).clone());
                             builds.push(Box::new(move |t| imp_intro(env, &p, &t)));
                             goal = *q;
                         }
@@ -1844,6 +1977,93 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                     ));
                 }
                 closed = Some(refl(env, &a).map_err(|e| format!("step {number}: {e:?}"))?);
+            }
+            T::Induction(var) => {
+                let (bound, body) = match &goal {
+                    Prop::All(x, p) if x == var => (x.clone(), (**p).clone()),
+                    Prop::All(x, _) => {
+                        return Err(format!(
+                            "step {number} (`induction {var}`): the goal's binder is `{x}`"
+                        ))
+                    }
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`induction {var}`): the goal is not a universal"
+                        ))
+                    }
+                };
+                let at_zero = subst_var(&body, &bound, &Term::lit(0))
+                    .map_err(|e| format!("step {number}: {e:?}"))?;
+                let (l, r) = match &at_zero {
+                    Prop::Eq(l, r) => (l.clone(), r.clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`induction {var}`): the base case is not an equation, and this runner closes a base case by computation only"
+                        ))
+                    }
+                };
+                let base = convert(env, &l, &r).map_err(|e| {
+                    format!("step {number} (`induction {var}`): the base case is not a computation: {e:?}")
+                })?;
+                let at_succ = subst_var(&body, &bound, &Term::succ(Term::var(&bound)))
+                    .map_err(|e| format!("step {number}: {e:?}"))?;
+                goal = Prop::Imp(Box::new(body.clone()), Box::new(at_succ));
+                hyps.clear();
+                builds.push(Box::new(move |step_imp| {
+                    let ih = assume(env, &body)?;
+                    let at_succ = imp_elim(env, &step_imp, &ih)?;
+                    induction(env, &bound, &body, &base, &at_succ)
+                }));
+            }
+            T::Simp => {
+                let (a, b) = match &goal {
+                    Prop::Eq(a, b) => (a.clone(), b.clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`simp`): the goal is not an equation"
+                        ))
+                    }
+                };
+                let (na, _) = env.normal(&a).map_err(|e| format!("step {number}: {e:?}"))?;
+                let (nb, _) = env.normal(&b).map_err(|e| format!("step {number}: {e:?}"))?;
+                goal = Prop::Eq(na.clone(), nb.clone());
+                builds.push(Box::new(move |t| {
+                    let left = convert(env, &a, &na)?;
+                    let right = sym(env, &convert(env, &b, &nb)?)?;
+                    trans(env, &left, &trans(env, &t, &right)?)
+                }));
+            }
+            T::Rewrite => {
+                let Some(h) = hyps.last().cloned() else {
+                    return Err(format!(
+                        "step {number} (`rewrite`): there is no hypothesis to rewrite with"
+                    ));
+                };
+                let (from, to) = match &h {
+                    Prop::Eq(a, b) => (a.clone(), b.clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`rewrite`): the last hypothesis is not an equation"
+                        ))
+                    }
+                };
+                // The goal moves with the proof, on the left side of its
+                // equation only: a rewrite that touched both sides could not be
+                // inverted at the same positions when the build composes.
+                goal = match &goal {
+                    Prop::Eq(l, r) => Prop::Eq(rewrite(l, &from, &to), r.clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`rewrite`): the goal is not an equation"
+                        ))
+                    }
+                };
+                builds.push(Box::new(move |t| {
+                    let eq = assume(env, &h)?;
+                    // Backwards: the proof is of the rewritten statement and the
+                    // step has to hand back the statement before it.
+                    subst_eq(env, &eq, &t, Side::Left, true)
+                }));
             }
             T::Convert => {
                 let (a, b) = match &goal {
@@ -1873,3 +2093,4 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
     }
     Ok(theorem)
 }
+
