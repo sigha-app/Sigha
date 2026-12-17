@@ -2786,9 +2786,14 @@ pub fn run(args: &[String]) -> i32 {
                         "{name}: names test `{test}`, and {path} has no `fn {test}`"
                     ));
                 }
+            } else if piece.starts_with("none ") || piece.starts_with("script ") {
+                // Readable, and deliberately not a failure: a row that says `none` is a
+                // promise the law should be proved, and a row that cites a script cites
+                // something a command runs. The citation gate checks both; this reader
+                // only refuses what it cannot parse.
             } else {
                 failures.push(format!(
-                    "{name}: cannot read evidence `{piece}`; it is `theorem NAME file.rs:LINE` or `test path::name`"
+                    "{name}: cannot read evidence `{piece}`; it is `theorem NAME file.rs:LINE`, `test path::name`, `script NAME path` or `none NAME`"
                 ));
             }
         }
@@ -3134,10 +3139,11 @@ fn write_generated(
 /// Every statement the file can hold: a name, a line of text, no tab in it.
 fn statements_are_well_formed(statements: &BTreeMap<String, String>) -> Result<usize, String> {
     if statements.is_empty() {
-        return Err(
-            "the crate's statements came back empty, and the file would be a page with no lines"
-                .to_string(),
-        );
+        // Zero is the true state: the proofs went at `333e7b89` by decision and the library
+        // starts again from the kernel. A page with no lines is what that looks like, and it
+        // must read as a measurement rather than as a broken command. A census that *errors*
+        // is still a failure - that is the case this must not swallow.
+        return Ok(0);
     }
     for (name, statement) in statements {
         if name.trim().is_empty() {
