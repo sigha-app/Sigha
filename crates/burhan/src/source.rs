@@ -210,6 +210,14 @@ pub enum Tactic {
     /// for. The step is the rule and nothing more: it needs `false` among the
     /// hypotheses and it does not look for a witness, because there is none.
     FalseElim,
+    /// `imp_elim`: close the goal from a hypothesis that is an arrow into it and a
+    /// hypothesis that states the arrow's premise.
+    ///
+    /// The second of the seven, and linear like the first: it closes the goal
+    /// rather than opening a second one. The arrow is the one whose consequent is
+    /// the goal, and the premise has to be a hypothesis already, because the step
+    /// has no way to prove one.
+    ImpElim,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -439,6 +447,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::FalseElim => "false_elim".into(),
+        Tactic::ImpElim => "imp_elim".into(),
     }
 }
 
@@ -980,6 +989,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             }
             "rewrite" => tactics.push(Tactic::Rewrite),
             "false_elim" => tactics.push(Tactic::FalseElim),
+            "imp_elim" => tactics.push(Tactic::ImpElim),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
         c.skip_space();

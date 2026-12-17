@@ -649,6 +649,51 @@ mod tests {
         assert!(error.contains("no hypothesis is `false`"), "{error}");
     }
 
+    /// `imp_elim` closes a goal from a hypothesis that is an arrow into the goal and
+    /// a hypothesis that states the arrow's premise. The second of the seven rules
+    /// the checker applies that the language had no word for, and linear like the
+    /// first: it closes rather than opening a second goal.
+    #[test]
+    fn imp_elim_closes_the_goal_from_an_arrow_and_its_premise() {
+        let text = "script 1\ngoal: forall a. (a = a) -> ((a = a) -> (a = a)) -> (a = a)\n\
+                    steps:\n  intros\n  imp_elim\n";
+        let script = parse_text(text).expect("the script parses");
+        assert_eq!(script.steps.len(), 2, "`intros` then `imp_elim`");
+        let theorem = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect("the arrow and its premise are both among the hypotheses");
+        assert!(
+            theorem.hyps().is_empty(),
+            "both hypotheses are discharged by the steps above: {:?}",
+            theorem.hyps()
+        );
+        assert_eq!(theorem.steps(), 6);
+    }
+
+    /// And the two ways it refuses, each naming the step and the part that is
+    /// missing: an arrow into the goal that is not there is a different script from
+    /// an arrow whose premise nobody states.
+    #[test]
+    fn imp_elim_without_an_arrow_or_its_premise_is_refused() {
+        let no_arrow =
+            "script 1\ngoal: forall a. (a = a) -> (a = a)\nsteps:\n  intros\n  imp_elim\n";
+        let error = crate::kernel::run_script(&crate::kernel::Env::nat(), no_arrow)
+            .expect_err("nothing here is an arrow into the goal");
+        assert!(error.contains("step 2"), "{error}");
+        assert!(
+            error.contains("no hypothesis is an arrow into the goal"),
+            "{error}"
+        );
+        let no_premise = "script 1\ngoal: forall a. ((a = a) -> (a = a)) -> (a = a)\n\
+                          steps:\n  intros\n  imp_elim\n";
+        let error = crate::kernel::run_script(&crate::kernel::Env::nat(), no_premise)
+            .expect_err("the arrow's premise is not among the hypotheses");
+        assert!(error.contains("step 2"), "{error}");
+        assert!(
+            error.contains("no hypothesis states the arrow's premise"),
+            "{error}"
+        );
+    }
+
     /// A step nobody has is a parse error naming the word, not a step ignored.
     #[test]
     fn a_step_that_does_not_exist_is_refused() {

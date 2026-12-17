@@ -2154,6 +2154,33 @@ pub fn run_script_traced<'e>(
                 let f = assume(env, &Prop::False).map_err(|e| format!("step {number}: {e:?}"))?;
                 closed = Some(false_elim(env, &f, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
             }
+            T::ImpElim => {
+                // Two refusals and not one, because the two failures are different
+                // repairs: an arrow into the goal that is not there is a different
+                // script from an arrow whose premise nobody states.
+                let arrow = hyps.iter().rev().find_map(|h| match h {
+                    Prop::Imp(a, b) if **b == goal => Some(((**a).clone(), h.clone())),
+                    _ => {
+                        sigha_base::law!(catchall);
+                        None
+                    }
+                });
+                let Some((premise, arrow)) = arrow else {
+                    return Err(format!(
+                        "step {number} (`imp_elim`): no hypothesis is an arrow into the goal: \
+                         {goal:?}"
+                    ));
+                };
+                if !hyps.iter().any(|h| h == &premise) {
+                    return Err(format!(
+                        "step {number} (`imp_elim`): no hypothesis states the arrow's premise: \
+                         {premise:?}"
+                    ));
+                }
+                let a = assume(env, &arrow).map_err(|e| format!("step {number}: {e:?}"))?;
+                let b = assume(env, &premise).map_err(|e| format!("step {number}: {e:?}"))?;
+                closed = Some(imp_elim(env, &a, &b).map_err(|e| format!("step {number}: {e:?}"))?);
+            }
             T::Assumption => {
                 if !hyps.iter().any(|h| h == &goal) {
                     return Err(format!(
