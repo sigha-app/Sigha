@@ -8,13 +8,10 @@
 //! The slack fold makes the unused mass explicit; for example, a single root
 //! leaf has zero slack. Infinite prefix sets are outside this representation.
 
-use crate::recorder::{pow_congr};
-
 use crate::recorder::nat_env;
 use crate::{
     data::{Case, Ctor, Env, Fn, Signature, Ty},
     kernel::{Error, Term, Prop, Side, Thm},
-    prove,
     recorder::*,
 };
 
@@ -28,7 +25,7 @@ const SLACK: &str = "kraft_slack";
 const ICAP: &str = "kraft_cap";
 
 fn symb(name: &str, args: Vec<Term>) -> Term {
-    Term::sym(name.into(), args)
+    Term::sym(name, args)
 }
 fn at(name: &str, t: &Term) -> Term {
     symb(name, vec![t.clone()])
@@ -492,7 +489,7 @@ fn weight(k: &Term, d: &Term) -> Term {
 }
 
 fn depth_le(d: &Term, k: &Term, gap: &Term) -> Prop {
-    Prop::Le(at(MEASURE, d), at(MEASURE, k), gap.clone())
+    crate::kernel::Env::le(at(MEASURE, d), at(MEASURE, k))
 }
 
 fn weight_scale_claim(d: &Term, k: &Term, gap: &Term) -> Prop {
@@ -606,11 +603,7 @@ fn pow2m1_claim(k: &Term) -> Prop {
 
 
 fn one_le_weight_claim(cap: &Term, d: &Term) -> Prop {
-    Prop::Le(
-        Term::lit(1),
-        weight(cap, d),
-        symb(WITNESS, vec![cap.clone(), d.clone()]),
-    )
+    crate::kernel::Env::le(Term::lit(1), weight(cap, d))
 }
 
 
@@ -623,7 +616,7 @@ fn weight_slack(cap: &Term, xs: &Term) -> Term {
 }
 
 fn count_le_sum_claim(cap: &Term, xs: &Term) -> Prop {
-    Prop::Le(count(xs), depth_sum(cap, xs), weight_slack(cap, xs))
+    crate::kernel::Env::le(count(xs), depth_sum(cap, xs))
 }
 
 
@@ -1129,7 +1122,7 @@ mod tests {
                 "tree".into(),
                 Box::new({
                     let tree = Term::var("tree");
-                    Prop::Le(num(&tree), den(&tree), slack(&tree))
+                    crate::kernel::Env::le(num(&tree), den(&tree))
                 })
             )
         );
