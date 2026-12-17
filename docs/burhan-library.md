@@ -1,6 +1,6 @@
 # The burhan library
 
-60 entries, 679 kernel steps and 148 auxiliary variables over all of them.
+61 entries, 694 kernel steps and 153 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -70,3 +70,4 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `le_congr_right` | `closed steps=27 aux_vars=3` | `forall a. forall b. forall c. a = b -> (exists k. c + k = a) -> (exists t. c + t = b)` | 27 | 3 | `the right side of an inequality moves along an equation, and it is the same script with the sum's arguments the other way round` |
 | `r1_named` | `closed steps=6 aux_vars=4` | `forall A. forall N. forall cx. forall r1. R1(A, N, cx, r1) -> R1(A, N, cx, r1)` | 6 | 4 | `the table's `R1` row, written with the name: the real coordinate of the remainder after the corner `cx` is taken at the denominator `N`. Six steps and four aux vars, the same numbers as the expanded form` |
 | `r1_expanded` | `closed steps=6 aux_vars=4` | `forall A. forall N. forall cx. forall r1. (r1 + N*cx = A) -> (r1 + N*cx = A)` | 6 | 4 | `the same statement with the definition written out: the pair is the measurement that the row and the builder agree` |
+| `remainder_under_two` | `closed steps=15 aux_vars=5` | `forall a. forall k. forall q. forall r. forall w. DivMod(a, k, q, r, w) -> (S(r) + w = k)` | 15 | 5 | `the second conjunct of `DivMod`, taken out of the hypothesis: `cases` is the word that opens a conjunction, so the remainder is under the divisor and no new step was needed` |
