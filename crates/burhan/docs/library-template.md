@@ -91,7 +91,7 @@ The 20 with a hole: `abs_exists`, `c3_g2_is_not_e`, `c3_g_is_not_e`, `c3_g_is_no
 Merged from `crates/burhan/docs/recorder-states.md` (46 lines). A row in this index is in one of
 three states, and the state is what says whether `Thm::steps` counted anything.
 
-| state | what the recorder holds | what `steps()` returns |
+| state | what the recorder holds | what `Thm::steps` returns |
 | --- | --- | --- |
 | traced | the derivation, step by step | the rule applications in it |
 | no derivation | nothing | **the tree size**, silently |
@@ -794,7 +794,7 @@ records no tree beside these numbers, so they are a record of a measurement nobo
 a commit for, and no command on this page re-measures them: the route has no `derived()` list
 and no row of its own.
 
-| route | pieces | occurrences |
+| route | pieces | `Thm::occurrences` |
 | --- | --- | --- |
 | triangle, three cases | 70,454 + 42,529 + 42,441 | 155,424 |
 | triangle, with its split | + 389 | 155,813 |

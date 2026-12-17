@@ -108,7 +108,7 @@ The 20 with a hole: `abs_exists`, `c3_g2_is_not_e`, `c3_g_is_not_e`, `c3_g_is_no
 Merged from `crates/burhan/docs/recorder-states.md` (46 lines). A row in this index is in one of
 three states, and the state is what says whether `Thm::steps` counted anything.
 
-| state | what the recorder holds | what `steps()` returns |
+| state | what the recorder holds | what `Thm::steps` returns |
 | --- | --- | --- |
 | traced | the derivation, step by step | the rule applications in it |
 | no derivation | nothing | **the tree size**, silently |
@@ -140,7 +140,7 @@ derivation count different things.
 `gates/catalogue.tsv` pins, per module, the theorem count, the summed `Thm::occurrences`
 and the summed assumptions. All 23 rows agree with this page:
 
-| module | theorems | occurrences | assumptions | pin |
+| module | theorems | `Thm::occurrences` | assumptions | pin |
 | --- | --- | --- | --- | --- |
 | `affine` | 6 | 724,073 | 0 | agrees |
 | `c3` | 8 | 98 | 0 | agrees |
@@ -240,7 +240,7 @@ The kernel's own axioms plus the laws a reader meets first: commutativity, assoc
 
 36 theorems: `peano` 24, `pow` 6, `perm` 4, `total` 2. Cost 12,100 occurrences, 5,842 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `add_zero` | `forall __m. (__m + 0) = __m` | - | 6 | 6 | emittable | - | `add_cancel`, `add_comm`, `divmod_identity`, `le_of_eq`, `le_refl`, `mul_cancel`, `mul_one`, `repeated_add` | `peano.rs:250` |
 | `add_succ` | `forall __m. (__m + S(n)) = S((__m + n))` | - | 14 | 14 | emittable | - | `add_cancel`, `add_comm`, `mul_succ` | `peano.rs:398` |
@@ -285,7 +285,7 @@ The kernel's own axioms plus the laws a reader meets first: commutativity, assoc
 
 27 theorems: `order` 17, `subtract` 7, `tropical` 3. Cost 6,278 occurrences, 3,924 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `lt_irrefl` | `forall a. forall k. (S(a) <= a (witness k) -> false)` | - | 158 | 158 | hole | `no_self_successor` | - | `order.rs:521` |
 | `lt_trans` | `forall a. forall b. forall c. forall j. forall k. (S(a) <= b (witness j) -> (S(b) <= c (witness k) -> S(a) <= c (witness (S(j) + k))))` | - | 71 | 71 | hole | - | - | `order.rs:540` |
@@ -321,7 +321,7 @@ Nothing here computes a division: every theorem takes the division as a hypothes
 
 24 theorems: `divmod` 24. Cost 33,177 occurrences, 7,787 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `divmod_identity` ‡ | `forall a. a = a * S(0) + 0 and S(0) + 0 = S(0)` | - | 191 | 191 | emittable | `add_zero`, `mul_one` | - | `divmod.rs:784` |
 | `divmod_congr_left` ‡ | `a2 = a * S(0) + 0 and S(0) + 0 = S(0)` | `a2 = a` | 197 | 389 | emittable | - | - | `divmod.rs:323` |
@@ -354,7 +354,7 @@ Nothing here computes a division: every theorem takes the division as a hypothes
 
 3 theorems: `parity` 3. Cost 443 occurrences, 259 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `even_zero` | `exists k. 0 = (S(S(0)) * k)` | - | 31 | 31 | emittable | - | `even_or_odd` | `parity.rs:54` |
 | `even_two_k` | `forall k. exists k. (S(S(0)) * k) = (S(S(0)) * k)` | - | 3 | 3 | emittable | - | - | `parity.rs:83` |
@@ -366,7 +366,7 @@ Nothing here computes a division: every theorem takes the division as a hypothes
 
 23 theorems: `z` 17, `zorder` 6. Cost 24,682 occurrences, 5,832 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `z_refl` | `(a - b) = (a - b)` | - | 2 | 2 | emittable | - | `divides_mul_right`, `no_signed_rank_two` | `z.rs:40` |
 | `z_add_zero` | `((a + 0) - (b + 0)) = (a - b)` | - | 21 | 21 | emittable | - | - | `z.rs:112` |
@@ -398,7 +398,7 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 
 4 theorems: `fraction` 4. Cost 14,393 occurrences, 4,369 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `fraction_le_respects_the_left_equivalence` | `forall n1. forall p1. forall n2. forall p2. forall n3. forall p3. ((n1 * S(p2)) = (n2 * S(p1)) -> (exists k. (n1 * S(p3)) <= (n3 * S(p1)) (witness k) -> exists k. ((n2 * S(p3)) + k) = (n3 * S(p2))))` | - | 1,578 | 5,087 | emittable | `le_congr_left`, `le_congr_right`, `le_mul_cancel_right`, `metric_multiplication_is_multiplicative`, `metric_norm_is_the_determinant`, `mul_le_left` | - | `fraction.rs:156` |
 | `fraction_le_respects_the_right_equivalence` | `forall n1. forall p1. forall n2. forall p2. forall n3. forall p3. ((n2 * S(p3)) = (n3 * S(p2)) -> (exists k. (n1 * S(p2)) <= (n2 * S(p1)) (witness k) -> exists k. ((n1 * S(p3)) + k) = (n3 * S(p1))))` | - | 1,574 | 5,083 | emittable | `le_congr_left`, `le_congr_right`, `le_mul_cancel_right`, `metric_multiplication_is_multiplicative`, `metric_norm_is_the_determinant`, `mul_le_left` | - | `fraction.rs:204` |
@@ -411,7 +411,7 @@ Nonnegative fractions as representatives with positive denominators. Equality of
 
 144 theorems: `eisenstein` 91, `eisenstein_nt` 25, `gauss` 7, `lattice` 6, `metric` 6, `trig` 3, `triangle` 6. Cost 6,289,740 occurrences, 1,072,468 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `mirror_identity` | `((((((a1 * (a1 + b2)) + (a2 * (a2 + b1))) + (b1 * b1)) + (b2 * b2)) - ((((a1 * (a2 + b1)) + (a2 * (a1 + b2))) + (b1 * b2)) + (b2 * b1))) = ((((a1 * a1) + (a2 * a2)) + (((b1 * b1) + (b2 * b2)) + ((a1 * b2) + (a2 * b1)))) - (((a1 * a2) + (a2 * a1)) + (((b1 * b2) + (b2 * b1)) + ((a1 * b1) + (a2 * b2))))) and (((((((a1 * b2) + (a2 * b1)) + (b1 * (a1 + b2))) + (b2 * (a2 + b1))) + (b1 * b1)) + (b2 * b2)) - ((((((a1 * b1) + (a2 * b2)) + (b1 * (a2 + b1))) + (b2 * (a1 + b2))) + (b1 * b2)) + (b2 * b1))) = (0 - 0))` | - | 1,629 | 6,985 | emittable | `align`, `expand_mul`, `right_nest` | - | `eisenstein.rs:3056` |
 | `mul_real_is_associative` † | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall d1. forall d2. forall e1. forall e2. forall f1. forall f2. (((((((((a1 * c1) + (a2 * c2)) + (b1 * d2)) + (b2 * d1)) * e1) + (((((a1 * c2) + (a2 * c1)) + (b1 * d1)) + (b2 * d2)) * e2)) + (((((((a1 * d1) + (a2 * d2)) + (b1 * c1)) + (b2 * c2)) + (b1 * d2)) + (b2 * d1)) * f2)) + (((((((a1 * d2) + (a2 * d1)) + (b1 * c2)) + (b2 * c1)) + (b1 * d1)) + (b2 * d2)) * f1)) - ((((((((a1 * c1) + (a2 * c2)) + (b1 * d2)) + (b2 * d1)) * e2) + (((((a1 * c2) + (a2 * c1)) + (b1 * d1)) + (b2 * d2)) * e1)) + (((((((a1 * d1) + (a2 * d2)) + (b1 * c1)) + (b2 * c2)) + (b1 * d2)) + (b2 * d1)) * f1)) + (((((((a1 * d2) + (a2 * d1)) + (b1 * c2)) + (b2 * c1)) + (b1 * d1)) + (b2 * d2)) * f2))) = (((((a1 * ((((c1 * e1) + (c2 * e2)) + (d1 * f2)) + (d2 * f1))) + (a2 * ((((c1 * e2) + (c2 * e1)) + (d1 * f1)) + (d2 * f2)))) + (b1 * ((((((c1 * f2) + (c2 * f1)) + (d1 * e2)) + (d2 * e1)) + (d1 * f1)) + (d2 * f2)))) + (b2 * ((((((c1 * f1) + (c2 * f2)) + (d1 * e1)) + (d2 * e2)) + (d1 * f2)) + (d2 * f1)))) - ((((a1 * ((((c1 * e2) + (c2 * e1)) + (d1 * f1)) + (d2 * f2))) + (a2 * ((((c1 * e1) + (c2 * e2)) + (d1 * f2)) + (d2 * f1)))) + (b1 * ((((((c1 * f1) + (c2 * f2)) + (d1 * e1)) + (d2 * e2)) + (d1 * f2)) + (d2 * f1)))) + (b2 * ((((((c1 * f2) + (c2 * f1)) + (d1 * e2)) + (d2 * e1)) + (d1 * f1)) + (d2 * f2)))))` | - | 37,403 | 131,253 | emittable | - | `mul_is_associative` | `eisenstein.rs:938` |
@@ -564,7 +564,7 @@ An affine map is `x |-> L*x + t` over the integer pairs; the dual numbers are `L
 
 18 theorems: `affine` 6, `dual` 4, `grassmann` 5, `tensor` 3. Cost 3,457,643 occurrences, 309,939 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `affine_identity_is_neutral_on_the_left` | `forall a00_1. forall a00_2. forall a01_1. forall a01_2. forall a10_1. forall a10_2. forall a11_1. forall a11_2. forall at0_1. forall at0_2. forall at1_1. forall at1_2. ((((((a00_1 - a00_2) = (a00_1 - a00_2) and (a01_1 - a01_2) = (a01_1 - a01_2)) and (a10_1 - a10_2) = (a10_1 - a10_2)) and (a11_1 - a11_2) = (a11_1 - a11_2)) and (at0_1 - at0_2) = (at0_1 - at0_2)) and (at1_1 - at1_2) = (at1_1 - at1_2))` | - | 29 | 29 | emittable | - | - | `affine.rs:485` |
 | `affine_identity_is_neutral_on_the_right` | `forall a00_1. forall a00_2. forall a01_1. forall a01_2. forall a10_1. forall a10_2. forall a11_1. forall a11_2. forall at0_1. forall at0_2. forall at1_1. forall at1_2. ((((((a00_1 - a00_2) = (a00_1 - a00_2) and (a01_1 - a01_2) = (a01_1 - a01_2)) and (a10_1 - a10_2) = (a10_1 - a10_2)) and (a11_1 - a11_2) = (a11_1 - a11_2)) and (at0_1 - at0_2) = (at0_1 - at0_2)) and (at1_1 - at1_2) = (at1_1 - at1_2))` | - | 29 | 29 | emittable | - | - | `affine.rs:491` |
@@ -591,7 +591,7 @@ An affine map is `x |-> L*x + t` over the integer pairs; the dual numbers are `L
 
 47 theorems: `kraft` 29, `c3` 8, `machine` 10. Cost 44,195 occurrences, 13,214 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `kraft_depth_append` | `forall cap. forall suffix. forall rest. depth_sum(cap, depth_append(suffix, rest)) = (depth_sum(cap, rest) + depth_sum(cap, suffix))` | - | 47 | 47 | emittable | - | `kraft_tree_bridge` | `kraft.rs:454` |
 | `kraft_depth_shift` | `forall cap. forall rest. depth_sum(depth_next(cap), depth_shift(rest)) = depth_sum(cap, rest)` | - | 10 | 10 | emittable | - | `kraft_tree_bridge` | `kraft.rs:507` |
@@ -647,7 +647,7 @@ The declarations, the termination check, and the reduction: a signature says whi
 
 3 theorems: `data` 3. Cost 886 occurrences, 886 records.
 
-| theorem | statement | under | steps | occ | state | depends on | used by | where |
+| theorem | statement | under | `Thm::steps` | `Thm::occurrences` | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `fact_zero` | `fact(0) = S(0)` | - | 1 | 1 | emittable | - | `fact_positive` | `data.rs:1039` |
 | `fact_succ` | `fact(S(n)) = (S(n) * fact(n))` | - | 1 | 1 | emittable | - | `fact_positive` | `data.rs:1052` |
@@ -763,7 +763,7 @@ a route that comes back has to beat them first.
 474 edges over 329 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
 The twelve most-used theorems, by how many registered theorems reach them:
 
-| theorem | used by | steps | module |
+| theorem | used by | `Thm::steps` | module |
 | --- | --- | --- | --- |
 | `mul_distrib_right` | 28 | 214 | `peano` |
 | `mul_one` | 28 | 167 | `divmod` |
@@ -797,7 +797,7 @@ registering.
 an instance of a law that has its own cell, or a lemma about the shape of a proof. Nothing
 calls them, and no matrix cell claims them.
 
-| theorem | statement | steps | class | module |
+| theorem | statement | `Thm::steps` | class | module |
 | --- | --- | --- | --- | --- |
 | `add3_rotate` | `forall a. forall b. forall c. ((a + b) + c) = ((b + c) + a)` | 73 | `structural` | `perm` |
 | `add4_swap` | `forall a. forall b. forall c. forall d. ((a + b) + (c + d)) = ((a + c) + (b + d))` | 101 | `structural` | `perm` |
@@ -821,7 +821,7 @@ already has a cell, or an `applied` claim about a constant the program uses. The
 because a reader asking *what does the library actually claim* should not have to subtract
 the `used by` column by hand.
 
-| theorem | statement | steps | class | module |
+| theorem | statement | `Thm::steps` | class | module |
 | --- | --- | --- | --- | --- |
 | `abs_exists` | `forall a. forall b. exists c. (a = (b + c) or b = (a + c))` | 192 | `pending` | `subtract` |
 | `add_distinct` | `((a + S(0)) = (a + 0) -> false)` | 124 | `has a cell` | `peano` |
@@ -1023,7 +1023,7 @@ notation, each with the file and line that declares it, printed the way the kern
 
 The theorems that carry the division, with their counters:
 
-| theorem | statement | `steps()` | `occurrences()` | state |
+| theorem | statement | `Thm::steps` | `Thm::occurrences` | state |
 | --- | --- | --- | --- | --- |
 | `divmod_identity` | `forall a. a = a * S(0) + 0 and S(0) + 0 = S(0)` | 191 | 191 | `emittable` |
 | `divmod_total` | `forall m. forall a. exists w. exists r. exists q. a = q * S(m) + r and S(r) + w = S(m)` | 217 | 220 | `emittable` |
@@ -1369,7 +1369,7 @@ records no tree beside these numbers, so they are a record of a measurement nobo
 a commit for, and no command on this page re-measures them: the route has no `derived()` list
 and no row of its own.
 
-| route | pieces | occurrences |
+| route | pieces | `Thm::occurrences` |
 | --- | --- | --- |
 | triangle, three cases | 70,454 + 42,529 + 42,441 | 155,424 |
 | triangle, with its split | + 389 | 155,813 |
@@ -1477,7 +1477,7 @@ The theorems at the bottom of the cost scale, and the ones about constants the p
 They are here because a library measured only in headline results loses the corner cases a
 reader needs when a proof fails.
 
-| theorem | statement | steps | occ | module |
+| theorem | statement | `Thm::steps` | `Thm::occurrences` | module |
 | --- | --- | --- | --- | --- |
 | `c3_g2_times_g2` | `c3_mul_g2(c3_g2()) = c3_g()` | 1 | 1 | `c3` |
 | `c3_g_times_g` | `c3_mul_g(c3_g()) = c3_g2()` | 1 | 1 | `c3` |
@@ -1498,7 +1498,7 @@ The `applied` claims, about the constants the readers and writers use (`256`, `6
 `4294967296`, `32768`, the GIF side, the PDF revision, the zip entry count, the picture
 budget):
 
-| theorem | statement | steps | module |
+| theorem | statement | `Thm::steps` | module |
 | --- | --- | --- | --- |
 | `add_succ` | `forall __m. (__m + S(n)) = S((__m + n))` | 14 | `peano` |
 | `c3_g2_is_not_e` | `(c3_g2() = c3_e() -> false)` | 11 | `c3` |
