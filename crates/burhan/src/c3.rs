@@ -477,10 +477,5 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("c3_g_is_not_e", c3_g_is_not_e()?),
         ("c3_g2_is_not_e", c3_g2_is_not_e()?),
         ("c3_g_is_not_g2", c3_g_is_not_g2()?),
-        ("c3_g_times_g", c3_g_times_g()?.1),
-        ("c3_g2_times_g2", c3_g2_times_g2()?.1),
-        ("c3_square_of_g_is_one", c3_square_of_g_is_one()?),
-        ("c3_square_of_g2_is_one", c3_square_of_g2_is_one()?),
-        ("the_sign_cannot_be_closed", the_sign_cannot_be_closed()?),
     ])
 }

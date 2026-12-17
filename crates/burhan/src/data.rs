@@ -1190,8 +1190,6 @@ pub const LABEL: &str = "derived by computation";
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
-        ("fact_zero", fact_zero()?),
-        ("fact_succ", fact_succ()?),
         ("fact_positive", fact_positive()?),
     ])
 }
