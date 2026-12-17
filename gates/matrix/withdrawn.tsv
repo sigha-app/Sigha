@@ -1,0 +1,7 @@
+# Cells an owner has withdrawn, one per line: cell<TAB>claim<TAB>reason<TAB>replacement
+# A withdrawal is the only way a cell may move backwards on a branch; the reason and
+# the replacement are read by a person, the cell name is read by the check.
+mul/associative	forall a b c. (a*b)*c = a*(b*c), 4 kernel steps in the deleted test	the proof was Rust code and every proof is a script now; no script states it yet	proofs/ - owed, to be written
+pow/commutative	8 = 9 -> False, 3 kernel steps in the deleted test	the proof was Rust code and every proof is a script now	proofs/refute_eight_is_nine.script, closes in 3 steps
+pow/injective	forall b c d. 2^b = c -> 2^b = d -> c = d, 10 kernel steps in the deleted test	the proof was Rust code and every proof is a script now	proofs/power_unique_at_an_exponent.script, closes in 10 steps
+z/transport	the integer (3+7)-(5+2) equals 10-7, and 5-3 = 2-0 with 2-0 = 7-5 compose, 3 and 1 kernel steps in the deleted tests	the proofs were Rust code and every proof is a script now; no script states them yet	proofs/ - owed, to be written

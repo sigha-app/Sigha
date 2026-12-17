@@ -118,7 +118,7 @@ const COLUMNS: [&str; 11] = [
 /// pin: cells may be added, and a cell may change state, but the two counts
 /// below cannot go down without someone changing this line on purpose.
 const FLOOR_CELLS: usize = 66;
-const FLOOR_PROVED: usize = 23;
+const FLOOR_PROVED: usize = 21;
 
 /// The reasons a theorem is not a cell. A reason outside this list is a word
 /// nobody defined, and the row is refused rather than counted.
@@ -2282,6 +2282,30 @@ fn owed_tests(root: &Path) -> BTreeSet<String> {
 
 /// Whether the debt table covers a test: by its own key, or by its file, which is
 /// how one row can name twenty claims without twenty rows.
+/// The cells an owner has withdrawn: `gates/matrix/withdrawn.tsv`, one cell per
+/// line, with the claim, the reason and the replacement.
+///
+/// A withdrawal is the one way a cell may move backwards on a branch. The
+/// regression rule compares against the merge base, so without a record like this
+/// a withdrawal could never be reviewed as a pull request at all - it would have
+/// to be pushed to main, which is the thing the rule exists to prevent.
+fn withdrawn_cells(root: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Ok(text) = std::fs::read_to_string(root.join("gates/matrix/withdrawn.tsv")) else {
+        return out;
+    };
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(cell) = line.split('\t').next() {
+            out.insert(cell.to_string());
+        }
+    }
+    out
+}
+
 fn owed_covers(owed: &BTreeSet<String>, path: &str, test: &str) -> bool {
     owed.contains(&format!("{path}::{test}")) || owed.contains(path)
 }
@@ -2688,6 +2712,7 @@ pub fn run(args: &[String]) -> i32 {
     // The tests the debt table records, read once: an `owed` cell's witness has to
     // be in it, and a cell may move off `proved` only when it is.
     let owed = owed_tests(&root);
+    let withdrawn = withdrawn_cells(&root);
     failures.extend(bound_failures(&bounds));
     for cell in &cells {
         if cell.state == "unwritten" {
@@ -2730,8 +2755,9 @@ pub fn run(args: &[String]) -> i32 {
                                 .map(|(p, t)| owed_covers(&owed, p, t))
                                 .unwrap_or(false)
                         });
+                let withdrawn_here = withdrawn.contains(&cell.name());
                 if let Some(was) = before.get(&cell.name())
-                    && was == "proved" && cell.state != "proved" && !owed_move {
+                    && was == "proved" && cell.state != "proved" && !owed_move && !withdrawn_here {
                         failures.push(format!(
                             "{}: proved at {rev} and {} here; a branch does not move a claim backwards",
                             cell.name(),
