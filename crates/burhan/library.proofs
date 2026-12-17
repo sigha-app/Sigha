@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 55 entries.
+# 56 entries.
 #
 # One proof in the tree is not an entry yet, and this is the record of it:
 # - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
@@ -595,4 +595,13 @@ script 1
 goal: forall a. forall b. a - b = a - b
 steps:
   intros
+  identity
+=== mul_congr
+source: an equation transports through a product on the right: the step the matrix's `mul/transport` cell needs, and the same rewrite the add congruence does one operation over
+state: closed steps=19 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. a = b -> a*c = b*c
+steps:
+  intros
+  rewrite a = b
   identity

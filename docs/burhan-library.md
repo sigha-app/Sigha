@@ -1,6 +1,6 @@
 # The burhan library
 
-55 entries, 596 kernel steps and 131 auxiliary variables over all of them.
+56 entries, 615 kernel steps and 134 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -65,3 +65,4 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `area_branch_cw` | `closed steps=25 aux_vars=6` | `forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (((x1*y2 + x2*y3 + x3*y1) <= (x1*y3 + x2*y1 + x3*y2) (witness k))) -> exists A2. A2 + (x1*y2 + x2*y3 + x3*y1) = (x1*y3 + x2*y1 + x3*y2)` | 25 | 6 | `the mirror of `area_branch_ccw`: the same statement with the two shoelace sums swapped, which is the other orientation of the triangle` |
 | `doubled_area_row` | `closed steps=4 aux_vars=2` | `forall b. forall h. exists A2. DoubledArea(b, h, A2)` | 4 | 2 | `the table's `DoubledArea` row, used: `exists A2. DoubledArea(b, h, A2)` is the doubled area of a right triangle with the zero terms collapsed, and it closes on the same witness the general form gives` |
 | `z_refl` | `closed steps=3 aux_vars=2` | `forall a. forall b. a - b = a - b` | 3 | 2 | `the integer equality is reflexive, and the surface says it with `identity`: the entry that was refused for this statement used a `zeq` tactic the surface does not have` |
+| `mul_congr` | `closed steps=19 aux_vars=3` | `forall a. forall b. forall c. a = b -> a*c = b*c` | 19 | 3 | `an equation transports through a product on the right: the step the matrix's `mul/transport` cell needs, and the same rewrite the add congruence does one operation over` |
