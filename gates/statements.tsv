@@ -15,15 +15,9 @@ add_le_right	order	61c0fb759e8aa0c7
 add_succ	peano	87dc29368c299ee1
 add_swap_last	perm	1e51e33e379d55da
 add_zero	peano	a3df93beaa859add
-affine_adjugate_identity	affine	f1e482298c5a6423
 affine_apply_compose	affine	9f37451201adaa39
 affine_apply_difference	affine	57e4491fa48ac7d1
-affine_compose_is_associative	affine	bb851d7c9e7e5def
-affine_identity_is_neutral_on_the_left	affine	2eadfdaee6a8d0c3
-affine_identity_is_neutral_on_the_right	affine	2eadfdaee6a8d0c3
 align	eisenstein	7f00cad52b75d914
-aligned16_least	divmod	c46bfa80b6a2255c
-aligned16_stride	divmod	25705b0dbeaafaaf
 associated_refl	eisenstein_nt	c395a11525801b46
 bd_ac	eisenstein	f016bdff4e7feb88
 brahma	eisenstein	993a3f8eacf6a90a
@@ -40,13 +34,8 @@ c3_g_is_not_g2	c3	6d6f4e8b88de5151
 c3_g_times_g	c3	c6b8e47efda367b4
 c3_square_of_g2_is_one	c3	eec7fc5a85f161b9
 c3_square_of_g_is_one	c3	307c22e5ff413831
-case_beta	triangle	7418de5f27ceb84e
-case_omega	triangle	ef1119a47d56d028
-case_zero	triangle	253f44a34d93e463
 ceil_by_eight_exists	divmod	6e8e0a078ad0bbb0
 ceil_costs_one	divmod	0127f4e4ba2b616b
-ceil_two_costs_one	divmod	1000b4c017d03ba8
-ceil_two_covers	divmod	74ce426862ed74a0
 coeffs	eisenstein	035aea8c4839908b
 coordinates_of_divides	eisenstein_nt	9f9dd3dd81875a63
 cosines_at_120	trig	a59e6263f2b53759
@@ -83,7 +72,6 @@ expand_mul	eisenstein	4f0e644c12d8b047
 fact_positive	data	b59bb9fb95052039
 fact_succ	data	394cff69ff7f282d
 fact_zero	data	b16a7a39a970a883
-fold_triangle	triangle	9e64cf0217fc1c12
 four_a3_is_k_plus_three_x	eisenstein	3b43e3b144129988
 four_b3_is_x_minus_k	eisenstein	e2c971971ed59e70
 four_norm	eisenstein	ce5abb8325a39420
@@ -97,11 +85,6 @@ fraction_le_respects_the_left_equivalence	fraction	a589d4e214376e52
 fraction_le_respects_the_right_equivalence	fraction	02138f74a24eaf7e
 fraction_symmetric	fraction	c755a6e85363107f
 fraction_transitive	fraction	c9fd50161248f278
-grassmann_basis_is_associative	grassmann	6d3a873a8f97c5a7
-grassmann_blade_squares_to_zero	grassmann	d0e26aada67efd07
-grassmann_blades_commute_with_the_koszul_sign	grassmann	bcd1de88e1cebcef
-grassmann_dimension_is_two_to_the_n	grassmann	5687b3ee1f868712
-grassmann_top_blade_squares_to_zero	grassmann	550fe9926d4348d5
 irreducible_is_not_unit	eisenstein_nt	24725bb4e4644190
 k_is_four_v_minus_two_u	eisenstein	cee166bba5bdca4a
 k_times_three	eisenstein	2b0030859be71008
@@ -134,12 +117,6 @@ kraft_two_pow_is_a_successor	kraft	19beeb4ef3d86ca5
 kraft_two_pow_respects_the_measure	kraft	02010eaa50e09290
 kraft_weight_at_least_one	kraft	67ab4671baee7705
 kraft_weight_scale	kraft	87a44b6735b438ca
-lattice_form_diagonal	lattice	dfc3853d6afac5d4
-lattice_form_is_norm_difference	lattice	0f5843ce7dc12344
-lattice_form_one_omega	lattice	052b1ce1b672e759
-lattice_norm_add	lattice	2bbe5c88510ab044
-lattice_norm_sub	lattice	dcc7677b02f08534
-lattice_pythagoras	lattice	dcf84701078d7749
 le_add_right	divmod	dd6ebdfaaf749a0c
 le_antisym	order	f413f561f6687c7c
 le_antisym_at	order	b1860294aa7fd496
@@ -160,12 +137,6 @@ luma_fits_budget	divmod	37c1d8fb5b8fdf4f
 mask_is_the_fields_top	pow	5c98c6804fea0a78
 max_exists	subtract	64a16a9a45d7df84
 merge	eisenstein	c0a3f391ca0ad8a0
-metric_multiplication_is_multiplicative	metric	44ca298a1b6f3833
-metric_norm_is_the_determinant	metric	f84940faa3817c7e
-metric_pair_add_zero	metric	026cd48d86e671dd
-metric_split_doubling	metric	4532829e590a150b
-metric_wedge_bilinear	metric	e6b483b74ba593b2
-metric_wedge_is_antisymmetric	metric	90e1a6d6457a5dd4
 min_assoc	tropical	c3d57d3a3a726cad
 min_exists	subtract	8d96b7e7327e34c2
 min_is_the_least	tropical	fbfd98eb14b4a257
@@ -193,7 +164,6 @@ mul_zero	peano	519a2e8c30ec2015
 nearest_division	divmod	e0e3c6957d1f101f
 no_self_successor	peano	c36e8122b655b922
 no_signed_rank_two	tensor	453ff63b7684881f
-no_zero_factor	peano	077076ecb9db553a
 norm_is_zero_at_zero	eisenstein	2dca991066861cd6
 norm_mul_at	eisenstein	f4b6d32527e12d9f
 norm_mul_at_mirror	eisenstein	bdca96520257c127
@@ -224,8 +194,6 @@ pow_identity	pow	49a5c2fe4b928cc2
 pow_monotone	peano	c57ee55cd54d177b
 pow_total	peano	c764e2f7c08389f8
 pow_unique	pow	25ef8f77bcca0eca
-power_rule_three	dual	0765842e1f708dbf
-power_rule_two	dual	182525b4824453ff
 prime_is_not_unit	eisenstein_nt	cd5f9995feffaf9c
 prove_binary_xml_attribute_count_is_exact	machine	f4efff6a37e58a00
 prove_binary_xml_document_is_exact	machine	92c3c01c5ff6d718
@@ -243,7 +211,6 @@ pull_nine_at	eisenstein	175cd9ff3a98af9a
 pull_three	eisenstein	7dc68fcfdef44c84
 quadratic_form_zero	eisenstein	4b9de391fbe7f3ec
 quotient_le_dividend	divmod	6eb225348bd86f6c
-rational_mul_is_coordinatewise	eisenstein_nt	36b87ba8660dcd23
 region_mixed	eisenstein	d626417fba5080dd
 region_same	eisenstein	253f44a34d93e463
 region_sharp	eisenstein	f2207deb7579bf78
@@ -252,8 +219,6 @@ regroup4	eisenstein	45b8dfee3fe5697c
 remainder_le_divisor	divmod	adb7c93de3566d84
 remainder_le_one	divmod	1f75cebb47975ffb
 remainder_under_two	divmod	e852c23044deb306
-repeated_add	peano	6861bc0778f93fed
-residue_numerator_sharp_third	eisenstein	86dc9af6b7e05dd1
 rewrite_in	eisenstein	c0a3f391ca0ad8a0
 right_nest	eisenstein	fa1f0fed03683870
 selection	eisenstein	189db562706b0634
@@ -269,7 +234,6 @@ signed_rank_at_most_three	tensor	540177708f1497e0
 six_is_k_products	eisenstein	37e7a73dba76c9c0
 six_times_three	eisenstein	3062210b656f1461
 six_units_are_distinct	eisenstein_nt	9c244848d42d8f3c
-square_corner	triangle	c797f759480c830a
 square_of_pair	eisenstein	a9476d3057271a35
 squares_zero	eisenstein	5cc8a65b96605d64
 sub_exists	subtract	894b0264814d570a
@@ -288,7 +252,6 @@ three_is_one_plus_omega_times_one_minus_omega_squared	eisenstein_nt	35f5d422cf79
 three_lt_four	eisenstein	fbf74e8968a09e23
 three_plus_one	eisenstein	45c5fcb40384e765
 three_products_are_an_algorithm	eisenstein	c2336005ccc9c3ab
-triangle_split	triangle	111d46139f8b100a
 twice_nine	eisenstein	9302d5f1fffb9c52
 twice_three	eisenstein	3bf88c070c4e8cd3
 two_at	eisenstein	91af313677698ccb
