@@ -114,15 +114,15 @@ pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Ter
         STerm::Ident(name)
             if env.is_ctor(name) || env.function(name).is_some() || Some(name.as_str()) == self_name =>
         {
-            Ok(Term::Sym(name.clone(), Vec::new()))
+            Ok(Term::Name(name.clone()))
         }
         STerm::Ident(name) => Ok(Term::var(name)),
         STerm::Add(left, right) => Ok(expr_with(left, env, self_name)? + expr_with(right, env, self_name)?),
         STerm::Mul(left, right) => Ok(expr_with(left, env, self_name)? * expr_with(right, env, self_name)?),
-        Term::Succ(inner) => Ok(Term::Succ(Box::new(expr_with(inner, env, self_name)?))),
-        Term::App(head, args) => match head.as_ref() {
-            STerm::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::Sym(
-                name.clone(),
+        STerm::Succ(inner) => Ok(Term::succ(expr_with(inner, env, self_name)?)),
+        STerm::App(head, args) => match head.as_ref() {
+            STerm::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::call(
+                name,
                 args.iter()
                     .map(|a| expr_with(a, env, self_name))
                     .collect::<Result<Vec<Term>, String>>()?,
@@ -152,10 +152,10 @@ pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Ter
                         None => return Err(format!("`{name}` is not a constructor")),
                     }
                 }
-                Ok(Term::Sym(name.clone(), arguments))
+                Ok(Term::call(name, arguments))
             }
-            STerm::Ident(name) => Ok(Term::App(
-                name.clone(),
+            STerm::Ident(name) => Ok(Term::call(
+                name,
                 args.iter()
                     .map(|a| expr_with(a, env, self_name))
                     .collect::<Result<Vec<Term>, String>>()?,
@@ -186,9 +186,11 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
         // `a ^ b = c` is the kernel's `Pow(a, b, c)`: a power is a relation and
         // not a term, so this is the one place a `Pow` may appear.
         STerm::Eq(left, right) => match left.as_ref() {
-            STerm::Pow(base, exponent) => Ok(Prop::Pow(
-                expr_in(base, env)?,
-                expr_in(exponent, env)?,
+            STerm::Pow(base, exponent) => Ok(Prop::Eq(
+                Term::call(
+                    "pow",
+                    vec![expr_in(base, env)?, expr_in(exponent, env)?],
+                ),
                 expr_in(right, env)?,
             )),
             _ => {
@@ -217,15 +219,14 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
             expr_in(right, env)?,
             expr_in(witness, env)?,
         )),
-        STerm::ZEq(a, b, c, d) => Ok(Prop::ZEq(
-            expr_in(a, env)?,
-            expr_in(b, env)?,
-            expr_in(c, env)?,
-            expr_in(d, env)?,
+        // `a - b = c - d` is the equation between naturals, `a + d = c + b`.
+        STerm::ZEq(a, b, c, d) => Ok(Prop::Eq(
+            expr_in(a, env)? + expr_in(d, env)?,
+            expr_in(c, env)? + expr_in(b, env)?,
         )),
         // A name that stands for a proposition, written alone or applied.
         STerm::Ident(name) if defs.proposition(name).is_some() => defs.expand_prop_name(name, &[]),
-        Term::App(head, args) => match head.as_ref() {
+        STerm::App(head, args) => match head.as_ref() {
             STerm::Ident(name) if defs.proposition(name).is_some() => {
                 let arguments = args
                     .iter()
@@ -471,7 +472,7 @@ pub fn definition_in(
             let of_type = match &body {
                 // a parameter of the declared type, written by name
                 Term::Var(v) => params.contains(v),
-                Term::Sym(ctor, _) => env
+                Term::Name(ctor) => env
                     .signature(type_name)
                     .is_some_and(|signature| signature.ctor(ctor).is_some()),
                 _ => false,
@@ -495,7 +496,7 @@ pub fn show_term(term: &STerm) -> String {
         STerm::Add(left, right) => format!("({} + {})", show_term(left), show_term(right)),
         STerm::Mul(left, right) => format!("({} * {})", show_term(left), show_term(right)),
         STerm::Pow(left, right) => format!("({} ^ {})", show_term(left), show_term(right)),
-        Term::Succ(inner) => format!("S({})", show_term(inner)),
+        STerm::Succ(inner) => format!("S({})", show_term(inner)),
         STerm::Eq(left, right) => format!("({} = {})", show_term(left), show_term(right)),
         STerm::Arrow(left, right) => format!("({} -> {})", show_term(left), show_term(right)),
         STerm::And(left, right) => format!("({} /\\ {})", show_term(left), show_term(right)),
@@ -523,7 +524,7 @@ pub fn show_term(term: &STerm) -> String {
             }
             out
         }
-        Term::App(head, args) => format!(
+        STerm::App(head, args) => format!(
             "{}({})",
             show_term(head),
             args.iter().map(show_term).collect::<Vec<_>>().join(", ")
