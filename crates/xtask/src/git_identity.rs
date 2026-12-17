@@ -646,7 +646,7 @@ fn unexpected_paths(root: &Path, sha: &str, body: &str) -> Vec<String> {
 /// Both directions matter and only one was enforced: a missing gate says the push
 /// was checked by less than it claims, and an invented one says it was checked by
 /// something that does not exist.
-fn gate_names(named: &str) -> (Vec<String>, Vec<String>) {
+pub(crate) fn gate_names(named: &str) -> (Vec<String>, Vec<String>) {
     let want: Vec<String> = crate::push::GATES
         .iter()
         .map(|g| g.split(' ').next().unwrap_or(g).to_string())
