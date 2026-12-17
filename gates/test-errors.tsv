@@ -8,7 +8,11 @@
 #
 # `--write` records what was measured. The row is `name<TAB>errors`, and each row
 # names its own command: one number for three targets said which crate moved and
-# never which target did.
+# never which target did. The integration rows are sums over the test binaries, and
+# they are measured with `cargo build --tests --keep-going` because `cargo test
+# --no-run` stops at the first binary that fails: the same command read 7 one
+# minute and 218 the next, and a ratchet that moves with cargo's finishing order
+# goes red for the wrong reason.
 burhan-lib-tests	363
-burhan-tests	38
-burhan-parse-tests	0
+burhan-integration-tests	393
+burhan-parse-integration-tests	0

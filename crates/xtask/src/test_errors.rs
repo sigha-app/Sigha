@@ -20,52 +20,71 @@ use std::process::Command;
 
 const PIN: &str = "gates/test-errors.tsv";
 
-/// One target, its pin row's name, and the command that measures it.
+/// What a target row measures: one library test target, or every integration
+/// test binary of a crate.
+#[derive(Clone, Copy)]
+enum Kind {
+    Lib,
+    Tests,
+}
+
+/// One target, its pin row's name, the crate, and what kind of target it is.
 ///
 /// Three rows and not one, because one number was doing the work of three: the
 /// library test target was the only thing counted, `cargo test --no-run
 /// --workspace` stopped at whichever target failed first, and a crate whose tests
 /// did not build at all (`burhan-parse`) was in neither number. A count that mixes
 /// targets stops saying which one moved, so each row names its own command.
-const TARGETS: &[(&str, &[&str])] = &[
-    (
-        "burhan-lib-tests",
-        &["test", "-p", "burhan", "--lib", "--offline", "--no-run"],
-    ),
-    (
-        "burhan-tests",
-        &["test", "-p", "burhan", "--tests", "--offline", "--no-run"],
-    ),
-    (
-        "burhan-parse-tests",
-        &["test", "-p", "burhan-parse", "--tests", "--offline", "--no-run"],
-    ),
+const TARGETS: &[(&str, &str, Kind)] = &[
+    ("burhan-lib-tests", "burhan", Kind::Lib),
+    ("burhan-integration-tests", "burhan", Kind::Tests),
+    ("burhan-parse-integration-tests", "burhan-parse", Kind::Tests),
 ];
 
-/// The errors one target has, as the compiler's own summary line counts them.
+/// The command a row runs, for the report line that carries it.
+fn command(package: &str, kind: Kind) -> String {
+    match kind {
+        Kind::Lib => format!("cargo test -p {package} --lib --offline --no-run"),
+        Kind::Tests => format!("cargo build -p {package} --tests --offline --keep-going"),
+    }
+}
+
+/// The errors one target has, as the compiler's own summary lines count them.
 ///
-/// The count comes from the summary and not from counting `error` lines: the
+/// The count comes from the summaries and not from counting `error` lines: a
 /// summary is the number rustc stands behind, and a grep over the output counts
-/// the summary line itself and reads one too high - the difference between 542
-/// and 543 that two agents spent a morning on.
-fn measure(root: &Path, args: &[&str]) -> Result<usize, String> {
+/// the summary line itself and reads one too high - the difference between 542 and
+/// 543 that two agents spent a morning on.
+///
+/// `Kind::Tests` runs `cargo build --tests --keep-going`, and it has to: `cargo
+/// test --no-run` stops at the first test binary that fails, so the same command
+/// measured 7 one minute and 218 the next depending on which binary cargo reached
+/// last. The number is the sum over the binaries, and the library test target is
+/// left out of it so that each row measures one thing.
+fn measure(root: &Path, package: &str, kind: Kind) -> Result<usize, String> {
+    let args: Vec<&str> = match kind {
+        Kind::Lib => vec!["test", "-p", package, "--lib", "--offline", "--no-run"],
+        Kind::Tests => vec!["build", "-p", package, "--tests", "--offline", "--keep-going"],
+    };
     let out = Command::new("cargo")
-        .args(args)
+        .args(&args)
         .current_dir(root)
         .output()
-        .map_err(|e| format!("could not run cargo {}: {e}", args.join(" ")))?;
+        .map_err(|e| format!("could not run `{}`: {e}", command(package, kind)))?;
     let text = String::from_utf8_lossy(&out.stderr);
     if out.status.success() {
         return Ok(0);
     }
-    // The sum of every target the invocation reported, not the last one: one
-    // `--tests` run covers a dozen test binaries and reports a count for each
-    // failing one, so "the last line" was whichever binary cargo happened to
-    // reach last - 7 one minute and 218 the next on the same command. A ratchet
-    // whose number depends on the order cargo finishes in is not a measurement.
     let mut total = 0usize;
     let mut reported = false;
     for line in text.lines() {
+        let counts = match kind {
+            Kind::Lib => line.contains("due to "),
+            Kind::Tests => line.contains("(test \"") && line.contains("due to "),
+        };
+        if !counts {
+            continue;
+        }
         let Some(rest) = line.split("due to ").nth(1) else { continue };
         let Some(num) = rest.split_whitespace().next() else { continue };
         if let Ok(n) = num.parse::<usize>() {
@@ -76,8 +95,8 @@ fn measure(root: &Path, args: &[&str]) -> Result<usize, String> {
     match reported.then_some(total) {
         Some(n) => Ok(n),
         None => Err(format!(
-            "`cargo {}` failed without reporting a count, so this is not a measurement: {}",
-            args.join(" "),
+            "`{}` failed without reporting a count, so this is not a measurement: {}",
+            command(package, kind),
             text.lines().rev().take(3).collect::<Vec<_>>().join(" / ")
         )),
     }
@@ -138,8 +157,8 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
     let mut red = false;
-    for (name, cmd) in TARGETS {
-        let now = match measure(&root, cmd) {
+    for (name, package, kind) in TARGETS {
+        let now = match measure(&root, package, *kind) {
             Ok(n) => n,
             Err(e) => {
                 eprintln!("test-errors: {name}: {e}");
@@ -147,7 +166,7 @@ pub fn run(args: &[String]) -> i32 {
                 continue;
             }
         };
-        let command = format!("cargo {}", cmd.join(" "));
+        let command = command(package, *kind);
         if write_mode {
             if let Err(e) = write_pin(&root, name, now) {
                 eprintln!("test-errors: {e}");
