@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 56 `mod`, 1007 `use`, 1119 path expressions written in the code. Glob imports in this tree: **172**, in **103** of the 672 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 55 `mod`, 1010 `use`, 1124 path expressions written in the code. Glob imports in this tree: **174**, in **104** of the 675 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-129 modules.
+132 modules.
 
 ```mermaid
 graph LR
@@ -259,6 +259,9 @@ graph LR
   crate__chain__tests(["chain::tests"])
   crate__close(["close"])
   crate__close__tests(["close::tests"])
+  crate__close_dag(["close_dag"])
+  crate__close_dag__counts(["close_dag::counts"])
+  crate__close_dag__tests(["close_dag::tests"])
   crate__compose(["compose"])
   crate__compose__tests(["compose::tests"])
   crate__compose_cli(["compose_cli"])
@@ -1155,7 +1158,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1825 |
+| EXTRACTED | 1832 |
 | INFERRED | 357 |
 | AMBIGUOUS | 0 |
 

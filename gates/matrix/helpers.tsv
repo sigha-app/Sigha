@@ -39,6 +39,7 @@ ap	pi.rs	486aa7fb0f6f7f12
 app	pi.rs	16529e805815ecb8
 append	prove.rs	ca68d42e888b17f7
 append	sum.rs	90e1bf7a1757e70b
+applications	close_dag.rs	c482f6239838b8ca
 apply	affine.rs	755e017073d09c42
 apply	artifact.rs	5c7fe21065a20368
 apply	chain.rs	19a593ba5d784b06
@@ -140,6 +141,7 @@ choose	pua_policy.rs	c2df9f5c2a19eed3
 claim_term	chain.rs	93616a620228c682
 cli	compose_cli.rs	8f3c1aa50fa83559
 close	close.rs	0d3cc14eff5f9d81
+close	close_dag.rs	cc4c3a2730f351cd
 close	compose.rs	b5b0e5153bd3cd35
 close	fraction.rs	b08525444f525254
 close3	perm.rs	ce8f8716170f41ce
@@ -148,6 +150,7 @@ close8	perm.rs	8657d9db19cfd65d
 close_at	tactics.rs	77f2608e865b1bd2
 close_division	divmod.rs	1db01d5b14072045
 close_division_named	divmod.rs	2522f5f553eb5993
+close_with_fallback	close_dag.rs	13dde8c4d0538cb6
 closes_to_zero	eisenstein.rs	b1576ea1d6d5321d
 coefficient_form	t2.rs	2470174ea4324300
 coeffs	eisenstein.rs	4c1b645a79b3053c
@@ -276,7 +279,7 @@ env	pi.rs	c78ff4fba97824e2
 environment	elaborate.rs	6ee70ca8b78cfd74
 equation	defs.rs	f58090690fc90e2e
 equation_after_opening	compose.rs	6ea28b6afe3f7088
-equations_from_inequalities	close.rs	d8d7ddb54987056c
+equations_from_inequalities	close.rs	36ff03aa0e897201
 equivalent	fraction.rs	44529a99a4d05235
 equivalent_refl	fraction.rs	5d95298b9e2041a1
 eval_closed	tactics.rs	6a2640e0248f31bb
@@ -741,7 +744,7 @@ pull_out	fraction.rs	89b447910f7e84ee
 pull_three	eisenstein.rs	3476ad66afc3f5df
 pythagoras	lattice.rs	5f2c9a5203115808
 quadratic_form_zero	eisenstein.rs	5507a9e19155fa1a
-quantify	close.rs	02204a119b82a065
+quantify	close.rs	6bc2d24ca505ebf8
 quot	pi.rs	2e5393215c4c5e32
 quotient_eq	divmod.rs	18ebab75759ce6ba
 quotient_le_exists	divmod.rs	b0ad4afa8f2f7f68
@@ -774,7 +777,7 @@ regroup4	eisenstein.rs	54025f941d3dcfd1
 regroup_doubles	kraft.rs	10e1ab2eb135818f
 regroup_split	kraft.rs	eccf2485362c2381
 relabel	close.rs	b0a22ca5ce3c3869
-relabel_with	close.rs	d3a04c382e991b43
+relabel_with	close.rs	eed7e5a7315da634
 remainder_eq	divmod.rs	b9ff944750ff255e
 remainder_le_one	divmod.rs	f7e4693eff249fbe
 remainder_times_the_mirror	eisenstein.rs	4c1f38c48392454e
