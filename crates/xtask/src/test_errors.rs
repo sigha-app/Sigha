@@ -26,6 +26,10 @@ const PIN: &str = "gates/test-errors.tsv";
 enum Kind {
     Lib,
     Tests,
+    /// The examples: they are not tests, and they are built by `cargo test` on CI,
+    /// so two examples that named modules the old-kernel purge deleted took every
+    /// shard down while this gate and the library tests were green.
+    Examples,
 }
 
 /// One target, its pin row's name, the crate, and what kind of target it is.
@@ -39,6 +43,8 @@ const TARGETS: &[(&str, &str, Kind)] = &[
     ("burhan-lib-tests", "burhan", Kind::Lib),
     ("burhan-integration-tests", "burhan", Kind::Tests),
     ("burhan-parse-integration-tests", "burhan-parse", Kind::Tests),
+    ("burhan-examples", "burhan", Kind::Examples),
+    ("xtask-tests", "xtask", Kind::Tests),
 ];
 
 /// The command a row runs, for the report line that carries it.
@@ -46,6 +52,7 @@ fn command(package: &str, kind: Kind) -> String {
     match kind {
         Kind::Lib => format!("cargo test -p {package} --lib --offline --no-run"),
         Kind::Tests => format!("cargo build -p {package} --tests --offline --keep-going"),
+        Kind::Examples => format!("cargo build -p {package} --examples --offline --keep-going"),
     }
 }
 
@@ -70,6 +77,7 @@ fn measure(
     let args: Vec<&str> = match kind {
         Kind::Lib => vec!["test", "-p", package, "--lib", "--offline", "--no-run"],
         Kind::Tests => vec!["build", "-p", package, "--tests", "--offline", "--keep-going"],
+        Kind::Examples => vec!["build", "-p", package, "--examples", "--offline", "--keep-going"],
     };
     let out = Command::new("cargo")
         .args(&args)
@@ -86,6 +94,7 @@ fn measure(
         let counts = match kind {
             Kind::Lib => line.contains("due to "),
             Kind::Tests => line.contains("(test \"") && line.contains("due to "),
+            Kind::Examples => line.contains("(example \"") && line.contains("due to "),
         };
         if !counts {
             continue;

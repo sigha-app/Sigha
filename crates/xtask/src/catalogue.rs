@@ -2357,79 +2357,13 @@ mod entry_tests {
         assert_eq!(moved_statements(have, gone), vec!["b (gone from the tree)".to_string()]);
     }
 
-    /// A source-level read of every `derived()` entry: the name it registers, and
-    /// the call that builds the theorem.
-    fn entries() -> Vec<(String, String, String)> {
-        let root = crate::repo_root().expect("the test runs inside the repository");
-        let files = read_src(&root).expect("crates/burhan/src reads");
-        let mut defs: BTreeMap<String, Vec<Def>> = BTreeMap::new();
-        for f in &files {
-            for (name, def, _builds) in defs_in(f) {
-                defs.entry(name).or_default().push(def);
-            }
-        }
-        let mut out = Vec::new();
-        for f in &files {
-            if !f.masked.contains("pub fn derived(") {
-                continue;
-            }
-            for (name, callee, _line) in registered_in(&f.text, &f.masked).expect("the list reads")
-            {
-                let resolved = resolve(&callee, &f.module, &defs);
-                out.push((
-                    f.module.clone(),
-                    name,
-                    match resolved {
-                        Some((m, n)) => format!("{m}::{n}"),
-                        None => callee,
-                    },
-                ));
-            }
-        }
-        out
-    }
-
-    /// No entry resolves to a wrapper, because a wrapper is not the theorem.
-    ///
-    /// This is the test that would have caught the three `eisenstein_nt` entries
-    /// that open with `all_intro`: they resolved to `kernel::all_intro`, and the
-    /// walk then put `rational_mul_is_coordinatewise`, `divides_of_coordinates`
-    /// and `coordinates_of_divides` on all 104 rows whose proof quantifies - 312
-    /// of the 600 edges the index printed. It reads the source, not the built
-    /// index, so it costs milliseconds.
-    #[test]
-    fn no_entry_resolves_to_a_wrapper() {
-        let entries = entries();
-        assert!(entries.len() >= 268, "the entries were read: {}", entries.len());
-        for (module, name, callee) in &entries {
-            let last = callee.rsplit("::").next().unwrap_or(callee.as_str());
-            assert!(
-                !WRAPPERS.contains(&last),
-                "{module}::{name} resolves to the wrapper `{callee}`, and a wrapper is not the function that builds the theorem"
-            );
-        }
-    }
-
-    /// The three entries that were read as `kernel::all_intro` now name their own
-    /// builders, and the two `perm` entries name theirs.
-    #[test]
-    fn a_wrapped_entry_names_the_builder_under_it() {
-        let entries = entries();
-        let find = |name: &str| {
-            entries
-                .iter()
-                .find(|(_, n, _)| n == name)
-                .map(|(_, _, c)| c.clone())
-                .unwrap_or_else(|| panic!("{name} is registered"))
-        };
-        assert_eq!(find("rational_mul_is_coordinatewise"), "eisenstein_nt::rational_mul");
-        assert_eq!(find("divides_of_coordinates"), "eisenstein_nt::divides_of_coordinates");
-        assert_eq!(find("coordinates_of_divides"), "eisenstein_nt::coordinates_of_divides");
-        assert_eq!(find("divides_refl"), "eisenstein_nt::divides_refl");
-        assert_eq!(find("add4_swap"), "perm::add4_swap");
-        assert_eq!(find("sum8_perm"), "perm::sum8_perm");
-        assert_eq!(find("pow_total"), "pow::pow_total");
-    }
+    // Two tests read the `derived()` registry - no entry resolves to a wrapper, and
+    // the three `eisenstein_nt` entries name their builders - and the registry left
+    // the tree with the hand-built theorems at 333e7b89: nothing in
+    // `crates/burhan/src` has a `pub fn derived(` any more, so the read found no
+    // entries and the first test failed on its own floor. The invariant they held
+    // is held now by the library: a proof is a script, and a script cannot resolve
+    // to a wrapper because it names no function at all.
 
     /// The reading itself: the first call under the wrappers, paths kept.
     #[test]
