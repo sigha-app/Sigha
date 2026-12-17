@@ -188,6 +188,7 @@ rule_uses	kernel.rs	93fe8af98a288b4a
 goal_size	kernel.rs	92ab3b57d8d059de
 measure_line	kernel.rs	84d97d2f6139effc
 conclude	kernel.rs	100af2d6d45c4fb6
+conclude_citation	kernel.rs	45ff4b51ae5091f7
 assume	kernel.rs	e3e53d8465fdcc96
 refl	kernel.rs	42ac2b303cd24896
 imp_intro	kernel.rs	ad489ac7809e8a4f
@@ -211,11 +212,12 @@ nat_no_confusion	kernel.rs	084291f6be4b5fa5
 sym	kernel.rs	5f415c47182b97c5
 trans	kernel.rs	51d80b73282833ba
 succ_congr	kernel.rs	9b6100c22715b225
+cite	kernel.rs	b4848b9c41058de9
 run_script	kernel.rs	e9d2b2907535facc
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
 subst_eq_at	kernel.rs	febf06d403383779
 sub_polynomial_rewrite	kernel.rs	b2c54375a712216b
-run_script_traced	kernel.rs	377a5d6845a2ea1f
+run_script_traced	kernel.rs	d6406878a2a8fb76
 kraft_environment	kraft.rs	6763e3c6039d2945
 kraft_bound_environment	kraft.rs	acf02b6bd323b159
 int_lit	lattice.rs	39292278cece9e5b

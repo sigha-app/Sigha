@@ -235,6 +235,16 @@ pub enum Tactic {
     /// `a + b <= N` can be used at all: an inequality is an existential, so
     /// without this the assumption is a hypothesis nothing can reach into.
     Obtain(String),
+    /// `exact_law <name>`: close the goal by citing a library entry.
+    ///
+    /// The entry's statement has to be the goal at a substitution of the entry's own
+    /// binders, exactly and not approximately: the substitution is read off the goal
+    /// and the instance the kernel builds is compared to the goal again, so a
+    /// citation that would land on a different statement refuses with both statements
+    /// in the error rather than closing something else. This is the word that makes
+    /// the library usable at all - without it every proof re-derived what the entry
+    /// beside it already proves, and no script could spend a law.
+    Cite(String),
     /// `false_elim`: close the goal from a hypothesis that is `false`.
     ///
     /// One of the seven rules the checker applies that the language had no word
@@ -536,6 +546,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         ),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
+        Tactic::Cite(name) => format!("exact_law {name}"),
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AndIntro => "and_intro".into(),
@@ -1081,6 +1092,23 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "obtain" => {
                 let (fresh, _) = c.ident()?;
                 tactics.push(Tactic::Obtain(fresh));
+            }
+            "exact_law" => {
+                // An entry is named the way the library names it, and the library's
+                // names start with a digit as often as not (`01_comm_add`), so this
+                // reads a name and not an identifier.
+                c.skip_space();
+                let name: String = c.text[c.pos..]
+                    .chars()
+                    .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
+                    .collect();
+                if name.is_empty() {
+                    return Err(c.error("`exact_law` needs an entry name: write `exact_law <name>`"));
+                }
+                for _ in 0..name.len() {
+                    c.advance();
+                }
+                tactics.push(Tactic::Cite(name));
             }
             "no_confusion" => tactics.push(Tactic::NoConfusion),
             "trans" => tactics.push(Tactic::Trans),

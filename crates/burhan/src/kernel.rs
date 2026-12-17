@@ -520,7 +520,7 @@ impl Env {
     }
 }
 
-fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop, Error> {
+pub(crate) fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop, Error> {
     // Substitution stops at a binder it would capture into. Without this the
     // statement silently becomes a different one: `Env::le(a, k)` expands a body
     // `exists k. a + k = b` by putting `k` in for `b`, and the `k` that goes in is
@@ -733,6 +733,21 @@ fn conclude(
         rules,
         id: next_thm_id(),
     })
+}
+
+/// A theorem that came from a citation: the goal, one step, and no binder.
+///
+/// The cited proof is the library's, and its number stays on its own entry - that is
+/// what a library is for. A citation introduces no binder, so it adds no `aux_vars`,
+/// and it applies one rule, so it costs one step. Counting the cited proof's steps and
+/// binders here instead would make citing an entry cost more than re-deriving it, and
+/// the library would be a record nothing could afford to use.
+fn conclude_citation(env: &Env, rule: &'static str, concl: Prop) -> Result<Thm, Error> {
+    let concl = env.expand(&concl)?;
+    check_prop_names(env, &concl)?;
+    let mut rules = BTreeMap::new();
+    *rules.entry(rule).or_insert(0) += 1;
+    Ok(Thm { hyps: Vec::new(), concl, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
 }
 
 /// A theorem may not carry an unexpanded proposition name, and every term in it
@@ -2162,6 +2177,156 @@ pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = 
 /// search this kernel does not carry, and `exact_law` lost its law table when the
 /// engine's library went. `induction` and `convert` are not refused here - they are
 /// not in the grammar, so a script that writes one stops at the parser.
+/// Whether `pattern` is the goal at a substitution of the entry's own binders,
+/// with the substitution written into `bind`.
+///
+/// The match is exact: a name that is not one of the entry's binders has to be the
+/// same name on both sides, and an inner binder has to be the same binder. Nothing
+/// here rewrites, reorders or normalises - a citation that needed any of that would
+/// be a citation of a different statement.
+fn cite_terms(
+    pattern: &Term,
+    goal: &Term,
+    binders: &[String],
+    bind: &mut BTreeMap<String, Term>,
+) -> bool {
+    if let Term::Var(name) = pattern {
+        if binders.iter().any(|b| b == name) {
+            return match bind.get(name) {
+                Some(seen) => seen == goal,
+                None => {
+                    bind.insert(name.clone(), goal.clone());
+                    true
+                }
+            };
+        }
+    }
+    match (pattern, goal) {
+        (Term::Var(a), Term::Var(b)) => a == b,
+        (Term::Lit(a), Term::Lit(b)) => a == b,
+        (Term::Name(a), Term::Name(b)) => a == b,
+        (Term::Succ(a), Term::Succ(b)) => cite_terms(a, b, binders, bind),
+        (Term::App(h, a), Term::App(h2, b)) => {
+            a.len() == b.len()
+                && cite_terms(h, h2, binders, bind)
+                && a.iter().zip(b.iter()).all(|(x, y)| cite_terms(x, y, binders, bind))
+        }
+        _ => false,
+    }
+}
+
+fn cite_props(
+    pattern: &Prop,
+    goal: &Prop,
+    binders: &[String],
+    bind: &mut BTreeMap<String, Term>,
+) -> bool {
+    match (pattern, goal) {
+        (Prop::Eq(a, b), Prop::Eq(c, d)) => {
+            cite_terms(a, c, binders, bind) && cite_terms(b, d, binders, bind)
+        }
+        (Prop::Imp(a, b), Prop::Imp(c, d))
+        | (Prop::And(a, b), Prop::And(c, d))
+        | (Prop::Or(a, b), Prop::Or(c, d)) => {
+            cite_props(a, c, binders, bind) && cite_props(b, d, binders, bind)
+        }
+        (Prop::All(x, a), Prop::All(y, c)) | (Prop::Exists(x, a), Prop::Exists(y, c)) => {
+            x == y && cite_props(a, c, binders, bind)
+        }
+        (Prop::False, Prop::False) => true,
+        (Prop::Call(n, a), Prop::Call(m, b)) => {
+            n == m
+                && a.len() == b.len()
+                && a.iter().zip(b.iter()).all(|(x, y)| cite_terms(x, y, binders, bind))
+        }
+        _ => false,
+    }
+}
+
+/// The entry's statement at the goal, built by `all_elim` and `imp_elim` and checked
+/// against the goal twice: once as the simultaneous instance the substitution says it
+/// should be, and once as the theorem the kernel actually built.
+///
+/// The second check is not redundant. `all_elim` substitutes one binder at a time, so
+/// a substitution whose image mentions a later binder lands somewhere else, and the
+/// kernel's own rule is right to refuse to be told otherwise - the citation refuses
+/// with both statements instead of closing a goal it did not prove.
+///
+/// A law with premises is spent the way a proof spends one: the premises are matched
+/// against the frame's hypotheses exactly, one `imp_elim` each. That is the shape the
+/// region bridge needs - two equations in hand, the law turning them into a third.
+fn cite(env: &Env, cited: &Thm, goal: &Prop, hyps: &[Prop], name: &str) -> Result<Thm, String> {
+    if !cited.hyps().is_empty() {
+        return Err(format!(
+            "the entry `{name}` is proved from {} hypothesis(es), so it is not a law a citation \
+             can close a goal with",
+            cited.hyps().len()
+        ));
+    }
+    let mut binders: Vec<String> = Vec::new();
+    let mut body = cited.concl();
+    while let Prop::All(x, b) = body {
+        binders.push(x.clone());
+        body = b;
+    }
+    let mut premises: Vec<Prop> = Vec::new();
+    let mut conclusion = body.clone();
+    while let Prop::Imp(p, q) = conclusion {
+        premises.push((*p).clone());
+        conclusion = *q;
+    }
+    let mut bind = BTreeMap::new();
+    if !cite_props(&conclusion, goal, &binders, &mut bind) {
+        return Err(format!(
+            "`{name}` states `{}` and the goal is `{}`, which is not that statement at any \
+             substitution of its {} binder(s)",
+            crate::show::show(cited.concl()),
+            crate::show::show(goal),
+            binders.len()
+        ));
+    }
+    let expected = subst_prop(&conclusion, &bind).map_err(|e| format!("`{name}`: {e:?}"))?;
+    if &expected != goal {
+        return Err(format!(
+            "`{name}` at that substitution concludes `{}` and the goal is `{}`",
+            crate::show::show(&expected),
+            crate::show::show(goal)
+        ));
+    }
+    let mut out = cited.clone();
+    for x in &binders {
+        let s = bind
+            .get(x)
+            .ok_or_else(|| format!("`{name}`: the goal does not fix the binder `{x}`"))?;
+        out = all_elim(env, &out, s)
+            .map_err(|e| format!("`{name}` at `{}`: {e:?}", crate::show::show_term(s)))?;
+    }
+    for premise in &premises {
+        let at = subst_prop(premise, &bind).map_err(|e| format!("`{name}`: {e:?}"))?;
+        let Some(h) = hyps.iter().find(|h| **h == at) else {
+            return Err(format!(
+                "`{name}` needs `{}` as a premise and no hypothesis states it",
+                crate::show::show(&at)
+            ));
+        };
+        let assumed = assume(env, h).map_err(|e| format!("`{name}`: {e:?}"))?;
+        out = imp_elim(env, &out, &assumed)
+            .map_err(|e| format!("`{name}` spending `{}`: {e:?}", crate::show::show(&at)))?;
+    }
+    if out.concl() != goal {
+        return Err(format!(
+            "`{name}` instantiates to `{}` and the goal is `{}`, so the substitution captured a \
+             variable and the step would prove a different statement",
+            crate::show::show(out.concl()),
+            crate::show::show(goal)
+        ));
+    }
+    // The theorem the kernel built above is the check, not the answer: the answer is the
+    // goal at the cost of a citation, which is one step and no binder. The cited entry
+    // keeps its own number where it lives.
+    conclude_citation(env, "exact_law", goal.clone()).map_err(|e| format!("`{name}`: {e:?}"))
+}
+
 pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
     run_script_traced(env, text, &mut |_, _| {})
 }
@@ -3051,6 +3216,19 @@ pub fn run_script_traced<'e>(
                 goal = at;
                 builds.push(Box::new(move |t| exists_intro(env, &body, &x, &witness, &t)));
             }
+            T::Cite(name) => {
+                let Some(text) = crate::library::script(&name) else {
+                    return Err(format!(
+                        "step {number} (`exact_law {name}`): the library has no entry `{name}`"
+                    ));
+                };
+                let cited = run_script(env, &text)
+                    .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?;
+                closed = Some(
+                    cite(env, &cited, &goal, &hyps, &name)
+                        .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?,
+                );
+            }
             T::Obtain(fresh) => {
                 let Some(h) = hyps.pop() else {
                     return Err(format!(
@@ -3457,3 +3635,75 @@ pub fn run_script_traced<'e>(
     Ok(theorem)
 }
 
+
+#[cfg(test)]
+mod citation_tests {
+    use super::*;
+
+    /// A citation closes the goal at the substitution the goal fixes, and the two ways
+    /// it can go wrong say which statement they saw.
+    #[test]
+    fn a_citation_closes_a_goal_and_refuses_when_it_would_prove_another() {
+        let env = Env::nat();
+        let cited = "script 1\ngoal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s\nsteps:\n  intros\n  exact_law add_congruence\n";
+        let thm = run_script(&env, cited).expect("the citation closes the goal");
+        assert_eq!(
+            crate::show::show(&thm.concl()),
+            "forall p. forall q. forall r. forall s. (p = q -> (r = s -> add(p, r) = add(q, s)))"
+        );
+
+        // The name is the thing that has to resolve, and the error has to carry it.
+        let missing = "script 1\ngoal: forall a. forall b. a + b = b + a\nsteps:\n  intros\n  exact_law no_such_entry\n";
+        let err = run_script(&env, missing).expect_err("a name that does not resolve is a refusal");
+        assert!(err.contains("no entry `no_such_entry`"), "{err}");
+
+        // A statement that is not the goal at any substitution is refused, and the
+        // error carries both statements.
+        let off = "script 1\ngoal: forall a. forall b. b + a = a + b + 1\nsteps:\n  intros\n  exact_law 01_comm_add\n";
+        let err = run_script(&env, off).expect_err("a statement that is not the goal is a refusal");
+        assert!(err.contains("states") && err.contains("not that statement"), "{err}");
+    }
+
+    /// A citation costs one step and no binder, and the entry it cites keeps its own
+    /// number on its own entry.
+    ///
+    /// The `add_congruence` pair is the fixture: 35 steps and 4 aux vars as an entry,
+    /// and the same statement by citation is the intros plus one step. Without this the
+    /// next person will read the cited proof's steps into the citing one - which is what
+    /// this did first - and the library goes back to costing more than it saves.
+    #[test]
+    fn a_citation_costs_one_step_and_no_binder() {
+        let env = Env::nat();
+        let entry_text =
+            crate::library::script("add_congruence").expect("the entry is in the library");
+        let entry = run_script(&env, &entry_text).expect("the entry proves");
+        assert_eq!((entry.steps(), entry.aux_vars()), (35, 4), "the entry's own number");
+
+        let cited = run_script(
+            &env,
+            "script 1\ngoal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s\nsteps:\n  intros\n  exact_law add_congruence\n",
+        )
+        .expect("the citation proves");
+        let rederived = run_script(
+            &env,
+            "script 1\ngoal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s\nsteps:\n  intros\n  rewrite p = q\n  rewrite r = s\n  identity\n",
+        )
+        .expect("the re-derivation proves");
+
+        assert_eq!(cited.concl(), rederived.concl(), "the same statement both ways");
+        assert_eq!(cited.aux_vars(), rederived.aux_vars(), "a citation introduces no binder");
+        assert_eq!(cited.steps(), 7, "six intros and the citation, and nothing of the entry's");
+        assert_eq!(cited.steps() + 28, rederived.steps(), "the library saves the difference");
+
+        // A citation on its own, with no binder to open first: one step, no aux var.
+        let bare = run_script(
+            &env,
+            "script 1\ngoal: b + a = a + b\nsteps:\n  exact_law 01_comm_add\n",
+        )
+        .expect("the bare citation proves");
+        assert_eq!((bare.steps(), bare.aux_vars()), (1, 0), "a citation is one step");
+
+        let again = run_script(&env, &entry_text).expect("the entry still proves");
+        assert_eq!((again.steps(), again.aux_vars()), (35, 4), "the entry's number did not move");
+    }
+}
