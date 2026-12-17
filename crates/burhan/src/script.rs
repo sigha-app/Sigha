@@ -36,20 +36,20 @@
 //! steps:
 //!   intros
 //!   le
-//!   exact_law add_zero
+//!   identity
 //! ```
 //!
 //! One line for the format version, one line for the goal, one line for the
 //! `steps:` heading, then one step per line. A step is a tactic name and its
 //! arguments, in the grammar `source::parse_tactics` already reads, so
-//! `exact_law add_zero` and `intro x` mean here what they mean in a module.
+//! `identity` and `intro x` mean here what they mean in a module.
 //! Blank lines are ignored; nothing else is.
 //!
 //! # The JSON form
 //!
 //! ```json
 //! {"goal": "forall a. forall b. a + b <= a + b (witness 0)",
-//!  "steps": [{"t": "intros"}, {"t": "le"}, {"t": "exact_law", "a": ["add_zero"]}]}
+//!  "steps": [{"t": "intros"}, {"t": "identity"}]}
 //! ```
 //!
 //! `t` is the tactic name and `a` is the list of its arguments, each written in
@@ -679,7 +679,7 @@ mod tests {
     fn the_json_form_and_the_text_form_are_the_same_script() {
         let text = include_str!("../proofs/z_le_refl.script");
         let json = r#"{"goal": "forall a. forall b. a + b <= a + b (witness 0)",
-                       "steps": [{"t": "intros"}, {"t": "le"}, {"t": "exact_law", "a": ["add_zero"]}]}"#;
+                       "steps": [{"t": "intros"}, {"t": "identity"}]}"#;
         let from_text = parse_text(text).expect("the text form parses");
         let from_json = parse_json(json).expect("the JSON form parses");
         assert_eq!(from_text, from_json);

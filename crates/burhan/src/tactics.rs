@@ -958,21 +958,6 @@ impl Tactic for Zeq {
 
 }
 
-/// `eval`: a goal whose two sides are closed, computed to their value.
-///
-/// The step is the kernel's own numeral rule, `kernel::eval_lit`, applied to
-/// every operation in the term until nothing but a literal is left. It searches
-/// nothing, asks no side condition, and adds no rule: a term with a variable in
-/// it is not closed, and the step does not apply rather than guessing.
-pub struct Eval;
-
-impl Tactic for Eval {
-    fn name(&self) -> &'static str {
-        "eval"
-    }
-
-
-}
 
 
 /// Whether a term is a numeral expression: literals combined by `+` and `*`.
@@ -1186,49 +1171,6 @@ impl Tactic for RewriteLaw {
         }
         }
         Ok(None)
-    }
-}
-
-/// One law from the library, at the arguments the goal already fixes.
-///
-/// This is the theorem environment a script was missing: `Exact` reads the goal's
-/// own hypotheses, so a script could only ever name something it had introduced
-/// first. A law is not a hypothesis - it is a theorem the tree proves, quantified
-/// over its variables - so naming one means matching the goal against the law's
-/// left side, taking the arguments the match found, and building the law there.
-///
-/// It refuses rather than guesses: a law whose conclusion is not the goal at those
-/// arguments is `Ok(None)`. Nothing is instantiated that the goal does not fix.
-pub struct ExactLaw<'a> {
-    /// The law's name, as `prove::library` lists it.
-    pub name: &'a str,
-}
-
-impl Tactic for ExactLaw<'_> {
-    fn name(&self) -> &'static str {
-        "exact_law"
-    }
-
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Some(rule) = crate::prove::library().iter().find(|rule| rule.name == self.name) else {
-            return Ok(None);
-        };
-        let Prop::Eq(left, _) = goal.target() else { return Ok(None) };
-        let mut bound: Vec<Option<Term>> = vec![None; rule.vars.len()];
-        if !crate::prove::match_pattern(&rule.lhs, left, &rule.vars, &mut bound) {
-            return Ok(None);
-        }
-        let Some(arguments) = bound.into_iter().collect::<Option<Vec<Term>>>() else {
-            return Ok(None);
-        };
-        let Ok(theorem) = rule.build_at(&arguments) else { return Ok(None) };
-        if theorem.concl() != goal.target() {
-            return Ok(None);
-        }
-        Ok(Some(Outcome::Closed(theorem)))
     }
 }
 
