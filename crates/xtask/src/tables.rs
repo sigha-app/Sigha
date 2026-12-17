@@ -25,10 +25,11 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 8] = [
+const CHECKS: [(&str, &str); 9] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("matrix", "the claims matrix, and the evidence each cell names"),
     ("probes", "the probe rows, and the tree they name"),
+    ("kernel-doc", "the kernel page, rendered from the tree"),
     ("fixtures", "every declared format has a real fixture"),
     ("checks-wired", "every --check a workflow runs, or the reason it does not"),
     ("lanes", "the generated lane page is well formed"),
@@ -91,6 +92,7 @@ pub fn run(args: &[String]) -> i32 {
                 a
             }),
             "probes" => crate::probes::run(&["--check".to_string()]),
+            "kernel-doc" => crate::kernel_doc::run(&["--check".to_string()]),
             "fixtures" => crate::fixtures::run(&["--check".to_string()]),
             "checks-wired" => crate::wiring::run(&["--check".to_string()]),
             "lanes" => crate::lanes::run(&["--check".to_string()]),
