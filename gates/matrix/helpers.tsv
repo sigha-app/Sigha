@@ -322,4 +322,4 @@ below	induction.rs	29c123cd3ae81232
 zero_or_succ	induction.rs	32a9931a956d31f0
 case_split	induction.rs	6aea21d3cf832fad
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
-sub_polynomial_rewrite	kernel.rs	d7d80e5baf7e7800
+sub_polynomial_rewrite	kernel.rs	f2bdc295fe935940

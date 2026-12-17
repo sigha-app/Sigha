@@ -1,6 +1,6 @@
 # The burhan library
 
-59 entries, 330 kernel steps and 97 auxiliary variables over all of them.
+60 entries, 349 kernel steps and 100 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -69,3 +69,4 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `linear_bound` | `closed steps=35 aux_vars=5` | `forall R1. forall R2. forall D. forall k1. forall k2. (2*R1 + k1 = D) -> (2*R2 + k2 = D) -> exists k. (2*(R1 + R2) + k = 2*D)` | 35 | 5 | `linear_bound (the two halves of the diameter, summed)` |
 | `route_c` | `closed steps=104 aux_vars=5` | `forall k0. forall a. exists q. exists r. exists w. ((a = q*(k0 + 1) + r) /\ (r + 1 + w = k0 + 1))` | 104 | 5 | `route_c (the critic's division script, whole)` |
 | `doubled_by_strong_induction` | `closed steps=7 aux_vars=2` | `forall n. 2*n = n + n` | 7 | 2 | `strong_from_weak (the statement the deleted test proved)` |
+| `rewrite_inside_a_product` | `closed steps=19 aux_vars=3` | `forall a. forall b. forall c. (a + b = c) -> a*(a + b) = a*c` | 19 | 3 | `the part-as-subterm fallback in `sub_polynomial_rewrite`` |
