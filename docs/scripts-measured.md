@@ -102,6 +102,26 @@ subterm of the goal: `add(add(a,b),k)` does not occur inside `add(a,add(b,k))`, 
 already been refused. It is the row that says what `rewrite` is: a syntactic step, not
 a polynomial one.
 
+## The successor probes
+
+Four scripts written to find the case where `poly_of`'s `Succ` arm matters, and they are
+here because they did not find it: all four close on both sides of `fe56815d`, the commit
+that made a successor descend into the polynomial under it. That is the finding. The
+definitions reduce `S x` and `x + 1` to the same term before `poly_of` sees a `Succ`, so
+the atom fallback the commit replaced is only reachable in a shape none of these four
+contains.
+
+| script | command | exit | result |
+| --- | --- | --- | --- |
+| `proofs/succ_plus_one.script` | `./target/debug/burhan-script crates/burhan/proofs/succ_plus_one.script` | 0 | `steps=2` |
+| `proofs/succ_in_sum.script` | `./target/debug/burhan-script crates/burhan/proofs/succ_in_sum.script` | 0 | `steps=3` |
+| `proofs/succ_product.script` | `./target/debug/burhan-script crates/burhan/proofs/succ_product.script` | 0 | `steps=3` |
+| `proofs/zero_times.script` | `./target/debug/burhan-script crates/burhan/proofs/zero_times.script` | 0 | `steps=2` |
+
+`zero_times` is not a successor probe: it is `forall a. 0 * a = 0`, which the confluence
+check found refused on `7811a3b0` and which closes after `5cf6c3b7`. It is the row that
+records the defect that check paid for itself on.
+
 ## Not rows: the five scripts that do not parse
 
 `proofs/le_refl.script`, `proofs/lit_le.script`, `proofs/z_le_refl.script`,
