@@ -688,3 +688,55 @@ goal: forall a. forall b. forall c. (a+b)*c = a*c + b*c
 steps:
   intros
   identity
+
+=== z_add_comm
+source: `ZEq(a + c, b + d, c + a, d + b)`: the sum of two integers does not depend on the order they are written in. Written as an equation between naturals the two sides are one polynomial, so `identity` closes it and no law is cited
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (a + c) - (b + d) = (c + a) - (d + b)
+steps:
+  intros
+  identity
+
+=== z_add_assoc
+source: `ZEq((a+c)+e, (b+d)+f, a+(c+e), b+(d+f))`: adding three integers does not depend on how the sum is bracketed, and the same `identity` reads both sides as one polynomial
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ((a + c) + e) - ((b + d) + f) = (a + (c + e)) - (b + (d + f))
+steps:
+  intros
+  identity
+
+=== pow_identity
+source: `Pow(a, S(0), a)`: the first power of a base is the base. The reduction carries `a ^ S(0)` to `a * 1` and `1` is `a`'s unit, so `identity` closes it in one step past `intros`
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. a ^ S(0) = a
+steps:
+  intros
+  identity
+
+=== divmod_congr_left
+source: `DivMod(a, k, q, r, w)` and `a' = a` give `DivMod(a', k, q, r, w)`: the dividend's transport. `cases` opens the division into its two equations, `and_intro` splits the goal, and `trans` chains the new dividend to the old one at the equation the division already carries
+state: closed steps=21 aux_vars=6
+script 1
+goal: forall a. forall k. forall q. forall r. forall w. forall ap. (ap = a) -> DivMod(a, k, q, r, w) -> DivMod(ap, k, q, r, w)
+steps:
+  intros
+  cases
+  and_intro
+  trans
+  assumption
+
+=== divmod_congr_divisor
+source: `DivMod(a, k, q, r, w)` and `k' = k` give `DivMod(a, k', q, r, w)`: the divisor's transport. The dividend's equation takes the new divisor by `rewrite`, and the room's equation reaches it by `trans` at the old divisor
+state: closed steps=39 aux_vars=6
+script 1
+goal: forall a. forall k. forall kp. forall q. forall r. forall w. (kp = k) -> DivMod(a, k, q, r, w) -> DivMod(a, kp, q, r, w)
+steps:
+  intros
+  cases
+  and_intro
+  rewrite kp = k
+  assumption
+  trans

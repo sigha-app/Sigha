@@ -1,6 +1,6 @@
 # The burhan library
 
-64 entries, 749 kernel steps and 160 auxiliary variables over all of them.
+69 entries, 823 kernel steps and 183 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -74,3 +74,8 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `le_trans` | `closed steps=47 aux_vars=3` | `forall a. forall b. forall c. (exists kk. a + kk = b) -> ((exists j. b + j = c) -> (exists t. a + t = c))` | 47 | 3 | `transitivity of `<=` over the two witnesses. `obtain <fresh> first` is the word this needed: `intros` leaves both existential premises in the frame and the step without the word can only take the last one, so the first witness was unreachable` |
 | `divmod_identity` | `closed steps=4 aux_vars=1` | `forall a. DivMod(a, S(0), a, 0, 0)` | 4 | 1 | ``DivMod(a, S(0), a, 0, 0)`: dividing by one keeps the number. `a = a*S(0) + 0` and `S(0) + 0 = S(0)`, and `identity` reads `S(0)` as the numeral it is, so the two equations are one polynomial each and nothing is assumed` |
 | `distrib_right` | `closed steps=4 aux_vars=3` | `forall a. forall b. forall c. (a+b)*c = a*c + b*c` | 4 | 3 | ``(a + b)*c = a*c + b*c`: distribution on the right. The left form plus `mul_comm` reaches it, and `identity` reads both sides as one polynomial and cites nothing` |
+| `z_add_comm` | `closed steps=5 aux_vars=4` | `forall a. forall b. forall c. forall d. (a + c) - (b + d) = (c + a) - (d + b)` | 5 | 4 | ``ZEq(a + c, b + d, c + a, d + b)`: the sum of two integers does not depend on the order they are written in. Written as an equation between naturals the two sides are one polynomial, so `identity` closes it and no law is cited` |
+| `z_add_assoc` | `closed steps=7 aux_vars=6` | `forall a. forall b. forall c. forall d. forall e. forall f. ((a + c) + e) - ((b + d) + f) = (a + (c + e)) - (b + (d + f))` | 7 | 6 | ``ZEq((a+c)+e, (b+d)+f, a+(c+e), b+(d+f))`: adding three integers does not depend on how the sum is bracketed, and the same `identity` reads both sides as one polynomial` |
+| `pow_identity` | `closed steps=2 aux_vars=1` | `forall a. a ^ S(0) = a` | 2 | 1 | ``Pow(a, S(0), a)`: the first power of a base is the base. The reduction carries `a ^ S(0)` to `a * 1` and `1` is `a`'s unit, so `identity` closes it in one step past `intros`` |
+| `divmod_congr_left` | `closed steps=21 aux_vars=6` | `forall a. forall k. forall q. forall r. forall w. forall ap. (ap = a) -> DivMod(a, k, q, r, w) -> DivMod(ap, k, q, r, w)` | 21 | 6 | ``DivMod(a, k, q, r, w)` and `a' = a` give `DivMod(a', k, q, r, w)`: the dividend's transport. `cases` opens the division into its two equations, `and_intro` splits the goal, and `trans` chains the new dividend to the old one at the equation the division already carries` |
+| `divmod_congr_divisor` | `closed steps=39 aux_vars=6` | `forall a. forall k. forall kp. forall q. forall r. forall w. (kp = k) -> DivMod(a, k, q, r, w) -> DivMod(a, kp, q, r, w)` | 39 | 6 | ``DivMod(a, k, q, r, w)` and `k' = k` give `DivMod(a, k', q, r, w)`: the divisor's transport. The dividend's equation takes the new divisor by `rewrite`, and the room's equation reaches it by `trans` at the old divisor` |

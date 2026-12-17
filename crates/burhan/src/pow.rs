@@ -17,7 +17,7 @@ pub const LABEL: &str = "derived about powers";
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, none, test, theorem};
+use crate::cells::{cell, none, script, test, theorem};
 use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
@@ -73,8 +73,8 @@ cell! {
 cell! {
     row: "pow",
     column: "identity",
-    state: "owed",
-    evidence: [none("pow_identity"), test("crates/burhan/tests/proofs.rs::the_first_power_of_a_base_is_the_base")],
+    state: "proved",
+    evidence: [script("pow_identity", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",
