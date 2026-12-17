@@ -64,7 +64,12 @@ fn le_terms(t: &Thm) -> Result<(Term, Term), Error> {
         _ => return Err(Error::Shape("le_terms: not an inequality")),
     };
     match &**body {
-        Prop::Eq(Term::add(x, _), y) => Ok(((**x).clone(), y.clone())),
+        // `a + k = b` is the call `add(a, k) = b`, and the left side is its first
+        // argument.
+        Prop::Eq(left, y) => match crate::term_ops::add_parts(left) {
+            Some((x, _)) => Ok((x.clone(), y.clone())),
+            None => Err(Error::Shape("le_terms: not an inequality")),
+        },
         _ => Err(Error::Shape("le_terms: not an inequality")),
     }
 }

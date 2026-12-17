@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, fmt, ops::RangeInclusive};
 
-use crate::{machine::eval_math, Term, Prop};
+use crate::{Term, Prop};
 use crate::term_ops::{add_parts, mul_parts, apply_parts};
 
 /// The value of the function under test, in the claim only.
@@ -53,7 +53,7 @@ fn validate(expr: &Term, axes: &[Axis<'_>], claim: bool) -> Result<(), String> {
     match expr {
         Term::Var(name) if (claim && name == OUTPUT) || axes.iter().any(|axis| axis.name == name) => Ok(()),
         Term::Var(name) => Err(format!("no input axis for `{name}`")),
-        Term::Lit(_) => { sigha_base::law!(catchall); Ok(()) },
+        Term::Name(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(()) },
         Term::Succ(a) => validate(a, axes, claim),
         _ if apply_parts(expr).is_some() => { let (head, args) = apply_parts(expr).unwrap(); 
             validate(head, axes, claim)?;

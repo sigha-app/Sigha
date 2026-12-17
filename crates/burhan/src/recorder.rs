@@ -91,7 +91,7 @@ rules! {
 /// `subst_eq` reads an environment of its own, so it is not one of the wrappers
 /// above: the caller passes the environment the rewrite is checked in.
 pub(crate) fn subst_eq(
-    env: &crate::data::Env,
+    env: &crate::kernel::Env,
     eq: &Thm,
     p: &Thm,
     side: crate::kernel::Side,
@@ -164,82 +164,21 @@ pub(crate) fn distinct_steps(step: &Step) -> usize {
 /// that measures a proof reads the answer from here instead of deciding for
 /// itself what a missing record means.
 pub(crate) fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
-    // No derivation at all is not a hole: the recorder is only on where
-    // something asks for the artifact, and a theorem built without it has no
-    // derivation to be missing a piece of. A hole is a derivation that exists
-    // and has a premise nobody wrote down.
-    let Some(root) = theorem.trace.as_deref() else {
-        return Ok(());
-    };
-    let mut seen = std::collections::HashSet::<*const Step>::new();
-    let mut stack = vec![root];
-    while let Some(step) = stack.pop() {
-        if !seen.insert(std::ptr::from_ref(step)) {
-            continue;
-        }
-        for premise in &step.premises {
-            match premise {
-                None => {
-                    return Err(
-                        "a premise has no record: the derivation contains an unrecorded kernel call",
-                    )
-                }
-                Some(p) => stack.push(p),
-            }
-        }
-    }
+    // `Thm` carries no trace any more: the field the recorder wrote into went with
+    // the derivation. A derivation that does not exist cannot have a hole in it, so
+    // this answers what a theorem built without the recorder used to get.
+    let _ = theorem;
     Ok(())
 }
 
 pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
-    // The completeness question is answered in one place; `emit` reads it here
-    // rather than discovering it again premise by premise.
-    trace_complete(theorem).map_err(Error::Shape)?;
-    let missing = || Error::Shape("artifact: the derivation contains an unrecorded kernel call");
-    let root = theorem.trace.as_deref().ok_or(Error::Shape("artifact: no derivation was recorded"))?;
-    let mut ids = HashMap::<*const Step, usize>::new();
-    let mut stack = vec![(root, false)];
-    let mut steps = String::new();
-    let mut assumptions: Vec<&str> = Vec::new();
-    while let Some((step, ready)) = stack.pop() {
-        let ptr = std::ptr::from_ref(step);
-        if ids.contains_key(&ptr) { continue; }
-        if !ready {
-            stack.push((step, true));
-            for premise in step.premises.iter().rev() {
-                stack.push((premise.as_deref().ok_or_else(missing)?, false));
-            }
-            continue;
-        }
-        let id = ids.len() + 1;
-        let premises = step.premises.iter().enumerate().map(|(i, p)| {
-            let p = p.as_deref().ok_or_else(missing)?;
-            let id = ids.get(&std::ptr::from_ref(p)).map(|id| format!("s{id}")).ok_or(Error::Shape("artifact: premise not emitted"))?;
-            // `ctor=s3` is how the artifact already spells a labelled premise; an
-            // empty label writes the id alone, which is what every other rule does.
-            match step.labels.get(i) {
-                Some(label) if !label.is_empty() => Ok(format!("{label}={id}")),
-                _ => Ok(id),
-            }
-        }).collect::<Result<Vec<_>, Error>>()?.join(",");
-        let args = if step.rule == "assume" {
-            let i = assumptions.iter().position(|p| *p == step.conclusion).unwrap_or_else(|| {
-                assumptions.push(step.conclusion.as_str());
-                assumptions.len() - 1
-            });
-            format!("h{}", i + 1)
-        } else { step.args.join(";") };
-        steps.push_str(&format!("step\ts{id}\t{}\t{args}\t{premises}\t{}\n", step.rule, step.conclusion));
-        ids.insert(ptr, id);
-    }
-    let mut out = format!("{}\nenv\t0\n", artifact::VERSION);
-    for (i, prop) in assumptions.into_iter().enumerate() {
-        out.push_str(&format!("assume\th{}\t{}\n", i + 1, prop));
-    }
-    out.push_str(&steps);
-    let id = ids.get(&std::ptr::from_ref(root)).ok_or_else(missing)?;
-    out.push_str(&format!("theorem\ts{id}\t{}\n", show_prop(theorem.concl())));
-    Ok(out)
+    // There is nothing to emit. The artifact was the recorded derivation, that
+    // record is gone with `Thm::trace`, and a printer that returned an empty string
+    // here would read as a derivation with no steps.
+    let _ = theorem;
+    Err(Error::Shape(
+        "artifact: no derivation was recorded - `Thm` carries no trace",
+    ))
 }
 
 #[cfg(test)]
