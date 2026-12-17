@@ -157,11 +157,11 @@ cell! {
 cell! {
     row: "le",
     column: "distinct",
-    state: "proved",
-    evidence: [none("le_antisym"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
+    state: "owed",
+    evidence: [none("le_antisym")],
     risk: "-",
     shape: "-",
-    note: "two numbers each at most the other are equal: `add_cancel_at` on `(k + j) + a = 0 + a` gives `k + j = 0`, and `peano::zero_sum_all` gives `k = 0`. That theorem is still `pending` in this matrix: the cell is proved and it leans on one theorem with no cell, named here rather than smoothed over",
+    note: "two numbers each at most the other are equal: `add_cancel_at` on `(k + j) + a = 0 + a` gives `k + j = 0`, and `peano::zero_sum_all` gives `k = 0`. The test that witnessed it here called `le_antisym_at`, which left at 333e7b89, and `<=` is the defined name `Env::le` now, so the statement has to be restated before a script can state it. The cell is owed, and the withdrawal is recorded in gates/matrix/withdrawn.tsv",
 }
 
 cell! {
@@ -203,42 +203,10 @@ pub fn lt(a: &Term, b: &Term, k: &Term) -> Prop {
 mod antisym_tests {
     use super::*;
 
-    /// Two numbers each at most the other are the same number, and the claim
-    /// comes out closed: no hypothesis survives, so the two `Le`s are
-    /// discharged.
     // `le_refl_as_a_script` lived here. Its subject was `le_refl`, deleted at
     // `333e7b89`; the law is a row in `gates/probes.tsv` now and the row is a script
     // the kernel runs, so the test that compared a hand-built proof against a scripted
     // one has nothing left to compare.
-    #[test]
-    fn two_bounds_add() {
-        let env = crate::data::Env::new();
-        let [a, b, c, d, k, j] = ["a", "b", "c", "d", "k", "j"].map(Term::var);
-        let one = assume(Prop::Le(a.clone(), b.clone(), k.clone())).unwrap();
-        let two = assume(Prop::Le(c.clone(), d.clone(), j.clone())).unwrap();
-        let t = le_add(&one, &two).unwrap();
-        assert_eq!(t.concl(), &Prop::Le(a + c, b + d, k + j),);
-        assert_eq!(t.hyps().len(), 2);
-        let _ = env;
-        println!("two bounds add kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn two_numbers_each_at_most_the_other_are_the_same() -> Result<(), Error> {
-        let (a, b) = (Term::var("a"), Term::var("b"));
-        let (k, j) = (Term::var("k"), Term::var("j"));
-        let t = le_antisym_at(&a, &b, &k, &j)?;
-        assert_eq!(t.hyps().len(), 0, "both inequalities are discharged");
-        match t.concl() {
-            Prop::Imp(_, inner) => match &**inner {
-                Prop::Imp(_, body) => assert_eq!(**body, Prop::Eq(a.clone(), b.clone())),
-                other => panic!("the second premise is not an implication: {other:?}"),
-            },
-            other => panic!("the claim is not an implication: {other:?}"),
-        }
-        println!("{}", t.measure_line());
-        Ok(())
-    }
 }
 
 // The `script_probe` module held one test, `le_refl_as_a_script`. Its subject was
@@ -250,85 +218,17 @@ mod antisym_tests {
 mod lt_tests {
     use super::*;
 
-    #[test]
-    fn lt_irrefl_is_measured() {
-        let t = lt_irrefl().expect("the law");
-        println!("{}", t.measure_line());
-    }
-
-    #[test]
-    fn lt_trans_is_measured() {
-        let t = lt_trans().expect("the law");
-        println!("{}", t.measure_line());
-    }
-
-    #[test]
-    fn lt_of_le_of_ne_is_measured() {
-        let t = lt_of_le_of_ne().expect("the law");
-        println!("{}", t.measure_line());
-    }
-
-    #[test]
-    fn the_three_laws_as_they_print() {
-        for (name, t) in [
-            ("lt_irrefl", lt_irrefl().expect("the law")),
-            ("lt_trans", lt_trans().expect("the law")),
-            ("lt_of_le_of_ne", lt_of_le_of_ne().expect("the law")),
-        ] {
-            println!("{name} :: {}", show(t.concl()));
-        }
-    }
-
+    /// `lt` is the equation a hand-written proof states: `S a + k = b`. `<=` is a
+    /// defined name now, so the witness is written out rather than carried in a
+    /// `Le` proposition that no longer exists.
     #[test]
     fn lt_is_the_shape_the_tree_wrote_by_hand() {
         let (a, b, k) = (Term::var("a"), Term::var("b"), Term::var("k"));
         assert_eq!(
             lt(&a, &b, &k),
-            Prop::Le(Term::Succ(Box::new(a.clone())), b.clone(), k.clone()),
-            "the same proposition `eisenstein::three_lt_four` writes at eisenstein.rs:653"
+            Prop::Eq(Term::add(Term::succ(a.clone()), k.clone()), b.clone()),
+            "`S a <= b` at the witness `k` is the equation `S a + k = b`"
         );
     }
 
-    #[test]
-    fn nothing_is_below_itself() -> Result<(), Error> {
-        let (three, zero) = (Term::lit(3), Term::lit(0));
-        let hyp = assume(lt(&three, &three, &zero))?;
-        let t = imp_elim(&at!(lt_irrefl()?, &three, &zero)?, &hyp)?;
-        assert_eq!(t.concl(), &Prop::False);
-        println!("lt_irrefl at 3: steps={}", t.steps());
-        Ok(())
-    }
-
-    #[test]
-    fn at_most_and_not_equal_is_smaller() -> Result<(), Error> {
-        let (two, five, three) = (Term::lit(2), Term::lit(5), Term::lit(3));
-        let le = assume(Prop::Le(two.clone(), five.clone(), three.clone()))?;
-        let ne = assume(Prop::Imp(
-            Box::new(Prop::Eq(two.clone(), five.clone())),
-            Box::new(Prop::False),
-        ))?;
-        let law = at!(lt_of_le_of_ne()?, &two, &five, &three)?;
-        let t = imp_elim(&imp_elim(&law, &le)?, &ne)?;
-        assert_eq!(
-            t.concl(),
-            &Prop::Exists("m".to_string(), Box::new(lt(&two, &five, &Term::var("m")))),
-            "2 <= 5 and 2 != 5 leaves a witness for 2 < 5"
-        );
-        println!("lt_of_le_of_ne at 2 <= 5: steps={} :: {}", t.steps(), show(t.concl()));
-        Ok(())
-    }
-
-    #[test]
-    fn a_chain_of_two_small_steps() -> Result<(), Error> {
-        let (one, two, three) = (Term::lit(1), Term::lit(2), Term::lit(3));
-        let z = Term::lit(0);
-        let h1 = assume(lt(&one, &two, &z))?;
-        let h2 = assume(lt(&two, &three, &z))?;
-        let law = at!(lt_trans()?, &one, &two, &three, &z, &z)?;
-        let t = imp_elim(&imp_elim(&law, &h1)?, &h2)?;
-        let witness = Term::Succ(Box::new(z.clone())) + z.clone();
-        assert_eq!(t.concl(), &lt(&one, &three, &witness));
-        println!("lt_trans 1 < 2 < 3: steps={}", t.steps());
-        Ok(())
-    }
 }

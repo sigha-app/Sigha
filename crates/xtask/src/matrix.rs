@@ -118,7 +118,11 @@ const COLUMNS: [&str; 11] = [
 /// pin: cells may be added, and a cell may change state, but the two counts
 /// below cannot go down without someone changing this line on purpose.
 const FLOOR_CELLS: usize = 66;
-const FLOOR_PROVED: usize = 16;
+/// Sixteen until `le/distinct` lost its witness: the test that proved it called
+/// `le_antisym_at`, which left at `333e7b89`, and `<=` is the defined name
+/// `Env::le` now. The withdrawal is in `gates/matrix/withdrawn.tsv`, and the
+/// floor moves with the count the tool prints - fifteen.
+const FLOOR_PROVED: usize = 15;
 
 /// The reasons a theorem is not a cell. A reason outside this list is a word
 /// nobody defined, and the row is refused rather than counted.
