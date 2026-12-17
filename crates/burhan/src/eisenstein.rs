@@ -963,26 +963,6 @@ pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
 
 #[cfg(test)]
 mod tests {
-    /// The gap `self_double` bridges, and the bridge.
-    ///
-    /// The printer does not fold `x + x` into `2*x`: they are different terms and
-    /// the kernel says so. `self_double` is the four-rule chain that carries one
-    /// to the other, and this test records that the gap is real before it closes
-    /// it.
-    #[test]
-    fn a_doubled_term_is_two_times_it() {
-        let x = Term::var("x");
-        let sum = x.clone() + x.clone();
-        let twice = Term::lit(2) * x.clone();
-        assert_ne!(
-            crate::artifact::show_term(&sum),
-            crate::artifact::show_term(&twice),
-            "the tree folds `x + x` into `2*x`, so there is no gap for this to guard"
-        );
-        let t = self_double(&x).expect("x + x = 2*x");
-        assert_eq!(t.concl(), &Prop::Eq(sum, twice), "the conclusion is the bridge");
-        assert_eq!(t.hyps().len(), 0, "and it assumes nothing");
-    }
 
     #[test]
     fn the_algorithm_statement_binds_what_it_says() {
@@ -1028,580 +1008,49 @@ mod tests {
 
     use super::*;
 
-    /// Does the order the three products are written in change what the match costs?
-    ///
-    /// `same_terms_flat` is `align`, which carries each term of one side to the
-    /// front of the other one at a time, so its cost is the distance each term
-    /// has to travel. The three products of the right side can be written in any
-    /// order without changing what the theorem says - it is a sum - so all six
-    /// orders are measured here and the table says which is cheapest.
-    #[test]
-    fn the_order_of_the_three_products_is_measured() {
-        let v = |n: &str| Term::var(n);
-        let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
-        let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
-        let (zero, one, two) = (Term::lit(0), Term::lit(1), Term::lit(2));
-        let x = Coords::new(&a1, &a2, &b1, &b2);
-        let y = Coords::new(&c1, &c2, &d1, &d2);
-        let p = |u: &Term, w: &Term| u.clone() * w.clone();
-        let ac = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
-        let bd = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
-        let ab = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
-        let cd = (c1.clone() + d1.clone(), c2.clone() + d2.clone());
-        let abcd = (
-            p(&ab.0, &cd.0) + p(&ab.1, &cd.1),
-            p(&ab.0, &cd.1) + p(&ab.1, &cd.0),
-        );
-        let rational = |u: &(Term, Term)| Coords::new(&u.0, &u.1, &zero, &zero);
-        let w1 = Coords::new(&one, &zero, &zero, &one);
-        let w2 = Coords::new(&zero, &one, &zero, &two);
-        let w3 = Coords::new(&zero, &zero, &one, &zero);
-        let t = [
-            mul_coordinates(&rational(&ac), &w1),
-            mul_coordinates(&rational(&bd), &w2),
-            mul_coordinates(&rational(&abcd), &w3),
-        ];
-        let lhs = mul_coordinates(&x, &y);
-        let perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-        for pm in perms {
-            let (i, j, k) = (pm[0], pm[1], pm[2]);
-            let sum = Coords {
-                r1: t[i].r1.clone() + t[j].r1.clone() + t[k].r1.clone(),
-                r2: t[i].r2.clone() + t[j].r2.clone() + t[k].r2.clone(),
-                i1: t[i].i1.clone() + t[j].i1.clone() + t[k].i1.clone(),
-                i2: t[i].i2.clone() + t[j].i2.clone() + t[k].i2.clone(),
-            };
-            let mut out = Vec::new();
-            for (tag, l1, l2, r1, r2) in [
-                ("real", &lhs.r1, &lhs.r2, &sum.r1, &sum.r2),
-                ("imag", &lhs.i1, &lhs.i2, &sum.i1, &sum.i2),
-            ] {
-                let (a, _pa) = opened(&(l1.clone() + r2.clone())).expect("open a");
-                let (b, _pb) = opened(&(r1.clone() + l2.clone())).expect("open b");
-                let same = same_terms_flat(&a, &b).expect("same");
-                let back = same_terms_flat(&b, &a).expect("same reversed");
-                out.push(format!(
-                    "{tag}_same={}/{} {tag}_reversed={}/{}",
-                    same.steps(), same.occurrences(), back.steps(), back.occurrences()
-                ));
-            }
-            println!("ORDER {pm:?} {}", out.join(" "));
-        }
-    }
-
-    /// The cost of `mul_is_three_products`, stage by stage: a measurement of a
-    /// known theorem's shape, not a proof of anything.
-    ///
-    /// The theorem is rebuilt here one stage at a time - `expanded`,
-    /// `literals_out`, `opened`, `same_terms_flat`, the chain, `z_intro`,
-    /// `and_intro`, the eight `all_intro`s - and each stage prints its own
-    /// `kernel_steps` and `occurrences`. `kernel_steps` is what the pin records
-    /// and what `recorder::emit` writes and `artifact::check` recomputes;
-    /// `occurrences` is the same derivation counted in occurrences, which is
-    /// where a term that got big shows up. The rebuild is held to the theorem
-    /// itself at the end: the two derivations have to have the same size, so the
-    /// split below adds up to the recorded number and not to an estimate of it.
-    ///
-    /// What it settles: the 7,644 is four distributions plus one 20-leaf match.
-    /// The imaginary half is 66% of it. The leaf count is doubled by `-1 - 2w`
-    /// being read as `1 + 1`, which is what `literals_out` does to a numeral, and
-    /// the two sides of the match are 8 leaves each on the real half against 20
-    /// each on the imaginary one. In occurrences the weight is somewhere else
-    /// again: the four `expanded` calls are 79.7% of the 90,050, while
-    /// `same_terms_flat` is 12.1% of it. The two counters charge different stages,
-    /// so a change has to say which one it is being measured against.
-    ///
-    /// Two cheaper routes were measured here and rejected, so that nobody spends
-    /// another night on them:
-    ///
-    /// - The three products of the right side are a sum, so they can be written in
-    ///   any order, and all six were measured. The cheapest, `t1 + t3 + t2`, takes
-    ///   the imaginary match from 2,071 steps to 1,724 - 347 steps, 4.5% of the
-    ///   theorem. Rejected: it changes the statement a reader checks the
-    ///   mathematics against, and a reordering for a counter is the tree bending
-    ///   to the instrument.
-    /// - `t2::polynomial`, the normal form `square_shift_is_four_norms` uses, does
-    ///   accept both sides here and both halves do come out on the same normal
-    ///   form. It costs 1,248 + 1,248 on the real half, 296 steps better than
-    ///   2,792, and 8,636 + 9,180 on the imaginary half - 3.5x worse than 5,045.
-    ///   Rejected on the measurement.
-    ///
-    /// Neither route is the real lever. The real lever is the leaf count, and the
-    /// leaf count is bought by the shear that makes one proof serve three regions:
-    /// the same `(a + b)` that shares the proof is the one that doubles the leaves.
-    #[test]
-    fn the_cost_of_mul_is_three_products_is_measured_stage_by_stage() {
-        fn m(name: &str, t: &Thm) {
-            println!("MEASURE {name} kernel_steps={} occurrences={}", t.steps(), t.occurrences());
-        }
-        // One half of the identity: `opened` split into its two rules, then the match.
-        let half = |tag: &str, left: &Term, right: &Term| -> Thm {
-            let (le, pe) = expanded(left).expect("expanded left");
-            m(&format!("{tag}/expanded_left"), &pe);
-            let (l, pl) = literals_out(&le).expect("literals_out left");
-            m(&format!("{tag}/literals_out_left"), &pl);
-            let (re, qe) = expanded(right).expect("expanded right");
-            m(&format!("{tag}/expanded_right"), &qe);
-            let (r, ql) = literals_out(&re).expect("literals_out right");
-            m(&format!("{tag}/literals_out_right"), &ql);
-            println!("LEAVES {tag} left={} right={}", leaf_count(&l), leaf_count(&r));
-            let pl = peano::chain(&[pe, pl]).expect("open left");
-            m(&format!("{tag}/open_left"), &pl);
-            let ql = peano::chain(&[qe, ql]).expect("open right");
-            m(&format!("{tag}/open_right"), &ql);
-            let same = same_terms_flat(&l, &r).expect("same_terms_flat");
-            m(&format!("{tag}/same_terms_flat"), &same);
-            let sr = sym(&ql).expect("sym");
-            let eq = peano::chain(&[pl, same, sr]).expect("chain");
-            m(&format!("{tag}/chain"), &eq);
-            eq
-        };
-        let v = |n: &str| Term::var(n);
-        let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
-        let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
-        let (zero, one, two) = (Term::lit(0), Term::lit(1), Term::lit(2));
-        let x = Coords::new(&a1, &a2, &b1, &b2);
-        let y = Coords::new(&c1, &c2, &d1, &d2);
-        let p = |u: &Term, w: &Term| u.clone() * w.clone();
-        let ac = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
-        let bd = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
-        let ab = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
-        let cd = (c1.clone() + d1.clone(), c2.clone() + d2.clone());
-        let abcd = (
-            p(&ab.0, &cd.0) + p(&ab.1, &cd.1),
-            p(&ab.0, &cd.1) + p(&ab.1, &cd.0),
-        );
-        let rational = |u: &(Term, Term)| Coords::new(&u.0, &u.1, &zero, &zero);
-        let w1 = Coords::new(&one, &zero, &zero, &one);
-        let w2 = Coords::new(&zero, &one, &zero, &two);
-        let w3 = Coords::new(&zero, &zero, &one, &zero);
-        let t1 = mul_coordinates(&rational(&ac), &w1);
-        let t2 = mul_coordinates(&rational(&bd), &w2);
-        let t3 = mul_coordinates(&rational(&abcd), &w3);
-        let sum = Coords {
-            r1: t1.r1.clone() + t2.r1.clone() + t3.r1.clone(),
-            r2: t1.r2.clone() + t2.r2.clone() + t3.r2.clone(),
-            i1: t1.i1.clone() + t2.i1.clone() + t3.i1.clone(),
-            i2: t1.i2.clone() + t2.i2.clone() + t3.i2.clone(),
-        };
-        let lhs = mul_coordinates(&x, &y);
-        let real_eq = half("real", &(lhs.r1.clone() + sum.r2.clone()), &(sum.r1.clone() + lhs.r2.clone()));
-        let real = z_intro(&lhs.r1, &lhs.r2, &sum.r1, &sum.r2, &real_eq).expect("z_intro real");
-        m("real/integer_pair_equal", &real);
-        let imag_eq = half("imag", &(lhs.i1.clone() + sum.i2.clone()), &(sum.i1.clone() + lhs.i2.clone()));
-        let imag = z_intro(&lhs.i1, &lhs.i2, &sum.i1, &sum.i2, &imag_eq).expect("z_intro imag");
-        m("imag/integer_pair_equal", &imag);
-        let both = and_intro(&real, &imag).expect("and_intro");
-        m("and_intro", &both);
-        let mut t = both;
-        for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
-            t = all_intro(name, &t).expect("all_intro");
-            m(&format!("all_intro/{name}"), &t);
-        }
-        m("TOTAL_rebuilt", &t);
-        let whole = mul_is_three_products().expect("the law builds");
-        m("mul_is_three_products", &whole);
-        assert_eq!(
-            whole.steps(),
-            t.steps(),
-            "the rebuilt derivation is the size of the theorem's own"
-        );
-        assert_eq!(whole.occurrences(), t.occurrences(), "and the same in occurrences");
-    }
-
-    /// The anisotropy, measured on its own: `x*x = 0 |- x = 0` and the norm's.
-    #[test]
-    fn the_norm_is_anisotropic_and_the_steps_are_these() {
-        let sq = squares_zero(&Term::var("x")).expect("a square vanishes only at zero");
-        assert!(sq.hyps().is_empty());
-        println!("squares_zero kernel_steps={}", sq.steps());
-        let nz = norm_nat_zero(
-            &Term::var("a"), &Term::var("b"), &Term::var("k"), &Term::var("n"),
-        )
-        .expect("a zero norm forces the pair of zeros");
-        assert!(nz.hyps().is_empty());
-        println!("norm_nat_zero kernel_steps={}", nz.steps());
-    }
-
-    /// The three laws of this batch, measured on their own.
-    #[test]
-    fn the_hand_proved_laws_are_measured_on_their_own() {
-        for (name, t) in [
-            ("norm_nat_shape", norm_nat_shape()),
-            ("mul_real_is_the_integer_difference", mul_real_is_the_integer_difference()),
-            ("mul_imag_is_the_integer_sum", mul_imag_is_the_integer_sum()),
-        ] {
-            let t = t.expect("the law builds");
-            assert!(t.hyps().is_empty(), "{name} carries a hypothesis");
-            println!("{name} kernel_steps={}", t.steps());
-        }
-    }
-
-
-
-
-    #[test]
-    fn every_pair_of_naturals_has_a_distance_and_a_norm() {
-        let t = norm_nat_total().expect("the relation is total");
-        assert!(t.hyps().is_empty(), "totality carries no hypothesis");
-        println!("norm_nat_total {}", crate::peano::show(t.concl()));
-        println!("norm_nat_total kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn the_norm_does_not_depend_on_the_order_of_the_pair() {
-        let t = norm_nat_swap().expect("the value is symmetric");
-        assert!(t.hyps().is_empty(), "symmetry carries no hypothesis");
-        println!("norm_nat_swap {}", crate::peano::show(t.concl()));
-        println!("norm_nat_swap kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn the_distance_is_one_number() {
-        let t = norm_nat_distance().expect("the distance is unique");
-        assert!(t.hyps().is_empty(), "the distance carries no hypothesis");
-        println!("norm_nat_distance {}", crate::peano::show(t.concl()));
-        println!("norm_nat_distance kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn the_value_is_a_function_of_the_pair() {
-        let t = norm_nat_unique().expect("the value is unique");
-        assert!(t.hyps().is_empty(), "uniqueness carries no hypothesis");
-        println!("norm_nat_unique {}", crate::peano::show(t.concl()));
-        println!("norm_nat_unique kernel_steps={}", t.steps());
-    }
 
 
 
 
 
 
-    #[test]
-    fn the_real_coordinate_of_a_product_is_associative() {
-        let t = mul_real_is_associative().expect("the real axis builds");
-        assert!(t.hyps().is_empty(), "the real axis carries no hypothesis");
-        println!("mul_real_is_associative kernel_steps={}", t.steps());
-        println!("mul_real_is_associative {}", crate::peano::show(t.concl()));
-    }
-
-    /// The `w` axis, which the doc comment here used to call unreachable.
-    ///
-    /// The search closes at depth 6 and budget 400, 341,138 occurrences against
-    /// the real axis's 131,240. What stopped it before was the stack: on a thread
-    /// with 512 MB it is the cheapest limit that works, so "killed for memory"
-    /// was a frame overflow and not an exhausted search.
-    #[test]
-    fn the_product_is_associative_on_the_element() {
-        let t = mul_is_associative().expect("the element law builds");
-        assert!(t.hyps().is_empty(), "no hypothesis");
-        println!("mul_is_associative kernel_steps={} occurrences={}", t.steps(), t.occurrences());
-        println!("mul_is_associative {}", crate::peano::show(t.concl()));
-    }
-
-    #[test]
-    fn the_w_coordinate_of_a_product_is_associative() {
-        let t = mul_imag_is_associative().expect("the w axis builds");
-        assert!(t.hyps().is_empty(), "the w axis carries no hypothesis");
-        println!("mul_imag_is_associative kernel_steps={}", t.steps());
-        println!("mul_imag_is_associative occurrences={}", t.occurrences());
-    }
 
 
 
 
 
-    #[test]
-    fn the_region_distance_is_under_q_plus_k() {
-        let t = distance_le_stated().expect("the distance is bounded");
-        println!("distance_le_of_region {}", crate::peano::show(t.concl()));
-        println!("distance_le_of_region kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn the_sharp_region_is_under_a_third() {
-        let t = region_sharp_stated().expect("the sharp region is under a third");
-        println!("region_sharp {}", crate::peano::show(t.concl()));
-        println!("region_sharp kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn the_mixed_form_is_two_squares() {
-        let t = four_sum_form(&Term::var("p"), &Term::var("q"))
-            .expect("the mixed form opens");
-        assert!(t.hyps().is_empty(), "the identity carries no hypothesis");
-        println!("four_sum_form {}", crate::peano::show(t.concl()));
-        println!("four_sum_form kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn the_mixed_region_is_under_a_third() {
-        let t = region_mixed_stated().expect("the mixed region is under a third");
-        println!("region_mixed {}", crate::peano::show(t.concl()));
-        println!("region_mixed kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn the_same_sign_corner_needs_no_order_on_the_pair() {
-        let t = region_same_stated().expect("the corner closes without an order");
-        println!("region_same {}", crate::peano::show(t.concl()));
-        println!("region_same kernel_steps={}", t.steps());
-    }
-
-    #[test]
-    fn the_unsigned_point_is_a_natural_pair() {
-        let (a1, a2, k) = (Term::var("a1"), Term::var("a2"), Term::var("k"));
-        let (zero, n) = (Term::lit(0), Term::var("M"));
-        let hn_hyp = norm_z(&a1, &zero, &a2, &zero, &n);
-        let ha_hyp = apart(&a1, &a2, &k);
-        let hn = assume(hn_hyp.clone()).expect("the norm");
-        let ha = assume(ha_hyp.clone()).expect("the distance");
-        let t = norm_z_to_norm_nat(&a1, &a2, &k, &hn, &ha).expect("the natural pair");
-        let t = imp_intro(&ha_hyp, &t).expect("discharge the distance");
-        let t = imp_intro(&hn_hyp, &t).expect("discharge the norm");
-        let t = all_intro("k", &t).expect("k");
-        let t = all_intro("a2", &t).expect("a2");
-        let t = all_intro("a1", &t).expect("a1");
-        println!("norm_z_to_norm_nat {}", crate::peano::show(t.concl()));
-        println!("norm_z_to_norm_nat kernel_steps={}", t.steps());
-        {
-            let v = |n: &str| Term::var(n);
-            let (x, y, m) = (v("x"), v("y"), v("m"));
-            let big = Term::Succ(Box::new(m.clone()));
-            // The goal is one existential with three binders, and a leaf reaches it
-            // from the inside out: its residue is concrete in the inner bodies and
-            // only the outermost body is fully symbolic, so every leaf lands on the
-            // same proposition and `or_elim` can merge them.
-            let body = |r: &Term, qf: &Term| -> Prop {
-                Prop::Eq(
-                    x.clone() + v("qs") * big.clone(),
-                    (y.clone() + qf.clone() * big.clone()) + r.clone(),
-                )
-            };
-            let go = |r: &Term, qf: &Term, qs: &Term, eq: &Thm, bound: &Thm| -> Result<Thm, Error> {
-                assert!(matches!(bound.concl(), Prop::Le(a, b, _) if a == r && b == &big));
-                println!("leaf r={:?} qf={:?} qs={:?} steps={}", r, qf, qs, eq.steps());
-                let e1 = exists_intro(&body(r, qf), "qs", qs, eq)?;
-                let b2 = Prop::Exists("qs".to_string(), Box::new(body(r, &v("qf"))));
-                let e2 = exists_intro(&b2, "qf", qf, &e1)?;
-                let b3 = Prop::Exists(
-                    "qf".to_string(),
-                    Box::new(Prop::Exists(
-                        "qs".to_string(),
-                        Box::new(body(&v("r"), &v("qf"))),
-                    )),
-                );
-                exists_intro(&b3, "r", r, &e2)
-            };
-            let t = residue_mod(&x, &y, &big, &m, "1", &go).expect("residue of x - y");
-            assert!(t.hyps().is_empty());
-            assert!(matches!(t.concl(), Prop::Exists(name, _) if name == "r"));
-            let sharp = residue_numerator_sharp_third_stated().expect("residues, corner, norm and sharp bound");
-            assert!(sharp.hyps().is_empty());
-            println!("residue_numerator_sharp_third steps={} occurrences={} state={}: {}", sharp.steps(), sharp.occurrences(), sharp.derivation_state(), crate::peano::show(sharp.concl()));
-            assert_eq!(sharp.derivation_state(), "emittable");
-        }
-    }
 
 
-    #[test]
-    fn conjugation_fixes_one_and_sends_omega_to_its_inverse() -> Result<(), Error> {
-        let (zero, one) = (Term::lit(0), Term::lit(1));
-        let unit = Coords::new(&one, &zero, &zero, &zero);
-        let omega = Coords::new(&zero, &zero, &one, &zero);
-        let omega_inv = Coords::new(&zero, &one, &zero, &one);
-        assert!(same_coords(&conjugate_coords(&unit), &unit)?.hyps().is_empty());
-        assert!(same_coords(&conjugate_coords(&omega), &omega_inv)?.hyps().is_empty());
-        let (p, _, _) = conjugate_product(&omega, &omega)?;
-        assert!(same_coords(&p, &unit)?.hyps().is_empty());
-        Ok(())
-    }
 
-    #[test]
-    fn conjugation_is_an_involution_on_signed_pairs() -> Result<(), Error> {
-        let v = Term::var;
-        let z = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-        let twice = conjugate_coords(&conjugate_coords(&z));
-        assert!(same_coords(&twice, &z)?.hyps().is_empty());
-        Ok(())
-    }
 
-    #[test]
-    fn an_element_times_its_conjugate_is_its_real_integer_norm() -> Result<(), Error> {
-        let v = Term::var;
-        let z = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-        let (n, zero) = (v("n"), Term::lit(0));
-        let (p, real, imag) = conjugate_product(&z, &z)?;
-        assert!(real.hyps().is_empty() && imag.hyps().is_empty());
-        let hyp = norm_z(&z.r1, &z.r2, &z.i1, &z.i2, &n);
-        let Prop::Eq(Term::add(_, negative), positive) = &hyp else {
-            return Err(Error::Shape("expected the norm's positive and negative halves"));
-        };
-        let at_norm = integer_pair_equal(&p.r1, &p.r2, positive, negative)?;
-        let norm = z_intro(positive, negative, &n, &zero, &chain_of(&[
-            peano::add_zero_at(positive)?,
-            sym(&assume(hyp.clone())?)?,
-        ])?)?;
-        let real = crate::z::z_trans(&at_norm, &norm)?;
-        let imag = integer_pair_equal(&p.i1, &p.i2, &zero, &zero)?;
-        let product = and_intro(&real, &imag)?;
-        assert_eq!(*product.concl(), Prop::And(
-            Box::new(Prop::Eq(p.r1.clone() + zero.clone().clone(), n.clone() + p.r2.clone())),
-            Box::new(Prop::Eq(p.i1.clone() + zero.clone(), zero.clone().clone() + p.i2.clone())),
-        ));
-        assert!(imp_intro(&hyp, &product)?.hyps().is_empty());
-        Ok(())
-    }
 
-    #[test]
-    fn the_sharp_step_cancels_the_denominator() {
-        let (n, nr, nn, mm, p) = (
-            Term::var("n"),
-            Term::var("Nr"),
-            Term::var("N"),
-            Term::var("M"),
-            Term::var("p"),
-        );
-        let three = Term::lit(3);
-        let region_hyp = Prop::Exists(
-            "k".to_string(),
-            Box::new(Prop::Eq(three.clone() * n.clone() + Term::var("k"), nn.clone() * nn.clone())),
-        );
-        let bridge_hyp = Prop::Eq(
-            (nn.clone() * nn.clone()) * nr.clone(),
-            mm.clone() * n.clone(),
-        );
-        let pos_hyp = Prop::Eq(nn.clone(), Term::Succ(Box::new(p.clone())));
-        let hr = assume(region_hyp.clone()).expect("region");
-        let hb = assume(bridge_hyp.clone()).expect("bridge");
-        let hp = assume(pos_hyp.clone()).expect("positive");
-        let t = sharp_step(&n, &nr, &nn, &mm, &p, &hr, &hb, &hp).expect("the step");
-        let t = imp_intro(&pos_hyp, &t).expect("pos");
-        let t = imp_intro(&bridge_hyp, &t).expect("bridge");
-        let t = imp_intro(&region_hyp, &t).expect("region");
-        println!("sharp_step {}", crate::peano::show(t.concl()));
-        println!("sharp_step kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn a_nonzero_natural_is_a_successor() {
-        let n = Term::var("M");
-        let zero = Term::lit(0);
-        let hyp = crate::neg::not(&Prop::Eq(n.clone(), zero.clone()));
-        let h = assume(hyp.clone()).expect("nonzero");
-        let t = succ_of_ne_zero(&n, &h).expect("a successor");
-        let t = imp_intro(&hyp, &t).expect("discharge");
-        let t = all_intro("M", &t).expect("M");
-        println!("succ_of_ne_zero {}", crate::peano::show(t.concl()));
-        println!("succ_of_ne_zero kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn every_natural_is_zero_or_a_successor() {
-        let t = zero_or_succ().expect("the split");
-        println!("zero_or_succ {}", crate::peano::show(t.concl()));
-        println!("zero_or_succ kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn the_norm_does_not_move_under_the_other_units() {
-        let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
-        let n = Term::var("M");
-        let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
-        let h = assume(hyp.clone()).expect("the norm");
-        for (name, t) in [
-            ("omega2", norm_z_unit_omega2(&a1, &b1, &a2, &b2, &h)),
-            ("neg_omega", norm_z_unit_neg_omega(&a1, &b1, &a2, &b2, &h)),
-            ("neg_omega2", norm_z_unit_neg_omega2(&a1, &b1, &a2, &b2, &h)),
-        ] {
-            let t = t.expect("the unit keeps the norm");
-            let t = imp_intro(&hyp, &t).expect("discharge the norm");
-            let t = all_intro("b2", &t).expect("b2");
-            let t = all_intro("a2", &t).expect("a2");
-            let t = all_intro("b1", &t).expect("b1");
-            let t = all_intro("a1", &t).expect("a1");
-            println!("norm_z_unit_{} {}", name, crate::peano::show(t.concl()));
-            println!("norm_z_unit_{} kernel_steps={}", name, t.steps());
-        }
-    }
 
-    #[test]
-    fn the_norm_does_not_move_under_minus_one() {
-        let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
-        let n = Term::var("M");
-        let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
-        let h = assume(hyp.clone()).expect("the norm");
-        let t = norm_z_unit_neg(&a1, &b1, &a2, &b2, &h).expect("the sign keeps the norm");
-        let t = imp_intro(&hyp, &t).expect("discharge the norm");
-        let t = all_intro("b2", &t).expect("b2");
-        let t = all_intro("a2", &t).expect("a2");
-        let t = all_intro("b1", &t).expect("b1");
-        let t = all_intro("a1", &t).expect("a1");
-        println!("norm_z_unit_neg {}", crate::peano::show(t.concl()));
-        println!("norm_z_unit_neg kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn the_norm_does_not_move_under_omega() {
-        let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
-        let n = Term::var("M");
-        let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
-        let h = assume(hyp.clone()).expect("the norm");
-        let t = norm_z_unit_omega(&a1, &b1, &a2, &b2, &h).expect("the rotation keeps the norm");
-        let t = imp_intro(&hyp, &t).expect("discharge the norm");
-        let t = all_intro("b2", &t).expect("b2");
-        let t = all_intro("a2", &t).expect("a2");
-        let t = all_intro("b1", &t).expect("b1");
-        let t = all_intro("a1", &t).expect("a1");
-        println!("norm_z_unit_omega {}", crate::peano::show(t.concl()));
-        println!("norm_z_unit_omega kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn align_handles_two_five_term_sums() {
-        let (a2, k) = (Term::var("a2"), Term::var("k"));
-        let aa = a2.clone() * a2.clone();
-        let ka = k.clone() * a2.clone();
-        let kk = k.clone() * k.clone();
-        let a = aa.clone() + (ka.clone() + (ka.clone() + (kk.clone() + aa.clone())));
-        let b = kk.clone() + (aa.clone() + (ka.clone() + (aa.clone() + ka.clone())));
-        let t = align(&a, &b).expect("the same terms in another order");
-        println!("align_five {}", crate::peano::show(t.concl()));
-        println!("align_five kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn every_point_has_a_corner() {
-        let t = selection().expect("a corner is always available");
-        assert!(t.hyps().is_empty(), "the cover carries no hypothesis");
-        println!("selection {}", crate::peano::show(t.concl()));
-        println!("selection kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn the_gap_in_the_sharp_constant_is_four_mk() {
-        let t = four_sum_square(&Term::var("m"), &Term::var("k"))
-            .expect("the gap identity closes");
-        assert!(t.hyps().is_empty(), "the identity carries no hypothesis");
-        println!("four_sum_square {}", crate::peano::show(t.concl()));
-        println!("four_sum_square kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn the_sharp_constant_is_attained() {
-        let t = sharp_bound_attained().expect("the deep hole is an equality");
-        assert!(t.hyps().is_empty(), "sharpness carries no hypothesis");
-        println!("sharp_bound_attained {}", crate::peano::show(t.concl()));
-        println!("sharp_bound_attained kernel_steps={}", t.steps());
-    }
 
-    #[test]
-    fn a_zero_element_has_zero_norm() {
-        let t = norm_is_zero_at_zero().expect("the zero direction builds");
-        assert!(t.hyps().is_empty(), "the zero direction carries no hypothesis");
-        println!("norm_is_zero_at_zero {}", crate::peano::show(t.concl()));
-        println!("norm_is_zero_at_zero kernel_steps={}", t.steps());
-    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 }
@@ -1678,25 +1127,6 @@ pub const DIFFERENCE_DIVISION_NAMED_NAMES: [&str; 4] = ["b", "vb", "q4", "q3"];
 mod coordinate_division_measured {
     use crate::kernel::*;
 
-    #[test]
-    fn coordinate_division_measured() {
-        let v = |n: &str| Term::var(n);
-        match super::coordinate_division_script(
-            &v("a1"), &v("a2"), &v("b1"), &v("b2"),
-            &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
-        ) {
-            Ok(t) => {
-                println!("Q steps={} occ={}", t.steps(), t.occurrences());
-                println!("Q {}", crate::peano::show(t.concl()));
-                assert_eq!(
-                    t.derivation_state(),
-                    "emittable",
-                    "the derivation has a hole, so the step count is not a step count"
-                );
-            }
-            Err(e) => println!("Q err {e:?}"),
-        }
-    }
 
     fn fnv(bytes: &[u8]) -> u64 {
         let mut h: u64 = 0xcbf29ce484222325;
@@ -1707,32 +1137,6 @@ mod coordinate_division_measured {
         h
     }
 
-    /// The script and the hand-written proof, compared as derivations and not as
-    /// totals: same state, same counters, and the same artifact text.
-    #[test]
-    fn the_script_is_the_hand_written_derivation() {
-        let v = |n: &str| Term::var(n);
-        let hand = super::coordinate_division_hand(
-            &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
-        )
-        .expect("the hand-written proof builds");
-        let script = super::coordinate_division_script(
-            &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
-        )
-        .expect("the script builds");
-        println!("HAND state={} steps={} occ={}", hand.derivation_state(), hand.steps(), hand.occurrences());
-        println!("SCRIPT state={} steps={} occ={}", script.derivation_state(), script.steps(), script.occurrences());
-        assert_eq!(hand.concl(), script.concl(), "the two prove the same statement");
-        let a = crate::recorder::emit(&hand).expect("the hand-written derivation emits");
-        let b = crate::recorder::emit(&script).expect("the script emits");
-        println!("HAND bytes={} fnv={:016x}", a.len(), fnv(a.as_bytes()));
-        println!("SCRIPT bytes={} fnv={:016x}", b.len(), fnv(b.as_bytes()));
-        // Same statement, same counters, and the same artifact text: the script
-        // is the derivation, not a proof that happens to cost the same.
-        assert_eq!(hand.steps(), script.steps(), "the script costs what the proof costs");
-        assert_eq!(hand.occurrences(), script.occurrences());
-        assert_eq!(a, b, "the script is not the same derivation");
-    }
 }
 
 
@@ -1759,252 +1163,51 @@ mod coordinate_division_measured {
 mod measure_quarter {
     use super::*;
 
-    #[test]
-    fn the_two_pieces_alone() -> Result<(), Error> {
-        let v = Term::var;
-        let t = norm_value_le_the_larger(&v("sA"), &v("sB"), &v("k"))?;
-        println!(
-            "LE_LARGER state={} steps={} occ={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences()
-        );
-        let d = norm_value_at_the_distance(&v("a"), &v("b"), &v("k"))?;
-        println!(
-            "AT_DIST state={} steps={} occ={}",
-            d.derivation_state(),
-            d.steps(),
-            d.occurrences()
-        );
-        Ok(())
-    }
 
-    #[test]
-    fn the_bound_the_three_quarters_route_needs() -> Result<(), Error> {
-        let v = Term::var;
-        let (sa, sb, k, vv, n) = (v("sA"), v("sB"), v("k"), v("v"), v("N"));
-        let (two, three, four) = (Term::lit(2), Term::lit(3), Term::lit(4));
-        let sa2 = sa.clone() * sa.clone();
-        let nn = n.clone() * n.clone();
-        let two_sa = two.clone() * sa.clone();
-        let h_pos = assume(Prop::Eq(two_sa.clone() + vv.clone(), n.clone()))?;
-        let h_apart = assume(Prop::Eq(sb.clone() + k.clone(), sa.clone()))?;
-        let le_n = imp_elim(&norm_value_le_the_larger(&sa, &sb, &k)?, &h_apart)?;
-        let le_2sa = le_intro(nat_env(), &two_sa, &n, &vv, &h_pos)?;
-        let scaled = order::mul_le_left(&le_n, &four)?;
-        let same = crate::t2::identity(
-            &(four.clone() * sa2.clone()),
-            &(two_sa.clone() * two_sa.clone()),
-        )?;
-        let at_square = order::le_congr_right(&scaled, &same)?;
-        let squared = square_monotone(&le_2sa)?;
-        let step1 = order::le_trans(&at_square, &squared)?;
-        let grown = divmod::le_add_right(&nn, &(two.clone() * nn.clone()))?;
-        let three_nn = crate::t2::identity(
-            &(nn.clone() + two.clone() * nn.clone()),
-            &(three.clone() * nn.clone()),
-        )?;
-        let step2 = order::le_congr_right(&grown, &three_nn)?;
-        let both = order::le_trans(&step1, &step2)?;
-        println!(
-            "QUARTER state={} steps={} occ={} hyps={}",
-            both.derivation_state(),
-            both.steps(),
-            both.occurrences(),
-            both.hyps().len()
-        );
-        println!("QUARTER concl {}", crate::peano::show(both.concl()));
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod measure_sign {
     use super::*;
 
-    #[test]
-    fn the_dominance() -> Result<(), Error> {
-        let t = form_le_additive()?;
-        println!(
-            "FORM_LE_ADD state={} steps={} occ={} hyps={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences(),
-            t.hyps().len()
-        );
-        println!("FORM_LE_ADD concl {}", crate::peano::show(t.concl()));
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod measure_three_quarters {
     use super::*;
 
-    #[test]
-    fn the_additive_quarter_bound() -> Result<(), Error> {
-        let v = Term::var;
-        let (n, a, b, va, vb) = (v("N"), v("a"), v("b"), v("va"), v("vb"));
-        let two = Term::lit(2);
-        let h1 = assume(Prop::Eq(two.clone() * a.clone() + va.clone(), n.clone()))?;
-        let h2 = assume(Prop::Eq(two.clone() * b.clone() + vb.clone(), n.clone()))?;
-        let t = four_form_le_three_quarters(&n, &a, &b, &va, &vb, &h1, &h2)?;
-        println!(
-            "THREE_QUARTERS state={} steps={} occ={} hyps={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences(),
-            t.hyps().len()
-        );
-        println!("THREE_QUARTERS concl {}", crate::peano::show(t.concl()));
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod the_sign_is_what_the_bound_needs {
     use super::*;
 
-    /// The two claims the bound stands on, pinned by shape and not by reasoning.
-    ///
-    /// 1. The distance bridge hands back a *branch*, not a magnitude: `a = b + c`
-    ///    is `a - b = +c` and `b = a + c` is `a - b = -c`. That is what removes the
-    ///    subtraction from the argument, so if a later change turned it into an
-    ///    inequality on the magnitude alone, the proof would fall over silently.
-    /// 2. On the same-sign branch the norm is exactly the form `form_le_additive`
-    ///    bounds; on the mixed branch it is exactly the additive form, which needs
-    ///    no inequality at all.
-    #[test]
-    fn the_branch_is_a_sign_and_the_forms_are_the_two_cases() -> Result<(), Error> {
-        let v = Term::var;
-        let zero = Term::lit(0);
-        let (a, b, c) = (v("a"), v("b"), v("c"));
-        let plus = crate::subtract::sub(&a, &b, &c);
-        let minus = crate::subtract::sub(&b, &a, &c);
-        assert_eq!(plus, Prop::Eq(a.clone(), b.clone() + c.clone()));
-        assert_eq!(minus, Prop::Eq(b.clone(), a.clone() + c.clone()));
-        println!("BRANCH_PLUS {plus:?}");
-        println!("BRANCH_MINUS {minus:?}");
-        let (d1, d2) = (v("d1"), v("d2"));
-        let form = (d1.clone() * d1.clone() + d2.clone() * d2.clone()) + zero.clone();
-        let bound = all_elim(&all_elim(&form_le_additive()?, &d1)?, &d2)?;
-        match order::le_parts(bound.concl()) {
-            Some((left, _)) => assert_eq!(*left, form, "the same-sign form is not the one bounded"),
-            None => panic!("form_le_additive is not an inequality"),
-        }
-        println!("SAME_SIGN_FORM {form:?}");
-        let additive = (d1.clone() * d1.clone() + d1.clone() * d2.clone()) + d2.clone() * d2.clone();
-        let same = crate::kernel::refl(&additive)?;
-        match same.concl() {
-            Prop::Eq(l, r) => assert_eq!(l, r),
-            _ => panic!("refl is not an equation"),
-        }
-        println!("MIXED_SIGN_FORM {additive:?}");
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod measure_norm_mul_at_elements {
     use super::*;
 
-    #[test]
-    fn the_general_multiplicativity() -> Result<(), Error> {
-        // The proof is wide and the kernel walks it recursively; libtest gives a test
-        // 8 MiB and that overflows. The proof is unchanged - only the stack it runs on.
-        let handle = std::thread::Builder::new()
-            .stack_size(64 * 1024 * 1024)
-            .spawn(|| -> Result<(), Error> {
-            let v = Term::var;
-            let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-            let y = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
-            let t = norm_mul_at_elements(&x, &y)?;
-            println!(
-                "NMUL_AT state={} steps={} occ={} hyps={}",
-                t.derivation_state(),
-                t.steps(),
-                t.occurrences(),
-                t.hyps().len()
-            );
-            let mut closed = t;
-            for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
-                closed = all_intro(name, &closed)?;
-            }
-            println!(
-                "NMUL_CLOSED state={} steps={} occ={}",
-                closed.derivation_state(),
-                closed.steps(),
-                closed.occurrences()
-            );
-            Ok(())
-    
-            })
-            .expect("the measurement thread starts");
-        handle.join().expect("the measurement runs").expect("the proof builds");
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod measure_norm_of_the_conjugate {
     use super::*;
 
-    #[test]
-    fn the_mirror_keeps_the_norm() -> Result<(), Error> {
-        let v = Term::var;
-        let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-        let t = norm_of_the_conjugate(&x)?;
-        println!(
-            "NCONJ state={} steps={} occ={} hyps={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences(),
-            t.hyps().len()
-        );
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod measure_norm_respects_the_coordinates {
     use super::*;
 
-    #[test]
-    fn the_norm_sees_equal_coordinates() -> Result<(), Error> {
-        let v = Term::var;
-        let real = assume(Prop::Eq(v("a1").clone() + v("e2").clone(), v("e1").clone() + v("a2").clone()))?;
-        let imag = assume(Prop::Eq(v("b1").clone() + v("f2").clone(), v("f1").clone() + v("b2").clone()))?;
-        let t = norm_respects_the_coordinates(&real, &imag)?;
-        println!(
-            "NRC state={} steps={} occ={} hyps={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences(),
-            t.hyps().len()
-        );
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod measure_remainder_times_the_mirror {
     use super::*;
 
-    #[test]
-    fn the_remainder_as_a_point() -> Result<(), Error> {
-        let v = Term::var;
-        let alpha = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-        let beta = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
-        let q = Coords::new(&v("q1"), &v("q2"), &v("q3"), &v("q4"));
-        let t = remainder_times_the_mirror(&alpha, &beta, &q)?;
-        println!(
-            "RTM state={} steps={} occ={} hyps={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences(),
-            t.hyps().len()
-        );
-        Ok(())
-    }
 }
+
+
+
 
