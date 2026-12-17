@@ -257,7 +257,7 @@ impl Env {
 /// and this is the second line of defence.
 const FUEL: usize = 200_000;
 
-fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
+pub(crate) fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
     match t {
         Term::Var(n) => bind.get(n).cloned().unwrap_or_else(|| t.clone()),
         Term::Lit(_) | Term::Name(_) => t.clone(),

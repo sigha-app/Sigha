@@ -493,6 +493,8 @@ impl Fn {
 /// Every free name in a term, in the order it appears.
 fn free_names(e: &Term, out: &mut Vec<String>) {
     match e {
+        // A `Name` is a declared constructor, not a variable: it is never free.
+        Term::Name(_) => {}
         Term::Var(v) => {
             if !out.contains(v) {
                 out.push(v.clone());
@@ -520,7 +522,7 @@ fn free_names(e: &Term, out: &mut Vec<String>) {
 /// Every call of `name` in a term, as the arguments it carries.
 fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
     match e {
-        Term::Var(_) | Term::Lit(_) => {}
+        Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => self_calls(a, name, out),
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self_calls(a, name, out);
             self_calls(b, name, out);
@@ -656,7 +658,7 @@ impl Env {
 
     fn check_term_allow(&self, e: &Term, allow: Option<&str>) -> Result<(), Error> {
         match e {
-            Term::Var(_) | Term::Lit(_) => {
+            Term::Var(_) | Term::Lit(_) | Term::Name(_) => {
                 sigha_base::law!(catchall);
                 Ok(())
             }
@@ -680,7 +682,7 @@ impl Env {
                     || self
                         .function(name)
                         .is_some_and(|f| f.arity() == arity)
-                    || allow == Some(name.as_str());
+                    || allow == Some(name);
                 if !known {
                     return Err(Error::Shape(
                         "the term names a symbol this environment does not declare at that arity",
@@ -724,8 +726,8 @@ impl Env {
                 // `succ_lit`: folding it here is what makes `S(S(0))` and `2` one
                 // normal form, so `convert` sees the two spellings as equal.
                 match self.normalize_in(a, fuel)? {
-                    Term::Lit(n) => Ok(Term::Lit(n.checked_add(1).ok_or(Error::Numeral(
-                        "normalize: a numeral is past the largest one",
+                    Term::Lit(n) => Ok(Term::Lit(n.checked_add(1).ok_or(Error::Refused(
+                        "normalize: a numeral is past the largest one".to_string(),
                     ))?)),
                     other => {
                         sigha_base::law!(catchall);
@@ -790,7 +792,7 @@ impl Env {
                     let Some(head) = peel(value, case.depth) else { continue };
                     let nat = self.naturals() == Some(function.ind.as_str());
                     let (ctor, fields) = match head {
-                        _ if sym_parts(head).is_some() => { let (c, f) = sym_parts(head).unwrap(); (c, f) },
+                        _ if sym_parts(head).is_some() => { let (c, f) = sym_parts(head).unwrap(); (c.to_string(), f.to_vec()) },
                         Term::Lit(0) if nat => ("zero".to_string(), Vec::new()),
                         Term::Lit(n) if nat => ("succ".to_string(), vec![Term::Lit(n - 1)]),
                         Term::Succ(a) if nat => ("succ".to_string(), vec![*a]),
@@ -817,14 +819,15 @@ impl Env {
                 // One pass, and both lists in it: a binder's field can mention a
                 // parameter's name, and substituting the parameters afterwards
                 // would rewrite inside the fields the binders just took.
-                let mut pairs: Vec<(&str, &Term)> = Vec::new();
+                let mut bind: std::collections::BTreeMap<String, Term> =
+                    std::collections::BTreeMap::new();
                 for (binder, field) in case.binders.iter().zip(fields.iter()) {
-                    pairs.push((binder.as_str(), field));
+                    bind.insert(binder.clone(), field.clone());
                 }
                 for (param, arg) in function.params.iter().zip(params.iter()) {
-                    pairs.push((param.as_str(), arg));
+                    bind.insert(param.clone(), (*arg).clone());
                 }
-                let body = kernel::subst_expr_all(&case.body, &pairs);
+                let body = kernel::subst_term(&case.body, &bind);
                 self.normalize_in(&body, fuel)
             }
         }
