@@ -140,16 +140,34 @@ fn quantify(thm: &Thm) -> Result<Thm, Error> {
         t = imp_intro(&h, &t)?;
     }
     let mut vars = Vec::new();
+    // Every name in the statement, not only a side that happens to be a bare name:
+    // `(c + x) <= (c + y)` carries `c` and `x` inside an addition, and a name left
+    // free is a name the search cannot bind.
+    fn names(e: &Expr, out: &mut Vec<String>) {
+        match e {
+            Expr::Var(n) => {
+                if !out.contains(n) {
+                    out.push(n.clone());
+                }
+            }
+            Expr::Add(a, b) | Expr::Mul(a, b) => {
+                names(a, out);
+                names(b, out);
+            }
+            Expr::Succ(a) => names(a, out),
+            _ => {}
+        }
+    }
     fn fv(p: &Prop, out: &mut Vec<String>) {
         match p {
             Prop::Le(a, b, k) => {
-                for x in [a, b, k] {
-                    if let Expr::Var(n) = x {
-                        if !out.contains(n) {
-                            out.push(n.clone());
-                        }
-                    }
-                }
+                names(a, out);
+                names(b, out);
+                names(k, out);
+            }
+            Prop::Eq(a, b) => {
+                names(a, out);
+                names(b, out);
             }
             Prop::Imp(a, b) => {
                 fv(a, out);
@@ -509,13 +527,13 @@ mod tests {
     const GOALS: &[(&str, &str, Option<usize>, &str)] = &[
         ("le_add_right", "add_le_left", None, r#"forall c. forall x. forall k. forall y. (c <= y (witness k) -> x <= (x + y) (witness (c + k)))"#),
         ("le_refl", "le_add_right", Some(33), r#"forall x. forall c. x <= (x + c) (witness (0 + c))"#),
-        ("le_refl", "aligned16_stride", Some(41), r#"forall x. forall A. forall u. forall d. ((x <= (A * 16) (witness u) and (A * 16) <= (x + 15) (witness d)) -> x <= (A * 16) (witness (0 + u)))"#),
-        ("le_refl", "ceil_two_covers", Some(41), r#"forall x. forall c. forall u2. forall d2. ((x <= (c * 2) (witness u2) and (c * 2) <= (x + 1) (witness d2)) -> x <= (c * 2) (witness (0 + u2)))"#),
+        ("le_refl", "aligned16_stride", Some(43), r#"forall x. forall A. forall u. forall d. ((x <= (A * 16) (witness u) and (A * 16) <= (x + 15) (witness d)) -> x <= (A * 16) (witness (0 + u)))"#),
+        ("le_refl", "ceil_two_covers", Some(43), r#"forall x. forall c. forall u2. forall d2. ((x <= (c * 2) (witness u2) and (c * 2) <= (x + 1) (witness d2)) -> x <= (c * 2) (witness (0 + u2)))"#),
         ("zero_le", "le_add_right", Some(6), r#"forall y. forall c. 0 <= (y + c) (witness (y + c))"#),
         ("zero_le", "aligned16_stride", None, r#"forall y. forall A. forall u. forall d. ((y <= (A * 16) (witness u) and (A * 16) <= (y + 15) (witness d)) -> 0 <= (A * 16) (witness (y + u)))"#),
         ("zero_le", "ceil_two_covers", None, r#"forall y. forall c. forall u2. forall d2. ((y <= (c * 2) (witness u2) and (c * 2) <= (y + 1) (witness d2)) -> 0 <= (c * 2) (witness (y + u2)))"#),
         ("le_add_right", "z_le_refl", Some(39), r#"forall c. forall x. x <= (x + c) (witness (c + 0))"#),
-        ("z_le_refl", "add_le_left", None, r#"forall a. forall k. forall b. forall y. (b <= y (witness k) -> (a + b) <= (a + y) (witness (0 + k)))"#),
+        ("z_le_refl", "add_le_left", Some(76), r#"forall a. forall k. forall b. forall y. (b <= y (witness k) -> (a + b) <= (a + y) (witness (0 + k)))"#),
         ("le_refl", "le_of_eq", Some(47), r#"forall x. forall b. (x = b -> x <= b (witness (0 + 0)))"#),
         ("le_refl", "le_congr_left", Some(52), r#"forall x. forall ky. forall y. forall a. (x = a -> (a <= y (witness ky) -> x <= y (witness (0 + ky))))"#),
         ("le_refl", "le_congr_right", Some(50), r#"forall x. forall c. forall ky. forall b. (x <= b (witness ky) -> (b = c -> x <= c (witness (0 + ky))))"#),
@@ -623,7 +641,7 @@ mod tests {
         }
     }
 
-    fn parse(s: &str) -> Prop {
+    pub(super) fn parse(s: &str) -> Prop {
         let mut p = P { t: lex(s), i: 0 };
         let out = p.prop().expect("a goal the composer printed must parse");
         assert_eq!(p.i, p.t.len(), "trailing tokens in `{s}`");
@@ -639,10 +657,10 @@ mod tests {
             .expect("run");
     }
 
-    /// The eleven that close, at the step counts measured on this tree, each one
+    /// The twelve that close, at the step counts measured on this tree, each one
     /// stating its goal literally.
     #[test]
-    fn the_eleven_that_close() {
+    fn the_twelve_that_close() {
         on_a_big_stack(|| {
             let mut closed = 0;
             for (first, second, want, statement) in GOALS {
@@ -656,14 +674,14 @@ mod tests {
                 assert_eq!(thm.steps(), *want, "{first} -> {second}: steps moved");
                 closed += 1;
             }
-            assert_eq!(closed, 11);
+            assert_eq!(closed, 12);
         });
     }
 
-    /// The seven that do not. They are pinned open so that a later change that closes
+    /// The six that do not. They are pinned open so that a later change that closes
     /// one of them shows up as a failure here, with the number to update.
     #[test]
-    fn the_seven_that_stay_open() {
+    fn the_six_that_stay_open() {
         on_a_big_stack(|| {
             let mut open = 0;
             for (first, second, want, statement) in GOALS {
@@ -675,7 +693,7 @@ mod tests {
                 assert!(got.is_none(), "{first} -> {second} closed: the count moved, update this table");
                 open += 1;
             }
-            assert_eq!(open, 7);
+            assert_eq!(open, 6);
         });
     }
 
