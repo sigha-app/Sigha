@@ -72,6 +72,11 @@ pub fn rules() -> &'static [(&'static str, Thm)] {
                 }
             }
         }
+        // Cheapest rule first: fewest premises, then fewest names.
+        out.sort_by_key(|(_, t)| {
+            let (vars, ants, _) = head(t.concl());
+            (ants.len(), vars.len())
+        });
         out
     })
 }
@@ -84,8 +89,22 @@ pub fn close(goal: &Prop, hyps: &[Prop], limits: Limits) -> Result<Option<(Thm, 
     if !matches!(body, Prop::Le(..)) {
         return Ok(None);
     }
-    let mut ctx = Ctx { hyps: &all_hyps, limits, cost: Cost::default(), path: Vec::new() };
-    let Some(found) = search(&body, limits.depth, limits.budget, &mut ctx) else {
+    // Context size first: zero items, then one, then two. A goal that closes with no
+    // context is not searched with all of it, which is what keeps the cheap proof from
+    // being spent on the expensive one.
+    let mut found = None;
+    let mut cost = Cost::default();
+    for size in 0..=all_hyps.len() {
+        let consulted: Vec<Prop> = all_hyps.iter().take(size).cloned().collect();
+        let facts = equations_from_inequalities(&consulted);
+        let mut ctx = Ctx { hyps: &all_hyps, consulted: &consulted, facts: &facts, limits, cost: Cost::default(), path: Vec::new() };
+        if let Some(t) = search(&body, limits.depth, limits.budget, &mut ctx) {
+            found = Some(t);
+            cost = ctx.cost;
+            break;
+        }
+    }
+    let Some(found) = found else {
         return Ok(None);
     };
     let mut t = found;
@@ -104,11 +123,68 @@ pub fn close(goal: &Prop, hyps: &[Prop], limits: Limits) -> Result<Option<(Thm, 
     if *t.concl() != *goal || !t.hyps().is_empty() {
         return Ok(None);
     }
-    Ok(Some((t, ctx.cost)))
+    Ok(Some((t, cost)))
+}
+
+/// An inequality whose two endpoints are one term says its witness is zero: `a <= a (k)`
+/// is `a + k = a`, and cancellation gives `k = 0`. Two endpoints that a context equation
+/// makes one term say the same thing, which is how `a <= y (ky)` with `y = a` gives
+/// `ky = 0`. The result carries the inequality, and the equation when one was used, as
+/// its hypotheses: it is a consequence of the context, not a new assumption. It rests on
+/// `peano::add_cancel`, which is derived by induction.
+fn equations_from_inequalities(hyps: &[Prop]) -> Vec<Thm> {
+    let mut out = Vec::new();
+    for h in hyps {
+        let Prop::Le(p, q, k) = h else { continue };
+        let mut used: Option<Prop> = None;
+        let mut same = p == q;
+        if !same {
+            for e in hyps {
+                let Prop::Eq(u, v) = e else { continue };
+                if q == u && v == p {
+                    used = Some(e.clone());
+                } else if q == v && u == p {
+                    used = Some(e.clone());
+                }
+                if used.is_some() {
+                    same = true;
+                    break;
+                }
+            }
+        }
+        if !same {
+            continue;
+        }
+        let Ok(assumed) = kernel::assume(h.clone()) else { continue };
+        let Ok(mut joined) = kernel::le_elim(&assumed) else { continue };
+        if let Some(e) = &used {
+            let Ok(eq) = kernel::assume(e.clone()) else { continue };
+            let Ok(eq) = (if matches!(eq.concl(), Prop::Eq(u, _) if u == q) { Ok(eq) } else { kernel::sym(&eq) }) else { continue };
+            let Ok(t) = kernel::trans(&joined, &eq) else { continue };
+            joined = t;
+        }
+        let zero = Expr::Lit(0);
+        let Ok(zero_eq) = crate::peano::add_zero_at(p) else { continue };
+        let Ok(zero_eq) = kernel::sym(&zero_eq) else { continue };
+        let Ok(joined) = kernel::trans(&joined, &zero_eq) else { continue };
+        let Ok(comm_left) = crate::peano::add_comm_at(p, k) else { continue };
+        let Ok(comm_left) = kernel::sym(&comm_left) else { continue };
+        let Ok(joined) = kernel::trans(&comm_left, &joined) else { continue };
+        let Ok(comm_right) = crate::peano::add_comm_at(p, &zero) else { continue };
+        let Ok(joined) = kernel::trans(&joined, &comm_right) else { continue };
+        let Ok(cancel) = crate::peano::add_cancel_at(k, &zero, p) else { continue };
+        let Ok(derived) = imp_elim(&cancel, &joined) else { continue };
+        out.push(derived);
+    }
+    out
 }
 
 struct Ctx<'a> {
     hyps: &'a [Prop],
+    /// The part of the context the search may read for terms, for premise matching and
+    /// for rewriting. It grows one item at a time.
+    consulted: &'a [Prop],
+    facts: &'a [Thm],
     limits: Limits,
     cost: Cost,
     path: Vec<String>,
@@ -122,11 +198,26 @@ pub fn witness_eq(x: &Expr, y: &Expr) -> bool {
 
 /// The same statement with the witness carried to `want`, literally.
 fn relabel(t: &Thm, want: &Expr) -> Option<Thm> {
+    relabel_with(t, want, None)
+}
+
+/// The same, with the equation `want = w` supplied instead of read off the tensor: a
+/// witness carried by a context equation is still carried, and the statement that comes
+/// back is the goal's.
+fn relabel_with(t: &Thm, want: &Expr, supplied: Option<&Thm>) -> Option<Thm> {
     let Prop::Le(a, b, w) = t.concl() else { return None };
     if w == want {
         return Some(t.clone());
     }
-    let eq = t2::identity(want, w).ok()?;
+    let eq = match supplied {
+        Some(e) => {
+            if *e.concl() != Prop::Eq(want.clone(), w.clone()) {
+                return None;
+            }
+            e.clone()
+        }
+        None => t2::identity(want, w).ok()?,
+    };
     let refl = kernel::refl(a).ok()?;
     let left = kernel::add_congr(&refl, &eq).ok()?;
     let base = kernel::le_elim(t).ok()?;
@@ -310,6 +401,53 @@ fn terms(p: &Prop, out: &mut Vec<Expr>) {
     }
 }
 
+/// Every place a rewrite can go, with the path that names it, so the rewrite is proved
+/// rather than asserted.
+fn places(
+    e: &Expr,
+    from: &Expr,
+    to: &Expr,
+    path: &mut Vec<crate::tactics::Side>,
+    out: &mut Vec<(Vec<crate::tactics::Side>, Expr)>,
+) {
+    use crate::tactics::Side;
+    if e == from {
+        out.push((path.clone(), to.clone()));
+        return;
+    }
+    match e {
+        Expr::Add(a, b) | Expr::Mul(a, b) => {
+            path.push(Side::L);
+            places(a, from, to, path, out);
+            path.pop();
+            path.push(Side::R);
+            places(b, from, to, path, out);
+            path.pop();
+        }
+        Expr::Succ(a) => {
+            path.push(Side::L);
+            places(a, from, to, path, out);
+            path.pop();
+        }
+        _ => {}
+    }
+}
+
+/// The term a path names, replaced.
+fn replace_at(e: &Expr, path: &[crate::tactics::Side], to: &Expr) -> Expr {
+    use crate::tactics::Side;
+    let Some(first) = path.first() else { return to.clone() };
+    let rest = &path[1..];
+    match (e, first) {
+        (Expr::Add(a, b), Side::L) => Expr::Add(Box::new(replace_at(a, rest, to)), b.clone()),
+        (Expr::Add(a, b), Side::R) => Expr::Add(a.clone(), Box::new(replace_at(b, rest, to))),
+        (Expr::Mul(a, b), Side::L) => Expr::Mul(Box::new(replace_at(a, rest, to)), b.clone()),
+        (Expr::Mul(a, b), Side::R) => Expr::Mul(a.clone(), Box::new(replace_at(b, rest, to))),
+        (Expr::Succ(a), _) => Expr::Succ(Box::new(replace_at(a, rest, to))),
+        _ => e.clone(),
+    }
+}
+
 /// Every term obtained by replacing one occurrence of `from` with `to`.
 fn positions(e: &Expr, from: &Expr, to: &Expr, out: &mut Vec<Expr>) {
     if e == from {
@@ -373,7 +511,7 @@ fn step(goal: &Prop, depth: usize, budget: usize, ctx: &mut Ctx) -> Option<Thm> 
     let Prop::Le(a, b, k) = goal else { return None };
     let mut cands = Vec::new();
     terms(goal, &mut cands);
-    for h in ctx.hyps {
+    for h in ctx.consulted {
         terms(h, &mut cands);
     }
     for (_, thm) in rules() {
@@ -391,7 +529,7 @@ fn step(goal: &Prop, depth: usize, budget: usize, ctx: &mut Ctx) -> Option<Thm> 
             let mut all = true;
             for ant in &ants {
                 let sub = subst_prop(ant, &premise_map);
-                let hit = ctx.hyps.iter().find_map(|hyp| {
+                let hit = ctx.consulted.iter().find_map(|hyp| {
                     let mut trial = premise_map.clone();
                     if unify_prop(&sub, hyp, &mut trial) {
                         Some(trial)
@@ -495,21 +633,43 @@ fn step(goal: &Prop, depth: usize, budget: usize, ctx: &mut Ctx) -> Option<Thm> 
         }
     }
     if budget > 0 {
-        for h in ctx.hyps {
-            let Prop::Eq(u, v) = h else { continue };
-            let mut ks = Vec::new();
-            positions(k, u, v, &mut ks);
-            positions(k, v, u, &mut ks);
-            for k2 in ks {
-                if k2 == *k {
-                    continue;
+        let mut eqs: Vec<Thm> = Vec::new();
+        for f in ctx.facts {
+            if matches!(f.concl(), Prop::Eq(..)) {
+                eqs.push(f.clone());
+            }
+        }
+        for h in ctx.consulted {
+            if matches!(h, Prop::Eq(..)) {
+                if let Ok(t) = kernel::assume(h.clone()) {
+                    eqs.push(t);
                 }
-                let g2 = Prop::Le(a.clone(), b.clone(), k2);
-                ctx.cost.rewrites += 1;
-                if let Some(t) = search(&g2, depth, budget - 1, ctx) {
-                    if let Some(rel) = relabel(&t, k) {
-                        if *rel.concl() == *goal {
-                            return Some(rel);
+            }
+        }
+        for eq in &eqs {
+            let Prop::Eq(u, v) = eq.concl() else { continue };
+            let Ok(back) = kernel::sym(eq) else { continue };
+            for (eq, from, to) in [(eq.clone(), u.clone(), v.clone()), (back, v.clone(), u.clone())] {
+                let mut places_out = Vec::new();
+                let mut path = Vec::new();
+                places(k, &from, &to, &mut path, &mut places_out);
+                for (path, to) in places_out {
+                    let k2 = replace_at(k, &path, &to);
+                    if k2 == *k {
+                        continue;
+                    }
+                    let Ok(proof) = crate::tactics::rewrite_at(k, &path, &eq) else { continue };
+                    let g2 = Prop::Le(a.clone(), b.clone(), k2);
+                    ctx.cost.rewrites += 1;
+                    let saved = ctx.cost.tries;
+                    ctx.cost.tries = 0;
+                    let found = search(&g2, depth, budget - 1, ctx);
+                    ctx.cost.tries += saved;
+                    if let Some(t) = found {
+                        if let Some(rel) = relabel_with(&t, k, Some(&proof)) {
+                            if *rel.concl() == *goal {
+                                return Some(rel);
+                            }
                         }
                     }
                 }
@@ -524,7 +684,7 @@ mod tests {
     use super::*;
 
     /// The eighteen `no_rule` goals the composer produced, as it printed them.
-    const GOALS: &[(&str, &str, Option<usize>, &str)] = &[
+    pub(super) const GOALS: &[(&str, &str, Option<usize>, &str)] = &[
         ("le_add_right", "add_le_left", None, r#"forall c. forall x. forall k. forall y. (c <= y (witness k) -> x <= (x + y) (witness (c + k)))"#),
         ("le_refl", "le_add_right", Some(33), r#"forall x. forall c. x <= (x + c) (witness (0 + c))"#),
         ("le_refl", "aligned16_stride", Some(43), r#"forall x. forall A. forall u. forall d. ((x <= (A * 16) (witness u) and (A * 16) <= (x + 15) (witness d)) -> x <= (A * 16) (witness (0 + u)))"#),
@@ -540,7 +700,7 @@ mod tests {
         ("le_refl", "le_trans", Some(213), r#"forall x. forall k1. forall k2. forall z. forall y. (x <= y (witness k1) -> (y <= z (witness k2) -> x <= z (witness (0 + (k1 + k2)))))"#),
         ("zero_le", "le_refl", Some(36), r#"forall y. 0 <= y (witness (y + 0))"#),
         ("zero_le", "le_of_eq", Some(56), r#"forall y. forall b. (y = b -> 0 <= b (witness (y + 0)))"#),
-        ("zero_le", "le_congr_left", None, r#"forall y. forall ky. forall a. (y = a -> (a <= y (witness ky) -> 0 <= y (witness (y + ky))))"#),
+        ("zero_le", "le_congr_left", Some(248), r#"forall y. forall ky. forall a. (y = a -> (a <= y (witness ky) -> 0 <= y (witness (y + ky))))"#),
         ("zero_le", "le_congr_right", None, r#"forall y. forall c. forall ky. forall b. (y <= b (witness ky) -> (b = c -> 0 <= c (witness (y + ky))))"#),
         ("zero_le", "le_trans", None, r#"forall y. forall k1. forall k2. forall z. (y <= y (witness k1) -> (y <= z (witness k2) -> 0 <= z (witness (y + (k1 + k2)))))"#),
     ];
@@ -657,10 +817,10 @@ mod tests {
             .expect("run");
     }
 
-    /// The twelve that close, at the step counts measured on this tree, each one
+    /// The thirteen that close, at the step counts measured on this tree, each one
     /// stating its goal literally.
     #[test]
-    fn the_twelve_that_close() {
+    fn the_thirteen_that_close() {
         on_a_big_stack(|| {
             let mut closed = 0;
             for (first, second, want, statement) in GOALS {
@@ -674,14 +834,14 @@ mod tests {
                 assert_eq!(thm.steps(), *want, "{first} -> {second}: steps moved");
                 closed += 1;
             }
-            assert_eq!(closed, 12);
+            assert_eq!(closed, 13);
         });
     }
 
-    /// The six that do not. They are pinned open so that a later change that closes
+    /// The five that do not. They are pinned open so that a later change that closes
     /// one of them shows up as a failure here, with the number to update.
     #[test]
-    fn the_six_that_stay_open() {
+    fn the_five_that_stay_open() {
         on_a_big_stack(|| {
             let mut open = 0;
             for (first, second, want, statement) in GOALS {
@@ -693,7 +853,7 @@ mod tests {
                 assert!(got.is_none(), "{first} -> {second} closed: the count moved, update this table");
                 open += 1;
             }
-            assert_eq!(open, 6);
+            assert_eq!(open, 5);
         });
     }
 
