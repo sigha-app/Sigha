@@ -1940,11 +1940,13 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             ind: "List".into(),
             cases: vec![
                 Case {
+            depth: 0,
                     ctor: "nil".into(),
                     binders: vec![],
                     body: nil(),
                 },
                 Case {
+            depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
                     body: cons(
@@ -1961,11 +1963,13 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             ind: "List".into(),
             cases: vec![
                 Case {
+            depth: 0,
                     ctor: "nil".into(),
                     binders: vec![],
                     body: Expr::Lit(0),
                 },
                 Case {
+            depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
                     body: Expr::Succ(Box::new(Expr::Sym(
@@ -2270,11 +2274,13 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             ind: "List".into(),
             cases: vec![
                 Case {
+            depth: 0,
                     ctor: "nil".into(),
                     binders: vec![],
                     body: Expr::Lit(0),
                 },
                 Case {
+            depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
                     body: Expr::Succ(Box::new(Expr::Sym(

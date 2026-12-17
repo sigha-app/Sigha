@@ -54,16 +54,19 @@ fn mass(name: &str, l: &Expr, r: &Expr) -> Expr {
 fn cases(empty: Expr, leaf: Expr, split: Expr) -> Vec<Case> {
     vec![
         Case {
+            depth: 0,
             ctor: EMPTY.into(),
             binders: vec![],
             body: empty,
         },
         Case {
+            depth: 0,
             ctor: LEAF.into(),
             binders: vec![],
             body: leaf,
         },
         Case {
+            depth: 0,
             ctor: SPLIT.into(),
             binders: vec!["left".into(), "right".into()],
             body: split,
@@ -203,6 +206,7 @@ fn fold(
         cases: arms
             .iter()
             .map(|(ctor, binders, body)| Case {
+            depth: 0,
                 ctor: (*ctor).into(),
                 binders: binders.iter().map(|b| (*b).into()).collect(),
                 body: body.clone(),

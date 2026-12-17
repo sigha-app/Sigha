@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 55 `mod`, 999 `use`, 1100 path expressions written in the code. Glob imports in this tree: **169**, in **101** of the 667 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 56 `mod`, 999 `use`, 1100 path expressions written in the code. Glob imports in this tree: **170**, in **101** of the 668 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-124 modules.
+125 modules.
 
 ```mermaid
 graph LR
@@ -265,6 +265,7 @@ graph LR
   crate__counterexample(["counterexample"])
   crate__counterexample__tests(["counterexample::tests"])
   crate__data(["data"])
+  crate__data__depth_shape(["data::depth_shape"])
   crate__data__probe(["data::probe"])
   crate__data__tests(["data::tests"])
   crate__defs(["defs"])
@@ -1150,7 +1151,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1798 |
+| EXTRACTED | 1799 |
 | INFERRED | 356 |
 | AMBIGUOUS | 0 |
 
@@ -1370,11 +1371,11 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate` | 31 |
 | `crate::eisenstein` | 10 |
 | `crate::catalogue` | 5 |
+| `crate::data` | 4 |
 | `crate::divmod` | 4 |
 | `crate::gauss` | 4 |
 | `crate::order` | 4 |
 | `crate::peano` | 4 |
-| `crate::data` | 3 |
 | `crate::zorder` | 3 |
 | `crate::c3` | 2 |
 
