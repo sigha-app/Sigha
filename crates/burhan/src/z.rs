@@ -102,8 +102,8 @@ use crate::recorder::nat_env;
 cell! {
     row: "z",
     column: "commutative",
-    state: "owed",
-    evidence: [none("z_add_comm"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_order")],
+    state: "proved",
+    evidence: [script("z_add_comm", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -112,8 +112,8 @@ cell! {
 cell! {
     row: "z",
     column: "associative",
-    state: "owed",
-    evidence: [none("z_add_assoc"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_bracketing")],
+    state: "proved",
+    evidence: [script("z_add_assoc", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",

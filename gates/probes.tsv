@@ -107,3 +107,8 @@ remainder_under_two	script	remainder_under_two	15	closed		the second conjunct of
 le_trans	script	le_trans	47	closed		transitivity of <= over the two witnesses, with `obtain first`
 divmod_identity	script	divmod_identity	4	closed		dividing by one keeps the number, both equations by `identity`
 distrib_right	script	distrib_right	4	closed		distribution on the right, by `identity`
+z_add_comm	script	z_add_comm	5	closed		the sum of two integers does not depend on the order, by `identity`
+z_add_assoc	script	z_add_assoc	7	closed		the bracketing of three integer sums, by `identity`
+pow_identity	script	pow_identity	2	closed		the first power of a base is the base, by `identity`
+divmod_congr_left	script	divmod_congr_left	21	closed		the dividend is replaced by an equal one, `cases` then `trans`
+divmod_congr_divisor	script	divmod_congr_divisor	39	closed		the divisor is replaced by an equal one, `rewrite` then `trans`

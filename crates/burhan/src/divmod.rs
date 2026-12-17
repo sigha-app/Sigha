@@ -203,8 +203,8 @@ cell! {
 cell! {
     row: "divmod",
     column: "transport",
-    state: "owed",
-    evidence: [none("divmod_congr_left"), none("divmod_congr_divisor"), test("crates/burhan/tests/proofs.rs::a_dividend_that_changed_by_an_equation_keeps_its_division")],
+    state: "proved",
+    evidence: [script("divmod_congr_left", "library.proofs"), script("divmod_congr_divisor", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "the dividend's transport and the divisor's, both derived from `divmod_intro` and the two equations a division carries; `Ceil` still has none, and it cannot have one from a `Ceil` theorem alone because the theorem does not carry the `S(e) = k` premise `ceil_intro` checks",
