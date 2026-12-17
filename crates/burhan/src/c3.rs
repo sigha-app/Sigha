@@ -15,7 +15,7 @@
 use crate::data::{Case, Ctor, Env, Fn, Signature};
 use crate::kernel::{Error, Term, Prop, Thm, Side};
 use crate::recorder::subst_eq;
-use crate::recorder::{all_elim, convert, false_elim, imp_elim, imp_intro, refl, sym, trans};
+use crate::recorder::{all_elim, false_elim, imp_elim, imp_intro, refl, sym, trans};
 use crate::recorder::nat_env;
 
 pub const C3: &str = "C3";
@@ -28,7 +28,7 @@ pub const MUL_G2: &str = "c3_mul_g2";
 pub const CODE: &str = "c3_code";
 
 fn at(name: &str, t: &Term) -> Term {
-    Term::sym(name.into(), vec![t.clone()])
+    Term::sym(name, vec![t.clone()])
 }
 
 fn ctor(name: &str) -> Ctor {
@@ -39,7 +39,7 @@ fn ctor(name: &str) -> Ctor {
 }
 
 fn term(name: &str) -> Term {
-    Term::sym(name.into(), vec![])
+    Term::sym(name, vec![])
 }
 
 fn table(empty: Term, one: Term, two: Term) -> Vec<Case> {
@@ -185,7 +185,7 @@ fn residue(i: usize) -> Term {
 fn sn(n: usize) -> Term {
     let mut t = term(SN_ZERO);
     for _ in 0..n {
-        t = Term::sym(SN_SUCC.into(), vec![t]);
+        t = Term::sym(SN_SUCC, vec![t]);
     }
     t
 }
@@ -241,7 +241,7 @@ pub fn sign_environment() -> Result<Env, Error> {
             depth: 0,
                 ctor: SN_SUCC.into(),
                 binders: vec!["x".into()],
-                body: Term::sym(SN_SUCC.into(), vec![Term::sym(SN_ADD.into(), vec![Term::var("y"), Term::var("x")])]),
+                body: Term::sym(SN_SUCC, vec![Term::sym(SN_ADD, vec![Term::var("y"), Term::var("x")])]),
             },
         ],
     })
@@ -326,7 +326,7 @@ pub fn positive_is_closed_under_addition() -> Prop {
                 implies(
                     Prop::Eq(phi(&y), e.clone()),
                     Prop::Eq(
-                        phi(&Term::sym(SN_ADD.into(), vec![x.clone(), y.clone()])),
+                        phi(&Term::sym(SN_ADD, vec![x.clone(), y.clone()])),
                         e,
                     ),
                 ),
