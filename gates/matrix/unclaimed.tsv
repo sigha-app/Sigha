@@ -83,18 +83,24 @@
 # pending: shear_one_pulls_a_witness: a witness pulled through the shear at one: a measurement of the transport, not a cell
 # pending: shear_transports_representation: the shear transports the representation: the measurement this module exists for, and a form is not a row
 # pending: shear_two_pulls_a_witness: a witness pulled through the shear at two: a measurement of the transport, not a cell
+# pending: n * x = x + (x + (x + ...)), n copies. It is the general family the mul row states at two numerals, so no column of that row takes it; the matrix would need a column for the numeral index itself.
 abs_exists	pending	subtract.rs
 add3_rotate	structural	perm.rs
 add4_at	instance	peano.rs
 add4_swap	structural	perm.rs
+add_assoc	pending	kernel2.rs
 add_assoc_at	instance	peano.rs
 add_cancel_at	instance	peano.rs
+add_comm	pending	kernel2.rs
 add_comm_at	instance	peano.rs
+add_congr	structural	kernel2.rs
 add_distributes_over_min	pending	tropical.rs
 add_le_left	pending	tropical.rs
+add_succ	pending	kernel2.rs
 add_succ	applied	peano.rs
 add_succ_at	instance	peano.rs
 add_swap_last	structural	perm.rs
+add_zero	pending	kernel2.rs
 add_zero_at	instance	peano.rs
 adjugate_identity	pending	affine.rs
 affine_apply_compose	pending	affine.rs
@@ -102,15 +108,21 @@ affine_apply_difference	pending	affine.rs
 align	pending	eisenstein.rs
 all4	structural	eisenstein_nt.rs
 all_elim	structural	kernel.rs
+all_elim	rule	kernel2.rs
 all_intro	structural	kernel.rs
+all_intro	rule	kernel2.rs
 and_elim_left	rule	kernel.rs
+and_elim_left	rule	kernel2.rs
 and_elim_right	rule	kernel.rs
+and_elim_right	rule	kernel2.rs
 and_intro	rule	kernel.rs
+and_intro	rule	kernel2.rs
 apply	pending	artifact.rs
 apply_with	pending	artifact.rs
 assembly_z	pending	t2.rs
 associated_refl	pending	eisenstein_nt.rs
 assume	structural	kernel.rs
+assume	rule	kernel2.rs
 assume_at_fresh	structural	tactics.rs
 basis_is_associative	pending	grassmann.rs
 bd_ac	pending	eisenstein.rs
@@ -146,6 +158,7 @@ close_at	structural	tactics.rs
 coeffs	pending	eisenstein.rs
 compose_is_associative	pending	affine.rs
 convert	structural	kernel.rs
+convert	rule	kernel2.rs
 coordinates_of_divides	pending	eisenstein_nt.rs
 cosines_at_120	pending	trig.rs
 cosines_at_60	pending	trig.rs
@@ -182,12 +195,15 @@ even_or_odd	pending	parity.rs
 even_two_k	pending	parity.rs
 even_zero	pending	parity.rs
 exists_elim	rule	kernel.rs
+exists_elim	rule	kernel2.rs
 exists_intro	rule	kernel.rs
+exists_intro	rule	kernel2.rs
 expand_mul	pending	eisenstein.rs
 fact_positive	pending	data.rs
 fact_succ	pending	data.rs
 fact_zero	pending	data.rs
 false_elim	rule	kernel.rs
+false_elim	rule	kernel2.rs
 fold_stated	pending	triangle.rs
 fold_triangle_stated	pending	triangle.rs
 form_at_most_square	pending	eisenstein.rs
@@ -215,12 +231,16 @@ fraction_le_respects_the_right_equivalence	pending	fraction.rs
 fraction_literal_comparison	pending	fraction.rs
 fraction_symmetric	pending	fraction.rs
 fraction_transitive	pending	fraction.rs
+identity	rule	kernel2.rs
 identity	pending	t2.rs
 identity_is_neutral_on_the_left	pending	affine.rs
 identity_is_neutral_on_the_right	pending	affine.rs
 imp_elim	rule	kernel.rs
+imp_elim	rule	kernel2.rs
 imp_intro	rule	kernel.rs
+imp_intro	rule	kernel2.rs
 induction	structural	kernel.rs
+induction	rule	kernel2.rs
 induction_on	structural	kernel.rs
 intro4	structural	eisenstein_nt.rs
 irreducible_is_not_unit	pending	eisenstein_nt.rs
@@ -325,8 +345,11 @@ omega_cubed	structural	eisenstein_nt.rs
 one_minus_omega_squared_divides_three	pending	eisenstein_nt.rs
 one_mul_at	instance	peano.rs
 or_elim	rule	kernel.rs
+or_elim	rule	kernel2.rs
 or_intro_left	rule	kernel.rs
+or_intro_left	rule	kernel2.rs
 or_intro_right	rule	kernel.rs
+or_intro_right	rule	kernel2.rs
 ordered_products	pending	metric.rs
 pair_add_zero	pending	metric.rs
 peel	structural	tactics.rs
@@ -334,9 +357,15 @@ pencil_coefficients_reproduce_ring_multiplication	pending	tensor.rs
 picture_fits_budget	applied	divmod.rs
 pow_add_all	pending	pow.rs
 pow_add_at	instance	pow.rs
+pow_associative	pending	kernel2.rs
 pow_at	instance	pow.rs
+pow_congr	pending	kernel2.rs
+pow_identity	pending	kernel2.rs
+pow_monotone	pending	kernel2.rs
 pow_succ	rule	kernel.rs
 pow_succ_inv	rule	kernel.rs
+pow_total	pending	kernel2.rs
+pow_unique	pending	kernel2.rs
 pow_zero	rule	kernel.rs
 pow_zero_inv	rule	kernel.rs
 power_rule	pending	dual.rs
@@ -355,6 +384,7 @@ rank_one_determinant_z	pending	t2.rs
 rational_mul	structural	eisenstein_nt.rs
 reduced_form_zero	pending	tensor.rs
 refl	structural	kernel.rs
+refl	rule	kernel2.rs
 region_mixed	pending	eisenstein.rs
 region_same	pending	eisenstein.rs
 region_sharp	pending	eisenstein.rs
@@ -362,15 +392,14 @@ regroup	pending	eisenstein.rs
 regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
 remainder_times_the_mirror	pending	eisenstein.rs
-# pending: n * x = x + (x + (x + ...)), n copies. It is the general family the mul row states at two numerals, so no column of that row takes it; the matrix would need a column for the numeral index itself.
 repeated_add_at	pending	peano.rs
 residue_numerator_sharp_third_stated	pending	eisenstein.rs
 rewrite_at	structural	tactics.rs
 rewrite_back_at	structural	tactics.rs
 rewrite_in	pending	eisenstein.rs
 right_nest	pending	eisenstein.rs
-run	structural	tactics.rs
 run	pending	script.rs
+run	structural	tactics.rs
 run_json	pending	script.rs
 run_text	pending	script.rs
 same_terms	structural	eisenstein.rs
@@ -408,10 +437,12 @@ sub_self	pending	subtract.rs
 sub_unique	pending	subtract.rs
 sub_zero	pending	subtract.rs
 subst_eq	rule	kernel.rs
+subst_eq	rule	kernel2.rs
 subst_eq_refuses_capture	structural	kraft.rs
 subst_eq_refuses_two_types	structural	kraft.rs
 succ_add_ax	rule	kernel.rs
 succ_congr	rule	kernel.rs
+succ_congr	structural	kernel2.rs
 succ_inj	rule	kernel.rs
 succ_le_inj	pending	eisenstein.rs
 succ_le_of_le	pending	eisenstein.rs
@@ -424,6 +455,7 @@ sum8_perm	structural	perm.rs
 sum_fits_from	applied	bounds.rs
 sum_square_at	pending	eisenstein.rs
 sym	structural	kernel.rs
+sym	structural	kernel2.rs
 the_sign_cannot_be_closed	applied	c3.rs
 theorem	pending	compose.rs
 three_at	pending	eisenstein.rs
@@ -434,6 +466,7 @@ three_lt_four	pending	eisenstein.rs
 three_products_are_an_algorithm	pending	eisenstein.rs
 top_blade_squares_to_zero	pending	grassmann.rs
 trans	structural	kernel.rs
+trans	structural	kernel2.rs
 triangle_split_stated	pending	triangle.rs
 twice_nine	pending	eisenstein.rs
 twice_three	pending	eisenstein.rs

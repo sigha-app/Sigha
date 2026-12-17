@@ -9,6 +9,8 @@ crates/burhan/src/eisenstein.rs|cmp|if passes > REWRITE_BUDGET {	none: unrecorde
 crates/burhan/src/kernel.rs|checked|n.checked_add(1)	none: unrecorded
 crates/burhan/src/kernel.rs|checked|Op::Add => a.checked_add(c),	none: unrecorded
 crates/burhan/src/kernel.rs|checked|Op::Mul => a.checked_mul(c),	none: unrecorded
+crates/burhan/src/kernel2.rs|checked|Term::Lit(n) => match n.checked_add(1) {	format: a numeral past u128 is refused rather than wrapped, which is the discipline kernel.rs keeps; this arm is the refusal
+crates/burhan/src/kernel2.rs|checked|let c = c1.checked_mul(*c2)?;	format: a coefficient product that would overflow is refused, so a polynomial too large to decide is a refusal and not a wrong answer
 crates/burhan/src/machine.rs|checked|Expr::Add(a, b) => eval_math(a, env)?.checked_add(eval_math(b, env)?)?,	none: unrecorded
 crates/burhan/src/machine.rs|checked|Expr::Add(a, b) => eval_u64(a, env)?.checked_add(eval_u64(b, env)?),	none: unrecorded
 crates/burhan/src/machine.rs|checked|Expr::Mul(a, b) => eval_math(a, env)?.checked_mul(eval_math(b, env)?)?,	none: unrecorded
