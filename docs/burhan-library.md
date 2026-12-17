@@ -1,6 +1,6 @@
 # The burhan library
 
-59 entries, 337 kernel steps and 97 auxiliary variables over all of them.
+58 entries, 333 kernel steps and 94 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -44,7 +44,6 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `le_refl` | `closed steps=3 aux_vars=1` | `forall a. exists k. a + k = a` | 3 | 1 | `crates/burhan/proofs/le_refl.script` |
 | `lit_le` | `refused: Syntax { line: 4, message: "unknown tactic `le`" }` | `7 <= 9 (witness 2)` | not counted | not counted | `crates/burhan/proofs/lit_le.script` |
 | `norm_identity` | `closed steps=4 aux_vars=3` | `forall a. forall b. forall k. a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = ((a+b)+k)*((a+b)+k)` | 4 | 3 | `crates/burhan/proofs/norm_identity.script` |
-| `norm_identity_extra_parens` | `closed steps=4 aux_vars=3` | `forall a. forall b. forall k. a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = (((a+b)+k) * ((a+b)+k))` | 4 | 3 | `crates/burhan/proofs/norm_identity_extra_parens.script` |
 | `norm_witness` | `refused: step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +` | `forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)` | not counted | not counted | `crates/burhan/proofs/norm_witness.script` |
 | `norm_witness_collapsed` | `refused: step 4: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +` | `forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)` | not counted | not counted | `crates/burhan/proofs/norm_witness_collapsed.script` |
 | `norm_witness_short` | `refused: the script ran out of steps with the goal open` | `forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)` | not counted | not counted | `crates/burhan/proofs/norm_witness_short.script` |
