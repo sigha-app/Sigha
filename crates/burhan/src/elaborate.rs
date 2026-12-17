@@ -55,6 +55,8 @@ pub fn sort_of(term: &Term) -> Sort {
         Term::Eq(_, _)
         | Term::Arrow(_, _)
         | Term::And(_, _)
+        | Term::Or(_, _)
+        | Term::Exists(_, _)
         | Term::Pow(_, _)
         | Term::Le(_, _, _)
         | Term::ZEq(_, _, _, _) => Sort::Prop,
@@ -201,6 +203,14 @@ pub fn prop_in(term: &Term, env: &Env, defs: &Defs) -> Result<Prop, String> {
         Term::And(left, right) => Ok(Prop::And(
             Box::new(prop_in(left, env, defs)?),
             Box::new(prop_in(right, env, defs)?),
+        )),
+        Term::Or(left, right) => Ok(Prop::Or(
+            Box::new(prop_in(left, env, defs)?),
+            Box::new(prop_in(right, env, defs)?),
+        )),
+        Term::Exists(name, body) => Ok(Prop::Exists(
+            name.clone(),
+            Box::new(prop_in(body, env, defs)?),
         )),
         Term::Le(left, right, witness) => Ok(Prop::Le(
             expr_in(left, env)?,
@@ -518,6 +528,8 @@ pub fn show_term(term: &Term) -> String {
             show_term(head),
             args.iter().map(show_term).collect::<Vec<_>>().join(", ")
         ),
+        Term::Or(left, right) => format!("({} \\/ {})", show_term(left), show_term(right)),
+        Term::Exists(name, body) => format!("exists {}. {}", name, show_term(body)),
     }
 }
 

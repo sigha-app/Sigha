@@ -680,7 +680,7 @@ pub fn show(p: &Prop) -> String {
         Prop::Imp(p, q) => format!("({} -> {})", show(p), show(q)),
         Prop::And(p, q) => format!("({} /\\ {})", show(p), show(q)),
         Prop::Or(p, q) => format!("({} \\/ {})", show(p), show(q)),
-        Prop::False => "false".to_string(),
+        Prop::False => "False".to_string(),
         Prop::All(x, body) => format!("forall {}. {}", x, show(body)),
         Prop::Exists(x, body) => format!("exists {}. {}", x, show(body)),
         Prop::Call(name, args) => format!(

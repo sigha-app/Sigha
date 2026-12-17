@@ -131,6 +131,11 @@ pub enum Term {
     Eq(Box<Term>, Box<Term>),
     Arrow(Box<Term>, Box<Term>),
     And(Box<Term>, Box<Term>),
+    /// `p \/ q`: the kernel's `Or`.
+    Or(Box<Term>, Box<Term>),
+    /// `exists x. p`: the kernel's `Exists`, which `exists_intro` and
+    /// `exists_elim` are the two directions of.
+    Exists(String, Box<Term>),
     /// `a <= b (witness k)`: the kernel's `Le(a, b, k)`, which is `a + k = b`
     /// with the witness written down. The witness is not inferred: there is no
     /// rule that assumes an inequality, so a file says which term makes it true.
@@ -481,6 +486,8 @@ fn encode_term(term: &Term) -> String {
             }
             out
         }
+        Term::Or(left, right) => format!("({} \\/ {})", encode_term(left), encode_term(right)),
+        Term::Exists(name, body) => format!("exists {}. {}", name, encode_term(body)),
     }
 }
 
@@ -657,7 +664,7 @@ fn parse_arrow(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
 }
 
 fn parse_and(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
-    let left = parse_eq(c)?;
+    let left = parse_or(c)?;
     c.skip_space();
     if c.text[c.pos..].starts_with("/\\") {
         c.advance();
@@ -668,7 +675,34 @@ fn parse_and(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     Ok(left)
 }
 
+fn parse_or(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
+    let left = parse_eq(c)?;
+    c.skip_space();
+    if c.text[c.pos..].starts_with("\\/") {
+        c.advance();
+        c.advance();
+        let right = parse_or(c)?;
+        return Ok(Term::Or(Box::new(left), Box::new(right)));
+    }
+    Ok(left)
+}
+
 fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
+    // `exists x. p`: the binder is written before the body, and the body runs to
+    // the end of the proposition at this level, the way `forall` does in a goal.
+    let save = c.pos;
+    if c.keyword("exists") {
+        c.skip_space();
+        let (name, _) = c.ident()?;
+        c.skip_space();
+        if c.peek() != Some('.') {
+            return Err(c.error("a binder is closed with `.`: write `exists x. p`"));
+        }
+        c.advance();
+        let body = parse_or(c)?;
+        return Ok(Term::Exists(name, Box::new(body)));
+    }
+    c.pos = save;
     let left = parse_sum(c)?;
     c.skip_space();
     if c.peek() == Some('=') {

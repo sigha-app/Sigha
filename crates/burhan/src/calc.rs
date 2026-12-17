@@ -336,9 +336,16 @@ fn variables(term: &Term, out: &mut Vec<String>) {
         | Term::Eq(a, b)
         | Term::Arrow(a, b)
         | Term::And(a, b)
+        | Term::Or(a, b)
         | Term::Pow(a, b) => {
             variables(a, out);
             variables(b, out);
+        }
+        Term::Exists(name, body) => {
+            if !out.contains(name) {
+                out.push(name.clone());
+            }
+            variables(body, out);
         }
         Term::Succ(a) => variables(a, out),
         Term::Le(a, b, k) => {
@@ -373,7 +380,9 @@ fn carries_match(term: &Term) -> bool {
         | Term::Eq(a, b)
         | Term::Arrow(a, b)
         | Term::And(a, b)
+        | Term::Or(a, b)
         | Term::Pow(a, b) => carries_match(a) || carries_match(b),
+        Term::Exists(_, body) => carries_match(body),
         Term::Succ(a) => carries_match(a),
         Term::Le(a, b, k) => carries_match(a) || carries_match(b) || carries_match(k),
         Term::ZEq(a, b, c, d) => {
