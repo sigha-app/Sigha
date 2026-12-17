@@ -218,8 +218,8 @@ trans	kernel.rs	51d80b73282833ba
 succ_congr	kernel.rs	9b6100c22715b225
 run_script	kernel.rs	e9d2b2907535facc
 
-run_script_traced	kernel.rs	c58023719d3814de
-run_script_traced	kernel.rs	c58023719d3814de
+run_script_traced	kernel.rs	0257f6bd63af6c71
+run_script_traced	kernel.rs	0257f6bd63af6c71
 kraft_environment	kraft.rs	6763e3c6039d2945
 kraft_bound_environment	kraft.rs	acf02b6bd323b159
 int_lit	lattice.rs	39292278cece9e5b
@@ -337,3 +337,4 @@ case_split	induction.rs	6aea21d3cf832fad
 base	induction.rs	530e5bdf8c554524
 step	induction.rs	a38a8f426b59d5f4
 strong_from_weak	induction.rs	540888621b574685
+rewrite_goal	kernel.rs	ef0b1d96bc589f3b
