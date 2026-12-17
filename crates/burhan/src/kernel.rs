@@ -2765,10 +2765,20 @@ pub fn run_script_traced<'e>(
                         ((**body).clone(), false)
                     }
                     _ => {
-                        if !mentions_prop(&goal, &named) {
+                        // A variable the goal does not mention can still be the one a
+                        // hypothesis is about: the division step's `w` is in the
+                        // hypotheses and not in the goal. The step is the same two
+                        // constructors - `p 0` and `all w. p -> p[S w]` - and the
+                        // hypotheses travel into both branches as they stand, so
+                        // nothing is assumed about the variable that the branches do
+                        // not already carry.
+                        if !mentions_prop(&goal, &named)
+                            && !hyps.iter().any(|h| mentions_prop(h, &named))
+                        {
                             return Err(format!(
-                                "step {number} (`cases {named}`): the goal does not mention \
-                                 `{named}`, so there is no variable to case on: {goal:?}"
+                                "step {number} (`cases {named}`): neither the goal nor a \
+                                 hypothesis mentions `{named}`, so there is no variable to case \
+                                 on: {goal:?}"
                             ));
                         }
                         (goal.clone(), true)

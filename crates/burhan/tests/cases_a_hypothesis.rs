@@ -142,6 +142,31 @@ fn a_disjunction_hypothesis_is_the_or_elim_route() {
     println!("cases (disjunction) {}", through_cases.measure_line());
 }
 
+/// A variable the goal does not mention, and a hypothesis does.
+///
+/// The division step's `w` is that shape: the goal says nothing about it and the
+/// hypotheses are about it, so the word has to read the hypotheses too. The two
+/// constructors are the same two, and the hypotheses travel into both branches as
+/// they stand.
+#[test]
+fn a_variable_only_in_the_hypotheses_can_be_cased_on() {
+    let env = Env::nat();
+    let script = "script 1\ngoal: forall w. w = w -> 1 = 1\nsteps:\n  intros\n  cases w\n  rfl\n  intros\n  rfl\n";
+    let proved = run_script(&env, script).expect("the hypothesis names the variable");
+    assert_eq!(
+        proved.concl(),
+        &Prop::All(
+            "w".to_string(),
+            Box::new(Prop::Imp(
+                Box::new(Prop::Eq(Term::var("w"), Term::var("w"))),
+                Box::new(Prop::Eq(Term::lit(1), Term::lit(1)))
+            ))
+        ),
+        "the theorem is the goal the script states"
+    );
+    println!("cases w (in the hypotheses) {}", proved.measure_line());
+}
+
 /// The refusals, because a word that only ever accepts is a word nothing checks.
 #[test]
 fn the_word_refuses_what_it_cannot_split() {
@@ -152,7 +177,7 @@ fn the_word_refuses_what_it_cannot_split() {
     )
     .expect_err("the goal does not mention `b`");
     assert!(
-        no_variable.contains("does not mention `b`"),
+        no_variable.contains("neither the goal nor a hypothesis mentions `b`"),
         "the refusal names the variable: {no_variable}"
     );
     let wrong_binder = run_script(
