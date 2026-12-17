@@ -102,7 +102,7 @@ use crate::recorder::nat_env;
 cell! {
     row: "z",
     column: "commutative",
-    state: "proved",
+    state: "owed",
     evidence: [none("z_add_comm"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_order")],
     risk: "-",
     shape: "-",
@@ -112,7 +112,7 @@ cell! {
 cell! {
     row: "z",
     column: "associative",
-    state: "proved",
+    state: "owed",
     evidence: [none("z_add_assoc"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_bracketing")],
     risk: "-",
     shape: "-",
@@ -152,7 +152,7 @@ cell! {
 cell! {
     row: "z",
     column: "cancellation",
-    state: "proved",
+    state: "owed",
     evidence: [none("z_cancel_right"), test("crates/burhan/tests/proofs.rs::an_integer_cancels_out_of_a_sum")],
     risk: "-",
     shape: "-",
@@ -162,7 +162,7 @@ cell! {
 cell! {
     row: "z",
     column: "monotone",
-    state: "proved",
+    state: "owed",
     evidence: [none("z_le_add"), none("z_le_scale"), test("crates/burhan/tests/proofs.rs::the_integer_order_survives_adding_and_scaling")],
     risk: "-",
     shape: "-",
@@ -172,7 +172,7 @@ cell! {
 cell! {
     row: "z",
     column: "total",
-    state: "proved",
+    state: "owed",
     evidence: [none("z_le_total"), test("crates/burhan/tests/proofs.rs::the_integer_order_is_total")],
     risk: "-",
     shape: "-",
@@ -182,7 +182,7 @@ cell! {
 cell! {
     row: "z",
     column: "distinct",
-    state: "proved",
+    state: "owed",
     evidence: [none("z_distinct"), test("crates/burhan/tests/proofs.rs::two_different_integers_are_different")],
     risk: "-",
     shape: "-",
@@ -192,7 +192,7 @@ cell! {
 cell! {
     row: "z",
     column: "injective",
-    state: "proved",
+    state: "owed",
     evidence: [none("z_injective"), test("crates/burhan/tests/proofs.rs::writing_a_natural_as_an_integer_loses_nothing")],
     risk: "-",
     shape: "-",

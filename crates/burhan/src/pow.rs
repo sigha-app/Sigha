@@ -113,7 +113,7 @@ cell! {
 cell! {
     row: "pow",
     column: "associative",
-    state: "proved",
+    state: "owed",
     evidence: [none("pow_associative"), test("crates/burhan/tests/proofs.rs::a_power_of_a_power_multiplies_the_exponents")],
     risk: "-",
     shape: "-",
@@ -143,7 +143,7 @@ cell! {
 cell! {
     row: "pow",
     column: "identity",
-    state: "proved",
+    state: "owed",
     evidence: [none("pow_identity"), test("crates/burhan/tests/proofs.rs::the_first_power_of_a_base_is_the_base")],
     risk: "-",
     shape: "-",
@@ -163,7 +163,7 @@ cell! {
 cell! {
     row: "pow",
     column: "monotone",
-    state: "proved",
+    state: "owed",
     evidence: [none("pow_monotone"), test("crates/burhan/tests/proofs.rs::a_power_grows_with_its_exponent"), test("crates/burhan/tests/bounds.rs::h264_sps_the_frame_num_width_is_a_shift_a_u32_can_take"), test("crates/burhan/tests/bounds.rs::hevc_sps_the_sizes_are_shifts_a_usize_can_take")],
     risk: "-",
     shape: "-",
@@ -173,7 +173,7 @@ cell! {
 cell! {
     row: "pow",
     column: "total",
-    state: "proved",
+    state: "owed",
     evidence: [none("pow_total"), test("crates/burhan/tests/proofs.rs::every_power_has_a_value"), test("crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused")],
     risk: "-",
     shape: "-",

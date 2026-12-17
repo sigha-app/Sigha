@@ -81,6 +81,11 @@ const CELL_TREE: &str = "crates/burhan";
 const RECORDS: &str = "gates/matrix/burhan-records.tsv";
 const UNCLAIMED: &str = "gates/matrix/unclaimed.tsv";
 const UNBOUND: &str = "gates/matrix/unbound-tests.tsv";
+
+/// The tests that were removed, with the reason each went. An `owed` cell's
+/// witness has to be in here: the word says the claim stands and the proof is
+/// missing, and a record of the loss is what keeps it from reading as done.
+const REMOVED: &str = "gates/matrix/removed-tests.tsv";
 /// The fingerprints of the functions no cell names: the helpers a proof is built
 /// out of. One row per function, `name<TAB>file<TAB>fingerprint`.
 const HELPERS: &str = "gates/matrix/helpers.tsv";
@@ -130,12 +135,20 @@ const TEST_REASONS: [&str; 7] = [
     "pending",
 ];
 
+// `owed` is the fifth word and it says something none of the other four can: the
+// claim stands and the witness is not in the tree. `proved` was doing that work
+// for twenty cells whose evidence tests stopped compiling at `333e7b89`, and the
+// citation gate could not see it because it compares line numbers rather than
+// whether the witness builds. An `owed` cell must name the test it is owed by and
+// that test must be recorded in `removed-tests.tsv` as owed, so the word cannot
+// be used to make a claim quiet.
+//
 // `undefined` was the fourth word and it read as "nobody has decided yet" where
 // the decision had been made: the property is not a property of that row. It is
 // `not-a-shape` now, and the word `undefined` is refused by name below, so a
 // branch that still writes it is told which word replaced it instead of being
 // told it is not a state.
-const STATES: [&str; 4] = ["proved", "refuted", "unwritten", "not-a-shape"];
+const STATES: [&str; 5] = ["proved", "refuted", "unwritten", "not-a-shape", "owed"];
 
 /// The risks: the three a cell that is not proved can carry, and `-` on every
 /// cell that is not `unwritten`. A risk on a proved cell is a number nobody
@@ -2250,6 +2263,29 @@ fn evidence_tests(evidence: &str) -> Vec<String> {
     out
 }
 
+/// The keys `removed-tests.tsv` records, one per test or one per file.
+fn owed_tests(root: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Ok(text) = std::fs::read_to_string(root.join(REMOVED)) else {
+        return out;
+    };
+    for line in text.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(key) = line.split('\t').next() {
+            out.insert(key.trim().to_string());
+        }
+    }
+    out
+}
+
+/// Whether the debt table covers a test: by its own key, or by its file, which is
+/// how one row can name twenty claims without twenty rows.
+fn owed_covers(owed: &BTreeSet<String>, path: &str, test: &str) -> bool {
+    owed.contains(&format!("{path}::{test}")) || owed.contains(path)
+}
+
 /// The kernel's own rules: a `pub fn` in `kernel.rs` that builds a theorem. A
 /// rule is trusted by construction - it makes the theorem rather than deriving
 /// it - so a cell whose only evidence is one of these is proved given a rule,
@@ -2649,6 +2685,9 @@ pub fn run(args: &[String]) -> i32 {
     // nobody wrote is a cell that cannot fail, and a table of those is a review
     // list wearing a detector's name.
     let mut failures: Vec<String> = Vec::new();
+    // The tests the debt table records, read once: an `owed` cell's witness has to
+    // be in it, and a cell may move off `proved` only when it is.
+    let owed = owed_tests(&root);
     failures.extend(bound_failures(&bounds));
     for cell in &cells {
         if cell.state == "unwritten" {
@@ -2672,8 +2711,27 @@ pub fn run(args: &[String]) -> i32 {
     match baseline(&root) {
         Baseline::Read { rev, cells: before } => {
             for cell in &cells {
+                // A cell may move off `proved` to `owed` when the debt table names
+                // the witness it lost: that is the claim weakening in the open, with
+                // the reason recorded, and the rule against moving a claim backwards
+                // is what stops it happening quietly. Any other move off `proved` is
+                // still refused.
+                // At least one witness has to be recorded as owed, and every
+                // witness that is still in the tree is checked by the evidence rule
+                // below. Requiring *all* of them to be owed refused the two cells
+                // that cite a second, living test beside the lost one.
+                let owed_move = cell.state == "owed"
+                    && cell
+                        .evidence
+                        .split(';')
+                        .filter_map(|piece| piece.trim().strip_prefix("test "))
+                        .any(|rest| {
+                            rest.split_once("::")
+                                .map(|(p, t)| owed_covers(&owed, p, t))
+                                .unwrap_or(false)
+                        });
                 if let Some(was) = before.get(&cell.name())
-                    && was == "proved" && cell.state != "proved" {
+                    && was == "proved" && cell.state != "proved" && !owed_move {
                         failures.push(format!(
                             "{}: proved at {rev} and {} here; a branch does not move a claim backwards",
                             cell.name(),
@@ -2824,9 +2882,20 @@ pub fn run(args: &[String]) -> i32 {
                 let text = match std::fs::read_to_string(root.join(path)) {
                     Ok(t) => t,
                     Err(_) => {
-                        failures.push(format!(
-                            "{name}: names test `{test}` in {path}, which does not exist"
-                        ));
+                        // An owed cell names the witness it lost, and the file is
+                        // the loss. It is not a quiet absence: the key must be in
+                        // the debt table, or the cell is a claim with nothing
+                        // behind it and no record that anything is missing.
+                        if cell.state == "owed" && owed_covers(&owed, path, test) {
+                            continue;
+                        }
+                        failures.push(if cell.state == "owed" {
+                            format!(
+                                "{name}: owed and names test `{test}` in {path}, which does not exist and is not recorded as owed in {REMOVED}"
+                            )
+                        } else {
+                            format!("{name}: names test `{test}` in {path}, which does not exist")
+                        });
                         continue;
                     }
                 };
@@ -2837,10 +2906,14 @@ pub fn run(args: &[String]) -> i32 {
                         .map(|rest| rest.starts_with('(') || rest.starts_with('<'))
                         .unwrap_or(false)
                 });
-                if !found {
-                    failures.push(format!(
-                        "{name}: names test `{test}`, and {path} has no `fn {test}`"
-                    ));
+                if !found && !(cell.state == "owed" && owed_covers(&owed, path, test)) {
+                    failures.push(if cell.state == "owed" {
+                        format!(
+                            "{name}: owed and names test `{test}`, and {path} has no `fn {test}` and no record of it as owed in {REMOVED}"
+                        )
+                    } else {
+                        format!("{name}: names test `{test}`, and {path} has no `fn {test}`")
+                    });
                 }
             } else if piece.starts_with("none ") || piece.starts_with("script ") {
                 // Readable, and deliberately not a failure: a row that says `none` is a

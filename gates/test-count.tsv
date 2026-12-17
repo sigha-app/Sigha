@@ -20,7 +20,6 @@ burhan	--test=mul_assoc	1
 burhan	--test=pow	4
 burhan	--test=pow_congr	3
 burhan	--test=preimage_witness	2
-burhan	--test=proofs	20
 burhan	--test=refutations	2
 burhan	--test=total	1
 burhan	--test=z_pilot	2

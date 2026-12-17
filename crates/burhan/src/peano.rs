@@ -358,7 +358,7 @@ cell! {
 cell! {
     row: "add",
     column: "distinct",
-    state: "proved",
+    state: "owed",
     evidence: [none("add_distinct"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
     risk: "-",
     shape: "-",
@@ -428,7 +428,7 @@ cell! {
 cell! {
     row: "mul",
     column: "distributive-right",
-    state: "proved",
+    state: "owed",
     evidence: [none("distrib_right"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
     risk: "-",
     shape: "-",
@@ -448,7 +448,7 @@ cell! {
 cell! {
     row: "mul",
     column: "cancellation",
-    state: "proved",
+    state: "owed",
     evidence: [none("mul_cancel"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
     risk: "-",
     shape: "-",
@@ -478,7 +478,7 @@ cell! {
 cell! {
     row: "mul",
     column: "distinct",
-    state: "proved",
+    state: "owed",
     evidence: [none("mul_distinct"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
     risk: "-",
     shape: "-",
@@ -488,7 +488,7 @@ cell! {
 cell! {
     row: "mul",
     column: "injective",
-    state: "proved",
+    state: "owed",
     evidence: [none("mul_injective"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
     risk: "-",
     shape: "-",

@@ -214,7 +214,7 @@ cell! {
 cell! {
     row: "divmod",
     column: "identity",
-    state: "proved",
+    state: "owed",
     evidence: [none("divmod_identity"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
     risk: "-",
     shape: "-",
@@ -244,7 +244,7 @@ cell! {
 cell! {
     row: "divmod",
     column: "total",
-    state: "proved",
+    state: "owed",
     evidence: [none("divmod_total"), test("crates/burhan/tests/proofs.rs::division_is_total")],
     risk: "-",
     shape: "-",
@@ -274,7 +274,7 @@ cell! {
 cell! {
     row: "divmod",
     column: "transport",
-    state: "proved",
+    state: "owed",
     evidence: [none("divmod_congr_left"), none("divmod_congr_divisor"), test("crates/burhan/tests/proofs.rs::a_dividend_that_changed_by_an_equation_keeps_its_division")],
     risk: "-",
     shape: "-",

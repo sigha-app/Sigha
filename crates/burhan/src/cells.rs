@@ -44,6 +44,12 @@ pub enum State {
     Refuted,
     Unwritten,
     NotAShape,
+    /// The claim stands and its witness is not in the tree: the test that showed
+    /// it stopped compiling when the proof library left at `333e7b89`. It is not
+    /// `proved` (nothing in the tree shows it) and not `unwritten` (somebody wrote
+    /// it and proved it once); the record of what was lost is the row in
+    /// `gates/matrix/removed-tests.tsv` that every `owed` cell has to name.
+    Owed,
 }
 
 /// The operation a claim is about: the rows of the matrix.
@@ -159,12 +165,14 @@ pub const fn state(name: &'static str) -> State {
         State::Unwritten
     } else if same(name, "not-a-shape") {
         State::NotAShape
+    } else if same(name, "owed") {
+        State::Owed
     } else if same(name, "undefined") {
         panic!(
             "`undefined` is not a state: a cell that is not a property of its row says `not-a-shape` and names the category error, because `undefined` read as a cell nobody had decided"
         )
     } else {
-        panic!("a cell's state is one of proved, refuted, unwritten, not-a-shape")
+        panic!("a cell's state is one of proved, refuted, unwritten, not-a-shape, owed")
     }
 }
 

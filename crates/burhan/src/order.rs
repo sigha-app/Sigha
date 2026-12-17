@@ -127,7 +127,7 @@ cell! {
 cell! {
     row: "le",
     column: "cancellation",
-    state: "proved",
+    state: "owed",
     evidence: [none("le_cancel_right"), test("crates/burhan/tests/proofs.rs::a_term_cancels_on_the_right_of_an_inequality")],
     risk: "-",
     shape: "-",
