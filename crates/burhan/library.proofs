@@ -561,3 +561,22 @@ steps:
   intros
   identity
 
+
+=== three_quarters_squares
+source: crates/burhan/proofs/three_quarters_squares.script
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall r1. forall r1p. forall r2. forall r2p. 2*(r1*r1 + r1*r2 + r2*r2 + r1p*r1p + r1p*r2p + r2p*r2p) + (2*(r1*r1p) + 2*(r2*r2p) + 2*((r1+r2)*(r1p+r2p))) = (r1*r1 + r1p*r1p + r2*r2 + r2p*r2p + (r1+r2)*(r1+r2) + (r1p+r2p)*(r1p+r2p)) + 2*(2*(r1*r1p) + r1*r2p + r1p*r2 + 2*(r2*r2p))
+steps:
+  intros
+  identity
+
+=== square_bound_pair
+source: crates/burhan/proofs/square_bound_pair.script
+state: closed steps=7 aux_vars=4
+script 1
+goal: forall r. forall rp. forall M. forall k. (r*r + rp*rp + k = M*M + 2*(r*rp)) -> exists k2. ((r*r + rp*rp) + k2 = M*M + 2*(r*rp))
+steps:
+  intros
+  exists k
+  assumption
