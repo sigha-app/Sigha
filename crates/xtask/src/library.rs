@@ -78,6 +78,22 @@ struct Ctx {
 }
 
 impl Ctx {
+    /// Rule applications over every row, counted once per use: the total
+    /// `gates/catalogue.tsv` pins in its `all` row.
+    fn tot_occ(&self) -> usize {
+        self.rows.iter().map(|r| r.occ).sum()
+    }
+
+    /// How many rows the recorder puts in one derivation state.
+    fn count_state(&self, state: &str) -> usize {
+        self.rows.iter().filter(|r| r.deriv == state).count()
+    }
+
+    /// The kernel steps behind the rows in one derivation state.
+    fn steps_of(&self, state: &str) -> usize {
+        self.rows.iter().filter(|r| r.deriv == state).map(|r| r.steps).sum()
+    }
+
     fn row(&self, name: &str) -> Result<&Row, String> {
         match self.at.get(name) {
             Some(i) => Ok(&self.rows[*i]),

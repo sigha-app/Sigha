@@ -232,6 +232,19 @@ fn registered_in(text: &str, _masked: &str, module: &str) -> Vec<(String, String
 pub struct Row {
     pub module: String,
     pub name: String,
+    /// Rule applications, counted once per use: `recorder::occurrences`.
+    ///
+    /// Retired at `92a49986` when the derivation went, restored with it when the
+    /// recorder returned at `98dc737d`. Same name, same meaning.
+    pub occ: usize,
+    /// The derivation's state: `recorder::derivation_state`, one of `emittable`,
+    /// `hole` and `no-derivation`.
+    ///
+    /// Retired at `92a49986`, restored with it when the recorder returned.
+    pub deriv: String,
+    /// Whether a search closed part of this derivation: the row a search built, not
+    /// one somebody wrote. Retired at `92a49986`, restored with the recorder.
+    pub prover_backed: bool,
     pub steps: usize,
     pub gs: usize,
     pub hyps: usize,
@@ -252,7 +265,9 @@ pub struct Row {
 pub fn rows() -> Result<Vec<Row>, String> {
     let src = source_dir()?;
 
-    let mut measured: Vec<(String, String, usize, usize, usize, String, String, String, bool)> = Vec::new();
+    // `occ` and `deriv` are the recorder's numbers, not the `Thm`'s: they were retired
+    // with the derivation at `92a49986` and restored when `98dc737d` gave it back.
+    let mut measured: Vec<(String, String, usize, usize, usize, String, String, String, bool, usize, String, bool)> = Vec::new();
     for (module, _label, list) in MODULES.iter() {
         let entries = match list() { Ok(v) => v, Err(e) => return Err(format!("{module}: {e:?}")) };
         for (name, thm) in entries.iter() {
@@ -262,6 +277,9 @@ pub fn rows() -> Result<Vec<Row>, String> {
                 module.to_string(), name.to_string(), thm.steps(),
                 thm.goal_size(), thm.hyps().len(), faithful(prop),
                 crate::peano::show(prop), under.join("; "), has_divmod(prop),
+                crate::recorder::occurrences(thm),
+                crate::recorder::derivation_state(thm).to_string(),
+                thm.rule_uses().iter().any(|(rule, _)| *rule == "search"),
             ));
         }
     }
@@ -343,12 +361,12 @@ pub fn rows() -> Result<Vec<Row>, String> {
     }
 
     let mut out = Vec::new();
-    for (module, name, steps, gs, hyps, stmt, show, under, dm) in measured.into_iter() {
+    for (module, name, steps, gs, hyps, stmt, show, under, dm, occ, deriv, prover) in measured.into_iter() {
         let deps = deps_of.get(&name).cloned().unwrap_or_default();
         let used: Vec<String> = deps_of.iter().filter(|(_k, v)| v.iter().any(|x| x == &name)).map(|(k, _v)| k.clone()).collect();
         let cs: Vec<(String, String)> = callers.get(&name).map(|s| s.iter().cloned().collect()).unwrap_or_default();
         out.push(Row {
-            module, name: name.clone(), steps, gs, hyps, stmt, show, under,
+            module, name: name.clone(), steps, gs, hyps, stmt, show, under, occ, deriv, prover_backed: prover,
             divmod: dm, deps, used, callers: cs,
             place: place_of.get(&name).cloned().unwrap_or_default(),
         });
