@@ -298,14 +298,20 @@ fn render(template: &str, numbers: &[(&'static str, String)]) -> Result<String, 
 mod tests {
     use super::*;
 
-    /// The counts in the page are the lists in the crate, not literals.
+    /// The numbers in the page are the tree's, not literals.
     ///
     /// The defect this is written for is the one the document already carries:
     /// `docs/kernel.md` said "29 of 42 rules" and `kernel.rs` said the same in a
     /// comment, and a comment is where a count goes to stop being true. A test
     /// that reads both sides is the only thing that keeps them together.
+    ///
+    /// The counts changed shape at 333e7b89: the page counts the rules the checker
+    /// applies, read from `conclude(env, "NAME", ..)` in `kernel.rs`, and not the
+    /// three census constants it used to count. The test was still reading
+    /// `ARITHMETIC`, `LOGIC`, `NUMERAL` and `TRUSTED`, so it read a page nobody
+    /// renders and a constant the crate no longer has.
     #[test]
-    fn the_counts_are_the_lists() {
+    fn the_numbers_are_the_tree() {
         let root = crate::repo_root().expect("the tests run inside the repository");
         let numbers = numbers(&root).expect("the tree is readable");
         let get = |key: &str| {
@@ -315,23 +321,22 @@ mod tests {
                 .map(|(_, value)| value.clone())
                 .unwrap_or_else(|| panic!("no number called {key}"))
         };
+        let src = read(&root, KERNEL_SRC).expect("the kernel is readable");
+        let rules = rules_in(&src);
+        assert_eq!(get("rules").parse::<usize>().unwrap(), rules.len());
         assert_eq!(
-            get("arithmetic").parse::<usize>().unwrap(),
-            burhan::kernel::ARITHMETIC.len()
+            get("derived").parse::<usize>().unwrap(),
+            derived_in(&src, &rules).len()
         );
-        assert_eq!(get("logic").parse::<usize>().unwrap(), burhan::kernel::LOGIC.len());
-        assert_eq!(
-            get("rules").parse::<usize>().unwrap(),
-            burhan::kernel::ARITHMETIC.len()
-                + burhan::kernel::LOGIC.len()
-                + burhan::kernel::NUMERAL.len()
-        );
-        assert_eq!(get("trusted").parse::<usize>().unwrap(), burhan::peano::TRUSTED.len());
-        let pow = burhan::kernel::ARITHMETIC
-            .iter()
-            .filter(|name| name.starts_with("pow_"))
-            .count();
-        assert_eq!(get("pow_rules").parse::<usize>().unwrap(), pow);
+        for (key, needle) in [
+            ("refl_line", "pub fn refl("),
+            ("sym_line", "pub fn sym("),
+            ("trans_line", "pub fn trans("),
+        ] {
+            let number: usize = get(key).parse().unwrap();
+            let line = src.lines().nth(number - 1).unwrap_or("");
+            assert!(line.contains(needle), "{key} is {number}, and that line is `{line}`");
+        }
     }
 
     /// The template is prose plus placeholders, and every placeholder has a

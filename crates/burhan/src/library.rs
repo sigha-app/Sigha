@@ -262,6 +262,24 @@ pub struct Row {
 
 /// Every registered theorem, rebuilt through the kernel, with its dependencies resolved from the
 /// source: the whole index the page is made of.
+/// One entry's script, by name: the body the interpreter runs, without the header
+/// lines (`===`, `source:`, `state:`, `why:`) it never sees.
+///
+/// A proof lives in the library and nowhere else, so a test that runs a proof reads
+/// it from here rather than carrying a second copy of the text.
+pub fn script(name: &str) -> Option<String> {
+    let library = include_str!("../library.proofs");
+    let entry = library
+        .split("=== ")
+        .find(|e| e.starts_with(name) && e[name.len()..].starts_with('\n'))?;
+    let body: Vec<&str> = entry
+        .lines()
+        .skip(1)
+        .filter(|l| !l.starts_with("source: ") && !l.starts_with("state: ") && !l.starts_with("why: "))
+        .collect();
+    Some(body.join("\n") + "\n")
+}
+
 pub fn rows() -> Result<Vec<Row>, String> {
     let src = source_dir()?;
 

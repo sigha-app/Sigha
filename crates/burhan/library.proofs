@@ -592,3 +592,50 @@ steps:
   rewrite 2*R1 + k1 = D
   rewrite 2*R2 + k2 = D
   identity
+
+=== route_c
+source: route_c (the critic's division script, whole)
+state: closed steps=104 aux_vars=5
+script 1
+goal: forall k0. forall a. exists q. exists r. exists w. ((a = q*(k0 + 1) + r) /\ (r + 1 + w = k0 + 1))
+steps:
+  intro k0
+  cases
+  exists 0
+  exists 0
+  exists k0
+  and_intro
+  identity
+  identity
+  intros
+  obtain q
+  obtain r
+  obtain w
+  cases
+  cases w
+  exists q + 1
+  exists 0
+  exists k0
+  and_intro
+  rewrite r + 1 + 0 = k0 + 1
+  rewrite a = q*(k0 + 1) + r
+  identity
+  identity
+  intros
+  exists q
+  exists r + 1
+  exists w
+  and_intro
+  rewrite a = q*(k0 + 1) + r
+  identity
+  rewrite r + 1 + S(w) = k0 + 1
+  identity
+
+=== doubled_by_strong_induction
+source: strong_from_weak (the statement the deleted test proved)
+state: closed steps=7 aux_vars=2
+script 1
+goal: forall n. 2*n = n + n
+steps:
+  induction
+  identity

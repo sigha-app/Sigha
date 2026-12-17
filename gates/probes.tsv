@@ -104,3 +104,5 @@ zero_le	script	zero_le		Syntax { line: 5, message: "unknown tactic `le`" }		the 
 three_quarters_squares	script	proofs/three_quarters_squares.script	5	closed		the identity the 3/4 half rests on: `2*N(A,B)` is the two squares plus the square of the sum, in the pair form with `A = r1 - r1p` and `B = r2 - r2p`
 square_bound_pair	script	proofs/square_bound_pair.script	7	closed		`|x| <= M -> x*x <= M*M` in the pair form, with `k` the slack: the square of the pair `(r, rp)` plus `k` is `M*M` plus the cross term
 linear_bound	script	proofs/linear_bound.script	35	closed		the two halves of the diameter summed: `2*R1 + k1 = D` and `2*R2 + k2 = D` give `2*(R1 + R2) + k = 2*D`, the second rewrite biting an occurrence the first one made
+route_c	script	proofs/route_c.script	104	closed		the division of a natural by `k0 + 1`: a quotient, a remainder and a slack, split on `k0` and then on the slack's variable
+doubled_by_strong_induction	script	proofs/doubled_by_strong_induction.script	7	closed		`2*n = n + n` by the strong rule: the statement the deleted `strong_from_weak` test proved, now as a script

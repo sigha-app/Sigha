@@ -6,6 +6,7 @@ int_add	affine.rs	c0d833a1cb2e9468
 int_neg	affine.rs	1d8fe665f7163b15
 int_mul	affine.rs	e73766ea5310f9f0
 identity	affine.rs	0f5dcbd62dd30f63
+script	library.rs	9665140fa387632e
 zero	affine.rs	f2ba655ad54a54cf
 compose	affine.rs	68df655c12c418d1
 apply	affine.rs	755e017073d09c42
@@ -329,8 +330,5 @@ zle	zorder.rs	17813c500866f8c8
 below	induction.rs	29c123cd3ae81232
 zero_or_succ	induction.rs	32a9931a956d31f0
 case_split	induction.rs	6aea21d3cf832fad
-base	induction.rs	530e5bdf8c554524
-step	induction.rs	a38a8f426b59d5f4
-strong_from_weak	induction.rs	540888621b574685
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
 sub_polynomial_rewrite	kernel.rs	d7d80e5baf7e7800
