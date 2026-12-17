@@ -516,6 +516,7 @@ literal	fraction.rs	66e9a34e54cc63c5
 literals_out	eisenstein.rs	779f332461a42fdc
 longest_path	compose.rs	b65b4cc8a475bf82
 lookup	pi.rs	6274faa923292268
+lower	kernel2.rs	501caafd72053205
 lt	order.rs	f2677a18b9bf866d
 lt_irrefl	order.rs	75f2d84d5367b5fd
 lt_of_le_of_ne	order.rs	97eb83e8db30aea0
@@ -870,6 +871,7 @@ rules	close.rs	f049cae27ba5702a
 run	script.rs	08501feb5441855c
 run	tactics.rs	8f7152325d53d3c5
 run_json	script.rs	9ebe6377b932adc6
+run_script	kernel2.rs	8544059d1baf0375
 run_text	script.rs	352aae37ceda2982
 safe	compose.rs	b51a71b25dc8778b
 same_coords	eisenstein.rs	4111bf72183f2286

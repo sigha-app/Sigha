@@ -1499,6 +1499,88 @@ mod tests {
         assert_eq!(closed, 4);
     }
 
+    /// The model the user asked for: one theorem, its proof a script on this
+    /// kernel, and the axiom the old kernel stated for it gone.
+    #[test]
+    fn zero_add_is_a_script_and_not_an_axiom() {
+        let env = env();
+        let t = run_script(&env, ZERO_ADD).expect("the script runs");
+        println!("script zero_add {}", t.measure_line());
+        assert_eq!(
+            t.concl(),
+            &Prop::All(
+                "n".to_string(),
+                Box::new(Prop::Eq(
+                    Term::add(Term::lit(0), Term::var("n")),
+                    Term::var("n")
+                ))
+            )
+        );
+        // `intros` is one `all_intro`, and `convert` is the theorem.
+        assert_eq!(t.steps(), 2);
+        assert_eq!(t.aux_vars(), 1);
+        assert!(!t.rule_uses().iter().any(|(r, _)| *r == "zero_add_ax"));
+    }
+
+    /// The same script on a statement that is not true is refused, and the
+    /// refusal is the kernel's, not the interpreter's.
+    #[test]
+    fn a_script_that_claims_a_wrong_equality_is_refused() {
+        let env = env();
+        let bad = "script 1\ngoal: forall n. 0 + n = 1\nsteps:\n  intros\n  convert\n";
+        let error = run_script(&env, bad).expect_err("the script must not close");
+        assert!(error.contains("convert"), "{error}");
+    }
+
+    /// What the vocabulary is missing, on a statement the new kernel can state
+    /// and cannot close without induction: `n + 0 = n` is stuck on the variable,
+    /// so `convert` refuses it and the vocabulary has no step that inducts.
+    #[test]
+    fn the_vocabulary_has_no_step_for_the_theorems_that_need_induction() {
+        let env = env();
+        let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  intros\n  convert\n";
+        let error = run_script(&env, text).expect_err("no step closes it");
+        assert!(error.contains("convert"), "{error}");
+        // And the kernel itself has no step the script could have named: the
+        // rule exists (`induction`), the word does not.
+        let unparseable = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n";
+        assert!(
+            crate::script::parse_text(unparseable).is_err(),
+            "`induction` is not a word in the vocabulary, so a script cannot name it"
+        );
+    }
+
+    /// One counter, and it is the rules it counted: `steps` is `1 + the
+    /// premises` where each rule is applied and is never recomputed by walking
+    /// anything, and `rule_uses` adds up to it. There is no second count in this
+    /// module, and no trace to walk for one.
+    #[test]
+    fn one_counter_and_the_rule_uses_add_up_to_it() {
+        let env = env();
+        let all = vec![
+            add_zero(&env).expect("closes"),
+            add_succ(&env).expect("closes"),
+            add_assoc(&env).expect("closes"),
+            add_comm(&env).expect("closes"),
+            pow_identity(&env).expect("closes"),
+            pow_unique(&env).expect("closes"),
+            pow_total(&env).expect("closes"),
+            pow_congr(&env).expect("closes"),
+            identity(
+                &env,
+                &Prop::Eq(
+                    Term::mul(Term::lit(2), Term::var("a")),
+                    Term::add(Term::var("a"), Term::var("a")),
+                ),
+            )
+            .expect("closes"),
+        ];
+        for t in &all {
+            let summed: usize = t.rule_uses().iter().map(|(_, n)| *n).sum();
+            assert_eq!(summed, t.steps(), "the rule uses and the step count disagree");
+        }
+    }
+
     /// `False` has no introduction in this rule set: `false_elim` needs a
     /// `False` premise, and no other rule concludes one. So a refutation has to
     /// start from a hypothesis, which means `S a = 0 -> False` and
@@ -1647,4 +1729,147 @@ pub fn pow_monotone(_env: &Env) -> Result<Thm, Error> {
     Err(Error::Shape(
         "pow_monotone: not ported - it is a statement about <=, and <= has no lemmas in this kernel yet",
     ))
+}
+
+// --- The script interpreter, on this kernel ---------------------------------
+
+/// Lower a statement written in the tree's own grammar to this kernel.
+///
+/// The text of the statement does not change: `0 + n = n` is `0 + n = n` in both
+/// grammars. What changes is the term it becomes - `add(0, n)` applied to its
+/// arguments instead of a constructor - because that is the whole design.
+///
+/// The three shapes this refuses are the ones that were propositions in the old
+/// kernel and are definitions here: `Le`, `ZEq` and `Pow`. A statement written in
+/// one of them has to be rewritten, not just re-proved, and a migration that says
+/// otherwise is wrong about the size of the work.
+pub fn lower(p: &crate::kernel::Prop) -> Result<Prop, Error> {
+    use crate::kernel::Prop as K;
+    Ok(match p {
+        K::Eq(a, b) => Prop::Eq(lower_term(a)?, lower_term(b)?),
+        K::Imp(a, b) => Prop::Imp(Box::new(lower(a)?), Box::new(lower(b)?)),
+        K::Or(a, b) => Prop::Or(Box::new(lower(a)?), Box::new(lower(b)?)),
+        K::And(a, b) => Prop::And(Box::new(lower(a)?), Box::new(lower(b)?)),
+        K::False => Prop::False,
+        K::All(x, b) => Prop::All(x.clone(), Box::new(lower(b)?)),
+        K::Exists(x, b) => Prop::Exists(x.clone(), Box::new(lower(b)?)),
+        K::Le(..) | K::ZEq(..) | K::Pow(..) | K::AllOf(..) => {
+            return Err(Error::Shape(
+                "the statement is written in a shape this kernel does not have: `<=`, integer equality, a power and a sorted quantifier are definitions here, so the statement itself has to be rewritten",
+            ))
+        }
+    })
+}
+
+fn lower_term(e: &crate::kernel::Expr) -> Result<Term, Error> {
+    use crate::kernel::Expr as E;
+    Ok(match e {
+        E::Var(n) => Term::Var(n.clone()),
+        E::Lit(k) => Term::Lit(*k),
+        E::Succ(a) => Term::succ(lower_term(a)?),
+        E::Add(a, b) => Term::add(lower_term(a)?, lower_term(b)?),
+        E::Mul(a, b) => Term::mul(lower_term(a)?, lower_term(b)?),
+        E::App(name, args) => Term::call(
+            name,
+            args.iter().map(lower_term).collect::<Result<Vec<_>, _>>()?,
+        ),
+        E::Sym(name, args) => Term::call(
+            name,
+            args.iter().map(lower_term).collect::<Result<Vec<_>, _>>()?,
+        ),
+        E::Apply(f, args) => Term::App(
+            Box::new(lower_term(f)?),
+            args.iter().map(lower_term).collect::<Result<Vec<_>, _>>()?,
+        ),
+    })
+}
+
+/// The script that replaces the axiom `zero_add`: `0 + n = n`.
+///
+/// The text is the tree's own script format, read by `script::parse_text`, and
+/// the steps are the tree's own tactic words. Nothing here is a second language.
+pub const ZERO_ADD: &str = "script 1\ngoal: forall n. 0 + n = n\nsteps:\n  intros\n  convert\n";
+
+/// Run a script on this kernel.
+///
+/// Four steps: `intros`, `intro`, `rfl` and `convert`. Everything else in the
+/// vocabulary is refused by name, because it is either a step this kernel does
+/// not have (`le`, `zeq`, `exact_law`) or a step that would need the search
+/// (`auto`) or the library (`exact_law`) that this kernel does not carry yet.
+pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
+    let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
+    let mut goal = lower(&parsed.goal).map_err(|e| format!("the goal does not lower: {e:?}"))?;
+    let mut builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>> = Vec::new();
+    let mut closed: Option<Thm> = None;
+    for (index, step) in parsed.steps.iter().enumerate() {
+        let number = index + 1;
+        if closed.is_some() {
+            return Err(format!("step {number} comes after the goal was closed"));
+        }
+        use crate::source::Tactic as T;
+        match step {
+            T::Intros | T::Intro(_) => {
+                let mut applied = 0usize;
+                loop {
+                    match goal.clone() {
+                        Prop::All(x, body) => {
+                            builds.push(Box::new(move |t| all_intro(env, &x, &t)));
+                            goal = *body;
+                        }
+                        Prop::Imp(p, q) => {
+                            builds.push(Box::new(move |t| imp_intro(env, &p, &t)));
+                            goal = *q;
+                        }
+                        _ => break,
+                    }
+                    applied += 1;
+                    if matches!(step, T::Intro(_)) {
+                        break;
+                    }
+                }
+                if applied == 0 {
+                    return Err(format!(
+                        "step {number} (`intros`): the goal has no binder: {goal:?}"
+                    ));
+                }
+            }
+            T::Rfl => {
+                let (a, b) = match &goal {
+                    Prop::Eq(a, b) => (a.clone(), b.clone()),
+                    _ => return Err(format!("step {number} (`rfl`): the goal is not an equation")),
+                };
+                if a != b {
+                    return Err(format!(
+                        "step {number} (`rfl`): the two sides are not the same term"
+                    ));
+                }
+                closed = Some(refl(env, &a).map_err(|e| format!("step {number}: {e:?}"))?);
+            }
+            T::Convert => {
+                let (a, b) = match &goal {
+                    Prop::Eq(a, b) => (a.clone(), b.clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`convert`): the goal is not an equation"
+                        ))
+                    }
+                };
+                closed = Some(
+                    convert(env, &a, &b).map_err(|e| format!("step {number}: {e:?}"))?,
+                );
+            }
+            other => {
+                return Err(format!(
+                    "step {number} ({other:?}): this kernel has no step for it"
+                ))
+            }
+        }
+    }
+    let Some(mut theorem) = closed else {
+        return Err("the script ran out of steps with the goal open".to_string());
+    };
+    while let Some(build) = builds.pop() {
+        theorem = build(theorem).map_err(|e| format!("the steps do not compose: {e:?}"))?;
+    }
+    Ok(theorem)
 }

@@ -1828,6 +1828,31 @@ pub(crate) fn run_script(
                 }
                 &crate::tactics::Intros
             }
+            Tactic::Convert => {
+                // Definitional equality, which needs the environment and nothing
+                // else. The arm is here rather than in `tactics` because a
+                // tactic is a step over `Prop`, and this one reads the table of
+                // definitions instead.
+                let Some(env) = env else {
+                    return Err(format!(
+                        "step {number} (`convert`): there is no environment to compute with"
+                    ));
+                };
+                let (a, b) = match goal.target() {
+                    Prop::Eq(a, b) => (a.clone(), b.clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`convert`): the goal is not an equation"
+                        ))
+                    }
+                };
+                let theorem = crate::kernel::convert(env, &a, &b).map_err(|error| {
+                    format!("step {number} (`convert`): the kernel refused it: {error:?}")
+                })?;
+                steps += 1;
+                closed = Some(theorem);
+                continue;
+            }
             Tactic::Rfl => &crate::tactics::Refl,
             Tactic::Exact(_) | Tactic::Assumption => &crate::tactics::Exact,
             Tactic::Constructor => &crate::tactics::Split,

@@ -190,6 +190,11 @@ pub enum Tactic {
     Zeq,
     /// `eval`: a goal between two closed numeral expressions, computed.
     Eval,
+    /// `convert`: the goal is an equation whose two sides have one normal form
+    /// under the definitions in the environment. It is the step that reads
+    /// computation, and on a kernel whose arithmetic is a definition it is the
+    /// step most proofs end with.
+    Convert,
     /// `auto`: hand the goal to the prover. The tactic itself proves nothing -
     /// `prove::check_source` reads this marker and searches - so a proof script
     /// that names it is a request, not a step.
@@ -492,6 +497,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Exact(term) => format!("exact {}", encode_term(term)),
         Tactic::Apply(term) => format!("apply {}", encode_term(term)),
         Tactic::Rfl => "rfl".into(),
+        Tactic::Convert => "convert".into(),
         Tactic::Constructor => "constructor".into(),
         Tactic::Left => "left".into(),
         Tactic::Right => "right".into(),
@@ -923,6 +929,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "exact" => tactics.push(Tactic::Exact(parse_term(c)?)),
             "apply" => tactics.push(Tactic::Apply(parse_term(c)?)),
             "rfl" => tactics.push(Tactic::Rfl),
+            "convert" => tactics.push(Tactic::Convert),
             "constructor" => tactics.push(Tactic::Constructor),
             "left" => tactics.push(Tactic::Left),
             "right" => tactics.push(Tactic::Right),

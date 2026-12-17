@@ -401,6 +401,7 @@ right_nest	pending	eisenstein.rs
 run	pending	script.rs
 run	structural	tactics.rs
 run_json	pending	script.rs
+run_script	structural	kernel2.rs
 run_text	pending	script.rs
 same_terms	structural	eisenstein.rs
 same_terms_flat	structural	eisenstein.rs
