@@ -1,6 +1,6 @@
 # The burhan library
 
-56 entries, 324 kernel steps and 80 auxiliary variables over all of them.
+57 entries, 333 kernel steps and 82 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -66,3 +66,4 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `doubled_by_strong_induction` | `closed steps=2 aux_vars=1` | `forall n. 2*n = n + n` | 2 | 1 | `strong_from_weak (the statement the deleted test proved)` |
 | `rewrite_inside_a_product` | `closed steps=19 aux_vars=3` | `forall a. forall b. forall c. (a + b = c) -> a*(a + b) = a*c` | 19 | 3 | `the part-as-subterm fallback in `sub_polynomial_rewrite`` |
 | `bezout_successor` | `closed steps=9 aux_vars=1` | `forall a. (exists k. a = k + 1) -> (exists x. exists y. a * x = (a + 1) * y + 1)` | 9 | 1 | `a Bézout instance from the proposer: `a = k + 1` gives x = a, y = k, and `a*a = (a+1)*k + 1` is one polynomial identity` |
+| `all_elim_at_a_hypothesis` | `closed steps=9 aux_vars=2` | `forall a. forall b. (forall d. d + a = b -> d = 0) -> (1 + a = b -> 1 = 0)` | 9 | 2 | `the proof the forall-in-hypothesis change made writable: a universal assumption, instantiated at a term` |
