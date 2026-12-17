@@ -177,6 +177,16 @@ impl Env {
                         pats: vec![Pat::Bind("m".into()), Pat::Succ("k".into())],
                         body: Term::succ(Term::add(Term::var("m"), Term::var("k"))),
                     },
+                    // The other half of the same axiom: `m + 0 = m`. Without it
+                    // `m + 0` is stuck on the variable, so `p + 1` reduces to
+                    // `S (p + 0)` and never reaches `S p`, and every law with a
+                    // variable on one side and a numeral on the other is refused
+                    // by `identity`. The three clauses above are confluent with
+                    // this one - the two overlaps, `add(0, S k)` and
+                    // `add(S k, 0)`, agree on both paths - and the four together
+                    // still terminate under lexicographic (first argument, second
+                    // argument).
+                    Clause { pats: vec![Pat::Bind("m".into()), Pat::Zero], body: Term::var("m") },
                 ],
             },
         );
@@ -197,6 +207,13 @@ impl Env {
                         pats: vec![Pat::Bind("m".into()), Pat::Succ("k".into())],
                         body: Term::add(Term::mul(Term::var("m"), Term::var("k")), Term::var("m")),
                     },
+                    // `m * 0 = 0`, for the reason `add` needs `m + 0 = m`: the
+                    // recursion is on the first argument, so `0 * n` is the base
+                    // case and a variable times zero has no clause to reach.
+                    // `identity` does not see this one today - it reads `mul`
+                    // symbolically through `poly_of` instead of reducing it - so
+                    // the hole is invisible until something normalises a product.
+                    Clause { pats: vec![Pat::Bind("m".into()), Pat::Zero], body: Term::zero() },
                 ],
             },
         );
