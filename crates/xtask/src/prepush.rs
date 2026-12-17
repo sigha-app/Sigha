@@ -19,6 +19,13 @@
 //!    nobody said was checked. `git-identity --trailers` refuses the same shape
 //!    in CI, and CI is the thing this is meant to save.
 //!
+//!    The one commit this rule does not judge by absence is the tip `cargo xtask
+//!    push` is about to send: that command runs the gates and then writes the
+//!    line from the gates that ran, so its own tip is judged by the content of
+//!    the line (below) and not by whether it is there yet. A commit further down
+//!    the range is still refused - the run measured the tip's tree, and the
+//!    record for an earlier commit is a `Covers:` line.
+//!
 //! Neither is a wall: `git push` still exists and nobody has to use `push`. What
 //! they do is put the refusal where it is cheap - before the gates, before the
 //! CI - instead of at the queue, after both.
@@ -104,7 +111,51 @@ pub fn run(args: &[String]) -> i32 {
         }
         i += 1;
     }
-    check(&root, &remote, range.as_deref())
+    check(&root, &remote, range.as_deref(), Trailer::Required)
+}
+
+/// Whether a missing `Gates:` line is a refusal here, or a line somebody
+/// downstream is going to write.
+///
+/// `cargo xtask push` runs the gates and then writes the line from what ran, so a
+/// commit that has none yet is not claiming anything - it is a commit whose
+/// trailer has not been written. The `xtask prepush` command and anything else
+/// that only judges have nobody to write it, so for them a lane commit with no
+/// `Gates:` is the refusal it always was.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Trailer {
+    /// Nothing downstream writes the line: a lane commit without one is refused.
+    Required,
+    /// The caller writes HEAD's line from the gates it ran; every other commit in
+    /// the range is judged as before, because the run measured the tip's tree.
+    WrittenByPush,
+}
+
+/// Whether this commit's missing `Gates:` line is a finding.
+///
+/// One line of policy, named so that it can be tested: a rule that lives inside
+/// the middle of a hundred-line loop is a rule nobody can check.
+fn missing_gates_is_refused(trailer: Trailer, is_head: bool) -> bool {
+    match trailer {
+        Trailer::Required => true,
+        Trailer::WrittenByPush => !is_head,
+    }
+}
+
+/// The sha a revision names, or why it could not be read.
+fn rev_parse(root: &Path, rev: &str) -> Result<String, String> {
+    let out = Command::new("git")
+        .args(["rev-parse", rev])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cannot run git rev-parse {rev}: {e}"))?;
+    let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !out.status.success() || sha.len() != 40 {
+        return Err(format!(
+            "git rev-parse {rev} named `{sha}`, and that is not the sha of a commit"
+        ));
+    }
+    Ok(sha)
 }
 
 /// Both refusals, against the main the remote has right now.
@@ -112,7 +163,7 @@ pub fn run(args: &[String]) -> i32 {
 /// The range defaults to the commits this clone has that main does not - the set
 /// a push adds - and a caller may name it, which is how the four shapes this rule
 /// has to answer are exercised without inventing a remote for each one.
-pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
+pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>, trailer: Trailer) -> i32 {
     let tip = match main_tip(root, remote) {
         Ok(tip) => tip,
         Err(why) => {
@@ -130,6 +181,14 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
     };
     let commits = match commits_in(root, &range) {
         Ok(commits) => commits,
+        Err(why) => {
+            eprintln!("prepush: {why}");
+            return 1;
+        }
+    };
+    // Which commit the caller would write a trailer on, when the caller writes one.
+    let head = match rev_parse(root, "HEAD") {
+        Ok(sha) => sha,
         Err(why) => {
             eprintln!("prepush: {why}");
             return 1;
@@ -189,6 +248,10 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>) -> i32 {
         if (has("Lane:") || has("Checked-by:")) && !has("Gates:") {
             match crate::git_identity::predates_rule(root, sha) {
                 Ok(true) => {}
+                Ok(false) if !missing_gates_is_refused(trailer, sha == &head) => {
+                    // HEAD, and the caller is about to write the line from the gates
+                    // it runs. Nothing to refuse: the claim does not exist yet.
+                }
                 Ok(false) if covered.iter().any(|c| sha.starts_with(c.as_str())) => {
                     covered_by_record.insert(sha.clone());
                 }
@@ -429,4 +492,25 @@ fn names_a_base(root: &Path, value: &str, tip: &str) -> Result<bool, String> {
 
 fn short(sha: &str) -> &str {
     &sha[..sha.len().min(7)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rule that lets `cargo xtask push` write the line: its own tip is not
+    /// refused for not carrying one yet, and nothing else is exempt.
+    ///
+    /// This is the shape of the defect it was written for. A push that printed
+    /// nine gates and accepted a commit whose `Gates:` line named eight was a
+    /// gate accepting a claim that did not match - and the fix is not to relax
+    /// the line but to have the command write it, which is only possible if the
+    /// absence of the line on the tip stops being a refusal here.
+    #[test]
+    fn the_tip_a_push_will_write_is_not_refused_for_the_line_it_has_not_written() {
+        assert!(!missing_gates_is_refused(Trailer::WrittenByPush, true));
+        assert!(missing_gates_is_refused(Trailer::WrittenByPush, false));
+        assert!(missing_gates_is_refused(Trailer::Required, true));
+        assert!(missing_gates_is_refused(Trailer::Required, false));
+    }
 }

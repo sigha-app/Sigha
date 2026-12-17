@@ -36,6 +36,7 @@ mod ra_diagnostics;
 mod ra_real;
 mod shaders;
 mod shot;
+mod statements;
 mod tables;
 mod test_count;
 mod test_measurements;

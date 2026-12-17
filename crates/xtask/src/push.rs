@@ -8,7 +8,23 @@
 //!
 //! It is not a wall. `git push` still exists and nobody has to use this. What it
 //! does is make the right path the shorter one: the same six commands, one
-//! command, and the line for the trailer printed for you.
+//! command, and the `Gates:` line written into the message for you.
+//!
+//! ## The trailer is written here, not typed
+//!
+//! The line a `Gates:` trailer cites is the line this command prints, and it is
+//! written into the commit message after the gates pass and before the push. On
+//! 17 December a push printed nine gates and pushed a commit whose trailer named
+//! eight - `tables` had joined `GATES` and the message had not - and nothing
+//! between the gates and the push compared the two. The commit was accepted, the
+//! line it carried was false, and the only reader that would have said so was a
+//! CI job after the run was paid for.
+//!
+//! So the line is not the author's to type any more. A commit that has no
+//! `Gates:` line gets one, from the gates that ran, on the tree they ran on (an
+//! amend that edits the message keeps the tree). A commit that already has one
+//! is refused unless it names exactly those gates: the command will not silently
+//! correct a claim somebody else made, and it will not push one either.
 //!
 //! Before any of that it runs `prepush::check`, which compiles nothing and reads
 //! two things the gates cannot see: the `Base:` a commit was built on against the
@@ -87,7 +103,12 @@ pub fn run(args: &[String]) -> i32 {
     // is there. The refusal it still owes is `--checks-only`'s, which is the same
     // check with nothing compiled behind it.
     if !gates_only {
-        let refused = crate::prepush::check(&root, &remote_of(&push_args), None);
+        let refused = crate::prepush::check(
+            &root,
+            &remote_of(&push_args),
+            None,
+            crate::prepush::Trailer::WrittenByPush,
+        );
         if refused != 0 {
             return refused;
         }
@@ -114,7 +135,9 @@ pub fn run(args: &[String]) -> i32 {
     // gates, because refusing a commit after four minutes of compiling is refusing
     // it late. `--gates-only` is exempt: its whole job is to print the line a commit
     // without `Gates:` is missing.
-    if !gates_only && crate::prepush::check(&root, "origin", None) != 0 {
+    if !gates_only
+        && crate::prepush::check(&root, "origin", None, crate::prepush::Trailer::WrittenByPush) != 0
+    {
         return 1;
     }
 
@@ -135,6 +158,27 @@ pub fn run(args: &[String]) -> i32 {
             named.len(),
             crate::git_identity::NAME,
             crate::git_identity::EMAIL
+        );
+        return 1;
+    }
+
+    // The trailer, before the gates are spent on it. The line this command prints
+    // is the line it writes, so a `Gates:` line already in the message has to name
+    // those gates and nothing else - it is a claim about a run, and a claim this
+    // command cannot make is refused here rather than at the CI that would catch
+    // it after the run was paid for.
+    let head_body = match head_message(&root) {
+        Ok(body) => body,
+        Err(why) => {
+            eprintln!("push: {why}");
+            return 1;
+        }
+    };
+    if let Some(refusal) = hand_written_gates_mismatch(&head_body) {
+        eprintln!("push: refused - {refusal}");
+        eprintln!(
+            "push: `cargo xtask push` writes that line from the gates it runs. Delete the `Gates:` \
+             line and run again; the tree is not touched by this and the gates have not been spent"
         );
         return 1;
     }
@@ -173,12 +217,28 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
 
+    // `matrix` and `catalogue` both read what `burhan-statements` prints, and as
+    // two child processes neither can share the other's run: the same 31 seconds,
+    // twice, in every push. One run writes a census both read.
+    let census_path = root.join("target").join("push-census.tsv");
+    let census = crate::statements::text(&root)
+        .ok()
+        .filter(|text| std::fs::write(&census_path, text).is_ok())
+        .map(|_| census_path);
+
     let mut failed = Vec::new();
     for gate in GATES {
         let parts: Vec<&str> = gate.split(' ').collect();
+        let mut gate_args: Vec<String> = parts.iter().map(|p| p.to_string()).collect();
+        if let Some(path) = &census
+            && matches!(parts[0], "matrix" | "catalogue")
+        {
+            gate_args.push("--census".to_string());
+            gate_args.push(path.display().to_string());
+        }
         let out = Command::new("cargo")
             .arg("xtask")
-            .args(&parts)
+            .args(&gate_args)
             .current_dir(&root)
             .output();
         match out {
@@ -218,6 +278,28 @@ pub fn run(args: &[String]) -> i32 {
         // thing the exit code cannot.
         eprintln!("push: gates only - nothing was pushed, and no branch was written on origin");
         return 0;
+    }
+
+    // The line goes into the message here: the gates passed on this tree, and an
+    // amend that edits the message keeps the tree, so the line names a run on the
+    // commit that is about to be pushed.
+    let wrote = match write_gates_trailer(&root, &gates_line()) {
+        Ok(wrote) => wrote,
+        Err(why) => {
+            eprintln!("push: {why}");
+            return 1;
+        }
+    };
+    if let Some(sha) = &wrote {
+        println!(
+            "push: HEAD carried no `Gates:` line, so the message now names the gates that ran: {}",
+            gates_line()
+        );
+        println!(
+            "push: the tree is unchanged and the commit is now {} - the line was written after the gates, \
+             on the tree they measured",
+            &sha[..sha.len().min(7)]
+        );
     }
 
     // The push needs a credential, and it takes one from the environment so that
@@ -299,6 +381,214 @@ mod tests {
         assert_eq!(named, listed, "the line is the list, in the list's order");
         assert_eq!(named.len(), GATES.len(), "and the list is the length the line shows");
         }
+
+    /// The refusal the defect needed: a line that is already in the message and
+    /// names a different set of gates than the ones that ran.
+    ///
+    /// The eight-name line is the one that was accepted on 17 December - `tables`
+    /// had joined `GATES` and the message had not - and it is written here as the
+    /// literal it was, because the point is that a literal typed by hand drifts
+    /// and the comparison is what catches it.
+    #[test]
+    fn a_line_that_names_other_gates_is_refused_and_the_matching_one_is_not() {
+        let hand_written = format!(
+            "xtask: something\n\nLane: xtask\nChecked-by: nothing ran\n\
+             Gates: laws,matrix,graph,library,checks-wired,warnings,casts,claims\n\nBase: {}\n",
+            "859d00e307d57bd932a589881eeb6046d43b884b"
+        );
+        let refusal = hand_written_gates_mismatch(&hand_written)
+            .expect("eight of nine gates is a claim this command cannot make");
+        assert!(refusal.contains("tables"), "the refusal names the gate that is missing: {refusal}");
+
+        let matching = format!(
+            "xtask: something\n\nLane: xtask\n{}\n\nBase: {}\n",
+            gates_line(),
+            "859d00e307d57bd932a589881eeb6046d43b884b"
+        );
+        assert!(
+            hand_written_gates_mismatch(&matching).is_none(),
+            "the line the command prints is the line it accepts"
+        );
+        assert!(
+            hand_written_gates_mismatch("xtask: something\n\nLane: xtask\n")
+                .is_none(),
+            "a message with no line is one the command is about to write, not a refusal"
+        );
+
+        let invented = format!(
+            "xtask: something\n\nGates: {},fixtures\n",
+            gates_line().trim_start_matches("Gates: ")
+        );
+        let refusal = hand_written_gates_mismatch(&invented)
+            .expect("a gate nobody runs is a claim and not a check");
+        assert!(refusal.contains("fixtures"), "the refusal names the invented gate: {refusal}");
+    }
+
+    /// The line goes above `Base:`, and nothing else in the message moves.
+    #[test]
+    fn the_written_line_sits_above_the_base_and_the_rest_is_untouched() {
+        let body = format!(
+            "xtask: something\n\nA paragraph.\n\nLane: xtask\nChecked-by: the gates\n\nBase: {}\n",
+            "859d00e307d57bd932a589881eeb6046d43b884b"
+        );
+        let written = with_gates_line(&body, &gates_line());
+        let lines: Vec<&str> = written.lines().collect();
+        let gates_at = lines
+            .iter()
+            .position(|l| l.starts_with("Gates:"))
+            .expect("the line is written");
+        assert!(
+            lines[gates_at + 1].trim().is_empty() && lines[gates_at + 2].starts_with("Base:"),
+            "the line joins the trailer block and `Base:` keeps its place: {written}"
+        );
+        assert_eq!(
+            lines[gates_at - 1],
+            "Checked-by: the gates",
+            "it is written after the trailers that were there, not in the middle of them"
+        );
+        assert_eq!(
+            written.replace(&format!("{}\n", gates_line()), ""),
+            body,
+            "every other line is the line that was there"
+        );
+    }
+
+    /// A message with no trailer block at all gets one appended, not inserted
+    /// into the prose.
+    #[test]
+    fn a_message_with_no_trailers_gets_the_line_at_the_end() {
+        let written = with_gates_line("xtask: something\n\nA paragraph.\n", &gates_line());
+        assert_eq!(
+            written,
+            format!("xtask: something\n\nA paragraph.\n{}\n", gates_line())
+        );
+    }
+}
+
+/// A `Gates:` line already in the message that does not name the gates this
+/// command runs.
+///
+/// `None` when the message has no line (the command writes one) and `None` when
+/// the line names exactly `GATES`. `Some(why)` is the refusal, in the words the
+/// author needs to fix it.
+pub(crate) fn hand_written_gates_mismatch(body: &str) -> Option<String> {
+    let line = body.lines().find(|l| l.starts_with("Gates:"))?;
+    let named = line.trim_start_matches("Gates:").trim().to_string();
+    let (missing, invented) = crate::git_identity::gate_names(&named);
+    if missing.is_empty() && invented.is_empty() {
+        return None;
+    }
+    let says = |v: &[String]| {
+        if v.is_empty() {
+            "nothing".to_string()
+        } else {
+            v.join(", ")
+        }
+    };
+    Some(format!(
+        "the `Gates:` line says `{named}`, and the gates this command runs are `{}`: {} left out, \
+         {} named that it does not run",
+        gates_line().trim_start_matches("Gates: "),
+        says(&missing),
+        says(&invented)
+    ))
+}
+
+/// The message with `line` added as a trailer, above `Base:` when there is one.
+///
+/// The rest of the message is returned as it was: this is a message edit, not a
+/// rewrite, and the `Base:` line has to stay where a reader of the message looks
+/// for it.
+pub(crate) fn with_gates_line(body: &str, line: &str) -> String {
+    let mut lines: Vec<&str> = body.lines().collect();
+    while lines.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
+        lines.pop();
+    }
+    let mut at = lines
+        .iter()
+        .position(|l| l.starts_with("Base:"))
+        .unwrap_or(lines.len());
+    while at > 0 && lines[at - 1].trim().is_empty() {
+        at -= 1;
+    }
+    let mut out: Vec<String> = lines.iter().take(at).map(|l| l.to_string()).collect();
+    out.push(line.to_string());
+    out.extend(lines.iter().skip(at).map(|l| l.to_string()));
+    let mut text = out.join("\n");
+    text.push('\n');
+    text
+}
+
+/// HEAD's message, as git has it.
+fn head_message(root: &std::path::Path) -> Result<String, String> {
+    let out = Command::new("git")
+        .args(["log", "-1", "--format=%B", "HEAD"])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cannot run git log -1 HEAD: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git log -1 HEAD exited {}, so the message of the commit about to be pushed cannot be \
+             read: {}",
+            out.status
+                .code()
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "signal".into()),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+/// Write the `Gates:` line into HEAD's message, from the gates that just ran.
+///
+/// `Some(sha)` is the commit that now carries the line; `None` is a message that
+/// already had one, which was compared with the same line before the gates ran.
+fn write_gates_trailer(root: &std::path::Path, line: &str) -> Result<Option<String>, String> {
+    let body = head_message(root)?;
+    if body.lines().any(|l| l.starts_with("Gates:")) {
+        return Ok(None);
+    }
+    let message = with_gates_line(&body, line);
+    let path = std::env::temp_dir().join(format!("xtask-push-message-{}.txt", std::process::id()));
+    std::fs::write(&path, message.as_bytes())
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let out = Command::new("git")
+        .args([
+            "commit",
+            "--amend",
+            "--no-verify",
+            "--quiet",
+            "--cleanup=verbatim",
+            "-F",
+        ])
+        .arg(&path)
+        .current_dir(root)
+        .output();
+    let _ = std::fs::remove_file(&path);
+    let out = out.map_err(|e| format!("cannot run git commit --amend: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git commit --amend exited {}: {}",
+            out.status
+                .code()
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "signal".into()),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let sha = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cannot run git rev-parse HEAD: {e}"))?;
+    let sha = String::from_utf8_lossy(&sha.stdout).trim().to_string();
+    if sha.len() != 40 {
+        return Err(format!(
+            "after the amend, `git rev-parse HEAD` named `{sha}`, and that is not the sha of a commit"
+        ));
+    }
+    Ok(Some(sha))
 }
 
 /// The branch this clone is on, or `main` when git cannot say.

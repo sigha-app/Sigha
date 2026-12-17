@@ -1701,18 +1701,11 @@ fn table(root: &Path, path: &str) -> Result<Vec<(String, String, String)>, Strin
     Ok(out)
 }
 
-/// What `burhan-statements` printed, as text: `name<TAB>statement` a line.
-///
-/// It printed; it does not print. The binary is behind the `blocked` feature because
-/// the proofs it reads went at `333e7b89`, so the census is blocked and every check
-/// that compares against it is not-run until those proofs come back. This says that,
-/// because a gate that reports "did not run" reads as a broken command and sends the
-/// next person hunting a bug that is really a decision.
-fn statements(_root: &Path) -> Result<String, String> {
-    Err("the statement census is blocked on the proofs removed at `333e7b89`: \
-         `burhan-statements` is behind the `blocked` feature until they return, so this \
-         check is not-run"
-        .to_string())
+/// What `burhan-statements` prints, as text: `name<TAB>statement` a line.
+fn statements(root: &Path) -> Result<String, String> {
+    // `matrix --check` reads the same text, and `tables` runs both in this
+    // process: the run is shared, not repeated.
+    crate::statements::text(root)
 }
 
 /// The census written to a file, so a run too long for one window can be split
