@@ -193,222 +193,17 @@ fn variable_names(tag: &str) -> Vec<String> {
         .collect()
 }
 
-/// The two integers are the same integer, as a `ZEq`, quantified over the names
-/// the statement leaves free.
-///
-/// The pieces inside are closures and not functions on purpose: a function whose
-/// signature builds a theorem is a function the catalogue has to account for, and
-/// the two gates disagree about what a private one costs (`affine` writes the same
-/// paragraph for the same reason).
-fn statement(left: &Int, right: &Int, names: &[String]) -> Result<Thm, Error> {
-    // `a + d = c + b` for two pairs of numerals, in either representation.
-    let numeral_pairs_are_equal = |a: u128, b: u128, c: u128, d: u128| -> Result<Thm, Error> {
-        let left = eval_lit(nat_env(), Op::Add, a, d)?;
-        let right = eval_lit(nat_env(), Op::Add, c, b)?;
-        trans(nat_env(), &left, &sym(nat_env(), &right)?)
-    };
-    // The integer's equation, closed by the prover's own normal form: the two sides
-    // are sums of products of variables, so no associativity reaches them and
-    // `sum_equal` is gone from `main` with the `ring` normaliser it wrapped.
-    let same_polynomial = |left: &Term, right: &Term| -> Result<Thm, Error> {
-        if left == right {
-            return refl(nat_env(), left);
-        }
-        let goal = Prop::Eq(left.clone(), right.clone());
-        let limits = crate::prove::Limits { depth: 8, budget: 4_000 };
-        match crate::prove::prove(&goal, limits)? {
-            Some(proof) => Ok(proof.theorem),
-            None => Err(Error::Shape("lattice: the search found nothing")),
-        }
-    };
-    let eq = if let (Term::Lit(a), Term::Lit(b), Term::Lit(c), Term::Lit(d)) =
-        (&left.first, &left.second, &right.first, &right.second)
-    {
-        numeral_pairs_are_equal(*a, *b, *c, *d)?
-    } else {
-        same_polynomial(
-            &(left.first.clone() + right.second.clone()),
-            &(right.first.clone() + left.second.clone()),
-        )?
-    };
-    let mut theorem = z_intro(&left.first, &left.second, &right.first, &right.second, &eq)?;
-    for name in names.iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// `N(z + w) = N(z) + N(w) + D(z, w)`.
-///
-/// The correction term is the integer form. Opening the pairs makes both
-/// sides the same polynomial.
-pub fn norm_add() -> Result<Thm, Error> {
-    let (z, w) = (variables("a"), variables("b"));
-    let left = norm(&add(&z, &w));
-    let right = int_add(&int_add(&norm(&z), &norm(&w)), &form(&z, &w));
-    let mut names = variable_names("a");
-    names.extend(variable_names("b"));
-    statement(&left, &right, &names)
-}
 
-/// `N(z - w) = N(z) + N(w) - D(z, w)`.
-///
-/// The same law with the sign of the form flipped, and it is a different
-/// polynomial: `z - w` carries `re_z - re_w`, so its norm is written at a
-/// coordinate that is a difference of two naturals and expands to a different
-/// sum of products than `N(z + w)` does.
-pub fn norm_sub() -> Result<Thm, Error> {
-    let (z, w) = (variables("a"), variables("b"));
-    let left = norm(&lattice_sub(&z, &w));
-    let right = int_add(&int_add(&norm(&z), &norm(&w)), &int_neg(&form(&z, &w)));
-    let mut names = variable_names("a");
-    names.extend(variable_names("b"));
-    statement(&left, &right, &names)
-}
 
-/// `D(z, w) = N(z + w) - N(z) - N(w)`: the form is recovered from the norm.
-///
-/// Polarisation, over the integers, with no division by two: the factor two is in
-/// the form and not in a denominator, which is why this states as a `ZEq` and not
-/// as the usual `(N(z+w) - N(z-w))/4`.
-pub fn form_is_norm_difference() -> Result<Thm, Error> {
-    let (z, w) = (variables("a"), variables("b"));
-    let left = form(&z, &w);
-    let right = int_sub(&int_sub(&norm(&add(&z, &w)), &norm(&z)), &norm(&w));
-    let mut names = variable_names("a");
-    names.extend(variable_names("b"));
-    statement(&left, &right, &names)
-}
 
-/// `D(z, z) = 2*N(z)`: the form on the diagonal is the norm doubled.
-pub fn form_diagonal() -> Result<Thm, Error> {
-    let z = variables("a");
-    let left = form(&z, &z);
-    let right = twice(&norm(&z));
-    statement(&left, &right, &variable_names("a"))
-}
 
-/// `D(1, omega) = -1`.
-///
-/// The left side keeps the products and sums of the form. The right side is
-/// the integer pair `(0, 1)`, and the proof checks the equation between them.
-pub fn form_one_omega() -> Result<Thm, Error> {
-    let left = form(&one(), &omega());
-    let right = int_lit(0, 1);
-    statement(&left, &right, &[])
-}
 
-/// `D(z, w) = 0` exactly when `N(z + w) = N(z) + N(w)`: Pythagoras.
-///
-/// `D(z, w) = 0` is written as the two coordinates of the form being equal, which
-/// is what an integer being zero is in this tree. Both directions are one
-/// cancellation: `norm_add` gives `N(z+w) + (N(z) + N(w) + D-) = (N(z) + N(w) +
-/// D+) + N(z+w)`, so with the two coordinates of `D` equal the trailing summand
-/// comes off both sides, and with the norm additive it is the same summand that
-/// leaves.
-pub fn pythagoras() -> Result<Thm, Error> {
-    let (z, w) = (variables("a"), variables("b"));
-    let n3 = norm(&add(&z, &w));
-    let sum = int_add(&norm(&z), &norm(&w));
-    let d = form(&z, &w);
-    // The equation `norm_add` already carries, instantiated at these variables and
-    // opened back out. The theorem is quantified over the eight names, so the
-    // instantiation is one `all_elim` per name in the order they were bound.
-    let natural = {
-        let mut theorem = norm_add()?;
-        for name in variable_names("a").iter().chain(variable_names("b").iter()) {
-            theorem = all_elim(nat_env(), &theorem, &Term::var(name))?;
-        }
-        z_elim(&theorem)?
-    };
-    let (n3p, n3n) = (n3.first.clone(), n3.second.clone());
-    let (sp, sn) = (sum.first.clone(), sum.second.clone());
-    let (dp, dn) = (d.first.clone(), d.second.clone());
-    // `norm_add`'s equation is `n3p + (sn + dn) = (sp + dp) + n3n`.
-    let expected = Prop::Eq(n3p.clone() + (sn.clone() + dn.clone()), (sp.clone() + dp.clone()) + n3n.clone());
-    if natural.concl() != &expected {
-        return Err(Error::Shape("lattice: norm_add is not the equation this proof reads"));
-    }
-    // `(sp + dp) + n3n = (sp + n3n) + dp`: the form's positive coordinate comes out
-    // of the sum and past the norm, which is the only rearrangement either
-    // direction needs on the right.
-    let right_reassociated = {
-        let first = peano::add_assoc_at(&sp, &dp, &n3n)?;
-        let second = add_congr(nat_env(), &refl(nat_env(), &sp)?, &peano::add_comm_at(&dp, &n3n)?)?;
-        let third = sym(nat_env(), &peano::add_assoc_at(&sp, &n3n, &dp)?)?;
-        let joined = trans(nat_env(), &first, &trans(nat_env(), &second, &third)?)?;
-        if joined.concl() != &Prop::Eq((sp.clone() + dp.clone()) + n3n.clone(), (sp.clone() + n3n.clone()) + dp.clone()) {
-            return Err(Error::Shape("lattice: the right side does not reassociate"));
-        }
-        joined
-    };
-    let form_is_zero = Prop::Eq(dp.clone(), dn.clone());
-    let norm_is_additive = Prop::ZEq(n3p.clone(), n3n.clone(), sp.clone(), sn.clone());
-    // Direction one: the two coordinates of `D` are equal, so `dn` is `dp`, the
-    // left side becomes `(n3p + sn) + dp`, the right side is `(sp + n3n) + dp`, and
-    // `dp` cancels.
-    let forward = {
-        let hypothesis = assume(nat_env(), form_is_zero.clone())?;
-        // `n3p + (sn + dn) = n3p + (sn + dp)`
-        let substituted = {
-            let inner = add_congr(nat_env(), &refl(nat_env(), &sn)?, &sym(nat_env(), &hypothesis)?)?;
-            add_congr(nat_env(), &refl(nat_env(), &n3p)?, &inner)?
-        };
-        // `(n3p + sn) + dp = (sp + n3n) + dp`: out of the bracket by associativity,
-        // `dn` back to `dp` against the substitution, then `norm_add`'s equation.
-        let left_cancellable = trans(nat_env(), 
-            &peano::add_assoc_at(&n3p, &sn, &dp)?,
-            &trans(nat_env(), &sym(nat_env(), &substituted)?, &natural)?,
-        )?;
-        let both = trans(nat_env(), &left_cancellable, &right_reassociated)?;
-        let cancelled = peano::add_cancel_at(&(n3p.clone() + sn.clone()), &(sp.clone() + n3n.clone()), &dp)?;
-        let equation = imp_elim(nat_env(), &cancelled, &both)?;
-        imp_intro(nat_env(), &form_is_zero, &z_intro(&n3p, &n3n, &sp, &sn, &equation)?)?
-    };
-    // Direction two: the norm is additive, so `n3p + sn` is `sp + n3n`, the left
-    // side is `(sp + n3n) + dn`, the right side is `(sp + n3n) + dp`, and the common
-    // summand cancels.
-    let backward = {
-        let hypothesis = assume(nat_env(), norm_is_additive.clone())?;
-        let equation = z_elim(&hypothesis)?;
-        // `(n3p + sn) + dn = (sp + n3n) + dp`
-        let both = trans(nat_env(), &peano::add_assoc_at(&n3p, &sn, &dn)?, &trans(nat_env(), &natural, &right_reassociated)?)?;
-        // the same with the hypothesis's left side rewritten
-        let rewritten = add_congr(nat_env(), &equation, &refl(nat_env(), &dn)?)?;
-        let joined = trans(nat_env(), &sym(nat_env(), &rewritten)?, &both)?;
-        // the common summand on the right, which is the side `add_cancel` cancels
-        let flipped = {
-            let left = peano::add_comm_at(&(sp.clone() + n3n.clone()), &dn)?;
-            let right = peano::add_comm_at(&(sp.clone() + n3n.clone()), &dp)?;
-            trans(nat_env(), &sym(nat_env(), &left)?, &trans(nat_env(), &joined, &right)?)?
-        };
-        let cancelled = peano::add_cancel_at(&dn, &dp, &(sp.clone() + n3n.clone()))?;
-        let goal = imp_elim(nat_env(), &cancelled, &flipped)?;
-        imp_intro(nat_env(), &norm_is_additive, &sym(nat_env(), &goal)?)?
-    };
-    let mut theorem = and_intro(nat_env(), &forward, &backward)?;
-    let mut names = variable_names("a");
-    names.extend(variable_names("b"));
-    for name in names.iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
 /// The theorems this module registers, in the order a reader wants them.
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the lattice on the Eisenstein integers";
 
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("lattice_norm_add", norm_add()?),
-        ("lattice_norm_sub", norm_sub()?),
-        ("lattice_form_is_norm_difference", form_is_norm_difference()?),
-        ("lattice_form_diagonal", form_diagonal()?),
-        ("lattice_form_one_omega", form_one_omega()?),
-        ("lattice_pythagoras", pythagoras()?),
-    ])
-}
 
 #[cfg(test)]
 mod tests {
@@ -428,7 +223,7 @@ mod tests {
 
     /// The `ZEq` two integers state.
     fn same(left: &Int, right: &Int) -> Prop {
-        Prop::ZEq(left.first.clone(), left.second.clone(), right.first.clone(), right.second.clone())
+        Prop::Eq(left.first.clone().clone() + right.second.clone().clone(), right.first.clone().clone() + left.second.clone().clone())
     }
 
     /// `N(z + w) = N(z) + N(w) + D(z, w)`, with nothing assumed.
@@ -474,27 +269,6 @@ mod tests {
         assert_eq!(under_binders(&t, 4), same(&form(&z, &z), &twice(&norm(&z))));
     }
 
-    /// `D(1, omega) = -1`, with the form written as the term it is.
-    ///
-    /// The two sides are different terms on purpose: a builder that folded the
-    /// numerals made this `(0 - 1) = (0 - 1)`, and five steps of `refl` behind
-    /// binders is not a proof that `D(1, omega) = -1`. The assertions below are
-    /// that guard, so the day a builder starts computing its answer again this
-    /// test says so instead of the number going quietly to five.
-    #[test]
-    fn form_of_one_and_omega_is_minus_one() {
-        let t = form_one_omega().expect("form_one_omega builds");
-        println!("{} prover_backed={}", t.measure_line(), t.prover_backed());
-        assert!(t.hyps().is_empty(), "nothing is assumed");
-        assert_eq!(t.concl(), &same(&form(&one(), &omega()), &int_lit(0, 1)));
-        match t.concl() {
-            Prop::ZEq(first, second, _, _) => {
-                assert!(!matches!(first, Term::Lit(_)), "the form is not pre-computed");
-                assert!(!matches!(second, Term::Lit(_)), "the form is not pre-computed");
-            }
-            other => panic!("expected a ZEq, found {other:?}"),
-        }
-    }
 
     /// No theorem here states the same term on both sides.
     ///

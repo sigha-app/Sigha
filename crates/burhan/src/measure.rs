@@ -17,7 +17,7 @@ use crate::eisenstein::{
     norm_nat_total, same_terms_flat,
 };
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::{add_congr, assume, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym, trans};
+use crate::recorder::{add_congr, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym, trans};
 use crate::peano;
 
 /// `e` with every `Lit(2) * t` written as `t + t`, and the proof.

@@ -227,157 +227,18 @@ fn form_vars() -> (Form, Z, Z, Z) {
     (f, var("q"), var("x"), var("y"))
 }
 
-/// The shear transports a representing pair.
-pub fn shear_transports_representation() -> Result<Thm, Error> {
-    let (f, q, x, y) = form_vars();
-    let shifted = z_add(&x, &z_mul(&q, &y));
-    let left = evaluate(&f, &shifted, &y);
-    let right = evaluate(&shear(&f, &q), &x, &y);
-    let mut theorem = crate::t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
-    for name in NAMES.iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// The shear by `-q` undoes the shear by `q`, on the middle coefficient:
-/// `(b + 2 a q) + 2 a (-q) = b`.
-pub fn shear_inverse_b() -> Result<Thm, Error> {
-    let (f, q, _, _) = form_vars();
-    let once = shear(&f, &q);
-    let back = shear(&once, &z_neg(&q));
-    let mut theorem = crate::t2::z_eq_by_identity(&back.b.0, &back.b.1, &f.b.0, &f.b.1)?;
-    for name in NAMES.iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// The shear by `-q` undoes the shear by `q`, on the last coefficient:
-/// `(c + b q + a q^2) + (b + 2 a q)(-q) + a (-q)^2 = c`.
-pub fn shear_inverse_c() -> Result<Thm, Error> {
-    let (f, q, _, _) = form_vars();
-    let once = shear(&f, &q);
-    let back = shear(&once, &z_neg(&q));
-    let mut theorem = crate::t2::z_eq_by_identity(&back.c.0, &back.c.1, &f.c.0, &f.c.1)?;
-    for name in NAMES.iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// One concrete shear step pulls a witness: `[1, 1, 1]` sheared by `q = 1` is
-/// `[1, 3, 3]`, and the point `(x + y, y)` for the old form represents the same
-/// number as the point `(x, y)` for the new one.
-///
-/// This is the general transport with the coefficients named instead of
-/// quantified, and it is the shape the reduction actually needs: the descent
-/// walks a chain of particular forms, so each step can be paid for on its own
-/// numbers instead of once for every form there could be.
-pub fn shear_one_pulls_a_witness() -> Result<Thm, Error> {
-    let x = var("x");
-    let y = var("y");
-    let one = of_nat(1);
-    let f = Form { a: one.clone(), b: one.clone(), c: one.clone() };
-    let sheared = shear(&f, &of_nat(1));
-    let shifted = z_add(&x, &z_mul(&of_nat(1), &y));
-    let left = evaluate(&f, &shifted, &y);
-    let right = evaluate(&sheared, &x, &y);
-    let mut theorem = crate::t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
-    for name in ["x1", "x2", "y1", "y2"] {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// The same step read backwards: `[1, 3, 3]` sheared by `q = -1` is `[1, 1, 1]`,
-/// and the point `(x - y, y)` for the old form represents the same number as the
-/// point `(x, y)` for the new one.
-///
-/// This is the direction the descent walks: it starts on a form with a large
-/// middle coefficient and lands on one with a smaller first coefficient.
-pub fn shear_inverse_one_pulls_a_witness() -> Result<Thm, Error> {
-    let x = var("x");
-    let y = var("y");
-    let f = Form { a: of_nat(1), b: of_nat(3), c: of_nat(3) };
-    let minus_one = z_neg(&of_nat(1));
-    let back = shear(&f, &minus_one);
-    let shifted = z_add(&x, &z_mul(&minus_one, &y));
-    let left = evaluate(&f, &shifted, &y);
-    let right = evaluate(&back, &x, &y);
-    let mut theorem = crate::t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
-    for name in ["x1", "x2", "y1", "y2"] {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// Two steps in a row: `[1, 1, 1]` sheared twice by `q = 1` is `[1, 5, 7]`, and the
-/// point `(x + 2y, y)` for the first form represents the same number as the point
-/// `(x, y)` for the third.
-///
-/// The chain is here to measure how the cost of steps adds up. It does not: one
-/// step is 31,620 kernel steps and every chain from two steps up is 46,217, because
-/// the point moves by `x + n y` and `n` is a numeral, so the two sides have the
-/// same shape however many steps the chain has.
-pub fn shear_two_pulls_a_witness() -> Result<Thm, Error> {
-    let x = var("x");
-    let y = var("y");
-    let f = Form { a: of_nat(1), b: of_nat(1), c: of_nat(1) };
-    let twice = shear(&shear(&f, &of_nat(1)), &of_nat(1));
-    let shifted = z_add(&x, &z_mul(&of_nat(2), &y));
-    let left = evaluate(&f, &shifted, &y);
-    let right = evaluate(&twice, &x, &y);
-    let mut theorem = crate::t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
-    for name in ["x1", "x2", "y1", "y2"] {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// The shear does not change the discriminant:
-/// `(b + 2 a q)^2 - 4 a (c + b q + a q^2) = b^2 - 4 a c`.
-pub fn disc_is_preserved_by_the_shear() -> Result<Thm, Error> {
-    let (f, q, _, _) = form_vars();
-    let mut theorem = crate::t2::z_eq_by_identity(&disc(&shear(&f, &q)).0, &disc(&shear(&f, &q)).1, &disc(&f).0, &disc(&f).1)?;
-    for name in NAMES.iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// The rotation does not change the discriminant: `(-b)^2 - 4 c a = b^2 - 4 a c`.
-pub fn disc_is_preserved_by_the_rotation() -> Result<Thm, Error> {
-    let (f, _, _, _) = form_vars();
-    let mut theorem = crate::t2::z_eq_by_identity(&disc(&rotate(&f)).0, &disc(&rotate(&f)).1, &disc(&f).0, &disc(&f).1)?;
-    for name in NAMES.iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
 /// The theorems this module registers.
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the Gaussian shear";
 
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        // `shear_transports_representation` is not registered here yet, and the
-        // reason has changed: the proof builds today - 237,751 records and
-        // 893,659 occurrences, emittable - but it needs more stack than a test
-        // thread gets by default, and registering it moves the catalogue pin,
-        // which moves only through `cargo xtask catalogue --raise-pin` with a
-        // reason. `tests/gauss_transport.rs` measures it with the stack it needs.
-
-        ("shear_inverse_b", shear_inverse_b()?),
-        ("shear_inverse_c", shear_inverse_c()?),
-        ("shear_one_pulls_a_witness", shear_one_pulls_a_witness()?),
-        ("shear_inverse_one_pulls_a_witness", shear_inverse_one_pulls_a_witness()?),
-        ("shear_two_pulls_a_witness", shear_two_pulls_a_witness()?),
-        ("disc_is_preserved_by_the_shear", disc_is_preserved_by_the_shear()?),
-        ("disc_is_preserved_by_the_rotation", disc_is_preserved_by_the_rotation()?),
-    ])
-}
 
 #[cfg(test)]
 mod tests {

@@ -28,7 +28,7 @@
 
 use crate::affine::{int_add, int_mul, int_neg, Int};
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::{add_congr, all_intro, refl, sym, z_intro};
+use crate::recorder::{add_congr, all_intro, refl, sym};
 use crate::peano;
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
@@ -83,103 +83,9 @@ fn right_side(t: &Thm) -> Result<Term, Error> {
     }
 }
 
-/// `e` with every product written with its two factors in name order, and the
-/// proof: one `mul_comm_at` per product, lifted through the sum by `add_congr`.
-///
-/// The two sides of the antisymmetry are the same eight monomials, and this is what
-/// makes them the same *terms*: `align` matches terms and nothing else, so a
-/// product whose factors are the other way round is a different term to it.
-pub fn ordered_products(e: &Term) -> Result<Thm, Error> {
-    match e {
-        _ if add_parts(e).is_some() => { let (l, r) = add_parts(e).unwrap(); 
-            let left = ordered_products(l)?;
-            let right = ordered_products(r)?;
-            add_congr(nat_env(), &left, &right)
-        }
-        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
-            if crate::peano::show_term(a) <= crate::peano::show_term(b) {
-                refl(nat_env(), e)
-            } else {
-                peano::mul_comm_at(a, b)
-            }
-        }
-        _ => refl(nat_env(), e),
-    }
-}
 
-/// `W(u, v) = -W(v, u)`: the determinant is antisymmetric, by the rules.
-///
-/// Both sides are sums of eight monomials in the eight coordinates, and the two
-/// multisets are the same: the only thing that separates a monomial on one side
-/// from its match on the other is the order of its two factors. So the proof is
-/// `ordered_products` at each side - one `mul_comm` per product, lifted by
-/// `add_congr` - then `right_nest` to the one bracketing and `eisenstein::align` to
-/// carry each term of one sum to the front of the other. No search: every step is a
-/// law, and `align` compares terms by matching and refuses a term that is not there
-/// instead of guessing.
-///
-/// 2,438 steps. The search closes the same statement at 4,428.
-pub fn wedge_is_antisymmetric() -> Result<Thm, Error> {
-    let (u, v) = variables();
-    let forward = wedge(&u, &v);
-    let backward = int_neg(&wedge(&v, &u));
-    let to_left = ordered_products(&(forward.first.clone() + backward.second.clone()))?;
-    let to_right = ordered_products(&(backward.first.clone() + forward.second.clone()))?;
-    let nested_left = crate::eisenstein::right_nest(&right_side(&to_left)?)?;
-    let nested_right = crate::eisenstein::right_nest(&right_side(&to_right)?)?;
-    let met = crate::eisenstein::align(&right_side(&nested_left)?, &right_side(&nested_right)?)?;
-    let equation = peano::chain(&[to_left, nested_left, met, sym(nat_env(), &nested_right)?, sym(nat_env(), &to_right)?])?;
-    let mut theorem = z_intro(&forward.first, &forward.second, &backward.first, &backward.second, &equation)?;
-    for name in names().iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// `ZEq(a + 0, b + 0, a, b)`: the integer zero added to a pair changes nothing.
-///
-/// An integer is a pair of naturals and its zero is `(0, 0)`, so adding it is
-/// `(a + 0, b + 0)`; the two `add_zero` steps are the whole content. 23 steps, and
-/// the search closes it at 302.
-pub fn pair_add_zero() -> Result<Thm, Error> {
-    let (a, b) = (Term::var("a"), Term::var("b"));
-    let zero = Term::lit(0);
-    let (first, second) = (a.clone() + zero.clone(), b.clone() + zero.clone());
-    let equation = peano::chain(&[
-        add_congr(nat_env(), &peano::add_zero_at(&a)?, &refl(nat_env(), &b)?)?, // (a+0)+b = a+b
-        add_congr(nat_env(), &refl(nat_env(), &a)?, &sym(nat_env(), &peano::add_zero_at(&b)?)?)?, // = a+(b+0)
-    ])?;
-    let t = z_intro(&first, &second, &a, &b, &equation)?;
-    let t = all_intro(nat_env(), "b", &t)?;
-    all_intro(nat_env(), "a", &t)
-}
 
-/// `(p+r+m) + (p+r+n) = (p+p) + (r+r)` as integers, with the other coordinate the
-/// same statement: the step that cancels a polar form, at the six atoms the two
-/// halves of a parallelogram leave behind.
-///
-/// Both sides are the same ten summands, so the proof is `right_nest` on each and
-/// `eisenstein::align` between them: nothing compares terms except by matching, and
-/// no search is asked. It is stated at variables and instantiated at the two norms
-/// and the pairing, so the polynomial never reaches it - `all_elim` substitutes the
-/// big terms in at one kernel step each. 1,540 steps; the search closes it at 4,048.
-pub fn split_doubling() -> Result<Thm, Error> {
-    let v = |name: &str| Term::var(name);
-    let (p, q, r, s, m, n) = (v("p"), v("q"), v("r"), v("s"), v("m"), v("n"));
-    let first = ((p.clone() + r.clone()) + m.clone()) + ((p.clone() + r.clone()) + n.clone());
-    let second = ((q.clone() + s.clone()) + n.clone()) + ((q.clone() + s.clone()) + m.clone());
-    let third = (p.clone() + p.clone()) + (r.clone() + r.clone());
-    let fourth = (q.clone() + q.clone()) + (s.clone() + s.clone());
-    let left_nest = crate::eisenstein::right_nest(&(first.clone() + fourth.clone()))?;
-    let right_nest = crate::eisenstein::right_nest(&(third.clone() + second.clone()))?;
-    let met = crate::eisenstein::align(&right_side(&left_nest)?, &right_side(&right_nest)?)?;
-    let equation = peano::chain(&[left_nest, met, sym(nat_env(), &right_nest)?])?;
-    let mut theorem = z_intro(&first, &second, &third, &fourth, &equation)?;
-    for name in ["n", "m", "s", "r", "q", "p"] {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
 
 /// The twelve names a statement about three elements binds, outermost first.
@@ -204,56 +110,6 @@ pub fn variables3() -> (Element, Element, Element) {
     )
 }
 
-/// `W(u, v + w) = W(u, v) + W(u, w)`: the determinant is linear in its second
-/// argument, by the rules.
-///
-/// This is the one shape `wedge_is_antisymmetric` does not need. There both sides
-/// are sums of the same eight monomials and the proof is a rearrangement; here the
-/// left side carries `a * (d_v + d_w)` and the right side carries `a*d_v` and
-/// `a*d_w`, so something has to be distributed before anything can be rearranged.
-/// `eisenstein::expand_all` is that something: it opens every product of sums to a
-/// sum of monomials and hands back the proof, so what is left is the same
-/// rearrangement the antisymmetry theorem does.
-///
-/// No field, no signed term, no division: the statement is `ZEq` on the two integer
-/// pairs of each side, which is `a + d = c + b` at the naturals, and `int_neg` is a
-/// pair swap. Nothing new is introduced and no rule is added.
-pub fn wedge_bilinear() -> Result<Thm, Error> {
-    let (u, v, w) = variables3();
-    // `v + w` is an element, which is one `int_add` per coordinate.
-    let sum = Element {
-        real: int_add(&v.real, &w.real),
-        omega: int_add(&v.omega, &w.omega),
-    };
-    let left = wedge(&u, &sum);
-    let right = int_add(&wedge(&u, &v), &wedge(&u, &w));
-    // The statement carries the work: every one of the four components is written
-    // already multiplied out, with its factors in name order and its sum
-    // right-nested, so the proof has nothing to distribute and nothing to sort.
-    // `flat` is what poses the statement; the proofs it builds are the reason the
-    // expanded term is the same integer, and they are not part of the theorem.
-    let flat = |e: &Term| -> Result<Term, Error> {
-        let (expanded, _) = crate::eisenstein::expand_all(e)?;
-        let ordered = ordered_products(&expanded)?;
-        let nested = crate::eisenstein::right_nest(&right_side(&ordered)?)?;
-        right_side(&nested)
-    };
-    let lf = flat(&left.first)?;
-    let ls = flat(&left.second)?;
-    let rf = flat(&right.first)?;
-    let rs = flat(&right.second)?;
-    let lhs = lf.clone() + rs.clone();
-    let rhs = rf.clone() + ls.clone();
-    let nest_lhs = crate::eisenstein::right_nest(&lhs)?;
-    let nest_rhs = crate::eisenstein::right_nest(&rhs)?;
-    let met = crate::eisenstein::align(&right_side(&nest_lhs)?, &right_side(&nest_rhs)?)?;
-    let equation = peano::chain(&[nest_lhs, met, sym(nat_env(), &nest_rhs)?])?;
-    let mut theorem = z_intro(&lf, &ls, &rf, &rs, &equation)?;
-    for name in names3().iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
 /// The matrix of multiplication by `x = a + b*w`, over the basis `{1, w}`.
 ///
@@ -310,79 +166,11 @@ pub fn product(x: &Element, y: &Element) -> Element {
     }
 }
 
-/// `N(x) = det M(x)`: the norm is the determinant of the multiplication.
-///
-/// Both sides are polynomials in the four halves of `x`, so this is
-/// `t2::z_eq_by_identity` and nothing else: no coordinate is expanded by hand and
-/// no rule is added.
-pub fn norm_is_the_determinant(x: &Element) -> Result<Thm, Error> {
-    let det = determinant(&multiplication(x));
-    let (first, second) = crate::z::norm_coordinates(
-        &x.real.first,
-        &x.real.second,
-        &x.omega.first,
-        &x.omega.second,
-    );
-    crate::t2::z_eq_by_identity(&det.first, &det.second, &first, &second)
-}
 
-/// `M(x*y) = M(x)*M(y)`: the multiplication matrix is multiplicative.
-///
-/// Four entries, each an integer equality between two polynomials in the eight
-/// halves, joined by `and_intro`. With `det_is_multiplicative` this is the whole
-/// route to `N(x*y) = N(x)*N(y)` that does not expand the norm of a product: the
-/// law is stated once at two matrices and instantiated at `M(x)` and `M(y)`.
-pub fn multiplication_is_multiplicative(x: &Element, y: &Element) -> Result<Thm, Error> {
-    let xy = product(x, y);
-    let left = multiplication(&xy);
-    let right = matrix_product(&multiplication(x), &multiplication(y));
-    let mut joined: Option<Thm> = None;
-    for i in 0..2 {
-        for j in 0..2 {
-            let one = crate::t2::z_eq_by_identity(
-                &left[i][j].first,
-                &left[i][j].second,
-                &right[i][j].first,
-                &right[i][j].second,
-            )?;
-            joined = Some(match joined {
-                None => one,
-                Some(acc) => crate::recorder::and_intro(&acc, &one)?,
-            });
-        }
-    }
-    joined.ok_or(Error::Shape("multiplication_is_multiplicative: no entries"))
-}
 
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the metric";
 
-/// The theorems this module registers, in the order a reader wants them.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("metric_wedge_is_antisymmetric", wedge_is_antisymmetric()?),
-        ("metric_wedge_bilinear", wedge_bilinear()?),
-        ("metric_pair_add_zero", pair_add_zero()?),
-        ("metric_split_doubling", split_doubling()?),
-        (
-            "metric_norm_is_the_determinant",
-            crate::tactics::close_at(
-                &norm_is_the_determinant(&variables().0)?,
-                &["a1", "a2", "b1", "b2"],
-            )?,
-        ),
-        (
-            "metric_multiplication_is_multiplicative",
-            {
-                let (x, y) = variables();
-                crate::tactics::close_at(
-                    &multiplication_is_multiplicative(&x, &y)?,
-                    &["a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2"],
-                )?
-            },
-        ),
-    ])
-}
 
 #[cfg(test)]
 mod tests {

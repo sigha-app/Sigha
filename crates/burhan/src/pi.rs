@@ -439,52 +439,7 @@ impl Term {
         Term(Node::Prop(p))
     }
 
-    /// A kernel theorem, as a proof of its conclusion.
-    ///
-    /// Refused when the theorem carries a hypothesis - its conclusion holds under
-    /// that hypothesis and not on its own - and when the conclusion has a free
-    /// variable, because then the theorem is about a variable and the atom would
-    /// be a proof about every term at once. Both refusals are the whole of what
-    /// keeps this atom honest: a `Proof` is closed, so a substitution never has to
-    /// look inside one.
-    pub fn proof(t: &Thm) -> Result<Term, Error> {
-        if !t.hyps().is_empty() {
-            return Err(Error::Shape(
-                "proof: the theorem carries hypotheses, so it is not a proof of its conclusion alone",
-            ));
-        }
-        if !peano::free_vars(t.concl()).is_empty() {
-            return Err(Error::Shape(
-                "proof: the theorem's conclusion has a free variable, so the proof is about a variable",
-            ));
-        }
-        Ok(Term(Node::Proof(t.concl().clone())))
-    }
 
-    /// A kernel `All` theorem, as a proof of `Π (x : Nat). Prop(body)`.
-    ///
-    /// This is the bridge from the kernel's universal to the Pi: the kernel's
-    /// quantifier is over the naturals and its statement is a `Prop`, so the
-    /// theorem is exactly an inhabitant of that Pi. The body may mention the name
-    /// the universal binds and nothing else, for the same reason `proof` refuses
-    /// an open conclusion.
-    pub fn all(t: &Thm) -> Result<Term, Error> {
-        if !t.hyps().is_empty() {
-            return Err(Error::Shape(
-                "all: the theorem carries hypotheses, so its statement is conditional",
-            ));
-        }
-        let (name, body) = match t.concl() {
-            Prop::All(name, body) => (name, body),
-            _ => return Err(Error::Shape("all: the theorem is not a universal")),
-        };
-        if peano::free_vars(body).iter().any(|v| v != name) {
-            return Err(Error::Shape(
-                "all: the body has a free variable other than the one it binds",
-            ));
-        }
-        Ok(Term(Node::All(name.clone(), body.clone())))
-    }
 
     /// The shape of this term.
     pub fn node(&self) -> &Node {
@@ -571,7 +526,7 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             .ok_or(Error::Shape("infer: the variable is not bound in the context")),
         Node::Sort(s) => Ok(Term::sort(
             s.next()
-                .ok_or(Error::Numeral("infer: no sort above the largest level"))?,
+                .ok_or(Error::Refused("infer: no sort above the largest level".to_string()))?,
         )),
         Node::Nat | Node::Declared(..) => Ok(Term::sort(Sort::Type(0))),
         Node::Lit(..) => Ok(Term::nat()),
@@ -587,9 +542,7 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             let under = ctx.bind(name, (**dom).clone());
             let v = sort_of(&under, cod, "infer: the codomain of a Pi is not a type")?;
             let level = imax(u.level(), v.level());
-            Ok(Term::sort(Sort::at(level).ok_or(Error::Numeral(
-                "infer: the Pi's level is above the largest one",
-            ))?))
+            Ok(Term::sort(Sort::at(level).ok_or(Error::Refused("infer: the Pi's level is above the largest one".to_string()))?))
         }
         Node::Lam(name, dom, body) => {
             sort_of(ctx, dom, "infer: the domain of a lambda is not a type")?;
@@ -1129,60 +1082,6 @@ fn subst_under(
     Ok((fresh, dom, subst_term(&renamed, name, with)?))
 }
 
-/// Does `name` occur anywhere in `t`, free or bound?
-///
-/// Free is the question capture asks; free or bound is the question a *fresh* name
-/// asks, and a fresh name has to answer the second one. One function answers both
-/// because the conservative answer is the safe one for each: a binder renamed when
-/// it did not need to be is still correct, a binder not renamed when it did is a
-/// captured term.
-fn occurs(t: &Term, name: &str) -> bool {
-    match t.node() {
-        Node::Var(v) => v == name,
-        Node::Sort(_) | Node::Nat | Node::Declared(_) | Node::Lit(_) | Node::Proof(_) => false,
-        Node::Succ(a) => occurs(a, name),
-        Node::App(f, a) => occurs(f, name) || occurs(a, name),
-        Node::Pi(x, dom, cod) => x == name || occurs(dom, name) || occurs(cod, name),
-        Node::Lam(x, dom, body) => x == name || occurs(dom, name) || occurs(body, name),
-        Node::Prop(p) => peano::free_vars(p).iter().any(|v| v == name),
-        Node::All(x, body) => x == name || peano::free_vars(body).iter().any(|v| v == name),
-        Node::Add(a, b) | Node::Mul(a, b) => occurs(a, name) || occurs(b, name),
-        Node::NatRec(motive, zero, case, scrutinee) => {
-            occurs(motive, name)
-                || occurs(zero, name)
-                || occurs(scrutinee, name)
-                || occurs(&case.body, name)
-        }
-        Node::Quot(a, r) => occurs(a, name) || occurs(r, name),
-        Node::Mk(a, r, x) => occurs(a, name) || occurs(r, name) || occurs(x, name),
-        Node::Sound(a, r, x, y, p) => {
-            occurs(a, name)
-                || occurs(r, name)
-                || occurs(x, name)
-                || occurs(y, name)
-                || occurs(p, name)
-        }
-        Node::Lift(a, r, b, f, respect, q) => {
-            occurs(a, name)
-                || occurs(r, name)
-                || occurs(b, name)
-                || occurs(f, name)
-                || occurs(respect, name)
-                || occurs(q, name)
-        }
-        Node::Id(a, x, y) => occurs(a, name) || occurs(x, name) || occurs(y, name),
-        Node::Refl(t) => occurs(t, name),
-        Node::J(motive, base, b, p) => {
-            occurs(motive, name) || occurs(base, name) || occurs(b, name) || occurs(p, name)
-        }
-        Node::Ctor(_, args) => args.iter().any(|a| occurs(a, name)),
-        Node::Rec(motive, cases, scrutinee) => {
-            occurs(motive, name)
-                || occurs(scrutinee, name)
-                || cases.iter().any(|c| occurs(&c.body, name))
-        }
-    }
-}
 
 /// A name that occurs in none of `terms`, derived from `base` so that two runs on
 /// the same input agree.

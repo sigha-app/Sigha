@@ -49,7 +49,7 @@
 
 use crate::kernel::{Error, Term, Thm};
 use crate::numeral::Op;
-use crate::recorder::{add_congr, all_intro, eval_lit, refl, sym, trans, z_intro};
+use crate::recorder::{add_congr, all_intro, refl, sym, trans};
 use crate::peano;
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
@@ -147,89 +147,7 @@ fn w_norm(a: &Point) -> Z {
     z_add(&z_add(&aa, &z_neg(&ab)), &bb)
 }
 
-/// `|a - bw|^2 = a^2 + b^2 + ab`: the law of cosines at 120 degrees, the argument
-/// of `w`.
-///
-/// The norm of `a - bw` is `(a*a + a*b) + b*b` on its first coordinate and `0` on
-/// its second, and the claim writes the same integer as the two squares first.
-/// The proof is the one regrouping between those two spellings: associate the
-/// mixed term out, commute it past `b*b`, and associate it back on the other
-/// side. `(x + y) + z` and `(x + z) + y` are the same sum, and that is the whole
-/// of it.
-pub fn cosines_at_120() -> Result<Thm, Error> {
-    let (a, b) = (Term::var("a"), Term::var("b"));
-    let point = Point {
-        real: (a.clone(), Term::lit(0)),
-        imag: (Term::lit(0), b.clone()),
-    };
-    let left = w_norm(&point);
-    let (aa, ab, bb) = (
-        a.clone() * a.clone(),
-        a.clone() * b.clone(),
-        b.clone() * b.clone(),
-    );
-    let right = ((aa.clone() + bb.clone()) + ab.clone(), Term::lit(0));
-    let zero = Term::lit(0);
-    // (aa + ab) + bb = (aa + bb) + ab
-    let regroup = peano::chain(&[
-        peano::add_assoc_at(&aa, &ab, &bb)?, // (aa+ab)+bb = aa+(ab+bb)
-        add_congr(nat_env(), &refl(nat_env(), &aa)?, &peano::add_comm_at(&ab, &bb)?)?, // = aa+(bb+ab)
-        sym(nat_env(), &peano::add_assoc_at(&aa, &bb, &ab)?)?, // = (aa+bb)+ab
-    ])?;
-    // the kernel reads the pair equality as `left.0 + right.1 = right.0 + left.1`
-    let eq = add_congr(nat_env(), &regroup, &refl(nat_env(), &zero)?)?;
-    let t = z_intro(&left.0, &left.1, &right.0, &right.1, &eq)?;
-    let t = all_intro(nat_env(), "b", &t)?;
-    all_intro(nat_env(), "a", &t)
-}
 
-/// `|a - b(1 + w)|^2 = a^2 - ab + b^2`: the law of cosines at 60 degrees, the
-/// argument of `1 + w`.
-///
-/// `a - b(1 + w)` is `(a - b) - bw`, so the norm's first coordinate is
-/// `((a*a + b*b) + a*b) + b*b` and its second is `(a*b + b*a) + b*b`. The claim
-/// is `a^2 + b^2` less `a*b`, which in the pair the kernel reads is the second
-/// coordinate `a*b`. The proof moves the outer `a*b` inside the sum and lands it
-/// next to the one already there: `((X + u) + Z) + u` is `X + ((u + u) + Z)`,
-/// and `u + u` is `u + v` because the two products are the same one commuted.
-pub fn cosines_at_60() -> Result<Thm, Error> {
-    let (a, b) = (Term::var("a"), Term::var("b"));
-    // a - b(1 + w) = (a - b) - bw
-    let point = Point {
-        real: (a.clone(), b.clone()),
-        imag: (Term::lit(0), b.clone()),
-    };
-    let left = w_norm(&point);
-    let (aa, ab, bb) = (
-        a.clone() * a.clone(),
-        a.clone() * b.clone(),
-        b.clone() * b.clone(),
-    );
-    let right = (aa.clone() + bb.clone(), ab.clone());
-    let squares = aa.clone() + bb.clone();
-    // `u` is the mixed term as the norm writes it: the norm's second coordinate
-    // carries `a*b + b*a` and the claim's carries `a*b`, so the step below is the
-    // one place the two spellings of that product meet.
-    let u = ab.clone();
-    // left.0 + right.1, the sum the kernel compares against right.0 + left.1
-    let inner = squares.clone() + u.clone();
-    let eq = peano::chain(&[
-        peano::add_assoc_at(&inner, &bb, &u)?, // ((S+u)+Z)+u = (S+u)+(Z+u)
-        add_congr(nat_env(), &refl(nat_env(), &inner)?, &peano::add_comm_at(&bb, &u)?)?, // = (S+u)+(u+Z)
-        peano::add_assoc_at(&squares, &u, &(u.clone() + bb.clone()))?, // = S+(u+(u+Z))
-        add_congr(nat_env(), &refl(nat_env(), &squares)?, &sym(nat_env(), &peano::add_assoc_at(&u, &u, &bb)?)?)?, // = S+((u+u)+Z)
-        add_congr(nat_env(), 
-            &refl(nat_env(), &squares)?,
-            &add_congr(nat_env(), 
-                &add_congr(nat_env(), &refl(nat_env(), &u)?, &peano::mul_comm_at(&a, &b)?)?, // u+u = u+v
-                &refl(nat_env(), &bb)?,
-            )?,
-        )?, // = S+((u+v)+Z)
-    ])?;
-    let t = z_intro(&left.0, &left.1, &right.0, &right.1, &eq)?;
-    let t = all_intro(nat_env(), "b", &t)?;
-    all_intro(nat_env(), "a", &t)
-}
 
 /// `3^2 + 4^2 = 5^2`: a numeral computation, and the name says so.
 ///
@@ -239,26 +157,10 @@ pub fn cosines_at_60() -> Result<Thm, Error> {
 pub const THREE_FOUR_FIVE_IS_A_PYTHAGOREAN_TRIPLE_SCRIPT: &str =
     "script 1\ngoal: (9 + 16) = (5 * 5)\nsteps:\n  intros\n  identity\n";
 
-pub fn three_four_five_is_a_pythagorean_triple() -> Result<Thm, Error> {
-    let env = crate::kernel::Env::nat();
-    let mut t = crate::kernel::run_script(&env, THREE_FOUR_FIVE_IS_A_PYTHAGOREAN_TRIPLE_SCRIPT).map_err(Error::Refused)?;
-    Ok(t)
-}
 
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the law of cosines";
 
-/// The theorems this module registers.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("cosines_at_120", cosines_at_120()?),
-        ("cosines_at_60", cosines_at_60()?),
-        (
-            "three_four_five_is_a_pythagorean_triple",
-            three_four_five_is_a_pythagorean_triple()?,
-        ),
-    ])
-}
 
 #[cfg(test)]
 mod tests {
@@ -285,12 +187,7 @@ mod tests {
                 other => {
                     assert_eq!(
                         other,
-                        Prop::ZEq(
-                            (aa.clone() + ab.clone()) + bb.clone(),
-                            Term::lit(0),
-                            (aa.clone() + bb.clone()) + ab.clone(),
-                            Term::lit(0),
-                        )
+                        Prop::Eq((aa.clone() + ab.clone()) + bb.clone().clone() + Term::lit(0).clone(), (aa.clone() + bb.clone()) + ab.clone().clone() + Term::lit(0).clone())
                     );
                     break;
                 }

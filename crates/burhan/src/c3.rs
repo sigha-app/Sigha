@@ -15,7 +15,7 @@
 use crate::data::{Case, Ctor, Env, Fn, Signature};
 use crate::kernel::{Error, Term, Prop, Thm, Side};
 use crate::recorder::subst_eq;
-use crate::recorder::{all_elim, assume, convert, false_elim, imp_elim, imp_intro, lit_ne, refl, sym, trans};
+use crate::recorder::{all_elim, convert, false_elim, imp_elim, imp_intro, refl, sym, trans};
 use crate::recorder::nat_env;
 
 pub const C3: &str = "C3";
@@ -102,86 +102,13 @@ pub fn c3_environment() -> Result<Env, Error> {
     Ok(env)
 }
 
-/// `c3_code(left) = c3_code(right)  |-  False`, for two constructors whose codes
-/// differ: a declared type's constructors are different, and the fold is what says
-/// so.
-fn distinct(env: &Env, left: &Term, right: &Term, left_code: u128, right_code: u128) -> Result<Thm, Error> {
-    let hyp = Prop::Eq(left.clone(), right.clone());
-    let h = assume(nat_env(), hyp.clone())?;
-    let start = refl(nat_env(), &at(CODE, left))?; // code(left) = code(left)
-    let moved = subst_eq(nat_env(), env, &h, &start, Side::Left)?; // code(left) = code(right)
-    let here = convert(env, &at(CODE, left), &Term::lit(left_code))?; // code(left) = left_code
-    let there = convert(env, &at(CODE, right), &Term::lit(right_code))?; // code(right) = right_code
-    // `subst_eq` rewrites the equation's left side, so `moved` reads
-    // `code(right) = code(left)` and is reversed before it is used.
-    let same = trans(nat_env(), &sym(nat_env(), &here)?, &trans(nat_env(), &sym(nat_env(), &moved)?, &there)?)?; // left_code = right_code
-    let no = lit_ne(&same)?;
-    imp_intro(nat_env(), &hyp, &no)
-}
 
-/// `Eq(c3_g, c3_e)  |-  False`: the three constructors are different.
-pub fn c3_g_is_not_e() -> Result<Thm, Error> {
-    let env = c3_environment()?;
-    distinct(&env, &term(CG), &term(CE), 1, 0)
-}
 
-/// `Eq(c3_g2, c3_e)  |-  False`.
-pub fn c3_g2_is_not_e() -> Result<Thm, Error> {
-    let env = c3_environment()?;
-    distinct(&env, &term(CG2), &term(CE), 2, 0)
-}
 
-/// `Eq(c3_g, c3_g2)  |-  False`.
-pub fn c3_g_is_not_g2() -> Result<Thm, Error> {
-    let env = c3_environment()?;
-    distinct(&env, &term(CG), &term(CG2), 1, 2)
-}
 
-/// `c3_mul_g(c3_g) = c3_g2`: the table's entry for `g * g`.
-pub fn c3_g_times_g() -> Result<(Env, Thm), Error> {
-    let env = c3_environment()?;
-    let t = convert(&env, &at(MUL_G, &term(CG)), &term(CG2))?;
-    Ok((env, t))
-}
 
-/// `c3_mul_g2(c3_g2) = c3_g`: the table's entry for `g2 * g2`.
-pub fn c3_g2_times_g2() -> Result<(Env, Thm), Error> {
-    let env = c3_environment()?;
-    let t = convert(&env, &at(MUL_G2, &term(CG2)), &term(CG))?;
-    Ok((env, t))
-}
 
-/// `Eq(c3_mul_g(c3_g), c3_e)  |-  Eq(c3_g, c3_e)`: if `g`'s square were the
-/// identity, `g` would be the identity.
-///
-/// The premise is false: the table says `g * g` is `g2`, and `g2` is not `e`, so
-/// the implication holds by `false_elim` and says nothing about `g`. That is the
-/// shape the sign argument uses: an element whose square is the identity is the
-/// identity, and here there is no such element besides `e` itself.
-pub fn c3_square_of_g_is_one() -> Result<Thm, Error> {
-    let env = c3_environment()?;
-    let hyp = Prop::Eq(at(MUL_G, &term(CG)), term(CE));
-    let h = assume(nat_env(), hyp.clone())?;
-    let squared = convert(&env, &at(MUL_G, &term(CG)), &term(CG2))?; // g*g = g2
-    let premise = trans(nat_env(), &sym(nat_env(), &squared)?, &h)?; // g2 = e
-    let no = c3_g2_is_not_e()?; // g2 = e -> False
-    let absurd = imp_elim(nat_env(), &no, &premise)?;
-    let goal = false_elim(nat_env(), &absurd, &Prop::Eq(term(CG), term(CE)))?;
-    imp_intro(nat_env(), &hyp, &goal)
-}
 
-/// `Eq(c3_mul_g2(c3_g2), c3_e)  |-  Eq(c3_g2, c3_e)`: the same for `g2`.
-pub fn c3_square_of_g2_is_one() -> Result<Thm, Error> {
-    let env = c3_environment()?;
-    let hyp = Prop::Eq(at(MUL_G2, &term(CG2)), term(CE));
-    let h = assume(nat_env(), hyp.clone())?;
-    let squared = convert(&env, &at(MUL_G2, &term(CG2)), &term(CG))?; // g2*g2 = g
-    let premise = trans(nat_env(), &sym(nat_env(), &squared)?, &h)?; // g = e
-    let no = c3_g_is_not_e()?; // g = e -> False
-    let absurd = imp_elim(nat_env(), &no, &premise)?;
-    let goal = false_elim(nat_env(), &absurd, &Prop::Eq(term(CG2), term(CE)))?;
-    imp_intro(nat_env(), &hyp, &goal)
-}
 
 #[cfg(test)]
 mod tests {
@@ -378,18 +305,6 @@ pub fn phi(n: &Term) -> Term {
     at(CLS, &at(REM7, n))
 }
 
-/// `Eq(class, c4_none)  |-  False` for a class whose code is not `none`'s.
-fn not_none(env: &Env, class: &Term, code: u128) -> Result<Thm, Error> {
-    let hyp = Prop::Eq(class.clone(), term(CNONE));
-    let h = assume(nat_env(), hyp.clone())?;
-    let start = refl(nat_env(), &at(C4_CODE, class))?;
-    let moved = subst_eq(nat_env(), env, &h, &start, Side::Left)?;
-    let here = convert(env, &at(C4_CODE, class), &Term::lit(code))?;
-    let there = convert(env, &at(C4_CODE, &term(CNONE)), &Term::lit(3))?;
-    let same = trans(nat_env(), &sym(nat_env(), &here)?, &trans(nat_env(), &sym(nat_env(), &moved)?, &there)?)?;
-    let no = lit_ne(&same)?;
-    imp_intro(nat_env(), &hyp, &no)
-}
 
 /// The closure the argument assumes, written out: `phi(x) = e` and `phi(y) = e`
 /// give `phi(x + y) = e`.
@@ -420,34 +335,6 @@ pub fn positive_is_closed_under_addition() -> Prop {
     )
 }
 
-/// `positive_is_closed_under_addition()  |-  False`.
-///
-/// `1` and `6` are both positive: `phi(1)` and `phi(6)` are `e` by the table, since
-/// `1` and `6 = 3^3` are both cubes in `Z/7`. Closure then makes `1 + 6 = 7`
-/// positive, and `7` is zero modulo seven, whose class is `none`. The class of a
-/// number is one value, so `e` and `none` are equal, and the four classes are four
-/// different values: the two steps meet in the kernel and the assumption is
-/// refuted.
-pub fn the_sign_cannot_be_closed() -> Result<Thm, Error> {
-    let env = sign_environment()?;
-    let hyp = positive_is_closed_under_addition();
-    let h = assume(nat_env(), hyp.clone())?;
-    let (one, six, seven) = (sn(1), sn(6), sn(7));
-    let sum = Term::sym(SN_ADD.into(), vec![one.clone(), six.clone()]);
-    let instantiated = all_elim(nat_env(), &all_elim(nat_env(), &h, &one)?, &six)?;
-    let phi_one = convert(&env, &phi(&one), &term(CE4))?; // phi(1) = e
-    let phi_six = convert(&env, &phi(&six), &term(CE4))?; // phi(6) = e
-    let closed = imp_elim(nat_env(), &imp_elim(nat_env(), &instantiated, &phi_one)?, &phi_six)?; // phi(1+6) = e
-    // `1 + 6` and `7` reduce to the same residue, so they have the same class:
-    // `convert` reads both sides to one term, and no substitution is needed.
-    let bridge = convert(&env, &phi(&sum), &phi(&seven))?; // phi(1+6) = phi(7)
-    let at_seven = trans(nat_env(), &sym(nat_env(), &bridge)?, &closed)?; // phi(7) = e
-    let at_none = convert(&env, &phi(&seven), &term(CNONE))?; // phi(7) = none
-    let same = trans(nat_env(), &sym(nat_env(), &at_none)?, &at_seven)?; // none = e
-    let no = not_none(&env, &term(CE4), 0)?; // e = none -> False
-    let absurd = imp_elim(nat_env(), &no, &sym(nat_env(), &same)?)?;
-    imp_intro(nat_env(), &hyp, &absurd)
-}
 
 #[cfg(test)]
 mod sign_tests {
@@ -465,15 +352,4 @@ mod sign_tests {
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the three-element group";
 
-/// The theorems this module proves, in the order they are built.
-///
-/// the three-element group and the sign it cannot carry. This list did not exist until 15 December 2026: the
-/// module proved its theorems and no index saw them, so every count the tree
-/// quoted was short of it.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("c3_g_is_not_e", c3_g_is_not_e()?),
-        ("c3_g2_is_not_e", c3_g2_is_not_e()?),
-        ("c3_g_is_not_g2", c3_g_is_not_g2()?),
-    ])
-}
+

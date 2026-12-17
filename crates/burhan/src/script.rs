@@ -358,45 +358,8 @@ pub fn parse_json(text: &str) -> Result<Script, ScriptError> {
     Ok(Script { goal, steps })
 }
 
-/// Run a list of steps over a goal, and hand back the theorem the kernel built.
-///
-/// This is the whole interpreter: one call into [`run_script`], which applies
-/// each step with the tactic function that step names, and one check afterwards
-/// that the value that came out proves the goal that went in. No step is
-/// generated, no goal is searched for, and a step that fails stops the script.
-pub fn run(goal: &Prop, steps: &[Tactic]) -> Result<Thm, ScriptError> {
-    let proof = run_script(steps, goal, None, Limits::default()).map_err(ScriptError::Step)?;
-    let Some(proof) = proof else {
-        return Err(ScriptError::Open { steps: steps.len() });
-    };
-    let theorem = proof.theorem;
-    if theorem.concl() != goal {
-        return Err(ScriptError::Kernel(format!(
-            "the steps prove `{}` and the script states `{}`",
-            crate::peano::show(theorem.concl()),
-            crate::peano::show(goal)
-        )));
-    }
-    if !theorem.hyps().is_empty() {
-        return Err(ScriptError::Kernel(format!(
-            "the steps leave {} hypothesis(es) undischarged",
-            theorem.hyps().len()
-        )));
-    }
-    Ok(theorem)
-}
 
-/// Read a text script and run it.
-pub fn run_text(text: &str) -> Result<Thm, ScriptError> {
-    let script = parse_text(text)?;
-    run(&script.goal, &script.steps)
-}
 
-/// Read a JSON script and run it.
-pub fn run_json(text: &str) -> Result<Thm, ScriptError> {
-    let script = parse_json(text)?;
-    run(&script.goal, &script.steps)
-}
 
 // --- The JSON reader -------------------------------------------------------
 
@@ -640,41 +603,6 @@ mod tests {
     use super::*;
     use crate::kernel::Term;
 
-    /// The five scripts this build proves, and the theorem each one states.
-    ///
-    /// The statements are read from the tree's own builders - `order::le_refl`
-    /// and its neighbours - so a row here cannot say a theorem the module does
-    /// not build.
-    fn corpus() -> Vec<(&'static str, String, Thm)> {
-        vec![
-            (
-                "le_refl",
-                include_str!("../proofs/le_refl.script").to_string(),
-                crate::order::le_refl(&Term::var("x")).expect("the module builds le_refl"),
-            ),
-            (
-                "zero_le",
-                include_str!("../proofs/zero_le.script").to_string(),
-                crate::order::zero_le(&Term::var("n")).expect("the module builds zero_le"),
-            ),
-            (
-                "lit_le",
-                include_str!("../proofs/lit_le.script").to_string(),
-                crate::order::lit_le(7, 9).expect("the module builds lit_le"),
-            ),
-            (
-                "z_refl",
-                include_str!("../proofs/z_refl.script").to_string(),
-                crate::z::z_refl(&Term::var("a"), &Term::var("b")).expect("the module builds z_refl"),
-            ),
-            (
-                "z_le_refl",
-                include_str!("../proofs/z_le_refl.script").to_string(),
-                crate::zorder::z_le_refl(&Term::var("a"), &Term::var("b"))
-                    .expect("the module builds z_le_refl"),
-            ),
-        ]
-    }
 
     /// The same claim a script states, as the module registers it.
     ///

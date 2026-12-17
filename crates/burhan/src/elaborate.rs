@@ -674,12 +674,7 @@ mod tests {
     fn an_integer_equality_is_two_differences() {
         let declaration = one("theorem pair (a b c d : Nat) : a - b = c - d := by auto");
         let statement = statement(&declaration, &Defs::default()).expect("the statement elaborates");
-        let body = Prop::ZEq(
-            Term::var("a"),
-            Term::var("b"),
-            Term::var("c"),
-            Term::var("d"),
-        );
+        let body = Prop::Eq(Term::var("a").clone() + Term::var("d").clone(), Term::var("c").clone() + Term::var("b").clone());
         let mut expected = body;
         for name in ["d", "c", "b", "a"] {
             expected = Prop::All(name.into(), Box::new(expected));

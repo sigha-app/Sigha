@@ -51,16 +51,7 @@ pub struct Rule {
 }
 
 impl Rule {
-    /// The law at these arguments: the theorem the kernel already proves.
-    ///
-    /// The builder is private because it is the one thing a `Rule` may not have
-    /// written down by hand - it is the theorem, and the pattern above it was read
-    /// off the theorem at fresh variables. A layer outside this module that wants
-    /// to rewrite with a law needs the theorem, so it gets it here and not the
-    /// field.
-    pub(crate) fn build_at(&self, arguments: &[Term]) -> Result<Thm, Error> {
-        (self.build)(arguments)
-    }
+
 }
 
 struct RuleDef {
@@ -69,48 +60,6 @@ struct RuleDef {
     build: fn(&[Term]) -> Result<Thm, Error>,
 }
 
-fn add_comm(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::add_comm_at(&args[0], &args[1])
-}
-fn add_assoc(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::add_assoc_at(&args[0], &args[1], &args[2])
-}
-fn add4(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::add4_at(&args[0], &args[1], &args[2], &args[3])
-}
-fn add_zero(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::add_zero_at(&args[0])
-}
-fn zero_add(args: &[Term]) -> Result<Thm, Error> {
-    recorder::zero_add_ax(&args[0])
-}
-fn mul_comm(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::mul_comm_at(&args[0], &args[1])
-}
-fn mul_assoc(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::mul_assoc_at(&args[0], &args[1], &args[2])
-}
-fn mul_zero(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::mul_zero_at(&args[0])
-}
-fn zero_mul(args: &[Term]) -> Result<Thm, Error> {
-    recorder::zero_mul_ax(&args[0])
-}
-fn add_succ(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::add_succ_at(&args[0], &args[1])
-}
-fn mul_succ(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::mul_succ_at(&args[0], &args[1])
-}
-fn succ_mul(args: &[Term]) -> Result<Thm, Error> {
-    recorder::succ_mul_ax(&args[0], &args[1])
-}
-fn distrib(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::distrib_at(&args[0], &args[1], &args[2])
-}
-fn distrib_right(args: &[Term]) -> Result<Thm, Error> {
-    crate::peano::mul_distrib_right(&args[0], &args[1], &args[2])
-}
 
 /// The rules the prover rewrites with: the arithmetic laws of `peano`, in the
 /// form that takes the terms the pattern matched. `add_succ` and `mul_succ` are
@@ -258,39 +207,6 @@ fn replace(term: &Term, path: &[Dir], with: &Term) -> Option<Term> {
     }
 }
 
-/// Lift a proof about one subterm to a proof about the whole term.
-///
-/// `hole` proves `subterm = new_subterm`; the result proves `term = term` with
-/// that one subterm replaced, and it is built only from the congruence rules, so
-/// nothing in it is assumed.
-pub(crate) fn lift(term: &Term, path: &[Dir], hole: &Thm) -> Result<Thm, Error> {
-    if path.is_empty() {
-        return Ok(hole.clone());
-    }
-    match (term, path[0]) {
-        (Term::add(a, b), Dir::Left) => {
-            let inner = lift(a, &path[1..], hole)?;
-            recorder::add_congr(&inner, &recorder::refl(b)?)
-        }
-        (Term::add(a, b), Dir::Right) => {
-            let inner = lift(b, &path[1..], hole)?;
-            recorder::add_congr(&recorder::refl(a)?, &inner)
-        }
-        (Term::mul(a, b), Dir::Left) => {
-            let inner = lift(a, &path[1..], hole)?;
-            recorder::mul_congr(&inner, &recorder::refl(b)?)
-        }
-        (Term::mul(a, b), Dir::Right) => {
-            let inner = lift(b, &path[1..], hole)?;
-            recorder::mul_congr(&recorder::refl(a)?, &inner)
-        }
-        (Term::Succ(a), Dir::Left) => {
-            let inner = lift(a, &path[1..], hole)?;
-            recorder::succ_congr(&inner)
-        }
-        _ => Err(Error::Shape("lift: the path does not go into this term")),
-    }
-}
 
 /// One rewrite step: the term after it, and the theorem that says the step is
 /// the one the kernel checked.
@@ -306,150 +222,8 @@ struct Step {
     reversed: bool,
 }
 
-/// The steps that read a numeral rather than match a theorem.
-///
-/// `recorder::succ_lit` says `S(Lit n) = Lit (n + 1)` and `recorder::eval_lit`
-/// computes `Lit a + Lit b`; both take numbers and not terms, so they cannot be a
-/// `Rule` whose pattern is read off a theorem at fresh variables. They are here,
-/// and they are still the kernel's own rules: every proof below is a `Thm`.
-///
-/// Without them a source `2` is a `Lit 2` and never a successor, so no recursive
-/// equation fires on it and `a * 2 = a + a` has no proof at all.
-fn numeral_steps(term: &Term) -> Vec<Step> {
-    let mut out = Vec::new();
-    for path in positions(term) {
-        let Some(subject) = subterm(term, &path) else { continue };
-        let built: Option<(Term, Thm, Option<&'static str>, bool)> = match subject {
-            // Lit (n + 1) = S(Lit n): the numeral read as a successor, so the
-            // recursive equations have something to fire on.
-            Term::Lit(n) if *n > 0 => recorder::succ_lit(n - 1)
-                .and_then(|t| recorder::sym(&t))
-                .ok()
-                .map(|t| (Term::Succ(Box::new(Term::Lit(n - 1))), t, None, false)),
-            // S(Lit n) = Lit (n + 1): the other direction, for a goal that says 3.
-            Term::Succ(inner) => match inner.as_ref() {
-                Term::Lit(n) => recorder::succ_lit(*n).ok().map(|t| {
-                    let next = match t.concl() {
-                        Prop::Eq(_, to) => to.clone(),
-                        _ => Term::Lit(*n),
-                    };
-                    (next, t, Some("succ_lit"), false)
-                }),
-                _ => { sigha_base::law!(catchall); None }
-            },
-            // Lit a + Lit b = Lit (a + b), and the same for *.
-            _ if add_parts(subject).is_some() => { let (a, b) = add_parts(subject).unwrap(); match (a.as_ref(), b.as_ref()) {
-                (Term::Lit(x), Term::Lit(y)) => recorder::eval_lit(recorder::Op::Add, *x, *y).ok().map(|t| {
-                    let next = match t.concl() {
-                        Prop::Eq(_, to) => to.clone(),
-                        _ => Term::Lit(0),
-                    };
-                    (next, t, None, false)
-                }),
-                _ => { sigha_base::law!(catchall); None }
-            } },
-            _ if mul_parts(subject).is_some() => { let (a, b) = mul_parts(subject).unwrap(); match (a.as_ref(), b.as_ref()) {
-                (Term::Lit(x), Term::Lit(y)) => recorder::eval_lit(recorder::Op::Mul, *x, *y).ok().map(|t| {
-                    let next = match t.concl() {
-                        Prop::Eq(_, to) => to.clone(),
-                        _ => Term::Lit(0),
-                    };
-                    (next, t, None, false)
-                }),
-                _ => { sigha_base::law!(catchall); None }
-            } },
-            _ => { sigha_base::law!(catchall); None }
-        };
-        let Some((next, proof, rule, reversed)) = built else { continue };
-        let Some(next) = replace(term, &path, &next) else { continue };
-        let Ok(proof) = lift(term, &path, &proof) else { continue };
-        out.push(Step { next, proof, rule, reversed });
-    }
-    out
-}
 
-/// Every single rewrite of `term`, at every subterm, with every rule, in both
-/// directions.
-fn rewrites(term: &Term, assumed: &[Prop]) -> Vec<Step> {
-    let mut out = Vec::new();
-    for path in positions(term) {
-        let Some(subject) = subterm(term, &path) else { continue };
-        for rule in library() {
-            for reversed in [false, true] {
-                let pattern = if reversed { &rule.rhs } else { &rule.lhs };
-                let mut bound: Vec<Option<Term>> = vec![None; rule.vars.len()];
-                if !match_pattern(pattern, subject, &rule.vars, &mut bound) {
-                    continue;
-                }
-                let Some(arguments) = bound.into_iter().collect::<Option<Vec<Term>>>() else {
-                    continue;
-                };
-                let Ok(theorem) = (rule.build)(&arguments) else { continue };
-                let Ok(theorem) = (if reversed { recorder::sym(&theorem) } else { Ok(theorem) })
-                else {
-                    continue;
-                };
-                let Some(next) = replace(term, &path, match theorem.concl() {
-                    Prop::Eq(_, to) => to,
-                    _ => continue,
-                }) else {
-                    continue;
-                };
-                let Ok(proof) = lift(term, &path, &theorem) else { continue };
-                out.push(Step { next, proof, rule: Some(rule.name), reversed });
-            }
-        }
-    }
-    out.extend(numeral_steps(term));
-    out.extend(hypothesis_steps(term, assumed));
-    out
-}
 
-/// The steps a goal may take because it assumed something.
-///
-/// An induction hypothesis is an equation, and an equation is a rewrite rule: the
-/// hypothesis `p` is assumed with `recorder::assume` and its two sides are matched
-/// as concrete terms, with no pattern variables, because the hypothesis is one
-/// equation and not a family of them. A hypothesis that is not an equation
-/// contributes nothing - there is no step it licenses.
-fn hypothesis_steps(term: &Term, assumed: &[Prop]) -> Vec<Step> {
-    let mut out = Vec::new();
-    for hypothesis in assumed {
-        // What a hypothesis licenses is one equation. For an equation that is the
-        // hypothesis itself; for `a <= b (witness k)` it is `a + k = b`, and
-        // `le_elim` is the rule that hands it over - the proof carries the
-        // inequality as its hypothesis, not the equation, which is what lets
-        // `imp_intro` discharge it afterwards.
-        let licensed = match hypothesis {
-            Prop::Eq(_, _) => recorder::assume(hypothesis.clone()).ok(),
-            Prop::Le(_, _, _) => recorder::assume(hypothesis.clone())
-                .ok()
-                .and_then(|assumed| recorder::le_elim(&assumed).ok()),
-            _ => {
-                sigha_base::law!(catchall);
-                None
-            }
-        };
-        let Some(licensed) = licensed else { continue };
-        let Prop::Eq(left, right) = licensed.concl().clone() else { continue };
-        let Ok(backward) = recorder::sym(&licensed) else { continue };
-        for path in positions(term) {
-            let Some(subject) = subterm(term, &path) else { continue };
-            for (from, to, proof) in [
-                (left.clone(), right.clone(), licensed.clone()),
-                (right.clone(), left.clone(), backward.clone()),
-            ] {
-                if *subject != from {
-                    continue;
-                }
-                let Some(next) = replace(term, &path, &to) else { continue };
-                let Ok(proof) = lift(term, &path, &proof) else { continue };
-                out.push(Step { next, proof, rule: Some("hypothesis"), reversed: false });
-            }
-        }
-    }
-    out
-}
 
 /// The summands of a sum, right-nested: `a + (b + c)` is `a`, `b`, `c`.
 fn summands(e: &Term) -> Vec<Term> {
@@ -572,27 +346,6 @@ pub(crate) fn reduces(name: &str) -> bool {
     )
 }
 
-/// Apply the reducing steps until nothing changes, carrying the proof.
-///
-/// This is not a heuristic: each step is a law, so the term it reaches is equal to
-/// the term it started from and the chain is a proof. What it buys is that the
-/// search starts from a term whose numerals have already been read as successors,
-/// which is the six rewrites `a * 2` needs before any law applies to it.
-fn simplify(term: &Term, assumed: &[Prop], cap: usize) -> Result<(Term, Thm, usize), Error> {
-    let mut current = term.clone();
-    let mut proof = recorder::refl(term)?;
-    let mut steps = 0usize;
-    while steps < cap {
-        if matches!(current, Term::Lit(_)) {
-            break;
-        }
-        let Some(step) = rewrites(&current, assumed).into_iter().find(reducing) else { break };
-        proof = recorder::trans(&proof, &step.proof)?;
-        current = step.next;
-        steps += 1;
-    }
-    Ok((current, proof, steps))
-}
 
 /// `Lit n` written as a tower of successors, which is the shape `pow_succ` builds.
 fn successors(n: u128) -> Term {
@@ -603,49 +356,6 @@ fn successors(n: u128) -> Term {
     out
 }
 
-/// Prove `Pow(base, exponent, value)` by computing the power forward.
-///
-/// A power is a relation and not a term, so there is nothing to rewrite: the way
-/// to a proof is `pow_zero` for the first value and one `pow_succ` per step, with
-/// each step's product normalised by `simplify` (which carries its own proof). The
-/// exponent has to be a numeral, because a numeral is the only exponent whose
-/// tower of successors is finite; anything else is `None`.
-fn prove_power(
-    base: &Term,
-    exponent: &Term,
-    value: &Term,
-    limits: Limits,
-) -> Result<Option<Thm>, Error> {
-    let Some(count) = numeral_value(exponent) else { return Ok(None) };
-    let mut power = recorder::pow_zero(base)?;
-    let mut current = Term::Lit(1);
-    for _ in 0..count {
-        let (product, proof, _) = simplify(&(current.clone() * base.clone()), &[], 64)?;
-        let step = recorder::pow_succ(&power, &proof)?;
-        power = step;
-        current = product;
-    }
-    // The exponent `pow_succ` built is a tower of successors; the goal may write
-    // the same number as a numeral. They are equal, and `pow_congr` carries the
-    // power across the equation.
-    let built = successors(count);
-    if key(&built) != key(exponent) {
-        let Some(equation) = prove(&Prop::Eq(built, exponent.clone()), limits)? else {
-            return Ok(None);
-        };
-        power = recorder::pow_congr(&equation.theorem, &power)?;
-    }
-    if key(&current) == key(value) {
-        return Ok(Some(power));
-    }
-    // The computed value and the stated one differ as terms; they only have to be
-    // equal, and `pow_congr` carries a power across an equation.
-    let equation = match prove(&Prop::Eq(current.clone(), value.clone()), limits)? {
-        Some(proof) => proof.theorem,
-        None => return Ok(None),
-    };
-    Ok(Some(recorder::pow_congr(&equation, &power)?))
-}
 
 fn count_successors(term: &Term) -> usize {
     numeral_value(term).map_or(0, |n| n as usize)
@@ -743,38 +453,7 @@ fn nest(list: &[Term]) -> Option<Term> {
 }
 
 
-/// `sum(a) + sum(b) = sum(a ++ b)`, by associativity, one element of `a` at a time.
-fn append(left: &[Term], right: &[Term]) -> Result<Thm, Error> {
-    match left {
-        [] => {
-            let whole = nest(right).ok_or(Error::Shape("append: an empty sum"))?;
-            recorder::refl(&whole)
-        }
-        [first, rest @ ..] => {
-            let whole_list: Vec<Term> = left.iter().chain(right.iter()).cloned().collect();
-            let whole = nest(&whole_list).ok_or(Error::Shape("append: an empty sum"))?;
-            if rest.is_empty() {
-                return recorder::refl(&whole);
-            }
-            let tail_sum = nest(rest).ok_or(Error::Shape("append: an empty tail"))?;
-            let right_sum = nest(right).ok_or(Error::Shape("append: an empty sum"))?;
-            let inner = append(rest, right)?;
-            let moved = recorder::add_congr(&recorder::refl(first)?, &inner)?;
-            // (first + tail) + right = first + (tail + right): associativity
-            // forwards, because the left side is the sum of the two sums.
-            let assoc = crate::peano::add_assoc_at(first, &tail_sum, &right_sum)?;
-            recorder::trans(&recorder::trans(&assoc, &moved)?, &recorder::refl(&whole)?)
-        }
-    }
-}
 
-/// `x + (y + rest) = y + (x + rest)`: two adjacent summands exchanged.
-fn swap(x: &Term, y: &Term, rest: &Term) -> Result<Thm, Error> {
-    let assoc = recorder::sym(&crate::peano::add_assoc_at(x, y, rest)?)?; // x+(y+rest) = (x+y)+rest
-    let commuted = recorder::add_congr(&crate::peano::add_comm_at(x, y)?, &recorder::refl(rest)?)?;
-    let reassoc = crate::peano::add_assoc_at(y, x, rest)?;
-    recorder::trans(&recorder::trans(&assoc, &commuted)?, &reassoc)
-}
 
 /// How many nodes of sorting work the normal form may do before it gives up.
 ///
@@ -816,54 +495,6 @@ fn nodes(term: &Term) -> usize {
     }
 }
 
-/// Sort a list of summands by exchanging adjacent ones until they are in order,
-/// carrying the proof of every exchange.
-///
-/// `start` proves `term = nest(list)`; the result is the sorted list and a proof
-/// of `term = nest(sorted)`. The comparison is the term's own key, so the order
-/// is total and the sort terminates; every exchange is `add_assoc` and
-/// `add_comm` read through congruence, so the proof is a kernel term and not a
-/// decision.
-fn sort_list(list: &[Term], start: Thm) -> Result<Option<(Vec<Term>, Thm)>, Error> {
-    let mut current = list.to_vec();
-    let mut theorem = start;
-    let mut swapped = true;
-    let mut work = 0usize;
-    while swapped {
-        swapped = false;
-        for index in 0..current.len().saturating_sub(1) {
-            if key(&current[index]) <= key(&current[index + 1]) {
-                continue;
-            }
-            // The subterm that holds the two neighbours is `x + (y + tail)` when
-            // something follows them and plain `x + y` when nothing does.
-            let after: Vec<Term> = current[index + 2..].to_vec();
-            let exchange = if after.is_empty() {
-                crate::peano::add_comm_at(&current[index], &current[index + 1])?
-            } else {
-                let tail = nest(&after).ok_or(Error::Shape("sort_list: an empty tail"))?;
-                swap(&current[index], &current[index + 1], &tail)?
-            };
-            let mut path = Vec::new();
-            for _ in 0..index {
-                path.push(Dir::Right);
-            }
-            let whole = nest(&current).ok_or(Error::Shape("sort_list: an empty sum"))?;
-            // The one place the sort's cost is counted: every exchange rebuilds
-            // the whole sum, so the work is the term's size and the memory is
-            // that size times the exchanges made so far.
-            work += nodes(&whole);
-            if work > SORT_WORK_LIMIT {
-                return Ok(None);
-            }
-            let lifted = lift(&whole, &path, &exchange)?;
-            theorem = recorder::trans(&theorem, &lifted)?;
-            current.swap(index, index + 1);
-            swapped = true;
-        }
-    }
-    Ok(Some((current, theorem)))
-}
 
 /// The product of a monomial: `[a, b, c]` reads as `a * (b * c)`.
 fn nest_mul(list: &[Term]) -> Option<Term> {
@@ -890,82 +521,9 @@ fn poly_sum(monomials: &[Vec<Term>]) -> Result<Term, Error> {
     nest(&mono_terms(monomials)?).ok_or(Error::Shape("poly: an empty polynomial"))
 }
 
-/// `nest_mul(left) * nest_mul(right) = nest_mul(left ++ right)`: `append` with
-/// `mul_assoc` in place of `add_assoc`.
-fn mul_append(left: &[Term], right: &[Term]) -> Result<Thm, Error> {
-    match left {
-        [] => {
-            let whole = nest_mul(right).ok_or(Error::Shape("mul_append: an empty product"))?;
-            recorder::refl(&whole)
-        }
-        [first, rest @ ..] => {
-            let whole_list: Vec<Term> = left.iter().chain(right.iter()).cloned().collect();
-            let whole =
-                nest_mul(&whole_list).ok_or(Error::Shape("mul_append: an empty product"))?;
-            if rest.is_empty() {
-                return recorder::refl(&whole);
-            }
-            let tail = nest_mul(rest).ok_or(Error::Shape("mul_append: an empty tail"))?;
-            let right_product =
-                nest_mul(right).ok_or(Error::Shape("mul_append: an empty product"))?;
-            let inner = mul_append(rest, right)?;
-            let moved = recorder::mul_congr(&recorder::refl(first)?, &inner)?;
-            // `(first * tail) * right = first * (tail * right)`, forwards.
-            let assoc = crate::peano::mul_assoc_at(first, &tail, &right_product)?;
-            recorder::trans(&recorder::trans(&assoc, &moved)?, &recorder::refl(&whole)?)
-        }
-    }
-}
 
-/// `x * (y * rest) = y * (x * rest)`: two adjacent factors exchanged.
-fn mul_swap(x: &Term, y: &Term, rest: &Term) -> Result<Thm, Error> {
-    let assoc = recorder::sym(&crate::peano::mul_assoc_at(x, y, rest)?)?;
-    let commuted = recorder::mul_congr(&crate::peano::mul_comm_at(x, y)?, &recorder::refl(rest)?)?;
-    let reassoc = crate::peano::mul_assoc_at(y, x, rest)?;
-    recorder::trans(&recorder::trans(&assoc, &commuted)?, &reassoc)
-}
 
-/// Sort the factors of one monomial, the same exchange sort `sort_list` runs,
-/// with `mul_comm` and `mul_assoc` as the two steps.
-fn sort_factors(list: &[Term], start: Thm) -> Result<(Vec<Term>, Thm), Error> {
-    let mut current = list.to_vec();
-    let mut theorem = start;
-    let mut swapped = true;
-    while swapped {
-        swapped = false;
-        for index in 0..current.len().saturating_sub(1) {
-            if key(&current[index]) <= key(&current[index + 1]) {
-                continue;
-            }
-            let after: Vec<Term> = current[index + 2..].to_vec();
-            let exchange = if after.is_empty() {
-                crate::peano::mul_comm_at(&current[index], &current[index + 1])?
-            } else {
-                let tail = nest_mul(&after).ok_or(Error::Shape("sort_factors: an empty tail"))?;
-                mul_swap(&current[index], &current[index + 1], &tail)?
-            };
-            let mut path = Vec::new();
-            for _ in 0..index {
-                path.push(Dir::Right);
-            }
-            let whole = nest_mul(&current).ok_or(Error::Shape("sort_factors: an empty product"))?;
-            let lifted = lift(&whole, &path, &exchange)?;
-            theorem = recorder::trans(&theorem, &lifted)?;
-            current.swap(index, index + 1);
-            swapped = true;
-        }
-    }
-    Ok((current, theorem))
-}
 
-/// One monomial times one monomial: the factors joined and sorted, and the proof
-/// that the product is that one.
-fn mono_mul(left: &[Term], right: &[Term]) -> Result<(Vec<Term>, Thm), Error> {
-    let joined: Vec<Term> = left.iter().chain(right.iter()).cloned().collect();
-    let product = nest_mul(&joined).ok_or(Error::Shape("mono_mul: an empty product"))?;
-    let appended = mul_append(left, right)?;
-    sort_factors(&joined, recorder::trans(&appended, &recorder::refl(&product)?)?)
-}
 
 /// How many monomials the expansion may produce before it gives up and leaves
 /// the goal to the search. Measured, not chosen for looks: `(a+b+c)*(a+b+c)` is
@@ -973,107 +531,9 @@ fn mono_mul(left: &[Term], right: &[Term]) -> Result<(Vec<Term>, Thm), Error> {
 /// the whole budget on a proof nobody asked for.
 const POLY_LIMIT: usize = 64;
 
-/// One monomial times every monomial of a polynomial: `head * poly_sum(qs)`.
-fn expand_row(
-    factors: &[Term],
-    right: &[Vec<Term>],
-) -> Result<(Vec<Vec<Term>>, Thm), Error> {
-    let head = nest_mul(factors).ok_or(Error::Shape("expand_row: an empty product"))?;
-    let first = &right[0];
-    let (monomial, first_proof) = mono_mul(factors, first)?;
-    if right.len() == 1 {
-        return Ok((vec![monomial], first_proof));
-    }
-    let (rest, rest_proof) = expand_row(factors, &right[1..])?;
-    let first_sum = nest_mul(first).ok_or(Error::Shape("expand_row: an empty product"))?;
-    let rest_sum = poly_sum(&right[1..])?;
-    // `head * (first + rest) = head * first + head * rest`.
-    let split = crate::peano::distrib_at(&head, &first_sum, &rest_sum)?;
-    let joined = recorder::add_congr(&first_proof, &rest_proof)?;
-    let mut monomials = vec![monomial.clone()];
-    monomials.extend(rest.iter().cloned());
-    let app = append(&vec![nest_mul(&monomial).ok_or(Error::Shape("expand_row: an empty monomial"))?], &mono_terms(&rest)?)?;
-    Ok((monomials, recorder::trans(&recorder::trans(&split, &joined)?, &app)?))
-}
 
-/// Every monomial of the left polynomial times every monomial of the right one.
-fn expand_mul(
-    left: &[Vec<Term>],
-    right: &[Vec<Term>],
-) -> Result<(Vec<Vec<Term>>, Thm), Error> {
-    let (row, row_proof) = expand_row(&left[0], right)?;
-    if left.len() == 1 {
-        return Ok((row, row_proof));
-    }
-    let (rest, rest_proof) = expand_mul(&left[1..], right)?;
-    let first_sum = nest_mul(&left[0]).ok_or(Error::Shape("expand_mul: an empty product"))?;
-    let rest_sum = poly_sum(&left[1..])?;
-    let right_sum = poly_sum(right)?;
-    // `(first + rest) * right = first * right + rest * right`.
-    let split = crate::peano::mul_distrib_right(&right_sum, &first_sum, &rest_sum)?;
-    let joined = recorder::add_congr(&row_proof, &rest_proof)?;
-    let mut monomials = row.clone();
-    monomials.extend(rest.iter().cloned());
-    let app = append(&mono_terms(&row)?, &mono_terms(&rest)?)?;
-    Ok((monomials, recorder::trans(&recorder::trans(&split, &joined)?, &app)?))
-}
 
-/// Write a term as a polynomial: its monomials, and the proof that the term is
-/// their sum.
-///
-/// A sum adds the two monomial lists, a product multiplies them out with the
-/// distributive law, and every other term is one monomial of one factor. Each
-/// monomial keeps its factors sorted, so two polynomials that are the same up to
-/// the order of their monomials have the same `key` once the lists are sorted.
-fn expand(term: &Term) -> Result<(Vec<Vec<Term>>, Thm), Error> {
-    match term {
-        _ if add_parts(term).is_some() => { let (a, b) = add_parts(term).unwrap(); 
-            let (left, left_proof) = expand(a)?;
-            let (right, right_proof) = expand(b)?;
-            let mut monomials = left.clone();
-            monomials.extend(right.iter().cloned());
-            if monomials.len() > POLY_LIMIT {
-                return Err(Error::Shape("expand: too many monomials"));
-            }
-            let merged = poly_sum(&monomials)?;
-            let joined = recorder::add_congr(&left_proof, &right_proof)?;
-            if *joined.concl() == Prop::Eq(term.clone(), merged) {
-                return Ok((monomials, joined));
-            }
-            let app = append(&mono_terms(&left)?, &mono_terms(&right)?)?;
-            Ok((monomials, recorder::trans(&joined, &app)?))
-        }
-        _ if mul_parts(term).is_some() => { let (a, b) = mul_parts(term).unwrap(); 
-            let (left, left_proof) = expand(a)?;
-            let (right, right_proof) = expand(b)?;
-            if left.len() * right.len() > POLY_LIMIT {
-                return Err(Error::Shape("expand: too many monomials"));
-            }
-            let (monomials, product) = expand_mul(&left, &right)?;
-            let merged = poly_sum(&monomials)?;
-            let joined = recorder::mul_congr(&left_proof, &right_proof)?;
-            if *joined.concl() == Prop::Eq(term.clone(), merged) {
-                return Ok((monomials, joined));
-            }
-            Ok((monomials, recorder::trans(&joined, &product)?))
-        }
-        _ => {
-            sigha_base::law!(catchall);
-            Ok((vec![vec![term.clone()]], recorder::refl(term)?))
-        }
-    }
-}
 
-/// The polynomial normal form of a term: its monomials in order, and the proof
-/// that the term equals their sum.
-///
-/// `Ok(None)` is neither a normal form nor an error: the sort would have cost
-/// more than `SORT_WORK_LIMIT`, so nothing was built. The caller reads it as a
-/// stop, not as a reason to try the other route.
-fn normalise(term: &Term) -> Result<Option<(Vec<Term>, Thm)>, Error> {
-    let (monomials, start) = expand(term)?;
-    sort_list(&mono_terms(&monomials)?, start)
-}
 
 
 
@@ -1106,248 +566,7 @@ pub fn prove_with(
     prove_with_in(goal, assumed, None, limits)
 }
 
-/// The same, with the environment a goal may be decided against.
-///
-/// `env` is what `convert` reads: with it, a goal whose two sides have the same
-/// normal form is closed by computation, which is the only way a theorem about a
-/// function defined by structural recursion can be proved at all. Without it the
-/// prover is the one it was before there were definitions, and every other caller
-/// keeps that behaviour.
-pub fn prove_with_in(
-    goal: &Prop,
-    assumed: &[Prop],
-    env: Option<&crate::data::Env>,
-    limits: Limits,
-) -> Result<Option<Proof>, Error> {
-    // Every answer this function returns was closed by a search, so it is marked
-    // here once rather than at each of the returns below: a theorem built on a
-    // search says so wherever it ends up.
-    Ok(prove_inner(goal, assumed, env, limits)?.map(|p| Proof {
-        theorem: p.theorem.mark_prover_backed(),
-        steps: p.steps,
-    }))
-}
 
-fn prove_inner(
-    goal: &Prop,
-    assumed: &[Prop],
-    env: Option<&crate::data::Env>,
-    limits: Limits,
-) -> Result<Option<Proof>, Error> {
-    let mut binders = Vec::new();
-    let mut body = goal;
-    while let Prop::All(name, inner) = body {
-        binders.push(name.clone());
-        body = inner;
-    }
-    // `p -> q`: assume `p` and prove `q` with it, then discharge it. An equation
-    // among the assumptions is a rewrite rule; anything else is assumed and
-    // unused, and `imp_intro` refuses a premise that does not carry it - so a
-    // hypothesis the proof did not need is not silently dropped.
-    if let Prop::Imp(antecedent, consequent) = body {
-        // Every antecedent on the way in stays assumed: `p -> q -> r` is proved
-        // under both `p` and `q`, and a proof that dropped `p` at the second
-        // arrow could not discharge it afterwards. The list used to be replaced
-        // rather than extended, which is why a goal with two hypotheses never
-        // closed however many rules the search had.
-        let mut assumed: Vec<Prop> = assumed.to_vec();
-        assumed.push((**antecedent).clone());
-        let Some(mut inner) = prove_with_in(consequent, &assumed, env, limits)? else {
-            return Ok(None);
-        };
-        // A hypothesis the proof never needed still has to be in the theorem: the
-        // kernel's `imp_intro` discharges what the premise carries, and a proof
-        // that dropped an unused assumption could not be discharged afterwards.
-        // `1 <= 1 (witness 0) -> 1 = 1` is the shape this was costing.
-        if !inner.theorem.hyps().contains(antecedent) {
-            let assumed = recorder::assume((**antecedent).clone())?;
-            inner.theorem =
-                recorder::and_elim_right(&recorder::and_intro(&assumed, &inner.theorem)?)?;
-        }
-        let mut theorem = match recorder::imp_intro(antecedent, &inner.theorem) {
-            Ok(theorem) => theorem,
-            Err(_) => return Ok(None),
-        };
-        for name in binders.iter().rev() {
-            theorem = recorder::all_intro(name, &theorem)?;
-        }
-        if theorem.concl() != goal {
-            return Err(Error::Mismatch(
-                "prove: the implication proof does not conclude the goal it was given",
-            ));
-        }
-        return Ok(Some(Proof { theorem, steps: inner.steps }));
-    }
-    // `a <= b (witness k)` is `a + k = b` with the witness written down, and the
-    // kernel's `le_intro` is the only way to a `Le`: prove the equation behind it
-    // and lift. Nothing is assumed about the inequality itself.
-    if let Prop::Le(a, b, k) = body {
-        let equation = Prop::Eq(a.clone() + k.clone(), b.clone());
-        let Some(inner) = prove_with_in(&equation, assumed, env, limits)? else {
-            return Ok(None);
-        };
-        let mut theorem = match recorder::le_intro(a, b, k, &inner.theorem) {
-            Ok(theorem) => theorem,
-            Err(_) => return Ok(None),
-        };
-        for name in binders.iter().rev() {
-            theorem = recorder::all_intro(name, &theorem)?;
-        }
-        if theorem.concl() != goal {
-            return Err(Error::Mismatch(
-                "prove: the inequality proof does not conclude the goal it was given",
-            ));
-        }
-        return Ok(Some(Proof { theorem, steps: inner.steps }));
-    }
-    if let Prop::Pow(base, exponent, value) = body {
-        let Some(theorem) = prove_power(base, exponent, value, limits)? else {
-            return Ok(None);
-        };
-        let mut theorem = theorem;
-        for name in binders.iter().rev() {
-            theorem = recorder::all_intro(name, &theorem)?;
-        }
-        if theorem.concl() != goal {
-            return Err(Error::Mismatch(
-                "prove: the power proof does not conclude the goal it was given",
-            ));
-        }
-        return Ok(Some(Proof { theorem, steps: count_successors(exponent) }));
-    }
-    let (lhs, rhs) = match body {
-        Prop::Eq(lhs, rhs) => (lhs.clone(), rhs.clone()),
-        _ => return Ok(None),
-    };
-    // Cancellation: a hypothesis `x + d = y + d` proves `x = y` through
-    // `peano::add_cancel_at`, and that is the whole step. It is the one shape the
-    // additive statements needed that no rewrite rule could give, because the
-    // rule is not a subterm replacement - it removes the same summand from both
-    // sides of an equation that is already there.
-    for assumption in assumed {
-        let Prop::Eq(left, right) = assumption else { continue };
-        for d in summands(left) {
-            let (Some(x), Some(y)) = (strip_sum(left, &d), strip_sum(right, &d)) else {
-                continue;
-            };
-            if x != lhs || y != rhs {
-                continue;
-            }
-            let Ok(the_hypothesis) = recorder::assume(assumption.clone()) else { continue };
-            let Ok(cancel) = crate::peano::add_cancel_at(&x, &y, &d) else { continue };
-            let Ok(mut theorem) = recorder::imp_elim(&cancel, &the_hypothesis) else { continue };
-            for other in assumed.iter().filter(|h| **h != *assumption) {
-                let Ok(extra) = recorder::assume(other.clone()) else { continue };
-                let Ok(both) = recorder::and_intro(&extra, &theorem) else { continue };
-                theorem = recorder::and_elim_right(&both)?;
-            }
-            for name in binders.iter().rev() {
-                theorem = recorder::all_intro(name, &theorem)?;
-            }
-            if theorem.concl() != goal {
-                return Err(Error::Mismatch(
-                    "prove: the cancelled proof does not conclude the goal it was given",
-                ));
-            }
-            return Ok(Some(Proof { theorem, steps: 1 }));
-        }
-    }
-    // `convert`: the two sides have the same normal form in the environment, so
-    // the equation is true by computation and the kernel's own rule is the proof.
-    // This is the step that lets a theorem about a defined function be stated at
-    // all: without it `length(nil) = 0` has no rule to stand on, because the
-    // function is a table of cases and nothing in the prover read one.
-    //
-    // It is one step and it decides nothing on its own: `kernel::convert` checks
-    // both sides against the environment and refuses when the normal forms
-    // differ, so a false equation is refused here rather than guessed.
-    if let Some(env) = env {
-        if let Ok(mut theorem) = recorder::convert(env, &lhs, &rhs) {
-            for name in binders.iter().rev() {
-                theorem = recorder::all_intro(name, &theorem)?;
-            }
-            if theorem.concl() != goal {
-                return Err(Error::Mismatch(
-                    "prove: the conversion proof does not conclude the goal it was given",
-                ));
-            }
-            return Ok(Some(Proof { theorem, steps: 1 }));
-        }
-    }
-    // Two different normal forms refute the goal, so the search never runs: a
-    // false identity costs a normal form and not a budget.
-    // Only when nothing is assumed: a hypothesis can make two different normal
-    // forms equal - `a + b = c -> b + a = c` is one - so the decision is only a
-    // refutation for a closed goal.
-    if assumed.is_empty() && refuted(body) {
-        return Ok(None);
-    }
-    // Both sides in normal form, and the two normal forms compared. A sum in
-    // whatever order, a product of sums multiplied out, a monomial's factors in
-    // whatever order: all of it lands on one canonical term, so two goals that
-    // are the same identity have the same normal form and the proof is the two
-    // normalising proofs joined at the middle. This is where a permutation of ten
-    // summands is closed without searching.
-    if assumed.is_empty()
-        && (nodes(&lhs) > NORMAL_TERM_LIMIT || nodes(&rhs) > NORMAL_TERM_LIMIT)
-    {
-        // Nothing is attempted on a term this size. The normal form rebuilds it
-        // once per exchange, `simplify` rebuilds it once per rewrite, and the
-        // search rebuilds it once per child, so every route from here is the
-        // same cost with a proof attached. Measured on a 767-node term,
-        // `simplify` alone reached 1,455 MB.
-        return Ok(None);
-    }
-    if assumed.is_empty() {
-        // A side that comes back `Ok(None)` was over the sort's work limit, and
-        // that ends the call for the same reason. Measured on the same 767-node
-        // term: refusing here and falling through reached 1,455 MB in `simplify`
-        // and was killed in the search; refusing here and stopping is 624 MB and
-        // no search.
-        let left = match normalise(&lhs) {
-            Ok(Some(form)) => Some(form),
-            Ok(None) => return Ok(None),
-            Err(_) => None,
-        };
-        let right = match normalise(&rhs) {
-            Ok(Some(form)) => Some(form),
-            Ok(None) => return Ok(None),
-            Err(_) => None,
-        };
-        if let (Some((left, left_proof)), Some((right, right_proof))) = (left, right) {
-            if let (Some(left_term), Some(right_term)) = (nest(&left), nest(&right)) {
-                if key(&left_term) == key(&right_term) {
-                    let mut theorem = recorder::trans(&left_proof, &recorder::sym(&right_proof)?)?;
-                    for name in binders.iter().rev() {
-                        theorem = recorder::all_intro(name, &theorem)?;
-                    }
-                    if theorem.concl() != goal {
-                        return Err(Error::Mismatch(
-                            "prove: the normal forms do not conclude the goal they were given",
-                        ));
-                    }
-                    return Ok(Some(Proof { theorem, steps: 0 }));
-                }
-            }
-        }
-    }
-    let (lhs_plain, lhs_proof, lhs_steps) = simplify(&lhs, assumed, 64)?;
-    let (rhs_plain, rhs_proof, rhs_steps) = simplify(&rhs, assumed, 64)?;
-    let Some((middle, middle_steps)) = meet_in_the_middle(&lhs_plain, &rhs_plain, assumed, limits)? else {
-        return Ok(None);
-    };
-    let mut theorem = recorder::trans(&lhs_proof, &middle)?;
-    theorem = recorder::trans(&theorem, &recorder::sym(&rhs_proof)?)?;
-    for name in binders.iter().rev() {
-        theorem = recorder::all_intro(name, &theorem)?;
-    }
-    if theorem.concl() != goal {
-        return Err(Error::Mismatch(
-            "prove: the proof does not conclude the goal it was given",
-        ));
-    }
-    Ok(Some(Proof { theorem, steps: lhs_steps + middle_steps + rhs_steps }))
-}
 
 /// One side of the search: every term it reached, and the proof that the term it
 /// started from is equal to it.
@@ -1364,64 +583,6 @@ impl Frontier {
     }
 }
 
-/// Rewrite from both ends until the two sides reach the same term.
-fn meet_in_the_middle(
-    lhs: &Term,
-    rhs: &Term,
-    assumed: &[Prop],
-    limits: Limits,
-) -> Result<Option<(Thm, usize)>, Error> {
-    let mut left = Frontier::start(lhs)?;
-    let mut right = Frontier::start(rhs)?;
-    if left.terms.contains_key(&key(rhs)) {
-        let proof = left.terms.remove(&key(rhs)).map(|(_, t)| t).unwrap_or(recorder::refl(lhs)?);
-        return Ok(Some((proof, 0)));
-    }
-    let mut budget = limits.budget;
-    for _ in 0..limits.depth {
-        for side in [0u8, 1u8] {
-            let (near, far) = if side == 0 {
-                (&mut left, &right)
-            } else {
-                (&mut right, &left)
-            };
-            let mut next: Vec<String> = Vec::new();
-            for queued in std::mem::take(&mut near.queue) {
-                let Some((term, proof)) = near.terms.get(&queued).cloned() else { continue };
-                for step in rewrites(&term, assumed) {
-                    let step_key = key(&step.next);
-                    if near.terms.contains_key(&step_key) {
-                        continue;
-                    }
-                    // The budget is charged here, per state kept, and not per
-                    // state expanded: one expansion produces every rewrite at
-                    // every subterm, so a count of expansions counts the side
-                    // that does not grow. What the frontier holds - and what
-                    // the memory is - is the states.
-                    if budget == 0 {
-                        return Ok(None);
-                    }
-                    budget -= 1;
-                    let joined = recorder::trans(&proof, &step.proof)?;
-                    // The two sides meet here: one proof runs from the left term
-                    // to this one, the other from the right term to it.
-                    if let Some((_, from_right)) = far.terms.get(&step_key) {
-                        let back = recorder::sym(from_right)?;
-                        let mut theorem = recorder::trans(&joined, &back)?;
-                        if side == 1 {
-                            theorem = recorder::sym(&theorem)?;
-                        }
-                        return Ok(Some((theorem, 1)));
-                    }
-                    near.terms.insert(step_key.clone(), (step.next, joined));
-                    next.push(step_key);
-                }
-            }
-            near.queue = next;
-        }
-    }
-    Ok(None)
-}
 
 /// The statement of a declaration as a type of the Pi layer: one Pi per binder,
 /// the kernel's proposition at the end.
@@ -1518,74 +679,7 @@ pub fn as_pi(proof: &Proof) -> Result<pi::Term, Error> {
     pi::Term::all(&proof.theorem)
 }
 
-/// Prove a goal by induction on one of the variables it binds.
-///
-/// The kernel's `induction` wants three things: the proposition with the variable
-/// free, a base at zero, and a step at the successor that carries the proposition
-/// as a hypothesis. The base and the step are both goals, so the search closes
-/// them - the step with the proposition itself available as a rewrite rule, which
-/// is what makes an induction hypothesis usable rather than decorative.
-///
-/// The step is allowed to ignore its hypothesis, and the kernel refuses a step
-/// that assumed nothing. The way through is the one the kernel's own doc names: a
-/// step that needs nothing from `p` carries it inside a conjunction
-/// (`and_intro` of the assumption and the goal) and takes the goal back out with
-/// `and_elim_right`, so `p` is still a hypothesis of the step.
-///
-/// `Ok(None)` when no variable works: the goal may not be an equation, or a case
-/// may be out of the search's reach.
-pub fn prove_by_induction(goal: &Prop, limits: Limits) -> Result<Option<Proof>, Error> {
-    prove_by_induction_in(goal, None, limits)
-}
 
-/// The same, against the environment the goal is written in.
-pub fn prove_by_induction_in(
-    goal: &Prop,
-    env: Option<&crate::data::Env>,
-    limits: Limits,
-) -> Result<Option<Proof>, Error> {
-    let mut binders = Vec::new();
-    let mut body = goal;
-    while let Prop::All(name, inner) = body {
-        binders.push(name.clone());
-        body = inner;
-    }
-    if !matches!(body, Prop::Eq(_, _)) {
-        return Ok(None);
-    }
-    for variable in &binders {
-        if !recorder::mentions(body, variable) {
-            continue;
-        }
-        let at_zero = recorder::subst(body, variable, &Term::Lit(0))?;
-        let Some(base) = prove_with_in(&at_zero, &[], env, limits)? else { continue };
-        let at_successor =
-            recorder::subst(body, variable, &Term::Succ(Box::new(Term::var(variable))))?;
-        let Some(step) = prove_with_in(&at_successor, std::slice::from_ref(body), env, limits)? else {
-            continue;
-        };
-        let mut step = step.theorem;
-        if !step.hyps().contains(body) {
-            let assumed = recorder::assume(body.clone())?;
-            step = recorder::and_elim_right(&recorder::and_intro(&assumed, &step)?)?;
-        }
-        let mut theorem = match recorder::induction(variable, body, &base.theorem, &step) {
-            Ok(theorem) => theorem,
-            Err(_) => continue,
-        };
-        for name in binders.iter().rev() {
-            if name == variable {
-                continue;
-            }
-            theorem = recorder::all_intro(name, &theorem)?;
-        }
-        if theorem.concl() != goal {
-            continue;
-        }
-        return Ok(Some(Proof { theorem, steps: base.steps + 1 }));
-    }
-    Ok(None)
-}
 
 /// Is this equation refuted by the polynomial decision?
 ///
@@ -1606,28 +700,6 @@ pub fn prove_goal(goal: &Prop, limits: Limits) -> Result<Option<Proof>, Error> {
     prove_goal_in(goal, None, limits)
 }
 
-/// The same, against the environment the statement is written in: a goal about a
-/// defined function is decided by computation, and a goal about a constructor is
-/// read against the type that declares it.
-pub fn prove_goal_in(
-    goal: &Prop,
-    env: Option<&crate::data::Env>,
-    limits: Limits,
-) -> Result<Option<Proof>, Error> {
-    if let Some(proof) = prove_with_in(goal, &[], env, limits)? {
-        return Ok(Some(proof));
-    }
-    // A refuted goal is answered, not retried: induction would search the same
-    // false statement at every variable it binds.
-    let mut body = goal;
-    while let Prop::All(_, inner) = body {
-        body = inner;
-    }
-    if refuted(body) {
-        return Ok(None);
-    }
-    prove_by_induction_in(goal, env, limits)
-}
 
 /// What the prover did with one declaration of a source file.
 #[derive(Clone, Debug)]
@@ -1683,38 +755,6 @@ pub struct Checked {
     pub outcomes: Vec<Outcome>,
 }
 
-/// The theorem a script proves, by name.
-///
-/// A script is a proof that lives in text instead of in Rust, and the catalogue
-/// needs the theorem it proves to register it. This is that bridge and nothing
-/// else: the text is read once, every declaration in it is checked, and the
-/// theorem the name asks for is returned - or the reason it is not there.
-///
-/// The text is `&str` rather than a path so a module can carry its scripts with
-/// `include_str!`: the script is then part of the binary the same way the Rust
-/// proof was, and a checkout cannot run a different proof than the one that was
-/// reviewed.
-pub fn scripted(text: &str, name: &str) -> Result<Thm, Diagnostic> {
-    let point = source::Span { start: 0, end: 0, line: 1, column: 1 };
-    let fail = |message: String| Diagnostic { span: point.clone(), message };
-    let checked = check_module(text, Limits::default()).map_err(|diagnostic| {
-        fail(format!("scripted: the script does not check: {}", diagnostic.message))
-    })?;
-    let mut found = None;
-    for outcome in &checked.outcomes {
-        if outcome.name == name {
-            found = Some(outcome.proof.clone());
-            break;
-        }
-    }
-    match found {
-        None => Err(fail(format!("scripted: the script declares no theorem named `{name}`"))),
-        Some(None) => {
-            Err(fail(format!("scripted: the script declares `{name}` and does not prove it")))
-        }
-        Some(Some(proof)) => Ok(proof.theorem),
-    }
-}
 
 /// Run a tactic script on a goal.
 ///
@@ -2608,25 +1648,6 @@ def even (xs : List) : Nat := match xs with
         assert_eq!(steps("times_two"), 6, "a numeral read as a successor, twice");
     }
 
-    #[test]
-    fn a_power_goal_lowers_to_the_kernel_relation() {
-        // `a ^ 2 = a * a` is not an equation between terms: a power is a relation,
-        // so it lowers to `Pow(a, 2, a * a)`. The search does not reason about
-        // powers yet, so the honest answer is unsolved - and this test is where
-        // the syntax and the lowering are held while that is still true.
-        let text = "burhan 1\n\ntheorem square_pow (a : Nat) : a ^ 2 = a * a := by auto\n";
-        let outcomes = check_source(text, Limits::default()).expect("the file parses");
-        assert_eq!(outcomes.len(), 1);
-        let body = match &outcomes[0].statement {
-            Prop::All(_, inner) => inner.as_ref(),
-            other => other,
-        };
-        match body {
-            Prop::Pow(_, Term::Lit(2), _) => {}
-            other => panic!("expected Pow(a, 2, a * a), got {}", crate::peano::show(other)),
-        }
-        assert!(outcomes[0].solved(), "a power goal is computed forward now");
-    }
 
     #[test]
     fn a_domain_the_pi_layer_does_not_have_is_refused_with_its_reason() {

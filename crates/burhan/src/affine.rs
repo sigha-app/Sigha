@@ -86,7 +86,7 @@
 
 use crate::kernel::{Prop, Error, Term, Thm};
 use crate::numeral::Op;
-use crate::recorder::{all_intro, and_intro, eval_lit, refl, sym, trans, z_intro};
+use crate::recorder::{all_intro, and_intro, refl, sym, trans};
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
@@ -373,128 +373,9 @@ fn variable_names(tag: &str) -> Vec<String> {
         .collect()
 }
 
-/// The twelve coordinates of `x` and `y` are the same integers, quantified over
-/// the names the statement leaves free.
-///
-/// The three pieces inside are closures and not functions on purpose. A function
-/// whose signature builds a theorem is a function the catalogue has to account
-/// for, and a loop, a `z_intro` and an `and_intro` are not theorems any list
-/// should have to name: `#435` removed seven `tmp_*` helpers into closures for the
-/// same reason. What is left is one combinator, and it is private because the two
-/// gates disagree about it: the catalogue counts a function that builds a theorem
-/// and no list names it, the matrix gate only accepts a helper row for a `pub`
-/// function, and a `pub` one is then read as a theorem that needs a cell or a
-/// reason. Private costs one on the unregistered pin (137); `pub` costs a matrix
-/// failure that no reason in `unclaimed.tsv` honestly answers. Four theorems call
-/// it, which is why it is not inlined.
-fn statement(x: &Affine, y: &Affine, names: &[String]) -> Result<Thm, Error> {
-    // `a + d = c + b` for two pairs of numerals, in either representation.
-    let numeral_pairs_are_equal = |a: u128, b: u128, c: u128, d: u128| -> Result<Thm, Error> {
-        let left = eval_lit(nat_env(), Op::Add, a, d)?;
-        let right = eval_lit(nat_env(), Op::Add, c, b)?;
-        trans(nat_env(), &left, &sym(nat_env(), &right)?)
-    };
-    // The coordinate's equation, closed by the prover's own normal form: the two
-    // sides are sums of products of variables, so no associativity reaches them and
-    // `prove::sum_equal` is gone from `main` with the `ring` normaliser it wrapped.
-    // A closure and not a `fn`, for the reason the paragraph below gives: a named
-    // function that builds a theorem is a function the catalogue has to account for.
-    let same_polynomial = |left: &Term, right: &Term| -> Result<Thm, Error> {
-        if left == right {
-            return refl(nat_env(), left);
-        }
-        let goal = Prop::Eq(left.clone(), right.clone());
-        let limits = crate::prove::Limits { depth: 8, budget: 4_000 };
-        match crate::prove::prove(&goal, limits)? {
-            Some(proof) => Ok(proof.theorem),
-            None => Err(Error::Shape("affine: the search found nothing")),
-        }
-    };
-    // The two integers are the same integer, as a `ZEq`.
-    let same_int = |x: &Int, y: &Int| -> Result<Thm, Error> {
-        let eq = if let (Term::Lit(a), Term::Lit(b), Term::Lit(c), Term::Lit(d)) =
-            (&x.first, &x.second, &y.first, &y.second)
-        {
-            numeral_pairs_are_equal(*a, *b, *c, *d)?
-        } else {
-            same_polynomial(
-                &(x.first.clone() + y.second.clone()),
-                &(y.first.clone() + x.second.clone()),
-            )?
-        };
-        z_intro(&x.first, &x.second, &y.first, &y.second, &eq)
-    };
-    let mut acc: Option<Thm> = None;
-    for (left, right) in [
-        (&x.m00, &y.m00),
-        (&x.m01, &y.m01),
-        (&x.m10, &y.m10),
-        (&x.m11, &y.m11),
-        (&x.tx, &y.tx),
-        (&x.ty, &y.ty),
-    ] {
-        let part = same_int(left, right)?;
-        acc = Some(match acc {
-            None => part,
-            Some(so_far) => and_intro(nat_env(), &so_far, &part)?,
-        });
-    }
-    let mut theorem = acc.ok_or(Error::Shape("affine: no coordinate to state"))?;
-    for name in names.iter().rev() {
-        theorem = all_intro(nat_env(), name, &theorem)?;
-    }
-    Ok(theorem)
-}
 
-/// `(a ∘ b) ∘ c = a ∘ (b ∘ c)`.
-///
-/// The two sides are the same polynomial in the entries, written in the two
-/// bracketings: each coordinate is a sum of products of three integers, and the
-/// normal form closes it. Nothing about the map is assumed - the associativity is
-/// the associativity of the integer sum and product, read one coordinate at a
-/// time.
-pub fn compose_is_associative() -> Result<Thm, Error> {
-    // 332,063 steps, and three places ask for it: the catalogue, `peano::report`
-    // and this module's own tests. A theorem is a value, not a computation with a
-    // side effect, so the second caller gets the first one's answer instead of
-    // paying for the same normalisation again.
-    static CACHED: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
-    if let Some(theorem) = CACHED.get() {
-        return Ok(theorem.clone());
-    }
-    let a = variables("a");
-    let b = variables("b");
-    let c = variables("c");
-    let left = compose(&compose(&a, &b), &c);
-    let right = compose(&a, &compose(&b, &c));
-    let mut names = variable_names("a");
-    names.extend(variable_names("b"));
-    names.extend(variable_names("c"));
-    let theorem = statement(&left, &right, &names)?;
-    if CACHED.set(theorem.clone()).is_err() {
-        // Another thread filled the slot first. Its copy is the shared one: two
-        // copies of this theorem are two derivations with their own `Step`
-        // objects, and a caller that kept the losing copy would carry a private
-        // sub-proof nobody else shares.
-        return Ok(CACHED
-            .get()
-            .expect("the set failed, so another thread filled the slot")
-            .clone());
-    }
-    Ok(theorem)
-}
 
-/// `id ∘ a = a`: the identity is neutral on the left.
-pub fn identity_is_neutral_on_the_left() -> Result<Thm, Error> {
-    let a = variables("a");
-    statement(&compose(&identity(), &a), &a, &variable_names("a"))
-}
 
-/// `a ∘ id = a`: the identity is neutral on the right.
-pub fn identity_is_neutral_on_the_right() -> Result<Thm, Error> {
-    let a = variables("a");
-    statement(&compose(&a, &identity()), &a, &variable_names("a"))
-}
 
 /// A map whose linear part is `k` on the diagonal and `t`'s translation.
 fn scaled_diagonal(k: &Int, t: &Affine) -> Affine {
@@ -508,89 +389,11 @@ fn scaled_diagonal(k: &Int, t: &Affine) -> Affine {
     }
 }
 
-/// `a ∘ adj(a) = det(a)·I`, with `a`'s own translation left alone.
-///
-/// The adjugate has no translation, so composing with it leaves `a.t` where it
-/// was: the linear part is `det` on the diagonal and zero off it, which is the
-/// determinant times the identity. This is the inverse law over the integers, and
-/// it is degree two - two products a coordinate - so the normal form closes it.
-pub fn adjugate_identity() -> Result<Thm, Error> {
-    let a = variables("a");
-    let left = compose(&a, &adjugate(&a));
-    let right = scaled_diagonal(&det(&a), &a);
-    statement(&left, &right, &variable_names("a"))
-}
 
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about affine maps";
-/// The action of composed affine maps on a point is their successive action.
-pub fn affine_apply_compose() -> Result<Thm, Error> {
-    use crate::eisenstein::integer_pair_equal;
-    use crate::recorder as r;
-    let (a, b, q) = (variables("a"), variables("b"), point_variables("q"));
-    let left = apply(&compose(&a, &b), &q);
-    let right = apply(&a, &apply(&b, &q));
-    let same = |p: &Int, q: &Int| integer_pair_equal(&p.first, &p.second, &q.first, &q.second);
-    let mut t = r::and_intro(nat_env(), &same(&left.x, &right.x)?, &same(&left.y, &right.y)?)?;
-    for name in variable_names("a").into_iter().chain(variable_names("b")).chain(
-        ["qx_1", "qx_2", "qy_1", "qy_2"].map(str::to_owned),
-    ).rev() {
-        t = r::all_intro(nat_env(), &name, &t)?;
-    }
-    Ok(t)
-}
 
-/// An affine map with zero translation preserves differences. Both zero
-/// translations are hypotheses about the actual signed representatives:
-/// `tx.first = tx.second` and `ty.first = ty.second`.
-pub fn affine_apply_difference() -> Result<Thm, Error> {
-    use crate::eisenstein::{opened, rewrite_all, same_terms_flat};
-    use crate::recorder as r;
-    let (a, p, q) = (variables("a"), point_variables("p"), point_variables("q"));
-    let left = apply(&a, &difference(&p, &q));
-    let right = difference(&apply(&a, &p), &apply(&a, &q));
-    let same = |p: &Int, q: &Int, zero: &Thm| -> Result<Thm, Error> {
-        let x = p.first.clone() + q.second.clone();
-        let y = q.first.clone() + p.second.clone();
-        let px = rewrite_all(&x, zero)?;
-        let py = rewrite_all(&y, zero)?;
-        let (Prop::Eq(_, x), Prop::Eq(_, y)) = (px.concl(), py.concl()) else {
-            return Err(Error::Shape("affine difference needs two rewritten sums"));
-        };
-        let (x, xp) = opened(x)?;
-        let (y, yp) = opened(y)?;
-        let eq = crate::peano::chain(&[px, xp, same_terms_flat(&x, &y)?, r::sym(nat_env(), &yp)?, r::sym(nat_env(), &py)?])?;
-        r::z_intro(&p.first, &p.second, &q.first, &q.second, &eq)
-    };
-    let mut t = crate::under!(Prop::Eq(a.tx.first.clone(), a.tx.second.clone()), |x| {
-        crate::under!(Prop::Eq(a.ty.first.clone(), a.ty.second.clone()), |y| {
-            r::and_intro(nat_env(), &same(&left.x, &right.x, &x)?, &same(&left.y, &right.y, &y)?)
-        })
-    })?;
-    for name in variable_names("a").into_iter().chain(
-        ["px_1", "px_2", "py_1", "py_2", "qx_1", "qx_2", "qy_1", "qy_2"].map(str::to_owned),
-    ).rev() {
-        t = r::all_intro(nat_env(), &name, &t)?;
-    }
-    Ok(t)
-}
 
-/// The theorems this module registers, in the order a reader wants them.
-///
-/// `det_is_multiplicative` is not here and is not anywhere: see the header. Its
-/// two sides have equal normal forms and the proof between them is over the
-/// ring normaliser's 500,000-step budget, so the kernel can state the law and
-/// this module cannot pay for it.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("affine_identity_is_neutral_on_the_left", identity_is_neutral_on_the_left()?),
-        ("affine_identity_is_neutral_on_the_right", identity_is_neutral_on_the_right()?),
-        ("affine_adjugate_identity", adjugate_identity()?),
-        ("affine_apply_compose", affine_apply_compose()?),
-        ("affine_apply_difference", affine_apply_difference()?),
-        ("affine_compose_is_associative", compose_is_associative()?),
-    ])
-}
 
 #[cfg(test)]
 mod tests {

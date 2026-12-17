@@ -71,24 +71,6 @@ macro_rules! close {
     }};
 }
 
-/// Close a theorem over a list of variable names, outermost first.
-///
-/// One order for every list of binders in this crate: the order the statement reads,
-/// the order [`wrap_at`] takes, the order the published name constants are written,
-/// and the order a hand-written proof names its quantifiers. `fraction::close` used
-/// to reverse its own list while `close!` applied its own in the order given, so the
-/// same four names were written two ways and the second way was a trap. Both call
-/// this now.
-pub fn close_at(t: &Thm, names: &[&str]) -> Result<Thm, Error> {
-    if names.is_empty() {
-        return Err(Error::Shape("close_at: no binder names"));
-    }
-    let mut out = t.clone();
-    for name in names.iter().rev() {
-        out = crate::recorder::all_intro(name, &out)?;
-    }
-    Ok(out)
-}
 
 /// Assume a proposition, prove under it, and discharge it: `assume` then
 /// `imp_intro`, in that order.
@@ -156,91 +138,9 @@ macro_rules! open {
     }};
 }
 
-/// The body of an existential at a fresh name, assumed: what a branch needs
-/// before `exists_elim` will take it.
-pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
-    let Prop::Exists(name, body) = exists.concl() else {
-        return Err(Error::Shape("open: the theorem is not an existential"));
-    };
-    let assumed = crate::kernel::subst_var(body, name, &crate::kernel::Term::var(fresh))?;
-    crate::recorder::assume(assumed)
-}
 
-/// Open an existential chain at its own binder names and close it again around
-/// whatever the continuation returns.
-///
-/// **Wrap the result of this, not the body inside it.** Measured on the
-/// division test: wrapping the continuation's body with [`wrap`] puts the
-/// `exists_intro` records under the `exists_elim` ones, and the artifact then
-/// differs from the hand-written proof by 184 bytes while `steps()` and
-/// `occurrences()` stay equal. Wrapping what `peel` returns - `wrap!(peel!(..)?, t)`
-/// - is the shape a hand-written proof has, and the shape that makes the two
-/// artifacts identical. The counters cannot see this; the artifact text can.
-pub fn peel<F>(ex: &Thm, k: F) -> Result<Thm, Error>
-where
-    F: FnOnce(&[Thm]) -> Result<Thm, Error>,
-{
-    let mut names: Vec<String> = Vec::new();
-    let mut bodies: Vec<Prop> = Vec::new();
-    let mut cur = ex.concl().clone();
-    while let Prop::Exists(name, body) = cur {
-        names.push(name);
-        bodies.push((*body).clone());
-        cur = (*body).clone();
-    }
-    if names.is_empty() {
-        return Err(Error::Shape("peel: the theorem is not an existential"));
-    }
-    let mut hyps: Vec<Thm> = Vec::with_capacity(names.len());
-    for i in 0..names.len() {
-        let assumed = crate::kernel::subst_var(&bodies[i], &names[i], &Term::var(&names[i]))?;
-        hyps.push(crate::recorder::assume(assumed)?);
-    }
-    let mut out = k(&hyps)?;
-    for i in (0..names.len() - 1).rev() {
-        out = crate::recorder::exists_elim(&hyps[i], &names[i + 1], &out)?;
-    }
-    crate::recorder::exists_elim(ex, &names[0], &out)
-}
 
-/// Close an existential chain at self-witnesses, taking the chain from a theorem
-/// that already has it.
-pub fn wrap(body: &Thm, template: &Thm) -> Result<Thm, Error> {
-    let mut names: Vec<String> = Vec::new();
-    let mut cur = template.concl().clone();
-    while let Prop::Exists(name, inner) = cur {
-        names.push(name);
-        cur = (*inner).clone();
-    }
-    if names.is_empty() {
-        return Err(Error::Shape("wrap: the template is not an existential"));
-    }
-    let mut out = body.clone();
-    for name in names.iter().rev() {
-        let p = out.concl().clone();
-        out = crate::recorder::exists_intro(&p, name, &Term::var(name), &out)?;
-    }
-    Ok(out)
-}
 
-/// Close an existential chain at a published list of binder names, outermost first.
-///
-/// [`wrap`] takes the chain from a theorem it is handed, so the caller has to keep
-/// that theorem alive and clone it. A callee that publishes its names - the four in
-/// [`crate::eisenstein::DIFFERENCE_DIVISION_NAMES`], for instance - lets the caller
-/// close the chain from the same list the callee opened it with, and then there is
-/// no template to hold and no second copy of the names to get wrong.
-pub fn wrap_at(body: &Thm, names: &[&str]) -> Result<Thm, Error> {
-    if names.is_empty() {
-        return Err(Error::Shape("wrap_at: no binder names"));
-    }
-    let mut out = body.clone();
-    for name in names.iter().rev() {
-        let p = out.concl().clone();
-        out = crate::recorder::exists_intro(&p, name, &Term::var(name), &out)?;
-    }
-    Ok(out)
-}
 
 /// Open an existential chain: `peel!(ex, |hyps| { .. })`.
 #[macro_export]
@@ -341,65 +241,8 @@ pub enum Side {
     R,
 }
 
-/// `term[l] = term[r]` from `l = r`, by congruence at `path`.
-///
-/// The composition is the one a proof writes by hand: `add_congr(&refl(other),
-/// &inner)` on the right, `add_congr(&inner, &refl(other))` on the left, and
-/// `mul_congr` for a product. Nothing else is called, so the derivation is the
-/// same tree the hand-written spelling builds.
-pub fn rewrite_at(term: &Term, path: &[Side], eq: &Thm) -> Result<Thm, Error> {
-    rewrite_in(term, path, eq, false)
-}
 
-/// The same with the equation read the other way round: `sym` at the leaf, where
-/// a proof writes it.
-pub fn rewrite_back_at(term: &Term, path: &[Side], eq: &Thm) -> Result<Thm, Error> {
-    rewrite_in(term, path, eq, true)
-}
 
-fn rewrite_in(term: &Term, path: &[Side], eq: &Thm, back: bool) -> Result<Thm, Error> {
-    let Prop::Eq(l, r) = eq.concl() else {
-        return Err(Error::Shape("rewrite: the theorem is not an equation"));
-    };
-    if path.is_empty() {
-        let from = if back { r } else { l };
-        if term != from {
-            return Err(Error::Mismatch(
-                "rewrite: the term at the path is not the side of the equation",
-            ));
-        }
-        return if back { crate::recorder::sym(eq) } else { Ok(eq.clone()) };
-    }
-    match (term, path[0]) {
-        (Term::add(left, right), Side::L) => {
-            let inner = rewrite_in(left, &path[1..], eq, back)?;
-            let other = crate::recorder::refl(right)?;
-            crate::recorder::add_congr(&inner, &other)
-        }
-        (Term::add(left, right), Side::R) => {
-            let other = crate::recorder::refl(left)?;
-            let inner = rewrite_in(right, &path[1..], eq, back)?;
-            crate::recorder::add_congr(&other, &inner)
-        }
-        (Term::mul(left, right), Side::L) => {
-            let inner = rewrite_in(left, &path[1..], eq, back)?;
-            let other = crate::recorder::refl(right)?;
-            crate::recorder::mul_congr(&inner, &other)
-        }
-        (Term::mul(left, right), Side::R) => {
-            let other = crate::recorder::refl(left)?;
-            let inner = rewrite_in(right, &path[1..], eq, back)?;
-            crate::recorder::mul_congr(&other, &inner)
-        }
-        (Term::Succ(inner_term), Side::L) => {
-            let t = rewrite_in(inner_term, &path[1..], eq, back)?;
-            crate::recorder::succ_congr(&t)
-        }
-        _ => Err(Error::Shape(
-            "rewrite: the path does not name a node of the term",
-        )),
-    }
-}
 
 /// Rewrite inside a term: `rewrite!(term, [R, R], eq)` is `rewrite_at`.
 #[macro_export]
@@ -709,28 +552,7 @@ impl Tactic for Imp {
         "imp"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        let Prop::Imp(premise, body) = goal.target() else {
-            return Ok(None);
-        };
-        let premise = (**premise).clone();
-        let body = (**body).clone();
-        let by = crate::recorder::assume(premise.clone())?;
-        let next = goal.under(
-            Hyp::Assumed {
-                prop: Box::new(premise.clone()),
-                by,
-            },
-            body,
-        );
-        Ok(Some(Outcome::Split {
-            goals: vec![next],
-            build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::imp_intro(&premise, only),
-                _ => Err(Error::Shape("imp: one premise takes one subgoal")),
-            }),
-        }))
-    }
+
 }
 
 /// The hypothesis itself: a goal whose target is a proposition already in scope
@@ -784,21 +606,7 @@ impl Tactic for ExactIn<'_> {
         "exact_in"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        for hyp in goal.hyps() {
-            if let Hyp::Assumed { prop, by } = hyp {
-                if prop.as_ref() == goal.target()
-                    || crate::kernel::prop_convert(self.env, prop, goal.target())?
-                {
-                    return Ok(Some(Outcome::Closed(by.clone())));
-                }
-            }
-        }
-        Ok(None)
-    }
+
 }
 
 /// The commutativity of a sum, as a step: `x + y = y + x` closes on the spot.
@@ -815,21 +623,7 @@ impl Tactic for AddComm {
         "add_comm"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Prop::Eq(left, right) = goal.target() else {
-            return Ok(None);
-        };
-        let (Term::add(x, y), Term::add(p, q)) = (left, right) else {
-            return Ok(None);
-        };
-        if x == q && y == p {
-            return Ok(Some(Outcome::Closed(crate::peano::add_comm_at(x, y)?)));
-        }
-        Ok(None)
-    }
+
 }
 
 /// The existential, closed with a witness the goal already carries.
@@ -988,70 +782,10 @@ impl Tactic for FalseFrom {
         "false_from"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        if !matches!(goal.target(), Prop::False) {
-            return Ok(None);
-        }
-        for hyp in goal.hyps() {
-            if let Hyp::Assumed { prop, by } = hyp {
-                if let Some(proof) = refutes(prop, by) {
-                    return Ok(Some(Outcome::Closed(proof)));
-                }
-            }
-        }
-        Ok(None)
-    }
+
 }
 
-/// `false` when both sides of this equation compute to different numerals.
-fn refute_by_computing(prop: &Prop, by: &Thm) -> Option<Thm> {
-    let Prop::Eq(l, r) = prop else {
-        return None;
-    };
-    let (m, pl) = crate::sum::eval_numeral(l).ok()?;
-    let (n, pr) = crate::sum::eval_numeral(r).ok()?;
-    if m == n {
-        return None;
-    }
-    // `l = Lit m` and `r = Lit n` give `Lit m = Lit n`, and `lit_ne` refutes that.
-    let left = crate::recorder::trans(&crate::recorder::sym(&pl).ok()?, by).ok()?;
-    let both = crate::recorder::trans(&left, &pr).ok()?;
-    crate::recorder::lit_ne(&both).ok()
-}
 
-/// A proof of `false` from this hypothesis, when the shape is one this entry knows.
-fn refutes(prop: &Prop, by: &Thm) -> Option<Thm> {
-    match prop {
-        Prop::Eq(Term::Lit(m), Term::Lit(n)) if m != n => crate::recorder::lit_ne(by).ok(),
-        Prop::Eq(Term::Succ(_), Term::Lit(0)) => crate::recorder::succ_ne_zero(by).ok(),
-        // An equation whose sides are numerals once they are computed: `1 + 0 = 0 + 2` is
-        // `1 = 2`, and `lit_ne` refutes that.
-        Prop::Eq(_, _) => refute_by_computing(prop, by),
-        // The integer equality is an equation behind it, so the same computation applies
-        // after `z_elim`.
-        Prop::ZEq(_, _, _, _) => {
-            let eq = crate::recorder::z_elim(by).ok()?;
-            refute_by_computing(eq.concl(), &eq)
-        }
-        Prop::And(a, b) => {
-            if let Ok(left) = crate::recorder::and_elim_left(by) {
-                if let Some(proof) = refutes(a, &left) {
-                    return Some(proof);
-                }
-            }
-            if let Ok(right) = crate::recorder::and_elim_right(by) {
-                if let Some(proof) = refutes(b, &right) {
-                    return Some(proof);
-                }
-            }
-            None
-        }
-        _ => None,
-    }
-}
 
 /// Induction on the first binder: `forall n. p` becomes `p` at zero and `p` at the
 /// successor, with `p` itself assumed in the step.
@@ -1076,40 +810,7 @@ impl Tactic for Induct {
         "induct"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Prop::All(var, body) = goal.target() else {
-            return Ok(None);
-        };
-        if !crate::kernel::mentions(body, var) {
-            return Ok(None);
-        }
-        let var = var.clone();
-        let body = (**body).clone();
-        let at_zero = crate::kernel::subst_var(&body, &var, &Term::lit(0))?;
-        let at_succ =
-            crate::kernel::subst_var(&body, &var, &Term::Succ(Box::new(Term::var(&var))))?;
-        let hyp = crate::recorder::assume(body.clone())?;
-        Ok(Some(Outcome::Split {
-            goals: vec![
-                goal.with_target(at_zero),
-                goal.with_target(at_succ).assuming(body.clone(), hyp.clone()),
-            ],
-            build: Box::new(move |subs| match subs.as_slice() {
-                [base, step] => {
-                    // The step has to assume `p` for the rule to take it, so the proof of the
-                    // goal is paired with the hypothesis and the goal is taken back out. The
-                    // hypothesis survives the pair and the projection.
-                    let paired = crate::recorder::and_intro(&hyp, step)?;
-                    let step = crate::recorder::and_elim_right(&paired)?;
-                    crate::recorder::induction(&var, &body, base, &step)
-                }
-                _ => Err(Error::Shape("induct: one binder takes two subgoals")),
-            }),
-        }))
-    }
+
 }
 
 /// The left disjunct: a goal `p or q` becomes the goal `p`.
@@ -1237,36 +938,7 @@ impl Tactic for SumNorm {
         "sum_norm"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Prop::Eq(left, right) = goal.target() else {
-            return Ok(None);
-        };
-        // No `+` on either side used to be a reason to answer `None`, on the theory that
-        // a sort has nothing to do with a product. The unit and zero collapse gave that
-        // the lie: `x * 1 = x` is a product with no sum in it and the normaliser closes
-        // it. `divmod/mul_one` stopped here with `last = none` for exactly that reason.
-        if left == right {
-            return Ok(None);
-        }
-        let (Ok((cl, pl)), Ok((cr, pr))) =
-            (crate::sum::canonical(left), crate::sum::canonical(right))
-        else {
-            return Ok(None);
-        };
-        if cl != cr {
-            return Ok(None);
-        }
-        let Ok(back) = crate::recorder::sym(&pr) else {
-            return Ok(None);
-        };
-        let Ok(proof) = crate::recorder::trans(&pl, &back) else {
-            return Ok(None);
-        };
-        Ok(Some(Outcome::Closed(proof)))
-    }
+
 }
 
 /// The integer equality: a goal `ZEq(a, b, c, d)` becomes the equation behind it.
@@ -1283,23 +955,7 @@ impl Tactic for Zeq {
         "zeq"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Prop::ZEq(a, b, c, d) = goal.target() else {
-            return Ok(None);
-        };
-        let (a, b, c, d) = (a.clone(), b.clone(), c.clone(), d.clone());
-        let equation = Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone());
-        Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(equation)],
-            build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::z_intro(&a, &b, &c, &d, only),
-                _ => Err(Error::Shape("zeq: one equation takes one subgoal")),
-            }),
-        }))
-    }
+
 }
 
 /// `eval`: a goal whose two sides are closed, computed to their value.
@@ -1315,62 +971,9 @@ impl Tactic for Eval {
         "eval"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Prop::Eq(left, right) = goal.target() else {
-            return Ok(None);
-        };
-        if !closed(left) || !closed(right) {
-            return Ok(None);
-        }
-        Ok(Some(Outcome::Closed(eval_pair(left, right)?)))
-    }
+
 }
 
-/// `l = r` for two closed expressions, stopping at the first node where the two
-/// sides already agree.
-///
-/// This is what keeps the step from computing more than it has to: the two sides
-/// of a numeral identity usually share a spine, and where they do the step keeps
-/// the shared part and computes only the halves that differ. The full computation
-/// is the case where the sides never meet, so this subsumes it rather than
-/// replacing it. Nothing is searched: at each node the two terms are compared and
-/// the recursion takes the one branch the comparison allows.
-fn eval_pair(l: &Term, r: &Term) -> Result<Thm, Error> {
-    if l == r {
-        return crate::recorder::refl(l);
-    }
-    match (l, r) {
-        (Term::add(a, b), Term::add(c, d)) if a == c => {
-            let inner = eval_pair(b, d)?;
-            crate::recorder::add_congr(&crate::recorder::refl(a)?, &inner)
-        }
-        (Term::mul(a, b), Term::mul(c, d)) if a == c => {
-            let inner = eval_pair(b, d)?;
-            crate::recorder::mul_congr(&crate::recorder::refl(a)?, &inner)
-        }
-        _ => {
-            let (lv, lp) = eval_closed(l)?;
-            let (rv, rp) = eval_closed(r)?;
-            if lv != rv {
-                return Err(Error::Shape(
-                    "eval: the two sides compute to different numbers",
-                ));
-            }
-            // One side already a numeral: the computed proof of the other side is
-            // the proof of the goal, with no `trans` and no `sym` to carry it.
-            if matches!(r, Term::Lit(_)) {
-                return Ok(lp);
-            }
-            if matches!(l, Term::Lit(_)) {
-                return crate::recorder::sym(&rp);
-            }
-            crate::peano::chain(&[lp, crate::recorder::sym(&rp)?])
-        }
-    }
-}
 
 /// Whether a term is a numeral expression: literals combined by `+` and `*`.
 fn closed(e: &Term) -> bool {
@@ -1381,53 +984,6 @@ fn closed(e: &Term) -> bool {
     }
 }
 
-/// `e = Lit(v)`, with the numeral steps that compute it.
-pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
-    match e {
-        Term::Lit(n) => Ok((*n, crate::recorder::refl(e)?)),
-        _ if matches!(add_parts(e), Some((Term::Lit(_), Term::Lit(_)))) => { let (a, b) = add_parts(e).unwrap(); 
-            let (Term::Lit(va), Term::Lit(vb)) = (&**a, &**b) else {
-                return Err(Error::Shape("eval: a literal is not a literal"));
-            };
-            let step = crate::recorder::eval_lit(crate::numeral::Op::Add, *va, *vb)?;
-            let value = va
-                .checked_add(*vb)
-                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
-            Ok((value, step))
-        }
-        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); 
-            let (va, pa) = eval_closed(a)?;
-            let (vb, pb) = eval_closed(b)?;
-            let cong = crate::recorder::add_congr(&pa, &pb)?;
-            let step = crate::recorder::eval_lit(crate::numeral::Op::Add, va, vb)?;
-            let value = va
-                .checked_add(vb)
-                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
-            Ok((value, crate::peano::chain(&[cong, step])?))
-        }
-        _ if matches!(mul_parts(e), Some((Term::Lit(_), Term::Lit(_)))) => { let (a, b) = mul_parts(e).unwrap(); 
-            let (Term::Lit(va), Term::Lit(vb)) = (&**a, &**b) else {
-                return Err(Error::Shape("eval: a literal is not a literal"));
-            };
-            let step = crate::recorder::eval_lit(crate::numeral::Op::Mul, *va, *vb)?;
-            let value = va
-                .checked_mul(*vb)
-                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
-            Ok((value, step))
-        }
-        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
-            let (va, pa) = eval_closed(a)?;
-            let (vb, pb) = eval_closed(b)?;
-            let cong = crate::recorder::mul_congr(&pa, &pb)?;
-            let step = crate::recorder::eval_lit(crate::numeral::Op::Mul, va, vb)?;
-            let value = va
-                .checked_mul(vb)
-                .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
-            Ok((value, crate::peano::chain(&[cong, step])?))
-        }
-        _ => Err(Error::Shape("eval: the expression is not a numeral expression")),
-    }
-}
 
 /// Rewriting the goal at the position it is posed at, with an equation in scope.
 ///
@@ -1508,111 +1064,7 @@ impl Tactic for RewriteIn {
         "rewrite_in"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Prop::Eq(left, right) = goal.target() else {
-            return Ok(None);
-        };
-        // Forwards before backwards, the left side before the right, leftmost
-        // path first. Two places in the same direction is an ambiguity and is
-        // refused; one place in each direction is not, because they are different
-        // steps and the first is the one taken.
-        let mut forward: Vec<(Vec<Side>, bool, Thm)> = Vec::new();
-        let mut backward: Vec<(Vec<Side>, bool, Thm)> = Vec::new();
-        for hyp in goal.hyps() {
-            let Hyp::Assumed { prop, by } = hyp else {
-                continue;
-            };
-            // An integer equality in scope is an equation one level up: `z_elim`
-            // reads `a - b = c - d` as `a + d = c + b`, and that is the form a
-            // natural equation is rewritten with.
-            let equations: Vec<Thm> = match prop.as_ref() {
-                Prop::Eq(..) => vec![by.clone()],
-                Prop::ZEq(..) => match crate::recorder::z_elim(by) {
-                    Ok(equation) => vec![equation],
-                    Err(_) => Vec::new(),
-                },
-                _ => Vec::new(),
-            };
-            for by in &equations {
-            let Prop::Eq(a, b) = by.concl() else {
-                continue;
-            };
-            let (a, b) = (a.clone(), b.clone());
-            for on_left in [true, false] {
-                let term = if on_left { left } else { right };
-                let mut path = Vec::new();
-                let mut found = Vec::new();
-                paths_where(term, &a, &mut path, &mut found);
-                for p in found {
-                    forward.push((p, on_left, by.clone()));
-                }
-                let mut path = Vec::new();
-                let mut found = Vec::new();
-                paths_where(term, &b, &mut path, &mut found);
-                for p in found {
-                    backward.push((p, on_left, by.clone()));
-                }
-            }
-            }
-        }
-        let (path, on_left, back, by) = match (forward.len(), backward.len()) {
-            (1, _) => {
-                let (p, l, t) = forward.remove(0);
-                (p, l, false, t)
-            }
-            (0, 1) => {
-                let (p, l, t) = backward.remove(0);
-                (p, l, true, t)
-            }
-            _ => return Ok(None),
-        };
-        let (side, other) = if on_left {
-            (left.clone(), right.clone())
-        } else {
-            (right.clone(), left.clone())
-        };
-        let congruence = if back {
-            rewrite_back_at(&side, &path, &by)?
-        } else {
-            rewrite_at(&side, &path, &by)?
-        };
-        // The congruence concludes `original = rewritten`: `rewrite_at` builds the
-        // same `add_congr`/`mul_congr` a hand-written proof builds, and that is the
-        // direction it states.
-        let Prop::Eq(original, new_side) = congruence.concl() else {
-            return Err(Error::Shape("rewrite_in: the congruence is not an equation"));
-        };
-        if original != &side {
-            return Err(Error::Mismatch(
-                "rewrite_in: the congruence does not start from the side it rewrote",
-            ));
-        }
-        let new_side = new_side.clone();
-        let target = if on_left {
-            Prop::Eq(new_side, other)
-        } else {
-            Prop::Eq(other, new_side)
-        };
-        let wanted = goal.target().clone();
-        Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(target)],
-            build: Box::new(move |subs| match subs.as_slice() {
-                [only] => {
-                    let step = crate::recorder::trans(&congruence, only)?;
-                    if step.concl() != &wanted {
-                        return Err(Error::Mismatch(
-                            "rewrite_in: the step does not land on the goal it was taken from",
-                        ));
-                    }
-                    Ok(step)
-                }
-                _ => Err(Error::Shape("rewrite_in: one position takes one subgoal")),
-            }),
-        }))
-    }
+
 }
 
 /// Every path in `term` whose subterm is `subject`, leftmost first.
@@ -1840,38 +1292,6 @@ pub(crate) fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
     Ok(())
 }
 
-/// Run a tactic over a goal and every subgoal it leaves behind.
-///
-/// The tactic is applied to each goal in turn; a goal it does not apply to is
-/// closed by `leaf`, which is where the proof writes its own term. Every theorem
-/// that closes a goal is checked against that goal first, so the value returned
-/// is a theorem for the goal that was asked, built only from rule calls.
-pub fn run(
-    tactic: &dyn Tactic,
-    goal: Goal,
-    leaf: &dyn Fn(&Goal) -> Result<Thm, Error>,
-) -> Result<Thm, Error> {
-    match tactic.apply(&goal)? {
-        None => {
-            let thm = leaf(&goal)?;
-            closes(&goal, &thm)?;
-            Ok(thm)
-        }
-        Some(Outcome::Closed(thm)) => {
-            closes(&goal, &thm)?;
-            Ok(thm)
-        }
-        Some(Outcome::Split { goals, build }) => {
-            let mut proofs = Vec::with_capacity(goals.len());
-            for sub in &goals {
-                proofs.push(run(tactic, sub.clone(), leaf)?);
-            }
-            let thm = build(proofs)?;
-            closes(&goal, &thm)?;
-            Ok(thm)
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -1888,14 +1308,6 @@ mod tests {
         p
     }
 
-    /// The chain a proof writes by hand: `all_intro`, innermost binder first.
-    fn hand_written(names: &[&str], body: &Thm) -> Result<Thm, Error> {
-        let mut t = body.clone();
-        for name in names.iter().rev() {
-            t = recorder::all_intro(name, &t)?;
-        }
-        Ok(t)
-    }
 
     #[test]
     fn intros_answers_with_a_subgoal_and_not_a_theorem() {
@@ -1966,11 +1378,6 @@ mod tests {
         }
     }
 
-    /// `at!` writes `?`, so it needs a function that returns a `Result`; the
-    /// test's own body is where the comparison is.
-    fn at_three(lemma: &Thm, x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-        crate::at!(lemma.clone(), x, y, z)
-    }
 
     #[test]
     fn the_three_deep_elim_chains_are_the_same_derivation() {
@@ -2000,25 +1407,9 @@ mod tests {
         }
     }
 
-    /// The macros write `?`, so they need a function that returns a `Result`;
-    /// these are the bodies the tests measure.
-    fn under_sym(premise: Prop) -> Result<Thm, Error> {
-        crate::under!(premise, |h| { recorder::sym(&h) })
-    }
 
-    fn under_ignoring(premise: Prop, x: &Term) -> Result<Thm, Error> {
-        crate::under!(premise, |_h| { recorder::refl(x) })
-    }
 
-    fn open_ignoring(ex: Thm, x: &Term) -> Result<Thm, Error> {
-        crate::open!(ex, "q0", |_opened| { recorder::refl(x) })
-    }
 
-    fn with_hypothesis(target: Prop, premise: Prop) -> (Goal, Thm) {
-        let by = recorder::assume(premise.clone()).unwrap();
-        let goal = Goal::new(target.clone());
-        (goal.under(Hyp::Assumed { prop: Box::new(premise), by: by.clone() }, target), by)
-    }
 
     /// The rewrite lands on the node the path names, and the step it builds lands
     /// on the goal it was taken from.
@@ -2075,7 +1466,7 @@ mod tests {
     fn rewrite_in_reads_an_integer_equality_as_the_equation_behind_it() {
         let (a, b) = (Term::var("a"), Term::var("b"));
         let zero = Term::lit(0);
-        let premise = Prop::ZEq(a.clone(), zero.clone(), b.clone(), zero.clone());
+        let premise = Prop::Eq(a.clone().clone() + zero.clone().clone(), b.clone().clone() + zero.clone().clone());
         let target = Prop::Eq(a.clone() + zero.clone(), b.clone() + zero.clone());
         let (goal, _) = with_hypothesis(target.clone(), premise);
         let Some(Outcome::Split { goals, build }) = RewriteIn.apply(&goal).unwrap() else {

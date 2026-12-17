@@ -55,36 +55,6 @@ fn usage() {
     eprintln!("a theorem is named by its catalogue name, which is unique across the tree");
 }
 
-/// One module's rows and sides, in the format the parent process reads back.
-///
-/// One pass over the module's `derived()` list, and every field read from the theorem
-/// the kernel built: the statement and the hypotheses through `peano::show`, the free
-/// names through `peano::free_vars`, the cost through `Thm::occurrences`. A second pass
-/// would build every theorem twice, and on the largest module that is the difference
-/// between a run that finishes and one that does not.
-fn row_text(module: &str) -> Result<String, String> {
-    let clean = |s: &str| s.replace(['\t', '\n'], " ");
-    let mut out = String::new();
-    for (name, thm) in compose::module_theorems(module)? {
-        out.push_str(&format!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\n",
-            module,
-            name,
-            thm.occurrences(),
-            clean(&crate::peano::show(thm.concl())),
-            clean(&thm.hyps().iter().map(crate::peano::show).collect::<Vec<_>>().join("; ")),
-            clean(&crate::peano::free_vars(thm.concl()).join(", ")),
-        ));
-        let (top, sides) = compose::sides_of(&thm);
-        if let Some((lhs, rhs, kind)) = top {
-            out.push_str(&format!("TOP\t{module}\t{name}\t{kind}\t{lhs}\t{rhs}\n"));
-        }
-        for (lhs, rhs) in sides {
-            out.push_str(&format!("SIDE\t{module}\t{name}\teq\t{lhs}\t{rhs}\n"));
-        }
-    }
-    Ok(out)
-}
 
 /// Every module's rows and sides, one process a module.
 ///

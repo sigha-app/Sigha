@@ -4,6 +4,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{artifact, kernel::{self, Error, Thm}};
+pub(crate) use crate::kernel::{mentions, subst_var as subst, Prop, Side, Term};
 pub(crate) use crate::numeral::{eval_lit as num_eval_lit, succ_lit as num_succ_lit, Op};
 
 #[derive(Debug)]
@@ -52,33 +53,7 @@ pub(crate) fn nat_env() -> &'static crate::kernel::Env {
     NAT.get_or_init(crate::kernel::Env::nat)
 }
 
-fn record(thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
-    let unlabelled: Vec<(&str, &Thm)> = premises.iter().map(|t| ("", *t)).collect();
-    record_labelled(thm, rule, args, &unlabelled)
-}
 
-/// A step whose premises carry a label: the rule, its arguments, and one name per
-/// premise for the rules that need to know which case a premise is.
-fn record_labelled(
-    mut thm: Thm,
-    rule: &'static str,
-    args: Vec<String>,
-    premises: &[(&str, &Thm)],
-) -> Thm {
-    thm.trace = Some(Arc::new(Step {
-        rule,
-        args,
-        premises: premises.iter().map(|(_, t)| t.trace.clone()).collect(),
-        labels: premises.iter().map(|(l, _)| l.to_string()).collect(),
-        unrecorded: premises
-            .iter()
-            .map(|(_, t)| if t.trace.is_none() { t.occurrences() } else { 0 })
-            .collect(),
-        conclusion: show_prop(thm.concl()),
-        dag: std::sync::OnceLock::new(),
-    }));
-    thm
-}
 
 macro_rules! rules {
     ($( $name:ident($($arg:ident: $ty:ty),*) => [$($encoded:expr),*], [$($premise:expr),*]; )*) => {
@@ -89,56 +64,8 @@ macro_rules! rules {
     };
 }
 
-/// `a = a'` and `b = b'` give `a * b = a' * b'`.
-///
-/// The old kernel had this as a rule. The new one has `add_congr` and no
-/// multiplication twin, and it does not need one: the derivation is two
-/// `subst_eq` steps on the reflexive equation `a' * b' = a' * b'`, rewriting the
-/// left factor and then the right back to the ones the caller named. Nothing is
-/// added to the kernel to say it.
-pub(crate) fn mul_congr(
-    env: &crate::kernel::Env,
-    a: &Thm,
-    b: &Thm,
-) -> Result<Thm, Error> {
-    let (x, x2) = match a.concl() {
-        Prop::Eq(l, r) => (l.clone(), r.clone()),
-        _ => return Err(Error::Shape("mul_congr: the first premise is not an equation")),
-    };
-    let (y, y2) = match b.concl() {
-        Prop::Eq(l, r) => (l.clone(), r.clone()),
-        _ => return Err(Error::Shape("mul_congr: the second premise is not an equation")),
-    };
-    let start = kernel::refl(env, &(x2.clone() * y2.clone()))?;
-    let left = kernel::subst_eq(env, a, &start, crate::kernel::Side::Left, true)?;
-    let thm = kernel::subst_eq(env, b, &left, crate::kernel::Side::Right, true)?;
-    Ok(record(thm, "mul_congr", vec![], &[a, b]))
-}
 
-/// The numeral an addition or a multiplication of two numerals comes to, recorded
-/// under the name the artifact already prints for it.
-pub(crate) fn eval_lit(env: &crate::kernel::Env, op: Op, a: u128, b: u128) -> Result<Thm, Error> {
-    let thm = num_eval_lit(op, a, b)?;
-    Ok(record(
-        thm,
-        "eval_lit",
-        vec![
-            String::from(match op {
-                Op::Add => "add",
-                Op::Mul => "mul",
-            }),
-            a.to_string(),
-            b.to_string(),
-        ],
-        &[],
-    ))
-}
 
-/// The numeral after a numeral.
-pub(crate) fn succ_lit(env: &crate::kernel::Env, n: u128) -> Result<Thm, Error> {
-    let thm = num_succ_lit(n)?;
-    Ok(record(thm, "succ_lit", vec![n.to_string()], &[]))
-}
 
 use artifact::{show_prop, show_term};
 rules! {
@@ -185,45 +112,7 @@ rules! {
     ceil_down(t: &Thm) => [], [t];
 }
 
-/// `p |- p`.
-pub(crate) fn assume(env: &crate::kernel::Env, p: Prop) -> Result<Thm, Error> {
-    let thm = kernel::assume(env, &p)?;
-    Ok(record(thm, "assume", vec![], &[]))
-}
 
-/// `induction_on`: the elimination of a declared inductive, one premise per constructor.
-///
-/// The premise is positional - the kernel pairs it with the signature's constructor at
-/// the same index - and the artifact needs the constructor by name, because a premise
-/// without one is a case nobody can place. So the label is read from the signature
-/// rather than taken from the caller: a caller passes binder names, not constructor
-/// names, and asking every caller to repeat what the environment already knows is how
-/// the two get out of step. This is the rule the kraft module reaches for, and the one
-/// whose absence kept its twenty-nine theorems out of the recorder.
-pub(crate) fn induction_on(
-    env: &crate::data::Env,
-    ind: &str,
-    var: &str,
-    p: &Prop,
-    premises: &[(&[&str], &Thm)],
-) -> Result<Thm, Error> {
-    let thm = kernel::induction_on(env, ind, var, p, premises)?;
-    let ctors: Vec<String> = env
-        .signature(ind)
-        .map(|s| s.ctors.iter().map(|c| c.name.clone()).collect())
-        .unwrap_or_default();
-    let labelled: Vec<(&str, &Thm)> = premises
-        .iter()
-        .enumerate()
-        .map(|(i, (_, t))| (ctors.get(i).map(|s| s.as_str()).unwrap_or(""), *t))
-        .collect();
-    Ok(record_labelled(
-        thm,
-        "induction_on",
-        vec![ind.to_owned(), var.to_owned(), show_prop(p)],
-        &labelled,
-    ))
-}
 
 /// The rule applications a derivation holds, each counted once.
 ///

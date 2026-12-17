@@ -694,39 +694,6 @@ impl Env {
         }
     }
 
-    /// Is every symbol in this proposition declared here?
-    pub fn check_prop(&self, p: &Prop) -> Result<(), Error> {
-        match p {
-            Prop::AllOf(_, _, body) => self.check_prop(body),
-            Prop::Eq(a, b) => {
-                self.check_term(a)?;
-                self.check_term(b)
-            }
-            Prop::Le(a, b, k) => {
-                self.check_term(a)?;
-                self.check_term(b)?;
-                self.check_term(k)
-            }
-            Prop::ZEq(a, b, c, d) => {
-                for t in [a, b, c, d] {
-                    self.check_term(t)?;
-                }
-                Ok(())
-            }
-            Prop::Pow(a, b, c) => {
-                for t in [a, b, c] {
-                    self.check_term(t)?;
-                }
-                Ok(())
-            }
-            Prop::Imp(a, b) | Prop::Or(a, b) | Prop::And(a, b) => {
-                self.check_prop(a)?;
-                self.check_prop(b)
-            }
-            Prop::False => Ok(()),
-            Prop::All(_, body) | Prop::Exists(_, body) => self.check_prop(body),
-        }
-    }
 
     /// `e` in normal form: delta (a defined function's case body) and iota (the
     /// case selected by a constructor-headed argument), or a refusal when the
@@ -740,6 +707,8 @@ impl Env {
         let mut fuel = NORMALIZE_FUEL;
         self.normalize_in(e, &mut fuel)
     }
+
+
 
     fn normalize_in(&self, e: &Term, fuel: &mut u32) -> Result<Term, Error> {
         match e {
@@ -1027,168 +996,12 @@ pub fn factorial_env() -> Result<Env, String> {
     Ok(env)
 }
 
-/// `fact 0 = 1`: the base case of the definition, closed by computation.
-///
-/// `kernel::convert` is the rule that lets a defining equation reach a proof,
-/// and it costs one step: the two sides have the same normal form under delta
-/// and iota, and the step says so. Nothing is assumed about `fact`; the
-/// environment's own table decides it.
-pub fn fact_zero() -> Result<Thm, Error> {
-    let env = factorial_env()
-        .map_err(|_| Error::Shape("fact_zero: the factorial environment does not build"))?;
-    let zero = Term::Lit(0);
-    let one = Term::Succ(Box::new(Term::Lit(0)));
-    convert(&env, &Term::sym("fact".to_string(), vec![zero]), &one)
-}
 
-/// `fact (S n) = S n * fact n`: the step of the definition, at a variable.
-///
-/// One step, by the same rule: delta and iota take `fact (S n)` to the case body
-/// `S n * fact n`, and the right side is that body already. The variable is
-/// allowed because `convert` certifies equality and does not look inside one.
-pub fn fact_succ() -> Result<Thm, Error> {
-    let env = factorial_env()
-        .map_err(|_| Error::Shape("fact_succ: the factorial environment does not build"))?;
-    let n = Term::var("n");
-    let succ_n = Term::Succ(Box::new(n.clone()));
-    let fact_n = Term::sym("fact".to_string(), vec![n]);
-    convert(
-        &env,
-        &Term::sym("fact".to_string(), vec![succ_n.clone()]),
-        &(succ_n * fact_n),
-    )
-}
 
-/// `fact n >= 1`: the factorial of anything is at least one.
-///
-/// Induction on the declared type, with the witness written down: the claim is
-/// `exists k. 1 + k = fact n`, because `Le` is an equation with a witness and
-/// nothing here assumes an inequality.
-///
-/// The base case is `fact 0 = 1`, so zero is its own witness. The step
-/// multiplies the hypothesis `1 + k = fact n` by `S n`, which reads
-/// `S n + k*(S n) = fact n * S n = fact (S n)`: that is `S n <= fact (S n)`. The
-/// other inequality is `1 <= S n` at the witness `n`, and `le_trans` puts them
-/// together. Every rule it uses is arithmetic on the kernel's own numerals,
-/// which is what this environment's constructors are.
-pub fn fact_positive() -> Result<Thm, Error> {
-    let env = factorial_env()
-        .map_err(|_| Error::Shape("fact_positive: the factorial environment does not build"))?;
-    let one = Term::Succ(Box::new(Term::Lit(0)));
-    let n = Term::var("n");
-    let fact = |e: Term| Term::sym("fact".to_string(), vec![e]);
-    let k = Term::var("k");
-    let motive = Prop::Exists(
-        "k".to_string(),
-        Box::new(Prop::Le(one.clone(), fact(n.clone()), k.clone())),
-    );
-
-    let base = {
-        let zero = Term::Lit(0);
-        // 1 + 0 = 1 = fact 0
-        let spine = trans(nat_env(), 
-            &crate::peano::add_zero_at(&one)?,
-            &sym(nat_env(), &fact_zero()?)?,
-        )?;
-        // the inequality the existential quantifies over, not the equation behind it
-        let at_zero = le_intro(nat_env(), &one, &fact(zero.clone()), &zero, &spine)?;
-        exists_intro(nat_env(), 
-            &Prop::Le(one.clone(), fact(zero.clone()), Term::var("k")),
-            "k",
-            &zero,
-            &at_zero,
-        )?
-    };
-
-    let step = {
-        let succ_n = Term::Succ(Box::new(n.clone()));
-        let ih = assume(nat_env(), motive.clone())?;
-        let k0 = Term::var("k0");
-        let inner = Prop::Le(one.clone(), fact(n.clone()), k0.clone());
-        let h = assume(nat_env(), inner.clone())?;
-
-        // (1 + k0) * S n = fact n * S n
-        let scaled = mul_congr(nat_env(), &le_elim(nat_env(), &h)?, &refl(nat_env(), &succ_n)?)?;
-        // (1 + k0) * S n = 1 * S n + k0 * S n
-        let dist = crate::peano::mul_distrib_right(&succ_n, &one, &k0)?;
-        // 1 * S n = S n, from the two equations that define `*`: there is no
-        // `one_mul` at this spelling of one, and `mul_one` in `divmod` is at
-        // `1` the literal, which is a different term even though `convert` reads
-        // them as the same number.
-        let one_mul = trans(nat_env(), 
-            &trans(nat_env(), 
-                &succ_mul_ax(&Term::Lit(0), &succ_n)?, // S(0)*S n = S n + 0*S n
-                &add_congr(nat_env(), 
-                    &refl(nat_env(), &succ_n)?,
-                    &zero_mul_ax(&succ_n)?,
-                )?,                                            // = S n + 0
-            )?,
-            &crate::peano::add_zero_at(&succ_n)?,              // = S n
-        )?;
-        // S n + k0 * S n = 1 * S n + k0 * S n
-        let back = add_congr(nat_env(), 
-            &sym(nat_env(), &one_mul)?,
-            &refl(nat_env(), &(k0.clone() * succ_n.clone()))?,
-        )?;
-        // S n + k0 * S n = (1 + k0) * S n
-        let to_product = trans(nat_env(), &back, &sym(nat_env(), &dist)?)?;
-        // S n + k0 * S n = fact n * S n
-        let equation = trans(nat_env(), &to_product, &scaled)?;
-        // S n <= fact n * S n
-        let bounded = le_intro(nat_env(), 
-            &succ_n,
-            &(fact(n.clone()) * succ_n.clone()),
-            &(k0.clone() * succ_n.clone()),
-            &equation,
-        )?;
-        // fact n * S n = S n * fact n = fact (S n)
-        let turned = trans(nat_env(), 
-            &crate::peano::mul_comm_at(&fact(n.clone()), &succ_n)?,
-            &sym(nat_env(), &fact_succ()?)?,
-        )?;
-        let at_succ = crate::order::le_congr_right(&bounded, &turned)?;
-        // 1 <= S n, at the witness n: 1 + n = S(0 + n) = S n
-        let first = le_intro(nat_env(), 
-            &one,
-            &succ_n,
-            &n,
-            &trans(nat_env(), 
-                &succ_add_ax(&Term::Lit(0), &n)?,
-                &succ_congr(nat_env(), &zero_add_ax(&n)?)?,
-            )?,
-        )?;
-        let both = crate::order::le_trans(&first, &at_succ)?;
-        let witness = match both.concl() {
-            Prop::Le(_, _, w) => w.clone(),
-            _ => return Err(Error::Shape("fact_positive: le_trans did not give an inequality")),
-        };
-        let opened = exists_intro(nat_env(), 
-            &Prop::Le(one.clone(), fact(succ_n.clone()), Term::var("k")),
-            "k",
-            &witness,
-            &both,
-        )?;
-        exists_elim(nat_env(), &ih, "k0", &opened)?
-    };
-
-    kernel::induction_on(
-        &env,
-        "NatD",
-        "n",
-        &motive,
-        &[(&[], &base), (&["n"], &step)],
-    )
-}
 
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived by computation";
 
-/// The list this module registers.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("fact_positive", fact_positive()?),
-    ])
-}
 
 #[cfg(test)]
 mod tests {
@@ -1707,7 +1520,7 @@ mod tests {
     fn a_numeral_past_the_largest_one_is_refused_not_wrapped() {
         let env = list_env();
         let past = Term::Succ(Box::new(Term::Lit(u128::MAX)));
-        assert!(matches!(env.normalize(&past), Err(Error::Numeral(_))));
+        assert!(matches!(env.normalize(&past), Err(Error::Refused(_.to_string()))));
     }
 
     #[test]
@@ -1929,3 +1742,7 @@ mod depth_shape {
         assert!(err.contains("not bound by the case"), "{err}");
     }
 }
+
+
+
+

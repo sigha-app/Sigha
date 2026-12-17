@@ -19,21 +19,4 @@ pub enum Op {
     Mul,
 }
 
-/// The numeral an addition or a multiplication of two numerals comes to.
-///
-/// The environment is `Env::nat()`: a numeral computation is about the Peano
-/// operations, and no other environment's `add` computes a literal.
-pub fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
-    let env = Env::nat();
-    let (lhs, value) = match op {
-        Op::Add => (Term::add(Term::lit(a), Term::lit(b)), a.checked_add(b)),
-        Op::Mul => (Term::mul(Term::lit(a), Term::lit(b)), a.checked_mul(b)),
-    };
-    let value = value.ok_or_else(|| {
-        Error::Refused(format!(
-            "eval_lit: {a} and {b} come to a numeral past u128, and the kernel does not wrap"
-        ))
-    })?;
-    let goal = crate::kernel::Prop::Eq(lhs, Term::lit(value));
-    kernel::identity(&env, &goal)
-}
+

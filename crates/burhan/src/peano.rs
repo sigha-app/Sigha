@@ -18,66 +18,9 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
 
 
-/// Transitivity over a run of steps, so a proof reads as its rewrite chain.
-pub(crate) fn chain(steps: &[Thm]) -> Result<Thm, Error> {
-    let mut it = steps.iter();
-    let mut acc = it.next().ok_or(Error::Shape("chain needs a step"))?.clone();
-    for t in it {
-        acc = trans(nat_env(), &acc, t)?;
-    }
-    Ok(acc)
-}
 
-/// `forall __x. forall __y. __x + __y = __y + __x`, built so that the two
-/// arguments can be any terms at all.
-fn add_comm_all() -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &add_comm()?, &Term::var("__y"))?; // __y + m = m + __y
-    let t = all_intro(nat_env(), "m", &t)?; // forall m. __y + m = m + __y
-    let t = all_elim(nat_env(), &t, &Term::var("__x"))?; // __y + __x = __x + __y
-    let t = sym(nat_env(), &t)?; // __x + __y = __y + __x
-    let t = all_intro(nat_env(), "__y", &t)?;
-    all_intro(nat_env(), "__x", &t)
-}
 
-/// `forall __x. forall __y. forall __z. (__x + __y) + __z = __x + (__y + __z)`.
-fn add_assoc_all() -> Result<Thm, Error> {
-    let t = all_intro(nat_env(), "k", &add_assoc()?)?; // forall k. (n + m) + k = n + (m + k)
-    let t = all_elim(nat_env(), &t, &Term::var("__z"))?; // (n + m) + __z = n + (m + __z)
-    let t = all_intro(nat_env(), "m", &t)?; // forall m. ...
-    // The same instantiation twice: the binder `m`, then the binder `n`.
-    let t = all_elim(nat_env(), &all_elim(nat_env(), &t, &Term::var("__y"))?, &Term::var("__x"))?;
-    let t = all_intro(nat_env(), "__z", &t)?;
-    let t = all_intro(nat_env(), "__y", &t)?;
-    all_intro(nat_env(), "__x", &t)
-}
 
-/// `x + y = y + x` for any two terms.
-/// The law, proved once and shared.
-///
-/// `_at` used to call the nullary proof afresh at every instantiation, so a
-/// derivation that used `add_assoc` a hundred times paid for a hundred inductive
-/// proofs of `add_assoc`. The proof is one value: it is built once and every
-/// instantiation hangs its own `all_elim` chain off the same derivation, which
-/// the recorder's trace shares.
-fn cached(slot: &'static std::sync::OnceLock<Thm>, build: fn() -> Result<Thm, Error>) -> Result<Thm, Error> {
-    if let Some(theorem) = slot.get() {
-        return Ok(theorem.clone());
-    }
-    let theorem = build()?;
-    if slot.set(theorem.clone()).is_err() {
-        // Another thread filled the slot first. Its copy is the shared one: two
-        // copies of the same lemma are two derivations with their own `Step`
-        // objects, and a caller that kept the losing copy would carry a private
-        // sub-proof nobody else shares. Measured on Windows: the same tree
-        // reported 1019 recorded steps on a run that lost this race and 993 on
-        // the run that did not.
-        return Ok(slot
-            .get()
-            .expect("the set failed, so another thread filled the slot")
-            .clone());
-    }
-    Ok(theorem)
-}
 
 // The four slots the cached laws live in. They are statics and not four
 // zero-argument functions: a function that takes no arguments and builds a
@@ -88,226 +31,25 @@ static ADD_ASSOC: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
 static MUL_COMM: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
 static DISTRIB: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
 
-pub fn add_comm_at(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &cached(&ADD_COMM, add_comm_all)?, x)?;
-    all_elim(nat_env(), &t, y)
-}
 
-/// `(x + y) + z = x + (y + z)` for any three terms.
-pub fn add_assoc_at(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &all_elim(nat_env(), &cached(&ADD_ASSOC, add_assoc_all)?, x)?, y)?;
-    all_elim(nat_env(), &t, z)
-}
 
-/// `(a + b) + (c + d) = (a + c) + (b + d)` for any four terms: the two sums of
-/// two sums can be interchanged.
-///
-/// The integer sum needs this and nothing else: `(a - b) + (c - d)` is
-/// `(a + c) - (b + d)` by definition of the pair, and the proof that the pair
-/// sum respects the equivalence is this lemma applied to the two equations.
-pub fn add4_at(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    let cd = c.clone() + d.clone();
-    let cb = c.clone() + b.clone();
-    let ac = a.clone() + c.clone();
-    chain(&[
-        add_assoc_at(a, b, &cd)?,                                  // (a+b)+(c+d) = a+(b+(c+d))
-        add_congr(nat_env(), &refl(nat_env(), a)?, &sym(nat_env(), &add_assoc_at(b, c, d)?)?)?,     //             = a+((b+c)+d)
-        add_congr(nat_env(), &refl(nat_env(), a)?, &add_congr(nat_env(), &add_comm_at(b, c)?, &refl(nat_env(), d)?)?)?, // = a+((c+b)+d)
-        sym(nat_env(), &add_assoc_at(a, &cb, d)?)?,                           //             = (a+(c+b))+d
-        add_congr(nat_env(), &sym(nat_env(), &add_assoc_at(a, c, b)?)?, &refl(nat_env(), d)?)?,      //             = ((a+c)+b)+d
-        add_assoc_at(&ac, b, d)?,                                  //             = (a+c)+(b+d)
-    ])
-}
 
-/// `forall __x. forall __y. __x + S(__y) = S(__x + __y)`.
-fn add_succ_all() -> Result<Thm, Error> {
-    let t = all_intro(nat_env(), "n", &add_succ()?)?; // forall n. forall __m. __m + S(n) = S(__m + n)
-    // The same instantiation twice: the binder `__m`, then the binder `__x`.
-    let t = all_elim(nat_env(), &all_elim(nat_env(), &t, &Term::var("__y"))?, &Term::var("__x"))?;
-    let t = all_intro(nat_env(), "__y", &t)?;
-    all_intro(nat_env(), "__x", &t)
-}
 
-/// `x + S(y) = S(x + y)` for any two terms.
-pub fn add_succ_at(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &add_succ_all()?, x)?;
-    all_elim(nat_env(), &t, y)
-}
 
-/// `forall __x. forall __y. __x * __y = __y * __x`.
-fn mul_comm_all() -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &mul_comm()?, &Term::var("__y"))?; // __y * m = m * __y
-    let t = all_intro(nat_env(), "m", &t)?; // forall m. __y * m = m * __y
-    let t = all_elim(nat_env(), &t, &Term::var("__x"))?; // __y * __x = __x * __y
-    let t = sym(nat_env(), &t)?; // __x * __y = __y * __x
-    let t = all_intro(nat_env(), "__y", &t)?;
-    all_intro(nat_env(), "__x", &t)
-}
 
-/// `x * y = y * x` for any two terms.
-pub fn mul_comm_at(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &cached(&MUL_COMM, mul_comm_all)?, x)?;
-    all_elim(nat_env(), &t, y)
-}
 
-/// `forall __x. forall __y. forall __z. __x * (__y + __z) = __x*__y + __x*__z`.
-fn distrib_all() -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &distrib()?, &Term::var("__x"))?; // __x * (c + d) = __x*c + __x*d
-    let t = all_intro(nat_env(), "c", &t)?; // forall c. ...
-    let t = all_elim(nat_env(), &t, &Term::var("__y"))?; // __x * (__y + d) = __x*__y + __x*d
-    let t = all_intro(nat_env(), "d", &t)?; // forall d. ...
-    let t = all_elim(nat_env(), &t, &Term::var("__z"))?; // __x * (__y + __z) = __x*__y + __x*__z
-    let t = all_intro(nat_env(), "__z", &t)?;
-    let t = all_intro(nat_env(), "__y", &t)?;
-    all_intro(nat_env(), "__x", &t)
-}
 
-/// `x * (y + z) = x*y + x*z` for any three terms.
-pub fn distrib_at(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &all_elim(nat_env(), &cached(&DISTRIB, distrib_all)?, x)?, y)?;
-    all_elim(nat_env(), &t, z)
-}
 
-/// `x * 0 = 0`, for every term.
-pub fn mul_zero_at(x: &Term) -> Result<Thm, Error> {
-    all_elim(nat_env(), &mul_zero()?, x)
-}
 
-/// `x * S(y) = x * y + x`, for every pair of terms.
-///
-/// The orientation is the rule's, not a choice: `mul_succ` puts the product on
-/// the right of the sum, so a caller who needs `x + x * y` - the shape
-/// `add_congr` and `add_assoc_at` usually want on the left - must follow this
-/// with `add_comm_at(x * y, x)`. `mul_assoc` below pays that once, in the step,
-/// and an earlier attempt at that step did not and was refused.
-///
-/// That shape is the rule's, not the kernel's preference. The fix for wanting
-/// it the other way round is a wrapper at the call site; restating `mul_succ`
-/// with the product on the left would be a change to the trusted base made to
-/// avoid one commutation.
-///
-/// `mul_succ` also binds only the left factor, so the right one is bound here
-/// and eliminated again. A wrapper on an existing theorem, not a new lemma.
-pub fn mul_succ_at(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &mul_succ()?, x)?; // x * S(n) = x * n + x
-    let t = all_intro(nat_env(), "n", &t)?; // forall n. x * S(n) = x * n + x
-    all_elim(nat_env(), &t, y)
-}
 
 /// `x + 0 = x`, for every natural `x`.
 pub const ADD_ZERO: &str =
     "script 1\ngoal: forall __m. __m + 0 = __m\nsteps:\n  intros\n  identity\n";
 
-pub fn add_zero() -> Result<Thm, Error> {
-    crate::kernel::run_script(&crate::kernel::Env::nat(), ADD_ZERO).map_err(Error::Refused)
-}
 
-/// `k + j = S n` gives `k = S n` or `k <= n`.
-///
-/// The case lemma strong induction needs: a slack that is zero means the bound is
-/// met exactly, and a slack that is a successor means the bound can be lowered by
-/// one. `zero_or_succ` splits the slack, `add_succ_at` reads the successor out of
-/// the sum, and `succ_inj` takes the successor off both sides.
-///
-/// The second branch carries `k <= n` as the existential `exists i. k + i = n`,
-/// which is the form the rest of this tree writes a comparison in.
-pub fn le_succ_cases(k: &Term, n: &Term, j: &Term) -> Result<Thm, Error> {
-    let zero = Term::lit(0);
-    let sk = Term::Succ(Box::new(k.clone()));
-    let sn = Term::Succ(Box::new(n.clone()));
-    let hyp = Prop::Eq(k.clone() + j.clone(), sn.clone());
-    let h = assume(nat_env(), hyp.clone())?;
-    // The two branches of `zero_or_succ j`.
-    let none = Prop::Eq(j.clone(), zero.clone());
-    let some = Prop::Exists(
-        "s0".to_string(),
-        Box::new(Prop::Eq(j.clone(), Term::Succ(Box::new(Term::var("s0"))))),
-    );
-    let le = Prop::Exists(
-        "i".to_string(),
-        Box::new(Prop::Eq(k.clone() + Term::var("i"), n.clone())),
-    );
-    let left = {
-        let hj = assume(nat_env(), none.clone())?;
-        // `k + j = k + 0` along `j = 0`, then `k + 0 = S n`, and `k + 0 = k`.
-        let at_zero = add_congr(nat_env(), &refl(nat_env(), k)?, &hj)?;
-        let rewritten = trans(nat_env(), &sym(nat_env(), &at_zero)?, &h)?; // k + 0 = S n
-        let drop = add_zero_at(k)?;
-        let eq = trans(nat_env(), &sym(nat_env(), &drop)?, &rewritten)?; // k = S n
-        imp_intro(nat_env(), &none, &or_intro_left(nat_env(), &eq, &le)?)?
-    };
-    let right = {
-        let hj = assume(nat_env(), some.clone())?; // exists s0. j = S s0
-        let at = Prop::Eq(j.clone(), Term::Succ(Box::new(Term::var("s1"))));
-        let branch = {
-            let hs = assume(nat_env(), at.clone())?; // j = S s0
-            let s0 = Term::var("s1");
-            let at_succ = add_congr(nat_env(), &refl(nat_env(), k)?, &hs)?; // k + j = k + S s0
-            let rewritten = trans(nat_env(), &sym(nat_env(), &at_succ)?, &h)?; // k + S s0 = S n
-            let read = add_succ_at(k, &s0)?; // k + S s0 = S (k + s0)
-            let both = trans(nat_env(), &sym(nat_env(), &read)?, &rewritten)?; // S (k + s0) = S n
-            let same = succ_inj(&both)?; // k + s0 = n
-            let there = exists_intro(nat_env(), 
-                &Prop::Eq(k.clone() + Term::var("i"), n.clone()),
-                "i",
-                &s0,
-                &same,
-            )?;
-            or_intro_right(nat_env(), &Prop::Eq(k.clone(), sn.clone()), &there)?
-        };
-        imp_intro(nat_env(), &some, &exists_elim(nat_env(), &hj, "s1", &branch)?)?
-    };
-    let split = all_elim(nat_env(), &crate::eisenstein::zero_or_succ()?, j)?;
-    let cases = or_elim(nat_env(), &split, &left, &right)?;
-    let t = imp_intro(nat_env(), &hyp, &cases)?;
-    let t = all_intro(nat_env(), "j", &t)?;
-    let t = all_intro(nat_env(), "n", &t)?;
-    let _ = (&sk, &sn);
-    all_intro(nat_env(), "k", &t)
-}
 
-/// `x + 0 = x`, for the term the caller needs.
-pub fn add_zero_at(x: &Term) -> Result<Thm, Error> {
-    all_elim(nat_env(), &add_zero()?, x)
-}
 
-/// `1 * x = x`: the left unit of multiplication.
-///
-/// The numeral `1` is the leaf `Lit(1)`, and `succ_mul_ax` only spends a
-/// successor, so `succ_lit` first reads `Lit(1)` as `S(Lit(0))`. Then
-/// `succ_mul_ax` gives `x + Lit(0) * x`, `zero_mul_ax` kills the product and
-/// `add_zero_at` finishes. Four rules already on the pin.
-pub fn one_mul_at(x: &Term) -> Result<Thm, Error> {
-    let zero = Term::lit(0);
-    chain(&[
-        mul_congr(nat_env(), &sym(nat_env(), &succ_lit(nat_env(), 0)?)?, &refl(nat_env(), x)?)?,           // Lit(1)*x = S(Lit(0))*x
-        succ_mul_ax(&zero, x)?,                               //         = x + Lit(0)*x
-        add_congr(nat_env(), &refl(nat_env(), x)?, &zero_mul_ax(x)?)?,              //         = x + Lit(0)
-        add_zero_at(x)?,                                      //         = x
-    ])
-}
 
-/// `n * x = x + (x + (x + ... ))`, with `n` copies of `x` nested on the right.
-///
-/// The induction is the library's own: `Lit(n + 1) = S(Lit(n))` by `succ_lit`,
-/// `S(Lit(n)) * x = x + Lit(n) * x` by `succ_mul_ax`, and the induction
-/// hypothesis rewrites the second summand. The base is `zero_mul_ax`, which is
-/// the empty sum. `one_mul_at` and `two_mul_at` are this at `n = 1` and `n = 2`.
-pub fn repeated_add_at(n: u128, x: &Term) -> Result<Thm, Error> {
-    if n == 0 {
-        return zero_mul_ax(x); // Lit(0) * x = Lit(0), the empty sum
-    }
-    let mut t = one_mul_at(x)?; // Lit(1) * x = x
-    for i in 1..n {
-        let ih = t;
-        t = chain(&[
-            mul_congr(nat_env(), &sym(nat_env(), &succ_lit(nat_env(), i)?)?, &refl(nat_env(), x)?)?, // Lit(i+1)*x = S(Lit(i))*x
-            succ_mul_ax(&Term::lit(i), x)?,              //            = x + Lit(i)*x
-            add_congr(nat_env(), &refl(nat_env(), x)?, &ih)?,                  //            = x + the sum
-        ])?;
-    }
-    Ok(t)
-}
 
 /// The right-nested sum `x + (x + (x + ... ))` with `n` copies, and `Lit(0)`
 /// at `n = 0`. This is the right-hand side `repeated_add_at` proves.
@@ -319,59 +61,17 @@ pub fn repeated_sum(n: u128, x: &Term) -> Term {
     }
 }
 
-/// `2 * x = x + x`.
-///
-/// Same reading as `one_mul_at`, one successor further: `succ_lit` gives
-/// `Lit(2) = S(Lit(1))`, `succ_mul_ax` gives `x + Lit(1) * x`, and `one_mul_at`
-/// turns that product into `x`. The prover does not fold numerals, so
-/// `Lit(2) * (u * v)` and `(u * v) + (u * v)` are different leaves until this
-/// is applied.
-pub fn two_mul_at(x: &Term) -> Result<Thm, Error> {
-    let one = Term::lit(1);
-    chain(&[
-        mul_congr(nat_env(), &sym(nat_env(), &succ_lit(nat_env(), 1)?)?, &refl(nat_env(), x)?)?,           // Lit(2)*x = S(Lit(1))*x
-        succ_mul_ax(&one, x)?,                                //         = x + Lit(1)*x
-        add_congr(nat_env(), &refl(nat_env(), x)?, &one_mul_at(x)?)?,               //         = x + x
-    ])
-}
 
-/// `m + S(n) = S(m + n)`: the defining equation of addition read on the left
-/// argument instead of the right.
-pub fn add_succ() -> Result<Thm, Error> {
-    let (m, n) = (Term::var("__m"), Term::var("n"));
-    let sn = Term::Succ(Box::new(n.clone()));
-    let p = Prop::Eq(m.clone() + sn.clone(), Term::Succ(Box::new(m.clone() + n.clone())));
-    let base = {
-        let a1 = zero_add_ax(&sn)?; // 0 + S(n) = S(n)
-        let a2 = succ_congr(nat_env(), &zero_add_ax(&n)?)?; // S(0 + n) = S(n)
-        chain(&[a1, sym(nat_env(), &a2)?])? // 0 + S(n) = S(0 + n)
-    };
-    let step = {
-        let ih = assume(nat_env(), p.clone())?; // __m + S(n) = S(__m + n)
-        let s1 = succ_add_ax(&m, &sn)?; // S(__m) + S(n) = S(__m + S(n))
-        let s2 = succ_congr(nat_env(), &ih)?; // S(__m + S(n)) = S(S(__m + n))
-        let s3 = succ_congr(nat_env(), &succ_add_ax(&m, &n)?)?; // S(S(__m) + n) = S(S(__m + n))
-        let s4 = sym(nat_env(), &s3)?; // S(S(__m + n)) = S(S(__m) + n)
-        chain(&[s1, s2, s4])?
-    };
-    induction(nat_env(), "__m", &p, &base, &step)
-}
 
 /// `n + m = m + n`, for every `n`, `m`. Induct on `n`, hold `m` fixed.
 pub const ADD_COMM_SCRIPT: &str =
     "script 1\ngoal: forall n. forall m. n + m = m + n\nsteps:\n  intros\n  identity\n";
 
-pub fn add_comm() -> Result<Thm, Error> {
-    crate::kernel::run_script(&crate::kernel::Env::nat(), ADD_COMM_SCRIPT).map_err(Error::Refused)
-}
 
 /// `(n + m) + k = n + (m + k)`, for every `n`, `m`, `k`.
 pub const ADD_ASSOC_SCRIPT: &str =
     "script 1\ngoal: forall n. forall m. forall k. (n + m) + k = n + (m + k)\nsteps:\n  intros\n  identity\n";
 
-pub fn add_assoc() -> Result<Thm, Error> {
-    crate::kernel::run_script(&crate::kernel::Env::nat(), ADD_ASSOC_SCRIPT).map_err(Error::Refused)
-}
 
 /// `m * 0 = 0`, for every `m`.
 ///
@@ -381,43 +81,12 @@ pub fn add_assoc() -> Result<Thm, Error> {
 pub const MUL_ZERO: &str =
     "script 1\ngoal: forall __m. __m * 0 = 0\nsteps:\n  intros\n  identity\n";
 
-pub fn mul_zero() -> Result<Thm, Error> {
-    crate::kernel::run_script(&crate::kernel::Env::nat(), MUL_ZERO).map_err(Error::Refused)
-}
 
-/// `m * S(n) = m * n + m`, for every `m`, `n`.
-pub fn mul_succ() -> Result<Thm, Error> {
-    let (m, n) = (Term::var("__m"), Term::var("n"));
-    let sn = Term::Succ(Box::new(n.clone()));
-    let p = Prop::Eq(m.clone() * sn.clone(), (m.clone() * n.clone()) + m.clone());
-    let base = {
-        let a1 = zero_mul_ax(&sn)?; // 0 * S(n) = 0
-        let a2 = add_congr(nat_env(), &zero_mul_ax(&n)?, &refl(nat_env(), &Term::lit(0))?)?; // 0 * n + 0 = 0 + 0
-        let a3 = zero_add_ax(&Term::lit(0))?; // 0 + 0 = 0
-        chain(&[a1, sym(nat_env(), &chain(&[a2, a3])?)?])? // 0 * S(n) = 0 * n + 0
-    };
-    let step = {
-        let ih = assume(nat_env(), p.clone())?; // __m * S(n) = __m * n + __m
-        let sm = Term::Succ(Box::new(m.clone()));
-        let nm = m.clone() * n.clone();
-        let s1 = succ_mul_ax(&m, &sn)?; // S(__m) * S(n) = S(n) + __m * S(n)
-        let s2 = add_congr(nat_env(), &refl(nat_env(), &sn)?, &ih)?; // S(n) + __m * S(n) = S(n) + (__m*n + __m)
-        let s3 = succ_add_ax(&n, &(nm.clone() + m.clone()))?; // S(n) + (__m*n + __m) = S(n + (__m*n + __m))
-        let s4 = { let t = add_assoc_at(&n, &nm, &m)?; succ_congr(nat_env(), &sym(nat_env(), &t)?)? }; // = S((n + __m*n) + __m)
-        let s5 = { let t = add_succ_at(&(n.clone() + nm.clone()), &m)?; sym(nat_env(), &t)? }; // = (n + __m*n) + S(__m)
-        let s6 = { let t = add_congr(nat_env(), &succ_mul_ax(&m, &n)?, &refl(nat_env(), &sm)?)?; sym(nat_env(), &t)? }; // = S(__m)*n + S(__m)
-        chain(&[s1, s2, s3, s4, s5, s6])?
-    };
-    induction(nat_env(), "__m", &p, &base, &step)
-}
 
 /// `n * m = m * n`, for every `n`, `m`.
 pub const MUL_COMM_SCRIPT: &str =
     "script 1\ngoal: forall n. forall m. n * m = m * n\nsteps:\n  intros\n  identity\n";
 
-pub fn mul_comm() -> Result<Thm, Error> {
-    crate::kernel::run_script(&crate::kernel::Env::nat(), MUL_COMM_SCRIPT).map_err(Error::Refused)
-}
 
 /// `(a * b) * c = a * (b * c)`, for every `a`, `b`, `c`.
 ///
@@ -429,78 +98,14 @@ pub fn mul_comm() -> Result<Thm, Error> {
 pub const MUL_ASSOC: &str =
     "script 1\ngoal: forall a. forall b. forall c. (a * b) * c = a * (b * c)\nsteps:\n  intros\n  identity\n";
 
-pub fn mul_assoc() -> Result<Thm, Error> {
-    crate::kernel::run_script(&crate::kernel::Env::nat(), MUL_ASSOC).map_err(Error::Refused)
-}
 
-/// `(x * y) * z = x * (y * z)` for any three terms.
-pub fn mul_assoc_at(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &all_elim(nat_env(), &mul_assoc()?, x)?, y)?;
-    all_elim(nat_env(), &t, z)
-}
 
 /// `a * (c + d) = a * c + a * d`, for every `a`, `c`, `d`.
 pub const DISTRIB_SCRIPT: &str =
     "script 1\ngoal: forall a. forall c. forall d. a * (c + d) = a * c + a * d\nsteps:\n  intros\n  identity\n";
 
-pub fn distrib() -> Result<Thm, Error> {
-    crate::kernel::run_script(&crate::kernel::Env::nat(), DISTRIB_SCRIPT).map_err(Error::Refused)
-}
 
-/// `forall x. forall y. forall d. (x + d = y + d -> x = y)`: cancellation.
-///
-/// Induction on `d`. The step assumes `x + S(d) = y + S(d)`, and that
-/// assumption mentions the induction variable, which `induction` refuses to see
-/// in a step (`kernel.rs`: "the step depends on the induction variable").
-/// Discharging it is the only way it leaves the step, and discharging it is what
-/// `imp_intro` does. That is why the arrow had to become a proposition: the
-/// statement being inducted over contains a hypothesis, so `induction` has to be
-/// able to substitute into it.
-pub fn add_cancel() -> Result<Thm, Error> {
-    let (x, y, d) = (Term::var("x"), Term::var("y"), Term::var("__d"));
-    let zero = Term::lit(0);
-    let arrow = |at: &Term| {
-        Prop::Imp(
-            Box::new(Prop::Eq(x.clone() + at.clone(), y.clone() + at.clone())),
-            Box::new(Prop::Eq(x.clone(), y.clone())),
-        )
-    };
-    // `x` and `y` are held fixed and bound at the end; only `__d` is inducted on.
-    let p = arrow(&d);
 
-    // base: x + 0 = y + 0 gives x = y through the two `x + 0 = x` equations
-    let base = {
-        let h = assume(nat_env(), Prop::Eq(x.clone() + zero.clone(), y.clone() + zero.clone()))?;
-        let eq = chain(&[sym(nat_env(), &add_zero_at(&x)?)?, h, add_zero_at(&y)?])?; // x = y
-        imp_intro(nat_env(), &Prop::Eq(x.clone() + zero.clone(), y.clone() + zero.clone()), &eq)?
-    };
-
-    // step: assume p, assume x + S(d) = y + S(d), read both sides back to
-    // x + d and y + d, apply p, and discharge the assumption
-    let step = {
-        let ih = assume(nat_env(), p.clone())?;
-        let sd = Term::Succ(Box::new(d.clone()));
-        let h = assume(nat_env(), Prop::Eq(x.clone() + sd.clone(), y.clone() + sd.clone()))?;
-        let same_succ = chain(&[
-            sym(nat_env(), &add_succ_at(&x, &d)?)?, // S(x + d) = x + S(d)
-            h,                           // x + S(d) = y + S(d)
-            add_succ_at(&y, &d)?,        // y + S(d) = S(y + d)
-        ])?;
-        let same = succ_inj(&same_succ)?; // x + d = y + d
-        let x_is_y = imp_elim(nat_env(), &ih, &same)?;
-        imp_intro(nat_env(), &Prop::Eq(x.clone() + sd.clone(), y.clone() + sd.clone()), &x_is_y)?
-    };
-
-    let t = induction(nat_env(), "__d", &p, &base, &step)?; // forall __d. p
-    let t = all_intro(nat_env(), "y", &t)?; // forall y. forall __d. p
-    all_intro(nat_env(), "x", &t) // forall x. forall y. forall __d. p
-}
-
-/// `(x + d = y + d) -> x = y`: cancellation at the terms the caller needs.
-pub fn add_cancel_at(x: &Term, y: &Term, d: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &all_elim(nat_env(), &add_cancel()?, x)?, y)?;
-    all_elim(nat_env(), &t, d)
-}
 
 /// `(y + z) * x = y * x + z * x`: the other side of `distrib`.
 ///
@@ -519,95 +124,12 @@ pub fn add_cancel_at(x: &Term, y: &Term, d: &Term) -> Result<Thm, Error> {
 pub const MUL_DISTRIB_RIGHT_SCRIPT: &str =
     "script 1\ngoal: forall x. forall y. forall z. ((y + z) * x) = ((y * x) + (z * x))\nsteps:\n  intros\n  identity\n";
 
-pub fn mul_distrib_right(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-    let env = crate::kernel::Env::nat();
-    let mut t = crate::kernel::run_script(&env, MUL_DISTRIB_RIGHT_SCRIPT).map_err(Error::Refused)?;
-    t = crate::kernel::all_elim(&env, &t, x)?;
-    t = crate::kernel::all_elim(&env, &t, y)?;
-    t = crate::kernel::all_elim(&env, &t, z)?;
-    Ok(t)
-}
 
-/// The theorems, in the order a reader wants them.
-/// `(a + b) * c = a * c + b * c`: distribution on the right.
-///
-/// `distrib` states the left form, `a * (c + d) = a * c + a * d`, and the right
-/// one is that statement read through `mul_comm`: commute the product,
-/// distribute, and commute the two products back. No new axiom, no induction,
-/// and nothing about the numerals.
-pub fn distrib_right() -> Result<Thm, Error> {
-    let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-    let sum = a.clone() + b.clone();
-    let want = Prop::Eq(
-        sum.clone() * c.clone(),
-        (a.clone() * c.clone()) + (b.clone() * c.clone()),
-    );
-    let to_left = mul_comm_at(&sum, &c)?; // (a + b) * c = c * (a + b)
-    let distribute = distrib_at(&c, &a, &b)?; // c * (a + b) = c * a + c * b
-    let back = add_congr(nat_env(), &mul_comm_at(&c, &a)?, &mul_comm_at(&c, &b)?)?; // c*a + c*b = a*c + b*c
-    let t = chain(&[to_left, distribute, back])?;
-    if *t.concl() != want {
-        return Err(Error::Mismatch("distrib_right: the two sides are not the statement"));
-    }
-    Ok(t)
-}
 
-/// `a + 1 = a + 0  |-  False`: adding one is not adding nothing.
-///
-/// `+` commutes on both sides, so the hypothesis reads `1 + a = 0 + a`;
-/// `add_cancel_at` drops the `a` from both sides and leaves `1 = 0`, which is
-/// `S(0) = 0` and `succ_ne_zero` refuses. The premise is discharged into the
-/// arrow, so the theorem has no hypotheses.
-pub fn add_distinct(a: &Term) -> Result<Thm, Error> {
-    let one = Term::Succ(Box::new(Term::lit(0)));
-    let zero = Term::lit(0);
-    let hyp = Prop::Eq(a.clone() + one.clone(), a.clone() + zero.clone());
-    let h = assume(nat_env(), hyp.clone())?;
-    let left = add_comm_at(a, &one)?; // a + 1 = 1 + a
-    let right = add_comm_at(a, &zero)?; // a + 0 = 0 + a
-    let to = trans(nat_env(), &trans(nat_env(), &sym(nat_env(), &left)?, &h)?, &right)?; // 1 + a = 0 + a
-    let cancel = add_cancel_at(&one, &zero, a)?;
-    let eq = imp_elim(nat_env(), &cancel, &to)?; // 1 = 0
-    let no = succ_ne_zero(&eq)?; // False
-    imp_intro(nat_env(), &hyp, &no)
-}
 
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived";
 
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    Ok(vec![
-        ("add_zero", add_zero()?),
-        ("add_succ", add_succ()?),
-        ("add_comm", add_comm()?),
-        ("add_assoc", add_assoc()?),
-        ("mul_zero", mul_zero()?),
-        ("repeated_add", repeated_add_at(4, &Term::var("x"))?),
-        ("mul_succ", mul_succ()?),
-        ("mul_comm", mul_comm()?),
-        ("mul_assoc", mul_assoc()?),
-        ("distrib", distrib()?),
-        ("distrib_right", distrib_right()?),
-        ("add_cancel", add_cancel()?),
-        ("add_distinct", add_distinct(&Term::var("a"))?),
-        ("zero_sum_all", zero_sum_all()?),
-        ("no_self_successor", no_self_successor()?),
-        ("pow_total", crate::pow::pow_total()?),
-        ("pow_associative", crate::pow::pow_associative()?),
-        ("pow_monotone", crate::pow::pow_monotone()?),
-        ("no_zero_factor", no_zero_factor_all()?),
-        ("mul_cancel", mul_cancel()?),
-        ("mul_distinct", mul_distinct()?),
-        ("mul_injective", mul_injective()?),
-        ("mul_eq_zero", mul_eq_zero()?),
-        // The statement `distrib_right` builds, and the tree calls it in `divmod`,
-        // `prove` and `z`. Registered for the same reason as `le_of_eq`.
-        (
-            "mul_distrib_right",
-            mul_distrib_right(&Term::var("x"), &Term::var("y"), &Term::var("z"))?,
-        ),
-    ])
-}
 
 /// A proposition as one line of text.
 ///
@@ -657,96 +179,7 @@ pub fn show_term(e: &Term) -> String {
         ),
     }
 }
-/// The variables a proposition leaves free.
-///
-/// A theorem in this tree is not always closed: `add_comm` is
-/// `forall n. n + m = m + n` with `m` free, a scheme whose remaining parameter
-/// the `*_at` wrappers bind before they use it. That is a legitimate design and
-/// it was never written down anywhere, so a printed statement read as a closed
-/// one and a reader had no way to tell. The report now says which variables are
-/// free, and `tests/scheme_declarations.rs` makes every theorem declare itself
-/// `closed` or `scheme` so the shape cannot change by accident.
-pub fn free_vars(p: &Prop) -> Vec<String> {
-    fn expr(e: &Term, bound: &[String], out: &mut Vec<String>) {
-        match e {
-            Term::Var(v) => {
-                if !bound.contains(v) {
-                    out.push(v.clone())
-                }
-            }
-            Term::Lit(_) => {}
-            Term::Succ(a) => expr(a, bound, out),
-            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); expr(a, bound, out);
-                expr(c, bound, out)
-            }
-            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
-                expr(f, bound, out);
-                for a in args {
-                    expr(a, bound, out)
-                }
-            }
-            Term::App(_, args) => { 
-                for a in args {
-                    expr(a, bound, out)
-                }
-            }
-        }
-    }
-    fn prop(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>) {
-        match p {
-            Prop::Eq(a, c) => {
-                expr(a, bound, out);
-                expr(c, bound, out)
-            }
-            Prop::Le(a, c, k) => {
-                expr(a, bound, out);
-                expr(c, bound, out);
-                expr(k, bound, out)
-            }
-            Prop::ZEq(a, b, c, d) => {
-                for e in [a, b, c, d] {
-                    expr(e, bound, out)
-                }
-            }
-            Prop::Pow(a, b, c) => {
-                for e in [a, b, c] {
-                    expr(e, bound, out)
-                }
-            }
-            Prop::Imp(p, q) | Prop::Or(p, q) | Prop::And(p, q) => {
-                prop(p, bound, out);
-                prop(q, bound, out)
-            }
-            Prop::False => {}
-            Prop::All(x, body) | Prop::Exists(x, body) => {
-                bound.push(x.clone());
-                prop(body, bound, out);
-                bound.pop();
-            }
-            Prop::AllOf(_, xs, body) => {
-                let n = bound.len();
-                bound.extend(xs.iter().cloned());
-                prop(body, bound, out);
-                bound.truncate(n);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    prop(p, &mut Vec::new(), &mut out);
-    out.sort();
-    out.dedup();
-    out
-}
 
-/// `   [m free]`, or nothing when the statement is closed.
-fn free_note(p: &Prop) -> String {
-    let free = free_vars(p);
-    if free.is_empty() {
-        String::new()
-    } else {
-        format!("   [{} free]", free.join(", "))
-    }
-}
 
 fn se(e: &Term) -> String { show_term(e) }
 
@@ -822,423 +255,19 @@ fn build_report() -> Result<String, Error> {
 // ---------------------------------------------------------------------------
 // A nonzero factor cancels, and therefore tells products apart.
 
-/// `forall k. forall j. j * S(k) = 0 -> j = 0`.
-///
-/// Induction on `j`. The base is `0 = 0` under the assumption; the step reads
-/// `S(j) * S(k)` as `S(k) + j*S(k)` and then as `S(k + j*S(k))`, which is a
-/// successor and cannot be zero. Nothing about `k` is needed, so `k` is bound
-/// afterwards rather than inducted on.
-fn no_zero_factor_all() -> Result<Thm, Error> {
-    let (k, j) = (Term::var("k"), Term::var("j"));
-    let sk = Term::Succ(Box::new(k.clone()));
-    let zero = Term::lit(0);
-    let at_zero = Prop::Eq(zero.clone() * sk.clone(), zero.clone());
-    let p = Prop::Imp(
-        Box::new(Prop::Eq(j.clone() * sk.clone(), zero.clone())),
-        Box::new(Prop::Eq(j.clone(), zero.clone())),
-    );
 
-    // `0 * S(k) = 0` gives `0 = 0`, and the assumption rides along in a
-    // conjunction so the arrow has something to discharge.
-    let base = {
-        let h = assume(nat_env(), at_zero.clone())?;
-        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &h, &refl(nat_env(), &zero)?)?)?;
-        imp_intro(nat_env(), &at_zero, &carried)?
-    };
 
-    let step = {
-        let ih = assume(nat_env(), p.clone())?;
-        let sj = Term::Succ(Box::new(j.clone()));
-        let sj_sk = Prop::Eq(sj.clone() * sk.clone(), zero.clone());
-        let h = assume(nat_env(), sj_sk.clone())?;
-        let to_sum = succ_mul_ax(&j, &sk)?;
-        let to_succ = succ_add_ax(&k, &(j.clone() * sk.clone()))?;
-        let succ_is_zero = chain(&[sym(nat_env(), &to_succ)?, sym(nat_env(), &to_sum)?, h])?;
-        let absurd = succ_ne_zero(&succ_is_zero)?;
-        let goal = false_elim(nat_env(), &absurd, &Prop::Eq(sj.clone(), zero.clone()))?;
-        // the step cannot use `p` here, but `induction` requires the step to
-        // assume it, so it rides along in a conjunction and is handed back.
-        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &ih, &goal)?)?;
-        imp_intro(nat_env(), &sj_sk, &carried)?
-    };
 
-    let t = induction(nat_env(), "j", &p, &base, &step)?;
-    all_intro(nat_env(), "k", &t)
-}
 
-/// `x = y` from `x * S(m) = y * S(m)` and `x + j = y`.
-fn cancel_given_sum(x: &Term, m: &Term, eq: &Thm, sum: &Thm) -> Result<Thm, Error> {
-    let j = Term::var("j");
-    let sm = Term::Succ(Box::new(m.clone()));
-    let zero = Term::lit(0);
-    let xm = x.clone() * sm.clone();
-    let jm = j.clone() * sm.clone();
-
-    let congr = mul_congr(nat_env(), sum, &refl(nat_env(), &sm)?)?;
-    let expand = chain(&[
-        mul_comm_at(&(x.clone() + j.clone()), &sm)?,
-        distrib_at(&sm, x, &j)?,
-        add_congr(nat_env(), &mul_comm_at(&sm, x)?, &mul_comm_at(&sm, &j)?)?,
-    ])?;
-    let split = chain(&[eq.clone(), sym(nat_env(), &congr)?, expand])?;
-    let cancels = chain(&[
-        add_comm_at(&jm, &xm)?,
-        sym(nat_env(), &split)?,
-        sym(nat_env(), &zero_add_ax(&xm)?)?,
-    ])?;
-    let jm_is_zero = imp_elim(nat_env(), &add_cancel_at(&jm, &zero, &xm)?, &cancels)?;
-    let j_is_zero = imp_elim(nat_env(), 
-        &all_elim(nat_env(), &all_elim(nat_env(), &no_zero_factor_all()?, m)?, &j)?,
-        &jm_is_zero,
-    )?;
-    chain(&[
-        sym(nat_env(), &add_zero_at(x)?)?,
-        add_congr(nat_env(), &refl(nat_env(), x)?, &sym(nat_env(), &j_is_zero)?)?,
-        sum.clone(),
-    ])
-}
-
-/// `forall a b m. a * S(m) = b * S(m) -> a = b`.
-///
-/// `le_total` splits `a` and `b` apart. In the case `a + j = b` the product
-/// `b*S(m)` is `a*S(m) + j*S(m)`, so the equation says `j*S(m) = 0`, and
-/// `no_zero_factor_all` says `j = 0`, which is `a = b`. The other case is the
-/// same argument the other way round.
-pub fn mul_cancel() -> Result<Thm, Error> {
-    let (a, b, m) = (Term::var("a"), Term::var("b"), Term::var("m"));
-    let sm = Term::Succ(Box::new(m.clone()));
-    let eq = Prop::Eq(a.clone() * sm.clone(), b.clone() * sm.clone());
-    let le = |x: &Term, y: &Term| {
-        Prop::Exists(
-            "k".to_string(),
-            Box::new(Prop::Eq(x.clone() + Term::var("k"), y.clone())),
-        )
-    };
-    let left = le(&a, &b);
-    let right = le(&b, &a);
-
-    let h_m = assume(nat_env(), eq.clone())?;
-
-    let left_branch = {
-        let h_d = assume(nat_env(), left.clone())?;
-        let j = Term::var("j");
-        let h_j = assume(nat_env(), Prop::Eq(a.clone() + j.clone(), b.clone()))?;
-        let same = cancel_given_sum(&a, &m, &h_m, &h_j)?;
-        let done = exists_elim(nat_env(), &h_d, "j", &same)?;
-        imp_intro(nat_env(), &left, &done)?
-    };
-
-    let right_branch = {
-        let h_d = assume(nat_env(), right.clone())?;
-        let j = Term::var("j");
-        let h_j = assume(nat_env(), Prop::Eq(b.clone() + j.clone(), a.clone()))?;
-        let same = cancel_given_sum(&b, &m, &sym(nat_env(), &h_m)?, &h_j)?;
-        let flipped = sym(nat_env(), &exists_elim(nat_env(), &h_d, "j", &same)?)?;
-        imp_intro(nat_env(), &right, &flipped)?
-    };
-
-    let split = all_elim(nat_env(), &all_elim(nat_env(), &crate::total::le_total()?, &a)?, &b)?;
-    let t = or_elim(nat_env(), &split, &left_branch, &right_branch)?;
-    let t = imp_intro(nat_env(), &eq, &t)?;
-    let t = all_intro(nat_env(), "m", &t)?;
-    let t = all_intro(nat_env(), "b", &t)?;
-    all_intro(nat_env(), "a", &t)
-}
-
-/// `forall a b m. (a = b -> False) -> (a * S(m) = b * S(m) -> False)`.
-///
-/// A nonzero factor tells products apart: if the products agree, `mul_cancel`
-/// makes the factors agree, and the premise refuses that.
-pub fn mul_distinct() -> Result<Thm, Error> {
-    let (a, b, m) = (Term::var("a"), Term::var("b"), Term::var("m"));
-    let sm = Term::Succ(Box::new(m.clone()));
-    let ne = Prop::Imp(
-        Box::new(Prop::Eq(a.clone(), b.clone())),
-        Box::new(Prop::False),
-    );
-    let eq = Prop::Eq(a.clone() * sm.clone(), b.clone() * sm.clone());
-
-    let h_ne = assume(nat_env(), ne.clone())?;
-    let h_eq = assume(nat_env(), eq.clone())?;
-    let cancel = all_elim(nat_env(), &all_elim(nat_env(), &all_elim(nat_env(), &mul_cancel()?, &a)?, &b)?, &m)?;
-    let same = imp_elim(nat_env(), &cancel, &h_eq)?;
-    let absurd = imp_elim(nat_env(), &h_ne, &same)?;
-    let t = imp_intro(nat_env(), &eq, &absurd)?;
-    let t = imp_intro(nat_env(), &ne, &t)?;
-    let t = all_intro(nat_env(), "m", &t)?;
-    let t = all_intro(nat_env(), "b", &t)?;
-    all_intro(nat_env(), "a", &t)
-}
-
-/// `forall a b m. S(m) * a = S(m) * b -> a = b`.
-///
-/// The same cancellation on the left factor, which `mul_comm` moves to the
-/// right where `mul_cancel` reads it.
-pub fn mul_injective() -> Result<Thm, Error> {
-    let (a, b, m) = (Term::var("a"), Term::var("b"), Term::var("m"));
-    let sm = Term::Succ(Box::new(m.clone()));
-    let eq = Prop::Eq(sm.clone() * a.clone(), sm.clone() * b.clone());
-
-    let h = assume(nat_env(), eq.clone())?;
-    let forward = chain(&[h, mul_comm_at(&sm, &b)?])?;
-    let flipped = chain(&[sym(nat_env(), &mul_comm_at(&sm, &a)?)?, forward])?;
-    let cancel = all_elim(nat_env(), &all_elim(nat_env(), &all_elim(nat_env(), &mul_cancel()?, &a)?, &b)?, &m)?;
-    let same = imp_elim(nat_env(), &cancel, &flipped)?;
-    let t = imp_intro(nat_env(), &eq, &same)?;
-    let t = all_intro(nat_env(), "m", &t)?;
-    let t = all_intro(nat_env(), "b", &t)?;
-    all_intro(nat_env(), "a", &t)
-}
 
 // ---------------------------------------------------------------------------
 // A sum that is zero leaves nothing on either side.
 
-/// `forall k. forall j. k + j = 0 -> k = 0`.
-///
-/// Induction on `k`: at zero the conclusion is `0 = 0`; at a successor
-/// `S(k) + j` is `S(k + j)`, which `succ_ne_zero` refuses as zero. The step
-/// cannot use its hypothesis, so it carries it through a conjunction, the shape
-/// the kernel documents for exactly this case.
-pub fn zero_sum_all() -> Result<Thm, Error> {
-    let (k, j) = (Term::var("k"), Term::var("j"));
-    let zero = Term::lit(0);
-    let at = |n: &Term| Prop::Eq(n.clone() + j.clone(), zero.clone());
-    let p = Prop::Imp(
-        Box::new(at(&k)),
-        Box::new(Prop::Eq(k.clone(), zero.clone())),
-    );
 
-    let base = {
-        let h = assume(nat_env(), at(&zero))?;
-        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &h, &refl(nat_env(), &zero)?)?)?;
-        imp_intro(nat_env(), &at(&zero), &carried)?
-    };
 
-    let step = {
-        let ih = assume(nat_env(), p.clone())?;
-        let sk = Term::Succ(Box::new(k.clone()));
-        let h = assume(nat_env(), at(&sk))?;
-        let as_succ = chain(&[
-            sym(nat_env(), &succ_add_ax(&k, &j)?)?, // S(k) + j = S(k + j)
-            h,                           // S(k) + j = 0
-        ])?;                             // S(k + j) = 0
-        let absurd = succ_ne_zero(&as_succ)?;
-        let goal = false_elim(nat_env(), &absurd, &Prop::Eq(sk.clone(), zero.clone()))?;
-        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &ih, &goal)?)?;
-        imp_intro(nat_env(), &at(&sk), &carried)?
-    };
 
-    let t = induction(nat_env(), "k", &p, &base, &step)?;
-    all_intro(nat_env(), "j", &t)
-}
 
-/// Strong induction from ordinary induction.
-///
-/// `step` is `forall n. (forall k. k < n -> p[k]) -> p[n]` and the answer is
-/// `forall n. p[n]`. The ordinary induction runs over the accumulated property
-/// `Q(y) = forall k. k < y -> p[k]`:
-///
-/// - `Q(0)` is vacuous, and `nothing_is_below_zero` closes it;
-/// - `Q(w) -> Q(S w)` is the case split `le_succ_cases` gives: from `k < S w`,
-///   either `k = S w` - so `p[k]` from the step applied to `Q(w)`, rewritten
-///   along the equation - or `k < w`, which is `Q(w)` itself.
-///
-/// `x < y` is the existential `exists i. S x + i = y`, the form the rest of this
-/// tree writes a comparison in. The binder of `Q` is `k`, the same name the
-/// step's own hypothesis uses, so the two are the same proposition and not only
-/// alpha-equivalent ones; the witness `exists_elim` hands over is `u`, named
-/// apart from the `i` it replaces.
-pub fn strong_induction(var: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
-    // Every kernel call goes through the recorder, so the derivation can be
-    // emitted and checked as an artifact. `Side` comes with the recorder's
-    // re-exports for the same reason: a `use crate::kernel` line in this file is
-    // what the gate reads as a bypass.
-    let env = crate::data::Env::new();
-    let zero = Term::lit(0);
-    let k = Term::var("k");
-    let u = Term::var("u");
-    // `induction` reads the step at `S(var)` with `var` the induction variable,
-    // so the step case is built at `S(__m)` itself.
-    let w = Term::var("__m");
-    let sk = Term::Succ(Box::new(k.clone()));
-    let sw = Term::Succ(Box::new(w.clone()));
-    let lt = |x: &Term, y: &Term| {
-        Prop::Exists(
-            "i".to_string(),
-            Box::new(Prop::Eq(Term::Succ(Box::new(x.clone())) + Term::var("i"), y.clone())),
-        )
-    };
-    let at = |y: &Term| -> Result<Prop, Error> {
-        Ok(Prop::All(
-            "k".to_string(),
-            Box::new(Prop::Imp(Box::new(lt(&k, y)), Box::new(subst(p, var, &k)?))),
-        ))
-    };
-    let pk = subst(p, var, &k)?;
-    // Q(0): no k is below zero.
-    let base = {
-        let h = assume(nat_env(), lt(&k, &zero))?;
-        let branch = {
-            let hj = assume(nat_env(), Prop::Eq(sk.clone() + u.clone(), zero.clone()))?;
-            let closed = imp_elim(nat_env(), &all_elim(nat_env(), &all_elim(nat_env(), &nothing_is_below_zero()?, &k)?, &u)?, &hj)
-                .map_err(|_| Error::Shape("strong_induction: base elimination"))?;
-            false_elim(nat_env(), &closed, &pk)?
-        };
-        let eliminated = exists_elim(nat_env(), &h, "u", &branch)?;
-        let imp = imp_intro(nat_env(), &lt(&k, &zero), &eliminated)?;
-        all_intro(nat_env(), "k", &imp)?
-    };
-    // Q(w) -> Q(S w).
-    let step_at = {
-        let ih = assume(nat_env(), at(&w)?)?;
-        let h = assume(nat_env(), lt(&k, &sw))?;
-        let branch = {
-            let hj = assume(nat_env(), Prop::Eq(sk.clone() + u.clone(), sw.clone()))?;
-            // `le_succ_cases` takes its terms, so the body already carries them;
-            // the three binders it generalizes over are read back at the same
-            // terms.
-            let split =
-                all_elim(nat_env(), &all_elim(nat_env(), &all_elim(nat_env(), &le_succ_cases(&sk, &w, &u)?, &k)?, &w)?, &u)?;
-            let cases =
-                imp_elim(nat_env(), &split, &hj).map_err(|_| Error::Shape("strong_induction: case split"))?;
-            let at_bound = {
-                let hk = assume(nat_env(), Prop::Eq(sk.clone(), sw.clone()))?;
-                let kn = succ_inj(&hk)?; // k = w
-                let pw = imp_elim(nat_env(), &all_elim(nat_env(), step, &w)?, &ih)
-                    .map_err(|_| Error::Shape("strong_induction: step at w"))?; // p[w]
-                let back = subst_eq(nat_env(), &env, &sym(nat_env(), &kn)?, &pw, Side::Both)?; // p[k]
-                imp_intro(nat_env(), &Prop::Eq(sk.clone(), sw.clone()), &back)?
-            };
-            let below = {
-                let hb = assume(nat_env(), lt(&k, &w))?;
-                let got = imp_elim(nat_env(), &all_elim(nat_env(), &ih, &k)?, &hb)
-                    .map_err(|_| Error::Shape("strong_induction: the hypothesis at k"))?;
-                imp_intro(nat_env(), &lt(&k, &w), &got)?
-            };
-            or_elim(nat_env(), &cases, &at_bound, &below)?
-        };
-        let eliminated = exists_elim(nat_env(), &h, "u", &branch)?;
-        let imp = imp_intro(nat_env(), &lt(&k, &sw), &eliminated)?;
-        // The step's conclusion is `Q(S __m)` itself, with `Q(__m)` riding in the
-        // hypotheses; `induction` refuses a step stated as an implication.
-        all_intro(nat_env(), "k", &imp)?
-    };
-    let accumulated = induction(nat_env(), "__m", &at(&w)?, &base, &step_at)?;
-    // Q(S n) gives p[n] because n < S n, witnessed by zero.
-    let n = Term::var(var);
-    let sn = Term::Succ(Box::new(n.clone()));
-    let at_sn = all_elim(nat_env(), &all_elim(nat_env(), &accumulated, &sn)?, &n)?;
-    let lt_n = exists_intro(nat_env(), 
-        &Prop::Eq(Term::Succ(Box::new(n.clone())) + Term::var("i"), sn.clone()),
-        "i",
-        &zero,
-        &add_zero_at(&sn)?,
-    )?;
-    let pn =
-        imp_elim(nat_env(), &at_sn, &lt_n).map_err(|_| Error::Shape("strong_induction: the final read"))?;
-    all_intro(nat_env(), var, &pn)
-}
 
-/// `S k + j = 0` is false: nothing is below zero.
-///
-/// The base of strong induction is the vacuous case - there is no `k` with
-/// `k < 0` - and this is the arithmetic behind it: a successor plus anything is a
-/// successor, and a successor is not zero.
-pub fn nothing_is_below_zero() -> Result<Thm, Error> {
-    let (k, j) = (Term::var("k"), Term::var("j"));
-    let zero = Term::lit(0);
-    let sk = Term::Succ(Box::new(k.clone()));
-    let hyp = Prop::Eq(sk.clone() + j.clone(), zero.clone());
-    let h = assume(nat_env(), hyp.clone())?;
-    let is_zero = imp_elim(nat_env(), &zero_sum_at(&sk, &j)?, &h)?; // S k = 0
-    let absurd = succ_ne_zero(&is_zero)?;
-    let t = imp_intro(nat_env(), &hyp, &absurd)?;
-    let t = all_intro(nat_env(), "j", &t)?;
-    all_intro(nat_env(), "k", &t)
-}
-
-/// `k + j = 0 -> k = 0`, at the terms the caller needs.
-///
-/// `j` is bound first, so it comes out outermost: the first elimination is the
-/// one for `j`, and the second for `k`.
-pub fn zero_sum_at(k: &Term, j: &Term) -> Result<Thm, Error> {
-    let t = all_elim(nat_env(), &zero_sum_all()?, j)?;
-    all_elim(nat_env(), &t, k)
-}
-
-/// `forall a b. a * b = 0 -> a = 0 or b = 0`: a product of naturals is zero only
-/// when one of the factors is.
-///
-/// `b` is either zero or a successor. At zero the right disjunct is `refl`. At a
-/// successor `a * S(m) = a + a * m`, so `a + a * m = 0` and `zero_sum_at` already
-/// makes the first addend zero - the hypothesis on `a * m` is never read, which
-/// is why no induction is needed.
-pub fn mul_eq_zero() -> Result<Thm, Error> {
-    let (a, b) = (Term::var("a"), Term::var("b"));
-    let zero = Term::lit(0);
-    let hyp = Prop::Eq(a.clone() * b.clone(), zero.clone());
-
-    let at_zero = {
-        let h = assume(nat_env(), hyp.clone())?;
-        let h_b = assume(nat_env(), Prop::Eq(b.clone(), zero.clone()))?;
-        // The right disjunct is `b = 0` itself, and `refl` on the numeral would
-        // carry neither hypothesis, so the conjunction carries both through.
-        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &h, &h_b)?)?;
-        let t = or_intro_right(nat_env(), &Prop::Eq(a.clone(), zero.clone()), &carried)?;
-        imp_intro(nat_env(), &Prop::Eq(b.clone(), zero.clone()), &t)?
-    };
-
-    let at_succ = {
-        let j = Term::var("j");
-        let sm = Term::Succ(Box::new(j.clone()));
-        let h = assume(nat_env(), hyp.clone())?;
-        let h_b = assume(nat_env(), Prop::Eq(b.clone(), sm.clone()))?;
-        let rewritten = chain(&[
-            mul_congr(nat_env(), &refl(nat_env(), &a)?, &h_b)?, // a * b = a * S(j)
-            mul_succ_at(&a, &j)?,        //       = a * j + a
-        ])?;
-        let sum_is_zero = chain(&[sym(nat_env(), &rewritten)?, h])?; // a * j + a = 0
-        // `zero_sum_at` reads the sum with `a` on the left, and `mul_succ` writes
-        // the addend first, so one commutation turns it round.
-        let a_first = chain(&[
-            add_comm_at(&a, &(a.clone() * j.clone()))?, // a + a*j = a*j + a
-            sum_is_zero,
-        ])?;
-        let a_is_zero = imp_elim(nat_env(), &zero_sum_at(&a, &(a.clone() * j.clone()))?, &a_first)?;
-        let t = or_intro_left(nat_env(), &a_is_zero, &Prop::Eq(b.clone(), zero.clone()))?;
-        let some_succ = Prop::Exists("j".to_string(), Box::new(Prop::Eq(b.clone(), sm.clone())));
-        let opened = exists_elim(nat_env(), &assume(nat_env(), some_succ.clone())?, "j", &t)?;
-        imp_intro(nat_env(), &some_succ, &opened)?
-    };
-
-    let t = or_elim(nat_env(), &all_elim(nat_env(), &crate::total::zero_or_succ_all()?, &b)?, &at_zero, &at_succ)?;
-    let t = imp_intro(nat_env(), &hyp, &t)?;
-    let t = all_intro(nat_env(), "b", &t)?;
-    all_intro(nat_env(), "a", &t)
-}
-
-/// `forall a k. a + S(k) = a -> False`: a positive step always changes the
-/// number.
-///
-/// `S(k) + a` is `a + S(k)`, which is `a`, and `0 + a` is `a` too, so
-/// `add_cancel_at` leaves `S(k) = 0`, which `succ_ne_zero` refuses.
-pub fn no_self_successor() -> Result<Thm, Error> {
-    let (a, k) = (Term::var("a"), Term::var("k"));
-    let sk = Term::Succ(Box::new(k.clone()));
-    let zero = Term::lit(0);
-    let hyp = Prop::Eq(a.clone() + sk.clone(), a.clone());
-    let h = assume(nat_env(), hyp.clone())?;
-    let same = chain(&[
-        add_comm_at(&sk, &a)?,        // S(k) + a = a + S(k)
-        h,                            // a + S(k) = a
-        sym(nat_env(), &zero_add_ax(&a)?)?,      // a = 0 + a
-    ])?;                              // S(k) + a = 0 + a
-    let sk_is_zero = imp_elim(nat_env(), &add_cancel_at(&sk, &zero, &a)?, &same)?;
-    let absurd = succ_ne_zero(&sk_is_zero)?;
-    let t = imp_intro(nat_env(), &hyp, &absurd)?;
-    let t = all_intro(nat_env(), "k", &t)?;
-    all_intro(nat_env(), "a", &t)
-}
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
@@ -1703,4 +732,106 @@ mod repeated_add_tests {
             );
         }
     }
+}
+
+pub fn free_vars(p: &Prop) -> Vec<String> {
+    fn expr(e: &Term, bound: &[String], out: &mut Vec<String>) {
+        match e {
+            Term::Var(v) => {
+                if !bound.contains(v) {
+                    out.push(v.clone())
+                }
+            }
+            Term::Lit(_) => {}
+            Term::Succ(a) => expr(a, bound, out),
+            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); expr(a, bound, out);
+                expr(c, bound, out)
+            }
+            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
+                expr(f, bound, out);
+                for a in args {
+                    expr(a, bound, out)
+                }
+            }
+            Term::App(_, args) => { 
+                for a in args {
+                    expr(a, bound, out)
+                }
+            }
+        }
+    }
+    fn prop(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>) {
+        match p {
+            Prop::Eq(a, c) => {
+                expr(a, bound, out);
+                expr(c, bound, out)
+            }
+            Prop::Imp(p, q) | Prop::Or(p, q) | Prop::And(p, q) => {
+                prop(p, bound, out);
+                prop(q, bound, out)
+            }
+            Prop::False => {}
+            Prop::All(x, body) | Prop::Exists(x, body) => {
+                bound.push(x.clone());
+                prop(body, bound, out);
+                bound.pop();
+            }
+        }
+    }
+    let mut out = Vec::new();
+    prop(p, &mut Vec::new(), &mut out);
+    out.sort();
+    out.dedup();
+    out
+}
+
+pub fn free_vars(p: &Prop) -> Vec<String> {
+    fn expr(e: &Term, bound: &[String], out: &mut Vec<String>) {
+        match e {
+            Term::Var(v) => {
+                if !bound.contains(v) {
+                    out.push(v.clone())
+                }
+            }
+            Term::Lit(_) => {}
+            Term::Succ(a) => expr(a, bound, out),
+            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); expr(a, bound, out);
+                expr(c, bound, out)
+            }
+            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
+                expr(f, bound, out);
+                for a in args {
+                    expr(a, bound, out)
+                }
+            }
+            Term::App(_, args) => { 
+                for a in args {
+                    expr(a, bound, out)
+                }
+            }
+        }
+    }
+    fn prop(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>) {
+        match p {
+            Prop::Eq(a, c) => {
+                expr(a, bound, out);
+                expr(c, bound, out)
+            }
+            Prop::Imp(p, q) | Prop::Or(p, q) | Prop::And(p, q) => {
+                prop(p, bound, out);
+                prop(q, bound, out)
+            }
+            Prop::False => {}
+            Prop::All(x, body) | Prop::Exists(x, body) => {
+                bound.push(x.clone());
+                prop(body, bound, out);
+                bound.pop();
+            }
+        }
+    }
+    let mut out = Vec::new();
+    prop(p, &mut Vec::new(), &mut out);
+    out.sort();
+    out.dedup();
+    out
 }
