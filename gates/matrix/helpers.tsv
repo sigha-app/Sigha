@@ -284,5 +284,8 @@ lt	defs.rs	a53791cf2cb6e446
 below	defs.rs	29c123cd3ae81232
 norm_nat	defs.rs	8c88f423b758ab99
 norm_z	defs.rs	d81e600ed579ca00
-table	defs.rs	7fe498fb9076fced
+table	defs.rs	17ccff6b76a445ff
 le	defs.rs	c7bf2c84f51255bb
+
+doubled_area	defs.rs	1900a28b5c1aa258
+tripled_volume	defs.rs	e1d4910bdbca245a

@@ -573,6 +573,16 @@ pub fn table() -> Defs {
             vec!["a", "b", "k", "n"],
             value(&v("a"), &v("b"), &v("k"), &v("n")),
         ),
+        (
+            "DoubledArea",
+            vec!["b", "h", "A2"],
+            doubled_area(&v("b"), &v("h"), &v("A2")),
+        ),
+        (
+            "TripledVolume",
+            vec!["B", "h", "V3"],
+            tripled_volume(&v("B"), &v("h"), &v("V3")),
+        ),
     ];
     let mut table = Defs::default();
     for (name, params, body) in rows {
@@ -593,4 +603,19 @@ pub fn le(a: &Term, b: &Term) -> Prop {
         "k".to_string(),
         Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
     )
+}
+
+/// `DoubledArea(b, h, A2)`: `A2 = b*h`, the doubled area of a right triangle.
+///
+/// The row names the doubled quantity and not the area: at `b = h = 1` no natural
+/// `A` satisfies `2*A = b*h`, so a row that named `A` would name a value that does
+/// not always exist.
+pub fn doubled_area(b: &Term, h: &Term, a2: &Term) -> Prop {
+    Prop::Eq(a2.clone(), b.clone() * h.clone())
+}
+
+/// `TripledVolume(B, h, V3)`: `V3 = B*h`, the tripled volume of a pyramid, for the
+/// same reason: `3*V = B*h` has no natural `V` at `B = h = 1`.
+pub fn tripled_volume(base: &Term, h: &Term, v3: &Term) -> Prop {
+    Prop::Eq(v3.clone(), base.clone() * h.clone())
 }
