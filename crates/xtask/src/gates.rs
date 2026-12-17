@@ -9,8 +9,9 @@
 //!
 //! ## A deleted branch takes its documents with it, and nothing guards them
 //!
-//! `docs/removed-theorems.md` and `docs/removed-routes.md` are the record a theorem
-//! gets before a branch is deleted. There is no such record for the documents: a
+//! A theorem used to get a record here before its branch was deleted, and the owner
+//! removed those records: a list of what is gone is a debt ledger. There is no such
+//! record for the documents either: a
 //! `README.md`, a page under `crates/burhan/docs`, any `.md` a branch edited goes
 //! with the branch and no gate notices. Before deleting one, list the files in it
 //! that are not code and say where each one lives - on main, in another live
