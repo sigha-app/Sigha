@@ -56,7 +56,6 @@ left is the interpreter, the library, and the calculator that drives them.
 - src/pow.rs     powers: `Pow(a, b, c)` is `a ^ b = c`, unique in `c` by a theorem, and
   computable at two numerals by stepping the rules
 - src/order.rs   `<=`, derived from its definition: `a <= b` when some `k` makes `a + k = b`
-- src/machine.rs one generic source `double_plus_one<T: Arith>` run at u64 and at Expr; certificate checker
 - src/z.rs       integers as pairs: `(a, b)` is `a - b`, and `a + d = c + b` is what makes
   two pairs the same integer. Addition, and transitivity: two integer equalities compose.
   The product is `(a*e + b*f, a*f + b*e)`, and it costs: the formula itself 2, the
@@ -185,9 +184,6 @@ left is the interpreter, the library, and the calculator that drives them.
   No rule is added and the three pinned numbers do not move.
 - src/defs.rs    definitions: a checked table of `name | parameters | body`, unfolded before
   the kernel sees a term. A name is notation, never a rule
-- src/pi.rs      the Pi layer: sorts with levels, dependent function types, a bidirectional
-  checker and definitional equality as beta plus alpha. A second layer above the kernel, not in
-  it: that layer adds no rule and moves none of the three pinned numbers
 - tests/implication.rs 1 test: `imp_intro` and `imp_elim`, the step each of them must refuse, and the cancellation they unlock
 - tests/bounds.rs 5 tests: the four bounds lemmas at the widths the readers write, and the two H.264 constants the readers refuse past, proved at the number `sigha-limits` carries
 - tests/proofs.rs 18 tests: accepts bound 2^63-1; rejects 2^63, forged numerals, broken chains, missing/wrong/extra-hypothesis certificates, x*x+1; three that the certified count is the one the tree calls; the division transports; the integer rung
@@ -239,7 +235,7 @@ left is the interpreter, the library, and the calculator that drives them.
 - Definitions are notation and recursion is not supported. `defs::Defs` accepts `name | parameters | body`, refuses a body that mentions its own name or that closes a cycle, and unfolds every application before the kernel sees a term; `mk` refuses a theorem that still names one. A recursive definition would need a termination check and a rule that is not notation, so it is refused rather than accepted and unrolled.
 - `subst` refuses a term that a binder would capture, and `induction` refuses a premise that depends on the induction variable. It refuses; it never renames.
 - Binding to real code is by single-source generics over the `Arith` trait; it does not read arbitrary Rust. Compiler behaviour is assumed to match the u64 reading.
-- The Pi layer (`src/pi.rs`) is the first typed thing in the crate, and it is a second layer and
+- The Pi layer went with the old proof layer. It was a second layer and
   not part of the kernel: sorts (`Prop`, `Type n`) with `Sort n : Sort (n+1)` and `imax`,
   dependent function types with `lam` and application, one `infer` and one `check`, definitional
   equality as beta plus alpha-equivalence, and capture-avoiding substitution. That layer adds

@@ -4,7 +4,7 @@ Written on `2e058887`. Every claim below carries one of five marks, and a claim 
 a mark is a mistake in this page:
 
 - **registered** - a theorem a `derived()` list names, with the `steps()`,
-  `occurrences()` and `derivation_state` the index carries for it in
+  `occurrences()` and the derivation state the index carries the index carries for it in
   `docs/burhan-library.md` and the pin `gates/catalogue.tsv`, both read at `2e058887`.
   None of these numbers was produced by running anything: there is no Rust toolchain on
   the machine this page was written on, so `cargo xtask catalogue` has not run here.
@@ -22,8 +22,8 @@ without a tree beside it is not a number, it is a remembered number.
 
 Every `eisenstein.rs` line at 2408 or higher on this page is read at `2e058887`, except `2408`
 itself, which is read at `5185eaa1` - the tree where `conjugate_coords` landed. The two spaces
-disagree: `conjugate_product` is `eisenstein.rs:2414` at `2e058887` and `:2422` at `5185eaa1`,
-and `norm_is_zero_at_zero` is `:2456` there and `:2459` here. Everything below 2408 holds on
+disagree: the product-of-conjugates lemma is `eisenstein.rs:2414` at `2e058887` and `:2422` at `5185eaa1`,
+and the norm-zero direction is `:2456` there and `:2459` here. Everything below 2408 holds on
 both.
 
 ## 1. The mirror
@@ -40,10 +40,10 @@ tree leans on it.
 - **comment** the mirror is a value here, not a rule. The conjugate is built by hand in two
   places in `crates/burhan/src`, and in both out of the element's own coordinates:
   `conjugate_coords` (`eisenstein.rs:2408-2413`, `r1: z.r1 + z.i2`, `r2: z.r2 + z.i1`,
-  `i1: z.i2`, `i2: z.i1`) and inline at `eisenstein_nt.rs:957-963` inside `unit_of_norm_one`,
+  `i1: z.i2`, `i2: z.i1`) and inline in the deleted integer-norm module inside the unit-of-norm-one proof,
   under the comment "The conjugate: `(a1 + b2, a2 + b1, b2, b1)`". In the derivation that uses
   it, everything after is ordinary - `distributed`, `same_terms`, `chain`, `add_congr`,
-  `z_elim`, `z_intro`, `add_zero_at`, `add_comm_at`, `and_intro`. No rule in the kernel
+  `z_elim`, `z_intro`, the add-zero instance, `add_comm_at`, `and_intro`. No rule in the kernel
   conjugates anything, and none is named for it.
 - **measured** the proofs of `Z` are built without it. `z_add_assoc` (`z.rs:78`),
   `z_cancel_right` (`z.rs:127`) and `z_injective` (`z.rs:155`) use `peano::add_assoc_at`,
@@ -53,7 +53,7 @@ tree leans on it.
   induction."
 - **absent** the index carries no count for any of the three, and the reason is structural:
   `catalogue::MODULES` is `[(&str, List); 23]` (`crates/burhan/src/catalogue.rs:79-103`) and
-  `collect_entries` walks only those 23 `derived()` lists
+  the index collector walks only those 23 `derived()` lists
   (`crates/xtask/src/catalogue.rs:556-560`), so a theorem no list names has no row in
   `--dump-rows` and is not one of the 278. All three are in the unregistered list at
   `docs/burhan-library.md:1406-1409`.
@@ -76,43 +76,43 @@ tree leans on it.
   4c36699b -- docs/burhan-library.md` exits `1` and prints nothing - that is the shape the
   conjugate takes in the pair encoding, and no statement in the index carries it.
 - **registered** the nearest rows are about the norm and not about the mirror:
-  `norm_is_zero_at_zero` (`eisenstein.rs:2456`, 74 steps / 204 occurrences, `emittable`),
-  `norm_nat_swap` (`eisenstein.rs:2600`, 167 / 168, `emittable`), `element_norm_unique`
-  (`eisenstein_nt.rs:911`, 133 / 171, `emittable`), `unit_of_norm_one`
-  (`eisenstein_nt.rs:947`, 1,152 / 6,390, `emittable`).
-- **comment** `element_norm_unique` is uniqueness of the norm's value - its own doc says
+  the norm-zero direction (`eisenstein.rs:2456`, 74 steps / 204 occurrences, `emittable`),
+  `norm_nat_swap` (`eisenstein.rs:2600`, 167 / 168, `emittable`), the norm-uniqueness lemma
+  (133 / 171, `emittable`), the unit-of-norm-one proof
+  (1,152 / 6,390, `emittable`).
+- **comment** the norm-uniqueness lemma is uniqueness of the norm's value - its own doc says
   "`N(x) = n -> N(x) = n' -> n = n'`: the norm has one value" - which is next door to the
   mirror and is not it.
 
 ## 2. Two conjugates on main
 
-`unit_of_norm_one` builds the conjugate correctly, inline, as `(a1 + b2, a2 + b1, b2, b1)`:
+the unit-of-norm-one proof builds the conjugate correctly, inline, as `(a1 + b2, a2 + b1, b2, b1)`:
 real `a-b`, imaginary `-b`. Three other places build `(c1, c2, d2, d1)` instead: the real
 pair untouched and the imaginary pair swapped, which is `c - d*w`. That is the conjugate
 of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
 
-- **measured** the right one: `crates/burhan/src/eisenstein_nt.rs:947`, the pair built at
-  `:957-962`. `git grep -n 'the conjugate is' 4c36699b -- crates/burhan/src/eisenstein_nt.rs`
-  prints line 939, whose text is `/// the conjugate is` followed by the pair `(a1 + b2, a2 + b1, b2, b1)`.
+- **measured** the right one: the deleted integer-norm module, the pair built at
+  `:957-962`. `git grep -n 'the conjugate is' 4c36699b -- crates/burhan/src`
+  printed line 939 of the module that is now gone, whose text is `/// the conjugate is` followed by the pair `(a1 + b2, a2 + b1, b2, b1)`.
   It is registered at 1,152 steps / 6,390 occurrences, `emittable`.
 - **measured** the wrong ones, all of the form `let bar/conj = Coords::new(..., i2, i1)`:
-  `conjugate_product` at `eisenstein.rs:2414` with its local `bar` at `:2418`,
-  `coordinate_division` at `:7079`, `coordinate_division_scripted` at `:7138`. None of the
+  the product-of-conjugates lemma at `eisenstein.rs:2414` with its local `bar` at `:2418`,
+  the coordinate-division script at `:7079`, the scripted coordinate-division proof at `:7138`. None of the
   three is in a `derived()` list: `git grep -n '"coordinate_division"' 4c36699b -- crates/`
   prints nothing, and `git grep -n '"conjugate_product"' 4c36699b -- crates/` prints nothing
   either.
-- **comment** `conjugate_product`'s doc at `eisenstein.rs:2409-2412` states the wrong rule
+- **comment** the product-of-conjugates lemma's doc at `eisenstein.rs:2409-2412` states the wrong rule
   in words: "The conjugate is that factor with its imaginary pair swapped, so both are the
   same theorem at `(c1, c2, d2, d1)`".
 - **measured** the change: on `origin/lane/sharp-third-assembly`, `cae1674d` adds
   `conjugate_coords` (`r1: z.r1 + z.i2`, `r2: z.r2 + z.i1`, `i1: z.i2`, `i2: z.i1`) and
   replaces the local `bar` construction with `let bar = conjugate_coords(beta);`. Inside
-  `conjugate_product` that is 6 lines out and 1 in, and the function goes from 34 lines to 29.
+  the product-of-conjugates lemma that is 6 lines out and 1 in, and the function goes from 34 lines to 29.
 - **measured** and it is on main, as a cherry-pick and not a merge: `5185eaa1`
   (`burhan: conjugate omega to its inverse`) is on main's history, and
   `git merge-base --is-ancestor 5185eaa1 4c36699b` exits `0`. Its change to `eisenstein.rs` is
   identical to the patch cut for this page (`04656da2`), and it adds one row to
-  `gates/matrix/helpers.tsv` - for `same_coords` (`eisenstein.rs`, `4111bf72183f2286`), and not
+  `gates/matrix/helpers.tsv` - for the same-coordinates check (`eisenstein.rs`, `4111bf72183f2286`), and not
   for `conjugate_coords`, which is the conjugate itself (`eisenstein.rs:2408`) and gets no row
   there.
   `git merge-base --is-ancestor cae1674d 4c36699b` still exits non-zero. That command proves one
@@ -123,32 +123,32 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
   prevent.
 - **measured** the three tests ran at the gate: `5185eaa1` carries a `Checked-by: the merge
   gate (cargo test -p burhan --lib ...)` line naming
-  `conjugation_fixes_one_and_sends_omega_to_its_inverse`,
-  `conjugation_is_an_involution_on_signed_pairs` and
-  `an_element_times_its_conjugate_is_its_real_integer_norm`, and records that all three pass
+  the test that fixes one and sends omega to its inverse,
+  the involution test and
+  the test that an element times its conjugate is its norm, and records that all three pass
   on that tree.
 
 ## 3. The theorem the mirror used to have
 
-- **measured** `conj_is_multiplicative`, 39,467 kernel steps by `crates/burhan/README.md:387`,
-  was registered in `eisenstein` and removed in `a19ab833` with `ring.rs`: the commit
-  message lists it among the seventeen `eisenstein` names, and `docs/removed-theorems.md:21`
+- **measured** the multiplicative-conjugate lemma, 39,467 kernel steps by `crates/burhan/README.md:387`,
+  was registered in `eisenstein` and removed in `a19ab833` with the deleted ring module: the commit
+  message lists it among the seventeen `eisenstein` names, and the record of what `a19ab833` removed
   carries the row `| conj_is_multiplicative | 385 | 39,467 | removed in a19ab833 |`.
 - **comment** the README line about it still gives the right conjugate - "`conj(x)` is
   `(a - b, -b)`" at `crates/burhan/README.md:388` - which is the conjugate the code no
-  longer builds in `conjugate_product`.
+  longer builds in the product-of-conjugates lemma.
 - **absent** no function by that name is in the tree:
   `git grep -n 'fn conj_is_multiplicative' 4c36699b -- crates/` prints nothing.
 
 ## 4. `preimage` was never code
 
 - **measured** `git grep -n -i -E 'pre-?image' 4c36699b -- .` prints two lines, both comments:
-  `crates/burhan/src/c3.rs:394` ("Defining the positive class as the preimage of `e` would
+  the deleted sign module ("Defining the positive class as the preimage of `e` would
   make closure something to prove about one particular map") and
   `crates/burhan/src/eisenstein.rs:97` (the preimage of `alpha` modulo `beta` as "the `q`
   that minimises `|alpha - q*beta|`").
 - **measured** `git log --all -S preimage --oneline` prints five commits, all of them
-  comment edits in `eisenstein.rs`, `c3.rs` and `tensor.rs`. The word has never named a
+  comment edits in `eisenstein.rs` and the deleted sign and tensor modules. The word has never named a
   function, a theorem or a file.
 - **absent** the two statements that doc describes are not in the tree:
   `git grep -n 'element_euclid\|element_to_region' 4c36699b -- crates/burhan/src` prints
@@ -180,7 +180,7 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
 - **paper** the two numbers differ because the rhombus is not the Voronoi cell. The cell is
   the hexagon cut by the six units `+-1`, `+-w`, `+-w^2`, and its inradius is `1/sqrt(3)`,
   which is smaller than the rhombus's `sqrt(3)/2`.
-- **registered** the corner is attained and not slack: `sharp_bound_attained`
+- **registered** the corner is attained and not slack: the attained-corner proof
   (`eisenstein.rs:5165`, 7 steps / 7 occurrences, `emittable`) proves
   `(3 * ((1 * 1) + (2 * 1))) = (3 * 3)`, which is `3*(1 + 2) = 3*3`.
 
@@ -196,9 +196,9 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
   conjugate sends `w` to `-1 - w`; the `Z[i]` one sends it to `-w`. They differ at the
   first element anybody would try.
 - **absent** the tree states nothing about this splitting. Its only `Z/7` material is a
-  different question - `crates/burhan/src/c3.rs:215`, "a multiplicative sign to three
+  different question - the deleted sign module, "a multiplicative sign to three
   values, on the units of `Z/7`" - and the theorem it ends in,
-  `the_sign_cannot_be_closed` (`c3.rs:427`, 0 steps / 27 occurrences), is one of the
+  the sign theorem (0 steps / 27 occurrences), is one of the
   twenty the index carries with a hole in its derivation.
 
 ## 8. What the workstream's first words came to
@@ -227,14 +227,14 @@ The sharp bound is not a result beside the division; it is the division.
   division, and the constant `3` is the strength of the division rather than a remark about
   it.
 - **registered** three region lemmas reach the same conclusion, `exists k. 3*n + k = N*N`:
-  `region_sharp` (built at `eisenstein.rs:3599`, registered through `region_sharp_stated` at
-  `:3725`; 4,302 steps / 35,022 occurrences, `emittable`), `region_mixed` (`:3898`, through
-  `region_mixed_stated` at `:4018`; 4,422 / 35,570), `region_same` (`:4052`, through
-  `region_same_stated` at `:4138`; 8,447 / 70,454).
-- **registered** `sharp_bound_attained` (`eisenstein.rs:5165`, 7 steps / 7 occurrences,
+  the sharp-region lemma (built at `eisenstein.rs:3599`, registered through the sharp-region lemma as stated at
+  `:3725`; 4,302 steps / 35,022 occurrences, `emittable`), the mixed-region lemma (`:3898`, through
+  the mixed-region lemma as stated at `:4018`; 4,422 / 35,570), the same-sign lemma (`:4052`, through
+  the same-sign lemma as stated at `:4138`; 8,447 / 70,454).
+- **registered** the attained-corner proof (`eisenstein.rs:5165`, 7 steps / 7 occurrences,
   `emittable`) proves `(3 * ((1 * 1) + (2 * 1))) = (3 * 3)`: the corner of the region is
   reached, so the constant is not slack there.
-- **measured** the last step exists and is not registered: `sharp_step`
+- **measured** the last step exists and is not registered: the last step
   (`eisenstein.rs:4640`) carries `3n + j = N*N`, `(N*N)*Nr = M*n` and `N = S(p)` to
   `exists k. 3*Nr + k = M`. `git grep -n '"sharp_step"' 4c36699b -- crates/` prints nothing, and
   its only caller is the test at `eisenstein.rs:5995`.
@@ -248,7 +248,7 @@ The sharp bound is not a result beside the division; it is the division.
   nothing about the norm at all, so `beta != 0` does not give `N(beta) > 0`, and
   `N(beta) > 0` is the hypothesis the first line of this section needs.
 - **measured** the piece between those two - a nonzero natural is a successor - is
-  `succ_of_ne_zero` (`eisenstein.rs:4759`), and it is not registered either:
+  the successor-of-a-nonzero lemma (`eisenstein.rs:4759`), and it is not registered either:
   `git grep -n '"succ_of_ne_zero"' 4c36699b -- crates/` prints nothing, and its only caller is
   the test at `eisenstein.rs:6030`.
 
@@ -316,19 +316,19 @@ eight - and that is where the 373,071 steps come from. The tree's proof is a nor
 both sizes, and the structural route is described below with half of it unbuilt.
 
 - **paper** `N(x*y) = N(x)*N(y)` follows from a multiplicative conjugate plus commutativity and
-  associativity of the element product. The conjugate lemma existed (`conj_is_multiplicative`,
-  39,467, `absent` since `a19ab833`), and it was itself `collect_side`, so it is not a route
+  associativity of the element product. The conjugate lemma existed (the multiplicative-conjugate lemma,
+  39,467, `absent` since `a19ab833`), and it was itself the collector, so it is not a route
   around the normaliser. The associativity it needs exists on the real axis only
   (`mul_real_is_associative`, 131,253, `emittable`); the `w` axis is recorded as killed for
   memory at every limit tried. **The join was never built: at `a19ab833^` no `norm_mul` theorem
   of any kind exists.**
-- **measured** the chain behind "it was itself `collect_side`", so that the sentence is not
-  taken on trust: `prove::sum_equal` (`a19ab833^:crates/burhan/src/prove.rs:1000`) was three
-  lines, `crate::ring::same_sum(left, right)`; `ring::same_sum` (`ring.rs:285`) was fifteen
-  lines around `ring_nf`, which is `ring_nf_within` (`ring.rs:190`, ninety lines), and its body
-  is `expand` on both sides and then `collect_side` on both (`ring.rs:228`, `:230`). So the
+- **measured** the chain behind "it was itself the collector", so that the sentence is not
+  taken on trust: the old prover's `sum_equal` was three
+  lines, `crate::ring::same_sum(left, right)`; `ring::same_sum` (the deleted ring module) was fifteen
+  lines around the ring normaliser in the deleted ring module, ninety lines, and its body
+  is `expand` on both sides and then the collector on both. So the
   39,467 is the price of the same normaliser, not of a cheaper one.
-- **measured** and the degree line, which is a limit and not a bypass: `conj_is_multiplicative`
+- **measured** and the degree line, which is a limit and not a bypass: the multiplicative-conjugate lemma
   was degree two in the eight coordinates, so it stayed under `prove::expand`'s monomial limit,
   where the degree-four multiplicativity identity does not. That is a limit it fits under, not
   a normalisation it skips. Its own doc at `a19ab833^` says so, and
@@ -336,7 +336,7 @@ both sizes, and the structural route is described below with half of it unbuilt.
 - **comment** the README's sentence - the multiplicativity "is built through this instead" -
   was a plan and not a record: at `a19ab833^`, `git grep -n 'fn .*norm.*mul' a19ab833^ --
   crates/burhan/src` prints nothing, so no `norm_mul` of any kind existed then. What the tree
-  has now (`norm_mul_z`, `norm_mul_at`, `norm_mul_at_mirror`, `norm_mul_at_unconditional`) was
+  has now (the multiplicativity on the other carrier, `norm_mul_at`, the multiplicativity at the mirror, the unconditional multiplicativity) was
   added afterwards, by the normalisation route.
 
 So the structural route is described here and half built, not known and cheap: its conjugate
