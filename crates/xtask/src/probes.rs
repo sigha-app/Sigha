@@ -158,18 +158,6 @@ fn term_row(root: &Path, row: &Row, other: &Row) -> Result<(), String> {
 }
 
 
-/// Run an instrument over two inputs known to differ, and fail if they agree.
-///
-/// An instrument that returns the same answer for every input is not measuring: `search`
-/// reported `nodes=18 closed=0` for every row of a file it could not parse, `add_zero`
-/// included, and the output looked like a result. Whoever happens to know the right answer
-/// for one row should not be what catches that, so the instrument is made to prove it can
-/// tell two cases apart before any row is read.
-fn instrument_differs(program: &str, args: &[&str]) -> Result<(), String> {
-    let (_, a) = call(Path::new("."), program, args)?;
-    Ok(())
-}
-
 /// `search <file>`: for a statement that must stay open, the node count it explores.
 ///
 /// The row's `steps` field carries the node count and its `outcome` must be `open`. A
@@ -186,7 +174,23 @@ fn search_row(root: &Path, row: &Row, other: &Row) -> Result<(), String> {
         .ok_or_else(|| format!("{}: `{}` is not in {}", row.name, row.compare, row.file))?;
     let one = root.join("target/probes-one.tsv");
     std::fs::write(&one, format!("{line}\n")).map_err(|e| format!("{}: {e}", one.display()))?;
-    let (_, text) = call(root, "./target/debug/search", &[one.to_str().unwrap_or("")])?;
+    // A `shortest` row says `depth=N,nodes=M,witness=NAME` in its step column, and it is
+    // two searches on the same statement: the proof at the depth it was measured at, and
+    // no proof one step shorter. One search alone cannot tell "nothing is this short"
+    // from "this tool cannot say the witness", because an alphabet that cannot reach the
+    // witness reports zero closures at every depth - so the second search is what makes
+    // the first one a measurement, and the pair is the row.
+    let spec = search_spec(&row.steps);
+    let depth = spec.depth.unwrap_or(6);
+    let mut args: Vec<String> = vec![one.to_str().unwrap_or("").to_string()];
+    args.push("--depth".to_string());
+    args.push(depth.to_string());
+    if let Some(witness) = &spec.witness {
+        args.push("--witness".to_string());
+        args.push(witness.clone());
+    }
+    let borrowed: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
+    let (_, text) = call(root, "./target/debug/search", &borrowed)?;
     let line = text
         .lines()
         .find(|l| l.starts_with(&format!("{}\t", row.compare)))
@@ -195,6 +199,57 @@ fn search_row(root: &Path, row: &Row, other: &Row) -> Result<(), String> {
         .split_whitespace()
         .find_map(|w| w.strip_prefix("nodes="))
         .ok_or_else(|| format!("{}: the row has no node count: {line}", row.name))?;
+    let closes = line
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("closed="))
+        .and_then(|c| c.parse::<usize>().ok())
+        .ok_or_else(|| format!("{}: the row has no closure count: {line}", row.name))?;
+    match row.outcome.as_str() {
+        "shortest" => {
+            let Some(want) = &spec.nodes else {
+                return Err(format!(
+                    "{}: a `shortest` row carries `depth=`, `nodes=` and `witness=` in its step column",
+                    row.name
+                ));
+            };
+            if closes == 0 {
+                return Err(format!(
+                    "{}: nothing closes `{}` at depth {depth} with witness {:?}, so the row is not measuring the proof it claims: {line}",
+                    row.name, row.compare, spec.witness
+                ));
+            }
+            if nodes != want {
+                return Err(format!(
+                    "{}: explores {nodes} nodes at depth {depth} and the row says {want}",
+                    row.name
+                ));
+            }
+            let shorter = depth.saturating_sub(1);
+            let mut args: Vec<String> = vec![one.to_str().unwrap_or("").to_string()];
+            args.push("--depth".to_string());
+            args.push(shorter.to_string());
+            if let Some(witness) = &spec.witness {
+                args.push("--witness".to_string());
+                args.push(witness.clone());
+            }
+            let borrowed: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
+            let (_, text) = call(root, "./target/debug/search", &borrowed)?;
+            let line = text
+                .lines()
+                .find(|l| l.starts_with(&format!("{}\t", row.compare)))
+                .ok_or_else(|| {
+                    format!("{}: `search` reported nothing at depth {shorter}", row.name)
+                })?;
+            if !line.contains("closed=0") {
+                return Err(format!(
+                    "{}: `{}` closes in {shorter} steps, so the row's depth is not the shortest: {line}",
+                    row.name, row.compare
+                ));
+            }
+            return Ok(());
+        }
+        _ => {}
+    }
     if !line.contains("closed=0") {
         return Err(format!(
             "{}: `{}` now closes - {} - so the claim that no sequence closes it is no longer true",
@@ -208,11 +263,41 @@ fn search_row(root: &Path, row: &Row, other: &Row) -> Result<(), String> {
     Ok(())
 }
 
+/// The `depth=`, `nodes=` and `witness=` fields a `shortest` row carries.
+struct SearchSpec {
+    depth: Option<usize>,
+    nodes: Option<String>,
+    witness: Option<String>,
+}
+
+fn search_spec(steps: &str) -> SearchSpec {
+    let mut spec = SearchSpec { depth: None, nodes: None, witness: None };
+    for piece in steps.split(',') {
+        let Some((key, value)) = piece.split_once('=') else { continue };
+        match key.trim() {
+            "depth" => spec.depth = value.trim().parse().ok(),
+            "nodes" => spec.nodes = Some(value.trim().to_string()),
+            "witness" => spec.witness = Some(value.trim().to_string()),
+            _ => {}
+        }
+    }
+    spec
+}
+
 /// `search` and `why` are run on two inputs known to differ, and both must differ.
 ///
 /// `add_zero` closes in two steps and `O2` does not close at all; `why` at `intros` refuses
 /// `identity` for one and accepts it for the other. If either instrument returns the same
 /// text for both, it is not measuring and the rows below it are not measurements either.
+///
+/// What this does **not** catch: both of its inputs are statements with no witness in
+/// them, so an alphabet that cannot say a witness returns `closed=0` for both and this
+/// check passes. That is exactly the shape of the false row a `shortest` row replaces -
+/// `forall a. exists q. a + q = a + a` closes in three words and the tool reported no
+/// closure at any depth, because `exists a` was not among its eighteen words. The check
+/// that closes that hole is inside the `shortest` row itself: the same statement at the
+/// depth it was measured at and one step shorter, so an alphabet that cannot reach the
+/// witness fails the row loudly instead of recording a zero.
 fn search_self_check(root: &Path) -> Result<(), String> {
     let closes = root.join("gates/probes/self-check-closes.tsv");
     let open = root.join("gates/probes/self-check-open.tsv");

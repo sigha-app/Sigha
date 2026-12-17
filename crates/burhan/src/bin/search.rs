@@ -28,6 +28,23 @@ const WORDS: &[&str] = &[
     "exists (k + S(j) + S(0))",
 ];
 
+/// The words the walk may use, plus one witness the caller names.
+///
+/// The alphabet is fixed and a witness that is not in it cannot be reached, so a
+/// statement whose proof introduces `q` walks every node there is and reports zero
+/// closures: a number that looks like "no proof is this short" and means "this tool
+/// cannot say the word". The caller names the witness and the walk gets
+/// `obtain <witness>` and `exists <witness>`.
+fn words(witnesses: &[String]) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = WORDS.to_vec();
+    for witness in witnesses {
+        for word in [format!("obtain {witness}"), format!("exists {witness}")] {
+            out.push(Box::leak(word.into_boxed_str()));
+        }
+    }
+    out
+}
+
 fn run(goal: &str, steps: &[&str]) -> burhan::measure::Row {
     let mut text = String::from("script 1\ngoal: ");
     text.push_str(goal);
@@ -48,11 +65,18 @@ struct Walk {
     deepest: usize,
 }
 
-fn walk(goal: &str, steps: &mut Vec<&'static str>, depth: usize, max: usize, w: &mut Walk) {
+fn walk(
+    goal: &str,
+    steps: &mut Vec<&'static str>,
+    depth: usize,
+    max: usize,
+    words: &[&'static str],
+    w: &mut Walk,
+) {
     if depth == max {
         return;
     }
-    for word in WORDS {
+    for word in words {
         steps.push(word);
         w.nodes += 1;
         let row = run(goal, steps);
@@ -66,7 +90,7 @@ fn walk(goal: &str, steps: &mut Vec<&'static str>, depth: usize, max: usize, w: 
                 if depth + 1 > w.deepest {
                     w.deepest = depth + 1;
                 }
-                walk(goal, steps, depth + 1, max, w);
+                walk(goal, steps, depth + 1, max, words, w);
             }
             Some(_) => {}
         }
@@ -75,11 +99,32 @@ fn walk(goal: &str, steps: &mut Vec<&'static str>, depth: usize, max: usize, w: 
 }
 
 fn main() {
-    let path = std::env::args().nth(1).expect("a statements file");
-    let depth: usize = std::env::args()
-        .nth(2)
-        .and_then(|d| d.parse().ok())
-        .unwrap_or(6);
+    // `search <file> [--depth N] [--witness NAME]...`, and a bare number after the
+    // file is still read as the depth: the depth was the second argument before it
+    // was a flag, and a caller that writes it that way is not wrong.
+    let mut args = std::env::args().skip(1);
+    let path = args.next().expect("a statements file");
+    let mut depth: usize = 6;
+    let mut witnesses: Vec<String> = Vec::new();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--depth" => {
+                depth = args
+                    .next()
+                    .and_then(|d| d.parse().ok())
+                    .expect("`--depth` takes a number");
+            }
+            "--witness" => {
+                witnesses.push(args.next().expect("`--witness` takes a name"));
+            }
+            other => {
+                depth = other.parse().unwrap_or_else(|_| {
+                    panic!("`{other}` is not a depth; the usage is `search <file> [--depth N] [--witness NAME]`")
+                })
+            }
+        }
+    }
+    let words = words(&witnesses);
     let text = std::fs::read_to_string(&path).expect("the file reads");
     let out = std::io::stdout();
     let mut out = out.lock();
@@ -96,7 +141,7 @@ fn main() {
             deepest: 0,
         };
         let mut steps: Vec<&'static str> = Vec::new();
-        walk(goal, &mut steps, 0, depth, &mut w);
+        walk(goal, &mut steps, 0, depth, &words, &mut w);
         let _ = writeln!(
             out,
             "{name}\tnodes={}\tdeepest_open={}\tclosed={}",

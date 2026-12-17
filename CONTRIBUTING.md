@@ -45,6 +45,26 @@ report.
   baselines are per-machine, the PDF folder is on the owner's machine, and `prepush`
   is a step `cargo xtask push` runs rather than a workflow.
 
+### A check that cannot fail is not a check
+
+`search` walks a fixed alphabet of words, so a statement whose proof needs a word
+outside it reports `closed=0` at every depth. A `kind = search` row read that as "no
+short sequence closes this", and the gate accepted it: `forall a. exists q. a + q =
+a + a` closes in three words, `intros; exists a; identity`, and the row recorded a
+zero because `exists a` was not one of the eighteen words. The number was true and
+the claim was false, which is the whole failure mode of this repository in one row.
+
+Two things changed. The witness is an argument (`--witness a` adds `obtain a` and
+`exists a`), and a row that claims a shortest proof is two searches on the same
+statement: at the depth it was measured at it must find the proof, and one step
+shorter it must find none. An alphabet that cannot reach the witness fails the first
+search loudly instead of recording a zero.
+
+`search_self_check` does not catch this and never could: its two inputs are a closing
+statement and an open one, so it proves the instrument can tell those apart, and both
+of its inputs are witness-free - an instrument blind to witnesses answers both
+correctly. The pair inside the row is what closes that hole.
+
 ### An ancestry check is not a gate on a shallow clone
 
 `git merge-base --is-ancestor <sha> main` answers "no" both when the commit is not an

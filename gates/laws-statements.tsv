@@ -55,3 +55,4 @@ K-kraft_two_pow_is_a_successor	-
 K-kraft_two_pow_respects_the_measure	-
 K-kraft_weight_at_least_one	-
 K-kraft_weight_scale	-
+le_self_add	forall a. exists q. a + q = a + a
