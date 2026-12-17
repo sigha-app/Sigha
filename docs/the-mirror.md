@@ -203,8 +203,6 @@ of `Z[i]`, where `i^2 = -1`, and not of `Z[omega]`.
 
 ## 8. What the workstream's first words came to
 
-- **registered** Grassmann: five theorems, 1,993 occurrences. `gates/catalogue.tsv:40` is
-  `grassmann 5 1993 0 462b77949a0a7dbe`.
 - **comment** `gauss.rs` never held the reduction. Its own module doc, in its last version
   at `a19ab833^`, ends with "Not here either: the discriminant `b^2 - 4 a c`, the rotation
   `[a, b, c] |-> [c, -b, a]`, the centring choice of `q`, and the descent loop."

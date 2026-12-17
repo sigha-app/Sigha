@@ -31,7 +31,7 @@ show_prop	artifact.rs	aabcca0ef41746c0
 parse_term	artifact.rs	4a2289953cdebb5b
 parse_prop	artifact.rs	575d0f1df9b2624e
 entries	attempt.rs	d6e6dfec3bee03f3
-unknown_builders	attempt.rs	b4204196baff1182
+unknown_builders	attempt.rs	8b54c1975e7980c4
 attempt	attempt.rs	55e96daaa16f99b2
 attempt_in	attempt.rs	e3619e79636afede
 prove_with	attempt.rs	25f48dfe030e5390
@@ -163,14 +163,6 @@ evaluate	gauss.rs	26e0e0455ab0ecf8
 shear	gauss.rs	1ad3d4cc5f8298a0
 disc	gauss.rs	41e648492ce23c16
 rotate	gauss.rs	696a0315ef2d8f63
-blades	grassmann.rs	47cea32ddf7f0b66
-zero	grassmann.rs	3d66ab958d2ed86a
-blade	grassmann.rs	362546d9026b8542
-variables	grassmann.rs	79bf5e0d3c9b4d26
-vector	grassmann.rs	83e3ac9c3c286c93
-add	grassmann.rs	9b315e1186f82617
-neg	grassmann.rs	c4ca6a33d1bd8185
-mul	grassmann.rs	75161d480b1248fc
 var	kernel.rs	b3f0f268da0ac7aa
 lit	kernel.rs	099a44608df6b4fd
 zero	kernel.rs	1a58632bdf781008

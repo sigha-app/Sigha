@@ -168,7 +168,6 @@ unit cell's area.
 - No module defines `B` or `W`. There is no polarisation, parallelogram, symmetry,
   antisymmetry or Pythagoras theorem.
 - `B^2 + 3*W^2 = 4*N(u)*N(v)` is stated nowhere, in either basis.
-- `top_coefficient_is_the_determinant`: `grassmann.rs`'s module doc names it
   (lines 17-25) and the module on this base registers five theorems, and this is
   not one of them. The `e_12` coordinate of a product of two vectors
   is the two-by-two determinant by the table's own arithmetic; the theorem that
