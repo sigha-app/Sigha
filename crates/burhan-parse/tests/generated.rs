@@ -8,10 +8,7 @@
 
 #[path = "../generated/axml_element_reader.rs"]
 mod reader;
-#[path = "../generated/axml_element_proof.rs"]
-mod proof;
 
-use burhan::kernel::Prop;
 use burhan_parse::AXML_ELEMENT;
 use sigha_formats::axml::{Node, Value, encode};
 
@@ -25,13 +22,6 @@ fn the_artifacts_are_what_the_generator_emits() {
         .expect("the reader artifact is in the tree");
     assert_eq!(have, want, "the reader artifact is stale: run generate --write");
 
-    let want = AXML_ELEMENT.proof();
-    let have = std::fs::read_to_string(format!(
-        "{}/generated/axml_element_proof.rs",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-        .expect("the proof artifact is in the tree");
-    assert_eq!(have, want, "the proof artifact is stale: run generate --write");
 }
 
 /// The chunk the writer writes, as the bytes of one element with two attributes.
@@ -91,30 +81,4 @@ fn a_short_chunk_is_refused() {
     let chunk = written_chunk();
     assert!(reader::read(&chunk[..chunk.len() - 1]).is_none(), "the records must be there");
     assert!(reader::read(&chunk[..reader::HEADER - 1]).is_none(), "the header must be there");
-}
-
-#[test]
-fn the_reader_consumes_the_input() {
-    let theorem = proof::reader_consumes_the_input().expect("the length law is a theorem");
-    assert!(
-        theorem.hyps().is_empty(),
-        "the induction hypothesis is discharged by the rule, not carried: {:?}",
-        theorem.hyps()
-    );
-    let Prop::All(name, body) = theorem.concl() else {
-        panic!("the theorem is a universal statement, got {:?}", theorem.concl());
-    };
-    assert_eq!(name, "xs");
-    let Prop::Eq(_, right) = &**body else {
-        panic!("the body is an equation, got {body:?}");
-    };
-    assert_eq!(*right, burhan::kernel::Expr::Lit(0), "nothing is left after the last byte");
-    assert!(theorem.steps() > 0, "the kernel counted the rule applications");
-}
-
-#[test]
-fn the_size_relation_holds() {
-    let theorem = proof::size_relation().expect("the size relation is a theorem");
-    assert_eq!(theorem.concl(), &proof::size_statement());
-    assert!(theorem.hyps().is_empty());
 }
