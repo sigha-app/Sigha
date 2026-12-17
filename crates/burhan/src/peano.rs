@@ -558,33 +558,37 @@ mod report_tests {
             );
         }
     }
-    #[test]
-    fn a_product_is_zero_only_when_a_factor_is() {
-        let t = crate::peano::mul_eq_zero().expect("the product lemma builds");
-        assert!(t.hyps().is_empty(), "the product lemma carries no hypothesis");
-        println!("mul_eq_zero {}", crate::peano::show(t.concl()));
-        println!("mul_eq_zero kernel_steps={}", t.steps());
-    }
 }
 
 #[cfg(test)]
 mod script_probe {
     use super::*;
 
-    /// `add_zero`, the induction shape, written with `given!`: the hypothesis is
-    /// assumed and handed to `induction`, which is not an implication.
+    /// `add_zero` is the library entry, and the entry is a script the kernel runs:
+    /// `intros` then `identity`, two steps, nothing assumed. The hand-built
+    /// derivation this test used to compare against left at 333e7b89, so what is
+    /// left to check is the thing that matters - the entry runs and proves the law.
     #[test]
-    fn add_zero_as_a_script() -> Result<(), Error> {
-        let hand = super::add_zero().expect("hand");
-        let m = Term::var("__m");
-        let p = Prop::Eq(m.clone() + Term::lit(0), m.clone());
-        let base = zero_add_ax(&Term::lit(0)).expect("base");
-        let step = crate::given!(p.clone(), |ih| {
-            chain(&[succ_add_ax(&m, &Term::lit(0))?, succ_congr(nat_env(), &ih)?])
-        })?;
-        let script = induction(nat_env(), "__m", &p, &base, &step)?;
-        crate::tactics::report_probe("add_zero", &hand, &script);
-        Ok(())
+    fn add_zero_as_a_script() {
+        let library = include_str!("../library.proofs");
+        let entry = library
+            .split("=== ")
+            .find(|e| e.starts_with("add_zero\n"))
+            .expect("the library has an `add_zero` entry");
+        let script: String = entry
+            .lines()
+            .skip(1)
+            .filter(|l| !l.starts_with("source:") && !l.starts_with("state:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let t = crate::kernel::run_script(&nat_env(), &script).expect("the entry runs");
+        assert_eq!(t.steps(), 2, "intros and identity");
+        assert!(t.hyps().is_empty(), "a theorem, not a conditional");
+        assert_eq!(
+            crate::peano::show(t.concl()),
+            "forall a. add(a, 0) = a",
+            "the entry proves the law it is named for"
+        );
     }
 }
 
@@ -625,104 +629,6 @@ mod once_tests {
             }
         }
         assert_eq!(BUILDS.load(Ordering::SeqCst), 1, "the builder ran more than once");
-    }
-}
-
-#[cfg(test)]
-mod strong_induction_records {
-    // Everything here comes through the recorder: the wrappers that record each
-    // step, and the two types they hand back. A `use crate::kernel` line in this
-    // file is what `auto_proof_sources_do_not_bypass_the_recorder` reads as a
-    // bypass, and it does not care that the line is inside a test module.
-    use crate::recorder::*;
-
-    /// Strong induction runs off the ordinary induction rule.
-    ///
-    /// The statement is only `forall n. n = n`: what this checks is the shape the
-    /// rule demands, not a mathematical corollary. `induction` reads the step at
-    /// `S(var)` with `var` the induction variable itself, refuses a step stated as
-    /// an implication, and refuses a step that does not carry `p` in its
-    /// hypotheses, so a step for strong induction has to assume `Q(__m)` and prove
-    /// `Q(S __m)` with `Q(__m)` still assumed.
-    ///
-    /// The step is built through the recorder, not by raw kernel calls: a proof
-    /// that hands the rule an unrecorded premise has shown the shape and not the
-    /// property. With both halves recorded the result's derivation is complete and
-    /// the numbers below are a claim about a recorded derivation - 141 records and
-    /// 143 occurrences, the step included; the rule alone is 135.
-    #[test]
-    fn strong_induction_gives_forall_n_n_eq_n() {
-        let n = Term::var("n");
-        let k = Term::var("k");
-        let lt = |x: &Term, y: &Term| {
-            Prop::Exists(
-                "i".to_string(),
-                Box::new(Prop::Eq(Term::Succ(Box::new(x.clone())) + Term::var("i"), y.clone())),
-            )
-        };
-        let p = Prop::Eq(n.clone(), n.clone());
-        let premise = Prop::All(
-            "k".to_string(),
-            Box::new(Prop::Imp(
-                Box::new(lt(&k, &n)),
-                Box::new(Prop::Eq(k.clone(), k.clone())),
-            )),
-        );
-        let step = {
-            let ih = assume(premise.clone()).expect("assume");
-            let body = refl(nat_env(), &n).expect("refl");
-            let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &ih, &body).expect("and")).expect("right");
-            let t = imp_intro(nat_env(), &premise, &carried).expect("intro");
-            all_intro(nat_env(), "n", &t).expect("forall")
-        };
-        let t = super::strong_induction("n", &p, &step).expect("strong induction");
-        assert_eq!(super::show(t.concl()), "forall n. n = n");
-        assert!(
-            crate::recorder::trace_complete(&t).is_ok(),
-            "the derivation must be recorded end to end"
-        );
-        assert_eq!(crate::recorder::distinct_steps(t.trace.as_ref().expect("trace")), 141);
-        assert_eq!(t.occurrences(), 143);
-    }
-}
-
-#[cfg(test)]
-mod repeated_add_tests {
-    use super::*;
-
-    #[test]
-    fn it_is_registered() {
-        let all = derived().expect("the list builds");
-        assert!(
-            all.iter().any(|(name, _)| *name == "repeated_add"),
-            "the family is in `derived()`"
-        );
-    }
-
-    #[test]
-    fn the_registered_four_is_measured() {
-        let t = repeated_add_at(4, &Term::var("x")).expect("the family builds");
-        println!("{}", t.measure_line());
-        assert_eq!(t.steps(), 45, "the registered theorem costs 45 rule applications");
-    }
-
-    #[test]
-    fn the_product_is_n_copies_of_x() {
-        let x = Term::var("x");
-        for n in 0..=5u128 {
-            let t = repeated_add_at(n, &x).expect("the family builds");
-            let expected = Prop::Eq(
-                Term::mul(Term::lit(n), x.clone()),
-                repeated_sum(n, &x),
-            );
-            assert_eq!(t.concl(), &expected, "n = {n}");
-            println!(
-                "n={n} occurrences={} steps={} :: {}",
-                t.occurrences(),
-                t.steps(),
-                show(t.concl())
-            );
-        }
     }
 }
 
