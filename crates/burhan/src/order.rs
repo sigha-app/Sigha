@@ -206,6 +206,10 @@ mod antisym_tests {
     /// Two numbers each at most the other are the same number, and the claim
     /// comes out closed: no hypothesis survives, so the two `Le`s are
     /// discharged.
+    // `le_refl_as_a_script` lived here. Its subject was `le_refl`, deleted at
+    // `333e7b89`; the law is a row in `gates/probes.tsv` now and the row is a script
+    // the kernel runs, so the test that compared a hand-built proof against a scripted
+    // one has nothing left to compare.
     #[test]
     fn two_bounds_add() {
         let env = crate::data::Env::new();
@@ -237,21 +241,10 @@ mod antisym_tests {
     }
 }
 
-#[cfg(test)]
-mod script_probe {
-    use super::*;
-
-    /// `le_refl`, the floor: one `all_elim`, and `at!` is the whole script.
-    #[test]
-    fn le_refl_as_a_script() -> Result<(), Error> {
-        let a = Term::var("a");
-        let hand = super::le_refl(&a).expect("hand");
-        let z = Term::lit(0);
-        let script = le_intro(nat_env(), &a, &a, &z, &crate::at!(super::add_zero()?, &a).expect("at")).expect("le_intro");
-        crate::tactics::report_probe("le_refl", &hand, &script);
-        Ok(())
-    }
-}
+// The `script_probe` module held one test, `le_refl_as_a_script`. Its subject was
+// `le_refl`, deleted at `333e7b89`; the law is a row in `gates/probes.tsv` now and the
+// row is a script the kernel runs, so a test comparing a hand-built proof against a
+// scripted one has nothing left to compare.
 
 #[cfg(test)]
 mod lt_tests {

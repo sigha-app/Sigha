@@ -1,6 +1,6 @@
 script 1
-goal: forall x. x <= x (witness 0)
+goal: forall a. exists k. a + k = a
 steps:
   intros
-  le
-  exact_law add_zero
+  exists 0
+  identity

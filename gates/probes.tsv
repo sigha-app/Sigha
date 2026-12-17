@@ -46,3 +46,4 @@ norm_witness_short	script	proofs/norm_witness_short.script		the script ran out o
 assoc_rewrite	script	proofs/assoc_rewrite.script		refused at step 2: rewrite: the hypothesis does not occur in the goal		(a+b) + k = N -> a + (b + k) = N; rewrite is a syntactic step and the term it names is not a subterm of the goal
 assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; must print the same canonical and scope lines as assoc_right
 assoc_right	term	(a + b) + c			assoc_left	the same sum written right-associated; must print the same canonical and scope lines as assoc_left
+le_refl	script	proofs/le_refl.script	3	closed		forall a. exists k. a + k = a - a <= a, the law `order::le_refl` used to build by hand
