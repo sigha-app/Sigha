@@ -204,6 +204,12 @@ pub enum Tactic {
     /// `a + b <= N` can be used at all: an inequality is an existential, so
     /// without this the assumption is a hypothesis nothing can reach into.
     Obtain(String),
+    /// `false_elim`: close the goal from a hypothesis that is `false`.
+    ///
+    /// One of the seven rules the checker applies that the language had no word
+    /// for. The step is the rule and nothing more: it needs `false` among the
+    /// hypotheses and it does not look for a witness, because there is none.
+    FalseElim,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -432,6 +438,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Rewrite => "rewrite".into(),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
+        Tactic::FalseElim => "false_elim".into(),
     }
 }
 
@@ -972,6 +979,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 tactics.push(Tactic::Obtain(fresh));
             }
             "rewrite" => tactics.push(Tactic::Rewrite),
+            "false_elim" => tactics.push(Tactic::FalseElim),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
         c.skip_space();

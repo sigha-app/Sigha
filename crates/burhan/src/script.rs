@@ -622,6 +622,33 @@ mod tests {
         assert!(error.to_string().contains("still open"), "{error}");
     }
 
+    /// `false_elim` closes a goal from a hypothesis that is `False`, and it is the
+    /// first of the rules the checker applies that the language had no word for.
+    #[test]
+    fn false_elim_closes_the_goal_from_a_false_hypothesis() {
+        let text = "script 1\ngoal: forall a. False -> (a = a)\nsteps:\n  intros\n  false_elim\n";
+        let script = parse_text(text).expect("the script parses");
+        assert_eq!(script.steps.len(), 2, "`intros` then `false_elim`");
+        let theorem = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect("`False` among the hypotheses closes any goal");
+        assert!(
+            theorem.hyps().is_empty(),
+            "the `False` is discharged by the rule: {:?}",
+            theorem.hyps()
+        );
+        assert!(theorem.steps() > 0, "the rule counted its applications");
+    }
+
+    /// And it refuses when there is no `False` to close from, naming the step.
+    #[test]
+    fn false_elim_without_a_false_hypothesis_is_refused() {
+        let text = "script 1\ngoal: forall a. a = a\nsteps:\n  intros\n  false_elim\n";
+        let error = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect_err("nothing here is `False`");
+        assert!(error.contains("step 2"), "{error}");
+        assert!(error.contains("no hypothesis is `false`"), "{error}");
+    }
+
     /// A step nobody has is a parse error naming the word, not a step ignored.
     #[test]
     fn a_step_that_does_not_exist_is_refused() {

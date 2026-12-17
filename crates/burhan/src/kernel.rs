@@ -1954,6 +1954,16 @@ pub fn run_script_traced<'e>(
                 goal = q;
                 builds.push(Box::new(move |t| or_intro_right(env, &p, &t)));
             }
+            T::FalseElim => {
+                if !hyps.iter().any(|h| h == &Prop::False) {
+                    return Err(format!(
+                        "step {number} (`false_elim`): no hypothesis is `false`, and the rule \
+                         closes a goal from one that is"
+                    ));
+                }
+                let f = assume(env, &Prop::False).map_err(|e| format!("step {number}: {e:?}"))?;
+                closed = Some(false_elim(env, &f, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
+            }
             T::Assumption => {
                 if !hyps.iter().any(|h| h == &goal) {
                     return Err(format!(
