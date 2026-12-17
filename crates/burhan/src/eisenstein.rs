@@ -113,7 +113,7 @@
 // kernel's own and writes down that they happened - so no statement and no law
 // changes; what changes is that the derivation is written down.
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::{add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, exists_elim, exists_intro, false_elim, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans};
+use crate::recorder::{add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro, false_elim, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans};
 use crate::kernel::subst_var as subst;
 use crate::{divmod, order, peano, total};
 use crate::recorder::nat_env;
@@ -1151,7 +1151,7 @@ mod tests {
             m(&format!("{tag}/open_right"), &ql);
             let same = same_terms_flat(&l, &r).expect("same_terms_flat");
             m(&format!("{tag}/same_terms_flat"), &same);
-            let sr = sym(nat_env(), &ql).expect("sym");
+            let sr = sym(&ql).expect("sym");
             let eq = peano::chain(&[pl, same, sr]).expect("chain");
             m(&format!("{tag}/chain"), &eq);
             eq
@@ -1191,11 +1191,11 @@ mod tests {
         let imag_eq = half("imag", &(lhs.i1.clone() + sum.i2.clone()), &(sum.i1.clone() + lhs.i2.clone()));
         let imag = z_intro(&lhs.i1, &lhs.i2, &sum.i1, &sum.i2, &imag_eq).expect("z_intro imag");
         m("imag/integer_pair_equal", &imag);
-        let both = and_intro(nat_env(), &real, &imag).expect("and_intro");
+        let both = and_intro(&real, &imag).expect("and_intro");
         m("and_intro", &both);
         let mut t = both;
         for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
-            t = all_intro(nat_env(), name, &t).expect("all_intro");
+            t = all_intro(name, &t).expect("all_intro");
             m(&format!("all_intro/{name}"), &t);
         }
         m("TOTAL_rebuilt", &t);
@@ -1354,14 +1354,14 @@ mod tests {
         let (zero, n) = (Term::lit(0), Term::var("M"));
         let hn_hyp = norm_z(&a1, &zero, &a2, &zero, &n);
         let ha_hyp = apart(&a1, &a2, &k);
-        let hn = assume(nat_env(), hn_hyp.clone()).expect("the norm");
-        let ha = assume(nat_env(), ha_hyp.clone()).expect("the distance");
+        let hn = assume(hn_hyp.clone()).expect("the norm");
+        let ha = assume(ha_hyp.clone()).expect("the distance");
         let t = norm_z_to_norm_nat(&a1, &a2, &k, &hn, &ha).expect("the natural pair");
-        let t = imp_intro(nat_env(), &ha_hyp, &t).expect("discharge the distance");
-        let t = imp_intro(nat_env(), &hn_hyp, &t).expect("discharge the norm");
-        let t = all_intro(nat_env(), "k", &t).expect("k");
-        let t = all_intro(nat_env(), "a2", &t).expect("a2");
-        let t = all_intro(nat_env(), "a1", &t).expect("a1");
+        let t = imp_intro(&ha_hyp, &t).expect("discharge the distance");
+        let t = imp_intro(&hn_hyp, &t).expect("discharge the norm");
+        let t = all_intro("k", &t).expect("k");
+        let t = all_intro("a2", &t).expect("a2");
+        let t = all_intro("a1", &t).expect("a1");
         println!("norm_z_to_norm_nat {}", crate::peano::show(t.concl()));
         println!("norm_z_to_norm_nat kernel_steps={}", t.steps());
         {
@@ -1381,9 +1381,9 @@ mod tests {
             let go = |r: &Term, qf: &Term, qs: &Term, eq: &Thm, bound: &Thm| -> Result<Thm, Error> {
                 assert!(matches!(bound.concl(), Prop::Le(a, b, _) if a == r && b == &big));
                 println!("leaf r={:?} qf={:?} qs={:?} steps={}", r, qf, qs, eq.steps());
-                let e1 = exists_intro(nat_env(), &body(r, qf), "qs", qs, eq)?;
+                let e1 = exists_intro(&body(r, qf), "qs", qs, eq)?;
                 let b2 = Prop::Exists("qs".to_string(), Box::new(body(r, &v("qf"))));
-                let e2 = exists_intro(nat_env(), &b2, "qf", qf, &e1)?;
+                let e2 = exists_intro(&b2, "qf", qf, &e1)?;
                 let b3 = Prop::Exists(
                     "qf".to_string(),
                     Box::new(Prop::Exists(
@@ -1391,7 +1391,7 @@ mod tests {
                         Box::new(body(&v("r"), &v("qf"))),
                     )),
                 );
-                exists_intro(nat_env(), &b3, "r", r, &e2)
+                exists_intro(&b3, "r", r, &e2)
             };
             let t = residue_mod(&x, &y, &big, &m, "1", &go).expect("residue of x - y");
             assert!(t.hyps().is_empty());
@@ -1440,16 +1440,16 @@ mod tests {
         let at_norm = integer_pair_equal(&p.r1, &p.r2, positive, negative)?;
         let norm = z_intro(positive, negative, &n, &zero, &chain_of(&[
             peano::add_zero_at(positive)?,
-            sym(nat_env(), &assume(nat_env(), hyp.clone())?)?,
+            sym(&assume(hyp.clone())?)?,
         ])?)?;
         let real = crate::z::z_trans(&at_norm, &norm)?;
         let imag = integer_pair_equal(&p.i1, &p.i2, &zero, &zero)?;
-        let product = and_intro(nat_env(), &real, &imag)?;
+        let product = and_intro(&real, &imag)?;
         assert_eq!(*product.concl(), Prop::And(
             Box::new(Prop::Eq(p.r1.clone() + zero.clone().clone(), n.clone() + p.r2.clone())),
             Box::new(Prop::Eq(p.i1.clone() + zero.clone(), zero.clone().clone() + p.i2.clone())),
         ));
-        assert!(imp_intro(nat_env(), &hyp, &product)?.hyps().is_empty());
+        assert!(imp_intro(&hyp, &product)?.hyps().is_empty());
         Ok(())
     }
 
@@ -1472,13 +1472,13 @@ mod tests {
             mm.clone() * n.clone(),
         );
         let pos_hyp = Prop::Eq(nn.clone(), Term::Succ(Box::new(p.clone())));
-        let hr = assume(nat_env(), region_hyp.clone()).expect("region");
-        let hb = assume(nat_env(), bridge_hyp.clone()).expect("bridge");
-        let hp = assume(nat_env(), pos_hyp.clone()).expect("positive");
+        let hr = assume(region_hyp.clone()).expect("region");
+        let hb = assume(bridge_hyp.clone()).expect("bridge");
+        let hp = assume(pos_hyp.clone()).expect("positive");
         let t = sharp_step(&n, &nr, &nn, &mm, &p, &hr, &hb, &hp).expect("the step");
-        let t = imp_intro(nat_env(), &pos_hyp, &t).expect("pos");
-        let t = imp_intro(nat_env(), &bridge_hyp, &t).expect("bridge");
-        let t = imp_intro(nat_env(), &region_hyp, &t).expect("region");
+        let t = imp_intro(&pos_hyp, &t).expect("pos");
+        let t = imp_intro(&bridge_hyp, &t).expect("bridge");
+        let t = imp_intro(&region_hyp, &t).expect("region");
         println!("sharp_step {}", crate::peano::show(t.concl()));
         println!("sharp_step kernel_steps={}", t.steps());
     }
@@ -1488,10 +1488,10 @@ mod tests {
         let n = Term::var("M");
         let zero = Term::lit(0);
         let hyp = crate::neg::not(&Prop::Eq(n.clone(), zero.clone()));
-        let h = assume(nat_env(), hyp.clone()).expect("nonzero");
+        let h = assume(hyp.clone()).expect("nonzero");
         let t = succ_of_ne_zero(&n, &h).expect("a successor");
-        let t = imp_intro(nat_env(), &hyp, &t).expect("discharge");
-        let t = all_intro(nat_env(), "M", &t).expect("M");
+        let t = imp_intro(&hyp, &t).expect("discharge");
+        let t = all_intro("M", &t).expect("M");
         println!("succ_of_ne_zero {}", crate::peano::show(t.concl()));
         println!("succ_of_ne_zero kernel_steps={}", t.steps());
     }
@@ -1508,18 +1508,18 @@ mod tests {
         let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
         let n = Term::var("M");
         let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
-        let h = assume(nat_env(), hyp.clone()).expect("the norm");
+        let h = assume(hyp.clone()).expect("the norm");
         for (name, t) in [
             ("omega2", norm_z_unit_omega2(&a1, &b1, &a2, &b2, &h)),
             ("neg_omega", norm_z_unit_neg_omega(&a1, &b1, &a2, &b2, &h)),
             ("neg_omega2", norm_z_unit_neg_omega2(&a1, &b1, &a2, &b2, &h)),
         ] {
             let t = t.expect("the unit keeps the norm");
-            let t = imp_intro(nat_env(), &hyp, &t).expect("discharge the norm");
-            let t = all_intro(nat_env(), "b2", &t).expect("b2");
-            let t = all_intro(nat_env(), "a2", &t).expect("a2");
-            let t = all_intro(nat_env(), "b1", &t).expect("b1");
-            let t = all_intro(nat_env(), "a1", &t).expect("a1");
+            let t = imp_intro(&hyp, &t).expect("discharge the norm");
+            let t = all_intro("b2", &t).expect("b2");
+            let t = all_intro("a2", &t).expect("a2");
+            let t = all_intro("b1", &t).expect("b1");
+            let t = all_intro("a1", &t).expect("a1");
             println!("norm_z_unit_{} {}", name, crate::peano::show(t.concl()));
             println!("norm_z_unit_{} kernel_steps={}", name, t.steps());
         }
@@ -1530,13 +1530,13 @@ mod tests {
         let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
         let n = Term::var("M");
         let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
-        let h = assume(nat_env(), hyp.clone()).expect("the norm");
+        let h = assume(hyp.clone()).expect("the norm");
         let t = norm_z_unit_neg(&a1, &b1, &a2, &b2, &h).expect("the sign keeps the norm");
-        let t = imp_intro(nat_env(), &hyp, &t).expect("discharge the norm");
-        let t = all_intro(nat_env(), "b2", &t).expect("b2");
-        let t = all_intro(nat_env(), "a2", &t).expect("a2");
-        let t = all_intro(nat_env(), "b1", &t).expect("b1");
-        let t = all_intro(nat_env(), "a1", &t).expect("a1");
+        let t = imp_intro(&hyp, &t).expect("discharge the norm");
+        let t = all_intro("b2", &t).expect("b2");
+        let t = all_intro("a2", &t).expect("a2");
+        let t = all_intro("b1", &t).expect("b1");
+        let t = all_intro("a1", &t).expect("a1");
         println!("norm_z_unit_neg {}", crate::peano::show(t.concl()));
         println!("norm_z_unit_neg kernel_steps={}", t.steps());
     }
@@ -1546,13 +1546,13 @@ mod tests {
         let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
         let n = Term::var("M");
         let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
-        let h = assume(nat_env(), hyp.clone()).expect("the norm");
+        let h = assume(hyp.clone()).expect("the norm");
         let t = norm_z_unit_omega(&a1, &b1, &a2, &b2, &h).expect("the rotation keeps the norm");
-        let t = imp_intro(nat_env(), &hyp, &t).expect("discharge the norm");
-        let t = all_intro(nat_env(), "b2", &t).expect("b2");
-        let t = all_intro(nat_env(), "a2", &t).expect("a2");
-        let t = all_intro(nat_env(), "b1", &t).expect("b1");
-        let t = all_intro(nat_env(), "a1", &t).expect("a1");
+        let t = imp_intro(&hyp, &t).expect("discharge the norm");
+        let t = all_intro("b2", &t).expect("b2");
+        let t = all_intro("a2", &t).expect("a2");
+        let t = all_intro("b1", &t).expect("b1");
+        let t = all_intro("a1", &t).expect("a1");
         println!("norm_z_unit_omega {}", crate::peano::show(t.concl()));
         println!("norm_z_unit_omega kernel_steps={}", t.steps());
     }
@@ -1787,9 +1787,9 @@ mod measure_quarter {
         let sa2 = sa.clone() * sa.clone();
         let nn = n.clone() * n.clone();
         let two_sa = two.clone() * sa.clone();
-        let h_pos = assume(nat_env(), Prop::Eq(two_sa.clone() + vv.clone(), n.clone()))?;
-        let h_apart = assume(nat_env(), Prop::Eq(sb.clone() + k.clone(), sa.clone()))?;
-        let le_n = imp_elim(nat_env(), &norm_value_le_the_larger(&sa, &sb, &k)?, &h_apart)?;
+        let h_pos = assume(Prop::Eq(two_sa.clone() + vv.clone(), n.clone()))?;
+        let h_apart = assume(Prop::Eq(sb.clone() + k.clone(), sa.clone()))?;
+        let le_n = imp_elim(&norm_value_le_the_larger(&sa, &sb, &k)?, &h_apart)?;
         let le_2sa = le_intro(nat_env(), &two_sa, &n, &vv, &h_pos)?;
         let scaled = order::mul_le_left(&le_n, &four)?;
         let same = crate::t2::identity(
@@ -1846,8 +1846,8 @@ mod measure_three_quarters {
         let v = Term::var;
         let (n, a, b, va, vb) = (v("N"), v("a"), v("b"), v("va"), v("vb"));
         let two = Term::lit(2);
-        let h1 = assume(nat_env(), Prop::Eq(two.clone() * a.clone() + va.clone(), n.clone()))?;
-        let h2 = assume(nat_env(), Prop::Eq(two.clone() * b.clone() + vb.clone(), n.clone()))?;
+        let h1 = assume(Prop::Eq(two.clone() * a.clone() + va.clone(), n.clone()))?;
+        let h2 = assume(Prop::Eq(two.clone() * b.clone() + vb.clone(), n.clone()))?;
         let t = four_form_le_three_quarters(&n, &a, &b, &va, &vb, &h1, &h2)?;
         println!(
             "THREE_QUARTERS state={} steps={} occ={} hyps={}",
@@ -1887,7 +1887,7 @@ mod the_sign_is_what_the_bound_needs {
         println!("BRANCH_MINUS {minus:?}");
         let (d1, d2) = (v("d1"), v("d2"));
         let form = (d1.clone() * d1.clone() + d2.clone() * d2.clone()) + zero.clone();
-        let bound = all_elim(nat_env(), &all_elim(nat_env(), &form_le_additive()?, &d1)?, &d2)?;
+        let bound = all_elim(&all_elim(&form_le_additive()?, &d1)?, &d2)?;
         match order::le_parts(bound.concl()) {
             Some((left, _)) => assert_eq!(*left, form, "the same-sign form is not the one bounded"),
             None => panic!("form_le_additive is not an inequality"),
@@ -1928,7 +1928,7 @@ mod measure_norm_mul_at_elements {
             );
             let mut closed = t;
             for name in ["d2", "d1", "c2", "c1", "b2", "b1", "a2", "a1"] {
-                closed = all_intro(nat_env(), name, &closed)?;
+                closed = all_intro(name, &closed)?;
             }
             println!(
                 "NMUL_CLOSED state={} steps={} occ={}",
@@ -1972,8 +1972,8 @@ mod measure_norm_respects_the_coordinates {
     #[test]
     fn the_norm_sees_equal_coordinates() -> Result<(), Error> {
         let v = Term::var;
-        let real = assume(nat_env(), Prop::Eq(v("a1").clone() + v("e2").clone(), v("e1").clone() + v("a2").clone()))?;
-        let imag = assume(nat_env(), Prop::Eq(v("b1").clone() + v("f2").clone(), v("f1").clone() + v("b2").clone()))?;
+        let real = assume(Prop::Eq(v("a1").clone() + v("e2").clone(), v("e1").clone() + v("a2").clone()))?;
+        let imag = assume(Prop::Eq(v("b1").clone() + v("f2").clone(), v("f1").clone() + v("b2").clone()))?;
         let t = norm_respects_the_coordinates(&real, &imag)?;
         println!(
             "NRC state={} steps={} occ={} hyps={}",
