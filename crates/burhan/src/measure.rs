@@ -1,234 +1,105 @@
-//! Every number the norm-multiplicativity work quotes, with the proof that
-//! produces it.
+//! The measurement harness: scripts in, rows out.
 //!
-//! A step count is a fact about a carrier and a shape, so a number is only worth
-//! anything next to the statement it was measured on. Each function here states
-//! its statement in its own doc comment and returns the step count of the proof,
-//! so `cargo run -p burhan --example measure_normmul` reproduces the whole table.
+//! This module used to measure the old proofs - it called `peano::add_comm_at` and
+//! its neighbours, built theorems with them, and counted what the kernel had done.
+//! Those proofs are gone, so the subject changes rather than the purpose: a script
+//! is the only thing in the tree that produces a theorem now, so the harness
+//! measures scripts.
 //!
-//! Nothing here is a theorem: these are the harnesses. The theorems they measure
-//! live in `eisenstein.rs` and `eisenstein_nt.rs`.
+//! What a row carries is what a `Thm` can still answer: the number of kernel
+//! records, the size of the goal, the hypotheses it is proved under, and the
+//! statement as the kernel prints it. It carries nothing about occurrences,
+//! derivation state or prover backing: those are retired, and a column that reads
+//! zero on every row is a lie rather than a measurement.
+//!
+//! A script that refuses is a row too. A harness that counted only the successes
+//! could not tell a broken corpus from an empty one, and the refusal message is the
+//! whole measurement of a script that does not close.
+//!
+//! The corpus is a list of `(name, source, text)` - the name the row reports, where
+//! the text came from (a constant, a file, a literal), and the text itself. No
+//! script is written here: this module measures scripts, it does not hold them.
 
-use crate::eisenstein::{
-    brahma, brahma_k_left, brahma_k_sum, brahma_left_norm, brahma_right_norm, brahma_scaled,
-    brahma_square, brahma_scaled_mirror, brahma_square_mirror, brahma_k_left_mirror,
-    brahma_k_sum_mirror, brahma_k_sum_right_mirror, expand_all, leaf_count, norm_mul_at,
-    norm_mul_at_mirror, norm_mul_at_unconditional, norm_mul_imag, norm_mul_real, norm_nat_swap,
-    norm_nat_total, same_terms_flat,
-};
-use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::{add_congr, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym, trans};
-use crate::peano;
+use crate::kernel::{self, Env, Thm};
 
-/// `e` with every `Lit(2) * t` written as `t + t`, and the proof.
-///
-/// The prover does not fold numerals, so `Lit(2) * (u * v)` and
-/// `(u * v) + (u * v)` are different leaves and a comparison across them fails
-/// with a term count that is off by one.
-fn unfold_two(e: &Term) -> Result<(Term, Thm), Error> {
-    match e {
-        Term::Mul(a, b) => {
-            if let Term::Lit(2) = **a {
-                let t = b.as_ref().clone();
-                return Ok((t.clone() + t.clone(), peano::two_mul_at(&t)?));
-            }
-            let (a2, pa) = unfold_two(a)?;
-            let (b2, pb) = unfold_two(b)?;
-            Ok((a2.clone() * b2.clone(), mul_congr(&pa, &pb)?))
+/// One measured script.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    /// The name the row reports.
+    pub name: &'static str,
+    /// Where the text came from: a constant's name, a path, or `literal`.
+    pub source: &'static str,
+    /// Kernel records behind the theorem, once per record.
+    pub steps: usize,
+    /// The nodes of the statement.
+    pub goal_size: usize,
+    /// The hypotheses it is proved under.
+    pub hyps: usize,
+    /// The statement as the kernel prints it.
+    pub statement: String,
+    /// The refusal, when the script did not close.
+    pub refusal: Option<String>,
+}
+
+impl Row {
+    /// Whether the script behind this row closed.
+    pub fn closed(&self) -> bool {
+        self.refusal.is_none()
+    }
+
+    /// The row as one line: a closed script carries its numbers, a refused one
+    /// carries the message the runner gave.
+    pub fn line(&self) -> String {
+        match &self.refusal {
+            None => format!(
+                "{} [{}]: steps {} goal {} hyps {} : {}",
+                self.name, self.source, self.steps, self.goal_size, self.hyps, self.statement
+            ),
+            Some(why) => format!("{} [{}]: NOT CLOSED: {why}", self.name, self.source),
         }
-        Term::Add(a, b) => {
-            let (a2, pa) = unfold_two(a)?;
-            let (b2, pb) = unfold_two(b)?;
-            Ok((a2 + b2, add_congr(&pa, &pb)?))
-        }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
 }
 
-/// `lhs = rhs` by unfolding the doubled products, opening every bracket and
-/// comparing the monomials.
-fn by_expansion(lhs: &Term, rhs: &Term) -> Result<(Term, Thm), Error> {
-    let (l1, pl) = unfold_two(lhs)?;
-    let (r1, pr) = unfold_two(rhs)?;
-    let (l2, pe) = expand_all(&l1)?;
-    let (r2, pf) = expand_all(&r1)?;
-    let core = same_terms_flat(&l2, &r2)?;
-    let t = peano::chain(&[pl, pe, core, sym(&pf)?, sym(&pr)?])?;
-    Ok((rhs.clone(), t))
-}
-
-fn positive(p: &Term, q: &Term, r: &Term, s: &Term) -> Term {
-    (p.clone() * p.clone())
-        + (q.clone() * q.clone())
-        + ((r.clone() * r.clone()) + (s.clone() * s.clone()))
-        + ((p.clone() * s.clone()) + (q.clone() * r.clone()))
-}
-
-fn negative(p: &Term, q: &Term, r: &Term, s: &Term) -> Term {
-    (Term::lit(2) * (p.clone() * q.clone()))
-        + ((p.clone() * r.clone()) + (q.clone() * s.clone()))
-        + (Term::lit(2) * (r.clone() * s.clone()))
-}
-
-/// `4 * N(x, y) = (2x - y)^2 + 3y^2`, cleared of the division:
-/// `(a+b)^2 + 4b^2 = a^2 + 3b^2 + 2ab + 2b^2`, two variables.
-///
-/// The forward direction is `(x, y) -> (2x - y, y)`, which divides by nothing,
-/// so this needs no parity condition. Measured 2,851.
-pub fn transform() -> Result<usize, Error> {
-    transform_statement(&Term::var("a"), &Term::var("b")).map(|t| t.steps())
-}
-
-/// `(a+b)^2 + 4b^2 = a^2 + 3b^2 + 2ab + 2b^2` for the two variables given.
-fn transform_statement(a: &Term, b: &Term) -> Result<Thm, Error> {
-    let bb = b.clone() * b.clone();
-    let ab = a.clone() * b.clone();
-    let lhs = (a.clone() + b.clone()) * (a.clone() + b.clone())
-        + ((bb.clone() + bb.clone()) + (bb.clone() + bb.clone()));
-    let rhs = (a.clone() * a.clone())
-        + ((bb.clone() + bb.clone()) + bb.clone())
-        + (ab.clone() + ab.clone())
-        + (bb.clone() + bb.clone());
-    Ok(by_expansion(&lhs, &rhs)?.1)
-}
-
-/// `N(-z) = N(z)`, `N(wz) = N(z)`, `N(w^2 z) = N(z)` at four naturals, i.e. two
-/// integers. Measured 2,091 / 13,364 / 60,544.
-///
-/// The second is cheaper than the third: `w^2 z` is two rotations, so applying
-/// the `w` lemma twice (2 x 13,364 = 26,728) beats opening the doubled map.
-pub fn norm_symmetries() -> Result<(usize, usize, usize), Error> {
-    let v = |n: &str| Term::var(n);
-    let (p, q, r, s) = (v("p"), v("q"), v("r"), v("s"));
-    let ps = p.clone() + s.clone();
-    let qr = q.clone() + r.clone();
-    let neg = by_expansion(
-        &(positive(&p, &q, &r, &s) + negative(&q, &p, &s, &r)),
-        &(positive(&q, &p, &s, &r) + negative(&p, &q, &r, &s)),
-    )?.1;
-    let om = by_expansion(
-        &(positive(&p, &q, &r, &s) + negative(&s, &r, &ps, &qr)),
-        &(positive(&s, &r, &ps, &qr) + negative(&p, &q, &r, &s)),
-    )?.1;
-    let (a1, a2, b1, b2) = (
-        qr.clone(),
-        ps.clone(),
-        s.clone() + qr.clone(),
-        r.clone() + ps.clone(),
-    );
-    let om2 = by_expansion(
-        &(positive(&p, &q, &r, &s) + negative(&a1, &a2, &b1, &b2)),
-        &(positive(&a1, &a2, &b1, &b2) + negative(&p, &q, &r, &s)),
-    )?.1;
-    Ok((neg.steps(), om.steps(), om2.steps()))
-}
-
-/// The witness split's collapsing case: from `t + k = ac` and `ac = t`, derive
-/// `k = 0`. Measured 170, which contradicts `k > 0` in one more step.
-///
-/// The two cases share this derivation. `2x' - y' = 0` gives `AC - 3BD = 0`, so
-/// `k = 0` and `norm_mul_at`'s hypothesis collapses to `ac = ac`; `k > 0` gives
-/// the contradiction. Its parts: `trans` 3, the two commutations 40 + 40,
-/// `add_cancel_at` 75.
-pub fn witness_collapse() -> Result<usize, Error> {
-    let v = |n: &str| Term::var(n);
-    let (t, k, ac, zero) = (v("t"), v("k"), v("ac"), Term::lit(0));
-    let h1 = assume(Prop::Eq(t.clone() + k.clone(), ac.clone()))?;
-    let h2 = assume(Prop::Eq(ac, t.clone()))?;
-    let s = trans(&h1, &h2)?;
-    let z = peano::add_zero_at(&t)?;
-    let both = trans(&s, &sym(&z)?)?;
-    let l = peano::add_comm_at(&t, &k)?;
-    let r = peano::add_comm_at(&t, &zero)?;
-    let s1 = trans(&sym(&l)?, &both)?;
-    let s2 = trans(&s1, &r)?;
-    let c = peano::add_cancel_at(&k, &zero, &t)?;
-    Ok(imp_elim(&c, &s2)?.steps())
-}
-
-/// `or_elim` costs 1 step. Nothing is saved by avoiding it: every route needs it
-/// because `norm_nat_total` returns a disjunction. Measured 1.
-pub fn or_elim_cost() -> Result<usize, Error> {
-    let v = |n: &str| Term::var(n);
-    let p = Prop::Eq(v("p"), v("p"));
-    let q = Prop::Eq(v("q"), v("q"));
-    let or = Prop::Or(Box::new(p.clone()), Box::new(q.clone()));
-    let o = assume(or)?;
-    let l = imp_intro(&p, &or_intro_left(&assume(p.clone())?, &q)?)?;
-    let r = imp_intro(&q, &or_intro_right(&p, &assume(q.clone())?)?)?;
-    let t = or_elim(&o, &l, &r)?;
-    Ok(t.steps() - o.steps() - l.steps() - r.steps())
-}
-
-/// The whole table. Each row is `name, steps, carrier`.
-///
-/// `steps` is `Thm::steps`, the only counter the new kernel keeps: it walks the
-/// derivation and counts each record once. The second column this table used to
-/// print was `occurrences`, a lemma counted once per use; that trace is gone
-/// with the old kernel and the column is retired rather than replaced, because a
-/// different number under the old name would be worse than the missing one.
-pub fn report() -> Result<Vec<(&'static str, usize, &'static str)>, Error> {
-    let v = |n: &str| Term::var(n);
-    let (a, b, c, d) = (v("a"), v("b"), v("c"), v("d"));
-    let mut rows: Vec<(&'static str, usize, &'static str)> = Vec::new();
-    rows.push(("transform 4N=(2x-y)^2+3y^2", transform()?, "2 vars"));
-    let (neg, om, om2) = norm_symmetries()?;
-    rows.push(("N(-z)=N(z)", neg, "2 integers"));
-    rows.push(("N(wz)=N(z)", om, "2 integers"));
-    rows.push(("N(w^2z)=N(z) direct", om2, "2 integers"));
-    rows.push(("three symmetries by composition", neg + om + om, "2 integers"));
-    rows.push(("norm_mul_at (hyp 3bd+k=ac)", norm_mul_at(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma", brahma(&a, &b, &c, &d)?.steps(), "4 naturals"));
-    rows.push(("brahma_left_norm", brahma_left_norm(&a, &b, &c, &d)?.steps(), "4 naturals"));
-    rows.push(("brahma_right_norm", brahma_right_norm(&a, &b, &c, &d)?.steps(), "4 naturals"));
-    rows.push(("brahma_square", brahma_square(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_scaled", brahma_scaled(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_k_left", brahma_k_left(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_k_sum", brahma_k_sum(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_square_mirror", brahma_square_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_scaled_mirror", brahma_scaled_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_k_left_mirror", brahma_k_left_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_k_sum_right_mirror", brahma_k_sum_right_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("brahma_k_sum_mirror", brahma_k_sum_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("norm_mul_at_mirror (hyp ac+k=3bd)", norm_mul_at_mirror(&a, &b, &c, &d, &v("k"))?.steps(), "4 naturals"));
-    rows.push(("norm_mul_at_unconditional", norm_mul_at_unconditional(&a, &b, &c, &d)?.steps(), "4 naturals"));
-    rows.push(("norm_nat_total", norm_nat_total()?.steps(), "2 naturals"));
-    rows.push(("norm_nat_swap", norm_nat_swap()?.steps(), "2 naturals"));
-    rows.push(("norm_mul_real", norm_mul_real()?.steps(), "2 naturals"));
-    rows.push(("norm_mul_imag", norm_mul_imag()?.steps(), "2 naturals"));
-    rows.push(("witness collapse k=0", witness_collapse()?, 0, "2 naturals"));
-    rows.push(("or_elim", or_elim_cost()?, 0, "any"));
-    // same_terms_flat regressions
-    let cases: [(&'static str, Term, Term); 3] = [
-        ("same_terms_flat a+0 vs a", a.clone() + Term::lit(0), a.clone()),
-        ("same_terms_flat two vars", a.clone() * b.clone(), b.clone() * a.clone()),
-        (
-            "same_terms_flat 3 factors",
-            a.clone() * b.clone() * c.clone(),
-            c.clone() * b.clone() * a.clone(),
-        ),
-    ];
-    for (name, l, r) in cases {
-        rows.push((name, same_terms_flat(&l, &r)?.steps(), 0, "products"));
+/// One script, measured.
+pub fn row_of(name: &'static str, source: &'static str, text: &str) -> Row {
+    let env = Env::nat();
+    match kernel::run_script(&env, text) {
+        Ok(thm) => row_from(name, source, &thm),
+        Err(why) => Row {
+            name,
+            source,
+            steps: 0,
+            goal_size: 0,
+            hyps: 0,
+            statement: String::new(),
+            refusal: Some(why),
+        },
     }
-    Ok(rows)
 }
 
-/// The leaf count of both sides of the transform, to show the term counts match.
-pub fn transform_leaf_counts() -> Result<(usize, usize), Error> {
-    let v = |n: &str| Term::var(n);
-    let (a, b) = (v("a"), v("b"));
-    let bb = b.clone() * b.clone();
-    let ab = a.clone() * b.clone();
-    let lhs = (a.clone() + b.clone()) * (a.clone() + b.clone())
-        + ((bb.clone() + bb.clone()) + (bb.clone() + bb.clone()));
-    let rhs = (a.clone() * a.clone())
-        + ((bb.clone() + bb.clone()) + bb.clone())
-        + (ab.clone() + ab.clone())
-        + (bb.clone() + bb.clone());
-    let (l1, _) = unfold_two(&lhs)?;
-    let (r1, _) = unfold_two(&rhs)?;
-    let (l2, _) = expand_all(&l1)?;
-    let (r2, _) = expand_all(&r1)?;
-    Ok((leaf_count(&l2), leaf_count(&r2)))
+/// A theorem already built, as a row.
+pub fn row_from(name: &'static str, source: &'static str, thm: &Thm) -> Row {
+    Row {
+        name,
+        source,
+        steps: thm.steps(),
+        goal_size: thm.goal_size(),
+        hyps: thm.hyps().len(),
+        statement: crate::peano::show(thm.concl()),
+        refusal: None,
+    }
+}
+
+/// Every script in the corpus, measured, in the order the corpus lists them.
+pub fn measure(corpus: &[(&'static str, &'static str, &'static str)]) -> Vec<Row> {
+    corpus
+        .iter()
+        .map(|(name, source, text)| row_of(name, source, text))
+        .collect()
+}
+
+/// How many rows closed, and how many did not.
+pub fn tally(rows: &[Row]) -> (usize, usize) {
+    let closed = rows.iter().filter(|r| r.closed()).count();
+    (closed, rows.len() - closed)
 }
