@@ -1126,16 +1126,16 @@ mod tests {
         Term::sym(name.to_string(), args)
     }
     fn nil() -> Term {
-        sym(nat_env(), "nil", vec![])
+        sym("nil", vec![])
     }
     fn cons(a: Term, l: Term) -> Term {
-        sym(nat_env(), "cons", vec![a, l])
+        sym("cons", vec![a, l])
     }
     fn append(ys: Term, xs: Term) -> Term {
-        sym(nat_env(), "append", vec![ys, xs])
+        sym("append", vec![ys, xs])
     }
     fn length(xs: Term) -> Term {
-        sym(nat_env(), "length", vec![xs])
+        sym("length", vec![xs])
     }
 
     fn list() -> Signature {
@@ -1344,7 +1344,7 @@ mod tests {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: sym(nat_env(), "bad_length", vec![cons(Term::var("a"), Term::var("xs"))]),
+                    body: sym("bad_length", vec![cons(Term::var("a"), Term::var("xs"))]),
                 },
             ],
         };
@@ -1363,7 +1363,7 @@ mod tests {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: sym(nat_env(), "bad_length", vec![Term::var("a")]),
+                    body: sym("bad_length", vec![Term::var("a")]),
                 },
             ],
         };
@@ -1394,7 +1394,7 @@ mod tests {
             &Prop::All("e".into(), Box::new(Prop::False))
         );
         assert!(
-            kernel::convert(&env, &sym(nat_env(), "mk", vec![]), &Term::lit(0)).is_err(),
+            kernel::convert(&env, &sym("mk", vec![]), &Term::lit(0)).is_err(),
             "a constructor that is not declared cannot be written"
         );
     }
@@ -1412,8 +1412,8 @@ mod tests {
         })
         .unwrap();
         let p = Prop::Eq(Term::var("b"), Term::var("b"));
-        let at_false = kernel::refl(&sym(nat_env(), "false", vec![])).unwrap();
-        let at_true = kernel::refl(&sym(nat_env(), "true", vec![])).unwrap();
+        let at_false = kernel::refl(&sym("false", vec![])).unwrap();
+        let at_true = kernel::refl(&sym("true", vec![])).unwrap();
         let theorem =
             kernel::induction_on(&env, "Bool", "b", &p, &[(&[], &at_false), (&[], &at_true)])
                 .unwrap();
@@ -1445,7 +1445,7 @@ mod tests {
         assert!(kernel::convert(&env, &length(nil()), &Term::lit(1)).is_err());
         assert!(kernel::convert(&env, &length(nil()), &length(Term::var("xs"))).is_err());
         assert!(
-            kernel::convert(&env, &sym(nat_env(), "bogus", vec![]), &Term::lit(0)).is_err(),
+            kernel::convert(&env, &sym("bogus", vec![]), &Term::lit(0)).is_err(),
             "a symbol the environment does not declare is refused"
         );
         let value = cons(Term::lit(7), nil());
@@ -1475,7 +1475,7 @@ mod tests {
             depth: 0,
                         ctor: "cons".into(),
                         binders: vec!["a".into(), "rest".into()],
-                        body: Term::Succ(Box::new(sym(nat_env(), 
+                        body: Term::Succ(Box::new(sym(
                             name,
                             vec![Term::var(param), Term::var("rest")],
                         ))),
@@ -1493,13 +1493,13 @@ mod tests {
         // The same call to each: the parameter gets `ys`, and the eliminated value
         // is `cons a xs`, so the field the binder takes is the variable `xs`.
         let call = |name: &str| {
-            sym(nat_env(), 
+            sym(
                 name,
                 vec![Term::var("ys"), cons(Term::var("a"), Term::var("xs"))],
             )
         };
         let expected = |name: &str| {
-            Term::Succ(Box::new(sym(nat_env(), 
+            Term::Succ(Box::new(sym(
                 name,
                 vec![Term::var("ys"), Term::var("xs")],
             )))

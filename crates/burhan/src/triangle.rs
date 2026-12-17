@@ -178,7 +178,7 @@ mod tests {
         let folded = crate::at!(fold_triangle_stated()?, &a, &b, &x, &y, &nn, &kt)?;
         let folded = imp_elim(nat_env(), &folded, &prove_sum(&a, &x)?)?;
         let folded = imp_elim(nat_env(), &folded, &prove_sum(&b, &y)?)?;
-        let above = chain_of(&[prove_sum(&nn, &kt)?, sym(nat_env(), &prove_sum(&a, &b)?)?])?;
+        let above = chain_of(&[prove_sum(&nn, &kt)?, sym(&prove_sum(&a, &b)?)?])?;
         let folded = imp_elim(nat_env(), &folded, &above)?;
         assert_eq!(*folded.concl(), Prop::Eq((x + y) + kt, nn));
         assert!(1 + 10 < 2 * 8);

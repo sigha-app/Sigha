@@ -286,7 +286,7 @@ mod script_probe {
         let hand = super::fraction_symmetric().expect("hand");
         let (a, b) = (representative("n1", "p1"), representative("n2", "p2"));
         let eq = a.equivalent(&b);
-        let t = crate::under!(eq.clone(), |h| { Ok::<Thm, Error>(sym(nat_env(), &h)?) }).expect("under");
+        let t = crate::under!(eq.clone(), |h| { Ok::<Thm, Error>(sym(&h)?) }).expect("under");
         let script = crate::close!(t, "n1", "p1", "n2", "p2").expect("close");
         crate::tactics::report_probe("fraction_symmetric", &hand, &script);
         Ok(())

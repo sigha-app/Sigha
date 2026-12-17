@@ -7,4 +7,4 @@
 # code, which is how `POW_TWO` named a constant that existed at no commit.
 #
 # `--write` records what was measured. The row is `name<TAB>errors`.
-burhan-lib-tests	541
+burhan-lib-tests	525

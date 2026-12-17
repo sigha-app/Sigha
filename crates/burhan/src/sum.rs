@@ -107,7 +107,7 @@ mod tests {
         let (cl, pl) = canonical(&left).unwrap();
         let (cr, pr) = canonical(&right).unwrap();
         assert_eq!(cl, cr, "same atoms, same canonical form");
-        let proof = trans(nat_env(), &pl, &sym(nat_env(), &pr).unwrap()).unwrap();
+        let proof = trans(nat_env(), &pl, &sym(&pr).unwrap()).unwrap();
         assert_eq!(proof.concl(), &Prop::Eq(left, right));
         assert_eq!(proof.derivation_state(), "emittable");
     }
