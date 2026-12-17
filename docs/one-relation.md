@@ -112,22 +112,31 @@ names the work needs and the tree does not have.
 One object, two statements. The object is the area of the lattice `x·Z[w]`; A and the composition
 both read it, so neither is a second definition to reconcile.
 
-| row | form | variables | hypotheses | reads through | steps |
+| row | form | variables | hypotheses | reads through | `Thm::steps` |
 | --- | --- | --- | --- | --- | --- |
-| the area, as a pair | `forall xr xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi` | 2 | 0 | the matrix. Its four entries are the pairs `(xr,0)`, `(0,xi)`, `(xi,0)`, `(xr,xi)`; the left side is the determinant written out, `(xr,0)(xr,xi) - (0,xi)(xi,0)`, and the right side is the coordinate form | **1, expected**: one `identity`. Checked arithmetically in this exact form: 14,400 pairs, zero difference |
-| A, the sharp inequality | `forall a b N kc. a+b <= N (witness kc) -> a*a + a*b + b*b <= N*N (witness a*b + kc*((a+b)+kc+(a+b)))` | 3 and the witness | 1 | the area at `(a, -b)`, since its value there is `a*a + a*b + b*b` | **10, measured** at `a7f50fbb`: `assume` 1, `identity` 1, `subst_eq` 1, `exists_intro` 1, `assume` 1, `exists_elim` 1, `imp_intro` 1, `all_intro` 3 |
+| the area, as a pair | `forall xr xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi` | 2 | 0 | the matrix. Its four entries are the pairs `(xr,0)`, `(0,xi)`, `(xi,0)`, `(xr,xi)`; the left side is the determinant written out, `(xr,0)(xr,xi) - (0,xi)(xi,0)`, and the right side is the coordinate form | **3, expected**: two `all_intro` for the binders and one `identity`. Checked arithmetically in this exact form: 14,400 pairs, zero difference |
+| A, the sharp inequality | `forall a b N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)`, with `t` supplied as `a*b + k*((a+b)+k+(a+b))` | 3 | 1 | the area at `(a, -b)`, since its value there is `a*a + a*b + b*b` | **10, measured** at `a7f50fbb` on the same rule multiset: `all_intro` 3, `assume` 2, `imp_intro` 1, `exists_elim` 1, `exists_intro` 1, `subst_eq` 1, `identity` 1. The script is not the old one, since the witness left the proposition, but the nodes are the same |
 | the norm composition | `forall a b c d. 4*((a*a+b*b)*(c*c+d*d) + a*b*c*d) - 4*((a*a+b*b)*c*d + a*b*(c*c+d*d)) = 3*(a*d)*(a*d) + 3*(b*c)*(b*c) + (2*a*c+2*b*d)*(2*a*c+2*b*d) + (a*d+b*c)*(a*d+b*c) - (6*a*b*c*d + 2*(2*a*c+2*b*d)*(a*d+b*c))` | 4 | 0 | the area twice. `N(a,b)` is the pair `(a*a+b*b, a*b)`; the left side is `4*N(a,b)*N(c,d)` as a difference of its two components, and the right side is `3*W*W + B'*B'` the same way | **5, expected**: four `all_intro` and one `identity`. Checked arithmetically in this exact form: 160,000 quadruples, zero difference, and both sides reproduce `4*N1*N2` and `3*W*W + B'*B'` |
+
+All three are **buildable now** in this file's sense: each is a statement over `Nat` with no new kind
+of number, no rule the kernel does not have, and no limit in it. None of them needs `real`.
+
+The second row's count is measured at `a7f50fbb` and carries because its rule multiset is unchanged;
+the first and third are expected and not measured, since the tree does not build at `937df596`. Every
+expected count is derived from the shape of its proof (`intros` takes one step per binder and closes
+it with `all_intro`, `prove.rs:229-253`, `tactics.rs:1034`), and the arithmetic of every row is
+checked by exhaustion over the range named in its cell.
 
 The surface language has one place a `-` may be written: `a - b = c - d`, and it is lowered to the
 equation `a + d = c + b` before the kernel sees it. The integer `a - b` is the pair `(a,b)`, so `Z`
 is built out of `N` here rather than borrowed from it: no rule, no new symbol, and nothing in these
 rows is a difference of naturals after lowering.
 
-The binders are written in the theorem's binder list, `(a b c d : Nat)`, and the surface language has
-no `forall`: the rows below write them with `forall` to be read, not to be pasted.
-
 An inequality is written with its witness, `x <= y (witness k)`, and it lowers to `exists k. x + k = y`.
 A witness written and not checked would be a metric that lies, so the witness is what the proof closes.
+
+The binders are written in the theorem's binder list, `(a b c d : Nat)`, and the surface language has
+no `forall`: the rows above write them with `forall` to be read, not to be pasted.
 
 Every step count here is the count after unfolding, and the unfolding is not counted. `det` on
 sixteen variables expands to 135,781, so these counts compare to each other and do not measure what a
