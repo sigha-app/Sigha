@@ -38,11 +38,7 @@
 use crate::eisenstein::{element_eq, mul_coordinates, Coords};
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
-use crate::recorder::{
-    add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit, exists_elim,
-    exists_intro, imp_intro, lit_ne, mul_congr, refl, subst, succ_congr, succ_lit, sym, trans,
-    z_elim, z_intro, zero_add_ax, zero_mul_ax,
-};
+use crate::recorder::{add_congr, all_intro, and_elim_left, and_elim_right, and_intro, exists_elim, exists_intro, imp_intro, refl, subst, succ_congr, sym, trans};
 use crate::{peano, z};
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};

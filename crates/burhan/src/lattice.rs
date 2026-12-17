@@ -38,10 +38,7 @@
 
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
-use crate::recorder::{
-    add_congr, all_elim, all_intro, and_intro, assume, eval_lit, imp_elim,
-    imp_intro, refl, sym, trans, z_elim, z_intro,
-};
+use crate::recorder::{add_congr, all_elim, all_intro, and_intro, imp_elim, imp_intro, refl, sym, trans};
 use crate::peano;
 use crate::recorder::nat_env;
 

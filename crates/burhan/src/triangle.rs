@@ -60,10 +60,7 @@ use crate::order;
 use crate::peano;
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
-use crate::recorder::{
-    add_congr, all_elim, all_intro, and_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, le_elim,
-    le_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, subst, sym, trans,
-};
+use crate::recorder::{add_congr, all_elim, all_intro, and_intro, exists_elim, exists_intro, imp_elim, imp_intro, le_elim, le_intro, or_elim, or_intro_left, or_intro_right, refl, subst, sym, trans};
 
 fn two() -> Term {
     Term::lit(2)

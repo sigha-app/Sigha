@@ -25,7 +25,6 @@ use crate::divmod;
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::machine;
 use crate::order;
-use crate::peano::chain;
 use crate::pow;
 use crate::recorder::*;
 use crate::recorder::nat_env;

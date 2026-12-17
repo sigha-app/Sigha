@@ -113,12 +113,7 @@
 // kernel's own and writes down that they happened - so no statement and no law
 // changes; what changes is that the derivation is written down.
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::{
-    add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit,
-exists_elim, exists_intro, false_elim, imp_elim, imp_intro, induction, le_elim, le_intro,
-    mul_congr, or_elim, or_intro_left, or_intro_right, refl, succ_add_ax, succ_congr, succ_inj,
-    succ_lit, succ_mul_ax, succ_ne_zero, sym, trans, z_elim, z_intro, zero_add_ax,
-};
+use crate::recorder::{add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, exists_elim, exists_intro, false_elim, imp_elim, imp_intro, induction, le_elim, le_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans};
 use crate::kernel::subst_var as subst;
 use crate::{divmod, order, peano, total};
 use crate::recorder::nat_env;

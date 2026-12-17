@@ -130,7 +130,7 @@ pub fn find(function: &Term, claim: &Prop, axes: &[Axis<'_>], budget: u128) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{defs::Defs, machine};
+    use crate::{defs::Defs};
 
     fn axis(name: &str, values: RangeInclusive<u128>) -> Axis<'_> {
         Axis { name, values }
