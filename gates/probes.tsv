@@ -41,7 +41,6 @@ zero_times	script	proofs/zero_times.script	2	closed		forall a. 0 * a = 0; refuse
 succ_one	script	proofs/succ_one.script	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
 area_identity	script	proofs/area_identity.script	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial
 norm_identity	script	proofs/norm_identity.script	4	closed		the norm expansion with N substituted
-norm_identity_extra_parens	script	proofs/norm_identity_extra_parens.script	4	closed		the same statement with one more pair of brackets - the brackets are not the term
 norm_witness	script	proofs/norm_witness.script		step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		if (a+b) + k = N then a*a + a*b + b*b has a complement to N*N; the witness is right and the step that spends the hypothesis rewrites only the left side
 norm_witness_collapsed	script	proofs/norm_witness_collapsed.script		step 4: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		the same with the witness written as a*b + k*N; writing it in terms of N loses the ak and bk the hypothesis supplies
 norm_witness_two_rewrites	script	proofs/norm_witness_two_rewrites.script		step 5 (`rewrite`): the hypothesis does not occur in the goal		the first rewrite bites the left side, the second has nothing to bite and is refused by name

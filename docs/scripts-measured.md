@@ -56,11 +56,12 @@ Both clauses landed in `6639974e`.
 + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi`. Closes by `identity` alone. It is the row
 that shows subtraction and a zero product inside a polynomial.
 
-**`norm_identity`** and **`norm_identity_extra_parens`** - the norm expansion
+**`norm_identity`** - the norm expansion
 `a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = ((a+b)+k)*((a+b)+k)` with `N` already
-substituted. Both close in four steps; the second is the same statement written with
-one more pair of brackets, and it is here because it closed identically, which is
-what "the brackets are not the term" means for this parser.
+substituted. It closes in four steps. It was measured twice: once as written and once
+with one more pair of brackets, and both closed identically, which is what "the
+brackets are not the term" means for this parser. The bracketed copy left the library
+with the duplicates at 8b3e5bcd, because the two statements parse to the same term.
 
 **`norm_witness`** - the statement the bridge needs: if `(a+b) + k = N` then
 `a*a + a*b + b*b` has a complement to `N*N`. It refuses at `identity` with

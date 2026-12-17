@@ -363,15 +363,6 @@ steps:
   intros
   identity
 
-=== norm_identity_extra_parens
-source: crates/burhan/proofs/norm_identity_extra_parens.script
-state: closed steps=4 aux_vars=3
-script 1
-goal: forall a. forall b. forall k. a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = (((a+b)+k) * ((a+b)+k))
-steps:
-  intros
-  identity
-
 === norm_witness
 source: crates/burhan/proofs/norm_witness.script
 state: refused: step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +
