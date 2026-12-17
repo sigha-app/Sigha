@@ -336,11 +336,12 @@ steps:
 
 === induction
 source: crates/burhan/proofs/induction.script
-state: closed steps=7 aux_vars=2
+why: the critic found the statement needs no induction - `n = n` is `rfl` at any `n` - so the word was spending a split and an `all_intro` for nothing. 2 steps, 1 aux var, the floor.
+state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. n = n
 steps:
-  induction
+  intros
   rfl
 
 === le_refl
@@ -633,11 +634,12 @@ steps:
 
 === doubled_by_strong_induction
 source: strong_from_weak (the statement the deleted test proved)
-state: closed steps=7 aux_vars=2
+why: `2*n = n + n` is one polynomial identity, so the strong rule was never needed; the entry keeps the statement and drops the split. 2 steps, 1 aux var, the floor.
+state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. 2*n = n + n
 steps:
-  induction
+  intros
   identity
 
 === rewrite_inside_a_product

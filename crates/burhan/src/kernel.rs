@@ -1856,6 +1856,69 @@ mod tests {
         ));
     }
 
+    /// The rule's two other refusals, kept as the rule's own witness: a name the
+    /// goal does not have, and a hypothesis whose successor is not the one the rule
+    /// reads.
+    ///
+    /// Rule coverage belongs here and not in the library. A proof whose statement
+    /// does not need an induction is not an exercise of this rule, and keeping one
+    /// in `library.proofs` to touch the rule would make the library a list of
+    /// statements nobody needed.
+    #[test]
+    fn strong_induction_refuses_a_name_the_goal_does_not_have_and_a_successor_it_does_not_read() {
+        let env = env();
+        let n = Term::var("n");
+        let m = Term::var("m");
+        let p = Prop::Eq(n.clone(), n.clone());
+        // A well formed step for `n`, and a name the goal does not have: the rule
+        // reads the step's binder against the name it was given and refuses.
+        let step_for_n = {
+            let n = n.clone();
+            let ih = Prop::All(
+                "m".to_string(),
+                Box::new(Prop::Imp(
+                    Box::new(below(&m, &n)),
+                    Box::new(Prop::Eq(m.clone(), m.clone())),
+                )),
+            );
+            let assumed = assume(&env, &ih).unwrap();
+            let at_n = refl(&env, &n).unwrap();
+            let carried = and_intro(&env, &assumed, &at_n).unwrap();
+            let body = and_elim_right(&env, &carried).unwrap();
+            let arrow = imp_intro(&env, &ih, &body).unwrap();
+            all_intro(&env, "n", &arrow).unwrap()
+        };
+        assert!(matches!(
+            nat_strong_ind(&env, "q", &p, &step_for_n),
+            Err(Error::Mismatch(message)) if message.contains("not the one being inducted on")
+        ));
+        // The same step, with `S (S m)` where the rule reads `S m`.
+        let two_successors = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                Term::add(Term::succ(Term::succ(m.clone())), Term::var("k")),
+                n.clone(),
+            )),
+        );
+        let ih = Prop::All(
+            "m".to_string(),
+            Box::new(Prop::Imp(
+                Box::new(two_successors),
+                Box::new(Prop::Eq(m.clone(), m.clone())),
+            )),
+        );
+        let assumed = assume(&env, &ih).unwrap();
+        let at_n = refl(&env, &n).unwrap();
+        let carried = and_intro(&env, &assumed, &at_n).unwrap();
+        let body = and_elim_right(&env, &carried).unwrap();
+        let arrow = imp_intro(&env, &ih, &body).unwrap();
+        let step = all_intro(&env, "n", &arrow).unwrap();
+        assert!(matches!(
+            nat_strong_ind(&env, "n", &p, &step),
+            Err(Error::Mismatch(message)) if message.contains("`m < n`")
+        ));
+    }
+
     /// The model the user asked for: one theorem, its proof a script on this
     /// kernel, and the axiom the old kernel stated for it gone.
     #[test]
