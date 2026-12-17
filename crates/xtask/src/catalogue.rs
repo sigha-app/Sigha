@@ -288,6 +288,16 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("catalogue: {f}");
     }
     if !built.failures.is_empty() {
+        // The two numbers always, refused or not. A check that says "not-run" and nothing
+        // else leaves the reader to guess whether the pin and the tree ever met, and a
+        // guess about a count is how this file came to describe a library that had gone.
+        let rows = std::fs::read_to_string(root.join(PIN))
+            .map(|t| t.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).count())
+            .unwrap_or(0);
+        eprintln!(
+            "catalogue: measured {} module(s) against {} row(s) in the pin",
+            built.modules, rows
+        );
         eprintln!(
             "catalogue: {} problem(s) in the tree, so no row below is one to trust",
             built.failures.len()
