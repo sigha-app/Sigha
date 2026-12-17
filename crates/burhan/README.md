@@ -136,8 +136,8 @@ left is the interpreter, the library, and the calculator that drives them.
   (5,989) are the step that makes the product's associativity an integer question:
   a coordinate of `x*y` is `z_mul` at the two halves with a subtraction between
   them, which is exactly the bounds `mul_coordinates` writes, so each is one
-  `sum_equal` at degree two. `z_mul` itself is `z_refl` at the product's
-  coordinates - the formula and nothing else - so these two hand `z_mul_assoc`,
+  `sum_equal` at degree two. `z_mul` itself is the product's coordinates and
+  the formula and nothing else, so these two hand `z_mul_assoc`,
   `z_mul_comm` and `distrib` the shape they work on, and the regrouping of three
   elements then happens at the integers instead of in one degree-three expansion.
   `mul_real_is_associative` (131,253) is one axis of associativity, closed by

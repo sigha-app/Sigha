@@ -158,33 +158,6 @@ steps:
   exists q
   identity
 
-=== 21_mul_eq_zero
-source: crates/burhan/probes/21_mul_eq_zero.script
-state: refused: step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0
-script 1
-goal: forall p. forall q. p * q = 0 -> p = 0
-steps:
-  intros
-  identity
-
-=== 22_add_eq_zero
-source: crates/burhan/probes/22_add_eq_zero.script
-state: refused: step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0
-script 1
-goal: forall p. forall q. p + q = 0 -> p = 0
-steps:
-  intros
-  identity
-
-=== 23_antisym
-source: crates/burhan/probes/23_antisym.script
-state: refused: step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1
-script 1
-goal: forall p. forall q. p <= q (witness j) -> q <= p (witness k) -> p = q
-steps:
-  intros
-  identity
-
 === add_zero
 source: crates/burhan/proofs/add_zero.script
 state: closed steps=2 aux_vars=1
@@ -214,16 +187,6 @@ steps:
   intros
   identity
 
-=== assoc_rewrite
-source: crates/burhan/proofs/assoc_rewrite.script
-state: refused: step 2 (`rewrite`): the hypothesis does not occur in the goal
-script 1
-goal: forall a. forall b. forall k. forall N. (a+b) + k = N -> a + (b + k) = N
-steps:
-  intros
-  rewrite
-  identity
-
 === case_split
 source: crates/burhan/proofs/case_split.script
 state: closed steps=8 aux_vars=2
@@ -237,42 +200,6 @@ steps:
   right
   exists n
   rfl
-
-=== double
-source: crates/burhan/proofs/double.burhan
-state: refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`" 
-burhan 1
-
-def double (n : Nat) : Nat := n + n
-
-def quad (n : Nat) : Nat := double(double(n))
-
-theorem double_eq (n : Nat) : double(n) = n + n := by auto
-
-theorem double_succ (n : Nat) : double(S(n)) = S(S(double(n))) := by auto
-
-theorem quad_eq (n : Nat) : quad(n) = n + n + n + n := by auto
-
-theorem le_refl_written (x : Nat) : x <= x (witness 0) := by auto
-
-def positive (n : Nat) : Prop := 0 + n = n
-
-theorem positive_zero : positive(0) := by auto
-
-=== eisenstein_pilot
-source: crates/burhan/proofs/eisenstein_pilot.burhan
-state: refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`" 
-burhan 1
-
-theorem merge_script (x : Nat) (y : Nat) : x + y = x + y := by intros rfl
-
-theorem rewrite_in_script (x : Nat) (y : Nat) : x + y = x + y := by intros rfl
-
-theorem sharp_bound_attained_script : 3 * ((1 * 1) + (2 * 1)) = 3 * 3 := by eval
-
-theorem succ_le_of_le_script (y : Nat) (x : Nat) (a : Nat) : (y <= x (witness a)) -> S(y) <= S(x) (witness a) := by intros auto
-
-theorem eval_computes_where_the_sides_never_meet : (1 + 1) * (2 + 2) = 8 := by eval
 
 === even_or_odd
 source: crates/burhan/proofs/even_or_odd.script
@@ -318,15 +245,6 @@ steps:
   exists 0
   identity
 
-=== lit_le
-source: crates/burhan/proofs/lit_le.script
-state: refused: Syntax { line: 4, message: "unknown tactic `le`" }
-script 1
-goal: 7 <= 9 (witness 2)
-steps:
-  le
-  eval
-
 === norm_identity
 source: crates/burhan/proofs/norm_identity.script
 state: closed steps=4 aux_vars=3
@@ -336,68 +254,11 @@ steps:
   intros
   identity
 
-=== norm_witness
-source: crates/burhan/proofs/norm_witness.script
-state: refused: step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +
-script 1
-goal: forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)
-steps:
-  intros
-  obtain k
-  exists a*b + k*((a+b)+k+(a+b))
-  rewrite
-  identity
-
-=== norm_witness_collapsed
-source: crates/burhan/proofs/norm_witness_collapsed.script
-state: refused: step 4: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +
-script 1
-goal: forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)
-steps:
-  intros
-  obtain k
-  exists a*b + k*N
-  identity
-
-=== norm_witness_short
-source: crates/burhan/proofs/norm_witness_short.script
-state: refused: the script ran out of steps with the goal open
-script 1
-goal: forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)
-steps:
-  intros
-  obtain k
-  exists a*b + k*((a+b)+k+(a+b))
-
-=== norm_witness_two_rewrites
-source: crates/burhan/proofs/norm_witness_two_rewrites.script
-state: refused: step 5 (`rewrite`): the hypothesis does not occur in the goal
-script 1
-goal: forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)
-steps:
-  intros
-  obtain k
-  exists a*b + k*((a+b)+k+(a+b))
-  rewrite
-  rewrite
-  identity
-
 === or_elim
 source: crates/burhan/proofs/or_elim.script
 state: closed steps=8 aux_vars=1
 script 1
 goal: forall a. ((a = a) \/ (a = a)) -> (a = a)
-steps:
-  intros
-  or_elim
-  assumption
-  assumption
-
-=== or_elim_leak
-source: crates/burhan/proofs/or_elim_leak.script
-state: refused: step 4 (`assumption`): no hypothesis states the goal: Eq(Var("a"), Var("a"))
-script 1
-goal: forall a. ((a = a) \/ (S(a) = S(a))) -> (a = a)
 steps:
   intros
   or_elim
@@ -466,47 +327,6 @@ goal: forall a. forall b. S(a) * S(b) = a*b + a + b + 1
 steps:
   intros
   identity
-
-=== z_le_refl
-source: crates/burhan/proofs/z_le_refl.script
-state: refused: Syntax { line: 5, message: "unknown tactic `le`" }
-script 1
-goal: forall a. forall b. a + b <= a + b (witness 0)
-steps:
-  intros
-  le
-  exact_law add_zero
-
-=== z_pilot
-source: crates/burhan/proofs/z_pilot.burhan
-state: refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`" 
-burhan 1
-
-theorem z_refl_script (a : Nat) (b : Nat) : a - b = a - b := by intros zeq rfl
-
-theorem z_add_zero_script (a : Nat) (b : Nat) : (a + 0) - (b + 0) = a - b := by intros zeq auto
-
-theorem z_neg_script (a : Nat) (b : Nat) : (a + b) - (b + a) = 0 - 0 := by intros zeq auto
-
-=== z_refl
-source: crates/burhan/proofs/z_refl.script
-state: refused: Syntax { line: 5, message: "unknown tactic `zeq`" }
-script 1
-goal: forall a. forall b. a - b = a - b
-steps:
-  intros
-  zeq
-  rfl
-
-=== zero_le
-source: crates/burhan/proofs/zero_le.script
-state: refused: Syntax { line: 5, message: "unknown tactic `le`" }
-script 1
-goal: forall n. 0 <= n (witness n)
-steps:
-  intros
-  le
-  exact_law zero_add
 
 === zero_times
 source: crates/burhan/proofs/zero_times.script

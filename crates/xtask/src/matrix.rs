@@ -120,9 +120,12 @@ const COLUMNS: [&str; 11] = [
 const FLOOR_CELLS: usize = 66;
 /// Sixteen until `le/distinct` lost its witness: the test that proved it called
 /// `le_antisym_at`, which left at `333e7b89`, and `<=` is the defined name
-/// `Env::le` now. The withdrawal is in `gates/matrix/withdrawn.tsv`, and the
-/// floor moves with the count the tool prints - fifteen.
-const FLOOR_PROVED: usize = 15;
+/// `Env::le` now. Fifteen until `z/identity` did: its only evidence was `z_refl`
+/// in the library, a refused entry whose script never closed, and the entry is
+/// deleted on the owner's instruction. Both withdrawals are in
+/// `gates/matrix/withdrawn.tsv`, and the floor moves with the count the tool
+/// prints - fourteen.
+const FLOOR_PROVED: usize = 14;
 
 /// The reasons a theorem is not a cell. A reason outside this list is a word
 /// nobody defined, and the row is refused rather than counted.

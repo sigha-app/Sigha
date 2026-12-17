@@ -41,11 +41,6 @@ zero_times	script	zero_times	2	closed		forall a. 0 * a = 0; refused on 7811a3b0,
 succ_one	script	succ_one	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
 area_identity	script	area_identity	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial
 norm_identity	script	norm_identity	4	closed		the norm expansion with N substituted
-norm_witness	script	norm_witness		step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		if (a+b) + k = N then a*a + a*b + b*b has a complement to N*N; the witness is right and the step that spends the hypothesis rewrites only the left side
-norm_witness_collapsed	script	norm_witness_collapsed		step 4: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		the same with the witness written as a*b + k*N; writing it in terms of N loses the ak and bk the hypothesis supplies
-norm_witness_two_rewrites	script	norm_witness_two_rewrites		step 5 (`rewrite`): the hypothesis does not occur in the goal		the first rewrite bites the left side, the second has nothing to bite and is refused by name
-norm_witness_short	script	norm_witness_short		the script ran out of steps with the goal open		the last two steps removed: every step applied, goal still open - see trap 17 in docs/kernel-traps.md
-assoc_rewrite	script	assoc_rewrite		step 2 (`rewrite`): the hypothesis does not occur in the goal		(a+b) + k = N -> a + (b + k) = N; rewrite is a syntactic step and the term it names is not a subterm of the goal
 case_split	script	case_split	8	closed		the case split, by `cases` at the primitive - it was code in a test and is an entry now
 assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; must print the same canonical and scope lines as assoc_right
 assoc_right	term	(a + b) + c			assoc_left	the same sum written right-associated; must print the same canonical and scope lines as assoc_left
@@ -57,9 +52,6 @@ mul_one	script	17_mul_one	2	closed		forall n. n * 1 = n
 mul_zero	script	18_mul_zero	2	closed		forall n. n * 0 = 0
 two_n	script	19_two_n	2	closed		forall n. n + n = 2 * n
 le_self_add	script	20_le_self_add	4	closed		forall p. forall q. p <= p + q (witness q)
-mul_eq_zero	script	21_mul_eq_zero		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p * q = 0 -> p = 0
-add_eq_zero	script	22_add_eq_zero		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p + q = 0 -> p = 0
-antisym	script	23_antisym		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1*(var q)		forall p. forall q. p <= q (witness j) -> q <= p (witness k) -> p = q
 le_self_add_shortest	search	gates/laws-statements.tsv	depth=3,nodes=460,witness=a	shortest	le_self_add	`forall a. exists q. a + q = a + a` closes in three words, `intros; exists a; identity`, and in none in two - the witness is named because an alphabet without it reports zero closures at every depth, which is the false row this replaces
 refute_eight_is_nine	script	refute_eight_is_nine	3	closed		two numerals with different heads: `8 = 9` gives `False`, which `false_elim` could spend and nothing made
 refute_pow_zero_is_two	script	refute_pow_zero_is_two	7	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
@@ -81,20 +73,9 @@ even_or_odd	script	even_or_odd	27	closed		every natural is even or odd, by `case
 18_mul_zero	script	18_mul_zero	2	closed		the entry in the library, refused when it was run from there
 19_two_n	script	19_two_n	2	closed		the entry in the library, refused when it was run from there
 20_le_self_add	script	20_le_self_add	4	closed		the entry in the library, refused when it was run from there
-21_mul_eq_zero	script	21_mul_eq_zero		step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		the entry in the library, refused when it was run from there
-22_add_eq_zero	script	22_add_eq_zero		step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		the entry in the library, refused when it was run from there
-23_antisym	script	23_antisym		step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1		the entry in the library, refused when it was run from there
 and_intro	script	and_intro	4	closed		the entry in the library, refused when it was run from there
-double	script	double		Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"		the entry in the library, refused when it was run from there
-eisenstein_pilot	script	eisenstein_pilot		Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"		the entry in the library, refused when it was run from there
 induction	script	induction	2	closed		the entry in the library, refused when it was run from there
-lit_le	script	lit_le		Syntax { line: 4, message: "unknown tactic `le`" }		the entry in the library, refused when it was run from there
 or_elim	script	or_elim	8	closed		the entry in the library, refused when it was run from there
-or_elim_leak	script	or_elim_leak		step 4 (`assumption`): no hypothesis states the goal: Eq(Var("a"), Var("a"))		the entry in the library, refused when it was run from there
-z_le_refl	script	z_le_refl		Syntax { line: 5, message: "unknown tactic `le`" }		the entry in the library, refused when it was run from there
-z_pilot	script	z_pilot		Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"		the entry in the library, refused when it was run from there
-z_refl	script	z_refl		Syntax { line: 5, message: "unknown tactic `zeq`" }		the entry in the library, refused when it was run from there
-zero_le	script	zero_le		Syntax { line: 5, message: "unknown tactic `le`" }		the entry in the library, refused when it was run from there
 three_quarters_squares	script	three_quarters_squares	5	closed		the identity the 3/4 half rests on: `2*N(A,B)` is the two squares plus the square of the sum, in the pair form with `A = r1 - r1p` and `B = r2 - r2p`
 square_bound_pair	script	square_bound_pair	7	closed		`|x| <= M -> x*x <= M*M` in the pair form, with `k` the slack: the square of the pair `(r, rp)` plus `k` is `M*M` plus the cross term
 linear_bound	script	linear_bound	35	closed		the two halves of the diameter summed: `2*R1 + k1 = D` and `2*R2 + k2 = D` give `2*(R1 + R2) + k = 2*D`, the second rewrite biting an occurrence the first one made

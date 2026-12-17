@@ -282,3 +282,5 @@ apply_parts	term_ops.rs	6cff13df41611f82
 descends	termination.rs	17d19d15f162177e
 confluent	termination.rs	216fd8201254201e
 zle	zorder.rs	17813c500866f8c8
+norm_nat	eisenstein.rs	8c88f423b758ab99
+norm_z	eisenstein.rs	d81e600ed579ca00

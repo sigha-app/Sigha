@@ -768,3 +768,48 @@ mod measure_remainder_times_the_mirror {
     use super::*;
 
 }
+
+/// `b + k = a or a + k = b`: `k` is the distance between the two coordinates.
+fn apart(a: &Term, b: &Term, k: &Term) -> Prop {
+    Prop::Or(
+        Box::new(Prop::Eq(b.clone() + k.clone(), a.clone())),
+        Box::new(Prop::Eq(a.clone() + k.clone(), b.clone())),
+    )
+}
+
+/// `n = k*k + a*b`: the value half of the relation.
+fn value(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
+    Prop::Eq(n.clone(), (k.clone() * k.clone()) + (a.clone() * b.clone()))
+}
+
+/// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
+/// `a² − ab + b²` written without a subtraction.
+///
+/// The distance is one of the two directions, `b + k = a` or `a + k = b`, and the
+/// value is `k*k + a*b`, which is `(a − b)² + ab` with the difference standing in
+/// as the witness. At `a = b` both directions hold at `k = 0` and both give the
+/// same value, which is what `norm_nat_unique` turns into one value per pair.
+pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
+    Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
+}
+
+/// `NormZ(a1, b1, a2, b2, n)`: the norm of the point `(a1 - b1, a2 - b2)`, with the
+/// subtraction carried as a pair of naturals rather than as a negative number.
+///
+/// `x = a1 - b1` and `y = a2 - b2`, and the value is `x*x - x*y + y*y`. Expanded,
+/// the positive terms are `a1*a1 + b1*b1 + a2*a2 + b2*b2 + a1*b2 + b1*a2` and the
+/// negative ones are `2*a1*b1 + a1*a2 + b1*b2 + 2*a2*b2`, so the value is written
+/// the way this tree writes every value it cannot name as a term: one equation
+/// between two sums of naturals, `n + negative = positive`. A pair `(a, b)` is the
+/// signed coordinate `a - b`, which is the shape the integers already have here,
+/// and the two coordinates are a pair of pairs.
+pub fn norm_z(a1: &Term, b1: &Term, a2: &Term, b2: &Term, n: &Term) -> Prop {
+    let positive = (a1.clone() * a1.clone())
+        + (b1.clone() * b1.clone())
+        + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
+        + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()));
+    let negative = (Term::lit(2) * (a1.clone() * b1.clone()))
+        + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
+        + (Term::lit(2) * (a2.clone() * b2.clone()));
+    Prop::Eq(n.clone() + negative, positive)
+}
