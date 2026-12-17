@@ -106,6 +106,10 @@ pub enum Term {
     Eq(Box<Term>, Box<Term>),
     Arrow(Box<Term>, Box<Term>),
     And(Box<Term>, Box<Term>),
+    /// `a <= b (witness k)`: the existential `exists k. a + k = b`. The witness
+    /// is the term that introduces it where a proof proves one, and it is read
+    /// with the inequality rather than dropped.
+    Le(Box<Term>, Box<Term>, Box<Term>),
     /// `p \/ q`: the kernel's `Or`.
     Or(Box<Term>, Box<Term>),
     /// `exists x. p`: the kernel's `Exists`, which `exists_intro` and
@@ -566,10 +570,29 @@ fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
             Box::new(fourth),
         ));
     }
-    // `<=` is not a shape any more: the kernel's `le` is a proposition name whose
-    // body is `exists k. a + k = b`, so an inequality is lowered where it is read
-    // rather than carried as a term. Reading it here would need a `Term::Le` this
-    // grammar no longer has.
+    if c.text[c.pos..].starts_with("<=") {
+        c.advance();
+        c.advance();
+        let right = parse_sum(c)?;
+        c.skip_space();
+        if c.peek() != Some('(') {
+            return Err(c.error(
+                "an inequality needs its witness: write `a <= b (witness k)`, \
+                 because the kernel's `a <= b` is the existential `exists k. a + k = b`",
+            ));
+        }
+        c.advance();
+        if !c.keyword("witness") {
+            return Err(c.error("expected `witness` and the term that makes the inequality true"));
+        }
+        let witness = parse_term(c)?;
+        c.skip_space();
+        if c.peek() != Some(')') {
+            return Err(c.error("missing `)` after the witness"));
+        }
+        c.advance();
+        return Ok(Term::Le(Box::new(left), Box::new(right), Box::new(witness)));
+    }
     Ok(left)
 }
 
