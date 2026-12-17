@@ -211,11 +211,12 @@ nat_no_confusion	kernel.rs	084291f6be4b5fa5
 sym	kernel.rs	5f415c47182b97c5
 trans	kernel.rs	51d80b73282833ba
 succ_congr	kernel.rs	9b6100c22715b225
+cite	kernel.rs	f38fb4b5f3c3085c
 run_script	kernel.rs	e9d2b2907535facc
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
 subst_eq_at	kernel.rs	febf06d403383779
 sub_polynomial_rewrite	kernel.rs	b2c54375a712216b
-run_script_traced	kernel.rs	377a5d6845a2ea1f
+run_script_traced	kernel.rs	d6406878a2a8fb76
 kraft_environment	kraft.rs	6763e3c6039d2945
 kraft_bound_environment	kraft.rs	acf02b6bd323b159
 int_lit	lattice.rs	39292278cece9e5b
