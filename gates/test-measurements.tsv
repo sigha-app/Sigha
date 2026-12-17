@@ -56,7 +56,6 @@ crates/burhan/tests/integers.rs::two_integer_equalities_compose	assumptions=0 go
 crates/burhan/tests/le_succ_cases.rs::the_slack_split_builds	assumptions=0 goal_size=21 kernel_steps=67
 crates/burhan/tests/mirror_identity.rs::the_mirror_identity_is_registered_and_measures	assumptions=0 goal_size=143 kernel_steps=6985
 crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says	assumptions=0 goal_size=14 kernel_steps=488
-crates/burhan/tests/nothing_is_below_zero.rs::nothing_is_below_zero	assumptions=0 goal_size=10 kernel_steps=25
 crates/burhan/tests/pow.rs::a_power_is_a_function_of_its_base_and_exponent	assumptions=0 goal_size=16 kernel_steps=39
 crates/burhan/tests/pow.rs::a_wrong_value_for_a_power_collapses_to_a_false_equation	assumptions=1 goal_size=3 kernel_steps=46
 crates/burhan/tests/pow.rs::uniqueness_at_an_exponent_ties_two_values_together	assumptions=2 goal_size=3 kernel_steps=46

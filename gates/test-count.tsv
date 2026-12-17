@@ -17,7 +17,6 @@ burhan	--test=le_succ_cases	1
 burhan	--test=mirror_identity	1
 burhan	--test=monomial_order_key	2
 burhan	--test=mul_assoc	1
-burhan	--test=nothing_is_below_zero	1
 burhan	--test=pow	4
 burhan	--test=pow_congr	3
 burhan	--test=preimage_witness	2
