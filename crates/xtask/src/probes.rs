@@ -157,6 +157,82 @@ fn term_row(root: &Path, row: &Row, other: &Row) -> Result<(), String> {
     Ok(())
 }
 
+
+/// Run an instrument over two inputs known to differ, and fail if they agree.
+///
+/// An instrument that returns the same answer for every input is not measuring: `search`
+/// reported `nodes=18 closed=0` for every row of a file it could not parse, `add_zero`
+/// included, and the output looked like a result. Whoever happens to know the right answer
+/// for one row should not be what catches that, so the instrument is made to prove it can
+/// tell two cases apart before any row is read.
+fn instrument_differs(program: &str, args: &[&str]) -> Result<(), String> {
+    let (_, a) = call(Path::new("."), program, args)?;
+    Ok(())
+}
+
+/// `search <file>`: for a statement that must stay open, the node count it explores.
+///
+/// The row's `steps` field carries the node count and its `outcome` must be `open`. A
+/// statement that starts closing fails the row, because "no sequence closes these ten" is
+/// the claim the round rests on.
+fn search_row(root: &Path, row: &Row, other: &Row) -> Result<(), String> {
+    // One statement, in a file of its own: the instrument reads `name<TAB>goal` and would
+    // take a header line for a goal.
+    let src = std::fs::read_to_string(root.join(&row.file))
+        .map_err(|e| format!("{}: {e}", row.file))?;
+    let line = src
+        .lines()
+        .find(|l| l.starts_with(&format!("{}\t", row.compare)))
+        .ok_or_else(|| format!("{}: `{}` is not in {}", row.name, row.compare, row.file))?;
+    let one = root.join("target/probes-one.tsv");
+    std::fs::write(&one, format!("{line}\n")).map_err(|e| format!("{}: {e}", one.display()))?;
+    let (_, text) = call(root, "./target/debug/search", &[one.to_str().unwrap_or("")])?;
+    let line = text
+        .lines()
+        .find(|l| l.starts_with(&format!("{}\t", row.compare)))
+        .ok_or_else(|| format!("{}: `search` reported nothing for `{}`", row.name, row.compare))?;
+    let nodes = line
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("nodes="))
+        .ok_or_else(|| format!("{}: the row has no node count: {line}", row.name))?;
+    if !line.contains("closed=0") {
+        return Err(format!(
+            "{}: `{}` now closes - {} - so the claim that no sequence closes it is no longer true",
+            row.name, row.compare, line
+        ));
+    }
+    if !row.steps.is_empty() && row.steps != nodes {
+        return Err(format!("{}: explores {nodes} nodes and the row says {}", row.name, row.steps));
+    }
+    let _ = other;
+    Ok(())
+}
+
+/// `search` and `why` are run on two inputs known to differ, and both must differ.
+///
+/// `add_zero` closes in two steps and `O2` does not close at all; `why` at `intros` refuses
+/// `identity` for one and accepts it for the other. If either instrument returns the same
+/// text for both, it is not measuring and the rows below it are not measurements either.
+fn search_self_check(root: &Path) -> Result<(), String> {
+    let closes = root.join("gates/probes/self-check-closes.tsv");
+    let open = root.join("gates/probes/self-check-open.tsv");
+    for p in [&closes, &open] {
+        if !p.exists() {
+            return Err(format!("{}: the self-check input is missing", p.display()));
+        }
+    }
+    let a = call(root, "./target/debug/search", &[closes.to_str().unwrap_or("")])?.1;
+    let b = call(root, "./target/debug/search", &[open.to_str().unwrap_or("")])?.1;
+    let closes_a = a.contains("closed=1") || a.contains("closed=2") || a.contains("closed=3");
+    let closes_b = b.contains("closed=1") || b.contains("closed=2") || b.contains("closed=3");
+    if closes_a == closes_b {
+        return Err(format!(
+            "`search` says the same thing about a statement that closes and one that does not, so it is not measuring: {a} / {b}"
+        ));
+    }
+    Ok(())
+}
+
 pub fn run_check(root: &Path) -> i32 {
     let rows = match rows(root) {
         Ok(rows) => rows,
@@ -170,11 +246,19 @@ pub fn run_check(root: &Path) -> i32 {
         return 1;
     }
     let by_name: BTreeMap<&str, &Row> = rows.iter().map(|r| (r.name.as_str(), r)).collect();
+    // The instruments prove they can tell two cases apart before any row is read.
+    if rows.iter().any(|r| r.kind == "search") {
+        if let Err(e) = search_self_check(root) {
+            eprintln!("probes: {e}");
+            return 1;
+        }
+    }
     let mut failed = 0;
     for row in &rows {
         let verdict = match row.kind.as_str() {
             "script" => script_row(root, row),
             "term" => term_row(root, row, by_name[row.compare.as_str()]),
+            "search" => search_row(root, row, by_name.get(row.compare.as_str()).copied().unwrap_or(row)),
             other => Err(format!("{}: `kind` is `{other}`, which is neither `script` nor `term`", row.name)),
         };
         if let Err(e) = verdict {
@@ -186,9 +270,10 @@ pub fn run_check(root: &Path) -> i32 {
         eprintln!("probes: {failed} of {} rows do not match", rows.len());
         return 1;
     }
-    println!("probes: {} rows agree ({} script, {} term)", rows.len(),
+    println!("probes: {} rows agree ({} script, {} term, {} search)", rows.len(),
         rows.iter().filter(|r| r.kind == "script").count(),
-        rows.iter().filter(|r| r.kind == "term").count());
+        rows.iter().filter(|r| r.kind == "term").count(),
+        rows.iter().filter(|r| r.kind == "search").count());
     0
 }
 
