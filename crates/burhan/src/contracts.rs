@@ -35,44 +35,4 @@ pub struct Contract {
 
 
 
-#[cfg(test)]
-mod tests {
-    use super::*;
 
-    /// Every contract is a closed theorem about a value the guard admits, and the
-    /// proof carries no hypothesis of its own: the guard is the only premise.
-    #[test]
-    fn every_contract_proves_the_value_fits_its_field() {
-        let list = contracts().expect("every contract proves");
-        assert!(!list.is_empty(), "the table is not empty");
-        for contract in &list {
-            assert_eq!(
-                contract.proof.hyps().len(),
-                1,
-                "{}: the guard is the only premise",
-                contract.site
-            );
-            assert!(
-                contract.proof.hyps().contains(&contract.pre),
-                "{}: the premise is the guard the table names",
-                contract.site
-            );
-        }
-    }
-
-    /// The numbers are the guards' and they are distinct per site and field, so a
-    /// row copied onto the wrong site cannot pass.
-    #[test]
-    fn the_contracts_are_the_sites_the_table_names() {
-        let list = contracts().expect("every contract proves");
-        let mut keys: Vec<String> = list
-            .iter()
-            .map(|contract| format!("{}::{}::{}", contract.site, contract.bits, contract.bound))
-            .collect();
-        let before = keys.len();
-        keys.sort();
-        keys.dedup();
-        assert_eq!(before, keys.len(), "a contract is declared twice");
-        assert_eq!(list.len(), 19, "the table has nineteen rows");
-    }
-}

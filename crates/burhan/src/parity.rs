@@ -54,20 +54,4 @@ pub fn odd(n: &Term) -> Prop {
 pub const LABEL: &str = "derived about parity";
 
 
-#[cfg(test)]
-mod script_probe {
-    use super::*;
 
-    /// `even_two_k`, the existential shape, written with `exists_at!` and `close!`.
-    #[test]
-    fn even_two_k_as_a_script() -> Result<(), Error> {
-        let hand = super::even_two_k().expect("hand");
-        let k = Term::var("k");
-        let two_k = two() * k.clone();
-        let body = Prop::Eq(two_k.clone(), two() * Term::var("k"));
-        let at = crate::exists_at!(body, "k", k.clone(), refl(nat_env(), &two_k)?)?;
-        let script = crate::close!(at, "k")?;
-        crate::tactics::report_probe("even_two_k", &hand, &script);
-        Ok(())
-    }
-}

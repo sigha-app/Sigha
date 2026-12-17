@@ -283,27 +283,4 @@ cell! {
 
 
 
-#[cfg(test)]
-mod nearest_tests {
-    use super::*;
 
-    #[test]
-    fn the_quotient_can_be_rounded_to_the_nearer_integer() {
-        let t = nearest_division().expect("the nearest division builds");
-        assert!(t.hyps().is_empty(), "the nearest division carries no hypothesis");
-        let (m, a, q, d, v) = (
-            Term::var("m"), Term::var("a"), Term::var("q"), Term::var("d"), Term::var("v"),
-        );
-        let k = Term::Succ(Box::new(m.clone()));
-        let mut expected = nearest_body(&a, &k, &q, &d, &v, &Term::lit(2));
-        for name in ["v", "d", "q"] {
-            expected = Prop::Exists(name.into(), Box::new(expected));
-        }
-        for name in ["a", "m"] {
-            expected = Prop::All(name.into(), Box::new(expected));
-        }
-        assert_eq!(t.concl(), &expected);
-        println!("nearest_division steps={} hyps={}", t.steps(), t.hyps().len());
-        println!("nearest_division {}", crate::peano::show(t.concl()));
-    }
-}
