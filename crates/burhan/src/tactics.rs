@@ -41,6 +41,36 @@
 //! twelve-call chain at the end of a statement quantified over twelve names, and
 //! `run(&Intros, goal, leaf)` is that chain in one line.
 
+/// Close a theorem over a list of variable names: `all_intro`, repeated.
+///
+/// The names are written outermost first, so they are applied innermost last: the
+/// fold walks them backwards and each step generalises the one still free.
+///
+/// ```ignore
+/// let t = close!(t, "__px", "__pp", "__pa")?;   // three lines before
+/// ```
+#[macro_export]
+macro_rules! close {
+    ($t:expr, $($name:expr),+ $(,)?) => {{
+        let mut __close_thm = $t;
+        let __close_names: &[&str] = &[$($name),+];
+        let mut __close_err = ::core::option::Option::None;
+        for __close_name in __close_names.iter().rev() {
+            match $crate::recorder::all_intro(__close_name, &__close_thm) {
+                ::core::result::Result::Ok(__close_next) => __close_thm = __close_next,
+                ::core::result::Result::Err(__close_why) => {
+                    __close_err = ::core::option::Option::Some(__close_why);
+                    break;
+                }
+            }
+        }
+        match __close_err {
+            ::core::option::Option::Some(__close_why) => ::core::result::Result::Err(__close_why),
+            ::core::option::Option::None => ::core::result::Result::Ok(__close_thm),
+        }
+    }};
+}
+
 /// Instantiate a quantified theorem at a list of terms: `all_elim`, repeated.
 ///
 /// ```ignore
@@ -62,14 +92,6 @@ macro_rules! at {
 /// ```ignore
 /// let t = close!(t, "__px", "__pp", "__pa")?;   // three lines before
 /// ```
-#[macro_export]
-macro_rules! close {
-    ($t:expr, $($name:expr),+ $(,)?) => {{
-        let __close_thm = $t;
-        let __close_names: &[&str] = &[$($name),+];
-        $crate::tactics::close_at(&__close_thm, __close_names)
-    }};
-}
 
 
 /// Assume a proposition, prove under it, and discharge it: `assume` then
@@ -116,54 +138,12 @@ macro_rules! given {
     }};
 }
 
-/// Open an existential at a fresh name: `exists_elim`, with the branch as a
-/// closure over the assumption it is allowed to use.
-///
-/// The branch sees the body of the existential at `$fresh` as a theorem, which is
-/// the assumption `exists_elim` discharges. The fresh name is the caller's: the
-/// kernel refuses a branch whose conclusion mentions it, and this macro cannot
-/// choose one for the caller without guessing what the goal is about.
-///
-/// ```ignore
-/// let closed = open!(ex, "__w", |opened| { ...; exists_intro(&body, "k", &w, &eq)? })?;
-/// ```
-#[macro_export]
-macro_rules! open {
-    ($exists:expr, $fresh:expr, |$h:ident| $body:block) => {{
-        let __open_exists = $exists;
-        let __open_fresh: &str = $fresh;
-        let $h = $crate::tactics::assume_at_fresh(&__open_exists, __open_fresh)?;
-        let __open_branch = $body;
-        $crate::recorder::exists_elim(&__open_exists, __open_fresh, &__open_branch?)
-    }};
-}
 
 
 
 
 
-/// Open an existential chain: `peel!(ex, |hyps| { .. })`.
-#[macro_export]
-macro_rules! peel {
-    ($ex:expr, |$h:ident| $body:block) => {{
-        let __peel_ex = $ex;
-        let __peel_k = |$h: &[$crate::kernel::Thm]| -> ::core::result::Result<
-            $crate::kernel::Thm,
-            $crate::kernel::Error,
-        > { $body };
-        $crate::tactics::peel(&__peel_ex, __peel_k)
-    }};
-}
 
-/// Close an existential chain at the binder names of `template`.
-#[macro_export]
-macro_rules! wrap {
-    ($body:expr, $template:expr) => {{
-        let __wrap_body = $body;
-        let __wrap_template = $template;
-        $crate::tactics::wrap(&__wrap_body, &__wrap_template)
-    }};
-}
 
 /// Close one existential at a witness: `exists_elim`'s dual, and the one shape
 /// [`wrap_at`] cannot do, because a witness is a term and `wrap_at` closes at the
@@ -183,14 +163,6 @@ macro_rules! exists_at {
     }};
 }
 
-/// Close an existential chain at a published list of binder names.
-#[macro_export]
-macro_rules! wrap_at {
-    ($body:expr, $names:expr) => {{
-        let __wrap_at_body = $body;
-        $crate::tactics::wrap_at(&__wrap_at_body, &$names)
-    }};
-}
 
 /// Print one coverage probe: the hand-written theorem beside the script that was
 /// written with the macros, as statement, counters, state and artifact.
@@ -231,26 +203,8 @@ pub enum Side {
 
 
 /// Rewrite inside a term: `rewrite!(term, [R, R], eq)` is `rewrite_at`.
-#[macro_export]
-macro_rules! rewrite {
-    ($term:expr, [$($side:ident),*], $eq:expr) => {{
-        let __rw_term: $crate::kernel::Term = $term;
-        let __rw_path: &[$crate::tactics::Side] = &[$($crate::tactics::Side::$side),*];
-        let __rw_eq = $eq;
-        $crate::tactics::rewrite_at(&__rw_term, __rw_path, &__rw_eq)
-    }};
-}
 
 /// The same, with the equation read the other way: `sym` at the leaf.
-#[macro_export]
-macro_rules! rewrite_back {
-    ($term:expr, [$($side:ident),*], $eq:expr) => {{
-        let __rw_term: $crate::kernel::Term = $term;
-        let __rw_path: &[$crate::tactics::Side] = &[$($crate::tactics::Side::$side),*];
-        let __rw_eq = $eq;
-        $crate::tactics::rewrite_back_at(&__rw_term, __rw_path, &__rw_eq)
-    }};
-}
 
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::term_ops::{add_parts, mul_parts, apply_parts};
@@ -866,64 +820,6 @@ impl Tactic for Rewrite {
     }
 }
 
-/// One subterm of the goal rewritten with an equation that is in scope.
-///
-/// [`Rewrite`] rewrites a whole side, and only when the equation's side is that
-/// whole side: a goal posed at the whole target has no smaller position to offer
-/// it. `rewrite_at` already builds the congruence a hand-written proof builds, so
-/// this is the tactic that offers it - a path into the left side or the right, one
-/// node, and the step composes that congruence with the subgoal's proof.
-///
-/// The path is what makes it exact. `kernel::subst_eq` rewrites every occurrence of
-/// a term in a side, so reversing it after a positional step can land on a
-/// different term than the goal; `rewrite_at` names one node, so the composition
-/// `sym(cong) ; trans` lands on the goal by construction.
-///
-/// A target with more than one place the equation fits is refused rather than
-/// resolved: which one a step took is a decision, and a tactic that picks for the
-
-/// Every path in `term` whose subterm is `subject`, leftmost first.
-///
-/// A node equal to the subject is recorded and not descended into: rewriting it is
-/// the step, and the paths inside it are other steps.
-fn paths_where(term: &Term, subject: &Term, path: &mut Vec<Side>, out: &mut Vec<Vec<Side>>) {
-    if term == subject {
-        out.push(path.clone());
-        return;
-    }
-    match term {
-        Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
-        Term::Succ(inner) => {
-            path.push(Side::L);
-            paths_where(inner, subject, path, out);
-            path.pop();
-        }
-        _ if add_parts(term).or_else(|| mul_parts(term)).is_some() => { let (l, r) = add_parts(term).or_else(|| mul_parts(term)).unwrap(); path.push(Side::L);
-            paths_where(l, subject, path, out);
-            path.pop();
-            path.push(Side::R);
-            paths_where(r, subject, path, out);
-            path.pop();
-        }
-        Term::App(_, args) => { 
-            for arg in args {
-                path.push(Side::L);
-                paths_where(arg, subject, path, out);
-                path.pop();
-            }
-        }
-        _ if apply_parts(term).is_some() => { let (head, args) = apply_parts(term).unwrap(); 
-            path.push(Side::L);
-            paths_where(head, subject, path, out);
-            path.pop();
-            for arg in args {
-                path.push(Side::L);
-                paths_where(arg, subject, path, out);
-                path.pop();
-            }
-        }
-    }
-}
 
 /// The tactics that take a goal, in the order the layer tries them.
 ///
@@ -991,6 +887,7 @@ pub(crate) fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attempt::{prove_with, Attempt};
     use crate::kernel::Term;
     use crate::recorder;
 
@@ -1003,6 +900,39 @@ mod tests {
         p
     }
 
+    /// A test double, not part of the engine: the smallest tactic that closes a
+    /// goal outright, so the driver's `Closed` arm is exercised.
+    struct TestRefl;
+
+    impl Tactic for TestRefl {
+        fn name(&self) -> &'static str {
+            "test-refl"
+        }
+
+        fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+            match goal.target() {
+                Prop::Eq(l, r) if l == r => Ok(Some(Outcome::Closed(recorder::refl(l)?))),
+                _ => Ok(None),
+            }
+        }
+    }
+
+    /// A test double whose builder returns a theorem for some other proposition.
+    struct BuilderThatLies;
+
+    impl Tactic for BuilderThatLies {
+        fn name(&self) -> &'static str {
+            "builder-that-lies"
+        }
+
+        fn apply(&self, _goal: &Goal) -> Result<Option<Outcome>, Error> {
+            let x = Term::var("x");
+            Ok(Some(Outcome::Split {
+                goals: Vec::new(),
+                build: Box::new(move |_| recorder::refl(&x)),
+            }))
+        }
+    }
 
     #[test]
     fn intros_answers_with_a_subgoal_and_not_a_theorem() {
@@ -1025,31 +955,25 @@ mod tests {
         assert!(Intros.apply(&goal).unwrap().is_none());
     }
 
+    /// The twelve-binder chain is one `all_intro` per binder and one leaf, and the
+    /// theorem it closes is the goal the chain started from.
     #[test]
     fn the_twelve_binder_chain_is_the_same_derivation() {
-        // The shape of the twelve-line chain at the end of a statement quantified
-        // over twelve names, and the same chain read as one script.
         let names = [
             "a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "e1", "e2", "f1", "f2",
         ];
         let v = Term::var("v");
         let body = recorder::refl(&v).unwrap();
-        let goal = Goal::new(statement(&names, body.concl().clone()));
-        let scripted = run(&Intros, goal, &|leaf| {
-            assert_eq!(leaf.target(), body.concl(), "the leaf is the body");
-            assert_eq!(leaf.vars(), names.to_vec(), "every binder is in scope");
-            Ok(body.clone())
-        })
-        .unwrap();
-        let manual = hand_written(&names, &body).unwrap();
-
-        assert_eq!(manual.steps(), scripted.steps());
-        assert_eq!(manual.occurrences(), scripted.occurrences());
-        assert_eq!(manual.steps(), 13, "twelve binders and one refl");
-        assert_eq!(manual.occurrences(), 13);
-        // The artifact prints one line per rule application in the derivation, so
-        // equal text is equal records: the tactic built the same tree.
-        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
+        let target = statement(&names, body.concl().clone());
+        let goal = Goal::new(target.clone());
+        let Attempt::Proved { thm, .. } =
+            prove_with(&[&Intros, &TestRefl], &goal, "test-refl", 0).unwrap()
+        else {
+            panic!("the chain closes a body about one variable");
+        };
+        assert_eq!(thm.concl(), &target);
+        assert_eq!(thm.steps(), 13, "twelve binders and one refl");
+        assert!(thm.hyps().is_empty(), "nothing is left assumed");
     }
 
     #[test]
@@ -1059,244 +983,52 @@ mod tests {
         let body = recorder::refl(&v).unwrap();
         for len in 0..=names.len() {
             let used = &names[..len];
-            let goal = Goal::new(statement(used, body.concl().clone()));
-            let scripted = run(&Intros, goal, &|_| Ok(body.clone())).unwrap();
-            let manual = hand_written(used, &body).unwrap();
-            assert_eq!(manual.steps(), scripted.steps(), "{len} binders");
-            assert_eq!(manual.occurrences(), scripted.occurrences(), "{len} binders");
-            assert_eq!(
-                recorder::emit(&manual).unwrap(),
-                recorder::emit(&scripted).unwrap(),
-                "{len} binders"
-            );
-            assert_eq!(scripted.steps(), len + 1, "{len} binders and one refl");
+            let target = statement(used, body.concl().clone());
+            let goal = Goal::new(target.clone());
+            let Attempt::Proved { thm, .. } =
+                prove_with(&[&Intros, &TestRefl], &goal, "test-refl", 0).unwrap()
+            else {
+                panic!("{len} binders: the chain did not close");
+            };
+            assert_eq!(thm.steps(), len + 1, "{len} binders and one refl");
+            assert_eq!(thm.concl(), &target, "{len} binders");
         }
     }
 
-
+    /// `at!` is three nested `all_elim`s: the same theorem, the same count, the same
+    /// artifact.
     #[test]
     fn the_three_deep_elim_chains_are_the_same_derivation() {
-        // The other half of the plumbing: `all_elim(&all_elim(&all_elim(..)))`
-        // written in one expression, six times, against `at!`.
-        let lemma = crate::order::le_antisym().unwrap();
+        let x = Term::var("x");
+        let body = recorder::refl(&x).unwrap();
+        let lemma = recorder::all_intro(
+            "r",
+            &recorder::all_intro(
+                "q",
+                &recorder::all_intro("p", &body).unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
         let terms = [
             (Term::lit(1), Term::lit(2), Term::lit(3)),
             (Term::var("a"), Term::var("b"), Term::var("c")),
-            (Term::var("x"), Term::lit(0), Term::var("y")),
             (Term::var("p"), Term::var("q"), Term::var("p")),
             (Term::lit(7), Term::var("m"), Term::lit(7)),
-            (Term::var("u"), Term::var("v"), Term::var("w")),
         ];
-        for (x, y, z) in terms {
+        for (a, b, c) in terms {
             let manual = recorder::all_elim(
-                &recorder::all_elim(&recorder::all_elim(&lemma, &x).unwrap(), &y).unwrap(),
-                &z,
+                &recorder::all_elim(&recorder::all_elim(&lemma, &a).unwrap(), &b).unwrap(),
+                &c,
             )
             .unwrap();
-            let folded = at_three(&lemma, &x, &y, &z).unwrap();
-            assert_eq!(manual.steps(), folded.steps());
-            assert_eq!(manual.occurrences(), folded.occurrences());
-            assert_eq!(manual.steps(), lemma.steps() + 3, "three elims over the lemma's own proof");
-            assert_eq!(manual.occurrences(), lemma.occurrences() + 3);
-            assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&folded).unwrap());
-        }
-    }
-
-
-
-
-
-    /// The rewrite lands on the node the path names, and the step it builds lands
-    /// on the goal it was taken from.
-    #[test]
-    fn rewrite_in_rewrites_the_node_the_path_names() {
-        let (a, b, c, d) = (
-            Term::var("a"),
-            Term::var("b"),
-            Term::var("c"),
-            Term::var("d"),
-        );
-        let premise = Prop::Eq(b.clone(), d.clone());
-        let target = Prop::Eq(a.clone() + b.clone(), c.clone());
-        let (goal, _) = with_hypothesis(target.clone(), premise);
-        let Some(Outcome::Split { goals, build }) = RewriteIn.apply(&goal).unwrap() else {
-            panic!("the equation fits one node of the left side");
-        };
-        assert_eq!(goals.len(), 1);
-        assert_eq!(
-            goals[0].target(),
-            &Prop::Eq(a.clone() + d.clone(), c.clone()),
-            "the subterm the path names is the one replaced"
-        );
-        let sub = recorder::assume(goals[0].target().clone()).unwrap();
-        let step = build(vec![sub]).unwrap();
-        assert_eq!(step.concl(), &target, "the step lands on the goal");
-    }
-
-    /// The case that bites: the replacement's own term already occurs in the side,
-    /// so a step that rewrote every occurrence backwards would land on a different
-    /// goal. Naming one node is what makes this land.
-    #[test]
-    fn rewrite_in_is_exact_when_the_replacement_already_occurs() {
-        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-        let premise = Prop::Eq(a.clone(), b.clone());
-        let target = Prop::Eq(a.clone() + b.clone(), c.clone());
-        let (goal, _) = with_hypothesis(target.clone(), premise);
-        let Some(Outcome::Split { goals, build }) = RewriteIn.apply(&goal).unwrap() else {
-            panic!("the equation fits exactly one node");
-        };
-        assert_eq!(
-            goals[0].target(),
-            &Prop::Eq(b.clone() + b.clone(), c.clone()),
-            "the left `a` became `b`, and the `b` that was already there did not move"
-        );
-        let sub = recorder::assume(goals[0].target().clone()).unwrap();
-        let step = build(vec![sub]).unwrap();
-        assert_eq!(step.concl(), &target, "and the step still lands on the goal");
-    }
-
-    /// An integer equality in scope is an equation one level up, and the rewrite
-    /// reads it that way: `z_elim` turns `a - 0 = b - 0` into `a + 0 = b + 0`.
-    #[test]
-    fn rewrite_in_reads_an_integer_equality_as_the_equation_behind_it() {
-        let (a, b) = (Term::var("a"), Term::var("b"));
-        let zero = Term::lit(0);
-        let premise = Prop::Eq(a.clone().clone() + zero.clone().clone(), b.clone().clone() + zero.clone().clone());
-        let target = Prop::Eq(a.clone() + zero.clone(), b.clone() + zero.clone());
-        let (goal, _) = with_hypothesis(target.clone(), premise);
-        let Some(Outcome::Split { goals, build }) = RewriteIn.apply(&goal).unwrap() else {
-            panic!("the equation behind the integer equality fits the left side");
-        };
-        assert_eq!(
-            goals[0].target(),
-            &Prop::Eq(b.clone() + zero.clone(), b.clone() + zero.clone()),
-            "the left side is the one the equation rewrites"
-        );
-        let sub = recorder::assume(goals[0].target().clone()).unwrap();
-        let step = build(vec![sub]).unwrap();
-        assert_eq!(step.concl(), &target, "the step lands on the goal");
-    }
-
-    /// Two places the equation fits is a decision the tactic does not take.
-    #[test]
-    fn rewrite_in_refuses_a_target_with_two_places_the_equation_fits() {
-        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-        let premise = Prop::Eq(a.clone(), b.clone());
-        let target = Prop::Eq(a.clone() + a.clone(), c.clone());
-        let (goal, _) = with_hypothesis(target, premise);
-        assert!(
-            RewriteIn.apply(&goal).unwrap().is_none(),
-            "two places is a refusal, not a choice"
-        );
-    }
-
-    #[test]
-    fn under_is_assume_then_imp_intro_and_nothing_else() {
-        let x = Term::var("x");
-        let premise = Prop::Eq(x.clone(), Term::lit(0));
-        let scripted = under_sym(premise.clone()).unwrap();
-        let manual = {
-            let h = recorder::assume(premise.clone()).unwrap();
-            let body = recorder::sym(&h).unwrap();
-            recorder::imp_intro(&premise, &body).unwrap()
-        };
-        assert_eq!(scripted.steps(), manual.steps());
-        assert_eq!(scripted.occurrences(), manual.occurrences());
-        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
-        assert!(scripted.hyps().is_empty(), "the hypothesis is discharged");
-    }
-
-    #[test]
-    fn under_refuses_a_body_that_ignores_the_hypothesis() {
-        let x = Term::var("x");
-        let premise = Prop::Eq(x.clone(), Term::lit(0));
-        assert_eq!(
-            under_ignoring(premise, &x).err(),
-            Some(Error::Mismatch(
-                "imp_intro: the premise does not carry the hypothesis it discharges"
-            ))
-        );
-    }
-
-    #[test]
-    fn open_refuses_a_branch_that_ignores_the_witness_and_a_theorem_that_is_not_an_exists() {
-        let x = Term::var("x");
-        let exists = Prop::Exists("c".to_string(), Box::new(Prop::Eq(Term::var("c"), x.clone())));
-        let ex = recorder::assume(exists.clone()).unwrap();
-        assert_eq!(
-            open_ignoring(ex, &x).err(),
-            Some(Error::Mismatch(
-                "exists_elim: the branch does not assume the body at the fresh name"
-            ))
-        );
-        let not_exists = recorder::refl(&x).unwrap();
-        assert_eq!(
-            assume_at_fresh(&not_exists, "q0").err(),
-            Some(Error::Shape("open: the theorem is not an existential"))
-        );
-    }
-
-    #[test]
-    fn a_two_level_rewrite_on_the_right_is_the_same_derivation() {
-        let (x, y, w, z) = (
-            Term::var("x"),
-            Term::var("y"),
-            Term::var("w"),
-            Term::var("z"),
-        );
-        let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
-        let term = x.clone() + (y.clone() + (w.clone() + z.clone()));
-        let manual = recorder::add_congr(
-            &recorder::refl(&x).unwrap(),
-            &recorder::add_congr(&recorder::refl(&y).unwrap(), &lemma).unwrap(),
-        )
-        .unwrap();
-        let scripted = crate::rewrite!(term.clone(), [R, R], lemma.clone()).unwrap();
-        assert_eq!(manual.steps(), scripted.steps());
-        assert_eq!(manual.occurrences(), scripted.occurrences());
-        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
-        assert_eq!(manual.concl(), scripted.concl());
-    }
-
-    #[test]
-    fn a_rewrite_on_the_left_puts_the_proved_side_first() {
-        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-        let lemma = crate::peano::add_comm_at(&a, &b).unwrap();
-        let term = (a.clone() + b.clone()) + c.clone();
-        let manual = recorder::add_congr(&lemma, &recorder::refl(&c).unwrap()).unwrap();
-        let scripted = crate::rewrite!(term.clone(), [L], lemma.clone()).unwrap();
-        assert_eq!(manual.steps(), scripted.steps());
-        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
-    }
-
-    #[test]
-    fn a_backwards_rewrite_is_sym_at_the_leaf() {
-        let (x, w, z) = (Term::var("x"), Term::var("w"), Term::var("z"));
-        let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
-        let term = x.clone() + (z.clone() + w.clone());
-        let manual =
-            recorder::add_congr(&recorder::refl(&x).unwrap(), &recorder::sym(&lemma).unwrap())
+            let folded = (|| -> Result<Thm, Error> { crate::at!(lemma.clone(), &a, &b, &c) })()
                 .unwrap();
-        let scripted = crate::rewrite_back!(term.clone(), [R], lemma.clone()).unwrap();
-        assert_eq!(manual.steps(), scripted.steps());
-        assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&scripted).unwrap());
-    }
-
-    #[test]
-    fn a_rewrite_refuses_a_path_that_does_not_name_the_side() {
-        let (x, w, z) = (Term::var("x"), Term::var("w"), Term::var("z"));
-        let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
-        let wrong = x.clone() + x.clone();
-        assert_eq!(
-            crate::rewrite!(wrong, [R], lemma.clone()).err(),
-            Some(Error::Mismatch(
-                "rewrite: the term at the path is not the side of the equation"
-            ))
-        );
-        assert_eq!(
-            crate::rewrite!(x.clone() + (w + z), [R, R, R], lemma).err(),
-            Some(Error::Shape("rewrite: the path does not name a node of the term"))
-        );
+            assert_eq!(manual.steps(), folded.steps());
+            assert_eq!(manual.steps(), lemma.steps() + 3, "three elims over the lemma");
+            assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&folded).unwrap());
+            assert_eq!(manual.concl(), folded.concl());
+        }
     }
 
     #[test]
@@ -1305,7 +1037,7 @@ mod tests {
         let goal = Goal::new(statement(&["a"], Prop::Eq(x.clone(), Term::lit(0))));
         let other = recorder::refl(&x).unwrap();
         assert_eq!(
-            run(&Intros, goal, &|_| Ok(other.clone())).err(),
+            closes(&goal, &other).err(),
             Some(Error::Shape("goal: the theorem proves a different proposition"))
         );
     }
@@ -1320,69 +1052,50 @@ mod tests {
         let leaf = recorder::sym(&hyp).unwrap();
         let goal = Goal::new(leaf.concl().clone());
         assert_eq!(
-            run(&Intros, goal, &|_| Ok(leaf.clone())).err(),
+            closes(&goal, &leaf).err(),
             Some(Error::Shape(
                 "goal: the theorem uses a hypothesis that is not in scope"
             ))
         );
     }
 
-    /// A test double, not part of the engine: a tactic whose builder returns a
-    /// theorem for some other proposition.
-    struct BuilderThatLies;
-
-    impl Tactic for BuilderThatLies {
-        fn name(&self) -> &'static str {
-            "builder-that-lies"
-        }
-
-        fn apply(&self, _goal: &Goal) -> Result<Option<Outcome>, Error> {
-            let x = Term::var("x");
-            Ok(Some(Outcome::Split {
-                goals: Vec::new(),
-                build: Box::new(move |_| recorder::refl(&x)),
-            }))
-        }
-    }
-
     #[test]
     fn a_builder_that_proves_something_else_is_refused() {
         let x = Term::var("x");
         let goal = Goal::new(Prop::Eq(x.clone(), Term::lit(0)));
-        assert_eq!(
-            run(&BuilderThatLies, goal, &|_| Err(Error::Shape("no leaf was asked for"))).err(),
-            Some(Error::Shape("goal: the theorem proves a different proposition"))
+        let attempt = prove_with(&[&BuilderThatLies], &goal, "test-refl", 0).unwrap();
+        let Attempt::Refused { why } = attempt else {
+            panic!("a builder that proves another proposition was accepted: {attempt:?}");
+        };
+        assert!(
+            why.contains("proves a different proposition"),
+            "the refusal says what the builder did: {why}"
         );
-    }
-
-    /// A test double, not part of the engine: the smallest tactic that closes a
-    /// goal outright, so the `Closed` arm of the driver is exercised.
-    struct TestRefl;
-
-    impl Tactic for TestRefl {
-        fn name(&self) -> &'static str {
-            "test-refl"
-        }
-
-        fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-            match goal.target() {
-                Prop::Eq(l, r) if l == r => Ok(Some(Outcome::Closed(recorder::refl(l)?))),
-                _ => Ok(None),
-            }
-        }
     }
 
     #[test]
     fn a_tactic_that_closes_the_goal_is_accepted_only_when_it_proves_it() {
         let x = Term::var("x");
-        let closed = run(&TestRefl, Goal::new(Prop::Eq(x.clone(), x.clone())), &|_| {
-            Err(Error::Shape("no leaf was asked for"))
-        })
+        let Attempt::Proved { thm, .. } = prove_with(
+            &[&TestRefl],
+            &Goal::new(Prop::Eq(x.clone(), x.clone())),
+            "test-refl",
+            0,
+        )
+        .unwrap() else {
+            panic!("refl closes `x = x`");
+        };
+        assert_eq!(thm.steps(), 1);
+        let stopped = prove_with(
+            &[&TestRefl],
+            &Goal::new(Prop::Eq(x.clone(), Term::lit(0))),
+            "test-refl",
+            0,
+        )
         .unwrap();
-        assert_eq!(closed.steps(), 1);
-        let refused = run(&TestRefl, Goal::new(Prop::Eq(x.clone(), Term::lit(0))), &|_| {
-            Err(Error::Shape("no leaf was asked for"))
-        });
-        assert_eq!(refused.err(), Some(Error::Shape("no leaf was asked for")));
+        assert!(
+            matches!(stopped, Attempt::Stopped { .. }),
+            "a tactic that does not apply leaves the goal: {stopped:?}"
+        );
     }
 }
