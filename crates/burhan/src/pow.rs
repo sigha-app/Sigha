@@ -33,11 +33,11 @@ use crate::recorder::nat_env;
 cell! {
     row: "pow",
     column: "commutative",
-    state: "owed",
-    evidence: [none("pow_commutative")],
+    state: "refuted",
+    evidence: [script("refute_three_squared_is_eight", "library.proofs"), test("crates/burhan/tests/counterexamples.rs::a_power_does_not_commute")],
     risk: "-",
     shape: "-",
-    note: "false: 2^3 = 8 and 3^2 = 9; refutations.rs asserts the equation between them is refused",
+    note: "2^3 is 8 and 3^2 is 9, and the entry `refute_three_squared_is_eight` refuses the equation between them",
 }
 
 cell! {
@@ -133,8 +133,8 @@ cell! {
 cell! {
     row: "pow",
     column: "transport",
-    state: "owed",
-    evidence: [none("pow_congr"), test("crates/burhan/tests/pow_congr.rs::an_exponent_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::a_base_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::every_occurrence_is_rewritten")],
+    state: "proved",
+    evidence: [script("pow_congr", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",

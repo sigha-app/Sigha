@@ -740,3 +740,57 @@ steps:
   rewrite kp = k
   assumption
   trans
+
+=== refute_integer_one_minus_two_is_zero
+source: the integer `1 - 2` is not the integer `0 - 0`. Written as an equation between naturals the two sides reduce to `1` and `2`, and `no_confusion` refuses them, so the pair is not that integer
+state: closed steps=7 aux_vars=0
+script 1
+goal: 1 - 2 = 0 - 0 -> False
+steps:
+  intros
+  no_confusion
+
+=== pow_congr
+source: a power survives an equal base and an equal exponent: `a' = a` and `b' = b` give `Pow(a', b', c)` from `Pow(a, b, c)`. The two rewrites take the goal back to the power the frame holds, and `assumption` spends it
+state: closed steps=37 aux_vars=5
+script 1
+goal: forall a. forall b. forall ap. forall bp. forall c. (ap = a) -> (bp = b) -> a ^ b = c -> ap ^ bp = c
+steps:
+  intros
+  rewrite ap = a
+  rewrite bp = b
+  assumption
+
+=== divmod_monotone
+source: a division is bounded by its own dividend: the remainder is under the divisor, with the room the division recorded as the witness, and the quotient's product is at most the dividend, with the remainder as the witness. `cases` opens the division and the two witnesses are read off it
+state: closed steps=35 aux_vars=5
+script 1
+goal: forall a. forall k. forall q. forall r. forall w. DivMod(a, k, q, r, w) -> ((exists t. S(r) + t = k) /\ (exists t2. q*k + t2 = a))
+steps:
+  intros
+  cases
+  and_intro
+  exists w
+  assumption
+  exists r
+  rewrite left a = q*k + r
+  identity
+
+=== refute_three_squared_is_eight
+source: `3 ^ 2` is nine and not eight, so a power does not commute in its arguments: at the base two and the exponent three the value is eight, and the same value written the other way round is nine. `no_confusion` reduces both sides and refuses the equation
+state: closed steps=7 aux_vars=0
+script 1
+goal: (3 ^ 2) = 8 -> False
+steps:
+  intros
+  no_confusion
+
+=== refute_one_le_zero
+source: `1 <= 0` is false: it asks for a `k` with `1 + k = 0`, and `1 + k` is `S(k)`, which is not zero at any `k`. So `<=` does not run both ways, and the one direction that holds is `0 <= 1`
+state: closed steps=9 aux_vars=0
+script 1
+goal: (exists k. 1 + k = 0) -> False
+steps:
+  intros
+  obtain k
+  no_confusion

@@ -163,11 +163,11 @@ cell! {
 cell! {
     row: "divmod",
     column: "monotone",
-    state: "owed",
-    evidence: [none("divmod_monotone")],
+    state: "proved",
+    evidence: [script("divmod_monotone", "library.proofs")],
     risk: "-",
     shape: "-",
-    note: "the remainder stays below the divisor; the quotient and its product with the divisor stay at most the dividend",
+    note: "both bounds at once at 35 steps: the room `w` witnesses `S(r) + w = k` and the remainder witnesses `q*k + r = a`",
 }
 
 cell! {

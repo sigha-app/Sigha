@@ -112,3 +112,8 @@ z_add_assoc	script	z_add_assoc	7	closed		the bracketing of three integer sums, b
 pow_identity	script	pow_identity	2	closed		the first power of a base is the base, by `identity`
 divmod_congr_left	script	divmod_congr_left	21	closed		the dividend is replaced by an equal one, `cases` then `trans`
 divmod_congr_divisor	script	divmod_congr_divisor	39	closed		the divisor is replaced by an equal one, `rewrite` then `trans`
+refute_integer_one_minus_two_is_zero	script	refute_integer_one_minus_two_is_zero	7	closed		the integer 1-2 is not 0-0, by `no_confusion`
+pow_congr	script	pow_congr	37	closed		a power survives an equal base and an equal exponent
+divmod_monotone	script	divmod_monotone	35	closed		the remainder is under the divisor and the quotient times it is at most the dividend
+refute_three_squared_is_eight	script	refute_three_squared_is_eight	7	closed		3^2 is 9 and not 8, so a power does not commute
+refute_one_le_zero	script	refute_one_le_zero	9	closed		1 <= 0 is false, so <= does not run both ways
