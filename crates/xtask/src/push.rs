@@ -188,8 +188,13 @@ pub fn run(args: &[String]) -> i32 {
     // failed on every tree sat on main through eight green gates, because nothing
     // here ran it. The whole library suite is about 42 seconds, which is cheap next
     // to a red main.
+    // `--offline` because this runs on boxes with no network: without it cargo
+    // waits on the registry index at zero CPU and the push never finishes, which
+    // is what made an earlier build look like six minutes. The dependencies are
+    // vendored or already in the target directory, so the flag costs nothing where
+    // the network does exist.
     let suite = Command::new("cargo")
-        .args(["test", "-p", "burhan", "--lib"])
+        .args(["test", "-p", "burhan", "--lib", "--offline"])
         .current_dir(&root)
         .output();
     match suite {
