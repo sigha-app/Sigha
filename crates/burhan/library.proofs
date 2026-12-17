@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 56 entries.
+# 60 entries.
 #
 # One proof in the tree is not an entry yet, and this is the record of it:
 # - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
@@ -605,3 +605,44 @@ steps:
   intros
   rewrite a = b
   identity
+=== le_congr_left
+source: the left side of an inequality moves along an equation: `a = b` turns `a + k = c` into `b + k = c`, and `assumption` takes it. The rewrite goes on the goal, which is the only place the surface can spend an equation
+state: closed steps=25 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. a = b -> (exists k. a + k = c) -> (exists t. b + t = c)
+steps:
+  intros
+  obtain k
+  exists k
+  rewrite a = b
+  assumption
+
+=== le_congr_right
+source: the right side of an inequality moves along an equation, and it is the same script with the sum's arguments the other way round
+state: closed steps=27 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. a = b -> (exists k. c + k = a) -> (exists t. c + t = b)
+steps:
+  intros
+  obtain k
+  exists k
+  rewrite a = b
+  assumption
+
+=== r1_named
+source: the table's `R1` row, written with the name: the real coordinate of the remainder after the corner `cx` is taken at the denominator `N`. Six steps and four aux vars, the same numbers as the expanded form
+state: closed steps=6 aux_vars=4
+script 1
+goal: forall A. forall N. forall cx. forall r1. R1(A, N, cx, r1) -> R1(A, N, cx, r1)
+steps:
+  intros
+  assumption
+
+=== r1_expanded
+source: the same statement with the definition written out: the pair is the measurement that the row and the builder agree
+state: closed steps=6 aux_vars=4
+script 1
+goal: forall A. forall N. forall cx. forall r1. (r1 + N*cx = A) -> (r1 + N*cx = A)
+steps:
+  intros
+  assumption

@@ -99,3 +99,7 @@ area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapp
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
 z_refl	script	z_refl	3	closed		the integer equality is reflexive, by `identity`
 mul_congr	script	mul_congr	19	closed		an equation transports through a product on the right
+le_congr_left	script	le_congr_left	25	closed		the left side of an inequality moves along an equation
+le_congr_right	script	le_congr_right	27	closed		the right side of an inequality moves along an equation
+r1_named	script	r1_named	6	closed		R1(A, N, cx, r1) -> R1(A, N, cx, r1), the table's row used
+r1_expanded	script	r1_expanded	6	closed		the same statement with the definition written out

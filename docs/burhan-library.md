@@ -1,6 +1,6 @@
 # The burhan library
 
-56 entries, 615 kernel steps and 134 auxiliary variables over all of them.
+60 entries, 679 kernel steps and 148 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -66,3 +66,7 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `doubled_area_row` | `closed steps=4 aux_vars=2` | `forall b. forall h. exists A2. DoubledArea(b, h, A2)` | 4 | 2 | `the table's `DoubledArea` row, used: `exists A2. DoubledArea(b, h, A2)` is the doubled area of a right triangle with the zero terms collapsed, and it closes on the same witness the general form gives` |
 | `z_refl` | `closed steps=3 aux_vars=2` | `forall a. forall b. a - b = a - b` | 3 | 2 | `the integer equality is reflexive, and the surface says it with `identity`: the entry that was refused for this statement used a `zeq` tactic the surface does not have` |
 | `mul_congr` | `closed steps=19 aux_vars=3` | `forall a. forall b. forall c. a = b -> a*c = b*c` | 19 | 3 | `an equation transports through a product on the right: the step the matrix's `mul/transport` cell needs, and the same rewrite the add congruence does one operation over` |
+| `le_congr_left` | `closed steps=25 aux_vars=3` | `forall a. forall b. forall c. a = b -> (exists k. a + k = c) -> (exists t. b + t = c)` | 25 | 3 | `the left side of an inequality moves along an equation: `a = b` turns `a + k = c` into `b + k = c`, and `assumption` takes it. The rewrite goes on the goal, which is the only place the surface can spend an equation` |
+| `le_congr_right` | `closed steps=27 aux_vars=3` | `forall a. forall b. forall c. a = b -> (exists k. c + k = a) -> (exists t. c + t = b)` | 27 | 3 | `the right side of an inequality moves along an equation, and it is the same script with the sum's arguments the other way round` |
+| `r1_named` | `closed steps=6 aux_vars=4` | `forall A. forall N. forall cx. forall r1. R1(A, N, cx, r1) -> R1(A, N, cx, r1)` | 6 | 4 | `the table's `R1` row, written with the name: the real coordinate of the remainder after the corner `cx` is taken at the denominator `N`. Six steps and four aux vars, the same numbers as the expanded form` |
+| `r1_expanded` | `closed steps=6 aux_vars=4` | `forall A. forall N. forall cx. forall r1. (r1 + N*cx = A) -> (r1 + N*cx = A)` | 6 | 4 | `the same statement with the definition written out: the pair is the measurement that the row and the builder agree` |

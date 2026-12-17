@@ -578,6 +578,16 @@ pub fn table() -> Defs {
             vec!["b", "h", "A2"],
             doubled_area(&v("b"), &v("h"), &v("A2")),
         ),
+        (
+            "R1",
+            vec!["A", "N", "cx", "r1"],
+            r1(&v("A"), &v("N"), &v("cx"), &v("r1")),
+        ),
+        (
+            "R2",
+            vec!["B", "N", "cy", "r2"],
+            r2(&v("B"), &v("N"), &v("cy"), &v("r2")),
+        ),
     ];
     let mut table = Defs::default();
     for (name, params, body) in rows {
@@ -607,4 +617,19 @@ pub fn le(a: &Term, b: &Term) -> Prop {
 /// not always exist.
 pub fn doubled_area(b: &Term, h: &Term, a2: &Term) -> Prop {
     Prop::Eq(a2.clone(), b.clone() * h.clone())
+}
+
+/// `R1(A, N, cx, r1)`: `r1 + N*cx = A`, the real coordinate of the remainder after
+/// the corner `cx` is taken at the denominator `N`.
+///
+/// A definition and not a statement: with `r1` free the equation names it, so it
+/// cannot be false. The imaginary coordinate is the same equation and carries no
+/// slack of its own - the slack in this family is `DivMod`'s `w`.
+pub fn r1(a: &Term, n: &Term, cx: &Term, r1: &Term) -> Prop {
+    Prop::Eq(r1.clone() + (n.clone() * cx.clone()), a.clone())
+}
+
+/// `R2(B, N, cy, r2)`: `r2 + N*cy = B`, the imaginary coordinate of the remainder.
+pub fn r2(b: &Term, n: &Term, cy: &Term, r2: &Term) -> Prop {
+    Prop::Eq(r2.clone() + (n.clone() * cy.clone()), b.clone())
 }

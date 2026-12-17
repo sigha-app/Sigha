@@ -123,11 +123,11 @@ cell! {
 cell! {
     row: "le",
     column: "monotone",
-    state: "proved",
+    state: "owed",
     evidence: [none("le_trans")],
     risk: "-",
     shape: "-",
-    note: "-",
+    note: "not statable: transitivity needs both existential premises opened, and `obtain` takes only the last hypothesis - two scripts written for it were refused at the second `obtain`",
 }
 
 cell! {
@@ -164,7 +164,7 @@ cell! {
     row: "le",
     column: "transport",
     state: "proved",
-    evidence: [none("le_congr_left"), none("le_congr_right")],
+    evidence: [script("le_congr_left", "library.proofs"), script("le_congr_right", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",

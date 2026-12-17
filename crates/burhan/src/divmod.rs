@@ -183,21 +183,21 @@ cell! {
 cell! {
     row: "divmod",
     column: "distinct",
-    state: "proved",
+    state: "owed",
     evidence: [none("remainder_under_two")],
     risk: "-",
     shape: "-",
-    note: "the divisor is the literal 2; there is no lemma for a general divisor",
+    note: "not statable: `DivMod` is a conjunction and the surface has no and-elimination step, so the second conjunct cannot be taken out of a hypothesis",
 }
 
 cell! {
     row: "divmod",
     column: "injective",
-    state: "proved",
+    state: "owed",
     evidence: [none("divmod_unique"), none("euclidean_division")],
     risk: "-",
     shape: "-",
-    note: "the relation is functional without being a function: two pairs that carry the same dividend at the same divisor have the same quotient and the same remainder",
+    note: "not statable: uniqueness needs both conjuncts of two `DivMod` hypotheses and there is no and-elimination step",
 }
 
 cell! {
