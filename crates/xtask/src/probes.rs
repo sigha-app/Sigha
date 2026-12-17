@@ -56,28 +56,39 @@ fn rows(root: &Path) -> Result<Vec<Row>, String> {
     Ok(out)
 }
 
-/// The two directions of the rule: every script has a row, and every row has its file.
+/// The two directions of the rule, against the library: every entry has a row, and
+/// every row names an entry.
+///
+/// The proofs live in one file now, so the check reads `library.proofs` rather than
+/// listing a directory: an entry with no row is a proof nothing measures, and a row
+/// naming an entry that is not there is a row about nothing.
 fn two_directions(root: &Path, rows: &[Row]) -> Result<(), String> {
-    let dir = root.join(SCRIPTS);
-    let mut on_disk: Vec<String> = Vec::new();
-    for e in std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        if name.ends_with(".script") {
-            on_disk.push(format!("probes/{name}"));
-        }
-    }
-    on_disk.sort();
-    let mut named: Vec<String> =
-        rows.iter().filter(|r| r.kind == "script").map(|r| r.file.clone()).collect();
+    let path = root.join("crates/burhan/library.proofs");
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let mut entries: Vec<String> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("=== ").map(|n| n.trim().to_string()))
+        .collect();
+    entries.sort();
+    let mut named: Vec<String> = rows
+        .iter()
+        .filter(|r| r.kind == "script")
+        .map(|r| {
+            let base = r.file.rsplit('/').next().unwrap_or(&r.file);
+            base.rsplit_once('.').map(|(a, _)| a).unwrap_or(base).to_string()
+        })
+        .collect();
     named.sort();
-    for script in &on_disk {
-        if !named.contains(script) {
-            return Err(format!("{SCRIPTS}/{script}: a script with no row in {TSV}"));
+    named.dedup();
+    for entry in &entries {
+        if !named.contains(entry) {
+            return Err(format!("library entry `{entry}`: a proof with no row in {TSV}"));
         }
     }
-    for row in rows.iter().filter(|r| r.kind == "script") {
-        if !root.join("crates/burhan").join(&row.file).exists() {
-            return Err(format!("{}: the row names `{}` and that file is not there", row.name, row.file));
+    for name in &named {
+        if !entries.contains(name) {
+            return Err(format!("a row names `{name}` and the library has no such entry"));
         }
     }
     Ok(())
@@ -111,8 +122,46 @@ fn call(root: &Path, program: &str, args: &[&str]) -> Result<(bool, String), Str
     Ok((out.status.success(), text))
 }
 
+/// The text of one library entry: from its `=== <name>` line to the next entry.
+///
+/// The proofs live in one file, `crates/burhan/library.proofs`, and a row names an
+/// entry rather than a path, so the gate reads the library instead of walking a
+/// directory that no longer exists.
+fn entry_text(root: &Path, name: &str) -> Result<String, String> {
+    let path = root.join("crates/burhan/library.proofs");
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let mut out = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("=== ") {
+            if inside {
+                break;
+            }
+            inside = rest.trim() == name;
+            continue;
+        }
+        if inside {
+            if line.starts_with("source: ") || line.starts_with("state: ") {
+                continue;
+            }
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if !inside && out.is_empty() {
+        return Err(format!("no entry `{name}` in the library"));
+    }
+    Ok(out)
+}
+
 fn script_row(root: &Path, row: &Row) -> Result<(), String> {
-    let path = format!("crates/burhan/{}", row.file);
+    let name = row.file.rsplit('/').next().unwrap_or(&row.file);
+    let name = name.rsplit_once('.').map(|(a, _)| a).unwrap_or(name);
+    let text_of_entry = entry_text(root, name)?;
+    let tmp = std::env::temp_dir().join(format!("probe-{name}.script"));
+    std::fs::write(&tmp, text_of_entry).map_err(|e| format!("cannot write {tmp:?}: {e}"))?;
+    let path = tmp.to_string_lossy().to_string();
     let (ok, text) = call(root, "./target/debug/burhan-script", &[&path])?;
     let steps = text
         .split_whitespace()
