@@ -871,7 +871,7 @@ rules	close.rs	f049cae27ba5702a
 run	script.rs	08501feb5441855c
 run	tactics.rs	8f7152325d53d3c5
 run_json	script.rs	9ebe6377b932adc6
-run_script	kernel2.rs	14328700dbfabb00
+run_script	kernel2.rs	69fdfd872601898e
 run_text	script.rs	352aae37ceda2982
 safe	compose.rs	b51a71b25dc8778b
 same_coords	eisenstein.rs	4111bf72183f2286

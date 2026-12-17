@@ -206,6 +206,10 @@ pub enum Tactic {
     /// `rewrite`: the last hypothesis is an equation, and it is used left to
     /// right everywhere in the goal.
     Rewrite,
+    /// `identity`: the goal's two sides are one polynomial in the names the
+    /// environment declared as a ring, and the step is the kernel's `identity`
+    /// rule. No chain, no middle term: the decision is on the difference.
+    Identity,
     /// `convert`: the goal is an equation whose two sides have one normal form
     /// under the definitions in the environment. It is the step that reads
     /// computation, and on a kernel whose arithmetic is a definition it is the
@@ -516,6 +520,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Convert => "convert".into(),
         Tactic::Induction(name) => format!("induction {name}"),
         Tactic::Simp => "simp".into(),
+        Tactic::Identity => "identity".into(),
         Tactic::Rewrite => "rewrite".into(),
         Tactic::Constructor => "constructor".into(),
         Tactic::Left => "left".into(),
@@ -950,6 +955,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "rfl" => tactics.push(Tactic::Rfl),
             "convert" => tactics.push(Tactic::Convert),
             "simp" => tactics.push(Tactic::Simp),
+            "identity" => tactics.push(Tactic::Identity),
             "rewrite" => tactics.push(Tactic::Rewrite),
             "induction" => {
                 let (name, _) = c.ident()?;

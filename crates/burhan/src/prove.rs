@@ -1828,7 +1828,7 @@ pub(crate) fn run_script(
                 }
                 &crate::tactics::Intros
             }
-            Tactic::Induction(_) | Tactic::Simp | Tactic::Rewrite => {
+            Tactic::Induction(_) | Tactic::Simp | Tactic::Rewrite | Tactic::Identity => {
                 return Err(format!(
                     "step {number}: `induction`, `simp` and `rewrite` are the new kernel's steps and this walker has none of them"
                 ))
@@ -1851,7 +1851,9 @@ pub(crate) fn run_script(
                         ))
                     }
                 };
-                let theorem = crate::kernel::convert(env, &a, &b).map_err(|error| {
+                // Through the recorder, so the step is in the derivation the
+                // checker replays.
+                let theorem = crate::recorder::convert(env, &a, &b).map_err(|error| {
                     format!("step {number} (`convert`): the kernel refused it: {error:?}")
                 })?;
                 steps += 1;

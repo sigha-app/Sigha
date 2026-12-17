@@ -1593,6 +1593,24 @@ mod tests {
         assert_eq!(t.aux_vars(), 1);
     }
 
+    /// The user's experiment: no chain of equalities anywhere. The base and the
+    /// step are each one decision on the difference.
+    #[test]
+    fn the_same_theorem_without_a_chain_of_equalities() {
+        let env = env();
+        let plain = run_script(&env, ADD_ZERO_RIGHT_BY_IDENTITY).expect("identity alone");
+        println!("script n+0=n by identity {}", plain.measure_line());
+        assert_eq!(plain.steps(), 2);
+        assert_eq!(plain.aux_vars(), 1);
+        // Keeping the induction does not work once the step is one decision: the
+        // rule requires the step to assume the hypothesis, and a decision does not
+        // use it. That is the measurement, not a bug to paper over.
+        let refused = run_script(&env, ADD_ZERO_RIGHT_INDUCT)
+            .expect_err("the step does not assume the hypothesis");
+        println!("script n+0=n induction+identity refused: {refused}");
+        assert!(refused.contains("does not assume it"), "{refused}");
+    }
+
     /// `^` in a statement, and `<=`, both read by the tree's own grammar.
     #[test]
     fn a_statement_with_a_power_lowers_and_closes() {
@@ -1916,6 +1934,14 @@ fn lower_term(e: &crate::kernel::Expr) -> Result<Term, Error> {
 /// computation, and the step is the hypothesis used under a successor.
 pub const ADD_ZERO_RIGHT: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  simp\n  rewrite\n  convert\n";
 
+/// The same statement with no chain of equalities anywhere: the decision is on
+/// the difference, so it is one `identity` step and no induction at all.
+pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  intros\n  identity\n";
+
+/// And the same statement with the induction kept, its step closed by `identity`
+/// instead of by a chain.
+pub const ADD_ZERO_RIGHT_INDUCT: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  identity\n";
+
 /// `a ^ 2 = a * a`, which is the definition and nothing else.
 pub const POW_TWO: &str = "script 1\ngoal: forall a. a ^ 2 = a * a\nsteps:\n  intros\n  convert\n";
 
@@ -2064,6 +2090,11 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                     // step has to hand back the statement before it.
                     subst_eq(env, &eq, &t, Side::Left, true)
                 }));
+            }
+            T::Identity => {
+                closed = Some(
+                    identity(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?,
+                );
             }
             T::Convert => {
                 let (a, b) = match &goal {
