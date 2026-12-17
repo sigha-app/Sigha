@@ -34,15 +34,6 @@ pub fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
             "eval_lit: {a} and {b} come to a numeral past u128, and the kernel does not wrap"
         ))
     })?;
-    kernel::convert(&env, &lhs, &Term::lit(value))
-}
-
-/// The numeral after a numeral: the normal form of a successor of a literal is
-/// the literal, so this is `convert` for the same reason `eval_lit` is.
-pub fn succ_lit(n: u128) -> Result<Thm, Error> {
-    let env = Env::nat();
-    let value = n.checked_add(1).ok_or_else(|| {
-        Error::Refused(format!("succ_lit: {n} + 1 is past u128, and the kernel does not wrap"))
-    })?;
-    kernel::convert(&env, &Term::succ(Term::lit(n)), &Term::lit(value))
+    let goal = crate::kernel::Prop::Eq(lhs, Term::lit(value));
+    kernel::identity(&env, &goal)
 }

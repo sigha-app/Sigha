@@ -195,6 +195,13 @@ pub enum Tactic {
     Zeq,
     /// `eval`: a goal between two closed numeral expressions, computed.
     Eval,
+    /// `identity`: close a goal whose two sides are one polynomial in the
+    /// environment's `add` and `mul`. The kernel's own computational rule, and
+    /// the one the migrated theorems are written with.
+    Identity,
+    /// `rewrite`: rewrite the goal's left side with the last hypothesis, which
+    /// is an equation.
+    Rewrite,
     /// `auto`: hand the goal to the prover. The tactic itself proves nothing -
     /// `prove::check_source` reads this marker and searches - so a proof script
     /// that names it is a request, not a step.
@@ -507,6 +514,8 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Le => "le".into(),
         Tactic::Zeq => "zeq".into(),
         Tactic::Eval => "eval".into(),
+        Tactic::Identity => "identity".into(),
+        Tactic::Rewrite => "rewrite".into(),
         Tactic::Auto => "auto".into(),
     }
 }
@@ -968,6 +977,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "le" => tactics.push(Tactic::Le),
             "zeq" => tactics.push(Tactic::Zeq),
             "eval" => tactics.push(Tactic::Eval),
+            "identity" => tactics.push(Tactic::Identity),
+            "rewrite" => tactics.push(Tactic::Rewrite),
             "auto" => tactics.push(Tactic::Auto),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }

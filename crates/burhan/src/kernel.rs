@@ -15,11 +15,9 @@
 //! - **Definitions** live in the environment: `+`, `*`, `^` and `<=` are names
 //!   there, each a table of clauses matching on a constructor, and `<=` is a
 //!   proposition definition whose body is `exists k. a + k = b`.
-//! - **Rules**: the sixteen logic rules, plus `induction`, plus `identity` and
-//!   `convert`. That is nineteen, and why it is nineteen and not eighteen is
-//!   the first finding: sixteen logic rules cannot prove a fact about a
-//!   variable, because every one of them is structural and `convert` only
-//!   reduces what is already headed by a constructor.
+//! - **Rules**: the sixteen logic rules, plus `identity`. That is seventeen.
+//!   `convert` and `induction` are not rules here: they were the two that made
+//!   the count nineteen, and the order was to remove them.
 //!
 //! `sym`, `trans`, `succ_congr`, `add_congr` and `mul_congr` are not rules here:
 //! they are functions that build a proof out of `subst_eq` and `refl`, and the
@@ -692,19 +690,6 @@ pub fn refl(env: &Env, a: &Term) -> Result<Thm, Error> {
     conclude(env, "refl", &[], &[], Prop::Eq(a.clone(), a.clone()))
 }
 
-/// `|- a = b` when the two terms have the same normal form under the clauses.
-pub fn convert(env: &Env, a: &Term, b: &Term) -> Result<Thm, Error> {
-    let (na, ra) = env.normal(a)?;
-    let (nb, rb) = env.normal(b)?;
-    if na != nb {
-        return Err(Error::Mismatch(
-            "convert: the two terms do not have the same normal form",
-        ));
-    }
-    let mut t = conclude(env, "convert", &[], &[], Prop::Eq(a.clone(), b.clone()))?;
-    t.reductions += ra + rb;
-    Ok(t)
-}
 
 /// `p -> q` from a proof of `q` under the hypothesis `p`.
 pub fn imp_intro(env: &Env, p: &Prop, t: &Thm) -> Result<Thm, Error> {
@@ -911,38 +896,6 @@ fn rewrite_prop(p: &Prop, from: &Term, to: &Term) -> Prop {
     }
 }
 
-/// Structural induction on the naturals: the base at zero, the step from `p` at
-/// the variable to `p` at its successor.
-pub fn induction(env: &Env, var: &str, p: &Prop, base: &Thm, step: &Thm) -> Result<Thm, Error> {
-    let p = env.expand(p)?;
-    let at_zero = subst_var(&p, var, &Term::Lit(0))?;
-    if base.concl() != &at_zero {
-        return Err(Error::Mismatch("induction: the base is not p at zero"));
-    }
-    let at_succ = subst_var(&p, var, &Term::succ(Term::var(var)))?;
-    if step.concl() != &at_succ {
-        return Err(Error::Mismatch(
-            "induction: the step is not p at the successor",
-        ));
-    }
-    if !step.hyps().contains(&p) {
-        return Err(Error::Shape("induction: the step does not assume p"));
-    }
-    if base.hyps().iter().any(|h| mentions_prop(h, var)) {
-        return Err(Error::Shape(
-            "induction: the base depends on the induction variable",
-        ));
-    }
-    if step.hyps().iter().any(|h| h != &p && mentions_prop(h, var)) {
-        return Err(Error::Shape(
-            "induction: the step depends on the induction variable",
-        ));
-    }
-    let concl = Prop::All(var.to_string(), Box::new(p.clone()));
-    let mut out = conclude(env, "induction", &[base, step], std::slice::from_ref(&p), concl)?;
-    out.aux += 1;
-    Ok(out)
-}
 
 // --- identity: a polynomial, and what it costs ------------------------------
 
@@ -1106,130 +1059,9 @@ pub fn add_congr(env: &Env, t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 
 // --- Two theorems, closed on the nineteen rules ----------------------------
 
-/// `n + 0 = n`, by induction: the base is one `convert`, the step is the
-/// induction hypothesis under a successor.
-pub fn add_zero(env: &Env) -> Result<Thm, Error> {
-    let n = Term::var("n");
-    let p = Prop::Eq(Term::add(n.clone(), Term::lit(0)), n.clone());
-    let base = convert(env, &Term::add(Term::lit(0), Term::lit(0)), &Term::lit(0))?;
-    let ih = assume(env, &p)?;
-    let opened = convert(
-        env,
-        &Term::add(Term::succ(n.clone()), Term::lit(0)),
-        &Term::succ(Term::add(n.clone(), Term::lit(0))),
-    )?;
-    let step = trans(env, &opened, &succ_congr(env, &ih)?)?;
-    induction(env, "n", &p, &base, &step)
-}
 
-/// `(a + b) + c = a + (b + c)`, by induction on `a`: both ends of the step are
-/// one `convert` away from a successor over the induction hypothesis.
-pub fn add_assoc(env: &Env) -> Result<Thm, Error> {
-    let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-    let lhs = |x: &Term| Term::add(Term::add(x.clone(), b.clone()), c.clone());
-    let rhs = |x: &Term| Term::add(x.clone(), Term::add(b.clone(), c.clone()));
-    let p = Prop::Eq(lhs(&a), rhs(&a));
-    let base = convert(env, &lhs(&Term::lit(0)), &rhs(&Term::lit(0)))?;
-    let ih = assume(env, &p)?;
-    let opened = convert(
-        env,
-        &lhs(&Term::succ(a.clone())),
-        &Term::succ(lhs(&a)),
-    )?;
-    let closed = convert(
-        env,
-        &rhs(&Term::succ(a.clone())),
-        &Term::succ(rhs(&a)),
-    )?;
-    let middle = succ_congr(env, &ih)?;
-    let step = trans(env, &opened, &trans(env, &middle, &sym(env, &closed)?)?)?;
-    induction(env, "a", &p, &base, &step)
-}
 
-/// `n + S k = S (n + k)`: addition recurses on its left argument, so the
-/// successor on the right has to be walked out by induction.
-pub fn add_succ(env: &Env) -> Result<Thm, Error> {
-    let (n, k) = (Term::var("n"), Term::var("k"));
-    // The statement quantifies `k` inside, so the induction over `n` generalises
-    // it: a free `k` would make the step's hypothesis mention the variable the
-    // next `all_intro` binds.
-    let p = Prop::All(
-        "k".to_string(),
-        Box::new(Prop::Eq(
-            Term::add(n.clone(), Term::succ(k.clone())),
-            Term::succ(Term::add(n.clone(), k.clone())),
-        )),
-    );
-    let base = all_intro(
-        env,
-        "k",
-        &convert(
-            env,
-            &Term::add(Term::lit(0), Term::succ(k.clone())),
-            &Term::succ(Term::add(Term::lit(0), k.clone())),
-        )?,
-    )?;
-    let ih = assume(env, &p)?;
-    let step = {
-        let opened = convert(
-            env,
-            &Term::add(Term::succ(n.clone()), Term::succ(k.clone())),
-            &Term::succ(Term::add(n.clone(), Term::succ(k.clone()))),
-        )?;
-        let middle = succ_congr(env, &all_elim(env, &ih, &k)?)?;
-        // `induction` wants the statement at `S n` as written, and `S n` inside
-        // the right-hand side is `S (S (n + k))` only up to computation: this
-        // `convert` is that computation, and a proof has to write it.
-        let closed = convert(
-            env,
-            &Term::succ(Term::succ(Term::add(n.clone(), k.clone()))),
-            &Term::succ(Term::add(Term::succ(n.clone()), k.clone())),
-        )?;
-        let at_k = trans(env, &opened, &trans(env, &middle, &closed)?)?;
-        all_intro(env, "k", &at_k)?
-    };
-    induction(env, "n", &p, &base, &step)
-}
 
-/// `m + n = n + m`, with `add_zero` and `add_succ` as the two lemmas the old
-/// kernel got from its four defining axioms.
-pub fn add_comm(env: &Env) -> Result<Thm, Error> {
-    let (m, n) = (Term::var("m"), Term::var("n"));
-    // The induction variable is `m` itself: the step proves the statement at
-    // `S m`, and `induction` checks exactly that.
-    let k = m.clone();
-    let p = Prop::All(
-        "n".to_string(),
-        Box::new(Prop::Eq(
-            Term::add(m.clone(), n.clone()),
-            Term::add(n.clone(), m.clone()),
-        )),
-    );
-    let zero = Term::lit(0);
-    let base = {
-        let opened = convert(
-            env,
-            &Term::add(zero.clone(), n.clone()),
-            &n.clone(),
-        )?;
-        let back = sym(env, &all_elim(env, &add_zero(env)?, &n)?)?;
-        all_intro(env, "n", &trans(env, &opened, &back)?)?
-    };
-    let ih = assume(env, &p)?;
-    let step = {
-        let opened = convert(
-            env,
-            &Term::add(Term::succ(k.clone()), n.clone()),
-            &Term::succ(Term::add(k.clone(), n.clone())),
-        )?;
-        let forward = succ_congr(env, &all_elim(env, &ih, &n)?)?;
-        let succ_at = all_elim(env, &all_elim(env, &add_succ(env)?, &n)?, &k)?;
-        let back = sym(env, &succ_at)?;
-        let at_n = trans(env, &opened, &trans(env, &forward, &back)?)?;
-        all_intro(env, "n", &at_n)?
-    };
-    induction(env, "m", &p, &base, &step)
-}
 
 #[cfg(test)]
 mod tests {
@@ -1618,183 +1450,15 @@ mod tests {
 // statement becomes an equation. That shape change is the migration's first
 // cost, and it is not avoidable: there is no `Pow` proposition any more.
 
-/// `a ^ 1 = a`. In the old kernel this went through `pow_zero`, `pow_succ`,
-/// `mul_comm` and `mul_one`: 318 steps and 45 binders. Here it is the
-/// definition, so it is one `convert`.
-pub fn pow_identity(env: &Env) -> Result<Thm, Error> {
-    let a = Term::var("a");
-    let t = convert(env, &Term::pow(a.clone(), Term::lit(1)), &a)?;
-    all_intro(env, "a", &t)
-}
 
-/// `exists c. a ^ b = c`: the value is the term itself, so the witness is the
-/// computation and not a search.
-pub fn pow_total(env: &Env) -> Result<Thm, Error> {
-    let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-    let value = Term::pow(a.clone(), b.clone());
-    let body = Prop::Eq(value.clone(), c.clone());
-    let r = refl(env, &value)?;
-    let t = exists_intro(env, &body, "c", &value, &r)?;
-    let t = all_intro(env, "b", &t)?;
-    all_intro(env, "a", &t)
-}
 
-/// Two values for one power are the same value. As a function this is
-/// `sym` and `trans`; as a relation it was an induction, 39 steps and 5
-/// binders.
-pub fn pow_unique(env: &Env) -> Result<Thm, Error> {
-    let (a, b, c, d) = (Term::var("a"), Term::var("b"), Term::var("c"), Term::var("d"));
-    let value = Term::pow(a.clone(), b.clone());
-    let h1 = Prop::Eq(value.clone(), c.clone());
-    let h2 = Prop::Eq(value.clone(), d.clone());
-    let t1 = assume(env, &h1)?;
-    let t2 = assume(env, &h2)?;
-    // Both sides of the goal are the same value, so one `subst_eq` replaces it
-    // on the left of `h2` and the goal's left side arrives for free.
-    let t = subst_eq(env, &t1, &t2, Side::Left, false)?;
-    let t = imp_intro(env, &h2, &t)?;
-    let t = imp_intro(env, &h1, &t)?;
-    let t = all_intro(env, "d", &t)?;
-    let t = all_intro(env, "c", &t)?;
-    let t = all_intro(env, "b", &t)?;
-    all_intro(env, "a", &t)
-}
 
-/// `a = a'` and `a ^ b = c` give `a' ^ b = c`: one `subst_eq`, where the old
-/// kernel had a rule for it.
-pub fn pow_congr(env: &Env) -> Result<Thm, Error> {
-    let (a, a2, b, c) = (
-        Term::var("a"),
-        Term::var("a2"),
-        Term::var("b"),
-        Term::var("c"),
-    );
-    let eq = Prop::Eq(a.clone(), a2.clone());
-    let at = Prop::Eq(Term::pow(a.clone(), b.clone()), c.clone());
-    let t1 = assume(env, &eq)?;
-    let t2 = assume(env, &at)?;
-    let t = subst_eq(env, &t1, &t2, Side::Left, false)?;
-    let t = imp_intro(env, &at, &t)?;
-    let t = imp_intro(env, &eq, &t)?;
-    let t = all_intro(env, "c", &t)?;
-    let t = all_intro(env, "b", &t)?;
-    let t = all_intro(env, "a2", &t)?;
-    all_intro(env, "a", &t)
-}
 
-/// `(a ^ m) ^ n = a ^ (m * n)`.
-///
-/// Attempted, and it stops at the base case: at `n = 0` the left side is one and
-/// the right side is `a ^ (m * 0)`, which is stuck on `m * 0` because `mul`
-/// recurses on its first argument and `m` is a variable. The base needs
-/// `m * 0 = 0`, which is an induction over `m`. In the old kernel that fact came
-/// from `mul_zero`, and this is the migration's real unit of work: the leaf
-/// module cannot move before the arithmetic base it stands on.
-pub fn pow_associative(env: &Env) -> Result<Thm, Error> {
-    let (a, m, n) = (Term::var("a"), Term::var("m"), Term::var("n"));
-    let left = Term::pow(Term::pow(a.clone(), m.clone()), n.clone());
-    let right = Term::pow(a.clone(), Term::mul(m.clone(), n.clone()));
-    let p = Prop::Eq(left.clone(), right.clone());
-    let base = {
-        let at_zero = subst_var(&p, "n", &Term::lit(0))?;
-        let (l, r) = match &at_zero {
-            Prop::Eq(l, r) => (l.clone(), r.clone()),
-            _ => unreachable!(),
-        };
-        let one = convert(env, &l, &Term::lit(1))?;
-        let other = convert(env, &r, &Term::lit(1))?;
-        trans(env, &one, &sym(env, &other)?)?
-    };
-    let _ = base;
-    Err(Error::Shape(
-        "pow_associative: the step needs pow_add_all and mul_assoc, which this kernel does not have yet",
-    ))
-}
 
-/// `pow_monotone` is a statement about `<=`, and `<=` is a definition here with
-/// no lemmas yet. Not attempted: it needs `order.rs` ported first, which needs
-/// the arithmetic base, which is the same order the migration has to take.
-pub fn pow_monotone(_env: &Env) -> Result<Thm, Error> {
-    Err(Error::Shape(
-        "pow_monotone: not ported - it is a statement about <=, and <= has no lemmas in this kernel yet",
-    ))
-}
 
 // --- The script interpreter, on this kernel ---------------------------------
 
-/// Lower a statement written in the tree's own grammar to this kernel.
-///
-/// The text of the statement does not change: `0 + n = n` is `0 + n = n` in both
-/// grammars. What changes is the term it becomes - `add(0, n)` applied to its
-/// arguments instead of a constructor - because that is the whole design.
-///
-/// The three shapes this refuses are the ones that were propositions in the old
-/// kernel and are definitions here: `Le`, `ZEq` and `Pow`. A statement written in
-/// one of them has to be rewritten, not just re-proved, and a migration that says
-/// otherwise is wrong about the size of the work.
-pub fn lower(p: &crate::kernel::Prop) -> Result<Prop, Error> {
-    use crate::kernel::Prop as K;
-    Ok(match p {
-        K::Eq(a, b) => Prop::Eq(lower_term(a)?, lower_term(b)?),
-        K::Imp(a, b) => Prop::Imp(Box::new(lower(a)?), Box::new(lower(b)?)),
-        K::Or(a, b) => Prop::Or(Box::new(lower(a)?), Box::new(lower(b)?)),
-        K::And(a, b) => Prop::And(Box::new(lower(a)?), Box::new(lower(b)?)),
-        K::False => Prop::False,
-        K::All(x, b) => Prop::All(x.clone(), Box::new(lower(b)?)),
-        K::Exists(x, b) => Prop::Exists(x.clone(), Box::new(lower(b)?)),
-        // `a ^ b = c` is written as an equation in the grammar and arrives as the
-        // relation `Pow(a, b, c)`; here the power is a term, so the statement is
-        // the equation between the term and the value.
-        K::Pow(a, b, c) => Prop::Eq(
-            Term::pow(lower_term(a)?, lower_term(b)?),
-            lower_term(c)?,
-        ),
-        // `a <= b (witness k)` is the same statement as `exists k. a + k = b`,
-        // and the witness the grammar writes down becomes the binder.
-        K::Le(a, b, k) => {
-            let name = match k {
-                crate::kernel::Term::Var(n) => n.clone(),
-                _ => {
-                    return Err(Error::Shape(
-                        "<= needs a name for its witness: write `a <= b (witness k)`",
-                    ))
-                }
-            };
-            Prop::Exists(
-                name,
-                Box::new(Prop::Eq(Term::add(lower_term(a)?, Term::var("k")), lower_term(b)?)),
-            )
-        }
-        K::ZEq(..) | K::AllOf(..) => {
-            return Err(Error::Shape(
-                "the statement is written in a shape this kernel does not have: `<=`, integer equality, a power and a sorted quantifier are definitions here, so the statement itself has to be rewritten",
-            ))
-        }
-    })
-}
 
-fn lower_term(e: &crate::kernel::Term) -> Result<Term, Error> {
-    use crate::kernel::Term as E;
-    Ok(match e {
-        E::Var(n) => Term::Var(n.clone()),
-        E::Lit(k) => Term::Lit(*k),
-        E::Succ(a) => Term::succ(lower_term(a)?),
-        E::Add(a, b) => Term::add(lower_term(a)?, lower_term(b)?),
-        E::Mul(a, b) => Term::mul(lower_term(a)?, lower_term(b)?),
-        E::App(name, args) => Term::call(
-            name,
-            args.iter().map(lower_term).collect::<Result<Vec<_>, _>>()?,
-        ),
-        E::Sym(name, args) => Term::call(
-            name,
-            args.iter().map(lower_term).collect::<Result<Vec<_>, _>>()?,
-        ),
-        E::Apply(f, args) => Term::App(
-            Box::new(lower_term(f)?),
-            args.iter().map(lower_term).collect::<Result<Vec<_>, _>>()?,
-        ),
-    })
-}
 
 /// The script that replaces the axiom `zero_add`: `0 + n = n`.
 ///
@@ -1818,20 +1482,17 @@ pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = 
 /// instead of by a chain.
 pub const ADD_ZERO_RIGHT_INDUCT: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  identity\n";
 
-/// `a ^ 2 = a * a`, which is the definition and nothing else.
-pub const POW_TWO: &str = "script 1\ngoal: forall a. a ^ 2 = a * a\nsteps:\n  intros\n  convert\n";
 
-pub const ZERO_ADD: &str = "script 1\ngoal: forall n. 0 + n = n\nsteps:\n  intros\n  convert\n";
 
 /// Run a script on this kernel.
 ///
-/// Four steps: `intros`, `intro`, `rfl` and `convert`. Everything else in the
+/// Five words: `intros`, `intro`, `rfl`, `rewrite` and `identity`. Everything else in the
 /// vocabulary is refused by name, because it is either a step this kernel does
 /// not have (`le`, `zeq`, `exact_law`) or a step that would need the search
 /// (`auto`) or the library (`exact_law`) that this kernel does not carry yet.
 pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
-    let mut goal = lower(&parsed.goal).map_err(|e| format!("the goal does not lower: {e:?}"))?;
+    let mut goal = parsed.goal.clone();
     let mut builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>> = Vec::new();
     let mut hyps: Vec<Prop> = Vec::new();
     let mut closed: Option<Thm> = None;
@@ -1880,43 +1541,6 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                 }
                 closed = Some(refl(env, &a).map_err(|e| format!("step {number}: {e:?}"))?);
             }
-            T::Induction(var) => {
-                let (bound, body) = match &goal {
-                    Prop::All(x, p) if x == var => (x.clone(), (**p).clone()),
-                    Prop::All(x, _) => {
-                        return Err(format!(
-                            "step {number} (`induction {var}`): the goal's binder is `{x}`"
-                        ))
-                    }
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`induction {var}`): the goal is not a universal"
-                        ))
-                    }
-                };
-                let at_zero = subst_var(&body, &bound, &Term::lit(0))
-                    .map_err(|e| format!("step {number}: {e:?}"))?;
-                let (l, r) = match &at_zero {
-                    Prop::Eq(l, r) => (l.clone(), r.clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`induction {var}`): the base case is not an equation, and this runner closes a base case by computation only"
-                        ))
-                    }
-                };
-                let base = convert(env, &l, &r).map_err(|e| {
-                    format!("step {number} (`induction {var}`): the base case is not a computation: {e:?}")
-                })?;
-                let at_succ = subst_var(&body, &bound, &Term::succ(Term::var(&bound)))
-                    .map_err(|e| format!("step {number}: {e:?}"))?;
-                goal = Prop::Imp(Box::new(body.clone()), Box::new(at_succ));
-                hyps.clear();
-                builds.push(Box::new(move |step_imp| {
-                    let ih = assume(env, &body)?;
-                    let at_succ = imp_elim(env, &step_imp, &ih)?;
-                    induction(env, &bound, &body, &base, &at_succ)
-                }));
-            }
             T::Identity => {
                 closed = Some(
                     identity(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?,
@@ -1950,35 +1574,15 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                 // step reads the goal's computation first, then spends the
                 // hypothesis once, on the left side only: a rewrite that moved
                 // both sides could not be inverted at the same positions.
-                let (nl, _) = env.normal(&l).map_err(|e| format!("step {number}: {e:?}"))?;
-                let (nr, _) = env.normal(&r).map_err(|e| format!("step {number}: {e:?}"))?;
-                goal = Prop::Eq(rewrite(&nl, &from, &to), nr.clone());
+                goal = Prop::Eq(rewrite(&l, &from, &to), r.clone());
                 builds.push(Box::new(move |t| {
                     let eq = assume(env, &h)?;
                     // Backwards: the proof is of the rewritten statement and the
-                    // step has to hand back the statement before it. Three
-                    // `subst_eq` and no glue: `sym` and `trans` are derived, and
-                    // going through them costs 8 kernel steps where this costs
-                    // 3.
-                    let left = convert(env, &l, &nl)?;
-                    let right = convert(env, &r, &nr)?;
-                    let nl_eq_nr = subst_eq(env, &eq, &t, Side::Left, true)?;
-                    let nl_eq_r = subst_eq(env, &right, &nl_eq_nr, Side::Right, true)?;
-                    subst_eq(env, &left, &nl_eq_r, Side::Left, true)
+                    // step hands back the statement before it. With `convert`
+                    // gone there is no normalisation to spend first, so the
+                    // hypothesis has to bite the goal exactly as it is written.
+                    subst_eq(env, &eq, &t, Side::Left, true)
                 }));
-            }
-            T::Convert => {
-                let (a, b) = match &goal {
-                    Prop::Eq(a, b) => (a.clone(), b.clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`convert`): the goal is not an equation"
-                        ))
-                    }
-                };
-                closed = Some(
-                    convert(env, &a, &b).map_err(|e| format!("step {number}: {e:?}"))?,
-                );
             }
             other => {
                 return Err(format!(
