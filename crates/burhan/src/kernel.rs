@@ -513,7 +513,7 @@ fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop, Error> {
 /// is not a rule application and the old counter cannot see it, which is the
 /// second finding: a rule that computes has to say how much it computed, or the
 /// step count is an accounting artifact.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Thm {
     hyps: Vec<Prop>,
     concl: Prop,
@@ -521,11 +521,58 @@ pub struct Thm {
     reductions: usize,
     aux: usize,
     rules: BTreeMap<&'static str, usize>,
+    /// What this theorem is, for anything outside the kernel that keeps a record
+    /// of how it was built. The kernel never reads it.
+    ///
+    /// It is not part of the theorem: `Debug` and `PartialEq` both leave it out,
+    /// because a theorem printed in a message has to print the same bytes on every
+    /// run and two independently built copies of one theorem are one theorem.
+    id: u64,
+}
+
+/// The next handle for a theorem. One counter for the process, so two theorems
+/// built from the same rule and the same premises are still two handles.
+fn next_thm_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+impl std::fmt::Debug for Thm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Thm")
+            .field("hyps", &self.hyps)
+            .field("concl", &self.concl)
+            .field("steps", &self.steps)
+            .field("reductions", &self.reductions)
+            .field("aux", &self.aux)
+            .field("rules", &self.rules)
+            .finish()
+    }
+}
+
+impl PartialEq for Thm {
+    /// Two theorems are equal when they say the same thing and cost the same. The
+    /// handle is not part of the theorem, and a comparison that included it would
+    /// make two identically built copies unequal - a failure that would surface
+    /// far from here, in a test that started failing for no reason.
+    fn eq(&self, other: &Self) -> bool {
+        self.hyps == other.hyps
+            && self.concl == other.concl
+            && self.steps == other.steps
+            && self.reductions == other.reductions
+            && self.aux == other.aux
+            && self.rules == other.rules
+    }
 }
 
 impl Thm {
     pub fn hyps(&self) -> &[Prop] {
         &self.hyps
+    }
+    /// The handle this theorem was built with. Not part of the theorem: see the
+    /// field's comment.
+    pub fn id(&self) -> u64 {
+        self.id
     }
     pub fn concl(&self) -> &Prop {
         &self.concl
@@ -619,6 +666,7 @@ fn conclude(
         reductions: premises.iter().map(|t| t.reductions).sum::<usize>(),
         aux: premises.iter().map(|t| t.aux).sum::<usize>(),
         rules,
+        id: next_thm_id(),
     })
 }
 
@@ -754,7 +802,7 @@ pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
     check_prop_names(env, &p)?;
     let mut rules = BTreeMap::new();
     rules.insert("assume", 1usize);
-    Ok(Thm { hyps: vec![p.clone()], concl: p, steps: 1, reductions: 0, aux: 0, rules })
+    Ok(Thm { hyps: vec![p.clone()], concl: p, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
 }
 
 /// `|- a = a`.
@@ -1202,6 +1250,20 @@ mod tests {
 
     fn env() -> Env {
         Env::nat()
+    }
+
+    /// The handle is not part of the theorem. Two copies built independently are
+    /// equal, they carry different handles, and neither handle is printed - which
+    /// is what makes the field safe to have: nothing that compares or prints a
+    /// theorem can see it, so a theorem built twice is one theorem everywhere
+    /// except in the recorder's own table.
+    #[test]
+    fn two_builds_of_one_theorem_are_equal_and_carry_different_handles() {
+        let a = refl(&env(), &Term::var("a")).expect("refl builds");
+        let b = refl(&env(), &Term::var("a")).expect("refl builds");
+        assert_eq!(a, b, "two builds of one theorem are one theorem");
+        assert_ne!(a.id(), b.id(), "and they are two builds");
+        assert_eq!(format!("{a:?}"), format!("{b:?}"), "the handle is not printed");
     }
 
     /// Truncated subtraction: a declared function that is not a ring operation,
