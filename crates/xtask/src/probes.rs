@@ -225,6 +225,15 @@ fn search_self_check(root: &Path) -> Result<(), String> {
     let b = call(root, "./target/debug/search", &[open.to_str().unwrap_or("")])?.1;
     let closes_a = a.contains("closed=1") || a.contains("closed=2") || a.contains("closed=3");
     let closes_b = b.contains("closed=1") || b.contains("closed=2") || b.contains("closed=3");
+    // `why` too: two statements whose refusals differ, and an instrument that reports the
+    // same refusal for both is printing a constant.
+    let wa = call(root, "./target/debug/why", &[closes.to_str().unwrap_or(""), "intros"])?.1;
+    let wb = call(root, "./target/debug/why", &[open.to_str().unwrap_or(""), "intros"])?.1;
+    if wa == wb {
+        return Err(format!(
+            "`why` gives the same refusal for two statements that need different ones, so it is not reading the goal: {wa}"
+        ));
+    }
     if closes_a == closes_b {
         return Err(format!(
             "`search` says the same thing about a statement that closes and one that does not, so it is not measuring: {a} / {b}"
