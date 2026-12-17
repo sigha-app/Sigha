@@ -107,7 +107,24 @@ coordinates of `alpha - q*beta`, and the two differ by the multiplication. So it
 exists and is measured by nothing, which is the opposite defect from the three above: those are
 names the work needs and the tree does not have.
 
-## 5. Needs `real`
+## 5. The three rows the bridge carries
+
+One object, two statements. The object is `det M(x)`, the area of the lattice `x·Z[w]`; A and the
+composition both read it, so neither is a second definition to reconcile. `B`, `W` and `N` do not
+appear in any registered row: they are abbreviations for coordinate expressions, and the rows
+below are written with the expressions.
+
+| row | form | variables | hypotheses | reads through | steps |
+| --- | --- | --- | --- | --- | --- |
+| the area, defined | `det M(x) := det [[x_r, -x_i],[x_i, x_r - x_i]]`, which expands to `x_r*x_r - x_r*x_i + x_i*x_i` | 2 | 0 | the matrix. The coordinate form reads the expansion, the metric form reads the determinant; the check between them is `convert` | definition, 0. The check is one `convert` |
+| A, the sharp inequality | `forall a b N. le(a+b, N) -> le(a*a + a*b + b*b, N*N)` | 3 | 1 | `det M` at `(a, -b)`, since `det M(a,-b) = a*a + a*b + b*b` | 10, measured at `a7f50fbb`: `assume` 1, `identity` 1, `subst_eq` 1, `exists_intro` 1, `assume` 1, `exists_elim` 1, `imp_intro` 1, `all_intro` 3. Witness `a*b + kc*((a+b)+kc+(a+b))` with `(a+b)+kc = N` |
+| the norm composition | `forall a b c d. 4*(a*a-a*b+b*b)*(c*c-c*d+d*d) = 3*(a*d-b*c)*(a*d-b*c) + (2*a*c+2*b*d-a*d-b*c)*(2*a*c+2*b*d-a*d-b*c)` | 4 | 0 | `det M` twice: with `P = a*c+b*d-b*c` and `Q = a*d-b*c`, this is `4*N(u*v) = 4*B*B + 3*W*W` | 5, expected: one `identity` under four `all_intro`. Not run in a kernel yet; checked arithmetically on 6,561 quadruples, zero difference |
+
+The constant `3` in the last row is `4*(covolume Z[w])^2 = 4*(sqrt(3)/2)^2`, so no `sqrt(3)` is an
+object in it. The halves disappear because both sides are multiplied by 4. Both rows are sums and
+products only.
+
+## 6. Needs `real`
 
 | what | why it needs the reals | what the tree has instead |
 | --- | --- | --- |
@@ -119,7 +136,7 @@ The distinction that matters: the third column is not a weaker version of the fi
 same fact in the only language this kernel has. What is missing is the *translation*, and a
 translation needs the reals.
 
-## 6. Open questions, written as questions
+## 7. Open questions, written as questions
 
 These are questions and not results. Each is here because a reader of the index alone would not
 know it is open.
@@ -141,7 +158,7 @@ question about the proof, not about the tree, and this file does not answer it.
 `crates/burhan` return nothing. The claim is not wrong, it is unsourced, and it stays a
 question until a citation or a measurement arrives.
 
-## 7. Where the numbers came from
+## 8. Where the numbers came from
 
 - **283 theorems in 23 modules** at `20494a72`: `cargo xtask catalogue --module <m>` for each of
   the 23 modules, 283 `ROW` lines summed. The per-module counts in section 1 are the same lines
