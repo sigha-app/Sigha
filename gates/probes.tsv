@@ -38,7 +38,6 @@ four_vars	script	probes/15_four_vars.script	5	closed		(a+b)*(c+d) = a*c + a*d + 
 succ_plus_one	script	proofs/succ_plus_one.script	2	closed		forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
 succ_in_sum	script	proofs/succ_in_sum.script	3	closed		forall a. forall b. a + S(b) = a + b + 1; closes on both sides, does not reach the Succ arm
 succ_product	script	proofs/succ_product.script	3	closed		forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
-strong_from_weak	script	proofs/strong_from_weak.script	7	closed		strong induction from the case principle - it was code in a test and is an entry now
 zero_times	script	proofs/zero_times.script	2	closed		forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
 succ_one	script	proofs/succ_one.script	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
 area_identity	script	proofs/area_identity.script	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial

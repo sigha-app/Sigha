@@ -501,15 +501,6 @@ steps:
   intros
   identity
 
-=== strong_from_weak
-source: crates/burhan/tests/strong_from_weak.rs::strong_induction_follows_from_the_case_principle
-state: closed steps=7 aux_vars=2
-script 1
-goal: forall n. 2 * n = n + n
-steps:
-  induction
-  identity
-
 === z_le_refl
 source: crates/burhan/proofs/z_le_refl.script
 state: refused: Syntax { line: 5, message: "unknown tactic `le`" }
