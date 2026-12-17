@@ -203,7 +203,7 @@ cell! {
 cell! {
     row: "pow",
     column: "transport",
-    state: "proved",
+    state: "owed",
     evidence: [none("pow_congr"), test("crates/burhan/tests/pow_congr.rs::an_exponent_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::a_base_is_rewritten_across_an_equation"), test("crates/burhan/tests/pow_congr.rs::every_occurrence_is_rewritten")],
     risk: "-",
     shape: "-",

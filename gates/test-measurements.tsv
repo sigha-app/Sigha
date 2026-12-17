@@ -59,9 +59,6 @@ crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says	assumptions=0 goal
 crates/burhan/tests/pow.rs::a_power_is_a_function_of_its_base_and_exponent	assumptions=0 goal_size=16 kernel_steps=39
 crates/burhan/tests/pow.rs::a_wrong_value_for_a_power_collapses_to_a_false_equation	assumptions=1 goal_size=3 kernel_steps=46
 crates/burhan/tests/pow.rs::uniqueness_at_an_exponent_ties_two_values_together	assumptions=2 goal_size=3 kernel_steps=46
-crates/burhan/tests/pow_congr.rs::a_base_is_rewritten_across_an_equation	assumptions=2 goal_size=4 kernel_steps=3
-crates/burhan/tests/pow_congr.rs::an_exponent_is_rewritten_across_an_equation	assumptions=1 goal_size=4 kernel_steps=9
-crates/burhan/tests/pow_congr.rs::every_occurrence_is_rewritten	assumptions=1 goal_size=4 kernel_steps=1
 crates/burhan/tests/preimage_witness.rs::the_quotient_at_the_unit_denominator	assumptions=0 goal_size=9 kernel_steps=30
 crates/burhan/tests/preimage_witness.rs::the_region_existential_takes_a_witness	assumptions=0 goal_size=10 kernel_steps=9
 crates/burhan/tests/refutations.rs::a_power_is_not_commutative	assumptions=0 goal_size=7 kernel_steps=7
