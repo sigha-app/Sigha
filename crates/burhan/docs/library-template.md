@@ -64,7 +64,7 @@ different things and a page that mixed them would be wrong twice over.
 | `Thm::occurrences` | rule applications counting a premise once per use: the tree size |
 | `Thm::goal_size` | nodes in the conclusion |
 | `Thm::hyps` | the hypotheses the theorem is proved under |
-| `Thm::derivation_state` | `emittable`, `hole`, or `no-derivation` |
+| `Thm::emission` | `emittable`, `hole`, or `no-derivation` |
 | `Thm::prover_backed` | whether a search in `prove` closed part of the derivation |
 | `recorder::rule_uses` | the same rule applications, by rule name |
 
@@ -619,7 +619,7 @@ and the format says so rather than pretending.
 
 ### Present, and not registered
 
-`four_form_z` is in `t2.rs` and is in no `derived()` list, so it has no row in this index and
+The `t2` layer carries no theorem in a `derived()` list, so it has no row in this index and
 no counter to quote. It is not alone: the whole `t2` layer - `Int` as a pair of terms,
 `polynomial`, `z_eq_by_identity`, the shear and the slice - is outside `catalogue::MODULES`,
 which is why the 798,125 above is a harness number and not an index number. That is the case

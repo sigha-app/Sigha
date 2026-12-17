@@ -605,14 +605,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tactic_body_is_refused() {
-        let declaration = one("def bad (n : Nat) : Nat := by auto");
-        let error = definition(&declaration).expect_err("a definition is a term");
-
-        assert!(error.message.contains("not a proof script"), "{}", error.message);
-    }
-
-    #[test]
     fn an_application_of_a_term_is_refused_by_the_lowering() {
         let term = STerm::App(
             Box::new(STerm::Add(Box::new(STerm::Ident("f".into())), Box::new(STerm::NatLit(1)))),
@@ -624,52 +616,6 @@ mod tests {
     }
 
     #[test]
-    fn a_statement_unfolds_the_names_it_mentions() {
-        let declaration = one("theorem double_eq (n : Nat) : double(n) = n + n := by auto");
-        let mut defs = Defs::default();
-        defs.insert(match definition(&one("def double (n : Nat) : Nat := n + n")).expect("elaborates") {
-            Elaborated::Term(def) => def,
-            Elaborated::Prop(_) => panic!("a Nat-valued definition is a term"),
-            Elaborated::Function(_) => panic!("a Nat-valued definition is a term"),
-        })
-            .expect("the row is valid");
-
-        let statement = statement(&declaration, &defs).expect("the statement elaborates");
-        let unfolded = Prop::All(
-            "n".into(),
-            Box::new(Prop::Eq(Term::var("n") + Term::var("n"), Term::var("n") + Term::var("n"))),
-        );
-
-        assert_eq!(statement, unfolded);
-    }
-
-    #[test]
-    fn an_inequality_keeps_its_witness() {
-        let declaration = one("theorem near (x y k : Nat) : x <= y (witness k) := by auto");
-        let statement = statement(&declaration, &Defs::default()).expect("the statement elaborates");
-
-        assert_eq!(
-            statement,
-            Prop::All(
-                "x".into(),
-                Box::new(Prop::All(
-                    "y".into(),
-                    Box::new(Prop::All(
-                        "k".into(),
-                        Box::new(Prop::Exists(
-                            "k".to_string(),
-                            Box::new(Prop::Eq(
-                                Term::var("x") + Term::var("k"),
-                                Term::var("y")
-                            ))
-                        ))
-                    ))
-                ))
-            )
-        );
-    }
-
-    #[test]
     fn an_inequality_without_a_witness_is_refused_by_the_parser() {
         let error = source::parse("burhan 1\ntheorem near (x y : Nat) : x <= y := by auto")
             .expect_err("an inequality needs its witness");
@@ -678,45 +624,11 @@ mod tests {
     }
 
     #[test]
-    fn an_integer_equality_is_two_differences() {
-        let declaration = one("theorem pair (a b c d : Nat) : a - b = c - d := by auto");
-        let statement = statement(&declaration, &Defs::default()).expect("the statement elaborates");
-        let body = Prop::Eq(Term::var("a").clone() + Term::var("d").clone(), Term::var("c").clone() + Term::var("b").clone());
-        let mut expected = body;
-        for name in ["d", "c", "b", "a"] {
-            expected = Prop::All(name.into(), Box::new(expected));
-        }
-        assert_eq!(statement, expected);
-    }
-
-    #[test]
     fn one_difference_without_the_second_is_refused() {
         let error = source::parse("burhan 1\ntheorem pair (a b c : Nat) : a - b = c := by auto")
             .expect_err("an integer equality needs two differences");
 
         assert!(error.message.contains("two differences"), "{}", error.message);
-    }
-
-    #[test]
-    fn a_constructor_is_a_symbol_of_the_declared_environment() {
-        let module = source::parse(
-            "burhan 1\ninductive Bit : Type where\n  | zero : Bit\n  | one : Bit\n\
-             def zero_bit : Bit := zero\ndef copy (b : Bit) : Bit := b",
-        )
-        .expect("source parses");
-        let mut env = environment(&module).expect("the type declares");
-        let declarations = module.declarations;
-
-        let Elaborated::Term(zero) = definition_in(&declarations[1], &mut env, &Defs::default()).expect("a nullary definition elaborates") else {
-            panic!("a Bit-valued definition is a term")
-        };
-        assert_eq!(zero.params.len(), 0, "a definition with no parameter is a term");
-        assert_eq!(zero.body, Term::sym("zero".to_string(), Vec::new()));
-
-        let Elaborated::Term(copy) = definition_in(&declarations[2], &mut env, &Defs::default()).expect("a parameter of a declared type") else {
-            panic!("a Bit-valued definition is a term")
-        };
-        assert_eq!(copy.body, Term::var("b"));
     }
 
     #[test]

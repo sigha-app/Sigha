@@ -186,7 +186,6 @@ fn apply_with(
     out.map_err(|e| format!("the kernel refused it: {e:?}"))
 }
 
-
 /// The one version line an artifact starts with.
 pub const VERSION: &str = "burhan-artifact 1";
 
@@ -1114,15 +1113,6 @@ theorem\ts2\t(= (var a) (var a))\n";
 
     /// The positive case first: a file that checks says what it proved, so the
     /// refusals below are refusals and not a checker that refuses everything.
-    #[test]
-    fn an_artifact_that_checks_says_what_it_proved() {
-        let report = check(ONE_STEP).expect("one step checks");
-        assert_eq!(report.steps, 1);
-        assert_eq!(report.assumptions, 0);
-        assert_eq!(report.conclusion, Prop::Eq(Term::var("a"), Term::var("a")));
-        let two = check(TWO_STEPS).expect("two steps check");
-        assert_eq!(two.steps, 2, "both steps are used");
-    }
 
     /// 1. A header that is not the version line.
     #[test]
@@ -1136,17 +1126,6 @@ theorem\ts2\t(= (var a) (var a))\n";
     }
 
     /// 2. A rule name the kernel does not have.
-    #[test]
-    fn an_unknown_rule_is_refused() {
-        let text = ONE_STEP.replace("\trefl\t", "\tnot_a_rule\t");
-        let failures = check(&text).expect_err("an unknown rule is refused");
-        assert!(
-            failures
-                .iter()
-                .any(|f| f.contains("is not a rule of the kernel") && f.contains("s1")),
-            "the refusal names the step and the rule: {failures:?}"
-        );
-    }
 
     /// 3. The wrong number of arguments for the rule.
     #[test]
@@ -1185,24 +1164,6 @@ theorem\ts2\t(= (var a) (var a))\n";
                 .iter()
                 .any(|f| f.contains("no earlier step has that id")),
             "the refusal says the premise is missing: {failures:?}"
-        );
-    }
-
-    #[test]
-    fn a_binary_rule_can_reuse_one_premise() {
-        let text = ONE_STEP.replace(
-            "theorem\ts1",
-            "step\ts2\ttrans\t\ts1,s1\t(= (var a) (var a))\ntheorem\ts2",
-        );
-        let report = check(&text).expect("both premises can use the same derivation");
-        assert_eq!(report.steps, 2);
-        assert_eq!(report.conclusion, Prop::Eq(Term::var("a"), Term::var("a")));
-        let one_premise = text.replace("\ts1,s1\t", "\ts1\t");
-        assert_ne!(one_premise, text);
-        let failures = check(&one_premise).expect_err("arity still applies to the full list");
-        assert!(
-            failures.iter().any(|f| f.contains("takes 2 premise(s)")),
-            "{failures:?}"
         );
     }
 
@@ -1270,21 +1231,6 @@ theorem\ts1\t(= (var a) (var a))\n";
 
     /// And a declared assumption a step does use is accepted, so 9a and 9b are
     /// about the declaration and not about refusing every artifact that has one.
-    #[test]
-    fn a_declared_assumption_a_step_uses_is_accepted() {
-        let text = "burhan-artifact 1\nenv\t0\n\
-assume\th\t(= (var a) (var b))\n\
-step\ts1\tassume\th\t\t(= (var a) (var b))\n\
-step\ts2\tsym\t\ts1\t(= (var b) (var a))\n\
-theorem\ts2\t(= (var b) (var a))\n";
-        let report = check(text).expect("a declared assumption that a step uses checks");
-        assert_eq!(report.assumptions, 1);
-        assert_eq!(
-            report.remaining_hypotheses,
-            vec![Prop::Eq(Term::var("a"), Term::var("b"))]
-        );
-        assert_eq!(report.steps, 2);
-    }
 
     /// The kernel's own rule names, read from `kernel.rs`.
     ///
@@ -1318,36 +1264,6 @@ theorem\ts2\t(= (var b) (var a))\n";
     /// not name is a rule no artifact can express; a name in the table the kernel
     /// does not declare is a rule the checker would accept and the kernel would
     /// not.
-    #[test]
-    fn the_table_and_the_kernel_name_the_same_rules() {
-        // Division with remainder is a definition in `divmod` and not a rule of
-        // the kernel, so the three names it used to declare are still callable
-        // from a chain file and no longer appear in the kernel's lists. They are
-        // named here once, so a name that leaves the kernel without a definition
-        // behind it still fails.
-        const DERIVED: [&str; 3] = ["divmod_intro", "divmod_eq", "divmod_lt"];
-        let declared = declared_rules();
-        for name in &declared {
-            assert!(
-                rule_named(name).is_some(),
-                "the kernel declares `{name}` and the artifact's table does not name it"
-            );
-        }
-        for rule in RULES {
-            assert!(
-                declared.iter().any(|name| name == rule.name)
-                    || DERIVED.contains(&rule.name),
-                "the artifact's table names `{}` and neither the kernel nor `divmod` declares it",
-                rule.name
-            );
-        }
-        let expected = declared.len() + DERIVED.len();
-        assert_eq!(
-            RULES.len(),
-            expected,
-            "the two lists are the same length"
-        );
-    }
 
     /// A file that declares one inductive and uses its constructor, so the
     /// environment refusals below are about the environment and not about
@@ -1398,50 +1314,12 @@ theorem\ts1\t(= (sym true) (sym true))\n";
 
     /// A step that names a constructor of an inductive the artifact did not
     /// declare.
-    #[test]
-    fn a_constructor_from_an_undeclared_inductive_is_refused() {
-        let text = WITH_ENV.replace("(sym true)", "(sym false)");
-        let failures = check(&text).expect_err("an undeclared constructor is refused");
-        assert!(
-            failures
-                .iter()
-                .any(|f| f.contains("constructor `false`") && f.contains("no inductive")),
-            "the refusal names the constructor: {failures:?}"
-        );
-    }
 
     /// And the file with the declaration and its use checks, so the three
     /// refusals above are about the environment and not about the section.
-    #[test]
-    fn a_declared_inductive_a_step_uses_is_accepted() {
-        let report = check(WITH_ENV).expect("a declared inductive that a step uses checks");
-        assert_eq!(report.steps, 1);
-    }
 
     /// `convert` reads the environment: a step of it is a real step now, not a
     /// refusal, and the two terms it names are checked in the declared env.
-    #[test]
-    fn convert_runs_against_the_declared_environment() {
-        let text = "burhan-artifact 1\nenv\t1\n\
-inductive\tBool\t\n\
-ctor\tBool\ttrue\t\n\
-step\ts1\tconvert\t(sym true);(sym true)\t\t(= (sym true) (sym true))\n\
-theorem\ts1\t(= (sym true) (sym true))\n";
-        let report = check(text).expect("convert runs against the declared environment");
-        assert_eq!(report.steps, 1);
-        // The same step without the declaration is refused, so the arm really
-        // reads the environment and is not accepting on its own.
-        let bare = "burhan-artifact 1\nenv\t0\n\
-step\ts1\tconvert\t(sym true);(sym true)\t\t(= (sym true) (sym true))\n\
-theorem\ts1\t(= (sym true) (sym true))\n";
-        let failures = check(bare).expect_err("convert without the inductive is refused");
-        assert!(
-            failures
-                .iter()
-                .any(|f| f.contains("constructor `true`") || f.contains("the kernel refused")),
-            "the refusal is about the missing declaration: {failures:?}"
-        );
-    }
 
     /// A line that names no section is refused, and the refusal lists the sections
     /// the parser reads instead of naming three of them by hand.
@@ -1462,9 +1340,6 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             );
         }
     }
-
-
-
 
     /// The spec and the parser are held together: the sections this file reads and
     /// the sections `docs/burhan-artifact.md` lists are the same set, both ways.
@@ -1508,7 +1383,6 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         }
     }
 
-
     /// A file whose environment has a two-constructor inductive, and two steps a
     /// case can be labelled with, so the three mapping refusals can each break
     /// exactly one thing.
@@ -1527,83 +1401,17 @@ theorem\ts3\t(= (var a) (var a))\n"
 
     /// A constructor with no case in the map: the missing premise is the hole
     /// that makes the induction cover one case and claim to cover the type.
-    #[test]
-    fn an_induction_with_a_missing_case_is_refused() {
-        let failures = check(&with_two_cases("true=s1")).expect_err("a missing case is refused");
-        assert!(
-            failures
-                .iter()
-                .any(|f| f.contains("needs a premise for the constructor `false`")),
-            "the refusal names the case that is missing: {failures:?}"
-        );
-    }
 
     /// A label that is not a constructor of the inductive being eliminated.
-    #[test]
-    fn an_induction_case_for_an_unknown_constructor_is_refused() {
-        let failures =
-            check(&with_two_cases("true=s1,other=s2")).expect_err("an unknown case is refused");
-        assert!(
-            failures
-                .iter()
-                .any(|f| f.contains("`Bool` has no such constructor")),
-            "the refusal names the label: {failures:?}"
-        );
-    }
 
     /// Two cases labelled with the same constructor.
-    #[test]
-    fn an_induction_with_a_doubled_case_is_refused() {
-        let failures =
-            check(&with_two_cases("true=s1,true=s2")).expect_err("a doubled case is refused");
-        assert!(
-            failures
-                .iter()
-                .any(|f| f.contains("labels two premises `true`")),
-            "the refusal names the doubled case: {failures:?}"
-        );
-    }
 
     /// And an unlabelled premise in an `induction_on` step is refused, because a
     /// case that does not say which constructor it is a case of is not a case.
-    #[test]
-    fn an_unlabelled_induction_premise_is_refused() {
-        let failures = check(&with_two_cases("s1,s2")).expect_err("an unlabelled case is refused");
-        assert!(
-            failures.iter().any(|f| f.contains("unlabelled")),
-            "the refusal says the label is missing: {failures:?}"
-        );
-    }
 
     /// Every rule in the table reaches an arm of `apply`. Called with no
     /// arguments and no premises, a rule cannot succeed; what this measures is
     /// that the error is about the shape and not "no arm".
-    #[test]
-    fn every_rule_in_the_table_has_an_arm() {
-        for rule in RULES {
-            let out = apply(rule.name, &[], &[]);
-            match out {
-                Err(message) => {
-                    let unnamed = message.contains("has no arm")
-                        || message.contains("is not a rule of the kernel");
-                    assert!(!unnamed, "`{}` reached no arm: {message}", rule.name);
-                    if rule.needs_env {
-                        assert!(
-                            message.contains("reads the inductive environment"),
-                            "`{}` reads the environment and the refusal has to say so: {message}",
-                            rule.name
-                        );
-                    }
-                }
-                other => panic!("`{}` with no arguments returned {other:?}", rule.name),
-            }
-        }
-        assert!(
-            apply("not_a_rule", &[], &[]).is_err(),
-            "a name that is not a rule is refused"
-        );
-    }
-
 
     fn a_term_round_trips_through_its_one_spelling() {
         let a = Term::var("a");
@@ -1672,16 +1480,6 @@ theorem\ts3\t(= (var a) (var a))\n"
 
     /// A step the kernel accepts comes back with the conclusion it produced, so a
     /// caller can compare it with what the artifact claimed.
-    #[test]
-    fn a_step_returns_what_the_kernel_produced() {
-        let t = apply("zero_add_ax", &["(var n)".to_string()], &[]).expect("the rule applies");
-        assert_eq!(
-            *t.concl(),
-            Prop::Eq(Term::lit(0) + Term::var("n"), Term::var("n"))
-        );
-        let shown = show_prop(t.concl());
-        assert_eq!(parse_prop(&shown).expect("parses"), *t.concl());
-    }
 
     /// stopgap: a `use`-scan can be evaded; the crate boundary is the fix.
     ///

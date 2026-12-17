@@ -237,7 +237,7 @@ pub struct Row {
     /// Retired at `92a49986` when the derivation went, restored with it when the
     /// recorder returned at `98dc737d`. Same name, same meaning.
     pub occ: usize,
-    /// The derivation's state: `recorder::derivation_state`, one of `emittable`,
+    /// The derivation's state: `recorder::emission`, one of `emittable`,
     /// `hole` and `no-derivation`.
     ///
     /// Retired at `92a49986`, restored with it when the recorder returned.
@@ -278,7 +278,7 @@ pub fn rows() -> Result<Vec<Row>, String> {
                 thm.goal_size(), thm.hyps().len(), faithful(prop),
                 crate::peano::show(prop), under.join("; "), has_divmod(prop),
                 crate::recorder::occurrences(thm),
-                crate::recorder::derivation_state(thm).to_string(),
+                crate::recorder::emission(thm).to_string(),
                 thm.rule_uses().iter().any(|(rule, _)| *rule == "search"),
             ));
         }

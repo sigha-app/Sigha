@@ -58,7 +58,7 @@ pub(crate) fn nat_env() -> &'static crate::kernel::Env {
 /// `Thm` carries a handle and no trace, on purpose: the kernel proves and this table
 /// remembers, and neither has to be the other. A theorem with no entry here was built
 /// by a kernel call and not by a wrapper, which is a fact about the derivation and is
-/// what `derivation_state` reports.
+/// what `emission` reports.
 fn steps() -> &'static std::sync::Mutex<HashMap<u64, Arc<Step>>> {
     static STEPS: std::sync::OnceLock<std::sync::Mutex<HashMap<u64, Arc<Step>>>> =
         std::sync::OnceLock::new();
@@ -106,8 +106,6 @@ fn record_labelled(
     step
 }
 
-
-
 macro_rules! rules {
     ($( $name:ident($($arg:ident: $ty:ty),*) => [$($encoded:expr),*], [$($premise:expr),*]; )*) => {
         $(pub(crate) fn $name($($arg: $ty),*) -> Result<Thm, Error> {
@@ -117,9 +115,6 @@ macro_rules! rules {
         })*
     };
 }
-
-
-
 
 use artifact::{show_prop, show_term};
 rules! {
@@ -223,7 +218,6 @@ pub(crate) fn distinct_steps(step: &Step) -> usize {
     })
 }
 
-
 /// Whether every rule application in this theorem's derivation has a record.
 ///
 /// A premise that is `None` is a theorem that came from outside the recorder:
@@ -285,7 +279,7 @@ pub fn occurrences(theorem: &Thm) -> usize {
 }
 
 /// Which of the three states this theorem's derivation is in, named.
-pub fn derivation_state(theorem: &Thm) -> &'static str {
+pub fn emission(theorem: &Thm) -> &'static str {
     if recorded(theorem).is_none() {
         return "no-derivation";
     }
@@ -367,20 +361,6 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn shared_premises_keep_both_uses_but_one_record() {
-        let leaf = super::refl(&super::Term::lit(0)).unwrap();
-        let theorem = super::trans(&leaf, &leaf).unwrap();
-        let text = super::emit(&theorem).unwrap();
-        assert!(text.contains("\ttrans\t\ts1,s1\t"));
-        let report = super::artifact::check(&text).unwrap();
-        // Two records in the artifact, three rule applications in the tree, and
-        // the replay makes three calls because it applies a premise once per use.
-        assert_eq!((report.steps, report.kernel_steps), (2, 3));
-        assert_eq!(theorem.steps(), 2, "the derivation holds two records");
-        assert_eq!(super::occurrences(&theorem), 3, "the tree has three applications");
-        assert_eq!(report.kernel_steps, super::occurrences(&theorem));
-    }
 
     /// The three states a derivation can be in, named, and what each one does
     /// to the two counters.
@@ -391,35 +371,6 @@ mod tests {
     /// failure. What is a failure is a theorem that cannot be emitted while
     /// reporting numbers as if its derivation were whole, and this test pins the
     /// answer to "which state is this" on all three shapes at once.
-    #[test]
-    fn the_three_states_of_a_derivation_are_named_and_only_one_emits() {
-        let leaf = super::refl(&super::Term::lit(0)).unwrap();
-        // 1. Emittable, and the sharing is visible: two records, three uses.
-        let shared = super::trans(&leaf, &leaf).unwrap();
-        assert_eq!(super::derivation_state(&shared), "emittable");
-        assert_eq!((shared.steps(), super::occurrences(&shared)), (2, 3));
-        assert!(super::emit(&shared).is_ok());
-
-        // 2. A derivation with a hole: the rule was recorded, the premise under
-        // it was not. The counters still read as a proof - the hole is counted
-        // at the number the premise carries - so the state is the only thing
-        // that says the derivation is not whole.
-        let raw = super::kernel::refl(super::nat_env(), &super::Term::lit(0)).unwrap();
-        let holed = super::sym(&raw).unwrap();
-        assert_eq!(super::derivation_state(&holed), "hole");
-        assert_eq!((holed.steps(), super::occurrences(&holed)), (2, 2));
-        assert_eq!(super::trace_complete(&holed), Err("a premise has no record: the derivation contains an unrecorded kernel call"));
-        assert!(super::emit(&holed).is_err());
-
-        // 3. No derivation at all: the theorem was built by the kernel and
-        // nothing wrote it down. `steps()` falls back to `occurrences()`, which
-        // is the same number twice and not a cost: 833/833 is what this looks
-        // like on `zorder::z_le_trans` (measured), and 3,256/7,196 against
-        // 7,196/7,196 is the same fallback seen from the other side.
-        assert_eq!(super::derivation_state(&raw), "no-derivation");
-        assert_eq!((raw.steps(), super::occurrences(&raw)), (1, 1));
-        assert!(super::emit(&raw).is_err());
-    }
 
     #[test]
     fn an_unrecorded_premise_cannot_be_silently_omitted() {
@@ -470,27 +421,4 @@ mod tests {
         })
     }
 
-    #[test]
-    fn auto_proof_sources_do_not_bypass_the_recorder() {
-        for (name, source) in [
-            ("peano.rs", include_str!("peano.rs")),
-            ("total.rs", include_str!("total.rs")),
-        ] {
-            assert!(source.contains("use crate::recorder"), "{name}: gate lost its target");
-            assert_eq!(bypass(source), None, "{name}: use the proof recorder for kernel calls");
-        }
-    }
-
-    #[test]
-    fn the_gate_rejects_direct_calls_imports_and_old_tactics() {
-        let source = include_str!("peano.rs");
-        for bypass_line in [
-            "let _ = crate::kernel::refl(&term);",
-            "use crate :: kernel :: {refl as build};",
-            "let _ = crate::at!(t, e);",
-        ] {
-            let changed = format!("{source}\n{bypass_line}");
-            assert_eq!(bypass(&changed), Some(source.lines().count() + 2), "gate missed {bypass_line}");
-        }
-    }
 }

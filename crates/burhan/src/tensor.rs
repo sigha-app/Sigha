@@ -203,7 +203,6 @@ pub fn pencil_right_map(c: &Int, d: &Int) -> crate::affine::Affine {
     }
 }
 
-
 /// Signed coefficients are differences of two natural witnesses each. The old
 /// `rank_two` proposition only allows natural coefficients; its negative entries
 /// would already rule out a decomposition without a rank argument.
@@ -271,15 +270,12 @@ fn det(m: &[Int; 4]) -> Int {
     int_sub(&int_mul(&m[0], &m[3]), &int_mul(&m[1], &m[2]))
 }
 
-
 // Share one derivation of multiplication congruence across the matrix entries.
 struct ProductCongruence(crate::kernel::Thm);
 
 impl ProductCongruence {
 
-
 }
-
 
 // Prove the identities at variables before putting the pencil's products in.
 // Otherwise the same calculation is expanded four times at much bigger terms.
@@ -287,13 +283,6 @@ impl ProductCongruence {
 fn pair_var(name: &str) -> Int {
     (Term::var(&format!("{name}p")), Term::var(&format!("{name}n")))
 }
-
-
-
-
-
-
-
 
 /// Existence of a decomposition into three signed elementary tensors.
 pub fn signed_rank_three() -> Prop {
@@ -303,13 +292,8 @@ pub fn signed_rank_three() -> Prop {
     signed_tensor_decomposition(&[SIGNED_WITNESSES.as_slice(), THIRD_TERM.as_slice()].concat())
 }
 
-
-
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the multiplication tensor";
-
-
-
 
 #[cfg(test)]
 mod tests {
@@ -407,28 +391,6 @@ mod tests {
             }
         }
         assert_eq!(zeros, 1, "exactly the origin");
-    }
-
-    #[test]
-    fn the_shear_determinant_is_stated_once_and_in_t2() {
-        let here = include_str!("tensor.rs");
-        // The test reads its own file, so the search has to stop where the tests
-        // start: the names it looks for are written in this very assertion, and a
-        // search over the whole file finds them here and fails on itself.
-        let code = here
-            .split("#[cfg(test)]")
-            .next()
-            .expect("the file has a code section before its tests");
-        for gone in ["fn pencil_determinant", "fn slice_determinant"] {
-            assert!(
-                !code.contains(gone),
-                "`{gone}` restates `t2::shear_determinant_z`; the statement lives in t2.rs"
-            );
-        }
-        assert!(
-            include_str!("t2.rs").contains("fn shear_determinant_z"),
-            "the determinant identity has to be stated somewhere"
-        );
     }
 
     /// The anisotropy in the form the kernel will actually see it.

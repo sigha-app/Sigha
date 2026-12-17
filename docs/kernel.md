@@ -105,7 +105,7 @@ theorem is built, `conclude` and `assume` - and not from a list of names, becaus
 wrong about this for as long as anybody looked at it: it counted twenty, of which sixteen were rules,
 four were consequences, and `identity` was missing. The four arithmetic axioms above and the `pow`
 lane are decided and not in the tree; they left with the library at `333e7b89`. `refl` is a rule
-(`kernel.rs:874`), and `sym` (`:1500`) and `trans` (`:1510`) are
+(`kernel.rs:874`), and `sym` (`:1498`) and `trans` (`:1508`) are
 functions of it.
 
 ## What the kernel lost
@@ -135,4 +135,4 @@ Three items, and none of them is decided:
   function with a proof of totality, or something else — is not settled.
 - **The script.** The tree refuses it by design today. Whether that refusal is
   permanent, and what would replace it, is not settled.
-_Generated from the tree at `afb96c8d`; every line above this one is compared by `cargo xtask kernel-doc --check`._
+_Generated from the tree at `581a5a09`; every line above this one is compared by `cargo xtask kernel-doc --check`._
