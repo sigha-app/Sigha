@@ -414,11 +414,11 @@ cell! {
 cell! {
     row: "mul",
     column: "associative",
-    state: "owed",
-    evidence: [none("mul_assoc")],
+    state: "proved",
+    evidence: [script("07_assoc_mul", "library.proofs")],
     risk: "-",
     shape: "-",
-    note: "-",
+    note: "the entry was in the library and the cell never named it: `p*(q*r) = (p*q)*r` at 4 steps by `identity`",
 }
 
 cell! {
@@ -434,11 +434,11 @@ cell! {
 cell! {
     row: "mul",
     column: "distributive-right",
-    state: "owed",
-    evidence: [none("distrib_right"), test("crates/burhan/tests/proofs.rs::distrib_right_states_the_right_distribution")],
+    state: "proved",
+    evidence: [script("distrib_right", "library.proofs")],
     risk: "-",
     shape: "-",
-    note: "-",
+    note: "(a + b)*c = a*c + b*c at 4 steps: one polynomial a side, so `identity` and no cited law",
 }
 
 cell! {

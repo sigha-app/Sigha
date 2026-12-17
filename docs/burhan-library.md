@@ -1,6 +1,6 @@
 # The burhan library
 
-62 entries, 741 kernel steps and 156 auxiliary variables over all of them.
+64 entries, 749 kernel steps and 160 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -72,3 +72,5 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `r1_expanded` | `closed steps=6 aux_vars=4` | `forall A. forall N. forall cx. forall r1. (r1 + N*cx = A) -> (r1 + N*cx = A)` | 6 | 4 | `the same statement with the definition written out: the pair is the measurement that the row and the builder agree` |
 | `remainder_under_two` | `closed steps=15 aux_vars=5` | `forall a. forall k. forall q. forall r. forall w. DivMod(a, k, q, r, w) -> (S(r) + w = k)` | 15 | 5 | `the second conjunct of `DivMod`, taken out of the hypothesis: `cases` is the word that opens a conjunction, so the remainder is under the divisor and no new step was needed` |
 | `le_trans` | `closed steps=47 aux_vars=3` | `forall a. forall b. forall c. (exists kk. a + kk = b) -> ((exists j. b + j = c) -> (exists t. a + t = c))` | 47 | 3 | `transitivity of `<=` over the two witnesses. `obtain <fresh> first` is the word this needed: `intros` leaves both existential premises in the frame and the step without the word can only take the last one, so the first witness was unreachable` |
+| `divmod_identity` | `closed steps=4 aux_vars=1` | `forall a. DivMod(a, S(0), a, 0, 0)` | 4 | 1 | ``DivMod(a, S(0), a, 0, 0)`: dividing by one keeps the number. `a = a*S(0) + 0` and `S(0) + 0 = S(0)`, and `identity` reads `S(0)` as the numeral it is, so the two equations are one polynomial each and nothing is assumed` |
+| `distrib_right` | `closed steps=4 aux_vars=3` | `forall a. forall b. forall c. (a+b)*c = a*c + b*c` | 4 | 3 | ``(a + b)*c = a*c + b*c`: distribution on the right. The left form plus `mul_comm` reaches it, and `identity` reads both sides as one polynomial and cites nothing` |

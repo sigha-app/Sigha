@@ -125,7 +125,13 @@ const FLOOR_CELLS: usize = 66;
 /// deleted on the owner's instruction. Both withdrawals are in
 /// `gates/matrix/withdrawn.tsv`, and the floor moves with the count the tool
 /// prints - fourteen.
-const FLOOR_PROVED: usize = 13;
+/// Sixteen now, and the three are the cells whose proof was only a name: the
+/// associativity entry was already in the library and the cell cited
+/// `none("mul_assoc")`, and the right distribution and the division by one are
+/// two entries that close at 4 steps each. Their withdrawals are out of
+/// `gates/matrix/withdrawn.tsv`, and the floor moves with the count the tool
+/// prints - sixteen.
+const FLOOR_PROVED: usize = 16;
 
 /// The reasons a theorem is not a cell. A reason outside this list is a word
 /// nobody defined, and the row is refused rather than counted.
