@@ -47,18 +47,28 @@ not is either a definition or a theorem.
 The definition has to come before the induction rule, because the statement of
 induction mentions the order.
 
-**In the tree now:** the order is primitive. `Prop::Le(a, b, k)` is a
-constructor with `le_intro` and `le_elim` as rules (`peano::TRUSTED`), and a
-proof that wants `a < b` writes `Prop::Le(Succ(a), b, k)` by hand. Under this
-decision `<=` is the existential and the two rules go away.
+**In the tree now:** `le` is a definition in the environment, `le(a, b) :=
+exists k. a + k = b`, and `<` is `le(S a, b)`. There is no `Prop::Le` and there
+is no `le_intro`: a proof that wants `a < b` writes `Env::le(Succ(a), b)`, and
+the induction rule reads the existential the definition expands to. The order
+above is what the tree already carries.
 
 ## 4. Ordinary induction — decided
 
 Ordinary induction is a special case of strong induction, not a second rule.
 
-**In the tree now:** neither. `kernel::induction` is not a rule in this tree and
-`peano::strong_induction` is not a theorem in it; both left with the library at `333e7b89`. This
-section is the decision, and it stands whether or not the code carries it.
+**In the tree now:** the rule, and not the corollary. `nat_strong_ind` is one
+rule: one uniform step, no base case, and nothing that branches on a
+constructor. `kernel::induction` is not a rule in this tree and
+`peano::strong_induction` is not a theorem in it; both left with the library at `333e7b89`. The
+special case above does not follow from the rule here, and the reason is not that
+the derivation is awkward: going from the uniform step to `p 0` and
+`all n. p n -> p (S n)` needs a case split on whether a variable is `0` or a
+successor, and nothing among the rules decides which constructor a variable is.
+A reader looking for ordinary induction in this kernel is looking for a theorem
+that cannot be written, and the gap is the case principle, not strong induction.
+This section's decision stands as written; the paragraph is what the tree says
+about it.
 
 ## 5. The counter — decided
 

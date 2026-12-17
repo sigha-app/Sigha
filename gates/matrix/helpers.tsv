@@ -17,7 +17,7 @@ variables	affine.rs	0ca27a743a093dc5
 point_variables	affine.rs	0e6ee72e2d17e296
 rule_named	artifact.rs	18c7359534202996
 apply	artifact.rs	5c7fe21065a20368
-apply_with	artifact.rs	baaad4d19f85e685
+apply_with	artifact.rs	aa7781ca8d9ba2f6
 new	artifact.rs	ca42da1863d2e19c
 inductive	artifact.rs	823510c29ba39489
 ctor	artifact.rs	38314442c1773050
@@ -210,6 +210,7 @@ exists_intro	kernel.rs	7b9132fd4bef9d9d
 exists_elim	kernel.rs	8e3a1cbe956d5b71
 subst_eq	kernel.rs	eb034062d327b53b
 identity	kernel.rs	fa7eb0c66e663f1b
+nat_strong_ind	kernel.rs	bfcb73e3291f5d25
 sym	kernel.rs	5f415c47182b97c5
 trans	kernel.rs	51d80b73282833ba
 succ_congr	kernel.rs	9b6100c22715b225

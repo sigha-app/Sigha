@@ -379,7 +379,7 @@ cell! {
     row: "add",
     column: "transport",
     state: "proved",
-    evidence: [theorem("add_congr", "kernel.rs", 1302, "67cd79f815617e1f")],
+    evidence: [theorem("add_congr", "kernel.rs", 1401, "67cd79f815617e1f")],
     risk: "-",
     shape: "-",
     note: "-",

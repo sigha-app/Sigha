@@ -58,6 +58,7 @@ pub const LOGIC: &[&str] = &[
     "false_elim",
     "exists_intro",
     "exists_elim",
+    "nat_strong_ind",
 ];
 
 pub const NUMERAL: &[&str] = &[];
@@ -1254,6 +1255,104 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     conclude(env, "identity", &[], &[], goal)
 }
 
+/// `nat_strong_ind`: from `|- all n. (all m. m < n -> p[m]) -> p` conclude
+/// `|- all n. p`.
+///
+/// One uniform step and no base case: at `0` the hypothesis is vacuous, so the
+/// case at `0` is the step at `0`. `m < n` is the existential the page decides,
+/// `exists k. S m + k = n`, and this rule does not add an order to the kernel.
+/// The step's binders are the caller's: the rule reads the shape and compares the
+/// body at the inner variable with `p` renamed, so a step written with `i` and
+/// `j` is the same step as one written with `m` and `k`.
+///
+/// Ordinary induction does not follow from this rule in this kernel, and the
+/// reason is not that the derivation is awkward: it needs a case split on whether
+/// a variable is `0` or a successor, and nothing among the rules decides which
+/// constructor a variable is. A rule that does is a different rule, and it is not
+/// here.
+pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
+    let p = env.expand(p)?;
+    check_prop_names(env, &p)?;
+    if step.hyps.iter().any(|h| mentions_prop(h, name)) {
+        return Err(Error::Shape(
+            "nat_strong_ind: a hypothesis mentions the variable being inducted on",
+        ));
+    }
+    let body = match step.concl() {
+        Prop::All(x, body) if x == name => &**body,
+        Prop::All(..) => {
+            return Err(Error::Mismatch(
+                "nat_strong_ind: the step is a universal over a variable that is not the one being inducted on",
+            ))
+        }
+        _ => return Err(Error::Shape("nat_strong_ind: the step is not a universal")),
+    };
+    let (ih, at_n) = match body {
+        Prop::Imp(a, b) => (&**a, &**b),
+        _ => return Err(Error::Shape("nat_strong_ind: the step is not an implication")),
+    };
+    if at_n != &p {
+        return Err(Error::Mismatch(
+            "nat_strong_ind: the step does not conclude the body at the variable",
+        ));
+    }
+    let (m, below, at_m) = match ih {
+        Prop::All(m, inner) => match &**inner {
+            Prop::Imp(a, b) => (m, &**a, &**b),
+            _ => {
+                return Err(Error::Shape(
+                    "nat_strong_ind: the hypothesis is not an implication",
+                ))
+            }
+        },
+        _ => {
+            return Err(Error::Shape(
+                "nat_strong_ind: the hypothesis is not a universal",
+            ))
+        }
+    };
+    let want_at_m = env.expand(&subst_var(&p, name, &Term::var(m))?)?;
+    if at_m != &want_at_m {
+        return Err(Error::Mismatch(
+            "nat_strong_ind: the hypothesis is not the body at the smaller variable",
+        ));
+    }
+    let k = match below {
+        Prop::Exists(k, _) if k != m && k != name => k,
+        Prop::Exists(..) => {
+            return Err(Error::Shape(
+                "nat_strong_ind: the witness of `m < n` is named like the variable it compares",
+            ))
+        }
+        _ => {
+            return Err(Error::Shape(
+                "nat_strong_ind: `m < n` is not an existential, and this rule reads the existential spelling",
+            ))
+        }
+    };
+    let want_below = Prop::Exists(
+        k.clone(),
+        Box::new(Prop::Eq(
+            Term::add(Term::succ(Term::var(m)), Term::var(k)),
+            Term::var(name),
+        )),
+    );
+    if below != &env.expand(&want_below)? {
+        return Err(Error::Mismatch(
+            "nat_strong_ind: the hypothesis is not `m < n`, spelled `exists k. S m + k = n`",
+        ));
+    }
+    let mut out = conclude(
+        env,
+        "nat_strong_ind",
+        &[step],
+        &[],
+        Prop::All(name.to_string(), Box::new(p)),
+    )?;
+    out.aux += 1;
+    Ok(out)
+}
+
 // --- What the tree used to get from a rule, now derived ---------------------
 
 /// `a = b |- b = a`, from `subst_eq` and `refl`. Two steps where the old kernel
@@ -1452,6 +1551,97 @@ mod tests {
         let env = env();
         let n = Term::var("n");
         assert!(identity(&env, &Prop::Eq(Term::add(n.clone(), Term::lit(0)), n)).is_ok());
+    }
+
+    /// `x < y`, the spelling section 3 of the page decides: `le` at a successor,
+    /// and `le` is a definition in the environment, so the rule reads the
+    /// existential the definition expands to and not a proposition of its own.
+    fn below(x: &Term, y: &Term) -> Prop {
+        Env::le(Term::succ(x.clone()), y.clone())
+    }
+
+    /// `all j. j < x -> j = j`: a course of values statement, and the body the
+    /// rule inducts on.
+    fn below_is_reflexive_at(x: &Term) -> Prop {
+        let j = Term::var("j");
+        Prop::All(
+            "j".to_string(),
+            Box::new(Prop::Imp(
+                Box::new(below(&j, x)),
+                Box::new(Prop::Eq(j.clone(), j)),
+            )),
+        )
+    }
+
+    /// Strong induction is one rule and one uniform step: at `0` the hypothesis is
+    /// vacuous, so there is no base case to write and no case to split. This closes
+    /// `all n. all j. j < n -> j = j` for 12 steps, and most of them are not the
+    /// induction: a premise that does not assume a hypothesis cannot be discharged
+    /// by `imp_intro`, so carrying one costs `and_intro` and `and_elim_right` twice.
+    ///
+    /// Ordinary induction does not follow from this rule in this kernel, because
+    /// going from the uniform step to `p 0` and `all n. p n -> p (S n)` needs a
+    /// case split on whether a variable is `0` or a successor, and no rule here
+    /// decides which constructor a variable is.
+    #[test]
+    fn strong_induction_closes_a_statement_about_every_smaller_number() {
+        let env = env();
+        let n = Term::var("n");
+        let m = Term::var("m");
+        let j = Term::var("j");
+        let p = below_is_reflexive_at(&n);
+        // The body at `j`, under the hypothesis `j < n`.
+        let assumed = assume(&env, &below(&j, &n)).unwrap();
+        let r = refl(&env, &j).unwrap();
+        let carried = and_intro(&env, &assumed, &r).unwrap();
+        let at_j_eq = and_elim_right(&env, &carried).unwrap();
+        let arrow = imp_intro(&env, &below(&j, &n), &at_j_eq).unwrap();
+        let at_j = all_intro(&env, "j", &arrow).unwrap();
+        assert_eq!(at_j.concl(), &env.expand(&p).unwrap());
+        // The step: `all n. (all m. m < n -> p[m]) -> p`.
+        let ih = Prop::All(
+            "m".to_string(),
+            Box::new(Prop::Imp(
+                Box::new(below(&m, &n)),
+                Box::new(below_is_reflexive_at(&m)),
+            )),
+        );
+        let ih_thm = assume(&env, &ih).unwrap();
+        let carried = and_intro(&env, &ih_thm, &at_j).unwrap();
+        let at_n = and_elim_right(&env, &carried).unwrap();
+        let discharged = imp_intro(&env, &ih, &at_n).unwrap();
+        assert!(discharged.hyps().is_empty());
+        let step = all_intro(&env, "n", &discharged).unwrap();
+        let proved = nat_strong_ind(&env, "n", &p, &step).unwrap();
+        assert_eq!(
+            proved.concl(),
+            &Prop::All("n".to_string(), Box::new(env.expand(&p).unwrap()))
+        );
+        assert!(proved.hyps().is_empty());
+        assert_eq!(proved.steps(), 12);
+        assert_eq!(proved.aux_vars(), 3);
+    }
+
+    /// The rule reads the step's shape and refuses the two ways a step is not that
+    /// shape: a hypothesis that is not the one at a smaller variable, and a
+    /// universal over a variable that is not the one being inducted on.
+    #[test]
+    fn strong_induction_refuses_a_step_that_is_not_the_uniform_step() {
+        let env = env();
+        let n = Term::var("n");
+        let p = Prop::Eq(n.clone(), n);
+        let assumed = assume(&env, &p).unwrap();
+        let inner = imp_intro(&env, &p, &assumed).unwrap();
+        let not_uniform = all_intro(&env, "n", &inner).unwrap();
+        assert!(matches!(
+            nat_strong_ind(&env, "n", &p, &not_uniform),
+            Err(Error::Shape(message)) if message.contains("not a universal")
+        ));
+        let other_variable = all_intro(&env, "x", &inner).unwrap();
+        assert!(matches!(
+            nat_strong_ind(&env, "n", &p, &other_variable),
+            Err(Error::Mismatch(message)) if message.contains("not the one being inducted on")
+        ));
     }
 
     /// The migrated module, one row per theorem: what the old kernel spent, what
