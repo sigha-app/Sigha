@@ -34,6 +34,17 @@
 
 use std::process::Command;
 
+// Two rules for anything added to this list.
+//
+// **A not-run gate is a failure.** A gate whose command stopped working must not read as
+// a pass: three numbers in this tree were descriptions of the past for exactly that
+// reason - a pin whose check had quietly become not-run and still looked current.
+//
+// **Never read a gate's status through a pipe.** Run the command, keep `$?`, then read
+// the output from a file. `tail`, `head`, `grep`, `wc` and `|` all hand back their own
+// status, and six numbers in one day were wrong that way: a `tail`'s exit code reported
+// as a check's, a line count reported as a row count, a grep that counted the summary
+// line it was summarising.
 pub(crate) const GATES: [&str; 11] = [
     "laws --check",
     "matrix --check",

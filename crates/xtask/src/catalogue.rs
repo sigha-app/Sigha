@@ -2170,6 +2170,19 @@ fn moved_statements(have: &str, want: &str) -> Vec<String> {
 
 fn check_pin(root: &Path, built: &Built) -> i32 {
     warn_costs(built);
+    // Both directions, and both numbers, before anything else is compared: a pin that
+    // lists modules the tree no longer registers is a description of the past, and a
+    // tree that registers modules the pin does not name is a measurement nobody recorded.
+    let stored = std::fs::read_to_string(root.join(PIN))
+        .map(|t| t.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).count())
+        .unwrap_or(0);
+    if stored != built.rows.len() {
+        eprintln!(
+            "catalogue: the pin carries {stored} row(s) and the tree measures {}; a pin and a tree that disagree in either direction are not a check",
+            built.rows.len()
+        );
+        return 1;
+    }
     let path = root.join(PIN);
     let have = match std::fs::read_to_string(&path) {
         Ok(t) => t,
