@@ -639,3 +639,13 @@ goal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s
 steps:
   intros
   exact_law add_congruence
+
+=== all_elim_at_a_hypothesis
+source: the proof the forall-in-hypothesis change made writable: a universal assumption, instantiated at a term
+state: closed steps=9 aux_vars=2
+script 1
+goal: forall a. forall b. (forall d. d + a = b -> d = 0) -> (1 + a = b -> 1 = 0)
+steps:
+  intros
+  all_elim 1
+  imp_elim

@@ -101,3 +101,4 @@ rewrite_inside_a_product	script	proofs/rewrite_inside_a_product.script	19	closed
 bezout_successor	script	proofs/bezout_successor.script	9	closed		forall a. (exists k. a = add(k, 1)) -> (exists x. exists y. mul(a, x) = add(mul(add(a, 1), y), 1))
 add_congruence	script	proofs/add_congruence.script	35	closed		forall a. forall b. forall c. forall d. (a = b -> (c = d -> add(a, c) = add(b, d)))
 add_congruence_cited	script	proofs/add_congruence_cited.script	7	closed		forall p. forall q. forall r. forall s. (p = q -> (r = s -> add(p, r) = add(q, s)))
+all_elim_at_a_hypothesis	script	proofs/all_elim_at_a_hypothesis.script	9	closed		forall a. forall b. ((forall d. (add(d, a) = b -> d = 0)) -> (add(1, a) = b -> 1 = 0))

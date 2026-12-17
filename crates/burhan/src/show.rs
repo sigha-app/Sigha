@@ -147,7 +147,7 @@ pub fn show(p: &Prop) -> String {
     // finding rather than a formatting choice.
     match p {
         Prop::Eq(a, c) => format!("{} = {}", se(a), se(c)),
-        Prop::Imp(p, q) => format!("({} -> {})", show(p), show(q)),
+        Prop::Imp(p, q) => format!("({} -> {})", antecedent(p), show(q)),
         Prop::And(p, q) => format!("({} /\\ {})", show(p), show(q)),
         Prop::Or(p, q) => format!("({} \\/ {})", show(p), show(q)),
         Prop::False => "False".to_string(),
@@ -160,6 +160,20 @@ pub fn show(p: &Prop) -> String {
         ),
     }
 }
+/// An antecedent, printed with the parentheses that show its scope.
+///
+/// `forall x. p` and `exists x. p` print their binder over everything to their
+/// right, so as an antecedent they would swallow the implication they are the
+/// antecedent of: `(exists k. a = k + 1 -> b)` is `exists k. (a = k + 1 -> b)` and not
+/// the implication the term is. Every other proposition prints its own parentheses
+/// already, so only a binder needs this.
+fn antecedent(p: &Prop) -> String {
+    match p {
+        Prop::All(..) | Prop::Exists(..) => format!("({})", show(p)),
+        _ => show(p),
+    }
+}
+
 /// A term as one line of text. The chain reader prints with this too, so a
 /// term reads the same wherever it is printed.
 pub fn show_term(e: &Term) -> String {
@@ -385,7 +399,7 @@ cell! {
     row: "add",
     column: "transport",
     state: "proved",
-    evidence: [theorem("add_congr", "kernel.rs", 1554, "67cd79f815617e1f")],
+    evidence: [theorem("add_congr", "kernel.rs", 1584, "67cd79f815617e1f")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -696,3 +710,71 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
     out
 }
 
+
+#[cfg(test)]
+mod antecedent_tests {
+    use super::show;
+    use crate::kernel::{Prop, Term};
+
+    /// `a = a`, the consequent every shape below is printed against.
+    fn same() -> Prop {
+        Prop::Eq(Term::var("a"), Term::var("a"))
+    }
+
+    fn arrow(p: Prop, q: Prop) -> Prop {
+        Prop::Imp(Box::new(p), Box::new(q))
+    }
+
+    /// A binder printed as an antecedent has to carry the parentheses that show its
+    /// scope, or the line says a wider statement than the kernel accepted:
+    /// `(exists k. a = k + 1 -> b)` reads as `exists k. (a = k + 1 -> b)`, and the
+    /// implication the term is disappears into the binder.
+    #[test]
+    fn an_antecedent_binder_prints_with_its_scope() {
+        let exists = arrow(
+            Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(
+                    Term::var("a"),
+                    Term::call("add", vec![Term::var("k"), Term::lit(1)]),
+                )),
+            ),
+            same(),
+        );
+        assert_eq!(show(&exists), "((exists k. a = add(k, 1)) -> a = a)");
+
+        let forall = arrow(Prop::All("d".to_string(), Box::new(same())), same());
+        assert_eq!(show(&forall), "((forall d. a = a) -> a = a)");
+
+        // A binder over a binder keeps its own scope: the inner one is not an
+        // antecedent and needs no parentheses of its own.
+        let nested = Prop::All(
+            "x".to_string(),
+            Box::new(Prop::All("y".to_string(), Box::new(same()))),
+        );
+        assert_eq!(show(&nested), "forall x. forall y. a = a");
+
+        // An implication as an antecedent prints its own parentheses, and the outer
+        // one still wraps the whole implication.
+        let chained = arrow(arrow(same(), same()), same());
+        assert_eq!(show(&chained), "((a = a -> a = a) -> a = a)");
+    }
+
+    /// The same shapes read back as the propositions they print: the printer's job is
+    /// that `parse` and `show` are inverses, and a scope that reads back differently is
+    /// the failure this module can least afford.
+    #[test]
+    fn every_antecedent_shape_reads_back_as_it_printed() {
+        for text in [
+            "((exists k. a = add(k, 1)) -> a = a)",
+            "((forall d. a = a) -> a = a)",
+            "forall x. forall y. a = a",
+            "((a = a -> a = a) -> a = a)",
+            "forall d. (a = a -> a = a)",
+        ] {
+            let term = crate::source::parse_term_text(text).expect("the text parses");
+            let prop = crate::elaborate::prop(&term).expect("the text elaborates");
+            assert_eq!(show(&prop), text, "printed back differently");
+        }
+    }
+}

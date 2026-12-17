@@ -99,13 +99,13 @@ And the three that stay in their place differently:
 - `refl` is the check;
 - `sym` and `trans` are theorems, derived from `subst_eq`.
 
-**In the tree now:** the kernel has 20 rules, and 4 functions that are built out of
+**In the tree now:** the kernel has 20 rules, and 5 functions that are built out of
 them (`sym`, `trans`, `succ_congr`, `add_congr`). The number is read from the checker - every place a
 theorem is built, `conclude` and `assume` - and not from a list of names, because a list of names was
 wrong about this for as long as anybody looked at it: it counted twenty, of which sixteen were rules,
 four were consequences, and `identity` was missing. The four arithmetic axioms above and the `pow`
 lane are decided and not in the tree; they left with the library at `333e7b89`. `refl` is a rule
-(`kernel.rs:889`), and `sym` (`:1513`) and `trans` (`:1523`) are
+(`kernel.rs:889`), and `sym` (`:1543`) and `trans` (`:1553`) are
 functions of it.
 
 ## What the kernel lost
@@ -135,4 +135,4 @@ Three items, and none of them is decided:
   function with a proof of totality, or something else — is not settled.
 - **The script.** The tree refuses it by design today. Whether that refusal is
   permanent, and what would replace it, is not settled.
-_Generated from the tree at `f68f6b41`; every line above this one is compared by `cargo xtask kernel-doc --check`._
+_Generated from the tree at `6ed311e5`; every line above this one is compared by `cargo xtask kernel-doc --check`._
