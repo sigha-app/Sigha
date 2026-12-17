@@ -118,41 +118,76 @@ impl Answer {
 /// the proof: `:= by auto` named a tactic the interpreter does not have, so every
 /// statement was refused at the parser and the calculator proved nothing at all.
 pub fn statement(text: &str) -> Result<Prop, String> {
-    // The source parser ends a `by` script on a line that starts a declaration in
-    // the first column, so a statement carrying a newline would end the wrapper
-    // around it. One line is what a command line takes anyway.
+    // The reader is the interpreter's own: `script::parse_goal` is what a `goal:`
+    // line is read with, so a sentence the calculator accepts is a sentence a script
+    // accepts, and there is no second grammar to keep in step. It used to wrap the
+    // text in a `theorem` declaration and read it with the module grammar, which
+    // meant `forall a. a = a` was a statement on a goal line and a parse error here.
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.is_empty() {
         return Err("a statement is empty".to_string());
     }
-    let wrapped = format!("burhan 1\ntheorem calc : {flat} := by\n  intros\n");
-    let module =
-        source::parse(&wrapped).map_err(|diagnostic| at_statement(&diagnostic, PREFIX))?;
-    let mut declaration = module
-        .declarations
+    let prop = crate::script::parse_goal(&flat).map_err(|error| match error {
+        crate::script::ScriptError::Goal(message) => message,
+        crate::script::ScriptError::Syntax { line, message } => format!("line {line}: {message}"),
+        other => format!("{other:?}"),
+    })?;
+    // A statement on the command line has no declaration header either, so its free
+    // names become the binders a header would have written - `Nat`, in the order they
+    // appear, outermost first - which is what the module wrapper used to do for it.
+    let mut names: Vec<String> = Vec::new();
+    free_names_in_order(&prop, &mut Vec::new(), &mut names);
+    Ok(names
         .into_iter()
-        .next()
-        .ok_or_else(|| "the statement parsed to no declaration".to_string())?;
-    let type_expr = declaration
-        .type_expr
-        .clone()
-        .ok_or_else(|| "the statement parsed to no proposition".to_string())?;
-    if carries_match(&type_expr) {
-        return Err(
-            "a `match` needs a declared inductive type, and a statement on the command line \
-             declares none"
-                .to_string(),
-        );
+        .rev()
+        .fold(prop, |acc, name| Prop::All(name, Box::new(acc))))
+}
+
+/// The free names of a proposition, in the order they first appear.
+///
+/// Order and not a sorted list: the binders a statement gets are written in the
+/// order the names appear in it, so `b + a = a + b` reads as `forall b. forall a.`
+/// and the calculator's own output does not move when this reader changes.
+fn free_names_in_order(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>) {
+    match p {
+        Prop::Eq(a, b) => {
+            free_term_names(a, bound, out);
+            free_term_names(b, bound, out);
+        }
+        Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
+            free_names_in_order(a, bound, out);
+            free_names_in_order(b, bound, out);
+        }
+        Prop::All(x, b) | Prop::Exists(x, b) => {
+            bound.push(x.clone());
+            free_names_in_order(b, bound, out);
+            bound.pop();
+        }
+        Prop::False => {}
+        Prop::Call(_, args) => {
+            for a in args {
+                free_term_names(a, bound, out);
+            }
+        }
     }
-    let mut names = Vec::new();
-    variables(&type_expr, &mut names);
-    declaration.binders = if names.is_empty() {
-        Vec::new()
-    } else {
-        vec![Binder { names, type_name: Some("Nat".to_string()), span: declaration.span }]
-    };
-    elaborate::statement_in(&declaration, &Defs::default(), &crate::data::Env::new())
-        .map_err(|diagnostic| at_statement(&diagnostic, PREFIX))
+}
+
+fn free_term_names(t: &crate::kernel::Term, bound: &[String], out: &mut Vec<String>) {
+    match t {
+        crate::kernel::Term::Var(n) => {
+            if !bound.contains(n) && !out.contains(n) {
+                out.push(n.clone());
+            }
+        }
+        crate::kernel::Term::Succ(a) => free_term_names(a, bound, out),
+        crate::kernel::Term::App(head, args) => {
+            free_term_names(head, bound, out);
+            for a in args {
+                free_term_names(a, bound, out);
+            }
+        }
+        crate::kernel::Term::Lit(_) | crate::kernel::Term::Name(_) => {}
+    }
 }
 
 /// What the wrapper puts in front of the statement on line 2.
@@ -189,59 +224,81 @@ pub fn answer(text: &str) -> Result<Answer, String> {
     // statement the calculator proves here is proved the same way the corpus is.
     // Its goal is the kernel's own rendering of the statement that was parsed, so
     // the script states the same proposition and not a second reading of the text.
-    let script = script_for(&statement);
     let kernel_env = crate::kernel::Env::nat();
-    // Traced, so a refusal can print the goal the step was standing on and not only
-    // the sentence it refused with. The state is what a reader needs to see why the
-    // script stopped there; the sentence alone reads as a verdict from nowhere.
-    let mut standing: Option<(usize, String)> = None;
-    let mut on_goal = |number: usize, goal: &Prop| {
-        standing = Some((number, crate::show::show(goal)));
-    };
-    match crate::kernel::run_script_traced(&kernel_env, &script, &mut on_goal) {
-        Ok(thm) => {
-            // The script is its own artifact: replaying it is what proves the
-            // statement, and the interpreter that runs it is the one the corpus
-            // is measured through. Nothing here re-derives the proof a second
-            // way, so there is no second rendering that could disagree.
-            let report = Report {
-                steps: thm.steps(),
-                kernel_steps: thm.steps(),
-                assumptions: 0,
-                remaining_hypotheses: Vec::new(),
-                conclusion: thm.concl().clone(),
-            };
-            if report.conclusion != statement {
-                return Err(format!(
-                    "the script proves `{}` and not `{}`",
-                    crate::show::show(&report.conclusion),
-                    crate::show::show(&statement)
-                ));
+    // The scripts, in the order they are tried. `intros` needs a binder to take, and
+    // a closed equation has none - so the bare `identity` is a script of its own and
+    // not a step of the one before it. Every refusal is kept: the answer says what
+    // the kernel said on the way, and a script that was never written is not one of
+    // the reasons.
+    let mut refused: Vec<String> = Vec::new();
+    for script in scripts_for(&statement) {
+        // Traced, so a refusal can print the goal the step was standing on and not
+        // only the sentence it refused with. The state is what a reader needs to see
+        // why the script stopped there; the sentence alone reads as a verdict from
+        // nowhere.
+        let mut standing: Option<(usize, String)> = None;
+        let mut on_goal = |number: usize, goal: &Prop| {
+            standing = Some((number, crate::show::show(goal)));
+        };
+        match crate::kernel::run_script_traced(&kernel_env, &script, &mut on_goal) {
+            Ok(thm) => {
+                // The script is its own artifact: replaying it is what proves the
+                // statement, and the interpreter that runs it is the one the corpus
+                // is measured through. Nothing here re-derives the proof a second
+                // way, so there is no second rendering that could disagree.
+                let report = Report {
+                    steps: thm.steps(),
+                    kernel_steps: thm.steps(),
+                    assumptions: 0,
+                    remaining_hypotheses: Vec::new(),
+                    conclusion: thm.concl().clone(),
+                };
+                if report.conclusion != statement {
+                    return Err(format!(
+                        "the script proves `{}` and not `{}`",
+                        crate::show::show(&report.conclusion),
+                        crate::show::show(&statement)
+                    ));
+                }
+                return Ok(Answer::Proved(Proved {
+                    statement,
+                    engine: Engine::Script,
+                    artifact: script,
+                    report,
+                }));
             }
-            Ok(Answer::Proved(Proved { statement, engine: Engine::Script, artifact: script, report }))
-        }
-        Err(script_reason) => {
-            let where_it_stood = match &standing {
-                Some((number, goal)) => format!(" (step {number} was standing on `{goal}`)"),
-                None => String::new(),
-            };
-            via_tactics(statement, &env, format!("{script_reason}{where_it_stood}"))
+            Err(reason) => {
+                let where_it_stood = match &standing {
+                    Some((number, goal)) => format!(" (step {number} was standing on `{goal}`)"),
+                    None => String::new(),
+                };
+                refused.push(format!("{reason}{where_it_stood}"));
+            }
         }
     }
+    via_tactics(statement, &env, refused.join("; "))
 }
 
-/// The script this calculator writes for a statement: open the binders, then let
-/// `identity` decide the equation.
+/// The scripts this calculator writes for a statement, in the order it tries them.
 ///
-/// It is a fixed two-step script and not a search. A statement it does not close
-/// comes back with the kernel's reason, which is a "not proved" that names what
-/// the kernel saw - the alternative, a wrapper naming a tactic the interpreter
-/// does not have, was a parse error that said nothing about the statement.
-fn script_for(statement: &Prop) -> String {
-    format!(
-        "script 1\ngoal: {}\nsteps:\n  intros\n  identity\n",
-        crate::show::show(statement)
-    )
+/// It is not a search. Each script is fixed, and a statement none of them closes comes
+/// back with the kernel's reason, which is a "not proved" that names what the kernel
+/// saw - the alternative, a wrapper naming a tactic the interpreter does not have, was
+/// a parse error that said nothing about the statement.
+///
+/// `intros` opens the binders and the antecedents, and it refuses a goal that has
+/// neither: `S(0) = 1` was unprovable through this command for as long as the script
+/// started with it, because the first step refused before `identity` was reached. So a
+/// statement with a binder gets the two-step script, and every statement gets the bare
+/// `identity` as well.
+fn scripts_for(statement: &Prop) -> Vec<String> {
+    let shown = crate::show::show(statement);
+    let mut out = Vec::new();
+    if matches!(statement, Prop::All(..) | Prop::Imp(..)) {
+        out.push(format!("script 1\ngoal: {shown}\nsteps:\n  intros\n  identity\n"));
+    }
+    out.push(format!("script 1\ngoal: {shown}\nsteps:\n  identity\n"));
+    out
 }
 
 /// The second engine: the tactic list, for the goals `identity` does not decide.
@@ -262,7 +319,7 @@ fn via_tactics(
             Ok(Answer::Unclosed(Unclosed {
                 statement,
                 search: format!(
-                    "not solved: the script `intros, identity` was refused first - {script_reason}; \
+                    "not solved: the scripts this command writes were refused first - {script_reason}; \
                      the tactic list stopped with the goal open"
                 ),
                 goal,
@@ -512,4 +569,46 @@ mod tests {
         );
     }
 
+}
+
+#[cfg(test)]
+mod reader_tests {
+    use super::*;
+
+    /// The two defects the experimenter found, pinned.
+    ///
+    /// `forall a. a = a` was a statement on a script's `goal:` line and a parse error
+    /// on this command line, because the calculator read the sentence with the module
+    /// grammar and the interpreter read it with its own. One reader now.
+    #[test]
+    fn a_statement_carrying_forall_reads_and_is_proved() {
+        let prop = statement("forall a. forall b. a + b = b + a").expect("the statement reads");
+        assert_eq!(
+            crate::show::show(&prop),
+            "forall a. forall b. add(a, b) = add(b, a)",
+            "the binders the statement wrote are the binders it got"
+        );
+        let answer = answer("forall a. a + 0 = a").expect("the statement reads");
+        assert!(answer.proved(), "{}", render(&answer));
+        let Answer::Proved(proved) = &answer else { unreachable!() };
+        assert_eq!(proved.engine.name(), "script", "the kernel's own path proves it");
+    }
+
+    /// A goal with no binder used to be unprovable here: the script opened with
+    /// `intros`, which refuses a goal that has nothing to introduce, so the kernel
+    /// refused at step 1 and `identity` was never reached. The answer has to come from
+    /// the script engine, not from the tactic list behind it, or the bug is only hidden.
+    #[test]
+    fn a_closed_goal_is_proved_by_the_script() {
+        let answer = answer("S(0) = 1").expect("the statement reads");
+        let Answer::Proved(proved) = &answer else {
+            panic!("a closed equation the kernel can decide: {}", render(&answer));
+        };
+        assert_eq!(proved.engine.name(), "script");
+        assert!(
+            !proved.artifact.contains("intros"),
+            "a closed goal has no binder to introduce: {}",
+            proved.artifact
+        );
+    }
 }
