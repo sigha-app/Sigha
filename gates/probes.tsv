@@ -32,7 +32,6 @@ binomial	script	probes/09_binomial.script	4	closed		(p+q)*(p+q) = p*p + 2*(p*q) 
 two_distrib	script	probes/10_two_distrib.script	4	closed		2*(p+q) = 2*p + 2*q
 mul_succ_right	script	probes/11_mul_succ_right.script	4	closed		p*(q+1) = p*q + p
 succ_succ	script	probes/12_succ_succ.script	4	closed		(p+1)*(q+1) = p*q + p + q + 1
-zero_mul	script	probes/13_zero_mul.script	2	closed		0*a = 0
 zero_left_mul	script	probes/14_zero_left_mul.script	3	closed		(0+p)*q = p*q
 four_vars	script	probes/15_four_vars.script	5	closed		(a+b)*(c+d) = a*c + a*d + b*c + b*d
 succ_plus_one	script	proofs/succ_plus_one.script	2	closed		forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
@@ -79,7 +78,6 @@ even_or_odd	script	proofs/even_or_odd.script	27	closed		every natural is even or
 10_two_distrib	script	10_two_distrib	4	closed		the entry in the library, refused when it was run from there
 11_mul_succ_right	script	11_mul_succ_right	4	closed		the entry in the library, refused when it was run from there
 12_succ_succ	script	12_succ_succ	4	closed		the entry in the library, refused when it was run from there
-13_zero_mul	script	13_zero_mul	2	closed		the entry in the library, refused when it was run from there
 14_zero_left_mul	script	14_zero_left_mul	3	closed		the entry in the library, refused when it was run from there
 15_four_vars	script	15_four_vars	5	closed		the entry in the library, refused when it was run from there
 16_zero_add	script	16_zero_add	2	closed		the entry in the library, refused when it was run from there

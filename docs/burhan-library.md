@@ -1,6 +1,6 @@
 # The burhan library
 
-60 entries, 339 kernel steps and 98 auxiliary variables over all of them.
+59 entries, 337 kernel steps and 97 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -22,7 +22,6 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `10_two_distrib` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. 2*(p+q) = 2*p + 2*q` | 4 | 3 | `crates/burhan/probes/10_two_distrib.script` |
 | `11_mul_succ_right` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. p*(q+1) = p*q + p` | 4 | 3 | `crates/burhan/probes/11_mul_succ_right.script` |
 | `12_succ_succ` | `closed steps=4 aux_vars=3` | `forall p. forall q. forall r. (p+1)*(q+1) = p*q + p + q + 1` | 4 | 3 | `crates/burhan/probes/12_succ_succ.script` |
-| `13_zero_mul` | `closed steps=2 aux_vars=1` | `forall a. 0 * a = 0` | 2 | 1 | `crates/burhan/probes/13_zero_mul.script` |
 | `14_zero_left_mul` | `closed steps=3 aux_vars=2` | `forall p. forall q. (0+p)*q = p*q` | 3 | 2 | `crates/burhan/probes/14_zero_left_mul.script` |
 | `15_four_vars` | `closed steps=5 aux_vars=4` | `forall a. forall b. forall c. forall d. (a+b)*(c+d) = a*c + a*d + b*c + b*d` | 5 | 4 | `crates/burhan/probes/15_four_vars.script` |
 | `16_zero_add` | `closed steps=2 aux_vars=1` | `forall n. 0 + n = n` | 2 | 1 | `crates/burhan/probes/16_zero_add.script` |

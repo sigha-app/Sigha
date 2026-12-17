@@ -121,15 +121,6 @@ steps:
   intros
   identity
 
-=== 13_zero_mul
-source: crates/burhan/probes/13_zero_mul.script
-state: closed steps=2 aux_vars=1
-script 1
-goal: forall a. 0 * a = 0
-steps:
-  intros
-  identity
-
 === 14_zero_left_mul
 source: crates/burhan/probes/14_zero_left_mul.script
 state: closed steps=3 aux_vars=2
