@@ -519,7 +519,7 @@ fn merge_two(a: &Term, b: &Term) -> Result<(Term, Thm), Error> {
         &Term::Lit(cb),
     )?)?; // c*M + c'*M = (c+c')*M, with the sum still written as a sum
     let sum_is_lit = mul_congr(
-        &eval_lit(crate::kernel::Op::Add, ca, cb)?,
+        &eval_lit(crate::numeral::Op::Add, ca, cb)?,
         &refl(&ma)?,
     )?; // (c+c')*M = Lit(c+c')*M
     Ok((term, peano::chain(&[added, sum_is_lit])?))
@@ -629,7 +629,7 @@ fn numeral_value(e: &Term) -> Result<Option<(u128, Thm)>, Error> {
                         .ok_or(Error::Numeral("the numeral sum overflows u128"))?
                 };
                 let cong = add_congr(&pa, &pb)?; // a + b = L(x) + L(y)
-                let lit = eval_lit(crate::kernel::Op::Add, x, y)?; // = L(x + y)
+                let lit = eval_lit(crate::numeral::Op::Add, x, y)?; // = L(x + y)
                 Ok(Some((sum, peano::chain(&[cong, lit])?)))
             }
             _ => Ok(None),
@@ -642,7 +642,7 @@ fn numeral_value(e: &Term) -> Result<Option<(u128, Thm)>, Error> {
                         .ok_or(Error::Numeral("the numeral product overflows u128"))?
                 };
                 let cong = mul_congr(&pa, &pb)?;
-                let lit = eval_lit(crate::kernel::Op::Mul, x, y)?;
+                let lit = eval_lit(crate::numeral::Op::Mul, x, y)?;
                 Ok(Some((product, peano::chain(&[cong, lit])?)))
             }
             _ => Ok(None),
@@ -877,7 +877,7 @@ fn fold_product_literals(e: &Term) -> Result<(Term, Thm), Error> {
                         let combined = Term::Lit(product);
                         let rest = rest.as_ref().clone();
                         let inner_proof = mul_congr(
-                            &eval_lit(crate::kernel::Op::Mul, *x, *y)?,
+                            &eval_lit(crate::numeral::Op::Mul, *x, *y)?,
                             &refl(&rest)?,
                         )?; // (x*y)*rest = L(x*y)*rest
                         let chained = peano::chain(&[
@@ -911,7 +911,7 @@ fn fold_sum_literals(e: &Term) -> Result<(Term, Thm), Error> {
                         let combined = Term::Lit(sum);
                         let rest = rest.as_ref().clone();
                         let inner_proof = add_congr(
-                            &eval_lit(crate::kernel::Op::Add, *x, *y)?,
+                            &eval_lit(crate::numeral::Op::Add, *x, *y)?,
                             &refl(&rest)?,
                         )?;
                         let chained = peano::chain(&[

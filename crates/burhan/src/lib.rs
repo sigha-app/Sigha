@@ -39,6 +39,7 @@ pub mod elaborate;
 pub mod eisenstein;
 pub mod eisenstein_nt;
 pub mod kernel;
+pub mod numeral;
 pub mod kraft;
 pub mod lattice;
 pub mod library;

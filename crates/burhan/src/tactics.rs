@@ -1388,7 +1388,7 @@ pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
             let (Term::Lit(va), Term::Lit(vb)) = (&**a, &**b) else {
                 return Err(Error::Shape("eval: a literal is not a literal"));
             };
-            let step = crate::recorder::eval_lit(crate::kernel::Op::Add, *va, *vb)?;
+            let step = crate::recorder::eval_lit(crate::numeral::Op::Add, *va, *vb)?;
             let value = va
                 .checked_add(*vb)
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
@@ -1398,7 +1398,7 @@ pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
             let (va, pa) = eval_closed(a)?;
             let (vb, pb) = eval_closed(b)?;
             let cong = crate::recorder::add_congr(&pa, &pb)?;
-            let step = crate::recorder::eval_lit(crate::kernel::Op::Add, va, vb)?;
+            let step = crate::recorder::eval_lit(crate::numeral::Op::Add, va, vb)?;
             let value = va
                 .checked_add(vb)
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
@@ -1408,7 +1408,7 @@ pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
             let (Term::Lit(va), Term::Lit(vb)) = (&**a, &**b) else {
                 return Err(Error::Shape("eval: a literal is not a literal"));
             };
-            let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, *va, *vb)?;
+            let step = crate::recorder::eval_lit(crate::numeral::Op::Mul, *va, *vb)?;
             let value = va
                 .checked_mul(*vb)
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
@@ -1418,7 +1418,7 @@ pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
             let (va, pa) = eval_closed(a)?;
             let (vb, pb) = eval_closed(b)?;
             let cong = crate::recorder::mul_congr(&pa, &pb)?;
-            let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, va, vb)?;
+            let step = crate::recorder::eval_lit(crate::numeral::Op::Mul, va, vb)?;
             let value = va
                 .checked_mul(vb)
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;

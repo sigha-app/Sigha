@@ -47,7 +47,8 @@
 //! copied from the computed left would make each theorem a `refl` between two
 //! spellings of one term, which proves nothing a reader can use.
 
-use crate::kernel::{Error, Term, Op, Thm};
+use crate::kernel::{Error, Term, Thm};
+use crate::numeral::Op;
 use crate::recorder::{add_congr, all_intro, eval_lit, refl, sym, trans, z_intro};
 use crate::peano;
 

@@ -27,7 +27,8 @@
 //!   assumption no step uses. "Valid" and "valid if you accept these" are
 //!   different sentences and only the second one is true.
 
-use crate::kernel::{self, Error, Term, Op, Prop, Thm};
+use crate::kernel::{self, Error, Term, Prop, Thm};
+use crate::numeral::Op;
 
 /// One kernel rule as an artifact names it: the name, how many term-or-prop
 /// arguments it takes, and how many premises.
@@ -428,7 +429,7 @@ pub fn apply_with(
         "zero_mul_ax" => kernel::zero_mul_ax(&term(0)?).map_err(refused),
         "succ_mul_ax" => kernel::succ_mul_ax(&term(0)?, &term(1)?).map_err(refused),
         "succ_congr" => kernel::succ_congr(&premises[0]).map_err(refused),
-        "succ_lit" => kernel::succ_lit(num(0)?).map_err(refused),
+        "succ_lit" => crate::numeral::succ_lit(num(0)?).map_err(refused),
         "succ_inj" => kernel::succ_inj(&premises[0]).map_err(refused),
         "succ_ne_zero" => kernel::succ_ne_zero(&premises[0]).map_err(refused),
         "lit_ne" => kernel::lit_ne(&premises[0]).map_err(refused),
@@ -466,7 +467,7 @@ pub fn apply_with(
                     ))
                 }
             };
-            kernel::eval_lit(op, num(1)?, num(2)?).map_err(refused)
+            crate::numeral::eval_lit(op, num(1)?, num(2)?).map_err(refused)
         }
         "convert" => {
             let env = env.expect("the environment is checked above");

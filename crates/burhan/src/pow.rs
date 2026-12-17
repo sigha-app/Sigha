@@ -8,7 +8,8 @@
 
 use crate::at;
 use crate::close;
-use crate::kernel::{Error, Term, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
+use crate::numeral::Op;
 use crate::recorder::*;
 use crate::peano::{
     add_assoc_at, add_comm_at, add_succ_at, add_zero_at, chain, mul_assoc_at, mul_succ_at, mul_zero_at,

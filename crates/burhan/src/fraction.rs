@@ -2,7 +2,8 @@
 //! Equality of values is a proposition, not equality of representatives.
 //! This is a library, not a general quotient type.
 
-use crate::kernel::{Error, Term, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
+use crate::numeral::Op;
 use crate::recorder::{assume, eval_lit, exists_elim, imp_elim, imp_intro, lit_ne, mul_congr, refl, succ_add_ax, succ_lit, succ_mul_ax, sym, trans};
 use crate::{order, peano};
 

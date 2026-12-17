@@ -84,7 +84,8 @@
 //! coordinate**, and the layering paragraph holds at the levels it was written for
 //! and not at this one.
 
-use crate::kernel::{Prop, Error, Term, Op, Thm};
+use crate::kernel::{Prop, Error, Term, Thm};
+use crate::numeral::Op;
 use crate::recorder::{all_intro, and_intro, eval_lit, refl, sym, trans, z_intro};
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.

@@ -36,7 +36,8 @@
 //!
 //! No kernel rule is added and no trusted list moves.
 
-use crate::kernel::{Error, Term, Op, Thm};
+use crate::kernel::{Error, Term, Thm};
+use crate::numeral::Op;
 use crate::recorder::{and_intro, eval_lit, sym, trans, z_intro};
 use crate::pow;
 

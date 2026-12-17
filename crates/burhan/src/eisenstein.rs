@@ -1827,7 +1827,7 @@ pub fn pull_factor(k: u128, a: u128, p: &Term, q: &Term) -> Result<Thm, Error> {
     let (aa, pq) = (Term::lit(a), p.clone() * q.clone());
     peano::chain(&[
         sym(&peano::mul_assoc_at(&kk, &aa, &pq)?)?,        // k*(a*(p*q)) = (k*a)*(p*q)
-        mul_congr(&eval_lit(crate::kernel::Op::Mul, k, a)?, &refl(&pq)?)?,
+        mul_congr(&eval_lit(crate::numeral::Op::Mul, k, a)?, &refl(&pq)?)?,
     ])
     .map(|t| { let _ = &ka; t })
 }
@@ -1837,7 +1837,7 @@ pub fn coeffs(a: u128, b: u128, x: &Term) -> Result<Thm, Error> {
     let (ea, eb) = (Term::lit(a), Term::lit(b));
     peano::chain(&[
         sym(&peano::mul_distrib_right(x, &ea, &eb)?)?,   // a*x + b*x = (a+b)*x
-        mul_congr(&eval_lit(crate::kernel::Op::Add, a, b)?, &refl(x)?)?,
+        mul_congr(&eval_lit(crate::numeral::Op::Add, a, b)?, &refl(x)?)?,
     ])
 }
 
@@ -4760,7 +4760,7 @@ pub fn region_sharp(
             ])?,
         )?,
         sym(&peano::mul_assoc_at(&three, &three, &kd2)?)?,
-        mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&kd2)?)?,
+        mul_congr(&eval_lit(crate::numeral::Op::Mul, 3, 3)?, &refl(&kd2)?)?,
     ])?;
     let nine_le = order::le_congr_left(&sym(&nine_eq)?, &squared)?;
     let with_mm = divmod::add_le_left(&nine_le, &three_mm)?;
@@ -4784,7 +4784,7 @@ pub fn region_sharp(
     let n_is = mul_congr(&refl(&four)?, hn)?;
     let twelve = chain_of(&[
         join(
-            &mul_congr(&sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?, &refl(n)?)?,
+            &mul_congr(&sym(&eval_lit(crate::numeral::Op::Mul, 3, 4)?)?, &refl(n)?)?,
             &peano::mul_assoc_at(&three, &four, n)?,
         )?,
         mul_congr(&refl(&three)?, &n_is)?,
@@ -4794,14 +4794,14 @@ pub fn region_sharp(
             &refl(&three_mm)?,
             &chain_of(&[
                 sym(&peano::mul_assoc_at(&three, &three, &kd2)?)?,
-                mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&kd2)?)?,
+                mul_congr(&eval_lit(crate::numeral::Op::Mul, 3, 3)?, &refl(&kd2)?)?,
             ])?,
         )?,
     ])?;
     let both = order::le_congr_left(&twelve, &at_nn)?;
     let three_n_four = chain_of(&[
         peano::mul_comm_at(&Term::lit(12), n)?,
-        mul_congr(&refl(n)?, &sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?)?,
+        mul_congr(&refl(n)?, &sym(&eval_lit(crate::numeral::Op::Mul, 3, 4)?)?)?,
         sym(&peano::mul_assoc_at(n, &three, &four)?)?,
         mul_congr(&peano::mul_comm_at(n, &three)?, &refl(&four)?)?,
     ])?;
@@ -4983,7 +4983,7 @@ pub fn region_mixed(
             ])?,
         )?,
         sym(&peano::mul_assoc_at(&three, &three, &qq)?)?,
-        mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&qq)?)?,
+        mul_congr(&eval_lit(crate::numeral::Op::Mul, 3, 3)?, &refl(&qq)?)?,
     ])?;
     let nine_le = order::le_congr_left(&sym(&nine_eq)?, &squared)?;
     let with_aa = divmod::add_le_left(&nine_le, &three_aa)?;
@@ -5008,7 +5008,7 @@ pub fn region_mixed(
     let n_is = mul_congr(&refl(&four)?, hn)?;
     let twelve = chain_of(&[
         join(
-            &mul_congr(&sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?, &refl(n)?)?,
+            &mul_congr(&sym(&eval_lit(crate::numeral::Op::Mul, 3, 4)?)?, &refl(n)?)?,
             &peano::mul_assoc_at(&three, &four, n)?,
         )?,
         mul_congr(&refl(&three)?, &n_is)?,
@@ -5018,7 +5018,7 @@ pub fn region_mixed(
             &refl(&three_aa)?,
             &chain_of(&[
                 sym(&peano::mul_assoc_at(&three, &three, &qq)?)?,
-                mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&qq)?)?,
+                mul_congr(&eval_lit(crate::numeral::Op::Mul, 3, 3)?, &refl(&qq)?)?,
             ])?,
         )?,
     ])?;
@@ -5026,7 +5026,7 @@ pub fn region_mixed(
     let three_n = three.clone() * n.clone();
     let three_n_four = chain_of(&[
         peano::mul_comm_at(&Term::lit(12), n)?,
-        mul_congr(&refl(n)?, &sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?)?,
+        mul_congr(&refl(n)?, &sym(&eval_lit(crate::numeral::Op::Mul, 3, 4)?)?)?,
         sym(&peano::mul_assoc_at(n, &three, &four)?)?,
         mul_congr(&peano::mul_comm_at(n, &three)?, &refl(&four)?)?,
     ])?;
@@ -7492,7 +7492,7 @@ pub fn brahma_k_left_mirror(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) ->
     let two_ac_k = two.clone() * ac_k.clone();
 
     // Lit(6) = Lit(2) * Lit(3)
-    let six_is = sym(&eval_lit(crate::kernel::Op::Mul, 2, 3)?)?;
+    let six_is = sym(&eval_lit(crate::numeral::Op::Mul, 2, 3)?)?;
     // (a*b)*(c*d) = (a*c)*(b*d)
     let rg = regroup(a, b, c, d)?;
     let c6 = mul_congr(&six_is, &rg)?;                    // 6*X = (2*3)*Y

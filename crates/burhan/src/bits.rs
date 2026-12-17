@@ -11,7 +11,8 @@
 //! width has to be a numeral for that, which is why the caller passes one.
 
 use crate::bounds;
-use crate::kernel::{Error, Term, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
+use crate::numeral::Op;
 use crate::pow;
 use crate::recorder::*;
 

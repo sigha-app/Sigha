@@ -215,14 +215,14 @@ pub fn eval_numeral(t: &Term) -> Result<(u128, Thm), Error> {
             let (x, pa) = eval_numeral(a)?;
             let (y, pb) = eval_numeral(b)?;
             let congr = add_congr(&pa, &pb)?;
-            let step = crate::recorder::eval_lit(crate::kernel::Op::Add, x, y)?;
+            let step = crate::recorder::eval_lit(crate::numeral::Op::Add, x, y)?;
             Ok((x + y, trans(&congr, &step)?))
         }
         Term::Mul(a, b) => {
             let (x, pa) = eval_numeral(a)?;
             let (y, pb) = eval_numeral(b)?;
             let congr = mul_congr(&pa, &pb)?;
-            let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, x, y)?;
+            let step = crate::recorder::eval_lit(crate::numeral::Op::Mul, x, y)?;
             Ok((x * y, trans(&congr, &step)?))
         }
         _ => Err(Error::Shape("eval_numeral: the term has something that is not a numeral")),

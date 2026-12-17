@@ -3,6 +3,7 @@
 //! One source, two readings: a function written once over `Arith` is run at u64
 //! (the real code) and at `Term` (the term the kernel reasons about).
 use crate::kernel::*;
+use crate::numeral::{eval_lit, succ_lit, Op};
 use crate::order;
 use crate::peano;
 use std::collections::HashMap;

@@ -36,7 +36,8 @@
 //! them compares two different terms and none is a normal form.
 
 use crate::eisenstein::{align, element_eq, mul_coordinates, right_nest, Coords};
-use crate::kernel::{Error, Term, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
+use crate::numeral::Op;
 use crate::recorder::{
     add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit, exists_elim,
     exists_intro, imp_intro, lit_ne, mul_congr, refl, subst, succ_congr, succ_lit, sym, trans,

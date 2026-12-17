@@ -78,17 +78,6 @@ impl Term {
 
 /// The proposition language: seven connectives and an applied definition.
 #[derive(Clone, PartialEq, Eq, Debug)]
-/// Which of the two arithmetic names a numeral computation is about.
-///
-/// A tag, not a claim: it names a term former, and a term it builds is checked
-/// like any other. It is here because the recorder's `eval_lit` takes it, and
-/// because the proofs that compute a numeral say which operation they computed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Op {
-    Add,
-    Mul,
-}
-
 pub enum Prop {
     Eq(Term, Term),
     All(String, Box<Prop>),
@@ -701,37 +690,6 @@ pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
 /// `|- a = a`.
 pub fn refl(env: &Env, a: &Term) -> Result<Thm, Error> {
     conclude(env, "refl", &[], &[], Prop::Eq(a.clone(), a.clone()))
-}
-
-/// The numeral an addition or a multiplication of two numerals comes to.
-///
-/// The old kernel kept this as a rule, one of the fifty, because numerals were a
-/// constructor and a rule had to say what `+` did to them. Here `add` and `mul`
-/// are definitions, so this is `convert` against the environment that defines
-/// them, `Env::nat()`: a numeral computation is about the Peano operations, and
-/// no other environment's `add` computes a literal.
-pub fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
-    let env = Env::nat();
-    let (lhs, value) = match op {
-        Op::Add => (Term::add(Term::lit(a), Term::lit(b)), a.checked_add(b)),
-        Op::Mul => (Term::mul(Term::lit(a), Term::lit(b)), a.checked_mul(b)),
-    };
-    let value = value.ok_or_else(|| {
-        Error::Refused(format!(
-            "eval_lit: {a} and {b} come to a numeral past u128, and the kernel does not wrap"
-        ))
-    })?;
-    convert(&env, &lhs, &Term::lit(value))
-}
-
-/// The numeral after a numeral. Definitional for the same reason `eval_lit` is:
-/// the normal form of a successor of a literal is the literal.
-pub fn succ_lit(n: u128) -> Result<Thm, Error> {
-    let env = Env::nat();
-    let value = n.checked_add(1).ok_or_else(|| {
-        Error::Refused(format!("succ_lit: {n} + 1 is past u128, and the kernel does not wrap"))
-    })?;
-    convert(&env, &Term::succ(Term::lit(n)), &Term::lit(value))
 }
 
 /// `|- a = b` when the two terms have the same normal form under the clauses.

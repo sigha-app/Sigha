@@ -36,7 +36,8 @@
 //! monomial"), so `2` in a statement would take every theorem below out of the
 //! fragment that decides it.
 
-use crate::kernel::{Error, Term, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
+use crate::numeral::Op;
 use crate::recorder::{
     add_congr, all_elim, all_intro, and_intro, assume, eval_lit, imp_elim,
     imp_intro, refl, sym, trans, z_elim, z_intro,

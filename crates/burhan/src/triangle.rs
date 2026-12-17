@@ -874,7 +874,7 @@ mod tests {
         let [a, b, x, y, nn, kt] = [a, b, x, y, nn, kt].map(Term::lit);
         let prove_sum = |a: &Term, b: &Term| {
             let (Term::Lit(i), Term::Lit(j)) = (a, b) else { unreachable!() };
-            crate::recorder::eval_lit(crate::kernel::Op::Add, *i, *j)
+            crate::recorder::eval_lit(crate::numeral::Op::Add, *i, *j)
         };
         let folded = crate::at!(fold_triangle_stated()?, &a, &b, &x, &y, &nn, &kt)?;
         let folded = imp_elim(&folded, &prove_sum(&a, &x)?)?;

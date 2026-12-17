@@ -10,6 +10,7 @@
 //! was asked to believe.
 #![allow(dead_code)]
 
+use crate::numeral::Op;
 use crate::defs::Defs;
 use crate::kernel::*;
 use crate::{kernel, order, peano};
@@ -255,7 +256,7 @@ fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, String> {
                 "Add" => Op::Add,
                 other => return Err(format!("`{}` is not an operation", other)),
             };
-            kernel::eval_lit(op, num(&args[1])?, num(&args[2])?)
+            crate::numeral::eval_lit(op, num(&args[1])?, num(&args[2])?)
         }
         other => return Err(format!("unknown rule `{}`", other)),
     };

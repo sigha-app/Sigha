@@ -4,7 +4,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{artifact, kernel::{self, Error, Thm}};
-pub(crate) use crate::kernel::{mentions, subst_var as subst, Op, Prop, Side, Term};
+pub(crate) use crate::kernel::{mentions, subst_var as subst, Prop, Side, Term};
+pub(crate) use crate::numeral::{eval_lit as num_eval_lit, succ_lit as num_succ_lit, Op};
 
 #[derive(Debug)]
 pub(crate) struct Step {
@@ -82,7 +83,7 @@ macro_rules! rules {
 /// The numeral an addition or a multiplication of two numerals comes to, recorded
 /// under the name the artifact already prints for it.
 pub(crate) fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
-    let thm = kernel::eval_lit(op, a, b)?;
+    let thm = num_eval_lit(op, a, b)?;
     Ok(record(
         thm,
         "eval_lit",
@@ -100,7 +101,7 @@ pub(crate) fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
 
 /// The numeral after a numeral.
 pub(crate) fn succ_lit(n: u128) -> Result<Thm, Error> {
-    let thm = kernel::succ_lit(n)?;
+    let thm = num_succ_lit(n)?;
     Ok(record(thm, "succ_lit", vec![n.to_string()], &[]))
 }
 
