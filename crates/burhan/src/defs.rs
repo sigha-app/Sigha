@@ -447,3 +447,23 @@ fn called(e: &Term) -> Vec<String> {
     go(e, &mut out);
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A body that is one call names that call.
+    ///
+    /// This is the test that would have caught `called` returning an empty list for
+    /// a definition whose whole body is `double(a)`: the `Term::App` arm recursed
+    /// into the head and the arguments and pushed nothing, so the call graph said
+    /// the definition calls nothing, and an empty list reads as a fact.
+    #[test]
+    fn a_body_that_is_one_call_names_that_call() {
+        let body = Term::App(
+            Box::new(Term::Name("double".to_string())),
+            vec![Term::var("a")],
+        );
+        assert_eq!(called(&body), vec!["double".to_string()]);
+    }
+}
