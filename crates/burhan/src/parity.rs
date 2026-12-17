@@ -14,7 +14,7 @@
 //! two product equations. Nothing goes through `prove`.
 
 use crate::{Error, Term, Prop, Thm};
-use crate::recorder::{add_congr, all_intro, exists_elim, exists_intro, imp_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans, induction};
+use crate::recorder::{add_congr, all_intro, exists_elim, exists_intro, imp_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans};
 use crate::peano;
 use crate::recorder::nat_env;
 
