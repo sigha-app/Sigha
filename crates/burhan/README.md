@@ -23,44 +23,17 @@ longer has: the narrowing write that is exact under its field's width, and the i
 that is in range below a count that is below the length. They went with it, and this
 file does not claim them.
 
-## The prover
+## The calculator
 
-`src/prove.rs` answers a goal with a proof nobody wrote. The goal is a source
-declaration (`theorem add_comm_goal (a b : Nat) : a + b = b + a := by auto`), it is
-lowered to the kernel's own `Prop`, and the prover searches: each library fact is a
-theorem the kernel already proves, read as `lhs = rhs` at fresh variables, and one
-step replaces a subterm that matches `lhs` with `rhs` - or the other way round -
-lifting the step to the whole term with `add_congr`/`mul_congr`. A chain of steps
-is closed with `trans`, and the value it hands back is a `Thm`: a goal the prover
-did not prove cannot be reported as proved, because there is nothing else it can
-return. Fourteen laws, the kernel's own numeral rules, a reducing pass, a polynomial normal
-form, two bounds (depth and expansions), and an induction path that is wired but that
-no goal in the fragment needs: a goal outside all of it is `unsolved`, not guessed.
-
-Measured on the corpus in the module's tests: 41 of 41 goals closed unaided - the
-fourteen arithmetic laws, ground arithmetic (`2 * 3 = 6`), `a * 2 = a + a`,
-`(a + b) * 2 = a * 2 + b * 2`, `(a+b)*(a+b) = a*a + a*b + b*a + b*b`, permutations
-of up to ten summands, `(a+b+c)*(a+b+c)` and `(a+b+c+d)*(a+b+c+d)` - and a false
-goal (`a + b = a`) answered `unsolved`. The whole corpus takes under a second.
-
-Two things make that reachable. `simplify` applies the laws that only reduce until
-nothing changes, so the numerals are read as successors before the search starts
-(six rewrites of `a * 2` that no search has to find). The search then runs from
-both ends and stops where the two meet, which is the same chain at half the width. `burhan-prove
-<file>` prints one line per goal and exits non-zero if any was not proved.
-
-## Run
-    cargo test --offline
-    cargo run --offline --example prove_double
-    cargo run --offline --example axioms      # the trusted list and what is derived
-    cargo xtask catalogue                    # every theorem: statement, cost, file:line, deps
-    cargo run --offline --example definitions # a name is unfolded, then checked
-    cargo run --offline --bin burhan-prove -- goals.burhan   # a file of `by auto` goals
+`burhan-calc "<statement>"` answers one statement and prints the steps it proved it
+with. It reads the statement with the same function the interpreter reads a `goal:`
+line with, so a sentence the calculator accepts is a sentence a script accepts, and it
+proves it through the kernel - the script it writes, then the tactic list if the script
+is refused, with the derivation replayed before it is an answer. `engine:` says which
+of the two answered. The prover that searched for a proof nobody wrote is gone; what is
+left is the interpreter, the library, and the calculator that drives them.
 
 ## Layout
-- src/prove.rs   the prover: goals in, kernel-checked proofs out. Thirteen laws read
-  off `peano`'s own theorems, a bounded rewrite search, and `check_source` for a
-  whole file of `:= by auto` goals
 - src/kernel.rs  the rules (Thm has private fields; only a rule builds one). A rule is a
   place a `Thm` is built: a `conclude(env, "NAME", ..)` call, and `assume`, which builds
   its own. [docs/kernel.md](docs/kernel.md) lists them with the line each is on, rendered
@@ -71,10 +44,10 @@ both ends and stops where the two meet, which is the same chain at half the widt
 - src/data.rs    inductive types: a declared signature, the positivity check, functions by
   structural recursion with the termination check, and the delta/iota reduction `identity`
   certifies. It builds no theorem: the two rules that read it are in the kernel
-- src/peano.rs   the printer: `report` and `show`, the terms and propositions as the
-  tree writes them, plus the environment the numerals are read in. It builds no theorem -
-  every proof is a script in `crates/burhan/library.proofs` - and the 51 files that name
-  it name it for the headings they print
+- src/show.rs   the printer: `report` and `show`, the terms and propositions as the
+  tree writes them. It builds no theorem - every proof is a script in
+  `crates/burhan/library.proofs` - and the files that name it name it for the headings
+  they print
 - src/catalogue.rs  the library index: every theorem the seven `derived()` lists
   register, with the statement the kernel prints, its step count, its hypotheses and
   the theorems its proof calls. `cargo xtask catalogue` prints it, `cargo xtask
@@ -102,14 +75,6 @@ both ends and stops where the two meet, which is the same chain at half the widt
   `file::function`, the bound the guard admits and the width of the field a value
   under it fits, proved by `bounds::cast_fits`. `gates/contracts.tsv` holds the
   guards' own numbers and `cargo xtask contracts --check` holds the two together
-- src/counterexample.rs  `find` searches explicit inclusive input ranges for a
-  counterexample to an equation. Pass a natural-number function as an expanded
-  `Expr` (use `Defs::term` for named definitions), and refer to its value in the
-  equation as `__output`. Only `Exhausted` means every tuple in the supplied
-  domain was checked without a witness. A budget cut or overflow is `Incomplete`;
-  an equation or input outside the supported fragment is `Unsupported`. None of
-  these results is a kernel proof. The RGBA example checks all 66,049 dimension
-  pairs from `0..=256` against the in-tree implementation.
 - `src/fraction.rs` is a library of nonnegative fractions with equality by
   cross multiplication. A denominator is always a successor. Addition and
   multiplication preserve equality of values even if either representative
@@ -217,7 +182,7 @@ both ends and stops where the two meet, which is the same chain at half the widt
   red, and the fix belongs in the branch and not in the merge queue.
 
   **Four more shapes the tools impose, each measured here.** `zero_mul_ax(n)`
-  is `0 * n = 0` and `peano::mul_zero_at(n)` is `n * 0 = 0`; putting the wrong
+  is `0 * n = 0` and the library's `18_mul_zero` is `n * 0 = 0`; putting the wrong
   one in an `add_congr` builds a chain whose middle term is `a*1 + 0*b` instead
   of `a*1 + b*0`, which `add_congr` accepts because it is a true equation, and
   the mistake surfaces two steps later as `trans: the middle terms differ`.
@@ -232,7 +197,7 @@ both ends and stops where the two meet, which is the same chain at half the widt
   (`subst: the binder shadows the variable being replaced`): the motive holds
   the variable free, and the `all` comes from the induction's result.
 
-  9. *A helper's binder names are part of its interface.* `peano::zero_sum_at(k, j)`
+  9. *A helper's binder names are part of its interface.* a helper that
      states `k + j = 0 -> k = 0` under binders named `j` and `k`, so a call that
      passes a term mentioning `k` as the second argument is refused before it is
      made - `Shape("subst: the term would be captured by a binder")`, which is the
@@ -444,7 +409,7 @@ both ends and stops where the two meet, which is the same chain at half the widt
   so the tests call it directly rather than through the corpus. The first goals that will
   need it are about a variable exponent or a recursive definition, and the language has
   neither yet.
-- Naturals with +, *, <= only. No subtraction, division, signed types, loops or proof search. Proofs are written by hand. `forall` and induction exist; induction is on one named variable at a time, not a general induction schema. Integers exist as pairs of naturals in `z`: there is no subtraction operation, but two integer equalities compose (`z_trans`), which is what the arrow and cancellation were proved for - `(a + f) + d = (e + b) + d` gives `a + f = e + b` by `peano::add_cancel`, and `+`'s own laws carry the two premises into that shape. The arrow itself is `Prop::Imp` with `imp_intro` and `imp_elim`. A disjunction exists too: `Prop::Or` with `or_intro_left`, `or_intro_right` and `or_elim`, so a case split can be stated and taken, and a disjunction goes under a binder and substitutes like any other `Prop`. A conjunction exists too: `Prop::And` with `and_intro`, `and_elim_left` and `and_elim_right`, so two facts can be held as one and taken apart again, and it goes under a binder and substitutes like any other `Prop`. Negation is that arrow to `Prop::False` (`src/neg.rs`), stated and used with the same two rules, and `False` is reachable: `succ_ne_zero` refutes `S(a) = 0`, so `not (S(x) = 0)` is a theorem about every term. `lit_ne` refutes `1 = 2` the same way: two different numerals are different, and the rule that says so is arithmetic rather than logic. An existential exists too: `Prop::Exists` with `exists_intro`, which takes the witness, and `exists_elim`, which opens one under a variable of the branch's own and refuses a name that escapes into the goal or into another hypothesis, so `exists k. a + k = b` can be stated and both directions used, which is what an inequality stated without a witness in hand needs. What is still closed: the logic is intuitionistic, so `p or not p` and `not (not p) -> p` are not provable and are not meant to be. The first theorem that needed a split is `le_total` (`forall a b. a <= b or b <= a`), and it is proved in `src/total.rs` from `zero_or_succ`, which is the split itself as a theorem: every natural is zero or a successor. Both are theorems, so nothing here is trusted that was not trusted before.
+- Naturals with +, *, <= only. No subtraction, division, signed types, loops or proof search. Proofs are written by hand. `forall` and induction exist; induction is on one named variable at a time, not a general induction schema. Integers exist as pairs of naturals in `z`: there is no subtraction operation, but two integer equalities compose (`z_trans`), which is what the arrow and cancellation were proved for - `(a + f) + d = (e + b) + d` gives `a + f = e + b` by the library's cancellation, and `+`'s own laws carry the two premises into that shape. The arrow itself is `Prop::Imp` with `imp_intro` and `imp_elim`. A disjunction exists too: `Prop::Or` with `or_intro_left`, `or_intro_right` and `or_elim`, so a case split can be stated and taken, and a disjunction goes under a binder and substitutes like any other `Prop`. A conjunction exists too: `Prop::And` with `and_intro`, `and_elim_left` and `and_elim_right`, so two facts can be held as one and taken apart again, and it goes under a binder and substitutes like any other `Prop`. Negation is that arrow to `Prop::False` (`src/neg.rs`), stated and used with the same two rules, and `False` is reachable: `succ_ne_zero` refutes `S(a) = 0`, so `not (S(x) = 0)` is a theorem about every term. `lit_ne` refutes `1 = 2` the same way: two different numerals are different, and the rule that says so is arithmetic rather than logic. An existential exists too: `Prop::Exists` with `exists_intro`, which takes the witness, and `exists_elim`, which opens one under a variable of the branch's own and refuses a name that escapes into the goal or into another hypothesis, so `exists k. a + k = b` can be stated and both directions used, which is what an inequality stated without a witness in hand needs. What is still closed: the logic is intuitionistic, so `p or not p` and `not (not p) -> p` are not provable and are not meant to be. The first theorem that needed a split is `le_total` (`forall a b. a <= b or b <= a`), and it is proved in `src/total.rs` from `zero_or_succ`, which is the split itself as a theorem: every natural is zero or a successor. Both are theorems, so nothing here is trusted that was not trusted before.
 - The kernel is reviewed only by its author, not formally verified. **The rules it trusts are
   the ones [docs/kernel.md](docs/kernel.md) lists**: a rule is a place a `Thm` is built,
   and that page is rendered from `kernel.rs` by `cargo xtask kernel-doc`, so the list and
@@ -490,7 +455,7 @@ both ends and stops where the two meet, which is the same chain at half the widt
   name, so nothing recursive can be written in it.
 - `src/quant.rs` holds the two statements the kernel could not write before: a quantifier that
   says which domain it ranges over, and a term that applies one to a bound variable. Both replay
-  through the artifact - the integer one in nine steps, with `peano::add_zero`'s induction
+  through the artifact - the integer one in nine steps, with `add_zero`'s induction
   emitted rather than called, so the audit sees the chain and not a lemma it was never shown.
 - Overflow model matches debug-mode panics; release wrapping is not modelled.
 - Equality "result = 2x+1" is checked by differential test (10,006 values), not by a kernel theorem.

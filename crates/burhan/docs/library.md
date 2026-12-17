@@ -134,7 +134,7 @@ time a name needs it.
 It lists the theorems that are registered. On 13 December 2026, with `eisenstein`
 in the index and the four rewriting lemmas registered, the tree still held 128
 functions that build a theorem, that no list names, and that no helper row
-accounts for: the tactics in `prove.rs`, the builders the modules keep, and the lemma
+accounts for: the builders the modules keep, and the lemma
 libraries in `kraft`, `pi` and `fraction` that are not indexed yet. The index
 prints that number at the top of every run, because a gap that is a number is a
 gap somebody can close, and a gap that is silence is one nobody knows about.
