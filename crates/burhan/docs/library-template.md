@@ -7,6 +7,12 @@ from a document instead of the tree says which document and which tree it was re
 Every statement below is what the kernel prints for a theorem the kernel built, and every
 number is read from the counter named beside it. Nothing on this page was typed from memory.
 
+**A row exists only for a theorem that closed.** There is no row for a hole, a partial
+proof, or a theorem the tree states and cannot prove: the index is built by rebuilding each
+theorem through the kernel, so a proof that does not build produces no row at all. The page
+therefore cannot tell you that something was checked and found wanting - only that what is
+here was built, and that anything absent was not.
+
 **This page is the entry point.** Every other burhan document in the tree is the long form of
 one section here: the route measurements with all their rows, the traps with their signatures,
 the artifact format with its refusals, the branches with their shas. Each of those files now
