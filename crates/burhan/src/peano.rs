@@ -345,6 +345,38 @@ pub fn one_mul_at(x: &Expr) -> Result<Thm, Error> {
     ])
 }
 
+/// `n * x = x + (x + (x + ... ))`, with `n` copies of `x` nested on the right.
+///
+/// The induction is the library's own: `Lit(n + 1) = S(Lit(n))` by `succ_lit`,
+/// `S(Lit(n)) * x = x + Lit(n) * x` by `succ_mul_ax`, and the induction
+/// hypothesis rewrites the second summand. The base is `zero_mul_ax`, which is
+/// the empty sum. `one_mul_at` and `two_mul_at` are this at `n = 1` and `n = 2`.
+pub fn repeated_add_at(n: u128, x: &Expr) -> Result<Thm, Error> {
+    if n == 0 {
+        return zero_mul_ax(x); // Lit(0) * x = Lit(0), the empty sum
+    }
+    let mut t = one_mul_at(x)?; // Lit(1) * x = x
+    for i in 1..n {
+        let ih = t;
+        t = chain(&[
+            mul_congr(&sym(&succ_lit(i)?)?, &refl(x)?)?, // Lit(i+1)*x = S(Lit(i))*x
+            succ_mul_ax(&Expr::lit(i), x)?,              //            = x + Lit(i)*x
+            add_congr(&refl(x)?, &ih)?,                  //            = x + the sum
+        ])?;
+    }
+    Ok(t)
+}
+
+/// The right-nested sum `x + (x + (x + ... ))` with `n` copies, and `Lit(0)`
+/// at `n = 0`. This is the right-hand side `repeated_add_at` proves.
+pub fn repeated_sum(n: u128, x: &Expr) -> Expr {
+    match n {
+        0 => Expr::lit(0),
+        1 => x.clone(),
+        _ => Expr::Add(Box::new(x.clone()), Box::new(repeated_sum(n - 1, x))),
+    }
+}
+
 /// `2 * x = x + x`.
 ///
 /// Same reading as `one_mul_at`, one successor further: `succ_lit` gives
@@ -694,6 +726,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("add_comm", add_comm()?),
         ("add_assoc", add_assoc()?),
         ("mul_zero", mul_zero()?),
+        ("repeated_add", repeated_add_at(4, &Expr::var("x"))?),
         ("mul_succ", mul_succ()?),
         ("mul_comm", mul_comm()?),
         ("mul_assoc", mul_assoc()?),
@@ -1789,5 +1822,45 @@ mod strong_induction_records {
         );
         assert_eq!(crate::recorder::distinct_steps(t.trace.as_ref().expect("trace")), 141);
         assert_eq!(t.occurrences(), 143);
+    }
+}
+
+#[cfg(test)]
+mod repeated_add_tests {
+    use super::*;
+
+    #[test]
+    fn it_is_registered() {
+        let all = derived().expect("the list builds");
+        assert!(
+            all.iter().any(|(name, _)| *name == "repeated_add"),
+            "the family is in `derived()`"
+        );
+    }
+
+    #[test]
+    fn the_registered_four_is_measured() {
+        let t = repeated_add_at(4, &Expr::var("x")).expect("the family builds");
+        println!("{}", t.measure_line());
+        assert_eq!(t.steps(), 45, "the registered theorem costs 45 rule applications");
+    }
+
+    #[test]
+    fn the_product_is_n_copies_of_x() {
+        let x = Expr::var("x");
+        for n in 0..=5u128 {
+            let t = repeated_add_at(n, &x).expect("the family builds");
+            let expected = Prop::Eq(
+                Expr::Mul(Box::new(Expr::lit(n)), Box::new(x.clone())),
+                repeated_sum(n, &x),
+            );
+            assert_eq!(t.concl(), &expected, "n = {n}");
+            println!(
+                "n={n} occurrences={} steps={} :: {}",
+                t.occurrences(),
+                t.steps(),
+                show(t.concl())
+            );
+        }
     }
 }

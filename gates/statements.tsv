@@ -249,6 +249,7 @@ regroup4	eisenstein	45b8dfee3fe5697c
 remainder_le_divisor	divmod	adb7c93de3566d84
 remainder_le_one	divmod	1f75cebb47975ffb
 remainder_under_two	divmod	e852c23044deb306
+repeated_add	peano	6861bc0778f93fed
 residue_numerator_sharp_third	eisenstein	86dc9af6b7e05dd1
 rewrite_in	eisenstein	c0a3f391ca0ad8a0
 right_nest	eisenstein	fa1f0fed03683870

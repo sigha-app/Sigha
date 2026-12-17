@@ -66,36 +66,36 @@ different things and a page that mixed them would be wrong twice over.
 
 | number | value | counter |
 | --- | --- | --- |
-| theorems | 325 | rows of `derived()`, rebuilt by the kernel |
+| theorems | 326 | rows of `derived()`, rebuilt by the kernel |
 | modules | 27 | `catalogue::MODULES` |
-| rule applications (uses) | 9,883,180 | `Thm::occurrences`, summed |
-| rule applications (records) | 1,424,163 = 1,423,279 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
+| rule applications (uses) | 9,883,225 | `Thm::occurrences`, summed |
+| rule applications (records) | 1,424,208 = 1,423,324 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
 | assumptions | 44 | `Thm::hyps`, summed |
-| emittable derivations | 311 | `Thm::derivation_state` |
+| emittable derivations | 312 | `Thm::derivation_state` |
 | derivations with a hole | 13 | `Thm::derivation_state` |
 | no derivation to emit | 1 | `Thm::derivation_state` |
 | prover-backed | 15 | `Thm::prover_backed` |
-| dependencies (edges) | 471 | `depends on`, below |
+| dependencies (edges) | 472 | `depends on`, below |
 
 ### The two counters, and the 1 rows that have no derivation
 
 The totals above mix two different measurements, and the split is the honest number:
 `Thm::steps` walks a recorded derivation, and a theorem with no derivation has none to walk,
-so the kernel returns its `occurrences` instead. A single 1,424,163 therefore holds real distinct
+so the kernel returns its `occurrences` instead. A single 1,424,208 therefore holds real distinct
 steps for the rows that have a trace and plain tree sizes for the rows that do not.
 
 | set | theorems | what `Thm::steps` returns | what that number is | `Thm::occurrences` |
 | --- | --- | --- | --- | --- |
-| with a recorded derivation | 324 | 1,423,279 | distinct rule applications, measured | 9,882,296 |
-| ... of which emittable | 311 | 1,422,528 | measured | 9,881,545 |
+| with a recorded derivation | 325 | 1,423,324 | distinct rule applications, measured | 9,882,341 |
+| ... of which emittable | 312 | 1,422,573 | measured | 9,881,590 |
 | ... of which a derivation with a hole | 13 | 751 | measured | 751 |
 | no derivation to record | 1 | 884 | **tree size, not a cost**: `occurrences` returned instead | 884 |
-| **all** | **325** | **1,424,163** = 1,423,279 + 884 | 1,423,279 measured, 884 tree size | **9,883,180** = 9,882,296 + 884 |
+| **all** | **326** | **1,424,208** = 1,423,324 + 884 | 1,423,324 measured, 884 tree size | **9,883,225** = 9,882,341 + 884 |
 
 **884 is not a cost and is never added to one.** It is the size of the trees of the 1 rows
-that have no derivation to walk, so a reader who takes the 1,424,163 as the price of the library is
+that have no derivation to walk, so a reader who takes the 1,424,208 as the price of the library is
 adding a measurement to a measurement of something else. The price of the derivations the
-tree holds is 1,423,279, and the other 884 is what those 1 statements weigh.
+tree holds is 1,423,324, and the other 884 is what those 1 statements weigh.
 
 The occurrences column needs no split: it counts the tree either way.
 
@@ -158,7 +158,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `metric` | 6 | 55,896 | 0 | agrees |
 | `order` | 14 | 3,986 | 11 | agrees |
 | `parity` | 3 | 443 | 0 | agrees |
-| `peano` | 23 | 9,763 | 0 | agrees |
+| `peano` | 24 | 9,808 | 0 | agrees |
 | `perm` | 4 | 997 | 0 | agrees |
 | `pow` | 6 | 1,103 | 0 | agrees |
 | `subtract` | 7 | 760 | 0 | agrees |
@@ -169,7 +169,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `tropical` | 3 | 1,220 | 0 | agrees |
 | `z` | 17 | 21,005 | 7 | agrees |
 | `zorder` | 6 | 3,677 | 0 | agrees |
-| **all** | **325** | **9,883,180** | **44** | agrees with the pin's `all` row |
+| **all** | **326** | **9,883,225** | **44** | agrees with the pin's `all` row |
 
 The pin's own `all` row reads 278 theorems, 1,856,749 occurrences and 40 assumptions.
 Every one of the 23 module rows matches, so there is no difference to name on the count.
@@ -238,33 +238,34 @@ kernel holds it. Those 23 rows are listed together in the last section.
 
 The kernel's own axioms plus the laws a reader meets first: commutativity, associativity, distributivity, cancellation, the power relation `a ^ b = c`, and the one lemma totality needs. `perm` keeps the named permutation chains a proof of an arithmetic identity needs, and `total` the disjunction every case split rests on.
 
-35 theorems: `peano` 23, `pow` 6, `perm` 4, `total` 2. Cost 12,055 occurrences, 5,797 records.
+36 theorems: `peano` 24, `pow` 6, `perm` 4, `total` 2. Cost 12,100 occurrences, 5,842 records.
 
 | theorem | statement | under | steps | occ | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `add_zero` | `forall __m. (__m + 0) = __m` | - | 6 | 6 | emittable | - | `add_cancel`, `add_comm`, `divmod_identity`, `le_of_eq`, `le_refl`, `mul_cancel`, `mul_one` | `peano.rs:250` |
-| `add_succ` | `forall __m. (__m + S(n)) = S((__m + n))` | - | 14 | 14 | emittable | - | `add_cancel`, `add_comm`, `mul_succ` | `peano.rs:366` |
-| `add_comm` | `forall n. (n + m) = (m + n)` | - | 32 | 32 | emittable | `add_succ`, `add_zero` | - | `peano.rs:387` |
-| `add_assoc` | `forall n. ((n + m) + k) = (n + (m + k))` | - | 18 | 18 | emittable | - | - | `peano.rs:407` |
-| `mul_zero` | `forall __m. (__m * 0) = 0` | - | 9 | 9 | emittable | - | `mul_assoc`, `mul_comm` | `peano.rs:430` |
-| `mul_succ` | `forall __m. (__m * S(n)) = ((__m * n) + __m)` | - | 76 | 76 | emittable | `add_succ` | `mul_assoc`, `mul_comm`, `mul_eq_zero` | `peano.rs:445` |
-| `mul_comm` | `forall n. (n * m) = (m * n)` | - | 140 | 140 | emittable | `mul_succ`, `mul_zero` | - | `peano.rs:471` |
-| `mul_assoc` | `forall a. forall b. forall c. ((a * b) * c) = (a * (b * c))` | - | 282 | 488 | emittable | `mul_succ`, `mul_zero` | - | `peano.rs:497` |
-| `distrib` | `forall a. (a * (c + d)) = ((a * c) + (a * d))` | - | 112 | 190 | emittable | - | - | `peano.rs:536` |
-| `distrib_right` | `((a + b) * c) = ((a * c) + (b * c))` | - | 214 | 648 | emittable | - | - | `peano.rs:650` |
-| `add_cancel` | `forall x. forall y. forall __d. ((x + __d) = (y + __d) -> x = y)` | - | 72 | 72 | emittable | `add_succ`, `add_zero` | `add_distinct`, `mul_cancel`, `no_self_successor` | `peano.rs:575` |
-| `add_distinct` | `((a + S(0)) = (a + 0) -> false)` | - | 124 | 162 | emittable | `add_cancel` | - | `peano.rs:673` |
-| `zero_sum_all` | `forall j. forall k. ((k + j) = 0 -> k = 0)` | - | 17 | 17 | emittable | - | `le_antisym`, `mul_eq_zero` | `peano.rs:1131` |
-| `no_self_successor` | `forall a. forall k. ((a + S(k)) = a -> false)` | - | 125 | 125 | emittable | `add_cancel` | `divmod_unique` | `peano.rs:1354` |
+| `add_zero` | `forall __m. (__m + 0) = __m` | - | 6 | 6 | emittable | - | `add_cancel`, `add_comm`, `divmod_identity`, `le_of_eq`, `le_refl`, `mul_cancel`, `mul_one`, `repeated_add` | `peano.rs:250` |
+| `add_succ` | `forall __m. (__m + S(n)) = S((__m + n))` | - | 14 | 14 | emittable | - | `add_cancel`, `add_comm`, `mul_succ` | `peano.rs:398` |
+| `add_comm` | `forall n. (n + m) = (m + n)` | - | 32 | 32 | emittable | `add_succ`, `add_zero` | - | `peano.rs:419` |
+| `add_assoc` | `forall n. ((n + m) + k) = (n + (m + k))` | - | 18 | 18 | emittable | - | - | `peano.rs:439` |
+| `mul_zero` | `forall __m. (__m * 0) = 0` | - | 9 | 9 | emittable | - | `mul_assoc`, `mul_comm` | `peano.rs:462` |
+| `repeated_add` | `(4 * x) = (x + (x + (x + x)))` | - | 45 | 45 | emittable | `add_zero` | - | `peano.rs:354` |
+| `mul_succ` | `forall __m. (__m * S(n)) = ((__m * n) + __m)` | - | 76 | 76 | emittable | `add_succ` | `mul_assoc`, `mul_comm`, `mul_eq_zero` | `peano.rs:477` |
+| `mul_comm` | `forall n. (n * m) = (m * n)` | - | 140 | 140 | emittable | `mul_succ`, `mul_zero` | - | `peano.rs:503` |
+| `mul_assoc` | `forall a. forall b. forall c. ((a * b) * c) = (a * (b * c))` | - | 282 | 488 | emittable | `mul_succ`, `mul_zero` | - | `peano.rs:529` |
+| `distrib` | `forall a. (a * (c + d)) = ((a * c) + (a * d))` | - | 112 | 190 | emittable | - | - | `peano.rs:568` |
+| `distrib_right` | `((a + b) * c) = ((a * c) + (b * c))` | - | 214 | 648 | emittable | - | - | `peano.rs:682` |
+| `add_cancel` | `forall x. forall y. forall __d. ((x + __d) = (y + __d) -> x = y)` | - | 72 | 72 | emittable | `add_succ`, `add_zero` | `add_distinct`, `mul_cancel`, `no_self_successor` | `peano.rs:607` |
+| `add_distinct` | `((a + S(0)) = (a + 0) -> false)` | - | 124 | 162 | emittable | `add_cancel` | - | `peano.rs:705` |
+| `zero_sum_all` | `forall j. forall k. ((k + j) = 0 -> k = 0)` | - | 17 | 17 | emittable | - | `le_antisym`, `mul_eq_zero` | `peano.rs:1164` |
+| `no_self_successor` | `forall a. forall k. ((a + S(k)) = a -> false)` | - | 125 | 125 | emittable | `add_cancel` | `divmod_unique` | `peano.rs:1387` |
 | `pow_total` | `forall a. forall b. exists c. a ^ b = c` | - | 10 | 10 | emittable | - | - | `pow.rs:482` |
 | `pow_associative` | `forall a. forall m. forall b. forall n. forall c. (a ^ m = b -> (b ^ n = c -> a ^ (m * n) = c))` | - | 556 | 855 | emittable | `pow_add_all` | - | `pow.rs:264` |
 | `pow_monotone` | `forall j. forall m. forall k. forall n. forall b. forall c. (m <= n (witness k) -> (S(j) ^ m = b -> (S(j) ^ n = c -> exists w. b <= c (witness w))))` | - | 261 | 290 | emittable | `pow_unique` | - | `pow.rs:380` |
-| `no_zero_factor` | `forall k. forall j. ((j * S(k)) = 0 -> j = 0)` | - | 20 | 20 | emittable | - | `mul_cancel` | `peano.rs:960` |
-| `mul_cancel` | `forall a. forall b. forall m. ((a * S(m)) = (b * S(m)) -> a = b)` | - | 662 | 1,814 | emittable | `add_cancel`, `add_zero`, `le_total`, `no_zero_factor` | `fraction_transitive`, `le_mul_cancel_right`, `mul_distinct`, `mul_injective` | `peano.rs:1036` |
-| `mul_distinct` | `forall a. forall b. forall m. ((a = b -> false) -> ((a * S(m)) = (b * S(m)) -> false))` | - | 674 | 1,826 | emittable | `mul_cancel` | - | `peano.rs:1081` |
-| `mul_injective` | `forall a. forall b. forall m. ((S(m) * a) = (S(m) * b) -> a = b)` | - | 678 | 2,122 | emittable | `mul_cancel` | - | `peano.rs:1106` |
-| `mul_eq_zero` | `forall a. forall b. ((a * b) = 0 -> (a = 0 or b = 0))` | - | 181 | 181 | emittable | `mul_succ`, `zero_or_succ_all`, `zero_sum_all` | `norm_nat_zero`, `norm_z_zero_signed`, `squares_zero` | `peano.rs:1305` |
-| `mul_distrib_right` | `((y + z) * x) = ((y * x) + (z * x))` | - | 214 | 648 | emittable | - | `coeffs`, `divmod_unique`, `double_mul`, `double_square`, `expand_mul`, `fact_positive`, `four_norm`, `four_norm_le`, `four_sum_form`, `four_sum_square`, `mul_imag_is_the_integer_sum`, `mul_real_is_the_integer_difference`, `norm_nat_shape`, `norm_sum_of_two`, `norm_sum_of_two_grows`, `norm_sum_of_two_mixed`, `norm_z_zero_signed`, `region_mixed`, `region_same`, `region_sharp`, `residue_numerator_sharp_third`, `square_of_pair`, `sum_square_at`, `twice_nine`, `twice_three`, `unit_of_norm_one`, `z_le_scale`, `z_mul_congr` | `peano.rs:635` |
+| `no_zero_factor` | `forall k. forall j. ((j * S(k)) = 0 -> j = 0)` | - | 20 | 20 | emittable | - | `mul_cancel` | `peano.rs:993` |
+| `mul_cancel` | `forall a. forall b. forall m. ((a * S(m)) = (b * S(m)) -> a = b)` | - | 662 | 1,814 | emittable | `add_cancel`, `add_zero`, `le_total`, `no_zero_factor` | `fraction_transitive`, `le_mul_cancel_right`, `mul_distinct`, `mul_injective` | `peano.rs:1069` |
+| `mul_distinct` | `forall a. forall b. forall m. ((a = b -> false) -> ((a * S(m)) = (b * S(m)) -> false))` | - | 674 | 1,826 | emittable | `mul_cancel` | - | `peano.rs:1114` |
+| `mul_injective` | `forall a. forall b. forall m. ((S(m) * a) = (S(m) * b) -> a = b)` | - | 678 | 2,122 | emittable | `mul_cancel` | - | `peano.rs:1139` |
+| `mul_eq_zero` | `forall a. forall b. ((a * b) = 0 -> (a = 0 or b = 0))` | - | 181 | 181 | emittable | `mul_succ`, `zero_or_succ_all`, `zero_sum_all` | `norm_nat_zero`, `norm_z_zero_signed`, `squares_zero` | `peano.rs:1338` |
+| `mul_distrib_right` | `((y + z) * x) = ((y * x) + (z * x))` | - | 214 | 648 | emittable | - | `coeffs`, `divmod_unique`, `double_mul`, `double_square`, `expand_mul`, `fact_positive`, `four_norm`, `four_norm_le`, `four_sum_form`, `four_sum_square`, `mul_imag_is_the_integer_sum`, `mul_real_is_the_integer_difference`, `norm_nat_shape`, `norm_sum_of_two`, `norm_sum_of_two_grows`, `norm_sum_of_two_mixed`, `norm_z_zero_signed`, `region_mixed`, `region_same`, `region_sharp`, `residue_numerator_sharp_third`, `square_of_pair`, `sum_square_at`, `twice_nine`, `twice_three`, `unit_of_norm_one`, `z_le_scale`, `z_mul_congr` | `peano.rs:667` |
 | `pow_unique` | `forall b. forall c. forall __c. (a ^ b = c -> (a ^ b = __c -> c = __c))` | - | 37 | 39 | emittable | - | `kraft_two_pow_respects_the_measure`, `pow_monotone` | `pow.rs:33` |
 | `pow_add_all` | `forall __pa. forall __pp. forall __px. forall __pq. forall __py. (__pa ^ __pp = __px -> (__pa ^ __pq = __py -> __pa ^ (__pp + __pq) = (__px * __py)))` | - | 452 | 723 | emittable | `mul_one` | `pow_associative` | `pow.rs:175` |
 | `pow_identity` | `a ^ S(0) = a` | - | 172 | 318 | emittable | `mul_one` | - | `pow.rs:22` |
@@ -753,7 +754,7 @@ a route that comes back has to beat them first.
 
 ## The shape of the graph
 
-471 edges over 325 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
+472 edges over 326 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
 The twelve most-used theorems, by how many registered theorems reach them:
 
 | theorem | used by | steps | module |
@@ -775,10 +776,10 @@ The twelve most-used theorems, by how many registered theorems reach them:
 `right_nest` and `align` are `eisenstein`'s own rewriters, and `le_congr_left`,
 `le_congr_right`, `le_trans` and `le_total` are what `order` and `total` exist for.
 
-## Unused: 129 theorems nothing in the library calls
+## Unused: 130 theorems nothing in the library calls
 
 A theorem is unused here when no function in `crates/burhan/src`, outside its own definition,
-`derived()` and `peano::report()`, calls its builder. That is 129 of 325. Almost all of them are
+`derived()` and `peano::report()`, calls its builder. That is 130 of 326. Almost all of them are
 the library's claims: a law, or a statement about a program constant, that exists to be read
 and to be checked by the matrix rather than to be used by the next proof. The rest are
 helpers nobody calls, and those are the orphans the library should either use or stop
@@ -806,7 +807,7 @@ calls them, and no matrix cell claims them.
 
 **The rule and its date.** A counter whose definition changes carries its definition and the date beside it, or the next reader compares two numbers that were never the same thing. This one is 98 unused at `f8b1a6bb`, 15 December 2026, by the rule in the paragraph above. The number before it was 156, under a looser rule that counted any mention of a builder as a call; that rule is not used, and the 156 is not quoted as a comparison. **A number that is retired stays written with its date.** A counter whose definition changes again leaves the old figure in place, dated, rather than deleting it: the date is what stops a retired number coming back later with nobody able to say where it came from.
 
-### Unused claims: 118 final results nobody builds on
+### Unused claims: 119 final results nobody builds on
 
 These are not orphans. Each is a law the module exists to state (`pending` in
 `gates/matrix/unclaimed.tsv`: it should have a matrix cell and does not), a claim that
@@ -905,6 +906,7 @@ the `used by` column by hand.
 | `remainder_le_divisor` | `forall m. forall a. exists w. exists r. exists q. (a = q * S(m) + r and S(r) + w = S(m) and S(r) <= S(m) (witness w))` | 233 | `has a cell` | `divmod` |
 | `remainder_le_one` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and r <= 1 (witness w))` | 258 | `applied` | `divmod` |
 | `remainder_under_two` | `forall a. exists w. exists r. exists q. (a = q * 2 + r and S(r) + w = 2 and S(r) <= 2 (witness w))` | 251 | `has a cell` | `divmod` |
+| `repeated_add` | `(4 * x) = (x + (x + (x + x)))` | 45 | `has a cell` | `peano` |
 | `residue_numerator_sharp_third` | `forall x. forall y. forall x2. forall y2. forall m. exists a. exists qx_pos. exists qx_neg. exists b. exists qy_pos. exists qy_neg. exists cx. exists cy. exists u. exists v. exists w. exists z. exists n. ((x + (qx_neg * S(m))) = ((y + (qx_pos * S(m))) + a) and ((x2 + (qy_neg * S(m))) = ((y2 + (qy_pos * S(m))) + b) and (((cx = 0 or cx = 1) and (cy = 0 or cy = 1)) and (((x + (qx_neg * S(m))) - (y + ((qx_pos + cx) * S(m)))) = (u - v) and (((x2 + (qy_neg * S(m))) - (y2 + ((qy_pos + cy) * S(m)))) = (w - z) and ((n + (((2 * (u * v)) + ((u * w) + (v * z))) + (2 * (w * z)))) = ((((u * u) + (v * v)) + ((w * w) + (z * z))) + ((u * z) + (v * w))) and exists kz. ((3 * n) + kz) = (S(m) * S(m))))))))` | 45,803 | `has a cell` | `eisenstein` |
 | `shear_inverse_b` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall q1. forall q2. forall x1. forall x2. forall y1. forall y2. (((((2 * (a1 * q1)) + (2 * (a2 * q2))) + b1) + ((2 * (a1 * q2)) + (2 * (a2 * q1)))) - ((((2 * (a1 * q2)) + (2 * (a2 * q1))) + b2) + ((2 * (a1 * q1)) + (2 * (a2 * q2))))) = (b1 - b2)` | 775 | `pending` | `gauss` |
 | `shear_inverse_c` | `forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall q1. forall q2. forall x1. forall x2. forall y1. forall y2. (((((((b1 * q1) + (b2 * q2)) + c1) + ((((a1 * q1) + (a2 * q2)) * q1) + (((a1 * q2) + (a2 * q1)) * q2))) + (((((2 * (a1 * q1)) + (2 * (a2 * q2))) + b1) * q2) + ((((2 * (a1 * q2)) + (2 * (a2 * q1))) + b2) * q1))) + ((((a1 * q1) + (a2 * q2)) * q1) + (((a1 * q2) + (a2 * q1)) * q2))) - ((((((b1 * q2) + (b2 * q1)) + c2) + ((((a1 * q1) + (a2 * q2)) * q2) + (((a1 * q2) + (a2 * q1)) * q1))) + (((((2 * (a1 * q1)) + (2 * (a2 * q2))) + b1) * q1) + ((((2 * (a1 * q2)) + (2 * (a2 * q1))) + b2) * q2))) + ((((a1 * q1) + (a2 * q2)) * q2) + (((a1 * q2) + (a2 * q1)) * q1)))) = (c1 - c2)` | 10,924 | `pending` | `gauss` |
