@@ -217,12 +217,28 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
 
+    // `matrix` and `catalogue` both read what `burhan-statements` prints, and as
+    // two child processes neither can share the other's run: the same 31 seconds,
+    // twice, in every push. One run writes a census both read.
+    let census_path = root.join("target").join("push-census.tsv");
+    let census = crate::statements::text(&root)
+        .ok()
+        .filter(|text| std::fs::write(&census_path, text).is_ok())
+        .map(|_| census_path);
+
     let mut failed = Vec::new();
     for gate in GATES {
         let parts: Vec<&str> = gate.split(' ').collect();
+        let mut gate_args: Vec<String> = parts.iter().map(|p| p.to_string()).collect();
+        if let Some(path) = &census
+            && matches!(parts[0], "matrix" | "catalogue")
+        {
+            gate_args.push("--census".to_string());
+            gate_args.push(path.display().to_string());
+        }
         let out = Command::new("cargo")
             .arg("xtask")
-            .args(&parts)
+            .args(&gate_args)
             .current_dir(&root)
             .output();
         match out {

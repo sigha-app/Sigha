@@ -1001,17 +1001,9 @@ fn kernel_statements(
     let text = match from {
         Some(path) => std::fs::read_to_string(path)
             .map_err(|e| format!("cannot read the census {}: {e}", path.display()))?,
-        None => {
-            let out = std::process::Command::new("cargo")
-                .args(["run", "-q", "-p", "burhan", "--bin", "burhan-statements"])
-                .current_dir(root)
-                .output()
-                .map_err(|e| format!("could not run cargo: {e}"))?;
-            if !out.status.success() {
-                return Err("burhan-statements did not run".to_string());
-            }
-            String::from_utf8_lossy(&out.stdout).to_string()
-        }
+        // One run answers for `catalogue --check` too: `tables` calls both in
+        // this process, and the second call was the same 31 seconds again.
+        None => crate::statements::text(root)?,
     };
     let mut map = BTreeMap::new();
     for line in text.lines() {
