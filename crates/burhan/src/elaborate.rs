@@ -217,6 +217,18 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
             expr_in(a, env)? + expr_in(d, env)?,
             expr_in(c, env)? + expr_in(b, env)?,
         )),
+        // `x <= y (witness w)` is the existential `exists k. x + k = y`. `<=` is
+        // the existential and nothing else: a witness belongs on the thing being
+        // proved, where a proof introduces it, and not on a hypothesis being
+        // assumed - a hypothesis's witness cannot be named outside it, which is
+        // why a statement that needs the difference says `obtain`.
+        STerm::Le(left, right, _witness) => Ok(Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                expr_in(left, env)? + Term::var("k"),
+                expr_in(right, env)?,
+            )),
+        )),
         // A name that stands for a proposition, written alone or applied.
         STerm::Ident(name) if defs.proposition(name).is_some() => defs.expand_prop_name(name, &[]),
         STerm::App(head, args) => match head.as_ref() {
