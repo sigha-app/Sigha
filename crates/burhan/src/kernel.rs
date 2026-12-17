@@ -567,9 +567,11 @@ fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop, Error> {
 /// The old kernel keeps `steps` and the derivation tree. Here there is a third
 /// number: `reductions`, the clause rewrites `convert` and `identity` spent - and
 /// nothing increments it since `convert` left, so it is zero on every theorem
-/// today. It is kept because the field is part of the theorem's shape and a reader
-/// comparing two trees would want it, and it is named here rather than left to be
-/// discovered: a counter that never moves reads as "no computation happened". It
+/// today. It is kept, and not deleted, because it is part of the theorem's shape:
+/// every recorded measurement of a theorem carries the field, and a reader
+/// comparing two trees would read a missing field as a different shape rather than
+/// as a counter that stopped. A dead field with a reason is a record; the choice
+/// between computing it and removing it is a decision and not a cleanup. It
 /// is not a rule application and the old counter cannot see it, which is the
 /// second finding: a rule that computes has to say how much it computed, or the
 /// step count is an accounting artifact.

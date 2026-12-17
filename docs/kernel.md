@@ -91,8 +91,22 @@ theorem is built, `conclude` and `assume` - and not from a list of names, becaus
 wrong about this for as long as anybody looked at it: it counted twenty, of which sixteen were rules,
 four were consequences, and `identity` was missing. The four arithmetic axioms above and the `pow`
 lane are decided and not in the tree; they left with the library at `333e7b89`. `refl` is a rule
-(`kernel.rs:869`), and `sym` (`:1259`) and `trans` (`:1269`) are
+(`kernel.rs:871`), and `sym` (`:1261`) and `trans` (`:1271`) are
 functions of it.
+
+## What the kernel lost
+
+These were rules in this kernel before the proof library left at `333e7b89`, and nothing in the
+tree stands where they stood. They are named so that a reader of the sections above knows a gap is a
+gap, and not a page that forgot to mention it. No number appears here on purpose: the day this needs
+a count is the day it has become a table.
+
+- `succ_inj`: a successor is injective, so `S(a) = S(b)` gives `a = b`. No rule takes a successor
+  apart, so two successors equal on the outside cannot be brought inside.
+- `succ_ne_zero`: no successor is zero, so `S(a) = 0` is false. Nothing in the tree refuses that
+  equation, which means the kernel cannot disprove it either.
+- `lit_ne`: two numerals written differently are different numbers. Without it the kernel cannot
+  tell two numerals apart by their spelling.
 
 ## 7. Still open
 
@@ -106,4 +120,4 @@ Three items, and none of them is decided:
   function with a proof of totality, or something else — is not settled.
 - **The script.** The tree refuses it by design today. Whether that refusal is
   permanent, and what would replace it, is not settled.
-_Generated from the tree at `299e4875`; every line above this one is compared by `cargo xtask kernel-doc --check`._
+_Generated from the tree at `5d9b7ebc`; every line above this one is compared by `cargo xtask kernel-doc --check`._

@@ -94,6 +94,20 @@ lane are decided and not in the tree; they left with the library at `333e7b89`. 
 (`kernel.rs:{{refl_line}}`), and `sym` (`:{{sym_line}}`) and `trans` (`:{{trans_line}}`) are
 functions of it.
 
+## What the kernel lost
+
+These were rules in this kernel before the proof library left at `333e7b89`, and nothing in the
+tree stands where they stood. They are named so that a reader of the sections above knows a gap is a
+gap, and not a page that forgot to mention it. No number appears here on purpose: the day this needs
+a count is the day it has become a table.
+
+- `succ_inj`: a successor is injective, so `S(a) = S(b)` gives `a = b`. No rule takes a successor
+  apart, so two successors equal on the outside cannot be brought inside.
+- `succ_ne_zero`: no successor is zero, so `S(a) = 0` is false. Nothing in the tree refuses that
+  equation, which means the kernel cannot disprove it either.
+- `lit_ne`: two numerals written differently are different numbers. Without it the kernel cannot
+  tell two numerals apart by their spelling.
+
 ## 7. Still open
 
 Three items, and none of them is decided:
