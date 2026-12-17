@@ -16,5 +16,4 @@ pow/monotone	hevc sps: the sizes are shifts a usize can take	the file that prove
 le/distinct	two numbers each at most the other are equal	the test that witnessed it was removed this round: `le_antisym_at` left at 333e7b89 and `Prop::Le` is not a variant any more (`<=` is the defined name `Env::le`), so the statement has to be restated before anything can witness it	proofs/ - owed, to be written
 add/injective	forall x y d. (x + d) = (y + d) -> x = y	the surface has no step that rewrites inside a hypothesis, which is what the induction hypothesis needs here	proofs/ - owed, to be written
 le/monotone	forall a b c. a <= b -> b <= c -> a <= c	`obtain` opens only the last existential hypothesis, so the two witnesses cannot both be taken apart	proofs/ - owed, to be written
-divmod/distinct	the remainder is under the divisor, from `DivMod`'s second conjunct	`DivMod` is a conjunction and the surface has no and-elimination step	proofs/ - owed, to be written
 divmod/injective	the quotient and the remainder are unique	uniqueness needs both conjuncts of two `DivMod` hypotheses and there is no and-elimination step	proofs/ - owed, to be written

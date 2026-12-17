@@ -87,7 +87,7 @@ pub const LABEL: &str = "derived about division";
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, none, test, theorem};
+use crate::cells::{cell, none, script, test, theorem};
 use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
@@ -183,11 +183,11 @@ cell! {
 cell! {
     row: "divmod",
     column: "distinct",
-    state: "owed",
-    evidence: [none("remainder_under_two")],
+    state: "proved",
+    evidence: [script("remainder_under_two", "library.proofs")],
     risk: "-",
     shape: "-",
-    note: "not statable: `DivMod` is a conjunction and the surface has no and-elimination step, so the second conjunct cannot be taken out of a hypothesis",
+    note: "`cases` is the word that opens a conjunction hypothesis, so the remainder is under the divisor at 15 steps",
 }
 
 cell! {
