@@ -61,7 +61,9 @@ above is what the tree already carries.
 
 ## 4. Ordinary induction — decided
 
-Ordinary induction is a special case of strong induction, not a second rule.
+Ordinary induction is not derived from strong induction in this kernel: `nat_strong_ind` is one step at a
+free variable and cannot bind on `0` and `S k`, so the case split that separates them is not a
+corollary of the rule here.
 
 **In the tree now:** the rule, and not the corollary. `nat_strong_ind` is one
 rule: one uniform step, no base case, and nothing that branches on a
@@ -73,7 +75,8 @@ the derivation is awkward: going from the uniform step to `p 0` and
 successor, and nothing among the rules decides which constructor a variable is.
 A reader looking for ordinary induction in this kernel is looking for a theorem
 that cannot be written, and the gap is the case principle, not strong induction.
-This section's decision stands as written; the paragraph is what the tree says
+The decision this section records is the one above: the kernel keeps the rule it has, and the case
+principle is not in it.
 about it.
 
 ## 5. The counter — decided
