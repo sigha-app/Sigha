@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(same.concl(), &self_pair.equivalent(&self_pair));
         assert!(same.hyps().is_empty());
         assert_eq!(same.steps(), 1);
-        assert!(matches!(Fraction::literal(0, 0), Err(Error::Refused(_.to_string()))));
+        assert!(matches!(Fraction::literal(0, 0), Err(Error::Refused(_))));
     }
 
     #[test]

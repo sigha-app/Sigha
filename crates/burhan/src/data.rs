@@ -1534,7 +1534,7 @@ mod tests {
     fn a_numeral_past_the_largest_one_is_refused_not_wrapped() {
         let env = list_env();
         let past = Term::Succ(Box::new(Term::Lit(u128::MAX)));
-        assert!(matches!(env.normalize(&past), Err(Error::Refused(_.to_string()))));
+        assert!(matches!(env.normalize(&past), Err(Error::Refused(_))));
     }
 
     #[test]

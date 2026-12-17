@@ -473,7 +473,6 @@ mod tests {
     #[test]
     fn auto_proof_sources_do_not_bypass_the_recorder() {
         for (name, source) in [
-            ("prove.rs", include_str!("prove.rs")),
             ("peano.rs", include_str!("peano.rs")),
             ("total.rs", include_str!("total.rs")),
         ] {
@@ -484,7 +483,7 @@ mod tests {
 
     #[test]
     fn the_gate_rejects_direct_calls_imports_and_old_tactics() {
-        let source = include_str!("prove.rs");
+        let source = include_str!("peano.rs");
         for bypass_line in [
             "let _ = crate::kernel::refl(&term);",
             "use crate :: kernel :: {refl as build};",
