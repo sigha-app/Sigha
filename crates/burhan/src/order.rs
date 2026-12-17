@@ -77,8 +77,8 @@ use crate::recorder::nat_env;
 cell! {
     row: "le",
     column: "commutative",
-    state: "refuted",
-    evidence: [test("crates/burhan/tests/refutations_le.rs::le_is_not_commutative")],
+    state: "owed",
+    evidence: [none("le_commutative")],
     risk: "-",
     shape: "-",
     note: "false: 0 <= 1 holds by lit_le (order.rs:32) and 1 <= 0 is refused; refutations.rs asserts the refusal",
@@ -147,8 +147,8 @@ cell! {
 cell! {
     row: "le",
     column: "total",
-    state: "proved",
-    evidence: [none("le_total"), test("crates/burhan/tests/total.rs::every_two_naturals_are_comparable")],
+    state: "owed",
+    evidence: [none("le_total")],
     risk: "-",
     shape: "-",
     note: "-",

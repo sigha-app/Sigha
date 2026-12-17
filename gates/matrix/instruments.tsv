@@ -7,18 +7,5 @@
 # what it pins and what the number measures.
 #
 # test<TAB>pins<TAB>what it measures
-crates/burhan/tests/eisenstein_pilot.rs::eval_still_computes_both_sides_when_they_never_meet	steps < 12	a full computation of four numerals in the surface language
-crates/burhan/tests/eisenstein_pilot.rs::the_le_layer_proves_but_far_from_the_hand_built_route	87 records against the hand-built 7	succ_le_of_le by the surface prover, and the distance to the hand-built route
-crates/burhan/tests/eisenstein_pilot.rs::the_norm_bound_proves_by_eval	7 records	the norm bound by eval, equal to the hand-built proof
-crates/burhan/tests/eisenstein_pilot.rs::the_one_record_theorems_prove_by_script	3 records against the hand-built 1	merge and rewrite_in written as scripts
-crates/burhan/tests/gauss_transport.rs::the_transport_identity_builds_with_stack_to_spare	emittable, 237,751 records	shear_transports_representation, and the stack it needs
-crates/burhan/tests/grassmann_mul_add_right.rs::the_product_is_linear_on_the_right	1,535 records	(e_s + e_t) * e_u = e_s * e_u + e_t * e_u on every triple of blades
-crates/burhan/tests/grassmann_mul_add_right.rs::two_generators_is_the_shape	the shape on two generators	the same linearity at the smallest carrier where it can fail
-crates/burhan/tests/le_succ_cases.rs::the_slack_split_builds	67 records	the case lemma strong induction needs
-crates/burhan/tests/mirror_identity.rs::the_mirror_identity_is_registered_and_measures	emittable, 1,629 records / 6,985 occurrences	alpha * conj(alpha) = (N, 0) and its cost
 crates/burhan/tests/monomial_order_key.rs::the_prefix_case_does_not_survive_the_current_printed_form	the order on a prefix pair	whether the normaliser's ordering key survives multiplication when one printed form is a prefix of the other, which it does not for this printer: a space (32) sorts below `)` (41)
 crates/burhan/tests/monomial_order_key.rs::the_key_survives_multiplication_on_the_sample	more than 100 pairs	the same order over a sample large enough to say anything
-crates/burhan/tests/preimage_witness.rs::the_quotient_at_the_unit_denominator	9 records	the preimage's statement shape on an instance
-crates/burhan/tests/preimage_witness.rs::the_region_existential_takes_a_witness	30 records	the existential the region half has to end in
-crates/burhan/tests/z_pilot.rs::the_hand_built_routes_are_the_shorter_ones	122/302, 21/21, 113/241 against 52/52	the Z layer as a script, route by route, against the hand-built proofs
-crates/burhan/tests/z_pilot.rs::the_three_integer_theorems_are_proved_by_script	3 records each	z_refl, z_add_zero and z_neg written in the surface language

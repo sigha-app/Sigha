@@ -116,7 +116,7 @@ fn script_row(root: &Path, row: &Row) -> Result<(), String> {
     let (ok, text) = call(root, "./target/debug/burhan-script", &[&path])?;
     let steps = text
         .split_whitespace()
-        .find_map(|w| w.strip_prefix("steps="))
+        .find_map(|w| w.strip_prefix("kernel_steps=").or_else(|| w.strip_prefix("steps=")))
         .map(|s| s.to_string());
     match (ok, row.steps.is_empty()) {
         (true, false) => match steps {
