@@ -622,8 +622,10 @@ fn parse_cell(rel: &str, line: usize, body: &str) -> Result<Cell, String> {
                     // with the reason in the commit.
                     "none" => {
                         f.trivia().map_err(at)?;
-                        f.expect(b')', "`)` after `none`").map_err(at)?;
-                        evidence.push("none".to_string());
+                        let nname = f.string().map_err(at)?;
+                        f.trivia().map_err(at)?;
+                        f.expect(b')', "`)` after a `none`'s name").map_err(at)?;
+                        evidence.push(format!("none {nname}"));
                     }
                     other => {
                         return Err(at(format!(
@@ -2325,7 +2327,25 @@ fn citations_resolve(root: &Path, cells: &[Cell]) -> Vec<String> {
     for cell in cells {
         for piece in cell.evidence.split(';') {
             let piece = piece.trim();
-            if piece == "none" {
+            if let Some(nname) = piece.strip_prefix("none ") {
+                let row = format!("{} / {}", cell.row, cell.column);
+                // A script that exists is not a proof: `zero_le.script` sits there and does
+                // not run, because the `le` tactic went. The rule is that a script which
+                // *closes* makes `none` a lie; one that refuses is what `none` is for.
+                let path = root.join("crates/burhan/proofs").join(format!("{nname}.script"));
+                if path.exists() {
+                    let closes = std::process::Command::new("./target/debug/burhan-script")
+                        .arg(&path)
+                        .current_dir(root)
+                        .output()
+                        .map(|o| o.status.success())
+                        .unwrap_or(false);
+                    if closes {
+                        out.push(format!(
+                            "{row}: says `none` for `{nname}` and `proofs/{nname}.script` closes - a proof nobody recorded"
+                        ));
+                    }
+                }
                 continue;
             }
             if let Some(rest) = piece.strip_prefix("script ") {
@@ -2455,7 +2475,7 @@ pub fn run(args: &[String]) -> i32 {
     // The backlog as a number that moves, on every run, next to the row count. A row that
     // says `none` is a promise the law should be proved; a silence would be a number that
     // nobody can see going down.
-    let none_rows = cells.iter().filter(|c| c.evidence.split(';').any(|p| p.trim() == "none")).count();
+    let none_rows = cells.iter().filter(|c| c.evidence.split(';').any(|p| p.trim().starts_with("none "))).count();
     eprintln!("matrix: {} row(s), {none_rows} with no proof yet", cells.len());
     let stale = citations_resolve(&root, &cells);
     if !stale.is_empty() {

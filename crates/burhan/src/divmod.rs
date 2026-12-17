@@ -158,7 +158,7 @@ pub const LABEL: &str = "derived about division";
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, test, theorem};
+use crate::cells::{cell, none, test, theorem};
 use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
@@ -215,7 +215,7 @@ cell! {
     row: "divmod",
     column: "identity",
     state: "proved",
-    evidence: [theorem("divmod_identity", "divmod.rs", 784, "8a961b7832fdd3d8"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
+    evidence: [none("divmod_identity"), test("crates/burhan/tests/proofs.rs::dividing_by_one_keeps_the_number"), test("crates/burhan/tests/bounds.rs::dpb_the_long_term_index_is_carried_whole_by_the_i32_it_is_stored_in")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -235,7 +235,7 @@ cell! {
     row: "divmod",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("remainder_le_divisor", "divmod.rs", 289, "8745c7f47e798a34"), theorem("quotient_le_dividend", "divmod.rs", 304, "88f08217cb1916b3"), theorem("divmod_bounds", "bounds.rs", 204, "a6c200d2cf4aa733"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
+    evidence: [none("remainder_le_divisor"), none("quotient_le_dividend"), none("divmod_bounds"), test("crates/burhan/tests/bounds.rs::division_bounds_both_outputs_from_the_division_alone")],
     risk: "-",
     shape: "-",
     note: "the remainder stays below the divisor; the quotient and its product with the divisor stay at most the dividend",
@@ -245,7 +245,7 @@ cell! {
     row: "divmod",
     column: "total",
     state: "proved",
-    evidence: [theorem("divmod_total", "divmod.rs", 1014, "08da5a558cacef16"), test("crates/burhan/tests/proofs.rs::division_is_total")],
+    evidence: [none("divmod_total"), test("crates/burhan/tests/proofs.rs::division_is_total")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -255,7 +255,7 @@ cell! {
     row: "divmod",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("remainder_under_two", "divmod.rs", 366, "7b58de2c31131a7a")],
+    evidence: [none("remainder_under_two")],
     risk: "-",
     shape: "-",
     note: "the divisor is the literal 2; there is no lemma for a general divisor",
@@ -265,7 +265,7 @@ cell! {
     row: "divmod",
     column: "injective",
     state: "proved",
-    evidence: [theorem("divmod_unique", "divmod.rs", 636, "f3e6b42001645803"), theorem("euclidean_division", "divmod.rs", 666, "d89fa866aafcb4dd")],
+    evidence: [none("divmod_unique"), none("euclidean_division")],
     risk: "-",
     shape: "-",
     note: "the relation is functional without being a function: two pairs that carry the same dividend at the same divisor have the same quotient and the same remainder",
@@ -275,7 +275,7 @@ cell! {
     row: "divmod",
     column: "transport",
     state: "proved",
-    evidence: [theorem("divmod_congr_left", "divmod.rs", 323, "f8e667ea199ea080"), theorem("divmod_congr_divisor", "divmod.rs", 342, "65a37006459a9548"), test("crates/burhan/tests/proofs.rs::a_dividend_that_changed_by_an_equation_keeps_its_division")],
+    evidence: [none("divmod_congr_left"), none("divmod_congr_divisor"), test("crates/burhan/tests/proofs.rs::a_dividend_that_changed_by_an_equation_keeps_its_division")],
     risk: "-",
     shape: "-",
     note: "the dividend's transport and the divisor's, both derived from `divmod_intro` and the two equations a division carries; `Ceil` still has none, and it cannot have one from a `Ceil` theorem alone because the theorem does not carry the `S(e) = k` premise `ceil_intro` checks",

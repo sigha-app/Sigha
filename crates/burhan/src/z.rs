@@ -86,7 +86,7 @@ pub const LABEL: &str = "derived about integers";
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, test, theorem};
+use crate::cells::{cell, none, script, test, theorem};
 use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
@@ -103,7 +103,7 @@ cell! {
     row: "z",
     column: "commutative",
     state: "proved",
-    evidence: [theorem("z_add_comm", "z.rs", 61, "f760f7506c2a2b63"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_order")],
+    evidence: [none("z_add_comm"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_order")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -113,7 +113,7 @@ cell! {
     row: "z",
     column: "associative",
     state: "proved",
-    evidence: [theorem("z_add_assoc", "z.rs", 78, "c2b4192286bcf8fb"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_bracketing")],
+    evidence: [none("z_add_assoc"), test("crates/burhan/tests/proofs.rs::integer_addition_does_not_depend_on_the_bracketing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -143,7 +143,7 @@ cell! {
     row: "z",
     column: "identity",
     state: "proved",
-    evidence: [theorem("z_refl", "z.rs", 40, "9f1b859492be1eb0")],
+    evidence: [script("z_refl", "proofs/z_refl.script")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -153,7 +153,7 @@ cell! {
     row: "z",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("z_cancel_right", "z.rs", 127, "d1b9fc0322db5da3"), test("crates/burhan/tests/proofs.rs::an_integer_cancels_out_of_a_sum")],
+    evidence: [none("z_cancel_right"), test("crates/burhan/tests/proofs.rs::an_integer_cancels_out_of_a_sum")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -163,7 +163,7 @@ cell! {
     row: "z",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("z_le_add", "zorder.rs", 313, "eb23a1b84bdfc7a8"), theorem("z_le_scale", "zorder.rs", 272, "00b9c67490729161"), test("crates/burhan/tests/proofs.rs::the_integer_order_survives_adding_and_scaling")],
+    evidence: [none("z_le_add"), none("z_le_scale"), test("crates/burhan/tests/proofs.rs::the_integer_order_survives_adding_and_scaling")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -173,7 +173,7 @@ cell! {
     row: "z",
     column: "total",
     state: "proved",
-    evidence: [theorem("z_le_total", "zorder.rs", 211, "365342f8fc03db28"), test("crates/burhan/tests/proofs.rs::the_integer_order_is_total")],
+    evidence: [none("z_le_total"), test("crates/burhan/tests/proofs.rs::the_integer_order_is_total")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -183,7 +183,7 @@ cell! {
     row: "z",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("z_distinct", "z.rs", 172, "d9dde8494ffee8ab"), test("crates/burhan/tests/proofs.rs::two_different_integers_are_different")],
+    evidence: [none("z_distinct"), test("crates/burhan/tests/proofs.rs::two_different_integers_are_different")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -193,7 +193,7 @@ cell! {
     row: "z",
     column: "injective",
     state: "proved",
-    evidence: [theorem("z_injective", "z.rs", 155, "0c53d29e9c1721ba"), test("crates/burhan/tests/proofs.rs::writing_a_natural_as_an_integer_loses_nothing")],
+    evidence: [none("z_injective"), test("crates/burhan/tests/proofs.rs::writing_a_natural_as_an_integer_loses_nothing")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -203,7 +203,7 @@ cell! {
     row: "z",
     column: "transport",
     state: "proved",
-    evidence: [theorem("z_trans", "z.rs", 665, "4da6c9a8247241cf"), theorem("z_sym", "z.rs", 46, "35620a13bc9e1dd2"), test("crates/burhan/tests/integers.rs::two_integer_equalities_compose"), test("crates/burhan/tests/integers.rs::symmetry_is_reversible")],
+    evidence: [none("z_trans"), none("z_sym"), test("crates/burhan/tests/integers.rs::two_integer_equalities_compose"), test("crates/burhan/tests/integers.rs::symmetry_is_reversible")],
     risk: "-",
     shape: "-",
     note: "-",

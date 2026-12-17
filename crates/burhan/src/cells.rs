@@ -117,7 +117,7 @@ pub enum Evidence {
     /// none says `none`, which is a promise the law should be proved and never a way to say
     /// it was given up on.
     Script { name: &'static str, path: &'static str },
-    None,
+    None { name: &'static str },
 }
 
 /// One cell, as [`cell!`] writes it.
@@ -262,9 +262,13 @@ pub const fn script(name: &'static str, path: &'static str) -> Evidence {
     Evidence::Script { name, path }
 }
 
-/// A row with no proof yet. A promise, not a concession.
-pub const fn none() -> Evidence {
-    Evidence::None
+/// A row with no proof yet, named so the claim can be checked.
+///
+/// A claim with no name cannot be checked, and a claim that cannot be checked is the thing
+/// this tree has spent a day removing. The name is what lets the gate refuse a row that
+/// says `none` while a script for it sits in `proofs/`.
+pub const fn none(name: &'static str) -> Evidence {
+    Evidence::None { name }
 }
 
 /// A test by its path and its name, for a cell's evidence list.
@@ -285,7 +289,7 @@ pub const fn test(path: &'static str) -> Evidence {
 ///     row: "add",
 ///     column: "commutative",
 ///     state: "proved",
-///     evidence: [theorem("add_comm", "peano.rs", 387, "2160a00d099c0415")],
+///     evidence: [none("add_comm")],
 ///     risk: "-",
 ///     shape: "-",
 ///     note: "-",

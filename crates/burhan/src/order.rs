@@ -61,7 +61,7 @@ pub const LABEL: &str = "derived about <=";
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, test, theorem};
+use crate::cells::{cell, none, script, test, theorem};
 use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
@@ -118,7 +118,7 @@ cell! {
     row: "le",
     column: "identity",
     state: "proved",
-    evidence: [theorem("le_refl", "order.rs", 21, "a633e52830ff63c2"), theorem("zero_le", "order.rs", 27, "9d7fa65acecf5a9d")],
+    evidence: [script("le_refl", "proofs/le_refl.script"), none("zero_le")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -128,7 +128,7 @@ cell! {
     row: "le",
     column: "cancellation",
     state: "proved",
-    evidence: [theorem("le_cancel_right", "order.rs", 204, "7e8f40f3e2d1343f"), test("crates/burhan/tests/proofs.rs::a_term_cancels_on_the_right_of_an_inequality")],
+    evidence: [none("le_cancel_right"), test("crates/burhan/tests/proofs.rs::a_term_cancels_on_the_right_of_an_inequality")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -138,7 +138,7 @@ cell! {
     row: "le",
     column: "monotone",
     state: "proved",
-    evidence: [theorem("le_trans", "order.rs", 139, "70fac73972266d89")],
+    evidence: [none("le_trans")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -148,7 +148,7 @@ cell! {
     row: "le",
     column: "total",
     state: "proved",
-    evidence: [theorem("le_total", "total.rs", 207, "9e98d6732d4d19e2"), test("crates/burhan/tests/total.rs::every_two_naturals_are_comparable")],
+    evidence: [none("le_total"), test("crates/burhan/tests/total.rs::every_two_naturals_are_comparable")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -158,7 +158,7 @@ cell! {
     row: "le",
     column: "distinct",
     state: "proved",
-    evidence: [theorem("le_antisym", "order.rs", 474, "607b077e77485c12"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
+    evidence: [none("le_antisym"), test("crates/burhan/src/order.rs::two_numbers_each_at_most_the_other_are_the_same")],
     risk: "-",
     shape: "-",
     note: "two numbers each at most the other are equal: `add_cancel_at` on `(k + j) + a = 0 + a` gives `k + j = 0`, and `peano::zero_sum_all` gives `k = 0`. That theorem is still `pending` in this matrix: the cell is proved and it leans on one theorem with no cell, named here rather than smoothed over",
@@ -178,7 +178,7 @@ cell! {
     row: "le",
     column: "transport",
     state: "proved",
-    evidence: [theorem("le_congr_left", "order.rs", 124, "a36be31478f134fb"), theorem("le_congr_right", "order.rs", 107, "4f2425d2bff2241f")],
+    evidence: [none("le_congr_left"), none("le_congr_right")],
     risk: "-",
     shape: "-",
     note: "-",
