@@ -2501,6 +2501,17 @@ fn citations_resolve(root: &Path, cells: &[Cell]) -> Vec<String> {
                     out.push(format!("{row}: cites `{sname}` at {path}, and that file is not there"));
                 } else if path.ends_with("library.proofs") && !library.contains_key(sname) {
                     out.push(format!("{row}: cites `{sname}` in the library, and it has no entry by that name"));
+                } else if path.ends_with("library.proofs")
+                    && !library[sname].starts_with("closed")
+                {
+                    // An entry can be there and never have closed: `z/identity` cited
+                    // `z_refl` for weeks, and the row was `proved` on a script the
+                    // kernel refused at step five. Resolving a name is not the check;
+                    // the state the run recorded is.
+                    out.push(format!(
+                        "{row}: cites `{sname}` in the library, and its state is `{}` - a cell proved on an entry that did not close",
+                        library[sname]
+                    ));
                 }
                 continue;
             }
