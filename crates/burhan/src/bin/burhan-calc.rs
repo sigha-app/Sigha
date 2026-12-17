@@ -19,6 +19,7 @@ fn usage() {
     eprintln!("usage: burhan-calc \"<statement>\"");
     eprintln!("       burhan-calc --artifact \"<statement>\"   print the artifact text only");
     eprintln!("       burhan-calc --check <file>              replay an artifact text");
+    eprintln!("       burhan-calc --simplify \"<term>\"       the canonical form, add and mul only");
     eprintln!();
     eprintln!("a statement is the statement position of the source language, with every free");
     eprintln!("name a natural-number variable: a + b = b + a is forall a. forall b. a + b = b + a");
@@ -36,6 +37,23 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         };
         return check(path);
+    }
+    if args[0] == "--simplify" {
+        let text = args[1..].join(" ");
+        if text.trim().is_empty() {
+            usage();
+            return ExitCode::from(2);
+        }
+        return match burhan::simplify::canonical(&text) {
+            Ok(canonical) => {
+                print!("{}", canonical.render());
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("simplify: {error}");
+                ExitCode::from(2)
+            }
+        };
     }
     let artifact_only = args.iter().any(|a| a == "--artifact");
     let statement = args

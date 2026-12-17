@@ -584,7 +584,7 @@ fn row_text(entries: &[burhan::catalogue::Entry]) -> String {
     let mut out = String::new();
     for e in entries {
         out.push_str(&format!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             e.module,
             e.name,
             e.occurrences,
@@ -598,7 +598,8 @@ fn row_text(entries: &[burhan::catalogue::Entry]) -> String {
                 .map(|(r, n)| format!("{r}={n}"))
                 .collect::<Vec<_>>()
                 .join(";"),
-            e.derivation
+            e.derivation,
+            e.steps
         ));
     }
     out
@@ -678,7 +679,7 @@ fn dump_rows(path: &str) -> Result<(), String> {
     let mut out = String::new();
     for e in &entries {
         out.push_str(&format!(
-            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "ROW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             e.module,
             e.name,
             e.occurrences,
@@ -692,7 +693,8 @@ fn dump_rows(path: &str) -> Result<(), String> {
                 .map(|(r, n)| format!("{r}={n}"))
                 .collect::<Vec<_>>()
                 .join(";"),
-            e.derivation
+            e.derivation,
+            e.steps
         ));
     }
     std::fs::write(path, out).map_err(|e| format!("cannot write {path}: {e}"))
@@ -757,6 +759,13 @@ fn parse_rows(text: &str) -> Result<Vec<burhan::catalogue::Entry>, String> {
             derivation: f.next().unwrap_or("").to_string(),
             trace_complete: trace == "1",
             prover_backed: prover,
+            // The eleventh field: `Thm::steps`, beside `occurrences` because the two
+            // are different numbers and a row that carried one under the other's name
+            // is the mistake this file exists to prevent.
+            steps: f
+                .next()
+                .and_then(|v| v.parse().ok())
+                .ok_or_else(|| format!("catalogue: {name} carries no step count, and the row format has eleven fields"))?,
         });
     }
     Ok(out)

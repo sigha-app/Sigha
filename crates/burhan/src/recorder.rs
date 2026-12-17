@@ -233,7 +233,7 @@ pub(crate) fn distinct_steps(step: &Step) -> usize {
 /// question "is this derivation complete" is asked here, once, and everything
 /// that measures a proof reads the answer from here instead of deciding for
 /// itself what a missing record means.
-pub(crate) fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
+pub fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
     // No derivation at all is not a hole: the recorder is only on where something asks
     // for the artifact, and a theorem built by a kernel call has no derivation to be
     // missing a piece of. A hole is a derivation that exists and has a premise nobody
@@ -266,7 +266,7 @@ pub(crate) fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
 /// `Thm::steps` counts uses inside the kernel's own bookkeeping; this is the same
 /// question asked of the record, and it is the number a route is ranked on. A theorem
 /// with no record answers with `steps`, because that is the only count there is.
-pub(crate) fn occurrences(theorem: &Thm) -> usize {
+pub fn occurrences(theorem: &Thm) -> usize {
     fn uses(step: &Step) -> usize {
         1 + step
             .premises
@@ -285,7 +285,7 @@ pub(crate) fn occurrences(theorem: &Thm) -> usize {
 }
 
 /// Which of the three states this theorem's derivation is in, named.
-pub(crate) fn derivation_state(theorem: &Thm) -> &'static str {
+pub fn derivation_state(theorem: &Thm) -> &'static str {
     if recorded(theorem).is_none() {
         return "no-derivation";
     }

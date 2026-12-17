@@ -1038,7 +1038,7 @@ fn rewrite_prop(p: &Prop, from: &Term, to: &Term) -> Prop {
 
 // --- identity: a polynomial, and what it costs ------------------------------
 
-type Poly = Vec<(u128, Vec<Term>)>;
+pub(crate) type Poly = Vec<(u128, Vec<Term>)>;
 
 fn term_key(t: &Term) -> String {
     format!("{t:?}")
@@ -1062,7 +1062,7 @@ fn push_mono(out: &mut Poly, c: u128, m: Vec<Term>) -> Option<()> {
     Some(())
 }
 
-fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
+pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
     let mut out = match t {
         Term::App(f, args) if args.len() == 2 => match f.head() {
             Some(n) if n == add => {

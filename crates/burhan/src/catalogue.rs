@@ -41,13 +41,38 @@ pub struct Entry {
     pub free: Vec<String>,
     /// The kernel steps behind it, counted once per record.
     ///
-    /// This is `Thm::steps`. The row used to carry `occurrences` beside it - a
-    /// lemma counted once per use - and `derivation`, `trace_complete` and
-    /// `prover_backed` beside that. All four described the derivation the old
-    /// `Thm` kept, the new one keeps none, and they are retired rather than
-    /// replaced: a different number under an old name is worse than a missing
-    /// one.
+    /// This is `Thm::steps`.
     pub steps: usize,
+    /// Rule applications, counted once per use: a premise used twice counts twice.
+    ///
+    /// This is `recorder::occurrences` and not `Thm::steps`: the two disagree for a
+    /// proof that shares a sub-proof, and the pin's totals are this one.
+    ///
+    /// Retired at `92a49986` because the `Thm` of that day kept no derivation and a
+    /// count of shared premise uses had nothing to count, and restored when the
+    /// recorder returned: `98dc737d` gave the wrappers back their records, so the
+    /// number has the same meaning it had before it went. It has moved twice, which
+    /// is why the dates are here.
+    pub occurrences: usize,
+    /// Whether the derivation behind it can be emitted: `recorder::derivation_state`.
+    ///
+    /// Retired at `92a49986`, restored with `occurrences` when the recorder returned.
+    pub derivation: String,
+    /// Whether the recorded derivation is complete: every rule application in it
+    /// has a record of what it was applied to. A theorem whose derivation is not
+    /// complete is measured through part of itself, and this is the field that says
+    /// so instead of leaving it to be inferred from a count.
+    ///
+    /// Retired at `92a49986`, restored with `occurrences` when the recorder returned.
+    pub trace_complete: bool,
+    /// Whether a search closed part of this derivation: `prove` answered a goal the
+    /// tree did not write a proof for, and this theorem is built on that answer. A
+    /// prover-backed theorem is still a theorem - the kernel checked every step - but
+    /// it is not a proof somebody wrote, and the index says which is which instead of
+    /// leaving the two in one pile.
+    ///
+    /// Retired at `92a49986`, restored with `occurrences` when the recorder returned.
+    pub prover_backed: bool,
     /// The rule applications behind it, by rule name.
     pub rules: Vec<(String, usize)>,
 }
@@ -107,6 +132,10 @@ pub fn build_module(module: &str) -> Result<Vec<Entry>, Error> {
             under: thm.hyps().iter().map(show).collect(),
             free: free_vars(thm.concl()),
             steps: thm.steps(),
+            occurrences: crate::recorder::occurrences(&thm),
+            derivation: crate::recorder::derivation_state(&thm).to_string(),
+            trace_complete: crate::recorder::trace_complete(&thm).is_ok(),
+            prover_backed: thm.rule_uses().iter().any(|(rule, _)| *rule == "search"),
             rules: thm.rule_uses().into_iter().map(|(r, n)| (r.to_string(), n)).collect(),
         });
     }
