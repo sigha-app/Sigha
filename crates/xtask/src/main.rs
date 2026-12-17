@@ -15,6 +15,7 @@ mod guard;
 mod git_identity;
 mod hooks;
 mod prepush;
+mod probes;
 mod push;
 mod json;
 mod lanes;
@@ -203,6 +204,7 @@ fn main() {
         Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
         Some("claims") => std::process::exit(claims::run(&args[1..])),
+        Some("probes") => std::process::exit(probes::run(&args[1..])),
         Some("lanes") => std::process::exit(lanes::run(&args[1..])),
         Some("generated") => std::process::exit(generated::run(&args[1..])),
         Some("clippy-sites") => std::process::exit(clippy_sites::run(&args[1..])),
