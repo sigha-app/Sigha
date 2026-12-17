@@ -152,9 +152,6 @@ pub enum Tactic {
     Left,
     Right,
     Assumption,
-    /// `exact_law <name>`: a law from the library, at the arguments the goal
-    /// fixes. The name is a law's, not a hypothesis's.
-    ExactLaw(String),
     /// `le`: a `Le(a, b, k)` goal becomes the equation `a + k = b`.
     ///
     /// The order's meaning is the equation behind it, and the witness is already
@@ -168,8 +165,6 @@ pub enum Tactic {
     /// says so: whatever proves the equation is the proof of the integer claim,
     /// by `z_intro`. Nothing is guessed and no rule is added.
     Zeq,
-    /// `eval`: a goal between two closed numeral expressions, computed.
-    Eval,
     /// `identity`: close a goal whose two sides are one polynomial in the
     /// environment's `add` and `mul`. The kernel's own computational rule, and
     /// the one the migrated theorems are written with.
@@ -817,13 +812,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "left" => tactics.push(Tactic::Left),
             "right" => tactics.push(Tactic::Right),
             "assumption" => tactics.push(Tactic::Assumption),
-            "exact_law" => {
-                let (law, _) = c.ident()?;
-                tactics.push(Tactic::ExactLaw(law));
-            }
             "le" => tactics.push(Tactic::Le),
             "zeq" => tactics.push(Tactic::Zeq),
-            "eval" => tactics.push(Tactic::Eval),
             "identity" => tactics.push(Tactic::Identity),
             "exists" => tactics.push(Tactic::Exists(parse_term(c)?)),
             "obtain" => {

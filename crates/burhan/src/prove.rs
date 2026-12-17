@@ -823,35 +823,10 @@ pub(crate) fn run_script(
             Tactic::Left => &crate::tactics::OrLeft,
             Tactic::Le => &crate::tactics::Le,
             Tactic::Zeq => &crate::tactics::Zeq,
-            Tactic::Eval => &crate::tactics::Eval,
             Tactic::Right => &crate::tactics::OrRight,
             Tactic::Apply(_) => {
                 return Err(format!(
                     "step {number} (`apply`): the surface has this form and this build has no step for it"
-                ))
-            }
-            Tactic::ExactLaw(name) => {
-                let step = crate::tactics::ExactLaw { name };
-                let found = step.apply(&goal).map_err(|error| {
-                    format!("step {number} (`exact_law {name}`): the kernel refused it: {error:?}")
-                })?;
-                match found {
-                    Some(Outcome::Closed(theorem)) => {
-                        steps += 1;
-                        closed = Some(theorem);
-                    }
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`exact_law {name}`): the law does not conclude this goal at the arguments the goal fixes: {}",
-                            crate::peano::show(goal.target())
-                        ))
-                    }
-                }
-                continue;
-            }
-            Tactic::Exists(_) | Tactic::Obtain(_) => {
-                return Err(format!(
-                    "step {number}: `exists` and `obtain` are the kernel walker's steps, and this engine has no meaning for them yet"
                 ))
             }
             Tactic::Intros => unreachable!("handled above"),
