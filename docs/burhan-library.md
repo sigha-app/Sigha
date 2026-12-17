@@ -1,6 +1,6 @@
 # The burhan library
 
-42 entries, 366 kernel steps and 88 auxiliary variables over all of them.
+47 entries, 514 kernel steps and 97 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -52,3 +52,8 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `bezout_successor` | `closed steps=9 aux_vars=1` | `forall a. (exists k. a = k + 1) -> (exists x. exists y. a * x = (a + 1) * y + 1)` | 9 | 1 | `a Bézout instance from the proposer: `a = k + 1` gives x = a, y = k, and `a*a = (a+1)*k + 1` is one polynomial identity` |
 | `add_congruence` | `closed steps=35 aux_vars=4` | `forall a. forall b. forall c. forall d. a = b -> c = d -> a + c = b + d` | 35 | 4 | `the combination step the region bridge needs: two equations, added` |
 | `add_congruence_cited` | `closed steps=7 aux_vars=4` | `forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s` | 7 | 4 | `the same law by citation: one word instead of re-deriving it, which is what the surface could not say before `exact_law`` |
+| `norm_witness` | `closed steps=44 aux_vars=3` | `forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)` | 44 | 3 | `the statement this entry was refused for, closed: the witness polynomial it was missing is `a*b + 2*(k*(a+b)) + k*k`. It is the two-premise form, and it is the measurement that says the triangle condition is the one that binds - with `imp_intro` discharging a premise the proof never used, a statement's hypotheses are no longer a claim about what it needs, so this form is the one that carries that information` |
+| `corner_mixed` | `closed steps=44 aux_vars=3` | `forall d. forall b. forall N. (2*d + b <= N (witness k)) -> ((d*d + d*b + b*b) <= N*N (witness t))` | 44 | 3 | `the same bound at the mixed corner's shape: the premise is `2*d + b <= N`, the conclusion is `d*d + d*b + b*b <= N*N`, and the witness is the same polynomial with `d` in the place of `a`` |
+| `corner_region` | `closed steps=46 aux_vars=3` | `forall a. forall b. forall N. (2*a <= b + N (witness j)) -> (2*b <= a + N (witness i)) -> (a + b <= N (witness k)) -> ((a*a + a*b + b*b) <= N*N (witness t))` | 46 | 3 | `the region exactly as the bridge will state it: the two triangle conditions and `a + b <= N`, and the bound. This is the entry for the corner; `norm_witness` states the same conclusion from the triangle condition alone and is the measurement of which premise binds` |
+| `corner_region_holds` | `closed steps=5 aux_vars=0` | `(2*1 <= 1 + 1 (witness w)) /\ (2*1 <= 1 + 1 (witness w2))` | 5 | 0 | `half of the refutation of the two-premise region form: `(1,1,1)` is in the region, both triangle conditions hold with witness zero, and this is the kernel's word for it` |
+| `corner_region_is_false` | `closed steps=9 aux_vars=0` | `(exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False` | 9 | 0 | `the other half: at `(1,1,1)` the conclusion `a*a + a*b + b*b <= N*N` is `3 <= 1`, and this proves `3 + t = 1` has no solution. With `corner_region_holds` it is the pair that says the region form without `a + b <= N` is false` |

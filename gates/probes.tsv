@@ -85,3 +85,8 @@ rewrite_inside_a_product	script	rewrite_inside_a_product	19	closed		the part is 
 bezout_successor	script	bezout_successor	9	closed		forall a. (exists k. a = add(k, 1)) -> (exists x. exists y. mul(a, x) = add(mul(add(a, 1), y), 1))
 add_congruence	script	add_congruence	35	closed		forall a. forall b. forall c. forall d. (a = b -> (c = d -> add(a, c) = add(b, d)))
 add_congruence_cited	script	add_congruence_cited	7	closed		forall p. forall q. forall r. forall s. (p = q -> (r = s -> add(p, r) = add(q, s)))
+norm_witness	script	norm_witness	44	closed		forall a. forall b. forall N. ((exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N))
+corner_mixed	script	corner_mixed	44	closed		forall d. forall b. forall N. ((2*d + b <= N) -> (d*d + d*b + b*b <= N*N))
+corner_region	script	corner_region	46	closed		forall a. forall b. forall N. (2*a <= b + N -> (2*b <= a + N -> (a + b <= N -> a*a + a*b + b*b <= N*N)))
+corner_region_holds	script	corner_region_holds	5	closed		(2*1 <= 1 + 1) and (2*1 <= 1 + 1)
+corner_region_is_false	script	corner_region_is_false	9	closed		(exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False
