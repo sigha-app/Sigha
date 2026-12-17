@@ -603,9 +603,31 @@ fn parse_cell(rel: &str, line: usize, body: &str) -> Result<Cell, String> {
                         f.expect(b')', "`)` after a test's path").map_err(at)?;
                         evidence.push(format!("test {path}"));
                     }
+                    // A row that has a proof: the script the kernel runs. The citation
+                    // is the file, and the gate reads it the same way it reads a theorem's.
+                    "script" => {
+                        f.trivia().map_err(at)?;
+                        let sname = f.string().map_err(at)?;
+                        f.trivia().map_err(at)?;
+                        f.expect(b',', "`,` between a script's name and its file")
+                            .map_err(at)?;
+                        f.trivia().map_err(at)?;
+                        let path = f.string().map_err(at)?;
+                        f.trivia().map_err(at)?;
+                        f.expect(b')', "`)` after a script's path").map_err(at)?;
+                        evidence.push(format!("script {sname} {path}"));
+                    }
+                    // A row with no proof yet. It is a promise that the law should be
+                    // proved, never a way to say "we gave up": a row nobody wants goes,
+                    // with the reason in the commit.
+                    "none" => {
+                        f.trivia().map_err(at)?;
+                        f.expect(b')', "`)` after `none`").map_err(at)?;
+                        evidence.push("none".to_string());
+                    }
                     other => {
                         return Err(at(format!(
-                            "`{other}` is not an evidence kind; the two are theorem and test"
+                            "`{other}` is not an evidence kind; they are theorem, test, script and none"
                         )));
                     }
                 }
@@ -2303,6 +2325,18 @@ fn citations_resolve(root: &Path, cells: &[Cell]) -> Vec<String> {
     for cell in cells {
         for piece in cell.evidence.split(';') {
             let piece = piece.trim();
+            if piece == "none" {
+                continue;
+            }
+            if let Some(rest) = piece.strip_prefix("script ") {
+                let mut it = rest.split_whitespace();
+                let (Some(sname), Some(path)) = (it.next(), it.next()) else { continue };
+                let row = format!("{} / {}", cell.row, cell.column);
+                if !root.join("crates/burhan").join(path).exists() {
+                    out.push(format!("{row}: cites `{sname}` at {path}, and that file is not there"));
+                }
+                continue;
+            }
             let Some(rest) = piece.strip_prefix("theorem ") else { continue };
             let mut it = rest.split_whitespace();
             let (Some(tname), Some(where_)) = (it.next(), it.next()) else { continue };
@@ -2418,6 +2452,11 @@ pub fn run(args: &[String]) -> i32 {
     }
     // A citation that was true when written and nothing since. Both checks name the row,
     // and both run before either mode does anything with the grid.
+    // The backlog as a number that moves, on every run, next to the row count. A row that
+    // says `none` is a promise the law should be proved; a silence would be a number that
+    // nobody can see going down.
+    let none_rows = cells.iter().filter(|c| c.evidence.split(';').any(|p| p.trim() == "none")).count();
+    eprintln!("matrix: {} row(s), {none_rows} with no proof yet", cells.len());
     let stale = citations_resolve(&root, &cells);
     if !stale.is_empty() {
         for s in &stale {

@@ -110,6 +110,14 @@ pub enum Shape {
 pub enum Evidence {
     Theorem { name: &'static str, file: &'static str, line: u32, digest: &'static str },
     Test { path: &'static str },
+    /// A row whose proof is a script the kernel runs, rather than a function that builds it.
+    ///
+    /// The proofs that used to stand here were functions in `peano.rs` and its neighbours,
+    /// deleted at `333e7b89`. A row that has a proof today names the script; a row that has
+    /// none says `none`, which is a promise the law should be proved and never a way to say
+    /// it was given up on.
+    Script { name: &'static str, path: &'static str },
+    None,
 }
 
 /// One cell, as [`cell!`] writes it.
@@ -247,6 +255,16 @@ pub const fn theorem(
     digest: &'static str,
 ) -> Evidence {
     Evidence::Theorem { name, file, line, digest }
+}
+
+/// A row whose proof is a script: the name, and the file the kernel runs.
+pub const fn script(name: &'static str, path: &'static str) -> Evidence {
+    Evidence::Script { name, path }
+}
+
+/// A row with no proof yet. A promise, not a concession.
+pub const fn none() -> Evidence {
+    Evidence::None
 }
 
 /// A test by its path and its name, for a cell's evidence list.

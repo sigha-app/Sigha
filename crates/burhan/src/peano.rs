@@ -261,7 +261,7 @@ fn build_report() -> Result<String, Error> {
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, test, theorem};
+use crate::cells::{cell, script, test, theorem};
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts, apply_parts};
 
@@ -319,7 +319,7 @@ cell! {
     row: "add",
     column: "identity",
     state: "proved",
-    evidence: [theorem("add_zero", "peano.rs", 250, "29530be8e1531461")],
+    evidence: [script("add_zero", "proofs/add_zero.script")],
     risk: "-",
     shape: "-",
     note: "-",
