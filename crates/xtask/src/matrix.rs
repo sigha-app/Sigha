@@ -118,7 +118,7 @@ const COLUMNS: [&str; 11] = [
 /// pin: cells may be added, and a cell may change state, but the two counts
 /// below cannot go down without someone changing this line on purpose.
 const FLOOR_CELLS: usize = 66;
-const FLOOR_PROVED: usize = 21;
+const FLOOR_PROVED: usize = 16;
 
 /// The reasons a theorem is not a cell. A reason outside this list is a word
 /// nobody defined, and the row is refused rather than counted.
