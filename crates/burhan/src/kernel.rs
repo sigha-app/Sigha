@@ -324,7 +324,7 @@ impl Env {
     /// and a numeral is already a value.
     fn whnf(&self, t: &Term, red: &mut usize) -> Result<Term, Error> {
         if *red > FUEL {
-            return Err(Error::Shape("convert: the definition did not terminate"));
+            return Err(Error::Shape("identity: the definition did not terminate"));
         }
         match t {
             Term::App(f, args) => {
@@ -364,7 +364,7 @@ impl Env {
                     // the old kernel's `eval_lit` keeps the same discipline.
                     Term::Lit(n) => match n.checked_add(1) {
                         Some(k) => Term::Lit(k),
-                        None => return Err(Error::Shape("convert: the numeral overflows u128")),
+                        None => return Err(Error::Shape("identity: the numeral overflows u128")),
                     },
                     other => Term::Succ(Box::new(other)),
                 })
@@ -988,10 +988,19 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     }
     let goal = env.expand(goal)?;
     let same = match &goal {
-        Prop::Eq(a, b) => match (poly_of("add", "mul", a), poly_of("add", "mul", b)) {
-            (Some(x), Some(y)) => x == y,
-            _ => false,
-        },
+        Prop::Eq(a, b) => {
+            // Two stages, in this order: reduce each side with the environment's
+            // definitions, then compare what is left as polynomials in `add` and
+            // `mul`. The reduction is `Env::normal`, the same call `convert` made,
+            // and it is bounded by `FUEL`: a definition that does not reduce is a
+            // refusal, not a loop.
+            let a = env.normal(a)?.0;
+            let b = env.normal(b)?.0;
+            match (poly_of("add", "mul", &a), poly_of("add", "mul", &b)) {
+                (Some(x), Some(y)) => x == y,
+                _ => false,
+            }
+        }
         _ => false,
     };
     if !same {
