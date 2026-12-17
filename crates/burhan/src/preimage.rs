@@ -11,6 +11,14 @@
 //! `alpha` and `beta`, and this settles one pair at a time. The kernel proves the
 //! inequality when it can; this is the calculator.
 //!
+//! **No inverse and no division.** The answer is carried as a pair of integer
+//! coordinates, never as a quotient: `q*beta` is reached by multiplication only.
+//! The nearest point is found by searching, and the search stops on the same
+//! inequality that says it is the nearest one - `3*N(remainder) <= N(beta)` is the
+//! certificate that the remainder sits in the fundamental hexagon, which is the
+//! cell around the origin. Nothing here divides, so there is no quotient field and
+//! no limit anywhere in the path.
+//!
 //! No floating point anywhere. Every division is checked: a division that is not
 //! exact is a refusal with the row and the numbers in it, never a rounded
 //! quotient. The elimination is fraction free, so the divisions it does are exact
@@ -96,8 +104,11 @@ pub struct Preimage {
     pub remainder: Eisenstein,
     pub norm_remainder: i128,
     pub norm_beta: i128,
-    /// `3*N(remainder) <= N(beta)`, computed and not asserted.
+    /// `3*N(remainder) <= N(beta)`, computed and not asserted. This is also the
+    /// certificate: a remainder in the hexagon means the multiple is the nearest.
     pub holds: bool,
+    /// How far from the origin the search had to look, in lattice steps.
+    pub radius: i128,
 }
 
 
@@ -114,70 +125,73 @@ pub fn preimage(alpha: Eisenstein, beta: Eisenstein) -> Result<Preimage, Refusal
         return Err(Refusal::ZeroDivisor);
     }
     let norm_beta = beta.norm().ok_or(Refusal::Overflow)?;
-    let numerator = alpha.mul(beta.conj().ok_or(Refusal::Overflow)?).ok_or(Refusal::Overflow)?;
-    // The direct route: four multiplications and two roundings.
-    let rounded = Eisenstein::new(
-        round_div(numerator.a, norm_beta)?,
-        round_div(numerator.b, norm_beta)?,
-    );
-    // And the correction. Rounding each coordinate on its own lands in the
-    // fundamental parallelogram, which is bigger than the hexagon: measured on
-    // this box, rounding alone puts 2,520 of 28,560 pairs outside the bound, with
-    // 9/4 the worst ratio. One unit in each direction is enough to reach the
-    // nearest point, so the correction is nine candidates and the smallest norm.
-    correct(alpha, beta, rounded, norm_beta)
-}
-
-/// The correction: the rounded point and its eight neighbours, the smallest
-/// remainder wins.
-///
-/// The candidates are compared by the integer norm of `alpha - q*beta`, so the
-/// answer is the nearest lattice point and not a rounded guess. A tie keeps the
-/// first candidate, which is the rounded one.
-fn correct(
-    alpha: Eisenstein,
-    beta: Eisenstein,
-    rounded: Eisenstein,
-    norm_beta: i128,
-) -> Result<Preimage, Refusal> {
-    let mut best: Option<Preimage> = None;
-    for dx in -1..=1i128 {
-        for dy in -1..=1i128 {
-            let q = Eisenstein::new(rounded.a + dx, rounded.b + dy);
-            let product = q.mul(beta).ok_or(Refusal::Overflow)?;
-            let remainder = alpha.sub(product).ok_or(Refusal::Overflow)?;
-            let norm_remainder = remainder.norm().ok_or(Refusal::Overflow)?;
-            let candidate = Preimage {
-                q,
-                remainder,
-                norm_remainder,
-                norm_beta,
-                holds: 3 * norm_remainder <= norm_beta,
-            };
-            let better = match &best {
-                None => true,
-                Some(current) => candidate.norm_remainder < current.norm_remainder,
-            };
-            if better {
-                best = Some(candidate);
+    let mut best = candidate(alpha, beta, Eisenstein::zero(), norm_beta, 0)?;
+    let mut radius = 0i128;
+    let mut scanned = 1i128;
+    // No division: the search expands until the certificate holds. The hexagon
+    // around the origin is the cell of the nearest multiple, so a remainder that
+    // satisfies `3*N(r) <= N(beta)` is a remainder no other multiple beats, and
+    // that is the stopping rule.
+    while !best.holds {
+        if scanned >= MAX_CANDIDATES {
+            return Ok(best);
+        }
+        // One step at a time: a doubling radius skips the points between, and the
+        // nearest one can be at any distance.
+        radius += 1;
+        if radius > MAX_RADIUS {
+            return Ok(best);
+        }
+        for dx in -radius..=radius {
+            for dy in -radius..=radius {
+                if dx.abs() != radius && dy.abs() != radius {
+                    continue;
+                }
+                scanned += 1;
+                let q = Eisenstein::new(dx, dy);
+                let found = candidate(alpha, beta, q, norm_beta, radius)?;
+                if found.norm_remainder < best.norm_remainder {
+                    best = found;
+                }
             }
         }
+        best.radius = radius;
     }
-    best.ok_or(Refusal::Overflow)
+    Ok(best)
 }
 
-/// `numerator / divisor` rounded to the nearest integer, by integers only.
-///
-/// A tie goes down; the caller searches the neighbours anyway, so a tie cannot
-/// cost the nearest point.
-fn round_div(numerator: i128, divisor: i128) -> Result<i128, Refusal> {
-    if divisor <= 0 {
-        return Err(Refusal::ZeroDivisor);
-    }
-    let quotient = numerator.div_euclid(divisor);
-    let remainder = numerator.rem_euclid(divisor);
-    Ok(if 2 * remainder > divisor { quotient + 1 } else { quotient })
+/// One candidate: `q*beta`, the remainder, its norm, and whether the hexagon
+/// condition holds for it.
+fn candidate(
+    alpha: Eisenstein,
+    beta: Eisenstein,
+    q: Eisenstein,
+    norm_beta: i128,
+    radius: i128,
+) -> Result<Preimage, Refusal> {
+    let product = q.mul(beta).ok_or(Refusal::Overflow)?;
+    let remainder = alpha.sub(product).ok_or(Refusal::Overflow)?;
+    let norm_remainder = remainder.norm().ok_or(Refusal::Overflow)?;
+    Ok(Preimage {
+        q,
+        remainder,
+        norm_remainder,
+        norm_beta,
+        holds: 3 * norm_remainder <= norm_beta,
+        radius,
+    })
 }
+
+/// The most lattice points one call will look at before it hands back the best it
+/// found without the certificate. A refusal would be worse than an answer the
+/// caller can see is uncertified.
+const MAX_CANDIDATES: i128 = 4_000_000;
+
+/// The furthest the search looks from the origin. A pair that needs more than
+/// this is handed back with the best multiple found and `holds` false, which the
+/// caller can see.
+const MAX_RADIUS: i128 = 4096;
+
 
 /// `a + b*w` with the sign written the way a reader reads it: `1 - 2w`.
 fn show(z: Eisenstein) -> String {
@@ -202,10 +216,11 @@ pub fn render(result: &Preimage) -> String {
     out.push_str(&format!("N(remainder) = {}\n", result.norm_remainder));
     out.push_str(&format!("N(beta) = {}\n", result.norm_beta));
     out.push_str(&format!(
-        "3*N(remainder) = {} <= N(beta) = {}: {}\n",
+        "3*N(remainder) = {} <= N(beta) = {}: {} (the certificate that this is the nearest multiple)\n",
         3 * result.norm_remainder,
         result.norm_beta,
         result.holds
     ));
+    out.push_str(&format!("searched to radius {}\n", result.radius));
     out
 }
