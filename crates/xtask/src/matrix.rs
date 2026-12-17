@@ -3997,9 +3997,9 @@ mod tests {
 
     #[test]
     fn two_theorems_with_one_name_in_two_files_each_carry_their_own_reason() {
-        let theorems = pairs(&[("le_trans", "tropical.rs"), ("le_trans", "order.rs")]);
+        let theorems = pairs(&[("le_trans", "parity.rs"), ("le_trans", "order.rs")]);
         let unclaimed: Vec<(String, String, String)> = vec![
-            ("le_trans".into(), "structural".into(), "tropical.rs".into()),
+            ("le_trans".into(), "structural".into(), "parity.rs".into()),
             ("le_trans".into(), "structural".into(), "order.rs".into()),
         ];
         let claimed = BTreeSet::new();
@@ -4008,9 +4008,9 @@ mod tests {
 
     #[test]
     fn a_reason_that_is_dropped_fails_the_file_that_lost_it() {
-        let theorems = pairs(&[("le_trans", "tropical.rs"), ("le_trans", "order.rs")]);
+        let theorems = pairs(&[("le_trans", "parity.rs"), ("le_trans", "order.rs")]);
         let unclaimed: Vec<(String, String, String)> =
-            vec![("le_trans".into(), "structural".into(), "tropical.rs".into())];
+            vec![("le_trans".into(), "structural".into(), "parity.rs".into())];
         let claimed = BTreeSet::new();
         let failures = theorem_reason_failures(&theorems, &unclaimed, &claimed);
         assert_eq!(failures.len(), 1, "{failures:?}");
@@ -4019,10 +4019,10 @@ mod tests {
 
     #[test]
     fn a_cell_that_names_one_file_does_not_answer_for_the_other() {
-        let theorems = pairs(&[("le_trans", "tropical.rs"), ("le_trans", "order.rs")]);
+        let theorems = pairs(&[("le_trans", "parity.rs"), ("le_trans", "order.rs")]);
         let unclaimed: Vec<(String, String, String)> = vec![];
         let claimed: BTreeSet<(String, String)> =
-            pairs(&[("le_trans", "tropical.rs")]).into_iter().collect();
+            pairs(&[("le_trans", "parity.rs")]).into_iter().collect();
         let failures = theorem_reason_failures(&theorems, &unclaimed, &claimed);
         assert_eq!(failures.len(), 1, "{failures:?}");
         assert!(failures[0].contains("order.rs"), "{failures:?}");

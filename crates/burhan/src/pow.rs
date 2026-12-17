@@ -12,78 +12,8 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
 use crate::recorder::*;
 
-
-
-/// The statement `forall c c'. (Pow(a, b, c) -> (Pow(a, b, c') -> c = c'))`.
-fn statement(a: &Term, b: &Term) -> Prop {
-    let c = Term::var("c");
-    let other = Term::var("__c");
-    Prop::All(
-        "c".to_string(),
-        Box::new(Prop::All(
-            "__c".to_string(),
-            Box::new(Prop::Imp(
-                Box::new(Prop::Eq(Term::pow(a.clone().clone(), b.clone().clone()), c.clone().clone())),
-                Box::new(Prop::Imp(
-                    Box::new(Prop::Eq(Term::pow(a.clone().clone(), b.clone().clone()), other.clone().clone())),
-                    Box::new(Prop::Eq(c, other)),
-                )),
-            )),
-        )),
-    )
-}
-
-/// What a branch of `exists_elim` assumes: the body of the existential at the
-/// name the branch invents.
-fn assumed_body(t: &Thm, fresh: &str) -> Result<Prop, Error> {
-    match t.concl() {
-        Prop::Exists(name, body) => subst(body, name, &Term::var(fresh)),
-        _ => Err(Error::Shape("pow: expected an existential")),
-    }
-}
-
-
 /// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about powers";
-
-
-
-
-
-/// The statement of monotonicity at one witness: `m <= n` with `k` the amount by
-/// which `n` passes `m`, and then the values compare the same way.
-fn grows_at(a: &Term, m: &Term, n: &Term, k: &Term, b: &Term, c: &Term) -> Prop {
-    Prop::Imp(
-        Box::new(crate::kernel::Env::le(m.clone(), n.clone())),
-        Box::new(Prop::Imp(
-            Box::new(Prop::Eq(Term::pow(a.clone().clone(), m.clone().clone()), b.clone().clone())),
-            Box::new(Prop::Imp(
-                Box::new(Prop::Eq(Term::pow(a.clone().clone(), n.clone().clone()), c.clone().clone())),
-                Box::new(Prop::Exists(
-                    "w".to_string(),
-                    Box::new(crate::kernel::Env::le(b.clone(), c.clone())),
-                )),
-            )),
-        )),
-    )
-}
-
-/// `forall n b c.` over the statement at one witness.
-fn grows(k: &Term, a: &Term, m: &Term) -> Prop {
-    let (n, b, c) = (Term::var("n"), Term::var("b"), Term::var("c"));
-    Prop::All(
-        "n".to_string(),
-        Box::new(Prop::All(
-            "b".to_string(),
-            Box::new(Prop::All(
-                "c".to_string(),
-                Box::new(grows_at(a, m, &n, k, &b, &c)),
-            )),
-        )),
-    )
-}
-
-
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.

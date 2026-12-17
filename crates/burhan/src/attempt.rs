@@ -111,7 +111,6 @@ pub fn unknown_builders() -> &'static [(&'static str, &'static str)] {
         ("divmod", "ceil_by_eight_exists"),
         ("dual", "power_rule_two"),
         ("dual", "power_rule_three"),
-        ("eisenstein_nt", "rational_mul_is_coordinatewise"),
         ("metric", "metric_wedge_is_antisymmetric"),
         ("metric", "metric_pair_add_zero"),
         ("metric", "metric_split_doubling"),

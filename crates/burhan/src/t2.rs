@@ -1,6 +1,6 @@
 //! A product of any number of factors, put into one shape.
 //!
-//! `same_terms` in `eisenstein_nt` permutes the summands of a sum and orders the
+//! `same_terms` permutes the summands of a sum and orders the
 //! two factors of each product. It does not relate `(a*b)*(c*d)` to `(a*c)*(b*d)`:
 //! those are products of four factors written two ways and two different terms.
 //! This module does that one thing - the factors flattened, ordered by printed

@@ -2,7 +2,10 @@
 # `cargo xtask probes --check` runs each row and compares.
 #
 # `kind` says what the row is:
-#   script - `file` is a `.script` under `crates/burhan/`, run by `burhan-script`.
+#   script - `file` is a library entry's name in `crates/burhan/library.proofs`, and the
+#            row runs that entry. It is a name and not a path: the `.script` files this
+#            column used to name are gone, and a row that printed a path which no longer
+#            exists was a row lying about what it checked.
 #            `steps` is a number and only a number, empty when there is none, and
 #            `outcome` is `closed` or `refused at step N: <the reason the kernel gave>`.
 #            A `closed` row with an empty `steps` is an error, and so is a refusal
@@ -20,48 +23,48 @@
 # deliberately absent - both sides are the same term, so it is a control and not a
 # law.
 name	kind	file	steps	outcome	compare	statement
-comm_add	script	probes/01_comm_add.script	3	closed		p + q = q + p
-assoc_add	script	probes/02_assoc_add.script	4	closed		(p+q)+r = p+(q+r)
-distrib	script	probes/03_distrib.script	4	closed		p*(q+r) = p*q + p*r
-comm_mul	script	probes/06_comm_mul.script	3	closed		p*q = q*p
-assoc_mul	script	probes/07_assoc_mul.script	4	closed		p*(q*r) = (p*q)*r
-binomial	script	probes/09_binomial.script	3	closed		(p+q)*(p+q) = p*p + 2*(p*q) + q*q
-two_distrib	script	probes/10_two_distrib.script	3	closed		2*(p+q) = 2*p + 2*q
-mul_succ_right	script	probes/11_mul_succ_right.script	3	closed		p*(q+1) = p*q + p
-succ_succ	script	probes/12_succ_succ.script	3	closed		(p+1)*(q+1) = p*q + p + q + 1
-zero_left_mul	script	probes/14_zero_left_mul.script	3	closed		(0+p)*q = p*q
-four_vars	script	probes/15_four_vars.script	5	closed		(a+b)*(c+d) = a*c + a*d + b*c + b*d
-succ_plus_one	script	proofs/succ_plus_one.script	2	closed		forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
-succ_in_sum	script	proofs/succ_in_sum.script	3	closed		forall a. forall b. a + S(b) = a + b + 1; closes on both sides, does not reach the Succ arm
-succ_product	script	proofs/succ_product.script	3	closed		forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
-zero_times	script	proofs/zero_times.script	2	closed		forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
-succ_one	script	proofs/succ_one.script	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
-area_identity	script	proofs/area_identity.script	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial
-norm_identity	script	proofs/norm_identity.script	4	closed		the norm expansion with N substituted
-norm_witness	script	proofs/norm_witness.script		step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		if (a+b) + k = N then a*a + a*b + b*b has a complement to N*N; the witness is right and the step that spends the hypothesis rewrites only the left side
-norm_witness_collapsed	script	proofs/norm_witness_collapsed.script		step 4: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		the same with the witness written as a*b + k*N; writing it in terms of N loses the ak and bk the hypothesis supplies
-norm_witness_two_rewrites	script	proofs/norm_witness_two_rewrites.script		step 5 (`rewrite`): the hypothesis does not occur in the goal		the first rewrite bites the left side, the second has nothing to bite and is refused by name
-norm_witness_short	script	proofs/norm_witness_short.script		the script ran out of steps with the goal open		the last two steps removed: every step applied, goal still open - see trap 17 in docs/kernel-traps.md
-assoc_rewrite	script	proofs/assoc_rewrite.script		step 2 (`rewrite`): the hypothesis does not occur in the goal		(a+b) + k = N -> a + (b + k) = N; rewrite is a syntactic step and the term it names is not a subterm of the goal
-case_split	script	proofs/case_split.script	8	closed		the case split, by `cases` at the primitive - it was code in a test and is an entry now
+comm_add	script	01_comm_add	3	closed		p + q = q + p
+assoc_add	script	02_assoc_add	4	closed		(p+q)+r = p+(q+r)
+distrib	script	03_distrib	4	closed		p*(q+r) = p*q + p*r
+comm_mul	script	06_comm_mul	3	closed		p*q = q*p
+assoc_mul	script	07_assoc_mul	4	closed		p*(q*r) = (p*q)*r
+binomial	script	09_binomial	3	closed		(p+q)*(p+q) = p*p + 2*(p*q) + q*q
+two_distrib	script	10_two_distrib	3	closed		2*(p+q) = 2*p + 2*q
+mul_succ_right	script	11_mul_succ_right	3	closed		p*(q+1) = p*q + p
+succ_succ	script	12_succ_succ	3	closed		(p+1)*(q+1) = p*q + p + q + 1
+zero_left_mul	script	14_zero_left_mul	3	closed		(0+p)*q = p*q
+four_vars	script	15_four_vars	5	closed		(a+b)*(c+d) = a*c + a*d + b*c + b*d
+succ_plus_one	script	succ_plus_one	2	closed		forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
+succ_in_sum	script	succ_in_sum	3	closed		forall a. forall b. a + S(b) = a + b + 1; closes on both sides, does not reach the Succ arm
+succ_product	script	succ_product	3	closed		forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
+zero_times	script	zero_times	2	closed		forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
+succ_one	script	succ_one	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
+area_identity	script	area_identity	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial
+norm_identity	script	norm_identity	4	closed		the norm expansion with N substituted
+norm_witness	script	norm_witness		step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		if (a+b) + k = N then a*a + a*b + b*b has a complement to N*N; the witness is right and the step that spends the hypothesis rewrites only the left side
+norm_witness_collapsed	script	norm_witness_collapsed		step 4: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		the same with the witness written as a*b + k*N; writing it in terms of N loses the ak and bk the hypothesis supplies
+norm_witness_two_rewrites	script	norm_witness_two_rewrites		step 5 (`rewrite`): the hypothesis does not occur in the goal		the first rewrite bites the left side, the second has nothing to bite and is refused by name
+norm_witness_short	script	norm_witness_short		the script ran out of steps with the goal open		the last two steps removed: every step applied, goal still open - see trap 17 in docs/kernel-traps.md
+assoc_rewrite	script	assoc_rewrite		step 2 (`rewrite`): the hypothesis does not occur in the goal		(a+b) + k = N -> a + (b + k) = N; rewrite is a syntactic step and the term it names is not a subterm of the goal
+case_split	script	case_split	8	closed		the case split, by `cases` at the primitive - it was code in a test and is an entry now
 assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; must print the same canonical and scope lines as assoc_right
 assoc_right	term	(a + b) + c			assoc_left	the same sum written right-associated; must print the same canonical and scope lines as assoc_left
-le_refl	script	proofs/le_refl.script	3	closed		forall a. exists k. a + k = a - a <= a, the law `order::le_refl` used to build by hand
-add_zero	script	proofs/add_zero.script	2	closed		forall a. a + 0 = a - the law `kernel::add_zero`, which the test used to assert by hand
+le_refl	script	le_refl	3	closed		forall a. exists k. a + k = a - a <= a, the law `order::le_refl` used to build by hand
+add_zero	script	add_zero	2	closed		forall a. a + 0 = a - the law `kernel::add_zero`, which the test used to assert by hand
 le_antisym_open	search	gates/laws-statements.tsv		open	O2	forall a. forall b. forall k. forall j. a + k = b -> b + j = a -> a = b - the law the round found no sequence for
-zero_add	script	probes/16_zero_add.script	2	closed		forall n. 0 + n = n
-mul_one	script	probes/17_mul_one.script	2	closed		forall n. n * 1 = n
-mul_zero	script	probes/18_mul_zero.script	2	closed		forall n. n * 0 = 0
-two_n	script	probes/19_two_n.script	2	closed		forall n. n + n = 2 * n
-le_self_add	script	probes/20_le_self_add.script	4	closed		forall p. forall q. p <= p + q (witness q)
-mul_eq_zero	script	probes/21_mul_eq_zero.script		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p * q = 0 -> p = 0
-add_eq_zero	script	probes/22_add_eq_zero.script		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p + q = 0 -> p = 0
-antisym	script	probes/23_antisym.script		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1*(var q)		forall p. forall q. p <= q (witness j) -> q <= p (witness k) -> p = q
+zero_add	script	16_zero_add	2	closed		forall n. 0 + n = n
+mul_one	script	17_mul_one	2	closed		forall n. n * 1 = n
+mul_zero	script	18_mul_zero	2	closed		forall n. n * 0 = 0
+two_n	script	19_two_n	2	closed		forall n. n + n = 2 * n
+le_self_add	script	20_le_self_add	4	closed		forall p. forall q. p <= p + q (witness q)
+mul_eq_zero	script	21_mul_eq_zero		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p * q = 0 -> p = 0
+add_eq_zero	script	22_add_eq_zero		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p + q = 0 -> p = 0
+antisym	script	23_antisym		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1*(var q)		forall p. forall q. p <= q (witness j) -> q <= p (witness k) -> p = q
 le_self_add_shortest	search	gates/laws-statements.tsv	depth=3,nodes=460,witness=a	shortest	le_self_add	`forall a. exists q. a + q = a + a` closes in three words, `intros; exists a; identity`, and in none in two - the witness is named because an alphabet without it reports zero closures at every depth, which is the false row this replaces
-refute_eight_is_nine	script	proofs/refute_eight_is_nine.script	3	closed		two numerals with different heads: `8 = 9` gives `False`, which `false_elim` could spend and nothing made
-refute_pow_zero_is_two	script	proofs/refute_pow_zero_is_two.script	7	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
-power_unique_at_an_exponent	script	proofs/power_unique_at_an_exponent.script	10	closed		the uniqueness of `2 ^ b` at a fixed exponent, from two hypotheses joined at a middle term the goal does not mention
-even_or_odd	script	proofs/even_or_odd.script	27	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
+refute_eight_is_nine	script	refute_eight_is_nine	3	closed		two numerals with different heads: `8 = 9` gives `False`, which `false_elim` could spend and nothing made
+refute_pow_zero_is_two	script	refute_pow_zero_is_two	7	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
+power_unique_at_an_exponent	script	power_unique_at_an_exponent	10	closed		the uniqueness of `2 ^ b` at a fixed exponent, from two hypotheses joined at a middle term the goal does not mention
+even_or_odd	script	even_or_odd	27	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
 01_comm_add	script	01_comm_add	3	closed		the entry in the library, refused when it was run from there
 02_assoc_add	script	02_assoc_add	4	closed		the entry in the library, refused when it was run from there
 03_distrib	script	03_distrib	4	closed		the entry in the library, refused when it was run from there
@@ -92,12 +95,12 @@ z_le_refl	script	z_le_refl		Syntax { line: 5, message: "unknown tactic `le`" }		
 z_pilot	script	z_pilot		Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"		the entry in the library, refused when it was run from there
 z_refl	script	z_refl		Syntax { line: 5, message: "unknown tactic `zeq`" }		the entry in the library, refused when it was run from there
 zero_le	script	zero_le		Syntax { line: 5, message: "unknown tactic `le`" }		the entry in the library, refused when it was run from there
-three_quarters_squares	script	proofs/three_quarters_squares.script	5	closed		the identity the 3/4 half rests on: `2*N(A,B)` is the two squares plus the square of the sum, in the pair form with `A = r1 - r1p` and `B = r2 - r2p`
-square_bound_pair	script	proofs/square_bound_pair.script	7	closed		`|x| <= M -> x*x <= M*M` in the pair form, with `k` the slack: the square of the pair `(r, rp)` plus `k` is `M*M` plus the cross term
-linear_bound	script	proofs/linear_bound.script	35	closed		the two halves of the diameter summed: `2*R1 + k1 = D` and `2*R2 + k2 = D` give `2*(R1 + R2) + k = 2*D`, the second rewrite biting an occurrence the first one made
-route_c	script	proofs/route_c.script	104	closed		the division of a natural by `k0 + 1`: a quotient, a remainder and a slack, split on `k0` and then on the slack's variable
-doubled_by_strong_induction	script	proofs/doubled_by_strong_induction.script	2	closed		`2*n = n + n`, which is one identity: the statement the deleted `strong_from_weak` test proved, and it never needed the strong rule
-rewrite_inside_a_product	script	proofs/rewrite_inside_a_product.script	19	closed		the part is a factor, not a summand: `a + b` inside `a*(a + b)`, which a matcher that only reads sums cannot reach
-bezout_successor	script	proofs/bezout_successor.script	9	closed		forall a. (exists k. a = add(k, 1)) -> (exists x. exists y. mul(a, x) = add(mul(add(a, 1), y), 1))
-add_congruence	script	proofs/add_congruence.script	35	closed		forall a. forall b. forall c. forall d. (a = b -> (c = d -> add(a, c) = add(b, d)))
-add_congruence_cited	script	proofs/add_congruence_cited.script	7	closed		forall p. forall q. forall r. forall s. (p = q -> (r = s -> add(p, r) = add(q, s)))
+three_quarters_squares	script	three_quarters_squares	5	closed		the identity the 3/4 half rests on: `2*N(A,B)` is the two squares plus the square of the sum, in the pair form with `A = r1 - r1p` and `B = r2 - r2p`
+square_bound_pair	script	square_bound_pair	7	closed		`|x| <= M -> x*x <= M*M` in the pair form, with `k` the slack: the square of the pair `(r, rp)` plus `k` is `M*M` plus the cross term
+linear_bound	script	linear_bound	35	closed		the two halves of the diameter summed: `2*R1 + k1 = D` and `2*R2 + k2 = D` give `2*(R1 + R2) + k = 2*D`, the second rewrite biting an occurrence the first one made
+route_c	script	route_c	104	closed		the division of a natural by `k0 + 1`: a quotient, a remainder and a slack, split on `k0` and then on the slack's variable
+doubled_by_strong_induction	script	doubled_by_strong_induction	2	closed		`2*n = n + n`, which is one identity: the statement the deleted `strong_from_weak` test proved, and it never needed the strong rule
+rewrite_inside_a_product	script	rewrite_inside_a_product	19	closed		the part is a factor, not a summand: `a + b` inside `a*(a + b)`, which a matcher that only reads sums cannot reach
+bezout_successor	script	bezout_successor	9	closed		forall a. (exists k. a = add(k, 1)) -> (exists x. exists y. mul(a, x) = add(mul(add(a, 1), y), 1))
+add_congruence	script	add_congruence	35	closed		forall a. forall b. forall c. forall d. (a = b -> (c = d -> add(a, c) = add(b, d)))
+add_congruence_cited	script	add_congruence_cited	7	closed		forall p. forall q. forall r. forall s. (p = q -> (r = s -> add(p, r) = add(q, s)))

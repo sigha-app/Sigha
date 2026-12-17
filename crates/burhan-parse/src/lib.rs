@@ -7,10 +7,12 @@
 //! without the proof seeing it, and the proof cannot talk about a field the reader
 //! does not have.
 //!
-//! **What is generated, and where it lives.** Two artifacts, both committed and both
-//! checked by the tests in this crate: `generated/axml_element_reader.rs` is Rust a
-//! caller uses, and `generated/axml_element_proof.rs` builds a `burhan::data::Env`
-//! and the theorems about the reader. The proof is emitted as Rust rather than as a
+//! **What is generated, and where it lives.** One artifact is committed and checked
+//! by the tests in this crate: `generated/axml_element_reader.rs`, the Rust a caller
+//! uses. The proof about the reader used to be a second generated file,
+//! `generated/axml_element_proof.rs`, which built a `burhan::data::Env` and the
+//! theorems; it was deleted as a debt, and the generator that wrote it is measured
+//! instead. The proof is emitted as Rust rather than as a
 //! burhan source file because the burhan reader has no elaboration from a source file
 //! to an environment (`data.rs` says so in its own header): a `.burhan` file cannot
 //! even declare an inductive type today. Emitted Rust is compiled and the kernel runs

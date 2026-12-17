@@ -140,52 +140,9 @@ pub(crate) fn term_of(s: &str) -> Result<Term, String> {
     Ok(e)
 }
 
-pub(crate) fn prop_of(s: &str) -> Result<Prop, String> {
-    let t = lex(s)?;
-    let mut i = 0;
-    let a = sum(&t, &mut i)?;
-    match t.get(i) {
-        Some(Tok::Le) => {
-            i += 1;
-            let b = sum(&t, &mut i)?;
-            let w = if t.get(i) == Some(&Tok::Lp) {
-                i += 1;
-                let w = sum(&t, &mut i)?;
-                if t.get(i) != Some(&Tok::Rp) { return Err("missing ')' after the witness".into()) }
-                i += 1;
-                w
-            } else {
-                Term::lit(0)
-            };
-            if i != t.len() { return Err(format!("trailing tokens in proposition `{}`", s)) }
-            // `a <= b (witness k)` is the existential `exists k. a + k = b`. The
-            // witness has to be a variable for the binder to name it, which is
-            // what the surface syntax means by a witness.
-            let Term::Var(k) = w else {
-                return Err(format!(
-                    "the witness in `{s}` is not a variable, and an inequality is the existential \
-                     `exists k. a + k = b`"
-                ));
-            };
-            Ok(Prop::Exists(
-                k.clone(),
-                Box::new(Prop::Eq(a + Term::var(&k), b)),
-            ))
-        }
-        Some(Tok::Eq) => {
-            i += 1;
-            let b = sum(&t, &mut i)?;
-            if i != t.len() { return Err(format!("trailing tokens in proposition `{}`", s)) }
-            Ok(Prop::Eq(a, b))
-        }
-        _ => Err(format!("`{}` is not a proposition (needs <= or =)", s)),
-    }
-}
-
 fn num(s: &str) -> Result<u128, String> {
     s.parse().map_err(|_| format!("`{}` is not a numeral", s))
 }
-
 
 /// One rule the reader can apply: its name, how many arguments it takes, and
 /// which of those arguments are premises - step ids the kernel already holds -
@@ -221,8 +178,6 @@ fn rule_named(rule: &str) -> Option<&'static Rule> {
     RULES.iter().find(|r| r.name == rule)
 }
 
-
-
 /// The chain states the inequality; the witness is the rule's business, so a
 /// stated witness of `_` is a wildcard and the checker takes the one the rule
 /// computed. An input's witness is never a wildcard: it is a hypothesis.
@@ -252,8 +207,6 @@ pub fn rule_table() -> Vec<(&'static str, usize)> {
     RULES.iter().map(|r| (r.name, r.args)).collect()
 }
 
-
-
 /// The term the chain claims about.
 ///
 /// Public so a test can bind it to the function the key names: a chain whose
@@ -273,5 +226,3 @@ pub fn claim_term(text: &str) -> Result<Term, String> {
     }
     Err("the chain has no `term:` line".into())
 }
-
-

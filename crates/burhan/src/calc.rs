@@ -106,6 +106,11 @@ impl Answer {
     }
 }
 
+/// The free names of a proposition, in the order they first appear.
+///
+/// Order and not a sorted list: the binders a statement gets are written in the
+/// order the names appear in it, so `b + a = a + b` reads as `forall b. forall a.`
+/// and the calculator's own output does not move when this reader changes.
 /// The proposition a statement text states, with its free names bound as
 /// natural numbers in the order they appear.
 ///
@@ -143,11 +148,6 @@ pub fn statement(text: &str) -> Result<Prop, String> {
         .fold(prop, |acc, name| Prop::All(name, Box::new(acc))))
 }
 
-/// The free names of a proposition, in the order they first appear.
-///
-/// Order and not a sorted list: the binders a statement gets are written in the
-/// order the names appear in it, so `b + a = a + b` reads as `forall b. forall a.`
-/// and the calculator's own output does not move when this reader changes.
 fn free_names_in_order(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>) {
     match p {
         Prop::Eq(a, b) => {

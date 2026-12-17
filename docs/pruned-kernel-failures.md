@@ -301,3 +301,42 @@ Measured by `cargo test -p burhan --lib`: **214 tests pass, 227 fail,
 | `zorder` | `zorder::tests::totality_is_a_closed_disjunction_of_the_two_orders` | `exists_intro` |
 | `zorder` | `zorder::tests::transitivity_adds_the_two_witnesses` | `add_congr` |
 | `zorder` | `zorder::the_direction_of_associativity::both_read_left_to_right` | `add_congr` |
+
+# The statements that were files, and are now nothing
+
+Every `Prop`-returning item in `crates/burhan/src` that stated something and had no
+proof behind it was deleted on the owner's instruction, together with every file left
+holding nothing a proof imports. The instruction was one sentence: nothing unproven
+stays in the tree, and no list of what it said stays either. What went is not
+recoverable from the tree; the history is where it lives if anyone wants it back.
+
+# The catalogue gate, retired
+
+Retired at the commit that carries this section. It was one of the nine checks
+`cargo xtask tables --check` runs, and it was the one that passed by finding
+nothing: `xtask catalogue --check` measured **0 theorems in 0 modules, 0
+occurrences** and called that a match.
+
+Its subject went with the old kernel, and the statements it pinned were deleted on the
+owner's instruction. The census walked a per-module registry of derived theorems, and
+that registry does not exist in this crate any more, so the gate had
+nothing to compare against - `gates/catalogue.tsv` holds a header and no
+rows, `gates/statements.tsv` the same, and a check that compares two empty files
+reports success. A gate that exits 0 while measuring nothing is worse than a red
+one, because red gets fixed and green gets trusted.
+
+Two things were kept from it rather than dropped with it:
+
+- **A pin that cannot be read is a hard failure.** `catalogue --check` used to read
+  an absent `gates/statements.tsv` as zero rows, which is how an empty ledger could
+  stand in for a match. It refuses now, and says which file it could not read. The
+  command still runs; what is retired is the gate that called its silence a pass.
+- **The statement fingerprint is still a live idea, in a place with a subject.** The
+  claims matrix compares each theorem's statement, its cell's evidence and the
+  fingerprint of every helper a proof is built from (`gates/matrix/helpers.tsv`), over
+  the theorems the crate actually has. That is the part of the census that still has
+  something to read, and it is already a check.
+
+What is not kept is the per-module count of registered theorems. There are no
+registered theorems to count: the proofs are scripts in `crates/burhan/library.proofs`,
+and `probes --check` runs every one of them and compares the numbers each entry states.

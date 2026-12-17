@@ -126,8 +126,8 @@ order they matter:
 
 ## 6. The reduction step: the fold, built
 
-The three-case count leaves out the fold, so it was built rather than costed:
-`fold_stated` in `crates/burhan/src/triangle.rs`. It takes the far corner of the
+The three-case count leaves out the fold, so it was built rather than costed.
+It takes the far corner of the
 square - `x + a = N`, `y + b = N`, `N + kt = a + b`, `b + j = 2a`, `a + i = 2b` -
 and proves the three hypotheses the nearest-`0` case needs at `(x, y) = (N-a, N-b)`:
 `(x+y) + kt = N`, `2x + j = y + N`, and `2y + i = x + N`.
@@ -151,8 +151,8 @@ and it is 1,915 steps, not a unit action.
 What the fold does **not** include, and should be said in the same breath: the norm
 identity. `N(a-N, b-N) = x*x - x*y + y*y` is the sign flip, and it is a hypothesis
 in every case function here, as the norm equation is in every region chain in the
-tree. If it is stated on `norm_z`'s signed pair it is `norm_z_unit_neg`, 3,287
-steps in the tree's own test. So the fold as a whole is 1,915 + at most 3,287, and
+tree. Stated on the signed pair of the norm it is 3,287 steps in the tree's own
+test. So the fold as a whole is 1,915 + at most 3,287, and
 the second number is one the route shares with any other way of writing the far
 corner.
 

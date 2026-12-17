@@ -20,7 +20,7 @@ is neither reached nor explained.
 **Where it does not exist.** A lemma or a proof strategy that was tried and
 abandoned leaves no trace. The place for it is `crates/burhan/ROADMAP.md`: one line
 per idea, the idea, and what killed it. A line that says "induction on the
-exponent, died: the step needs commutativity at a successor, which `peano` has
+exponent, died: the step needs commutativity at a successor, which the library has
 only at a literal" is a decision; the same idea re-tried in March is a week.
 
 ## 2. Every number says what kind of number it is

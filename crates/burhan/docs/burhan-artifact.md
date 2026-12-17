@@ -173,10 +173,12 @@ runs the kernel rules and reports the final proposition, remaining hypotheses,
 and kernel application count. Record count and application count can differ
 when a premise is shared.
 
-The `prove`, `peano`, and `total` modules route their kernel rules through the
-recorder. A source test guards that path against direct kernel calls, kernel
-rule imports and the old rule macros. This is a stopgap, not a crate boundary:
-re-exports and new macros could evade it. Emission also refuses any unrecorded
+The proof layer that used to sit in front of the kernel is gone, and with it the
+modules that routed their rules through the recorder. What stands now is the
+interpreter and the library: a script's steps are the kernel's rules, applied by
+`run_script_traced`. A source test still guards the path against direct kernel
+calls, kernel rule imports and the old rule macros. This is a stopgap, not a crate
+boundary: re-exports and new macros could evade it. Emission also refuses any unrecorded
 premise reachable from the final theorem. Kernel callers outside this path are
 not promised artifacts.
 

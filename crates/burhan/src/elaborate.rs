@@ -254,17 +254,6 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
     }
 }
 
-/// The statement a declaration makes: its binders closed over its proposition,
-/// and every definition it names unfolded.
-///
-/// The expansion happens last so that a binder written in a body is expanded
-/// too: `forall n. double(n) = n + n` is `forall n. n + n = n + n` before any
-/// rule is called, and that is the proposition the prover is given and the
-/// kernel checks.
-pub fn statement(declaration: &Declaration, defs: &Defs) -> Result<Prop, Diagnostic> {
-    statement_in(declaration, defs, &Env::new())
-}
-
 /// The same, in the environment a file's `inductive` declarations built.
 pub fn statement_in(
     declaration: &Declaration,

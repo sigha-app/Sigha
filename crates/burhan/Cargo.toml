@@ -10,26 +10,3 @@ sigha-base = { path = "../sigha-base" }
 sigha-codecs = { path = "../sigha-codecs" }
 sigha-formats = { path = "../sigha-formats" }
 
-[features]
-# The three bins whose proofs `333e7b89` removed, on the owner's instruction to stop
-# pretending the tree builds: `burhan-check` needs `chain::check_file`,
-# `burhan-contracts` needs `contracts::contracts` over `bounds::cast_fits`, and
-# `burhan-statements` needs `fraction::fraction_symmetric` and
-# `pua_policy::pua_policy_minimum`. They stay in the tree as records, and
-# `required-features` keeps them out of a workspace build until the proofs come back.
-blocked = []
-
-[[bin]]
-name = "burhan-statements"
-path = "src/bin/burhan-statements.rs"
-required-features = ["blocked"]
-
-[[bin]]
-name = "burhan-contracts"
-path = "src/bin/burhan-contracts.rs"
-required-features = ["blocked"]
-
-[[bin]]
-name = "burhan-check"
-path = "src/bin/burhan-check.rs"
-required-features = ["blocked"]
