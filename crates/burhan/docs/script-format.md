@@ -164,6 +164,20 @@ one record more than that accounts for: the module closes `x + 0 = x` with
 `all_elim` of the quantified law, and the script's `exact_law add_zero` builds the
 instance directly.
 
+## What `exact_law` matches, and the refusal that reads like a defect
+
+`exact_law <name>` matches the entry's **conclusion** against the goal and the entry's
+**premises** against the frame, one hypothesis each. So a goal that is the whole arrow -
+`p -> q -> r`, with nothing introduced yet - refuses, while the same statement with
+`intros` in front of the step is accepted.
+
+The refusal prints the entry's statement and the goal, and when the goal is the whole
+arrow the two strings are identical: the step is comparing the entry's conclusion to an
+arrow, not to a statement that differs in wording. It reads like a defect and is not
+one - introduce the premises first. A citation of a law whose premises nothing in the
+frame states refuses with the premise it wanted and the frame it looked in, which is the
+message that says what to do.
+
 ## The one counter this moved, and why
 
 `gates/catalogue.tsv` counts the functions in `crates/burhan/src` that return a
