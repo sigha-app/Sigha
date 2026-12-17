@@ -405,7 +405,10 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
         Term::Lit(_) => { sigha_base::law!(catchall); None },
         Term::Succ(a) => free_outside(a, params),
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); free_outside(a, params).or_else(|| free_outside(c, params)) },
-        Term::App(_, args) => { args.iter().find_map(|a| free_outside(a, params)) },
+        // The head is walked as well: a head that is a variable can be free.
+        Term::App(head, args) => {
+            free_outside(head, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
+        }
         _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
             free_outside(f, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
         }
@@ -426,6 +429,10 @@ fn called(e: &Term) -> Vec<String> {
             // and an empty list reads as a fact.
             Term::App(head, args) => {
                 match head.as_ref() {
+                    // `add` and `mul` are the kernel's own calls and not
+                    // definitions: they are what `add_parts` reads, and pushing
+                    // them would make every sum look like a call to a definition.
+                    Term::Name(n) if n == "add" || n == "mul" => {}
                     Term::Name(n) | Term::Var(n) => out.push(n.clone()),
                     other => go(other, out),
                 }
