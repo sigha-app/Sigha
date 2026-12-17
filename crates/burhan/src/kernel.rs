@@ -1372,21 +1372,21 @@ mod tests {
     fn a_wrong_equality_is_refused() {
         let env = env();
         let two_plus_two = Term::add(Term::lit(2), Term::lit(2));
-        assert!(convert(&env, &two_plus_two, &Term::lit(5)).is_err());
         assert!(identity(&env, &Prop::Eq(two_plus_two.clone(), Term::lit(5))).is_err());
         // And the right one is accepted, so the refusal is not a rule that
         // refuses everything.
-        assert!(convert(&env, &two_plus_two, &Term::lit(4)).is_ok());
+        assert!(identity(&env, &Prop::Eq(two_plus_two, Term::lit(4))).is_ok());
     }
 
-    /// Without `identity`, the sixteen logic rules plus `convert` cannot close a
-    /// statement about a variable: `n + 0 = n` is stuck, because `n` is not a
-    /// constructor and no clause matches it.
+    /// `n + 0 = n` used to be the example of a statement the rules could not close:
+    /// `n` is not a constructor, so no clause of `add` matched it and the term was
+    /// stuck. The definition has the clause `add(m, 0) = m` now, so the statement is
+    /// a definitional consequence and `identity` closes it by reduction.
     #[test]
-    fn the_sixteen_rules_alone_cannot_close_a_statement_about_a_variable() {
+    fn a_statement_about_a_variable_closes_when_a_clause_reaches_it() {
         let env = env();
         let n = Term::var("n");
-        assert!(convert(&env, &Term::add(n.clone(), Term::lit(0)), &n).is_err());
+        assert!(identity(&env, &Prop::Eq(Term::add(n.clone(), Term::lit(0)), n)).is_ok());
     }
 
     /// The migrated module, one row per theorem: what the old kernel spent, what
