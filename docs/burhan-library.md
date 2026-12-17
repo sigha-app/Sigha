@@ -1,6 +1,6 @@
 # The burhan library
 
-60 entries, 349 kernel steps and 100 auxiliary variables over all of them.
+60 entries, 339 kernel steps and 98 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -41,7 +41,7 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `double` | `refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"` | - | not counted | not counted | `crates/burhan/proofs/double.burhan` |
 | `eisenstein_pilot` | `refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"` | - | not counted | not counted | `crates/burhan/proofs/eisenstein_pilot.burhan` |
 | `even_or_odd` | `closed steps=27 aux_vars=2` | `forall n. ((exists k. n = k + k) \/ (exists k. n = S(k + k)))` | 27 | 2 | `crates/burhan/proofs/even_or_odd.script` |
-| `induction` | `closed steps=7 aux_vars=2` | `forall n. n = n` | 7 | 2 | `crates/burhan/proofs/induction.script` |
+| `induction` | `closed steps=2 aux_vars=1` | `forall n. n = n` | 2 | 1 | `crates/burhan/proofs/induction.script` |
 | `le_refl` | `closed steps=3 aux_vars=1` | `forall a. exists k. a + k = a` | 3 | 1 | `crates/burhan/proofs/le_refl.script` |
 | `lit_le` | `refused: Syntax { line: 4, message: "unknown tactic `le`" }` | `7 <= 9 (witness 2)` | not counted | not counted | `crates/burhan/proofs/lit_le.script` |
 | `norm_identity` | `closed steps=4 aux_vars=3` | `forall a. forall b. forall k. a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = ((a+b)+k)*((a+b)+k)` | 4 | 3 | `crates/burhan/proofs/norm_identity.script` |
@@ -68,5 +68,5 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `square_bound_pair` | `closed steps=7 aux_vars=4` | `forall r. forall rp. forall M. forall k. (r*r + rp*rp + k = M*M + 2*(r*rp)) -> exists k2. ((r*r + rp*rp) + k2 = M*M + 2*(r*rp))` | 7 | 4 | `crates/burhan/proofs/square_bound_pair.script` |
 | `linear_bound` | `closed steps=35 aux_vars=5` | `forall R1. forall R2. forall D. forall k1. forall k2. (2*R1 + k1 = D) -> (2*R2 + k2 = D) -> exists k. (2*(R1 + R2) + k = 2*D)` | 35 | 5 | `linear_bound (the two halves of the diameter, summed)` |
 | `route_c` | `closed steps=104 aux_vars=5` | `forall k0. forall a. exists q. exists r. exists w. ((a = q*(k0 + 1) + r) /\ (r + 1 + w = k0 + 1))` | 104 | 5 | `route_c (the critic's division script, whole)` |
-| `doubled_by_strong_induction` | `closed steps=7 aux_vars=2` | `forall n. 2*n = n + n` | 7 | 2 | `strong_from_weak (the statement the deleted test proved)` |
+| `doubled_by_strong_induction` | `closed steps=2 aux_vars=1` | `forall n. 2*n = n + n` | 2 | 1 | `strong_from_weak (the statement the deleted test proved)` |
 | `rewrite_inside_a_product` | `closed steps=19 aux_vars=3` | `forall a. forall b. forall c. (a + b = c) -> a*(a + b) = a*c` | 19 | 3 | `the part-as-subterm fallback in `sub_polynomial_rewrite`` |
