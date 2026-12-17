@@ -74,21 +74,34 @@ The vocabulary is `source::Tactic`, the surface a `:= by` block writes:
 | --- | --- |
 | `intro x` | takes the binder `x`. A name that is not the goal's binder is refused |
 | `intros` | takes every binder and antecedent in reach |
-| `exact <term>` | closes the goal with a hypothesis or a term |
-| `assumption` | the same, from the hypotheses in scope |
 | `rfl` | closes `t = t` |
-| `constructor` | splits a conjunction, or the two sides of an equivalence |
 | `left`, `right` | picks a side of a disjunction |
-| `le` | `Le(a, b, k)` becomes `a + k = b` |
-| `zeq` | `ZEq(a, b, c, d)` becomes `a + d = c + b` |
-| `eval` | closes a goal between two closed numeral expressions |
-| `exact_law <name>` | closes the goal with a library law at the arguments the goal fixes |
-| `apply <term>` | has a form and no step in this build: refused by name |
+| `assumption` | closes the goal with a hypothesis in scope |
+| `identity` | closes a goal whose two sides are one polynomial in `+` and `*`. It reads a goal and never a hypothesis |
+| `exists <witness>` | an `Exists` goal, proved by its body at that term |
+| `obtain <fresh>` | opens the last hypothesis, which is an existential, at a fresh name |
+| `obtain <fresh> first` | the same, on the first hypothesis that is an existential |
+| `exact_law <name>` | closes the goal by citing a library entry at the arguments the goal fixes |
+| `no_confusion` | closes a `False` goal from a hypothesis that equates two different constructors, reducing both sides first |
+| `trans` | closes an equation goal by chaining two hypotheses, in either orientation |
+| `rewrite <a> = <b>`, `rewrite left`, `rewrite right` | rewrites one side of the goal with the hypothesis stating that equation. The step tries both orientations, and a hypothesis whose side is a power is refused |
+| `false_elim` | closes the goal from a hypothesis that is `False` |
+| `imp_elim` | closes the goal from a hypothesis that is an arrow into it and one that states the arrow's premise |
+| `and_intro` | a conjunction goal becomes two goals, left first |
+| `or_elim` | proves the goal once from each side of a disjunction hypothesis |
+| `carry` | keeps the first hypothesis in the proof without using it |
+| `cases` | splits a universal goal into its two constructors. On a hypothesis it opens a conjunction into two hypotheses or a disjunction into two branches |
+| `cases <name>` | the same split with the variable written down, for a goal that has taken its binder apart |
+| `induction` | proves a universal goal by strong induction on its variable, with the hypothesis at every smaller number in the frame |
 
-The remaining goal tactics in `tactics.rs` (`split`, `imp`, `sum_norm`,
-`rewrite`, `rewrite_law`, `exists`, `false_from`) are reached through the names
-above where a name exists, and are not yet steps of the surface where one does
-not.
+That is the whole vocabulary: `source::parse_steps` accepts these words and
+refuses anything else as `unknown tactic`. There is no `apply`, no `le`, no
+`zeq`, no `eval` and no `constructor`, and a script that writes one is a syntax
+error at that line rather than a step that silently does nothing. Two shapes are
+worth knowing because the goal's own grammar decides them: a power is only legal
+as one side of an equation, so `(3 ^ 2) = 8` is a goal and `(2 ^ 3) = (3 ^ 2)` is
+not; and a difference is only legal inside an integer equality, so `a - b = c - d`
+is a goal and `(a - b) <= (c - d)` is not.
 
 ## The interpreter
 
