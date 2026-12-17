@@ -20,11 +20,11 @@ fn se(e: &Term) -> String {
     match e {
         Term::Var(v) => v.clone(),
         Term::Lit(n) => n.to_string(),
+        Term::Name(n) => n.clone(),
         Term::Succ(a) => format!("S({})", se(a)),
-        Term::Apply(h, args) => format!("{}({})", se(h), args.iter().map(se).collect::<Vec<_>>().join(", ")),
-        Term::App(f, args) | Term::Sym(f, args) => format!("{}({})", f, args.iter().map(se).collect::<Vec<_>>().join(", ")),
-        Term::Add(a, b) => format!("({} + {})", se(a), se(b)),
-        Term::Mul(a, b) => format!("({} * {})", se(a), se(b)),
+        Term::App(f, args) => {
+            format!("{}({})", se(f), args.iter().map(se).collect::<Vec<_>>().join(", "))
+        }
     }
 }
 
@@ -36,16 +36,15 @@ fn faithful(p: &Prop) -> String {
     }
     match p {
         Prop::Eq(a, b) => format!("{} = {}", se(a), se(b)),
-        Prop::Le(a, b, k) => format!("{} <= {} (witness {})", se(a), se(b), se(k)),
         Prop::Imp(a, b) => format!("({} -> {})", faithful(a), faithful(b)),
         Prop::Or(a, b) => format!("({} or {})", faithful(a), faithful(b)),
         Prop::And(a, b) => format!("({} and {})", faithful(a), faithful(b)),
         Prop::False => "false".to_string(),
         Prop::All(x, b) => format!("forall {}. {}", x, faithful(b)),
-        Prop::AllOf(d, xs, b) => format!("forall ({} : {}). {}", xs.join(" "), d, faithful(b)),
         Prop::Exists(x, b) => format!("exists {}. {}", x, faithful(b)),
-        Prop::Pow(a, b, c) => format!("{} ^ {} = {}", se(a), se(b), se(c)),
-        Prop::ZEq(a, b, c, d) => format!("({} - {}) = ({} - {})", se(a), se(b), se(c), se(d)),
+        Prop::Call(name, args) => {
+            format!("{}({})", name, args.iter().map(se).collect::<Vec<_>>().join(", "))
+        }
     }
 }
 
@@ -53,13 +52,10 @@ fn has_divmod(p: &Prop) -> bool {
     if crate::divmod::unpack(p).is_some() { return true; }
     match p {
         Prop::Eq(a, b) => has_divmod_e(a) || has_divmod_e(b),
-        Prop::Le(a, b, k) => has_divmod_e(a) || has_divmod_e(b) || has_divmod_e(k),
         Prop::Imp(a, b) | Prop::Or(a, b) | Prop::And(a, b) => has_divmod(a) || has_divmod(b),
         Prop::All(_, b) => has_divmod(b),
-        Prop::AllOf(_, _, b) => has_divmod(b),
         Prop::Exists(_, b) => has_divmod(b),
-        Prop::Pow(a, b, c) => has_divmod_e(a) || has_divmod_e(b) || has_divmod_e(c),
-        Prop::ZEq(a, b, c, d) => has_divmod_e(a) || has_divmod_e(b) || has_divmod_e(c) || has_divmod_e(d),
+        Prop::Call(_, args) => args.iter().any(has_divmod_e),
         Prop::False => false,
     }
 }
@@ -236,7 +232,6 @@ fn registered_in(text: &str, _masked: &str, module: &str) -> Vec<(String, String
 pub struct Row {
     pub module: String,
     pub name: String,
-    pub occ: usize,
     pub steps: usize,
     pub gs: usize,
     pub hyps: usize,
@@ -245,8 +240,6 @@ pub struct Row {
     /// division rows can show what the kernel prints against what the term holds.
     pub show: String,
     pub under: String,
-    pub deriv: String,
-    pub prover_backed: bool,
     pub divmod: bool,
     pub deps: Vec<String>,
     pub used: Vec<String>,
@@ -259,17 +252,16 @@ pub struct Row {
 pub fn rows() -> Result<Vec<Row>, String> {
     let src = source_dir()?;
 
-    let mut measured: Vec<(String, String, usize, usize, usize, usize, String, String, String, String, bool, bool)> = Vec::new();
+    let mut measured: Vec<(String, String, usize, usize, usize, String, String, String, bool)> = Vec::new();
     for (module, _label, list) in MODULES.iter() {
         let entries = match list() { Ok(v) => v, Err(e) => return Err(format!("{module}: {e:?}")) };
         for (name, thm) in entries.iter() {
             let prop = thm.concl();
             let under: Vec<String> = thm.hyps().iter().map(faithful).collect();
             measured.push((
-                module.to_string(), name.to_string(), thm.occurrences(), thm.steps(),
+                module.to_string(), name.to_string(), thm.steps(),
                 thm.goal_size(), thm.hyps().len(), faithful(prop),
-                crate::peano::show(prop), under.join("; "),
-                thm.derivation_state().to_string(), thm.prover_backed(), has_divmod(prop),
+                crate::peano::show(prop), under.join("; "), has_divmod(prop),
             ));
         }
     }
@@ -351,12 +343,12 @@ pub fn rows() -> Result<Vec<Row>, String> {
     }
 
     let mut out = Vec::new();
-    for (module, name, occ, steps, gs, hyps, stmt, show, under, deriv, pb, dm) in measured.into_iter() {
+    for (module, name, steps, gs, hyps, stmt, show, under, dm) in measured.into_iter() {
         let deps = deps_of.get(&name).cloned().unwrap_or_default();
         let used: Vec<String> = deps_of.iter().filter(|(_k, v)| v.iter().any(|x| x == &name)).map(|(k, _v)| k.clone()).collect();
         let cs: Vec<(String, String)> = callers.get(&name).map(|s| s.iter().cloned().collect()).unwrap_or_default();
         out.push(Row {
-            module, name: name.clone(), occ, steps, gs, hyps, stmt, show, under, deriv, prover_backed: pb,
+            module, name: name.clone(), steps, gs, hyps, stmt, show, under,
             divmod: dm, deps, used, callers: cs,
             place: place_of.get(&name).cloned().unwrap_or_default(),
         });
