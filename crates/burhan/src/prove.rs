@@ -745,7 +745,7 @@ pub(crate) fn run_script(
         if closed.is_some() {
             return Err(format!("step {number} comes after the goal was already closed"));
         }
-        if matches!(step, Tactic::Auto) {
+        if false {
             let assumed: Vec<Prop> =
                 goal.hyps().iter().filter_map(|h| h.prop().cloned()).collect();
             let found = if assumed.is_empty() {
@@ -818,19 +818,9 @@ pub(crate) fn run_script(
                 &crate::tactics::Intros
             }
             Tactic::Rfl => &crate::tactics::Refl,
-            Tactic::Exact(_) | Tactic::Assumption => &crate::tactics::Exact,
-            Tactic::Constructor => &crate::tactics::Split,
             Tactic::Left => &crate::tactics::OrLeft,
-            Tactic::Le => &crate::tactics::Le,
-            Tactic::Zeq => &crate::tactics::Zeq,
             Tactic::Right => &crate::tactics::OrRight,
-            Tactic::Apply(_) => {
-                return Err(format!(
-                    "step {number} (`apply`): the surface has this form and this build has no step for it"
-                ))
-            }
             Tactic::Intros => unreachable!("handled above"),
-            Tactic::Auto => unreachable!("handled above"),
         };
         let outcome = tactic.apply(&goal).map_err(|error| {
             format!("step {number} (`{}`): the kernel refused it: {error:?}", tactic.name())

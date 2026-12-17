@@ -1670,6 +1670,38 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                     exists_elim(env, &assume(env, &h)?, &fresh, &t)
                 }));
             }
+            T::Left => {
+                let (p, q) = match &goal {
+                    Prop::Or(p, q) => ((**p).clone(), (**q).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`left`): the goal is not a disjunction: {goal:?}"
+                        ))
+                    }
+                };
+                goal = p;
+                builds.push(Box::new(move |t| or_intro_left(env, &t, &q)));
+            }
+            T::Right => {
+                let (p, q) = match &goal {
+                    Prop::Or(p, q) => ((**p).clone(), (**q).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`right`): the goal is not a disjunction: {goal:?}"
+                        ))
+                    }
+                };
+                goal = q;
+                builds.push(Box::new(move |t| or_intro_right(env, &p, &t)));
+            }
+            T::Assumption => {
+                if !hyps.iter().any(|h| h == &goal) {
+                    return Err(format!(
+                        "step {number} (`assumption`): no hypothesis states the goal: {goal:?}"
+                    ));
+                }
+                closed = Some(assume(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
+            }
             other => {
                 return Err(format!(
                     "step {number} ({other:?}): this kernel has no step for it"

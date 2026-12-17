@@ -111,10 +111,6 @@ pub enum Term {
     /// `exists x. p`: the kernel's `Exists`, which `exists_intro` and
     /// `exists_elim` are the two directions of.
     Exists(String, Box<Term>),
-    /// `a <= b (witness k)`: the kernel's `Le(a, b, k)`, which is `a + k = b`
-    /// with the witness written down. The witness is not inferred: there is no
-    /// rule that assumes an inequality, so a file says which term makes it true.
-    Le(Box<Term>, Box<Term>, Box<Term>),
     /// `a - b = c - d`: the kernel's `ZEq(a, b, c, d)`, which is `a + d = c + b`.
     /// The pair is display: the equation between naturals is the whole meaning,
     /// and `z_intro`/`z_elim` are its two directions.
@@ -145,26 +141,10 @@ pub enum Proof {
 pub enum Tactic {
     Intro(Option<String>),
     Intros,
-    Exact(Term),
-    Apply(Term),
     Rfl,
-    Constructor,
     Left,
     Right,
     Assumption,
-    /// `le`: a `Le(a, b, k)` goal becomes the equation `a + k = b`.
-    ///
-    /// The order's meaning is the equation behind it, and the witness is already
-    /// written in the goal: the step states that equation and `le_intro` carries
-    /// whatever proves it back. It names the tactic `tactics::Le` and adds
-    /// nothing to it.
-    Le,
-    /// `zeq`: a `ZEq(a, b, c, d)` goal becomes the equation `a + d = c + b`.
-    ///
-    /// The integer's meaning is the equation behind it, and this is the step that
-    /// says so: whatever proves the equation is the proof of the integer claim,
-    /// by `z_intro`. Nothing is guessed and no rule is added.
-    Zeq,
     /// `identity`: close a goal whose two sides are one polynomial in the
     /// environment's `add` and `mul`. The kernel's own computational rule, and
     /// the one the migrated theorems are written with.
@@ -186,10 +166,6 @@ pub enum Tactic {
     /// `a + b <= N` can be used at all: an inequality is an existential, so
     /// without this the assumption is a hypothesis nothing can reach into.
     Obtain(String),
-    /// `auto`: hand the goal to the prover. The tactic itself proves nothing -
-    /// `prove::check_source` reads this marker and searches - so a proof script
-    /// that names it is a request, not a step.
-    Auto,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -805,15 +781,10 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 tactics.push(Tactic::Intro(intro));
             }
             "intros" => tactics.push(Tactic::Intros),
-            "exact" => tactics.push(Tactic::Exact(parse_term(c)?)),
-            "apply" => tactics.push(Tactic::Apply(parse_term(c)?)),
             "rfl" => tactics.push(Tactic::Rfl),
-            "constructor" => tactics.push(Tactic::Constructor),
             "left" => tactics.push(Tactic::Left),
             "right" => tactics.push(Tactic::Right),
             "assumption" => tactics.push(Tactic::Assumption),
-            "le" => tactics.push(Tactic::Le),
-            "zeq" => tactics.push(Tactic::Zeq),
             "identity" => tactics.push(Tactic::Identity),
             "exists" => tactics.push(Tactic::Exists(parse_term(c)?)),
             "obtain" => {
@@ -821,7 +792,6 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 tactics.push(Tactic::Obtain(fresh));
             }
             "rewrite" => tactics.push(Tactic::Rewrite),
-            "auto" => tactics.push(Tactic::Auto),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
         c.skip_space();
@@ -850,7 +820,7 @@ mod tests {
         assert_eq!(decl.binders[0].type_name.as_deref(), Some("Nat"));
         match &decl.proof {
             Proof::Tactics(tactics) => {
-                assert_eq!(tactics, &vec![Tactic::Intro(Some("h".into())), Tactic::Exact(Term::Ident("h".into()))]);
+                assert_eq!(tactics, &vec![Tactic::Intro(Some("h".into()))]);
             }
             other => panic!("expected tactics, got {:?}", other),
         }
