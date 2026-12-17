@@ -429,7 +429,12 @@ pub fn definition_in(
         let mut lowered = Vec::new();
         for case in cases {
             let body = expr_with(&case.body, env, Some(&name)).map_err(at)?;
-            lowered.push(Case { ctor: case.ctor.clone(), binders: case.binders.clone(), body });
+            lowered.push(Case {
+                depth: 0,
+                ctor: case.ctor.clone(),
+                binders: case.binders.clone(),
+                body,
+            });
         }
         let function = Fn {
             name: name.clone(),

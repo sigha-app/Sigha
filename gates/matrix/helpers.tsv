@@ -189,7 +189,7 @@ declared	pi.rs	85ceb75771643651
 def_eq	pi.rs	42aa27d5494c0608
 define	data.rs	4be51105e79b02e5
 definition	elaborate.rs	7d79079e77b2a545
-definition_in	elaborate.rs	88ba97b80e904c24
+definition_in	elaborate.rs	8981c60c45e42ef5
 denominator	fraction.rs	b1cffc2433dcacea
 denominator_product	fraction.rs	bac9758d3c5d82ee
 deriv	dual.rs	512707d590b22469
@@ -306,7 +306,7 @@ extended_weight	kraft.rs	46c1d2e2a6260d32
 fact_positive	data.rs	5e9de6a9eba499b1
 fact_succ	data.rs	7f654ac929dd3be9
 fact_zero	data.rs	61034d2e1a78ff75
-factorial_env	data.rs	c2265201a537332b
+factorial_env	data.rs	887bb1c5d1e68b27
 factors_ordered	eisenstein.rs	df2b0baa3247701c
 factors_ordered	eisenstein_nt.rs	bef4ffbce38285b0
 false_elim	kernel.rs	4d8c231d254fd86d
@@ -843,7 +843,7 @@ show_term	elaborate.rs	935e2b6862f3b5fd
 show_term	peano.rs	d85153873fc3ece0
 sides_from_rows	compose.rs	b5b1b955e0ee78d7
 sides_of	compose.rs	f09d6fa4fb8b575a
-sign_environment	c3.rs	6fc51d5fc7d95587
+sign_environment	c3.rs	f28daa04c458fd63
 signature	data.rs	110eb6a01f09e19a
 signatures	data.rs	2fa383c787510eaf
 signed_rank_at_most_three	tensor.rs	c8bddb67137c2fc8

@@ -44,16 +44,19 @@ fn term(name: &str) -> Expr {
 fn table(empty: Expr, one: Expr, two: Expr) -> Vec<Case> {
     vec![
         Case {
+            depth: 0,
             ctor: CE.into(),
             binders: vec![],
             body: empty,
         },
         Case {
+            depth: 0,
             ctor: CG.into(),
             binders: vec![],
             body: one,
         },
         Case {
+            depth: 0,
             ctor: CG2.into(),
             binders: vec![],
             body: two,
@@ -261,6 +264,7 @@ fn sn(n: usize) -> Expr {
 
 fn plain_case(ctor: &str, body: Expr) -> Case {
     Case {
+            depth: 0,
         ctor: ctor.into(),
         binders: vec![],
         body,
@@ -306,6 +310,7 @@ pub fn sign_environment() -> Result<Env, Error> {
         cases: vec![
             plain_case(SN_ZERO, Expr::var("y")),
             Case {
+            depth: 0,
                 ctor: SN_SUCC.into(),
                 binders: vec!["x".into()],
                 body: Expr::Sym(
@@ -332,6 +337,7 @@ pub fn sign_environment() -> Result<Env, Error> {
         cases: vec![
             plain_case(SN_ZERO, residue(0)),
             Case {
+            depth: 0,
                 ctor: SN_SUCC.into(),
                 binders: vec!["n".into()],
                 body: at(INC, &at(REM7, &Expr::var("n"))),

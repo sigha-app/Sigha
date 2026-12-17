@@ -228,7 +228,12 @@ impl Signature {
 /// the term it returns.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Case {
+    /// The constructor this case matches.
     pub ctor: String,
+    /// How many extra constructors wrap the matched one. `depth: 2` on the
+    /// nullary constructor `zero` matches `succ(succ(zero))`; `depth: 1` on
+    /// `succ` with binder `n` matches `succ(succ(n))`.
+    pub depth: usize,
     pub binders: Vec<String>,
     pub body: Expr,
 }
@@ -246,6 +251,107 @@ pub struct Fn {
     /// The inductive type being eliminated.
     pub ind: String,
     pub cases: Vec<Case>,
+}
+
+/// The narrow shape a depth-matched type has: exactly two constructors, one
+/// nullary and one carrying a single argument that is the type itself.
+fn nat_shape(sig: &Signature) -> Option<(&Ctor, &Ctor)> {
+    if sig.ctors.len() != 2 {
+        return None;
+    }
+    let (a, b) = (&sig.ctors[0], &sig.ctors[1]);
+    let nullary = |c: &Ctor| c.args.is_empty();
+    let unary = |c: &Ctor| c.args.len() == 1 && c.args[0].mentions_self();
+    if nullary(a) && unary(b) {
+        return Some((a, b));
+    }
+    if nullary(b) && unary(a) {
+        return Some((b, a));
+    }
+    None
+}
+
+impl Fn {
+    /// Check the cases of a function defined at a depth on the narrow shape.
+    ///
+    /// The allowed shape is fixed and small on purpose: the closed cases
+    /// `succ^j(zero)` for `j = 0` to `k - 1` and one recursive case
+    /// `succ^k(n)`, with `k` from 1 to 4. Exhaustiveness and disjointness then
+    /// hold by construction, so no coverage algorithm runs inside the check
+    /// that protects the logic.
+    fn check_nat_shape(
+        &self,
+        sig: &Signature,
+        zero: &Ctor,
+        succ: &Ctor,
+    ) -> Result<(), String> {
+        let shape = format!(
+            "the allowed shape on `{}` is the closed cases `{s}^j({z})` for j = 0 to k-1 \
+             and one recursive case `{s}^k(n)`, with k from 1 to 4",
+            sig.name,
+            s = succ.name,
+            z = zero.name
+        );
+        let last = match self.cases.last() {
+            Some(c) => c,
+            None => return Err(format!("`{}` has no cases and {shape}", self.name)),
+        };
+        if last.ctor != succ.name {
+            return Err(format!(
+                "case {} of `{}` is not the recursive case; {shape}",
+                self.cases.len(),
+                self.name
+            ));
+        }
+        let k = last.depth + 1;
+        if k > 4 {
+            return Err(format!(
+                "`{}` is matched at depth {k} and the depth is limited to 4; {shape}",
+                self.name
+            ));
+        }
+        if self.cases.len() != k + 1 {
+            return Err(format!(
+                "`{}` has {} case(s) at depth {k} and needs {}; {shape}",
+                self.name,
+                self.cases.len(),
+                k + 1
+            ));
+        }
+        for (j, case) in self.cases.iter().enumerate().take(k) {
+            if case.ctor != zero.name || case.depth != j || !case.binders.is_empty() {
+                return Err(format!(
+                    "case {} of `{}` is not `{s}^{j}({z})`; {shape}",
+                    j + 1,
+                    self.name,
+                    s = succ.name,
+                    z = zero.name
+                ));
+            }
+            self.check_body(&case.body, &case.binders, &[])?;
+        }
+        if last.binders.len() != 1 {
+            return Err(format!(
+                "the recursive case of `{}` binds {} name(s) for 1 argument; {shape}",
+                self.name,
+                last.binders.len()
+            ));
+        }
+        let n = &last.binders[0];
+        if !is_name(n) {
+            return Err(format!("`{n}` is not a name"));
+        }
+        if self.params.contains(n) {
+            return Err(format!(
+                "the recursive case of `{}` binds `{n}`, which is already a parameter",
+                self.name
+            ));
+        }
+        // `n` sits `k` constructors below the value being eliminated, so a call
+        // on `n` is a call on a strict subterm.
+        self.check_body(&last.body, &last.binders, &[0])?;
+        Ok(())
+    }
 }
 
 impl Fn {
@@ -273,6 +379,9 @@ impl Fn {
             if self.params[..i].contains(p) {
                 return Err(format!("`{}` lists the parameter `{p}` twice", self.name));
             }
+        }
+        if let Some((zero, succ)) = nat_shape(sig) {
+            return self.check_nat_shape(sig, zero, succ);
         }
         if self.cases.len() != sig.ctors.len() {
             return Err(format!(
@@ -318,6 +427,15 @@ impl Fn {
                         ctor.name
                     ));
                 }
+            }
+            if case.depth != 0 {
+                return Err(format!(
+                    "case {} of `{}` is at depth {} and `{}` is not matched at a depth",
+                    i + 1,
+                    self.name,
+                    case.depth,
+                    sig.name
+                ));
             }
             let recursive = sig.recursive_args(ctor);
             self.check_body(&case.body, &case.binders, &recursive)?;
@@ -679,25 +797,52 @@ impl Env {
                 let Some((value, params)) = args.split_last() else {
                     return Ok(Expr::Sym(name.clone(), args));
                 };
-                let (ctor, fields): (String, Vec<Expr>) = match value {
-                    Expr::Sym(ctor, fields) => (ctor.clone(), fields.clone()),
-                    // The naturals' constructor values, in the kernel's spelling:
-                    // `0` is `zero` and `S n` is `succ` applied to `n`. Without
-                    // this arm a function that eliminates the naturals could not
-                    // be applied to the numbers the arithmetic is about.
-                    Expr::Lit(0) if self.naturals() == Some(function.ind.as_str()) => {
-                        ("zero".to_string(), Vec::new())
+                // A case can match at a depth: `succ(succ(n))` is one case,
+                // not a chain of them. Peel the case's depth and match the head
+                // that is left; the deepest case that matches wins, and the
+                // narrow shape keeps the matches disjoint.
+                let succ_ctor: &str = function
+                    .cases
+                    .iter()
+                    .rev()
+                    .find(|c| c.depth > 0)
+                    .map(|c| c.ctor.as_str())
+                    .unwrap_or("succ");
+                let peel = |value: &Expr, depth: usize| -> Option<Expr> {
+                    let mut cur = value.clone();
+                    for _ in 0..depth {
+                        cur = match &cur {
+                            Expr::Sym(c, f) if c == succ_ctor && f.len() == 1 => f[0].clone(),
+                            Expr::Succ(a) => (**a).clone(),
+                            Expr::Lit(n) if *n > 0 => Expr::Lit(n - 1),
+                            _ => return None,
+                        };
                     }
-                    Expr::Lit(n) if self.naturals() == Some(function.ind.as_str()) => (
-                        "succ".to_string(),
-                        vec![Expr::Lit(n - 1)],
-                    ),
-                    Expr::Succ(a) if self.naturals() == Some(function.ind.as_str()) => {
-                        ("succ".to_string(), vec![(**a).clone()])
-                    }
-                    _ => return Ok(Expr::Sym(name.clone(), args)),
+                    Some(cur)
                 };
-                let Some(case) = function.cases.iter().find(|c| c.ctor == ctor) else {
+                let mut chosen: Option<(&Case, Vec<Expr>)> = None;
+                for case in &function.cases {
+                    let Some(head) = peel(value, case.depth) else { continue };
+                    let nat = self.naturals() == Some(function.ind.as_str());
+                    let (ctor, fields) = match head {
+                        Expr::Sym(c, f) => (c, f),
+                        Expr::Lit(0) if nat => ("zero".to_string(), Vec::new()),
+                        Expr::Lit(n) if nat => ("succ".to_string(), vec![Expr::Lit(n - 1)]),
+                        Expr::Succ(a) if nat => ("succ".to_string(), vec![*a]),
+                        _ => continue,
+                    };
+                    if ctor != case.ctor {
+                        continue;
+                    }
+                    let deeper = match &chosen {
+                        Some((c, _)) => case.depth > c.depth,
+                        None => true,
+                    };
+                    if deeper {
+                        chosen = Some((case, fields));
+                    }
+                }
+                let Some((case, fields)) = chosen else {
                     return Ok(Expr::Sym(name.clone(), args));
                 };
                 if case.binders.len() != fields.len() || function.params.len() != params.len() {
@@ -870,11 +1015,13 @@ pub fn factorial_env() -> Result<Env, String> {
         ind: "NatD".to_string(),
         cases: vec![
             Case {
+            depth: 0,
                 ctor: "zero".to_string(),
                 binders: Vec::new(),
                 body: one,
             },
             Case {
+            depth: 0,
                 ctor: "succ".to_string(),
                 binders: vec!["n".to_string()],
                 body: succ_n * fact(n.clone()),
@@ -1086,11 +1233,13 @@ mod tests {
             ind: "NatD".to_string(),
             cases: vec![
                 Case {
+            depth: 0,
                     ctor: "zero".to_string(),
                     binders: Vec::new(),
                     body: succ(zero()),
                 },
                 Case {
+            depth: 0,
                     ctor: "succ".to_string(),
                     binders: vec!["n".to_string()],
                     body: Expr::Mul(
@@ -1197,8 +1346,9 @@ mod tests {
             params: vec!["ys".into()],
             ind: "List".into(),
             cases: vec![
-                Case { ctor: "nil".into(), binders: vec![], body: Expr::var("ys") },
+                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::var("ys") },
                 Case {
+            depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
                     body: cons(Expr::var("a"), append(Expr::var("ys"), Expr::var("xs"))),
@@ -1213,8 +1363,9 @@ mod tests {
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
                 Case {
+            depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
                     body: Expr::Succ(Box::new(length(Expr::var("xs")))),
@@ -1376,8 +1527,9 @@ mod tests {
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
                 Case {
+            depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
                     body: sym("bad_length", vec![cons(Expr::var("a"), Expr::var("xs"))]),
@@ -1394,8 +1546,9 @@ mod tests {
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
                 Case {
+            depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
                     body: sym("bad_length", vec![Expr::var("a")]),
@@ -1505,8 +1658,9 @@ mod tests {
                 params: vec![param.into()],
                 ind: "List".into(),
                 cases: vec![
-                    Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                    Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
                     Case {
+            depth: 0,
                         ctor: "cons".into(),
                         binders: vec!["a".into(), "rest".into()],
                         body: Expr::Succ(Box::new(sym(
@@ -1631,5 +1785,162 @@ mod probe {
                 t.occurrences()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod depth_shape {
+    use super::*;
+
+    fn nat() -> Signature {
+        Signature {
+            name: "N".into(),
+            params: vec![],
+            ctors: vec![
+                Ctor { name: "z".into(), args: vec![] },
+                Ctor { name: "s".into(), args: vec![Ty::SelfType] },
+            ],
+        }
+    }
+
+    fn numeral(n: usize) -> Expr {
+        let mut t = Expr::Sym("z".into(), vec![]);
+        for _ in 0..n {
+            t = Expr::Sym("s".into(), vec![t]);
+        }
+        t
+    }
+
+    fn s(t: Expr) -> Expr {
+        Expr::Sym("s".into(), vec![t])
+    }
+
+    fn call(f: &str, args: Vec<Expr>) -> Expr {
+        Expr::Sym(f.into(), args)
+    }
+
+    fn env_with(f: Fn) -> Result<Env, String> {
+        let mut env = Env::new();
+        env.declare(nat()).map_err(|e| format!("{e}"))?;
+        env.define(f).map_err(|e| format!("{e}"))?;
+        Ok(env)
+    }
+
+    /// `half(0) = 0`, `half(1) = 0`, `half(s(s(n))) = s(half(n))`.
+    fn half() -> Fn {
+        Fn {
+            name: "half".into(),
+            params: vec![],
+            ind: "N".into(),
+            cases: vec![
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Expr::Sym("z".into(), vec![]) },
+                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Expr::Sym("z".into(), vec![]) },
+                Case {
+                    depth: 1,
+                    ctor: "s".into(),
+                    binders: vec!["n".into()],
+                    body: s(call("half", vec![Expr::var("n")])),
+                },
+            ],
+        }
+    }
+
+    /// `parity(0) = 0`, `parity(1) = 1`, `parity(s(s(n))) = parity(n)`.
+    fn parity() -> Fn {
+        Fn {
+            name: "parity".into(),
+            params: vec![],
+            ind: "N".into(),
+            cases: vec![
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Expr::Sym("z".into(), vec![]) },
+                Case {
+                    depth: 1,
+                    ctor: "z".into(),
+                    binders: vec![],
+                    body: s(Expr::Sym("z".into(), vec![])),
+                },
+                Case {
+                    depth: 1,
+                    ctor: "s".into(),
+                    binders: vec!["n".into()],
+                    body: call("parity", vec![Expr::var("n")]),
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn a_definition_in_the_narrow_shape_is_accepted() {
+        // The positive side: if the check ever starts refusing everything, this
+        // is the test that goes red.
+        assert!(env_with(half()).is_ok(), "half is the allowed shape");
+        assert!(env_with(parity()).is_ok(), "parity is the allowed shape");
+    }
+
+    #[test]
+    fn half_and_parity_are_accepted_and_compute() {
+        let env = env_with(half()).expect("half is the allowed shape");
+        assert_eq!(env.normalize(&call("half", vec![numeral(0)])).unwrap(), numeral(0));
+        assert_eq!(env.normalize(&call("half", vec![numeral(1)])).unwrap(), numeral(0));
+        assert_eq!(env.normalize(&call("half", vec![numeral(2)])).unwrap(), numeral(1));
+        assert_eq!(env.normalize(&call("half", vec![numeral(7)])).unwrap(), numeral(3));
+        assert_eq!(env.normalize(&call("half", vec![numeral(8)])).unwrap(), numeral(4));
+
+        let env = env_with(parity()).expect("parity is the allowed shape");
+        assert_eq!(env.normalize(&call("parity", vec![numeral(6)])).unwrap(), numeral(0));
+        assert_eq!(env.normalize(&call("parity", vec![numeral(7)])).unwrap(), numeral(1));
+    }
+
+    #[test]
+    fn a_missing_closed_case_is_refused() {
+        let mut f = half();
+        f.cases.remove(1);
+        let err = env_with(f).unwrap_err();
+        assert!(err.contains("allowed shape"), "{err}");
+    }
+
+    #[test]
+    fn overlapping_cases_are_refused() {
+        let mut f = half();
+        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Expr::Sym("z".into(), vec![]) };
+        let err = env_with(f).unwrap_err();
+        assert!(err.contains("allowed shape"), "{err}");
+    }
+
+    #[test]
+    fn a_depth_past_four_is_refused() {
+        let mut f = half();
+        f.cases = (0..5)
+            .map(|j| Case {
+                depth: j,
+                ctor: "z".into(),
+                binders: vec![],
+                body: Expr::Sym("z".into(), vec![]),
+            })
+            .collect();
+        f.cases.push(Case {
+            depth: 4,
+            ctor: "s".into(),
+            binders: vec!["n".into()],
+            body: s(call("half", vec![Expr::var("n")])),
+        });
+        let err = env_with(f).unwrap_err();
+        assert!(err.contains("limited to 4"), "{err}");
+    }
+
+    #[test]
+    fn a_call_on_the_whole_value_is_refused() {
+        let mut f = half();
+        f.cases[2].body = call("half", vec![s(Expr::var("n"))]);
+        let err = env_with(f).unwrap_err();
+        assert!(err.contains("does not descend"), "{err}");
+    }
+
+    #[test]
+    fn a_call_on_a_name_that_is_not_bound_is_refused() {
+        let mut f = half();
+        f.cases[2].body = s(call("half", vec![Expr::var("m")]));
+        let err = env_with(f).unwrap_err();
+        assert!(err.contains("not bound by the case"), "{err}");
     }
 }

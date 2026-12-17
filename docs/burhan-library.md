@@ -589,43 +589,43 @@ An affine map is `x |-> L*x + t` over the integer pairs; the dual numbers are `L
 
 | theorem | statement | under | steps | occ | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `kraft_depth_append` | `forall cap. forall suffix. forall rest. depth_sum(cap, depth_append(suffix, rest)) = (depth_sum(cap, rest) + depth_sum(cap, suffix))` | - | 47 | 47 | emittable | - | `kraft_tree_bridge` | `kraft.rs:450` |
-| `kraft_depth_shift` | `forall cap. forall rest. depth_sum(depth_next(cap), depth_shift(rest)) = depth_sum(cap, rest)` | - | 10 | 10 | emittable | - | `kraft_tree_bridge` | `kraft.rs:503` |
-| `kraft_weight_scale` | `forall depth. forall cap. forall gap. (depth_measure(depth) <= depth_measure(cap) (witness gap) -> depth_weight(depth_next(cap), depth) = (2 * depth_weight(cap, depth)))` | - | 52 | 52 | emittable | - | - | `kraft.rs:719` |
-| `kraft_excess_append` | `forall cap. forall suffix. forall rest. depth_excess_sum(cap, depth_append(suffix, rest)) = (depth_excess_sum(cap, rest) + depth_excess_sum(cap, suffix))` | - | 47 | 47 | emittable | - | `kraft_tree_bridge` | `kraft.rs:813` |
-| `kraft_excess_shift` | `forall cap. forall rest. depth_excess_sum(depth_next(cap), depth_shift(rest)) = depth_excess_sum(cap, rest)` | - | 10 | 10 | emittable | - | `kraft_tree_bridge` | `kraft.rs:856` |
-| `kraft_excess_raise` | `forall rest. forall mcap. forall mextra. (depth_excess_sum(mcap, rest) = 0 -> depth_excess_sum(depth_add(mextra, mcap), rest) = 0)` | - | 771 | 1,854 | emittable | `mul_one` | `kraft_tree_bridge` | `kraft.rs:909` |
-| `kraft_finite_tree` † | `forall tree. kraft_numerator(tree) <= S(kraft_denominator_predecessor(tree)) (witness kraft_slack(tree))` | - | 371 | 1,729 | emittable | - | `kraft_leaves_le_two_to_the_cap` | `kraft.rs:2147` |
-| `kraft_denominator_is_two_to_the_cap` | `forall tree. S(kraft_denominator_predecessor(tree)) = depth_two_pow(kraft_cap(tree))` | - | 473 | 1,181 | emittable | `mul_one` | `kraft_leaves_le_two_to_the_cap`, `kraft_tree_bridge` | `kraft.rs:1108` |
-| `kraft_sum_scale` | `forall rest. forall mcap. forall mextra. (depth_excess_sum(mcap, rest) = 0 -> depth_sum(depth_add(mextra, mcap), rest) = (depth_sum(mcap, rest) * depth_two_pow(mextra)))` | - | 800 | 2,665 | emittable | `mul_one` | `kraft_tree_bridge` | `kraft.rs:998` |
-| `kraft_cap_add_zero` | `forall ck. depth_add(depth_zero(), ck) = ck` | - | 10 | 10 | emittable | - | `kraft_cap_add_commutes`, `kraft_max_depth_adds` | `kraft.rs:1262` |
-| `kraft_cap_succ_right` | `forall sp. forall sk. depth_add(depth_next(sp), sk) = depth_next(depth_add(sp, sk))` | - | 11 | 11 | emittable | - | `kraft_cap_add_commutes` | `kraft.rs:1288` |
-| `kraft_cap_add_commutes` | `forall cj. forall ck. depth_add(cj, ck) = depth_add(ck, cj)` | - | 37 | 37 | emittable | `kraft_cap_add_zero`, `kraft_cap_succ_right` | `kraft_tree_bridge` | `kraft.rs:1318` |
-| `kraft_tree_bridge` | `forall tree. (kraft_numerator(tree) = depth_sum(kraft_cap(tree), kraft_leaf_depths(tree)) and depth_excess_sum(kraft_cap(tree), kraft_leaf_depths(tree)) = 0)` | - | 3,025 | 11,715 | emittable | `kraft_cap_add_commutes`, `kraft_denominator_is_two_to_the_cap`, `kraft_depth_append`, `kraft_depth_shift`, `kraft_excess_append`, `kraft_excess_raise`, `kraft_excess_shift`, `kraft_sum_scale` | `kraft_leaves_le_two_to_the_cap` | `kraft.rs:1350` |
-| `kraft_cap_measure_adds` | `forall cj. forall ck. depth_measure(depth_add(cj, ck)) = (depth_measure(ck) + depth_measure(cj))` | - | 17 | 17 | emittable | - | `kraft_cap_measure`, `kraft_sharp_leaf_bound` | `kraft.rs:1506` |
-| `kraft_cap_measure` | `forall tree. depth_measure(kraft_cap(tree)) = kraft_internal_nodes(tree)` | - | 32 | 32 | emittable | `kraft_cap_measure_adds` | - | `kraft.rs:1549` |
-| `kraft_two_pow_is_a_successor` | `forall pk. depth_two_pow(pk) = S(depth_two_pow_pred(pk))` | - | 211 | 357 | emittable | `mul_one` | `kraft_two_pow_grows`, `kraft_weight_at_least_one` | `kraft.rs:1596` |
-| `kraft_weight_at_least_one` | `forall wd. forall wcap. 1 <= depth_weight(wcap, wd) (witness depth_weight_witness(wcap, wd))` | - | 241 | 387 | emittable | `kraft_two_pow_is_a_successor` | `kraft_count_le_sum` | `kraft.rs:1651` |
-| `kraft_count_le_sum` | `forall cxs. forall ccap. depth_count(cxs) <= depth_sum(ccap, cxs) (witness depth_weight_slack(ccap, cxs))` | - | 331 | 657 | emittable | `kraft_weight_at_least_one` | `kraft_leaves_le_two_to_the_cap` | `kraft.rs:1725` |
-| `kraft_leaves_le_two_to_the_cap` † | `forall tree. depth_count(kraft_leaf_depths(tree)) <= depth_two_pow(kraft_cap(tree)) (witness (depth_weight_slack(kraft_cap(tree), kraft_leaf_depths(tree)) + kraft_slack(tree)))` | - | 3,675 | 15,333 | emittable | `kraft_count_le_sum`, `kraft_denominator_is_two_to_the_cap`, `kraft_finite_tree`, `kraft_tree_bridge`, `le_congr_right`, `le_trans` | - | `kraft.rs:1813` |
-| `kraft_two_pow_adds` | `forall pk. forall pj. depth_two_pow(depth_add(pj, pk)) = (depth_two_pow(pk) * depth_two_pow(pj))` | - | 411 | 827 | emittable | `mul_one` | - | `kraft.rs:1836` |
-| `kraft_two_pow_is_a_pow_of_the_measure` | `forall pk. 2 ^ depth_measure(pk) = depth_two_pow(pk)` | - | 160 | 160 | emittable | - | `kraft_two_pow_respects_the_measure` | `kraft.rs:1899` |
-| `kraft_count_shift` | `forall sxs. depth_count(depth_shift(sxs)) = depth_count(sxs)` | - | 8 | 8 | emittable | - | `kraft_sharp_leaf_bound` | `kraft.rs:1949` |
-| `kraft_count_append` | `forall ays. forall axs. depth_count(depth_append(ays, axs)) = (depth_count(axs) + depth_count(ays))` | - | 17 | 17 | emittable | - | `kraft_sharp_leaf_bound` | `kraft.rs:1988` |
-| `kraft_denominator_power` | `forall tree. 2 ^ kraft_internal_nodes(tree) = S(kraft_denominator_predecessor(tree))` | - | 521 | 1,230 | emittable | `mul_one` | - | `kraft.rs:2087` |
-| `kraft_depth_diff_of_zero` | `forall zb. depth_diff(depth_zero(), zb) = depth_zero()` | - | 5 | 5 | emittable | - | `kraft_max_depth_adds` | `kraft.rs:2351` |
-| `kraft_two_pow_grows` † | `forall gd. forall gj. (depth_two_pow(gd) + depth_two_pow_grow(gj, gd)) = depth_two_pow(depth_add(gj, gd))` | - | 369 | 1,243 | emittable | `kraft_two_pow_is_a_successor`, `mul_one` | `kraft_sharp_leaf_bound` | `kraft.rs:2381` |
-| `kraft_max_depth_adds` | `forall ma. forall mb. (depth_measure(mb) + depth_measure(depth_diff(ma, mb))) = depth_measure(depth_add(depth_diff(mb, ma), ma))` | - | 73 | 78 | emittable | `kraft_cap_add_zero`, `kraft_depth_diff_of_zero` | `kraft_sharp_leaf_bound` | `kraft.rs:2442` |
-| `kraft_two_pow_respects_the_measure` | `forall pa. forall pb. (depth_measure(pa) = depth_measure(pb) -> depth_two_pow(pa) = depth_two_pow(pb))` | - | 209 | 371 | emittable | `kraft_two_pow_is_a_pow_of_the_measure`, `pow_unique` | `kraft_sharp_leaf_bound` | `kraft.rs:2535` |
-| `kraft_sharp_leaf_bound` † | `forall tree. depth_count(kraft_leaf_depths(tree)) <= depth_two_pow(kraft_max_depth(tree)) (witness kraft_leaf_gap(tree))` | - | 993 | 3,828 | emittable | `kraft_cap_measure_adds`, `kraft_count_append`, `kraft_count_shift`, `kraft_max_depth_adds`, `kraft_two_pow_grows`, `kraft_two_pow_respects_the_measure`, `mul_one` | - | `kraft.rs:2568` |
-| `c3_g_is_not_e` | `(c3_g() = c3_e() -> false)` | - | 11 | 11 | emittable | - | `c3_square_of_g2_is_one` | `c3.rs:119` |
-| `c3_g2_is_not_e` | `(c3_g2() = c3_e() -> false)` | - | 11 | 11 | emittable | - | `c3_square_of_g_is_one` | `c3.rs:125` |
-| `c3_g_is_not_g2` | `(c3_g() = c3_g2() -> false)` | - | 11 | 11 | emittable | - | - | `c3.rs:131` |
-| `c3_g_times_g` | `c3_mul_g(c3_g()) = c3_g2()` | - | 1 | 1 | emittable | - | - | `c3.rs:137` |
-| `c3_g2_times_g2` | `c3_mul_g2(c3_g2()) = c3_g()` | - | 1 | 1 | emittable | - | - | `c3.rs:144` |
-| `c3_square_of_g_is_one` | `(c3_mul_g(c3_g()) = c3_e() -> c3_g() = c3_e())` | - | 18 | 18 | emittable | `c3_g2_is_not_e` | - | `c3.rs:157` |
-| `c3_square_of_g2_is_one` | `(c3_mul_g2(c3_g2()) = c3_e() -> c3_g2() = c3_e())` | - | 18 | 18 | emittable | `c3_g_is_not_e` | - | `c3.rs:170` |
-| `the_sign_cannot_be_closed` | `(forall sx. forall sy. (c4_of(r7_of(sx)) = c4_e() -> (c4_of(r7_of(sy)) = c4_e() -> c4_of(r7_of(sn_add(sx, sy))) = c4_e())) -> false)` | - | 27 | 27 | emittable | - | - | `c3.rs:427` |
+| `kraft_depth_append` | `forall cap. forall suffix. forall rest. depth_sum(cap, depth_append(suffix, rest)) = (depth_sum(cap, rest) + depth_sum(cap, suffix))` | - | 47 | 47 | emittable | - | `kraft_tree_bridge` | `kraft.rs:454` |
+| `kraft_depth_shift` | `forall cap. forall rest. depth_sum(depth_next(cap), depth_shift(rest)) = depth_sum(cap, rest)` | - | 10 | 10 | emittable | - | `kraft_tree_bridge` | `kraft.rs:507` |
+| `kraft_weight_scale` | `forall depth. forall cap. forall gap. (depth_measure(depth) <= depth_measure(cap) (witness gap) -> depth_weight(depth_next(cap), depth) = (2 * depth_weight(cap, depth)))` | - | 52 | 52 | emittable | - | - | `kraft.rs:723` |
+| `kraft_excess_append` | `forall cap. forall suffix. forall rest. depth_excess_sum(cap, depth_append(suffix, rest)) = (depth_excess_sum(cap, rest) + depth_excess_sum(cap, suffix))` | - | 47 | 47 | emittable | - | `kraft_tree_bridge` | `kraft.rs:817` |
+| `kraft_excess_shift` | `forall cap. forall rest. depth_excess_sum(depth_next(cap), depth_shift(rest)) = depth_excess_sum(cap, rest)` | - | 10 | 10 | emittable | - | `kraft_tree_bridge` | `kraft.rs:860` |
+| `kraft_excess_raise` | `forall rest. forall mcap. forall mextra. (depth_excess_sum(mcap, rest) = 0 -> depth_excess_sum(depth_add(mextra, mcap), rest) = 0)` | - | 771 | 1,854 | emittable | `mul_one` | `kraft_tree_bridge` | `kraft.rs:913` |
+| `kraft_finite_tree` † | `forall tree. kraft_numerator(tree) <= S(kraft_denominator_predecessor(tree)) (witness kraft_slack(tree))` | - | 371 | 1,729 | emittable | - | `kraft_leaves_le_two_to_the_cap` | `kraft.rs:2151` |
+| `kraft_denominator_is_two_to_the_cap` | `forall tree. S(kraft_denominator_predecessor(tree)) = depth_two_pow(kraft_cap(tree))` | - | 473 | 1,181 | emittable | `mul_one` | `kraft_leaves_le_two_to_the_cap`, `kraft_tree_bridge` | `kraft.rs:1112` |
+| `kraft_sum_scale` | `forall rest. forall mcap. forall mextra. (depth_excess_sum(mcap, rest) = 0 -> depth_sum(depth_add(mextra, mcap), rest) = (depth_sum(mcap, rest) * depth_two_pow(mextra)))` | - | 800 | 2,665 | emittable | `mul_one` | `kraft_tree_bridge` | `kraft.rs:1002` |
+| `kraft_cap_add_zero` | `forall ck. depth_add(depth_zero(), ck) = ck` | - | 10 | 10 | emittable | - | `kraft_cap_add_commutes`, `kraft_max_depth_adds` | `kraft.rs:1266` |
+| `kraft_cap_succ_right` | `forall sp. forall sk. depth_add(depth_next(sp), sk) = depth_next(depth_add(sp, sk))` | - | 11 | 11 | emittable | - | `kraft_cap_add_commutes` | `kraft.rs:1292` |
+| `kraft_cap_add_commutes` | `forall cj. forall ck. depth_add(cj, ck) = depth_add(ck, cj)` | - | 37 | 37 | emittable | `kraft_cap_add_zero`, `kraft_cap_succ_right` | `kraft_tree_bridge` | `kraft.rs:1322` |
+| `kraft_tree_bridge` | `forall tree. (kraft_numerator(tree) = depth_sum(kraft_cap(tree), kraft_leaf_depths(tree)) and depth_excess_sum(kraft_cap(tree), kraft_leaf_depths(tree)) = 0)` | - | 3,025 | 11,715 | emittable | `kraft_cap_add_commutes`, `kraft_denominator_is_two_to_the_cap`, `kraft_depth_append`, `kraft_depth_shift`, `kraft_excess_append`, `kraft_excess_raise`, `kraft_excess_shift`, `kraft_sum_scale` | `kraft_leaves_le_two_to_the_cap` | `kraft.rs:1354` |
+| `kraft_cap_measure_adds` | `forall cj. forall ck. depth_measure(depth_add(cj, ck)) = (depth_measure(ck) + depth_measure(cj))` | - | 17 | 17 | emittable | - | `kraft_cap_measure`, `kraft_sharp_leaf_bound` | `kraft.rs:1510` |
+| `kraft_cap_measure` | `forall tree. depth_measure(kraft_cap(tree)) = kraft_internal_nodes(tree)` | - | 32 | 32 | emittable | `kraft_cap_measure_adds` | - | `kraft.rs:1553` |
+| `kraft_two_pow_is_a_successor` | `forall pk. depth_two_pow(pk) = S(depth_two_pow_pred(pk))` | - | 211 | 357 | emittable | `mul_one` | `kraft_two_pow_grows`, `kraft_weight_at_least_one` | `kraft.rs:1600` |
+| `kraft_weight_at_least_one` | `forall wd. forall wcap. 1 <= depth_weight(wcap, wd) (witness depth_weight_witness(wcap, wd))` | - | 241 | 387 | emittable | `kraft_two_pow_is_a_successor` | `kraft_count_le_sum` | `kraft.rs:1655` |
+| `kraft_count_le_sum` | `forall cxs. forall ccap. depth_count(cxs) <= depth_sum(ccap, cxs) (witness depth_weight_slack(ccap, cxs))` | - | 331 | 657 | emittable | `kraft_weight_at_least_one` | `kraft_leaves_le_two_to_the_cap` | `kraft.rs:1729` |
+| `kraft_leaves_le_two_to_the_cap` † | `forall tree. depth_count(kraft_leaf_depths(tree)) <= depth_two_pow(kraft_cap(tree)) (witness (depth_weight_slack(kraft_cap(tree), kraft_leaf_depths(tree)) + kraft_slack(tree)))` | - | 3,675 | 15,333 | emittable | `kraft_count_le_sum`, `kraft_denominator_is_two_to_the_cap`, `kraft_finite_tree`, `kraft_tree_bridge`, `le_congr_right`, `le_trans` | - | `kraft.rs:1817` |
+| `kraft_two_pow_adds` | `forall pk. forall pj. depth_two_pow(depth_add(pj, pk)) = (depth_two_pow(pk) * depth_two_pow(pj))` | - | 411 | 827 | emittable | `mul_one` | - | `kraft.rs:1840` |
+| `kraft_two_pow_is_a_pow_of_the_measure` | `forall pk. 2 ^ depth_measure(pk) = depth_two_pow(pk)` | - | 160 | 160 | emittable | - | `kraft_two_pow_respects_the_measure` | `kraft.rs:1903` |
+| `kraft_count_shift` | `forall sxs. depth_count(depth_shift(sxs)) = depth_count(sxs)` | - | 8 | 8 | emittable | - | `kraft_sharp_leaf_bound` | `kraft.rs:1953` |
+| `kraft_count_append` | `forall ays. forall axs. depth_count(depth_append(ays, axs)) = (depth_count(axs) + depth_count(ays))` | - | 17 | 17 | emittable | - | `kraft_sharp_leaf_bound` | `kraft.rs:1992` |
+| `kraft_denominator_power` | `forall tree. 2 ^ kraft_internal_nodes(tree) = S(kraft_denominator_predecessor(tree))` | - | 521 | 1,230 | emittable | `mul_one` | - | `kraft.rs:2091` |
+| `kraft_depth_diff_of_zero` | `forall zb. depth_diff(depth_zero(), zb) = depth_zero()` | - | 5 | 5 | emittable | - | `kraft_max_depth_adds` | `kraft.rs:2355` |
+| `kraft_two_pow_grows` † | `forall gd. forall gj. (depth_two_pow(gd) + depth_two_pow_grow(gj, gd)) = depth_two_pow(depth_add(gj, gd))` | - | 369 | 1,243 | emittable | `kraft_two_pow_is_a_successor`, `mul_one` | `kraft_sharp_leaf_bound` | `kraft.rs:2385` |
+| `kraft_max_depth_adds` | `forall ma. forall mb. (depth_measure(mb) + depth_measure(depth_diff(ma, mb))) = depth_measure(depth_add(depth_diff(mb, ma), ma))` | - | 73 | 78 | emittable | `kraft_cap_add_zero`, `kraft_depth_diff_of_zero` | `kraft_sharp_leaf_bound` | `kraft.rs:2446` |
+| `kraft_two_pow_respects_the_measure` | `forall pa. forall pb. (depth_measure(pa) = depth_measure(pb) -> depth_two_pow(pa) = depth_two_pow(pb))` | - | 209 | 371 | emittable | `kraft_two_pow_is_a_pow_of_the_measure`, `pow_unique` | `kraft_sharp_leaf_bound` | `kraft.rs:2539` |
+| `kraft_sharp_leaf_bound` † | `forall tree. depth_count(kraft_leaf_depths(tree)) <= depth_two_pow(kraft_max_depth(tree)) (witness kraft_leaf_gap(tree))` | - | 993 | 3,828 | emittable | `kraft_cap_measure_adds`, `kraft_count_append`, `kraft_count_shift`, `kraft_max_depth_adds`, `kraft_two_pow_grows`, `kraft_two_pow_respects_the_measure`, `mul_one` | - | `kraft.rs:2572` |
+| `c3_g_is_not_e` | `(c3_g() = c3_e() -> false)` | - | 11 | 11 | emittable | - | `c3_square_of_g2_is_one` | `c3.rs:122` |
+| `c3_g2_is_not_e` | `(c3_g2() = c3_e() -> false)` | - | 11 | 11 | emittable | - | `c3_square_of_g_is_one` | `c3.rs:128` |
+| `c3_g_is_not_g2` | `(c3_g() = c3_g2() -> false)` | - | 11 | 11 | emittable | - | - | `c3.rs:134` |
+| `c3_g_times_g` | `c3_mul_g(c3_g()) = c3_g2()` | - | 1 | 1 | emittable | - | - | `c3.rs:140` |
+| `c3_g2_times_g2` | `c3_mul_g2(c3_g2()) = c3_g()` | - | 1 | 1 | emittable | - | - | `c3.rs:147` |
+| `c3_square_of_g_is_one` | `(c3_mul_g(c3_g()) = c3_e() -> c3_g() = c3_e())` | - | 18 | 18 | emittable | `c3_g2_is_not_e` | - | `c3.rs:160` |
+| `c3_square_of_g2_is_one` | `(c3_mul_g2(c3_g2()) = c3_e() -> c3_g2() = c3_e())` | - | 18 | 18 | emittable | `c3_g_is_not_e` | - | `c3.rs:173` |
+| `the_sign_cannot_be_closed` | `(forall sx. forall sy. (c4_of(r7_of(sx)) = c4_e() -> (c4_of(r7_of(sy)) = c4_e() -> c4_of(r7_of(sn_add(sx, sy))) = c4_e())) -> false)` | - | 27 | 27 | emittable | - | - | `c3.rs:433` |
 | `prove_gif_side_is_exact` ‡ | `w = 0 * 65536 + w and S(w) + k = 65536` | `w <= 65535 (witness k)` | 14 | 14 | hole | - | - | `machine.rs:469` |
 | `prove_zip_length_is_exact` ‡ | `w = 0 * 4294967296 + w and S(w) + k = 4294967296` | `w <= 4294967295 (witness k)` | 14 | 14 | hole | - | - | `machine.rs:487` |
 | `prove_zip_entry_count_is_exact` ‡ | `w = 0 * 65536 + w and S(w) + (k + 45535) = 65536` | `w <= 20000 (witness k)` | 53 | 53 | hole | `le_trans`, `lit_le` | - | `machine.rs:498` |
@@ -645,9 +645,9 @@ The declarations, the termination check, and the reduction: a signature says whi
 
 | theorem | statement | under | steps | occ | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `fact_zero` | `fact(0) = S(0)` | - | 1 | 1 | emittable | - | `fact_positive` | `data.rs:893` |
-| `fact_succ` | `fact(S(n)) = (S(n) * fact(n))` | - | 1 | 1 | emittable | - | `fact_positive` | `data.rs:906` |
-| `fact_positive` | `forall n. exists k. S(0) <= fact(n) (witness k)` | - | 884 | 884 | no-derivation | `fact_succ`, `fact_zero`, `le_congr_right`, `le_trans`, `mul_distrib_right` | - | `data.rs:931` |
+| `fact_zero` | `fact(0) = S(0)` | - | 1 | 1 | emittable | - | `fact_positive` | `data.rs:1039` |
+| `fact_succ` | `fact(S(n)) = (S(n) * fact(n))` | - | 1 | 1 | emittable | - | `fact_positive` | `data.rs:1052` |
+| `fact_positive` | `forall n. exists k. S(0) <= fact(n) (witness k)` | - | 884 | 884 | no-derivation | `fact_succ`, `fact_zero`, `le_congr_right`, `le_trans`, `mul_distrib_right` | - | `data.rs:1077` |
 
 ## The holes: the 13 that rest on an assumption
 

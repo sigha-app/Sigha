@@ -325,8 +325,8 @@ fn tail_fn() -> Fn {
         params: vec![],
         ind: "Bytes".into(),
         cases: vec![
-            Case { ctor: "nil".into(), binders: vec![], body: nil() },
-            Case { ctor: "cons".into(), binders: vec!["h".into(), "t".into()], body: var("t") },
+            Case { depth: 0, ctor: "nil".into(), binders: vec![], body: nil() },
+            Case { depth: 0, ctor: "cons".into(), binders: vec!["h".into(), "t".into()], body: var("t") },
         ],
     }
 }
@@ -337,8 +337,8 @@ fn length_fn() -> Fn {
         params: vec![],
         ind: "Bytes".into(),
         cases: vec![
-            Case { ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
-            Case {
+            Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+            Case { depth: 0,
                 ctor: "cons".into(),
                 binders: vec!["h".into(), "t".into()],
                 body: Expr::Succ(Box::new(length(var("t")))),
@@ -353,8 +353,8 @@ fn rest_of_fn() -> Fn {
         params: vec![],
         ind: "Res".into(),
         cases: vec![
-            Case { ctor: "err".into(), binders: vec![], body: nil() },
-            Case { ctor: "ok".into(), binders: vec!["r".into()], body: var("r") },
+            Case { depth: 0, ctor: "err".into(), binders: vec![], body: nil() },
+            Case { depth: 0, ctor: "ok".into(), binders: vec!["r".into()], body: var("r") },
         ],
     }
 }
@@ -368,8 +368,8 @@ fn count_fn() -> Fn {
         params: vec![],
         ind: "Bytes".into(),
         cases: vec![
-            Case { ctor: "nil".into(), binders: vec![], body: zero() },
-            Case {
+            Case { depth: 0, ctor: "nil".into(), binders: vec![], body: zero() },
+            Case { depth: 0,
                 ctor: "cons".into(),
                 binders: vec!["h".into(), "t".into()],
                 body: succ(call("count", vec![var("t")])),
@@ -386,8 +386,8 @@ fn build_fn() -> Fn {
         params: vec!["xs".into()],
         ind: "Nat".into(),
         cases: vec![
-            Case { ctor: "zero".into(), binders: vec![], body: call("done", vec![var("xs")]) },
-            Case {
+            Case { depth: 0, ctor: "zero".into(), binders: vec![], body: call("done", vec![var("xs")]) },
+            Case { depth: 0,
                 ctor: "succ".into(),
                 binders: vec!["n".into()],
                 body: call(
@@ -410,8 +410,8 @@ fn walk_fn() -> Fn {
         params: vec![],
         ind: "State".into(),
         cases: vec![
-            Case { ctor: "done".into(), binders: vec!["rest".into()], body: call("ok", vec![var("rest")]) },
-            Case {
+            Case { depth: 0, ctor: "done".into(), binders: vec!["rest".into()], body: call("ok", vec![var("rest")]) },
+            Case { depth: 0,
                 ctor: "more".into(),
                 binders: vec!["n".into(), "xs".into(), "k".into()],
                 body: walk(var("k")),

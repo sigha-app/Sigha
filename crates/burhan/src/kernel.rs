@@ -2265,11 +2265,13 @@ mod tests {
             ind: "Bits".to_string(),
             cases: vec![
                 Case {
+                    depth: 0,
                     ctor: "nil".to_string(),
                     binders: Vec::new(),
                     body: Expr::Lit(0),
                 },
                 Case {
+                    depth: 0,
                     ctor: "one".to_string(),
                     binders: Vec::new(),
                     body: Expr::Lit(1),
@@ -2341,11 +2343,13 @@ mod tests {
             ind: "Bits".to_string(),
             cases: vec![
                 Case {
+                    depth: 0,
                     ctor: "nil".to_string(),
                     binders: Vec::new(),
                     body: Expr::Lit(0),
                 },
                 Case {
+                    depth: 0,
                     ctor: "one".to_string(),
                     binders: Vec::new(),
                     body: Expr::Lit(1),
@@ -2391,6 +2395,7 @@ mod tests {
             params: Vec::new(),
             ind: "Bits".to_string(),
             cases: vec![Case {
+                depth: 0,
                 ctor: "nil".to_string(),
                 binders: Vec::new(),
                 body: Expr::Lit(0),
