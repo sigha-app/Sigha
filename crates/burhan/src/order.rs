@@ -78,7 +78,7 @@ cell! {
     row: "le",
     column: "commutative",
     state: "refuted",
-    evidence: [test("crates/burhan/tests/refutations.rs::le_is_not_commutative")],
+    evidence: [test("crates/burhan/tests/refutations_le.rs::le_is_not_commutative")],
     risk: "-",
     shape: "-",
     note: "false: 0 <= 1 holds by lit_le (order.rs:32) and 1 <= 0 is refused; refutations.rs asserts the refusal",

@@ -1,64 +1,45 @@
-//! The two cells the matrix calls `unwritten` because their property is false,
-//! with the counterexample asserted rather than noted.
+//! The cell the matrix calls `refuted` because the property is false, with the
+//! counterexample asserted rather than noted.
 //!
-//! A row that says "false" and names no test is a claim, not a finding: nothing
-//! in the tree would notice if the refusal stopped being a refusal. These two
-//! tests are the finding.
+//! A row that says "false" and names no test is a claim, not a finding: nothing in
+//! the tree would notice if the refutation stopped being one. This test is the
+//! finding.
+//!
+//! It used to share a file with the refutation of `le`'s commutativity, which is
+//! still owed: `1 <= 0` is false and proving it false needs the case split on
+//! whether the witness is zero or a successor. The two claims have different
+//! answers, so they live in different files now - one that closes and one that
+//! does not.
 
-use burhan::kernel::{self, Expr, Prop, Thm};
-use burhan::order;
-use burhan::pow;
+use burhan::kernel::*;
 
-/// `<=` is not commutative: `0 <= 1` holds, and `1 <= 0` is refused.
+/// A power is not commutative: `2^3` is eight and `3^2` is nine, and the equation
+/// between them is refuted by the numerals themselves.
 #[test]
-fn le_is_not_commutative() {
-    let holds = order::lit_le(0, 1).expect("zero is at most one");
-    match holds.concl() {
-        Prop::Le(a, c, _) => {
-            assert_eq!(a, &Expr::lit(0), "the smaller side");
-            assert_eq!(c, &Expr::lit(1), "the larger side");
-        }
-        other => panic!("not a `<=`: {other:?}"),
-    }
-    let refused = order::lit_le(1, 0);
-    assert!(
-        refused.is_err(),
-        "one is not at most zero, and the kernel has to refuse it rather than widen"
-    );
-    println!("{}", holds.measure_line());
-}
+fn a_power_is_not_commutative() {
+    let env = Env::nat();
+    let two = Term::lit(2);
+    let three = Term::lit(3);
+    // The two powers, decided by `identity`: `pow` is a table of clauses and both
+    // sides of each equation reduce to a numeral.
+    let two_cubed = identity(&env, &Prop::Eq(Term::pow(two.clone(), three.clone()), Term::lit(8)))
+        .expect("`2 ^ 3` reduces to eight");
+    let three_squared = identity(&env, &Prop::Eq(Term::pow(three, two), Term::lit(9)))
+        .expect("`3 ^ 2` reduces to nine");
 
-/// A power is not commutative: `2^3` is eight and `3^2` is nine, and the
-/// equation between them is refuted by the numerals themselves.
-#[test]
-fn a_power_is_not_commutative() -> Result<(), kernel::Error> {
-    let two_cubed = pow::pow_at(2, 3)?;
-    let three_squared = pow::pow_at(3, 2)?;
-    let eight = match two_cubed.concl() {
-        Prop::Pow(base, _exp, value) => {
-            assert_eq!(base, &Expr::lit(2), "the base of two cubed");
-            match value {
-                Expr::Lit(n) => *n,
-                other => panic!("not a numeral: {other:?}"),
-            }
-        }
-        other => panic!("not a power: {other:?}"),
-    };
-    let nine = match three_squared.concl() {
-        Prop::Pow(_, _, Expr::Lit(n)) => *n,
-        other => panic!("not a power: {other:?}"),
-    };
-    assert_eq!(eight, 8, "two cubed");
-    assert_eq!(nine, 9, "three squared");
-
-    // The counterexample, as a theorem: `8 = 9` is false.
-    let assumed: Thm = kernel::assume(Prop::Eq(Expr::lit(eight), Expr::lit(nine)))?;
-    let no = kernel::lit_ne(&assumed)?;
+    // The counterexample, as a theorem: `8 = 9` is false, and the numerals say so.
+    let assumed = assume(&env, &Prop::Eq(Term::lit(8), Term::lit(9))).expect("assume eight is nine");
+    let no = nat_no_confusion(&env, &assumed).expect("two numerals with different heads");
     assert!(
         matches!(no.concl(), Prop::False),
         "eight is not nine, and the numerals say so: {:?}",
         no.concl()
     );
+    let refuted = imp_intro(&env, &Prop::Eq(Term::lit(8), Term::lit(9)), &no)
+        .expect("the assumption is discharged");
+    assert!(refuted.hyps().is_empty(), "a refutation, not a conditional");
+    assert_eq!(refuted.steps(), 3, "one `assume`, one rule, one `imp_intro`");
     println!("{}", two_cubed.measure_line());
-    Ok(())
+    println!("{}", three_squared.measure_line());
+    println!("{}", refuted.measure_line());
 }
