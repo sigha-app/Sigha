@@ -175,9 +175,9 @@ pub fn succ_slack_cancel(y: &Term, t: &Term, x: &Term, j: &Term) -> Result<Thm, 
 /// The square is opened at `y + 1` and then carried to `S(y)`, because the
 /// successor is the term the bound is stated at.
 pub fn square_succ_le(t: &Thm) -> Result<Thm, Error> {
-    let (left, _x) = match t.concl() {
-        Prop::Le(a, b, _) => (a.clone(), b.clone()),
-        _ => return Err(Error::Shape("square_succ_le needs an inequality")),
+    let (left, _x) = match order::le_parts(t.concl()) {
+        Some((a, b)) => (a.clone(), b.clone()),
+        None => return Err(Error::Shape("square_succ_le needs an inequality")),
     };
     let y = match left {
         Term::Succ(inner) => (*inner).clone(),

@@ -180,9 +180,9 @@ pub fn prove_raster_bytes(per_pixel: u128, budget: u128) -> Result<(Vec<Prop>, V
 /// belongs in `order` beside `mul_le_left`, which is a library decision and not
 /// this function's.
 fn mul_le_right(t: &Thm, c: &Term) -> Result<Thm, Error> {
-    let (a, b) = match t.concl() {
-        Prop::Le(a, b, _) => (a.clone(), b.clone()),
-        _ => return Err(Error::Shape("mul_le_right: the premise is not an inequality")),
+    let (a, b) = match crate::order::le_parts(t.concl()) {
+        Some((a, b)) => (a.clone(), b.clone()),
+        None => return Err(Error::Shape("mul_le_right: the premise is not an inequality")),
     };
     let left = order::mul_le_left(t, c)?; // c * a <= c * b
     let ac = peano::mul_comm_at(&a, c)?; // a * c = c * a

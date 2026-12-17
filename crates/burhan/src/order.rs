@@ -39,6 +39,23 @@ pub fn lit_le(a: u128, c: u128) -> Result<Thm, Error> {
 }
 
 /// `a = c  |-  a <= c`, witness zero.
+/// The two terms of `a <= b`, read off a proposition.
+///
+/// The environment defines `le(a, b)` as `Exists("k", Eq(add(a, k), b))`, and
+/// `Env::expand` unfolds a `Prop::Call` before any rule sees it, so a `Thm`
+/// never carries the call: every reader of an inequality reads this shape. It is
+/// written down once here rather than once per reader.
+pub fn le_parts(p: &Prop) -> Option<(&Term, &Term)> {
+    let Prop::Exists(_, body) = p else { return None };
+    let Prop::Eq(left, right) = &**body else { return None };
+    let Term::App(head, args) = left else { return None };
+    let Term::Name(name) = &**head else { return None };
+    if name != "add" || args.len() != 2 {
+        return None;
+    }
+    Some((&args[0], right))
+}
+
 pub fn le_of_eq(t: &Thm) -> Result<Thm, Error> {
     let (a, c) = match t.concl() {
         Prop::Eq(a, c) => (a, c),
