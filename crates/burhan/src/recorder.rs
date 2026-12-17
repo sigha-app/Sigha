@@ -80,6 +80,33 @@ macro_rules! rules {
         })*
     };
 }
+
+/// `a = a'` and `b = b'` give `a * b = a' * b'`.
+///
+/// The old kernel had this as a rule. The new one has `add_congr` and no
+/// multiplication twin, and it does not need one: the derivation is two
+/// `subst_eq` steps on the reflexive equation `a' * b' = a' * b'`, rewriting the
+/// left factor and then the right back to the ones the caller named. Nothing is
+/// added to the kernel to say it.
+pub(crate) fn mul_congr(
+    env: &crate::data::Env,
+    a: &Thm,
+    b: &Thm,
+) -> Result<Thm, Error> {
+    let (x, x2) = match a.concl() {
+        Prop::Eq(l, r) => (l.clone(), r.clone()),
+        _ => return Err(Error::Shape("mul_congr: the first premise is not an equation")),
+    };
+    let (y, y2) = match b.concl() {
+        Prop::Eq(l, r) => (l.clone(), r.clone()),
+        _ => return Err(Error::Shape("mul_congr: the second premise is not an equation")),
+    };
+    let start = kernel::refl(env, &(x2.clone() * y2.clone()))?;
+    let left = kernel::subst_eq(env, a, &start, crate::kernel::Side::Left, true)?;
+    let thm = kernel::subst_eq(env, b, &left, crate::kernel::Side::Right, true)?;
+    Ok(record(thm, "mul_congr", vec![], &[a, b]))
+}
+
 /// The numeral an addition or a multiplication of two numerals comes to, recorded
 /// under the name the artifact already prints for it.
 pub(crate) fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
