@@ -119,9 +119,13 @@ fn build_stamp() -> Result<String, String> {
         .unwrap_or_else(|_| "no-digest".to_string());
     // A binary from another target directory is the failure this check exists for: on
     // 14 December a gate measured `laws` with an `xtask` built in a different tree and
-    // reported numbers about a tree nobody was looking at. The mtime check above cannot
-    // see it - that binary is newer than the sources of the tree it is run in - so the
-    // inherited target directory is compared with the one this binary was built in.
+    // reported numbers about a tree nobody was looking at.
+    //
+    // This is NOT redundant with the mtime check above, and the reason is the whole
+    // point: a binary built in another tree is NEWER than the sources of the tree it is
+    // run in, so it passes mtime and answers. Do not delete this block as a duplicate of
+    // that one - the mtime check catches a stale binary in this tree, and this catches a
+    // fresh binary from a different one.
     if let Some(inherited) = std::env::var_os("CARGO_TARGET_DIR") {
         let inherited = std::path::PathBuf::from(inherited);
         let under = exe.starts_with(&inherited);
