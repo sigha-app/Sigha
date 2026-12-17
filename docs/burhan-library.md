@@ -1,6 +1,6 @@
 # The burhan library
 
-74 entries, 918 kernel steps and 193 auxiliary variables over all of them.
+76 entries, 970 kernel steps and 199 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -84,3 +84,5 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `divmod_monotone` | `closed steps=35 aux_vars=5` | `forall a. forall k. forall q. forall r. forall w. DivMod(a, k, q, r, w) -> ((exists t. S(r) + t = k) /\ (exists t2. q*k + t2 = a))` | 35 | 5 | `a division is bounded by its own dividend: the remainder is under the divisor, with the room the division recorded as the witness, and the quotient's product is at most the dividend, with the remainder as the witness. `cases` opens the division and the two witnesses are read off it` |
 | `refute_three_squared_is_eight` | `closed steps=7 aux_vars=0` | `(3 ^ 2) = 8 -> False` | 7 | 0 | ``3 ^ 2` is nine and not eight, so a power does not commute in its arguments: at the base two and the exponent three the value is eight, and the same value written the other way round is nine. `no_confusion` reduces both sides and refuses the equation` |
 | `refute_one_le_zero` | `closed steps=9 aux_vars=0` | `(exists k. 1 + k = 0) -> False` | 9 | 0 | ``1 <= 0` is false: it asks for a `k` with `1 + k = 0`, and `1 + k` is `S(k)`, which is not zero at any `k`. So `<=` does not run both ways, and the one direction that holds is `0 <= 1`` |
+| `add_monotone` | `closed steps=26 aux_vars=3` | `forall a. forall b. forall c. (exists k. a + k = b) -> (exists t. (a + c) + t = b + c)` | 26 | 3 | `adding the same term to both sides keeps `<=`: the witness the premise carries is the witness here, and the only step after `exists` is the regrouping `(a + c) + k = (a + k) + c`, which is `identity` once `b` is written as `a + k`` |
+| `mul_monotone` | `closed steps=26 aux_vars=3` | `forall a. forall b. forall c. (exists k. a + k = b) -> (exists t. a*c + t = b*c)` | 26 | 3 | `multiplying both sides by a term keeps `<=`, and the witness is the premise's own witness times that term: `a*c + k*c = (a + k)*c = b*c`, the first step `identity` and the second the premise read backwards` |

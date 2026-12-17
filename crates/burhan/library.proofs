@@ -794,3 +794,27 @@ steps:
   intros
   obtain k
   no_confusion
+
+=== add_monotone
+source: adding the same term to both sides keeps `<=`: the witness the premise carries is the witness here, and the only step after `exists` is the regrouping `(a + c) + k = (a + k) + c`, which is `identity` once `b` is written as `a + k`
+state: closed steps=26 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. (exists k. a + k = b) -> (exists t. (a + c) + t = b + c)
+steps:
+  intros
+  obtain k
+  exists k
+  rewrite right a + k = b
+  identity
+
+=== mul_monotone
+source: multiplying both sides by a term keeps `<=`, and the witness is the premise's own witness times that term: `a*c + k*c = (a + k)*c = b*c`, the first step `identity` and the second the premise read backwards
+state: closed steps=26 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. (exists k. a + k = b) -> (exists t. a*c + t = b*c)
+steps:
+  intros
+  obtain k
+  exists k*c
+  rewrite right a + k = b
+  identity

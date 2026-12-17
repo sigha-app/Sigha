@@ -344,8 +344,8 @@ cell! {
 cell! {
     row: "add",
     column: "monotone",
-    state: "owed",
-    evidence: [none("add_monotone")],
+    state: "proved",
+    evidence: [script("add_monotone", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -464,8 +464,8 @@ cell! {
 cell! {
     row: "mul",
     column: "monotone",
-    state: "owed",
-    evidence: [none("mul_monotone")],
+    state: "proved",
+    evidence: [script("mul_monotone", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",
