@@ -1,4 +1,4 @@
-//! The kernel: 42 rules, in three lists.
+//! The kernel: 43 rules, in three lists.
 //!
 //! - **Arithmetic axioms (18).** The four equations that define `+` and `*`,
 //!   the successor's three, `succ_ne_zero` and `lit_ne`, the four that write a
@@ -8,11 +8,13 @@
 //!   rule. Not one of them
 //!   says a fact about `+`, `*` or `<=`; each is the meaning of a sign. They
 //!   are listed as strings in `peano::TRUSTED`.
-//! - **Logic rules (23).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
+//! - **Logic rules (24).** `assume`, `refl`, `sym`, `trans`, `add_congr`,
 //!   `mul_congr`, `subst_eq`, `all_elim`, `all_intro`,
 //!   `all_intro_of`, `induction`, `imp_intro`, `imp_elim`, `or_intro_left`,
 //!   `or_intro_right`, `or_elim`, `and_intro`, `and_elim_left`, `and_elim_right`,
-//!   `false_elim`, `exists_intro`, `exists_elim`, `convert` and `induction_on`.
+//!   `false_elim`, `exists_intro`, `exists_elim`, `convert`, `induction_on` and
+//!   `identity`, which decides an equation between two polynomial terms by their
+//!   common normal form.
 //!   These are the rules a proof
 //!   is built *with* rather than facts it is built *about*. Fourteen of them
 //!   live only here; the other eleven are also listed in `peano::TRUSTED`,
@@ -61,18 +63,18 @@
 //! - **Numeral computation (1).** `eval_lit`, which computes a numeral sum or
 //!   product and refuses to overflow.
 //!
-//! 18 + 23 + 1 = 42. `divmod`'s three and `ceil`'s three are compositions over
+//! 18 + 24 + 1 = 43. `divmod`'s three and `ceil`'s three are compositions over
 //! `and_intro` and its two halves rather than axioms - division with remainder is
 //! a definition in `divmod` now, and `ceil_intro` builds the ceiling conjunction
 //! out of `and_intro` - so they are not in these three lists, and the trusted
-//! base is forty-two however many public functions end in `conclude`. The
+//! base is forty-three however many public functions end in `conclude`. The
 //! `trusted_lists` tests at the bottom of this file pin the
 //! three numbers, the total, and the names: they read this file's own source, so a
 //! `pub fn` that builds a theorem and is not in one of the three lists fails them,
 //! and a name in a list that has no `pub fn` fails them too. They are unit tests in
 //! `src/` and not a file in `tests/` because the claims matrix refuses a test in
 //! `tests/` that is not a cell's evidence. `peano::TRUSTED` is not the whole list
-//! and never was: it names 29 of the 42, and neither of the inductive two.
+//! and never was: it names 29 of the 43, and neither of the inductive two.
 
 use std::ops::{Add, Mul};
 
@@ -1159,6 +1161,91 @@ pub fn eval_lit(op: Op, a: u128, c: u128) -> Result<Thm, Error> {
     };
     conclude(&[], &[], Prop::Eq(lhs, Expr::Lit(r)))
 }
+/// The polynomial normal form of a term: a sum of monomials, each a coefficient
+/// and a sorted list of factors, with like monomials collected.
+///
+/// `None` outside the fragment - a successor, a symbol, a definition application -
+/// because nothing is known about those here and a normal form that guessed would
+/// be a rule that lied.
+///
+/// The soundness of `identity` is this function and nothing else. Inside the
+/// fragment a term denotes a polynomial in its free variables over the naturals,
+/// the normal form is a complete invariant for that polynomial, and two polynomials
+/// that agree on the naturals are equal as polynomials because the naturals are
+/// infinite. So equal normal forms mean equal terms, and a different normal form
+/// refuses rather than concludes.
+fn polynomial_normal(term: &Expr) -> Option<Vec<(u128, Vec<String>)>> {
+    let mut monomials = polynomial_monomials(term)?;
+    monomials.sort_by(|x, y| x.1.cmp(&y.1));
+    let mut merged: Vec<(u128, Vec<String>)> = Vec::new();
+    for (coefficient, factors) in monomials {
+        match merged.last_mut() {
+            Some(last) if last.1 == factors => {
+                last.0 = {
+                    sigha_base::law!(limits, unclassified);
+                    last.0.checked_add(coefficient)?
+                };
+            }
+            _ => merged.push((coefficient, factors)),
+        }
+    }
+    merged.retain(|(coefficient, _)| *coefficient != 0);
+    Some(merged)
+}
+
+/// The summands of a term, before they are sorted and collected.
+fn polynomial_monomials(term: &Expr) -> Option<Vec<(u128, Vec<String>)>> {
+    match term {
+        Expr::Var(_) => Some(vec![(1, vec![format!("{term:?}")])]),
+        Expr::Lit(n) => Some(vec![(*n, Vec::new())]),
+        Expr::Add(a, b) => {
+            let mut out = polynomial_monomials(a)?;
+            out.extend(polynomial_monomials(b)?);
+            Some(out)
+        }
+        Expr::Mul(a, b) => {
+            let left = polynomial_monomials(a)?;
+            let right = polynomial_monomials(b)?;
+            let mut out = Vec::new();
+            for (x, fx) in &left {
+                for (y, fy) in &right {
+                    let coefficient = {
+                        sigha_base::law!(limits, unclassified);
+                        x.checked_mul(*y)?
+                    };
+                    let mut factors = fx.clone();
+                    factors.extend(fy.iter().cloned());
+                    factors.sort();
+                    out.push((coefficient, factors));
+                }
+            }
+            Some(out)
+        }
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        }
+    }
+}
+
+/// `a = b` when the two sides are one polynomial written two ways.
+///
+/// One rule, one step: `2 * a = a + a` is the same monomial with coefficient two
+/// on both sides, and the kernel says so once instead of leaving the fact to a
+/// chain of distributivity. What it certifies is equality of polynomial terms and
+/// nothing else: it cannot prove `a + 0 = a` when the zero is under a successor,
+/// and it cannot look inside a variable.
+pub fn identity(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    match (polynomial_normal(a), polynomial_normal(b)) {
+        (Some(left), Some(right)) if left == right => {
+            conclude(&[], &[], Prop::Eq(a.clone(), b.clone()))
+        }
+        _ => Err(Error::Mismatch(
+            "identity: the two sides are not one polynomial",
+        )),
+    }
+}
+
 /// Whether two propositions are the same proposition up to definitional equality
 /// of the terms inside them.
 ///
@@ -1751,7 +1838,7 @@ mod trusted_lists {
         "z_elim",
     ];
 
-    /// The 23 logic rules: what a proof is built *with* rather than facts it is
+    /// The 24 logic rules: what a proof is built *with* rather than facts it is
     /// built about.
     const LOGIC: &[&str] = &[
         "assume",
@@ -1777,6 +1864,7 @@ mod trusted_lists {
         "exists_elim",
         "convert",
         "induction_on",
+        "identity",
     ];
 
     /// The one numeral computation.
@@ -1983,12 +2071,12 @@ mod trusted_lists {
     #[test]
     fn the_three_lists_are_the_numbers_they_claim() {
         assert_eq!(ARITHMETIC.len(), 18, "the arithmetic axioms are 18");
-        assert_eq!(LOGIC.len(), 23, "the logic rules are 23");
+        assert_eq!(LOGIC.len(), 24, "the logic rules are 24");
         assert_eq!(NUMERAL.len(), 1, "the numeral computations are 1");
         assert_eq!(
             ARITHMETIC.len() + LOGIC.len() + NUMERAL.len(),
-            42,
-            "18 + 23 + 1 = 42"
+            43,
+            "18 + 24 + 1 = 43"
         );
     }
 
@@ -2113,8 +2201,8 @@ mod trusted_lists {
             .filter(|f| !declared.contains(&f.name.as_str()) && !f.method && f.restricted)
             .count();
         let methods = fns.iter().filter(|f| f.method).count();
-        assert_eq!(fns.len(), 65, "public functions in kernel.rs");
-        assert_eq!(rules, 42, "of them are the rules");
+        assert_eq!(fns.len(), 66, "public functions in kernel.rs");
+        assert_eq!(rules, 43, "of them are the rules");
         assert_eq!(
             helpers, 8,
             "free functions that build nothing: mentions, subst, prop_convert, the three \
@@ -2158,11 +2246,11 @@ mod trusted_lists {
             } else if LOGIC.contains(&function) {
                 logic += 1;
             } else {
-                panic!("`{name}` is in TRUSTED and is not one of the 42 rules");
+                panic!("`{name}` is in TRUSTED and is not one of the 43 rules");
             }
         }
         assert_eq!(arithmetic, 18, "TRUSTED names the 18 arithmetic axioms");
-        assert_eq!(logic, 11, "TRUSTED names 11 of the 23 logic rules");
+        assert_eq!(logic, 11, "TRUSTED names 11 of the 24 logic rules");
     }
 }
 

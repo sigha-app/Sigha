@@ -504,3 +504,79 @@ mod artifact_fingerprints {
         }
     }
 }
+
+#[cfg(test)]
+mod scratch_identity {
+    use super::*;
+    use crate::kernel::{self, Prop};
+
+    fn strip(p: &Prop) -> (usize, &Prop) {
+        let mut wraps = 0;
+        let mut body = p;
+        loop {
+            match body {
+                Prop::All(_, inner) => {
+                    wraps += 1;
+                    body = inner;
+                }
+                Prop::Imp(_, inner) => {
+                    wraps += 1;
+                    body = inner;
+                }
+                _ => break,
+            }
+        }
+        (wraps, body)
+    }
+
+    #[test]
+    fn measure_identity_path() {
+        let mut total = 0usize;
+        let mut eq_body = 0usize;
+        let mut closed = 0usize;
+        let mut closed_steps = 0usize;
+        let mut closed_with_hyps = 0usize;
+        let mut others: Vec<String> = Vec::new();
+        let mut closed_names: Vec<String> = Vec::new();
+        let mut failed_lists: Vec<String> = Vec::new();
+        for (module, _, list) in MODULES {
+            let rows = match list() {
+                Ok(rows) => rows,
+                Err(e) => {
+                    failed_lists.push(format!("{module}: {e:?}"));
+                    continue;
+                }
+            };
+            for (name, thm) in rows {
+                total += 1;
+                let (wraps, body) = strip(thm.concl());
+                match body {
+                    Prop::Eq(a, b) => {
+                        eq_body += 1;
+                        if kernel::identity(a, b).is_ok() {
+                            closed += 1;
+                            closed_steps += 1 + wraps + thm.hyps().len();
+                            if !thm.hyps().is_empty() {
+                                closed_with_hyps += 1;
+                            }
+                            closed_names.push(format!("{module}::{name} wraps={wraps} hyps={}", thm.hyps().len()));
+                        } else {
+                            others.push(format!("{module}::{name} (Eq, not one polynomial)"));
+                        }
+                    }
+                    _ => others.push(format!("{module}::{name} (not an equation)")),
+                }
+            }
+        }
+        println!("IDENTITY total={total} eq_body={eq_body} closed={closed} steps={closed_steps} closed_with_hyps={closed_with_hyps} others={}", others.len());
+        for row in &closed_names {
+            println!("CLOSED {row}");
+        }
+        for row in &others {
+            println!("OTHER {row}");
+        }
+        for row in &failed_lists {
+            println!("LISTFAIL {row}");
+        }
+    }
+}

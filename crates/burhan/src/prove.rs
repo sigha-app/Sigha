@@ -670,21 +670,46 @@ fn numeral_value(term: &Expr) -> Option<u128> {
 /// builds proofs is `eisenstein::expand_all` with `same_terms_flat`.
 /// A theorem this closes is marked `prover_backed` in the catalogue,
 /// because a search answered it and nobody wrote the proof.
+/// One summand of the normal form: a coefficient and its factors.
+///
+/// The coefficient is a slot of its own and not one more factor, because a numeral
+/// is not a monomial. `2 * a` and `a + a` are one monomial with coefficient two,
+/// and a form that carries the numeral among the factors cannot say so: the two
+/// sides build two different products and never meet.
+#[derive(Clone, PartialEq, Eq)]
+struct Monomial {
+    coefficient: u128,
+    /// The factors, sorted by `key`, so two spellings of one monomial are one list.
+    factors: Vec<Expr>,
+}
+
+/// The key a monomial is sorted and merged by: its factors, not the product they
+/// build.
+///
+/// Sorting by the built product makes the order depend on the shape the factors
+/// happen to be nested in, so two equal monomials written with their factors in a
+/// different order build two different terms and are never collected. The list of
+/// factors is the identity of the monomial; the product is only how it is written.
+fn monomial_key(m: &Monomial) -> Vec<String> {
+    m.factors.iter().map(key).collect()
+}
+
 /// The polynomial normal form of a term, or `None` when the term is outside the
-/// fragment this decides: `+` and `*` over variables, with no numeral and no
+/// fragment this decides: `+` and `*` over variables and numerals, with no
 /// successor.
 ///
 /// The restriction is the soundness argument, not a convenience. Inside the
 /// fragment the two sides of an equation are equal exactly when their normal forms
-/// are, so two different normal forms refute the goal. A numeral would break that:
-/// `2 * a` and `a + a` are equal in the naturals and have different normal forms
-/// here, because a coefficient is not a monomial.
+/// are, so two different normal forms refute the goal. The form is a sum of
+/// monomials, each a coefficient and a sorted list of factors, with like monomials
+/// collected: `2 * a` and `a + a` are both the monomial `a` with coefficient two,
+/// which is what makes the decision see the equality the numeral hides.
 fn polynomial(term: &Expr) -> Option<Expr> {
     let mut monomials = monomials(term)?;
-    monomials.sort_by_key(|m| key(&build_product(m)));
+    collect(&mut monomials);
     let mut out: Option<Expr> = None;
     for monomial in &monomials {
-        let product = build_product(monomial);
+        let product = build_monomial(monomial);
         out = Some(match out {
             None => product,
             Some(acc) => acc + product,
@@ -693,9 +718,16 @@ fn polynomial(term: &Expr) -> Option<Expr> {
     Some(out.unwrap_or(Expr::Lit(0)))
 }
 
-fn monomials(term: &Expr) -> Option<Vec<Vec<Expr>>> {
+fn monomials(term: &Expr) -> Option<Vec<Monomial>> {
     match term {
-        Expr::Var(name) => Some(vec![vec![Expr::var(name)]]),
+        Expr::Var(name) => Some(vec![Monomial {
+            coefficient: 1,
+            factors: vec![Expr::var(name)],
+        }]),
+        Expr::Lit(n) => Some(vec![Monomial {
+            coefficient: *n,
+            factors: Vec::new(),
+        }]),
         Expr::Add(a, b) => {
             let mut out = monomials(a)?;
             out.extend(monomials(b)?);
@@ -707,27 +739,66 @@ fn monomials(term: &Expr) -> Option<Vec<Vec<Expr>>> {
             let mut out = Vec::new();
             for x in &left {
                 for y in &right {
-                    let mut product: Vec<Expr> = x.clone();
-                    product.extend(y.iter().cloned());
-                    product.sort_by_key(key);
-                    out.push(product);
+                    let coefficient = {
+                        sigha_base::law!(limits, unclassified);
+                        x.coefficient.checked_mul(y.coefficient)?
+                    };
+                    let mut factors: Vec<Expr> = x.factors.clone();
+                    factors.extend(y.factors.iter().cloned());
+                    factors.sort_by_key(key);
+                    out.push(Monomial { coefficient, factors });
                 }
             }
             Some(out)
         }
-        _ => { sigha_base::law!(catchall); None }
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        }
     }
 }
 
-fn build_product(factors: &[Expr]) -> Expr {
-    let mut out: Option<Expr> = None;
-    for factor in factors {
-        out = Some(match out {
-            None => factor.clone(),
-            Some(acc) => acc * factor.clone(),
-        });
+/// Collect like monomials: sorted by their factors, every run of equal monomials
+/// summed into one coefficient, and a zero coefficient dropped.
+///
+/// This is the step the form was missing: without it `2*a + 2*a` is two monomials
+/// and `4*a` is one, and the decision calls an equality of naturals a refutation.
+/// The sort is by `monomial_key` and not by the built product, so the run that
+/// merges is the run of equal monomials however the factors are nested.
+fn collect(monomials: &mut Vec<Monomial>) {
+    monomials.sort_by_key(monomial_key);
+    let mut merged: Vec<Monomial> = Vec::new();
+    for monomial in monomials.drain(..) {
+        let same = merged
+            .last()
+            .is_some_and(|last| monomial_key(last) == monomial_key(&monomial));
+        if same {
+            let last = merged.last_mut().expect("the run is not empty");
+            match {
+                sigha_base::law!(limits, unclassified);
+                last.coefficient.checked_add(monomial.coefficient)
+            } {
+                Some(total) => last.coefficient = total,
+                // A coefficient that overflows is left as two monomials rather
+                // than wrapped: the form then refutes nothing it cannot read.
+                None => merged.push(monomial),
+            }
+        } else {
+            merged.push(monomial);
+        }
     }
-    out.unwrap_or(Expr::Lit(1))
+    merged.retain(|m| m.coefficient != 0);
+    *monomials = merged;
+}
+
+/// One monomial as a term: the numeral when it has no factors, the product when
+/// its coefficient is one, and `Lit(c) * product` otherwise.
+fn build_monomial(monomial: &Monomial) -> Expr {
+    match (monomial.coefficient, nest_mul(&monomial.factors)) {
+        (c, None) => Expr::Lit(c),
+        (1, Some(product)) => product,
+        (c, Some(product)) => Expr::Lit(c) * product,
+    }
 }
 
 /// A right-nested sum of a list: `s1 + (s2 + (s3 + ...))`.
