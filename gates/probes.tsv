@@ -90,3 +90,5 @@ corner_mixed	script	corner_mixed	44	closed		forall d. forall b. forall N. ((2*d 
 corner_region	script	corner_region	46	closed		forall a. forall b. forall N. (2*a <= b + N -> (2*b <= a + N -> (a + b <= N -> a*a + a*b + b*b <= N*N)))
 corner_region_holds	script	corner_region_holds	5	closed		(2*1 <= 1 + 1) and (2*1 <= 1 + 1)
 corner_region_is_false	script	corner_region_is_false	9	closed		(exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False
+divmod_named	script	divmod_named	7	closed		DivMod(a, k, q, r, w) -> DivMod(a, k, q, r, w), written with the table's name
+divmod_expanded	script	divmod_expanded	7	closed		the same statement with the definition written out: the same seven steps

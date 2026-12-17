@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 47 entries.
+# 49 entries.
 #
 # One proof in the tree is not an entry yet, and this is the record of it:
 # - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
@@ -519,4 +519,21 @@ steps:
   intros
   obtain t
   no_confusion
+=== divmod_named
+source: the same statement as `divmod_expanded`, written with the table's name: `DivMod(a, k, q, r, w)` and not the conjunction. Seven kernel steps and five aux vars, the same numbers as the expanded form, which is what says the table's row and the builder agree
+state: closed steps=7 aux_vars=5
+script 1
+goal: forall a. forall k. forall q. forall r. forall w. DivMod(a, k, q, r, w) -> DivMod(a, k, q, r, w)
+steps:
+  intros
+  assumption
+
+=== divmod_expanded
+source: the same statement with the definition written out, and the same seven steps: the pair is the measurement that the name costs nothing
+state: closed steps=7 aux_vars=5
+script 1
+goal: forall a. forall k. forall q. forall r. forall w. (a = q*k + r) /\ (S(r) + w = k) -> (a = q*k + r) /\ (S(r) + w = k)
+steps:
+  intros
+  assumption
 

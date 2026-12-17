@@ -24,9 +24,6 @@ fn split(t: &Thm) -> Result<(Term, Term, Term), Error> {
     }
 }
 
-
-
-
 /// `a = c  |-  a <= c`, witness zero.
 /// The two terms of `a <= b`, read off a proposition.
 ///
@@ -45,19 +42,8 @@ pub fn le_parts(p: &Prop) -> Option<(&Term, &Term)> {
     Some((&args[0], right))
 }
 
-
-
-
-
-
-
-
-
-
-
 /// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about <=";
-
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
@@ -184,21 +170,6 @@ cell! {
     note: "-",
 }
 
-
-/// `lt(a, b, k)` is `a < b`: `S(a) + k = b`.
-///
-/// The same proposition the tree wrote by hand as a `Le` with a witness -
-/// `eisenstein::three_lt_four` at `eisenstein.rs:653` is one place - with a name.
-pub fn lt(a: &Term, b: &Term, k: &Term) -> Prop {
-    // `S a <= b (witness k)` is the equation `S a + k = b`. The witness is
-    // written, so the statement is the equation and not the existential.
-    Prop::Eq(Term::add(Term::succ(a.clone()), k.clone()), b.clone())
-}
-
-
-
-
-
 #[cfg(test)]
 mod antisym_tests {
     use super::*;
@@ -225,7 +196,7 @@ mod lt_tests {
     fn lt_is_the_shape_the_tree_wrote_by_hand() {
         let (a, b, k) = (Term::var("a"), Term::var("b"), Term::var("k"));
         assert_eq!(
-            lt(&a, &b, &k),
+            crate::defs::lt(&a, &b, &k),
             Prop::Eq(Term::add(Term::succ(a.clone()), k.clone()), b.clone()),
             "`S a <= b` at the witness `k` is the equation `S a + k = b`"
         );

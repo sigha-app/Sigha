@@ -194,7 +194,8 @@ pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
     }
     let term = source::parse_term_text(rest)
         .map_err(|diagnostic| ScriptError::Goal(diagnostic.message))?;
-    let mut prop = crate::elaborate::prop(&term).map_err(ScriptError::Goal)?;
+    let mut prop = crate::elaborate::prop_in(&term, &crate::data::Env::new(), &crate::defs::table())
+        .map_err(ScriptError::Goal)?;
     for name in binders.into_iter().rev() {
         prop = Prop::All(name, Box::new(prop));
     }

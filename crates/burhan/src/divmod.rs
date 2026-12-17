@@ -8,20 +8,6 @@ use crate::recorder::*;
 use crate::order::*;
 use crate::show::*;
 
-/// `DivMod(a, k, q, r, w)`: `a = q*k + r` together with `S(r) + w = k`.
-///
-/// A definition and not a rule of the kernel: division with remainder is the
-/// conjunction of its two equations, and `divmod_intro`, `divmod_eq` and
-/// `divmod_lt` below are `and_intro` and the two eliminations. The five
-/// arguments stay in the same order, so a statement written against the old
-/// relation reads the same way - `show` printed it as the conjunction already.
-pub fn divmod(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term) -> Prop {
-    Prop::And(
-        Box::new(Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone())),
-        Box::new(Prop::Eq(Term::Succ(Box::new(r.clone())) + w.clone(), k.clone())),
-    )
-}
-
 /// The five arguments of a division, if the proposition is that conjunction.
 ///
 /// The relation is a definition now, so a reader that used to match the kernel's

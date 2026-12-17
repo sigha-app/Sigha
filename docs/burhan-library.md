@@ -1,6 +1,6 @@
 # The burhan library
 
-47 entries, 514 kernel steps and 97 auxiliary variables over all of them.
+49 entries, 528 kernel steps and 107 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -57,3 +57,5 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `corner_region` | `closed steps=46 aux_vars=3` | `forall a. forall b. forall N. (2*a <= b + N (witness j)) -> (2*b <= a + N (witness i)) -> (a + b <= N (witness k)) -> ((a*a + a*b + b*b) <= N*N (witness t))` | 46 | 3 | `the region exactly as the bridge will state it: the two triangle conditions and `a + b <= N`, and the bound. This is the entry for the corner; `norm_witness` states the same conclusion from the triangle condition alone and is the measurement of which premise binds` |
 | `corner_region_holds` | `closed steps=5 aux_vars=0` | `(2*1 <= 1 + 1 (witness w)) /\ (2*1 <= 1 + 1 (witness w2))` | 5 | 0 | `half of the refutation of the two-premise region form: `(1,1,1)` is in the region, both triangle conditions hold with witness zero, and this is the kernel's word for it` |
 | `corner_region_is_false` | `closed steps=9 aux_vars=0` | `(exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False` | 9 | 0 | `the other half: at `(1,1,1)` the conclusion `a*a + a*b + b*b <= N*N` is `3 <= 1`, and this proves `3 + t = 1` has no solution. With `corner_region_holds` it is the pair that says the region form without `a + b <= N` is false` |
+| `divmod_named` | `closed steps=7 aux_vars=5` | `forall a. forall k. forall q. forall r. forall w. DivMod(a, k, q, r, w) -> DivMod(a, k, q, r, w)` | 7 | 5 | `the same statement as `divmod_expanded`, written with the table's name: `DivMod(a, k, q, r, w)` and not the conjunction. Seven kernel steps and five aux vars, the same numbers as the expanded form, which is what says the table's row and the builder agree` |
+| `divmod_expanded` | `closed steps=7 aux_vars=5` | `forall a. forall k. forall q. forall r. forall w. (a = q*k + r) /\ (S(r) + w = k) -> (a = q*k + r) /\ (S(r) + w = k)` | 7 | 5 | `the same statement with the definition written out, and the same seven steps: the pair is the measurement that the name costs nothing` |
