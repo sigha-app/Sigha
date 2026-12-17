@@ -2458,36 +2458,60 @@ fn sub_polynomial_rewrite<'e>(
     } else {
         Prop::Eq(ln.clone(), spelled_normal.clone())
     };
+    // The bridge is built over normal forms only, because `identity(env, &Eq(a, b))`
+    // concludes `Eq(a, normal(b))`: an equation whose right side is not normal is an
+    // equation whose right side is not the term the next `subst_eq` will look for.
+    let m_normal = normal(&m_term)?;
+    let target_normal = normal(&target_term)?;
+    let whole = Term::add(m_term.clone(), rest_term.clone());
+    let whole_normal = normal(&whole)?;
     let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t: Thm| {
+        let side = if left { Side::Left } else { Side::Right };
+        // `identity` concludes the goal it was handed, so an equation between two
+        // terms of one polynomial is exactly that equation, and `subst_eq` below can
+        // look for either side of it.
+        let eq_terms = |a: Term, b: Term| -> Result<Thm, Error> {
+            identity(env, &Prop::Eq(a, b))
+        };
+        let assumed = assume(env, &Prop::Eq(from.clone(), to.clone()))?;
         // `m = target`: the matched part equals what it becomes. The part is the
-        // hypothesis's left side up to `identity` (or its right side, when the
-        // orientation is the other one), and the hypothesis supplies the rest.
+        // hypothesis's own side, and the hypothesis supplies the rest.
         let (m_is, other) = if forward {
             (from.clone(), to.clone())
         } else {
             (to.clone(), from.clone())
         };
-        let id_m = identity(env, &Prop::Eq(m_term.clone(), m_is.clone()))?;
-        let assumed = assume(env, &Prop::Eq(from.clone(), to.clone()))?;
-        let step = if forward {
-            trans(env, &assumed, &identity(env, &Prop::Eq(other.clone(), target_term.clone()))?)?
+        let to_part = eq_terms(m_term.clone(), m_is)?;
+        let from_hypothesis = if forward {
+            assumed
         } else {
-            trans(env, &sym(env, &assumed)?, &identity(env, &Prop::Eq(other.clone(), target_term.clone()))?)?
+            sym(env, &assumed)?
         };
-        let lifted = trans(env, &id_m, &step)?;
-        let side = if left { Side::Left } else { Side::Right };
+        let to_target = eq_terms(other, target_term.clone())?;
+        let lifted = trans(env, &to_part, &trans(env, &from_hypothesis, &to_target)?)?;
         // Backwards: the proof is of the spelled goal and this step hands back the
         // goal before it, one identity at a time.
-        let id_spelling = identity(env, &Prop::Eq(spelled.clone(), spelled_normal.clone()))?;
-        let at_spelled = subst_eq(env, &id_spelling, &t, side, true)?;
+        let at_spelled = subst_eq(env, &eq_terms(spelled.clone(), spelled_normal.clone())?, &t, side, true)?;
         let at_part = subst_eq(env, &lifted, &at_spelled, side, true)?;
-        let spelled_eq = Term::add(m_term.clone(), rest_term.clone());
-        let normal_side = if left { ln.clone() } else { rn.clone() };
-        let id_whole = identity(env, &Prop::Eq(spelled_eq, normal_side.clone()))?;
-        let at_normal = subst_eq(env, &id_whole, &at_part, side, false)?;
+        let at_normal =
+            subst_eq(env, &eq_terms(whole.clone(), whole_normal.clone())?, &at_part, side, false)?;
         let goal_side = if left { l.clone() } else { r.clone() };
-        let id_goal = identity(env, &Prop::Eq(goal_side, normal_side))?;
-        subst_eq(env, &id_goal, &at_normal, side, true)
+        let restored = subst_eq(
+            env,
+            &eq_terms(goal_side, whole_normal.clone())?,
+            &at_normal,
+            side,
+            true,
+        )?;
+        // The side that was not rewritten was left as its normal form by the step,
+        // and the goal states it as written: the last identity puts it back, so the
+        // theorem is the goal and not a normal form of it.
+        let (other_side, other_pair) = if left {
+            (Side::Right, (r.clone(), rn.clone()))
+        } else {
+            (Side::Left, (l.clone(), ln.clone()))
+        };
+        subst_eq(env, &eq_terms(other_pair.0, other_pair.1)?, &restored, other_side, true)
     });
     Ok((new_goal, build))
 }
