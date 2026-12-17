@@ -92,3 +92,8 @@ corner_region_holds	script	corner_region_holds	5	closed		(2*1 <= 1 + 1) and (2*1
 corner_region_is_false	script	corner_region_is_false	9	closed		(exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False
 divmod_named	script	divmod_named	7	closed		DivMod(a, k, q, r, w) -> DivMod(a, k, q, r, w), written with the table's name
 divmod_expanded	script	divmod_expanded	7	closed		the same statement with the definition written out: the same seven steps
+area_right_triangle	script	area_right_triangle	4	closed		the doubled area of a right triangle, shoelace form with the zero terms
+shoelace_symmetric_identity	script	shoelace_symmetric_identity	7	closed		the two alternating sums plus the matching sum are the product of the coordinate sums
+area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
+area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
+doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used

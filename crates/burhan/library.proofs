@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 49 entries.
+# 54 entries.
 #
 # One proof in the tree is not an entry yet, and this is the record of it:
 # - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
@@ -536,4 +536,56 @@ goal: forall a. forall k. forall q. forall r. forall w. (a = q*k + r) /\ (S(r) +
 steps:
   intros
   assumption
+=== area_right_triangle
+source: the shoelace sum at a triangle whose third vertex is the origin: the doubled area is `b*h`, and the two sums carry the zero terms the general form has
+state: closed steps=4 aux_vars=2
+script 1
+goal: forall b. forall h. exists A2. (A2 + (0*h + b*0 + 0*0) = (0*0 + b*h + 0*0))
+steps:
+  intros
+  exists b*h
+  identity
+
+=== shoelace_symmetric_identity
+source: the shoelace sums and the corner sums are one identity: the two alternating sums plus the matching sum are the product of the coordinate sums. This is what makes the doubled area a difference of the two branches and not a search
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (x1*y2 + x2*y3 + x3*y1) + (x1*y3 + x2*y1 + x3*y2) + (x1*y1 + x2*y2 + x3*y3) = (x1 + x2 + x3)*(y1 + y2 + y3)
+steps:
+  intros
+  identity
+
+=== area_branch_ccw
+source: one branch of the doubled area: when the counter-clockwise sum is the larger, the doubled area is their difference, and the witness is the difference itself. The content is the branch - `area_branch_cw` is this statement with the two sums swapped
+state: closed steps=25 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. ((x1*y3 + x2*y1 + x3*y2) <= (x1*y2 + x2*y3 + x3*y1) (witness k)) -> exists A2. A2 + (x1*y3 + x2*y1 + x3*y2) = (x1*y2 + x2*y3 + x3*y1)
+steps:
+  intros
+  obtain k
+  exists k
+  rewrite (x1*y3 + x2*y1 + x3*y2) + k = (x1*y2 + x2*y3 + x3*y1)
+  identity
+
+=== area_branch_cw
+source: the mirror of `area_branch_ccw`: the same statement with the two shoelace sums swapped, which is the other orientation of the triangle
+state: closed steps=25 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (((x1*y2 + x2*y3 + x3*y1) <= (x1*y3 + x2*y1 + x3*y2) (witness k))) -> exists A2. A2 + (x1*y2 + x2*y3 + x3*y1) = (x1*y3 + x2*y1 + x3*y2)
+steps:
+  intros
+  obtain k
+  exists k
+  rewrite (x1*y2 + x2*y3 + x3*y1) + k = (x1*y3 + x2*y1 + x3*y2)
+  identity
+
+=== doubled_area_row
+source: the table's `DoubledArea` row, used: `exists A2. DoubledArea(b, h, A2)` is the doubled area of a right triangle with the zero terms collapsed, and it closes on the same witness the general form gives
+state: closed steps=4 aux_vars=2
+script 1
+goal: forall b. forall h. exists A2. DoubledArea(b, h, A2)
+steps:
+  intros
+  exists b*h
+  identity
 
