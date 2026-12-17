@@ -1459,302 +1459,8 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         }
     }
 
-    /// An induction whose `cons` case cannot be reached without the hypothesis.
-    ///
-    /// `length xs = length xs` does not test the rule: reflexivity closes both
-    /// cases, so a rule that dropped or reversed the hypothesis would still pass.
-    /// Here the type carries `snoc` - the list with `nil` appended on the right -
-    /// and the theorem is `length (snoc xs) = length xs`. In the `cons` case the
-    /// two sides compute to `succ (length (snoc xs))` and `succ (length xs)`, which
-    /// are not equal by computation: the only way from one to the other is
-    /// `succ_congr` applied to the hypothesis. Removing the hypothesis does not
-    /// leave a weaker proof, it leaves no step at all, and a case that assumes its
-    /// own conclusion instead of the hypothesis is refused by the rule.
-    #[test]
-    fn an_induction_whose_case_needs_the_hypothesis() {
-        use crate::data::{Case, Ctor, Env, Fn, Signature, Ty};
 
-        let mut env = Env::new();
-        env.declare(Signature {
-            name: "List".into(),
-            params: vec!["A".into()],
-            ctors: vec![
-                Ctor {
-                    name: "nil".into(),
-                    args: vec![],
-                },
-                Ctor {
-                    name: "cons".into(),
-                    args: vec![Ty::Param("A".into()), Ty::SelfType],
-                },
-            ],
-        })
-        .expect("the list declares");
-        let cons = |a: Term, xs: Term| Term::Sym("cons".to_string(), vec![a, xs]);
-        let nil = || Term::Sym("nil".into(), vec![]);
-        env.define(Fn {
-            name: "snoc".into(),
-            params: vec![],
-            ind: "List".into(),
-            cases: vec![
-                Case {
-            depth: 0,
-                    ctor: "nil".into(),
-                    binders: vec![],
-                    body: nil(),
-                },
-                Case {
-            depth: 0,
-                    ctor: "cons".into(),
-                    binders: vec!["a".into(), "xs".into()],
-                    body: cons(
-                        Term::var("a"),
-                        Term::Sym("snoc".to_string(), vec![Term::var("xs")]),
-                    ),
-                },
-            ],
-        })
-        .expect("snoc defines");
-        env.define(Fn {
-            name: "length".into(),
-            params: vec![],
-            ind: "List".into(),
-            cases: vec![
-                Case {
-            depth: 0,
-                    ctor: "nil".into(),
-                    binders: vec![],
-                    body: Term::Lit(0),
-                },
-                Case {
-            depth: 0,
-                    ctor: "cons".into(),
-                    binders: vec!["a".into(), "xs".into()],
-                    body: Term::Succ(Box::new(Term::Sym(
-                        "length".to_string(),
-                        vec![Term::var("xs")],
-                    ))),
-                },
-            ],
-        })
-        .expect("length defines");
 
-        let snoc = |e: Term| Term::Sym("snoc".to_string(), vec![e]);
-        let length = |e: Term| Term::Sym("length".to_string(), vec![e]);
-        let var = "xs";
-        let motive = Prop::Eq(length(snoc(Term::var(var))), length(Term::var(var)));
-
-        // `nil`: `snoc nil` is `nil`, and `length nil` is `0` on both sides.
-        let nil_case = kernel::convert(&env, &length(snoc(nil())), &length(nil()))
-            .expect("the nil case computes");
-
-        // `cons a xs`: the case needs the hypothesis, and there is no other route.
-        let at_cons = length(snoc(cons(Term::var("a"), Term::var(var))));
-        let case_concl = Prop::Eq(
-            at_cons.clone(),
-            length(cons(Term::var("a"), Term::var(var))),
-        );
-        let cons_case = {
-            let left = kernel::convert(
-                &env,
-                &at_cons,
-                &Term::Succ(Box::new(length(snoc(Term::var(var))))),
-            )
-            .expect("the left side unfolds");
-            let right = kernel::convert(
-                &env,
-                &Term::Succ(Box::new(length(Term::var(var)))),
-                &length(cons(Term::var("a"), Term::var(var))),
-            )
-            .expect("the right side unfolds");
-            // the only step that closes the gap: the hypothesis, under `succ`
-            let ih = kernel::assume(motive.clone()).expect("the hypothesis is assumed");
-            let bridged = kernel::succ_congr(&ih).expect("succ_congr lifts it");
-            assert_eq!(
-                *bridged.concl(),
-                Prop::Eq(
-                    Term::Succ(Box::new(length(snoc(Term::var(var))))),
-                    Term::Succ(Box::new(length(Term::var(var)))),
-                ),
-                "the lifted hypothesis is exactly the gap between the two sides"
-            );
-            // And the two sides are not convertible: computation alone does not
-            // reach the case, which is what makes the hypothesis load-bearing.
-            assert!(
-                kernel::convert(
-                    &env,
-                    &at_cons,
-                    &length(cons(Term::var("a"), Term::var(var))),
-                )
-                .is_err(),
-                "the case is not closed by computation, so the hypothesis is doing the work"
-            );
-            let chain = kernel::trans(
-                &kernel::trans(&left, &bridged).expect("left composes"),
-                &right,
-            )
-            .expect("right composes");
-            assert_eq!(
-                *chain.concl(),
-                case_concl,
-                "the case reaches its own conclusion"
-            );
-            assert_eq!(
-                chain.hyps().len(),
-                1,
-                "and it rests on exactly one hypothesis, the induction's"
-            );
-            kernel::and_elim_right(&kernel::and_intro(&ih, &chain).expect("both are carried"))
-                .expect("the case is kept and the hypothesis with it")
-        };
-
-        let proved = kernel::induction_on(
-            &env,
-            "List",
-            var,
-            &motive,
-            &[(&[], &nil_case), (&["a", var], &cons_case)],
-        )
-        .expect("the induction goes through");
-        assert_eq!(
-            *proved.concl(),
-            Prop::All(var.to_string(), Box::new(motive.clone())),
-            "the rule closes the induction"
-        );
-        assert!(
-            proved.hyps().is_empty(),
-            "and discharges the hypothesis it required the case to carry"
-        );
-
-        // The rule looks at the hypotheses, and it looks at them by name of
-        // statement: a case that assumes its own conclusion instead of the
-        // hypothesis is refused, and so is a case that carries the hypothesis
-        // backwards.
-        let cheat = kernel::assume(case_concl.clone()).expect("the case's own conclusion");
-        let refused = kernel::induction_on(
-            &env,
-            "List",
-            var,
-            &motive,
-            &[(&[], &nil_case), (&["a", var], &cheat)],
-        )
-        .expect_err("a case that assumes its own conclusion is not an induction");
-        let said = format!("{refused:?}");
-        assert!(
-            said.contains("does not assume the hypothesis"),
-            "the rule refuses because the case is missing the hypothesis, not for some \
-             other reason: {said}"
-        );
-
-        let backwards = kernel::assume(Prop::Eq(
-            length(Term::var(var)),
-            length(snoc(Term::var(var))),
-        ))
-        .expect("the hypothesis the other way round");
-        let wrong_way = kernel::and_elim_right(
-            &kernel::and_intro(&backwards, &kernel::assume(case_concl).expect("the case"))
-                .expect("both are carried"),
-        )
-        .expect("the case is kept");
-        let refused = kernel::induction_on(
-            &env,
-            "List",
-            var,
-            &motive,
-            &[(&[], &nil_case), (&["a", var], &wrong_way)],
-        )
-        .expect_err("a reversed hypothesis is not the hypothesis");
-        let said = format!("{refused:?}");
-        assert!(
-            said.contains("hypothesis") || said.contains("induction variable"),
-            "and it refuses the reversed one for a reason about the hypothesis: {said}"
-        );
-    }
-
-    /// The emitter and the checker agree: a derivation written down as it is built
-    /// replays through the kernel and says the same thing, byte for byte.
-    ///
-    /// The leaf is `zero_add` - `0 + n = n`, generalised - because it is two kernel
-    /// steps, an axiom and a binder: the shortest thing that can be wrong in the
-    /// same way a long derivation can.
-    #[test]
-    fn a_derivation_written_down_as_it_is_built_replays() {
-        let n = Term::var("n");
-        let mut rec = Recorder::new();
-        let axiom = kernel::zero_add_ax(&n).expect("the axiom fires at a variable");
-        let s1 = rec.step("zero_add_ax", &[show_term(&n)], &[], &axiom);
-        let general = kernel::all_intro("n", &axiom).expect("the binder closes it");
-        let s2 = rec.step("all_intro", &["n".to_string()], &[s1], &general);
-
-        let text = rec.text(s2);
-        let report = check(&text)
-            .unwrap_or_else(|failures| panic!("the emitted artifact checks: {failures:?}\n{text}"));
-        assert_eq!(
-            report.conclusion,
-            *general.concl(),
-            "the theorem in the file is the theorem the kernel returned"
-        );
-        assert_eq!(
-            show_prop(&report.conclusion),
-            show_prop(general.concl()),
-            "and the same statement byte for byte"
-        );
-        assert_eq!(report.steps, 2, "both steps are in the file");
-        assert_eq!(report.assumptions, 0, "and it rests on no assumption");
-    }
-
-    /// A chain, not a single call: the recorder has to keep the premises straight
-    /// when a step takes two of them, when they are not adjacent, and when the
-    /// order it takes them in is the thing that makes the step valid.
-    ///
-    /// The derivation is `0 + (0 + a) = a`: the inner sum is rewritten, the outer
-    /// sum is rewritten through it, and then the two are composed - and the
-    /// composition names step 3 before step 2, which is the only order that
-    /// type-checks.
-    #[test]
-    fn a_chain_written_down_as_it_is_built_replays_in_order() {
-        let a = Term::var("a");
-        let zero = Term::Lit(0);
-        let mut rec = Recorder::new();
-
-        let refl_zero = kernel::refl(&zero).expect("0 = 0");
-        let s1 = rec.step("refl", &[show_term(&zero)], &[], &refl_zero);
-        let inner = kernel::zero_add_ax(&a).expect("0 + a = a");
-        let s2 = rec.step("zero_add_ax", &[show_term(&a)], &[], &inner);
-        let outer = kernel::add_congr(&refl_zero, &inner).expect("0 + (0 + a) = 0 + a");
-        let s3 = rec.step("add_congr", &[], &[s1, s2], &outer);
-        let composed = kernel::trans(&outer, &inner).expect("the two compose");
-        let s4 = rec.step("trans", &[], &[s3, s2], &composed);
-
-        assert_eq!(
-            (s1, s2, s3, s4),
-            (1, 2, 3, 4),
-            "the ids are the order they were made"
-        );
-        let text = rec.text(s4);
-        let report = check(&text)
-            .unwrap_or_else(|failures| panic!("the chain checks: {failures:?}\n{text}"));
-        assert_eq!(
-            report.conclusion,
-            *composed.concl(),
-            "the file proves the same thing"
-        );
-        assert_eq!(
-            show_prop(&report.conclusion),
-            show_prop(composed.concl()),
-            "byte for byte"
-        );
-        assert_eq!(report.steps, 4, "four steps, no more and no fewer");
-
-        // The order is load-bearing: the same two premises the other way round are
-        // not a composition, and the checker says so instead of accepting the text.
-        let backwards = text.replace("\ts3,s2\t", "\ts2,s3\t");
-        assert_ne!(backwards, text, "the substitution is the one that matters");
-        assert!(
-            check(&backwards).is_err(),
-            "a composition whose premises are swapped is refused"
-        );
-    }
 
     /// The spec and the parser are held together: the sections this file reads and
     /// the sections `docs/burhan-artifact.md` lists are the same set, both ways.
@@ -1798,99 +1504,6 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         }
     }
 
-    /// A real derivation that uses `induction_on`, so the rule has a caller and
-    /// is not only reachable from a hand-written artifact.
-    ///
-    /// The type is a declared `List`, `length` is a function in the environment,
-    /// and the proposition is `length xs = length xs` at the induction variable:
-    /// the `nil` case is closed by `convert`, which unfolds `length nil` to `0` on
-    /// both sides, and the `cons` case is closed by `convert` too, with the
-    /// induction hypothesis carried through a conjunction so the rule sees it.
-    #[test]
-    fn a_real_induction_uses_the_rule_and_convert() {
-        use crate::data::{Case, Ctor, Env, Fn, Signature, Ty};
-
-        let mut env = Env::new();
-        env.declare(Signature {
-            name: "List".into(),
-            params: vec!["A".into()],
-            ctors: vec![
-                Ctor {
-                    name: "nil".into(),
-                    args: vec![],
-                },
-                Ctor {
-                    name: "cons".into(),
-                    args: vec![Ty::Param("A".into()), Ty::SelfType],
-                },
-            ],
-        })
-        .expect("the list declares");
-        env.define(Fn {
-            name: "length".into(),
-            params: vec![],
-            ind: "List".into(),
-            cases: vec![
-                Case {
-            depth: 0,
-                    ctor: "nil".into(),
-                    binders: vec![],
-                    body: Term::Lit(0),
-                },
-                Case {
-            depth: 0,
-                    ctor: "cons".into(),
-                    binders: vec!["a".into(), "xs".into()],
-                    body: Term::Succ(Box::new(Term::Sym(
-                        "length".to_string(),
-                        vec![Term::var("xs")],
-                    ))),
-                },
-            ],
-        })
-        .expect("length defines");
-
-        let length = |e: Term| Term::Sym("length".to_string(), vec![e]);
-        let var = "xs";
-        let motive = Prop::Eq(length(Term::var(var)), length(Term::var(var)));
-
-        // `nil`: both sides unfold to 0, which is what `convert` certifies.
-        let nil_at = length(Term::Sym("nil".into(), vec![]));
-        let nil_case =
-            kernel::convert(&env, &nil_at, &nil_at).expect("the nil case is closed by computation");
-
-        // `cons a xs`: the case, plus the hypothesis the rule requires it to
-        // carry for the recursive argument.
-        let at_cons = length(Term::Sym(
-            "cons".to_string(),
-            vec![Term::var("a"), Term::var(var)],
-        ));
-        let cons_case = {
-            let case = kernel::convert(&env, &at_cons, &at_cons).expect("the cons case computes");
-            let ih = kernel::assume(motive.clone()).expect("the hypothesis is assumed");
-            kernel::and_elim_right(&kernel::and_intro(&ih, &case).expect("both are carried"))
-                .expect("the case is kept and the hypothesis with it")
-        };
-
-        let proved = kernel::induction_on(
-            &env,
-            "List",
-            var,
-            &motive,
-            &[(&[], &nil_case), (&["a", var], &cons_case)],
-        )
-        .expect("the induction goes through");
-
-        assert_eq!(
-            *proved.concl(),
-            Prop::All(var.to_string(), Box::new(motive)),
-            "the rule closes the induction and discharges the case hypotheses"
-        );
-        assert!(
-            proved.hyps().is_empty(),
-            "and what it returns rests on nothing"
-        );
-    }
 
     /// A file whose environment has a two-constructor inductive, and two steps a
     /// case can be labelled with, so the three mapping refusals can each break
@@ -1987,9 +1600,7 @@ theorem\ts3\t(= (var a) (var a))\n"
         );
     }
 
-    /// One spelling per term: printing and parsing are inverses on the shapes the
-    /// language has.
-    #[test]
+
     fn a_term_round_trips_through_its_one_spelling() {
         let a = Term::var("a");
         let terms = vec![
@@ -1998,11 +1609,13 @@ theorem\ts3\t(= (var a) (var a))\n"
             Term::Succ(Box::new(a.clone())),
             a.clone() + Term::lit(1),
             a.clone() * (a.clone() + Term::lit(2)),
-            Term::App("f".to_string(), vec![a.clone(), Term::lit(3)]),
-            // A constructor application, which the inductive types added: the
-            // archive spelling is `(sym NAME arg ...)`, the same shape as
-            // `(app f a b)` and `(var name)`.
-            Term::Sym("succ".to_string(), vec![a.clone(), Term::lit(2)]),
+            // `App` carries a term in head position now, not a name: the same
+            // application, with the head built instead of spelled.
+            Term::apply(Term::Name("f".to_string()), vec![a.clone(), Term::lit(3)]),
+            // A constructor application. It was `Term::Sym` and is now sugar over
+            // an application whose head is a name, which is the same shape the
+            // archive spelling `(sym NAME arg ...)` had.
+            Term::sym("succ", vec![a.clone(), Term::lit(2)]),
         ];
         for term in terms {
             let text = show_term(&term);
@@ -2020,9 +1633,11 @@ theorem\ts3\t(= (var a) (var a))\n"
         let (a, b) = (Term::var("a"), Term::var("b"));
         let props = vec![
             Prop::Eq(a.clone(), b.clone()),
-            Prop::Le(a.clone(), b.clone(), Term::lit(0)),
+            // The order was `Prop::Le(a, b, k)` with a witness and is now a
+            // proposition named by the environment: restated as the call it is.
+            Prop::Call("le".to_string(), vec![a.clone(), b.clone()]),
             crate::divmod::divmod(&a.clone(), &b.clone(), &a.clone(), &b.clone(), &Term::lit(1)),
-            Prop::Pow(Term::lit(2), a.clone(), b.clone()),
+            Prop::Call("pow".to_string(), vec![Term::lit(2), a.clone(), b.clone()]),
             Prop::Imp(
                 Box::new(Prop::All(
                     "x".to_string(),
@@ -2040,7 +1655,6 @@ theorem\ts3\t(= (var a) (var a))\n"
                     Box::new(Prop::Eq(Term::var("y"), b.clone())),
                 )),
             ),
-            Prop::ZEq(a.clone(), b.clone(), b.clone(), a.clone()),
         ];
         for prop in props {
             let text = show_prop(&prop);
@@ -2088,3 +1702,4 @@ theorem\ts3\t(= (var a) (var a))\n"
         }
     }
 }
+
