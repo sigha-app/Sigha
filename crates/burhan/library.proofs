@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 54 entries.
+# 55 entries.
 #
 # One proof in the tree is not an entry yet, and this is the record of it:
 # - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
@@ -588,4 +588,11 @@ steps:
   intros
   exists b*h
   identity
-
+=== z_refl
+source: the integer equality is reflexive, and the surface says it with `identity`: the entry that was refused for this statement used a `zeq` tactic the surface does not have
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. a - b = a - b
+steps:
+  intros
+  identity

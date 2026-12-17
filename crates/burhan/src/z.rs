@@ -142,11 +142,11 @@ cell! {
 cell! {
     row: "z",
     column: "identity",
-    state: "owed",
-    evidence: [none("z_refl")],
+    state: "proved",
+    evidence: [script("z_refl", "library.proofs")],
     risk: "-",
     shape: "-",
-    note: "the citation here was `z_refl` in the library, which was a refused entry: the cell was proved on a script that never closed. The entry is deleted and the cell says what is true, that nobody has written it",
+    note: "the entry behind this cell used a tactic the surface does not have and was refused for weeks; it closes at 3 steps and 2 aux now, with `identity`",
 }
 
 cell! {
