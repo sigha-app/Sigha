@@ -683,7 +683,7 @@ fn subst_in_term(t: &Term, name: &str, with: &Term) -> Term {
 }
 
 /// Substitute a term for a variable, refusing capture instead of renaming.
-fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error> {
+pub(crate) fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error> {
     Ok(match p {
         Prop::Eq(a, b) => Prop::Eq(
             subst_in_term(a, name, with),

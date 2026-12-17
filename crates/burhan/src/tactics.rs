@@ -162,7 +162,7 @@ pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
     let Prop::Exists(name, body) = exists.concl() else {
         return Err(Error::Shape("open: the theorem is not an existential"));
     };
-    let assumed = crate::kernel::subst(body, name, &crate::kernel::Term::var(fresh))?;
+    let assumed = crate::kernel::subst_var(body, name, &crate::kernel::Term::var(fresh))?;
     crate::recorder::assume(assumed)
 }
 
@@ -193,7 +193,7 @@ where
     }
     let mut hyps: Vec<Thm> = Vec::with_capacity(names.len());
     for i in 0..names.len() {
-        let assumed = crate::kernel::subst(&bodies[i], &names[i], &Term::var(&names[i]))?;
+        let assumed = crate::kernel::subst_var(&bodies[i], &names[i], &Term::var(&names[i]))?;
         hyps.push(crate::recorder::assume(assumed)?);
     }
     let mut out = k(&hyps)?;
@@ -860,7 +860,7 @@ impl Tactic for ExistsWitness {
             return Ok(None);
         };
         for witness in witnesses(goal) {
-            let Ok(at_witness) = crate::kernel::subst(body, name, &witness) else {
+            let Ok(at_witness) = crate::kernel::subst_var(body, name, &witness) else {
                 continue;
             };
             for hyp in goal.hyps() {
@@ -933,7 +933,7 @@ impl Tactic for ExistsHole {
             return Ok(None);
         };
         let witness = Term::var(&hole);
-        let Ok(sub) = crate::kernel::subst(body, name, &witness) else {
+        let Ok(sub) = crate::kernel::subst_var(body, name, &witness) else {
             return Ok(None);
         };
         let body = (**body).clone();
@@ -1087,9 +1087,9 @@ impl Tactic for Induct {
         }
         let var = var.clone();
         let body = (**body).clone();
-        let at_zero = crate::kernel::subst(&body, &var, &Term::lit(0))?;
+        let at_zero = crate::kernel::subst_var(&body, &var, &Term::lit(0))?;
         let at_succ =
-            crate::kernel::subst(&body, &var, &Term::Succ(Box::new(Term::var(&var))))?;
+            crate::kernel::subst_var(&body, &var, &Term::Succ(Box::new(Term::var(&var))))?;
         let hyp = crate::recorder::assume(body.clone())?;
         Ok(Some(Outcome::Split {
             goals: vec![

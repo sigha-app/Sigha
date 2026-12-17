@@ -130,7 +130,7 @@ pub fn min_exists() -> Result<Thm, Error> {
 
     // `a <= b`: the witness is `a`, and `a = a and a <= b` is the first disjunct
     let branch = |witness: &Term, other: &Term, holds: &Thm, first: bool| -> Result<Thm, Error> {
-        let at_witness = crate::kernel::subst(&body, "c", witness)?;
+        let at_witness = crate::kernel::subst_var(&body, "c", witness)?;
         let half = and_intro(&refl(witness)?, holds)?;
         let disjunct = if first {
             or_intro_left(&half, &Prop::And(Box::new(Prop::Eq(witness.clone(), other.clone())), Box::new(le(other, witness))))?
@@ -249,7 +249,7 @@ pub fn abs_exists() -> Result<Thm, Error> {
             Prop::Exists(_, body) => (**body).clone(),
             _ => return Err(Error::Shape("abs_exists: the case is not an existential")),
         };
-        let at_fresh = crate::kernel::subst(&inner, "k", &fresh)?;
+        let at_fresh = crate::kernel::subst_var(&inner, "k", &fresh)?;
         let assumed = assume(at_fresh.clone())?; // `x + __d = y`
         let eq = sym(&assumed)?; // `y = x + __d`
         let disjunct = if first {

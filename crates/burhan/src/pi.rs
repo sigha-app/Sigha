@@ -980,7 +980,7 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
             subst_term(f, name, with)?,
             subst_term(a, name, with)?,
         )),
-        Node::Prop(p) => Ok(Term::prop(kernel::subst(p, name, &expr_of(with)?)?)),
+        Node::Prop(p) => Ok(Term::prop(kernel::subst_var(p, name, &expr_of(with)?)?)),
         Node::Add(a, b) => Ok(Term::plus(
             subst_term(a, name, with)?,
             subst_term(b, name, with)?,
@@ -1080,14 +1080,14 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
             if !occurs(with, x) {
                 return Ok(Term(Node::All(
                     x.clone(),
-                    Box::new(kernel::subst(body, name, &inside)?),
+                    Box::new(kernel::subst_var(body, name, &inside)?),
                 )));
             }
             let fresh = fresh_name(x, &[with, t]);
-            let renamed = kernel::subst(body, x, &Term::var(&fresh))?;
+            let renamed = kernel::subst_var(body, x, &Term::var(&fresh))?;
             Ok(Term(Node::All(
                 fresh,
-                Box::new(kernel::subst(&renamed, name, &inside)?),
+                Box::new(kernel::subst_var(&renamed, name, &inside)?),
             )))
         }
         Node::Pi(x, dom, cod) => {

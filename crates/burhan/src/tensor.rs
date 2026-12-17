@@ -486,7 +486,7 @@ pub fn no_signed_rank_two() -> Result<crate::kernel::Thm, crate::kernel::Error> 
         let Prop::Exists(bound, body) = branch else {
             return Err(crate::kernel::Error::Shape("tensor decomposition must bind all coefficient halves"));
         };
-        branch = crate::kernel::subst(&body, &bound, &Term::var(name))?;
+        branch = crate::kernel::subst_var(&body, &bound, &Term::var(name))?;
     }
     let mut proof = tensor_body_false(&a, &b, assume(branch)?)?;
     for (name, hyp) in names.iter().zip(&assumptions).rev() {
