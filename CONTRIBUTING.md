@@ -27,6 +27,36 @@ check names the command and the tree it ran on.
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
 | the trust counter: the five states of every function in the input surface, and the change in each cell since the pin in `gates/trust/matrix.tsv` | `cargo xtask trust --check` |
 
+### What a machine can and cannot run, said once
+
+A gate list with a quiet hole in it is the same failure as a number that measured
+the wrong target, so the holes are written here instead of being discovered in a
+report.
+
+- **clippy runs on this machine.** `cargo clippy --version` prints
+  `clippy 0.1.100`, and `cargo xtask clippy --check` exits 1 because clippy itself
+  exited 101 on this tree: the site count it prints under that line is not a
+  burndown. "clippy is not installed" was true when it was written and stopped being
+  true; a report that repeats it is measuring nothing.
+- **`mutate --check` cannot run here.** `rustup toolchain list` carries
+  `1.100-x86_64-unknown-linux-gnu` and no nightly, and the mutation run needs one.
+- **`perf --check`, `pdf-digest --check` and `prepush --check` are declared unwired**
+  by the wiring check inside `cargo xtask tables --check`, each with its reason: the
+  baselines are per-machine, the PDF folder is on the owner's machine, and `prepush`
+  is a step `cargo xtask push` runs rather than a workflow.
+
+### An ancestry check is not a gate on a shallow clone
+
+`git merge-base --is-ancestor <sha> main` answers "no" both when the commit is not an
+ancestor and when the object is simply not in the clone. A shallow clone makes the
+second answer look like the first, so a commit that has been on main for hours reads
+as unlanded and the report that follows is confidently wrong in the direction of "it
+never landed".
+
+The right way: run the ancestry check on a complete clone or after
+`git fetch --deepen`, and when the claim matters run the thing itself - build the
+binary and run it - which cannot answer a question it did not ask.
+
 ### Four rules the counters enforce
 
 **A key names one site.** Every row in `gates/contracts.tsv`, `gates/trust/edges.tsv` and
