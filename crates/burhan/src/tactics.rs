@@ -708,10 +708,10 @@ impl Tactic for ExistsHole {
 fn fresh_hole(goal: &Goal) -> Option<String> {
     for n in 0..64 {
         let candidate = format!("hole{n}");
-        let in_target = crate::kernel::mentions(goal.target(), &candidate);
+        let in_target = crate::kernel::mentions_prop(goal.target(), &candidate);
         let in_hyps = goal.hyps().iter().any(|h| match h {
             Hyp::Var(name) => name == &candidate,
-            Hyp::Assumed { prop, .. } => crate::kernel::mentions(prop, &candidate),
+            Hyp::Assumed { prop, .. } => crate::kernel::mentions_prop(prop, &candidate),
         });
         if !in_target && !in_hyps {
             return Some(candidate);
@@ -817,15 +817,23 @@ impl Tactic for Rewrite {
         "rewrite"
     }
 
+    /// Four attempts, in this order: the left side forwards, the right side
+    /// forwards, the left side reversed, the right side reversed.
+    ///
+    /// Every one of them is a sound rewrite, so this is a search over applications
+    /// and not a new rule. It matters because the statements people write need it:
+    /// `obtain k` on `(a+b)+k = N` gives `(a+b)+k = N`, so forwards replaces the
+    /// sum with `N`, and the goal that needs `N` to become the sum on the right has
+    /// no step at all without the other three.
     fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         let Prop::Eq(left, right) = goal.target() else {
             return Ok(None);
         };
-        let (from, to, side) = match goal.position() {
-            [Side::L] => (left.clone(), right.clone(), true),
-            [Side::R] => (right.clone(), left.clone(), false),
-            _ => return Ok(None),
-        };
+        // The two sides of the goal, each with the direction that side reads.
+        let sides = [
+            (left.clone(), right.clone(), true),
+            (right.clone(), left.clone(), false),
+        ];
         for hyp in goal.hyps() {
             let Hyp::Assumed { prop, by } = hyp else {
                 continue;
@@ -833,23 +841,26 @@ impl Tactic for Rewrite {
             let Prop::Eq(a, b) = prop.as_ref() else {
                 continue;
             };
-            let (old, new) = if side { (a, b) } else { (b, a) };
-            if *old != from {
-                continue;
+            for (from, to, forward_side) in sides.iter() {
+                for (old, new) in [(a, b), (b, a)] {
+                    if old != from {
+                        continue;
+                    }
+                    let target = if *forward_side {
+                        Prop::Eq(new.clone(), to.clone())
+                    } else {
+                        Prop::Eq(to.clone(), new.clone())
+                    };
+                    let by = by.clone();
+                    return Ok(Some(Outcome::Split {
+                        goals: vec![goal.with_target(target)],
+                        build: Box::new(move |subs| match subs.as_slice() {
+                            [only] => crate::recorder::trans(&by, only),
+                            _ => Err(Error::Shape("rewrite: one position takes one subgoal")),
+                        }),
+                    }));
+                }
             }
-            let target = if side {
-                Prop::Eq(new.clone(), to.clone())
-            } else {
-                Prop::Eq(to.clone(), new.clone())
-            };
-            let by = by.clone();
-            return Ok(Some(Outcome::Split {
-                goals: vec![goal.with_target(target)],
-                build: Box::new(move |subs| match subs.as_slice() {
-                    [only] => crate::recorder::trans(&by, only),
-                    _ => Err(Error::Shape("rewrite: one position takes one subgoal")),
-                }),
-            }));
         }
         Ok(None)
     }
@@ -881,7 +892,7 @@ fn paths_where(term: &Term, subject: &Term, path: &mut Vec<Side>, out: &mut Vec<
         return;
     }
     match term {
-        Term::Var(_) | Term::Lit(_) => {}
+        Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(inner) => {
             path.push(Side::L);
             paths_where(inner, subject, path, out);

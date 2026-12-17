@@ -141,6 +141,11 @@ hypothesis's witness cannot be named outside it, so a statement that needs the d
 The binders are written in the theorem's binder list, `(a b c d : Nat)`, and the surface language has
 no `forall`: the rows above write them with `forall` to be read, not to be pasted.
 
+A count that came through a tactic also has to say which path ran, because two of them are called
+`rewrite` and they do not cost the same: `attempt`'s `rewrite` goes through `trans` and costs two
+nodes, `subst_eq` plus `refl`, while a script's `rewrite` is `subst_eq` directly and costs one. A
+number that says "rewrite, one step" without naming the path is not a number.
+
 Every step count here is the count after unfolding, and the unfolding is not counted. `det` on
 sixteen variables expands to 135,781, so these counts compare to each other and do not measure what a
 definition costs.

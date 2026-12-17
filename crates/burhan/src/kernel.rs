@@ -613,7 +613,7 @@ pub(crate) fn mentions(t: &Term, name: &str) -> bool {
 
 /// A *free* occurrence: a binder of the same name shadows the one outside it, so
 /// `all_intro` and `exists_elim` ask this and not a name scan.
-fn mentions_prop(p: &Prop, name: &str) -> bool {
+pub(crate) fn mentions_prop(p: &Prop, name: &str) -> bool {
     match p {
         Prop::Eq(a, b) => mentions(a, name) || mentions(b, name),
         Prop::All(x, b) | Prop::Exists(x, b) => x != name && mentions_prop(b, name),
