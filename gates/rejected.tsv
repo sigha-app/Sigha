@@ -1,0 +1,18 @@
+# What was tried and refused, one row per refusal, written when it was refused.
+#
+# A refusal nobody wrote down is a refusal the next person repeats. This file is
+# the record the proposal has to read before it proposes the same thing again.
+#
+# what<TAB>where<TAB>measured<TAB>why<TAB>when
+#
+# `measured` carries the number, its unit and how it was measured. `why` says
+# what that number kills. `where` names the file the change would have been made
+# in, as `path` or `path:line`. `when` is the date of the refusal.
+#
+# `cargo xtask proofs --check` refuses a row with a missing field, a `where` the
+# tree does not have, a date in the future, the same `what` at the same `where`
+# twice, and a refusal of a theorem the library registers.
+#
+# Read by `cargo xtask proofs`, which prints the newest ten and leaves the rest here.
+free-name ceiling raised from 2 to 3	crates/burhan/src/peano.rs:proof search	8,000 bindings per rule, counted at the moment the ceiling is raised; the search budget closes before any rule fires	binding count grows as the cube of the ceiling, so 3 names is not a search this kernel can afford	2026-12-16
+ordering the composer's rules by how many names they leave free, fewest first	crates/burhan/src/close.rs:rule selection in the composer	17 of 18 before and 17 of 18 after, with all seventeen step counts identical to the digit (33, 6, 39, 36, 35, 56, 43, 43, 52, 50, 213, 75, 75, 76, 83, 82, 72), measured on ba64fa3e with a 400-expansion cap	the composer's rules all have Le heads, and the one goal it misses is closed by a chain of add_comm and add_assoc on equations, so ordering never reaches the gap	2026-12-16

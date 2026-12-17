@@ -29,6 +29,7 @@ mod mutate;
 mod pdf_digest;
 mod perf;
 mod predictions;
+mod proofs;
 mod queue;
 mod scan;
 mod ra_baseline;
@@ -182,6 +183,7 @@ fn main() {
         Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
         Some("workflows") => std::process::exit(workflows::run(&args[1..])),
         Some("prove") => std::process::exit(prove::run(&args[1..])),
+        Some("proofs") => std::process::exit(proofs::run(&args[1..])),
         Some("ra-diagnostics") => std::process::exit(ra_diagnostics::run(&args[1..])),
         Some("ra-baseline") => std::process::exit(ra_baseline::run(&args[1..])),
         Some("ra-real") => std::process::exit(ra_real::run(&args[1..])),

@@ -24,7 +24,7 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 7] = [
+const CHECKS: [(&str, &str); 8] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("matrix", "the claims matrix, and the evidence each cell names"),
     ("fixtures", "every declared format has a real fixture"),
@@ -32,6 +32,7 @@ const CHECKS: [(&str, &str); 7] = [
     ("lanes", "the generated lane page is well formed"),
     ("generated", "the files a function of the tree are absent from it"),
     ("catalogue", "the library index, and the pin the tree is held to"),
+    ("proofs", "the refusals the library carries, each with its measurement and its reason"),
 ];
 
 const USAGE: &str = "usage: cargo xtask tables --check [--rows PATH] [--census PATH]";
@@ -90,6 +91,7 @@ pub fn run(args: &[String]) -> i32 {
             }),
             "fixtures" => crate::fixtures::run(&["--check".to_string()]),
             "checks-wired" => crate::wiring::run(&["--check".to_string()]),
+            "proofs" => crate::proofs::run(&["--check".to_string()]),
             "lanes" => crate::lanes::run(&["--check".to_string()]),
             "generated" => crate::generated::run(&["--check".to_string()]),
             "catalogue" => crate::catalogue::run(&{
