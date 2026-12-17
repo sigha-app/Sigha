@@ -16,7 +16,7 @@
 
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, imp_elim, imp_intro, refl, sym};
-use crate::peano;
+use crate::show;
 
 
 
@@ -80,7 +80,7 @@ pub(crate) fn norm_coordinates(a1: &Term, a2: &Term, b1: &Term, b2: &Term) -> (T
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about integers";
 
 

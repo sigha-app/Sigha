@@ -306,8 +306,8 @@ fn check_statement(root: &Path, text: &str, name: &str, row_name: &str) -> Resul
     if theorem.concl() != &parsed.goal {
         return Err(format!(
             "{row_name}: states `{}` and builds `{}`",
-            burhan::peano::show(&parsed.goal),
-            burhan::peano::show(theorem.concl())
+            burhan::show::show(&parsed.goal),
+            burhan::show::show(theorem.concl())
         ));
     }
     Ok(())

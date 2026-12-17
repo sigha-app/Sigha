@@ -340,7 +340,7 @@ fn search(gates: &[Gate], edges: &[TermEdge], slice: Option<(usize, usize)>, lis
                 Ok(c) => {
                     composed += 1;
                     let gone = compose::vanished(&[&t1, &t2], &c.thm);
-                    let hyps: Vec<String> = c.thm.hyps().iter().map(crate::peano::show).collect();
+                    let hyps: Vec<String> = c.thm.hyps().iter().map(crate::show::show).collect();
                     println!(
                         "{} [{}]\t{} [{}]\t{}\teq\tyes\t{}\t{}\t{}\t{}",
                         sa.name,
@@ -350,7 +350,7 @@ fn search(gates: &[Gate], edges: &[TermEdge], slice: Option<(usize, usize)>, lis
                         e.term,
                         c.thm.steps(),
                         if gone.is_empty() { "-".to_string() } else { gone.join(",") },
-                        crate::peano::show(c.thm.concl()),
+                        crate::show::show(c.thm.concl()),
                         if hyps.is_empty() { "-".to_string() } else { hyps.join("; ") }
                     );
                 }

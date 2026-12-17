@@ -9,7 +9,7 @@
 //!
 //! So the index is built, not written. [`build`] calls every module's
 //! `derived()` and reads each theorem the way the kernel holds it: the statement
-//! through `peano::show`, the step count from `Thm::steps`, the hypotheses, and
+//! through `show::show`, the step count from `Thm::steps`, the hypotheses, and
 //! the variables the statement leaves free. `cargo xtask catalogue` prints it,
 //! and `cargo xtask catalogue --check` holds it to `gates/catalogue.tsv`.
 //!
@@ -20,7 +20,7 @@
 //! edit a list.
 
 use crate::kernel::{Error, Thm};
-use crate::peano::{free_vars, show};
+use crate::show::{free_vars, show};
 
 /// One theorem, as the kernel holds it.
 ///
@@ -33,7 +33,7 @@ pub struct Entry {
     pub module: &'static str,
     /// The name it is registered under.
     pub name: &'static str,
-    /// The statement, printed by `peano::show`.
+    /// The statement, printed by `show::show`.
     pub statement: String,
     /// The hypotheses it is proved under, printed the same way.
     pub under: Vec<String>,
@@ -204,7 +204,7 @@ mod tests {
         }
     }
 
-    /// A module owns the heading `peano::report` prints it under, so the report
+    /// A module owns the heading `show::report` prints it under, so the report
     /// cannot have a module it does not print. The compiler is the first half of
     /// that: `MODULES` carries a label per entry, and an entry without one does
     /// not build. This is the second half: a label that is blank or that another

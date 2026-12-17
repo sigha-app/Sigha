@@ -30,7 +30,7 @@
 use crate::affine::{int_add, int_mul, int_neg, Int};
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_intro, refl, sym};
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
@@ -169,7 +169,7 @@ pub fn product(x: &Element, y: &Element) -> Element {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the metric";
 
 

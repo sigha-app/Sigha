@@ -94,7 +94,7 @@ pub fn entries() -> &'static [Entry] {
 /// The theorems whose builder does not carry the theorem's name.
 ///
 /// Read off the tree by comparing each registered theorem with the `fn`s in its
-/// module: `peano/pow_total` is built in `pow.rs`, `peano/no_zero_factor` by
+/// module: `pow/pow_total` is built in `pow.rs`, `pow/no_zero_factor` by
 /// `no_zero_factor_all`, and the cross-module entries look the same. A name
 /// lookup misses all of them, so the layer that picks a tactic by name cannot
 /// reach them either, and the number belongs where somebody can see it.
@@ -115,10 +115,10 @@ pub fn unknown_builders() -> &'static [(&'static str, &'static str)] {
         ("metric", "metric_wedge_is_antisymmetric"),
         ("metric", "metric_pair_add_zero"),
         ("metric", "metric_split_doubling"),
-        ("peano", "pow_total"),
-        ("peano", "pow_associative"),
-        ("peano", "pow_monotone"),
-        ("peano", "no_zero_factor"),
+        ("pow", "pow_total"),
+        ("pow", "pow_associative"),
+        ("pow", "pow_monotone"),
+        ("pow", "no_zero_factor"),
         ("pow", "mask_is_the_fields_top"),
         ("pow", "shift_entry_is_a_bit"),
         ("pow", "two_positions_are_two_bits"),

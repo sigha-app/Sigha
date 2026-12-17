@@ -8,14 +8,14 @@
 //! a permutation and not a computation: a factor that is not on the other side is
 //! an error, never something to work out.
 //!
-//! The reason it is here and not in `peano`: the tensor argument needs
+//! The reason it is here and not in `show`: the tensor argument needs
 //! `(lam*u0*v0)*(lam*u1*v1) = (lam*u0*v1)*(lam*u1*v0)`, which is the statement
 //! that a rank-one two-by-two matrix has determinant zero. That is six factors
 //! per side, and it is the same normal form the rational congruence needed.
 
 use crate::kernel::{Error, Term, Thm};
 use crate::recorder::{add_congr, refl, succ_congr, sym};
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
@@ -221,7 +221,7 @@ mod tests {
         ];
         for (a, b) in cases {
             let t = identity(&env, &Prop::Eq(a, b)).expect("the tensor closes it");
-            assert_eq!(t.steps(), 1, "{}", peano::show(t.concl()));
+            assert_eq!(t.steps(), 1, "{}", show::show(t.concl()));
             assert_eq!(t.hyps().len(), 0);
         }
     }

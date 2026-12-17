@@ -50,7 +50,7 @@
 use crate::kernel::{Error, Term, Thm};
 use crate::numeral::Op;
 use crate::recorder::{add_congr, all_intro, refl, sym, trans};
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
@@ -156,7 +156,7 @@ fn w_norm(a: &Point) -> Z {
 /// pair of naturals, so there is no theorem of that shape to write.
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the law of cosines";
 
 

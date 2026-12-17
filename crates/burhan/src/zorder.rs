@@ -19,7 +19,7 @@
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_elim, all_intro, and_intro, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym};
 use crate::order;
-use crate::peano;
+use crate::show;
 use crate::total;
 use crate::recorder::nat_env;
 
@@ -61,7 +61,7 @@ fn sides(a: &Term, b: &Term, c: &Term, d: &Term) -> (Term, Term) {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the integers' order";
 
 

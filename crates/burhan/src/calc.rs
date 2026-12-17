@@ -196,7 +196,7 @@ pub fn answer(text: &str) -> Result<Answer, String> {
     // script stopped there; the sentence alone reads as a verdict from nowhere.
     let mut standing: Option<(usize, String)> = None;
     let mut on_goal = |number: usize, goal: &Prop| {
-        standing = Some((number, crate::peano::show(goal)));
+        standing = Some((number, crate::show::show(goal)));
     };
     match crate::kernel::run_script_traced(&kernel_env, &script, &mut on_goal) {
         Ok(thm) => {
@@ -214,8 +214,8 @@ pub fn answer(text: &str) -> Result<Answer, String> {
             if report.conclusion != statement {
                 return Err(format!(
                     "the script proves `{}` and not `{}`",
-                    crate::peano::show(&report.conclusion),
-                    crate::peano::show(&statement)
+                    crate::show::show(&report.conclusion),
+                    crate::show::show(&statement)
                 ));
             }
             Ok(Answer::Proved(Proved { statement, engine: Engine::Script, artifact: script, report }))
@@ -240,7 +240,7 @@ pub fn answer(text: &str) -> Result<Answer, String> {
 fn script_for(statement: &Prop) -> String {
     format!(
         "script 1\ngoal: {}\nsteps:\n  intros\n  identity\n",
-        crate::peano::show(statement)
+        crate::show::show(statement)
     )
 }
 
@@ -298,8 +298,8 @@ fn checked(statement: Prop, engine: Engine, artifact: String) -> Result<Answer, 
     if report.conclusion != statement {
         return Err(format!(
             "the steps prove `{}` and not `{}`",
-            crate::peano::show(&report.conclusion),
-            crate::peano::show(&statement)
+            crate::show::show(&report.conclusion),
+            crate::show::show(&statement)
         ));
     }
     Ok(Answer::Proved(Proved { statement, engine, artifact, report }))
@@ -312,7 +312,7 @@ fn checked(statement: Prop, engine: Engine, artifact: String) -> Result<Answer, 
 pub fn render(answer: &Answer) -> String {
     match answer {
         Answer::Proved(proved) => {
-            let mut out = format!("proved: {}\n", crate::peano::show(&proved.statement));
+            let mut out = format!("proved: {}\n", crate::show::show(&proved.statement));
             out.push_str(&format!("engine: {}\n", proved.engine.name()));
             out.push_str(&format!(
                 "steps: {} ({} kernel rule applications, {} assumption(s))\n",
@@ -350,7 +350,7 @@ pub fn render(answer: &Answer) -> String {
             out
         }
         Answer::Unclosed(unclosed) => {
-            let mut out = format!("unclosed: {}\n", crate::peano::show(&unclosed.statement));
+            let mut out = format!("unclosed: {}\n", crate::show::show(&unclosed.statement));
             out.push_str(&format!("search: {}\n", unclosed.search));
             if let Some(why) = &unclosed.refused {
                 out.push_str(&format!("refused: {why}\n"));

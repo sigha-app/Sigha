@@ -1,7 +1,7 @@
 //! `cargo xtask kernel-doc` - `docs/kernel.md`, rendered from the tree.
 //!
 //! The document states numbers: how many rules the kernel has, how many of them
-//! `peano::TRUSTED` names, how many of those are the power lane, which line each
+//! the kernel's rule list names, how many of those are the power lane, which line each
 //! of `refl`, `sym` and `trans` is on, and where `strong_induction` lives. Every
 //! one of those has moved at least once, and the kernel is moving fastest of
 //! anything in the tree - so a document carrying a number nobody recomputes is a

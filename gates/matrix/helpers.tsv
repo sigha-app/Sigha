@@ -6,7 +6,6 @@ int_add	affine.rs	c0d833a1cb2e9468
 int_neg	affine.rs	1d8fe665f7163b15
 int_mul	affine.rs	e73766ea5310f9f0
 identity	affine.rs	0f5dcbd62dd30f63
-script	library.rs	70d2c59ccdbfc8fe
 zero	affine.rs	f2ba655ad54a54cf
 compose	affine.rs	68df655c12c418d1
 apply	affine.rs	755e017073d09c42
@@ -31,7 +30,7 @@ show_prop	artifact.rs	aabcca0ef41746c0
 parse_term	artifact.rs	4a2289953cdebb5b
 parse_prop	artifact.rs	575d0f1df9b2624e
 entries	attempt.rs	d6e6dfec3bee03f3
-unknown_builders	attempt.rs	8b54c1975e7980c4
+unknown_builders	attempt.rs	706f4c4fa096d972
 attempt	attempt.rs	55e96daaa16f99b2
 attempt_in	attempt.rs	e3619e79636afede
 prove_with	attempt.rs	25f48dfe030e5390
@@ -44,8 +43,8 @@ positive_is_closed_under_addition	c3.rs	46efd31fb7ad86d2
 name	calc.rs	238d50399dd682ac
 proved	calc.rs	4854145414e80153
 statement	calc.rs	751c6cd8c2372c7b
-answer	calc.rs	43c3732b3b72177e
-render	calc.rs	74d5b001904efe9e
+answer	calc.rs	dac856c994ffe09c
+render	calc.rs	4dd38999cfbbcafe
 assumptions	catalogue.rs	c50d2099d2f1c318
 build	catalogue.rs	84590cd583bd0c51
 build_module	catalogue.rs	2be0eb08fe4150f5
@@ -63,8 +62,8 @@ open	compose.rs	b889eb6cfd2269f8
 close	compose.rs	b5b0e5153bd3cd35
 compose	compose.rs	3a7cdadbe2184051
 compose_terms	compose.rs	2577781bae990c90
-script_terms	compose.rs	68ea8ddd27619f4e
-script	compose.rs	f6571e70b3061ab7
+script_terms	compose.rs	e826f05ae05b13ee
+script	compose.rs	ea03b511527a7df9
 equation_after_opening	compose.rs	6ea28b6afe3f7088
 module_theorems	compose.rs	24e56f6ef1834782
 theorem	compose.rs	32c5167ec64d9626
@@ -98,7 +97,7 @@ of_source	data.rs	194150fc2282b7f4
 factorial_env	data.rs	2e567e453e5aab41
 parse	defs.rs	52330f0f8f936d56
 insert	defs.rs	50030f1430059278
-insert_prop	defs.rs	057e3caf9311ae79
+insert_prop	defs.rs	6a7dda7999b0fdc9
 proposition	defs.rs	06afd9d4e9aff78c
 expand_prop_name	defs.rs	f96efb0bf5ba8390
 read	defs.rs	4fa011fad265c284
@@ -163,6 +162,9 @@ evaluate	gauss.rs	26e0e0455ab0ecf8
 shear	gauss.rs	1ad3d4cc5f8298a0
 disc	gauss.rs	41e648492ce23c16
 rotate	gauss.rs	696a0315ef2d8f63
+below	induction.rs	29c123cd3ae81232
+zero_or_succ	induction.rs	32a9931a956d31f0
+case_split	induction.rs	6aea21d3cf832fad
 var	kernel.rs	b3f0f268da0ac7aa
 lit	kernel.rs	099a44608df6b4fd
 zero	kernel.rs	1a58632bdf781008
@@ -202,7 +204,6 @@ all_elim	kernel.rs	b48ee15b367462ef
 exists_intro	kernel.rs	7b9132fd4bef9d9d
 exists_elim	kernel.rs	8e3a1cbe956d5b71
 subst_eq	kernel.rs	eb034062d327b53b
-subst_eq_at	kernel.rs	febf06d403383779
 identity	kernel.rs	fa7eb0c66e663f1b
 induction_on	kernel.rs	c1d0f2fd48eab284
 nat_strong_ind	kernel.rs	bfcb73e3291f5d25
@@ -211,9 +212,10 @@ sym	kernel.rs	5f415c47182b97c5
 trans	kernel.rs	51d80b73282833ba
 succ_congr	kernel.rs	9b6100c22715b225
 run_script	kernel.rs	e9d2b2907535facc
-
-run_script_traced	kernel.rs	d0052962efd14f87
-run_script_traced	kernel.rs	d0052962efd14f87
+rewrite_goal	kernel.rs	ef0b1d96bc589f3b
+subst_eq_at	kernel.rs	febf06d403383779
+sub_polynomial_rewrite	kernel.rs	b2c54375a712216b
+run_script_traced	kernel.rs	377a5d6845a2ea1f
 kraft_environment	kraft.rs	6763e3c6039d2945
 kraft_bound_environment	kraft.rs	acf02b6bd323b159
 int_lit	lattice.rs	39292278cece9e5b
@@ -230,10 +232,11 @@ omega	lattice.rs	79a72d4fec5413ad
 norm	lattice.rs	81c464de33ba42bc
 form	lattice.rs	17a1e8e2353c310e
 variables	lattice.rs	125c875170e6dbc5
+script	library.rs	70d2c59ccdbfc8fe
 closed	measure.rs	1efd225a5bbe7c54
 line	measure.rs	280e501e066062a9
 row_of	measure.rs	e38c61d155ba454e
-row_from	measure.rs	fe9fce99b7839fe7
+row_from	measure.rs	602287b30fc94611
 measure	measure.rs	a5743c45f5c57276
 tally	measure.rs	7068a07f9308f0c6
 wedge	metric.rs	7fa89478d1e4086b
@@ -250,11 +253,6 @@ le_parts	order.rs	4644cdd0ffc9feee
 lt	order.rs	a53791cf2cb6e446
 even	parity.rs	86fa3f8aa04b9dce
 odd	parity.rs	5bb4dd588da1ed22
-repeated_sum	peano.rs	19dd2523f0b2c39d
-show	peano.rs	7786de292632f836
-show_term	peano.rs	cbd49449d51d4e3c
-report	peano.rs	907ca142916eea17
-free_vars	peano.rs	16111049defe4aa0
 new	preimage.rs	6be63cb5669d5111
 zero	preimage.rs	0c766a4e07b33184
 one	preimage.rs	95fb921db5802c95
@@ -277,8 +275,13 @@ emission	recorder.rs	043818cf6a53826b
 parse_goal	script.rs	de4cb7840c160e7b
 parse_text	script.rs	e4eada2361990c80
 parse_json	script.rs	8337fa2f0545ee3a
+repeated_sum	show.rs	19dd2523f0b2c39d
+show	show.rs	7786de292632f836
+show_term	show.rs	cbd49449d51d4e3c
+report	show.rs	907ca142916eea17
+free_vars	show.rs	16111049defe4aa0
 render	simplify.rs	3826fd11a1e91aa3
-canonical	simplify.rs	fce04bd4d36fb5aa
+canonical	simplify.rs	dbc5cc77f3da985c
 encode	source.rs	b6bac541957c9b95
 parse	source.rs	3ee2843e1bc4b914
 parse_term_text	source.rs	5b4f25c40b4134e0
@@ -318,8 +321,3 @@ apply_parts	term_ops.rs	6cff13df41611f82
 descends	termination.rs	17d19d15f162177e
 confluent	termination.rs	216fd8201254201e
 zle	zorder.rs	17813c500866f8c8
-below	induction.rs	29c123cd3ae81232
-zero_or_succ	induction.rs	32a9931a956d31f0
-case_split	induction.rs	6aea21d3cf832fad
-rewrite_goal	kernel.rs	ef0b1d96bc589f3b
-sub_polynomial_rewrite	kernel.rs	f2bdc295fe935940

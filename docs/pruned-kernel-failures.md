@@ -68,7 +68,6 @@ Measured by `cargo test -p burhan --lib`: **214 tests pass, 227 fail,
 | `order` | 3 |
 | `recorder` | 3 |
 | `script` | 3 |
-| `tropical` | 3 |
 | `c3` | 2 |
 | `contracts` | 2 |
 | `close_dag` | 2 |
@@ -292,9 +291,6 @@ Measured by `cargo test -p burhan --lib`: **214 tests pass, 227 fail,
 | `triangle` | `triangle::tests::upper_fold_keeps_the_two_mixed_corners` | `add_congr` |
 | `trig` | `trig::tests::measure_the_law` | `add_congr` |
 | `trig` | `trig::tests::the_two_angles_state_the_norm_against_the_sum` | `add_congr` |
-| `tropical` | `tropical::tests::adding_a_number_carries_across_the_choice` | `and_elim_left` |
-| `tropical` | `tropical::tests::the_choice_is_associative` | `and_elim_left` |
-| `tropical` | `tropical::tests::the_smaller_of_two_is_below_both` | `and_elim_left` |
 | `z` | `z::script_probe::z_add_comm_as_a_script` | `trans` |
 | `z` | `z::tests::the_product_does_not_depend_on_the_representative` | `z_elim` |
 | `z` | `z::tests::the_product_formula_names_the_identity_it_should` | `z_intro` |

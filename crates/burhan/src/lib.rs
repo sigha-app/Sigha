@@ -10,7 +10,7 @@
 //! Definitions (`defs`) are notation, not truth: a table of `name | parameters |
 //! body` is checked for arity, free variables, self-reference and cycles, every
 //! application is unfolded before a rule sees the term, and `mk` refuses a
-//! theorem that still names one. `peano::TRUSTED` does not grow. A `def` in a
+//! theorem that still names one. the kernel's rule list does not grow. A `def` in a
 //! source file is the same notation written in the language: `elaborate` lowers
 //! it to a table row and `prove::check_module` unfolds it before the prover runs.
 
@@ -46,7 +46,7 @@ pub mod metric;
 pub mod neg;
 pub mod order;
 pub mod parity;
-pub mod peano;
+pub mod show;
 pub mod perm;
 pub mod pow;
 pub mod preimage;
@@ -61,7 +61,6 @@ pub mod tiff;
 pub mod total;
 pub mod trig;
 pub mod triangle;
-pub mod tropical;
 pub mod tactics;
 pub mod z;
 pub mod zorder;

@@ -2,7 +2,7 @@
 
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 
 fn zero() -> Term {
@@ -57,7 +57,7 @@ fn total(a: &Term, b: &Term) -> Prop {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about totality";
 
 

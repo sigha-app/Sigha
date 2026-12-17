@@ -57,7 +57,7 @@
 use crate::eisenstein::{};
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::order;
-use crate::peano;
+use crate::show;
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 use crate::recorder::{add_congr, all_elim, all_intro, and_intro, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, subst, sym, trans};
@@ -149,5 +149,5 @@ impl Square<'_> {
 }
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the fundamental triangle";

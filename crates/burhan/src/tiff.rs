@@ -11,7 +11,7 @@
 //! reader does arithmetic the kernel had no lemma for.
 
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::peano::*;
+use crate::show::*;
 use crate::recorder::*;
 use crate::recorder::nat_env;
 

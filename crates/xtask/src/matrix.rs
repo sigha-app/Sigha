@@ -2317,7 +2317,7 @@ fn owed_covers(owed: &BTreeSet<String>, path: &str, test: &str) -> bool {
 /// The kernel's own rules: a `pub fn` in `kernel.rs` that builds a theorem. A
 /// rule is trusted by construction - it makes the theorem rather than deriving
 /// it - so a cell whose only evidence is one of these is proved given a rule,
-/// not proved from nothing. `peano::TRUSTED` names 35 of them and not all of
+/// not proved from nothing. the kernel's rule list names 35 of them and not all of
 /// them, which is why this reads `kernel.rs` and not the list.
 fn kernel_rules(root: &Path) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
@@ -2348,7 +2348,7 @@ fn evidence_kind(cell: &Cell, rules: &BTreeSet<String>) -> &'static str {
     }
 }
 
-/// What `peano::TRUSTED` says a rule is, in its own words. The list's entries
+/// What the kernel's rule list says a rule is, in its own words. The list's entries
 /// read `name:  statement (why)`, so the statement is the text after the colon.
 fn trusted_says(root: &Path) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
@@ -3603,7 +3603,7 @@ fn render(
         for name in evidence_theorems(&c.evidence) {
             let said = match trusted.get(&name) {
                 Some(s) => format!("`{s}`"),
-                None => "(a kernel rule `peano::TRUSTED` does not name)".to_string(),
+                None => "(a kernel rule the kernel's rule list does not name)".to_string(),
             };
             rules_here.push(format!("`{name}`: {said}"));
         }
@@ -3807,7 +3807,7 @@ fn render(
     out.push("- It does not say the program uses any of this: no crate depends on `burhan`, and no".into());
     out.push("  non-test code calls it. What connects a proof to a number in the program is a test".into());
     out.push("  that reads the constant, and those live beside the constant.".into());
-    out.push("- It does not cover the trusted rules. `peano::TRUSTED` and `tests/trusted_lists.rs`".into());
+    out.push("- It does not cover the trusted rules. the kernel's rule list and `tests/trusted_lists.rs`".into());
     out.push("  pin those by name and by count, and a rule is not a cell here.".into());
     out.push("- No cell is `refuted` today. That is not because every property holds:".into());
     out.push("  `le/commutative` is false and is marked unwritten, because a refuted cell needs a".into());

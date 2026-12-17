@@ -2488,6 +2488,7 @@ fn sub_polynomial_rewrite<'e>(
     to: &Term,
     goal: &Prop,
     number: usize,
+    named_side: Option<bool>,
 ) -> Result<(Prop, Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>), String> {
     let (l, r) = match goal {
         Prop::Eq(l, r) => (l.clone(), r.clone()),
@@ -2510,7 +2511,7 @@ fn sub_polynomial_rewrite<'e>(
         poly_of("add", "mul", t).ok_or_else(|| {
             format!(
                 "step {number} (`rewrite`): `{}` is not a polynomial in `add` and `mul`",
-                crate::peano::show_term(t)
+                crate::show::show_term(t)
             )
         })
     };
@@ -2518,8 +2519,13 @@ fn sub_polynomial_rewrite<'e>(
     let (p_from, p_to) = (poly(&hn_from)?, poly(&hn_to)?);
     // Which side of the goal, which orientation of the hypothesis, the part that was
     // matched, what it becomes, and what is left of the side.
+    // The sides the step may look at: both, or the one it named.
+    let sides: [(bool, &Poly); 2] = [(true, &p_ln), (false, &p_rn)];
     let mut chosen: Option<(bool, bool, Poly, Poly, Option<Poly>)> = None;
-    for (left, side) in [(true, &p_ln), (false, &p_rn)] {
+    for (left, side) in sides.iter().copied() {
+        if named_side.is_some_and(|want| want != left) {
+            continue;
+        }
         for (forward, part, target) in [(true, &p_from, &p_to), (false, &p_to, &p_from)] {
             if let Some(rest) = sub_poly(side, part) {
                 chosen = Some((left, forward, part.clone(), target.clone(), Some(rest)));
@@ -2537,6 +2543,9 @@ fn sub_polynomial_rewrite<'e>(
     // was found at, so nothing is respelled and no `rest` is needed.
     if chosen.is_none() {
         for (left, side) in [(true, &ln), (false, &rn)] {
+            if named_side.is_some_and(|want| want != left) {
+                continue;
+            }
             // The right side of the hypothesis first, and the order matters: a term
             // that is a factor rather than a summand is usually the name the goal is
             // being moved into (`D` for `2*R1 + k1`), and once one occurrence is
@@ -2559,10 +2568,10 @@ fn sub_polynomial_rewrite<'e>(
         return Err(format!(
             "step {number} (`rewrite`): neither side of the normalised hypothesis `{} = {}` is a \
              sub-polynomial of the normalised goal `{} = {}`",
-            crate::peano::show_term(&hn_from),
-            crate::peano::show_term(&hn_to),
-            crate::peano::show_term(&ln),
-            crate::peano::show_term(&rn)
+            crate::show::show_term(&hn_from),
+            crate::show::show_term(&hn_to),
+            crate::show::show_term(&ln),
+            crate::show::show_term(&rn)
         ));
     };
     let m_term = poly_to_term(&part);
@@ -2595,7 +2604,7 @@ fn sub_polynomial_rewrite<'e>(
                 return Err(format!(
                     "step {number} (`rewrite`): `{}` is already what the equation makes it, so \
                      the step would change nothing",
-                    crate::peano::show_term(&side_term)
+                    crate::show::show_term(&side_term)
                 ))
             }
         }
@@ -2622,8 +2631,8 @@ fn sub_polynomial_rewrite<'e>(
         let refuse = |what: &str, e: Error| {
             Error::Refused(format!(
                 "rewrite: the equation `{}` does not occur on the {what} side of `{}`: {e:?}",
-                crate::peano::show_term(&m_term),
-                crate::peano::show_term(&side_term)
+                crate::show::show_term(&m_term),
+                crate::show::show_term(&side_term)
             ))
         };
         let assumed = assume(env, &Prop::Eq(from.clone(), to.clone()))?;
@@ -2775,7 +2784,17 @@ pub fn run_script_traced<'e>(
                 goal = new_goal;
                 builds.push(build);
             }
-            T::RewriteOn(a, b) => {
+            T::RewriteOn(a, b) | T::RewriteOnSide(_, a, b) => {
+                // Which side the step names, if it names one: `rewrite left` and
+                // `rewrite right` are the same step with the search restricted, so
+                // they share this body and differ only in the argument below.
+                let named_side: Option<bool> = match step {
+                    T::RewriteOnSide(left, _, _) => Some(*left),
+                    _ => {
+                        sigha_base::law!(catchall);
+                        None
+                    }
+                };
                 // The equation as the script wrote it, lowered the way the goal's
                 // terms were, and then the hypothesis that states it. Naming the
                 // equation rather than a position is what keeps the step the same
@@ -2788,8 +2807,8 @@ pub fn run_script_traced<'e>(
                 let shown = match &want {
                     Prop::Eq(a, b) => format!(
                         "{} = {}",
-                        crate::peano::show_term(a),
-                        crate::peano::show_term(b)
+                        crate::show::show_term(a),
+                        crate::show::show_term(b)
                     ),
                     _ => String::new(),
                 };
@@ -2799,8 +2818,8 @@ pub fn run_script_traced<'e>(
                         .filter_map(|h| match h {
                             Prop::Eq(a, b) => Some(format!(
                                 "{} = {}",
-                                crate::peano::show_term(a),
-                                crate::peano::show_term(b)
+                                crate::show::show_term(a),
+                                crate::show::show_term(b)
                             )),
                             _ => {
                                 sigha_base::law!(catchall);
@@ -2819,7 +2838,8 @@ pub fn run_script_traced<'e>(
                         }
                     ));
                 };
-                let (new_goal, build) = sub_polynomial_rewrite(env, &left, &right, &goal, number)?;
+                let (new_goal, build) =
+                    sub_polynomial_rewrite(env, &left, &right, &goal, number, named_side)?;
                 goal = new_goal;
                 builds.push(build);
             }
@@ -3361,8 +3381,8 @@ pub fn run_script_traced<'e>(
     if theorem.concl() != &parsed.goal {
         return Err(format!(
             "the script states `{}` and the steps prove `{}`: the theorem is not the goal",
-            crate::peano::show(&parsed.goal),
-            crate::peano::show(theorem.concl())
+            crate::show::show(&parsed.goal),
+            crate::show::show(theorem.concl())
         ));
     }
     if !theorem.hyps().is_empty() {

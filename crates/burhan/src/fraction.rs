@@ -5,7 +5,7 @@
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
 use crate::recorder::{exists_elim, imp_elim, imp_intro, refl, sym, trans};
-use crate::{order, peano};
+use crate::{order, show};
 use crate::recorder::nat_env;
 
 #[derive(Clone, Debug)]
@@ -121,7 +121,7 @@ impl Fraction {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about fractions";
 
 

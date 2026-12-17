@@ -6,10 +6,10 @@ fn main() {
         println!("== {path}");
         let env = burhan::kernel::Env::nat();
         let result = burhan::kernel::run_script_traced(&env, &text, &mut |index, goal| {
-            println!("  before step {index}: {}", burhan::peano::show(goal));
+            println!("  before step {index}: {}", burhan::show::show(goal));
         });
         match result {
-            Ok(thm) => println!("  CLOSED: {}", burhan::peano::show(thm.concl())),
+            Ok(thm) => println!("  CLOSED: {}", burhan::show::show(thm.concl())),
             Err(e) => println!("  REFUSED: {e}"),
         }
     }

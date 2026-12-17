@@ -1007,7 +1007,7 @@ pub fn factorial_env() -> Result<Env, String> {
     Ok(env)
 }
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived by computation";
 
 #[cfg(test)]

@@ -60,14 +60,14 @@
 
 use crate::catalogue::Entry;
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::peano::free_vars;
+use crate::show::free_vars;
 
 /// One theorem as a node of the graph: what a port list needs, and nothing else.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gate {
     pub module: String,
     pub name: String,
-    /// The statement, printed by `peano::show`.
+    /// The statement, printed by `show::show`.
     pub statement: String,
     /// The names the statement leaves free: the ports.
     pub free: Vec<String>,
@@ -398,13 +398,13 @@ fn compose_open(t1: &Thm, t2: &Thm, pivot: &str) -> Result<Composition, String> 
     if !free_vars(t1.concl()).iter().any(|v| v == pivot) {
         return Err(format!(
             "`{pivot}` is not free in the first statement (`{}`)",
-            crate::peano::show(t1.concl())
+            crate::show::show(t1.concl())
         ));
     }
     if !free_vars(t2.concl()).iter().any(|v| v == pivot) {
         return Err(format!(
             "`{pivot}` is not free in the second statement (`{}`)",
-            crate::peano::show(t2.concl())
+            crate::show::show(t2.concl())
         ));
     }
     let mut refusal = String::new();
@@ -479,7 +479,7 @@ pub fn script_terms(t1: &Thm, t2: &Thm) -> Result<Script, String> {
         .map_err(|failures| format!("the steps do not check: {}", failures.join("; ")))?;
     Ok(Script {
         text,
-        statement: crate::peano::show(&report.conclusion),
+        statement: crate::show::show(&report.conclusion),
         steps: report.steps,
         occurrences: report.kernel_steps,
         deleted: composition.deleted,
@@ -531,7 +531,7 @@ pub fn script(t1: &Thm, t2: &Thm, pivot: &str) -> Result<Script, String> {
         .map_err(|failures| format!("the steps do not check: {}", failures.join("; ")))?;
     Ok(Script {
         text,
-        statement: crate::peano::show(&report.conclusion),
+        statement: crate::show::show(&report.conclusion),
         steps: report.steps,
         occurrences: report.kernel_steps,
         deleted: composition.deleted,

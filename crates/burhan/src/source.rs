@@ -211,6 +211,16 @@ pub enum Tactic {
     /// would count from the newest and break when a hypothesis is added in front
     /// of it; the tree's rule is that a script says what it does.
     RewriteOn(Term, Term),
+    /// `rewrite left <a> = <b>` and `rewrite right <a> = <b>`: the same step, on one
+    /// side of the goal.
+    ///
+    /// It picks a side and adds no power. Without it a goal that carries the part on
+    /// both sides has no way to say which occurrence is meant: the step takes the
+    /// left side first, and once it has put the other side of the hypothesis there,
+    /// the next step matches that and undoes it. Two consecutive steps that undo each
+    /// other look like a rewrite that is not converging, and the assembled bound
+    /// needed `D` inside `6*(D*D)` on the right while the left carried it too.
+    RewriteOnSide(bool, Term, Term),
     /// `exists <witness>`: an `Exists` goal, proved by its body at that term.
     ///
     /// The step is `exists_intro` and nothing more: the witness is written in the
@@ -518,6 +528,12 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Identity => "identity".into(),
         Tactic::Rewrite => "rewrite".into(),
         Tactic::RewriteOn(a, b) => format!("rewrite {} = {}", encode_term(a), encode_term(b)),
+        Tactic::RewriteOnSide(left, a, b) => format!(
+            "rewrite {} {} = {}",
+            if *left { "left" } else { "right" },
+            encode_term(a),
+            encode_term(b)
+        ),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::FalseElim => "false_elim".into(),
@@ -1072,11 +1088,30 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 // `rewrite <a> = <b>` names the equation; a bare `rewrite` reads the
                 // last hypothesis, which is what the entries already written do.
                 c.skip_space();
+                // `rewrite left <a> = <b>` names the side as well, and the word is
+                // only a side: the equation is read exactly as it is without it.
+                let mut side: Option<bool> = None;
+                for (word, is_left) in [("left", true), ("right", false)] {
+                    if c.text[c.pos..].starts_with(word) {
+                        let after = &c.text[c.pos + word.len()..];
+                        if after.starts_with(' ') || after.starts_with('\t') {
+                            for _ in 0..word.len() {
+                                c.advance();
+                            }
+                            c.skip_space();
+                            side = Some(is_left);
+                            break;
+                        }
+                    }
+                }
                 if c.line == line_start && c.peek().is_some() && c.peek() != Some('\n') && c.peek() != Some(')') {
                     // The equation is one term in this grammar, `Term::Eq`, so the
                     // step reads it as written rather than splitting on `=`.
                     match parse_term(c)? {
-                        Term::Eq(a, b) => tactics.push(Tactic::RewriteOn(*a, *b)),
+                        Term::Eq(a, b) => tactics.push(match side {
+                            Some(left) => Tactic::RewriteOnSide(left, *a, *b),
+                            None => Tactic::RewriteOn(*a, *b),
+                        }),
                         _ => {
                             return Err(c.error(
                                 "a `rewrite` names an equation: write `rewrite a = b`",
@@ -1124,6 +1159,37 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `rewrite left <a> = <b>` and `rewrite right <a> = <b>` are the same step with
+    /// a side named, and the word alone changes nothing: `rewrite <a> = <b>` still
+    /// parses to the step that may use either side.
+    #[test]
+    fn a_rewrite_can_name_its_side() {
+        let script = |step: &str| {
+            crate::script::parse_text(&format!(
+                "script 1\ngoal: forall a. forall b. forall c. (a + b = c) -> a*(a + b) = a*c\nsteps:\n  intros\n  {step}\n"
+            ))
+            .expect("the script parses")
+            .steps
+            .clone()
+        };
+        let side = |steps: Vec<Tactic>| match steps.last() {
+            Some(Tactic::RewriteOn(a, b)) => Some((None, format!("{:?}{:?}", a, b))),
+            Some(Tactic::RewriteOnSide(left, a, b)) => {
+                Some((Some(*left), format!("{:?}{:?}", a, b)))
+            }
+            _ => None,
+        };
+        let named = side(script("rewrite a + b = c"));
+        let right = side(script("rewrite right a + b = c"));
+        let left = side(script("rewrite left a + b = c"));
+        assert!(named.is_some() && named.as_ref().unwrap().0.is_none(), "{named:?}");
+        assert_eq!(right.as_ref().map(|r| r.0), Some(Some(false)));
+        assert_eq!(left.as_ref().map(|l| l.0), Some(Some(true)));
+        // The word is a side and not a term: the equation reads the same either way.
+        assert_eq!(named.as_ref().map(|n| n.1.clone()), right.as_ref().map(|r| r.1.clone()));
+        assert_eq!(left.as_ref().map(|l| l.1.clone()), right.as_ref().map(|r| r.1.clone()));
+    }
 
     #[test]
     fn reports_missing_declaration_type() {

@@ -23,7 +23,7 @@
 //! No kernel rule is added and no trusted list moves.
 
 use crate::kernel::{Error, Term, Thm};
-use crate::peano;
+use crate::show;
 use crate::recorder::*;
 use crate::recorder::nat_env;
 
@@ -103,7 +103,7 @@ pub fn power(x: &Term, n: u128) -> Term {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the dual numbers";
 
 

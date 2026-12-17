@@ -129,8 +129,8 @@ fn every_entry_builds_the_goal_it_states() {
                 if theorem.concl() != &parsed.goal {
                     problems.push(format!(
                         "{name}: states `{}` and builds `{}`",
-                        burhan::peano::show(&parsed.goal),
-                        burhan::peano::show(theorem.concl())
+                        burhan::show::show(&parsed.goal),
+                        burhan::show::show(theorem.concl())
                     ));
                 }
                 if !theorem.hyps().is_empty() {

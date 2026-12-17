@@ -39,7 +39,7 @@ use crate::eisenstein::{element_eq, mul_coordinates, Coords};
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
 use crate::recorder::{add_congr, all_intro, and_elim_left, and_elim_right, and_intro, exists_elim, exists_intro, imp_intro, refl, subst, succ_congr, sym, trans};
-use crate::{peano, z};
+use crate::{show, z};
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
@@ -372,7 +372,7 @@ fn minus_omega_squared() -> Coords {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the number theory on the Eisenstein integers";
 
 
@@ -384,9 +384,9 @@ mod tests {
     #[test]
     fn the_predicates_are_the_propositions_they_are_named() {
         let x = coords("x");
-        println!("divides {}", peano::show(&divides(&x, &x)));
-        println!("is_unit {}", peano::show(&is_unit(&x)));
-        println!("irreducible {}", peano::show(&irreducible(&x)));
-        println!("prime {}", peano::show(&prime(&x)));
+        println!("divides {}", show::show(&divides(&x, &x)));
+        println!("is_unit {}", show::show(&is_unit(&x)));
+        println!("irreducible {}", show::show(&irreducible(&x)));
+        println!("prime {}", show::show(&prime(&x)));
     }
 }

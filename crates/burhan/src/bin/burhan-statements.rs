@@ -24,7 +24,7 @@
 fn main() {
     let mut out = String::new();
     let mut push = |name: &str, prop: &burhan::kernel::Prop| {
-        out.push_str(&format!("{name}\t{}\n", burhan::peano::show(prop)));
+        out.push_str(&format!("{name}\t{}\n", burhan::show::show(prop)));
     };
     for (module, _, list) in burhan::catalogue::MODULES {
         for (name, t) in list().unwrap_or_else(|e| panic!("the {module} theorems build: {e:?}")) {

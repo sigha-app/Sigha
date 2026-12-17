@@ -308,7 +308,7 @@ pub fn positive_is_closed_under_addition() -> Prop {
 
 
 
-/// The heading `peano::report` prints this module under.
+/// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the three-element group";
 
 
