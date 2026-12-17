@@ -45,8 +45,15 @@ impl Term {
     pub fn lit(n: u128) -> Term {
         Term::Lit(n)
     }
+    /// The numeral zero.
+    ///
+    /// This was `Name("zero")` until the confluence check found that the two spellings
+    /// do not meet: a table whose base clause answered `zero` left the term as a name,
+    /// `poly_of` read it as an atom, and `0 * a = 0` was refused as "not one
+    /// polynomial". `Lit(0)` is the canonical spelling because it is what the numerals
+    /// and the polynomials read.
     pub fn zero() -> Term {
-        Term::Name("zero".to_string())
+        Term::Lit(0)
     }
     pub fn succ(t: Term) -> Term {
         Term::Succ(Box::new(t))
@@ -150,6 +157,16 @@ pub struct PropDef {
 pub struct Env {
     pub fns: BTreeMap<String, FnDef>,
     pub props: BTreeMap<String, PropDef>,
+    /// Whether `Name("zero")` is the numeral zero in this environment.
+    ///
+    /// The arithmetic tables answered `zero` as a name for the empty sum, and terms
+    /// written that way are already in parsed source, in emitted artifacts and in every
+    /// proof that ran before the spelling was fixed. In the nat environment that name
+    /// reduces to `Lit(0)`, so the old spelling and the new one meet. It is not global:
+    /// an environment that declares its own `zero` constructor is talking about a
+    /// different term, and folding that one into the numeral would be a quiet
+    /// equivalence nobody asked for.
+    pub zero_is_nat: bool,
 }
 
 impl Env {
@@ -157,6 +174,7 @@ impl Env {
     /// kernel spent eighteen axioms on.
     pub fn nat() -> Env {
         let mut env = Env::default();
+        env.zero_is_nat = true;
         env.fns.insert(
             "add".to_string(),
             FnDef {
@@ -389,6 +407,7 @@ impl Env {
                 Ok(Term::App(Box::new(head), args.clone()))
             }
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.whnf(a, red)?))),
+            Term::Name(n) if self.zero_is_nat && n == "zero" => Ok(Term::Lit(0)),
             other => {
                 sigha_base::law!(catchall);
                 Ok(other.clone())
