@@ -177,3 +177,29 @@ the comparison.
 The three case functions are not registered in the catalogue: they are measured
 on a lane branch and no `derived()` list carries them, so `gates/catalogue.tsv`
 has no row for them. A number here is a number on this branch and on no other.
+
+## 8. The bridge to the remainder's coordinates: measured, and dropped
+
+The one piece section 7 leaves unmeasured is the bridge from `3*n <= N*N` to
+`3*N(r) <= N(beta)`. It was written three ways on `c394e0e1` and measured:
+
+| what | result |
+|---|---|
+| the whole statement: the two `DivMod` premises, the three region conditions, the bound | 15 steps / 9 aux |
+| the same without the two `DivMod` premises | 13 steps / 9 aux |
+| the same without the region conditions | refuses |
+
+The two `DivMod` rows cost exactly two steps, one `imp_intro` each, and prove
+nothing: `imp_intro` discharges a premise the proof never reads (`bad849c5`), so a
+premise that moves no count is shape, not content. The region conditions are the
+opposite. With them gone the run refuses, `corner_region` needing
+`exists k. 2*r1 + k = r2 + N` as a premise no hypothesis states, and that is the
+condition the corner actually consumes. So the sharp 1/3 bound rests on
+`corner_region` alone, and the obstruction in this direction was ordering rather
+than strength: the quotients `cx` and `cy` are not needed to state the bound, and
+`A - N*cx` is not a term of this kernel.
+
+Nothing is registered for the bridge, and no statement whose premises cost two
+steps and prove nothing enters the tree. The honest bridge would write the
+quotients as a shift and show the two rows doing work; until a run does that, this
+paragraph is the reason not to start it.
