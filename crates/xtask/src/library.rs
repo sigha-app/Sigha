@@ -357,7 +357,7 @@ fn module_benchmark(ctx: &Ctx) -> Result<String, String> {
             disagree.join(", ")
         ));
     }
-    Ok(table(&["module", "theorems", "occurrences", "assumptions", "pin"], &body))
+    Ok(table(&["module", "theorems", "`Thm::occurrences`", "assumptions", "pin"], &body))
 }
 
 fn index_table(ctx: &Ctx, mods: &[&str]) -> String {
@@ -380,7 +380,7 @@ fn index_table(ctx: &Ctx, mods: &[&str]) -> String {
             ]));
         }
     }
-    table(&["theorem", "statement", "under", "steps", "occ", "state", "depends on", "used by", "where"], &body)
+    table(&["theorem", "statement", "under", "`Thm::steps`", "`Thm::occurrences`", "state", "depends on", "used by", "where"], &body)
 }
 
 fn holes(ctx: &Ctx) -> String {
@@ -415,7 +415,7 @@ fn most_used(ctx: &Ctx) -> String {
         .take(12)
         .map(|r| row_of(&[&format!("`{}`", r.name), &r.used.len().to_string(), &comma(r.steps), &format!("`{}`", r.module)]))
         .collect();
-    table(&["theorem", "used by", "steps", "module"], &body)
+    table(&["theorem", "used by", "`Thm::steps`", "module"], &body)
 }
 
 fn classed(ctx: &Ctx, v: Vec<&Row>, missing: &str) -> String {
@@ -431,7 +431,7 @@ fn classed(ctx: &Ctx, v: Vec<&Row>, missing: &str) -> String {
             ])
         })
         .collect();
-    table(&["theorem", "statement", "steps", "class", "module"], &body)
+    table(&["theorem", "statement", "`Thm::steps`", "class", "module"], &body)
 }
 
 fn divmod_counters(ctx: &Ctx) -> Result<String, String> {
@@ -440,7 +440,7 @@ fn divmod_counters(ctx: &Ctx) -> Result<String, String> {
         let r = ctx.row(n)?;
         body.push(row_of(&[&format!("`{n}`"), &cell(&r.stmt), &comma(r.steps), &comma(r.occ), &format!("`{}`", r.deriv)]));
     }
-    Ok(table(&["theorem", "statement", "`steps()`", "`occurrences()`", "state"], &body))
+    Ok(table(&["theorem", "statement", "`Thm::steps`", "`Thm::occurrences`", "state"], &body))
 }
 
 fn bridge(ctx: &Ctx) -> Result<String, String> {
@@ -460,7 +460,7 @@ fn lowest(ctx: &Ctx) -> String {
         .take(14)
         .map(|r| row_of(&[&format!("`{}`", r.name), &cell(&r.stmt), &comma(r.steps), &comma(r.occ), &format!("`{}`", r.module)]))
         .collect();
-    table(&["theorem", "statement", "steps", "occ", "module"], &body)
+    table(&["theorem", "statement", "`Thm::steps`", "`Thm::occurrences`", "module"], &body)
 }
 
 fn applied(ctx: &Ctx) -> String {
@@ -473,7 +473,7 @@ fn applied(ctx: &Ctx) -> String {
             row_of(&[&format!("`{n}`"), &cell(&r.stmt), &comma(r.steps), &format!("`{}`", r.module)])
         })
         .collect();
-    table(&["theorem", "statement", "steps", "module"], &body)
+    table(&["theorem", "statement", "`Thm::steps`", "module"], &body)
 }
 
 fn division_rows(ctx: &Ctx) -> String {
@@ -1093,5 +1093,46 @@ pub fn run(args: &[String]) -> i32 {
             eprintln!("xtask library: {e}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// No table on the rendered page heads a counter with a word that is not the
+    /// name of the counter that produced the number.
+    ///
+    /// This is the shape of the mistake it was written for: the per-theorem tables
+    /// headed their two number columns `steps` and `occ`, the totals table headed
+    /// the same two `Thm::steps` and `Thm::occurrences`, and a reader comparing a
+    /// theorem's `occ` on the page with the catalogue's ranking had nothing on the
+    /// page telling them it was the same counter. It was read as a contradiction
+    /// that did not exist, and the fix is the column heading, not the number.
+    ///
+    /// The page is checked in and `library --check` keeps it the tree's, so reading
+    /// it here is reading what the generator produces.
+    #[test]
+    fn no_table_heads_a_counter_without_naming_it() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/burhan-library.md");
+        let page = std::fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        let bare = ["steps", "occ", "occurrences", "steps()", "occurrences()"];
+        let mut offenders = Vec::new();
+        for line in page.lines() {
+            if !line.starts_with('|') {
+                continue;
+            }
+            for cell in line.split('|') {
+                let cell = cell.trim();
+                if bare.contains(&cell) {
+                    offenders.push(format!("`{cell}` in: {line}"));
+                }
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "{} cell(s) name a number without naming the counter that produced it:\n{}",
+            offenders.len(),
+            offenders.join("\n")
+        );
     }
 }
