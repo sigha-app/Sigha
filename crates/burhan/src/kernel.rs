@@ -157,6 +157,15 @@ impl Env {
                         pats: vec![Pat::Succ("k".into()), Pat::Bind("n".into())],
                         body: Term::succ(Term::add(Term::var("k"), Term::var("n"))),
                     },
+                    // The second argument, so that `m + S n` reduces as well. A
+                    // definition that unfolds in one argument and not the other is
+                    // not addition: every successor that has to pass through `+`
+                    // would stay stuck, and `identity` would see a symbol where the
+                    // number is.
+                    Clause {
+                        pats: vec![Pat::Bind("m".into()), Pat::Succ("k".into())],
+                        body: Term::succ(Term::add(Term::var("m"), Term::var("k"))),
+                    },
                 ],
             },
         );
@@ -170,6 +179,12 @@ impl Env {
                     Clause {
                         pats: vec![Pat::Succ("k".into()), Pat::Bind("n".into())],
                         body: Term::add(Term::mul(Term::var("k"), Term::var("n")), Term::var("n")),
+                    },
+                    // The second argument, for the same reason: `m * S n` is
+                    // `m * n + m`, and without this clause the term stays stuck.
+                    Clause {
+                        pats: vec![Pat::Bind("m".into()), Pat::Succ("k".into())],
+                        body: Term::add(Term::mul(Term::var("m"), Term::var("k")), Term::var("m")),
                     },
                 ],
             },
