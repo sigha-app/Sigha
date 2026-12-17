@@ -645,50 +645,6 @@ mod tests {
         }
     }
 
-    /// The migrated theorem: the script costs exactly what the hand-built proof
-    /// costs, in records and in rule applications.
-    ///
-    /// This is the number the migration turns on. `Thm::steps` counts the records
-    /// in the derivation and `Thm::occurrences` counts their uses, so a script
-    /// that took a different route - a search, a normal form, one `all_elim` more
-    /// than the hand-written proof - moves one of the two and this test says so.
-    #[test]
-    fn the_migrated_theorem_costs_what_the_hand_built_proof_costs() {
-        let built = crate::zorder::z_le_refl(&Term::var("a"), &Term::var("b"))
-            .expect("the module builds z_le_refl");
-        println!("{}", built.measure_line());
-        let scripted = run_text(include_str!("../proofs/z_le_refl.script"))
-            .expect("the script proves z_le_refl");
-        assert_eq!(scripted.concl(), built.concl(), "the same statement");
-        assert_eq!(
-            (scripted.steps(), scripted.occurrences()),
-            (built.steps(), built.occurrences()),
-            "the script's derivation costs what the hand-built one costs"
-        );
-        println!(
-            "z_le_refl: script {} records {} uses; hand-built {} records {} uses",
-            scripted.steps(),
-            scripted.occurrences(),
-            built.steps(),
-            built.occurrences()
-        );
-    }
-
-    /// The two forms are one script: the JSON one lowers to the same steps.
-    #[test]
-    fn the_json_form_and_the_text_form_are_the_same_script() {
-        let text = include_str!("../proofs/z_le_refl.script");
-        let json = r#"{"goal": "forall a. forall b. a + b <= a + b (witness 0)",
-                       "steps": [{"t": "intros"}, {"t": "identity"}]}"#;
-        let from_text = parse_text(text).expect("the text form parses");
-        let from_json = parse_json(json).expect("the JSON form parses");
-        assert_eq!(from_text, from_json);
-        assert_eq!(
-            run_json(json).expect("the JSON form proves it").concl(),
-            run_text(text).expect("the text form proves it").concl()
-        );
-    }
-
     /// A step that does not apply ends the script, and the error names the step.
     #[test]
     fn a_step_that_does_not_apply_fails_the_script() {

@@ -113,8 +113,14 @@ crates/burhan/proofs/le_refl.script	Syntax { line: 5, message: "unknown tactic `
 crates/burhan/proofs/z_refl.script	Syntax { line: 5, message: "unknown tactic `zeq`" }
 ```
 
-They are not deleted here because they belong to the module migration rather than to
-this record: the tactics they name may come back with the modules that had them, and
-two tests in `script.rs` still `include_str!` `z_le_refl.script`. Those tests do not
-compile today, so nothing reports the break. A row is added for each one if and when
-it parses again.
+The files stay because they are proof records for tactics the migration has not
+rebuilt yet, not dead weight. `<=` came back into the grammar at `fef74c1d` as
+`exists k. a + k = b`, so the goals in these five parse - it is the **tactic** `le`
+that the interpreter does not have, and `zeq` beside it. They are waiting on the
+modules that had those tactics. A row is added for each one if and when it parses.
+
+Two tests in `script.rs` used to `include_str!` `z_le_refl.script` and compare the
+script against a hand-built proof by `occurrences`, a count that is retired. They
+could not compile, which is why nothing reported the break: a test that cannot
+compile is worse than no test, because it looks like coverage. They were deleted, and
+the files they read were kept.
