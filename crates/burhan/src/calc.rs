@@ -191,7 +191,14 @@ pub fn answer(text: &str) -> Result<Answer, String> {
     // the script states the same proposition and not a second reading of the text.
     let script = script_for(&statement);
     let kernel_env = crate::kernel::Env::nat();
-    match crate::kernel::run_script(&kernel_env, &script) {
+    // Traced, so a refusal can print the goal the step was standing on and not only
+    // the sentence it refused with. The state is what a reader needs to see why the
+    // script stopped there; the sentence alone reads as a verdict from nowhere.
+    let mut standing: Option<(usize, String)> = None;
+    let mut on_goal = |number: usize, goal: &Prop| {
+        standing = Some((number, crate::peano::show(goal)));
+    };
+    match crate::kernel::run_script_traced(&kernel_env, &script, &mut on_goal) {
         Ok(thm) => {
             // The script is its own artifact: replaying it is what proves the
             // statement, and the interpreter that runs it is the one the corpus
@@ -213,7 +220,13 @@ pub fn answer(text: &str) -> Result<Answer, String> {
             }
             Ok(Answer::Proved(Proved { statement, engine: Engine::Script, artifact: script, report }))
         }
-        Err(script_reason) => via_tactics(statement, &env, script_reason),
+        Err(script_reason) => {
+            let where_it_stood = match &standing {
+                Some((number, goal)) => format!(" (step {number} was standing on `{goal}`)"),
+                None => String::new(),
+            };
+            via_tactics(statement, &env, format!("{script_reason}{where_it_stood}"))
+        }
     }
 }
 
