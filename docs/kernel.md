@@ -60,11 +60,16 @@ The counter is a triple, in this order:
 
     (variables, claims, steps)
 
-Any other measure sits outside that order. `occurrences` — rule applications,
-counted once per use — is a diagnostic, not a verdict.
+Any other measure sits outside that order. `reductions` — the clause rewrites
+one `identity` step spent — is a diagnostic, not a verdict.
 
-**In the tree now:** `Thm` reports `occurrences()` and `steps()`; there is no
-`variables` and no `claims` count, and the triple is not what a theorem carries.
+**In the tree now:** `Thm` reports `steps()`, `reductions()`, `rule_uses()` and
+`goal_size()`. It does not report `occurrences()`, which counted rule
+applications once per use in a derivation the kernel used to keep: that trace is
+gone with the old kernel, so the number is retired rather than broken, and a
+document that quotes one is quoting a measurement of a kernel that no longer
+exists. There is no `variables` and no `claims` count, and the triple is not what
+a theorem carries.
 
 ## 6. What comes out of the twenty-nine — decided
 
