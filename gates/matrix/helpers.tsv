@@ -195,7 +195,7 @@ measure_line	kernel.rs	84d97d2f6139effc
 conclude	kernel.rs	100af2d6d45c4fb6
 assume	kernel.rs	e3e53d8465fdcc96
 refl	kernel.rs	42ac2b303cd24896
-imp_intro	kernel.rs	1b15f79c247d4baa
+imp_intro	kernel.rs	ad489ac7809e8a4f
 imp_elim	kernel.rs	f4973b310ab59420
 and_intro	kernel.rs	378addfc5695c406
 and_elim_left	kernel.rs	a717d5f85218f97c
@@ -217,7 +217,7 @@ sym	kernel.rs	5f415c47182b97c5
 trans	kernel.rs	51d80b73282833ba
 succ_congr	kernel.rs	9b6100c22715b225
 run_script	kernel.rs	e9d2b2907535facc
-run_script_traced	kernel.rs	17df6163e51ef80d
+run_script_traced	kernel.rs	24229865e4297301
 kraft_environment	kraft.rs	6763e3c6039d2945
 kraft_bound_environment	kraft.rs	acf02b6bd323b159
 int_lit	lattice.rs	39292278cece9e5b

@@ -114,3 +114,45 @@ fn the_rule_refuses_a_base_that_is_not_at_zero() {
         "the refusal names the premise: {refused:?}"
     );
 }
+
+/// `imp_intro` discharges a premise the proof never assumed.
+///
+/// The arrow is true whether or not the branch needed its hypothesis, so the rule
+/// records the premise as discharged and keeps the hypotheses the proof had. Before
+/// this, every branch that did not use the hypothesis it was handed failed to close.
+#[test]
+fn a_premise_the_proof_never_used_is_still_discharged() {
+    let env = Env::nat();
+    let a = Term::var("a");
+    let reflexivity = refl(&env, &a).expect("a = a");
+    assert!(reflexivity.hyps().is_empty());
+    let arrow = imp_intro(&env, &Prop::Eq(a.clone(), a.clone()), &reflexivity)
+        .expect("an unused premise is discharged");
+    assert_eq!(
+        arrow.concl(),
+        &Prop::Imp(
+            Box::new(Prop::Eq(a.clone(), a.clone())),
+            Box::new(Prop::Eq(a.clone(), a.clone()))
+        )
+    );
+    assert!(arrow.hyps().is_empty(), "nothing was invented either");
+    println!("{}", arrow.measure_line());
+}
+
+/// A premise the proof did assume is still recorded, and still discharged.
+#[test]
+fn a_premise_the_proof_used_is_still_recorded_and_discharged() {
+    let env = Env::nat();
+    let a = Term::var("a");
+    let p = Prop::Eq(a.clone(), a.clone());
+    let assumed = assume(&env, &p).expect("assume the premise");
+    assert_eq!(assumed.hyps().len(), 1, "the premise is in the proof");
+    let arrow = imp_intro(&env, &p, &assumed).expect("discharge it");
+    assert!(arrow.hyps().is_empty(), "and it is gone from the conclusion");
+    assert_eq!(
+        arrow.concl(),
+        &Prop::Imp(Box::new(p.clone()), Box::new(p)),
+        "the arrow is the premise to itself"
+    );
+    println!("{}", arrow.measure_line());
+}

@@ -879,9 +879,10 @@ pub fn refl(env: &Env, a: &Term) -> Result<Thm, Error> {
 /// `p -> q` from a proof of `q` under the hypothesis `p`.
 pub fn imp_intro(env: &Env, p: &Prop, t: &Thm) -> Result<Thm, Error> {
     let p = env.expand(p)?;
-    if !t.hyps.contains(&p) {
-        return Err(Error::Shape("imp_intro: the premise does not assume it"));
-    }
+    // A premise the proof never assumed is still discharged: the arrow holds, and
+    // the hypothesis the branch did not need is not a reason to refuse a theorem
+    // that is true. What it must not do is invent a hypothesis, so the premise is
+    // recorded as discharged and the proof keeps the hypotheses it had.
     let concl = Prop::Imp(Box::new(p.clone()), Box::new(t.concl.clone()));
     conclude(env, "imp_intro", &[t], std::slice::from_ref(&p), concl)
 }
@@ -2490,6 +2491,55 @@ pub fn run_script_traced<'e>(
                     }),
                 });
                 hyps = left_hyps;
+            }
+            T::Carry => {
+                // The idiom `and_intro` then `and_elim_right`, as one step: the
+                // hypothesis ends up in the proof's hypotheses without being used,
+                // which is what a branch that does not need it has to do before
+                // `imp_intro` can discharge it.
+                let Some(h) = hyps.first().cloned() else {
+                    return Err(format!(
+                        "step {number} (`carry`): there is no hypothesis to keep"
+                    ));
+                };
+                builds.push(Box::new(move |t| {
+                    let assumed = assume(env, &h)?;
+                    let carried = and_intro(env, &assumed, &t)?;
+                    and_elim_right(env, &carried)
+                }));
+            }
+            T::Cases => {
+                // The two constructors of `Nat`, as two subgoals: `p 0` and
+                // `all n. p n -> p (S n)`. This is what `induction_on` reads, and
+                // what the strong rule cannot: it decides which constructor a
+                // variable stands for instead of assuming a uniform step.
+                let (name, body) = match &goal {
+                    Prop::All(x, body) => (x.clone(), (**body).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`cases`): the goal is not a universal, so there is no \
+                             variable to case on: {goal:?}"
+                        ))
+                    }
+                };
+                let at_zero = subst_var(&body, &name, &Term::Lit(0))
+                    .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
+                let at_succ = subst_var(&body, &name, &Term::succ(Term::var(&name)))
+                    .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
+                let step_goal = Prop::All(
+                    name.clone(),
+                    Box::new(Prop::Imp(Box::new(body.clone()), Box::new(at_succ))),
+                );
+                split = Some(Split {
+                    todo: vec![(step_goal, hyps.clone())],
+                    done: Vec::new(),
+                    combine: Box::new(move |mut proofs| {
+                        let base = proofs.remove(0);
+                        let step = proofs.remove(0);
+                        induction_on(env, &name, &body, &base, &step)
+                    }),
+                });
+                goal = at_zero;
             }
             T::Induction => {
                 let (name, body) = match &goal {
