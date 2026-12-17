@@ -174,7 +174,7 @@ cell! {
     row: "pow",
     column: "total",
     state: "owed",
-    evidence: [none("pow_total"), test("crates/burhan/tests/proofs.rs::every_power_has_a_value"), test("crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused")],
+    evidence: [none("pow_total"), test("crates/burhan/tests/proofs.rs::every_power_has_a_value"), test("crates/burhan/tests/pow.rs::a_power_stops_at_the_reduction_budget_long_before_the_numeral_is_wide")],
     risk: "-",
     shape: "-",
     note: "-",

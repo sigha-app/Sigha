@@ -91,7 +91,7 @@ crates/burhan/tests/pow.rs::a_power_at_zero_gives_one_back	the test was removed 
 crates/burhan/tests/pow.rs::a_power_at_zero_is_one_for_every_base	the test was removed by the owner's decision: no cell names it, and a removal is not a repair
 crates/burhan/tests/pow.rs::a_power_starts_at_one	the test was removed by the owner's decision: no cell names it, and a removal is not a repair
 crates/burhan/tests/pow.rs::a_power_steps_by_the_product	the test was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused	the test was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/burhan/tests/pow.rs::a_power_that_overflows_is_refused	owed, not withdrawn: the claim was that a power whose value does not fit a `u128` is refused rather than wrapped. The refusal is real but it arrives far earlier - `env.normal` gives up on `2 ^ 10` with "the definition did not terminate" - so the test that carries the claim now measures the budget, under its own name in the same file, and this row records the name it used to have
 crates/burhan/tests/pow.rs::opening_a_successor_as_if_it_were_zero_is_refused	the test was removed by the owner's decision: no cell names it, and a removal is not a repair
 crates/burhan/tests/pow.rs::opening_an_exponent_that_is_not_a_successor_is_refused	the test was removed by the owner's decision: no cell names it, and a removal is not a repair
 crates/burhan/tests/pow.rs::opening_something_that_is_not_a_power_as_zero_is_refused	the test was removed by the owner's decision: no cell names it, and a removal is not a repair
