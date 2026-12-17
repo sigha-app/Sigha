@@ -1694,18 +1694,9 @@ fn table(root: &Path, path: &str) -> Result<Vec<(String, String, String)>, Strin
 
 /// What `burhan-statements` prints, as text: `name<TAB>statement` a line.
 fn statements(root: &Path) -> Result<String, String> {
-    let out = std::process::Command::new("cargo")
-        .args(["run", "-q", "-p", "burhan", "--bin", "burhan-statements"])
-        .current_dir(root)
-        .output()
-        .map_err(|e| format!("could not run cargo for burhan-statements: {e}"))?;
-    if !out.status.success() {
-        return Err(
-            "`cargo run -p burhan --bin burhan-statements` failed, so the census could not be read"
-                .to_string(),
-        );
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    // `matrix --check` reads the same text, and `tables` runs both in this
+    // process: the run is shared, not repeated.
+    crate::statements::text(root)
 }
 
 /// The census written to a file, so a run too long for one window can be split
