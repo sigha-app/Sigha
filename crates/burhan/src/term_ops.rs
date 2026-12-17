@@ -98,7 +98,7 @@ fn call_parts<'a>(t: &'a Term, name: &str) -> Option<(&'a Term, &'a Term)> {
     };
     match (head.as_ref(), args.as_slice()) {
         (Term::Name(n), [a, b]) if n == name => Some((a, b)),
-        _ => None,
+        _ => { sigha_base::law!(catchall); None }
     }
 }
 
@@ -131,7 +131,7 @@ pub fn sym_parts(t: &Term) -> Option<(&str, &[Term])> {
     };
     match head.as_ref() {
         Term::Name(n) => Some((n.as_str(), args.as_slice())),
-        _ => None,
+        _ => { sigha_base::law!(catchall); None }
     }
 }
 
@@ -142,6 +142,6 @@ pub fn apply_parts(t: &Term) -> Option<(&Term, &[Term])> {
     };
     match head.as_ref() {
         Term::Name(_) => None,
-        h => Some((h, args.as_slice())),
+        h => { sigha_base::law!(catchall); Some((h, args.as_slice())) }
     }
 }

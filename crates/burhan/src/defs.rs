@@ -394,7 +394,7 @@ fn is_name(s: &str) -> bool {
 fn free_outside(e: &Term, params: &[String]) -> Option<String> {
     match e {
         // A declared constructor is not a free variable.
-        Term::Name(_) => None,
+        Term::Name(_) => { sigha_base::law!(catchall); None },
         Term::Var(v) => {
             if params.iter().any(|p| p == v) {
                 None

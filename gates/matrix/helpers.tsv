@@ -321,8 +321,8 @@ add_parts	term_ops.rs	ba004256632bfee5
 mul_parts	term_ops.rs	f66222663b5044ab
 sym	term_ops.rs	95d08f0155e73cfc
 apply	term_ops.rs	e8c3a0214e160388
-sym_parts	term_ops.rs	d7af991fdf30e548
-apply_parts	term_ops.rs	733c98d40f457a9b
+sym_parts	term_ops.rs	faa94f7122f97b97
+apply_parts	term_ops.rs	6cff13df41611f82
 descends	termination.rs	17d19d15f162177e
 confluent	termination.rs	216fd8201254201e
 zle	zorder.rs	17813c500866f8c8

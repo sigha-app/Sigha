@@ -138,7 +138,7 @@ fn refine_zip(bytes: &[u8]) -> Kind {
 pub fn identify(bytes: &[u8]) -> Option<Kind> {
     match sniff::identify(bytes)? {
         Kind::Zip => Some(refine_zip(bytes)),
-        k => Some(k),
+        k => { sigha_base::law!(catchall); Some(k) },
     }
 }
 

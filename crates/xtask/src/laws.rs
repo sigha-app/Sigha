@@ -582,10 +582,48 @@ fn enum_variants(toks: &[Tok]) -> Vec<(String, Vec<String>)> {
     out
 }
 
+/// `use path::Name as Alias;` in one file: the names a pattern can use for an
+/// enum the index knows by another name.
+fn type_aliases(toks: &[Tok]) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    for i in 0..toks.len() {
+        if !(toks[i].kind == 0 && toks[i].text == "use") {
+            continue;
+        }
+        let mut last: Option<String> = None;
+        let mut j = i + 1;
+        while j + 1 < toks.len() && toks[j].text != ";" {
+            if toks[j].kind == 0 && toks[j].text != "as" && toks[j].text != "self" {
+                last = Some(toks[j].text.clone());
+            } else if toks[j].text == "as" && j + 1 < toks.len() {
+                if let Some(name) = last.take() {
+                    out.insert(toks[j + 1].text.clone(), name);
+                }
+                j += 2;
+                continue;
+            }
+            j += 1;
+        }
+    }
+    out
+}
+
 fn arms(toks: &[Tok], lo: usize, hi: usize) -> Vec<Arm> {
     let mut out = Vec::new();
     let mut i = lo;
     while i < hi {
+        // An arm's body ends at its closing brace and the separator that follows
+        // is the next arm's leading comma. It used to be read as part of the next
+        // pattern, so an arm written `_ => { ... }` after another brace-bodied arm
+        // arrived as `,_` and stopped being a catch-all at all: the four matches
+        // whose `_` arm sits after a guarded block were invisible to the law, and
+        // the declarations written on them read as declarations about nothing.
+        while i < hi && toks[i].text == "," {
+            i += 1;
+        }
+        if i >= hi {
+            break;
+        }
         let mut depth = 0i32;
         let mut pat = String::new();
         while i < hi {
@@ -742,12 +780,13 @@ fn enum_for_arm(
     patterns: &[&str],
     index: &EnumIndex,
     rel: &str,
+    aliases: &HashMap<String, String>,
 ) -> Option<(String, usize)> {
     let mut named: HashSet<String> = HashSet::new();
     let mut bare: HashSet<String> = HashSet::new();
     for p in patterns {
         if let Some(head) = head_of(p) {
-            named.insert(head);
+            named.insert(aliases.get(&head).cloned().unwrap_or(head));
         } else if !p.contains("::") {
             let head: String = p
                 .split(['(', '{'])
@@ -1043,6 +1082,11 @@ fn sites_in(rel: &str, src: &str, index: &EnumIndex,
         return;
     }
     let writer_file = WRITER_FILES.iter().any(|m| rel.ends_with(m) || rel.contains(m));
+    // `use crate::source::Term as STerm;` names the enum `STerm` in the file and
+    // `Term` in the index. Without this, every match in `elaborate.rs` was
+    // invisible to the law - the enum it names is not one the index has - and the
+    // declaration on one of those arms read as a declaration about nothing.
+    let aliases = type_aliases(&toks);
     let env = name_types(&toks);
     let fields = field_types(&toks);
     let lines: Vec<&str> = src.split('\n').collect();
@@ -1053,28 +1097,44 @@ fn sites_in(rel: &str, src: &str, index: &EnumIndex,
         // arm swallows a variant nobody has written yet, and a two-variant enum
         // is the likeliest place for that. The size rule lives in the bare-name
         // disambiguation, where it belongs.
-        let Some((_name, _count)) = enum_for_arm(&pats, index, rel) else { continue };
+        let Some((_name, _count)) = enum_for_arm(&pats, index, rel, &aliases) else { continue };
         let line = toks[start].line;
-        let mut arms = 0usize;
-        let mut declared_here = true;
-        for a in aa.iter() {
-            let wild = a.pat == "_" || a.pat == "other" || a.pat == "rest" || a.pat.ends_with("(_)");
-            if !wild {
-                continue;
-            }
-            // The whole body decides what the arm is. A window of the first
-            // twelve characters classified `{ log(); panic!("...") }` as an arm
-            // that returns, because the marker fell past the window: the guard
-            // was reading a view narrower than the thing it judged. The
-            // declaration the arm carries is taken out first, because it is the
-            // record and not part of what the arm answers.
+        // What an arm answers, and whether it carries the declaration. A `_`
+        // arm, a binding arm (`h =>`) or one of the conventional names answers
+        // for everything; a variant arm with a wildcard payload (`Value::Obj(_)`)
+        // names its constructor, so it is the answer only when the match has no
+        // counted catch-all of its own. Two passes because the answer decides
+        // which arms are read at all: `framing.rs` declares on `Value::Obj(_)`
+        // beside a `_ => Err(...)` that refuses rather than answers, and a
+        // one-pass rule called that declaration a declaration about nothing.
+        let answers = |a: &Arm| -> Option<bool> {
             let (body, carries) = without_declaration(&a.body);
             let b = body.as_str();
             if ERROR_BODY.iter().any(|x| b.contains(x)) {
-                continue;
+                return None;
             }
             let named = b.contains("format!") || b.contains("Err(");
             if OK_BODY.iter().any(|x| b.starts_with(x)) && !named {
+                Some(carries)
+            } else {
+                None
+            }
+        };
+        let is_catch_all = |a: &Arm| {
+            a.pat == "_"
+                || a.pat == "other"
+                || a.pat == "rest"
+                || (a.pat.len() == 1 && a.pat.chars().all(|c| c.is_ascii_lowercase()))
+        };
+        let has_counted_catch_all = aa.iter().any(|a| is_catch_all(a) && answers(a).is_some());
+        let mut arms = 0usize;
+        let mut declared_here = true;
+        for a in aa.iter() {
+            let wild = is_catch_all(a) || (!has_counted_catch_all && a.pat.ends_with("(_)"));
+            if !wild {
+                continue;
+            }
+            if let Some(carries) = answers(a) {
                 arms += 1;
                 declared_here &= carries;
             }
