@@ -419,8 +419,16 @@ fn called(e: &Term) -> Vec<String> {
         match e {
             Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) => go(a, out),
+            // A call is the one shape that names something: the head is the name
+            // being called, and the arguments are walked for calls of their own.
+            // Matching `App` unguarded and recursing into the head alone would
+            // report that a definition whose body is a single call calls nothing,
+            // and an empty list reads as a fact.
             Term::App(head, args) => {
-                go(head, out);
+                match head.as_ref() {
+                    Term::Name(n) | Term::Var(n) => out.push(n.clone()),
+                    other => go(other, out),
+                }
                 for a in args {
                     go(a, out);
                 }
@@ -430,12 +438,6 @@ fn called(e: &Term) -> Vec<String> {
             }
             _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
                 go(f, out);
-                for a in args {
-                    go(a, out);
-                }
-            }
-            Term::App(_, _) if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); 
-                out.push(f.to_string());
                 for a in args {
                     go(a, out);
                 }
