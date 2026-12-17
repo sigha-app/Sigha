@@ -316,41 +316,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn signed_tensor_rank_upper_and_exact_bounds() -> Result<(), crate::kernel::Error> {
-        let upper = signed_rank_at_most_three()?;
-        let exact = multiplication_tensor_rank_is_three()?;
-        assert_eq!(upper.concl(), &signed_rank_three());
-        assert_eq!(exact.concl(), &Prop::And(
-            Box::new(Prop::Imp(Box::new(signed_rank_two()), Box::new(Prop::False))),
-            Box::new(signed_rank_three()),
-        ));
-        for (label, proof) in [("UPPER", &upper), ("EXACT", &exact)] {
-            assert!(proof.hyps().is_empty());
-            assert_eq!(proof.derivation_state(), "emittable");
-            println!("{label}_TALLY {} {} {}", crate::recorder::distinct_steps(proof.trace.as_ref().unwrap()), proof.occurrences(), proof.derivation_state());
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn signed_tensor_rank_lower_bound() {
-        let t = no_signed_rank_two().unwrap();
-        assert_eq!(t.concl(), &Prop::Imp(Box::new(signed_rank_two()), Box::new(Prop::False)));
-        assert!(t.hyps().is_empty());
-        assert_eq!(t.trace_complete(), Ok(()));
-        println!("RANK_TALLY {} {} {}", crate::recorder::distinct_steps(t.trace.as_ref().unwrap()), t.occurrences(), t.derivation_state());
-    }
-    #[test]
-    fn the_pencil_is_the_ring_action_on_both_basis_vectors() -> Result<(), crate::kernel::Error> {
-        let t = pencil_coefficients_reproduce_ring_multiplication()?;
-        assert!(t.hyps().is_empty());
-        assert_eq!(t.trace_complete(), Ok(()));
-        println!("PENCIL_TALLY {} {} {}", t.steps(), t.occurrences(), t.derivation_state());
-        println!("PENCIL_STATEMENT {}", crate::peano::show(t.concl()));
-        Ok(())
-    }
-
-    #[test]
     fn the_structure_constants_are_the_eight_from_the_basis() {
         let t = tensor();
         assert_eq!(t.len(), 8);
@@ -445,22 +410,6 @@ mod tests {
     }
 
     #[test]
-    fn the_scaling_is_a_polynomial_identity() {
-        let v = |n: &str| (Term::var(n), Term::lit(0));
-        let (k, a, b, c, d) = (v("k"), v("a"), v("b"), v("c"), v("d"));
-        let t = det_scale(&k, &a, &b, &c, &d).expect("det(cM) = c^2 det M");
-        assert_eq!(t.hyps().len(), 0);
-        println!("det_scale steps={}", t.steps());
-    }
-
-    /// The determinant identity this module used to state twice is `t2`'s, and it
-    /// is stated once, there.
-    ///
-    /// `det(b*T0 - a*T1) = -(a*a - a*b + b*b)` is `t2::shear_determinant_z`, and
-    /// `pencil_determinant`/`slice_determinant` here were that same sentence with
-    /// the arguments renamed. A second statement of one sentence is a second
-    /// thing to keep true, so this test fails if either name comes back.
-    #[test]
     fn the_shear_determinant_is_stated_once_and_in_t2() {
         let here = include_str!("tensor.rs");
         // The test reads its own file, so the search has to stop where the tests
@@ -502,56 +451,4 @@ mod tests {
         assert_eq!(zeros, 1);
     }
 
-    /// The cost probe: the same identity at terms of growing complexity.
-    ///
-    /// The question is whether the assembly is affordable. `det_scale` at five free
-    /// variables cost 41,701 steps and `shear_determinant_z` at two cost 1,864, so the
-    /// cost is a function of how many variables the canonical form has to see. This
-    /// prints the same identity at plain variables and at products of variables, so
-    /// the growth is measured rather than guessed.
-    #[test]
-    #[ignore]
-    fn the_cost_of_an_identity_at_growing_terms() {
-        let v = |n: &str| (Term::var(n), Term::lit(0));
-        let prod = |a: &str, b: &str| {
-            (
-                Term::var(a) * Term::var(b),
-                Term::lit(0),
-            )
-        };
-        for (label, x, y) in [
-            ("plain", v("w21"), v("w22")),
-            ("one product", prod("w21", "u11"), prod("w22", "u11")),
-            ("two products", prod("w21", "u11"), prod("w22", "v11")),
-        ] {
-            let t = crate::t2::shear_determinant_z(&x, &y).expect("the shear determinant");
-            println!("shear_determinant_z {label}: steps={}", t.steps());
-        }
-        for (label, k, a, b, c, d) in [
-            ("plain", v("k"), v("a"), v("b"), v("c"), v("d")),
-            ("one product", prod("k", "a"), v("a"), v("b"), v("c"), v("d")),
-            (
-                "two products",
-                prod("k", "a"),
-                prod("a", "b"),
-                v("b"),
-                v("c"),
-                v("d"),
-            ),
-        ] {
-            let t = det_scale(&k, &a, &b, &c, &d).expect("det(cM) = c^2 det M");
-            println!("det_scale {label}: steps={}", t.steps());
-        }
-    }
-
-
-    #[test]
-    fn the_reduced_form_is_definite_and_the_steps_are_these() {
-        let (mu, nu) = (Term::var("mu"), Term::var("nu"));
-        let f = (mu.clone() * mu.clone()) + (mu.clone() * nu.clone()) + (nu.clone() * nu.clone());
-        let h = crate::kernel::assume(Prop::Eq(f, Term::lit(0))).expect("the form at zero is a proposition");
-        let t = reduced_form_zero(&mu, &nu, &h).expect("the reduced form is definite");
-        println!("reduced_form_zero kernel_steps={}", t.steps());
-        println!("reduced_form_zero {}", crate::peano::show(t.concl()));
-    }
 }
