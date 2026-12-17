@@ -6,5 +6,9 @@
 # fails rather than reading as zero. `cargo check` does not compile `#[cfg(test)]`
 # code, which is how `POW_TWO` named a constant that existed at no commit.
 #
-# `--write` records what was measured. The row is `name<TAB>errors`.
+# `--write` records what was measured. The row is `name<TAB>errors`, and each row
+# names its own command: one number for three targets said which crate moved and
+# never which target did.
 burhan-lib-tests	363
+burhan-tests	38
+burhan-parse-tests	0

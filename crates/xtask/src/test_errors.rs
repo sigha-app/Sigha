@@ -1,4 +1,4 @@
-//! `cargo xtask test-errors`: how many errors the test target has, held to a ratchet.
+//! `cargo xtask test-errors`: how many errors each test target has, held to a ratchet each.
 //!
 //! `cargo check` does not compile `#[cfg(test)]` code, so a test module can name a
 //! constant the tree never declared and no check gate sees it. That is how
@@ -20,68 +20,103 @@ use std::process::Command;
 
 const PIN: &str = "gates/test-errors.tsv";
 
-/// The errors the library test target has, as `cargo test --no-run` counts them.
+/// One target, its pin row's name, and the command that measures it.
 ///
-/// The count comes from the compiler's own summary line and not from counting `error`
-/// lines: the summary is the number rustc stands behind, and a grep over the output
-/// counts the summary line itself and reads one too high - the difference between 542
+/// Three rows and not one, because one number was doing the work of three: the
+/// library test target was the only thing counted, `cargo test --no-run
+/// --workspace` stopped at whichever target failed first, and a crate whose tests
+/// did not build at all (`burhan-parse`) was in neither number. A count that mixes
+/// targets stops saying which one moved, so each row names its own command.
+const TARGETS: &[(&str, &[&str])] = &[
+    (
+        "burhan-lib-tests",
+        &["test", "-p", "burhan", "--lib", "--offline", "--no-run"],
+    ),
+    (
+        "burhan-tests",
+        &["test", "-p", "burhan", "--tests", "--offline", "--no-run"],
+    ),
+    (
+        "burhan-parse-tests",
+        &["test", "-p", "burhan-parse", "--tests", "--offline", "--no-run"],
+    ),
+];
+
+/// The errors one target has, as the compiler's own summary line counts them.
+///
+/// The count comes from the summary and not from counting `error` lines: the
+/// summary is the number rustc stands behind, and a grep over the output counts
+/// the summary line itself and reads one too high - the difference between 542
 /// and 543 that two agents spent a morning on.
-fn measure(root: &Path) -> Result<usize, String> {
+fn measure(root: &Path, args: &[&str]) -> Result<usize, String> {
     let out = Command::new("cargo")
-        .args(["test", "-p", "burhan", "--lib", "--offline", "--no-run"])
+        .args(args)
         .current_dir(root)
         .output()
-        .map_err(|e| format!("could not run cargo test --no-run: {e}"))?;
+        .map_err(|e| format!("could not run cargo {}: {e}", args.join(" ")))?;
     let text = String::from_utf8_lossy(&out.stderr);
     if out.status.success() {
         return Ok(0);
     }
-    let mut last: Option<usize> = None;
+    // The sum of every target the invocation reported, not the last one: one
+    // `--tests` run covers a dozen test binaries and reports a count for each
+    // failing one, so "the last line" was whichever binary cargo happened to
+    // reach last - 7 one minute and 218 the next on the same command. A ratchet
+    // whose number depends on the order cargo finishes in is not a measurement.
+    let mut total = 0usize;
+    let mut reported = false;
     for line in text.lines() {
         let Some(rest) = line.split("due to ").nth(1) else { continue };
         let Some(num) = rest.split_whitespace().next() else { continue };
         if let Ok(n) = num.parse::<usize>() {
-            last = Some(n);
+            total += n;
+            reported = true;
         }
     }
-    match last {
+    match reported.then_some(total) {
         Some(n) => Ok(n),
         None => Err(format!(
-            "cargo test --no-run failed without reporting a count, so this is not a measurement: {}",
+            "`cargo {}` failed without reporting a count, so this is not a measurement: {}",
+            args.join(" "),
             text.lines().rev().take(3).collect::<Vec<_>>().join(" / ")
         )),
     }
 }
 
-fn recorded(root: &Path) -> Result<usize, String> {
+fn read_pins(root: &Path) -> Result<std::collections::BTreeMap<String, usize>, String> {
     let path = root.join(PIN);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out = std::collections::BTreeMap::new();
     for line in text.lines() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
         }
         let mut f = line.split('\t');
-        if f.next() == Some("burhan-lib-tests") {
-            return f
-                .next()
-                .and_then(|v| v.parse().ok())
-                .ok_or_else(|| format!("{PIN}: the row carries no number"));
-        }
+        let Some(name) = f.next() else { continue };
+        let Some(n) = f.next().and_then(|v| v.parse().ok()) else {
+            return Err(format!("{PIN}: the row `{name}` carries no number"));
+        };
+        out.insert(name.to_string(), n);
     }
-    Err(format!("{PIN}: no row for `burhan-lib-tests`"))
+    Ok(out)
 }
 
-fn write(root: &Path, n: usize) -> Result<(), String> {
+fn write_pin(root: &Path, name: &str, n: usize) -> Result<(), String> {
     let path = root.join(PIN);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut out = String::new();
+    let mut wrote = false;
     for line in text.lines() {
-        if line.starts_with("burhan-lib-tests\t") {
-            out.push_str(&format!("burhan-lib-tests\t{n}\n"));
+        if line.starts_with(&format!("{name}\t")) {
+            out.push_str(&format!("{name}\t{n}\n"));
+            wrote = true;
         } else {
             out.push_str(line);
             out.push('\n');
         }
+    }
+    if !wrote {
+        out.push_str(&format!("{name}\t{n}\n"));
     }
     std::fs::write(&path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -95,44 +130,51 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let now = match measure(&root) {
-        Ok(n) => n,
+    let pins = match read_pins(&root) {
+        Ok(p) => p,
         Err(e) => {
             eprintln!("test-errors: {e}");
             return 2;
         }
     };
-    if write_mode {
-        return match write(&root, now) {
-            Ok(()) => {
-                println!("test-errors: recorded {now}");
-                0
-            }
+    let mut red = false;
+    for (name, cmd) in TARGETS {
+        let now = match measure(&root, cmd) {
+            Ok(n) => n,
             Err(e) => {
-                eprintln!("test-errors: {e}");
-                1
+                eprintln!("test-errors: {name}: {e}");
+                red = true;
+                continue;
             }
         };
-    }
-    let was = match recorded(&root) {
-        Ok(n) => n,
-        Err(e) => {
-            eprintln!("test-errors: {e}");
-            return 2;
+        let command = format!("cargo {}", cmd.join(" "));
+        if write_mode {
+            if let Err(e) = write_pin(&root, name, now) {
+                eprintln!("test-errors: {e}");
+                return 1;
+            }
+            println!("test-errors: {name}: recorded {now}  ({command})");
+            continue;
         }
-    };
-    if now > was {
-        eprintln!("test-errors: {now} errors in the library test target, and the ratchet is at {was}");
-        return 1;
-    }
-    if now < was {
-        if let Err(e) = write(&root, now) {
-            eprintln!("test-errors: {e}");
-            return 1;
+        let Some(&was) = pins.get(*name) else {
+            eprintln!("test-errors: {PIN}: no row for `{name}`");
+            red = true;
+            continue;
+        };
+        if now > was {
+            eprintln!(
+                "test-errors: {name}: {now} errors and the ratchet is at {was}  ({command})"
+            );
+            red = true;
+        } else if now < was {
+            if let Err(e) = write_pin(&root, name, now) {
+                eprintln!("test-errors: {e}");
+                return 1;
+            }
+            println!("test-errors: {name}: {was} -> {now}, and the ratchet moved down  ({command})");
+        } else {
+            println!("test-errors: {name}: {now}, unchanged  ({command})");
         }
-        println!("test-errors: {was} -> {now}, and the ratchet moved down with it");
-        return 0;
     }
-    println!("test-errors: {now}, unchanged");
-    0
+    if red { 1 } else { 0 }
 }
