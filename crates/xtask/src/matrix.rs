@@ -125,7 +125,7 @@ const FLOOR_CELLS: usize = 66;
 /// deleted on the owner's instruction. Both withdrawals are in
 /// `gates/matrix/withdrawn.tsv`, and the floor moves with the count the tool
 /// prints - fourteen.
-const FLOOR_PROVED: usize = 12;
+const FLOOR_PROVED: usize = 13;
 
 /// The reasons a theorem is not a cell. A reason outside this list is a word
 /// nobody defined, and the row is refused rather than counted.

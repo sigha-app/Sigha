@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 61 entries.
+# 62 entries.
 #
 # One proof in the tree is not an entry yet, and this is the record of it:
 # - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
@@ -655,3 +655,16 @@ steps:
   intros
   cases
   assumption
+=== le_trans
+source: transitivity of `<=` over the two witnesses. `obtain <fresh> first` is the word this needed: `intros` leaves both existential premises in the frame and the step without the word can only take the last one, so the first witness was unreachable
+state: closed steps=47 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. (exists kk. a + kk = b) -> ((exists j. b + j = c) -> (exists t. a + t = c))
+steps:
+  intros
+  obtain kk first
+  obtain j first
+  exists kk + j
+  rewrite right b + j = c
+  rewrite right a + kk = b
+  identity

@@ -188,7 +188,7 @@ run_script	kernel.rs	e9d2b2907535facc
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
 subst_eq_at	kernel.rs	febf06d403383779
 sub_polynomial_rewrite	kernel.rs	b2c54375a712216b
-run_script_traced	kernel.rs	d6406878a2a8fb76
+run_script_traced	kernel.rs	0a1b14f0ec57317c
 int_lit	lattice.rs	39292278cece9e5b
 int_add	lattice.rs	c0d833a1cb2e9468
 int_neg	lattice.rs	1d8fe665f7163b15

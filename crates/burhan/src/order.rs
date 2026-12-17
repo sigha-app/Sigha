@@ -123,11 +123,11 @@ cell! {
 cell! {
     row: "le",
     column: "monotone",
-    state: "owed",
-    evidence: [none("le_trans")],
+    state: "proved",
+    evidence: [script("le_trans", "library.proofs")],
     risk: "-",
     shape: "-",
-    note: "not statable: transitivity needs both existential premises opened, and `obtain` takes only the last hypothesis - two scripts written for it were refused at the second `obtain`",
+    note: "`obtain <fresh> first` is the word this needed: both witnesses are in the frame and the step without the word could only reach the last one",
 }
 
 cell! {
