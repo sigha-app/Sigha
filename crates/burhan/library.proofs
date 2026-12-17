@@ -619,3 +619,23 @@ steps:
   exists k
   rewrite
   identity
+
+=== add_congruence
+source: the combination step the region bridge needs: two equations, added
+state: closed steps=35 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. a = b -> c = d -> a + c = b + d
+steps:
+  intros
+  rewrite a = b
+  rewrite c = d
+  identity
+
+=== add_congruence_cited
+source: the same law by citation: one word instead of re-deriving it, which is what the surface could not say before `exact_law`
+state: closed steps=7 aux_vars=4
+script 1
+goal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s
+steps:
+  intros
+  exact_law add_congruence
