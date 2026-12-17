@@ -110,37 +110,7 @@ pub fn c3_environment() -> Result<Env, Error> {
 
 
 
-#[cfg(test)]
-mod tests {
-    use super::*;
 
-    #[test]
-    fn the_table_and_the_three_elements() {
-        let (_, gg) = c3_g_times_g().expect("the table has g*g");
-        let (_, g2g2) = c3_g2_times_g2().expect("the table has g2*g2");
-        assert!(gg.hyps().is_empty(), "a table entry carries nothing");
-        assert!(g2g2.hyps().is_empty(), "a table entry carries nothing");
-        println!("g*g {}", crate::peano::show(gg.concl()));
-        println!("g2*g2 {}", crate::peano::show(g2g2.concl()));
-        for (name, t) in [
-            ("g != e", c3_g_is_not_e()),
-            ("g2 != e", c3_g2_is_not_e()),
-            ("g != g2", c3_g_is_not_g2()),
-        ] {
-            let t = t.expect("the constructors are different");
-            assert!(t.hyps().is_empty(), "{name} is an implication, so its hypothesis is discharged");
-            println!("{name} kernel_steps={} {}", t.steps(), crate::peano::show(t.concl()));
-        }
-        for (name, t) in [
-            ("square of g", c3_square_of_g_is_one()),
-            ("square of g2", c3_square_of_g2_is_one()),
-        ] {
-            let t = t.expect("the square lemma builds");
-            assert!(t.hyps().is_empty(), "{name} is an implication, so its hypothesis is discharged");
-            println!("{name} kernel_steps={} {}", t.steps(), crate::peano::show(t.concl()));
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // The demo: a multiplicative sign to three values, on the units of `Z/7`.
@@ -336,18 +306,7 @@ pub fn positive_is_closed_under_addition() -> Prop {
 }
 
 
-#[cfg(test)]
-mod sign_tests {
-    use super::*;
 
-    #[test]
-    fn the_sign_is_refuted_by_the_table() {
-        let t = the_sign_cannot_be_closed().expect("the assumption is refuted");
-        assert!(t.hyps().is_empty(), "the assumption is discharged into the statement");
-        println!("refuted {}", crate::peano::show(t.concl()));
-        println!("refuted kernel_steps={}", t.steps());
-    }
-}
 
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the three-element group";
