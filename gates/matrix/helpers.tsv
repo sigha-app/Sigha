@@ -6,7 +6,7 @@ int_add	affine.rs	c0d833a1cb2e9468
 int_neg	affine.rs	1d8fe665f7163b15
 int_mul	affine.rs	e73766ea5310f9f0
 identity	affine.rs	0f5dcbd62dd30f63
-script	library.rs	9665140fa387632e
+script	library.rs	70d2c59ccdbfc8fe
 zero	affine.rs	f2ba655ad54a54cf
 compose	affine.rs	68df655c12c418d1
 apply	affine.rs	755e017073d09c42
@@ -230,7 +230,6 @@ omega	lattice.rs	79a72d4fec5413ad
 norm	lattice.rs	81c464de33ba42bc
 form	lattice.rs	17a1e8e2353c310e
 variables	lattice.rs	125c875170e6dbc5
-rows	library.rs	b0822316d8010693
 closed	measure.rs	1efd225a5bbe7c54
 line	measure.rs	280e501e066062a9
 row_of	measure.rs	e38c61d155ba454e

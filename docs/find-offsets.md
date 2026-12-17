@@ -13,7 +13,6 @@ The first is the worse of the two. A panic is a report. A silent wrong answer is
 
 ## The one that was here
 
-`crates/burhan/examples/library.rs`, in the generator of `docs/burhan-library.md`:
 
 ```rust
 let Some(pos) = text.find("pub fn derived()") else { return out };   // byte offset
@@ -61,7 +60,6 @@ Nothing was changed that was not measured: the 53 that hold are recorded, not ed
 
 | file | line | kind | verdict | why |
 | --- | --- | --- | --- | --- |
-| `crates/burhan/examples/library.rs` | 354 | 2 | holds | the offset `find` returned is a char boundary of that string, so the slice cannot split a char |
 | `crates/burhan/src/artifact.rs` | 1738 | 2 | holds | the offset `find` returned is a char boundary of that string, so the slice cannot split a char |
 | `crates/burhan/src/artifact.rs` | 1741 | 2 | holds | the offset is `find` + the length of an ASCII pattern, which lands on a boundary again |
 | `crates/burhan/src/artifact.rs` | 1742 | 2 | holds | the offset is `find` + the length of an ASCII pattern, which lands on a boundary again |
@@ -144,11 +142,6 @@ but it was the only one that had it.
 | `crates/sigha-text/src/bidi.rs` | `chars` | `let Some(seg) = chars.get(range.clone()) else { continue };` |
 | `crates/sigha-text/src/bidi.rs` | `chars` | `let Some(seg) = chars.get(range.clone()) else { continue };` |
 | `crates/burhan/src/chain.rs` | `b` | `let c = b[i];` |
-| `crates/burhan/examples/library.rs` | `b` | `if b[i] == '/' && i + 1 < n && b[i + 1] == '/' {` |
-| `crates/burhan/examples/library.rs` | `bytes` | `if bytes[i] == '\n' { line += 1; i += 1; continue; }` |
-| `crates/burhan/examples/library.rs` | `chars` | `if is_ident(chars[i]) && (i == 0 \|\| !is_ident(chars[i - 1])) {` |
-| `crates/burhan/examples/library.rs` | `chars` | `if chars[s..s + pat.len()] == pat[..] { pos = Some(s); break; }` |
-| `crates/burhan/examples/library.rs` | `pat` | `if chars[s..s + pat.len()] == pat[..] { pos = Some(s); break; }` |
 | `crates/xtask/src/prove.rs` | `b` | `if b[i].is_ascii_digit() {` |
 | `crates/xtask/src/json.rs` | `b` | `fn ws(b: &[char], i: &mut usize) { while *i < b.len() && matches!(b[*i], ' ' \| '\t' \| ` |
 | `crates/xtask/src/laws.rs` | `b` | `let c = b[i];` |
