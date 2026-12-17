@@ -1741,10 +1741,10 @@ fn print_digests(root: &Path, cells: &[Cell], all: bool) {
 /// Both are written by hand beside the cell -
 /// `theorem("z_distinct", "z.rs", 161, "d9dde8494ffee8ab")` - and a commit that
 /// inserts a line above a recorded theorem leaves the number behind. `--check`
-/// reports those as rebounds and does not fail on them, which is right: the cell
-/// still names the theorem it names. What this does is bring the record back to
-/// the tree, so the next move is visible again instead of buried in a list of
-/// fifty that everybody has learned to scroll past.
+/// refuses a number that is not where the name is, because the number is a claim
+/// about the tree and a claim that no longer matches the tree is false. What this
+/// does is write the number the tree has, so the next move is a one-command fix
+/// instead of a list of fifty that everybody has learned to scroll past.
 ///
 /// It touches two spans on a line and nothing else: the digits of the line number
 /// and the characters inside the fingerprint's quotes. Everything else - the
@@ -2608,7 +2608,6 @@ pub fn run(args: &[String]) -> i32 {
             ));
         }
     }
-    let mut rebounds: Vec<String> = Vec::new();
     // The cells that lean on a theorem whose fingerprint moved, and the index
     // that answers it. Built on the first mismatch and not before: it costs a
     // second of scan and a tree with nothing to report has nothing to ask.
@@ -2716,10 +2715,17 @@ pub fn run(args: &[String]) -> i32 {
                         "{name}: proved by `{tname}`, and there is no `pub fn {tname}` in {file}"
                     )),
                     Some(found) => {
+                        // A cited line is a claim about the tree, and a claim
+                        // that no longer matches the tree is false. It used to be
+                        // printed and passed, which let the numbers drift in
+                        // silence for as long as nobody read the list - the same
+                        // shape of bug as a page that points at a line that has
+                        // moved. Any difference fails, and `--renumber` is the
+                        // tool that writes the number the tree has.
                         if let Some(said) = line
                             && said != found {
-                                rebounds.push(format!(
-                                    "{name}: `{tname}` is at {file}:{found}, the data says {file}:{said}"
+                                failures.push(format!(
+                                    "{name}: `{tname}` is at {file}:{found}, the record says {file}:{said}; a cited line is a claim about the tree, and `cargo xtask matrix --renumber` writes the number the tree has"
                                 ));
                             }
                         // The name says a function is there; the fingerprint says
@@ -3057,12 +3063,6 @@ pub fn run(args: &[String]) -> i32 {
         tests.len(),
         unbound.len()
     );
-    for r in &rebounds {
-        // A moved line is not a failure: the cell still names the theorem it
-        // names. It is printed because a data file whose lines are all stale is
-        // a data file nobody has read lately.
-        println!("matrix: rebound {r}");
-    }
     if let Some(index) = &callers {
         // A theorem two cells name is one function: its mismatch is reported for
         // each cell that wrote it down, and the blast radius is the same list
@@ -3635,8 +3635,9 @@ fn render(
     out.push("declaration it cannot read, a cell declared twice, a place in the grid nobody".into());
     out.push("declared, a page that does not carry a declaration, a cell whose theorem or test is".into());
     out.push("gone, a theorem that is neither a cell nor a reason, a reason whose theorem is now a".into());
-    out.push("cell, and a count below the floor. A theorem that moved to another line is printed as".into());
-    out.push("a rebound and does not fail.".into());
+    out.push("cell, and a count below the floor. A theorem that moved to another line is a".into());
+    out.push("failure too: the cited number is a claim about the tree, and `--renumber` writes the".into());
+    out.push("number the tree has.".into());
     out.push(String::new());
     out.join("\n")
 }
