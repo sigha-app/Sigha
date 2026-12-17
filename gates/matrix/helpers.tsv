@@ -313,15 +313,9 @@ vars	tactics.rs	76fcf31b20b68a20
 goal_tactics	tactics.rs	64682f2890e3dbed
 structure	tensor.rs	d1e272f69b9a88f0
 tensor_entry	tensor.rs	c3d2029ea175ac1b
-tensor	tensor.rs	5f22ed2c33727ca4
 elementary	tensor.rs	dc82d6a7038b661f
 rank_two_body	tensor.rs	a8edc266f2875c93
 rank_two	tensor.rs	17987b875fe30498
-slice_coefficients	tensor.rs	1c6e5a297378e95d
-pencil	tensor.rs	4a23c0f47c4ecad1
-pencil_right_map	tensor.rs	816416a0a1a6db50
-signed_rank_two	tensor.rs	8cbc06baf65480e2
-signed_rank_three	tensor.rs	df9bf20378aca7cd
 add_parts	term_ops.rs	ba004256632bfee5
 mul_parts	term_ops.rs	f66222663b5044ab
 sym	term_ops.rs	95d08f0155e73cfc
