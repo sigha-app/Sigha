@@ -108,29 +108,18 @@ pub(crate) fn succ_lit(n: u128) -> Result<Thm, Error> {
 use artifact::{show_prop, show_term};
 rules! {
     refl(e: &Term) => [show_term(e)], [];
-    zero_add_ax(e: &Term) => [show_term(e)], [];
-    zero_mul_ax(e: &Term) => [show_term(e)], [];
-    succ_add_ax(a: &Term, b: &Term) => [show_term(a), show_term(b)], [];
-    succ_mul_ax(a: &Term, b: &Term) => [show_term(a), show_term(b)], [];
-    pow_zero(a: &Term) => [show_term(a)], [];
     sym(t: &Thm) => [], [t];
     succ_congr(t: &Thm) => [], [t];
-    succ_inj(t: &Thm) => [], [t];
-    succ_ne_zero(t: &Thm) => [], [t];
     and_elim_right(t: &Thm) => [], [t];
     and_elim_left(t: &Thm) => [], [t];
     trans(a: &Thm, b: &Thm) => [], [a, b];
     add_congr(a: &Thm, b: &Thm) => [], [a, b];
-    mul_congr(a: &Thm, b: &Thm) => [], [a, b];
     // The two power inversions. `artifact` already replays both, so the
     // serialisation side exists; what was missing was the recording side, and a
     // proof that opened a power through the kernel recorded nothing for it.
-    pow_zero_inv(p: &Thm) => [], [p];
-    pow_succ_inv(p: &Thm) => [], [p];
     pow_congr(a: &Thm, b: &Thm) => [], [a, b];
     le_intro(a: &Term, b: &Term, k: &Term, t: &Thm) => [show_term(a), show_term(b), show_term(k)], [t];
     le_elim(t: &Thm) => [], [t];
-    pow_succ(a: &Thm, b: &Thm) => [], [a, b];
     and_intro(a: &Thm, b: &Thm) => [], [a, b];
     imp_elim(a: &Thm, b: &Thm) => [], [a, b];
     all_elim(t: &Thm, e: &Term) => [show_term(e)], [t];
@@ -142,12 +131,10 @@ rules! {
     // `ZEq` closed by `z_intro` is a step the checker can read; leaving them out
     // of this list only meant the trace stopped at the last rule, and a theorem
     // that ends there was measured at its tree size under both names.
-    z_intro(a: &Term, b: &Term, c: &Term, d: &Term, t: &Thm) => [show_term(a), show_term(b), show_term(c), show_term(d)], [t];
     // The equality rewrite, and the side it rewrites. The artifact replays it from one
     // encoded argument and two premises, so the side travels as the numeral the artifact
     // already reads: 0 both, 1 left, 2 right.
     subst_eq(env: &crate::data::Env, eq: &Thm, p: &Thm, side: crate::kernel::Side) => [show_term(&Term::Lit(match side { crate::kernel::Side::Both => 0, crate::kernel::Side::Left => 1, crate::kernel::Side::Right => 2 }))], [eq, p];
-    z_elim(t: &Thm) => [], [t];
     false_elim(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     exists_intro(p: &Prop, n: &str, e: &Term, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
     exists_elim(t: &Thm, n: &str, b: &Thm) => [n.to_owned()], [t, b];
@@ -158,7 +145,6 @@ rules! {
     // The three the integer and division modules were still reaching the kernel
     // for. Each has a replay arm in `artifact` already, so a step recorded here
     // is a step the checker can run again.
-    lit_ne(t: &Thm) => [], [t];
     ceil_intro(a: &Term, k: &Term, c: &Term, e: &Term, up: &Thm, down: &Thm, ek: &Thm) =>
         [show_term(a), show_term(k), show_term(c), show_term(e)], [up, down, ek];
     ceil_up(t: &Thm) => [], [t];

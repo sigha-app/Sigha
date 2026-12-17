@@ -55,7 +55,7 @@
 //! to invent a row whose columns say nothing. These are still `cargo test -p
 //! burhan` tests: the suite runs them, and the count in the report is theirs.
 
-use crate::kernel::{self, Error, Term, Prop, Thm};
+use crate::kernel::{self, Error, Term as KTerm, Prop, Thm};
 use crate::peano;
 
 /// The most steps `normalize` takes before it refuses.
@@ -395,7 +395,7 @@ impl Term {
         y: &Term,
         p: &Term,
     ) -> Term {
-        let z = Term::var("__z");
+        let z = KTerm::var("__z");
         let motive = Term::lam(
             "__z",
             a_ty.clone(),
@@ -634,8 +634,8 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
             check(ctx, zero, &subst_term(&cod, &x, &Term::lit(0))?)?;
             let under = ctx
                 .bind(&case.binder, Term::nat())
-                .bind(&case.ih, subst_term(&cod, &x, &Term::var(&case.binder))?);
-            let succ = Term::succ(Term::var(&case.binder));
+                .bind(&case.ih, subst_term(&cod, &x, &KTerm::var(&case.binder))?);
+            let succ = Term::succ(KTerm::var(&case.binder));
             check(&under, &case.body, &subst_term(&cod, &x, &succ)?)?;
             subst_term(&cod, &x, scrutinee)
         }
@@ -728,14 +728,14 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
                 }
                 let at = Term::ctor(
                     &ctor.name,
-                    case.binders.iter().map(|b| Term::var(b)).collect(),
+                    case.binders.iter().map(|b| KTerm::var(b)).collect(),
                 );
                 let expected = subst_term(&cod, &x, &at)?;
                 // The hypothesis for a recursive argument is the motive at that
                 // argument: the value it stands for is a strict subterm, which is
                 // what the signature's positivity check is there to guarantee.
                 for (i, ih) in case.ihs.iter() {
-                    let arg = Term::var(&case.binders[*i]);
+                    let arg = KTerm::var(&case.binders[*i]);
                     let ih_ty = subst_term(&cod, &x, &arg)?;
                     under = under.bind(ih, ih_ty);
                 }
@@ -779,11 +779,11 @@ pub fn infer(ctx: &Ctx, t: &Term) -> Result<Term, Error> {
                     (**a).clone(),
                     Term::pi(
                         "__p",
-                        Term::id((**a).clone(), Term::var("__x"), Term::var("__y")),
+                        Term::id((**a).clone(), KTerm::var("__x"), KTerm::var("__y")),
                         Term::id(
                             (**b).clone(),
-                            Term::app((**f).clone(), Term::var("__x")),
-                            Term::app((**f).clone(), Term::var("__y")),
+                            Term::app((**f).clone(), KTerm::var("__x")),
+                            Term::app((**f).clone(), KTerm::var("__y")),
                         ),
                     ),
                 ),
@@ -948,7 +948,7 @@ pub fn check(ctx: &Ctx, t: &Term, ty: &Term) -> Result<(), Error> {
         }
         // The Pi binds one name and the lambda binds another; the body is checked
         // against the codomain read at the lambda's binder.
-        let cod = subst_term(pcod, pname, &Term::var(name))?;
+        let cod = subst_term(pcod, pname, &KTerm::var(name))?;
         let under = ctx.bind(name, (**dom).clone());
         return check(&under, body, &cod);
     }
@@ -1084,7 +1084,7 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
                 )));
             }
             let fresh = fresh_name(x, &[with, t]);
-            let renamed = kernel::subst_var(body, x, &Term::var(&fresh))?;
+            let renamed = kernel::subst_var(body, x, &KTerm::var(&fresh))?;
             Ok(Term(Node::All(
                 fresh,
                 Box::new(kernel::subst_var(&renamed, name, &inside)?),
@@ -1124,7 +1124,7 @@ fn subst_under(
         return Ok((binder.to_string(), dom, subst_term(body, name, with)?));
     }
     let fresh = fresh_name(binder, &[with, body]);
-    let renamed = subst_term(body, binder, &Term::var(&fresh))?;
+    let renamed = subst_term(body, binder, &KTerm::var(&fresh))?;
     Ok((fresh, dom, subst_term(&renamed, name, with)?))
 }
 
@@ -1203,7 +1203,7 @@ fn fresh_name(base: &str, terms: &[&Term]) -> String {
 /// guessed at.
 fn expr_of(t: &Term) -> Result<Term, Error> {
     match t.node() {
-        Node::Var(v) => Ok(Term::var(v)),
+        Node::Var(v) => Ok(KTerm::var(v)),
         Node::Lit(n) => Ok(Term::lit(*n)),
         Node::Succ(a) => Ok(Term::Succ(Box::new(expr_of(a)?))),
         // A constructor of a declared type is a kernel symbol, so a term built
@@ -1612,7 +1612,7 @@ mod tests {
         Term::pi(
             "A",
             Term::sort(Sort::Type(0)),
-            Term::pi("x", Term::var("A"), Term::var("A")),
+            Term::pi("x", KTerm::var("A"), KTerm::var("A")),
         )
     }
 
@@ -1621,7 +1621,7 @@ mod tests {
         Term::lam(
             "A",
             Term::sort(Sort::Type(0)),
-            Term::lam("x", Term::var("A"), Term::var("x")),
+            Term::lam("x", KTerm::var("A"), KTerm::var("x")),
         )
     }
 
@@ -1664,7 +1664,7 @@ mod tests {
             Term::lam(
                 "b",
                 nat.clone(),
-                Term::id(nat.clone(), Term::var("a"), Term::var("a")),
+                Term::id(nat.clone(), KTerm::var("a"), KTerm::var("a")),
             ),
         );
         (nat, r)
@@ -1742,7 +1742,7 @@ mod tests {
         // argument would be decoration.
         let _ctx = Ctx::new();
         let (nat, r) = trivial_quotient();
-        let succ = Term::lam("k", nat.clone(), Term::succ(Term::var("k")));
+        let succ = Term::lam("k", nat.clone(), Term::succ(KTerm::var("k")));
         let respect = Term::lam(
             "x",
             nat.clone(),
@@ -1751,14 +1751,14 @@ mod tests {
                 nat.clone(),
                 Term::lam(
                     "p",
-                    Term::id(nat.clone(), Term::var("x"), Term::var("x")),
+                    Term::id(nat.clone(), KTerm::var("x"), KTerm::var("x")),
                     Term::ap(
                         &succ,
                         &nat,
                         &nat,
-                        &Term::var("x"),
-                        &Term::var("y"),
-                        &Term::refl(Term::var("x")),
+                        &KTerm::var("x"),
+                        &KTerm::var("y"),
+                        &Term::refl(KTerm::var("x")),
                     ),
                 ),
             ),
@@ -1803,7 +1803,7 @@ mod tests {
         // only thing that says those are equal is `respect` applied to the relation.
         let ctx = Ctx::new();
         let (nat, r) = trivial_quotient();
-        let succ = Term::lam("k", nat.clone(), Term::succ(Term::var("k")));
+        let succ = Term::lam("k", nat.clone(), Term::succ(KTerm::var("k")));
         let respect = Term::lam(
             "x",
             nat.clone(),
@@ -1812,14 +1812,14 @@ mod tests {
                 nat.clone(),
                 Term::lam(
                     "p",
-                    Term::id(nat.clone(), Term::var("x"), Term::var("x")),
+                    Term::id(nat.clone(), KTerm::var("x"), KTerm::var("x")),
                     Term::ap(
                         &succ,
                         &nat,
                         &nat,
-                        &Term::var("x"),
-                        &Term::var("y"),
-                        &Term::refl(Term::var("x")),
+                        &KTerm::var("x"),
+                        &KTerm::var("y"),
+                        &Term::refl(KTerm::var("x")),
                     ),
                 ),
             ),
@@ -1874,10 +1874,10 @@ mod tests {
             Term::lam(
                 "b",
                 nat.clone(),
-                Term::id(nat.clone(), Term::var("a"), Term::var("b")),
+                Term::id(nat.clone(), KTerm::var("a"), KTerm::var("b")),
             ),
         );
-        let succ = Term::lam("k", nat.clone(), Term::succ(Term::var("k")));
+        let succ = Term::lam("k", nat.clone(), Term::succ(KTerm::var("k")));
         let respect = Term::lam(
             "x",
             nat.clone(),
@@ -1886,14 +1886,14 @@ mod tests {
                 nat.clone(),
                 Term::lam(
                     "p",
-                    Term::id(nat.clone(), Term::var("x"), Term::var("y")),
+                    Term::id(nat.clone(), KTerm::var("x"), KTerm::var("y")),
                     Term::ap(
                         &succ,
                         &nat,
                         &nat,
-                        &Term::var("x"),
-                        &Term::var("y"),
-                        &Term::var("p"),
+                        &KTerm::var("x"),
+                        &KTerm::var("y"),
+                        &KTerm::var("p"),
                     ),
                 ),
             ),
@@ -1924,8 +1924,8 @@ mod tests {
         // `Pi (x y : Nat) (p : x = y). S x = S y`, with `ap` and no new rule.
         let ctx = Ctx::new();
         let nat = Term::nat();
-        let (x, y) = (Term::var("x"), Term::var("y"));
-        let succ = Term::lam("k", nat.clone(), Term::succ(Term::var("k")));
+        let (x, y) = (KTerm::var("x"), KTerm::var("y"));
+        let succ = Term::lam("k", nat.clone(), Term::succ(KTerm::var("k")));
         let statement = Term::pi(
             "x",
             nat.clone(),
@@ -1958,7 +1958,7 @@ mod tests {
                         &nat,
                         &x,
                         &y,
-                        &Term::var("p"),
+                        &KTerm::var("p"),
                     ),
                 ),
             ),
@@ -1990,8 +1990,8 @@ mod tests {
             binder: "n".to_string(),
             ih: "ih".to_string(),
             body: Term::times(
-                Term::succ(Term::var("n")),
-                Term::var("ih"),
+                Term::succ(KTerm::var("n")),
+                KTerm::var("ih"),
             ),
         };
         let fact = Term::lam(
@@ -2001,7 +2001,7 @@ mod tests {
                 Term::lam("k", nat.clone(), nat.clone()),
                 Term::succ(Term::lit(0)),
                 case,
-                Term::var("n"),
+                KTerm::var("n"),
             ),
         );
         let at = |t: Term| Term::app(fact.clone(), t);
@@ -2010,10 +2010,10 @@ mod tests {
             nat.clone(),
             Term::id(
                 nat.clone(),
-                at(Term::succ(Term::var("n"))),
+                at(Term::succ(KTerm::var("n"))),
                 Term::times(
-                    Term::succ(Term::var("n")),
-                    at(Term::var("n")),
+                    Term::succ(KTerm::var("n")),
+                    at(KTerm::var("n")),
                 ),
             ),
         );
@@ -2023,8 +2023,8 @@ mod tests {
             "n",
             nat.clone(),
             Term::refl(Term::times(
-                Term::succ(Term::var("n")),
-                at(Term::var("n")),
+                Term::succ(KTerm::var("n")),
+                at(KTerm::var("n")),
             )),
         );
         check(&ctx, &proof, &statement).expect("the fact identity is a theorem of this layer");
@@ -2047,7 +2047,7 @@ mod tests {
         // write before, because it binds a proof of an identity.
         let ctx = Ctx::new();
         let nat = Term::nat();
-        let (a, b) = (Term::var("a"), Term::var("b"));
+        let (a, b) = (KTerm::var("a"), KTerm::var("b"));
         let statement = Term::pi(
             "a",
             nat.clone(),
@@ -2067,8 +2067,8 @@ mod tests {
             nat.clone(),
             Term::lam(
                 "q",
-                Term::id(nat.clone(), a.clone(), Term::var("x")),
-                Term::id(nat.clone(), Term::var("x"), a.clone()),
+                Term::id(nat.clone(), a.clone(), KTerm::var("x")),
+                Term::id(nat.clone(), KTerm::var("x"), a.clone()),
             ),
         );
         let proof = Term::lam(
@@ -2084,7 +2084,7 @@ mod tests {
                         motive,
                         Term::refl(a.clone()),
                         b.clone(),
-                        Term::var("p"),
+                        KTerm::var("p"),
                     ),
                 ),
             ),
@@ -2173,13 +2173,13 @@ mod tests {
                 ctor: "node".to_string(),
                 binders: vec!["a".to_string(), "b".to_string()],
                 ihs: vec![(0, "ih_a".to_string()), (1, "ih_b".to_string())],
-                body: Term::succ(Term::var("ih_a")),
+                body: Term::succ(KTerm::var("ih_a")),
             },
         ];
         let count = Term::lam(
             "t",
             tree.clone(),
-            Term::rec(motive, cases, Term::var("t")),
+            Term::rec(motive, cases, KTerm::var("t")),
         );
         assert_eq!(
             infer(&ctx, &count).expect("the eliminator has a type"),
@@ -2224,7 +2224,7 @@ mod tests {
                 body: Term::lit(0),
             },
         ];
-        let t = Term::rec(motive.clone(), missing, Term::var("t"));
+        let t = Term::rec(motive.clone(), missing, KTerm::var("t"));
         assert!(
             infer(&ctx, &t).is_err(),
             "a case without its hypotheses is refused"
@@ -2241,10 +2241,10 @@ mod tests {
                 ctor: "node".to_string(),
                 binders: vec!["a".to_string(), "b".to_string()],
                 ihs: vec![(0, "ih_a".to_string()), (1, "ih_b".to_string())],
-                body: Term::succ(Term::var("ih_a")),
+                body: Term::succ(KTerm::var("ih_a")),
             },
         ];
-        let t = Term::rec(motive, wrong, Term::var("t"));
+        let t = Term::rec(motive, wrong, KTerm::var("t"));
         assert!(
             infer(&ctx, &t).is_err(),
             "a hypothesis for an argument that is not recursive is refused"
@@ -2329,12 +2329,12 @@ mod tests {
         let case = NatCase {
             binder: "n".to_string(),
             ih: "ih".to_string(),
-            body: Term::times(Term::succ(Term::var("n")), Term::var("ih")),
+            body: Term::times(Term::succ(KTerm::var("n")), KTerm::var("ih")),
         };
         let fact = Term::lam(
             "n",
             nat.clone(),
-            Term::nat_rec(motive, Term::succ(Term::lit(0)), case, Term::var("n")),
+            Term::nat_rec(motive, Term::succ(Term::lit(0)), case, KTerm::var("n")),
         );
         assert_eq!(
             infer(&ctx, &fact).expect("the factorial has a type"),
@@ -2434,12 +2434,12 @@ mod tests {
             .map(|(i, name)| proof_at(&Term::ctor(name, vec![]), i as u128).steps())
             .sum();
 
-        let statement = Term::pi("x", c3.clone(), Term::prop(whole(&Term::var("x"))));
-        let motive = Term::lam("x", c3.clone(), Term::prop(whole(&Term::var("x"))));
+        let statement = Term::pi("x", c3.clone(), Term::prop(whole(&KTerm::var("x"))));
+        let motive = Term::lam("x", c3.clone(), Term::prop(whole(&KTerm::var("x"))));
         let proof = Term::lam(
             "x",
             c3.clone(),
-            Term::rec(motive, cases, Term::var("x")),
+            Term::rec(motive, cases, KTerm::var("x")),
         );
         check(&ctx, &proof, &statement).expect("the eliminator proves the statement");
         assert_eq!(
@@ -2466,7 +2466,7 @@ mod tests {
             Term::rec(
                 Term::lam("x", c3.clone(), Term::nat()),
                 nat_cases,
-                Term::var("x"),
+                KTerm::var("x"),
             ),
         );
         assert!(
@@ -2515,7 +2515,7 @@ mod tests {
         let over_nat = Term::pi(
             "n",
             Term::nat(),
-            eq(Term::var("n") + Term::lit(0), Term::var("n")),
+            eq(KTerm::var("n") + Term::lit(0), KTerm::var("n")),
         );
         assert_eq!(infer(&empty(), &over_nat).unwrap(), Term::sort(Sort::Prop));
         let over_type = Term::pi("A", Term::sort(Sort::Type(0)), Term::prop(Prop::False));
@@ -2526,7 +2526,7 @@ mod tests {
     fn a_pi_over_a_type_is_one_level_higher() {
         // `Π (A : Type 0). A` quantifies over every small type, so it is not
         // itself small: it sits at `Type 1`.
-        let ty = Term::pi("A", Term::sort(Sort::Type(0)), Term::var("A"));
+        let ty = Term::pi("A", Term::sort(Sort::Type(0)), KTerm::var("A"));
         assert_eq!(infer(&empty(), &ty).unwrap(), Term::sort(Sort::Type(1)));
         assert_eq!(infer(&empty(), &id_ty()).unwrap(), Term::sort(Sort::Type(1)));
     }
@@ -2555,7 +2555,7 @@ mod tests {
     #[test]
     fn beta_reduces_an_application() {
         let redex = Term::app(
-            Term::lam("n", Term::nat(), Term::succ(Term::var("n"))),
+            Term::lam("n", Term::nat(), Term::succ(KTerm::var("n"))),
             Term::lit(3),
         );
         assert_eq!(normalize(&redex).unwrap(), Term::succ(Term::lit(3)));
@@ -2568,27 +2568,27 @@ mod tests {
             Term::lam(
                 "x",
                 Term::nat(),
-                Term::lam("y", Term::nat(), Term::var("x")),
+                Term::lam("y", Term::nat(), KTerm::var("x")),
             ),
-            Term::var("y"),
+            KTerm::var("y"),
         );
         let normal = normalize(&redex).unwrap();
-        assert_eq!(normal, Term::lam("y#0", Term::nat(), Term::var("y")));
+        assert_eq!(normal, Term::lam("y#0", Term::nat(), KTerm::var("y")));
     }
 
     #[test]
     fn definitional_equality_sees_through_binders() {
-        let a = Term::pi("n", Term::nat(), Term::var("n"));
-        let b = Term::pi("m", Term::nat(), Term::var("m"));
+        let a = Term::pi("n", Term::nat(), KTerm::var("n"));
+        let b = Term::pi("m", Term::nat(), KTerm::var("m"));
         assert!(def_eq(&a, &b).unwrap());
-        let c = Term::pi("m", Term::nat(), Term::var("k"));
+        let c = Term::pi("m", Term::nat(), KTerm::var("k"));
         assert!(!def_eq(&a, &c).unwrap());
     }
 
     #[test]
     fn a_kernel_universal_inhabits_a_pi() {
         let all = Term::all(&peano::add_zero().unwrap()).unwrap();
-        let m = Term::var("__m");
+        let m = KTerm::var("__m");
         assert_eq!(
             infer(&empty(), &all).unwrap(),
             Term::pi(
@@ -2625,7 +2625,7 @@ mod tests {
 
     #[test]
     fn a_theorem_about_a_variable_is_not_a_proof_atom() {
-        let t = peano::add_zero_at(&Term::var("x")).unwrap();
+        let t = peano::add_zero_at(&KTerm::var("x")).unwrap();
         assert!(Term::proof(&t).is_err());
     }
 
@@ -2662,7 +2662,7 @@ mod tests {
 
     #[test]
     fn applying_a_function_to_the_wrong_type_is_refused() {
-        let lam = Term::lam("n", Term::nat(), Term::var("n"));
+        let lam = Term::lam("n", Term::nat(), KTerm::var("n"));
         assert!(infer(&empty(), &Term::app(lam, Term::sort(Sort::Prop))).is_err());
     }
 
@@ -2674,20 +2674,20 @@ mod tests {
 
     #[test]
     fn a_lambda_whose_domain_is_not_the_pis_domain_is_refused() {
-        let lam = Term::lam("n", Term::nat(), Term::var("n"));
+        let lam = Term::lam("n", Term::nat(), KTerm::var("n"));
         let ty = Term::pi("n", Term::prop(Prop::False), Term::prop(Prop::False));
         assert!(check(&empty(), &lam, &ty).is_err());
     }
 
     #[test]
     fn a_lambda_is_checked_against_a_pi_and_nothing_else() {
-        let lam = Term::lam("n", Term::nat(), Term::var("n"));
+        let lam = Term::lam("n", Term::nat(), KTerm::var("n"));
         assert!(check(&empty(), &lam, &Term::nat()).is_err());
     }
 
     #[test]
     fn a_free_variable_has_no_type() {
-        assert!(infer(&empty(), &Term::var("x")).is_err());
+        assert!(infer(&empty(), &KTerm::var("x")).is_err());
     }
 
     #[test]
@@ -2696,21 +2696,21 @@ mod tests {
             .bind("x", Term::nat())
             .bind("x", Term::sort(Sort::Prop));
         assert_eq!(
-            infer(&ctx, &Term::var("x")).unwrap(),
+            infer(&ctx, &KTerm::var("x")).unwrap(),
             Term::sort(Sort::Prop)
         );
     }
 
     #[test]
     fn substituting_a_function_into_a_proposition_is_refused() {
-        let p = eq(Term::var("n"), Term::lit(0));
-        let lam = Term::lam("z", Term::nat(), Term::var("z"));
+        let p = eq(KTerm::var("n"), Term::lit(0));
+        let lam = Term::lam("z", Term::nat(), KTerm::var("z"));
         assert!(subst_term(&p, "n", &lam).is_err());
     }
 
     #[test]
     fn a_term_with_no_normal_form_is_refused_rather_than_run() {
-        let delta = || Term::lam("x", Term::nat(), Term::app(Term::var("x"), Term::var("x")));
+        let delta = || Term::lam("x", Term::nat(), Term::app(KTerm::var("x"), KTerm::var("x")));
         let omega = Term::app(delta(), delta());
         assert!(normalize(&omega).is_err());
     }

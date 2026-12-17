@@ -35,7 +35,7 @@
 use crate::data::{self, Case, Env, Fn};
 use crate::defs::{Def, Defs, PropDef};
 use crate::kernel::{Term, Prop};
-use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Proof, Term};
+use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Proof, Term as STerm};
 
 /// Which sort a source term means.
 ///
@@ -50,17 +50,17 @@ pub enum Sort {
 }
 
 /// The sort a source term means, from its shape alone.
-pub fn sort_of(term: &Term) -> Sort {
+pub fn sort_of(term: &STerm) -> Sort {
     match term {
-        Term::Eq(_, _)
-        | Term::Arrow(_, _)
-        | Term::And(_, _)
-        | Term::Or(_, _)
-        | Term::Exists(_, _)
-        | Term::Pow(_, _)
-        | Term::Le(_, _, _)
-        | Term::ZEq(_, _, _, _) => Sort::Prop,
-        Term::Ident(name) if name == "False" => Sort::Prop,
+        STerm::Eq(_, _)
+        | STerm::Arrow(_, _)
+        | STerm::And(_, _)
+        | STerm::Or(_, _)
+        | STerm::Exists(_, _)
+        | STerm::Pow(_, _)
+        | STerm::Le(_, _, _)
+        | STerm::ZEq(_, _, _, _) => Sort::Prop,
+        STerm::Ident(name) if name == "False" => Sort::Prop,
         _ => Sort::Nat,
     }
 }
@@ -89,7 +89,7 @@ pub fn environment(module: &source::Module) -> Result<Env, Diagnostic> {
 
 /// A source term lowered in an empty environment: the shape a file with no
 /// `inductive` declaration is read in.
-pub fn expr(term: &Term) -> Result<Term, String> {
+pub fn expr(term: &STerm) -> Result<Term, String> {
     expr_in(term, &Env::new())
 }
 
@@ -100,7 +100,7 @@ pub fn expr(term: &Term) -> Result<Term, String> {
 /// other applied name becomes `Term::App`, the shape `Defs::expand` unfolds. And
 /// a name with no application is a variable, unless it is a constructor with no
 /// arguments, which is a symbol and not a variable.
-pub fn expr_in(term: &Term, env: &Env) -> Result<Term, String> {
+pub fn expr_in(term: &STerm, env: &Env) -> Result<Term, String> {
     expr_with(term, env, None)
 }
 
@@ -108,26 +108,26 @@ pub fn expr_in(term: &Term, env: &Env) -> Result<Term, String> {
 /// `Term::Sym`, the shape `data::Env` reads a function by, and the recursion
 /// check is the environment's: it refuses a call that does not descend into a
 /// constructor's recursive argument.
-pub fn expr_with(term: &Term, env: &Env, self_name: Option<&str>) -> Result<Term, String> {
+pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Term, String> {
     match term {
-        Term::NatLit(value) => Ok(Term::Lit(*value)),
-        Term::Ident(name)
+        STerm::NatLit(value) => Ok(Term::Lit(*value)),
+        STerm::Ident(name)
             if env.is_ctor(name) || env.function(name).is_some() || Some(name.as_str()) == self_name =>
         {
             Ok(Term::Sym(name.clone(), Vec::new()))
         }
-        Term::Ident(name) => Ok(Term::var(name)),
-        Term::Add(left, right) => Ok(expr_with(left, env, self_name)? + expr_with(right, env, self_name)?),
-        Term::Mul(left, right) => Ok(expr_with(left, env, self_name)? * expr_with(right, env, self_name)?),
+        STerm::Ident(name) => Ok(Term::var(name)),
+        STerm::Add(left, right) => Ok(expr_with(left, env, self_name)? + expr_with(right, env, self_name)?),
+        STerm::Mul(left, right) => Ok(expr_with(left, env, self_name)? * expr_with(right, env, self_name)?),
         Term::Succ(inner) => Ok(Term::Succ(Box::new(expr_with(inner, env, self_name)?))),
         Term::App(head, args) => match head.as_ref() {
-            Term::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::Sym(
+            STerm::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::Sym(
                 name.clone(),
                 args.iter()
                     .map(|a| expr_with(a, env, self_name))
                     .collect::<Result<Vec<Term>, String>>()?,
             )),
-            Term::Ident(name) if env.is_ctor(name) || env.function(name).is_some() => {
+            STerm::Ident(name) if env.is_ctor(name) || env.function(name).is_some() => {
                 let arguments = args
                     .iter()
                     .map(|a| expr_with(a, env, self_name))
@@ -154,7 +154,7 @@ pub fn expr_with(term: &Term, env: &Env, self_name: Option<&str>) -> Result<Term
                 }
                 Ok(Term::Sym(name.clone(), arguments))
             }
-            Term::Ident(name) => Ok(Term::App(
+            STerm::Ident(name) => Ok(Term::App(
                 name.clone(),
                 args.iter()
                     .map(|a| expr_with(a, env, self_name))
@@ -166,7 +166,7 @@ pub fn expr_with(term: &Term, env: &Env, self_name: Option<&str>) -> Result<Term
                 show_term(other)
             )),
         },
-        Term::Match(_, _) => Err(
+        STerm::Match(_, _) => Err(
             "a `match` is a definition body over a declared type, not a natural-number term"
                 .to_string(),
         ),
@@ -175,18 +175,18 @@ pub fn expr_with(term: &Term, env: &Env, self_name: Option<&str>) -> Result<Term
 }
 
 /// A source term in a proposition position, lowered to a kernel proposition.
-pub fn prop(term: &Term) -> Result<Prop, String> {
+pub fn prop(term: &STerm) -> Result<Prop, String> {
     prop_in(term, &Env::new(), &Defs::default())
 }
 
 /// The same, in the environment a file's `inductive` declarations built and
 /// against the proposition-valued definitions it wrote before this point.
-pub fn prop_in(term: &Term, env: &Env, defs: &Defs) -> Result<Prop, String> {
+pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
     match term {
         // `a ^ b = c` is the kernel's `Pow(a, b, c)`: a power is a relation and
         // not a term, so this is the one place a `Pow` may appear.
-        Term::Eq(left, right) => match left.as_ref() {
-            Term::Pow(base, exponent) => Ok(Prop::Pow(
+        STerm::Eq(left, right) => match left.as_ref() {
+            STerm::Pow(base, exponent) => Ok(Prop::Pow(
                 expr_in(base, env)?,
                 expr_in(exponent, env)?,
                 expr_in(right, env)?,
@@ -196,37 +196,37 @@ pub fn prop_in(term: &Term, env: &Env, defs: &Defs) -> Result<Prop, String> {
                 Ok(Prop::Eq(expr_in(left, env)?, expr_in(right, env)?))
             }
         },
-        Term::Arrow(left, right) => Ok(Prop::Imp(
+        STerm::Arrow(left, right) => Ok(Prop::Imp(
             Box::new(prop_in(left, env, defs)?),
             Box::new(prop_in(right, env, defs)?),
         )),
-        Term::And(left, right) => Ok(Prop::And(
+        STerm::And(left, right) => Ok(Prop::And(
             Box::new(prop_in(left, env, defs)?),
             Box::new(prop_in(right, env, defs)?),
         )),
-        Term::Or(left, right) => Ok(Prop::Or(
+        STerm::Or(left, right) => Ok(Prop::Or(
             Box::new(prop_in(left, env, defs)?),
             Box::new(prop_in(right, env, defs)?),
         )),
-        Term::Exists(name, body) => Ok(Prop::Exists(
+        STerm::Exists(name, body) => Ok(Prop::Exists(
             name.clone(),
             Box::new(prop_in(body, env, defs)?),
         )),
-        Term::Le(left, right, witness) => Ok(Prop::Le(
+        STerm::Le(left, right, witness) => Ok(Prop::Le(
             expr_in(left, env)?,
             expr_in(right, env)?,
             expr_in(witness, env)?,
         )),
-        Term::ZEq(a, b, c, d) => Ok(Prop::ZEq(
+        STerm::ZEq(a, b, c, d) => Ok(Prop::ZEq(
             expr_in(a, env)?,
             expr_in(b, env)?,
             expr_in(c, env)?,
             expr_in(d, env)?,
         )),
         // A name that stands for a proposition, written alone or applied.
-        Term::Ident(name) if defs.proposition(name).is_some() => defs.expand_prop_name(name, &[]),
+        STerm::Ident(name) if defs.proposition(name).is_some() => defs.expand_prop_name(name, &[]),
         Term::App(head, args) => match head.as_ref() {
-            Term::Ident(name) if defs.proposition(name).is_some() => {
+            STerm::Ident(name) if defs.proposition(name).is_some() => {
                 let arguments = args
                     .iter()
                     .map(|a| expr_in(a, env))
@@ -239,8 +239,8 @@ pub fn prop_in(term: &Term, env: &Env, defs: &Defs) -> Result<Prop, String> {
                 show_term(term)
             )),
         },
-        Term::Ident(name) if name == "False" => Ok(Prop::False),
-        Term::Ident(name) => Err(format!(
+        STerm::Ident(name) if name == "False" => Ok(Prop::False),
+        STerm::Ident(name) => Err(format!(
             "`{name}` is a name, and this kernel has no propositional atoms: \
              a proposition is an equation, a connective, or a quantifier"
         )),
@@ -345,9 +345,9 @@ pub fn definition_in(
         .as_ref()
         .ok_or_else(|| at("a definition needs a result type after `:`".to_string()))?;
     let declared = match type_expr {
-        Term::Ident(type_name) if type_name == "Nat" => None,
-        Term::Ident(type_name) if type_name == "Prop" => Some("Prop".to_string()),
-        Term::Ident(type_name) if env.signature(type_name).is_some() => Some(type_name.clone()),
+        STerm::Ident(type_name) if type_name == "Nat" => None,
+        STerm::Ident(type_name) if type_name == "Prop" => Some("Prop".to_string()),
+        STerm::Ident(type_name) if env.signature(type_name).is_some() => Some(type_name.clone()),
         other => {
             return Err(at(format!(
                 "`{}` is not a result type this build elaborates: \
@@ -368,12 +368,12 @@ pub fn definition_in(
             "the body is a proposition and the declared type is `Nat`".to_string(),
         ));
     }
-    if let Term::Match(scrutinee, cases) = body_term {
+    if let STerm::Match(scrutinee, cases) = body_term {
         // A `match` is a function over a declared inductive. The cases name the
         // constructors, and the constructors name the type, so the type is read
         // off the arms rather than off the declared result type: what the arms
         // eliminate and what the definition returns are different questions.
-        let Term::Ident(subject) = scrutinee.as_ref() else {
+        let STerm::Ident(subject) = scrutinee.as_ref() else {
             return Err(at(
                 "a `match` subject is one of the definition's parameters, written by name"
                     .to_string(),
@@ -488,31 +488,31 @@ pub fn definition_in(
 }
 
 /// A source term as one line of text, in the syntax the parser reads back.
-pub fn show_term(term: &Term) -> String {
+pub fn show_term(term: &STerm) -> String {
     match term {
-        Term::NatLit(value) => value.to_string(),
-        Term::Ident(name) => name.clone(),
-        Term::Add(left, right) => format!("({} + {})", show_term(left), show_term(right)),
-        Term::Mul(left, right) => format!("({} * {})", show_term(left), show_term(right)),
-        Term::Pow(left, right) => format!("({} ^ {})", show_term(left), show_term(right)),
+        STerm::NatLit(value) => value.to_string(),
+        STerm::Ident(name) => name.clone(),
+        STerm::Add(left, right) => format!("({} + {})", show_term(left), show_term(right)),
+        STerm::Mul(left, right) => format!("({} * {})", show_term(left), show_term(right)),
+        STerm::Pow(left, right) => format!("({} ^ {})", show_term(left), show_term(right)),
         Term::Succ(inner) => format!("S({})", show_term(inner)),
-        Term::Eq(left, right) => format!("({} = {})", show_term(left), show_term(right)),
-        Term::Arrow(left, right) => format!("({} -> {})", show_term(left), show_term(right)),
-        Term::And(left, right) => format!("({} /\\ {})", show_term(left), show_term(right)),
-        Term::Le(left, right, witness) => format!(
+        STerm::Eq(left, right) => format!("({} = {})", show_term(left), show_term(right)),
+        STerm::Arrow(left, right) => format!("({} -> {})", show_term(left), show_term(right)),
+        STerm::And(left, right) => format!("({} /\\ {})", show_term(left), show_term(right)),
+        STerm::Le(left, right, witness) => format!(
             "({} <= {} (witness {}))",
             show_term(left),
             show_term(right),
             show_term(witness)
         ),
-        Term::ZEq(a, b, c, d) => format!(
+        STerm::ZEq(a, b, c, d) => format!(
             "({} - {} = {} - {})",
             show_term(a),
             show_term(b),
             show_term(c),
             show_term(d)
         ),
-        Term::Match(scrutinee, cases) => {
+        STerm::Match(scrutinee, cases) => {
             let mut out = format!("match {} with", show_term(scrutinee));
             for case in cases {
                 out.push_str(&format!(" | {}", case.ctor));
@@ -528,8 +528,8 @@ pub fn show_term(term: &Term) -> String {
             show_term(head),
             args.iter().map(show_term).collect::<Vec<_>>().join(", ")
         ),
-        Term::Or(left, right) => format!("({} \\/ {})", show_term(left), show_term(right)),
-        Term::Exists(name, body) => format!("exists {}. {}", name, show_term(body)),
+        STerm::Or(left, right) => format!("({} \\/ {})", show_term(left), show_term(right)),
+        STerm::Exists(name, body) => format!("exists {}. {}", name, show_term(body)),
     }
 }
 
@@ -550,8 +550,8 @@ mod tests {
     #[test]
     fn an_application_lowers_to_the_kernel_shape_for_a_definition_name() {
         let term = Term::App(
-            Box::new(Term::Ident("double".into())),
-            vec![Term::Ident("n".into())],
+            Box::new(STerm::Ident("double".into())),
+            vec![STerm::Ident("n".into())],
         );
         assert_eq!(
             expr(&term).expect("lowers"),
@@ -609,8 +609,8 @@ mod tests {
     #[test]
     fn an_application_of_a_term_is_refused_by_the_lowering() {
         let term = Term::App(
-            Box::new(Term::Add(Box::new(Term::Ident("f".into())), Box::new(Term::NatLit(1)))),
-            vec![Term::Ident("n".into())],
+            Box::new(STerm::Add(Box::new(STerm::Ident("f".into())), Box::new(STerm::NatLit(1)))),
+            vec![STerm::Ident("n".into())],
         );
         let error = expr(&term).expect_err("only a name can be applied");
 
@@ -755,10 +755,10 @@ mod tests {
         assert_eq!(
             reparsed.declarations[0].proof,
             Proof::Term(Term::App(
-                Box::new(Term::Ident("double".into())),
+                Box::new(STerm::Ident("double".into())),
                 vec![Term::App(
-                    Box::new(Term::Ident("double".into())),
-                    vec![Term::Ident("n".into())]
+                    Box::new(STerm::Ident("double".into())),
+                    vec![STerm::Ident("n".into())]
                 )]
             ))
         );

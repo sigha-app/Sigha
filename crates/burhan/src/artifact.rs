@@ -84,12 +84,6 @@ pub const RULES: &[Rule] = &[
         needs_env: false,
     },
     Rule {
-        name: "mul_congr",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
         name: "subst_eq",
         args: 1,
         premises: 2,
@@ -184,30 +178,6 @@ pub const RULES: &[Rule] = &[
         needs_env: false,
     },
     Rule {
-        name: "zero_add_ax",
-        args: 1,
-        premises: 0,
-        needs_env: false,
-    },
-    Rule {
-        name: "succ_add_ax",
-        args: 2,
-        premises: 0,
-        needs_env: false,
-    },
-    Rule {
-        name: "zero_mul_ax",
-        args: 1,
-        premises: 0,
-        needs_env: false,
-    },
-    Rule {
-        name: "succ_mul_ax",
-        args: 2,
-        premises: 0,
-        needs_env: false,
-    },
-    Rule {
         name: "succ_congr",
         args: 0,
         premises: 1,
@@ -217,48 +187,6 @@ pub const RULES: &[Rule] = &[
         name: "succ_lit",
         args: 1,
         premises: 0,
-        needs_env: false,
-    },
-    Rule {
-        name: "succ_inj",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "succ_ne_zero",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "lit_ne",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "pow_zero",
-        args: 1,
-        premises: 0,
-        needs_env: false,
-    },
-    Rule {
-        name: "pow_succ",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "pow_zero_inv",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "pow_succ_inv",
-        args: 0,
-        premises: 1,
         needs_env: false,
     },
     Rule {
@@ -293,18 +221,6 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         name: "divmod_lt",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "z_intro",
-        args: 4,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "z_elim",
         args: 0,
         premises: 1,
         needs_env: false,
@@ -403,7 +319,6 @@ pub fn apply_with(
         "sym" => kernel::sym(&premises[0]).map_err(refused),
         "trans" => kernel::trans(&premises[0], &premises[1]).map_err(refused),
         "add_congr" => kernel::add_congr(&premises[0], &premises[1]).map_err(refused),
-        "mul_congr" => kernel::mul_congr(&premises[0], &premises[1]).map_err(refused),
         "all_elim" => kernel::all_elim(&premises[0], &term(0)?).map_err(refused),
         "all_intro" => kernel::all_intro(&name(0)?, &premises[0]).map_err(refused),
         "induction" => {
@@ -424,19 +339,8 @@ pub fn apply_with(
         "exists_elim" => {
             kernel::exists_elim(&premises[0], &name(0)?, &premises[1]).map_err(refused)
         }
-        "zero_add_ax" => kernel::zero_add_ax(&term(0)?).map_err(refused),
-        "succ_add_ax" => kernel::succ_add_ax(&term(0)?, &term(1)?).map_err(refused),
-        "zero_mul_ax" => kernel::zero_mul_ax(&term(0)?).map_err(refused),
-        "succ_mul_ax" => kernel::succ_mul_ax(&term(0)?, &term(1)?).map_err(refused),
         "succ_congr" => kernel::succ_congr(&premises[0]).map_err(refused),
         "succ_lit" => crate::numeral::succ_lit(num(0)?).map_err(refused),
-        "succ_inj" => kernel::succ_inj(&premises[0]).map_err(refused),
-        "succ_ne_zero" => kernel::succ_ne_zero(&premises[0]).map_err(refused),
-        "lit_ne" => kernel::lit_ne(&premises[0]).map_err(refused),
-        "pow_zero" => kernel::pow_zero(&term(0)?).map_err(refused),
-        "pow_succ" => kernel::pow_succ(&premises[0], &premises[1]).map_err(refused),
-        "pow_zero_inv" => kernel::pow_zero_inv(&premises[0]).map_err(refused),
-        "pow_succ_inv" => kernel::pow_succ_inv(&premises[0]).map_err(refused),
         "pow_congr" => kernel::pow_congr(&premises[0], &premises[1]).map_err(refused),
         "le_intro" => {
             kernel::le_intro(&term(0)?, &term(1)?, &term(2)?, &premises[0]).map_err(refused)
@@ -454,9 +358,7 @@ pub fn apply_with(
         .map_err(refused),
         "divmod_eq" => crate::divmod::divmod_eq(&premises[0]).map_err(refused),
         "divmod_lt" => crate::divmod::divmod_lt(&premises[0]).map_err(refused),
-        "z_intro" => kernel::z_intro(&term(0)?, &term(1)?, &term(2)?, &term(3)?, &premises[0])
             .map_err(refused),
-        "z_elim" => kernel::z_elim(&premises[0]).map_err(refused),
         "eval_lit" => {
             let op = match args[0].as_str() {
                 "add" => Op::Add,
