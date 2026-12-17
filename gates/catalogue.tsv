@@ -9,14 +9,14 @@
 # proving something else moves the fingerprint and turns the check red.
 #
 # module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint
-# unregistered_theorems: 1 function(s) of the 7 in crates/burhan/src that build
+# unregistered_theorems: 1 function(s) of the 6 in crates/burhan/src that build
 # a theorem and no `derived()` list names, and that are not a scheme: they state something the
 # index does not carry, so it is a theorem the index is missing. This is the number that is a
 # defect, and it must reach 0. A rise is a theorem that arrived without a list, and the names are
 # printed under this line.
 #   peano.rs::nothing_is_below_zero
 #
-# builders: 6 function(s) of the same 7 are schemes: they take arguments, or they
+# builders: 5 function(s) of the same 6 are schemes: they take arguments, or they
 # take none, a caller takes them apart with `all_elim`, and their bodies apply nothing but
 # `all_intro`, `all_elim` and `sym` over a theorem the index already carries. The index can only
 # reach one through a list that names it, and such a list was never going to hold one. Expected,
@@ -26,7 +26,6 @@
 #   peano.rs::add_succ_all
 #   peano.rs::distrib_all
 #   peano.rs::mul_comm_all
-#   script.rs::run
 # emittable: 311 theorem(s) of 325 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
