@@ -1606,6 +1606,19 @@ pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = 
 /// engine's library went. `induction` and `convert` are not refused here - they are
 /// not in the grammar, so a script that writes one stops at the parser.
 pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
+    run_script_traced(env, text, &mut |_, _| {})
+}
+
+/// The same interpreter, reporting the goal it is about to attack at each step.
+///
+/// `on_goal` is called with the step's number and the goal as that step sees it,
+/// before the step runs, so a caller can print the state a refusal happened in.
+/// The interpreter does not format anything itself: presentation is the caller's.
+pub fn run_script_traced<'e>(
+    env: &'e Env,
+    text: &str,
+    on_goal: &mut dyn FnMut(usize, &Prop),
+) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
     let mut goal = parsed.goal.clone();
     let mut builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>> = Vec::new();
@@ -1616,6 +1629,7 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
         if closed.is_some() {
             return Err(format!("step {number} comes after the goal was closed"));
         }
+        on_goal(number, &goal);
         use crate::source::Tactic as T;
         match step {
             T::Intros | T::Intro(_) => {
@@ -1683,20 +1697,36 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                         ))
                     }
                 };
-                // The hypothesis has to be able to bite. On a kernel whose
-                // arithmetic is a definition the term that carries it may be
-                // hidden under a definition (`S n + 0` is `S (n + 0)`), so the
-                // step reads the goal's computation first, then spends the
-                // hypothesis once, on the left side only: a rewrite that moved
-                // both sides could not be inverted at the same positions.
-                goal = Prop::Eq(rewrite(&l, &from, &to), r.clone());
+                // The hypothesis bites wherever it occurs, on either side of the
+                // goal and not only on the left: `(a + b) + k = N` has to be
+                // spendable inside the right side of a goal as readily as on the
+                // left, and a goal whose two sides both carry the term is the
+                // ordinary case, not the exception. The side reported to
+                // `subst_eq` is the side that actually changed, so the rule
+                // checks the positions the interpreter rewrote: a hypothesis that
+                // bit only the left stays a left rewrite and one that bit only
+                // the right is a right rewrite, which the rule could not have
+                // checked as `Both`.
+                let l2 = rewrite(&l, &from, &to);
+                let r2 = rewrite(&r, &from, &to);
+                let side = match (l2 != l, r2 != r) {
+                    (true, true) => Side::Both,
+                    (true, false) => Side::Left,
+                    (false, true) => Side::Right,
+                    (false, false) => {
+                        return Err(format!(
+                            "step {number} (`rewrite`): the hypothesis does not occur in the goal"
+                        ))
+                    }
+                };
+                goal = Prop::Eq(l2, r2);
                 builds.push(Box::new(move |t| {
                     let eq = assume(env, &h)?;
                     // Backwards: the proof is of the rewritten statement and the
                     // step hands back the statement before it. With `convert`
                     // gone there is no normalisation to spend first, so the
                     // hypothesis has to bite the goal exactly as it is written.
-                    subst_eq(env, &eq, &t, Side::Left, true)
+                    subst_eq(env, &eq, &t, side, true)
                 }));
             }
             T::Exists(witness) => {
