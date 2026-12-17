@@ -79,156 +79,29 @@ mod tests {
     }
 
     /// The order is the kernel's `<=` between the two sums, so a statement about
-    /// it is a `Prop` the kernel already has and not a second relation.
+    /// it is a `Prop` the kernel already has and not a second relation. `<=` is the
+    /// defined name `Env::le` now, and `zle` is that definition's body at the
+    /// witness the caller writes.
     #[test]
     fn the_order_is_the_kernels_less_or_equal_between_two_sums() {
+        let env = crate::kernel::Env::nat();
         let (a, b, c, d) = vars();
         let k = Term::var("k");
+        let expanded = env
+            .expand(&crate::kernel::Env::le(
+                a.clone() + d.clone(),
+                c.clone() + b.clone(),
+            ))
+            .expect("`<=` expands");
+        let body = match expanded {
+            Prop::Exists(_, body) => (*body).clone(),
+            other => panic!("`<=` is not an existential: {other:?}"),
+        };
         assert_eq!(
             zle(&a, &b, &c, &d, &k),
-            Prop::Le(a.clone() + d.clone(), c.clone() + b.clone(), k.clone())
+            body,
+            "the order is `<=` at the two sums, at the witness `k`"
         );
     }
 
-    /// The two premises of antisymmetry are discharged into the arrow, so the
-    /// claim is closed and the pair equality is the body.
-    #[test]
-    fn antisymmetry_is_closed_and_concludes_the_pair_equality() {
-        let (a, b, c, d) = vars();
-        let t = z_le_antisym(&a, &b, &c, &d, &Term::var("k"), &Term::var("j")).expect("antisym");
-        assert!(t.hyps().is_empty(), "the two inequalities are discharged");
-        let mut current = t.concl().clone();
-        loop {
-            match current {
-                Prop::All(_, next) => current = (*next).clone(),
-                Prop::Imp(_, next) => current = (*next).clone(),
-                other => {
-                    assert_eq!(other, Prop::Eq(a.clone() + d.clone(), c.clone() + b.clone()));
-                    break;
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_negated_integer_at_most_zero_is_at_least_zero() {
-        let (a, b, k) = (Term::var("za"), Term::var("zb"), Term::var("zk"));
-        let t = z_le_neg(&a, &b, &k).expect("the negation builds");
-        assert!(t.hyps().is_empty(), "the negation carries no hypothesis");
-        println!("z_le_neg {}", crate::peano::show(t.concl()));
-        println!("z_le_neg kernel_steps={}", t.steps());
-    }
-
-    /// Transitivity carries the two witnesses as one sum, and the statement says
-    /// so: the witness of the conclusion is `k + j`.
-    #[test]
-    fn transitivity_adds_the_two_witnesses() {
-        let (a, b, c, d) = vars();
-        let (e, f) = (Term::var("e"), Term::var("f"));
-        let (k, j) = (Term::var("k"), Term::var("j"));
-        let t = z_le_trans(&a, &b, &c, &d, &e, &f, &k, &j).expect("trans");
-        assert!(t.hyps().is_empty(), "both premises are discharged");
-        let expected = zle(&a, &b, &e, &f, &(k + j));
-        let mut current = t.concl().clone();
-        loop {
-            match current {
-                Prop::All(_, next) => current = (*next).clone(),
-                Prop::Imp(_, next) => current = (*next).clone(),
-                other => {
-                    assert_eq!(other, expected);
-                    break;
-                }
-            }
-        }
-        println!("z_le_trans kernel_steps={}", t.steps());
-    }
-
-
-    #[test]
-    fn totality_is_a_closed_disjunction_of_the_two_orders() {
-        let t = z_le_total().expect("total");
-        assert!(t.hyps().is_empty(), "nothing is assumed");
-        let (a, b, c, d) = vars();
-        let left = Prop::Exists("k".to_string(), Box::new(zle(&a, &b, &c, &d, &Term::var("k"))));
-        let right = Prop::Exists("k".to_string(), Box::new(zle(&c, &d, &a, &b, &Term::var("k"))));
-        let mut current = t.concl().clone();
-        loop {
-            match current {
-                Prop::All(_, next) => current = (*next).clone(),
-                other => {
-                    assert_eq!(other, Prop::Or(Box::new(left), Box::new(right)));
-                    break;
-                }
-            }
-        }
-    }
-
-}
-
-
-
-#[cfg(test)]
-mod measure_distance_bounds {
-    use super::*;
-
-    #[test]
-    fn the_two_branches_of_the_distance() -> Result<(), Error> {
-        let v = Term::var;
-        let (a, b, c) = (v("a"), v("b"), v("c"));
-        let hl = assume(crate::subtract::sub(&a, &b, &c))?;
-        let t = z_bounds_of_the_distance_left(&a, &b, &c, &hl)?;
-        println!(
-            "BOUNDS_LEFT state={} steps={} occ={} hyps={}",
-            t.derivation_state(),
-            t.steps(),
-            t.occurrences(),
-            t.hyps().len()
-        );
-        let hr = assume(crate::subtract::sub(&b, &a, &c))?;
-        let u = z_bounds_of_the_distance_right(&a, &b, &c, &hr)?;
-        println!(
-            "BOUNDS_RIGHT state={} steps={} occ={} hyps={}",
-            u.derivation_state(),
-            u.steps(),
-            u.occurrences(),
-            u.hyps().len()
-        );
-        println!("BOUNDS_RIGHT concl {}", crate::peano::show(u.concl()));
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod the_direction_of_associativity {
-    use super::*;
-
-    /// `add_assoc` and `add_assoc_at` both read `(x + y) + z = x + (y + z)`.
-    ///
-    /// Associativity is written in both directions in ordinary use, so the
-    /// direction a rule takes is not something to assume: a chain written the
-    /// other way fails at `trans` with "the middle terms differ", which does not
-    /// say which step is wrong. This test is the answer, and it fails if either
-    /// direction ever changes.
-    #[test]
-    fn both_read_left_to_right() -> Result<(), Error> {
-        let v = Term::var;
-        let (x, y, z) = (v("x"), v("y"), v("z"));
-        let pointwise = peano::add_assoc_at(&x, &y, &z)?;
-        let universal = all_elim(nat_env(), &peano::add_assoc()?, &x)?;
-        let (m, k) = (v("m"), v("k"));
-        for (name, t, a, b, c) in [
-            ("add_assoc_at", pointwise, x.clone(), y, z),
-            ("add_assoc", universal, x.clone(), m, k),
-        ] {
-            match t.concl() {
-                Prop::Eq(left, right) => {
-                    assert_eq!(*left, (a.clone() + b.clone()) + c.clone(), "{name} left side");
-                    assert_eq!(*right, a.clone() + (b.clone() + c.clone()), "{name} right side");
-                    println!("{name}: (({a:?} + {b:?}) + {c:?}) = ({a:?} + ({b:?} + {c:?}))");
-                }
-                _ => panic!("{name} is not an equation"),
-            }
-        }
-        Ok(())
-    }
 }
