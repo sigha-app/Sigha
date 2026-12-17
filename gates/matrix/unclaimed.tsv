@@ -292,6 +292,8 @@ norm_mul_imag	pending	eisenstein.rs
 norm_mul_is_multiplicative	pending	eisenstein.rs
 norm_mul_real	pending	eisenstein.rs
 norm_mul_z	pending	eisenstein.rs
+# pending: N(n + 0w) = (n, n*n). It is the norm of a real element, and the matrix's norm rows state the norm on a general pair; this one is the restriction to the real line, which no column names.
+norm_nat_at_real	pending	eisenstein.rs
 norm_nat_distance	pending	eisenstein.rs
 norm_nat_shape	pending	eisenstein.rs
 norm_nat_swap	pending	eisenstein.rs

@@ -202,6 +202,7 @@ norm_mul_imag	eisenstein	18151c8cf8ce4439
 norm_mul_is_multiplicative	eisenstein	bf62ff61d04725e0
 norm_mul_real	eisenstein	2c310781f27df8e7
 norm_mul_z	eisenstein	b904cf72fba14926
+norm_nat_at_real	eisenstein	f8dfc1ff161a686d
 norm_nat_distance	eisenstein	42060bec3403bd93
 norm_nat_shape	eisenstein	8010a2510e8656ba
 norm_nat_swap	eisenstein	f303de4562383cd3

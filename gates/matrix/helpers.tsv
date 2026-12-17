@@ -205,7 +205,7 @@ derived	c3.rs	0b53a0dc2fecf184
 derived	data.rs	49de90a831eeef99
 derived	divmod.rs	6703180e5ce3c2fd
 derived	dual.rs	7b54d992ee180cb5
-derived	eisenstein.rs	eae3b2389b4f62fc
+derived	eisenstein.rs	48d82db3ca7284a3
 derived	eisenstein_nt.rs	ee0d7c39db235e4c
 derived	fraction.rs	60fe73a18e189b8a
 derived	gauss.rs	83309a339e3aabf3
@@ -580,6 +580,7 @@ norm_mul_is_multiplicative	eisenstein.rs	0ae185f67202020c
 norm_mul_real	eisenstein.rs	bb46e64af4d1634a
 norm_mul_z	eisenstein.rs	81d14c15d5039973
 norm_nat	eisenstein.rs	368c4f4d4f12b569
+norm_nat_at_real	eisenstein.rs	9faa06d9ed7750d2
 norm_nat_distance	eisenstein.rs	3945b809988e9917
 norm_nat_shape	eisenstein.rs	aae97b3830cc603f
 norm_nat_swap	eisenstein.rs	865832bbc902c0b5
