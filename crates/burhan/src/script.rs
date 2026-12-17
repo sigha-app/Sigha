@@ -91,11 +91,21 @@ use crate::kernel::{Prop, Thm};
 use crate::prove::{run_script, Limits};
 use crate::source::{self, Tactic};
 
-/// The format version a script opens with.
-pub const FORMAT_VERSION: u16 = 1;
-
-/// The first line of a text script.
+/// The first line of a text script: the format version, in the one place it is
+/// written.
 pub const HEADER: &str = "script 1";
+
+/// The first byte a JSON string may hold unescaped.
+///
+/// Everything below it is a control character, and the format says a string
+/// carries one escaped or not at all.
+const CONTROL_LIMIT: u8 = 0x20;
+
+/// The first byte that is not a character on its own.
+///
+/// At or above it UTF-8 starts a sequence, and the reader takes the whole one
+/// instead of reading the byte as a character.
+const SEQUENCE_LIMIT: u8 = 0x80;
 
 /// One script: the goal it states, and the steps that prove it.
 ///
@@ -575,13 +585,13 @@ impl Reader<'_> {
                         }
                     }
                 }
-                other if other < 0x20 => {
+                other if other < CONTROL_LIMIT => {
                     return Err("a string holds a control character".to_string())
                 }
                 other => {
                     // The bytes of a UTF-8 sequence arrive whole or the document
                     // is not text; `from_utf8` on the single byte says which.
-                    if other < 0x80 {
+                    if other < SEQUENCE_LIMIT {
                         out.push(other as char);
                     } else {
                         let start = self.at - 1;
