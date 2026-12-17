@@ -2282,11 +2282,22 @@ fn check_pin(root: &Path, built: &Built) -> i32 {
     // matches a tree whose theorems say something else is the one failure the
     // counts cannot see.
     let statements_path = root.join(STATEMENTS);
-    // An absent ledger is zero rows, not a failure: the statement list was removed on
-    // the user's instruction, and a check that cannot run without it would report a
-    // missing file as a broken tree. A ledger that comes back - `--write` makes one as
-    // soon as a theorem closes - is read and compared as before.
-    let statements_have = std::fs::read_to_string(&statements_path).unwrap_or_default();
+    // A pin that cannot be read is not a pin that matches. An absent ledger used to read
+    // as zero rows, which let the check pass while comparing nothing - the same failure
+    // as a gate whose subject is gone, and the reason this one is being retired rather
+    // than trusted. A missing file is a hard failure here; a ledger with no rows is a
+    // ledger that says the tree has no theorems, which the counts above have to agree
+    // with before this line is reached.
+    let statements_have = match std::fs::read_to_string(&statements_path) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln!(
+                "catalogue: {STATEMENTS} cannot be read ({e}), and a pin that cannot be read is \
+                 not a pin that matches"
+            );
+            return 1;
+        }
+    };
     let moved = moved_statements(&statements_have, &built.statements_text());
     if !moved.is_empty() {
         for m in &moved {

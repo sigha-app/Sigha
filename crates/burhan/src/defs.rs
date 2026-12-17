@@ -342,11 +342,6 @@ impl Defs {
         self.expand(&e)
     }
 
-    /// Parse a proposition written with names and return what it means.
-    pub fn equation(&self, s: &str) -> Result<Prop, String> {
-        let p = chain::prop_of(s)?;
-        self.expand_prop(&p)
-    }
 }
 
 /// Every definition name a proposition mentions.
@@ -454,4 +449,3 @@ fn called(e: &Term) -> Vec<String> {
     go(e, &mut out);
     out
 }
-

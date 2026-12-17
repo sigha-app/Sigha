@@ -56,16 +56,9 @@ pub fn unpack(p: &Prop) -> Option<(Term, Term, Term, Term, Term)> {
     Some((a.clone(), k.clone(), q.clone(), r.clone(), w.clone()))
 }
 
-
-
-
 fn parts(t: &Thm) -> Result<(Term, Term, Term, Term, Term), Error> {
     unpack(t.concl()).ok_or(Error::Shape("expected a division with remainder"))
 }
-
-
-
-
 
 /// `exists x. body` read as `(x, body[x := witness])`: the binder's name and the
 /// body at the name the caller opens it at.
@@ -75,19 +68,6 @@ fn open_one(p: &Prop, witness: &Term) -> Result<(String, Prop), Error> {
         _ => Err(Error::Shape("open_one: not an existential")),
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 /// `pictures * (w*h + 2*(qw + rw)*(qh + rh)) <= budget`  |-
 /// `pictures * (w*h) <= budget`, where `DivMod(w, 2, qw, rw, _)` and
@@ -114,47 +94,10 @@ pub struct Picture<'a> {
     pub pictures: &'a Term,
 }
 
-
 /// `x * 1 = x`.
-
-
-
-
-
-/// `exists q r w. DivMod(a, k, q, r, w)`, the statement a total division makes.
-fn total_at(a: &Term, k: &Term) -> Prop {
-    let dm = crate::divmod::divmod(&a.clone(), &k.clone(), &Term::var("q"), &Term::var("r"), &Term::var("w"));
-    Prop::Exists(
-        "w".to_string(),
-        Box::new(Prop::Exists(
-            "r".to_string(),
-            Box::new(Prop::Exists("q".to_string(), Box::new(dm))),
-        )),
-    )
-}
-
-
-
-
-/// The body of [`nearest_division`], as a proposition: the quotient is `q`, the
-/// distance is `d`, and `2d + v` is the divisor.
-fn nearest_body(a: &Term, k: &Term, q: &Term, d: &Term, v: &Term, two: &Term) -> Prop {
-    Prop::And(
-        Box::new(Prop::Or(
-            Box::new(Prop::Eq(
-                a.clone() + d.clone(),
-                Term::Succ(Box::new(q.clone())) * k.clone(),
-            )),
-            Box::new(Prop::Eq(q.clone() * k.clone() + d.clone(), a.clone())),
-        )),
-        Box::new(Prop::Eq(two.clone() * d.clone() + v.clone(), k.clone())),
-    )
-}
-
 
 /// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about division";
-
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
@@ -280,7 +223,3 @@ cell! {
     shape: "-",
     note: "the dividend's transport and the divisor's, both derived from `divmod_intro` and the two equations a division carries; `Ceil` still has none, and it cannot have one from a `Ceil` theorem alone because the theorem does not carry the `S(e) = k` premise `ceil_intro` checks",
 }
-
-
-
-

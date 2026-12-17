@@ -115,26 +115,9 @@
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro, false_elim, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans};
 use crate::kernel::subst_var as subst;
-use crate::{divmod, order, show, total};
+use crate::{divmod, order, show};
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
-
-/// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
-/// `a² − ab + b²` written without a subtraction.
-///
-/// The distance is one of the two directions, `b + k = a` or `a + k = b`, and the
-/// value is `k*k + a*b`, which is `(a − b)² + ab` with the difference standing in
-/// as the witness. At `a = b` both directions hold at `k = 0` and both give the
-/// same value, which is what `norm_nat_unique` turns into one value per pair.
-pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
-    Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
-}
-
-
-
-
-
-
 
 /// `4*(k*k + (v+k)*v) = ((v+k)+v)*((v+k)+v) + 3*(k*k)`: four times the norm is a
 /// sum of two squares.
@@ -143,16 +126,12 @@ pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
 /// `k` the norm already carries. Both sides are carried to `4*(k*k + (v*v + v*k))`:
 /// nothing is subtracted, so a bound on the norm is a bound on two squares.
 
-
 /// `((v+k)+v)*((v+k)+v) = 4*(v*v + v*k) + k*k`: the square of the sum, with the
 /// numeral work done by `four_at`.
 ///
 /// The right-hand side of `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`.
 
-
-
 /// `3*x = (x+x) + x`: the numeral three is two plus one.
-
 
 /// `(x+x)*(x+x) = 4*(x*x)`: the square of a double is four times the square.
 ///
@@ -160,86 +139,11 @@ pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
 /// on a coordinate is stated at its double; a bound on a square then has to read
 /// the doubled coordinate's square as four squares, and this is that step.
 
-
 /// `(x+x)*(y+y) = 4*(x*y)`: a double times a double is four times the product.
 ///
 /// The cross term `u*v` of the form is bounded by the product of the two
 /// doubled coordinates, and this is the step that reads that product back as
 /// four times `u*v`.
-
-
-
-
-
-
-
-
-
-
-
-
-
-/// `NormZ(a1, b1, a2, b2, n)`: the norm of the point `(a1 - b1, a2 - b2)`, with the
-/// subtraction carried as a pair of naturals rather than as a negative number.
-///
-/// `x = a1 - b1` and `y = a2 - b2`, and the value is `x*x - x*y + y*y`. Expanded,
-/// the positive terms are `a1*a1 + b1*b1 + a2*a2 + b2*b2 + a1*b2 + b1*a2` and the
-/// negative ones are `2*a1*b1 + a1*a2 + b1*b2 + 2*a2*b2`, so the value is written
-/// the way this tree writes every value it cannot name as a term: one equation
-/// between two sums of naturals, `n + negative = positive`. A pair `(a, b)` is the
-/// signed coordinate `a - b`, which is the shape the integers already have here,
-/// and the two coordinates are a pair of pairs.
-pub fn norm_z(a1: &Term, b1: &Term, a2: &Term, b2: &Term, n: &Term) -> Prop {
-    let positive = (a1.clone() * a1.clone())
-        + (b1.clone() * b1.clone())
-        + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
-        + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()));
-    let negative = (Term::lit(2) * (a1.clone() * b1.clone()))
-        + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
-        + (Term::lit(2) * (a2.clone() * b2.clone()));
-    Prop::Eq(n.clone() + negative, positive)
-}
-
-
-
-/// `b + k = a or a + k = b`: `k` is the distance between the two coordinates.
-fn apart(a: &Term, b: &Term, k: &Term) -> Prop {
-    Prop::Or(
-        Box::new(Prop::Eq(b.clone() + k.clone(), a.clone())),
-        Box::new(Prop::Eq(a.clone() + k.clone(), b.clone())),
-    )
-}
-
-/// `n = k*k + a*b`: the value half of the relation.
-fn value(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
-    Prop::Eq(n.clone(), (k.clone() * k.clone()) + (a.clone() * b.clone()))
-}
-
-/// `exists k. a + k = b`, which is the shape `total::le_total` states.
-fn le_at(a: &Term, b: &Term) -> Prop {
-    Prop::Exists(
-        "k".to_string(),
-        Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
-    )
-}
-
-/// `exists k n. NormNat(a, b, k, n)`.
-fn norm_at(a: &Term, b: &Term) -> Prop {
-    Prop::Exists(
-        "k".to_string(),
-        Box::new(Prop::Exists(
-            "n".to_string(),
-            Box::new(norm_nat(a, b, &Term::var("k"), &Term::var("n"))),
-        )),
-    )
-}
-
-
-
-
-
-
-
 
 /// The four coordinates of an element of `Z[w]`: `(r1 - r2) + (i1 - i2)w`.
 ///
@@ -265,13 +169,6 @@ impl Coords {
     }
 }
 
-
-
-
-
-
-
-
 /// The four coordinates of the product `x * y` in `Z[w]`, as pairs of naturals.
 ///
 /// `x` is `(a1 - a2) + (b1 - b2)w` and `y` is `(c1 - c2) + (d1 - d2)w`, and
@@ -296,15 +193,6 @@ pub(crate) fn mul_coordinates(x: &Coords, y: &Coords) -> Coords {
     }
 }
 
-
-
-
-
-
-
-
-
-
 /// The right-nested form of a list of terms: `t1 + (t2 + (t3 + t4))`.
 fn right_of(ts: &[Term]) -> Term {
     let mut acc = ts[ts.len() - 1].clone();
@@ -314,9 +202,6 @@ fn right_of(ts: &[Term]) -> Term {
     acc
 }
 
-
-
-
 /// How many steps the term matcher may take before it gives up.
 ///
 /// A proof search that loops is worse than one that refuses: a refusal names the
@@ -324,10 +209,6 @@ fn right_of(ts: &[Term]) -> Term {
 /// shrinks its left side every step, so this never trips on a real match; it is
 /// here so that a shape nobody anticipated comes back as `Shape` and not as a hang.
 const MATCH_BUDGET: u32 = 200_000;
-
-
-
-
 
 /// `pos(s)` as `norm_z` writes it, before anything is opened.
 fn norm_positive_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
@@ -346,42 +227,30 @@ fn norm_negative_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
         + (Term::lit(2) * (a2.clone() * b2.clone()))
 }
 
-
-
-
-
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two
 /// factors, and a coefficient of three on each makes six. The kernel has no
 /// scalar multiplication to lean on: the six comes from `(3+3)*x`.
 
-
 /// `3*(ad+bc)² = 3a²d² + 6abcd + 3b²c²`: the cross square of the identity with its
 /// coefficient carried through and its two middle terms added together.
-
 
 /// `(x*y)*(z*w) = (x*z)*(y*w)`: `y` and `z` trade places across the two halves.
 ///
 /// Five steps and nothing else moves: `z` is brought inside the first half, traded
 /// with `y`, and taken back out.
 
-
 /// `(a*a)*(3*(d*d)) = 3*((a*a)*(d*d))`: the coefficient three comes out of the
 /// right factor.
-
 
 /// `(3*(b*b))*(3*(d*d)) = 9*((b*d)*(b*d))`: the two threes make a nine, and the
 /// two squares of a product are the square of the product.
 
-
 /// The left side of the identity, carried to one shape: five terms,
 /// `a²c² + 3(b²c²) + 3(a²d²) + 9(bd)² + 6abcd`.
 
-
-
 /// The right side of the identity, carried to the left side's five terms.
-
 
 /// The closed Brahmagupta identity:
 /// `(a²+3b²)(c²+3d²) + 6abcd = (ac)² + 9(bd)² + 3(ad+bc)²`.
@@ -390,24 +259,17 @@ fn norm_negative_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
 /// subtracted and nothing is divided, so it holds at zero coordinates as well; the
 /// difference `ac - 3bd` enters later, through its square.
 
-
 /// `(3*x)*(3*x) = 9*(x*x)`: two threes on one factor make a nine.
-
 
 /// `(b*d)*(a*c) = (a*b)*(c*d)`: the product of the two coordinates read one way is
 /// the four coordinates read the other.
 
-
 /// `6*(3*x) = 18*x`: six threes are eighteen.
-
 
 /// `k*(3*x) = 3*(k*x)`: the coefficient comes out of the factor the distance
 /// multiplies.
 
-
 /// `9*x + 9*x = 18*x`: the two nines of a doubled term come back as eighteen.
-
-
 
 /// `((3bd)² + k*(3bd)) + ((3bd)*k + k²) = k² + (9*(bd)² + 6*(bd)*k)`: the square of
 /// `3*(b*d) + k`, opened and read as a value in `bd` and `k`.
@@ -415,21 +277,10 @@ fn norm_negative_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
 /// This is `(ac)²` once the hypothesis says `3*(b*d) + k = a*c`, written without
 /// the hypothesis so that it is a statement about the terms themselves.
 
-
-
-
 /// `2*x = x + x`: the numeral two is one plus one.
-
-
 
 /// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened: `(a*d + b*c)*(a*d + b*c)`
 /// as a sum of three monomials.
-
-
-
-
-
-
 
 /// Whether `target` sits somewhere inside `e`.
 fn holds(e: &Term, target: &Term) -> bool {
@@ -447,26 +298,6 @@ fn holds(e: &Term, target: &Term) -> bool {
 
 /// `(x+y) + (z+w) = (x+z) + (y+w)`: four summands, two pairings.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /// Conjugation on the signed natural pairs for `c + dω`.
 /// `N(ω)=1`, so `conj(ω)=ω⁻¹=ω²=-1-ω`. Thus the real coordinate
 /// changes from `c` to `c-d`, and the imaginary coordinate changes to `-d`.
@@ -478,25 +309,6 @@ fn conjugate_coords(z: &Coords) -> Coords {
         i2: z.i1.clone(),
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // ---------------------------------------------------------------------------
 // The element's own laws: `Z[w]` as a ring and not as four coordinates.
@@ -516,27 +328,6 @@ pub(crate) fn element_eq(x: &Coords, y: &Coords) -> Prop {
     )
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // ---------------------------------------------------------------------------
 // Sums of monomials, matched by hand
 // ---------------------------------------------------------------------------
@@ -554,11 +345,6 @@ fn shape_key(e: &Term) -> String {
     format!("{e:?}")
 }
 
-
-
-
-
-
 /// `forall b k. k*k + (b + k)*b = (b + k)*k + b*b`: the norm has two shapes and
 /// they are the same number.
 ///
@@ -568,17 +354,6 @@ fn shape_key(e: &Term) -> String {
 /// one `mul_comm` on `k*b` and the summands moved.
 pub const NORM_NAT_SHAPE: &str =
     "script 1\ngoal: forall b. forall k. k * k + (b + k) * b = (b + k) * k + b * b\nsteps:\n  intros\n  identity\n";
-
-
-
-
-
-
-
-
-
-
-
 
 // ---------------------------------------------------------------------------
 // The algorithm the lower bound is about.
@@ -715,15 +490,12 @@ pub(crate) fn three_product_witnesses() -> Vec<Term> {
     out
 }
 
-
 /// The witness slots of `algorithm_body` with the first `m` filled and the rest free.
 fn w_prefix(ws: &[Term], m: usize) -> Vec<Option<Term>> {
     (0..ws.len())
         .map(|i| if i < m { Some(ws[i].clone()) } else { None })
         .collect()
 }
-
-
 
 // ---------------------------------------------------------------------------
 // The product as three products.
@@ -744,18 +516,6 @@ fn w_prefix(ws: &[Term], m: usize) -> Vec<Option<Term>> {
 // says that no algorithm of length two exists: that is a different statement
 // about every pair of linear forms, and this module cannot state it.
 
-
-
-
-
-
-
-
-
-
-
-
-
 /// `4*(p*p + p*q + q*q) = (2p+q)*(2p+q) + 3*(q*q)`: the opposite-sign form as
 /// two squares.
 ///
@@ -763,92 +523,6 @@ fn w_prefix(ws: &[Term], m: usize) -> Vec<Option<Term>> {
 /// The mixed sign is `p^2 + pq + q^2`, and four of it is `(2p+q)^2 + 3q^2` - the
 /// same shape at `m = 2p+q` and `d = q`, which is what lets the sharp chain run
 /// unchanged on the other two corners of the fundamental parallelogram.
-
-
-
-
-
-
-
-
-
-/// `exists k. x + k = y`, the shape an inequality takes when the witness is not
-/// the caller's to name.
-fn le_exists(x: &Term, y: &Term, binder: &str) -> Prop {
-    Prop::Exists(
-        binder.to_string(),
-        Box::new(Prop::Eq(x.clone() + Term::var(binder), y.clone())),
-    )
-}
-
-
-/// The four condition pairs a corner of the fundamental domain can take.
-///
-/// `c00` and `c11` are the same-sign corners, `c10` and `c01` the mixed ones.
-/// Each is the entry `region_same` or `region_mixed` reads, with the witnesses
-/// existentially bound so that a branch can introduce its own.
-fn cond_00(a: &Term, b: &Term, bound: &Term) -> Prop {
-    let two = Term::lit(2);
-    Prop::And(
-        Box::new(le_exists(
-            &(two.clone() * a.clone()),
-            &(b.clone() + bound.clone()),
-            "k00a",
-        )),
-        Box::new(Prop::And(
-            Box::new(le_exists(
-                &(two * b.clone()),
-                &(a.clone() + bound.clone()),
-                "k00b",
-            )),
-            Box::new(le_exists(
-                &(a.clone() + b.clone()),
-                &bound.clone(),
-                "k00c",
-            )),
-        )),
-    )
-}
-
-fn cond_11(a: &Term, b: &Term, bound: &Term) -> Prop {
-    let two = Term::lit(2);
-    Prop::And(
-        Box::new(le_exists(&b.clone(), &(two.clone() * a.clone()), "k11a")),
-        Box::new(Prop::And(
-            Box::new(le_exists(&a.clone(), &(two * b.clone()), "k11b")),
-            Box::new(le_exists(
-                &bound.clone(),
-                &(a.clone() + b.clone()),
-                "k11c",
-            )),
-        )),
-    )
-}
-
-fn cond_10(a: &Term, b: &Term, bound: &Term) -> Prop {
-    let two = Term::lit(2);
-    Prop::And(
-        Box::new(le_exists(
-            &(bound.clone() + b.clone()),
-            &(two.clone() * a.clone()),
-            "k10a",
-        )),
-        Box::new(le_exists(&(two * b.clone()), &a.clone(), "k10b")),
-    )
-}
-
-fn cond_01(a: &Term, b: &Term, bound: &Term) -> Prop {
-    let two = Term::lit(2);
-    Prop::And(
-        Box::new(le_exists(
-            &(bound.clone() + a.clone()),
-            &(two.clone() * b.clone()),
-            "k01a",
-        )),
-        Box::new(le_exists(&(two * a.clone()), &b.clone(), "k01b")),
-    )
-}
-
 
 /// The two sides of a disjunction, for a caller that has to name them.
 fn or_parts(t: &Thm) -> Result<(Prop, Prop), Error> {
@@ -858,10 +532,8 @@ fn or_parts(t: &Thm) -> Result<(Prop, Prop), Error> {
     }
 }
 
-
 /// How many times `rewrite_all` may re-enter before it gives up.
 const REWRITE_BUDGET: u32 = 100_000;
-
 
 /// The positive and negative halves of `norm_z` at a point whose two coordinates
 /// are unsigned, i.e. at `(a1, 0, a2, 0)`.
@@ -876,15 +548,6 @@ fn octant_halves(a1: &Term, a2: &Term) -> (Term, Term) {
         + (Term::lit(2) * (a2.clone() * zero.clone()));
     (positive, negative)
 }
-
-
-
-
-
-
-
-
-
 
 /// The four naturals `ω` sends `(a1, b1, a2, b2)` to.
 fn omega_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term, Term) {
@@ -902,15 +565,6 @@ fn omega2_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term
     omega_point(&c1, &d1, &c2, &d2)
 }
 
-
-
-
-
-
-
-
-
-
 /// `3*(m*m) + (m+2k)*(m+2k) + 4*(m*k) = 4*((m+k)*(m+k))`: the gap is `4*m*k`.
 ///
 /// This is the identity the sharp constant turns on. The 3/4 bound bounds three
@@ -919,7 +573,6 @@ fn omega2_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term
 /// missing to make it `4*(m+k)^2`. Both sides are carried to a sum of the three
 /// atoms `m*m`, `m*k`, `k*k`, and the two are the same sum - four `m*m`, eight
 /// `m*k`, four `k*k` - so `align` closes it once the expansions are written.
-
 
 /// `3*(1*1 + 2*1) = 3*3`: the bound `3*N(r) <= N(beta)` is attained, so the
 /// constant cannot be lowered.
@@ -935,10 +588,8 @@ fn omega2_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term
 /// every pair and every `N`, is the region lemma that is not in the tree yet;
 /// this theorem is what says the constant in it is the right one.
 
-
 /// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
-
 
 /// `6*((a*b)*(c*d)) = (a*c)*(3*(b*d)) + (3*(b*d))*(a*c)`.
 ///
@@ -946,20 +597,6 @@ pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
 /// integer coordinates of `a*c - 3*b*d` actually form. Both sides are the same
 /// six products; the point is the shape, because `(a*c)*(3*(b*d))` is the first
 /// coordinate of `k*k` for `k = a*c - 3*b*d` read as a pair.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 #[cfg(test)]
 mod tests {
@@ -1008,53 +645,7 @@ mod tests {
 
     use super::*;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 }
-
 
 /// A right-nested product of a factor list, as a term.
 fn nest_right_value(v: &[Term]) -> Result<Term, Error> {
@@ -1069,17 +660,6 @@ fn nest_right_value(v: &[Term]) -> Result<Term, Error> {
     Ok(acc)
 }
 
-
-
-
-
-
-
-
-
-
-
-
 /// How many summands a term carries once every bracket is open.
 pub fn leaf_count(e: &Term) -> usize {
     match e {
@@ -1089,13 +669,6 @@ pub fn leaf_count(e: &Term) -> usize {
 }
 
 // TEMP MIRROR BUILD
-
-
-
-
-
-
-
 
 /// The four binder names `difference_division` closes its existential chain at,
 /// outermost first.
@@ -1115,18 +688,12 @@ pub const DIFFERENCE_DIVISION_NAMES: [&str; 4] = ["d", "v", "q2", "q1"];
 /// writes the four strings out.
 pub const DIFFERENCE_DIVISION_NAMED_NAMES: [&str; 4] = ["b", "vb", "q4", "q3"];
 
-
-
 /// Only the hand-written reference under `cfg(test)` peels a four-binder chain by
 /// name now: the script takes the names from the theorem with [`crate::peel!`].
-
-
-
 
 #[cfg(test)]
 mod coordinate_division_measured {
     use crate::kernel::*;
-
 
     fn fnv(bytes: &[u8]) -> u64 {
         let mut h: u64 = 0xcbf29ce484222325;
@@ -1139,11 +706,7 @@ mod coordinate_division_measured {
 
 }
 
-
 // ---- M1: the norm is zero only at zero, for a signed point ----
-
-
-
 
 /// One of the four cases: `h1 : p1 + k1 = q1` and `h2 : p2 + k2 = q2`, with
 /// `positive`/`negative` the two halves of the norm equation and `h_norm` the
@@ -1155,14 +718,12 @@ mod coordinate_division_measured {
 // making any of them optional, and would hide which one the proof is reading. This is the case
 // the lint names, not a signature that grew.
 
-
 // The second case: the same coordinates without the second point's `k2` and `h2`, ten in all,
 // and the same reason - they belong to the statement the proof is about, not to the function.
 
 #[cfg(test)]
 mod measure_quarter {
     use super::*;
-
 
 }
 
@@ -1207,7 +768,3 @@ mod measure_remainder_times_the_mirror {
     use super::*;
 
 }
-
-
-
-
