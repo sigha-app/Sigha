@@ -241,17 +241,12 @@ The sharp bound is not a result beside the division; it is the division.
 - **measured** that test assumes the bridge rather than building it: `eisenstein.rs:6009` is
   `let hb = assume(bridge_hyp.clone()).expect("bridge");`, and the hypothesis it assumes is
   `(N*N)*Nr = M*n`. Nothing in the tree produces that equation.
-- **absent** the bridge `N(alpha - q*beta) * N(beta) = N(rho)` at general elements. What is
-  registered is a four-variable slice of the `Z[omega]` multiplicativity -
-  `norm_mul_is_multiplicative` (`eisenstein.rs:6300`, 30,412 steps / 303,322 occurrences,
-  `emittable`), whose statement fixes the two "negative half" coordinates at `0` - and the
-  eight-variable multiplicativity on the other carrier, `norm_mul_z` (`eisenstein.rs:5353`,
-  7,638 / 29,370, over `a*a + 3*b*b`). Neither is the bridge.
-- **absent** `N(beta) = 0 -> beta = 0`. `norm_zero_only_at_zero` was registered and went with
-  `ring.rs` in `a19ab833` (`docs/removed-theorems.md:30`, 209,581 steps by the README); the
-  direction that survives is the other one, `norm_is_zero_at_zero` (`eisenstein.rs:2456`,
-  74 / 204). Without it `beta != 0` does not give `N(beta) > 0`, and `N(beta) > 0` is the
-  hypothesis the first line of this section needs.
+- **absent** the bridge `N(alpha - q*beta) * N(beta) = N(rho)` at general elements, and
+  nothing else states it either: no multiplicativity of the norm on either carrier is a
+  theorem of this tree, in four variables or eight.
+- **absent** `N(beta) = 0 -> beta = 0`, and the other direction with it. The tree states
+  nothing about the norm at all, so `beta != 0` does not give `N(beta) > 0`, and
+  `N(beta) > 0` is the hypothesis the first line of this section needs.
 - **measured** the piece between those two - a nonzero natural is a successor - is
   `succ_of_ne_zero` (`eisenstein.rs:4759`), and it is not registered either:
   `git grep -n '"succ_of_ne_zero"' 4c36699b -- crates/` prints nothing, and its only caller is
@@ -304,21 +299,15 @@ EOF
   given with three numbers and is run with `d = 0`; the conclusion does not depend on the
   completion, because the identity is a polynomial identity and the expansion above is the
   general one.
-- **measured** the slice that is registered: `norm_mul_is_multiplicative`
-  (`eisenstein.rs:6300`, 30,412 steps / **303,322 occurrences**, `emittable`) proves the
-  identity at four variables, on the slice whose second half of each coordinate is the
-  literal `0` (`eisenstein.rs:6308-6309`).
 - **measured** the general eight-variable statement was priced by an unregistered
   `#[cfg(test)]` probe on `8ce33113` - built, measured, and reverted before any commit:
   `derived()` was never touched, the catalogue never saw it, and it is in no tree and no
   commit, so `git grep` will not find it. It costs **373,071 steps / 1,857,353 occurrences**,
-  `emittable`, no hypotheses, against 303,322 occurrences for the four-variable slice.
-  Building it needs a 256 MB thread stack; at the default the stack overflows.
-- **absent** the general eight-variable statement is not registered at `2e058887`, which is
-  why the price above had to come from a probe. The nearest rows over eight coordinates are
-  `norm_mul_real` (`eisenstein.rs:2117`, 401 steps / 8,425 occurrences) and `norm_mul_imag`
-  (`:2129`, 683 / 20,551), and they are the two per-axis products inside such a proof, not
-  the multiplicativity itself. `norm_mul_z` is the same statement on the other carrier.
+  `emittable`, no hypotheses. Building it needs a 256 MB thread stack; at the default the
+  stack overflows.
+- **absent** no theorem of this tree states it, at any width. The nearest rows over eight
+  coordinates were the two per-axis products inside such a proof, and they are not
+  the multiplicativity itself.
 
 The zero-monomial difference says what kind of statement this is: there is no content in it, so
 a structural justification exists in principle. What the eight variables add is coordinates the
