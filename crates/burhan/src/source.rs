@@ -187,6 +187,21 @@ pub enum Tactic {
     /// environment's `add` and `mul`. The kernel's own computational rule, and
     /// the one the migrated theorems are written with.
     Identity,
+    /// `no_confusion`: close a `False` goal from a hypothesis that is an equation
+    /// between two different constructors, reducing both sides first.
+    ///
+    /// The step the refutations needed: `false_elim` spends a `False` and nothing
+    /// made one, so `8 = 9 -> False` could be stated and not closed. The sides are
+    /// reduced before the heads are read, because `2 ^ 0 = 2` is not two
+    /// constructor terms until `2 ^ 0` is one.
+    NoConfusion,
+    /// `trans`: close an equation goal by chaining two hypotheses, in either
+    /// orientation.
+    ///
+    /// The combinator `rewrite` cannot stand in for: rewriting spends a
+    /// hypothesis on the goal's terms, and this joins two hypotheses at a middle
+    /// term neither of them mentions in the goal.
+    Trans,
     /// `rewrite`: rewrite the goal's left side with the last hypothesis, which
     /// is an equation.
     Rewrite,
@@ -474,6 +489,8 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
+        Tactic::NoConfusion => "no_confusion".into(),
+        Tactic::Trans => "trans".into(),
         Tactic::Induction => "induction".into(),
     }
 }
@@ -1014,6 +1031,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 let (fresh, _) = c.ident()?;
                 tactics.push(Tactic::Obtain(fresh));
             }
+            "no_confusion" => tactics.push(Tactic::NoConfusion),
+            "trans" => tactics.push(Tactic::Trans),
             "rewrite" => tactics.push(Tactic::Rewrite),
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),

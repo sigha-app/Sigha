@@ -2242,6 +2242,125 @@ pub fn run_script_traced<'e>(
                     subst_eq(env, &eq, &t, side, true)
                 }));
             }
+            T::Trans => {
+                // Two hypotheses joined at a middle term: `c = d` from `2 ^ b = c`
+                // and `2 ^ b = d`, which is `c = 2 ^ b` reversed and then
+                // transitivity. The middle term is one the goal does not mention,
+                // which is why a rewrite cannot do this and a chain can.
+                let (a, b) = match &goal {
+                    Prop::Eq(a, b) => (a.clone(), b.clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`trans`): the goal is not an equation: {goal:?}"
+                        ))
+                    }
+                };
+                let mut equations: Vec<(Term, Term, &Prop)> = Vec::new();
+                for h in hyps.iter() {
+                    if let Prop::Eq(l, r) = h {
+                        equations.push((l.clone(), r.clone(), h));
+                    }
+                }
+                let mut closed_by = None;
+                'outer: for (first, h1) in equations.iter().map(|(l, r, h)| ((l, r), h)) {
+                    for (second, h2) in equations.iter().map(|(l, r, h)| ((l, r), h)) {
+                        // Four joins: each hypothesis may be spent forwards or
+                        // backwards, and the chain has to start at the goal's left
+                        // side and end at its right.
+                        let left = [
+                            (first.0, first.1, false),
+                            (first.1, first.0, true),
+                        ];
+                        let right = [
+                            (second.0, second.1, false),
+                            (second.1, second.0, true),
+                        ];
+                        for (l1, r1, back1) in left {
+                            for (l2, r2, back2) in right {
+                                if l1 != &a || r1 != l2 || r2 != &b {
+                                    continue;
+                                }
+                                let start = assume(env, h1).map_err(|e| {
+                                    format!("step {number} (`trans`): {e:?}")
+                                })?;
+                                let start = if back1 {
+                                    sym(env, &start).map_err(|e| {
+                                        format!("step {number} (`trans`): {e:?}")
+                                    })?
+                                } else {
+                                    start
+                                };
+                                let end = assume(env, h2).map_err(|e| {
+                                    format!("step {number} (`trans`): {e:?}")
+                                })?;
+                                let end = if back2 {
+                                    sym(env, &end).map_err(|e| {
+                                        format!("step {number} (`trans`): {e:?}")
+                                    })?
+                                } else {
+                                    end
+                                };
+                                closed_by = Some(trans(env, &start, &end).map_err(|e| {
+                                    format!("step {number} (`trans`): {e:?}")
+                                })?);
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+                let Some(theorem) = closed_by else {
+                    return Err(format!(
+                        "step {number} (`trans`): no two hypotheses chain from the goal's left side to its right: {goal:?}"
+                    ));
+                };
+                closed = Some(theorem);
+            }
+            T::NoConfusion => {
+                // The step that makes a `False`. Every hypothesis that is an
+                // equation is tried, newest first, and the two sides are reduced
+                // before the constructor heads are read: `2 ^ 0 = 2` becomes
+                // `1 = 2`, which the rule can read, while the equation as written
+                // is a defined function against a numeral, which it refuses.
+                let mut made: Option<Thm> = None;
+                for h in hyps.iter().rev() {
+                    let Prop::Eq(a, b) = h else { continue };
+                    let Ok(assumed) = assume(env, h) else { continue };
+                    if let Ok(no) = nat_no_confusion(env, &assumed) {
+                        made = Some(no);
+                        break;
+                    }
+                    let (Ok((na, _)), Ok((nb, _))) = (env.normal(a), env.normal(b)) else {
+                        continue;
+                    };
+                    let (Ok(left), Ok(right)) = (
+                        identity(env, &Prop::Eq(a.clone(), na.clone())),
+                        identity(env, &Prop::Eq(b.clone(), nb.clone())),
+                    ) else {
+                        continue;
+                    };
+                    let Ok(one) = subst_eq(env, &left, &assumed, Side::Left, false) else {
+                        continue;
+                    };
+                    let Ok(two) = subst_eq(env, &right, &one, Side::Right, false) else {
+                        continue;
+                    };
+                    if let Ok(no) = nat_no_confusion(env, &two) {
+                        made = Some(no);
+                        break;
+                    }
+                }
+                let Some(no) = made else {
+                    return Err(format!(
+                        "step {number} (`no_confusion`): no hypothesis is an equation between two \
+                         different constructors: {goal:?}"
+                    ));
+                };
+                closed = Some(match &goal {
+                    Prop::False => no,
+                    _ => false_elim(env, &no, &goal)
+                        .map_err(|e| format!("step {number} (`no_confusion`): {e:?}"))?,
+                });
+            }
             T::Exists(witness) => {
                 let (x, body) = match &goal {
                     Prop::Exists(x, body) => (x.clone(), (**body).clone()),
