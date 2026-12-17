@@ -6,6 +6,7 @@
 # The numbers come from `Thm`: `assumptions` is the hypotheses it still carries,
 # `goal_size` the nodes of its conclusion, `kernel_steps` the rule applications
 # that built it. Nothing here is computed by hand.
+crates/burhan/src::eisenstein::norm_at_real_tests::the_norm_of_a_real_element_is_measured	assumptions=0 goal_size=24 kernel_steps=26
 crates/burhan/src::lattice::tests::form_of_one_and_omega_is_minus_one	assumptions=0 goal_size=97 kernel_steps=491 prover_backed=true
 crates/burhan/src::lattice::tests::the_form_is_the_norm_difference	assumptions=0 goal_size=293 kernel_steps=190955
 crates/burhan/src::lattice::tests::the_form_on_the_diagonal_is_the_norm_doubled	assumptions=0 goal_size=193 kernel_steps=44045

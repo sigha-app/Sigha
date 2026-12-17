@@ -900,6 +900,14 @@ fn norm_at(a: &Expr, b: &Expr) -> Prop {
 
 /// The four coordinates of an element of `Z[w]`: `(r1 - r2) + (i1 - i2)w`.
 ///
+/// The generator here is `w` with `w*w + w + 1 = 0`, and the sixth root of `-1`
+/// is the same ring under another name: `z = -w*w` and `-w = conj(z)`, so
+/// `z*z*z = -1` and the two lattices are one. Which of the two is written down is
+/// a choice of generator, not a choice of structure, and this file stays on `w`
+/// with the value `x*x - x*y + y*y`. The value does not see the mirror:
+/// `norm_of_the_conjugate` below is `N(conj(x)) = N(x)`, which is the step that
+/// carries a statement written at `a + a*b + b*b` onto this one at `b -> -b`.
+///
 /// The kernel states an integer as a pair of naturals, so an element is two pairs
 /// and every coordinate formula reads all four. This is the one place they travel
 /// together, so a formula takes two of these instead of eight naturals.
@@ -3028,6 +3036,23 @@ pub fn norm_mul_at_elements(x: &Coords, y: &Coords) -> Result<Thm, Error> {
         nx_first.clone() * ny_first.clone() + nx_second.clone() * ny_second.clone();
     let product_second = nx_first * ny_second + nx_second * ny_first;
     integer_pair_equal(&nxy_first, &nxy_second, &product_first, &product_second)
+}
+
+/// `NormNat(n, 0, n, n*n)`: the norm of a real element is its square.
+///
+/// The distance from `n` to `0` is `n` itself, `0 + n = n`, and the value is
+/// `n*n + n*0`, which is `n*n` by `mul_zero` and `add_zero`.
+pub fn norm_nat_at_real() -> Result<Thm, Error> {
+    let n = Expr::var("n");
+    let zero = Expr::lit(0);
+    let square = n.clone() * n.clone();
+    let dist = or_intro_left(&zero_add_ax(&n)?, &Prop::Eq(n.clone() + n.clone(), zero))?;
+    let val = crate::peano::chain(&[
+        sym(&crate::peano::add_zero_at(&square)?)?,                          // n*n = n*n + 0
+        add_congr(&refl(&square)?, &sym(&crate::peano::mul_zero_at(&n)?)?)?, // n*n + 0 = n*n + n*0
+    ])?;
+    let t = and_intro(&dist, &val)?;
+    all_intro("n", &t)
 }
 
 /// `N(conj(x)) = N(x)`: the norm does not see the mirror.
@@ -6491,6 +6516,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         &Expr::var("b2"),
     );
     Ok(vec![
+        ("norm_nat_at_real", norm_nat_at_real()?),
         ("mirror_identity", mirror_identity(&x)?),
         ("mul_real_is_associative", mul_real_is_associative()?),
         ("mul_imag_is_associative", mul_imag_is_associative()?),
@@ -9134,3 +9160,28 @@ mod measure_remainder_times_the_mirror {
     }
 }
 
+
+#[cfg(test)]
+mod norm_at_real_tests {
+    use super::*;
+
+    #[test]
+    fn the_norm_of_a_real_element_is_measured() {
+        let t = norm_nat_at_real().expect("the law");
+        println!("{}", t.measure_line());
+    }
+
+    #[test]
+    fn the_norm_of_a_real_element_is_its_square() -> Result<(), Error> {
+        let (three, zero) = (Expr::lit(3), Expr::lit(0));
+        let square = three.clone() * three.clone();
+        let t = crate::at!(norm_nat_at_real()?, &three)?;
+        assert_eq!(
+            t.concl(),
+            &norm_nat(&three, &zero, &three, &square),
+            "N(3 + 0w) is 3*3, distance 3 and value 3*3 + 3*0"
+        );
+        println!("norm_nat_at_real at 3: steps={} :: {}", t.steps(), crate::peano::show(t.concl()));
+        Ok(())
+    }
+}
