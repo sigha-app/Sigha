@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 56 `mod`, 1010 `use`, 1124 path expressions written in the code. Glob imports in this tree: **175**, in **104** of the 676 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 56 `mod`, 1010 `use`, 1125 path expressions written in the code. Glob imports in this tree: **176**, in **104** of the 677 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-133 modules.
+134 modules.
 
 ```mermaid
 graph LR
@@ -321,6 +321,7 @@ graph LR
   crate__neg(["neg"])
   crate__order(["order"])
   crate__order__antisym_tests(["order::antisym_tests"])
+  crate__order__lt_tests(["order::lt_tests"])
   crate__order__script_probe(["order::script_probe"])
   crate__parity(["parity"])
   crate__parity__script_probe(["parity::script_probe"])
@@ -1159,7 +1160,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1833 |
+| EXTRACTED | 1834 |
 | INFERRED | 357 |
 | AMBIGUOUS | 0 |
 
@@ -1379,11 +1380,11 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate` | 31 |
 | `crate::eisenstein` | 10 |
 | `crate::catalogue` | 5 |
+| `crate::order` | 5 |
 | `crate::peano` | 5 |
 | `crate::data` | 4 |
 | `crate::divmod` | 4 |
 | `crate::gauss` | 4 |
-| `crate::order` | 4 |
 | `crate::zorder` | 3 |
 | `crate::c3` | 2 |
 

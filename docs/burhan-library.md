@@ -66,36 +66,36 @@ different things and a page that mixed them would be wrong twice over.
 
 | number | value | counter |
 | --- | --- | --- |
-| theorems | 326 | rows of `derived()`, rebuilt by the kernel |
+| theorems | 329 | rows of `derived()`, rebuilt by the kernel |
 | modules | 27 | `catalogue::MODULES` |
-| rule applications (uses) | 9,883,225 | `Thm::occurrences`, summed |
-| rule applications (records) | 1,424,208 = 1,423,324 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
+| rule applications (uses) | 9,883,537 | `Thm::occurrences`, summed |
+| rule applications (records) | 1,424,520 = 1,423,636 measured + 884 tree size | `Thm::steps`, summed - the split is the next table |
 | assumptions | 44 | `Thm::hyps`, summed |
 | emittable derivations | 312 | `Thm::derivation_state` |
-| derivations with a hole | 13 | `Thm::derivation_state` |
+| derivations with a hole | 16 | `Thm::derivation_state` |
 | no derivation to emit | 1 | `Thm::derivation_state` |
 | prover-backed | 15 | `Thm::prover_backed` |
-| dependencies (edges) | 472 | `depends on`, below |
+| dependencies (edges) | 474 | `depends on`, below |
 
 ### The two counters, and the 1 rows that have no derivation
 
 The totals above mix two different measurements, and the split is the honest number:
 `Thm::steps` walks a recorded derivation, and a theorem with no derivation has none to walk,
-so the kernel returns its `occurrences` instead. A single 1,424,208 therefore holds real distinct
+so the kernel returns its `occurrences` instead. A single 1,424,520 therefore holds real distinct
 steps for the rows that have a trace and plain tree sizes for the rows that do not.
 
 | set | theorems | what `Thm::steps` returns | what that number is | `Thm::occurrences` |
 | --- | --- | --- | --- | --- |
-| with a recorded derivation | 325 | 1,423,324 | distinct rule applications, measured | 9,882,341 |
+| with a recorded derivation | 328 | 1,423,636 | distinct rule applications, measured | 9,882,653 |
 | ... of which emittable | 312 | 1,422,573 | measured | 9,881,590 |
-| ... of which a derivation with a hole | 13 | 751 | measured | 751 |
+| ... of which a derivation with a hole | 16 | 1,063 | measured | 1,063 |
 | no derivation to record | 1 | 884 | **tree size, not a cost**: `occurrences` returned instead | 884 |
-| **all** | **326** | **1,424,208** = 1,423,324 + 884 | 1,423,324 measured, 884 tree size | **9,883,225** = 9,882,341 + 884 |
+| **all** | **329** | **1,424,520** = 1,423,636 + 884 | 1,423,636 measured, 884 tree size | **9,883,537** = 9,882,653 + 884 |
 
 **884 is not a cost and is never added to one.** It is the size of the trees of the 1 rows
-that have no derivation to walk, so a reader who takes the 1,424,208 as the price of the library is
+that have no derivation to walk, so a reader who takes the 1,424,520 as the price of the library is
 adding a measurement to a measurement of something else. The price of the derivations the
-tree holds is 1,423,324, and the other 884 is what those 1 statements weigh.
+tree holds is 1,423,636, and the other 884 is what those 1 statements weigh.
 
 The occurrences column needs no split: it counts the tree either way.
 
@@ -156,7 +156,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `lattice` | 6 | 1,048,281 | 0 | agrees |
 | `machine` | 10 | 179 | 10 | agrees |
 | `metric` | 6 | 55,896 | 0 | agrees |
-| `order` | 14 | 3,986 | 11 | agrees |
+| `order` | 17 | 4,298 | 11 | agrees |
 | `parity` | 3 | 443 | 0 | agrees |
 | `peano` | 24 | 9,808 | 0 | agrees |
 | `perm` | 4 | 997 | 0 | agrees |
@@ -169,7 +169,7 @@ and the summed assumptions. All 23 rows agree with this page:
 | `tropical` | 3 | 1,220 | 0 | agrees |
 | `z` | 17 | 21,005 | 7 | agrees |
 | `zorder` | 6 | 3,677 | 0 | agrees |
-| **all** | **326** | **9,883,225** | **44** | agrees with the pin's `all` row |
+| **all** | **329** | **9,883,537** | **44** | agrees with the pin's `all` row |
 
 The pin's own `all` row reads 278 theorems, 1,856,749 occurrences and 40 assumptions.
 Every one of the 23 module rows matches, so there is no difference to name on the count.
@@ -256,7 +256,7 @@ The kernel's own axioms plus the laws a reader meets first: commutativity, assoc
 | `add_cancel` | `forall x. forall y. forall __d. ((x + __d) = (y + __d) -> x = y)` | - | 72 | 72 | emittable | `add_succ`, `add_zero` | `add_distinct`, `mul_cancel`, `no_self_successor` | `peano.rs:607` |
 | `add_distinct` | `((a + S(0)) = (a + 0) -> false)` | - | 124 | 162 | emittable | `add_cancel` | - | `peano.rs:705` |
 | `zero_sum_all` | `forall j. forall k. ((k + j) = 0 -> k = 0)` | - | 17 | 17 | emittable | - | `le_antisym`, `mul_eq_zero` | `peano.rs:1164` |
-| `no_self_successor` | `forall a. forall k. ((a + S(k)) = a -> false)` | - | 125 | 125 | emittable | `add_cancel` | `divmod_unique` | `peano.rs:1387` |
+| `no_self_successor` | `forall a. forall k. ((a + S(k)) = a -> false)` | - | 125 | 125 | emittable | `add_cancel` | `divmod_unique`, `lt_irrefl` | `peano.rs:1387` |
 | `pow_total` | `forall a. forall b. exists c. a ^ b = c` | - | 10 | 10 | emittable | - | - | `pow.rs:482` |
 | `pow_associative` | `forall a. forall m. forall b. forall n. forall c. (a ^ m = b -> (b ^ n = c -> a ^ (m * n) = c))` | - | 556 | 855 | emittable | `pow_add_all` | - | `pow.rs:264` |
 | `pow_monotone` | `forall j. forall m. forall k. forall n. forall b. forall c. (m <= n (witness k) -> (S(j) ^ m = b -> (S(j) ^ n = c -> exists w. b <= c (witness w))))` | - | 261 | 290 | emittable | `pow_unique` | - | `pow.rs:380` |
@@ -276,17 +276,20 @@ The kernel's own axioms plus the laws a reader meets first: commutativity, assoc
 | `add3_rotate` | `forall a. forall b. forall c. ((a + b) + c) = ((b + c) + a)` | - | 73 | 73 | emittable | - | - | `perm.rs:27` |
 | `add4_swap` | `forall a. forall b. forall c. forall d. ((a + b) + (c + d)) = ((a + c) + (b + d))` | - | 101 | 205 | emittable | - | - | `perm.rs:40` |
 | `sum8_perm` | `forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (((a + b) + (c + d)) + ((e + f) + (g + h))) = (((a + e) + (b + f)) + ((c + g) + (d + h)))` | - | 173 | 613 | emittable | - | - | `perm.rs:64` |
-| `zero_or_succ_all` | `forall k. (k = 0 or exists j. k = S(j))` | - | 19 | 19 | emittable | - | `ceil_by_eight_exists`, `divmod_total`, `divmod_unique`, `le_total`, `mul_eq_zero` | `total.rs:29` |
+| `zero_or_succ_all` | `forall k. (k = 0 or exists j. k = S(j))` | - | 19 | 19 | emittable | - | `ceil_by_eight_exists`, `divmod_total`, `divmod_unique`, `le_total`, `lt_of_le_of_ne`, `mul_eq_zero` | `total.rs:29` |
 | `le_total` | `forall a. forall b. (exists k. (a + k) = b or exists k. (b + k) = a)` | - | 170 | 173 | emittable | `zero_or_succ_all` | `abs_exists`, `divmod_unique`, `le_mul_cancel_right`, `max_exists`, `min_exists`, `mul_cancel`, `nearest_division`, `norm_nat_total`, `norm_z_zero_signed`, `residue_numerator_sharp_third`, `selection`, `square_corner`, `triangle_split`, `z_le_total` | `total.rs:207` |
 
 ### Order on `Nat`, subtraction as a relation, and `min`
 
 `a <= b` is `exists k. a + k = b`, so every law here builds its witness. `subtract` states subtraction as the relation `a = b + c` and `min` as a disjunction over it, and `tropical` is the first layer of the tropical algebra built on that `min`.
 
-24 theorems: `order` 14, `subtract` 7, `tropical` 3. Cost 5,966 occurrences, 3,612 records.
+27 theorems: `order` 17, `subtract` 7, `tropical` 3. Cost 6,278 occurrences, 3,924 records.
 
 | theorem | statement | under | steps | occ | state | depends on | used by | where |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `lt_irrefl` | `forall a. forall k. (S(a) <= a (witness k) -> false)` | - | 158 | 158 | hole | `no_self_successor` | - | `order.rs:521` |
+| `lt_trans` | `forall a. forall b. forall c. forall j. forall k. (S(a) <= b (witness j) -> (S(b) <= c (witness k) -> S(a) <= c (witness (S(j) + k))))` | - | 71 | 71 | hole | - | - | `order.rs:540` |
+| `lt_of_le_of_ne` | `forall a. forall b. forall n. (a <= b (witness n) -> ((a = b -> false) -> exists m. S(a) <= b (witness m)))` | - | 83 | 83 | hole | `zero_or_succ_all` | - | `order.rs:566` |
 | `le_refl` | `x <= x (witness 0)` | - | 8 | 8 | emittable | `add_zero` | `four_norm_le`, `four_norm_lt_square`, `three_lt_four`, `two_k_le` | `order.rs:21` |
 | `zero_le` | `0 <= y (witness y)` | - | 2 | 2 | emittable | - | `four_norm_le`, `norm_z_zero_signed`, `two_k_le` | `order.rs:27` |
 | `lit_le` | `7 <= 9 (witness 2)` | - | 2 | 2 | emittable | - | `prove_zip_entry_count_is_exact` | `order.rs:32` |
@@ -298,8 +301,8 @@ The kernel's own axioms plus the laws a reader meets first: commutativity, assoc
 | `le_trans` | `x <= z (witness (k1 + k2))` | `x <= y (witness k1); y <= z (witness k2)` | 39 | 39 | emittable | - | `case_beta`, `case_omega`, `divmod_bounds`, `divmod_unique`, `fact_positive`, `four_norm_le`, `four_norm_lt_square`, `kraft_leaves_le_two_to_the_cap`, `luma_fits_budget`, `norm_z_zero_signed`, `picture_fits_budget`, `prove_zip_entry_count_is_exact`, `region_mixed`, `region_same`, `region_sharp`, `selection`, `two_k_le` | `order.rs:139` |
 | `le_cancel_right` | `((x + z) <= (y + z) (witness k1) -> x <= y (witness k1))` | - | 159 | 185 | emittable | - | `case_beta`, `case_omega`, `distance_le_of_region`, `norm_z_zero_signed`, `region_mixed`, `region_same`, `region_sharp`, `selection` | `order.rs:204` |
 | `le_mul_cancel_right` | `((x * S(z)) <= (y * S(z)) (witness k2) -> exists k. (x + k) = y)` | - | 1,017 | 2,766 | emittable | `le_antisym_of`, `le_congr_left`, `le_congr_right`, `le_of_eq`, `le_total`, `mul_cancel`, `mul_le_left` | `fraction_le_respects_the_left_equivalence`, `fraction_le_respects_the_right_equivalence`, `region_mixed`, `region_same`, `region_sharp`, `sharp_step` | `order.rs:233` |
-| `le_antisym` | `forall __a. forall __b. forall __k. forall __j. (__a <= __b (witness __k) -> (__b <= __a (witness __j) -> __a = __b))` | - | 197 | 199 | emittable | `zero_sum_all` | `le_antisym_at` | `order.rs:474` |
-| `le_antisym_at` | `(1 <= 1 (witness 0) -> (1 <= 1 (witness 0) -> 1 = 1))` | - | 201 | 203 | emittable | `le_antisym` | `z_le_antisym` | `order.rs:507` |
+| `le_antisym` | `forall __a. forall __b. forall __k. forall __j. (__a <= __b (witness __k) -> (__b <= __a (witness __j) -> __a = __b))` | - | 197 | 199 | emittable | `zero_sum_all` | `le_antisym_at` | `order.rs:477` |
+| `le_antisym_at` | `(1 <= 1 (witness 0) -> (1 <= 1 (witness 0) -> 1 = 1))` | - | 201 | 203 | emittable | `le_antisym` | `z_le_antisym` | `order.rs:633` |
 | `le_antisym_of` | `x = y` | `x <= y (witness k1); y <= x (witness k1)` | 201 | 241 | emittable | - | `divmod_unique`, `le_mul_cancel_right`, `norm_z_zero_signed` | `order.rs:162` |
 | `sub_exists` | `forall a. forall b. forall k. ((b + k) = a -> exists c. a = (b + c))` | - | 7 | 7 | emittable | - | - | `subtract.rs:30` |
 | `sub_unique` | `forall a. forall b. forall c. forall c2. (a = (b + c) -> (a = (b + c2) -> c = c2))` | - | 131 | 169 | emittable | - | - | `subtract.rs:48` |
@@ -650,7 +653,7 @@ The declarations, the termination check, and the reduction: a signature says whi
 | `fact_succ` | `fact(S(n)) = (S(n) * fact(n))` | - | 1 | 1 | emittable | - | `fact_positive` | `data.rs:1052` |
 | `fact_positive` | `forall n. exists k. S(0) <= fact(n) (witness k)` | - | 884 | 884 | no-derivation | `fact_succ`, `fact_zero`, `le_congr_right`, `le_trans`, `mul_distrib_right` | - | `data.rs:1077` |
 
-## The holes: the 13 that rest on an assumption
+## The holes: the 16 that rest on an assumption
 
 A `hole` row is a theorem the kernel holds and the recorder cannot write out: the derivation
 stops at an assumption. It is a column of the index above, not a footnote, because a count of
@@ -668,11 +671,14 @@ stops at an assumption. It is a column of the index above, not a footnote, becau
 | `prove_codepage_index_is_exact` | `machine.rs:559` | 1 | 14 | the step the derivation stops at, carried as a hypothesis |
 | `prove_u32_field_is_exact` | `machine.rs:570` | 1 | 14 | the step the derivation stops at, carried as a hypothesis |
 | `prove_u16_field_is_exact` | `machine.rs:578` | 1 | 14 | the step the derivation stops at, carried as a hypothesis |
+| `lt_irrefl` | `order.rs:521` | 0 | 158 | none: the row carries no hypothesis and still has no derivation |
+| `lt_trans` | `order.rs:540` | 0 | 71 | none: the row carries no hypothesis and still has no derivation |
+| `lt_of_le_of_ne` | `order.rs:566` | 0 | 83 | none: the row carries no hypothesis and still has no derivation |
 | `min_exists` | `subtract.rs:115` | 0 | 190 | none: the row carries no hypothesis and still has no derivation |
 | `max_exists` | `subtract.rs:173` | 0 | 190 | none: the row carries no hypothesis and still has no derivation |
 | `abs_exists` | `subtract.rs:228` | 0 | 192 | none: the row carries no hypothesis and still has no derivation |
 
-**3 of the 13 carry no hypothesis at all** - `abs_exists`, `c3_g2_is_not_e`, `c3_g_is_not_e`, `c3_g_is_not_g2`, `c3_square_of_g2_is_one`, `c3_square_of_g_is_one`, `max_exists`, `min_exists`, `pow_add_all`, `the_sign_cannot_be_closed` - and there the derivation itself is missing:
+**6 of the 16 carry no hypothesis at all** - `abs_exists`, `c3_g2_is_not_e`, `c3_g_is_not_e`, `c3_g_is_not_g2`, `c3_square_of_g2_is_one`, `c3_square_of_g_is_one`, `max_exists`, `min_exists`, `pow_add_all`, `the_sign_cannot_be_closed` - and there the derivation itself is missing:
 the statement stands on the kernel's word with nothing to read behind it. The other 10, all in `machine`, each carry one hypothesis, which is the step their derivation stops at, so a reader can see what they rest on. `pow_add_all` is first in the table because it is the cleanest of them: a hole with nothing to hide behind.
 
 **A named hole, and the largest one: the primary route has no counter.** `triangle.rs` has no
@@ -754,7 +760,7 @@ a route that comes back has to beat them first.
 
 ## The shape of the graph
 
-472 edges over 326 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
+474 edges over 329 theorems: the library is a wide set of lemmas on a narrow base, not a tree.
 The twelve most-used theorems, by how many registered theorems reach them:
 
 | theorem | used by | steps | module |
@@ -779,7 +785,7 @@ The twelve most-used theorems, by how many registered theorems reach them:
 ## Unused: 130 theorems nothing in the library calls
 
 A theorem is unused here when no function in `crates/burhan/src`, outside its own definition,
-`derived()` and `peano::report()`, calls its builder. That is 130 of 326. Almost all of them are
+`derived()` and `peano::report()`, calls its builder. That is 130 of 329. Almost all of them are
 the library's claims: a law, or a statement about a program constant, that exists to be read
 and to be checked by the matrix rather than to be used by the next proof. The rest are
 helpers nobody calls, and those are the orphans the library should either use or stop

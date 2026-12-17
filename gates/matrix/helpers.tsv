@@ -214,7 +214,7 @@ derived	kraft.rs	d77dd3170232061c
 derived	lattice.rs	b6d2084eb9d00f42
 derived	machine.rs	6035f986c260d710
 derived	metric.rs	8a2e61c758e9e612
-derived	order.rs	fb03580d43db85c8
+derived	order.rs	bba4d00c3ec2eb3d
 derived	parity.rs	c179cdb2ec3c08ff
 derived	peano.rs	11660a9b44048c00
 derived	perm.rs	29f0edc1d5ffdcb9
@@ -486,6 +486,10 @@ literal	fraction.rs	66e9a34e54cc63c5
 literals_out	eisenstein.rs	779f332461a42fdc
 longest_path	compose.rs	b65b4cc8a475bf82
 lookup	pi.rs	6274faa923292268
+lt	order.rs	f2677a18b9bf866d
+lt_irrefl	order.rs	75f2d84d5367b5fd
+lt_of_le_of_ne	order.rs	97eb83e8db30aea0
+lt_trans	order.rs	b7c1f7ed18ac4632
 luma_fits_budget	divmod.rs	925b475066867a63
 mark_prover_backed	kernel.rs	73f38ec065588760
 mask_is_the_fields_top	bits.rs	d06eb3daf007e164

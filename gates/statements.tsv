@@ -153,6 +153,9 @@ le_refl	order	aa400b2cc7f94368
 le_total	total	32001f901b1a8aea
 le_trans	order	b5c350472276ace9
 lit_le	order	75a7758458ae4fce
+lt_irrefl	order	c5f26e86aafee3ce
+lt_of_le_of_ne	order	dd424573088a926f
+lt_trans	order	380326244d29843f
 luma_fits_budget	divmod	37c1d8fb5b8fdf4f
 mask_is_the_fields_top	pow	5c98c6804fea0a78
 max_exists	subtract	64a16a9a45d7df84
