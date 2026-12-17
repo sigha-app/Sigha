@@ -2372,12 +2372,54 @@ pub fn run_script_traced<'e>(
                     todo: vec![(q, hyps.clone())],
                     done: Vec::new(),
                     combine: Box::new(|mut proofs| {
-                        let right = proofs.remove(0);
+                        // In the order they were proved: the left conjunct first,
+                        // which is the branch the goal became.
                         let left = proofs.remove(0);
+                        let right = proofs.remove(0);
                         and_intro(env, &left, &right)
                     }),
                 });
                 goal = p;
+            }
+            T::OrElim => {
+                let Some(disjunction) = hyps
+                    .iter()
+                    .rev()
+                    .find(|h| matches!(h, Prop::Or(..)))
+                    .cloned()
+                else {
+                    return Err(format!(
+                        "step {number} (`or_elim`): no hypothesis is a disjunction: {goal:?}"
+                    ));
+                };
+                let (p, q) = match &disjunction {
+                    Prop::Or(p, q) => ((**p).clone(), (**q).clone()),
+                    _ => unreachable!("the hypothesis was found by its shape"),
+                };
+                // Each branch sees the context it started from plus its own side and
+                // nothing else: the left branch's `p` is not in the right branch's
+                // hypotheses, which is what makes a leak impossible rather than
+                // unlikely.
+                let mut left_hyps = hyps.clone();
+                left_hyps.push(p.clone());
+                let mut right_hyps = hyps.clone();
+                right_hyps.push(q.clone());
+                // The branch's goal is the goal itself, unchanged: what differs
+                // between the branches is the hypothesis each one may assume.
+                split = Some(Split {
+                    todo: vec![(goal.clone(), right_hyps)],
+                    done: Vec::new(),
+                    combine: Box::new(move |mut proofs| {
+                        // In the order they were proved: the branch the frame was
+                        // on first, then the one that waited.
+                        let left = proofs.remove(0);
+                        let right = proofs.remove(0);
+                        let left = imp_intro(env, &p, &left)?;
+                        let right = imp_intro(env, &q, &right)?;
+                        or_elim(env, &assume(env, &disjunction)?, &left, &right)
+                    }),
+                });
+                hyps = left_hyps;
             }
             T::Assumption => {
                 if !hyps.iter().any(|h| h == &goal) {
@@ -2401,12 +2443,12 @@ pub fn run_script_traced<'e>(
                 break;
             }
             let mut frame = stack.pop().expect("a closed frame is on the stack");
-            let mut theorem = frame.closed.take().expect("a closed frame carries its theorem");
-            while let Some(build) = frame.builds.pop() {
-                theorem = build(theorem).map_err(|e| format!("the steps do not compose: {e:?}"))?;
-            }
+            let closed = frame.closed.take().expect("a closed frame carries its theorem");
+            // A split frame's builders wrap the theorem the split *builds*, not the
+            // branch that just closed: draining them here would turn a branch into
+            // the frame's own theorem before the combine saw it.
             if let Some(mut waiting) = frame.split.take() {
-                waiting.done.push(theorem);
+                waiting.done.push(closed);
                 if waiting.todo.is_empty() {
                     let proofs = std::mem::take(&mut waiting.done);
                     frame.closed = Some(
@@ -2422,6 +2464,10 @@ pub fn run_script_traced<'e>(
                 frame.split = Some(waiting);
                 stack.push(frame);
                 break;
+            }
+            let mut theorem = closed;
+            while let Some(build) = frame.builds.pop() {
+                theorem = build(theorem).map_err(|e| format!("the steps do not compose: {e:?}"))?;
             }
             let Some(parent) = stack.last_mut() else {
                 answer = Some(theorem);

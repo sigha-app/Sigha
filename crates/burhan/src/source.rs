@@ -226,6 +226,14 @@ pub enum Tactic {
     /// branches see the same hypotheses, so this word cannot show a hypothesis
     /// leak - `or_elim` is the one that can.
     AndIntro,
+    /// `or_elim`: the goal is proved once from each side of a disjunction
+    /// hypothesis, and each branch sees only its own side.
+    ///
+    /// The word where a hypothesis leak would show: the left branch assumes `p` and
+    /// the right branch assumes `q`, and a right branch that could still see `p`
+    /// would close a goal it has no right to close. The branch hypotheses travel in
+    /// the frame's split for exactly that reason.
+    OrElim,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -457,6 +465,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AndIntro => "and_intro".into(),
+        Tactic::OrElim => "or_elim".into(),
     }
 }
 
@@ -1000,6 +1009,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "and_intro" => tactics.push(Tactic::AndIntro),
+            "or_elim" => tactics.push(Tactic::OrElim),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
         c.skip_space();

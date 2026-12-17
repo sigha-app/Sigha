@@ -724,6 +724,34 @@ mod tests {
         assert!(error.contains("the goal is not a conjunction"), "{error}");
     }
 
+    /// `or_elim` proves the goal once from each side of a disjunction hypothesis,
+    /// and both branches close.
+    #[test]
+    fn or_elim_closes_the_goal_from_both_branches() {
+        let text = "script 1\ngoal: forall a. ((a = a) \\/ (a = a)) -> (a = a)\nsteps:\n  intros\n  or_elim\n  assumption\n  assumption\n";
+        let theorem = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect("each branch assumes the side it is proving from");
+        assert!(theorem.hyps().is_empty());
+        assert!(
+            theorem.rule_uses().iter().any(|(name, _)| *name == "or_elim"),
+            "{:?}",
+            theorem.rule_uses()
+        );
+    }
+
+    /// And a branch sees its own side and nothing else: the right branch here would
+    /// close if the left branch's assumption had leaked into it, and it is refused by
+    /// name instead. A hypothesis leak is invisible in a closing proof and obvious in
+    /// this refusal, which is why the refusal is the test.
+    #[test]
+    fn or_elim_does_not_leak_one_branch_hypothesis_into_the_other() {
+        let text = "script 1\ngoal: forall a. ((a = a) \\/ (S(a) = S(a))) -> (a = a)\nsteps:\n  intros\n  or_elim\n  assumption\n  assumption\n";
+        let error = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect_err("the right branch assumes `S(a) = S(a)` and the goal is `a = a`");
+        assert!(error.contains("step 4"), "{error}");
+        assert!(error.contains("no hypothesis states the goal"), "{error}");
+    }
+
     /// A step nobody has is a parse error naming the word, not a step ignored.
     #[test]
     fn a_step_that_does_not_exist_is_refused() {
