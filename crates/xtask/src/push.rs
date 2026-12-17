@@ -134,7 +134,30 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
     if checks_only {
-        println!("push: the two checks passed and nothing was compiled (--checks-only)");
+        // The trailer is a string compared to the list of gates that would run, and comparing
+        // two strings is not compiling. Leaving it out made the cheap path teach nothing about
+        // the line a person writes by hand, which is the part most likely to be wrong. The
+        // promise stays literal in the other direction: still no build, still no suite.
+        let message = match head_message(&root) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("push: {e}");
+                return 1;
+            }
+        };
+        if let Some(why) = hand_written_gates_mismatch(&message) {
+            eprintln!("push: refused - {why}");
+            eprintln!(
+                "push: `cargo xtask push` writes that line from the gates it runs. Delete the \
+                 `Gates:` line and run again; the tree is not touched by this and the gates \
+                 have not been spent"
+            );
+            return 1;
+        }
+        println!(
+            "push: the two checks and the trailer passed, and nothing was compiled \
+             (--checks-only)"
+        );
         return 0;
     }
     // The line cites the tree, not the commit. A commit sha printed here is the
