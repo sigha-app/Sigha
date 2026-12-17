@@ -58,6 +58,7 @@ pub const LOGIC: &[&str] = &[
     "false_elim",
     "exists_intro",
     "exists_elim",
+    "induction_on",
     "nat_strong_ind",
     "nat_no_confusion",
 ];
@@ -1254,6 +1255,75 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
         }));
     }
     conclude(env, "identity", &[], &[], goal)
+}
+
+/// `induction_on`: the case principle for the naturals, as a primitive.
+///
+/// From `|- p[0]` and `|- all n. p -> p[S n]` conclude `|- all n. p`. The rule has
+/// one premise per constructor of `Nat`: `zero` is the base, and `succ` is the
+/// step, which is handed the value it steps from and its own instance of `p`.
+/// That is what makes it an eliminator - it reads the constructor a variable
+/// stands for, which nothing else in this kernel does.
+///
+/// The step's binder is the caller's: the rule reads the shape and compares the
+/// body at the successor with `p` renamed, so a step written with `i` is the same
+/// step as one written with `n`.
+///
+/// This is the rule `nat_strong_ind` was standing in for. The strong form is the
+/// weak form at an accumulated property, `all m. m <= n -> p m`, so it follows
+/// from this one rather than being a second primitive.
+pub fn induction_on(env: &Env, name: &str, p: &Prop, base: &Thm, step: &Thm) -> Result<Thm, Error> {
+    let p = env.expand(p)?;
+    check_prop_names(env, &p)?;
+    let at_zero = env.expand(&subst_var(&p, name, &Term::Lit(0))?)?;
+    if base.concl() != &at_zero {
+        return Err(Error::Mismatch(
+            "induction_on: the base is not the body at zero",
+        ));
+    }
+    if base.hyps.iter().any(|h| mentions_prop(h, name)) {
+        return Err(Error::Shape(
+            "induction_on: a hypothesis of the base mentions the variable being inducted on",
+        ));
+    }
+    if step.hyps.iter().any(|h| mentions_prop(h, name)) {
+        return Err(Error::Shape(
+            "induction_on: a hypothesis of the step mentions the variable being inducted on",
+        ));
+    }
+    let body = match step.concl() {
+        Prop::All(x, body) if x == name => &**body,
+        Prop::All(..) => {
+            return Err(Error::Mismatch(
+                "induction_on: the step is a universal over a variable that is not the one being inducted on",
+            ))
+        }
+        _ => return Err(Error::Shape("induction_on: the step is not a universal")),
+    };
+    let (from, to) = match body {
+        Prop::Imp(a, b) => (&**a, &**b),
+        _ => return Err(Error::Shape("induction_on: the step is not an implication")),
+    };
+    if from != &p {
+        return Err(Error::Mismatch(
+            "induction_on: the step's hypothesis is not the body",
+        ));
+    }
+    let at_succ = env.expand(&subst_var(&p, name, &Term::succ(Term::var(name)))?)?;
+    if to != &at_succ {
+        return Err(Error::Mismatch(
+            "induction_on: the step does not conclude the body at the successor",
+        ));
+    }
+    let mut out = conclude(
+        env,
+        "induction_on",
+        &[base, step],
+        &[],
+        Prop::All(name.to_string(), Box::new(p)),
+    )?;
+    out.aux += 1;
+    Ok(out)
 }
 
 /// `nat_strong_ind`: from `|- all n. (all m. m < n -> p[m]) -> p` conclude
