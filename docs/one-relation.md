@@ -132,8 +132,10 @@ equation `a + d = c + b` before the kernel sees it. The integer `a - b` is the p
 is built out of `N` here rather than borrowed from it: no rule, no new symbol, and nothing in these
 rows is a difference of naturals after lowering.
 
-An inequality is written with its witness, `x <= y (witness k)`, and it lowers to `exists k. x + k = y`.
-A witness written and not checked would be a metric that lies, so the witness is what the proof closes.
+An inequality is written with its witness, `x <= y (witness k)`, and it lowers to the equation
+`x + k = y` with `k` free and bound in the theorem's binder list - not to an existential that binds
+it, or the second witness could not use it. A witness written and not checked would be a metric that
+lies, so the witness is what the proof closes.
 
 The binders are written in the theorem's binder list, `(a b c d : Nat)`, and the surface language has
 no `forall`: the rows above write them with `forall` to be read, not to be pasted.
