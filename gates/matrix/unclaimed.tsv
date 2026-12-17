@@ -106,6 +106,8 @@ imp_elim	rule	kernel.rs
 imp_intro	rule	kernel.rs
 nat_no_confusion	rule	kernel.rs
 induction_on	rule	kernel.rs
+case_split	structural	induction.rs
+strong_from_weak	structural	induction.rs
 nat_strong_ind	rule	kernel.rs
 or_elim	rule	kernel.rs
 or_intro_left	rule	kernel.rs

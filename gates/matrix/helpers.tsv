@@ -329,3 +329,9 @@ apply_parts	term_ops.rs	6cff13df41611f82
 descends	termination.rs	17d19d15f162177e
 confluent	termination.rs	216fd8201254201e
 zle	zorder.rs	17813c500866f8c8
+below	induction.rs	29c123cd3ae81232
+zero_or_succ	induction.rs	32a9931a956d31f0
+case_split	induction.rs	6aea21d3cf832fad
+base	induction.rs	530e5bdf8c554524
+step	induction.rs	a38a8f426b59d5f4
+strong_from_weak	induction.rs	540888621b574685
