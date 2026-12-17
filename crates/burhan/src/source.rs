@@ -43,6 +43,40 @@ pub struct Module {
     pub declarations: Vec<Declaration>,
 }
 
+/// The encoder is `#[cfg(test)]` on purpose: nothing in the library calls it, and it
+/// was removed once already for being a function nothing called. What it is for is the
+/// tests that pin the parser and the writer to the same grammar - a field the parser
+/// reads and the writer forgets is a failing test. The moment a real caller needs it,
+/// the gate comes off; until then it is a test fixture that lives beside what it tests.
+#[cfg(test)]
+impl Module {
+    /// Serialize the syntax tree to its canonical versioned source form.
+    ///
+    /// This preserves source syntax, not source locations or proof validity. Every
+    /// field the parser reads is written back, so a field added to the grammar and
+    /// forgotten here is a failing test rather than a silently dropped line.
+    pub fn encode(&self) -> Result<String, Diagnostic> {
+        if self.version != FORMAT_VERSION {
+            return Err(Diagnostic {
+                span: Span::point(0, 1, 1),
+                message: format!(
+                    "cannot encode source version {}; this build writes version {}",
+                    self.version, FORMAT_VERSION
+                ),
+            });
+        }
+        let mut out = format!("burhan {}\n", self.version);
+        for (index, declaration) in self.declarations.iter().enumerate() {
+            if index > 0 {
+                out.push('\n');
+            }
+            out.push_str(&encode_declaration(declaration)?);
+            out.push('\n');
+        }
+        Ok(out)
+    }
+}
+
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeclarationKind {
@@ -256,6 +290,148 @@ impl<'a> Cursor<'a> {
     fn error(&self, message: impl Into<String>) -> Diagnostic {
         let text = message.into();
         Diagnostic { span: self.start(), message: text }
+    }
+}
+
+#[cfg(test)]
+fn encode_declaration(declaration: &Declaration) -> Result<String, Diagnostic> {
+    let mut out = match (&declaration.kind, declaration.name.as_deref()) {
+        (DeclarationKind::Theorem, Some(name)) => format!("theorem {name}"),
+        (DeclarationKind::Example, None) => "example".to_string(),
+        (DeclarationKind::Definition, Some(name)) => format!("def {name}"),
+        (DeclarationKind::Inductive, Some(name)) => format!("inductive {name}"),
+        (DeclarationKind::Example, Some(_)) => {
+            return Err(Diagnostic {
+                span: declaration.span,
+                message: "an example cannot introduce a declaration name".into(),
+            })
+        }
+        (_, None) => {
+            return Err(Diagnostic {
+                span: declaration.span,
+                message: "a theorem, definition or inductive needs a declaration name".into(),
+            })
+        }
+    };
+    for binder in &declaration.binders {
+        if binder.names.is_empty() {
+            return Err(Diagnostic {
+                span: binder.span,
+                message: "a binder needs at least one name".into(),
+            });
+        }
+        out.push_str(" (");
+        out.push_str(&binder.names.join(" "));
+        if let Some(type_name) = &binder.type_name {
+            out.push_str(" : ");
+            out.push_str(type_name);
+        }
+        out.push(')');
+    }
+    if let Some(type_expr) = &declaration.type_expr {
+        out.push_str(" : ");
+        out.push_str(&encode_term(type_expr));
+    } else if declaration.kind != DeclarationKind::Definition {
+        return Err(Diagnostic {
+            span: declaration.span,
+            message: "theorem and example declarations need a result type".into(),
+        });
+    }
+    if declaration.kind == DeclarationKind::Inductive {
+        out.push_str(" where");
+        for ctor in &declaration.ctors {
+            out.push_str(&format!("\n  | {} : {}", ctor.name, encode_term(&ctor.ty)));
+        }
+        return Ok(out);
+    }
+    out.push_str(" := ");
+    match &declaration.proof {
+        Proof::None => {
+            return Err(Diagnostic {
+                span: declaration.span,
+                message: "only an inductive declaration has no proof".into(),
+            })
+        }
+        Proof::Term(term) => out.push_str(&encode_term(term)),
+        Proof::Tactics(tactics) => {
+            if tactics.is_empty() {
+                return Err(Diagnostic {
+                    span: declaration.span,
+                    message: "a tactic proof cannot be empty".into(),
+                });
+            }
+            out.push_str("by\n");
+            for tactic in tactics {
+                out.push_str("  ");
+                out.push_str(&encode_tactic(tactic));
+                out.push('\n');
+            }
+            out.pop();
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+fn encode_term(term: &Term) -> String {
+    match term {
+        Term::NatLit(value) => value.to_string(),
+        Term::Ident(name) => name.clone(),
+        Term::Add(left, right) => format!("({} + {})", encode_term(left), encode_term(right)),
+        Term::Mul(left, right) => format!("({} * {})", encode_term(left), encode_term(right)),
+        Term::Pow(left, right) => format!("({} ^ {})", encode_term(left), encode_term(right)),
+        Term::Succ(inner) => format!("S({})", encode_term(inner)),
+        Term::Eq(left, right) => format!("({} = {})", encode_term(left), encode_term(right)),
+        Term::Arrow(left, right) => format!("({} -> {})", encode_term(left), encode_term(right)),
+        Term::And(left, right) => format!("({} /\\ {})", encode_term(left), encode_term(right)),
+        Term::Or(left, right) => format!("({} \\/ {})", encode_term(left), encode_term(right)),
+        Term::Exists(name, body) => format!("exists {name}. {}", encode_term(body)),
+        Term::App(head, args) => format!(
+            "{}({})",
+            encode_term(head),
+            args.iter().map(encode_term).collect::<Vec<_>>().join(", ")
+        ),
+        Term::Le(left, right, witness) => format!(
+            "({} <= {} (witness {}))",
+            encode_term(left),
+            encode_term(right),
+            encode_term(witness)
+        ),
+        Term::ZEq(a, b, c, d) => format!(
+            "({} - {} = {} - {})",
+            encode_term(a),
+            encode_term(b),
+            encode_term(c),
+            encode_term(d)
+        ),
+        Term::Match(scrutinee, cases) => {
+            let mut out = format!("match {} with", encode_term(scrutinee));
+            for case in cases {
+                out.push_str(&format!("\n  | {}", case.ctor));
+                if !case.binders.is_empty() {
+                    out.push_str(&format!("({})", case.binders.join(", ")));
+                }
+                out.push_str(&format!(" => {}", encode_term(&case.body)));
+            }
+            out
+        }
+    }
+}
+
+#[cfg(test)]
+fn encode_tactic(tactic: &Tactic) -> String {
+    match tactic {
+        Tactic::Intro(Some(name)) => format!("intro {name}"),
+        Tactic::Intro(None) => "intro".into(),
+        Tactic::Intros => "intros".into(),
+        Tactic::Rfl => "rfl".into(),
+        Tactic::Left => "left".into(),
+        Tactic::Right => "right".into(),
+        Tactic::Assumption => "assumption".into(),
+        Tactic::Identity => "identity".into(),
+        Tactic::Rewrite => "rewrite".into(),
+        Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
+        Tactic::Obtain(fresh) => format!("obtain {fresh}"),
     }
 }
 
@@ -898,5 +1074,74 @@ example (p q : Prop) : p /\\ q -> q /\\ p := by\n  intro h\n  exact h";
     #[test]
     fn a_constructor_without_a_type_is_refused() {
         assert!(parse("burhan 1\ninductive Bool : Type where\n  | true\n").is_err());
+    }
+
+    /// The version is the first line and the encoding is stable: encoding, parsing
+    /// and encoding again gives the same bytes, which is what makes a change in a
+    /// canonical file mean a change in the source and not a change in the printer.
+    #[test]
+    fn canonical_source_encoding_is_versioned_and_stable() {
+        let module = parse(
+            "burhan 1\n\
+             theorem identity (p : Prop) : p -> p := by\n\
+               intro h\n\
+               assumption\n\
+             def double (n : Nat) : Nat := (n + n)",
+        )
+        .expect("source parses");
+
+        let encoded = module.encode().expect("module encodes");
+        assert!(encoded.starts_with("burhan 1\n"), "the version is the first line");
+        let reparsed = parse(&encoded).expect("canonical source parses");
+        assert_eq!(reparsed.encode().expect("re-encode"), encoded);
+    }
+
+    /// Every field the parser reads is a field the writer writes. The round trip is
+    /// checked field by field rather than by comparing the whole module, so a writer
+    /// that dropped `type_name` would fail on the assertion that names it.
+    #[test]
+    fn parses_an_inductive_declaration_and_encodes_it_back() {
+        let text = "burhan 1\ninductive List (A : Type) : Type where\n  | nil : List\n  | cons : A -> List -> List\n";
+        let module = parse(text).expect("source parses");
+        let decl = &module.declarations[0];
+        assert_eq!(decl.kind, DeclarationKind::Inductive);
+        assert_eq!(decl.name.as_deref(), Some("List"));
+        assert_eq!(decl.binders.len(), 1);
+        assert_eq!(decl.binders[0].type_name.as_deref(), Some("Type"));
+        assert_eq!(decl.ctors.len(), 2);
+        assert_eq!(decl.ctors[0].name, "nil");
+        assert_eq!(decl.ctors[1].name, "cons");
+        assert_eq!(decl.proof, Proof::None);
+        let encoded = module.encode().expect("encodes");
+        let again = parse(&encoded).expect("the encoding parses");
+        let (first, second) = (&module.declarations[0], &again.declarations[0]);
+        assert_eq!(first.kind, second.kind);
+        assert_eq!(first.name, second.name);
+        assert_eq!(first.binders, second.binders);
+        assert_eq!(first.type_expr, second.type_expr);
+        let names = |d: &Declaration| -> Vec<(String, Term)> {
+            d.ctors.iter().map(|c| (c.name.clone(), c.ty.clone())).collect()
+        };
+        assert_eq!(names(first), names(second));
+        assert_eq!(first.proof, second.proof);
+    }
+
+    /// The counter-criterion: an encoder that returned the text it was given would
+    /// pass every property above and do nothing. Change one field in memory and the
+    /// bytes have to move.
+    #[test]
+    fn changing_one_field_changes_the_encoding() {
+        let text = "burhan 1\ntheorem t (n : Nat) : (n + 0) = n := by\n  intros\n  identity\n";
+        let module = parse(text).expect("source parses");
+        let before = module.encode().expect("encodes");
+        let mut changed = module.clone();
+        changed.declarations[0].name = Some("u".to_string());
+        let after = changed.encode().expect("encodes");
+        assert_ne!(before, after, "renaming a declaration changes the bytes");
+
+        let mut changed = module.clone();
+        changed.declarations[0].proof = Proof::Tactics(vec![Tactic::Intros]);
+        let after = changed.encode().expect("encodes");
+        assert_ne!(before, after, "a different proof changes the bytes");
     }
 }
