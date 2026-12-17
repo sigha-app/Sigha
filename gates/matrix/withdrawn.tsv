@@ -13,3 +13,4 @@ le/total	forall a b. a <= b or b <= a	the file that proved it was deleted with t
 divmod/identity	dpb: the long-term index is carried whole by the i32 it is stored in	the file that proved it was deleted with the old API	proofs/ - owed, to be written
 divmod/monotone	division bounds both outputs from the division alone	the file that proved it was deleted with the old API	proofs/ - owed, to be written
 pow/monotone	hevc sps: the sizes are shifts a usize can take	the file that proved it was deleted with the old API	proofs/ - owed, to be written
+le/distinct	two numbers each at most the other are equal	the test that witnessed it was removed this round: `le_antisym_at` left at 333e7b89 and `Prop::Le` is not a variant any more (`<=` is the defined name `Env::le`), so the statement has to be restated before anything can witness it	proofs/ - owed, to be written
