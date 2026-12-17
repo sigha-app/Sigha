@@ -64,7 +64,10 @@ fn main() -> ExitCode {
     });
     match result {
         Ok(theorem) => {
-            println!("{path}\tsteps={}", theorem.steps());
+            // The whole measurement, not just the step count: the library file in
+            // `gates/` is generated from this line, and a column with no source in a
+            // run is a column nobody can check.
+            println!("{path}\t{}", theorem.measure_line());
             if census {
                 // The census is what an acceptance reads: a row that closed is not
                 // a row that closed by the rule it was written for.

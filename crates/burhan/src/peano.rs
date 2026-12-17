@@ -328,8 +328,8 @@ cell! {
 cell! {
     row: "add",
     column: "cancellation",
-    state: "proved",
-    evidence: [none("add_cancel"), test("crates/burhan/tests/implication.rs::cancellation_is_statable_and_proved")],
+    state: "owed",
+    evidence: [none("add_cancellation")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -338,8 +338,8 @@ cell! {
 cell! {
     row: "add",
     column: "monotone",
-    state: "proved",
-    evidence: [none("add_le_right"), none("add_le_left"), test("crates/burhan/tests/bounds.rs::the_four_lemmas_hold_at_every_width_the_readers_write")],
+    state: "owed",
+    evidence: [none("add_monotone")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -408,8 +408,8 @@ cell! {
 cell! {
     row: "mul",
     column: "associative",
-    state: "proved",
-    evidence: [none("mul_assoc"), test("crates/burhan/tests/mul_assoc.rs::the_theorem_is_what_it_says")],
+    state: "owed",
+    evidence: [none("mul_assoc")],
     risk: "-",
     shape: "-",
     note: "-",
@@ -458,8 +458,8 @@ cell! {
 cell! {
     row: "mul",
     column: "monotone",
-    state: "proved",
-    evidence: [none("mul_le_left"), none("mul_le_right"), test("crates/burhan/tests/bounds.rs::h264_cavlc_the_level_shift_stays_inside_an_i64")],
+    state: "owed",
+    evidence: [none("mul_monotone")],
     risk: "-",
     shape: "-",
     note: "-",
