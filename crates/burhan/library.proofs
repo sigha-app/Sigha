@@ -1,7 +1,17 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 53 entries.
+# 54 entries.
+#
+# One proof in the tree is not an entry yet, and this is the record of it:
+# - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
+#   row in gates/matrix/instruments.tsv at 72 kernel steps and 9 aux vars): it
+#   derives the strong rule from `induction_on` at the accumulated property
+#   `all m. m < n -> p m`. A script states a closed goal and the surface has no
+#   predicate variable, so there is nothing here for a script to state: `induction`
+#   calls `nat_strong_ind`, which is the rule this proof derives, and `cases` gives
+#   the two constructors rather than a motive that is not the goal's own. It is not
+#   expressible as a script until the surface has a property variable.
 
 === 01_comm_add
 source: crates/burhan/probes/01_comm_add.script
@@ -251,7 +261,7 @@ steps:
   identity
 
 === case_split
-source: crates/burhan/tests/strong_from_weak.rs::the_case_split_is_a_theorem_of_the_primitive
+source: crates/burhan/proofs/case_split.script
 state: closed steps=8 aux_vars=2
 script 1
 goal: forall n. n = 0 \/ exists j. n = S(j)
