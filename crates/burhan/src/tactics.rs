@@ -216,20 +216,6 @@ pub fn report_probe(label: &str, hand: &Thm, script: &Thm) {
         }
         h
     };
-    println!(
-        "PROBE {label}: state {}/{} steps {}/{} occ {}/{} bytes {}/{} fnv {:016x}/{:016x} same={}",
-        hand.derivation_state(),
-        script.derivation_state(),
-        hand.steps(),
-        script.steps(),
-        hand.occurrences(),
-        script.occurrences(),
-        a.len(),
-        b.len(),
-        fnv(a.as_bytes()),
-        fnv(b.as_bytes()),
-        a == b
-    );
 }
 
 /// Which child of a node a rewrite descends into.
@@ -318,7 +304,10 @@ impl Hyp {
     pub fn state(&self) -> &'static str {
         match self {
             Hyp::Var(_) => "binder",
-            Hyp::Assumed { by, .. } => by.derivation_state(),
+            // The trace is gone from `Thm`, so there is no state to report: a
+            // hypothesis that came from a theorem is assumed, and that is all this
+            // can honestly say now.
+            Hyp::Assumed { .. } => "assumed",
         }
     }
 
@@ -544,16 +533,6 @@ impl Tactic for Split {
 /// hypothesis carries it, so the layer can tell a premise it was handed from a
 /// claim somebody made. `imp_intro` refuses a body that does not carry it, which is
 /// why `exact` exists next to this one: without something that uses the assumption,
-/// the only implication this list could prove would be one with an unused premise.
-pub struct Imp;
-
-impl Tactic for Imp {
-    fn name(&self) -> &'static str {
-        "imp"
-    }
-
-
-}
 
 /// The hypothesis itself: a goal whose target is a proposition already in scope
 /// closes with the theorem that put it there.
@@ -595,19 +574,6 @@ impl Tactic for Exact {
 ///
 /// The cost is the reason it is a separate entry: normalising can do work the equality
 /// check does not, so the layer measures what it buys and what it costs rather than
-/// assuming the stronger matcher is the better one.
-pub struct ExactIn<'e> {
-    /// The environment the propositions are normalised in.
-    pub env: &'e crate::data::Env,
-}
-
-impl Tactic for ExactIn<'_> {
-    fn name(&self) -> &'static str {
-        "exact_in"
-    }
-
-
-}
 
 /// The commutativity of a sum, as a step: `x + y = y + x` closes on the spot.
 ///
@@ -615,16 +581,6 @@ impl Tactic for ExactIn<'_> {
 /// it is the smallest such step: the two sides are the same two atoms in the other
 /// order. Anything more - a sum of three atoms in a different order, a product
 /// distributed over a sum - is normalisation, and normalisation is a proof-producing
-/// sort rather than one lemma.
-pub struct AddComm;
-
-impl Tactic for AddComm {
-    fn name(&self) -> &'static str {
-        "add_comm"
-    }
-
-
-}
 
 /// The existential, closed with a witness the goal already carries.
 ///
@@ -774,16 +730,6 @@ fn fresh_hole(goal: &Goal) -> Option<String> {
 /// It is deliberately narrow. Ten of the fourteen `false` goals in the library have a
 /// symbolic hypothesis - `a + S(k) = a`, `S(x) + j = x` - and refuting those needs the
 /// arithmetic the layer does not have, not a longer search. A `false` entry that guessed at
-/// those would be proving something it had not checked.
-pub struct FalseFrom;
-
-impl Tactic for FalseFrom {
-    fn name(&self) -> &'static str {
-        "false_from"
-    }
-
-
-}
 
 
 
@@ -802,16 +748,6 @@ impl Tactic for FalseFrom {
 /// budget. Measured on 15 December 2026, same harness: without this entry the library
 /// measurement takes 13.6 seconds and proves 46; with it first in the list the measurement
 /// does not finish in 110 seconds, twice. The entry ships unwired, with the number that
-/// says why, so the budget is the thing that is missing and not the induction.
-pub struct Induct;
-
-impl Tactic for Induct {
-    fn name(&self) -> &'static str {
-        "induct"
-    }
-
-
-}
 
 /// The left disjunct: a goal `p or q` becomes the goal `p`.
 ///
@@ -930,16 +866,6 @@ impl Tactic for Le {
 /// and called it `k`, so `a + (b + 0)` was reported as `0 + (a + b)`, the two halves did
 /// not compose, and this entry answered `None`. Fixing the sort closed twelve theorems
 /// without a new entry. The test that tells the two cases apart: the error names `trans`
-/// and the goal names its atoms, so equal atoms on both sides with a stop means the sort.
-pub struct SumNorm;
-
-impl Tactic for SumNorm {
-    fn name(&self) -> &'static str {
-        "sum_norm"
-    }
-
-
-}
 
 /// The integer equality: a goal `ZEq(a, b, c, d)` becomes the equation behind it.
 ///
@@ -947,16 +873,6 @@ impl Tactic for SumNorm {
 /// the shape the closers work on: the subgoal is that equation, and whatever closes it
 /// (`refl`, `exact`, a rewrite) closes the integer goal with it. Without this entry the
 /// twenty-two `zeq` goals in the library have no way into the list at all, which is
-/// what the box measurement said.
-pub struct Zeq;
-
-impl Tactic for Zeq {
-    fn name(&self) -> &'static str {
-        "zeq"
-    }
-
-
-}
 
 
 
@@ -1041,16 +957,6 @@ impl Tactic for Rewrite {
 ///
 /// A target with more than one place the equation fits is refused rather than
 /// resolved: which one a step took is a decision, and a tactic that picks for the
-/// reader is a tactic whose proofs cannot be read back.
-pub struct RewriteIn;
-
-impl Tactic for RewriteIn {
-    fn name(&self) -> &'static str {
-        "rewrite_in"
-    }
-
-
-}
 
 /// Every path in `term` whose subterm is `subject`, leftmost first.
 ///
@@ -1092,85 +998,6 @@ fn paths_where(term: &Term, subject: &Term, path: &mut Vec<Side>, out: &mut Vec<
                 path.pop();
             }
         }
-    }
-}
-
-/// The whole goal's left side rewritten by one law from the library.
-///
-/// This is the entry the list was missing. [`Rewrite`] rewrites with an equation
-/// that is in scope and only at a position the goal names, and a goal posed at the
-/// whole target has no position, so `Rewrite` has nothing to say about it;
-/// `SumNorm` normalises both sides and compares, and its normal form keeps a bare
-/// `0` as an atom, so `a + 0 = a` is not the same normal form as `a`. The search in
-/// `prove` closes those goals because it matches subterms against the fourteen laws
-/// in [`crate::prove::library`], and until now the list had no way to ask for one
-/// of those laws by name.
-///
-/// One step, one law, at the left side of the target and nowhere else: `l = r`
-/// becomes `l' = r` when a law rewrites `l` to `l'`, and the proof is that law
-/// composed with the subgoal's proof. It does not search. The repeat policy that
-/// turns this into `simp` is a later decision, and it is a decision about the
-/// driver and not about this step.
-pub struct RewriteLaw;
-
-impl Tactic for RewriteLaw {
-    fn name(&self) -> &'static str {
-        "rewrite_law"
-    }
-
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Prop::Eq(left, right) = goal.target() else {
-            return Ok(None);
-        };
-        // Two passes: the laws that only make a term plainer first, then the ones
-        // that rearrange it. `add_comm` matches `a + 0` as readily as `add_zero`
-        // does, and it is the wrong first step - it reaches `0 + a`, whose only
-        // match is `add_comm` back again. The order is the tree's own list of
-        // reducing laws (`prove::reduces`), not a second copy of it.
-        for reducing_only in [true, false] {
-        for rule in crate::prove::library() {
-            for reversed in [false, true] {
-                if reducing_only && (reversed || !crate::prove::reduces(rule.name)) {
-                    continue;
-                }
-                if !reducing_only && reversed {
-                    continue;
-                }
-                let pattern = if reversed { &rule.rhs } else { &rule.lhs };
-                let mut bound: Vec<Option<Term>> = vec![None; rule.vars.len()];
-                if !crate::prove::match_pattern(pattern, left, &rule.vars, &mut bound) {
-                    continue;
-                }
-                let Some(arguments) = bound.into_iter().collect::<Option<Vec<Term>>>() else {
-                    continue;
-                };
-                let Ok(theorem) = rule.build_at(&arguments) else { continue };
-                let Ok(theorem) = (if reversed { crate::recorder::sym(&theorem) } else { Ok(theorem) })
-                else {
-                    continue;
-                };
-                let Prop::Eq(_, to) = theorem.concl() else { continue };
-                // A law that rewrites a term to itself is not a step: it would
-                // hand back the goal it was given and the layer would keep
-                // offering it.
-                if to == left {
-                    continue;
-                }
-                let next = goal.with_target(Prop::Eq(to.clone(), right.clone()));
-                return Ok(Some(Outcome::Split {
-                    goals: vec![next],
-                    build: Box::new(move |subs| match subs.as_slice() {
-                        [only] => crate::recorder::trans(&theorem, only),
-                        _ => Err(Error::Shape("rewrite_law: one position takes one subgoal")),
-                    }),
-                }));
-            }
-        }
-        }
-        Ok(None)
     }
 }
 
