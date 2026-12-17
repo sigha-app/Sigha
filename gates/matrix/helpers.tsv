@@ -209,6 +209,7 @@ all_elim	kernel.rs	b48ee15b367462ef
 exists_intro	kernel.rs	7b9132fd4bef9d9d
 exists_elim	kernel.rs	8e3a1cbe956d5b71
 subst_eq	kernel.rs	eb034062d327b53b
+subst_eq_at	kernel.rs	febf06d403383779
 identity	kernel.rs	fa7eb0c66e663f1b
 induction_on	kernel.rs	c1d0f2fd48eab284
 nat_strong_ind	kernel.rs	bfcb73e3291f5d25
@@ -332,4 +333,4 @@ base	induction.rs	530e5bdf8c554524
 step	induction.rs	a38a8f426b59d5f4
 strong_from_weak	induction.rs	540888621b574685
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
-sub_polynomial_rewrite	kernel.rs	ad3c8ff8697606ae
+sub_polynomial_rewrite	kernel.rs	d7d80e5baf7e7800

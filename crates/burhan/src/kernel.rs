@@ -2323,6 +2323,96 @@ fn rewrite_goal<'e>(
     Ok((Prop::Eq(l2, r2), build))
 }
 
+/// The subterm of `t` whose polynomial is `part`, in the spelling `t` uses.
+///
+/// The match is made in normal forms, and a normal form is not a spelling: `2*R2` and
+/// `R2 + R2` are one polynomial and two terms. The substitution has to bite the term
+/// the goal actually carries, so the part is looked up again in the side's own terms
+/// rather than spelled from the polynomial.
+fn subterm_path_with_poly(t: &Term, part: &Poly) -> Option<Vec<Step>> {
+    if poly_of("add", "mul", t).as_deref() == Some(part) {
+        return Some(Vec::new());
+    }
+    let deeper = |a: &Term, step: Step| -> Option<Vec<Step>> {
+        let mut path = subterm_path_with_poly(a, part)?;
+        path.insert(0, step);
+        Some(path)
+    };
+    match t {
+        Term::App(f, args) => {
+            if let Some(path) = deeper(f, Step::Head) {
+                return Some(path);
+            }
+            args.iter()
+                .enumerate()
+                .find_map(|(i, a)| deeper(a, Step::Arg(i)))
+        }
+        Term::Succ(a) => deeper(a, Step::Succ),
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        }
+    }
+}
+
+/// `t` with the subterm at `path` replaced: one occurrence, where the match was made.
+fn rewrite_at(t: &Term, path: &[Step], new: &Term) -> Term {
+    let Some((step, rest)) = path.split_first() else {
+        return new.clone();
+    };
+    match (step, t) {
+        (Step::Succ, Term::Succ(a)) => Term::Succ(Box::new(rewrite_at(a, rest, new))),
+        (Step::Head, Term::App(f, args)) => Term::App(
+            Box::new(rewrite_at(f, rest, new)),
+            args.clone(),
+        ),
+        (Step::Arg(i), Term::App(f, args)) => {
+            let mut args = args.clone();
+            if let Some(a) = args.get_mut(*i) {
+                *a = rewrite_at(a, rest, new);
+            }
+            Term::App(f.clone(), args)
+        }
+        _ => t.clone(),
+    }
+}
+
+/// Where a step sits inside a term: the function of an application, one of its
+/// arguments, or the successor.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Step {
+    Head,
+    Arg(usize),
+    Succ,
+}
+
+/// `subst_eq` at one occurrence: the equation's left side is the subterm at `path`,
+/// and only that subterm changes. The plain `subst_eq` replaces every occurrence,
+/// which is wrong for a step that means one of them - `D` appears twice on a side
+/// that has already had one `D` substituted into it.
+fn subst_eq_at(
+    env: &Env,
+    eq: &Thm,
+    p: &Thm,
+    side: Side,
+    path: &[Step],
+) -> Result<Thm, Error> {
+    let (a, b) = match eq.concl() {
+        Prop::Eq(a, b) => (a.clone(), b.clone()),
+        _ => return Err(Error::Shape("subst_eq_at: the first premise is not an equation")),
+    };
+    let concl = match (side, p.concl()) {
+        (Side::Left, Prop::Eq(l, r)) => Prop::Eq(rewrite_at(l, path, &b), r.clone()),
+        (Side::Right, Prop::Eq(l, r)) => Prop::Eq(l.clone(), rewrite_at(r, path, &b)),
+        _ => {
+            return Err(Error::Shape(
+                "subst_eq_at: a side needs an equation to rewrite",
+            ))
+        }
+    };
+    conclude(env, "subst_eq", &[eq, p], &[], concl)
+}
+
 /// A polynomial back to a term: the monomials summed, a coefficient as a product.
 ///
 /// `poly_of` is what `identity` decides with, so a term built from a `Poly` is a
@@ -2453,29 +2543,52 @@ fn sub_polynomial_rewrite<'e>(
     let m_term = poly_to_term(&part);
     let target_term = poly_to_term(&target);
     let rest_term = poly_to_term(&rest);
-    let spelled = Term::add(target_term.clone(), rest_term.clone());
-    // Substituted, then normalised again: the goal the rest of the script works on
-    // is the normal form of the substitution, which is the shape `identity` reads.
-    let spelled_normal = normal(&spelled)?;
-    let new_goal = if left {
-        Prop::Eq(spelled_normal.clone(), rn.clone())
+    // The side as it stands, and the same side with the matched part replaced. When
+    // the part occurs in the side as a term - the ordinary case for the second of two
+    // rewrites - the substitution bites that occurrence and nothing is respelled:
+    // rebuilding the side out of polynomials is what left the *next* rewrite looking
+    // for a shape it could not name.
+    let side_term = if left { ln.clone() } else { rn.clone() };
+    // The part in the goal's own spelling, and the hypothesis's own spelling of what
+    // it becomes: the substitution bites terms, so both ends are terms the tree
+    // carries rather than polynomial spellings of them.
+    let found = subterm_path_with_poly(&side_term, &part);
+    // The bridge below ends at the target as a polynomial, so the side carries the
+    // same spelling: one occurrence changes and every other term on the side keeps
+    // the spelling it had, which is what the next step's own match reads.
+    let replaced = match &found {
+        Some(path) => rewrite_at(&side_term, path, &target_term),
+        None => side_term.clone(),
+    };
+    let direct = found.is_some() && replaced != side_term;
+    let spelled = if direct {
+        replaced
     } else {
-        Prop::Eq(ln.clone(), spelled_normal.clone())
+        Term::add(target_term.clone(), rest_term.clone())
+    };
+    let new_goal = if left {
+        Prop::Eq(spelled.clone(), rn.clone())
+    } else {
+        Prop::Eq(ln.clone(), spelled.clone())
     };
     // The bridge is built over normal forms only, because `identity(env, &Eq(a, b))`
     // concludes `Eq(a, normal(b))`: an equation whose right side is not normal is an
     // equation whose right side is not the term the next `subst_eq` will look for.
-    let m_normal = normal(&m_term)?;
-    let target_normal = normal(&target_term)?;
     let whole = Term::add(m_term.clone(), rest_term.clone());
-    let whole_normal = normal(&whole)?;
     let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t: Thm| {
         let side = if left { Side::Left } else { Side::Right };
         // `identity` concludes the goal it was handed, so an equation between two
-        // terms of one polynomial is exactly that equation, and `subst_eq` below can
-        // look for either side of it.
+        // terms of one polynomial is exactly that equation, and `subst_eq` can look
+        // for either side of it.
         let eq_terms = |a: Term, b: Term| -> Result<Thm, Error> {
             identity(env, &Prop::Eq(a, b))
+        };
+        let refuse = |what: &str, e: Error| {
+            Error::Refused(format!(
+                "rewrite: the equation `{}` does not occur on the {what} side of `{}`: {e:?}",
+                crate::peano::show_term(&m_term),
+                crate::peano::show_term(&side_term)
+            ))
         };
         let assumed = assume(env, &Prop::Eq(from.clone(), to.clone()))?;
         // `m = target`: the matched part equals what it becomes. The part is the
@@ -2485,6 +2598,8 @@ fn sub_polynomial_rewrite<'e>(
         } else {
             (to.clone(), from.clone())
         };
+        // Backwards: the proof is of the goal after the substitution and this step
+        // hands back the goal before it.
         let to_part = eq_terms(m_term.clone(), m_is)?;
         let from_hypothesis = if forward {
             assumed
@@ -2493,39 +2608,39 @@ fn sub_polynomial_rewrite<'e>(
         };
         let to_target = eq_terms(other, target_term.clone())?;
         let lifted = trans(env, &to_part, &trans(env, &from_hypothesis, &to_target)?)?;
-        // Backwards: the proof is of the spelled goal and this step hands back the
-        // goal before it, one identity at a time.
-        // A `subst_eq` that cannot find the term it was handed is a step that did
-        // not happen, and it is reported as a refusal naming the equation and the
-        // side rather than as the kernel's `Mismatch`: the trace is how the order of
-        // a rewrite is found.
-        let refuse = |what: &str, e: Error| {
-            Error::Refused(format!(
-                "rewrite: the equation `{}` does not occur on the {} side of `{}`: {e:?}",
-                crate::peano::show_term(&m_term),
-                what,
-                crate::peano::show_term(&whole)
-            ))
+        let after = if direct {
+            // The part was replaced where it stood, so the two sides differ in one
+            // spot and are equal polynomials: `identity` states the step as one
+            // equation, and it is joined to the proof of the goal after it. Nothing
+            // here searches the side for a term, which is what a substitution would
+            // have to do and what it gets wrong when the replacement also occurs
+            // somewhere else on the side.
+            let path = found.clone().unwrap_or_default();
+            let refl_side = refl(env, &side_term)?;
+            let e = subst_eq_at(env, &lifted, &refl_side, Side::Left, &path)?;
+            // `subst_eq_at` runs the equation forward - the part becomes what it
+            // becomes - so the step as a whole needs the other direction: from the
+            // side with the part to the side without it.
+            let back_to_side = sym(env, &e)?;
+            if left {
+                trans(env, &back_to_side, &t)?
+            } else {
+                trans(env, &t, &sym(env, &back_to_side)?)?
+            }
+        } else {
+            let at_part = subst_eq(env, &lifted, &t, side, true)
+                .map_err(|e| refuse("matched", e))?;
+            // The side was respelled as `matched + rest`, so that spelling has to be
+            // shown equal to the side the goal states.
+            let id_whole = eq_terms(whole.clone(), side_term.clone())?;
+            subst_eq(env, &id_whole, &at_part, side, false)
+                .map_err(|e| refuse("spelled", e))?
         };
-        let at_spelled = subst_eq(env, &eq_terms(spelled.clone(), spelled_normal.clone())?, &t, side, true)
-            .map_err(|e| refuse("spelled", e))?;
-        let at_part = subst_eq(env, &lifted, &at_spelled, side, true)
-            .map_err(|e| refuse("matched", e))?;
-        let at_normal =
-            subst_eq(env, &eq_terms(whole.clone(), whole_normal.clone())?, &at_part, side, false)
-                .map_err(|e| refuse("whole", e))?;
         let goal_side = if left { l.clone() } else { r.clone() };
-        let restored = subst_eq(
-            env,
-            &eq_terms(goal_side, whole_normal.clone())?,
-            &at_normal,
-            side,
-            true,
-        )
-        .map_err(|e| refuse("goal", e))?;
-        // The side that was not rewritten was left as its normal form by the step,
-        // and the goal states it as written: the last identity puts it back, so the
-        // theorem is the goal and not a normal form of it.
+        let restored = subst_eq(env, &eq_terms(goal_side, side_term.clone())?, &after, side, true)
+            .map_err(|e| refuse("goal", e))?;
+        // The side that was not rewritten is the goal's own in the new goal, and the
+        // last identity puts it back as written.
         let (other_side, other_pair) = if left {
             (Side::Right, (r.clone(), rn.clone()))
         } else {
