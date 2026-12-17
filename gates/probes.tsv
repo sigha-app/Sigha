@@ -98,3 +98,4 @@ linear_bound	script	proofs/linear_bound.script	35	closed		the two halves of the 
 route_c	script	proofs/route_c.script	104	closed		the division of a natural by `k0 + 1`: a quotient, a remainder and a slack, split on `k0` and then on the slack's variable
 doubled_by_strong_induction	script	proofs/doubled_by_strong_induction.script	2	closed		`2*n = n + n`, which is one identity: the statement the deleted `strong_from_weak` test proved, and it never needed the strong rule
 rewrite_inside_a_product	script	proofs/rewrite_inside_a_product.script	19	closed		the part is a factor, not a summand: `a + b` inside `a*(a + b)`, which a matcher that only reads sums cannot reach
+bezout_successor	script	proofs/bezout_successor.script	9	closed		forall a. (exists k. a = add(k, 1)) -> (exists x. exists y. mul(a, x) = add(mul(add(a, 1), y), 1))
