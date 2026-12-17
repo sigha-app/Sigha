@@ -146,6 +146,26 @@ So `identity` is a shorter proof of the same shape, not a change of shape.
 | `eisenstein::merge` | 2 | 0 | 1 | 2 | 0 | 1 | 0 |
 | `pow::mask_is_the_fields_top` | 0 | 0 | 1 | 0 | 0 | 1 | 0 |
 
+## The auxiliary variables inside the proof
+
+The statement's free variables do not change (the statement does not change), so
+they say nothing about the proof. What the proof carries inside is the binders it
+introduces: every `all_intro` in a derivation binds one variable, and every
+`induction` binds its own and opens two cases.
+
+Counted with `Thm::rule_uses()` over the 103 theorems `identity` decides:
+
+| | library proof | identity proof |
+|---|---|---|
+| `all_intro` applications | 207,473 | 0 |
+| `induction` applications | 84,404 | 0 |
+| `all_elim` applications | 291,678 | 0 |
+
+So the old proofs introduce **291,877 auxiliary binders** between them - 2,834 a
+theorem on average, and 46,451 in `eisenstein::norm_mul_is_multiplicative` alone -
+and the identity proof introduces none. The count is applications, not distinct
+names: a name can be introduced more than once in one derivation.
+
 ## What is not measured yet
 
 - **The premises, term-shaped.** A premise of the form `variable = term` can be
