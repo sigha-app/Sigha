@@ -2284,6 +2284,78 @@ fn counts(
     )
 }
 
+
+/// The two ways a citation goes stale without anything failing.
+///
+/// A cell writes `theorem("name", "file.rs", line, "digest")` beside itself. The digest
+/// catches a theorem whose body moved. Nothing caught a line number past the end of its
+/// file - `order.rs:161` cited line 474 of a file with 341 lines - and nothing caught a
+/// name the tree does not define at all (`zero_sum_all`). Both were true when written and
+/// neither has been since.
+///
+/// Two checks, both over the rows already loaded, both naming the row:
+/// 1. a cited file with fewer lines than the cited line number;
+/// 2. a cited name with no definition anywhere in `crates/burhan/src`.
+fn citations_resolve(root: &Path, cells: &[Cell]) -> Vec<String> {
+    let dir = root.join("crates/burhan/src");
+    let mut defined: Option<BTreeSet<String>> = None;
+    let mut out = Vec::new();
+    for cell in cells {
+        for piece in cell.evidence.split(';') {
+            let piece = piece.trim();
+            let Some(rest) = piece.strip_prefix("theorem ") else { continue };
+            let mut it = rest.split_whitespace();
+            let (Some(tname), Some(where_)) = (it.next(), it.next()) else { continue };
+            let (file, line) = match where_.rsplit_once(':') {
+                Some((f, l)) => (f, l),
+                None => (where_, ""),
+            };
+            let row = format!("{} / {}", cell.row, cell.column);
+            match std::fs::read_to_string(dir.join(file)) {
+                Ok(src) => {
+                    if let Ok(n) = line.parse::<usize>() {
+                        let lines = src.lines().count();
+                        if n > lines {
+                            out.push(format!(
+                                "{row}: cites `{tname}` at {file}:{n} and {file} has {lines} lines"
+                            ));
+                        }
+                    }
+                }
+                Err(e) => out.push(format!("{row}: cites {file} and it cannot be read: {e}")),
+            }
+            if defined.is_none() {
+                let mut names = BTreeSet::new();
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for e in entries.flatten() {
+                        let p = e.path();
+                        if p.extension().and_then(|x| x.to_str()) != Some("rs") { continue }
+                        if let Ok(text) = std::fs::read_to_string(&p) {
+                            for l in text.lines() {
+                                let t = l.trim_start();
+                                for kw in ["pub fn ", "fn "] {
+                                    if let Some(rest) = t.strip_prefix(kw) {
+                                        let name: String =
+                                            rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                                        if !name.is_empty() { names.insert(name); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                defined = Some(names);
+            }
+            if let Some(names) = &defined {
+                if !names.contains(tname) {
+                    out.push(format!("{row}: cites `{tname}`, and no file in crates/burhan/src defines it"));
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn run(args: &[String]) -> i32 {
     let mut root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut write = false;
@@ -2343,6 +2415,16 @@ pub fn run(args: &[String]) -> i32 {
     }
     if renumber_wanted {
         return renumber(&root);
+    }
+    // A citation that was true when written and nothing since. Both checks name the row,
+    // and both run before either mode does anything with the grid.
+    let stale = citations_resolve(&root, &cells);
+    if !stale.is_empty() {
+        for s in &stale {
+            eprintln!("matrix: {s}");
+        }
+        eprintln!("matrix: {} citation(s) that do not resolve", stale.len());
+        return 1;
     }
     // The rules that need the whole set, before either mode does anything with
     // it: a cell declared twice, and a place in the grid nobody declared. A page
