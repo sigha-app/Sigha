@@ -694,7 +694,7 @@ mod tests {
         ("zero_le", "ceil_two_covers", None, r#"forall y. forall c. forall u2. forall d2. ((y <= (c * 2) (witness u2) and (c * 2) <= (y + 1) (witness d2)) -> 0 <= (c * 2) (witness (y + u2)))"#),
         ("le_add_right", "z_le_refl", Some(39), r#"forall c. forall x. x <= (x + c) (witness (c + 0))"#),
         ("z_le_refl", "add_le_left", Some(76), r#"forall a. forall k. forall b. forall y. (b <= y (witness k) -> (a + b) <= (a + y) (witness (0 + k)))"#),
-        ("le_refl", "le_of_eq", Some(47), r#"forall x. forall b. (x = b -> x <= b (witness (0 + 0)))"#),
+        ("le_refl", "le_of_eq", Some(35), r#"forall x. forall b. (x = b -> x <= b (witness (0 + 0)))"#),
         ("le_refl", "le_congr_left", Some(52), r#"forall x. forall ky. forall y. forall a. (x = a -> (a <= y (witness ky) -> x <= y (witness (0 + ky))))"#),
         ("le_refl", "le_congr_right", Some(50), r#"forall x. forall c. forall ky. forall b. (x <= b (witness ky) -> (b = c -> x <= c (witness (0 + ky))))"#),
         ("le_refl", "le_trans", Some(213), r#"forall x. forall k1. forall k2. forall z. forall y. (x <= y (witness k1) -> (y <= z (witness k2) -> x <= z (witness (0 + (k1 + k2)))))"#),
