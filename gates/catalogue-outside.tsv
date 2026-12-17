@@ -1,11 +1,4 @@
-# The theorems `burhan-statements` prints that no `derived()` list registers.
-#
-# The census is what the claims matrix reads a cell's statement from, and it
-# carries a few theorems from modules that keep no list at all. A row here is a
-# declaration, not an exemption: `cargo xtask catalogue --check` refuses a row
-# that is registered after all (it belongs in a list, not here), a row the census
-# no longer prints (a record that stopped being true), and a name the census
-# prints that is neither registered nor declared here.
-#
-# name<TAB>the module that builds it<TAB>why it is outside the lists
-pua_policy_minimum	pua_policy	the Unicode private-use policy theorem; the module keeps no `derived()` list
+# Theorems declared outside every module list. A row is `name<TAB>module<TAB>why`.
+# Empty is the true state while the library restarts from the kernel: every row here
+# named a theorem deleted at 333e7b89, and a record that stopped being true is not a
+# record. A theorem that comes back gets its row written when someone can see it.

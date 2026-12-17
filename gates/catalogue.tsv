@@ -9,66 +9,31 @@
 # proving something else moves the fingerprint and turns the check red.
 #
 # module<TAB>theorems<TAB>occurrences<TAB>assumptions<TAB>fingerprint
-# unregistered_theorems: 1 function(s) of the 6 in crates/burhan/src that build
+# unregistered_theorems: 0 function(s) of the 0 in crates/burhan/src that build
 # a theorem and no `derived()` list names, and that are not a scheme: they state something the
 # index does not carry, so it is a theorem the index is missing. This is the number that is a
 # defect, and it must reach 0. A rise is a theorem that arrived without a list, and the names are
 # printed under this line.
-#   peano.rs::nothing_is_below_zero
+
 #
-# builders: 5 function(s) of the same 6 are schemes: they take arguments, or they
+# builders: 0 function(s) of the same 0 are schemes: they take arguments, or they
 # take none, a caller takes them apart with `all_elim`, and their bodies apply nothing but
 # `all_intro`, `all_elim` and `sym` over a theorem the index already carries. The index can only
 # reach one through a list that names it, and such a list was never going to hold one. Expected,
 # not a defect - but named, because a builder that arrives is one somebody added.
-#   peano.rs::add_assoc_all
-#   peano.rs::add_comm_all
-#   peano.rs::add_succ_all
-#   peano.rs::distrib_all
-#   peano.rs::mul_comm_all
-# emittable: 312 theorem(s) of 329 carry a derivation `recorder::emit` can write. This number
+
+# emittable: 0 theorem(s) of 0 carry a derivation `recorder::emit` can write. This number
 # may only go up: a theorem whose derivation is missing or has a hole is one the checker cannot
 # verify, and the artifact that verification runs on does not exist for it.
-# no-derivation: 1 theorem(s) of 329 carry no recorded derivation at all, so the number in the
+# no-derivation: 0 theorem(s) of 0 carry no recorded derivation at all, so the number in the
 # occurrences column is also what `Thm::steps` reports for them and cannot be told from the cost
-# of a proof. By module: data 1. This line is a fact about the tree, not a pin: it moves with the
+# of a proof. By module: . This line is a fact about the tree, not a pin: it moves with the
 # tree, and the `*` in the index marks the same rows.
-# prover-backed: 15 theorem(s) of 329 were closed by a search in `prove`, not by a proof the
+# prover-backed: 0 theorem(s) of 0 were closed by a search in `prove`, not by a proof the
 # tree wrote. The kernel carries the bit up from `prove` through every rule, so a theorem built
 # on a search says so however far above the search it sits. This number may only go down:
 # rewriting one of them structurally lowers it in the same commit.
-#   affine/affine_adjugate_identity
-#   affine/affine_compose_is_associative
-#   eisenstein/mul_imag_is_associative
-#   eisenstein/mul_is_associative
-#   eisenstein/mul_real_is_associative
-#   kraft/kraft_finite_tree
-#   kraft/kraft_leaves_le_two_to_the_cap
-#   kraft/kraft_sharp_leaf_bound
-#   kraft/kraft_two_pow_grows
-#   lattice/lattice_form_diagonal
-#   lattice/lattice_form_is_norm_difference
-#   lattice/lattice_form_one_omega
-#   lattice/lattice_norm_add
-#   lattice/lattice_norm_sub
-#   lattice/lattice_pythagoras
+all	0	0	0	cbf29ce484222325
 #
-# trace-incomplete: 16 theorem(s) whose recorded derivation the recorder cannot emit, so
+# trace-incomplete: 0 theorem(s) whose recorded derivation the recorder cannot emit, so
 # their occurrence count is a count of the part that was recorded. The number may only go down.
-#   machine/prove_binary_xml_attribute_count_is_exact
-#   machine/prove_binary_xml_document_is_exact
-#   machine/prove_binary_xml_length_is_exact
-#   machine/prove_codepage_index_is_exact
-#   machine/prove_gif_side_is_exact
-#   machine/prove_pdf_revision_is_exact
-#   machine/prove_u16_field_is_exact
-#   machine/prove_u32_field_is_exact
-#   machine/prove_zip_entry_count_is_exact
-#   machine/prove_zip_length_is_exact
-#   order/lt_irrefl
-#   order/lt_of_le_of_ne
-#   order/lt_trans
-#   subtract/abs_exists
-#   subtract/max_exists
-#   subtract/min_exists
-# (the 28 module rows that were here described proofs deleted at 333e7b89; git keeps them, this file is not a history)
