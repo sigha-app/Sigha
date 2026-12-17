@@ -13,7 +13,7 @@
 # --no-run` stops at the first binary that fails: the same command read 7 one
 # minute and 218 the next, and a ratchet that moves with cargo's finishing order
 # goes red for the wrong reason.
-burhan-lib-tests	73
+burhan-lib-tests	65
 burhan-integration-tests	0
 burhan-parse-integration-tests	0
 proved-on-broken-evidence	0
