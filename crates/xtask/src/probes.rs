@@ -238,6 +238,36 @@ fn library_variants(root: &Path) -> Vec<(String, usize, usize)> {
     out
 }
 
+/// The `state:` line an entry carries: the numbers the entry itself says it costs.
+///
+/// `entry_text` skips it, so the proof the walker runs and the record the reader sees
+/// were two places that could disagree - `even_or_odd` said 23 steps and cost 27, and
+/// `induction` said 8 and cost 7. This reads the line so the check can compare them.
+fn entry_state(root: &Path, name: &str) -> Option<(usize, usize)> {
+    let text = std::fs::read_to_string(root.join("crates/burhan/library.proofs")).ok()?;
+    let mut inside = false;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("=== ") {
+            inside = rest.trim() == name;
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("state: ") else { continue };
+        let steps = rest
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix("steps="))
+            .and_then(|v| v.parse().ok())?;
+        let aux = rest
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix("aux_vars="))
+            .and_then(|v| v.parse().ok())?;
+        return Some((steps, aux));
+    }
+    None
+}
+
 /// The entry's stated goal and the theorem its steps build, compared as `Prop`
 /// values.
 ///
@@ -246,12 +276,33 @@ fn library_variants(root: &Path) -> Vec<(String, usize, usize)> {
 /// already refuses a theorem that is not the goal it parsed; this is the second
 /// reading, from the library text rather than from the walk, so a walk that lost
 /// its goal and a row that recorded the loss are both caught here.
-fn check_statement(text: &str, row_name: &str) -> Result<(), String> {
+fn check_statement(root: &Path, text: &str, name: &str, row_name: &str) -> Result<(), String> {
     let parsed = burhan::script::parse_text(text)
         .map_err(|e| format!("{row_name}: the entry does not parse: {e}"))?;
     let env = burhan::kernel::Env::nat();
     let theorem = burhan::kernel::run_script(&env, text)
         .map_err(|e| format!("{row_name}: the steps do not build a theorem: {e}"))?;
+    // The entry's own `state:` line is a claim about the same proof, and it is the
+    // one a reader sees: a line that says 23 steps for a proof that costs 27 is the
+    // record disagreeing with the tree.
+    if let Some((steps, aux)) = entry_state(root, name) {
+        let measured = theorem.measure_line();
+        let got_steps: usize = measured
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix("kernel_steps="))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let got_aux: usize = measured
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix("aux_vars="))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        if (got_steps, got_aux) != (steps, aux) {
+            return Err(format!(
+                "{row_name}: the entry says steps={steps} aux_vars={aux} and the proof costs steps={got_steps} aux_vars={got_aux}"
+            ));
+        }
+    }
     if theorem.concl() != &parsed.goal {
         return Err(format!(
             "{row_name}: states `{}` and builds `{}`",
@@ -285,7 +336,7 @@ fn script_row(root: &Path, row: &Row) -> Result<(), String> {
             // induction step - the base proof was dropped by a split that
             // overwrote the split it was inside of - and every column in this row
             // agreed with the row. A number cannot stand in for the statement.
-            check_statement(&text_of_entry, &row.name)?;
+            check_statement(root, &text_of_entry, name, &row.name)?;
             match steps {
             Some(got) if got == row.steps => {
                 // The row closes, so the ratchet has something to say about it when

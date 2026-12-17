@@ -312,7 +312,7 @@ theorem eval_computes_where_the_sides_never_meet : (1 + 1) * (2 + 2) = 8 := by e
 
 === even_or_odd
 source: crates/burhan/proofs/even_or_odd.script
-state: closed steps=23 aux_vars=1
+state: closed steps=27 aux_vars=2
 script 1
 goal: forall n. ((exists k. n = k + k) \/ (exists k. n = S(k + k)))
 steps:
@@ -336,7 +336,7 @@ steps:
 
 === induction
 source: crates/burhan/proofs/induction.script
-state: closed steps=8 aux_vars=2
+state: closed steps=7 aux_vars=2
 script 1
 goal: forall n. n = n
 steps:
