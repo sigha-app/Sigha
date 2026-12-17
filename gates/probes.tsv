@@ -43,11 +43,11 @@ succ_one	script	proofs/succ_one.script	2	closed		forall p. p + 1 = 1 + p; refuse
 area_identity	script	proofs/area_identity.script	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial
 norm_identity	script	proofs/norm_identity.script	4	closed		the norm expansion with N substituted
 norm_identity_extra_parens	script	proofs/norm_identity_extra_parens.script	4	closed		the same statement with one more pair of brackets - the brackets are not the term
-norm_witness	script	proofs/norm_witness.script		refused at step 5: identity: the two sides are not one polynomial		if (a+b) + k = N then a*a + a*b + b*b has a complement to N*N; the witness is right and the step that spends the hypothesis rewrites only the left side
-norm_witness_collapsed	script	proofs/norm_witness_collapsed.script		refused at step 4: identity: the two sides are not one polynomial		the same with the witness written as a*b + k*N; writing it in terms of N loses the ak and bk the hypothesis supplies
-norm_witness_two_rewrites	script	proofs/norm_witness_two_rewrites.script		refused at step 5: rewrite: the hypothesis does not occur in the goal		the first rewrite bites the left side, the second has nothing to bite and is refused by name
+norm_witness	script	proofs/norm_witness.script		step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		if (a+b) + k = N then a*a + a*b + b*b has a complement to N*N; the witness is right and the step that spends the hypothesis rewrites only the left side
+norm_witness_collapsed	script	proofs/norm_witness_collapsed.script		step 4: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +		the same with the witness written as a*b + k*N; writing it in terms of N loses the ak and bk the hypothesis supplies
+norm_witness_two_rewrites	script	proofs/norm_witness_two_rewrites.script		step 5 (`rewrite`): the hypothesis does not occur in the goal		the first rewrite bites the left side, the second has nothing to bite and is refused by name
 norm_witness_short	script	proofs/norm_witness_short.script		the script ran out of steps with the goal open		the last two steps removed: every step applied, goal still open - see trap 17 in docs/kernel-traps.md
-assoc_rewrite	script	proofs/assoc_rewrite.script		refused at step 2: rewrite: the hypothesis does not occur in the goal		(a+b) + k = N -> a + (b + k) = N; rewrite is a syntactic step and the term it names is not a subterm of the goal
+assoc_rewrite	script	proofs/assoc_rewrite.script		step 2 (`rewrite`): the hypothesis does not occur in the goal		(a+b) + k = N -> a + (b + k) = N; rewrite is a syntactic step and the term it names is not a subterm of the goal
 assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; must print the same canonical and scope lines as assoc_right
 assoc_right	term	(a + b) + c			assoc_left	the same sum written right-associated; must print the same canonical and scope lines as assoc_left
 le_refl	script	proofs/le_refl.script	3	closed		forall a. exists k. a + k = a - a <= a, the law `order::le_refl` used to build by hand
@@ -62,8 +62,41 @@ mul_eq_zero	script	probes/21_mul_eq_zero.script		refused at step 2: identity: th
 add_eq_zero	script	probes/22_add_eq_zero.script		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		forall p. forall q. p + q = 0 -> p = 0
 antisym	script	probes/23_antisym.script		refused at step 2: identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1*(var q)		forall p. forall q. p <= q (witness j) -> q <= p (witness k) -> p = q
 le_self_add_shortest	search	gates/laws-statements.tsv	depth=3,nodes=460,witness=a	shortest	le_self_add	`forall a. exists q. a + q = a + a` closes in three words, `intros; exists a; identity`, and in none in two - the witness is named because an alphabet without it reports zero closures at every depth, which is the false row this replaces
-
 refute_eight_is_nine	script	proofs/refute_eight_is_nine.script	3	closed		two numerals with different heads: `8 = 9` gives `False`, which `false_elim` could spend and nothing made
 refute_pow_zero_is_two	script	proofs/refute_pow_zero_is_two.script	7	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
 power_unique_at_an_exponent	script	proofs/power_unique_at_an_exponent.script	10	closed		the uniqueness of `2 ^ b` at a fixed exponent, from two hypotheses joined at a middle term the goal does not mention
 even_or_odd	script	proofs/even_or_odd.script	23	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
+01_comm_add	script	01_comm_add	4	closed		the entry in the library, refused when it was run from there
+02_assoc_add	script	02_assoc_add	4	closed		the entry in the library, refused when it was run from there
+03_distrib	script	03_distrib	4	closed		the entry in the library, refused when it was run from there
+04_unit_mul	script	04_unit_mul	4	closed		the entry in the library, refused when it was run from there
+05_one_left	script	05_one_left	4	closed		the entry in the library, refused when it was run from there
+06_comm_mul	script	06_comm_mul	4	closed		the entry in the library, refused when it was run from there
+07_assoc_mul	script	07_assoc_mul	4	closed		the entry in the library, refused when it was run from there
+08_zero_left	script	08_zero_left	4	closed		the entry in the library, refused when it was run from there
+09_binomial	script	09_binomial	4	closed		the entry in the library, refused when it was run from there
+10_two_distrib	script	10_two_distrib	4	closed		the entry in the library, refused when it was run from there
+11_mul_succ_right	script	11_mul_succ_right	4	closed		the entry in the library, refused when it was run from there
+12_succ_succ	script	12_succ_succ	4	closed		the entry in the library, refused when it was run from there
+13_zero_mul	script	13_zero_mul	2	closed		the entry in the library, refused when it was run from there
+14_zero_left_mul	script	14_zero_left_mul	3	closed		the entry in the library, refused when it was run from there
+15_four_vars	script	15_four_vars	5	closed		the entry in the library, refused when it was run from there
+16_zero_add	script	16_zero_add	2	closed		the entry in the library, refused when it was run from there
+17_mul_one	script	17_mul_one	2	closed		the entry in the library, refused when it was run from there
+18_mul_zero	script	18_mul_zero	2	closed		the entry in the library, refused when it was run from there
+19_two_n	script	19_two_n	2	closed		the entry in the library, refused when it was run from there
+20_le_self_add	script	20_le_self_add	4	closed		the entry in the library, refused when it was run from there
+21_mul_eq_zero	script	21_mul_eq_zero		step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		the entry in the library, refused when it was run from there
+22_add_eq_zero	script	22_add_eq_zero		step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0		the entry in the library, refused when it was run from there
+23_antisym	script	23_antisym		step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1		the entry in the library, refused when it was run from there
+and_intro	script	and_intro	4	closed		the entry in the library, refused when it was run from there
+double	script	double		Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"		the entry in the library, refused when it was run from there
+eisenstein_pilot	script	eisenstein_pilot		Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"		the entry in the library, refused when it was run from there
+induction	script	induction	7	closed		the entry in the library, refused when it was run from there
+lit_le	script	lit_le		Syntax { line: 4, message: "unknown tactic `le`" }		the entry in the library, refused when it was run from there
+or_elim	script	or_elim	8	closed		the entry in the library, refused when it was run from there
+or_elim_leak	script	or_elim_leak		step 4 (`assumption`): no hypothesis states the goal: Eq(Var("a"), Var("a"))		the entry in the library, refused when it was run from there
+z_le_refl	script	z_le_refl		Syntax { line: 5, message: "unknown tactic `le`" }		the entry in the library, refused when it was run from there
+z_pilot	script	z_pilot		Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"		the entry in the library, refused when it was run from there
+z_refl	script	z_refl		Syntax { line: 5, message: "unknown tactic `zeq`" }		the entry in the library, refused when it was run from there
+zero_le	script	zero_le		Syntax { line: 5, message: "unknown tactic `le`" }		the entry in the library, refused when it was run from there
