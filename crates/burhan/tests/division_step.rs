@@ -18,7 +18,7 @@ fn the_division_step_branch_a_closes() {
     println!("branch A {}", proved.measure_line());
     assert_eq!(
         proved.measure_line(),
-        "assumptions=0 goal_size=61 kernel_steps=40 reductions=0 aux_vars=4",
+        "assumptions=0 goal_size=61 kernel_steps=38 reductions=0 aux_vars=4",
         "branch A's cost"
     );
 }

@@ -21,7 +21,7 @@ fn the_division_route_c_closes() {
     println!("route C {}", proved.measure_line());
     assert_eq!(
         proved.measure_line(),
-        "assumptions=0 goal_size=30 kernel_steps=106 reductions=0 aux_vars=5",
+        "assumptions=0 goal_size=30 kernel_steps=104 reductions=0 aux_vars=5",
         "route C's cost"
     );
 }

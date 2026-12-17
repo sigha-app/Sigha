@@ -580,3 +580,15 @@ steps:
   intros
   exists k
   assumption
+
+=== linear_bound
+source: linear_bound (the two halves of the diameter, summed)
+state: closed steps=35 aux_vars=5
+script 1
+goal: forall R1. forall R2. forall D. forall k1. forall k2. (2*R1 + k1 = D) -> (2*R2 + k2 = D) -> exists k. (2*(R1 + R2) + k = 2*D)
+steps:
+  intros
+  exists k1 + k2
+  rewrite 2*R1 + k1 = D
+  rewrite 2*R2 + k2 = D
+  identity
