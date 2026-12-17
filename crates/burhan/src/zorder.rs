@@ -378,7 +378,25 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (e, f) = (Expr::var("e"), Expr::var("f"));
     let (k, j, m) = (Expr::var("k"), Expr::var("j"), Expr::var("m"));
     Ok(vec![
-        ("z_le_refl", z_le_refl(&a, &b)?),
+        // The one theorem in this tree whose proof is a file instead of a function.
+        // `proofs/z_le_refl.script` states the goal and the three steps, and
+        // `script::run` walks them with the same tactic functions `z_le_refl`
+        // above calls - `le` is `le_intro`, `exact_law add_zero` is
+        // `peano::add_zero_at` - so the theorem registered here is the same
+        // theorem at the same cost: 10 records and 10 uses, the numbers the
+        // catalogue pinned before the proof moved. The function above stays as
+        // the hand-built route the script is measured against, and
+        // `script::tests::the_migrated_theorem_costs_what_the_hand_built_proof_costs`
+        // is the comparison.
+        (
+            "z_le_refl",
+            crate::script::run_text(include_str!("../proofs/z_le_refl.script")).map_err(|_| {
+                Error::Shape(
+                    "z_le_refl: proofs/z_le_refl.script no longer proves the theorem this list \
+                     registers; `cargo test -p burhan --lib script::` names the step that failed",
+                )
+            })?,
+        ),
         ("z_le_antisym", z_le_antisym(&a, &b, &c, &d, &k, &j)?),
         ("z_le_trans", z_le_trans(&a, &b, &c, &d, &e, &f, &k, &j)?),
         ("z_le_scale", z_le_scale(&a, &b, &c, &d, &k, &m)?),

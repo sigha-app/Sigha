@@ -52,6 +52,7 @@ pub mod pi;
 pub mod pow;
 pub mod prove;
 pub mod pua_policy;
+pub mod script;
 mod recorder;
 pub mod sum;
 pub mod subtract;

@@ -223,7 +223,7 @@ derived	triangle.rs	3339ac517a9bb558
 derived	trig.rs	ea9876ddbca1721b
 derived	tropical.rs	0d9bc7500da768ab
 derived	z.rs	25a717fd3be4260b
-derived	zorder.rs	e60428224bb3f58c
+derived	zorder.rs	d600a17c9b1b3ece
 det	affine.rs	2d668a4ee1454c25
 det_congr	tensor.rs	dd61208acacbe264
 det_scale	tensor.rs	53dafc6cd0ec0fb9
@@ -650,8 +650,13 @@ pack	triangle.rs	c1b49fe3d195536a
 pair_add_zero	metric.rs	db2565864309bcd6
 parse	defs.rs	52330f0f8f936d56
 parse	source.rs	3ee2843e1bc4b914
+parse_goal	script.rs	de4cb7840c160e7b
+parse_json	script.rs	8337fa2f0545ee3a
 parse_prop	artifact.rs	575d0f1df9b2624e
+parse_steps	source.rs	7a2734bab30d0850
 parse_term	artifact.rs	808108aad43dfe38
+parse_term_text	source.rs	5b4f25c40b4134e0
+parse_text	script.rs	e4eada2361990c80
 path	compose.rs	6c71f3b7d4e4517e
 peel	tactics.rs	0b982ed4cd576705
 peel_difference_division	eisenstein.rs	15402d5713bf2b07
@@ -806,7 +811,10 @@ rule_named	artifact.rs	18c7359534202996
 rule_table	chain.rs	6d190a8cc7841cf1
 rule_uses	kernel.rs	06e93f545d182659
 rules	close.rs	f049cae27ba5702a
+run	script.rs	08501feb5441855c
 run	tactics.rs	8f7152325d53d3c5
+run_json	script.rs	9ebe6377b932adc6
+run_text	script.rs	352aae37ceda2982
 safe	compose.rs	b51a71b25dc8778b
 same_coords	eisenstein.rs	4111bf72183f2286
 same_element	grassmann.rs	1a3efac47b0e10d3

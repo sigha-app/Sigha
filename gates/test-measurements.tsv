@@ -14,6 +14,8 @@ crates/burhan/src::lattice::tests::the_norm_of_a_difference_subtracts_the_form	a
 crates/burhan/src::lattice::tests::the_norm_of_a_sum_carries_the_form	assumptions=0 goal_size=293 kernel_steps=203015
 crates/burhan/src::order::antisym_tests::two_numbers_each_at_most_the_other_are_the_same	assumptions=0 goal_size=13 kernel_steps=203
 crates/burhan/src::prove::tests::one_solved_goal_is_measured	assumptions=0 goal_size=14 kernel_steps=338
+crates/burhan/src::script::tests::five_theorems_are_proved_by_script	assumptions=0 goal_size=5 kernel_steps=9
+crates/burhan/src::script::tests::the_migrated_theorem_costs_what_the_hand_built_proof_costs	assumptions=0 goal_size=10 kernel_steps=10
 crates/burhan/src::tropical::tests::adding_a_number_carries_across_the_choice	assumptions=0 goal_size=63 kernel_steps=95
 crates/burhan/src::tropical::tests::the_choice_is_associative	assumptions=0 goal_size=93 kernel_steps=1073
 crates/burhan/src::tropical::tests::the_smaller_of_two_is_below_both	assumptions=0 goal_size=38 kernel_steps=52

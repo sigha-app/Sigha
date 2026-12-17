@@ -175,6 +175,13 @@ pub enum Tactic {
     /// `exact_law <name>`: a law from the library, at the arguments the goal
     /// fixes. The name is a law's, not a hypothesis's.
     ExactLaw(String),
+    /// `le`: a `Le(a, b, k)` goal becomes the equation `a + k = b`.
+    ///
+    /// The order's meaning is the equation behind it, and the witness is already
+    /// written in the goal: the step states that equation and `le_intro` carries
+    /// whatever proves it back. It names the tactic `tactics::Le` and adds
+    /// nothing to it.
+    Le,
     /// `zeq`: a `ZEq(a, b, c, d)` goal becomes the equation `a + d = c + b`.
     ///
     /// The integer's meaning is the equation behind it, and this is the step that
@@ -329,6 +336,33 @@ pub fn parse(text: &str) -> Result<Module, Diagnostic> {
     Ok(Module { version, declarations })
 }
 
+/// Parse one term on its own: a goal with nothing around it.
+///
+/// A term's grammar is the grammar a declaration's type uses, and this entry
+/// reads exactly that, with the requirement that nothing follows it. The one
+/// caller is `script`, whose goal line is a term and has no declaration around
+/// it - so the grammar is this module's and the reading is the same one a
+/// theorem's statement goes through.
+pub fn parse_term_text(text: &str) -> Result<Term, Diagnostic> {
+    let mut c = Cursor::new(text);
+    let term = parse_term(&mut c)?;
+    c.skip_space();
+    if c.peek().is_some() {
+        return Err(c.error("unexpected content after the term"));
+    }
+    Ok(term)
+}
+
+/// Parse a block of steps: one tactic per line, the way `:= by` writes them.
+///
+/// The grammar is `parse_tactics` and nothing here adds to it, so a script's
+/// steps and a module's steps are one list read by one reader: a word that is
+/// not a tactic of this build is refused here, in the same words.
+pub fn parse_steps(text: &str) -> Result<Vec<Tactic>, Diagnostic> {
+    let mut c = Cursor::new(text);
+    parse_tactics(&mut c)
+}
+
 fn encode_declaration(declaration: &Declaration) -> Result<String, Diagnostic> {
     let mut out = match (&declaration.kind, declaration.name.as_deref()) {
         (DeclarationKind::Theorem, Some(name)) => format!("theorem {name}"),
@@ -463,6 +497,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Right => "right".into(),
         Tactic::Assumption => "assumption".into(),
         Tactic::ExactLaw(name) => format!("exact_law {name}"),
+        Tactic::Le => "le".into(),
         Tactic::Zeq => "zeq".into(),
         Tactic::Eval => "eval".into(),
         Tactic::Auto => "auto".into(),
@@ -896,6 +931,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 let (law, _) = c.ident()?;
                 tactics.push(Tactic::ExactLaw(law));
             }
+            "le" => tactics.push(Tactic::Le),
             "zeq" => tactics.push(Tactic::Zeq),
             "eval" => tactics.push(Tactic::Eval),
             "auto" => tactics.push(Tactic::Auto),

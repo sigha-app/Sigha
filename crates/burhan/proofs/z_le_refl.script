@@ -1,0 +1,6 @@
+script 1
+goal: forall a. forall b. a + b <= a + b (witness 0)
+steps:
+  intros
+  le
+  exact_law add_zero
