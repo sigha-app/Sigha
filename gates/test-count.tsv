@@ -6,6 +6,7 @@
 # raised has stopped describing the tree). A `tests/*.rs` file with no row fails.
 burhan	--lib	110
 burhan	--test=cases_a_hypothesis	7
+burhan	--test=counterexamples	2
 burhan	--test=division_step	3
 burhan	--test=induction_on	3
 burhan	--test=interpreter_splits	3

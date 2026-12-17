@@ -182,8 +182,8 @@ cell! {
 cell! {
     row: "z",
     column: "distinct",
-    state: "owed",
-    evidence: [none("z_distinct"), test("crates/burhan/tests/proofs.rs::two_different_integers_are_different")],
+    state: "proved",
+    evidence: [script("refute_integer_one_minus_two_is_zero", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",

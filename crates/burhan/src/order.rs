@@ -63,11 +63,11 @@ use crate::recorder::nat_env;
 cell! {
     row: "le",
     column: "commutative",
-    state: "owed",
-    evidence: [none("le_commutative")],
+    state: "refuted",
+    evidence: [script("refute_one_le_zero", "library.proofs"), test("crates/burhan/tests/counterexamples.rs::the_order_does_not_run_both_ways")],
     risk: "-",
     shape: "-",
-    note: "false: 0 <= 1 holds by lit_le (order.rs:32) and 1 <= 0 is refused; refutations.rs asserts the refusal",
+    note: "0 <= 1 holds and 1 <= 0 does not, and the entry `refute_one_le_zero` is the refusal",
 }
 
 cell! {
