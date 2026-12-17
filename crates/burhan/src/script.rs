@@ -602,48 +602,6 @@ impl Reader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::Term;
-
-
-    /// The same claim a script states, as the module registers it.
-    ///
-    /// Four of the five modules register a scheme: `order::le_refl(x)` is the
-    /// statement with `x` free, and `derived()` puts it in the list that way. A
-    /// script states the closed theorem, `forall x. x <= x`, because a goal with
-    /// no binders is a goal with a free variable nobody introduced. The two are
-    /// the same claim, so the comparison closes the module's statement over its
-    /// own free variables and compares the values.
-    fn closed_like_the_script(built: &Thm) -> Prop {
-        let mut want = built.concl().clone();
-        for name in crate::peano::free_vars(built.concl()).into_iter().rev() {
-            want = Prop::All(name, Box::new(want));
-        }
-        want
-    }
-
-    /// The first test prints the measurement `test-measurements` reads.
-    #[test]
-    fn five_theorems_are_proved_by_script() {
-        let corpus = corpus();
-        let first = run_text(&corpus[0].1).expect("the first script proves its goal");
-        println!("{}", first.measure_line());
-        for (name, text, built) in &corpus {
-            let scripted = run_text(text).unwrap_or_else(|error| panic!("{name}: {error}"));
-            assert_eq!(
-                scripted.concl(),
-                &closed_like_the_script(built),
-                "{name}: the script and the module state the same theorem"
-            );
-            assert!(scripted.hyps().is_empty(), "{name}: nothing is assumed");
-            println!(
-                "{name}: script {} records {} uses; module {} records {} uses",
-                scripted.steps(),
-                scripted.occurrences(),
-                built.steps(),
-                built.occurrences()
-            );
-        }
-    }
 
     /// A step that does not apply ends the script, and the error names the step.
     #[test]

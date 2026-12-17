@@ -124,3 +124,25 @@ script against a hand-built proof by `occurrences`, a count that is retired. The
 could not compile, which is why nothing reported the break: a test that cannot
 compile is worse than no test, because it looks like coverage. They were deleted, and
 the files they read were kept.
+
+## The five theorems the old corpus compared
+
+Before the migration, a test in the script module held a corpus of five scripts, each
+paired with the theorem the module built by hand, and asserted that the two stated the
+same claim and cost the same records. The test could not compile after the proofs went
+(`corpus()` no longer exists, `occurrences` is retired), so it was deleted. The five
+pairs are the record it carried, recovered from its last version at `333e7b89^`:
+
+| script | goal the script states | module theorem it was paired with |
+| --- | --- | --- |
+| `proofs/le_refl.script` | `forall x. x <= x (witness 0)` | `order::le_refl(x)` |
+| `proofs/zero_le.script` | `forall n. 0 <= n (witness n)` | `order::zero_le(n)` |
+| `proofs/lit_le.script` | `7 <= 9 (witness 2)` | `order::lit_le(7, 9)` |
+| `proofs/z_refl.script` | `forall a. forall b. a - b = a - b` | `z::z_refl(a, b)` |
+| `proofs/z_le_refl.script` | `forall a. forall b. a + b <= a + b (witness 0)` | `zorder::z_le_refl(a, b)` |
+
+Both sides of the comparison are now gone on the module side - `order::le_refl`,
+`order::zero_le` and `order::lit_le` are not in `order.rs`, and there is no `z::z_refl`
+or `zorder::z_le_refl` - so the script files are the only survivor of each pair. That is
+why they are kept: they are the statements, and the statements are what the modules
+have to come back to.
