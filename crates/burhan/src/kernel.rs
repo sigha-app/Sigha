@@ -1105,7 +1105,16 @@ fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
                     let v = n.checked_add(depth)?;
                     if v == 0 { Vec::new() } else { vec![(v, Vec::new())] }
                 }
-                _ => vec![(1u128, vec![t.clone()])],
+                // `S x` is `x + 1` by the definition, not an atom: `add(m, S 0)`
+                // reduces to `S m`, so a successor over a term and that term plus one
+                // are one polynomial. Falling to an atom here refused every identity
+                // with a `+1` over a non-numeral on the left - `s(t)` compared as a
+                // symbol against a sum that the definitions say it equals.
+                other => {
+                    let mut inner = poly_of("add", "mul", other)?;
+                    push_mono(&mut inner, depth, Vec::new())?;
+                    inner
+                }
             }
         }
         Term::Lit(n) => {
