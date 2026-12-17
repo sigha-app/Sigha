@@ -1,3 +1,13 @@
+# NOT-RUN since 2026-12-17. Every `proved` row here rests on `bounds::cast_fits`, which
+# was `machine::prove_field_is_exact_from`, and the proofs behind it were removed at
+# `333e7b89`. The binary that printed them, `burhan-contracts`, is behind the `blocked`
+# feature until they come back, so `cargo xtask contracts --check` is not-run: it says
+# so and stops rather than failing on a target that cannot build.
+#
+# The rows stay. They are the guards and the statements those proofs were for, which is
+# what has to be re-derived, and a row deleted here would take the statement with it.
+# Nothing in this file is evidence today.
+#
 # The guards the readers rest on, and the arithmetic behind each one.
 #
 # site<TAB>bits<TAB>bound<TAB>statement<TAB>theory<TAB>guard<TAB>status<TAB>reason<TAB>test

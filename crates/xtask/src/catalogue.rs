@@ -1692,20 +1692,18 @@ fn table(root: &Path, path: &str) -> Result<Vec<(String, String, String)>, Strin
     Ok(out)
 }
 
-/// What `burhan-statements` prints, as text: `name<TAB>statement` a line.
-fn statements(root: &Path) -> Result<String, String> {
-    let out = std::process::Command::new("cargo")
-        .args(["run", "-q", "-p", "burhan", "--bin", "burhan-statements"])
-        .current_dir(root)
-        .output()
-        .map_err(|e| format!("could not run cargo for burhan-statements: {e}"))?;
-    if !out.status.success() {
-        return Err(
-            "`cargo run -p burhan --bin burhan-statements` failed, so the census could not be read"
-                .to_string(),
-        );
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+/// What `burhan-statements` printed, as text: `name<TAB>statement` a line.
+///
+/// It printed; it does not print. The binary is behind the `blocked` feature because
+/// the proofs it reads went at `333e7b89`, so the census is blocked and every check
+/// that compares against it is not-run until those proofs come back. This says that,
+/// because a gate that reports "did not run" reads as a broken command and sends the
+/// next person hunting a bug that is really a decision.
+fn statements(_root: &Path) -> Result<String, String> {
+    Err("the statement census is blocked on the proofs removed at `333e7b89`: \
+         `burhan-statements` is behind the `blocked` feature until they return, so this \
+         check is not-run"
+        .to_string())
 }
 
 /// The census written to a file, so a run too long for one window can be split

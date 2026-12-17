@@ -995,22 +995,26 @@ fn burhan_builds(root: &Path) -> Result<(), String> {
 /// matrix reads a proved cell's statement from here and not from its own data,
 /// so a cell cannot say something the code does not prove.
 fn kernel_statements(
-    root: &Path,
+    _root: &Path,
     from: Option<&Path>,
 ) -> Result<BTreeMap<String, String>, String> {
     let text = match from {
         Some(path) => std::fs::read_to_string(path)
             .map_err(|e| format!("cannot read the census {}: {e}", path.display()))?,
+        // The census came from `burhan-statements`, which is behind the `blocked`
+        // feature because the proofs it reads went at `333e7b89`. This says which gate
+        // is not running and why; a message that said "did not run" would read as a bug
+        // and send the next person hunting a broken command instead of a blocked one.
+        // When the proofs come back, the `cargo run --features blocked` line comes back
+        // here and this arm goes.
         None => {
-            let out = std::process::Command::new("cargo")
-                .args(["run", "-q", "-p", "burhan", "--bin", "burhan-statements"])
-                .current_dir(root)
-                .output()
-                .map_err(|e| format!("could not run cargo: {e}"))?;
-            if !out.status.success() {
-                return Err("burhan-statements did not run".to_string());
-            }
-            String::from_utf8_lossy(&out.stdout).to_string()
+            return Err(
+                "the statement census is blocked on the proofs removed at `333e7b89`: \
+                 `burhan-statements` is behind the `blocked` feature until they return, so \
+                 `matrix` is not-run. Pass `--census PATH` to read a census recorded \
+                 earlier."
+                    .to_string(),
+            )
         }
     };
     let mut map = BTreeMap::new();
