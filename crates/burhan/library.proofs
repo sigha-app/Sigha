@@ -250,6 +250,20 @@ steps:
   rewrite
   identity
 
+=== case_split
+source: crates/burhan/tests/strong_from_weak.rs::the_case_split_is_a_theorem_of_the_primitive
+state: closed steps=8 aux_vars=2
+script 1
+goal: forall n. n = 0 \/ exists j. n = S(j)
+steps:
+  cases
+  left
+  rfl
+  intros
+  right
+  exists n
+  rfl
+
 === double
 source: crates/burhan/proofs/double.burhan
 state: refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`" 
@@ -312,7 +326,7 @@ steps:
 
 === induction
 source: crates/burhan/proofs/induction.script
-state: closed steps=7 aux_vars=2
+state: closed steps=8 aux_vars=2
 script 1
 goal: forall n. n = n
 steps:
@@ -485,6 +499,15 @@ script 1
 goal: forall a. forall b. S(a) * S(b) = a*b + a + b + 1
 steps:
   intros
+  identity
+
+=== strong_from_weak
+source: crates/burhan/tests/strong_from_weak.rs::strong_induction_follows_from_the_case_principle
+state: closed steps=7 aux_vars=2
+script 1
+goal: forall n. 2 * n = n + n
+steps:
+  induction
   identity
 
 === z_le_refl

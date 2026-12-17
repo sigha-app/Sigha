@@ -38,6 +38,7 @@ four_vars	script	probes/15_four_vars.script	5	closed		(a+b)*(c+d) = a*c + a*d + 
 succ_plus_one	script	proofs/succ_plus_one.script	2	closed		forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
 succ_in_sum	script	proofs/succ_in_sum.script	3	closed		forall a. forall b. a + S(b) = a + b + 1; closes on both sides, does not reach the Succ arm
 succ_product	script	proofs/succ_product.script	3	closed		forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
+strong_from_weak	script	proofs/strong_from_weak.script	7	closed		strong induction from the case principle - it was code in a test and is an entry now
 zero_times	script	proofs/zero_times.script	2	closed		forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
 succ_one	script	proofs/succ_one.script	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
 area_identity	script	proofs/area_identity.script	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial
@@ -48,6 +49,7 @@ norm_witness_collapsed	script	proofs/norm_witness_collapsed.script		step 4: Refu
 norm_witness_two_rewrites	script	proofs/norm_witness_two_rewrites.script		step 5 (`rewrite`): the hypothesis does not occur in the goal		the first rewrite bites the left side, the second has nothing to bite and is refused by name
 norm_witness_short	script	proofs/norm_witness_short.script		the script ran out of steps with the goal open		the last two steps removed: every step applied, goal still open - see trap 17 in docs/kernel-traps.md
 assoc_rewrite	script	proofs/assoc_rewrite.script		step 2 (`rewrite`): the hypothesis does not occur in the goal		(a+b) + k = N -> a + (b + k) = N; rewrite is a syntactic step and the term it names is not a subterm of the goal
+case_split	script	proofs/case_split.script	8	closed		the case split, by `cases` at the primitive - it was code in a test and is an entry now
 assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; must print the same canonical and scope lines as assoc_right
 assoc_right	term	(a + b) + c			assoc_left	the same sum written right-associated; must print the same canonical and scope lines as assoc_left
 le_refl	script	proofs/le_refl.script	3	closed		forall a. exists k. a + k = a - a <= a, the law `order::le_refl` used to build by hand

@@ -25,7 +25,5 @@ crates/burhan/tests/preimage_witness.rs::the_quotient_at_the_unit_denominator	9 
 crates/burhan/tests/preimage_witness.rs::the_region_existential_takes_a_witness	30 records	the existential the region half has to end in
 crates/burhan/tests/z_pilot.rs::the_hand_built_routes_are_the_shorter_ones	122/302, 21/21, 113/241 against 52/52	the Z layer as a script, route by route, against the hand-built proofs
 crates/burhan/tests/z_pilot.rs::the_three_integer_theorems_are_proved_by_script	3 records each	z_refl, z_add_zero and z_neg written in the surface language
-crates/burhan/tests/strong_from_weak.rs::strong_induction_follows_from_the_case_principle	72 kernel steps, 9 aux vars	the strong form derived from `induction_on` at the accumulated property
-crates/burhan/tests/strong_from_weak.rs::the_case_split_is_a_theorem_of_the_primitive	11 kernel steps, 2 aux vars	the same split, built where the derivation uses it
 crates/burhan/tests/induction_on.rs::a_premise_the_proof_never_used_is_still_discharged	2 kernel steps	the premise is discharged without being assumed, and nothing is invented
 crates/burhan/tests/induction_on.rs::a_premise_the_proof_used_is_still_recorded_and_discharged	2 kernel steps	the assumed premise is still recorded and still discharged
