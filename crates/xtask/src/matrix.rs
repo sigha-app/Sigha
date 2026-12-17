@@ -2428,9 +2428,36 @@ fn counts(
 /// Two checks, both over the rows already loaded, both naming the row:
 /// 1. a cited file with fewer lines than the cited line number;
 /// 2. a cited name with no definition anywhere in `crates/burhan/src`.
+///
+/// A script citation resolves against the library now that the proofs are one file:
+/// `library.proofs` is the path, and the entry it names has to be in there.
+/// Every entry in `crates/burhan/library.proofs` and the state its run recorded.
+///
+/// `probes --check` is what measures those states; this reads them, so a cell that cites a
+/// script can be checked against the one file the scripts live in.
+fn library_states(root: &Path) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let Ok(text) = std::fs::read_to_string(root.join("crates/burhan/library.proofs")) else {
+        return out;
+    };
+    let mut cur: Option<String> = None;
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix("=== ") {
+            cur = Some(name.trim().to_string());
+            continue;
+        }
+        if let (Some(name), Some(state)) = (cur.as_ref(), line.strip_prefix("state: ")) {
+            out.insert(name.clone(), state.trim().to_string());
+            cur = None;
+        }
+    }
+    out
+}
+
 fn citations_resolve(root: &Path, cells: &[Cell]) -> Vec<String> {
     let dir = root.join("crates/burhan/src");
     let mut defined: Option<BTreeSet<String>> = None;
+    let library = library_states(root);
     let mut out = Vec::new();
     for cell in cells {
         for piece in cell.evidence.split(';') {
@@ -2441,18 +2468,21 @@ fn citations_resolve(root: &Path, cells: &[Cell]) -> Vec<String> {
                 // not run, because the `le` tactic went. The rule is that a script which
                 // *closes* makes `none` a lie; one that refuses is what `none` is for.
                 let path = root.join("crates/burhan/proofs").join(format!("{nname}.script"));
-                if path.exists() {
-                    let closes = std::process::Command::new("./target/debug/burhan-script")
+                let state = library.get(nname).map(String::as_str).unwrap_or("");
+                let closes = if path.exists() {
+                    std::process::Command::new("./target/debug/burhan-script")
                         .arg(&path)
                         .current_dir(root)
                         .output()
                         .map(|o| o.status.success())
-                        .unwrap_or(false);
-                    if closes {
-                        out.push(format!(
-                            "{row}: says `none` for `{nname}` and `proofs/{nname}.script` closes - a proof nobody recorded"
-                        ));
-                    }
+                        .unwrap_or(false)
+                } else {
+                    state.starts_with("closed")
+                };
+                if closes {
+                    out.push(format!(
+                        "{row}: says `none` for `{nname}` and the library records it closed - a proof nobody recorded"
+                    ));
                 }
                 continue;
             }
@@ -2462,6 +2492,8 @@ fn citations_resolve(root: &Path, cells: &[Cell]) -> Vec<String> {
                 let row = format!("{} / {}", cell.row, cell.column);
                 if !root.join("crates/burhan").join(path).exists() {
                     out.push(format!("{row}: cites `{sname}` at {path}, and that file is not there"));
+                } else if path.ends_with("library.proofs") && !library.contains_key(sname) {
+                    out.push(format!("{row}: cites `{sname}` in the library, and it has no entry by that name"));
                 }
                 continue;
             }

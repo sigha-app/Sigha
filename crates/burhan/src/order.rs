@@ -118,7 +118,7 @@ cell! {
     row: "le",
     column: "identity",
     state: "proved",
-    evidence: [script("le_refl", "proofs/le_refl.script"), none("zero_le")],
+    evidence: [script("le_refl", "library.proofs"), none("zero_le")],
     risk: "-",
     shape: "-",
     note: "-",

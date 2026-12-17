@@ -143,7 +143,7 @@ cell! {
     row: "z",
     column: "identity",
     state: "proved",
-    evidence: [script("z_refl", "proofs/z_refl.script")],
+    evidence: [script("z_refl", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",

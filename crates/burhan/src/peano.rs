@@ -319,7 +319,7 @@ cell! {
     row: "add",
     column: "identity",
     state: "proved",
-    evidence: [script("add_zero", "proofs/add_zero.script")],
+    evidence: [script("add_zero", "library.proofs")],
     risk: "-",
     shape: "-",
     note: "-",
