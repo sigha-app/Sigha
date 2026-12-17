@@ -73,7 +73,8 @@ fn record_labelled(
 
 macro_rules! rules {
     ($( $name:ident($($arg:ident: $ty:ty),*) => [$($encoded:expr),*], [$($premise:expr),*]; )*) => {
-        $(pub(crate) fn $name($($arg: $ty),*) -> Result<Thm, Error> {
+        $(#[allow(dead_code)]
+        pub(crate) fn $name($($arg: $ty),*) -> Result<Thm, Error> {
             let thm = kernel::$name($($arg),*)?;
             Ok(record(thm, stringify!($name), vec![$($encoded),*], &[$($premise),*]))
         })*
@@ -143,6 +144,7 @@ rules! {
     // it travels as the statement and the artifact replays the same decision.
     identity(p: &Prop) => [show_prop(p)], [];
 }
+
 
 /// `induction_on`: the elimination of a declared inductive, one premise per constructor.
 ///
