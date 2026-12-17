@@ -2178,6 +2178,85 @@ struct Split<'e> {
     watermark: usize,
 }
 
+/// A variable's two constructors, as the two subgoals `induction_on` reads.
+///
+/// `p 0` is the goal from here and `all n. p n -> p (S n)` waits in the split, so
+/// the word and the rule see the same two premises in the same order. `read_back`
+/// is for a variable that is free in the goal rather than bound by it: the step
+/// concludes `all n. p`, and `all_elim` at the variable is what turns that back
+/// into the goal the frame is on. The kernel's one case principle is `Nat`'s -
+/// `induction_on` is the only eliminator that reads a constructor - so the two
+/// constructors are `0` and `S n` and there is no third.
+fn constructor_split<'e>(
+    env: &'e Env,
+    name: &str,
+    body: &Prop,
+    hyps: &[Prop],
+    watermark: usize,
+    read_back: bool,
+) -> Result<(Split<'e>, Prop), Error> {
+    let at_zero = subst_var(body, name, &Term::Lit(0))?;
+    let at_succ = subst_var(body, name, &Term::succ(Term::var(name)))?;
+    let step_goal = Prop::All(
+        name.to_string(),
+        Box::new(Prop::Imp(Box::new(body.clone()), Box::new(at_succ))),
+    );
+    let proved = body.clone();
+    let variable = name.to_string();
+    let split = Split {
+        watermark,
+        todo: vec![(step_goal, hyps.to_vec())],
+        done: Vec::new(),
+        combine: Box::new(move |mut proofs| {
+            let base = proofs.remove(0);
+            let step = proofs.remove(0);
+            let all = induction_on(env, &variable, &proved, &base, &step)?;
+            if read_back {
+                all_elim(env, &all, &Term::var(&variable))
+            } else {
+                Ok(all)
+            }
+        }),
+    };
+    Ok((split, at_zero))
+}
+
+/// A disjunction hypothesis's two sides, as the two branches `or_elim` reads.
+///
+/// The branch that runs first is the left side's, and the right side waits: each
+/// branch sees the context it started from plus its own side and nothing else. The
+/// hypothesis is found by shape and newest first, which is the same rule `or_elim`
+/// has always used - `cases` and `or_elim` are one route, measured once.
+fn disjunction_split<'e>(
+    env: &'e Env,
+    goal: &Prop,
+    hyps: &[Prop],
+    watermark: usize,
+) -> Option<(Split<'e>, Prop, Vec<Prop>)> {
+    let disjunction = hyps.iter().rev().find(|h| matches!(h, Prop::Or(..)))?.clone();
+    let (p, q) = match &disjunction {
+        Prop::Or(p, q) => ((**p).clone(), (**q).clone()),
+        _ => return None,
+    };
+    let mut left_hyps = hyps.to_vec();
+    left_hyps.push(p.clone());
+    let mut right_hyps = hyps.to_vec();
+    right_hyps.push(q.clone());
+    let split = Split {
+        watermark,
+        todo: vec![(goal.clone(), right_hyps)],
+        done: Vec::new(),
+        combine: Box::new(move |mut proofs| {
+            let left = proofs.remove(0);
+            let right = proofs.remove(0);
+            let left = imp_intro(env, &p, &left)?;
+            let right = imp_intro(env, &q, &right)?;
+            or_elim(env, &assume(env, &disjunction)?, &left, &right)
+        }),
+    };
+    Some((split, goal.clone(), left_hyps))
+}
+
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
@@ -2563,44 +2642,15 @@ pub fn run_script_traced<'e>(
                 goal = p;
             }
             T::OrElim => {
-                let Some(disjunction) = hyps
-                    .iter()
-                    .rev()
-                    .find(|h| matches!(h, Prop::Or(..)))
-                    .cloned()
+                let Some((made, first, left_hyps)) =
+                    disjunction_split(env, &goal, &hyps, builds.len())
                 else {
                     return Err(format!(
                         "step {number} (`or_elim`): no hypothesis is a disjunction: {goal:?}"
                     ));
                 };
-                let (p, q) = match &disjunction {
-                    Prop::Or(p, q) => ((**p).clone(), (**q).clone()),
-                    _ => unreachable!("the hypothesis was found by its shape"),
-                };
-                // Each branch sees the context it started from plus its own side and
-                // nothing else: the left branch's `p` is not in the right branch's
-                // hypotheses, which is what makes a leak impossible rather than
-                // unlikely.
-                let mut left_hyps = hyps.clone();
-                left_hyps.push(p.clone());
-                let mut right_hyps = hyps.clone();
-                right_hyps.push(q.clone());
-                // The branch's goal is the goal itself, unchanged: what differs
-                // between the branches is the hypothesis each one may assume.
-                split = Some(Split {
-                    watermark: builds.len(),
-                    todo: vec![(goal.clone(), right_hyps)],
-                    done: Vec::new(),
-                    combine: Box::new(move |mut proofs| {
-                        // In the order they were proved: the branch the frame was
-                        // on first, then the one that waited.
-                        let left = proofs.remove(0);
-                        let right = proofs.remove(0);
-                        let left = imp_intro(env, &p, &left)?;
-                        let right = imp_intro(env, &q, &right)?;
-                        or_elim(env, &assume(env, &disjunction)?, &left, &right)
-                    }),
-                });
+                split = Some(made);
+                goal = first;
                 hyps = left_hyps;
             }
             T::Carry => {
@@ -2620,38 +2670,105 @@ pub fn run_script_traced<'e>(
                 }));
             }
             T::Cases => {
-                // The two constructors of `Nat`, as two subgoals: `p 0` and
-                // `all n. p n -> p (S n)`. This is what `induction_on` reads, and
-                // what the strong rule cannot: it decides which constructor a
-                // variable stands for instead of assuming a uniform step.
-                let (name, body) = match &goal {
-                    Prop::All(x, body) => (x.clone(), (**body).clone()),
+                // Three shapes, and which one this step is comes from what it is
+                // standing on. A universal goal is the constructor split `cases`
+                // has always meant, unchanged down to the number of rules, so no
+                // entry that already proved something measures differently. A goal
+                // that is not universal is a hypothesis's step: a disjunction's two
+                // sides, or a conjunction's two halves. The hypotheses carry no
+                // names in this interpreter, so the word reads the last one - the
+                // same way `obtain` and `rewrite` do.
+                match &goal {
+                    Prop::All(name, body) => {
+                        // The two constructors of `Nat`, as two subgoals: `p 0` and
+                        // `all n. p n -> p (S n)`. This is what `induction_on` reads,
+                        // and what the strong rule cannot: it decides which
+                        // constructor a variable stands for instead of assuming a
+                        // uniform step.
+                        let (name, body) = (name.clone(), (**body).clone());
+                        let (made, first) =
+                            constructor_split(env, &name, &body, &hyps, builds.len(), false)
+                                .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
+                        split = Some(made);
+                        goal = first;
+                    }
                     _ => {
-                        return Err(format!(
-                            "step {number} (`cases`): the goal is not a universal, so there is no \
-                             variable to case on: {goal:?}"
-                        ))
+                        if hyps.last().map(|h| matches!(h, Prop::Or(..))).unwrap_or(false) {
+                            let (made, first, left_hyps) =
+                                disjunction_split(env, &goal, &hyps, builds.len())
+                                    .expect("the last hypothesis is a disjunction");
+                            split = Some(made);
+                            goal = first;
+                            hyps = left_hyps;
+                        } else if let Some(Prop::And(a, b)) = hyps.last().cloned() {
+                            // A conjunction hypothesis becomes two hypotheses. The
+                            // kernel has both eliminations and no word spent them,
+                            // and `obtain` refuses a conjunction by name, so a
+                            // script that got a conjunction could not reach either
+                            // half. The conjunction itself is spent here: the
+                            // branch carries it through `assume`, which is what the
+                            // `imp_intro` from `intros` discharges.
+                            let mut rest = hyps.clone();
+                            rest.pop();
+                            let conjunction = Prop::And(a.clone(), b.clone());
+                            let (left, right) = ((*a).clone(), (*b).clone());
+                            let mut branch_hyps = rest.clone();
+                            branch_hyps.push(left.clone());
+                            branch_hyps.push(right.clone());
+                            builds.push(Box::new(move |t| {
+                                // Either half may go unused, and an unused premise
+                                // is discharged like a used one.
+                                let arrow_b = imp_intro(env, &right, &t)?;
+                                let arrow_a = imp_intro(env, &left, &arrow_b)?;
+                                let assumed = assume(env, &conjunction)?;
+                                let a_thm = and_elim_left(env, &assumed)?;
+                                let b_thm = and_elim_right(env, &assumed)?;
+                                let at_b = imp_elim(env, &arrow_a, &a_thm)?;
+                                imp_elim(env, &at_b, &b_thm)
+                            }));
+                            hyps = branch_hyps;
+                        } else {
+                            return Err(format!(
+                                "step {number} (`cases`): the goal is not a universal, and the last \
+                                 hypothesis is neither a disjunction nor a conjunction: {goal:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+            T::CasesOn(named) => {
+                // The same step, with the variable written down. The shape that
+                // was missing is the one a script has after `intros`: the binder is
+                // spent, the variable is free in the goal, and `cases` refused
+                // because the goal was no longer a universal. The constructors are
+                // the same two, and the step reads the universal back at the
+                // variable it was written for.
+                let named = named.clone();
+                let (body, read_back) = match &goal {
+                    Prop::All(binder, body) => {
+                        if binder != &named {
+                            return Err(format!(
+                                "step {number} (`cases {named}`): the goal binds `{binder}`, not \
+                                 `{named}`; write `cases {binder}` for the goal's own variable"
+                            ));
+                        }
+                        ((**body).clone(), false)
+                    }
+                    _ => {
+                        if !mentions_prop(&goal, &named) {
+                            return Err(format!(
+                                "step {number} (`cases {named}`): the goal does not mention \
+                                 `{named}`, so there is no variable to case on: {goal:?}"
+                            ));
+                        }
+                        (goal.clone(), true)
                     }
                 };
-                let at_zero = subst_var(&body, &name, &Term::Lit(0))
-                    .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
-                let at_succ = subst_var(&body, &name, &Term::succ(Term::var(&name)))
-                    .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
-                let step_goal = Prop::All(
-                    name.clone(),
-                    Box::new(Prop::Imp(Box::new(body.clone()), Box::new(at_succ))),
-                );
-                split = Some(Split {
-                    watermark: builds.len(),
-                    todo: vec![(step_goal, hyps.clone())],
-                    done: Vec::new(),
-                    combine: Box::new(move |mut proofs| {
-                        let base = proofs.remove(0);
-                        let step = proofs.remove(0);
-                        induction_on(env, &name, &body, &base, &step)
-                    }),
-                });
-                goal = at_zero;
+                let (made, first) =
+                    constructor_split(env, &named, &body, &hyps, builds.len(), read_back)
+                        .map_err(|e| format!("step {number} (`cases {named}`): {e:?}"))?;
+                split = Some(made);
+                goal = first;
             }
             T::Induction => {
                 let (name, body) = match &goal {
