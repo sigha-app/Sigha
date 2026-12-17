@@ -1005,6 +1005,25 @@ fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
             }
             _ => vec![(1u128, vec![t.clone()])],
         },
+        // A tower of successors over a numeral is that numeral. Without this a
+        // `Succ` falls to the atom arm below, `S 0` and `1` compare as different
+        // atoms, and every law written with a numeral on one side and a successor
+        // on the other is refused - `p + 1 = 1 + p` among them.
+        Term::Succ(_) => {
+            let mut depth = 0u128;
+            let mut cur = t;
+            while let Term::Succ(inner) = cur {
+                depth = depth.checked_add(1)?;
+                cur = inner;
+            }
+            match cur {
+                Term::Lit(n) => {
+                    let v = n.checked_add(depth)?;
+                    if v == 0 { Vec::new() } else { vec![(v, Vec::new())] }
+                }
+                _ => vec![(1u128, vec![t.clone()])],
+            }
+        }
         Term::Lit(n) => {
             if *n == 0 {
                 Vec::new()
@@ -1017,6 +1036,29 @@ fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
     out.retain(|(c, _)| *c != 0);
     out.sort_by_key(|(_, m)| m.iter().map(term_key).collect::<String>());
     Some(out)
+}
+
+/// One side of an `identity` refusal, as it was compared.
+///
+/// The polynomial when the side is one, and the reduced term when it is not, so a
+/// reader can see which side failed to be a polynomial at all rather than only that
+/// the two disagreed.
+fn show_poly(term: &Term, poly: Option<&[(u128, Vec<Term>)]>) -> String {
+    match poly {
+        Some(p) => {
+            let mut parts = Vec::new();
+            for (c, m) in p {
+                if m.is_empty() {
+                    parts.push(format!("{c}"));
+                } else {
+                    let mono: Vec<String> = m.iter().map(crate::artifact::show_term).collect();
+                    parts.push(format!("{c}*{}", mono.join("*")));
+                }
+            }
+            if parts.is_empty() { "0".to_string() } else { parts.join(" + ") }
+        }
+        None => format!("not a polynomial: {}", crate::artifact::show_term(term)),
+    }
 }
 
 /// `|- a = b` when the two sides are one polynomial in the environment's `add`
@@ -1042,6 +1084,10 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
         }
     }
     let goal = env.expand(goal)?;
+    // The two polynomials, kept so a refusal can print them: "the two sides are not
+    // one polynomial" is true and unhelpful, and it cost two agents a round trip
+    // before it printed what it compared.
+    let mut compared: Option<(String, String)> = None;
     let same = match &goal {
         Prop::Eq(a, b) => {
             // Two stages, in this order: reduce each side with the environment's
@@ -1051,7 +1097,10 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
             // refusal, not a loop.
             let a = env.normal(a)?.0;
             let b = env.normal(b)?.0;
-            match (poly_of("add", "mul", &a), poly_of("add", "mul", &b)) {
+            let pa = poly_of("add", "mul", &a);
+            let pb = poly_of("add", "mul", &b);
+            compared = Some((show_poly(&a, pa.as_deref()), show_poly(&b, pb.as_deref())));
+            match (pa, pb) {
                 (Some(x), Some(y)) => x == y,
                 _ => false,
             }
@@ -1059,9 +1108,12 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
         _ => false,
     };
     if !same {
-        return Err(Error::Mismatch(
-            "identity: the two sides are not one polynomial",
-        ));
+        return Err(Error::Refused(match compared {
+            Some((left, right)) => format!(
+                "identity: the two sides are not one polynomial. Left: {left}. Right: {right}"
+            ),
+            None => "identity: the goal is not an equation".to_string(),
+        }));
     }
     conclude(env, "identity", &[], &[], goal)
 }
