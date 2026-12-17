@@ -195,7 +195,7 @@ measure_line	kernel.rs	84d97d2f6139effc
 conclude	kernel.rs	100af2d6d45c4fb6
 assume	kernel.rs	e3e53d8465fdcc96
 refl	kernel.rs	42ac2b303cd24896
-imp_intro	kernel.rs	1b15f79c247d4baa
+imp_intro	kernel.rs	ad489ac7809e8a4f
 imp_elim	kernel.rs	f4973b310ab59420
 and_intro	kernel.rs	378addfc5695c406
 and_elim_left	kernel.rs	a717d5f85218f97c
@@ -210,13 +210,16 @@ exists_intro	kernel.rs	7b9132fd4bef9d9d
 exists_elim	kernel.rs	8e3a1cbe956d5b71
 subst_eq	kernel.rs	eb034062d327b53b
 identity	kernel.rs	fa7eb0c66e663f1b
+induction_on	kernel.rs	c1d0f2fd48eab284
 nat_strong_ind	kernel.rs	bfcb73e3291f5d25
 nat_no_confusion	kernel.rs	084291f6be4b5fa5
 sym	kernel.rs	5f415c47182b97c5
 trans	kernel.rs	51d80b73282833ba
 succ_congr	kernel.rs	9b6100c22715b225
 run_script	kernel.rs	e9d2b2907535facc
-run_script_traced	kernel.rs	17df6163e51ef80d
+
+run_script_traced	kernel.rs	c26a91748994f1a2
+run_script_traced	kernel.rs	c26a91748994f1a2
 kraft_environment	kraft.rs	6763e3c6039d2945
 kraft_bound_environment	kraft.rs	acf02b6bd323b159
 int_lit	lattice.rs	39292278cece9e5b
@@ -328,3 +331,9 @@ apply_parts	term_ops.rs	6cff13df41611f82
 descends	termination.rs	17d19d15f162177e
 confluent	termination.rs	216fd8201254201e
 zle	zorder.rs	17813c500866f8c8
+below	induction.rs	29c123cd3ae81232
+zero_or_succ	induction.rs	32a9931a956d31f0
+case_split	induction.rs	6aea21d3cf832fad
+base	induction.rs	530e5bdf8c554524
+step	induction.rs	a38a8f426b59d5f4
+strong_from_weak	induction.rs	540888621b574685

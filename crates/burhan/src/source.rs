@@ -187,6 +187,21 @@ pub enum Tactic {
     /// environment's `add` and `mul`. The kernel's own computational rule, and
     /// the one the migrated theorems are written with.
     Identity,
+    /// `no_confusion`: close a `False` goal from a hypothesis that is an equation
+    /// between two different constructors, reducing both sides first.
+    ///
+    /// The step the refutations needed: `false_elim` spends a `False` and nothing
+    /// made one, so `8 = 9 -> False` could be stated and not closed. The sides are
+    /// reduced before the heads are read, because `2 ^ 0 = 2` is not two
+    /// constructor terms until `2 ^ 0` is one.
+    NoConfusion,
+    /// `trans`: close an equation goal by chaining two hypotheses, in either
+    /// orientation.
+    ///
+    /// The combinator `rewrite` cannot stand in for: rewriting spends a
+    /// hypothesis on the goal's terms, and this joins two hypotheses at a middle
+    /// term neither of them mentions in the goal.
+    Trans,
     /// `rewrite`: rewrite the goal's left side with the last hypothesis, which
     /// is an equation.
     Rewrite,
@@ -234,6 +249,20 @@ pub enum Tactic {
     /// would close a goal it has no right to close. The branch hypotheses travel in
     /// the frame's split for exactly that reason.
     OrElim,
+    /// `carry`: keep the first hypothesis in the proof without using it.
+    ///
+    /// A step that assumes a hypothesis and never spends it cannot discharge it:
+    /// `imp_intro` wants the premise to hold it. In Rust the idiom is `and_intro`
+    /// then `and_elim_right`; this is that idiom as a step, for the branches a
+    /// case split produces where one constructor's hypothesis is not needed.
+    Carry,
+    /// `cases`: split a universal goal into its two constructors, `p 0` and
+    /// `all n. p n -> p (S n)`, and close them with `induction_on`.
+    ///
+    /// The step the case principle needs and the strong rule cannot supply: it
+    /// decides which constructor a variable stands for, so the two subgoals are
+    /// the two constructors and nothing is assumed about either.
+    Cases,
     /// `induction`: a universal goal is proved by strong induction on its variable.
     ///
     /// The word builds the step the rule wants - `all n. (all m. m < n -> p[m]) -> p`
@@ -474,6 +503,10 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
+        Tactic::NoConfusion => "no_confusion".into(),
+        Tactic::Trans => "trans".into(),
+        Tactic::Carry => "carry".into(),
+        Tactic::Cases => "cases".into(),
         Tactic::Induction => "induction".into(),
     }
 }
@@ -1014,11 +1047,15 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 let (fresh, _) = c.ident()?;
                 tactics.push(Tactic::Obtain(fresh));
             }
+            "no_confusion" => tactics.push(Tactic::NoConfusion),
+            "trans" => tactics.push(Tactic::Trans),
             "rewrite" => tactics.push(Tactic::Rewrite),
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
+            "carry" => tactics.push(Tactic::Carry),
+            "cases" => tactics.push(Tactic::Cases),
             "induction" => tactics.push(Tactic::Induction),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }

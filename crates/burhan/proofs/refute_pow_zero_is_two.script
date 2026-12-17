@@ -1,0 +1,5 @@
+script 1
+goal: 2 ^ 0 = 2 -> False
+steps:
+  intros
+  no_confusion
