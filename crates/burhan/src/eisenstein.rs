@@ -1855,27 +1855,25 @@ pub fn rewrite_in(e: &Term, eq: &Thm) -> Result<Thm, Error> {
         return Ok(eq.clone());
     }
     let in_here = |x: &Term| -> bool { holds(x, &target) };
-    match e {
-        Term::Add(l, r) => {
-            if in_here(l) {
-                add_congr(&rewrite_in(l, eq)?, &refl(r)?)
-            } else if in_here(r) {
-                add_congr(&refl(l)?, &rewrite_in(r, eq)?)
-            } else {
-                Err(Error::Shape("rewrite_in: the term is not in the sum"))
-            }
-        }
-        Term::Mul(l, r) => {
-            if in_here(l) {
-                mul_congr(&rewrite_in(l, eq)?, &refl(r)?)
-            } else if in_here(r) {
-                mul_congr(&refl(l)?, &rewrite_in(r, eq)?)
-            } else {
-                Err(Error::Shape("rewrite_in: the term is not in the product"))
-            }
-        }
-        _ => Err(Error::Shape("rewrite_in: the term is not in the expression")),
+    if let Some((l, r)) = crate::term_ops::add_parts(e) {
+        return if in_here(l) {
+            add_congr(&rewrite_in(l, eq)?, &refl(r)?)
+        } else if in_here(r) {
+            add_congr(&refl(l)?, &rewrite_in(r, eq)?)
+        } else {
+            Err(Error::Shape("rewrite_in: the term is not in the sum"))
+        };
     }
+    if let Some((l, r)) = crate::term_ops::mul_parts(e) {
+        return if in_here(l) {
+            mul_congr(&rewrite_in(l, eq)?, &refl(r)?)
+        } else if in_here(r) {
+            mul_congr(&refl(l)?, &rewrite_in(r, eq)?)
+        } else {
+            Err(Error::Shape("rewrite_in: the term is not in the product"))
+        };
+    }
+    Err(Error::Shape("rewrite_in: the term is not in the expression"))
 }
 
 /// `e = e[target := rhs]` at **every** occurrence, from `eq : target = rhs`.
@@ -1912,10 +1910,13 @@ fn holds(e: &Term, target: &Term) -> bool {
     if e == target {
         return true;
     }
-    match e {
-        Term::Add(l, r) | Term::Mul(l, r) => holds(l, target) || holds(r, target),
-        _ => false,
+    if let Some((l, r)) = crate::term_ops::add_parts(e) {
+        return holds(l, target) || holds(r, target);
     }
+    if let Some((l, r)) = crate::term_ops::mul_parts(e) {
+        return holds(l, target) || holds(r, target);
+    }
+    false
 }
 
 /// `(x+y) + (z+w) = (x+z) + (y+w)`: four summands, two pairings.

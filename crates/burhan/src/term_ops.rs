@@ -77,3 +77,27 @@ impl Mul<&Term> for &Term {
         mul_term(self.clone(), rhs.clone())
     }
 }
+
+/// The two operands of `add(a, b)`, when the term is one.
+///
+/// A sum is an application of the name the environment defines, so a reader that
+/// wants its halves matches the application and the head, and this is that match
+/// written once. It is the term-side twin of `order::le_parts`.
+pub fn add_parts(t: &Term) -> Option<(&Term, &Term)> {
+    call_parts(t, "add")
+}
+
+/// The two operands of `mul(a, b)`, when the term is one.
+pub fn mul_parts(t: &Term) -> Option<(&Term, &Term)> {
+    call_parts(t, "mul")
+}
+
+fn call_parts<'a>(t: &'a Term, name: &str) -> Option<(&'a Term, &'a Term)> {
+    let Term::App(head, args) = t else {
+        return None;
+    };
+    match (head.as_ref(), args.as_slice()) {
+        (Term::Name(n), [a, b]) if n == name => Some((a, b)),
+        _ => None,
+    }
+}
