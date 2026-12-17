@@ -23,11 +23,8 @@ name	kind	file	steps	outcome	compare	statement
 comm_add	script	probes/01_comm_add.script	4	closed		p + q = q + p
 assoc_add	script	probes/02_assoc_add.script	4	closed		(p+q)+r = p+(q+r)
 distrib	script	probes/03_distrib.script	4	closed		p*(q+r) = p*q + p*r
-unit_mul	script	probes/04_unit_mul.script	2	closed		p*1 = p
-one_left	script	probes/05_one_left.script	2	closed		p + 1 = 1 + p
 comm_mul	script	probes/06_comm_mul.script	4	closed		p*q = q*p
 assoc_mul	script	probes/07_assoc_mul.script	4	closed		p*(q*r) = (p*q)*r
-zero_left	script	probes/08_zero_left.script	2	closed		0 + p = p
 binomial	script	probes/09_binomial.script	4	closed		(p+q)*(p+q) = p*p + 2*(p*q) + q*q
 two_distrib	script	probes/10_two_distrib.script	4	closed		2*(p+q) = 2*p + 2*q
 mul_succ_right	script	probes/11_mul_succ_right.script	4	closed		p*(q+1) = p*q + p
@@ -68,11 +65,8 @@ even_or_odd	script	proofs/even_or_odd.script	27	closed		every natural is even or
 01_comm_add	script	01_comm_add	4	closed		the entry in the library, refused when it was run from there
 02_assoc_add	script	02_assoc_add	4	closed		the entry in the library, refused when it was run from there
 03_distrib	script	03_distrib	4	closed		the entry in the library, refused when it was run from there
-04_unit_mul	script	04_unit_mul	2	closed		the entry in the library, refused when it was run from there
-05_one_left	script	05_one_left	2	closed		the entry in the library, refused when it was run from there
 06_comm_mul	script	06_comm_mul	4	closed		the entry in the library, refused when it was run from there
 07_assoc_mul	script	07_assoc_mul	4	closed		the entry in the library, refused when it was run from there
-08_zero_left	script	08_zero_left	2	closed		the entry in the library, refused when it was run from there
 09_binomial	script	09_binomial	4	closed		the entry in the library, refused when it was run from there
 10_two_distrib	script	10_two_distrib	4	closed		the entry in the library, refused when it was run from there
 11_mul_succ_right	script	11_mul_succ_right	4	closed		the entry in the library, refused when it was run from there

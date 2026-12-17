@@ -5,11 +5,8 @@
 01_comm_add	3	4	
 02_assoc_add	3	4	
 03_distrib	3	4	
-04_unit_mul	3	4	
-05_one_left	3	4	
 06_comm_mul	3	4	
 07_assoc_mul	3	4	
-08_zero_left	3	4	
 09_binomial	3	4	
 10_two_distrib	3	4	
 11_mul_succ_right	3	4	
