@@ -104,6 +104,10 @@ fn measure(
     }
     match reported.then_some(total) {
         Some(n) => Ok(n),
+        // No test target failed: every error the build reported belongs to the lib's
+        // own test target, which the lib row measures. Zero integration errors is a
+        // measurement, and calling it "no count" hid the number instead of reading it.
+        None if matches!(kind, Kind::Tests) => Ok(0),
         None => Err(format!(
             "`{}` failed without reporting a count, so this is not a measurement: {}",
             command(package, kind),
