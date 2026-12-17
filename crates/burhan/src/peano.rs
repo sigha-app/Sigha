@@ -670,31 +670,24 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 /// function did not prove - red on `main` for the next three hours. Run
 /// `cargo xtask contracts --check` before you commit a change here.
 pub fn show(p: &Prop) -> String {
+    // Printed so that `script::parse_text` reads it back as the same
+    // proposition: a conjunction is `/\\` and not `and`, and a side is printed
+    // by the same rule at every depth. Anything this cannot print in that
+    // language is a statement the goal language cannot state, and that is a
+    // finding rather than a formatting choice.
     match p {
         Prop::Eq(a, c) => format!("{} = {}", se(a), se(c)),
-        Prop::Le(a, c, k) => format!("{} <= {} (witness {})", se(a), se(c), se(k)),
-        Prop::And(_, _) if crate::divmod::unpack(p).is_some() => {
-            let (a, k, q, r, w) = crate::divmod::unpack(p).expect("the guard checked it");
-            // The second equation keeps the successor the kernel holds. Printing
-            // `r + w = k` for `S(r) + w = k` printed an equation that is false as
-            // written: `divmod_identity` read `0 + 0 = S(0)` where the term is
-            // `S(0) + 0 = S(0)`, on 21 of the 268 rows.
-            format!(
-                "{} = {} * {} + {} and S({}) + {} = {}",
-                se(&a), se(&q), se(&k), se(&r), se(&r), se(&w), se(&k)
-            )
-        }
         Prop::Imp(p, q) => format!("({} -> {})", show(p), show(q)),
-        Prop::Or(p, q) => format!("({} or {})", show(p), show(q)),
-        Prop::And(p, q) => format!("({} and {})", show(p), show(q)),
+        Prop::And(p, q) => format!("({} /\\ {})", show(p), show(q)),
+        Prop::Or(p, q) => format!("({} \\/ {})", show(p), show(q)),
         Prop::False => "false".to_string(),
         Prop::All(x, body) => format!("forall {}. {}", x, show(body)),
-        Prop::AllOf(d, xs, body) => {
-            format!("forall ({} : {}). {}", xs.join(" "), d, show(body))
-        }
         Prop::Exists(x, body) => format!("exists {}. {}", x, show(body)),
-        Prop::Pow(a, b, c) => format!("{} ^ {} = {}", se(a), se(b), se(c)),
-        Prop::ZEq(a, b, c, d) => format!("({} - {}) = ({} - {})", se(a), se(b), se(c), se(d)),
+        Prop::Call(name, args) => format!(
+            "{}({})",
+            name,
+            args.iter().map(se).collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 /// A term as one line of text. The chain reader prints with this too, so a
@@ -703,19 +696,13 @@ pub fn show_term(e: &Term) -> String {
     match e {
         Term::Var(v) => v.clone(),
         Term::Lit(n) => n.to_string(),
+        Term::Name(name) => name.clone(),
         Term::Succ(a) => format!("S({})", show_term(a)),
-        Term::Apply(head, args) => format!(
+        Term::App(head, args) => format!(
             "{}({})",
             show_term(head),
             args.iter().map(show_term).collect::<Vec<_>>().join(", ")
         ),
-        Term::App(f, args) | Term::Sym(f, args) => format!(
-            "{}({})",
-            f,
-            args.iter().map(show_term).collect::<Vec<_>>().join(", ")
-        ),
-        Term::Add(a, c) => format!("({} + {})", show_term(a), show_term(c)),
-        Term::Mul(a, c) => format!("({} * {})", show_term(a), show_term(c)),
     }
 }
 /// The variables a proposition leaves free.
