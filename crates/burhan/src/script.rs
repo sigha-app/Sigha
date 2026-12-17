@@ -752,6 +752,35 @@ mod tests {
         assert!(error.contains("no hypothesis states the goal"), "{error}");
     }
 
+    /// `induction` closes a universal goal by strong induction, and the census says
+    /// the rule that closed it: a row that closed some other way would pass a weaker
+    /// test than this one.
+    #[test]
+    fn induction_closes_a_universal_goal_by_strong_induction() {
+        let text = "script 1\ngoal: forall n. n = n\nsteps:\n  induction\n  rfl\n";
+        let theorem = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect("`n = n` at every smaller number is carried and `rfl` closes the goal");
+        assert!(theorem.hyps().is_empty());
+        assert!(
+            theorem
+                .rule_uses()
+                .iter()
+                .any(|(name, _)| *name == "nat_strong_ind"),
+            "the goal was closed by the induction rule: {:?}",
+            theorem.rule_uses()
+        );
+    }
+
+    /// And it refuses a goal that has no variable to induct on.
+    #[test]
+    fn induction_on_a_goal_that_is_not_a_universal_is_refused() {
+        let text = "script 1\ngoal: a = a\nsteps:\n  induction\n";
+        let error = crate::kernel::run_script(&crate::kernel::Env::nat(), text)
+            .expect_err("`a = a` has no binder");
+        assert!(error.contains("step 1"), "{error}");
+        assert!(error.contains("the goal is not a universal"), "{error}");
+    }
+
     /// A step nobody has is a parse error naming the word, not a step ignored.
     #[test]
     fn a_step_that_does_not_exist_is_refused() {

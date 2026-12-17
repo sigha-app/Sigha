@@ -2421,6 +2421,47 @@ pub fn run_script_traced<'e>(
                 });
                 hyps = left_hyps;
             }
+            T::Induction => {
+                let (name, body) = match &goal {
+                    Prop::All(x, body) => (x.clone(), (**body).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`induction`): the goal is not a universal, so there is \
+                             no variable to induct on: {goal:?}"
+                        ))
+                    }
+                };
+                // The step the rule reads is `all n. (all m. m < n -> p[m]) -> p`, and
+                // the grammar cannot write the inner `forall`: the word builds it.
+                let smaller = Term::var("m");
+                let at_m = subst_var(&body, &name, &smaller)
+                    .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                let below = Prop::Exists(
+                    "k".to_string(),
+                    Box::new(Prop::Eq(
+                        Term::add(Term::succ(smaller), Term::var("k")),
+                        Term::var(&name),
+                    )),
+                );
+                let ih = Prop::All(
+                    "m".to_string(),
+                    Box::new(Prop::Imp(Box::new(below), Box::new(at_m))),
+                );
+                hyps.push(ih.clone());
+                let step_hyp = ih.clone();
+                let variable = name.clone();
+                let proved = body.clone();
+                builds.push(Box::new(move |t| {
+                    // The hypothesis is carried, not required to be used: a proof that
+                    // never reads it still has to hand it back to `imp_intro`.
+                    let carried = and_intro(env, &assume(env, &step_hyp)?, &t)?;
+                    let body_proof = and_elim_right(env, &carried)?;
+                    let arrow = imp_intro(env, &step_hyp, &body_proof)?;
+                    let step = all_intro(env, &variable, &arrow)?;
+                    nat_strong_ind(env, &variable, &proved, &step)
+                }));
+                goal = body;
+            }
             T::Assumption => {
                 if !hyps.iter().any(|h| h == &goal) {
                     return Err(format!(

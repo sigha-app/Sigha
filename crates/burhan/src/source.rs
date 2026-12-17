@@ -234,6 +234,14 @@ pub enum Tactic {
     /// would close a goal it has no right to close. The branch hypotheses travel in
     /// the frame's split for exactly that reason.
     OrElim,
+    /// `induction`: a universal goal is proved by strong induction on its variable.
+    ///
+    /// The word builds the step the rule wants - `all n. (all m. m < n -> p[m]) -> p`
+    /// - because the surface grammar cannot write a `forall` in the premise position.
+    /// It puts the hypothesis at every smaller number among the frame's hypotheses, so
+    /// a script can use it with `assumption`, and it does not need to: a proof that
+    /// never reads it still carries it, which is what the two carrying rules are for.
+    Induction,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -466,6 +474,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
+        Tactic::Induction => "induction".into(),
     }
 }
 
@@ -1010,6 +1019,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
+            "induction" => tactics.push(Tactic::Induction),
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
         c.skip_space();
