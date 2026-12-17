@@ -101,3 +101,5 @@ z_le_refl	script	z_le_refl		Syntax { line: 5, message: "unknown tactic `le`" }		
 z_pilot	script	z_pilot		Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"		the entry in the library, refused when it was run from there
 z_refl	script	z_refl		Syntax { line: 5, message: "unknown tactic `zeq`" }		the entry in the library, refused when it was run from there
 zero_le	script	zero_le		Syntax { line: 5, message: "unknown tactic `le`" }		the entry in the library, refused when it was run from there
+three_quarters_squares	script	proofs/three_quarters_squares.script	5	closed		the identity the 3/4 half rests on: `2*N(A,B)` is the two squares plus the square of the sum, in the pair form with `A = r1 - r1p` and `B = r2 - r2p`
+square_bound_pair	script	proofs/square_bound_pair.script	7	closed		`|x| <= M -> x*x <= M*M` in the pair form, with `k` the slack: the square of the pair `(r, rp)` plus `k` is `M*M` plus the cross term
