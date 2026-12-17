@@ -466,9 +466,9 @@ mod tests {
     fn a_law_comes_back_with_steps_the_checker_replays() {
         let answer = answer("a + b = b + a").expect("the statement reads");
         let Answer::Proved(proved) = &answer else {
-            panic!("the search closes addition's commutativity: {}", render(&answer));
+            panic!("the script closes addition's commutativity: {}", render(&answer));
         };
-        assert_eq!(proved.engine, Engine::Search, "the search is tried first");
+        assert_eq!(proved.engine, Engine::Script, "the script is tried first");
         assert!(proved.report.steps > 0, "a closed theorem costs at least one step");
         assert_eq!(
             proved.report.conclusion, proved.statement,
