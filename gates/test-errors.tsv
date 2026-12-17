@@ -14,6 +14,6 @@
 # minute and 218 the next, and a ratchet that moves with cargo's finishing order
 # goes red for the wrong reason.
 burhan-lib-tests	363
-burhan-integration-tests	145
+burhan-integration-tests	138
 burhan-parse-integration-tests	0
 proved-on-broken-evidence	10

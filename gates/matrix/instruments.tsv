@@ -16,7 +16,7 @@ crates/burhan/tests/grassmann_mul_add_right.rs::the_product_is_linear_on_the_rig
 crates/burhan/tests/grassmann_mul_add_right.rs::two_generators_is_the_shape	the shape on two generators	the same linearity at the smallest carrier where it can fail
 crates/burhan/tests/le_succ_cases.rs::the_slack_split_builds	67 records	the case lemma strong induction needs
 crates/burhan/tests/mirror_identity.rs::the_mirror_identity_is_registered_and_measures	emittable, 1,629 records / 6,985 occurrences	alpha * conj(alpha) = (N, 0) and its cost
-crates/burhan/tests/monomial_order_key.rs::a_printed_form_that_is_a_prefix_still_orders_the_products_the_same_way	the order on a prefix pair	whether the normaliser's ordering key survives multiplication when one printed form is a prefix of the other
+crates/burhan/tests/monomial_order_key.rs::the_prefix_case_does_not_survive_the_current_printed_form	the order on a prefix pair	whether the normaliser's ordering key survives multiplication when one printed form is a prefix of the other, which it does not for this printer: a space (32) sorts below `)` (41)
 crates/burhan/tests/monomial_order_key.rs::the_key_survives_multiplication_on_the_sample	more than 100 pairs	the same order over a sample large enough to say anything
 crates/burhan/tests/preimage_witness.rs::the_quotient_at_the_unit_denominator	9 records	the preimage's statement shape on an instance
 crates/burhan/tests/preimage_witness.rs::the_region_existential_takes_a_witness	30 records	the existential the region half has to end in
