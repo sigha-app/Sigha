@@ -85,7 +85,7 @@ fn atom(t: &[Tok], i: &mut usize) -> Result<Term, String> {
             let mut args = Vec::new();
             if t.get(*i) == Some(&Tok::Rp) {
                 *i += 1;
-                return Ok(Term::App(f, args));
+                return Ok(Term::App(Box::new(Term::Name(f)), args));
             }
             loop {
                 args.push(sum(t, i)?);
@@ -97,7 +97,7 @@ fn atom(t: &[Tok], i: &mut usize) -> Result<Term, String> {
                     )),
                 }
             }
-            Ok(Term::App(f, args))
+            Ok(Term::App(Box::new(Term::Name(f)), args))
         }
         Some(Tok::Id(v)) => { *i += 1; Ok(Term::var(v)) }
         Some(Tok::Lp) => {
@@ -158,7 +158,19 @@ pub(crate) fn prop_of(s: &str) -> Result<Prop, String> {
                 Term::lit(0)
             };
             if i != t.len() { return Err(format!("trailing tokens in proposition `{}`", s)) }
-            Ok(Prop::Le(a, b, w))
+            // `a <= b (witness k)` is the existential `exists k. a + k = b`. The
+            // witness has to be a variable for the binder to name it, which is
+            // what the surface syntax means by a witness.
+            let Term::Var(k) = w else {
+                return Err(format!(
+                    "the witness in `{s}` is not a variable, and an inequality is the existential \
+                     `exists k. a + k = b`"
+                ));
+            };
+            Ok(Prop::Exists(
+                k.clone(),
+                Box::new(Prop::Eq(a + Term::var(&k), b)),
+            ))
         }
         Some(Tok::Eq) => {
             i += 1;
@@ -216,7 +228,6 @@ fn rule_named(rule: &str) -> Option<&'static Rule> {
 /// computed. An input's witness is never a wildcard: it is a hypothesis.
 fn same(got: &Prop, stated: &Prop) -> bool {
     match (got, stated) {
-        (Prop::Le(a1, b1, _), Prop::Le(a2, b2, w2)) => a1 == a2 && b1 == b2 && (*w2 == Term::var("_") || false),
         _ => got == stated,
     }
 }
@@ -225,7 +236,7 @@ fn se(e: &Term) -> String { peano::show_term(e) }
 
 fn walk_nodes(e: &Term, f: &mut dyn FnMut(&Term)) {
     match e {
-        Term::Var(_) | Term::Lit(_) => {}
+        Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => { walk_nodes(a, f); f(e) }
         Term::App(_, args) => {  for a in args { walk_nodes(a, f) } f(e) }
         _ if apply_parts(e).is_some() => { let (head, args) = apply_parts(e).unwrap();  walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
