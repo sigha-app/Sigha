@@ -43,31 +43,6 @@ pub struct Module {
     pub declarations: Vec<Declaration>,
 }
 
-impl Module {
-    /// Serialize the syntax tree to its canonical versioned source form.
-    ///
-    /// This preserves source syntax, not source locations or proof validity.
-    pub fn encode(&self) -> Result<String, Diagnostic> {
-        if self.version != FORMAT_VERSION {
-            return Err(Diagnostic {
-                span: Span::point(0, 1, 1),
-                message: format!(
-                    "cannot encode source version {}; this build writes version {}",
-                    self.version, FORMAT_VERSION
-                ),
-            });
-        }
-        let mut out = format!("burhan {}\n", self.version);
-        for (index, declaration) in self.declarations.iter().enumerate() {
-            if index > 0 {
-                out.push('\n');
-            }
-            out.push_str(&encode_declaration(declaration)?);
-            out.push('\n');
-        }
-        Ok(out)
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeclarationKind {
@@ -919,23 +894,6 @@ example (p q : Prop) : p /\\ q -> q /\\ p := by\n  intro h\n  exact h";
     }
 
     #[test]
-    fn canonical_source_encoding_is_versioned_and_stable() {
-        let module = parse(
-            "burhan 1\n\
-             theorem identity (p : Prop) : p -> p := by\n\
-               intro h\n\
-               exact h\n\
-             def double (n : Nat) : Nat := n + n",
-        )
-        .expect("source parses");
-
-        let encoded = module.encode().expect("module encodes");
-        assert!(encoded.starts_with("burhan 1\n"));
-        let reparsed = parse(&encoded).expect("canonical source parses");
-        assert_eq!(reparsed.encode().expect("re-encode"), encoded);
-    }
-
-    #[test]
     fn rejects_unsupported_source_versions() {
         let error = parse("burhan 2\n").expect_err("unknown source version refused");
         assert!(error.message.contains("unsupported source format version 2"));
@@ -949,7 +907,7 @@ example (p q : Prop) : p /\\ q -> q /\\ p := by\n  intro h\n  exact h";
     }
 
     #[test]
-    fn parses_an_inductive_declaration_and_encodes_it_back() {
+    fn parses_an_inductive_declaration() {
         let text = "burhan 1\ninductive List (A : Type) : Type where\n  | nil : List\n  | cons : A -> List -> List\n";
         let module = parse(text).expect("source parses");
         let decl = &module.declarations[0];
@@ -961,18 +919,9 @@ example (p q : Prop) : p /\\ q -> q /\\ p := by\n  intro h\n  exact h";
         assert_eq!(decl.ctors[0].name, "nil");
         assert_eq!(decl.ctors[1].name, "cons");
         assert_eq!(decl.proof, Proof::None);
-        let encoded = module.encode().expect("encodes");
-        let again = parse(&encoded).expect("the encoding parses");
-        let (first, second) = (&module.declarations[0], &again.declarations[0]);
-        assert_eq!(first.kind, second.kind);
-        assert_eq!(first.name, second.name);
-        assert_eq!(first.binders, second.binders);
-        assert_eq!(first.type_expr, second.type_expr);
-        let names = |d: &Declaration| -> Vec<(String, Term)> {
-            d.ctors.iter().map(|c| (c.name.clone(), c.ty.clone())).collect()
-        };
-        assert_eq!(names(first), names(second));
-        assert_eq!(first.proof, second.proof);
+        // The round-trip through the source printer is gone with the printer: it
+        // wrote the old term language, and what is asserted here is what the
+        // parser read.
     }
 
     #[test]

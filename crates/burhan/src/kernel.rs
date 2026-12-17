@@ -1321,12 +1321,13 @@ mod tests {
         println!("script n+0=n by identity {}", plain.measure_line());
         assert_eq!(plain.steps(), 2);
         assert_eq!(plain.aux_vars(), 1);
-        // This test used to go on to run `ADD_ZERO_RIGHT_INDUCT` - the same
-        // statement with the induction kept - and assert that the kernel refused
-        // the step for not assuming the hypothesis. It cannot: `induction` left
-        // the grammar, so that script now stops at the parser and the refusal
-        // would be a syntax error wearing the old assertion's clothes. The
-        // measurement it recorded belongs to a kernel that had the word.
+        // This test used to go on to run the same statement with the induction
+        // kept, and assert that the kernel refused the step for not assuming the
+        // hypothesis. It cannot: `induction` left the grammar, so that script now
+        // stops at the parser and the refusal would be a syntax error wearing the
+        // old assertion's clothes. The measurement it recorded belongs to a
+        // kernel that had the word, and the three scripts that named it - the
+        // chain, the rewrite and the induction - went with the word.
     }
 
     /// `^` in a statement, and `<=`, both read by the tree's own grammar.
@@ -1484,21 +1485,7 @@ mod tests {
 /// the steps are the tree's own tactic words. Nothing here is a second language.
 /// `n + 0 = n`, the theorem that needs a real induction: the base is a
 /// computation, and the step is the hypothesis used under a successor.
-/// The chain path as it was written: `induction`, `intros`, `simp`, `rewrite`,
-/// `convert`. `simp` is not a word any more, so this text no longer parses. It
-/// stays in the tree as the source of the 18-step measurement and as the proof
-/// that the word is gone.
-pub const ADD_ZERO_RIGHT_BY_CHAIN: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  simp\n  rewrite\n  convert\n";
-
-/// The same statement by induction without `simp`: the hypothesis arrives
-/// through `intros`, one `rewrite` spends it, and `rfl` closes the step.
-pub const ADD_ZERO_RIGHT_BY_REWRITE: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  rewrite\n  rfl\n";
-
 pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  intros\n  identity\n";
-
-/// And the same statement with the induction kept, its step closed by `identity`
-/// instead of by a chain.
-pub const ADD_ZERO_RIGHT_INDUCT: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  identity\n";
 
 
 

@@ -739,17 +739,15 @@ mod tests {
     }
 
     #[test]
-    fn the_encoded_term_parses_back_to_the_same_term() {
+    fn a_defined_term_parses_to_the_application_it_names() {
         let text = "def quad (n : Nat) : Nat := double(double(n))";
         let module = source::parse(&format!("burhan 1\n{text}")).expect("source parses");
-        let encoded = module.encode().expect("encodes");
-        let reparsed = source::parse(&encoded).expect("the encoding parses");
 
-        // Spans move with the encoding, so the comparison is the canonical text
-        // the reparse writes back, which is what "the same term" means here.
-        assert_eq!(reparsed.encode().expect("re-encodes"), encoded);
+        // The round-trip through the source printer is gone with the printer: it
+        // wrote the old term language, and what is left to assert is what the
+        // parser read.
         assert_eq!(
-            reparsed.declarations[0].proof,
+            module.declarations[0].proof,
             Proof::Term(Term::App(
                 Box::new(STerm::Ident("double".into())),
                 vec![Term::App(

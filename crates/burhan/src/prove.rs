@@ -41,73 +41,22 @@ use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
 /// builder returns at `__r0 .. __rk`, so a pattern cannot disagree with the
 /// theorem it stands for - the failure mode the statements matrix was written
 /// for.
-#[derive(Clone)]
-pub struct Rule {
-    pub name: &'static str,
-    pub vars: Vec<String>,
-    pub lhs: Term,
-    pub rhs: Term,
-    build: fn(&[Term]) -> Result<Thm, Error>,
-}
-
-impl Rule {
-
-}
-
-struct RuleDef {
-    name: &'static str,
-    arity: usize,
-    build: fn(&[Term]) -> Result<Thm, Error>,
-}
-
-
-/// The rules the prover rewrites with: the arithmetic laws of `peano`, in the
-/// form that takes the terms the pattern matched. `add_succ` and `mul_succ` are
-/// here because a numeral only meets the recursive equations once it is read as a
-/// successor, which `numeral_steps` does.
-const RULE_DEFS: &[RuleDef] = &[
-    RuleDef { name: "add_comm", arity: 2, build: add_comm },
-    RuleDef { name: "add_assoc", arity: 3, build: add_assoc },
-    RuleDef { name: "add4", arity: 4, build: add4 },
-    RuleDef { name: "add_zero", arity: 1, build: add_zero },
-    RuleDef { name: "zero_add", arity: 1, build: zero_add },
-    RuleDef { name: "mul_comm", arity: 2, build: mul_comm },
-    RuleDef { name: "mul_assoc", arity: 3, build: mul_assoc },
-    RuleDef { name: "mul_zero", arity: 1, build: mul_zero },
-    RuleDef { name: "zero_mul", arity: 1, build: zero_mul },
-    RuleDef { name: "add_succ", arity: 2, build: add_succ },
-    RuleDef { name: "mul_succ", arity: 2, build: mul_succ },
-    RuleDef { name: "succ_mul", arity: 2, build: succ_mul },
-    RuleDef { name: "distrib", arity: 3, build: distrib },
-    RuleDef { name: "distrib_right", arity: 3, build: distrib_right },
-];
-
-fn build_library() -> Vec<Rule> {
-    RULE_DEFS
-        .iter()
-        .map(|definition| {
-            let vars: Vec<String> = (0..definition.arity).map(|i| format!("__r{i}")).collect();
-            let arguments: Vec<Term> = vars.iter().map(|name| Term::var(name)).collect();
-            let sample = (definition.build)(&arguments)
-                .expect("every rule builds at its own fresh variables");
-            let (lhs, rhs) = match sample.concl() {
-                Prop::Eq(lhs, rhs) => (lhs.clone(), rhs.clone()),
-                other => panic!(
-                    "rule `{}` is not an equation: {}",
-                    definition.name,
-                    crate::peano::show(other)
-                ),
-            };
-            Rule { name: definition.name, vars, lhs, rhs, build: definition.build }
-        })
-        .collect()
-}
-
-/// The library, built once: fourteen arithmetic laws the kernel already proves.
-pub fn library() -> &'static [Rule] {
-    static LIBRARY: OnceLock<Vec<Rule>> = OnceLock::new();
-    LIBRARY.get_or_init(build_library)
-}
+/// The engine has no rewrite library.
+///
+/// It had fourteen arithmetic laws - `add_comm`, `add_assoc`, `add4`,
+/// `add_zero`, `zero_add`, `mul_comm`, `mul_assoc`, `mul_zero`, `zero_mul`,
+/// `add_succ`, `mul_succ`, `succ_mul`, `distrib`, `distrib_right` - each a
+/// builder that produced the theorem and read its pattern off the conclusion.
+/// Those theorems are not in this kernel: `+` and `*` are definitions in the
+/// environment, so `n + 0 = n` is a decision the kernel makes and not a law it
+/// states, and a table of fourteen builders pointing at functions that no longer
+/// exist is fourteen dead strings rather than a library.
+///
+/// So the engine searches with nothing. That is a statement about the engine and
+/// it is the honest one: a rewrite step here would have to be one of the scripts,
+/// and the scripts are proofs the kernel walks, not patterns the prover fires.
+/// The way back is to repoint the fourteen at the theorems once they are scripts
+/// again, which is a different job and not this deletion.
 
 /// Which side of a term a path goes into.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1552,21 +1501,6 @@ def even (xs : List) : Nat := match xs with
     }
 
     #[test]
-    fn rewrite_library_artifacts_replay() {
-        let mut replayed = 0;
-        for rule in library() {
-            let args = rule.vars.iter().map(|var| Term::var(var)).collect::<Vec<_>>();
-            let t = (rule.build)(&args).expect(rule.name);
-            let text = recorder::emit(&t).expect(rule.name);
-            let report = roundtrip(&t, &text);
-            assert!(report.remaining_hypotheses.is_empty(), "{}", rule.name);
-            println!("{} records={} kernel_steps={}", rule.name, report.steps, report.kernel_steps);
-            replayed += 1;
-        }
-        assert_eq!(replayed, RULE_DEFS.len());
-    }
-
-    #[test]
     fn replay_distinguishes_declared_from_remaining_hypotheses() {
         let t = crate::peano::add_zero().unwrap();
         let report = roundtrip(&t, &recorder::emit(&t).unwrap());
@@ -1888,23 +1822,6 @@ def even (xs : List) : Nat := match xs with
             "the diagnostic names the term it could not lower: {}",
             error.message
         );
-    }
-
-    #[test]
-    fn the_library_is_fourteen_laws_and_their_patterns_are_read_off_the_theorems() {
-        // The patterns are not written in this file: each one is the conclusion of the
-        // theorem its builder returns at fresh variables, so a pattern cannot say
-        // something the kernel does not prove.
-        let library = library();
-        assert_eq!(library.len(), 14, "the rules the prover rewrites with");
-        for rule in library {
-            assert!(
-                !rule.vars.is_empty(),
-                "rule `{}` matches nothing without a variable",
-                rule.name
-            );
-            assert_ne!(rule.lhs, rule.rhs, "rule `{}` rewrites nothing", rule.name);
-        }
     }
 
     #[test]

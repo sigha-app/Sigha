@@ -30,7 +30,7 @@
 //!   assumption no step uses. "Valid" and "valid if you accept these" are
 //!   different sentences and only the second one is true.
 
-use crate::kernel::{self, Error, Term, Prop, Thm};
+use crate::kernel::{self, Env, Error, Term, Prop, Thm};
 use crate::numeral::Op;
 
 /// One kernel rule as an artifact names it: the name, how many term-or-prop
@@ -55,201 +55,36 @@ pub struct Rule {
 /// the kernel's own lists in both directions, so a rule added to the kernel and
 /// missing from this table fails, and so does a name in this table that the kernel
 /// does not export.
+///
+/// Seventeen: the sixteen logic rules and `identity`. What left, and why, is in
+/// the commit that trimmed this table: `sym`, `trans`, `succ_congr`, `add_congr`,
+/// `mul_congr` and `pow_congr` are functions that build a proof out of `subst_eq`
+/// and `refl` rather than rules, and `convert`, `induction`, `induction_on`,
+/// `le_intro`, `le_elim`, `divmod_*`, `eval_lit` and the constructor rules are
+/// not in this kernel at all.
+///
+/// `needs_env` is true for every rule because every rule takes the environment
+/// now: a definition is a table of clauses in it, so `refl` cannot decide an
+/// equation and `subst_eq` cannot rewrite one without it. An artifact replayed
+/// with no environment is refused by name rather than replayed against a guess.
 pub const RULES: &[Rule] = &[
-    Rule {
-        name: "assume",
-        args: 1,
-        premises: 0,
-        needs_env: false,
-    },
-    Rule {
-        name: "refl",
-        args: 1,
-        premises: 0,
-        needs_env: false,
-    },
-    Rule {
-        name: "sym",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "trans",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "add_congr",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "subst_eq",
-        args: 1,
-        premises: 2,
-        needs_env: true,
-    },
-    Rule {
-        name: "all_elim",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "all_intro",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    // The domain-carrying quantifier. Two arguments, and neither is a count: the
-    // first is the domain, and the second is the binders as one space-separated
-    // list, so a statement that binds two names (the integers are a pair) is one
-    // step and not a new rule.
-    Rule {
-        name: "induction",
-        args: 2,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "imp_intro",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "imp_elim",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "or_intro_left",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "or_intro_right",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "or_elim",
-        args: 0,
-        premises: 3,
-        needs_env: false,
-    },
-    Rule {
-        name: "and_intro",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "and_elim_left",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "and_elim_right",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "false_elim",
-        args: 1,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "exists_intro",
-        args: 3,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "exists_elim",
-        args: 1,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "succ_congr",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "succ_lit",
-        args: 1,
-        premises: 0,
-        needs_env: false,
-    },
-    Rule {
-        name: "pow_congr",
-        args: 0,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "le_intro",
-        args: 3,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "le_elim",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "divmod_intro",
-        args: 5,
-        premises: 2,
-        needs_env: false,
-    },
-    Rule {
-        name: "divmod_eq",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "divmod_lt",
-        args: 0,
-        premises: 1,
-        needs_env: false,
-    },
-    Rule {
-        name: "eval_lit",
-        args: 3,
-        premises: 0,
-        needs_env: false,
-    },
-    // The two rules the inductive types added. `convert` takes the two terms it
-    // says are equal; `induction_on` takes the inductive's name, the variable it
-    // inducts on, the proposition, and one premise per constructor - as many as
-    // the type has, which is why its premise count is open.
-    Rule {
-        name: "convert",
-        args: 2,
-        premises: 0,
-        needs_env: true,
-    },
-    Rule {
-        name: "induction_on",
-        args: 3,
-        premises: usize::MAX,
-        needs_env: true,
-    },
+    Rule { name: "assume", args: 1, premises: 0, needs_env: true },
+    Rule { name: "refl", args: 1, premises: 0, needs_env: true },
+    Rule { name: "subst_eq", args: 1, premises: 2, needs_env: true },
+    Rule { name: "all_intro", args: 1, premises: 1, needs_env: true },
+    Rule { name: "all_elim", args: 1, premises: 1, needs_env: true },
+    Rule { name: "imp_intro", args: 1, premises: 1, needs_env: true },
+    Rule { name: "imp_elim", args: 0, premises: 2, needs_env: true },
+    Rule { name: "and_intro", args: 0, premises: 2, needs_env: true },
+    Rule { name: "and_elim_left", args: 0, premises: 1, needs_env: true },
+    Rule { name: "and_elim_right", args: 0, premises: 1, needs_env: true },
+    Rule { name: "or_intro_left", args: 1, premises: 1, needs_env: true },
+    Rule { name: "or_intro_right", args: 1, premises: 1, needs_env: true },
+    Rule { name: "or_elim", args: 0, premises: 3, needs_env: true },
+    Rule { name: "false_elim", args: 1, premises: 1, needs_env: true },
+    Rule { name: "exists_intro", args: 3, premises: 1, needs_env: true },
+    Rule { name: "exists_elim", args: 1, premises: 2, needs_env: true },
+    Rule { name: "identity", args: 1, premises: 0, needs_env: true },
 ];
 
 /// The rule of `RULES` with this name, if there is one.
@@ -265,6 +100,86 @@ pub fn rule_named(name: &str) -> Option<&'static Rule> {
 /// something else would be a rule the artifact lied about.
 pub fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, String> {
     apply_with(rule, args, premises, &[], None)
+}
+
+/// One step, replayed by calling the kernel's own rule.
+///
+/// Nothing here decides whether a step is allowed. Each arm parses the arguments
+/// the artifact wrote, calls the rule, and lets the kernel refuse; a rule that
+/// produced something else than the artifact claims is caught by the caller,
+/// which compares the conclusion.
+///
+/// The arguments are the ones `recorder.rs` writes, because the recorder is what
+/// produces the artifacts and a second encoding would be a second format: a term
+/// where the rule takes a term, a proposition where it takes one, and the rewrite
+/// side as the numeral `0`/`1`/`2` that `Side` already travels as.
+fn apply_with(
+    rule: &str,
+    args: &[String],
+    premises: &[Thm],
+    _labels: &[(String, String)],
+    env: Option<&Env>,
+) -> Result<Thm, String> {
+    let Some(env) = env else {
+        return Err(format!(
+            "the step `{rule}` reads the environment and this artifact carries none"
+        ));
+    };
+    let declared = match rule_named(rule) {
+        Some(declared) => declared,
+        None => return Err(format!("`{rule}` is not a rule this kernel has")),
+    };
+    if declared.args != args.len() {
+        return Err(format!(
+            "`{rule}` takes {} argument(s) and the step wrote {}",
+            declared.args,
+            args.len()
+        ));
+    }
+    if declared.premises != premises.len() {
+        return Err(format!(
+            "`{rule}` takes {} premise(s) and the step named {}",
+            declared.premises,
+            premises.len()
+        ));
+    }
+    let term = |at: usize| -> Result<Term, String> { parse_term(&args[at]) };
+    let prop = |at: usize| -> Result<Prop, String> { parse_prop(&args[at]) };
+    let premise = |at: usize| -> &Thm { &premises[at] };
+    let out = match rule {
+        "assume" => kernel::assume(env, &prop(0)?),
+        "refl" => kernel::refl(env, &term(0)?),
+        "subst_eq" => {
+            let side = match &term(0)? {
+                Term::Lit(0) => kernel::Side::Both,
+                Term::Lit(1) => kernel::Side::Left,
+                Term::Lit(2) => kernel::Side::Right,
+                other => {
+                    return Err(format!(
+                        "`subst_eq` rewrites a side written as 0, 1 or 2 and this step wrote `{}`",
+                        show_term(other)
+                    ))
+                }
+            };
+            kernel::subst_eq(env, premise(0), premise(1), side, false)
+        }
+        "all_intro" => kernel::all_intro(env, &args[0], premise(0)),
+        "all_elim" => kernel::all_elim(env, premise(0), &term(0)?),
+        "imp_intro" => kernel::imp_intro(env, &prop(0)?, premise(0)),
+        "imp_elim" => kernel::imp_elim(env, premise(0), premise(1)),
+        "and_intro" => kernel::and_intro(env, premise(0), premise(1)),
+        "and_elim_left" => kernel::and_elim_left(env, premise(0)),
+        "and_elim_right" => kernel::and_elim_right(env, premise(0)),
+        "or_intro_left" => kernel::or_intro_left(env, premise(0), &prop(0)?),
+        "or_intro_right" => kernel::or_intro_right(env, &prop(0)?, premise(0)),
+        "or_elim" => kernel::or_elim(env, premise(0), premise(1), premise(2)),
+        "false_elim" => kernel::false_elim(env, premise(0), &prop(0)?),
+        "exists_intro" => kernel::exists_intro(env, &prop(0)?, &args[1], &term(2)?, premise(0)),
+        "exists_elim" => kernel::exists_elim(env, premise(0), &args[0], premise(1)),
+        "identity" => kernel::identity(env, &prop(0)?),
+        other => return Err(format!("`{other}` is a rule this kernel has no step for")),
+    };
+    out.map_err(|e| format!("the kernel refused it: {e:?}"))
 }
 
 
@@ -509,6 +424,15 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
     let mut theorem: Option<(String, Prop)> = None;
     let mut seen_header = false;
     let mut env: crate::data::Env = crate::data::Env::new();
+    // The environment the rules are replayed against. The kernel's definitions
+    // are a table of clauses in `Env`, and this artifact's declared definitions
+    // are still in the `data::Env` above, which is the old data environment: the
+    // path from one to the other is the data/defs migration and it does not exist
+    // yet. So a step that needs a definition the shipped environment does not
+    // have is refused by the kernel, which is the safe direction - what an
+    // artifact cannot do is replay against a definition the header declared and
+    // this environment does not carry.
+    let kernel_env = Env::nat();
     let mut declared: Vec<Declared> = Vec::new();
     let mut pending: Option<(crate::data::Signature, Vec<String>)> = None;
     let mut env_count: Option<usize> = None;
@@ -736,7 +660,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     };
                     match assumptions.iter().find(|(other, _)| *other == name) {
                         Some((_, prop)) => {
-                            let thm = match kernel::assume(prop.clone()) {
+                            let thm = match kernel::assume(&kernel_env, prop) {
                                 Ok(thm) => thm,
                                 Err(e) => {
                                     failures.push(format!(
@@ -764,7 +688,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     }
                     continue;
                 }
-                let produced = match apply_with(rule, &args, &premises, &labels, Some(&env)) {
+                let produced = match apply_with(rule, &args, &premises, &labels, Some(&kernel_env)) {
                     Ok(thm) => thm,
                     Err(e) => {
                         failures.push(format!("line {line}: the step `{id}`: {e}"));
