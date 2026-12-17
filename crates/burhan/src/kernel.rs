@@ -121,8 +121,19 @@ pub struct Clause {
 #[derive(Clone, Debug)]
 pub struct FnDef {
     pub params: Vec<String>,
-    /// Which parameter the clauses match on. Every clause matches on it, and
-    /// every recursive call passes a strictly smaller value there.
+    /// The primary parameter: the one the clauses are written against.
+    ///
+    /// It is the primary one and not the only one. A table may descend on more than
+    /// one argument - `add` and `mul` each have a clause matching on the first
+    /// argument and another matching on the second - and what holds for every
+    /// recursive call in this table is: one argument strictly decreases and the
+    /// other is unchanged, so the pair decreases in the multiset order. That is the
+    /// descent, and it terminates for the same reason the first-argument-only table
+    /// did, without any argument having to be the one that always shrinks.
+    ///
+    /// Nothing here checks the descent: this field is documentation, and `matches`
+    /// and `whnf` read the pattern list and nothing else. A table that descends on
+    /// neither argument would be refused by nothing in this file.
     pub rec: usize,
     pub clauses: Vec<Clause>,
 }
