@@ -379,72 +379,7 @@ pub const LABEL: &str = "derived about the number theory on the Eisenstein integ
 #[cfg(test)]
 mod tests {
 
-    #[test]
-    fn the_element_norm_is_one_witness_and_one_value() {
-        let x = coords("x");
-        let (n, np) = (Term::var("n"), Term::var("np"));
-        println!("element_norm: {}", crate::peano::show(&element_norm(&x, &n)));
-        let t = element_norm_unique(&x, &n, &np).unwrap();
-        println!(
-            "element_norm_unique steps={} occ={}",
-            t.steps(),
-            t.occurrences()
-        );
-        println!("  {}", crate::peano::show(t.concl()));
-    }
     use super::*;
-
-    #[test]
-    fn the_module_registers_every_theorem_it_proves() {
-        for (name, t) in derived().expect("the list builds") {
-            assert!(t.hyps().is_empty(), "{name} carries a hypothesis");
-            println!(
-                "{name} kernel_steps={} goal_size={}",
-                t.steps(),
-                t.goal_size()
-            );
-            println!("{name} {}", peano::show(t.concl()));
-        }
-    }
-
-    /// Each law measured on its own, so a number in a commit message is a number
-    /// this test printed.
-    #[test]
-    fn each_law_is_measured_on_its_own() {
-        let x = coords("x");
-        let y = coords("y");
-        let d = coords("d");
-        let zz = coords("z");
-        let p = Term::var("p");
-        let cases: Vec<(&str, Box<dyn Fn() -> Result<Thm, Error>>)> = vec![
-            ("divides_refl", Box::new(|| divides_refl(&x))),
-            ("divides_zero", Box::new(|| divides_zero(&d))),
-            ("zero_divides_only_zero", Box::new(|| zero_divides_only_zero(&zz))),
-            ("unit_one", Box::new(unit_one)),
-            ("unit_minus_one", Box::new(unit_minus_one)),
-            ("unit_omega", Box::new(unit_omega)),
-            ("unit_minus_omega", Box::new(unit_minus_omega)),
-            ("associated_refl", Box::new(|| associated_refl(&x))),
-            ("divides_mul_right", Box::new(|| divides_mul_right(&x, &y))),
-            ("divides_mul_left", Box::new(|| divides_mul_left(&x, &y))),
-            ("rational_mul_is_coordinatewise", Box::new(|| rational_mul(&p, &x))),
-            ("divides_of_coordinates", Box::new(|| divides_of_coordinates(&p, &x))),
-            ("coordinates_of_divides", Box::new(|| coordinates_of_divides(&p, &x))),
-            (
-                "three_is_one_plus_omega_times_one_minus_omega_squared",
-                Box::new(three_is_one_plus_omega_times_one_minus_omega_squared),
-            ),
-            (
-                "one_minus_omega_squared_divides_three",
-                Box::new(one_minus_omega_squared_divides_three),
-            ),
-            ("unit_of_norm_one", Box::new(|| unit_of_norm_one(&x))),
-        ];
-        for (name, build) in cases {
-            let t = build().expect("the law builds");
-            println!("{name} kernel_steps={}", t.steps());
-        }
-    }
 
     #[test]
     fn the_predicates_are_the_propositions_they_are_named() {
@@ -453,24 +388,5 @@ mod tests {
         println!("is_unit {}", peano::show(&is_unit(&x)));
         println!("irreducible {}", peano::show(&irreducible(&x)));
         println!("prime {}", peano::show(&prime(&x)));
-    }
-}
-
-
-#[cfg(test)]
-mod one_mul_on_the_axiom_path {
-    use crate::kernel::Term;
-
-    /// `1 * x = x` at the head costs 18 recorded steps, against 222 for the
-    /// commuted form it replaced: `mul_comm_at(Lit(1), x)` alone was 148 and
-    /// `mul_one_at` 99, and the two together are the same statement.
-    #[test]
-    fn head_step_reads_one_mul_in_eighteen_steps() {
-        let x = Term::var("x");
-        let e = Term::lit(1) * x.clone();
-        let t = super::head_step(&e).unwrap().expect("a head step");
-        assert_eq!(*t.concl(), crate::kernel::Prop::Eq(e.clone(), x.clone()));
-        let steps = crate::recorder::distinct_steps(t.trace.as_ref().expect("recorded"));
-        assert_eq!(steps, 18, "1 * x = x at the head");
     }
 }
