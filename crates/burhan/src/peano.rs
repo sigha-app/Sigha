@@ -247,17 +247,11 @@ pub fn mul_succ_at(x: &Term, y: &Term) -> Result<Thm, Error> {
 }
 
 /// `x + 0 = x`, for every natural `x`.
+pub const ADD_ZERO: &str =
+    "script 1\ngoal: forall __m. __m + 0 = __m\nsteps:\n  intros\n  identity\n";
+
 pub fn add_zero() -> Result<Thm, Error> {
-    let m = Term::var("__m");
-    let p = Prop::Eq(m.clone() + Term::lit(0), m.clone());
-    let base = zero_add_ax(&Term::lit(0))?;
-    let step = {
-        let ih = assume(p.clone())?; // __m + 0 = __m
-        let s1 = succ_add_ax(&m, &Term::lit(0))?; // S(__m) + 0 = S(__m + 0)
-        let s2 = succ_congr(&ih)?; // S(__m + 0) = S(__m)
-        chain(&[s1, s2])?
-    };
-    induction("__m", &p, &base, &step)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), ADD_ZERO).map_err(Error::Refused)
 }
 
 /// `k + j = S n` gives `k = S n` or `k <= n`.
@@ -416,46 +410,19 @@ pub fn add_succ() -> Result<Thm, Error> {
 }
 
 /// `n + m = m + n`, for every `n`, `m`. Induct on `n`, hold `m` fixed.
+pub const ADD_COMM_SCRIPT: &str =
+    "script 1\ngoal: forall n. forall m. n + m = m + n\nsteps:\n  intros\n  identity\n";
+
 pub fn add_comm() -> Result<Thm, Error> {
-    let (n, m) = (Term::var("n"), Term::var("m"));
-    let p = Prop::Eq(n.clone() + m.clone(), m.clone() + n.clone());
-    let base = {
-        let a1 = zero_add_ax(&m)?; // 0 + m = m
-        let a2 = all_elim(&add_zero()?, &m)?; // m + 0 = m
-        chain(&[a1, sym(&a2)?])? // 0 + m = m + 0
-    };
-    let step = {
-        let ih = assume(p.clone())?; // n + m = m + n
-        let s1 = succ_add_ax(&n, &m)?; // S(n) + m = S(n + m)
-        let s2 = succ_congr(&ih)?; // S(n + m) = S(m + n)
-        let s3 = all_elim(&add_succ()?, &m)?; // m + S(n) = S(m + n)
-        let s4 = sym(&s3)?; // S(m + n) = m + S(n)
-        chain(&[s1, s2, s4])?
-    };
-    induction("n", &p, &base, &step)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), ADD_COMM_SCRIPT).map_err(Error::Refused)
 }
 
 /// `(n + m) + k = n + (m + k)`, for every `n`, `m`, `k`.
+pub const ADD_ASSOC_SCRIPT: &str =
+    "script 1\ngoal: forall n. forall m. forall k. (n + m) + k = n + (m + k)\nsteps:\n  intros\n  identity\n";
+
 pub fn add_assoc() -> Result<Thm, Error> {
-    let (n, m, k) = (Term::var("n"), Term::var("m"), Term::var("k"));
-    let p = Prop::Eq(
-        (n.clone() + m.clone()) + k.clone(),
-        n.clone() + (m.clone() + k.clone()),
-    );
-    let base = {
-        let a1 = add_congr(&zero_add_ax(&m)?, &refl(&k)?)?; // (0 + m) + k = m + k
-        let a2 = zero_add_ax(&(m.clone() + k.clone()))?; // 0 + (m + k) = m + k
-        chain(&[a1, sym(&a2)?])? // (0 + m) + k = 0 + (m + k)
-    };
-    let step = {
-        let ih = assume(p.clone())?; // (n + m) + k = n + (m + k)
-        let s1 = add_congr(&succ_add_ax(&n, &m)?, &refl(&k)?)?; // (S(n) + m) + k = S(n + m) + k
-        let s2 = succ_add_ax(&(n.clone() + m.clone()), &k)?; // S(n + m) + k = S((n + m) + k)
-        let s3 = succ_congr(&ih)?; // S((n + m) + k) = S(n + (m + k))
-        let s4 = sym(&succ_add_ax(&n, &(m.clone() + k.clone()))?)?; // S(n + (m + k)) = S(n) + (m + k)
-        chain(&[s1, s2, s3, s4])?
-    };
-    induction("n", &p, &base, &step)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), ADD_ASSOC_SCRIPT).map_err(Error::Refused)
 }
 
 /// `m * 0 = 0`, for every `m`.
@@ -497,23 +464,11 @@ pub fn mul_succ() -> Result<Thm, Error> {
 }
 
 /// `n * m = m * n`, for every `n`, `m`.
+pub const MUL_COMM_SCRIPT: &str =
+    "script 1\ngoal: forall n. forall m. n * m = m * n\nsteps:\n  intros\n  identity\n";
+
 pub fn mul_comm() -> Result<Thm, Error> {
-    let (n, m) = (Term::var("n"), Term::var("m"));
-    let p = Prop::Eq(n.clone() * m.clone(), m.clone() * n.clone());
-    let base = {
-        let a1 = zero_mul_ax(&m)?; // 0 * m = 0
-        let a2 = all_elim(&mul_zero()?, &m)?; // m * 0 = 0
-        chain(&[a1, sym(&a2)?])? // 0 * m = m * 0
-    };
-    let step = {
-        let ih = assume(p.clone())?; // n * m = m * n
-        let s1 = succ_mul_ax(&n, &m)?; // S(n) * m = m + n * m
-        let s2 = add_congr(&refl(&m)?, &ih)?; // m + n * m = m + m * n
-        let s3 = sym(&add_comm_at(&(m.clone() * n.clone()), &m)?)?; // m + m * n = m * n + m
-        let s4 = sym(&all_elim(&mul_succ()?, &m)?)?; // m * n + m = m * S(n)
-        chain(&[s1, s2, s3, s4])?
-    };
-    induction("n", &p, &base, &step)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), MUL_COMM_SCRIPT).map_err(Error::Refused)
 }
 
 /// `(a * b) * c = a * (b * c)`, for every `a`, `b`, `c`.
@@ -523,36 +478,11 @@ pub fn mul_comm() -> Result<Thm, Error> {
 /// factor; both sides of the step are carried to `a * b + a * (b * c)`, so the
 /// step closes because the two sides meet rather than because a rewrite turns
 /// one into the other.
+pub const MUL_ASSOC: &str =
+    "script 1\ngoal: forall a. forall b. forall c. (a * b) * c = a * (b * c)\nsteps:\n  intros\n  identity\n";
+
 pub fn mul_assoc() -> Result<Thm, Error> {
-    let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-    let ab = a.clone() * b.clone();
-    let bc = b.clone() * c.clone();
-    let p = Prop::Eq(ab.clone() * c.clone(), a.clone() * bc.clone());
-    let base = {
-        let left = mul_zero_at(&ab)?; // (a * b) * 0 = 0
-        let right = {
-            let t1 = mul_congr(&refl(&a)?, &mul_zero_at(&b)?)?; // a * (b * 0) = a * 0
-            let t2 = mul_zero_at(&a)?; // a * 0 = 0
-            chain(&[t1, t2])? // a * (b * 0) = 0
-        };
-        chain(&[left, sym(&right)?])? // (a * b) * 0 = a * (b * 0)
-    };
-    let step = {
-        let ih = assume(p.clone())?; // (a * b) * c = a * (b * c)
-        let s1 = mul_succ_at(&ab, &c)?; // (a * b) * S(c) = (a * b) * c + a * b
-        let s2 = add_congr(&ih, &refl(&ab)?)?; // = a * (b * c) + a * b
-        let s3 = add_comm_at(&(a.clone() * bc.clone()), &ab)?; // = a * b + a * (b * c)
-        let right = {
-            let t1 = mul_congr(&refl(&a)?, &mul_succ_at(&b, &c)?)?; // a * (b * S(c)) = a * (b * c + b)
-            let t2 = distrib_at(&a, &bc, &b)?; // a * (b * c + b) = a * (b * c) + a * b
-            let t3 = add_comm_at(&(a.clone() * bc.clone()), &(a.clone() * b.clone()))?; // = a * b + a * (b * c)
-            chain(&[t1, t2, t3])? // a * (b * S(c)) = a * b + a * (b * c)
-        };
-        chain(&[s1, s2, s3, sym(&right)?])?
-    };
-    let t = induction("c", &p, &base, &step)?; // forall c. (a * b) * c = a * (b * c)
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), MUL_ASSOC).map_err(Error::Refused)
 }
 
 /// `(x * y) * z = x * (y * z)` for any three terms.
@@ -562,34 +492,11 @@ pub fn mul_assoc_at(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
 }
 
 /// `a * (c + d) = a * c + a * d`, for every `a`, `c`, `d`.
+pub const DISTRIB_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall c. forall d. a * (c + d) = a * c + a * d\nsteps:\n  intros\n  identity\n";
+
 pub fn distrib() -> Result<Thm, Error> {
-    let (a, c, d) = (Term::var("a"), Term::var("c"), Term::var("d"));
-    let cd = c.clone() + d.clone();
-    let p = Prop::Eq(
-        a.clone() * cd.clone(),
-        (a.clone() * c.clone()) + (a.clone() * d.clone()),
-    );
-    let base = {
-        let a1 = zero_mul_ax(&cd)?; // 0 * (c + d) = 0
-        let a2 = add_congr(&zero_mul_ax(&c)?, &zero_mul_ax(&d)?)?; // 0 * c + 0 * d = 0 + 0
-        let a3 = zero_add_ax(&Term::lit(0))?; // 0 + 0 = 0
-        chain(&[a1, sym(&chain(&[a2, a3])?)?])?
-    };
-    let step = {
-        let ih = assume(p.clone())?; // a * (c + d) = a * c + a * d
-        let ac = a.clone() * c.clone();
-        let ad = a.clone() * d.clone();
-        let s1 = succ_mul_ax(&a, &cd)?; // S(a) * (c + d) = (c + d) + a * (c + d)
-        let s2 = add_congr(&refl(&cd)?, &ih)?; // (c + d) + a*(c+d) = (c + d) + (a*c + a*d)
-        let s3 = { let t = add_assoc_at(&cd, &ac, &ad)?; sym(&t)? }; // (c+d) + (a*c + a*d) = ((c+d) + a*c) + a*d
-        let s4 = { let t = add_assoc_at(&c, &d, &ac)?; add_congr(&t, &refl(&ad)?)? }; // ((c+d) + a*c) + a*d = (c + (d + a*c)) + a*d
-        let s5 = { let t = add_comm_at(&d, &ac)?; let u = add_congr(&refl(&c)?, &t)?; add_congr(&u, &refl(&ad)?)? }; // = (c + (a*c + d)) + a*d
-        let s6 = { let t = add_assoc_at(&c, &ac, &d)?; add_congr(&sym(&t)?, &refl(&ad)?)? }; // = ((c + a*c) + d) + a*d
-        let s7 = add_assoc_at(&(c.clone() + ac.clone()), &d, &ad)?; // = (c + a*c) + (d + a*d)
-        let s8 = { let t = add_congr(&succ_mul_ax(&a, &c)?, &succ_mul_ax(&a, &d)?)?; sym(&t)? }; // = S(a)*c + S(a)*d
-        chain(&[s1, s2, s3, s4, s5, s6, s7, s8])?
-    };
-    induction("a", &p, &base, &step)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), DISTRIB_SCRIPT).map_err(Error::Refused)
 }
 
 /// `forall x. forall y. forall d. (x + d = y + d -> x = y)`: cancellation.

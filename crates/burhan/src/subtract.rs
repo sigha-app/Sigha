@@ -72,18 +72,19 @@ pub fn sub_unique() -> Result<Thm, Error> {
 }
 
 /// `forall a. Sub(a, 0, a)`: taking nothing out leaves the whole.
+pub const SUB_ZERO: &str =
+    "script 1\ngoal: forall a. a = 0 + a\nsteps:\n  intros\n  identity\n";
+
 pub fn sub_zero() -> Result<Thm, Error> {
-    let a = Term::var("a");
-    let eq = sym(&zero_add_ax(&a)?)?; // a = 0 + a
-    all_intro("a", &eq)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), SUB_ZERO).map_err(Error::Refused)
 }
 
 /// `forall a. Sub(a, a, 0)`: taking the whole out leaves nothing.
+pub const SUB_SELF: &str =
+    "script 1\ngoal: forall a. a = a + 0\nsteps:\n  intros\n  identity\n";
+
 pub fn sub_self() -> Result<Thm, Error> {
-    let a = Term::var("a");
-    let _zero = Term::lit(0);
-    let eq = sym(&peano::add_zero_at(&a)?)?; // a = a + 0
-    all_intro("a", &eq)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), SUB_SELF).map_err(Error::Refused)
 }
 
 /// `Min(a, b, c)`: `c` is the smaller of the two, written as the one that is below

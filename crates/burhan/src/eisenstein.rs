@@ -3698,14 +3698,11 @@ fn sums_equal(a: &Term, b: &Term) -> Result<Thm, Error> {
 /// `a*(a - b) + b^2` at the same `a`. Opened out, both are `k*k + b*b + k*b` and
 /// `b*k + k*k + b*b`: the same three products, and the permutation between them is
 /// one `mul_comm` on `k*b` and the summands moved.
+pub const NORM_NAT_SHAPE: &str =
+    "script 1\ngoal: forall b. forall k. k * k + (b + k) * b = (b + k) * k + b * b\nsteps:\n  intros\n  identity\n";
+
 pub fn norm_nat_shape() -> Result<Thm, Error> {
-    let (b, k) = (Term::var("b"), Term::var("k"));
-    let a = b.clone() + k.clone();
-    let left = (k.clone() * k.clone()) + (a.clone() * b.clone());
-    let right = (a.clone() * k.clone()) + (b.clone() * b.clone());
-    let eq = sums_equal(&left, &right)?;
-    let t = all_intro("k", &eq)?;
-    all_intro("b", &t)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), NORM_NAT_SHAPE).map_err(Error::Refused)
 }
 
 /// `x*x = 0  |-  x = 0`: the only square that is zero is zero's.

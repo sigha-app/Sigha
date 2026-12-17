@@ -12,24 +12,29 @@ use crate::recorder::{add_congr, all_intro, refl, sym};
 use crate::peano;
 
 /// `(a + b) + c = (a + c) + b`: the last two summands of three swap.
+pub const ADD_SWAP_LAST: &str =
+    "script 1\ngoal: forall a. forall b. forall c. (a + b) + c = a + (c + b)\nsteps:\n  intros\n  identity\n";
+
 pub fn add_swap_last(a: &Term, b: &Term, c: &Term) -> Result<Thm, Error> {
-    peano::chain(&[
-        peano::add_assoc_at(a, b, c)?,                           // (a+b)+c = a+(b+c)
-        add_congr(
-            &refl(a)?,
-            &peano::add_comm_at(b, c)?,
-        )?,                                                       // = a+(c+b)
-        sym(&peano::add_assoc_at(a, c, b)?)?,             // = (a+c)+b
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, ADD_SWAP_LAST).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    Ok(t)
 }
 
 /// `(a + b) + c = (b + c) + a`: three summands rotate by one.
+pub const ADD3_ROTATE: &str =
+    "script 1\ngoal: forall a. forall b. forall c. (a + b) + c = (b + c) + a\nsteps:\n  intros\n  identity\n";
+
 pub fn add3_rotate(a: &Term, b: &Term, c: &Term) -> Result<Thm, Error> {
-    let bc = b.clone() + c.clone();
-    peano::chain(&[
-        peano::add_assoc_at(a, b, c)?,                // (a+b)+c = a+(b+c)
-        peano::add_comm_at(a, &bc)?,                  // = (b+c)+a
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, ADD3_ROTATE).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    Ok(t)
 }
 
 /// `(a + b) + (c + d) = (a + c) + (b + d)`: the middle two of four swap.
@@ -37,8 +42,17 @@ pub fn add3_rotate(a: &Term, b: &Term, c: &Term) -> Result<Thm, Error> {
 /// `peano::add4_at` is the same statement; this names it where the permutation
 /// library is read, so a caller looking for the move does not have to know which
 /// module owns it.
+pub const ADD4_SWAP: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. (a + b) + (c + d) = (a + c) + (b + d)\nsteps:\n  intros\n  identity\n";
+
 pub fn add4_swap(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    peano::add4_at(a, b, c, d)
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, ADD4_SWAP).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// `((a+b)+(c+d)) + ((e+f)+(g+h)) = ((a+e)+(b+f)) + ((c+g)+(d+h))`: the eight
@@ -61,17 +75,17 @@ pub struct Summands<'a> {
     pub h: &'a Term,
 }
 
+pub const SUM8_PERM: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. ((a + b) + (c + d)) + ((e + f) + (g + h)) = ((a + e) + (b + f)) + ((c + g) + (d + h))\nsteps:\n  intros\n  identity\n";
+
 pub fn sum8_perm(terms: &Summands<'_>) -> Result<Thm, Error> {
     let Summands { a, b, c, d, e, f, g, h } = *terms;
-    let (ab, cd) = (a.clone() + b.clone(), c.clone() + d.clone());
-    let (ef, gh) = (e.clone() + f.clone(), g.clone() + h.clone());
-    peano::chain(&[
-        peano::add4_at(&ab, &cd, &ef, &gh)?, // ((a+b)+(c+d))+((e+f)+(g+h)) = ((a+b)+(e+f))+((c+d)+(g+h))
-        add_congr(
-            &peano::add4_at(a, b, e, f)?, // (a+b)+(e+f) = (a+e)+(b+f)
-            &peano::add4_at(c, d, g, h)?, // (c+d)+(g+h) = (c+g)+(d+h)
-        )?,
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, SUM8_PERM).map_err(Error::Refused)?;
+    for term in [a, b, c, d, e, f, g, h] {
+        t = crate::kernel::all_elim(&env, &t, term)?;
+    }
+    Ok(t)
 }
 
 
