@@ -21,10 +21,12 @@
 //!   number of the step and what refused it. There is no backtracking, no "try
 //!   the next tactic", and no partial theorem.
 //!
-//! The interpreter is not in this module. [`crate::prove::run_script`] is the one
-//! walker - the same one a `:= by` block in a module already uses - and [`run`]
-//! is the entry that hands it a goal and a list of steps. A second walker would
-//! be a second meaning for the word "step", and then the two would drift.
+//! The interpreter is not in this module. [`crate::kernel::run_script`] is the one
+//! walker: it takes this module's parsed [`Script`] and walks the steps over the
+//! goal. This module reads and writes the form and nothing else, so a reader does
+//! not depend on the engine that searches for a script - the engine is a caller of
+//! the format, not a thing the format needs. A second walker would be a second
+//! meaning for the word "step", and then the two would drift.
 //!
 //! # The text form
 //!
@@ -75,7 +77,7 @@
 //! - **Unknown fields are refused.** A JSON object with a field this format does
 //!   not have is an error, not something to skip: a field somebody wrote and the
 //!   reader ignored is a step that did not happen.
-//! - **A script that ends early is an error.** `run_script` answers `Ok(None)`
+//! - **A script that ends early is an error.** `kernel::run_script` answers `Ok(None)`
 //!   for a list of steps that leaves the goal open - that is right for the
 //!   prover, which is asking "did this close it". For a script it is a defect:
 //!   the file claims to be a proof and is not one. [`run`] turns it into
@@ -88,7 +90,6 @@
 use std::fmt;
 
 use crate::kernel::{Prop, Thm};
-use crate::prove::{run_script, Limits};
 use crate::source::{self, Tactic};
 
 /// The first line of a text script: the format version, in the one place it is

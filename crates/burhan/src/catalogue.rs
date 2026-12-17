@@ -67,34 +67,11 @@ pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
 /// Ordered by module, and within a module by the order of its `derived()` list,
 /// so the index has one order that is the tree's rather than a second one
 /// somebody chose here.
-pub const MODULES: [(&str, &str, List); 27] = [
-    ("affine", crate::affine::LABEL, crate::affine::derived),
-    ("c3", crate::c3::LABEL, crate::c3::derived),
-    ("data", crate::data::LABEL, crate::data::derived),
+pub const MODULES: [(&str, &str, List); 4] = [
     ("divmod", crate::divmod::LABEL, crate::divmod::derived),
-    ("dual", crate::dual::LABEL, crate::dual::derived),
     ("eisenstein", crate::eisenstein::LABEL, crate::eisenstein::derived),
-    ("eisenstein_nt", crate::eisenstein_nt::LABEL, crate::eisenstein_nt::derived),
-    ("fraction", crate::fraction::LABEL, crate::fraction::derived),
-    ("grassmann", crate::grassmann::LABEL, crate::grassmann::derived),
-    ("gauss", crate::gauss::LABEL, crate::gauss::derived),
-    ("kraft", crate::kraft::LABEL, crate::kraft::derived),
-    ("lattice", crate::lattice::LABEL, crate::lattice::derived),
-    ("machine", crate::machine::LABEL, crate::machine::derived),
-    ("metric", crate::metric::LABEL, crate::metric::derived),
-    ("order", crate::order::LABEL, crate::order::derived),
-    ("parity", crate::parity::LABEL, crate::parity::derived),
     ("peano", crate::peano::LABEL, crate::peano::derived),
-    ("perm", crate::perm::LABEL, crate::perm::derived),
-    ("pow", crate::pow::LABEL, crate::pow::derived),
-    ("subtract", crate::subtract::LABEL, crate::subtract::derived),
-    ("tensor", crate::tensor::LABEL, crate::tensor::derived),
-    ("total", crate::total::LABEL, crate::total::derived),
-    ("triangle", crate::triangle::LABEL, crate::triangle::derived),
     ("trig", crate::trig::LABEL, crate::trig::derived),
-    ("tropical", crate::tropical::LABEL, crate::tropical::derived),
-    ("z", crate::z::LABEL, crate::z::derived),
-    ("zorder", crate::zorder::LABEL, crate::zorder::derived),
 ];
 
 /// Every registered theorem, rebuilt through the kernel.

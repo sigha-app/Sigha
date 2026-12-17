@@ -1016,6 +1016,51 @@ pub const SIX_IS_K_PRODUCTS_SCRIPT: &str =
 
 
 
+/// Every theorem this module states as a script, run through the kernel.
+///
+/// The script is the proof now: the statement is in the script's goal and the
+/// proof is its steps, so a theorem here is the result of walking one. A script
+/// that does not run stops the caller with the runner's own message instead of
+/// leaving its row out of the catalogue - a name with no theorem behind it is
+/// the shape the index exists to refuse.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    let env = crate::kernel::Env::nat();
+    let mut out = Vec::new();
+    for (name, script) in [
+        ("four_norm", FOUR_NORM_SCRIPT),
+        ("sum_square_at", SUM_SQUARE_AT_SCRIPT),
+        ("three_at", THREE_AT_SCRIPT),
+        ("double_square", DOUBLE_SQUARE_SCRIPT),
+        ("double_mul", DOUBLE_MUL_SCRIPT),
+        ("twice_three", TWICE_THREE_SCRIPT),
+        ("cross_six", CROSS_SIX_SCRIPT),
+        ("regroup", REGROUP_SCRIPT),
+        ("pull_three", PULL_THREE_SCRIPT),
+        ("pull_nine", PULL_NINE_SCRIPT),
+        ("brahma_left_norm", BRAHMA_LEFT_NORM_SCRIPT),
+        ("brahma_right_norm", BRAHMA_RIGHT_NORM_SCRIPT),
+        ("brahma", BRAHMA_SCRIPT),
+        ("pull_nine_at", PULL_NINE_AT_SCRIPT),
+        ("bd_ac", BD_AC_SCRIPT),
+        ("six_times_three", SIX_TIMES_THREE_SCRIPT),
+        ("k_times_three", K_TIMES_THREE_SCRIPT),
+        ("twice_nine", TWICE_NINE_SCRIPT),
+        ("three_bd_square", THREE_BD_SQUARE_SCRIPT),
+        ("two_at", TWO_AT_SCRIPT),
+        ("cross_square", CROSS_SQUARE_SCRIPT),
+        ("regroup4", REGROUP4_SCRIPT),
+        ("four_sum_form", FOUR_SUM_FORM_SCRIPT),
+        ("four_sum_square", FOUR_SUM_SQUARE_SCRIPT),
+        ("sharp_bound_attained", SHARP_BOUND_ATTAINED_SCRIPT),
+        ("six_is_k_products", SIX_IS_K_PRODUCTS_SCRIPT),
+    ] {
+        let theorem = crate::kernel::run_script(&env, script).map_err(Error::Refused)?;
+        out.push((name, theorem));
+    }
+    Ok(out)
+}
+
+
 #[cfg(test)]
 mod tests {
     /// The gap `self_double` bridges, and the bridge.

@@ -293,6 +293,26 @@ cell! {
     note: "the dividend's transport and the divisor's, both derived from `divmod_intro` and the two equations a division carries; `Ceil` still has none, and it cannot have one from a `Ceil` theorem alone because the theorem does not carry the `S(e) = k` premise `ceil_intro` checks",
 }
 
+/// Every theorem this module states as a script, run through the kernel.
+///
+/// The script is the proof now: the statement is in the script's goal and the
+/// proof is its steps, so a theorem here is the result of walking one. A script
+/// that does not run stops the caller with the runner's own message instead of
+/// leaving its row out of the catalogue - a name with no theorem behind it is
+/// the shape the index exists to refuse.
+pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
+    let env = crate::kernel::Env::nat();
+    let mut out = Vec::new();
+    for (name, script) in [
+        ("mul_one", MUL_ONE_SCRIPT),
+    ] {
+        let theorem = crate::kernel::run_script(&env, script).map_err(Error::Refused)?;
+        out.push((name, theorem));
+    }
+    Ok(out)
+}
+
+
 #[cfg(test)]
 mod nearest_tests {
     use super::*;
