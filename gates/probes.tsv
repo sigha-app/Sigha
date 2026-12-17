@@ -97,3 +97,4 @@ shoelace_symmetric_identity	script	shoelace_symmetric_identity	7	closed		the two
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
+z_refl	script	z_refl	3	closed		the integer equality is reflexive, by `identity`
