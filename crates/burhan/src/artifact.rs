@@ -1448,7 +1448,7 @@ theorem\ts3\t(= (var a) (var a))\n"
             // The order was `Prop::Le(a, b, k)` with a witness and is now a
             // proposition named by the environment: restated as the call it is.
             Prop::Call("le".to_string(), vec![a.clone(), b.clone()]),
-            crate::divmod::divmod(&a.clone(), &b.clone(), &a.clone(), &b.clone(), &Term::lit(1)),
+            crate::defs::divmod(&a.clone(), &b.clone(), &a.clone(), &b.clone(), &Term::lit(1)),
             Prop::Call("pow".to_string(), vec![Term::lit(2), a.clone(), b.clone()]),
             Prop::Imp(
                 Box::new(Prop::All(

@@ -102,7 +102,6 @@ names	defs.rs	c5c63fbfa4e7afe0
 expand	defs.rs	4106e8b2b68b6da3
 expand_prop	defs.rs	4c8b3756a17b544e
 term	defs.rs	afe01447daa3aa12
-divmod	divmod.rs	c2449f59ccd93a46
 unpack	divmod.rs	047bb48472cc030b
 constant	dual.rs	3083551258e5e3b1
 shifted	dual.rs	7e75292898dc2b75
@@ -135,7 +134,6 @@ evaluate	gauss.rs	26e0e0455ab0ecf8
 shear	gauss.rs	1ad3d4cc5f8298a0
 disc	gauss.rs	41e648492ce23c16
 rotate	gauss.rs	696a0315ef2d8f63
-below	induction.rs	29c123cd3ae81232
 zero_or_succ	induction.rs	32a9931a956d31f0
 case_split	induction.rs	6aea21d3cf832fad
 var	kernel.rs	b3f0f268da0ac7aa
@@ -222,7 +220,6 @@ determinant	metric.rs	f908be8e928f51a5
 matrix_product	metric.rs	91cbc67b56e543e9
 product	metric.rs	009ff965cabb409d
 le_parts	order.rs	4644cdd0ffc9feee
-lt	order.rs	a53791cf2cb6e446
 new	preimage.rs	6be63cb5669d5111
 zero	preimage.rs	0c766a4e07b33184
 one	preimage.rs	95fb921db5802c95
@@ -242,7 +239,7 @@ subst_eq	recorder.rs	616f8ae377535462
 trace_complete	recorder.rs	04c1d44041adafd1
 occurrences	recorder.rs	d702b48d07f0440d
 emission	recorder.rs	043818cf6a53826b
-parse_goal	script.rs	de4cb7840c160e7b
+parse_goal	script.rs	50e9eca18e2b17f0
 parse_text	script.rs	e4eada2361990c80
 parse_json	script.rs	8337fa2f0545ee3a
 repeated_sum	show.rs	19dd2523f0b2c39d
@@ -282,5 +279,10 @@ apply_parts	term_ops.rs	6cff13df41611f82
 descends	termination.rs	17d19d15f162177e
 confluent	termination.rs	216fd8201254201e
 zle	zorder.rs	17813c500866f8c8
-norm_nat	eisenstein.rs	8c88f423b758ab99
-norm_z	eisenstein.rs	d81e600ed579ca00
+divmod	defs.rs	c2449f59ccd93a46
+lt	defs.rs	a53791cf2cb6e446
+below	defs.rs	29c123cd3ae81232
+norm_nat	defs.rs	8c88f423b758ab99
+norm_z	defs.rs	d81e600ed579ca00
+table	defs.rs	7fe498fb9076fced
+le	defs.rs	c7bf2c84f51255bb

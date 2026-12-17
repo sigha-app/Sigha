@@ -22,17 +22,6 @@ use crate::kernel::{
     or_intro_left, or_intro_right, refl, subst_eq, subst_var, Env, Error, Prop, Side, Term, Thm,
 };
 
-/// `m < n` in the spelling the strong step uses: `exists k. S m + k = n`.
-pub fn below(m: &Term, n: &Term) -> Prop {
-    Prop::Exists(
-        "k".to_string(),
-        Box::new(Prop::Eq(
-            Term::succ(m.clone()) + Term::var("k"),
-            n.clone(),
-        )),
-    )
-}
-
 /// `n = 0 or exists j. n = S j`: the split between the two constructors of `Nat`.
 pub fn zero_or_succ(n: &Term) -> Prop {
     Prop::Or(

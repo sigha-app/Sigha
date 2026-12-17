@@ -449,3 +449,148 @@ fn called(e: &Term) -> Vec<String> {
     go(e, &mut out);
     out
 }
+
+/// `DivMod(a, k, q, r, w)`: `a = q*k + r` together with `S(r) + w = k`.
+///
+/// A definition and not a rule of the kernel: division with remainder is the
+/// conjunction of its two equations, and `divmod_intro`, `divmod_eq` and
+/// `divmod_lt` below are `and_intro` and the two eliminations. The five
+/// arguments stay in the same order, so a statement written against the old
+/// relation reads the same way - `show` printed it as the conjunction already.
+pub fn divmod(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term) -> Prop {
+    Prop::And(
+        Box::new(Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone())),
+        Box::new(Prop::Eq(Term::Succ(Box::new(r.clone())) + w.clone(), k.clone())),
+    )
+}
+
+/// `lt(a, b, k)` is `a < b`: `S(a) + k = b`.
+///
+/// The same proposition the tree wrote by hand as a `Le` with a witness -
+/// `eisenstein::three_lt_four` at `eisenstein.rs:653` is one place - with a name.
+pub fn lt(a: &Term, b: &Term, k: &Term) -> Prop {
+    // `S a <= b (witness k)` is the equation `S a + k = b`. The witness is
+    // written, so the statement is the equation and not the existential.
+    Prop::Eq(Term::add(Term::succ(a.clone()), k.clone()), b.clone())
+}
+
+/// `m < n` in the spelling the strong step uses: `exists k. S m + k = n`.
+pub fn below(m: &Term, n: &Term) -> Prop {
+    Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Eq(
+            Term::succ(m.clone()) + Term::var("k"),
+            n.clone(),
+        )),
+    )
+}
+
+/// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
+/// `a² − ab + b²` written without a subtraction.
+///
+/// The distance is one of the two directions, `b + k = a` or `a + k = b`, and the
+/// value is `k*k + a*b`, which is `(a − b)² + ab` with the difference standing in
+/// as the witness. At `a = b` both directions hold at `k = 0` and both give the
+/// same value, which is what `norm_nat_unique` turns into one value per pair.
+pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
+    Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
+}
+
+/// `NormZ(a1, b1, a2, b2, n)`: the norm of the point `(a1 - b1, a2 - b2)`, with the
+/// subtraction carried as a pair of naturals rather than as a negative number.
+///
+/// `x = a1 - b1` and `y = a2 - b2`, and the value is `x*x - x*y + y*y`. Expanded,
+/// the positive terms are `a1*a1 + b1*b1 + a2*a2 + b2*b2 + a1*b2 + b1*a2` and the
+/// negative ones are `2*a1*b1 + a1*a2 + b1*b2 + 2*a2*b2`, so the value is written
+/// the way this tree writes every value it cannot name as a term: one equation
+/// between two sums of naturals, `n + negative = positive`. A pair `(a, b)` is the
+/// signed coordinate `a - b`, which is the shape the integers already have here,
+/// and the two coordinates are a pair of pairs.
+pub fn norm_z(a1: &Term, b1: &Term, a2: &Term, b2: &Term, n: &Term) -> Prop {
+    let positive = (a1.clone() * a1.clone())
+        + (b1.clone() * b1.clone())
+        + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
+        + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()));
+    let negative = (Term::lit(2) * (a1.clone() * b1.clone()))
+        + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
+        + (Term::lit(2) * (a2.clone() * b2.clone()));
+    Prop::Eq(n.clone() + negative, positive)
+}
+
+/// `b + k = a or a + k = b`: `k` is the distance between the two coordinates.
+fn apart(a: &Term, b: &Term, k: &Term) -> Prop {
+    Prop::Or(
+        Box::new(Prop::Eq(b.clone() + k.clone(), a.clone())),
+        Box::new(Prop::Eq(a.clone() + k.clone(), b.clone())),
+    )
+}
+
+/// `n = k*k + a*b`: the value half of the relation.
+fn value(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
+    Prop::Eq(n.clone(), (k.clone() * k.clone()) + (a.clone() * b.clone()))
+}
+
+/// The definitions a statement may name, one row each.
+///
+/// A definition is a function that builds a proposition from names, and this is
+/// the table a script reads: `DivMod(a, k, q, r, w)` in a `goal:` line is the
+/// conjunction written out, and the kernel never sees the name. One row per
+/// definition a statement would want to name, so the row and the builder cannot
+/// disagree - the body is the builder applied to the row's own parameters.
+///
+/// What is not here: a helper that only one module's proof uses, and a builder of
+/// a `Term` rather than of a `Prop` (the chain reader's), which a statement names
+/// by writing the term.
+pub fn table() -> Defs {
+    let v = Term::var;
+    let rows: Vec<(&str, Vec<&str>, Prop)> = vec![
+        (
+            "DivMod",
+            vec!["a", "k", "q", "r", "w"],
+            divmod(&v("a"), &v("k"), &v("q"), &v("r"), &v("w")),
+        ),
+        ("Lt", vec!["a", "b", "k"], lt(&v("a"), &v("b"), &v("k"))),
+        ("Le", vec!["a", "b"], le(&v("a"), &v("b"))),
+        ("Below", vec!["m", "n"], below(&v("m"), &v("n"))),
+        (
+            "ZeroOrSucc",
+            vec!["n"],
+            crate::induction::zero_or_succ(&v("n")),
+        ),
+        (
+            "NormNat",
+            vec!["a", "b", "k", "n"],
+            norm_nat(&v("a"), &v("b"), &v("k"), &v("n")),
+        ),
+        (
+            "NormZ",
+            vec!["a1", "b1", "a2", "b2", "n"],
+            norm_z(&v("a1"), &v("b1"), &v("a2"), &v("b2"), &v("n")),
+        ),
+        ("Apart", vec!["a", "b", "k"], apart(&v("a"), &v("b"), &v("k"))),
+        (
+            "Value",
+            vec!["a", "b", "k", "n"],
+            value(&v("a"), &v("b"), &v("k"), &v("n")),
+        ),
+    ];
+    let mut table = Defs::default();
+    for (name, params, body) in rows {
+        table
+            .insert_prop(PropDef {
+                name: name.to_string(),
+                params: params.into_iter().map(str::to_string).collect(),
+                body,
+            })
+            .expect("the table's own rows are well formed");
+    }
+    table
+}
+
+/// `a <= b`, as `exists k. a + k = b`.
+pub fn le(a: &Term, b: &Term) -> Prop {
+    Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
+    )
+}
