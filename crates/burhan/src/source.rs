@@ -579,7 +579,7 @@ fn parse_sum(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
         c.skip_space();
         if c.peek() == Some('+') {
             c.advance();
-            left = Term::add(left, parse_product(c)?);
+            left = Term::Add(Box::new(left), Box::new(parse_product(c)?));
         } else {
             break;
         }
@@ -593,7 +593,7 @@ fn parse_product(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
         c.skip_space();
         if c.peek() == Some('*') {
             c.advance();
-            left = Term::mul(left, parse_power(c)?);
+            left = Term::Mul(Box::new(left), Box::new(parse_power(c)?));
         } else {
             break;
         }

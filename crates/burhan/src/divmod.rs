@@ -7,7 +7,6 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
 use crate::order::*;
 use crate::peano::*;
-use crate::total::zero_or_succ_all;
 
 /// `DivMod(a, k, q, r, w)`: `a = q*k + r` together with `S(r) + w = k`.
 ///
