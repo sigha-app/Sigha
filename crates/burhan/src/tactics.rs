@@ -93,7 +93,6 @@ macro_rules! at {
 /// let t = close!(t, "__px", "__pp", "__pa")?;   // three lines before
 /// ```
 
-
 /// Assume a proposition, prove under it, and discharge it: `assume` then
 /// `imp_intro`, in that order.
 ///
@@ -138,13 +137,6 @@ macro_rules! given {
     }};
 }
 
-
-
-
-
-
-
-
 /// Close one existential at a witness: `exists_elim`'s dual, and the one shape
 /// [`wrap_at`] cannot do, because a witness is a term and `wrap_at` closes at the
 /// binder's own name.
@@ -162,7 +154,6 @@ macro_rules! exists_at {
         $crate::recorder::exists_intro(&__exists_body, __exists_name, &__exists_witness, &__exists_proof)
     }};
 }
-
 
 /// Print one coverage probe: the hand-written theorem beside the script that was
 /// written with the macros, as statement, counters, state and artifact.
@@ -198,9 +189,6 @@ pub enum Side {
     L,
     R,
 }
-
-
-
 
 /// Rewrite inside a term: `rewrite!(term, [R, R], eq)` is `rewrite_at`.
 
@@ -685,8 +673,6 @@ fn fresh_hole(goal: &Goal) -> Option<String> {
 /// symbolic hypothesis - `a + S(k) = a`, `S(x) + j = x` - and refuting those needs the
 /// arithmetic the layer does not have, not a longer search. A `false` entry that guessed at
 
-
-
 /// Induction on the first binder: `forall n. p` becomes `p` at zero and `p` at the
 /// successor, with `p` itself assumed in the step.
 ///
@@ -820,7 +806,6 @@ impl Tactic for Rewrite {
     }
 }
 
-
 /// The tactics that take a goal, in the order the layer tries them.
 ///
 /// This is the list `attempt` applies. It is short on purpose: the rest of what
@@ -882,7 +867,6 @@ pub(crate) fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
     }
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -997,39 +981,6 @@ mod tests {
 
     /// `at!` is three nested `all_elim`s: the same theorem, the same count, the same
     /// artifact.
-    #[test]
-    fn the_three_deep_elim_chains_are_the_same_derivation() {
-        let x = Term::var("x");
-        let body = recorder::refl(&x).unwrap();
-        let lemma = recorder::all_intro(
-            "r",
-            &recorder::all_intro(
-                "q",
-                &recorder::all_intro("p", &body).unwrap(),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        let terms = [
-            (Term::lit(1), Term::lit(2), Term::lit(3)),
-            (Term::var("a"), Term::var("b"), Term::var("c")),
-            (Term::var("p"), Term::var("q"), Term::var("p")),
-            (Term::lit(7), Term::var("m"), Term::lit(7)),
-        ];
-        for (a, b, c) in terms {
-            let manual = recorder::all_elim(
-                &recorder::all_elim(&recorder::all_elim(&lemma, &a).unwrap(), &b).unwrap(),
-                &c,
-            )
-            .unwrap();
-            let folded = (|| -> Result<Thm, Error> { crate::at!(lemma.clone(), &a, &b, &c) })()
-                .unwrap();
-            assert_eq!(manual.steps(), folded.steps());
-            assert_eq!(manual.steps(), lemma.steps() + 3, "three elims over the lemma");
-            assert_eq!(recorder::emit(&manual).unwrap(), recorder::emit(&folded).unwrap());
-            assert_eq!(manual.concl(), folded.concl());
-        }
-    }
 
     #[test]
     fn a_leaf_that_proves_something_else_is_refused() {

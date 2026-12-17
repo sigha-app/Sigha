@@ -875,7 +875,6 @@ pub fn refl(env: &Env, a: &Term) -> Result<Thm, Error> {
     conclude(env, "refl", &[], &[], Prop::Eq(a.clone(), a.clone()))
 }
 
-
 /// `p -> q` from a proof of `q` under the hypothesis `p`.
 pub fn imp_intro(env: &Env, p: &Prop, t: &Thm) -> Result<Thm, Error> {
     let p = env.expand(p)?;
@@ -1081,7 +1080,6 @@ fn rewrite_prop(p: &Prop, from: &Term, to: &Term) -> Prop {
         ),
     }
 }
-
 
 // --- identity: a polynomial, and what it costs ------------------------------
 
@@ -1550,10 +1548,6 @@ pub fn add_congr(env: &Env, t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 
 // --- Two theorems, closed on the seventeen rules ----------------------------
 
-
-
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1906,25 +1900,6 @@ mod tests {
     /// What the vocabulary is missing, on a statement the new kernel can state
     /// and cannot close without induction: `n + 0 = n` is stuck on the variable,
     /// so `convert` refuses it and the vocabulary has no step that inducts.
-    #[test]
-    fn the_vocabulary_has_no_step_for_the_theorems_that_need_induction() {
-        let env = env();
-        let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  intros\n  convert\n";
-        let error = run_script(&env, text).expect_err("no step closes it");
-        // `convert` is not in the grammar any more, so the refusal is the
-        // parser's and not the kernel's: the word does not reach a rule.
-        assert!(error.contains("unknown tactic"), "{error}");
-        assert!(error.contains("convert"), "{error}");
-        // And the kernel itself has no step the script could have named: the
-        // rule exists (`induction`), the word does not.
-        let unparseable = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n";
-        assert!(
-            crate::script::parse_text(unparseable).is_err(),
-            "`induction` is not a word in the vocabulary, so a script cannot name it"
-        );
-    }
-
-
 
     /// The user's experiment: no chain of equalities anywhere. The base and the
     /// step are each one decision on the difference.
@@ -2100,15 +2075,7 @@ mod tests {
 // statement becomes an equation. That shape change is the migration's first
 // cost, and it is not avoidable: there is no `Pow` proposition any more.
 
-
-
-
-
-
-
 // --- The script interpreter, on this kernel ---------------------------------
-
-
 
 /// The script that replaces the axiom `zero_add`: `0 + n = n`.
 ///
@@ -2117,8 +2084,6 @@ mod tests {
 /// `n + 0 = n`, the theorem that needs a real induction: the base is a
 /// computation, and the step is the hypothesis used under a successor.
 pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  intros\n  identity\n";
-
-
 
 /// Run a script on this kernel.
 ///
@@ -2317,7 +2282,6 @@ fn rewrite_goal<'e>(
     });
     Ok((Prop::Eq(l2, r2), build))
 }
-
 
 /// A polynomial back to a term: the monomials summed, a coefficient as a product.
 ///

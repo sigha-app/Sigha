@@ -100,7 +100,7 @@ pub fn run(args: &[String]) -> i32 {
             Ok(Answer::Proved(proved)) => {
                 println!("closed\t{}", proved.engine.name());
                 println!("steps\t{}", proved.report.steps);
-                println!("derivation_state\temittable");
+                println!("emission\temittable");
                 println!("derivation");
                 for line in proved.artifact.lines() {
                     println!("  {line}");

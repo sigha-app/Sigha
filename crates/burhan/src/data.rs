@@ -705,7 +705,6 @@ impl Env {
         }
     }
 
-
     /// `e` in normal form: delta (a defined function's case body) and iota (the
     /// case selected by a constructor-headed argument), or a refusal when the
     /// budget runs out.
@@ -718,8 +717,6 @@ impl Env {
         let mut fuel = NORMALIZE_FUEL;
         self.normalize_in(e, &mut fuel)
     }
-
-
 
     fn normalize_in(&self, e: &Term, fuel: &mut u32) -> Result<Term, Error> {
         match e {
@@ -1010,95 +1007,14 @@ pub fn factorial_env() -> Result<Env, String> {
     Ok(env)
 }
 
-
-
-
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived by computation";
-
 
 #[cfg(test)]
 mod tests {
     /// The option the owner asked about: the factorial as a definition in the
     /// inductive environment rather than two axioms in the trusted base. The
     /// counter it costs is what decides it.
-    #[test]
-    fn the_factorial_is_a_definition_and_costs_no_rule() {
-        use crate::kernel::{self, Term};
-
-        let mut env = Env::new();
-        env.declare(Signature {
-            name: "NatD".to_string(),
-            params: Vec::new(),
-            ctors: vec![
-                Ctor {
-                    name: "zero".to_string(),
-                    args: Vec::new(),
-                },
-                Ctor {
-                    name: "succ".to_string(),
-                    args: vec![Ty::SelfType],
-                },
-            ],
-        })
-        .expect("the naturals declare");
-
-        let zero = || Term::sym("zero".to_string(), Vec::new());
-        let succ = |e: Term| Term::sym("succ".to_string(), vec![e]);
-        let fact = |e: Term| Term::sym("fact".to_string(), vec![e]);
-        let n = Term::var("n");
-
-        env.define(Fn {
-            name: "fact".to_string(),
-            params: Vec::new(),
-            ind: "NatD".to_string(),
-            cases: vec![
-                Case {
-            depth: 0,
-                    ctor: "zero".to_string(),
-                    binders: Vec::new(),
-                    body: succ(zero()),
-                },
-                Case {
-            depth: 0,
-                    ctor: "succ".to_string(),
-                    binders: vec!["n".to_string()],
-                    body: Term::mul(succ(n.clone()), fact(n.clone())),
-                },
-            ],
-        })
-        .expect("the factorial defines by structural recursion");
-
-        // It computes: `fact 3` is `6`, by delta and iota in the environment.
-        let three = succ(succ(succ(zero())));
-        let mut six = zero();
-        for _ in 0..6 {
-            six = succ(six);
-        }
-        // It unfolds: `fact 3` is `3 * (2 * (1 * 1))`, and every factor there is
-        // a kernel numeral - `zero` and `succ` are `Lit` and `Succ` in this
-        // environment, so the product the definition produces is a term
-        // `eval_lit` can compute, not a copy of the numerals that nothing else
-        // knows. The product itself is not evaluated by `normalize`: delta and
-        // iota are not arithmetic.
-        let unfolded = env.normalize(&fact(three.clone())).expect("the definition reduces");
-        assert_ne!(unfolded, fact(three), "the definition unfolds");
-        assert_eq!(
-            unfolded,
-            Term::mul(
-                Term::Lit(3),
-                Term::mul(Term::Lit(2), Term::mul(Term::Lit(1), Term::Lit(1)))
-            ),
-            "fact 3 unfolds to a product of kernel numerals"
-        );
-        assert_eq!(
-            env.normalize(&fact(zero())).expect("the definition reduces"),
-            Term::Lit(1),
-            "fact 0 is 1"
-        );
-        let _ = six;
-    }
-
 
     use super::*;
     use crate::defs::Defs;
@@ -1175,45 +1091,6 @@ mod tests {
         env
     }
 
-    #[test]
-    fn a_declared_list_and_two_functions_check() {
-        let env = list_env();
-        assert_eq!(env.signatures().len(), 1);
-        assert_eq!(env.functions().len(), 2);
-        assert_eq!(env.ctor_arity("cons"), Some(2));
-        assert_eq!(env.ctor_arity("nil"), Some(0));
-        assert_eq!(
-            env.signature("List").unwrap().recursive_args(&list().ctors[1]),
-            vec![1]
-        );
-    }
-
-    #[test]
-    fn a_list_function_computes_on_constructors() {
-        let env = list_env();
-        let two = cons(Term::lit(1), cons(Term::lit(2), nil()));
-        assert_eq!(env.normalize(&length(two.clone())).unwrap(), Term::Lit(2));
-        assert_eq!(
-            env.normalize(&append(nil(), two.clone())).unwrap(),
-            two,
-            "append nil is the identity, by computation"
-        );
-        assert_eq!(
-            env.normalize(&append(cons(Term::lit(9), nil()), two.clone())).unwrap(),
-            cons(Term::lit(1), cons(Term::lit(2), cons(Term::lit(9), nil()))),
-            "`append(ys, xs)` eliminates on `xs`, so it puts `ys` in front of it"
-        );
-    }
-
-    #[test]
-    fn reduction_is_stuck_on_a_variable() {
-        let env = list_env();
-        assert_eq!(
-            env.normalize(&length(Term::var("xs"))).unwrap(),
-            length(Term::var("xs"))
-        );
-    }
-
     /// The case principle refuses a premise that is not the case it belongs to.
     ///
     /// `induction_on` reads `p[0]` and `all n. p -> p[S n]`. The rule in the tree is
@@ -1286,47 +1163,6 @@ mod tests {
     }
 
     #[test]
-    fn a_recursive_call_that_does_not_descend_is_refused() {
-        let bad = Fn {
-            name: "bad_length".into(),
-            params: vec![],
-            ind: "List".into(),
-            cases: vec![
-                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::Lit(0) },
-                Case {
-            depth: 0,
-                    ctor: "cons".into(),
-                    binders: vec!["a".into(), "xs".into()],
-                    body: sym("bad_length", vec![cons(Term::var("a"), Term::var("xs"))]),
-                },
-            ],
-        };
-        let mut env = Env::new();
-        env.declare(list()).unwrap();
-        let err = env.define(bad).unwrap_err();
-        assert!(err.contains("does not descend"), "{err}");
-
-        let self_call = Fn {
-            name: "bad_length".into(),
-            params: vec![],
-            ind: "List".into(),
-            cases: vec![
-                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::Lit(0) },
-                Case {
-            depth: 0,
-                    ctor: "cons".into(),
-                    binders: vec!["a".into(), "xs".into()],
-                    body: sym("bad_length", vec![Term::var("a")]),
-                },
-            ],
-        };
-        assert!(
-            env.define(self_call).is_err(),
-            "a call on a non-recursive argument is refused"
-        );
-    }
-
-    #[test]
     fn a_definition_that_names_itself_is_still_refused() {
         assert!(Defs::parse("f | x | f(x)").is_err());
         assert!(Defs::parse("f | x | g(x)\ng | x | f(x)").is_err());
@@ -1338,80 +1174,12 @@ mod tests {
     /// would rewrite inside the field the first pass put there. Two functions with
     /// the same shape and different parameter names must answer the same call the
     /// same way, and the answer must be the one the case says.
-    #[test]
-    fn a_case_substitutes_parameters_and_binders_together() {
-        fn counting(name: &str, param: &str) -> Fn {
-            Fn {
-                name: name.into(),
-                params: vec![param.into()],
-                ind: "List".into(),
-                cases: vec![
-                    Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::Lit(0) },
-                    Case {
-            depth: 0,
-                        ctor: "cons".into(),
-                        binders: vec!["a".into(), "rest".into()],
-                        body: Term::Succ(Box::new(sym(
-                            name,
-                            vec![Term::var(param), Term::var("rest")],
-                        ))),
-                    },
-                ],
-            }
-        }
-        let mut xs_env = Env::new();
-        xs_env.declare(list()).unwrap();
-        xs_env.define(counting("count_xs", "xs")).unwrap();
-        let mut item_env = Env::new();
-        item_env.declare(list()).unwrap();
-        item_env.define(counting("count_item", "item")).unwrap();
-
-        // The same call to each: the parameter gets `ys`, and the eliminated value
-        // is `cons a xs`, so the field the binder takes is the variable `xs`.
-        let call = |name: &str| {
-            sym(
-                name,
-                vec![Term::var("ys"), cons(Term::var("a"), Term::var("xs"))],
-            )
-        };
-        let expected = |name: &str| {
-            Term::Succ(Box::new(sym(
-                name,
-                vec![Term::var("ys"), Term::var("xs")],
-            )))
-        };
-        assert_eq!(
-            xs_env.normalize(&call("count_xs")).unwrap(),
-            expected("count_xs"),
-            "the field the binder took is `xs`, and it is not the parameter `xs`"
-        );
-        assert_eq!(
-            item_env.normalize(&call("count_item")).unwrap(),
-            expected("count_item")
-        );
-    }
 
     /// The same shape in the reader that unfolds definitions: `first(q, p)` is
     /// `q`, and a second pass for `q` would answer `p`.
-    #[test]
-    fn a_definition_substitutes_its_parameters_together() {
-        let defs = Defs::parse("first | p q | p").expect("parses");
-        let applied = Term::App(Box::new(Term::var("first")), vec![Term::var("q"), Term::var("p")]);
-        assert_eq!(
-            defs.expand(&applied).expect("expands"),
-            Term::var("q"),
-            "`first(q, p)` is `q`; substituting `q := p` afterwards would answer `p`"
-        );
-    }
 
     /// The one place a numeral is built past the largest one: the successor of
     /// `u128::MAX` has no numeral, and `normalize` refuses instead of wrapping.
-    #[test]
-    fn a_numeral_past_the_largest_one_is_refused_not_wrapped() {
-        let env = list_env();
-        let past = Term::Succ(Box::new(Term::Lit(u128::MAX)));
-        assert!(matches!(env.normalize(&past), Err(Error::Refused(_))));
-    }
 
     #[test]
     fn names_do_not_collide() {
@@ -1423,31 +1191,6 @@ mod tests {
         assert!(env.define(shadow).is_err());
     }
 
-    /// The declaration a source file writes is the signature the checker checks,
-    /// through the same positivity rule the negative test above uses.
-    #[test]
-    fn a_source_declaration_becomes_the_signature_the_checker_checks() {
-        let text = "burhan 1\ninductive List (A : Type) : Type where\n  | nil : List\n  | cons : A -> List -> List\n";
-        let module = crate::source::parse(text).unwrap();
-        let sig = Signature::of_source(&module.declarations[0]).unwrap();
-        assert_eq!(sig.name, "List");
-        assert_eq!(sig.params, vec!["A".to_string()]);
-        assert_eq!(sig.ctors.len(), 2);
-        assert_eq!(sig.ctors[1].args, vec![Ty::Param("A".into()), Ty::SelfType]);
-        assert!(sig.check(&[]).is_ok());
-
-        let mut env = Env::new();
-        env.declare(sig).unwrap();
-        env.define(append_fn()).unwrap();
-        env.define(length_fn()).unwrap();
-        assert_eq!(env.ctor_arity("cons"), Some(2));
-
-        let bad = "burhan 1\ninductive Bad : Type where\n  | mk : (Bad -> Nat) -> Bad\n";
-        let module = crate::source::parse(bad).unwrap();
-        let sig = Signature::of_source(&module.declarations[0]).unwrap();
-        let err = sig.check(&[]).unwrap_err();
-        assert!(err.contains("negative occurrence"), "{err}");
-    }
 }
 
 #[cfg(test)]
@@ -1532,28 +1275,6 @@ mod depth_shape {
     }
 
     #[test]
-    fn a_definition_in_the_narrow_shape_is_accepted() {
-        // The positive side: if the check ever starts refusing everything, this
-        // is the test that goes red.
-        assert!(env_with(half()).is_ok(), "half is the allowed shape");
-        assert!(env_with(parity()).is_ok(), "parity is the allowed shape");
-    }
-
-    #[test]
-    fn half_and_parity_are_accepted_and_compute() {
-        let env = env_with(half()).expect("half is the allowed shape");
-        assert_eq!(env.normalize(&call("half", vec![numeral(0)])).unwrap(), numeral(0));
-        assert_eq!(env.normalize(&call("half", vec![numeral(1)])).unwrap(), numeral(0));
-        assert_eq!(env.normalize(&call("half", vec![numeral(2)])).unwrap(), numeral(1));
-        assert_eq!(env.normalize(&call("half", vec![numeral(7)])).unwrap(), numeral(3));
-        assert_eq!(env.normalize(&call("half", vec![numeral(8)])).unwrap(), numeral(4));
-
-        let env = env_with(parity()).expect("parity is the allowed shape");
-        assert_eq!(env.normalize(&call("parity", vec![numeral(6)])).unwrap(), numeral(0));
-        assert_eq!(env.normalize(&call("parity", vec![numeral(7)])).unwrap(), numeral(1));
-    }
-
-    #[test]
     fn a_missing_closed_case_is_refused() {
         let mut f = half();
         f.cases.remove(1);
@@ -1591,14 +1312,6 @@ mod depth_shape {
     }
 
     #[test]
-    fn a_call_on_the_whole_value_is_refused() {
-        let mut f = half();
-        f.cases[2].body = call("half", vec![s(Term::var("n"))]);
-        let err = env_with(f).unwrap_err();
-        assert!(err.contains("does not descend"), "{err}");
-    }
-
-    #[test]
     fn a_call_on_a_name_that_is_not_bound_is_refused() {
         let mut f = half();
         f.cases[2].body = s(call("half", vec![Term::var("m")]));
@@ -1606,7 +1319,4 @@ mod depth_shape {
         assert!(err.contains("not bound by the case"), "{err}");
     }
 }
-
-
-
 

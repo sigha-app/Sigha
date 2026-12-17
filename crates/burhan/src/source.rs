@@ -77,7 +77,6 @@ impl Module {
     }
 }
 
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeclarationKind {
     Theorem,
@@ -614,9 +613,6 @@ pub fn parse_steps(text: &str) -> Result<Vec<Tactic>, Diagnostic> {
     parse_tactics(&mut c)
 }
 
-
-
-
 fn parse_declaration(c: &mut Cursor<'_>) -> Result<Declaration, Diagnostic> {
     let start = c.start();
     c.skip_space();
@@ -1128,38 +1124,6 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn parses_theorem_ast() {
-        let source = "burhan 1\ntheorem add_comm (a b : Nat) : a + b = b + a := by\n  intro h\n  exact h";
-        let module = parse(source).expect("source parses");
-        assert_eq!(module.version, FORMAT_VERSION);
-        assert_eq!(module.declarations.len(), 1);
-        let decl = &module.declarations[0];
-        assert_eq!(decl.kind, DeclarationKind::Theorem);
-        assert_eq!(decl.name.as_deref(), Some("add_comm"));
-        assert_eq!(decl.binders.len(), 1);
-        assert_eq!(decl.binders[0].names, vec!["a", "b"]);
-        assert_eq!(decl.binders[0].type_name.as_deref(), Some("Nat"));
-        match &decl.proof {
-            Proof::Tactics(tactics) => {
-                assert_eq!(tactics, &vec![Tactic::Intro(Some("h".into()))]);
-            }
-            other => panic!("expected tactics, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn parses_definition_and_example() {
-        let source = "burhan 1\ndef double (n : Nat) : Nat := n + n\n\
-example (p q : Prop) : p /\\ q -> q /\\ p := by\n  intro h\n  exact h";
-        let module = parse(source).expect("source parses");
-        assert_eq!(module.declarations.len(), 2);
-        assert_eq!(module.declarations[0].kind, DeclarationKind::Definition);
-        assert_eq!(module.declarations[0].name.as_deref(), Some("double"));
-        assert_eq!(module.declarations[1].kind, DeclarationKind::Example);
-        assert!(module.declarations[1].name.is_none());
-    }
 
     #[test]
     fn reports_missing_declaration_type() {

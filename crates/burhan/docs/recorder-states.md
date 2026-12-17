@@ -2,7 +2,7 @@
 
 Its facts are carried in the one library page, `docs/burhan-library.md`, section *The three states of a derivation*. The long form stays here.
 
-A theorem in this crate can be in one of three states, and `derivation_state()`
+A theorem in this crate can be in one of three states, and `emission()`
 names which. The reason it has to be named is that the two counters,
 `steps()` and `occurrences()`, answer the same question from two sides - records
 in the derivation, uses in the tree - and one of the three states makes them

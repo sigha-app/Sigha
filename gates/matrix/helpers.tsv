@@ -47,7 +47,7 @@ answer	calc.rs	43c3732b3b72177e
 render	calc.rs	74d5b001904efe9e
 assumptions	catalogue.rs	c50d2099d2f1c318
 build	catalogue.rs	84590cd583bd0c51
-build_module	catalogue.rs	44c643c2f66d36f9
+build_module	catalogue.rs	2be0eb08fe4150f5
 rule_table	chain.rs	6d190a8cc7841cf1
 claim_term	chain.rs	887d9af75f4a05c5
 of	compose.rs	93cceee7d645239f
@@ -236,7 +236,7 @@ omega	lattice.rs	79a72d4fec5413ad
 norm	lattice.rs	81c464de33ba42bc
 form	lattice.rs	17a1e8e2353c310e
 variables	lattice.rs	125c875170e6dbc5
-rows	library.rs	4746c1a8c3ff9f57
+rows	library.rs	b0822316d8010693
 closed	measure.rs	1efd225a5bbe7c54
 line	measure.rs	280e501e066062a9
 row_of	measure.rs	e38c61d155ba454e
@@ -280,7 +280,7 @@ identity	recorder.rs	5a5e21716f4afc4a
 subst_eq	recorder.rs	616f8ae377535462
 trace_complete	recorder.rs	04c1d44041adafd1
 occurrences	recorder.rs	d702b48d07f0440d
-derivation_state	recorder.rs	b71c9510a8c58d6f
+emission	recorder.rs	043818cf6a53826b
 parse_goal	script.rs	de4cb7840c160e7b
 parse_text	script.rs	e4eada2361990c80
 parse_json	script.rs	8337fa2f0545ee3a

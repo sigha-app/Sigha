@@ -19,7 +19,7 @@
 //!   check.
 //!
 //! A result is only a proof if its derivation is recorded. The layer refuses a
-//! closed goal whose `derivation_state` is not `emittable`, because a theorem the
+//! closed goal whose `emission` is not `emittable`, because a theorem the
 //! checker cannot replay is one nobody else can verify.
 
 use crate::artifact::show_prop;

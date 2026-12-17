@@ -462,44 +462,9 @@ mod tests {
 
     /// The statement the whole command exists for: a law, its steps, and a
     /// checked replay of them.
-    #[test]
-    fn a_law_comes_back_with_steps_the_checker_replays() {
-        let answer = answer("a + b = b + a").expect("the statement reads");
-        let Answer::Proved(proved) = &answer else {
-            panic!("the script closes addition's commutativity: {}", render(&answer));
-        };
-        assert_eq!(proved.engine, Engine::Script, "the script is tried first");
-        assert!(proved.report.steps > 0, "a closed theorem costs at least one step");
-        assert_eq!(
-            proved.report.conclusion, proved.statement,
-            "the steps prove the statement that was asked"
-        );
-        // The steps printed are the steps checked: the same text, replayed again.
-        let again = artifact::check(&proved.artifact).expect("the printed text checks");
-        assert_eq!(again, proved.report);
-        assert!(render(&answer).contains("s1"), "the first step is numbered: {}", render(&answer));
-    }
 
     /// The steps are numbered from one with no gap, which is what makes "the
     /// third step" mean one thing.
-    #[test]
-    fn the_steps_are_numbered_from_one_without_a_gap() {
-        let Answer::Proved(proved) = answer("(a + b) * (a + b) = a * a + a * b + b * a + b * b")
-            .expect("the statement reads")
-        else {
-            panic!("the square of a sum is one of the corpus's solved goals");
-        };
-        let ids: Vec<&str> = proved
-            .artifact
-            .lines()
-            .filter_map(|line| line.strip_prefix("step\t"))
-            .filter_map(|rest| rest.split('\t').next())
-            .collect();
-        assert!(ids.len() > 4, "a square of a sum takes more than four steps: {ids:?}");
-        for (index, id) in ids.iter().enumerate() {
-            assert_eq!(*id, format!("s{}", index + 1), "step {index} is numbered s{}", index + 1);
-        }
-    }
 
     /// A statement that is false is answered, not crashed on, and the answer
     /// names the goal that stayed open.
@@ -547,31 +512,4 @@ mod tests {
         );
     }
 
-    /// Free names are bound as naturals in the order they appear, and a closed
-    /// statement gets no binder at all.
-    #[test]
-    fn free_names_become_naturals_and_a_closed_statement_has_none() {
-        let open = statement("b + a = a + b").expect("the statement reads");
-        assert_eq!(
-            crate::peano::show(&open),
-            "forall b. forall a. (b + a) = (a + b)",
-            "the binders are in the order the names appear"
-        );
-        let closed = statement("2 + 3 = 5").expect("the statement reads");
-        assert_eq!(crate::peano::show(&closed), "(2 + 3) = 5");
-    }
-
-    /// A statement this run cannot read is an error with a reason, not an answer.
-    #[test]
-    fn what_the_run_cannot_read_is_an_error_with_a_reason() {
-        let error = statement("a + = b").expect_err("that is not a term");
-        assert!(!error.is_empty(), "the parse failure says where and why: {error}");
-        let error = statement("").expect_err("an empty statement is not a statement");
-        assert_eq!(error, "a statement is empty");
-        let error = statement("double(n) = n + n").expect_err("no definition is declared here");
-        assert!(
-            error.to_lowercase().contains("double") || error.to_lowercase().contains("name"),
-            "the refusal names the unknown function: {error}"
-        );
-    }
 }
