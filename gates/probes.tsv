@@ -20,15 +20,15 @@
 # deliberately absent - both sides are the same term, so it is a control and not a
 # law.
 name	kind	file	steps	outcome	compare	statement
-comm_add	script	probes/01_comm_add.script	4	closed		p + q = q + p
+comm_add	script	probes/01_comm_add.script	3	closed		p + q = q + p
 assoc_add	script	probes/02_assoc_add.script	4	closed		(p+q)+r = p+(q+r)
 distrib	script	probes/03_distrib.script	4	closed		p*(q+r) = p*q + p*r
-comm_mul	script	probes/06_comm_mul.script	4	closed		p*q = q*p
+comm_mul	script	probes/06_comm_mul.script	3	closed		p*q = q*p
 assoc_mul	script	probes/07_assoc_mul.script	4	closed		p*(q*r) = (p*q)*r
-binomial	script	probes/09_binomial.script	4	closed		(p+q)*(p+q) = p*p + 2*(p*q) + q*q
-two_distrib	script	probes/10_two_distrib.script	4	closed		2*(p+q) = 2*p + 2*q
-mul_succ_right	script	probes/11_mul_succ_right.script	4	closed		p*(q+1) = p*q + p
-succ_succ	script	probes/12_succ_succ.script	4	closed		(p+1)*(q+1) = p*q + p + q + 1
+binomial	script	probes/09_binomial.script	3	closed		(p+q)*(p+q) = p*p + 2*(p*q) + q*q
+two_distrib	script	probes/10_two_distrib.script	3	closed		2*(p+q) = 2*p + 2*q
+mul_succ_right	script	probes/11_mul_succ_right.script	3	closed		p*(q+1) = p*q + p
+succ_succ	script	probes/12_succ_succ.script	3	closed		(p+1)*(q+1) = p*q + p + q + 1
 zero_left_mul	script	probes/14_zero_left_mul.script	3	closed		(0+p)*q = p*q
 four_vars	script	probes/15_four_vars.script	5	closed		(a+b)*(c+d) = a*c + a*d + b*c + b*d
 succ_plus_one	script	proofs/succ_plus_one.script	2	closed		forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
@@ -62,15 +62,15 @@ refute_eight_is_nine	script	proofs/refute_eight_is_nine.script	3	closed		two num
 refute_pow_zero_is_two	script	proofs/refute_pow_zero_is_two.script	7	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
 power_unique_at_an_exponent	script	proofs/power_unique_at_an_exponent.script	10	closed		the uniqueness of `2 ^ b` at a fixed exponent, from two hypotheses joined at a middle term the goal does not mention
 even_or_odd	script	proofs/even_or_odd.script	27	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
-01_comm_add	script	01_comm_add	4	closed		the entry in the library, refused when it was run from there
+01_comm_add	script	01_comm_add	3	closed		the entry in the library, refused when it was run from there
 02_assoc_add	script	02_assoc_add	4	closed		the entry in the library, refused when it was run from there
 03_distrib	script	03_distrib	4	closed		the entry in the library, refused when it was run from there
-06_comm_mul	script	06_comm_mul	4	closed		the entry in the library, refused when it was run from there
+06_comm_mul	script	06_comm_mul	3	closed		the entry in the library, refused when it was run from there
 07_assoc_mul	script	07_assoc_mul	4	closed		the entry in the library, refused when it was run from there
-09_binomial	script	09_binomial	4	closed		the entry in the library, refused when it was run from there
-10_two_distrib	script	10_two_distrib	4	closed		the entry in the library, refused when it was run from there
-11_mul_succ_right	script	11_mul_succ_right	4	closed		the entry in the library, refused when it was run from there
-12_succ_succ	script	12_succ_succ	4	closed		the entry in the library, refused when it was run from there
+09_binomial	script	09_binomial	3	closed		the entry in the library, refused when it was run from there
+10_two_distrib	script	10_two_distrib	3	closed		the entry in the library, refused when it was run from there
+11_mul_succ_right	script	11_mul_succ_right	3	closed		the entry in the library, refused when it was run from there
+12_succ_succ	script	12_succ_succ	3	closed		the entry in the library, refused when it was run from there
 14_zero_left_mul	script	14_zero_left_mul	3	closed		the entry in the library, refused when it was run from there
 15_four_vars	script	15_four_vars	5	closed		the entry in the library, refused when it was run from there
 16_zero_add	script	16_zero_add	2	closed		the entry in the library, refused when it was run from there

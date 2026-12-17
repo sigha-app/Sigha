@@ -15,9 +15,9 @@
 
 === 01_comm_add
 source: crates/burhan/probes/01_comm_add.script
-state: closed steps=4 aux_vars=3
+state: closed steps=3 aux_vars=2
 script 1
-goal: forall p. forall q. forall r. p + q = q + p
+goal: forall p. forall q. p + q = q + p
 steps:
   intros
   identity
@@ -42,9 +42,9 @@ steps:
 
 === 06_comm_mul
 source: crates/burhan/probes/06_comm_mul.script
-state: closed steps=4 aux_vars=3
+state: closed steps=3 aux_vars=2
 script 1
-goal: forall p. forall q. forall r. p*q = q*p
+goal: forall p. forall q. p*q = q*p
 steps:
   intros
   identity
@@ -60,36 +60,36 @@ steps:
 
 === 09_binomial
 source: crates/burhan/probes/09_binomial.script
-state: closed steps=4 aux_vars=3
+state: closed steps=3 aux_vars=2
 script 1
-goal: forall p. forall q. forall r. (p+q)*(p+q) = p*p + 2*(p*q) + q*q
+goal: forall p. forall q. (p+q)*(p+q) = p*p + 2*(p*q) + q*q
 steps:
   intros
   identity
 
 === 10_two_distrib
 source: crates/burhan/probes/10_two_distrib.script
-state: closed steps=4 aux_vars=3
+state: closed steps=3 aux_vars=2
 script 1
-goal: forall p. forall q. forall r. 2*(p+q) = 2*p + 2*q
+goal: forall p. forall q. 2*(p+q) = 2*p + 2*q
 steps:
   intros
   identity
 
 === 11_mul_succ_right
 source: crates/burhan/probes/11_mul_succ_right.script
-state: closed steps=4 aux_vars=3
+state: closed steps=3 aux_vars=2
 script 1
-goal: forall p. forall q. forall r. p*(q+1) = p*q + p
+goal: forall p. forall q. p*(q+1) = p*q + p
 steps:
   intros
   identity
 
 === 12_succ_succ
 source: crates/burhan/probes/12_succ_succ.script
-state: closed steps=4 aux_vars=3
+state: closed steps=3 aux_vars=2
 script 1
-goal: forall p. forall q. forall r. (p+1)*(q+1) = p*q + p + q + 1
+goal: forall p. forall q. (p+1)*(q+1) = p*q + p + q + 1
 steps:
   intros
   identity

@@ -2,15 +2,15 @@
 # job started. An entry that carries a `why:` line has been re-proved, and then the
 # gate refuses it unless aux_vars went strictly lower and steps did not rise, or the
 # fourth column says why the auxiliary variable cannot go. name<TAB>aux<TAB>steps<TAB>reason
-01_comm_add	3	4	
+01_comm_add	2	3	
 02_assoc_add	3	4	
 03_distrib	3	4	
-06_comm_mul	3	4	
+06_comm_mul	2	3	
 07_assoc_mul	3	4	
-09_binomial	3	4	
-10_two_distrib	3	4	
-11_mul_succ_right	3	4	
-12_succ_succ	3	4	
+09_binomial	2	3	
+10_two_distrib	2	3	
+11_mul_succ_right	2	3	
+12_succ_succ	2	3	
 14_zero_left_mul	2	3	
 15_four_vars	4	5	
 16_zero_add	1	2	
