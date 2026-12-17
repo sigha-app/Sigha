@@ -321,95 +321,30 @@ fn three_plus_one(z: &Term) -> Result<Thm, Error> {
 /// This is `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`, with the distance
 /// `k` the norm already carries. Both sides are carried to `4*(k*k + (v*v + v*k))`:
 /// nothing is subtracted, so a bound on the norm is a bound on two squares.
+pub const FOUR_NORM_SCRIPT: &str =
+    "script 1\ngoal: forall v. forall k. (4 * ((k * k) + ((v + k) * v))) = ((((v + k) + v) * ((v + k) + v)) + (3 * (k * k)))\nsteps:\n  intros\n  identity\n";
+
 pub fn four_norm(v: &Term, k: &Term) -> Result<Thm, Error> {
-    let (four, three) = (Term::lit(4), Term::lit(3));
-    let (x, y, z) = (
-        v.clone() * v.clone(),
-        v.clone() * k.clone(),
-        k.clone() * k.clone(),
-    );
-    let _sum = (v.clone() + k.clone()) + v.clone();
-    let four_sum = four.clone() * (x.clone() + y.clone());
-    // u*v = v*v + v*k
-    let uv = peano::chain(&[
-        peano::mul_distrib_right(v, v, k)?,                   // (v+k)*v = v*v + k*v
-        add_congr(&refl(&x)?, &peano::mul_comm_at(k, v)?)?,   // = v*v + v*k
-    ])?;
-    let left = mul_congr(&refl(&four)?, &add_congr(&refl(&z)?, &uv)?)?;
-    // right: sum*sum + 3*z = 4*(z + (x+y))
-    let right = peano::chain(&[
-        add_congr(&sum_square_at(v, k)?, &refl(&(three.clone() * z.clone()))?)?,
-        peano::add_assoc_at(&four_sum, &z, &(three.clone() * z.clone()))?,
-        add_congr(&refl(&four_sum)?, &three_plus_one(&z)?)?,
-        sym(&peano::distrib_at(&four, &(x.clone() + y.clone()), &z)?)?,
-        mul_congr(&refl(&four)?, &peano::add_comm_at(&(x.clone() + y.clone()), &z)?)?,
-    ])?;
-    let out = peano::chain(&[left, sym(&right)?])?;
-    Ok(out)
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, FOUR_NORM_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, v)?;
+    t = crate::kernel::all_elim(&env, &t, k)?;
+    Ok(t)
 }
 
 /// `((v+k)+v)*((v+k)+v) = 4*(v*v + v*k) + k*k`: the square of the sum, with the
 /// numeral work done by `four_at`.
 ///
 /// The right-hand side of `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`.
+pub const SUM_SQUARE_AT_SCRIPT: &str =
+    "script 1\ngoal: forall v. forall k. (((v + k) + v) * ((v + k) + v)) = ((4 * ((v * v) + (v * k))) + (k * k))\nsteps:\n  intros\n  identity\n";
+
 pub fn sum_square_at(v: &Term, k: &Term) -> Result<Thm, Error> {
-    let four = Term::lit(4);
-    let (x, y, z) = (
-        v.clone() * v.clone(),
-        v.clone() * k.clone(),
-        k.clone() * k.clone(),
-    );
-    let (xx, yy) = (x.clone() + x.clone(), y.clone() + y.clone());
-    let _sum = (v.clone() + k.clone()) + v.clone();
-    let vv2 = v.clone() + v.clone();
-    let sum_as = vv2.clone() + k.clone();
-    // sum = (v+v)+k
-    let reorder = peano::chain(&[
-        peano::add_assoc_at(v, k, v)?,                        // (v+k)+v = v+(k+v)
-        add_congr(&refl(v)?, &peano::add_comm_at(k, v)?)?,    // = v+(v+k)
-        sym(&peano::add_assoc_at(v, v, k)?)?,                 // = (v+v)+k
-    ])?;
-    // (v+v)*(v+v) = 4*x
-    let four_x = peano::chain(&[
-        peano::mul_distrib_right(&vv2, v, v)?,                // (v+v)*(v+v) = v*(v+v) + v*(v+v)
-        add_congr(&peano::distrib_at(v, v, v)?, &peano::distrib_at(v, v, v)?)?, // = (x+x)+(x+x)
-        sym(&four_at(&x)?)?,                                  // = 4*x
-    ])?;
-    // k*(v+v) = y+y
-    let k_vv = peano::chain(&[
-        peano::distrib_at(k, v, v)?,                          // k*(v+v) = k*v + k*v
-        add_congr(&peano::mul_comm_at(k, v)?, &peano::mul_comm_at(k, v)?)?, // = v*k + v*k
-    ])?;
-    // (v+v)*k = y+y
-    let vv_k = peano::mul_distrib_right(k, v, v)?;             // (v+v)*k = v*k + v*k
-    let expanded = peano::chain(&[
-        mul_congr(&reorder, &reorder)?,                       // sum*sum = ((v+v)+k)*((v+v)+k)
-        peano::distrib_at(&sum_as, &vv2, &k)?,                // = ((v+v)+k)*(v+v) + ((v+v)+k)*k
-        add_congr(
-            &peano::mul_distrib_right(&vv2, &vv2, k)?,        // = ((v+v)*(v+v) + k*(v+v))
-            &peano::mul_distrib_right(k, &vv2, k)?,           //   + ((v+v)*k + k*k)
-        )?,
-        add_congr(&add_congr(&four_x, &k_vv)?, &add_congr(&vv_k, &refl(&z)?)?)?,
-    ])?;                                                      // = (4x + (y+y)) + ((y+y) + z)
-    let _ = (&four, &xx, &yy);
-    // reassociate to (4*(x+y)) + k*k
-    let with_z = peano::chain(&[
-        peano::add_assoc_at(&(four.clone() * x.clone()), &yy, &(yy.clone() + z.clone()))?,
-        add_congr(
-            &refl(&(four.clone() * x.clone()))?,
-            &sym(&peano::add_assoc_at(&yy, &yy, &z)?)?,
-        )?,
-        add_congr(
-            &refl(&(four.clone() * x.clone()))?,
-            &add_congr(&sym(&four_at(&y)?)?, &refl(&z)?)?,
-        )?,
-        sym(&peano::add_assoc_at(&(four.clone() * x.clone()), &(four.clone() * y.clone()), &z)?)?,
-        add_congr(
-            &sym(&peano::distrib_at(&four, &x, &y)?)?,
-            &refl(&z)?,
-        )?,
-    ])?;                                                      // = 4*(x+y) + k*k
-    peano::chain(&[expanded, with_z])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, SUM_SQUARE_AT_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, v)?;
+    t = crate::kernel::all_elim(&env, &t, k)?;
+    Ok(t)
 }
 
 /// `(x+x) + (x+x) = 4*x`: the numeral four is two twos added.
@@ -435,21 +370,14 @@ pub fn four_at(x: &Term) -> Result<Thm, Error> {
 }
 
 /// `3*x = (x+x) + x`: the numeral three is two plus one.
+pub const THREE_AT_SCRIPT: &str =
+    "script 1\ngoal: forall x. (3 * x) = ((x + x) + x)\nsteps:\n  intros\n  identity\n";
+
 pub fn three_at(x: &Term) -> Result<Thm, Error> {
-    let (one, two) = (Term::lit(1), Term::lit(2));
-    let to_succ = |m: u128| -> Result<Thm, Error> {
-        mul_congr(&sym(&succ_lit(m)?)?, &refl(x)?)
-    };
-    let inner = |t: &Thm| add_congr(&refl(x)?, t);
-    let one_mul = peano::chain(&[peano::mul_comm_at(&one, x)?, divmod::mul_one(x)?])?;
-    peano::chain(&[
-        to_succ(2)?,                                            // 3*x = S(2)*x
-        succ_mul_ax(&two, x)?,                   // = x + 2*x
-        inner(&to_succ(1)?)?,                                   // = x + S(1)*x
-        inner(&succ_mul_ax(&one, x)?)?,          // = x + (x + 1*x)
-        inner(&inner(&one_mul)?)?,                              // = x + (x + x)
-        sym(&peano::add_assoc_at(x, x, x)?)?,                   // = (x+x) + x
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, THREE_AT_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    Ok(t)
 }
 
 /// `(x+x)*(x+x) = 4*(x*x)`: the square of a double is four times the square.
@@ -457,14 +385,14 @@ pub fn three_at(x: &Term) -> Result<Thm, Error> {
 /// The two coordinates of a point are each at most half the bound, so the bound
 /// on a coordinate is stated at its double; a bound on a square then has to read
 /// the doubled coordinate's square as four squares, and this is that step.
+pub const DOUBLE_SQUARE_SCRIPT: &str =
+    "script 1\ngoal: forall x. ((x + x) * (x + x)) = (4 * (x * x))\nsteps:\n  intros\n  identity\n";
+
 pub fn double_square(x: &Term) -> Result<Thm, Error> {
-    let xx = x.clone() + x.clone();
-    let sq = x.clone() * x.clone();
-    peano::chain(&[
-        peano::mul_distrib_right(&xx, x, x)?,                   // (x+x)*(x+x) = x*(x+x) + x*(x+x)
-        add_congr(&peano::distrib_at(x, x, x)?, &peano::distrib_at(x, x, x)?)?, // = (x*x + x*x) + (x*x + x*x)
-        sym(&four_at(&sq)?)?,                                   // = 4*(x*x)
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, DOUBLE_SQUARE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    Ok(t)
 }
 
 /// `(x+x)*(y+y) = 4*(x*y)`: a double times a double is four times the product.
@@ -472,15 +400,15 @@ pub fn double_square(x: &Term) -> Result<Thm, Error> {
 /// The cross term `u*v` of the form is bounded by the product of the two
 /// doubled coordinates, and this is the step that reads that product back as
 /// four times `u*v`.
+pub const DOUBLE_MUL_SCRIPT: &str =
+    "script 1\ngoal: forall x. forall y. ((x + x) * (y + y)) = (4 * (x * y))\nsteps:\n  intros\n  identity\n";
+
 pub fn double_mul(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let xx = x.clone() + x.clone();
-    let _yy = y.clone() + y.clone();
-    let xy = x.clone() * y.clone();
-    peano::chain(&[
-        peano::distrib_at(&xx, y, y)?,                          // (x+x)*(y+y) = (x+x)*y + (x+x)*y
-        add_congr(&peano::mul_distrib_right(y, x, x)?, &peano::mul_distrib_right(y, x, x)?)?, // = (x*y + x*y) + (x*y + x*y)
-        sym(&four_at(&xy)?)?,                                   // = 4*(x*y)
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, DOUBLE_MUL_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    t = crate::kernel::all_elim(&env, &t, y)?;
+    Ok(t)
 }
 
 /// `(v+k)+(v+k) <= N` and `(v+v)+(k+k)` is the same sum  |-  `k+k <= N`: the
@@ -1721,40 +1649,16 @@ pub fn brahma_k_left(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result
 ///
 /// This is `(ac)²` once the hypothesis says `3*(b*d) + k = a*c`, written without
 /// the hypothesis so that it is a statement about the terms themselves.
+pub const THREE_BD_SQUARE_SCRIPT: &str =
+    "script 1\ngoal: forall k. forall b. forall d. ((((3 * (b * d)) * (3 * (b * d))) + (k * (3 * (b * d)))) + (((3 * (b * d)) * k) + (k * k))) = ((k * k) + ((9 * ((b * d) * (b * d))) + (6 * ((b * d) * k))))\nsteps:\n  intros\n  identity\n";
+
 pub fn three_bd_square(k: &Term, b: &Term, d: &Term) -> Result<Thm, Error> {
-    let (three, nine) = (Term::lit(3), Term::lit(9));
-    let bd = b.clone() * d.clone();
-    let three_bd = three.clone() * bd.clone();
-    let bd_sq = bd.clone() * bd.clone();
-    let nine_bd = nine.clone() * bd_sq.clone();
-    let kbd = k.clone() * bd.clone();
-    let bdk = bd.clone() * k.clone();
-    let three_kbd = three.clone() * kbd.clone();
-    let three_bdk = three.clone() * bdk.clone();
-    let six_bdk = Term::lit(6) * bdk.clone();
-    let kk = k.clone() * k.clone();
-    let a = three_bd.clone() * three_bd.clone();
-    let b_ = k.clone() * three_bd.clone();
-    let c_ = three_bd.clone() * k.clone();
-    let t_a = pull_nine_at(&bd)?;                        // (3bd)² = 9*(bd)²
-    let t_b = k_times_three(&bd, k)?;                    // k*(3bd) = 3*(k*bd)
-    let t_c = peano::mul_assoc_at(&three, &bd, k)?;      // (3bd)*k = 3*(bd*k)
-    let _ = (&a, &b_, &c_, &three_kbd, &three_bdk, &nine_bd);
-    peano::chain(&[
-        add_congr(&add_congr(&t_a, &t_b)?, &add_congr(&t_c, &refl(&kk)?)?)?,   // ((9bd² + 3kbd) + (3bdk + k²))
-        add_congr(
-            &add_congr(&refl(&(nine.clone() * bd_sq.clone()))?, &mul_congr(&refl(&three)?, &peano::mul_comm_at(k, &bd)?)?)?,
-            &refl(&(three_bdk.clone() + kk.clone()))?,
-        )?,                                                                     // ((9bd² + 3bdk) + (3bdk + k²))
-        peano::add_assoc_at(&(nine.clone() * bd_sq.clone()), &three_bdk, &(three_bdk.clone() + kk.clone()))?, // 9bd² + (3bdk + (3bdk + k²))
-        add_congr(
-            &refl(&(nine.clone() * bd_sq.clone()))?,
-            &sym(&peano::add_assoc_at(&three_bdk, &three_bdk, &kk)?)?,
-        )?,                                                                     // 9bd² + ((3bdk + 3bdk) + k²)
-        add_congr(&refl(&(nine.clone() * bd_sq.clone()))?, &add_congr(&twice_three(&bdk)?, &refl(&kk)?)?)?, // 9bd² + (6bdk + k²)
-        sym(&peano::add_assoc_at(&(nine.clone() * bd_sq.clone()), &six_bdk, &kk)?)?, // (9bd² + 6bdk) + k²
-        peano::add_comm_at(&(nine.clone() * bd_sq.clone() + six_bdk.clone()), &kk)?, // k² + (9bd² + 6bdk)
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, THREE_BD_SQUARE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, k)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// `3*(b*d) + k = a*c  |-  k*k + 6*a*b*c*d = (a*c)² + 9*(bd)²`: the substitution
@@ -1839,18 +1743,14 @@ pub fn norm_mul_at(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<T
 }
 
 /// `2*x = x + x`: the numeral two is one plus one.
+pub const TWO_AT_SCRIPT: &str =
+    "script 1\ngoal: forall x. (2 * x) = (x + x)\nsteps:\n  intros\n  identity\n";
+
 pub fn two_at(x: &Term) -> Result<Thm, Error> {
-    let (one, two) = (Term::lit(1), Term::lit(2));
-    let two_x = two.clone() * x.clone();
-    let _ = &two_x;
-    peano::chain(&[
-        mul_congr(&sym(&succ_lit(1)?)?, &refl(x)?)?,   // 2*x = S(1)*x
-        succ_mul_ax(&one, x)?,                        // = x + 1*x
-        add_congr(
-            &refl(x)?,
-            &peano::chain(&[peano::mul_comm_at(&one, x)?, divmod::mul_one(x)?])?,
-        )?,                                                          // = x + x
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, TWO_AT_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    Ok(t)
 }
 
 /// `2U = X`, as a pair equation: twice the real coordinate of the product is the
@@ -1882,9 +1782,17 @@ pub fn two_u_is_x(u1: &Term, v1: &Term, u2: &Term, v2: &Term) -> Result<Thm, Err
 
 /// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened: `(a*d + b*c)*(a*d + b*c)`
 /// as a sum of three monomials.
+pub const CROSS_SQUARE_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. (((a * d) + (b * c)) * ((a * d) + (b * c))) = ((((a * d) * (a * d)) + ((b * c) * (a * d))) + (((a * d) * (b * c)) + ((b * c) * (b * c))))\nsteps:\n  intros\n  identity\n";
+
 pub fn cross_square(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    let s = (a.clone() * d.clone()) + (b.clone() * c.clone());
-    expand_mul(&s, &s)
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, CROSS_SQUARE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// `4V = K + X`, as a pair equation: four times the imaginary coordinate of the
@@ -2062,16 +1970,17 @@ fn holds(e: &Term, target: &Term) -> bool {
 }
 
 /// `(x+y) + (z+w) = (x+z) + (y+w)`: four summands, two pairings.
+pub const REGROUP4_SCRIPT: &str =
+    "script 1\ngoal: forall x. forall y. forall z. forall w. ((x + y) + (z + w)) = ((x + z) + (y + w))\nsteps:\n  intros\n  identity\n";
+
 pub fn regroup4(x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
-    let (xy, zw) = (x.clone() + y.clone(), z.clone() + w.clone());
-    peano::chain(&[
-        peano::add_assoc_at(x, y, &zw)?,                        // (x+y)+(z+w) = x+(y+(z+w))
-        add_congr(&refl(x)?, &peano::add_comm_at(y, &zw)?)?,    // = x+((z+w)+y)
-        add_congr(&refl(x)?, &peano::add_assoc_at(z, w, y)?)?,   // = x+(z+(w+y))
-        add_congr(&refl(x)?, &add_congr(&refl(z)?, &peano::add_comm_at(w, y)?)?)?, // = x+(z+(y+w))
-        sym(&peano::add_assoc_at(x, z, &(y.clone() + w.clone()))?)?, // = (x+z)+(y+w)
-    ])
-    .map(|t| { let _ = &xy; t })
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, REGROUP4_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    t = crate::kernel::all_elim(&env, &t, y)?;
+    t = crate::kernel::all_elim(&env, &t, z)?;
+    t = crate::kernel::all_elim(&env, &t, w)?;
+    Ok(t)
 }
 
 /// One integer equation taken from another: `a1-b1 = c1-d1` less

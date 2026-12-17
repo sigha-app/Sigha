@@ -736,15 +736,14 @@ pub fn luma_fits_budget(picture: &Picture<'_>, guard: &Thm) -> Result<Thm, Error
 }
 
 /// `x * 1 = x`.
+pub const MUL_ONE_SCRIPT: &str =
+    "script 1\ngoal: forall x. (x * 1) = x\nsteps:\n  intros\n  identity\n";
+
 pub fn mul_one(x: &Term) -> Result<Thm, Error> {
-    let zero = Term::lit(0);
-    chain(&[
-        mul_comm_at(x, &Term::lit(1))?,             // x*1 = 1*x
-        mul_congr(&sym(&succ_lit(0)?)?, &refl(x)?)?, // 1*x = S(0)*x
-        succ_mul_ax(&zero, x)?,                      // S(0)*x = x + 0*x
-        add_congr(&refl(x)?, &zero_mul_ax(x)?)?,      // x + 0*x = x + 0
-        all_elim(&add_zero()?, x)?,                 // x + 0 = x
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, MUL_ONE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    Ok(t)
 }
 
 /// `a <= b  |-  a * c <= b * c`, the same witness on the other side.
