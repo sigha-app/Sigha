@@ -610,12 +610,65 @@ pub fn polynomial(e: &Expr) -> Result<(Expr, Thm), Error> {
     Ok((collected, peano::chain(&steps)?))
 }
 
+/// The value of a term built from numerals only, and the proof that it is that
+/// numeral.
+///
+/// This is the coefficient tensor at the one monomial the empty product names: the
+/// coefficient is computed here, in Rust, and the kernel carries one `eval_lit` per
+/// operation and nothing else. The count is the shape of the term and not the size
+/// of the numerals, because `eval_lit` is one kernel application whatever the two
+/// literals are.
+fn numeral_value(e: &Expr) -> Result<Option<(u128, Thm)>, Error> {
+    match e {
+        Expr::Lit(c) => Ok(Some((*c, refl(e)?))),
+        Expr::Add(a, b) => match (numeral_value(a)?, numeral_value(b)?) {
+            (Some((x, pa)), Some((y, pb))) => {
+                let sum = {
+                    sigha_base::law!(limits, unclassified);
+                    x.checked_add(y)
+                        .ok_or(Error::Numeral("the numeral sum overflows u128"))?
+                };
+                let cong = add_congr(&pa, &pb)?; // a + b = L(x) + L(y)
+                let lit = eval_lit(crate::kernel::Op::Add, x, y)?; // = L(x + y)
+                Ok(Some((sum, peano::chain(&[cong, lit])?)))
+            }
+            _ => Ok(None),
+        },
+        Expr::Mul(a, b) => match (numeral_value(a)?, numeral_value(b)?) {
+            (Some((x, pa)), Some((y, pb))) => {
+                let product = {
+                    sigha_base::law!(limits, unclassified);
+                    x.checked_mul(y)
+                        .ok_or(Error::Numeral("the numeral product overflows u128"))?
+                };
+                let cong = mul_congr(&pa, &pb)?;
+                let lit = eval_lit(crate::kernel::Op::Mul, x, y)?;
+                Ok(Some((product, peano::chain(&[cong, lit])?)))
+            }
+            _ => Ok(None),
+        },
+        _ => { sigha_base::law!(catchall); Ok(None) },
+    }
+}
+
+/// `a = b` when both sides are numerals and the two values agree: one number, one
+/// proof, no canonical term and no shape to compare.
+fn numeral_identity(a: &Expr, b: &Expr) -> Result<Option<Thm>, Error> {
+    match (numeral_value(a)?, numeral_value(b)?) {
+        (Some((x, pa)), Some((y, pb))) if x == y => Ok(Some(peano::chain(&[pa, sym(&pb)?])?)),
+        _ => Ok(None),
+    }
+}
+
 /// `a = b` when the two sides are one polynomial written two ways.
 ///
 /// Each side is carried to the canonical sum of sorted products; the two have to
 /// be the same term, and a summand that is not on the other side is an error
 /// rather than something to compute away.
 pub fn identity(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+    if let Some(t) = numeral_identity(a, b)? {
+        return Ok(t);
+    }
     let (left, first) = polynomial(a)?;
     let (right, second) = polynomial(b)?;
     if left != right {
@@ -998,4 +1051,42 @@ mod tests {
             .expect("the thread starts");
         handle.join().expect("the sort runs");
     }
+
+    /// The tensor on numerals: one number, one proof, and a count that is the shape
+    /// of the term and not the size of the numerals.
+    #[test]
+    fn a_numeral_identity_is_the_tensor_and_costs_eight() {
+        let l = Expr::lit;
+        let cases: Vec<(Expr, Expr, usize)> = vec![
+            (l(1) + l(1), l(2), 8),
+            (l(2) + l(3), l(5), 8),
+            (l(3) + l(4), l(7), 8),
+            ((l(2) * l(3)) + l(4), l(10), 12),
+            ((l(2) + l(3)) * l(2), l(10), 12),
+        ];
+        for (a, b, want) in cases {
+            let t = identity(&a, &b).expect("the tensor closes it");
+            assert_eq!(t.steps(), want, "{}", peano::show(t.concl()));
+            assert_eq!(t.hyps().len(), 0);
+        }
+    }
+
+    /// A false numeral identity is still refused: the tensor compares values, so a
+    /// disagreement is a mismatch and not a proof.
+    #[test]
+    fn a_false_numeral_identity_is_refused() {
+        let l = Expr::lit;
+        assert!(identity(&(l(2) + l(3)), &l(6)).is_err());
+    }
+
+    /// The non-numeral path is where it was: the tensor is entered only when both
+    /// sides are numerals.
+    #[test]
+    fn the_unit_coefficient_path_is_unchanged() {
+        let (x, y) = (Expr::var("x"), Expr::var("y"));
+        let t = identity(&((x.clone() + y.clone()) * Expr::lit(1)), &(x.clone() + y.clone()))
+            .expect("the unit coefficient is still stripped by the canonical form");
+        assert_eq!(t.steps(), 513);
+    }
+
 }

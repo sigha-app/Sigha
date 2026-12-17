@@ -355,7 +355,7 @@ hyps	kernel.rs	b8a44290f4794057
 hyps	tactics.rs	c9a9d2b0815fa5c9
 id	pi.rs	889d076172aae150
 identity	affine.rs	0f5dcbd62dd30f63
-identity	t2.rs	83c93aa056f9ae8b
+identity	t2.rs	fec6a7bd8aa8250b
 identity_is_neutral_on_the_left	affine.rs	a0b76b2427ce2d59
 identity_is_neutral_on_the_right	affine.rs	fa31178af01d32a2
 imp_elim	kernel.rs	1da2c85bca4b0cf9
@@ -600,9 +600,11 @@ not_none	c3.rs	60b8d298ea998088
 not_succ_le_self	eisenstein.rs	02361653313f19a0
 nothing_is_below_zero	peano.rs	a740eb7e15526eb8
 numeral_axis	eisenstein_nt.rs	2b077c43e3473c92
+numeral_identity	t2.rs	bf1c5225c9a14154
 numeral_pairs_are_equal	grassmann.rs	3f48a03c61b2cb03
 numeral_succ	bounds.rs	2cdc238c04ff798e
 numeral_value	eisenstein_nt.rs	4f0364e421116ecc
+numeral_value	t2.rs	601c35a4b7a5e5f8
 occurrences	kernel.rs	0486374cfcdd63fd
 octant_negative_eq	eisenstein.rs	9ea5c06d9b162955
 octant_positive_eq	eisenstein.rs	2dd19d6be298be8d
