@@ -59,7 +59,6 @@ Measured by `cargo test -p burhan --lib`: **214 tests pass, 227 fail,
 | `close` | 4 |
 | `eisenstein_nt` | 4 |
 | `fraction` | 4 |
-| `grassmann` | 4 |
 | `peano` | 4 |
 | `sum` | 4 |
 | `t2` | 4 |
@@ -181,10 +180,6 @@ Measured by `cargo test -p burhan --lib`: **214 tests pass, 227 fail,
 | `gauss` | `gauss::diagnose2::stage_by_stage_on_the_transport_terms` | `mul_congr` |
 | `gauss` | `gauss::diagnose::which_step_loses_the_trace` | `add_congr` |
 | `gauss` | `gauss::measure::the_transport_identity_at_the_new_normaliser` | `mul_congr` |
-| `grassmann` | `grassmann::tests::m_dimension` | `eval_lit` |
-| `grassmann` | `grassmann::tests::m_koszul` | `eval_lit` |
-| `grassmann` | `grassmann::tests::m_registered` | `eval_lit` |
-| `grassmann` | `grassmann::tests::m_squares` | `eval_lit` |
 | `kernel` | `kernel::tests::a_capturing_substitution_renames_instead_of_refusing` | `subst` |
 | `kernel` | `kernel::tests::a_ceiling_from_the_wrong_second_premise_is_refused` | `trans` |
 | `kernel` | `kernel::tests::a_le_with_a_variable_witness_is_refused_by_le_intro` | `eval_lit` |

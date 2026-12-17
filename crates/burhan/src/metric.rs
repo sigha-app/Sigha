@@ -3,8 +3,9 @@
 //! `N(a + bw) = a² − ab + b²` is a quadratic form, and its Gram matrix in the basis
 //! `{1, w}` is `G = [[1, −1/2], [−1/2, 1]]`. Two other forms come with it: the polar
 //! form `B(u, v) = 2ac − ad − bc + 2bd`, which is twice `uᵀGv`, and the determinant
-//! `W(u, v) = ad − bc`, which is the `e12` coefficient of the exterior product that
-//! `grassmann::top_coefficient_is_the_determinant` names.
+//! `W(u, v) = ad − bc`, which is the `e12` coefficient of the exterior product. The
+//! statement stays: `wedge` below is that coefficient, and it is what the metric's
+//! determinant claim is about.
 //!
 //! This module carries the three of those statements that are proved from the rules
 //! and cost nothing to check: the determinant is antisymmetric, and the two atoms

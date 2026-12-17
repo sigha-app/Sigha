@@ -34,7 +34,7 @@ const DOMAINS: [&[&str]; 10] = [
     &["z", "zorder"],
     &["fraction"],
     &["eisenstein", "eisenstein_nt", "gauss", "lattice", "metric", "trig", "triangle"],
-    &["affine", "dual", "grassmann", "tensor"],
+    &["affine", "dual", "tensor"],
     &["kraft", "c3", "machine"],
     &["data"],
 ];

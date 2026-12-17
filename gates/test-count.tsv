@@ -10,7 +10,6 @@ burhan	--test=contract_sites	10
 burhan	--test=eisenstein_pilot	4
 burhan	--test=field_widths	7
 burhan	--test=gauss_transport	1
-burhan	--test=grassmann_mul_add_right	2
 burhan	--test=implication	1
 burhan	--test=integers	2
 burhan	--test=le_succ_cases	1

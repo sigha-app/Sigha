@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 58 `mod`, 1010 `use`, 1128 path expressions written in the code. Glob imports in this tree: **176**, in **104** of the 679 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 18. Read every count below with those in mind.
+Edges: 104 `mod`, 1000 `use`, 930 path expressions written in the code. Glob imports in this tree: **116**, in **82** of the 640 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,51 +231,34 @@ graph LR
 
 ### `burhan`
 
-134 modules.
+91 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
   crate__affine(["affine"])
-  crate__affine__tests(["affine::tests"])
   crate__artifact(["artifact"])
   crate__artifact__tests(["artifact::tests"])
   crate__attempt(["attempt"])
-  crate__attempt__tests(["attempt::tests"])
   crate__bits(["bits"])
   crate__bounds(["bounds"])
   crate__bridge(["bridge"])
   crate__c3(["c3"])
-  crate__c3__sign_tests(["c3::sign_tests"])
-  crate__c3__tests(["c3::tests"])
   crate__calc(["calc"])
   crate__calc__tests(["calc::tests"])
   crate__catalogue(["catalogue"])
   crate__catalogue__artifact_fingerprints(["catalogue::artifact_fingerprints"])
-  crate__catalogue__printed_form_tests(["catalogue::printed_form_tests"])
   crate__catalogue__tests(["catalogue::tests"])
   crate__cells(["cells"])
   crate__chain(["chain"])
-  crate__chain__tests(["chain::tests"])
-  crate__close(["close"])
-  crate__close__tests(["close::tests"])
-  crate__close_dag(["close_dag"])
-  crate__close_dag__counts(["close_dag::counts"])
-  crate__close_dag__tests(["close_dag::tests"])
   crate__compose(["compose"])
-  crate__compose__tests(["compose::tests"])
   crate__compose_cli(["compose_cli"])
   crate__contracts(["contracts"])
-  crate__contracts__tests(["contracts::tests"])
-  crate__counterexample(["counterexample"])
-  crate__counterexample__tests(["counterexample::tests"])
   crate__data(["data"])
   crate__data__depth_shape(["data::depth_shape"])
-  crate__data__probe(["data::probe"])
   crate__data__tests(["data::tests"])
   crate__defs(["defs"])
   crate__divmod(["divmod"])
-  crate__divmod__nearest_tests(["divmod::nearest_tests"])
   crate__dual(["dual"])
   crate__eisenstein(["eisenstein"])
   crate__eisenstein__coordinate_division_measured(["eisenstein::coordinate_division_measured"])
@@ -289,96 +272,69 @@ graph LR
   crate__eisenstein__tests(["eisenstein::tests"])
   crate__eisenstein__the_sign_is_what_the_bound_needs(["eisenstein::the_sign_is_what_the_bound_needs"])
   crate__eisenstein_nt(["eisenstein_nt"])
-  crate__eisenstein_nt__one_mul_on_the_axiom_path(["eisenstein_nt::one_mul_on_the_axiom_path"])
   crate__eisenstein_nt__tests(["eisenstein_nt::tests"])
   crate__elaborate(["elaborate"])
   crate__elaborate__tests(["elaborate::tests"])
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
   crate__fraction(["fraction"])
-  crate__fraction__script_probe(["fraction::script_probe"])
-  crate__fraction__tests(["fraction::tests"])
   crate__gauss(["gauss"])
-  crate__gauss__diagnose(["gauss::diagnose"])
-  crate__gauss__diagnose2(["gauss::diagnose2"])
-  crate__gauss__measure(["gauss::measure"])
   crate__gauss__tests(["gauss::tests"])
-  crate__grassmann(["grassmann"])
-  crate__grassmann__tests(["grassmann::tests"])
+  crate__induction(["induction"])
   crate__kernel(["kernel"])
   crate__kernel__tests(["kernel::tests"])
-  crate__kernel__trusted_lists(["kernel::trusted_lists"])
   crate__kraft(["kraft"])
-  crate__kraft__tests(["kraft::tests"])
   crate__lattice(["lattice"])
-  crate__lattice__tests(["lattice::tests"])
   crate__library(["library"])
-  crate__machine(["machine"])
   crate__measure(["measure"])
   crate__metric(["metric"])
-  crate__metric__measure_the_matrix_route(["metric::measure_the_matrix_route"])
-  crate__metric__tests(["metric::tests"])
   crate__neg(["neg"])
+  crate__numeral(["numeral"])
   crate__order(["order"])
   crate__order__antisym_tests(["order::antisym_tests"])
   crate__order__lt_tests(["order::lt_tests"])
-  crate__order__script_probe(["order::script_probe"])
   crate__parity(["parity"])
-  crate__parity__script_probe(["parity::script_probe"])
   crate__peano(["peano"])
   crate__peano__once_tests(["peano::once_tests"])
-  crate__peano__repeated_add_tests(["peano::repeated_add_tests"])
   crate__peano__report_tests(["peano::report_tests"])
   crate__peano__script_probe(["peano::script_probe"])
-  crate__peano__strong_induction_records(["peano::strong_induction_records"])
   crate__perm(["perm"])
-  crate__pi(["pi"])
-  crate__pi__tests(["pi::tests"])
   crate__pow(["pow"])
-  crate__prove(["prove"])
-  crate__prove__tests(["prove::tests"])
+  crate__preimage(["preimage"])
   crate__pua_policy(["pua_policy"])
-  crate__pua_policy__tests(["pua_policy::tests"])
   crate__recorder(["recorder"])
   crate__recorder__tests(["recorder::tests"])
   crate__script(["script"])
-  crate__script__tests(["script::tests"])
+  crate__simplify(["simplify"])
   crate__source(["source"])
   crate__source__tests(["source::tests"])
   crate__subtract(["subtract"])
   crate__sum(["sum"])
-  crate__sum__tests(["sum::tests"])
   crate__t2(["t2"])
   crate__t2__tests(["t2::tests"])
   crate__tactics(["tactics"])
   crate__tactics__tests(["tactics::tests"])
   crate__tensor(["tensor"])
-  crate__tensor__tests(["tensor::tests"])
+  crate__term_ops(["term_ops"])
+  crate__termination(["termination"])
+  crate__termination__tests(["termination::tests"])
   crate__tiff(["tiff"])
   crate__total(["total"])
   crate__triangle(["triangle"])
-  crate__triangle__tests(["triangle::tests"])
   crate__trig(["trig"])
-  crate__trig__tests(["trig::tests"])
   crate__tropical(["tropical"])
-  crate__tropical__tests(["tropical::tests"])
   crate__z(["z"])
-  crate__z__script_probe(["z::script_probe"])
-  crate__z__tests(["z::tests"])
   crate__zorder(["zorder"])
-  crate__zorder__measure_distance_bounds(["zorder::measure_distance_bounds"])
   crate__zorder__tests(["zorder::tests"])
-  crate__zorder__the_direction_of_associativity(["zorder::the_direction_of_associativity"])
 ```
 
 ### `burhan-parse`
 
-3 modules.
+2 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
-  crate__proof(["proof"])
   crate__reader(["reader"])
 ```
 
@@ -1088,7 +1044,7 @@ graph LR
 
 ### `xtask`
 
-62 modules.
+67 modules.
 
 ```mermaid
 graph LR
@@ -1118,6 +1074,8 @@ graph LR
   crate__guard(["guard"])
   crate__hooks(["hooks"])
   crate__json(["json"])
+  crate__kernel_doc(["kernel_doc"])
+  crate__kernel_doc__tests(["kernel_doc::tests"])
   crate__lanes(["lanes"])
   crate__laws(["laws"])
   crate__laws__tests(["laws::tests"])
@@ -1132,6 +1090,8 @@ graph LR
   crate__perf(["perf"])
   crate__predictions(["predictions"])
   crate__prepush(["prepush"])
+  crate__prepush__tests(["prepush::tests"])
+  crate__probes(["probes"])
   crate__prove(["prove"])
   crate__push(["push"])
   crate__push__tests(["push::tests"])
@@ -1146,6 +1106,7 @@ graph LR
   crate__statements(["statements"])
   crate__tables(["tables"])
   crate__test_count(["test_count"])
+  crate__test_errors(["test_errors"])
   crate__test_measurements(["test_measurements"])
   crate__test_measurements__tests(["test_measurements::tests"])
   crate__thread_sweep(["thread_sweep"])
@@ -1162,8 +1123,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1839 |
-| INFERRED | 357 |
+| EXTRACTED | 1694 |
+| INFERRED | 340 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1173,43 +1134,22 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | from | to | confidence |
 | --- | --- | --- |
 | `burhan-parse::crate` | `burhan-parse::crate` | INFERRED |
-| `burhan-parse::crate` | `burhan-parse::crate::proof` | INFERRED |
 | `burhan-parse::crate` | `burhan-parse::crate::reader` | INFERRED |
 | `burhan-parse::crate` | `burhan::crate::data` | INFERRED |
 | `burhan-parse::crate` | `burhan::crate::kernel` | INFERRED |
 | `burhan-parse::crate` | `sigha-formats::crate::axml` | INFERRED |
 | `burhan::crate` | `burhan::crate` | INFERRED |
-| `burhan::crate` | `sigha-base::crate` | INFERRED |
-| `burhan::crate` | `sigha-codecs::crate::media::video::h264::cavlc` | INFERRED |
-| `burhan::crate` | `sigha-codecs::crate::media::video::hevc::sps` | INFERRED |
-| `burhan::crate` | `sigha-formats::crate::axml` | INFERRED |
-| `burhan::crate` | `sigha-formats::crate::pdf` | INFERRED |
-| `burhan::crate` | `sigha-formats::crate::rtf` | INFERRED |
-| `burhan::crate` | `sigha-formats::crate::zip_write` | INFERRED |
 | `burhan::crate::affine` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::bounds` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::compose` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::counterexample` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::counterexample` | `sigha-base::crate::pixels` | INFERRED |
 | `burhan::crate::data` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::defs` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::divmod` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::eisenstein` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::eisenstein_nt` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::elaborate` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::gauss` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::grassmann` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kernel` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::kraft` | `burhan::crate::prove` | INFERRED |
-| `burhan::crate::machine` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::machine` | `sigha-base::crate::pixels` | INFERRED |
-| `burhan::crate::measure` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::pi` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::prove` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::script` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::sum` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::t2` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::tactics` | `sigha-base::crate` | INFERRED |
+| `burhan::crate::term_ops` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::trig` | `sigha-base::crate` | INFERRED |
 | `harness::crate` | `lawha::crate::term_probe` | INFERRED |
 | `harness::crate` | `lawha::crate::text` | INFERRED |
@@ -1334,6 +1274,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-draw::crate::draw::model` | `sigha-unit::crate` | INFERRED |
 | `sigha-draw::crate::draw::text` | `sigha-base::crate` | INFERRED |
 | `sigha-draw::crate::draw::view` | `sigha-base::crate` | INFERRED |
+| `sigha-formats::crate` | `sigha-base::crate` | INFERRED |
 | `sigha-formats::crate` | `sigha-compress::crate::deflate` | INFERRED |
 | `sigha-formats::crate` | `sigha-compress::crate::deflate::crc` | INFERRED |
 | `sigha-formats::crate` | `sigha-compress::crate::deflate::inflate` | INFERRED |
@@ -1372,6 +1313,26 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-formats::crate::pptx` | `sigha-model::crate` | INFERRED |
 | `sigha-formats::crate::rtf` | `sigha-model::crate` | INFERRED |
 | `sigha-formats::crate::tables` | `sigha-model::crate` | INFERRED |
+| `sigha-formats::crate::threemf` | `sigha-scene::crate::mesh` | INFERRED |
+| `sigha-formats::crate::threemf` | `sigha-scene::crate::mesh::loss` | INFERRED |
+| `sigha-formats::crate::xlsx` | `sigha-model::crate` | INFERRED |
+| `sigha-formats::crate::zip` | `sigha-base::crate::buf` | INFERRED |
+| `sigha-formats::crate::zip` | `sigha-base::crate::size` | INFERRED |
+| `sigha-formats::crate::zip` | `sigha-compress::crate::deflate` | INFERRED |
+| `sigha-formats::crate::zip` | `sigha-compress::crate::deflate::enc` | INFERRED |
+| `sigha-fuzz::crate` | `sigha-hash::crate::sha2` | INFERRED |
+| `sigha-fuzz::crate::target` | `sigha-compress::crate::deflate` | INFERRED |
+| `sigha-fuzz::crate::target` | `sigha-compress::crate::deflate::inflate` | INFERRED |
+| `sigha-ipc::crate::dispatch` | `sigha-json::crate` | INFERRED |
+| `sigha-ipc::crate::framing` | `sigha-base::crate` | INFERRED |
+| `sigha-ipc::crate::framing` | `sigha-ipc::crate::json` | INFERRED |
+| `sigha-ipc::crate::framing` | `sigha-json::crate` | INFERRED |
+| `sigha-ipc::crate::json` | `sigha-base::crate` | INFERRED |
+| `sigha-ipc::crate::json` | `sigha-json::crate` | INFERRED |
+| `sigha-ipc::crate::stage` | `sigha-json::crate` | INFERRED |
+| `sigha-ipc::crate::tool` | `sigha-ipc::crate::json` | INFERRED |
+| `sigha-ipc::crate::tool` | `sigha-json::crate` | INFERRED |
+| `sigha-ipc::crate::wire` | `sigha-json::crate` | INFERRED |
 
 ## Modules with a glob import
 
@@ -1379,14 +1340,14 @@ A glob brings names into a module with no edge written, so a count that passes t
 
 | module | glob imports |
 | --- | --- |
-| `crate` | 31 |
+| `crate` | 10 |
 | `crate::eisenstein` | 10 |
-| `crate::catalogue` | 5 |
-| `crate::order` | 5 |
-| `crate::peano` | 5 |
-| `crate::data` | 4 |
-| `crate::divmod` | 4 |
-| `crate::gauss` | 4 |
-| `crate::zorder` | 3 |
-| `crate::c3` | 2 |
+| `crate::catalogue` | 4 |
+| `crate::order` | 4 |
+| `crate::data` | 3 |
+| `crate::divmod` | 3 |
+| `crate::peano` | 3 |
+| `crate::enc::mp4_write` | 2 |
+| `crate::mac_abi` | 2 |
+| `crate::simd::sad` | 2 |
 

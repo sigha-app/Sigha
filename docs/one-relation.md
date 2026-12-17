@@ -29,7 +29,6 @@ are in it, each with theorems built on it, and they are not the same relation:
 | `w^2 + w + 1 = 0`, the Eisenstein relation | `eisenstein`, `eisenstein_nt`, `metric`, `trig` | **114** (`eisenstein` 84, `eisenstein_nt` 24, `metric` 3, `trig` 3) |
 | the integer pair `(a, b) ~ (c, d)` when `a + d = c + b` | `z`, `zorder` | **20** (`z` 14, `zorder` 6) |
 | `e^2 = 0`, the dual numbers on one generator | `dual` | **4** |
-| `x_i x_j = -x_j x_i` and `x_i^2 = 0`, the exterior algebra | `grassmann` | **5** |
 
 **This file is about the first one.** The other three are named here so that a reader does not
 take the singular in the title for a survey: the Eisenstein thread is the largest of the four by
