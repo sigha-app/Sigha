@@ -1,0 +1,42 @@
+# The aux_vars ratchet: one row per entry, the numbers it carried when the re-proof
+# job started. An entry that carries a `why:` line has been re-proved, and then the
+# gate refuses it unless aux_vars went strictly lower and steps did not rise, or the
+# fourth column says why the auxiliary variable cannot go. name<TAB>aux<TAB>steps<TAB>reason
+01_comm_add	3	4	
+02_assoc_add	3	4	
+03_distrib	3	4	
+04_unit_mul	3	4	
+05_one_left	3	4	
+06_comm_mul	3	4	
+07_assoc_mul	3	4	
+08_zero_left	3	4	
+09_binomial	3	4	
+10_two_distrib	3	4	
+11_mul_succ_right	3	4	
+12_succ_succ	3	4	
+13_zero_mul	1	2	
+14_zero_left_mul	2	3	
+15_four_vars	4	5	
+16_zero_add	1	2	
+17_mul_one	1	2	
+18_mul_zero	1	2	
+19_two_n	1	2	
+20_le_self_add	2	4	
+add_zero	1	2	
+and_intro	1	4	
+area_identity	2	3	
+case_split	2	8	
+even_or_odd	1	23	
+induction	2	8	
+le_refl	1	3	
+norm_identity	3	4	
+norm_identity_extra_parens	3	4	
+or_elim	1	8	
+power_unique_at_an_exponent	3	10	
+refute_eight_is_nine	0	3	
+refute_pow_zero_is_two	0	7	
+succ_in_sum	2	3	
+succ_one	1	2	
+succ_plus_one	1	2	
+succ_product	2	3	
+zero_times	1	2	

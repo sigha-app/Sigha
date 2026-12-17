@@ -142,7 +142,10 @@ fn entry_text(root: &Path, name: &str) -> Result<String, String> {
             continue;
         }
         if inside {
-            if line.starts_with("source: ") || line.starts_with("state: ") {
+            if line.starts_with("source: ")
+                || line.starts_with("state: ")
+                || line.starts_with("why: ")
+            {
                 continue;
             }
             out.push_str(line);
@@ -155,21 +158,142 @@ fn entry_text(root: &Path, name: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// Whether the entry carries its `why:` line, which is the mark of a re-proof.
+///
+/// The line is a header beside `source:` and `state:`: the interpreter never sees
+/// it, and the ratchet reads it from the library text rather than from the script.
+fn entry_has_why(root: &Path, name: &str) -> bool {
+    let path = root.join("crates/burhan/library.proofs");
+    let Ok(text) = std::fs::read_to_string(path) else { return false };
+    let mut inside = false;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("=== ") {
+            if inside {
+                return false;
+            }
+            inside = rest.trim() == name;
+            continue;
+        }
+        if inside && line.starts_with("why: ") {
+            return true;
+        }
+    }
+    false
+}
+
+/// The `aux_vars` ratchet: the numbers an entry carried when the re-proof job
+/// started, and the reason it cannot go lower when it cannot.
+///
+/// A row that carries a `why:` line has been re-proved, and a re-proof has to buy
+/// something: `aux_vars` strictly lower than the baseline, and a step count that did
+/// not rise. The fourth column is how an entry says, in one line, what forces the
+/// auxiliary variable - and an entry with a reason is held to the step count only.
+const RATCHET: &str = "gates/probes-ratchet.tsv";
+
+/// `name -> (aux before, steps before, the reason it cannot go lower)`.
+fn ratchet(root: &Path) -> BTreeMap<String, (usize, usize, String)> {
+    let mut out = BTreeMap::new();
+    let Ok(text) = std::fs::read_to_string(root.join(RATCHET)) else {
+        return out;
+    };
+    for line in text.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() < 4 {
+            continue;
+        }
+        let (Ok(aux), Ok(steps)) = (f[1].trim().parse(), f[2].trim().parse()) else { continue };
+        out.insert(f[0].trim().to_string(), (aux, steps, f[3].trim().to_string()));
+    }
+    out
+}
+
+/// The variants an entry's owner tried and threw away, with the measure each one
+/// had: `gates/matrix/withdrawn.tsv`, rows whose first column is
+/// `library/<entry>/<variant>` and whose fourth column carries `aux=<n> steps=<n>`.
+///
+/// One proof per entry, and the one that stays is the one with the lowest
+/// `aux_vars`; a tie goes to the lower step count. A variant that measured better
+/// than the entry it lost to is a variant that was kept the wrong way round.
+fn library_variants(root: &Path) -> Vec<(String, usize, usize)> {
+    let mut out = Vec::new();
+    let Ok(text) = std::fs::read_to_string(root.join("gates/matrix/withdrawn.tsv")) else {
+        return out;
+    };
+    for line in text.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() < 4 || !f[0].starts_with("library/") {
+            continue;
+        }
+        let mut it = f[0].trim().splitn(3, '/');
+        let (_, Some(entry)) = (it.next(), it.next()) else { continue };
+        let aux = f[3].split_whitespace().find_map(|w| w.strip_prefix("aux=")).and_then(|v| v.parse().ok());
+        let steps = f[3].split_whitespace().find_map(|w| w.strip_prefix("steps=")).and_then(|v| v.parse().ok());
+        if let (Some(aux), Some(steps)) = (aux, steps) {
+            out.push((entry.to_string(), aux, steps));
+        }
+    }
+    out
+}
+
 fn script_row(root: &Path, row: &Row) -> Result<(), String> {
     let name = row.file.rsplit('/').next().unwrap_or(&row.file);
     let name = name.rsplit_once('.').map(|(a, _)| a).unwrap_or(name);
     let text_of_entry = entry_text(root, name)?;
     let tmp = std::env::temp_dir().join(format!("probe-{name}.script"));
-    std::fs::write(&tmp, text_of_entry).map_err(|e| format!("cannot write {tmp:?}: {e}"))?;
+    std::fs::write(&tmp, &text_of_entry).map_err(|e| format!("cannot write {tmp:?}: {e}"))?;
     let path = tmp.to_string_lossy().to_string();
     let (ok, text) = call(root, "./target/debug/burhan-script", &[&path])?;
-    let steps = text
-        .split_whitespace()
-        .find_map(|w| w.strip_prefix("kernel_steps=").or_else(|| w.strip_prefix("steps=")))
-        .map(|s| s.to_string());
+    let number = |key: &str| -> Option<usize> {
+        text.split_whitespace()
+            .find_map(|w| w.strip_prefix(key))
+            .and_then(|v| v.parse().ok())
+    };
+    let steps = number("kernel_steps=").or_else(|| number("steps=")).map(|n| n.to_string());
+    let aux = number("aux_vars=");
     match (ok, row.steps.is_empty()) {
         (true, false) => match steps {
-            Some(got) if got == row.steps => Ok(()),
+            Some(got) if got == row.steps => {
+                // The row closes, so the ratchet has something to say about it when
+                // the entry has been re-proved.
+                let reproved = entry_has_why(root, name);
+                if let (true, Some((aux_before, steps_before, reason))) =
+                    (reproved, ratchet(root).get(name).cloned())
+                {
+                    let steps_now: usize = got.parse().unwrap_or(0);
+                    let aux_now = aux.ok_or_else(|| {
+                        format!("{}: a re-proved entry printed no aux_vars", row.name)
+                    })?;
+                    if steps_now > steps_before {
+                        return Err(format!(
+                            "{}: steps rose from {steps_before} to {steps_now} (aux_vars {aux_before} -> {aux_now}), and a re-proof may not cost more steps",
+                            row.name
+                        ));
+                    }
+                    // One proof per entry: the one that stays is the one with the
+                    // lowest `aux_vars`, and a tie goes to the lower step count.
+                    for (entry, v_aux, v_steps) in library_variants(root) {
+                        if entry != name {
+                            continue;
+                        }
+                        if aux_now > v_aux || (aux_now == v_aux && steps_now > v_steps) {
+                            return Err(format!(
+                                "{}: keeps a proof at aux_vars={aux_now} steps={steps_now}, and the variant in the withdrawal table measured aux_vars={v_aux} steps={v_steps} - the lower one is the one that stays",
+                                row.name
+                            ));
+                        }
+                    }
+                    if aux_now >= aux_before && reason.is_empty() {
+                        return Err(format!(
+                            "{}: aux_vars is {aux_now} and was {aux_before} (steps {steps_before} -> {steps_now}), so the re-proof bought nothing and the entry records no reason why the auxiliary variable cannot go",
+                            row.name
+                        ));
+                    }
+                }
+                Ok(())
+            }
             Some(got) => Err(format!("{}: closes at steps={got} and the row says {}", row.name, row.steps)),
             None => Err(format!("{}: exited 0 and printed no step count", row.name)),
         },
