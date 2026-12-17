@@ -2318,6 +2318,180 @@ fn rewrite_goal<'e>(
     Ok((Prop::Eq(l2, r2), build))
 }
 
+
+/// A polynomial back to a term: the monomials summed, a coefficient as a product.
+///
+/// `poly_of` is what `identity` decides with, so a term built from a `Poly` is a
+/// term `identity` will read as that polynomial - which is what lets the step below
+/// show each side equal to a spelling that has the matched part as a subterm.
+fn poly_to_term(p: &Poly) -> Term {
+    let mut sum: Option<Term> = None;
+    for (c, m) in p {
+        if *c == 0 {
+            continue;
+        }
+        let mut mono: Option<Term> = None;
+        for v in m {
+            mono = Some(match mono {
+                None => v.clone(),
+                Some(a) => Term::mul(a, v.clone()),
+            });
+        }
+        let atom = mono.unwrap_or_else(|| Term::lit(1));
+        let term = if *c == 1 {
+            atom
+        } else {
+            Term::mul(Term::lit(*c), atom)
+        };
+        sum = Some(match sum {
+            None => term,
+            Some(a) => Term::add(a, term),
+        });
+    }
+    sum.unwrap_or_else(|| Term::lit(0))
+}
+
+/// `goal - part`, monomial by monomial, or `None` when `part` is not a
+/// sub-multiset of `goal`.
+///
+/// This is the matcher the rewrite below needs: `1 + k0*q + q + r` does not contain
+/// `r + 1` as a term, and it does contain it as a sub-polynomial. Coefficients count:
+/// `2*x` is not a sub-polynomial of `x`.
+fn sub_poly(goal: &Poly, part: &Poly) -> Option<Poly> {
+    let mut rest = goal.clone();
+    for (c, m) in part {
+        let mut found = false;
+        for (rc, rm) in rest.iter_mut() {
+            if rm == m && *rc >= *c {
+                *rc -= *c;
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            return None;
+        }
+    }
+    rest.retain(|(c, _)| *c > 0);
+    Some(rest)
+}
+
+/// `rewrite <a> = <b>` where the equation bites a sub-polynomial, not a subterm.
+///
+/// After `rewrite n = q*(k0 + 1) + r` the goal is `(q*(k0+1)+r)+1 = (q+1)*(k0+1)+0`,
+/// and the second equation `r + 1 + 0 = k0 + 1` occurs nowhere in it as a term: the
+/// `1` sits at the front of the normal form and the `r` at the end. The maths is
+/// still substitution of equals, done inside the normal form the tree already has,
+/// so the matcher is multiset inclusion over `poly_of`'s monomials.
+///
+/// The bridge is kernel work and nothing else: each side is shown equal to a
+/// spelling by `identity`, the hypothesis is lifted to the matched part by `trans`,
+/// and the goal comes back by `subst_eq`. No rule is added and nothing here decides
+/// arithmetic.
+fn sub_polynomial_rewrite<'e>(
+    env: &'e Env,
+    from: &Term,
+    to: &Term,
+    goal: &Prop,
+    number: usize,
+) -> Result<(Prop, Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>), String> {
+    let (l, r) = match goal {
+        Prop::Eq(l, r) => (l.clone(), r.clone()),
+        _ => {
+            return Err(format!(
+                "step {number} (`rewrite`): the goal is not an equation"
+            ))
+        }
+    };
+    let normal = |t: &Term| -> Result<Term, String> {
+        env.normal(t)
+            .map(|(n, _)| n)
+            .map_err(|e| format!("step {number} (`rewrite`): {e:?}"))
+    };
+    // Owned, because the bridge below moves them into the builder.
+    let (from, to) = (from.clone(), to.clone());
+    let (ln, rn) = (normal(&l)?, normal(&r)?);
+    let (hn_from, hn_to) = (normal(&from)?, normal(&to)?);
+    let poly = |t: &Term| -> Result<Poly, String> {
+        poly_of("add", "mul", t).ok_or_else(|| {
+            format!(
+                "step {number} (`rewrite`): `{}` is not a polynomial in `add` and `mul`",
+                crate::peano::show_term(t)
+            )
+        })
+    };
+    let (p_ln, p_rn) = (poly(&ln)?, poly(&rn)?);
+    let (p_from, p_to) = (poly(&hn_from)?, poly(&hn_to)?);
+    // Which side of the goal, which orientation of the hypothesis, the part that was
+    // matched, what it becomes, and what is left of the side.
+    let mut chosen: Option<(bool, bool, Poly, Poly, Poly)> = None;
+    for (left, side) in [(true, &p_ln), (false, &p_rn)] {
+        for (forward, part, target) in [(true, &p_from, &p_to), (false, &p_to, &p_from)] {
+            if let Some(rest) = sub_poly(side, part) {
+                chosen = Some((left, forward, part.clone(), target.clone(), rest));
+                break;
+            }
+        }
+        if chosen.is_some() {
+            break;
+        }
+    }
+    let Some((left, forward, part, target, rest)) = chosen else {
+        return Err(format!(
+            "step {number} (`rewrite`): neither side of the normalised hypothesis `{} = {}` is a \
+             sub-polynomial of the normalised goal `{} = {}`",
+            crate::peano::show_term(&hn_from),
+            crate::peano::show_term(&hn_to),
+            crate::peano::show_term(&ln),
+            crate::peano::show_term(&rn)
+        ));
+    };
+    let m_term = poly_to_term(&part);
+    let target_term = poly_to_term(&target);
+    let rest_term = poly_to_term(&rest);
+    let spelled = Term::add(target_term.clone(), rest_term.clone());
+    // Substituted, then normalised again: the goal the rest of the script works on
+    // is the normal form of the substitution, which is the shape `identity` reads.
+    let spelled_normal = normal(&spelled)?;
+    let new_goal = if left {
+        Prop::Eq(spelled_normal.clone(), rn.clone())
+    } else {
+        Prop::Eq(ln.clone(), spelled_normal.clone())
+    };
+    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t: Thm| {
+        // `m = target`: the matched part equals what it becomes. The part is the
+        // hypothesis's left side up to `identity` (or its right side, when the
+        // orientation is the other one), and the hypothesis supplies the rest.
+        let (m_is, other) = if forward {
+            (from.clone(), to.clone())
+        } else {
+            (to.clone(), from.clone())
+        };
+        let id_m = identity(env, &Prop::Eq(m_term.clone(), m_is.clone()))?;
+        let assumed = assume(env, &Prop::Eq(from.clone(), to.clone()))?;
+        let step = if forward {
+            trans(env, &assumed, &identity(env, &Prop::Eq(other.clone(), target_term.clone()))?)?
+        } else {
+            trans(env, &sym(env, &assumed)?, &identity(env, &Prop::Eq(other.clone(), target_term.clone()))?)?
+        };
+        let lifted = trans(env, &id_m, &step)?;
+        let side = if left { Side::Left } else { Side::Right };
+        // Backwards: the proof is of the spelled goal and this step hands back the
+        // goal before it, one identity at a time.
+        let id_spelling = identity(env, &Prop::Eq(spelled.clone(), spelled_normal.clone()))?;
+        let at_spelled = subst_eq(env, &id_spelling, &t, side, true)?;
+        let at_part = subst_eq(env, &lifted, &at_spelled, side, true)?;
+        let spelled_eq = Term::add(m_term.clone(), rest_term.clone());
+        let normal_side = if left { ln.clone() } else { rn.clone() };
+        let id_whole = identity(env, &Prop::Eq(spelled_eq, normal_side.clone()))?;
+        let at_normal = subst_eq(env, &id_whole, &at_part, side, false)?;
+        let goal_side = if left { l.clone() } else { r.clone() };
+        let id_goal = identity(env, &Prop::Eq(goal_side, normal_side))?;
+        subst_eq(env, &id_goal, &at_normal, side, true)
+    });
+    Ok((new_goal, build))
+}
+
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
@@ -2412,7 +2586,7 @@ pub fn run_script_traced<'e>(
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
                 let right = crate::elaborate::expr(b)
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
-                let want = Prop::Eq(left, right);
+                let want = Prop::Eq(left.clone(), right.clone());
                 let shown = match &want {
                     Prop::Eq(a, b) => format!(
                         "{} = {}",
@@ -2447,8 +2621,7 @@ pub fn run_script_traced<'e>(
                         }
                     ));
                 };
-                let word = format!("rewrite {shown}");
-                let (new_goal, build) = rewrite_goal(env, &h, &goal, &word, number)?;
+                let (new_goal, build) = sub_polynomial_rewrite(env, &left, &right, &goal, number)?;
                 goal = new_goal;
                 builds.push(build);
             }
