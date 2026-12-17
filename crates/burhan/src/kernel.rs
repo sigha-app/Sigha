@@ -1314,19 +1314,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn add_zero_closes_on_the_nineteen_rules() {
-        let t = add_zero(&env()).expect("add_zero closes");
-        println!("kernel2 add_zero {}", t.measure_line());
-        assert_eq!(t.aux_vars(), 1);
-        assert_eq!(
-            t.concl(),
-            &Prop::All(
-                "n".to_string(),
-                Box::new(Prop::Eq(Term::add(Term::var("n"), Term::lit(0)), Term::var("n")))
-            )
-        );
-    }
+    // `add_zero_closes_on_the_nineteen_rules` lived here. The law is a row in
+    // `gates/probes.tsv` now - `proofs/add_zero.script`, `intros; identity`, two steps -
+    // and the row is a script the kernel runs, so the test that asserted the same
+    // theorem by hand has nothing left to add.
 
     #[test]
     fn add_assoc_closes_on_the_nineteen_rules() {
