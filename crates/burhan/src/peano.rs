@@ -64,13 +64,9 @@ pub fn repeated_sum(n: u128, x: &Term) -> Term {
 
 
 /// `n + m = m + n`, for every `n`, `m`. Induct on `n`, hold `m` fixed.
-pub const ADD_COMM_SCRIPT: &str =
-    "script 1\ngoal: forall n. forall m. n + m = m + n\nsteps:\n  intros\n  identity\n";
 
 
 /// `(n + m) + k = n + (m + k)`, for every `n`, `m`, `k`.
-pub const ADD_ASSOC_SCRIPT: &str =
-    "script 1\ngoal: forall n. forall m. forall k. (n + m) + k = n + (m + k)\nsteps:\n  intros\n  identity\n";
 
 
 /// `m * 0 = 0`, for every `m`.
@@ -84,8 +80,6 @@ pub const MUL_ZERO: &str =
 
 
 /// `n * m = m * n`, for every `n`, `m`.
-pub const MUL_COMM_SCRIPT: &str =
-    "script 1\ngoal: forall n. forall m. n * m = m * n\nsteps:\n  intros\n  identity\n";
 
 
 /// `(a * b) * c = a * (b * c)`, for every `a`, `b`, `c`.
@@ -101,8 +95,6 @@ pub const MUL_ASSOC: &str =
 
 
 /// `a * (c + d) = a * c + a * d`, for every `a`, `c`, `d`.
-pub const DISTRIB_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall c. forall d. a * (c + d) = a * c + a * d\nsteps:\n  intros\n  identity\n";
 
 
 
@@ -121,8 +113,6 @@ pub const DISTRIB_SCRIPT: &str =
 /// `distrib` states `x * (y + z) = x*y + x*z`, so a sum on the left of a product
 /// had no law at all. Three steps and no induction: commute the product, split
 /// it, commute the two halves back.
-pub const MUL_DISTRIB_RIGHT_SCRIPT: &str =
-    "script 1\ngoal: forall x. forall y. forall z. ((y + z) * x) = ((y * x) + (z * x))\nsteps:\n  intros\n  identity\n";
 
 
 
@@ -515,28 +505,6 @@ cell! {
     note: "-",
 }
 
-/// Every theorem this module states as a script, run through the kernel.
-///
-/// The script is the proof now: the statement is in the script's goal and the
-/// proof is its steps, so a theorem here is the result of walking one. A script
-/// that does not run stops the caller with the runner's own message instead of
-/// leaving its row out of the catalogue - a name with no theorem behind it is
-/// the shape the index exists to refuse.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    let env = crate::kernel::Env::nat();
-    let mut out = Vec::new();
-    for (name, script) in [
-        ("add_comm", ADD_COMM_SCRIPT),
-        ("add_assoc", ADD_ASSOC_SCRIPT),
-        ("mul_comm", MUL_COMM_SCRIPT),
-        ("distrib", DISTRIB_SCRIPT),
-        ("mul_distrib_right", MUL_DISTRIB_RIGHT_SCRIPT),
-    ] {
-        let theorem = crate::kernel::run_script(&env, script).map_err(Error::Refused)?;
-        out.push((name, theorem));
-    }
-    Ok(out)
-}
 
 
 #[cfg(test)]

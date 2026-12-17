@@ -154,32 +154,12 @@ fn w_norm(a: &Point) -> Z {
 /// A right angle is not a statement of this module: `a^2 + b^2` is the norm of the
 /// Gaussian integers, a different lattice, and `a^2 + b^2 = c^2` is false for a
 /// pair of naturals, so there is no theorem of that shape to write.
-pub const THREE_FOUR_FIVE_IS_A_PYTHAGOREAN_TRIPLE_SCRIPT: &str =
-    "script 1\ngoal: (9 + 16) = (5 * 5)\nsteps:\n  intros\n  identity\n";
 
 
 /// The heading `peano::report` prints this module under.
 pub const LABEL: &str = "derived about the law of cosines";
 
 
-/// Every theorem this module states as a script, run through the kernel.
-///
-/// The script is the proof now: the statement is in the script's goal and the
-/// proof is its steps, so a theorem here is the result of walking one. A script
-/// that does not run stops the caller with the runner's own message instead of
-/// leaving its row out of the catalogue - a name with no theorem behind it is
-/// the shape the index exists to refuse.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    let env = crate::kernel::Env::nat();
-    let mut out = Vec::new();
-    for (name, script) in [
-        ("three_four_five_is_a_pythagorean_triple", THREE_FOUR_FIVE_IS_A_PYTHAGOREAN_TRIPLE_SCRIPT),
-    ] {
-        let theorem = crate::kernel::run_script(&env, script).map_err(Error::Refused)?;
-        out.push((name, theorem));
-    }
-    Ok(out)
-}
 
 
 #[cfg(test)]

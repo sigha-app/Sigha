@@ -147,22 +147,16 @@ pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
 /// This is `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`, with the distance
 /// `k` the norm already carries. Both sides are carried to `4*(k*k + (v*v + v*k))`:
 /// nothing is subtracted, so a bound on the norm is a bound on two squares.
-pub const FOUR_NORM_SCRIPT: &str =
-    "script 1\ngoal: forall v. forall k. (4 * ((k * k) + ((v + k) * v))) = ((((v + k) + v) * ((v + k) + v)) + (3 * (k * k)))\nsteps:\n  intros\n  identity\n";
 
 
 /// `((v+k)+v)*((v+k)+v) = 4*(v*v + v*k) + k*k`: the square of the sum, with the
 /// numeral work done by `four_at`.
 ///
 /// The right-hand side of `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`.
-pub const SUM_SQUARE_AT_SCRIPT: &str =
-    "script 1\ngoal: forall v. forall k. (((v + k) + v) * ((v + k) + v)) = ((4 * ((v * v) + (v * k))) + (k * k))\nsteps:\n  intros\n  identity\n";
 
 
 
 /// `3*x = (x+x) + x`: the numeral three is two plus one.
-pub const THREE_AT_SCRIPT: &str =
-    "script 1\ngoal: forall x. (3 * x) = ((x + x) + x)\nsteps:\n  intros\n  identity\n";
 
 
 /// `(x+x)*(x+x) = 4*(x*x)`: the square of a double is four times the square.
@@ -170,8 +164,6 @@ pub const THREE_AT_SCRIPT: &str =
 /// The two coordinates of a point are each at most half the bound, so the bound
 /// on a coordinate is stated at its double; a bound on a square then has to read
 /// the doubled coordinate's square as four squares, and this is that step.
-pub const DOUBLE_SQUARE_SCRIPT: &str =
-    "script 1\ngoal: forall x. ((x + x) * (x + x)) = (4 * (x * x))\nsteps:\n  intros\n  identity\n";
 
 
 /// `(x+x)*(y+y) = 4*(x*y)`: a double times a double is four times the product.
@@ -179,8 +171,6 @@ pub const DOUBLE_SQUARE_SCRIPT: &str =
 /// The cross term `u*v` of the form is bounded by the product of the two
 /// doubled coordinates, and this is the step that reads that product back as
 /// four times `u*v`.
-pub const DOUBLE_MUL_SCRIPT: &str =
-    "script 1\ngoal: forall x. forall y. ((x + x) * (y + y)) = (4 * (x * y))\nsteps:\n  intros\n  identity\n";
 
 
 
@@ -370,46 +360,32 @@ fn norm_negative_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
 /// A squared sum hands back its cross term twice, once from each order of the two
 /// factors, and a coefficient of three on each makes six. The kernel has no
 /// scalar multiplication to lean on: the six comes from `(3+3)*x`.
-pub const TWICE_THREE_SCRIPT: &str =
-    "script 1\ngoal: forall x. ((3 * x) + (3 * x)) = (6 * x)\nsteps:\n  intros\n  identity\n";
 
 
 /// `3*(ad+bc)² = 3a²d² + 6abcd + 3b²c²`: the cross square of the identity with its
 /// coefficient carried through and its two middle terms added together.
-pub const CROSS_SIX_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall b. forall c. forall d. (3 * (((a * d) + (b * c)) * ((a * d) + (b * c)))) = (((3 * ((a * d) * (a * d))) + (3 * ((b * c) * (a * d)))) + ((3 * ((a * d) * (b * c))) + (3 * ((b * c) * (b * c)))))\nsteps:\n  intros\n  identity\n";
 
 
 /// `(x*y)*(z*w) = (x*z)*(y*w)`: `y` and `z` trade places across the two halves.
 ///
 /// Five steps and nothing else moves: `z` is brought inside the first half, traded
 /// with `y`, and taken back out.
-pub const REGROUP_SCRIPT: &str =
-    "script 1\ngoal: forall x. forall y. forall z. forall w. ((x * y) * (z * w)) = ((x * z) * (y * w))\nsteps:\n  intros\n  identity\n";
 
 
 /// `(a*a)*(3*(d*d)) = 3*((a*a)*(d*d))`: the coefficient three comes out of the
 /// right factor.
-pub const PULL_THREE_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall d. ((a * a) * (3 * (d * d))) = (3 * ((a * a) * (d * d)))\nsteps:\n  intros\n  identity\n";
 
 
 /// `(3*(b*b))*(3*(d*d)) = 9*((b*d)*(b*d))`: the two threes make a nine, and the
 /// two squares of a product are the square of the product.
-pub const PULL_NINE_SCRIPT: &str =
-    "script 1\ngoal: forall b. forall d. ((3 * (b * b)) * (3 * (d * d))) = (9 * ((b * d) * (b * d)))\nsteps:\n  intros\n  identity\n";
 
 
 /// The left side of the identity, carried to one shape: five terms,
 /// `a²c² + 3(b²c²) + 3(a²d²) + 9(bd)² + 6abcd`.
-pub const BRAHMA_LEFT_NORM_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall b. forall c. forall d. ((((a * a) + (3 * (b * b))) * ((c * c) + (3 * (d * d)))) + (6 * ((a * b) * (c * d)))) = (((((a * a) * (c * c)) + (3 * ((b * b) * (c * c)))) + ((3 * ((a * a) * (d * d))) + (9 * ((b * d) * (b * d))))) + (6 * ((a * b) * (c * d))))\nsteps:\n  intros\n  identity\n";
 
 
 
 /// The right side of the identity, carried to the left side's five terms.
-pub const BRAHMA_RIGHT_NORM_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall b. forall c. forall d. ((((a * c) * (a * c)) + (9 * ((b * d) * (b * d)))) + (3 * (((a * d) + (b * c)) * ((a * d) + (b * c))))) = ((((a * c) * (a * c)) + (9 * ((b * d) * (b * d)))) + (((3 * ((a * a) * (d * d))) + (6 * ((a * b) * (c * d)))) + (3 * ((b * b) * (c * c)))))\nsteps:\n  intros\n  identity\n";
 
 
 /// The closed Brahmagupta identity:
@@ -418,35 +394,23 @@ pub const BRAHMA_RIGHT_NORM_SCRIPT: &str =
 /// Both sides are carried to the same five terms and matched. Nothing is
 /// subtracted and nothing is divided, so it holds at zero coordinates as well; the
 /// difference `ac - 3bd` enters later, through its square.
-pub const BRAHMA_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall b. forall c. forall d. ((((a * a) + (3 * (b * b))) * ((c * c) + (3 * (d * d)))) + (6 * ((a * b) * (c * d)))) = ((((a * c) * (a * c)) + (9 * ((b * d) * (b * d)))) + (3 * (((a * d) + (b * c)) * ((a * d) + (b * c)))))\nsteps:\n  intros\n  identity\n";
 
 
 /// `(3*x)*(3*x) = 9*(x*x)`: two threes on one factor make a nine.
-pub const PULL_NINE_AT_SCRIPT: &str =
-    "script 1\ngoal: forall x. ((3 * x) * (3 * x)) = (9 * (x * x))\nsteps:\n  intros\n  identity\n";
 
 
 /// `(b*d)*(a*c) = (a*b)*(c*d)`: the product of the two coordinates read one way is
 /// the four coordinates read the other.
-pub const BD_AC_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall b. forall c. forall d. ((b * d) * (a * c)) = ((a * b) * (c * d))\nsteps:\n  intros\n  identity\n";
 
 
 /// `6*(3*x) = 18*x`: six threes are eighteen.
-pub const SIX_TIMES_THREE_SCRIPT: &str =
-    "script 1\ngoal: forall x. (6 * (3 * x)) = (18 * x)\nsteps:\n  intros\n  identity\n";
 
 
 /// `k*(3*x) = 3*(k*x)`: the coefficient comes out of the factor the distance
 /// multiplies.
-pub const K_TIMES_THREE_SCRIPT: &str =
-    "script 1\ngoal: forall x. forall k. (k * (3 * x)) = (3 * (k * x))\nsteps:\n  intros\n  identity\n";
 
 
 /// `9*x + 9*x = 18*x`: the two nines of a doubled term come back as eighteen.
-pub const TWICE_NINE_SCRIPT: &str =
-    "script 1\ngoal: forall x. ((9 * x) + (9 * x)) = (18 * x)\nsteps:\n  intros\n  identity\n";
 
 
 
@@ -455,22 +419,16 @@ pub const TWICE_NINE_SCRIPT: &str =
 ///
 /// This is `(ac)²` once the hypothesis says `3*(b*d) + k = a*c`, written without
 /// the hypothesis so that it is a statement about the terms themselves.
-pub const THREE_BD_SQUARE_SCRIPT: &str =
-    "script 1\ngoal: forall k. forall b. forall d. ((((3 * (b * d)) * (3 * (b * d))) + (k * (3 * (b * d)))) + (((3 * (b * d)) * k) + (k * k))) = ((k * k) + ((9 * ((b * d) * (b * d))) + (6 * ((b * d) * k))))\nsteps:\n  intros\n  identity\n";
 
 
 
 
 /// `2*x = x + x`: the numeral two is one plus one.
-pub const TWO_AT_SCRIPT: &str =
-    "script 1\ngoal: forall x. (2 * x) = (x + x)\nsteps:\n  intros\n  identity\n";
 
 
 
 /// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened: `(a*d + b*c)*(a*d + b*c)`
 /// as a sum of three monomials.
-pub const CROSS_SQUARE_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall b. forall c. forall d. (((a * d) + (b * c)) * ((a * d) + (b * c))) = ((((a * d) * (a * d)) + ((b * c) * (a * d))) + (((a * d) * (b * c)) + ((b * c) * (b * c))))\nsteps:\n  intros\n  identity\n";
 
 
 
@@ -493,8 +451,6 @@ fn holds(e: &Term, target: &Term) -> bool {
 }
 
 /// `(x+y) + (z+w) = (x+z) + (y+w)`: four summands, two pairings.
-pub const REGROUP4_SCRIPT: &str =
-    "script 1\ngoal: forall x. forall y. forall z. forall w. ((x + y) + (z + w)) = ((x + z) + (y + w))\nsteps:\n  intros\n  identity\n";
 
 
 
@@ -812,8 +768,6 @@ fn w_prefix(ws: &[Term], m: usize) -> Vec<Option<Term>> {
 /// The mixed sign is `p^2 + pq + q^2`, and four of it is `(2p+q)^2 + 3q^2` - the
 /// same shape at `m = 2p+q` and `d = q`, which is what lets the sharp chain run
 /// unchanged on the other two corners of the fundamental parallelogram.
-pub const FOUR_SUM_FORM_SCRIPT: &str =
-    "script 1\ngoal: forall p. forall q. (4 * (((p * p) + (p * q)) + (q * q))) = ((((2 * p) + q) * ((2 * p) + q)) + (3 * (q * q)))\nsteps:\n  intros\n  identity\n";
 
 
 
@@ -970,8 +924,6 @@ fn omega2_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term
 /// missing to make it `4*(m+k)^2`. Both sides are carried to a sum of the three
 /// atoms `m*m`, `m*k`, `k*k`, and the two are the same sum - four `m*m`, eight
 /// `m*k`, four `k*k` - so `align` closes it once the expansions are written.
-pub const FOUR_SUM_SQUARE_SCRIPT: &str =
-    "script 1\ngoal: forall m. forall k. ((3 * (m * m)) + (((m + (2 * k)) * (m + (2 * k))) + (4 * (m * k)))) = (4 * ((m + k) * (m + k)))\nsteps:\n  intros\n  identity\n";
 
 
 /// `3*(1*1 + 2*1) = 3*3`: the bound `3*N(r) <= N(beta)` is attained, so the
@@ -987,8 +939,6 @@ pub const FOUR_SUM_SQUARE_SCRIPT: &str =
 /// sides are numerals and `eval_lit` is the whole proof. The bound itself, for
 /// every pair and every `N`, is the region lemma that is not in the tree yet;
 /// this theorem is what says the constant in it is the right one.
-pub const SHARP_BOUND_ATTAINED_SCRIPT: &str =
-    "script 1\ngoal: (3 * ((1 * 1) + (2 * 1))) = (3 * 3)\nsteps:\n  intros\n  identity\n";
 
 
 /// The heading `peano::report` prints this module under.
@@ -1001,8 +951,6 @@ pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
 /// integer coordinates of `a*c - 3*b*d` actually form. Both sides are the same
 /// six products; the point is the shape, because `(a*c)*(3*(b*d))` is the first
 /// coordinate of `k*k` for `k = a*c - 3*b*d` read as a pair.
-pub const SIX_IS_K_PRODUCTS_SCRIPT: &str =
-    "script 1\ngoal: forall a. forall b. forall c. forall d. (6 * ((a * b) * (c * d))) = (((a * c) * (3 * (b * d))) + ((3 * (b * d)) * (a * c)))\nsteps:\n  intros\n  identity\n";
 
 
 
@@ -1016,49 +964,6 @@ pub const SIX_IS_K_PRODUCTS_SCRIPT: &str =
 
 
 
-/// Every theorem this module states as a script, run through the kernel.
-///
-/// The script is the proof now: the statement is in the script's goal and the
-/// proof is its steps, so a theorem here is the result of walking one. A script
-/// that does not run stops the caller with the runner's own message instead of
-/// leaving its row out of the catalogue - a name with no theorem behind it is
-/// the shape the index exists to refuse.
-pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    let env = crate::kernel::Env::nat();
-    let mut out = Vec::new();
-    for (name, script) in [
-        ("four_norm", FOUR_NORM_SCRIPT),
-        ("sum_square_at", SUM_SQUARE_AT_SCRIPT),
-        ("three_at", THREE_AT_SCRIPT),
-        ("double_square", DOUBLE_SQUARE_SCRIPT),
-        ("double_mul", DOUBLE_MUL_SCRIPT),
-        ("twice_three", TWICE_THREE_SCRIPT),
-        ("cross_six", CROSS_SIX_SCRIPT),
-        ("regroup", REGROUP_SCRIPT),
-        ("pull_three", PULL_THREE_SCRIPT),
-        ("pull_nine", PULL_NINE_SCRIPT),
-        ("brahma_left_norm", BRAHMA_LEFT_NORM_SCRIPT),
-        ("brahma_right_norm", BRAHMA_RIGHT_NORM_SCRIPT),
-        ("brahma", BRAHMA_SCRIPT),
-        ("pull_nine_at", PULL_NINE_AT_SCRIPT),
-        ("bd_ac", BD_AC_SCRIPT),
-        ("six_times_three", SIX_TIMES_THREE_SCRIPT),
-        ("k_times_three", K_TIMES_THREE_SCRIPT),
-        ("twice_nine", TWICE_NINE_SCRIPT),
-        ("three_bd_square", THREE_BD_SQUARE_SCRIPT),
-        ("two_at", TWO_AT_SCRIPT),
-        ("cross_square", CROSS_SQUARE_SCRIPT),
-        ("regroup4", REGROUP4_SCRIPT),
-        ("four_sum_form", FOUR_SUM_FORM_SCRIPT),
-        ("four_sum_square", FOUR_SUM_SQUARE_SCRIPT),
-        ("sharp_bound_attained", SHARP_BOUND_ATTAINED_SCRIPT),
-        ("six_is_k_products", SIX_IS_K_PRODUCTS_SCRIPT),
-    ] {
-        let theorem = crate::kernel::run_script(&env, script).map_err(Error::Refused)?;
-        out.push((name, theorem));
-    }
-    Ok(out)
-}
 
 
 #[cfg(test)]

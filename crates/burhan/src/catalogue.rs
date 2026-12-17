@@ -67,11 +67,9 @@ pub type List = fn() -> Result<Vec<(&'static str, Thm)>, Error>;
 /// Ordered by module, and within a module by the order of its `derived()` list,
 /// so the index has one order that is the tree's rather than a second one
 /// somebody chose here.
-pub const MODULES: [(&str, &str, List); 4] = [
-    ("divmod", crate::divmod::LABEL, crate::divmod::derived),
-    ("eisenstein", crate::eisenstein::LABEL, crate::eisenstein::derived),
-    ("peano", crate::peano::LABEL, crate::peano::derived),
-    ("trig", crate::trig::LABEL, crate::trig::derived),
+pub const MODULES: [(&str, &str, List); 0] = [
+    // No module registers a theorem: the thirty-three scripts were deleted with the
+    // vocabulary they were written in, and the library starts again from the kernel.
 ];
 
 /// Every registered theorem, rebuilt through the kernel.
