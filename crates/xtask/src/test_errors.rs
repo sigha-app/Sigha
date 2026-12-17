@@ -150,6 +150,11 @@ fn write_pin(root: &Path, name: &str, n: usize) -> Result<(), String> {
     std::fs::write(&path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The command the broken-evidence row is measured by, for its report line.
+fn command_for_broken() -> &'static str {
+    "the builds above, and the cells that cite a file they fail on"
+}
+
 /// The `proved` cells whose evidence is a test in a file that does not compile.
 ///
 /// This is the check the matrix could not make: `matrix --check` compares a cited
@@ -260,16 +265,59 @@ pub fn run(args: &[String]) -> i32 {
             println!("test-errors: {name}: {now}, unchanged  ({command})");
         }
     }
+    // The same ratchet as the counts, on the same file: a fifteenth cell proved on
+    // evidence that does not compile has to fail differently from the fourteen
+    // already known, and when one of those test files starts compiling the number
+    // has to fall by itself. A gate that only says "something is broken" cannot
+    // say "something new broke".
     let broken = proved_on_broken_evidence(&root, &failing);
-    for b in &broken {
-        eprintln!("test-errors: {b}");
-        red = true;
-    }
-    if !write_mode && broken.is_empty() && !failing.is_empty() {
-        println!(
-            "test-errors: no proved cell cites a test in a file that does not compile ({} file(s) checked)",
-            failing.len()
-        );
+    let pin = "proved-on-broken-evidence";
+    let was = pins.get(pin).copied();
+    if write_mode {
+        if let Err(e) = write_pin(&root, pin, broken.len()) {
+            eprintln!("test-errors: {e}");
+            return 1;
+        }
+        println!("test-errors: {pin}: recorded {} ({})", broken.len(), command_for_broken());
+    } else {
+        match was {
+            None => {
+                eprintln!("test-errors: {PIN}: no row for `{pin}`");
+                red = true;
+            }
+            Some(was) if broken.len() > was => {
+                eprintln!(
+                    "test-errors: {pin}: {} and the ratchet is at {was} ({})",
+                    broken.len(),
+                    command_for_broken()
+                );
+                for b in &broken {
+                    eprintln!("test-errors: {b}");
+                }
+                red = true;
+            }
+            Some(was) if broken.len() < was => {
+                if let Err(e) = write_pin(&root, pin, broken.len()) {
+                    eprintln!("test-errors: {e}");
+                    return 1;
+                }
+                println!(
+                    "test-errors: {pin}: {was} -> {}, and the ratchet moved down ({})",
+                    broken.len(),
+                    command_for_broken()
+                );
+            }
+            Some(was) => {
+                println!(
+                    "test-errors: {pin}: {} of {was} still proved on a file that does not compile, unchanged ({})",
+                    broken.len(),
+                    command_for_broken()
+                );
+                for b in &broken {
+                    println!("test-errors: {b}");
+                }
+            }
+        }
     }
     if red { 1 } else { 0 }
 }
