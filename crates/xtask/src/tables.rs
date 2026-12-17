@@ -1,12 +1,13 @@
 //! `cargo xtask tables --check`: every check that reads the tree against a
 //! committed list, in one command.
 //!
-//! Six checks have the same shape: walk the tree, compare what they found with a
+//! Eight checks have the same shape: walk the tree, compare what they found with a
 //! file in git, and refuse a disagreement in both directions. They are `laws`
-//! (the source-shape lists), `matrix` (the claims and their evidence),
-//! `fixtures` (a declared format and its sample), `checks-wired` (a check and the
-//! workflow that runs it), `lanes` (the generated lane page) and `generated` (a
-//! file that is a function of the tree, and must not be in it).
+//! (the source-shape lists), `matrix` (the claims and their evidence), `probes`
+//! (the probe rows, and the tree they name), `fixtures` (a declared format and its
+//! sample), `checks-wired` (a check and the workflow that runs it), `lanes` (the
+//! generated lane page), `generated` (a file that is a function of the tree, and
+//! must not be in it) and `catalogue` (the library index).
 //!
 //! This is a step, not an aggregate. It keeps no per-tree record, resumes
 //! nothing, narrows nothing and refuses nothing: each command is still reachable
@@ -24,9 +25,10 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 7] = [
+const CHECKS: [(&str, &str); 8] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("matrix", "the claims matrix, and the evidence each cell names"),
+    ("probes", "the probe rows, and the tree they name"),
     ("fixtures", "every declared format has a real fixture"),
     ("checks-wired", "every --check a workflow runs, or the reason it does not"),
     ("lanes", "the generated lane page is well formed"),
@@ -88,6 +90,7 @@ pub fn run(args: &[String]) -> i32 {
                 }
                 a
             }),
+            "probes" => crate::probes::run(&["--check".to_string()]),
             "fixtures" => crate::fixtures::run(&["--check".to_string()]),
             "checks-wired" => crate::wiring::run(&["--check".to_string()]),
             "lanes" => crate::lanes::run(&["--check".to_string()]),
