@@ -1571,25 +1571,18 @@ mod tests {
         );
     }
 
-    /// The theorem that needs an induction, as a script: `induction` closes the
-    /// base case by computation, the rest of the script proves the step, and the
-    /// counter is the one in `Thm`.
+    /// The chain path is gone from the vocabulary, and this is the measurement
+    /// that said it could be: the statement it proved closes in two steps.
     #[test]
-    fn the_theorem_that_needs_induction_closes_as_a_script() {
-        let env = env();
-        let t = run_script(&env, ADD_ZERO_RIGHT).expect("the script runs");
-        println!("script n+0=n {}", t.measure_line());
-        println!("script n+0=n rules {:?}", t.rule_uses());
-        assert_eq!(
-            t.concl(),
-            &Prop::All(
-                "n".to_string(),
-                Box::new(Prop::Eq(
-                    Term::add(Term::var("n"), Term::lit(0)),
-                    Term::var("n")
-                ))
-            )
+    fn the_chain_path_is_not_a_word_any_more() {
+        assert!(
+            crate::script::parse_text(ADD_ZERO_RIGHT_BY_CHAIN).is_err(),
+            "`simp` and `rewrite` are not in the vocabulary"
         );
+        let env = env();
+        let t = run_script(&env, ADD_ZERO_RIGHT_BY_IDENTITY).expect("the two-step path");
+        println!("script n+0=n {}", t.measure_line());
+        assert_eq!(t.steps(), 2);
         assert_eq!(t.aux_vars(), 1);
     }
 
@@ -1932,7 +1925,10 @@ fn lower_term(e: &crate::kernel::Expr) -> Result<Term, Error> {
 /// the steps are the tree's own tactic words. Nothing here is a second language.
 /// `n + 0 = n`, the theorem that needs a real induction: the base is a
 /// computation, and the step is the hypothesis used under a successor.
-pub const ADD_ZERO_RIGHT: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  simp\n  rewrite\n  convert\n";
+/// The chain path, kept as the text it was: `simp` and `rewrite` are not
+/// words any more, so this no longer parses. It stays here so the 18-step
+/// measurement has a source and the removal is visible in the tree.
+pub const ADD_ZERO_RIGHT_BY_CHAIN: &str = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction n\n  intros\n  simp\n  rewrite\n  convert\n";
 
 /// The same statement with no chain of equalities anywhere: the decision is on
 /// the difference, so it is one `identity` step and no induction at all.
@@ -2039,56 +2035,6 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                     let ih = assume(env, &body)?;
                     let at_succ = imp_elim(env, &step_imp, &ih)?;
                     induction(env, &bound, &body, &base, &at_succ)
-                }));
-            }
-            T::Simp => {
-                let (a, b) = match &goal {
-                    Prop::Eq(a, b) => (a.clone(), b.clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`simp`): the goal is not an equation"
-                        ))
-                    }
-                };
-                let (na, _) = env.normal(&a).map_err(|e| format!("step {number}: {e:?}"))?;
-                let (nb, _) = env.normal(&b).map_err(|e| format!("step {number}: {e:?}"))?;
-                goal = Prop::Eq(na.clone(), nb.clone());
-                builds.push(Box::new(move |t| {
-                    let left = convert(env, &a, &na)?;
-                    let right = sym(env, &convert(env, &b, &nb)?)?;
-                    trans(env, &left, &trans(env, &t, &right)?)
-                }));
-            }
-            T::Rewrite => {
-                let Some(h) = hyps.last().cloned() else {
-                    return Err(format!(
-                        "step {number} (`rewrite`): there is no hypothesis to rewrite with"
-                    ));
-                };
-                let (from, to) = match &h {
-                    Prop::Eq(a, b) => (a.clone(), b.clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`rewrite`): the last hypothesis is not an equation"
-                        ))
-                    }
-                };
-                // The goal moves with the proof, on the left side of its
-                // equation only: a rewrite that touched both sides could not be
-                // inverted at the same positions when the build composes.
-                goal = match &goal {
-                    Prop::Eq(l, r) => Prop::Eq(rewrite(l, &from, &to), r.clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`rewrite`): the goal is not an equation"
-                        ))
-                    }
-                };
-                builds.push(Box::new(move |t| {
-                    let eq = assume(env, &h)?;
-                    // Backwards: the proof is of the rewritten statement and the
-                    // step has to hand back the statement before it.
-                    subst_eq(env, &eq, &t, Side::Left, true)
                 }));
             }
             T::Identity => {

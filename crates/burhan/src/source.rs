@@ -199,13 +199,6 @@ pub enum Tactic {
     /// through `intros` like any other, and the rule that consumes it is the same
     /// one that would consume a premise.
     Induction(String),
-    /// `simp`: both sides of the goal's equation are put in normal form. This is
-    /// the step that lets the rest of the script talk about what computation
-    /// made, and it is the one the arithmetic proofs need most.
-    Simp,
-    /// `rewrite`: the last hypothesis is an equation, and it is used left to
-    /// right everywhere in the goal.
-    Rewrite,
     /// `identity`: the goal's two sides are one polynomial in the names the
     /// environment declared as a ring, and the step is the kernel's `identity`
     /// rule. No chain, no middle term: the decision is on the difference.
@@ -519,9 +512,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Rfl => "rfl".into(),
         Tactic::Convert => "convert".into(),
         Tactic::Induction(name) => format!("induction {name}"),
-        Tactic::Simp => "simp".into(),
         Tactic::Identity => "identity".into(),
-        Tactic::Rewrite => "rewrite".into(),
         Tactic::Constructor => "constructor".into(),
         Tactic::Left => "left".into(),
         Tactic::Right => "right".into(),
@@ -954,9 +945,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "apply" => tactics.push(Tactic::Apply(parse_term(c)?)),
             "rfl" => tactics.push(Tactic::Rfl),
             "convert" => tactics.push(Tactic::Convert),
-            "simp" => tactics.push(Tactic::Simp),
             "identity" => tactics.push(Tactic::Identity),
-            "rewrite" => tactics.push(Tactic::Rewrite),
             "induction" => {
                 let (name, _) = c.ident()?;
                 tactics.push(Tactic::Induction(name));

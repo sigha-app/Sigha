@@ -1828,9 +1828,9 @@ pub(crate) fn run_script(
                 }
                 &crate::tactics::Intros
             }
-            Tactic::Induction(_) | Tactic::Simp | Tactic::Rewrite | Tactic::Identity => {
+            Tactic::Induction(_) | Tactic::Identity => {
                 return Err(format!(
-                    "step {number}: `induction`, `simp` and `rewrite` are the new kernel's steps and this walker has none of them"
+                    "step {number}: `induction` and `identity` are the new kernel's steps and this walker has none of them"
                 ))
             }
             Tactic::Convert => {
