@@ -555,13 +555,13 @@ mod tests {
 
     #[test]
     fn an_application_lowers_to_the_kernel_shape_for_a_definition_name() {
-        let term = Term::App(
+        let term = STerm::App(
             Box::new(STerm::Ident("double".into())),
             vec![STerm::Ident("n".into())],
         );
         assert_eq!(
-            expr(&term).expect("lowers"),
-            Term::App("double".into(), vec![Term::var("n")])
+            expr_with(&term, &Env::new(), Some("double")).expect("lowers"),
+            Term::call("double", vec![Term::var("n")])
         );
     }
 
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn an_application_of_a_term_is_refused_by_the_lowering() {
-        let term = Term::App(
+        let term = STerm::App(
             Box::new(STerm::Add(Box::new(STerm::Ident("f".into())), Box::new(STerm::NatLit(1)))),
             vec![STerm::Ident("n".into())],
         );
@@ -656,10 +656,12 @@ mod tests {
                     "y".into(),
                     Box::new(Prop::All(
                         "k".into(),
-                        Box::new(Prop::Le(
-                            Term::var("x"),
-                            Term::var("y"),
-                            Term::var("k")
+                        Box::new(Prop::Exists(
+                            "k".to_string(),
+                            Box::new(Prop::Eq(
+                                Term::var("x") + Term::var("k"),
+                                Term::var("y")
+                            ))
                         ))
                     ))
                 ))
@@ -709,7 +711,7 @@ mod tests {
             panic!("a Bit-valued definition is a term")
         };
         assert_eq!(zero.params.len(), 0, "a definition with no parameter is a term");
-        assert_eq!(zero.body, Term::sym("zero".into(), Vec::new()));
+        assert_eq!(zero.body, Term::sym("zero".to_string(), Vec::new()));
 
         let Elaborated::Term(copy) = definition_in(&declarations[2], &mut env, &Defs::default()).expect("a parameter of a declared type") else {
             panic!("a Bit-valued definition is a term")
@@ -753,9 +755,9 @@ mod tests {
         // parser read.
         assert_eq!(
             module.declarations[0].proof,
-            Proof::Term(Term::App(
+            Proof::Term(STerm::App(
                 Box::new(STerm::Ident("double".into())),
-                vec![Term::App(
+                vec![STerm::App(
                     Box::new(STerm::Ident("double".into())),
                     vec![STerm::Ident("n".into())]
                 )]
