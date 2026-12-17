@@ -45,8 +45,15 @@ impl Term {
     pub fn lit(n: u128) -> Term {
         Term::Lit(n)
     }
+    /// The numeral zero.
+    ///
+    /// This was `Name("zero")` until the confluence check found that the two spellings
+    /// do not meet: a table whose base clause answered `zero` left the term as a name,
+    /// `poly_of` read it as an atom, and `0 * a = 0` was refused as "not one
+    /// polynomial". `Lit(0)` is the canonical spelling because it is what the numerals
+    /// and the polynomials read.
     pub fn zero() -> Term {
-        Term::Name("zero".to_string())
+        Term::Lit(0)
     }
     pub fn succ(t: Term) -> Term {
         Term::Succ(Box::new(t))
@@ -150,6 +157,16 @@ pub struct PropDef {
 pub struct Env {
     pub fns: BTreeMap<String, FnDef>,
     pub props: BTreeMap<String, PropDef>,
+    /// Whether `Name("zero")` is the numeral zero in this environment.
+    ///
+    /// The arithmetic tables answered `zero` as a name for the empty sum, and terms
+    /// written that way are already in parsed source, in emitted artifacts and in every
+    /// proof that ran before the spelling was fixed. In the nat environment that name
+    /// reduces to `Lit(0)`, so the old spelling and the new one meet. It is not global:
+    /// an environment that declares its own `zero` constructor is talking about a
+    /// different term, and folding that one into the numeral would be a quiet
+    /// equivalence nobody asked for.
+    pub zero_is_nat: bool,
 }
 
 impl Env {
@@ -157,6 +174,7 @@ impl Env {
     /// kernel spent eighteen axioms on.
     pub fn nat() -> Env {
         let mut env = Env::default();
+        env.zero_is_nat = true;
         env.fns.insert(
             "add".to_string(),
             FnDef {
@@ -177,6 +195,16 @@ impl Env {
                         pats: vec![Pat::Bind("m".into()), Pat::Succ("k".into())],
                         body: Term::succ(Term::add(Term::var("m"), Term::var("k"))),
                     },
+                    // The other half of the same axiom: `m + 0 = m`. Without it
+                    // `m + 0` is stuck on the variable, so `p + 1` reduces to
+                    // `S (p + 0)` and never reaches `S p`, and every law with a
+                    // variable on one side and a numeral on the other is refused
+                    // by `identity`. The three clauses above are confluent with
+                    // this one - the two overlaps, `add(0, S k)` and
+                    // `add(S k, 0)`, agree on both paths - and the four together
+                    // still terminate under lexicographic (first argument, second
+                    // argument).
+                    Clause { pats: vec![Pat::Bind("m".into()), Pat::Zero], body: Term::var("m") },
                 ],
             },
         );
@@ -197,6 +225,13 @@ impl Env {
                         pats: vec![Pat::Bind("m".into()), Pat::Succ("k".into())],
                         body: Term::add(Term::mul(Term::var("m"), Term::var("k")), Term::var("m")),
                     },
+                    // `m * 0 = 0`, for the reason `add` needs `m + 0 = m`: the
+                    // recursion is on the first argument, so `0 * n` is the base
+                    // case and a variable times zero has no clause to reach.
+                    // `identity` does not see this one today - it reads `mul`
+                    // symbolically through `poly_of` instead of reducing it - so
+                    // the hole is invisible until something normalises a product.
+                    Clause { pats: vec![Pat::Bind("m".into()), Pat::Zero], body: Term::zero() },
                 ],
             },
         );
@@ -257,7 +292,7 @@ impl Env {
 /// and this is the second line of defence.
 const FUEL: usize = 200_000;
 
-fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
+pub(crate) fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
     match t {
         Term::Var(n) => bind.get(n).cloned().unwrap_or_else(|| t.clone()),
         Term::Lit(_) | Term::Name(_) => t.clone(),
@@ -372,6 +407,7 @@ impl Env {
                 Ok(Term::App(Box::new(head), args.clone()))
             }
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.whnf(a, red)?))),
+            Term::Name(n) if self.zero_is_nat && n == "zero" => Ok(Term::Lit(0)),
             other => {
                 sigha_base::law!(catchall);
                 Ok(other.clone())
@@ -438,26 +474,55 @@ impl Env {
                 }
                 let bind: BTreeMap<String, Term> =
                     def.params.iter().cloned().zip(args.iter().cloned()).collect();
-                self.expand(&subst_prop(&def.body, &bind))?
+                self.expand(&subst_prop(&def.body, &bind)?)?
             }
         })
     }
 }
 
-fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Prop {
-    match p {
+fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop, Error> {
+    // Substitution stops at a binder it would capture into. Without this the
+    // statement silently becomes a different one: `Env::le(a, k)` expands a body
+    // `exists k. a + k = b` by putting `k` in for `b`, and the `k` that goes in is
+    // the `k` that is already bound there - the free variable is gone and nothing
+    // raised. `subst_var` already refuses capture; this is the same refusal one
+    // level up.
+    fn under(
+        x: &str,
+        bind: &BTreeMap<String, Term>,
+        body: &Prop,
+        build: fn(String, Box<Prop>) -> Prop,
+    ) -> Result<Prop, Error> {
+        if bind.contains_key(x) || bind.values().any(|t| mentions(t, x)) {
+            return Err(Error::Refused(format!(
+                "a substitution under the binder `{x}` would capture it: the statement would \
+                 become a different statement"
+            )));
+        }
+        Ok(build(x.to_string(), Box::new(subst_prop(body, bind)?)))
+    }
+    Ok(match p {
         Prop::Eq(a, b) => Prop::Eq(subst_term(a, bind), subst_term(b, bind)),
-        Prop::All(x, b) => Prop::All(x.clone(), Box::new(subst_prop(b, bind))),
-        Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(subst_prop(b, bind))),
-        Prop::Imp(a, b) => Prop::Imp(Box::new(subst_prop(a, bind)), Box::new(subst_prop(b, bind))),
-        Prop::And(a, b) => Prop::And(Box::new(subst_prop(a, bind)), Box::new(subst_prop(b, bind))),
-        Prop::Or(a, b) => Prop::Or(Box::new(subst_prop(a, bind)), Box::new(subst_prop(b, bind))),
+        Prop::All(x, b) => under(x, bind, b, Prop::All)?,
+        Prop::Exists(x, b) => under(x, bind, b, Prop::Exists)?,
+        Prop::Imp(a, b) => Prop::Imp(
+            Box::new(subst_prop(a, bind)?),
+            Box::new(subst_prop(b, bind)?),
+        ),
+        Prop::And(a, b) => Prop::And(
+            Box::new(subst_prop(a, bind)?),
+            Box::new(subst_prop(b, bind)?),
+        ),
+        Prop::Or(a, b) => Prop::Or(
+            Box::new(subst_prop(a, bind)?),
+            Box::new(subst_prop(b, bind)?),
+        ),
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
             n.clone(),
             args.iter().map(|a| subst_term(a, bind)).collect(),
         ),
-    }
+    })
 }
 
 /// A theorem, and the four numbers the counter keeps.
@@ -467,7 +532,7 @@ fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Prop {
 /// is not a rule application and the old counter cannot see it, which is the
 /// second finding: a rule that computes has to say how much it computed, or the
 /// step count is an accounting artifact.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Thm {
     hyps: Vec<Prop>,
     concl: Prop,
@@ -475,11 +540,58 @@ pub struct Thm {
     reductions: usize,
     aux: usize,
     rules: BTreeMap<&'static str, usize>,
+    /// What this theorem is, for anything outside the kernel that keeps a record
+    /// of how it was built. The kernel never reads it.
+    ///
+    /// It is not part of the theorem: `Debug` and `PartialEq` both leave it out,
+    /// because a theorem printed in a message has to print the same bytes on every
+    /// run and two independently built copies of one theorem are one theorem.
+    id: u64,
+}
+
+/// The next handle for a theorem. One counter for the process, so two theorems
+/// built from the same rule and the same premises are still two handles.
+fn next_thm_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+impl std::fmt::Debug for Thm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Thm")
+            .field("hyps", &self.hyps)
+            .field("concl", &self.concl)
+            .field("steps", &self.steps)
+            .field("reductions", &self.reductions)
+            .field("aux", &self.aux)
+            .field("rules", &self.rules)
+            .finish()
+    }
+}
+
+impl PartialEq for Thm {
+    /// Two theorems are equal when they say the same thing and cost the same. The
+    /// handle is not part of the theorem, and a comparison that included it would
+    /// make two identically built copies unequal - a failure that would surface
+    /// far from here, in a test that started failing for no reason.
+    fn eq(&self, other: &Self) -> bool {
+        self.hyps == other.hyps
+            && self.concl == other.concl
+            && self.steps == other.steps
+            && self.reductions == other.reductions
+            && self.aux == other.aux
+            && self.rules == other.rules
+    }
 }
 
 impl Thm {
     pub fn hyps(&self) -> &[Prop] {
         &self.hyps
+    }
+    /// The handle this theorem was built with. Not part of the theorem: see the
+    /// field's comment.
+    pub fn id(&self) -> u64 {
+        self.id
     }
     pub fn concl(&self) -> &Prop {
         &self.concl
@@ -573,6 +685,7 @@ fn conclude(
         reductions: premises.iter().map(|t| t.reductions).sum::<usize>(),
         aux: premises.iter().map(|t| t.aux).sum::<usize>(),
         rules,
+        id: next_thm_id(),
     })
 }
 
@@ -613,7 +726,7 @@ pub(crate) fn mentions(t: &Term, name: &str) -> bool {
 
 /// A *free* occurrence: a binder of the same name shadows the one outside it, so
 /// `all_intro` and `exists_elim` ask this and not a name scan.
-fn mentions_prop(p: &Prop, name: &str) -> bool {
+pub(crate) fn mentions_prop(p: &Prop, name: &str) -> bool {
     match p {
         Prop::Eq(a, b) => mentions(a, name) || mentions(b, name),
         Prop::All(x, b) | Prop::Exists(x, b) => x != name && mentions_prop(b, name),
@@ -708,7 +821,7 @@ pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
     check_prop_names(env, &p)?;
     let mut rules = BTreeMap::new();
     rules.insert("assume", 1usize);
-    Ok(Thm { hyps: vec![p.clone()], concl: p, steps: 1, reductions: 0, aux: 0, rules })
+    Ok(Thm { hyps: vec![p.clone()], concl: p, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
 }
 
 /// `|- a = a`.
@@ -976,6 +1089,34 @@ fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
             }
             _ => vec![(1u128, vec![t.clone()])],
         },
+        // A tower of successors over a numeral is that numeral. Without this a
+        // `Succ` falls to the atom arm below, `S 0` and `1` compare as different
+        // atoms, and every law written with a numeral on one side and a successor
+        // on the other is refused - `p + 1 = 1 + p` among them.
+        Term::Succ(_) => {
+            let mut depth = 0u128;
+            let mut cur = t;
+            while let Term::Succ(inner) = cur {
+                depth = depth.checked_add(1)?;
+                cur = inner;
+            }
+            match cur {
+                Term::Lit(n) => {
+                    let v = n.checked_add(depth)?;
+                    if v == 0 { Vec::new() } else { vec![(v, Vec::new())] }
+                }
+                // `S x` is `x + 1` by the definition, not an atom: `add(m, S 0)`
+                // reduces to `S m`, so a successor over a term and that term plus one
+                // are one polynomial. Falling to an atom here refused every identity
+                // with a `+1` over a non-numeral on the left - `s(t)` compared as a
+                // symbol against a sum that the definitions say it equals.
+                other => {
+                    let mut inner = poly_of("add", "mul", other)?;
+                    push_mono(&mut inner, depth, Vec::new())?;
+                    inner
+                }
+            }
+        }
         Term::Lit(n) => {
             if *n == 0 {
                 Vec::new()
@@ -988,6 +1129,29 @@ fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
     out.retain(|(c, _)| *c != 0);
     out.sort_by_key(|(_, m)| m.iter().map(term_key).collect::<String>());
     Some(out)
+}
+
+/// One side of an `identity` refusal, as it was compared.
+///
+/// The polynomial when the side is one, and the reduced term when it is not, so a
+/// reader can see which side failed to be a polynomial at all rather than only that
+/// the two disagreed.
+fn show_poly(term: &Term, poly: Option<&[(u128, Vec<Term>)]>) -> String {
+    match poly {
+        Some(p) => {
+            let mut parts = Vec::new();
+            for (c, m) in p {
+                if m.is_empty() {
+                    parts.push(format!("{c}"));
+                } else {
+                    let mono: Vec<String> = m.iter().map(crate::artifact::show_term).collect();
+                    parts.push(format!("{c}*{}", mono.join("*")));
+                }
+            }
+            if parts.is_empty() { "0".to_string() } else { parts.join(" + ") }
+        }
+        None => format!("not a polynomial: {}", crate::artifact::show_term(term)),
+    }
 }
 
 /// `|- a = b` when the two sides are one polynomial in the environment's `add`
@@ -1013,6 +1177,10 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
         }
     }
     let goal = env.expand(goal)?;
+    // The two polynomials, kept so a refusal can print them: "the two sides are not
+    // one polynomial" is true and unhelpful, and it cost two agents a round trip
+    // before it printed what it compared.
+    let mut compared: Option<(String, String)> = None;
     let same = match &goal {
         Prop::Eq(a, b) => {
             // Two stages, in this order: reduce each side with the environment's
@@ -1022,7 +1190,10 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
             // refusal, not a loop.
             let a = env.normal(a)?.0;
             let b = env.normal(b)?.0;
-            match (poly_of("add", "mul", &a), poly_of("add", "mul", &b)) {
+            let pa = poly_of("add", "mul", &a);
+            let pb = poly_of("add", "mul", &b);
+            compared = Some((show_poly(&a, pa.as_deref()), show_poly(&b, pb.as_deref())));
+            match (pa, pb) {
                 (Some(x), Some(y)) => x == y,
                 _ => false,
             }
@@ -1030,9 +1201,12 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
         _ => false,
     };
     if !same {
-        return Err(Error::Mismatch(
-            "identity: the two sides are not one polynomial",
-        ));
+        return Err(Error::Refused(match compared {
+            Some((left, right)) => format!(
+                "identity: the two sides are not one polynomial. Left: {left}. Right: {right}"
+            ),
+            None => "identity: the goal is not an equation".to_string(),
+        }));
     }
     conclude(env, "identity", &[], &[], goal)
 }
@@ -1104,6 +1278,20 @@ mod tests {
 
     fn env() -> Env {
         Env::nat()
+    }
+
+    /// The handle is not part of the theorem. Two copies built independently are
+    /// equal, they carry different handles, and neither handle is printed - which
+    /// is what makes the field safe to have: nothing that compares or prints a
+    /// theorem can see it, so a theorem built twice is one theorem everywhere
+    /// except in the recorder's own table.
+    #[test]
+    fn two_builds_of_one_theorem_are_equal_and_carry_different_handles() {
+        let a = refl(&env(), &Term::var("a")).expect("refl builds");
+        let b = refl(&env(), &Term::var("a")).expect("refl builds");
+        assert_eq!(a, b, "two builds of one theorem are one theorem");
+        assert_ne!(a.id(), b.id(), "and they are two builds");
+        assert_eq!(format!("{a:?}"), format!("{b:?}"), "the handle is not printed");
     }
 
     /// Truncated subtraction: a declared function that is not a ring operation,
@@ -1212,21 +1400,21 @@ mod tests {
     fn a_wrong_equality_is_refused() {
         let env = env();
         let two_plus_two = Term::add(Term::lit(2), Term::lit(2));
-        assert!(convert(&env, &two_plus_two, &Term::lit(5)).is_err());
         assert!(identity(&env, &Prop::Eq(two_plus_two.clone(), Term::lit(5))).is_err());
         // And the right one is accepted, so the refusal is not a rule that
         // refuses everything.
-        assert!(convert(&env, &two_plus_two, &Term::lit(4)).is_ok());
+        assert!(identity(&env, &Prop::Eq(two_plus_two, Term::lit(4))).is_ok());
     }
 
-    /// Without `identity`, the sixteen logic rules plus `convert` cannot close a
-    /// statement about a variable: `n + 0 = n` is stuck, because `n` is not a
-    /// constructor and no clause matches it.
+    /// `n + 0 = n` used to be the example of a statement the rules could not close:
+    /// `n` is not a constructor, so no clause of `add` matched it and the term was
+    /// stuck. The definition has the clause `add(m, 0) = m` now, so the statement is
+    /// a definitional consequence and `identity` closes it by reduction.
     #[test]
-    fn the_sixteen_rules_alone_cannot_close_a_statement_about_a_variable() {
+    fn a_statement_about_a_variable_closes_when_a_clause_reaches_it() {
         let env = env();
         let n = Term::var("n");
-        assert!(convert(&env, &Term::add(n.clone(), Term::lit(0)), &n).is_err());
+        assert!(identity(&env, &Prop::Eq(Term::add(n.clone(), Term::lit(0)), n)).is_ok());
     }
 
     /// The migrated module, one row per theorem: what the old kernel spent, what
@@ -1525,6 +1713,19 @@ pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = 
 /// engine's library went. `induction` and `convert` are not refused here - they are
 /// not in the grammar, so a script that writes one stops at the parser.
 pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
+    run_script_traced(env, text, &mut |_, _| {})
+}
+
+/// The same interpreter, reporting the goal it is about to attack at each step.
+///
+/// `on_goal` is called with the step's number and the goal as that step sees it,
+/// before the step runs, so a caller can print the state a refusal happened in.
+/// The interpreter does not format anything itself: presentation is the caller's.
+pub fn run_script_traced<'e>(
+    env: &'e Env,
+    text: &str,
+    on_goal: &mut dyn FnMut(usize, &Prop),
+) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
     let mut goal = parsed.goal.clone();
     let mut builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>> = Vec::new();
@@ -1535,6 +1736,7 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
         if closed.is_some() {
             return Err(format!("step {number} comes after the goal was closed"));
         }
+        on_goal(number, &goal);
         use crate::source::Tactic as T;
         match step {
             T::Intros | T::Intro(_) => {
@@ -1602,20 +1804,36 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
                         ))
                     }
                 };
-                // The hypothesis has to be able to bite. On a kernel whose
-                // arithmetic is a definition the term that carries it may be
-                // hidden under a definition (`S n + 0` is `S (n + 0)`), so the
-                // step reads the goal's computation first, then spends the
-                // hypothesis once, on the left side only: a rewrite that moved
-                // both sides could not be inverted at the same positions.
-                goal = Prop::Eq(rewrite(&l, &from, &to), r.clone());
+                // The hypothesis bites wherever it occurs, on either side of the
+                // goal and not only on the left: `(a + b) + k = N` has to be
+                // spendable inside the right side of a goal as readily as on the
+                // left, and a goal whose two sides both carry the term is the
+                // ordinary case, not the exception. The side reported to
+                // `subst_eq` is the side that actually changed, so the rule
+                // checks the positions the interpreter rewrote: a hypothesis that
+                // bit only the left stays a left rewrite and one that bit only
+                // the right is a right rewrite, which the rule could not have
+                // checked as `Both`.
+                let l2 = rewrite(&l, &from, &to);
+                let r2 = rewrite(&r, &from, &to);
+                let side = match (l2 != l, r2 != r) {
+                    (true, true) => Side::Both,
+                    (true, false) => Side::Left,
+                    (false, true) => Side::Right,
+                    (false, false) => {
+                        return Err(format!(
+                            "step {number} (`rewrite`): the hypothesis does not occur in the goal"
+                        ))
+                    }
+                };
+                goal = Prop::Eq(l2, r2);
                 builds.push(Box::new(move |t| {
                     let eq = assume(env, &h)?;
                     // Backwards: the proof is of the rewritten statement and the
                     // step hands back the statement before it. With `convert`
                     // gone there is no normalisation to spend first, so the
                     // hypothesis has to bite the goal exactly as it is written.
-                    subst_eq(env, &eq, &t, Side::Left, true)
+                    subst_eq(env, &eq, &t, side, true)
                 }));
             }
             T::Exists(witness) => {

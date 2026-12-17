@@ -453,51 +453,6 @@ mod tests {
         assert!(same(&det(&a), &int_lit(1, 0)), "the determinant of this map is one");
     }
 
-    /// The same identity at the two representations: `m00` of `(AB)C = A(BC)`.
-    ///
-    /// The ring normaliser that used to print the monomial count and the depth here
-    /// is gone from `main`, so what this reports is the search's number - the one the
-    /// header quotes.
-    #[test]
-    fn m_scaling() {
-        // (1) plain naturals, four monomials a side, eight variables.
-        let v = |n: &str| Term::var(n);
-        let (a, b, c, d, e, f, g, h) = (
-            v("a"), v("b"), v("c"), v("d"), v("e"), v("f"), v("g"), v("h"),
-        );
-        let p = |x: &Term, y: &Term| x.clone() * y.clone();
-        let plain_left = p(&(p(&a, &b) + p(&c, &d)), &e) + p(&(p(&a, &f) + p(&c, &g)), &h);
-        let plain_right = p(&a, &(p(&b, &e) + p(&f, &h))) + p(&c, &(p(&d, &e) + p(&g, &h)));
-        {
-            let goal = Prop::Eq(plain_left.clone(), plain_right.clone());
-            let limits = crate::prove::Limits { depth: 8, budget: 4_000 };
-            match crate::prove::prove(&goal, limits) {
-                Ok(Some(proof)) => println!("plain naturals m00: steps={}", proof.theorem.steps()),
-                Ok(None) => println!("plain naturals m00: no proof"),
-                Err(e) => println!("plain naturals m00: {e:?}"),
-            }
-        }
-
-        // (2) the same identity on the pairs: each of the eight entries is an
-        // integer, so each is two naturals and each product two products.
-        let a3 = variables("a");
-        let b3 = variables("b");
-        let c3 = variables("c");
-        let left = compose(&compose(&a3, &b3), &c3);
-        let right = compose(&a3, &compose(&b3, &c3));
-        let (l1, l2) = (left.m00.first.clone(), left.m00.second.clone());
-        let (r1, r2) = (right.m00.first.clone(), right.m00.second.clone());
-        {
-            let goal = Prop::Eq(l1.clone() + r2.clone(), r1.clone() + l2.clone());
-            let limits = crate::prove::Limits { depth: 8, budget: 4_000 };
-            match crate::prove::prove(&goal, limits) {
-                Ok(Some(proof)) => println!("pairs m00: steps={}", proof.theorem.steps()),
-                Ok(None) => println!("pairs m00: no proof"),
-                Err(e) => println!("pairs m00: {e:?}"),
-            }
-        }
-    }
-
     #[test]
     fn m_registered() {
         for (name, theorem) in derived().expect("derived") {

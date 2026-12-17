@@ -11,9 +11,6 @@ use crate::close;
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
 use crate::recorder::*;
-use crate::peano::{
-    add_assoc_at, add_comm_at, add_succ_at, add_zero_at, chain, mul_assoc_at, mul_succ_at, mul_zero_at,
-};
 
 
 
@@ -57,14 +54,14 @@ pub const LABEL: &str = "derived about powers";
 /// which `n` passes `m`, and then the values compare the same way.
 fn grows_at(a: &Term, m: &Term, n: &Term, k: &Term, b: &Term, c: &Term) -> Prop {
     Prop::Imp(
-        Box::new(Prop::Le(m.clone(), n.clone(), k.clone())),
+        Box::new(crate::kernel::Env::le(m.clone(), n.clone())),
         Box::new(Prop::Imp(
             Box::new(Prop::Eq(Term::pow(a.clone().clone(), m.clone().clone()), b.clone().clone())),
             Box::new(Prop::Imp(
                 Box::new(Prop::Eq(Term::pow(a.clone().clone(), n.clone().clone()), c.clone().clone())),
                 Box::new(Prop::Exists(
                     "w".to_string(),
-                    Box::new(Prop::Le(b.clone(), c.clone(), Term::var("w"))),
+                    Box::new(crate::kernel::Env::le(b.clone(), c.clone())),
                 )),
             )),
         )),

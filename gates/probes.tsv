@@ -1,0 +1,26 @@
+# gates/probes.tsv: every row is one script file, its statement, and the step
+# count it closed at. `cargo xtask probes --check` runs each file and compares.
+# `file` is a path under `crates/burhan/`. Measured at fe56815d. A row whose script refuses is a row the canonical part
+# does not cover, and it must say so rather than be deleted.
+name	file	steps	statement
+comm_add	probes/01_comm_add.script	4	p + q = q + p
+assoc_add	probes/02_assoc_add.script	4	(p+q)+r = p+(q+r)
+distrib	probes/03_distrib.script	4	p*(q+r) = p*q + p*r
+unit_mul	probes/04_unit_mul.script	4	p*1 = p
+one_left	probes/05_one_left.script	4	p + 1 = 1 + p
+comm_mul	probes/06_comm_mul.script	4	p*q = q*p
+assoc_mul	probes/07_assoc_mul.script	4	p*(q*r) = (p*q)*r
+zero_left	probes/08_zero_left.script	4	0 + p = p
+binomial	probes/09_binomial.script	4	(p+q)*(p+q) = p*p + 2*(p*q) + q*q
+two_distrib	probes/10_two_distrib.script	4	2*(p+q) = 2*p + 2*q
+mul_succ_right	probes/11_mul_succ_right.script	4	p*(q+1) = p*q + p
+succ_succ	probes/12_succ_succ.script	4	(p+1)*(q+1) = p*q + p + q + 1
+zero_mul	probes/13_zero_mul.script	2	0*a = 0
+zero_left_mul	probes/14_zero_left_mul.script	3	(0+p)*q = p*q
+four_vars	probes/15_four_vars.script	5	(a+b)*(c+d) = a*c + a*d + b*c + b*d
+# the four successor probes: they close on both sides of fe56815d, so they do not
+# reach the Succ arm the commit replaced - that is what each row records
+succ_plus_one	proofs/succ_plus_one.script	2	forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
+succ_in_sum	proofs/succ_in_sum.script	3	forall a. forall b. a + S(b) = a + b + 1; closes on both sides, does not reach the Succ arm
+succ_product	proofs/succ_product.script	3	forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
+zero_times	proofs/zero_times.script	2	forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe

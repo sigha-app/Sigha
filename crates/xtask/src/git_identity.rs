@@ -462,6 +462,12 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
             for path in unexpected_paths(root, sha, &body) {
                 unexpected.push(format!("{} touches {path}, which its message does not name", short(sha)));
             }
+            for path in named_but_untouched(root, sha, &body) {
+                unexpected.push(format!(
+                    "{} names {path}, which it does not touch; a message that describes work the commit does not carry is the same falsehood as one that hides a file it does",
+                    short(sha)
+                ));
+            }
         } else {
             missing.push(format!("{} has no {}", short(sha), lacks.join(" and no ")));
         }
@@ -635,6 +641,40 @@ fn unexpected_paths(root: &Path, sha: &str, body: &str) -> Vec<String> {
             continue;
         }
         out.push(path);
+    }
+    out
+}
+
+/// Paths the message names that the commit does not touch.
+///
+/// The other direction is `unexpected_paths`, and only that one was enforced: a
+/// commit that changes a file its message does not name is refused. The reverse
+/// is a message that describes work the commit does not contain, and it is the
+/// easier mistake to make honestly - an edit that matched nothing, a generator
+/// that was not rerun, a file named because it was meant to change. Both repeat
+/// offenders on main are generated from the tree, which is exactly how a file
+/// gets named without being carried.
+///
+/// A name counts as a path when it has a directory in it, or when it ends in a
+/// source extension: a bare `kernel.rs` in prose is a claim about that file, and
+/// the stat either carries it or it does not.
+fn named_but_untouched(root: &Path, sha: &str, body: &str) -> Vec<String> {
+    let touched = touched_paths(root, sha);
+    let mut out = Vec::new();
+    for word in body.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.' || c == '/')) {
+        let looks_like_path = (word.contains('/')
+            && (word.ends_with(".rs") || word.ends_with(".md") || word.ends_with(".tsv")))
+            || word.ends_with(".rs")
+            || word.ends_with(".tsv");
+        if !looks_like_path {
+            continue;
+        }
+        if touched.iter().any(|t| t == word || t.ends_with(&format!("/{word}"))) {
+            continue;
+        }
+        if !out.iter().any(|o| o == word) {
+            out.push(word.to_string());
+        }
     }
     out
 }

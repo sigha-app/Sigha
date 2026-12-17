@@ -31,8 +31,8 @@ fn shape(e: &Term) -> String {
 /// numeral at all, which is the coefficient one.
 fn coefficient(e: &Term) -> (u128, Term) {
     match e {
-        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); match a.as_ref() {
-            Term::Lit(c) => (*c, b.as_ref().clone()),
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); match a {
+            Term::Lit(c) => (*c, b.clone()),
             _ => (1, e.clone()),
         } },
         _ => (1, e.clone()),

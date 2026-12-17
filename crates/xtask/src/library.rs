@@ -93,22 +93,9 @@ impl Ctx {
         seen.into_iter().collect()
     }
 
-    fn tot_occ(&self) -> usize { self.rows.iter().map(|r| r.occ).sum() }
     fn tot_steps(&self) -> usize { self.rows.iter().map(|r| r.steps).sum() }
     fn tot_hyps(&self) -> usize { self.rows.iter().map(|r| r.hyps).sum() }
     fn edges(&self) -> usize { self.rows.iter().map(|r| r.deps.len()).sum() }
-
-    fn count_state(&self, state: &str) -> usize {
-        self.rows.iter().filter(|r| r.deriv == state).count()
-    }
-
-    fn steps_of(&self, state: &str) -> usize {
-        self.rows.iter().filter(|r| r.deriv == state).map(|r| r.steps).sum()
-    }
-
-    fn occ_of(&self, state: &str) -> usize {
-        self.rows.iter().filter(|r| r.deriv == state).map(|r| r.occ).sum()
-    }
 
     /// The theorems no function in the tree calls, by name.
     fn unused(&self) -> Vec<&Row> {
@@ -261,60 +248,28 @@ fn class_or(ctx: &Ctx, name: &str, missing: &str) -> String {
 }
 
 fn totals(ctx: &Ctx) -> String {
-    let measured = ctx.steps_of("emittable") + ctx.steps_of("hole");
-    let tree = ctx.steps_of("no-derivation");
     table(
         &["number", "value", "counter"],
         &[
             row_of(&["theorems", &ctx.rows.len().to_string(), "rows of `derived()`, rebuilt by the kernel"]),
             row_of(&["modules", &ctx.modules().len().to_string(), "`catalogue::MODULES`"]),
-            row_of(&["rule applications (uses)", &comma(ctx.tot_occ()), "`Thm::occurrences`, summed"]),
-            row_of(&[
-                "rule applications (records)",
-                &format!("{} = {} measured + {} tree size", comma(ctx.tot_steps()), comma(measured), comma(tree)),
-                "`Thm::steps`, summed - the split is the next table",
-            ]),
+            row_of(&["rule applications (records)", &comma(ctx.tot_steps()), "`Thm::steps`, summed"]),
             row_of(&["assumptions", &ctx.tot_hyps().to_string(), "`Thm::hyps`, summed"]),
-            row_of(&["emittable derivations", &ctx.count_state("emittable").to_string(), "`Thm::derivation_state`"]),
-            row_of(&["derivations with a hole", &ctx.count_state("hole").to_string(), "`Thm::derivation_state`"]),
-            row_of(&["no derivation to emit", &ctx.count_state("no-derivation").to_string(), "`Thm::derivation_state`"]),
-            row_of(&["prover-backed", &ctx.rows.iter().filter(|r| r.prover_backed).count().to_string(), "`Thm::prover_backed`"]),
             row_of(&["dependencies (edges)", &ctx.edges().to_string(), "`depends on`, below"]),
         ],
     )
 }
 
-fn split(ctx: &Ctx) -> String {
-    let tr = ctx.count_state("emittable") + ctx.count_state("hole");
-    let em = ctx.count_state("emittable");
-    let ho = ctx.count_state("hole");
-    let nd = ctx.count_state("no-derivation");
-    let tr_steps = comma(ctx.steps_of("emittable") + ctx.steps_of("hole"));
-    let nd_steps = comma(ctx.steps_of("no-derivation"));
-    let tr_occ = comma(ctx.occ_of("emittable") + ctx.occ_of("hole"));
-    let nd_occ = comma(ctx.occ_of("no-derivation"));
-    table(
-        &["set", "theorems", "what `Thm::steps` returns", "what that number is", "`Thm::occurrences`"],
-        &[
-            row_of(&["with a recorded derivation", &tr.to_string(), &tr_steps, "distinct rule applications, measured", &tr_occ]),
-            row_of(&["... of which emittable", &em.to_string(), &comma(ctx.steps_of("emittable")), "measured", &comma(ctx.occ_of("emittable"))]),
-            row_of(&["... of which a derivation with a hole", &ho.to_string(), &comma(ctx.steps_of("hole")), "measured", &comma(ctx.occ_of("hole"))]),
-            row_of(&[
-                "no derivation to record",
-                &nd.to_string(),
-                &nd_steps,
-                "**tree size, not a cost**: `occurrences` returned instead",
-                &nd_occ,
-            ]),
-            row_of(&[
-                "**all**",
-                &format!("**{}**", ctx.rows.len()),
-                &format!("**{}** = {} + {}", comma(ctx.tot_steps()), tr_steps, nd_steps),
-                &format!("{tr_steps} measured, {nd_steps} tree size"),
-                &format!("**{}** = {} + {}", comma(ctx.tot_occ()), tr_occ, nd_occ),
-            ]),
-        ],
-    )
+fn split(_ctx: &Ctx) -> String {
+    // The table that stood here compared `Thm::occurrences` against `Thm::steps` and
+    // split the theorems by the derivation they carried. Both counts it was about are
+    // gone: the new `Thm` keeps `steps` and no derivation, so there is no difference to
+    // show and no state to split by. A table with no subject is worse than a line that
+    // says the subject went.
+    "The occurrences-versus-steps split that stood here is retired with the trace: the \
+     kernel keeps `Thm::steps` and no derivation, so there are not two counts to \
+     compare. Every number below is `Thm::steps`."
+        .to_string()
 }
 
 fn module_benchmark(ctx: &Ctx) -> Result<String, String> {
@@ -496,10 +451,9 @@ fn domain_summary(ctx: &Ctx, mods: &[&str]) -> String {
         .map(|m| format!("`{m}` {}", rows.iter().filter(|r| &r.module == m).count()))
         .collect();
     format!(
-        "{} theorems: {}. Cost {} occurrences, {} records.",
+        "{} theorems: {}. Cost {} records.",
         rows.len(),
         per.join(", "),
-        comma(rows.iter().map(|r| r.occ).sum::<usize>()),
         comma(rows.iter().map(|r| r.steps).sum::<usize>()),
     )
 }

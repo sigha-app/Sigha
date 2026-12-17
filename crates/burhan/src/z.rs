@@ -15,10 +15,7 @@
 //! drops the `d`.
 
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::{
-    add_congr, assume, imp_elim, imp_intro, lit_ne, mul_congr, refl, sym, z_elim, z_intro,
-    zero_add_ax,
-};
+use crate::recorder::{add_congr, imp_elim, imp_intro, refl, sym};
 use crate::peano;
 
 

@@ -708,10 +708,10 @@ impl Tactic for ExistsHole {
 fn fresh_hole(goal: &Goal) -> Option<String> {
     for n in 0..64 {
         let candidate = format!("hole{n}");
-        let in_target = crate::kernel::mentions(goal.target(), &candidate);
+        let in_target = crate::kernel::mentions_prop(goal.target(), &candidate);
         let in_hyps = goal.hyps().iter().any(|h| match h {
             Hyp::Var(name) => name == &candidate,
-            Hyp::Assumed { prop, .. } => crate::kernel::mentions(prop, &candidate),
+            Hyp::Assumed { prop, .. } => crate::kernel::mentions_prop(prop, &candidate),
         });
         if !in_target && !in_hyps {
             return Some(candidate);
@@ -810,93 +810,6 @@ impl Tactic for OrRight {
     }
 }
 
-/// The order relation: a goal `Le(a, b, k)` becomes the equation behind it.
-///
-/// `Le(a, b, k)` is `a + k = b` with the witness written down, so the goal is not closed
-/// here, it is stated in the shape the closers work on: the subgoal is that equation, and
-/// whatever closes it closes the order goal with `le_intro`. This is the same move `zeq`
-/// makes for the integer equality, and it is here because thirty-seven of the stops in
-/// the box "no entry for the shape" are `Le` goals whose sides are sums the normaliser
-/// can already order.
-pub struct Le;
-
-impl Tactic for Le {
-    fn name(&self) -> &'static str {
-        "le"
-    }
-
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
-        if !goal.position().is_empty() {
-            return Ok(None);
-        }
-        let Prop::Le(a, b, k) = goal.target() else {
-            return Ok(None);
-        };
-        let (a, b, k) = (a.clone(), b.clone(), k.clone());
-        let eq = Prop::Eq(a.clone() + k.clone(), b.clone());
-        Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(eq)],
-            build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::le_intro(&a, &b, &k, only),
-                _ => Err(Error::Shape("le: one witness takes one subgoal")),
-            }),
-        }))
-    }
-}
-
-/// The normaliser: `a = b` where both sides are sums of the same atoms closes with
-/// the sort's proof.
-///
-/// `crate::sum::canonical` gives each side a canonical form and the derivation that
-/// gets there, so the goal is closed by the composition of the two, not by comparing
-/// the terms and asserting they are equal.
-///
-/// It answers `None` for every goal it cannot normalise: a side that is not a sum, two
-/// different sets of atoms, a goal posed at a position, and any goal whose sort does
-/// not compose. That last one is the whole reason this is a separate entry rather than
-/// a first attempt: the first version of this tactic returned the sort's error, and
-/// `attempt` stops on an error, so the library measurement died on
-/// `affine/affine_compose_is_associative` with `Mismatch("trans: the middle terms
-/// differ")` instead of moving on to the next goal. A tactic that cannot answer says
-/// so by answering nothing.
-///
-/// Where to look when a goal that should normalise stops here: not at this entry. On 15
-/// December 2026 that `Mismatch("trans: the middle terms differ")` was read as this
-/// tactic's fault for an hour, and it came from the sort. `sum::bubble` proved one swap
-/// and called it `k`, so `a + (b + 0)` was reported as `0 + (a + b)`, the two halves did
-/// not compose, and this entry answered `None`. Fixing the sort closed twelve theorems
-/// without a new entry. The test that tells the two cases apart: the error names `trans`
-
-/// The integer equality: a goal `ZEq(a, b, c, d)` becomes the equation behind it.
-///
-/// `z_intro` needs `a + d = c + b`, so the goal is not closed here, it is stated in
-/// the shape the closers work on: the subgoal is that equation, and whatever closes it
-/// (`refl`, `exact`, a rewrite) closes the integer goal with it. Without this entry the
-/// twenty-two `zeq` goals in the library have no way into the list at all, which is
-
-
-
-/// Whether a term is a numeral expression: literals combined by `+` and `*`.
-fn closed(e: &Term) -> bool {
-    match e {
-        Term::Lit(_) => true,
-        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); closed(a) && closed(b) },
-        _ => false,
-    }
-}
-
-
-/// Rewriting the goal at the position it is posed at, with an equation in scope.
-///
-/// The goal must say where: `at` is `[L]` or `[R]` and the target must be an
-/// equation, because the rewrite `rewrite_at` builds is an equation between terms
-/// and the step that carries it into the goal is `trans`. A goal `l = r` posed at
-/// the left, with a hypothesis `l = l'`, becomes the goal `l' = r`, and the proof is
-/// the hypothesis composed with the subgoal's proof.
-///
-/// This is the first tactic that reads `at`, and it is why `at` exists: the layer
-/// does not search positions. A goal posed at the whole target leaves this tactic
-/// with nothing to say, which is a fact about the goal and not a failure.
 pub struct Rewrite;
 
 impl Tactic for Rewrite {
@@ -904,15 +817,23 @@ impl Tactic for Rewrite {
         "rewrite"
     }
 
+    /// Four attempts, in this order: the left side forwards, the right side
+    /// forwards, the left side reversed, the right side reversed.
+    ///
+    /// Every one of them is a sound rewrite, so this is a search over applications
+    /// and not a new rule. It matters because the statements people write need it:
+    /// `obtain k` on `(a+b)+k = N` gives `(a+b)+k = N`, so forwards replaces the
+    /// sum with `N`, and the goal that needs `N` to become the sum on the right has
+    /// no step at all without the other three.
     fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         let Prop::Eq(left, right) = goal.target() else {
             return Ok(None);
         };
-        let (from, to, side) = match goal.position() {
-            [Side::L] => (left.clone(), right.clone(), true),
-            [Side::R] => (right.clone(), left.clone(), false),
-            _ => return Ok(None),
-        };
+        // The two sides of the goal, each with the direction that side reads.
+        let sides = [
+            (left.clone(), right.clone(), true),
+            (right.clone(), left.clone(), false),
+        ];
         for hyp in goal.hyps() {
             let Hyp::Assumed { prop, by } = hyp else {
                 continue;
@@ -920,23 +841,26 @@ impl Tactic for Rewrite {
             let Prop::Eq(a, b) = prop.as_ref() else {
                 continue;
             };
-            let (old, new) = if side { (a, b) } else { (b, a) };
-            if *old != from {
-                continue;
+            for (from, to, forward_side) in sides.iter() {
+                for (old, new) in [(a, b), (b, a)] {
+                    if old != from {
+                        continue;
+                    }
+                    let target = if *forward_side {
+                        Prop::Eq(new.clone(), to.clone())
+                    } else {
+                        Prop::Eq(to.clone(), new.clone())
+                    };
+                    let by = by.clone();
+                    return Ok(Some(Outcome::Split {
+                        goals: vec![goal.with_target(target)],
+                        build: Box::new(move |subs| match subs.as_slice() {
+                            [only] => crate::recorder::trans(&by, only),
+                            _ => Err(Error::Shape("rewrite: one position takes one subgoal")),
+                        }),
+                    }));
+                }
             }
-            let target = if side {
-                Prop::Eq(new.clone(), to.clone())
-            } else {
-                Prop::Eq(to.clone(), new.clone())
-            };
-            let by = by.clone();
-            return Ok(Some(Outcome::Split {
-                goals: vec![goal.with_target(target)],
-                build: Box::new(move |subs| match subs.as_slice() {
-                    [only] => crate::recorder::trans(&by, only),
-                    _ => Err(Error::Shape("rewrite: one position takes one subgoal")),
-                }),
-            }));
         }
         Ok(None)
     }
@@ -968,7 +892,7 @@ fn paths_where(term: &Term, subject: &Term, path: &mut Vec<Side>, out: &mut Vec<
         return;
     }
     match term {
-        Term::Var(_) | Term::Lit(_) => {}
+        Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(inner) => {
             path.push(Side::L);
             paths_where(inner, subject, path, out);

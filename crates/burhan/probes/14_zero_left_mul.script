@@ -1,0 +1,5 @@
+script 1
+goal: forall p. forall q. (0+p)*q = p*q
+steps:
+  intros
+  identity

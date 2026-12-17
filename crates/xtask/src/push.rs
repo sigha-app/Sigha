@@ -186,13 +186,13 @@ pub fn run(args: &[String]) -> i32 {
     // The tests, before the gates. Every gate in the list above reads source files
     // or tables, and not one of them runs a burhan test: on 15 December a test that
     // failed on every tree sat on main through eight green gates, because nothing
-    // here ran it. The whole library suite is about 42 seconds, which is cheap next
-    // to a red main.
-    // `--offline` because this runs on boxes with no network: without it cargo
-    // waits on the registry index at zero CPU and the push never finishes, which
-    // is what made an earlier build look like six minutes. The dependencies are
-    // vendored or already in the target directory, so the flag costs nothing where
-    // the network does exist.
+    // here ran it. The suite is not cheap: at the last head whose tests compile
+    // (a7f50fbb) it does not finish in 112 seconds, and on 349f271a it does not
+    // compile at all - 621 errors - so this command exits non-zero on every tree
+    // until the test blocks are swept. Pass --offline: without it a machine with
+    // no network waits on the registry at zero CPU instead of failing. This comment
+    // said "about 42 seconds, which is cheap next to a red main" until 17 December,
+    // and the 42 was a budget nobody had measured.
     let suite = Command::new("cargo")
         .args(["test", "-p", "burhan", "--lib", "--offline"])
         .current_dir(&root)

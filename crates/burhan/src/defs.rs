@@ -254,7 +254,9 @@ impl Defs {
     /// something else.
     pub fn expand(&self, e: &Term) -> Result<Term, String> {
         match e {
-            Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
+            // A declared constructor is not a definition, so there is nothing to
+            // unfold: it expands to itself.
+            Term::Name(_) | Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.expand(a)?))),
             _ if add_parts(e).is_some() => { let (a, c) = add_parts(e).unwrap(); Ok(Term::add(self.expand(a)?, self.expand(c)?)) },
             _ if mul_parts(e).is_some() => { let (a, c) = mul_parts(e).unwrap(); Ok(Term::mul(self.expand(a)?, self.expand(c)?)) },
@@ -262,10 +264,17 @@ impl Defs {
             _ if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); Ok(Term::sym(f.clone(), args.iter()
                     .map(|a| self.expand(a))
                     .collect::<Result<_, _>>()?)) },
-            Term::App(f, args) => {
+            Term::App(head, args) => {
+                // Only a name can be applied: the head is a declared constructor
+                // or a variable standing for a definition.
+                let f = match head.as_ref() {
+                    Term::Name(n) => n.clone(),
+                    Term::Var(v) => v.clone(),
+                    _ => return Err("a term is applied, and only a name can be".to_string()),
+                };
                 let def = self
-                    .get(f)
-                    .ok_or_else(|| format!("`{}` is not a definition", f))?;
+                    .get(&f)
+                    .ok_or_else(|| format!("`{f}` is not a definition"))?;
                 if def.params.len() != args.len() {
                     return Err(format!(
                         "`{}` takes {} parameter(s), given {}",
@@ -283,13 +292,13 @@ impl Defs {
                 // no binders, so nothing is captured either way; what a single pass
                 // keeps is that an argument mentioning another parameter's name is
                 // not rewritten by that parameter's own pass.
-                let pairs: Vec<(&str, &Term)> = def
+                let bind: std::collections::BTreeMap<String, Term> = def
                     .params
                     .iter()
-                    .map(|p| p.as_str())
-                    .zip(args.iter())
+                    .cloned()
+                    .zip(args.iter().cloned())
                     .collect();
-                Ok(kernel::subst_expr_all(&expanded, &pairs))
+                Ok(kernel::subst_term(&expanded, &bind))
             }
         }
     }
@@ -297,19 +306,18 @@ impl Defs {
     /// `expand` on a proposition, including under a binder.
     pub fn expand_prop(&self, p: &Prop) -> Result<Prop, String> {
         Ok(match p {
-            Prop::AllOf(d, xs, body) => Prop::AllOf(
-                d.clone(),
-                xs.clone(),
-                Box::new(self.expand_prop(body)?),
-            ),
+            // The old shapes - `AllOf`, `Le`, `ZEq`, `Pow` - have no arm: they are not
+            // variants of this kernel's `Prop`, so there is nothing to match. A
+            // definition is a name bound to what it declares, and expanding one never
+            // needed to know which of them it would have been.
             Prop::Eq(a, c) => Prop::Eq(self.expand(a)?, self.expand(c)?),
-            Prop::Le(a, c, k) => Prop::Le(self.expand(a)?, self.expand(c)?, self.expand(k)?),
-            Prop::ZEq(a, b, c, d) => Prop::ZEq(
-                self.expand(a)?,
-                self.expand(b)?,
-                self.expand(c)?,
-                self.expand(d)?,
-            ),
+            Prop::Call(name, args) => {
+                let mut out = Vec::new();
+                for a in args {
+                    out.push(self.expand(a)?);
+                }
+                Prop::Call(name.clone(), out)
+            }
             Prop::Or(p, q) => Prop::Or(
                 Box::new(self.expand_prop(p)?),
                 Box::new(self.expand_prop(q)?),
@@ -325,7 +333,6 @@ impl Defs {
             ),
             Prop::All(x, body) => Prop::All(x.clone(), Box::new(self.expand_prop(body)?)),
             Prop::Exists(x, body) => Prop::Exists(x.clone(), Box::new(self.expand_prop(body)?)),
-            Prop::Pow(a, b, c) => Prop::Pow(self.expand(a)?, self.expand(b)?, self.expand(c)?),
         })
     }
 
@@ -351,26 +358,17 @@ fn called_in_prop(p: &Prop) -> Vec<String> {
                 out.extend(called(a));
                 out.extend(called(c));
             }
-            Prop::Le(a, c, k) => {
-                out.extend(called(a));
-                out.extend(called(c));
-                out.extend(called(k));
-            }
-            Prop::ZEq(a, b, c, d) => {
-                for e in [a, b, c, d] {
-                    out.extend(called(e));
-                }
-            }
-            Prop::Pow(a, b, c) => {
-                for e in [a, b, c] {
-                    out.extend(called(e));
-                }
-            }
             Prop::Imp(a, c) | Prop::Or(a, c) | Prop::And(a, c) => {
                 go(a, out);
                 go(c, out);
             }
-            Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllOf(_, _, body) => go(body, out),
+            Prop::All(_, body) | Prop::Exists(_, body) => go(body, out),
+            Prop::Call(name, args) => {
+                out.push(name.clone());
+                for a in args {
+                    out.extend(called(a));
+                }
+            }
             Prop::False => {}
         }
     }
@@ -395,6 +393,8 @@ fn is_name(s: &str) -> bool {
 /// The first free variable of the body that is not one of `params`.
 fn free_outside(e: &Term, params: &[String]) -> Option<String> {
     match e {
+        // A declared constructor is not a free variable.
+        Term::Name(_) => None,
         Term::Var(v) => {
             if params.iter().any(|p| p == v) {
                 None
@@ -405,7 +405,10 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
         Term::Lit(_) => { sigha_base::law!(catchall); None },
         Term::Succ(a) => free_outside(a, params),
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); free_outside(a, params).or_else(|| free_outside(c, params)) },
-        Term::App(_, args) => { args.iter().find_map(|a| free_outside(a, params)) },
+        // The head is walked as well: a head that is a variable can be free.
+        Term::App(head, args) => {
+            free_outside(head, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
+        }
         _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
             free_outside(f, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
         }
@@ -417,8 +420,26 @@ fn called(e: &Term) -> Vec<String> {
     let mut out = Vec::new();
     fn go(e: &Term, out: &mut Vec<String>) {
         match e {
-            Term::Var(_) | Term::Lit(_) => {}
+            Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) => go(a, out),
+            // A call is the one shape that names something: the head is the name
+            // being called, and the arguments are walked for calls of their own.
+            // Matching `App` unguarded and recursing into the head alone would
+            // report that a definition whose body is a single call calls nothing,
+            // and an empty list reads as a fact.
+            Term::App(head, args) => {
+                match head.as_ref() {
+                    // `add` and `mul` are the kernel's own calls and not
+                    // definitions: they are what `add_parts` reads, and pushing
+                    // them would make every sum look like a call to a definition.
+                    Term::Name(n) if n == "add" || n == "mul" => {}
+                    Term::Name(n) | Term::Var(n) => out.push(n.clone()),
+                    other => go(other, out),
+                }
+                for a in args {
+                    go(a, out);
+                }
+            }
             _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); go(a, out);
                 go(c, out);
             }
@@ -428,14 +449,9 @@ fn called(e: &Term) -> Vec<String> {
                     go(a, out);
                 }
             }
-            Term::App(_, _) if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); 
-                out.push(f.to_string());
-                for a in args {
-                    go(a, out);
-                }
-            }
         }
     }
     go(e, &mut out);
     out
 }
+

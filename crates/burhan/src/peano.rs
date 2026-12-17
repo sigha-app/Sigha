@@ -233,7 +233,7 @@ fn build_report() -> Result<String, Error> {
         let rows = list()?;
         out.push_str(&format!("{label} ({}):\n", rows.len()));
         for (name, t) in &rows {
-            out.push_str(&format!("  {}: {}{}\n", name, show(t.concl()), free_note(t.concl())));
+            out.push_str(&format!("  {}: {}\n", name, show(t.concl())));
             if !t.hyps().is_empty() {
                 out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
             }
@@ -729,6 +729,8 @@ mod repeated_add_tests {
 pub fn free_vars(p: &Prop) -> Vec<String> {
     fn expr(e: &Term, bound: &[String], out: &mut Vec<String>) {
         match e {
+            // A declared constructor is not a variable.
+            Term::Name(_) => {}
             Term::Var(v) => {
                 if !bound.contains(v) {
                     out.push(v.clone())
@@ -754,6 +756,11 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
     }
     fn prop(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>) {
         match p {
+            Prop::Call(_, args) => {
+                for a in args {
+                    expr(a, bound, out);
+                }
+            }
             Prop::Eq(a, c) => {
                 expr(a, bound, out);
                 expr(c, bound, out)

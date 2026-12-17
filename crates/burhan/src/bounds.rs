@@ -23,9 +23,7 @@
 
 use crate::divmod;
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::machine;
 use crate::order;
-use crate::peano::chain;
 use crate::pow;
 use crate::recorder::*;
 use crate::recorder::nat_env;
@@ -50,16 +48,25 @@ pub fn top(bits: u32) -> Result<u128, Error> {
 
 /// The term and the top of an inequality `x <= Lit(top)`.
 fn split_top(t: &Thm, why: &'static str) -> Result<(Term, u128), Error> {
-    match t.concl() {
-        Prop::Le(x, Term::Lit(top), _) => Ok((x.clone(), *top)),
-        _ => Err(Error::Shape(why)),
-    }
+    // `x <= Lit(top)` is the existential `exists k. x + k = Lit(top)`, and the
+    // sum is what names the left side.
+    let Prop::Exists(_, body) = t.concl() else {
+        return Err(Error::Shape(why));
+    };
+    let Prop::Eq(sum, Term::Lit(top)) = body.as_ref() else {
+        return Err(Error::Shape(why));
+    };
+    let Some((x, _)) = crate::term_ops::add_parts(sum) else {
+        return Err(Error::Shape(why));
+    };
+    Ok((x.clone(), *top))
 }
 
 /// The witness an inequality carries, which the monotone law wants as its `k`.
 fn bound_witness(t: &Thm) -> Result<Term, Error> {
+    // The witness of an inequality is the name its existential binds.
     match t.concl() {
-        Prop::Le(_, _, k) => Ok(k.clone()),
+        Prop::Exists(k, _) => Ok(Term::var(k)),
         _ => Err(Error::Shape("bounds: an inequality has a witness")),
     }
 }

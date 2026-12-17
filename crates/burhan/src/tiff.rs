@@ -13,7 +13,6 @@
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::peano::*;
 use crate::recorder::*;
-use crate::total::zero_or_succ_all;
 use crate::recorder::nat_env;
 
 /// The divisor, written the way `divmod_total` states it: `S(7)`.

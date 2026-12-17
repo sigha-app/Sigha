@@ -1,0 +1,5 @@
+script 1
+goal: forall a. S(a) = a + 1
+steps:
+  intros
+  identity

@@ -333,7 +333,7 @@ fn open(theorem: &Thm) -> Result<(Thm, Vec<String>), Error> {
     let mut names = Vec::new();
     let mut cur = theorem.clone();
     while let Prop::All(x, _) = cur.concl().clone() {
-        cur = crate::recorder::all_elim(crate::recorder::nat_env(), &cur, &Term::Var(x.clone()))?;
+        cur = crate::recorder::all_elim(&cur, &Term::Var(x.clone()))?;
         names.push(x);
     }
     Ok((cur, names))
@@ -348,7 +348,7 @@ fn close(theorem: Thm, names: &[String]) -> (Thm, Vec<String>) {
         if !free_vars(cur.concl()).iter().any(|v| v == name) {
             continue;
         }
-        match crate::recorder::all_intro(crate::recorder::nat_env(), name, &cur) {
+        match crate::recorder::all_intro(name, &cur) {
             Ok(t) => {
                 cur = t;
                 closed.push(name.clone());
@@ -409,7 +409,7 @@ fn compose_open(t1: &Thm, t2: &Thm, pivot: &str) -> Result<Composition, String> 
     }
     let mut refusal = String::new();
     for (x, y, order) in [(t1, t2, "forward"), (t2, t1, "backward")] {
-        match crate::recorder::trans(crate::recorder::nat_env(), x, y) {
+        match crate::recorder::trans(x, y) {
             Ok(thm) => {
                 return Ok(Composition {
                     deleted: !free_vars(thm.concl()).iter().any(|v| v == pivot),
@@ -423,15 +423,15 @@ fn compose_open(t1: &Thm, t2: &Thm, pivot: &str) -> Result<Composition, String> 
     }
     // The substitution route: bind the name, then instantiate both at one term.
     let tau = fresh_name(&[t1.concl(), t2.concl()], pivot);
-    let a = crate::recorder::all_intro(crate::recorder::nat_env(), pivot, t1)
+    let a = crate::recorder::all_intro(pivot, t1)
         .map_err(|e| format!("{refusal}all_intro on the first: {e:?}"))?;
-    let b = crate::recorder::all_intro(crate::recorder::nat_env(), pivot, t2)
+    let b = crate::recorder::all_intro(pivot, t2)
         .map_err(|e| format!("{refusal}all_intro on the second: {e:?}"))?;
     let at = Term::Var(tau.clone());
-    let a2 = crate::recorder::all_elim(crate::recorder::nat_env(), &a, &at).map_err(|e| format!("all_elim on the first: {e:?}"))?;
-    let b2 = crate::recorder::all_elim(crate::recorder::nat_env(), &b, &at).map_err(|e| format!("all_elim on the second: {e:?}"))?;
+    let a2 = crate::recorder::all_elim(&a, &at).map_err(|e| format!("all_elim on the first: {e:?}"))?;
+    let b2 = crate::recorder::all_elim(&b, &at).map_err(|e| format!("all_elim on the second: {e:?}"))?;
     for (x, y, order) in [(&a2, &b2, "forward"), (&b2, &a2, "backward")] {
-        match crate::recorder::trans(crate::recorder::nat_env(), x, y) {
+        match crate::recorder::trans(x, y) {
             Ok(thm) => {
                 return Ok(Composition {
                     deleted: !free_vars(thm.concl()).iter().any(|v| v == pivot),
@@ -459,7 +459,7 @@ pub fn compose_terms(t1: &Thm, t2: &Thm) -> Result<Composition, String> {
     opened.extend(n2);
     let mut refusal = String::new();
     for (x, y, order) in [(&o1, &o2, "forward"), (&o2, &o1, "backward")] {
-        match crate::recorder::trans(crate::recorder::nat_env(), x, y) {
+        match crate::recorder::trans(x, y) {
             Ok(thm) => {
                 let (thm, _) = close(thm, &opened);
                 return Ok(Composition { thm, rule: "trans", deleted: false, opened });

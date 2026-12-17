@@ -107,7 +107,78 @@ coordinates of `alpha - q*beta`, and the two differ by the multiplication. So it
 exists and is measured by nothing, which is the opposite defect from the three above: those are
 names the work needs and the tree does not have.
 
-## 5. Needs `real`
+## 5. The three rows the bridge carries
+
+One object, two statements. The object is the area of the lattice `x·Z[w]`; A and the composition
+both read it, so neither is a second definition to reconcile.
+
+| row | form | variables | hypotheses | reads through | `Thm::steps` |
+| --- | --- | --- | --- | --- | --- |
+| the area, as a pair | `forall xr xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi` | 2 | 0 | the matrix. Its four entries are the pairs `(xr,0)`, `(0,xi)`, `(xi,0)`, `(xr,xi)`; the left side is the determinant written out, `(xr,0)(xr,xi) - (0,xi)(xi,0)`, and the right side is the coordinate form | **3, expected**: two `all_intro` for the binders and one `identity`. Checked arithmetically in this exact form: 14,400 pairs, zero difference |
+| A, the sharp inequality | `forall a b N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)`, with `t` supplied as `a*b + k*((a+b)+k+(a+b))` | 3 | 1 | the area at `(a, -b)`, since its value there is `a*a + a*b + b*b` | **10, expected**: `all_intro` 3, `assume` 2, `imp_intro` 1, `exists_elim` 1, `exists_intro` 1, `subst_eq` 1, `identity` 1 |
+| the norm composition | `forall a b c d. 4*((a*a+b*b)*(c*c+d*d) + a*b*c*d) - 4*((a*a+b*b)*c*d + a*b*(c*c+d*d)) = 3*(a*d)*(a*d) + 3*(b*c)*(b*c) + (2*a*c+2*b*d)*(2*a*c+2*b*d) + (a*d+b*c)*(a*d+b*c) - (6*a*b*c*d + 2*(2*a*c+2*b*d)*(a*d+b*c))` | 4 | 0 | the area twice. `N(a,b)` is the pair `(a*a+b*b, a*b)`; the left side is `4*N(a,b)*N(c,d)` as a difference of its two components, and the right side is `3*W*W + B'*B'` the same way | **5, expected**: four `all_intro` and one `identity`. Checked arithmetically in this exact form: 160,000 quadruples, zero difference, and both sides reproduce `4*N1*N2` and `3*W*W + B'*B'` |
+
+All three are **buildable now** in this file's sense: each is a statement over `Nat` with no new kind
+of number, no rule the kernel does not have, and no limit in it. None of them needs `real`.
+
+Every count here is expected, not measured. The one measured count in this section is the 10 at
+`a7f50fbb`, and that measurement belongs to a kernel that no longer exists: it had `convert`, and its
+`subst_eq` was a different rule, so it is not evidence for this chain. Each count is derived from the
+shape of its proof (`intros` takes one step per binder and closes it with `all_intro`,
+`prove.rs:229-253`, `tactics.rs:1034`), and the arithmetic of every row is checked by exhaustion over
+the range named in its cell.
+
+The surface language has one place a `-` may be written: `a - b = c - d`, and it is lowered to the
+equation `a + d = c + b` before the kernel sees it. The integer `a - b` is the pair `(a,b)`, so `Z`
+is built out of `N` here rather than borrowed from it: no rule, no new symbol, and nothing in these
+rows is a difference of naturals after lowering.
+
+`x <= y` is the existential `exists k. x + k = y`. `(witness w)` supplies the term that introduces
+it, which is why a witness belongs on the thing being proved and not on a hypothesis being assumed: a
+hypothesis's witness cannot be named outside it, so a statement that needs the difference says
+`obtain`.
+
+The binders are written in the theorem's binder list, `(a b c d : Nat)`, and the surface language has
+no `forall`: the rows above write them with `forall` to be read, not to be pasted.
+
+A count that came through a tactic also has to say which path ran, because two of them are called
+`rewrite` and they do not cost the same: `attempt`'s `rewrite` goes through `trans` and costs two
+nodes, `subst_eq` plus `refl`, while a script's `rewrite` is `subst_eq` directly and costs one. A
+number that says "rewrite, one step" without naming the path is not a number.
+
+Every step count here is the count after unfolding, and the unfolding is not counted. `det` on
+sixteen variables expands to 135,781, so these counts compare to each other and do not measure what a
+definition costs.
+
+The two rows that can be written as scripts, in the surface `kernel::run_script` takes - the one
+entry the driver calls (`measure.rs:66`). Neither has been through it: the tree does not build, so
+nothing here has run.
+
+```
+script 1
+goal: forall xr. forall xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi
+steps:
+  intros
+  identity
+```
+
+```
+script 1
+goal: forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)
+steps:
+  intros
+  obtain k
+  exists a*b + k*((a+b)+k+(a+b))
+  rewrite
+  identity
+```
+
+One thing that bounds what they can report: `run_script` calls the kernel directly and records no
+`Step`, so what comes back is `Thm::steps` and not `distinct_steps`. The distinct counter needs the
+recorder wrappers, and they went with the trace, so the number this section can produce today is the
+weaker of the two.
+
+## 6. Needs `real`
 
 | what | why it needs the reals | what the tree has instead |
 | --- | --- | --- |
@@ -119,7 +190,7 @@ The distinction that matters: the third column is not a weaker version of the fi
 same fact in the only language this kernel has. What is missing is the *translation*, and a
 translation needs the reals.
 
-## 6. Open questions, written as questions
+## 7. Open questions, written as questions
 
 These are questions and not results. Each is here because a reader of the index alone would not
 know it is open.
@@ -141,7 +212,7 @@ question about the proof, not about the tree, and this file does not answer it.
 `crates/burhan` return nothing. The claim is not wrong, it is unsourced, and it stays a
 question until a citation or a measurement arrives.
 
-## 7. Where the numbers came from
+## 8. Where the numbers came from
 
 - **283 theorems in 23 modules** at `20494a72`: `cargo xtask catalogue --module <m>` for each of
   the 23 modules, 283 `ROW` lines summed. The per-module counts in section 1 are the same lines

@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use crate::{artifact, kernel::{self, Error, Thm}};
 pub(crate) use crate::kernel::{mentions, subst_var as subst, Prop, Side, Term};
-pub(crate) use crate::numeral::{eval_lit as num_eval_lit, succ_lit as num_succ_lit, Op};
+pub(crate) use crate::numeral::Op;
 
 #[derive(Debug)]
 pub(crate) struct Step {
@@ -53,13 +53,67 @@ pub(crate) fn nat_env() -> &'static crate::kernel::Env {
     NAT.get_or_init(crate::kernel::Env::nat)
 }
 
+/// The steps recorded in this run, by the handle of the theorem each one built.
+///
+/// `Thm` carries a handle and no trace, on purpose: the kernel proves and this table
+/// remembers, and neither has to be the other. A theorem with no entry here was built
+/// by a kernel call and not by a wrapper, which is a fact about the derivation and is
+/// what `derivation_state` reports.
+fn steps() -> &'static std::sync::Mutex<HashMap<u64, Arc<Step>>> {
+    static STEPS: std::sync::OnceLock<std::sync::Mutex<HashMap<u64, Arc<Step>>>> =
+        std::sync::OnceLock::new();
+    STEPS.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+}
+
+/// The step this theorem was built by, when a wrapper built it.
+fn recorded(thm: &Thm) -> Option<Arc<Step>> {
+    steps().lock().ok()?.get(&thm.id()).cloned()
+}
+
+/// Write down the step a wrapper just made, and return it.
+fn record(thm: &Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Arc<Step> {
+    let unlabelled: Vec<(&str, &Thm)> = premises.iter().map(|t| ("", *t)).collect();
+    record_labelled(thm, rule, args, &unlabelled)
+}
+
+/// A step whose premises carry a label: the rule, its arguments, and one name per
+/// premise for the rules that need to know which case a premise is.
+fn record_labelled(
+    thm: &Thm,
+    rule: &'static str,
+    args: Vec<String>,
+    premises: &[(&str, &Thm)],
+) -> Arc<Step> {
+    let step = Arc::new(Step {
+        rule,
+        args,
+        premises: premises.iter().map(|(_, t)| recorded(t)).collect(),
+        labels: premises.iter().map(|(l, _)| l.to_string()).collect(),
+        // A premise nobody recorded still has a derivation: the kernel counted it.
+        // The count goes on through the hole at the number the premise carries, and
+        // the hole is remembered so `trace_complete` can say the derivation is not
+        // whole rather than report the recorded part as the whole.
+        unrecorded: premises
+            .iter()
+            .map(|(_, t)| if recorded(t).is_none() { t.steps() } else { 0 })
+            .collect(),
+        conclusion: show_prop(thm.concl()),
+        dag: std::sync::OnceLock::new(),
+    });
+    if let Ok(mut table) = steps().lock() {
+        table.insert(thm.id(), step.clone());
+    }
+    step
+}
+
 
 
 macro_rules! rules {
     ($( $name:ident($($arg:ident: $ty:ty),*) => [$($encoded:expr),*], [$($premise:expr),*]; )*) => {
-        $(pub(crate) fn $name(env: &crate::kernel::Env, $($arg: $ty),*) -> Result<Thm, Error> {
-            let thm = kernel::$name(env, $($arg),*)?;
-            Ok(record(thm, stringify!($name), vec![$($encoded),*], &[$($premise),*]))
+        $(pub(crate) fn $name($($arg: $ty),*) -> Result<Thm, Error> {
+            let thm = kernel::$name(nat_env(), $($arg),*)?;
+            record(&thm, stringify!($name), vec![$($encoded),*], &[$($premise),*]);
+            Ok(thm)
         })*
     };
 }
@@ -76,43 +130,45 @@ rules! {
     and_elim_left(t: &Thm) => [], [t];
     trans(a: &Thm, b: &Thm) => [], [a, b];
     add_congr(a: &Thm, b: &Thm) => [], [a, b];
-    // The two power inversions. `artifact` already replays both, so the
-    // serialisation side exists; what was missing was the recording side, and a
-    // proof that opened a power through the kernel recorded nothing for it.
-    pow_congr(a: &Thm, b: &Thm) => [], [a, b];
-    le_intro(a: &Term, b: &Term, k: &Term, t: &Thm) => [show_term(a), show_term(b), show_term(k)], [t];
-    le_elim(t: &Thm) => [], [t];
     and_intro(a: &Thm, b: &Thm) => [], [a, b];
     imp_elim(a: &Thm, b: &Thm) => [], [a, b];
     all_elim(t: &Thm, e: &Term) => [show_term(e)], [t];
     all_intro(n: &str, t: &Thm) => [n.to_owned()], [t];
     imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
-    induction(n: &str, p: &Prop, a: &Thm, b: &Thm) => [n.to_owned(), show_prop(p)], [a, b];
-    convert(env: &crate::data::Env, a: &Term, b: &Term) => [show_term(a), show_term(b)], [];
-    // The integer pair's two directions. `artifact` already replays both, so a
-    // `ZEq` closed by `z_intro` is a step the checker can read; leaving them out
-    // of this list only meant the trace stopped at the last rule, and a theorem
-    // that ends there was measured at its tree size under both names.
-    // The equality rewrite, and the side it rewrites. The artifact replays it from one
-    // encoded argument and two premises, so the side travels as the numeral the artifact
-    // already reads: 0 both, 1 left, 2 right.
-    subst_eq(env: &crate::data::Env, eq: &Thm, p: &Thm, side: crate::kernel::Side) => [show_term(&Term::Lit(match side { crate::kernel::Side::Both => 0, crate::kernel::Side::Left => 1, crate::kernel::Side::Right => 2 }))], [eq, p];
     false_elim(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     exists_intro(p: &Prop, n: &str, e: &Term, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
     exists_elim(t: &Thm, n: &str, b: &Thm) => [n.to_owned()], [t, b];
     or_intro_left(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     or_intro_right(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     or_elim(t: &Thm, a: &Thm, b: &Thm) => [], [t, a, b];
-    // The three the integer and division modules were still reaching the kernel
-    // for. Each has a replay arm in `artifact` already, so a step recorded here
-    // is a step the checker can run again.
-    ceil_intro(a: &Term, k: &Term, c: &Term, e: &Term, up: &Thm, down: &Thm, ek: &Thm) =>
-        [show_term(a), show_term(k), show_term(c), show_term(e)], [up, down, ek];
-    ceil_up(t: &Thm) => [], [t];
-    ceil_down(t: &Thm) => [], [t];
 }
 
+/// `p |- p`. A hypothesis is a step like any other, and the artifact names it `h<n>`,
+/// so it is recorded rather than passed through.
+pub(crate) fn assume(p: Prop) -> Result<Thm, Error> {
+    let thm = kernel::assume(nat_env(), &p)?;
+    record(&thm, "assume", vec![], &[]);
+    Ok(thm)
+}
 
+/// `|- a = a`, recorded so a derivation can be emitted from it.
+pub(crate) fn identity(goal: &Prop) -> Result<Thm, Error> {
+    let thm = kernel::identity(nat_env(), goal)?;
+    record(&thm, "identity", vec![show_prop(goal)], &[]);
+    Ok(thm)
+}
+
+/// `subst_eq` reads an environment of its own, so it is not one of the wrappers
+/// above: the caller passes the environment the rewrite is checked in.
+pub(crate) fn subst_eq(
+    env: &crate::kernel::Env,
+    eq: &Thm,
+    p: &Thm,
+    side: crate::kernel::Side,
+    back: bool,
+) -> Result<Thm, Error> {
+    kernel::subst_eq(env, eq, p, side, back)
+}
 
 /// The rule applications a derivation holds, each counted once.
 ///
@@ -178,17 +234,17 @@ pub(crate) fn distinct_steps(step: &Step) -> usize {
 /// that measures a proof reads the answer from here instead of deciding for
 /// itself what a missing record means.
 pub(crate) fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
-    // No derivation at all is not a hole: the recorder is only on where
-    // something asks for the artifact, and a theorem built without it has no
-    // derivation to be missing a piece of. A hole is a derivation that exists
-    // and has a premise nobody wrote down.
-    let Some(root) = theorem.trace.as_deref() else {
+    // No derivation at all is not a hole: the recorder is only on where something asks
+    // for the artifact, and a theorem built by a kernel call has no derivation to be
+    // missing a piece of. A hole is a derivation that exists and has a premise nobody
+    // wrote down.
+    let Some(root) = recorded(theorem) else {
         return Ok(());
     };
     let mut seen = std::collections::HashSet::<*const Step>::new();
     let mut stack = vec![root];
     while let Some(step) = stack.pop() {
-        if !seen.insert(std::ptr::from_ref(step)) {
+        if !seen.insert(std::ptr::from_ref(&step)) {
             continue;
         }
         for premise in &step.premises {
@@ -198,60 +254,113 @@ pub(crate) fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
                         "a premise has no record: the derivation contains an unrecorded kernel call",
                     )
                 }
-                Some(p) => stack.push(p),
+                Some(p) => stack.push(p.clone()),
             }
         }
     }
     Ok(())
 }
 
+/// The rule applications in this theorem's tree, counting a premise once per use.
+///
+/// `Thm::steps` counts uses inside the kernel's own bookkeeping; this is the same
+/// question asked of the record, and it is the number a route is ranked on. A theorem
+/// with no record answers with `steps`, because that is the only count there is.
+pub(crate) fn occurrences(theorem: &Thm) -> usize {
+    fn uses(step: &Step) -> usize {
+        1 + step
+            .premises
+            .iter()
+            .enumerate()
+            .map(|(i, p)| match p {
+                Some(p) => uses(p),
+                None => step.unrecorded.get(i).copied().unwrap_or(0),
+            })
+            .sum::<usize>()
+    }
+    match recorded(theorem) {
+        Some(step) => uses(&step),
+        None => theorem.steps(),
+    }
+}
+
+/// Which of the three states this theorem's derivation is in, named.
+pub(crate) fn derivation_state(theorem: &Thm) -> &'static str {
+    if recorded(theorem).is_none() {
+        return "no-derivation";
+    }
+    match trace_complete(theorem) {
+        Ok(()) => "emittable",
+        Err(_) => "hole",
+    }
+}
+
 pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
-    // The completeness question is answered in one place; `emit` reads it here
-    // rather than discovering it again premise by premise.
+    // The completeness question is answered in one place; `emit` reads it here rather
+    // than discovering it again premise by premise.
     trace_complete(theorem).map_err(Error::Shape)?;
     let missing = || Error::Shape("artifact: the derivation contains an unrecorded kernel call");
-    let root = theorem.trace.as_deref().ok_or(Error::Shape("artifact: no derivation was recorded"))?;
+    let root = recorded(theorem).ok_or(Error::Shape("artifact: no derivation was recorded"))?;
     let mut ids = HashMap::<*const Step, usize>::new();
-    let mut stack = vec![(root, false)];
-    let mut steps = String::new();
-    let mut assumptions: Vec<&str> = Vec::new();
+    let mut stack = vec![(root.clone(), false)];
+    let mut steps_text = String::new();
+    let mut assumptions: Vec<String> = Vec::new();
     while let Some((step, ready)) = stack.pop() {
-        let ptr = std::ptr::from_ref(step);
-        if ids.contains_key(&ptr) { continue; }
+        let ptr = std::ptr::from_ref(step.as_ref());
+        if ids.contains_key(&ptr) {
+            continue;
+        }
         if !ready {
-            stack.push((step, true));
+            stack.push((step.clone(), true));
             for premise in step.premises.iter().rev() {
-                stack.push((premise.as_deref().ok_or_else(missing)?, false));
+                stack.push((premise.clone().ok_or_else(missing)?, false));
             }
             continue;
         }
         let id = ids.len() + 1;
-        let premises = step.premises.iter().enumerate().map(|(i, p)| {
-            let p = p.as_deref().ok_or_else(missing)?;
-            let id = ids.get(&std::ptr::from_ref(p)).map(|id| format!("s{id}")).ok_or(Error::Shape("artifact: premise not emitted"))?;
-            // `ctor=s3` is how the artifact already spells a labelled premise; an
-            // empty label writes the id alone, which is what every other rule does.
-            match step.labels.get(i) {
-                Some(label) if !label.is_empty() => Ok(format!("{label}={id}")),
-                _ => Ok(id),
-            }
-        }).collect::<Result<Vec<_>, Error>>()?.join(",");
+        let premises = step
+            .premises
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let p = p.as_deref().ok_or_else(missing)?;
+                let id = ids
+                    .get(&std::ptr::from_ref(p))
+                    .map(|id| format!("s{id}"))
+                    .ok_or(Error::Shape("artifact: premise not emitted"))?;
+                match step.labels.get(i) {
+                    Some(label) if !label.is_empty() => Ok(format!("{label}={id}")),
+                    _ => Ok(id),
+                }
+            })
+            .collect::<Result<Vec<_>, Error>>()?
+            .join(",");
         let args = if step.rule == "assume" {
-            let i = assumptions.iter().position(|p| *p == step.conclusion).unwrap_or_else(|| {
-                assumptions.push(step.conclusion.as_str());
-                assumptions.len() - 1
-            });
+            let i = assumptions
+                .iter()
+                .position(|p| *p == step.conclusion)
+                .unwrap_or_else(|| {
+                    assumptions.push(step.conclusion.clone());
+                    assumptions.len() - 1
+                });
             format!("h{}", i + 1)
-        } else { step.args.join(";") };
-        steps.push_str(&format!("step\ts{id}\t{}\t{args}\t{premises}\t{}\n", step.rule, step.conclusion));
+        } else {
+            step.args.join(";")
+        };
+        steps_text.push_str(&format!(
+            "step\ts{id}\t{}\t{args}\t{premises}\t{}\n",
+            step.rule, step.conclusion
+        ));
         ids.insert(ptr, id);
     }
     let mut out = format!("{}\nenv\t0\n", artifact::VERSION);
-    for (i, prop) in assumptions.into_iter().enumerate() {
+    for (i, prop) in assumptions.iter().enumerate() {
         out.push_str(&format!("assume\th{}\t{}\n", i + 1, prop));
     }
-    out.push_str(&steps);
-    let id = ids.get(&std::ptr::from_ref(root)).ok_or_else(missing)?;
+    out.push_str(&steps_text);
+    let id = ids
+        .get(&std::ptr::from_ref(root.as_ref()))
+        .ok_or_else(missing)?;
     out.push_str(&format!("theorem\ts{id}\t{}\n", show_prop(theorem.concl())));
     Ok(out)
 }
@@ -269,8 +378,8 @@ mod tests {
         // the replay makes three calls because it applies a premise once per use.
         assert_eq!((report.steps, report.kernel_steps), (2, 3));
         assert_eq!(theorem.steps(), 2, "the derivation holds two records");
-        assert_eq!(theorem.occurrences(), 3, "the tree has three applications");
-        assert_eq!(report.kernel_steps, theorem.occurrences());
+        assert_eq!(super::occurrences(&theorem), 3, "the tree has three applications");
+        assert_eq!(report.kernel_steps, super::occurrences(&theorem));
     }
 
     /// The three states a derivation can be in, named, and what each one does
@@ -287,19 +396,19 @@ mod tests {
         let leaf = super::refl(&super::Term::lit(0)).unwrap();
         // 1. Emittable, and the sharing is visible: two records, three uses.
         let shared = super::trans(&leaf, &leaf).unwrap();
-        assert_eq!(shared.derivation_state(), "emittable");
-        assert_eq!((shared.steps(), shared.occurrences()), (2, 3));
+        assert_eq!(super::derivation_state(&shared), "emittable");
+        assert_eq!((shared.steps(), super::occurrences(&shared)), (2, 3));
         assert!(super::emit(&shared).is_ok());
 
         // 2. A derivation with a hole: the rule was recorded, the premise under
         // it was not. The counters still read as a proof - the hole is counted
         // at the number the premise carries - so the state is the only thing
         // that says the derivation is not whole.
-        let raw = super::kernel::refl(&super::Term::lit(0)).unwrap();
+        let raw = super::kernel::refl(super::nat_env(), &super::Term::lit(0)).unwrap();
         let holed = super::sym(&raw).unwrap();
-        assert_eq!(holed.derivation_state(), "hole");
-        assert_eq!((holed.steps(), holed.occurrences()), (2, 2));
-        assert_eq!(holed.trace_complete(), Err("a premise has no record: the derivation contains an unrecorded kernel call"));
+        assert_eq!(super::derivation_state(&holed), "hole");
+        assert_eq!((holed.steps(), super::occurrences(&holed)), (2, 2));
+        assert_eq!(super::trace_complete(&holed), Err("a premise has no record: the derivation contains an unrecorded kernel call"));
         assert!(super::emit(&holed).is_err());
 
         // 3. No derivation at all: the theorem was built by the kernel and
@@ -307,14 +416,14 @@ mod tests {
         // is the same number twice and not a cost: 833/833 is what this looks
         // like on `zorder::z_le_trans` (measured), and 3,256/7,196 against
         // 7,196/7,196 is the same fallback seen from the other side.
-        assert_eq!(raw.derivation_state(), "no-derivation");
-        assert_eq!((raw.steps(), raw.occurrences()), (1, 1));
+        assert_eq!(super::derivation_state(&raw), "no-derivation");
+        assert_eq!((raw.steps(), super::occurrences(&raw)), (1, 1));
         assert!(super::emit(&raw).is_err());
     }
 
     #[test]
     fn an_unrecorded_premise_cannot_be_silently_omitted() {
-        let raw = super::kernel::refl(&super::Term::lit(0)).unwrap();
+        let raw = super::kernel::refl(super::nat_env(), &super::Term::lit(0)).unwrap();
         let partly_recorded = super::sym(&raw).unwrap();
         // The message names the premise, not the artifact: `emit` used to be the
         // only thing that looked, so the sentence was written from its point of

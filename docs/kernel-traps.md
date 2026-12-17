@@ -130,3 +130,22 @@ the two shapes happen to coincide. Anything larger needs a normal form first, an
 the only one that sorts monomials is `t2::polynomial`, in a layer that is not
 registered; the normaliser the library's proofs are built with is
 `eisenstein::expand_all` with `same_terms_flat`.
+
+## 17. A script's steps only compose when the goal closes
+
+`kernel::run_script` keeps each step as a closure and drains them only after the goal
+is closed - the one `Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error>>>` in the tree,
+built at `kernel.rs:1641` and drained at `:1839` behind
+`let Some(mut theorem) = closed else { return Err("the script ran out of steps with
+the goal open") }`. A script that never closes runs **none** of the proof-side checks,
+so every refusal a composition rule would give is invisible.
+
+The mistake is reading "every step applied" as progress. It cannot mean "the steps
+compose", and a step whose check lives in its closure is not checked at all. `rewrite`
+was exactly that until `26a02b16`: it rewrote the goal in the interpreter and
+validated the rewrite in the closure, so a hypothesis that occurred nowhere was
+accepted and the failure surfaced one step later as an `identity` refusal that never
+mentioned the rewrite.
+
+The right way: validate in the interpreter, compose in the closure. A step whose
+check cannot run eagerly is a step whose diagnostic cannot be trusted.

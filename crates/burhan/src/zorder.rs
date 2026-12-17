@@ -17,7 +17,7 @@
 //! so nothing here is a normal form a search found.
 
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::{add_congr, all_elim, all_intro, and_intro, exists_elim, exists_intro, imp_elim, imp_intro, le_elim, le_intro, or_elim, or_intro_left, or_intro_right, refl, sym};
+use crate::recorder::{add_congr, all_elim, all_intro, and_intro, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym};
 use crate::order;
 use crate::peano;
 use crate::total;
@@ -29,7 +29,9 @@ use crate::recorder::nat_env;
 /// witness `le_intro` takes and the statement is a `Prop` the kernel already
 /// has: nothing here is a new relation.
 pub fn zle(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Prop {
-    Prop::Le(a.clone() + d.clone(), c.clone() + b.clone(), k.clone())
+    // `a + d <= c + b (witness k)` is the equation `(a + d) + k = c + b`: the
+    // witness is written, so the statement is that equation.
+    Prop::Eq(Term::add(Term::add(a.clone(), d.clone()), k.clone()), Term::add(c.clone(), b.clone()))
 }
 
 /// The two sides of `ZLe`, as the `<=` the kernel sees.

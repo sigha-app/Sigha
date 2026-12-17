@@ -376,16 +376,15 @@ pub fn cli(args: &[String], prefix: &[&str]) -> i32 {
             usage();
             return 2;
         };
-        return match row_text(module) {
-            Ok(text) => {
-                print!("{text}");
-                0
-            }
-            Err(e) => {
-                eprintln!("compose: {module}: {e}");
-                1
-            }
-        };
+        // The row printer that answered this went with the catalogue generator.
+        // It lives in `xtask` now (`catalogue::row_text`), which is where the rows
+        // are read from the tree, so this subcommand refuses by name rather than
+        // printing nothing and exiting zero.
+        eprintln!(
+            "compose: --module {module}: the row printer is in `cargo xtask catalogue` now, \
+             which reads the cells from the tree; this binary does not carry one"
+        );
+        return 1;
     }
     let (gates, sides) = match collect(prefix) {
         Ok(g) => g,

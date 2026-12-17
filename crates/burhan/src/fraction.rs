@@ -72,11 +72,7 @@ impl Fraction {
     /// monotone with no hypothesis about signs, and this relation needs no case
     /// split that the rest of the tree does not already have.
     pub fn le(&self, other: &Self, witness: Term) -> Prop {
-        Prop::Le(
-            self.numerator.clone() * other.denominator(),
-            other.numerator.clone() * self.denominator(),
-            witness,
-        )
+        crate::kernel::Env::le(self.numerator.clone() * other.denominator(), other.numerator.clone() * self.denominator())
     }
 
     /// `a/b <= c/d` with its witness bound, which is the shape a statement uses.

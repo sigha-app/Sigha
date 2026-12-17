@@ -118,7 +118,38 @@ fn build_stamp() -> Result<String, String> {
     let digest = std::fs::read(&exe)
         .map(|b| sigha_hash::md5::md5(&b).iter().map(|x| format!("{x:02x}")).collect::<String>())
         .unwrap_or_else(|_| "no-digest".to_string());
-    Ok(format!("{} md5 {digest}", exe.display()))
+    // A binary from another target directory is the failure this check exists for: on
+    // 14 December a gate measured `laws` with an `xtask` built in a different tree and
+    // reported numbers about a tree nobody was looking at.
+    //
+    // This is NOT redundant with the mtime check above, and the reason is the whole
+    // point: a binary built in another tree is NEWER than the sources of the tree it is
+    // run in, so it passes mtime and answers. Do not delete this block as a duplicate of
+    // that one - the mtime check catches a stale binary in this tree, and this catches a
+    // fresh binary from a different one.
+    if let Some(inherited) = std::env::var_os("CARGO_TARGET_DIR") {
+        let inherited = std::path::PathBuf::from(inherited);
+        let under = exe.starts_with(&inherited);
+        if !under {
+            return Err(format!(
+                "CARGO_TARGET_DIR is {} and this binary is {}, so it was built in a different \
+                 target directory and every number it prints would be about another tree; unset \
+                 the variable or build with the directory you run from",
+                inherited.display(),
+                exe.display()
+            ));
+        }
+    }
+    let head = std::process::Command::new("git")
+        .args(["-C"])
+        .arg(&root)
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_else(|| "no-head".to_string());
+    Ok(format!("{} md5 {digest} tree {head}", exe.display()))
 }
 
 fn main() {

@@ -7,7 +7,6 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
 use crate::order::*;
 use crate::peano::*;
-use crate::total::zero_or_succ_all;
 
 /// `DivMod(a, k, q, r, w)`: `a = q*k + r` together with `S(r) + w = k`.
 ///
@@ -36,34 +35,25 @@ pub fn unpack(p: &Prop) -> Option<(Term, Term, Term, Term, Term)> {
     let Prop::Eq(a, rhs) = &**eq else {
         return None;
     };
-    let Term::add(qk, r) = rhs else {
-        return None;
-    };
-    let Term::mul(q, k) = &**qk else {
-        return None;
-    };
+    // `+` and `*` are names in the environment, not constructors, so the shape is
+    // an application of the name and the reader is `add_parts`/`mul_parts` - the
+    // one place that knows how a sum and a product are written in this kernel.
+    let (qk, r) = crate::term_ops::add_parts(rhs)?;
+    let (q, k) = crate::term_ops::mul_parts(qk)?;
     let Prop::Eq(lt_lhs, lt_rhs) = &**lt else {
         return None;
     };
-    let Term::add(sr, w) = lt_lhs else {
-        return None;
-    };
-    if *lt_rhs != **k {
+    let (sr, w) = crate::term_ops::add_parts(lt_lhs)?;
+    if lt_rhs != k {
         return None;
     }
-    let Term::Succ(inner) = &**sr else {
+    let Term::Succ(inner) = sr else {
         return None;
     };
-    if inner != r {
+    if **inner != *r {
         return None;
     }
-    Some((
-        a.clone(),
-        (**k).clone(),
-        (**q).clone(),
-        (**r).clone(),
-        (**w).clone(),
-    ))
+    Some((a.clone(), k.clone(), q.clone(), r.clone(), w.clone()))
 }
 
 
