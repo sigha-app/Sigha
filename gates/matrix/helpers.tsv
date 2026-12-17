@@ -216,7 +216,7 @@ derived	machine.rs	6035f986c260d710
 derived	metric.rs	8a2e61c758e9e612
 derived	order.rs	fb03580d43db85c8
 derived	parity.rs	c179cdb2ec3c08ff
-derived	peano.rs	42fa6404de8c7cf0
+derived	peano.rs	11660a9b44048c00
 derived	perm.rs	29f0edc1d5ffdcb9
 derived	pow.rs	5e7054c8a544e536
 derived	subtract.rs	abcf8d4c52e0c531
@@ -786,6 +786,8 @@ remove_left_mul_zero	tensor.rs	5e9041a2ecc594c1
 rename_case_slack	triangle.rs	620bd660f06d7920
 render	calc.rs	468dba6a89ab4660
 render_rgb_bytes	machine.rs	1f660e24b5475843
+repeated_add_at	peano.rs	9bbc93a8ee28406c
+repeated_sum	peano.rs	ee99c405f7784095
 report	bridge.rs	8381b59e1be19637
 report	measure.rs	a057aa64782b2818
 report	peano.rs	907ca142916eea17

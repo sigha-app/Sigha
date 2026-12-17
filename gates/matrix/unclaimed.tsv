@@ -356,6 +356,8 @@ regroup	pending	eisenstein.rs
 regroup4	pending	eisenstein.rs
 remainder_le_one	applied	divmod.rs
 remainder_times_the_mirror	pending	eisenstein.rs
+# pending: n * x = x + (x + (x + ...)), n copies. It is the general family the mul row states at two numerals, so no column of that row takes it; the matrix would need a column for the numeral index itself.
+repeated_add_at	pending	peano.rs
 residue_numerator_sharp_third_stated	pending	eisenstein.rs
 rewrite_at	structural	tactics.rs
 rewrite_back_at	structural	tactics.rs
