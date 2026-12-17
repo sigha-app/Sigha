@@ -7,12 +7,12 @@
 //! lemma whose statement is the move it wants, instead of handing the goal to
 //! `prove` and reading a number afterwards.
 
-use crate::kernel::{Error, Expr, Thm};
+use crate::kernel::{Error, Term, Thm};
 use crate::recorder::{add_congr, all_intro, refl, sym};
 use crate::peano;
 
 /// `(a + b) + c = (a + c) + b`: the last two summands of three swap.
-pub fn add_swap_last(a: &Expr, b: &Expr, c: &Expr) -> Result<Thm, Error> {
+pub fn add_swap_last(a: &Term, b: &Term, c: &Term) -> Result<Thm, Error> {
     peano::chain(&[
         peano::add_assoc_at(a, b, c)?,                           // (a+b)+c = a+(b+c)
         add_congr(
@@ -24,7 +24,7 @@ pub fn add_swap_last(a: &Expr, b: &Expr, c: &Expr) -> Result<Thm, Error> {
 }
 
 /// `(a + b) + c = (b + c) + a`: three summands rotate by one.
-pub fn add3_rotate(a: &Expr, b: &Expr, c: &Expr) -> Result<Thm, Error> {
+pub fn add3_rotate(a: &Term, b: &Term, c: &Term) -> Result<Thm, Error> {
     let bc = b.clone() + c.clone();
     peano::chain(&[
         peano::add_assoc_at(a, b, c)?,                // (a+b)+c = a+(b+c)
@@ -37,7 +37,7 @@ pub fn add3_rotate(a: &Expr, b: &Expr, c: &Expr) -> Result<Thm, Error> {
 /// `peano::add4_at` is the same statement; this names it where the permutation
 /// library is read, so a caller looking for the move does not have to know which
 /// module owns it.
-pub fn add4_swap(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+pub fn add4_swap(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     peano::add4_at(a, b, c, d)
 }
 
@@ -51,14 +51,14 @@ pub fn add4_swap(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 /// shape rather than a bag of arguments.
 #[derive(Clone, Copy)]
 pub struct Summands<'a> {
-    pub a: &'a Expr,
-    pub b: &'a Expr,
-    pub c: &'a Expr,
-    pub d: &'a Expr,
-    pub e: &'a Expr,
-    pub f: &'a Expr,
-    pub g: &'a Expr,
-    pub h: &'a Expr,
+    pub a: &'a Term,
+    pub b: &'a Term,
+    pub c: &'a Term,
+    pub d: &'a Term,
+    pub e: &'a Term,
+    pub f: &'a Term,
+    pub g: &'a Term,
+    pub h: &'a Term,
 }
 
 pub fn sum8_perm(terms: &Summands<'_>) -> Result<Thm, Error> {
@@ -102,13 +102,13 @@ pub const LABEL: &str = "derived about the permutations of a sum";
 
 /// The list this module registers.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
-    let d = Expr::var("d");
+    let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+    let d = Term::var("d");
     let (e, f, g, h) = (
-        Expr::var("e"),
-        Expr::var("f"),
-        Expr::var("g"),
-        Expr::var("h"),
+        Term::var("e"),
+        Term::var("f"),
+        Term::var("g"),
+        Term::var("h"),
     );
     Ok(vec![
         ("add_swap_last", close3(add_swap_last(&a, &b, &c)?)?),

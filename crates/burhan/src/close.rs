@@ -26,7 +26,7 @@
 //! search is tried again, at most `budget` times per goal.
 #![allow(dead_code)]
 
-use crate::kernel::{self, Error, Expr, Prop, Thm};
+use crate::kernel::{self, Error, Term, Prop, Thm};
 use crate::recorder::{all_elim, all_intro, imp_elim, imp_intro};
 use crate::t2;
 use std::collections::HashMap;
@@ -163,7 +163,7 @@ pub(crate) fn equations_from_inequalities(hyps: &[Prop]) -> Vec<Thm> {
             let Ok(t) = kernel::trans(&joined, &eq) else { continue };
             joined = t;
         }
-        let zero = Expr::Lit(0);
+        let zero = Term::Lit(0);
         let Ok(zero_eq) = crate::peano::add_zero_at(p) else { continue };
         let Ok(zero_eq) = kernel::sym(&zero_eq) else { continue };
         let Ok(joined) = kernel::trans(&joined, &zero_eq) else { continue };
@@ -192,19 +192,19 @@ struct Ctx<'a> {
 
 /// Two witnesses are the same inequality when the tensor says they are one
 /// polynomial. Literal equality first, because it is free.
-pub fn witness_eq(x: &Expr, y: &Expr) -> bool {
+pub fn witness_eq(x: &Term, y: &Term) -> bool {
     x == y || t2::identity(x, y).is_ok()
 }
 
 /// The same statement with the witness carried to `want`, literally.
-fn relabel(t: &Thm, want: &Expr) -> Option<Thm> {
+fn relabel(t: &Thm, want: &Term) -> Option<Thm> {
     relabel_with(t, want, None)
 }
 
 /// The same, with the equation `want = w` supplied instead of read off the tensor: a
 /// witness carried by a context equation is still carried, and the statement that comes
 /// back is the goal's.
-pub(crate) fn relabel_with(t: &Thm, want: &Expr, supplied: Option<&Thm>) -> Option<Thm> {
+pub(crate) fn relabel_with(t: &Thm, want: &Term, supplied: Option<&Thm>) -> Option<Thm> {
     let Prop::Le(a, b, w) = t.concl() else { return None };
     if w == want {
         return Some(t.clone());
@@ -234,18 +234,18 @@ pub(crate) fn quantify(thm: &Thm) -> Result<Thm, Error> {
     // Every name in the statement, not only a side that happens to be a bare name:
     // `(c + x) <= (c + y)` carries `c` and `x` inside an addition, and a name left
     // free is a name the search cannot bind.
-    fn names(e: &Expr, out: &mut Vec<String>) {
+    fn names(e: &Term, out: &mut Vec<String>) {
         match e {
-            Expr::Var(n) => {
+            Term::Var(n) => {
                 if !out.contains(n) {
                     out.push(n.clone());
                 }
             }
-            Expr::Add(a, b) | Expr::Mul(a, b) => {
+            Term::Add(a, b) | Term::Mul(a, b) => {
                 names(a, out);
                 names(b, out);
             }
-            Expr::Succ(a) => names(a, out),
+            Term::Succ(a) => names(a, out),
             _ => {}
         }
     }
@@ -309,24 +309,24 @@ pub(crate) fn peel(p: &Prop) -> (Vec<String>, Vec<Prop>, Prop) {
     (vars, hyps, body)
 }
 
-pub(crate) fn unify(p: &Expr, s: &Expr, b: &mut HashMap<String, Expr>) -> bool {
+pub(crate) fn unify(p: &Term, s: &Term, b: &mut HashMap<String, Term>) -> bool {
     match p {
-        Expr::Var(name) => match b.get(name) {
+        Term::Var(name) => match b.get(name) {
             Some(bound) => bound == s,
             None => {
                 b.insert(name.clone(), s.clone());
                 true
             }
         },
-        Expr::Lit(c) => matches!(s, Expr::Lit(d) if c == d),
-        Expr::Add(x, y) => matches!(s, Expr::Add(u, v) if unify(x, u, b) && unify(y, v, b)),
-        Expr::Mul(x, y) => matches!(s, Expr::Mul(u, v) if unify(x, u, b) && unify(y, v, b)),
-        Expr::Succ(x) => matches!(s, Expr::Succ(u) if unify(x, u, b)),
+        Term::Lit(c) => matches!(s, Term::Lit(d) if c == d),
+        Term::Add(x, y) => matches!(s, Term::Add(u, v) if unify(x, u, b) && unify(y, v, b)),
+        Term::Mul(x, y) => matches!(s, Term::Mul(u, v) if unify(x, u, b) && unify(y, v, b)),
+        Term::Succ(x) => matches!(s, Term::Succ(u) if unify(x, u, b)),
         _ => p == s,
     }
 }
 
-pub(crate) fn unify_prop(pat: &Prop, hyp: &Prop, b: &mut HashMap<String, Expr>) -> bool {
+pub(crate) fn unify_prop(pat: &Prop, hyp: &Prop, b: &mut HashMap<String, Term>) -> bool {
     match (pat, hyp) {
         (Prop::Le(a, c, k), Prop::Le(d, e, l)) => unify(a, d, b) && unify(c, e, b) && unify(k, l, b),
         (Prop::Eq(a, c), Prop::Eq(d, e)) => unify(a, d, b) && unify(c, e, b),
@@ -339,12 +339,12 @@ pub(crate) fn unify_prop(pat: &Prop, hyp: &Prop, b: &mut HashMap<String, Expr>) 
 /// same function: the order a map is walked then decides whether a name that appears
 /// inside another name's binding is replaced once or twice, so the same map gave
 /// different subgoals in different runs. This walks the term once.
-fn subst_expr(e: &Expr, m: &HashMap<String, Expr>) -> Expr {
+fn subst_expr(e: &Term, m: &HashMap<String, Term>) -> Term {
     match e {
-        Expr::Var(n) => m.get(n).cloned().unwrap_or_else(|| e.clone()),
-        Expr::Add(a, b) => Expr::Add(Box::new(subst_expr(a, m)), Box::new(subst_expr(b, m))),
-        Expr::Mul(a, b) => Expr::Mul(Box::new(subst_expr(a, m)), Box::new(subst_expr(b, m))),
-        Expr::Succ(a) => Expr::Succ(Box::new(subst_expr(a, m))),
+        Term::Var(n) => m.get(n).cloned().unwrap_or_else(|| e.clone()),
+        Term::Add(a, b) => Term::Add(Box::new(subst_expr(a, m)), Box::new(subst_expr(b, m))),
+        Term::Mul(a, b) => Term::Mul(Box::new(subst_expr(a, m)), Box::new(subst_expr(b, m))),
+        Term::Succ(a) => Term::Succ(Box::new(subst_expr(a, m))),
         other => other.clone(),
     }
 }
@@ -352,9 +352,9 @@ fn subst_expr(e: &Expr, m: &HashMap<String, Expr>) -> Expr {
 #[cfg(test)]
 pub(crate) fn parse_public(s: &str) -> Prop { tests::parse(s) }
 
-pub(crate) fn subst_expr_public(e: &Expr, m: &HashMap<String, Expr>) -> Expr { subst_expr(e, m) }
+pub(crate) fn subst_expr_public(e: &Term, m: &HashMap<String, Term>) -> Term { subst_expr(e, m) }
 
-pub(crate) fn subst_prop(p: &Prop, m: &HashMap<String, Expr>) -> Prop {
+pub(crate) fn subst_prop(p: &Prop, m: &HashMap<String, Term>) -> Prop {
     match p {
         Prop::Le(a, b, k) => Prop::Le(subst_expr(a, m), subst_expr(b, m), subst_expr(k, m)),
         Prop::Eq(a, b) => Prop::Eq(subst_expr(a, m), subst_expr(b, m)),
@@ -369,17 +369,17 @@ pub(crate) fn subst_prop(p: &Prop, m: &HashMap<String, Expr>) -> Prop {
     }
 }
 
-pub(crate) fn terms(p: &Prop, out: &mut Vec<Expr>) {
-    fn one(e: &Expr, out: &mut Vec<Expr>) {
+pub(crate) fn terms(p: &Prop, out: &mut Vec<Term>) {
+    fn one(e: &Term, out: &mut Vec<Term>) {
         if !out.contains(e) {
             out.push(e.clone());
         }
         match e {
-            Expr::Add(a, b) | Expr::Mul(a, b) => {
+            Term::Add(a, b) | Term::Mul(a, b) => {
                 one(a, out);
                 one(b, out);
             }
-            Expr::Succ(a) => one(a, out),
+            Term::Succ(a) => one(a, out),
             _ => {}
         }
     }
@@ -409,11 +409,11 @@ pub(crate) fn terms(p: &Prop, out: &mut Vec<Expr>) {
 /// Every place a rewrite can go, with the path that names it, so the rewrite is proved
 /// rather than asserted.
 fn places(
-    e: &Expr,
-    from: &Expr,
-    to: &Expr,
+    e: &Term,
+    from: &Term,
+    to: &Term,
     path: &mut Vec<crate::tactics::Side>,
-    out: &mut Vec<(Vec<crate::tactics::Side>, Expr)>,
+    out: &mut Vec<(Vec<crate::tactics::Side>, Term)>,
 ) {
     use crate::tactics::Side;
     if e == from {
@@ -421,7 +421,7 @@ fn places(
         return;
     }
     match e {
-        Expr::Add(a, b) | Expr::Mul(a, b) => {
+        Term::Add(a, b) | Term::Mul(a, b) => {
             path.push(Side::L);
             places(a, from, to, path, out);
             path.pop();
@@ -429,7 +429,7 @@ fn places(
             places(b, from, to, path, out);
             path.pop();
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             path.push(Side::L);
             places(a, from, to, path, out);
             path.pop();
@@ -439,56 +439,56 @@ fn places(
 }
 
 /// The term a path names, replaced.
-fn replace_at(e: &Expr, path: &[crate::tactics::Side], to: &Expr) -> Expr {
+fn replace_at(e: &Term, path: &[crate::tactics::Side], to: &Term) -> Term {
     use crate::tactics::Side;
     let Some(first) = path.first() else { return to.clone() };
     let rest = &path[1..];
     match (e, first) {
-        (Expr::Add(a, b), Side::L) => Expr::Add(Box::new(replace_at(a, rest, to)), b.clone()),
-        (Expr::Add(a, b), Side::R) => Expr::Add(a.clone(), Box::new(replace_at(b, rest, to))),
-        (Expr::Mul(a, b), Side::L) => Expr::Mul(Box::new(replace_at(a, rest, to)), b.clone()),
-        (Expr::Mul(a, b), Side::R) => Expr::Mul(a.clone(), Box::new(replace_at(b, rest, to))),
-        (Expr::Succ(a), _) => Expr::Succ(Box::new(replace_at(a, rest, to))),
+        (Term::Add(a, b), Side::L) => Term::Add(Box::new(replace_at(a, rest, to)), b.clone()),
+        (Term::Add(a, b), Side::R) => Term::Add(a.clone(), Box::new(replace_at(b, rest, to))),
+        (Term::Mul(a, b), Side::L) => Term::Mul(Box::new(replace_at(a, rest, to)), b.clone()),
+        (Term::Mul(a, b), Side::R) => Term::Mul(a.clone(), Box::new(replace_at(b, rest, to))),
+        (Term::Succ(a), _) => Term::Succ(Box::new(replace_at(a, rest, to))),
         _ => e.clone(),
     }
 }
 
 /// Every term obtained by replacing one occurrence of `from` with `to`.
-fn positions(e: &Expr, from: &Expr, to: &Expr, out: &mut Vec<Expr>) {
+fn positions(e: &Term, from: &Term, to: &Term, out: &mut Vec<Term>) {
     if e == from {
         out.push(to.clone());
         return;
     }
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let mut l = Vec::new();
             positions(a, from, to, &mut l);
             for x in l {
-                out.push(Expr::Add(Box::new(x), b.clone()));
+                out.push(Term::Add(Box::new(x), b.clone()));
             }
             let mut r = Vec::new();
             positions(b, from, to, &mut r);
             for y in r {
-                out.push(Expr::Add(a.clone(), Box::new(y)));
+                out.push(Term::Add(a.clone(), Box::new(y)));
             }
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let mut l = Vec::new();
             positions(a, from, to, &mut l);
             for x in l {
-                out.push(Expr::Mul(Box::new(x), b.clone()));
+                out.push(Term::Mul(Box::new(x), b.clone()));
             }
             let mut r = Vec::new();
             positions(b, from, to, &mut r);
             for y in r {
-                out.push(Expr::Mul(a.clone(), Box::new(y)));
+                out.push(Term::Mul(a.clone(), Box::new(y)));
             }
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let mut l = Vec::new();
             positions(a, from, to, &mut l);
             for x in l {
-                out.push(Expr::Succ(Box::new(x)));
+                out.push(Term::Succ(Box::new(x)));
             }
         }
         _ => {}
@@ -557,7 +557,7 @@ fn step(goal: &Prop, depth: usize, budget: usize, ctx: &mut Ctx) -> Option<Thm> 
         for base_map in maps {
             let mut m = base_map;
             let mut wk = subst_expr(w, &m);
-            if let Expr::Var(n) = w.clone() {
+            if let Term::Var(n) = w.clone() {
                 if !m.contains_key(&n) {
                     m.insert(n.clone(), k.clone());
                     wk = k.clone();
@@ -575,7 +575,7 @@ fn step(goal: &Prop, depth: usize, budget: usize, ctx: &mut Ctx) -> Option<Thm> 
             if free.len() > 1 {
                 continue;
             }
-            let combos: Vec<Option<Expr>> = if free.is_empty() {
+            let combos: Vec<Option<Term>> = if free.is_empty() {
                 vec![None]
             } else {
                 cands.iter().cloned().map(Some).collect()
@@ -780,27 +780,27 @@ mod tests {
             let a = self.sum()?;
             if self.eat(T::Le) {
                 let b = self.sum()?;
-                let w = if self.eat(T::Lp) { let _ = self.eat(T::Witness); let w = self.sum()?; if !self.eat(T::Rp) { return None } w } else { Expr::Lit(0) };
+                let w = if self.eat(T::Lp) { let _ = self.eat(T::Witness); let w = self.sum()?; if !self.eat(T::Rp) { return None } w } else { Term::Lit(0) };
                 return Some(Prop::Le(a, b, w));
             }
             if self.eat(T::Eq) { return Some(Prop::Eq(a, self.sum()?)); }
             None
         }
-        fn sum(&mut self) -> Option<Expr> {
+        fn sum(&mut self) -> Option<Term> {
             let mut left = self.factor()?;
             loop {
                 match self.peek() {
-                    Some(T::Id(o)) if o == "+" => { self.i += 1; left = Expr::Add(Box::new(left), Box::new(self.factor()?)); }
-                    Some(T::Id(o)) if o == "*" => { self.i += 1; left = Expr::Mul(Box::new(left), Box::new(self.factor()?)); }
+                    Some(T::Id(o)) if o == "+" => { self.i += 1; left = Term::Add(Box::new(left), Box::new(self.factor()?)); }
+                    Some(T::Id(o)) if o == "*" => { self.i += 1; left = Term::Mul(Box::new(left), Box::new(self.factor()?)); }
                     _ => return Some(left),
                 }
             }
         }
-        fn factor(&mut self) -> Option<Expr> {
+        fn factor(&mut self) -> Option<Term> {
             match self.peek().cloned() {
                 Some(T::Lp) => { self.i += 1; let e = self.sum()?; if !self.eat(T::Rp) { return None } Some(e) }
-                Some(T::Num(n)) => { self.i += 1; Some(Expr::Lit(n)) }
-                Some(T::Id(n)) => { self.i += 1; Some(Expr::Var(n)) }
+                Some(T::Num(n)) => { self.i += 1; Some(Term::Lit(n)) }
+                Some(T::Id(n)) => { self.i += 1; Some(Term::Var(n)) }
                 _ => None,
             }
         }
@@ -866,12 +866,12 @@ mod tests {
     #[test]
     fn a_false_inequality_is_refused() {
         on_a_big_stack(|| {
-            let x = Expr::var("x");
-            let k = Expr::var("k");
+            let x = Term::var("x");
+            let k = Term::var("k");
             let false_ones = [
-                Prop::All("k".into(), Box::new(Prop::Le(Expr::Lit(1), Expr::Lit(0), k.clone()))),
-                Prop::All("x".into(), Box::new(Prop::Le(x.clone(), Expr::Lit(0), Expr::Lit(0)))),
-                Prop::All("x".into(), Box::new(Prop::Le(Expr::Lit(0), x.clone(), x.clone() + Expr::Lit(1)))),
+                Prop::All("k".into(), Box::new(Prop::Le(Term::Lit(1), Term::Lit(0), k.clone()))),
+                Prop::All("x".into(), Box::new(Prop::Le(x.clone(), Term::Lit(0), Term::Lit(0)))),
+                Prop::All("x".into(), Box::new(Prop::Le(Term::Lit(0), x.clone(), x.clone() + Term::Lit(1)))),
             ];
             for goal in false_ones {
                 let got = close(&goal, &[], Limits::default()).expect("no kernel error");
@@ -885,7 +885,7 @@ mod tests {
     #[test]
     fn a_hypothesis_is_discharged_and_not_left_hanging() {
         on_a_big_stack(|| {
-            let (x, y, z) = (Expr::var("x"), Expr::var("y"), Expr::var("z"));
+            let (x, y, z) = (Term::var("x"), Term::var("y"), Term::var("z"));
             let around = |p: Prop| {
                 Prop::All("x".into(), Box::new(Prop::All("y".into(), Box::new(Prop::All("z".into(), Box::new(p))))))
             };
@@ -900,8 +900,8 @@ mod tests {
             // A hypothesis that is not the goal does not carry it: `x <= y` with one
             // witness does not give `x <= y` with another.
             let other = around(Prop::Imp(
-                Box::new(Prop::Le(x.clone(), y.clone(), Expr::Lit(0))),
-                Box::new(Prop::Le(x.clone(), y.clone(), Expr::Lit(1))),
+                Box::new(Prop::Le(x.clone(), y.clone(), Term::Lit(0))),
+                Box::new(Prop::Le(x.clone(), y.clone(), Term::Lit(1))),
             ));
             assert!(
                 close(&other, &[], Limits::default()).expect("no kernel error").is_none(),

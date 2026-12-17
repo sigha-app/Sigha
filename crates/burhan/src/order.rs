@@ -6,11 +6,11 @@
 //! `le_elim` and the arithmetic in `peano`.
 
 use crate::at;
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
 use crate::peano::*;
 
-fn split(t: &Thm) -> Result<(Expr, Expr, Expr), Error> {
+fn split(t: &Thm) -> Result<(Term, Term, Term), Error> {
     match t.concl() {
         Prop::Le(a, b, k) => Ok((a.clone(), b.clone(), k.clone())),
         _ => Err(Error::Shape("expected an inequality")),
@@ -18,14 +18,14 @@ fn split(t: &Thm) -> Result<(Expr, Expr, Expr), Error> {
 }
 
 /// `a <= a`, witness zero.
-pub fn le_refl(a: &Expr) -> Result<Thm, Error> {
-    let z = Expr::lit(0);
+pub fn le_refl(a: &Term) -> Result<Thm, Error> {
+    let z = Term::lit(0);
     le_intro(a, a, &z, &all_elim(&add_zero()?, a)?)
 }
 
 /// `0 <= n`, witness `n`.
-pub fn zero_le(n: &Expr) -> Result<Thm, Error> {
-    le_intro(&Expr::lit(0), n, n, &zero_add_ax(n)?)
+pub fn zero_le(n: &Term) -> Result<Thm, Error> {
+    le_intro(&Term::lit(0), n, n, &zero_add_ax(n)?)
 }
 
 /// `Lit a <= Lit c` when it is true, witness `c - a`.
@@ -35,7 +35,7 @@ pub fn lit_le(a: u128, c: u128) -> Result<Thm, Error> {
     }
     let k = c - a;
     let eq = eval_lit(Op::Add, a, k)?;
-    le_intro(&Expr::lit(a), &Expr::lit(c), &Expr::lit(k), &eq)
+    le_intro(&Term::lit(a), &Term::lit(c), &Term::lit(k), &eq)
 }
 
 /// `a = c  |-  a <= c`, witness zero.
@@ -44,7 +44,7 @@ pub fn le_of_eq(t: &Thm) -> Result<Thm, Error> {
         Prop::Eq(a, c) => (a, c),
         _ => return Err(Error::Shape("le_of_eq needs an equation")),
     };
-    let z = Expr::lit(0);
+    let z = Term::lit(0);
     let step = chain(&[
         add_congr(t, &refl(&z)?)?,  // a + 0 = c + 0
         all_elim(&add_zero()?, c)?, // c + 0 = c
@@ -53,7 +53,7 @@ pub fn le_of_eq(t: &Thm) -> Result<Thm, Error> {
 }
 
 /// `a <= b  |-  a + c <= b + c`, same witness.
-pub fn add_le_right(t: &Thm, c: &Expr) -> Result<Thm, Error> {
+pub fn add_le_right(t: &Thm, c: &Term) -> Result<Thm, Error> {
     let (a, b, k) = split(t)?;
     let step = chain(&[
         add_assoc_at(&a, c, &k)?,                     // (a + c) + k = a + (c + k)
@@ -88,7 +88,7 @@ pub fn le_add(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     le_intro(&(a + c), &(b + d), &(k + j), &step)
 }
 
-pub fn mul_le_left(t: &Thm, c: &Expr) -> Result<Thm, Error> {
+pub fn mul_le_left(t: &Thm, c: &Term) -> Result<Thm, Error> {
     let (a, b, k) = split(t)?;
     let ck = c.clone() * k.clone();
     let step = chain(&[
@@ -167,7 +167,7 @@ pub fn le_antisym_of(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
             "le_antisym_of: the two inequalities are not a <= b and b <= a",
         ));
     }
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let e1 = le_elim(t1)?; // a + k = b
     let e2 = le_elim(t2)?; // b + j = a
 
@@ -201,7 +201,7 @@ pub fn le_antisym_of(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 /// `a <= b` with the same `j`. Getting there is `+`'s own laws and nothing else:
 /// `(a+c) + j` is `(a+j) + c`, so the hypothesis is `(a+j) + c = b + c`, and
 /// `add_cancel_at` drops the `c` from both sides.
-pub fn le_cancel_right(a: &Expr, b: &Expr, c: &Expr, j: &Expr) -> Result<Thm, Error> {
+pub fn le_cancel_right(a: &Term, b: &Term, c: &Term, j: &Term) -> Result<Thm, Error> {
     let hyp = Prop::Le(a.clone() + c.clone(), b.clone() + c.clone(), j.clone());
     let h = assume(hyp.clone())?;
     let with_j = le_elim(&h)?; // (a+c) + j = b + c
@@ -231,16 +231,16 @@ pub fn le_cancel_right(a: &Expr, b: &Expr, c: &Expr, j: &Expr) -> Result<Thm, Er
 /// the proof it exists for: without it the same statement needs an induction on
 /// the slack, because the sum in `a*S(m) + k = b*S(m)` blocks `mul_cancel`.
 pub fn le_mul_cancel_right(
-    a: &Expr,
-    b: &Expr,
-    m: &Expr,
-    slack: &Expr,
+    a: &Term,
+    b: &Term,
+    m: &Term,
+    slack: &Term,
 ) -> Result<Thm, Error> {
-    let sm = Expr::Succ(Box::new(m.clone()));
+    let sm = Term::Succ(Box::new(m.clone()));
     let hyp = Prop::Le(a.clone() * sm.clone(), b.clone() * sm.clone(), slack.clone());
     let h = assume(hyp.clone())?;
 
-    let goal_body = Prop::Eq(a.clone() + Expr::var("k"), b.clone());
+    let goal_body = Prop::Eq(a.clone() + Term::var("k"), b.clone());
     let goal = Prop::Exists("k".to_string(), Box::new(goal_body.clone()));
     let tot = all_elim(&all_elim(&crate::total::le_total()?, a)?, b)?;
 
@@ -254,9 +254,9 @@ pub fn le_mul_cancel_right(
     let right = {
         let disjunct = Prop::Exists(
             "k".to_string(),
-            Box::new(Prop::Eq(b.clone() + Expr::var("k"), a.clone())),
+            Box::new(Prop::Eq(b.clone() + Term::var("k"), a.clone())),
         );
-        let w = Expr::var("__w");
+        let w = Term::var("__w");
         crate::under!(disjunct, |ex| {
         crate::open!(ex, "__w", |hsum| {
         let le_ba = le_intro(b, a, &w, &hsum)?; // b <= a
@@ -267,7 +267,7 @@ pub fn le_mul_cancel_right(
         let cancel = crate::at!(crate::peano::mul_cancel()?, a, b, m)?;
         let eq = imp_elim(&cancel, &same)?; // a = b
         let le = le_of_eq(&eq)?; // a + 0 = b
-        exists_intro(&goal_body, "k", &Expr::lit(0), &le_elim(&le)?)
+        exists_intro(&goal_body, "k", &Term::lit(0), &le_elim(&le)?)
         })
         })?
     };
@@ -280,12 +280,12 @@ pub fn le_mul_cancel_right(
 pub const LABEL: &str = "derived about <=";
 
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    let (x, y, z) = (Expr::var("x"), Expr::var("y"), Expr::var("z"));
-    let (k1, k2) = (Expr::var("k1"), Expr::var("k2"));
+    let (x, y, z) = (Term::var("x"), Term::var("y"), Term::var("z"));
+    let (k1, k2) = (Term::var("k1"), Term::var("k2"));
     let h1 = assume(Prop::Le(x.clone(), y.clone(), k1))?;
     let h2 = assume(Prop::Le(y.clone(), z.clone(), k2))?;
-    let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
-    let ky = Expr::var("ky");
+    let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+    let ky = Term::var("ky");
     let eq_ab = assume(Prop::Eq(a.clone(), b.clone()))?;
     let eq_ba = assume(Prop::Eq(b.clone(), a.clone()))?;
     let eq_bc = assume(Prop::Eq(b.clone(), c.clone()))?;
@@ -306,29 +306,29 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("le_of_eq", le_of_eq(&eq_ab)?),
         ("le_congr_left", le_congr_left(&eq_ba, &le_ay)?),
         ("le_congr_right", le_congr_right(&le_ab, &eq_bc)?),
-        ("add_le_right", add_le_right(&h1, &Expr::lit(1))?),
-        ("mul_le_left", mul_le_left(&h1, &Expr::lit(2))?),
+        ("add_le_right", add_le_right(&h1, &Term::lit(1))?),
+        ("mul_le_left", mul_le_left(&h1, &Term::lit(2))?),
         ("le_trans", le_trans(&h1, &h2)?),
         // rewriting the left side of an inequality: a cell claims it proved, and
         // no report rebuilt it until the coverage gate looked for it
         (
             "le_cancel_right",
-            le_cancel_right(&x, &y, &z, &Expr::var("k1"))?,
+            le_cancel_right(&x, &y, &z, &Term::var("k1"))?,
         ),
         (
             "le_mul_cancel_right",
-            le_mul_cancel_right(&x, &y, &z, &Expr::var("k2"))?,
+            le_mul_cancel_right(&x, &y, &z, &Term::var("k2"))?,
         ),
         ("le_antisym", le_antisym()?),
         (
             "le_antisym_at",
-            le_antisym_at(&Expr::lit(1), &Expr::lit(1), &Expr::lit(0), &Expr::lit(0))?,
+            le_antisym_at(&Term::lit(1), &Term::lit(1), &Term::lit(0), &Term::lit(0))?,
         ),
         (
             "le_antisym_of",
             le_antisym_of(
                 &h1,
-                &assume(Prop::Le(y.clone(), x.clone(), Expr::var("k1")))?,
+                &assume(Prop::Le(y.clone(), x.clone(), Term::var("k1")))?,
             )?,
         ),
     ])
@@ -475,9 +475,9 @@ cell! {
 /// `pending`: this theorem is proved, and it leans on one theorem that has no
 /// cell yet. That is written down here rather than smoothed over.
 pub fn le_antisym() -> Result<Thm, Error> {
-    let (a, b) = (Expr::var("__a"), Expr::var("__b"));
-    let (k, j) = (Expr::var("__k"), Expr::var("__j"));
-    let zero = Expr::lit(0);
+    let (a, b) = (Term::var("__a"), Term::var("__b"));
+    let (k, j) = (Term::var("__k"), Term::var("__j"));
+    let zero = Term::lit(0);
 
     let hk = assume(Prop::Le(a.clone(), b.clone(), k.clone()))?;
     let hj = assume(Prop::Le(b.clone(), a.clone(), j.clone()))?;
@@ -510,8 +510,8 @@ pub fn le_antisym() -> Result<Thm, Error> {
 ///
 /// The same proposition the tree wrote by hand as `Prop::Le(Succ(a), b, k)` -
 /// `eisenstein::three_lt_four` at `eisenstein.rs:653` is one place - with a name.
-pub fn lt(a: &Expr, b: &Expr, k: &Expr) -> Prop {
-    Prop::Le(Expr::Succ(Box::new(a.clone())), b.clone(), k.clone())
+pub fn lt(a: &Term, b: &Term, k: &Term) -> Prop {
+    Prop::Le(Term::Succ(Box::new(a.clone())), b.clone(), k.clone())
 }
 
 /// `forall a k. S(a) + k = a -> False`: nothing is smaller than itself.
@@ -519,7 +519,7 @@ pub fn lt(a: &Expr, b: &Expr, k: &Expr) -> Prop {
 /// `S(a) + k` is `S(a + k)`, which is `a + S(k)`, and `no_self_successor` says a
 /// positive step changes the number.
 pub fn lt_irrefl() -> Result<Thm, Error> {
-    let (a, k) = (Expr::var("a"), Expr::var("k"));
+    let (a, k) = (Term::var("a"), Term::var("k"));
     let hyp = lt(&a, &a, &k);
     let h = assume(hyp.clone())?;
     let same = chain(&[
@@ -538,10 +538,10 @@ pub fn lt_irrefl() -> Result<Thm, Error> {
 /// The witness for `a < c` is `S(j) + k`: `S(a) + j = b` makes `S(b)` the same as
 /// `S(a) + S(j)`, and the second hypothesis adds `k` on the right.
 pub fn lt_trans() -> Result<Thm, Error> {
-    let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
-    let (j, k) = (Expr::var("j"), Expr::var("k"));
-    let sa = Expr::Succ(Box::new(a.clone()));
-    let sj = Expr::Succ(Box::new(j.clone()));
+    let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+    let (j, k) = (Term::var("j"), Term::var("k"));
+    let sa = Term::Succ(Box::new(a.clone()));
+    let sj = Term::Succ(Box::new(j.clone()));
     let h1 = assume(lt(&a, &b, &j))?;
     let h2 = assume(lt(&b, &c, &k))?;
     let same = chain(&[
@@ -564,9 +564,9 @@ pub fn lt_trans() -> Result<Thm, Error> {
 /// second hypothesis refuses. At `S(j')`, `a + S(j')` is `S(a + j')`, which is
 /// `S(a) + j'`, so `j'` is the witness.
 pub fn lt_of_le_of_ne() -> Result<Thm, Error> {
-    let (a, b, j) = (Expr::var("a"), Expr::var("b"), Expr::var("n"));
-    let sa = Expr::Succ(Box::new(a.clone()));
-    let body = lt(&a, &b, &Expr::var("m"));
+    let (a, b, j) = (Term::var("a"), Term::var("b"), Term::var("n"));
+    let sa = Term::Succ(Box::new(a.clone()));
+    let body = lt(&a, &b, &Term::var("m"));
     let goal = Prop::Exists("m".to_string(), Box::new(body.clone()));
     let ne_prop = Prop::Imp(
         Box::new(Prop::Eq(a.clone(), b.clone())),
@@ -579,7 +579,7 @@ pub fn lt_of_le_of_ne() -> Result<Thm, Error> {
 
     // j = 0: `a + 0 = b` is `a = b`, which the second hypothesis refuses.
     let at_zero = {
-        let j_zero = assume(Prop::Eq(j.clone(), Expr::lit(0)))?;
+        let j_zero = assume(Prop::Eq(j.clone(), Term::lit(0)))?;
         let a_is_b = chain(&[
             sym(&add_zero_at(&a)?)?,                // a = a + 0
             add_congr(&refl(&a)?, &sym(&j_zero)?)?, // a + 0 = a + j
@@ -587,7 +587,7 @@ pub fn lt_of_le_of_ne() -> Result<Thm, Error> {
         ])?;
         let absurd = imp_elim(&ne_hyp, &a_is_b)?;
         imp_intro(
-            &Prop::Eq(j.clone(), Expr::lit(0)),
+            &Prop::Eq(j.clone(), Term::lit(0)),
             &crate::kernel::false_elim(&absurd, &goal)?,
         )?
     };
@@ -598,12 +598,12 @@ pub fn lt_of_le_of_ne() -> Result<Thm, Error> {
             "j".to_string(),
             Box::new(Prop::Eq(
                 j.clone(),
-                Expr::Succ(Box::new(Expr::var("j"))),
+                Term::Succ(Box::new(Term::var("j"))),
             )),
         );
         let ex = assume(ex_prop.clone())?;
-        let jp = Expr::var("j1");
-        let sjp = Expr::Succ(Box::new(jp.clone()));
+        let jp = Term::var("j1");
+        let sjp = Term::Succ(Box::new(jp.clone()));
         let j_is = assume(Prop::Eq(j.clone(), sjp.clone()))?;
         let a_sjp = chain(&[
             add_congr(&refl(&a)?, &sym(&j_is)?)?, // a + S(j') = a + j
@@ -630,7 +630,7 @@ pub fn lt_of_le_of_ne() -> Result<Thm, Error> {
 }
 
 /// `Le(a, b, k)` and `Le(b, a, j)` at the terms the caller has.
-pub fn le_antisym_at(a: &Expr, b: &Expr, k: &Expr, j: &Expr) -> Result<Thm, Error> {
+pub fn le_antisym_at(a: &Term, b: &Term, k: &Term, j: &Term) -> Result<Thm, Error> {
     at!(le_antisym()?, a, b, k, j)
 }
 
@@ -644,7 +644,7 @@ mod antisym_tests {
     #[test]
     fn two_bounds_add() {
         let env = crate::data::Env::new();
-        let [a, b, c, d, k, j] = ["a", "b", "c", "d", "k", "j"].map(Expr::var);
+        let [a, b, c, d, k, j] = ["a", "b", "c", "d", "k", "j"].map(Term::var);
         let one = assume(Prop::Le(a.clone(), b.clone(), k.clone())).unwrap();
         let two = assume(Prop::Le(c.clone(), d.clone(), j.clone())).unwrap();
         let t = le_add(&one, &two).unwrap();
@@ -656,8 +656,8 @@ mod antisym_tests {
 
     #[test]
     fn two_numbers_each_at_most_the_other_are_the_same() -> Result<(), Error> {
-        let (a, b) = (Expr::var("a"), Expr::var("b"));
-        let (k, j) = (Expr::var("k"), Expr::var("j"));
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        let (k, j) = (Term::var("k"), Term::var("j"));
         let t = le_antisym_at(&a, &b, &k, &j)?;
         assert_eq!(t.hyps().len(), 0, "both inequalities are discharged");
         match t.concl() {
@@ -679,9 +679,9 @@ mod script_probe {
     /// `le_refl`, the floor: one `all_elim`, and `at!` is the whole script.
     #[test]
     fn le_refl_as_a_script() -> Result<(), Error> {
-        let a = Expr::var("a");
+        let a = Term::var("a");
         let hand = super::le_refl(&a).expect("hand");
-        let z = Expr::lit(0);
+        let z = Term::lit(0);
         let script = le_intro(&a, &a, &z, &crate::at!(super::add_zero()?, &a).expect("at")).expect("le_intro");
         crate::tactics::report_probe("le_refl", &hand, &script);
         Ok(())
@@ -723,17 +723,17 @@ mod lt_tests {
 
     #[test]
     fn lt_is_the_shape_the_tree_wrote_by_hand() {
-        let (a, b, k) = (Expr::var("a"), Expr::var("b"), Expr::var("k"));
+        let (a, b, k) = (Term::var("a"), Term::var("b"), Term::var("k"));
         assert_eq!(
             lt(&a, &b, &k),
-            Prop::Le(Expr::Succ(Box::new(a.clone())), b.clone(), k.clone()),
+            Prop::Le(Term::Succ(Box::new(a.clone())), b.clone(), k.clone()),
             "the same proposition `eisenstein::three_lt_four` writes at eisenstein.rs:653"
         );
     }
 
     #[test]
     fn nothing_is_below_itself() -> Result<(), Error> {
-        let (three, zero) = (Expr::lit(3), Expr::lit(0));
+        let (three, zero) = (Term::lit(3), Term::lit(0));
         let hyp = assume(lt(&three, &three, &zero))?;
         let t = imp_elim(&at!(lt_irrefl()?, &three, &zero)?, &hyp)?;
         assert_eq!(t.concl(), &Prop::False);
@@ -743,7 +743,7 @@ mod lt_tests {
 
     #[test]
     fn at_most_and_not_equal_is_smaller() -> Result<(), Error> {
-        let (two, five, three) = (Expr::lit(2), Expr::lit(5), Expr::lit(3));
+        let (two, five, three) = (Term::lit(2), Term::lit(5), Term::lit(3));
         let le = assume(Prop::Le(two.clone(), five.clone(), three.clone()))?;
         let ne = assume(Prop::Imp(
             Box::new(Prop::Eq(two.clone(), five.clone())),
@@ -753,7 +753,7 @@ mod lt_tests {
         let t = imp_elim(&imp_elim(&law, &le)?, &ne)?;
         assert_eq!(
             t.concl(),
-            &Prop::Exists("m".to_string(), Box::new(lt(&two, &five, &Expr::var("m")))),
+            &Prop::Exists("m".to_string(), Box::new(lt(&two, &five, &Term::var("m")))),
             "2 <= 5 and 2 != 5 leaves a witness for 2 < 5"
         );
         println!("lt_of_le_of_ne at 2 <= 5: steps={} :: {}", t.steps(), show(t.concl()));
@@ -762,13 +762,13 @@ mod lt_tests {
 
     #[test]
     fn a_chain_of_two_small_steps() -> Result<(), Error> {
-        let (one, two, three) = (Expr::lit(1), Expr::lit(2), Expr::lit(3));
-        let z = Expr::lit(0);
+        let (one, two, three) = (Term::lit(1), Term::lit(2), Term::lit(3));
+        let z = Term::lit(0);
         let h1 = assume(lt(&one, &two, &z))?;
         let h2 = assume(lt(&two, &three, &z))?;
         let law = at!(lt_trans()?, &one, &two, &three, &z, &z)?;
         let t = imp_elim(&imp_elim(&law, &h1)?, &h2)?;
-        let witness = Expr::Succ(Box::new(z.clone())) + z.clone();
+        let witness = Term::Succ(Box::new(z.clone())) + z.clone();
         assert_eq!(t.concl(), &lt(&one, &three, &witness));
         println!("lt_trans 1 < 2 < 3: steps={}", t.steps());
         Ok(())

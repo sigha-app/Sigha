@@ -84,16 +84,16 @@
 //! coordinate**, and the layering paragraph holds at the levels it was written for
 //! and not at this one.
 
-use crate::kernel::{Prop, Error, Expr, Op, Thm};
+use crate::kernel::{Prop, Error, Term, Op, Thm};
 use crate::recorder::{all_intro, and_intro, eval_lit, refl, sym, trans, z_intro};
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Int {
     /// The minuend.
-    pub first: Expr,
+    pub first: Term,
     /// The subtrahend.
-    pub second: Expr,
+    pub second: Term,
 }
 
 /// A point of the plane: two integers.
@@ -124,12 +124,12 @@ pub struct Affine {
 }
 
 /// The value of a term that is numerals only, if it is one.
-fn numeral(e: &Expr) -> Option<u128> {
+fn numeral(e: &Term) -> Option<u128> {
     match e {
-        Expr::Lit(n) => Some(*n),
-        Expr::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        Expr::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
-        Expr::Mul(a, b) => Some(numeral(a)?.saturating_mul(numeral(b)?)),
+        Term::Lit(n) => Some(*n),
+        Term::Succ(a) => Some(numeral(a)?.saturating_add(1)),
+        Term::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
+        Term::Mul(a, b) => Some(numeral(a)?.saturating_mul(numeral(b)?)),
         _ => {
             sigha_base::law!(catchall);
             None
@@ -144,32 +144,32 @@ fn numeral(e: &Expr) -> Option<u128> {
 /// entry contributes a `x*0` summand, and leaving it in the term would make the
 /// kernel reorder it for no reason - the equation is what is checked, and
 /// `a + 0 = a` is not a step this builder needs to write down.
-fn sum_of(terms: Vec<Expr>) -> Expr {
-    let kept: Vec<Expr> = terms
+fn sum_of(terms: Vec<Term>) -> Term {
+    let kept: Vec<Term> = terms
         .into_iter()
-        .filter(|t| !matches!(t, Expr::Lit(0)))
+        .filter(|t| !matches!(t, Term::Lit(0)))
         .collect();
     if let Some(total) = kept
         .iter()
         .try_fold(0u128, |acc, t| Some(acc.saturating_add(numeral(t)?)))
     {
-        return Expr::lit(total);
+        return Term::lit(total);
     }
     let mut iter = kept.into_iter();
     match iter.next() {
-        None => Expr::lit(0),
+        None => Term::lit(0),
         Some(first) => iter.fold(first, |acc, t| acc + t),
     }
 }
 
 /// The integer `first - second` at the numerals.
 pub fn int_lit(first: u128, second: u128) -> Int {
-    Int { first: Expr::lit(first), second: Expr::lit(second) }
+    Int { first: Term::lit(first), second: Term::lit(second) }
 }
 
 /// Whether the integer is the numeral zero.
 fn is_zero(x: &Int) -> bool {
-    matches!(x.first, Expr::Lit(0)) && matches!(x.second, Expr::Lit(0))
+    matches!(x.first, Term::Lit(0)) && matches!(x.second, Term::Lit(0))
 }
 
 /// The sum of two integers: `(a - b) + (c - d) = (a + c) - (b + d)`.
@@ -330,8 +330,8 @@ pub fn difference(p: &Point, q: &Point) -> Point {
 /// the integer in the first row and first column of the map tagged `a`.
 pub fn variables(tag: &str) -> Affine {
     let entry = |name: &str| Int {
-        first: Expr::var(&format!("{tag}{name}_1")),
-        second: Expr::var(&format!("{tag}{name}_2")),
+        first: Term::var(&format!("{tag}{name}_1")),
+        second: Term::var(&format!("{tag}{name}_2")),
     };
     Affine {
         m00: entry("00"),
@@ -347,12 +347,12 @@ pub fn variables(tag: &str) -> Affine {
 pub fn point_variables(tag: &str) -> Point {
     Point {
         x: Int {
-            first: Expr::var(&format!("{tag}x_1")),
-            second: Expr::var(&format!("{tag}x_2")),
+            first: Term::var(&format!("{tag}x_1")),
+            second: Term::var(&format!("{tag}x_2")),
         },
         y: Int {
-            first: Expr::var(&format!("{tag}y_1")),
-            second: Expr::var(&format!("{tag}y_2")),
+            first: Term::var(&format!("{tag}y_1")),
+            second: Term::var(&format!("{tag}y_2")),
         },
     }
 }
@@ -396,7 +396,7 @@ fn statement(x: &Affine, y: &Affine, names: &[String]) -> Result<Thm, Error> {
     // `prove::sum_equal` is gone from `main` with the `ring` normaliser it wrapped.
     // A closure and not a `fn`, for the reason the paragraph below gives: a named
     // function that builds a theorem is a function the catalogue has to account for.
-    let same_polynomial = |left: &Expr, right: &Expr| -> Result<Thm, Error> {
+    let same_polynomial = |left: &Term, right: &Term| -> Result<Thm, Error> {
         if left == right {
             return refl(left);
         }
@@ -409,7 +409,7 @@ fn statement(x: &Affine, y: &Affine, names: &[String]) -> Result<Thm, Error> {
     };
     // The two integers are the same integer, as a `ZEq`.
     let same_int = |x: &Int, y: &Int| -> Result<Thm, Error> {
-        let eq = if let (Expr::Lit(a), Expr::Lit(b), Expr::Lit(c), Expr::Lit(d)) =
+        let eq = if let (Term::Lit(a), Term::Lit(b), Term::Lit(c), Term::Lit(d)) =
             (&x.first, &x.second, &y.first, &y.second)
         {
             numeral_pairs_are_equal(*a, *b, *c, *d)?
@@ -655,11 +655,11 @@ mod tests {
     #[test]
     fn m_scaling() {
         // (1) plain naturals, four monomials a side, eight variables.
-        let v = |n: &str| Expr::var(n);
+        let v = |n: &str| Term::var(n);
         let (a, b, c, d, e, f, g, h) = (
             v("a"), v("b"), v("c"), v("d"), v("e"), v("f"), v("g"), v("h"),
         );
-        let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+        let p = |x: &Term, y: &Term| x.clone() * y.clone();
         let plain_left = p(&(p(&a, &b) + p(&c, &d)), &e) + p(&(p(&a, &f) + p(&c, &g)), &h);
         let plain_right = p(&a, &(p(&b, &e) + p(&f, &h))) + p(&c, &(p(&d, &e) + p(&g, &h)));
         {

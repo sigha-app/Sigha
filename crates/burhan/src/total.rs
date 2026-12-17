@@ -1,20 +1,20 @@
 //! The one lemma totality needs: a natural is zero or a successor.
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
 use crate::peano;
 
-fn zero() -> Expr {
-    Expr::Lit(0)
+fn zero() -> Term {
+    Term::Lit(0)
 }
 
 /// `k = 0 or exists j. k = S(j)`, the statement.
-fn zero_or_succ_prop(k: &Expr) -> Prop {
+fn zero_or_succ_prop(k: &Term) -> Prop {
     Prop::Or(
         Box::new(Prop::Eq(k.clone(), zero())),
         Box::new(Prop::Exists(
             "j".to_string(),
-            Box::new(Prop::Eq(k.clone(), Expr::Succ(Box::new(Expr::var("j"))))),
+            Box::new(Prop::Eq(k.clone(), Term::Succ(Box::new(Term::var("j"))))),
         )),
     )
 }
@@ -27,7 +27,7 @@ fn zero_or_succ_prop(k: &Expr) -> Prop {
 /// rule that does that - it has induction on a variable, and this turns the shape
 /// of a term into a disjunction the existing rules can split.
 pub fn zero_or_succ_all() -> Result<Thm, Error> {
-    let k = Expr::var("k");
+    let k = Term::var("k");
     let p = zero_or_succ_prop(&k);
 
     let base = {
@@ -37,14 +37,14 @@ pub fn zero_or_succ_all() -> Result<Thm, Error> {
 
     let step = {
         let hyp = assume(p.clone())?;
-        let sk = Expr::Succ(Box::new(k.clone()));
+        let sk = Term::Succ(Box::new(k.clone()));
         let at_succ = zero_or_succ_prop(&sk);
 
         // The step's conclusion does not need the hypothesis, but the rule wants
         // it carried, so the split on it is what carries it: either case proves
         // the same disjunction at `S(k)`, with `k` itself as the witness.
         let goal = || -> Result<Thm, Error> {
-            let witness = exists_intro(&Prop::Eq(sk.clone(), Expr::Succ(Box::new(Expr::var("j")))), "j", &k, &refl(&sk)?)?;
+            let witness = exists_intro(&Prop::Eq(sk.clone(), Term::Succ(Box::new(Term::var("j")))), "j", &k, &refl(&sk)?)?;
             or_intro_right(&Prop::Eq(sk.clone(), zero()), &witness)
         };
         // `and_intro` then `and_elim_right` is how a proof that does not need an
@@ -71,9 +71,9 @@ pub fn zero_or_succ_all() -> Result<Thm, Error> {
 
 /// `(S(b) <= a) -> False`, the shape a guard leaves behind: the code refused
 /// the case above the bound, so what is left is the negation.
-fn not_succ_le(b: &Expr, a: &Expr) -> Prop {
+fn not_succ_le(b: &Term, a: &Term) -> Prop {
     Prop::Imp(
-        Box::new(le(&Expr::Succ(Box::new(b.clone())), a)),
+        Box::new(le(&Term::Succ(Box::new(b.clone())), a)),
         Box::new(Prop::False),
     )
 }
@@ -90,7 +90,7 @@ fn not_succ_le(b: &Expr, a: &Expr) -> Prop {
 /// and the witness for `a <= b` is zero; a successor makes `S(b) + j' = a`,
 /// which is the hypothesis's antecedent, so the hypothesis gives `False` and
 /// `false_elim` gives the goal.
-pub fn le_of_not_succ_le(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn le_of_not_succ_le(a: &Term, b: &Term) -> Result<Thm, Error> {
     let goal = le(a, b);
     let assumed = not_succ_le(b, a);
     let h = assume(assumed.clone())?;
@@ -106,7 +106,7 @@ pub fn le_of_not_succ_le(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     // b <= a: open the witness and split it.
     let right = {
         let ex = assume(le(b, a))?;
-        let j = Expr::var("__j");
+        let j = Term::var("__j");
         let eq = Prop::Eq(b.clone() + j.clone(), a.clone());
         let heq = assume(eq.clone())?;
 
@@ -119,24 +119,24 @@ pub fn le_of_not_succ_le(a: &Expr, b: &Expr) -> Result<Thm, Error> {
             let at_zero = trans(&add_congr(&sym(&hz)?, &refl(b)?)?, &flipped)?; // 0 + b = a
             let b_is_a = trans(&sym(&zero_add_ax(b)?)?, &at_zero)?; // b = a
             let a_plus_zero = trans(&peano::add_zero_at(a)?, &sym(&b_is_a)?)?; // a + 0 = b
-            let witness = exists_intro(&Prop::Eq(a.clone() + Expr::var("k"), b.clone()), "k", &zero(), &a_plus_zero)?;
+            let witness = exists_intro(&Prop::Eq(a.clone() + Term::var("k"), b.clone()), "k", &zero(), &a_plus_zero)?;
             imp_intro(&Prop::Eq(j.clone(), zero()), &witness)?
         };
 
         // j = S(j'): S(b) + j' = a, which the hypothesis refutes.
         let succ_case = {
             let hs = assume(succ_of(&j))?;
-            let jp = Expr::var("__jp");
-            let jeq = Prop::Eq(j.clone(), Expr::Succ(Box::new(jp.clone())));
+            let jp = Term::var("__jp");
+            let jeq = Prop::Eq(j.clone(), Term::Succ(Box::new(jp.clone())));
             let hj = assume(jeq.clone())?;
 
             let flipped = trans(&sym(&peano::add_comm_at(b, &j)?)?, &heq)?; // j + b = a
             let at_succ = trans(&add_congr(&sym(&hj)?, &refl(b)?)?, &flipped)?; // S(j') + b = a
-            let back = trans(&sym(&peano::add_comm_at(&Expr::Succ(Box::new(jp.clone())), b)?)?, &at_succ)?; // b + S(j') = a
+            let back = trans(&sym(&peano::add_comm_at(&Term::Succ(Box::new(jp.clone())), b)?)?, &at_succ)?; // b + S(j') = a
             let sb_plus = trans(&succ_add_ax(b, &jp)?, &sym(&peano::add_succ_at(b, &jp)?)?)?; // S(b) + j' = b + S(j')
             let above = trans(&sb_plus, &back)?; // S(b) + j' = a
             let antecedent = exists_intro(
-                &Prop::Eq(Expr::Succ(Box::new(b.clone())) + Expr::var("k"), a.clone()),
+                &Prop::Eq(Term::Succ(Box::new(b.clone())) + Term::var("k"), a.clone()),
                 "k",
                 &jp,
                 &above,
@@ -157,30 +157,30 @@ pub fn le_of_not_succ_le(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 }
 
 /// `exists j. k = S(j)`.
-fn succ_of(k: &Expr) -> Prop {
+fn succ_of(k: &Term) -> Prop {
     Prop::Exists(
         "j".to_string(),
-        Box::new(Prop::Eq(k.clone(), Expr::Succ(Box::new(Expr::var("j"))))),
+        Box::new(Prop::Eq(k.clone(), Term::Succ(Box::new(Term::var("j"))))),
     )
 }
 
 /// `a <= b`, as `exists k. a + k = b`.
-fn le(a: &Expr, b: &Expr) -> Prop {
+fn le(a: &Term, b: &Term) -> Prop {
     Prop::Exists(
         "k".to_string(),
-        Box::new(Prop::Eq(a.clone() + Expr::var("k"), b.clone())),
+        Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
     )
 }
 
 /// `a <= b or b <= a`.
-fn total(a: &Expr, b: &Expr) -> Prop {
+fn total(a: &Term, b: &Term) -> Prop {
     Prop::Or(Box::new(le(a, b)), Box::new(le(b, a)))
 }
 
 /// `S(x) + S(y) = S(z)` from `S(x) + y = z`, which is the left disjunct one
 /// `succ` up.
-fn step_left(x: &Expr, y: &Expr, _z: &Expr, h: &Thm) -> Result<Thm, Error> {
-    let sy = Expr::Succ(Box::new(y.clone()));
+fn step_left(x: &Term, y: &Term, _z: &Term, h: &Thm) -> Result<Thm, Error> {
+    let sy = Term::Succ(Box::new(y.clone()));
     let chain = [
         succ_add_ax(x, &sy)?,                       // S(x) + S(y) = S(x + S(y))
         succ_congr(&peano::add_succ_at(x, y)?)?,    // S(x + S(y)) = S(S(x + y))
@@ -191,7 +191,7 @@ fn step_left(x: &Expr, y: &Expr, _z: &Expr, h: &Thm) -> Result<Thm, Error> {
 }
 
 /// `S(y) + x = S(z)` from `y + x = z`.
-fn step_right(y: &Expr, x: &Expr, _z: &Expr, h: &Thm) -> Result<Thm, Error> {
+fn step_right(y: &Term, x: &Term, _z: &Term, h: &Thm) -> Result<Thm, Error> {
     let chain = [
         succ_add_ax(y, x)?,      // S(y) + x = S(y + x)
         succ_congr(h)?,          // S(y + x) = S(z)
@@ -205,14 +205,14 @@ fn step_right(y: &Expr, x: &Expr, _z: &Expr, h: &Thm) -> Result<Thm, Error> {
 /// `succ` up from the inner hypothesis; the right case is too, except when the
 /// witness is zero, and that is the one place `zero_or_succ` is needed.
 pub fn le_total() -> Result<Thm, Error> {
-    let a = Expr::var("a");
-    let b = Expr::var("b");
+    let a = Term::var("a");
+    let b = Term::var("b");
     let p = Prop::All("b".to_string(), Box::new(total(&a, &b)));
 
     // a = 0: `0 + b = b`, so `b` itself is the witness.
     let base = {
         let witness = exists_intro(
-            &Prop::Eq(zero() + Expr::var("k"), b.clone()),
+            &Prop::Eq(zero() + Term::var("k"), b.clone()),
             "k",
             &b,
             &zero_add_ax(&b)?,
@@ -222,13 +222,13 @@ pub fn le_total() -> Result<Thm, Error> {
 
     let step = {
         let ih = assume(p.clone())?;
-        let sa = Expr::Succ(Box::new(a.clone()));
+        let sa = Term::Succ(Box::new(a.clone()));
         let q = total(&sa, &b);
 
         // b = 0: `0 + S(a) = S(a)`, the right disjunct.
         let inner_base = {
             let witness = exists_intro(
-                &Prop::Eq(zero() + Expr::var("k"), sa.clone()),
+                &Prop::Eq(zero() + Term::var("k"), sa.clone()),
                 "k",
                 &sa,
                 &zero_add_ax(&sa)?,
@@ -238,19 +238,19 @@ pub fn le_total() -> Result<Thm, Error> {
 
         let inner_step = {
             let qh = assume(q.clone())?;
-            let sb = Expr::Succ(Box::new(b.clone()));
+            let sb = Term::Succ(Box::new(b.clone()));
 
             // `S(a) + k = b`, so `S(a) + S(k) = S(b)`: the left disjunct, always.
             let left_branch = {
                 let ex = assume(le(&sa, &b))?;
-                let k = Expr::var("__k");
+                let k = Term::var("__k");
                 let eq = Prop::Eq(sa.clone() + k.clone(), b.clone());
                 let h = assume(eq.clone())?;
                 let step_eq = step_left(&a, &k, &b, &h)?; // S(a) + S(k) = S(b)
                 let witness = exists_intro(
-                    &Prop::Eq(sa.clone() + Expr::var("k"), sb.clone()),
+                    &Prop::Eq(sa.clone() + Term::var("k"), sb.clone()),
                     "k",
-                    &Expr::Succ(Box::new(k.clone())),
+                    &Term::Succ(Box::new(k.clone())),
                     &step_eq,
                 )?;
                 let reached = or_intro_left(&witness, &le(&sb, &sa))?;
@@ -261,16 +261,16 @@ pub fn le_total() -> Result<Thm, Error> {
             // `b + j = S(a)`: the right disjunct unless `j` is zero.
             let right_branch = {
                 let ex = assume(le(&b, &sa))?;
-                let j = Expr::var("__j");
+                let j = Term::var("__j");
                 let eq = Prop::Eq(b.clone() + j.clone(), sa.clone());
                 let h = assume(eq.clone())?;
 
                 // j = S(j'): `S(b) + j' = S(b + j') = S(a)`.
                 let at_succ = {
-                    let jj = Expr::var("__jj");
+                    let jj = Term::var("__jj");
                     let outer = succ_of(&j); // exists j'. j = S(j')
                     let ex = assume(outer.clone())?;
-                    let assumed = Prop::Eq(j.clone(), Expr::Succ(Box::new(jj.clone())));
+                    let assumed = Prop::Eq(j.clone(), Term::Succ(Box::new(jj.clone())));
                     let jz = assume(assumed.clone())?;
                     // `j = S(j')`, so `b + j = b + S(j')`, and `h` says that is `S(a)`.
                     let same = add_congr(&refl(&b)?, &jz)?; // b + j = b + S(j')
@@ -279,7 +279,7 @@ pub fn le_total() -> Result<Thm, Error> {
                     let b_jj = succ_inj(&b_jj_is_sa)?; // b + j' = a
                     let step_eq = step_right(&b, &jj, &a, &b_jj)?; // S(b) + j' = S(a)
                     let witness = exists_intro(
-                        &Prop::Eq(sb.clone() + Expr::var("k"), sa.clone()),
+                        &Prop::Eq(sb.clone() + Term::var("k"), sa.clone()),
                         "k",
                         &jj,
                         &step_eq,
@@ -300,7 +300,7 @@ pub fn le_total() -> Result<Thm, Error> {
                     let sa_is_b = trans(&sa_is_b0, &peano::add_zero_at(&b)?).expect("sa = b"); // S(a) = b
                     let b_is_sa = sym(&sa_is_b)?; // b = S(a)
                     let sb_is_ssa = succ_congr(&b_is_sa)?; // S(b) = S(S(a))
-                    let s0 = Expr::Succ(Box::new(zero()));
+                    let s0 = Term::Succ(Box::new(zero()));
                     let chain = [
                         succ_add_ax(&a, &s0)?,                            // S(a) + S(0) = S(a + S(0))
                         succ_congr(&peano::add_succ_at(&a, &zero())?)?,   // = S(S(a + 0))
@@ -308,7 +308,7 @@ pub fn le_total() -> Result<Thm, Error> {
                     ];
                     let step_eq = trans(&chain_of(&chain)?, &sym(&sb_is_ssa)?).expect("S(a) + S(0) = S(b)"); // S(a) + S(0) = S(b)
                     let witness = exists_intro(
-                        &Prop::Eq(sa.clone() + Expr::var("k"), sb.clone()),
+                        &Prop::Eq(sa.clone() + Term::var("k"), sb.clone()),
                         "k",
                         &s0,
                         &step_eq,
@@ -341,7 +341,7 @@ pub fn le_total() -> Result<Thm, Error> {
 }
 
 /// `k = 0 or exists j. k = S(j)` at a given term, from the quantified theorem.
-fn zero_or_succ_at(k: &Expr) -> Result<Thm, Error> {
+fn zero_or_succ_at(k: &Term) -> Result<Thm, Error> {
     all_elim(&zero_or_succ_all()?, k)
 }
 

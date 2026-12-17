@@ -112,7 +112,7 @@
 // of the derivation. The rules are the same rules - `recorder` wraps the
 // kernel's own and writes down that they happened - so no statement and no law
 // changes; what changes is that the derivation is written down.
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{
     add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit,
 exists_elim, exists_intro, false_elim, imp_elim, imp_intro, induction, le_elim, le_intro,
@@ -129,7 +129,7 @@ use crate::{divmod, order, peano, total};
 /// value is `k*k + a*b`, which is `(a − b)² + ab` with the difference standing in
 /// as the witness. At `a = b` both directions hold at `k = 0` and both give the
 /// same value, which is what `norm_nat_unique` turns into one value per pair.
-pub fn norm_nat(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
+pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
     Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
 }
 
@@ -139,10 +139,10 @@ pub fn norm_nat(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
 /// The constraint on the hexagon case is stated at `y + N` with `N = x + t`, and
 /// what the bound is compared against is `x`. `S(y + (x + t))` is `S(y + t) + x`,
 /// so the hypothesis is `S(y + t) + x <= x + x` and `x` cancels on the right.
-pub fn succ_slack_cancel(y: &Expr, t: &Expr, x: &Expr, j: &Expr) -> Result<Thm, Error> {
+pub fn succ_slack_cancel(y: &Term, t: &Term, x: &Term, j: &Term) -> Result<Thm, Error> {
     let (yt, xt) = (y.clone() + t.clone(), x.clone() + t.clone());
     let hyp = Prop::Le(
-        Expr::Succ(Box::new(y.clone() + xt.clone())),
+        Term::Succ(Box::new(y.clone() + xt.clone())),
         x.clone() + x.clone(),
         j.clone(),
     );
@@ -158,7 +158,7 @@ pub fn succ_slack_cancel(y: &Expr, t: &Expr, x: &Expr, j: &Expr) -> Result<Thm, 
         sym(&succ_add_ax(&yt, x)?)?,     // S((y+t)+x) = S(y+t)+x
     ])?;
     let h2 = order::le_congr_left(&sym(&moved)?, &h)?; // S(y+t)+x <= x+x
-    let sy = Expr::Succ(Box::new(yt.clone()));
+    let sy = Term::Succ(Box::new(yt.clone()));
     let cancel = order::le_cancel_right(&sy, x, x, j)?;
     let le = imp_elim(&cancel, &h2)?;
     imp_intro(&hyp, &le)
@@ -180,20 +180,20 @@ pub fn square_succ_le(t: &Thm) -> Result<Thm, Error> {
         _ => return Err(Error::Shape("square_succ_le needs an inequality")),
     };
     let y = match left {
-        Expr::Succ(inner) => (*inner).clone(),
+        Term::Succ(inner) => (*inner).clone(),
         _ => return Err(Error::Shape("square_succ_le needs a successor on the left")),
     };
-    let one = Expr::lit(1);
+    let one = Term::lit(1);
     let (yy, y1, one1) = (y.clone() * y.clone(), y.clone() * one.clone(), one.clone() * one.clone());
     // y + 1 = S(y)
     let succ_eq = peano::chain(&[
         add_congr(&refl(&y)?, &sym(&succ_lit(0)?)?)?, // y+1 = y+S(0)
-        peano::add_succ_at(&y, &Expr::lit(0))?,                      // y+S(0) = S(y+0)
+        peano::add_succ_at(&y, &Term::lit(0))?,                      // y+S(0) = S(y+0)
         succ_congr(&peano::add_zero_at(&y)?)?,        // S(y+0) = S(y)
     ])?;
     // y*y <= (y+1)*(y+1), carried to S(y)*S(y)
     let at_one = square_monotone_at(&y, &one)?;
-    let sy = Expr::Succ(Box::new(y.clone()));
+    let sy = Term::Succ(Box::new(y.clone()));
     let syy = sy.clone() * sy.clone();
     let at_succ = order::le_congr_right(&at_one, &mul_congr(&succ_eq, &succ_eq)?)?;
     // 1 + (y + y) = 1*y + (y*1 + 1*1), which is the gap
@@ -230,14 +230,14 @@ pub fn square_succ_le(t: &Thm) -> Result<Thm, Error> {
 pub fn difference_square_le(t: &Thm, bound: &Thm) -> Result<Thm, Error> {
     let d = match t.concl() {
         Prop::Eq(l, _) => match l {
-            Expr::Add(_, d) => (**d).clone(),
+            Term::Add(_, d) => (**d).clone(),
             _ => return Err(Error::Shape("difference_square_le needs y + d = x")),
         },
         _ => return Err(Error::Shape("difference_square_le needs y + d = x")),
     };
     let (n, y) = match bound.concl() {
         Prop::Le(_, r, _) => match r {
-            Expr::Add(n, y) => ((**n).clone(), (**y).clone()),
+            Term::Add(n, y) => ((**n).clone(), (**y).clone()),
             _ => return Err(Error::Shape("difference_square_le needs x <= n + y")),
         },
         _ => return Err(Error::Shape("difference_square_le needs x <= n + y")),
@@ -281,14 +281,14 @@ pub fn cross_le(
 pub fn cancel_difference(shifted: &Thm, bound: &Thm) -> Result<Thm, Error> {
     let (d, q) = match shifted.concl() {
         Prop::Eq(l, _) => match l {
-            Expr::Add(q, d) => ((**d).clone(), (**q).clone()),
+            Term::Add(q, d) => ((**d).clone(), (**q).clone()),
             _ => return Err(Error::Shape("cancel_difference needs q + d = p")),
         },
         _ => return Err(Error::Shape("cancel_difference needs q + d = p")),
     };
     let n = match bound.concl() {
         Prop::Le(_, r, _) => match r {
-            Expr::Add(n, _) => (**n).clone(),
+            Term::Add(n, _) => (**n).clone(),
             _ => return Err(Error::Shape("cancel_difference needs p <= n + q")),
         },
         _ => return Err(Error::Shape("cancel_difference needs p <= n + q")),
@@ -307,8 +307,8 @@ pub fn cancel_difference(shifted: &Thm, bound: &Thm) -> Result<Thm, Error> {
 }
 
 /// `z + 3*z = 4*z`: the numeral four is three plus one.
-fn three_plus_one(z: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+fn three_plus_one(z: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     peano::chain(&[
         sym(&succ_mul_ax(&three, z)?)?,                        // z+3*z = S(3)*z
         sym(&mul_congr(&sym(&succ_lit(3)?)?, &refl(z)?)?)?,    // = 4*z
@@ -321,8 +321,8 @@ fn three_plus_one(z: &Expr) -> Result<Thm, Error> {
 /// This is `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`, with the distance
 /// `k` the norm already carries. Both sides are carried to `4*(k*k + (v*v + v*k))`:
 /// nothing is subtracted, so a bound on the norm is a bound on two squares.
-pub fn four_norm(v: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let (four, three) = (Expr::lit(4), Expr::lit(3));
+pub fn four_norm(v: &Term, k: &Term) -> Result<Thm, Error> {
+    let (four, three) = (Term::lit(4), Term::lit(3));
     let (x, y, z) = (
         v.clone() * v.clone(),
         v.clone() * k.clone(),
@@ -352,8 +352,8 @@ pub fn four_norm(v: &Expr, k: &Expr) -> Result<Thm, Error> {
 /// numeral work done by `four_at`.
 ///
 /// The right-hand side of `4(u² − uv + v²) = (u+v)² + 3(u−v)²` at `u = v + k`.
-pub fn sum_square_at(v: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let four = Expr::lit(4);
+pub fn sum_square_at(v: &Term, k: &Term) -> Result<Thm, Error> {
+    let four = Term::lit(4);
     let (x, y, z) = (
         v.clone() * v.clone(),
         v.clone() * k.clone(),
@@ -413,8 +413,8 @@ pub fn sum_square_at(v: &Expr, k: &Expr) -> Result<Thm, Error> {
 }
 
 /// `(x+x) + (x+x) = 4*x`: the numeral four is two twos added.
-pub fn four_at(x: &Expr) -> Result<Thm, Error> {
-    let (one, two, three) = (Expr::lit(1), Expr::lit(2), Expr::lit(3));
+pub fn four_at(x: &Term) -> Result<Thm, Error> {
+    let (one, two, three) = (Term::lit(1), Term::lit(2), Term::lit(3));
     let xx = x.clone() + x.clone();
     let to_succ = |m: u128| -> Result<Thm, Error> {
         mul_congr(&sym(&succ_lit(m)?)?, &refl(x)?)
@@ -435,8 +435,8 @@ pub fn four_at(x: &Expr) -> Result<Thm, Error> {
 }
 
 /// `3*x = (x+x) + x`: the numeral three is two plus one.
-pub fn three_at(x: &Expr) -> Result<Thm, Error> {
-    let (one, two) = (Expr::lit(1), Expr::lit(2));
+pub fn three_at(x: &Term) -> Result<Thm, Error> {
+    let (one, two) = (Term::lit(1), Term::lit(2));
     let to_succ = |m: u128| -> Result<Thm, Error> {
         mul_congr(&sym(&succ_lit(m)?)?, &refl(x)?)
     };
@@ -457,7 +457,7 @@ pub fn three_at(x: &Expr) -> Result<Thm, Error> {
 /// The two coordinates of a point are each at most half the bound, so the bound
 /// on a coordinate is stated at its double; a bound on a square then has to read
 /// the doubled coordinate's square as four squares, and this is that step.
-pub fn double_square(x: &Expr) -> Result<Thm, Error> {
+pub fn double_square(x: &Term) -> Result<Thm, Error> {
     let xx = x.clone() + x.clone();
     let sq = x.clone() * x.clone();
     peano::chain(&[
@@ -472,7 +472,7 @@ pub fn double_square(x: &Expr) -> Result<Thm, Error> {
 /// The cross term `u*v` of the form is bounded by the product of the two
 /// doubled coordinates, and this is the step that reads that product back as
 /// four times `u*v`.
-pub fn double_mul(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+pub fn double_mul(x: &Term, y: &Term) -> Result<Thm, Error> {
     let xx = x.clone() + x.clone();
     let _yy = y.clone() + y.clone();
     let xy = x.clone() * y.clone();
@@ -489,7 +489,7 @@ pub fn double_mul(x: &Expr, y: &Expr) -> Result<Thm, Error> {
 /// Both coordinates are within half the bound, so their distance is: the doubled
 /// coordinate is the doubled smaller one plus the doubled distance, and a sum is
 /// at least its own right summand.
-pub fn two_k_le(v: &Expr, k: &Expr, u_bound: &Thm) -> Result<Thm, Error> {
+pub fn two_k_le(v: &Term, k: &Term, u_bound: &Thm) -> Result<Thm, Error> {
     let (vv, kk) = (v.clone() + v.clone(), k.clone() + k.clone());
     let (vk, u) = (v.clone() + k.clone(), v.clone() + k.clone());
     let _at_u = u.clone() + u.clone();
@@ -516,8 +516,8 @@ pub fn succ_le_of_le(t: &Thm) -> Result<Thm, Error> {
         Prop::Le(a, b, k) => (a.clone(), b.clone(), k.clone()),
         _ => return Err(Error::Shape("succ_le_of_le needs an inequality")),
     };
-    let sa = Expr::Succ(Box::new(a.clone()));
-    let sb = Expr::Succ(Box::new(b.clone()));
+    let sa = Term::Succ(Box::new(a.clone()));
+    let sb = Term::Succ(Box::new(b.clone()));
     let body = peano::chain(&[
         succ_add_ax(&a, &k)?,          // S(a)+k = S(a+k)
         succ_congr(&le_elim(t)?)?,     // = S(b)
@@ -532,7 +532,7 @@ pub fn succ_le_inj(t: &Thm) -> Result<Thm, Error> {
         _ => return Err(Error::Shape("succ_le_inj needs an inequality")),
     };
     let (a, b) = match (&sa, &sb) {
-        (Expr::Succ(a), Expr::Succ(b)) => ((**a).clone(), (**b).clone()),
+        (Term::Succ(a), Term::Succ(b)) => ((**a).clone(), (**b).clone()),
         _ => return Err(Error::Shape("succ_le_inj needs two successors")),
     };
     let at_succ = peano::chain(&[
@@ -552,12 +552,12 @@ pub fn succ_le_inj(t: &Thm) -> Result<Thm, Error> {
 /// quarters plus one is under the four, and a number that were not under `N*N`
 /// would give `4*(N*N) <= 4*n` and so a number at most its own predecessor.
 pub fn four_norm_lt_square(
-    n: &Expr,
-    big: &Expr,
+    n: &Term,
+    big: &Term,
     four_n_le: &Thm,
     positive: &Thm,
 ) -> Result<Thm, Error> {
-    let (four, three) = (Expr::lit(4), Expr::lit(3));
+    let (four, three) = (Term::lit(4), Term::lit(3));
     let (_four_n, _three_big, _four_big) = (
         four.clone() * n.clone(),
         three.clone() * big.clone(),
@@ -565,18 +565,18 @@ pub fn four_norm_lt_square(
     );
     // 1 <= N*N
     let one_le_square = {
-        let one = Expr::lit(1);
+        let one = Term::lit(1);
         let at_one = mul_le_mul(positive, positive)?;   // 1*1 <= N*N
         order::le_congr_left(&sym(&divmod::mul_one(&one)?)?, &at_one)?
     };
     let over_three = three_lt_four(big, &one_le_square)?; // S(3*big) <= 4*big
     let stepped = succ_le_of_le(four_n_le)?;              // S(4n) <= S(3*big)
     let under_four = order::le_trans(&stepped, &over_three)?; // S(4n) <= 4*big
-    let sbig = Expr::Succ(Box::new(big.clone()));
-    let sn = Expr::Succ(Box::new(n.clone()));
+    let sbig = Term::Succ(Box::new(big.clone()));
+    let sn = Term::Succ(Box::new(n.clone()));
     // `big <= n` is refuted: it scales to `4*big <= 4*n`, and then `S(4n) <= 4n`.
     let refute_le = {
-        let j = Expr::var("k");
+        let j = Term::var("k");
         let body = Prop::Eq(big.clone() + j.clone(), n.clone());
         let ex = Prop::Exists("k".to_string(), Box::new(body.clone()));
         let hex = assume(ex.clone())?;
@@ -590,7 +590,7 @@ pub fn four_norm_lt_square(
     };
     // `S(big) <= S(n)` is refuted the same way, through `big <= n`.
     let refute_succ = {
-        let j = Expr::var("k");
+        let j = Term::var("k");
         let body = Prop::Eq(sbig.clone() + j.clone(), sn.clone());
         let ex = Prop::Exists("k".to_string(), Box::new(body.clone()));
         let hex = assume(ex.clone())?;
@@ -616,12 +616,12 @@ pub fn not_succ_le_self(t: &Thm) -> Result<Thm, Error> {
         _ => return Err(Error::Shape("not_succ_le_self needs an inequality")),
     };
     let x = match &sx {
-        Expr::Succ(inner) => (**inner).clone(),
+        Term::Succ(inner) => (**inner).clone(),
         _ => return Err(Error::Shape("not_succ_le_self needs a successor on the left")),
     };
-    let _sx = Expr::Succ(Box::new(x.clone()));
+    let _sx = Term::Succ(Box::new(x.clone()));
     let h = t.clone();
-    let sj = Expr::Succ(Box::new(j.clone()));
+    let sj = Term::Succ(Box::new(j.clone()));
     let moved = peano::chain(&[
         succ_add_ax(&x, &j)?,        // S(x)+j = S(x+j)
         sym(&peano::add_succ_at(&x, &j)?)?,         // = x+S(j)
@@ -635,30 +635,30 @@ pub fn not_succ_le_self(t: &Thm) -> Result<Thm, Error> {
         at_x,                                         // = x
         sym(&zero_add_ax(&x)?)?,       // = 0+x
     ])?;
-    let sj_zero = peano::add_cancel_at(&sj, &Expr::lit(0), &x)?;
+    let sj_zero = peano::add_cancel_at(&sj, &Term::lit(0), &x)?;
     let zero = imp_elim(&sj_zero, &left_first)?;      // S(j) = 0
     succ_ne_zero(&zero)
 }
 
 /// `not_succ_le_self` with its inequality in front of it.
 fn not_succ_le_self_stated() -> Result<Thm, Error> {
-    let x = Expr::var("x");
-    let hyp = Prop::Le(Expr::Succ(Box::new(x.clone())), x, Expr::var("j"));
+    let x = Term::var("x");
+    let hyp = Prop::Le(Term::Succ(Box::new(x.clone())), x, Term::var("j"));
     let h = assume(hyp.clone())?;
     imp_intro(&hyp, &not_succ_le_self(&h)?)
 }
 
 /// `1 <= x  |-  S(3*x) <= 4*x`: a positive number is one short of four of itself
 /// being one of itself.
-pub fn three_lt_four(x: &Expr, positive: &Thm) -> Result<Thm, Error> {
-    let _one = Expr::lit(1);
-    let three = Expr::lit(3);
-    let (three_x, four_x) = (three.clone() * x.clone(), Expr::lit(4) * x.clone());
+pub fn three_lt_four(x: &Term, positive: &Thm) -> Result<Thm, Error> {
+    let _one = Term::lit(1);
+    let three = Term::lit(3);
+    let (three_x, four_x) = (three.clone() * x.clone(), Term::lit(4) * x.clone());
     let at_three = three_x.clone() + x.clone();
     let padded = order::le_add(positive, &order::le_refl(&three_x)?)?; // 1+3x <= x+3x
     let left = peano::chain(&[
         add_congr(&sym(&succ_lit(0)?)?, &refl(&three_x)?)?, // 1+3x = S(0)+3x
-        succ_add_ax(&Expr::lit(0), &three_x)?,   // = S(0+3x)
+        succ_add_ax(&Term::lit(0), &three_x)?,   // = S(0+3x)
         succ_congr(&zero_add_ax(&three_x)?)?, // = S(3x)
     ])?;
     let at_left = order::le_congr_left(&sym(&left)?, &padded)?; // S(3x) <= x+3x
@@ -677,13 +677,13 @@ pub fn three_lt_four(x: &Expr, positive: &Thm) -> Result<Thm, Error> {
 /// doubles are, and the distance `k` is within it as well. Three terms under
 /// `N*N` are under `3*(N*N)`.
 pub fn four_norm_le(
-    v: &Expr,
-    k: &Expr,
-    n: &Expr,
+    v: &Term,
+    k: &Term,
+    n: &Term,
     u_bound: &Thm,
     v_bound: &Thm,
 ) -> Result<Thm, Error> {
-    let (four, _three) = (Expr::lit(4), Expr::lit(3));
+    let (four, _three) = (Term::lit(4), Term::lit(3));
     let (vv, kk) = (v.clone() + v.clone(), k.clone() + k.clone());
     let (vkv, vk) = (v.clone() + k.clone(), v.clone() + k.clone());
     let (sq_v, sq_k, cross) = (
@@ -756,7 +756,7 @@ pub fn square_monotone(t: &Thm) -> Result<Thm, Error> {
 
 /// `y*y <= (y+d)*(y+d)`: the square of a sum is the square of the first term plus
 /// a gap, and the gap is the witness.
-pub fn square_monotone_at(y: &Expr, d: &Expr) -> Result<Thm, Error> {
+pub fn square_monotone_at(y: &Term, d: &Term) -> Result<Thm, Error> {
     let sum = y.clone() + d.clone();
     let (yy, dy, yd, dd) = (
         y.clone() * y.clone(),
@@ -786,14 +786,14 @@ pub fn square_monotone_at(y: &Expr, d: &Expr) -> Result<Thm, Error> {
 /// between two sums of naturals, `n + negative = positive`. A pair `(a, b)` is the
 /// signed coordinate `a - b`, which is the shape the integers already have here,
 /// and the two coordinates are a pair of pairs.
-pub fn norm_z(a1: &Expr, b1: &Expr, a2: &Expr, b2: &Expr, n: &Expr) -> Prop {
+pub fn norm_z(a1: &Term, b1: &Term, a2: &Term, b2: &Term, n: &Term) -> Prop {
     let positive = (a1.clone() * a1.clone())
         + (b1.clone() * b1.clone())
         + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
         + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()));
-    let negative = (Expr::lit(2) * (a1.clone() * b1.clone()))
+    let negative = (Term::lit(2) * (a1.clone() * b1.clone()))
         + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
-        + (Expr::lit(2) * (a2.clone() * b2.clone()));
+        + (Term::lit(2) * (a2.clone() * b2.clone()));
     Prop::Eq(n.clone() + negative, positive)
 }
 
@@ -805,12 +805,12 @@ pub fn norm_z(a1: &Expr, b1: &Expr, a2: &Expr, b2: &Expr, n: &Expr) -> Prop {
 /// what lets `norm_z` be read as a value rather than as a relation with several
 /// answers, which is the same service `norm_nat_unique` does for the unsigned pair.
 pub fn norm_z_unique(
-    a1: &Expr,
-    b1: &Expr,
-    a2: &Expr,
-    b2: &Expr,
+    a1: &Term,
+    b1: &Term,
+    a2: &Term,
+    b2: &Term,
 ) -> Result<Thm, Error> {
-    let (n1, n2) = (Expr::var("n1"), Expr::var("n2"));
+    let (n1, n2) = (Term::var("n1"), Term::var("n2"));
     let h1 = assume(norm_z(a1, b1, a2, b2, &n1))?;
     let h2 = assume(norm_z(a1, b1, a2, b2, &n2))?;
     let positive = match h1.concl() {
@@ -819,7 +819,7 @@ pub fn norm_z_unique(
     };
     let negative = match h1.concl() {
         Prop::Eq(l, _) => match l {
-            Expr::Add(_, b) => (**b).clone(),
+            Term::Add(_, b) => (**b).clone(),
             _ => return Err(Error::Shape("norm_z_unique needs n + negative")),
         },
         _ => return Err(Error::Shape("norm_z_unique needs the norm equation")),
@@ -842,7 +842,7 @@ pub fn norm_z_unique(
 /// claim is `k*k + x*y <= x*y + x*k`, and that is `k*k <= x*k`, which is `k <= x`
 /// with both sides multiplied by `k`. The gap is `x*y - y*y`, which is what the
 /// inequality carries and the equation would not.
-pub fn form_at_most_square(y: &Expr, k: &Expr) -> Result<Thm, Error> {
+pub fn form_at_most_square(y: &Term, k: &Term) -> Result<Thm, Error> {
     let x = y.clone() + k.clone();
     let (xy, _xk, kk) = (x.clone() * y.clone(), x.clone() * k.clone(), k.clone() * k.clone());
     // k <= x, witness y: k + y = x
@@ -860,7 +860,7 @@ pub fn form_at_most_square(y: &Expr, k: &Expr) -> Result<Thm, Error> {
 }
 
 /// `b + k = a or a + k = b`: `k` is the distance between the two coordinates.
-fn apart(a: &Expr, b: &Expr, k: &Expr) -> Prop {
+fn apart(a: &Term, b: &Term, k: &Term) -> Prop {
     Prop::Or(
         Box::new(Prop::Eq(b.clone() + k.clone(), a.clone())),
         Box::new(Prop::Eq(a.clone() + k.clone(), b.clone())),
@@ -868,25 +868,25 @@ fn apart(a: &Expr, b: &Expr, k: &Expr) -> Prop {
 }
 
 /// `n = k*k + a*b`: the value half of the relation.
-fn value(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Prop {
+fn value(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
     Prop::Eq(n.clone(), (k.clone() * k.clone()) + (a.clone() * b.clone()))
 }
 
 /// `exists k. a + k = b`, which is the shape `total::le_total` states.
-fn le_at(a: &Expr, b: &Expr) -> Prop {
+fn le_at(a: &Term, b: &Term) -> Prop {
     Prop::Exists(
         "k".to_string(),
-        Box::new(Prop::Eq(a.clone() + Expr::var("k"), b.clone())),
+        Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
     )
 }
 
 /// `exists k n. NormNat(a, b, k, n)`.
-fn norm_at(a: &Expr, b: &Expr) -> Prop {
+fn norm_at(a: &Term, b: &Term) -> Prop {
     Prop::Exists(
         "k".to_string(),
         Box::new(Prop::Exists(
             "n".to_string(),
-            Box::new(norm_nat(a, b, &Expr::var("k"), &Expr::var("n"))),
+            Box::new(norm_nat(a, b, &Term::var("k"), &Term::var("n"))),
         )),
     )
 }
@@ -905,14 +905,14 @@ fn norm_at(a: &Expr, b: &Expr) -> Prop {
 /// together, so a formula takes two of these instead of eight naturals.
 #[derive(Clone)]
 pub struct Coords {
-    pub(crate) r1: Expr,
-    pub(crate) r2: Expr,
-    pub(crate) i1: Expr,
-    pub(crate) i2: Expr,
+    pub(crate) r1: Term,
+    pub(crate) r2: Term,
+    pub(crate) i1: Term,
+    pub(crate) i2: Term,
 }
 
 impl Coords {
-    pub(crate) fn new(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> Self {
+    pub(crate) fn new(a1: &Term, a2: &Term, b1: &Term, b2: &Term) -> Self {
         Coords {
             r1: a1.clone(),
             r2: a2.clone(),
@@ -937,22 +937,22 @@ impl Coords {
 /// not cost the same and associativity is half-built. Recorded in the README.
 pub fn mul_real_is_associative() -> Result<Thm, Error> {
     let (a1, a2, b1, b2) = (
-        Expr::var("a1"),
-        Expr::var("a2"),
-        Expr::var("b1"),
-        Expr::var("b2"),
+        Term::var("a1"),
+        Term::var("a2"),
+        Term::var("b1"),
+        Term::var("b2"),
     );
     let (c1, c2, d1, d2) = (
-        Expr::var("c1"),
-        Expr::var("c2"),
-        Expr::var("d1"),
-        Expr::var("d2"),
+        Term::var("c1"),
+        Term::var("c2"),
+        Term::var("d1"),
+        Term::var("d2"),
     );
     let (e1, e2, f1, f2) = (
-        Expr::var("e1"),
-        Expr::var("e2"),
-        Expr::var("f1"),
-        Expr::var("f2"),
+        Term::var("e1"),
+        Term::var("e2"),
+        Term::var("f1"),
+        Term::var("f2"),
     );
     let Coords { r1: xy_r1, r2: xy_r2, i1: xy_i1, i2: xy_i2 } =
         mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
@@ -1008,22 +1008,22 @@ pub fn mul_real_is_associative() -> Result<Thm, Error> {
 /// remember.
 pub fn mul_imag_is_associative() -> Result<Thm, Error> {
     let (a1, a2, b1, b2) = (
-        Expr::var("a1"),
-        Expr::var("a2"),
-        Expr::var("b1"),
-        Expr::var("b2"),
+        Term::var("a1"),
+        Term::var("a2"),
+        Term::var("b1"),
+        Term::var("b2"),
     );
     let (c1, c2, d1, d2) = (
-        Expr::var("c1"),
-        Expr::var("c2"),
-        Expr::var("d1"),
-        Expr::var("d2"),
+        Term::var("c1"),
+        Term::var("c2"),
+        Term::var("d1"),
+        Term::var("d2"),
     );
     let (e1, e2, f1, f2) = (
-        Expr::var("e1"),
-        Expr::var("e2"),
-        Expr::var("f1"),
-        Expr::var("f2"),
+        Term::var("e1"),
+        Term::var("e2"),
+        Term::var("f1"),
+        Term::var("f2"),
     );
     let Coords { r1: xy_r1, r2: xy_r2, i1: xy_i1, i2: xy_i2 } =
         mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
@@ -1079,7 +1079,7 @@ pub fn mul_imag_is_associative() -> Result<Thm, Error> {
 /// axis equalities the carrier defines equality as.
 pub fn mul_is_associative() -> Result<Thm, Error> {
     let names = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "e1", "e2", "f1", "f2"];
-    let terms: Vec<Expr> = names.iter().map(|n| Expr::var(n)).collect();
+    let terms: Vec<Term> = names.iter().map(|n| Term::var(n)).collect();
     let at = |mut t: Thm| -> Result<Thm, Error> {
         for e in &terms {
             t = all_elim(&t, e)?;
@@ -1105,7 +1105,7 @@ pub fn mul_is_associative() -> Result<Thm, Error> {
 pub(crate) fn mul_coordinates(x: &Coords, y: &Coords) -> Coords {
     let (a1, a2, b1, b2) = (&x.r1, &x.r2, &x.i1, &x.i2);
     let (c1, c2, d1, d2) = (&y.r1, &y.r2, &y.i1, &y.i2);
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let real_first = p(a1, c1) + p(a2, c2) + p(b1, d2) + p(b2, d1);
     let real_second = p(a1, c2) + p(a2, c1) + p(b1, d1) + p(b2, d2);
     let imag_first =
@@ -1133,8 +1133,8 @@ pub(crate) fn mul_coordinates(x: &Coords, y: &Coords) -> Coords {
 /// This is the equation the whole identity turns on: written out it is
 /// `9*b²*d² + (3*b*d)*k + k*(3*b*d) + k*k = a²*c²`, which is `k = a*c - 3*b*d`
 /// squared and nothing more.
-pub fn brahma_square(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+pub fn brahma_square(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let shift = (three * bd) + k.clone();
     let hyp = Prop::Eq(shift.clone(), ac.clone());
@@ -1151,8 +1151,8 @@ pub fn brahma_square(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result
 /// The cross term `6*a*b*c*d` of the identity comes from here: multiplied out, this
 /// says `a*b*c*d = 3*b²*d² + (b*d)*k`, which holds at `b = 0` and `d = 0` as well,
 /// where both sides are zero.
-pub fn brahma_scaled(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+pub fn brahma_scaled(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three * bd.clone();
     let shift = three_bd.clone() + k.clone();
@@ -1165,7 +1165,7 @@ pub fn brahma_scaled(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result
 }
 
 /// The right-nested form of a list of terms: `t1 + (t2 + (t3 + t4))`.
-fn right_of(ts: &[Expr]) -> Expr {
+fn right_of(ts: &[Term]) -> Term {
     let mut acc = ts[ts.len() - 1].clone();
     for t in ts[..ts.len() - 1].iter().rev() {
         acc = t.clone() + acc;
@@ -1174,7 +1174,7 @@ fn right_of(ts: &[Expr]) -> Expr {
 }
 
 /// `R(xs) + R(ys) = R(xs then ys)`: a right-nested sum appended to another.
-fn merge(xs: &[Expr], ys: &[Expr]) -> Result<Thm, Error> {
+fn merge(xs: &[Term], ys: &[Term]) -> Result<Thm, Error> {
     let mut both = xs.to_vec();
     both.extend_from_slice(ys);
     if xs.len() == 1 {
@@ -1190,10 +1190,10 @@ fn merge(xs: &[Expr], ys: &[Expr]) -> Result<Thm, Error> {
 ///
 /// One `assoc` per level, always on the left of what is left: the left factor is
 /// the sum that still has to come apart, and the tail is already right-nested.
-pub fn right_nest(e: &Expr) -> Result<Thm, Error> {
+pub fn right_nest(e: &Term) -> Result<Thm, Error> {
     match e {
-        Expr::Add(l, r) => match &**l {
-            Expr::Add(a, b) => {
+        Term::Add(l, r) => match &**l {
+            Term::Add(a, b) => {
                 let assoc = peano::add_assoc_at(a, b, r)?; // (a+b)+r = a+(b+r)
                 let rest = right_nest(&(a.as_ref().clone() + (b.as_ref().clone() + r.as_ref().clone())))?;
                 peano::chain(&[assoc, rest])
@@ -1209,7 +1209,7 @@ pub fn right_nest(e: &Expr) -> Result<Thm, Error> {
 /// The first term of `b` is carried to the front of `a`, and the tails are matched
 /// the same way. Nothing compares terms: `move_to_front` finds each one by
 /// matching it, and a term that is not there is an error rather than a guess.
-pub fn align(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn align(a: &Term, b: &Term) -> Result<Thm, Error> {
     align_within(a, b, MATCH_BUDGET)
 }
 
@@ -1221,7 +1221,7 @@ pub fn align(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// here so that a shape nobody anticipated comes back as `Shape` and not as a hang.
 const MATCH_BUDGET: u32 = 200_000;
 
-fn align_within(a: &Expr, b: &Expr, budget: u32) -> Result<Thm, Error> {
+fn align_within(a: &Term, b: &Term, budget: u32) -> Result<Thm, Error> {
     if budget == 0 {
         return Err(Error::Shape("align: the match budget ran out"));
     }
@@ -1229,7 +1229,7 @@ fn align_within(a: &Expr, b: &Expr, budget: u32) -> Result<Thm, Error> {
         return refl(a);
     }
     match (a, b) {
-        (Expr::Add(al, ar), Expr::Add(bl, br)) => {
+        (Term::Add(al, ar), Term::Add(bl, br)) => {
             if **al == **bl {
                 let inner = align_within(ar, br, budget - 1)?;
                 return add_congr(&refl(al)?, &inner);
@@ -1237,7 +1237,7 @@ fn align_within(a: &Expr, b: &Expr, budget: u32) -> Result<Thm, Error> {
             let moved = move_to_front(a, bl)?;        // a = bl + rest
             let rest = match moved.concl() {
                 Prop::Eq(_, rhs) => match rhs {
-                    Expr::Add(_, rest) => (**rest).clone(),
+                    Term::Add(_, rest) => (**rest).clone(),
                     _ => return Err(Error::Shape("align needs a sum")),
                 },
                 _ => return Err(Error::Shape("align needs an equation")),
@@ -1260,8 +1260,8 @@ fn align_within(a: &Expr, b: &Expr, budget: u32) -> Result<Thm, Error> {
 /// Both sides are the polynomial `4*(j*j) + 12*(j*kk) + 12*(kk*kk)`, so
 /// `t2::polynomial` is what closes it: one call a side, and the two normal forms
 /// are the same term.
-pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
-    let (three, four) = (Expr::lit(3), Expr::lit(4));
+pub fn square_shift_is_four_norms(j: &Term, kk: &Term) -> Result<Thm, Error> {
+    let (three, four) = (Term::lit(3), Term::lit(4));
     let b = j.clone() + kk.clone();
     let a = b.clone() + kk.clone();
     let lhs = j.clone() * j.clone() + three * (a.clone() * a.clone());
@@ -1284,26 +1284,26 @@ pub fn square_shift_is_four_norms(j: &Expr, kk: &Expr) -> Result<Thm, Error> {
 /// squares with the left factor split first, the mixed products with whichever
 /// factor is a sum.
 pub fn norm_positive_opened(
-    s1: &Expr,
-    t1: &Expr,
-    s2: &Expr,
-    t2: &Expr,
-) -> Result<(Expr, Thm), Error> {
+    s1: &Term,
+    t1: &Term,
+    s2: &Term,
+    t2: &Term,
+) -> Result<(Term, Thm), Error> {
     distributed(&norm_positive_at(s1, t1, s2, t2))
 }
 
 /// The negative side of the product's norm, opened into monomials, with its proof.
 pub fn norm_negative_opened(
-    s1: &Expr,
-    t1: &Expr,
-    s2: &Expr,
-    t2: &Expr,
-) -> Result<(Expr, Thm), Error> {
+    s1: &Term,
+    t1: &Term,
+    s2: &Term,
+    t2: &Term,
+) -> Result<(Term, Thm), Error> {
     distributed(&norm_negative_at(s1, t1, s2, t2))
 }
 
 /// `pos(s)` as `norm_z` writes it, before anything is opened.
-fn norm_positive_at(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Expr {
+fn norm_positive_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
     let (a1, b1, a2, b2) = (s1, t1, s2, t2);
     (a1.clone() * a1.clone())
         + (b1.clone() * b1.clone())
@@ -1312,11 +1312,11 @@ fn norm_positive_at(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Expr {
 }
 
 /// `neg(s)` as `norm_z` writes it, before anything is opened.
-fn norm_negative_at(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Expr {
+fn norm_negative_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
     let (a1, b1, a2, b2) = (s1, t1, s2, t2);
-    (Expr::lit(2) * (a1.clone() * b1.clone()))
+    (Term::lit(2) * (a1.clone() * b1.clone()))
         + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
-        + (Expr::lit(2) * (a2.clone() * b2.clone()))
+        + (Term::lit(2) * (a2.clone() * b2.clone()))
 }
 
 /// `pos(s)` regrouped as the two positive blocks of the product: `s1² + s2²` and
@@ -1328,7 +1328,7 @@ fn norm_negative_at(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Expr {
 /// minus `s1s2 + t1t2` can be read as `N(δ)` and `t1² + t2²` minus the rest as
 /// `N(ε)`. Nothing is multiplied or expanded: this is four summands moving inside
 /// a sum, and the outer cross block never moves.
-pub fn norm_positive_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result<Thm, Error> {
+pub fn norm_positive_split(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Result<Thm, Error> {
     let (a, b) = (s1.clone() * s1.clone(), t1.clone() * t1.clone());
     let (c, d) = (s2.clone() * s2.clone(), t2.clone() * t2.clone());
     let cross = s1.clone() * t2.clone() + t1.clone() * s2.clone();
@@ -1351,10 +1351,10 @@ pub fn norm_positive_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result
 /// Three summands rotating inside a sum. `norm_z` writes `2*s1t1 + (s1s2 + t1t2) +
 /// 2*s2t2`, and the second element's own block has to come out in front of the
 /// doubled cross term for the split to line up with `N(ε)`.
-pub fn norm_negative_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result<Thm, Error> {
-    let x = Expr::lit(2) * (s1.clone() * t1.clone());
+pub fn norm_negative_split(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Result<Thm, Error> {
+    let x = Term::lit(2) * (s1.clone() * t1.clone());
     let y = s1.clone() * s2.clone() + t1.clone() * t2.clone();
-    let z = Expr::lit(2) * (s2.clone() * t2.clone());
+    let z = Term::lit(2) * (s2.clone() * t2.clone());
     peano::chain(&[
         peano::add_assoc_at(&x, &y, &z)?,        // (x+y)+z = x + (y+z)
         add_congr(&refl(&x)?, &peano::add_comm_at(&y, &z)?)?, // = x + (z+y)
@@ -1369,7 +1369,7 @@ pub fn norm_negative_split(s1: &Expr, t1: &Expr, s2: &Expr, t2: &Expr) -> Result
 /// One `distrib_at` splits the right factor and two `mul_distrib_right` split the
 /// left one. The squares and cross products the norm opens into are all of this
 /// shape, so this is the step that every coordinate expansion repeats.
-pub fn square_of_two_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn square_of_two_terms(a: &Term, b: &Term) -> Result<Thm, Error> {
     let sum = a.clone() + b.clone();
     let (sa, sb) = (sum.clone() * a.clone(), sum.clone() * b.clone());
     peano::chain(&[
@@ -1399,17 +1399,17 @@ pub fn square_of_two_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// three of the expensive one; grouping by the left needs two, and six of the cheap
 /// one.
 pub fn product_of_three_sums(
-    x: &Expr,
-    y: &Expr,
-    z: &Expr,
-    p: &Expr,
-    q: &Expr,
-    r: &Expr,
+    x: &Term,
+    y: &Term,
+    z: &Term,
+    p: &Term,
+    q: &Term,
+    r: &Term,
 ) -> Result<Thm, Error> {
     let xy = x.clone() + y.clone();
     let pq = p.clone() + q.clone();
     let pqr = pq.clone() + r.clone();
-    let one = |a: &Expr| -> Result<Thm, Error> {
+    let one = |a: &Term| -> Result<Thm, Error> {
         peano::chain(&[
             peano::distrib_at(a, &pq, r)?,                          // a*pqr = a*(p+q) + a*r
             add_congr(&peano::distrib_at(a, p, q)?, &refl(&(a.clone() * r.clone()))?)?,
@@ -1430,8 +1430,8 @@ pub fn product_of_three_sums(
 /// A squared sum hands back its cross term twice, once from each order of the two
 /// factors, and a coefficient of three on each makes six. The kernel has no
 /// scalar multiplication to lean on: the six comes from `(3+3)*x`.
-pub fn twice_three(x: &Expr) -> Result<Thm, Error> {
-    let (three, six) = (Expr::lit(3), Expr::lit(6));
+pub fn twice_three(x: &Term) -> Result<Thm, Error> {
+    let (three, six) = (Term::lit(3), Term::lit(6));
     let split = peano::mul_distrib_right(x, &three, &three)?; // (3+3)*x = 3*x + 3*x
     let at_six = mul_congr(&eval_lit(crate::kernel::Op::Add, 3, 3)?, &refl(x)?)?;
     let _ = six;
@@ -1440,8 +1440,8 @@ pub fn twice_three(x: &Expr) -> Result<Thm, Error> {
 
 /// `3*(ad+bc)² = 3a²d² + 6abcd + 3b²c²`: the cross square of the identity with its
 /// coefficient carried through and its two middle terms added together.
-pub fn cross_six(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let (three, six) = (Expr::lit(3), Expr::lit(6));
+pub fn cross_six(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
+    let (three, six) = (Term::lit(3), Term::lit(6));
     let s = (a.clone() * d.clone()) + (b.clone() * c.clone());
     let sq = s.clone() * s.clone();
     let lhs = three.clone() * sq.clone();
@@ -1466,7 +1466,7 @@ pub fn cross_six(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 ///
 /// Five steps and nothing else moves: `z` is brought inside the first half, traded
 /// with `y`, and taken back out.
-pub fn regroup(x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+pub fn regroup(x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
     let xy = x.clone() * y.clone();
     let zw = z.clone() * w.clone();
     let xz = x.clone() * z.clone();
@@ -1482,8 +1482,8 @@ pub fn regroup(x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
 
 /// `(a*a)*(3*(d*d)) = 3*((a*a)*(d*d))`: the coefficient three comes out of the
 /// right factor.
-pub fn pull_three(a: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+pub fn pull_three(a: &Term, d: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     let (aa, dd) = (a.clone() * a.clone(), d.clone() * d.clone());
     let three_dd = three.clone() * dd.clone();
     peano::chain(&[
@@ -1495,8 +1495,8 @@ pub fn pull_three(a: &Expr, d: &Expr) -> Result<Thm, Error> {
 
 /// `(3*(b*b))*(3*(d*d)) = 9*((b*d)*(b*d))`: the two threes make a nine, and the
 /// two squares of a product are the square of the product.
-pub fn pull_nine(b: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let (three, nine) = (Expr::lit(3), Expr::lit(9));
+pub fn pull_nine(b: &Term, d: &Term) -> Result<Thm, Error> {
+    let (three, nine) = (Term::lit(3), Term::lit(9));
     let (bb, dd) = (b.clone() * b.clone(), d.clone() * d.clone());
     let three_dd = three.clone() * dd.clone();
     peano::chain(&[
@@ -1510,8 +1510,8 @@ pub fn pull_nine(b: &Expr, d: &Expr) -> Result<Thm, Error> {
 
 /// The left side of the identity, carried to one shape: five terms,
 /// `a²c² + 3(b²c²) + 3(a²d²) + 9(bd)² + 6abcd`.
-pub fn brahma_left_norm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let (three, six) = (Expr::lit(3), Expr::lit(6));
+pub fn brahma_left_norm(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
+    let (three, six) = (Term::lit(3), Term::lit(6));
     let (aa, bb, cc, dd) = (
         a.clone() * a.clone(),
         b.clone() * b.clone(),
@@ -1539,7 +1539,7 @@ pub fn brahma_left_norm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, E
 
 /// `(b*c)*(a*d) = (a*b)*(c*d)` and `(a*d)*(b*c) = (a*b)*(c*d)`: the two orders a
 /// cross term arrives in come to the same product.
-fn cross_canonical(left_first: bool, a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+fn cross_canonical(left_first: bool, a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     let (ab, cd) = (a.clone() * b.clone(), c.clone() * d.clone());
     if left_first {
         // (a*d)*(b*c) = (a*b)*(d*c) = (a*b)*(c*d)
@@ -1557,8 +1557,8 @@ fn cross_canonical(left_first: bool, a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> 
 }
 
 /// The right side of the identity, carried to the left side's five terms.
-pub fn brahma_right_norm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let (three, nine) = (Expr::lit(3), Expr::lit(9));
+pub fn brahma_right_norm(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
+    let (three, nine) = (Term::lit(3), Term::lit(9));
     let (aa, bb, cc, dd) = (
         a.clone() * a.clone(),
         b.clone() * b.clone(),
@@ -1574,7 +1574,7 @@ pub fn brahma_right_norm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, 
     let three_aa_dd = three.clone() * aa_dd.clone();
     let three_bb_cc = three.clone() * bb_cc.clone();
     let three_ab = three.clone() * ab_cd.clone();
-    let six_ab = Expr::lit(6) * ab_cd.clone();
+    let six_ab = Term::lit(6) * ab_cd.clone();
     let cs = cross_six(a, b, c, d)?;                      // 3*(ad+bc)² = the four scaled
     let t1 = mul_congr(&refl(&three)?, &regroup(a, d, a, d)?)?;      // 3*((ad)(ad)) = 3*(aa*dd)
     let t2 = mul_congr(&refl(&three)?, &cross_canonical(false, a, b, c, d)?)?;
@@ -1597,8 +1597,8 @@ pub fn brahma_right_norm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, 
 /// Both sides are carried to the same five terms and matched. Nothing is
 /// subtracted and nothing is divided, so it holds at zero coordinates as well; the
 /// difference `ac - 3bd` enters later, through its square.
-pub fn brahma(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let (nine, _three) = (Expr::lit(9), Expr::lit(3));
+pub fn brahma(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
+    let (nine, _three) = (Term::lit(9), Term::lit(3));
     let (aa, cc) = (a.clone() * a.clone(), c.clone() * c.clone());
     let bd = b.clone() * d.clone();
     let nine_bd = nine.clone() * (bd.clone() * bd.clone());
@@ -1610,7 +1610,7 @@ pub fn brahma(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
     let lt = match left_nested.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("brahma left nest")) };
     // `(ac)²` and `a²c²` are the same product, inside a sum this time
     let same_first = add_congr(&regroup(a, c, a, c)?, &refl(&nine_bd)?)?;
-    let rest = match &right_at { Expr::Add(_, r) => (**r).clone(), _ => return Err(Error::Shape("brahma sum")) };
+    let rest = match &right_at { Term::Add(_, r) => (**r).clone(), _ => return Err(Error::Shape("brahma sum")) };
     let first_fix = add_congr(&same_first, &refl(&rest)?)?;
     let fixed = match first_fix.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("brahma fix")) };
     let right_nested = right_nest(&fixed)?;
@@ -1621,8 +1621,8 @@ pub fn brahma(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 }
 
 /// `(3*x)*(3*x) = 9*(x*x)`: two threes on one factor make a nine.
-pub fn pull_nine_at(x: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+pub fn pull_nine_at(x: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     let three_x = three.clone() * x.clone();
     let xx = x.clone() * x.clone();
     peano::chain(&[
@@ -1636,7 +1636,7 @@ pub fn pull_nine_at(x: &Expr) -> Result<Thm, Error> {
 
 /// `(b*d)*(a*c) = (a*b)*(c*d)`: the product of the two coordinates read one way is
 /// the four coordinates read the other.
-pub fn bd_ac(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+pub fn bd_ac(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     peano::chain(&[
         regroup(b, d, a, c)?,                              // (b*d)*(a*c) = (b*a)*(d*c)
         mul_congr(&peano::mul_comm_at(b, a)?, &peano::mul_comm_at(d, c)?)?, // = (a*b)*(c*d)
@@ -1644,8 +1644,8 @@ pub fn bd_ac(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 }
 
 /// `6*(3*x) = 18*x`: six threes are eighteen.
-pub fn six_times_three(x: &Expr) -> Result<Thm, Error> {
-    let (six, three, eighteen) = (Expr::lit(6), Expr::lit(3), Expr::lit(18));
+pub fn six_times_three(x: &Term) -> Result<Thm, Error> {
+    let (six, three, eighteen) = (Term::lit(6), Term::lit(3), Term::lit(18));
     let three_x = three.clone() * x.clone();
     let eighteen_x = eighteen * x.clone();
     peano::chain(&[
@@ -1657,8 +1657,8 @@ pub fn six_times_three(x: &Expr) -> Result<Thm, Error> {
 
 /// `k*(3*x) = 3*(k*x)`: the coefficient comes out of the factor the distance
 /// multiplies.
-pub fn k_times_three(x: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+pub fn k_times_three(x: &Term, k: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     let three_x = three.clone() * x.clone();
     let kx = k.clone() * x.clone();
     peano::chain(&[
@@ -1670,8 +1670,8 @@ pub fn k_times_three(x: &Expr, k: &Expr) -> Result<Thm, Error> {
 }
 
 /// `9*x + 9*x = 18*x`: the two nines of a doubled term come back as eighteen.
-pub fn twice_nine(x: &Expr) -> Result<Thm, Error> {
-    let nine = Expr::lit(9);
+pub fn twice_nine(x: &Term) -> Result<Thm, Error> {
+    let nine = Term::lit(9);
     let split = peano::mul_distrib_right(x, &nine, &nine)?; // (9+9)*x = 9*x + 9*x
     let at_eighteen = mul_congr(&eval_lit(crate::kernel::Op::Add, 9, 9)?, &refl(x)?)?;
     peano::chain(&[sym(&split)?, at_eighteen])
@@ -1681,8 +1681,8 @@ pub fn twice_nine(x: &Expr) -> Result<Thm, Error> {
 ///
 /// The left half of the substitution: `a*b*c*d` is `(bd)*(ac)`, the hypothesis
 /// scaled says that is `3*(bd)² + (bd)*k`, and six of it is `18*(bd)² + 6*(bd)*k`.
-pub fn brahma_k_left(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let (three, six) = (Expr::lit(3), Expr::lit(6));
+pub fn brahma_k_left(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let (three, six) = (Term::lit(3), Term::lit(6));
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three.clone() * bd.clone();
     let abcd = (a.clone() * b.clone()) * (c.clone() * d.clone());
@@ -1702,7 +1702,7 @@ pub fn brahma_k_left(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result
         mul_congr(&refl(&six)?, &to_three)?,                 // 6*(bd*(3bd)) = 6*(3*(bd*bd))
         six_times_three(&bd_sq)?,                            // = 18*(bd*bd)
     ])?;
-    let eighteen_bd = Expr::lit(18) * bd_sq.clone();
+    let eighteen_bd = Term::lit(18) * bd_sq.clone();
     let six_bd_k = six.clone() * bd_k.clone();
     let six_abcd = six.clone() * abcd.clone();
     let inner = peano::chain(&[
@@ -1721,8 +1721,8 @@ pub fn brahma_k_left(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result
 ///
 /// This is `(ac)²` once the hypothesis says `3*(b*d) + k = a*c`, written without
 /// the hypothesis so that it is a statement about the terms themselves.
-pub fn three_bd_square(k: &Expr, b: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let (three, nine) = (Expr::lit(3), Expr::lit(9));
+pub fn three_bd_square(k: &Term, b: &Term, d: &Term) -> Result<Thm, Error> {
+    let (three, nine) = (Term::lit(3), Term::lit(9));
     let bd = b.clone() * d.clone();
     let three_bd = three.clone() * bd.clone();
     let bd_sq = bd.clone() * bd.clone();
@@ -1731,7 +1731,7 @@ pub fn three_bd_square(k: &Expr, b: &Expr, d: &Expr) -> Result<Thm, Error> {
     let bdk = bd.clone() * k.clone();
     let three_kbd = three.clone() * kbd.clone();
     let three_bdk = three.clone() * bdk.clone();
-    let six_bdk = Expr::lit(6) * bdk.clone();
+    let six_bdk = Term::lit(6) * bdk.clone();
     let kk = k.clone() * k.clone();
     let a = three_bd.clone() * three_bd.clone();
     let b_ = k.clone() * three_bd.clone();
@@ -1759,8 +1759,8 @@ pub fn three_bd_square(k: &Expr, b: &Expr, d: &Expr) -> Result<Thm, Error> {
 
 /// `3*(b*d) + k = a*c  |-  k*k + 6*a*b*c*d = (a*c)² + 9*(bd)²`: the substitution
 /// that turns the closed identity into the distance form.
-pub fn brahma_k_sum(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let (three, six, nine) = (Expr::lit(3), Expr::lit(6), Expr::lit(9));
+pub fn brahma_k_sum(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let (three, six, nine) = (Term::lit(3), Term::lit(6), Term::lit(9));
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three.clone() * bd.clone();
     let abcd = (a.clone() * b.clone()) * (c.clone() * d.clone());
@@ -1768,7 +1768,7 @@ pub fn brahma_k_sum(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<
     let nine_bd = nine.clone() * bd_sq.clone();
     let bdk = bd.clone() * k.clone();
     let six_bdk = six.clone() * bdk.clone();
-    let eighteen_bd = Expr::lit(18) * bd_sq.clone();
+    let eighteen_bd = Term::lit(18) * bd_sq.clone();
     let kk = k.clone() * k.clone();
     let shift = three_bd.clone() + k.clone();
     let hyp = Prop::Eq(shift.clone(), ac.clone());
@@ -1801,8 +1801,8 @@ pub fn brahma_k_sum(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<
 ///
 /// This is the Brahmagupta identity with the `(ac)²` and the `6abcd` replaced by
 /// the distance form of the hypothesis, and the `6abcd` cancelled on both sides.
-pub fn norm_mul_at(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let (three, six) = (Expr::lit(3), Expr::lit(6));
+pub fn norm_mul_at(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let (three, six) = (Term::lit(3), Term::lit(6));
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three.clone() * bd.clone();
     let abcd = (a.clone() * b.clone()) * (c.clone() * d.clone());
@@ -1818,7 +1818,7 @@ pub fn norm_mul_at(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<T
     let h = assume(hyp.clone())?;
     let closed = brahma(a, b, c, d)?;
     let at_k = imp_elim(&brahma_k_sum(a, b, c, d, k)?, &h)?;
-    let ac_nine = ac_sq.clone() + (Expr::lit(9) * bd_sq.clone());
+    let ac_nine = ac_sq.clone() + (Term::lit(9) * bd_sq.clone());
     let k_six = kk.clone() + six_abcd.clone();
     let _ = &three_bd;
     let moved = peano::chain(&[
@@ -1830,7 +1830,7 @@ pub fn norm_mul_at(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<T
     ])?;
     let _ = &ac_nine;
     let cancel = peano::add_cancel_at(
-        &match moved.concl() { Prop::Eq(l, _) => match l { Expr::Add(x, _) => (**x).clone(), _ => return Err(Error::Shape("norm_mul_at left")) }, _ => return Err(Error::Shape("norm_mul_at")) },
+        &match moved.concl() { Prop::Eq(l, _) => match l { Term::Add(x, _) => (**x).clone(), _ => return Err(Error::Shape("norm_mul_at left")) }, _ => return Err(Error::Shape("norm_mul_at")) },
         &(kk.clone() + three_cross.clone()),
         &six_abcd,
     )?;
@@ -1839,8 +1839,8 @@ pub fn norm_mul_at(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<T
 }
 
 /// `2*x = x + x`: the numeral two is one plus one.
-pub fn two_at(x: &Expr) -> Result<Thm, Error> {
-    let (one, two) = (Expr::lit(1), Expr::lit(2));
+pub fn two_at(x: &Term) -> Result<Thm, Error> {
+    let (one, two) = (Term::lit(1), Term::lit(2));
     let two_x = two.clone() * x.clone();
     let _ = &two_x;
     peano::chain(&[
@@ -1855,7 +1855,7 @@ pub fn two_at(x: &Expr) -> Result<Thm, Error> {
 
 /// `2U = X`, as a pair equation: twice the real coordinate of the product is the
 /// cross term of the two forms.
-pub fn two_u_is_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<Thm, Error> {
+pub fn two_u_is_x(u1: &Term, v1: &Term, u2: &Term, v2: &Term) -> Result<Thm, Error> {
     let (uu, vv, uv, vu) = (
         u1.clone() * u2.clone(),
         v1.clone() * v2.clone(),
@@ -1864,7 +1864,7 @@ pub fn two_u_is_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<Thm, Err
     );
     let pos = (uu.clone() + vu.clone()) + (uu.clone() + uv.clone());
     let neg = (uv.clone() + vv.clone()) + (vu.clone() + vv.clone());
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let two_u = two.clone() * uu.clone();
     let two_v = two.clone() * vv.clone();
     let a = pos.clone() + (vv.clone() + vv.clone());
@@ -1882,7 +1882,7 @@ pub fn two_u_is_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<Thm, Err
 
 /// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened: `(a*d + b*c)*(a*d + b*c)`
 /// as a sum of three monomials.
-pub fn cross_square(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+pub fn cross_square(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     let s = (a.clone() * d.clone()) + (b.clone() * c.clone());
     expand_mul(&s, &s)
 }
@@ -1899,14 +1899,14 @@ pub fn cross_square(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error
 /// The four is opened last, and on both sides: a single `4*vv` standing against
 /// `vv+vv+vv+vv` is a mismatch the chain reports two steps later, at a middle
 /// term that has nothing to do with the fault.
-pub fn four_v_is_k_plus_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<Thm, Error> {
+pub fn four_v_is_k_plus_x(u1: &Term, v1: &Term, u2: &Term, v2: &Term) -> Result<Thm, Error> {
     let (uu, vv, uv, vu) = (
         u1.clone() * u2.clone(),
         v1.clone() * v2.clone(),
         u1.clone() * v2.clone(),
         v1.clone() * u2.clone(),
     );
-    let fold = |xs: &[Expr]| -> Result<Expr, Error> {
+    let fold = |xs: &[Term]| -> Result<Term, Error> {
         let mut it = xs.iter().cloned();
         let mut acc = it.next().ok_or(Error::Shape("four_v: empty sum"))?;
         for x in it {
@@ -1929,7 +1929,7 @@ pub fn four_v_is_k_plus_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<
         uu.clone(), uu.clone(), uu.clone(),
         vv.clone(), vv.clone(), vv.clone(),
     ])?;
-    let four = Expr::lit(4);
+    let four = Term::lit(4);
     let four_vv = four.clone() * vv.clone();
     let four_uv = four.clone() * uv.clone();
     let four_vu = four.clone() * vu.clone();
@@ -1965,9 +1965,9 @@ pub fn four_v_is_k_plus_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<
 }
 
 /// `k*(a*(p*q)) = (k*a)*(p*q)`: the numeral inside a factor comes out.
-pub fn pull_factor(k: u128, a: u128, p: &Expr, q: &Expr) -> Result<Thm, Error> {
-    let (kk, ka) = (Expr::lit(k), Expr::lit(k * a));
-    let (aa, pq) = (Expr::lit(a), p.clone() * q.clone());
+pub fn pull_factor(k: u128, a: u128, p: &Term, q: &Term) -> Result<Thm, Error> {
+    let (kk, ka) = (Term::lit(k), Term::lit(k * a));
+    let (aa, pq) = (Term::lit(a), p.clone() * q.clone());
     peano::chain(&[
         sym(&peano::mul_assoc_at(&kk, &aa, &pq)?)?,        // k*(a*(p*q)) = (k*a)*(p*q)
         mul_congr(&eval_lit(crate::kernel::Op::Mul, k, a)?, &refl(&pq)?)?,
@@ -1976,8 +1976,8 @@ pub fn pull_factor(k: u128, a: u128, p: &Expr, q: &Expr) -> Result<Thm, Error> {
 }
 
 /// `a*x + b*x = (a+b)*x`: two coefficients on the same term added.
-pub fn coeffs(a: u128, b: u128, x: &Expr) -> Result<Thm, Error> {
-    let (ea, eb) = (Expr::lit(a), Expr::lit(b));
+pub fn coeffs(a: u128, b: u128, x: &Term) -> Result<Thm, Error> {
+    let (ea, eb) = (Term::lit(a), Term::lit(b));
     peano::chain(&[
         sym(&peano::mul_distrib_right(x, &ea, &eb)?)?,   // a*x + b*x = (a+b)*x
         mul_congr(&eval_lit(crate::kernel::Op::Add, a, b)?, &refl(x)?)?,
@@ -1989,7 +1989,7 @@ pub fn coeffs(a: u128, b: u128, x: &Expr) -> Result<Thm, Error> {
 /// A rewrite that has to happen somewhere inside a term is a congruence at the
 /// path down to it, and writing the path by hand is where a chain stops meeting
 /// itself. This walks the tree and finds the term.
-pub fn rewrite_in(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
+pub fn rewrite_in(e: &Term, eq: &Thm) -> Result<Thm, Error> {
     let target = match eq.concl() {
         Prop::Eq(l, _) => l.clone(),
         _ => return Err(Error::Shape("rewrite_in needs an equation")),
@@ -1997,9 +1997,9 @@ pub fn rewrite_in(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
     if *e == target {
         return Ok(eq.clone());
     }
-    let in_here = |x: &Expr| -> bool { holds(x, &target) };
+    let in_here = |x: &Term| -> bool { holds(x, &target) };
     match e {
-        Expr::Add(l, r) => {
+        Term::Add(l, r) => {
             if in_here(l) {
                 add_congr(&rewrite_in(l, eq)?, &refl(r)?)
             } else if in_here(r) {
@@ -2008,7 +2008,7 @@ pub fn rewrite_in(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
                 Err(Error::Shape("rewrite_in: the term is not in the sum"))
             }
         }
-        Expr::Mul(l, r) => {
+        Term::Mul(l, r) => {
             if in_here(l) {
                 mul_congr(&rewrite_in(l, eq)?, &refl(r)?)
             } else if in_here(r) {
@@ -2029,7 +2029,7 @@ pub fn rewrite_in(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
 /// failure surfaces later as two sides that are not the same sum. This repeats
 /// the walk until the target is gone, so a caller can substitute a coordinate
 /// once and forget it.
-pub fn rewrite_everywhere(e: &Expr, eq: &Thm) -> Result<(Expr, Thm), Error> {
+pub fn rewrite_everywhere(e: &Term, eq: &Thm) -> Result<(Term, Thm), Error> {
     let target = match eq.concl() {
         Prop::Eq(l, _) => l.clone(),
         _ => return Err(Error::Shape("rewrite_everywhere needs an equation")),
@@ -2051,18 +2051,18 @@ pub fn rewrite_everywhere(e: &Expr, eq: &Thm) -> Result<(Expr, Thm), Error> {
 }
 
 /// Whether `target` sits somewhere inside `e`.
-fn holds(e: &Expr, target: &Expr) -> bool {
+fn holds(e: &Term, target: &Term) -> bool {
     if e == target {
         return true;
     }
     match e {
-        Expr::Add(l, r) | Expr::Mul(l, r) => holds(l, target) || holds(r, target),
+        Term::Add(l, r) | Term::Mul(l, r) => holds(l, target) || holds(r, target),
         _ => false,
     }
 }
 
 /// `(x+y) + (z+w) = (x+z) + (y+w)`: four summands, two pairings.
-pub fn regroup4(x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+pub fn regroup4(x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
     let (xy, zw) = (x.clone() + y.clone(), z.clone() + w.clone());
     peano::chain(&[
         peano::add_assoc_at(x, y, &zw)?,                        // (x+y)+(z+w) = x+(y+(z+w))
@@ -2077,7 +2077,7 @@ pub fn regroup4(x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
 /// One integer equation taken from another: `a1-b1 = c1-d1` less
 /// `a2-b2 = c2-d2` is `(a1+b2)-(b1+a2) = (c1+d2)-(d1+c2)`.
 pub fn zsub(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
-    let quad = |t: &Thm| -> Result<(Expr, Expr, Expr, Expr), Error> {
+    let quad = |t: &Thm| -> Result<(Term, Term, Term, Term), Error> {
         match t.concl() {
             Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
             _ => Err(Error::Shape("zsub needs an integer equality")),
@@ -2111,13 +2111,13 @@ pub fn zsub(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 /// the two is the smaller. The direction itself comes from `z_le_total` on `p`
 /// and `q`, so nothing here is assumed that is not decided.
 pub fn square_of_pair(
-    p: &Expr,
-    q: &Expr,
-    k: &Expr,
+    p: &Term,
+    q: &Term,
+    k: &Term,
     forward: bool,
     dir: &Thm,
 ) -> Result<Thm, Error> {
-    let four = Expr::lit(4);
+    let four = Term::lit(4);
     let kk = k.clone() * k.clone();
     let pq = p.clone() * q.clone();
     let sum = p.clone() + q.clone();
@@ -2154,7 +2154,7 @@ pub fn square_of_pair(
         peano::add_comm_at(&four_v, &kk)?,                          // = k*k + 4*(v*v + v*k)
         add_congr(&refl(&kk)?, &mul_congr(&refl(&four)?, &sym(&pq_is)?)?)?, // = k*k + 4*(p*q)
     ])?;
-    z_intro(&sq, &(four.clone() * pq.clone()), &kk, &Expr::lit(0), &eq)
+    z_intro(&sq, &(four.clone() * pq.clone()), &kk, &Term::lit(0), &eq)
 }
 
 /// `K = 4V - 2U`: the constant term of the product, as a pair, is four times the
@@ -2165,7 +2165,7 @@ pub fn square_of_pair(
 /// substitution the norm of a product needs: `K` is not an independent quantity,
 /// it is what `4V - 2U` is, and squaring it that way is what turns the identity
 /// into a degree-two one.
-pub fn k_is_four_v_minus_two_u(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<Thm, Error> {
+pub fn k_is_four_v_minus_two_u(u1: &Term, v1: &Term, u2: &Term, v2: &Term) -> Result<Thm, Error> {
     let kx = four_v_is_k_plus_x(u1, v1, u2, v2)?;
     let x = two_u_is_x(u1, v1, u2, v2)?;
     zsub(&kx, &x)
@@ -2176,7 +2176,7 @@ pub fn k_is_four_v_minus_two_u(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Re
 ///
 /// It is `2X = 4U` added to `K + X = 4V`, and nothing else: `4A3 = 4(U+V)`, and
 /// `4U + 4V` is `2X + (K+X)`.
-pub fn four_a3_is_k_plus_three_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<Thm, Error> {
+pub fn four_a3_is_k_plus_three_x(u1: &Term, v1: &Term, u2: &Term, v2: &Term) -> Result<Thm, Error> {
     let x = two_u_is_x(u1, v1, u2, v2)?;
     let kx = four_v_is_k_plus_x(u1, v1, u2, v2)?;
     crate::z::z_add_congr(&crate::z::z_add_congr(&x, &x)?, &kx)
@@ -2184,7 +2184,7 @@ pub fn four_a3_is_k_plus_three_x(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> 
 
 /// `X - K = 4B3`: the cross term less the constant term is four times the second
 /// coordinate of the product.
-pub fn four_b3_is_x_minus_k(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Result<Thm, Error> {
+pub fn four_b3_is_x_minus_k(u1: &Term, v1: &Term, u2: &Term, v2: &Term) -> Result<Thm, Error> {
     let x = two_u_is_x(u1, v1, u2, v2)?;
     let kx = four_v_is_k_plus_x(u1, v1, u2, v2)?;
     zsub(&crate::z::z_add_congr(&x, &x)?, &kx)
@@ -2196,9 +2196,9 @@ pub fn four_b3_is_x_minus_k(u1: &Expr, v1: &Expr, u2: &Expr, v2: &Expr) -> Resul
 /// Two sums that carry the same terms are equal whatever order they are written
 /// in, and the way to say so is to walk one of them into the other's order one
 /// summand at a time. Nothing here compares two terms: it matches them.
-pub fn move_to_front(sum: &Expr, target: &Expr) -> Result<Thm, Error> {
+pub fn move_to_front(sum: &Term, target: &Term) -> Result<Thm, Error> {
     match sum {
-        Expr::Add(l, r) => {
+        Term::Add(l, r) => {
             if **l == *target {
                 refl(sum)                                   // target + r, already in front
             } else if **r == *target {
@@ -2207,7 +2207,7 @@ pub fn move_to_front(sum: &Expr, target: &Expr) -> Result<Thm, Error> {
                 let inner = move_to_front(r, target)?;      // r = target + rest
                 let rest = match inner.concl() {
                     Prop::Eq(_, rhs) => match rhs {
-                        Expr::Add(_, rest) => (**rest).clone(),
+                        Term::Add(_, rest) => (**rest).clone(),
                         _ => return Err(Error::Shape("move_to_front needs a sum")),
                     },
                     _ => return Err(Error::Shape("move_to_front needs an equation")),
@@ -2230,16 +2230,16 @@ pub fn move_to_front(sum: &Expr, target: &Expr) -> Result<Thm, Error> {
 /// The multiplicativity identity is a comparison of two sums of monomials, and
 /// nothing compares two sums that are still written as products. This walks the
 /// left factor and hands back the product with every bracket opened.
-pub fn expand_mul(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn expand_mul(a: &Term, b: &Term) -> Result<Thm, Error> {
     match (a, b) {
-        (_, Expr::Add(l, r)) => {
+        (_, Term::Add(l, r)) => {
             let left = expand_mul(a, l)?;                 // a*l = L
             let right = expand_mul(a, r)?;                // a*r = R
             let split = peano::distrib_at(a, l, r)?;      // a*(l+r) = a*l + a*r
             let inner = add_congr(&left, &right)?;        // a*l + a*r = L + R
             peano::chain(&[split, inner])
         }
-        (Expr::Add(l, r), _) => {
+        (Term::Add(l, r), _) => {
             let left = expand_mul(l, b)?;                 // l*b = L
             let right = expand_mul(r, b)?;                // r*b = R
             let split = peano::mul_distrib_right(b, l, r)?; // (l+r)*b = l*b + r*b
@@ -2251,7 +2251,7 @@ pub fn expand_mul(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 }
 
 pub fn norm_mul_real() -> Result<Thm, Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (a1, b1, a2, b2) = (v("a1"), v("b1"), v("a2"), v("b2"));
     let (c1, d1, c2, d2) = (v("c1"), v("d1"), v("c2"), v("d2"));
     let p = mul_coordinates(
@@ -2263,7 +2263,7 @@ pub fn norm_mul_real() -> Result<Thm, Error> {
 
 /// The imaginary axis of the product, opened: `p.i1 * p.i2` as a sum of monomials.
 pub fn norm_mul_imag() -> Result<Thm, Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (a1, b1, a2, b2) = (v("a1"), v("b1"), v("a2"), v("b2"));
     let (c1, d1, c2, d2) = (v("c1"), v("d1"), v("c2"), v("d2"));
     let p = mul_coordinates(
@@ -2282,12 +2282,12 @@ pub fn norm_mul_imag() -> Result<Thm, Error> {
 /// over before anything expands `N`.
 #[allow(dead_code)] // step 2, wired in once the successor leaf closes
 fn residue_eq(
-    x: &Expr,
-    y: &Expr,
-    big: &Expr,
-    qs: &Expr,
-    qf: &Expr,
-    r: &Expr,
+    x: &Term,
+    y: &Term,
+    big: &Term,
+    qs: &Term,
+    qf: &Term,
+    r: &Term,
     hx: &Thm,
     hy: &Thm,
     extra: &[Thm],
@@ -2296,7 +2296,7 @@ fn residue_eq(
     // A zero residue is stated without a trailing `+ 0`: the matcher compares sums
     // of monomials, and a sum that carries a zero on one side only is not the same
     // sum. The `+ 0` is put back at the end, which is the whole difference.
-    let bare = matches!(r, Expr::Lit(0));
+    let bare = matches!(r, Term::Lit(0));
     let core_right = y.clone() + qf.clone() * big.clone();
     let right = if bare { core_right.clone() } else { core_right.clone() + r.clone() };
     // The division equations go in once, not everywhere: at a numeral `y = 0*N + y`
@@ -2316,8 +2316,8 @@ fn residue_eq(
 /// `S(a) + b = S(a + b)`, built from the public `+` clauses: commute, use the
 /// second clause, and put the sum back in the order it started.
 #[allow(dead_code)] // step 2, wired in once the successor leaf closes
-fn succ_add_at(a: &Expr, b: &Expr) -> Result<Thm, Error> {
-    let sa = Expr::Succ(Box::new(a.clone()));
+fn succ_add_at(a: &Term, b: &Term) -> Result<Thm, Error> {
+    let sa = Term::Succ(Box::new(a.clone()));
     chain_of(&[
         peano::add_comm_at(&sa, b)?,                             // S(a) + b = b + S(a)
         peano::add_succ_at(b, a)?,                               // b + S(a) = S(b + a)
@@ -2327,8 +2327,8 @@ fn succ_add_at(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 
 /// `S(q)*N = q*N + N`: the successor on the left, written as one more `N`.
 #[allow(dead_code)] // step 2, wired in once the successor leaf closes
-fn succ_mul_eq(q: &Expr, big: &Expr) -> Result<Thm, Error> {
-    let sq = Expr::Succ(Box::new(q.clone()));
+fn succ_mul_eq(q: &Term, big: &Term) -> Result<Thm, Error> {
+    let sq = Term::Succ(Box::new(q.clone()));
     chain_of(&[
         peano::mul_comm_at(&sq, big)?,                          // S(q)*N = N*S(q)
         peano::mul_succ_at(big, q)?,                            // N*S(q) = N*q + N
@@ -2338,9 +2338,9 @@ fn succ_mul_eq(q: &Expr, big: &Expr) -> Result<Thm, Error> {
 
 /// Project the callback result out of `close_division_named` without changing
 /// its contract. The three division witnesses cannot escape the projection.
-fn division_payload(t: &Thm, dividend: &Expr, _tag: &str) -> Result<Thm, Error> {
+fn division_payload(t: &Thm, dividend: &Term, _tag: &str) -> Result<Thm, Error> {
     match dividend {
-        Expr::Var(_) => all_elim(t, dividend),
+        Term::Var(_) => all_elim(t, dividend),
         _ => {
             sigha_base::law!(catchall);
             Ok(t.clone())
@@ -2362,15 +2362,15 @@ fn division_payload(t: &Thm, dividend: &Expr, _tag: &str) -> Result<Thm, Error> 
 /// stand for both remainders.
 #[allow(dead_code)] // step 2 of the assembly, called by the corners next
 pub(crate) fn residue_mod<F>(
-    x: &Expr,
-    y: &Expr,
-    big: &Expr,
-    m: &Expr,
+    x: &Term,
+    y: &Term,
+    big: &Term,
+    m: &Term,
     tag: &str,
     go: &F,
 ) -> Result<Thm, Error>
 where
-    F: Fn(&Expr, &Expr, &Expr, &Thm, &Thm) -> Result<Thm, Error>,
+    F: Fn(&Term, &Term, &Term, &Thm, &Thm) -> Result<Thm, Error>,
 {
     // Every name this opens carries the caller's tag: two coordinates reduced in
     // one proof would otherwise share the bound names, and `subst` would rename
@@ -2422,11 +2422,11 @@ where
                     let eqy = crate::divmod::divmod_eq(hy)?;
                     let lt_y = crate::divmod::divmod_lt(hy)?;
                     let fresh_name = format!("__k{tag}");
-                    let fresh = Expr::var(&fresh_name);
-                    let le = |a: &Expr, b: &Expr| {
+                    let fresh = Term::var(&fresh_name);
+                    let le = |a: &Term, b: &Term| {
                         Prop::Exists(
                             "k".to_string(),
-                            Box::new(Prop::Eq(a.clone() + Expr::var("k"), b.clone())),
+                            Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
                         )
                     };
                     let total = all_elim(&all_elim(&crate::total::le_total()?, &rx)?, &ry)?;
@@ -2441,7 +2441,7 @@ where
                         let hk = assume(at)?;
                         let eq =
                             residue_eq(x, y, big, &qy, &qx, &fresh, &eqx, &eqy, &[sym(&hk)?])?;
-                        let sry = Expr::Succ(Box::new(ry.clone()));
+                        let sry = Term::Succ(Box::new(ry.clone()));
                         let gap = sry.clone() + wx.clone();
                         let sum = chain_of(&[
                             sym(&peano::add_assoc_at(&fresh, &sry, &wx)?)?,
@@ -2496,13 +2496,13 @@ where
                             // the branch assumes the body at the binder's own name,
                             // which is what `exists_elim` asks for
                             let hj = assume((**body).clone())?;
-                            let step = Expr::Succ(Box::new(Expr::var(name)));
+                            let step = Term::Succ(Box::new(Term::var(name)));
                             let eq_k = chain_of(&[
                                 sym(&add_congr(&refl(&rx)?, &hj)?)?,
                                 hk.clone(),
                             ])?;
-                            let residue = Expr::Succ(Box::new(rx.clone())) + wy.clone();
-                            let qs = Expr::Succ(Box::new(qy.clone()));
+                            let residue = Term::Succ(Box::new(rx.clone())) + wy.clone();
+                            let qs = Term::Succ(Box::new(qy.clone()));
                             let expand_sry = chain_of(&[
                                 succ_congr(&sym(&eq_k)?)?,
                                 sym(&succ_add_at(&rx, &step)?)?,
@@ -2511,7 +2511,7 @@ where
                                 x, y, big, &qs, &qx, &residue, &eqx, &eqy,
                                 &[succ_mul_eq(&qy, big)?, sym(&lt_y)?, sym(&eq_k)?, expand_sry.clone()],
                             )?;
-                            let srx = Expr::Succ(Box::new(rx.clone()));
+                            let srx = Term::Succ(Box::new(rx.clone()));
                             let sum = chain_of(&[
                                 peano::add_assoc_at(&srx, &wy, &step)?,
                                 add_congr(&refl(&srx)?, &peano::add_comm_at(&wy, &step)?)?,
@@ -2563,8 +2563,8 @@ fn open_chain(
 }
 
 /// The witnessed residue and complement, still at the unshifted quotient.
-fn residue_axis(x: &Expr, y: &Expr, nn: &Expr, m: &Expr, tag: &str) -> Result<Thm, Error> {
-    let v = Expr::var;
+fn residue_axis(x: &Term, y: &Term, nn: &Term, m: &Term, tag: &str) -> Result<Thm, Error> {
+    let v = Term::var;
     let (r, qf, qs, gap) = (v("res"), v("qf"), v("qs"), v("gap"));
     let body = Prop::And(
         Box::new(Prop::Eq(
@@ -2584,17 +2584,17 @@ fn residue_axis(x: &Expr, y: &Expr, nn: &Expr, m: &Expr, tag: &str) -> Result<Th
 
 /// Add the chosen corner to the signed quotient. With `a + v = u + N*cx`,
 /// `x + qs*N = y + qf*N + a` becomes `(x + qs*N) - (y + (qf+cx)*N) = u-v`.
-fn shift_quotient(nn: &Expr, residue: &Thm, corner: &Thm, qf: &Expr, c: &Expr) -> Result<Thm, Error> {
+fn shift_quotient(nn: &Term, residue: &Thm, corner: &Thm, qf: &Term, c: &Term) -> Result<Thm, Error> {
     let Prop::Eq(lhs, right) = residue.concl() else {
         return Err(Error::Shape("shift_quotient needs the residue equation"));
     };
     let Prop::ZEq(a, nc, u, v) = corner.concl() else {
         return Err(Error::Shape("shift_quotient needs the signed corner equation"));
     };
-    let Expr::Add(quot, _) = right else {
+    let Term::Add(quot, _) = right else {
         return Err(Error::Shape("shift_quotient needs a residue on the right"));
     };
-    let Expr::Add(y, _) = quot.as_ref() else {
+    let Term::Add(y, _) = quot.as_ref() else {
         return Err(Error::Shape("shift_quotient needs the original subtrahend"));
     };
     let dest = (**y).clone() + (qf.clone() + c.clone()) * nn.clone();
@@ -2611,11 +2611,11 @@ fn shift_quotient(nn: &Expr, residue: &Thm, corner: &Thm, qf: &Expr, c: &Expr) -
 /// The original residues and quotients, `(cx,cy)`, and the signed numerator
 /// share one witness scope with `NormZ` and `exists kz. 3*n+kz=N*N`.
 pub(crate) fn residue_point(
-    x1: &Expr, y1: &Expr, x2: &Expr, y2: &Expr, nn: &Expr, m: &Expr,
+    x1: &Term, y1: &Term, x2: &Term, y2: &Term, nn: &Term, m: &Term,
 ) -> Result<Thm, Error> {
     let first = residue_axis(x1, y1, nn, m, "1")?;
     let second = residue_axis(x2, y2, nn, m, "2")?;
-    let v = Expr::var;
+    let v = Term::var;
     let x_names = ["__rx", "__qx_pos", "__qx_neg", "__gap_x"];
     let y_names = ["__ry", "__qy_pos", "__qy_neg", "__gap_y"];
     let corner_names = ["__cx", "__cy", "__u", "__v", "__w", "__z", "__n"];
@@ -2637,7 +2637,7 @@ pub(crate) fn residue_point(
     let moved_y = Prop::ZEq(y_l, y2.clone() + (yq + d) * nn.clone(), wp.clone(), wn.clone());
     let norm_eq = norm_z(&up, &un, &wp, &wn, &norm);
     let bound = Prop::Exists("kz".into(), Box::new(Prop::Eq(
-        Expr::lit(3) * norm + v("kz"), nn.clone() * nn.clone(),
+        Term::lit(3) * norm + v("kz"), nn.clone() * nn.clone(),
     )));
     let body = [basic_x, basic_y, bits, moved_x, moved_y, norm_eq].into_iter().rev().fold(bound, |rest, p| {
         Prop::And(Box::new(p), Box::new(rest))
@@ -2675,9 +2675,9 @@ pub(crate) fn residue_point(
 /// Closed sharp bound for the numerator after adjusting the quotient in Z[ω].
 /// The later norm-multiplication step transports this bound to `alpha-q*beta`.
 pub fn residue_numerator_sharp_third_stated() -> Result<Thm, Error> {
-    let v = Expr::var;
+    let v = Term::var;
     let (x, y, x2, y2, m) = (v("x"), v("y"), v("x2"), v("y2"), v("m"));
-    let n = Expr::Succ(Box::new(m.clone()));
+    let n = Term::Succ(Box::new(m.clone()));
     let t = residue_point(&x, &y, &x2, &y2, &n, &m)?;
     crate::close!(t, "x", "y", "x2", "y2", "m")
 }
@@ -2738,12 +2738,12 @@ pub(crate) fn conjugate_product(
 /// One direction of `N = 0` iff the element is zero, and the cheap one.
 pub fn norm_is_zero_at_zero() -> Result<Thm, Error> {
     let (a1, a2, b1, b2) = (
-        Expr::var("a1"),
-        Expr::var("a2"),
-        Expr::var("b1"),
-        Expr::var("b2"),
+        Term::var("a1"),
+        Term::var("a2"),
+        Term::var("b1"),
+        Term::var("b2"),
     );
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let (nx, ny) = crate::z::norm_coordinates(&a1, &a2, &b1, &b2);
     let hyp_a = Prop::ZEq(a1.clone(), a2.clone(), zero.clone(), zero.clone());
     let hyp_b = Prop::ZEq(b1.clone(), b2.clone(), zero.clone(), zero.clone());
@@ -2762,7 +2762,7 @@ pub fn norm_is_zero_at_zero() -> Result<Thm, Error> {
             zero_add_ax(&b2)?,
         ])?;
 
-        let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+        let p = |x: &Term, y: &Term| x.clone() * y.clone();
         let (a1a1, a2a2) = (p(&a1, &a1), p(&a2, &a2));
         let (b1b1, b2b2) = (p(&b1, &b1), p(&b2, &b2));
         let (a1b2, a2b1) = (p(&a1, &b2), p(&a2, &b1));
@@ -2825,8 +2825,8 @@ pub fn norm_is_zero_at_zero() -> Result<Thm, Error> {
 /// monomials once `2*(a*b)` is opened, and the right is the square of the sum
 /// opened the same way, so the work is the coefficient folding (`2*b*b` and
 /// `2*k*b` written as pairs) and one `mul_comm` on `b*k`.
-pub fn norm_value_at_the_distance(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let two = Expr::lit(2);
+pub fn norm_value_at_the_distance(a: &Term, b: &Term, k: &Term) -> Result<Thm, Error> {
+    let two = Term::lit(2);
     let s = b.clone() + k.clone();
     let (bb, kb, kk) = (
         b.clone() * b.clone(),
@@ -2880,7 +2880,7 @@ pub fn norm_value_at_the_distance(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, E
 /// square is `sA*sB + (k*sB + k*k)`, the left side `k*k + sA*sB` plus `k*sB`
 /// written in another order. One `mul_comm`, two `add_assoc` and one
 /// `add_comm` take the sum to that shape, and no `align` is needed.
-pub fn norm_value_le_the_larger(sa: &Expr, sb: &Expr, k: &Expr) -> Result<Thm, Error> {
+pub fn norm_value_le_the_larger(sa: &Term, sb: &Term, k: &Term) -> Result<Thm, Error> {
     let s = sb.clone() + k.clone();
     let (kk, kb) = (k.clone() * k.clone(), k.clone() * sb.clone());
     let hyp = Prop::Eq(s.clone(), sa.clone());
@@ -2923,9 +2923,9 @@ pub fn norm_value_le_the_larger(sa: &Expr, sb: &Expr, k: &Expr) -> Result<Thm, E
 /// value is introduced: the mixed-sign case is the additive form itself, so the
 /// sign enters as which case a caller is in, not as a function.
 pub fn form_le_additive() -> Result<Thm, Error> {
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
-    let zero = Expr::lit(0);
-    let two = Expr::lit(2);
+    let (a, b) = (Term::var("a"), Term::var("b"));
+    let zero = Term::lit(0);
+    let two = Term::lit(2);
     let aa = a.clone() * a.clone();
     let bb = b.clone() * b.clone();
     let ab = a.clone() * b.clone();
@@ -2950,20 +2950,20 @@ pub fn form_le_additive() -> Result<Thm, Error> {
 /// 475 steps / 4,071 occurrences on an uncommitted tree; it is here so that the
 /// number has a commit under it.
 pub fn four_form_le_three_quarters(
-    n: &Expr,
-    a: &Expr,
-    b: &Expr,
-    va: &Expr,
-    vb: &Expr,
+    n: &Term,
+    a: &Term,
+    b: &Term,
+    va: &Term,
+    vb: &Term,
     h1: &Thm,
     h2: &Thm,
 ) -> Result<Thm, Error> {
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let (ta, tb) = (two.clone() * a.clone(), two.clone() * b.clone());
     let nn = n.clone() * n.clone();
     let le1 = le_intro(&ta, n, va, h1)?;
     let le2 = le_intro(&tb, n, vb, h2)?;
-    let sq = |le: &Thm, x: &Expr| -> Result<Thm, Error> {
+    let sq = |le: &Thm, x: &Term| -> Result<Thm, Error> {
         let s1 = divmod::mul_le_right(le, x)?;
         let s2 = divmod::mul_le_right(le, n)?;
         let s2 = order::le_congr_left(&sym(&peano::mul_comm_at(x, n)?)?, &s2)?;
@@ -3057,7 +3057,7 @@ pub fn mirror_identity(x: &Coords) -> Result<Thm, Error> {
     let bar = conjugate_coords(x);
     let product = mul_coordinates(x, &bar);
     let (first, second) = crate::z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let real = integer_pair_equal(&product.r1, &product.r2, &first, &second)?;
     let imaginary = integer_pair_equal(&product.i1, &product.i2, &zero, &zero)?;
     and_intro(&real, &imaginary)
@@ -3086,7 +3086,7 @@ pub fn remainder_times_the_mirror(alpha: &Coords, beta: &Coords, q: &Coords) -> 
     let left = mul_coordinates(&rest, &bar);
     let x = mul_coordinates(alpha, &bar);
     let (n_first, n_second) = crate::z::norm_coordinates(&beta.r1, &beta.r2, &beta.i1, &beta.i2);
-    let p = |u: &Expr, v: &Expr| u.clone() * v.clone();
+    let p = |u: &Term, v: &Term| u.clone() * v.clone();
     let qn_real_first = p(&q.r1, &n_first) + p(&q.r2, &n_second);
     let qn_real_second = p(&q.r1, &n_second) + p(&q.r2, &n_first);
     let qn_imag_first = p(&q.i1, &n_first) + p(&q.i2, &n_second);
@@ -3104,7 +3104,7 @@ pub fn remainder_times_the_mirror(alpha: &Coords, beta: &Coords, q: &Coords) -> 
 }
 
 /// The four terms of an integer equality.
-fn integer_sides(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
+fn integer_sides(t: &Thm) -> Result<(Term, Term, Term, Term), Error> {
     match t.concl() {
         Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
         _ => Err(Error::Shape("expected an equality of two integers")),
@@ -3161,23 +3161,23 @@ pub fn norm_respects_the_coordinates(real: &Thm, imag: &Thm) -> Result<Thm, Erro
 }
 
 pub fn norm_nat_total() -> Result<Thm, Error> {
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let (a, b) = (Term::var("a"), Term::var("b"));
     let split = all_elim(&all_elim(&total::le_total()?, &a)?, &b)?;
 
     // a + k = b: the distance runs from a up to b, which is the second disjunct.
     let up = {
-        let k0 = Expr::var("k0");
+        let k0 = Term::var("k0");
         let h = assume(Prop::Eq(a.clone() + k0.clone(), b.clone()))?;
         let n = (k0.clone() * k0.clone()) + (a.clone() * b.clone());
         let both = and_intro(
             &or_intro_right(&Prop::Eq(b.clone() + k0.clone(), a.clone()), &h)?,
             &refl(&n)?,
         )?;
-        let inner = exists_intro(&norm_nat(&a, &b, &k0, &Expr::var("n")), "n", &n, &both)?;
+        let inner = exists_intro(&norm_nat(&a, &b, &k0, &Term::var("n")), "n", &n, &both)?;
         let outer = exists_intro(
             &Prop::Exists(
                 "n".to_string(),
-                Box::new(norm_nat(&a, &b, &Expr::var("k"), &Expr::var("n"))),
+                Box::new(norm_nat(&a, &b, &Term::var("k"), &Term::var("n"))),
             ),
             "k",
             &k0,
@@ -3189,18 +3189,18 @@ pub fn norm_nat_total() -> Result<Thm, Error> {
 
     // b + k = a: the distance runs from b up to a, the first disjunct.
     let down = {
-        let k0 = Expr::var("k0");
+        let k0 = Term::var("k0");
         let h = assume(Prop::Eq(b.clone() + k0.clone(), a.clone()))?;
         let n = (k0.clone() * k0.clone()) + (a.clone() * b.clone());
         let both = and_intro(
             &or_intro_left(&h, &Prop::Eq(a.clone() + k0.clone(), b.clone()))?,
             &refl(&n)?,
         )?;
-        let inner = exists_intro(&norm_nat(&a, &b, &k0, &Expr::var("n")), "n", &n, &both)?;
+        let inner = exists_intro(&norm_nat(&a, &b, &k0, &Term::var("n")), "n", &n, &both)?;
         let outer = exists_intro(
             &Prop::Exists(
                 "n".to_string(),
-                Box::new(norm_nat(&a, &b, &Expr::var("k"), &Expr::var("n"))),
+                Box::new(norm_nat(&a, &b, &Term::var("k"), &Term::var("n"))),
             ),
             "k",
             &k0,
@@ -3228,10 +3228,10 @@ pub fn norm_nat_total() -> Result<Thm, Error> {
 /// of the arithmetic.
 pub fn norm_nat_swap() -> Result<Thm, Error> {
     let (a, b, k, n) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("k"),
-        Expr::var("n"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("k"),
+        Term::var("n"),
     );
     let h = assume(norm_nat(&a, &b, &k, &n))?;
     let left = Prop::Eq(b.clone() + k.clone(), a.clone());
@@ -3263,9 +3263,9 @@ pub fn norm_nat_swap() -> Result<Thm, Error> {
 /// The sum is `outer + (j + k)`, which is `outer + 0` because it is `outer`, so
 /// cancellation leaves `j + k = 0`. `zero_sum_at` then reads both summands as
 /// zero, once each way round, and two zeros are equal.
-fn closes_to_zero(outer: &Expr, k: &Expr, j: &Expr, sum_eq: &Thm) -> Result<Thm, Error> {
+fn closes_to_zero(outer: &Term, k: &Term, j: &Term, sum_eq: &Thm) -> Result<Thm, Error> {
     let sum = j.clone() + k.clone();
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let as_sum = peano::chain(&[
         sym(&peano::add_assoc_at(outer, j, k)?)?, // outer + (j + k) = (outer + j) + k
         sum_eq.clone(),                           //                 = outer
@@ -3299,10 +3299,10 @@ fn closes_to_zero(outer: &Expr, k: &Expr, j: &Expr, sum_eq: &Thm) -> Result<Thm,
 /// zero.
 pub fn norm_nat_distance() -> Result<Thm, Error> {
     let (a, b, k, j) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("k"),
-        Expr::var("j"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("k"),
+        Term::var("j"),
     );
     let first = apart(&a, &b, &k);
     let second = apart(&a, &b, &j);
@@ -3400,12 +3400,12 @@ pub fn norm_nat_distance() -> Result<Thm, Error> {
 /// chained through it.
 pub fn norm_nat_unique() -> Result<Thm, Error> {
     let (a, b, k, j, n, m) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("k"),
-        Expr::var("j"),
-        Expr::var("n"),
-        Expr::var("m"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("k"),
+        Term::var("j"),
+        Term::var("n"),
+        Term::var("m"),
     );
     let first = assume(norm_nat(&a, &b, &k, &n))?;
     let second = assume(norm_nat(&a, &b, &j, &m))?;
@@ -3491,19 +3491,19 @@ pub(crate) fn element_eq(x: &Coords, y: &Coords) -> Prop {
 /// `two_k_le` with its hypothesis in front of it: the one form of the lemma a
 /// reader can state without assuming anything.
 fn two_k_le_stated() -> Result<Thm, Error> {
-    let (v, k, n) = (Expr::var("v"), Expr::var("k"), Expr::var("N"));
+    let (v, k, n) = (Term::var("v"), Term::var("k"), Term::var("N"));
     let u = v.clone() + k.clone();
-    let hyp = Prop::Le(u.clone() + u.clone(), n.clone(), Expr::var("a"));
+    let hyp = Prop::Le(u.clone() + u.clone(), n.clone(), Term::var("a"));
     let h = assume(hyp.clone())?;
     imp_intro(&hyp, &two_k_le(&v, &k, &h)?)
 }
 
 /// `four_norm_le` with both of its hypotheses in front of it.
 fn four_norm_le_stated() -> Result<Thm, Error> {
-    let (v, k, n) = (Expr::var("v"), Expr::var("k"), Expr::var("N"));
+    let (v, k, n) = (Term::var("v"), Term::var("k"), Term::var("N"));
     let u = v.clone() + k.clone();
-    let hu = Prop::Le(u.clone() + u.clone(), n.clone(), Expr::var("a"));
-    let hv = Prop::Le(v.clone() + v.clone(), n.clone(), Expr::var("b"));
+    let hu = Prop::Le(u.clone() + u.clone(), n.clone(), Term::var("a"));
+    let hv = Prop::Le(v.clone() + v.clone(), n.clone(), Term::var("b"));
     let (h_u, h_v) = (assume(hu.clone())?, assume(hv.clone())?);
     let t = four_norm_le(&v, &k, &n, &h_u, &h_v)?;
     imp_intro(&hv, &imp_intro(&hu, &t)?)
@@ -3511,26 +3511,26 @@ fn four_norm_le_stated() -> Result<Thm, Error> {
 
 /// `succ_le_of_le` with its inequality in front of it.
 fn succ_le_of_le_stated() -> Result<Thm, Error> {
-    let (x, a) = (Expr::var("x"), Expr::var("a"));
-    let hyp = Prop::Le(Expr::var("y"), x.clone(), a);
+    let (x, a) = (Term::var("x"), Term::var("a"));
+    let hyp = Prop::Le(Term::var("y"), x.clone(), a);
     let h = assume(hyp.clone())?;
     imp_intro(&hyp, &succ_le_of_le(&h)?)
 }
 
 /// `three_lt_four` with its positivity in front of it.
 fn three_lt_four_stated() -> Result<Thm, Error> {
-    let (x, a) = (Expr::var("x"), Expr::var("a"));
-    let hyp = Prop::Le(Expr::lit(1), x.clone(), a);
+    let (x, a) = (Term::var("x"), Term::var("a"));
+    let hyp = Prop::Le(Term::lit(1), x.clone(), a);
     let h = assume(hyp.clone())?;
     imp_intro(&hyp, &three_lt_four(&x, &h)?)
 }
 
 /// `succ_le_inj` with its inequality in front of it.
 fn succ_le_inj_stated() -> Result<Thm, Error> {
-    let (a, b, k) = (Expr::var("a"), Expr::var("b"), Expr::var("k"));
+    let (a, b, k) = (Term::var("a"), Term::var("b"), Term::var("k"));
     let hyp = Prop::Le(
-        Expr::Succ(Box::new(a.clone())),
-        Expr::Succ(Box::new(b.clone())),
+        Term::Succ(Box::new(a.clone())),
+        Term::Succ(Box::new(b.clone())),
         k,
     );
     let h = assume(hyp.clone())?;
@@ -3539,14 +3539,14 @@ fn succ_le_inj_stated() -> Result<Thm, Error> {
 
 /// `four_norm_lt_square` with both of its hypotheses in front of it.
 fn four_norm_lt_square_stated() -> Result<Thm, Error> {
-    let (n, big_n) = (Expr::var("n"), Expr::var("N"));
+    let (n, big_n) = (Term::var("n"), Term::var("N"));
     let big = big_n.clone() * big_n.clone();
     let h1 = Prop::Le(
-        Expr::lit(4) * n.clone(),
-        Expr::lit(3) * big.clone(),
-        Expr::var("s"),
+        Term::lit(4) * n.clone(),
+        Term::lit(3) * big.clone(),
+        Term::var("s"),
     );
-    let h2 = Prop::Le(Expr::lit(1), big_n.clone(), Expr::var("p"));
+    let h2 = Prop::Le(Term::lit(1), big_n.clone(), Term::var("p"));
     let (a, b) = (assume(h1.clone())?, assume(h2.clone())?);
     let t = four_norm_lt_square(&n, &big, &a, &b)?;
     imp_intro(&h2, &imp_intro(&h1, &t)?)
@@ -3558,7 +3558,7 @@ fn four_norm_lt_square_stated() -> Result<Thm, Error> {
 // ---------------------------------------------------------------------------
 
 /// The right side of an equation.
-fn rhs(t: &Thm) -> Result<Expr, Error> {
+fn rhs(t: &Thm) -> Result<Term, Error> {
     match t.concl() {
         Prop::Eq(_, r) => Ok(r.clone()),
         _ => Err(Error::Shape("expected an equation")),
@@ -3566,7 +3566,7 @@ fn rhs(t: &Thm) -> Result<Expr, Error> {
 }
 
 /// The order the two factors of a product are written in, for `factors_ordered`.
-fn shape_key(e: &Expr) -> String {
+fn shape_key(e: &Term) -> String {
     format!("{e:?}")
 }
 
@@ -3575,14 +3575,14 @@ fn shape_key(e: &Expr) -> String {
 /// One `mul_comm` per product, lifted by `mul_congr`: the order is chosen by the
 /// printed shape of the two factors, so the same product written either way round
 /// arrives at the same term. Nothing else moves.
-fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn factors_ordered(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = factors_ordered(a)?;
             let (b2, pb) = factors_ordered(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, pa) = factors_ordered(a)?;
             let (b2, pb) = factors_ordered(b)?;
             let joined = mul_congr(&pa, &pb)?; // a*b = a2*b2
@@ -3596,9 +3596,9 @@ fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
                 ))
             }
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = factors_ordered(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => {
             sigha_base::law!(catchall);
@@ -3614,7 +3614,7 @@ fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// `add_assoc` per level, and `align` moves the summands into place one at a time.
 /// A term on one side that is not on the other is an error, not something to
 /// compute away.
-pub fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn same_terms(a: &Term, b: &Term) -> Result<Thm, Error> {
     let (a2, pa) = factors_ordered(a)?;
     let (b2, pb) = factors_ordered(b)?;
     let nested_a = right_nest(&a2)?;
@@ -3629,35 +3629,35 @@ pub fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 ///
 /// `distrib_at` and `mul_distrib_right` at each product that has a sum as a
 /// factor, and nothing else: a product of two variables is left as it is.
-fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn distributed(e: &Term) -> Result<(Term, Thm), Error> {
     distributed_within(e, MATCH_BUDGET)
 }
 
 /// `distributed` with a budget: opening a product of sums copies both factors, so
 /// a shape that grows on every opening would run without this.
-fn distributed_within(e: &Expr, budget: u32) -> Result<(Expr, Thm), Error> {
+fn distributed_within(e: &Term, budget: u32) -> Result<(Term, Thm), Error> {
     if budget == 0 {
         return Err(Error::Shape("distributed: the match budget ran out"));
     }
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = distributed_within(a, budget - 1)?;
             let (b2, pb) = distributed_within(b, budget - 1)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, pa) = distributed_within(a, budget - 1)?;
             let (b2, pb) = distributed_within(b, budget - 1)?;
             let joined = mul_congr(&pa, &pb)?; // a*b = a2*b2
             match &b2 {
-                Expr::Add(p, q) => {
+                Term::Add(p, q) => {
                     let split = peano::distrib_at(&a2, p, q)?; // a2*(p+q) = a2*p + a2*q
                     let opened = a2.clone() * p.as_ref().clone() + a2.clone() * q.as_ref().clone();
                     let (value, tail) = distributed_within(&opened, budget - 1)?;
                     Ok((value, peano::chain(&[joined, split, tail])?))
                 }
                 _ => match &a2 {
-                    Expr::Add(p, q) => {
+                    Term::Add(p, q) => {
                         let split = peano::mul_distrib_right(&b2, p, q)?;
                         let opened =
                             p.as_ref().clone() * b2.clone() + q.as_ref().clone() * b2.clone();
@@ -3671,9 +3671,9 @@ fn distributed_within(e: &Expr, budget: u32) -> Result<(Expr, Thm), Error> {
                 },
             }
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = distributed(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => {
             sigha_base::law!(catchall);
@@ -3684,7 +3684,7 @@ fn distributed_within(e: &Expr, budget: u32) -> Result<(Expr, Thm), Error> {
 
 /// `a = b` for two sums of products: both sides opened with the two distributive
 /// laws, then the summands permuted into one order.
-fn sums_equal(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+fn sums_equal(a: &Term, b: &Term) -> Result<Thm, Error> {
     let (a2, pa) = distributed(a)?;
     let (b2, pb) = distributed(b)?;
     let perm = same_terms(&a2, &b2)?;
@@ -3699,7 +3699,7 @@ fn sums_equal(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// `b*k + k*k + b*b`: the same three products, and the permutation between them is
 /// one `mul_comm` on `k*b` and the summands moved.
 pub fn norm_nat_shape() -> Result<Thm, Error> {
-    let (b, k) = (Expr::var("b"), Expr::var("k"));
+    let (b, k) = (Term::var("b"), Term::var("k"));
     let a = b.clone() + k.clone();
     let left = (k.clone() * k.clone()) + (a.clone() * b.clone());
     let right = (a.clone() * k.clone()) + (b.clone() * b.clone());
@@ -3713,8 +3713,8 @@ pub fn norm_nat_shape() -> Result<Thm, Error> {
 /// `mul_eq_zero` already says a product of naturals is zero only when a factor
 /// is, and at `a = b = x` both disjuncts are the same proposition, so the two
 /// branches of `or_elim` are one `imp_intro` written twice.
-pub fn squares_zero(x: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+pub fn squares_zero(x: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let xx = x.clone() * x.clone();
     let is_zero = Prop::Eq(x.clone(), zero.clone());
     let hyp = Prop::Eq(xx.clone(), zero.clone());
@@ -3747,20 +3747,20 @@ pub fn squares_zero(x: &Expr) -> Result<Thm, Error> {
 /// coordinate is the distance plus the smaller one. After that both sides are
 /// sums of the same monomials in `b`, `ka`, `d`, `kc` and `same_sum` closes it.
 pub fn norm_sum_of_two(
-    a: &Expr,
-    b: &Expr,
-    nx: &Expr,
-    c: &Expr,
-    d: &Expr,
-    nb: &Expr,
-    ns: &Expr,
+    a: &Term,
+    b: &Term,
+    nx: &Term,
+    c: &Term,
+    d: &Term,
+    nb: &Term,
+    ns: &Term,
     h_ax: &Thm,
     h_cd: &Thm,
     h_x: &Thm,
     h_b: &Thm,
     h_s: &Thm,
 ) -> Result<Thm, Error> {
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
     let cross = ad + bc;
@@ -3799,18 +3799,18 @@ pub fn norm_sum_of_two(
 /// The other direction: when the doubling half is the larger one, the sum is
 /// further from the origin, by `t` and by `N(y)`. The witness is `nb + t`.
 pub fn norm_sum_of_two_grows(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    nx: &Expr,
-    nb: &Expr,
-    ns: &Expr,
-    t: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
+    nx: &Term,
+    nb: &Term,
+    ns: &Term,
+    t: &Term,
     h_sum: &Thm,
     h_cross: &Thm,
 ) -> Result<Thm, Error> {
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
     let p = (two.clone() * ac) + (two.clone() * bd);
@@ -3851,13 +3851,13 @@ pub fn norm_sum_of_two_grows(
 /// different numbers, and which one the sum carries is decided by which of `ka`,
 /// `kc` is larger.
 fn norm_sum_mixed_branch(
-    a: &Expr,
-    b: &Expr,
-    nx: &Expr,
-    c: &Expr,
-    d: &Expr,
-    nb: &Expr,
-    ns: &Expr,
+    a: &Term,
+    b: &Term,
+    nx: &Term,
+    c: &Term,
+    d: &Term,
+    nb: &Term,
+    ns: &Term,
     h_ax: &Thm,
     h_cd: &Thm,
     h_x: &Thm,
@@ -3865,7 +3865,7 @@ fn norm_sum_mixed_branch(
     h_s: &Thm,
     branch: &Thm,
 ) -> Result<Thm, Error> {
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
     let lhs = ns.clone() + (ad + bc);
@@ -3908,13 +3908,13 @@ fn norm_sum_mixed_branch(
 /// their distances, and the two orientations of that difference are the two
 /// branches.
 pub fn norm_sum_of_two_mixed(
-    a: &Expr,
-    b: &Expr,
-    nx: &Expr,
-    c: &Expr,
-    d: &Expr,
-    nb: &Expr,
-    ns: &Expr,
+    a: &Term,
+    b: &Term,
+    nx: &Term,
+    c: &Term,
+    d: &Term,
+    nb: &Term,
+    ns: &Term,
     h_ax: &Thm,
     h_cd: &Thm,
     h_x: &Thm,
@@ -3941,7 +3941,7 @@ pub fn norm_sum_of_two_mixed(
 
 /// The mixed identity as a closed statement.
 fn norm_sum_of_two_mixed_stated() -> Result<Thm, Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (a, b, ka, nx) = (v("a"), v("b"), v("ka"), v("nx"));
     let (c, d, kc, nb) = (v("c"), v("d"), v("kc"), v("nb"));
     let (ns, ks) = (v("ns"), v("ks"));
@@ -3981,7 +3981,7 @@ fn norm_sum_of_two_mixed_stated() -> Result<Thm, Error> {
 /// The identity as a closed statement, at variables: the five hypotheses of
 /// [`norm_sum_of_two`] carried in front of it.
 fn norm_sum_of_two_stated() -> Result<Thm, Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (a, b, ka, nx) = (v("a"), v("b"), v("ka"), v("nx"));
     let (c, d, kc, nb) = (v("c"), v("d"), v("kc"), v("nb"));
     let ns = v("ns");
@@ -4012,11 +4012,11 @@ fn norm_sum_of_two_stated() -> Result<Thm, Error> {
 /// The comparison as a closed statement: the identity's five hypotheses and the
 /// cross-term equation, in front of `nx <= ns`.
 fn norm_sum_of_two_grows_stated() -> Result<Thm, Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (a, b, ka, nx) = (v("a"), v("b"), v("ka"), v("nx"));
     let (c, d, kc, nb) = (v("c"), v("d"), v("kc"), v("nb"));
     let (ns, t) = (v("ns"), v("t"));
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
     let p = (two.clone() * ac) + (two.clone() * bd);
@@ -4065,8 +4065,8 @@ fn norm_sum_of_two_grows_stated() -> Result<Thm, Error> {
 /// and `a*b = 0`. `squares_zero` makes `k = 0`, and `mul_eq_zero` makes one of
 /// `a`, `b` zero; `apart` is what turns that disjunction into a conjunction, since
 /// at `k = 0` its two branches both say `a = b`.
-pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+pub fn norm_nat_zero(a: &Term, b: &Term, k: &Term, n: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let (kk, ab) = (k.clone() * k.clone(), a.clone() * b.clone());
     let hyp = norm_nat(a, b, k, n);
     let h = assume(hyp.clone())?;
@@ -4082,7 +4082,7 @@ pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Erro
     )?;
     let either = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, a)?, b)?, &ab_zero)?;
     // a branch `x + k = y` at `k = 0` says `x = y`
-    let at_zero = |x: &Expr, _y: &Expr, branch: &Thm| -> Result<Thm, Error> {
+    let at_zero = |x: &Term, _y: &Term, branch: &Thm| -> Result<Thm, Error> {
         let opened = rewrite_in(&(x.clone() + k.clone()), &k_zero)?;
         peano::chain(&[
             sym(&peano::add_zero_at(x)?)?,
@@ -4142,10 +4142,10 @@ pub fn norm_nat_zero(a: &Expr, b: &Expr, k: &Expr, n: &Expr) -> Result<Thm, Erro
 /// `zero_sum`, `zero_or_succ`, `succ_mul`, `succ_add` and `succ_ne_zero`. No
 /// `le_*` lemma is in it.
 pub fn quadratic_form_zero() -> Result<Thm, Error> {
-    let (x, y) = (Expr::var("x"), Expr::var("y"));
-    let zero = Expr::lit(0);
-    let square = |e: &Expr| e.clone() * e.clone();
-    let prod = |a: &Expr, b: &Expr| a.clone() * b.clone();
+    let (x, y) = (Term::var("x"), Term::var("y"));
+    let zero = Term::lit(0);
+    let square = |e: &Term| e.clone() * e.clone();
+    let prod = |a: &Term, b: &Term| a.clone() * b.clone();
     let hyp = Prop::Eq(square(&x) + square(&y), prod(&x, &y));
     let h = assume(hyp.clone())?;
 
@@ -4195,10 +4195,10 @@ pub fn quadratic_form_zero() -> Result<Thm, Error> {
         imp_elim(&peano::zero_sum_at(&y3, &x3)?, &other)?
     };
     // `(v*v)*v = 0` gives `v = 0`: at a successor the cube is a successor.
-    let cube_zero = |v: &Expr, cube: &Thm| -> Result<Thm, Error> {
+    let cube_zero = |v: &Term, cube: &Thm| -> Result<Thm, Error> {
         let vz = Prop::Eq(v.clone(), zero.clone());
-        let s0 = Expr::var("s0");
-        let sm = Expr::Succ(Box::new(s0.clone()));
+        let s0 = Term::var("s0");
+        let sm = Term::Succ(Box::new(s0.clone()));
         let vs_prop = Prop::Eq(v.clone(), sm.clone());
         let vs_outer = Prop::Exists("s0".to_string(), Box::new(vs_prop.clone()));
         let at_zero = imp_intro(&vz, &assume(vz.clone())?)?;
@@ -4268,13 +4268,13 @@ const COEFFS: [&str; 12] = [
 ///
 /// One builder writes both the statement and the instances of it that a witness
 /// proof has to discharge, so a length is written once and not twice.
-fn algorithm_body(r: usize, w: &[Option<Expr>]) -> Prop {
+fn algorithm_body(r: usize, w: &[Option<Term>]) -> Prop {
     assert_eq!(w.len(), 12 * r, "one witness slot per coefficient");
-    let zero = Expr::lit(0);
-    let xr = (Expr::var("x1"), Expr::var("x2"));
-    let xi = (Expr::var("x3"), Expr::var("x4"));
-    let yr = (Expr::var("y1"), Expr::var("y2"));
-    let yi = (Expr::var("y3"), Expr::var("y4"));
+    let zero = Term::lit(0);
+    let xr = (Term::var("x1"), Term::var("x2"));
+    let xi = (Term::var("x3"), Term::var("x4"));
+    let yr = (Term::var("y1"), Term::var("y2"));
+    let yi = (Term::var("y3"), Term::var("y4"));
     let mut terms: Vec<Coords> = Vec::new();
     for i in 1..=r {
         let n = |s: &str| {
@@ -4285,7 +4285,7 @@ fn algorithm_body(r: usize, w: &[Option<Expr>]) -> Prop {
                     .expect("a coefficient name");
             match &w[k] {
                 Some(e) => e.clone(),
-                None => Expr::var(&format!("{s}{i}")),
+                None => Term::var(&format!("{s}{i}")),
             }
         };
         let p = (n("pp"), n("pn"));
@@ -4340,7 +4340,7 @@ fn algorithm_coeff_names(r: usize) -> Vec<String> {
 /// `ac` is `x_r y_r + x_i y_i` at `phi = x_r`, `psi = y_r`, `bd` is the same at
 /// `phi = x_i`, `psi = y_i`, and `(a + b)(c + d)` is `phi = x_r + x_i`,
 /// `psi = y_r + y_i`.
-pub(crate) fn three_product_witnesses() -> Vec<Expr> {
+pub(crate) fn three_product_witnesses() -> Vec<Term> {
     // term, phi = (first, second), psi = (first, second), c = (c1, c2, c3, c4)
     let plan: [((u128, u128), (u128, u128), (u128, u128), (u128, u128), (u128, u128, u128, u128)); 3] = [
         // ac * (1 - w): phi = x_r, psi = y_r
@@ -4353,11 +4353,11 @@ pub(crate) fn three_product_witnesses() -> Vec<Expr> {
     let mut out = Vec::with_capacity(36);
     for (p, q, r, s, c) in plan {
         for pair in [p, q, r, s] {
-            out.push(Expr::lit(pair.0));
-            out.push(Expr::lit(pair.1));
+            out.push(Term::lit(pair.0));
+            out.push(Term::lit(pair.1));
         }
         for k in [c.0, c.1, c.2, c.3] {
-            out.push(Expr::lit(k));
+            out.push(Term::lit(k));
         }
     }
     out
@@ -4374,7 +4374,7 @@ pub(crate) fn three_product_witnesses() -> Vec<Expr> {
 pub fn three_products_are_an_algorithm() -> Result<Thm, Error> {
     let ws = three_product_witnesses();
     let names = algorithm_coeff_names(3);
-    let all: Vec<Option<Expr>> = ws.iter().cloned().map(Some).collect();
+    let all: Vec<Option<Term>> = ws.iter().cloned().map(Some).collect();
     let body = algorithm_body(3, &all);
     let mut inner: &Prop = &body;
     for _ in 0..8 {
@@ -4387,7 +4387,7 @@ pub fn three_products_are_an_algorithm() -> Result<Thm, Error> {
         Prop::And(a, b) => (a, b),
         _ => return Err(Error::Shape("the body is a conjunction")),
     };
-    fn sides(p: &Prop) -> Result<(&Expr, &Expr, &Expr, &Expr), Error> {
+    fn sides(p: &Prop) -> Result<(&Term, &Term, &Term, &Term), Error> {
         match p {
             Prop::ZEq(l1, l2, r1, r2) => Ok((l1, l2, r1, r2)),
             _ => Err(Error::Shape("a side of the body is a ZEq")),
@@ -4412,7 +4412,7 @@ pub fn three_products_are_an_algorithm() -> Result<Thm, Error> {
 }
 
 /// The witness slots of `algorithm_body` with the first `m` filled and the rest free.
-fn w_prefix(ws: &[Expr], m: usize) -> Vec<Option<Expr>> {
+fn w_prefix(ws: &[Term], m: usize) -> Vec<Option<Term>> {
     (0..ws.len())
         .map(|i| if i < m { Some(ws[i].clone()) } else { None })
         .collect()
@@ -4427,18 +4427,18 @@ fn w_prefix(ws: &[Expr], m: usize) -> Vec<Option<Expr>> {
 /// are eight products, and the permutation between them is the whole proof.
 pub fn mul_real_is_the_integer_difference() -> Result<Thm, Error> {
     let (a1, a2, b1, b2) = (
-        Expr::var("a1"),
-        Expr::var("a2"),
-        Expr::var("b1"),
-        Expr::var("b2"),
+        Term::var("a1"),
+        Term::var("a2"),
+        Term::var("b1"),
+        Term::var("b2"),
     );
     let (c1, c2, d1, d2) = (
-        Expr::var("c1"),
-        Expr::var("c2"),
-        Expr::var("d1"),
-        Expr::var("d2"),
+        Term::var("c1"),
+        Term::var("c2"),
+        Term::var("d1"),
+        Term::var("d2"),
     );
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let Coords { r1: real_first, r2: real_second, i1: _, i2: _ } =
         mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
     let (ac_first, ac_second) = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
@@ -4465,18 +4465,18 @@ pub fn mul_real_is_the_integer_difference() -> Result<Thm, Error> {
 /// between them.
 pub fn mul_imag_is_the_integer_sum() -> Result<Thm, Error> {
     let (a1, a2, b1, b2) = (
-        Expr::var("a1"),
-        Expr::var("a2"),
-        Expr::var("b1"),
-        Expr::var("b2"),
+        Term::var("a1"),
+        Term::var("a2"),
+        Term::var("b1"),
+        Term::var("b2"),
     );
     let (c1, c2, d1, d2) = (
-        Expr::var("c1"),
-        Expr::var("c2"),
-        Expr::var("d1"),
-        Expr::var("d2"),
+        Term::var("c1"),
+        Term::var("c2"),
+        Term::var("d1"),
+        Term::var("d2"),
     );
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let Coords { r1: _, r2: _, i1: imag_first, i2: imag_second } =
         mul_coordinates(&Coords::new(&a1, &a2, &b1, &b2), &Coords::new(&c1, &c2, &d1, &d2));
     let (ad_first, ad_second) = (p(&a1, &d1) + p(&a2, &d2), p(&a1, &d2) + p(&a2, &d1));
@@ -4517,14 +4517,14 @@ pub fn mul_imag_is_the_integer_sum() -> Result<Thm, Error> {
 // about every pair of linear forms, and this module cannot state it.
 
 /// Every product in a term distributed over every sum in it, with the proof.
-fn expanded(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn expanded(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(l, r) => {
+        Term::Add(l, r) => {
             let (l2, pl) = expanded(l)?;
             let (r2, pr) = expanded(r)?;
             Ok((l2.clone() + r2.clone(), add_congr(&pl, &pr)?))
         }
-        Expr::Mul(l, r) => {
+        Term::Mul(l, r) => {
             let (l2, pl) = expanded(l)?;
             let (r2, pr) = expanded(r)?;
             let congr = mul_congr(&pl, &pr)?;
@@ -4532,9 +4532,9 @@ fn expanded(e: &Expr) -> Result<(Expr, Thm), Error> {
             let flat = rhs(&dist)?;
             Ok((flat, peano::chain(&[congr, dist])?))
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = expanded(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         // A variable and a numeral have no sum inside them, so they are the
         // term itself. An application is not a leaf: it is a definition that
@@ -4542,33 +4542,33 @@ fn expanded(e: &Expr) -> Result<(Expr, Thm), Error> {
         // sees the term, and a theorem that still carries one cannot be built.
         // Returning the term unchanged here would tell a caller it had been
         // distributed when it had not, so it is an error instead of a catchall.
-        Expr::Var(..) | Expr::Lit(..) => Ok((e.clone(), refl(e)?)),
+        Term::Var(..) | Term::Lit(..) => Ok((e.clone(), refl(e)?)),
         // Not leaves: a definition application, a rule application and a
         // symbolic application all carry arguments that can hold sums, and none
         // of them belongs in a proof. `defs::Defs::expand` rewrites the first
         // before any rule sees it, and the other two are shapes this module has
         // no term for; returning the term unchanged would tell a caller it had
         // been distributed when it had not.
-        Expr::App(..) => Err(Error::Shape(
+        Term::App(..) => Err(Error::Shape(
             "expanded: a definition application reached a proof; expand definitions first",
         )),
-        Expr::Apply(..) => Err(Error::Shape(
+        Term::Apply(..) => Err(Error::Shape(
             "expanded: a rule application reached a proof; there is no term for it here",
         )),
-        Expr::Sym(..) => Err(Error::Shape(
+        Term::Sym(..) => Err(Error::Shape(
             "expanded: a symbolic application reached a proof; there is no term for it here",
         )),
     }
 }
 
 /// `x * 1 = x`, from `one_mul_at` and one commutation.
-fn times_one(x: &Expr) -> Result<Thm, Error> {
-    peano::chain(&[peano::mul_comm_at(x, &Expr::lit(1))?, peano::one_mul_at(x)?])
+fn times_one(x: &Term) -> Result<Thm, Error> {
+    peano::chain(&[peano::mul_comm_at(x, &Term::lit(1))?, peano::one_mul_at(x)?])
 }
 
 /// `x * 2 = x + x`, the same way round.
-fn times_two(x: &Expr) -> Result<Thm, Error> {
-    peano::chain(&[peano::mul_comm_at(x, &Expr::lit(2))?, peano::two_mul_at(x)?])
+fn times_two(x: &Term) -> Result<Thm, Error> {
+    peano::chain(&[peano::mul_comm_at(x, &Term::lit(2))?, peano::two_mul_at(x)?])
 }
 
 /// `e = e'` with the numerals a monomial carries taken out: `* 0` is zero, `* 1`
@@ -4579,18 +4579,18 @@ fn times_two(x: &Expr) -> Result<Thm, Error> {
 /// the two sides of the identity below reach their common form one way or the
 /// other. This is the pass that makes them meet: it is not a normal form, it
 /// only removes the three numerals the coordinate formula writes.
-fn literals_out(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn literals_out(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(l, r) => {
+        Term::Add(l, r) => {
             let (l2, pl) = literals_out(l)?;
             let (r2, pr) = literals_out(r)?;
             let inner = add_congr(&pl, &pr)?;
             match (&l2, &r2) {
-                (Expr::Lit(0), _) => {
+                (Term::Lit(0), _) => {
                     let z = zero_add_ax(&r2)?;
                     Ok((r2.clone(), peano::chain(&[inner, z])?))
                 }
-                (_, Expr::Lit(0)) => {
+                (_, Term::Lit(0)) => {
                     let z = peano::add_zero_at(&l2)?;
                     Ok((l2.clone(), peano::chain(&[inner, z])?))
                 }
@@ -4604,32 +4604,32 @@ fn literals_out(e: &Expr) -> Result<(Expr, Thm), Error> {
                 }
             }
         }
-        Expr::Mul(l, r) => {
+        Term::Mul(l, r) => {
             let (l2, pl) = literals_out(l)?;
             let (r2, pr) = literals_out(r)?;
             let inner = mul_congr(&pl, &pr)?;
             match (&l2, &r2) {
-                (Expr::Lit(0), _) => Ok((
-                    Expr::lit(0),
+                (Term::Lit(0), _) => Ok((
+                    Term::lit(0),
                     peano::chain(&[inner, crate::recorder::zero_mul_ax(&r2)?])?,
                 )),
-                (_, Expr::Lit(0)) => Ok((
-                    Expr::lit(0),
+                (_, Term::Lit(0)) => Ok((
+                    Term::lit(0),
                     peano::chain(&[inner, peano::mul_zero_at(&l2)?])?,
                 )),
-                (Expr::Lit(1), _) => Ok((
+                (Term::Lit(1), _) => Ok((
                     r2.clone(),
                     peano::chain(&[inner, peano::one_mul_at(&r2)?])?,
                 )),
-                (_, Expr::Lit(1)) => Ok((
+                (_, Term::Lit(1)) => Ok((
                     l2.clone(),
                     peano::chain(&[inner, times_one(&l2)?])?,
                 )),
-                (Expr::Lit(2), _) => Ok((
+                (Term::Lit(2), _) => Ok((
                     r2.clone() + r2.clone(),
                     peano::chain(&[inner, peano::two_mul_at(&r2)?])?,
                 )),
-                (_, Expr::Lit(2)) => Ok((
+                (_, Term::Lit(2)) => Ok((
                     l2.clone() + l2.clone(),
                     peano::chain(&[inner, times_two(&l2)?])?,
                 )),
@@ -4642,34 +4642,34 @@ fn literals_out(e: &Expr) -> Result<(Expr, Thm), Error> {
                 }
             }
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = literals_out(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         // Leaves, as in `expanded`, and an application refused for the same
         // reason: a definition that survived expansion is a caller's bug, not a
         // term with nothing to take out.
-        Expr::Var(..) | Expr::Lit(..) => Ok((e.clone(), refl(e)?)),
+        Term::Var(..) | Term::Lit(..) => Ok((e.clone(), refl(e)?)),
         // Not leaves: a definition application, a rule application and a
         // symbolic application all carry arguments that can hold sums, and none
         // of them belongs in a proof. `defs::Defs::expand` rewrites the first
         // before any rule sees it, and the other two are shapes this module has
         // no term for; returning the term unchanged would tell a caller it had
         // been distributed when it had not.
-        Expr::App(..) => Err(Error::Shape(
+        Term::App(..) => Err(Error::Shape(
             "literals_out: a definition application reached a proof; expand definitions first",
         )),
-        Expr::Apply(..) => Err(Error::Shape(
+        Term::Apply(..) => Err(Error::Shape(
             "literals_out: a rule application reached a proof; there is no term for it here",
         )),
-        Expr::Sym(..) => Err(Error::Shape(
+        Term::Sym(..) => Err(Error::Shape(
             "literals_out: a symbolic application reached a proof; there is no term for it here",
         )),
     }
 }
 
 /// `e` fully opened and with its numerals taken out, and the proof.
-pub(crate) fn opened(e: &Expr) -> Result<(Expr, Thm), Error> {
+pub(crate) fn opened(e: &Term) -> Result<(Term, Thm), Error> {
     let (a, pa) = expanded(e)?;
     let (b, pb) = literals_out(&a)?;
     Ok((b, peano::chain(&[pa, pb])?))
@@ -4677,7 +4677,7 @@ pub(crate) fn opened(e: &Expr) -> Result<(Expr, Thm), Error> {
 
 /// `ZEq(l1, l2, r1, r2)` from the equation behind it, both sides opened: the
 /// permutation of the summands is `same_terms_flat`'s and nothing else moves.
-pub(crate) fn integer_pair_equal(l1: &Expr, l2: &Expr, r1: &Expr, r2: &Expr) -> Result<Thm, Error> {
+pub(crate) fn integer_pair_equal(l1: &Term, l2: &Term, r1: &Term, r2: &Term) -> Result<Thm, Error> {
     let (a, pa) = opened(&(l1.clone() + r2.clone()))?;
     let (b, pb) = opened(&(r1.clone() + l2.clone()))?;
     let same = same_terms_flat(&a, &b)?;
@@ -4697,13 +4697,13 @@ pub(crate) fn integer_pair_equal(l1: &Expr, l2: &Expr, r1: &Expr, r2: &Expr) -> 
 /// numerals in the way are the `2` of `-1 - 2w`, and `literals_out` reads it as a
 /// sum. No hypothesis, and no search.
 pub fn mul_is_three_products() -> Result<Thm, Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
     let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
-    let (zero, one, two) = (Expr::lit(0), Expr::lit(1), Expr::lit(2));
+    let (zero, one, two) = (Term::lit(0), Term::lit(1), Term::lit(2));
     let x = Coords::new(&a1, &a2, &b1, &b2);
     let y = Coords::new(&c1, &c2, &d1, &d2);
-    let p = |u: &Expr, w: &Expr| u.clone() * w.clone();
+    let p = |u: &Term, w: &Term| u.clone() * w.clone();
     // The three integers the forms produce, each as the pair that writes it.
     let ac = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
     let bd = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
@@ -4713,7 +4713,7 @@ pub fn mul_is_three_products() -> Result<Thm, Error> {
         p(&ab.0, &cd.0) + p(&ab.1, &cd.1),
         p(&ab.0, &cd.1) + p(&ab.1, &cd.0),
     );
-    let rational = |u: &(Expr, Expr)| Coords::new(&u.0, &u.1, &zero, &zero);
+    let rational = |u: &(Term, Term)| Coords::new(&u.0, &u.1, &zero, &zero);
     let w1 = Coords::new(&one, &zero, &zero, &one);
     let w2 = Coords::new(&zero, &one, &zero, &two);
     let w3 = Coords::new(&zero, &zero, &one, &zero);
@@ -4751,15 +4751,15 @@ pub fn mul_is_three_products() -> Result<Thm, Error> {
 /// each at most `N`, and here the one difference is at most `(m+2k)/3`, which is
 /// what `3*kd <= m + 2*k` squares into.
 fn distance_le_of_region(
-    q: &Expr,
-    kd: &Expr,
-    k: &Expr,
-    bound: &Expr,
+    q: &Term,
+    kd: &Term,
+    k: &Term,
+    bound: &Term,
     h1: &Thm,
     h_n: &Thm,
 ) -> Result<Thm, Error> {
     let _ = bound;
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let p = q.clone() + kd.clone();
     let two_p = two.clone() * p.clone();
     let qqk = q.clone() + (q.clone() + k.clone());
@@ -4792,17 +4792,17 @@ fn distance_le_of_region(
 /// `distance_le_of_region` with its two hypotheses in front of it.
 fn distance_le_stated() -> Result<Thm, Error> {
     let (q, kd, k, nn) = (
-        Expr::var("q"),
-        Expr::var("kd"),
-        Expr::var("k"),
-        Expr::var("N"),
+        Term::var("q"),
+        Term::var("kd"),
+        Term::var("k"),
+        Term::var("N"),
     );
     let p = q.clone() + kd.clone();
     let m = p.clone() + q.clone();
     let h1 = Prop::Le(
-        Expr::lit(2) * p.clone(),
+        Term::lit(2) * p.clone(),
         q.clone() + nn.clone(),
-        Expr::var("j1"),
+        Term::var("j1"),
     );
     let h_n = Prop::Eq(m + k.clone(), nn.clone());
     let a = assume(h1.clone())?;
@@ -4852,16 +4852,16 @@ fn chain_of(steps: &[Thm]) -> Result<Thm, Error> {
 /// `3m^2 + (m+2k)^2` within `4*m*k` of `4*(m+k)^2`, and `four_norm` reads
 /// `12n` as `3m^2 + 9kd^2`.
 pub fn region_sharp(
-    q: &Expr,
-    kd: &Expr,
-    k: &Expr,
-    n: &Expr,
-    bound: &Expr,
+    q: &Term,
+    kd: &Term,
+    k: &Term,
+    n: &Term,
+    bound: &Term,
     h1: &Thm,
     h_n: &Thm,
     hn: &Thm,
 ) -> Result<Thm, Error> {
-    let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+    let (two, three, four) = (Term::lit(2), Term::lit(3), Term::lit(4));
     let p = q.clone() + kd.clone();
     let m = p.clone() + q.clone();
     let two_q = two.clone() * q.clone();
@@ -4945,7 +4945,7 @@ pub fn region_sharp(
     ])?;
     let both = order::le_congr_left(&twelve, &at_nn)?;
     let three_n_four = chain_of(&[
-        peano::mul_comm_at(&Expr::lit(12), n)?,
+        peano::mul_comm_at(&Term::lit(12), n)?,
         mul_congr(&refl(n)?, &sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?)?,
         sym(&peano::mul_assoc_at(n, &three, &four)?)?,
         mul_congr(&peano::mul_comm_at(n, &three)?, &refl(&four)?)?,
@@ -4954,7 +4954,7 @@ pub fn region_sharp(
     let swapped = order::le_congr_right(&scaled, &peano::mul_comm_at(&four, &nn)?)?;
     // the cancellation is by `S(3)`, and the factor above is written `4`
     let three_n = three.clone() * n.clone();
-    let s3 = Expr::Succ(Box::new(three.clone()));
+    let s3 = Term::Succ(Box::new(three.clone()));
     let at_s3 = order::le_congr_left(
         &sym(&mul_congr(&refl(&three_n)?, &sym(&succ_lit(3)?)?)?)?,
         &swapped,
@@ -4979,18 +4979,18 @@ pub fn region_sharp(
 /// `region_sharp` with its three hypotheses in front of it.
 fn region_sharp_stated() -> Result<Thm, Error> {
     let (q, kd, k, n, nn) = (
-        Expr::var("q"),
-        Expr::var("kd"),
-        Expr::var("k"),
-        Expr::var("n"),
-        Expr::var("N"),
+        Term::var("q"),
+        Term::var("kd"),
+        Term::var("k"),
+        Term::var("n"),
+        Term::var("N"),
     );
     let p = q.clone() + kd.clone();
     let m = p.clone() + q.clone();
     let h1 = Prop::Le(
-        Expr::lit(2) * p.clone(),
+        Term::lit(2) * p.clone(),
         q.clone() + nn.clone(),
-        Expr::var("j1"),
+        Term::var("j1"),
     );
     let h_n = Prop::Eq(m + k.clone(), nn.clone());
     let hn = Prop::Eq(n.clone(), kd.clone() * kd.clone() + p.clone() * q.clone());
@@ -5008,8 +5008,8 @@ fn region_sharp_stated() -> Result<Thm, Error> {
 /// The mixed sign is `p^2 + pq + q^2`, and four of it is `(2p+q)^2 + 3q^2` - the
 /// same shape at `m = 2p+q` and `d = q`, which is what lets the sharp chain run
 /// unchanged on the other two corners of the fundamental parallelogram.
-pub fn four_sum_form(p: &Expr, q: &Expr) -> Result<Thm, Error> {
-    let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+pub fn four_sum_form(p: &Term, q: &Term) -> Result<Thm, Error> {
+    let (two, three, four) = (Term::lit(2), Term::lit(3), Term::lit(4));
     let (pp, pq, qq) = (
         p.clone() * p.clone(),
         p.clone() * q.clone(),
@@ -5097,15 +5097,15 @@ pub fn four_sum_form(p: &Expr, q: &Expr) -> Result<Thm, Error> {
 /// The mixed-sign entry: the bound is `(2p+q)+k`, so `p+2q <= N` is
 /// `(p+q) + q <= (p+q) + (p+k)`, and the shared `p+q` cancels.
 fn distance_le_mixed(
-    p: &Expr,
-    q: &Expr,
-    k: &Expr,
-    bound: &Expr,
+    p: &Term,
+    q: &Term,
+    k: &Term,
+    bound: &Term,
     h2: &Thm,
     h_n: &Thm,
 ) -> Result<Thm, Error> {
     let _ = bound;
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let two_p = two.clone() * p.clone();
     let two_q = two.clone() * q.clone();
     let pq = p.clone() + q.clone();
@@ -5151,16 +5151,16 @@ fn distance_le_mixed(
 /// `four_sum_form` supplies `4n = m^2 + 3q^2` where `four_norm` supplies
 /// `4n = m^2 + 3kd^2`, and the entry is `q <= p+k` where R1's is `kd <= q+k`.
 pub fn region_mixed(
-    p: &Expr,
-    q: &Expr,
-    k: &Expr,
-    n: &Expr,
-    bound: &Expr,
+    p: &Term,
+    q: &Term,
+    k: &Term,
+    n: &Term,
+    bound: &Term,
     h2: &Thm,
     h_n: &Thm,
     hn: &Thm,
 ) -> Result<Thm, Error> {
-    let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+    let (two, three, four) = (Term::lit(2), Term::lit(3), Term::lit(4));
     let two_p = two.clone() * p.clone();
     let two_q = two.clone() * q.clone();
     let a = two_p.clone() + q.clone();
@@ -5243,14 +5243,14 @@ pub fn region_mixed(
     let both = order::le_congr_left(&twelve, &at_nn)?;
     let three_n = three.clone() * n.clone();
     let three_n_four = chain_of(&[
-        peano::mul_comm_at(&Expr::lit(12), n)?,
+        peano::mul_comm_at(&Term::lit(12), n)?,
         mul_congr(&refl(n)?, &sym(&eval_lit(crate::kernel::Op::Mul, 3, 4)?)?)?,
         sym(&peano::mul_assoc_at(n, &three, &four)?)?,
         mul_congr(&peano::mul_comm_at(n, &three)?, &refl(&four)?)?,
     ])?;
     let scaled = order::le_congr_left(&sym(&three_n_four)?, &both)?;
     let swapped = order::le_congr_right(&scaled, &peano::mul_comm_at(&four, &nn)?)?;
-    let s3 = Expr::Succ(Box::new(three.clone()));
+    let s3 = Term::Succ(Box::new(three.clone()));
     let at_s3 = order::le_congr_left(
         &sym(&mul_congr(&refl(&three_n)?, &sym(&succ_lit(3)?)?)?)?,
         &swapped,
@@ -5272,17 +5272,17 @@ pub fn region_mixed(
 /// `region_mixed` with its three hypotheses in front of it.
 fn region_mixed_stated() -> Result<Thm, Error> {
     let (p, q, k, n, nn) = (
-        Expr::var("p"),
-        Expr::var("q"),
-        Expr::var("k"),
-        Expr::var("n"),
-        Expr::var("N"),
+        Term::var("p"),
+        Term::var("q"),
+        Term::var("k"),
+        Term::var("n"),
+        Term::var("N"),
     );
-    let a = Expr::lit(2) * p.clone() + q.clone();
+    let a = Term::lit(2) * p.clone() + q.clone();
     let h2 = Prop::Le(
-        p.clone() + Expr::lit(2) * q.clone(),
+        p.clone() + Term::lit(2) * q.clone(),
         nn.clone(),
-        Expr::var("j2"),
+        Term::var("j2"),
     );
     let h_n = Prop::Eq(a + k.clone(), nn.clone());
     let hn = Prop::Eq(
@@ -5305,12 +5305,12 @@ fn region_mixed_stated() -> Result<Thm, Error> {
 /// this is, so the proof is that disjunction split and `region_sharp` run at
 /// `(q, kd) = (b, kd)` and `(a, kd)`.
 pub fn region_same(
-    a: &Expr,
-    b: &Expr,
-    kd: &Expr,
-    k: &Expr,
-    n: &Expr,
-    bound: &Expr,
+    a: &Term,
+    b: &Term,
+    kd: &Term,
+    k: &Term,
+    n: &Term,
+    bound: &Term,
     apart: &Thm,
     h_ab: &Thm,
     h_ba: &Thm,
@@ -5322,7 +5322,7 @@ pub fn region_same(
     let body = Prop::Exists(
         "kz".to_string(),
         Box::new(Prop::Eq(
-            Expr::lit(3) * n.clone() + Expr::var("kz"),
+            Term::lit(3) * n.clone() + Term::var("kz"),
             bound.clone() * bound.clone(),
         )),
     );
@@ -5346,7 +5346,7 @@ pub fn region_same(
         )?;
         // `2*(b+kd) <= b+N` is `2*a <= b+N` read at the term `region_sharp` builds
         let h_ab_at = order::le_congr_left(
-            &mul_congr(&refl(&Expr::lit(2))?, &h)?,
+            &mul_congr(&refl(&Term::lit(2))?, &h)?,
             h_ab,
         )?;
         let t = region_sharp(&b, kd, k, n, bound, &h_ab_at, &h_m, &hn_down)?;
@@ -5379,7 +5379,7 @@ pub fn region_same(
         )?;
         let _ = &m;
         let h_ba_at = order::le_congr_left(
-            &mul_congr(&refl(&Expr::lit(2))?, &h)?,
+            &mul_congr(&refl(&Term::lit(2))?, &h)?,
             h_ba,
         )?;
         let t = region_sharp(&a, kd, k, n, bound, &h_ba_at, &h_m, &hn_up)?;
@@ -5392,26 +5392,26 @@ pub fn region_same(
 /// `region_same` with its five hypotheses in front of it.
 fn region_same_stated() -> Result<Thm, Error> {
     let (a, b, kd, k, n, nn) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("kd"),
-        Expr::var("k"),
-        Expr::var("n"),
-        Expr::var("N"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("kd"),
+        Term::var("k"),
+        Term::var("n"),
+        Term::var("N"),
     );
     let apart = Prop::Or(
         Box::new(Prop::Eq(b.clone() + kd.clone(), a.clone())),
         Box::new(Prop::Eq(a.clone() + kd.clone(), b.clone())),
     );
     let h_ab = Prop::Le(
-        Expr::lit(2) * a.clone(),
+        Term::lit(2) * a.clone(),
         b.clone() + nn.clone(),
-        Expr::var("j1"),
+        Term::var("j1"),
     );
     let h_ba = Prop::Le(
-        Expr::lit(2) * b.clone(),
+        Term::lit(2) * b.clone(),
         a.clone() + nn.clone(),
-        Expr::var("j2"),
+        Term::var("j2"),
     );
     let h_n = Prop::Eq(a.clone() + b.clone() + k.clone(), nn.clone());
     let hn = Prop::Eq(n.clone(), kd.clone() * kd.clone() + a.clone() * b.clone());
@@ -5425,7 +5425,7 @@ fn region_same_stated() -> Result<Thm, Error> {
 }
 
 /// `2a <= b+N` or `b+N <= 2a`, at a witness the caller names.
-fn le_total_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+fn le_total_at(x: &Term, y: &Term) -> Result<Thm, Error> {
     all_elim(&all_elim(&crate::total::le_total()?, x)?, y)
 }
 
@@ -5435,14 +5435,14 @@ fn le_total_at(x: &Expr, y: &Expr) -> Result<Thm, Error> {
 /// is the inequality itself: `le_intro` turns the assumed equation into
 /// `Le(x, y, w)` and `exists_elim` closes the branch at `w`.
 fn at_witness(
-    x: &Expr,
-    y: &Expr,
+    x: &Term,
+    y: &Term,
     disj: &Prop,
     fresh: &str,
-    f: &dyn Fn(&Expr, &Thm) -> Result<Thm, Error>,
+    f: &dyn Fn(&Term, &Thm) -> Result<Thm, Error>,
 ) -> Result<Thm, Error> {
     let hd = assume(disj.clone())?;
-    let w = Expr::var(fresh);
+    let w = Term::var(fresh);
     let (name, body) = match disj {
         Prop::Exists(name, body) => (name.clone(), (**body).clone()),
         _ => return Err(Error::Shape("at_witness needs an existential")),
@@ -5452,7 +5452,7 @@ fn at_witness(
     // the two sides come from the existential's own body, so a caller that hands
     // the disjunct in the other order cannot get the inequality backwards
     let (lx, ry) = match &body {
-        Prop::Eq(Expr::Add(l, _), r) => (l.as_ref().clone(), r.clone()),
+        Prop::Eq(Term::Add(l, _), r) => (l.as_ref().clone(), r.clone()),
         _ => return Err(Error::Shape("at_witness: the body is not x + k = y")),
     };
     let _ = (x, y);
@@ -5464,10 +5464,10 @@ fn at_witness(
 
 /// `exists k. x + k = y`, the shape an inequality takes when the witness is not
 /// the caller's to name.
-fn le_exists(x: &Expr, y: &Expr, binder: &str) -> Prop {
+fn le_exists(x: &Term, y: &Term, binder: &str) -> Prop {
     Prop::Exists(
         binder.to_string(),
-        Box::new(Prop::Eq(x.clone() + Expr::var(binder), y.clone())),
+        Box::new(Prop::Eq(x.clone() + Term::var(binder), y.clone())),
     )
 }
 
@@ -5475,8 +5475,8 @@ fn le_exists(x: &Expr, y: &Expr, binder: &str) -> Prop {
 ///
 /// `exists_intro` takes the body and the binder name, not the existential, so the
 /// body is what is built here and the existential is what the rule returns.
-fn le_exists_at(x: &Expr, y: &Expr, binder: &str, t: &Thm) -> Result<Thm, Error> {
-    let body = Prop::Eq(x.clone() + Expr::var(binder), y.clone());
+fn le_exists_at(x: &Term, y: &Term, binder: &str, t: &Thm) -> Result<Thm, Error> {
+    let body = Prop::Eq(x.clone() + Term::var(binder), y.clone());
     let w = match t.concl() {
         Prop::Le(_, _, w) => w.clone(),
         _ => return Err(Error::Shape("le_exists_at needs an inequality")),
@@ -5489,8 +5489,8 @@ fn le_exists_at(x: &Expr, y: &Expr, binder: &str, t: &Thm) -> Result<Thm, Error>
 /// `c00` and `c11` are the same-sign corners, `c10` and `c01` the mixed ones.
 /// Each is the entry `region_same` or `region_mixed` reads, with the witnesses
 /// existentially bound so that a branch can introduce its own.
-fn cond_00(a: &Expr, b: &Expr, bound: &Expr) -> Prop {
-    let two = Expr::lit(2);
+fn cond_00(a: &Term, b: &Term, bound: &Term) -> Prop {
+    let two = Term::lit(2);
     Prop::And(
         Box::new(le_exists(
             &(two.clone() * a.clone()),
@@ -5512,8 +5512,8 @@ fn cond_00(a: &Expr, b: &Expr, bound: &Expr) -> Prop {
     )
 }
 
-fn cond_11(a: &Expr, b: &Expr, bound: &Expr) -> Prop {
-    let two = Expr::lit(2);
+fn cond_11(a: &Term, b: &Term, bound: &Term) -> Prop {
+    let two = Term::lit(2);
     Prop::And(
         Box::new(le_exists(&b.clone(), &(two.clone() * a.clone()), "k11a")),
         Box::new(Prop::And(
@@ -5527,8 +5527,8 @@ fn cond_11(a: &Expr, b: &Expr, bound: &Expr) -> Prop {
     )
 }
 
-fn cond_10(a: &Expr, b: &Expr, bound: &Expr) -> Prop {
-    let two = Expr::lit(2);
+fn cond_10(a: &Term, b: &Term, bound: &Term) -> Prop {
+    let two = Term::lit(2);
     Prop::And(
         Box::new(le_exists(
             &(bound.clone() + b.clone()),
@@ -5539,8 +5539,8 @@ fn cond_10(a: &Expr, b: &Expr, bound: &Expr) -> Prop {
     )
 }
 
-fn cond_01(a: &Expr, b: &Expr, bound: &Expr) -> Prop {
-    let two = Expr::lit(2);
+fn cond_01(a: &Term, b: &Term, bound: &Term) -> Prop {
+    let two = Term::lit(2);
     Prop::And(
         Box::new(le_exists(
             &(bound.clone() + a.clone()),
@@ -5558,8 +5558,8 @@ fn cond_01(a: &Expr, b: &Expr, bound: &Expr) -> Prop {
 /// seven leaves are the assumed inequalities rearranged into the conjunct they
 /// are; three need one cancellation each.
 pub fn selection() -> Result<Thm, Error> {
-    let (a, b, nn) = (Expr::var("a"), Expr::var("b"), Expr::var("N"));
-    let two = Expr::lit(2);
+    let (a, b, nn) = (Term::var("a"), Term::var("b"), Term::var("N"));
+    let two = Term::lit(2);
     let c00 = cond_00(&a, &b, &nn);
     let c11 = cond_11(&a, &b, &nn);
     let c10 = cond_10(&a, &b, &nn);
@@ -5756,7 +5756,7 @@ fn or_parts(t: &Thm) -> Result<(Prop, Prop), Error> {
 ///
 /// `rewrite_in` replaces the first one; a sum of the same factor twice needs the
 /// rest, and counting the occurrences by hand is where such a chain goes wrong.
-pub(crate) fn rewrite_all(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
+pub(crate) fn rewrite_all(e: &Term, eq: &Thm) -> Result<Thm, Error> {
     let target = match eq.concl() {
         Prop::Eq(l, _) => l.clone(),
         _ => return Err(Error::Shape("rewrite_all needs an equation")),
@@ -5796,7 +5796,7 @@ pub(crate) fn rewrite_all(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
 const REWRITE_BUDGET: u32 = 100_000;
 
 /// `e = e'` through a list of equations, each applied to whatever the last one left.
-fn rewrite_chain(e: &Expr, eqs: &[Thm]) -> Result<Thm, Error> {
+fn rewrite_chain(e: &Term, eqs: &[Thm]) -> Result<Thm, Error> {
     let mut acc = refl(e)?;
     for eq in eqs {
         let here = match acc.concl() {
@@ -5810,15 +5810,15 @@ fn rewrite_chain(e: &Expr, eqs: &[Thm]) -> Result<Thm, Error> {
 
 /// The positive and negative halves of `norm_z` at a point whose two coordinates
 /// are unsigned, i.e. at `(a1, 0, a2, 0)`.
-fn octant_halves(a1: &Expr, a2: &Expr) -> (Expr, Expr) {
-    let zero = Expr::lit(0);
+fn octant_halves(a1: &Term, a2: &Term) -> (Term, Term) {
+    let zero = Term::lit(0);
     let positive = (a1.clone() * a1.clone())
         + (zero.clone() * zero.clone())
         + ((a2.clone() * a2.clone()) + (zero.clone() * zero.clone()))
         + ((a1.clone() * zero.clone()) + (zero.clone() * a2.clone()));
-    let negative = (Expr::lit(2) * (a1.clone() * zero.clone()))
+    let negative = (Term::lit(2) * (a1.clone() * zero.clone()))
         + ((a1.clone() * a2.clone()) + (zero.clone() * zero.clone()))
-        + (Expr::lit(2) * (a2.clone() * zero.clone()));
+        + (Term::lit(2) * (a2.clone() * zero.clone()));
     (positive, negative)
 }
 
@@ -5827,15 +5827,15 @@ fn octant_halves(a1: &Expr, a2: &Expr) -> (Expr, Expr) {
 /// One side of a matching often carries `2*(x*y)` as a single monomial where the
 /// other carries `x*y` twice; `two_at` is the equation that makes them the same
 /// term. Everything else is a congruence down the tree.
-fn spread_doubles(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn spread_doubles(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(l, r) => {
+        Term::Add(l, r) => {
             let (l2, pl) = spread_doubles(l)?;
             let (r2, pr) = spread_doubles(r)?;
             Ok((l2 + r2, add_congr(&pl, &pr)?))
         }
-        Expr::Mul(a, b) => {
-            if let Expr::Lit(2) = **a {
+        Term::Mul(a, b) => {
+            if let Term::Lit(2) = **a {
                 let (b2, pb) = spread_doubles(b)?;
                 let joined = mul_congr(&refl(a)?, &pb)?;
                 return Ok((b2.clone() + b2.clone(), chain_of(&[joined, two_at(&b2)?])?));
@@ -5844,25 +5844,25 @@ fn spread_doubles(e: &Expr) -> Result<(Expr, Thm), Error> {
             let (b2, pb) = spread_doubles(b)?;
             Ok((a2 * b2, mul_congr(&pa, &pb)?))
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = spread_doubles(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
 }
 
 /// `negative = a1*a2` at the unsigned point `(a1, 0, a2, 0)`.
-fn octant_negative_eq(a1: &Expr, a2: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+fn octant_negative_eq(a1: &Term, a2: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let (_positive, negative) = octant_halves(a1, a2);
     let aa = a1.clone() * a2.clone();
     rewrite_chain(&negative, &[
         peano::mul_zero_at(a1)?,
-        peano::mul_zero_at(&Expr::lit(2))?,
+        peano::mul_zero_at(&Term::lit(2))?,
         peano::mul_zero_at(&zero)?,
         peano::mul_zero_at(a2)?,
-        peano::mul_zero_at(&Expr::lit(2))?,
+        peano::mul_zero_at(&Term::lit(2))?,
         peano::add_zero_at(&aa)?,
         peano::add_zero_at(&(zero.clone() + aa.clone()))?,
         zero_add_ax(&aa)?,
@@ -5870,8 +5870,8 @@ fn octant_negative_eq(a1: &Expr, a2: &Expr) -> Result<Thm, Error> {
 }
 
 /// `positive = a1*a1 + a2*a2` at the unsigned point `(a1, 0, a2, 0)`.
-fn octant_positive_eq(a1: &Expr, a2: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+fn octant_positive_eq(a1: &Term, a2: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let (positive, _negative) = octant_halves(a1, a2);
     let ss = a1.clone() * a1.clone() + (a2.clone() * a2.clone());
     rewrite_chain(&positive, &[
@@ -5895,23 +5895,23 @@ fn octant_positive_eq(a1: &Expr, a2: &Expr) -> Result<Thm, Error> {
 /// what every other entry in the catalogue is.
 pub fn sharp_step_stated() -> Result<Thm, Error> {
     let (n, nr, nn, mm, p) = (
-        Expr::var("n"),
-        Expr::var("nr"),
-        Expr::var("nn"),
-        Expr::var("mm"),
-        Expr::var("p"),
+        Term::var("n"),
+        Term::var("nr"),
+        Term::var("nn"),
+        Term::var("mm"),
+        Term::var("p"),
     );
-    let three = Expr::lit(3);
+    let three = Term::lit(3);
     let nn_nn = nn.clone() * nn.clone();
     let h_region = Prop::Exists(
         "j".to_string(),
-        Box::new(Prop::Eq(three.clone() * n.clone() + Expr::var("j"), nn_nn.clone())),
+        Box::new(Prop::Eq(three.clone() * n.clone() + Term::var("j"), nn_nn.clone())),
     );
     let h_bridge = Prop::Eq(nn_nn.clone() * nr.clone(), mm.clone() * n.clone());
-    let h_pos = Prop::Eq(nn.clone(), Expr::Succ(Box::new(p.clone())));
+    let h_pos = Prop::Eq(nn.clone(), Term::Succ(Box::new(p.clone())));
     let goal = Prop::Exists(
         "k".to_string(),
-        Box::new(Prop::Eq(three.clone() * nr.clone() + Expr::var("k"), mm.clone())),
+        Box::new(Prop::Eq(three.clone() * nr.clone() + Term::var("k"), mm.clone())),
     );
 
     let region = assume(h_region.clone())?;
@@ -5936,29 +5936,29 @@ pub fn sharp_step_stated() -> Result<Thm, Error> {
 /// remainder's norm into `M*n/N*N`; and `N*N` cancels because `N` is a successor,
 /// which is what `N != 0` buys.
 pub fn sharp_step(
-    n: &Expr,
-    nr: &Expr,
-    nn: &Expr,
-    mm: &Expr,
-    p: &Expr,
+    n: &Term,
+    nr: &Term,
+    nn: &Term,
+    mm: &Term,
+    p: &Term,
     h_region: &Thm,
     h_bridge: &Thm,
     h_pos: &Thm,
 ) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+    let three = Term::lit(3);
     let nn_nn = nn.clone() * nn.clone();
     let three_n = three.clone() * n.clone();
     let three_nr = three.clone() * nr.clone();
-    let sp = Expr::Succ(Box::new(p.clone()));
+    let sp = Term::Succ(Box::new(p.clone()));
     let goal = Prop::Exists(
         "k".to_string(),
-        Box::new(Prop::Eq(three_nr.clone() + Expr::var("k"), mm.clone())),
+        Box::new(Prop::Eq(three_nr.clone() + Term::var("k"), mm.clone())),
     );
     let region_body = match h_region.concl() {
         Prop::Exists(_, body) => (**body).clone(),
         _ => return Err(Error::Shape("sharp_step needs the region's existential")),
     };
-    let j = Expr::var("j");
+    let j = Term::var("j");
     let at_j = subst(&region_body, "k", &j)?;
     let hj = assume(at_j.clone())?;
     let branch = {
@@ -6006,7 +6006,7 @@ pub fn sharp_step(
             Prop::Exists(_, body) => (**body).clone(),
             _ => return Err(Error::Shape("sharp_step: the first cancel lost its existential")),
         };
-        let w = Expr::var("k1");
+        let w = Term::var("k1");
         let at_w = subst(&body, "k", &w)?;
         let hw = assume(at_w.clone())?;
         let le_w = le_intro(&(three_nr.clone() * nn.clone()), &(mm.clone() * nn.clone()), &w, &hw)?;
@@ -6026,21 +6026,21 @@ pub fn sharp_step(
 /// division rules accept, since `divmod` and `nearest_division` are stated for
 /// `S(m)`.
 pub fn zero_or_succ() -> Result<Thm, Error> {
-    let (n, zero) = (Expr::var("n"), Expr::lit(0));
+    let (n, zero) = (Term::var("n"), Term::lit(0));
     // The witness is named `s0` and not `m`: a caller that carries a divisor
     // `S(m)` would otherwise find the branch's own variable inside its goal, and
     // `exists_elim` refuses that.
-    let some = |x: &Expr| {
+    let some = |x: &Term| {
         Prop::Exists(
             "s0".to_string(),
-            Box::new(Prop::Eq(x.clone(), Expr::Succ(Box::new(Expr::var("s0"))))),
+            Box::new(Prop::Eq(x.clone(), Term::Succ(Box::new(Term::var("s0"))))),
         )
     };
-    let goal = |x: &Expr| Prop::Or(Box::new(Prop::Eq(x.clone(), zero.clone())), Box::new(some(x)));
+    let goal = |x: &Term| Prop::Or(Box::new(Prop::Eq(x.clone(), zero.clone())), Box::new(some(x)));
     let p = goal(&n);
     let base = or_intro_left(&refl(&zero)?, &some(&zero))?;
-    let succ = Expr::Succ(Box::new(n.clone()));
-    let body = Prop::Eq(succ.clone(), Expr::Succ(Box::new(Expr::var("s0"))));
+    let succ = Term::Succ(Box::new(n.clone()));
+    let body = Prop::Eq(succ.clone(), Term::Succ(Box::new(Term::var("s0"))));
     let witness = exists_intro(&body, "s0", &n, &refl(&succ)?)?;
     let here = or_intro_right(&Prop::Eq(succ.clone(), zero.clone()), &witness)?;
     // the step has to carry the induction hypothesis, and the successor case does
@@ -6054,8 +6054,8 @@ pub fn zero_or_succ() -> Result<Thm, Error> {
 ///
 /// This is what turns a nonzero norm into a divisor the division rules accept:
 /// `divmod` and `nearest_division` are both stated for `S(m)`.
-pub fn succ_of_ne_zero(n: &Expr, h: &Thm) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+pub fn succ_of_ne_zero(n: &Term, h: &Thm) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let split = all_elim(&zero_or_succ()?, n)?;
     let (l, r) = or_parts(&split)?;
     let left = {
@@ -6076,7 +6076,7 @@ pub fn succ_of_ne_zero(n: &Expr, h: &Thm) -> Result<Thm, Error> {
 /// The shared matcher does the opening, the factor order and the permutation; the
 /// one thing it does not do is `2*x` against `x + x`, which `spread_doubles` adds
 /// before handing the two sides over.
-pub(crate) fn same_sum(x: &Expr, y: &Expr) -> Result<Thm, Error> {
+pub(crate) fn same_sum(x: &Term, y: &Term) -> Result<Thm, Error> {
     let (xa, px) = spread_doubles(x)?;
     let (ya, py) = spread_doubles(y)?;
     let core = sums_equal(&xa, &ya)?;
@@ -6089,11 +6089,11 @@ pub(crate) fn same_sum(x: &Expr, y: &Expr) -> Result<Thm, Error> {
 /// Both sides are opened, the factors of each monomial are put in one order, and
 /// `2*x` is spread to `x+x` so the two sides carry the same terms; then `a1*a2`
 /// cancels out of the two equations.
-fn norm_z_unit_at(point: &(Expr, Expr, Expr, Expr), hn: &Thm) -> Result<Thm, Error> {
+fn norm_z_unit_at(point: &(Term, Term, Term, Term), hn: &Thm) -> Result<Thm, Error> {
     let (c1, d1, c2, d2) = point;
     let (mm, negative, positive) = match hn.concl() {
         Prop::Eq(l, r) => match l {
-            Expr::Add(head, neg) => (head.as_ref().clone(), neg.as_ref().clone(), r.clone()),
+            Term::Add(head, neg) => (head.as_ref().clone(), neg.as_ref().clone(), r.clone()),
             _ => return Err(Error::Shape("norm_z_unit_at needs M + negative")),
         },
         _ => return Err(Error::Shape("norm_z_unit_at needs the norm equation")),
@@ -6101,7 +6101,7 @@ fn norm_z_unit_at(point: &(Expr, Expr, Expr, Expr), hn: &Thm) -> Result<Thm, Err
     let rotated = norm_z(c1, d1, c2, d2, &mm);
     let (negative_r, positive_r) = match &rotated {
         Prop::Eq(l, r) => match l {
-            Expr::Add(_, neg) => (neg.as_ref().clone(), r.clone()),
+            Term::Add(_, neg) => (neg.as_ref().clone(), r.clone()),
             _ => return Err(Error::Shape("norm_z_unit_at needs the rotated halves")),
         },
         _ => return Err(Error::Shape("norm_z_unit_at needs the rotated halves")),
@@ -6123,7 +6123,7 @@ fn norm_z_unit_at(point: &(Expr, Expr, Expr, Expr), hn: &Thm) -> Result<Thm, Err
 }
 
 /// The four naturals `ω` sends `(a1, b1, a2, b2)` to.
-fn omega_point(a1: &Expr, b1: &Expr, a2: &Expr, b2: &Expr) -> (Expr, Expr, Expr, Expr) {
+fn omega_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term, Term) {
     (
         b2.clone(),
         a2.clone(),
@@ -6133,17 +6133,17 @@ fn omega_point(a1: &Expr, b1: &Expr, a2: &Expr, b2: &Expr) -> (Expr, Expr, Expr,
 }
 
 /// The four naturals `ω²` sends `(a1, b1, a2, b2)` to.
-fn omega2_point(a1: &Expr, b1: &Expr, a2: &Expr, b2: &Expr) -> (Expr, Expr, Expr, Expr) {
+fn omega2_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term, Term) {
     let (c1, d1, c2, d2) = omega_point(a1, b1, a2, b2);
     omega_point(&c1, &d1, &c2, &d2)
 }
 
 /// `norm_z(a1,b1,a2,b2,M)`  |-  `norm_z(b2,a2,a1+b2,b1+a2,M)`: the norm under `ω`.
 pub fn norm_z_unit_omega(
-    a1: &Expr,
-    b1: &Expr,
-    a2: &Expr,
-    b2: &Expr,
+    a1: &Term,
+    b1: &Term,
+    a2: &Term,
+    b2: &Term,
     hn: &Thm,
 ) -> Result<Thm, Error> {
     norm_z_unit_at(&omega_point(a1, b1, a2, b2), hn)
@@ -6151,10 +6151,10 @@ pub fn norm_z_unit_omega(
 
 /// `norm_z(a1,b1,a2,b2,M)`  |-  the norm under `ω²`.
 pub fn norm_z_unit_omega2(
-    a1: &Expr,
-    b1: &Expr,
-    a2: &Expr,
-    b2: &Expr,
+    a1: &Term,
+    b1: &Term,
+    a2: &Term,
+    b2: &Term,
     hn: &Thm,
 ) -> Result<Thm, Error> {
     norm_z_unit_at(&omega2_point(a1, b1, a2, b2), hn)
@@ -6162,10 +6162,10 @@ pub fn norm_z_unit_omega2(
 
 /// `norm_z(a1,b1,a2,b2,M)`  |-  the norm under `−ω`.
 pub fn norm_z_unit_neg_omega(
-    a1: &Expr,
-    b1: &Expr,
-    a2: &Expr,
-    b2: &Expr,
+    a1: &Term,
+    b1: &Term,
+    a2: &Term,
+    b2: &Term,
     hn: &Thm,
 ) -> Result<Thm, Error> {
     let (c1, d1, c2, d2) = omega_point(a1, b1, a2, b2);
@@ -6174,10 +6174,10 @@ pub fn norm_z_unit_neg_omega(
 
 /// `norm_z(a1,b1,a2,b2,M)`  |-  the norm under `−ω²`.
 pub fn norm_z_unit_neg_omega2(
-    a1: &Expr,
-    b1: &Expr,
-    a2: &Expr,
-    b2: &Expr,
+    a1: &Term,
+    b1: &Term,
+    a2: &Term,
+    b2: &Term,
     hn: &Thm,
 ) -> Result<Thm, Error> {
     let (c1, d1, c2, d2) = omega2_point(a1, b1, a2, b2);
@@ -6190,15 +6190,15 @@ pub fn norm_z_unit_neg_omega2(
 /// Both coordinates change sign, which in the four-natural encoding is the swap of
 /// each pair, and both halves of the norm come back as themselves.
 pub fn norm_z_unit_neg(
-    a1: &Expr,
-    b1: &Expr,
-    a2: &Expr,
-    b2: &Expr,
+    a1: &Term,
+    b1: &Term,
+    a2: &Term,
+    b2: &Term,
     hn: &Thm,
 ) -> Result<Thm, Error> {
     let (mm, negative, positive) = match hn.concl() {
         Prop::Eq(l, r) => match l {
-            Expr::Add(head, neg) => (head.as_ref().clone(), neg.as_ref().clone(), r.clone()),
+            Term::Add(head, neg) => (head.as_ref().clone(), neg.as_ref().clone(), r.clone()),
             _ => return Err(Error::Shape("norm_z_unit_neg needs M + negative")),
         },
         _ => return Err(Error::Shape("norm_z_unit_neg needs the norm equation")),
@@ -6206,7 +6206,7 @@ pub fn norm_z_unit_neg(
     let flipped = norm_z(&b1.clone(), &a1.clone(), &b2.clone(), &a2.clone(), &mm);
     let (negative_f, positive_f) = match &flipped {
         Prop::Eq(l, r) => match l {
-            Expr::Add(_, neg) => (neg.as_ref().clone(), r.clone()),
+            Term::Add(_, neg) => (neg.as_ref().clone(), r.clone()),
             _ => return Err(Error::Shape("norm_z_unit_neg needs the flipped halves")),
         },
         _ => return Err(Error::Shape("norm_z_unit_neg needs the flipped halves")),
@@ -6223,9 +6223,9 @@ pub fn norm_z_unit_neg(
 /// with `a1*a1 + a2*a2 = k*k + (a1*a2 + a1*a2)`, so cancelling `a1*a2` leaves
 /// `M = k*k + a1*a2`, which is `norm_nat`'s value half.
 pub fn norm_z_to_norm_nat(
-    a1: &Expr,
-    a2: &Expr,
-    k: &Expr,
+    a1: &Term,
+    a2: &Term,
+    k: &Term,
     hn: &Thm,
     ha: &Thm,
 ) -> Result<Thm, Error> {
@@ -6234,7 +6234,7 @@ pub fn norm_z_to_norm_nat(
         _ => return Err(Error::Shape("norm_z_to_norm_nat needs the norm equation")),
     };
     let head = match &mm {
-        Expr::Add(l, _) => (**l).clone(),
+        Term::Add(l, _) => (**l).clone(),
         _ => return Err(Error::Shape("norm_z_to_norm_nat needs M + negative")),
     };
     let aa = a1.clone() * a2.clone();
@@ -6285,7 +6285,7 @@ pub fn norm_z_to_norm_nat(
 /// `2a <= b` from `a+b <= N` and `a+N <= 2b`.
 ///
 /// `a+(a+b) <= a+N <= 2b`, and `a+(a+b)` is `2a+b`, so `b` cancels.
-fn two_a_le_b(a: &Expr, b: &Expr, nn: &Expr, y: &Thm, nz: &Thm) -> Result<Thm, Error> {
+fn two_a_le_b(a: &Term, b: &Term, nn: &Term, y: &Thm, nz: &Thm) -> Result<Thm, Error> {
     let inner = a.clone() + b.clone();
     // a+(a+b) <= a+N
     let t_r = order::add_le_right(y, a)?;
@@ -6303,15 +6303,15 @@ fn two_a_le_b(a: &Expr, b: &Expr, nn: &Expr, y: &Thm, nz: &Thm) -> Result<Thm, E
         Prop::Le(_, _, j) => j.clone(),
         _ => return Err(Error::Shape("two_a_le_b: no witness")),
     };
-    imp_elim(&order::le_cancel_right(&(Expr::lit(2) * a.clone()), b, b, &j)?, &at_bb)
+    imp_elim(&order::le_cancel_right(&(Term::lit(2) * a.clone()), b, b, &j)?, &at_bb)
 }
 
 /// `2*a <= b+N`, `N <= a+b`  |-  `a <= 2*b`: the mirror of `two_a_le_b`, with the
 /// bound on the other side.
 ///
 /// `2a <= b+N <= b+(a+b) = a+2b`, then cancel `a`.
-fn two_a_le_two_b(a: &Expr, b: &Expr, nn: &Expr, t: &Thm, y: &Thm) -> Result<Thm, Error> {
-    let two = Expr::lit(2);
+fn two_a_le_two_b(a: &Term, b: &Term, nn: &Term, t: &Thm, y: &Thm) -> Result<Thm, Error> {
+    let two = Term::lit(2);
     let w1 = order::add_le_right(y, b)?;                        // N+b <= (a+b)+b
     let w2 = order::le_congr_left(&peano::add_comm_at(b, nn)?, &w1)?; // b+N <= (a+b)+b
     let shape = peano::chain(&[
@@ -6338,8 +6338,8 @@ fn two_a_le_two_b(a: &Expr, b: &Expr, nn: &Expr, t: &Thm, y: &Thm) -> Result<Thm
 /// missing to make it `4*(m+k)^2`. Both sides are carried to a sum of the three
 /// atoms `m*m`, `m*k`, `k*k`, and the two are the same sum - four `m*m`, eight
 /// `m*k`, four `k*k` - so `align` closes it once the expansions are written.
-pub fn four_sum_square(m: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+pub fn four_sum_square(m: &Term, k: &Term) -> Result<Thm, Error> {
+    let (two, three, four) = (Term::lit(2), Term::lit(3), Term::lit(4));
     let (a, b, c) = (
         m.clone() * m.clone(),
         m.clone() * k.clone(),
@@ -6461,7 +6461,7 @@ pub fn four_sum_square(m: &Expr, k: &Expr) -> Result<Thm, Error> {
 /// every pair and every `N`, is the region lemma that is not in the tree yet;
 /// this theorem is what says the constant in it is the right one.
 pub fn sharp_bound_attained() -> Result<Thm, Error> {
-    let (one, two, three) = (Expr::lit(1), Expr::lit(2), Expr::lit(3));
+    let (one, two, three) = (Term::lit(1), Term::lit(2), Term::lit(3));
     let (kk, pq) = (one.clone() * one.clone(), two.clone() * one.clone());
     let _ = (&kk, &pq);
     let form_is = peano::chain(&[
@@ -6479,16 +6479,16 @@ pub const LABEL: &str = "derived about the norm on the Eisenstein integers";
 
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (_a1, _a2, _b1, _b2) = (
-        Expr::var("a1"),
-        Expr::var("a2"),
-        Expr::var("b1"),
-        Expr::var("b2"),
+        Term::var("a1"),
+        Term::var("a2"),
+        Term::var("b1"),
+        Term::var("b2"),
     );
     let x = Coords::new(
-        &Expr::var("a1"),
-        &Expr::var("a2"),
-        &Expr::var("b1"),
-        &Expr::var("b2"),
+        &Term::var("a1"),
+        &Term::var("a2"),
+        &Term::var("b1"),
+        &Term::var("b2"),
     );
     Ok(vec![
         ("mirror_identity", mirror_identity(&x)?),
@@ -6506,12 +6506,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("norm_nat_swap", norm_nat_swap()?),
         ("norm_nat_distance", norm_nat_distance()?),
         ("norm_nat_unique", norm_nat_unique()?),
-        ("three_plus_one", three_plus_one(&Expr::var("z"))?),
-        ("sum_square_at", sum_square_at(&Expr::var("v"), &Expr::var("k"))?),
-        ("four_norm", four_norm(&Expr::var("v"), &Expr::var("k"))?),
-        ("three_at", three_at(&Expr::var("x"))?),
-        ("double_square", double_square(&Expr::var("x"))?),
-        ("double_mul", double_mul(&Expr::var("x"), &Expr::var("y"))?),
+        ("three_plus_one", three_plus_one(&Term::var("z"))?),
+        ("sum_square_at", sum_square_at(&Term::var("v"), &Term::var("k"))?),
+        ("four_norm", four_norm(&Term::var("v"), &Term::var("k"))?),
+        ("three_at", three_at(&Term::var("x"))?),
+        ("double_square", double_square(&Term::var("x"))?),
+        ("double_mul", double_mul(&Term::var("x"), &Term::var("y"))?),
         ("two_k_le", two_k_le_stated()?),
         ("four_norm_le", four_norm_le_stated()?),
         ("succ_le_of_le", succ_le_of_le_stated()?),
@@ -6519,82 +6519,82 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("three_lt_four", three_lt_four_stated()?),
         ("succ_le_inj", succ_le_inj_stated()?),
         ("four_norm_lt_square", four_norm_lt_square_stated()?),
-        ("expand_mul", expand_mul(&(Expr::var("x") + Expr::var("y")), &Expr::var("z"))?),
-        ("move_to_front", move_to_front(&(Expr::var("x") + Expr::var("y")), &Expr::var("y"))?),
-        ("cross_square", cross_square(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"))?),
-        ("brahma_square", brahma_square(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
-        ("brahma_scaled", brahma_scaled(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
-        ("right_nest", right_nest(&((Expr::var("x") + Expr::var("y")) + Expr::var("z")))?),
-        ("brahma_k_sum", brahma_k_sum(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
+        ("expand_mul", expand_mul(&(Term::var("x") + Term::var("y")), &Term::var("z"))?),
+        ("move_to_front", move_to_front(&(Term::var("x") + Term::var("y")), &Term::var("y"))?),
+        ("cross_square", cross_square(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"))?),
+        ("brahma_square", brahma_square(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"), &Term::var("k"))?),
+        ("brahma_scaled", brahma_scaled(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"), &Term::var("k"))?),
+        ("right_nest", right_nest(&((Term::var("x") + Term::var("y")) + Term::var("z")))?),
+        ("brahma_k_sum", brahma_k_sum(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"), &Term::var("k"))?),
         ("norm_mul_is_multiplicative", norm_mul_is_multiplicative()?),
-        ("norm_mul_at", norm_mul_at(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
+        ("norm_mul_at", norm_mul_at(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"), &Term::var("k"))?),
         (
             "norm_respects_the_coordinates",
             norm_respects_the_coordinates(
                 &assume(Prop::ZEq(
-                    Expr::var("a1"),
-                    Expr::var("a2"),
-                    Expr::var("c1"),
-                    Expr::var("c2"),
+                    Term::var("a1"),
+                    Term::var("a2"),
+                    Term::var("c1"),
+                    Term::var("c2"),
                 ))?,
                 &assume(Prop::ZEq(
-                    Expr::var("b1"),
-                    Expr::var("b2"),
-                    Expr::var("d1"),
-                    Expr::var("d2"),
+                    Term::var("b1"),
+                    Term::var("b2"),
+                    Term::var("d1"),
+                    Term::var("d2"),
                 ))?,
             )?,
         ),
-        ("two_at", two_at(&Expr::var("x"))?),
-        ("two_u_is_x", two_u_is_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
-        ("four_v_is_k_plus_x", four_v_is_k_plus_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
-        ("four_a3_is_k_plus_three_x", four_a3_is_k_plus_three_x(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
-        ("four_b3_is_x_minus_k", four_b3_is_x_minus_k(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
-        ("regroup4", regroup4(&Expr::var("x"), &Expr::var("y"), &Expr::var("z"), &Expr::var("w"))?),
-        ("coeffs", coeffs(2, 3, &Expr::var("x"))?),
-        ("pull_factor", pull_factor(2, 3, &Expr::var("x"), &Expr::var("y"))?),
+        ("two_at", two_at(&Term::var("x"))?),
+        ("two_u_is_x", two_u_is_x(&Term::var("u1"), &Term::var("v1"), &Term::var("u2"), &Term::var("v2"))?),
+        ("four_v_is_k_plus_x", four_v_is_k_plus_x(&Term::var("u1"), &Term::var("v1"), &Term::var("u2"), &Term::var("v2"))?),
+        ("four_a3_is_k_plus_three_x", four_a3_is_k_plus_three_x(&Term::var("u1"), &Term::var("v1"), &Term::var("u2"), &Term::var("v2"))?),
+        ("four_b3_is_x_minus_k", four_b3_is_x_minus_k(&Term::var("u1"), &Term::var("v1"), &Term::var("u2"), &Term::var("v2"))?),
+        ("regroup4", regroup4(&Term::var("x"), &Term::var("y"), &Term::var("z"), &Term::var("w"))?),
+        ("coeffs", coeffs(2, 3, &Term::var("x"))?),
+        ("pull_factor", pull_factor(2, 3, &Term::var("x"), &Term::var("y"))?),
         (
             "rewrite_in",
             rewrite_in(
-                &(Expr::var("x") + Expr::var("y")),
-                &refl(&(Expr::var("x") + Expr::var("y")))?,
+                &(Term::var("x") + Term::var("y")),
+                &refl(&(Term::var("x") + Term::var("y")))?,
             )?,
         ),
-        ("k_is_four_v_minus_two_u", k_is_four_v_minus_two_u(&Expr::var("u1"), &Expr::var("v1"), &Expr::var("u2"), &Expr::var("v2"))?),
+        ("k_is_four_v_minus_two_u", k_is_four_v_minus_two_u(&Term::var("u1"), &Term::var("v1"), &Term::var("u2"), &Term::var("v2"))?),
         (
             "square_of_pair",
             square_of_pair(
-                &(Expr::var("q") + Expr::var("k")),
-                &Expr::var("q"),
-                &Expr::var("k"),
+                &(Term::var("q") + Term::var("k")),
+                &Term::var("q"),
+                &Term::var("k"),
                 true,
                 &assume(Prop::Eq(
-                    Expr::var("q") + Expr::var("k"),
-                    Expr::var("q") + Expr::var("k"),
+                    Term::var("q") + Term::var("k"),
+                    Term::var("q") + Term::var("k"),
                 ))?,
             )?,
         ),
-        ("zsub", zsub(&assume(Prop::ZEq(Expr::var("a"), Expr::var("b"), Expr::var("c"), Expr::var("d")))?, &assume(Prop::ZEq(Expr::var("e"), Expr::var("f"), Expr::var("g"), Expr::var("h")))?)?),
-        ("three_bd_square", three_bd_square(&Expr::var("k"), &Expr::var("b"), &Expr::var("d"))?),
-        ("brahma_k_left", brahma_k_left(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"))?),
-        ("six_times_three", six_times_three(&Expr::var("x"))?),
-        ("k_times_three", k_times_three(&Expr::var("x"), &Expr::var("k"))?),
-        ("twice_nine", twice_nine(&Expr::var("x"))?),
-        ("bd_ac", bd_ac(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"))?),
-        ("pull_nine_at", pull_nine_at(&Expr::var("x"))?),
-        ("merge", merge(&[Expr::var("x")], &[Expr::var("y")])?),
-        ("cross_canonical", cross_canonical(false, &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"))?),
-        ("brahma", brahma(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"))?),
-        ("brahma_right_norm", brahma_right_norm(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"))?),
-        ("brahma_left_norm", brahma_left_norm(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"))?),
-        ("pull_three", pull_three(&Expr::var("a"), &Expr::var("d"))?),
-        ("pull_nine", pull_nine(&Expr::var("b"), &Expr::var("d"))?),
-        ("regroup", regroup(&Expr::var("x"), &Expr::var("y"), &Expr::var("z"), &Expr::var("w"))?),
-        ("twice_three", twice_three(&Expr::var("x"))?),
-        ("cross_six", cross_six(&Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"))?),
+        ("zsub", zsub(&assume(Prop::ZEq(Term::var("a"), Term::var("b"), Term::var("c"), Term::var("d")))?, &assume(Prop::ZEq(Term::var("e"), Term::var("f"), Term::var("g"), Term::var("h")))?)?),
+        ("three_bd_square", three_bd_square(&Term::var("k"), &Term::var("b"), &Term::var("d"))?),
+        ("brahma_k_left", brahma_k_left(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"), &Term::var("k"))?),
+        ("six_times_three", six_times_three(&Term::var("x"))?),
+        ("k_times_three", k_times_three(&Term::var("x"), &Term::var("k"))?),
+        ("twice_nine", twice_nine(&Term::var("x"))?),
+        ("bd_ac", bd_ac(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"))?),
+        ("pull_nine_at", pull_nine_at(&Term::var("x"))?),
+        ("merge", merge(&[Term::var("x")], &[Term::var("y")])?),
+        ("cross_canonical", cross_canonical(false, &Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"))?),
+        ("brahma", brahma(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"))?),
+        ("brahma_right_norm", brahma_right_norm(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"))?),
+        ("brahma_left_norm", brahma_left_norm(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"))?),
+        ("pull_three", pull_three(&Term::var("a"), &Term::var("d"))?),
+        ("pull_nine", pull_nine(&Term::var("b"), &Term::var("d"))?),
+        ("regroup", regroup(&Term::var("x"), &Term::var("y"), &Term::var("z"), &Term::var("w"))?),
+        ("twice_three", twice_three(&Term::var("x"))?),
+        ("cross_six", cross_six(&Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"))?),
         ("align", align(
-            &(Expr::var("x") + (Expr::var("y") + Expr::var("z"))),
-            &(Expr::var("z") + (Expr::var("y") + Expr::var("x"))),
+            &(Term::var("x") + (Term::var("y") + Term::var("z"))),
+            &(Term::var("z") + (Term::var("y") + Term::var("x"))),
         )?),
         ("distance_le_of_region", distance_le_stated()?),
         ("region_sharp", region_sharp_stated()?),
@@ -6602,27 +6602,27 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("region_same", region_same_stated()?),
         ("residue_numerator_sharp_third", residue_numerator_sharp_third_stated()?),
         ("sharp_step", sharp_step_stated()?),
-        ("four_sum_form", four_sum_form(&Expr::var("p"), &Expr::var("q"))?),
-        ("four_sum_square", four_sum_square(&Expr::var("m"), &Expr::var("k"))?),
+        ("four_sum_form", four_sum_form(&Term::var("p"), &Term::var("q"))?),
+        ("four_sum_square", four_sum_square(&Term::var("m"), &Term::var("k"))?),
         ("sharp_bound_attained", sharp_bound_attained()?),
         ("norm_mul_real", norm_mul_real()?),
         ("norm_mul_imag", norm_mul_imag()?),
         ("norm_mul_at_mirror", norm_mul_at_mirror(
-            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"), &Expr::var("k"),
+            &Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"), &Term::var("k"),
         )?),
         ("norm_mul_at_unconditional", norm_mul_at_unconditional(
-            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
+            &Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"),
         )?),
         ("six_is_k_products", six_is_k_products(
-            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
+            &Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"),
         )?),
-        ("squares_zero", squares_zero(&Expr::var("x"))?),
+        ("squares_zero", squares_zero(&Term::var("x"))?),
         ("quadratic_form_zero", quadratic_form_zero()?),
         ("norm_nat_zero", norm_nat_zero(
-            &Expr::var("a"), &Expr::var("b"), &Expr::var("k"), &Expr::var("n"),
+            &Term::var("a"), &Term::var("b"), &Term::var("k"), &Term::var("n"),
         )?),
         ("norm_mul_z", norm_mul_z(
-            &Expr::var("a"), &Expr::var("b"), &Expr::var("c"), &Expr::var("d"),
+            &Term::var("a"), &Term::var("b"), &Term::var("c"), &Term::var("d"),
         )?),
         ("mul_is_three_products", mul_is_three_products()?),
         ("selection", selection()?),
@@ -6638,8 +6638,8 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 /// integer coordinates of `a*c - 3*b*d` actually form. Both sides are the same
 /// six products; the point is the shape, because `(a*c)*(3*(b*d))` is the first
 /// coordinate of `k*k` for `k = a*c - 3*b*d` read as a pair.
-pub fn six_is_k_products(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+pub fn six_is_k_products(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     let (ab, cd) = (a.clone() * b.clone(), c.clone() * d.clone());
     let m = ab.clone() * cd.clone();
     let bd = b.clone() * d.clone();
@@ -6647,7 +6647,7 @@ pub fn six_is_k_products(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, 
     let k1 = a.clone() * c.clone();
     let k1_k2 = k1.clone() * three_bd.clone();
     let k2_k1 = three_bd.clone() * k1.clone();
-    let to_six = |start: &Expr| -> Result<Thm, Error> {
+    let to_six = |start: &Term| -> Result<Thm, Error> {
         // `(a*c)*(3*(b*d)) = 3*((a*b)*(c*d))`, and the same with the factors swapped
         let at_pair = peano::mul_assoc_at(&three, &bd, &k1)?;
         let at_m = mul_congr(&refl(&three)?, &bd_ac(a, b, c, d)?)?;
@@ -6685,8 +6685,8 @@ pub fn six_is_k_products(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, 
 /// ```
 ///
 /// with `k₁ = a*c` and `k₂ = 3*(b*d)`. Nothing decides anything.
-pub fn norm_mul_z(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let (three, zero) = (Expr::lit(3), Expr::lit(0));
+pub fn norm_mul_z(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
+    let (three, zero) = (Term::lit(3), Term::lit(0));
     let (aa, bb) = (a.clone() * a.clone(), b.clone() * b.clone());
     let (cc, dd) = (c.clone() * c.clone(), d.clone() * d.clone());
     let p = (aa + three.clone() * bb) * (cc + three.clone() * dd);
@@ -6722,8 +6722,8 @@ pub fn norm_mul_z(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> 
 /// the representation compares terms as a multiset and does not add coefficients,
 /// so `x + x` and `2*x` are different terms to the kernel even though they are the
 /// same polynomial. A lane that needs them equal pays for this bridge.
-pub fn self_double(x: &Expr) -> Result<Thm, Error> {
-    let one = Expr::lit(1);
+pub fn self_double(x: &Term) -> Result<Thm, Error> {
+    let one = Term::lit(1);
     let sum = one.clone() + one.clone();
     let (_two, at_two) = crate::eisenstein_nt::numeral_value(&sum)?; // 1+1 = 2
     peano::chain(&[
@@ -6733,7 +6733,7 @@ pub fn self_double(x: &Expr) -> Result<Thm, Error> {
         )?, // x+x = x*1 + x*1
         sym(&peano::distrib_at(x, &one, &one)?)?, // = x*(1+1)
         mul_congr(&refl(x)?, &at_two)?,           // = x*2
-        peano::mul_comm_at(x, &Expr::lit(2))?,    // = 2*x
+        peano::mul_comm_at(x, &Term::lit(2))?,    // = 2*x
     ])
 }
 
@@ -6743,7 +6743,7 @@ pub fn self_double(x: &Expr) -> Result<Thm, Error> {
 /// The lane's own `squares_zero` with three arguments; it is renamed here because
 /// main already carries a `squares_zero` of one argument, `x*x = 0  |-  x = 0`, and
 /// the two statements are different.
-fn squares_zero_sum(m: &Expr, k: &Expr, t: &Thm) -> Result<Thm, Error> {
+fn squares_zero_sum(m: &Term, k: &Term, t: &Thm) -> Result<Thm, Error> {
     let (mm, kk) = (m.clone() * m.clone(), k.clone() * k.clone());
     let mm_zero = imp_elim(&peano::zero_sum_at(&mm, &kk)?, t)?;
     let kk_zero = {
@@ -6757,8 +6757,8 @@ fn squares_zero_sum(m: &Expr, k: &Expr, t: &Thm) -> Result<Thm, Error> {
 ///
 /// The Euclidean lane proves this as `square_zero` on `wip/burhan-norm-positive`;
 /// this local copy goes away when that branch lands.
-fn square_zero_local(m: &Expr, t: &Thm) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+fn square_zero_local(m: &Term, t: &Thm) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let p = Prop::Eq(m.clone(), zero);
     let either = imp_elim(&all_elim(&all_elim(&peano::mul_eq_zero()?, m)?, m)?, t)?;
     let h = assume(p.clone())?;
@@ -6772,24 +6772,24 @@ fn square_zero_local(m: &Expr, t: &Thm) -> Result<Thm, Error> {
 /// If `m <= k` then `m*k <= k*k`, so `m*m + k*k <= k*k` and `k*k` cancels to
 /// leave `m*m <= 0`; a square is zero only at zero, and then the equation reads
 /// `0 + k*k = 0`. The other case is the same argument with the letters swapped.
-pub fn form_zero(m: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
+pub fn form_zero(m: &Term, k: &Term, h: &Thm) -> Result<Thm, Error> {
     let (mm, kk, mk) = (m.clone() * m.clone(), k.clone() * k.clone(), m.clone() * k.clone());
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let tot = le_total_at(m, k)?;
     let (dm, dk) = or_parts(&tot)?;
 
     // one case: `small <= big`, and the equation holds at this pair
-    let case = |disj: &Prop, fresh: &str, small: &Expr, big: &Expr, ss: &Expr, bbs: &Expr, h_here: &Thm, bridge: &Thm, flip: bool| -> Result<Thm, Error> {
+    let case = |disj: &Prop, fresh: &str, small: &Term, big: &Term, ss: &Term, bbs: &Term, h_here: &Thm, bridge: &Thm, flip: bool| -> Result<Thm, Error> {
         let hd = assume(disj.clone())?;
         let (name, body) = match disj {
             Prop::Exists(name, body) => (name.clone(), (**body).clone()),
             _ => return Err(Error::Shape("form_zero: the case is not an existential")),
         };
-        let w = Expr::var(fresh);
+        let w = Term::var(fresh);
         let eq = subst(&body, &name, &w)?;
         let hw = assume(eq.clone())?;
         let (lx, ry) = match &body {
-            Prop::Eq(Expr::Add(l, _), r) => (l.as_ref().clone(), r.clone()),
+            Prop::Eq(Term::Add(l, _), r) => (l.as_ref().clone(), r.clone()),
             _ => return Err(Error::Shape("form_zero: the case is not x + k = y")),
         };
         let le = le_intro(&lx, &ry, &w, &hw)?;
@@ -6848,7 +6848,7 @@ pub fn form_zero(m: &Expr, k: &Expr, h: &Thm) -> Result<Thm, Error> {
 /// A sum of three naturals is zero only when each is, so the two squares vanish
 /// and `squares_zero` finishes. This is the form the mixed-sign case of the point
 /// produces: `d1*d1 + d1*d2 + d2*d2`.
-pub fn form_zero_plus(m: &Expr, k: &Expr, t: &Thm) -> Result<Thm, Error> {
+pub fn form_zero_plus(m: &Term, k: &Term, t: &Thm) -> Result<Thm, Error> {
     let (mm, kk, mk) = (m.clone() * m.clone(), k.clone() * k.clone(), m.clone() * k.clone());
     let squares = imp_elim(&peano::zero_sum_at(&(mm.clone() + kk.clone()), &mk)?, t)?;
     squares_zero_sum(m, k, &squares)
@@ -6860,8 +6860,8 @@ pub fn form_zero_plus(m: &Expr, k: &Expr, t: &Thm) -> Result<Thm, Error> {
 ///
 /// At this point the norm equation reads `M + a1*a2 = a1*a1 + a2*a2`, so `M = 0`
 /// leaves `a1*a1 + a2*a2 = a1*a2`, which is `form_zero`.
-pub fn norm_z_zero_octant(a1: &Expr, a2: &Expr, hn: &Thm, hm: &Thm) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+pub fn norm_z_zero_octant(a1: &Term, a2: &Term, hn: &Thm, hm: &Thm) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let (positive, negative) = octant_halves(a1, a2);
     let mm = match hn.concl() {
         Prop::Eq(l, _) => l.clone(),
@@ -6870,7 +6870,7 @@ pub fn norm_z_zero_octant(a1: &Expr, a2: &Expr, hn: &Thm, hm: &Thm) -> Result<Th
     // `0 + negative = positive`
     let at_zero = chain_of(&[sym(&rewrite_in(&mm, hm)?)?, hn.clone()])?;
     // the two halves with the zero factors taken out
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let aa = a1.clone() * a2.clone();
     let ss = a1.clone() * a1.clone() + (a2.clone() * a2.clone());
     let neg = rewrite_chain(&negative, &[
@@ -6912,9 +6912,9 @@ mod tests {
     /// it.
     #[test]
     fn a_doubled_term_is_two_times_it() {
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let sum = x.clone() + x.clone();
-        let twice = Expr::lit(2) * x.clone();
+        let twice = Term::lit(2) * x.clone();
         assert_ne!(
             crate::artifact::show_term(&sum),
             crate::artifact::show_term(&twice),
@@ -6978,13 +6978,13 @@ mod tests {
     /// orders are measured here and the table says which is cheapest.
     #[test]
     fn the_order_of_the_three_products_is_measured() {
-        let v = |n: &str| Expr::var(n);
+        let v = |n: &str| Term::var(n);
         let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
         let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
-        let (zero, one, two) = (Expr::lit(0), Expr::lit(1), Expr::lit(2));
+        let (zero, one, two) = (Term::lit(0), Term::lit(1), Term::lit(2));
         let x = Coords::new(&a1, &a2, &b1, &b2);
         let y = Coords::new(&c1, &c2, &d1, &d2);
-        let p = |u: &Expr, w: &Expr| u.clone() * w.clone();
+        let p = |u: &Term, w: &Term| u.clone() * w.clone();
         let ac = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
         let bd = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
         let ab = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
@@ -6993,7 +6993,7 @@ mod tests {
             p(&ab.0, &cd.0) + p(&ab.1, &cd.1),
             p(&ab.0, &cd.1) + p(&ab.1, &cd.0),
         );
-        let rational = |u: &(Expr, Expr)| Coords::new(&u.0, &u.1, &zero, &zero);
+        let rational = |u: &(Term, Term)| Coords::new(&u.0, &u.1, &zero, &zero);
         let w1 = Coords::new(&one, &zero, &zero, &one);
         let w2 = Coords::new(&zero, &one, &zero, &two);
         let w3 = Coords::new(&zero, &zero, &one, &zero);
@@ -7076,7 +7076,7 @@ mod tests {
             println!("MEASURE {name} kernel_steps={} occurrences={}", t.steps(), t.occurrences());
         }
         // One half of the identity: `opened` split into its two rules, then the match.
-        let half = |tag: &str, left: &Expr, right: &Expr| -> Thm {
+        let half = |tag: &str, left: &Term, right: &Term| -> Thm {
             let (le, pe) = expanded(left).expect("expanded left");
             m(&format!("{tag}/expanded_left"), &pe);
             let (l, pl) = literals_out(&le).expect("literals_out left");
@@ -7097,13 +7097,13 @@ mod tests {
             m(&format!("{tag}/chain"), &eq);
             eq
         };
-        let v = |n: &str| Expr::var(n);
+        let v = |n: &str| Term::var(n);
         let (a1, a2, b1, b2) = (v("a1"), v("a2"), v("b1"), v("b2"));
         let (c1, c2, d1, d2) = (v("c1"), v("c2"), v("d1"), v("d2"));
-        let (zero, one, two) = (Expr::lit(0), Expr::lit(1), Expr::lit(2));
+        let (zero, one, two) = (Term::lit(0), Term::lit(1), Term::lit(2));
         let x = Coords::new(&a1, &a2, &b1, &b2);
         let y = Coords::new(&c1, &c2, &d1, &d2);
-        let p = |u: &Expr, w: &Expr| u.clone() * w.clone();
+        let p = |u: &Term, w: &Term| u.clone() * w.clone();
         let ac = (p(&a1, &c1) + p(&a2, &c2), p(&a1, &c2) + p(&a2, &c1));
         let bd = (p(&b1, &d1) + p(&b2, &d2), p(&b1, &d2) + p(&b2, &d1));
         let ab = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
@@ -7112,7 +7112,7 @@ mod tests {
             p(&ab.0, &cd.0) + p(&ab.1, &cd.1),
             p(&ab.0, &cd.1) + p(&ab.1, &cd.0),
         );
-        let rational = |u: &(Expr, Expr)| Coords::new(&u.0, &u.1, &zero, &zero);
+        let rational = |u: &(Term, Term)| Coords::new(&u.0, &u.1, &zero, &zero);
         let w1 = Coords::new(&one, &zero, &zero, &one);
         let w2 = Coords::new(&zero, &one, &zero, &two);
         let w3 = Coords::new(&zero, &zero, &one, &zero);
@@ -7153,11 +7153,11 @@ mod tests {
     /// The anisotropy, measured on its own: `x*x = 0 |- x = 0` and the norm's.
     #[test]
     fn the_norm_is_anisotropic_and_the_steps_are_these() {
-        let sq = squares_zero(&Expr::var("x")).expect("a square vanishes only at zero");
+        let sq = squares_zero(&Term::var("x")).expect("a square vanishes only at zero");
         assert!(sq.hyps().is_empty());
         println!("squares_zero kernel_steps={}", sq.steps());
         let nz = norm_nat_zero(
-            &Expr::var("a"), &Expr::var("b"), &Expr::var("k"), &Expr::var("n"),
+            &Term::var("a"), &Term::var("b"), &Term::var("k"), &Term::var("n"),
         )
         .expect("a zero norm forces the pair of zeros");
         assert!(nz.hyps().is_empty());
@@ -7268,7 +7268,7 @@ mod tests {
 
     #[test]
     fn the_mixed_form_is_two_squares() {
-        let t = four_sum_form(&Expr::var("p"), &Expr::var("q"))
+        let t = four_sum_form(&Term::var("p"), &Term::var("q"))
             .expect("the mixed form opens");
         assert!(t.hyps().is_empty(), "the identity carries no hypothesis");
         println!("four_sum_form {}", crate::peano::show(t.concl()));
@@ -7291,8 +7291,8 @@ mod tests {
 
     #[test]
     fn the_unsigned_point_is_a_natural_pair() {
-        let (a1, a2, k) = (Expr::var("a1"), Expr::var("a2"), Expr::var("k"));
-        let (zero, n) = (Expr::lit(0), Expr::var("M"));
+        let (a1, a2, k) = (Term::var("a1"), Term::var("a2"), Term::var("k"));
+        let (zero, n) = (Term::lit(0), Term::var("M"));
         let hn_hyp = norm_z(&a1, &zero, &a2, &zero, &n);
         let ha_hyp = apart(&a1, &a2, &k);
         let hn = assume(hn_hyp.clone()).expect("the norm");
@@ -7306,20 +7306,20 @@ mod tests {
         println!("norm_z_to_norm_nat {}", crate::peano::show(t.concl()));
         println!("norm_z_to_norm_nat kernel_steps={}", t.steps());
         {
-            let v = |n: &str| Expr::var(n);
+            let v = |n: &str| Term::var(n);
             let (x, y, m) = (v("x"), v("y"), v("m"));
-            let big = Expr::Succ(Box::new(m.clone()));
+            let big = Term::Succ(Box::new(m.clone()));
             // The goal is one existential with three binders, and a leaf reaches it
             // from the inside out: its residue is concrete in the inner bodies and
             // only the outermost body is fully symbolic, so every leaf lands on the
             // same proposition and `or_elim` can merge them.
-            let body = |r: &Expr, qf: &Expr| -> Prop {
+            let body = |r: &Term, qf: &Term| -> Prop {
                 Prop::Eq(
                     x.clone() + v("qs") * big.clone(),
                     (y.clone() + qf.clone() * big.clone()) + r.clone(),
                 )
             };
-            let go = |r: &Expr, qf: &Expr, qs: &Expr, eq: &Thm, bound: &Thm| -> Result<Thm, Error> {
+            let go = |r: &Term, qf: &Term, qs: &Term, eq: &Thm, bound: &Thm| -> Result<Thm, Error> {
                 assert!(matches!(bound.concl(), Prop::Le(a, b, _) if a == r && b == &big));
                 println!("leaf r={:?} qf={:?} qs={:?} steps={}", r, qf, qs, eq.steps());
                 let e1 = exists_intro(&body(r, qf), "qs", qs, eq)?;
@@ -7353,7 +7353,7 @@ mod tests {
 
     #[test]
     fn conjugation_fixes_one_and_sends_omega_to_its_inverse() -> Result<(), Error> {
-        let (zero, one) = (Expr::lit(0), Expr::lit(1));
+        let (zero, one) = (Term::lit(0), Term::lit(1));
         let unit = Coords::new(&one, &zero, &zero, &zero);
         let omega = Coords::new(&zero, &zero, &one, &zero);
         let omega_inv = Coords::new(&zero, &one, &zero, &one);
@@ -7366,7 +7366,7 @@ mod tests {
 
     #[test]
     fn conjugation_is_an_involution_on_signed_pairs() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let z = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
         let twice = conjugate_coords(&conjugate_coords(&z));
         assert!(same_coords(&twice, &z)?.hyps().is_empty());
@@ -7375,13 +7375,13 @@ mod tests {
 
     #[test]
     fn an_element_times_its_conjugate_is_its_real_integer_norm() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let z = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
-        let (n, zero) = (v("n"), Expr::lit(0));
+        let (n, zero) = (v("n"), Term::lit(0));
         let (p, real, imag) = conjugate_product(&z, &z)?;
         assert!(real.hyps().is_empty() && imag.hyps().is_empty());
         let hyp = norm_z(&z.r1, &z.r2, &z.i1, &z.i2, &n);
-        let Prop::Eq(Expr::Add(_, negative), positive) = &hyp else {
+        let Prop::Eq(Term::Add(_, negative), positive) = &hyp else {
             return Err(Error::Shape("expected the norm's positive and negative halves"));
         };
         let at_norm = integer_pair_equal(&p.r1, &p.r2, positive, negative)?;
@@ -7403,22 +7403,22 @@ mod tests {
     #[test]
     fn the_sharp_step_cancels_the_denominator() {
         let (n, nr, nn, mm, p) = (
-            Expr::var("n"),
-            Expr::var("Nr"),
-            Expr::var("N"),
-            Expr::var("M"),
-            Expr::var("p"),
+            Term::var("n"),
+            Term::var("Nr"),
+            Term::var("N"),
+            Term::var("M"),
+            Term::var("p"),
         );
-        let three = Expr::lit(3);
+        let three = Term::lit(3);
         let region_hyp = Prop::Exists(
             "k".to_string(),
-            Box::new(Prop::Eq(three.clone() * n.clone() + Expr::var("k"), nn.clone() * nn.clone())),
+            Box::new(Prop::Eq(three.clone() * n.clone() + Term::var("k"), nn.clone() * nn.clone())),
         );
         let bridge_hyp = Prop::Eq(
             (nn.clone() * nn.clone()) * nr.clone(),
             mm.clone() * n.clone(),
         );
-        let pos_hyp = Prop::Eq(nn.clone(), Expr::Succ(Box::new(p.clone())));
+        let pos_hyp = Prop::Eq(nn.clone(), Term::Succ(Box::new(p.clone())));
         let hr = assume(region_hyp.clone()).expect("region");
         let hb = assume(bridge_hyp.clone()).expect("bridge");
         let hp = assume(pos_hyp.clone()).expect("positive");
@@ -7432,8 +7432,8 @@ mod tests {
 
     #[test]
     fn a_nonzero_natural_is_a_successor() {
-        let n = Expr::var("M");
-        let zero = Expr::lit(0);
+        let n = Term::var("M");
+        let zero = Term::lit(0);
         let hyp = crate::neg::not(&Prop::Eq(n.clone(), zero.clone()));
         let h = assume(hyp.clone()).expect("nonzero");
         let t = succ_of_ne_zero(&n, &h).expect("a successor");
@@ -7452,8 +7452,8 @@ mod tests {
 
     #[test]
     fn the_norm_does_not_move_under_the_other_units() {
-        let (a1, b1, a2, b2) = (Expr::var("a1"), Expr::var("b1"), Expr::var("a2"), Expr::var("b2"));
-        let n = Expr::var("M");
+        let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
+        let n = Term::var("M");
         let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
         let h = assume(hyp.clone()).expect("the norm");
         for (name, t) in [
@@ -7474,8 +7474,8 @@ mod tests {
 
     #[test]
     fn the_norm_does_not_move_under_minus_one() {
-        let (a1, b1, a2, b2) = (Expr::var("a1"), Expr::var("b1"), Expr::var("a2"), Expr::var("b2"));
-        let n = Expr::var("M");
+        let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
+        let n = Term::var("M");
         let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
         let h = assume(hyp.clone()).expect("the norm");
         let t = norm_z_unit_neg(&a1, &b1, &a2, &b2, &h).expect("the sign keeps the norm");
@@ -7490,8 +7490,8 @@ mod tests {
 
     #[test]
     fn the_norm_does_not_move_under_omega() {
-        let (a1, b1, a2, b2) = (Expr::var("a1"), Expr::var("b1"), Expr::var("a2"), Expr::var("b2"));
-        let n = Expr::var("M");
+        let (a1, b1, a2, b2) = (Term::var("a1"), Term::var("b1"), Term::var("a2"), Term::var("b2"));
+        let n = Term::var("M");
         let hyp = norm_z(&a1, &b1, &a2, &b2, &n);
         let h = assume(hyp.clone()).expect("the norm");
         let t = norm_z_unit_omega(&a1, &b1, &a2, &b2, &h).expect("the rotation keeps the norm");
@@ -7506,7 +7506,7 @@ mod tests {
 
     #[test]
     fn align_handles_two_five_term_sums() {
-        let (a2, k) = (Expr::var("a2"), Expr::var("k"));
+        let (a2, k) = (Term::var("a2"), Term::var("k"));
         let aa = a2.clone() * a2.clone();
         let ka = k.clone() * a2.clone();
         let kk = k.clone() * k.clone();
@@ -7527,7 +7527,7 @@ mod tests {
 
     #[test]
     fn the_gap_in_the_sharp_constant_is_four_mk() {
-        let t = four_sum_square(&Expr::var("m"), &Expr::var("k"))
+        let t = four_sum_square(&Term::var("m"), &Term::var("k"))
             .expect("the gap identity closes");
         assert!(t.hyps().is_empty(), "the identity carries no hypothesis");
         println!("four_sum_square {}", crate::peano::show(t.concl()));
@@ -7555,7 +7555,7 @@ mod tests {
 
 
 /// A right-nested product of a factor list, as a term.
-fn nest_right_value(v: &[Expr]) -> Result<Expr, Error> {
+fn nest_right_value(v: &[Term]) -> Result<Term, Error> {
     let mut it = v.iter().rev();
     let mut acc = match it.next() {
         Some(f) => f.clone(),
@@ -7569,7 +7569,7 @@ fn nest_right_value(v: &[Expr]) -> Result<Expr, Error> {
 
 /// `right_nest(va) * right_nest(vb) = right_nest(va ++ vb)`, one `mul_assoc` per
 /// factor of `va`.
-fn assoc_to_right(va: &[Expr], vb: &[Expr]) -> Result<Thm, Error> {
+fn assoc_to_right(va: &[Term], vb: &[Term]) -> Result<Thm, Error> {
     let rb = nest_right_value(vb)?;
     if va.len() == 1 {
         return refl(&(va[0].clone() * rb));
@@ -7584,9 +7584,9 @@ fn assoc_to_right(va: &[Expr], vb: &[Expr]) -> Result<Thm, Error> {
 }
 
 /// The factors of a product, in order, with `e = right_nest(factors)`.
-fn flat_mul(e: &Expr) -> Result<(Vec<Expr>, Thm), Error> {
+fn flat_mul(e: &Term) -> Result<(Vec<Term>, Thm), Error> {
     match e {
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (va, pa) = flat_mul(a)?;
             let (vb, pb) = flat_mul(b)?;
             let joined = mul_congr(&pa, &pb)?; // a*b = right_nest(va) * right_nest(vb)
@@ -7600,7 +7600,7 @@ fn flat_mul(e: &Expr) -> Result<(Vec<Expr>, Thm), Error> {
 }
 
 /// `f*(g*t) = g*(f*t)`: the first two factors of a right-nested product swap.
-fn swap_head(f: &Expr, g: &Expr, t: &Expr) -> Result<Thm, Error> {
+fn swap_head(f: &Term, g: &Term, t: &Term) -> Result<Thm, Error> {
     peano::chain(&[
         sym(&peano::mul_assoc_at(f, g, t)?)?,              // f*(g*t) = (f*g)*t
         mul_congr(&peano::mul_comm_at(f, g)?, &refl(t)?)?, //         = (g*f)*t
@@ -7609,7 +7609,7 @@ fn swap_head(f: &Expr, g: &Expr, t: &Expr) -> Result<Thm, Error> {
 }
 
 /// `right_nest(v) = right_nest(v with positions i and i+1 swapped)`.
-fn swap_at(v: &[Expr], i: usize) -> Result<Thm, Error> {
+fn swap_at(v: &[Term], i: usize) -> Result<Thm, Error> {
     if i + 1 >= v.len() {
         return refl(&nest_right_value(v)?);
     }
@@ -7627,7 +7627,7 @@ fn swap_at(v: &[Expr], i: usize) -> Result<Thm, Error> {
 
 /// The factor list sorted by printed shape, with the proof that the product is
 /// unchanged.
-fn sort_factors(v: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
+fn sort_factors(v: &[Term]) -> Result<(Vec<Term>, Thm), Error> {
     let mut cur = v.to_vec();
     let mut proof = refl(&nest_right_value(v)?)?;
     let n = cur.len();
@@ -7654,21 +7654,21 @@ fn sort_factors(v: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
 /// `ordered_products` sorts the two factors of each `*` node; it never moves a
 /// factor past a bracket, so `(a*c)*e` and `a*(c*e)` come out different. This
 /// flattens first, with `mul_assoc`, then sorts the flat list.
-pub fn flatten_factors(e: &Expr) -> Result<(Expr, Thm), Error> {
+pub fn flatten_factors(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = flatten_factors(a)?;
             let (b2, pb) = flatten_factors(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
-        Expr::Mul(_, _) => {
+        Term::Mul(_, _) => {
             let (v, p1) = flat_mul(e)?;
             let (sorted, p2) = sort_factors(&v)?;
             Ok((nest_right_value(&sorted)?, trans(&p1, &p2)?))
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = flatten_factors(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
@@ -7680,10 +7680,10 @@ pub fn flatten_factors(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// `align` needs a sum on both sides, so `a + 0` against `a` was refused with
 /// `align needs two sums` even though the two are equal. The zero summands are
 /// dropped here, before the comparison, and the proof of the drop is carried.
-fn strip_zeros(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn strip_zeros(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
-            if matches!(**b, Expr::Lit(0)) {
+        Term::Add(a, b) => {
+            if matches!(**b, Term::Lit(0)) {
                 let (a2, pa) = strip_zeros(a)?;
                 let drop = peano::add_zero_at(&a2)?; //          a2 + 0 = a2
                 let cong = add_congr(&pa, &refl(b)?)?; //        a + 0 = a2 + 0
@@ -7708,12 +7708,12 @@ fn strip_zeros(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// orders the two coordinate formulas produce.
 pub fn norm_mul_is_multiplicative() -> Result<Thm, Error> {
     let (a, b, c, d) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("c"),
-        Expr::var("d"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("c"),
+        Term::var("d"),
     );
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let x = Coords::new(&a, &zero, &b, &zero);
     let y = Coords::new(&c, &zero, &d, &zero);
     let xy = mul_coordinates(&x, &y);
@@ -7731,7 +7731,7 @@ pub fn norm_mul_is_multiplicative() -> Result<Thm, Error> {
     Ok(t)
 }
 
-pub fn same_terms_flat(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn same_terms_flat(a: &Term, b: &Term) -> Result<Thm, Error> {
     // A trailing `+ 0` would leave one side not a sum, which `align` refuses.
     let (a, za) = strip_zeros(a)?;
     let (b, zb) = strip_zeros(b)?;
@@ -7741,7 +7741,7 @@ pub fn same_terms_flat(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     peano::chain(&[za, inner, sym(&zb)?])
 }
 
-fn same_terms_flat_inner(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+fn same_terms_flat_inner(a: &Term, b: &Term) -> Result<Thm, Error> {
     let (a2, pa) = flatten_factors(a)?;
     let (b2, pb) = flatten_factors(b)?;
     let nested_a = right_nest(&a2)?;
@@ -7757,14 +7757,14 @@ fn same_terms_flat_inner(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// `distributed` opens brackets where it meets them; this walks the whole term
 /// first and hands each product of two fully opened sides to `expand_mul`, so the
 /// result is a sum of monomials and not a sum of sums of products.
-pub fn expand_all(e: &Expr) -> Result<(Expr, Thm), Error> {
+pub fn expand_all(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = expand_all(a)?;
             let (b2, pb) = expand_all(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, pa) = expand_all(a)?;
             let (b2, pb) = expand_all(b)?;
             let joined = mul_congr(&pa, &pb)?;      // a*b = a2*b2
@@ -7777,17 +7777,17 @@ pub fn expand_all(e: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// How many summands a term carries once every bracket is open.
-pub fn leaf_count(e: &Expr) -> usize {
+pub fn leaf_count(e: &Term) -> usize {
     match e {
-        Expr::Add(l, r) => leaf_count(l) + leaf_count(r),
+        Term::Add(l, r) => leaf_count(l) + leaf_count(r),
         _ => 1,
     }
 }
 
 // TEMP MIRROR BUILD
 /// `a*c + k = 3*(b*d)  |-  (a*c+k)*(a*c+k) = (3*(b*d))*(3*(b*d))`, opened.
-pub fn brahma_square_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+pub fn brahma_square_mirror(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three * bd.clone();
     let shift = ac.clone() + k.clone();
@@ -7800,8 +7800,8 @@ pub fn brahma_square_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) ->
 }
 
 /// `a*c + k = 3*(b*d)  |-  (a*c)*(a*c) + (a*c)*k = (a*c)*(3*(b*d))`.
-pub fn brahma_scaled_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+pub fn brahma_scaled_mirror(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let three = Term::lit(3);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three * bd.clone();
     let shift = ac.clone() + k.clone();
@@ -7814,8 +7814,8 @@ pub fn brahma_scaled_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) ->
 }
 
 /// `a*c + k = 3*(b*d)  |-  k*k + 6*((a*b)*(c*d)) = k*k + (2*(ac*ac) + 2*(ac*k))`.
-pub fn brahma_k_left_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let (two, three, six) = (Expr::lit(2), Expr::lit(3), Expr::lit(6));
+pub fn brahma_k_left_mirror(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let (two, three, six) = (Term::lit(2), Term::lit(3), Term::lit(6));
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let ac_bd = ac.clone() * bd.clone();
     let three_bd = three.clone() * bd.clone();
@@ -7851,10 +7851,10 @@ pub fn brahma_k_left_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) ->
 }
 
 /// `a*c + k = 3*(b*d)  |-  (ac)*(ac) + 9*(bd*bd) = k*k + (2*(ac*ac) + 2*(ac*k))`.
-pub fn brahma_k_sum_right_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let nine = Expr::lit(9);
+pub fn brahma_k_sum_right_mirror(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let nine = Term::lit(9);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
-    let three_bd = Expr::lit(3) * bd.clone();
+    let three_bd = Term::lit(3) * bd.clone();
     let hyp = Prop::Eq(ac.clone() + k.clone(), three_bd.clone());
     let h = assume(hyp.clone())?;
     let big_a = ac.clone() * ac.clone();
@@ -7885,8 +7885,8 @@ pub fn brahma_k_sum_right_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Exp
 }
 
 /// `a*c + k = 3*(b*d)  |-  k*k + 6*((a*b)*(c*d)) = (ac)*(ac) + 9*(bd*bd)`.
-pub fn brahma_k_sum_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let three_bd = Expr::lit(3) * (b.clone() * d.clone());
+pub fn brahma_k_sum_mirror(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let three_bd = Term::lit(3) * (b.clone() * d.clone());
     let hyp = Prop::Eq((a.clone() * c.clone()) + k.clone(), three_bd);
     let h = assume(hyp.clone())?;
     let left = imp_elim(&brahma_k_left_mirror(a, b, c, d, k)?, &h)?;
@@ -7899,8 +7899,8 @@ pub fn brahma_k_sum_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> 
 /// `norm_mul_at` needs `3*b*d + k = a*c`. When the real part of the product is
 /// the smaller of the two, what holds is `a*c + k = 3*b*d`, and the same chain
 /// runs on `brahma_k_sum_mirror` instead of `brahma_k_sum`.
-pub fn norm_mul_at_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let (three, six) = (Expr::lit(3), Expr::lit(6));
+pub fn norm_mul_at_mirror(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Result<Thm, Error> {
+    let (three, six) = (Term::lit(3), Term::lit(6));
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three.clone() * bd.clone();
     let abcd = (a.clone() * b.clone()) * (c.clone() * d.clone());
@@ -7923,7 +7923,7 @@ pub fn norm_mul_at_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> R
     let cancel = peano::add_cancel_at(
         &match moved.concl() {
             Prop::Eq(l, _) => match l {
-                Expr::Add(x, _) => (**x).clone(),
+                Term::Add(x, _) => (**x).clone(),
                 _ => return Err(Error::Shape("norm_mul_at_mirror left")),
             },
             _ => return Err(Error::Shape("norm_mul_at_mirror")),
@@ -7941,12 +7941,12 @@ pub fn norm_mul_at_mirror(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> R
 /// one side or the other, and the two lemmas cover the two branches, so the
 /// `k` exists for every `a b c d`.
 pub fn norm_mul_at_unconditional(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
 ) -> Result<Thm, Error> {
-    let three = Expr::lit(3);
+    let three = Term::lit(3);
     let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
     let three_bd = three.clone() * bd.clone();
     let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
@@ -7954,18 +7954,18 @@ pub fn norm_mul_at_unconditional(
     let lhs = (a.clone() * a.clone() + three.clone() * (b.clone() * b.clone()))
         * (c.clone() * c.clone() + three.clone() * (d.clone() * d.clone()));
     let (k0, n0) = ("k0", "n0");
-    let kv = Expr::var(k0);
+    let kv = Term::var(k0);
     let left = Prop::Eq(three_bd.clone() + kv.clone(), ac.clone());
     let right = Prop::Eq(ac.clone() + kv.clone(), three_bd.clone());
     let value = Prop::Eq(
-        Expr::var(n0),
+        Term::var(n0),
         kv.clone() * kv.clone() + ac.clone() * three_bd.clone(),
     );
     let body = Prop::And(Box::new(Prop::Or(Box::new(left.clone()), Box::new(right.clone()))), Box::new(value.clone()));
     // the conclusion's body in the bound name; the branches prove it at `k0`
     let body_k = Prop::Eq(
         lhs,
-        Expr::var("k") * Expr::var("k") + three * cross,
+        Term::var("k") * Term::var("k") + three * cross,
     );
     let branch = |side: &Prop, step: &dyn Fn() -> Result<Thm, Error>| -> Result<Thm, Error> {
         let h = assume(side.clone())?;
@@ -7986,9 +7986,9 @@ pub fn norm_mul_at_unconditional(
     let inner = exists_elim(&hk, n0, &decided)?;
     exists_elim(&at, k0, &inner)
 }
-fn zero_plus(x: &Expr) -> Result<Thm, Error> {
+fn zero_plus(x: &Term) -> Result<Thm, Error> {
     peano::chain(&[
-        peano::add_comm_at(&Expr::lit(0), x)?,
+        peano::add_comm_at(&Term::lit(0), x)?,
         peano::add_zero_at(x)?,
     ])
 }
@@ -8012,16 +8012,16 @@ pub const DIFFERENCE_DIVISION_NAMES: [&str; 4] = ["d", "v", "q2", "q1"];
 /// writes the four strings out.
 pub const DIFFERENCE_DIVISION_NAMED_NAMES: [&str; 4] = ["b", "vb", "q4", "q3"];
 
-pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error> {
-    let n = Expr::Succ(Box::new(m.clone()));
-    let two = Expr::lit(2);
-    let zero_n = Expr::lit(0) * n.clone();
-    let k0 = Expr::var("k0");
-    let bd = Expr::var(DIFFERENCE_DIVISION_NAMES[0]);
-    let bv = Expr::var(DIFFERENCE_DIVISION_NAMES[1]);
-    let bq2 = Expr::var(DIFFERENCE_DIVISION_NAMES[2]);
-    let bq1 = Expr::var(DIFFERENCE_DIVISION_NAMES[3]);
-    let core = |d: &Expr, v: &Expr, q1: &Expr, q2: &Expr| -> Prop {
+pub fn difference_division(a1: &Term, a2: &Term, m: &Term) -> Result<Thm, Error> {
+    let n = Term::Succ(Box::new(m.clone()));
+    let two = Term::lit(2);
+    let zero_n = Term::lit(0) * n.clone();
+    let k0 = Term::var("k0");
+    let bd = Term::var(DIFFERENCE_DIVISION_NAMES[0]);
+    let bv = Term::var(DIFFERENCE_DIVISION_NAMES[1]);
+    let bq2 = Term::var(DIFFERENCE_DIVISION_NAMES[2]);
+    let bq1 = Term::var(DIFFERENCE_DIVISION_NAMES[3]);
+    let core = |d: &Term, v: &Term, q1: &Term, q2: &Term| -> Prop {
         Prop::And(
             Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
             Box::new(Prop::Or(
@@ -8055,15 +8055,15 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
     );
 
     let branch = |hx: &Thm, upward: bool| -> Result<Thm, Error> {
-        let q0 = Expr::var("q0");
-        let d0 = Expr::var("d0");
-        let v0 = Expr::var("v0");
-        let sq0n = Expr::Succ(Box::new(q0.clone())) * n.clone();
+        let q0 = Term::var("q0");
+        let d0 = Term::var("d0");
+        let v0 = Term::var("v0");
+        let sq0n = Term::Succ(Box::new(q0.clone())) * n.clone();
         let q0n = q0.clone() * n.clone();
-        let mk = |q: &Expr, d: &Expr, v: &Expr| -> Prop {
+        let mk = |q: &Term, d: &Term, v: &Term| -> Prop {
             Prop::And(
                 Box::new(Prop::Or(
-                    Box::new(Prop::Eq(k0.clone() + d.clone(), Expr::Succ(Box::new(q.clone())) * n.clone())),
+                    Box::new(Prop::Eq(k0.clone() + d.clone(), Term::Succ(Box::new(q.clone())) * n.clone())),
                     Box::new(Prop::Eq(q.clone() * n.clone() + d.clone(), k0.clone())),
                 )),
                 Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
@@ -8088,8 +8088,8 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
                 (
                     z_intro(a1, a2, &sq0n, &(zero_n.clone() + d0.clone()), &eq)?,
                     false,
-                    Expr::Succ(Box::new(q0.clone())),
-                    Expr::lit(0),
+                    Term::Succ(Box::new(q0.clone())),
+                    Term::lit(0),
                 )
             } else if upward {
                 let s1 = add_congr(&refl(a1)?, &crate::recorder::zero_mul_ax(&n)?)?;
@@ -8102,7 +8102,7 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
                     z_intro(a1, a2, &(q0n.clone() + d0.clone()), &zero_n, &eq)?,
                     true,
                     q0.clone(),
-                    Expr::lit(0),
+                    Term::lit(0),
                 )
             } else if plus {
                 let eq = peano::chain(&[
@@ -8119,8 +8119,8 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
                 (
                     z_intro(a1, a2, &(zero_n.clone() + d0.clone()), &sq0n, &eq)?,
                     true,
-                    Expr::lit(0),
-                    Expr::Succ(Box::new(q0.clone())),
+                    Term::lit(0),
+                    Term::Succ(Box::new(q0.clone())),
                 )
             } else {
                 let eq = peano::chain(&[
@@ -8132,7 +8132,7 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
                 (
                     z_intro(a1, a2, &zero_n, &(q0n.clone() + d0.clone()), &eq)?,
                     false,
-                    Expr::lit(0),
+                    Term::lit(0),
                     q0.clone(),
                 )
             };
@@ -8154,10 +8154,10 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
                 or_intro_right(&first, &zeq)?
             };
             let both = and_intro(hv, &dis)?;
-            let ex_q1 = |d: &Expr, v: &Expr, q2: &Expr| {
+            let ex_q1 = |d: &Term, v: &Term, q2: &Term| {
                 Prop::Exists(DIFFERENCE_DIVISION_NAMES[3].to_string(), Box::new(core(d, v, &bq1, q2)))
             };
-            let ex_q2 = |d: &Expr| {
+            let ex_q2 = |d: &Term| {
                 Prop::Exists(
                     DIFFERENCE_DIVISION_NAMES[2].to_string(),
                     Box::new(Prop::Exists(DIFFERENCE_DIVISION_NAMES[3].to_string(), Box::new(core(d, &bv, &bq1, &bq2)))),
@@ -8196,8 +8196,8 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
             or_elim(&disj, &with_left, &with_right)?
         };
         let _ = &goal;
-        let v_var = Expr::var(DIFFERENCE_DIVISION_NAMES[1]);
-        let d_var = Expr::var(DIFFERENCE_DIVISION_NAMES[0]);
+        let v_var = Term::var(DIFFERENCE_DIVISION_NAMES[1]);
+        let d_var = Term::var(DIFFERENCE_DIVISION_NAMES[0]);
         let mid_v = assume(Prop::Exists(
             DIFFERENCE_DIVISION_NAMES[1].to_string(),
             Box::new(mk(&q0, &d0, &v_var)),
@@ -8235,20 +8235,20 @@ pub fn difference_division(a1: &Expr, a2: &Expr, m: &Expr) -> Result<Thm, Error>
 }
 
 pub fn difference_division_named(
-    a1: &Expr,
-    a2: &Expr,
-    m: &Expr,
+    a1: &Term,
+    a2: &Term,
+    m: &Term,
     ns: [&str; 4],
 ) -> Result<Thm, Error> {
-    let n = Expr::Succ(Box::new(m.clone()));
-    let two = Expr::lit(2);
-    let zero_n = Expr::lit(0) * n.clone();
-    let k0 = Expr::var("k0");
-    let bd = Expr::var(ns[0]);
-    let bv = Expr::var(ns[1]);
-    let bq2 = Expr::var(ns[2]);
-    let bq1 = Expr::var(ns[3]);
-    let core = |d: &Expr, v: &Expr, q1: &Expr, q2: &Expr| -> Prop {
+    let n = Term::Succ(Box::new(m.clone()));
+    let two = Term::lit(2);
+    let zero_n = Term::lit(0) * n.clone();
+    let k0 = Term::var("k0");
+    let bd = Term::var(ns[0]);
+    let bv = Term::var(ns[1]);
+    let bq2 = Term::var(ns[2]);
+    let bq1 = Term::var(ns[3]);
+    let core = |d: &Term, v: &Term, q1: &Term, q2: &Term| -> Prop {
         Prop::And(
             Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
             Box::new(Prop::Or(
@@ -8283,15 +8283,15 @@ pub fn difference_division_named(
     );
 
     let branch = |hx: &Thm, upward: bool| -> Result<Thm, Error> {
-        let q0 = Expr::var("q0");
-        let d0 = Expr::var("d0");
-        let v0 = Expr::var("v0");
-        let sq0n = Expr::Succ(Box::new(q0.clone())) * n.clone();
+        let q0 = Term::var("q0");
+        let d0 = Term::var("d0");
+        let v0 = Term::var("v0");
+        let sq0n = Term::Succ(Box::new(q0.clone())) * n.clone();
         let q0n = q0.clone() * n.clone();
-        let mk = |q: &Expr, d: &Expr, v: &Expr| -> Prop {
+        let mk = |q: &Term, d: &Term, v: &Term| -> Prop {
             Prop::And(
                 Box::new(Prop::Or(
-                    Box::new(Prop::Eq(k0.clone() + d.clone(), Expr::Succ(Box::new(q.clone())) * n.clone())),
+                    Box::new(Prop::Eq(k0.clone() + d.clone(), Term::Succ(Box::new(q.clone())) * n.clone())),
                     Box::new(Prop::Eq(q.clone() * n.clone() + d.clone(), k0.clone())),
                 )),
                 Box::new(Prop::Eq((two.clone() * d.clone()) + v.clone(), n.clone())),
@@ -8316,8 +8316,8 @@ pub fn difference_division_named(
                 (
                     z_intro(a1, a2, &sq0n, &(zero_n.clone() + d0.clone()), &eq)?,
                     false,
-                    Expr::Succ(Box::new(q0.clone())),
-                    Expr::lit(0),
+                    Term::Succ(Box::new(q0.clone())),
+                    Term::lit(0),
                 )
             } else if upward {
                 let s1 = add_congr(&refl(a1)?, &crate::recorder::zero_mul_ax(&n)?)?;
@@ -8330,7 +8330,7 @@ pub fn difference_division_named(
                     z_intro(a1, a2, &(q0n.clone() + d0.clone()), &zero_n, &eq)?,
                     true,
                     q0.clone(),
-                    Expr::lit(0),
+                    Term::lit(0),
                 )
             } else if plus {
                 let eq = peano::chain(&[
@@ -8347,8 +8347,8 @@ pub fn difference_division_named(
                 (
                     z_intro(a1, a2, &(zero_n.clone() + d0.clone()), &sq0n, &eq)?,
                     true,
-                    Expr::lit(0),
-                    Expr::Succ(Box::new(q0.clone())),
+                    Term::lit(0),
+                    Term::Succ(Box::new(q0.clone())),
                 )
             } else {
                 let eq = peano::chain(&[
@@ -8360,7 +8360,7 @@ pub fn difference_division_named(
                 (
                     z_intro(a1, a2, &zero_n, &(q0n.clone() + d0.clone()), &eq)?,
                     false,
-                    Expr::lit(0),
+                    Term::lit(0),
                     q0.clone(),
                 )
             };
@@ -8382,10 +8382,10 @@ pub fn difference_division_named(
                 or_intro_right(&first, &zeq)?
             };
             let both = and_intro(hv, &dis)?;
-            let ex_q1 = |d: &Expr, v: &Expr, q2: &Expr| {
+            let ex_q1 = |d: &Term, v: &Term, q2: &Term| {
                 Prop::Exists(ns[3].to_string(), Box::new(core(d, v, &bq1, q2)))
             };
-            let ex_q2 = |d: &Expr| {
+            let ex_q2 = |d: &Term| {
                 Prop::Exists(
                     ns[2].to_string(),
                     Box::new(Prop::Exists(ns[3].to_string(), Box::new(core(d, &bv, &bq1, &bq2)))),
@@ -8424,8 +8424,8 @@ pub fn difference_division_named(
             or_elim(&disj, &with_left, &with_right)?
         };
         let _ = &goal;
-        let v_var = Expr::var("v");
-        let d_var = Expr::var("d");
+        let v_var = Term::var("v");
+        let d_var = Term::var("d");
         let mid_v = assume(Prop::Exists(
             "v".to_string(),
             Box::new(mk(&q0, &d0, &v_var)),
@@ -8483,7 +8483,7 @@ where
             _ => return Err(Error::Shape("peel4: not an exists chain")),
         }
     }
-    let at = |i: usize| Expr::var(ns[i]);
+    let at = |i: usize| Term::var(ns[i]);
     let h_core = assume(subst(&bodies[3], &names[3], &at(3))?)?;
     let goal = k(&h_core)?;
     let h2 = assume(subst(&bodies[2], &names[2], &at(2))?)?;
@@ -8506,15 +8506,15 @@ where
 /// the hand body are the same artifact, byte for byte.
 #[cfg(test)]
 pub(crate) fn coordinate_division_script(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
-    d1: &Expr,
-    d2: &Expr,
-    m: &Expr,
+    a1: &Term,
+    a2: &Term,
+    b1: &Term,
+    b2: &Term,
+    c1: &Term,
+    c2: &Term,
+    d1: &Term,
+    d2: &Term,
+    m: &Term,
 ) -> Result<Thm, Error> {
     let alpha = Coords::new(a1, a2, b1, b2);
     let conj = Coords::new(c1, c2, d2, d1);
@@ -8547,15 +8547,15 @@ pub(crate) fn coordinate_division_script(
 /// the script is measured against. Nothing calls it but the test: it is here to
 /// be the derivation, not to prove the statement.
 pub(crate) fn coordinate_division_hand(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
-    d1: &Expr,
-    d2: &Expr,
-    m: &Expr,
+    a1: &Term,
+    a2: &Term,
+    b1: &Term,
+    b2: &Term,
+    c1: &Term,
+    c2: &Term,
+    d1: &Term,
+    d2: &Term,
+    m: &Term,
 ) -> Result<Thm, Error> {
     let alpha = Coords::new(a1, a2, b1, b2);
     let conj = Coords::new(c1, c2, d2, d1);
@@ -8567,7 +8567,7 @@ pub(crate) fn coordinate_division_hand(
         let mut cur_p = cur_t.concl().clone();
         for nm in names {
             let p = Prop::Exists(nm.to_string(), Box::new(cur_p.clone()));
-            cur_t = exists_intro(&cur_p, nm, &Expr::var(nm), &cur_t)?;
+            cur_t = exists_intro(&cur_p, nm, &Term::var(nm), &cur_t)?;
             cur_p = p;
         }
         Ok(cur_t)
@@ -8607,7 +8607,7 @@ mod coordinate_division_measured {
 
     #[test]
     fn coordinate_division_measured() {
-        let v = |n: &str| Expr::var(n);
+        let v = |n: &str| Term::var(n);
         match super::coordinate_division_script(
             &v("a1"), &v("a2"), &v("b1"), &v("b2"),
             &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
@@ -8638,7 +8638,7 @@ mod coordinate_division_measured {
     /// totals: same state, same counters, and the same artifact text.
     #[test]
     fn the_script_is_the_hand_written_derivation() {
-        let v = |n: &str| Expr::var(n);
+        let v = |n: &str| Term::var(n);
         let hand = super::coordinate_division_hand(
             &v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("c1"), &v("c2"), &v("d1"), &v("d2"), &v("m"),
         )
@@ -8670,22 +8670,22 @@ mod coordinate_division_measured {
 fn zero_norm_side(
     disj: &Prop,
     fresh: &str,
-    f: &dyn Fn(&Expr, &Thm) -> Result<Thm, Error>,
+    f: &dyn Fn(&Term, &Thm) -> Result<Thm, Error>,
 ) -> Result<Thm, Error> {
     let hd = assume(disj.clone())?;
     let body = match disj {
         Prop::Exists(_, b) => (**b).clone(),
         _ => return Err(Error::Shape("zero_norm_side: not an existential")),
     };
-    let at = subst(&body, "k", &Expr::var(fresh))?;
+    let at = subst(&body, "k", &Term::var(fresh))?;
     let hk = assume(at)?;
-    let g = f(&Expr::var(fresh), &hk)?;
+    let g = f(&Term::var(fresh), &hk)?;
     let out = exists_elim(&hd, fresh, &g)?;
     imp_intro(disj, &out)
 }
 
 /// `q = p` from `p + k = q` and `k = 0`.
-fn zero_norm_big_is_small(p: &Expr, _q: &Expr, k: &Expr, h: &Thm, k_zero: &Thm) -> Result<Thm, Error> {
+fn zero_norm_big_is_small(p: &Term, _q: &Term, k: &Term, h: &Thm, k_zero: &Thm) -> Result<Thm, Error> {
     chain_of(&[
         sym(h)?,                                              // q = p + k
         rewrite_in(&(p.clone() + k.clone()), k_zero)?,        // p + k = p + 0
@@ -8694,7 +8694,7 @@ fn zero_norm_big_is_small(p: &Expr, _q: &Expr, k: &Expr, h: &Thm, k_zero: &Thm) 
 }
 
 /// `ZEq(x, y, 0, 0)` from `x = y`.
-fn zero_norm_zeq(x: &Expr, y: &Expr, xy: &Thm, zero: &Expr) -> Result<Thm, Error> {
+fn zero_norm_zeq(x: &Term, y: &Term, xy: &Thm, zero: &Term) -> Result<Thm, Error> {
     let padded = chain_of(&[
         peano::add_zero_at(x)?,          // x + 0 = x
         xy.clone(),                      // x = y
@@ -8714,20 +8714,20 @@ fn zero_norm_zeq(x: &Expr, y: &Expr, xy: &Thm, zero: &Expr) -> Result<Thm, Error
 // the lint names, not a signature that grew.
 #[allow(clippy::too_many_arguments)]
 fn zero_norm_branch(
-    a1: &Expr,
-    b1: &Expr,
-    a2: &Expr,
-    b2: &Expr,
-    k1: &Expr,
+    a1: &Term,
+    b1: &Term,
+    a2: &Term,
+    b2: &Term,
+    k1: &Term,
     h1: &Thm,
-    k2: &Expr,
+    k2: &Term,
     h2: &Thm,
     a1_big: bool,
     a2_big: bool,
-    negative: &Expr,
-    positive: &Expr,
+    negative: &Term,
+    positive: &Term,
     h_norm: &Thm,
-    zero: &Expr,
+    zero: &Term,
 ) -> Result<Thm, Error> {
     let (big1, small1) = if a1_big { (a1, b1) } else { (b1, a1) };
     let (big2, small2) = if a2_big { (a2, b2) } else { (b2, a2) };
@@ -8811,17 +8811,17 @@ fn zero_norm_branch(
 /// equation's left side, and that has to be a bare variable.
 pub fn norm_z_zero_signed() -> Result<Thm, Error> {
     let (a1, b1, a2, b2) = (
-        Expr::var("a1"),
-        Expr::var("b1"),
-        Expr::var("a2"),
-        Expr::var("b2"),
+        Term::var("a1"),
+        Term::var("b1"),
+        Term::var("a2"),
+        Term::var("b2"),
     );
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let hyp = norm_z(&a1, &b1, &a2, &b2, &zero);
     let h = assume(hyp.clone())?;
     let (negative, positive) = match h.concl() {
         Prop::Eq(l, r) => match l {
-            Expr::Add(_, neg) => ((**neg).clone(), r.clone()),
+            Term::Add(_, neg) => ((**neg).clone(), r.clone()),
             _ => return Err(Error::Shape("norm_z_zero_signed: not n + negative = positive")),
         },
         _ => return Err(Error::Shape("norm_z_zero_signed: not an equation")),
@@ -8848,17 +8848,17 @@ pub fn norm_z_zero_signed() -> Result<Thm, Error> {
 // and the same reason - they belong to the statement the proof is about, not to the function.
 #[allow(clippy::too_many_arguments)]
 fn zero_norm_second(
-    a1: &Expr,
-    b1: &Expr,
-    a2: &Expr,
-    b2: &Expr,
-    k1: &Expr,
+    a1: &Term,
+    b1: &Term,
+    a2: &Term,
+    b2: &Term,
+    k1: &Term,
     h1: &Thm,
     a1_big: bool,
-    negative: &Expr,
-    positive: &Expr,
+    negative: &Term,
+    positive: &Term,
     h_norm: &Thm,
-    zero: &Expr,
+    zero: &Term,
 ) -> Result<Thm, Error> {
     let split2 = le_total_at(a2, b2)?;
     let (d2, e2) = or_parts(&split2)?;
@@ -8877,7 +8877,7 @@ mod measure_quarter {
 
     #[test]
     fn the_two_pieces_alone() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let t = norm_value_le_the_larger(&v("sA"), &v("sB"), &v("k"))?;
         println!(
             "LE_LARGER state={} steps={} occ={}",
@@ -8897,9 +8897,9 @@ mod measure_quarter {
 
     #[test]
     fn the_bound_the_three_quarters_route_needs() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let (sa, sb, k, vv, n) = (v("sA"), v("sB"), v("k"), v("v"), v("N"));
-        let (two, three, four) = (Expr::lit(2), Expr::lit(3), Expr::lit(4));
+        let (two, three, four) = (Term::lit(2), Term::lit(3), Term::lit(4));
         let sa2 = sa.clone() * sa.clone();
         let nn = n.clone() * n.clone();
         let two_sa = two.clone() * sa.clone();
@@ -8959,9 +8959,9 @@ mod measure_three_quarters {
 
     #[test]
     fn the_additive_quarter_bound() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let (n, a, b, va, vb) = (v("N"), v("a"), v("b"), v("va"), v("vb"));
-        let two = Expr::lit(2);
+        let two = Term::lit(2);
         let h1 = assume(Prop::Eq(two.clone() * a.clone() + va.clone(), n.clone()))?;
         let h2 = assume(Prop::Eq(two.clone() * b.clone() + vb.clone(), n.clone()))?;
         let t = four_form_le_three_quarters(&n, &a, &b, &va, &vb, &h1, &h2)?;
@@ -8992,8 +8992,8 @@ mod the_sign_is_what_the_bound_needs {
     ///    no inequality at all.
     #[test]
     fn the_branch_is_a_sign_and_the_forms_are_the_two_cases() -> Result<(), Error> {
-        let v = Expr::var;
-        let zero = Expr::lit(0);
+        let v = Term::var;
+        let zero = Term::lit(0);
         let (a, b, c) = (v("a"), v("b"), v("c"));
         let plus = crate::subtract::sub(&a, &b, &c);
         let minus = crate::subtract::sub(&b, &a, &c);
@@ -9031,7 +9031,7 @@ mod measure_norm_mul_at_elements {
         let handle = std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
             .spawn(|| -> Result<(), Error> {
-            let v = Expr::var;
+            let v = Term::var;
             let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
             let y = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
             let t = norm_mul_at_elements(&x, &y)?;
@@ -9067,7 +9067,7 @@ mod measure_norm_of_the_conjugate {
 
     #[test]
     fn the_mirror_keeps_the_norm() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let x = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
         let t = norm_of_the_conjugate(&x)?;
         println!(
@@ -9087,7 +9087,7 @@ mod measure_norm_respects_the_coordinates {
 
     #[test]
     fn the_norm_sees_equal_coordinates() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let real = assume(Prop::ZEq(
             v("a1"),
             v("a2"),
@@ -9118,7 +9118,7 @@ mod measure_remainder_times_the_mirror {
 
     #[test]
     fn the_remainder_as_a_point() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let alpha = Coords::new(&v("a1"), &v("a2"), &v("b1"), &v("b2"));
         let beta = Coords::new(&v("c1"), &v("c2"), &v("d1"), &v("d2"));
         let q = Coords::new(&v("q1"), &v("q2"), &v("q3"), &v("q4"));

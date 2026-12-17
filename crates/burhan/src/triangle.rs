@@ -55,7 +55,7 @@
 //! them yet.
 
 use crate::eisenstein::{four_norm, region_mixed, region_same, two_at};
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::order;
 use crate::peano;
 use crate::recorder::{
@@ -63,8 +63,8 @@ use crate::recorder::{
     le_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, subst, sym, trans,
 };
 
-fn two() -> Expr {
-    Expr::lit(2)
+fn two() -> Term {
+    Term::lit(2)
 }
 
 fn chain_of(steps: &[Thm]) -> Result<Thm, Error> {
@@ -91,8 +91,8 @@ fn chain_of(steps: &[Thm]) -> Result<Thm, Error> {
 }
 
 /// `exists k. x + k = y` from the inequality that carries the witness.
-fn le_exists_at(x: &Expr, y: &Expr, binder: &str, t: &Thm) -> Result<Thm, Error> {
-    let body = Prop::Eq(x.clone() + Expr::var(binder), y.clone());
+fn le_exists_at(x: &Term, y: &Term, binder: &str, t: &Thm) -> Result<Thm, Error> {
+    let body = Prop::Eq(x.clone() + Term::var(binder), y.clone());
     let w = match t.concl() {
         Prop::Le(_, _, w) => w.clone(),
         _ => return Err(Error::Shape("le_exists_at needs an inequality")),
@@ -105,11 +105,11 @@ fn le_exists_at(x: &Expr, y: &Expr, binder: &str, t: &Thm) -> Result<Thm, Error>
 /// `total::le_total` hands back two existentials; a branch needs the inequality
 /// itself, which is `le_intro` at the witness the existential names.
 fn by_total(
-    x: &Expr,
-    y: &Expr,
+    x: &Term,
+    y: &Term,
     fresh: &str,
-    f_le: &dyn Fn(&Expr, &Thm) -> Result<Thm, Error>,
-    f_ge: &dyn Fn(&Expr, &Thm) -> Result<Thm, Error>,
+    f_le: &dyn Fn(&Term, &Thm) -> Result<Thm, Error>,
+    f_ge: &dyn Fn(&Term, &Thm) -> Result<Thm, Error>,
 ) -> Result<Thm, Error> {
     let disj_thm = all_elim(&all_elim(&crate::total::le_total()?, x)?, y)?;
     let disj = disj_thm.concl().clone();
@@ -123,11 +123,11 @@ fn by_total(
             Prop::Exists(n, b) => (n.clone(), (**b).clone()),
             _ => return Err(Error::Shape("by_total: branch is not an existential")),
         };
-        let w = Expr::var(fresh);
+        let w = Term::var(fresh);
         let eq = subst(&body, &name, &w)?;
         let he = assume(eq.clone())?;
         let (lx, ry) = match &body {
-            Prop::Eq(Expr::Add(p, _), q) => (p.as_ref().clone(), q.clone()),
+            Prop::Eq(Term::Add(p, _), q) => (p.as_ref().clone(), q.clone()),
             _ => return Err(Error::Shape("by_total: body is not x + k = y")),
         };
         let le = le_intro(&lx, &ry, &w, &he)?;
@@ -148,17 +148,17 @@ fn by_total(
 /// `(2x - y)^2 + 3*y^2` because `(v+k) + v = 2x - y`. Both readings are the same
 /// term; nothing is subtracted and no root appears.
 pub fn four_norm_two_x_minus_y() -> Result<Thm, Error> {
-    let (v, k) = (Expr::var("v"), Expr::var("k"));
+    let (v, k) = (Term::var("v"), Term::var("k"));
     let t = four_norm(&v, &k)?;
     all_intro("k", &all_intro("v", &t)?)
 }
 
 /// `(x + y) + kt = N` and `d + y = N`  |-  `x <= d`.
 fn cancel_first(
-    x: &Expr,
-    y: &Expr,
-    d: &Expr,
-    kt: &Expr,
+    x: &Term,
+    y: &Term,
+    d: &Term,
+    kt: &Term,
     h_sum: &Thm,
     hd: &Thm,
 ) -> Result<Thm, Error> {
@@ -168,7 +168,7 @@ fn cancel_first(
 }
 
 /// `d + 2b <= N` from `2d + b <= N` and `b <= d`.
-fn mixed_slack(d: &Expr, b: &Expr, h_two_d: &Thm, h_bd: &Thm) -> Result<Thm, Error> {
+fn mixed_slack(d: &Term, b: &Term, h_two_d: &Thm, h_bd: &Thm) -> Result<Thm, Error> {
     // b + b <= d + b, then d + (b + b) <= d + (d + b)
     let step = crate::divmod::add_le_left(&order::add_le_right(h_bd, b)?, d)?;
     let left = add_congr(&refl(d)?, &sym(&two_at(b)?)?)?; // d+(b+b) = d+2b
@@ -184,10 +184,10 @@ fn mixed_slack(d: &Expr, b: &Expr, h_two_d: &Thm, h_bd: &Thm) -> Result<Thm, Err
 /// `2d + b <= N` from `b + N <= 2a` and `d + a = N`: add `2d` and the two `N`s
 /// cancel.
 fn far_bound(
-    d: &Expr,
-    a: &Expr,
-    b: &Expr,
-    nn: &Expr,
+    d: &Term,
+    a: &Term,
+    b: &Term,
+    nn: &Term,
     h_far: &Thm,
     hd: &Thm,
 ) -> Result<Thm, Error> {
@@ -228,14 +228,14 @@ fn far_bound(
 /// `2x + j = y + N` from `b + j = 2a`, and `2y + i = x + N` from `a + i = 2b`.
 pub fn fold_stated() -> Result<Thm, Error> {
     let (a, b, x, y, kt, j, i, nn) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("x"),
-        Expr::var("y"),
-        Expr::var("kt"),
-        Expr::var("j"),
-        Expr::var("i"),
-        Expr::var("N"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("x"),
+        Term::var("y"),
+        Term::var("kt"),
+        Term::var("j"),
+        Term::var("i"),
+        Term::var("N"),
     );
     let hx = Prop::Eq(x.clone() + a.clone(), nn.clone());
     let hy = Prop::Eq(y.clone() + b.clone(), nn.clone());
@@ -338,19 +338,19 @@ pub fn fold_stated() -> Result<Thm, Error> {
 /// disjunction on the pair's order.
 pub fn case_zero_stated() -> Result<Thm, Error> {
     let (a, b, kd, k, n, nn) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("kd"),
-        Expr::var("k"),
-        Expr::var("n"),
-        Expr::var("N"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("kd"),
+        Term::var("k"),
+        Term::var("n"),
+        Term::var("N"),
     );
     let apart = Prop::Or(
         Box::new(Prop::Eq(b.clone() + kd.clone(), a.clone())),
         Box::new(Prop::Eq(a.clone() + kd.clone(), b.clone())),
     );
-    let h_ab = Prop::Le(two() * a.clone(), b.clone() + nn.clone(), Expr::var("j1"));
-    let h_ba = Prop::Le(two() * b.clone(), a.clone() + nn.clone(), Expr::var("j2"));
+    let h_ab = Prop::Le(two() * a.clone(), b.clone() + nn.clone(), Term::var("j1"));
+    let h_ba = Prop::Le(two() * b.clone(), a.clone() + nn.clone(), Term::var("j2"));
     let h_n = Prop::Eq((a.clone() + b.clone()) + k.clone(), nn.clone());
     let hn = Prop::Eq(n.clone(), kd.clone() * kd.clone() + a.clone() * b.clone());
     let pa = assume(apart.clone())?;
@@ -372,16 +372,16 @@ pub fn case_zero_stated() -> Result<Thm, Error> {
 /// `2d + b <= N` from the corner, and `d + 2b <= N` from that plus `b <= d`.
 pub fn case_beta_stated() -> Result<Thm, Error> {
     let (a, b, d, kt, n, nn) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("d"),
-        Expr::var("kt"),
-        Expr::var("n"),
-        Expr::var("N"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("d"),
+        Term::var("kt"),
+        Term::var("n"),
+        Term::var("N"),
     );
     let h_t = Prop::Eq((a.clone() + b.clone()) + kt.clone(), nn.clone());
     let hd = Prop::Eq(d.clone() + a.clone(), nn.clone());
-    let h_far = Prop::Le(b.clone() + nn.clone(), two() * a.clone(), Expr::var("j3"));
+    let h_far = Prop::Le(b.clone() + nn.clone(), two() * a.clone(), Term::var("j3"));
     let hn = Prop::Eq(
         n.clone(),
         (d.clone() * d.clone() + d.clone() * b.clone()) + b.clone() * b.clone(),
@@ -401,7 +401,7 @@ pub fn case_beta_stated() -> Result<Thm, Error> {
     let h_slack = mixed_slack(&d, &b, &h_two_d, &h_bd)?;
     let h_n = le_elim(&h_two_d)?;
     let k = match h_n.concl() {
-        Prop::Eq(Expr::Add(_, k), _) => k.clone(),
+        Prop::Eq(Term::Add(_, k), _) => k.clone(),
         _ => return Err(Error::Shape("case_beta: no witness")),
     };
     let t = region_mixed(&d, &b, &k, &n, &nn, &h_slack, &h_n, &pn)?;
@@ -411,16 +411,16 @@ pub fn case_beta_stated() -> Result<Thm, Error> {
 /// The nearest-`beta*omega` case, stated: the mirror, `e = N - b`.
 pub fn case_omega_stated() -> Result<Thm, Error> {
     let (a, b, e, kt, n, nn) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("e"),
-        Expr::var("kt"),
-        Expr::var("n"),
-        Expr::var("N"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("e"),
+        Term::var("kt"),
+        Term::var("n"),
+        Term::var("N"),
     );
     let h_t = Prop::Eq((a.clone() + b.clone()) + kt.clone(), nn.clone());
     let he = Prop::Eq(e.clone() + b.clone(), nn.clone());
-    let h_far = Prop::Le(a.clone() + nn.clone(), two() * b.clone(), Expr::var("j3"));
+    let h_far = Prop::Le(a.clone() + nn.clone(), two() * b.clone(), Term::var("j3"));
     let hn = Prop::Eq(
         n.clone(),
         (e.clone() * e.clone() + e.clone() * a.clone()) + a.clone() * a.clone(),
@@ -435,7 +435,7 @@ pub fn case_omega_stated() -> Result<Thm, Error> {
     let h_slack = mixed_slack(&e, &a, &h_two_e, &h_ae)?;
     let h_n = le_elim(&h_two_e)?;
     let k = match h_n.concl() {
-        Prop::Eq(Expr::Add(_, k), _) => k.clone(),
+        Prop::Eq(Term::Add(_, k), _) => k.clone(),
         _ => return Err(Error::Shape("case_omega: no witness")),
     };
     let t = region_mixed(&e, &a, &k, &n, &nn, &h_slack, &h_n, &pn)?;
@@ -450,13 +450,13 @@ pub fn case_omega_stated() -> Result<Thm, Error> {
 /// and `beta*omega`; if it is not, the point is in the `beta` corner and the
 /// second comparison is never read.
 pub fn triangle_split_stated() -> Result<Thm, Error> {
-    let (a, b, nn) = (Expr::var("a"), Expr::var("b"), Expr::var("N"));
+    let (a, b, nn) = (Term::var("a"), Term::var("b"), Term::var("N"));
     let (two_a, two_b) = (two() * a.clone(), two() * b.clone());
     let (b_n, a_n) = (b.clone() + nn.clone(), a.clone() + nn.clone());
-    let exists_at = |x: &Expr, y: &Expr, binder: &str| {
+    let exists_at = |x: &Term, y: &Term, binder: &str| {
         Prop::Exists(
             binder.to_string(),
-            Box::new(Prop::Eq(x.clone() + Expr::var(binder), y.clone())),
+            Box::new(Prop::Eq(x.clone() + Term::var(binder), y.clone())),
         )
     };
     let c00 = Prop::And(
@@ -503,7 +503,7 @@ pub fn triangle_split_stated() -> Result<Thm, Error> {
 /// `fold_stated` also proves the zero-corner inequalities, under stronger
 /// hypotheses; neither that theorem nor its proof is changed here.
 pub fn fold_triangle_stated() -> Result<Thm, Error> {
-    let v = Expr::var;
+    let v = Term::var;
     let (a, b, x, y, nn, kt) = (v("a"), v("b"), v("x"), v("y"), v("N"), v("kt"));
     let ax = a.clone() + x.clone();
     let by = b.clone() + y.clone();
@@ -530,7 +530,7 @@ pub fn fold_triangle_stated() -> Result<Thm, Error> {
 /// Introduce witnesses from a single symbolic template. Outer witnesses are
 /// substituted before introducing the inner binder, never inferred from the
 /// concrete branch expression.
-pub(crate) fn pack(body: &Prop, witnesses: &[(&str, &Expr)], proof: &Thm) -> Result<Thm, Error> {
+pub(crate) fn pack(body: &Prop, witnesses: &[(&str, &Term)], proof: &Thm) -> Result<Thm, Error> {
     let Some(((name, term), tail)) = witnesses.split_first() else {
         return Ok(proof.clone());
     };
@@ -543,7 +543,7 @@ pub(crate) fn pack(body: &Prop, witnesses: &[(&str, &Expr)], proof: &Thm) -> Res
 
 /// Rewrite all occurrences in one pass over a norm polynomial. Do not revisit
 /// a replacement or treat a natural term as a subtraction.
-fn norm_rewrite(term: &Expr, eq: &Thm) -> Result<Thm, Error> {
+fn norm_rewrite(term: &Term, eq: &Thm) -> Result<Thm, Error> {
     let Prop::Eq(from, _) = eq.concl() else {
         return Err(Error::Shape("norm_rewrite needs an equation"));
     };
@@ -551,8 +551,8 @@ fn norm_rewrite(term: &Expr, eq: &Thm) -> Result<Thm, Error> {
         return Ok(eq.clone());
     }
     match term {
-        Expr::Add(l, r) => add_congr(&norm_rewrite(l, eq)?, &norm_rewrite(r, eq)?),
-        Expr::Mul(l, r) => mul_congr(&norm_rewrite(l, eq)?, &norm_rewrite(r, eq)?),
+        Term::Add(l, r) => add_congr(&norm_rewrite(l, eq)?, &norm_rewrite(r, eq)?),
+        Term::Mul(l, r) => mul_congr(&norm_rewrite(l, eq)?, &norm_rewrite(r, eq)?),
         _ => refl(term),
     }
 }
@@ -561,8 +561,8 @@ fn norm_rewrite(term: &Expr, eq: &Thm) -> Result<Thm, Error> {
 /// Same signs use one direction of `apart`; opposite signs are a polynomial
 /// identity without any extra hypothesis.
 fn corner_norm(
-    coords: &[Expr; 4],
-    n: &Expr,
+    coords: &[Term; 4],
+    n: &Term,
     value: &Thm,
     apart: Option<&Thm>,
 ) -> Result<Thm, Error> {
@@ -600,18 +600,18 @@ fn corner_norm(
 }
 
 /// The translation adds one lattice corner, never a larger displacement.
-pub(crate) fn corner_bits(cx: &Expr, cy: &Expr) -> Prop {
-    let bit = |c: &Expr| Prop::Or(
-        Box::new(Prop::Eq(c.clone(), Expr::lit(0))),
-        Box::new(Prop::Eq(c.clone(), Expr::lit(1))),
+pub(crate) fn corner_bits(cx: &Term, cy: &Term) -> Prop {
+    let bit = |c: &Term| Prop::Or(
+        Box::new(Prop::Eq(c.clone(), Term::lit(0))),
+        Box::new(Prop::Eq(c.clone(), Term::lit(1))),
     );
     Prop::And(Box::new(bit(cx)), Box::new(bit(cy)))
 }
 
 /// The common corner result. The two signed pairs are the actual numerator
 /// after subtracting the corner, and the bound uses its norm, not a free `n`.
-fn corner_body(a: &Expr, b: &Expr, nn: &Expr) -> Prop {
-    let v = Expr::var;
+fn corner_body(a: &Term, b: &Term, nn: &Term) -> Prop {
+    let v = Term::var;
     let (cx, cy, u, v1, w, z, n) = (
         v("corner_x"), v("corner_y"), v("xr_pos"), v("xr_neg"),
         v("yi_pos"), v("yi_neg"), v("chosen_norm"),
@@ -620,7 +620,7 @@ fn corner_body(a: &Expr, b: &Expr, nn: &Expr) -> Prop {
     let y_eq = Prop::ZEq(b.clone(), nn.clone() * cy.clone(), w.clone(), z.clone());
     let norm = crate::eisenstein::norm_z(&u, &v1, &w, &z, &n);
     let limit = Prop::Exists("kz".to_string(), Box::new(Prop::Eq(
-        Expr::lit(3) * n + v("kz"), nn.clone() * nn.clone(),
+        Term::lit(3) * n + v("kz"), nn.clone() * nn.clone(),
     )));
     [corner_bits(&cx, &cy), x_eq, y_eq, norm].into_iter().rev().fold(limit, |rest, p| {
         Prop::And(Box::new(p), Box::new(rest))
@@ -630,14 +630,14 @@ fn corner_body(a: &Expr, b: &Expr, nn: &Expr) -> Prop {
 /// Choose the corner, then bind the normalized signed coordinates and their
 /// norm in the same result. `present` supplies `r + gap = N` for a shifted axis.
 fn corner_result(
-    a: &Expr, b: &Expr, nn: &Expr,
-    ax: Option<(&Expr, &Thm)>, ay: Option<(&Expr, &Thm)>,
-    n: &Expr, value: &Thm, apart: Option<&Thm>, bound: &Thm,
+    a: &Term, b: &Term, nn: &Term,
+    ax: Option<(&Term, &Thm)>, ay: Option<(&Term, &Thm)>,
+    n: &Term, value: &Thm, apart: Option<&Thm>, bound: &Thm,
 ) -> Result<Thm, Error> {
-    let axis = |r: &Expr, present: Option<(&Expr, &Thm)>| -> Result<_, Error> {
-        let zero = Expr::lit(0);
+    let axis = |r: &Term, present: Option<(&Term, &Thm)>| -> Result<_, Error> {
+        let zero = Term::lit(0);
         if let Some((gap, sum)) = present {
-            let one = Expr::lit(1);
+            let one = Term::lit(1);
             let multiple = nn.clone() * one.clone();
             let eq = chain_of(&[
                 sum.clone(),
@@ -654,7 +654,7 @@ fn corner_result(
             let multiple = nn.clone() * zero.clone();
             let eq = add_congr(&refl(r)?, &sym(&peano::mul_zero_at(nn)?)?)?;
             let t = crate::recorder::z_intro(r, &multiple, r, &zero, &eq)?;
-            let bit = or_intro_left(&refl(&zero)?, &Prop::Eq(zero.clone(), Expr::lit(1)))?;
+            let bit = or_intro_left(&refl(&zero)?, &Prop::Eq(zero.clone(), Term::lit(1)))?;
             Ok((zero.clone(), r.clone(), zero, t, bit))
         }
     };
@@ -662,8 +662,8 @@ fn corner_result(
     let (cy, w, z, ye, y_bit) = axis(b, ay)?;
     let norm = corner_norm(&[u.clone(), v.clone(), w.clone(), z.clone()], n, value, apart)?;
     let slack = crate::open!(bound, "__corner_slack", |h| {
-        let goal = Prop::Eq(Expr::lit(3) * n.clone() + Expr::var("kz"), nn.clone() * nn.clone());
-        exists_intro(&goal, "kz", &Expr::var("__corner_slack"), &h)
+        let goal = Prop::Eq(Term::lit(3) * n.clone() + Term::var("kz"), nn.clone() * nn.clone());
+        exists_intro(&goal, "kz", &Term::var("__corner_slack"), &h)
     })?;
     let bits = and_intro(&x_bit, &y_bit)?;
     let proof = [&bits, &xe, &ye, &norm].into_iter().rev().try_fold(slack, |rest, h| {
@@ -699,9 +699,9 @@ fn rename_case_slack(t: &Thm) -> Result<Thm, Error> {
         }),
         Prop::Exists(name, body) => {
             let binder = "__case_slack";
-            let template = subst(body, name, &Expr::var(binder))?;
+            let template = subst(body, name, &Term::var(binder))?;
             crate::open!(t.clone(), "__case_slack_witness", |h| {
-                exists_intro(&template, binder, &Expr::var("__case_slack_witness"), &h)
+                exists_intro(&template, binder, &Term::var("__case_slack_witness"), &h)
             })
         }
         _ => Err(Error::Shape("corner case has no existential bound")),
@@ -730,22 +730,22 @@ impl TriangleCorner {
 }
 
 struct Square<'a> {
-    a: &'a Expr,
-    b: &'a Expr,
-    x: &'a Expr,
-    y: &'a Expr,
-    nn: &'a Expr,
+    a: &'a Term,
+    b: &'a Term,
+    x: &'a Term,
+    y: &'a Term,
+    nn: &'a Term,
     ax: &'a Thm,
     by: &'a Thm,
 }
 
 impl Square<'_> {
-    fn triangle(&self, reflected: bool, kt: &Expr, sum: &Thm) -> Result<Thm, Error> {
+    fn triangle(&self, reflected: bool, kt: &Term, sum: &Thm) -> Result<Thm, Error> {
         use crate::recorder::{and_elim_left, and_elim_right};
         let Self { a, b, x, y, nn, ax, by } = *self;
         let (p, q, d, e) = if reflected { (x, y, a, b) } else { (a, b, x, y) };
         let split = crate::at!(triangle_split_stated()?, nn, q, p)?;
-        let finish = |corner: TriangleCorner, n: &Expr, value: &Thm, apart: Option<&Thm>, bound: &Thm| {
+        let finish = |corner: TriangleCorner, n: &Term, value: &Thm, apart: Option<&Thm>, bound: &Thm| {
             // The reflected point is the negative of the original point
             // translated by (N,N). A local corner (cx,cy) therefore maps to
             // (1-cx,1-cy), not to (1+cx,1+cy).
@@ -754,8 +754,8 @@ impl Square<'_> {
             let ay = cy.then_some((y, by));
             corner_result(a, b, nn, ax, ay, n, value, apart, bound)
         };
-        let lift_le = |h: &Thm, w: &Expr| {
-            let Prop::Eq(Expr::Add(lhs, _), rhs) = h.concl() else {
+        let lift_le = |h: &Thm, w: &Term| {
+            let Prop::Eq(Term::Add(lhs, _), rhs) = h.concl() else {
                 return Err(Error::Shape("corner comparison needs an additive witness"));
             };
             le_intro(lhs, rhs, w, h)
@@ -763,13 +763,13 @@ impl Square<'_> {
         let same = |h: &Thm| {
             crate::open!(and_elim_left(h)?, "__corner_j1", |h1| {
                 crate::open!(and_elim_right(h)?, "__corner_j2", |h2| {
-                    let j1 = Expr::var("__corner_j1");
-                    let j2 = Expr::var("__corner_j2");
+                    let j1 = Term::var("__corner_j1");
+                    let j2 = Term::var("__corner_j2");
                     let pn = crate::at!(crate::eisenstein::norm_nat_total()?, p, q)?;
                     crate::open!(pn, "__corner_d", |distance| {
                         crate::open!(distance, "__corner_n", |norm| {
-                            let kd = Expr::var("__corner_d");
-                            let n = Expr::var("__corner_n");
+                            let kd = Term::var("__corner_d");
+                            let n = Term::var("__corner_n");
                             let apart = and_elim_left(&norm)?;
                             let value = and_elim_right(&norm)?;
                             let zero = crate::close!(rename_case_slack(&case_zero_stated()?)?, "a", "b", "kd", "k", "n", "N", "j1", "j2")?;
@@ -787,7 +787,7 @@ impl Square<'_> {
         };
         let mixed = |h: &Thm, beta: bool| {
             crate::open!(h.clone(), "__corner_far", |far| {
-                let j = Expr::var("__corner_far");
+                let j = Term::var("__corner_far");
                 let (less, other) = if beta { (d, q) } else { (e, p) };
                 let n = (less.clone() * less.clone() + less.clone() * other.clone())
                     + other.clone() * other.clone();
@@ -822,7 +822,7 @@ impl Square<'_> {
 /// Below the diagonal use the triangle at `(a,b)`. Above it use `fold_triangle`
 /// and apply exactly the same triangle split at the reflected coordinates.
 pub(crate) fn square_corner_stated() -> Result<Thm, Error> {
-    let v = Expr::var;
+    let v = Term::var;
     let (a, b, x, y, nn) = (v("a"), v("b"), v("x"), v("y"), v("N"));
     let sum = a.clone() + b.clone();
     let t = crate::under!(Prop::Eq(a.clone() + x.clone(), nn.clone()), |ax| {
@@ -871,9 +871,9 @@ mod tests {
         use TriangleCorner::{Beta, Omega, Zero};
         let (a, b, x, y, nn, kt) = (2, 9, 8, 1, 10, 1);
         assert!(a + b > nn && b > 2 * a);
-        let [a, b, x, y, nn, kt] = [a, b, x, y, nn, kt].map(Expr::lit);
-        let prove_sum = |a: &Expr, b: &Expr| {
-            let (Expr::Lit(i), Expr::Lit(j)) = (a, b) else { unreachable!() };
+        let [a, b, x, y, nn, kt] = [a, b, x, y, nn, kt].map(Term::lit);
+        let prove_sum = |a: &Term, b: &Term| {
+            let (Term::Lit(i), Term::Lit(j)) = (a, b) else { unreachable!() };
             crate::recorder::eval_lit(crate::kernel::Op::Add, *i, *j)
         };
         let folded = crate::at!(fold_triangle_stated()?, &a, &b, &x, &y, &nn, &kt)?;

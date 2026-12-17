@@ -2,7 +2,7 @@
 //!
 //! A definition names a term. `double | x | x + x` says that wherever
 //! `double(a)` is written, the term meant is `a + a`. It adds no axiom: the
-//! kernel has no rule for `Expr::App`, and `mk` refuses a theorem that still
+//! kernel has no rule for `Term::App`, and `mk` refuses a theorem that still
 //! mentions one, so a name cannot reach a proof. `expand` rewrites every
 //! application to the body it names, and what the kernel then checks is the
 //! expansion. `peano::TRUSTED` does not grow.
@@ -19,14 +19,14 @@
 //! mentions its own name instead of accepting a definition it cannot unfold.
 
 use crate::chain;
-use crate::kernel::{self, Expr, Prop};
+use crate::kernel::{self, Term, Prop};
 
 /// One definition: a name, its parameters, and the term it stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Def {
     pub name: String,
     pub params: Vec<String>,
-    pub body: Expr,
+    pub body: Term,
 }
 
 /// A definition whose body is a proposition.
@@ -175,7 +175,7 @@ impl Defs {
     }
 
     /// What `name(args)` means, as a proposition.
-    pub fn expand_prop_name(&self, name: &str, args: &[Expr]) -> Result<Prop, String> {
+    pub fn expand_prop_name(&self, name: &str, args: &[Term]) -> Result<Prop, String> {
         let def = self
             .proposition(name)
             .ok_or_else(|| format!("`{}` is not a proposition-valued definition", name))?;
@@ -251,23 +251,23 @@ impl Defs {
     /// and the call graph is acyclic. The kernel is what checks the result, so a
     /// wrong body cannot make anything provable, it only makes the expansion say
     /// something else.
-    pub fn expand(&self, e: &Expr) -> Result<Expr, String> {
+    pub fn expand(&self, e: &Term) -> Result<Term, String> {
         match e {
-            Expr::Var(_) | Expr::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
-            Expr::Succ(a) => Ok(Expr::Succ(Box::new(self.expand(a)?))),
-            Expr::Add(a, c) => Ok(Expr::Add(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
-            Expr::Mul(a, c) => Ok(Expr::Mul(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
-            Expr::Apply(f, args) => Ok(Expr::Apply(
+            Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
+            Term::Succ(a) => Ok(Term::Succ(Box::new(self.expand(a)?))),
+            Term::Add(a, c) => Ok(Term::Add(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
+            Term::Mul(a, c) => Ok(Term::Mul(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
+            Term::Apply(f, args) => Ok(Term::Apply(
                 Box::new(self.expand(f)?),
-                args.iter().map(|a| self.expand(a)).collect::<Result<Vec<Expr>, String>>()?,
+                args.iter().map(|a| self.expand(a)).collect::<Result<Vec<Term>, String>>()?,
             )),
-            Expr::Sym(f, args) => Ok(Expr::Sym(
+            Term::Sym(f, args) => Ok(Term::Sym(
                 f.clone(),
                 args.iter()
                     .map(|a| self.expand(a))
                     .collect::<Result<_, _>>()?,
             )),
-            Expr::App(f, args) => {
+            Term::App(f, args) => {
                 let def = self
                     .get(f)
                     .ok_or_else(|| format!("`{}` is not a definition", f))?;
@@ -279,16 +279,16 @@ impl Defs {
                         args.len()
                     ));
                 }
-                let args: Vec<Expr> = args
+                let args: Vec<Term> = args
                     .iter()
                     .map(|a| self.expand(a))
                     .collect::<Result<_, _>>()?;
                 let expanded = self.expand(&def.body)?;
-                // One pass over the body for every parameter together. `Expr` has
+                // One pass over the body for every parameter together. `Term` has
                 // no binders, so nothing is captured either way; what a single pass
                 // keeps is that an argument mentioning another parameter's name is
                 // not rewritten by that parameter's own pass.
-                let pairs: Vec<(&str, &Expr)> = def
+                let pairs: Vec<(&str, &Term)> = def
                     .params
                     .iter()
                     .map(|p| p.as_str())
@@ -335,7 +335,7 @@ impl Defs {
     }
 
     /// Parse a term written with names and return what it means.
-    pub fn term(&self, s: &str) -> Result<Expr, String> {
+    pub fn term(&self, s: &str) -> Result<Term, String> {
         let e = chain::term_of(s)?;
         self.expand(&e)
     }
@@ -398,43 +398,43 @@ fn is_name(s: &str) -> bool {
 }
 
 /// The first free variable of the body that is not one of `params`.
-fn free_outside(e: &Expr, params: &[String]) -> Option<String> {
+fn free_outside(e: &Term, params: &[String]) -> Option<String> {
     match e {
-        Expr::Var(v) => {
+        Term::Var(v) => {
             if params.iter().any(|p| p == v) {
                 None
             } else {
                 Some(v.clone())
             }
         }
-        Expr::Lit(_) => { sigha_base::law!(catchall); None },
-        Expr::Succ(a) => free_outside(a, params),
-        Expr::Add(a, c) | Expr::Mul(a, c) => free_outside(a, params).or_else(|| free_outside(c, params)),
-        Expr::App(_, args) | Expr::Sym(_, args) => args.iter().find_map(|a| free_outside(a, params)),
-        Expr::Apply(f, args) => {
+        Term::Lit(_) => { sigha_base::law!(catchall); None },
+        Term::Succ(a) => free_outside(a, params),
+        Term::Add(a, c) | Term::Mul(a, c) => free_outside(a, params).or_else(|| free_outside(c, params)),
+        Term::App(_, args) | Term::Sym(_, args) => args.iter().find_map(|a| free_outside(a, params)),
+        Term::Apply(f, args) => {
             free_outside(f, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
         }
     }
 }
 
 /// Every definition name the term calls, in the order they appear.
-fn called(e: &Expr) -> Vec<String> {
+fn called(e: &Term) -> Vec<String> {
     let mut out = Vec::new();
-    fn go(e: &Expr, out: &mut Vec<String>) {
+    fn go(e: &Term, out: &mut Vec<String>) {
         match e {
-            Expr::Var(_) | Expr::Lit(_) => {}
-            Expr::Succ(a) => go(a, out),
-            Expr::Add(a, c) | Expr::Mul(a, c) => {
+            Term::Var(_) | Term::Lit(_) => {}
+            Term::Succ(a) => go(a, out),
+            Term::Add(a, c) | Term::Mul(a, c) => {
                 go(a, out);
                 go(c, out);
             }
-            Expr::Apply(f, args) => {
+            Term::Apply(f, args) => {
                 go(f, out);
                 for a in args {
                     go(a, out);
                 }
             }
-            Expr::App(f, args) | Expr::Sym(f, args) => {
+            Term::App(f, args) | Term::Sym(f, args) => {
                 out.push(f.clone());
                 for a in args {
                     go(a, out);

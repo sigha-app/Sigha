@@ -13,7 +13,7 @@
 //! case split is `or_elim`, and the arithmetic is `add_comm`, `add_assoc` and the
 //! two product equations. Nothing goes through `prove`.
 
-use crate::{Error, Expr, Prop, Thm};
+use crate::{Error, Term, Prop, Thm};
 use crate::recorder::{
     add_congr, all_intro, assume, exists_elim, exists_intro, imp_intro, or_elim,
     or_intro_left, or_intro_right, refl, succ_add_ax, succ_congr, succ_mul_ax, sym, trans,
@@ -22,30 +22,30 @@ use crate::recorder::{
 use crate::peano;
 
 /// `S(S(0))`: two as the successor chain the product equations read.
-fn two() -> Expr {
-    Expr::Succ(Box::new(Expr::Succ(Box::new(Expr::Lit(0)))))
+fn two() -> Term {
+    Term::Succ(Box::new(Term::Succ(Box::new(Term::Lit(0)))))
 }
 
 /// `S(0)`: one, in the same spelling.
-fn one() -> Expr {
-    Expr::Succ(Box::new(Expr::Lit(0)))
+fn one() -> Term {
+    Term::Succ(Box::new(Term::Lit(0)))
 }
 
 /// `n = 2*k` for some `k`.
-pub fn even(n: &Expr) -> Prop {
+pub fn even(n: &Term) -> Prop {
     Prop::Exists(
         "k".to_string(),
-        Box::new(Prop::Eq(n.clone(), two() * Expr::var("k"))),
+        Box::new(Prop::Eq(n.clone(), two() * Term::var("k"))),
     )
 }
 
 /// `n = 2*k + 1` for some `k`.
-pub fn odd(n: &Expr) -> Prop {
+pub fn odd(n: &Term) -> Prop {
     Prop::Exists(
         "k".to_string(),
         Box::new(Prop::Eq(
             n.clone(),
-            (two() * Expr::var("k")) + one(),
+            (two() * Term::var("k")) + one(),
         )),
     )
 }
@@ -55,14 +55,14 @@ pub fn even_zero() -> Result<Thm, Error> {
     // `2*k = k + k`: the definition of `*` twice, the zero product, and `+ 0`.
     // A closure and not a `fn`: a named function that builds a `Thm` is a theorem
     // the index has to account for, and this is a step inside a proof.
-        let twice = |k: &Expr| -> Result<Thm, Error> {
+        let twice = |k: &Term| -> Result<Thm, Error> {
             trans(
                 &succ_mul_ax(&one(), k)?, // S(S 0)*k = k + S(0)*k
                 &trans(
                     &add_congr(
                         &refl(k)?,
                         &trans(
-                            &succ_mul_ax(&Expr::Lit(0), k)?, // S(0)*k = k + 0*k
+                            &succ_mul_ax(&Term::Lit(0), k)?, // S(0)*k = k + 0*k
                             &add_congr(&refl(k)?, &zero_mul_ax(k)?)?, // = k + 0
                         )?,
                     )?, // = k + (k + 0)
@@ -70,20 +70,20 @@ pub fn even_zero() -> Result<Thm, Error> {
                 )?,
             )
         };
-    let zero = Expr::Lit(0);
+    let zero = Term::Lit(0);
     // 0 = 2*0, from 2*0 = 0 + 0 = 0
     let spine = trans(
         &refl(&zero)?,
         &sym(&trans(&twice(&zero)?, &peano::add_zero_at(&zero)?)?)?,
     )?;
-    exists_intro(&Prop::Eq(zero.clone(), two() * Expr::var("k")), "k", &zero, &spine)
+    exists_intro(&Prop::Eq(zero.clone(), two() * Term::var("k")), "k", &zero, &spine)
 }
 
 /// `forall k. even (2*k)`: two times anything is even, at the witness itself.
 pub fn even_two_k() -> Result<Thm, Error> {
-    let k = Expr::var("k");
+    let k = Term::var("k");
     let two_k = two() * k.clone();
-    let body = Prop::Eq(two_k.clone(), two() * Expr::var("k"));
+    let body = Prop::Eq(two_k.clone(), two() * Term::var("k"));
     let at_witness = exists_intro(&body, "k", &k, &refl(&two_k)?)?;
     all_intro("k", &at_witness)
 }
@@ -94,33 +94,33 @@ pub fn even_two_k() -> Result<Thm, Error> {
 /// hypothesis: if `n` is `2k` then `S n` is `2k + 1`, which is odd at `k`; if `n`
 /// is `2k + 1` then `S n` is `2k + 2`, which is even at `k + 1`.
 pub fn even_or_odd() -> Result<Thm, Error> {
-    let n = Expr::var("n");
+    let n = Term::var("n");
     let motive = Prop::Or(Box::new(even(&n)), Box::new(odd(&n)));
 
-    let base = or_intro_left(&even_zero()?, &odd(&Expr::Lit(0)))?;
+    let base = or_intro_left(&even_zero()?, &odd(&Term::Lit(0)))?;
 
     let step = {
         let ih = assume(motive.clone())?;
-        let succ_n = Expr::Succ(Box::new(n.clone()));
+        let succ_n = Term::Succ(Box::new(n.clone()));
         // `x + 1 = S x`: `+` is defined on its right argument, so the one has to
         // cross to the left first.
-        let plus_one = |x: &Expr| -> Result<Thm, Error> {
+        let plus_one = |x: &Term| -> Result<Thm, Error> {
             trans(
                 &peano::add_comm_at(x, &one())?, // x + S(0) = S(0) + x
                 &trans(
-                    &succ_add_ax(&Expr::Lit(0), x)?, // = S(0 + x)
+                    &succ_add_ax(&Term::Lit(0), x)?, // = S(0 + x)
                     &succ_congr(&zero_add_ax(x)?)?, // = S x
                 )?,
             )
         };
-        let twice = |k: &Expr| -> Result<Thm, Error> {
+        let twice = |k: &Term| -> Result<Thm, Error> {
             trans(
                 &succ_mul_ax(&one(), k)?, // S(S 0)*k = k + S(0)*k
                 &trans(
                     &add_congr(
                         &refl(k)?,
                         &trans(
-                            &succ_mul_ax(&Expr::Lit(0), k)?, // S(0)*k = k + 0*k
+                            &succ_mul_ax(&Term::Lit(0), k)?, // S(0)*k = k + 0*k
                             &add_congr(&refl(k)?, &zero_mul_ax(k)?)?, // = k + 0
                         )?,
                     )?, // = k + (k + 0)
@@ -133,7 +133,7 @@ pub fn even_or_odd() -> Result<Thm, Error> {
         // `n = 2k`, so `S n = 2k + 1` is odd at `k`.
         let from_even = {
             let hyp = assume(even(&n))?;
-            let k0 = Expr::var("k0");
+            let k0 = Term::var("k0");
             let inner = Prop::Eq(n.clone(), two() * k0.clone());
             let h = assume(inner.clone())?;
             // S n = S(2k0) = 2k0 + 1
@@ -142,7 +142,7 @@ pub fn even_or_odd() -> Result<Thm, Error> {
                 &sym(&plus_one(&(two() * k0.clone()))?)?,
             )?;
             let is_odd = exists_intro(
-                &Prop::Eq(succ_n.clone(), (two() * Expr::var("k")) + one()),
+                &Prop::Eq(succ_n.clone(), (two() * Term::var("k")) + one()),
                 "k",
                 &k0,
                 &at_succ,
@@ -155,7 +155,7 @@ pub fn even_or_odd() -> Result<Thm, Error> {
         // `n = 2k + 1`, so `S n = (2k + 1) + 1 = 2k + (1 + 1) = 2(k + 1)`.
         let from_odd = {
             let hyp = assume(odd(&n))?;
-            let k0 = Expr::var("k0");
+            let k0 = Term::var("k0");
             let two_k = two() * k0.clone();
             let inner = Prop::Eq(n.clone(), two_k.clone() + one());
             let h = assume(inner.clone())?;
@@ -168,7 +168,7 @@ pub fn even_or_odd() -> Result<Thm, Error> {
             let regrouped = peano::add_assoc_at(&two_k, &one(), &one())?;
             // 1 + 1 = 2, and 2*1 = 2, so 2k0 + (1+1) = 2k0 + 2*1
             let one_plus_one = trans(
-                &succ_add_ax(&Expr::Lit(0), &one())?, // S(0) + S(0) = S(0 + S(0))
+                &succ_add_ax(&Term::Lit(0), &one())?, // S(0) + S(0) = S(0 + S(0))
                 &succ_congr(&zero_add_ax(&one())?)?, // = S(S(0))
             )?;
             let two_times_one = trans(
@@ -186,7 +186,7 @@ pub fn even_or_odd() -> Result<Thm, Error> {
             let spine = trans(&opened_one, &trans(&to_product, &sym(&distrib)?)?)?;
             let witness = k0.clone() + one();
             let is_even = exists_intro(
-                &Prop::Eq(succ_n.clone(), two() * Expr::var("k")),
+                &Prop::Eq(succ_n.clone(), two() * Term::var("k")),
                 "k",
                 &witness,
                 &spine,
@@ -224,9 +224,9 @@ mod script_probe {
     #[test]
     fn even_two_k_as_a_script() -> Result<(), Error> {
         let hand = super::even_two_k().expect("hand");
-        let k = Expr::var("k");
+        let k = Term::var("k");
         let two_k = two() * k.clone();
-        let body = Prop::Eq(two_k.clone(), two() * Expr::var("k"));
+        let body = Prop::Eq(two_k.clone(), two() * Term::var("k"));
         let at = crate::exists_at!(body, "k", k.clone(), refl(&two_k)?)?;
         let script = crate::close!(at, "k")?;
         crate::tactics::report_probe("even_two_k", &hand, &script);

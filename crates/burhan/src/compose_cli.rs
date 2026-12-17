@@ -34,7 +34,7 @@
 //! An edge is a term and not a name: theorem `A` points at theorem `B` when the right
 //! side of `A`'s equation is the left side of `B`'s, both printed canonically by
 //! `artifact::show_term`. That is the match `trans` makes - the kernel compares the two
-//! middle terms by `Expr` equality - so a pair this command calls a match is a pair the
+//! middle terms by `Term` equality - so a pair this command calls a match is a pair the
 //! kernel will compose, and `--search` is where that claim is cashed.
 //!
 //! Exit: 0 when the question was answered, 1 when a chain or a composition was refused,

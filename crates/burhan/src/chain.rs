@@ -71,9 +71,9 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
     Ok(out)
 }
 
-fn atom(t: &[Tok], i: &mut usize) -> Result<Expr, String> {
+fn atom(t: &[Tok], i: &mut usize) -> Result<Term, String> {
     match t.get(*i) {
-        Some(Tok::Num(n)) => { *i += 1; Ok(Expr::lit(*n)) }
+        Some(Tok::Num(n)) => { *i += 1; Ok(Term::lit(*n)) }
         // `name(a, b)`: a definition applied to its arguments. The reader does
         // not know what the name means; `defs::Defs::expand` does, and the
         // kernel refuses a term that still carries one.
@@ -83,7 +83,7 @@ fn atom(t: &[Tok], i: &mut usize) -> Result<Expr, String> {
             let mut args = Vec::new();
             if t.get(*i) == Some(&Tok::Rp) {
                 *i += 1;
-                return Ok(Expr::App(f, args));
+                return Ok(Term::App(f, args));
             }
             loop {
                 args.push(sum(t, i)?);
@@ -95,9 +95,9 @@ fn atom(t: &[Tok], i: &mut usize) -> Result<Expr, String> {
                     )),
                 }
             }
-            Ok(Expr::App(f, args))
+            Ok(Term::App(f, args))
         }
-        Some(Tok::Id(v)) => { *i += 1; Ok(Expr::var(v)) }
+        Some(Tok::Id(v)) => { *i += 1; Ok(Term::var(v)) }
         Some(Tok::Lp) => {
             *i += 1;
             let e = sum(t, i)?;
@@ -110,7 +110,7 @@ fn atom(t: &[Tok], i: &mut usize) -> Result<Expr, String> {
     }
 }
 
-fn prod(t: &[Tok], i: &mut usize) -> Result<Expr, String> {
+fn prod(t: &[Tok], i: &mut usize) -> Result<Term, String> {
     let mut e = atom(t, i)?;
     while t.get(*i) == Some(&Tok::Star) {
         *i += 1;
@@ -119,7 +119,7 @@ fn prod(t: &[Tok], i: &mut usize) -> Result<Expr, String> {
     Ok(e)
 }
 
-fn sum(t: &[Tok], i: &mut usize) -> Result<Expr, String> {
+fn sum(t: &[Tok], i: &mut usize) -> Result<Term, String> {
     let mut e = prod(t, i)?;
     while t.get(*i) == Some(&Tok::Plus) {
         *i += 1;
@@ -128,7 +128,7 @@ fn sum(t: &[Tok], i: &mut usize) -> Result<Expr, String> {
     Ok(e)
 }
 
-pub(crate) fn term_of(s: &str) -> Result<Expr, String> {
+pub(crate) fn term_of(s: &str) -> Result<Term, String> {
     let t = lex(s)?;
     let mut i = 0;
     let e = sum(&t, &mut i)?;
@@ -153,7 +153,7 @@ pub(crate) fn prop_of(s: &str) -> Result<Prop, String> {
                 i += 1;
                 w
             } else {
-                Expr::lit(0)
+                Term::lit(0)
             };
             if i != t.len() { return Err(format!("trailing tokens in proposition `{}`", s)) }
             Ok(Prop::Le(a, b, w))
@@ -267,20 +267,20 @@ fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, String> {
 /// computed. An input's witness is never a wildcard: it is a hypothesis.
 fn same(got: &Prop, stated: &Prop) -> bool {
     match (got, stated) {
-        (Prop::Le(a1, b1, _), Prop::Le(a2, b2, w2)) => a1 == a2 && b1 == b2 && (*w2 == Expr::var("_") || false),
+        (Prop::Le(a1, b1, _), Prop::Le(a2, b2, w2)) => a1 == a2 && b1 == b2 && (*w2 == Term::var("_") || false),
         _ => got == stated,
     }
 }
 
-fn se(e: &Expr) -> String { peano::show_term(e) }
+fn se(e: &Term) -> String { peano::show_term(e) }
 
-fn walk_nodes(e: &Expr, f: &mut dyn FnMut(&Expr)) {
+fn walk_nodes(e: &Term, f: &mut dyn FnMut(&Term)) {
     match e {
-        Expr::Var(_) | Expr::Lit(_) => {}
-        Expr::Succ(a) => { walk_nodes(a, f); f(e) }
-        Expr::App(_, args) | Expr::Sym(_, args) => { for a in args { walk_nodes(a, f) } f(e) }
-        Expr::Apply(head, args) => { walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
-        Expr::Add(a, c) | Expr::Mul(a, c) => { walk_nodes(a, f); walk_nodes(c, f); f(e) }
+        Term::Var(_) | Term::Lit(_) => {}
+        Term::Succ(a) => { walk_nodes(a, f); f(e) }
+        Term::App(_, args) | Term::Sym(_, args) => { for a in args { walk_nodes(a, f) } f(e) }
+        Term::Apply(head, args) => { walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
+        Term::Add(a, c) | Term::Mul(a, c) => { walk_nodes(a, f); walk_nodes(c, f); f(e) }
     }
 }
 
@@ -299,7 +299,7 @@ pub fn check_file(path: &str) -> Result<String, String> {
 
 /// Check a chain given as text.
 pub fn check_text(text: &str) -> Result<String, String> {
-    let mut claim_term: Option<Expr> = None;
+    let mut claim_term: Option<Term> = None;
     let mut key = String::new();
     let mut inputs: Vec<(String, Prop, String)> = Vec::new();
     let mut steps: Vec<(String, String, Vec<String>, Prop)> = Vec::new();
@@ -441,10 +441,10 @@ pub fn check_text(text: &str) -> Result<String, String> {
     }
 
     // every node of the term needs a step that bounds it by u64::MAX, from inputs only
-    let max = Expr::lit(u64::MAX as u128);
-    let mut want: Vec<Expr> = Vec::new();
+    let max = Term::lit(u64::MAX as u128);
+    let mut want: Vec<Term> = Vec::new();
     walk_nodes(&term, &mut |e| want.push(e.clone()));
-    let declared: Vec<Expr> = nodes
+    let declared: Vec<Term> = nodes
         .iter()
         .map(|(t, _)| term_of(t).and_then(|e| defs.expand(&e)))
         .collect::<Result<Vec<_>, String>>()?;
@@ -508,7 +508,7 @@ pub fn check_text(text: &str) -> Result<String, String> {
 ///
 /// Public so a test can bind it to the function the key names: a chain whose
 /// term is not the function's term proves something, just not about the code.
-pub fn claim_term(text: &str) -> Result<Expr, String> {
+pub fn claim_term(text: &str) -> Result<Term, String> {
     let mut after = false;
     for raw in text.lines() {
         let line = raw.trim();
@@ -561,9 +561,9 @@ mod tests {
     /// swapped, or one of them started reading the other's operator, this fails.
     #[test]
     fn multiplication_binds_tighter_than_addition() {
-        let two = Expr::Lit(2);
-        let three = Expr::Lit(3);
-        let four = Expr::Lit(4);
+        let two = Term::Lit(2);
+        let three = Term::Lit(3);
+        let four = Term::Lit(4);
         assert_eq!(
             term_of("2+3*4").expect("the term parses"),
             two.clone() + (three.clone() * four.clone())
@@ -583,7 +583,7 @@ mod tests {
     fn brackets_override_the_precedence() {
         assert_eq!(
             term_of("(2+3)*4").expect("the term parses"),
-            (Expr::Lit(2) + Expr::Lit(3)) * Expr::Lit(4)
+            (Term::Lit(2) + Term::Lit(3)) * Term::Lit(4)
         );
     }
 
@@ -596,9 +596,9 @@ mod tests {
     /// about the shape.
     #[test]
     fn a_chain_of_products_nests_to_the_left() {
-        let expected = ((((Expr::Lit(6) * Expr::Lit(5)) * Expr::Lit(4)) * Expr::Lit(3))
-            * Expr::Lit(2))
-            * Expr::Lit(1);
+        let expected = ((((Term::Lit(6) * Term::Lit(5)) * Term::Lit(4)) * Term::Lit(3))
+            * Term::Lit(2))
+            * Term::Lit(1);
         assert_eq!(term_of("6*5*4*3*2*1").expect("the term parses"), expected);
     }
 

@@ -74,5 +74,5 @@ pub mod t2;
 pub mod tensor;
 pub mod measure;
 
-pub use kernel::{Error, Expr, Prop, Thm};
+pub use kernel::{Error, Term, Prop, Thm};
 

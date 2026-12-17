@@ -16,7 +16,7 @@
 //! and the two associativities written out - `sum_equal` is gone from this file,
 //! so nothing here is a normal form a search found.
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_elim, all_intro, and_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, le_elim, le_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym, z_intro};
 use crate::order;
 use crate::peano;
@@ -27,19 +27,19 @@ use crate::total;
 /// Written as the kernel's `<=` on the two sums, so the witness is the same
 /// witness `le_intro` takes and the statement is a `Prop` the kernel already
 /// has: nothing here is a new relation.
-pub fn zle(a: &Expr, b: &Expr, c: &Expr, d: &Expr, k: &Expr) -> Prop {
+pub fn zle(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Prop {
     Prop::Le(a.clone() + d.clone(), c.clone() + b.clone(), k.clone())
 }
 
 /// The two sides of `ZLe`, as the `<=` the kernel sees.
-fn sides(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> (Expr, Expr) {
+fn sides(a: &Term, b: &Term, c: &Term, d: &Term) -> (Term, Term) {
     (a.clone() + d.clone(), c.clone() + b.clone())
 }
 
 /// `forall a b. ZLe(a, b, a, b, 0)`: an integer is at most itself.
-pub fn z_le_refl(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn z_le_refl(a: &Term, b: &Term) -> Result<Thm, Error> {
     let (left, right) = sides(a, b, a, b);
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let eq = peano::add_zero_at(&left)?; // (a + b) + 0 = (a + b)
     let le = le_intro(&left, &right, &zero, &eq)?;
     let t = all_intro("b", &le)?;
@@ -53,12 +53,12 @@ pub fn z_le_refl(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// antisymmetric (`order::le_antisym_at`), which gives `a + d = c + b`, and that
 /// is the pair equality `z_intro` takes.
 pub fn z_le_antisym(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    k: &Expr,
-    j: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
+    k: &Term,
+    j: &Term,
 ) -> Result<Thm, Error> {
     let first = assume(zle(a, b, c, d, k))?;
     let second = assume(zle(c, d, a, b, j))?;
@@ -82,11 +82,11 @@ pub fn z_le_antisym(
 /// `a - b <= 0` is `a + 0 <= 0 + b`, and `-(a - b)` is `b - a`, whose own reading
 /// is `0 + a <= b + 0`. The two statements are the same `a <= b` with the zero
 /// clauses on opposite ends, so the proof is two commutations and no arithmetic.
-pub fn z_le_neg(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
-    let h = assume(zle(a, b, &Expr::lit(0), &Expr::lit(0), k))?;
-    let moved_left = crate::order::le_congr_left(&sym(&peano::add_comm_at(a, &Expr::lit(0))?)?, &h)?;
-    let moved = crate::order::le_congr_right(&moved_left, &peano::add_comm_at(&Expr::lit(0), b)?)?;
-    let t = imp_intro(&zle(a, b, &Expr::lit(0), &Expr::lit(0), k), &moved)?;
+pub fn z_le_neg(a: &Term, b: &Term, k: &Term) -> Result<Thm, Error> {
+    let h = assume(zle(a, b, &Term::lit(0), &Term::lit(0), k))?;
+    let moved_left = crate::order::le_congr_left(&sym(&peano::add_comm_at(a, &Term::lit(0))?)?, &h)?;
+    let moved = crate::order::le_congr_right(&moved_left, &peano::add_comm_at(&Term::lit(0), b)?)?;
+    let t = imp_intro(&zle(a, b, &Term::lit(0), &Term::lit(0), k), &moved)?;
     let t = all_intro("k", &t)?;
     let t = all_intro("b", &t)?;
     all_intro("a", &t)
@@ -109,14 +109,14 @@ pub fn z_le_neg(a: &Expr, b: &Expr, k: &Expr) -> Result<Thm, Error> {
 // A struct would rename them at the one call site that names the law.
 #[allow(clippy::too_many_arguments)]
 pub fn z_le_trans(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    e: &Expr,
-    f: &Expr,
-    k: &Expr,
-    j: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
+    e: &Term,
+    f: &Term,
+    k: &Term,
+    j: &Term,
 ) -> Result<Thm, Error> {
     let first = assume(zle(a, b, c, d, k))?;
     let second = assume(zle(c, d, e, f, j))?;
@@ -210,14 +210,14 @@ pub fn z_le_trans(
 /// the disjunction carries.
 pub fn z_le_total() -> Result<Thm, Error> {
     let (a, b, c, d) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("c"),
-        Expr::var("d"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("c"),
+        Term::var("d"),
     );
     let (left, right) = sides(&a, &b, &c, &d);
-    let left_body = zle(&a, &b, &c, &d, &Expr::var("k"));
-    let right_body = zle(&c, &d, &a, &b, &Expr::var("k"));
+    let left_body = zle(&a, &b, &c, &d, &Term::var("k"));
+    let right_body = zle(&c, &d, &a, &b, &Term::var("k"));
     let goal_left = Prop::Exists("k".to_string(), Box::new(left_body.clone()));
     let goal_right = Prop::Exists("k".to_string(), Box::new(right_body.clone()));
 
@@ -230,7 +230,7 @@ pub fn z_le_total() -> Result<Thm, Error> {
     // The left disjunct: `(a + d) + k = c + b` is `ZLe(a, b, c, d, k)`.
     let left_branch = {
         let assumed = assume(*p.clone())?;
-        let k = Expr::var("__k");
+        let k = Term::var("__k");
         let body = Prop::Eq(left.clone() + k.clone(), right.clone());
         let h = assume(body.clone())?;
         let le = le_intro(&left, &right, &k, &h)?; // ZLe(a, b, c, d, __k)
@@ -243,7 +243,7 @@ pub fn z_le_total() -> Result<Thm, Error> {
     // The right disjunct, the same way round.
     let right_branch = {
         let assumed = assume(*q.clone())?;
-        let k = Expr::var("__k");
+        let k = Term::var("__k");
         let body = Prop::Eq(right.clone() + k.clone(), left.clone());
         let h = assume(body.clone())?;
         let le = le_intro(&right, &left, &k, &h)?; // ZLe(c, d, a, b, __k)
@@ -270,12 +270,12 @@ pub fn z_le_total() -> Result<Thm, Error> {
 /// `(c+b)*m` is `c*m + b*m`, which is the claim. Three distribution steps and
 /// one congruence, no normal form and no search.
 pub fn z_le_scale(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    k: &Expr,
-    m: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
+    k: &Term,
+    m: &Term,
 ) -> Result<Thm, Error> {
     let premise = assume(zle(a, b, c, d, k))?;
     let h = le_elim(&premise)?; // (a + d) + k = c + b
@@ -311,20 +311,20 @@ pub fn z_le_scale(
 /// are `swap_pairs` and two associativities, written out; nothing is normalised
 /// by a search.
 pub fn z_le_add(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    e: &Expr,
-    f: &Expr,
-    k: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
+    e: &Term,
+    f: &Term,
+    k: &Term,
 ) -> Result<Thm, Error> {
     // `(x+y) + (z+w) = (x+z) + (y+w)`: the two pairs exchange their second
     // members. Five steps - two associativities take the sum apart, `y` and `z`
     // swap under the first member, and the associativities put it back together.
     // A closure and not a `fn`: a named function that builds a `Thm` is a theorem
     // the index has to account for, and this one is a step inside this proof.
-    let swap_pairs = |x: &Expr, y: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+    let swap_pairs = |x: &Term, y: &Term, z: &Term, w: &Term| -> Result<Thm, Error> {
         let (zw, yw) = (z.clone() + w.clone(), y.clone() + w.clone());
         peano::chain(&[
             peano::add_assoc_at(x, y, &zw)?, // (x+y)+(z+w) = x+(y+(z+w))
@@ -370,13 +370,13 @@ pub const LABEL: &str = "derived about the integers' order";
 
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (a, b, c, d) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("c"),
-        Expr::var("d"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("c"),
+        Term::var("d"),
     );
-    let (e, f) = (Expr::var("e"), Expr::var("f"));
-    let (k, j, m) = (Expr::var("k"), Expr::var("j"), Expr::var("m"));
+    let (e, f) = (Term::var("e"), Term::var("f"));
+    let (k, j, m) = (Term::var("k"), Term::var("j"), Term::var("m"));
     Ok(vec![
         // The one theorem in this tree whose proof is a file instead of a function.
         // `proofs/z_le_refl.script` states the goal and the three steps, and
@@ -409,12 +409,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 mod tests {
     use super::*;
 
-    fn vars() -> (Expr, Expr, Expr, Expr) {
+    fn vars() -> (Term, Term, Term, Term) {
         (
-            Expr::var("a"),
-            Expr::var("b"),
-            Expr::var("c"),
-            Expr::var("d"),
+            Term::var("a"),
+            Term::var("b"),
+            Term::var("c"),
+            Term::var("d"),
         )
     }
 
@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn the_order_is_the_kernels_less_or_equal_between_two_sums() {
         let (a, b, c, d) = vars();
-        let k = Expr::var("k");
+        let k = Term::var("k");
         assert_eq!(
             zle(&a, &b, &c, &d, &k),
             Prop::Le(a.clone() + d.clone(), c.clone() + b.clone(), k.clone())
@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn antisymmetry_is_closed_and_concludes_the_pair_equality() {
         let (a, b, c, d) = vars();
-        let t = z_le_antisym(&a, &b, &c, &d, &Expr::var("k"), &Expr::var("j")).expect("antisym");
+        let t = z_le_antisym(&a, &b, &c, &d, &Term::var("k"), &Term::var("j")).expect("antisym");
         assert!(t.hyps().is_empty(), "the two inequalities are discharged");
         let mut current = t.concl().clone();
         loop {
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn a_negated_integer_at_most_zero_is_at_least_zero() {
-        let (a, b, k) = (Expr::var("za"), Expr::var("zb"), Expr::var("zk"));
+        let (a, b, k) = (Term::var("za"), Term::var("zb"), Term::var("zk"));
         let t = z_le_neg(&a, &b, &k).expect("the negation builds");
         assert!(t.hyps().is_empty(), "the negation carries no hypothesis");
         println!("z_le_neg {}", crate::peano::show(t.concl()));
@@ -464,8 +464,8 @@ mod tests {
     #[test]
     fn transitivity_adds_the_two_witnesses() {
         let (a, b, c, d) = vars();
-        let (e, f) = (Expr::var("e"), Expr::var("f"));
-        let (k, j) = (Expr::var("k"), Expr::var("j"));
+        let (e, f) = (Term::var("e"), Term::var("f"));
+        let (k, j) = (Term::var("k"), Term::var("j"));
         let t = z_le_trans(&a, &b, &c, &d, &e, &f, &k, &j).expect("trans");
         assert!(t.hyps().is_empty(), "both premises are discharged");
         let expected = zle(&a, &b, &e, &f, &(k + j));
@@ -489,8 +489,8 @@ mod tests {
         let t = z_le_total().expect("total");
         assert!(t.hyps().is_empty(), "nothing is assumed");
         let (a, b, c, d) = vars();
-        let left = Prop::Exists("k".to_string(), Box::new(zle(&a, &b, &c, &d, &Expr::var("k"))));
-        let right = Prop::Exists("k".to_string(), Box::new(zle(&c, &d, &a, &b, &Expr::var("k"))));
+        let left = Prop::Exists("k".to_string(), Box::new(zle(&a, &b, &c, &d, &Term::var("k"))));
+        let right = Prop::Exists("k".to_string(), Box::new(zle(&c, &d, &a, &b, &Term::var("k"))));
         let mut current = t.concl().clone();
         loop {
             match current {
@@ -518,13 +518,13 @@ mod tests {
 /// the distance it is on gets both bounds with the witnesses `0` and `2*c`, and
 /// an `exists` here would cost an extraction at every use.
 pub fn z_bounds_of_the_distance_left(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
     h: &Thm,
 ) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
-    let two_c = Expr::lit(2) * c.clone();
+    let zero = Term::lit(0);
+    let two_c = Term::lit(2) * c.clone();
     // `(a + 0) + 0 = c + b`, from `a = b + c`
     let s1 = peano::add_zero_at(&(a.clone() + zero.clone()))?;
     let s2 = peano::add_zero_at(a)?;
@@ -560,13 +560,13 @@ pub fn z_bounds_of_the_distance_left(
 /// `b = a + c  |-  ZLe(a, b, c, 0, 2*c) and ZLe(0, c, a, b, 0)`: the same two
 /// bounds on the other branch of the distance.
 pub fn z_bounds_of_the_distance_right(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
     h: &Thm,
 ) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
-    let two_c = Expr::lit(2) * c.clone();
+    let zero = Term::lit(0);
+    let two_c = Term::lit(2) * c.clone();
     // `(a + 0) + 2*c = c + b`, from `b = a + c`
     let r1 = crate::t2::identity(
         &((a.clone() + zero.clone()) + two_c.clone()),
@@ -602,7 +602,7 @@ mod measure_distance_bounds {
 
     #[test]
     fn the_two_branches_of_the_distance() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let (a, b, c) = (v("a"), v("b"), v("c"));
         let hl = assume(crate::subtract::sub(&a, &b, &c))?;
         let t = z_bounds_of_the_distance_left(&a, &b, &c, &hl)?;
@@ -640,7 +640,7 @@ mod the_direction_of_associativity {
     /// direction ever changes.
     #[test]
     fn both_read_left_to_right() -> Result<(), Error> {
-        let v = Expr::var;
+        let v = Term::var;
         let (x, y, z) = (v("x"), v("y"), v("z"));
         let pointwise = peano::add_assoc_at(&x, &y, &z)?;
         let universal = all_elim(&peano::add_assoc()?, &x)?;

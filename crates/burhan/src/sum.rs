@@ -10,14 +10,14 @@
 //! they are the same atoms in some order, and the proof is the composition of the two
 //! journeys.
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::peano::{add_assoc_at, add_comm_at, mul_comm_at, mul_zero_at, one_mul_at};
 use crate::recorder::{add_congr, mul_congr, refl, sym, trans};
 
 /// The atoms of a sum, left to right.
-fn atoms(t: &Expr) -> Vec<Expr> {
+fn atoms(t: &Term) -> Vec<Term> {
     match t {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let mut out = atoms(a);
             out.extend(atoms(b));
             out
@@ -27,16 +27,16 @@ fn atoms(t: &Expr) -> Vec<Expr> {
 }
 
 /// A right-nested sum of the atoms, or the atom itself when there is one.
-fn nest(atoms: &[Expr]) -> Expr {
+fn nest(atoms: &[Term]) -> Term {
     match atoms {
-        [] => Expr::lit(0),
+        [] => Term::lit(0),
         [only] => only.clone(),
         [first, rest @ ..] => first.clone() + nest(rest),
     }
 }
 
 /// `nest(v) + y = nest(v with y's atoms appended)`, by associativity.
-fn append(v: &[Expr], y: &Expr) -> Result<Thm, Error> {
+fn append(v: &[Term], y: &Term) -> Result<Thm, Error> {
     match v {
         [] => Err(Error::Shape("sum: no atoms to append to")),
         [_] => refl(&(nest(v) + y.clone())),
@@ -52,9 +52,9 @@ fn append(v: &[Expr], y: &Expr) -> Result<Thm, Error> {
 }
 
 /// `t = nest(atoms(t))`.
-fn to_nest(t: &Expr) -> Result<Thm, Error> {
+fn to_nest(t: &Term) -> Result<Thm, Error> {
     match t {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let left = to_nest(a)?;
             let right = to_nest(b)?;
             let congr = add_congr(&left, &right)?;
@@ -69,7 +69,7 @@ fn to_nest(t: &Expr) -> Result<Thm, Error> {
 }
 
 /// `x + (y + rest) = y + (x + rest)`.
-fn swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
+fn swap(x: &Term, y: &Term, rest: &Term) -> Result<Thm, Error> {
     let here = x.clone() + (y.clone() + rest.clone());
     let grouped = (x.clone() + y.clone()) + rest.clone();
     let swapped = (y.clone() + x.clone()) + rest.clone();
@@ -95,7 +95,7 @@ fn swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
 /// `a + (b + 0) = a + (0 + b)` and called it `0 + (a + b)`, and `trans` refused it with
 /// `Mismatch("trans: the middle terms differ")`. That refusal is why seven goals whose
 /// two sides hold the same atoms stopped anyway.
-fn bubble(v: &[Expr], k: usize) -> Result<Thm, Error> {
+fn bubble(v: &[Term], k: usize) -> Result<Thm, Error> {
     if k == 0 || v.len() <= 1 {
         return refl(&nest(v));
     }
@@ -116,11 +116,11 @@ fn bubble(v: &[Expr], k: usize) -> Result<Thm, Error> {
 
 /// `nest(v) = nest(sorted v)`, by insertion: the smallest atom goes to the front,
 /// then the rest sorts itself.
-fn sort_proof(v: &[Expr]) -> Result<Thm, Error> {
+fn sort_proof(v: &[Term]) -> Result<Thm, Error> {
     if v.len() <= 1 {
         return refl(&nest(v));
     }
-    let key = |e: &Expr| crate::artifact::show_term(e);
+    let key = |e: &Term| crate::artifact::show_term(e);
     let mut smallest = 0;
     for (i, e) in v.iter().enumerate() {
         if key(e) < key(&v[smallest]) {
@@ -147,9 +147,9 @@ fn sort_proof(v: &[Expr]) -> Result<Thm, Error> {
 /// A subtree already in order comes back as `refl`, and `canonical` uses the identity when
 /// the whole term is unchanged, so a proof that closed before this step existed keeps its
 /// derivation and its step count.
-fn sort_factors(t: &Expr) -> Result<(Expr, Thm), Error> {
+fn sort_factors(t: &Term) -> Result<(Term, Thm), Error> {
     match t {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = sort_factors(a)?;
             let (b2, pb) = sort_factors(b)?;
             if &a2 == a.as_ref() && &b2 == b.as_ref() {
@@ -158,10 +158,10 @@ fn sort_factors(t: &Expr) -> Result<(Expr, Thm), Error> {
             let congr = add_congr(&pa, &pb)?;
             Ok((a2 + b2, congr))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, pa) = sort_factors(a)?;
             let (b2, pb) = sort_factors(b)?;
-            let key = |e: &Expr| crate::artifact::show_term(e);
+            let key = |e: &Term| crate::artifact::show_term(e);
             let flip = key(&b2) < key(&a2);
             // A unit or a zero factor collapses the product before the order matters:
             // `1 * x`, `x * 1`, `0 * x` and `x * 0` are four shapes the library states,
@@ -184,11 +184,11 @@ fn sort_factors(t: &Expr) -> Result<(Expr, Thm), Error> {
             if is_lit(&a2, 0) {
                 let comm = mul_comm_at(&a2, &b2)?;
                 let step = mul_zero_at(&b2)?;
-                return Ok((Expr::lit(0), trans(&trans(&congr, &comm)?, &step)?));
+                return Ok((Term::lit(0), trans(&trans(&congr, &comm)?, &step)?));
             }
             if is_lit(&b2, 0) {
                 let step = mul_zero_at(&a2)?;
-                return Ok((Expr::lit(0), trans(&congr, &step)?));
+                return Ok((Term::lit(0), trans(&congr, &step)?));
             }
             if flip {
                 let swap = mul_comm_at(&a2, &b2)?;
@@ -208,17 +208,17 @@ fn sort_factors(t: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// `t = Lit n` when `t` is built only from numerals with `+` and `*`.
-pub fn eval_numeral(t: &Expr) -> Result<(u128, Thm), Error> {
+pub fn eval_numeral(t: &Term) -> Result<(u128, Thm), Error> {
     match t {
-        Expr::Lit(n) => Ok((*n, refl(t)?)),
-        Expr::Add(a, b) => {
+        Term::Lit(n) => Ok((*n, refl(t)?)),
+        Term::Add(a, b) => {
             let (x, pa) = eval_numeral(a)?;
             let (y, pb) = eval_numeral(b)?;
             let congr = add_congr(&pa, &pb)?;
             let step = crate::recorder::eval_lit(crate::kernel::Op::Add, x, y)?;
             Ok((x + y, trans(&congr, &step)?))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (x, pa) = eval_numeral(a)?;
             let (y, pb) = eval_numeral(b)?;
             let congr = mul_congr(&pa, &pb)?;
@@ -230,12 +230,12 @@ pub fn eval_numeral(t: &Expr) -> Result<(u128, Thm), Error> {
 }
 
 /// Whether the term is the literal `n`.
-fn is_lit(t: &Expr, n: u128) -> bool {
-    matches!(t, Expr::Lit(k) if *k == n)
+fn is_lit(t: &Term, n: u128) -> bool {
+    matches!(t, Term::Lit(k) if *k == n)
 }
 
 /// `t = canonical(t)`, with the canonical form returned beside the proof.
-pub fn canonical(t: &Expr) -> Result<(Expr, Thm), Error> {
+pub fn canonical(t: &Term) -> Result<(Term, Thm), Error> {
     let (sorted, by_factors) = sort_factors(t)?;
     if &sorted == t {
         return sum_canonical(t);
@@ -246,7 +246,7 @@ pub fn canonical(t: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// The sum sort on its own: `t = canonical(t)` with the atoms ordered.
-fn sum_canonical(t: &Expr) -> Result<(Expr, Thm), Error> {
+fn sum_canonical(t: &Term) -> Result<(Term, Thm), Error> {
     let v = atoms(t);
     let flat = to_nest(t)?;
     let ordered = sort_proof(&v)?;
@@ -266,8 +266,8 @@ mod tests {
     use super::*;
     use crate::kernel::Prop;
 
-    fn v(name: &str) -> Expr {
-        Expr::var(name)
+    fn v(name: &str) -> Term {
+        Term::var(name)
     }
 
     #[test]
@@ -299,10 +299,10 @@ mod tests {
         // `recorder::eval_lit`: the arithmetic was right and the derivation was a hole, and
         // the layer's own check refused the theorem it built. A numeral step that the
         // checker cannot replay is not a step, whatever it computes.
-        let t = Expr::lit(1) + Expr::lit(0);
+        let t = Term::lit(1) + Term::lit(0);
         let (n, proof) = eval_numeral(&t).unwrap();
         assert_eq!(n, 1);
-        assert_eq!(proof.concl(), &Prop::Eq(t, Expr::lit(1)));
+        assert_eq!(proof.concl(), &Prop::Eq(t, Term::lit(1)));
         assert_eq!(
             proof.derivation_state(),
             "emittable",

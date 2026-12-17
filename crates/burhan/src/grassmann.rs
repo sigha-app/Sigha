@@ -36,7 +36,7 @@
 //!
 //! No kernel rule is added and no trusted list moves.
 
-use crate::kernel::{Error, Expr, Op, Thm};
+use crate::kernel::{Error, Term, Op, Thm};
 use crate::recorder::{and_intro, eval_lit, sym, trans, z_intro};
 use crate::pow;
 
@@ -76,46 +76,46 @@ fn sign(s: u32, t: u32) -> Option<bool> {
 /// One element: an integer coordinate per blade, each integer a pair of naturals.
 #[derive(Clone)]
 pub struct Element {
-    pub coords: Vec<(Expr, Expr)>,
+    pub coords: Vec<(Term, Term)>,
 }
 
 /// `sum_of` adds terms and keeps numerals numerals: a coordinate whose summands
 /// are all literals is the literal sum, so an instance of a law is `refl` rather
 /// than a chain of numeral rules.
-fn sum_of(terms: Vec<Expr>) -> Expr {
+fn sum_of(terms: Vec<Term>) -> Term {
     // A summand that is the numeral zero adds nothing, and leaving it in makes
     // the term the kernel has to reorder bigger for no reason: what the kernel
     // checks is the equation, and `a + 0 = a` is not a step this builder needs to
     // write down for it.
-    let kept: Vec<Expr> = terms
+    let kept: Vec<Term> = terms
         .into_iter()
-        .filter(|t| !matches!(t, Expr::Lit(0)))
+        .filter(|t| !matches!(t, Term::Lit(0)))
         .collect();
     if let Some(total) = kept
         .iter()
         .try_fold(0u128, |acc, t| Some(acc.saturating_add(numeral(t)?)))
     {
-        return Expr::lit(total);
+        return Term::lit(total);
     }
     let mut iter = kept.into_iter();
     match iter.next() {
-        None => Expr::lit(0),
+        None => Term::lit(0),
         Some(first) => iter.fold(first, |acc, t| acc + t),
     }
 }
 
 /// A coordinate that is the numeral zero contributes no table entry.
-fn is_zero_pair(pair: &(Expr, Expr)) -> bool {
-    matches!(pair.0, Expr::Lit(0)) && matches!(pair.1, Expr::Lit(0))
+fn is_zero_pair(pair: &(Term, Term)) -> bool {
+    matches!(pair.0, Term::Lit(0)) && matches!(pair.1, Term::Lit(0))
 }
 
 /// The value of a term that is numerals only, if it is one.
-fn numeral(e: &Expr) -> Option<u128> {
+fn numeral(e: &Term) -> Option<u128> {
     match e {
-        Expr::Lit(n) => Some(*n),
-        Expr::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        Expr::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
-        Expr::Mul(a, b) => Some(numeral(a)?.saturating_mul(numeral(b)?)),
+        Term::Lit(n) => Some(*n),
+        Term::Succ(a) => Some(numeral(a)?.saturating_add(1)),
+        Term::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
+        Term::Mul(a, b) => Some(numeral(a)?.saturating_mul(numeral(b)?)),
         _ => {
             sigha_base::law!(catchall);
             None
@@ -124,9 +124,9 @@ fn numeral(e: &Expr) -> Option<u128> {
 }
 
 /// `(a1 - a2) * (c1 - c2)` as the pair `(a1*c1 + a2*c2) - (a1*c2 + a2*c1)`.
-fn integer_product(a: &(Expr, Expr), b: &(Expr, Expr)) -> (Expr, Expr) {
+fn integer_product(a: &(Term, Term), b: &(Term, Term)) -> (Term, Term) {
     if is_zero_pair(a) || is_zero_pair(b) {
-        return (Expr::lit(0), Expr::lit(0));
+        return (Term::lit(0), Term::lit(0));
     }
     let (a1, a2) = (a.0.clone(), a.1.clone());
     let (c1, c2) = (b.0.clone(), b.1.clone());
@@ -138,7 +138,7 @@ fn integer_product(a: &(Expr, Expr), b: &(Expr, Expr)) -> (Expr, Expr) {
 
 /// The zero element.
 pub fn zero(n: u32) -> Element {
-    Element { coords: vec![(Expr::lit(0), Expr::lit(0)); 1usize << n] }
+    Element { coords: vec![(Term::lit(0), Term::lit(0)); 1usize << n] }
 }
 
 /// The blade `e_mask`.
@@ -148,9 +148,9 @@ pub fn blade(n: u32, mask: u32) -> Element {
         coords: (0..count)
             .map(|u| {
                 if u == mask as usize {
-                    (Expr::lit(1), Expr::lit(0))
+                    (Term::lit(1), Term::lit(0))
                 } else {
-                    (Expr::lit(0), Expr::lit(0))
+                    (Term::lit(0), Term::lit(0))
                 }
             })
             .collect(),
@@ -165,8 +165,8 @@ pub fn variables(n: u32, tag: &str) -> Element {
         coords: (0..count)
             .map(|u| {
                 (
-                    Expr::var(&format!("{tag}{u}_1")),
-                    Expr::var(&format!("{tag}{u}_2")),
+                    Term::var(&format!("{tag}{u}_1")),
+                    Term::var(&format!("{tag}{u}_2")),
                 )
             })
             .collect(),
@@ -182,11 +182,11 @@ pub fn vector(n: u32, tag: &str) -> Element {
             .map(|u| {
                 if u.count_ones() == 1 {
                     (
-                        Expr::var(&format!("{tag}{u}_1")),
-                        Expr::var(&format!("{tag}{u}_2")),
+                        Term::var(&format!("{tag}{u}_1")),
+                        Term::var(&format!("{tag}{u}_2")),
                     )
                 } else {
-                    (Expr::lit(0), Expr::lit(0))
+                    (Term::lit(0), Term::lit(0))
                 }
             })
             .collect(),
@@ -222,8 +222,8 @@ pub fn neg(x: &Element) -> Element {
 /// its table entry, and a pair that overlaps contributes nothing.
 pub fn mul(n: u32, x: &Element, y: &Element) -> Element {
     let count = 1u32 << n;
-    let mut firsts: Vec<Vec<Expr>> = vec![Vec::new(); count as usize];
-    let mut seconds: Vec<Vec<Expr>> = vec![Vec::new(); count as usize];
+    let mut firsts: Vec<Vec<Term>> = vec![Vec::new(); count as usize];
+    let mut seconds: Vec<Vec<Term>> = vec![Vec::new(); count as usize];
     for s in 0..count {
         for t in 0..count {
             let Some(positive) = sign(s, t) else { continue };
@@ -268,7 +268,7 @@ fn conjoin(parts: Vec<Thm>) -> Result<Thm, Error> {
 fn same_element(x: &Element, y: &Element) -> Result<Thm, Error> {
     let mut parts = Vec::new();
     for ((l1, l2), (r1, r2)) in x.coords.iter().zip(&y.coords) {
-        let (Expr::Lit(a), Expr::Lit(b), Expr::Lit(c), Expr::Lit(d)) = (l1, l2, r1, r2) else {
+        let (Term::Lit(a), Term::Lit(b), Term::Lit(c), Term::Lit(d)) = (l1, l2, r1, r2) else {
             return Err(Error::Shape(
                 "same_element: a coordinate is not a numeral, and comparing two polynomials is the normaliser this tree does not have",
             ));

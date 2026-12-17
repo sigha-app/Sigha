@@ -2,7 +2,7 @@
 //! a theorem about a Rust implementation or an endorsement of the policy.
 
 use crate::{
-    kernel::{Error, Expr, Prop, Thm},
+    kernel::{Error, Term, Prop, Thm},
     recorder::*,
 };
 
@@ -20,19 +20,19 @@ fn imp(a: Prop, b: Prop) -> Prop {
 fn not(a: Prop) -> Prop {
     imp(a, Prop::False)
 }
-fn eq(a: &Expr, b: &Expr) -> Prop {
+fn eq(a: &Term, b: &Term) -> Prop {
     Prop::Eq(a.clone(), b.clone())
 }
-fn le_body(a: &Expr, b: &Expr) -> Prop {
-    eq(&(a.clone() + Expr::var("k")), b)
+fn le_body(a: &Term, b: &Term) -> Prop {
+    eq(&(a.clone() + Term::var("k")), b)
 }
-fn le(a: &Expr, b: &Expr) -> Prop {
+fn le(a: &Term, b: &Term) -> Prop {
     Prop::Exists("k".into(), Box::new(le_body(a, b)))
 }
-fn interval(x: &Expr, (lo, hi): (u128, u128)) -> Prop {
-    and(le(&Expr::lit(lo), x), le(x, &Expr::lit(hi)))
+fn interval(x: &Term, (lo, hi): (u128, u128)) -> Prop {
+    and(le(&Term::lit(lo), x), le(x, &Term::lit(hi)))
 }
-fn is_pua(x: &Expr) -> Prop {
+fn is_pua(x: &Term) -> Prop {
     or(
         interval(x, PUA[0]),
         or(interval(x, PUA[1]), interval(x, PUA[2])),
@@ -41,14 +41,14 @@ fn is_pua(x: &Expr) -> Prop {
 
 // Non-strict lexicographic order: the flag must be <= the other flag. If
 // the flags also compare in reverse (so they agree), compare the code values.
-fn key_le(a: &Expr, b: &Expr) -> Prop {
+fn key_le(a: &Term, b: &Term) -> Prop {
     and(
         imp(is_pua(a), is_pua(b)),
         imp(imp(is_pua(b), is_pua(a)), le(a, b)),
     )
 }
 
-fn minimum(a: &Expr, b: &Expr, z: &Expr) -> Prop {
+fn minimum(a: &Term, b: &Term, z: &Term) -> Prop {
     and(or(eq(z, a), eq(z, b)), and(key_le(z, a), key_le(z, b)))
 }
 
@@ -78,7 +78,7 @@ fn open(t: &Thm, fresh: &str, f: impl FnOnce(&Thm) -> Result<Thm, Error>) -> Res
     let Prop::Exists(n, p) = t.concl() else {
         return Err(Error::Shape("policy open needs a witness"));
     };
-    let p = subst(p, n, &Expr::var(fresh))?;
+    let p = subst(p, n, &Term::var(fresh))?;
     let hyp = assume(p.clone())?;
     let body = f(&hyp)?;
     let carried = if body.hyps().contains(&p) {
@@ -89,20 +89,20 @@ fn open(t: &Thm, fresh: &str, f: impl FnOnce(&Thm) -> Result<Thm, Error>) -> Res
     exists_elim(t, fresh, &carried)
 }
 
-fn total(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+fn total(a: &Term, b: &Term) -> Result<Thm, Error> {
     all_elim(&all_elim(&crate::total::le_total()?, a)?, b)
 }
 
-fn le_refl(a: &Expr) -> Result<Thm, Error> {
+fn le_refl(a: &Term) -> Result<Thm, Error> {
     exists_intro(
         &le_body(a, a),
         "k",
-        &Expr::lit(0),
+        &Term::lit(0),
         &crate::peano::add_zero_at(a)?,
     )
 }
 
-fn le_decidable(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+fn le_decidable(a: &Term, b: &Term) -> Result<Thm, Error> {
     let p = le(a, b);
     let n = not(p.clone());
     split(
@@ -110,7 +110,7 @@ fn le_decidable(a: &Expr, b: &Expr) -> Result<Thm, Error> {
         |ab| or_intro_left(ab, &n),
         |ba| {
             open(ba, "__gap", |back| {
-                let gap = Expr::var("__gap");
+                let gap = Term::var("__gap");
                 let cases = all_elim(&crate::total::zero_or_succ_all()?, &gap)?;
                 split(
                     &cases,
@@ -120,17 +120,17 @@ fn le_decidable(a: &Expr, b: &Expr) -> Result<Thm, Error> {
                             &trans(&add_congr(&refl(b)?, &sym(zero)?)?, back)?,
                         )?;
                         let ab = trans(&crate::peano::add_zero_at(a)?, &sym(&b_is_a)?)?;
-                        or_intro_left(&exists_intro(&le_body(a, b), "k", &Expr::lit(0), &ab)?, &n)
+                        or_intro_left(&exists_intro(&le_body(a, b), "k", &Term::lit(0), &ab)?, &n)
                     },
                     |succ| {
                         open(succ, "__pred", |is_succ| {
-                            let pred = Expr::var("__pred");
-                            let s = Expr::Succ(Box::new(pred.clone()));
+                            let pred = Term::var("__pred");
+                            let s = Term::Succ(Box::new(pred.clone()));
                             let positive_back =
                                 trans(&add_congr(&refl(b)?, &sym(is_succ)?)?, back)?;
                             let cannot = branch(&p, |ab| {
                                 open(ab, "__forward", |forward| {
-                                    let f = Expr::var("__forward");
+                                    let f = Term::var("__forward");
                                     let composed =
                                         trans(&add_congr(forward, &refl(&s)?)?, &positive_back)?;
                                     let assoc = sym(&crate::peano::add_assoc_at(a, &f, &s)?)?;
@@ -196,10 +196,10 @@ fn decide_or(a: &Thm, b: &Thm, p: &Prop, q: &Prop) -> Result<Thm, Error> {
     )
 }
 
-fn pua_decidable(x: &Expr) -> Result<Thm, Error> {
+fn pua_decidable(x: &Term) -> Result<Thm, Error> {
     let mut cases = Vec::new();
     for (l, h) in PUA {
-        let (l, h) = (Expr::lit(l), Expr::lit(h));
+        let (l, h) = (Term::lit(l), Term::lit(h));
         cases.push(decide_and(
             &le_decidable(&l, x)?,
             &le_decidable(x, &h)?,
@@ -225,8 +225,8 @@ fn and_elim_both(t: &Thm) -> Result<(Thm, Thm), Error> {
 }
 
 fn same_or_better(
-    a: &Expr,
-    b: &Expr,
+    a: &Term,
+    b: &Term,
     pa: &Thm,
     pb: &Thm,
     a_private: bool,
@@ -261,8 +261,8 @@ fn same_or_better(
 /// picks between them takes a shape rather than eight arguments in an order
 /// nobody can read at the call site.
 struct Candidates<'a> {
-    a: &'a Expr,
-    b: &'a Expr,
+    a: &'a Term,
+    b: &'a Term,
     pa: &'a Thm,
     pb: &'a Thm,
     a_private: bool,
@@ -272,7 +272,7 @@ struct Candidates<'a> {
 
 fn choose(c: Candidates<'_>, pick_a: bool) -> Result<Thm, Error> {
     let Candidates { a, b, pa, pb, a_private: ap, b_private: bp, cmp } = c;
-    let z = Expr::var("winner");
+    let z = Term::var("winner");
     let body = minimum(a, b, &z);
     let (x, y, px, py, xp, yp) = if pick_a {
         (a, b, pa, pb, ap, bp)
@@ -294,7 +294,7 @@ fn choose(c: Candidates<'_>, pick_a: bool) -> Result<Thm, Error> {
     exists_intro(&body, "winner", x, &and_intro(&member, &pair)?)
 }
 
-fn prove_existence(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+fn prove_existence(a: &Term, b: &Term) -> Result<Thm, Error> {
     let da = pua_decidable(a)?;
     let db = pua_decidable(b)?;
     let same = |pa: &Thm, pb: &Thm, private| {
@@ -323,15 +323,15 @@ fn prove_existence(a: &Expr, b: &Expr) -> Result<Thm, Error> {
     )
 }
 
-fn reciprocal_keys_equal(a: &Expr, ab: &Thm, ba: &Thm) -> Result<Thm, Error> {
+fn reciprocal_keys_equal(a: &Term, ab: &Thm, ba: &Thm) -> Result<Thm, Error> {
     let (ab_flag, ab_tie) = and_elim_both(ab)?;
     let (ba_flag, ba_tie) = and_elim_both(ba)?;
     let ab_num = imp_elim(&ab_tie, &ba_flag)?;
     let ba_num = imp_elim(&ba_tie, &ab_flag)?;
     open(&ab_num, "__f", |af| {
         open(&ba_num, "__g", |bg| {
-            let f = Expr::var("__f");
-            let g = Expr::var("__g");
+            let f = Term::var("__f");
+            let g = Term::var("__g");
             let sum = f.clone() + g.clone();
             let back = trans(&add_congr(af, &refl(&g)?)?, bg)?;
             let a_sum = trans(&sym(&crate::peano::add_assoc_at(a, &f, &g)?)?, &back)?;
@@ -339,7 +339,7 @@ fn reciprocal_keys_equal(a: &Expr, ab: &Thm, ba: &Thm) -> Result<Thm, Error> {
                 &trans(&crate::peano::add_comm_at(&sum, a)?, &a_sum)?,
                 &sym(&zero_add_ax(a)?)?,
             )?;
-            let zero = Expr::lit(0);
+            let zero = Term::lit(0);
             let sum_zero = imp_elim(&crate::peano::add_cancel_at(&sum, &zero, a)?, &same)?;
             let f_zero = imp_elim(&crate::peano::zero_sum_at(&f, &g)?, &sum_zero)?;
             trans(
@@ -353,7 +353,7 @@ fn reciprocal_keys_equal(a: &Expr, ab: &Thm, ba: &Thm) -> Result<Thm, Error> {
     })
 }
 
-fn prove_swap(a: &Expr, b: &Expr, x: &Expr, y: &Expr) -> Result<Thm, Error> {
+fn prove_swap(a: &Term, b: &Term, x: &Term, y: &Term) -> Result<Thm, Error> {
     let ax = minimum(a, b, x);
     let by = minimum(b, a, y);
     branch(&ax, |hx| {
@@ -362,7 +362,7 @@ fn prove_swap(a: &Expr, b: &Expr, x: &Expr, y: &Expr) -> Result<Thm, Error> {
             let (my, ky) = and_elim_both(hy)?;
             // For either member picked by the other order, specialize the matching
             // bound to that member. Equivalently, transport along its membership.
-            let transport = |t: &Thm, equality: &Thm, from: &Expr, to: &Expr| {
+            let transport = |t: &Thm, equality: &Thm, from: &Term, to: &Term| {
                 // The core has no general substitution of equals in propositions.
                 // See transport_key below for the arithmetic expansion of this step.
                 transport_key(t, equality, from, to)
@@ -383,7 +383,7 @@ fn prove_swap(a: &Expr, b: &Expr, x: &Expr, y: &Expr) -> Result<Thm, Error> {
 }
 
 // Rewrite the right-hand value of a key bound along `to = old`.
-fn transport_key(t: &Thm, equal: &Thm, from: &Expr, to: &Expr) -> Result<Thm, Error> {
+fn transport_key(t: &Thm, equal: &Thm, from: &Term, to: &Term) -> Result<Thm, Error> {
     let Prop::Eq(left, old) = equal.concl() else {
         return Err(Error::Shape("policy transport needs equality"));
     };
@@ -403,12 +403,12 @@ fn transport_key(t: &Thm, equal: &Thm, from: &Expr, to: &Expr) -> Result<Thm, Er
     and_intro(&flag_to, &tie_to)
 }
 
-fn move_le_right(t: &Thm, a: &Expr, to: &Expr, equal: &Thm) -> Result<Thm, Error> {
+fn move_le_right(t: &Thm, a: &Term, to: &Term, equal: &Thm) -> Result<Thm, Error> {
     open(t, "__move_r", |h| {
         exists_intro(
             &le_body(a, to),
             "k",
-            &Expr::var("__move_r"),
+            &Term::var("__move_r"),
             &trans(h, &sym(equal)?)?,
         )
     })
@@ -419,10 +419,10 @@ fn transport_pua(t: &Thm, equal: &Thm) -> Result<Thm, Error> {
         return Err(Error::Shape("policy membership transport needs equality"));
     };
     let one = |h: &Thm, (l, r)| {
-        let (l, r) = (Expr::lit(l), Expr::lit(r));
+        let (l, r) = (Term::lit(l), Term::lit(r));
         let lower = move_le_right(&and_elim_left(h)?, &l, new, equal)?;
         let upper = open(&and_elim_right(h)?, "__move_l", |h| {
-            let k = Expr::var("__move_l");
+            let k = Term::var("__move_l");
             let eq = trans(&add_congr(equal, &refl(&k)?)?, h)?;
             exists_intro(&le_body(new, &r), "k", &k, &eq)
         })?;
@@ -455,10 +455,10 @@ fn transport_pua(t: &Thm, equal: &Thm) -> Result<Thm, Error> {
 /// by membership in the pair and a non-strict key bound against both inputs.
 pub fn pua_policy_minimum() -> Result<Thm, Error> {
     let (a, b, x, y) = (
-        Expr::var("candidate"),
-        Expr::var("current"),
-        Expr::var("x"),
-        Expr::var("y"),
+        Term::var("candidate"),
+        Term::var("current"),
+        Term::var("x"),
+        Term::var("y"),
     );
     let exists = prove_existence(&a, &b)?;
     let unique = all_intro("x", &all_intro("y", &prove_swap(&a, &b, &x, &y)?)?)?;
@@ -477,11 +477,11 @@ mod tests {
         let t = pua_policy_minimum().unwrap();
         let (a, b, x, y, z) = ("candidate", "current", "x", "y", "winner");
         let (av, bv, xv, yv, zv) = (
-            Expr::var(a),
-            Expr::var(b),
-            Expr::var(x),
-            Expr::var(y),
-            Expr::var(z),
+            Term::var(a),
+            Term::var(b),
+            Term::var(x),
+            Term::var(y),
+            Term::var(z),
         );
         let all = |name: &str, p| Prop::All(name.into(), Box::new(p));
         let expected = all(

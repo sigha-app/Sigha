@@ -4,7 +4,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{artifact, kernel::{self, Error, Thm}};
-pub(crate) use crate::kernel::{mentions, subst, Expr, Op, Prop, Side};
+pub(crate) use crate::kernel::{mentions, subst, Term, Op, Prop, Side};
 
 #[derive(Debug)]
 pub(crate) struct Step {
@@ -81,14 +81,14 @@ macro_rules! rules {
 }
 use artifact::{show_prop, show_term};
 rules! {
-    refl(e: &Expr) => [show_term(e)], [];
-    zero_add_ax(e: &Expr) => [show_term(e)], [];
-    zero_mul_ax(e: &Expr) => [show_term(e)], [];
-    succ_add_ax(a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
-    succ_mul_ax(a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
+    refl(e: &Term) => [show_term(e)], [];
+    zero_add_ax(e: &Term) => [show_term(e)], [];
+    zero_mul_ax(e: &Term) => [show_term(e)], [];
+    succ_add_ax(a: &Term, b: &Term) => [show_term(a), show_term(b)], [];
+    succ_mul_ax(a: &Term, b: &Term) => [show_term(a), show_term(b)], [];
     succ_lit(n: u128) => [n.to_string()], [];
     eval_lit(op: Op, a: u128, b: u128) => [String::from(match op { Op::Add => "add", Op::Mul => "mul" }), a.to_string(), b.to_string()], [];
-    pow_zero(a: &Expr) => [show_term(a)], [];
+    pow_zero(a: &Term) => [show_term(a)], [];
     sym(t: &Thm) => [], [t];
     succ_congr(t: &Thm) => [], [t];
     succ_inj(t: &Thm) => [], [t];
@@ -104,28 +104,28 @@ rules! {
     pow_zero_inv(p: &Thm) => [], [p];
     pow_succ_inv(p: &Thm) => [], [p];
     pow_congr(a: &Thm, b: &Thm) => [], [a, b];
-    le_intro(a: &Expr, b: &Expr, k: &Expr, t: &Thm) => [show_term(a), show_term(b), show_term(k)], [t];
+    le_intro(a: &Term, b: &Term, k: &Term, t: &Thm) => [show_term(a), show_term(b), show_term(k)], [t];
     le_elim(t: &Thm) => [], [t];
     pow_succ(a: &Thm, b: &Thm) => [], [a, b];
     and_intro(a: &Thm, b: &Thm) => [], [a, b];
     imp_elim(a: &Thm, b: &Thm) => [], [a, b];
-    all_elim(t: &Thm, e: &Expr) => [show_term(e)], [t];
+    all_elim(t: &Thm, e: &Term) => [show_term(e)], [t];
     all_intro(n: &str, t: &Thm) => [n.to_owned()], [t];
     imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     induction(n: &str, p: &Prop, a: &Thm, b: &Thm) => [n.to_owned(), show_prop(p)], [a, b];
-    convert(env: &crate::data::Env, a: &Expr, b: &Expr) => [show_term(a), show_term(b)], [];
+    convert(env: &crate::data::Env, a: &Term, b: &Term) => [show_term(a), show_term(b)], [];
     // The integer pair's two directions. `artifact` already replays both, so a
     // `ZEq` closed by `z_intro` is a step the checker can read; leaving them out
     // of this list only meant the trace stopped at the last rule, and a theorem
     // that ends there was measured at its tree size under both names.
-    z_intro(a: &Expr, b: &Expr, c: &Expr, d: &Expr, t: &Thm) => [show_term(a), show_term(b), show_term(c), show_term(d)], [t];
+    z_intro(a: &Term, b: &Term, c: &Term, d: &Term, t: &Thm) => [show_term(a), show_term(b), show_term(c), show_term(d)], [t];
     // The equality rewrite, and the side it rewrites. The artifact replays it from one
     // encoded argument and two premises, so the side travels as the numeral the artifact
     // already reads: 0 both, 1 left, 2 right.
-    subst_eq(env: &crate::data::Env, eq: &Thm, p: &Thm, side: crate::kernel::Side) => [show_term(&Expr::Lit(match side { crate::kernel::Side::Both => 0, crate::kernel::Side::Left => 1, crate::kernel::Side::Right => 2 }))], [eq, p];
+    subst_eq(env: &crate::data::Env, eq: &Thm, p: &Thm, side: crate::kernel::Side) => [show_term(&Term::Lit(match side { crate::kernel::Side::Both => 0, crate::kernel::Side::Left => 1, crate::kernel::Side::Right => 2 }))], [eq, p];
     z_elim(t: &Thm) => [], [t];
     false_elim(t: &Thm, p: &Prop) => [show_prop(p)], [t];
-    exists_intro(p: &Prop, n: &str, e: &Expr, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
+    exists_intro(p: &Prop, n: &str, e: &Term, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
     exists_elim(t: &Thm, n: &str, b: &Thm) => [n.to_owned()], [t, b];
     or_intro_left(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     or_intro_right(p: &Prop, t: &Thm) => [show_prop(p)], [t];
@@ -135,7 +135,7 @@ rules! {
     // for. Each has a replay arm in `artifact` already, so a step recorded here
     // is a step the checker can run again.
     lit_ne(t: &Thm) => [], [t];
-    ceil_intro(a: &Expr, k: &Expr, c: &Expr, e: &Expr, up: &Thm, down: &Thm, ek: &Thm) =>
+    ceil_intro(a: &Term, k: &Term, c: &Term, e: &Term, up: &Thm, down: &Thm, ek: &Thm) =>
         [show_term(a), show_term(k), show_term(c), show_term(e)], [up, down, ek];
     ceil_up(t: &Thm) => [], [t];
     ceil_down(t: &Thm) => [], [t];
@@ -321,7 +321,7 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
 mod tests {
     #[test]
     fn shared_premises_keep_both_uses_but_one_record() {
-        let leaf = super::refl(&super::Expr::lit(0)).unwrap();
+        let leaf = super::refl(&super::Term::lit(0)).unwrap();
         let theorem = super::trans(&leaf, &leaf).unwrap();
         let text = super::emit(&theorem).unwrap();
         assert!(text.contains("\ttrans\t\ts1,s1\t"));
@@ -345,7 +345,7 @@ mod tests {
     /// answer to "which state is this" on all three shapes at once.
     #[test]
     fn the_three_states_of_a_derivation_are_named_and_only_one_emits() {
-        let leaf = super::refl(&super::Expr::lit(0)).unwrap();
+        let leaf = super::refl(&super::Term::lit(0)).unwrap();
         // 1. Emittable, and the sharing is visible: two records, three uses.
         let shared = super::trans(&leaf, &leaf).unwrap();
         assert_eq!(shared.derivation_state(), "emittable");
@@ -356,7 +356,7 @@ mod tests {
         // it was not. The counters still read as a proof - the hole is counted
         // at the number the premise carries - so the state is the only thing
         // that says the derivation is not whole.
-        let raw = super::kernel::refl(&super::Expr::lit(0)).unwrap();
+        let raw = super::kernel::refl(&super::Term::lit(0)).unwrap();
         let holed = super::sym(&raw).unwrap();
         assert_eq!(holed.derivation_state(), "hole");
         assert_eq!((holed.steps(), holed.occurrences()), (2, 2));
@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn an_unrecorded_premise_cannot_be_silently_omitted() {
-        let raw = super::kernel::refl(&super::Expr::lit(0)).unwrap();
+        let raw = super::kernel::refl(&super::Term::lit(0)).unwrap();
         let partly_recorded = super::sym(&raw).unwrap();
         // The message names the premise, not the artifact: `emit` used to be the
         // only thing that looked, so the sentence was written from its point of
@@ -395,7 +395,7 @@ mod tests {
     fn bypass(source: &str) -> Option<usize> {
         source.lines().enumerate().find_map(|(i, line)| {
             let line = line.split("//").next().unwrap().trim();
-            if line == "use crate::kernel::{Error, Expr, Prop, Thm};" {
+            if line == "use crate::kernel::{Error, Term, Prop, Thm};" {
                 return None;
             }
             let mut tokens = Vec::new();

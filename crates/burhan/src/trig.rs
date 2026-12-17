@@ -47,27 +47,27 @@
 //! copied from the computed left would make each theorem a `refl` between two
 //! spellings of one term, which proves nothing a reader can use.
 
-use crate::kernel::{Error, Expr, Op, Thm};
+use crate::kernel::{Error, Term, Op, Thm};
 use crate::recorder::{add_congr, all_intro, eval_lit, refl, sym, trans, z_intro};
 use crate::peano;
 
 /// An integer: `first - second`.
-type Z = (Expr, Expr);
+type Z = (Term, Term);
 
 fn zero_z() -> Z {
-    (Expr::lit(0), Expr::lit(0))
+    (Term::lit(0), Term::lit(0))
 }
 
 fn z_is_zero(a: &Z) -> bool {
-    matches!(a.0, Expr::Lit(0)) && matches!(a.1, Expr::Lit(0))
+    matches!(a.0, Term::Lit(0)) && matches!(a.1, Term::Lit(0))
 }
 
-fn numeral(e: &Expr) -> Option<u128> {
+fn numeral(e: &Term) -> Option<u128> {
     match e {
-        Expr::Lit(n) => Some(*n),
-        Expr::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        Expr::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
-        Expr::Mul(a, b) => {
+        Term::Lit(n) => Some(*n),
+        Term::Succ(a) => Some(numeral(a)?.saturating_add(1)),
+        Term::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
+        Term::Mul(a, b) => {
             // a product with a zero factor is zero even when the other factor is
             // a variable, and `a * 0` is the shape the pair arithmetic produces
             if numeral(a) == Some(0) || numeral(b) == Some(0) {
@@ -85,10 +85,10 @@ fn numeral(e: &Expr) -> Option<u128> {
     }
 }
 
-fn sum_of(terms: Vec<Expr>) -> Expr {
+fn sum_of(terms: Vec<Term>) -> Term {
     // a summand that is the numeral zero adds nothing, and `a * 0` is one of
     // those: leaving it in gives one side a monomial the other does not have
-    let kept: Vec<Expr> = terms
+    let kept: Vec<Term> = terms
         .into_iter()
         .filter(|t| numeral(t) != Some(0))
         .collect();
@@ -96,11 +96,11 @@ fn sum_of(terms: Vec<Expr>) -> Expr {
         .iter()
         .try_fold(0u128, |acc, t| Some(acc.saturating_add(numeral(t)?)))
     {
-        return Expr::lit(total);
+        return Term::lit(total);
     }
     let mut iter = kept.into_iter();
     match iter.next() {
-        None => Expr::lit(0),
+        None => Term::lit(0),
         Some(first) => iter.fold(first, |acc, t| acc + t),
     }
 }
@@ -154,10 +154,10 @@ fn w_norm(a: &Point) -> Z {
 /// side. `(x + y) + z` and `(x + z) + y` are the same sum, and that is the whole
 /// of it.
 pub fn cosines_at_120() -> Result<Thm, Error> {
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let (a, b) = (Term::var("a"), Term::var("b"));
     let point = Point {
-        real: (a.clone(), Expr::lit(0)),
-        imag: (Expr::lit(0), b.clone()),
+        real: (a.clone(), Term::lit(0)),
+        imag: (Term::lit(0), b.clone()),
     };
     let left = w_norm(&point);
     let (aa, ab, bb) = (
@@ -165,8 +165,8 @@ pub fn cosines_at_120() -> Result<Thm, Error> {
         a.clone() * b.clone(),
         b.clone() * b.clone(),
     );
-    let right = ((aa.clone() + bb.clone()) + ab.clone(), Expr::lit(0));
-    let zero = Expr::lit(0);
+    let right = ((aa.clone() + bb.clone()) + ab.clone(), Term::lit(0));
+    let zero = Term::lit(0);
     // (aa + ab) + bb = (aa + bb) + ab
     let regroup = peano::chain(&[
         peano::add_assoc_at(&aa, &ab, &bb)?, // (aa+ab)+bb = aa+(ab+bb)
@@ -190,11 +190,11 @@ pub fn cosines_at_120() -> Result<Thm, Error> {
 /// next to the one already there: `((X + u) + Z) + u` is `X + ((u + u) + Z)`,
 /// and `u + u` is `u + v` because the two products are the same one commuted.
 pub fn cosines_at_60() -> Result<Thm, Error> {
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
+    let (a, b) = (Term::var("a"), Term::var("b"));
     // a - b(1 + w) = (a - b) - bw
     let point = Point {
         real: (a.clone(), b.clone()),
-        imag: (Expr::lit(0), b.clone()),
+        imag: (Term::lit(0), b.clone()),
     };
     let left = w_norm(&point);
     let (aa, ab, bb) = (
@@ -264,7 +264,7 @@ mod tests {
     /// statement is read off the kernel's own printing of the conclusion.
     #[test]
     fn the_two_angles_state_the_norm_against_the_sum() {
-        let (a, b) = (Expr::var("a"), Expr::var("b"));
+        let (a, b) = (Term::var("a"), Term::var("b"));
         let (aa, ab, bb) = (
             a.clone() * a.clone(),
             a.clone() * b.clone(),
@@ -281,9 +281,9 @@ mod tests {
                         other,
                         Prop::ZEq(
                             (aa.clone() + ab.clone()) + bb.clone(),
-                            Expr::lit(0),
+                            Term::lit(0),
                             (aa.clone() + bb.clone()) + ab.clone(),
-                            Expr::lit(0),
+                            Term::lit(0),
                         )
                     );
                     break;

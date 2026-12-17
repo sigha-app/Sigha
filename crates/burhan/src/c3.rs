@@ -13,7 +13,7 @@
 //! them.
 
 use crate::data::{Case, Ctor, Env, Fn, Signature};
-use crate::kernel::{Error, Expr, Prop, Thm, Side};
+use crate::kernel::{Error, Term, Prop, Thm, Side};
 use crate::recorder::subst_eq;
 use crate::recorder::{all_elim, assume, convert, false_elim, imp_elim, imp_intro, lit_ne, refl, sym, trans};
 
@@ -26,8 +26,8 @@ pub const MUL_G: &str = "c3_mul_g";
 pub const MUL_G2: &str = "c3_mul_g2";
 pub const CODE: &str = "c3_code";
 
-fn at(name: &str, t: &Expr) -> Expr {
-    Expr::Sym(name.into(), vec![t.clone()])
+fn at(name: &str, t: &Term) -> Term {
+    Term::Sym(name.into(), vec![t.clone()])
 }
 
 fn ctor(name: &str) -> Ctor {
@@ -37,11 +37,11 @@ fn ctor(name: &str) -> Ctor {
     }
 }
 
-fn term(name: &str) -> Expr {
-    Expr::Sym(name.into(), vec![])
+fn term(name: &str) -> Term {
+    Term::Sym(name.into(), vec![])
 }
 
-fn table(empty: Expr, one: Expr, two: Expr) -> Vec<Case> {
+fn table(empty: Term, one: Term, two: Term) -> Vec<Case> {
     vec![
         Case {
             depth: 0,
@@ -96,7 +96,7 @@ pub fn c3_environment() -> Result<Env, Error> {
     define(
         &mut env,
         CODE,
-        table(Expr::lit(0), Expr::lit(1), Expr::lit(2)),
+        table(Term::lit(0), Term::lit(1), Term::lit(2)),
     )?;
     Ok(env)
 }
@@ -104,13 +104,13 @@ pub fn c3_environment() -> Result<Env, Error> {
 /// `c3_code(left) = c3_code(right)  |-  False`, for two constructors whose codes
 /// differ: a declared type's constructors are different, and the fold is what says
 /// so.
-fn distinct(env: &Env, left: &Expr, right: &Expr, left_code: u128, right_code: u128) -> Result<Thm, Error> {
+fn distinct(env: &Env, left: &Term, right: &Term, left_code: u128, right_code: u128) -> Result<Thm, Error> {
     let hyp = Prop::Eq(left.clone(), right.clone());
     let h = assume(hyp.clone())?;
     let start = refl(&at(CODE, left))?; // code(left) = code(left)
     let moved = subst_eq(env, &h, &start, Side::Left)?; // code(left) = code(right)
-    let here = convert(env, &at(CODE, left), &Expr::lit(left_code))?; // code(left) = left_code
-    let there = convert(env, &at(CODE, right), &Expr::lit(right_code))?; // code(right) = right_code
+    let here = convert(env, &at(CODE, left), &Term::lit(left_code))?; // code(left) = left_code
+    let there = convert(env, &at(CODE, right), &Term::lit(right_code))?; // code(right) = right_code
     // `subst_eq` rewrites the equation's left side, so `moved` reads
     // `code(right) = code(left)` and is reversed before it is used.
     let same = trans(&sym(&here)?, &trans(&sym(&moved)?, &there)?)?; // left_code = right_code
@@ -249,20 +249,20 @@ pub const REM7: &str = "r7_of";
 pub const CLS: &str = "c4_of";
 pub const C4_CODE: &str = "c4_code";
 
-fn residue(i: usize) -> Expr {
-    Expr::Sym(format!("r7_{i}"), vec![])
+fn residue(i: usize) -> Term {
+    Term::Sym(format!("r7_{i}"), vec![])
 }
 
 /// `n` as a successor tower over `sn_zero`.
-fn sn(n: usize) -> Expr {
+fn sn(n: usize) -> Term {
     let mut t = term(SN_ZERO);
     for _ in 0..n {
-        t = Expr::Sym(SN_SUCC.into(), vec![t]);
+        t = Term::Sym(SN_SUCC.into(), vec![t]);
     }
     t
 }
 
-fn plain_case(ctor: &str, body: Expr) -> Case {
+fn plain_case(ctor: &str, body: Term) -> Case {
     Case {
             depth: 0,
         ctor: ctor.into(),
@@ -308,14 +308,14 @@ pub fn sign_environment() -> Result<Env, Error> {
         params: vec!["y".into()],
         ind: SIGN_NAT.into(),
         cases: vec![
-            plain_case(SN_ZERO, Expr::var("y")),
+            plain_case(SN_ZERO, Term::var("y")),
             Case {
             depth: 0,
                 ctor: SN_SUCC.into(),
                 binders: vec!["x".into()],
-                body: Expr::Sym(
+                body: Term::Sym(
                     SN_SUCC.into(),
-                    vec![Expr::Sym(SN_ADD.into(), vec![Expr::var("y"), Expr::var("x")])],
+                    vec![Term::Sym(SN_ADD.into(), vec![Term::var("y"), Term::var("x")])],
                 ),
             },
         ],
@@ -340,7 +340,7 @@ pub fn sign_environment() -> Result<Env, Error> {
             depth: 0,
                 ctor: SN_SUCC.into(),
                 binders: vec!["n".into()],
-                body: at(INC, &at(REM7, &Expr::var("n"))),
+                body: at(INC, &at(REM7, &Term::var("n"))),
             },
         ],
     })
@@ -365,10 +365,10 @@ pub fn sign_environment() -> Result<Env, Error> {
         params: vec![],
         ind: C4.into(),
         cases: vec![
-            plain_case(CE4, Expr::lit(0)),
-            plain_case(CG4, Expr::lit(1)),
-            plain_case(CG24, Expr::lit(2)),
-            plain_case(CNONE, Expr::lit(3)),
+            plain_case(CE4, Term::lit(0)),
+            plain_case(CG4, Term::lit(1)),
+            plain_case(CG24, Term::lit(2)),
+            plain_case(CNONE, Term::lit(3)),
         ],
     })
     .map_err(|_| Error::Shape("sign: the class code fold failed"))?;
@@ -376,18 +376,18 @@ pub fn sign_environment() -> Result<Env, Error> {
 }
 
 /// `phi(n)`: the class of `n` in `Z/7`, as an exponent modulo three.
-pub fn phi(n: &Expr) -> Expr {
+pub fn phi(n: &Term) -> Term {
     at(CLS, &at(REM7, n))
 }
 
 /// `Eq(class, c4_none)  |-  False` for a class whose code is not `none`'s.
-fn not_none(env: &Env, class: &Expr, code: u128) -> Result<Thm, Error> {
+fn not_none(env: &Env, class: &Term, code: u128) -> Result<Thm, Error> {
     let hyp = Prop::Eq(class.clone(), term(CNONE));
     let h = assume(hyp.clone())?;
     let start = refl(&at(C4_CODE, class))?;
     let moved = subst_eq(env, &h, &start, Side::Left)?;
-    let here = convert(env, &at(C4_CODE, class), &Expr::lit(code))?;
-    let there = convert(env, &at(C4_CODE, &term(CNONE)), &Expr::lit(3))?;
+    let here = convert(env, &at(C4_CODE, class), &Term::lit(code))?;
+    let there = convert(env, &at(C4_CODE, &term(CNONE)), &Term::lit(3))?;
     let same = trans(&sym(&here)?, &trans(&sym(&moved)?, &there)?)?;
     let no = lit_ne(&same)?;
     imp_intro(&hyp, &no)
@@ -401,7 +401,7 @@ fn not_none(env: &Env, class: &Expr, code: u128) -> Result<Thm, Error> {
 /// assuming it says the argument is about any map whose positive class behaves that
 /// way, and that is what the sign claim is.
 pub fn positive_is_closed_under_addition() -> Prop {
-    let (x, y) = (Expr::var("sx"), Expr::var("sy"));
+    let (x, y) = (Term::var("sx"), Term::var("sy"));
     let e = term(CE4);
     let implies = |a: Prop, b: Prop| Prop::Imp(Box::new(a), Box::new(b));
     Prop::All(
@@ -413,7 +413,7 @@ pub fn positive_is_closed_under_addition() -> Prop {
                 implies(
                     Prop::Eq(phi(&y), e.clone()),
                     Prop::Eq(
-                        phi(&Expr::Sym(SN_ADD.into(), vec![x.clone(), y.clone()])),
+                        phi(&Term::Sym(SN_ADD.into(), vec![x.clone(), y.clone()])),
                         e,
                     ),
                 ),
@@ -435,7 +435,7 @@ pub fn the_sign_cannot_be_closed() -> Result<Thm, Error> {
     let hyp = positive_is_closed_under_addition();
     let h = assume(hyp.clone())?;
     let (one, six, seven) = (sn(1), sn(6), sn(7));
-    let sum = Expr::Sym(SN_ADD.into(), vec![one.clone(), six.clone()]);
+    let sum = Term::Sym(SN_ADD.into(), vec![one.clone(), six.clone()]);
     let instantiated = all_elim(&all_elim(&h, &one)?, &six)?;
     let phi_one = convert(&env, &phi(&one), &term(CE4))?; // phi(1) = e
     let phi_six = convert(&env, &phi(&six), &term(CE4))?; // phi(6) = e

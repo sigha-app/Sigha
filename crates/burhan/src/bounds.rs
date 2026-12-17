@@ -22,7 +22,7 @@
 //! the site (see `tests/bounds.rs`).
 
 use crate::divmod;
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::machine;
 use crate::order;
 use crate::peano::chain;
@@ -54,7 +54,7 @@ pub fn sum_fits_from(bits: u32, ha: &Thm, hb: &Thm) -> Result<Thm, Error> {
     }
     // a + b <= A + b, then A + b <= A + B
     let left = order::add_le_right(ha, &b)?;
-    let right = divmod::add_le_left(hb, &Expr::lit(a_top))?;
+    let right = divmod::add_le_left(hb, &Term::lit(a_top))?;
     let both = order::le_trans(&left, &right)?;
     let numeral = order::le_congr_right(&both, &eval_lit(Op::Add, a_top, b_top)?)?;
     order::le_trans(&numeral, &order::lit_le(total, max)?)
@@ -75,7 +75,7 @@ pub fn mul_fits_from(bits: u32, ha: &Thm, hb: &Thm) -> Result<Thm, Error> {
     }
     // a*b <= A*b, then A*b <= A*B
     let left = divmod::mul_le_right(ha, &b)?;
-    let right = order::mul_le_left(hb, &Expr::lit(a_top))?;
+    let right = order::mul_le_left(hb, &Term::lit(a_top))?;
     let both = order::le_trans(&left, &right)?;
     let numeral = order::le_congr_right(&both, &eval_lit(Op::Mul, a_top, b_top)?)?;
     order::le_trans(&numeral, &order::lit_le(total, max)?)
@@ -96,7 +96,7 @@ pub fn shift_fits_from(bits: u32, h_exp: &Thm, h_pow: &Thm) -> Result<Thm, Error
     let max = top(bits)?;
     let (n, exp_top) = split_top(h_exp, "shift_fits_from needs a bound on the exponent")?;
     let value = match h_pow.concl() {
-        Prop::Pow(base, exponent, value) if *base == Expr::lit(2) && *exponent == n => value.clone(),
+        Prop::Pow(base, exponent, value) if *base == Term::lit(2) && *exponent == n => value.clone(),
         _ => {
             return Err(Error::Shape(
                 "shift_fits_from needs Pow(2, n, c) for the exponent it is bounding",
@@ -122,15 +122,15 @@ pub fn shift_fits_from(bits: u32, h_exp: &Thm, h_pow: &Thm) -> Result<Thm, Error
     let top_at_succ = pow_congr(&sym(&two_is_succ)?, &top_pow)?; // Pow(S(1), Lit K, Lit)
 
     let law = pow::pow_monotone()?;
-    let law = all_elim(&law, &Expr::lit(1))?; // j
+    let law = all_elim(&law, &Term::lit(1))?; // j
     let law = all_elim(&law, &n)?; // m
     let law = all_elim(&law, &bound_witness(h_exp)?)?; // k, the witness n <= K carries
-    let law = all_elim(&law, &Expr::lit(exp_top))?; // n
+    let law = all_elim(&law, &Term::lit(exp_top))?; // n
     let law = all_elim(&law, &value)?; // b
-    let law = all_elim(&law, &Expr::lit(top_value))?; // c
+    let law = all_elim(&law, &Term::lit(top_value))?; // c
     let step = imp_elim(&imp_elim(&imp_elim(&law, h_exp)?, &at_succ)?, &top_at_succ)?;
 
-    let eigen = Expr::var("__w0");
+    let eigen = Term::var("__w0");
     let assumed = match step.concl() {
         Prop::Exists(name, body) => subst(body, name, &eigen)?,
         _ => return Err(Error::Shape("shift_fits_from: the monotone law is not an existential")),
@@ -140,9 +140,9 @@ pub fn shift_fits_from(bits: u32, h_exp: &Thm, h_pow: &Thm) -> Result<Thm, Error
         let room = max - top_value;
         let up = order::le_trans(&under, &order::lit_le(top_value, max)?)?;
         exists_intro(
-            &Prop::Le(value.clone(), Expr::lit(max), Expr::var("__w")),
+            &Prop::Le(value.clone(), Term::lit(max), Term::var("__w")),
             "__w",
-            &(eigen.clone() + Expr::lit(room)),
+            &(eigen.clone() + Term::lit(room)),
             &up,
         )?
     };
@@ -152,11 +152,11 @@ pub fn shift_fits_from(bits: u32, h_exp: &Thm, h_pow: &Thm) -> Result<Thm, Error
 /// `a <= A` and `b <= B`  |-  `a + b <= 2^bits - 1`, from the two bounds as
 /// assumptions.
 pub fn sum_fits(bits: u32, a_top: u128, b_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
-    let (a, b) = (Expr::var("__a"), Expr::var("__b"));
-    let (ka, kb) = (Expr::var("__ka"), Expr::var("__kb"));
+    let (a, b) = (Term::var("__a"), Term::var("__b"));
+    let (ka, kb) = (Term::var("__ka"), Term::var("__kb"));
     let pre = vec![
-        Prop::Le(a.clone(), Expr::lit(a_top), ka),
-        Prop::Le(b.clone(), Expr::lit(b_top), kb),
+        Prop::Le(a.clone(), Term::lit(a_top), ka),
+        Prop::Le(b.clone(), Term::lit(b_top), kb),
     ];
     let (ha, hb) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
     Ok((pre, sum_fits_from(bits, &ha, &hb)?))
@@ -165,11 +165,11 @@ pub fn sum_fits(bits: u32, a_top: u128, b_top: u128) -> Result<(Vec<Prop>, Thm),
 /// `a <= A` and `b <= B`  |-  `a * b <= 2^bits - 1`, from the two bounds as
 /// assumptions.
 pub fn mul_fits(bits: u32, a_top: u128, b_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
-    let (a, b) = (Expr::var("__a"), Expr::var("__b"));
-    let (ka, kb) = (Expr::var("__ka"), Expr::var("__kb"));
+    let (a, b) = (Term::var("__a"), Term::var("__b"));
+    let (ka, kb) = (Term::var("__ka"), Term::var("__kb"));
     let pre = vec![
-        Prop::Le(a.clone(), Expr::lit(a_top), ka),
-        Prop::Le(b.clone(), Expr::lit(b_top), kb),
+        Prop::Le(a.clone(), Term::lit(a_top), ka),
+        Prop::Le(b.clone(), Term::lit(b_top), kb),
     ];
     let (ha, hb) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
     Ok((pre, mul_fits_from(bits, &ha, &hb)?))
@@ -177,10 +177,10 @@ pub fn mul_fits(bits: u32, a_top: u128, b_top: u128) -> Result<(Vec<Prop>, Thm),
 
 /// `n <= K` and `2^n = c`  |-  `c <= 2^bits - 1`, from both as assumptions.
 pub fn shift_fits(bits: u32, exp_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
-    let n = Expr::var("__n");
+    let n = Term::var("__n");
     let pre = vec![
-        Prop::Le(n.clone(), Expr::lit(exp_top), Expr::var("__kn")),
-        Prop::Pow(Expr::lit(2), n, Expr::var("__c")),
+        Prop::Le(n.clone(), Term::lit(exp_top), Term::var("__kn")),
+        Prop::Pow(Term::lit(2), n, Term::var("__c")),
     ];
     let (h_exp, h_pow) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
     Ok((pre, shift_fits_from(bits, &h_exp, &h_pow)?))
@@ -202,16 +202,16 @@ pub fn shift_fits(bits: u32, exp_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
 /// division reaches these bounds through `divmod_unique`, which says the
 /// division here is the one it holds.
 pub fn divmod_bounds() -> Result<Thm, Error> {
-    let (m, a) = (Expr::var("m"), Expr::var("a"));
-    let k = Expr::Succ(Box::new(m.clone()));
+    let (m, a) = (Term::var("m"), Term::var("a"));
+    let k = Term::Succ(Box::new(m.clone()));
     let total = all_elim(&all_elim(&divmod::divmod_total()?, &m)?, &a)?;
     let t = divmod::close_division(&total, &a, &k, |h| {
         let Some((_, k, q, r, w)) = crate::divmod::unpack(h.concl()) else {
             return Err(Error::Shape("divmod_bounds needs a division with remainder"));
         };
         let (k, q, r, w) = (&k, &q, &r, &w);
-        let zero = Expr::lit(0);
-        let one = Expr::lit(1);
+        let zero = Term::lit(0);
+        let one = Term::lit(1);
         let room = r.clone() + w.clone();
         let positive = chain(&[
             add_congr(&sym(&succ_lit(0)?)?, &refl(&room)?)?, // 1 + room = S(0) + room
@@ -229,7 +229,7 @@ pub fn divmod_bounds() -> Result<Thm, Error> {
         let under = divmod::le_add_right(&qk, r)?; // q*k <= q*k + r
         let product_le = order::le_congr_right(&under, &sym(&crate::divmod::divmod_eq(h)?)?)?; // q*k <= a
         let quotient = order::le_trans(&q_under_product, &product_le)?;
-        let sr = Expr::Succ(Box::new(r.clone()));
+        let sr = Term::Succ(Box::new(r.clone()));
         let remainder = le_intro(&sr, k, w, &crate::divmod::divmod_lt(h)?)?;
         and_intro(&quotient, &remainder)
     })?;
@@ -256,7 +256,7 @@ pub fn cast_fits(bits: u32, bound: u128) -> Result<(Prop, Thm), Error> {
 /// read as the literal the monotone law states.
 fn numeral_succ(n: u128) -> Result<Thm, Error> {
     if n == 0 {
-        return refl(&Expr::lit(0));
+        return refl(&Term::lit(0));
     }
     let mut t = succ_lit(0)?; // S(0) = 1
     for k in 1..n {
@@ -266,15 +266,15 @@ fn numeral_succ(n: u128) -> Result<Thm, Error> {
 }
 
 /// The term and the top of an inequality `x <= Lit(top)`.
-fn split_top(t: &Thm, why: &'static str) -> Result<(Expr, u128), Error> {
+fn split_top(t: &Thm, why: &'static str) -> Result<(Term, u128), Error> {
     match t.concl() {
-        Prop::Le(x, Expr::Lit(top), _) => Ok((x.clone(), *top)),
+        Prop::Le(x, Term::Lit(top), _) => Ok((x.clone(), *top)),
         _ => Err(Error::Shape(why)),
     }
 }
 
 /// The witness an inequality carries, which the monotone law wants as its `k`.
-fn bound_witness(t: &Thm) -> Result<Expr, Error> {
+fn bound_witness(t: &Thm) -> Result<Term, Error> {
     match t.concl() {
         Prop::Le(_, _, k) => Ok(k.clone()),
         _ => Err(Error::Shape("bounds: an inequality has a witness")),

@@ -2,7 +2,7 @@
 //!
 //! `source` is grammar and nothing else - it accepts `n + n` and does not know
 //! what it means. This module is the meaning. A term lowers to the kernel's own
-//! `Expr`, a proposition to `Prop`, and a `def` to one row of the `defs` table:
+//! `Term`, a proposition to `Prop`, and a `def` to one row of the `defs` table:
 //! a name, its parameters, and the term it stands for.
 //!
 //! # What a definition is, and what it is not
@@ -24,7 +24,7 @@
 //! A source term is a natural-number term or a proposition, and the elaborator
 //! checks that a definition's body is the sort its declared type says. `: Nat`
 //! with an equation for a body is refused here, not at the kernel, because the
-//! kernel's `Prop` is a proposition and an `Expr` is not one: a definition whose
+//! kernel's `Prop` is a proposition and an `Term` is not one: a definition whose
 //! body is a proposition has nowhere to go in the table, which holds terms.
 //!
 //! What is not here, and is not pretended: dependent types, universes, implicit
@@ -34,7 +34,7 @@
 
 use crate::data::{self, Case, Env, Fn};
 use crate::defs::{Def, Defs, PropDef};
-use crate::kernel::{Expr, Prop};
+use crate::kernel::{Term, Prop};
 use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Proof, Term};
 
 /// Which sort a source term means.
@@ -66,7 +66,7 @@ pub fn sort_of(term: &Term) -> Sort {
 /// The inductive types a module declares, as the environment the two kernel
 /// rules that read one - `convert` and `induction_on` - are given.
 ///
-/// A constructor is a symbol of that environment and nothing else: `Expr::Sym`
+/// A constructor is a symbol of that environment and nothing else: `Term::Sym`
 /// carries the name and the arguments, and the kernel checks the name against
 /// this environment before it accepts a step. Declaring the type here is what
 /// makes the name mean something; the elaborator does not check constructors
@@ -87,49 +87,49 @@ pub fn environment(module: &source::Module) -> Result<Env, Diagnostic> {
 
 /// A source term lowered in an empty environment: the shape a file with no
 /// `inductive` declaration is read in.
-pub fn expr(term: &Term) -> Result<Expr, String> {
+pub fn expr(term: &Term) -> Result<Term, String> {
     expr_in(term, &Env::new())
 }
 
 /// A source term in an arithmetic position, lowered to a kernel term.
 ///
 /// Three names, three meanings. A constructor of a declared inductive becomes
-/// `Expr::Sym`, the shape the kernel's `convert` and `induction_on` read. Any
-/// other applied name becomes `Expr::App`, the shape `Defs::expand` unfolds. And
+/// `Term::Sym`, the shape the kernel's `convert` and `induction_on` read. Any
+/// other applied name becomes `Term::App`, the shape `Defs::expand` unfolds. And
 /// a name with no application is a variable, unless it is a constructor with no
 /// arguments, which is a symbol and not a variable.
-pub fn expr_in(term: &Term, env: &Env) -> Result<Expr, String> {
+pub fn expr_in(term: &Term, env: &Env) -> Result<Term, String> {
     expr_with(term, env, None)
 }
 
 /// The same, with the name of the function being defined. A call to it lowers to
-/// `Expr::Sym`, the shape `data::Env` reads a function by, and the recursion
+/// `Term::Sym`, the shape `data::Env` reads a function by, and the recursion
 /// check is the environment's: it refuses a call that does not descend into a
 /// constructor's recursive argument.
-pub fn expr_with(term: &Term, env: &Env, self_name: Option<&str>) -> Result<Expr, String> {
+pub fn expr_with(term: &Term, env: &Env, self_name: Option<&str>) -> Result<Term, String> {
     match term {
-        Term::NatLit(value) => Ok(Expr::Lit(*value)),
+        Term::NatLit(value) => Ok(Term::Lit(*value)),
         Term::Ident(name)
             if env.is_ctor(name) || env.function(name).is_some() || Some(name.as_str()) == self_name =>
         {
-            Ok(Expr::Sym(name.clone(), Vec::new()))
+            Ok(Term::Sym(name.clone(), Vec::new()))
         }
-        Term::Ident(name) => Ok(Expr::var(name)),
+        Term::Ident(name) => Ok(Term::var(name)),
         Term::Add(left, right) => Ok(expr_with(left, env, self_name)? + expr_with(right, env, self_name)?),
         Term::Mul(left, right) => Ok(expr_with(left, env, self_name)? * expr_with(right, env, self_name)?),
-        Term::Succ(inner) => Ok(Expr::Succ(Box::new(expr_with(inner, env, self_name)?))),
+        Term::Succ(inner) => Ok(Term::Succ(Box::new(expr_with(inner, env, self_name)?))),
         Term::App(head, args) => match head.as_ref() {
-            Term::Ident(name) if Some(name.as_str()) == self_name => Ok(Expr::Sym(
+            Term::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::Sym(
                 name.clone(),
                 args.iter()
                     .map(|a| expr_with(a, env, self_name))
-                    .collect::<Result<Vec<Expr>, String>>()?,
+                    .collect::<Result<Vec<Term>, String>>()?,
             )),
             Term::Ident(name) if env.is_ctor(name) || env.function(name).is_some() => {
                 let arguments = args
                     .iter()
                     .map(|a| expr_with(a, env, self_name))
-                    .collect::<Result<Vec<Expr>, String>>()?;
+                    .collect::<Result<Vec<Term>, String>>()?;
                 if let Some(function) = env.function(name) {
                     if function.arity() != arguments.len() {
                         return Err(format!(
@@ -150,13 +150,13 @@ pub fn expr_with(term: &Term, env: &Env, self_name: Option<&str>) -> Result<Expr
                         None => return Err(format!("`{name}` is not a constructor")),
                     }
                 }
-                Ok(Expr::Sym(name.clone(), arguments))
+                Ok(Term::Sym(name.clone(), arguments))
             }
-            Term::Ident(name) => Ok(Expr::App(
+            Term::Ident(name) => Ok(Term::App(
                 name.clone(),
                 args.iter()
                     .map(|a| expr_with(a, env, self_name))
-                    .collect::<Result<Vec<Expr>, String>>()?,
+                    .collect::<Result<Vec<Term>, String>>()?,
             )),
             other => Err(format!(
                 "`{}` is applied to arguments, and only a name can be applied: \
@@ -220,7 +220,7 @@ pub fn prop_in(term: &Term, env: &Env, defs: &Defs) -> Result<Prop, String> {
                 let arguments = args
                     .iter()
                     .map(|a| expr_in(a, env))
-                    .collect::<Result<Vec<Expr>, String>>()?;
+                    .collect::<Result<Vec<Term>, String>>()?;
                 defs.expand_prop_name(name, &arguments)
             }
             _ => Err(format!(
@@ -299,7 +299,7 @@ pub fn definition(declaration: &Declaration) -> Result<Elaborated, Diagnostic> {
 /// A definition's result type is `Nat` or a declared inductive type. With a
 /// declared type the body is a constructor of that type applied to its
 /// arguments, or one of the definition's own parameters: a term of a declared
-/// type, which is what the kernel's `Expr::Sym` carries.
+/// type, which is what the kernel's `Term::Sym` carries.
 pub fn definition_in(
     declaration: &Declaration,
     env: &mut Env,
@@ -460,8 +460,8 @@ pub fn definition_in(
         Some(type_name) => {
             let of_type = match &body {
                 // a parameter of the declared type, written by name
-                Expr::Var(v) => params.contains(v),
-                Expr::Sym(ctor, _) => env
+                Term::Var(v) => params.contains(v),
+                Term::Sym(ctor, _) => env
                     .signature(type_name)
                     .is_some_and(|signature| signature.ctor(ctor).is_some()),
                 _ => false,
@@ -543,7 +543,7 @@ mod tests {
         );
         assert_eq!(
             expr(&term).expect("lowers"),
-            Expr::App("double".into(), vec![Expr::var("n")])
+            Term::App("double".into(), vec![Term::var("n")])
         );
     }
 
@@ -556,7 +556,7 @@ mod tests {
 
         assert_eq!(def.name, "double");
         assert_eq!(def.params, vec!["n".to_string()]);
-        assert_eq!(def.body, Expr::var("n") + Expr::var("n"));
+        assert_eq!(def.body, Term::var("n") + Term::var("n"));
     }
 
     #[test]
@@ -583,7 +583,7 @@ mod tests {
         };
 
         assert!(def.params.is_empty());
-        assert_eq!(def.body, Expr::Lit(0));
+        assert_eq!(def.body, Term::Lit(0));
     }
 
     #[test]
@@ -619,7 +619,7 @@ mod tests {
         let statement = statement(&declaration, &defs).expect("the statement elaborates");
         let unfolded = Prop::All(
             "n".into(),
-            Box::new(Prop::Eq(Expr::var("n") + Expr::var("n"), Expr::var("n") + Expr::var("n"))),
+            Box::new(Prop::Eq(Term::var("n") + Term::var("n"), Term::var("n") + Term::var("n"))),
         );
 
         assert_eq!(statement, unfolded);
@@ -639,9 +639,9 @@ mod tests {
                     Box::new(Prop::All(
                         "k".into(),
                         Box::new(Prop::Le(
-                            Expr::var("x"),
-                            Expr::var("y"),
-                            Expr::var("k")
+                            Term::var("x"),
+                            Term::var("y"),
+                            Term::var("k")
                         ))
                     ))
                 ))
@@ -662,10 +662,10 @@ mod tests {
         let declaration = one("theorem pair (a b c d : Nat) : a - b = c - d := by auto");
         let statement = statement(&declaration, &Defs::default()).expect("the statement elaborates");
         let body = Prop::ZEq(
-            Expr::var("a"),
-            Expr::var("b"),
-            Expr::var("c"),
-            Expr::var("d"),
+            Term::var("a"),
+            Term::var("b"),
+            Term::var("c"),
+            Term::var("d"),
         );
         let mut expected = body;
         for name in ["d", "c", "b", "a"] {
@@ -696,12 +696,12 @@ mod tests {
             panic!("a Bit-valued definition is a term")
         };
         assert_eq!(zero.params.len(), 0, "a definition with no parameter is a term");
-        assert_eq!(zero.body, Expr::Sym("zero".into(), Vec::new()));
+        assert_eq!(zero.body, Term::Sym("zero".into(), Vec::new()));
 
         let Elaborated::Term(copy) = definition_in(&declarations[2], &mut env, &Defs::default()).expect("a parameter of a declared type") else {
             panic!("a Bit-valued definition is a term")
         };
-        assert_eq!(copy.body, Expr::var("b"));
+        assert_eq!(copy.body, Term::var("b"));
     }
 
     #[test]

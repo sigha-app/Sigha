@@ -388,11 +388,11 @@ fn closed(goal: &Goal, thm: Thm, by: &'static str, paths: Vec<Vec<Side>>) -> Att
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::{Expr, Prop};
+    use crate::kernel::{Term, Prop};
     use crate::tactics::{Goal, Outcome};
 
     fn forall_eq(x: &str) -> Goal {
-        let v = Expr::var(x);
+        let v = Term::var(x);
         Goal::new(Prop::All(x.to_string(), Box::new(Prop::Eq(v.clone(), v))))
     }
 
@@ -411,10 +411,10 @@ mod tests {
     fn a_goal_the_list_cannot_close_stops_and_says_where() {
         // `forall x. S(x) = x`: intros applies, and nothing in the list closes
         // `S(x) = x`.
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let goal = Goal::new(Prop::All(
             "x".to_string(),
-            Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())), x)),
+            Box::new(Prop::Eq(Term::Succ(Box::new(x.clone())), x)),
         ));
         let Attempt::Stopped { goal, last, .. } = attempt(goal).unwrap() else {
             panic!("nothing in the list proves a successor equal to its argument");
@@ -448,7 +448,7 @@ mod tests {
     #[test]
     fn a_close_the_checker_cannot_replay_is_refused() {
         static BAD: &[&'static dyn Tactic] = &[&Unrecorded];
-        let v = Expr::var("x");
+        let v = Term::var("x");
         let goal = Goal::new(Prop::Eq(v.clone(), v));
         let Attempt::Refused { why } = prove_with(BAD, &goal, "none", 0).unwrap() else {
             panic!("a theorem built by the kernel has no derivation and must not count");
@@ -461,7 +461,7 @@ mod tests {
         // `forall x. x = x and x = x`: intros, then split into two goals, each
         // closed by refl. A split that returned one of its halves as the proof of
         // the conjunction would be refused by `closes`.
-        let v = Expr::var("x");
+        let v = Term::var("x");
         let eq = Prop::Eq(v.clone(), v);
         let goal = Goal::new(Prop::All(
             "x".to_string(),
@@ -480,7 +480,7 @@ mod tests {
     fn an_implication_whose_premise_is_used_is_proved_from_the_assumption() {
         // `(x = x) -> (x = x)`: `imp` assumes the premise and `exact` hands it
         // back, which is the only way `imp_intro` accepts a body that carries it.
-        let v = Expr::var("x");
+        let v = Term::var("x");
         let eq = Prop::Eq(v.clone(), v);
         let goal = Goal::new(Prop::Imp(Box::new(eq.clone()), Box::new(eq)));
         let Attempt::Proved { thm, .. } = attempt(goal).unwrap() else {
@@ -500,10 +500,10 @@ mod tests {
     fn the_scope_reports_where_each_hypothesis_came_from() {
         // `forall x. S(x) = x` stops with `x` in scope as a binder: no proposition,
         // no theorem, and the answer says `binder` rather than guessing.
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let goal = Goal::new(Prop::All(
             "x".to_string(),
-            Box::new(Prop::Eq(Expr::Succ(Box::new(x.clone())), x)),
+            Box::new(Prop::Eq(Term::Succ(Box::new(x.clone())), x)),
         ));
         let Attempt::Stopped { scope, .. } = attempt(goal).unwrap() else {
             panic!("nothing proves a successor equal to its argument");
@@ -709,7 +709,7 @@ mod tests {
         // `x = x` posed at the left, with the hypothesis `x = x`: the rewrite turns
         // the target into `x = x` again, `refl` closes it, and the answer says which
         // position was used.
-        let v = Expr::var("x");
+        let v = Term::var("x");
         let eq = Prop::Eq(v.clone(), v);
         let by = crate::recorder::assume(eq.clone()).unwrap();
         let goal = Goal::at(eq.clone(), vec![Side::L]).assuming(eq, by);
@@ -726,7 +726,7 @@ mod tests {
     fn a_goal_posed_at_the_whole_target_never_rewrites() {
         // The same equation with no position: `rewrite` has nothing to say, and the
         // goal closes by `refl` with no path in the answer.
-        let v = Expr::var("x");
+        let v = Term::var("x");
         let eq = Prop::Eq(v.clone(), v);
         let Attempt::Proved { paths, .. } = attempt(Goal::new(eq)).unwrap() else {
             panic!("a reflexive equation closes without a rewrite");
@@ -743,8 +743,8 @@ mod tests {
         let goal = Goal::new(Prop::Exists(
             "k".to_string(),
             Box::new(Prop::Eq(
-                Expr::Succ(Box::new(Expr::var("k"))),
-                Expr::lit(0),
+                Term::Succ(Box::new(Term::var("k"))),
+                Term::lit(0),
             )),
         ));
         let Attempt::Stopped { goal: stopped, .. } = attempt(goal).unwrap() else {

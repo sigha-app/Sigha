@@ -13,12 +13,12 @@
 //! that a rank-one two-by-two matrix has determinant zero. That is six factors
 //! per side, and it is the same normal form the rational congruence needed.
 
-use crate::kernel::{Error, Expr, Thm};
+use crate::kernel::{Error, Term, Thm};
 use crate::recorder::{add_congr, eval_lit, mul_congr, refl, succ_congr, succ_lit, succ_mul_ax, sym, z_intro, zero_add_ax, zero_mul_ax};
 use crate::peano;
 
 /// The printed shape of a term, which is the order the factors are put in.
-fn shape(e: &Expr) -> String {
+fn shape(e: &Term) -> String {
     format!("{e:?}")
 }
 
@@ -27,10 +27,10 @@ fn shape(e: &Expr) -> String {
 /// The product normal form puts the numeral factors at the front, so a summand is
 /// `Lit(c) * M` with `M` a product of variables, or `M` itself when there is no
 /// numeral at all, which is the coefficient one.
-fn coefficient(e: &Expr) -> (u128, Expr) {
+fn coefficient(e: &Term) -> (u128, Term) {
     match e {
-        Expr::Mul(a, b) => match a.as_ref() {
-            Expr::Lit(c) => (*c, b.as_ref().clone()),
+        Term::Mul(a, b) => match a.as_ref() {
+            Term::Lit(c) => (*c, b.as_ref().clone()),
             _ => (1, e.clone()),
         },
         _ => (1, e.clone()),
@@ -42,14 +42,14 @@ fn coefficient(e: &Expr) -> (u128, Expr) {
 /// Two summands with the same monomial are the same term up to their coefficients,
 /// and they have to be adjacent before they can be collected, so the numeral must
 /// not be part of the key.
-fn monomial_key(e: &Expr) -> String {
+fn monomial_key(e: &Term) -> String {
     shape(&coefficient(e).1)
 }
 
 /// The factors of a product, flattened, left to right.
-fn factors(e: &Expr, out: &mut Vec<Expr>) {
+fn factors(e: &Term, out: &mut Vec<Term>) {
     match e {
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             factors(a, out);
             factors(b, out);
         }
@@ -58,7 +58,7 @@ fn factors(e: &Expr, out: &mut Vec<Expr>) {
 }
 
 /// A list of factors as one product, nested to the right.
-fn rebuild(list: &[Expr]) -> Expr {
+fn rebuild(list: &[Term]) -> Term {
     match list.len() {
         1 => list[0].clone(),
         _ => list[0].clone() * rebuild(&list[1..]),
@@ -70,9 +70,9 @@ fn rebuild(list: &[Expr]) -> Expr {
 /// `x` goes in at the first place its shape is at most the next factor's, and the
 /// proof is one `mul_assoc` and one `mul_comm` per level it passes. The result is
 /// sorted again, so the caller can insert the next factor into it.
-fn insert(x: &Expr, ys: &Expr) -> Result<(Expr, Thm), Error> {
+fn insert(x: &Term, ys: &Term) -> Result<(Term, Thm), Error> {
     match ys {
-        Expr::Mul(y, rest) => {
+        Term::Mul(y, rest) => {
             let y = y.as_ref().clone();
             let rest = rest.as_ref().clone();
             if shape(x) <= shape(&y) {
@@ -103,7 +103,7 @@ fn insert(x: &Expr, ys: &Expr) -> Result<(Expr, Thm), Error> {
 
 /// `rebuild(xs)*b2 = x1*(x2*(...*(xn*b2)))`: the left spine carried onto the
 /// right, one `mul_assoc` per factor.
-fn right_spine(xs: &[Expr], b2: &Expr) -> Result<(Expr, Thm), Error> {
+fn right_spine(xs: &[Term], b2: &Term) -> Result<(Term, Thm), Error> {
     if xs.is_empty() {
         return Ok((b2.clone(), refl(b2)?));
     }
@@ -121,7 +121,7 @@ fn right_spine(xs: &[Expr], b2: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// `prefix * inner = prefix * next`, given `inner = next`.
-fn lift(prefix: &[Expr], proof: &Thm) -> Result<Thm, Error> {
+fn lift(prefix: &[Term], proof: &Thm) -> Result<Thm, Error> {
     if prefix.is_empty() {
         return Ok(proof.clone());
     }
@@ -130,13 +130,13 @@ fn lift(prefix: &[Expr], proof: &Thm) -> Result<Thm, Error> {
 }
 
 /// Is this term the numeral zero?
-fn is_zero(e: &Expr) -> bool {
-    matches!(e, Expr::Lit(0))
+fn is_zero(e: &Term) -> bool {
+    matches!(e, Term::Lit(0))
 }
 
 /// Is this term the numeral one?
-fn is_one(e: &Expr) -> bool {
-    matches!(e, Expr::Lit(1))
+fn is_one(e: &Term) -> bool {
+    matches!(e, Term::Lit(1))
 }
 
 /// `1 * x = x`.
@@ -144,40 +144,40 @@ fn is_one(e: &Expr) -> bool {
 /// `1` is `S(0)`, `S(0)*x` is `0*x + x`, `0*x` is `0`, and `0 + x` is `x`. The
 /// numeral is read as a successor first because every rule about multiplication
 /// is stated at a successor, not at a literal.
-fn one_mul(x: &Expr) -> Result<Thm, Error> {
+fn one_mul(x: &Term) -> Result<Thm, Error> {
     // `1 * x` is `Lit(1) * x`, and the rule about multiplication is stated at
     // `S(0)`, so the literal is turned into a successor first and back into the
     // numeral only where `add_zero` closes the sum.
     peano::chain(&[
         mul_congr(&sym(&succ_lit(0)?)?, &refl(x)?)?,
-        succ_mul_ax(&Expr::lit(0), x)?,
+        succ_mul_ax(&Term::lit(0), x)?,
         add_congr(&refl(x)?, &zero_mul_ax(x)?)?,
         peano::add_zero_at(x)?,
     ])
 }
 
 /// `x * 1 = x`.
-fn mul_one(x: &Expr) -> Result<Thm, Error> {
+fn mul_one(x: &Term) -> Result<Thm, Error> {
     peano::chain(&[
         mul_congr(&refl(x)?, &sym(&succ_lit(0)?)?)?,
-        peano::mul_succ_at(x, &Expr::lit(0))?,
+        peano::mul_succ_at(x, &Term::lit(0))?,
         add_congr(&peano::mul_zero_at(x)?, &refl(x)?)?,
         zero_add_ax(x)?,
     ])
 }
 
 /// Does this sum carry a zero summand?
-fn has_zero_summand(e: &Expr) -> bool {
+fn has_zero_summand(e: &Term) -> bool {
     match e {
-        Expr::Add(a, b) => has_zero_summand(a) || has_zero_summand(b),
+        Term::Add(a, b) => has_zero_summand(a) || has_zero_summand(b),
         other => is_zero(other),
     }
 }
 
 /// A sum with its zero summands dropped, and the proof.
-fn fold_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn fold_sum(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = fold_sum(a)?;
             let (b2, pb) = fold_sum(b)?;
             let joined = add_congr(&pa, &pb)?;
@@ -194,9 +194,9 @@ fn fold_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// `e = rebuild(sorted factors of e)`, and the canonical form.
-pub fn normal(e: &Expr) -> Result<(Expr, Thm), Error> {
+pub fn normal(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, left) = normal(a)?;
             let (b2, right) = normal(b)?;
             let joined = mul_congr(&left, &right)?; // a*b = a2*b2
@@ -209,7 +209,7 @@ pub fn normal(e: &Expr) -> Result<(Expr, Thm), Error> {
                 } else {
                     peano::mul_zero_at(&a2)?
                 };
-                return Ok((Expr::lit(0), peano::chain(&[joined, fold])?));
+                return Ok((Term::lit(0), peano::chain(&[joined, fold])?));
             }
             if is_one(&a2) {
                 return Ok((b2.clone(), peano::chain(&[joined, one_mul(&b2)?])?));
@@ -251,13 +251,13 @@ pub fn normal(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// and `normal` carries both to one shape, so the proof is the two normalisations
 /// joined at the middle. Nothing is computed and nothing is distributed.
 pub fn rank_one_determinant(
-    lam: &Expr,
-    u0: &Expr,
-    u1: &Expr,
-    v0: &Expr,
-    v1: &Expr,
+    lam: &Term,
+    u0: &Term,
+    u1: &Term,
+    v0: &Term,
+    v1: &Term,
 ) -> Result<Thm, Error> {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let lhs = p(&p(&p(lam, u0), v0), &p(&p(lam, u1), v1));
     let rhs = p(&p(&p(lam, u0), v1), &p(&p(lam, u1), v0));
     let (n1, first) = normal(&lhs)?;
@@ -272,9 +272,9 @@ pub fn rank_one_determinant(
 
 
 /// The summands of a sum, flattened, left to right.
-fn summands(e: &Expr, out: &mut Vec<Expr>) {
+fn summands(e: &Term, out: &mut Vec<Term>) {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             summands(a, out);
             summands(b, out);
         }
@@ -283,7 +283,7 @@ fn summands(e: &Expr, out: &mut Vec<Expr>) {
 }
 
 /// A list of summands as one sum, nested to the right.
-fn rebuild_sum(list: &[Expr]) -> Expr {
+fn rebuild_sum(list: &[Term]) -> Term {
     match list.len() {
         1 => list[0].clone(),
         _ => list[0].clone() + rebuild_sum(&list[1..]),
@@ -297,26 +297,26 @@ fn rebuild_sum(list: &[Expr]) -> Expr {
 /// `x*(y+z)` becomes `x*y + x*z` and `(y+z)*x` becomes `y*x + z*x`, recursively,
 /// until no product has a sum as a factor. This is the step `ring` did inside its
 /// normal form; here it is written out with `distrib_at` and `mul_distrib_right`.
-pub fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
+pub fn distributed(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = distributed(a)?;
             let (b2, pb) = distributed(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, pa) = distributed(a)?;
             let (b2, pb) = distributed(b)?;
             let joined = mul_congr(&pa, &pb)?;
             match &b2 {
-                Expr::Add(p, q) => {
+                Term::Add(p, q) => {
                     let split = peano::distrib_at(&a2, p, q)?;
                     let opened = a2.clone() * p.as_ref().clone() + a2.clone() * q.as_ref().clone();
                     let (value, tail) = distributed(&opened)?;
                     Ok((value, peano::chain(&[joined, split, tail])?))
                 }
                 _ => match &a2 {
-                    Expr::Add(p, q) => {
+                    Term::Add(p, q) => {
                         let split = peano::mul_distrib_right(&b2, p, q)?;
                         let opened =
                             p.as_ref().clone() * b2.clone() + q.as_ref().clone() * b2.clone();
@@ -327,18 +327,18 @@ pub fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
                 },
             }
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = distributed(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) }
     }
 }
 
 /// Every summand in the product normal form, keeping the sum's shape.
-fn products_normal(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn products_normal(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = products_normal(a)?;
             let (b2, pb) = products_normal(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
@@ -348,14 +348,14 @@ fn products_normal(e: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// A right-nested sum, and the proof.
-fn right_nest_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn right_nest_sum(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = right_nest_sum(a)?;
             let (b2, pb) = right_nest_sum(b)?;
             let joined = add_congr(&pa, &pb)?;
             match &a2 {
-                Expr::Add(head, rest) => {
+                Term::Add(head, rest) => {
                     let head = head.as_ref().clone();
                     let rest = rest.as_ref().clone();
                     let step = peano::add_assoc_at(&head, &rest, &b2)?;
@@ -375,7 +375,7 @@ fn right_nest_sum(e: &Expr) -> Result<(Expr, Thm), Error> {
 ///
 /// The right-nested sum split at one place: one `add_assoc` per factor left of the
 /// split, and the recursion carries the tail.
-fn split_right(list: &[Expr], mid: usize) -> Result<Thm, Error> {
+fn split_right(list: &[Term], mid: usize) -> Result<Thm, Error> {
     let head = list[0].clone();
     let right = rebuild_sum(&list[mid..]);
     if mid == 1 {
@@ -395,7 +395,7 @@ fn split_right(list: &[Expr], mid: usize) -> Result<Thm, Error> {
 /// One element is taken off the front of one of the two and the rest is the same
 /// problem, so each element moves once per level of the sort instead of once per
 /// element of the accumulated sum.
-fn merge_sorted(xs: &[Expr], ys: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
+fn merge_sorted(xs: &[Term], ys: &[Term]) -> Result<(Vec<Term>, Thm), Error> {
     if xs.is_empty() || ys.is_empty() {
         let nonempty = if xs.is_empty() { ys } else { xs };
         let term = rebuild_sum(nonempty);
@@ -449,8 +449,8 @@ fn merge_sorted(xs: &[Expr], ys: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
 /// grow with the depth it passes, so inserting `k` elements is quadratic in the
 /// moves and worse than quadratic in the steps. Merging two sorted halves moves
 /// each element once per level instead.
-fn sort_sum(list: &[Expr]) -> Result<(Expr, Thm), Error> {
-    fn go(list: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
+fn sort_sum(list: &[Term]) -> Result<(Term, Thm), Error> {
+    fn go(list: &[Term]) -> Result<(Vec<Term>, Thm), Error> {
         if list.len() <= 1 {
             let term = rebuild_sum(list);
             return Ok((list.to_vec(), refl(&term)?));
@@ -475,9 +475,9 @@ fn sort_sum(list: &[Expr]) -> Result<(Expr, Thm), Error> {
 /// `1 * M` here. That is what makes the form stable: the two sides of an identity
 /// reach the same term whether the coefficient was written or not, and the
 /// collection below has one shape to add.
-fn coefficient_form(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn coefficient_form(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = coefficient_form(a)?;
             let (b2, pb) = coefficient_form(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
@@ -485,7 +485,7 @@ fn coefficient_form(e: &Expr) -> Result<(Expr, Thm), Error> {
         _ => {
             let (c, m) = coefficient(e);
             if c == 1 {
-                let term = Expr::lit(1) * m.clone();
+                let term = Term::lit(1) * m.clone();
                 Ok((term, sym(&one_mul(&m)?)?)) // `1 * M = M`, reversed
             } else {
                 Ok((e.clone(), refl(e)?))
@@ -501,7 +501,7 @@ fn coefficient_form(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// backwards. Without this the form cannot tell `2*x + 2*x` from `4*x`, which is
 /// what `docs/burhan-routes-measured.md` records as the reason the partitions route
 /// "does not collect like terms".
-fn merge_two(a: &Expr, b: &Expr) -> Result<(Expr, Thm), Error> {
+fn merge_two(a: &Term, b: &Term) -> Result<(Term, Thm), Error> {
     let (ca, ma) = coefficient(a);
     let (cb, mb) = coefficient(b);
     if ma != mb {
@@ -512,11 +512,11 @@ fn merge_two(a: &Expr, b: &Expr) -> Result<(Expr, Thm), Error> {
         ca.checked_add(cb)
             .ok_or(Error::Numeral("the coefficient sum overflows u128"))?
     };
-    let term = Expr::Lit(total) * ma.clone();
+    let term = Term::Lit(total) * ma.clone();
     let added = sym(&peano::mul_distrib_right(
         &ma,
-        &Expr::Lit(ca),
-        &Expr::Lit(cb),
+        &Term::Lit(ca),
+        &Term::Lit(cb),
     )?)?; // c*M + c'*M = (c+c')*M, with the sum still written as a sum
     let sum_is_lit = mul_congr(
         &eval_lit(crate::kernel::Op::Add, ca, cb)?,
@@ -533,7 +533,7 @@ fn merge_two(a: &Expr, b: &Expr) -> Result<(Expr, Thm), Error> {
 /// Without this the form cannot tell `2*x + 2*x` from `4*x`, which is what
 /// `docs/burhan-routes-measured.md` records as the reason the partitions route
 /// "does not collect like terms".
-fn collect_sorted(list: &[Expr]) -> Result<(Expr, Thm), Error> {
+fn collect_sorted(list: &[Term]) -> Result<(Term, Thm), Error> {
     if list.is_empty() {
         return Err(Error::Shape("collect_sorted: an empty sum"));
     }
@@ -549,7 +549,7 @@ fn collect_sorted(list: &[Expr]) -> Result<(Expr, Thm), Error> {
         return Ok((head.clone() + rest_term, joined));
     }
     match &rest_term {
-        Expr::Add(s1, tail) => {
+        Term::Add(s1, tail) => {
             let (s1, tail) = (s1.as_ref().clone(), tail.as_ref().clone());
             let (group, merge) = merge_two(head, &s1)?;
             let assoc = sym(&peano::add_assoc_at(head, &s1, &tail)?)?; // head+(s1+tail) = (head+s1)+tail
@@ -583,7 +583,7 @@ fn collect_sorted(list: &[Expr]) -> Result<(Expr, Thm), Error> {
 /// summand is put in the product normal form, the sum is nested to the right, and
 /// the summands are sorted by printed shape. Two spellings of one polynomial
 /// arrive at the same term, so a proof about one is a proof about both.
-pub fn polynomial(e: &Expr) -> Result<(Expr, Thm), Error> {
+pub fn polynomial(e: &Term) -> Result<(Term, Thm), Error> {
     let (open, step) = distributed(e)?;
     let (products, second) = products_normal(&open)?;
     // The fold is only walked when there is a zero to drop: on a sum with none it
@@ -594,7 +594,7 @@ pub fn polynomial(e: &Expr) -> Result<(Expr, Thm), Error> {
     } else {
         (products.clone(), refl(&products)?)
     };
-    if !matches!(kept, Expr::Add(..)) {
+    if !matches!(kept, Term::Add(..)) {
         let steps = vec![step, second, folded];
         return Ok((kept, peano::chain(&steps)?));
     }
@@ -618,10 +618,10 @@ pub fn polynomial(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// operation and nothing else. The count is the shape of the term and not the size
 /// of the numerals, because `eval_lit` is one kernel application whatever the two
 /// literals are.
-fn numeral_value(e: &Expr) -> Result<Option<(u128, Thm)>, Error> {
+fn numeral_value(e: &Term) -> Result<Option<(u128, Thm)>, Error> {
     match e {
-        Expr::Lit(c) => Ok(Some((*c, refl(e)?))),
-        Expr::Add(a, b) => match (numeral_value(a)?, numeral_value(b)?) {
+        Term::Lit(c) => Ok(Some((*c, refl(e)?))),
+        Term::Add(a, b) => match (numeral_value(a)?, numeral_value(b)?) {
             (Some((x, pa)), Some((y, pb))) => {
                 let sum = {
                     sigha_base::law!(limits, unclassified);
@@ -634,7 +634,7 @@ fn numeral_value(e: &Expr) -> Result<Option<(u128, Thm)>, Error> {
             }
             _ => Ok(None),
         },
-        Expr::Mul(a, b) => match (numeral_value(a)?, numeral_value(b)?) {
+        Term::Mul(a, b) => match (numeral_value(a)?, numeral_value(b)?) {
             (Some((x, pa)), Some((y, pb))) => {
                 let product = {
                     sigha_base::law!(limits, unclassified);
@@ -653,7 +653,7 @@ fn numeral_value(e: &Expr) -> Result<Option<(u128, Thm)>, Error> {
 
 /// `a = b` when both sides are numerals and the two values agree: one number, one
 /// proof, no canonical term and no shape to compare.
-fn numeral_identity(a: &Expr, b: &Expr) -> Result<Option<Thm>, Error> {
+fn numeral_identity(a: &Term, b: &Term) -> Result<Option<Thm>, Error> {
     match (numeral_value(a)?, numeral_value(b)?) {
         (Some((x, pa)), Some((y, pb))) if x == y => Ok(Some(peano::chain(&[pa, sym(&pb)?])?)),
         _ => Ok(None),
@@ -665,7 +665,7 @@ fn numeral_identity(a: &Expr, b: &Expr) -> Result<Option<Thm>, Error> {
 /// Each side is carried to the canonical sum of sorted products; the two have to
 /// be the same term, and a summand that is not on the other side is an error
 /// rather than something to compute away.
-pub fn identity(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn identity(a: &Term, b: &Term) -> Result<Thm, Error> {
     if let Some(t) = numeral_identity(a, b)? {
         return Ok(t);
     }
@@ -683,7 +683,7 @@ pub fn identity(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// `x1 + y2 = y1 + x2`, which is what `z_intro` reads, so the integer version of
 /// the normal form is this one bridge and nothing else: `identity` proves the sum
 /// and the kernel reads it back as an equality of pairs.
-pub fn z_eq_by_identity(x1: &Expr, x2: &Expr, y1: &Expr, y2: &Expr) -> Result<Thm, Error> {
+pub fn z_eq_by_identity(x1: &Term, x2: &Term, y1: &Term, y2: &Term) -> Result<Thm, Error> {
     let left = x1.clone() + y2.clone();
     let right = y1.clone() + x2.clone();
     let proof = identity(&left, &right)?;
@@ -701,14 +701,14 @@ pub fn z_eq_by_identity(x1: &Expr, x2: &Expr, y1: &Expr, y2: &Expr) -> Result<Th
 /// orders, so one `add_comm` closes it. The pair encoding costs nothing here: the
 /// price is the number of factors in `P`, not the number of coordinates.
 pub fn rank_one_determinant_z(
-    sp: &Expr,
-    sn: &Expr,
-    u0: &Expr,
-    u1: &Expr,
-    v0: &Expr,
-    v1: &Expr,
+    sp: &Term,
+    sn: &Term,
+    u0: &Term,
+    u1: &Term,
+    v0: &Term,
+    v1: &Term,
 ) -> Result<Thm, Error> {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let big_p = p(&p(u0, v0), &p(u1, v1));
     let big_q = p(&p(u0, v1), &p(u1, v0));
     let pq = identity(&big_p, &big_q)?; // P = Q
@@ -718,7 +718,7 @@ pub fn rank_one_determinant_z(
     let a2 = p(&p(sp, sn), &big_p) + p(&p(sn, sp), &big_p);
     let b1 = p(&p(sp, sp), &big_q) + p(&p(sn, sn), &big_q);
     let b2 = p(&p(sp, sn), &big_q) + p(&p(sn, sp), &big_q);
-    let rewrite = |x: &Expr, y: &Expr| -> Result<Thm, Error> {
+    let rewrite = |x: &Term, y: &Term| -> Result<Thm, Error> {
         // (x*Q) + (y*Q) = (x*P) + (y*P)
         let first = mul_congr(&refl(x)?, &qp)?;
         let second = mul_congr(&refl(y)?, &qp)?;
@@ -735,7 +735,7 @@ pub fn rank_one_determinant_z(
     ])?;
     let left = a1.clone() + b2.clone();
     let right = a2.clone() + b1.clone();
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let with_zero = peano::chain(&[
         peano::add_zero_at(&left)?,                        // left + 0 = left
         chained,                                           //        = right
@@ -745,7 +745,7 @@ pub fn rank_one_determinant_z(
 }
 
 /// An integer as its two sides: `(p, n)` is `p - n`.
-pub type Int = (Expr, Expr);
+pub type Int = (Term, Term);
 
 /// `x + y` as pairs.
 pub fn int_add(x: &Int, y: &Int) -> Int {
@@ -764,7 +764,7 @@ pub fn int_sub(x: &Int, y: &Int) -> Int {
 
 /// `x * y` as pairs: `(p1 p2 + n1 n2) - (p1 n2 + n1 p2)`.
 pub fn int_mul(x: &Int, y: &Int) -> Int {
-    let p = |a: &Expr, b: &Expr| a.clone() * b.clone();
+    let p = |a: &Term, b: &Term| a.clone() * b.clone();
     (
         p(&x.0, &y.0) + p(&x.1, &y.1),
         p(&x.0, &y.1) + p(&x.1, &y.0),
@@ -773,7 +773,7 @@ pub fn int_mul(x: &Int, y: &Int) -> Int {
 
 /// A numeral as a pair.
 pub fn int_lit(n: u128) -> Int {
-    (Expr::lit(n), Expr::lit(0))
+    (Term::lit(n), Term::lit(0))
 }
 
 /// `b*(a*X + c*Y) - a*(b*X + d*Y) = (b*c - a*d)*Y` over the integers.
@@ -862,19 +862,19 @@ pub fn assembly_z(a: &Int, b: &Int) -> Result<Thm, Error> {
 /// product. This walks that front and multiplies them together with `eval_lit`, which
 /// is what makes `2*2` and `4` the same term: without it two spellings of one
 /// identity whose coefficients are numerals are two different canonical forms.
-fn fold_product_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn fold_product_literals(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (b2, _pb) = fold_product_literals(b)?;
             match (a.as_ref(), &b2) {
-                (Expr::Lit(x), Expr::Mul(inner, rest)) => match inner.as_ref() {
-                    Expr::Lit(y) => {
+                (Term::Lit(x), Term::Mul(inner, rest)) => match inner.as_ref() {
+                    Term::Lit(y) => {
                         let product = {
                             sigha_base::law!(limits, unclassified);
                             x.checked_mul(*y)
                                 .ok_or(Error::Numeral("the numeral product overflows u128"))?
                         };
-                        let combined = Expr::Lit(product);
+                        let combined = Term::Lit(product);
                         let rest = rest.as_ref().clone();
                         let inner_proof = mul_congr(
                             &eval_lit(crate::kernel::Op::Mul, *x, *y)?,
@@ -896,19 +896,19 @@ fn fold_product_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// The literal summands of a canonical sum added into one, and the proof.
-fn fold_sum_literals(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn fold_sum_literals(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (b2, _pb) = fold_sum_literals(b)?;
             match (a.as_ref(), &b2) {
-                (Expr::Lit(x), Expr::Add(inner, rest)) => match inner.as_ref() {
-                    Expr::Lit(y) => {
+                (Term::Lit(x), Term::Add(inner, rest)) => match inner.as_ref() {
+                    Term::Lit(y) => {
                         let sum = {
                             sigha_base::law!(limits, unclassified);
                             x.checked_add(*y)
                                 .ok_or(Error::Numeral("the numeral sum overflows u128"))?
                         };
-                        let combined = Expr::Lit(sum);
+                        let combined = Term::Lit(sum);
                         let rest = rest.as_ref().clone();
                         let inner_proof = add_congr(
                             &eval_lit(crate::kernel::Op::Add, *x, *y)?,
@@ -935,9 +935,9 @@ mod tests {
 
     #[test]
     fn the_normal_form_is_measured() {
-        let v = |n: &str| Expr::var(n);
+        let v = |n: &str| Term::var(n);
         let (lam, u0, u1, v0, v1) = (v("l"), v("u0"), v("u1"), v("v0"), v("v1"));
-        let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+        let p = |x: &Term, y: &Term| x.clone() * y.clone();
         for (name, e) in [
             ("two factors", p(&u0, &v0)),
             ("three", p(&p(&u0, &u1), &v0)),
@@ -955,7 +955,7 @@ mod tests {
 
         let (a, b, c, d) = (v("a"), v("b"), v("c"), v("d"));
         let (sp, sn) = (v("sp"), v("sn"));
-        let cases: Vec<(&str, Expr, Expr)> = vec![
+        let cases: Vec<(&str, Term, Term)> = vec![
             ("distribute one", p(&(a.clone() + b.clone()), &c), p(&a, &c) + p(&b, &c)),
             (
                 "distribute two",
@@ -976,7 +976,7 @@ mod tests {
 
         // the integer bridge, measured on its own
         let (x, y) = (v("x"), v("y"));
-        let t = z_eq_by_identity(&p(&x, &y), &Expr::lit(0), &p(&y, &x), &Expr::lit(0))
+        let t = z_eq_by_identity(&p(&x, &y), &Term::lit(0), &p(&y, &x), &Term::lit(0))
             .expect("the integer bridge closes");
         println!("z_eq_by_identity: steps={} hyps={}", t.steps(), t.hyps().len());
         println!("z_eq_by_identity {}", peano::show(t.concl()));
@@ -991,9 +991,9 @@ mod tests {
         let t = linear_step_z(&za, &zb, &zc, &zd, &zx, &zy).expect("integer linear step");
         println!("linear_step_z: steps={} hyps={}", t.steps(), t.hyps().len());
         // the three identities a normal form has to close
-        let square = |v: &Expr| v.clone() * v.clone();
+        let square = |v: &Term| v.clone() * v.clone();
         let t = identity(&square(&(a.clone() + b.clone())),
-                         &(square(&a) + (Expr::lit(2) * (a.clone() * b.clone()) + square(&b))))
+                         &(square(&a) + (Term::lit(2) * (a.clone() * b.clone()) + square(&b))))
             .expect("(a+b)^2 = a^2 + 2ab + b^2 on the naturals");
         println!("square_of_sum: steps={} hyps={}", t.steps(), t.hyps().len());
         let t = identity(&((a.clone() + b.clone()) * (c.clone() + d.clone())),
@@ -1002,7 +1002,7 @@ mod tests {
             .expect("(a+b)(c+d) on the naturals");
         println!("product_of_sums: steps={} hyps={}", t.steps(), t.hyps().len());
         // the same square written without the coefficient, and with it: one form
-        let t = identity(&(a.clone() * b.clone()), &(Expr::lit(1) * (a.clone() * b.clone())))
+        let t = identity(&(a.clone() * b.clone()), &(Term::lit(1) * (a.clone() * b.clone())))
             .expect("M and 1*M are one canonical form on the naturals");
         println!("coefficient_one: steps={} hyps={}", t.steps(), t.hyps().len());
         let t = int_sub(&int_mul(&za, &za), &int_mul(&zb, &zb));
@@ -1039,8 +1039,8 @@ mod tests {
             .stack_size(512 * 1024 * 1024)
             .spawn(|| {
                 for k in [1usize, 4, 8, 16, 32, 64, 95, 200] {
-                    let atoms: Vec<Expr> =
-                        (0..k).map(|i| Expr::var(&format!("t{i:03}"))).collect();
+                    let atoms: Vec<Term> =
+                        (0..k).map(|i| Term::var(&format!("t{i:03}"))).collect();
                     let mut reversed = atoms.clone();
                     reversed.reverse();
                     let (left, right) = (rebuild_sum(&atoms), rebuild_sum(&reversed));
@@ -1056,8 +1056,8 @@ mod tests {
     /// of the term and not the size of the numerals.
     #[test]
     fn a_numeral_identity_is_the_tensor_and_costs_eight() {
-        let l = Expr::lit;
-        let cases: Vec<(Expr, Expr, usize)> = vec![
+        let l = Term::lit;
+        let cases: Vec<(Term, Term, usize)> = vec![
             (l(1) + l(1), l(2), 8),
             (l(2) + l(3), l(5), 8),
             (l(3) + l(4), l(7), 8),
@@ -1075,7 +1075,7 @@ mod tests {
     /// disagreement is a mismatch and not a proof.
     #[test]
     fn a_false_numeral_identity_is_refused() {
-        let l = Expr::lit;
+        let l = Term::lit;
         assert!(identity(&(l(2) + l(3)), &l(6)).is_err());
     }
 
@@ -1083,8 +1083,8 @@ mod tests {
     /// sides are numerals.
     #[test]
     fn the_unit_coefficient_path_is_unchanged() {
-        let (x, y) = (Expr::var("x"), Expr::var("y"));
-        let t = identity(&((x.clone() + y.clone()) * Expr::lit(1)), &(x.clone() + y.clone()))
+        let (x, y) = (Term::var("x"), Term::var("y"));
+        let t = identity(&((x.clone() + y.clone()) * Term::lit(1)), &(x.clone() + y.clone()))
             .expect("the unit coefficient is still stripped by the canonical form");
         assert_eq!(t.steps(), 513);
     }

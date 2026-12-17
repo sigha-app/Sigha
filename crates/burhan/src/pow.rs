@@ -8,7 +8,7 @@
 
 use crate::at;
 use crate::close;
-use crate::kernel::{Error, Expr, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Op, Prop, Thm};
 use crate::recorder::*;
 use crate::peano::{
     add_assoc_at, add_comm_at, add_succ_at, add_zero_at, chain, mul_assoc_at, mul_succ_at, mul_zero_at,
@@ -19,8 +19,8 @@ use crate::peano::{
 /// `pow_zero` gives `Pow(a, 0, 1)`, and `pow_succ` needs one more thing: the
 /// product of the value so far with the base. That product is `1 * a`, which is
 /// `a` by `mul_comm` and `mul_one`. No induction: the exponent is one numeral.
-pub fn pow_identity(a: &Expr) -> Result<Thm, Error> {
-    let one = Expr::lit(1);
+pub fn pow_identity(a: &Term) -> Result<Thm, Error> {
+    let one = Term::lit(1);
     let zero = pow_zero(a)?; // Pow(a, 0, 1)
     let one_times_a = crate::peano::chain(&[
         crate::peano::mul_comm_at(&one, a)?, // 1 * a = a * 1
@@ -30,29 +30,29 @@ pub fn pow_identity(a: &Expr) -> Result<Thm, Error> {
 }
 
 /// `forall b c c'. (Pow(a, b, c) -> (Pow(a, b, c') -> c = c'))`.
-pub fn pow_unique(a: &Expr) -> Result<Thm, Error> {
-    let b = Expr::var("b");
+pub fn pow_unique(a: &Term) -> Result<Thm, Error> {
+    let b = Term::var("b");
     let p = statement(a, &b);
 
     let base = {
-        let at_zero = Prop::Pow(a.clone(), Expr::Lit(0), Expr::var("c"));
+        let at_zero = Prop::Pow(a.clone(), Term::Lit(0), Term::var("c"));
         let h1 = assume(at_zero.clone())?;
-        let h2 = assume(Prop::Pow(a.clone(), Expr::Lit(0), Expr::var("__c")))?;
+        let h2 = assume(Prop::Pow(a.clone(), Term::Lit(0), Term::var("__c")))?;
         let one = pow_zero_inv(&h1)?; // c = 1
         let one_again = sym(&pow_zero_inv(&h2)?)?; // 1 = __c
         let same = trans(&one, &one_again)?; // c = __c
-        let t = imp_intro(&Prop::Pow(a.clone(), Expr::Lit(0), Expr::var("__c")), &same)?;
+        let t = imp_intro(&Prop::Pow(a.clone(), Term::Lit(0), Term::var("__c")), &same)?;
         let t = imp_intro(&at_zero, &t)?;
         all_intro("c", &all_intro("__c", &t)?)?
     };
 
     let step = {
         let ih = assume(p.clone())?;
-        let exponent = Expr::Succ(Box::new(b.clone()));
-        let c = Expr::var("c");
-        let other = Expr::var("__c");
-        let first = Expr::var("__d1");
-        let second = Expr::var("__d2");
+        let exponent = Term::Succ(Box::new(b.clone()));
+        let c = Term::var("c");
+        let other = Term::var("__c");
+        let first = Term::var("__d1");
+        let second = Term::var("__d2");
 
         let h1 = assume(Prop::Pow(a.clone(), exponent.clone(), c.clone()))?;
         let h2 = assume(Prop::Pow(a.clone(), exponent.clone(), other.clone()))?;
@@ -93,9 +93,9 @@ pub fn pow_unique(a: &Expr) -> Result<Thm, Error> {
 }
 
 /// The statement `forall c c'. (Pow(a, b, c) -> (Pow(a, b, c') -> c = c'))`.
-fn statement(a: &Expr, b: &Expr) -> Prop {
-    let c = Expr::var("c");
-    let other = Expr::var("__c");
+fn statement(a: &Term, b: &Term) -> Prop {
+    let c = Term::var("c");
+    let other = Term::var("__c");
     Prop::All(
         "c".to_string(),
         Box::new(Prop::All(
@@ -115,7 +115,7 @@ fn statement(a: &Expr, b: &Expr) -> Prop {
 /// name the branch invents.
 fn assumed_body(t: &Thm, fresh: &str) -> Result<Prop, Error> {
     match t.concl() {
-        Prop::Exists(name, body) => subst(body, name, &Expr::var(fresh)),
+        Prop::Exists(name, body) => subst(body, name, &Term::var(fresh)),
         _ => Err(Error::Shape("pow: expected an existential")),
     }
 }
@@ -127,7 +127,7 @@ fn assumed_body(t: &Thm, fresh: &str) -> Result<Prop, Error> {
 /// are `eval_lit`, so nothing here is arithmetic the checker did not do.
 pub fn pow_at(a: u128, b: u128) -> Result<Thm, Error> {
     let mut value: u128 = 1;
-    let mut t = pow_zero(&Expr::lit(a))?; // a ^ 0 = 1
+    let mut t = pow_zero(&Term::lit(a))?; // a ^ 0 = 1
     for _ in 0..b {
         let next = value
             .checked_mul(a)
@@ -149,9 +149,9 @@ pub const LABEL: &str = "derived about powers";
 /// arguments and no report rebuilt it until the coverage gate found the gap.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     Ok(vec![
-        ("pow_unique", pow_unique(&Expr::var("a"))?),
+        ("pow_unique", pow_unique(&Term::var("a"))?),
         ("pow_add_all", pow_add_all()?),
-        ("pow_identity", pow_identity(&Expr::var("a"))?),
+        ("pow_identity", pow_identity(&Term::var("a"))?),
         ("mask_is_the_fields_top", crate::bits::mask_is_the_fields_top(8)?),
         ("shift_entry_is_a_bit", crate::bits::shift_entry_is_a_bit(9)?),
         (
@@ -173,10 +173,10 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 /// terms: a caller whose term is named `p` cannot be handed a theorem whose
 /// binder is also `p`, since `subst` refuses that rather than renaming.
 pub fn pow_add_all() -> Result<Thm, Error> {
-    let (a, p_, x) = (Expr::var("__pa"), Expr::var("__pp"), Expr::var("__px"));
-    let (q, y) = (Expr::var("__pq"), Expr::var("__py"));
+    let (a, p_, x) = (Term::var("__pa"), Term::var("__pp"), Term::var("__px"));
+    let (q, y) = (Term::var("__pq"), Term::var("__py"));
     let hx = Prop::Pow(a.clone(), p_.clone(), x.clone());
-    let at = |n: &Expr| {
+    let at = |n: &Term| {
         Prop::All(
             "__py".to_string(),
             Box::new(Prop::Imp(
@@ -197,13 +197,13 @@ pub fn pow_add_all() -> Result<Thm, Error> {
     // q = 0: the value is one, so `x*1` is `x`, and `p + 0` is `p`.
     let base = {
         let h1 = assume(hx.clone())?;
-        let h2 = assume(Prop::Pow(a.clone(), Expr::lit(0), y.clone()))?;
+        let h2 = assume(Prop::Pow(a.clone(), Term::lit(0), y.clone()))?;
         let y_is_one = pow_zero_inv(&h2)?; // y = 1
-        let one = Expr::lit(1);
+        let one = Term::lit(1);
         let t = pow_congr(&sym(&add_zero_at(&p_)?)?, &h1)?; // Pow(a, p+0, x)
         let t = pow_congr(&sym(&crate::divmod::mul_one(&x)?)?, &t)?; // Pow(a, p+0, x*1)
         let t = pow_congr(&sym(&y_is_one)?, &t)?; // Pow(a, p+0, x*y)
-        let t = imp_intro(&Prop::Pow(a.clone(), Expr::lit(0), y.clone()), &t)?;
+        let t = imp_intro(&Prop::Pow(a.clone(), Term::lit(0), y.clone()), &t)?;
         let t = imp_intro(&hx, &t)?;
         let _ = one;
         all_intro("__py", &t)?
@@ -213,10 +213,10 @@ pub fn pow_add_all() -> Result<Thm, Error> {
     // `pow_succ` puts the base back on the right.
     let step = {
         let ih = assume(p.clone())?;
-        let sq = Expr::Succ(Box::new(q.clone()));
+        let sq = Term::Succ(Box::new(q.clone()));
         let h1 = assume(hx.clone())?;
         let h2 = assume(Prop::Pow(a.clone(), sq.clone(), y.clone()))?;
-        let d0 = Expr::var("d0");
+        let d0 = Term::var("d0");
         let body = {
             let both = assume(Prop::And(
                 Box::new(Prop::Pow(a.clone(), q.clone(), d0.clone())),
@@ -247,7 +247,7 @@ pub fn pow_add_all() -> Result<Thm, Error> {
 }
 
 /// `Pow(a, p, x)` and `Pow(a, q, y)`  |-  `Pow(a, p + q, x*y)`.
-pub fn pow_add_at(a: &Expr, p: &Expr, x: &Expr, q: &Expr, y: &Expr) -> Result<Thm, Error> {
+pub fn pow_add_at(a: &Term, p: &Term, x: &Term, q: &Term, y: &Term) -> Result<Thm, Error> {
     at!(pow_add_all()?, a, p, x, q, y)
 }
 
@@ -262,10 +262,10 @@ pub fn pow_add_at(a: &Expr, p: &Expr, x: &Expr, q: &Expr, y: &Expr) -> Result<Th
 /// hypothesis gives `a^(m*n) = d`, `pow_add_all` multiplies the exponents and the
 /// values, and `m*n + m` is `m*S(n)`.
 pub fn pow_associative() -> Result<Thm, Error> {
-    let (a, m, b) = (Expr::var("a"), Expr::var("m"), Expr::var("b"));
-    let (n, c) = (Expr::var("n"), Expr::var("c"));
+    let (a, m, b) = (Term::var("a"), Term::var("m"), Term::var("b"));
+    let (n, c) = (Term::var("n"), Term::var("c"));
     let outer = Prop::Pow(a.clone(), m.clone(), b.clone());
-    let at = |e: &Expr| {
+    let at = |e: &Term| {
         Prop::All(
             "c".to_string(),
             Box::new(Prop::Imp(
@@ -285,7 +285,7 @@ pub fn pow_associative() -> Result<Thm, Error> {
 
     let base = {
         let h1 = assume(outer.clone())?;
-        let h2 = assume(Prop::Pow(b.clone(), Expr::lit(0), c.clone()))?;
+        let h2 = assume(Prop::Pow(b.clone(), Term::lit(0), c.clone()))?;
         let c_is_one = pow_zero_inv(&h2)?; // c = 1
         let t = pow_zero(&a)?; // Pow(a, 0, 1)
         let t = pow_congr(&sym(&mul_zero_at(&m)?)?, &t)?; // Pow(a, m*0, 1)
@@ -294,17 +294,17 @@ pub fn pow_associative() -> Result<Thm, Error> {
         // conjunction: `induction` wants the step to assume it, and the arrow
         // has to discharge something the premise carries.
         let t = and_elim_right(&and_intro(&h1, &t)?)?;
-        let t = imp_intro(&Prop::Pow(b.clone(), Expr::lit(0), c.clone()), &t)?;
+        let t = imp_intro(&Prop::Pow(b.clone(), Term::lit(0), c.clone()), &t)?;
         let t = imp_intro(&outer, &t)?;
         all_intro("c", &t)?
     };
 
     let step = {
         let ih = assume(p.clone())?;
-        let sn = Expr::Succ(Box::new(n.clone()));
+        let sn = Term::Succ(Box::new(n.clone()));
         let h1 = assume(outer.clone())?;
         let h2 = assume(Prop::Pow(b.clone(), sn.clone(), c.clone()))?;
-        let d0 = Expr::var("d0");
+        let d0 = Term::var("d0");
         let body = {
             let both = assume(Prop::And(
                 Box::new(Prop::Pow(b.clone(), n.clone(), d0.clone())),
@@ -334,7 +334,7 @@ pub fn pow_associative() -> Result<Thm, Error> {
 
 /// The statement of monotonicity at one witness: `m <= n` with `k` the amount by
 /// which `n` passes `m`, and then the values compare the same way.
-fn grows_at(a: &Expr, m: &Expr, n: &Expr, k: &Expr, b: &Expr, c: &Expr) -> Prop {
+fn grows_at(a: &Term, m: &Term, n: &Term, k: &Term, b: &Term, c: &Term) -> Prop {
     Prop::Imp(
         Box::new(Prop::Le(m.clone(), n.clone(), k.clone())),
         Box::new(Prop::Imp(
@@ -343,7 +343,7 @@ fn grows_at(a: &Expr, m: &Expr, n: &Expr, k: &Expr, b: &Expr, c: &Expr) -> Prop 
                 Box::new(Prop::Pow(a.clone(), n.clone(), c.clone())),
                 Box::new(Prop::Exists(
                     "w".to_string(),
-                    Box::new(Prop::Le(b.clone(), c.clone(), Expr::var("w"))),
+                    Box::new(Prop::Le(b.clone(), c.clone(), Term::var("w"))),
                 )),
             )),
         )),
@@ -351,8 +351,8 @@ fn grows_at(a: &Expr, m: &Expr, n: &Expr, k: &Expr, b: &Expr, c: &Expr) -> Prop 
 }
 
 /// `forall n b c.` over the statement at one witness.
-fn grows(k: &Expr, a: &Expr, m: &Expr) -> Prop {
-    let (n, b, c) = (Expr::var("n"), Expr::var("b"), Expr::var("c"));
+fn grows(k: &Term, a: &Term, m: &Term) -> Prop {
+    let (n, b, c) = (Term::var("n"), Term::var("b"), Term::var("c"));
     Prop::All(
         "n".to_string(),
         Box::new(Prop::All(
@@ -378,19 +378,19 @@ fn grows(k: &Expr, a: &Expr, m: &Expr) -> Prop {
 /// power at `m + k`, the hypothesis gives `b + w0 = d` there, and
 /// `d * S(j) = d*j + d` turns that into `b + (w0 + d*j) = c`.
 pub fn pow_monotone() -> Result<Thm, Error> {
-    let (j, m, k) = (Expr::var("j"), Expr::var("m"), Expr::var("k"));
+    let (j, m, k) = (Term::var("j"), Term::var("m"), Term::var("k"));
     let (n, b, c, w) = (
-        Expr::var("n"),
-        Expr::var("b"),
-        Expr::var("c"),
-        Expr::var("w"),
+        Term::var("n"),
+        Term::var("b"),
+        Term::var("c"),
+        Term::var("w"),
     );
-    let a = Expr::Succ(Box::new(j.clone()));
+    let a = Term::Succ(Box::new(j.clone()));
     let p = grows(&k, &a, &m);
 
     // k = 0: the exponents are equal, so the values are equal.
     let base = {
-        let h_le = assume(Prop::Le(m.clone(), n.clone(), Expr::lit(0)))?;
+        let h_le = assume(Prop::Le(m.clone(), n.clone(), Term::lit(0)))?;
         let h_small = assume(Prop::Pow(a.clone(), m.clone(), b.clone()))?;
         let h_big = assume(Prop::Pow(a.clone(), n.clone(), c.clone()))?;
         let m_is_n = chain(&[sym(&add_zero_at(&m)?)?, le_elim(&h_le)?])?; // m = n
@@ -399,11 +399,11 @@ pub fn pow_monotone() -> Result<Thm, Error> {
         let unique = at!(unique, &m, &b, &c)?;
         let b_is_c = imp_elim(&imp_elim(&unique, &h_small)?, &h_big_at_m)?;
         let zero_witnesses = chain(&[add_zero_at(&b)?, b_is_c])?; // b + 0 = c
-        let le = le_intro(&b, &c, &Expr::lit(0), &zero_witnesses)?;
-        let t = exists_intro(&Prop::Le(b.clone(), c.clone(), w.clone()), "w", &Expr::lit(0), &le)?;
+        let le = le_intro(&b, &c, &Term::lit(0), &zero_witnesses)?;
+        let t = exists_intro(&Prop::Le(b.clone(), c.clone(), w.clone()), "w", &Term::lit(0), &le)?;
         let t = imp_intro(&Prop::Pow(a.clone(), n.clone(), c.clone()), &t)?;
         let t = imp_intro(&Prop::Pow(a.clone(), m.clone(), b.clone()), &t)?;
-        let t = imp_intro(&Prop::Le(m.clone(), n.clone(), Expr::lit(0)), &t)?;
+        let t = imp_intro(&Prop::Le(m.clone(), n.clone(), Term::lit(0)), &t)?;
         let t = all_intro("c", &t)?;
         let t = all_intro("b", &t)?;
         all_intro("n", &t)?
@@ -413,12 +413,12 @@ pub fn pow_monotone() -> Result<Thm, Error> {
     // `d*j`.
     let step = {
         let ih = assume(p.clone())?;
-        let sk = Expr::Succ(Box::new(k.clone()));
+        let sk = Term::Succ(Box::new(k.clone()));
         let h_le = assume(Prop::Le(m.clone(), n.clone(), sk.clone()))?;
         let h_small = assume(Prop::Pow(a.clone(), m.clone(), b.clone()))?;
         let h_big = assume(Prop::Pow(a.clone(), n.clone(), c.clone()))?;
-        let d0 = Expr::var("d0");
-        let w0 = Expr::var("w0");
+        let d0 = Term::var("d0");
+        let w0 = Term::var("w0");
 
         // n is `S(m + k)`, so the power at `n` is one step above the power at
         // `m + k`.
@@ -480,24 +480,24 @@ pub fn pow_monotone() -> Result<Thm, Error> {
 /// the exponent: `pow_zero` gives the value at zero, and the step multiplies the
 /// value the hypothesis carries by the base, which is what `pow_succ` asks for.
 pub fn pow_total() -> Result<Thm, Error> {
-    let a = Expr::var("a");
-    let b = Expr::var("b");
-    let body = |n: &Expr| Prop::Pow(a.clone(), n.clone(), Expr::var("c"));
+    let a = Term::var("a");
+    let b = Term::var("b");
+    let body = |n: &Term| Prop::Pow(a.clone(), n.clone(), Term::var("c"));
     let p = Prop::Exists("c".to_string(), Box::new(body(&b)));
 
     let base = {
         let t = pow_zero(&a)?; // Pow(a, 0, 1)
-        exists_intro(&body(&Expr::lit(0)), "c", &Expr::lit(1), &t)?
+        exists_intro(&body(&Term::lit(0)), "c", &Term::lit(1), &t)?
     };
 
     let step = {
         let ih = assume(p.clone())?;
         let inner = {
-            let c = Expr::var("c");
+            let c = Term::var("c");
             let hc = assume(body(&b))?;
             let value = c * a.clone();
             let up = pow_succ(&hc, &refl(&value)?)?; // Pow(a, S(b), c*a)
-            let sb = Expr::Succ(Box::new(b.clone()));
+            let sb = Term::Succ(Box::new(b.clone()));
             exists_intro(&body(&sb), "c", &value, &up)?
         };
         exists_elim(&ih, "c", &inner)?

@@ -1,7 +1,7 @@
 //! The Π layer: sorts, dependent function types, and a checker over them.
 //!
 //! **Why a second layer and not four more rules in `kernel.rs`.** The kernel has
-//! no types. `Prop` is a closed list of the shapes a statement can take, `Expr`
+//! no types. `Prop` is a closed list of the shapes a statement can take, `Term`
 //! is a term over the naturals, and a rule rewrites one into another. A Pi is a
 //! *type former*: it makes a type out of a type and a family of types. Written
 //! into `Prop` it would give all 46 rules a case they never need, and it would
@@ -55,7 +55,7 @@
 //! to invent a row whose columns say nothing. These are still `cargo test -p
 //! burhan` tests: the suite runs them, and the count in the report is theirs.
 
-use crate::kernel::{self, Error, Expr, Prop, Thm};
+use crate::kernel::{self, Error, Term, Prop, Thm};
 use crate::peano;
 
 /// The most steps `normalize` takes before it refuses.
@@ -1084,7 +1084,7 @@ pub fn subst_term(t: &Term, name: &str, with: &Term) -> Result<Term, Error> {
                 )));
             }
             let fresh = fresh_name(x, &[with, t]);
-            let renamed = kernel::subst(body, x, &Expr::var(&fresh))?;
+            let renamed = kernel::subst(body, x, &Term::var(&fresh))?;
             Ok(Term(Node::All(
                 fresh,
                 Box::new(kernel::subst(&renamed, name, &inside)?),
@@ -1198,14 +1198,14 @@ fn fresh_name(base: &str, terms: &[&Term]) -> String {
 
 /// The kernel term a Π-layer term stands for inside an embedded proposition.
 ///
-/// Only the three shapes the kernel's `Expr` has are accepted. A lambda or a Pi
+/// Only the three shapes the kernel's `Term` has are accepted. A lambda or a Pi
 /// inside a proposition is not a natural-number term, so it is refused rather than
 /// guessed at.
-fn expr_of(t: &Term) -> Result<Expr, Error> {
+fn expr_of(t: &Term) -> Result<Term, Error> {
     match t.node() {
-        Node::Var(v) => Ok(Expr::var(v)),
-        Node::Lit(n) => Ok(Expr::lit(*n)),
-        Node::Succ(a) => Ok(Expr::Succ(Box::new(expr_of(a)?))),
+        Node::Var(v) => Ok(Term::var(v)),
+        Node::Lit(n) => Ok(Term::lit(*n)),
+        Node::Succ(a) => Ok(Term::Succ(Box::new(expr_of(a)?))),
         // A constructor of a declared type is a kernel symbol, so a term built
         // from constructors is a kernel term.
         Node::Ctor(name, args) => {
@@ -1213,7 +1213,7 @@ fn expr_of(t: &Term) -> Result<Expr, Error> {
             for a in args {
                 out.push(expr_of(a)?);
             }
-            Ok(Expr::Sym(name.clone(), out))
+            Ok(Term::Sym(name.clone(), out))
         }
         _ => Err(Error::Shape(
             "subst: only a variable, a numeral, a successor or a constructor goes into an embedded proposition",
@@ -1603,7 +1603,7 @@ mod tests {
         Ctx::new()
     }
 
-    fn eq(a: Expr, b: Expr) -> Term {
+    fn eq(a: Term, b: Term) -> Term {
         Term::prop(Prop::Eq(a, b))
     }
 
@@ -2295,7 +2295,7 @@ mod tests {
         let ctx = Ctx::with_env(env);
         let tree = Term::declared("Tree");
         let motive = Term::lam("t", tree.clone(), Term::prop(Prop::False));
-        let zero_is_zero = crate::kernel::refl(&Expr::lit(0)).expect("0 = 0 is a theorem");
+        let zero_is_zero = crate::kernel::refl(&Term::lit(0)).expect("0 = 0 is a theorem");
         let cases = vec![
             Case {
                 ctor: "leaf".to_string(),
@@ -2383,24 +2383,24 @@ mod tests {
         // all: a value of a declared type could not be eliminated. Now it is a
         // proof term, and iota is what makes each case compute.
         use crate::c3;
-        use crate::kernel::{self, Expr, Prop};
+        use crate::kernel::{self, Term, Prop};
 
         let env = c3::c3_environment().expect("the cube group declares C3");
         let ctx = Ctx::with_env(env.clone());
         let c3 = Term::declared("C3");
         let code = |t: &Term| {
-            Expr::Sym(
+            Term::Sym(
                 c3::CODE.to_string(),
                 vec![expr_of(t).expect("the term is a kernel term")],
             )
         };
-        let eq_at = |t: &Term, n: u128| Prop::Eq(code(t), Expr::lit(n));
+        let eq_at = |t: &Term, n: u128| Prop::Eq(code(t), Term::lit(n));
         let inner = |t: &Term| Prop::Or(Box::new(eq_at(t, 1)), Box::new(eq_at(t, 2)));
         let whole = |t: &Term| Prop::Or(Box::new(eq_at(t, 0)), Box::new(inner(t)));
 
         let proof_at = |t: &Term, n: u128| -> kernel::Thm {
             let computed =
-                kernel::convert(&env, &code(t), &Expr::lit(n)).expect("the code computes");
+                kernel::convert(&env, &code(t), &Term::lit(n)).expect("the code computes");
             match n {
                 0 => kernel::or_intro_left(&computed, &inner(t)).expect("the left side"),
                 1 => kernel::or_intro_right(
@@ -2515,7 +2515,7 @@ mod tests {
         let over_nat = Term::pi(
             "n",
             Term::nat(),
-            eq(Expr::var("n") + Expr::lit(0), Expr::var("n")),
+            eq(Term::var("n") + Term::lit(0), Term::var("n")),
         );
         assert_eq!(infer(&empty(), &over_nat).unwrap(), Term::sort(Sort::Prop));
         let over_type = Term::pi("A", Term::sort(Sort::Type(0)), Term::prop(Prop::False));
@@ -2588,13 +2588,13 @@ mod tests {
     #[test]
     fn a_kernel_universal_inhabits_a_pi() {
         let all = Term::all(&peano::add_zero().unwrap()).unwrap();
-        let m = Expr::var("__m");
+        let m = Term::var("__m");
         assert_eq!(
             infer(&empty(), &all).unwrap(),
             Term::pi(
                 "__m",
                 Term::nat(),
-                Term::prop(Prop::Eq(m.clone() + Expr::lit(0), m)),
+                Term::prop(Prop::Eq(m.clone() + Term::lit(0), m)),
             )
         );
     }
@@ -2605,13 +2605,13 @@ mod tests {
         let applied = Term::app(all, Term::lit(3));
         assert_eq!(
             infer(&empty(), &applied).unwrap(),
-            eq(Expr::lit(3) + Expr::lit(0), Expr::lit(3))
+            eq(Term::lit(3) + Term::lit(0), Term::lit(3))
         );
     }
 
     #[test]
     fn a_kernel_theorem_is_a_proof_of_its_conclusion() {
-        let t = peano::add_zero_at(&Expr::lit(3)).unwrap();
+        let t = peano::add_zero_at(&Term::lit(3)).unwrap();
         let p = Term::proof(&t).unwrap();
         assert_eq!(infer(&empty(), &p).unwrap(), Term::prop(t.concl().clone()));
     }
@@ -2625,13 +2625,13 @@ mod tests {
 
     #[test]
     fn a_theorem_about_a_variable_is_not_a_proof_atom() {
-        let t = peano::add_zero_at(&Expr::var("x")).unwrap();
+        let t = peano::add_zero_at(&Term::var("x")).unwrap();
         assert!(Term::proof(&t).is_err());
     }
 
     #[test]
     fn a_theorem_that_is_not_a_universal_is_not_an_all_atom() {
-        let t = peano::add_zero_at(&Expr::lit(0)).unwrap();
+        let t = peano::add_zero_at(&Term::lit(0)).unwrap();
         assert!(Term::all(&t).is_err());
     }
 
@@ -2703,7 +2703,7 @@ mod tests {
 
     #[test]
     fn substituting_a_function_into_a_proposition_is_refused() {
-        let p = eq(Expr::var("n"), Expr::lit(0));
+        let p = eq(Term::var("n"), Term::lit(0));
         let lam = Term::lam("z", Term::nat(), Term::var("z"));
         assert!(subst_term(&p, "n", &lam).is_err());
     }

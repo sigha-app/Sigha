@@ -16,7 +16,7 @@
 //! coefficients. `signed_rank_two` gives each coefficient an integer pair;
 //! `no_signed_rank_two` refutes that signed decomposition via the pencil.
 
-use crate::kernel::{Expr, Prop};
+use crate::kernel::{Term, Prop};
 use crate::t2::{int_add, int_lit, int_mul, int_neg, int_sub, Int};
 
 /// One structure constant, as the integer it is.
@@ -63,8 +63,8 @@ pub fn tensor() -> Vec<Int> {
 
 /// One elementary tensor `u (x) v (x) w`: its coefficient at `(i, j, k)` is
 /// `u_i * v_j * w_k`.
-pub fn elementary(u: &[Expr; 2], v: &[Expr; 2], w: &[Expr; 2], i: usize, j: usize, k: usize) -> Int {
-    let n = |a: &Expr, b: &Expr| (a.clone() * b.clone(), Expr::lit(0));
+pub fn elementary(u: &[Term; 2], v: &[Term; 2], w: &[Term; 2], i: usize, j: usize, k: usize) -> Int {
+    let n = |a: &Term, b: &Term| (a.clone() * b.clone(), Term::lit(0));
     let uv = n(&u[i], &v[j]);
     n(&uv.0, &w[k])
 }
@@ -79,7 +79,7 @@ pub const RANK_TWO_WITNESSES: [&str; 12] = [
 /// Each is `T(i,j,k) = u1_i v1_j w1_k + u2_i v2_j w2_k`, written with `ZEq`, so a
 /// negative coefficient is an equation between pairs and not a subtraction.
 pub fn rank_two_body() -> Prop {
-    let vars: Vec<Expr> = RANK_TWO_WITNESSES.iter().map(|n| Expr::var(n)).collect();
+    let vars: Vec<Term> = RANK_TWO_WITNESSES.iter().map(|n| Term::var(n)).collect();
     let pick = |base: usize, idx: usize| vars[base + idx].clone();
     let u1 = [pick(0, 0), pick(0, 1)];
     let v1 = [pick(2, 0), pick(2, 1)];
@@ -144,7 +144,7 @@ pub fn slice_coefficients() -> [Int; 6] {
                 let left = tensor_entry(i, j, k);
                 let right = tensor_entry(j, i, k);
                 match (&left.0, &left.1, &right.0, &right.1) {
-                    (Expr::Lit(a), Expr::Lit(0), Expr::Lit(b), Expr::Lit(0)) => int_lit(a + b),
+                    (Term::Lit(a), Term::Lit(0), Term::Lit(b), Term::Lit(0)) => int_lit(a + b),
                     _ => int_add(&left, &right),
                 }
             };
@@ -209,15 +209,15 @@ pub fn pencil_right_map(c: &Int, d: &Int) -> crate::affine::Affine {
 pub fn pencil_coefficients_reproduce_ring_multiplication() -> Result<crate::kernel::Thm, crate::kernel::Error> {
     use crate::eisenstein::{Coords, integer_pair_equal, mul_coordinates};
     use crate::recorder::and_intro;
-    let v = Expr::var;
-    let (o, i) = (Expr::lit(0), Expr::lit(1));
+    let v = Term::var;
+    let (o, i) = (Term::lit(0), Term::lit(1));
     let c = (v("cp"), v("cn"));
     let d = (v("dp"), v("dn"));
     let b = pencil_right_map(&c, &d);
     let beta = Coords::new(&c.0, &c.1, &d.0, &d.1);
     let first = mul_coordinates(&beta, &Coords::new(&i, &o, &o, &o));
     let second = mul_coordinates(&beta, &Coords::new(&o, &o, &i, &o));
-    let entry = |left: &crate::affine::Int, r1: &Expr, r2: &Expr| {
+    let entry = |left: &crate::affine::Int, r1: &Term, r2: &Term| {
         integer_pair_equal(&left.first, &left.second, r1, r2)
     };
     let xx = entry(&b.m00, &first.r1, &first.r2)?;
@@ -244,7 +244,7 @@ const SIGNED_WITNESSES: [&str; 24] = [
 
 impl SignedTerm {
     fn at(names: &[&str]) -> Self {
-        let pair = |i: usize| (Expr::var(names[2 * i]), Expr::var(names[2 * i + 1]));
+        let pair = |i: usize| (Term::var(names[2 * i]), Term::var(names[2 * i + 1]));
         Self { u: [pair(0), pair(1)], v: [pair(2), pair(3)], w: [pair(4), pair(5)] }
     }
 
@@ -341,7 +341,7 @@ fn contraction_lemmas() -> Result<(crate::kernel::Thm, crate::kernel::Thm), crat
 }
 
 fn pair_var(name: &str) -> Int {
-    (Expr::var(&format!("{name}p")), Expr::var(&format!("{name}n")))
+    (Term::var(&format!("{name}p")), Term::var(&format!("{name}n")))
 }
 
 fn at_pairs(t: &crate::kernel::Thm, pairs: &[&Int]) -> Result<crate::kernel::Thm, crate::kernel::Error> {
@@ -381,7 +381,7 @@ fn remove_left_add_zero(p: &Int) -> Result<crate::kernel::Thm, crate::kernel::Er
 }
 
 fn remove_left_mul_zero(p: &Int) -> Result<crate::kernel::Thm, crate::kernel::Error> {
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     crate::z::z_trans(&crate::z::z_mul_comm(&zero, &zero, &p.0, &p.1)?, &crate::z::z_mul_zero(&p.0, &p.1)?)
 }
 
@@ -405,7 +405,7 @@ fn tensor_body_false(a: &SignedTerm, b: &SignedTerm, mut body: crate::kernel::Th
     }
     eq.push(body);
     let coefficient = |i: usize, j: usize, k: usize| &eq[4 * i + 2 * j + k];
-    let z = Expr::lit(0);
+    let z = Term::lit(0);
     let zero = int_lit(0);
 
     // Contract with (-v1[1], v1[0]), so the first summand cancels. The
@@ -441,7 +441,7 @@ fn tensor_body_false(a: &SignedTerm, b: &SignedTerm, mut body: crate::kernel::Th
     let matrix = pencil_right_map(&c, d);
     let det_of_pencil = det(&[matrix.m00, matrix.m01, matrix.m10, matrix.m11].map(|x| (x.first, x.second)));
     let norm = crate::eisenstein::norm_z(&c.0, &c.1, &d.0, &d.1, &z);
-    let Prop::Eq(Expr::Add(_, negative), positive) = &norm else {
+    let Prop::Eq(Term::Add(_, negative), positive) = &norm else {
         return Err(Error::Shape("tensor norm must be a natural cross sum"));
     };
     let norm_pair = (positive.clone(), negative.as_ref().clone());
@@ -486,7 +486,7 @@ pub fn no_signed_rank_two() -> Result<crate::kernel::Thm, crate::kernel::Error> 
         let Prop::Exists(bound, body) = branch else {
             return Err(crate::kernel::Error::Shape("tensor decomposition must bind all coefficient halves"));
         };
-        branch = crate::kernel::subst(&body, &bound, &Expr::var(name))?;
+        branch = crate::kernel::subst(&body, &bound, &Term::var(name))?;
     }
     let mut proof = tensor_body_false(&a, &b, assume(branch)?)?;
     for (name, hyp) in names.iter().zip(&assumptions).rev() {
@@ -594,13 +594,13 @@ pub fn det_scale(k: &Int, a: &Int, b: &Int, c: &Int, d: &Int) -> Result<crate::k
 /// shape with the 3 is this form four times over, and the hexagonal lattice's 3
 /// is the same number seen from the other side. The proof does not need it.
 pub fn reduced_form_zero(
-    mu: &Expr,
-    nu: &Expr,
+    mu: &Term,
+    nu: &Term,
     h: &crate::kernel::Thm,
 ) -> Result<crate::kernel::Thm, crate::kernel::Error> {
     use crate::kernel::{and_intro, imp_elim};
 
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
     let (mm, nn) = (mu.clone() * mu.clone(), nu.clone() * nu.clone());
     let mn = mu.clone() * nu.clone();
     let left = mm.clone() + mn.clone();
@@ -753,7 +753,7 @@ mod tests {
 
     #[test]
     fn the_scaling_is_a_polynomial_identity() {
-        let v = |n: &str| (Expr::var(n), Expr::lit(0));
+        let v = |n: &str| (Term::var(n), Term::lit(0));
         let (k, a, b, c, d) = (v("k"), v("a"), v("b"), v("c"), v("d"));
         let t = det_scale(&k, &a, &b, &c, &d).expect("det(cM) = c^2 det M");
         assert_eq!(t.hyps().len(), 0);
@@ -819,11 +819,11 @@ mod tests {
     #[test]
     #[ignore]
     fn the_cost_of_an_identity_at_growing_terms() {
-        let v = |n: &str| (Expr::var(n), Expr::lit(0));
+        let v = |n: &str| (Term::var(n), Term::lit(0));
         let prod = |a: &str, b: &str| {
             (
-                Expr::var(a) * Expr::var(b),
-                Expr::lit(0),
+                Term::var(a) * Term::var(b),
+                Term::lit(0),
             )
         };
         for (label, x, y) in [
@@ -875,9 +875,9 @@ mod tests {
 
     #[test]
     fn the_reduced_form_is_definite_and_the_steps_are_these() {
-        let (mu, nu) = (Expr::var("mu"), Expr::var("nu"));
+        let (mu, nu) = (Term::var("mu"), Term::var("nu"));
         let f = (mu.clone() * mu.clone()) + (mu.clone() * nu.clone()) + (nu.clone() * nu.clone());
-        let h = crate::kernel::assume(Prop::Eq(f, Expr::lit(0))).expect("the form at zero is a proposition");
+        let h = crate::kernel::assume(Prop::Eq(f, Term::lit(0))).expect("the form at zero is a proposition");
         let t = reduced_form_zero(&mu, &nu, &h).expect("the reduced form is definite");
         println!("reduced_form_zero kernel_steps={}", t.steps());
         println!("reduced_form_zero {}", crate::peano::show(t.concl()));

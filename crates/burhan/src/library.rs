@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::catalogue::MODULES;
-use crate::kernel::{Expr, Prop};
+use crate::kernel::{Term, Prop};
 
 
 
@@ -16,15 +16,15 @@ use crate::kernel::{Expr, Prop};
 #[allow(dead_code)]
 pub(crate) fn clean(s: &str) -> String { s.replace(['\t', '\n'], " ") }
 
-fn se(e: &Expr) -> String {
+fn se(e: &Term) -> String {
     match e {
-        Expr::Var(v) => v.clone(),
-        Expr::Lit(n) => n.to_string(),
-        Expr::Succ(a) => format!("S({})", se(a)),
-        Expr::Apply(h, args) => format!("{}({})", se(h), args.iter().map(se).collect::<Vec<_>>().join(", ")),
-        Expr::App(f, args) | Expr::Sym(f, args) => format!("{}({})", f, args.iter().map(se).collect::<Vec<_>>().join(", ")),
-        Expr::Add(a, b) => format!("({} + {})", se(a), se(b)),
-        Expr::Mul(a, b) => format!("({} * {})", se(a), se(b)),
+        Term::Var(v) => v.clone(),
+        Term::Lit(n) => n.to_string(),
+        Term::Succ(a) => format!("S({})", se(a)),
+        Term::Apply(h, args) => format!("{}({})", se(h), args.iter().map(se).collect::<Vec<_>>().join(", ")),
+        Term::App(f, args) | Term::Sym(f, args) => format!("{}({})", f, args.iter().map(se).collect::<Vec<_>>().join(", ")),
+        Term::Add(a, b) => format!("({} + {})", se(a), se(b)),
+        Term::Mul(a, b) => format!("({} * {})", se(a), se(b)),
     }
 }
 
@@ -64,7 +64,7 @@ fn has_divmod(p: &Prop) -> bool {
     }
 }
 
-fn has_divmod_e(_e: &Expr) -> bool { false }
+fn has_divmod_e(_e: &Term) -> bool { false }
 
 // ---------------------------------------------------------------- source parsing
 

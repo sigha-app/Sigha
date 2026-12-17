@@ -36,7 +36,7 @@
 //! monomial"), so `2` in a statement would take every theorem below out of the
 //! fragment that decides it.
 
-use crate::kernel::{Error, Expr, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Op, Prop, Thm};
 use crate::recorder::{
     add_congr, all_elim, all_intro, and_intro, assume, eval_lit, imp_elim,
     imp_intro, refl, sym, trans, z_elim, z_intro,
@@ -47,9 +47,9 @@ use crate::peano;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Int {
     /// The minuend.
-    pub first: Expr,
+    pub first: Term,
     /// The subtrahend.
-    pub second: Expr,
+    pub second: Term,
 }
 
 /// An Eisenstein integer `re + im*omega`, with each coordinate an integer.
@@ -63,19 +63,19 @@ pub struct Eis {
 
 /// The integer `first - second` at the numerals.
 pub fn int_lit(first: u128, second: u128) -> Int {
-    Int { first: Expr::lit(first), second: Expr::lit(second) }
+    Int { first: Term::lit(first), second: Term::lit(second) }
 }
 
 /// `sum_of` adds terms and drops a literal zero, so that an integer whose part is
 /// zero does not carry a `+ 0` the kernel has to reorder for no reason.
-fn sum_of(terms: Vec<Expr>) -> Expr {
-    let kept: Vec<Expr> = terms
+fn sum_of(terms: Vec<Term>) -> Term {
+    let kept: Vec<Term> = terms
         .into_iter()
-        .filter(|t| !matches!(t, Expr::Lit(0)))
+        .filter(|t| !matches!(t, Term::Lit(0)))
         .collect();
     let mut iter = kept.into_iter();
     match iter.next() {
-        None => Expr::lit(0),
+        None => Term::lit(0),
         Some(first) => iter.fold(first, |acc, t| acc + t),
     }
 }
@@ -177,8 +177,8 @@ pub fn form(z: &Eis, w: &Eis) -> Int {
 /// the minuend of the real coordinate of the integer tagged `a`.
 pub fn variables(tag: &str) -> Eis {
     let coordinate = |name: &str| Int {
-        first: Expr::var(&format!("{tag}{name}_1")),
-        second: Expr::var(&format!("{tag}{name}_2")),
+        first: Term::var(&format!("{tag}{name}_1")),
+        second: Term::var(&format!("{tag}{name}_2")),
     };
     Eis { re: coordinate("re"), im: coordinate("im") }
 }
@@ -208,7 +208,7 @@ fn statement(left: &Int, right: &Int, names: &[String]) -> Result<Thm, Error> {
     // The integer's equation, closed by the prover's own normal form: the two sides
     // are sums of products of variables, so no associativity reaches them and
     // `sum_equal` is gone from `main` with the `ring` normaliser it wrapped.
-    let same_polynomial = |left: &Expr, right: &Expr| -> Result<Thm, Error> {
+    let same_polynomial = |left: &Term, right: &Term| -> Result<Thm, Error> {
         if left == right {
             return refl(left);
         }
@@ -219,7 +219,7 @@ fn statement(left: &Int, right: &Int, names: &[String]) -> Result<Thm, Error> {
             None => Err(Error::Shape("lattice: the search found nothing")),
         }
     };
-    let eq = if let (Expr::Lit(a), Expr::Lit(b), Expr::Lit(c), Expr::Lit(d)) =
+    let eq = if let (Term::Lit(a), Term::Lit(b), Term::Lit(c), Term::Lit(d)) =
         (&left.first, &left.second, &right.first, &right.second)
     {
         numeral_pairs_are_equal(*a, *b, *c, *d)?
@@ -315,7 +315,7 @@ pub fn pythagoras() -> Result<Thm, Error> {
     let natural = {
         let mut theorem = norm_add()?;
         for name in variable_names("a").iter().chain(variable_names("b").iter()) {
-            theorem = all_elim(&theorem, &Expr::var(name))?;
+            theorem = all_elim(&theorem, &Term::var(name))?;
         }
         z_elim(&theorem)?
     };
@@ -487,8 +487,8 @@ mod tests {
         assert_eq!(t.concl(), &same(&form(&one(), &omega()), &int_lit(0, 1)));
         match t.concl() {
             Prop::ZEq(first, second, _, _) => {
-                assert!(!matches!(first, Expr::Lit(_)), "the form is not pre-computed");
-                assert!(!matches!(second, Expr::Lit(_)), "the form is not pre-computed");
+                assert!(!matches!(first, Term::Lit(_)), "the form is not pre-computed");
+                assert!(!matches!(second, Term::Lit(_)), "the form is not pre-computed");
             }
             other => panic!("expected a ZEq, found {other:?}"),
         }

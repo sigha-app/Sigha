@@ -1,7 +1,7 @@
 //! Binding a theorem about unbounded naturals to what a u64 machine does.
 //!
 //! One source, two readings: a function written once over `Arith` is run at u64
-//! (the real code) and at `Expr` (the term the kernel reasons about).
+//! (the real code) and at `Term` (the term the kernel reasons about).
 use crate::kernel::*;
 use crate::order;
 use crate::peano;
@@ -13,13 +13,13 @@ pub trait Arith: std::ops::Add<Output = Self> + std::ops::Mul<Output = Self> + S
     fn lit(n: u64) -> Self;
 }
 impl Arith for u64 { fn lit(n: u64) -> u64 { n } }
-impl Arith for Expr { fn lit(n: u64) -> Expr { Expr::Lit(n as u128) } }
+impl Arith for Term { fn lit(n: u64) -> Term { Term::Lit(n as u128) } }
 
 /// The function under proof, written once.
 pub fn double_plus_one<T: Arith>(x: T) -> T { T::lit(2) * x + T::lit(1) }
 
 /// The multiplication `sigha_base::pixels::rgba_bytes` performs, written once and
-/// run at u64 (the real function's arithmetic) and at `Expr` (the term the
+/// run at u64 (the real function's arithmetic) and at `Term` (the term the
 /// kernel proves things about).
 pub fn rgba_bytes<T: Arith>(w: T, h: T) -> T { w * h * T::lit(4) }
 
@@ -27,75 +27,75 @@ pub fn rgba_bytes<T: Arith>(w: T, h: T) -> T { w * h * T::lit(4) }
 pub fn render_rgb_bytes<T: Arith>(w: T, h: T) -> T { w * h * T::lit(3) }
 
 /// Unbounded evaluation (the meaning the kernel proves things about).
-pub fn eval_math(e: &Expr, env: &HashMap<String, u128>) -> Option<u128> {
+pub fn eval_math(e: &Term, env: &HashMap<String, u128>) -> Option<u128> {
     Some(match e {
-        Expr::Var(v) => *env.get(v)?,
-        Expr::Lit(n) => *n,
-        Expr::Add(a, b) => eval_math(a, env)?.checked_add(eval_math(b, env)?)?,
-        Expr::Mul(a, b) => eval_math(a, env)?.checked_mul(eval_math(b, env)?)?,
-        Expr::Succ(a) => eval_math(a, env)?.checked_add(1)?,
+        Term::Var(v) => *env.get(v)?,
+        Term::Lit(n) => *n,
+        Term::Add(a, b) => eval_math(a, env)?.checked_add(eval_math(b, env)?)?,
+        Term::Mul(a, b) => eval_math(a, env)?.checked_mul(eval_math(b, env)?)?,
+        Term::Succ(a) => eval_math(a, env)?.checked_add(1)?,
         // a name has no value until it is unfolded, and unfolding is not this
         // function's business: the term to evaluate is the expanded one.
-        Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => return None,
+        Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => return None,
     })
 }
 /// u64 evaluation: None as soon as any node leaves u64 (what debug Rust panics on).
-pub fn eval_u64(e: &Expr, env: &HashMap<String, u64>) -> Option<u64> {
+pub fn eval_u64(e: &Term, env: &HashMap<String, u64>) -> Option<u64> {
     match e {
-        Expr::Var(v) => env.get(v).copied(),
-        Expr::Lit(n) => u64::try_from(*n).ok(),
-        Expr::Add(a, b) => eval_u64(a, env)?.checked_add(eval_u64(b, env)?),
-        Expr::Mul(a, b) => eval_u64(a, env)?.checked_mul(eval_u64(b, env)?),
-        Expr::Succ(a) => eval_u64(a, env)?.checked_add(1),
-        Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => None,
+        Term::Var(v) => env.get(v).copied(),
+        Term::Lit(n) => u64::try_from(*n).ok(),
+        Term::Add(a, b) => eval_u64(a, env)?.checked_add(eval_u64(b, env)?),
+        Term::Mul(a, b) => eval_u64(a, env)?.checked_mul(eval_u64(b, env)?),
+        Term::Succ(a) => eval_u64(a, env)?.checked_add(1),
+        Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => None,
     }
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum CertError {
     /// No theorem supplied for this node.
-    Missing(Expr),
+    Missing(Term),
     /// Theorem is not `node <= u64::MAX`.
-    WrongClaim(Expr),
+    WrongClaim(Term),
     /// Theorem rests on a hypothesis the stated precondition does not contain.
-    ExtraHyp(Expr),
+    ExtraHyp(Term),
     /// A literal does not fit in u64.
     BadLit(u128),
     /// The term still names a definition: expand it before certifying.
-    Named(Expr),
+    Named(Term),
 }
 
 /// Proof that, whenever `pre` holds, no node of `expr` leaves u64.
 #[derive(Debug)]
-pub struct Certificate { pub expr: Expr, pub pre: Vec<Prop>, pub nodes_checked: usize }
+pub struct Certificate { pub expr: Term, pub pre: Vec<Prop>, pub nodes_checked: usize }
 
-pub fn certify_no_overflow(expr: &Expr, pre: &[Prop], proofs: &[Thm]) -> Result<Certificate, CertError> {
+pub fn certify_no_overflow(expr: &Term, pre: &[Prop], proofs: &[Thm]) -> Result<Certificate, CertError> {
     let mut n = 0;
     walk(expr, pre, proofs, &mut n)?;
     Ok(Certificate { expr: expr.clone(), pre: pre.to_vec(), nodes_checked: n })
 }
-fn walk(e: &Expr, pre: &[Prop], proofs: &[Thm], n: &mut usize) -> Result<(), CertError> {
+fn walk(e: &Term, pre: &[Prop], proofs: &[Thm], n: &mut usize) -> Result<(), CertError> {
     match e {
-        Expr::Var(_) => { sigha_base::law!(catchall); Ok(()) },
-        Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => Err(CertError::Named(e.clone())),
-        Expr::Lit(v) => if *v <= MAX { Ok(()) } else { Err(CertError::BadLit(*v)) },
-        Expr::Succ(a) => {
+        Term::Var(_) => { sigha_base::law!(catchall); Ok(()) },
+        Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => Err(CertError::Named(e.clone())),
+        Term::Lit(v) => if *v <= MAX { Ok(()) } else { Err(CertError::BadLit(*v)) },
+        Term::Succ(a) => {
             walk(a, pre, proofs, n)?;
             let t = proofs.iter().find(|t| matches!(t.concl(), Prop::Le(l, _, _) if l == e))
                 .ok_or_else(|| CertError::Missing(e.clone()))?;
-            if !matches!(t.concl(), Prop::Le(_, Expr::Lit(m), _) if *m == MAX) {
+            if !matches!(t.concl(), Prop::Le(_, Term::Lit(m), _) if *m == MAX) {
                 return Err(CertError::WrongClaim(e.clone()));
             }
             if t.hyps().iter().any(|h| !pre.contains(h)) { return Err(CertError::ExtraHyp(e.clone())); }
             *n += 1;
             Ok(())
         }
-        Expr::Add(a, c) | Expr::Mul(a, c) => {
+        Term::Add(a, c) | Term::Mul(a, c) => {
             walk(a, pre, proofs, n)?;
             walk(c, pre, proofs, n)?;
             let t = proofs.iter().find(|t| matches!(t.concl(), Prop::Le(l, _, _) if l == e))
                 .ok_or_else(|| CertError::Missing(e.clone()))?;
-            if !matches!(t.concl(), Prop::Le(_, Expr::Lit(m), _) if *m == MAX) {
+            if !matches!(t.concl(), Prop::Le(_, Term::Lit(m), _) if *m == MAX) {
                 return Err(CertError::WrongClaim(e.clone()));
             }
             if t.hyps().iter().any(|h| !pre.contains(h)) { return Err(CertError::ExtraHyp(e.clone())); }
@@ -109,11 +109,11 @@ fn walk(e: &Expr, pre: &[Prop], proofs: &[Thm], n: &mut usize) -> Result<(), Cer
 ///
 /// The precondition carries the witness: `x + k = bound` for some `k` the
 /// caller never sees, which is what `x <= bound` means.
-pub fn prove_double_plus_one(bound: u128) -> Result<(Vec<Prop>, Vec<Thm>, Expr), Error> {
-    let x = Expr::var("x");
-    let (two, one) = (Expr::lit(2), Expr::lit(1));
-    let k = Expr::var("k");
-    let hyp = Prop::Le(x.clone(), Expr::lit(bound), k.clone());
+pub fn prove_double_plus_one(bound: u128) -> Result<(Vec<Prop>, Vec<Thm>, Term), Error> {
+    let x = Term::var("x");
+    let (two, one) = (Term::lit(2), Term::lit(1));
+    let k = Term::var("k");
+    let hyp = Prop::Le(x.clone(), Term::lit(bound), k.clone());
     let h = assume(hyp.clone())?;
     // 2*x <= 2*bound, with the numeral 2*bound written down
     let s1 = order::mul_le_left(&h, &two)?; // 2*x <= 2*bound
@@ -146,18 +146,18 @@ pub fn prove_double_plus_one(bound: u128) -> Result<(Vec<Prop>, Vec<Thm>, Expr),
 /// because the third hypothesis is assumed and only `budget <= u64::MAX` is
 /// proved - so a caller whose raster has no byte ceiling in the tree is
 /// supplying a hypothesis nothing establishes.
-pub fn prove_raster_bytes(per_pixel: u128, budget: u128) -> Result<(Vec<Prop>, Vec<Thm>, Expr), Error> {
-    let (w, h) = (Expr::var("w"), Expr::var("h"));
-    let (kw, kh, kb) = (Expr::var("kw"), Expr::var("kh"), Expr::var("kb"));
+pub fn prove_raster_bytes(per_pixel: u128, budget: u128) -> Result<(Vec<Prop>, Vec<Thm>, Term), Error> {
+    let (w, h) = (Term::var("w"), Term::var("h"));
+    let (kw, kh, kb) = (Term::var("kw"), Term::var("kh"), Term::var("kb"));
     let u32max = u32::MAX as u128; // 4_294_967_295
-    let product = Expr::Mul(Box::new(w.clone() * h.clone()), Box::new(Expr::lit(per_pixel)));
+    let product = Term::Mul(Box::new(w.clone() * h.clone()), Box::new(Term::lit(per_pixel)));
     let pre = vec![
-        Prop::Le(w.clone(), Expr::lit(u32max), kw),
-        Prop::Le(h.clone(), Expr::lit(u32max), kh),
-        Prop::Le(product.clone(), Expr::lit(budget), kb),
+        Prop::Le(w.clone(), Term::lit(u32max), kw),
+        Prop::Le(h.clone(), Term::lit(u32max), kh),
+        Prop::Le(product.clone(), Term::lit(budget), kb),
     ];
     let (hw, hh) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
-    let cap = Expr::lit(u32max);
+    let cap = Term::lit(u32max);
 
     // node 1: w * h <= u32::MAX * u32::MAX <= u64::MAX, no budget needed
     let a1 = order::le_congr_left(&peano::mul_comm_at(&w, &h)?, &order::mul_le_left(&hw, &h)?)?; // w*h <= h*W
@@ -179,7 +179,7 @@ pub fn prove_raster_bytes(per_pixel: u128, budget: u128) -> Result<(Vec<Prop>, V
 /// rule, and nothing is added to the trusted base - if this is worth keeping it
 /// belongs in `order` beside `mul_le_left`, which is a library decision and not
 /// this function's.
-fn mul_le_right(t: &Thm, c: &Expr) -> Result<Thm, Error> {
+fn mul_le_right(t: &Thm, c: &Term) -> Result<Thm, Error> {
     let (a, b) = match t.concl() {
         Prop::Le(a, b, _) => (a.clone(), b.clone()),
         _ => return Err(Error::Shape("mul_le_right: the premise is not an inequality")),
@@ -214,7 +214,7 @@ fn mul_le_right(t: &Thm, c: &Expr) -> Result<Thm, Error> {
 /// which premises produced each step. A chain is text and its checker re-applies
 /// the rules from the text, so a chain built from these theorems would also need
 /// that record written down. The in-code checker needs nothing more.
-pub fn synthesize_bound(e: &Expr, pre: &[Prop]) -> Result<(u128, Thm), Error> {
+pub fn synthesize_bound(e: &Term, pre: &[Prop]) -> Result<(u128, Thm), Error> {
     synthesize_nodes(e, pre, &mut Vec::new())
 }
 
@@ -228,14 +228,14 @@ pub fn synthesize_bound(e: &Expr, pre: &[Prop]) -> Result<(u128, Thm), Error> {
 /// `CertError::WrongClaim`, which is the mistake this function exists to keep a
 /// caller from making. A variable or a literal gets no step: the walk visits
 /// them and asks for nothing.
-pub fn synthesize_nodes(e: &Expr, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u128, Thm), Error> {
+pub fn synthesize_nodes(e: &Term, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u128, Thm), Error> {
     let (bound, t) = (match e {
-        Expr::Apply(..) => Err(Error::Shape(
+        Term::Apply(..) => Err(Error::Shape(
             "synthesize_nodes: a term applied through a variable has no certificate",
         )),
-        Expr::Var(_) => {
+        Term::Var(_) => {
             for p in pre {
-                if let Prop::Le(l, Expr::Lit(n), _) = p {
+                if let Prop::Le(l, Term::Lit(n), _) = p {
                     if l == e {
                         return Ok((*n, assume(p.clone())?));
                     }
@@ -243,29 +243,29 @@ pub fn synthesize_nodes(e: &Expr, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u
             }
             Err(Error::Shape("synthesize_bound: no precondition bounds this variable"))
         }
-        Expr::Lit(n) => Ok((*n, order::le_refl(e)?)),
-        Expr::Add(a, c) => {
+        Term::Lit(n) => Ok((*n, order::le_refl(e)?)),
+        Term::Add(a, c) => {
             let (na, ta) = synthesize_nodes(a, pre, out)?;
             let (nc, tc) = synthesize_nodes(c, pre, out)?;
             let sum = na.checked_add(nc).ok_or(Error::Numeral("synthesize_bound: the bounds add past u128"))?;
             let t1 = order::add_le_right(&ta, c)?; // a + c <= na + c
-            let t2 = order::add_le_right(&tc, &Expr::lit(na))?; // c + na <= nc + na
-            let t2 = order::le_congr_left(&peano::add_comm_at(&Expr::lit(na), c)?, &t2)?; // na + c <= nc + na
+            let t2 = order::add_le_right(&tc, &Term::lit(na))?; // c + na <= nc + na
+            let t2 = order::le_congr_left(&peano::add_comm_at(&Term::lit(na), c)?, &t2)?; // na + c <= nc + na
             let t3 = order::le_trans(&t1, &t2)?; // a + c <= nc + na
             let t4 = order::le_congr_right(&t3, &eval_lit(Op::Add, nc, na)?)?; // a + c <= Lit(sum)
             Ok((sum, t4))
         }
-        Expr::Mul(a, c) => {
+        Term::Mul(a, c) => {
             let (na, ta) = synthesize_nodes(a, pre, out)?;
             let (nc, tc) = synthesize_nodes(c, pre, out)?;
             let product = na.checked_mul(nc).ok_or(Error::Numeral("synthesize_bound: the bounds multiply past u128"))?;
             let t1 = mul_le_right(&ta, c)?; // a * c <= na * c
-            let t2 = order::mul_le_left(&tc, &Expr::lit(na))?; // na * c <= na * nc
+            let t2 = order::mul_le_left(&tc, &Term::lit(na))?; // na * c <= na * nc
             let t3 = order::le_trans(&t1, &t2)?; // a * c <= na * nc
             let t4 = order::le_congr_right(&t3, &eval_lit(Op::Mul, na, nc)?)?; // a * c <= Lit(product)
             Ok((product, t4))
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (na, ta) = synthesize_nodes(a, pre, out)?;
             let next = na.checked_add(1).ok_or(Error::Numeral("synthesize_bound: the successor of u128::MAX"))?;
             let k = match ta.concl() {
@@ -275,16 +275,16 @@ pub fn synthesize_nodes(e: &Expr, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u
             let s1 = succ_add_ax(a, &k)?; // S(a) + k = S(a + k)
             let s2 = succ_congr(&le_elim(&ta)?)?; // S(a + k) = S(Lit(na))
             let s3 = trans(&s1, &s2)?; // S(a) + k = S(Lit(na))
-            let s4 = le_intro(&Expr::Succ(a.clone()), &Expr::Succ(Box::new(Expr::lit(na))), &k, &s3)?;
+            let s4 = le_intro(&Term::Succ(a.clone()), &Term::Succ(Box::new(Term::lit(na))), &k, &s3)?;
             let s5 = order::le_congr_right(&s4, &succ_lit(na)?)?; // S(a) <= Lit(na + 1)
             Ok((next, s5))
         }
-        Expr::App(_, _) | Expr::Sym(_, _) => {
+        Term::App(_, _) | Term::Sym(_, _) => {
             Err(Error::Shape("synthesize_bound: a term that still names a definition"))
         }
     })?;
     // a node the walk visits gets the step it looks for: node <= Lit(u64::MAX)
-    if !matches!(e, Expr::Var(_) | Expr::Lit(_)) {
+    if !matches!(e, Term::Var(_) | Term::Lit(_)) {
         let up = order::lit_le(bound, MAX)?;
         out.push(order::le_trans(&t, &up)?);
     }
@@ -293,20 +293,20 @@ pub fn synthesize_nodes(e: &Expr, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u
 
 /// The certificate `certify_no_overflow` makes, from bounds alone: every node of
 /// the term bounded by its sides, then the walk over the result.
-pub fn auto_certify(expr: &Expr, pre: &[Prop]) -> Result<Certificate, String> {
+pub fn auto_certify(expr: &Term, pre: &[Prop]) -> Result<Certificate, String> {
     let mut proofs = Vec::new();
     synthesize_nodes(expr, pre, &mut proofs).map_err(|e| format!("no bound for the term: {e:?}"))?;
     certify_no_overflow(expr, pre, &proofs).map_err(|e| format!("the walk refused the bound steps: {e:?}"))
 }
 
 /// `sigha_base::pixels::rgba_bytes`: the RGBA8 byte count of a `w` x `h` raster.
-pub fn prove_rgba_bytes() -> Result<(Vec<Prop>, Vec<Thm>, Expr), Error> {
+pub fn prove_rgba_bytes() -> Result<(Vec<Prop>, Vec<Thm>, Term), Error> {
     prove_raster_bytes(4, (sigha_base::pixels::MAX_PIXELS * 4) as u128)
 }
 
 /// `sigha_base::pixels::render_rgb_bytes`: the RGB8 byte count of a `w` x `h` page
 /// render.
-pub fn prove_render_rgb_bytes() -> Result<(Vec<Prop>, Vec<Thm>, Expr), Error> {
+pub fn prove_render_rgb_bytes() -> Result<(Vec<Prop>, Vec<Thm>, Term), Error> {
     prove_raster_bytes(3, sigha_base::pixels::MAX_RENDER_BYTES as u128)
 }
 
@@ -348,7 +348,7 @@ pub fn prove_field_is_exact(bits: u32) -> Result<(Prop, Thm), Error> {
 /// larger and watch the kernel refuse: at `2^bits` the remainder no longer fits
 /// under the divisor, and the value is lost.
 pub fn prove_field_is_exact_at(bits: u32, max: u128) -> Result<(Prop, Thm), Error> {
-    let hyp = Prop::Le(Expr::var("w"), Expr::lit(max), Expr::var("k"));
+    let hyp = Prop::Le(Term::var("w"), Term::lit(max), Term::var("k"));
     let h = assume(hyp.clone())?;
     Ok((hyp, prove_field_is_exact_from(bits, max, &h)?))
 }
@@ -362,7 +362,7 @@ pub fn prove_field_is_exact_from(bits: u32, max: u128, h: &Thm) -> Result<Thm, E
         Prop::Le(w, _, k) => (w.clone(), k.clone()),
         _ => return Err(Error::Shape("prove_field_is_exact_from needs a bound on w")),
     };
-    let divisor = Expr::lit(1u128 << bits);
+    let divisor = Term::lit(1u128 << bits);
     // w = 0 * 2^bits + w: the quotient is zero because the remainder is all of w.
     let zero_times = zero_mul_ax(&divisor)?; // 0 * 2^bits = 0
     let to_w = trans(&add_congr(&zero_times, &refl(&w)?)?, &zero_add_ax(&w)?)?; // 0*2^bits + w = w
@@ -370,7 +370,7 @@ pub fn prove_field_is_exact_from(bits: u32, max: u128, h: &Thm) -> Result<Thm, E
     // S(w) + k = 2^bits: the remainder leaves no room for another divisor.
     let up = trans(&succ_add_ax(&w, &k)?, &succ_congr(&le_elim(h)?)?)?; // S(w) + k = S(max)
     let lt = trans(&up, &succ_lit(max)?)?; // S(w) + k = max + 1
-    crate::divmod::divmod_intro(&w, &divisor, &Expr::lit(0), &w, &k, &eq, &lt)
+    crate::divmod::divmod_intro(&w, &divisor, &Term::lit(0), &w, &k, &eq, &lt)
 }
 
 /// The length rule at a field: a length with a stated bound below the field's
@@ -384,7 +384,7 @@ pub fn prove_len_is_exact(bits: u32, stated: u128) -> Result<(Prop, Thm), Error>
     if stated > max {
         return Err(Error::Numeral("prove_len_is_exact: the stated bound is past the field"));
     }
-    let hyp = Prop::Le(Expr::var("w"), Expr::lit(stated), Expr::var("k"));
+    let hyp = Prop::Le(Term::var("w"), Term::lit(stated), Term::var("k"));
     let h = assume(hyp.clone())?;
     let to_max = if stated == max { h } else { order::le_trans(&h, &order::lit_le(stated, max)?)? };
     Ok((hyp, prove_field_is_exact_from(bits, max, &to_max)?))
@@ -416,15 +416,15 @@ pub fn prove_field_is_exact_under_guard(bits: u32, stated: u128) -> Result<(Prop
             "prove_field_is_exact_under_guard: the stated bound is past the field",
         ));
     }
-    let w = Expr::var("w");
-    let stated_expr = Expr::lit(stated);
-    let divisor = Expr::lit(1u128 << bits);
+    let w = Term::var("w");
+    let stated_expr = Term::lit(stated);
+    let divisor = Term::lit(1u128 << bits);
 
     let hyp = Prop::Imp(
         Box::new(Prop::Exists(
             "k".to_string(),
             Box::new(Prop::Eq(
-                Expr::Succ(Box::new(stated_expr.clone())) + Expr::var("k"),
+                Term::Succ(Box::new(stated_expr.clone())) + Term::var("k"),
                 w.clone(),
             )),
         )),
@@ -435,7 +435,7 @@ pub fn prove_field_is_exact_under_guard(bits: u32, stated: u128) -> Result<(Prop
     // not (S(stated) <= w)  =>  exists j. w + j = stated
     let at_most = imp_elim(&crate::total::le_of_not_succ_le(&w, &stated_expr)?, &h)?;
 
-    let j = Expr::var("__j");
+    let j = Term::var("__j");
     let eq = Prop::Eq(w.clone() + j.clone(), stated_expr.clone());
     let heq = assume(eq.clone())?;
 
@@ -444,7 +444,7 @@ pub fn prove_field_is_exact_under_guard(bits: u32, stated: u128) -> Result<(Prop
         (le_stated, j.clone())
     } else {
         let step = order::lit_le(stated, max)?;
-        (order::le_trans(&le_stated, &step)?, j.clone() + Expr::lit(max - stated))
+        (order::le_trans(&le_stated, &step)?, j.clone() + Term::lit(max - stated))
     };
 
     let dm = prove_field_is_exact_from(bits, max, &to_max)?; // DivMod(w, 2^bits, 0, w, witness)
@@ -456,8 +456,8 @@ pub fn prove_field_is_exact_under_guard(bits: u32, stated: u128) -> Result<(Prop
 }
 
 /// The inside of the conclusion above, so `exists_intro` and the goal agree.
-fn goal_inner(w: &Expr, divisor: &Expr) -> Prop {
-    crate::divmod::divmod(&w.clone(), &divisor.clone(), &Expr::lit(0), &w.clone(), &Expr::var("k"))
+fn goal_inner(w: &Term, divisor: &Term) -> Prop {
+    crate::divmod::divmod(&w.clone(), &divisor.clone(), &Term::lit(0), &w.clone(), &Term::var("k"))
 }
 
 /// Proof that a side the gif writer accepts (`w <= GIF_MAX_SIDE`) is carried by
@@ -594,13 +594,13 @@ pub fn prove_index_in_range(len: u128, count: u128) -> Result<(Prop, Thm), Error
     if count == 0 {
         return Err(Error::Numeral("prove_index_in_range: a count of zero has no index below it"));
     }
-    let (i, k) = (Expr::var("i"), Expr::var("k"));
-    let hyp = Prop::Le(i.clone(), Expr::lit(count - 1), k.clone());
+    let (i, k) = (Term::var("i"), Term::var("k"));
+    let hyp = Prop::Le(i.clone(), Term::lit(count - 1), k.clone());
     let h = assume(hyp.clone())?;
     // i + k = count - 1  |-  S(i) + k = count
     let up = trans(&succ_add_ax(&i, &k)?, &succ_congr(&le_elim(&h)?)?)?;
     let to_count = trans(&up, &succ_lit(count - 1)?)?;
-    let below = le_intro(&Expr::Succ(Box::new(i.clone())), &Expr::lit(count), &k, &to_count)?;
+    let below = le_intro(&Term::Succ(Box::new(i.clone())), &Term::lit(count), &k, &to_count)?;
     // count <= len, from the two numerals the site itself names
     let count_le_len = order::lit_le(count, len)?;
     // S(i) <= count and count <= len, so S(i) <= len: the index is under the length

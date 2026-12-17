@@ -647,7 +647,7 @@ pub enum Side {
     Both,
 }
 
-fn mentions(t: &Term, name: &str) -> bool {
+pub(crate) fn mentions(t: &Term, name: &str) -> bool {
     match t {
         Term::Var(n) => n == name,
         Term::Lit(_) | Term::Name(_) => false,
@@ -1481,7 +1481,7 @@ mod tests {
 
     /// The migrated module, one row per theorem: what the old kernel spent, what
     /// this one spends, and where it stopped. The old numbers are measured from
-    /// `pow::pow_identity(&Expr::var("a"))`, `pow::pow_unique(&Expr::var("a"))`,
+    /// `pow::pow_identity(&Term::var("a"))`, `pow::pow_unique(&Term::var("a"))`,
     /// `pow::pow_associative()`, `pow::pow_monotone()`, `pow::pow_total()` on the
     /// old kernel, with aux = all_intro + induction.
     #[test]
@@ -1870,7 +1870,7 @@ pub fn lower(p: &crate::kernel::Prop) -> Result<Prop, Error> {
         // and the witness the grammar writes down becomes the binder.
         K::Le(a, b, k) => {
             let name = match k {
-                crate::kernel::Expr::Var(n) => n.clone(),
+                crate::kernel::Term::Var(n) => n.clone(),
                 _ => {
                     return Err(Error::Shape(
                         "<= needs a name for its witness: write `a <= b (witness k)`",
@@ -1890,8 +1890,8 @@ pub fn lower(p: &crate::kernel::Prop) -> Result<Prop, Error> {
     })
 }
 
-fn lower_term(e: &crate::kernel::Expr) -> Result<Term, Error> {
-    use crate::kernel::Expr as E;
+fn lower_term(e: &crate::kernel::Term) -> Result<Term, Error> {
+    use crate::kernel::Term as E;
     Ok(match e {
         E::Var(n) => Term::Var(n.clone()),
         E::Lit(k) => Term::Lit(*k),

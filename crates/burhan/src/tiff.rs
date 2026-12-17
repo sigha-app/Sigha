@@ -10,7 +10,7 @@
 //! any width. What is new is the first: the ceiling, because that is where the
 //! reader does arithmetic the kernel had no lemma for.
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::peano::*;
 use crate::recorder::*;
 use crate::total::zero_or_succ_all;
@@ -20,16 +20,16 @@ use crate::total::zero_or_succ_all;
 /// `succ_lit` is the equation between this and the numeral eight; it is not
 /// applied here because rewriting a divisor inside a `DivMod` would need a
 /// congruence rule the kernel does not have.
-fn divisor() -> Expr {
-    Expr::Succ(Box::new(Expr::lit(7)))
+fn divisor() -> Term {
+    Term::Succ(Box::new(Term::lit(7)))
 }
 
-fn zero() -> Expr {
-    Expr::lit(0)
+fn zero() -> Term {
+    Term::lit(0)
 }
 
-fn seven() -> Expr {
-    Expr::lit(7)
+fn seven() -> Term {
+    Term::lit(7)
 }
 
 /// `Ceil(n, S(7), c, 7, u, d)` for the ceiling `c`, from the division the caller
@@ -40,10 +40,10 @@ fn seven() -> Expr {
 /// `n = q*k` then, so `n + 0 = q*k` and `q*k + 7 = n + 7`, and the slack is the
 /// whole seven the divisor allows.
 fn zero_remainder_ceiling(
-    n: &Expr,
-    k: &Expr,
-    q: &Expr,
-    r: &Expr,
+    n: &Term,
+    k: &Term,
+    q: &Term,
+    r: &Term,
     hdm: &Thm,
 ) -> Result<Thm, Error> {
     let hr = assume(Prop::Eq(r.clone(), zero()))?;
@@ -65,20 +65,20 @@ fn zero_remainder_ceiling(
     )?;
     // The gap is one less than the divisor, and the divisor is `S(7)`: the
     // equation the rule asks for is `S(7) = S(7)`, which is `refl`.
-    let ek = refl(&Expr::Succ(Box::new(seven())))?;
+    let ek = refl(&Term::Succ(Box::new(seven())))?;
     let ceil = crate::recorder::ceil_intro(n, k, q, &seven(), &up, &down, &ek)?;
-    let over_d = crate::kernel::ceil_prop(&n, &k, &q, &seven(), &zero(), &Expr::var("d"));
+    let over_d = crate::kernel::ceil_prop(&n, &k, &q, &seven(), &zero(), &Term::var("d"));
     let t = exists_intro(&over_d, "d", &seven(), &ceil)?;
     let over_u = Prop::Exists(
         "d".to_string(),
-        Box::new(crate::kernel::ceil_prop(&n, &k, &q, &seven(), &Expr::var("u"), &Expr::var("d"))),
+        Box::new(crate::kernel::ceil_prop(&n, &k, &q, &seven(), &Term::var("u"), &Term::var("d"))),
     );
     let t = exists_intro(&over_u, "u", &zero(), &t)?;
     let over_c = Prop::Exists(
         "u".to_string(),
         Box::new(Prop::Exists(
             "d".to_string(),
-            Box::new(crate::kernel::ceil_prop(&n, &k, &Expr::var("c"), &seven(), &Expr::var("u"), &Expr::var("d"))),
+            Box::new(crate::kernel::ceil_prop(&n, &k, &Term::var("c"), &seven(), &Term::var("u"), &Term::var("d"))),
         )),
     );
     let t = exists_intro(&over_c, "c", q, &t)?;
@@ -90,19 +90,19 @@ fn zero_remainder_ceiling(
 /// `r = S(j)`, so `n = q*k + S(j)` and `S(j) + w = 7`. The ceiling is `S(q)`,
 /// it covers `n` by the room `S(w)` it has left, and the slack it leaves is `j`.
 fn successor_remainder_ceiling(
-    n: &Expr,
-    k: &Expr,
-    q: &Expr,
-    r: &Expr,
-    w: &Expr,
+    n: &Term,
+    k: &Term,
+    q: &Term,
+    r: &Term,
+    w: &Term,
     hdm: &Thm,
     some_remainder: &Thm,
 ) -> Result<Thm, Error> {
-    let j = Expr::var("j");
-    let sj = Expr::Succ(Box::new(j.clone()));
-    let sw = Expr::Succ(Box::new(w.clone()));
+    let j = Term::var("j");
+    let sj = Term::Succ(Box::new(j.clone()));
+    let sw = Term::Succ(Box::new(w.clone()));
     let qk = q.clone() * k.clone();
-    let sq = Expr::Succ(Box::new(q.clone()));
+    let sq = Term::Succ(Box::new(q.clone()));
 
     let hj = assume(Prop::Eq(r.clone(), sj.clone()))?;
     // n = q*k + S(j)
@@ -158,20 +158,20 @@ fn successor_remainder_ceiling(
         add_congr(&refl(n)?, &sw_j_is_seven)?,                         // = n + 7
     ])?;
     let down = le_intro(&(sq.clone() * k.clone()), &(n.clone() + seven()), &j, &down)?;
-    let ek = refl(&Expr::Succ(Box::new(seven())))?;
+    let ek = refl(&Term::Succ(Box::new(seven())))?;
     let ceil = crate::recorder::ceil_intro(n, k, &sq, &seven(), &up, &down, &ek)?;
-    let over_d = crate::kernel::ceil_prop(&n, &k, &sq, &seven(), &sw, &Expr::var("d"));
+    let over_d = crate::kernel::ceil_prop(&n, &k, &sq, &seven(), &sw, &Term::var("d"));
     let t = exists_intro(&over_d, "d", &j, &ceil)?;
     let over_u = Prop::Exists(
         "d".to_string(),
-        Box::new(crate::kernel::ceil_prop(&n, &k, &sq, &seven(), &Expr::var("u"), &Expr::var("d"))),
+        Box::new(crate::kernel::ceil_prop(&n, &k, &sq, &seven(), &Term::var("u"), &Term::var("d"))),
     );
     let t = exists_intro(&over_u, "u", &sw, &t)?;
     let over_c = Prop::Exists(
         "u".to_string(),
         Box::new(Prop::Exists(
             "d".to_string(),
-            Box::new(crate::kernel::ceil_prop(&n, &k, &Expr::var("c"), &seven(), &Expr::var("u"), &Expr::var("d"))),
+            Box::new(crate::kernel::ceil_prop(&n, &k, &Term::var("c"), &seven(), &Term::var("u"), &Term::var("d"))),
         )),
     );
     let t = exists_intro(&over_c, "c", &sq, &t)?;
@@ -183,9 +183,9 @@ fn successor_remainder_ceiling(
 /// `forall n. exists c u d. Ceil(n, S(7), c, 7, u, d)`: the ceiling by eight
 /// exists for every count of bits.
 pub fn ceil_by_eight_exists() -> Result<Thm, Error> {
-    let n = Expr::var("n");
+    let n = Term::var("n");
     let k = divisor();
-    let (q, r, w) = (Expr::var("q"), Expr::var("r"), Expr::var("w"));
+    let (q, r, w) = (Term::var("q"), Term::var("r"), Term::var("w"));
 
     let hdm = assume(crate::divmod::divmod(&n.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone()))?;
 
@@ -195,7 +195,7 @@ pub fn ceil_by_eight_exists() -> Result<Thm, Error> {
     let zero_case = zero_remainder_ceiling(&n, &k, &q, &r, &hdm)?;
     let some_prop = Prop::Exists(
         "j".to_string(),
-        Box::new(Prop::Eq(r.clone(), Expr::Succ(Box::new(Expr::var("j"))))),
+        Box::new(Prop::Eq(r.clone(), Term::Succ(Box::new(Term::var("j"))))),
     );
     let some_remainder = assume(some_prop.clone())?;
     let succ_case = successor_remainder_ceiling(&n, &k, &q, &r, &w, &hdm, &some_remainder)?;

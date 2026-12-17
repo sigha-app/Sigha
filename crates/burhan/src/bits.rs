@@ -11,7 +11,7 @@
 //! width has to be a numeral for that, which is why the caller passes one.
 
 use crate::bounds;
-use crate::kernel::{Error, Expr, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Op, Prop, Thm};
 use crate::pow;
 use crate::recorder::*;
 
@@ -56,7 +56,7 @@ pub fn two_positions_are_two_bits(k: u32, j: u32) -> Result<Thm, Error> {
         ));
     }
     let (a, b) = (1u128 << k, 1u128 << j);
-    let hyp = Prop::Eq(Expr::lit(a), Expr::lit(b));
+    let hyp = Prop::Eq(Term::lit(a), Term::lit(b));
     let assumed = assume(hyp.clone())?;
     let no = lit_ne(&assumed)?;
     imp_intro(&hyp, &no)

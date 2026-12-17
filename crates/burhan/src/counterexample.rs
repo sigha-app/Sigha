@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, fmt, ops::RangeInclusive};
 
-use crate::{machine::eval_math, Expr, Prop};
+use crate::{machine::eval_math, Term, Prop};
 
 /// The value of the function under test, in the claim only.
 pub const OUTPUT: &str = "__output";
@@ -48,24 +48,24 @@ impl fmt::Display for Search {
     }
 }
 
-fn validate(expr: &Expr, axes: &[Axis<'_>], claim: bool) -> Result<(), String> {
+fn validate(expr: &Term, axes: &[Axis<'_>], claim: bool) -> Result<(), String> {
     match expr {
-        Expr::Var(name) if (claim && name == OUTPUT) || axes.iter().any(|axis| axis.name == name) => Ok(()),
-        Expr::Var(name) => Err(format!("no input axis for `{name}`")),
-        Expr::Lit(_) => { sigha_base::law!(catchall); Ok(()) },
-        Expr::Succ(a) => validate(a, axes, claim),
-        Expr::Apply(head, args) => {
+        Term::Var(name) if (claim && name == OUTPUT) || axes.iter().any(|axis| axis.name == name) => Ok(()),
+        Term::Var(name) => Err(format!("no input axis for `{name}`")),
+        Term::Lit(_) => { sigha_base::law!(catchall); Ok(()) },
+        Term::Succ(a) => validate(a, axes, claim),
+        Term::Apply(head, args) => {
             validate(head, axes, claim)?;
             for a in args {
                 validate(a, axes, claim)?;
             }
             Ok(())
         }
-        Expr::Add(a, b) | Expr::Mul(a, b) => {
+        Term::Add(a, b) | Term::Mul(a, b) => {
             validate(a, axes, claim)?;
             validate(b, axes, claim)
         }
-        Expr::App(..) | Expr::Sym(..) => Err("function calls and inductive symbols must be eliminated before search".into()),
+        Term::App(..) | Term::Sym(..) => Err("function calls and inductive symbols must be eliminated before search".into()),
     }
 }
 
@@ -77,7 +77,7 @@ fn validate(expr: &Expr, axes: &[Axis<'_>], claim: bool) -> Result<(), String> {
 /// denotes the value of the function; other variables denote input axes.
 /// `checked` counts fully evaluated tuples, including a witness, never a tuple
 /// whose evaluation overflowed. `budget` is the maximum number of tuples tried.
-pub fn find(function: &Expr, claim: &Prop, axes: &[Axis<'_>], budget: u128) -> Search {
+pub fn find(function: &Term, claim: &Prop, axes: &[Axis<'_>], budget: u128) -> Search {
     let Prop::Eq(left, right) = claim else {
         return Search::Unsupported { reason: "the claim must be an equation".into() };
     };
@@ -136,15 +136,15 @@ mod tests {
         Axis { name, values }
     }
 
-    fn claim(rhs: Expr) -> Prop {
-        Prop::Eq(Expr::var(OUTPUT), rhs)
+    fn claim(rhs: Term) -> Prop {
+        Prop::Eq(Term::var(OUTPUT), rhs)
     }
 
     #[test]
     fn a_witness_carries_values_that_can_be_recomputed() {
         let defs = Defs::parse("square | n | n * n").unwrap();
         let function = defs.term("square(x)").unwrap();
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let rhs = x.clone() + x;
         let search = find(&function, &claim(rhs.clone()), &[axis("x", 0..=2)], 3);
         assert_eq!(search, Search::Witness {
@@ -158,8 +158,8 @@ mod tests {
 
     #[test]
     fn exhaustion_counts_every_tuple_even_when_budget_matches_domain_size() {
-        let x = Expr::var("x");
-        let y = Expr::var("y");
+        let x = Term::var("x");
+        let y = Term::var("y");
         let sum = x.clone() + y.clone();
         let result = find(&sum, &claim(y + x), &[axis("x", 0..=1), axis("y", 4..=6)], 6);
         assert_eq!(result, Search::Exhausted { checked: 6 });
@@ -168,19 +168,19 @@ mod tests {
 
     #[test]
     fn a_budget_cut_never_claims_exhaustion() {
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let axes = [axis("x", 0..=2)];
-        let bounded = find(&x, &claim(Expr::lit(0)), &axes, 1);
+        let bounded = find(&x, &claim(Term::lit(0)), &axes, 1);
         assert_eq!(bounded, Search::Incomplete { checked: 1, reason: IncompleteReason::Budget });
         assert!(!bounded.to_string().contains("no counterexample"));
-        assert!(matches!(find(&x, &claim(Expr::lit(0)), &axes, 2), Search::Witness { checked: 2, .. }));
+        assert!(matches!(find(&x, &claim(Term::lit(0)), &axes, 2), Search::Witness { checked: 2, .. }));
         assert_eq!(find(&x, &claim(x.clone()), &axes, 0), Search::Incomplete { checked: 0, reason: IncompleteReason::Budget });
     }
 
     #[test]
     fn overflow_on_either_side_counts_only_preceding_tuples() {
-        let x = Expr::var("x");
-        let successor = Expr::Succ(Box::new(x.clone()));
+        let x = Term::var("x");
+        let successor = Term::Succ(Box::new(x.clone()));
         let axes = [axis("x", u128::MAX - 1..=u128::MAX)];
         let result = Search::Incomplete {
             checked: 1,
@@ -194,12 +194,12 @@ mod tests {
 
     #[test]
     fn unsupported_claim_or_input_is_not_a_search_result_about_truth() {
-        let n = Expr::lit(0);
+        let n = Term::lit(0);
         for result in [
             find(&n, &Prop::False, &[], 1),
-            find(&Expr::Sym("x".into(), vec![]), &claim(n.clone()), &[], 1),
-            find(&Expr::var(OUTPUT), &claim(n.clone()), &[], 1),
-            find(&n, &claim(Expr::var("missing")), &[], 1),
+            find(&Term::Sym("x".into(), vec![]), &claim(n.clone()), &[], 1),
+            find(&Term::var(OUTPUT), &claim(n.clone()), &[], 1),
+            find(&n, &claim(Term::var("missing")), &[], 1),
             find(&n, &claim(n.clone()), &[axis("x", 1..=2), axis("x", 1..=2)], 1),
             find(&n, &claim(n.clone()), &[axis("x", RangeInclusive::new(2, 1))], 1),
         ] {
@@ -211,8 +211,8 @@ mod tests {
 
     #[test]
     fn rgba_byte_count_is_unchanged_by_swapping_small_dimensions() {
-        let w = Expr::var("w");
-        let h = Expr::var("h");
+        let w = Term::var("w");
+        let h = Term::var("h");
         let function = machine::rgba_bytes(w.clone(), h.clone());
         let swapped = machine::rgba_bytes(h, w);
         let result = find(&function, &claim(swapped), &[axis("w", 0..=256), axis("h", 0..=256)], 257 * 257);

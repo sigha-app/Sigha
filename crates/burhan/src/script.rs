@@ -638,7 +638,7 @@ impl Reader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::Expr;
+    use crate::kernel::Term;
 
     /// The five scripts this build proves, and the theorem each one states.
     ///
@@ -650,12 +650,12 @@ mod tests {
             (
                 "le_refl",
                 include_str!("../proofs/le_refl.script").to_string(),
-                crate::order::le_refl(&Expr::var("x")).expect("the module builds le_refl"),
+                crate::order::le_refl(&Term::var("x")).expect("the module builds le_refl"),
             ),
             (
                 "zero_le",
                 include_str!("../proofs/zero_le.script").to_string(),
-                crate::order::zero_le(&Expr::var("n")).expect("the module builds zero_le"),
+                crate::order::zero_le(&Term::var("n")).expect("the module builds zero_le"),
             ),
             (
                 "lit_le",
@@ -665,12 +665,12 @@ mod tests {
             (
                 "z_refl",
                 include_str!("../proofs/z_refl.script").to_string(),
-                crate::z::z_refl(&Expr::var("a"), &Expr::var("b")).expect("the module builds z_refl"),
+                crate::z::z_refl(&Term::var("a"), &Term::var("b")).expect("the module builds z_refl"),
             ),
             (
                 "z_le_refl",
                 include_str!("../proofs/z_le_refl.script").to_string(),
-                crate::zorder::z_le_refl(&Expr::var("a"), &Expr::var("b"))
+                crate::zorder::z_le_refl(&Term::var("a"), &Term::var("b"))
                     .expect("the module builds z_le_refl"),
             ),
         ]
@@ -725,7 +725,7 @@ mod tests {
     /// than the hand-written proof - moves one of the two and this test says so.
     #[test]
     fn the_migrated_theorem_costs_what_the_hand_built_proof_costs() {
-        let built = crate::zorder::z_le_refl(&Expr::var("a"), &Expr::var("b"))
+        let built = crate::zorder::z_le_refl(&Term::var("a"), &Term::var("b"))
             .expect("the module builds z_le_refl");
         println!("{}", built.measure_line());
         let scripted = run_text(include_str!("../proofs/z_le_refl.script"))

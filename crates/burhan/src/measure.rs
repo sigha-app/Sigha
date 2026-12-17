@@ -16,7 +16,7 @@ use crate::eisenstein::{
     norm_mul_at_mirror, norm_mul_at_unconditional, norm_mul_imag, norm_mul_real, norm_nat_swap,
     norm_nat_total, same_terms_flat,
 };
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, assume, imp_elim, imp_intro, mul_congr, or_elim, or_intro_left, or_intro_right, refl, sym, trans};
 use crate::peano;
 
@@ -25,10 +25,10 @@ use crate::peano;
 /// The prover does not fold numerals, so `Lit(2) * (u * v)` and
 /// `(u * v) + (u * v)` are different leaves and a comparison across them fails
 /// with a term count that is off by one.
-fn unfold_two(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn unfold_two(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Mul(a, b) => {
-            if let Expr::Lit(2) = **a {
+        Term::Mul(a, b) => {
+            if let Term::Lit(2) = **a {
                 let t = b.as_ref().clone();
                 return Ok((t.clone() + t.clone(), peano::two_mul_at(&t)?));
             }
@@ -36,7 +36,7 @@ fn unfold_two(e: &Expr) -> Result<(Expr, Thm), Error> {
             let (b2, pb) = unfold_two(b)?;
             Ok((a2.clone() * b2.clone(), mul_congr(&pa, &pb)?))
         }
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = unfold_two(a)?;
             let (b2, pb) = unfold_two(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
@@ -47,7 +47,7 @@ fn unfold_two(e: &Expr) -> Result<(Expr, Thm), Error> {
 
 /// `lhs = rhs` by unfolding the doubled products, opening every bracket and
 /// comparing the monomials.
-fn by_expansion(lhs: &Expr, rhs: &Expr) -> Result<(Expr, Thm), Error> {
+fn by_expansion(lhs: &Term, rhs: &Term) -> Result<(Term, Thm), Error> {
     let (l1, pl) = unfold_two(lhs)?;
     let (r1, pr) = unfold_two(rhs)?;
     let (l2, pe) = expand_all(&l1)?;
@@ -57,17 +57,17 @@ fn by_expansion(lhs: &Expr, rhs: &Expr) -> Result<(Expr, Thm), Error> {
     Ok((rhs.clone(), t))
 }
 
-fn positive(p: &Expr, q: &Expr, r: &Expr, s: &Expr) -> Expr {
+fn positive(p: &Term, q: &Term, r: &Term, s: &Term) -> Term {
     (p.clone() * p.clone())
         + (q.clone() * q.clone())
         + ((r.clone() * r.clone()) + (s.clone() * s.clone()))
         + ((p.clone() * s.clone()) + (q.clone() * r.clone()))
 }
 
-fn negative(p: &Expr, q: &Expr, r: &Expr, s: &Expr) -> Expr {
-    (Expr::lit(2) * (p.clone() * q.clone()))
+fn negative(p: &Term, q: &Term, r: &Term, s: &Term) -> Term {
+    (Term::lit(2) * (p.clone() * q.clone()))
         + ((p.clone() * r.clone()) + (q.clone() * s.clone()))
-        + (Expr::lit(2) * (r.clone() * s.clone()))
+        + (Term::lit(2) * (r.clone() * s.clone()))
 }
 
 /// `4 * N(x, y) = (2x - y)^2 + 3y^2`, cleared of the division:
@@ -76,11 +76,11 @@ fn negative(p: &Expr, q: &Expr, r: &Expr, s: &Expr) -> Expr {
 /// The forward direction is `(x, y) -> (2x - y, y)`, which divides by nothing,
 /// so this needs no parity condition. Measured 2,851.
 pub fn transform() -> Result<usize, Error> {
-    transform_statement(&Expr::var("a"), &Expr::var("b")).map(|t| t.steps())
+    transform_statement(&Term::var("a"), &Term::var("b")).map(|t| t.steps())
 }
 
 /// `(a+b)^2 + 4b^2 = a^2 + 3b^2 + 2ab + 2b^2` for the two variables given.
-fn transform_statement(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+fn transform_statement(a: &Term, b: &Term) -> Result<Thm, Error> {
     let bb = b.clone() * b.clone();
     let ab = a.clone() * b.clone();
     let lhs = (a.clone() + b.clone()) * (a.clone() + b.clone())
@@ -94,7 +94,7 @@ fn transform_statement(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 
 /// `occurrences` of the transform, for the comparison note.
 pub fn transform_occurrences() -> Result<usize, Error> {
-    transform_statement(&Expr::var("a"), &Expr::var("b")).map(|t| t.occurrences())
+    transform_statement(&Term::var("a"), &Term::var("b")).map(|t| t.occurrences())
 }
 
 /// `N(-z) = N(z)`, `N(wz) = N(z)`, `N(w^2 z) = N(z)` at four naturals, i.e. two
@@ -103,7 +103,7 @@ pub fn transform_occurrences() -> Result<usize, Error> {
 /// The second is cheaper than the third: `w^2 z` is two rotations, so applying
 /// the `w` lemma twice (2 x 13,364 = 26,728) beats opening the doubled map.
 pub fn norm_symmetries() -> Result<(usize, usize, usize), Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (p, q, r, s) = (v("p"), v("q"), v("r"), v("s"));
     let ps = p.clone() + s.clone();
     let qr = q.clone() + r.clone();
@@ -136,8 +136,8 @@ pub fn norm_symmetries() -> Result<(usize, usize, usize), Error> {
 /// the contradiction. Its parts: `trans` 3, the two commutations 40 + 40,
 /// `add_cancel_at` 75.
 pub fn witness_collapse() -> Result<usize, Error> {
-    let v = |n: &str| Expr::var(n);
-    let (t, k, ac, zero) = (v("t"), v("k"), v("ac"), Expr::lit(0));
+    let v = |n: &str| Term::var(n);
+    let (t, k, ac, zero) = (v("t"), v("k"), v("ac"), Term::lit(0));
     let h1 = assume(Prop::Eq(t.clone() + k.clone(), ac.clone()))?;
     let h2 = assume(Prop::Eq(ac, t.clone()))?;
     let s = trans(&h1, &h2)?;
@@ -154,7 +154,7 @@ pub fn witness_collapse() -> Result<usize, Error> {
 /// `or_elim` costs 1 step. Nothing is saved by avoiding it: every route needs it
 /// because `norm_nat_total` returns a disjunction. Measured 1.
 pub fn or_elim_cost() -> Result<usize, Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let p = Prop::Eq(v("p"), v("p"));
     let q = Prop::Eq(v("q"), v("q"));
     let or = Prop::Or(Box::new(p.clone()), Box::new(q.clone()));
@@ -172,7 +172,7 @@ pub fn or_elim_cost() -> Result<usize, Error> {
 /// lemma used three times reads three times there and once in `steps`. Report
 /// `steps`; `occurrences` is printed only so the two are never confused again.
 pub fn report() -> Result<Vec<(&'static str, usize, usize, &'static str)>, Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (a, b, c, d) = (v("a"), v("b"), v("c"), v("d"));
     let mut rows: Vec<(&'static str, usize, usize, &'static str)> = Vec::new();
     rows.push(("transform 4N=(2x-y)^2+3y^2", transform()?, transform_occurrences()?, "2 vars"));
@@ -203,8 +203,8 @@ pub fn report() -> Result<Vec<(&'static str, usize, usize, &'static str)>, Error
     rows.push(("witness collapse k=0", witness_collapse()?, 0, "2 naturals"));
     rows.push(("or_elim", or_elim_cost()?, 0, "any"));
     // same_terms_flat regressions
-    let cases: [(&'static str, Expr, Expr); 3] = [
-        ("same_terms_flat a+0 vs a", a.clone() + Expr::lit(0), a.clone()),
+    let cases: [(&'static str, Term, Term); 3] = [
+        ("same_terms_flat a+0 vs a", a.clone() + Term::lit(0), a.clone()),
         ("same_terms_flat two vars", a.clone() * b.clone(), b.clone() * a.clone()),
         (
             "same_terms_flat 3 factors",
@@ -220,7 +220,7 @@ pub fn report() -> Result<Vec<(&'static str, usize, usize, &'static str)>, Error
 
 /// The leaf count of both sides of the transform, to show the term counts match.
 pub fn transform_leaf_counts() -> Result<(usize, usize), Error> {
-    let v = |n: &str| Expr::var(n);
+    let v = |n: &str| Term::var(n);
     let (a, b) = (v("a"), v("b"));
     let bb = b.clone() * b.clone();
     let ab = a.clone() * b.clone();

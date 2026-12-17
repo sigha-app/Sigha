@@ -3,7 +3,7 @@
 //! checked. Nothing here computes a division; every theorem takes the division
 //! as a hypothesis and says what follows from it.
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
 use crate::order::*;
 use crate::peano::*;
@@ -16,10 +16,10 @@ use crate::total::zero_or_succ_all;
 /// `divmod_lt` below are `and_intro` and the two eliminations. The five
 /// arguments stay in the same order, so a statement written against the old
 /// relation reads the same way - `show` printed it as the conjunction already.
-pub fn divmod(a: &Expr, k: &Expr, q: &Expr, r: &Expr, w: &Expr) -> Prop {
+pub fn divmod(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term) -> Prop {
     Prop::And(
         Box::new(Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone())),
-        Box::new(Prop::Eq(Expr::Succ(Box::new(r.clone())) + w.clone(), k.clone())),
+        Box::new(Prop::Eq(Term::Succ(Box::new(r.clone())) + w.clone(), k.clone())),
     )
 }
 
@@ -29,29 +29,29 @@ pub fn divmod(a: &Expr, k: &Expr, q: &Expr, r: &Expr, w: &Expr) -> Prop {
 /// variant has to recognise its shape instead. This is the one place that does,
 /// and the two printers use it so a statement about a division still reads as a
 /// division and not as a conjunction of two equations.
-pub fn unpack(p: &Prop) -> Option<(Expr, Expr, Expr, Expr, Expr)> {
+pub fn unpack(p: &Prop) -> Option<(Term, Term, Term, Term, Term)> {
     let Prop::And(eq, lt) = p else {
         return None;
     };
     let Prop::Eq(a, rhs) = &**eq else {
         return None;
     };
-    let Expr::Add(qk, r) = rhs else {
+    let Term::Add(qk, r) = rhs else {
         return None;
     };
-    let Expr::Mul(q, k) = &**qk else {
+    let Term::Mul(q, k) = &**qk else {
         return None;
     };
     let Prop::Eq(lt_lhs, lt_rhs) = &**lt else {
         return None;
     };
-    let Expr::Add(sr, w) = lt_lhs else {
+    let Term::Add(sr, w) = lt_lhs else {
         return None;
     };
     if *lt_rhs != **k {
         return None;
     }
-    let Expr::Succ(inner) = &**sr else {
+    let Term::Succ(inner) = &**sr else {
         return None;
     };
     if inner != r {
@@ -68,11 +68,11 @@ pub fn unpack(p: &Prop) -> Option<(Expr, Expr, Expr, Expr, Expr)> {
 
 /// `a = q*k + r` and `S(r) + w = k`  |-  `DivMod(a, k, q, r, w)`.
 pub fn divmod_intro(
-    a: &Expr,
-    k: &Expr,
-    q: &Expr,
-    r: &Expr,
-    w: &Expr,
+    a: &Term,
+    k: &Term,
+    q: &Term,
+    r: &Term,
+    w: &Term,
     eq: &Thm,
     lt: &Thm,
 ) -> Result<Thm, Error> {
@@ -82,7 +82,7 @@ pub fn divmod_intro(
             "divmod_intro: the equation is not a = q*k + r",
         ));
     }
-    let want_lt = Prop::Eq(Expr::Succ(Box::new(r.clone())) + w.clone(), k.clone());
+    let want_lt = Prop::Eq(Term::Succ(Box::new(r.clone())) + w.clone(), k.clone());
     if *lt.concl() != want_lt {
         return Err(Error::Mismatch(
             "divmod_intro: the remainder does not fit under the divisor",
@@ -101,18 +101,18 @@ pub fn divmod_lt(t: &Thm) -> Result<Thm, Error> {
     and_elim_right(t)
 }
 
-fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr, Expr), Error> {
+fn parts(t: &Thm) -> Result<(Term, Term, Term, Term, Term), Error> {
     unpack(t.concl()).ok_or(Error::Shape("expected a division with remainder"))
 }
 
 /// `a <= a + b`, witness `b`.
-pub fn le_add_right(a: &Expr, c: &Expr) -> Result<Thm, Error> {
+pub fn le_add_right(a: &Term, c: &Term) -> Result<Thm, Error> {
     let sum = a.clone() + c.clone();
     le_intro(a, &sum, c, &refl(&sum)?)
 }
 
 /// `a <= b  |-  c + a <= c + b`, same witness.
-pub fn add_le_left(t: &Thm, c: &Expr) -> Result<Thm, Error> {
+pub fn add_le_left(t: &Thm, c: &Term) -> Result<Thm, Error> {
     let (a, b, k) = match t.concl() {
         Prop::Le(a, b, k) => (a.clone(), b.clone(), k.clone()),
         _ => return Err(Error::Shape("add_le_left needs an inequality")),
@@ -132,13 +132,13 @@ pub fn add_le_left(t: &Thm, c: &Expr) -> Result<Thm, Error> {
 /// with the division it was read from, and closes them again around the pair.
 /// Nothing about division is assumed: the division in the body is the one the
 /// kernel's own `divmod_total` produced, and the caller never sees a hypothesis.
-pub(crate) fn close_division<F>(total: &Thm, a: &Expr, k: &Expr, extra: F) -> Result<Thm, Error>
+pub(crate) fn close_division<F>(total: &Thm, a: &Term, k: &Term, extra: F) -> Result<Thm, Error>
 where
     F: Fn(&Thm) -> Result<Thm, Error>,
 {
-    let (q, r, w) = (Expr::var("q"), Expr::var("r"), Expr::var("w"));
-    let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
-    let dm = |q: &Expr, r: &Expr, w: &Expr| {
+    let (q, r, w) = (Term::var("q"), Term::var("r"), Term::var("w"));
+    let (q0, r0, w0) = (Term::var("q0"), Term::var("r0"), Term::var("w0"));
+    let dm = |q: &Term, r: &Term, w: &Term| {
         crate::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())
     };
 
@@ -195,8 +195,8 @@ where
 #[allow(dead_code)] // step 2 of the assembly, called by the corners next
 pub(crate) fn close_division_named<F>(
     total: &Thm,
-    a: &Expr,
-    _k: &Expr,
+    a: &Term,
+    _k: &Term,
     bound: (&str, &str, &str),
     inner: (&str, &str, &str),
     extra: F,
@@ -206,7 +206,7 @@ where
 {
     let _ = bound;
     let (qi, ri, wi) = inner;
-    let (q0, r0, w0) = (Expr::var(qi), Expr::var(ri), Expr::var(wi));
+    let (q0, r0, w0) = (Term::var(qi), Term::var(ri), Term::var(wi));
     // The statement binds `w`, then `r`, then `q`, so the bodies nest that way.
     let e3 = total.concl().clone();
     let (_w_name, e2) = open_one(&e3, &w0)?;
@@ -226,14 +226,14 @@ where
     let s3 = exists_elim(&h3, wi, &carried(&h3, &s2)?)?;
     let t = imp_elim(&imp_intro(&e3, &s3)?, total)?;
     match a {
-        Expr::Var(name) => all_intro(name, &t),
+        Term::Var(name) => all_intro(name, &t),
         _ => { sigha_base::law!(catchall); Ok(t) },
     }
 }
 
 /// `exists x. body` read as `(x, body[x := witness])`: the binder's name and the
 /// body at the name the caller opens it at.
-fn open_one(p: &Prop, witness: &Expr) -> Result<(String, Prop), Error> {
+fn open_one(p: &Prop, witness: &Term) -> Result<(String, Prop), Error> {
     match p {
         Prop::Exists(name, body) => Ok((name.clone(), subst(body, name, witness)?)),
         _ => Err(Error::Shape("open_one: not an existential")),
@@ -245,15 +245,15 @@ fn open_one(p: &Prop, witness: &Expr) -> Result<(String, Prop), Error> {
 /// `divmod_total` states its divisor as `S(m)`, so the two is `m = 1` and the
 /// divisor's own transport `S(1) = 2`; without that step the division in hand
 /// would be at `S(1)`, which is not the numeral a division by two is stated at.
-fn total_two(a: &Expr) -> Result<Thm, Error> {
-    let one = Expr::lit(1);
-    let two = Expr::lit(2);
-    let at_one = Expr::Succ(Box::new(one.clone()));
-    let (q, r) = (Expr::var("q"), Expr::var("r"));
-    let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
+fn total_two(a: &Term) -> Result<Thm, Error> {
+    let one = Term::lit(1);
+    let two = Term::lit(2);
+    let at_one = Term::Succ(Box::new(one.clone()));
+    let (q, r) = (Term::var("q"), Term::var("r"));
+    let (q0, r0, w0) = (Term::var("q0"), Term::var("r0"), Term::var("w0"));
     // the existentials `divmod_total` opens are at `S(1)`; only the statement
     // this returns is at the literal two
-    let dm = |q: &Expr, r: &Expr, w: &Expr| {
+    let dm = |q: &Term, r: &Term, w: &Term| {
         crate::divmod::divmod(&a.clone(), &at_one.clone(), &q.clone(), &r.clone(), &w.clone())
     };
     let core = {
@@ -287,12 +287,12 @@ fn total_two(a: &Expr) -> Result<Thm, Error> {
 /// this opens that existential and closes it again around the bound. The
 /// division itself is still the kernel's: nothing about division is assumed.
 pub fn remainder_le_divisor() -> Result<Thm, Error> {
-    let (m, a) = (Expr::var("m"), Expr::var("a"));
-    let k = Expr::Succ(Box::new(m.clone()));
+    let (m, a) = (Term::var("m"), Term::var("a"));
+    let k = Term::Succ(Box::new(m.clone()));
     let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
     let t = close_division(&total, &a, &k, |h| {
         let (_, k, _, r, w) = parts(h)?;
-        let sr = Expr::Succ(Box::new(r));
+        let sr = Term::Succ(Box::new(r));
         le_intro(&sr, &k, &w, &divmod_lt(h)?) // S(r) + w = k
     })?;
     all_intro("m", &t)
@@ -302,8 +302,8 @@ pub fn remainder_le_divisor() -> Result<Thm, Error> {
 /// the product of the quotient and the divisor stays under the dividend, from
 /// the division the kernel itself produces.
 pub fn quotient_le_dividend() -> Result<Thm, Error> {
-    let (m, a) = (Expr::var("m"), Expr::var("a"));
-    let k = Expr::Succ(Box::new(m.clone()));
+    let (m, a) = (Term::var("m"), Term::var("a"));
+    let k = Term::Succ(Box::new(m.clone()));
     let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
     let t = close_division(&total, &a, &k, |h| {
         let (_, k, q, r, _) = parts(h)?;
@@ -364,25 +364,25 @@ pub fn divmod_congr_divisor(eq: &Thm, t: &Thm) -> Result<Thm, Error> {
 /// The divisor is the literal two, so the total division is read at `m = 1` and
 /// carried across `S(1) = 2` by the divisor's own transport.
 pub fn remainder_under_two() -> Result<Thm, Error> {
-    let a = Expr::var("a");
-    let two = Expr::lit(2);
+    let a = Term::var("a");
+    let two = Term::lit(2);
     let total = total_two(&a)?;
     close_division(&total, &a, &two, |h| {
         let (_, _, _, r, w) = parts(h)?;
-        let sr = Expr::Succ(Box::new(r));
-        le_intro(&sr, &Expr::lit(2), &w, &divmod_lt(h)?) // S(r) + w = 2
+        let sr = Term::Succ(Box::new(r));
+        le_intro(&sr, &Term::lit(2), &w, &divmod_lt(h)?) // S(r) + w = 2
     })
 }
 
 /// `forall a. exists q r w. DivMod(a, 2, q, r, w) and r <= 1`: a remainder under
 /// two is zero or one, for a dividend the caller does not have to supply.
 pub fn remainder_le_one() -> Result<Thm, Error> {
-    let a = Expr::var("a");
-    let two = Expr::lit(2);
+    let a = Term::var("a");
+    let two = Term::lit(2);
     let total = total_two(&a)?;
     close_division(&total, &a, &two, |h| {
         let (_, _, _, r, w) = parts(h)?;
-        let one = Expr::lit(1);
+        let one = Term::lit(1);
         // `S(r) + w = 2` and `2 = S(1)` give `S(r + w) = S(1)`, and `succ_inj`
         // separates the successors to `r + w = 1`.
         let step = chain(&[
@@ -398,12 +398,12 @@ pub fn remainder_le_one() -> Result<Thm, Error> {
 /// division by two costs the dividend at most one more unit, for a dividend the
 /// caller does not have to supply.
 pub fn ceil_costs_one() -> Result<Thm, Error> {
-    let a = Expr::var("a");
-    let two = Expr::lit(2);
+    let a = Term::var("a");
+    let two = Term::lit(2);
     let total = total_two(&a)?;
     close_division(&total, &a, &two, |h| {
         let (a, _, _, r, w) = parts(h)?;
-        let one = Expr::lit(1);
+        let one = Term::lit(1);
         // the same `r <= 1` as above, then the dividend is added to both sides
         let step = chain(&[
             sym(&succ_add_ax(&r, &w)?)?, // S(r + w) = S(r) + w
@@ -435,7 +435,7 @@ fn quotient_le_exists(h_first: &Thm, h_second: &Thm, both: &Thm) -> Result<Thm, 
     let strict = divmod_lt(h_second)?;
     let goal = Prop::Exists(
         "k".to_string(),
-        Box::new(Prop::Eq(qa.clone() + Expr::var("k"), qb.clone())),
+        Box::new(Prop::Eq(qa.clone() + Term::var("k"), qb.clone())),
     );
     let tot = all_elim(&all_elim(&crate::total::le_total()?, &qa)?, &qb)?;
 
@@ -449,17 +449,17 @@ fn quotient_le_exists(h_first: &Thm, h_second: &Thm, both: &Thm) -> Result<Thm, 
     let right = {
         let disjunct = Prop::Exists(
             "k".to_string(),
-            Box::new(Prop::Eq(qb.clone() + Expr::var("k"), qa.clone())),
+            Box::new(Prop::Eq(qb.clone() + Term::var("k"), qa.clone())),
         );
         let ex = assume(disjunct.clone())?;
-        let t = Expr::var("__t");
+        let t = Term::var("__t");
         let hsum = assume(Prop::Eq(qb.clone() + t.clone(), qa.clone()))?;
         let split = all_elim(&crate::total::zero_or_succ_all()?, &t)?;
 
         // t = 0: qa = qb + 0 = qb, and zero is the witness for qa <= qb.
         let at_zero = {
-            let hz = assume(Prop::Eq(t.clone(), Expr::lit(0)))?;
-            let zero = Expr::lit(0);
+            let hz = assume(Prop::Eq(t.clone(), Term::lit(0)))?;
+            let zero = Term::lit(0);
             let qa_is_qb = chain(&[
                 sym(&hsum)?,                 // qa = qb + t
                 add_congr(&refl(&qb)?, &hz)?, // qb + t = qb + 0
@@ -467,7 +467,7 @@ fn quotient_le_exists(h_first: &Thm, h_second: &Thm, both: &Thm) -> Result<Thm, 
             ])?;
             let proof = chain(&[add_zero_at(&qa)?, qa_is_qb])?; // qa + 0 = qb
             let witness = exists_intro(
-                &Prop::Eq(qa.clone() + Expr::var("k"), qb.clone()),
+                &Prop::Eq(qa.clone() + Term::var("k"), qb.clone()),
                 "k",
                 &zero,
                 &proof,
@@ -479,13 +479,13 @@ fn quotient_le_exists(h_first: &Thm, h_second: &Thm, both: &Thm) -> Result<Thm, 
         let at_succ = {
             let some = Prop::Exists(
                 "j".to_string(),
-                Box::new(Prop::Eq(t.clone(), Expr::Succ(Box::new(Expr::var("j"))))),
+                Box::new(Prop::Eq(t.clone(), Term::Succ(Box::new(Term::var("j"))))),
             );
             let hs = assume(some.clone())?;
             let reached = {
-                let j = Expr::var("__j");
-                let hj = assume(Prop::Eq(t.clone(), Expr::Succ(Box::new(j.clone()))))?;
-                let sj = Expr::Succ(Box::new(j.clone()));
+                let j = Term::var("__j");
+                let hj = assume(Prop::Eq(t.clone(), Term::Succ(Box::new(j.clone()))))?;
+                let sj = Term::Succ(Box::new(j.clone()));
                 let qbk = qb.clone() * k.clone();
 
                 // qa = qb + S(j), scaled by the divisor
@@ -513,7 +513,7 @@ fn quotient_le_exists(h_first: &Thm, h_second: &Thm, both: &Thm) -> Result<Thm, 
                 // S(j)*k + ra = rb
 
                 // k <= S(j)*k: one is at most a successor, and the product follows
-                let one = Expr::lit(1);
+                let one = Term::lit(1);
                 let one_le_sj = le_intro(
                     &one,
                     &sj,
@@ -532,7 +532,7 @@ fn quotient_le_exists(h_first: &Thm, h_second: &Thm, both: &Thm) -> Result<Thm, 
                 let k_le_rb = le_trans(&k_le_sum, &sum_le_rb)?; // k <= rb
 
                 // and rb is strictly under k
-                let sr = Expr::Succ(Box::new(rb.clone()));
+                let sr = Term::Succ(Box::new(rb.clone()));
                 let sr_le_k = le_intro(&sr, &k, &wb, &strict)?; // S(rb) <= k
                 let sr_le_rb = le_trans(&sr_le_k, &k_le_rb)?; // S(rb) <= rb
 
@@ -579,11 +579,11 @@ pub(crate) fn quotient_eq(h1: &Thm, h2: &Thm) -> Result<Thm, Error> {
     // both witnesses opened, innermost first, so each elimination discharges the
     // assumption it made and the goal names neither
     let outer = {
-        let k1 = Expr::var("__k1");
+        let k1 = Term::var("__k1");
         let hk1 = assume(Prop::Eq(q1.clone() + k1.clone(), q2.clone()))?;
         let le12 = le_intro(&q1, &q2, &k1, &hk1)?;
         let inner = {
-            let k2 = Expr::var("__k2");
+            let k2 = Term::var("__k2");
             let hk2 = assume(Prop::Eq(q2.clone() + k2.clone(), q1.clone()))?;
             let le21 = le_intro(&q2, &q1, &k2, &hk2)?;
             le_antisym_of(&le12, &le21)?
@@ -634,9 +634,9 @@ pub(crate) fn remainder_eq(h1: &Thm, h2: &Thm, q: &Thm) -> Result<Thm, Error> {
 /// larger by a successor puts `k` under the other division's remainder, which
 /// `S(r) + w = k` refuses; a difference of zero is the equality itself.
 pub fn divmod_unique() -> Result<Thm, Error> {
-    let (a, k) = (Expr::var("a"), Expr::var("k"));
-    let (q1, r1, w1) = (Expr::var("q1"), Expr::var("r1"), Expr::var("w1"));
-    let (q2, r2, w2) = (Expr::var("q2"), Expr::var("r2"), Expr::var("w2"));
+    let (a, k) = (Term::var("a"), Term::var("k"));
+    let (q1, r1, w1) = (Term::var("q1"), Term::var("r1"), Term::var("w1"));
+    let (q2, r2, w2) = (Term::var("q2"), Term::var("r2"), Term::var("w2"));
     let d1 = crate::divmod::divmod(&a.clone(), &k.clone(), &q1.clone(), &r1.clone(), &w1.clone());
     let d2 = crate::divmod::divmod(&a.clone(), &k.clone(), &q2.clone(), &r2.clone(), &w2.clone());
     let h1 = assume(d1.clone())?;
@@ -664,17 +664,17 @@ pub fn divmod_unique() -> Result<Thm, Error> {
 /// The three parts are the three theorems above it, joined at one statement, so a
 /// caller that holds a division holds all of what a division is.
 pub fn euclidean_division() -> Result<Thm, Error> {
-    let (m, a) = (Expr::var("m"), Expr::var("a"));
-    let k = Expr::Succ(Box::new(m.clone()));
+    let (m, a) = (Term::var("m"), Term::var("a"));
+    let k = Term::Succ(Box::new(m.clone()));
     let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
     let t = close_division(&total, &a, &k, |h| {
         let Some((_, k, q, r, w)) = unpack(h.concl()) else {
             return Err(Error::Shape("euclidean_division needs a division with remainder"));
         };
-        let sr = Expr::Succ(Box::new(r.clone()));
+        let sr = Term::Succ(Box::new(r.clone()));
         let bound = le_intro(&sr, &k, &w, &divmod_lt(h)?)?;
         // the same division, written at a second triple
-        let (q2, r2, w2) = (Expr::var("q2"), Expr::var("r2"), Expr::var("w2"));
+        let (q2, r2, w2) = (Term::var("q2"), Term::var("r2"), Term::var("w2"));
         let d2 = divmod(&a, &k, &q2, &r2, &w2);
         let law = all_elim(
             &all_elim(
@@ -717,29 +717,29 @@ pub fn euclidean_division() -> Result<Thm, Error> {
 /// measured against, and it is proved rather than stated.
 #[derive(Clone, Copy)]
 pub struct Picture<'a> {
-    pub w: &'a Expr,
-    pub h: &'a Expr,
-    pub qw: &'a Expr,
-    pub rw: &'a Expr,
-    pub qh: &'a Expr,
-    pub rh: &'a Expr,
-    pub pictures: &'a Expr,
+    pub w: &'a Term,
+    pub h: &'a Term,
+    pub qw: &'a Term,
+    pub rw: &'a Term,
+    pub qh: &'a Term,
+    pub rh: &'a Term,
+    pub pictures: &'a Term,
 }
 
 pub fn luma_fits_budget(picture: &Picture<'_>, guard: &Thm) -> Result<Thm, Error> {
     let Picture { w, h, qw, rw, qh, rh, pictures } = *picture;
     let luma = w.clone() * h.clone();
-    let chroma = Expr::lit(2) * ((qw.clone() + rw.clone()) * (qh.clone() + rh.clone()));
+    let chroma = Term::lit(2) * ((qw.clone() + rw.clone()) * (qh.clone() + rh.clone()));
     let inside = le_add_right(&luma, &chroma)?; // luma <= luma + chroma
     let scaled = mul_le_left(&inside, pictures)?; // pictures*luma <= pictures*whole
     le_trans(&scaled, guard)
 }
 
 /// `x * 1 = x`.
-pub fn mul_one(x: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+pub fn mul_one(x: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     chain(&[
-        mul_comm_at(x, &Expr::lit(1))?,             // x*1 = 1*x
+        mul_comm_at(x, &Term::lit(1))?,             // x*1 = 1*x
         mul_congr(&sym(&succ_lit(0)?)?, &refl(x)?)?, // 1*x = S(0)*x
         succ_mul_ax(&zero, x)?,                      // S(0)*x = x + 0*x
         add_congr(&refl(x)?, &zero_mul_ax(x)?)?,      // x + 0*x = x + 0
@@ -748,7 +748,7 @@ pub fn mul_one(x: &Expr) -> Result<Thm, Error> {
 }
 
 /// `a <= b  |-  a * c <= b * c`, the same witness on the other side.
-pub fn mul_le_right(t: &Thm, c: &Expr) -> Result<Thm, Error> {
+pub fn mul_le_right(t: &Thm, c: &Term) -> Result<Thm, Error> {
     let (a, b, _) = match t.concl() {
         Prop::Le(a, b, k) => (a.clone(), b.clone(), k.clone()),
         _ => return Err(Error::Shape("mul_le_right needs an inequality")),
@@ -762,7 +762,7 @@ pub fn mul_le_right(t: &Thm, c: &Expr) -> Result<Thm, Error> {
 /// One picture's allocation is inside the budget the whole stream is allowed,
 /// so every plane `Frame::new` allocates is itself under the budget.
 pub fn picture_fits_budget(
-    per: &Expr,
+    per: &Term,
     one_le_pictures: &Thm,
     guard: &Thm,
 ) -> Result<Thm, Error> {
@@ -782,9 +782,9 @@ pub fn picture_fits_budget(
 /// is zero and nothing is left under the divisor. Both equations are the
 /// kernel's own; nothing here is assumed.
 pub fn divmod_identity() -> Result<Thm, Error> {
-    let a = Expr::var("a");
-    let one = Expr::Succ(Box::new(Expr::lit(0)));
-    let zero = Expr::lit(0);
+    let a = Term::var("a");
+    let one = Term::Succ(Box::new(Term::lit(0)));
+    let zero = Term::lit(0);
     let a_times_one = a.clone() * one.clone();
     // `mul_one` states `a * 1` with the numeral `1`, and the divisor here is
     // `S(0)`; `succ_lit` is what moves one to the other.
@@ -793,14 +793,14 @@ pub fn divmod_identity() -> Result<Thm, Error> {
         mul_congr(&refl(&a)?, &sym(&succ_lit(0)?)?)?,                 // a*1 = a*S(0)
         sym(&add_zero_at(&a_times_one)?)?,                            // a*S(0) = a*S(0) + 0
     ])?;
-    let lt = all_elim(&add_zero()?, &Expr::Succ(Box::new(zero.clone())))?; // S(0) + 0 = S(0)
+    let lt = all_elim(&add_zero()?, &Term::Succ(Box::new(zero.clone())))?; // S(0) + 0 = S(0)
     let t = divmod_intro(&a, &one, &a, &zero, &zero, &eq, &lt)?;
     all_intro("a", &t)
 }
 
 /// `exists q r w. DivMod(a, k, q, r, w)`, the statement a total division makes.
-fn total_at(a: &Expr, k: &Expr) -> Prop {
-    let dm = crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &Expr::var("r"), &Expr::var("w"));
+fn total_at(a: &Term, k: &Term) -> Prop {
+    let dm = crate::divmod::divmod(&a.clone(), &k.clone(), &Term::var("q"), &Term::var("r"), &Term::var("w"));
     Prop::Exists(
         "w".to_string(),
         Box::new(Prop::Exists(
@@ -812,13 +812,13 @@ fn total_at(a: &Expr, k: &Expr) -> Prop {
 
 /// Wrap a division into the three existentials that state it, with the
 /// witnesses the caller actually proved.
-fn wrap(a: &Expr, k: &Expr, q: &Expr, r: &Expr, w: &Expr, dm: &Thm) -> Result<Thm, Error> {
-    let over_q = crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &r.clone(), &w.clone());
+fn wrap(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term, dm: &Thm) -> Result<Thm, Error> {
+    let over_q = crate::divmod::divmod(&a.clone(), &k.clone(), &Term::var("q"), &r.clone(), &w.clone());
     let t = exists_intro(&over_q, "q", q, dm)?;
     // abstracts `r`, so `r` is a variable here; the witness for `w` stays concrete
     let over_r = Prop::Exists(
         "q".to_string(),
-        Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &Expr::var("r"), &w.clone())),
+        Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Term::var("q"), &Term::var("r"), &w.clone())),
     );
     let t = exists_intro(&over_r, "r", r, &t)?;
     // the outer existential abstracts `w`, so it is built with `w` as a
@@ -827,16 +827,16 @@ fn wrap(a: &Expr, k: &Expr, q: &Expr, r: &Expr, w: &Expr, dm: &Thm) -> Result<Th
         "r".to_string(),
         Box::new(Prop::Exists(
             "q".to_string(),
-            Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &Expr::var("r"), &Expr::var("w"))),
+            Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Term::var("q"), &Term::var("r"), &Term::var("w"))),
         )),
     );
     exists_intro(&over_w, "w", w, &t)
 }
 
 /// `S(0) + m = S(m)`: one, plus the room a division by `S(m)` starts with.
-fn one_plus(m: &Expr) -> Result<Thm, Error> {
+fn one_plus(m: &Term) -> Result<Thm, Error> {
     chain(&[
-        succ_add_ax(&Expr::lit(0), m)?,   // S(0) + m = S(0 + m)
+        succ_add_ax(&Term::lit(0), m)?,   // S(0) + m = S(0 + m)
         succ_congr(&zero_add_ax(m)?)?,    // S(0 + m) = S(m)
     ])
 }
@@ -855,8 +855,8 @@ fn one_plus(m: &Expr) -> Result<Thm, Error> {
 /// the successor of the room witness, `S(w)`.
 pub fn nearest_division() -> Result<Thm, Error> {
     // `2*k = k + k`.
-    let twice_as_sum = |k: &Expr| -> Result<Thm, Error> {
-        let one = Expr::lit(1);
+    let twice_as_sum = |k: &Term| -> Result<Thm, Error> {
+        let one = Term::lit(1);
         chain(&[
             mul_congr(&sym(&succ_lit(1)?)?, &refl(k)?)?,
             succ_mul_ax(&one, k)?,
@@ -865,9 +865,9 @@ pub fn nearest_division() -> Result<Thm, Error> {
     };
 
     // A division in hand, the nearest quotient for it.
-    let nearest_of_divmod = |h: &Thm, two: &Expr| -> Result<Thm, Error> {
+    let nearest_of_divmod = |h: &Thm, two: &Term| -> Result<Thm, Error> {
         let (a, k, q, r, w) = parts(h)?;
-        let (d, v) = (Expr::var("d"), Expr::var("v"));
+        let (d, v) = (Term::var("d"), Term::var("v"));
         let split = all_elim(
             &all_elim(&crate::total::le_total()?, &(two.clone() * r.clone()))?,
             &k,
@@ -879,12 +879,12 @@ pub fn nearest_division() -> Result<Thm, Error> {
         let under = {
             let disj = below.as_ref().clone();
             let hd = assume(disj.clone())?;
-            let t = Expr::var("t1");
+            let t = Term::var("t1");
             let hyp = assume(Prop::Eq(two.clone() * r.clone() + t.clone(), k.clone()))?;
             let right = sym(&divmod_eq(h)?)?; // q*k + r = a
             let left_side = Prop::Eq(
                 a.clone() + r.clone(),
-                Expr::Succ(Box::new(q.clone())) * k.clone(),
+                Term::Succ(Box::new(q.clone())) * k.clone(),
             );
             let either = or_intro_right(&left_side, &right)?;
             let pair = and_intro(&either, &hyp)?;
@@ -907,10 +907,10 @@ pub fn nearest_division() -> Result<Thm, Error> {
         let over = {
             let disj = above.as_ref().clone();
             let hd = assume(disj.clone())?;
-            let t = Expr::var("t2");
+            let t = Term::var("t2");
             let hyp = assume(Prop::Eq(k.clone() + t.clone(), two.clone() * r.clone()))?;
             let qk = q.clone() * k.clone();
-            let sw = Expr::Succ(Box::new(w.clone()));
+            let sw = Term::Succ(Box::new(w.clone()));
             let room = chain(&[
                 crate::peano::add_succ_at(&r, &w)?,
                 sym(&succ_add_ax(&r, &w)?)?,
@@ -960,16 +960,16 @@ pub fn nearest_division() -> Result<Thm, Error> {
         or_elim(&split, &under, &over)
     };
 
-    let (m, a) = (Expr::var("m"), Expr::var("a"));
-    let k = Expr::Succ(Box::new(m.clone()));
-    let two = Expr::lit(2);
-    let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
+    let (m, a) = (Term::var("m"), Term::var("a"));
+    let k = Term::Succ(Box::new(m.clone()));
+    let two = Term::lit(2);
+    let (q0, r0, w0) = (Term::var("q0"), Term::var("r0"), Term::var("w0"));
     let total = all_elim(&all_elim(&divmod_total()?, &m)?, &a)?;
-    let dm = |q: &Expr, r: &Expr, w: &Expr| {
+    let dm = |q: &Term, r: &Term, w: &Term| {
         crate::divmod::divmod(&a.clone(), &k.clone(), &q.clone(), &r.clone(), &w.clone())
     };
-    let q = Expr::var("q");
-    let r = Expr::var("r");
+    let q = Term::var("q");
+    let r = Term::var("r");
     let witness = assume(dm(&q0, &r0, &w0))?;
     let core = nearest_of_divmod(&witness, &two)?;
     let closed = exists_intro(&subst(core.concl(), "q0", &q)?, "q", &q0, &core)?;
@@ -987,12 +987,12 @@ pub fn nearest_division() -> Result<Thm, Error> {
 
 /// The body of [`nearest_division`], as a proposition: the quotient is `q`, the
 /// distance is `d`, and `2d + v` is the divisor.
-fn nearest_body(a: &Expr, k: &Expr, q: &Expr, d: &Expr, v: &Expr, two: &Expr) -> Prop {
+fn nearest_body(a: &Term, k: &Term, q: &Term, d: &Term, v: &Term, two: &Term) -> Prop {
     Prop::And(
         Box::new(Prop::Or(
             Box::new(Prop::Eq(
                 a.clone() + d.clone(),
-                Expr::Succ(Box::new(q.clone())) * k.clone(),
+                Term::Succ(Box::new(q.clone())) * k.clone(),
             )),
             Box::new(Prop::Eq(q.clone() * k.clone() + d.clone(), a.clone())),
         )),
@@ -1012,10 +1012,10 @@ fn nearest_body(a: &Expr, k: &Expr, q: &Expr, d: &Expr, v: &Expr, two: &Expr) ->
 /// successor the remainder takes one step and the room loses one. Both cases
 /// are the kernel's own equations, so nothing about division is assumed.
 pub fn divmod_total() -> Result<Thm, Error> {
-    let a = Expr::var("a");
-    let m = Expr::var("m");
-    let k = Expr::Succ(Box::new(m.clone()));
-    let zero = Expr::lit(0);
+    let a = Term::var("a");
+    let m = Term::var("m");
+    let k = Term::Succ(Box::new(m.clone()));
+    let zero = Term::lit(0);
     let p = total_at(&a, &k);
 
     // a = 0: quotient 0, remainder 0, and the whole divisor is room.
@@ -1030,10 +1030,10 @@ pub fn divmod_total() -> Result<Thm, Error> {
 
     let step = {
         let ih = assume(p.clone())?;
-        let sa = Expr::Succ(Box::new(a.clone()));
+        let sa = Term::Succ(Box::new(a.clone()));
         let goal = total_at(&sa, &k);
-        let (q0, r0, w0) = (Expr::var("q0"), Expr::var("r0"), Expr::var("w0"));
-        let sr0 = Expr::Succ(Box::new(r0.clone()));
+        let (q0, r0, w0) = (Term::var("q0"), Term::var("r0"), Term::var("w0"));
+        let sr0 = Term::Succ(Box::new(r0.clone()));
         let qk = q0.clone() * k.clone();
 
         // the hypothesis, opened one existential at a time
@@ -1041,12 +1041,12 @@ pub fn divmod_total() -> Result<Thm, Error> {
             "r".to_string(),
             Box::new(Prop::Exists(
                 "q".to_string(),
-                Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &Expr::var("r"), &w0.clone())),
+                Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Term::var("q"), &Term::var("r"), &w0.clone())),
             )),
         );
         let over_r = Prop::Exists(
             "q".to_string(),
-            Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Expr::var("q"), &r0.clone(), &w0.clone())),
+            Box::new(crate::divmod::divmod(&a.clone(), &k.clone(), &Term::var("q"), &r0.clone(), &w0.clone())),
         );
 
         let inner = {
@@ -1061,7 +1061,7 @@ pub fn divmod_total() -> Result<Thm, Error> {
             let no_room = Prop::Eq(w0.clone(), zero.clone());
             let some_room = Prop::Exists(
                 "j".to_string(),
-                Box::new(Prop::Eq(w0.clone(), Expr::Succ(Box::new(Expr::var("j"))))),
+                Box::new(Prop::Eq(w0.clone(), Term::Succ(Box::new(Term::var("j"))))),
             );
 
             // the room is zero: the remainder is the last one, so the quotient
@@ -1073,7 +1073,7 @@ pub fn divmod_total() -> Result<Thm, Error> {
                     sym(&add_congr(&refl(&sr0)?, &hz)?)?,       // S(r0) + 0 = S(r0) + w0
                     divmod_lt(&hq)?,                            // S(r0) + w0 = k
                 ])?;
-                let sq0 = Expr::Succ(Box::new(q0.clone()));
+                let sq0 = Term::Succ(Box::new(q0.clone()));
                 let eq = chain(&[
                     succ_congr(&divmod_eq(&hq)?)?,                    // S(a) = S(q0*k + r0)
                     sym(&add_succ_at(&qk, &r0)?)?,                    // = q0*k + S(r0)
@@ -1090,9 +1090,9 @@ pub fn divmod_total() -> Result<Thm, Error> {
             // room loses one, so the quotient stays.
             let succ_case = {
                 let hj_exists = assume(some_room.clone())?;
-                let j = Expr::var("j");
+                let j = Term::var("j");
                 let branch = {
-                    let hj = assume(Prop::Eq(w0.clone(), Expr::Succ(Box::new(j.clone()))))?;
+                    let hj = assume(Prop::Eq(w0.clone(), Term::Succ(Box::new(j.clone()))))?;
                     let sr0_sj = chain(&[
                         sym(&add_congr(&refl(&sr0)?, &hj)?)?, // S(r0) + S(j) = S(r0) + w0
                         divmod_lt(&hq)?,                      // S(r0) + w0 = k
@@ -1138,58 +1138,58 @@ pub const LABEL: &str = "derived about division";
 /// The theorems about division, in the order a reader wants them.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     // `divmod_identity` is first: it is the one division every caller can name.
-    let x = Expr::var("x");
-    let y = Expr::var("y");
-    let k = Expr::var("k");
+    let x = Term::var("x");
+    let y = Term::var("y");
+    let k = Term::var("k");
     let h = assume(Prop::Le(x.clone(), y.clone(), k))?;
     let (dw, dh, rw, rh) = (
-        Expr::var("w"),
-        Expr::var("h"),
-        Expr::var("rw"),
-        Expr::var("rh"),
+        Term::var("w"),
+        Term::var("h"),
+        Term::var("rw"),
+        Term::var("rh"),
     );
-    let pictures = Expr::var("pictures");
-    let budget = Expr::var("budget");
-    let (qw, qh) = (Expr::var("qw"), Expr::var("qh"));
+    let pictures = Term::var("pictures");
+    let budget = Term::var("budget");
+    let (qw, qh) = (Term::var("qw"), Term::var("qh"));
     let whole = (dw.clone() * dh.clone())
-        + (Expr::lit(2) * ((qw.clone() + rw.clone()) * (qh.clone() + rh.clone())));
-    let guard = assume(Prop::Le(pictures.clone() * whole, budget.clone(), Expr::var("rest")))?;
-    let per = Expr::lit(384) * (Expr::var("A") * Expr::var("B"));
-    let one_le = assume(Prop::Le(Expr::lit(1), pictures.clone(), Expr::var("kp")))?;
+        + (Term::lit(2) * ((qw.clone() + rw.clone()) * (qh.clone() + rh.clone())));
+    let guard = assume(Prop::Le(pictures.clone() * whole, budget.clone(), Term::var("rest")))?;
+    let per = Term::lit(384) * (Term::var("A") * Term::var("B"));
+    let one_le = assume(Prop::Le(Term::lit(1), pictures.clone(), Term::var("kp")))?;
     let budget_guard = assume(Prop::Le(
         pictures.clone() * per.clone(),
         budget,
-        Expr::var("kp2"),
+        Term::var("kp2"),
     ))?;
-    let (w16, a16) = (Expr::var("w"), Expr::var("A"));
-    let (u16, d16) = (Expr::var("u"), Expr::var("d"));
+    let (w16, a16) = (Term::var("w"), Term::var("A"));
+    let (u16, d16) = (Term::var("u"), Term::var("d"));
     let h16 = assume(crate::kernel::ceil_prop(
         &w16,
-        &Expr::lit(16),
+        &Term::lit(16),
         &a16,
-        &Expr::lit(15),
+        &Term::lit(15),
         &u16,
         &d16,
     ))?;
-    let (ca, cc) = (Expr::var("a"), Expr::var("c"));
-    let (u2, d2) = (Expr::var("u2"), Expr::var("d2"));
+    let (ca, cc) = (Term::var("a"), Term::var("c"));
+    let (u2, d2) = (Term::var("u2"), Term::var("d2"));
     let h2 = assume(crate::kernel::ceil_prop(
         &ca,
-        &Expr::lit(2),
+        &Term::lit(2),
         &cc,
-        &Expr::lit(1),
+        &Term::lit(1),
         &u2,
         &d2,
     ))?;
     // The two transports take a division and an equation, so the entry builds both:
     // the division is `divmod_identity` at `a`, and each equation is the one the
     // theorem rewrites along.
-    let da = Expr::var("a");
-    let da2 = Expr::var("a2");
-    let dk2 = Expr::var("k2");
+    let da = Term::var("a");
+    let da2 = Term::var("a2");
+    let dk2 = Term::var("k2");
     let dm = all_elim(&divmod_identity()?, &da)?;
     let dm_left = assume(Prop::Eq(da2.clone(), da.clone()))?;
-    let dm_divisor = assume(Prop::Eq(Expr::Succ(Box::new(Expr::lit(0))), dk2.clone()))?;
+    let dm_divisor = assume(Prop::Eq(Term::Succ(Box::new(Term::lit(0))), dk2.clone()))?;
     Ok(vec![
         ("divmod_identity", divmod_identity()?),
         ("divmod_congr_left", divmod_congr_left(&dm_left, &dm)?),
@@ -1198,13 +1198,13 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("nearest_division", nearest_division()?),
         ("divmod_unique", divmod_unique()?),
         ("euclidean_division", euclidean_division()?),
-        ("le_add_right", le_add_right(&x, &Expr::var("c"))?),
+        ("le_add_right", le_add_right(&x, &Term::var("c"))?),
         ("aligned16_stride", ceil_up(&h16)?),
         ("aligned16_least", ceil_down(&h16)?),
         ("ceil_two_costs_one", ceil_down(&h2)?),
         ("ceil_two_covers", ceil_up(&h2)?),
         ("mul_one", mul_one(&x)?),
-        ("mul_le_right", mul_le_right(&h, &Expr::var("c"))?),
+        ("mul_le_right", mul_le_right(&h, &Term::var("c"))?),
         (
             "picture_fits_budget",
             picture_fits_budget(&per, &one_le, &budget_guard)?,
@@ -1213,7 +1213,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
             "luma_fits_budget",
             luma_fits_budget(&Picture { w: &dw, h: &dh, qw: &qw, rw: &rw, qh: &qh, rh: &rh, pictures: &pictures }, &guard)?,
         ),
-        ("add_le_left", add_le_left(&h, &Expr::var("c"))?),
+        ("add_le_left", add_le_left(&h, &Term::var("c"))?),
         ("remainder_le_divisor", remainder_le_divisor()?),
         ("divmod_bounds", crate::bounds::divmod_bounds()?),
         ("quotient_le_dividend", quotient_le_dividend()?),
@@ -1360,10 +1360,10 @@ mod nearest_tests {
         let t = nearest_division().expect("the nearest division builds");
         assert!(t.hyps().is_empty(), "the nearest division carries no hypothesis");
         let (m, a, q, d, v) = (
-            Expr::var("m"), Expr::var("a"), Expr::var("q"), Expr::var("d"), Expr::var("v"),
+            Term::var("m"), Term::var("a"), Term::var("q"), Term::var("d"), Term::var("v"),
         );
-        let k = Expr::Succ(Box::new(m.clone()));
-        let mut expected = nearest_body(&a, &k, &q, &d, &v, &Expr::lit(2));
+        let k = Term::Succ(Box::new(m.clone()));
+        let mut expected = nearest_body(&a, &k, &q, &d, &v, &Term::lit(2));
         for name in ["v", "d", "q"] {
             expected = Prop::Exists(name.into(), Box::new(expected));
         }

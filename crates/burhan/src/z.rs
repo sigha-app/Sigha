@@ -14,7 +14,7 @@
 //! `(a + f) + d` and `(e + b) + d` out of the two premises, and cancellation
 //! drops the `d`.
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{
     add_congr, assume, imp_elim, imp_intro, lit_ne, mul_congr, refl, sym, z_elim, z_intro,
     zero_add_ax,
@@ -29,7 +29,7 @@ use crate::peano;
 
 
 /// The four terms of an integer equality./// The four terms of an integer equality.
-fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
+fn parts(t: &Thm) -> Result<(Term, Term, Term, Term), Error> {
     match t.concl() {
         Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
         _ => Err(Error::Shape("expected an equality of two integers")),
@@ -37,7 +37,7 @@ fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
 }
 
 /// `ZEq(a, b, a, b)`: a pair is the integer it is.
-pub fn z_refl(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+pub fn z_refl(a: &Term, b: &Term) -> Result<Thm, Error> {
     let eq = refl(&(a.clone() + b.clone()))?; // a + b = a + b
     z_intro(a, b, a, b, &eq)
 }
@@ -58,7 +58,7 @@ pub fn z_sym(t: &Thm) -> Result<Thm, Error> {
 /// the same sum the other way round is `(c + a, d + b)`, and the two pairs are
 /// the same integer because both sides of `z_intro`'s equation are the same
 /// natural number: `+` commutes twice, once inside each sum.
-pub fn z_add_comm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+pub fn z_add_comm(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     let (ac, bd) = (a.clone() + c.clone(), b.clone() + d.clone());
     let eq = peano::chain(&[
         add_congr(&refl(&ac)?, &peano::add_comm_at(d, b)?)?, // (a+c)+(d+b) = (a+c)+(b+d)
@@ -75,7 +75,7 @@ pub fn z_add_comm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> 
 /// associativity, and so are `(b+d)+f` and `b+(d+f)`. The chain carries the left
 /// side up to `a + (c + (e + ...))`, where the only thing left to do is `+`'s
 /// own associativity on each coordinate.
-pub fn z_add_assoc(a: &Expr, b: &Expr, c: &Expr, d: &Expr, e: &Expr, f: &Expr) -> Result<Thm, Error> {
+pub fn z_add_assoc(a: &Term, b: &Term, c: &Term, d: &Term, e: &Term, f: &Term) -> Result<Thm, Error> {
     let (ac, bd) = (a.clone() + c.clone(), b.clone() + d.clone());
     let (ace, bdf) = (ac.clone() + e.clone(), bd.clone() + f.clone());
     let (c_e, d_f) = (c.clone() + e.clone(), d.clone() + f.clone());
@@ -109,8 +109,8 @@ pub fn z_add_assoc(a: &Expr, b: &Expr, c: &Expr, d: &Expr, e: &Expr, f: &Expr) -
 /// that it is the same integer as `(a, b)`, which by `z_intro` is
 /// `(a + 0) + b = a + (b + 0)`. Both sides are the same sum with a zero in it, so
 /// `add_zero_at` drops one zero on each side and the two meet at `a + b`.
-pub fn z_add_zero(a: &Expr, b: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+pub fn z_add_zero(a: &Term, b: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let (a0, b0) = (a.clone() + zero.clone(), b.clone() + zero.clone());
     let left = add_congr(&peano::add_zero_at(a)?, &refl(b)?)?; // (a+0) + b = a + b
     let right = add_congr(&refl(a)?, &peano::add_zero_at(b)?)?; // a + (b+0) = a + b
@@ -125,12 +125,12 @@ pub fn z_add_zero(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// each side into the shape `(a+f) + (c+d)`, which is the shape `add_cancel_at`
 /// needs. Dropping the `c+d` leaves `a + f = e + b`, which is `ZEq(a, b, e, f)`.
 pub fn z_cancel_right(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    e: &Expr,
-    f: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
+    e: &Term,
+    f: &Term,
 ) -> Result<Thm, Error> {
     let (ac, bd) = (a.clone() + c.clone(), b.clone() + d.clone());
     let (ec, fd) = (e.clone() + c.clone(), f.clone() + d.clone());
@@ -152,8 +152,8 @@ pub fn z_cancel_right(
 /// The integer `n` is the pair `(n, 0)`, so `ZEq(a, 0, c, 0)` is
 /// `a + 0 = c + 0`, and `+`'s own zero clause gives `a = c` from it. No axiom and
 /// no induction.
-pub fn z_injective(a: &Expr, c: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+pub fn z_injective(a: &Term, c: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let hyp = Prop::ZEq(a.clone(), zero.clone(), c.clone(), zero.clone());
     let h = assume(hyp.clone())?;
     let eq = z_elim(&h)?; // a + 0 = c + 0
@@ -170,7 +170,7 @@ pub fn z_injective(a: &Expr, c: &Expr) -> Result<Thm, Error> {
 /// `(1, 2)` is not the integer `(0, 0)`. No axiom beyond the two the kernel
 /// already lists, and no induction.
 pub fn z_distinct() -> Result<Thm, Error> {
-    let (one, two, zero) = (Expr::lit(1), Expr::lit(2), Expr::lit(0));
+    let (one, two, zero) = (Term::lit(1), Term::lit(2), Term::lit(0));
     let hyp = Prop::ZEq(one.clone(), two.clone(), zero.clone(), zero.clone());
     let h = assume(hyp.clone())?;
     let eq = z_elim(&h)?; // 1 + 0 = 0 + 2
@@ -191,14 +191,14 @@ pub fn z_distinct() -> Result<Thm, Error> {
 /// the second four. There is no normal form and no search: every step names the
 /// permutation it performs.
 pub fn z_mul_add(
-    a1: &Expr,
-    a2: &Expr,
-    b1: &Expr,
-    b2: &Expr,
-    c1: &Expr,
-    c2: &Expr,
+    a1: &Term,
+    a2: &Term,
+    b1: &Term,
+    b2: &Term,
+    c1: &Term,
+    c2: &Term,
 ) -> Result<Thm, Error> {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let (d1, d2) = (a1.clone() + b1.clone(), a2.clone() + b2.clone());
     let left = p(&d1, c1) + p(&d2, c2);
     let right = p(&d1, c2) + p(&d2, c1);
@@ -300,7 +300,7 @@ pub fn z_add_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 /// later lemma names: the identity below, the norm, the ring. What has to be
 /// proved is that it does not depend on the representative, and that is
 /// `z_mul_congr`.
-pub fn z_mul(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+pub fn z_mul(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     let left = (a.clone() * c.clone()) + (b.clone() * d.clone());
     let right = (a.clone() * d.clone()) + (b.clone() * c.clone());
     z_refl(&left, &right)
@@ -318,7 +318,7 @@ pub fn z_mul(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
 /// `add_cancel_at` then drops the carrier, and `z_intro` reads the result as
 /// the integer equality the claim asks for.
 pub fn z_mul_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
-    let tmp_swap3 = |p: &Expr, q: &Expr, v: &Expr| -> Result<Thm, Error> {
+    let tmp_swap3 = |p: &Term, q: &Term, v: &Term| -> Result<Thm, Error> {
 
 peano::chain(&[
     peano::add_assoc_at(p, q, v)?,
@@ -327,7 +327,7 @@ peano::chain(&[
 ])
 
     };
-    let tmp_swap_mid = |a: &Expr, b: &Expr, c: &Expr, x: &Expr| -> Result<Thm, Error> {
+    let tmp_swap_mid = |a: &Term, b: &Term, c: &Term, x: &Term| -> Result<Thm, Error> {
 
 let (_ab, cx, bx, _ac, _acb) = (
     a.clone() + b.clone(),
@@ -345,7 +345,7 @@ peano::chain(&[
 ])
 
     };
-    let tmp_move2 = |x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+    let tmp_move2 = |x: &Term, y: &Term, m: &Term, z: &Term, w: &Term| -> Result<Thm, Error> {
 
 let (mw, ymw) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
 let inner = |step: Thm| add_congr(&refl(x)?, &step);
@@ -361,7 +361,7 @@ peano::chain(&[
 ])
 
     };
-    let tmp_move3 = |x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+    let tmp_move3 = |x: &Term, y: &Term, m: &Term, z: &Term, w: &Term| -> Result<Thm, Error> {
 
 let (mw, _) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
 let tail = m.clone() + (z.clone() + w.clone());
@@ -383,9 +383,9 @@ peano::chain(&[
 ])
 
     };
-    let tmp_move4 = |x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+    let tmp_move4 = |x: &Term, y: &Term, m: &Term, z: &Term, w: &Term| -> Result<Thm, Error> {
 
-let pair = |a: &Expr, b: &Expr| a.clone() + b.clone();
+let pair = |a: &Term, b: &Term| a.clone() + b.clone();
 let zx = pair(z, x);
 let wm = pair(w, m);
 let tail = m.clone() + (y.clone() + w.clone());
@@ -410,7 +410,7 @@ peano::chain(&[
 ])
 
     };
-    let tmp_move5 = |x: &Expr, y: &Expr, m: &Expr, z: &Expr, w: &Expr| -> Result<Thm, Error> {
+    let tmp_move5 = |x: &Term, y: &Term, m: &Term, z: &Term, w: &Term| -> Result<Thm, Error> {
 
 // x=de, y=dh, m=be, z=cg, w=af; the claim is ((z+y)+(w+m))+x.
 let rest = m.clone() + (z.clone() + w.clone());
@@ -429,7 +429,7 @@ peano::chain(&[
 ])
 
     };
-    let tmp_move_a = |x: &Expr, y: &Expr, z: &Expr, w: &Expr, v: &Expr| -> Result<Thm, Error> {
+    let tmp_move_a = |x: &Term, y: &Term, z: &Term, w: &Term, v: &Term| -> Result<Thm, Error> {
 
 let xv = x.clone() + v.clone();
 peano::chain(&[
@@ -517,8 +517,8 @@ peano::chain(&[
 /// order inside each sum, so nothing is multiplied or expanded: `same_terms`
 /// puts the factors in one order and the summands in another, and `z_intro` reads
 /// the equation it produces.
-pub fn z_mul_comm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+pub fn z_mul_comm(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let (l1, l2) = (p(a, c) + p(b, d), p(a, d) + p(b, c));
     let (r1, r2) = (p(c, a) + p(d, b), p(c, b) + p(d, a));
     let eq = crate::eisenstein::same_terms(&(l1.clone() + r2.clone()), &(r1.clone() + l2.clone()))?;
@@ -534,14 +534,14 @@ pub fn z_mul_comm(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> 
 /// it, because it sorts the two factors of a `*` node and never moves one past a
 /// bracket, so `(a*c)*e` and `a*(c*e)` stay different.
 pub fn z_mul_assoc(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
-    e: &Expr,
-    f: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
+    e: &Term,
+    f: &Term,
 ) -> Result<Thm, Error> {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let first = (p(a, c) + p(b, d), p(a, d) + p(b, c));
     let left = (
         first.0.clone() * e.clone() + first.1.clone() * f.clone(),
@@ -566,8 +566,8 @@ pub fn z_mul_assoc(
 /// and `b` by `mul_one`, `mul_zero` and the two zero clauses of `+`. So the
 /// formula names the identity it should, and the first check on it is that the
 /// pair it produces for `(a, b) * (1, 0)` is the pair `(a, b)`.
-pub fn z_mul_one(a: &Expr, b: &Expr) -> Result<Thm, Error> {
-    let (one, zero) = (Expr::lit(1), Expr::lit(0));
+pub fn z_mul_one(a: &Term, b: &Term) -> Result<Thm, Error> {
+    let (one, zero) = (Term::lit(1), Term::lit(0));
     let left = (a.clone() * one.clone()) + (b.clone() * zero.clone());
     let right = (a.clone() * zero.clone()) + (b.clone() * one.clone());
     let at_left = peano::chain(&[
@@ -599,8 +599,8 @@ pub fn z_mul_one(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// zero for every `t`, so the statement is true before the reduction; the
 /// reduction is what says the formula produced the zero itself, and not a pair
 /// that only cancels to it.
-pub fn z_mul_zero(a: &Expr, b: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+pub fn z_mul_zero(a: &Term, b: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     let left = (a.clone() * zero.clone()) + (b.clone() * zero.clone());
     let right = (a.clone() * zero.clone()) + (b.clone() * zero.clone());
     let to_zero = peano::chain(&[
@@ -626,8 +626,8 @@ pub fn z_mul_zero(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// `mul_zero`, `mul_one` and the zero clauses of `+`. This is the sign the whole
 /// module is for: a product that did not swap the sides here would be a product
 /// that reads `a - b` as `a + b`.
-pub fn z_mul_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
-    let (one, zero) = (Expr::lit(1), Expr::lit(0));
+pub fn z_mul_neg(a: &Term, b: &Term) -> Result<Thm, Error> {
+    let (one, zero) = (Term::lit(1), Term::lit(0));
     let left = (a.clone() * zero.clone()) + (b.clone() * one.clone());
     let right = (a.clone() * one.clone()) + (b.clone() * zero.clone());
     let at_left = peano::chain(&[
@@ -704,8 +704,8 @@ pub fn z_trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 /// clause on each end: the two sides of the sum are the same natural number, which
 /// is exactly what "these two integers add to zero" means in the pair
 /// representation.
-pub fn z_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
-    let (zero, sum, swapped) = (Expr::lit(0), a.clone() + b.clone(), b.clone() + a.clone());
+pub fn z_neg(a: &Term, b: &Term) -> Result<Thm, Error> {
+    let (zero, sum, swapped) = (Term::lit(0), a.clone() + b.clone(), b.clone() + a.clone());
     let eq = peano::chain(&[
         peano::add_zero_at(&sum)?,           // (a + b) + 0 = a + b
         peano::add_comm_at(a, b)?,           //             = b + a
@@ -722,8 +722,8 @@ pub fn z_neg(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 /// `a*b` the pair `(a1*b1 + a2*b2, a1*b2 + a2*b1)`; the sum of the first two minus
 /// the third is the pair below, and the subtraction is the third pair's sides
 /// swapped and added.
-pub(crate) fn norm_coordinates(a1: &Expr, a2: &Expr, b1: &Expr, b2: &Expr) -> (Expr, Expr) {
-    let p = |x: &Expr, y: &Expr| x.clone() * y.clone();
+pub(crate) fn norm_coordinates(a1: &Term, a2: &Term, b1: &Term, b2: &Term) -> (Term, Term) {
+    let p = |x: &Term, y: &Term| x.clone() * y.clone();
     let (a1a1, a2a2) = (p(a1, a1), p(a2, a2));
     let (b1b1, b2b2) = (p(b1, b1), p(b2, b2));
     let (a1b2, a2b1) = (p(a1, b2), p(a2, b1));
@@ -754,13 +754,13 @@ pub const LABEL: &str = "derived about integers";
 /// the report rebuilds them like everything else.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let (a, b, c, d) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("c"),
-        Expr::var("d"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("c"),
+        Term::var("d"),
     );
-    let (e, f) = (Expr::var("e"), Expr::var("f"));
-    let (g, h) = (Expr::var("g"), Expr::var("h"));
+    let (e, f) = (Term::var("e"), Term::var("f"));
+    let (g, h) = (Term::var("g"), Term::var("h"));
     let first = assume(Prop::ZEq(a.clone(), b.clone(), c.clone(), d.clone()))?;
     let second = assume(Prop::ZEq(c.clone(), d.clone(), e.clone(), f.clone()))?;
     let other = assume(Prop::ZEq(e.clone(), f.clone(), g.clone(), h.clone()))?;
@@ -784,12 +784,12 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         (
             "z_mul_add",
             z_mul_add(
-                &Expr::var("a1"),
-                &Expr::var("a2"),
-                &Expr::var("b1"),
-                &Expr::var("b2"),
-                &Expr::var("c1"),
-                &Expr::var("c2"),
+                &Term::var("a1"),
+                &Term::var("a2"),
+                &Term::var("b1"),
+                &Term::var("b2"),
+                &Term::var("c1"),
+                &Term::var("c2"),
             )?,
         ),
     ])
@@ -928,8 +928,8 @@ mod tests {
 
     #[test]
     fn the_product_formula_names_the_identity_it_should() {
-        let (a, b) = (Expr::var("za"), Expr::var("zb"));
-        let product = z_mul(&a, &b, &Expr::lit(1), &Expr::lit(0)).expect("the formula builds");
+        let (a, b) = (Term::var("za"), Term::var("zb"));
+        let product = z_mul(&a, &b, &Term::lit(1), &Term::lit(0)).expect("the formula builds");
         let one = z_mul_one(&a, &b).expect("the identity builds");
         assert!(product.hyps().is_empty(), "the formula carries no hypothesis");
         assert!(one.hyps().is_empty(), "the identity carries no hypothesis");
@@ -941,8 +941,8 @@ mod tests {
 
     #[test]
     fn the_product_does_not_depend_on_the_representative() {
-        let (a, b, c, d) = (Expr::var("za"), Expr::var("zb"), Expr::var("zc"), Expr::var("zd"));
-        let (e, f, g, h) = (Expr::var("ze"), Expr::var("zf"), Expr::var("zg"), Expr::var("zh"));
+        let (a, b, c, d) = (Term::var("za"), Term::var("zb"), Term::var("zc"), Term::var("zd"));
+        let (e, f, g, h) = (Term::var("ze"), Term::var("zf"), Term::var("zg"), Term::var("zh"));
         let first = assume(Prop::ZEq(a, b, c, d)).expect("the first equality is assumed");
         let second = assume(Prop::ZEq(e, f, g, h)).expect("the second equality is assumed");
         let product = z_mul_congr(&first, &second).expect("the product respects the representatives");
@@ -953,7 +953,7 @@ mod tests {
 
     #[test]
     fn the_product_with_zero_is_zero_and_with_minus_one_swaps_the_sides() {
-        let (a, b) = (Expr::var("za"), Expr::var("zb"));
+        let (a, b) = (Term::var("za"), Term::var("zb"));
         let zero = z_mul_zero(&a, &b).expect("the zero product builds");
         let neg = z_mul_neg(&a, &b).expect("the negation builds");
         assert!(zero.hyps().is_empty(), "the zero product carries no hypothesis");
@@ -977,7 +977,7 @@ mod tests {
 
 }
 
-fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+fn scaled_left(eq: &Thm, k: &Term, x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
     peano::chain(&[
         sym(&peano::distrib_at(k, x, y)?)?,       // k*(x+y) = k*x + k*y
         mul_congr(&refl(k)?, eq)?, //         = k*(z+w)
@@ -985,7 +985,7 @@ fn scaled_left(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Re
     ])
 }
 
-fn scaled_right(eq: &Thm, k: &Expr, x: &Expr, y: &Expr, z: &Expr, w: &Expr) -> Result<Thm, Error> {
+fn scaled_right(eq: &Thm, k: &Term, x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
     peano::chain(&[
         sym(&peano::mul_distrib_right(k, x, y)?)?, // (x+y)*k = x*k + y*k
         mul_congr(eq, &refl(k)?)?,  //          = (z+w)*k
@@ -1001,10 +1001,10 @@ mod script_probe {
     #[test]
     fn z_add_comm_as_a_script() -> Result<(), Error> {
         let (a, b, c, d) = (
-            Expr::var("a"),
-            Expr::var("b"),
-            Expr::var("c"),
-            Expr::var("d"),
+            Term::var("a"),
+            Term::var("b"),
+            Term::var("c"),
+            Term::var("d"),
         );
         let hand = super::z_add_comm(&a, &b, &c, &d).expect("hand");
         let (ac, bd) = (a.clone() + c.clone(), b.clone() + d.clone());

@@ -59,7 +59,7 @@
 //! candidates and the composed pairs in two counts.
 
 use crate::catalogue::Entry;
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::peano::free_vars;
 
 /// One theorem as a node of the graph: what a port list needs, and nothing else.
@@ -327,7 +327,7 @@ fn open(theorem: &Thm) -> Result<(Thm, Vec<String>), Error> {
     let mut names = Vec::new();
     let mut cur = theorem.clone();
     while let Prop::All(x, _) = cur.concl().clone() {
-        cur = crate::recorder::all_elim(&cur, &Expr::Var(x.clone()))?;
+        cur = crate::recorder::all_elim(&cur, &Term::Var(x.clone()))?;
         names.push(x);
     }
     Ok((cur, names))
@@ -421,7 +421,7 @@ fn compose_open(t1: &Thm, t2: &Thm, pivot: &str) -> Result<Composition, String> 
         .map_err(|e| format!("{refusal}all_intro on the first: {e:?}"))?;
     let b = crate::recorder::all_intro(pivot, t2)
         .map_err(|e| format!("{refusal}all_intro on the second: {e:?}"))?;
-    let at = Expr::Var(tau.clone());
+    let at = Term::Var(tau.clone());
     let a2 = crate::recorder::all_elim(&a, &at).map_err(|e| format!("all_elim on the first: {e:?}"))?;
     let b2 = crate::recorder::all_elim(&b, &at).map_err(|e| format!("all_elim on the second: {e:?}"))?;
     for (x, y, order) in [(&a2, &b2, "forward"), (&b2, &a2, "backward")] {
@@ -671,7 +671,7 @@ mod tests {
 // free name lands in one component. This half indexes the terms instead. A side of an
 // equation is a term, two theorems meet when the right side of one is the left side of
 // the other, and that meeting is the only thing `trans` will accept: the kernel
-// compares the two middle terms by `Expr` equality, so a match here is a match there.
+// compares the two middle terms by `Term` equality, so a match here is a match there.
 
 use crate::artifact::show_term;
 
@@ -743,8 +743,8 @@ pub fn sides_of(theorem: &Thm) -> (Option<(String, String, String)>, Vec<(String
             Prop::Eq(a, b) => out.push((show_term(a), show_term(b))),
             Prop::Le(a, b, _) => out.push((show_term(a), show_term(b))),
             Prop::ZEq(a, b, c, d) => {
-                let left = Expr::Add(Box::new(a.clone()), Box::new(d.clone()));
-                let right = Expr::Add(Box::new(c.clone()), Box::new(b.clone()));
+                let left = Term::Add(Box::new(a.clone()), Box::new(d.clone()));
+                let right = Term::Add(Box::new(c.clone()), Box::new(b.clone()));
                 out.push((show_term(&left), show_term(&right)));
             }
             Prop::And(x, y) | Prop::Or(x, y) => {

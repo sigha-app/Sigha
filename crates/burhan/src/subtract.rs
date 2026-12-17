@@ -14,12 +14,12 @@
 //! witness, `kraft` carries a difference of depths, and `zorder` carries the sign in
 //! a pair - so this is the one place that says what `a - b` means.
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{all_elim, all_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, sym, trans, zero_add_ax};
 use crate::peano;
 
 /// `Sub(a, b, c)` is `a = b + c`.
-pub fn sub(a: &Expr, b: &Expr, c: &Expr) -> Prop {
+pub fn sub(a: &Term, b: &Term, c: &Term) -> Prop {
     Prop::Eq(a.clone(), b.clone() + c.clone())
 }
 
@@ -28,8 +28,8 @@ pub fn sub(a: &Expr, b: &Expr, c: &Expr) -> Prop {
 /// The witness is the `k` the inequality hands over, and the equation is the same
 /// one read the other way round.
 pub fn sub_exists() -> Result<Thm, Error> {
-    let (a, b, k) = (Expr::var("a"), Expr::var("b"), Expr::var("k"));
-    let c = Expr::var("c");
+    let (a, b, k) = (Term::var("a"), Term::var("b"), Term::var("k"));
+    let c = Term::var("c");
     let premise = Prop::Eq(b.clone() + k.clone(), a.clone());
     let h = assume(premise.clone())?;
     let eq = sym(&h)?; // a = b + k
@@ -47,10 +47,10 @@ pub fn sub_exists() -> Result<Thm, Error> {
 /// both sums, and `add_cancel` drops it.
 pub fn sub_unique() -> Result<Thm, Error> {
     let (a, b, c, c2) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("c"),
-        Expr::var("c2"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("c"),
+        Term::var("c2"),
     );
     let left = sub(&a, &b, &c);
     let right = sub(&a, &b, &c2);
@@ -73,24 +73,24 @@ pub fn sub_unique() -> Result<Thm, Error> {
 
 /// `forall a. Sub(a, 0, a)`: taking nothing out leaves the whole.
 pub fn sub_zero() -> Result<Thm, Error> {
-    let a = Expr::var("a");
+    let a = Term::var("a");
     let eq = sym(&zero_add_ax(&a)?)?; // a = 0 + a
     all_intro("a", &eq)
 }
 
 /// `forall a. Sub(a, a, 0)`: taking the whole out leaves nothing.
 pub fn sub_self() -> Result<Thm, Error> {
-    let a = Expr::var("a");
-    let _zero = Expr::lit(0);
+    let a = Term::var("a");
+    let _zero = Term::lit(0);
     let eq = sym(&peano::add_zero_at(&a)?)?; // a = a + 0
     all_intro("a", &eq)
 }
 
 /// `Min(a, b, c)`: `c` is the smaller of the two, written as the one that is below
 /// the other.
-pub fn min_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
-    let k = Expr::var("k");
-    let le = |x: &Expr, y: &Expr| {
+pub fn min_rel(a: &Term, b: &Term, c: &Term) -> Prop {
+    let k = Term::var("k");
+    let le = |x: &Term, y: &Term| {
         Prop::Exists(
             "k".to_string(),
             Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
@@ -114,10 +114,10 @@ pub fn min_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
 /// the witness, and the disjunct it satisfies is the one its own inequality picks.
 pub fn min_exists() -> Result<Thm, Error> {
     use crate::kernel::{and_intro, or_elim, or_intro_left, or_intro_right, refl};
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
-    let c = Expr::var("c");
-    let k = Expr::var("k");
-    let le = |x: &Expr, y: &Expr| {
+    let (a, b) = (Term::var("a"), Term::var("b"));
+    let c = Term::var("c");
+    let k = Term::var("k");
+    let le = |x: &Term, y: &Term| {
         Prop::Exists(
             "k".to_string(),
             Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
@@ -129,7 +129,7 @@ pub fn min_exists() -> Result<Thm, Error> {
     let total = all_elim(&all_elim(&crate::total::le_total()?, &a)?, &b)?;
 
     // `a <= b`: the witness is `a`, and `a = a and a <= b` is the first disjunct
-    let branch = |witness: &Expr, other: &Expr, holds: &Thm, first: bool| -> Result<Thm, Error> {
+    let branch = |witness: &Term, other: &Term, holds: &Thm, first: bool| -> Result<Thm, Error> {
         let at_witness = crate::kernel::subst(&body, "c", witness)?;
         let half = and_intro(&refl(witness)?, holds)?;
         let disjunct = if first {
@@ -149,9 +149,9 @@ pub fn min_exists() -> Result<Thm, Error> {
 }
 
 /// `Max(a, b, c)`: `c` is the larger of the two.
-pub fn max_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
-    let k = Expr::var("k");
-    let le = |x: &Expr, y: &Expr| {
+pub fn max_rel(a: &Term, b: &Term, c: &Term) -> Prop {
+    let k = Term::var("k");
+    let le = |x: &Term, y: &Term| {
         Prop::Exists(
             "k".to_string(),
             Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
@@ -172,10 +172,10 @@ pub fn max_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
 /// `forall a b. exists c. Max(a, b, c)`: two naturals have a larger one.
 pub fn max_exists() -> Result<Thm, Error> {
     use crate::kernel::{and_intro, or_elim, or_intro_left, or_intro_right, refl};
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
-    let c = Expr::var("c");
-    let k = Expr::var("k");
-    let le = |x: &Expr, y: &Expr| {
+    let (a, b) = (Term::var("a"), Term::var("b"));
+    let c = Term::var("c");
+    let k = Term::var("k");
+    let le = |x: &Term, y: &Term| {
         Prop::Exists(
             "k".to_string(),
             Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
@@ -185,7 +185,7 @@ pub fn max_exists() -> Result<Thm, Error> {
     let left = le(&a, &b);
     let right = le(&b, &a);
     let total = all_elim(&all_elim(&crate::total::le_total()?, &a)?, &b)?;
-    let branch = |witness: &Expr, other: &Prop, holds: &Thm, first: bool| -> Result<Thm, Error> {
+    let branch = |witness: &Term, other: &Prop, holds: &Thm, first: bool| -> Result<Thm, Error> {
         let half = and_intro(&refl(witness)?, holds)?;
         let disjunct = if first {
             or_intro_left(&half, other)?
@@ -213,7 +213,7 @@ pub fn max_exists() -> Result<Thm, Error> {
 
 /// `Abs(a, b, c)`: `c` is the distance between the two, which is `a - b` one way or
 /// `b - a` the other.
-pub fn abs_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
+pub fn abs_rel(a: &Term, b: &Term, c: &Term) -> Prop {
     Prop::Or(
         Box::new(sub(a, b, c)),
         Box::new(sub(b, a, c)),
@@ -227,10 +227,10 @@ pub fn abs_rel(a: &Expr, b: &Expr, c: &Expr) -> Prop {
 /// `b + k = a` then `a = b + k`, which is the first.
 pub fn abs_exists() -> Result<Thm, Error> {
     use crate::kernel::{or_elim, or_intro_left, or_intro_right};
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
-    let c = Expr::var("c");
-    let k = Expr::var("k");
-    let le = |x: &Expr, y: &Expr| {
+    let (a, b) = (Term::var("a"), Term::var("b"));
+    let c = Term::var("c");
+    let k = Term::var("k");
+    let le = |x: &Term, y: &Term| {
         Prop::Exists(
             "k".to_string(),
             Box::new(Prop::Eq(x.clone() + k.clone(), y.clone())),
@@ -244,7 +244,7 @@ pub fn abs_exists() -> Result<Thm, Error> {
     // inside a branch: the witness is the `k` the inequality carries
     let branch = |hyp: &Prop, first: bool| -> Result<Thm, Error> {
         let h = assume(hyp.clone())?;
-        let fresh = Expr::var("__d");
+        let fresh = Term::var("__d");
         let inner = match hyp {
             Prop::Exists(_, body) => (**body).clone(),
             _ => return Err(Error::Shape("abs_exists: the case is not an existential")),

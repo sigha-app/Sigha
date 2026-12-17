@@ -31,11 +31,11 @@
 //! `kernel::induction_on` at the signature: one premise per constructor, each
 //! proving the case at the constructor's own arguments with the hypotheses its
 //! recursive arguments give it. Computation is the [`Fn`] table's iota, not a
-//! separate recursor term: `Expr` has no binders, so a case is a body with names
+//! separate recursor term: `Term` has no binders, so a case is a body with names
 //! rather than a lambda, and the generated recursor is the pair (premises in
 //! `induction_on`, cases in `normalize`) instead of one higher-order constant.
 
-use crate::kernel::{self, Error, Expr, Prop, Thm};
+use crate::kernel::{self, Error, Term, Prop, Thm};
 use crate::recorder::*;
 
 /// The most iota steps `normalize` takes before it refuses.
@@ -235,7 +235,7 @@ pub struct Case {
     /// `succ` with binder `n` matches `succ(succ(n))`.
     pub depth: usize,
     pub binders: Vec<String>,
-    pub body: Expr,
+    pub body: Term,
 }
 
 /// A function defined by structural recursion on one argument.
@@ -445,7 +445,7 @@ impl Fn {
 
     /// The body of one case: every name it mentions is bound, and every recursive
     /// call descends into a recursive argument of the constructor being matched.
-    fn check_body(&self, body: &Expr, binders: &[String], recursive: &[usize]) -> Result<(), String> {
+    fn check_body(&self, body: &Term, binders: &[String], recursive: &[usize]) -> Result<(), String> {
         let mut seen: Vec<String> = Vec::new();
         free_names(body, &mut seen);
         for name in &seen {
@@ -456,7 +456,7 @@ impl Fn {
                 ));
             }
         }
-        let mut calls: Vec<(String, Vec<Expr>)> = Vec::new();
+        let mut calls: Vec<(String, Vec<Term>)> = Vec::new();
         self_calls(body, &self.name, &mut calls);
         for (_, args) in calls {
             if args.len() != self.arity() {
@@ -471,7 +471,7 @@ impl Fn {
                 return Err(format!("`{}` is called with no arguments", self.name));
             };
             let descends = match last {
-                Expr::Var(name) => binders
+                Term::Var(name) => binders
                     .iter()
                     .position(|b| b == name)
                     .is_some_and(|i| recursive.contains(&i)),
@@ -489,26 +489,26 @@ impl Fn {
 }
 
 /// Every free name in a term, in the order it appears.
-fn free_names(e: &Expr, out: &mut Vec<String>) {
+fn free_names(e: &Term, out: &mut Vec<String>) {
     match e {
-        Expr::Var(v) => {
+        Term::Var(v) => {
             if !out.contains(v) {
                 out.push(v.clone());
             }
         }
-        Expr::Lit(_) => {}
-        Expr::Succ(a) => free_names(a, out),
-        Expr::Apply(f, args) => {
+        Term::Lit(_) => {}
+        Term::Succ(a) => free_names(a, out),
+        Term::Apply(f, args) => {
             free_names(f, out);
             for a in args {
                 free_names(a, out);
             }
         }
-        Expr::Add(a, b) | Expr::Mul(a, b) => {
+        Term::Add(a, b) | Term::Mul(a, b) => {
             free_names(a, out);
             free_names(b, out);
         }
-        Expr::App(_, args) | Expr::Sym(_, args) => {
+        Term::App(_, args) | Term::Sym(_, args) => {
             for a in args {
                 free_names(a, out);
             }
@@ -517,21 +517,21 @@ fn free_names(e: &Expr, out: &mut Vec<String>) {
 }
 
 /// Every call of `name` in a term, as the arguments it carries.
-fn self_calls(e: &Expr, name: &str, out: &mut Vec<(String, Vec<Expr>)>) {
+fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
     match e {
-        Expr::Var(_) | Expr::Lit(_) => {}
-        Expr::Succ(a) => self_calls(a, name, out),
-        Expr::Add(a, b) | Expr::Mul(a, b) => {
+        Term::Var(_) | Term::Lit(_) => {}
+        Term::Succ(a) => self_calls(a, name, out),
+        Term::Add(a, b) | Term::Mul(a, b) => {
             self_calls(a, name, out);
             self_calls(b, name, out);
         }
-        Expr::Apply(head, args) => {
+        Term::Apply(head, args) => {
             self_calls(head, name, out);
             for a in args {
                 self_calls(a, name, out);
             }
         }
-        Expr::App(f, args) | Expr::Sym(f, args) => {
+        Term::App(f, args) | Term::Sym(f, args) => {
             if f == name {
                 out.push((f.clone(), args.clone()));
             }
@@ -650,32 +650,32 @@ impl Env {
     }
 
     /// Is every symbol in this term declared here, with the arity it is used at?
-    pub fn check_term(&self, e: &Expr) -> Result<(), Error> {
+    pub fn check_term(&self, e: &Term) -> Result<(), Error> {
         self.check_term_allow(e, None)
     }
 
-    fn check_term_allow(&self, e: &Expr, allow: Option<&str>) -> Result<(), Error> {
+    fn check_term_allow(&self, e: &Term, allow: Option<&str>) -> Result<(), Error> {
         match e {
-            Expr::Var(_) | Expr::Lit(_) => {
+            Term::Var(_) | Term::Lit(_) => {
                 sigha_base::law!(catchall);
                 Ok(())
             }
-            Expr::Apply(f, args) => {
+            Term::Apply(f, args) => {
                 self.check_term_allow(f, allow)?;
                 for a in args {
                     self.check_term_allow(a, allow)?;
                 }
                 Ok(())
             }
-            Expr::Succ(a) => self.check_term_allow(a, allow),
-            Expr::Add(a, b) | Expr::Mul(a, b) => {
+            Term::Succ(a) => self.check_term_allow(a, allow),
+            Term::Add(a, b) | Term::Mul(a, b) => {
                 self.check_term_allow(a, allow)?;
                 self.check_term_allow(b, allow)
             }
-            Expr::App(_, _) => Err(Error::Shape(
+            Term::App(_, _) => Err(Error::Shape(
                 "a term of the inductive layer may not name a definition: `App` is the reader's notation and is unfolded before the kernel sees a term",
             )),
-            Expr::Sym(name, args) => {
+            Term::Sym(name, args) => {
                 let arity = args.len();
                 let known = self.ctor_arity(name) == Some(arity)
                     || self
@@ -737,65 +737,65 @@ impl Env {
     /// is not a constructor value, is already normal: a variable cannot be
     /// reduced, and that is what makes `convert` useful rather than magical - it
     /// certifies computation, not reasoning.
-    pub fn normalize(&self, e: &Expr) -> Result<Expr, Error> {
+    pub fn normalize(&self, e: &Term) -> Result<Term, Error> {
         let mut fuel = NORMALIZE_FUEL;
         self.normalize_in(e, &mut fuel)
     }
 
-    fn normalize_in(&self, e: &Expr, fuel: &mut u32) -> Result<Expr, Error> {
+    fn normalize_in(&self, e: &Term, fuel: &mut u32) -> Result<Term, Error> {
         match e {
-            Expr::Var(_) | Expr::Lit(_) => {
+            Term::Var(_) | Term::Lit(_) => {
                 sigha_base::law!(catchall);
                 Ok(e.clone())
             }
-            Expr::Apply(f, args) => Ok(Expr::Apply(
+            Term::Apply(f, args) => Ok(Term::Apply(
                 Box::new(self.normalize_in(f, fuel)?),
                 args.iter()
                     .map(|a| self.normalize_in(a, fuel))
-                    .collect::<Result<Vec<Expr>, Error>>()?,
+                    .collect::<Result<Vec<Term>, Error>>()?,
             )),
-            Expr::Succ(a) => {
+            Term::Succ(a) => {
                 // A numeral is the successor iterated, which is the kernel's own
                 // `succ_lit`: folding it here is what makes `S(S(0))` and `2` one
                 // normal form, so `convert` sees the two spellings as equal.
                 match self.normalize_in(a, fuel)? {
-                    Expr::Lit(n) => Ok(Expr::Lit(n.checked_add(1).ok_or(Error::Numeral(
+                    Term::Lit(n) => Ok(Term::Lit(n.checked_add(1).ok_or(Error::Numeral(
                         "normalize: a numeral is past the largest one",
                     ))?)),
                     other => {
                         sigha_base::law!(catchall);
-                        Ok(Expr::Succ(Box::new(other)))
+                        Ok(Term::Succ(Box::new(other)))
                     }
                 }
             }
-            Expr::Add(a, b) => Ok(self.normalize_in(a, fuel)? + self.normalize_in(b, fuel)?),
-            Expr::Mul(a, b) => Ok(self.normalize_in(a, fuel)? * self.normalize_in(b, fuel)?),
-            Expr::App(name, args) => Ok(Expr::App(
+            Term::Add(a, b) => Ok(self.normalize_in(a, fuel)? + self.normalize_in(b, fuel)?),
+            Term::Mul(a, b) => Ok(self.normalize_in(a, fuel)? * self.normalize_in(b, fuel)?),
+            Term::App(name, args) => Ok(Term::App(
                 name.clone(),
                 args.iter()
                     .map(|a| self.normalize_in(a, fuel))
                     .collect::<Result<_, _>>()?,
             )),
-            Expr::Sym(name, args) => {
+            Term::Sym(name, args) => {
                 if let Some(nat) = self.naturals() {
                     let _ = nat;
                     if name == "zero" && args.is_empty() {
-                        return Ok(Expr::Lit(0));
+                        return Ok(Term::Lit(0));
                     }
                     if name == "succ" && args.len() == 1 {
-                        let stepped = Expr::Succ(Box::new(args[0].clone()));
+                        let stepped = Term::Succ(Box::new(args[0].clone()));
                         return self.normalize_in(&stepped, fuel);
                     }
                 }
-                let args: Vec<Expr> = args
+                let args: Vec<Term> = args
                     .iter()
                     .map(|a| self.normalize_in(a, fuel))
                     .collect::<Result<_, _>>()?;
                 let Some(function) = self.function(name) else {
-                    return Ok(Expr::Sym(name.clone(), args));
+                    return Ok(Term::Sym(name.clone(), args));
                 };
                 let Some((value, params)) = args.split_last() else {
-                    return Ok(Expr::Sym(name.clone(), args));
+                    return Ok(Term::Sym(name.clone(), args));
                 };
                 // A case can match at a depth: `succ(succ(n))` is one case,
                 // not a chain of them. Peel the case's depth and match the head
@@ -808,27 +808,27 @@ impl Env {
                     .find(|c| c.depth > 0)
                     .map(|c| c.ctor.as_str())
                     .unwrap_or("succ");
-                let peel = |value: &Expr, depth: usize| -> Option<Expr> {
+                let peel = |value: &Term, depth: usize| -> Option<Term> {
                     let mut cur = value.clone();
                     for _ in 0..depth {
                         cur = match &cur {
-                            Expr::Sym(c, f) if c == succ_ctor && f.len() == 1 => f[0].clone(),
-                            Expr::Succ(a) => (**a).clone(),
-                            Expr::Lit(n) if *n > 0 => Expr::Lit(n - 1),
+                            Term::Sym(c, f) if c == succ_ctor && f.len() == 1 => f[0].clone(),
+                            Term::Succ(a) => (**a).clone(),
+                            Term::Lit(n) if *n > 0 => Term::Lit(n - 1),
                             _ => return None,
                         };
                     }
                     Some(cur)
                 };
-                let mut chosen: Option<(&Case, Vec<Expr>)> = None;
+                let mut chosen: Option<(&Case, Vec<Term>)> = None;
                 for case in &function.cases {
                     let Some(head) = peel(value, case.depth) else { continue };
                     let nat = self.naturals() == Some(function.ind.as_str());
                     let (ctor, fields) = match head {
-                        Expr::Sym(c, f) => (c, f),
-                        Expr::Lit(0) if nat => ("zero".to_string(), Vec::new()),
-                        Expr::Lit(n) if nat => ("succ".to_string(), vec![Expr::Lit(n - 1)]),
-                        Expr::Succ(a) if nat => ("succ".to_string(), vec![*a]),
+                        Term::Sym(c, f) => (c, f),
+                        Term::Lit(0) if nat => ("zero".to_string(), Vec::new()),
+                        Term::Lit(n) if nat => ("succ".to_string(), vec![Term::Lit(n - 1)]),
+                        Term::Succ(a) if nat => ("succ".to_string(), vec![*a]),
                         _ => continue,
                     };
                     if ctor != case.ctor {
@@ -843,16 +843,16 @@ impl Env {
                     }
                 }
                 let Some((case, fields)) = chosen else {
-                    return Ok(Expr::Sym(name.clone(), args));
+                    return Ok(Term::Sym(name.clone(), args));
                 };
                 if case.binders.len() != fields.len() || function.params.len() != params.len() {
-                    return Ok(Expr::Sym(name.clone(), args));
+                    return Ok(Term::Sym(name.clone(), args));
                 }
                 spend(fuel)?;
                 // One pass, and both lists in it: a binder's field can mention a
                 // parameter's name, and substituting the parameters afterwards
                 // would rewrite inside the fields the binders just took.
-                let mut pairs: Vec<(&str, &Expr)> = Vec::new();
+                let mut pairs: Vec<(&str, &Term)> = Vec::new();
                 for (binder, field) in case.binders.iter().zip(fields.iter()) {
                     pairs.push((binder.as_str(), field));
                 }
@@ -1005,10 +1005,10 @@ pub fn factorial_env() -> Result<Env, String> {
     // The constructors are the kernel's own numerals: `zero` is `0` and `succ`
     // is `S`, so the bodies below are written in `Lit` and `Succ` and the
     // arithmetic rules apply to what they produce.
-    let one = Expr::Succ(Box::new(Expr::Lit(0)));
-    let fact = |e: Expr| Expr::Sym("fact".to_string(), vec![e]);
-    let n = Expr::var("n");
-    let succ_n = Expr::Succ(Box::new(n.clone()));
+    let one = Term::Succ(Box::new(Term::Lit(0)));
+    let fact = |e: Term| Term::Sym("fact".to_string(), vec![e]);
+    let n = Term::var("n");
+    let succ_n = Term::Succ(Box::new(n.clone()));
     env.define(Fn {
         name: "fact".to_string(),
         params: Vec::new(),
@@ -1040,9 +1040,9 @@ pub fn factorial_env() -> Result<Env, String> {
 pub fn fact_zero() -> Result<Thm, Error> {
     let env = factorial_env()
         .map_err(|_| Error::Shape("fact_zero: the factorial environment does not build"))?;
-    let zero = Expr::Lit(0);
-    let one = Expr::Succ(Box::new(Expr::Lit(0)));
-    convert(&env, &Expr::Sym("fact".to_string(), vec![zero]), &one)
+    let zero = Term::Lit(0);
+    let one = Term::Succ(Box::new(Term::Lit(0)));
+    convert(&env, &Term::Sym("fact".to_string(), vec![zero]), &one)
 }
 
 /// `fact (S n) = S n * fact n`: the step of the definition, at a variable.
@@ -1053,12 +1053,12 @@ pub fn fact_zero() -> Result<Thm, Error> {
 pub fn fact_succ() -> Result<Thm, Error> {
     let env = factorial_env()
         .map_err(|_| Error::Shape("fact_succ: the factorial environment does not build"))?;
-    let n = Expr::var("n");
-    let succ_n = Expr::Succ(Box::new(n.clone()));
-    let fact_n = Expr::Sym("fact".to_string(), vec![n]);
+    let n = Term::var("n");
+    let succ_n = Term::Succ(Box::new(n.clone()));
+    let fact_n = Term::Sym("fact".to_string(), vec![n]);
     convert(
         &env,
-        &Expr::Sym("fact".to_string(), vec![succ_n.clone()]),
+        &Term::Sym("fact".to_string(), vec![succ_n.clone()]),
         &(succ_n * fact_n),
     )
 }
@@ -1078,17 +1078,17 @@ pub fn fact_succ() -> Result<Thm, Error> {
 pub fn fact_positive() -> Result<Thm, Error> {
     let env = factorial_env()
         .map_err(|_| Error::Shape("fact_positive: the factorial environment does not build"))?;
-    let one = Expr::Succ(Box::new(Expr::Lit(0)));
-    let n = Expr::var("n");
-    let fact = |e: Expr| Expr::Sym("fact".to_string(), vec![e]);
-    let k = Expr::var("k");
+    let one = Term::Succ(Box::new(Term::Lit(0)));
+    let n = Term::var("n");
+    let fact = |e: Term| Term::Sym("fact".to_string(), vec![e]);
+    let k = Term::var("k");
     let motive = Prop::Exists(
         "k".to_string(),
         Box::new(Prop::Le(one.clone(), fact(n.clone()), k.clone())),
     );
 
     let base = {
-        let zero = Expr::Lit(0);
+        let zero = Term::Lit(0);
         // 1 + 0 = 1 = fact 0
         let spine = trans(
             &crate::peano::add_zero_at(&one)?,
@@ -1097,7 +1097,7 @@ pub fn fact_positive() -> Result<Thm, Error> {
         // the inequality the existential quantifies over, not the equation behind it
         let at_zero = le_intro(&one, &fact(zero.clone()), &zero, &spine)?;
         exists_intro(
-            &Prop::Le(one.clone(), fact(zero.clone()), Expr::var("k")),
+            &Prop::Le(one.clone(), fact(zero.clone()), Term::var("k")),
             "k",
             &zero,
             &at_zero,
@@ -1105,9 +1105,9 @@ pub fn fact_positive() -> Result<Thm, Error> {
     };
 
     let step = {
-        let succ_n = Expr::Succ(Box::new(n.clone()));
+        let succ_n = Term::Succ(Box::new(n.clone()));
         let ih = assume(motive.clone())?;
-        let k0 = Expr::var("k0");
+        let k0 = Term::var("k0");
         let inner = Prop::Le(one.clone(), fact(n.clone()), k0.clone());
         let h = assume(inner.clone())?;
 
@@ -1121,7 +1121,7 @@ pub fn fact_positive() -> Result<Thm, Error> {
         // them as the same number.
         let one_mul = trans(
             &trans(
-                &succ_mul_ax(&Expr::Lit(0), &succ_n)?, // S(0)*S n = S n + 0*S n
+                &succ_mul_ax(&Term::Lit(0), &succ_n)?, // S(0)*S n = S n + 0*S n
                 &add_congr(
                     &refl(&succ_n)?,
                     &zero_mul_ax(&succ_n)?,
@@ -1157,7 +1157,7 @@ pub fn fact_positive() -> Result<Thm, Error> {
             &succ_n,
             &n,
             &trans(
-                &succ_add_ax(&Expr::Lit(0), &n)?,
+                &succ_add_ax(&Term::Lit(0), &n)?,
                 &succ_congr(&zero_add_ax(&n)?)?,
             )?,
         )?;
@@ -1167,7 +1167,7 @@ pub fn fact_positive() -> Result<Thm, Error> {
             _ => return Err(Error::Shape("fact_positive: le_trans did not give an inequality")),
         };
         let opened = exists_intro(
-            &Prop::Le(one.clone(), fact(succ_n.clone()), Expr::var("k")),
+            &Prop::Le(one.clone(), fact(succ_n.clone()), Term::var("k")),
             "k",
             &witness,
             &both,
@@ -1203,7 +1203,7 @@ mod tests {
     /// counter it costs is what decides it.
     #[test]
     fn the_factorial_is_a_definition_and_costs_no_rule() {
-        use crate::kernel::{self, Expr};
+        use crate::kernel::{self, Term};
 
         let mut env = Env::new();
         env.declare(Signature {
@@ -1222,10 +1222,10 @@ mod tests {
         })
         .expect("the naturals declare");
 
-        let zero = || Expr::Sym("zero".to_string(), Vec::new());
-        let succ = |e: Expr| Expr::Sym("succ".to_string(), vec![e]);
-        let fact = |e: Expr| Expr::Sym("fact".to_string(), vec![e]);
-        let n = Expr::var("n");
+        let zero = || Term::Sym("zero".to_string(), Vec::new());
+        let succ = |e: Term| Term::Sym("succ".to_string(), vec![e]);
+        let fact = |e: Term| Term::Sym("fact".to_string(), vec![e]);
+        let n = Term::var("n");
 
         env.define(Fn {
             name: "fact".to_string(),
@@ -1242,7 +1242,7 @@ mod tests {
             depth: 0,
                     ctor: "succ".to_string(),
                     binders: vec!["n".to_string()],
-                    body: Expr::Mul(
+                    body: Term::Mul(
                         Box::new(succ(n.clone())),
                         Box::new(fact(n.clone())),
                     ),
@@ -1267,13 +1267,13 @@ mod tests {
         assert_ne!(unfolded, fact(three), "the definition unfolds");
         assert_eq!(
             unfolded,
-            Expr::Mul(
-                Box::new(Expr::Lit(3)),
-                Box::new(Expr::Mul(
-                    Box::new(Expr::Lit(2)),
-                    Box::new(Expr::Mul(
-                        Box::new(Expr::Lit(1)),
-                        Box::new(Expr::Lit(1))
+            Term::Mul(
+                Box::new(Term::Lit(3)),
+                Box::new(Term::Mul(
+                    Box::new(Term::Lit(2)),
+                    Box::new(Term::Mul(
+                        Box::new(Term::Lit(1)),
+                        Box::new(Term::Lit(1))
                     ))
                 ))
             ),
@@ -1281,7 +1281,7 @@ mod tests {
         );
         assert_eq!(
             env.normalize(&fact(zero())).expect("the definition reduces"),
-            Expr::Lit(1),
+            Term::Lit(1),
             "fact 0 is 1"
         );
         let _ = six;
@@ -1291,7 +1291,7 @@ mod tests {
         let step = kernel::convert(
             &env,
             &fact(succ(n.clone())),
-            &Expr::Mul(Box::new(succ(n.clone())), Box::new(fact(n.clone()))),
+            &Term::Mul(Box::new(succ(n.clone())), Box::new(fact(n.clone()))),
         )
         .expect("the definition unfolds");
         let general = kernel::all_intro("n", &step).expect("for every n");
@@ -1310,19 +1310,19 @@ mod tests {
     use super::*;
     use crate::defs::Defs;
 
-    fn sym(name: &str, args: Vec<Expr>) -> Expr {
-        Expr::Sym(name.to_string(), args)
+    fn sym(name: &str, args: Vec<Term>) -> Term {
+        Term::Sym(name.to_string(), args)
     }
-    fn nil() -> Expr {
+    fn nil() -> Term {
         sym("nil", vec![])
     }
-    fn cons(a: Expr, l: Expr) -> Expr {
+    fn cons(a: Term, l: Term) -> Term {
         sym("cons", vec![a, l])
     }
-    fn append(ys: Expr, xs: Expr) -> Expr {
+    fn append(ys: Term, xs: Term) -> Term {
         sym("append", vec![ys, xs])
     }
-    fn length(xs: Expr) -> Expr {
+    fn length(xs: Term) -> Term {
         sym("length", vec![xs])
     }
 
@@ -1346,12 +1346,12 @@ mod tests {
             params: vec!["ys".into()],
             ind: "List".into(),
             cases: vec![
-                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::var("ys") },
+                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::var("ys") },
                 Case {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: cons(Expr::var("a"), append(Expr::var("ys"), Expr::var("xs"))),
+                    body: cons(Term::var("a"), append(Term::var("ys"), Term::var("xs"))),
                 },
             ],
         }
@@ -1363,12 +1363,12 @@ mod tests {
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::Lit(0) },
                 Case {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: Expr::Succ(Box::new(length(Expr::var("xs")))),
+                    body: Term::Succ(Box::new(length(Term::var("xs")))),
                 },
             ],
         }
@@ -1398,16 +1398,16 @@ mod tests {
     #[test]
     fn a_list_function_computes_on_constructors() {
         let env = list_env();
-        let two = cons(Expr::lit(1), cons(Expr::lit(2), nil()));
-        assert_eq!(env.normalize(&length(two.clone())).unwrap(), Expr::Lit(2));
+        let two = cons(Term::lit(1), cons(Term::lit(2), nil()));
+        assert_eq!(env.normalize(&length(two.clone())).unwrap(), Term::Lit(2));
         assert_eq!(
             env.normalize(&append(nil(), two.clone())).unwrap(),
             two,
             "append nil is the identity, by computation"
         );
         assert_eq!(
-            env.normalize(&append(cons(Expr::lit(9), nil()), two.clone())).unwrap(),
-            cons(Expr::lit(1), cons(Expr::lit(2), cons(Expr::lit(9), nil()))),
+            env.normalize(&append(cons(Term::lit(9), nil()), two.clone())).unwrap(),
+            cons(Term::lit(1), cons(Term::lit(2), cons(Term::lit(9), nil()))),
             "`append(ys, xs)` eliminates on `xs`, so it puts `ys` in front of it"
         );
     }
@@ -1416,8 +1416,8 @@ mod tests {
     fn reduction_is_stuck_on_a_variable() {
         let env = list_env();
         assert_eq!(
-            env.normalize(&length(Expr::var("xs"))).unwrap(),
-            length(Expr::var("xs"))
+            env.normalize(&length(Term::var("xs"))).unwrap(),
+            length(Term::var("xs"))
         );
     }
 
@@ -1425,8 +1425,8 @@ mod tests {
     fn structural_induction_proves_that_length_of_append_nil_is_length() {
         let env = list_env();
         let p = Prop::Eq(
-            length(append(nil(), Expr::var("xs"))),
-            length(Expr::var("xs")),
+            length(append(nil(), Term::var("xs"))),
+            length(Term::var("xs")),
         );
 
         let at_nil = kernel::subst(&p, "xs", &nil()).unwrap();
@@ -1436,16 +1436,16 @@ mod tests {
         };
 
         let ih = kernel::assume(p.clone()).unwrap();
-        let at_cons = kernel::subst(&p, "xs", &cons(Expr::var("a"), Expr::var("xs"))).unwrap();
+        let at_cons = kernel::subst(&p, "xs", &cons(Term::var("a"), Term::var("xs"))).unwrap();
         let (lhs, rhs) = match &at_cons {
             Prop::Eq(a, b) => (a.clone(), b.clone()),
             _ => unreachable!(),
         };
-        let x = length(append(nil(), Expr::var("xs")));
-        let y = length(Expr::var("xs"));
-        let computed_lhs = kernel::convert(&env, &lhs, &Expr::Succ(Box::new(x.clone()))).unwrap();
+        let x = length(append(nil(), Term::var("xs")));
+        let y = length(Term::var("xs"));
+        let computed_lhs = kernel::convert(&env, &lhs, &Term::Succ(Box::new(x.clone()))).unwrap();
         let carried = kernel::succ_congr(&ih).unwrap();
-        let computed_rhs = kernel::convert(&env, &rhs, &Expr::Succ(Box::new(y))).unwrap();
+        let computed_rhs = kernel::convert(&env, &rhs, &Term::Succ(Box::new(y))).unwrap();
         let joined = kernel::trans(&carried, &kernel::sym(&computed_rhs).unwrap()).unwrap();
         let step = kernel::trans(&computed_lhs, &joined).unwrap();
         assert_eq!(step.concl(), &at_cons);
@@ -1469,8 +1469,8 @@ mod tests {
     fn a_step_that_is_not_the_case_it_belongs_to_is_refused() {
         let env = list_env();
         let p = Prop::Eq(
-            length(append(nil(), Expr::var("xs"))),
-            length(Expr::var("xs")),
+            length(append(nil(), Term::var("xs"))),
+            length(Term::var("xs")),
         );
         let at_nil = kernel::subst(&p, "xs", &nil()).unwrap();
         let base = match &at_nil {
@@ -1527,12 +1527,12 @@ mod tests {
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::Lit(0) },
                 Case {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: sym("bad_length", vec![cons(Expr::var("a"), Expr::var("xs"))]),
+                    body: sym("bad_length", vec![cons(Term::var("a"), Term::var("xs"))]),
                 },
             ],
         };
@@ -1546,12 +1546,12 @@ mod tests {
             params: vec![],
             ind: "List".into(),
             cases: vec![
-                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::Lit(0) },
                 Case {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: sym("bad_length", vec![Expr::var("a")]),
+                    body: sym("bad_length", vec![Term::var("a")]),
                 },
             ],
         };
@@ -1582,7 +1582,7 @@ mod tests {
             &Prop::All("e".into(), Box::new(Prop::False))
         );
         assert!(
-            kernel::convert(&env, &sym("mk", vec![]), &Expr::lit(0)).is_err(),
+            kernel::convert(&env, &sym("mk", vec![]), &Term::lit(0)).is_err(),
             "a constructor that is not declared cannot be written"
         );
     }
@@ -1599,7 +1599,7 @@ mod tests {
             ],
         })
         .unwrap();
-        let p = Prop::Eq(Expr::var("b"), Expr::var("b"));
+        let p = Prop::Eq(Term::var("b"), Term::var("b"));
         let at_false = kernel::refl(&sym("false", vec![])).unwrap();
         let at_true = kernel::refl(&sym("true", vec![])).unwrap();
         let theorem =
@@ -1613,7 +1613,7 @@ mod tests {
     #[test]
     fn convert_refuses_zero_equals_one() {
         let env = list_env();
-        let refused = kernel::convert(&env, &Expr::lit(0), &Expr::lit(1));
+        let refused = kernel::convert(&env, &Term::lit(0), &Term::lit(1));
         assert!(
             matches!(
                 refused,
@@ -1623,20 +1623,20 @@ mod tests {
         );
         // and it does not depend on the operands being numerals: any two terms
         // whose normal forms differ are refused the same way.
-        assert!(kernel::convert(&env, &length(nil()), &Expr::lit(0)).is_ok());
-        assert!(kernel::convert(&env, &length(nil()), &Expr::lit(1)).is_err());
+        assert!(kernel::convert(&env, &length(nil()), &Term::lit(0)).is_ok());
+        assert!(kernel::convert(&env, &length(nil()), &Term::lit(1)).is_err());
     }
 
     #[test]
     fn convert_refuses_what_computation_does_not_make_equal() {
         let env = list_env();
-        assert!(kernel::convert(&env, &length(nil()), &Expr::lit(1)).is_err());
-        assert!(kernel::convert(&env, &length(nil()), &length(Expr::var("xs"))).is_err());
+        assert!(kernel::convert(&env, &length(nil()), &Term::lit(1)).is_err());
+        assert!(kernel::convert(&env, &length(nil()), &length(Term::var("xs"))).is_err());
         assert!(
-            kernel::convert(&env, &sym("bogus", vec![]), &Expr::lit(0)).is_err(),
+            kernel::convert(&env, &sym("bogus", vec![]), &Term::lit(0)).is_err(),
             "a symbol the environment does not declare is refused"
         );
-        let value = cons(Expr::lit(7), nil());
+        let value = cons(Term::lit(7), nil());
         let theorem = kernel::convert(&env, &append(nil(), value.clone()), &value).unwrap();
         assert_eq!(
             theorem.concl(),
@@ -1658,14 +1658,14 @@ mod tests {
                 params: vec![param.into()],
                 ind: "List".into(),
                 cases: vec![
-                    Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Expr::Lit(0) },
+                    Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::Lit(0) },
                     Case {
             depth: 0,
                         ctor: "cons".into(),
                         binders: vec!["a".into(), "rest".into()],
-                        body: Expr::Succ(Box::new(sym(
+                        body: Term::Succ(Box::new(sym(
                             name,
-                            vec![Expr::var(param), Expr::var("rest")],
+                            vec![Term::var(param), Term::var("rest")],
                         ))),
                     },
                 ],
@@ -1683,13 +1683,13 @@ mod tests {
         let call = |name: &str| {
             sym(
                 name,
-                vec![Expr::var("ys"), cons(Expr::var("a"), Expr::var("xs"))],
+                vec![Term::var("ys"), cons(Term::var("a"), Term::var("xs"))],
             )
         };
         let expected = |name: &str| {
-            Expr::Succ(Box::new(sym(
+            Term::Succ(Box::new(sym(
                 name,
-                vec![Expr::var("ys"), Expr::var("xs")],
+                vec![Term::var("ys"), Term::var("xs")],
             )))
         };
         assert_eq!(
@@ -1708,10 +1708,10 @@ mod tests {
     #[test]
     fn a_definition_substitutes_its_parameters_together() {
         let defs = Defs::parse("first | p q | p").expect("parses");
-        let applied = Expr::App("first".into(), vec![Expr::var("q"), Expr::var("p")]);
+        let applied = Term::App("first".into(), vec![Term::var("q"), Term::var("p")]);
         assert_eq!(
             defs.expand(&applied).expect("expands"),
-            Expr::var("q"),
+            Term::var("q"),
             "`first(q, p)` is `q`; substituting `q := p` afterwards would answer `p`"
         );
     }
@@ -1721,7 +1721,7 @@ mod tests {
     #[test]
     fn a_numeral_past_the_largest_one_is_refused_not_wrapped() {
         let env = list_env();
-        let past = Expr::Succ(Box::new(Expr::Lit(u128::MAX)));
+        let past = Term::Succ(Box::new(Term::Lit(u128::MAX)));
         assert!(matches!(env.normalize(&past), Err(Error::Numeral(_))));
     }
 
@@ -1803,20 +1803,20 @@ mod depth_shape {
         }
     }
 
-    fn numeral(n: usize) -> Expr {
-        let mut t = Expr::Sym("z".into(), vec![]);
+    fn numeral(n: usize) -> Term {
+        let mut t = Term::Sym("z".into(), vec![]);
         for _ in 0..n {
-            t = Expr::Sym("s".into(), vec![t]);
+            t = Term::Sym("s".into(), vec![t]);
         }
         t
     }
 
-    fn s(t: Expr) -> Expr {
-        Expr::Sym("s".into(), vec![t])
+    fn s(t: Term) -> Term {
+        Term::Sym("s".into(), vec![t])
     }
 
-    fn call(f: &str, args: Vec<Expr>) -> Expr {
-        Expr::Sym(f.into(), args)
+    fn call(f: &str, args: Vec<Term>) -> Term {
+        Term::Sym(f.into(), args)
     }
 
     fn env_with(f: Fn) -> Result<Env, String> {
@@ -1833,13 +1833,13 @@ mod depth_shape {
             params: vec![],
             ind: "N".into(),
             cases: vec![
-                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Expr::Sym("z".into(), vec![]) },
-                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Expr::Sym("z".into(), vec![]) },
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::Sym("z".into(), vec![]) },
+                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Term::Sym("z".into(), vec![]) },
                 Case {
                     depth: 1,
                     ctor: "s".into(),
                     binders: vec!["n".into()],
-                    body: s(call("half", vec![Expr::var("n")])),
+                    body: s(call("half", vec![Term::var("n")])),
                 },
             ],
         }
@@ -1852,18 +1852,18 @@ mod depth_shape {
             params: vec![],
             ind: "N".into(),
             cases: vec![
-                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Expr::Sym("z".into(), vec![]) },
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::Sym("z".into(), vec![]) },
                 Case {
                     depth: 1,
                     ctor: "z".into(),
                     binders: vec![],
-                    body: s(Expr::Sym("z".into(), vec![])),
+                    body: s(Term::Sym("z".into(), vec![])),
                 },
                 Case {
                     depth: 1,
                     ctor: "s".into(),
                     binders: vec!["n".into()],
-                    body: call("parity", vec![Expr::var("n")]),
+                    body: call("parity", vec![Term::var("n")]),
                 },
             ],
         }
@@ -1902,7 +1902,7 @@ mod depth_shape {
     #[test]
     fn overlapping_cases_are_refused() {
         let mut f = half();
-        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Expr::Sym("z".into(), vec![]) };
+        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::Sym("z".into(), vec![]) };
         let err = env_with(f).unwrap_err();
         assert!(err.contains("allowed shape"), "{err}");
     }
@@ -1915,14 +1915,14 @@ mod depth_shape {
                 depth: j,
                 ctor: "z".into(),
                 binders: vec![],
-                body: Expr::Sym("z".into(), vec![]),
+                body: Term::Sym("z".into(), vec![]),
             })
             .collect();
         f.cases.push(Case {
             depth: 4,
             ctor: "s".into(),
             binders: vec!["n".into()],
-            body: s(call("half", vec![Expr::var("n")])),
+            body: s(call("half", vec![Term::var("n")])),
         });
         let err = env_with(f).unwrap_err();
         assert!(err.contains("limited to 4"), "{err}");
@@ -1931,7 +1931,7 @@ mod depth_shape {
     #[test]
     fn a_call_on_the_whole_value_is_refused() {
         let mut f = half();
-        f.cases[2].body = call("half", vec![s(Expr::var("n"))]);
+        f.cases[2].body = call("half", vec![s(Term::var("n"))]);
         let err = env_with(f).unwrap_err();
         assert!(err.contains("does not descend"), "{err}");
     }
@@ -1939,7 +1939,7 @@ mod depth_shape {
     #[test]
     fn a_call_on_a_name_that_is_not_bound_is_refused() {
         let mut f = half();
-        f.cases[2].body = s(call("half", vec![Expr::var("m")]));
+        f.cases[2].body = s(call("half", vec![Term::var("m")]));
         let err = env_with(f).unwrap_err();
         assert!(err.contains("not bound by the case"), "{err}");
     }

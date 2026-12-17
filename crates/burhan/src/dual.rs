@@ -22,7 +22,7 @@
 //!
 //! No kernel rule is added and no trusted list moves.
 
-use crate::kernel::{Error, Expr, Thm};
+use crate::kernel::{Error, Term, Thm};
 use crate::peano;
 use crate::recorder::*;
 
@@ -30,30 +30,30 @@ use crate::recorder::*;
 #[derive(Clone)]
 pub struct Dual {
     /// The coefficient of `1`.
-    pub re: Expr,
+    pub re: Term,
     /// The coefficient of `eps`.
-    pub eps: Expr,
+    pub eps: Term,
 }
 
 impl Dual {
     /// `x + 0*eps`: the coefficient `x` seen inside the dual numbers.
-    pub fn constant(x: &Expr) -> Dual {
+    pub fn constant(x: &Term) -> Dual {
         Dual {
             re: x.clone(),
-            eps: Expr::lit(0),
+            eps: Term::lit(0),
         }
     }
 
     /// `x + 1*eps`: the substitution `x -> x + eps`.
-    pub fn shifted(x: &Expr) -> Dual {
+    pub fn shifted(x: &Term) -> Dual {
         Dual {
             re: x.clone(),
-            eps: Expr::lit(1),
+            eps: Term::lit(1),
         }
     }
 
     /// The derivative: the coefficient of `eps`.
-    pub fn deriv(&self) -> Expr {
+    pub fn deriv(&self) -> Term {
         self.eps.clone()
     }
 }
@@ -76,7 +76,7 @@ pub fn dual_mul(a: &Dual, b: &Dual) -> Dual {
 }
 
 /// `(x + eps)^n`, multiplied out.
-pub fn dual_pow(x: &Expr, n: u128) -> Dual {
+pub fn dual_pow(x: &Term, n: u128) -> Dual {
     let mut acc = Dual::shifted(x);
     for _ in 1..n {
         acc = dual_mul(&acc, &Dual::shifted(x));
@@ -85,9 +85,9 @@ pub fn dual_pow(x: &Expr, n: u128) -> Dual {
 }
 
 /// `x^n` as a left-nested product, with `x^0 = 1`.
-pub fn power(x: &Expr, n: u128) -> Expr {
+pub fn power(x: &Term, n: u128) -> Term {
     if n == 0 {
-        return Expr::lit(1);
+        return Term::lit(1);
     }
     let mut acc = x.clone();
     for _ in 1..n {
@@ -97,15 +97,15 @@ pub fn power(x: &Expr, n: u128) -> Expr {
 }
 
 /// `1 * x = x`.
-fn one_mul(x: &Expr) -> Result<Thm, Error> {
-    peano::chain(&[peano::mul_comm_at(&Expr::lit(1), x)?, times_one(x)?])
+fn one_mul(x: &Term) -> Result<Thm, Error> {
+    peano::chain(&[peano::mul_comm_at(&Term::lit(1), x)?, times_one(x)?])
 }
 
 /// `x * 1 = x`, built from rules the recorder can emit. `divmod::mul_one` proves the
 /// same thing but its own derivation is `trace-incomplete`, and a theorem that leans
 /// on it inherits the hole.
-fn times_one(x: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+fn times_one(x: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     peano::chain(&[
         mul_congr(&refl(x)?, &sym(&succ_lit(0)?)?)?, // x*1 = x*S(0)
         peano::mul_succ_at(x, &zero)?,                                     // = x*0 + x
@@ -117,8 +117,8 @@ fn times_one(x: &Expr) -> Result<Thm, Error> {
 /// `S(n) * x = x + n * x`: `succ_mul_ax`, the left-factor successor. `mul_succ` and
 /// `peano::mul_succ_at` step the *right* factor (`x * S(n) = x*n + x`), which is not
 /// the shape a power needs.
-fn mul_succ_left(x: &Expr, n: u128) -> Result<Thm, Error> {
-    succ_mul_ax(&Expr::lit(n), x)
+fn mul_succ_left(x: &Term, n: u128) -> Result<Thm, Error> {
+    succ_mul_ax(&Term::lit(n), x)
 }
 
 /// The `eps` coordinate of a sum is the sum of the `eps` coordinates.
@@ -158,11 +158,11 @@ pub fn derivation_is_a_product_rule(a: &Dual, b: &Dual) -> Result<Thm, Error> {
 /// The `n + 1` case multiplies the `n` case by `x + eps`, so its `eps` coordinate is
 /// `(n * x^(n-1)) * x + x^n`, which is `n * x^n + x^n` by `mul_assoc`, which is
 /// `(n + 1) * x^n` by `mul_succ` and `add_comm`.
-pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
+pub fn power_rule(x: &Term, n: u128) -> Result<Thm, Error> {
     if n == 0 {
         return Err(Error::Shape("power_rule: the exponent starts at one"));
     }
-    let one = Expr::lit(1);
+    let one = Term::lit(1);
     // `n = 1`: the eps coordinate of `x + eps` is `1`, and `1 * x^0` is `1 * 1`,
     // which is `1`.
     if n == 1 {
@@ -171,7 +171,7 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
     // `n = 2`: the eps coordinate of `(x+eps)^2` is `1*x + x*1`, and `2*x` is
     // `x + 1*x` by `mul_succ`, so both sides come out as `x + x`.
     let mut acc = dual_mul(&Dual::shifted(x), &Dual::shifted(x));
-    let two = Expr::lit(2);
+    let two = Term::lit(2);
     let mut thm = peano::chain(&[
         add_congr(&one_mul(x)?, &times_one(x)?)?, // 1*x + x*1 = x + x
         sym(&add_congr(&refl(x)?, &one_mul(x)?)?)?, // x + x = x + 1*x
@@ -184,15 +184,15 @@ pub fn power_rule(x: &Expr, n: u128) -> Result<Thm, Error> {
         let prev_re = acc.re.clone();
         let xm = power(x, k - 2); // x^(k-2), a real product since k >= 3
         let xn = power(x, k - 1); // and `xm * x` is this same term
-        let coeff = Expr::lit(k - 1);
+        let coeff = Term::lit(k - 1);
         let step = peano::chain(&[
             add_congr(
                 &mul_congr(&thm, &refl(x)?)?,
-                &refl(&(prev_re.clone() * Expr::lit(1)))?,
+                &refl(&(prev_re.clone() * Term::lit(1)))?,
             )?, // (eps_prev * x) + re_prev * 1
             add_congr(
                 &peano::mul_assoc_at(&coeff, &xm, x)?,
-                &refl(&(prev_re.clone() * Expr::lit(1)))?,
+                &refl(&(prev_re.clone() * Term::lit(1)))?,
             )?,
             add_congr(&refl(&(coeff.clone() * xn.clone()))?, &times_one(&prev_re)?)?,
             peano::add_comm_at(&(coeff.clone() * xn.clone()), &xn)?,
@@ -210,7 +210,7 @@ pub const LABEL: &str = "derived about the dual numbers";
 
 /// The laws, as the catalogue reads them.
 pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
-    let (x, y) = (Expr::var("x"), Expr::var("y"));
+    let (x, y) = (Term::var("x"), Term::var("y"));
     let (a, b) = (Dual::shifted(&x), Dual::shifted(&y));
     Ok(vec![
         ("derivation_is_additive", derivation_is_additive(&a, &b)?),

@@ -48,23 +48,23 @@
 //!
 //! No kernel rule is added and no trusted list moves.
 
-use crate::kernel::{Error, Expr, Thm};
+use crate::kernel::{Error, Term, Thm};
 use crate::recorder::all_intro;
 use std::collections::BTreeMap;
 
 /// An integer: `first - second`.
-type Z = (Expr, Expr);
+type Z = (Term, Term);
 
 fn zero_z() -> Z {
-    (Expr::lit(0), Expr::lit(0))
+    (Term::lit(0), Term::lit(0))
 }
 
 fn of_nat(n: u128) -> Z {
-    (Expr::lit(n), Expr::lit(0))
+    (Term::lit(n), Term::lit(0))
 }
 
 fn z_is_zero(a: &Z) -> bool {
-    matches!(a.0, Expr::Lit(0)) && matches!(a.1, Expr::Lit(0))
+    matches!(a.0, Term::Lit(0)) && matches!(a.1, Term::Lit(0))
 }
 
 fn z_add(a: &Z, b: &Z) -> Z {
@@ -98,14 +98,14 @@ fn z_mul(a: &Z, b: &Z) -> Z {
 /// same number and were two monomials. Folding here means the two sides of an
 /// identity arrive as the same list of monomials more often, which is also the
 /// route that costs least.
-fn split_term(term: &Expr) -> (u128, Vec<Expr>) {
-    fn walk(term: &Expr, coefficient: &mut u128, atoms: &mut Vec<Expr>) {
+fn split_term(term: &Term) -> (u128, Vec<Term>) {
+    fn walk(term: &Term, coefficient: &mut u128, atoms: &mut Vec<Term>) {
         match term {
-            Expr::Mul(a, b) => {
+            Term::Mul(a, b) => {
                 walk(a, coefficient, atoms);
                 walk(b, coefficient, atoms);
             }
-            Expr::Lit(n) => *coefficient = coefficient.saturating_mul(*n),
+            Term::Lit(n) => *coefficient = coefficient.saturating_mul(*n),
             other => atoms.push(other.clone()),
         }
     }
@@ -116,9 +116,9 @@ fn split_term(term: &Expr) -> (u128, Vec<Expr>) {
     (coefficient, atoms)
 }
 
-fn monomial(coefficient: u128, atoms: &[Expr]) -> Expr {
+fn monomial(coefficient: u128, atoms: &[Term]) -> Term {
     if atoms.is_empty() {
-        return Expr::lit(coefficient);
+        return Term::lit(coefficient);
     }
     let mut product = atoms[0].clone();
     for atom in &atoms[1..] {
@@ -127,14 +127,14 @@ fn monomial(coefficient: u128, atoms: &[Expr]) -> Expr {
     if coefficient == 1 {
         product
     } else {
-        Expr::lit(coefficient) * product
+        Term::lit(coefficient) * product
     }
 }
 
 /// A sum of terms, with its numerals folded and its like terms added, in key
 /// order.
-fn sum_of(terms: Vec<Expr>) -> Expr {
-    let mut collected: BTreeMap<String, (u128, Vec<Expr>)> = BTreeMap::new();
+fn sum_of(terms: Vec<Term>) -> Term {
+    let mut collected: BTreeMap<String, (u128, Vec<Term>)> = BTreeMap::new();
     for term in terms {
         let (coefficient, atoms) = split_term(&term);
         if coefficient == 0 {
@@ -144,7 +144,7 @@ fn sum_of(terms: Vec<Expr>) -> Expr {
         let entry = collected.entry(key.join("*")).or_insert((0, atoms));
         entry.0 = entry.0.saturating_add(coefficient);
     }
-    let kept: Vec<Expr> = collected
+    let kept: Vec<Term> = collected
         .into_values()
         .filter(|(coefficient, _)| *coefficient != 0)
         .map(|(coefficient, atoms)| monomial(coefficient, &atoms))
@@ -152,7 +152,7 @@ fn sum_of(terms: Vec<Expr>) -> Expr {
     if let Some(total) = kept
         .iter()
         .try_fold(0u128, |acc, term| match term {
-            Expr::Lit(n) => Some(acc.saturating_add(*n)),
+            Term::Lit(n) => Some(acc.saturating_add(*n)),
             _ => {
                 // a term that is not a numeral keeps the sum a sum
                 sigha_base::law!(catchall);
@@ -160,11 +160,11 @@ fn sum_of(terms: Vec<Expr>) -> Expr {
             }
         })
     {
-        return Expr::lit(total);
+        return Term::lit(total);
     }
     let mut iter = kept.into_iter();
     match iter.next() {
-        None => Expr::lit(0),
+        None => Term::lit(0),
         Some(first) => iter.fold(first, |acc, term| acc + term),
     }
 }
@@ -217,7 +217,7 @@ const NAMES: [&str; 12] = [
 ];
 
 fn var(tag: &str) -> Z {
-    (Expr::var(&format!("{tag}1")), Expr::var(&format!("{tag}2")))
+    (Term::var(&format!("{tag}1")), Term::var(&format!("{tag}2")))
 }
 
 fn form_vars() -> (Form, Z, Z, Z) {
@@ -387,9 +387,9 @@ mod tests {
     fn the_shear_on_a_numeral_form() {
         let f = Form { a: of_nat(2), b: of_nat(3), c: of_nat(5) };
         let sheared = shear(&f, &of_nat(1));
-        assert_eq!(sheared.a.0, Expr::lit(2));
-        assert_eq!(sheared.b.0, Expr::lit(7));
-        assert_eq!(sheared.c.0, Expr::lit(10));
+        assert_eq!(sheared.a.0, Term::lit(2));
+        assert_eq!(sheared.b.0, Term::lit(7));
+        assert_eq!(sheared.c.0, Term::lit(10));
         let (x, y) = (of_nat(1), of_nat(1));
         let shifted = z_add(&x, &z_mul(&of_nat(1), &y));
         // the old form at the shifted point is the sheared form at the old one
@@ -405,7 +405,7 @@ mod tests {
         // test reads the value rather than the shape
         let value = |z: &Z| -> i128 {
             match (&z.0, &z.1) {
-                (Expr::Lit(a), Expr::Lit(b)) => *a as i128 - *b as i128,
+                (Term::Lit(a), Term::Lit(b)) => *a as i128 - *b as i128,
                 other => panic!("not a numeral pair: {other:?}"),
             }
         };
@@ -426,7 +426,7 @@ mod tests {
     fn one_shear_step_on_a_named_form() {
         let value = |z: &Z| -> i128 {
             match (&z.0, &z.1) {
-                (Expr::Lit(a), Expr::Lit(b)) => *a as i128 - *b as i128,
+                (Term::Lit(a), Term::Lit(b)) => *a as i128 - *b as i128,
                 other => panic!("not a numeral pair: {other:?}"),
             }
         };
@@ -446,14 +446,14 @@ mod tests {
     fn the_inverse_step_on_a_named_form() {
         let value = |z: &Z| -> i128 {
             match (&z.0, &z.1) {
-                (Expr::Lit(a), Expr::Lit(b)) => *a as i128 - *b as i128,
+                (Term::Lit(a), Term::Lit(b)) => *a as i128 - *b as i128,
                 other => panic!("not a numeral pair: {other:?}"),
             }
         };
         let f = Form { a: of_nat(1), b: of_nat(3), c: of_nat(3) };
         let minus_one = z_neg(&of_nat(1));
         let back = shear(&f, &minus_one);
-        assert_eq!(back.a.0, Expr::lit(1));
+        assert_eq!(back.a.0, Term::lit(1));
         assert_eq!(value(&back.b), 1);
         assert_eq!(value(&back.c), 1);
         let shifted = z_add(&of_nat(1), &z_mul(&minus_one, &of_nat(1)));
@@ -467,15 +467,15 @@ mod tests {
     fn the_two_step_chain_on_a_named_form() {
         let f = Form { a: of_nat(1), b: of_nat(1), c: of_nat(1) };
         let twice = shear(&shear(&f, &of_nat(1)), &of_nat(1));
-        assert_eq!(twice.a.0, Expr::lit(1));
-        assert_eq!(twice.b.0, Expr::lit(5));
-        assert_eq!(twice.c.0, Expr::lit(7));
+        assert_eq!(twice.a.0, Term::lit(1));
+        assert_eq!(twice.b.0, Term::lit(5));
+        assert_eq!(twice.c.0, Term::lit(7));
         // (x + 2y, y) at (1, 1) is (3, 1), and `[1, 5, 7]` at (1, 1) is 1 + 5 + 7
         let shifted = z_add(&of_nat(1), &z_mul(&of_nat(2), &of_nat(1)));
         let left = evaluate(&f, &shifted, &of_nat(1));
         let right = evaluate(&twice, &of_nat(1), &of_nat(1));
         assert_eq!(left, right);
-        assert_eq!(left.0, Expr::lit(13));
+        assert_eq!(left.0, Term::lit(13));
     }
 
     /// The same discriminant is not the same class. `[-1, -1, -1]` has
@@ -486,7 +486,7 @@ mod tests {
     /// that the hypothesis cannot be dropped.
     #[test]
     fn the_negative_form_has_the_same_discriminant_and_never_reaches_one() {
-        let minus_one = || (Expr::lit(0), Expr::lit(1));
+        let minus_one = || (Term::lit(0), Term::lit(1));
         let neg = Form { a: minus_one(), b: minus_one(), c: minus_one() };
         let pos = Form { a: of_nat(1), b: of_nat(1), c: of_nat(1) };
         // b^2 - 4ac, for both forms
@@ -494,16 +494,16 @@ mod tests {
             z_add(&z_mul(&f.b, &f.b), &z_neg(&z_mul(&z_mul(&of_nat(4), &f.a), &f.c)))
         };
         // a pair is `first - second`, so `(1, 4)` is `1 - 4 = -3`
-        assert_eq!(disc(&neg), (Expr::lit(1), Expr::lit(4)));
-        assert_eq!(disc(&pos), (Expr::lit(1), Expr::lit(4)));
+        assert_eq!(disc(&neg), (Term::lit(1), Term::lit(4)));
+        assert_eq!(disc(&pos), (Term::lit(1), Term::lit(4)));
         // the negative form at every non-zero pair the test tries is negative
         for (x, y) in [(1u128, 0u128), (0, 1), (1, 1), (2, 1), (1, 3)] {
             let value = evaluate(&neg, &of_nat(x), &of_nat(y));
-            assert_eq!(value.0, Expr::lit(0), "[{x}, {y}] should be negative");
-            assert_ne!(value.1, Expr::lit(0), "[{x}, {y}] should not be zero");
+            assert_eq!(value.0, Term::lit(0), "[{x}, {y}] should be negative");
+            assert_ne!(value.1, Term::lit(0), "[{x}, {y}] should not be zero");
         }
         // and the form it is supposed to reach does represent 1
-        assert_eq!(evaluate(&pos, &of_nat(1), &of_nat(0)), (Expr::lit(1), Expr::lit(0)));
+        assert_eq!(evaluate(&pos, &of_nat(1), &of_nat(0)), (Term::lit(1), Term::lit(0)));
     }
 }
 
@@ -547,8 +547,8 @@ mod diagnose {
 
     #[test]
     fn which_step_loses_the_trace() -> Result<(), Error> {
-        let a = Expr::var("a");
-        let b = Expr::var("b");
+        let a = Term::var("a");
+        let b = Term::var("b");
         let left = a.clone() * (b.clone() + b.clone());
         let right = a.clone() * b.clone() + a.clone() * b.clone();
         let t = crate::t2::identity(&left, &right)?;
@@ -558,8 +558,8 @@ mod diagnose {
             t.steps(),
             t.occurrences()
         );
-        let ai = (Expr::var("a1"), Expr::var("a2"));
-        let bi = (Expr::var("b1"), Expr::var("b2"));
+        let ai = (Term::var("a1"), Term::var("a2"));
+        let bi = (Term::var("b1"), Term::var("b2"));
         let f = crate::t2::four_form_z(&ai, &bi)?;
         println!(
             "FOUR_FORM state={} steps={} occ={}",

@@ -27,7 +27,7 @@
 //! No kernel rule is added, and the three trusted lists do not move.
 
 use crate::affine::{int_add, int_mul, int_neg, Int};
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_intro, refl, sym, z_intro};
 use crate::peano;
 
@@ -64,8 +64,8 @@ pub fn names() -> Vec<String> {
 /// `u = (a1 - a2) + (b1 - b2)w` at named variables, and the same for `v`.
 pub fn variables() -> (Element, Element) {
     let entry = |first: &str, second: &str| Int {
-        first: Expr::var(first),
-        second: Expr::var(second),
+        first: Term::var(first),
+        second: Term::var(second),
     };
     (
         Element { real: entry("a1", "a2"), omega: entry("b1", "b2") },
@@ -74,7 +74,7 @@ pub fn variables() -> (Element, Element) {
 }
 
 /// The right side of an equation, which is what a chain step hands back.
-fn right_side(t: &Thm) -> Result<Expr, Error> {
+fn right_side(t: &Thm) -> Result<Term, Error> {
     match t.concl() {
         Prop::Eq(_, rhs) => Ok(rhs.clone()),
         _ => Err(Error::Shape("metric: expected an equation")),
@@ -87,14 +87,14 @@ fn right_side(t: &Thm) -> Result<Expr, Error> {
 /// The two sides of the antisymmetry are the same eight monomials, and this is what
 /// makes them the same *terms*: `align` matches terms and nothing else, so a
 /// product whose factors are the other way round is a different term to it.
-pub fn ordered_products(e: &Expr) -> Result<Thm, Error> {
+pub fn ordered_products(e: &Term) -> Result<Thm, Error> {
     match e {
-        Expr::Add(l, r) => {
+        Term::Add(l, r) => {
             let left = ordered_products(l)?;
             let right = ordered_products(r)?;
             add_congr(&left, &right)
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             if crate::peano::show_term(a) <= crate::peano::show_term(b) {
                 refl(e)
             } else {
@@ -140,8 +140,8 @@ pub fn wedge_is_antisymmetric() -> Result<Thm, Error> {
 /// `(a + 0, b + 0)`; the two `add_zero` steps are the whole content. 23 steps, and
 /// the search closes it at 302.
 pub fn pair_add_zero() -> Result<Thm, Error> {
-    let (a, b) = (Expr::var("a"), Expr::var("b"));
-    let zero = Expr::lit(0);
+    let (a, b) = (Term::var("a"), Term::var("b"));
+    let zero = Term::lit(0);
     let (first, second) = (a.clone() + zero.clone(), b.clone() + zero.clone());
     let equation = peano::chain(&[
         add_congr(&peano::add_zero_at(&a)?, &refl(&b)?)?, // (a+0)+b = a+b
@@ -162,7 +162,7 @@ pub fn pair_add_zero() -> Result<Thm, Error> {
 /// and the pairing, so the polynomial never reaches it - `all_elim` substitutes the
 /// big terms in at one kernel step each. 1,540 steps; the search closes it at 4,048.
 pub fn split_doubling() -> Result<Thm, Error> {
-    let v = |name: &str| Expr::var(name);
+    let v = |name: &str| Term::var(name);
     let (p, q, r, s, m, n) = (v("p"), v("q"), v("r"), v("s"), v("m"), v("n"));
     let first = ((p.clone() + r.clone()) + m.clone()) + ((p.clone() + r.clone()) + n.clone());
     let second = ((q.clone() + s.clone()) + n.clone()) + ((q.clone() + s.clone()) + m.clone());
@@ -192,8 +192,8 @@ pub fn names3() -> Vec<String> {
 /// for `v` with `c, d` and for `w` with `e, f`.
 pub fn variables3() -> (Element, Element, Element) {
     let entry = |first: &str, second: &str| Int {
-        first: Expr::var(first),
-        second: Expr::var(second),
+        first: Term::var(first),
+        second: Term::var(second),
     };
     (
         Element { real: entry("a1", "a2"), omega: entry("b1", "b2") },
@@ -230,7 +230,7 @@ pub fn wedge_bilinear() -> Result<Thm, Error> {
     // right-nested, so the proof has nothing to distribute and nothing to sort.
     // `flat` is what poses the statement; the proofs it builds are the reason the
     // expanded term is the same integer, and they are not part of the theorem.
-    let flat = |e: &Expr| -> Result<Expr, Error> {
+    let flat = |e: &Term| -> Result<Term, Error> {
         let (expanded, _) = crate::eisenstein::expand_all(e)?;
         let ordered = ordered_products(&expanded)?;
         let nested = crate::eisenstein::right_nest(&right_side(&ordered)?)?;
@@ -394,12 +394,12 @@ mod tests {
     fn the_determinant_at_a_numeric_element() {
         // `u = 1 + 2w`, `v = 3 - w`: W(u, v) = 1*(-1) - 2*3 = -7.
         let u = Element {
-            real: Int { first: Expr::lit(1), second: Expr::lit(0) },
-            omega: Int { first: Expr::lit(2), second: Expr::lit(0) },
+            real: Int { first: Term::lit(1), second: Term::lit(0) },
+            omega: Int { first: Term::lit(2), second: Term::lit(0) },
         };
         let v = Element {
-            real: Int { first: Expr::lit(3), second: Expr::lit(0) },
-            omega: Int { first: Expr::lit(0), second: Expr::lit(1) },
+            real: Int { first: Term::lit(3), second: Term::lit(0) },
+            omega: Int { first: Term::lit(0), second: Term::lit(1) },
         };
         let show = |x: &Int| format!("{}-{}", crate::peano::show_term(&x.first), crate::peano::show_term(&x.second));
         println!("W(u,v)={} W(v,u)={}", show(&wedge(&u, &v)), show(&wedge(&v, &u)));

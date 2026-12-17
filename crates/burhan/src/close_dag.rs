@@ -17,7 +17,7 @@
 #![allow(dead_code)]
 
 use crate::close::{equations_from_inequalities, head, peel, relabel_with, rules, subst_prop, unify, unify_prop, witness_eq};
-use crate::kernel::{self, Error, Expr, Prop, Thm};
+use crate::kernel::{self, Error, Term, Prop, Thm};
 use crate::recorder::{all_intro, imp_elim, imp_intro};
 use std::collections::{HashMap, HashSet};
 
@@ -115,7 +115,7 @@ impl<'a> Dag<'a> {
                     } else {
                         let mut m = m;
                         let mut wk = crate::close::subst_expr_public(w, &m);
-                        if let Expr::Var(n) = w.clone() {
+                        if let Term::Var(n) = w.clone() {
                             if !m.contains_key(&n) { m.insert(n.clone(), k.clone()); wk = k.clone(); }
                         }
                         if wk != *k && !witness_eq(&wk, k) { continue; }
@@ -126,7 +126,7 @@ impl<'a> Dag<'a> {
                 if wk != *k && !witness_eq(&wk, k) { continue; }
                 let free: Vec<String> = vars.iter().filter(|v| !m.contains_key(*v)).cloned().collect();
                 if free.len() > 1 { continue; }
-                let combos: Vec<Option<Expr>> = if free.is_empty() { vec![None] } else { cands.iter().cloned().map(Some).collect() };
+                let combos: Vec<Option<Term>> = if free.is_empty() { vec![None] } else { cands.iter().cloned().map(Some).collect() };
                 for choice in combos {
                     self.stats.rule_tries += 1;
                     let mut bind = m.clone();

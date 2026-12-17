@@ -28,7 +28,7 @@
 use std::sync::OnceLock;
 
 use crate::recorder;
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::pi;
 use crate::elaborate;
 use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Tactic};
@@ -44,9 +44,9 @@ use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Tactic};
 pub struct Rule {
     pub name: &'static str,
     pub vars: Vec<String>,
-    pub lhs: Expr,
-    pub rhs: Expr,
-    build: fn(&[Expr]) -> Result<Thm, Error>,
+    pub lhs: Term,
+    pub rhs: Term,
+    build: fn(&[Term]) -> Result<Thm, Error>,
 }
 
 impl Rule {
@@ -57,7 +57,7 @@ impl Rule {
     /// off the theorem at fresh variables. A layer outside this module that wants
     /// to rewrite with a law needs the theorem, so it gets it here and not the
     /// field.
-    pub(crate) fn build_at(&self, arguments: &[Expr]) -> Result<Thm, Error> {
+    pub(crate) fn build_at(&self, arguments: &[Term]) -> Result<Thm, Error> {
         (self.build)(arguments)
     }
 }
@@ -65,49 +65,49 @@ impl Rule {
 struct RuleDef {
     name: &'static str,
     arity: usize,
-    build: fn(&[Expr]) -> Result<Thm, Error>,
+    build: fn(&[Term]) -> Result<Thm, Error>,
 }
 
-fn add_comm(args: &[Expr]) -> Result<Thm, Error> {
+fn add_comm(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::add_comm_at(&args[0], &args[1])
 }
-fn add_assoc(args: &[Expr]) -> Result<Thm, Error> {
+fn add_assoc(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::add_assoc_at(&args[0], &args[1], &args[2])
 }
-fn add4(args: &[Expr]) -> Result<Thm, Error> {
+fn add4(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::add4_at(&args[0], &args[1], &args[2], &args[3])
 }
-fn add_zero(args: &[Expr]) -> Result<Thm, Error> {
+fn add_zero(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::add_zero_at(&args[0])
 }
-fn zero_add(args: &[Expr]) -> Result<Thm, Error> {
+fn zero_add(args: &[Term]) -> Result<Thm, Error> {
     recorder::zero_add_ax(&args[0])
 }
-fn mul_comm(args: &[Expr]) -> Result<Thm, Error> {
+fn mul_comm(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::mul_comm_at(&args[0], &args[1])
 }
-fn mul_assoc(args: &[Expr]) -> Result<Thm, Error> {
+fn mul_assoc(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::mul_assoc_at(&args[0], &args[1], &args[2])
 }
-fn mul_zero(args: &[Expr]) -> Result<Thm, Error> {
+fn mul_zero(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::mul_zero_at(&args[0])
 }
-fn zero_mul(args: &[Expr]) -> Result<Thm, Error> {
+fn zero_mul(args: &[Term]) -> Result<Thm, Error> {
     recorder::zero_mul_ax(&args[0])
 }
-fn add_succ(args: &[Expr]) -> Result<Thm, Error> {
+fn add_succ(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::add_succ_at(&args[0], &args[1])
 }
-fn mul_succ(args: &[Expr]) -> Result<Thm, Error> {
+fn mul_succ(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::mul_succ_at(&args[0], &args[1])
 }
-fn succ_mul(args: &[Expr]) -> Result<Thm, Error> {
+fn succ_mul(args: &[Term]) -> Result<Thm, Error> {
     recorder::succ_mul_ax(&args[0], &args[1])
 }
-fn distrib(args: &[Expr]) -> Result<Thm, Error> {
+fn distrib(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::distrib_at(&args[0], &args[1], &args[2])
 }
-fn distrib_right(args: &[Expr]) -> Result<Thm, Error> {
+fn distrib_right(args: &[Term]) -> Result<Thm, Error> {
     crate::peano::mul_distrib_right(&args[0], &args[1], &args[2])
 }
 
@@ -137,7 +137,7 @@ fn build_library() -> Vec<Rule> {
         .iter()
         .map(|definition| {
             let vars: Vec<String> = (0..definition.arity).map(|i| format!("__r{i}")).collect();
-            let arguments: Vec<Expr> = vars.iter().map(|name| Expr::var(name)).collect();
+            let arguments: Vec<Term> = vars.iter().map(|name| Term::var(name)).collect();
             let sample = (definition.build)(&arguments)
                 .expect("every rule builds at its own fresh variables");
             let (lhs, rhs) = match sample.concl() {
@@ -169,12 +169,12 @@ pub enum Dir {
 /// A match of a pattern against a term: the term each pattern variable stands
 /// for, in the order the variables were declared.
 pub(crate) fn match_pattern(
-    pattern: &Expr,
-    subject: &Expr,
+    pattern: &Term,
+    subject: &Term,
     vars: &[String],
-    bound: &mut Vec<Option<Expr>>,
+    bound: &mut Vec<Option<Term>>,
 ) -> bool {
-    if let Expr::Var(name) = pattern {
+    if let Term::Var(name) = pattern {
         if let Some(index) = vars.iter().position(|v| v == name) {
             return match &bound[index] {
                 Some(existing) => existing == subject,
@@ -186,10 +186,10 @@ pub(crate) fn match_pattern(
         }
     }
     match (pattern, subject) {
-        (Expr::Var(a), Expr::Var(b)) => a == b,
-        (Expr::Lit(a), Expr::Lit(b)) => a == b,
-        (Expr::Succ(a), Expr::Succ(b)) => match_pattern(a, b, vars, bound),
-        (Expr::Add(a, b), Expr::Add(c, d)) | (Expr::Mul(a, b), Expr::Mul(c, d)) => {
+        (Term::Var(a), Term::Var(b)) => a == b,
+        (Term::Lit(a), Term::Lit(b)) => a == b,
+        (Term::Succ(a), Term::Succ(b)) => match_pattern(a, b, vars, bound),
+        (Term::Add(a, b), Term::Add(c, d)) | (Term::Mul(a, b), Term::Mul(c, d)) => {
             match_pattern(a, c, vars, bound) && match_pattern(b, d, vars, bound)
         }
         _ => false,
@@ -197,17 +197,17 @@ pub(crate) fn match_pattern(
 }
 
 /// Every subterm, root first, as a path from the root.
-fn positions(term: &Expr) -> Vec<Vec<Dir>> {
+fn positions(term: &Term) -> Vec<Vec<Dir>> {
     let mut out = vec![Vec::new()];
     match term {
-        Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => {}
-        Expr::Succ(a) => {
+        Term::Var(_) | Term::Lit(_) | Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => {}
+        Term::Succ(a) => {
             for mut path in positions(a) {
                 path.insert(0, Dir::Left);
                 out.push(path);
             }
         }
-        Expr::Add(a, b) | Expr::Mul(a, b) => {
+        Term::Add(a, b) | Term::Mul(a, b) => {
             for mut path in positions(a) {
                 path.insert(0, Dir::Left);
                 out.push(path);
@@ -221,38 +221,38 @@ fn positions(term: &Expr) -> Vec<Vec<Dir>> {
     out
 }
 
-fn subterm<'a>(term: &'a Expr, path: &[Dir]) -> Option<&'a Expr> {
+fn subterm<'a>(term: &'a Term, path: &[Dir]) -> Option<&'a Term> {
     let mut current = term;
     for step in path {
         current = match (current, step) {
-            (Expr::Add(a, _), Dir::Left) | (Expr::Mul(a, _), Dir::Left) => a,
-            (Expr::Add(_, b), Dir::Right) | (Expr::Mul(_, b), Dir::Right) => b,
-            (Expr::Succ(a), Dir::Left) => a,
+            (Term::Add(a, _), Dir::Left) | (Term::Mul(a, _), Dir::Left) => a,
+            (Term::Add(_, b), Dir::Right) | (Term::Mul(_, b), Dir::Right) => b,
+            (Term::Succ(a), Dir::Left) => a,
             _ => return None,
         };
     }
     Some(current)
 }
 
-fn replace(term: &Expr, path: &[Dir], with: &Expr) -> Option<Expr> {
+fn replace(term: &Term, path: &[Dir], with: &Term) -> Option<Term> {
     if path.is_empty() {
         return Some(with.clone());
     }
     match (term, path[0]) {
-        (Expr::Add(a, b), Dir::Left) => {
-            Some(Expr::Add(Box::new(replace(a, &path[1..], with)?), b.clone()))
+        (Term::Add(a, b), Dir::Left) => {
+            Some(Term::Add(Box::new(replace(a, &path[1..], with)?), b.clone()))
         }
-        (Expr::Add(a, b), Dir::Right) => {
-            Some(Expr::Add(a.clone(), Box::new(replace(b, &path[1..], with)?)))
+        (Term::Add(a, b), Dir::Right) => {
+            Some(Term::Add(a.clone(), Box::new(replace(b, &path[1..], with)?)))
         }
-        (Expr::Mul(a, b), Dir::Left) => {
-            Some(Expr::Mul(Box::new(replace(a, &path[1..], with)?), b.clone()))
+        (Term::Mul(a, b), Dir::Left) => {
+            Some(Term::Mul(Box::new(replace(a, &path[1..], with)?), b.clone()))
         }
-        (Expr::Mul(a, b), Dir::Right) => {
-            Some(Expr::Mul(a.clone(), Box::new(replace(b, &path[1..], with)?)))
+        (Term::Mul(a, b), Dir::Right) => {
+            Some(Term::Mul(a.clone(), Box::new(replace(b, &path[1..], with)?)))
         }
-        (Expr::Succ(a), Dir::Left) => {
-            Some(Expr::Succ(Box::new(replace(a, &path[1..], with)?)))
+        (Term::Succ(a), Dir::Left) => {
+            Some(Term::Succ(Box::new(replace(a, &path[1..], with)?)))
         }
         _ => { sigha_base::law!(catchall); None }
     }
@@ -263,28 +263,28 @@ fn replace(term: &Expr, path: &[Dir], with: &Expr) -> Option<Expr> {
 /// `hole` proves `subterm = new_subterm`; the result proves `term = term` with
 /// that one subterm replaced, and it is built only from the congruence rules, so
 /// nothing in it is assumed.
-pub(crate) fn lift(term: &Expr, path: &[Dir], hole: &Thm) -> Result<Thm, Error> {
+pub(crate) fn lift(term: &Term, path: &[Dir], hole: &Thm) -> Result<Thm, Error> {
     if path.is_empty() {
         return Ok(hole.clone());
     }
     match (term, path[0]) {
-        (Expr::Add(a, b), Dir::Left) => {
+        (Term::Add(a, b), Dir::Left) => {
             let inner = lift(a, &path[1..], hole)?;
             recorder::add_congr(&inner, &recorder::refl(b)?)
         }
-        (Expr::Add(a, b), Dir::Right) => {
+        (Term::Add(a, b), Dir::Right) => {
             let inner = lift(b, &path[1..], hole)?;
             recorder::add_congr(&recorder::refl(a)?, &inner)
         }
-        (Expr::Mul(a, b), Dir::Left) => {
+        (Term::Mul(a, b), Dir::Left) => {
             let inner = lift(a, &path[1..], hole)?;
             recorder::mul_congr(&inner, &recorder::refl(b)?)
         }
-        (Expr::Mul(a, b), Dir::Right) => {
+        (Term::Mul(a, b), Dir::Right) => {
             let inner = lift(b, &path[1..], hole)?;
             recorder::mul_congr(&recorder::refl(a)?, &inner)
         }
-        (Expr::Succ(a), Dir::Left) => {
+        (Term::Succ(a), Dir::Left) => {
             let inner = lift(a, &path[1..], hole)?;
             recorder::succ_congr(&inner)
         }
@@ -295,7 +295,7 @@ pub(crate) fn lift(term: &Expr, path: &[Dir], hole: &Thm) -> Result<Thm, Error> 
 /// One rewrite step: the term after it, and the theorem that says the step is
 /// the one the kernel checked.
 struct Step {
-    next: Expr,
+    next: Term,
     proof: Thm,
     /// Which law made it, or `None` for one of the numeral steps. The name is
     /// what `simplify` uses to pick the steps that only ever reduce, and
@@ -315,44 +315,44 @@ struct Step {
 ///
 /// Without them a source `2` is a `Lit 2` and never a successor, so no recursive
 /// equation fires on it and `a * 2 = a + a` has no proof at all.
-fn numeral_steps(term: &Expr) -> Vec<Step> {
+fn numeral_steps(term: &Term) -> Vec<Step> {
     let mut out = Vec::new();
     for path in positions(term) {
         let Some(subject) = subterm(term, &path) else { continue };
-        let built: Option<(Expr, Thm, Option<&'static str>, bool)> = match subject {
+        let built: Option<(Term, Thm, Option<&'static str>, bool)> = match subject {
             // Lit (n + 1) = S(Lit n): the numeral read as a successor, so the
             // recursive equations have something to fire on.
-            Expr::Lit(n) if *n > 0 => recorder::succ_lit(n - 1)
+            Term::Lit(n) if *n > 0 => recorder::succ_lit(n - 1)
                 .and_then(|t| recorder::sym(&t))
                 .ok()
-                .map(|t| (Expr::Succ(Box::new(Expr::Lit(n - 1))), t, None, false)),
+                .map(|t| (Term::Succ(Box::new(Term::Lit(n - 1))), t, None, false)),
             // S(Lit n) = Lit (n + 1): the other direction, for a goal that says 3.
-            Expr::Succ(inner) => match inner.as_ref() {
-                Expr::Lit(n) => recorder::succ_lit(*n).ok().map(|t| {
+            Term::Succ(inner) => match inner.as_ref() {
+                Term::Lit(n) => recorder::succ_lit(*n).ok().map(|t| {
                     let next = match t.concl() {
                         Prop::Eq(_, to) => to.clone(),
-                        _ => Expr::Lit(*n),
+                        _ => Term::Lit(*n),
                     };
                     (next, t, Some("succ_lit"), false)
                 }),
                 _ => { sigha_base::law!(catchall); None }
             },
             // Lit a + Lit b = Lit (a + b), and the same for *.
-            Expr::Add(a, b) => match (a.as_ref(), b.as_ref()) {
-                (Expr::Lit(x), Expr::Lit(y)) => recorder::eval_lit(recorder::Op::Add, *x, *y).ok().map(|t| {
+            Term::Add(a, b) => match (a.as_ref(), b.as_ref()) {
+                (Term::Lit(x), Term::Lit(y)) => recorder::eval_lit(recorder::Op::Add, *x, *y).ok().map(|t| {
                     let next = match t.concl() {
                         Prop::Eq(_, to) => to.clone(),
-                        _ => Expr::Lit(0),
+                        _ => Term::Lit(0),
                     };
                     (next, t, None, false)
                 }),
                 _ => { sigha_base::law!(catchall); None }
             },
-            Expr::Mul(a, b) => match (a.as_ref(), b.as_ref()) {
-                (Expr::Lit(x), Expr::Lit(y)) => recorder::eval_lit(recorder::Op::Mul, *x, *y).ok().map(|t| {
+            Term::Mul(a, b) => match (a.as_ref(), b.as_ref()) {
+                (Term::Lit(x), Term::Lit(y)) => recorder::eval_lit(recorder::Op::Mul, *x, *y).ok().map(|t| {
                     let next = match t.concl() {
                         Prop::Eq(_, to) => to.clone(),
-                        _ => Expr::Lit(0),
+                        _ => Term::Lit(0),
                     };
                     (next, t, None, false)
                 }),
@@ -370,18 +370,18 @@ fn numeral_steps(term: &Expr) -> Vec<Step> {
 
 /// Every single rewrite of `term`, at every subterm, with every rule, in both
 /// directions.
-fn rewrites(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
+fn rewrites(term: &Term, assumed: &[Prop]) -> Vec<Step> {
     let mut out = Vec::new();
     for path in positions(term) {
         let Some(subject) = subterm(term, &path) else { continue };
         for rule in library() {
             for reversed in [false, true] {
                 let pattern = if reversed { &rule.rhs } else { &rule.lhs };
-                let mut bound: Vec<Option<Expr>> = vec![None; rule.vars.len()];
+                let mut bound: Vec<Option<Term>> = vec![None; rule.vars.len()];
                 if !match_pattern(pattern, subject, &rule.vars, &mut bound) {
                     continue;
                 }
-                let Some(arguments) = bound.into_iter().collect::<Option<Vec<Expr>>>() else {
+                let Some(arguments) = bound.into_iter().collect::<Option<Vec<Term>>>() else {
                     continue;
                 };
                 let Ok(theorem) = (rule.build)(&arguments) else { continue };
@@ -412,7 +412,7 @@ fn rewrites(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
 /// as concrete terms, with no pattern variables, because the hypothesis is one
 /// equation and not a family of them. A hypothesis that is not an equation
 /// contributes nothing - there is no step it licenses.
-fn hypothesis_steps(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
+fn hypothesis_steps(term: &Term, assumed: &[Prop]) -> Vec<Step> {
     let mut out = Vec::new();
     for hypothesis in assumed {
         // What a hypothesis licenses is one equation. For an equation that is the
@@ -452,10 +452,10 @@ fn hypothesis_steps(term: &Expr, assumed: &[Prop]) -> Vec<Step> {
 }
 
 /// The summands of a sum, right-nested: `a + (b + c)` is `a`, `b`, `c`.
-fn summands(e: &Expr) -> Vec<Expr> {
+fn summands(e: &Term) -> Vec<Term> {
     let mut out = Vec::new();
     let mut current = e;
-    while let Expr::Add(left, right) = current {
+    while let Term::Add(left, right) = current {
         out.push((**left).clone());
         current = right;
     }
@@ -464,10 +464,10 @@ fn summands(e: &Expr) -> Vec<Expr> {
 }
 
 /// The sum without `d` on the right, when the last summand is exactly `d`.
-fn strip_sum(e: &Expr, d: &Expr) -> Option<Expr> {
+fn strip_sum(e: &Term, d: &Term) -> Option<Term> {
     match e {
-        Expr::Add(left, right) if **right == *d => Some((**left).clone()),
-        Expr::Add(left, right) => Some(Expr::Add(left.clone(), Box::new(strip_sum(right, d)?))),
+        Term::Add(left, right) if **right == *d => Some((**left).clone()),
+        Term::Add(left, right) => Some(Term::Add(left.clone(), Box::new(strip_sum(right, d)?))),
         _ => {
             sigha_base::law!(catchall);
             None
@@ -476,14 +476,14 @@ fn strip_sum(e: &Expr, d: &Expr) -> Option<Expr> {
 }
 
 /// A key that makes two terms the same node in the search's visited set.
-pub(crate) fn key(term: &Expr) -> String {
+pub(crate) fn key(term: &Term) -> String {
     match term {
-        Expr::Var(name) => format!("v{name}"),
-        Expr::Lit(n) => format!("#{n}"),
-        Expr::Succ(a) => format!("S({})", key(a)),
-        Expr::Add(a, b) => format!("+({},{})", key(a), key(b)),
-        Expr::Mul(a, b) => format!("*({},{})", key(a), key(b)),
-        Expr::Apply(head, args) => {
+        Term::Var(name) => format!("v{name}"),
+        Term::Lit(n) => format!("#{n}"),
+        Term::Succ(a) => format!("S({})", key(a)),
+        Term::Add(a, b) => format!("+({},{})", key(a), key(b)),
+        Term::Mul(a, b) => format!("*({},{})", key(a), key(b)),
+        Term::Apply(head, args) => {
             let mut out = format!("@{}(", key(head));
             for arg in args {
                 out.push_str(&key(arg));
@@ -492,7 +492,7 @@ pub(crate) fn key(term: &Expr) -> String {
             out.push(')');
             out
         }
-        Expr::App(name, args) | Expr::Sym(name, args) => {
+        Term::App(name, args) | Term::Sym(name, args) => {
             let mut out = format!("a{name}(");
             for arg in args {
                 out.push_str(&key(arg));
@@ -578,12 +578,12 @@ pub(crate) fn reduces(name: &str) -> bool {
 /// the term it started from and the chain is a proof. What it buys is that the
 /// search starts from a term whose numerals have already been read as successors,
 /// which is the six rewrites `a * 2` needs before any law applies to it.
-fn simplify(term: &Expr, assumed: &[Prop], cap: usize) -> Result<(Expr, Thm, usize), Error> {
+fn simplify(term: &Term, assumed: &[Prop], cap: usize) -> Result<(Term, Thm, usize), Error> {
     let mut current = term.clone();
     let mut proof = recorder::refl(term)?;
     let mut steps = 0usize;
     while steps < cap {
-        if matches!(current, Expr::Lit(_)) {
+        if matches!(current, Term::Lit(_)) {
             break;
         }
         let Some(step) = rewrites(&current, assumed).into_iter().find(reducing) else { break };
@@ -595,10 +595,10 @@ fn simplify(term: &Expr, assumed: &[Prop], cap: usize) -> Result<(Expr, Thm, usi
 }
 
 /// `Lit n` written as a tower of successors, which is the shape `pow_succ` builds.
-fn successors(n: u128) -> Expr {
-    let mut out = Expr::Lit(0);
+fn successors(n: u128) -> Term {
+    let mut out = Term::Lit(0);
     for _ in 0..n {
-        out = Expr::Succ(Box::new(out));
+        out = Term::Succ(Box::new(out));
     }
     out
 }
@@ -611,14 +611,14 @@ fn successors(n: u128) -> Expr {
 /// exponent has to be a numeral, because a numeral is the only exponent whose
 /// tower of successors is finite; anything else is `None`.
 fn prove_power(
-    base: &Expr,
-    exponent: &Expr,
-    value: &Expr,
+    base: &Term,
+    exponent: &Term,
+    value: &Term,
     limits: Limits,
 ) -> Result<Option<Thm>, Error> {
     let Some(count) = numeral_value(exponent) else { return Ok(None) };
     let mut power = recorder::pow_zero(base)?;
-    let mut current = Expr::Lit(1);
+    let mut current = Term::Lit(1);
     for _ in 0..count {
         let (product, proof, _) = simplify(&(current.clone() * base.clone()), &[], 64)?;
         let step = recorder::pow_succ(&power, &proof)?;
@@ -647,16 +647,16 @@ fn prove_power(
     Ok(Some(recorder::pow_congr(&equation, &power)?))
 }
 
-fn count_successors(term: &Expr) -> usize {
+fn count_successors(term: &Term) -> usize {
     numeral_value(term).map_or(0, |n| n as usize)
 }
 
 /// The number a term is, if it is a numeral written any of the ways a numeral can
 /// be written.
-fn numeral_value(term: &Expr) -> Option<u128> {
+fn numeral_value(term: &Term) -> Option<u128> {
     match term {
-        Expr::Lit(n) => Some(*n),
-        Expr::Succ(inner) => numeral_value(inner).map(|n| n + 1),
+        Term::Lit(n) => Some(*n),
+        Term::Succ(inner) => numeral_value(inner).map(|n| n + 1),
         _ => { sigha_base::law!(catchall); None }
     }
 }
@@ -679,10 +679,10 @@ fn numeral_value(term: &Expr) -> Option<u128> {
 /// are, so two different normal forms refute the goal. A numeral would break that:
 /// `2 * a` and `a + a` are equal in the naturals and have different normal forms
 /// here, because a coefficient is not a monomial.
-fn polynomial(term: &Expr) -> Option<Expr> {
+fn polynomial(term: &Term) -> Option<Term> {
     let mut monomials = monomials(term)?;
     monomials.sort_by_key(|m| key(&build_product(m)));
-    let mut out: Option<Expr> = None;
+    let mut out: Option<Term> = None;
     for monomial in &monomials {
         let product = build_product(monomial);
         out = Some(match out {
@@ -690,24 +690,24 @@ fn polynomial(term: &Expr) -> Option<Expr> {
             Some(acc) => acc + product,
         });
     }
-    Some(out.unwrap_or(Expr::Lit(0)))
+    Some(out.unwrap_or(Term::Lit(0)))
 }
 
-fn monomials(term: &Expr) -> Option<Vec<Vec<Expr>>> {
+fn monomials(term: &Term) -> Option<Vec<Vec<Term>>> {
     match term {
-        Expr::Var(name) => Some(vec![vec![Expr::var(name)]]),
-        Expr::Add(a, b) => {
+        Term::Var(name) => Some(vec![vec![Term::var(name)]]),
+        Term::Add(a, b) => {
             let mut out = monomials(a)?;
             out.extend(monomials(b)?);
             Some(out)
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let left = monomials(a)?;
             let right = monomials(b)?;
             let mut out = Vec::new();
             for x in &left {
                 for y in &right {
-                    let mut product: Vec<Expr> = x.clone();
+                    let mut product: Vec<Term> = x.clone();
                     product.extend(y.iter().cloned());
                     product.sort_by_key(key);
                     out.push(product);
@@ -719,20 +719,20 @@ fn monomials(term: &Expr) -> Option<Vec<Vec<Expr>>> {
     }
 }
 
-fn build_product(factors: &[Expr]) -> Expr {
-    let mut out: Option<Expr> = None;
+fn build_product(factors: &[Term]) -> Term {
+    let mut out: Option<Term> = None;
     for factor in factors {
         out = Some(match out {
             None => factor.clone(),
             Some(acc) => acc * factor.clone(),
         });
     }
-    out.unwrap_or(Expr::Lit(1))
+    out.unwrap_or(Term::Lit(1))
 }
 
 /// A right-nested sum of a list: `s1 + (s2 + (s3 + ...))`.
-fn nest(list: &[Expr]) -> Option<Expr> {
-    let mut out: Option<Expr> = None;
+fn nest(list: &[Term]) -> Option<Term> {
+    let mut out: Option<Term> = None;
     for term in list.iter().rev() {
         out = Some(match out {
             None => term.clone(),
@@ -744,14 +744,14 @@ fn nest(list: &[Expr]) -> Option<Expr> {
 
 
 /// `sum(a) + sum(b) = sum(a ++ b)`, by associativity, one element of `a` at a time.
-fn append(left: &[Expr], right: &[Expr]) -> Result<Thm, Error> {
+fn append(left: &[Term], right: &[Term]) -> Result<Thm, Error> {
     match left {
         [] => {
             let whole = nest(right).ok_or(Error::Shape("append: an empty sum"))?;
             recorder::refl(&whole)
         }
         [first, rest @ ..] => {
-            let whole_list: Vec<Expr> = left.iter().chain(right.iter()).cloned().collect();
+            let whole_list: Vec<Term> = left.iter().chain(right.iter()).cloned().collect();
             let whole = nest(&whole_list).ok_or(Error::Shape("append: an empty sum"))?;
             if rest.is_empty() {
                 return recorder::refl(&whole);
@@ -769,7 +769,7 @@ fn append(left: &[Expr], right: &[Expr]) -> Result<Thm, Error> {
 }
 
 /// `x + (y + rest) = y + (x + rest)`: two adjacent summands exchanged.
-fn swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
+fn swap(x: &Term, y: &Term, rest: &Term) -> Result<Thm, Error> {
     let assoc = recorder::sym(&crate::peano::add_assoc_at(x, y, rest)?)?; // x+(y+rest) = (x+y)+rest
     let commuted = recorder::add_congr(&crate::peano::add_comm_at(x, y)?, &recorder::refl(rest)?)?;
     let reassoc = crate::peano::add_assoc_at(y, x, rest)?;
@@ -808,11 +808,11 @@ const SORT_WORK_LIMIT: usize = 400_000;
 const NORMAL_TERM_LIMIT: usize = 768;
 
 /// The number of nodes in a term, which is what one exchange costs to rebuild.
-fn nodes(term: &Expr) -> usize {
+fn nodes(term: &Term) -> usize {
     match term {
-        Expr::Var(_) | Expr::Lit(_) | Expr::App(_, _) | Expr::Sym(_, _) | Expr::Apply(_, _) => 1,
-        Expr::Succ(a) => 1 + nodes(a),
-        Expr::Add(a, b) | Expr::Mul(a, b) => 1 + nodes(a) + nodes(b),
+        Term::Var(_) | Term::Lit(_) | Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => 1,
+        Term::Succ(a) => 1 + nodes(a),
+        Term::Add(a, b) | Term::Mul(a, b) => 1 + nodes(a) + nodes(b),
     }
 }
 
@@ -824,7 +824,7 @@ fn nodes(term: &Expr) -> usize {
 /// is total and the sort terminates; every exchange is `add_assoc` and
 /// `add_comm` read through congruence, so the proof is a kernel term and not a
 /// decision.
-fn sort_list(list: &[Expr], start: Thm) -> Result<Option<(Vec<Expr>, Thm)>, Error> {
+fn sort_list(list: &[Term], start: Thm) -> Result<Option<(Vec<Term>, Thm)>, Error> {
     let mut current = list.to_vec();
     let mut theorem = start;
     let mut swapped = true;
@@ -837,7 +837,7 @@ fn sort_list(list: &[Expr], start: Thm) -> Result<Option<(Vec<Expr>, Thm)>, Erro
             }
             // The subterm that holds the two neighbours is `x + (y + tail)` when
             // something follows them and plain `x + y` when nothing does.
-            let after: Vec<Expr> = current[index + 2..].to_vec();
+            let after: Vec<Term> = current[index + 2..].to_vec();
             let exchange = if after.is_empty() {
                 crate::peano::add_comm_at(&current[index], &current[index + 1])?
             } else {
@@ -866,8 +866,8 @@ fn sort_list(list: &[Expr], start: Thm) -> Result<Option<(Vec<Expr>, Thm)>, Erro
 }
 
 /// The product of a monomial: `[a, b, c]` reads as `a * (b * c)`.
-fn nest_mul(list: &[Expr]) -> Option<Expr> {
-    let mut out: Option<Expr> = None;
+fn nest_mul(list: &[Term]) -> Option<Term> {
+    let mut out: Option<Term> = None;
     for term in list.iter().rev() {
         out = Some(match out {
             None => term.clone(),
@@ -878,7 +878,7 @@ fn nest_mul(list: &[Expr]) -> Option<Expr> {
 }
 
 /// The terms of a polynomial, one monomial product per entry.
-fn mono_terms(monomials: &[Vec<Expr>]) -> Result<Vec<Expr>, Error> {
+fn mono_terms(monomials: &[Vec<Term>]) -> Result<Vec<Term>, Error> {
     monomials
         .iter()
         .map(|mono| nest_mul(mono).ok_or(Error::Shape("poly: an empty monomial")))
@@ -886,20 +886,20 @@ fn mono_terms(monomials: &[Vec<Expr>]) -> Result<Vec<Expr>, Error> {
 }
 
 /// The sum of a polynomial: its monomial products, added right to left.
-fn poly_sum(monomials: &[Vec<Expr>]) -> Result<Expr, Error> {
+fn poly_sum(monomials: &[Vec<Term>]) -> Result<Term, Error> {
     nest(&mono_terms(monomials)?).ok_or(Error::Shape("poly: an empty polynomial"))
 }
 
 /// `nest_mul(left) * nest_mul(right) = nest_mul(left ++ right)`: `append` with
 /// `mul_assoc` in place of `add_assoc`.
-fn mul_append(left: &[Expr], right: &[Expr]) -> Result<Thm, Error> {
+fn mul_append(left: &[Term], right: &[Term]) -> Result<Thm, Error> {
     match left {
         [] => {
             let whole = nest_mul(right).ok_or(Error::Shape("mul_append: an empty product"))?;
             recorder::refl(&whole)
         }
         [first, rest @ ..] => {
-            let whole_list: Vec<Expr> = left.iter().chain(right.iter()).cloned().collect();
+            let whole_list: Vec<Term> = left.iter().chain(right.iter()).cloned().collect();
             let whole =
                 nest_mul(&whole_list).ok_or(Error::Shape("mul_append: an empty product"))?;
             if rest.is_empty() {
@@ -918,7 +918,7 @@ fn mul_append(left: &[Expr], right: &[Expr]) -> Result<Thm, Error> {
 }
 
 /// `x * (y * rest) = y * (x * rest)`: two adjacent factors exchanged.
-fn mul_swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
+fn mul_swap(x: &Term, y: &Term, rest: &Term) -> Result<Thm, Error> {
     let assoc = recorder::sym(&crate::peano::mul_assoc_at(x, y, rest)?)?;
     let commuted = recorder::mul_congr(&crate::peano::mul_comm_at(x, y)?, &recorder::refl(rest)?)?;
     let reassoc = crate::peano::mul_assoc_at(y, x, rest)?;
@@ -927,7 +927,7 @@ fn mul_swap(x: &Expr, y: &Expr, rest: &Expr) -> Result<Thm, Error> {
 
 /// Sort the factors of one monomial, the same exchange sort `sort_list` runs,
 /// with `mul_comm` and `mul_assoc` as the two steps.
-fn sort_factors(list: &[Expr], start: Thm) -> Result<(Vec<Expr>, Thm), Error> {
+fn sort_factors(list: &[Term], start: Thm) -> Result<(Vec<Term>, Thm), Error> {
     let mut current = list.to_vec();
     let mut theorem = start;
     let mut swapped = true;
@@ -937,7 +937,7 @@ fn sort_factors(list: &[Expr], start: Thm) -> Result<(Vec<Expr>, Thm), Error> {
             if key(&current[index]) <= key(&current[index + 1]) {
                 continue;
             }
-            let after: Vec<Expr> = current[index + 2..].to_vec();
+            let after: Vec<Term> = current[index + 2..].to_vec();
             let exchange = if after.is_empty() {
                 crate::peano::mul_comm_at(&current[index], &current[index + 1])?
             } else {
@@ -960,8 +960,8 @@ fn sort_factors(list: &[Expr], start: Thm) -> Result<(Vec<Expr>, Thm), Error> {
 
 /// One monomial times one monomial: the factors joined and sorted, and the proof
 /// that the product is that one.
-fn mono_mul(left: &[Expr], right: &[Expr]) -> Result<(Vec<Expr>, Thm), Error> {
-    let joined: Vec<Expr> = left.iter().chain(right.iter()).cloned().collect();
+fn mono_mul(left: &[Term], right: &[Term]) -> Result<(Vec<Term>, Thm), Error> {
+    let joined: Vec<Term> = left.iter().chain(right.iter()).cloned().collect();
     let product = nest_mul(&joined).ok_or(Error::Shape("mono_mul: an empty product"))?;
     let appended = mul_append(left, right)?;
     sort_factors(&joined, recorder::trans(&appended, &recorder::refl(&product)?)?)
@@ -975,9 +975,9 @@ const POLY_LIMIT: usize = 64;
 
 /// One monomial times every monomial of a polynomial: `head * poly_sum(qs)`.
 fn expand_row(
-    factors: &[Expr],
-    right: &[Vec<Expr>],
-) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
+    factors: &[Term],
+    right: &[Vec<Term>],
+) -> Result<(Vec<Vec<Term>>, Thm), Error> {
     let head = nest_mul(factors).ok_or(Error::Shape("expand_row: an empty product"))?;
     let first = &right[0];
     let (monomial, first_proof) = mono_mul(factors, first)?;
@@ -998,9 +998,9 @@ fn expand_row(
 
 /// Every monomial of the left polynomial times every monomial of the right one.
 fn expand_mul(
-    left: &[Vec<Expr>],
-    right: &[Vec<Expr>],
-) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
+    left: &[Vec<Term>],
+    right: &[Vec<Term>],
+) -> Result<(Vec<Vec<Term>>, Thm), Error> {
     let (row, row_proof) = expand_row(&left[0], right)?;
     if left.len() == 1 {
         return Ok((row, row_proof));
@@ -1025,9 +1025,9 @@ fn expand_mul(
 /// distributive law, and every other term is one monomial of one factor. Each
 /// monomial keeps its factors sorted, so two polynomials that are the same up to
 /// the order of their monomials have the same `key` once the lists are sorted.
-fn expand(term: &Expr) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
+fn expand(term: &Term) -> Result<(Vec<Vec<Term>>, Thm), Error> {
     match term {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (left, left_proof) = expand(a)?;
             let (right, right_proof) = expand(b)?;
             let mut monomials = left.clone();
@@ -1043,7 +1043,7 @@ fn expand(term: &Expr) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
             let app = append(&mono_terms(&left)?, &mono_terms(&right)?)?;
             Ok((monomials, recorder::trans(&joined, &app)?))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (left, left_proof) = expand(a)?;
             let (right, right_proof) = expand(b)?;
             if left.len() * right.len() > POLY_LIMIT {
@@ -1070,7 +1070,7 @@ fn expand(term: &Expr) -> Result<(Vec<Vec<Expr>>, Thm), Error> {
 /// `Ok(None)` is neither a normal form nor an error: the sort would have cost
 /// more than `SORT_WORK_LIMIT`, so nothing was built. The caller reads it as a
 /// stop, not as a reason to try the other route.
-fn normalise(term: &Expr) -> Result<Option<(Vec<Expr>, Thm)>, Error> {
+fn normalise(term: &Term) -> Result<Option<(Vec<Term>, Thm)>, Error> {
     let (monomials, start) = expand(term)?;
     sort_list(&mono_terms(&monomials)?, start)
 }
@@ -1352,12 +1352,12 @@ fn prove_inner(
 /// One side of the search: every term it reached, and the proof that the term it
 /// started from is equal to it.
 struct Frontier {
-    terms: std::collections::HashMap<String, (Expr, Thm)>,
+    terms: std::collections::HashMap<String, (Term, Thm)>,
     queue: Vec<String>,
 }
 
 impl Frontier {
-    fn start(term: &Expr) -> Result<Frontier, Error> {
+    fn start(term: &Term) -> Result<Frontier, Error> {
         let mut terms = std::collections::HashMap::new();
         terms.insert(key(term), (term.clone(), recorder::refl(term)?));
         Ok(Frontier { terms, queue: vec![key(term)] })
@@ -1366,8 +1366,8 @@ impl Frontier {
 
 /// Rewrite from both ends until the two sides reach the same term.
 fn meet_in_the_middle(
-    lhs: &Expr,
-    rhs: &Expr,
+    lhs: &Term,
+    rhs: &Term,
     assumed: &[Prop],
     limits: Limits,
 ) -> Result<Option<(Thm, usize)>, Error> {
@@ -1557,10 +1557,10 @@ pub fn prove_by_induction_in(
         if !recorder::mentions(body, variable) {
             continue;
         }
-        let at_zero = recorder::subst(body, variable, &Expr::Lit(0))?;
+        let at_zero = recorder::subst(body, variable, &Term::Lit(0))?;
         let Some(base) = prove_with_in(&at_zero, &[], env, limits)? else { continue };
         let at_successor =
-            recorder::subst(body, variable, &Expr::Succ(Box::new(Expr::var(variable))))?;
+            recorder::subst(body, variable, &Term::Succ(Box::new(Term::var(variable))))?;
         let Some(step) = prove_with_in(&at_successor, std::slice::from_ref(body), env, limits)? else {
             continue;
         };
@@ -2083,8 +2083,8 @@ theorem sum_under_succ (a b c : Nat) : S(a + b + c) = S(c + a + b) := by auto
         let applied = pi::Term::app(term, pi::Term::lit(3));
         let ty = pi::infer(&pi::Ctx::new(), &applied).expect("the application types");
         let expected = pi::Term::prop(Prop::Eq(
-            Expr::Lit(0) + Expr::Lit(3),
-            Expr::Lit(3),
+            Term::Lit(0) + Term::Lit(3),
+            Term::Lit(3),
         ));
         assert!(
             pi::def_eq(&ty, &expected).expect("both are terms"),
@@ -2134,7 +2134,7 @@ theorem double_eq (n : Nat) : double(n) = n + n := by auto"#;
         assert_eq!(checked.definitions, vec!["double".to_string()]);
         let outcome = &checked.outcomes[0];
         let proof = outcome.proof.as_ref().expect("the definitional equation is proved");
-        let body = Expr::var("n") + Expr::var("n");
+        let body = Term::var("n") + Term::var("n");
         assert_eq!(
             proof.theorem.concl(),
             &Prop::All("n".into(), Box::new(Prop::Eq(body.clone(), body))),
@@ -2264,7 +2264,7 @@ theorem nonempty_three : nonempty(3) := by auto"#;
         let proof = outcome.proof.as_ref().expect("the statement is proved");
         assert_eq!(
             proof.theorem.concl(),
-            &Prop::Eq(Expr::lit(0) + Expr::lit(0), Expr::lit(0)),
+            &Prop::Eq(Term::lit(0) + Term::lit(0), Term::lit(0)),
             "the kernel sees the body, not the name"
         );
         for outcome in &checked.outcomes {
@@ -2315,11 +2315,11 @@ def length (xs : List) : Nat := match xs with
         assert_eq!(function.cases.len(), 2);
 
         // It computes: `length(cons(7, nil))` is `1`, by delta and iota.
-        let cons = Expr::Sym("cons".to_string(), vec![Expr::lit(7), Expr::Sym("nil".to_string(), vec![])]);
-        let call = Expr::Sym("length".to_string(), vec![cons]);
+        let cons = Term::Sym("cons".to_string(), vec![Term::lit(7), Term::Sym("nil".to_string(), vec![])]);
+        let call = Term::Sym("length".to_string(), vec![cons]);
         assert_eq!(
             env.normalize(&call).expect("it normalizes"),
-            Expr::lit(1),
+            Term::lit(1),
             "a defined function and its value are the same term"
         );
     }
@@ -2510,7 +2510,7 @@ def even (xs : List) : Nat := match xs with
     fn rewrite_library_artifacts_replay() {
         let mut replayed = 0;
         for rule in library() {
-            let args = rule.vars.iter().map(|var| Expr::var(var)).collect::<Vec<_>>();
+            let args = rule.vars.iter().map(|var| Term::var(var)).collect::<Vec<_>>();
             let t = (rule.build)(&args).expect(rule.name);
             let text = recorder::emit(&t).expect(rule.name);
             let report = roundtrip(&t, &text);
@@ -2526,7 +2526,7 @@ def even (xs : List) : Nat := match xs with
         let t = crate::peano::add_zero().unwrap();
         let report = roundtrip(&t, &recorder::emit(&t).unwrap());
         assert_eq!((report.assumptions, report.remaining_hypotheses.len()), (1, 0));
-        let t = recorder::assume(Prop::Eq(Expr::var("a"), Expr::var("b"))).unwrap();
+        let t = recorder::assume(Prop::Eq(Term::var("a"), Term::var("b"))).unwrap();
         let report = roundtrip(&t, &recorder::emit(&t).unwrap());
         assert_eq!((report.assumptions, report.remaining_hypotheses.len()), (1, 1));
     }
@@ -2622,7 +2622,7 @@ def even (xs : List) : Nat := match xs with
             other => other,
         };
         match body {
-            Prop::Pow(_, Expr::Lit(2), _) => {}
+            Prop::Pow(_, Term::Lit(2), _) => {}
             other => panic!("expected Pow(a, 2, a * a), got {}", crate::peano::show(other)),
         }
         assert!(outcomes[0].solved(), "a power goal is computed forward now");
@@ -2637,7 +2637,7 @@ def even (xs : List) : Nat := match xs with
         let nat = Prop::AllOf(
             "Nat".to_string(),
             vec!["n".to_string()],
-            Box::new(Prop::Eq(Expr::var("n"), Expr::var("n"))),
+            Box::new(Prop::Eq(Term::var("n"), Term::var("n"))),
         );
         let empty = crate::data::Env::new();
         assert_eq!(
@@ -2645,14 +2645,14 @@ def even (xs : List) : Nat := match xs with
             pi::Term::pi(
                 "n",
                 pi::Term::nat(),
-                pi::Term::prop(Prop::Eq(Expr::var("n"), Expr::var("n"))),
+                pi::Term::prop(Prop::Eq(Term::var("n"), Term::var("n"))),
             )
         );
 
         let c3 = Prop::AllOf(
             "C3".to_string(),
             vec!["x".to_string()],
-            Box::new(Prop::Eq(Expr::var("x"), Expr::var("x"))),
+            Box::new(Prop::Eq(Term::var("x"), Term::var("x"))),
         );
         let refusal = to_pi_type(&c3, &empty).expect_err("`C3` has no Pi type without an env");
         assert!(refusal.contains("not a type in the Pi layer"), "{refusal}");
@@ -2667,7 +2667,7 @@ def even (xs : List) : Nat := match xs with
             pi::Term::pi(
                 "x",
                 pi::Term::declared("C3"),
-                pi::Term::prop(Prop::Eq(Expr::var("x"), Expr::var("x"))),
+                pi::Term::prop(Prop::Eq(Term::var("x"), Term::var("x"))),
             )
         );
         assert_eq!(
@@ -2680,7 +2680,7 @@ def even (xs : List) : Nat := match xs with
         let arrow = Prop::AllOf(
             "C3 -> C3".to_string(),
             vec!["f".to_string()],
-            Box::new(Prop::Eq(Expr::var("f"), Expr::var("f"))),
+            Box::new(Prop::Eq(Term::var("f"), Term::var("f"))),
         );
         let bridged = to_pi_type(&arrow, &declared_env).expect("the arrow bridges");
         assert_eq!(
@@ -2688,14 +2688,14 @@ def even (xs : List) : Nat := match xs with
             pi::Term::pi(
                 "f",
                 pi::Term::pi("_", pi::Term::declared("C3"), pi::Term::declared("C3")),
-                pi::Term::prop(Prop::Eq(Expr::var("f"), Expr::var("f"))),
+                pi::Term::prop(Prop::Eq(Term::var("f"), Term::var("f"))),
             )
         );
 
         let z = Prop::AllOf(
             "Z".to_string(),
             vec!["a".to_string(), "b".to_string()],
-            Box::new(Prop::Eq(Expr::var("a"), Expr::var("a"))),
+            Box::new(Prop::Eq(Term::var("a"), Term::var("a"))),
         );
         let refusal = to_pi_type(&z, &empty).expect_err("`Z` is a quotient, not a Pi type");
         assert!(refusal.contains("not a type in the Pi layer"), "{refusal}");
@@ -2718,8 +2718,8 @@ def even (xs : List) : Nat := match xs with
                 "b",
                 pi::Term::nat(),
                 pi::Term::prop(Prop::Eq(
-                    Expr::var("a") + Expr::var("b"),
-                    Expr::var("b") + Expr::var("a"),
+                    Term::var("a") + Term::var("b"),
+                    Term::var("b") + Term::var("a"),
                 )),
             ),
         );
@@ -2764,7 +2764,7 @@ def even (xs : List) : Nat := match xs with
             "a".to_string(),
             Box::new(Prop::All(
                 "b".to_string(),
-                Box::new(Prop::Eq(Expr::var("a") + Expr::var("b"), Expr::var("a"))),
+                Box::new(Prop::Eq(Term::var("a") + Term::var("b"), Term::var("a"))),
             )),
         );
         let mut body = &false_goal;
@@ -2782,11 +2782,11 @@ def even (xs : List) : Nat := match xs with
         // The same decision must not touch a goal it cannot decide: `a + b = b + a`
         // has one normal form, and `2 * a = a + a` is outside the fragment because
         // a coefficient is not a monomial - so it is left to the search.
-        let commute = Prop::Eq(Expr::var("a") + Expr::var("b"), Expr::var("b") + Expr::var("a"));
+        let commute = Prop::Eq(Term::var("a") + Term::var("b"), Term::var("b") + Term::var("a"));
         assert!(!refuted(&commute), "the normal forms are the same");
         let coefficients = Prop::Eq(
-            Expr::Lit(2) * Expr::var("a"),
-            Expr::var("a") + Expr::var("a"),
+            Term::Lit(2) * Term::var("a"),
+            Term::var("a") + Term::var("a"),
         );
         assert!(!refuted(&coefficients), "a numeral is outside the fragment");
     }
@@ -2799,7 +2799,7 @@ def even (xs : List) : Nat := match xs with
         // successor, and `recorder::induction` between them.
         let statement = Prop::All(
             "a".to_string(),
-            Box::new(Prop::Eq(Expr::var("a") + Expr::Lit(0), Expr::var("a"))),
+            Box::new(Prop::Eq(Term::var("a") + Term::Lit(0), Term::var("a"))),
         );
         let proof = prove_by_induction(&statement, Limits::default())
             .expect("the induction path answers")
@@ -2812,7 +2812,7 @@ def even (xs : List) : Nat := match xs with
     fn induction_refuses_a_goal_that_is_not_a_law() {
         let statement = Prop::All(
             "a".to_string(),
-            Box::new(Prop::Eq(Expr::var("a") + Expr::var("b"), Expr::var("a"))),
+            Box::new(Prop::Eq(Term::var("a") + Term::var("b"), Term::var("a"))),
         );
         let limits = Limits { depth: 2, budget: 200 };
         assert!(prove_by_induction(&statement, limits)

@@ -122,7 +122,7 @@ macro_rules! under {
 ///
 /// ```ignore
 /// let step = given!(p.clone(), |ih| {
-///     chain(&[succ_add_ax(&m, &Expr::lit(0))?, succ_congr(&ih)?])
+///     chain(&[succ_add_ax(&m, &Term::lit(0))?, succ_congr(&ih)?])
 /// })?;
 /// ```
 #[macro_export]
@@ -162,7 +162,7 @@ pub fn assume_at_fresh(exists: &Thm, fresh: &str) -> Result<Thm, Error> {
     let Prop::Exists(name, body) = exists.concl() else {
         return Err(Error::Shape("open: the theorem is not an existential"));
     };
-    let assumed = crate::kernel::subst(body, name, &crate::kernel::Expr::var(fresh))?;
+    let assumed = crate::kernel::subst(body, name, &crate::kernel::Term::var(fresh))?;
     crate::recorder::assume(assumed)
 }
 
@@ -193,7 +193,7 @@ where
     }
     let mut hyps: Vec<Thm> = Vec::with_capacity(names.len());
     for i in 0..names.len() {
-        let assumed = crate::kernel::subst(&bodies[i], &names[i], &Expr::var(&names[i]))?;
+        let assumed = crate::kernel::subst(&bodies[i], &names[i], &Term::var(&names[i]))?;
         hyps.push(crate::recorder::assume(assumed)?);
     }
     let mut out = k(&hyps)?;
@@ -218,7 +218,7 @@ pub fn wrap(body: &Thm, template: &Thm) -> Result<Thm, Error> {
     let mut out = body.clone();
     for name in names.iter().rev() {
         let p = out.concl().clone();
-        out = crate::recorder::exists_intro(&p, name, &Expr::var(name), &out)?;
+        out = crate::recorder::exists_intro(&p, name, &Term::var(name), &out)?;
     }
     Ok(out)
 }
@@ -237,7 +237,7 @@ pub fn wrap_at(body: &Thm, names: &[&str]) -> Result<Thm, Error> {
     let mut out = body.clone();
     for name in names.iter().rev() {
         let p = out.concl().clone();
-        out = crate::recorder::exists_intro(&p, name, &Expr::var(name), &out)?;
+        out = crate::recorder::exists_intro(&p, name, &Term::var(name), &out)?;
     }
     Ok(out)
 }
@@ -277,7 +277,7 @@ macro_rules! exists_at {
     ($body:expr, $name:expr, $witness:expr, $proof:expr) => {{
         let __exists_body: $crate::kernel::Prop = $body;
         let __exists_name: &str = $name;
-        let __exists_witness: $crate::kernel::Expr = $witness;
+        let __exists_witness: $crate::kernel::Term = $witness;
         let __exists_proof = $proof;
         $crate::recorder::exists_intro(&__exists_body, __exists_name, &__exists_witness, &__exists_proof)
     }};
@@ -347,17 +347,17 @@ pub enum Side {
 /// &inner)` on the right, `add_congr(&inner, &refl(other))` on the left, and
 /// `mul_congr` for a product. Nothing else is called, so the derivation is the
 /// same tree the hand-written spelling builds.
-pub fn rewrite_at(term: &Expr, path: &[Side], eq: &Thm) -> Result<Thm, Error> {
+pub fn rewrite_at(term: &Term, path: &[Side], eq: &Thm) -> Result<Thm, Error> {
     rewrite_in(term, path, eq, false)
 }
 
 /// The same with the equation read the other way round: `sym` at the leaf, where
 /// a proof writes it.
-pub fn rewrite_back_at(term: &Expr, path: &[Side], eq: &Thm) -> Result<Thm, Error> {
+pub fn rewrite_back_at(term: &Term, path: &[Side], eq: &Thm) -> Result<Thm, Error> {
     rewrite_in(term, path, eq, true)
 }
 
-fn rewrite_in(term: &Expr, path: &[Side], eq: &Thm, back: bool) -> Result<Thm, Error> {
+fn rewrite_in(term: &Term, path: &[Side], eq: &Thm, back: bool) -> Result<Thm, Error> {
     let Prop::Eq(l, r) = eq.concl() else {
         return Err(Error::Shape("rewrite: the theorem is not an equation"));
     };
@@ -371,27 +371,27 @@ fn rewrite_in(term: &Expr, path: &[Side], eq: &Thm, back: bool) -> Result<Thm, E
         return if back { crate::recorder::sym(eq) } else { Ok(eq.clone()) };
     }
     match (term, path[0]) {
-        (Expr::Add(left, right), Side::L) => {
+        (Term::Add(left, right), Side::L) => {
             let inner = rewrite_in(left, &path[1..], eq, back)?;
             let other = crate::recorder::refl(right)?;
             crate::recorder::add_congr(&inner, &other)
         }
-        (Expr::Add(left, right), Side::R) => {
+        (Term::Add(left, right), Side::R) => {
             let other = crate::recorder::refl(left)?;
             let inner = rewrite_in(right, &path[1..], eq, back)?;
             crate::recorder::add_congr(&other, &inner)
         }
-        (Expr::Mul(left, right), Side::L) => {
+        (Term::Mul(left, right), Side::L) => {
             let inner = rewrite_in(left, &path[1..], eq, back)?;
             let other = crate::recorder::refl(right)?;
             crate::recorder::mul_congr(&inner, &other)
         }
-        (Expr::Mul(left, right), Side::R) => {
+        (Term::Mul(left, right), Side::R) => {
             let other = crate::recorder::refl(left)?;
             let inner = rewrite_in(right, &path[1..], eq, back)?;
             crate::recorder::mul_congr(&other, &inner)
         }
-        (Expr::Succ(inner_term), Side::L) => {
+        (Term::Succ(inner_term), Side::L) => {
             let t = rewrite_in(inner_term, &path[1..], eq, back)?;
             crate::recorder::succ_congr(&t)
         }
@@ -405,7 +405,7 @@ fn rewrite_in(term: &Expr, path: &[Side], eq: &Thm, back: bool) -> Result<Thm, E
 #[macro_export]
 macro_rules! rewrite {
     ($term:expr, [$($side:ident),*], $eq:expr) => {{
-        let __rw_term: $crate::kernel::Expr = $term;
+        let __rw_term: $crate::kernel::Term = $term;
         let __rw_path: &[$crate::tactics::Side] = &[$($crate::tactics::Side::$side),*];
         let __rw_eq = $eq;
         $crate::tactics::rewrite_at(&__rw_term, __rw_path, &__rw_eq)
@@ -416,14 +416,14 @@ macro_rules! rewrite {
 #[macro_export]
 macro_rules! rewrite_back {
     ($term:expr, [$($side:ident),*], $eq:expr) => {{
-        let __rw_term: $crate::kernel::Expr = $term;
+        let __rw_term: $crate::kernel::Term = $term;
         let __rw_path: &[$crate::tactics::Side] = &[$($crate::tactics::Side::$side),*];
         let __rw_eq = $eq;
         $crate::tactics::rewrite_back_at(&__rw_term, __rw_path, &__rw_eq)
     }};
 }
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 
 // --- The goal stack --------------------------------------------------------
 
@@ -821,7 +821,7 @@ impl Tactic for AddComm {
         let Prop::Eq(left, right) = goal.target() else {
             return Ok(None);
         };
-        let (Expr::Add(x, y), Expr::Add(p, q)) = (left, right) else {
+        let (Term::Add(x, y), Term::Add(p, q)) = (left, right) else {
             return Ok(None);
         };
         if x == q && y == p {
@@ -890,15 +890,15 @@ impl Tactic for ExistsWitness {
 
 /// The terms a witness is taken from: the binders in scope, and the two literals a
 /// witness usually is. Nothing is built here, which is the whole limit of the tactic.
-fn witnesses(goal: &Goal) -> Vec<Expr> {
-    let mut out: Vec<Expr> = Vec::new();
+fn witnesses(goal: &Goal) -> Vec<Term> {
+    let mut out: Vec<Term> = Vec::new();
     for hyp in goal.hyps() {
         if let Hyp::Var(name) = hyp {
-            out.push(Expr::var(name.as_str()));
+            out.push(Term::var(name.as_str()));
         }
     }
-    out.push(Expr::lit(0));
-    out.push(Expr::lit(1));
+    out.push(Term::lit(0));
+    out.push(Term::lit(1));
     out
 }
 
@@ -932,7 +932,7 @@ impl Tactic for ExistsHole {
         let Some(hole) = fresh_hole(goal) else {
             return Ok(None);
         };
-        let witness = Expr::var(&hole);
+        let witness = Term::var(&hole);
         let Ok(sub) = crate::kernel::subst(body, name, &witness) else {
             return Ok(None);
         };
@@ -944,7 +944,7 @@ impl Tactic for ExistsHole {
                 [only] => crate::recorder::exists_intro(
                     &body,
                     &name,
-                    &Expr::var(&hole),
+                    &Term::var(&hole),
                     only,
                 ),
                 _ => Err(Error::Shape("exists_hole: one witness takes one subgoal")),
@@ -1024,8 +1024,8 @@ fn refute_by_computing(prop: &Prop, by: &Thm) -> Option<Thm> {
 /// A proof of `false` from this hypothesis, when the shape is one this entry knows.
 fn refutes(prop: &Prop, by: &Thm) -> Option<Thm> {
     match prop {
-        Prop::Eq(Expr::Lit(m), Expr::Lit(n)) if m != n => crate::recorder::lit_ne(by).ok(),
-        Prop::Eq(Expr::Succ(_), Expr::Lit(0)) => crate::recorder::succ_ne_zero(by).ok(),
+        Prop::Eq(Term::Lit(m), Term::Lit(n)) if m != n => crate::recorder::lit_ne(by).ok(),
+        Prop::Eq(Term::Succ(_), Term::Lit(0)) => crate::recorder::succ_ne_zero(by).ok(),
         // An equation whose sides are numerals once they are computed: `1 + 0 = 0 + 2` is
         // `1 = 2`, and `lit_ne` refutes that.
         Prop::Eq(_, _) => refute_by_computing(prop, by),
@@ -1087,9 +1087,9 @@ impl Tactic for Induct {
         }
         let var = var.clone();
         let body = (**body).clone();
-        let at_zero = crate::kernel::subst(&body, &var, &Expr::lit(0))?;
+        let at_zero = crate::kernel::subst(&body, &var, &Term::lit(0))?;
         let at_succ =
-            crate::kernel::subst(&body, &var, &Expr::Succ(Box::new(Expr::var(&var))))?;
+            crate::kernel::subst(&body, &var, &Term::Succ(Box::new(Term::var(&var))))?;
         let hyp = crate::recorder::assume(body.clone())?;
         Ok(Some(Outcome::Split {
             goals: vec![
@@ -1337,16 +1337,16 @@ impl Tactic for Eval {
 /// is the case where the sides never meet, so this subsumes it rather than
 /// replacing it. Nothing is searched: at each node the two terms are compared and
 /// the recursion takes the one branch the comparison allows.
-fn eval_pair(l: &Expr, r: &Expr) -> Result<Thm, Error> {
+fn eval_pair(l: &Term, r: &Term) -> Result<Thm, Error> {
     if l == r {
         return crate::recorder::refl(l);
     }
     match (l, r) {
-        (Expr::Add(a, b), Expr::Add(c, d)) if a == c => {
+        (Term::Add(a, b), Term::Add(c, d)) if a == c => {
             let inner = eval_pair(b, d)?;
             crate::recorder::add_congr(&crate::recorder::refl(a)?, &inner)
         }
-        (Expr::Mul(a, b), Expr::Mul(c, d)) if a == c => {
+        (Term::Mul(a, b), Term::Mul(c, d)) if a == c => {
             let inner = eval_pair(b, d)?;
             crate::recorder::mul_congr(&crate::recorder::refl(a)?, &inner)
         }
@@ -1360,10 +1360,10 @@ fn eval_pair(l: &Expr, r: &Expr) -> Result<Thm, Error> {
             }
             // One side already a numeral: the computed proof of the other side is
             // the proof of the goal, with no `trans` and no `sym` to carry it.
-            if matches!(r, Expr::Lit(_)) {
+            if matches!(r, Term::Lit(_)) {
                 return Ok(lp);
             }
-            if matches!(l, Expr::Lit(_)) {
+            if matches!(l, Term::Lit(_)) {
                 return crate::recorder::sym(&rp);
             }
             crate::peano::chain(&[lp, crate::recorder::sym(&rp)?])
@@ -1372,20 +1372,20 @@ fn eval_pair(l: &Expr, r: &Expr) -> Result<Thm, Error> {
 }
 
 /// Whether a term is a numeral expression: literals combined by `+` and `*`.
-fn closed(e: &Expr) -> bool {
+fn closed(e: &Term) -> bool {
     match e {
-        Expr::Lit(_) => true,
-        Expr::Add(a, b) | Expr::Mul(a, b) => closed(a) && closed(b),
+        Term::Lit(_) => true,
+        Term::Add(a, b) | Term::Mul(a, b) => closed(a) && closed(b),
         _ => false,
     }
 }
 
 /// `e = Lit(v)`, with the numeral steps that compute it.
-pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
+pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
     match e {
-        Expr::Lit(n) => Ok((*n, crate::recorder::refl(e)?)),
-        Expr::Add(a, b) if matches!(**a, Expr::Lit(_)) && matches!(**b, Expr::Lit(_)) => {
-            let (Expr::Lit(va), Expr::Lit(vb)) = (&**a, &**b) else {
+        Term::Lit(n) => Ok((*n, crate::recorder::refl(e)?)),
+        Term::Add(a, b) if matches!(**a, Term::Lit(_)) && matches!(**b, Term::Lit(_)) => {
+            let (Term::Lit(va), Term::Lit(vb)) = (&**a, &**b) else {
                 return Err(Error::Shape("eval: a literal is not a literal"));
             };
             let step = crate::recorder::eval_lit(crate::kernel::Op::Add, *va, *vb)?;
@@ -1394,7 +1394,7 @@ pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
             Ok((value, step))
         }
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (va, pa) = eval_closed(a)?;
             let (vb, pb) = eval_closed(b)?;
             let cong = crate::recorder::add_congr(&pa, &pb)?;
@@ -1404,8 +1404,8 @@ pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
             Ok((value, crate::peano::chain(&[cong, step])?))
         }
-        Expr::Mul(a, b) if matches!(**a, Expr::Lit(_)) && matches!(**b, Expr::Lit(_)) => {
-            let (Expr::Lit(va), Expr::Lit(vb)) = (&**a, &**b) else {
+        Term::Mul(a, b) if matches!(**a, Term::Lit(_)) && matches!(**b, Term::Lit(_)) => {
+            let (Term::Lit(va), Term::Lit(vb)) = (&**a, &**b) else {
                 return Err(Error::Shape("eval: a literal is not a literal"));
             };
             let step = crate::recorder::eval_lit(crate::kernel::Op::Mul, *va, *vb)?;
@@ -1414,7 +1414,7 @@ pub fn eval_closed(e: &Expr) -> Result<(u128, Thm), Error> {
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
             Ok((value, step))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (va, pa) = eval_closed(a)?;
             let (vb, pb) = eval_closed(b)?;
             let cong = crate::recorder::mul_congr(&pa, &pb)?;
@@ -1618,19 +1618,19 @@ impl Tactic for RewriteIn {
 ///
 /// A node equal to the subject is recorded and not descended into: rewriting it is
 /// the step, and the paths inside it are other steps.
-fn paths_where(term: &Expr, subject: &Expr, path: &mut Vec<Side>, out: &mut Vec<Vec<Side>>) {
+fn paths_where(term: &Term, subject: &Term, path: &mut Vec<Side>, out: &mut Vec<Vec<Side>>) {
     if term == subject {
         out.push(path.clone());
         return;
     }
     match term {
-        Expr::Var(_) | Expr::Lit(_) => {}
-        Expr::Succ(inner) => {
+        Term::Var(_) | Term::Lit(_) => {}
+        Term::Succ(inner) => {
             path.push(Side::L);
             paths_where(inner, subject, path, out);
             path.pop();
         }
-        Expr::Add(l, r) | Expr::Mul(l, r) => {
+        Term::Add(l, r) | Term::Mul(l, r) => {
             path.push(Side::L);
             paths_where(l, subject, path, out);
             path.pop();
@@ -1638,14 +1638,14 @@ fn paths_where(term: &Expr, subject: &Expr, path: &mut Vec<Side>, out: &mut Vec<
             paths_where(r, subject, path, out);
             path.pop();
         }
-        Expr::App(_, args) | Expr::Sym(_, args) => {
+        Term::App(_, args) | Term::Sym(_, args) => {
             for arg in args {
                 path.push(Side::L);
                 paths_where(arg, subject, path, out);
                 path.pop();
             }
         }
-        Expr::Apply(head, args) => {
+        Term::Apply(head, args) => {
             path.push(Side::L);
             paths_where(head, subject, path, out);
             path.pop();
@@ -1703,11 +1703,11 @@ impl Tactic for RewriteLaw {
                     continue;
                 }
                 let pattern = if reversed { &rule.rhs } else { &rule.lhs };
-                let mut bound: Vec<Option<Expr>> = vec![None; rule.vars.len()];
+                let mut bound: Vec<Option<Term>> = vec![None; rule.vars.len()];
                 if !crate::prove::match_pattern(pattern, left, &rule.vars, &mut bound) {
                     continue;
                 }
-                let Some(arguments) = bound.into_iter().collect::<Option<Vec<Expr>>>() else {
+                let Some(arguments) = bound.into_iter().collect::<Option<Vec<Term>>>() else {
                     continue;
                 };
                 let Ok(theorem) = rule.build_at(&arguments) else { continue };
@@ -1765,11 +1765,11 @@ impl Tactic for ExactLaw<'_> {
             return Ok(None);
         };
         let Prop::Eq(left, _) = goal.target() else { return Ok(None) };
-        let mut bound: Vec<Option<Expr>> = vec![None; rule.vars.len()];
+        let mut bound: Vec<Option<Term>> = vec![None; rule.vars.len()];
         if !crate::prove::match_pattern(&rule.lhs, left, &rule.vars, &mut bound) {
             return Ok(None);
         }
-        let Some(arguments) = bound.into_iter().collect::<Option<Vec<Expr>>>() else {
+        let Some(arguments) = bound.into_iter().collect::<Option<Vec<Term>>>() else {
             return Ok(None);
         };
         let Ok(theorem) = rule.build_at(&arguments) else { return Ok(None) };
@@ -1876,7 +1876,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::Expr;
+    use crate::kernel::Term;
     use crate::recorder;
 
     /// `forall n0. forall n1. ... body`, the names outermost first.
@@ -1899,7 +1899,7 @@ mod tests {
 
     #[test]
     fn intros_answers_with_a_subgoal_and_not_a_theorem() {
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let body = Prop::Eq(x.clone(), x);
         let goal = Goal::new(statement(&["a", "b"], body.clone()));
         let Some(Outcome::Split { goals, .. }) = Intros.apply(&goal).unwrap() else {
@@ -1913,7 +1913,7 @@ mod tests {
 
     #[test]
     fn intros_does_not_apply_to_a_goal_with_no_binder_left() {
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let goal = Goal::new(Prop::Eq(x.clone(), x));
         assert!(Intros.apply(&goal).unwrap().is_none());
     }
@@ -1925,7 +1925,7 @@ mod tests {
         let names = [
             "a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "e1", "e2", "f1", "f2",
         ];
-        let v = Expr::var("v");
+        let v = Term::var("v");
         let body = recorder::refl(&v).unwrap();
         let goal = Goal::new(statement(&names, body.concl().clone()));
         let scripted = run(&Intros, goal, &|leaf| {
@@ -1948,7 +1948,7 @@ mod tests {
     #[test]
     fn every_binder_chain_length_keeps_the_counts() {
         let names = ["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"];
-        let v = Expr::var("v");
+        let v = Term::var("v");
         let body = recorder::refl(&v).unwrap();
         for len in 0..=names.len() {
             let used = &names[..len];
@@ -1968,7 +1968,7 @@ mod tests {
 
     /// `at!` writes `?`, so it needs a function that returns a `Result`; the
     /// test's own body is where the comparison is.
-    fn at_three(lemma: &Thm, x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
+    fn at_three(lemma: &Thm, x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
         crate::at!(lemma.clone(), x, y, z)
     }
 
@@ -1978,12 +1978,12 @@ mod tests {
         // written in one expression, six times, against `at!`.
         let lemma = crate::order::le_antisym().unwrap();
         let terms = [
-            (Expr::lit(1), Expr::lit(2), Expr::lit(3)),
-            (Expr::var("a"), Expr::var("b"), Expr::var("c")),
-            (Expr::var("x"), Expr::lit(0), Expr::var("y")),
-            (Expr::var("p"), Expr::var("q"), Expr::var("p")),
-            (Expr::lit(7), Expr::var("m"), Expr::lit(7)),
-            (Expr::var("u"), Expr::var("v"), Expr::var("w")),
+            (Term::lit(1), Term::lit(2), Term::lit(3)),
+            (Term::var("a"), Term::var("b"), Term::var("c")),
+            (Term::var("x"), Term::lit(0), Term::var("y")),
+            (Term::var("p"), Term::var("q"), Term::var("p")),
+            (Term::lit(7), Term::var("m"), Term::lit(7)),
+            (Term::var("u"), Term::var("v"), Term::var("w")),
         ];
         for (x, y, z) in terms {
             let manual = recorder::all_elim(
@@ -2006,11 +2006,11 @@ mod tests {
         crate::under!(premise, |h| { recorder::sym(&h) })
     }
 
-    fn under_ignoring(premise: Prop, x: &Expr) -> Result<Thm, Error> {
+    fn under_ignoring(premise: Prop, x: &Term) -> Result<Thm, Error> {
         crate::under!(premise, |_h| { recorder::refl(x) })
     }
 
-    fn open_ignoring(ex: Thm, x: &Expr) -> Result<Thm, Error> {
+    fn open_ignoring(ex: Thm, x: &Term) -> Result<Thm, Error> {
         crate::open!(ex, "q0", |_opened| { recorder::refl(x) })
     }
 
@@ -2025,10 +2025,10 @@ mod tests {
     #[test]
     fn rewrite_in_rewrites_the_node_the_path_names() {
         let (a, b, c, d) = (
-            Expr::var("a"),
-            Expr::var("b"),
-            Expr::var("c"),
-            Expr::var("d"),
+            Term::var("a"),
+            Term::var("b"),
+            Term::var("c"),
+            Term::var("d"),
         );
         let premise = Prop::Eq(b.clone(), d.clone());
         let target = Prop::Eq(a.clone() + b.clone(), c.clone());
@@ -2052,7 +2052,7 @@ mod tests {
     /// goal. Naming one node is what makes this land.
     #[test]
     fn rewrite_in_is_exact_when_the_replacement_already_occurs() {
-        let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
+        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
         let premise = Prop::Eq(a.clone(), b.clone());
         let target = Prop::Eq(a.clone() + b.clone(), c.clone());
         let (goal, _) = with_hypothesis(target.clone(), premise);
@@ -2073,8 +2073,8 @@ mod tests {
     /// reads it that way: `z_elim` turns `a - 0 = b - 0` into `a + 0 = b + 0`.
     #[test]
     fn rewrite_in_reads_an_integer_equality_as_the_equation_behind_it() {
-        let (a, b) = (Expr::var("a"), Expr::var("b"));
-        let zero = Expr::lit(0);
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        let zero = Term::lit(0);
         let premise = Prop::ZEq(a.clone(), zero.clone(), b.clone(), zero.clone());
         let target = Prop::Eq(a.clone() + zero.clone(), b.clone() + zero.clone());
         let (goal, _) = with_hypothesis(target.clone(), premise);
@@ -2094,7 +2094,7 @@ mod tests {
     /// Two places the equation fits is a decision the tactic does not take.
     #[test]
     fn rewrite_in_refuses_a_target_with_two_places_the_equation_fits() {
-        let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
+        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
         let premise = Prop::Eq(a.clone(), b.clone());
         let target = Prop::Eq(a.clone() + a.clone(), c.clone());
         let (goal, _) = with_hypothesis(target, premise);
@@ -2106,8 +2106,8 @@ mod tests {
 
     #[test]
     fn under_is_assume_then_imp_intro_and_nothing_else() {
-        let x = Expr::var("x");
-        let premise = Prop::Eq(x.clone(), Expr::lit(0));
+        let x = Term::var("x");
+        let premise = Prop::Eq(x.clone(), Term::lit(0));
         let scripted = under_sym(premise.clone()).unwrap();
         let manual = {
             let h = recorder::assume(premise.clone()).unwrap();
@@ -2122,8 +2122,8 @@ mod tests {
 
     #[test]
     fn under_refuses_a_body_that_ignores_the_hypothesis() {
-        let x = Expr::var("x");
-        let premise = Prop::Eq(x.clone(), Expr::lit(0));
+        let x = Term::var("x");
+        let premise = Prop::Eq(x.clone(), Term::lit(0));
         assert_eq!(
             under_ignoring(premise, &x).err(),
             Some(Error::Mismatch(
@@ -2134,8 +2134,8 @@ mod tests {
 
     #[test]
     fn open_refuses_a_branch_that_ignores_the_witness_and_a_theorem_that_is_not_an_exists() {
-        let x = Expr::var("x");
-        let exists = Prop::Exists("c".to_string(), Box::new(Prop::Eq(Expr::var("c"), x.clone())));
+        let x = Term::var("x");
+        let exists = Prop::Exists("c".to_string(), Box::new(Prop::Eq(Term::var("c"), x.clone())));
         let ex = recorder::assume(exists.clone()).unwrap();
         assert_eq!(
             open_ignoring(ex, &x).err(),
@@ -2153,10 +2153,10 @@ mod tests {
     #[test]
     fn a_two_level_rewrite_on_the_right_is_the_same_derivation() {
         let (x, y, w, z) = (
-            Expr::var("x"),
-            Expr::var("y"),
-            Expr::var("w"),
-            Expr::var("z"),
+            Term::var("x"),
+            Term::var("y"),
+            Term::var("w"),
+            Term::var("z"),
         );
         let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
         let term = x.clone() + (y.clone() + (w.clone() + z.clone()));
@@ -2174,7 +2174,7 @@ mod tests {
 
     #[test]
     fn a_rewrite_on_the_left_puts_the_proved_side_first() {
-        let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
+        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
         let lemma = crate::peano::add_comm_at(&a, &b).unwrap();
         let term = (a.clone() + b.clone()) + c.clone();
         let manual = recorder::add_congr(&lemma, &recorder::refl(&c).unwrap()).unwrap();
@@ -2185,7 +2185,7 @@ mod tests {
 
     #[test]
     fn a_backwards_rewrite_is_sym_at_the_leaf() {
-        let (x, w, z) = (Expr::var("x"), Expr::var("w"), Expr::var("z"));
+        let (x, w, z) = (Term::var("x"), Term::var("w"), Term::var("z"));
         let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
         let term = x.clone() + (z.clone() + w.clone());
         let manual =
@@ -2198,7 +2198,7 @@ mod tests {
 
     #[test]
     fn a_rewrite_refuses_a_path_that_does_not_name_the_side() {
-        let (x, w, z) = (Expr::var("x"), Expr::var("w"), Expr::var("z"));
+        let (x, w, z) = (Term::var("x"), Term::var("w"), Term::var("z"));
         let lemma = crate::peano::add_comm_at(&w, &z).unwrap();
         let wrong = x.clone() + x.clone();
         assert_eq!(
@@ -2215,8 +2215,8 @@ mod tests {
 
     #[test]
     fn a_leaf_that_proves_something_else_is_refused() {
-        let x = Expr::var("x");
-        let goal = Goal::new(statement(&["a"], Prop::Eq(x.clone(), Expr::lit(0))));
+        let x = Term::var("x");
+        let goal = Goal::new(statement(&["a"], Prop::Eq(x.clone(), Term::lit(0))));
         let other = recorder::refl(&x).unwrap();
         assert_eq!(
             run(&Intros, goal, &|_| Ok(other.clone())).err(),
@@ -2228,7 +2228,7 @@ mod tests {
     fn a_leaf_that_uses_a_hypothesis_out_of_scope_is_refused() {
         // The leaf proves the right proposition, from a hypothesis nobody put in
         // scope: the goal has no hypotheses at all.
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let assumed = Prop::Eq(x.clone(), x.clone());
         let hyp = recorder::assume(assumed.clone()).unwrap();
         let leaf = recorder::sym(&hyp).unwrap();
@@ -2251,7 +2251,7 @@ mod tests {
         }
 
         fn apply(&self, _goal: &Goal) -> Result<Option<Outcome>, Error> {
-            let x = Expr::var("x");
+            let x = Term::var("x");
             Ok(Some(Outcome::Split {
                 goals: Vec::new(),
                 build: Box::new(move |_| recorder::refl(&x)),
@@ -2261,8 +2261,8 @@ mod tests {
 
     #[test]
     fn a_builder_that_proves_something_else_is_refused() {
-        let x = Expr::var("x");
-        let goal = Goal::new(Prop::Eq(x.clone(), Expr::lit(0)));
+        let x = Term::var("x");
+        let goal = Goal::new(Prop::Eq(x.clone(), Term::lit(0)));
         assert_eq!(
             run(&BuilderThatLies, goal, &|_| Err(Error::Shape("no leaf was asked for"))).err(),
             Some(Error::Shape("goal: the theorem proves a different proposition"))
@@ -2288,13 +2288,13 @@ mod tests {
 
     #[test]
     fn a_tactic_that_closes_the_goal_is_accepted_only_when_it_proves_it() {
-        let x = Expr::var("x");
+        let x = Term::var("x");
         let closed = run(&TestRefl, Goal::new(Prop::Eq(x.clone(), x.clone())), &|_| {
             Err(Error::Shape("no leaf was asked for"))
         })
         .unwrap();
         assert_eq!(closed.steps(), 1);
-        let refused = run(&TestRefl, Goal::new(Prop::Eq(x.clone(), Expr::lit(0))), &|_| {
+        let refused = run(&TestRefl, Goal::new(Prop::Eq(x.clone(), Term::lit(0))), &|_| {
             Err(Error::Shape("no leaf was asked for"))
         });
         assert_eq!(refused.err(), Some(Error::Shape("no leaf was asked for")));

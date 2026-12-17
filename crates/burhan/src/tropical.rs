@@ -33,7 +33,7 @@
 //! `le_antisym` and the two congruences for the arithmetic. Nothing goes through
 //! `prove`, so no theorem here is prover-backed.
 
-use crate::kernel::{Error, Expr, Prop, Thm};
+use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, subst, sym};
 use crate::peano::{self, chain};
 use crate::subtract::min_rel;
@@ -42,28 +42,28 @@ use crate::subtract::min_rel;
 // `<=`, spelled the way `min_rel` spells it.
 
 /// The witness name `min_rel` binds its inequality with.
-fn k() -> Expr {
-    Expr::var("k")
+fn k() -> Term {
+    Term::var("k")
 }
 
 /// `x + k = y`, the body of `x <= y`.
-fn le_body(x: &Expr, y: &Expr) -> Prop {
+fn le_body(x: &Term, y: &Term) -> Prop {
     Prop::Eq(x.clone() + k(), y.clone())
 }
 
 /// `x <= y`: some `k` makes `x + k = y`.
-fn le(x: &Expr, y: &Expr) -> Prop {
+fn le(x: &Term, y: &Term) -> Prop {
     Prop::Exists("k".to_string(), Box::new(le_body(x, y)))
 }
 
 /// The two terms of an inequality, read back from the existential stating it.
-fn le_terms(t: &Thm) -> Result<(Expr, Expr), Error> {
+fn le_terms(t: &Thm) -> Result<(Term, Term), Error> {
     let body = match t.concl() {
         Prop::Exists(_, body) => body,
         _ => return Err(Error::Shape("le_terms: not an inequality")),
     };
     match &**body {
-        Prop::Eq(Expr::Add(x, _), y) => Ok(((**x).clone(), y.clone())),
+        Prop::Eq(Term::Add(x, _), y) => Ok(((**x).clone(), y.clone())),
         _ => Err(Error::Shape("le_terms: not an inequality")),
     }
 }
@@ -75,7 +75,7 @@ pub fn le_trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     if y != y_again {
         return Err(Error::Mismatch("le_trans: the middle terms differ"));
     }
-    let (fk, fj) = (Expr::var("__k"), Expr::var("__j"));
+    let (fk, fj) = (Term::var("__k"), Term::var("__j"));
     let h1 = assume(subst(&le_body(&x, &y), "k", &fk)?)?; // x + k = y
     let h2 = assume(subst(&le_body(&y, &z), "k", &fj)?)?; // y + j = z
     let step = chain(&[
@@ -100,7 +100,7 @@ pub fn le_of_eq_left(eq: &Thm, t: &Thm) -> Result<Thm, Error> {
             ))
         }
     };
-    let fresh = Expr::var("__k");
+    let fresh = Term::var("__k");
     let h = assume(subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
     let step = chain(&[
         add_congr(eq, &refl(&fresh)?)?, // x' + __k = x + __k
@@ -121,7 +121,7 @@ pub fn le_of_eq_right(t: &Thm, eq: &Thm) -> Result<Thm, Error> {
             ))
         }
     };
-    let fresh = Expr::var("__k");
+    let fresh = Term::var("__k");
     let h = assume(subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
     let step = chain(&[h, eq.clone()])?;                    // x + __k = y'
     let out = exists_intro(&le_body(&x, &y2), "k", &fresh, &step)?;
@@ -129,9 +129,9 @@ pub fn le_of_eq_right(t: &Thm, eq: &Thm) -> Result<Thm, Error> {
 }
 
 /// `x <= y`  |-  `a + x <= a + y`, same witness.
-pub fn add_le_left(t: &Thm, a: &Expr) -> Result<Thm, Error> {
+pub fn add_le_left(t: &Thm, a: &Term) -> Result<Thm, Error> {
     let (x, y) = le_terms(t)?;
-    let fresh = Expr::var("__k");
+    let fresh = Term::var("__k");
     let h = assume(subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
     let step = chain(&[
         peano::add_assoc_at(a, &x, &fresh)?, // (a + x) + __k = a + (x + __k)
@@ -157,10 +157,10 @@ pub fn le_antisym(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
             "le_antisym: the two inequalities are not x <= y and y <= x",
         ));
     }
-    let (fk, fj) = (Expr::var("__k"), Expr::var("__j"));
+    let (fk, fj) = (Term::var("__k"), Term::var("__j"));
     let h1 = assume(subst(&le_body(&x, &y), "k", &fk)?)?; // x + k = y
     let h2 = assume(subst(&le_body(&y, &x), "k", &fj)?)?; // y + j = x
-    let zero = Expr::lit(0);
+    let zero = Term::lit(0);
 
     let down = chain(&[
         add_congr(&h1, &refl(&fj)?)?, // (x + k) + j = y + j
@@ -198,7 +198,7 @@ pub fn le_antisym(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 /// zero witness and `m <= b` is the premise's own `a <= b` moved across the
 /// equation.
 pub fn min_is_the_least() -> Result<Thm, Error> {
-    let (a, b, m) = (Expr::var("a"), Expr::var("b"), Expr::var("m"));
+    let (a, b, m) = (Term::var("a"), Term::var("b"), Term::var("m"));
     let premise = min_rel(&a, &b, &m);
     let hyp = assume(premise.clone())?;
 
@@ -212,7 +212,7 @@ pub fn min_is_the_least() -> Result<Thm, Error> {
         Box::new(le(&b, &a)),
     );
 
-    let branch = |disjunct: &Prop, m_is: &Expr, _other_below: &Expr, first: bool| -> Result<Thm, Error> {
+    let branch = |disjunct: &Prop, m_is: &Term, _other_below: &Term, first: bool| -> Result<Thm, Error> {
         let h = assume(disjunct.clone())?;
         let eq = and_elim_left(&h)?; // m = m_is
         let other = and_elim_right(&h)?; // m_is <= other_below
@@ -220,7 +220,7 @@ pub fn min_is_the_least() -> Result<Thm, Error> {
         let here = exists_intro(
             &le_body(&m, m_is),
             "k",
-            &Expr::lit(0),
+            &Term::lit(0),
             &chain(&[peano::add_zero_at(&m)?, eq.clone()])?,
         )?;
         // `m <= other_below`: the premise's inequality moved across `m = m_is`
@@ -250,10 +250,10 @@ pub fn min_is_the_least() -> Result<Thm, Error> {
 /// `(a + b) + k = a + (b + k)`.
 pub fn add_distributes_over_min() -> Result<Thm, Error> {
     let (a, b, c, m) = (
-        Expr::var("a"),
-        Expr::var("b"),
-        Expr::var("c"),
-        Expr::var("m"),
+        Term::var("a"),
+        Term::var("b"),
+        Term::var("c"),
+        Term::var("m"),
     );
     let premise = min_rel(&b, &c, &m);
     let hyp = assume(premise.clone())?;
@@ -322,8 +322,8 @@ pub fn add_distributes_over_min() -> Result<Thm, Error> {
 /// two answers are the same number, or the answer on the left is the third
 /// number, and the inequalities the premises carry are what says which.
 pub fn min_assoc() -> Result<Thm, Error> {
-    let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
-    let (n, p, q) = (Expr::var("n"), Expr::var("p"), Expr::var("q"));
+    let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+    let (n, p, q) = (Term::var("n"), Term::var("p"), Term::var("q"));
 
     let p1 = min_rel(&b, &c, &n);
     let p2 = min_rel(&a, &n, &p);
@@ -465,7 +465,7 @@ pub fn min_assoc() -> Result<Thm, Error> {
 }
 
 /// `p = q` and `q <= c`  |-  `Min(q, c, p)`, through its first disjunct.
-pub fn min_left(p: &Expr, q: &Expr, c: &Expr, p_eq_q: &Thm, q_le_c: &Thm) -> Result<Thm, Error> {
+pub fn min_left(p: &Term, q: &Term, c: &Term, p_eq_q: &Thm, q_le_c: &Thm) -> Result<Thm, Error> {
     let half = and_intro(p_eq_q, q_le_c)?;
     let other = Prop::And(
         Box::new(Prop::Eq(p.clone(), c.clone())),
@@ -475,7 +475,7 @@ pub fn min_left(p: &Expr, q: &Expr, c: &Expr, p_eq_q: &Thm, q_le_c: &Thm) -> Res
 }
 
 /// `p = c` and `c <= q`  |-  `Min(q, c, p)`, through its second disjunct.
-pub fn min_right(p: &Expr, q: &Expr, c: &Expr, p_eq_c: &Thm, c_le_q: &Thm) -> Result<Thm, Error> {
+pub fn min_right(p: &Term, q: &Term, c: &Term, p_eq_c: &Thm, c_le_q: &Thm) -> Result<Thm, Error> {
     let half = and_intro(p_eq_c, c_le_q)?;
     let other = Prop::And(
         Box::new(Prop::Eq(p.clone(), q.clone())),
@@ -518,7 +518,7 @@ mod tests {
         let t = min_is_the_least().expect("min_is_the_least builds");
         println!("{}", t.measure_line());
         assert!(t.hyps().is_empty(), "the premise is discharged");
-        let (a, b, m) = (Expr::var("a"), Expr::var("b"), Expr::var("m"));
+        let (a, b, m) = (Term::var("a"), Term::var("b"), Term::var("m"));
         let want = Prop::Imp(
             Box::new(min_rel(&a, &b, &m)),
             Box::new(Prop::And(Box::new(le(&m, &a)), Box::new(le(&m, &b)))),
@@ -533,10 +533,10 @@ mod tests {
         println!("{}", t.measure_line());
         assert!(t.hyps().is_empty(), "the premise is discharged");
         let (a, b, c, m) = (
-            Expr::var("a"),
-            Expr::var("b"),
-            Expr::var("c"),
-            Expr::var("m"),
+            Term::var("a"),
+            Term::var("b"),
+            Term::var("c"),
+            Term::var("m"),
         );
         let (ab, ac, am) = (
             a.clone() + b.clone(),
@@ -556,8 +556,8 @@ mod tests {
         let t = min_assoc().expect("min_assoc builds");
         println!("{}", t.measure_line());
         assert!(t.hyps().is_empty(), "the three premises are discharged");
-        let (a, b, c) = (Expr::var("a"), Expr::var("b"), Expr::var("c"));
-        let (n, p, q) = (Expr::var("n"), Expr::var("p"), Expr::var("q"));
+        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+        let (n, p, q) = (Term::var("n"), Term::var("p"), Term::var("q"));
         let want = Prop::Imp(
             Box::new(min_rel(&b, &c, &n)),
             Box::new(Prop::Imp(

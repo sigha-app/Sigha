@@ -36,7 +36,7 @@
 //! them compares two different terms and none is a normal form.
 
 use crate::eisenstein::{align, element_eq, mul_coordinates, right_nest, Coords};
-use crate::kernel::{Error, Expr, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Op, Prop, Thm};
 use crate::recorder::{
     add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, eval_lit, exists_elim,
     exists_intro, imp_intro, lit_ne, mul_congr, refl, subst, succ_congr, succ_lit, sym, trans,
@@ -47,31 +47,31 @@ use crate::{peano, z};
 /// The four coordinates of an element, named `prefix1`..`prefix4`.
 fn coords(prefix: &str) -> Coords {
     Coords::new(
-        &Expr::var(&format!("{prefix}1")),
-        &Expr::var(&format!("{prefix}2")),
-        &Expr::var(&format!("{prefix}3")),
-        &Expr::var(&format!("{prefix}4")),
+        &Term::var(&format!("{prefix}1")),
+        &Term::var(&format!("{prefix}2")),
+        &Term::var(&format!("{prefix}3")),
+        &Term::var(&format!("{prefix}4")),
     )
 }
 
 /// The four coordinates of an element, from four names.
 fn named(names: [&str; 4]) -> Coords {
     Coords::new(
-        &Expr::var(names[0]),
-        &Expr::var(names[1]),
-        &Expr::var(names[2]),
-        &Expr::var(names[3]),
+        &Term::var(names[0]),
+        &Term::var(names[1]),
+        &Term::var(names[2]),
+        &Term::var(names[3]),
     )
 }
 
 /// `0` as an element.
 fn zero() -> Coords {
-    Coords::new(&Expr::lit(0), &Expr::lit(0), &Expr::lit(0), &Expr::lit(0))
+    Coords::new(&Term::lit(0), &Term::lit(0), &Term::lit(0), &Term::lit(0))
 }
 
 /// `1` as an element.
 fn one() -> Coords {
-    Coords::new(&Expr::lit(1), &Expr::lit(0), &Expr::lit(0), &Expr::lit(0))
+    Coords::new(&Term::lit(1), &Term::lit(0), &Term::lit(0), &Term::lit(0))
 }
 
 /// `x = 0`: both axes are the integer zero.
@@ -185,7 +185,7 @@ pub fn prime(x: &Coords) -> Prop {
 pub fn intro4(
     names: [&str; 4],
     body: &Prop,
-    witnesses: [Expr; 4],
+    witnesses: [Term; 4],
     proof: &Thm,
 ) -> Result<Thm, Error> {
     let mut t = proof.clone();
@@ -236,7 +236,7 @@ pub fn element_sym(x: &Thm) -> Result<Thm, Error> {
 
 
 /// The four terms of an integer equality.
-fn parts(t: &Thm) -> Result<(Expr, Expr, Expr, Expr), Error> {
+fn parts(t: &Thm) -> Result<(Term, Term, Term, Term), Error> {
     match t.concl() {
         Prop::ZEq(a, b, c, d) => Ok((a.clone(), b.clone(), c.clone(), d.clone())),
         _ => Err(Error::Shape("expected an equality of two integers")),
@@ -266,19 +266,19 @@ pub fn z_neg_congr(t: &Thm) -> Result<Thm, Error> {
 /// two different sums to it. A statement about `3` and `(1+w)(1-w)^2` is a
 /// statement about numerals, so the numerals are computed first with `eval_lit`
 /// and the two sides are compared afterwards.
-pub fn numeral_value(term: &Expr) -> Result<(Expr, Thm), Error> {
+pub fn numeral_value(term: &Term) -> Result<(Term, Thm), Error> {
     let value = match term {
-        Expr::Add(a, b) | Expr::Mul(a, b) => {
+        Term::Add(a, b) | Term::Mul(a, b) => {
             let (left, left_proof) = numeral_value(a)?;
             let (right, right_proof) = numeral_value(b)?;
             let joined = match term {
-                Expr::Add(..) => add_congr(&left_proof, &right_proof)?,
+                Term::Add(..) => add_congr(&left_proof, &right_proof)?,
                 _ => mul_congr(&left_proof, &right_proof)?,
             };
             match (&left, &right) {
-                (Expr::Lit(m), Expr::Lit(n)) => {
+                (Term::Lit(m), Term::Lit(n)) => {
                     let op = match term {
-                        Expr::Add(..) => Op::Add,
+                        Term::Add(..) => Op::Add,
                         _ => Op::Mul,
                     };
                     let computed = eval_lit(op, *m, *n)?;
@@ -306,17 +306,17 @@ pub fn numeral_value(term: &Expr) -> Result<(Expr, Thm), Error> {
 
 /// `-1` as an element.
 fn minus_one() -> Coords {
-    Coords::new(&Expr::lit(0), &Expr::lit(1), &Expr::lit(0), &Expr::lit(0))
+    Coords::new(&Term::lit(0), &Term::lit(1), &Term::lit(0), &Term::lit(0))
 }
 
 /// `w` as an element.
 fn omega() -> Coords {
-    Coords::new(&Expr::lit(0), &Expr::lit(0), &Expr::lit(1), &Expr::lit(0))
+    Coords::new(&Term::lit(0), &Term::lit(0), &Term::lit(1), &Term::lit(0))
 }
 
 /// `-w` as an element.
 fn minus_omega() -> Coords {
-    Coords::new(&Expr::lit(0), &Expr::lit(0), &Expr::lit(0), &Expr::lit(1))
+    Coords::new(&Term::lit(0), &Term::lit(0), &Term::lit(0), &Term::lit(1))
 }
 
 
@@ -374,8 +374,8 @@ pub fn four_units_are_distinct() -> Result<Thm, Error> {
 
 /// A rational integer `p` as an element of `Z[w]`: the real axis and nothing on
 /// the `w` axis.
-pub fn rational(p: &Expr) -> Coords {
-    Coords::new(p, &Expr::lit(0), &Expr::lit(0), &Expr::lit(0))
+pub fn rational(p: &Term) -> Coords {
+    Coords::new(p, &Term::lit(0), &Term::lit(0), &Term::lit(0))
 }
 
 
@@ -384,8 +384,8 @@ pub fn rational(p: &Expr) -> Coords {
 /// The right side is the pair statement, not a statement about each natural: the
 /// real coordinate is the integer `z1 - z2`, so `p` dividing it is
 /// `ZEq(z1, z2, p*a, p*b)` with the two quotients written down.
-pub fn rational_coordinate_divides(p: &Expr, z: &Coords) -> Prop {
-    let (a, b, c, d) = (Expr::var("a"), Expr::var("b"), Expr::var("c"), Expr::var("d"));
+pub fn rational_coordinate_divides(p: &Term, z: &Coords) -> Prop {
+    let (a, b, c, d) = (Term::var("a"), Term::var("b"), Term::var("c"), Term::var("d"));
     Prop::And(
         Box::new(Prop::Exists(
             "a".to_string(),
@@ -436,7 +436,7 @@ pub fn prime_is_not_unit(x: &Coords) -> Result<Thm, Error> {
 // ---------------------------------------------------------------------------
 
 /// The two sides of an equation.
-fn equation(t: &Thm) -> Result<(Expr, Expr), Error> {
+fn equation(t: &Thm) -> Result<(Term, Term), Error> {
     match t.concl() {
         Prop::Eq(l, r) => Ok((l.clone(), r.clone())),
         _ => Err(Error::Shape("expected an equation")),
@@ -444,26 +444,26 @@ fn equation(t: &Thm) -> Result<(Expr, Expr), Error> {
 }
 
 /// The right side of an equation.
-fn right_of(t: &Thm) -> Result<Expr, Error> {
+fn right_of(t: &Thm) -> Result<Term, Error> {
     Ok(equation(t)?.1)
 }
 
 /// The numeral a term is, when it is one.
-fn numeral(e: &Expr) -> Result<u128, Error> {
+fn numeral(e: &Term) -> Result<u128, Error> {
     match e {
-        Expr::Lit(n) => Ok(*n),
+        Term::Lit(n) => Ok(*n),
         _ => Err(Error::Shape("expected a numeral")),
     }
 }
 
 /// Whether `target` is a subterm of `e`.
-fn contains(e: &Expr, target: &Expr) -> bool {
+fn contains(e: &Term, target: &Term) -> bool {
     if e == target {
         return true;
     }
     match e {
-        Expr::Add(a, b) | Expr::Mul(a, b) => contains(a, target) || contains(b, target),
-        Expr::Succ(a) => contains(a, target),
+        Term::Add(a, b) | Term::Mul(a, b) => contains(a, target) || contains(b, target),
+        Term::Succ(a) => contains(a, target),
         _ => false,
     }
 }
@@ -474,7 +474,7 @@ fn contains(e: &Expr, target: &Expr) -> bool {
 /// writing that path by hand is where a chain stops meeting itself. This walks the
 /// tree and lifts the equation with `add_congr`, `mul_congr` or `succ_congr` at
 /// each level, so every step is still one rule at the terms it applies to.
-fn rewrite(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
+fn rewrite(e: &Term, eq: &Thm) -> Result<Thm, Error> {
     let (target, _) = equation(eq)?;
     if *e == target {
         return Ok(eq.clone());
@@ -483,16 +483,16 @@ fn rewrite(e: &Expr, eq: &Thm) -> Result<Thm, Error> {
         return refl(e);
     }
     match e {
-        Expr::Add(a, b) => add_congr(&rewrite(a, eq)?, &rewrite(b, eq)?),
-        Expr::Mul(a, b) => mul_congr(&rewrite(a, eq)?, &rewrite(b, eq)?),
-        Expr::Succ(a) => succ_congr(&rewrite(a, eq)?),
+        Term::Add(a, b) => add_congr(&rewrite(a, eq)?, &rewrite(b, eq)?),
+        Term::Mul(a, b) => mul_congr(&rewrite(a, eq)?, &rewrite(b, eq)?),
+        Term::Succ(a) => succ_congr(&rewrite(a, eq)?),
         _ => refl(e),
     }
 }
 
 /// `x * 1 = x`: `mul_succ` at zero, then the zero sum.
-fn mul_one_at(x: &Expr) -> Result<Thm, Error> {
-    let zero = Expr::lit(0);
+fn mul_one_at(x: &Term) -> Result<Thm, Error> {
+    let zero = Term::lit(0);
     peano::chain(&[
         mul_congr(&refl(x)?, &sym(&succ_lit(0)?)?)?, // x*1 = x*S(0)
         peano::mul_succ_at(x, &zero)?,                              //     = x*0 + x
@@ -506,29 +506,29 @@ fn mul_one_at(x: &Expr) -> Result<Thm, Error> {
 /// `x*0`, `0*x`, `x*1`, `1*x`, `x+0`, `0+x` and a numeral computation are the
 /// seven, and each is a rule of the trusted list or a wrapper on one. A term with
 /// none of them at its head is left alone.
-fn head_step(e: &Expr) -> Result<Option<Thm>, Error> {
+fn head_step(e: &Term) -> Result<Option<Thm>, Error> {
     match e {
-        Expr::Mul(a, b) => match (&**a, &**b) {
+        Term::Mul(a, b) => match (&**a, &**b) {
             // `zero_mul_ax` is `0 * n = 0` as a rule of the trusted list. The
             // chain this replaces reached the same conclusion in eleven steps by
             // commuting to `n * 0` first and then killing that factor; the rule
             // is the same statement, one step, and the term is identical.
-            (Expr::Lit(0), _) => Ok(Some(zero_mul_ax(b)?)),
-            (_, Expr::Lit(0)) => Ok(Some(peano::mul_zero_at(a)?)),
+            (Term::Lit(0), _) => Ok(Some(zero_mul_ax(b)?)),
+            (_, Term::Lit(0)) => Ok(Some(peano::mul_zero_at(a)?)),
             // `1 * x = x` on the axiom path: 18 steps against 222 for the
             // commuted form, and the same statement. `peano::one_mul_at` reads
             // `Lit(1)` as `S(Lit(0))`, spends `succ_mul_ax`, kills `Lit(0) * x`
             // and adds zero; the chain this replaces commuted to `x * 1` first
             // and then walked `mul_one_at`.
-            (Expr::Lit(1), _) => Ok(Some(peano::one_mul_at(b)?)),
-            (_, Expr::Lit(1)) => Ok(Some(mul_one_at(a)?)),
-            (Expr::Lit(m), Expr::Lit(n)) => Ok(Some(eval_lit(Op::Mul, *m, *n)?)),
+            (Term::Lit(1), _) => Ok(Some(peano::one_mul_at(b)?)),
+            (_, Term::Lit(1)) => Ok(Some(mul_one_at(a)?)),
+            (Term::Lit(m), Term::Lit(n)) => Ok(Some(eval_lit(Op::Mul, *m, *n)?)),
             _ => { sigha_base::law!(catchall); Ok(None) },
         },
-        Expr::Add(a, b) => match (&**a, &**b) {
-            (Expr::Lit(0), _) => Ok(Some(zero_add_ax(b)?)),
-            (_, Expr::Lit(0)) => Ok(Some(peano::add_zero_at(a)?)),
-            (Expr::Lit(m), Expr::Lit(n)) => Ok(Some(eval_lit(Op::Add, *m, *n)?)),
+        Term::Add(a, b) => match (&**a, &**b) {
+            (Term::Lit(0), _) => Ok(Some(zero_add_ax(b)?)),
+            (_, Term::Lit(0)) => Ok(Some(peano::add_zero_at(a)?)),
+            (Term::Lit(m), Term::Lit(n)) => Ok(Some(eval_lit(Op::Add, *m, *n)?)),
             _ => { sigha_base::law!(catchall); Ok(None) },
         },
         _ => { sigha_base::law!(catchall); Ok(None) },
@@ -543,21 +543,21 @@ fn head_step(e: &Expr) -> Result<Option<Thm>, Error> {
 /// distribute, does not collect like terms, and never says two different terms are
 /// equal - a coordinate that has none of the seven shapes at its head is returned
 /// as it is.
-fn reduced(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn reduced(e: &Term) -> Result<(Term, Thm), Error> {
     let (here, proof) = match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = reduced(a)?;
             let (b2, pb) = reduced(b)?;
             (a2 + b2, add_congr(&pa, &pb)?)
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, pa) = reduced(a)?;
             let (b2, pb) = reduced(b)?;
             (a2 * b2, mul_congr(&pa, &pb)?)
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = reduced(a)?;
-            (Expr::Succ(Box::new(a2)), succ_congr(&pa)?)
+            (Term::Succ(Box::new(a2)), succ_congr(&pa)?)
         }
         _ => (e.clone(), refl(e)?),
     };
@@ -577,7 +577,7 @@ fn reduced(e: &Expr) -> Result<(Expr, Thm), Error> {
 }
 
 /// `a = b` by reducing `a` and finding `b` at the end of it.
-fn reduced_to(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+fn reduced_to(a: &Term, b: &Term) -> Result<Thm, Error> {
     let (value, proof) = reduced(a)?;
     if value != *b {
         return Err(Error::Mismatch(
@@ -589,10 +589,10 @@ fn reduced_to(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 
 /// `ZEq(a, b, c, d)` from `a = c` and `b = d`.
 fn axis_from_sides(
-    a: &Expr,
-    b: &Expr,
-    c: &Expr,
-    d: &Expr,
+    a: &Term,
+    b: &Term,
+    c: &Term,
+    d: &Term,
     ac: &Thm,
     bd: &Thm,
 ) -> Result<Thm, Error> {
@@ -604,7 +604,7 @@ fn axis_from_sides(
 }
 
 /// `ZEq(a, b, c, d)` when all four sides compute to numerals.
-fn numeral_axis(a: &Expr, b: &Expr, c: &Expr, d: &Expr) -> Result<Thm, Error> {
+fn numeral_axis(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     let (a1, pa) = reduced(a)?;
     let (b1, pb) = reduced(b)?;
     let (c1, pc) = reduced(c)?;
@@ -641,7 +641,7 @@ fn element_refl(x: &Coords) -> Result<Thm, Error> {
 }
 
 /// The order the two factors of a product are written in, for `factors_ordered`.
-fn shape_key(e: &Expr) -> String {
+fn shape_key(e: &Term) -> String {
     format!("{e:?}")
 }
 
@@ -650,14 +650,14 @@ fn shape_key(e: &Expr) -> String {
 /// One `mul_comm` per product, lifted by `mul_congr`: the order is chosen by the
 /// printed shape of the two factors, so the same product written either way round
 /// arrives at the same term. Nothing else moves.
-fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn factors_ordered(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = factors_ordered(a)?;
             let (b2, pb) = factors_ordered(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, pa) = factors_ordered(a)?;
             let (b2, pb) = factors_ordered(b)?;
             let joined = mul_congr(&pa, &pb)?; // a*b = a2*b2
@@ -671,9 +671,9 @@ fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
                 ))
             }
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = factors_ordered(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
@@ -686,7 +686,7 @@ fn factors_ordered(e: &Expr) -> Result<(Expr, Thm), Error> {
 /// `add_assoc` per level, and `align` moves the summands into place one at a time.
 /// It is a permutation of the summands and not a normal form: a term on one side
 /// that is not on the other is an error, not something to compute away.
-fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
+fn same_terms(a: &Term, b: &Term) -> Result<Thm, Error> {
     let (a2, pa) = factors_ordered(a)?;
     let (b2, pb) = factors_ordered(b)?;
     let nested_a = right_nest(&a2)?;
@@ -701,26 +701,26 @@ fn same_terms(a: &Expr, b: &Expr) -> Result<Thm, Error> {
 ///
 /// `distrib_at` and `mul_distrib_right` at each product that has a sum as a
 /// factor, and nothing else: a product of two variables is left as it is.
-fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
+fn distributed(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Expr::Add(a, b) => {
+        Term::Add(a, b) => {
             let (a2, pa) = distributed(a)?;
             let (b2, pb) = distributed(b)?;
             Ok((a2 + b2, add_congr(&pa, &pb)?))
         }
-        Expr::Mul(a, b) => {
+        Term::Mul(a, b) => {
             let (a2, pa) = distributed(a)?;
             let (b2, pb) = distributed(b)?;
             let joined = mul_congr(&pa, &pb)?; // a*b = a2*b2
             match &b2 {
-                Expr::Add(p, q) => {
+                Term::Add(p, q) => {
                     let split = peano::distrib_at(&a2, p, q)?; // a2*(p+q) = a2*p + a2*q
                     let opened = a2.clone() * p.as_ref().clone() + a2.clone() * q.as_ref().clone();
                     let (value, tail) = distributed(&opened)?;
                     Ok((value, peano::chain(&[joined, split, tail])?))
                 }
                 _ => match &a2 {
-                    Expr::Add(p, q) => {
+                    Term::Add(p, q) => {
                         let split = peano::mul_distrib_right(&b2, p, q)?;
                         let opened =
                             p.as_ref().clone() * b2.clone() + q.as_ref().clone() * b2.clone();
@@ -731,9 +731,9 @@ fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
                 },
             }
         }
-        Expr::Succ(a) => {
+        Term::Succ(a) => {
             let (a2, pa) = distributed(a)?;
-            Ok((Expr::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
         }
         _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
     }
@@ -741,12 +741,12 @@ fn distributed(e: &Expr) -> Result<(Expr, Thm), Error> {
 
 /// `1 - w` as an element: real `1`, `w` coordinate `-1`.
 fn one_minus_omega() -> Coords {
-    Coords::new(&Expr::lit(1), &Expr::lit(0), &Expr::lit(0), &Expr::lit(1))
+    Coords::new(&Term::lit(1), &Term::lit(0), &Term::lit(0), &Term::lit(1))
 }
 
 /// `1 + w` as an element: real `1`, `w` coordinate `1`.
 fn one_plus_omega() -> Coords {
-    Coords::new(&Expr::lit(1), &Expr::lit(0), &Expr::lit(1), &Expr::lit(0))
+    Coords::new(&Term::lit(1), &Term::lit(0), &Term::lit(1), &Term::lit(0))
 }
 
 // ---------------------------------------------------------------------------
@@ -781,7 +781,7 @@ pub fn divides_refl(x: &Coords) -> Result<Thm, Error> {
     let t = intro4(
         W,
         &body,
-        [Expr::lit(1), Expr::lit(0), Expr::lit(0), Expr::lit(0)],
+        [Term::lit(1), Term::lit(0), Term::lit(0), Term::lit(0)],
         &equality,
     )?;
     if *t.concl() != divides(x, x) {
@@ -799,7 +799,7 @@ pub fn divides_zero(d: &Coords) -> Result<Thm, Error> {
     let t = intro4(
         W,
         &body,
-        [Expr::lit(0), Expr::lit(0), Expr::lit(0), Expr::lit(0)],
+        [Term::lit(0), Term::lit(0), Term::lit(0), Term::lit(0)],
         &equality,
     )?;
     if *t.concl() != divides(d, &zero()) {
@@ -840,17 +840,17 @@ pub fn zero_divides_only_zero(z: &Coords) -> Result<Thm, Error> {
 
     // One axis of the hypothesis: the product's two sides are both zero, so what
     // it says is `first + 0 = 0 + second`.
-    let axis = |t: &Thm, first: &Expr, second: &Expr| -> Result<Thm, Error> {
+    let axis = |t: &Thm, first: &Term, second: &Term| -> Result<Thm, Error> {
         let (p_first, p_second, _, _) = parts(t)?;
         let behind = z_elim(t)?;
-        let left = add_congr(&reduced_to(&p_first, &Expr::lit(0))?, &refl(second)?)?;
-        let right = add_congr(&refl(first)?, &reduced_to(&p_second, &Expr::lit(0))?)?;
+        let left = add_congr(&reduced_to(&p_first, &Term::lit(0))?, &refl(second)?)?;
+        let right = add_congr(&refl(first)?, &reduced_to(&p_second, &Term::lit(0))?)?;
         let middle = peano::chain(&[sym(&left)?, behind, right])?; // 0 + second = first + 0
         z_intro(
             first,
             second,
-            &Expr::lit(0),
-            &Expr::lit(0),
+            &Term::lit(0),
+            &Term::lit(0),
             &sym(&middle)?,
         )
     };
@@ -878,7 +878,7 @@ pub fn unit_one() -> Result<Thm, Error> {
     let t = intro4(
         V,
         &body,
-        [Expr::lit(1), Expr::lit(0), Expr::lit(0), Expr::lit(0)],
+        [Term::lit(1), Term::lit(0), Term::lit(0), Term::lit(0)],
         &equality,
     )?;
     if *t.concl() != is_unit(&one()) {
@@ -896,7 +896,7 @@ pub fn unit_one() -> Result<Thm, Error> {
 ///
 /// One witness, not three. A statement that carries a distance and a value
 /// separately pays for both in every proof under it.
-pub fn element_norm(x: &Coords, n: &Expr) -> Prop {
+pub fn element_norm(x: &Coords, n: &Term) -> Prop {
     let (first, second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
     Prop::Eq(second + n.clone(), first)
 }
@@ -908,7 +908,7 @@ pub fn element_norm(x: &Coords, n: &Expr) -> Prop {
 /// standing that is free; the other half is `element_norm_total`, which needs
 /// `4*N` to be a sum of two squares (`four_norm`) before a norm can be said to
 /// exist at all.
-pub fn element_norm_unique(x: &Coords, n: &Expr, np: &Expr) -> Result<Thm, Error> {
+pub fn element_norm_unique(x: &Coords, n: &Term, np: &Term) -> Result<Thm, Error> {
     let (_first, second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
     let h1 = assume(element_norm(x, n))?; // second + n = first
     let h2 = assume(element_norm(x, np))?; // second + n' = first
@@ -946,7 +946,7 @@ pub fn element_norm_unique(x: &Coords, n: &Expr, np: &Expr) -> Result<Thm, Error
 /// each side.
 pub fn unit_of_norm_one(x: &Coords) -> Result<Thm, Error> {
     let (norm_first, norm_second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
-    let (one_lit, zero_lit) = (Expr::lit(1), Expr::lit(0));
+    let (one_lit, zero_lit) = (Term::lit(1), Term::lit(0));
     let hyp = Prop::ZEq(
         norm_first.clone(),
         norm_second.clone(),
@@ -1042,7 +1042,7 @@ pub fn associated_refl(x: &Coords) -> Result<Thm, Error> {
     let t = intro4(
         U,
         &body,
-        [Expr::lit(1), Expr::lit(0), Expr::lit(0), Expr::lit(0)],
+        [Term::lit(1), Term::lit(0), Term::lit(0), Term::lit(0)],
         &proof,
     )?;
     if *t.concl() != associated(x, x) {
@@ -1108,7 +1108,7 @@ pub fn divides_mul_left(x: &Coords, y: &Coords) -> Result<Thm, Error> {
 /// The element `p` has one nonzero coordinate, so three of the four products in
 /// each axis are zero and the six-term `w` axis keeps five: the product is the four
 /// products `p*z1`..`p*z4` written as an element.
-pub fn rational_mul(p: &Expr, z: &Coords) -> Result<Thm, Error> {
+pub fn rational_mul(p: &Term, z: &Coords) -> Result<Thm, Error> {
     let scaled = Coords::new(
         &(p.clone() * z.r1.clone()),
         &(p.clone() * z.r2.clone()),
@@ -1140,22 +1140,22 @@ pub fn rational_mul(p: &Expr, z: &Coords) -> Result<Thm, Error> {
 /// The two quotients the hypothesis carries are the four coordinates of the
 /// witness, in order: `p*a`, `p*b`, `p*c`, `p*d` are what `p` multiplies the
 /// coordinates by, and `rational_mul` says so.
-pub fn divides_of_coordinates(p: &Expr, z: &Coords) -> Result<Thm, Error> {
+pub fn divides_of_coordinates(p: &Term, z: &Coords) -> Result<Thm, Error> {
     let (a, b, c, d) = ("ra", "rb", "rc", "rd");
     let real_body = |a: &str, b: &str| {
         Prop::ZEq(
             z.r1.clone(),
             z.r2.clone(),
-            p.clone() * Expr::var(a),
-            p.clone() * Expr::var(b),
+            p.clone() * Term::var(a),
+            p.clone() * Term::var(b),
         )
     };
     let imag_body = |c: &str, d: &str| {
         Prop::ZEq(
             z.i1.clone(),
             z.i2.clone(),
-            p.clone() * Expr::var(c),
-            p.clone() * Expr::var(d),
+            p.clone() * Term::var(c),
+            p.clone() * Term::var(d),
         )
     };
     let real_pair = Prop::Exists("b".to_string(), Box::new(real_body(a, "b")));
@@ -1164,10 +1164,10 @@ pub fn divides_of_coordinates(p: &Expr, z: &Coords) -> Result<Thm, Error> {
     let h = assume(hypothesis.clone())?;
 
     let witness = Coords::new(
-        &Expr::var(a),
-        &Expr::var(b),
-        &Expr::var(c),
-        &Expr::var(d),
+        &Term::var(a),
+        &Term::var(b),
+        &Term::var(c),
+        &Term::var(d),
     );
     let scaled = rational_mul(p, &witness)?;
     let both = and_intro(
@@ -1179,7 +1179,7 @@ pub fn divides_of_coordinates(p: &Expr, z: &Coords) -> Result<Thm, Error> {
     let exists = intro4(
         W,
         &body,
-        [Expr::var(a), Expr::var(b), Expr::var(c), Expr::var(d)],
+        [Term::var(a), Term::var(b), Term::var(c), Term::var(d)],
         &equality,
     )?;
 
@@ -1191,7 +1191,7 @@ pub fn divides_of_coordinates(p: &Expr, z: &Coords) -> Result<Thm, Error> {
 }
 
 /// `p | z`  |-  the coordinate statement.
-pub fn coordinates_of_divides(p: &Expr, z: &Coords) -> Result<Thm, Error> {
+pub fn coordinates_of_divides(p: &Term, z: &Coords) -> Result<Thm, Error> {
     let (s1, s2, s3, s4) = ("s1", "s2", "s3", "s4");
     let hypothesis = divides(&rational(p), z);
     let h = assume(hypothesis.clone())?;
@@ -1233,22 +1233,22 @@ pub fn coordinates_of_divides(p: &Expr, z: &Coords) -> Result<Thm, Error> {
     let real_body = Prop::ZEq(
         z.r1.clone(),
         z.r2.clone(),
-        p.clone() * Expr::var("a"),
-        p.clone() * Expr::var("b"),
+        p.clone() * Term::var("a"),
+        p.clone() * Term::var("b"),
     );
     let imag_body = Prop::ZEq(
         z.i1.clone(),
         z.i2.clone(),
-        p.clone() * Expr::var("c"),
-        p.clone() * Expr::var("d"),
+        p.clone() * Term::var("c"),
+        p.clone() * Term::var("d"),
     );
     let real_pair = Prop::Exists(
         "b".to_string(),
         Box::new(Prop::ZEq(
             z.r1.clone(),
             z.r2.clone(),
-            p.clone() * Expr::var("a"),
-            p.clone() * Expr::var("b"),
+            p.clone() * Term::var("a"),
+            p.clone() * Term::var("b"),
         )),
     );
     let imag_pair = Prop::Exists(
@@ -1256,16 +1256,16 @@ pub fn coordinates_of_divides(p: &Expr, z: &Coords) -> Result<Thm, Error> {
         Box::new(Prop::ZEq(
             z.i1.clone(),
             z.i2.clone(),
-            p.clone() * Expr::var("c"),
-            p.clone() * Expr::var("d"),
+            p.clone() * Term::var("c"),
+            p.clone() * Term::var("d"),
         )),
     );
-    let real_at_s1 = subst(&real_body, "a", &Expr::var(s1))?;
-    let real_exists = exists_intro(&real_at_s1, "b", &Expr::var(s2), &real)?;
-    let real_exists = exists_intro(&real_pair, "a", &Expr::var(s1), &real_exists)?;
-    let imag_at_s3 = subst(&imag_body, "c", &Expr::var(s3))?;
-    let imag_exists = exists_intro(&imag_at_s3, "d", &Expr::var(s4), &imag)?;
-    let imag_exists = exists_intro(&imag_pair, "c", &Expr::var(s3), &imag_exists)?;
+    let real_at_s1 = subst(&real_body, "a", &Term::var(s1))?;
+    let real_exists = exists_intro(&real_at_s1, "b", &Term::var(s2), &real)?;
+    let real_exists = exists_intro(&real_pair, "a", &Term::var(s1), &real_exists)?;
+    let imag_at_s3 = subst(&imag_body, "c", &Term::var(s3))?;
+    let imag_exists = exists_intro(&imag_at_s3, "d", &Term::var(s4), &imag)?;
+    let imag_exists = exists_intro(&imag_pair, "c", &Term::var(s3), &imag_exists)?;
     let both = and_intro(&real_exists, &imag_exists)?;
 
     let t = exists_elim(&assume(tail3)?, s4, &both)?;
@@ -1283,7 +1283,7 @@ pub fn coordinates_of_divides(p: &Expr, z: &Coords) -> Result<Thm, Error> {
 /// and nothing in it needs a symbol.
 pub fn three_is_one_plus_omega_times_one_minus_omega_squared() -> Result<Thm, Error> {
     let square = mul_coordinates(&one_minus_omega(), &one_minus_omega());
-    let left = rational(&Expr::lit(3));
+    let left = rational(&Term::lit(3));
     let right = mul_coordinates(&one_plus_omega(), &square);
     element_by_value(&left, &right)
 }
@@ -1291,10 +1291,10 @@ pub fn three_is_one_plus_omega_times_one_minus_omega_squared() -> Result<Thm, Er
 /// `(1 - w)^2` divides `3`, and `1 + w` is the witness.
 pub fn one_minus_omega_squared_divides_three() -> Result<Thm, Error> {
     let divisor = mul_coordinates(&one_minus_omega(), &one_minus_omega());
-    let body = product_eq(&divisor, &named(W), &rational(&Expr::lit(3)));
+    let body = product_eq(&divisor, &named(W), &rational(&Term::lit(3)));
     let proof = element_by_value(
         &mul_coordinates(&divisor, &one_plus_omega()),
-        &rational(&Expr::lit(3)),
+        &rational(&Term::lit(3)),
     )?;
     intro4(
         W,
@@ -1317,7 +1317,7 @@ pub fn unit_minus_one() -> Result<Thm, Error> {
     intro4(
         V,
         &body,
-        [Expr::lit(0), Expr::lit(1), Expr::lit(0), Expr::lit(0)],
+        [Term::lit(0), Term::lit(1), Term::lit(0), Term::lit(0)],
         &proof,
     )
 }
@@ -1325,25 +1325,25 @@ pub fn unit_minus_one() -> Result<Thm, Error> {
 /// `w` is a unit: its inverse is `w^2 = -1 - w`, which is `(0, 1, 0, 1)`.
 pub fn unit_omega() -> Result<Thm, Error> {
     let u = omega();
-    let inverse = Coords::new(&Expr::lit(0), &Expr::lit(1), &Expr::lit(0), &Expr::lit(1));
+    let inverse = Coords::new(&Term::lit(0), &Term::lit(1), &Term::lit(0), &Term::lit(1));
     let proof = element_by_value(&mul_coordinates(&u, &inverse), &one())?;
     let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
     intro4(
         V,
         &body,
-        [Expr::lit(0), Expr::lit(1), Expr::lit(0), Expr::lit(1)],
+        [Term::lit(0), Term::lit(1), Term::lit(0), Term::lit(1)],
         &proof,
     )
 }
 
 /// `w*w = -1 - w`: the square of `w`, with both axes negative.
 fn omega_squared() -> Coords {
-    Coords::new(&Expr::lit(0), &Expr::lit(1), &Expr::lit(0), &Expr::lit(1))
+    Coords::new(&Term::lit(0), &Term::lit(1), &Term::lit(0), &Term::lit(1))
 }
 
 /// `-w*w = 1 + w`: minus the square of `w`, with both axes positive.
 fn minus_omega_squared() -> Coords {
-    Coords::new(&Expr::lit(1), &Expr::lit(0), &Expr::lit(1), &Expr::lit(0))
+    Coords::new(&Term::lit(1), &Term::lit(0), &Term::lit(1), &Term::lit(0))
 }
 
 /// `w*w` is a unit: its inverse is `w`, because `w*w*w = 1`.
@@ -1355,7 +1355,7 @@ pub fn unit_omega_squared() -> Result<Thm, Error> {
     intro4(
         V,
         &body,
-        [Expr::lit(0), Expr::lit(0), Expr::lit(1), Expr::lit(0)],
+        [Term::lit(0), Term::lit(0), Term::lit(1), Term::lit(0)],
         &proof,
     )
 }
@@ -1381,7 +1381,7 @@ pub fn unit_minus_omega_squared() -> Result<Thm, Error> {
     intro4(
         V,
         &body,
-        [Expr::lit(0), Expr::lit(0), Expr::lit(0), Expr::lit(1)],
+        [Term::lit(0), Term::lit(0), Term::lit(0), Term::lit(1)],
         &proof,
     )
 }
@@ -1447,13 +1447,13 @@ pub fn six_units_are_distinct() -> Result<Thm, Error> {
 /// `-w` is a unit: its inverse is `1 + w`, which is `(1, 0, 1, 0)`.
 pub fn unit_minus_omega() -> Result<Thm, Error> {
     let u = minus_omega();
-    let inverse = Coords::new(&Expr::lit(1), &Expr::lit(0), &Expr::lit(1), &Expr::lit(0));
+    let inverse = Coords::new(&Term::lit(1), &Term::lit(0), &Term::lit(1), &Term::lit(0));
     let proof = element_by_value(&mul_coordinates(&u, &inverse), &one())?;
     let body = element_eq(&mul_coordinates(&u, &named(V)), &one());
     intro4(
         V,
         &body,
-        [Expr::lit(1), Expr::lit(0), Expr::lit(1), Expr::lit(0)],
+        [Term::lit(1), Term::lit(0), Term::lit(1), Term::lit(0)],
         &proof,
     )
 }
@@ -1467,7 +1467,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     let y = coords("y");
     let d = coords("d");
     let zz = coords("z");
-    let p = Expr::var("p");
+    let p = Term::var("p");
     let names = ["x1", "x2", "x3", "x4"];
     let xs = ["x1", "x2", "x3", "x4"];
     let ys = ["y1", "y2", "y3", "y4"];
@@ -1500,7 +1500,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("mul_is_commutative", all4(xs, &all4(ys, &mul_is_commutative(&x, &y)?)?)?),
             (
             "element_norm_unique",
-            element_norm_unique(&coords("x"), &Expr::var("n"), &Expr::var("np"))?,
+            element_norm_unique(&coords("x"), &Term::var("n"), &Term::var("np"))?,
         ),
 ])
 }
@@ -1511,7 +1511,7 @@ mod tests {
     #[test]
     fn the_element_norm_is_one_witness_and_one_value() {
         let x = coords("x");
-        let (n, np) = (Expr::var("n"), Expr::var("np"));
+        let (n, np) = (Term::var("n"), Term::var("np"));
         println!("element_norm: {}", crate::peano::show(&element_norm(&x, &n)));
         let t = element_norm_unique(&x, &n, &np).unwrap();
         println!(
@@ -1544,7 +1544,7 @@ mod tests {
         let y = coords("y");
         let d = coords("d");
         let zz = coords("z");
-        let p = Expr::var("p");
+        let p = Term::var("p");
         let cases: Vec<(&str, Box<dyn Fn() -> Result<Thm, Error>>)> = vec![
             ("divides_refl", Box::new(|| divides_refl(&x))),
             ("divides_zero", Box::new(|| divides_zero(&d))),
@@ -1588,15 +1588,15 @@ mod tests {
 
 #[cfg(test)]
 mod one_mul_on_the_axiom_path {
-    use crate::kernel::Expr;
+    use crate::kernel::Term;
 
     /// `1 * x = x` at the head costs 18 recorded steps, against 222 for the
     /// commuted form it replaced: `mul_comm_at(Lit(1), x)` alone was 148 and
     /// `mul_one_at` 99, and the two together are the same statement.
     #[test]
     fn head_step_reads_one_mul_in_eighteen_steps() {
-        let x = Expr::var("x");
-        let e = Expr::lit(1) * x.clone();
+        let x = Term::var("x");
+        let e = Term::lit(1) * x.clone();
         let t = super::head_step(&e).unwrap().expect("a head step");
         assert_eq!(*t.concl(), crate::kernel::Prop::Eq(e.clone(), x.clone()));
         let steps = crate::recorder::distinct_steps(t.trace.as_ref().expect("recorded"));

@@ -2,19 +2,19 @@
 //! Equality of values is a proposition, not equality of representatives.
 //! This is a library, not a general quotient type.
 
-use crate::kernel::{Error, Expr, Op, Prop, Thm};
+use crate::kernel::{Error, Term, Op, Prop, Thm};
 use crate::recorder::{assume, eval_lit, exists_elim, imp_elim, imp_intro, lit_ne, mul_congr, refl, succ_add_ax, succ_lit, succ_mul_ax, sym, trans};
 use crate::{order, peano};
 
 #[derive(Clone, Debug)]
 pub struct Fraction {
-    numerator: Expr,
-    predecessor: Expr,
+    numerator: Term,
+    predecessor: Term,
 }
 
 impl Fraction {
     /// Construct `numerator / S(predecessor)`, including symbolic inputs.
-    pub fn from_predecessor(numerator: Expr, predecessor: Expr) -> Self {
+    pub fn from_predecessor(numerator: Term, predecessor: Term) -> Self {
         Self {
             numerator,
             predecessor,
@@ -26,13 +26,13 @@ impl Fraction {
             .checked_sub(1)
             .ok_or(Error::Numeral("fraction: denominator must be positive"))?;
         Ok(Self::from_predecessor(
-            Expr::lit(numerator),
-            Expr::lit(predecessor),
+            Term::lit(numerator),
+            Term::lit(predecessor),
         ))
     }
 
-    pub fn denominator(&self) -> Expr {
-        Expr::Succ(Box::new(self.predecessor.clone()))
+    pub fn denominator(&self) -> Term {
+        Term::Succ(Box::new(self.predecessor.clone()))
     }
 
     pub fn equivalent(&self, other: &Self) -> Prop {
@@ -42,7 +42,7 @@ impl Fraction {
         )
     }
 
-    fn product_predecessor(&self, other: &Self) -> Expr {
+    fn product_predecessor(&self, other: &Self) -> Term {
         other.predecessor.clone() + self.predecessor.clone() * other.denominator()
     }
 
@@ -81,7 +81,7 @@ impl Fraction {
     /// `S(p)`, never a numeral that could be zero - so cross-multiplying is
     /// monotone with no hypothesis about signs, and this relation needs no case
     /// split that the rest of the tree does not already have.
-    pub fn le(&self, other: &Self, witness: Expr) -> Prop {
+    pub fn le(&self, other: &Self, witness: Term) -> Prop {
         Prop::Le(
             self.numerator.clone() * other.denominator(),
             other.numerator.clone() * self.denominator(),
@@ -93,7 +93,7 @@ impl Fraction {
     pub fn le_exists(&self, other: &Self, name: &str) -> Prop {
         Prop::Exists(
             name.to_string(),
-            Box::new(self.le(other, Expr::var(name))),
+            Box::new(self.le(other, Term::var(name))),
         )
     }
 
@@ -110,8 +110,8 @@ impl Fraction {
     /// invariance is the hard direction (see the note at the end of the file).
     pub fn le_by_quotient(&self, other: &Self, name: &str) -> Prop {
         let quotient = Fraction::from_predecessor(
-            Expr::var(name),
-            Expr::var(&format!("{name}_p")),
+            Term::var(name),
+            Term::var(&format!("{name}_p")),
         );
         Prop::Exists(
             name.to_string(),
@@ -131,7 +131,7 @@ impl Fraction {
 
 
 /// `u*(v*w) = (v*u)*w`, from the two named laws and nothing else.
-fn pull_out(u: &Expr, v: &Expr, w: &Expr) -> Result<Thm, Error> {
+fn pull_out(u: &Term, v: &Term, w: &Term) -> Result<Thm, Error> {
     peano::chain(&[
         sym(&peano::mul_assoc_at(u, v, w)?)?, // u*(v*w) = (u*v)*w
         mul_congr(&peano::mul_comm_at(u, v)?, &refl(w)?)?, // = (v*u)*w
@@ -139,7 +139,7 @@ fn pull_out(u: &Expr, v: &Expr, w: &Expr) -> Result<Thm, Error> {
 }
 
 /// `(x*y)*z = (x*z)*y`: the last two factors swap.
-fn swap_last(x: &Expr, y: &Expr, z: &Expr) -> Result<Thm, Error> {
+fn swap_last(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
     peano::chain(&[
         sym(&pull_out(y, x, z)?)?, // (x*y)*z = y*(x*z)
         peano::mul_comm_at(y, &(x.clone() * z.clone()))?, // = (x*z)*y
@@ -161,7 +161,7 @@ pub fn fraction_le_respects_the_left_equivalence() -> Result<Thm, Error> {
     let hyp = a.equivalent(&ap);
     let h = assume(hyp.clone())?;
     let from = a.le_exists(&b, "k");
-    let k0 = Expr::var("k0");
+    let k0 = Term::var("k0");
     let body_at = a.le(&b, k0.clone());
     let ex = assume(from.clone())?;
     let hle = assume(body_at.clone())?;
@@ -209,7 +209,7 @@ pub fn fraction_le_respects_the_right_equivalence() -> Result<Thm, Error> {
     let hyp = b.equivalent(&bp);
     let h = assume(hyp.clone())?;
     let from = a.le_exists(&b, "k");
-    let k0 = Expr::var("k0");
+    let k0 = Term::var("k0");
     let body_at = a.le(&b, k0.clone());
     let ex = assume(from.clone())?;
     let hle = assume(body_at.clone())?;
@@ -308,7 +308,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 }
 
 fn representative(n: &str, p: &str) -> Fraction {
-    Fraction::from_predecessor(Expr::var(n), Expr::var(p))
+    Fraction::from_predecessor(Term::var(n), Term::var(p))
 }
 
 fn close(t: Thm, names: &[&str]) -> Result<Thm, Error> {
@@ -333,22 +333,22 @@ pub fn fraction_symmetric() -> Result<Thm, Error> {
 /// Decide equality of numeral representatives by producing either a proof of
 /// equality or a proof of its negation. Overflow and symbolic inputs are errors.
 pub fn fraction_literal_comparison(a: &Fraction, b: &Fraction) -> Result<Thm, Error> {
-    let side = |n: &Expr, d: &Expr| -> Result<Thm, Error> {
-        let (&Expr::Lit(n), &Expr::Lit(p)) = (n, d) else {
+    let side = |n: &Term, d: &Term| -> Result<Thm, Error> {
+        let (&Term::Lit(n), &Term::Lit(p)) = (n, d) else {
             return Err(Error::Shape(
                 "fraction: comparison requires literal representatives",
             ));
         };
         let den = succ_lit(p)?;
-        let Prop::Eq(_, Expr::Lit(value)) = den.concl() else {
+        let Prop::Eq(_, Term::Lit(value)) = den.concl() else {
             return Err(Error::Shape("fraction: expected a numeral denominator"));
         };
         trans(
-            &mul_congr(&refl(&Expr::lit(n))?, &den)?,
+            &mul_congr(&refl(&Term::lit(n))?, &den)?,
             &eval_lit(Op::Mul, n, *value)?,
         )
     };
-    if matches!((&a.numerator, &a.predecessor), (Expr::Lit(_), Expr::Lit(_)))
+    if matches!((&a.numerator, &a.predecessor), (Term::Lit(_), Term::Lit(_)))
         && a.numerator == b.numerator
         && a.predecessor == b.predecessor
     {
@@ -416,7 +416,7 @@ mod tests {
         let proof = a.denominator_product(&b).unwrap();
         assert!(proof.hyps().is_empty());
         for result in [a.plus(&b), a.times(&b)] {
-            assert!(matches!(result.denominator(), Expr::Succ(_)));
+            assert!(matches!(result.denominator(), Term::Succ(_)));
             assert_eq!(
                 proof.concl(),
                 &Prop::Eq(a.denominator() * b.denominator(), result.denominator())
@@ -444,11 +444,11 @@ mod tests {
             &implies(
                 a.equivalent(&b),
                 implies(
-                    Prop::Exists("k".to_string(), Box::new(a.le(&c, Expr::var("k")))),
+                    Prop::Exists("k".to_string(), Box::new(a.le(&c, Term::var("k")))),
                     Prop::Exists(
                         "k".to_string(),
                         Box::new(Prop::Eq(
-                            b.numerator.clone() * c.denominator() + Expr::var("k"),
+                            b.numerator.clone() * c.denominator() + Term::var("k"),
                             c.numerator.clone() * b.denominator(),
                         )),
                     ),
@@ -461,11 +461,11 @@ mod tests {
             &implies(
                 b.equivalent(&c),
                 implies(
-                    Prop::Exists("k".to_string(), Box::new(a.le(&b, Expr::var("k")))),
+                    Prop::Exists("k".to_string(), Box::new(a.le(&b, Term::var("k")))),
                     Prop::Exists(
                         "k".to_string(),
                         Box::new(Prop::Eq(
-                            a.numerator.clone() * c.denominator() + Expr::var("k"),
+                            a.numerator.clone() * c.denominator() + Term::var("k"),
                             c.numerator.clone() * a.denominator(),
                         )),
                     ),

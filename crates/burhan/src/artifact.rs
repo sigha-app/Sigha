@@ -27,7 +27,7 @@
 //!   assumption no step uses. "Valid" and "valid if you accept these" are
 //!   different sentences and only the second one is true.
 
-use crate::kernel::{self, Error, Expr, Op, Prop, Thm};
+use crate::kernel::{self, Error, Term, Op, Prop, Thm};
 
 /// One kernel rule as an artifact names it: the name, how many term-or-prop
 /// arguments it takes, and how many premises.
@@ -475,9 +475,9 @@ pub fn apply_with(
         "subst_eq" => {
             let env = env.expect("the environment is checked above");
             let side = match term(0)? {
-                Expr::Lit(0) => kernel::Side::Both,
-                Expr::Lit(1) => kernel::Side::Left,
-                Expr::Lit(2) => kernel::Side::Right,
+                Term::Lit(0) => kernel::Side::Both,
+                Term::Lit(1) => kernel::Side::Left,
+                Term::Lit(2) => kernel::Side::Right,
                 _ => {
                     return Err(refused(kernel::Error::Shape(
                         "subst_eq: the side is 0, 1 or 2",
@@ -612,31 +612,31 @@ struct Declared {
 }
 
 /// Every constructor a term names.
-fn syms_in_expr(e: &Expr, out: &mut Vec<String>) {
+fn syms_in_expr(e: &Term, out: &mut Vec<String>) {
     match e {
-        Expr::Sym(name, args) => {
+        Term::Sym(name, args) => {
             out.push(name.clone());
             for a in args {
                 syms_in_expr(a, out);
             }
         }
-        Expr::Apply(head, args) => {
+        Term::Apply(head, args) => {
             syms_in_expr(head, out);
             for a in args {
                 syms_in_expr(a, out);
             }
         }
-        Expr::App(_, args) => {
+        Term::App(_, args) => {
             for a in args {
                 syms_in_expr(a, out);
             }
         }
-        Expr::Succ(inner) => syms_in_expr(inner, out),
-        Expr::Add(a, b) | Expr::Mul(a, b) => {
+        Term::Succ(inner) => syms_in_expr(inner, out),
+        Term::Add(a, b) | Term::Mul(a, b) => {
             syms_in_expr(a, out);
             syms_in_expr(b, out);
         }
-        Expr::Var(_) | Expr::Lit(_) => {}
+        Term::Var(_) | Term::Lit(_) => {}
     }
 }
 
@@ -1287,7 +1287,7 @@ fn parse_node(text: &str) -> Result<Node, String> {
 }
 
 /// `(var a)`, `(lit 5)`, `(s x)`, `(+ a b)`, `(* a b)`, `(app f a b)`.
-fn as_term(node: &Node) -> Result<Expr, String> {
+fn as_term(node: &Node) -> Result<Term, String> {
     let list = match node {
         Node::List(items) => items,
         Node::Atom(a) => {
@@ -1303,25 +1303,25 @@ fn as_term(node: &Node) -> Result<Expr, String> {
     let rest = &list[1..];
     match (head.as_str(), rest.len()) {
         ("var", 1) => match &rest[0] {
-            Node::Atom(name) => Ok(Expr::Var(name.clone())),
+            Node::Atom(name) => Ok(Term::Var(name.clone())),
             _ => Err("artifact: a variable name is an atom".to_string()),
         },
         ("lit", 1) => match &rest[0] {
             Node::Atom(n) => {
-                Ok(Expr::lit(n.parse::<u128>().map_err(|_| {
+                Ok(Term::lit(n.parse::<u128>().map_err(|_| {
                     format!("artifact: `{n}` is not a numeral")
                 })?))
             }
             _ => Err("artifact: a literal is an atom".to_string()),
         },
-        ("s", 1) => Ok(Expr::Succ(Box::new(as_term(&rest[0])?))),
+        ("s", 1) => Ok(Term::Succ(Box::new(as_term(&rest[0])?))),
         ("apply", n) if n >= 1 => {
             let head = as_term(&rest[0])?;
             let mut args = Vec::new();
             for item in &rest[1..] {
                 args.push(as_term(item)?);
             }
-            Ok(Expr::Apply(Box::new(head), args))
+            Ok(Term::Apply(Box::new(head), args))
         }
         ("+", 2) => Ok(as_term(&rest[0])? + as_term(&rest[1])?),
         ("*", 2) => Ok(as_term(&rest[0])? * as_term(&rest[1])?),
@@ -1334,7 +1334,7 @@ fn as_term(node: &Node) -> Result<Expr, String> {
             for item in &rest[1..] {
                 args.push(as_term(item)?);
             }
-            Ok(Expr::Sym(name, args))
+            Ok(Term::Sym(name, args))
         }
         ("app", n) if n >= 1 => {
             let name = match &rest[0] {
@@ -1345,7 +1345,7 @@ fn as_term(node: &Node) -> Result<Expr, String> {
             for item in &rest[1..] {
                 args.push(as_term(item)?);
             }
-            Ok(Expr::App(name, args))
+            Ok(Term::App(name, args))
         }
         _ => Err(format!(
             "artifact: `{head}` with {} argument(s) is not a term",
@@ -1452,14 +1452,14 @@ fn as_prop(node: &Node) -> Result<Prop, String> {
 }
 
 /// A term, as the one S-expression an artifact writes.
-pub fn show_term(e: &Expr) -> String {
+pub fn show_term(e: &Term) -> String {
     match e {
-        Expr::Var(name) => format!("(var {name})"),
-        Expr::Lit(n) => format!("(lit {n})"),
-        Expr::Succ(inner) => format!("(s {})", show_term(inner)),
-        Expr::Add(a, b) => format!("(+ {} {})", show_term(a), show_term(b)),
-        Expr::Mul(a, b) => format!("(* {} {})", show_term(a), show_term(b)),
-        Expr::Apply(head, args) => {
+        Term::Var(name) => format!("(var {name})"),
+        Term::Lit(n) => format!("(lit {n})"),
+        Term::Succ(inner) => format!("(s {})", show_term(inner)),
+        Term::Add(a, b) => format!("(+ {} {})", show_term(a), show_term(b)),
+        Term::Mul(a, b) => format!("(* {} {})", show_term(a), show_term(b)),
+        Term::Apply(head, args) => {
             let mut out = format!("(apply {}", show_term(head));
             for a in args {
                 out.push(' ');
@@ -1468,7 +1468,7 @@ pub fn show_term(e: &Expr) -> String {
             out.push(')');
             out
         }
-        Expr::Sym(name, args) => {
+        Term::Sym(name, args) => {
             let mut out = format!("(sym {name}");
             for a in args {
                 out.push(' ');
@@ -1477,7 +1477,7 @@ pub fn show_term(e: &Expr) -> String {
             out.push(')');
             out
         }
-        Expr::App(name, args) => {
+        Term::App(name, args) => {
             let mut out = format!("(app {name}");
             for a in args {
                 out.push(' ');
@@ -1526,7 +1526,7 @@ pub fn show_prop(p: &Prop) -> String {
 }
 
 /// The term a field names, or an error naming the field.
-pub fn parse_term(text: &str) -> Result<Expr, String> {
+pub fn parse_term(text: &str) -> Result<Term, String> {
     as_term(&parse_node(text)?)
 }
 
@@ -1557,7 +1557,7 @@ theorem\ts2\t(= (var a) (var a))\n";
         let report = check(ONE_STEP).expect("one step checks");
         assert_eq!(report.steps, 1);
         assert_eq!(report.assumptions, 0);
-        assert_eq!(report.conclusion, Prop::Eq(Expr::var("a"), Expr::var("a")));
+        assert_eq!(report.conclusion, Prop::Eq(Term::var("a"), Term::var("a")));
         let two = check(TWO_STEPS).expect("two steps check");
         assert_eq!(two.steps, 2, "both steps are used");
     }
@@ -1634,7 +1634,7 @@ theorem\ts2\t(= (var a) (var a))\n";
         );
         let report = check(&text).expect("both premises can use the same derivation");
         assert_eq!(report.steps, 2);
-        assert_eq!(report.conclusion, Prop::Eq(Expr::var("a"), Expr::var("a")));
+        assert_eq!(report.conclusion, Prop::Eq(Term::var("a"), Term::var("a")));
         let one_premise = text.replace("\ts1,s1\t", "\ts1\t");
         assert_ne!(one_premise, text);
         let failures = check(&one_premise).expect_err("arity still applies to the full list");
@@ -1719,7 +1719,7 @@ theorem\ts2\t(= (var b) (var a))\n";
         assert_eq!(report.assumptions, 1);
         assert_eq!(
             report.remaining_hypotheses,
-            vec![Prop::Eq(Expr::var("a"), Expr::var("b"))]
+            vec![Prop::Eq(Term::var("a"), Term::var("b"))]
         );
         assert_eq!(report.steps, 2);
     }
@@ -1932,8 +1932,8 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             ],
         })
         .expect("the list declares");
-        let cons = |a: Expr, xs: Expr| Expr::Sym("cons".to_string(), vec![a, xs]);
-        let nil = || Expr::Sym("nil".into(), vec![]);
+        let cons = |a: Term, xs: Term| Term::Sym("cons".to_string(), vec![a, xs]);
+        let nil = || Term::Sym("nil".into(), vec![]);
         env.define(Fn {
             name: "snoc".into(),
             params: vec![],
@@ -1950,8 +1950,8 @@ theorem\ts1\t(= (sym true) (sym true))\n";
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
                     body: cons(
-                        Expr::var("a"),
-                        Expr::Sym("snoc".to_string(), vec![Expr::var("xs")]),
+                        Term::var("a"),
+                        Term::Sym("snoc".to_string(), vec![Term::var("xs")]),
                     ),
                 },
             ],
@@ -1966,47 +1966,47 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             depth: 0,
                     ctor: "nil".into(),
                     binders: vec![],
-                    body: Expr::Lit(0),
+                    body: Term::Lit(0),
                 },
                 Case {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: Expr::Succ(Box::new(Expr::Sym(
+                    body: Term::Succ(Box::new(Term::Sym(
                         "length".to_string(),
-                        vec![Expr::var("xs")],
+                        vec![Term::var("xs")],
                     ))),
                 },
             ],
         })
         .expect("length defines");
 
-        let snoc = |e: Expr| Expr::Sym("snoc".to_string(), vec![e]);
-        let length = |e: Expr| Expr::Sym("length".to_string(), vec![e]);
+        let snoc = |e: Term| Term::Sym("snoc".to_string(), vec![e]);
+        let length = |e: Term| Term::Sym("length".to_string(), vec![e]);
         let var = "xs";
-        let motive = Prop::Eq(length(snoc(Expr::var(var))), length(Expr::var(var)));
+        let motive = Prop::Eq(length(snoc(Term::var(var))), length(Term::var(var)));
 
         // `nil`: `snoc nil` is `nil`, and `length nil` is `0` on both sides.
         let nil_case = kernel::convert(&env, &length(snoc(nil())), &length(nil()))
             .expect("the nil case computes");
 
         // `cons a xs`: the case needs the hypothesis, and there is no other route.
-        let at_cons = length(snoc(cons(Expr::var("a"), Expr::var(var))));
+        let at_cons = length(snoc(cons(Term::var("a"), Term::var(var))));
         let case_concl = Prop::Eq(
             at_cons.clone(),
-            length(cons(Expr::var("a"), Expr::var(var))),
+            length(cons(Term::var("a"), Term::var(var))),
         );
         let cons_case = {
             let left = kernel::convert(
                 &env,
                 &at_cons,
-                &Expr::Succ(Box::new(length(snoc(Expr::var(var))))),
+                &Term::Succ(Box::new(length(snoc(Term::var(var))))),
             )
             .expect("the left side unfolds");
             let right = kernel::convert(
                 &env,
-                &Expr::Succ(Box::new(length(Expr::var(var)))),
-                &length(cons(Expr::var("a"), Expr::var(var))),
+                &Term::Succ(Box::new(length(Term::var(var)))),
+                &length(cons(Term::var("a"), Term::var(var))),
             )
             .expect("the right side unfolds");
             // the only step that closes the gap: the hypothesis, under `succ`
@@ -2015,8 +2015,8 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             assert_eq!(
                 *bridged.concl(),
                 Prop::Eq(
-                    Expr::Succ(Box::new(length(snoc(Expr::var(var))))),
-                    Expr::Succ(Box::new(length(Expr::var(var)))),
+                    Term::Succ(Box::new(length(snoc(Term::var(var))))),
+                    Term::Succ(Box::new(length(Term::var(var)))),
                 ),
                 "the lifted hypothesis is exactly the gap between the two sides"
             );
@@ -2026,7 +2026,7 @@ theorem\ts1\t(= (sym true) (sym true))\n";
                 kernel::convert(
                     &env,
                     &at_cons,
-                    &length(cons(Expr::var("a"), Expr::var(var))),
+                    &length(cons(Term::var("a"), Term::var(var))),
                 )
                 .is_err(),
                 "the case is not closed by computation, so the hypothesis is doing the work"
@@ -2089,8 +2089,8 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         );
 
         let backwards = kernel::assume(Prop::Eq(
-            length(Expr::var(var)),
-            length(snoc(Expr::var(var))),
+            length(Term::var(var)),
+            length(snoc(Term::var(var))),
         ))
         .expect("the hypothesis the other way round");
         let wrong_way = kernel::and_elim_right(
@@ -2121,7 +2121,7 @@ theorem\ts1\t(= (sym true) (sym true))\n";
     /// same way a long derivation can.
     #[test]
     fn a_derivation_written_down_as_it_is_built_replays() {
-        let n = Expr::var("n");
+        let n = Term::var("n");
         let mut rec = Recorder::new();
         let axiom = kernel::zero_add_ax(&n).expect("the axiom fires at a variable");
         let s1 = rec.step("zero_add_ax", &[show_term(&n)], &[], &axiom);
@@ -2155,8 +2155,8 @@ theorem\ts1\t(= (sym true) (sym true))\n";
     /// type-checks.
     #[test]
     fn a_chain_written_down_as_it_is_built_replays_in_order() {
-        let a = Expr::var("a");
-        let zero = Expr::Lit(0);
+        let a = Term::var("a");
+        let zero = Term::Lit(0);
         let mut rec = Recorder::new();
 
         let refl_zero = kernel::refl(&zero).expect("0 = 0");
@@ -2277,35 +2277,35 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             depth: 0,
                     ctor: "nil".into(),
                     binders: vec![],
-                    body: Expr::Lit(0),
+                    body: Term::Lit(0),
                 },
                 Case {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: Expr::Succ(Box::new(Expr::Sym(
+                    body: Term::Succ(Box::new(Term::Sym(
                         "length".to_string(),
-                        vec![Expr::var("xs")],
+                        vec![Term::var("xs")],
                     ))),
                 },
             ],
         })
         .expect("length defines");
 
-        let length = |e: Expr| Expr::Sym("length".to_string(), vec![e]);
+        let length = |e: Term| Term::Sym("length".to_string(), vec![e]);
         let var = "xs";
-        let motive = Prop::Eq(length(Expr::var(var)), length(Expr::var(var)));
+        let motive = Prop::Eq(length(Term::var(var)), length(Term::var(var)));
 
         // `nil`: both sides unfold to 0, which is what `convert` certifies.
-        let nil_at = length(Expr::Sym("nil".into(), vec![]));
+        let nil_at = length(Term::Sym("nil".into(), vec![]));
         let nil_case =
             kernel::convert(&env, &nil_at, &nil_at).expect("the nil case is closed by computation");
 
         // `cons a xs`: the case, plus the hypothesis the rule requires it to
         // carry for the recursive argument.
-        let at_cons = length(Expr::Sym(
+        let at_cons = length(Term::Sym(
             "cons".to_string(),
-            vec![Expr::var("a"), Expr::var(var)],
+            vec![Term::var("a"), Term::var(var)],
         ));
         let cons_case = {
             let case = kernel::convert(&env, &at_cons, &at_cons).expect("the cons case computes");
@@ -2433,18 +2433,18 @@ theorem\ts3\t(= (var a) (var a))\n"
     /// language has.
     #[test]
     fn a_term_round_trips_through_its_one_spelling() {
-        let a = Expr::var("a");
+        let a = Term::var("a");
         let terms = vec![
             a.clone(),
-            Expr::lit(7),
-            Expr::Succ(Box::new(a.clone())),
-            a.clone() + Expr::lit(1),
-            a.clone() * (a.clone() + Expr::lit(2)),
-            Expr::App("f".to_string(), vec![a.clone(), Expr::lit(3)]),
+            Term::lit(7),
+            Term::Succ(Box::new(a.clone())),
+            a.clone() + Term::lit(1),
+            a.clone() * (a.clone() + Term::lit(2)),
+            Term::App("f".to_string(), vec![a.clone(), Term::lit(3)]),
             // A constructor application, which the inductive types added: the
             // archive spelling is `(sym NAME arg ...)`, the same shape as
             // `(app f a b)` and `(var name)`.
-            Expr::Sym("succ".to_string(), vec![a.clone(), Expr::lit(2)]),
+            Term::Sym("succ".to_string(), vec![a.clone(), Term::lit(2)]),
         ];
         for term in terms {
             let text = show_term(&term);
@@ -2459,16 +2459,16 @@ theorem\ts3\t(= (var a) (var a))\n"
     /// The same for propositions, binders included.
     #[test]
     fn a_proposition_round_trips_through_its_one_spelling() {
-        let (a, b) = (Expr::var("a"), Expr::var("b"));
+        let (a, b) = (Term::var("a"), Term::var("b"));
         let props = vec![
             Prop::Eq(a.clone(), b.clone()),
-            Prop::Le(a.clone(), b.clone(), Expr::lit(0)),
-            crate::divmod::divmod(&a.clone(), &b.clone(), &a.clone(), &b.clone(), &Expr::lit(1)),
-            Prop::Pow(Expr::lit(2), a.clone(), b.clone()),
+            Prop::Le(a.clone(), b.clone(), Term::lit(0)),
+            crate::divmod::divmod(&a.clone(), &b.clone(), &a.clone(), &b.clone(), &Term::lit(1)),
+            Prop::Pow(Term::lit(2), a.clone(), b.clone()),
             Prop::Imp(
                 Box::new(Prop::All(
                     "x".to_string(),
-                    Box::new(Prop::Eq(Expr::var("x"), a.clone())),
+                    Box::new(Prop::Eq(Term::var("x"), a.clone())),
                 )),
                 Box::new(Prop::False),
             ),
@@ -2479,7 +2479,7 @@ theorem\ts3\t(= (var a) (var a))\n"
                 )),
                 Box::new(Prop::Exists(
                     "y".to_string(),
-                    Box::new(Prop::Eq(Expr::var("y"), b.clone())),
+                    Box::new(Prop::Eq(Term::var("y"), b.clone())),
                 )),
             ),
             Prop::ZEq(a.clone(), b.clone(), b.clone(), a.clone()),
@@ -2501,7 +2501,7 @@ theorem\ts3\t(= (var a) (var a))\n"
         let t = apply("zero_add_ax", &["(var n)".to_string()], &[]).expect("the rule applies");
         assert_eq!(
             *t.concl(),
-            Prop::Eq(Expr::lit(0) + Expr::var("n"), Expr::var("n"))
+            Prop::Eq(Term::lit(0) + Term::var("n"), Term::var("n"))
         );
         let shown = show_prop(t.concl());
         assert_eq!(parse_prop(&shown).expect("parses"), *t.concl());

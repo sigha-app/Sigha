@@ -285,32 +285,32 @@ mod tests {
 #[cfg(test)]
 mod printed_form_tests {
     use super::*;
-    use crate::kernel::{Expr, Prop};
+    use crate::kernel::{Term, Prop};
 
     /// A term as the printer writes it, back as a term.
     ///
     /// `show_term` parenthesises every compound term, so the operators the
     /// division sentence prints between the five terms are unambiguous.
-    fn term(s: &str) -> Option<(Expr, &str)> {
+    fn term(s: &str) -> Option<(Term, &str)> {
         let s = s.trim_start();
         if let Some(rest) = s.strip_prefix('(') {
             let (a, rest) = term(rest)?;
             let rest = rest.trim_start();
             if let Some(rest) = rest.strip_prefix("+ ") {
                 let (b, rest) = term(rest)?;
-                return Some((Expr::Add(Box::new(a), Box::new(b)), rest.trim_start().strip_prefix(')')?));
+                return Some((Term::Add(Box::new(a), Box::new(b)), rest.trim_start().strip_prefix(')')?));
             }
             let rest = rest.strip_prefix("* ")?;
             let (b, rest) = term(rest)?;
-            return Some((Expr::Mul(Box::new(a), Box::new(b)), rest.trim_start().strip_prefix(')')?));
+            return Some((Term::Mul(Box::new(a), Box::new(b)), rest.trim_start().strip_prefix(')')?));
         }
         if let Some(rest) = s.strip_prefix("S(") {
             let (a, rest) = term(rest)?;
-            return Some((Expr::Succ(Box::new(a)), rest.trim_start().strip_prefix(')')?));
+            return Some((Term::Succ(Box::new(a)), rest.trim_start().strip_prefix(')')?));
         }
         if s.starts_with(|c: char| c.is_ascii_digit()) {
             let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
-            return Some((Expr::Lit(s[..end].parse().ok()?), &s[end..]));
+            return Some((Term::Lit(s[..end].parse().ok()?), &s[end..]));
         }
         let end = s
             .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
@@ -321,12 +321,12 @@ mod printed_form_tests {
         let name = &s[..end];
         let rest = s[end..].trim_start();
         let Some(rest) = rest.strip_prefix('(') else {
-            return Some((Expr::Var(name.to_string()), rest));
+            return Some((Term::Var(name.to_string()), rest));
         };
         let mut args = Vec::new();
         let mut rest = rest.trim_start();
         if let Some(r) = rest.strip_prefix(')') {
-            return Some((Expr::App(name.to_string(), args), r));
+            return Some((Term::App(name.to_string(), args), r));
         }
         loop {
             let (a, r) = term(rest)?;
@@ -336,7 +336,7 @@ mod printed_form_tests {
                 rest = r.trim_start();
                 continue;
             }
-            return Some((Expr::App(name.to_string(), args), r.strip_prefix(')')?));
+            return Some((Term::App(name.to_string(), args), r.strip_prefix(')')?));
         }
     }
 
@@ -352,19 +352,19 @@ mod printed_form_tests {
         Call(String, Vec<T>),
     }
 
-    fn canon(e: &Expr) -> T {
+    fn canon(e: &Term) -> T {
         match e {
-            Expr::Var(v) => T::Var(v.clone()),
-            Expr::Lit(n) => T::Lit(*n),
-            Expr::Succ(a) => T::Succ(Box::new(canon(a))),
-            Expr::Add(a, b) => T::Add(Box::new(canon(a)), Box::new(canon(b))),
-            Expr::Mul(a, b) => T::Mul(Box::new(canon(a)), Box::new(canon(b))),
-            Expr::App(f, xs) | Expr::Sym(f, xs) => {
+            Term::Var(v) => T::Var(v.clone()),
+            Term::Lit(n) => T::Lit(*n),
+            Term::Succ(a) => T::Succ(Box::new(canon(a))),
+            Term::Add(a, b) => T::Add(Box::new(canon(a)), Box::new(canon(b))),
+            Term::Mul(a, b) => T::Mul(Box::new(canon(a)), Box::new(canon(b))),
+            Term::App(f, xs) | Term::Sym(f, xs) => {
                 T::Call(f.clone(), xs.iter().map(canon).collect())
             }
-            Expr::Apply(h, xs) => {
+            Term::Apply(h, xs) => {
                 let head = match &**h {
-                    Expr::Var(v) => v.clone(),
+                    Term::Var(v) => v.clone(),
                     other => crate::peano::show_term(other),
                 };
                 T::Call(head, xs.iter().map(canon).collect())
@@ -373,7 +373,7 @@ mod printed_form_tests {
     }
 
     /// The five terms of a printed division, read back out of the sentence.
-    fn division(text: &str) -> Option<(Expr, Expr, Expr, Expr, Expr)> {
+    fn division(text: &str) -> Option<(Term, Term, Term, Term, Term)> {
         let (a, r) = term(text)?;
         let r = r.trim_start().strip_prefix('=')?.trim_start();
         let (q, r) = term(r)?;
