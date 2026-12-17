@@ -1,5 +1,10 @@
 # The kernel
 
+Rendered from `crates/burhan/docs/kernel-template.md` by `cargo xtask kernel-doc --write`.
+The counts and the line numbers below are read from the tree, not typed: `cargo xtask
+kernel-doc --check` refuses a page that has drifted, and `cargo xtask tables --check`
+runs it.
+
 This file records what the kernel is meant to be, and it marks every line with
 its status. Two statuses, and no third:
 
@@ -51,8 +56,9 @@ decision `<=` is the existential and the two rules go away.
 
 Ordinary induction is a special case of strong induction, not a second rule.
 
-**In the tree now:** the opposite. `kernel::induction` is a rule and
-`peano::strong_induction` (`peano.rs:1213`) is a theorem proved with it.
+**In the tree now:** neither. `kernel::induction` is not a rule in this tree and
+`peano::strong_induction` is not a theorem in it; both left with the library at `333e7b89`. This
+section is the decision, and it stands whether or not the code carries it.
 
 ## 5. The counter — decided
 
@@ -60,16 +66,11 @@ The counter is a triple, in this order:
 
     (variables, claims, steps)
 
-Any other measure sits outside that order. `reductions` — the clause rewrites
-one `identity` step spent — is a diagnostic, not a verdict.
+Any other measure sits outside that order. `occurrences` — rule applications,
+counted once per use — is a diagnostic, not a verdict.
 
-**In the tree now:** `Thm` reports `steps()`, `reductions()`, `rule_uses()` and
-`goal_size()`. It does not report `occurrences()`, which counted rule
-applications once per use in a derivation the kernel used to keep: that trace is
-gone with the old kernel, so the number is retired rather than broken, and a
-document that quotes one is quoting a measurement of a kernel that no longer
-exists. There is no `variables` and no `claims` count, and the triple is not what
-a theorem carries.
+**In the tree now:** `Thm` reports `occurrences()` and `steps()`; there is no
+`variables` and no `claims` count, and the triple is not what a theorem carries.
 
 ## 6. What comes out of the twenty-nine — decided
 
@@ -84,10 +85,12 @@ And the three that stay in their place differently:
 - `refl` is the check;
 - `sym` and `trans` are theorems, derived from `subst_eq`.
 
-**In the tree now:** `peano::TRUSTED` names 29 of 42 rules, and the four
-arithmetic axioms are among them. `refl`, `sym` and `trans` are kernel
-functions (`kernel.rs:440`, `:443`, `:449`), not theorems, and `pow` is five
-rules.
+**In the tree now:** the kernel has 20 rules - 1 arithmetic, 19 logic,
+0 numeral. The four arithmetic axioms above and the `pow` lane (0 rules
+starting `pow_`) are decided and not in the tree: they left with the library at `333e7b89`, and
+there is no `TRUSTED` list left to count, because that list was those axioms. `refl`, `sym` and
+`trans` are kernel functions (`kernel.rs:865`, `:1255`, `:1265`), not
+theorems. The numbers here are counted from the three lists beside the rules, not typed.
 
 ## 7. Still open
 
@@ -101,3 +104,4 @@ Three items, and none of them is decided:
   function with a proof of totality, or something else — is not settled.
 - **The script.** The tree refuses it by design today. Whether that refusal is
   permanent, and what would replace it, is not settled.
+_Generated from the tree at `4de94691`; every line above this one is compared by `cargo xtask kernel-doc --check`._

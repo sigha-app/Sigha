@@ -25,6 +25,43 @@
 
 use std::collections::BTreeMap;
 
+/// The kernel's rules, in the three kinds the kernel page counts them by.
+///
+/// These are the rules the tree has, not the rules the owner has decided on. The
+/// page states both, and `cargo xtask kernel-doc` fills its numbers from these
+/// lists so a count cannot be typed by hand and drift away from the code. A name
+/// here is a `pub fn` in this file; the rule list the page describes as decided is
+/// wider than this, and the difference is the work, not a typo.
+///
+/// `NUMERAL` is empty because the numeral rule left with the library at
+/// `333e7b89`. It stays declared so the page prints a counted zero rather than a
+/// sentence nobody recomputes.
+pub const ARITHMETIC: &[&str] = &["succ_congr"];
+
+pub const LOGIC: &[&str] = &[
+    "assume",
+    "refl",
+    "sym",
+    "trans",
+    "add_congr",
+    "subst_eq",
+    "all_elim",
+    "all_intro",
+    "imp_intro",
+    "imp_elim",
+    "or_intro_left",
+    "or_intro_right",
+    "or_elim",
+    "and_intro",
+    "and_elim_left",
+    "and_elim_right",
+    "false_elim",
+    "exists_intro",
+    "exists_elim",
+];
+
+pub const NUMERAL: &[&str] = &[];
+
 /// The term language: variable, numeral, name, application, successor.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Term {

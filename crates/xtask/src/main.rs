@@ -9,6 +9,7 @@ mod clippy_sites;
 mod gates;
 mod fixtures;
 mod generated;
+mod kernel_doc;
 mod graph;
 mod growth;
 mod guard;
@@ -215,6 +216,7 @@ fn main() {
         Some("matrix") => std::process::exit(matrix::run(&args[1..])),
         Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),
         Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
+        Some("kernel-doc") => std::process::exit(kernel_doc::run(&args[1..])),
         Some("workflows") => std::process::exit(workflows::run(&args[1..])),
         Some("prove") => std::process::exit(prove::run(&args[1..])),
         Some("ra-diagnostics") => std::process::exit(ra_diagnostics::run(&args[1..])),
