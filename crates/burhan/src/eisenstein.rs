@@ -9004,9 +9004,9 @@ mod the_sign_is_what_the_bound_needs {
         let (d1, d2) = (v("d1"), v("d2"));
         let form = (d1.clone() * d1.clone() + d2.clone() * d2.clone()) + zero.clone();
         let bound = all_elim(&all_elim(&form_le_additive()?, &d1)?, &d2)?;
-        match bound.concl() {
-            Prop::Le(left, _, _) => assert_eq!(*left, form, "the same-sign form is not the one bounded"),
-            _ => panic!("form_le_additive is not an inequality"),
+        match order::le_parts(bound.concl()) {
+            Some((left, _)) => assert_eq!(*left, form, "the same-sign form is not the one bounded"),
+            None => panic!("form_le_additive is not an inequality"),
         }
         println!("SAME_SIGN_FORM {form:?}");
         let additive = (d1.clone() * d1.clone() + d1.clone() * d2.clone()) + d2.clone() * d2.clone();

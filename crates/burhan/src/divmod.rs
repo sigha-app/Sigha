@@ -766,9 +766,9 @@ pub fn picture_fits_budget(
     one_le_pictures: &Thm,
     guard: &Thm,
 ) -> Result<Thm, Error> {
-    let pictures = match one_le_pictures.concl() {
-        Prop::Le(_, b, _) => b.clone(),
-        _ => return Err(Error::Shape("picture_fits_budget needs 1 <= pictures")),
+    let pictures = match crate::order::le_parts(one_le_pictures.concl()) {
+        Some((_, b)) => b.clone(),
+        None => return Err(Error::Shape("picture_fits_budget needs 1 <= pictures")),
     };
     let scaled = mul_le_left(one_le_pictures, per)?; // per*1 <= per*pictures
     let inside = le_congr_left(&sym(&mul_one(per)?)?, &scaled)?; // per <= per*pictures
