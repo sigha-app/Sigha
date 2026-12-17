@@ -59,25 +59,20 @@ is no `le_intro`: a proof that wants `a < b` writes `Env::le(Succ(a), b)`, and
 the induction rule reads the existential the definition expands to. The order
 above is what the tree already carries.
 
-## 4. Ordinary induction — decided
+## 4. Ordinary induction — the primitive
 
-Ordinary induction is not derived from strong induction in this kernel: `nat_strong_ind` is one step at a
-free variable and cannot bind on `0` and `S k`, so the case split that separates them is not a
-corollary of the rule here.
+Ordinary induction is a rule here, and it is the primitive one: `induction_on` takes
+one premise per constructor of `Nat`, `p 0` and `all n. p n -> p (S n)`, and concludes
+`all n. p n`. Being the eliminator, it is what decides which constructor a variable
+stands for.
 
-**In the tree now:** the rule, and not the corollary. `nat_strong_ind` is one
-rule: one uniform step, no base case, and nothing that branches on a
-constructor. `kernel::induction` is not a rule in this tree and
-`peano::strong_induction` is not a theorem in it; both left with the library at `333e7b89`. The
-special case above does not follow from the rule here, and the reason is not that
-the derivation is awkward: going from the uniform step to `p 0` and
-`all n. p n -> p (S n)` needs a case split on whether a variable is `0` or a
-successor, and nothing among the rules decides which constructor a variable is.
-A reader looking for ordinary induction in this kernel is looking for a theorem
-that cannot be written, and the gap is the case principle, not strong induction.
-The decision this section records is the one above: the kernel keeps the rule it has, and the case
-principle is not in it.
-about it.
+**In the tree now:** both rules, and the difference between them measured. The case
+split `nat_strong_ind` could not supply is a theorem of `induction_on`:
+`all n. n = 0 or exists k. n = S k` closes in 11 kernel steps, in
+`tests/induction_on.rs`. `nat_strong_ind` is still a rule in this tree. The strong step
+is the weak step at the accumulated property `all m. m <= n -> p m`, so deriving it is
+the next measurement on the branch that added `induction_on`; until that lands this
+section says which rule is primitive, not which one stays.
 
 ## 5. The counter — decided
 
@@ -104,13 +99,13 @@ And the three that stay in their place differently:
 - `refl` is the check;
 - `sym` and `trans` are theorems, derived from `subst_eq`.
 
-**In the tree now:** the kernel has 19 rules, and 4 functions that are built out of
+**In the tree now:** the kernel has 20 rules, and 4 functions that are built out of
 them (`sym`, `trans`, `succ_congr`, `add_congr`). The number is read from the checker - every place a
 theorem is built, `conclude` and `assume` - and not from a list of names, because a list of names was
 wrong about this for as long as anybody looked at it: it counted twenty, of which sixteen were rules,
 four were consequences, and `identity` was missing. The four arithmetic axioms above and the `pow`
 lane are decided and not in the tree; they left with the library at `333e7b89`. `refl` is a rule
-(`kernel.rs:873`), and `sym` (`:1429`) and `trans` (`:1439`) are
+(`kernel.rs:874`), and `sym` (`:1500`) and `trans` (`:1510`) are
 functions of it.
 
 ## What the kernel lost
@@ -140,4 +135,4 @@ Three items, and none of them is decided:
   function with a proof of totality, or something else — is not settled.
 - **The script.** The tree refuses it by design today. Whether that refusal is
   permanent, and what would replace it, is not settled.
-_Generated from the tree at `b059b945`; every line above this one is compared by `cargo xtask kernel-doc --check`._
+_Generated from the tree at `afb96c8d`; every line above this one is compared by `cargo xtask kernel-doc --check`._

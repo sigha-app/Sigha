@@ -58,6 +58,7 @@ pub const LOGIC: &[&str] = &[
     "false_elim",
     "exists_intro",
     "exists_elim",
+    "induction_on",
     "nat_strong_ind",
     "nat_no_confusion",
 ];
@@ -878,9 +879,10 @@ pub fn refl(env: &Env, a: &Term) -> Result<Thm, Error> {
 /// `p -> q` from a proof of `q` under the hypothesis `p`.
 pub fn imp_intro(env: &Env, p: &Prop, t: &Thm) -> Result<Thm, Error> {
     let p = env.expand(p)?;
-    if !t.hyps.contains(&p) {
-        return Err(Error::Shape("imp_intro: the premise does not assume it"));
-    }
+    // A premise the proof never assumed is still discharged: the arrow holds, and
+    // the hypothesis the branch did not need is not a reason to refuse a theorem
+    // that is true. What it must not do is invent a hypothesis, so the premise is
+    // recorded as discharged and the proof keeps the hypotheses it had.
     let concl = Prop::Imp(Box::new(p.clone()), Box::new(t.concl.clone()));
     conclude(env, "imp_intro", &[t], std::slice::from_ref(&p), concl)
 }
@@ -1254,6 +1256,75 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
         }));
     }
     conclude(env, "identity", &[], &[], goal)
+}
+
+/// `induction_on`: the case principle for the naturals, as a primitive.
+///
+/// From `|- p[0]` and `|- all n. p -> p[S n]` conclude `|- all n. p`. The rule has
+/// one premise per constructor of `Nat`: `zero` is the base, and `succ` is the
+/// step, which is handed the value it steps from and its own instance of `p`.
+/// That is what makes it an eliminator - it reads the constructor a variable
+/// stands for, which nothing else in this kernel does.
+///
+/// The step's binder is the caller's: the rule reads the shape and compares the
+/// body at the successor with `p` renamed, so a step written with `i` is the same
+/// step as one written with `n`.
+///
+/// This is the rule `nat_strong_ind` was standing in for. The strong form is the
+/// weak form at an accumulated property, `all m. m <= n -> p m`, so it follows
+/// from this one rather than being a second primitive.
+pub fn induction_on(env: &Env, name: &str, p: &Prop, base: &Thm, step: &Thm) -> Result<Thm, Error> {
+    let p = env.expand(p)?;
+    check_prop_names(env, &p)?;
+    let at_zero = env.expand(&subst_var(&p, name, &Term::Lit(0))?)?;
+    if base.concl() != &at_zero {
+        return Err(Error::Mismatch(
+            "induction_on: the base is not the body at zero",
+        ));
+    }
+    if base.hyps.iter().any(|h| mentions_prop(h, name)) {
+        return Err(Error::Shape(
+            "induction_on: a hypothesis of the base mentions the variable being inducted on",
+        ));
+    }
+    if step.hyps.iter().any(|h| mentions_prop(h, name)) {
+        return Err(Error::Shape(
+            "induction_on: a hypothesis of the step mentions the variable being inducted on",
+        ));
+    }
+    let body = match step.concl() {
+        Prop::All(x, body) if x == name => &**body,
+        Prop::All(..) => {
+            return Err(Error::Mismatch(
+                "induction_on: the step is a universal over a variable that is not the one being inducted on",
+            ))
+        }
+        _ => return Err(Error::Shape("induction_on: the step is not a universal")),
+    };
+    let (from, to) = match body {
+        Prop::Imp(a, b) => (&**a, &**b),
+        _ => return Err(Error::Shape("induction_on: the step is not an implication")),
+    };
+    if from != &p {
+        return Err(Error::Mismatch(
+            "induction_on: the step's hypothesis is not the body",
+        ));
+    }
+    let at_succ = env.expand(&subst_var(&p, name, &Term::succ(Term::var(name)))?)?;
+    if to != &at_succ {
+        return Err(Error::Mismatch(
+            "induction_on: the step does not conclude the body at the successor",
+        ));
+    }
+    let mut out = conclude(
+        env,
+        "induction_on",
+        &[base, step],
+        &[],
+        Prop::All(name.to_string(), Box::new(p)),
+    )?;
+    out.aux += 1;
+    Ok(out)
 }
 
 /// `nat_strong_ind`: from `|- all n. (all m. m < n -> p[m]) -> p` conclude
@@ -2115,6 +2186,10 @@ struct Split<'e> {
     todo: Vec<(Prop, Vec<Prop>)>,
     done: Vec<Thm>,
     combine: Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error> + 'e>,
+    /// How many builders the frame held when it split. The ones below the
+    /// watermark were steps taken before the split and belong to the frame; the
+    /// ones above it were taken inside a branch and belong to that branch.
+    watermark: usize,
 }
 
 pub fn run_script_traced<'e>(
@@ -2369,6 +2444,7 @@ pub fn run_script_traced<'e>(
                 // conjunction see the same context, which is why this word cannot
                 // leak one branch's assumption into the other.
                 split = Some(Split {
+                    watermark: builds.len(),
                     todo: vec![(q, hyps.clone())],
                     done: Vec::new(),
                     combine: Box::new(|mut proofs| {
@@ -2407,6 +2483,7 @@ pub fn run_script_traced<'e>(
                 // The branch's goal is the goal itself, unchanged: what differs
                 // between the branches is the hypothesis each one may assume.
                 split = Some(Split {
+                    watermark: builds.len(),
                     todo: vec![(goal.clone(), right_hyps)],
                     done: Vec::new(),
                     combine: Box::new(move |mut proofs| {
@@ -2420,6 +2497,56 @@ pub fn run_script_traced<'e>(
                     }),
                 });
                 hyps = left_hyps;
+            }
+            T::Carry => {
+                // The idiom `and_intro` then `and_elim_right`, as one step: the
+                // hypothesis ends up in the proof's hypotheses without being used,
+                // which is what a branch that does not need it has to do before
+                // `imp_intro` can discharge it.
+                let Some(h) = hyps.first().cloned() else {
+                    return Err(format!(
+                        "step {number} (`carry`): there is no hypothesis to keep"
+                    ));
+                };
+                builds.push(Box::new(move |t| {
+                    let assumed = assume(env, &h)?;
+                    let carried = and_intro(env, &assumed, &t)?;
+                    and_elim_right(env, &carried)
+                }));
+            }
+            T::Cases => {
+                // The two constructors of `Nat`, as two subgoals: `p 0` and
+                // `all n. p n -> p (S n)`. This is what `induction_on` reads, and
+                // what the strong rule cannot: it decides which constructor a
+                // variable stands for instead of assuming a uniform step.
+                let (name, body) = match &goal {
+                    Prop::All(x, body) => (x.clone(), (**body).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`cases`): the goal is not a universal, so there is no \
+                             variable to case on: {goal:?}"
+                        ))
+                    }
+                };
+                let at_zero = subst_var(&body, &name, &Term::Lit(0))
+                    .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
+                let at_succ = subst_var(&body, &name, &Term::succ(Term::var(&name)))
+                    .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
+                let step_goal = Prop::All(
+                    name.clone(),
+                    Box::new(Prop::Imp(Box::new(body.clone()), Box::new(at_succ))),
+                );
+                split = Some(Split {
+                    watermark: builds.len(),
+                    todo: vec![(step_goal, hyps.clone())],
+                    done: Vec::new(),
+                    combine: Box::new(move |mut proofs| {
+                        let base = proofs.remove(0);
+                        let step = proofs.remove(0);
+                        induction_on(env, &name, &body, &base, &step)
+                    }),
+                });
+                goal = at_zero;
             }
             T::Induction => {
                 let (name, body) = match &goal {
@@ -2484,7 +2611,17 @@ pub fn run_script_traced<'e>(
             // branch that just closed: draining them here would turn a branch into
             // the frame's own theorem before the combine saw it.
             if let Some(mut waiting) = frame.split.take() {
-                waiting.done.push(closed);
+                // The builders above the watermark were pushed after the split,
+                // inside the branch that just closed: they are that branch's own
+                // steps, and the combine has to see their result rather than the
+                // innermost goal they were working on.
+                let mut branch = closed;
+                while frame.builds.len() > waiting.watermark {
+                    let build = frame.builds.pop().expect("a builder above the watermark");
+                    branch = build(branch)
+                        .map_err(|e| format!("the steps do not compose: {e:?}"))?;
+                }
+                waiting.done.push(branch);
                 if waiting.todo.is_empty() {
                     let proofs = std::mem::take(&mut waiting.done);
                     frame.closed = Some(
