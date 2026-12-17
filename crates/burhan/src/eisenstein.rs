@@ -119,7 +119,7 @@ exists_elim, exists_intro, false_elim, imp_elim, imp_intro, induction, le_elim, 
     mul_congr, or_elim, or_intro_left, or_intro_right, refl, succ_add_ax, succ_congr, succ_inj,
     succ_lit, succ_mul_ax, succ_ne_zero, sym, trans, z_elim, z_intro, zero_add_ax,
 };
-use crate::kernel::subst;
+use crate::kernel::subst_var as subst;
 use crate::{divmod, order, peano, total};
 
 /// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is

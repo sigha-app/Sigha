@@ -507,7 +507,7 @@ pub fn signed_rank_three() -> Prop {
 /// ac*(1 - omega), bd*(-1 - 2*omega), and (a+b)(c+d)*omega. Substitute these
 /// witnesses into the eight tensor entries, then check the resulting numerals.
 pub fn signed_rank_at_most_three() -> Result<crate::kernel::Thm, crate::kernel::Error> {
-    use crate::kernel::{subst, Error, Thm};
+    use crate::kernel::{subst_var as subst, Error, Thm};
     use crate::recorder::{and_intro, exists_intro};
 
     fn check_entries(prop: &Prop) -> Result<Thm, Error> {

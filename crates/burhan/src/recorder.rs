@@ -4,7 +4,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{artifact, kernel::{self, Error, Thm}};
-pub(crate) use crate::kernel::{mentions, subst, Term, Op, Prop, Side};
+pub(crate) use crate::kernel::{mentions, subst_var as subst, Op, Prop, Side, Term};
 
 #[derive(Debug)]
 pub(crate) struct Step {
@@ -79,6 +79,31 @@ macro_rules! rules {
         })*
     };
 }
+/// The numeral an addition or a multiplication of two numerals comes to, recorded
+/// under the name the artifact already prints for it.
+pub(crate) fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
+    let thm = kernel::eval_lit(op, a, b)?;
+    Ok(record(
+        thm,
+        "eval_lit",
+        vec![
+            String::from(match op {
+                Op::Add => "add",
+                Op::Mul => "mul",
+            }),
+            a.to_string(),
+            b.to_string(),
+        ],
+        &[],
+    ))
+}
+
+/// The numeral after a numeral.
+pub(crate) fn succ_lit(n: u128) -> Result<Thm, Error> {
+    let thm = kernel::succ_lit(n)?;
+    Ok(record(thm, "succ_lit", vec![n.to_string()], &[]))
+}
+
 use artifact::{show_prop, show_term};
 rules! {
     refl(e: &Term) => [show_term(e)], [];
@@ -86,8 +111,6 @@ rules! {
     zero_mul_ax(e: &Term) => [show_term(e)], [];
     succ_add_ax(a: &Term, b: &Term) => [show_term(a), show_term(b)], [];
     succ_mul_ax(a: &Term, b: &Term) => [show_term(a), show_term(b)], [];
-    succ_lit(n: u128) => [n.to_string()], [];
-    eval_lit(op: Op, a: u128, b: u128) => [String::from(match op { Op::Add => "add", Op::Mul => "mul" }), a.to_string(), b.to_string()], [];
     pow_zero(a: &Term) => [show_term(a)], [];
     sym(t: &Thm) => [], [t];
     succ_congr(t: &Thm) => [], [t];
