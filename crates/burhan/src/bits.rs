@@ -15,6 +15,7 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
 use crate::pow;
 use crate::recorder::*;
+use crate::recorder::nat_env;
 
 /// `top(w) + 1 = 2^w`: the mask of width `w` is `top(w)`, and the power it is
 /// built from is one more.
@@ -27,7 +28,7 @@ pub fn mask_is_the_fields_top(bits: u32) -> Result<Thm, Error> {
     // The power, by the kernel's own `pow_zero`/`pow_succ` steps.
     let _power = pow::pow_at(2, u128::from(bits))?;
     // The mask is the field's top, and one more is the power.
-    eval_lit(Op::Add, top, 1)
+    eval_lit(nat_env(), Op::Add, top, 1)
 }
 /// The bit a shift table puts at position `k`: `2^k`, the one number whose bit
 /// `k` is set and whose others are not.
@@ -58,7 +59,7 @@ pub fn two_positions_are_two_bits(k: u32, j: u32) -> Result<Thm, Error> {
     }
     let (a, b) = (1u128 << k, 1u128 << j);
     let hyp = Prop::Eq(Term::lit(a), Term::lit(b));
-    let assumed = assume(hyp.clone())?;
+    let assumed = assume(nat_env(), hyp.clone())?;
     let no = lit_ne(&assumed)?;
-    imp_intro(&hyp, &no)
+    imp_intro(nat_env(), &hyp, &no)
 }

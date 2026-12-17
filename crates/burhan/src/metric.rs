@@ -30,6 +30,8 @@ use crate::affine::{int_add, int_mul, int_neg, Int};
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_intro, refl, sym, z_intro};
 use crate::peano;
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts};
 
 /// An element `a + bw` of `Z[w]`: the coefficient of `1` and the coefficient of
 /// `w`, each an integer as `z` writes one.
@@ -89,19 +91,19 @@ fn right_side(t: &Thm) -> Result<Term, Error> {
 /// product whose factors are the other way round is a different term to it.
 pub fn ordered_products(e: &Term) -> Result<Thm, Error> {
     match e {
-        Term::Add(l, r) => {
+        _ if add_parts(e).is_some() => { let (l, r) = add_parts(e).unwrap(); 
             let left = ordered_products(l)?;
             let right = ordered_products(r)?;
-            add_congr(&left, &right)
+            add_congr(nat_env(), &left, &right)
         }
-        Term::Mul(a, b) => {
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
             if crate::peano::show_term(a) <= crate::peano::show_term(b) {
-                refl(e)
+                refl(nat_env(), e)
             } else {
                 peano::mul_comm_at(a, b)
             }
         }
-        _ => refl(e),
+        _ => refl(nat_env(), e),
     }
 }
 
@@ -126,10 +128,10 @@ pub fn wedge_is_antisymmetric() -> Result<Thm, Error> {
     let nested_left = crate::eisenstein::right_nest(&right_side(&to_left)?)?;
     let nested_right = crate::eisenstein::right_nest(&right_side(&to_right)?)?;
     let met = crate::eisenstein::align(&right_side(&nested_left)?, &right_side(&nested_right)?)?;
-    let equation = peano::chain(&[to_left, nested_left, met, sym(&nested_right)?, sym(&to_right)?])?;
+    let equation = peano::chain(&[to_left, nested_left, met, sym(nat_env(), &nested_right)?, sym(nat_env(), &to_right)?])?;
     let mut theorem = z_intro(&forward.first, &forward.second, &backward.first, &backward.second, &equation)?;
     for name in names().iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -144,12 +146,12 @@ pub fn pair_add_zero() -> Result<Thm, Error> {
     let zero = Term::lit(0);
     let (first, second) = (a.clone() + zero.clone(), b.clone() + zero.clone());
     let equation = peano::chain(&[
-        add_congr(&peano::add_zero_at(&a)?, &refl(&b)?)?, // (a+0)+b = a+b
-        add_congr(&refl(&a)?, &sym(&peano::add_zero_at(&b)?)?)?, // = a+(b+0)
+        add_congr(nat_env(), &peano::add_zero_at(&a)?, &refl(nat_env(), &b)?)?, // (a+0)+b = a+b
+        add_congr(nat_env(), &refl(nat_env(), &a)?, &sym(nat_env(), &peano::add_zero_at(&b)?)?)?, // = a+(b+0)
     ])?;
     let t = z_intro(&first, &second, &a, &b, &equation)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `(p+r+m) + (p+r+n) = (p+p) + (r+r)` as integers, with the other coordinate the
@@ -171,10 +173,10 @@ pub fn split_doubling() -> Result<Thm, Error> {
     let left_nest = crate::eisenstein::right_nest(&(first.clone() + fourth.clone()))?;
     let right_nest = crate::eisenstein::right_nest(&(third.clone() + second.clone()))?;
     let met = crate::eisenstein::align(&right_side(&left_nest)?, &right_side(&right_nest)?)?;
-    let equation = peano::chain(&[left_nest, met, sym(&right_nest)?])?;
+    let equation = peano::chain(&[left_nest, met, sym(nat_env(), &right_nest)?])?;
     let mut theorem = z_intro(&first, &second, &third, &fourth, &equation)?;
     for name in ["n", "m", "s", "r", "q", "p"] {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -245,10 +247,10 @@ pub fn wedge_bilinear() -> Result<Thm, Error> {
     let nest_lhs = crate::eisenstein::right_nest(&lhs)?;
     let nest_rhs = crate::eisenstein::right_nest(&rhs)?;
     let met = crate::eisenstein::align(&right_side(&nest_lhs)?, &right_side(&nest_rhs)?)?;
-    let equation = peano::chain(&[nest_lhs, met, sym(&nest_rhs)?])?;
+    let equation = peano::chain(&[nest_lhs, met, sym(nat_env(), &nest_rhs)?])?;
     let mut theorem = z_intro(&lf, &ls, &rf, &rs, &equation)?;
     for name in names3().iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }

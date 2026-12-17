@@ -43,6 +43,7 @@ use crate::recorder::{
     imp_intro, refl, sym, trans, z_elim, z_intro,
 };
 use crate::peano;
+use crate::recorder::nat_env;
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,16 +203,16 @@ fn variable_names(tag: &str) -> Vec<String> {
 fn statement(left: &Int, right: &Int, names: &[String]) -> Result<Thm, Error> {
     // `a + d = c + b` for two pairs of numerals, in either representation.
     let numeral_pairs_are_equal = |a: u128, b: u128, c: u128, d: u128| -> Result<Thm, Error> {
-        let left = eval_lit(Op::Add, a, d)?;
-        let right = eval_lit(Op::Add, c, b)?;
-        trans(&left, &sym(&right)?)
+        let left = eval_lit(nat_env(), Op::Add, a, d)?;
+        let right = eval_lit(nat_env(), Op::Add, c, b)?;
+        trans(nat_env(), &left, &sym(nat_env(), &right)?)
     };
     // The integer's equation, closed by the prover's own normal form: the two sides
     // are sums of products of variables, so no associativity reaches them and
     // `sum_equal` is gone from `main` with the `ring` normaliser it wrapped.
     let same_polynomial = |left: &Term, right: &Term| -> Result<Thm, Error> {
         if left == right {
-            return refl(left);
+            return refl(nat_env(), left);
         }
         let goal = Prop::Eq(left.clone(), right.clone());
         let limits = crate::prove::Limits { depth: 8, budget: 4_000 };
@@ -232,7 +233,7 @@ fn statement(left: &Int, right: &Int, names: &[String]) -> Result<Thm, Error> {
     };
     let mut theorem = z_intro(&left.first, &left.second, &right.first, &right.second, &eq)?;
     for name in names.iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -316,7 +317,7 @@ pub fn pythagoras() -> Result<Thm, Error> {
     let natural = {
         let mut theorem = norm_add()?;
         for name in variable_names("a").iter().chain(variable_names("b").iter()) {
-            theorem = all_elim(&theorem, &Term::var(name))?;
+            theorem = all_elim(nat_env(), &theorem, &Term::var(name))?;
         }
         z_elim(&theorem)?
     };
@@ -333,9 +334,9 @@ pub fn pythagoras() -> Result<Thm, Error> {
     // direction needs on the right.
     let right_reassociated = {
         let first = peano::add_assoc_at(&sp, &dp, &n3n)?;
-        let second = add_congr(&refl(&sp)?, &peano::add_comm_at(&dp, &n3n)?)?;
-        let third = sym(&peano::add_assoc_at(&sp, &n3n, &dp)?)?;
-        let joined = trans(&first, &trans(&second, &third)?)?;
+        let second = add_congr(nat_env(), &refl(nat_env(), &sp)?, &peano::add_comm_at(&dp, &n3n)?)?;
+        let third = sym(nat_env(), &peano::add_assoc_at(&sp, &n3n, &dp)?)?;
+        let joined = trans(nat_env(), &first, &trans(nat_env(), &second, &third)?)?;
         if joined.concl() != &Prop::Eq((sp.clone() + dp.clone()) + n3n.clone(), (sp.clone() + n3n.clone()) + dp.clone()) {
             return Err(Error::Shape("lattice: the right side does not reassociate"));
         }
@@ -347,49 +348,49 @@ pub fn pythagoras() -> Result<Thm, Error> {
     // left side becomes `(n3p + sn) + dp`, the right side is `(sp + n3n) + dp`, and
     // `dp` cancels.
     let forward = {
-        let hypothesis = assume(form_is_zero.clone())?;
+        let hypothesis = assume(nat_env(), form_is_zero.clone())?;
         // `n3p + (sn + dn) = n3p + (sn + dp)`
         let substituted = {
-            let inner = add_congr(&refl(&sn)?, &sym(&hypothesis)?)?;
-            add_congr(&refl(&n3p)?, &inner)?
+            let inner = add_congr(nat_env(), &refl(nat_env(), &sn)?, &sym(nat_env(), &hypothesis)?)?;
+            add_congr(nat_env(), &refl(nat_env(), &n3p)?, &inner)?
         };
         // `(n3p + sn) + dp = (sp + n3n) + dp`: out of the bracket by associativity,
         // `dn` back to `dp` against the substitution, then `norm_add`'s equation.
-        let left_cancellable = trans(
+        let left_cancellable = trans(nat_env(), 
             &peano::add_assoc_at(&n3p, &sn, &dp)?,
-            &trans(&sym(&substituted)?, &natural)?,
+            &trans(nat_env(), &sym(nat_env(), &substituted)?, &natural)?,
         )?;
-        let both = trans(&left_cancellable, &right_reassociated)?;
+        let both = trans(nat_env(), &left_cancellable, &right_reassociated)?;
         let cancelled = peano::add_cancel_at(&(n3p.clone() + sn.clone()), &(sp.clone() + n3n.clone()), &dp)?;
-        let equation = imp_elim(&cancelled, &both)?;
-        imp_intro(&form_is_zero, &z_intro(&n3p, &n3n, &sp, &sn, &equation)?)?
+        let equation = imp_elim(nat_env(), &cancelled, &both)?;
+        imp_intro(nat_env(), &form_is_zero, &z_intro(&n3p, &n3n, &sp, &sn, &equation)?)?
     };
     // Direction two: the norm is additive, so `n3p + sn` is `sp + n3n`, the left
     // side is `(sp + n3n) + dn`, the right side is `(sp + n3n) + dp`, and the common
     // summand cancels.
     let backward = {
-        let hypothesis = assume(norm_is_additive.clone())?;
+        let hypothesis = assume(nat_env(), norm_is_additive.clone())?;
         let equation = z_elim(&hypothesis)?;
         // `(n3p + sn) + dn = (sp + n3n) + dp`
-        let both = trans(&peano::add_assoc_at(&n3p, &sn, &dn)?, &trans(&natural, &right_reassociated)?)?;
+        let both = trans(nat_env(), &peano::add_assoc_at(&n3p, &sn, &dn)?, &trans(nat_env(), &natural, &right_reassociated)?)?;
         // the same with the hypothesis's left side rewritten
-        let rewritten = add_congr(&equation, &refl(&dn)?)?;
-        let joined = trans(&sym(&rewritten)?, &both)?;
+        let rewritten = add_congr(nat_env(), &equation, &refl(nat_env(), &dn)?)?;
+        let joined = trans(nat_env(), &sym(nat_env(), &rewritten)?, &both)?;
         // the common summand on the right, which is the side `add_cancel` cancels
         let flipped = {
             let left = peano::add_comm_at(&(sp.clone() + n3n.clone()), &dn)?;
             let right = peano::add_comm_at(&(sp.clone() + n3n.clone()), &dp)?;
-            trans(&sym(&left)?, &trans(&joined, &right)?)?
+            trans(nat_env(), &sym(nat_env(), &left)?, &trans(nat_env(), &joined, &right)?)?
         };
         let cancelled = peano::add_cancel_at(&dn, &dp, &(sp.clone() + n3n.clone()))?;
-        let goal = imp_elim(&cancelled, &flipped)?;
-        imp_intro(&norm_is_additive, &sym(&goal)?)?
+        let goal = imp_elim(nat_env(), &cancelled, &flipped)?;
+        imp_intro(nat_env(), &norm_is_additive, &sym(nat_env(), &goal)?)?
     };
-    let mut theorem = and_intro(&forward, &backward)?;
+    let mut theorem = and_intro(nat_env(), &forward, &backward)?;
     let mut names = variable_names("a");
     names.extend(variable_names("b"));
     for name in names.iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }

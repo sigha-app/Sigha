@@ -28,6 +28,7 @@ use crate::order;
 use crate::peano::chain;
 use crate::pow;
 use crate::recorder::*;
+use crate::recorder::nat_env;
 
 /// The largest value a field of `bits` bits carries.
 pub fn top(bits: u32) -> Result<u128, Error> {
@@ -56,7 +57,7 @@ pub fn sum_fits_from(bits: u32, ha: &Thm, hb: &Thm) -> Result<Thm, Error> {
     let left = order::add_le_right(ha, &b)?;
     let right = divmod::add_le_left(hb, &Term::lit(a_top))?;
     let both = order::le_trans(&left, &right)?;
-    let numeral = order::le_congr_right(&both, &eval_lit(Op::Add, a_top, b_top)?)?;
+    let numeral = order::le_congr_right(&both, &eval_lit(nat_env(), Op::Add, a_top, b_top)?)?;
     order::le_trans(&numeral, &order::lit_le(total, max)?)
 }
 
@@ -77,7 +78,7 @@ pub fn mul_fits_from(bits: u32, ha: &Thm, hb: &Thm) -> Result<Thm, Error> {
     let left = divmod::mul_le_right(ha, &b)?;
     let right = order::mul_le_left(hb, &Term::lit(a_top))?;
     let both = order::le_trans(&left, &right)?;
-    let numeral = order::le_congr_right(&both, &eval_lit(Op::Mul, a_top, b_top)?)?;
+    let numeral = order::le_congr_right(&both, &eval_lit(nat_env(), Op::Mul, a_top, b_top)?)?;
     order::le_trans(&numeral, &order::lit_le(total, max)?)
 }
 
@@ -113,22 +114,22 @@ pub fn shift_fits_from(bits: u32, h_exp: &Thm, h_pow: &Thm) -> Result<Thm, Error
     }
 
     // 2 is S(1): the monotone law is stated at S(j).
-    let two_is_succ = succ_lit(1)?; // S(1) = 2
-    let at_succ = pow_congr(&sym(&two_is_succ)?, h_pow)?; // Pow(S(1), n, c)
+    let two_is_succ = succ_lit(nat_env(), 1)?; // S(1) = 2
+    let at_succ = pow_congr(nat_env(), &sym(nat_env(), &two_is_succ)?, h_pow)?; // Pow(S(1), n, c)
     // `pow_at` writes its exponent as a successor chain, so the numeral the law
     // states (`Lit K`) has to be read onto it before the law can take it.
     let top_pow = pow::pow_at(2, exp_top)?;
-    let top_pow = pow_congr(&numeral_succ(exp_top)?, &top_pow)?; // Pow(2, Lit K, Lit 2^K)
-    let top_at_succ = pow_congr(&sym(&two_is_succ)?, &top_pow)?; // Pow(S(1), Lit K, Lit)
+    let top_pow = pow_congr(nat_env(), &numeral_succ(exp_top)?, &top_pow)?; // Pow(2, Lit K, Lit 2^K)
+    let top_at_succ = pow_congr(nat_env(), &sym(nat_env(), &two_is_succ)?, &top_pow)?; // Pow(S(1), Lit K, Lit)
 
     let law = pow::pow_monotone()?;
-    let law = all_elim(&law, &Term::lit(1))?; // j
-    let law = all_elim(&law, &n)?; // m
-    let law = all_elim(&law, &bound_witness(h_exp)?)?; // k, the witness n <= K carries
-    let law = all_elim(&law, &Term::lit(exp_top))?; // n
-    let law = all_elim(&law, &value)?; // b
-    let law = all_elim(&law, &Term::lit(top_value))?; // c
-    let step = imp_elim(&imp_elim(&imp_elim(&law, h_exp)?, &at_succ)?, &top_at_succ)?;
+    let law = all_elim(nat_env(), &law, &Term::lit(1))?; // j
+    let law = all_elim(nat_env(), &law, &n)?; // m
+    let law = all_elim(nat_env(), &law, &bound_witness(h_exp)?)?; // k, the witness n <= K carries
+    let law = all_elim(nat_env(), &law, &Term::lit(exp_top))?; // n
+    let law = all_elim(nat_env(), &law, &value)?; // b
+    let law = all_elim(nat_env(), &law, &Term::lit(top_value))?; // c
+    let step = imp_elim(nat_env(), &imp_elim(nat_env(), &imp_elim(nat_env(), &law, h_exp)?, &at_succ)?, &top_at_succ)?;
 
     let eigen = Term::var("__w0");
     let assumed = match step.concl() {
@@ -136,17 +137,17 @@ pub fn shift_fits_from(bits: u32, h_exp: &Thm, h_pow: &Thm) -> Result<Thm, Error
         _ => return Err(Error::Shape("shift_fits_from: the monotone law is not an existential")),
     };
     let branch = {
-        let under = assume(assumed.clone())?; // c <= 2^K, witness w0
+        let under = assume(nat_env(), assumed.clone())?; // c <= 2^K, witness w0
         let room = max - top_value;
         let up = order::le_trans(&under, &order::lit_le(top_value, max)?)?;
-        exists_intro(
+        exists_intro(nat_env(), 
             &Prop::Le(value.clone(), Term::lit(max), Term::var("__w")),
             "__w",
             &(eigen.clone() + Term::lit(room)),
             &up,
         )?
     };
-    exists_elim(&step, "__w0", &branch)
+    exists_elim(nat_env(), &step, "__w0", &branch)
 }
 
 /// `a <= A` and `b <= B`  |-  `a + b <= 2^bits - 1`, from the two bounds as
@@ -158,7 +159,7 @@ pub fn sum_fits(bits: u32, a_top: u128, b_top: u128) -> Result<(Vec<Prop>, Thm),
         Prop::Le(a.clone(), Term::lit(a_top), ka),
         Prop::Le(b.clone(), Term::lit(b_top), kb),
     ];
-    let (ha, hb) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
+    let (ha, hb) = (assume(nat_env(), pre[0].clone())?, assume(nat_env(), pre[1].clone())?);
     Ok((pre, sum_fits_from(bits, &ha, &hb)?))
 }
 
@@ -171,7 +172,7 @@ pub fn mul_fits(bits: u32, a_top: u128, b_top: u128) -> Result<(Vec<Prop>, Thm),
         Prop::Le(a.clone(), Term::lit(a_top), ka),
         Prop::Le(b.clone(), Term::lit(b_top), kb),
     ];
-    let (ha, hb) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
+    let (ha, hb) = (assume(nat_env(), pre[0].clone())?, assume(nat_env(), pre[1].clone())?);
     Ok((pre, mul_fits_from(bits, &ha, &hb)?))
 }
 
@@ -182,7 +183,7 @@ pub fn shift_fits(bits: u32, exp_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
         Prop::Le(n.clone(), Term::lit(exp_top), Term::var("__kn")),
         Prop::Pow(Term::lit(2), n, Term::var("__c")),
     ];
-    let (h_exp, h_pow) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
+    let (h_exp, h_pow) = (assume(nat_env(), pre[0].clone())?, assume(nat_env(), pre[1].clone())?);
     Ok((pre, shift_fits_from(bits, &h_exp, &h_pow)?))
 }
 
@@ -204,7 +205,7 @@ pub fn shift_fits(bits: u32, exp_top: u128) -> Result<(Vec<Prop>, Thm), Error> {
 pub fn divmod_bounds() -> Result<Thm, Error> {
     let (m, a) = (Term::var("m"), Term::var("a"));
     let k = Term::Succ(Box::new(m.clone()));
-    let total = all_elim(&all_elim(&divmod::divmod_total()?, &m)?, &a)?;
+    let total = all_elim(nat_env(), &all_elim(nat_env(), &divmod::divmod_total()?, &m)?, &a)?;
     let t = divmod::close_division(&total, &a, &k, |h| {
         let Some((_, k, q, r, w)) = crate::divmod::unpack(h.concl()) else {
             return Err(Error::Shape("divmod_bounds needs a division with remainder"));
@@ -214,26 +215,26 @@ pub fn divmod_bounds() -> Result<Thm, Error> {
         let one = Term::lit(1);
         let room = r.clone() + w.clone();
         let positive = chain(&[
-            add_congr(&sym(&succ_lit(0)?)?, &refl(&room)?)?, // 1 + room = S(0) + room
+            add_congr(nat_env(), &sym(nat_env(), &succ_lit(nat_env(), 0)?)?, &refl(nat_env(), &room)?)?, // 1 + room = S(0) + room
             succ_add_ax(&zero, &room)?,                      // S(0) + room = S(0 + room)
-            succ_congr(&zero_add_ax(&room)?)?,               // S(0 + room) = S(room)
-            sym(&succ_add_ax(r, w)?)?,                       // S(room) = S(r) + w
+            succ_congr(nat_env(), &zero_add_ax(&room)?)?,               // S(0 + room) = S(room)
+            sym(nat_env(), &succ_add_ax(r, w)?)?,                       // S(room) = S(r) + w
             crate::divmod::divmod_lt(h)?,                                   // S(r) + w = k
         ])?;
-        let one_le_k = le_intro(&one, k, &room, &positive)?;
+        let one_le_k = le_intro(nat_env(), &one, k, &room, &positive)?;
         let q_under_product = order::le_congr_left(
-            &sym(&divmod::mul_one(q)?)?,
+            &sym(nat_env(), &divmod::mul_one(q)?)?,
             &order::mul_le_left(&one_le_k, q)?,
         )?;
         let qk = q.clone() * k.clone();
         let under = divmod::le_add_right(&qk, r)?; // q*k <= q*k + r
-        let product_le = order::le_congr_right(&under, &sym(&crate::divmod::divmod_eq(h)?)?)?; // q*k <= a
+        let product_le = order::le_congr_right(&under, &sym(nat_env(), &crate::divmod::divmod_eq(h)?)?)?; // q*k <= a
         let quotient = order::le_trans(&q_under_product, &product_le)?;
         let sr = Term::Succ(Box::new(r.clone()));
-        let remainder = le_intro(&sr, k, w, &crate::divmod::divmod_lt(h)?)?;
-        and_intro(&quotient, &remainder)
+        let remainder = le_intro(nat_env(), &sr, k, w, &crate::divmod::divmod_lt(h)?)?;
+        and_intro(nat_env(), &quotient, &remainder)
     })?;
-    all_intro("m", &t)
+    all_intro(nat_env(), "m", &t)
 }
 
 /// `w <= bound`  |-  the `bits`-bit field carries `w` whole.
@@ -256,11 +257,11 @@ pub fn cast_fits(bits: u32, bound: u128) -> Result<(Prop, Thm), Error> {
 /// read as the literal the monotone law states.
 fn numeral_succ(n: u128) -> Result<Thm, Error> {
     if n == 0 {
-        return refl(&Term::lit(0));
+        return refl(nat_env(), &Term::lit(0));
     }
-    let mut t = succ_lit(0)?; // S(0) = 1
+    let mut t = succ_lit(nat_env(), 0)?; // S(0) = 1
     for k in 1..n {
-        t = trans(&succ_congr(&t)?, &succ_lit(k)?)?; // S^(k+1)(0) = k+1
+        t = trans(nat_env(), &succ_congr(nat_env(), &t)?, &succ_lit(nat_env(), k)?)?; // S^(k+1)(0) = k+1
     }
     Ok(t)
 }

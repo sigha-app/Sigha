@@ -19,6 +19,7 @@
 use crate::close::{equations_from_inequalities, head, peel, relabel_with, rules, subst_prop, unify, unify_prop, witness_eq};
 use crate::kernel::{self, Error, Term, Prop, Thm};
 use crate::recorder::{all_intro, imp_elim, imp_intro};
+use crate::recorder::nat_env;
 use std::collections::{HashMap, HashSet};
 
 const INF: u32 = 1 << 30;
@@ -191,7 +192,7 @@ impl<'a> Dag<'a> {
             let mut ok = true;
             for c in &children {
                 let Some(p) = self.nodes[*c].closed.clone() else { ok = false; break };
-                match imp_elim(&t, &p) { Ok(n) => t = n, Err(_) => { ok = false; break } }
+                match imp_elim(nat_env(), &t, &p) { Ok(n) => t = n, Err(_) => { ok = false; break } }
             }
             if !ok { continue; }
             if let Some(rel) = relabel_with(&t, &k, None) {
@@ -299,10 +300,10 @@ pub fn close(goal: &Prop, hyps: &[Prop], cap: usize) -> Result<Option<(Thm, Stat
     let Some(t) = dag.nodes[root].closed.clone() else { return Ok(None) };
     let mut t = t;
     for h in goal_hyps.iter().rev() {
-        t = match imp_intro(h, &t) { Ok(n) => n, Err(_) => return Ok(None) };
+        t = match imp_intro(nat_env(), h, &t) { Ok(n) => n, Err(_) => return Ok(None) };
     }
     for v in vars.iter().rev() {
-        t = match all_intro(v, &t) { Ok(n) => n, Err(_) => return Ok(None) };
+        t = match all_intro(nat_env(), v, &t) { Ok(n) => n, Err(_) => return Ok(None) };
     }
     if *t.concl() != *goal { return Ok(None) }
     Ok(Some((t, dag.stats)))

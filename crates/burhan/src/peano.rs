@@ -23,7 +23,7 @@ pub(crate) fn chain(steps: &[Thm]) -> Result<Thm, Error> {
     let mut it = steps.iter();
     let mut acc = it.next().ok_or(Error::Shape("chain needs a step"))?.clone();
     for t in it {
-        acc = trans(&acc, t)?;
+        acc = trans(nat_env(), &acc, t)?;
     }
     Ok(acc)
 }
@@ -31,24 +31,24 @@ pub(crate) fn chain(steps: &[Thm]) -> Result<Thm, Error> {
 /// `forall __x. forall __y. __x + __y = __y + __x`, built so that the two
 /// arguments can be any terms at all.
 fn add_comm_all() -> Result<Thm, Error> {
-    let t = all_elim(&add_comm()?, &Term::var("__y"))?; // __y + m = m + __y
-    let t = all_intro("m", &t)?; // forall m. __y + m = m + __y
-    let t = all_elim(&t, &Term::var("__x"))?; // __y + __x = __x + __y
-    let t = sym(&t)?; // __x + __y = __y + __x
-    let t = all_intro("__y", &t)?;
-    all_intro("__x", &t)
+    let t = all_elim(nat_env(), &add_comm()?, &Term::var("__y"))?; // __y + m = m + __y
+    let t = all_intro(nat_env(), "m", &t)?; // forall m. __y + m = m + __y
+    let t = all_elim(nat_env(), &t, &Term::var("__x"))?; // __y + __x = __x + __y
+    let t = sym(nat_env(), &t)?; // __x + __y = __y + __x
+    let t = all_intro(nat_env(), "__y", &t)?;
+    all_intro(nat_env(), "__x", &t)
 }
 
 /// `forall __x. forall __y. forall __z. (__x + __y) + __z = __x + (__y + __z)`.
 fn add_assoc_all() -> Result<Thm, Error> {
-    let t = all_intro("k", &add_assoc()?)?; // forall k. (n + m) + k = n + (m + k)
-    let t = all_elim(&t, &Term::var("__z"))?; // (n + m) + __z = n + (m + __z)
-    let t = all_intro("m", &t)?; // forall m. ...
+    let t = all_intro(nat_env(), "k", &add_assoc()?)?; // forall k. (n + m) + k = n + (m + k)
+    let t = all_elim(nat_env(), &t, &Term::var("__z"))?; // (n + m) + __z = n + (m + __z)
+    let t = all_intro(nat_env(), "m", &t)?; // forall m. ...
     // The same instantiation twice: the binder `m`, then the binder `n`.
-    let t = all_elim(&all_elim(&t, &Term::var("__y"))?, &Term::var("__x"))?;
-    let t = all_intro("__z", &t)?;
-    let t = all_intro("__y", &t)?;
-    all_intro("__x", &t)
+    let t = all_elim(nat_env(), &all_elim(nat_env(), &t, &Term::var("__y"))?, &Term::var("__x"))?;
+    let t = all_intro(nat_env(), "__z", &t)?;
+    let t = all_intro(nat_env(), "__y", &t)?;
+    all_intro(nat_env(), "__x", &t)
 }
 
 /// `x + y = y + x` for any two terms.
@@ -89,14 +89,14 @@ static MUL_COMM: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
 static DISTRIB: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
 
 pub fn add_comm_at(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&cached(&ADD_COMM, add_comm_all)?, x)?;
-    all_elim(&t, y)
+    let t = all_elim(nat_env(), &cached(&ADD_COMM, add_comm_all)?, x)?;
+    all_elim(nat_env(), &t, y)
 }
 
 /// `(x + y) + z = x + (y + z)` for any three terms.
 pub fn add_assoc_at(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&cached(&ADD_ASSOC, add_assoc_all)?, x)?, y)?;
-    all_elim(&t, z)
+    let t = all_elim(nat_env(), &all_elim(nat_env(), &cached(&ADD_ASSOC, add_assoc_all)?, x)?, y)?;
+    all_elim(nat_env(), &t, z)
 }
 
 /// `(a + b) + (c + d) = (a + c) + (b + d)` for any four terms: the two sums of
@@ -111,66 +111,66 @@ pub fn add4_at(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     let ac = a.clone() + c.clone();
     chain(&[
         add_assoc_at(a, b, &cd)?,                                  // (a+b)+(c+d) = a+(b+(c+d))
-        add_congr(&refl(a)?, &sym(&add_assoc_at(b, c, d)?)?)?,     //             = a+((b+c)+d)
-        add_congr(&refl(a)?, &add_congr(&add_comm_at(b, c)?, &refl(d)?)?)?, // = a+((c+b)+d)
-        sym(&add_assoc_at(a, &cb, d)?)?,                           //             = (a+(c+b))+d
-        add_congr(&sym(&add_assoc_at(a, c, b)?)?, &refl(d)?)?,      //             = ((a+c)+b)+d
+        add_congr(nat_env(), &refl(nat_env(), a)?, &sym(nat_env(), &add_assoc_at(b, c, d)?)?)?,     //             = a+((b+c)+d)
+        add_congr(nat_env(), &refl(nat_env(), a)?, &add_congr(nat_env(), &add_comm_at(b, c)?, &refl(nat_env(), d)?)?)?, // = a+((c+b)+d)
+        sym(nat_env(), &add_assoc_at(a, &cb, d)?)?,                           //             = (a+(c+b))+d
+        add_congr(nat_env(), &sym(nat_env(), &add_assoc_at(a, c, b)?)?, &refl(nat_env(), d)?)?,      //             = ((a+c)+b)+d
         add_assoc_at(&ac, b, d)?,                                  //             = (a+c)+(b+d)
     ])
 }
 
 /// `forall __x. forall __y. __x + S(__y) = S(__x + __y)`.
 fn add_succ_all() -> Result<Thm, Error> {
-    let t = all_intro("n", &add_succ()?)?; // forall n. forall __m. __m + S(n) = S(__m + n)
+    let t = all_intro(nat_env(), "n", &add_succ()?)?; // forall n. forall __m. __m + S(n) = S(__m + n)
     // The same instantiation twice: the binder `__m`, then the binder `__x`.
-    let t = all_elim(&all_elim(&t, &Term::var("__y"))?, &Term::var("__x"))?;
-    let t = all_intro("__y", &t)?;
-    all_intro("__x", &t)
+    let t = all_elim(nat_env(), &all_elim(nat_env(), &t, &Term::var("__y"))?, &Term::var("__x"))?;
+    let t = all_intro(nat_env(), "__y", &t)?;
+    all_intro(nat_env(), "__x", &t)
 }
 
 /// `x + S(y) = S(x + y)` for any two terms.
 pub fn add_succ_at(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&add_succ_all()?, x)?;
-    all_elim(&t, y)
+    let t = all_elim(nat_env(), &add_succ_all()?, x)?;
+    all_elim(nat_env(), &t, y)
 }
 
 /// `forall __x. forall __y. __x * __y = __y * __x`.
 fn mul_comm_all() -> Result<Thm, Error> {
-    let t = all_elim(&mul_comm()?, &Term::var("__y"))?; // __y * m = m * __y
-    let t = all_intro("m", &t)?; // forall m. __y * m = m * __y
-    let t = all_elim(&t, &Term::var("__x"))?; // __y * __x = __x * __y
-    let t = sym(&t)?; // __x * __y = __y * __x
-    let t = all_intro("__y", &t)?;
-    all_intro("__x", &t)
+    let t = all_elim(nat_env(), &mul_comm()?, &Term::var("__y"))?; // __y * m = m * __y
+    let t = all_intro(nat_env(), "m", &t)?; // forall m. __y * m = m * __y
+    let t = all_elim(nat_env(), &t, &Term::var("__x"))?; // __y * __x = __x * __y
+    let t = sym(nat_env(), &t)?; // __x * __y = __y * __x
+    let t = all_intro(nat_env(), "__y", &t)?;
+    all_intro(nat_env(), "__x", &t)
 }
 
 /// `x * y = y * x` for any two terms.
 pub fn mul_comm_at(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&cached(&MUL_COMM, mul_comm_all)?, x)?;
-    all_elim(&t, y)
+    let t = all_elim(nat_env(), &cached(&MUL_COMM, mul_comm_all)?, x)?;
+    all_elim(nat_env(), &t, y)
 }
 
 /// `forall __x. forall __y. forall __z. __x * (__y + __z) = __x*__y + __x*__z`.
 fn distrib_all() -> Result<Thm, Error> {
-    let t = all_elim(&distrib()?, &Term::var("__x"))?; // __x * (c + d) = __x*c + __x*d
-    let t = all_intro("c", &t)?; // forall c. ...
-    let t = all_elim(&t, &Term::var("__y"))?; // __x * (__y + d) = __x*__y + __x*d
-    let t = all_intro("d", &t)?; // forall d. ...
-    let t = all_elim(&t, &Term::var("__z"))?; // __x * (__y + __z) = __x*__y + __x*__z
-    let t = all_intro("__z", &t)?;
-    let t = all_intro("__y", &t)?;
-    all_intro("__x", &t)
+    let t = all_elim(nat_env(), &distrib()?, &Term::var("__x"))?; // __x * (c + d) = __x*c + __x*d
+    let t = all_intro(nat_env(), "c", &t)?; // forall c. ...
+    let t = all_elim(nat_env(), &t, &Term::var("__y"))?; // __x * (__y + d) = __x*__y + __x*d
+    let t = all_intro(nat_env(), "d", &t)?; // forall d. ...
+    let t = all_elim(nat_env(), &t, &Term::var("__z"))?; // __x * (__y + __z) = __x*__y + __x*__z
+    let t = all_intro(nat_env(), "__z", &t)?;
+    let t = all_intro(nat_env(), "__y", &t)?;
+    all_intro(nat_env(), "__x", &t)
 }
 
 /// `x * (y + z) = x*y + x*z` for any three terms.
 pub fn distrib_at(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&cached(&DISTRIB, distrib_all)?, x)?, y)?;
-    all_elim(&t, z)
+    let t = all_elim(nat_env(), &all_elim(nat_env(), &cached(&DISTRIB, distrib_all)?, x)?, y)?;
+    all_elim(nat_env(), &t, z)
 }
 
 /// `x * 0 = 0`, for every term.
 pub fn mul_zero_at(x: &Term) -> Result<Thm, Error> {
-    all_elim(&mul_zero()?, x)
+    all_elim(nat_env(), &mul_zero()?, x)
 }
 
 /// `x * S(y) = x * y + x`, for every pair of terms.
@@ -189,9 +189,9 @@ pub fn mul_zero_at(x: &Term) -> Result<Thm, Error> {
 /// `mul_succ` also binds only the left factor, so the right one is bound here
 /// and eliminated again. A wrapper on an existing theorem, not a new lemma.
 pub fn mul_succ_at(x: &Term, y: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&mul_succ()?, x)?; // x * S(n) = x * n + x
-    let t = all_intro("n", &t)?; // forall n. x * S(n) = x * n + x
-    all_elim(&t, y)
+    let t = all_elim(nat_env(), &mul_succ()?, x)?; // x * S(n) = x * n + x
+    let t = all_intro(nat_env(), "n", &t)?; // forall n. x * S(n) = x * n + x
+    all_elim(nat_env(), &t, y)
 }
 
 /// `x + 0 = x`, for every natural `x`.
@@ -216,7 +216,7 @@ pub fn le_succ_cases(k: &Term, n: &Term, j: &Term) -> Result<Thm, Error> {
     let sk = Term::Succ(Box::new(k.clone()));
     let sn = Term::Succ(Box::new(n.clone()));
     let hyp = Prop::Eq(k.clone() + j.clone(), sn.clone());
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     // The two branches of `zero_or_succ j`.
     let none = Prop::Eq(j.clone(), zero.clone());
     let some = Prop::Exists(
@@ -228,47 +228,47 @@ pub fn le_succ_cases(k: &Term, n: &Term, j: &Term) -> Result<Thm, Error> {
         Box::new(Prop::Eq(k.clone() + Term::var("i"), n.clone())),
     );
     let left = {
-        let hj = assume(none.clone())?;
+        let hj = assume(nat_env(), none.clone())?;
         // `k + j = k + 0` along `j = 0`, then `k + 0 = S n`, and `k + 0 = k`.
-        let at_zero = add_congr(&refl(k)?, &hj)?;
-        let rewritten = trans(&sym(&at_zero)?, &h)?; // k + 0 = S n
+        let at_zero = add_congr(nat_env(), &refl(nat_env(), k)?, &hj)?;
+        let rewritten = trans(nat_env(), &sym(nat_env(), &at_zero)?, &h)?; // k + 0 = S n
         let drop = add_zero_at(k)?;
-        let eq = trans(&sym(&drop)?, &rewritten)?; // k = S n
-        imp_intro(&none, &or_intro_left(&eq, &le)?)?
+        let eq = trans(nat_env(), &sym(nat_env(), &drop)?, &rewritten)?; // k = S n
+        imp_intro(nat_env(), &none, &or_intro_left(nat_env(), &eq, &le)?)?
     };
     let right = {
-        let hj = assume(some.clone())?; // exists s0. j = S s0
+        let hj = assume(nat_env(), some.clone())?; // exists s0. j = S s0
         let at = Prop::Eq(j.clone(), Term::Succ(Box::new(Term::var("s1"))));
         let branch = {
-            let hs = assume(at.clone())?; // j = S s0
+            let hs = assume(nat_env(), at.clone())?; // j = S s0
             let s0 = Term::var("s1");
-            let at_succ = add_congr(&refl(k)?, &hs)?; // k + j = k + S s0
-            let rewritten = trans(&sym(&at_succ)?, &h)?; // k + S s0 = S n
+            let at_succ = add_congr(nat_env(), &refl(nat_env(), k)?, &hs)?; // k + j = k + S s0
+            let rewritten = trans(nat_env(), &sym(nat_env(), &at_succ)?, &h)?; // k + S s0 = S n
             let read = add_succ_at(k, &s0)?; // k + S s0 = S (k + s0)
-            let both = trans(&sym(&read)?, &rewritten)?; // S (k + s0) = S n
+            let both = trans(nat_env(), &sym(nat_env(), &read)?, &rewritten)?; // S (k + s0) = S n
             let same = succ_inj(&both)?; // k + s0 = n
-            let there = exists_intro(
+            let there = exists_intro(nat_env(), 
                 &Prop::Eq(k.clone() + Term::var("i"), n.clone()),
                 "i",
                 &s0,
                 &same,
             )?;
-            or_intro_right(&Prop::Eq(k.clone(), sn.clone()), &there)?
+            or_intro_right(nat_env(), &Prop::Eq(k.clone(), sn.clone()), &there)?
         };
-        imp_intro(&some, &exists_elim(&hj, "s1", &branch)?)?
+        imp_intro(nat_env(), &some, &exists_elim(nat_env(), &hj, "s1", &branch)?)?
     };
-    let split = all_elim(&crate::eisenstein::zero_or_succ()?, j)?;
-    let cases = or_elim(&split, &left, &right)?;
-    let t = imp_intro(&hyp, &cases)?;
-    let t = all_intro("j", &t)?;
-    let t = all_intro("n", &t)?;
+    let split = all_elim(nat_env(), &crate::eisenstein::zero_or_succ()?, j)?;
+    let cases = or_elim(nat_env(), &split, &left, &right)?;
+    let t = imp_intro(nat_env(), &hyp, &cases)?;
+    let t = all_intro(nat_env(), "j", &t)?;
+    let t = all_intro(nat_env(), "n", &t)?;
     let _ = (&sk, &sn);
-    all_intro("k", &t)
+    all_intro(nat_env(), "k", &t)
 }
 
 /// `x + 0 = x`, for the term the caller needs.
 pub fn add_zero_at(x: &Term) -> Result<Thm, Error> {
-    all_elim(&add_zero()?, x)
+    all_elim(nat_env(), &add_zero()?, x)
 }
 
 /// `1 * x = x`: the left unit of multiplication.
@@ -280,9 +280,9 @@ pub fn add_zero_at(x: &Term) -> Result<Thm, Error> {
 pub fn one_mul_at(x: &Term) -> Result<Thm, Error> {
     let zero = Term::lit(0);
     chain(&[
-        mul_congr(&sym(&succ_lit(0)?)?, &refl(x)?)?,           // Lit(1)*x = S(Lit(0))*x
+        mul_congr(nat_env(), &sym(nat_env(), &succ_lit(nat_env(), 0)?)?, &refl(nat_env(), x)?)?,           // Lit(1)*x = S(Lit(0))*x
         succ_mul_ax(&zero, x)?,                               //         = x + Lit(0)*x
-        add_congr(&refl(x)?, &zero_mul_ax(x)?)?,              //         = x + Lit(0)
+        add_congr(nat_env(), &refl(nat_env(), x)?, &zero_mul_ax(x)?)?,              //         = x + Lit(0)
         add_zero_at(x)?,                                      //         = x
     ])
 }
@@ -301,9 +301,9 @@ pub fn repeated_add_at(n: u128, x: &Term) -> Result<Thm, Error> {
     for i in 1..n {
         let ih = t;
         t = chain(&[
-            mul_congr(&sym(&succ_lit(i)?)?, &refl(x)?)?, // Lit(i+1)*x = S(Lit(i))*x
+            mul_congr(nat_env(), &sym(nat_env(), &succ_lit(nat_env(), i)?)?, &refl(nat_env(), x)?)?, // Lit(i+1)*x = S(Lit(i))*x
             succ_mul_ax(&Term::lit(i), x)?,              //            = x + Lit(i)*x
-            add_congr(&refl(x)?, &ih)?,                  //            = x + the sum
+            add_congr(nat_env(), &refl(nat_env(), x)?, &ih)?,                  //            = x + the sum
         ])?;
     }
     Ok(t)
@@ -315,7 +315,7 @@ pub fn repeated_sum(n: u128, x: &Term) -> Term {
     match n {
         0 => Term::lit(0),
         1 => x.clone(),
-        _ => Term::Add(Box::new(x.clone()), Box::new(repeated_sum(n - 1, x))),
+        _ => Term::add(x.clone(), repeated_sum(n - 1, x)),
     }
 }
 
@@ -329,9 +329,9 @@ pub fn repeated_sum(n: u128, x: &Term) -> Term {
 pub fn two_mul_at(x: &Term) -> Result<Thm, Error> {
     let one = Term::lit(1);
     chain(&[
-        mul_congr(&sym(&succ_lit(1)?)?, &refl(x)?)?,           // Lit(2)*x = S(Lit(1))*x
+        mul_congr(nat_env(), &sym(nat_env(), &succ_lit(nat_env(), 1)?)?, &refl(nat_env(), x)?)?,           // Lit(2)*x = S(Lit(1))*x
         succ_mul_ax(&one, x)?,                                //         = x + Lit(1)*x
-        add_congr(&refl(x)?, &one_mul_at(x)?)?,               //         = x + x
+        add_congr(nat_env(), &refl(nat_env(), x)?, &one_mul_at(x)?)?,               //         = x + x
     ])
 }
 
@@ -343,18 +343,18 @@ pub fn add_succ() -> Result<Thm, Error> {
     let p = Prop::Eq(m.clone() + sn.clone(), Term::Succ(Box::new(m.clone() + n.clone())));
     let base = {
         let a1 = zero_add_ax(&sn)?; // 0 + S(n) = S(n)
-        let a2 = succ_congr(&zero_add_ax(&n)?)?; // S(0 + n) = S(n)
-        chain(&[a1, sym(&a2)?])? // 0 + S(n) = S(0 + n)
+        let a2 = succ_congr(nat_env(), &zero_add_ax(&n)?)?; // S(0 + n) = S(n)
+        chain(&[a1, sym(nat_env(), &a2)?])? // 0 + S(n) = S(0 + n)
     };
     let step = {
-        let ih = assume(p.clone())?; // __m + S(n) = S(__m + n)
+        let ih = assume(nat_env(), p.clone())?; // __m + S(n) = S(__m + n)
         let s1 = succ_add_ax(&m, &sn)?; // S(__m) + S(n) = S(__m + S(n))
-        let s2 = succ_congr(&ih)?; // S(__m + S(n)) = S(S(__m + n))
-        let s3 = succ_congr(&succ_add_ax(&m, &n)?)?; // S(S(__m) + n) = S(S(__m + n))
-        let s4 = sym(&s3)?; // S(S(__m + n)) = S(S(__m) + n)
+        let s2 = succ_congr(nat_env(), &ih)?; // S(__m + S(n)) = S(S(__m + n))
+        let s3 = succ_congr(nat_env(), &succ_add_ax(&m, &n)?)?; // S(S(__m) + n) = S(S(__m + n))
+        let s4 = sym(nat_env(), &s3)?; // S(S(__m + n)) = S(S(__m) + n)
         chain(&[s1, s2, s4])?
     };
-    induction("__m", &p, &base, &step)
+    induction(nat_env(), "__m", &p, &base, &step)
 }
 
 /// `n + m = m + n`, for every `n`, `m`. Induct on `n`, hold `m` fixed.
@@ -392,23 +392,23 @@ pub fn mul_succ() -> Result<Thm, Error> {
     let p = Prop::Eq(m.clone() * sn.clone(), (m.clone() * n.clone()) + m.clone());
     let base = {
         let a1 = zero_mul_ax(&sn)?; // 0 * S(n) = 0
-        let a2 = add_congr(&zero_mul_ax(&n)?, &refl(&Term::lit(0))?)?; // 0 * n + 0 = 0 + 0
+        let a2 = add_congr(nat_env(), &zero_mul_ax(&n)?, &refl(nat_env(), &Term::lit(0))?)?; // 0 * n + 0 = 0 + 0
         let a3 = zero_add_ax(&Term::lit(0))?; // 0 + 0 = 0
-        chain(&[a1, sym(&chain(&[a2, a3])?)?])? // 0 * S(n) = 0 * n + 0
+        chain(&[a1, sym(nat_env(), &chain(&[a2, a3])?)?])? // 0 * S(n) = 0 * n + 0
     };
     let step = {
-        let ih = assume(p.clone())?; // __m * S(n) = __m * n + __m
+        let ih = assume(nat_env(), p.clone())?; // __m * S(n) = __m * n + __m
         let sm = Term::Succ(Box::new(m.clone()));
         let nm = m.clone() * n.clone();
         let s1 = succ_mul_ax(&m, &sn)?; // S(__m) * S(n) = S(n) + __m * S(n)
-        let s2 = add_congr(&refl(&sn)?, &ih)?; // S(n) + __m * S(n) = S(n) + (__m*n + __m)
+        let s2 = add_congr(nat_env(), &refl(nat_env(), &sn)?, &ih)?; // S(n) + __m * S(n) = S(n) + (__m*n + __m)
         let s3 = succ_add_ax(&n, &(nm.clone() + m.clone()))?; // S(n) + (__m*n + __m) = S(n + (__m*n + __m))
-        let s4 = { let t = add_assoc_at(&n, &nm, &m)?; succ_congr(&sym(&t)?)? }; // = S((n + __m*n) + __m)
-        let s5 = { let t = add_succ_at(&(n.clone() + nm.clone()), &m)?; sym(&t)? }; // = (n + __m*n) + S(__m)
-        let s6 = { let t = add_congr(&succ_mul_ax(&m, &n)?, &refl(&sm)?)?; sym(&t)? }; // = S(__m)*n + S(__m)
+        let s4 = { let t = add_assoc_at(&n, &nm, &m)?; succ_congr(nat_env(), &sym(nat_env(), &t)?)? }; // = S((n + __m*n) + __m)
+        let s5 = { let t = add_succ_at(&(n.clone() + nm.clone()), &m)?; sym(nat_env(), &t)? }; // = (n + __m*n) + S(__m)
+        let s6 = { let t = add_congr(nat_env(), &succ_mul_ax(&m, &n)?, &refl(nat_env(), &sm)?)?; sym(nat_env(), &t)? }; // = S(__m)*n + S(__m)
         chain(&[s1, s2, s3, s4, s5, s6])?
     };
-    induction("__m", &p, &base, &step)
+    induction(nat_env(), "__m", &p, &base, &step)
 }
 
 /// `n * m = m * n`, for every `n`, `m`.
@@ -435,8 +435,8 @@ pub fn mul_assoc() -> Result<Thm, Error> {
 
 /// `(x * y) * z = x * (y * z)` for any three terms.
 pub fn mul_assoc_at(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&mul_assoc()?, x)?, y)?;
-    all_elim(&t, z)
+    let t = all_elim(nat_env(), &all_elim(nat_env(), &mul_assoc()?, x)?, y)?;
+    all_elim(nat_env(), &t, z)
 }
 
 /// `a * (c + d) = a * c + a * d`, for every `a`, `c`, `d`.
@@ -470,36 +470,36 @@ pub fn add_cancel() -> Result<Thm, Error> {
 
     // base: x + 0 = y + 0 gives x = y through the two `x + 0 = x` equations
     let base = {
-        let h = assume(Prop::Eq(x.clone() + zero.clone(), y.clone() + zero.clone()))?;
-        let eq = chain(&[sym(&add_zero_at(&x)?)?, h, add_zero_at(&y)?])?; // x = y
-        imp_intro(&Prop::Eq(x.clone() + zero.clone(), y.clone() + zero.clone()), &eq)?
+        let h = assume(nat_env(), Prop::Eq(x.clone() + zero.clone(), y.clone() + zero.clone()))?;
+        let eq = chain(&[sym(nat_env(), &add_zero_at(&x)?)?, h, add_zero_at(&y)?])?; // x = y
+        imp_intro(nat_env(), &Prop::Eq(x.clone() + zero.clone(), y.clone() + zero.clone()), &eq)?
     };
 
     // step: assume p, assume x + S(d) = y + S(d), read both sides back to
     // x + d and y + d, apply p, and discharge the assumption
     let step = {
-        let ih = assume(p.clone())?;
+        let ih = assume(nat_env(), p.clone())?;
         let sd = Term::Succ(Box::new(d.clone()));
-        let h = assume(Prop::Eq(x.clone() + sd.clone(), y.clone() + sd.clone()))?;
+        let h = assume(nat_env(), Prop::Eq(x.clone() + sd.clone(), y.clone() + sd.clone()))?;
         let same_succ = chain(&[
-            sym(&add_succ_at(&x, &d)?)?, // S(x + d) = x + S(d)
+            sym(nat_env(), &add_succ_at(&x, &d)?)?, // S(x + d) = x + S(d)
             h,                           // x + S(d) = y + S(d)
             add_succ_at(&y, &d)?,        // y + S(d) = S(y + d)
         ])?;
         let same = succ_inj(&same_succ)?; // x + d = y + d
-        let x_is_y = imp_elim(&ih, &same)?;
-        imp_intro(&Prop::Eq(x.clone() + sd.clone(), y.clone() + sd.clone()), &x_is_y)?
+        let x_is_y = imp_elim(nat_env(), &ih, &same)?;
+        imp_intro(nat_env(), &Prop::Eq(x.clone() + sd.clone(), y.clone() + sd.clone()), &x_is_y)?
     };
 
-    let t = induction("__d", &p, &base, &step)?; // forall __d. p
-    let t = all_intro("y", &t)?; // forall y. forall __d. p
-    all_intro("x", &t) // forall x. forall y. forall __d. p
+    let t = induction(nat_env(), "__d", &p, &base, &step)?; // forall __d. p
+    let t = all_intro(nat_env(), "y", &t)?; // forall y. forall __d. p
+    all_intro(nat_env(), "x", &t) // forall x. forall y. forall __d. p
 }
 
 /// `(x + d = y + d) -> x = y`: cancellation at the terms the caller needs.
 pub fn add_cancel_at(x: &Term, y: &Term, d: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&all_elim(&add_cancel()?, x)?, y)?;
-    all_elim(&t, d)
+    let t = all_elim(nat_env(), &all_elim(nat_env(), &add_cancel()?, x)?, y)?;
+    all_elim(nat_env(), &t, d)
 }
 
 /// `(y + z) * x = y * x + z * x`: the other side of `distrib`.
@@ -544,7 +544,7 @@ pub fn distrib_right() -> Result<Thm, Error> {
     );
     let to_left = mul_comm_at(&sum, &c)?; // (a + b) * c = c * (a + b)
     let distribute = distrib_at(&c, &a, &b)?; // c * (a + b) = c * a + c * b
-    let back = add_congr(&mul_comm_at(&c, &a)?, &mul_comm_at(&c, &b)?)?; // c*a + c*b = a*c + b*c
+    let back = add_congr(nat_env(), &mul_comm_at(&c, &a)?, &mul_comm_at(&c, &b)?)?; // c*a + c*b = a*c + b*c
     let t = chain(&[to_left, distribute, back])?;
     if *t.concl() != want {
         return Err(Error::Mismatch("distrib_right: the two sides are not the statement"));
@@ -562,14 +562,14 @@ pub fn add_distinct(a: &Term) -> Result<Thm, Error> {
     let one = Term::Succ(Box::new(Term::lit(0)));
     let zero = Term::lit(0);
     let hyp = Prop::Eq(a.clone() + one.clone(), a.clone() + zero.clone());
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let left = add_comm_at(a, &one)?; // a + 1 = 1 + a
     let right = add_comm_at(a, &zero)?; // a + 0 = 0 + a
-    let to = trans(&trans(&sym(&left)?, &h)?, &right)?; // 1 + a = 0 + a
+    let to = trans(nat_env(), &trans(nat_env(), &sym(nat_env(), &left)?, &h)?, &right)?; // 1 + a = 0 + a
     let cancel = add_cancel_at(&one, &zero, a)?;
-    let eq = imp_elim(&cancel, &to)?; // 1 = 0
+    let eq = imp_elim(nat_env(), &cancel, &to)?; // 1 = 0
     let no = succ_ne_zero(&eq)?; // False
-    imp_intro(&hyp, &no)
+    imp_intro(nat_env(), &hyp, &no)
 }
 
 /// The heading `peano::report` prints this module under.
@@ -676,17 +676,16 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             }
             Term::Lit(_) => {}
             Term::Succ(a) => expr(a, bound, out),
-            Term::Add(a, c) | Term::Mul(a, c) => {
-                expr(a, bound, out);
+            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); expr(a, bound, out);
                 expr(c, bound, out)
             }
-            Term::Apply(f, args) => {
+            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
                 expr(f, bound, out);
                 for a in args {
                     expr(a, bound, out)
                 }
             }
-            Term::App(_, args) | Term::Sym(_, args) => {
+            Term::App(_, args) => { 
                 for a in args {
                     expr(a, bound, out)
                 }
@@ -842,29 +841,29 @@ fn no_zero_factor_all() -> Result<Thm, Error> {
     // `0 * S(k) = 0` gives `0 = 0`, and the assumption rides along in a
     // conjunction so the arrow has something to discharge.
     let base = {
-        let h = assume(at_zero.clone())?;
-        let carried = and_elim_right(&and_intro(&h, &refl(&zero)?)?)?;
-        imp_intro(&at_zero, &carried)?
+        let h = assume(nat_env(), at_zero.clone())?;
+        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &h, &refl(nat_env(), &zero)?)?)?;
+        imp_intro(nat_env(), &at_zero, &carried)?
     };
 
     let step = {
-        let ih = assume(p.clone())?;
+        let ih = assume(nat_env(), p.clone())?;
         let sj = Term::Succ(Box::new(j.clone()));
         let sj_sk = Prop::Eq(sj.clone() * sk.clone(), zero.clone());
-        let h = assume(sj_sk.clone())?;
+        let h = assume(nat_env(), sj_sk.clone())?;
         let to_sum = succ_mul_ax(&j, &sk)?;
         let to_succ = succ_add_ax(&k, &(j.clone() * sk.clone()))?;
-        let succ_is_zero = chain(&[sym(&to_succ)?, sym(&to_sum)?, h])?;
+        let succ_is_zero = chain(&[sym(nat_env(), &to_succ)?, sym(nat_env(), &to_sum)?, h])?;
         let absurd = succ_ne_zero(&succ_is_zero)?;
-        let goal = false_elim(&absurd, &Prop::Eq(sj.clone(), zero.clone()))?;
+        let goal = false_elim(nat_env(), &absurd, &Prop::Eq(sj.clone(), zero.clone()))?;
         // the step cannot use `p` here, but `induction` requires the step to
         // assume it, so it rides along in a conjunction and is handed back.
-        let carried = and_elim_right(&and_intro(&ih, &goal)?)?;
-        imp_intro(&sj_sk, &carried)?
+        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &ih, &goal)?)?;
+        imp_intro(nat_env(), &sj_sk, &carried)?
     };
 
-    let t = induction("j", &p, &base, &step)?;
-    all_intro("k", &t)
+    let t = induction(nat_env(), "j", &p, &base, &step)?;
+    all_intro(nat_env(), "k", &t)
 }
 
 /// `x = y` from `x * S(m) = y * S(m)` and `x + j = y`.
@@ -875,26 +874,26 @@ fn cancel_given_sum(x: &Term, m: &Term, eq: &Thm, sum: &Thm) -> Result<Thm, Erro
     let xm = x.clone() * sm.clone();
     let jm = j.clone() * sm.clone();
 
-    let congr = mul_congr(sum, &refl(&sm)?)?;
+    let congr = mul_congr(nat_env(), sum, &refl(nat_env(), &sm)?)?;
     let expand = chain(&[
         mul_comm_at(&(x.clone() + j.clone()), &sm)?,
         distrib_at(&sm, x, &j)?,
-        add_congr(&mul_comm_at(&sm, x)?, &mul_comm_at(&sm, &j)?)?,
+        add_congr(nat_env(), &mul_comm_at(&sm, x)?, &mul_comm_at(&sm, &j)?)?,
     ])?;
-    let split = chain(&[eq.clone(), sym(&congr)?, expand])?;
+    let split = chain(&[eq.clone(), sym(nat_env(), &congr)?, expand])?;
     let cancels = chain(&[
         add_comm_at(&jm, &xm)?,
-        sym(&split)?,
-        sym(&zero_add_ax(&xm)?)?,
+        sym(nat_env(), &split)?,
+        sym(nat_env(), &zero_add_ax(&xm)?)?,
     ])?;
-    let jm_is_zero = imp_elim(&add_cancel_at(&jm, &zero, &xm)?, &cancels)?;
-    let j_is_zero = imp_elim(
-        &all_elim(&all_elim(&no_zero_factor_all()?, m)?, &j)?,
+    let jm_is_zero = imp_elim(nat_env(), &add_cancel_at(&jm, &zero, &xm)?, &cancels)?;
+    let j_is_zero = imp_elim(nat_env(), 
+        &all_elim(nat_env(), &all_elim(nat_env(), &no_zero_factor_all()?, m)?, &j)?,
         &jm_is_zero,
     )?;
     chain(&[
-        sym(&add_zero_at(x)?)?,
-        add_congr(&refl(x)?, &sym(&j_is_zero)?)?,
+        sym(nat_env(), &add_zero_at(x)?)?,
+        add_congr(nat_env(), &refl(nat_env(), x)?, &sym(nat_env(), &j_is_zero)?)?,
         sum.clone(),
     ])
 }
@@ -918,32 +917,32 @@ pub fn mul_cancel() -> Result<Thm, Error> {
     let left = le(&a, &b);
     let right = le(&b, &a);
 
-    let h_m = assume(eq.clone())?;
+    let h_m = assume(nat_env(), eq.clone())?;
 
     let left_branch = {
-        let h_d = assume(left.clone())?;
+        let h_d = assume(nat_env(), left.clone())?;
         let j = Term::var("j");
-        let h_j = assume(Prop::Eq(a.clone() + j.clone(), b.clone()))?;
+        let h_j = assume(nat_env(), Prop::Eq(a.clone() + j.clone(), b.clone()))?;
         let same = cancel_given_sum(&a, &m, &h_m, &h_j)?;
-        let done = exists_elim(&h_d, "j", &same)?;
-        imp_intro(&left, &done)?
+        let done = exists_elim(nat_env(), &h_d, "j", &same)?;
+        imp_intro(nat_env(), &left, &done)?
     };
 
     let right_branch = {
-        let h_d = assume(right.clone())?;
+        let h_d = assume(nat_env(), right.clone())?;
         let j = Term::var("j");
-        let h_j = assume(Prop::Eq(b.clone() + j.clone(), a.clone()))?;
-        let same = cancel_given_sum(&b, &m, &sym(&h_m)?, &h_j)?;
-        let flipped = sym(&exists_elim(&h_d, "j", &same)?)?;
-        imp_intro(&right, &flipped)?
+        let h_j = assume(nat_env(), Prop::Eq(b.clone() + j.clone(), a.clone()))?;
+        let same = cancel_given_sum(&b, &m, &sym(nat_env(), &h_m)?, &h_j)?;
+        let flipped = sym(nat_env(), &exists_elim(nat_env(), &h_d, "j", &same)?)?;
+        imp_intro(nat_env(), &right, &flipped)?
     };
 
-    let split = all_elim(&all_elim(&crate::total::le_total()?, &a)?, &b)?;
-    let t = or_elim(&split, &left_branch, &right_branch)?;
-    let t = imp_intro(&eq, &t)?;
-    let t = all_intro("m", &t)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let split = all_elim(nat_env(), &all_elim(nat_env(), &crate::total::le_total()?, &a)?, &b)?;
+    let t = or_elim(nat_env(), &split, &left_branch, &right_branch)?;
+    let t = imp_intro(nat_env(), &eq, &t)?;
+    let t = all_intro(nat_env(), "m", &t)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `forall a b m. (a = b -> False) -> (a * S(m) = b * S(m) -> False)`.
@@ -959,16 +958,16 @@ pub fn mul_distinct() -> Result<Thm, Error> {
     );
     let eq = Prop::Eq(a.clone() * sm.clone(), b.clone() * sm.clone());
 
-    let h_ne = assume(ne.clone())?;
-    let h_eq = assume(eq.clone())?;
-    let cancel = all_elim(&all_elim(&all_elim(&mul_cancel()?, &a)?, &b)?, &m)?;
-    let same = imp_elim(&cancel, &h_eq)?;
-    let absurd = imp_elim(&h_ne, &same)?;
-    let t = imp_intro(&eq, &absurd)?;
-    let t = imp_intro(&ne, &t)?;
-    let t = all_intro("m", &t)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let h_ne = assume(nat_env(), ne.clone())?;
+    let h_eq = assume(nat_env(), eq.clone())?;
+    let cancel = all_elim(nat_env(), &all_elim(nat_env(), &all_elim(nat_env(), &mul_cancel()?, &a)?, &b)?, &m)?;
+    let same = imp_elim(nat_env(), &cancel, &h_eq)?;
+    let absurd = imp_elim(nat_env(), &h_ne, &same)?;
+    let t = imp_intro(nat_env(), &eq, &absurd)?;
+    let t = imp_intro(nat_env(), &ne, &t)?;
+    let t = all_intro(nat_env(), "m", &t)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `forall a b m. S(m) * a = S(m) * b -> a = b`.
@@ -980,15 +979,15 @@ pub fn mul_injective() -> Result<Thm, Error> {
     let sm = Term::Succ(Box::new(m.clone()));
     let eq = Prop::Eq(sm.clone() * a.clone(), sm.clone() * b.clone());
 
-    let h = assume(eq.clone())?;
+    let h = assume(nat_env(), eq.clone())?;
     let forward = chain(&[h, mul_comm_at(&sm, &b)?])?;
-    let flipped = chain(&[sym(&mul_comm_at(&sm, &a)?)?, forward])?;
-    let cancel = all_elim(&all_elim(&all_elim(&mul_cancel()?, &a)?, &b)?, &m)?;
-    let same = imp_elim(&cancel, &flipped)?;
-    let t = imp_intro(&eq, &same)?;
-    let t = all_intro("m", &t)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let flipped = chain(&[sym(nat_env(), &mul_comm_at(&sm, &a)?)?, forward])?;
+    let cancel = all_elim(nat_env(), &all_elim(nat_env(), &all_elim(nat_env(), &mul_cancel()?, &a)?, &b)?, &m)?;
+    let same = imp_elim(nat_env(), &cancel, &flipped)?;
+    let t = imp_intro(nat_env(), &eq, &same)?;
+    let t = all_intro(nat_env(), "m", &t)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 // ---------------------------------------------------------------------------
@@ -1010,27 +1009,27 @@ pub fn zero_sum_all() -> Result<Thm, Error> {
     );
 
     let base = {
-        let h = assume(at(&zero))?;
-        let carried = and_elim_right(&and_intro(&h, &refl(&zero)?)?)?;
-        imp_intro(&at(&zero), &carried)?
+        let h = assume(nat_env(), at(&zero))?;
+        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &h, &refl(nat_env(), &zero)?)?)?;
+        imp_intro(nat_env(), &at(&zero), &carried)?
     };
 
     let step = {
-        let ih = assume(p.clone())?;
+        let ih = assume(nat_env(), p.clone())?;
         let sk = Term::Succ(Box::new(k.clone()));
-        let h = assume(at(&sk))?;
+        let h = assume(nat_env(), at(&sk))?;
         let as_succ = chain(&[
-            sym(&succ_add_ax(&k, &j)?)?, // S(k) + j = S(k + j)
+            sym(nat_env(), &succ_add_ax(&k, &j)?)?, // S(k) + j = S(k + j)
             h,                           // S(k) + j = 0
         ])?;                             // S(k + j) = 0
         let absurd = succ_ne_zero(&as_succ)?;
-        let goal = false_elim(&absurd, &Prop::Eq(sk.clone(), zero.clone()))?;
-        let carried = and_elim_right(&and_intro(&ih, &goal)?)?;
-        imp_intro(&at(&sk), &carried)?
+        let goal = false_elim(nat_env(), &absurd, &Prop::Eq(sk.clone(), zero.clone()))?;
+        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &ih, &goal)?)?;
+        imp_intro(nat_env(), &at(&sk), &carried)?
     };
 
-    let t = induction("k", &p, &base, &step)?;
-    all_intro("j", &t)
+    let t = induction(nat_env(), "k", &p, &base, &step)?;
+    all_intro(nat_env(), "j", &t)
 }
 
 /// Strong induction from ordinary induction.
@@ -1078,66 +1077,66 @@ pub fn strong_induction(var: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
     let pk = subst(p, var, &k)?;
     // Q(0): no k is below zero.
     let base = {
-        let h = assume(lt(&k, &zero))?;
+        let h = assume(nat_env(), lt(&k, &zero))?;
         let branch = {
-            let hj = assume(Prop::Eq(sk.clone() + u.clone(), zero.clone()))?;
-            let closed = imp_elim(&all_elim(&all_elim(&nothing_is_below_zero()?, &k)?, &u)?, &hj)
+            let hj = assume(nat_env(), Prop::Eq(sk.clone() + u.clone(), zero.clone()))?;
+            let closed = imp_elim(nat_env(), &all_elim(nat_env(), &all_elim(nat_env(), &nothing_is_below_zero()?, &k)?, &u)?, &hj)
                 .map_err(|_| Error::Shape("strong_induction: base elimination"))?;
-            false_elim(&closed, &pk)?
+            false_elim(nat_env(), &closed, &pk)?
         };
-        let eliminated = exists_elim(&h, "u", &branch)?;
-        let imp = imp_intro(&lt(&k, &zero), &eliminated)?;
-        all_intro("k", &imp)?
+        let eliminated = exists_elim(nat_env(), &h, "u", &branch)?;
+        let imp = imp_intro(nat_env(), &lt(&k, &zero), &eliminated)?;
+        all_intro(nat_env(), "k", &imp)?
     };
     // Q(w) -> Q(S w).
     let step_at = {
-        let ih = assume(at(&w)?)?;
-        let h = assume(lt(&k, &sw))?;
+        let ih = assume(nat_env(), at(&w)?)?;
+        let h = assume(nat_env(), lt(&k, &sw))?;
         let branch = {
-            let hj = assume(Prop::Eq(sk.clone() + u.clone(), sw.clone()))?;
+            let hj = assume(nat_env(), Prop::Eq(sk.clone() + u.clone(), sw.clone()))?;
             // `le_succ_cases` takes its terms, so the body already carries them;
             // the three binders it generalizes over are read back at the same
             // terms.
             let split =
-                all_elim(&all_elim(&all_elim(&le_succ_cases(&sk, &w, &u)?, &k)?, &w)?, &u)?;
+                all_elim(nat_env(), &all_elim(nat_env(), &all_elim(nat_env(), &le_succ_cases(&sk, &w, &u)?, &k)?, &w)?, &u)?;
             let cases =
-                imp_elim(&split, &hj).map_err(|_| Error::Shape("strong_induction: case split"))?;
+                imp_elim(nat_env(), &split, &hj).map_err(|_| Error::Shape("strong_induction: case split"))?;
             let at_bound = {
-                let hk = assume(Prop::Eq(sk.clone(), sw.clone()))?;
+                let hk = assume(nat_env(), Prop::Eq(sk.clone(), sw.clone()))?;
                 let kn = succ_inj(&hk)?; // k = w
-                let pw = imp_elim(&all_elim(step, &w)?, &ih)
+                let pw = imp_elim(nat_env(), &all_elim(nat_env(), step, &w)?, &ih)
                     .map_err(|_| Error::Shape("strong_induction: step at w"))?; // p[w]
-                let back = subst_eq(&env, &sym(&kn)?, &pw, Side::Both)?; // p[k]
-                imp_intro(&Prop::Eq(sk.clone(), sw.clone()), &back)?
+                let back = subst_eq(nat_env(), &env, &sym(nat_env(), &kn)?, &pw, Side::Both)?; // p[k]
+                imp_intro(nat_env(), &Prop::Eq(sk.clone(), sw.clone()), &back)?
             };
             let below = {
-                let hb = assume(lt(&k, &w))?;
-                let got = imp_elim(&all_elim(&ih, &k)?, &hb)
+                let hb = assume(nat_env(), lt(&k, &w))?;
+                let got = imp_elim(nat_env(), &all_elim(nat_env(), &ih, &k)?, &hb)
                     .map_err(|_| Error::Shape("strong_induction: the hypothesis at k"))?;
-                imp_intro(&lt(&k, &w), &got)?
+                imp_intro(nat_env(), &lt(&k, &w), &got)?
             };
-            or_elim(&cases, &at_bound, &below)?
+            or_elim(nat_env(), &cases, &at_bound, &below)?
         };
-        let eliminated = exists_elim(&h, "u", &branch)?;
-        let imp = imp_intro(&lt(&k, &sw), &eliminated)?;
+        let eliminated = exists_elim(nat_env(), &h, "u", &branch)?;
+        let imp = imp_intro(nat_env(), &lt(&k, &sw), &eliminated)?;
         // The step's conclusion is `Q(S __m)` itself, with `Q(__m)` riding in the
         // hypotheses; `induction` refuses a step stated as an implication.
-        all_intro("k", &imp)?
+        all_intro(nat_env(), "k", &imp)?
     };
-    let accumulated = induction("__m", &at(&w)?, &base, &step_at)?;
+    let accumulated = induction(nat_env(), "__m", &at(&w)?, &base, &step_at)?;
     // Q(S n) gives p[n] because n < S n, witnessed by zero.
     let n = Term::var(var);
     let sn = Term::Succ(Box::new(n.clone()));
-    let at_sn = all_elim(&all_elim(&accumulated, &sn)?, &n)?;
-    let lt_n = exists_intro(
+    let at_sn = all_elim(nat_env(), &all_elim(nat_env(), &accumulated, &sn)?, &n)?;
+    let lt_n = exists_intro(nat_env(), 
         &Prop::Eq(Term::Succ(Box::new(n.clone())) + Term::var("i"), sn.clone()),
         "i",
         &zero,
         &add_zero_at(&sn)?,
     )?;
     let pn =
-        imp_elim(&at_sn, &lt_n).map_err(|_| Error::Shape("strong_induction: the final read"))?;
-    all_intro(var, &pn)
+        imp_elim(nat_env(), &at_sn, &lt_n).map_err(|_| Error::Shape("strong_induction: the final read"))?;
+    all_intro(nat_env(), var, &pn)
 }
 
 /// `S k + j = 0` is false: nothing is below zero.
@@ -1150,12 +1149,12 @@ pub fn nothing_is_below_zero() -> Result<Thm, Error> {
     let zero = Term::lit(0);
     let sk = Term::Succ(Box::new(k.clone()));
     let hyp = Prop::Eq(sk.clone() + j.clone(), zero.clone());
-    let h = assume(hyp.clone())?;
-    let is_zero = imp_elim(&zero_sum_at(&sk, &j)?, &h)?; // S k = 0
+    let h = assume(nat_env(), hyp.clone())?;
+    let is_zero = imp_elim(nat_env(), &zero_sum_at(&sk, &j)?, &h)?; // S k = 0
     let absurd = succ_ne_zero(&is_zero)?;
-    let t = imp_intro(&hyp, &absurd)?;
-    let t = all_intro("j", &t)?;
-    all_intro("k", &t)
+    let t = imp_intro(nat_env(), &hyp, &absurd)?;
+    let t = all_intro(nat_env(), "j", &t)?;
+    all_intro(nat_env(), "k", &t)
 }
 
 /// `k + j = 0 -> k = 0`, at the terms the caller needs.
@@ -1163,8 +1162,8 @@ pub fn nothing_is_below_zero() -> Result<Thm, Error> {
 /// `j` is bound first, so it comes out outermost: the first elimination is the
 /// one for `j`, and the second for `k`.
 pub fn zero_sum_at(k: &Term, j: &Term) -> Result<Thm, Error> {
-    let t = all_elim(&zero_sum_all()?, j)?;
-    all_elim(&t, k)
+    let t = all_elim(nat_env(), &zero_sum_all()?, j)?;
+    all_elim(nat_env(), &t, k)
 }
 
 /// `forall a b. a * b = 0 -> a = 0 or b = 0`: a product of naturals is zero only
@@ -1180,42 +1179,42 @@ pub fn mul_eq_zero() -> Result<Thm, Error> {
     let hyp = Prop::Eq(a.clone() * b.clone(), zero.clone());
 
     let at_zero = {
-        let h = assume(hyp.clone())?;
-        let h_b = assume(Prop::Eq(b.clone(), zero.clone()))?;
+        let h = assume(nat_env(), hyp.clone())?;
+        let h_b = assume(nat_env(), Prop::Eq(b.clone(), zero.clone()))?;
         // The right disjunct is `b = 0` itself, and `refl` on the numeral would
         // carry neither hypothesis, so the conjunction carries both through.
-        let carried = and_elim_right(&and_intro(&h, &h_b)?)?;
-        let t = or_intro_right(&Prop::Eq(a.clone(), zero.clone()), &carried)?;
-        imp_intro(&Prop::Eq(b.clone(), zero.clone()), &t)?
+        let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &h, &h_b)?)?;
+        let t = or_intro_right(nat_env(), &Prop::Eq(a.clone(), zero.clone()), &carried)?;
+        imp_intro(nat_env(), &Prop::Eq(b.clone(), zero.clone()), &t)?
     };
 
     let at_succ = {
         let j = Term::var("j");
         let sm = Term::Succ(Box::new(j.clone()));
-        let h = assume(hyp.clone())?;
-        let h_b = assume(Prop::Eq(b.clone(), sm.clone()))?;
+        let h = assume(nat_env(), hyp.clone())?;
+        let h_b = assume(nat_env(), Prop::Eq(b.clone(), sm.clone()))?;
         let rewritten = chain(&[
-            mul_congr(&refl(&a)?, &h_b)?, // a * b = a * S(j)
+            mul_congr(nat_env(), &refl(nat_env(), &a)?, &h_b)?, // a * b = a * S(j)
             mul_succ_at(&a, &j)?,        //       = a * j + a
         ])?;
-        let sum_is_zero = chain(&[sym(&rewritten)?, h])?; // a * j + a = 0
+        let sum_is_zero = chain(&[sym(nat_env(), &rewritten)?, h])?; // a * j + a = 0
         // `zero_sum_at` reads the sum with `a` on the left, and `mul_succ` writes
         // the addend first, so one commutation turns it round.
         let a_first = chain(&[
             add_comm_at(&a, &(a.clone() * j.clone()))?, // a + a*j = a*j + a
             sum_is_zero,
         ])?;
-        let a_is_zero = imp_elim(&zero_sum_at(&a, &(a.clone() * j.clone()))?, &a_first)?;
-        let t = or_intro_left(&a_is_zero, &Prop::Eq(b.clone(), zero.clone()))?;
+        let a_is_zero = imp_elim(nat_env(), &zero_sum_at(&a, &(a.clone() * j.clone()))?, &a_first)?;
+        let t = or_intro_left(nat_env(), &a_is_zero, &Prop::Eq(b.clone(), zero.clone()))?;
         let some_succ = Prop::Exists("j".to_string(), Box::new(Prop::Eq(b.clone(), sm.clone())));
-        let opened = exists_elim(&assume(some_succ.clone())?, "j", &t)?;
-        imp_intro(&some_succ, &opened)?
+        let opened = exists_elim(nat_env(), &assume(nat_env(), some_succ.clone())?, "j", &t)?;
+        imp_intro(nat_env(), &some_succ, &opened)?
     };
 
-    let t = or_elim(&all_elim(&crate::total::zero_or_succ_all()?, &b)?, &at_zero, &at_succ)?;
-    let t = imp_intro(&hyp, &t)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let t = or_elim(nat_env(), &all_elim(nat_env(), &crate::total::zero_or_succ_all()?, &b)?, &at_zero, &at_succ)?;
+    let t = imp_intro(nat_env(), &hyp, &t)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `forall a k. a + S(k) = a -> False`: a positive step always changes the
@@ -1228,22 +1227,24 @@ pub fn no_self_successor() -> Result<Thm, Error> {
     let sk = Term::Succ(Box::new(k.clone()));
     let zero = Term::lit(0);
     let hyp = Prop::Eq(a.clone() + sk.clone(), a.clone());
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let same = chain(&[
         add_comm_at(&sk, &a)?,        // S(k) + a = a + S(k)
         h,                            // a + S(k) = a
-        sym(&zero_add_ax(&a)?)?,      // a = 0 + a
+        sym(nat_env(), &zero_add_ax(&a)?)?,      // a = 0 + a
     ])?;                              // S(k) + a = 0 + a
-    let sk_is_zero = imp_elim(&add_cancel_at(&sk, &zero, &a)?, &same)?;
+    let sk_is_zero = imp_elim(nat_env(), &add_cancel_at(&sk, &zero, &a)?, &same)?;
     let absurd = succ_ne_zero(&sk_is_zero)?;
-    let t = imp_intro(&hyp, &absurd)?;
-    let t = all_intro("k", &t)?;
-    all_intro("a", &t)
+    let t = imp_intro(nat_env(), &hyp, &absurd)?;
+    let t = all_intro(nat_env(), "k", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
 use crate::cells::{cell, test, theorem};
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts, apply_parts};
 
 // ---------------------------------------------------------------------------
 // The cells of the `add` row: this is the module that defines `+`.
@@ -1558,9 +1559,9 @@ mod script_probe {
         let p = Prop::Eq(m.clone() + Term::lit(0), m.clone());
         let base = zero_add_ax(&Term::lit(0)).expect("base");
         let step = crate::given!(p.clone(), |ih| {
-            chain(&[succ_add_ax(&m, &Term::lit(0))?, succ_congr(&ih)?])
+            chain(&[succ_add_ax(&m, &Term::lit(0))?, succ_congr(nat_env(), &ih)?])
         })?;
-        let script = induction("__m", &p, &base, &step)?;
+        let script = induction(nat_env(), "__m", &p, &base, &step)?;
         crate::tactics::report_probe("add_zero", &hand, &script);
         Ok(())
     }
@@ -1647,11 +1648,11 @@ mod strong_induction_records {
             )),
         );
         let step = {
-            let ih = assume(premise.clone()).expect("assume");
-            let body = refl(&n).expect("refl");
-            let carried = and_elim_right(&and_intro(&ih, &body).expect("and")).expect("right");
-            let t = imp_intro(&premise, &carried).expect("intro");
-            all_intro("n", &t).expect("forall")
+            let ih = assume(nat_env(), premise.clone()).expect("assume");
+            let body = refl(nat_env(), &n).expect("refl");
+            let carried = and_elim_right(nat_env(), &and_intro(nat_env(), &ih, &body).expect("and")).expect("right");
+            let t = imp_intro(nat_env(), &premise, &carried).expect("intro");
+            all_intro(nat_env(), "n", &t).expect("forall")
         };
         let t = super::strong_induction("n", &p, &step).expect("strong induction");
         assert_eq!(super::show(t.concl()), "forall n. n = n");
@@ -1690,7 +1691,7 @@ mod repeated_add_tests {
         for n in 0..=5u128 {
             let t = repeated_add_at(n, &x).expect("the family builds");
             let expected = Prop::Eq(
-                Term::Mul(Box::new(Term::lit(n)), Box::new(x.clone())),
+                Term::mul(Term::lit(n), x.clone()),
                 repeated_sum(n, &x),
             );
             assert_eq!(t.concl(), &expected, "n = {n}");

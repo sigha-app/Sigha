@@ -709,7 +709,7 @@ mod tests {
             panic!("a Bit-valued definition is a term")
         };
         assert_eq!(zero.params.len(), 0, "a definition with no parameter is a term");
-        assert_eq!(zero.body, Term::Sym("zero".into(), Vec::new()));
+        assert_eq!(zero.body, Term::sym("zero".into(), Vec::new()));
 
         let Elaborated::Term(copy) = definition_in(&declarations[2], &mut env, &Defs::default()).expect("a parameter of a declared type") else {
             panic!("a Bit-valued definition is a term")

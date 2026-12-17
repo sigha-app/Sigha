@@ -6,6 +6,8 @@ use crate::kernel::*;
 use crate::numeral::{eval_lit, succ_lit, Op};
 use crate::order;
 use crate::peano;
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts, apply_parts};
 use std::collections::HashMap;
 
 pub const MAX: u128 = u64::MAX as u128;
@@ -32,12 +34,12 @@ pub fn eval_math(e: &Term, env: &HashMap<String, u128>) -> Option<u128> {
     Some(match e {
         Term::Var(v) => *env.get(v)?,
         Term::Lit(n) => *n,
-        Term::Add(a, b) => eval_math(a, env)?.checked_add(eval_math(b, env)?)?,
-        Term::Mul(a, b) => eval_math(a, env)?.checked_mul(eval_math(b, env)?)?,
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); eval_math(a, env)?.checked_add(eval_math(b, env)?)? },
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); eval_math(a, env)?.checked_mul(eval_math(b, env)?)? },
         Term::Succ(a) => eval_math(a, env)?.checked_add(1)?,
         // a name has no value until it is unfolded, and unfolding is not this
         // function's business: the term to evaluate is the expanded one.
-        Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => return None,
+        Term::App(_, _) => { return None },
     })
 }
 /// u64 evaluation: None as soon as any node leaves u64 (what debug Rust panics on).
@@ -45,10 +47,10 @@ pub fn eval_u64(e: &Term, env: &HashMap<String, u64>) -> Option<u64> {
     match e {
         Term::Var(v) => env.get(v).copied(),
         Term::Lit(n) => u64::try_from(*n).ok(),
-        Term::Add(a, b) => eval_u64(a, env)?.checked_add(eval_u64(b, env)?),
-        Term::Mul(a, b) => eval_u64(a, env)?.checked_mul(eval_u64(b, env)?),
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); eval_u64(a, env)?.checked_add(eval_u64(b, env)?) },
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); eval_u64(a, env)?.checked_mul(eval_u64(b, env)?) },
         Term::Succ(a) => eval_u64(a, env)?.checked_add(1),
-        Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => None,
+        Term::App(_, _) => { None },
     }
 }
 
@@ -78,7 +80,7 @@ pub fn certify_no_overflow(expr: &Term, pre: &[Prop], proofs: &[Thm]) -> Result<
 fn walk(e: &Term, pre: &[Prop], proofs: &[Thm], n: &mut usize) -> Result<(), CertError> {
     match e {
         Term::Var(_) => { sigha_base::law!(catchall); Ok(()) },
-        Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => Err(CertError::Named(e.clone())),
+        Term::App(_, _) => { Err(CertError::Named(e.clone())) },
         Term::Lit(v) => if *v <= MAX { Ok(()) } else { Err(CertError::BadLit(*v)) },
         Term::Succ(a) => {
             walk(a, pre, proofs, n)?;
@@ -91,8 +93,7 @@ fn walk(e: &Term, pre: &[Prop], proofs: &[Thm], n: &mut usize) -> Result<(), Cer
             *n += 1;
             Ok(())
         }
-        Term::Add(a, c) | Term::Mul(a, c) => {
-            walk(a, pre, proofs, n)?;
+        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); walk(a, pre, proofs, n)?;
             walk(c, pre, proofs, n)?;
             let t = proofs.iter().find(|t| matches!(t.concl(), Prop::Le(l, _, _) if l == e))
                 .ok_or_else(|| CertError::Missing(e.clone()))?;
@@ -115,15 +116,15 @@ pub fn prove_double_plus_one(bound: u128) -> Result<(Vec<Prop>, Vec<Thm>, Term),
     let (two, one) = (Term::lit(2), Term::lit(1));
     let k = Term::var("k");
     let hyp = Prop::Le(x.clone(), Term::lit(bound), k.clone());
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     // 2*x <= 2*bound, with the numeral 2*bound written down
     let s1 = order::mul_le_left(&h, &two)?; // 2*x <= 2*bound
-    let s1 = order::le_congr_right(&s1, &eval_lit(Op::Mul, 2, bound)?)?; // right side is Lit(2b)
+    let s1 = order::le_congr_right(&s1, &eval_lit(nat_env(), Op::Mul, 2, bound)?)?; // right side is Lit(2b)
     // node 1: 2*x <= MAX
     let n1 = order::le_trans(&s1, &order::lit_le(2 * bound, MAX)?)?;
     // node 2: 2*x + 1 <= MAX
     let s2 = order::add_le_right(&s1, &one)?; // 2*x + 1 <= Lit(2b) + 1
-    let s2 = order::le_congr_right(&s2, &eval_lit(Op::Add, 2 * bound, 1)?)?;
+    let s2 = order::le_congr_right(&s2, &eval_lit(nat_env(), Op::Add, 2 * bound, 1)?)?;
     let n2 = order::le_trans(&s2, &order::lit_le(2 * bound + 1, MAX)?)?;
     Ok((vec![hyp], vec![n1, n2], two * x + one))
 }
@@ -151,24 +152,24 @@ pub fn prove_raster_bytes(per_pixel: u128, budget: u128) -> Result<(Vec<Prop>, V
     let (w, h) = (Term::var("w"), Term::var("h"));
     let (kw, kh, kb) = (Term::var("kw"), Term::var("kh"), Term::var("kb"));
     let u32max = u32::MAX as u128; // 4_294_967_295
-    let product = Term::Mul(Box::new(w.clone() * h.clone()), Box::new(Term::lit(per_pixel)));
+    let product = Term::mul(w.clone() * h.clone(), Term::lit(per_pixel));
     let pre = vec![
         Prop::Le(w.clone(), Term::lit(u32max), kw),
         Prop::Le(h.clone(), Term::lit(u32max), kh),
         Prop::Le(product.clone(), Term::lit(budget), kb),
     ];
-    let (hw, hh) = (assume(pre[0].clone())?, assume(pre[1].clone())?);
+    let (hw, hh) = (assume(nat_env(), pre[0].clone())?, assume(nat_env(), pre[1].clone())?);
     let cap = Term::lit(u32max);
 
     // node 1: w * h <= u32::MAX * u32::MAX <= u64::MAX, no budget needed
     let a1 = order::le_congr_left(&peano::mul_comm_at(&w, &h)?, &order::mul_le_left(&hw, &h)?)?; // w*h <= h*W
     let a2 = order::le_congr_left(&peano::mul_comm_at(&h, &cap)?, &order::mul_le_left(&hh, &cap)?)?; // h*W <= W*H
     let a3 = order::le_trans(&a1, &a2)?; // w*h <= W*H
-    let a4 = order::le_congr_right(&a3, &eval_lit(Op::Mul, u32max, u32max)?)?; // right side is the numeral
+    let a4 = order::le_congr_right(&a3, &eval_lit(nat_env(), Op::Mul, u32max, u32max)?)?; // right side is the numeral
     let n1 = order::le_trans(&a4, &order::lit_le(u32max * u32max, MAX)?)?;
 
     // node 2: (w*h)*per_pixel <= budget <= u64::MAX, by the budget the gate enforces
-    let n2 = order::le_trans(&assume(pre[2].clone())?, &order::lit_le(budget, MAX)?)?;
+    let n2 = order::le_trans(&assume(nat_env(), pre[2].clone())?, &order::lit_le(budget, MAX)?)?;
 
     Ok((pre, vec![n1, n2], product))
 }
@@ -231,21 +232,21 @@ pub fn synthesize_bound(e: &Term, pre: &[Prop]) -> Result<(u128, Thm), Error> {
 /// them and asks for nothing.
 pub fn synthesize_nodes(e: &Term, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u128, Thm), Error> {
     let (bound, t) = (match e {
-        Term::Apply(..) => Err(Error::Shape(
+        _ if apply_parts(e).is_some() => { let (..) = apply_parts(e).unwrap(); Err(Error::Shape(
             "synthesize_nodes: a term applied through a variable has no certificate",
-        )),
+        )) },
         Term::Var(_) => {
             for p in pre {
                 if let Prop::Le(l, Term::Lit(n), _) = p {
                     if l == e {
-                        return Ok((*n, assume(p.clone())?));
+                        return Ok((*n, assume(nat_env(), p.clone())?));
                     }
                 }
             }
             Err(Error::Shape("synthesize_bound: no precondition bounds this variable"))
         }
         Term::Lit(n) => Ok((*n, order::le_refl(e)?)),
-        Term::Add(a, c) => {
+        _ if add_parts(e).is_some() => { let (a, c) = add_parts(e).unwrap(); 
             let (na, ta) = synthesize_nodes(a, pre, out)?;
             let (nc, tc) = synthesize_nodes(c, pre, out)?;
             let sum = na.checked_add(nc).ok_or(Error::Numeral("synthesize_bound: the bounds add past u128"))?;
@@ -253,17 +254,17 @@ pub fn synthesize_nodes(e: &Term, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u
             let t2 = order::add_le_right(&tc, &Term::lit(na))?; // c + na <= nc + na
             let t2 = order::le_congr_left(&peano::add_comm_at(&Term::lit(na), c)?, &t2)?; // na + c <= nc + na
             let t3 = order::le_trans(&t1, &t2)?; // a + c <= nc + na
-            let t4 = order::le_congr_right(&t3, &eval_lit(Op::Add, nc, na)?)?; // a + c <= Lit(sum)
+            let t4 = order::le_congr_right(&t3, &eval_lit(nat_env(), Op::Add, nc, na)?)?; // a + c <= Lit(sum)
             Ok((sum, t4))
         }
-        Term::Mul(a, c) => {
+        _ if mul_parts(e).is_some() => { let (a, c) = mul_parts(e).unwrap(); 
             let (na, ta) = synthesize_nodes(a, pre, out)?;
             let (nc, tc) = synthesize_nodes(c, pre, out)?;
             let product = na.checked_mul(nc).ok_or(Error::Numeral("synthesize_bound: the bounds multiply past u128"))?;
             let t1 = mul_le_right(&ta, c)?; // a * c <= na * c
             let t2 = order::mul_le_left(&tc, &Term::lit(na))?; // na * c <= na * nc
             let t3 = order::le_trans(&t1, &t2)?; // a * c <= na * nc
-            let t4 = order::le_congr_right(&t3, &eval_lit(Op::Mul, na, nc)?)?; // a * c <= Lit(product)
+            let t4 = order::le_congr_right(&t3, &eval_lit(nat_env(), Op::Mul, na, nc)?)?; // a * c <= Lit(product)
             Ok((product, t4))
         }
         Term::Succ(a) => {
@@ -274,13 +275,13 @@ pub fn synthesize_nodes(e: &Term, pre: &[Prop], out: &mut Vec<Thm>) -> Result<(u
                 _ => return Err(Error::Shape("synthesize_bound: a bound is not an inequality")),
             };
             let s1 = succ_add_ax(a, &k)?; // S(a) + k = S(a + k)
-            let s2 = succ_congr(&le_elim(&ta)?)?; // S(a + k) = S(Lit(na))
-            let s3 = trans(&s1, &s2)?; // S(a) + k = S(Lit(na))
-            let s4 = le_intro(&Term::Succ(a.clone()), &Term::Succ(Box::new(Term::lit(na))), &k, &s3)?;
-            let s5 = order::le_congr_right(&s4, &succ_lit(na)?)?; // S(a) <= Lit(na + 1)
+            let s2 = succ_congr(nat_env(), &le_elim(nat_env(), &ta)?)?; // S(a + k) = S(Lit(na))
+            let s3 = trans(nat_env(), &s1, &s2)?; // S(a) + k = S(Lit(na))
+            let s4 = le_intro(nat_env(), &Term::Succ(a.clone()), &Term::Succ(Box::new(Term::lit(na))), &k, &s3)?;
+            let s5 = order::le_congr_right(&s4, &succ_lit(nat_env(), na)?)?; // S(a) <= Lit(na + 1)
             Ok((next, s5))
         }
-        Term::App(_, _) | Term::Sym(_, _) => {
+        Term::App(_, _) => {
             Err(Error::Shape("synthesize_bound: a term that still names a definition"))
         }
     })?;
@@ -350,7 +351,7 @@ pub fn prove_field_is_exact(bits: u32) -> Result<(Prop, Thm), Error> {
 /// under the divisor, and the value is lost.
 pub fn prove_field_is_exact_at(bits: u32, max: u128) -> Result<(Prop, Thm), Error> {
     let hyp = Prop::Le(Term::var("w"), Term::lit(max), Term::var("k"));
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     Ok((hyp, prove_field_is_exact_from(bits, max, &h)?))
 }
 
@@ -366,11 +367,11 @@ pub fn prove_field_is_exact_from(bits: u32, max: u128, h: &Thm) -> Result<Thm, E
     let divisor = Term::lit(1u128 << bits);
     // w = 0 * 2^bits + w: the quotient is zero because the remainder is all of w.
     let zero_times = zero_mul_ax(&divisor)?; // 0 * 2^bits = 0
-    let to_w = trans(&add_congr(&zero_times, &refl(&w)?)?, &zero_add_ax(&w)?)?; // 0*2^bits + w = w
-    let eq = sym(&to_w)?; // w = 0*2^bits + w
+    let to_w = trans(nat_env(), &add_congr(nat_env(), &zero_times, &refl(nat_env(), &w)?)?, &zero_add_ax(&w)?)?; // 0*2^bits + w = w
+    let eq = sym(nat_env(), &to_w)?; // w = 0*2^bits + w
     // S(w) + k = 2^bits: the remainder leaves no room for another divisor.
-    let up = trans(&succ_add_ax(&w, &k)?, &succ_congr(&le_elim(h)?)?)?; // S(w) + k = S(max)
-    let lt = trans(&up, &succ_lit(max)?)?; // S(w) + k = max + 1
+    let up = trans(nat_env(), &succ_add_ax(&w, &k)?, &succ_congr(nat_env(), &le_elim(nat_env(), h)?)?)?; // S(w) + k = S(max)
+    let lt = trans(nat_env(), &up, &succ_lit(nat_env(), max)?)?; // S(w) + k = max + 1
     crate::divmod::divmod_intro(&w, &divisor, &Term::lit(0), &w, &k, &eq, &lt)
 }
 
@@ -386,7 +387,7 @@ pub fn prove_len_is_exact(bits: u32, stated: u128) -> Result<(Prop, Thm), Error>
         return Err(Error::Numeral("prove_len_is_exact: the stated bound is past the field"));
     }
     let hyp = Prop::Le(Term::var("w"), Term::lit(stated), Term::var("k"));
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let to_max = if stated == max { h } else { order::le_trans(&h, &order::lit_le(stated, max)?)? };
     Ok((hyp, prove_field_is_exact_from(bits, max, &to_max)?))
 }
@@ -431,16 +432,16 @@ pub fn prove_field_is_exact_under_guard(bits: u32, stated: u128) -> Result<(Prop
         )),
         Box::new(Prop::False),
     );
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
 
     // not (S(stated) <= w)  =>  exists j. w + j = stated
-    let at_most = imp_elim(&crate::total::le_of_not_succ_le(&w, &stated_expr)?, &h)?;
+    let at_most = imp_elim(nat_env(), &crate::total::le_of_not_succ_le(&w, &stated_expr)?, &h)?;
 
     let j = Term::var("__j");
     let eq = Prop::Eq(w.clone() + j.clone(), stated_expr.clone());
-    let heq = assume(eq.clone())?;
+    let heq = assume(nat_env(), eq.clone())?;
 
-    let le_stated = le_intro(&w, &stated_expr, &j, &heq)?; // w <= stated
+    let le_stated = le_intro(nat_env(), &w, &stated_expr, &j, &heq)?; // w <= stated
     let (to_max, witness) = if stated == max {
         (le_stated, j.clone())
     } else {
@@ -449,10 +450,10 @@ pub fn prove_field_is_exact_under_guard(bits: u32, stated: u128) -> Result<(Prop
     };
 
     let dm = prove_field_is_exact_from(bits, max, &to_max)?; // DivMod(w, 2^bits, 0, w, witness)
-    let carried = exists_intro(&goal_inner(&w, &divisor), "k", &witness, &dm)?;
-    let opened = exists_elim(&at_most, "__j", &carried)?;
+    let carried = exists_intro(nat_env(), &goal_inner(&w, &divisor), "k", &witness, &dm)?;
+    let opened = exists_elim(nat_env(), &at_most, "__j", &carried)?;
 
-    let thm = imp_intro(&hyp, &opened)?;
+    let thm = imp_intro(nat_env(), &hyp, &opened)?;
     Ok((hyp, thm))
 }
 
@@ -597,11 +598,11 @@ pub fn prove_index_in_range(len: u128, count: u128) -> Result<(Prop, Thm), Error
     }
     let (i, k) = (Term::var("i"), Term::var("k"));
     let hyp = Prop::Le(i.clone(), Term::lit(count - 1), k.clone());
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     // i + k = count - 1  |-  S(i) + k = count
-    let up = trans(&succ_add_ax(&i, &k)?, &succ_congr(&le_elim(&h)?)?)?;
-    let to_count = trans(&up, &succ_lit(count - 1)?)?;
-    let below = le_intro(&Term::Succ(Box::new(i.clone())), &Term::lit(count), &k, &to_count)?;
+    let up = trans(nat_env(), &succ_add_ax(&i, &k)?, &succ_congr(nat_env(), &le_elim(nat_env(), &h)?)?)?;
+    let to_count = trans(nat_env(), &up, &succ_lit(nat_env(), count - 1)?)?;
+    let below = le_intro(nat_env(), &Term::Succ(Box::new(i.clone())), &Term::lit(count), &k, &to_count)?;
     // count <= len, from the two numerals the site itself names
     let count_le_len = order::lit_le(count, len)?;
     // S(i) <= count and count <= len, so S(i) <= len: the index is under the length

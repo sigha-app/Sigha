@@ -51,6 +51,8 @@ use crate::kernel::{Error, Term, Thm};
 use crate::numeral::Op;
 use crate::recorder::{add_congr, all_intro, eval_lit, refl, sym, trans, z_intro};
 use crate::peano;
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts};
 
 /// An integer: `first - second`.
 type Z = (Term, Term);
@@ -67,8 +69,8 @@ fn numeral(e: &Term) -> Option<u128> {
     match e {
         Term::Lit(n) => Some(*n),
         Term::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        Term::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
-        Term::Mul(a, b) => {
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Some(numeral(a)?.saturating_add(numeral(b)?)) },
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
             // a product with a zero factor is zero even when the other factor is
             // a variable, and `a * 0` is the shape the pair arithmetic produces
             if numeral(a) == Some(0) || numeral(b) == Some(0) {
@@ -171,14 +173,14 @@ pub fn cosines_at_120() -> Result<Thm, Error> {
     // (aa + ab) + bb = (aa + bb) + ab
     let regroup = peano::chain(&[
         peano::add_assoc_at(&aa, &ab, &bb)?, // (aa+ab)+bb = aa+(ab+bb)
-        add_congr(&refl(&aa)?, &peano::add_comm_at(&ab, &bb)?)?, // = aa+(bb+ab)
-        sym(&peano::add_assoc_at(&aa, &bb, &ab)?)?, // = (aa+bb)+ab
+        add_congr(nat_env(), &refl(nat_env(), &aa)?, &peano::add_comm_at(&ab, &bb)?)?, // = aa+(bb+ab)
+        sym(nat_env(), &peano::add_assoc_at(&aa, &bb, &ab)?)?, // = (aa+bb)+ab
     ])?;
     // the kernel reads the pair equality as `left.0 + right.1 = right.0 + left.1`
-    let eq = add_congr(&regroup, &refl(&zero)?)?;
+    let eq = add_congr(nat_env(), &regroup, &refl(nat_env(), &zero)?)?;
     let t = z_intro(&left.0, &left.1, &right.0, &right.1, &eq)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `|a - b(1 + w)|^2 = a^2 - ab + b^2`: the law of cosines at 60 degrees, the
@@ -213,20 +215,20 @@ pub fn cosines_at_60() -> Result<Thm, Error> {
     let inner = squares.clone() + u.clone();
     let eq = peano::chain(&[
         peano::add_assoc_at(&inner, &bb, &u)?, // ((S+u)+Z)+u = (S+u)+(Z+u)
-        add_congr(&refl(&inner)?, &peano::add_comm_at(&bb, &u)?)?, // = (S+u)+(u+Z)
+        add_congr(nat_env(), &refl(nat_env(), &inner)?, &peano::add_comm_at(&bb, &u)?)?, // = (S+u)+(u+Z)
         peano::add_assoc_at(&squares, &u, &(u.clone() + bb.clone()))?, // = S+(u+(u+Z))
-        add_congr(&refl(&squares)?, &sym(&peano::add_assoc_at(&u, &u, &bb)?)?)?, // = S+((u+u)+Z)
-        add_congr(
-            &refl(&squares)?,
-            &add_congr(
-                &add_congr(&refl(&u)?, &peano::mul_comm_at(&a, &b)?)?, // u+u = u+v
-                &refl(&bb)?,
+        add_congr(nat_env(), &refl(nat_env(), &squares)?, &sym(nat_env(), &peano::add_assoc_at(&u, &u, &bb)?)?)?, // = S+((u+u)+Z)
+        add_congr(nat_env(), 
+            &refl(nat_env(), &squares)?,
+            &add_congr(nat_env(), 
+                &add_congr(nat_env(), &refl(nat_env(), &u)?, &peano::mul_comm_at(&a, &b)?)?, // u+u = u+v
+                &refl(nat_env(), &bb)?,
             )?,
         )?, // = S+((u+v)+Z)
     ])?;
     let t = z_intro(&left.0, &left.1, &right.0, &right.1, &eq)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `3^2 + 4^2 = 5^2`: a numeral computation, and the name says so.

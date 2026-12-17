@@ -87,6 +87,8 @@
 use crate::kernel::{Prop, Error, Term, Thm};
 use crate::numeral::Op;
 use crate::recorder::{all_intro, and_intro, eval_lit, refl, sym, trans, z_intro};
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts};
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,8 +131,8 @@ fn numeral(e: &Term) -> Option<u128> {
     match e {
         Term::Lit(n) => Some(*n),
         Term::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        Term::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
-        Term::Mul(a, b) => Some(numeral(a)?.saturating_mul(numeral(b)?)),
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Some(numeral(a)?.saturating_add(numeral(b)?)) },
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); Some(numeral(a)?.saturating_mul(numeral(b)?)) },
         _ => {
             sigha_base::law!(catchall);
             None
@@ -388,9 +390,9 @@ fn variable_names(tag: &str) -> Vec<String> {
 fn statement(x: &Affine, y: &Affine, names: &[String]) -> Result<Thm, Error> {
     // `a + d = c + b` for two pairs of numerals, in either representation.
     let numeral_pairs_are_equal = |a: u128, b: u128, c: u128, d: u128| -> Result<Thm, Error> {
-        let left = eval_lit(Op::Add, a, d)?;
-        let right = eval_lit(Op::Add, c, b)?;
-        trans(&left, &sym(&right)?)
+        let left = eval_lit(nat_env(), Op::Add, a, d)?;
+        let right = eval_lit(nat_env(), Op::Add, c, b)?;
+        trans(nat_env(), &left, &sym(nat_env(), &right)?)
     };
     // The coordinate's equation, closed by the prover's own normal form: the two
     // sides are sums of products of variables, so no associativity reaches them and
@@ -399,7 +401,7 @@ fn statement(x: &Affine, y: &Affine, names: &[String]) -> Result<Thm, Error> {
     // function that builds a theorem is a function the catalogue has to account for.
     let same_polynomial = |left: &Term, right: &Term| -> Result<Thm, Error> {
         if left == right {
-            return refl(left);
+            return refl(nat_env(), left);
         }
         let goal = Prop::Eq(left.clone(), right.clone());
         let limits = crate::prove::Limits { depth: 8, budget: 4_000 };
@@ -434,12 +436,12 @@ fn statement(x: &Affine, y: &Affine, names: &[String]) -> Result<Thm, Error> {
         let part = same_int(left, right)?;
         acc = Some(match acc {
             None => part,
-            Some(so_far) => and_intro(&so_far, &part)?,
+            Some(so_far) => and_intro(nat_env(), &so_far, &part)?,
         });
     }
     let mut theorem = acc.ok_or(Error::Shape("affine: no coordinate to state"))?;
     for name in names.iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -529,11 +531,11 @@ pub fn affine_apply_compose() -> Result<Thm, Error> {
     let left = apply(&compose(&a, &b), &q);
     let right = apply(&a, &apply(&b, &q));
     let same = |p: &Int, q: &Int| integer_pair_equal(&p.first, &p.second, &q.first, &q.second);
-    let mut t = r::and_intro(&same(&left.x, &right.x)?, &same(&left.y, &right.y)?)?;
+    let mut t = r::and_intro(nat_env(), &same(&left.x, &right.x)?, &same(&left.y, &right.y)?)?;
     for name in variable_names("a").into_iter().chain(variable_names("b")).chain(
         ["qx_1", "qx_2", "qy_1", "qy_2"].map(str::to_owned),
     ).rev() {
-        t = r::all_intro(&name, &t)?;
+        t = r::all_intro(nat_env(), &name, &t)?;
     }
     Ok(t)
 }
@@ -557,18 +559,18 @@ pub fn affine_apply_difference() -> Result<Thm, Error> {
         };
         let (x, xp) = opened(x)?;
         let (y, yp) = opened(y)?;
-        let eq = crate::peano::chain(&[px, xp, same_terms_flat(&x, &y)?, r::sym(&yp)?, r::sym(&py)?])?;
+        let eq = crate::peano::chain(&[px, xp, same_terms_flat(&x, &y)?, r::sym(nat_env(), &yp)?, r::sym(nat_env(), &py)?])?;
         r::z_intro(&p.first, &p.second, &q.first, &q.second, &eq)
     };
     let mut t = crate::under!(Prop::Eq(a.tx.first.clone(), a.tx.second.clone()), |x| {
         crate::under!(Prop::Eq(a.ty.first.clone(), a.ty.second.clone()), |y| {
-            r::and_intro(&same(&left.x, &right.x, &x)?, &same(&left.y, &right.y, &y)?)
+            r::and_intro(nat_env(), &same(&left.x, &right.x, &x)?, &same(&left.y, &right.y, &y)?)
         })
     })?;
     for name in variable_names("a").into_iter().chain(
         ["px_1", "px_2", "py_1", "py_2", "qx_1", "qx_2", "qy_1", "qy_2"].map(str::to_owned),
     ).rev() {
-        t = r::all_intro(&name, &t)?;
+        t = r::all_intro(nat_env(), &name, &t)?;
     }
     Ok(t)
 }

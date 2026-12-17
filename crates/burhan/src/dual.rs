@@ -25,6 +25,7 @@
 use crate::kernel::{Error, Term, Thm};
 use crate::peano;
 use crate::recorder::*;
+use crate::recorder::nat_env;
 
 /// A dual number `re + eps_part*eps`, over the naturals.
 #[derive(Clone)]
@@ -107,9 +108,9 @@ fn one_mul(x: &Term) -> Result<Thm, Error> {
 fn times_one(x: &Term) -> Result<Thm, Error> {
     let zero = Term::lit(0);
     peano::chain(&[
-        mul_congr(&refl(x)?, &sym(&succ_lit(0)?)?)?, // x*1 = x*S(0)
+        mul_congr(nat_env(), &refl(nat_env(), x)?, &sym(nat_env(), &succ_lit(nat_env(), 0)?)?)?, // x*1 = x*S(0)
         peano::mul_succ_at(x, &zero)?,                                     // = x*0 + x
-        add_congr(&peano::mul_zero_at(x)?, &refl(x)?)?,                    // = 0 + x
+        add_congr(nat_env(), &peano::mul_zero_at(x)?, &refl(nat_env(), x)?)?,                    // = 0 + x
         zero_add_ax(x)?,                                    // = x
     ])
 }
@@ -133,7 +134,7 @@ pub fn derivation_is_additive(a: &Dual, b: &Dual) -> Result<Thm, Error> {
     if sum.eps != want {
         return Err(Error::Shape("derivation_is_additive: the coordinates do not line up"));
     }
-    refl(&want)
+    refl(nat_env(), &want)
 }
 
 /// `D(f*g) = D(f)*g + f*D(g)`, at the coordinates.
@@ -149,7 +150,7 @@ pub fn derivation_is_a_product_rule(a: &Dual, b: &Dual) -> Result<Thm, Error> {
     if product.eps != want {
         return Err(Error::Shape("derivation_is_a_product_rule: the coordinates do not line up"));
     }
-    refl(&want)
+    refl(nat_env(), &want)
 }
 
 /// `D(x^n) = n * x^(n-1)`: the `eps` coordinate of `(x + eps)^n` is `n * x^(n-1)`.
@@ -166,17 +167,17 @@ pub fn power_rule(x: &Term, n: u128) -> Result<Thm, Error> {
     // `n = 1`: the eps coordinate of `x + eps` is `1`, and `1 * x^0` is `1 * 1`,
     // which is `1`.
     if n == 1 {
-        return sym(&crate::divmod::mul_one(&one)?); // 1 = 1 * 1
+        return sym(nat_env(), &crate::divmod::mul_one(&one)?); // 1 = 1 * 1
     }
     // `n = 2`: the eps coordinate of `(x+eps)^2` is `1*x + x*1`, and `2*x` is
     // `x + 1*x` by `mul_succ`, so both sides come out as `x + x`.
     let mut acc = dual_mul(&Dual::shifted(x), &Dual::shifted(x));
     let two = Term::lit(2);
     let mut thm = peano::chain(&[
-        add_congr(&one_mul(x)?, &times_one(x)?)?, // 1*x + x*1 = x + x
-        sym(&add_congr(&refl(x)?, &one_mul(x)?)?)?, // x + x = x + 1*x
-        sym(&mul_succ_left(x, 1)?)?, // x + 1*x = S(1)*x
-        mul_congr(&succ_lit(1)?, &refl(x)?)?, // = 2*x
+        add_congr(nat_env(), &one_mul(x)?, &times_one(x)?)?, // 1*x + x*1 = x + x
+        sym(nat_env(), &add_congr(nat_env(), &refl(nat_env(), x)?, &one_mul(x)?)?)?, // x + x = x + 1*x
+        sym(nat_env(), &mul_succ_left(x, 1)?)?, // x + 1*x = S(1)*x
+        mul_congr(nat_env(), &succ_lit(nat_env(), 1)?, &refl(nat_env(), x)?)?, // = 2*x
     ])?;
     let _ = &two;
     for k in 3..=n {
@@ -186,18 +187,18 @@ pub fn power_rule(x: &Term, n: u128) -> Result<Thm, Error> {
         let xn = power(x, k - 1); // and `xm * x` is this same term
         let coeff = Term::lit(k - 1);
         let step = peano::chain(&[
-            add_congr(
-                &mul_congr(&thm, &refl(x)?)?,
-                &refl(&(prev_re.clone() * Term::lit(1)))?,
+            add_congr(nat_env(), 
+                &mul_congr(nat_env(), &thm, &refl(nat_env(), x)?)?,
+                &refl(nat_env(), &(prev_re.clone() * Term::lit(1)))?,
             )?, // (eps_prev * x) + re_prev * 1
-            add_congr(
+            add_congr(nat_env(), 
                 &peano::mul_assoc_at(&coeff, &xm, x)?,
-                &refl(&(prev_re.clone() * Term::lit(1)))?,
+                &refl(nat_env(), &(prev_re.clone() * Term::lit(1)))?,
             )?,
-            add_congr(&refl(&(coeff.clone() * xn.clone()))?, &times_one(&prev_re)?)?,
+            add_congr(nat_env(), &refl(nat_env(), &(coeff.clone() * xn.clone()))?, &times_one(&prev_re)?)?,
             peano::add_comm_at(&(coeff.clone() * xn.clone()), &xn)?,
-            sym(&mul_succ_left(&xn, k - 1)?)?, // x^(k-1) + (k-1)*x^(k-1) = S(k-1) * x^(k-1)
-            mul_congr(&succ_lit(k - 1)?, &refl(&xn)?)?, // = k * x^(k-1)
+            sym(nat_env(), &mul_succ_left(&xn, k - 1)?)?, // x^(k-1) + (k-1)*x^(k-1) = S(k-1) * x^(k-1)
+            mul_congr(nat_env(), &succ_lit(nat_env(), k - 1)?, &refl(nat_env(), &xn)?)?, // = k * x^(k-1)
         ])?;
         thm = step;
         acc = next;

@@ -40,6 +40,8 @@ use crate::kernel::{Error, Term, Thm};
 use crate::numeral::Op;
 use crate::recorder::{and_intro, eval_lit, sym, trans, z_intro};
 use crate::pow;
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts};
 
 /// The generator `e_i` is bit `i - 1` of a blade mask.
 pub fn blades(n: u32) -> u32 {
@@ -115,8 +117,8 @@ fn numeral(e: &Term) -> Option<u128> {
     match e {
         Term::Lit(n) => Some(*n),
         Term::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        Term::Add(a, b) => Some(numeral(a)?.saturating_add(numeral(b)?)),
-        Term::Mul(a, b) => Some(numeral(a)?.saturating_mul(numeral(b)?)),
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Some(numeral(a)?.saturating_add(numeral(b)?)) },
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); Some(numeral(a)?.saturating_mul(numeral(b)?)) },
         _ => {
             sigha_base::law!(catchall);
             None
@@ -250,9 +252,9 @@ pub fn mul(n: u32, x: &Element, y: &Element) -> Element {
 
 /// `a + d = c + b` for two pairs of numerals, in either representation.
 fn numeral_pairs_are_equal(a: u128, b: u128, c: u128, d: u128) -> Result<Thm, Error> {
-    let left = eval_lit(Op::Add, a, d)?;
-    let right = eval_lit(Op::Add, c, b)?;
-    trans(&left, &sym(&right)?)
+    let left = eval_lit(nat_env(), Op::Add, a, d)?;
+    let right = eval_lit(nat_env(), Op::Add, c, b)?;
+    trans(nat_env(), &left, &sym(nat_env(), &right)?)
 }
 
 /// One integer equation per coordinate, conjoined in blade order.
@@ -262,7 +264,7 @@ fn conjoin(parts: Vec<Thm>) -> Result<Thm, Error> {
         .next()
         .ok_or(Error::Shape("grassmann: no coordinate to state"))?;
     for part in iter {
-        acc = and_intro(&acc, &part)?;
+        acc = and_intro(nat_env(), &acc, &part)?;
     }
     Ok(acc)
 }

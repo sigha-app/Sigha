@@ -1,6 +1,7 @@
 //! A two-code minimum under the PDF policy, over natural numbers. This is not
 //! a theorem about a Rust implementation or an endorsement of the policy.
 
+use crate::recorder::nat_env;
 use crate::{
     kernel::{Error, Term, Prop, Thm},
     recorder::*,
@@ -53,14 +54,14 @@ fn minimum(a: &Term, b: &Term, z: &Term) -> Prop {
 }
 
 fn branch(p: &Prop, f: impl FnOnce(&Thm) -> Result<Thm, Error>) -> Result<Thm, Error> {
-    let h = assume(p.clone())?;
+    let h = assume(nat_env(), p.clone())?;
     let t = f(&h)?;
     let carried = if t.hyps().contains(p) {
         t
     } else {
-        and_elim_right(&and_intro(&h, &t)?)?
+        and_elim_right(nat_env(), &and_intro(nat_env(), &h, &t)?)?
     };
-    imp_intro(p, &carried)
+    imp_intro(nat_env(), p, &carried)
 }
 
 fn split(
@@ -71,7 +72,7 @@ fn split(
     let Prop::Or(p, q) = t.concl() else {
         return Err(Error::Shape("policy split needs a disjunction"));
     };
-    or_elim(t, &branch(p, l)?, &branch(q, r)?)
+    or_elim(nat_env(), t, &branch(p, l)?, &branch(q, r)?)
 }
 
 fn open(t: &Thm, fresh: &str, f: impl FnOnce(&Thm) -> Result<Thm, Error>) -> Result<Thm, Error> {
@@ -79,22 +80,22 @@ fn open(t: &Thm, fresh: &str, f: impl FnOnce(&Thm) -> Result<Thm, Error>) -> Res
         return Err(Error::Shape("policy open needs a witness"));
     };
     let p = subst(p, n, &Term::var(fresh))?;
-    let hyp = assume(p.clone())?;
+    let hyp = assume(nat_env(), p.clone())?;
     let body = f(&hyp)?;
     let carried = if body.hyps().contains(&p) {
         body
     } else {
-        and_elim_right(&and_intro(&hyp, &body)?)?
+        and_elim_right(nat_env(), &and_intro(nat_env(), &hyp, &body)?)?
     };
-    exists_elim(t, fresh, &carried)
+    exists_elim(nat_env(), t, fresh, &carried)
 }
 
 fn total(a: &Term, b: &Term) -> Result<Thm, Error> {
-    all_elim(&all_elim(&crate::total::le_total()?, a)?, b)
+    all_elim(nat_env(), &all_elim(nat_env(), &crate::total::le_total()?, a)?, b)
 }
 
 fn le_refl(a: &Term) -> Result<Thm, Error> {
-    exists_intro(
+    exists_intro(nat_env(), 
         &le_body(a, a),
         "k",
         &Term::lit(0),
@@ -107,46 +108,46 @@ fn le_decidable(a: &Term, b: &Term) -> Result<Thm, Error> {
     let n = not(p.clone());
     split(
         &total(a, b)?,
-        |ab| or_intro_left(ab, &n),
+        |ab| or_intro_left(nat_env(), ab, &n),
         |ba| {
             open(ba, "__gap", |back| {
                 let gap = Term::var("__gap");
-                let cases = all_elim(&crate::total::zero_or_succ_all()?, &gap)?;
+                let cases = all_elim(nat_env(), &crate::total::zero_or_succ_all()?, &gap)?;
                 split(
                     &cases,
                     |zero| {
-                        let b_is_a = trans(
-                            &sym(&crate::peano::add_zero_at(b)?)?,
-                            &trans(&add_congr(&refl(b)?, &sym(zero)?)?, back)?,
+                        let b_is_a = trans(nat_env(), 
+                            &sym(nat_env(), &crate::peano::add_zero_at(b)?)?,
+                            &trans(nat_env(), &add_congr(nat_env(), &refl(nat_env(), b)?, &sym(nat_env(), zero)?)?, back)?,
                         )?;
-                        let ab = trans(&crate::peano::add_zero_at(a)?, &sym(&b_is_a)?)?;
-                        or_intro_left(&exists_intro(&le_body(a, b), "k", &Term::lit(0), &ab)?, &n)
+                        let ab = trans(nat_env(), &crate::peano::add_zero_at(a)?, &sym(nat_env(), &b_is_a)?)?;
+                        or_intro_left(nat_env(), &exists_intro(nat_env(), &le_body(a, b), "k", &Term::lit(0), &ab)?, &n)
                     },
                     |succ| {
                         open(succ, "__pred", |is_succ| {
                             let pred = Term::var("__pred");
                             let s = Term::Succ(Box::new(pred.clone()));
                             let positive_back =
-                                trans(&add_congr(&refl(b)?, &sym(is_succ)?)?, back)?;
+                                trans(nat_env(), &add_congr(nat_env(), &refl(nat_env(), b)?, &sym(nat_env(), is_succ)?)?, back)?;
                             let cannot = branch(&p, |ab| {
                                 open(ab, "__forward", |forward| {
                                     let f = Term::var("__forward");
                                     let composed =
-                                        trans(&add_congr(forward, &refl(&s)?)?, &positive_back)?;
-                                    let assoc = sym(&crate::peano::add_assoc_at(a, &f, &s)?)?;
-                                    let gap_succ = sym(&crate::peano::add_succ_at(&f, &pred)?)?;
-                                    let eq = trans(
-                                        &add_congr(&refl(a)?, &gap_succ)?,
-                                        &trans(&assoc, &composed)?,
+                                        trans(nat_env(), &add_congr(nat_env(), forward, &refl(nat_env(), &s)?)?, &positive_back)?;
+                                    let assoc = sym(nat_env(), &crate::peano::add_assoc_at(a, &f, &s)?)?;
+                                    let gap_succ = sym(nat_env(), &crate::peano::add_succ_at(&f, &pred)?)?;
+                                    let eq = trans(nat_env(), 
+                                        &add_congr(nat_env(), &refl(nat_env(), a)?, &gap_succ)?,
+                                        &trans(nat_env(), &assoc, &composed)?,
                                     )?;
-                                    let no_self = all_elim(
-                                        &all_elim(&crate::peano::no_self_successor()?, a)?,
+                                    let no_self = all_elim(nat_env(), 
+                                        &all_elim(nat_env(), &crate::peano::no_self_successor()?, a)?,
                                         &(f + pred),
                                     )?;
-                                    imp_elim(&no_self, &eq)
+                                    imp_elim(nat_env(), &no_self, &eq)
                                 })
                             })?;
-                            or_intro_right(&p, &cannot)
+                            or_intro_right(nat_env(), &p, &cannot)
                         })
                     },
                 )
@@ -162,16 +163,16 @@ fn decide_and(a: &Thm, b: &Thm, p: &Prop, q: &Prop) -> Result<Thm, Error> {
         |hp| {
             split(
                 b,
-                |hq| or_intro_left(&and_intro(hp, hq)?, &not(both.clone())),
+                |hq| or_intro_left(nat_env(), &and_intro(nat_env(), hp, hq)?, &not(both.clone())),
                 |nq| {
-                    let n = branch(&both, |h| imp_elim(nq, &and_elim_right(h)?))?;
-                    or_intro_right(&both, &n)
+                    let n = branch(&both, |h| imp_elim(nat_env(), nq, &and_elim_right(nat_env(), h)?))?;
+                    or_intro_right(nat_env(), &both, &n)
                 },
             )
         },
         |np| {
-            let n = branch(&both, |h| imp_elim(np, &and_elim_left(h)?))?;
-            or_intro_right(&both, &n)
+            let n = branch(&both, |h| imp_elim(nat_env(), np, &and_elim_left(nat_env(), h)?))?;
+            or_intro_right(nat_env(), &both, &n)
         },
     )
 }
@@ -180,16 +181,16 @@ fn decide_or(a: &Thm, b: &Thm, p: &Prop, q: &Prop) -> Result<Thm, Error> {
     let either = or(p.clone(), q.clone());
     split(
         a,
-        |hp| or_intro_left(&or_intro_left(hp, q)?, &not(either.clone())),
+        |hp| or_intro_left(nat_env(), &or_intro_left(nat_env(), hp, q)?, &not(either.clone())),
         |np| {
             split(
                 b,
-                |hq| or_intro_left(&or_intro_right(p, hq)?, &not(either.clone())),
+                |hq| or_intro_left(nat_env(), &or_intro_right(nat_env(), p, hq)?, &not(either.clone())),
                 |nq| {
                     let n = branch(&either, |h| {
-                        split(h, |hp| imp_elim(np, hp), |hq| imp_elim(nq, hq))
+                        split(h, |hp| imp_elim(nat_env(), np, hp), |hq| imp_elim(nat_env(), nq, hq))
                     })?;
-                    or_intro_right(&either, &n)
+                    or_intro_right(nat_env(), &either, &n)
                 },
             )
         },
@@ -221,7 +222,7 @@ fn pua_decidable(x: &Term) -> Result<Thm, Error> {
 }
 
 fn and_elim_both(t: &Thm) -> Result<(Thm, Thm), Error> {
-    Ok((and_elim_left(t)?, and_elim_right(t)?))
+    Ok((and_elim_left(nat_env(), t)?, and_elim_right(nat_env(), t)?))
 }
 
 fn same_or_better(
@@ -239,7 +240,7 @@ fn same_or_better(
         if b_private {
             Ok(pb.clone())
         } else {
-            false_elim(&imp_elim(pa, h)?, &q)
+            false_elim(nat_env(), &imp_elim(nat_env(), pa, h)?, &q)
         }
     })?;
     let reverse = imp(q.clone(), p.clone());
@@ -251,10 +252,10 @@ fn same_or_better(
         } else {
             // In the mixed case p is false and q is true. The reverse flag
             // comparison contradicts those facts, so no numeric premise is needed.
-            false_elim(&imp_elim(pa, &imp_elim(r, pb)?)?, &le(a, b))
+            false_elim(nat_env(), &imp_elim(nat_env(), pa, &imp_elim(nat_env(), r, pb)?)?, &le(a, b))
         }
     })?;
-    and_intro(&forward, &tie)
+    and_intro(nat_env(), &forward, &tie)
 }
 
 /// The two codes and what is known about each of them, so the one function that
@@ -280,18 +281,18 @@ fn choose(c: Candidates<'_>, pick_a: bool) -> Result<Thm, Error> {
         (b, a, pb, pa, bp, ap)
     };
     let member = if pick_a {
-        or_intro_left(&refl(x)?, &eq(x, y))?
+        or_intro_left(nat_env(), &refl(nat_env(), x)?, &eq(x, y))?
     } else {
-        or_intro_right(&eq(x, y), &refl(x)?)?
+        or_intro_right(nat_env(), &eq(x, y), &refl(nat_env(), x)?)?
     };
     let self_key = same_or_better(x, x, px, px, xp, xp, Some(&le_refl(x)?))?;
     let other_key = same_or_better(x, y, px, py, xp, yp, cmp)?;
     let pair = if pick_a {
-        and_intro(&self_key, &other_key)?
+        and_intro(nat_env(), &self_key, &other_key)?
     } else {
-        and_intro(&other_key, &self_key)?
+        and_intro(nat_env(), &other_key, &self_key)?
     };
-    exists_intro(&body, "winner", x, &and_intro(&member, &pair)?)
+    exists_intro(nat_env(), &body, "winner", x, &and_intro(nat_env(), &member, &pair)?)
 }
 
 fn prove_existence(a: &Term, b: &Term) -> Result<Thm, Error> {
@@ -326,26 +327,26 @@ fn prove_existence(a: &Term, b: &Term) -> Result<Thm, Error> {
 fn reciprocal_keys_equal(a: &Term, ab: &Thm, ba: &Thm) -> Result<Thm, Error> {
     let (ab_flag, ab_tie) = and_elim_both(ab)?;
     let (ba_flag, ba_tie) = and_elim_both(ba)?;
-    let ab_num = imp_elim(&ab_tie, &ba_flag)?;
-    let ba_num = imp_elim(&ba_tie, &ab_flag)?;
+    let ab_num = imp_elim(nat_env(), &ab_tie, &ba_flag)?;
+    let ba_num = imp_elim(nat_env(), &ba_tie, &ab_flag)?;
     open(&ab_num, "__f", |af| {
         open(&ba_num, "__g", |bg| {
             let f = Term::var("__f");
             let g = Term::var("__g");
             let sum = f.clone() + g.clone();
-            let back = trans(&add_congr(af, &refl(&g)?)?, bg)?;
-            let a_sum = trans(&sym(&crate::peano::add_assoc_at(a, &f, &g)?)?, &back)?;
-            let same = trans(
-                &trans(&crate::peano::add_comm_at(&sum, a)?, &a_sum)?,
-                &sym(&zero_add_ax(a)?)?,
+            let back = trans(nat_env(), &add_congr(nat_env(), af, &refl(nat_env(), &g)?)?, bg)?;
+            let a_sum = trans(nat_env(), &sym(nat_env(), &crate::peano::add_assoc_at(a, &f, &g)?)?, &back)?;
+            let same = trans(nat_env(), 
+                &trans(nat_env(), &crate::peano::add_comm_at(&sum, a)?, &a_sum)?,
+                &sym(nat_env(), &zero_add_ax(a)?)?,
             )?;
             let zero = Term::lit(0);
-            let sum_zero = imp_elim(&crate::peano::add_cancel_at(&sum, &zero, a)?, &same)?;
-            let f_zero = imp_elim(&crate::peano::zero_sum_at(&f, &g)?, &sum_zero)?;
-            trans(
-                &trans(
-                    &sym(&crate::peano::add_zero_at(a)?)?,
-                    &add_congr(&refl(a)?, &sym(&f_zero)?)?,
+            let sum_zero = imp_elim(nat_env(), &crate::peano::add_cancel_at(&sum, &zero, a)?, &same)?;
+            let f_zero = imp_elim(nat_env(), &crate::peano::zero_sum_at(&f, &g)?, &sum_zero)?;
+            trans(nat_env(), 
+                &trans(nat_env(), 
+                    &sym(nat_env(), &crate::peano::add_zero_at(a)?)?,
+                    &add_congr(nat_env(), &refl(nat_env(), a)?, &sym(nat_env(), &f_zero)?)?,
                 )?,
                 af,
             )
@@ -369,13 +370,13 @@ fn prove_swap(a: &Term, b: &Term, x: &Term, y: &Term) -> Result<Thm, Error> {
             };
             let xy = split(
                 &my,
-                |yb| transport(&and_elim_right(&kx)?, yb, x, y),
-                |ya| transport(&and_elim_left(&kx)?, ya, x, y),
+                |yb| transport(&and_elim_right(nat_env(), &kx)?, yb, x, y),
+                |ya| transport(&and_elim_left(nat_env(), &kx)?, ya, x, y),
             )?;
             let yx = split(
                 &mx,
-                |xa| transport(&and_elim_right(&ky)?, xa, y, x),
-                |xb| transport(&and_elim_left(&ky)?, xb, y, x),
+                |xa| transport(&and_elim_right(nat_env(), &ky)?, xa, y, x),
+                |xb| transport(&and_elim_left(nat_env(), &ky)?, xb, y, x),
             )?;
             reciprocal_keys_equal(x, &xy, &yx)
         })
@@ -393,23 +394,23 @@ fn transport_key(t: &Thm, equal: &Thm, from: &Term, to: &Term) -> Result<Thm, Er
     let (flag, tie) = and_elim_both(t)?;
     let pf = is_pua(from);
     let pt = is_pua(to);
-    let flag_to = branch(&pf, |hf| transport_pua(&imp_elim(&flag, hf)?, equal))?;
+    let flag_to = branch(&pf, |hf| transport_pua(&imp_elim(nat_env(), &flag, hf)?, equal))?;
     let tie_to = branch(&imp(pt.clone(), pf.clone()), |reverse| {
         let reverse_old = branch(&is_pua(old), |ho| {
-            imp_elim(reverse, &transport_pua(ho, equal)?)
+            imp_elim(nat_env(), reverse, &transport_pua(ho, equal)?)
         })?;
-        move_le_right(&imp_elim(&tie, &reverse_old)?, from, to, equal)
+        move_le_right(&imp_elim(nat_env(), &tie, &reverse_old)?, from, to, equal)
     })?;
-    and_intro(&flag_to, &tie_to)
+    and_intro(nat_env(), &flag_to, &tie_to)
 }
 
 fn move_le_right(t: &Thm, a: &Term, to: &Term, equal: &Thm) -> Result<Thm, Error> {
     open(t, "__move_r", |h| {
-        exists_intro(
+        exists_intro(nat_env(), 
             &le_body(a, to),
             "k",
             &Term::var("__move_r"),
-            &trans(h, &sym(equal)?)?,
+            &trans(nat_env(), h, &sym(nat_env(), equal)?)?,
         )
     })
 }
@@ -420,13 +421,13 @@ fn transport_pua(t: &Thm, equal: &Thm) -> Result<Thm, Error> {
     };
     let one = |h: &Thm, (l, r)| {
         let (l, r) = (Term::lit(l), Term::lit(r));
-        let lower = move_le_right(&and_elim_left(h)?, &l, new, equal)?;
-        let upper = open(&and_elim_right(h)?, "__move_l", |h| {
+        let lower = move_le_right(&and_elim_left(nat_env(), h)?, &l, new, equal)?;
+        let upper = open(&and_elim_right(nat_env(), h)?, "__move_l", |h| {
             let k = Term::var("__move_l");
-            let eq = trans(&add_congr(equal, &refl(&k)?)?, h)?;
-            exists_intro(&le_body(new, &r), "k", &k, &eq)
+            let eq = trans(nat_env(), &add_congr(nat_env(), equal, &refl(nat_env(), &k)?)?, h)?;
+            exists_intro(nat_env(), &le_body(new, &r), "k", &k, &eq)
         })?;
-        and_intro(&lower, &upper)
+        and_intro(nat_env(), &lower, &upper)
     };
     if t.concl() != &is_pua(old) {
         return Err(Error::Mismatch("policy membership transport endpoints"));
@@ -438,14 +439,14 @@ fn transport_pua(t: &Thm, equal: &Thm) -> Result<Thm, Error> {
     );
     split(
         t,
-        |h| or_intro_left(&one(h, PUA[0])?, &or(b.clone(), c.clone())),
+        |h| or_intro_left(nat_env(), &one(h, PUA[0])?, &or(b.clone(), c.clone())),
         |tail| {
             let tail = split(
                 tail,
-                |h| or_intro_left(&one(h, PUA[1])?, &c),
-                |h| or_intro_right(&b, &one(h, PUA[2])?),
+                |h| or_intro_left(nat_env(), &one(h, PUA[1])?, &c),
+                |h| or_intro_right(nat_env(), &b, &one(h, PUA[2])?),
             )?;
-            or_intro_right(&a, &tail)
+            or_intro_right(nat_env(), &a, &tail)
         },
     )
 }
@@ -461,10 +462,10 @@ pub fn pua_policy_minimum() -> Result<Thm, Error> {
         Term::var("y"),
     );
     let exists = prove_existence(&a, &b)?;
-    let unique = all_intro("x", &all_intro("y", &prove_swap(&a, &b, &x, &y)?)?)?;
-    all_intro(
+    let unique = all_intro(nat_env(), "x", &all_intro(nat_env(), "y", &prove_swap(&a, &b, &x, &y)?)?)?;
+    all_intro(nat_env(), 
         "candidate",
-        &all_intro("current", &and_intro(&exists, &unique)?)?,
+        &all_intro(nat_env(), "current", &and_intro(nat_env(), &exists, &unique)?)?,
     )
 }
 

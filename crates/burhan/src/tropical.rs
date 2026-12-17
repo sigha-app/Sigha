@@ -37,6 +37,7 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, subst, sym};
 use crate::peano::{self, chain};
 use crate::subtract::min_rel;
+use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
 // `<=`, spelled the way `min_rel` spells it.
@@ -63,7 +64,7 @@ fn le_terms(t: &Thm) -> Result<(Term, Term), Error> {
         _ => return Err(Error::Shape("le_terms: not an inequality")),
     };
     match &**body {
-        Prop::Eq(Term::Add(x, _), y) => Ok(((**x).clone(), y.clone())),
+        Prop::Eq(Term::add(x, _), y) => Ok(((**x).clone(), y.clone())),
         _ => Err(Error::Shape("le_terms: not an inequality")),
     }
 }
@@ -76,17 +77,17 @@ pub fn le_trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
         return Err(Error::Mismatch("le_trans: the middle terms differ"));
     }
     let (fk, fj) = (Term::var("__k"), Term::var("__j"));
-    let h1 = assume(subst(&le_body(&x, &y), "k", &fk)?)?; // x + k = y
-    let h2 = assume(subst(&le_body(&y, &z), "k", &fj)?)?; // y + j = z
+    let h1 = assume(nat_env(), subst(&le_body(&x, &y), "k", &fk)?)?; // x + k = y
+    let h2 = assume(nat_env(), subst(&le_body(&y, &z), "k", &fj)?)?; // y + j = z
     let step = chain(&[
-        sym(&peano::add_assoc_at(&x, &fk, &fj)?)?, // x + (k + j) = (x + k) + j
-        add_congr(&h1, &refl(&fj)?)?,              // (x + k) + j = y + j
+        sym(nat_env(), &peano::add_assoc_at(&x, &fk, &fj)?)?, // x + (k + j) = (x + k) + j
+        add_congr(nat_env(), &h1, &refl(nat_env(), &fj)?)?,              // (x + k) + j = y + j
         h2,                                        // y + j = z
     ])?;
     let sum = fk.clone() + fj.clone();
-    let out = exists_intro(&le_body(&x, &z), "k", &sum, &step)?;
-    let out = exists_elim(t2, "__j", &out)?;
-    exists_elim(t1, "__k", &out)
+    let out = exists_intro(nat_env(), &le_body(&x, &z), "k", &sum, &step)?;
+    let out = exists_elim(nat_env(), t2, "__j", &out)?;
+    exists_elim(nat_env(), t1, "__k", &out)
 }
 
 /// `x' = x` and `x <= y`  |-  `x' <= y`, same witness.
@@ -101,13 +102,13 @@ pub fn le_of_eq_left(eq: &Thm, t: &Thm) -> Result<Thm, Error> {
         }
     };
     let fresh = Term::var("__k");
-    let h = assume(subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
+    let h = assume(nat_env(), subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
     let step = chain(&[
-        add_congr(eq, &refl(&fresh)?)?, // x' + __k = x + __k
+        add_congr(nat_env(), eq, &refl(nat_env(), &fresh)?)?, // x' + __k = x + __k
         h,                              // x + __k = y
     ])?;
-    let out = exists_intro(&le_body(&x2, &y), "k", &fresh, &step)?;
-    exists_elim(t, "__k", &out)
+    let out = exists_intro(nat_env(), &le_body(&x2, &y), "k", &fresh, &step)?;
+    exists_elim(nat_env(), t, "__k", &out)
 }
 
 /// `x <= y` and `y = y'`  |-  `x <= y'`, same witness.
@@ -122,24 +123,24 @@ pub fn le_of_eq_right(t: &Thm, eq: &Thm) -> Result<Thm, Error> {
         }
     };
     let fresh = Term::var("__k");
-    let h = assume(subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
+    let h = assume(nat_env(), subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
     let step = chain(&[h, eq.clone()])?;                    // x + __k = y'
-    let out = exists_intro(&le_body(&x, &y2), "k", &fresh, &step)?;
-    exists_elim(t, "__k", &out)
+    let out = exists_intro(nat_env(), &le_body(&x, &y2), "k", &fresh, &step)?;
+    exists_elim(nat_env(), t, "__k", &out)
 }
 
 /// `x <= y`  |-  `a + x <= a + y`, same witness.
 pub fn add_le_left(t: &Thm, a: &Term) -> Result<Thm, Error> {
     let (x, y) = le_terms(t)?;
     let fresh = Term::var("__k");
-    let h = assume(subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
+    let h = assume(nat_env(), subst(&le_body(&x, &y), "k", &fresh)?)?; // x + __k = y
     let step = chain(&[
         peano::add_assoc_at(a, &x, &fresh)?, // (a + x) + __k = a + (x + __k)
-        add_congr(&refl(a)?, &h)?,           // a + (x + __k) = a + y
+        add_congr(nat_env(), &refl(nat_env(), a)?, &h)?,           // a + (x + __k) = a + y
     ])?;
     let (ax, ay) = (a.clone() + x, a.clone() + y);
-    let out = exists_intro(&le_body(&ax, &ay), "k", &fresh, &step)?;
-    exists_elim(t, "__k", &out)
+    let out = exists_intro(nat_env(), &le_body(&ax, &ay), "k", &fresh, &step)?;
+    exists_elim(nat_env(), t, "__k", &out)
 }
 
 /// `x <= y` and `y <= x`  |-  `x = y`.
@@ -158,33 +159,33 @@ pub fn le_antisym(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
         ));
     }
     let (fk, fj) = (Term::var("__k"), Term::var("__j"));
-    let h1 = assume(subst(&le_body(&x, &y), "k", &fk)?)?; // x + k = y
-    let h2 = assume(subst(&le_body(&y, &x), "k", &fj)?)?; // y + j = x
+    let h1 = assume(nat_env(), subst(&le_body(&x, &y), "k", &fk)?)?; // x + k = y
+    let h2 = assume(nat_env(), subst(&le_body(&y, &x), "k", &fj)?)?; // y + j = x
     let zero = Term::lit(0);
 
     let down = chain(&[
-        add_congr(&h1, &refl(&fj)?)?, // (x + k) + j = y + j
+        add_congr(nat_env(), &h1, &refl(nat_env(), &fj)?)?, // (x + k) + j = y + j
         h2,                           // y + j = x
     ])?; // (x + k) + j = x
-    let sum_is_x = chain(&[sym(&peano::add_assoc_at(&x, &fk, &fj)?)?, down])?; // x + (k + j) = x
+    let sum_is_x = chain(&[sym(nat_env(), &peano::add_assoc_at(&x, &fk, &fj)?)?, down])?; // x + (k + j) = x
 
     let kj = fk.clone() + fj.clone();
     // `add_cancel` cancels the term on the right, so the sum moves behind `x`
     // before it can be used, and `x` has to read as `0 + x` on the other side.
     let on_the_right = chain(&[
-        sym(&peano::add_comm_at(&x, &kj)?)?, // (k + j) + x = x + (k + j)
+        sym(nat_env(), &peano::add_comm_at(&x, &kj)?)?, // (k + j) + x = x + (k + j)
         sum_is_x,                            // x + (k + j) = x
-        sym(&peano::add_zero_at(&x)?)?,      // x = x + 0
+        sym(nat_env(), &peano::add_zero_at(&x)?)?,      // x = x + 0
         peano::add_comm_at(&x, &zero)?,      // x + 0 = 0 + x
     ])?; // (k + j) + x = 0 + x
-    let kj_is_zero = imp_elim(&peano::add_cancel_at(&kj, &zero, &x)?, &on_the_right)?;
-    let k_is_zero = imp_elim(&peano::zero_sum_at(&fk, &fj)?, &kj_is_zero)?;
+    let kj_is_zero = imp_elim(nat_env(), &peano::add_cancel_at(&kj, &zero, &x)?, &on_the_right)?;
+    let k_is_zero = imp_elim(nat_env(), &peano::zero_sum_at(&fk, &fj)?, &kj_is_zero)?;
 
-    let with_zero = add_congr(&refl(&x)?, &k_is_zero)?; // x + k = x + 0
-    let x_plus_zero = chain(&[sym(&with_zero)?, h1])?;  // x + 0 = x + k = y
-    let eq = chain(&[sym(&peano::add_zero_at(&x)?)?, x_plus_zero])?; // x = y
-    let out = exists_elim(t2, "__j", &eq)?;
-    exists_elim(t1, "__k", &out)
+    let with_zero = add_congr(nat_env(), &refl(nat_env(), &x)?, &k_is_zero)?; // x + k = x + 0
+    let x_plus_zero = chain(&[sym(nat_env(), &with_zero)?, h1])?;  // x + 0 = x + k = y
+    let eq = chain(&[sym(nat_env(), &peano::add_zero_at(&x)?)?, x_plus_zero])?; // x = y
+    let out = exists_elim(nat_env(), t2, "__j", &eq)?;
+    exists_elim(nat_env(), t1, "__k", &out)
 }
 
 // ---------------------------------------------------------------------------
@@ -200,7 +201,7 @@ pub fn le_antisym(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 pub fn min_is_the_least() -> Result<Thm, Error> {
     let (a, b, m) = (Term::var("a"), Term::var("b"), Term::var("m"));
     let premise = min_rel(&a, &b, &m);
-    let hyp = assume(premise.clone())?;
+    let hyp = assume(nat_env(), premise.clone())?;
 
     // the two disjuncts of `Min(a, b, m)`, as `min_rel` writes them
     let left = Prop::And(
@@ -213,11 +214,11 @@ pub fn min_is_the_least() -> Result<Thm, Error> {
     );
 
     let branch = |disjunct: &Prop, m_is: &Term, _other_below: &Term, first: bool| -> Result<Thm, Error> {
-        let h = assume(disjunct.clone())?;
-        let eq = and_elim_left(&h)?; // m = m_is
-        let other = and_elim_right(&h)?; // m_is <= other_below
+        let h = assume(nat_env(), disjunct.clone())?;
+        let eq = and_elim_left(nat_env(), &h)?; // m = m_is
+        let other = and_elim_right(nat_env(), &h)?; // m_is <= other_below
         // `m <= m_is`, witness zero: `m + 0 = m = m_is`
-        let here = exists_intro(
+        let here = exists_intro(nat_env(), 
             &le_body(&m, m_is),
             "k",
             &Term::lit(0),
@@ -226,20 +227,20 @@ pub fn min_is_the_least() -> Result<Thm, Error> {
         // `m <= other_below`: the premise's inequality moved across `m = m_is`
         let there = le_of_eq_left(&eq, &other)?;
         let both = if first {
-            and_intro(&here, &there)? // m <= a and m <= b
+            and_intro(nat_env(), &here, &there)? // m <= a and m <= b
         } else {
-            and_intro(&there, &here)? // m <= a and m <= b
+            and_intro(nat_env(), &there, &here)? // m <= a and m <= b
         };
-        imp_intro(disjunct, &both)
+        imp_intro(nat_env(), disjunct, &both)
     };
 
     let left_branch = branch(&left, &a, &b, true)?;
     let right_branch = branch(&right, &b, &a, false)?;
-    let t = or_elim(&hyp, &left_branch, &right_branch)?;
-    let t = imp_intro(&premise, &t)?;
-    let t = all_intro("m", &t)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let t = or_elim(nat_env(), &hyp, &left_branch, &right_branch)?;
+    let t = imp_intro(nat_env(), &premise, &t)?;
+    let t = all_intro(nat_env(), "m", &t)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `forall a b c m. Min(b, c, m) -> Min(a + b, a + c, a + m)`.
@@ -256,7 +257,7 @@ pub fn add_distributes_over_min() -> Result<Thm, Error> {
         Term::var("m"),
     );
     let premise = min_rel(&b, &c, &m);
-    let hyp = assume(premise.clone())?;
+    let hyp = assume(nat_env(), premise.clone())?;
 
     let (ab, ac, am) = (
         a.clone() + b.clone(),
@@ -284,32 +285,32 @@ pub fn add_distributes_over_min() -> Result<Thm, Error> {
     );
 
     let left_branch = {
-        let h = assume(m_is_b.clone())?;
-        let eq = and_elim_left(&h)?; // m = b
-        let below = and_elim_right(&h)?; // b <= c
-        let here = add_congr(&refl(&a)?, &eq)?; // a + m = a + b
+        let h = assume(nat_env(), m_is_b.clone())?;
+        let eq = and_elim_left(nat_env(), &h)?; // m = b
+        let below = and_elim_right(nat_env(), &h)?; // b <= c
+        let here = add_congr(nat_env(), &refl(nat_env(), &a)?, &eq)?; // a + m = a + b
         let there = add_le_left(&below, &a)?; // a + b <= a + c
-        let half = and_intro(&here, &there)?;
-        let disjunct = or_intro_left(&half, &answer_is_ac)?;
-        imp_intro(&m_is_b, &disjunct)?
+        let half = and_intro(nat_env(), &here, &there)?;
+        let disjunct = or_intro_left(nat_env(), &half, &answer_is_ac)?;
+        imp_intro(nat_env(), &m_is_b, &disjunct)?
     };
     let right_branch = {
-        let h = assume(m_is_c.clone())?;
-        let eq = and_elim_left(&h)?; // m = c
-        let below = and_elim_right(&h)?; // c <= b
-        let here = add_congr(&refl(&a)?, &eq)?; // a + m = a + c
+        let h = assume(nat_env(), m_is_c.clone())?;
+        let eq = and_elim_left(nat_env(), &h)?; // m = c
+        let below = and_elim_right(nat_env(), &h)?; // c <= b
+        let here = add_congr(nat_env(), &refl(nat_env(), &a)?, &eq)?; // a + m = a + c
         let there = add_le_left(&below, &a)?; // a + c <= a + b
-        let half = and_intro(&here, &there)?;
-        let disjunct = or_intro_right(&answer_is_ab, &half)?;
-        imp_intro(&m_is_c, &disjunct)?
+        let half = and_intro(nat_env(), &here, &there)?;
+        let disjunct = or_intro_right(nat_env(), &answer_is_ab, &half)?;
+        imp_intro(nat_env(), &m_is_c, &disjunct)?
     };
 
-    let t = or_elim(&hyp, &left_branch, &right_branch)?;
-    let t = imp_intro(&premise, &t)?;
-    let t = all_intro("m", &t)?;
-    let t = all_intro("c", &t)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let t = or_elim(nat_env(), &hyp, &left_branch, &right_branch)?;
+    let t = imp_intro(nat_env(), &premise, &t)?;
+    let t = all_intro(nat_env(), "m", &t)?;
+    let t = all_intro(nat_env(), "c", &t)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `forall a b c n p q. Min(b, c, n) -> Min(a, n, p) -> Min(a, b, q) ->
@@ -328,9 +329,9 @@ pub fn min_assoc() -> Result<Thm, Error> {
     let p1 = min_rel(&b, &c, &n);
     let p2 = min_rel(&a, &n, &p);
     let p3 = min_rel(&a, &b, &q);
-    let h1 = assume(p1.clone())?;
-    let h2 = assume(p2.clone())?;
-    let h3 = assume(p3.clone())?;
+    let h1 = assume(nat_env(), p1.clone())?;
+    let h2 = assume(nat_env(), p2.clone())?;
+    let h3 = assume(nat_env(), p3.clone())?;
 
     // the disjuncts of the three premises, in the order `min_rel` writes them
     let n_is_b = Prop::And(
@@ -361,22 +362,22 @@ pub fn min_assoc() -> Result<Thm, Error> {
     // One case: which of each pair the premise says is smaller, and the goal it
     // leaves. The three assumptions are discharged by the callers.
     let case = |n_is: &Prop, p_is: &Prop, q_is: &Prop| -> Result<Thm, Error> {
-        let hn = assume(n_is.clone())?;
-        let hp = assume(p_is.clone())?;
-        let hq = assume(q_is.clone())?;
-        let eq_n = and_elim_left(&hn)?; // n = b or n = c
-        let le_n = and_elim_right(&hn)?; // b <= c or c <= b
-        let eq_p = and_elim_left(&hp)?; // p = a or p = n
-        let le_p = and_elim_right(&hp)?; // a <= n or n <= a
-        let eq_q = and_elim_left(&hq)?; // q = a or q = b
-        let le_q = and_elim_right(&hq)?; // a <= b or b <= a
+        let hn = assume(nat_env(), n_is.clone())?;
+        let hp = assume(nat_env(), p_is.clone())?;
+        let hq = assume(nat_env(), q_is.clone())?;
+        let eq_n = and_elim_left(nat_env(), &hn)?; // n = b or n = c
+        let le_n = and_elim_right(nat_env(), &hn)?; // b <= c or c <= b
+        let eq_p = and_elim_left(nat_env(), &hp)?; // p = a or p = n
+        let le_p = and_elim_right(nat_env(), &hp)?; // a <= n or n <= a
+        let eq_q = and_elim_left(nat_env(), &hq)?; // q = a or q = b
+        let le_q = and_elim_right(nat_env(), &hq)?; // a <= b or b <= a
 
         let (first, second) = (n_is == &n_is_b, p_is == &p_is_a);
         let q_is_the_first = q_is == &q_is_a;
         match (first, second, q_is_the_first) {
             // n = b, p = a, q = a: both answers are `a`, and `a <= b <= c`.
             (true, true, true) => {
-                let p_eq_q = chain(&[eq_p, sym(&eq_q)?])?; // p = a = q
+                let p_eq_q = chain(&[eq_p, sym(nat_env(), &eq_q)?])?; // p = a = q
                 let a_le_c = le_trans(&le_q, &le_n)?; // a <= b <= c
                 let q_le_c = le_of_eq_left(&eq_q, &a_le_c)?; // q <= c
                 min_left(&p, &q, &c, &p_eq_q, &q_le_c)
@@ -385,29 +386,29 @@ pub fn min_assoc() -> Result<Thm, Error> {
             (true, true, false) => {
                 let a_le_b = le_of_eq_right(&le_p, &eq_n)?; // a <= n = b
                 let a_eq_b = le_antisym(&a_le_b, &le_q)?;
-                let p_eq_q = chain(&[eq_p, a_eq_b, sym(&eq_q)?])?; // p = a = b = q
+                let p_eq_q = chain(&[eq_p, a_eq_b, sym(nat_env(), &eq_q)?])?; // p = a = b = q
                 let q_le_c = le_of_eq_left(&eq_q, &le_n)?; // q = b <= c
                 min_left(&p, &q, &c, &p_eq_q, &q_le_c)
             }
             // n = b, p = n, q = a: `b <= a` from the premise and `a <= b` from
             // the third, so the answer is `a` either way.
             (true, false, true) => {
-                let b_le_a = le_of_eq_left(&sym(&eq_n)?, &le_p)?; // n = b, n <= a
+                let b_le_a = le_of_eq_left(&sym(nat_env(), &eq_n)?, &le_p)?; // n = b, n <= a
                 let a_eq_b = le_antisym(&le_q, &b_le_a)?;
-                let p_eq_q = chain(&[eq_p, eq_n, sym(&a_eq_b)?, sym(&eq_q)?])?; // p = n = b = a = q
+                let p_eq_q = chain(&[eq_p, eq_n, sym(nat_env(), &a_eq_b)?, sym(nat_env(), &eq_q)?])?; // p = n = b = a = q
                 let a_le_c = le_trans(&le_q, &le_n)?;
                 let q_le_c = le_of_eq_left(&eq_q, &a_le_c)?;
                 min_left(&p, &q, &c, &p_eq_q, &q_le_c)
             }
             // n = b, p = n, q = b: the answer is `b` on both sides.
             (true, false, false) => {
-                let p_eq_q = chain(&[eq_p, eq_n, sym(&eq_q)?])?; // p = n = b = q
+                let p_eq_q = chain(&[eq_p, eq_n, sym(nat_env(), &eq_q)?])?; // p = n = b = q
                 let q_le_c = le_of_eq_left(&eq_q, &le_n)?;
                 min_left(&p, &q, &c, &p_eq_q, &q_le_c)
             }
             // n = c, p = a, q = a: both answers are `a`, and `a <= n = c`.
             (false, true, true) => {
-                let p_eq_q = chain(&[eq_p, sym(&eq_q)?])?;
+                let p_eq_q = chain(&[eq_p, sym(nat_env(), &eq_q)?])?;
                 let a_le_c = le_of_eq_right(&le_p, &eq_n)?; // a <= n = c
                 let q_le_c = le_of_eq_left(&eq_q, &a_le_c)?;
                 min_left(&p, &q, &c, &p_eq_q, &q_le_c)
@@ -419,20 +420,20 @@ pub fn min_assoc() -> Result<Thm, Error> {
                 let c_le_a = le_trans(&le_n, &le_q)?; // c <= b <= a
                 let a_eq_c = le_antisym(&a_le_c, &c_le_a)?;
                 let p_eq_c = chain(&[eq_p, a_eq_c])?; // p = a = c
-                let c_le_q = le_of_eq_right(&le_n, &sym(&eq_q)?)?; // c <= b = q
+                let c_le_q = le_of_eq_right(&le_n, &sym(nat_env(), &eq_q)?)?; // c <= b = q
                 min_right(&p, &q, &c, &p_eq_c, &c_le_q)
             }
             // n = c, p = n, q = a: the answer is `c`, which is `p`.
             (false, false, true) => {
                 let p_eq_c = chain(&[eq_p, eq_n.clone()])?; // p = n = c
-                let c_le_a = le_of_eq_left(&sym(&eq_n)?, &le_p)?; // n = c, n <= a
-                let c_le_q = le_of_eq_right(&c_le_a, &sym(&eq_q)?)?; // c <= a = q
+                let c_le_a = le_of_eq_left(&sym(nat_env(), &eq_n)?, &le_p)?; // n = c, n <= a
+                let c_le_q = le_of_eq_right(&c_le_a, &sym(nat_env(), &eq_q)?)?; // c <= a = q
                 min_right(&p, &q, &c, &p_eq_c, &c_le_q)
             }
             // n = c, p = n, q = b: the answer is `c` on both sides.
             (false, false, false) => {
                 let p_eq_c = chain(&[eq_p, eq_n])?; // p = n = c
-                let c_le_q = le_of_eq_right(&le_n, &sym(&eq_q)?)?; // c <= b = q
+                let c_le_q = le_of_eq_right(&le_n, &sym(nat_env(), &eq_q)?)?; // c <= b = q
                 min_right(&p, &q, &c, &p_eq_c, &c_le_q)
             }
         }
@@ -440,48 +441,48 @@ pub fn min_assoc() -> Result<Thm, Error> {
 
     // `or_elim` on the third premise inside each case of the other two.
     let inner = |n_is: &Prop, p_is: &Prop| -> Result<Thm, Error> {
-        let left = imp_intro(&q_is_a, &case(n_is, p_is, &q_is_a)?)?;
-        let right = imp_intro(&q_is_b, &case(n_is, p_is, &q_is_b)?)?;
-        or_elim(&h3, &left, &right)
+        let left = imp_intro(nat_env(), &q_is_a, &case(n_is, p_is, &q_is_a)?)?;
+        let right = imp_intro(nat_env(), &q_is_b, &case(n_is, p_is, &q_is_b)?)?;
+        or_elim(nat_env(), &h3, &left, &right)
     };
     let middle = |n_is: &Prop| -> Result<Thm, Error> {
-        let left = imp_intro(&p_is_a, &inner(n_is, &p_is_a)?)?;
-        let right = imp_intro(&p_is_n, &inner(n_is, &p_is_n)?)?;
-        or_elim(&h2, &left, &right)
+        let left = imp_intro(nat_env(), &p_is_a, &inner(n_is, &p_is_a)?)?;
+        let right = imp_intro(nat_env(), &p_is_n, &inner(n_is, &p_is_n)?)?;
+        or_elim(nat_env(), &h2, &left, &right)
     };
-    let left = imp_intro(&n_is_b, &middle(&n_is_b)?)?;
-    let right = imp_intro(&n_is_c, &middle(&n_is_c)?)?;
-    let t = or_elim(&h1, &left, &right)?;
+    let left = imp_intro(nat_env(), &n_is_b, &middle(&n_is_b)?)?;
+    let right = imp_intro(nat_env(), &n_is_c, &middle(&n_is_c)?)?;
+    let t = or_elim(nat_env(), &h1, &left, &right)?;
 
-    let t = imp_intro(&p3, &t)?;
-    let t = imp_intro(&p2, &t)?;
-    let t = imp_intro(&p1, &t)?;
-    let t = all_intro("q", &t)?;
-    let t = all_intro("p", &t)?;
-    let t = all_intro("n", &t)?;
-    let t = all_intro("c", &t)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let t = imp_intro(nat_env(), &p3, &t)?;
+    let t = imp_intro(nat_env(), &p2, &t)?;
+    let t = imp_intro(nat_env(), &p1, &t)?;
+    let t = all_intro(nat_env(), "q", &t)?;
+    let t = all_intro(nat_env(), "p", &t)?;
+    let t = all_intro(nat_env(), "n", &t)?;
+    let t = all_intro(nat_env(), "c", &t)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// `p = q` and `q <= c`  |-  `Min(q, c, p)`, through its first disjunct.
 pub fn min_left(p: &Term, q: &Term, c: &Term, p_eq_q: &Thm, q_le_c: &Thm) -> Result<Thm, Error> {
-    let half = and_intro(p_eq_q, q_le_c)?;
+    let half = and_intro(nat_env(), p_eq_q, q_le_c)?;
     let other = Prop::And(
         Box::new(Prop::Eq(p.clone(), c.clone())),
         Box::new(le(c, q)),
     );
-    or_intro_left(&half, &other)
+    or_intro_left(nat_env(), &half, &other)
 }
 
 /// `p = c` and `c <= q`  |-  `Min(q, c, p)`, through its second disjunct.
 pub fn min_right(p: &Term, q: &Term, c: &Term, p_eq_c: &Thm, c_le_q: &Thm) -> Result<Thm, Error> {
-    let half = and_intro(p_eq_c, c_le_q)?;
+    let half = and_intro(nat_env(), p_eq_c, c_le_q)?;
     let other = Prop::And(
         Box::new(Prop::Eq(p.clone(), q.clone())),
         Box::new(le(q, c)),
     );
-    or_intro_right(&other, &half)
+    or_intro_right(nat_env(), &other, &half)
 }
 
 /// The heading `peano::report` prints this module under.

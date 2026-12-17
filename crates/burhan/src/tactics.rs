@@ -371,22 +371,22 @@ fn rewrite_in(term: &Term, path: &[Side], eq: &Thm, back: bool) -> Result<Thm, E
         return if back { crate::recorder::sym(eq) } else { Ok(eq.clone()) };
     }
     match (term, path[0]) {
-        (Term::Add(left, right), Side::L) => {
+        (Term::add(left, right), Side::L) => {
             let inner = rewrite_in(left, &path[1..], eq, back)?;
             let other = crate::recorder::refl(right)?;
             crate::recorder::add_congr(&inner, &other)
         }
-        (Term::Add(left, right), Side::R) => {
+        (Term::add(left, right), Side::R) => {
             let other = crate::recorder::refl(left)?;
             let inner = rewrite_in(right, &path[1..], eq, back)?;
             crate::recorder::add_congr(&other, &inner)
         }
-        (Term::Mul(left, right), Side::L) => {
+        (Term::mul(left, right), Side::L) => {
             let inner = rewrite_in(left, &path[1..], eq, back)?;
             let other = crate::recorder::refl(right)?;
             crate::recorder::mul_congr(&inner, &other)
         }
-        (Term::Mul(left, right), Side::R) => {
+        (Term::mul(left, right), Side::R) => {
             let other = crate::recorder::refl(left)?;
             let inner = rewrite_in(right, &path[1..], eq, back)?;
             crate::recorder::mul_congr(&other, &inner)
@@ -424,6 +424,7 @@ macro_rules! rewrite_back {
 }
 
 use crate::kernel::{Error, Term, Prop, Thm};
+use crate::term_ops::{add_parts, mul_parts, apply_parts};
 
 // --- The goal stack --------------------------------------------------------
 
@@ -821,7 +822,7 @@ impl Tactic for AddComm {
         let Prop::Eq(left, right) = goal.target() else {
             return Ok(None);
         };
-        let (Term::Add(x, y), Term::Add(p, q)) = (left, right) else {
+        let (Term::add(x, y), Term::add(p, q)) = (left, right) else {
             return Ok(None);
         };
         if x == q && y == p {
@@ -1342,11 +1343,11 @@ fn eval_pair(l: &Term, r: &Term) -> Result<Thm, Error> {
         return crate::recorder::refl(l);
     }
     match (l, r) {
-        (Term::Add(a, b), Term::Add(c, d)) if a == c => {
+        (Term::add(a, b), Term::add(c, d)) if a == c => {
             let inner = eval_pair(b, d)?;
             crate::recorder::add_congr(&crate::recorder::refl(a)?, &inner)
         }
-        (Term::Mul(a, b), Term::Mul(c, d)) if a == c => {
+        (Term::mul(a, b), Term::mul(c, d)) if a == c => {
             let inner = eval_pair(b, d)?;
             crate::recorder::mul_congr(&crate::recorder::refl(a)?, &inner)
         }
@@ -1375,7 +1376,7 @@ fn eval_pair(l: &Term, r: &Term) -> Result<Thm, Error> {
 fn closed(e: &Term) -> bool {
     match e {
         Term::Lit(_) => true,
-        Term::Add(a, b) | Term::Mul(a, b) => closed(a) && closed(b),
+        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); closed(a) && closed(b) },
         _ => false,
     }
 }
@@ -1384,7 +1385,7 @@ fn closed(e: &Term) -> bool {
 pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
     match e {
         Term::Lit(n) => Ok((*n, crate::recorder::refl(e)?)),
-        Term::Add(a, b) if matches!(**a, Term::Lit(_)) && matches!(**b, Term::Lit(_)) => {
+        _ if matches!(add_parts(e), Some((Term::Lit(_), Term::Lit(_)))) => { let (a, b) = add_parts(e).unwrap(); 
             let (Term::Lit(va), Term::Lit(vb)) = (&**a, &**b) else {
                 return Err(Error::Shape("eval: a literal is not a literal"));
             };
@@ -1394,7 +1395,7 @@ pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
             Ok((value, step))
         }
-        Term::Add(a, b) => {
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); 
             let (va, pa) = eval_closed(a)?;
             let (vb, pb) = eval_closed(b)?;
             let cong = crate::recorder::add_congr(&pa, &pb)?;
@@ -1404,7 +1405,7 @@ pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
             Ok((value, crate::peano::chain(&[cong, step])?))
         }
-        Term::Mul(a, b) if matches!(**a, Term::Lit(_)) && matches!(**b, Term::Lit(_)) => {
+        _ if matches!(mul_parts(e), Some((Term::Lit(_), Term::Lit(_)))) => { let (a, b) = mul_parts(e).unwrap(); 
             let (Term::Lit(va), Term::Lit(vb)) = (&**a, &**b) else {
                 return Err(Error::Shape("eval: a literal is not a literal"));
             };
@@ -1414,7 +1415,7 @@ pub fn eval_closed(e: &Term) -> Result<(u128, Thm), Error> {
                 .ok_or(Error::Numeral("numeral exceeds u128, refused"))?;
             Ok((value, step))
         }
-        Term::Mul(a, b) => {
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
             let (va, pa) = eval_closed(a)?;
             let (vb, pb) = eval_closed(b)?;
             let cong = crate::recorder::mul_congr(&pa, &pb)?;
@@ -1630,22 +1631,21 @@ fn paths_where(term: &Term, subject: &Term, path: &mut Vec<Side>, out: &mut Vec<
             paths_where(inner, subject, path, out);
             path.pop();
         }
-        Term::Add(l, r) | Term::Mul(l, r) => {
-            path.push(Side::L);
+        _ if add_parts(term).or_else(|| mul_parts(term)).is_some() => { let (l, r) = add_parts(term).or_else(|| mul_parts(term)).unwrap(); path.push(Side::L);
             paths_where(l, subject, path, out);
             path.pop();
             path.push(Side::R);
             paths_where(r, subject, path, out);
             path.pop();
         }
-        Term::App(_, args) | Term::Sym(_, args) => {
+        Term::App(_, args) => { 
             for arg in args {
                 path.push(Side::L);
                 paths_where(arg, subject, path, out);
                 path.pop();
             }
         }
-        Term::Apply(head, args) => {
+        _ if apply_parts(term).is_some() => { let (head, args) = apply_parts(term).unwrap(); 
             path.push(Side::L);
             paths_where(head, subject, path, out);
             path.pop();

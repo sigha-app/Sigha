@@ -14,6 +14,7 @@ use crate::numeral::Op;
 use crate::defs::Defs;
 use crate::kernel::*;
 use crate::{kernel, order, peano};
+use crate::term_ops::{add_parts, mul_parts, apply_parts};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -279,9 +280,9 @@ fn walk_nodes(e: &Term, f: &mut dyn FnMut(&Term)) {
     match e {
         Term::Var(_) | Term::Lit(_) => {}
         Term::Succ(a) => { walk_nodes(a, f); f(e) }
-        Term::App(_, args) | Term::Sym(_, args) => { for a in args { walk_nodes(a, f) } f(e) }
-        Term::Apply(head, args) => { walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
-        Term::Add(a, c) | Term::Mul(a, c) => { walk_nodes(a, f); walk_nodes(c, f); f(e) }
+        Term::App(_, args) => {  for a in args { walk_nodes(a, f) } f(e) }
+        _ if apply_parts(e).is_some() => { let (head, args) = apply_parts(e).unwrap();  walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
+        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); walk_nodes(a, f); walk_nodes(c, f); f(e) }
     }
 }
 

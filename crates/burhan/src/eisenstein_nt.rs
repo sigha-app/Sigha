@@ -44,6 +44,8 @@ use crate::recorder::{
     z_elim, z_intro, zero_add_ax, zero_mul_ax,
 };
 use crate::{peano, z};
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts};
 
 /// The four coordinates of an element, named `prefix1`..`prefix4`.
 fn coords(prefix: &str) -> Coords {
@@ -198,7 +200,7 @@ pub fn intro4(
         for j in (i + 1..4).rev() {
             p = Prop::Exists(names[j].to_string(), Box::new(p));
         }
-        t = exists_intro(&p, names[i], &witnesses[i], &t)?;
+        t = exists_intro(nat_env(), &p, names[i], &witnesses[i], &t)?;
     }
     Ok(t)
 }
@@ -207,7 +209,7 @@ pub fn intro4(
 pub fn all4(names: [&str; 4], proof: &Thm) -> Result<Thm, Error> {
     let mut t = proof.clone();
     for name in names.iter().rev() {
-        t = all_intro(name, &t)?;
+        t = all_intro(nat_env(), name, &t)?;
     }
     Ok(t)
 }
@@ -217,16 +219,16 @@ pub fn all4(names: [&str; 4], proof: &Thm) -> Result<Thm, Error> {
 
 /// `x = y` and `y = z`  |-  `x = z`, one axis at a time.
 pub fn element_trans(x: &Thm, y: &Thm) -> Result<Thm, Error> {
-    let real = z::z_trans(&and_elim_left(x)?, &and_elim_left(y)?)?;
-    let imag = z::z_trans(&and_elim_right(x)?, &and_elim_right(y)?)?;
-    and_intro(&real, &imag)
+    let real = z::z_trans(&and_elim_left(nat_env(), x)?, &and_elim_left(nat_env(), y)?)?;
+    let imag = z::z_trans(&and_elim_right(nat_env(), x)?, &and_elim_right(nat_env(), y)?)?;
+    and_intro(nat_env(), &real, &imag)
 }
 
 /// `x = y`  |-  `y = x`.
 pub fn element_sym(x: &Thm) -> Result<Thm, Error> {
-    let real = z::z_sym(&and_elim_left(x)?)?;
-    let imag = z::z_sym(&and_elim_right(x)?)?;
-    and_intro(&real, &imag)
+    let real = z::z_sym(&and_elim_left(nat_env(), x)?)?;
+    let imag = z::z_sym(&and_elim_right(nat_env(), x)?)?;
+    and_intro(nat_env(), &real, &imag)
 }
 
 
@@ -254,7 +256,7 @@ pub fn z_neg_congr(t: &Thm) -> Result<Thm, Error> {
     let behind = z_elim(t)?; // a + d = c + b
     let eq = peano::chain(&[
         peano::add_comm_at(&b, &c)?,          // b + c = c + b
-        sym(&behind)?,         //      = a + d
+        sym(nat_env(), &behind)?,         //      = a + d
         peano::add_comm_at(&a, &d)?,          //      = d + a
     ])?;
     z_intro(&b, &a, &d, &c, &eq)
@@ -269,20 +271,19 @@ pub fn z_neg_congr(t: &Thm) -> Result<Thm, Error> {
 /// and the two sides are compared afterwards.
 pub fn numeral_value(term: &Term) -> Result<(Term, Thm), Error> {
     let value = match term {
-        Term::Add(a, b) | Term::Mul(a, b) => {
-            let (left, left_proof) = numeral_value(a)?;
+        _ if add_parts(term).or_else(|| mul_parts(term)).is_some() => { let (a, b) = add_parts(term).or_else(|| mul_parts(term)).unwrap(); let (left, left_proof) = numeral_value(a)?;
             let (right, right_proof) = numeral_value(b)?;
             let joined = match term {
-                Term::Add(..) => add_congr(&left_proof, &right_proof)?,
-                _ => mul_congr(&left_proof, &right_proof)?,
+                _ if add_parts(term).is_some() => { let (..) = add_parts(term).unwrap(); add_congr(nat_env(), &left_proof, &right_proof)? },
+                _ => mul_congr(nat_env(), &left_proof, &right_proof)?,
             };
             match (&left, &right) {
                 (Term::Lit(m), Term::Lit(n)) => {
                     let op = match term {
-                        Term::Add(..) => Op::Add,
+                        _ if add_parts(term).is_some() => { let (..) = add_parts(term).unwrap(); Op::Add },
                         _ => Op::Mul,
                     };
-                    let computed = eval_lit(op, *m, *n)?;
+                    let computed = eval_lit(nat_env(), op, *m, *n)?;
                     let result = match computed.concl() {
                         Prop::Eq(_, right) => right.clone(),
                         _ => {
@@ -296,7 +297,7 @@ pub fn numeral_value(term: &Term) -> Result<(Term, Thm), Error> {
                 _ => (left.clone() + right.clone(), joined),
             }
         }
-        _ => (term.clone(), refl(term)?),
+        _ => (term.clone(), refl(nat_env(), term)?),
     };
     Ok(value)
 }
@@ -331,7 +332,7 @@ fn minus_omega() -> Coords {
 /// real axis.
 fn units_differ(u: &Coords, v: &Coords) -> Result<Thm, Error> {
     let hypothesis = element_eq(u, v);
-    let h = assume(hypothesis.clone())?;
+    let h = assume(nat_env(), hypothesis.clone())?;
     let attempt = |axis: &Thm| -> Result<Thm, Error> {
         let eq = z_elim(axis)?; // first + fourth = third + second
         let (a, b) = match eq.concl() {
@@ -341,18 +342,18 @@ fn units_differ(u: &Coords, v: &Coords) -> Result<Thm, Error> {
         let (left, left_proof) = numeral_value(&a)?;
         let (right, right_proof) = numeral_value(&b)?;
         let joined = crate::peano::chain(&[
-            sym(&left_proof)?,
+            sym(nat_env(), &left_proof)?,
             eq.clone(),
             right_proof,
         ])?;
         let _ = (left, right);
         lit_ne(&joined)
     };
-    let refuted = match attempt(&and_elim_left(&h)?) {
+    let refuted = match attempt(&and_elim_left(nat_env(), &h)?) {
         Ok(t) => t,
-        Err(_) => attempt(&and_elim_right(&h)?)?,
+        Err(_) => attempt(&and_elim_right(nat_env(), &h)?)?,
     };
-    imp_intro(&hypothesis, &refuted)
+    imp_intro(nat_env(), &hypothesis, &refuted)
 }
 
 /// The four units are pairwise different: `1`, `-1`, `w`, `-w`.
@@ -366,7 +367,7 @@ pub fn four_units_are_distinct() -> Result<Thm, Error> {
     }
     let mut acc = parts.pop().expect("six pairs");
     while let Some(t) = parts.pop() {
-        acc = and_intro(&t, &acc)?;
+        acc = and_intro(nat_env(), &t, &acc)?;
     }
     Ok(acc)
 }
@@ -422,14 +423,14 @@ pub fn rational_coordinate_divides(p: &Term, z: &Coords) -> Prop {
 
 /// `x` irreducible  |-  `x` is not a unit.
 pub fn irreducible_is_not_unit(x: &Coords) -> Result<Thm, Error> {
-    let h = assume(irreducible(x))?;
-    imp_intro(&irreducible(x), &and_elim_left(&h)?)
+    let h = assume(nat_env(), irreducible(x))?;
+    imp_intro(nat_env(), &irreducible(x), &and_elim_left(nat_env(), &h)?)
 }
 
 /// `x` prime  |-  `x` is not a unit.
 pub fn prime_is_not_unit(x: &Coords) -> Result<Thm, Error> {
-    let h = assume(prime(x))?;
-    imp_intro(&prime(x), &and_elim_left(&h)?)
+    let h = assume(nat_env(), prime(x))?;
+    imp_intro(nat_env(), &prime(x), &and_elim_left(nat_env(), &h)?)
 }
 
 // ---------------------------------------------------------------------------
@@ -463,7 +464,7 @@ fn contains(e: &Term, target: &Term) -> bool {
         return true;
     }
     match e {
-        Term::Add(a, b) | Term::Mul(a, b) => contains(a, target) || contains(b, target),
+        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); contains(a, target) || contains(b, target) },
         Term::Succ(a) => contains(a, target),
         _ => false,
     }
@@ -481,13 +482,13 @@ fn rewrite(e: &Term, eq: &Thm) -> Result<Thm, Error> {
         return Ok(eq.clone());
     }
     if !contains(e, &target) {
-        return refl(e);
+        return refl(nat_env(), e);
     }
     match e {
-        Term::Add(a, b) => add_congr(&rewrite(a, eq)?, &rewrite(b, eq)?),
-        Term::Mul(a, b) => mul_congr(&rewrite(a, eq)?, &rewrite(b, eq)?),
-        Term::Succ(a) => succ_congr(&rewrite(a, eq)?),
-        _ => refl(e),
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); add_congr(nat_env(), &rewrite(a, eq)?, &rewrite(b, eq)?) },
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); mul_congr(nat_env(), &rewrite(a, eq)?, &rewrite(b, eq)?) },
+        Term::Succ(a) => succ_congr(nat_env(), &rewrite(a, eq)?),
+        _ => refl(nat_env(), e),
     }
 }
 
@@ -495,9 +496,9 @@ fn rewrite(e: &Term, eq: &Thm) -> Result<Thm, Error> {
 fn mul_one_at(x: &Term) -> Result<Thm, Error> {
     let zero = Term::lit(0);
     peano::chain(&[
-        mul_congr(&refl(x)?, &sym(&succ_lit(0)?)?)?, // x*1 = x*S(0)
+        mul_congr(nat_env(), &refl(nat_env(), x)?, &sym(nat_env(), &succ_lit(nat_env(), 0)?)?)?, // x*1 = x*S(0)
         peano::mul_succ_at(x, &zero)?,                              //     = x*0 + x
-        add_congr(&peano::mul_zero_at(x)?, &refl(x)?)?,             //     = 0 + x
+        add_congr(nat_env(), &peano::mul_zero_at(x)?, &refl(nat_env(), x)?)?,             //     = 0 + x
         zero_add_ax(x)?,                             //     = x
     ])
 }
@@ -509,7 +510,7 @@ fn mul_one_at(x: &Term) -> Result<Thm, Error> {
 /// none of them at its head is left alone.
 fn head_step(e: &Term) -> Result<Option<Thm>, Error> {
     match e {
-        Term::Mul(a, b) => match (&**a, &**b) {
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); match (&**a, &**b) {
             // `zero_mul_ax` is `0 * n = 0` as a rule of the trusted list. The
             // chain this replaces reached the same conclusion in eleven steps by
             // commuting to `n * 0` first and then killing that factor; the rule
@@ -523,15 +524,15 @@ fn head_step(e: &Term) -> Result<Option<Thm>, Error> {
             // and then walked `mul_one_at`.
             (Term::Lit(1), _) => Ok(Some(peano::one_mul_at(b)?)),
             (_, Term::Lit(1)) => Ok(Some(mul_one_at(a)?)),
-            (Term::Lit(m), Term::Lit(n)) => Ok(Some(eval_lit(Op::Mul, *m, *n)?)),
+            (Term::Lit(m), Term::Lit(n)) => Ok(Some(eval_lit(nat_env(), Op::Mul, *m, *n)?)),
             _ => { sigha_base::law!(catchall); Ok(None) },
-        },
-        Term::Add(a, b) => match (&**a, &**b) {
+        } },
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); match (&**a, &**b) {
             (Term::Lit(0), _) => Ok(Some(zero_add_ax(b)?)),
             (_, Term::Lit(0)) => Ok(Some(peano::add_zero_at(a)?)),
-            (Term::Lit(m), Term::Lit(n)) => Ok(Some(eval_lit(Op::Add, *m, *n)?)),
+            (Term::Lit(m), Term::Lit(n)) => Ok(Some(eval_lit(nat_env(), Op::Add, *m, *n)?)),
             _ => { sigha_base::law!(catchall); Ok(None) },
-        },
+        } },
         _ => { sigha_base::law!(catchall); Ok(None) },
     }
 }
@@ -546,21 +547,21 @@ fn head_step(e: &Term) -> Result<Option<Thm>, Error> {
 /// as it is.
 fn reduced(e: &Term) -> Result<(Term, Thm), Error> {
     let (here, proof) = match e {
-        Term::Add(a, b) => {
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); 
             let (a2, pa) = reduced(a)?;
             let (b2, pb) = reduced(b)?;
-            (a2 + b2, add_congr(&pa, &pb)?)
+            (a2 + b2, add_congr(nat_env(), &pa, &pb)?)
         }
-        Term::Mul(a, b) => {
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
             let (a2, pa) = reduced(a)?;
             let (b2, pb) = reduced(b)?;
-            (a2 * b2, mul_congr(&pa, &pb)?)
+            (a2 * b2, mul_congr(nat_env(), &pa, &pb)?)
         }
         Term::Succ(a) => {
             let (a2, pa) = reduced(a)?;
-            (Term::Succ(Box::new(a2)), succ_congr(&pa)?)
+            (Term::Succ(Box::new(a2)), succ_congr(nat_env(), &pa)?)
         }
-        _ => (e.clone(), refl(e)?),
+        _ => (e.clone(), refl(nat_env(), e)?),
     };
     match head_step(&here)? {
         None => Ok((here, proof)),
@@ -571,8 +572,8 @@ fn reduced(e: &Term) -> Result<(Term, Thm), Error> {
                 return Err(Error::Shape("reduced: the law did not change the term"));
             }
             let (value, tail) = reduced(&next)?;
-            let joined = trans(&proof, &at)?;
-            Ok((value, trans(&joined, &tail)?))
+            let joined = trans(nat_env(), &proof, &at)?;
+            Ok((value, trans(nat_env(), &joined, &tail)?))
         }
     }
 }
@@ -598,8 +599,8 @@ fn axis_from_sides(
     bd: &Thm,
 ) -> Result<Thm, Error> {
     let eq = peano::chain(&[
-        add_congr(ac, &refl(d)?)?,        // a + d = c + d
-        add_congr(&refl(c)?, &sym(bd)?)?, //       = c + b
+        add_congr(nat_env(), ac, &refl(nat_env(), d)?)?,        // a + d = c + d
+        add_congr(nat_env(), &refl(nat_env(), c)?, &sym(nat_env(), bd)?)?, //       = c + b
     ])?;
     z_intro(a, b, c, d, &eq)
 }
@@ -616,16 +617,16 @@ fn numeral_axis(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
         numeral(&c1)?,
         numeral(&d1)?,
     );
-    let left = add_congr(&pa, &pd)?; // a + d = na + nd
-    let left_value = eval_lit(Op::Add, na, nd)?; //       = L
-    let right = add_congr(&pc, &pb)?; // c + b = nc + nb
-    let right_value = eval_lit(Op::Add, nc, nb)?; //       = R
+    let left = add_congr(nat_env(), &pa, &pd)?; // a + d = na + nd
+    let left_value = eval_lit(nat_env(), Op::Add, na, nd)?; //       = L
+    let right = add_congr(nat_env(), &pc, &pb)?; // c + b = nc + nb
+    let right_value = eval_lit(nat_env(), Op::Add, nc, nb)?; //       = R
     if right_of(&left_value)? != right_of(&right_value)? {
         return Err(Error::Mismatch(
             "numeral_axis: the two sides are different numerals",
         ));
     }
-    let eq = peano::chain(&[left, left_value, sym(&right_value)?, sym(&right)?])?;
+    let eq = peano::chain(&[left, left_value, sym(nat_env(), &right_value)?, sym(nat_env(), &right)?])?;
     z_intro(a, b, c, d, &eq)
 }
 
@@ -633,12 +634,12 @@ fn numeral_axis(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
 fn element_by_value(x: &Coords, y: &Coords) -> Result<Thm, Error> {
     let real = numeral_axis(&x.r1, &x.r2, &y.r1, &y.r2)?;
     let imag = numeral_axis(&x.i1, &x.i2, &y.i1, &y.i2)?;
-    and_intro(&real, &imag)
+    and_intro(nat_env(), &real, &imag)
 }
 
 /// `x = x` in `Z[w]`.
 fn element_refl(x: &Coords) -> Result<Thm, Error> {
-    and_intro(&z::z_refl(&x.r1, &x.r2)?, &z::z_refl(&x.i1, &x.i2)?)
+    and_intro(nat_env(), &z::z_refl(&x.r1, &x.r2)?, &z::z_refl(&x.i1, &x.i2)?)
 }
 
 /// The order the two factors of a product are written in, for `factors_ordered`.
@@ -653,30 +654,30 @@ fn shape_key(e: &Term) -> String {
 /// arrives at the same term. Nothing else moves.
 fn factors_ordered(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Term::Add(a, b) => {
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); 
             let (a2, pa) = factors_ordered(a)?;
             let (b2, pb) = factors_ordered(b)?;
-            Ok((a2 + b2, add_congr(&pa, &pb)?))
+            Ok((a2 + b2, add_congr(nat_env(), &pa, &pb)?))
         }
-        Term::Mul(a, b) => {
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
             let (a2, pa) = factors_ordered(a)?;
             let (b2, pb) = factors_ordered(b)?;
-            let joined = mul_congr(&pa, &pb)?; // a*b = a2*b2
+            let joined = mul_congr(nat_env(), &pa, &pb)?; // a*b = a2*b2
             if shape_key(&a2) <= shape_key(&b2) {
                 Ok((a2 * b2, joined))
             } else {
                 let swapped = peano::mul_comm_at(&a2, &b2)?; // a2*b2 = b2*a2
                 Ok((
                     b2.clone() * a2.clone(),
-                    trans(&joined, &swapped)?,
+                    trans(nat_env(), &joined, &swapped)?,
                 ))
             }
         }
         Term::Succ(a) => {
             let (a2, pa) = factors_ordered(a)?;
-            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(nat_env(), &pa)?))
         }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(nat_env(), e)?)) },
     }
 }
 
@@ -695,7 +696,7 @@ fn same_terms(a: &Term, b: &Term) -> Result<Thm, Error> {
     let nested_b = right_nest(&b2)?;
     let b3 = right_of(&nested_b)?;
     let middle = align(&a3, &b3)?;
-    peano::chain(&[pa, nested_a, middle, sym(&nested_b)?, sym(&pb)?])
+    peano::chain(&[pa, nested_a, middle, sym(nat_env(), &nested_b)?, sym(nat_env(), &pb)?])
 }
 
 /// Every product of a sum opened out, and the proof.
@@ -704,24 +705,24 @@ fn same_terms(a: &Term, b: &Term) -> Result<Thm, Error> {
 /// factor, and nothing else: a product of two variables is left as it is.
 fn distributed(e: &Term) -> Result<(Term, Thm), Error> {
     match e {
-        Term::Add(a, b) => {
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); 
             let (a2, pa) = distributed(a)?;
             let (b2, pb) = distributed(b)?;
-            Ok((a2 + b2, add_congr(&pa, &pb)?))
+            Ok((a2 + b2, add_congr(nat_env(), &pa, &pb)?))
         }
-        Term::Mul(a, b) => {
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
             let (a2, pa) = distributed(a)?;
             let (b2, pb) = distributed(b)?;
-            let joined = mul_congr(&pa, &pb)?; // a*b = a2*b2
+            let joined = mul_congr(nat_env(), &pa, &pb)?; // a*b = a2*b2
             match &b2 {
-                Term::Add(p, q) => {
+                _ if add_parts(&b2).is_some() => { let (p, q) = add_parts(&b2).unwrap(); 
                     let split = peano::distrib_at(&a2, p, q)?; // a2*(p+q) = a2*p + a2*q
                     let opened = a2.clone() * p.as_ref().clone() + a2.clone() * q.as_ref().clone();
                     let (value, tail) = distributed(&opened)?;
                     Ok((value, peano::chain(&[joined, split, tail])?))
                 }
                 _ => match &a2 {
-                    Term::Add(p, q) => {
+                    _ if add_parts(&a2).is_some() => { let (p, q) = add_parts(&a2).unwrap(); 
                         let split = peano::mul_distrib_right(&b2, p, q)?;
                         let opened =
                             p.as_ref().clone() * b2.clone() + q.as_ref().clone() * b2.clone();
@@ -734,9 +735,9 @@ fn distributed(e: &Term) -> Result<(Term, Thm), Error> {
         }
         Term::Succ(a) => {
             let (a2, pa) = distributed(a)?;
-            Ok((Term::Succ(Box::new(a2)), succ_congr(&pa)?))
+            Ok((Term::Succ(Box::new(a2)), succ_congr(nat_env(), &pa)?))
         }
-        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(e)?)) },
+        _ => { sigha_base::law!(catchall); Ok((e.clone(), refl(nat_env(), e)?)) },
     }
 }
 
@@ -777,7 +778,7 @@ pub fn divides_refl(x: &Coords) -> Result<Thm, Error> {
         &reduced_to(&product.i1, &x.i1)?,
         &reduced_to(&product.i2, &x.i2)?,
     )?;
-    let equality = and_intro(&real, &imag)?;
+    let equality = and_intro(nat_env(), &real, &imag)?;
     let body = product_eq(x, &named(W), x);
     let t = intro4(
         W,
@@ -837,37 +838,37 @@ pub fn zero_divides_only_zero(z: &Coords) -> Result<Thm, Error> {
     );
     let tail3 = Prop::Exists("w4".to_string(), Box::new(at(s1, s2, s3, "w4")));
     let innermost = at(s1, s2, s3, s4);
-    let h = assume(innermost.clone())?;
+    let h = assume(nat_env(), innermost.clone())?;
 
     // One axis of the hypothesis: the product's two sides are both zero, so what
     // it says is `first + 0 = 0 + second`.
     let axis = |t: &Thm, first: &Term, second: &Term| -> Result<Thm, Error> {
         let (p_first, p_second, _, _) = parts(t)?;
         let behind = z_elim(t)?;
-        let left = add_congr(&reduced_to(&p_first, &Term::lit(0))?, &refl(second)?)?;
-        let right = add_congr(&refl(first)?, &reduced_to(&p_second, &Term::lit(0))?)?;
-        let middle = peano::chain(&[sym(&left)?, behind, right])?; // 0 + second = first + 0
+        let left = add_congr(nat_env(), &reduced_to(&p_first, &Term::lit(0))?, &refl(nat_env(), second)?)?;
+        let right = add_congr(nat_env(), &refl(nat_env(), first)?, &reduced_to(&p_second, &Term::lit(0))?)?;
+        let middle = peano::chain(&[sym(nat_env(), &left)?, behind, right])?; // 0 + second = first + 0
         z_intro(
             first,
             second,
             &Term::lit(0),
             &Term::lit(0),
-            &sym(&middle)?,
+            &sym(nat_env(), &middle)?,
         )
     };
-    let real = axis(&and_elim_left(&h)?, &z.r1, &z.r2)?;
-    let imag = axis(&and_elim_right(&h)?, &z.i1, &z.i2)?;
-    let zed = and_intro(&real, &imag)?;
+    let real = axis(&and_elim_left(nat_env(), &h)?, &z.r1, &z.r2)?;
+    let imag = axis(&and_elim_right(nat_env(), &h)?, &z.i1, &z.i2)?;
+    let zed = and_intro(nat_env(), &real, &imag)?;
     if *zed.concl() != is_zero(z) {
         return Err(Error::Mismatch(
             "zero_divides_only_zero: the conclusion is not z = 0",
         ));
     }
-    let t = exists_elim(&assume(tail3)?, s4, &zed)?;
-    let t = exists_elim(&assume(tail2)?, s3, &t)?;
-    let t = exists_elim(&assume(tail1)?, s2, &t)?;
-    let t = exists_elim(&assume(divides(&d, z))?, s1, &t)?;
-    imp_intro(&divides(&d, z), &t)
+    let t = exists_elim(nat_env(), &assume(nat_env(), tail3)?, s4, &zed)?;
+    let t = exists_elim(nat_env(), &assume(nat_env(), tail2)?, s3, &t)?;
+    let t = exists_elim(nat_env(), &assume(nat_env(), tail1)?, s2, &t)?;
+    let t = exists_elim(nat_env(), &assume(nat_env(), divides(&d, z))?, s1, &t)?;
+    imp_intro(nat_env(), &divides(&d, z), &t)
 }
 
 /// `|- 1` is a unit: its own inverse.
@@ -911,25 +912,25 @@ pub fn element_norm(x: &Coords, n: &Term) -> Prop {
 /// exist at all.
 pub fn element_norm_unique(x: &Coords, n: &Term, np: &Term) -> Result<Thm, Error> {
     let (_first, second) = z::norm_coordinates(&x.r1, &x.r2, &x.i1, &x.i2);
-    let h1 = assume(element_norm(x, n))?; // second + n = first
-    let h2 = assume(element_norm(x, np))?; // second + n' = first
+    let h1 = assume(nat_env(), element_norm(x, n))?; // second + n = first
+    let h2 = assume(nat_env(), element_norm(x, np))?; // second + n' = first
     let chained = peano::chain(&[
-        sym(&peano::add_comm_at(&second, n)?)?, // n + second = second + n
+        sym(nat_env(), &peano::add_comm_at(&second, n)?)?, // n + second = second + n
         h1,                                     //             = first
-        sym(&h2)?,                              //             = second + n'
+        sym(nat_env(), &h2)?,                              //             = second + n'
         peano::add_comm_at(&second, np)?,       //             = n' + second
     ])?;
     let eq = crate::recorder::imp_elim(&peano::add_cancel_at(n, np, &second)?, &chained)?;
-    let t = imp_intro(
+    let t = imp_intro(nat_env(), 
         &element_norm(x, n),
-        &imp_intro(&element_norm(x, np), &eq)?,
+        &imp_intro(nat_env(), &element_norm(x, np), &eq)?,
     )?;
     let mut t = t;
     for name in ["np", "n"] {
-        t = all_intro(name, &t)?;
+        t = all_intro(nat_env(), name, &t)?;
     }
     for name in ["x4", "x3", "x2", "x1"] {
-        t = all_intro(name, &t)?;
+        t = all_intro(nat_env(), name, &t)?;
     }
     Ok(t)
 }
@@ -954,7 +955,7 @@ pub fn unit_of_norm_one(x: &Coords) -> Result<Thm, Error> {
         one_lit.clone(),
         zero_lit.clone(),
     );
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     // The conjugate: `(a1 + b2, a2 + b1, b2, b1)`.
     let conj = Coords::new(
         &(x.r1.clone() + x.i2.clone()),
@@ -973,15 +974,15 @@ pub fn unit_of_norm_one(x: &Coords) -> Result<Thm, Error> {
     let i1_is_i2 = peano::chain(&[
         i1_opened.clone(),
         same_terms(&i1_value, &i2_value)?,
-        sym(&i2_opened.clone())?,
+        sym(nat_env(), &i2_opened.clone())?,
     ])?;
 
     // The real axis: `r1 + 0 = 1 + r2`, which is the norm's own equation once
     // each side is read at the coordinates the product writes.
     let real_eq = peano::chain(&[
-        add_congr(&r1_is_first, &refl(&zero_lit)?)?, // r1 + 0 = first + 0
+        add_congr(nat_env(), &r1_is_first, &refl(nat_env(), &zero_lit)?)?, // r1 + 0 = first + 0
         z_elim(&h)?,                                 //        = 1 + second
-        add_congr(&refl(&one_lit)?, &sym(&r2_is_second)?)?, //  = 1 + r2
+        add_congr(nat_env(), &refl(nat_env(), &one_lit)?, &sym(nat_env(), &r2_is_second)?)?, //  = 1 + r2
     ])?;
     let real = z_intro(&product.r1, &product.r2, &one_lit, &zero_lit, &real_eq)?;
 
@@ -989,12 +990,12 @@ pub fn unit_of_norm_one(x: &Coords) -> Result<Thm, Error> {
     let imag_eq = peano::chain(&[
         peano::add_zero_at(&product.i1)?,            // i1 + 0 = i1
         i1_is_i2,                                    //        = i2
-        sym(&peano::add_zero_at(&product.i2)?)?,     //        = i2 + 0
+        sym(nat_env(), &peano::add_zero_at(&product.i2)?)?,     //        = i2 + 0
         peano::add_comm_at(&product.i2, &zero_lit)?, //        = 0 + i2
     ])?;
     let imag = z_intro(&product.i1, &product.i2, &zero_lit, &zero_lit, &imag_eq)?;
 
-    let equality = and_intro(&real, &imag)?;
+    let equality = and_intro(nat_env(), &real, &imag)?;
     if *equality.concl() != element_eq(&product, &one()) {
         return Err(Error::Mismatch(
             "unit_of_norm_one: the product is not the unit equality",
@@ -1012,7 +1013,7 @@ pub fn unit_of_norm_one(x: &Coords) -> Result<Thm, Error> {
         ],
         &equality,
     )?;
-    imp_intro(&hyp, &t)
+    imp_intro(nat_env(), &hyp, &t)
 }
 
 /// `|- x` is associated to itself, through the unit `1`.
@@ -1034,12 +1035,12 @@ pub fn associated_refl(x: &Coords) -> Result<Thm, Error> {
         &reduced_to(&product.i1, &x.i1)?,
         &reduced_to(&product.i2, &x.i2)?,
     )?;
-    let equality = and_intro(&real, &imag)?;
+    let equality = and_intro(nat_env(), &real, &imag)?;
     let body = Prop::And(
         Box::new(is_unit(&named(U))),
         Box::new(element_eq(&mul_coordinates(&named(U), x), x)),
     );
-    let proof = and_intro(&unit_one()?, &equality)?;
+    let proof = and_intro(nat_env(), &unit_one()?, &equality)?;
     let t = intro4(
         U,
         &body,
@@ -1094,7 +1095,7 @@ pub fn divides_mul_left(x: &Coords, y: &Coords) -> Result<Thm, Error> {
             &(right.i1.clone() + left.i2.clone()),
         )?,
     )?;
-    let equality = and_intro(&real, &imag)?;
+    let equality = and_intro(nat_env(), &real, &imag)?;
     let body = product_eq(x, &named(W), &mul_coordinates(y, x));
     intro4(
         W,
@@ -1133,7 +1134,7 @@ pub fn rational_mul(p: &Term, z: &Coords) -> Result<Thm, Error> {
         &reduced_to(&product.i1, &scaled.i1)?,
         &reduced_to(&product.i2, &scaled.i2)?,
     )?;
-    and_intro(&real, &imag)
+    and_intro(nat_env(), &real, &imag)
 }
 
 /// The coordinate statement  |-  `p | z`.
@@ -1162,7 +1163,7 @@ pub fn divides_of_coordinates(p: &Term, z: &Coords) -> Result<Thm, Error> {
     let real_pair = Prop::Exists("b".to_string(), Box::new(real_body(a, "b")));
     let imag_pair = Prop::Exists("d".to_string(), Box::new(imag_body(c, "d")));
     let hypothesis = rational_coordinate_divides(p, z);
-    let h = assume(hypothesis.clone())?;
+    let h = assume(nat_env(), hypothesis.clone())?;
 
     let witness = Coords::new(
         &Term::var(a),
@@ -1171,9 +1172,9 @@ pub fn divides_of_coordinates(p: &Term, z: &Coords) -> Result<Thm, Error> {
         &Term::var(d),
     );
     let scaled = rational_mul(p, &witness)?;
-    let both = and_intro(
-        &z::z_sym(&assume(real_body(a, b))?)?,
-        &z::z_sym(&assume(imag_body(c, d))?)?,
+    let both = and_intro(nat_env(), 
+        &z::z_sym(&assume(nat_env(), real_body(a, b))?)?,
+        &z::z_sym(&assume(nat_env(), imag_body(c, d))?)?,
     )?;
     let equality = element_trans(&scaled, &both)?;
     let body = product_eq(&rational(p), &named(W), z);
@@ -1184,18 +1185,18 @@ pub fn divides_of_coordinates(p: &Term, z: &Coords) -> Result<Thm, Error> {
         &equality,
     )?;
 
-    let t = exists_elim(&assume(imag_pair.clone())?, d, &exists)?;
-    let t = exists_elim(&and_elim_right(&h)?, c, &t)?;
-    let t = exists_elim(&assume(real_pair.clone())?, b, &t)?;
-    let t = exists_elim(&and_elim_left(&h)?, a, &t)?;
-    imp_intro(&hypothesis, &t)
+    let t = exists_elim(nat_env(), &assume(nat_env(), imag_pair.clone())?, d, &exists)?;
+    let t = exists_elim(nat_env(), &and_elim_right(nat_env(), &h)?, c, &t)?;
+    let t = exists_elim(nat_env(), &assume(nat_env(), real_pair.clone())?, b, &t)?;
+    let t = exists_elim(nat_env(), &and_elim_left(nat_env(), &h)?, a, &t)?;
+    imp_intro(nat_env(), &hypothesis, &t)
 }
 
 /// `p | z`  |-  the coordinate statement.
 pub fn coordinates_of_divides(p: &Term, z: &Coords) -> Result<Thm, Error> {
     let (s1, s2, s3, s4) = ("s1", "s2", "s3", "s4");
     let hypothesis = divides(&rational(p), z);
-    let h = assume(hypothesis.clone())?;
+    let h = assume(nat_env(), hypothesis.clone())?;
     let at = |a: &str, b: &str, c: &str, d: &str| {
         product_eq(&rational(p), &named([a, b, c, d]), z)
     };
@@ -1221,14 +1222,14 @@ pub fn coordinates_of_divides(p: &Term, z: &Coords) -> Result<Thm, Error> {
 
     let witness = named([s1, s2, s3, s4]);
     let scaled = rational_mul(p, &witness)?;
-    let opened = assume(innermost.clone())?;
+    let opened = assume(nat_env(), innermost.clone())?;
     let real = z::z_sym(&z::z_trans(
-        &z::z_sym(&and_elim_left(&scaled)?)?,
-        &and_elim_left(&opened)?,
+        &z::z_sym(&and_elim_left(nat_env(), &scaled)?)?,
+        &and_elim_left(nat_env(), &opened)?,
     )?)?;
     let imag = z::z_sym(&z::z_trans(
-        &z::z_sym(&and_elim_right(&scaled)?)?,
-        &and_elim_right(&opened)?,
+        &z::z_sym(&and_elim_right(nat_env(), &scaled)?)?,
+        &and_elim_right(nat_env(), &opened)?,
     )?)?;
 
     let real_body = Prop::ZEq(
@@ -1262,18 +1263,18 @@ pub fn coordinates_of_divides(p: &Term, z: &Coords) -> Result<Thm, Error> {
         )),
     );
     let real_at_s1 = subst(&real_body, "a", &Term::var(s1))?;
-    let real_exists = exists_intro(&real_at_s1, "b", &Term::var(s2), &real)?;
-    let real_exists = exists_intro(&real_pair, "a", &Term::var(s1), &real_exists)?;
+    let real_exists = exists_intro(nat_env(), &real_at_s1, "b", &Term::var(s2), &real)?;
+    let real_exists = exists_intro(nat_env(), &real_pair, "a", &Term::var(s1), &real_exists)?;
     let imag_at_s3 = subst(&imag_body, "c", &Term::var(s3))?;
-    let imag_exists = exists_intro(&imag_at_s3, "d", &Term::var(s4), &imag)?;
-    let imag_exists = exists_intro(&imag_pair, "c", &Term::var(s3), &imag_exists)?;
-    let both = and_intro(&real_exists, &imag_exists)?;
+    let imag_exists = exists_intro(nat_env(), &imag_at_s3, "d", &Term::var(s4), &imag)?;
+    let imag_exists = exists_intro(nat_env(), &imag_pair, "c", &Term::var(s3), &imag_exists)?;
+    let both = and_intro(nat_env(), &real_exists, &imag_exists)?;
 
-    let t = exists_elim(&assume(tail3)?, s4, &both)?;
-    let t = exists_elim(&assume(tail2)?, s3, &t)?;
-    let t = exists_elim(&assume(tail1)?, s2, &t)?;
-    let t = exists_elim(&h, s1, &t)?;
-    imp_intro(&hypothesis, &t)
+    let t = exists_elim(nat_env(), &assume(nat_env(), tail3)?, s4, &both)?;
+    let t = exists_elim(nat_env(), &assume(nat_env(), tail2)?, s3, &t)?;
+    let t = exists_elim(nat_env(), &assume(nat_env(), tail1)?, s2, &t)?;
+    let t = exists_elim(nat_env(), &h, s1, &t)?;
+    imp_intro(nat_env(), &hypothesis, &t)
 }
 
 /// `3 = (1 + w) * (1 - w) * (1 - w)`: the rational prime `3` ramifies.
@@ -1414,7 +1415,7 @@ pub fn mul_is_commutative(x: &Coords, y: &Coords) -> Result<Thm, Error> {
         &same_terms(&p.i1, &q.i1)?,
         &same_terms(&p.i2, &q.i2)?,
     )?;
-    and_intro(&real, &imag)
+    and_intro(nat_env(), &real, &imag)
 }
 
 /// The six units are pairwise different: `1`, `-1`, `w`, `-w`, `w*w`, `-w*w`.
@@ -1440,7 +1441,7 @@ pub fn six_units_are_distinct() -> Result<Thm, Error> {
     }
     let mut acc = parts.pop().expect("fifteen pairs");
     while let Some(t) = parts.pop() {
-        acc = and_intro(&t, &acc)?;
+        acc = and_intro(nat_env(), &t, &acc)?;
     }
     Ok(acc)
 }
@@ -1486,9 +1487,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
         ("prime_is_not_unit", all4(names, &prime_is_not_unit(&x)?)?),
         ("divides_mul_right", all4(xs, &all4(ys, &divides_mul_right(&x, &y)?)?)?),
         ("divides_mul_left", all4(xs, &all4(ys, &divides_mul_left(&x, &y)?)?)?),
-        ("rational_mul_is_coordinatewise", all_intro("p", &all4(names, &rational_mul(&p, &x)?)?)?),
-        ("divides_of_coordinates", all_intro("p", &all4(names, &divides_of_coordinates(&p, &x)?)?)?),
-        ("coordinates_of_divides", all_intro("p", &all4(names, &coordinates_of_divides(&p, &x)?)?)?),
+        ("rational_mul_is_coordinatewise", all_intro(nat_env(), "p", &all4(names, &rational_mul(&p, &x)?)?)?),
+        ("divides_of_coordinates", all_intro(nat_env(), "p", &all4(names, &divides_of_coordinates(&p, &x)?)?)?),
+        ("coordinates_of_divides", all_intro(nat_env(), "p", &all4(names, &coordinates_of_divides(&p, &x)?)?)?),
         ("three_is_one_plus_omega_times_one_minus_omega_squared", three_is_one_plus_omega_times_one_minus_omega_squared()?),
         ("one_minus_omega_squared_divides_three", one_minus_omega_squared_divides_three()?),
         ("unit_minus_one", unit_minus_one()?),

@@ -18,6 +18,7 @@
 
 use crate::kernel::{Term, Prop};
 use crate::t2::{int_add, int_lit, int_mul, int_neg, int_sub, Int};
+use crate::recorder::nat_env;
 
 /// One structure constant, as the integer it is.
 pub fn structure(i: usize, j: usize, k: usize) -> i128 {
@@ -224,7 +225,7 @@ pub fn pencil_coefficients_reproduce_ring_multiplication() -> Result<crate::kern
     let xy = entry(&b.m01, &second.r1, &second.r2)?;
     let yx = entry(&b.m10, &first.i1, &first.i2)?;
     let yy = entry(&b.m11, &second.i1, &second.i2)?;
-    let t = and_intro(&xx, &and_intro(&xy, &and_intro(&yx, &yy)?)?)?;
+    let t = and_intro(nat_env(), &xx, &and_intro(nat_env(), &xy, &and_intro(nat_env(), &yx, &yy)?)?)?;
     crate::close!(t, "cp", "cn", "dp", "dn")
 }
 
@@ -308,15 +309,15 @@ impl ProductCongruence {
         let [a, b, c, d] = ["a", "b", "c", "d"].map(pair_var);
         let first = Prop::ZEq(a.0, a.1, b.0, b.1);
         let second = Prop::ZEq(c.0, c.1, d.0, d.1);
-        let t = crate::z::z_mul_congr(&assume(first.clone())?, &assume(second.clone())?)?;
-        let t = imp_intro(&first, &imp_intro(&second, &t)?)?;
+        let t = crate::z::z_mul_congr(&assume(nat_env(), first.clone())?, &assume(nat_env(), second.clone())?)?;
+        let t = imp_intro(nat_env(), &first, &imp_intro(nat_env(), &second, &t)?)?;
         Ok(Self(crate::close!(t, "ap", "an", "bp", "bn", "cp", "cn", "dp", "dn")?))
     }
 
     fn apply(&self, x: &crate::kernel::Thm, y: &crate::kernel::Thm) -> Result<crate::kernel::Thm, crate::kernel::Error> {
         use crate::recorder::imp_elim;
         let t = at_pairs(&self.0, &[&pair(x, false)?, &pair(x, true)?, &pair(y, false)?, &pair(y, true)?])?;
-        imp_elim(&imp_elim(&t, x)?, y)
+        imp_elim(nat_env(), &imp_elim(nat_env(), &t, x)?, y)
     }
 }
 
@@ -400,8 +401,8 @@ fn tensor_body_false(a: &SignedTerm, b: &SignedTerm, mut body: crate::kernel::Th
 
     let mut eq = Vec::with_capacity(8);
     for _ in 0..7 {
-        eq.push(and_elim_left(&body)?);
-        body = and_elim_right(&body)?;
+        eq.push(and_elim_left(nat_env(), &body)?);
+        body = and_elim_right(nat_env(), &body)?;
     }
     eq.push(body);
     let coefficient = |i: usize, j: usize, k: usize| &eq[4 * i + 2 * j + k];
@@ -441,16 +442,16 @@ fn tensor_body_false(a: &SignedTerm, b: &SignedTerm, mut body: crate::kernel::Th
     let matrix = pencil_right_map(&c, d);
     let det_of_pencil = det(&[matrix.m00, matrix.m01, matrix.m10, matrix.m11].map(|x| (x.first, x.second)));
     let norm = crate::eisenstein::norm_z(&c.0, &c.1, &d.0, &d.1, &z);
-    let Prop::Eq(Term::Add(_, negative), positive) = &norm else {
+    let Prop::Eq(Term::add(_, negative), positive) = &norm else {
         return Err(Error::Shape("tensor norm must be a natural cross sum"));
     };
     let norm_pair = (positive.clone(), negative.as_ref().clone());
     let norm_bridge = z_trans(&same_int(&norm_pair, &det_of_pencil)?, &same_int(&det_of_pencil, &pair(&det_zero, false)?)?)?;
     let h = z_elim(&z_trans(&norm_bridge, &det_zero)?)?;
-    let norm_zero = sym(&crate::peano::chain(&[sym(&crate::peano::add_zero_at(positive)?)?, h])?)?;
-    let both = imp_elim(&crate::at!(crate::eisenstein::norm_z_zero_signed()?, &c.0, &c.1, &d.0, &d.1)?, &norm_zero)?;
-    let d_zero = and_elim_right(&both)?;
-    let d_zero_hyp = assume(d_zero.concl().clone())?;
+    let norm_zero = sym(nat_env(), &crate::peano::chain(&[sym(nat_env(), &crate::peano::add_zero_at(positive)?)?, h])?)?;
+    let both = imp_elim(nat_env(), &crate::at!(crate::eisenstein::norm_z_zero_signed()?, &c.0, &c.1, &d.0, &d.1)?, &norm_zero)?;
+    let d_zero = and_elim_right(nat_env(), &both)?;
+    let d_zero_hyp = assume(nat_env(), d_zero.concl().clone())?;
 
     // Thus on right input 1 the first summand still vanishes, making the
     // identity action rank one. Its determinant is 1, a contradiction.
@@ -466,8 +467,8 @@ fn tensor_body_false(a: &SignedTerm, b: &SignedTerm, mut body: crate::kernel::Th
     let bad = z_trans(&det_congr(&product, &basis_matrix)?, &crate::at!(one_rank, &b.v[0].0, &b.v[0].1)?)?;
     let one = int_lit(1);
     let contradiction = z_trans(&same_int(&one, &pair(&bad, false)?)?, &bad)?;
-    let eq = crate::peano::chain(&[sym(&crate::peano::add_zero_at(&one.0)?)?, z_elim(&contradiction)?, crate::peano::add_zero_at(&zero.0)?])?;
-    imp_elim(&imp_intro(d_zero.concl(), &lit_ne(&eq)?)?, &d_zero)
+    let eq = crate::peano::chain(&[sym(nat_env(), &crate::peano::add_zero_at(&one.0)?)?, z_elim(&contradiction)?, crate::peano::add_zero_at(&zero.0)?])?;
+    imp_elim(nat_env(), &imp_intro(nat_env(), d_zero.concl(), &lit_ne(&eq)?)?, &d_zero)
 }
 
 /// The multiplication tensor is not a sum of two signed elementary tensors.
@@ -482,17 +483,17 @@ pub fn no_signed_rank_two() -> Result<crate::kernel::Thm, crate::kernel::Error> 
     let mut branch = prop.clone();
     let mut assumptions = Vec::with_capacity(names.len());
     for name in &names {
-        assumptions.push(assume(branch.clone())?);
+        assumptions.push(assume(nat_env(), branch.clone())?);
         let Prop::Exists(bound, body) = branch else {
             return Err(crate::kernel::Error::Shape("tensor decomposition must bind all coefficient halves"));
         };
         branch = crate::kernel::subst_var(&body, &bound, &Term::var(name))?;
     }
-    let mut proof = tensor_body_false(&a, &b, assume(branch)?)?;
+    let mut proof = tensor_body_false(&a, &b, assume(nat_env(), branch)?)?;
     for (name, hyp) in names.iter().zip(&assumptions).rev() {
-        proof = exists_elim(hyp, name, &proof)?;
+        proof = exists_elim(nat_env(), hyp, name, &proof)?;
     }
-    imp_intro(&prop, &proof)
+    imp_intro(nat_env(), &prop, &proof)
 }
 
 /// Existence of a decomposition into three signed elementary tensors.
@@ -512,7 +513,7 @@ pub fn signed_rank_at_most_three() -> Result<crate::kernel::Thm, crate::kernel::
 
     fn check_entries(prop: &Prop) -> Result<Thm, Error> {
         match prop {
-            Prop::And(left, right) => and_intro(&check_entries(left)?, &check_entries(right)?),
+            Prop::And(left, right) => and_intro(nat_env(), &check_entries(left)?, &check_entries(right)?),
             Prop::ZEq(ap, an, bp, bn) => {
                 let (_, left) = crate::eisenstein_nt::numeral_value(&(ap.clone() + bn.clone()))?;
                 let (_, right) = crate::eisenstein_nt::numeral_value(&(bp.clone() + an.clone()))?;
@@ -535,7 +536,7 @@ pub fn signed_rank_at_most_three() -> Result<crate::kernel::Thm, crate::kernel::
     }
     let mut proof = check_entries(&at)?;
     for ((name, body), value) in scopes.iter().zip(&witnesses).rev() {
-        proof = exists_intro(body, name, value, &proof)?;
+        proof = exists_intro(nat_env(), body, name, value, &proof)?;
     }
     Ok(proof)
 }
@@ -606,16 +607,16 @@ pub fn reduced_form_zero(
     let left = mm.clone() + mn.clone();
     let f = left.clone() + nn.clone();
     debug_assert_eq!(h.concl(), &Prop::Eq(f, zero.clone()), "reduced_form_zero needs the form at zero");
-    let partial = imp_elim(&crate::peano::zero_sum_at(&left, &nn)?, h)?; // mm + mn = 0
-    let mm_zero = imp_elim(&crate::peano::zero_sum_at(&mm, &mn)?, &partial)?;
+    let partial = imp_elim(nat_env(), &crate::peano::zero_sum_at(&left, &nn)?, h)?; // mm + mn = 0
+    let mm_zero = imp_elim(nat_env(), &crate::peano::zero_sum_at(&mm, &mn)?, &partial)?;
     let flipped = crate::peano::chain(&[
         crate::recorder::sym(&crate::peano::add_comm_at(&left, &nn)?)?, // nn + (mm + mn) = (mm + mn) + nn
         h.clone(),
     ])?;
-    let nn_zero = imp_elim(&crate::peano::zero_sum_at(&nn, &left)?, &flipped)?;
-    let mu_zero = imp_elim(&crate::eisenstein::squares_zero(mu)?, &mm_zero)?;
-    let nu_zero = imp_elim(&crate::eisenstein::squares_zero(nu)?, &nn_zero)?;
-    and_intro(&mu_zero, &nu_zero)
+    let nn_zero = imp_elim(nat_env(), &crate::peano::zero_sum_at(&nn, &left)?, &flipped)?;
+    let mu_zero = imp_elim(nat_env(), &crate::eisenstein::squares_zero(mu)?, &mm_zero)?;
+    let nu_zero = imp_elim(nat_env(), &crate::eisenstein::squares_zero(nu)?, &nn_zero)?;
+    and_intro(nat_env(), &mu_zero, &nu_zero)
 }
 
 #[cfg(test)]

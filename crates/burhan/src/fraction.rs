@@ -6,6 +6,7 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
 use crate::recorder::{assume, eval_lit, exists_elim, imp_elim, imp_intro, lit_ne, mul_congr, refl, succ_add_ax, succ_lit, succ_mul_ax, sym, trans};
 use crate::{order, peano};
+use crate::recorder::nat_env;
 
 #[derive(Clone, Debug)]
 pub struct Fraction {
@@ -66,14 +67,14 @@ impl Fraction {
     /// both operations. This equality is needed to transport their proofs.
     pub fn denominator_product(&self, other: &Self) -> Result<Thm, Error> {
         let tail = self.predecessor.clone() * other.denominator();
-        trans(
+        trans(nat_env(), 
             &succ_mul_ax(&self.predecessor, &other.denominator())?,
             &succ_add_ax(&other.predecessor, &tail)?,
         )
     }
 
     pub fn equivalent_refl(&self) -> Result<Thm, Error> {
-        refl(&(self.numerator.clone() * self.denominator()))
+        refl(nat_env(), &(self.numerator.clone() * self.denominator()))
     }
 
     /// `a/b <= c/d` is the tree's own `Le`: some `k` with `a*d + k = c*b`.
@@ -134,15 +135,15 @@ impl Fraction {
 /// `u*(v*w) = (v*u)*w`, from the two named laws and nothing else.
 fn pull_out(u: &Term, v: &Term, w: &Term) -> Result<Thm, Error> {
     peano::chain(&[
-        sym(&peano::mul_assoc_at(u, v, w)?)?, // u*(v*w) = (u*v)*w
-        mul_congr(&peano::mul_comm_at(u, v)?, &refl(w)?)?, // = (v*u)*w
+        sym(nat_env(), &peano::mul_assoc_at(u, v, w)?)?, // u*(v*w) = (u*v)*w
+        mul_congr(nat_env(), &peano::mul_comm_at(u, v)?, &refl(nat_env(), w)?)?, // = (v*u)*w
     ])
 }
 
 /// `(x*y)*z = (x*z)*y`: the last two factors swap.
 fn swap_last(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
     peano::chain(&[
-        sym(&pull_out(y, x, z)?)?, // (x*y)*z = y*(x*z)
+        sym(nat_env(), &pull_out(y, x, z)?)?, // (x*y)*z = y*(x*z)
         peano::mul_comm_at(y, &(x.clone() * z.clone()))?, // = (x*z)*y
     ])
 }
@@ -160,12 +161,12 @@ pub fn fraction_le_respects_the_left_equivalence() -> Result<Thm, Error> {
     let b = representative("n3", "p3");
 
     let hyp = a.equivalent(&ap);
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let from = a.le_exists(&b, "k");
     let k0 = Term::var("k0");
     let body_at = a.le(&b, k0.clone());
-    let ex = assume(from.clone())?;
-    let hle = assume(body_at.clone())?;
+    let ex = assume(nat_env(), from.clone())?;
+    let hle = assume(nat_env(), body_at.clone())?;
 
     let (x, x2) = (a.numerator.clone(), ap.numerator.clone());
     let (ad, apd, bd) = (a.denominator(), ap.denominator(), b.denominator());
@@ -174,12 +175,12 @@ pub fn fraction_le_respects_the_left_equivalence() -> Result<Thm, Error> {
     // S(p2)*(n1*S(p3)) <= S(p2)*(n3*S(p1))
     let scaled = order::mul_le_left(&hle, &apd)?;
     // S(p2)*(n1*S(p3)) = (n1*S(p2))*S(p3)
-    let moved_left = order::le_congr_left(&sym(&pull_out(&apd, &x, &bd)?)?, &scaled)?;
+    let moved_left = order::le_congr_left(&sym(nat_env(), &pull_out(&apd, &x, &bd)?)?, &scaled)?;
     // S(p2)*(n3*S(p1)) = (n3*S(p2))*S(p1)
     let moved_right = order::le_congr_right(&moved_left, &pull_out(&apd, &bn, &ad)?)?;
     // (n1*S(p2))*S(p3) = (n2*S(p1))*S(p3)
-    let cross = mul_congr(&h, &refl(&bd)?)?;
-    let substituted = order::le_congr_left(&sym(&cross)?, &moved_right)?;
+    let cross = mul_congr(nat_env(), &h, &refl(nat_env(), &bd)?)?;
+    let substituted = order::le_congr_left(&sym(nat_env(), &cross)?, &moved_right)?;
     // (n2*S(p1))*S(p3) = (n2*S(p3))*S(p1)
     let turned = order::le_congr_left(&swap_last(&x2, &bd, &ad)?, &substituted)?;
     // (n2*S(p3))*S(p1) <= (n3*S(p2))*S(p1) gives n2*S(p3) <= n3*S(p2)
@@ -189,10 +190,10 @@ pub fn fraction_le_respects_the_left_equivalence() -> Result<Thm, Error> {
         &a.predecessor,
         &(apd.clone() * k0.clone()),
     )?;
-    let proved = imp_elim(&cancel, &turned)?;
-    let opened = exists_elim(&ex, "k0", &proved)?;
-    let directed = imp_intro(&from, &opened)?;
-    let closed = imp_intro(&hyp, &directed)?;
+    let proved = imp_elim(nat_env(), &cancel, &turned)?;
+    let opened = exists_elim(nat_env(), &ex, "k0", &proved)?;
+    let directed = imp_intro(nat_env(), &from, &opened)?;
+    let closed = imp_intro(nat_env(), &hyp, &directed)?;
     close(closed, &["n1", "p1", "n2", "p2", "n3", "p3"])
 }
 
@@ -208,12 +209,12 @@ pub fn fraction_le_respects_the_right_equivalence() -> Result<Thm, Error> {
     let bp = representative("n3", "p3");
 
     let hyp = b.equivalent(&bp);
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let from = a.le_exists(&b, "k");
     let k0 = Term::var("k0");
     let body_at = a.le(&b, k0.clone());
-    let ex = assume(from.clone())?;
-    let hle = assume(body_at.clone())?;
+    let ex = assume(nat_env(), from.clone())?;
+    let hle = assume(nat_env(), body_at.clone())?;
 
     let (x, ad) = (a.numerator.clone(), a.denominator());
     let (bn, bd) = (b.numerator.clone(), b.denominator());
@@ -222,14 +223,14 @@ pub fn fraction_le_respects_the_right_equivalence() -> Result<Thm, Error> {
     // S(p3)*(n1*S(p2)) <= S(p3)*(n2*S(p1))
     let scaled = order::mul_le_left(&hle, &bpd)?;
     // S(p3)*(n1*S(p2)) = (n1*S(p3))*S(p2)
-    let moved_left = order::le_congr_left(&sym(&pull_out(&bpd, &x, &bd)?)?, &scaled)?;
+    let moved_left = order::le_congr_left(&sym(nat_env(), &pull_out(&bpd, &x, &bd)?)?, &scaled)?;
     // S(p3)*(n2*S(p1)) = (n2*S(p3))*S(p1)
     let moved_right = order::le_congr_right(&moved_left, &pull_out(&bpd, &bn, &ad)?)?;
     // (n2*S(p3))*S(p1) = (n3*S(p2))*S(p1)
-    let cross = mul_congr(&h, &refl(&ad)?)?;
+    let cross = mul_congr(nat_env(), &h, &refl(nat_env(), &ad)?)?;
     let substituted = order::le_congr_right(&moved_right, &cross)?;
     // (n3*S(p2))*S(p1) = (n3*S(p1))*S(p2)
-    let turned = order::le_congr_right(&substituted, &sym(&swap_last(&bpn, &ad, &bd)?)?)?;
+    let turned = order::le_congr_right(&substituted, &sym(nat_env(), &swap_last(&bpn, &ad, &bd)?)?)?;
     // (n1*S(p3))*S(p2) <= (n3*S(p1))*S(p2) gives n1*S(p3) <= n3*S(p1)
     let cancel = order::le_mul_cancel_right(
         &(x.clone() * bpd.clone()),
@@ -237,10 +238,10 @@ pub fn fraction_le_respects_the_right_equivalence() -> Result<Thm, Error> {
         &b.predecessor,
         &(bpd.clone() * k0.clone()),
     )?;
-    let proved = imp_elim(&cancel, &turned)?;
-    let opened = exists_elim(&ex, "k0", &proved)?;
-    let directed = imp_intro(&from, &opened)?;
-    let closed = imp_intro(&hyp, &directed)?;
+    let proved = imp_elim(nat_env(), &cancel, &turned)?;
+    let opened = exists_elim(nat_env(), &ex, "k0", &proved)?;
+    let directed = imp_intro(nat_env(), &from, &opened)?;
+    let closed = imp_intro(nat_env(), &hyp, &directed)?;
     close(closed, &["n1", "p1", "n2", "p2", "n3", "p3"])
 }
 
@@ -265,22 +266,22 @@ pub fn fraction_transitive() -> Result<Thm, Error> {
 
     let ab = a.equivalent(&b);
     let bc = b.equivalent(&c);
-    let h1 = assume(ab.clone())?;
-    let h2 = assume(bc.clone())?;
+    let h1 = assume(nat_env(), ab.clone())?;
+    let h2 = assume(nat_env(), bc.clone())?;
 
     // (n1*S(p2))*S(p3) = (n2*S(p1))*S(p3)
-    let left_scaled = mul_congr(&h1, &refl(&cd)?)?;
+    let left_scaled = mul_congr(nat_env(), &h1, &refl(nat_env(), &cd)?)?;
     // (n2*S(p1))*S(p3) = (n2*S(p3))*S(p1)
-    let left_turned = trans(&left_scaled, &swap_last(&bn, &ad, &cd)?)?;
+    let left_turned = trans(nat_env(), &left_scaled, &swap_last(&bn, &ad, &cd)?)?;
     // (n2*S(p3))*S(p1) = (n3*S(p2))*S(p1)
-    let right_scaled = mul_congr(&h2, &refl(&ad)?)?;
+    let right_scaled = mul_congr(nat_env(), &h2, &refl(nat_env(), &ad)?)?;
     // (n3*S(p2))*S(p1) = (n3*S(p1))*S(p2)
-    let right_turned = trans(&right_scaled, &swap_last(&cn, &bd, &ad)?)?;
+    let right_turned = trans(nat_env(), &right_scaled, &swap_last(&cn, &bd, &ad)?)?;
     // (n1*S(p2))*S(p3) = (n3*S(p1))*S(p2)
-    let spine = trans(&left_turned, &right_turned)?;
+    let spine = trans(nat_env(), &left_turned, &right_turned)?;
     // (n1*S(p3))*S(p2) = (n1*S(p2))*S(p3)
-    let start = sym(&swap_last(&an, &bd, &cd)?)?;
-    let joined = trans(&start, &spine)?;
+    let start = sym(nat_env(), &swap_last(&an, &bd, &cd)?)?;
+    let joined = trans(nat_env(), &start, &spine)?;
 
     let cancel = crate::at!(
         peano::mul_cancel()?,
@@ -288,9 +289,9 @@ pub fn fraction_transitive() -> Result<Thm, Error> {
         &(cn.clone() * ad.clone()),
         &b.predecessor
     )?;
-    let result = imp_elim(&cancel, &joined)?;
+    let result = imp_elim(nat_env(), &cancel, &joined)?;
     close(
-        imp_intro(&ab, &imp_intro(&bc, &result)?)?,
+        imp_intro(nat_env(), &ab, &imp_intro(nat_env(), &bc, &result)?)?,
         &["n1", "p1", "n2", "p2", "n3", "p3"],
     )
 }
@@ -320,9 +321,9 @@ fn close(t: Thm, names: &[&str]) -> Result<Thm, Error> {
 pub fn fraction_symmetric() -> Result<Thm, Error> {
     let (a, b) = (representative("n1", "p1"), representative("n2", "p2"));
     let eq = a.equivalent(&b);
-    let reversed = sym(&assume(eq.clone())?)?;
+    let reversed = sym(nat_env(), &assume(nat_env(), eq.clone())?)?;
     close(
-        imp_intro(&eq, &reversed)?,
+        imp_intro(nat_env(), &eq, &reversed)?,
         &["n1", "p1", "n2", "p2"],
     )
 }
@@ -340,13 +341,13 @@ pub fn fraction_literal_comparison(a: &Fraction, b: &Fraction) -> Result<Thm, Er
                 "fraction: comparison requires literal representatives",
             ));
         };
-        let den = succ_lit(p)?;
+        let den = succ_lit(nat_env(), p)?;
         let Prop::Eq(_, Term::Lit(value)) = den.concl() else {
             return Err(Error::Shape("fraction: expected a numeral denominator"));
         };
-        trans(
-            &mul_congr(&refl(&Term::lit(n))?, &den)?,
-            &eval_lit(Op::Mul, n, *value)?,
+        trans(nat_env(), 
+            &mul_congr(nat_env(), &refl(nat_env(), &Term::lit(n))?, &den)?,
+            &eval_lit(nat_env(), Op::Mul, n, *value)?,
         )
     };
     if matches!((&a.numerator, &a.predecessor), (Term::Lit(_), Term::Lit(_)))
@@ -359,13 +360,13 @@ pub fn fraction_literal_comparison(a: &Fraction, b: &Fraction) -> Result<Thm, Er
     let right = side(&b.numerator, &a.predecessor)?;
     if let (Prop::Eq(_, l), Prop::Eq(_, r)) = (left.concl(), right.concl()) {
         if l == r {
-            return trans(&left, &sym(&right)?);
+            return trans(nat_env(), &left, &sym(nat_env(), &right)?);
         }
     }
     let claim = a.equivalent(b);
-    let assumption = assume(claim.clone())?;
-    let different = peano::chain(&[sym(&left)?, assumption, right])?;
-    imp_intro(&claim, &lit_ne(&different)?)
+    let assumption = assume(nat_env(), claim.clone())?;
+    let different = peano::chain(&[sym(nat_env(), &left)?, assumption, right])?;
+    imp_intro(nat_env(), &claim, &lit_ne(&different)?)
 }
 
 #[cfg(test)]
@@ -518,7 +519,7 @@ mod script_probe {
         let hand = super::fraction_symmetric().expect("hand");
         let (a, b) = (representative("n1", "p1"), representative("n2", "p2"));
         let eq = a.equivalent(&b);
-        let t = crate::under!(eq.clone(), |h| { Ok::<Thm, Error>(sym(&h)?) }).expect("under");
+        let t = crate::under!(eq.clone(), |h| { Ok::<Thm, Error>(sym(nat_env(), &h)?) }).expect("under");
         let script = crate::close!(t, "n1", "p1", "n2", "p2").expect("close");
         crate::tactics::report_probe("fraction_symmetric", &hand, &script);
         Ok(())

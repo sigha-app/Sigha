@@ -20,6 +20,7 @@
 
 use crate::chain;
 use crate::kernel::{self, Term, Prop};
+use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
 
 /// One definition: a name, its parameters, and the term it stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -255,18 +256,12 @@ impl Defs {
         match e {
             Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.expand(a)?))),
-            Term::Add(a, c) => Ok(Term::Add(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
-            Term::Mul(a, c) => Ok(Term::Mul(Box::new(self.expand(a)?), Box::new(self.expand(c)?))),
-            Term::Apply(f, args) => Ok(Term::Apply(
-                Box::new(self.expand(f)?),
-                args.iter().map(|a| self.expand(a)).collect::<Result<Vec<Term>, String>>()?,
-            )),
-            Term::Sym(f, args) => Ok(Term::Sym(
-                f.clone(),
-                args.iter()
+            _ if add_parts(e).is_some() => { let (a, c) = add_parts(e).unwrap(); Ok(Term::add(self.expand(a)?, self.expand(c)?)) },
+            _ if mul_parts(e).is_some() => { let (a, c) = mul_parts(e).unwrap(); Ok(Term::mul(self.expand(a)?, self.expand(c)?)) },
+            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); Ok(Term::apply(self.expand(f)?, args.iter().map(|a| self.expand(a)).collect::<Result<Vec<Term>, String>>()?)) },
+            _ if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); Ok(Term::sym(f.clone(), args.iter()
                     .map(|a| self.expand(a))
-                    .collect::<Result<_, _>>()?,
-            )),
+                    .collect::<Result<_, _>>()?)) },
             Term::App(f, args) => {
                 let def = self
                     .get(f)
@@ -409,9 +404,9 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
         }
         Term::Lit(_) => { sigha_base::law!(catchall); None },
         Term::Succ(a) => free_outside(a, params),
-        Term::Add(a, c) | Term::Mul(a, c) => free_outside(a, params).or_else(|| free_outside(c, params)),
-        Term::App(_, args) | Term::Sym(_, args) => args.iter().find_map(|a| free_outside(a, params)),
-        Term::Apply(f, args) => {
+        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); free_outside(a, params).or_else(|| free_outside(c, params)) },
+        Term::App(_, args) => { args.iter().find_map(|a| free_outside(a, params)) },
+        _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
             free_outside(f, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
         }
     }
@@ -424,18 +419,17 @@ fn called(e: &Term) -> Vec<String> {
         match e {
             Term::Var(_) | Term::Lit(_) => {}
             Term::Succ(a) => go(a, out),
-            Term::Add(a, c) | Term::Mul(a, c) => {
-                go(a, out);
+            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); go(a, out);
                 go(c, out);
             }
-            Term::Apply(f, args) => {
+            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
                 go(f, out);
                 for a in args {
                     go(a, out);
                 }
             }
-            Term::App(f, args) | Term::Sym(f, args) => {
-                out.push(f.clone());
+            Term::App(_, _) if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); 
+                out.push(f.to_string());
                 for a in args {
                     go(a, out);
                 }

@@ -38,7 +38,7 @@ fn parts(t: &Thm) -> Result<(Term, Term, Term, Term), Error> {
 
 /// `ZEq(a, b, a, b)`: a pair is the integer it is.
 pub fn z_refl(a: &Term, b: &Term) -> Result<Thm, Error> {
-    let eq = refl(&(a.clone() + b.clone()))?; // a + b = a + b
+    let eq = refl(nat_env(), &(a.clone() + b.clone()))?; // a + b = a + b
     z_intro(a, b, a, b, &eq)
 }
 
@@ -46,7 +46,7 @@ pub fn z_refl(a: &Term, b: &Term) -> Result<Thm, Error> {
 pub fn z_sym(t: &Thm) -> Result<Thm, Error> {
     let (a, b, c, d) = parts(t)?;
     let eq = z_elim(t)?; // a + d = c + b
-    let eq = sym(&eq)?; // c + b = a + d
+    let eq = sym(nat_env(), &eq)?; // c + b = a + d
     z_intro(&c, &d, &a, &b, &eq)
 }
 
@@ -61,8 +61,8 @@ pub fn z_sym(t: &Thm) -> Result<Thm, Error> {
 pub fn z_add_comm(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
     let (ac, bd) = (a.clone() + c.clone(), b.clone() + d.clone());
     let eq = peano::chain(&[
-        add_congr(&refl(&ac)?, &peano::add_comm_at(d, b)?)?, // (a+c)+(d+b) = (a+c)+(b+d)
-        add_congr(&peano::add_comm_at(a, c)?, &refl(&bd)?)?, //              = (c+a)+(b+d)
+        add_congr(nat_env(), &refl(nat_env(), &ac)?, &peano::add_comm_at(d, b)?)?, // (a+c)+(d+b) = (a+c)+(b+d)
+        add_congr(nat_env(), &peano::add_comm_at(a, c)?, &refl(nat_env(), &bd)?)?, //              = (c+a)+(b+d)
     ])?;
     z_intro(&ac, &bd, &(c.clone() + a.clone()), &(d.clone() + b.clone()), &eq)
 }
@@ -87,17 +87,17 @@ pub fn z_add_assoc(a: &Term, b: &Term, c: &Term, d: &Term, e: &Term, f: &Term) -
         // (a+c) + (...) = a + (c + (...))
         peano::add_assoc_at(a, &c.clone(), &inner)?,
         // inside: e + (b+(d+f)) = e + ((b+d)+f)
-        add_congr(
-            &refl(a)?,
-            &add_congr(
-                &refl(&c.clone())?,
-                &add_congr(&refl(&e.clone())?, &sym(&peano::add_assoc_at(&b.clone(), &d.clone(), &f.clone())?)?)?,
+        add_congr(nat_env(), 
+            &refl(nat_env(), a)?,
+            &add_congr(nat_env(), 
+                &refl(nat_env(), &c.clone())?,
+                &add_congr(nat_env(), &refl(nat_env(), &e.clone())?, &sym(nat_env(), &peano::add_assoc_at(&b.clone(), &d.clone(), &f.clone())?)?)?,
             )?,
         )?,
         // a + (c + (e + Y)) = a + ((c+e) + Y)
-        add_congr(&refl(a)?, &sym(&peano::add_assoc_at(&c.clone(), &e.clone(), &bd_f)?)?)?,
+        add_congr(nat_env(), &refl(nat_env(), a)?, &sym(nat_env(), &peano::add_assoc_at(&c.clone(), &e.clone(), &bd_f)?)?)?,
         // a + ((c+e) + Y) = (a+(c+e)) + Y
-        sym(&peano::add_assoc_at(a, &c_e, &bd_f)?)?,
+        sym(nat_env(), &peano::add_assoc_at(a, &c_e, &bd_f)?)?,
     ];
     let eq = peano::chain(&steps)?;
     z_intro(&ace, &bdf, &(a.clone() + c_e), &(b.clone() + d_f), &eq)
@@ -112,9 +112,9 @@ pub fn z_add_assoc(a: &Term, b: &Term, c: &Term, d: &Term, e: &Term, f: &Term) -
 pub fn z_add_zero(a: &Term, b: &Term) -> Result<Thm, Error> {
     let zero = Term::lit(0);
     let (a0, b0) = (a.clone() + zero.clone(), b.clone() + zero.clone());
-    let left = add_congr(&peano::add_zero_at(a)?, &refl(b)?)?; // (a+0) + b = a + b
-    let right = add_congr(&refl(a)?, &peano::add_zero_at(b)?)?; // a + (b+0) = a + b
-    let eq = peano::chain(&[left, sym(&right)?])?;
+    let left = add_congr(nat_env(), &peano::add_zero_at(a)?, &refl(nat_env(), b)?)?; // (a+0) + b = a + b
+    let right = add_congr(nat_env(), &refl(nat_env(), a)?, &peano::add_zero_at(b)?)?; // a + (b+0) = a + b
+    let eq = peano::chain(&[left, sym(nat_env(), &right)?])?;
     z_intro(&a0, &b0, a, b, &eq)
 }
 
@@ -135,16 +135,16 @@ pub fn z_cancel_right(
     let (ac, bd) = (a.clone() + c.clone(), b.clone() + d.clone());
     let (ec, fd) = (e.clone() + c.clone(), f.clone() + d.clone());
     let hyp = Prop::ZEq(ac, bd, ec, fd);
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let eq = z_elim(&h)?; // (a+c)+(f+d) = (e+c)+(b+d)
     let left = peano::add4_at(a, c, f, d)?; // (a+c)+(f+d) = (a+f)+(c+d)
     let right = peano::add4_at(e, c, b, d)?; // (e+c)+(b+d) = (e+b)+(c+d)
-    let to = peano::chain(&[sym(&left)?, eq, right])?; // (a+f)+(c+d) = (e+b)+(c+d)
+    let to = peano::chain(&[sym(nat_env(), &left)?, eq, right])?; // (a+f)+(c+d) = (e+b)+(c+d)
     let (af, eb, cd) = (a.clone() + f.clone(), e.clone() + b.clone(), c.clone() + d.clone());
     let cancel = peano::add_cancel_at(&af, &eb, &cd)?;
-    let wanted = imp_elim(&cancel, &to)?; // a + f = e + b
+    let wanted = imp_elim(nat_env(), &cancel, &to)?; // a + f = e + b
     let z = z_intro(a, b, e, f, &wanted)?;
-    imp_intro(&hyp, &z)
+    imp_intro(nat_env(), &hyp, &z)
 }
 
 /// `ZEq(a, 0, c, 0)  |-  a = c`: writing a natural as an integer loses nothing.
@@ -155,12 +155,12 @@ pub fn z_cancel_right(
 pub fn z_injective(a: &Term, c: &Term) -> Result<Thm, Error> {
     let zero = Term::lit(0);
     let hyp = Prop::ZEq(a.clone(), zero.clone(), c.clone(), zero.clone());
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let eq = z_elim(&h)?; // a + 0 = c + 0
     let left = peano::add_zero_at(a)?; // a + 0 = a
     let right = peano::add_zero_at(c)?; // c + 0 = c
-    let to = peano::chain(&[sym(&left)?, eq, right])?; // a = c
-    imp_intro(&hyp, &to)
+    let to = peano::chain(&[sym(nat_env(), &left)?, eq, right])?; // a = c
+    imp_intro(nat_env(), &hyp, &to)
 }
 
 /// `ZEq(1, 2, 0, 0)  |-  False`: the integer `1 - 2` is not the integer `0 - 0`.
@@ -172,13 +172,13 @@ pub fn z_injective(a: &Term, c: &Term) -> Result<Thm, Error> {
 pub fn z_distinct() -> Result<Thm, Error> {
     let (one, two, zero) = (Term::lit(1), Term::lit(2), Term::lit(0));
     let hyp = Prop::ZEq(one.clone(), two.clone(), zero.clone(), zero.clone());
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let eq = z_elim(&h)?; // 1 + 0 = 0 + 2
     let left = peano::add_zero_at(&one)?; // 1 + 0 = 1
     let right = zero_add_ax(&two)?; // 0 + 2 = 2
-    let same = peano::chain(&[sym(&left)?, eq, right])?; // 1 = 2
+    let same = peano::chain(&[sym(nat_env(), &left)?, eq, right])?; // 1 = 2
     let no = lit_ne(&same)?; // False
-    imp_intro(&hyp, &no)
+    imp_intro(nat_env(), &hyp, &no)
 }
 
 /// `ZEq((a1+b1)*c1 + (a2+b2)*c2, (a1+b1)*c2 + (a2+b2)*c1,
@@ -229,39 +229,39 @@ pub fn z_mul_add(
     let d11 = peano::chain(&[
         peano::mul_comm_at(&(a1.clone() + b1.clone()), c1)?,
         peano::distrib_at(c1, a1, b1)?,
-        add_congr(&peano::mul_comm_at(c1, a1)?, &peano::mul_comm_at(c1, b1)?)?,
+        add_congr(nat_env(), &peano::mul_comm_at(c1, a1)?, &peano::mul_comm_at(c1, b1)?)?,
     ])?;
     let d22 = peano::chain(&[
         peano::mul_comm_at(&(a2.clone() + b2.clone()), c2)?,
         peano::distrib_at(c2, a2, b2)?,
-        add_congr(&peano::mul_comm_at(c2, a2)?, &peano::mul_comm_at(c2, b2)?)?,
+        add_congr(nat_env(), &peano::mul_comm_at(c2, a2)?, &peano::mul_comm_at(c2, b2)?)?,
     ])?;
     let d12 = peano::chain(&[
         peano::mul_comm_at(&(a1.clone() + b1.clone()), c2)?,
         peano::distrib_at(c2, a1, b1)?,
-        add_congr(&peano::mul_comm_at(c2, a1)?, &peano::mul_comm_at(c2, b1)?)?,
+        add_congr(nat_env(), &peano::mul_comm_at(c2, a1)?, &peano::mul_comm_at(c2, b1)?)?,
     ])?;
     let d21 = peano::chain(&[
         peano::mul_comm_at(&(a2.clone() + b2.clone()), c1)?,
         peano::distrib_at(c1, a2, b2)?,
-        add_congr(&peano::mul_comm_at(c1, a2)?, &peano::mul_comm_at(c1, b2)?)?,
+        add_congr(nat_env(), &peano::mul_comm_at(c1, a2)?, &peano::mul_comm_at(c1, b2)?)?,
     ])?;
 
     // left = A: each factor of the sum distributes
-    let left_eq = add_congr(&d11, &d22)?;
+    let left_eq = add_congr(nat_env(), &d11, &d22)?;
     // right = D
-    let right_eq = add_congr(&d12, &d21)?;
+    let right_eq = add_congr(nat_env(), &d12, &d21)?;
 
     // left + other_right = A + B
-    let step1 = add_congr(&left_eq, &refl(&other_right)?)?;
+    let step1 = add_congr(nat_env(), &left_eq, &refl(nat_env(), &other_right)?)?;
     // A + B = C + D: the same eight monomials, paired the other way
-    let step2 = add_congr(
+    let step2 = add_congr(nat_env(), 
         &peano::add4_at(&x1, &x2, &x3, &x4)?,
         &peano::add4_at(&q1, &q2, &q3, &q4)?,
     )?;
     // C + D = other_left + right
-    let step3 = sym(&add_congr(
-        &refl(&other_left)?,
+    let step3 = sym(nat_env(), &add_congr(nat_env(), 
+        &refl(nat_env(), &other_left)?,
         &right_eq,
     )?)?;
 
@@ -284,8 +284,8 @@ pub fn z_add_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     let right = z_elim(t2)?; // e + h = g + f
     let eq = peano::chain(&[
         peano::add4_at(&a, &e, &d, &h)?,             // (a+e)+(d+h) = (a+d)+(e+h)
-        add_congr(&left, &right)?,                   //             = (c+b)+(g+f)
-        sym(&peano::add4_at(&c, &g, &b, &f)?)?,      //             = (c+g)+(b+f)
+        add_congr(nat_env(), &left, &right)?,                   //             = (c+b)+(g+f)
+        sym(nat_env(), &peano::add4_at(&c, &g, &b, &f)?)?,      //             = (c+g)+(b+f)
     ])?;
     z_intro(&(a + e), &(b + f), &(c + g), &(d + h), &eq)
 }
@@ -322,8 +322,8 @@ pub fn z_mul_congr(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 
 peano::chain(&[
     peano::add_assoc_at(p, q, v)?,
-    add_congr(&refl(p)?, &peano::add_comm_at(q, v)?)?,
-    sym(&peano::add_assoc_at(p, v, q)?)?,
+    add_congr(nat_env(), &refl(nat_env(), p)?, &peano::add_comm_at(q, v)?)?,
+    sym(nat_env(), &peano::add_assoc_at(p, v, q)?)?,
 ])
 
     };
@@ -338,25 +338,25 @@ let (_ab, cx, bx, _ac, _acb) = (
 );
 peano::chain(&[
     peano::add_assoc_at(a, b, &cx)?, // (a+b)+(c+x) = a+(b+(c+x))
-    add_congr(&refl(a)?, &sym(&peano::add_assoc_at(b, c, x)?)?)?, // = a+((b+c)+x)
-    add_congr(&refl(a)?, &add_congr(&peano::add_comm_at(b, c)?, &refl(x)?)?)?, // = a+((c+b)+x)
-    add_congr(&refl(a)?, &peano::add_assoc_at(c, b, x)?)?, // = a+(c+(b+x))
-    sym(&peano::add_assoc_at(a, c, &bx)?)?, // = (a+c)+(b+x)
+    add_congr(nat_env(), &refl(nat_env(), a)?, &sym(nat_env(), &peano::add_assoc_at(b, c, x)?)?)?, // = a+((b+c)+x)
+    add_congr(nat_env(), &refl(nat_env(), a)?, &add_congr(nat_env(), &peano::add_comm_at(b, c)?, &refl(nat_env(), x)?)?)?, // = a+((c+b)+x)
+    add_congr(nat_env(), &refl(nat_env(), a)?, &peano::add_assoc_at(c, b, x)?)?, // = a+(c+(b+x))
+    sym(nat_env(), &peano::add_assoc_at(a, c, &bx)?)?, // = (a+c)+(b+x)
 ])
 
     };
     let tmp_move2 = |x: &Term, y: &Term, m: &Term, z: &Term, w: &Term| -> Result<Thm, Error> {
 
 let (mw, ymw) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
-let inner = |step: Thm| add_congr(&refl(x)?, &step);
+let inner = |step: Thm| add_congr(nat_env(), &refl(nat_env(), x)?, &step);
 peano::chain(&[
     peano::add_assoc_at(x, y, &(m.clone() + (z.clone() + w.clone())))?,
-    inner(add_congr(&refl(y)?, &sym(&peano::add_assoc_at(m, z, w)?)?)?)?,
-    inner(add_congr(&refl(y)?, &add_congr(&peano::add_comm_at(m, z)?, &refl(w)?)?)?)?,
-    inner(add_congr(&refl(y)?, &peano::add_assoc_at(z, m, w)?)?)?,
-    inner(sym(&peano::add_assoc_at(y, z, &mw)?)?)?,
+    inner(add_congr(nat_env(), &refl(nat_env(), y)?, &sym(nat_env(), &peano::add_assoc_at(m, z, w)?)?)?)?,
+    inner(add_congr(nat_env(), &refl(nat_env(), y)?, &add_congr(nat_env(), &peano::add_comm_at(m, z)?, &refl(nat_env(), w)?)?)?)?,
+    inner(add_congr(nat_env(), &refl(nat_env(), y)?, &peano::add_assoc_at(z, m, w)?)?)?,
+    inner(sym(nat_env(), &peano::add_assoc_at(y, z, &mw)?)?)?,
     inner(tmp_swap3(y, z, &mw)?)?,
-    sym(&peano::add_assoc_at(x, &ymw, z)?)?,
+    sym(nat_env(), &peano::add_assoc_at(x, &ymw, z)?)?,
     tmp_swap3(x, &ymw, z)?,
 ])
 
@@ -367,18 +367,18 @@ let (mw, _) = (m.clone() + w.clone(), y.clone() + (m.clone() + w.clone()));
 let tail = m.clone() + (z.clone() + w.clone());
 peano::chain(&[
     // (x+y) -> (y+x)
-    add_congr(&peano::add_comm_at(x, y)?, &refl(&tail)?)?,
+    add_congr(nat_env(), &peano::add_comm_at(x, y)?, &refl(nat_env(), &tail)?)?,
     // skeleton(y, x, m, z, w): (y+x)+(m+(z+w)) = (y+z)+(x+(m+w))
     tmp_move2(y, x, m, z, w)?,
     // the tail: x+(m+w) -> m+(x+w)
-    add_congr(&refl(&(y.clone() + z.clone()))?, &peano::add_comm_at(x, &mw)?)?,
-    add_congr(
-        &refl(&(y.clone() + z.clone()))?,
+    add_congr(nat_env(), &refl(nat_env(), &(y.clone() + z.clone()))?, &peano::add_comm_at(x, &mw)?)?,
+    add_congr(nat_env(), 
+        &refl(nat_env(), &(y.clone() + z.clone()))?,
         &peano::add_assoc_at(m, w, x)?,
     )?,
-    add_congr(
-        &refl(&(y.clone() + z.clone()))?,
-        &add_congr(&refl(m)?, &peano::add_comm_at(w, x)?)?,
+    add_congr(nat_env(), 
+        &refl(nat_env(), &(y.clone() + z.clone()))?,
+        &add_congr(nat_env(), &refl(nat_env(), m)?, &peano::add_comm_at(w, x)?)?,
     )?,
 ])
 
@@ -390,22 +390,22 @@ let zx = pair(z, x);
 let wm = pair(w, m);
 let tail = m.clone() + (y.clone() + w.clone());
 peano::chain(&[
-    add_congr(
+    add_congr(nat_env(), 
         &peano::add_comm_at(x, y)?,
-        &refl(&(m.clone() + (z.clone() + w.clone())))?,
+        &refl(nat_env(), &(m.clone() + (z.clone() + w.clone())))?,
     )?, // (y+x)+(m+(z+w))
     tmp_move3(y, x, m, z, w)?,                             // (x+z)+(m+(y+w))
-    add_congr(&peano::add_comm_at(x, z)?, &refl(&tail)?)?, // (z+x)+(m+(y+w))
+    add_congr(nat_env(), &peano::add_comm_at(x, z)?, &refl(nat_env(), &tail)?)?, // (z+x)+(m+(y+w))
     crate::rewrite!(zx.clone() + (m.clone() + (y.clone() + w.clone())), [R, R], peano::add_comm_at(y, w)?)?, // (z+x)+(m+(w+y))
-    add_congr(&refl(&zx)?, &sym(&peano::add_assoc_at(m, w, y)?)?)?, // (z+x)+((m+w)+y)
-    add_congr(
-        &refl(&zx)?,
-        &add_congr(&peano::add_comm_at(m, w)?, &refl(y)?)?,
+    add_congr(nat_env(), &refl(nat_env(), &zx)?, &sym(nat_env(), &peano::add_assoc_at(m, w, y)?)?)?, // (z+x)+((m+w)+y)
+    add_congr(nat_env(), 
+        &refl(nat_env(), &zx)?,
+        &add_congr(nat_env(), &peano::add_comm_at(m, w)?, &refl(nat_env(), y)?)?,
     )?, // (z+x)+((w+m)+y)
-    sym(&peano::add_assoc_at(&zx, &wm, y)?)?, // ((z+x)+(w+m))+y
-    add_congr(&peano::add_comm_at(&zx, &wm)?, &refl(y)?)?, // ((w+m)+(z+x))+y
+    sym(nat_env(), &peano::add_assoc_at(&zx, &wm, y)?)?, // ((z+x)+(w+m))+y
+    add_congr(nat_env(), &peano::add_comm_at(&zx, &wm)?, &refl(nat_env(), y)?)?, // ((w+m)+(z+x))+y
     peano::add_assoc_at(&wm, &zx, y)?,        // (w+m)+((z+x)+y)
-    add_congr(&refl(&wm)?, &peano::add_comm_at(&zx, y)?)?, // (w+m)+(y+(z+x))
+    add_congr(nat_env(), &refl(nat_env(), &wm)?, &peano::add_comm_at(&zx, y)?)?, // (w+m)+(y+(z+x))
     tmp_swap_mid(w, m, y, &zx)?,              // (w+y)+(m+(z+x))
 ])
 
@@ -415,16 +415,16 @@ peano::chain(&[
 // x=de, y=dh, m=be, z=cg, w=af; the claim is ((z+y)+(w+m))+x.
 let rest = m.clone() + (z.clone() + w.clone());
 peano::chain(&[
-    add_congr(&peano::add_comm_at(x, y)?, &refl(&rest)?)?, // (y+x)+(m+(z+w))
+    add_congr(nat_env(), &peano::add_comm_at(x, y)?, &refl(nat_env(), &rest)?)?, // (y+x)+(m+(z+w))
     tmp_swap3(y, x, &rest)?,                               // (y+(m+(z+w)))+x
-    add_congr(
-        &sym(&peano::add_assoc_at(y, m, &(z.clone() + w.clone()))?)?,
-        &refl(x)?,
+    add_congr(nat_env(), 
+        &sym(nat_env(), &peano::add_assoc_at(y, m, &(z.clone() + w.clone()))?)?,
+        &refl(nat_env(), x)?,
     )?, // ((y+m)+(z+w))+x
-    add_congr(&tmp_swap_mid(y, m, z, w)?, &refl(x)?)?, // ((y+z)+(m+w))+x
-    add_congr(
-        &add_congr(&peano::add_comm_at(y, z)?, &peano::add_comm_at(m, w)?)?,
-        &refl(x)?,
+    add_congr(nat_env(), &tmp_swap_mid(y, m, z, w)?, &refl(nat_env(), x)?)?, // ((y+z)+(m+w))+x
+    add_congr(nat_env(), 
+        &add_congr(nat_env(), &peano::add_comm_at(y, z)?, &peano::add_comm_at(m, w)?)?,
+        &refl(nat_env(), x)?,
     )?, // ((z+y)+(w+m))+x
 ])
 
@@ -433,15 +433,15 @@ peano::chain(&[
 
 let xv = x.clone() + v.clone();
 peano::chain(&[
-    add_congr(&tmp_swap_mid(x, y, z, w)?, &refl(v)?)?, // ((x+z)+(y+w))+v
-    add_congr(
+    add_congr(nat_env(), &tmp_swap_mid(x, y, z, w)?, &refl(nat_env(), v)?)?, // ((x+z)+(y+w))+v
+    add_congr(nat_env(), 
         &peano::add_assoc_at(x, z, &(y.clone() + w.clone()))?,
-        &refl(v)?,
+        &refl(nat_env(), v)?,
     )?, // (x+(z+(y+w)))+v
     tmp_swap3(x, &(z.clone() + (y.clone() + w.clone())), v)?, // (x+v)+(z+(y+w))
-    add_congr(&refl(&xv)?, &peano::add_comm_at(z, &(y.clone() + w.clone()))?)?, // (x+v)+((y+w)+z)
-    add_congr(&refl(&xv)?, &peano::add_assoc_at(y, w, z)?)?, // (x+v)+(y+(w+z))
-    add_congr(&refl(&xv)?, &add_congr(&refl(y)?, &peano::add_comm_at(w, z)?)?)?, // (x+v)+(y+(z+w))
+    add_congr(nat_env(), &refl(nat_env(), &xv)?, &peano::add_comm_at(z, &(y.clone() + w.clone()))?)?, // (x+v)+((y+w)+z)
+    add_congr(nat_env(), &refl(nat_env(), &xv)?, &peano::add_assoc_at(y, w, z)?)?, // (x+v)+(y+(w+z))
+    add_congr(nat_env(), &refl(nat_env(), &xv)?, &add_congr(nat_env(), &refl(nat_env(), y)?, &peano::add_comm_at(w, z)?)?)?, // (x+v)+(y+(z+w))
 ])
 
     };
@@ -488,19 +488,19 @@ peano::chain(&[
 
     let steps = [
         tmp_move_a(&ae, &bf, &ch, &dg, &de)?, // left+de = line_1
-        add_congr(&by_e, &refl(&(bf.clone() + (ch.clone() + dg.clone())))?)?,
+        add_congr(nat_env(), &by_e, &refl(nat_env(), &(bf.clone() + (ch.clone() + dg.clone())))?)?,
         tmp_move2(&ce, &be, &bf, &ch, &dg)?, // line_2 = line_3
-        add_congr(&by_c, &refl(&(be.clone() + (bf.clone() + dg.clone())))?)?,
+        add_congr(nat_env(), &by_c, &refl(nat_env(), &(be.clone() + (bf.clone() + dg.clone())))?)?,
         tmp_move3(&cg, &cf, &be, &bf, &dg)?, // line_4 = line_5
-        add_congr(&sym(&by_f)?, &refl(&(be.clone() + (cg.clone() + dg.clone())))?)?,
+        add_congr(nat_env(), &sym(nat_env(), &by_f)?, &refl(nat_env(), &(be.clone() + (cg.clone() + dg.clone())))?)?,
         tmp_move4(&af, &df, &be, &cg, &dg)?, // line_6 = line_7
-        add_congr(&sym(&by_d)?, &refl(&(be.clone() + (cg.clone() + af.clone())))?)?,
+        add_congr(nat_env(), &sym(nat_env(), &by_d)?, &refl(nat_env(), &(be.clone() + (cg.clone() + af.clone())))?)?,
         tmp_move5(&de, &dh, &be, &cg, &af)?, // line_8 = right+de
     ];
     let with_carrier = peano::chain(&steps)?; // left + d*e = right + d*e
 
     let cancel = peano::add_cancel_at(&left, &right, &de)?;
-    let eq = imp_elim(&cancel, &with_carrier)?;
+    let eq = imp_elim(nat_env(), &cancel, &with_carrier)?;
     z_intro(
         &(a.clone() * e.clone() + b.clone() * f.clone()),
         &(a.clone() * f.clone() + b.clone() * e.clone()),
@@ -555,7 +555,7 @@ pub fn z_mul_assoc(
     let (lv, lp) = crate::eisenstein::expand_all(&(left.0.clone() + right.1.clone()))?;
     let (rv, rp) = crate::eisenstein::expand_all(&(right.0.clone() + left.1.clone()))?;
     let mid = crate::eisenstein::same_terms_flat(&lv, &rv)?;
-    let eq = peano::chain(&[lp, mid, sym(&rp)?])?;
+    let eq = peano::chain(&[lp, mid, sym(nat_env(), &rp)?])?;
     z_intro(&left.0, &left.1, &right.0, &right.1, &eq)
 }
 
@@ -571,22 +571,22 @@ pub fn z_mul_one(a: &Term, b: &Term) -> Result<Thm, Error> {
     let left = (a.clone() * one.clone()) + (b.clone() * zero.clone());
     let right = (a.clone() * zero.clone()) + (b.clone() * one.clone());
     let at_left = peano::chain(&[
-        add_congr(
+        add_congr(nat_env(), 
             &crate::divmod::mul_one(a)?,
             &peano::mul_zero_at(b)?,
         )?,
         peano::add_zero_at(a)?,
     ])?;
     let at_right = peano::chain(&[
-        add_congr(
+        add_congr(nat_env(), 
             &peano::mul_zero_at(a)?,
             &crate::divmod::mul_one(b)?,
         )?,
         zero_add_ax(b)?,
     ])?;
     let eq = peano::chain(&[
-        add_congr(&at_left, &refl(b)?)?,
-        sym(&add_congr(&refl(a)?, &at_right)?)?,
+        add_congr(nat_env(), &at_left, &refl(nat_env(), b)?)?,
+        sym(nat_env(), &add_congr(nat_env(), &refl(nat_env(), a)?, &at_right)?)?,
     ])?;
     z_intro(&left, &right, a, b, &eq)
 }
@@ -604,15 +604,15 @@ pub fn z_mul_zero(a: &Term, b: &Term) -> Result<Thm, Error> {
     let left = (a.clone() * zero.clone()) + (b.clone() * zero.clone());
     let right = (a.clone() * zero.clone()) + (b.clone() * zero.clone());
     let to_zero = peano::chain(&[
-        add_congr(&peano::mul_zero_at(a)?, &peano::mul_zero_at(b)?)?, // a*0 + b*0 = 0 + 0
+        add_congr(nat_env(), &peano::mul_zero_at(a)?, &peano::mul_zero_at(b)?)?, // a*0 + b*0 = 0 + 0
         zero_add_ax(&zero)?,                                          //             = 0
     ])?;
     // `z_intro` wants `left + 0 = 0 + right`, and both coordinates are `0`.
     let eq = peano::chain(&[
         peano::add_zero_at(&left)?,        // (a*0 + b*0) + 0 = a*0 + b*0
         to_zero.clone(),                   //                 = 0
-        sym(&to_zero)?,                    //                 = a*0 + b*0
-        sym(&zero_add_ax(&right)?)?,       //                 = 0 + (a*0 + b*0)
+        sym(nat_env(), &to_zero)?,                    //                 = a*0 + b*0
+        sym(nat_env(), &zero_add_ax(&right)?)?,       //                 = 0 + (a*0 + b*0)
     ])?;
     z_intro(&left, &right, &zero, &zero, &eq)
 }
@@ -631,17 +631,17 @@ pub fn z_mul_neg(a: &Term, b: &Term) -> Result<Thm, Error> {
     let left = (a.clone() * zero.clone()) + (b.clone() * one.clone());
     let right = (a.clone() * one.clone()) + (b.clone() * zero.clone());
     let at_left = peano::chain(&[
-        add_congr(&peano::mul_zero_at(a)?, &crate::divmod::mul_one(b)?)?, // a*0 + b*1 = 0 + b
+        add_congr(nat_env(), &peano::mul_zero_at(a)?, &crate::divmod::mul_one(b)?)?, // a*0 + b*1 = 0 + b
         zero_add_ax(b)?,                                                  //             = b
     ])?;
     let at_right = peano::chain(&[
-        add_congr(&crate::divmod::mul_one(a)?, &peano::mul_zero_at(b)?)?, // a*1 + b*0 = a + 0
+        add_congr(nat_env(), &crate::divmod::mul_one(a)?, &peano::mul_zero_at(b)?)?, // a*1 + b*0 = a + 0
         peano::add_zero_at(a)?,                                           //             = a
     ])?;
     // `z_intro` wants `left + a = b + right`.
     let eq = peano::chain(&[
-        add_congr(&at_left, &refl(a)?)?,         // (a*0 + b*1) + a = b + a
-        sym(&add_congr(&refl(b)?, &at_right)?)?, // b + a = b + (a*1 + b*0)
+        add_congr(nat_env(), &at_left, &refl(nat_env(), a)?)?,         // (a*0 + b*1) + a = b + a
+        sym(nat_env(), &add_congr(nat_env(), &refl(nat_env(), b)?, &at_right)?)?, // b + a = b + (a*1 + b*0)
     ])?;
     z_intro(&left, &right, b, a, &eq)
 }
@@ -674,21 +674,21 @@ pub fn z_trans(t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 
     let steps = [
         peano::add_assoc_at(&a, &f, &d)?, // (a+f)+d = a+(f+d)
-        add_congr(&refl(&a)?, &peano::add_comm_at(&f, &d)?)?, // a+(f+d) = a+(d+f)
-        sym(&peano::add_assoc_at(&a, &d, &f)?)?, // a+(d+f) = (a+d)+f
-        add_congr(&left, &refl(&f)?)?, // (a+d)+f = (c+b)+f
+        add_congr(nat_env(), &refl(nat_env(), &a)?, &peano::add_comm_at(&f, &d)?)?, // a+(f+d) = a+(d+f)
+        sym(nat_env(), &peano::add_assoc_at(&a, &d, &f)?)?, // a+(d+f) = (a+d)+f
+        add_congr(nat_env(), &left, &refl(nat_env(), &f)?)?, // (a+d)+f = (c+b)+f
         peano::add_assoc_at(&c, &b, &f)?, // (c+b)+f = c+(b+f)
-        add_congr(&refl(&c)?, &peano::add_comm_at(&b, &f)?)?, // c+(b+f) = c+(f+b)
-        sym(&peano::add_assoc_at(&c, &f, &b)?)?, // c+(f+b) = (c+f)+b
-        add_congr(&right, &refl(&b)?)?, // (c+f)+b = (e+d)+b
+        add_congr(nat_env(), &refl(nat_env(), &c)?, &peano::add_comm_at(&b, &f)?)?, // c+(b+f) = c+(f+b)
+        sym(nat_env(), &peano::add_assoc_at(&c, &f, &b)?)?, // c+(f+b) = (c+f)+b
+        add_congr(nat_env(), &right, &refl(nat_env(), &b)?)?, // (c+f)+b = (e+d)+b
         peano::add_assoc_at(&e, &d, &b)?, // (e+d)+b = e+(d+b)
-        add_congr(&refl(&e)?, &peano::add_comm_at(&d, &b)?)?, // e+(d+b) = e+(b+d)
-        sym(&peano::add_assoc_at(&e, &b, &d)?)?, // e+(b+d) = (e+b)+d
+        add_congr(nat_env(), &refl(nat_env(), &e)?, &peano::add_comm_at(&d, &b)?)?, // e+(d+b) = e+(b+d)
+        sym(nat_env(), &peano::add_assoc_at(&e, &b, &d)?)?, // e+(b+d) = (e+b)+d
     ];
     let with_d = peano::chain(&steps)?; // (a+f)+d = (e+b)+d
 
     let cancel = peano::add_cancel_at(&(a.clone() + f.clone()), &(e.clone() + b.clone()), &d)?;
-    let eq = imp_elim(&cancel, &with_d)?; // a + f = e + b
+    let eq = imp_elim(nat_env(), &cancel, &with_d)?; // a + f = e + b
     z_intro(&a, &b, &e, &f, &eq)
 }
 
@@ -709,7 +709,7 @@ pub fn z_neg(a: &Term, b: &Term) -> Result<Thm, Error> {
     let eq = peano::chain(&[
         peano::add_zero_at(&sum)?,           // (a + b) + 0 = a + b
         peano::add_comm_at(a, b)?,           //             = b + a
-        sym(&zero_add_ax(&swapped)?)?,       //             = 0 + (b + a)
+        sym(nat_env(), &zero_add_ax(&swapped)?)?,       //             = 0 + (b + a)
     ])?;
     z_intro(&sum, &swapped, &zero, &zero, &eq)
 }
@@ -761,9 +761,9 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
     );
     let (e, f) = (Term::var("e"), Term::var("f"));
     let (g, h) = (Term::var("g"), Term::var("h"));
-    let first = assume(Prop::ZEq(a.clone(), b.clone(), c.clone(), d.clone()))?;
-    let second = assume(Prop::ZEq(c.clone(), d.clone(), e.clone(), f.clone()))?;
-    let other = assume(Prop::ZEq(e.clone(), f.clone(), g.clone(), h.clone()))?;
+    let first = assume(nat_env(), Prop::ZEq(a.clone(), b.clone(), c.clone(), d.clone()))?;
+    let second = assume(nat_env(), Prop::ZEq(c.clone(), d.clone(), e.clone(), f.clone()))?;
+    let other = assume(nat_env(), Prop::ZEq(e.clone(), f.clone(), g.clone(), h.clone()))?;
     Ok(vec![
         ("z_refl", z_refl(&a, &b)?),
         ("z_add_zero", z_add_zero(&a, &b)?),
@@ -798,6 +798,7 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
 use crate::cells::{cell, test, theorem};
+use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
 // The cells of the `z` row: this is the module that defines the integers.
@@ -943,8 +944,8 @@ mod tests {
     fn the_product_does_not_depend_on_the_representative() {
         let (a, b, c, d) = (Term::var("za"), Term::var("zb"), Term::var("zc"), Term::var("zd"));
         let (e, f, g, h) = (Term::var("ze"), Term::var("zf"), Term::var("zg"), Term::var("zh"));
-        let first = assume(Prop::ZEq(a, b, c, d)).expect("the first equality is assumed");
-        let second = assume(Prop::ZEq(e, f, g, h)).expect("the second equality is assumed");
+        let first = assume(nat_env(), Prop::ZEq(a, b, c, d)).expect("the first equality is assumed");
+        let second = assume(nat_env(), Prop::ZEq(e, f, g, h)).expect("the second equality is assumed");
         let product = z_mul_congr(&first, &second).expect("the product respects the representatives");
         assert_eq!(product.hyps().len(), 2, "the two integer equalities are the whole hypothesis");
         println!("z_mul_congr {}", crate::peano::show(product.concl()));
@@ -979,16 +980,16 @@ mod tests {
 
 fn scaled_left(eq: &Thm, k: &Term, x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
     peano::chain(&[
-        sym(&peano::distrib_at(k, x, y)?)?,       // k*(x+y) = k*x + k*y
-        mul_congr(&refl(k)?, eq)?, //         = k*(z+w)
+        sym(nat_env(), &peano::distrib_at(k, x, y)?)?,       // k*(x+y) = k*x + k*y
+        mul_congr(nat_env(), &refl(nat_env(), k)?, eq)?, //         = k*(z+w)
         peano::distrib_at(k, z, w)?,              //         = k*z + k*w
     ])
 }
 
 fn scaled_right(eq: &Thm, k: &Term, x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
     peano::chain(&[
-        sym(&peano::mul_distrib_right(k, x, y)?)?, // (x+y)*k = x*k + y*k
-        mul_congr(eq, &refl(k)?)?,  //          = (z+w)*k
+        sym(nat_env(), &peano::mul_distrib_right(k, x, y)?)?, // (x+y)*k = x*k + y*k
+        mul_congr(nat_env(), eq, &refl(nat_env(), k)?)?,  //          = (z+w)*k
         peano::mul_distrib_right(k, z, w)?,        //          = z*k + w*k
     ])
 }
@@ -1009,8 +1010,8 @@ mod script_probe {
         let hand = super::z_add_comm(&a, &b, &c, &d).expect("hand");
         let (ac, bd) = (a.clone() + c.clone(), b.clone() + d.clone());
         let eq = crate::peano::chain(&[
-            add_congr(&refl(&ac).expect("refl"), &crate::peano::add_comm_at(&d, &b).expect("ac")).expect("c1"),
-            add_congr(&crate::peano::add_comm_at(&a, &c).expect("ac"), &refl(&bd).expect("refl")).expect("c2"),
+            add_congr(nat_env(), &refl(nat_env(), &ac).expect("refl"), &crate::peano::add_comm_at(&d, &b).expect("ac")).expect("c1"),
+            add_congr(nat_env(), &crate::peano::add_comm_at(&a, &c).expect("ac"), &refl(nat_env(), &bd).expect("refl")).expect("c2"),
         ])
         .expect("chain");
         let script = z_intro(&ac, &bd, &(c.clone() + a.clone()), &(d.clone() + b.clone()), &eq).expect("z_intro");

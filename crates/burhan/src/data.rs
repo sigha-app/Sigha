@@ -37,6 +37,8 @@
 
 use crate::kernel::{self, Error, Term, Prop, Thm};
 use crate::recorder::*;
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
 
 /// The most iota steps `normalize` takes before it refuses.
 ///
@@ -498,17 +500,16 @@ fn free_names(e: &Term, out: &mut Vec<String>) {
         }
         Term::Lit(_) => {}
         Term::Succ(a) => free_names(a, out),
-        Term::Apply(f, args) => {
+        _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
             free_names(f, out);
             for a in args {
                 free_names(a, out);
             }
         }
-        Term::Add(a, b) | Term::Mul(a, b) => {
-            free_names(a, out);
+        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); free_names(a, out);
             free_names(b, out);
         }
-        Term::App(_, args) | Term::Sym(_, args) => {
+        Term::App(_, args) => { 
             for a in args {
                 free_names(a, out);
             }
@@ -521,19 +522,18 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
     match e {
         Term::Var(_) | Term::Lit(_) => {}
         Term::Succ(a) => self_calls(a, name, out),
-        Term::Add(a, b) | Term::Mul(a, b) => {
-            self_calls(a, name, out);
+        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self_calls(a, name, out);
             self_calls(b, name, out);
         }
-        Term::Apply(head, args) => {
+        _ if apply_parts(e).is_some() => { let (head, args) = apply_parts(e).unwrap(); 
             self_calls(head, name, out);
             for a in args {
                 self_calls(a, name, out);
             }
         }
-        Term::App(f, args) | Term::Sym(f, args) => {
+        Term::App(_, _) if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); 
             if f == name {
-                out.push((f.clone(), args.clone()));
+                out.push((f.to_string(), args.to_vec()));
             }
             for a in args {
                 self_calls(a, name, out);
@@ -660,7 +660,7 @@ impl Env {
                 sigha_base::law!(catchall);
                 Ok(())
             }
-            Term::Apply(f, args) => {
+            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
                 self.check_term_allow(f, allow)?;
                 for a in args {
                     self.check_term_allow(a, allow)?;
@@ -668,14 +668,13 @@ impl Env {
                 Ok(())
             }
             Term::Succ(a) => self.check_term_allow(a, allow),
-            Term::Add(a, b) | Term::Mul(a, b) => {
-                self.check_term_allow(a, allow)?;
+            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self.check_term_allow(a, allow)?;
                 self.check_term_allow(b, allow)
             }
             Term::App(_, _) => Err(Error::Shape(
                 "a term of the inductive layer may not name a definition: `App` is the reader's notation and is unfolded before the kernel sees a term",
             )),
-            Term::Sym(name, args) => {
+            _ if sym_parts(e).is_some() => { let (name, args) = sym_parts(e).unwrap(); 
                 let arity = args.len();
                 let known = self.ctor_arity(name) == Some(arity)
                     || self
@@ -748,12 +747,9 @@ impl Env {
                 sigha_base::law!(catchall);
                 Ok(e.clone())
             }
-            Term::Apply(f, args) => Ok(Term::Apply(
-                Box::new(self.normalize_in(f, fuel)?),
-                args.iter()
+            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); Ok(Term::apply(self.normalize_in(f, fuel)?, args.iter()
                     .map(|a| self.normalize_in(a, fuel))
-                    .collect::<Result<Vec<Term>, Error>>()?,
-            )),
+                    .collect::<Result<Vec<Term>, Error>>()?)) },
             Term::Succ(a) => {
                 // A numeral is the successor iterated, which is the kernel's own
                 // `succ_lit`: folding it here is what makes `S(S(0))` and `2` one
@@ -768,15 +764,15 @@ impl Env {
                     }
                 }
             }
-            Term::Add(a, b) => Ok(self.normalize_in(a, fuel)? + self.normalize_in(b, fuel)?),
-            Term::Mul(a, b) => Ok(self.normalize_in(a, fuel)? * self.normalize_in(b, fuel)?),
+            _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Ok(self.normalize_in(a, fuel)? + self.normalize_in(b, fuel)?) },
+            _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); Ok(self.normalize_in(a, fuel)? * self.normalize_in(b, fuel)?) },
             Term::App(name, args) => Ok(Term::App(
                 name.clone(),
                 args.iter()
                     .map(|a| self.normalize_in(a, fuel))
                     .collect::<Result<_, _>>()?,
             )),
-            Term::Sym(name, args) => {
+            _ if sym_parts(e).is_some() => { let (name, args) = sym_parts(e).unwrap(); 
                 if let Some(nat) = self.naturals() {
                     let _ = nat;
                     if name == "zero" && args.is_empty() {
@@ -792,10 +788,10 @@ impl Env {
                     .map(|a| self.normalize_in(a, fuel))
                     .collect::<Result<_, _>>()?;
                 let Some(function) = self.function(name) else {
-                    return Ok(Term::Sym(name.clone(), args));
+                    return Ok(Term::sym(name.clone(), args));
                 };
                 let Some((value, params)) = args.split_last() else {
-                    return Ok(Term::Sym(name.clone(), args));
+                    return Ok(Term::sym(name.clone(), args));
                 };
                 // A case can match at a depth: `succ(succ(n))` is one case,
                 // not a chain of them. Peel the case's depth and match the head
@@ -812,7 +808,7 @@ impl Env {
                     let mut cur = value.clone();
                     for _ in 0..depth {
                         cur = match &cur {
-                            Term::Sym(c, f) if c == succ_ctor && f.len() == 1 => f[0].clone(),
+                            _ if sym_parts(&cur).map(|(c, f)| c == succ_ctor && f.len() == 1).unwrap_or(false) => { let (_, f) = sym_parts(&cur).unwrap(); f[0].clone() },
                             Term::Succ(a) => (**a).clone(),
                             Term::Lit(n) if *n > 0 => Term::Lit(n - 1),
                             _ => return None,
@@ -825,7 +821,7 @@ impl Env {
                     let Some(head) = peel(value, case.depth) else { continue };
                     let nat = self.naturals() == Some(function.ind.as_str());
                     let (ctor, fields) = match head {
-                        Term::Sym(c, f) => (c, f),
+                        _ if sym_parts(head).is_some() => { let (c, f) = sym_parts(head).unwrap(); (c, f) },
                         Term::Lit(0) if nat => ("zero".to_string(), Vec::new()),
                         Term::Lit(n) if nat => ("succ".to_string(), vec![Term::Lit(n - 1)]),
                         Term::Succ(a) if nat => ("succ".to_string(), vec![*a]),
@@ -843,10 +839,10 @@ impl Env {
                     }
                 }
                 let Some((case, fields)) = chosen else {
-                    return Ok(Term::Sym(name.clone(), args));
+                    return Ok(Term::sym(name.clone(), args));
                 };
                 if case.binders.len() != fields.len() || function.params.len() != params.len() {
-                    return Ok(Term::Sym(name.clone(), args));
+                    return Ok(Term::sym(name.clone(), args));
                 }
                 spend(fuel)?;
                 // One pass, and both lists in it: a binder's field can mention a
@@ -1006,7 +1002,7 @@ pub fn factorial_env() -> Result<Env, String> {
     // is `S`, so the bodies below are written in `Lit` and `Succ` and the
     // arithmetic rules apply to what they produce.
     let one = Term::Succ(Box::new(Term::Lit(0)));
-    let fact = |e: Term| Term::Sym("fact".to_string(), vec![e]);
+    let fact = |e: Term| Term::sym("fact".to_string(), vec![e]);
     let n = Term::var("n");
     let succ_n = Term::Succ(Box::new(n.clone()));
     env.define(Fn {
@@ -1042,7 +1038,7 @@ pub fn fact_zero() -> Result<Thm, Error> {
         .map_err(|_| Error::Shape("fact_zero: the factorial environment does not build"))?;
     let zero = Term::Lit(0);
     let one = Term::Succ(Box::new(Term::Lit(0)));
-    convert(&env, &Term::Sym("fact".to_string(), vec![zero]), &one)
+    convert(&env, &Term::sym("fact".to_string(), vec![zero]), &one)
 }
 
 /// `fact (S n) = S n * fact n`: the step of the definition, at a variable.
@@ -1055,10 +1051,10 @@ pub fn fact_succ() -> Result<Thm, Error> {
         .map_err(|_| Error::Shape("fact_succ: the factorial environment does not build"))?;
     let n = Term::var("n");
     let succ_n = Term::Succ(Box::new(n.clone()));
-    let fact_n = Term::Sym("fact".to_string(), vec![n]);
+    let fact_n = Term::sym("fact".to_string(), vec![n]);
     convert(
         &env,
-        &Term::Sym("fact".to_string(), vec![succ_n.clone()]),
+        &Term::sym("fact".to_string(), vec![succ_n.clone()]),
         &(succ_n * fact_n),
     )
 }
@@ -1080,7 +1076,7 @@ pub fn fact_positive() -> Result<Thm, Error> {
         .map_err(|_| Error::Shape("fact_positive: the factorial environment does not build"))?;
     let one = Term::Succ(Box::new(Term::Lit(0)));
     let n = Term::var("n");
-    let fact = |e: Term| Term::Sym("fact".to_string(), vec![e]);
+    let fact = |e: Term| Term::sym("fact".to_string(), vec![e]);
     let k = Term::var("k");
     let motive = Prop::Exists(
         "k".to_string(),
@@ -1090,13 +1086,13 @@ pub fn fact_positive() -> Result<Thm, Error> {
     let base = {
         let zero = Term::Lit(0);
         // 1 + 0 = 1 = fact 0
-        let spine = trans(
+        let spine = trans(nat_env(), 
             &crate::peano::add_zero_at(&one)?,
-            &sym(&fact_zero()?)?,
+            &sym(nat_env(), &fact_zero()?)?,
         )?;
         // the inequality the existential quantifies over, not the equation behind it
-        let at_zero = le_intro(&one, &fact(zero.clone()), &zero, &spine)?;
-        exists_intro(
+        let at_zero = le_intro(nat_env(), &one, &fact(zero.clone()), &zero, &spine)?;
+        exists_intro(nat_env(), 
             &Prop::Le(one.clone(), fact(zero.clone()), Term::var("k")),
             "k",
             &zero,
@@ -1106,59 +1102,59 @@ pub fn fact_positive() -> Result<Thm, Error> {
 
     let step = {
         let succ_n = Term::Succ(Box::new(n.clone()));
-        let ih = assume(motive.clone())?;
+        let ih = assume(nat_env(), motive.clone())?;
         let k0 = Term::var("k0");
         let inner = Prop::Le(one.clone(), fact(n.clone()), k0.clone());
-        let h = assume(inner.clone())?;
+        let h = assume(nat_env(), inner.clone())?;
 
         // (1 + k0) * S n = fact n * S n
-        let scaled = mul_congr(&le_elim(&h)?, &refl(&succ_n)?)?;
+        let scaled = mul_congr(nat_env(), &le_elim(nat_env(), &h)?, &refl(nat_env(), &succ_n)?)?;
         // (1 + k0) * S n = 1 * S n + k0 * S n
         let dist = crate::peano::mul_distrib_right(&succ_n, &one, &k0)?;
         // 1 * S n = S n, from the two equations that define `*`: there is no
         // `one_mul` at this spelling of one, and `mul_one` in `divmod` is at
         // `1` the literal, which is a different term even though `convert` reads
         // them as the same number.
-        let one_mul = trans(
-            &trans(
+        let one_mul = trans(nat_env(), 
+            &trans(nat_env(), 
                 &succ_mul_ax(&Term::Lit(0), &succ_n)?, // S(0)*S n = S n + 0*S n
-                &add_congr(
-                    &refl(&succ_n)?,
+                &add_congr(nat_env(), 
+                    &refl(nat_env(), &succ_n)?,
                     &zero_mul_ax(&succ_n)?,
                 )?,                                            // = S n + 0
             )?,
             &crate::peano::add_zero_at(&succ_n)?,              // = S n
         )?;
         // S n + k0 * S n = 1 * S n + k0 * S n
-        let back = add_congr(
-            &sym(&one_mul)?,
-            &refl(&(k0.clone() * succ_n.clone()))?,
+        let back = add_congr(nat_env(), 
+            &sym(nat_env(), &one_mul)?,
+            &refl(nat_env(), &(k0.clone() * succ_n.clone()))?,
         )?;
         // S n + k0 * S n = (1 + k0) * S n
-        let to_product = trans(&back, &sym(&dist)?)?;
+        let to_product = trans(nat_env(), &back, &sym(nat_env(), &dist)?)?;
         // S n + k0 * S n = fact n * S n
-        let equation = trans(&to_product, &scaled)?;
+        let equation = trans(nat_env(), &to_product, &scaled)?;
         // S n <= fact n * S n
-        let bounded = le_intro(
+        let bounded = le_intro(nat_env(), 
             &succ_n,
             &(fact(n.clone()) * succ_n.clone()),
             &(k0.clone() * succ_n.clone()),
             &equation,
         )?;
         // fact n * S n = S n * fact n = fact (S n)
-        let turned = trans(
+        let turned = trans(nat_env(), 
             &crate::peano::mul_comm_at(&fact(n.clone()), &succ_n)?,
-            &sym(&fact_succ()?)?,
+            &sym(nat_env(), &fact_succ()?)?,
         )?;
         let at_succ = crate::order::le_congr_right(&bounded, &turned)?;
         // 1 <= S n, at the witness n: 1 + n = S(0 + n) = S n
-        let first = le_intro(
+        let first = le_intro(nat_env(), 
             &one,
             &succ_n,
             &n,
-            &trans(
+            &trans(nat_env(), 
                 &succ_add_ax(&Term::Lit(0), &n)?,
-                &succ_congr(&zero_add_ax(&n)?)?,
+                &succ_congr(nat_env(), &zero_add_ax(&n)?)?,
             )?,
         )?;
         let both = crate::order::le_trans(&first, &at_succ)?;
@@ -1166,13 +1162,13 @@ pub fn fact_positive() -> Result<Thm, Error> {
             Prop::Le(_, _, w) => w.clone(),
             _ => return Err(Error::Shape("fact_positive: le_trans did not give an inequality")),
         };
-        let opened = exists_intro(
+        let opened = exists_intro(nat_env(), 
             &Prop::Le(one.clone(), fact(succ_n.clone()), Term::var("k")),
             "k",
             &witness,
             &both,
         )?;
-        exists_elim(&ih, "k0", &opened)?
+        exists_elim(nat_env(), &ih, "k0", &opened)?
     };
 
     kernel::induction_on(
@@ -1220,9 +1216,9 @@ mod tests {
         })
         .expect("the naturals declare");
 
-        let zero = || Term::Sym("zero".to_string(), Vec::new());
-        let succ = |e: Term| Term::Sym("succ".to_string(), vec![e]);
-        let fact = |e: Term| Term::Sym("fact".to_string(), vec![e]);
+        let zero = || Term::sym("zero".to_string(), Vec::new());
+        let succ = |e: Term| Term::sym("succ".to_string(), vec![e]);
+        let fact = |e: Term| Term::sym("fact".to_string(), vec![e]);
         let n = Term::var("n");
 
         env.define(Fn {
@@ -1240,10 +1236,7 @@ mod tests {
             depth: 0,
                     ctor: "succ".to_string(),
                     binders: vec!["n".to_string()],
-                    body: Term::Mul(
-                        Box::new(succ(n.clone())),
-                        Box::new(fact(n.clone())),
-                    ),
+                    body: Term::mul(succ(n.clone()), fact(n.clone())),
                 },
             ],
         })
@@ -1265,15 +1258,9 @@ mod tests {
         assert_ne!(unfolded, fact(three), "the definition unfolds");
         assert_eq!(
             unfolded,
-            Term::Mul(
-                Box::new(Term::Lit(3)),
-                Box::new(Term::Mul(
-                    Box::new(Term::Lit(2)),
-                    Box::new(Term::Mul(
-                        Box::new(Term::Lit(1)),
-                        Box::new(Term::Lit(1))
-                    ))
-                ))
+            Term::mul(
+                Term::Lit(3),
+                Term::mul(Term::Lit(2), Term::mul(Term::Lit(1), Term::Lit(1)))
             ),
             "fact 3 unfolds to a product of kernel numerals"
         );
@@ -1289,7 +1276,7 @@ mod tests {
         let step = kernel::convert(
             &env,
             &fact(succ(n.clone())),
-            &Term::Mul(Box::new(succ(n.clone())), Box::new(fact(n.clone()))),
+            &Term::mul(succ(n.clone()), fact(n.clone())),
         )
         .expect("the definition unfolds");
         let general = kernel::all_intro("n", &step).expect("for every n");
@@ -1309,19 +1296,19 @@ mod tests {
     use crate::defs::Defs;
 
     fn sym(name: &str, args: Vec<Term>) -> Term {
-        Term::Sym(name.to_string(), args)
+        Term::sym(name.to_string(), args)
     }
     fn nil() -> Term {
-        sym("nil", vec![])
+        sym(nat_env(), "nil", vec![])
     }
     fn cons(a: Term, l: Term) -> Term {
-        sym("cons", vec![a, l])
+        sym(nat_env(), "cons", vec![a, l])
     }
     fn append(ys: Term, xs: Term) -> Term {
-        sym("append", vec![ys, xs])
+        sym(nat_env(), "append", vec![ys, xs])
     }
     fn length(xs: Term) -> Term {
-        sym("length", vec![xs])
+        sym(nat_env(), "length", vec![xs])
     }
 
     fn list() -> Signature {
@@ -1530,7 +1517,7 @@ mod tests {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: sym("bad_length", vec![cons(Term::var("a"), Term::var("xs"))]),
+                    body: sym(nat_env(), "bad_length", vec![cons(Term::var("a"), Term::var("xs"))]),
                 },
             ],
         };
@@ -1549,7 +1536,7 @@ mod tests {
             depth: 0,
                     ctor: "cons".into(),
                     binders: vec!["a".into(), "xs".into()],
-                    body: sym("bad_length", vec![Term::var("a")]),
+                    body: sym(nat_env(), "bad_length", vec![Term::var("a")]),
                 },
             ],
         };
@@ -1580,7 +1567,7 @@ mod tests {
             &Prop::All("e".into(), Box::new(Prop::False))
         );
         assert!(
-            kernel::convert(&env, &sym("mk", vec![]), &Term::lit(0)).is_err(),
+            kernel::convert(&env, &sym(nat_env(), "mk", vec![]), &Term::lit(0)).is_err(),
             "a constructor that is not declared cannot be written"
         );
     }
@@ -1598,8 +1585,8 @@ mod tests {
         })
         .unwrap();
         let p = Prop::Eq(Term::var("b"), Term::var("b"));
-        let at_false = kernel::refl(&sym("false", vec![])).unwrap();
-        let at_true = kernel::refl(&sym("true", vec![])).unwrap();
+        let at_false = kernel::refl(&sym(nat_env(), "false", vec![])).unwrap();
+        let at_true = kernel::refl(&sym(nat_env(), "true", vec![])).unwrap();
         let theorem =
             kernel::induction_on(&env, "Bool", "b", &p, &[(&[], &at_false), (&[], &at_true)])
                 .unwrap();
@@ -1631,7 +1618,7 @@ mod tests {
         assert!(kernel::convert(&env, &length(nil()), &Term::lit(1)).is_err());
         assert!(kernel::convert(&env, &length(nil()), &length(Term::var("xs"))).is_err());
         assert!(
-            kernel::convert(&env, &sym("bogus", vec![]), &Term::lit(0)).is_err(),
+            kernel::convert(&env, &sym(nat_env(), "bogus", vec![]), &Term::lit(0)).is_err(),
             "a symbol the environment does not declare is refused"
         );
         let value = cons(Term::lit(7), nil());
@@ -1661,7 +1648,7 @@ mod tests {
             depth: 0,
                         ctor: "cons".into(),
                         binders: vec!["a".into(), "rest".into()],
-                        body: Term::Succ(Box::new(sym(
+                        body: Term::Succ(Box::new(sym(nat_env(), 
                             name,
                             vec![Term::var(param), Term::var("rest")],
                         ))),
@@ -1679,13 +1666,13 @@ mod tests {
         // The same call to each: the parameter gets `ys`, and the eliminated value
         // is `cons a xs`, so the field the binder takes is the variable `xs`.
         let call = |name: &str| {
-            sym(
+            sym(nat_env(), 
                 name,
                 vec![Term::var("ys"), cons(Term::var("a"), Term::var("xs"))],
             )
         };
         let expected = |name: &str| {
-            Term::Succ(Box::new(sym(
+            Term::Succ(Box::new(sym(nat_env(), 
                 name,
                 vec![Term::var("ys"), Term::var("xs")],
             )))
@@ -1802,19 +1789,19 @@ mod depth_shape {
     }
 
     fn numeral(n: usize) -> Term {
-        let mut t = Term::Sym("z".into(), vec![]);
+        let mut t = Term::sym("z".into(), vec![]);
         for _ in 0..n {
-            t = Term::Sym("s".into(), vec![t]);
+            t = Term::sym("s".into(), vec![t]);
         }
         t
     }
 
     fn s(t: Term) -> Term {
-        Term::Sym("s".into(), vec![t])
+        Term::sym("s".into(), vec![t])
     }
 
     fn call(f: &str, args: Vec<Term>) -> Term {
-        Term::Sym(f.into(), args)
+        Term::sym(f.into(), args)
     }
 
     fn env_with(f: Fn) -> Result<Env, String> {
@@ -1831,8 +1818,8 @@ mod depth_shape {
             params: vec![],
             ind: "N".into(),
             cases: vec![
-                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::Sym("z".into(), vec![]) },
-                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Term::Sym("z".into(), vec![]) },
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".into(), vec![]) },
+                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Term::sym("z".into(), vec![]) },
                 Case {
                     depth: 1,
                     ctor: "s".into(),
@@ -1850,12 +1837,12 @@ mod depth_shape {
             params: vec![],
             ind: "N".into(),
             cases: vec![
-                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::Sym("z".into(), vec![]) },
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".into(), vec![]) },
                 Case {
                     depth: 1,
                     ctor: "z".into(),
                     binders: vec![],
-                    body: s(Term::Sym("z".into(), vec![])),
+                    body: s(Term::sym("z".into(), vec![])),
                 },
                 Case {
                     depth: 1,
@@ -1900,7 +1887,7 @@ mod depth_shape {
     #[test]
     fn overlapping_cases_are_refused() {
         let mut f = half();
-        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::Sym("z".into(), vec![]) };
+        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".into(), vec![]) };
         let err = env_with(f).unwrap_err();
         assert!(err.contains("allowed shape"), "{err}");
     }
@@ -1913,7 +1900,7 @@ mod depth_shape {
                 depth: j,
                 ctor: "z".into(),
                 binders: vec![],
-                body: Term::Sym("z".into(), vec![]),
+                body: Term::sym("z".into(), vec![]),
             })
             .collect();
         f.cases.push(Case {

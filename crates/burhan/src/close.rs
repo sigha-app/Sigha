@@ -29,6 +29,8 @@
 use crate::kernel::{self, Error, Term, Prop, Thm};
 use crate::recorder::{all_elim, all_intro, imp_elim, imp_intro};
 use crate::t2;
+use crate::recorder::nat_env;
+use crate::term_ops::{add_parts, mul_parts};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -109,13 +111,13 @@ pub fn close(goal: &Prop, hyps: &[Prop], limits: Limits) -> Result<Option<(Thm, 
     };
     let mut t = found;
     for h in goal_hyps.iter().rev() {
-        t = match imp_intro(h, &t) {
+        t = match imp_intro(nat_env(), h, &t) {
             Ok(n) => n,
             Err(_) => return Ok(None),
         };
     }
     for v in vars.iter().rev() {
-        t = match all_intro(v, &t) {
+        t = match all_intro(nat_env(), v, &t) {
             Ok(n) => n,
             Err(_) => return Ok(None),
         };
@@ -173,7 +175,7 @@ pub(crate) fn equations_from_inequalities(hyps: &[Prop]) -> Vec<Thm> {
         let Ok(comm_right) = crate::peano::add_comm_at(p, &zero) else { continue };
         let Ok(joined) = kernel::trans(&joined, &comm_right) else { continue };
         let Ok(cancel) = crate::peano::add_cancel_at(k, &zero, p) else { continue };
-        let Ok(derived) = imp_elim(&cancel, &joined) else { continue };
+        let Ok(derived) = imp_elim(nat_env(), &cancel, &joined) else { continue };
         out.push(derived);
     }
     out
@@ -228,7 +230,7 @@ pub(crate) fn relabel_with(t: &Thm, want: &Term, supplied: Option<&Thm>) -> Opti
 pub(crate) fn quantify(thm: &Thm) -> Result<Thm, Error> {
     let mut t = thm.clone();
     for h in thm.hyps().to_vec() {
-        t = imp_intro(&h, &t)?;
+        t = imp_intro(nat_env(), &h, &t)?;
     }
     let mut vars = Vec::new();
     // Every name in the statement, not only a side that happens to be a bare name:
@@ -241,8 +243,7 @@ pub(crate) fn quantify(thm: &Thm) -> Result<Thm, Error> {
                     out.push(n.clone());
                 }
             }
-            Term::Add(a, b) | Term::Mul(a, b) => {
-                names(a, out);
+            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); names(a, out);
                 names(b, out);
             }
             Term::Succ(a) => names(a, out),
@@ -274,7 +275,7 @@ pub(crate) fn quantify(thm: &Thm) -> Result<Thm, Error> {
     }
     fv(t.concl(), &mut vars);
     for v in vars.iter().rev() {
-        t = all_intro(v, &t)?;
+        t = all_intro(nat_env(), v, &t)?;
     }
     Ok(t)
 }
@@ -319,8 +320,14 @@ pub(crate) fn unify(p: &Term, s: &Term, b: &mut HashMap<String, Term>) -> bool {
             }
         },
         Term::Lit(c) => matches!(s, Term::Lit(d) if c == d),
-        Term::Add(x, y) => matches!(s, Term::Add(u, v) if unify(x, u, b) && unify(y, v, b)),
-        Term::Mul(x, y) => matches!(s, Term::Mul(u, v) if unify(x, u, b) && unify(y, v, b)),
+        _ if add_parts(p).is_some() => {
+            let (x, y) = add_parts(p).unwrap();
+            add_parts(s).map(|(u, v)| unify(x, u, b) && unify(y, v, b)).unwrap_or(false)
+        }
+        _ if mul_parts(p).is_some() => {
+            let (x, y) = mul_parts(p).unwrap();
+            mul_parts(s).map(|(u, v)| unify(x, u, b) && unify(y, v, b)).unwrap_or(false)
+        }
         Term::Succ(x) => matches!(s, Term::Succ(u) if unify(x, u, b)),
         _ => p == s,
     }
@@ -342,8 +349,8 @@ pub(crate) fn unify_prop(pat: &Prop, hyp: &Prop, b: &mut HashMap<String, Term>) 
 fn subst_expr(e: &Term, m: &HashMap<String, Term>) -> Term {
     match e {
         Term::Var(n) => m.get(n).cloned().unwrap_or_else(|| e.clone()),
-        Term::Add(a, b) => Term::Add(Box::new(subst_expr(a, m)), Box::new(subst_expr(b, m))),
-        Term::Mul(a, b) => Term::Mul(Box::new(subst_expr(a, m)), Box::new(subst_expr(b, m))),
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Term::add(subst_expr(a, m), subst_expr(b, m)) },
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); Term::mul(subst_expr(a, m), subst_expr(b, m)) },
         Term::Succ(a) => Term::Succ(Box::new(subst_expr(a, m))),
         other => other.clone(),
     }
@@ -375,8 +382,7 @@ pub(crate) fn terms(p: &Prop, out: &mut Vec<Term>) {
             out.push(e.clone());
         }
         match e {
-            Term::Add(a, b) | Term::Mul(a, b) => {
-                one(a, out);
+            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); one(a, out);
                 one(b, out);
             }
             Term::Succ(a) => one(a, out),
@@ -421,8 +427,7 @@ fn places(
         return;
     }
     match e {
-        Term::Add(a, b) | Term::Mul(a, b) => {
-            path.push(Side::L);
+        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); path.push(Side::L);
             places(a, from, to, path, out);
             path.pop();
             path.push(Side::R);
@@ -444,10 +449,10 @@ fn replace_at(e: &Term, path: &[crate::tactics::Side], to: &Term) -> Term {
     let Some(first) = path.first() else { return to.clone() };
     let rest = &path[1..];
     match (e, first) {
-        (Term::Add(a, b), Side::L) => Term::Add(Box::new(replace_at(a, rest, to)), b.clone()),
-        (Term::Add(a, b), Side::R) => Term::Add(a.clone(), Box::new(replace_at(b, rest, to))),
-        (Term::Mul(a, b), Side::L) => Term::Mul(Box::new(replace_at(a, rest, to)), b.clone()),
-        (Term::Mul(a, b), Side::R) => Term::Mul(a.clone(), Box::new(replace_at(b, rest, to))),
+        (Term::add(a, b), Side::L) => Term::add(replace_at(a, rest, to), b.clone()),
+        (Term::add(a, b), Side::R) => Term::add(a.clone(), replace_at(b, rest, to)),
+        (Term::mul(a, b), Side::L) => Term::mul(replace_at(a, rest, to), b.clone()),
+        (Term::mul(a, b), Side::R) => Term::mul(a.clone(), replace_at(b, rest, to)),
         (Term::Succ(a), _) => Term::Succ(Box::new(replace_at(a, rest, to))),
         _ => e.clone(),
     }
@@ -460,28 +465,28 @@ fn positions(e: &Term, from: &Term, to: &Term, out: &mut Vec<Term>) {
         return;
     }
     match e {
-        Term::Add(a, b) => {
+        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); 
             let mut l = Vec::new();
             positions(a, from, to, &mut l);
             for x in l {
-                out.push(Term::Add(Box::new(x), b.clone()));
+                out.push(Term::add(x, b.clone()));
             }
             let mut r = Vec::new();
             positions(b, from, to, &mut r);
             for y in r {
-                out.push(Term::Add(a.clone(), Box::new(y)));
+                out.push(Term::add(a.clone(), y));
             }
         }
-        Term::Mul(a, b) => {
+        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
             let mut l = Vec::new();
             positions(a, from, to, &mut l);
             for x in l {
-                out.push(Term::Mul(Box::new(x), b.clone()));
+                out.push(Term::mul(x, b.clone()));
             }
             let mut r = Vec::new();
             positions(b, from, to, &mut r);
             for y in r {
-                out.push(Term::Mul(a.clone(), Box::new(y)));
+                out.push(Term::mul(a.clone(), y));
             }
         }
         Term::Succ(a) => {
@@ -593,7 +598,7 @@ fn step(goal: &Prop, depth: usize, budget: usize, ctx: &mut Ctx) -> Option<Thm> 
                 let mut ok = true;
                 for v in &vars {
                     match b2.get(v) {
-                        Some(arg) => match all_elim(&t, arg) {
+                        Some(arg) => match all_elim(nat_env(), &t, arg) {
                             Ok(n) => t = n,
                             Err(_) => {
                                 ctx.cost.rejects += 1;
@@ -613,7 +618,7 @@ fn step(goal: &Prop, depth: usize, budget: usize, ctx: &mut Ctx) -> Option<Thm> 
                 for ant in &ants {
                     let sub = subst_prop(ant, &b2);
                     match search(&sub, depth - 1, budget, ctx) {
-                        Some(p) => match imp_elim(&t, &p) {
+                        Some(p) => match imp_elim(nat_env(), &t, &p) {
                             Ok(n) => t = n,
                             Err(_) => {
                                 ctx.cost.rejects += 1;
@@ -790,8 +795,8 @@ mod tests {
             let mut left = self.factor()?;
             loop {
                 match self.peek() {
-                    Some(T::Id(o)) if o == "+" => { self.i += 1; left = Term::Add(Box::new(left), Box::new(self.factor()?)); }
-                    Some(T::Id(o)) if o == "*" => { self.i += 1; left = Term::Mul(Box::new(left), Box::new(self.factor()?)); }
+                    Some(T::Id(o)) if o == "+" => { self.i += 1; left = Term::add(left, self.factor()?); }
+                    Some(T::Id(o)) if o == "*" => { self.i += 1; left = Term::mul(left, self.factor()?); }
                     _ => return Some(left),
                 }
             }

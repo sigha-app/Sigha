@@ -4,7 +4,6 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{artifact, kernel::{self, Error, Thm}};
-pub(crate) use crate::kernel::{mentions, subst_var as subst, Prop, Side, Term};
 pub(crate) use crate::numeral::{eval_lit as num_eval_lit, succ_lit as num_succ_lit, Op};
 
 #[derive(Debug)]
@@ -44,6 +43,15 @@ pub(crate) struct Step {
     conclusion: String,
 }
 
+/// The environment every nat module's steps are checked against.
+///
+/// `Env::nat()` builds five tables on each call, and a proof tree makes
+/// thousands of steps, so the one value is built once and shared.
+pub(crate) fn nat_env() -> &'static crate::kernel::Env {
+    static NAT: std::sync::OnceLock<crate::kernel::Env> = std::sync::OnceLock::new();
+    NAT.get_or_init(crate::kernel::Env::nat)
+}
+
 fn record(thm: Thm, rule: &'static str, args: Vec<String>, premises: &[&Thm]) -> Thm {
     let unlabelled: Vec<(&str, &Thm)> = premises.iter().map(|t| ("", *t)).collect();
     record_labelled(thm, rule, args, &unlabelled)
@@ -74,8 +82,8 @@ fn record_labelled(
 
 macro_rules! rules {
     ($( $name:ident($($arg:ident: $ty:ty),*) => [$($encoded:expr),*], [$($premise:expr),*]; )*) => {
-        $(pub(crate) fn $name($($arg: $ty),*) -> Result<Thm, Error> {
-            let thm = kernel::$name($($arg),*)?;
+        $(pub(crate) fn $name(env: &crate::kernel::Env, $($arg: $ty),*) -> Result<Thm, Error> {
+            let thm = kernel::$name(env, $($arg),*)?;
             Ok(record(thm, stringify!($name), vec![$($encoded),*], &[$($premise),*]))
         })*
     };
@@ -89,7 +97,7 @@ macro_rules! rules {
 /// left factor and then the right back to the ones the caller named. Nothing is
 /// added to the kernel to say it.
 pub(crate) fn mul_congr(
-    env: &crate::data::Env,
+    env: &crate::kernel::Env,
     a: &Thm,
     b: &Thm,
 ) -> Result<Thm, Error> {
@@ -109,7 +117,7 @@ pub(crate) fn mul_congr(
 
 /// The numeral an addition or a multiplication of two numerals comes to, recorded
 /// under the name the artifact already prints for it.
-pub(crate) fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
+pub(crate) fn eval_lit(env: &crate::kernel::Env, op: Op, a: u128, b: u128) -> Result<Thm, Error> {
     let thm = num_eval_lit(op, a, b)?;
     Ok(record(
         thm,
@@ -127,7 +135,7 @@ pub(crate) fn eval_lit(op: Op, a: u128, b: u128) -> Result<Thm, Error> {
 }
 
 /// The numeral after a numeral.
-pub(crate) fn succ_lit(n: u128) -> Result<Thm, Error> {
+pub(crate) fn succ_lit(env: &crate::kernel::Env, n: u128) -> Result<Thm, Error> {
     let thm = num_succ_lit(n)?;
     Ok(record(thm, "succ_lit", vec![n.to_string()], &[]))
 }
@@ -168,7 +176,6 @@ rules! {
     or_intro_left(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     or_intro_right(p: &Prop, t: &Thm) => [show_prop(p)], [t];
     or_elim(t: &Thm, a: &Thm, b: &Thm) => [], [t, a, b];
-    assume(p: Prop) => [], [];
     // The three the integer and division modules were still reaching the kernel
     // for. Each has a replay arm in `artifact` already, so a step recorded here
     // is a step the checker can run again.
@@ -176,6 +183,12 @@ rules! {
         [show_term(a), show_term(k), show_term(c), show_term(e)], [up, down, ek];
     ceil_up(t: &Thm) => [], [t];
     ceil_down(t: &Thm) => [], [t];
+}
+
+/// `p |- p`.
+pub(crate) fn assume(env: &crate::kernel::Env, p: Prop) -> Result<Thm, Error> {
+    let thm = kernel::assume(env, &p)?;
+    Ok(record(thm, "assume", vec![], &[]))
 }
 
 /// `induction_on`: the elimination of a declared inductive, one premise per constructor.

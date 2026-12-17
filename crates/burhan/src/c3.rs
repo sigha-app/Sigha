@@ -16,6 +16,7 @@ use crate::data::{Case, Ctor, Env, Fn, Signature};
 use crate::kernel::{Error, Term, Prop, Thm, Side};
 use crate::recorder::subst_eq;
 use crate::recorder::{all_elim, assume, convert, false_elim, imp_elim, imp_intro, lit_ne, refl, sym, trans};
+use crate::recorder::nat_env;
 
 pub const C3: &str = "C3";
 pub const CE: &str = "c3_e";
@@ -27,7 +28,7 @@ pub const MUL_G2: &str = "c3_mul_g2";
 pub const CODE: &str = "c3_code";
 
 fn at(name: &str, t: &Term) -> Term {
-    Term::Sym(name.into(), vec![t.clone()])
+    Term::sym(name.into(), vec![t.clone()])
 }
 
 fn ctor(name: &str) -> Ctor {
@@ -38,7 +39,7 @@ fn ctor(name: &str) -> Ctor {
 }
 
 fn term(name: &str) -> Term {
-    Term::Sym(name.into(), vec![])
+    Term::sym(name.into(), vec![])
 }
 
 fn table(empty: Term, one: Term, two: Term) -> Vec<Case> {
@@ -106,16 +107,16 @@ pub fn c3_environment() -> Result<Env, Error> {
 /// so.
 fn distinct(env: &Env, left: &Term, right: &Term, left_code: u128, right_code: u128) -> Result<Thm, Error> {
     let hyp = Prop::Eq(left.clone(), right.clone());
-    let h = assume(hyp.clone())?;
-    let start = refl(&at(CODE, left))?; // code(left) = code(left)
-    let moved = subst_eq(env, &h, &start, Side::Left)?; // code(left) = code(right)
+    let h = assume(nat_env(), hyp.clone())?;
+    let start = refl(nat_env(), &at(CODE, left))?; // code(left) = code(left)
+    let moved = subst_eq(nat_env(), env, &h, &start, Side::Left)?; // code(left) = code(right)
     let here = convert(env, &at(CODE, left), &Term::lit(left_code))?; // code(left) = left_code
     let there = convert(env, &at(CODE, right), &Term::lit(right_code))?; // code(right) = right_code
     // `subst_eq` rewrites the equation's left side, so `moved` reads
     // `code(right) = code(left)` and is reversed before it is used.
-    let same = trans(&sym(&here)?, &trans(&sym(&moved)?, &there)?)?; // left_code = right_code
+    let same = trans(nat_env(), &sym(nat_env(), &here)?, &trans(nat_env(), &sym(nat_env(), &moved)?, &there)?)?; // left_code = right_code
     let no = lit_ne(&same)?;
-    imp_intro(&hyp, &no)
+    imp_intro(nat_env(), &hyp, &no)
 }
 
 /// `Eq(c3_g, c3_e)  |-  False`: the three constructors are different.
@@ -160,26 +161,26 @@ pub fn c3_g2_times_g2() -> Result<(Env, Thm), Error> {
 pub fn c3_square_of_g_is_one() -> Result<Thm, Error> {
     let env = c3_environment()?;
     let hyp = Prop::Eq(at(MUL_G, &term(CG)), term(CE));
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let squared = convert(&env, &at(MUL_G, &term(CG)), &term(CG2))?; // g*g = g2
-    let premise = trans(&sym(&squared)?, &h)?; // g2 = e
+    let premise = trans(nat_env(), &sym(nat_env(), &squared)?, &h)?; // g2 = e
     let no = c3_g2_is_not_e()?; // g2 = e -> False
-    let absurd = imp_elim(&no, &premise)?;
-    let goal = false_elim(&absurd, &Prop::Eq(term(CG), term(CE)))?;
-    imp_intro(&hyp, &goal)
+    let absurd = imp_elim(nat_env(), &no, &premise)?;
+    let goal = false_elim(nat_env(), &absurd, &Prop::Eq(term(CG), term(CE)))?;
+    imp_intro(nat_env(), &hyp, &goal)
 }
 
 /// `Eq(c3_mul_g2(c3_g2), c3_e)  |-  Eq(c3_g2, c3_e)`: the same for `g2`.
 pub fn c3_square_of_g2_is_one() -> Result<Thm, Error> {
     let env = c3_environment()?;
     let hyp = Prop::Eq(at(MUL_G2, &term(CG2)), term(CE));
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let squared = convert(&env, &at(MUL_G2, &term(CG2)), &term(CG))?; // g2*g2 = g
-    let premise = trans(&sym(&squared)?, &h)?; // g = e
+    let premise = trans(nat_env(), &sym(nat_env(), &squared)?, &h)?; // g = e
     let no = c3_g_is_not_e()?; // g = e -> False
-    let absurd = imp_elim(&no, &premise)?;
-    let goal = false_elim(&absurd, &Prop::Eq(term(CG2), term(CE)))?;
-    imp_intro(&hyp, &goal)
+    let absurd = imp_elim(nat_env(), &no, &premise)?;
+    let goal = false_elim(nat_env(), &absurd, &Prop::Eq(term(CG2), term(CE)))?;
+    imp_intro(nat_env(), &hyp, &goal)
 }
 
 #[cfg(test)]
@@ -250,14 +251,14 @@ pub const CLS: &str = "c4_of";
 pub const C4_CODE: &str = "c4_code";
 
 fn residue(i: usize) -> Term {
-    Term::Sym(format!("r7_{i}"), vec![])
+    Term::sym(format!("r7_{i}"), vec![])
 }
 
 /// `n` as a successor tower over `sn_zero`.
 fn sn(n: usize) -> Term {
     let mut t = term(SN_ZERO);
     for _ in 0..n {
-        t = Term::Sym(SN_SUCC.into(), vec![t]);
+        t = Term::sym(SN_SUCC.into(), vec![t]);
     }
     t
 }
@@ -313,10 +314,7 @@ pub fn sign_environment() -> Result<Env, Error> {
             depth: 0,
                 ctor: SN_SUCC.into(),
                 binders: vec!["x".into()],
-                body: Term::Sym(
-                    SN_SUCC.into(),
-                    vec![Term::Sym(SN_ADD.into(), vec![Term::var("y"), Term::var("x")])],
-                ),
+                body: Term::sym(SN_SUCC.into(), vec![Term::sym(SN_ADD.into(), vec![Term::var("y"), Term::var("x")])]),
             },
         ],
     })
@@ -383,14 +381,14 @@ pub fn phi(n: &Term) -> Term {
 /// `Eq(class, c4_none)  |-  False` for a class whose code is not `none`'s.
 fn not_none(env: &Env, class: &Term, code: u128) -> Result<Thm, Error> {
     let hyp = Prop::Eq(class.clone(), term(CNONE));
-    let h = assume(hyp.clone())?;
-    let start = refl(&at(C4_CODE, class))?;
-    let moved = subst_eq(env, &h, &start, Side::Left)?;
+    let h = assume(nat_env(), hyp.clone())?;
+    let start = refl(nat_env(), &at(C4_CODE, class))?;
+    let moved = subst_eq(nat_env(), env, &h, &start, Side::Left)?;
     let here = convert(env, &at(C4_CODE, class), &Term::lit(code))?;
     let there = convert(env, &at(C4_CODE, &term(CNONE)), &Term::lit(3))?;
-    let same = trans(&sym(&here)?, &trans(&sym(&moved)?, &there)?)?;
+    let same = trans(nat_env(), &sym(nat_env(), &here)?, &trans(nat_env(), &sym(nat_env(), &moved)?, &there)?)?;
     let no = lit_ne(&same)?;
-    imp_intro(&hyp, &no)
+    imp_intro(nat_env(), &hyp, &no)
 }
 
 /// The closure the argument assumes, written out: `phi(x) = e` and `phi(y) = e`
@@ -413,7 +411,7 @@ pub fn positive_is_closed_under_addition() -> Prop {
                 implies(
                     Prop::Eq(phi(&y), e.clone()),
                     Prop::Eq(
-                        phi(&Term::Sym(SN_ADD.into(), vec![x.clone(), y.clone()])),
+                        phi(&Term::sym(SN_ADD.into(), vec![x.clone(), y.clone()])),
                         e,
                     ),
                 ),
@@ -433,22 +431,22 @@ pub fn positive_is_closed_under_addition() -> Prop {
 pub fn the_sign_cannot_be_closed() -> Result<Thm, Error> {
     let env = sign_environment()?;
     let hyp = positive_is_closed_under_addition();
-    let h = assume(hyp.clone())?;
+    let h = assume(nat_env(), hyp.clone())?;
     let (one, six, seven) = (sn(1), sn(6), sn(7));
-    let sum = Term::Sym(SN_ADD.into(), vec![one.clone(), six.clone()]);
-    let instantiated = all_elim(&all_elim(&h, &one)?, &six)?;
+    let sum = Term::sym(SN_ADD.into(), vec![one.clone(), six.clone()]);
+    let instantiated = all_elim(nat_env(), &all_elim(nat_env(), &h, &one)?, &six)?;
     let phi_one = convert(&env, &phi(&one), &term(CE4))?; // phi(1) = e
     let phi_six = convert(&env, &phi(&six), &term(CE4))?; // phi(6) = e
-    let closed = imp_elim(&imp_elim(&instantiated, &phi_one)?, &phi_six)?; // phi(1+6) = e
+    let closed = imp_elim(nat_env(), &imp_elim(nat_env(), &instantiated, &phi_one)?, &phi_six)?; // phi(1+6) = e
     // `1 + 6` and `7` reduce to the same residue, so they have the same class:
     // `convert` reads both sides to one term, and no substitution is needed.
     let bridge = convert(&env, &phi(&sum), &phi(&seven))?; // phi(1+6) = phi(7)
-    let at_seven = trans(&sym(&bridge)?, &closed)?; // phi(7) = e
+    let at_seven = trans(nat_env(), &sym(nat_env(), &bridge)?, &closed)?; // phi(7) = e
     let at_none = convert(&env, &phi(&seven), &term(CNONE))?; // phi(7) = none
-    let same = trans(&sym(&at_none)?, &at_seven)?; // none = e
+    let same = trans(nat_env(), &sym(nat_env(), &at_none)?, &at_seven)?; // none = e
     let no = not_none(&env, &term(CE4), 0)?; // e = none -> False
-    let absurd = imp_elim(&no, &sym(&same)?)?;
-    imp_intro(&hyp, &absurd)
+    let absurd = imp_elim(nat_env(), &no, &sym(nat_env(), &same)?)?;
+    imp_intro(nat_env(), &hyp, &absurd)
 }
 
 #[cfg(test)]

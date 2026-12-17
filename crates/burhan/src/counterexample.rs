@@ -4,6 +4,7 @@
 use std::{collections::HashMap, fmt, ops::RangeInclusive};
 
 use crate::{machine::eval_math, Term, Prop};
+use crate::term_ops::{add_parts, mul_parts, apply_parts};
 
 /// The value of the function under test, in the claim only.
 pub const OUTPUT: &str = "__output";
@@ -54,18 +55,17 @@ fn validate(expr: &Term, axes: &[Axis<'_>], claim: bool) -> Result<(), String> {
         Term::Var(name) => Err(format!("no input axis for `{name}`")),
         Term::Lit(_) => { sigha_base::law!(catchall); Ok(()) },
         Term::Succ(a) => validate(a, axes, claim),
-        Term::Apply(head, args) => {
+        _ if apply_parts(expr).is_some() => { let (head, args) = apply_parts(expr).unwrap(); 
             validate(head, axes, claim)?;
             for a in args {
                 validate(a, axes, claim)?;
             }
             Ok(())
         }
-        Term::Add(a, b) | Term::Mul(a, b) => {
-            validate(a, axes, claim)?;
+        _ if add_parts(expr).or_else(|| mul_parts(expr)).is_some() => { let (a, b) = add_parts(expr).or_else(|| mul_parts(expr)).unwrap(); validate(a, axes, claim)?;
             validate(b, axes, claim)
         }
-        Term::App(..) | Term::Sym(..) => Err("function calls and inductive symbols must be eliminated before search".into()),
+        Term::App(..) => Err("function calls and inductive symbols must be eliminated before search".into()),
     }
 }
 
@@ -197,7 +197,7 @@ mod tests {
         let n = Term::lit(0);
         for result in [
             find(&n, &Prop::False, &[], 1),
-            find(&Term::Sym("x".into(), vec![]), &claim(n.clone()), &[], 1),
+            find(&Term::sym("x".into(), vec![]), &claim(n.clone()), &[], 1),
             find(&Term::var(OUTPUT), &claim(n.clone()), &[], 1),
             find(&n, &claim(Term::var("missing")), &[], 1),
             find(&n, &claim(n.clone()), &[axis("x", 1..=2), axis("x", 1..=2)], 1),

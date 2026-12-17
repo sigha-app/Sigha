@@ -32,6 +32,7 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::pi;
 use crate::elaborate;
 use crate::source::{self, Declaration, DeclarationKind, Diagnostic, Tactic};
+use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
 
 /// One rewrite rule: a theorem the kernel proves, read as `lhs = rhs` at fresh
 /// variables, together with the function that builds it at any terms.
@@ -189,7 +190,7 @@ pub(crate) fn match_pattern(
         (Term::Var(a), Term::Var(b)) => a == b,
         (Term::Lit(a), Term::Lit(b)) => a == b,
         (Term::Succ(a), Term::Succ(b)) => match_pattern(a, b, vars, bound),
-        (Term::Add(a, b), Term::Add(c, d)) | (Term::Mul(a, b), Term::Mul(c, d)) => {
+        (Term::add(a, b), Term::add(c, d)) | (Term::mul(a, b), Term::mul(c, d)) => {
             match_pattern(a, c, vars, bound) && match_pattern(b, d, vars, bound)
         }
         _ => false,
@@ -200,15 +201,14 @@ pub(crate) fn match_pattern(
 fn positions(term: &Term) -> Vec<Vec<Dir>> {
     let mut out = vec![Vec::new()];
     match term {
-        Term::Var(_) | Term::Lit(_) | Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => {}
+        Term::Var(_) | Term::Lit(_) | Term::App(_, _) => { }
         Term::Succ(a) => {
             for mut path in positions(a) {
                 path.insert(0, Dir::Left);
                 out.push(path);
             }
         }
-        Term::Add(a, b) | Term::Mul(a, b) => {
-            for mut path in positions(a) {
+        _ if add_parts(term).or_else(|| mul_parts(term)).is_some() => { let (a, b) = add_parts(term).or_else(|| mul_parts(term)).unwrap(); for mut path in positions(a) {
                 path.insert(0, Dir::Left);
                 out.push(path);
             }
@@ -225,8 +225,8 @@ fn subterm<'a>(term: &'a Term, path: &[Dir]) -> Option<&'a Term> {
     let mut current = term;
     for step in path {
         current = match (current, step) {
-            (Term::Add(a, _), Dir::Left) | (Term::Mul(a, _), Dir::Left) => a,
-            (Term::Add(_, b), Dir::Right) | (Term::Mul(_, b), Dir::Right) => b,
+            (Term::add(a, _), Dir::Left) | (Term::mul(a, _), Dir::Left) => a,
+            (Term::add(_, b), Dir::Right) | (Term::mul(_, b), Dir::Right) => b,
             (Term::Succ(a), Dir::Left) => a,
             _ => return None,
         };
@@ -239,17 +239,17 @@ fn replace(term: &Term, path: &[Dir], with: &Term) -> Option<Term> {
         return Some(with.clone());
     }
     match (term, path[0]) {
-        (Term::Add(a, b), Dir::Left) => {
-            Some(Term::Add(Box::new(replace(a, &path[1..], with)?), b.clone()))
+        (Term::add(a, b), Dir::Left) => {
+            Some(Term::add(replace(a, &path[1..], with)?, b.clone()))
         }
-        (Term::Add(a, b), Dir::Right) => {
-            Some(Term::Add(a.clone(), Box::new(replace(b, &path[1..], with)?)))
+        (Term::add(a, b), Dir::Right) => {
+            Some(Term::add(a.clone(), replace(b, &path[1..], with)?))
         }
-        (Term::Mul(a, b), Dir::Left) => {
-            Some(Term::Mul(Box::new(replace(a, &path[1..], with)?), b.clone()))
+        (Term::mul(a, b), Dir::Left) => {
+            Some(Term::mul(replace(a, &path[1..], with)?, b.clone()))
         }
-        (Term::Mul(a, b), Dir::Right) => {
-            Some(Term::Mul(a.clone(), Box::new(replace(b, &path[1..], with)?)))
+        (Term::mul(a, b), Dir::Right) => {
+            Some(Term::mul(a.clone(), replace(b, &path[1..], with)?))
         }
         (Term::Succ(a), Dir::Left) => {
             Some(Term::Succ(Box::new(replace(a, &path[1..], with)?)))
@@ -268,19 +268,19 @@ pub(crate) fn lift(term: &Term, path: &[Dir], hole: &Thm) -> Result<Thm, Error> 
         return Ok(hole.clone());
     }
     match (term, path[0]) {
-        (Term::Add(a, b), Dir::Left) => {
+        (Term::add(a, b), Dir::Left) => {
             let inner = lift(a, &path[1..], hole)?;
             recorder::add_congr(&inner, &recorder::refl(b)?)
         }
-        (Term::Add(a, b), Dir::Right) => {
+        (Term::add(a, b), Dir::Right) => {
             let inner = lift(b, &path[1..], hole)?;
             recorder::add_congr(&recorder::refl(a)?, &inner)
         }
-        (Term::Mul(a, b), Dir::Left) => {
+        (Term::mul(a, b), Dir::Left) => {
             let inner = lift(a, &path[1..], hole)?;
             recorder::mul_congr(&inner, &recorder::refl(b)?)
         }
-        (Term::Mul(a, b), Dir::Right) => {
+        (Term::mul(a, b), Dir::Right) => {
             let inner = lift(b, &path[1..], hole)?;
             recorder::mul_congr(&recorder::refl(a)?, &inner)
         }
@@ -338,7 +338,7 @@ fn numeral_steps(term: &Term) -> Vec<Step> {
                 _ => { sigha_base::law!(catchall); None }
             },
             // Lit a + Lit b = Lit (a + b), and the same for *.
-            Term::Add(a, b) => match (a.as_ref(), b.as_ref()) {
+            _ if add_parts(subject).is_some() => { let (a, b) = add_parts(subject).unwrap(); match (a.as_ref(), b.as_ref()) {
                 (Term::Lit(x), Term::Lit(y)) => recorder::eval_lit(recorder::Op::Add, *x, *y).ok().map(|t| {
                     let next = match t.concl() {
                         Prop::Eq(_, to) => to.clone(),
@@ -347,8 +347,8 @@ fn numeral_steps(term: &Term) -> Vec<Step> {
                     (next, t, None, false)
                 }),
                 _ => { sigha_base::law!(catchall); None }
-            },
-            Term::Mul(a, b) => match (a.as_ref(), b.as_ref()) {
+            } },
+            _ if mul_parts(subject).is_some() => { let (a, b) = mul_parts(subject).unwrap(); match (a.as_ref(), b.as_ref()) {
                 (Term::Lit(x), Term::Lit(y)) => recorder::eval_lit(recorder::Op::Mul, *x, *y).ok().map(|t| {
                     let next = match t.concl() {
                         Prop::Eq(_, to) => to.clone(),
@@ -357,7 +357,7 @@ fn numeral_steps(term: &Term) -> Vec<Step> {
                     (next, t, None, false)
                 }),
                 _ => { sigha_base::law!(catchall); None }
-            },
+            } },
             _ => { sigha_base::law!(catchall); None }
         };
         let Some((next, proof, rule, reversed)) = built else { continue };
@@ -455,7 +455,7 @@ fn hypothesis_steps(term: &Term, assumed: &[Prop]) -> Vec<Step> {
 fn summands(e: &Term) -> Vec<Term> {
     let mut out = Vec::new();
     let mut current = e;
-    while let Term::Add(left, right) = current {
+    while let Term::add(left, right) = current {
         out.push((**left).clone());
         current = right;
     }
@@ -466,8 +466,8 @@ fn summands(e: &Term) -> Vec<Term> {
 /// The sum without `d` on the right, when the last summand is exactly `d`.
 fn strip_sum(e: &Term, d: &Term) -> Option<Term> {
     match e {
-        Term::Add(left, right) if **right == *d => Some((**left).clone()),
-        Term::Add(left, right) => Some(Term::Add(left.clone(), Box::new(strip_sum(right, d)?))),
+        _ if add_parts(e).map(|(_, r)| r == d).unwrap_or(false) => { let (left, _) = add_parts(e).unwrap(); Some(left.clone()) },
+        _ if add_parts(e).is_some() => { let (left, right) = add_parts(e).unwrap(); Some(Term::add(left.clone(), strip_sum(right, d)?)) },
         _ => {
             sigha_base::law!(catchall);
             None
@@ -481,9 +481,9 @@ pub(crate) fn key(term: &Term) -> String {
         Term::Var(name) => format!("v{name}"),
         Term::Lit(n) => format!("#{n}"),
         Term::Succ(a) => format!("S({})", key(a)),
-        Term::Add(a, b) => format!("+({},{})", key(a), key(b)),
-        Term::Mul(a, b) => format!("*({},{})", key(a), key(b)),
-        Term::Apply(head, args) => {
+        _ if add_parts(term).is_some() => { let (a, b) = add_parts(term).unwrap(); format!("+({},{})", key(a), key(b)) },
+        _ if mul_parts(term).is_some() => { let (a, b) = mul_parts(term).unwrap(); format!("*({},{})", key(a), key(b)) },
+        _ if apply_parts(term).is_some() => { let (head, args) = apply_parts(term).unwrap(); 
             let mut out = format!("@{}(", key(head));
             for arg in args {
                 out.push_str(&key(arg));
@@ -492,7 +492,7 @@ pub(crate) fn key(term: &Term) -> String {
             out.push(')');
             out
         }
-        Term::App(name, args) | Term::Sym(name, args) => {
+        Term::App(_, _) if sym_parts(term).is_some() => { let (name, args) = sym_parts(term).unwrap(); 
             let mut out = format!("a{name}(");
             for arg in args {
                 out.push_str(&key(arg));
@@ -696,12 +696,12 @@ fn polynomial(term: &Term) -> Option<Term> {
 fn monomials(term: &Term) -> Option<Vec<Vec<Term>>> {
     match term {
         Term::Var(name) => Some(vec![vec![Term::var(name)]]),
-        Term::Add(a, b) => {
+        _ if add_parts(term).is_some() => { let (a, b) = add_parts(term).unwrap(); 
             let mut out = monomials(a)?;
             out.extend(monomials(b)?);
             Some(out)
         }
-        Term::Mul(a, b) => {
+        _ if mul_parts(term).is_some() => { let (a, b) = mul_parts(term).unwrap(); 
             let left = monomials(a)?;
             let right = monomials(b)?;
             let mut out = Vec::new();
@@ -810,9 +810,9 @@ const NORMAL_TERM_LIMIT: usize = 768;
 /// The number of nodes in a term, which is what one exchange costs to rebuild.
 fn nodes(term: &Term) -> usize {
     match term {
-        Term::Var(_) | Term::Lit(_) | Term::App(_, _) | Term::Sym(_, _) | Term::Apply(_, _) => 1,
+        Term::Var(_) | Term::Lit(_) | Term::App(_, _) => { 1 },
         Term::Succ(a) => 1 + nodes(a),
-        Term::Add(a, b) | Term::Mul(a, b) => 1 + nodes(a) + nodes(b),
+        _ if add_parts(term).or_else(|| mul_parts(term)).is_some() => { let (a, b) = add_parts(term).or_else(|| mul_parts(term)).unwrap(); 1 + nodes(a) + nodes(b) },
     }
 }
 
@@ -1027,7 +1027,7 @@ fn expand_mul(
 /// the order of their monomials have the same `key` once the lists are sorted.
 fn expand(term: &Term) -> Result<(Vec<Vec<Term>>, Thm), Error> {
     match term {
-        Term::Add(a, b) => {
+        _ if add_parts(term).is_some() => { let (a, b) = add_parts(term).unwrap(); 
             let (left, left_proof) = expand(a)?;
             let (right, right_proof) = expand(b)?;
             let mut monomials = left.clone();
@@ -1043,7 +1043,7 @@ fn expand(term: &Term) -> Result<(Vec<Vec<Term>>, Thm), Error> {
             let app = append(&mono_terms(&left)?, &mono_terms(&right)?)?;
             Ok((monomials, recorder::trans(&joined, &app)?))
         }
-        Term::Mul(a, b) => {
+        _ if mul_parts(term).is_some() => { let (a, b) = mul_parts(term).unwrap(); 
             let (left, left_proof) = expand(a)?;
             let (right, right_proof) = expand(b)?;
             if left.len() * right.len() > POLY_LIMIT {
@@ -2315,8 +2315,8 @@ def length (xs : List) : Nat := match xs with
         assert_eq!(function.cases.len(), 2);
 
         // It computes: `length(cons(7, nil))` is `1`, by delta and iota.
-        let cons = Term::Sym("cons".to_string(), vec![Term::lit(7), Term::Sym("nil".to_string(), vec![])]);
-        let call = Term::Sym("length".to_string(), vec![cons]);
+        let cons = Term::sym("cons".to_string(), vec![Term::lit(7), Term::sym("nil".to_string(), vec![])]);
+        let call = Term::sym("length".to_string(), vec![cons]);
         assert_eq!(
             env.normalize(&call).expect("it normalizes"),
             Term::lit(1),

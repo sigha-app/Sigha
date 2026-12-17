@@ -101,3 +101,47 @@ fn call_parts<'a>(t: &'a Term, name: &str) -> Option<(&'a Term, &'a Term)> {
         _ => None,
     }
 }
+
+impl Term {
+    /// `name(a, b)`: a constructor or a definition applied to its arguments.
+    ///
+    /// The old term language had two applied shapes, `App` for a definition and
+    /// `Sym` for a constructor, and a proof written against either one says the
+    /// same thing here: an application whose head is the name. The two
+    /// constructors stay as sugar so a call site keeps its shape.
+    pub fn sym(name: impl Into<String>, args: Vec<Term>) -> Term {
+        let name: String = name.into();
+        Term::call(&name, args)
+    }
+
+    /// `f(a, b)` with a term in head position, which is how a variable of
+    /// function type applies.
+    pub fn apply(head: Term, args: Vec<Term>) -> Term {
+        Term::App(Box::new(head), args)
+    }
+}
+
+/// The name and the arguments of `name(a, b)`, when the head is a name.
+///
+/// The term-side twin of `add_parts`, for a reader that wants the two halves of
+/// an applied constructor or definition.
+pub fn sym_parts(t: &Term) -> Option<(&str, &[Term])> {
+    let Term::App(head, args) = t else {
+        return None;
+    };
+    match head.as_ref() {
+        Term::Name(n) => Some((n.as_str(), args.as_slice())),
+        _ => None,
+    }
+}
+
+/// The head and the arguments of an application whose head is not a name.
+pub fn apply_parts(t: &Term) -> Option<(&Term, &[Term])> {
+    let Term::App(head, args) = t else {
+        return None;
+    };
+    match head.as_ref() {
+        Term::Name(_) => None,
+        h => Some((h, args.as_slice())),
+    }
+}

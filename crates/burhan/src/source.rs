@@ -457,8 +457,8 @@ fn encode_term(term: &Term) -> String {
     match term {
         Term::NatLit(value) => value.to_string(),
         Term::Ident(name) => name.clone(),
-        Term::Add(left, right) => format!("({} + {})", encode_term(left), encode_term(right)),
-        Term::Mul(left, right) => format!("({} * {})", encode_term(left), encode_term(right)),
+        _ if add_parts(term).is_some() => { let (left, right) = add_parts(term).unwrap(); format!("({} + {})", encode_term(left), encode_term(right)) },
+        _ if mul_parts(term).is_some() => { let (left, right) = mul_parts(term).unwrap(); format!("({} * {})", encode_term(left), encode_term(right)) },
         Term::Pow(left, right) => format!("({} ^ {})", encode_term(left), encode_term(right)),
         Term::Succ(inner) => format!("S({})", encode_term(inner)),
         Term::Eq(left, right) => format!("({} = {})", encode_term(left), encode_term(right)),
@@ -780,7 +780,7 @@ fn parse_sum(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
         c.skip_space();
         if c.peek() == Some('+') {
             c.advance();
-            left = Term::Add(Box::new(left), Box::new(parse_product(c)?));
+            left = Term::add(left, parse_product(c)?);
         } else {
             break;
         }
@@ -794,7 +794,7 @@ fn parse_product(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
         c.skip_space();
         if c.peek() == Some('*') {
             c.advance();
-            left = Term::Mul(Box::new(left), Box::new(parse_power(c)?));
+            left = Term::mul(left, parse_power(c)?);
         } else {
             break;
         }

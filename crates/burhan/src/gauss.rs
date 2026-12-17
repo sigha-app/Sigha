@@ -50,6 +50,8 @@
 
 use crate::kernel::{Error, Term, Thm};
 use crate::recorder::all_intro;
+use crate::recorder::nat_env;
+use crate::term_ops::{mul_parts};
 use std::collections::BTreeMap;
 
 /// An integer: `first - second`.
@@ -101,7 +103,7 @@ fn z_mul(a: &Z, b: &Z) -> Z {
 fn split_term(term: &Term) -> (u128, Vec<Term>) {
     fn walk(term: &Term, coefficient: &mut u128, atoms: &mut Vec<Term>) {
         match term {
-            Term::Mul(a, b) => {
+            _ if mul_parts(term).is_some() => { let (a, b) = mul_parts(term).unwrap(); 
                 walk(a, coefficient, atoms);
                 walk(b, coefficient, atoms);
             }
@@ -233,7 +235,7 @@ pub fn shear_transports_representation() -> Result<Thm, Error> {
     let right = evaluate(&shear(&f, &q), &x, &y);
     let mut theorem = crate::t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
     for name in NAMES.iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -246,7 +248,7 @@ pub fn shear_inverse_b() -> Result<Thm, Error> {
     let back = shear(&once, &z_neg(&q));
     let mut theorem = crate::t2::z_eq_by_identity(&back.b.0, &back.b.1, &f.b.0, &f.b.1)?;
     for name in NAMES.iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -259,7 +261,7 @@ pub fn shear_inverse_c() -> Result<Thm, Error> {
     let back = shear(&once, &z_neg(&q));
     let mut theorem = crate::t2::z_eq_by_identity(&back.c.0, &back.c.1, &f.c.0, &f.c.1)?;
     for name in NAMES.iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -283,7 +285,7 @@ pub fn shear_one_pulls_a_witness() -> Result<Thm, Error> {
     let right = evaluate(&sheared, &x, &y);
     let mut theorem = crate::t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
     for name in ["x1", "x2", "y1", "y2"] {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -305,7 +307,7 @@ pub fn shear_inverse_one_pulls_a_witness() -> Result<Thm, Error> {
     let right = evaluate(&back, &x, &y);
     let mut theorem = crate::t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
     for name in ["x1", "x2", "y1", "y2"] {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -328,7 +330,7 @@ pub fn shear_two_pulls_a_witness() -> Result<Thm, Error> {
     let right = evaluate(&twice, &x, &y);
     let mut theorem = crate::t2::z_eq_by_identity(&left.0, &left.1, &right.0, &right.1)?;
     for name in ["x1", "x2", "y1", "y2"] {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -339,7 +341,7 @@ pub fn disc_is_preserved_by_the_shear() -> Result<Thm, Error> {
     let (f, q, _, _) = form_vars();
     let mut theorem = crate::t2::z_eq_by_identity(&disc(&shear(&f, &q)).0, &disc(&shear(&f, &q)).1, &disc(&f).0, &disc(&f).1)?;
     for name in NAMES.iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }
@@ -349,7 +351,7 @@ pub fn disc_is_preserved_by_the_rotation() -> Result<Thm, Error> {
     let (f, _, _, _) = form_vars();
     let mut theorem = crate::t2::z_eq_by_identity(&disc(&rotate(&f)).0, &disc(&rotate(&f)).1, &disc(&f).0, &disc(&f).1)?;
     for name in NAMES.iter().rev() {
-        theorem = all_intro(name, &theorem)?;
+        theorem = all_intro(nat_env(), name, &theorem)?;
     }
     Ok(theorem)
 }

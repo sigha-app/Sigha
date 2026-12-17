@@ -57,6 +57,7 @@
 
 use crate::kernel::{self, Error, Term as KTerm, Prop, Thm};
 use crate::peano;
+use crate::recorder::nat_env;
 
 /// The most steps `normalize` takes before it refuses.
 ///
@@ -1213,7 +1214,7 @@ fn expr_of(t: &Term) -> Result<Term, Error> {
             for a in args {
                 out.push(expr_of(a)?);
             }
-            Ok(Term::Sym(name.clone(), out))
+            Ok(Term::sym(name.clone(), out))
         }
         _ => Err(Error::Shape(
             "subst: only a variable, a numeral, a successor or a constructor goes into an embedded proposition",
@@ -1585,7 +1586,7 @@ pub fn show(t: &Term) -> String {
         Node::Sound(_, _, x, y, _) => format!("sound({}, {})", show(x), show(y)),
         Node::Lift(_, _, _, f, _, q) => format!("lift({}, {})", show(f), show(q)),
         Node::Id(a, x, y) => format!("Id({}, {}, {})", show(a), show(x), show(y)),
-        Node::Refl(t) => format!("refl({})", show(t)),
+        Node::Refl(t) => format!("refl(nat_env(), {})", show(t)),
         Node::J(_, _, _, p) => format!("J({})", show(p)),
         Node::Add(a, b) => format!("({} + {})", show(a), show(b)),
         Node::Mul(a, b) => format!("({} * {})", show(a), show(b)),
@@ -2389,10 +2390,7 @@ mod tests {
         let ctx = Ctx::with_env(env.clone());
         let c3 = Term::declared("C3");
         let code = |t: &Term| {
-            Term::Sym(
-                c3::CODE.to_string(),
-                vec![expr_of(t).expect("the term is a kernel term")],
-            )
+            Term::sym(c3::CODE.to_string(), vec![expr_of(t).expect("the term is a kernel term")])
         };
         let eq_at = |t: &Term, n: u128| Prop::Eq(code(t), Term::lit(n));
         let inner = |t: &Term| Prop::Or(Box::new(eq_at(t, 1)), Box::new(eq_at(t, 2)));
@@ -2618,7 +2616,7 @@ mod tests {
 
     #[test]
     fn a_theorem_under_a_hypothesis_is_not_a_proof_atom() {
-        let t = assume(Prop::False).unwrap();
+        let t = assume(nat_env(), Prop::False).unwrap();
         assert!(Term::proof(&t).is_err());
         assert!(Term::all(&t).is_err());
     }

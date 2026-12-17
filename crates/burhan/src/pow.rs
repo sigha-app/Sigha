@@ -37,60 +37,60 @@ pub fn pow_unique(a: &Term) -> Result<Thm, Error> {
 
     let base = {
         let at_zero = Prop::Pow(a.clone(), Term::Lit(0), Term::var("c"));
-        let h1 = assume(at_zero.clone())?;
-        let h2 = assume(Prop::Pow(a.clone(), Term::Lit(0), Term::var("__c")))?;
+        let h1 = assume(nat_env(), at_zero.clone())?;
+        let h2 = assume(nat_env(), Prop::Pow(a.clone(), Term::Lit(0), Term::var("__c")))?;
         let one = pow_zero_inv(&h1)?; // c = 1
-        let one_again = sym(&pow_zero_inv(&h2)?)?; // 1 = __c
-        let same = trans(&one, &one_again)?; // c = __c
-        let t = imp_intro(&Prop::Pow(a.clone(), Term::Lit(0), Term::var("__c")), &same)?;
-        let t = imp_intro(&at_zero, &t)?;
-        all_intro("c", &all_intro("__c", &t)?)?
+        let one_again = sym(nat_env(), &pow_zero_inv(&h2)?)?; // 1 = __c
+        let same = trans(nat_env(), &one, &one_again)?; // c = __c
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), Term::Lit(0), Term::var("__c")), &same)?;
+        let t = imp_intro(nat_env(), &at_zero, &t)?;
+        all_intro(nat_env(), "c", &all_intro(nat_env(), "__c", &t)?)?
     };
 
     let step = {
-        let ih = assume(p.clone())?;
+        let ih = assume(nat_env(), p.clone())?;
         let exponent = Term::Succ(Box::new(b.clone()));
         let c = Term::var("c");
         let other = Term::var("__c");
         let first = Term::var("__d1");
         let second = Term::var("__d2");
 
-        let h1 = assume(Prop::Pow(a.clone(), exponent.clone(), c.clone()))?;
-        let h2 = assume(Prop::Pow(a.clone(), exponent.clone(), other.clone()))?;
+        let h1 = assume(nat_env(), Prop::Pow(a.clone(), exponent.clone(), c.clone()))?;
+        let h2 = assume(nat_env(), Prop::Pow(a.clone(), exponent.clone(), other.clone()))?;
         let opened1 = pow_succ_inv(&h1)?;
         let assumed1 = assumed_body(&opened1, "__d1")?;
         let branch1 = {
-            let and1 = assume(assumed1.clone())?;
-            let pow1 = and_elim_left(&and1)?; // Pow(a, b, __d1)
-            let mul1 = and_elim_right(&and1)?; // __d1 * a = c
+            let and1 = assume(nat_env(), assumed1.clone())?;
+            let pow1 = and_elim_left(nat_env(), &and1)?; // Pow(a, b, __d1)
+            let mul1 = and_elim_right(nat_env(), &and1)?; // __d1 * a = c
 
             let opened2 = pow_succ_inv(&h2)?;
             let assumed2 = assumed_body(&opened2, "__d2")?;
             let branch2 = {
-                let and2 = assume(assumed2.clone())?;
-                let pow2 = and_elim_left(&and2)?; // Pow(a, b, __d2)
-                let mul2 = and_elim_right(&and2)?; // __d2 * a = __c
+                let and2 = assume(nat_env(), assumed2.clone())?;
+                let pow2 = and_elim_left(nat_env(), &and2)?; // Pow(a, b, __d2)
+                let mul2 = and_elim_right(nat_env(), &and2)?; // __d2 * a = __c
 
                 // The induction hypothesis at the two exponents below.
-                let ih1 = all_elim(&ih, &first)?;
-                let ih2 = all_elim(&ih1, &second)?;
-                let exponents_equal = imp_elim(&imp_elim(&ih2, &pow1)?, &pow2)?; // __d1 = __d2
-                let products_equal = mul_congr(&exponents_equal, &refl(a)?)?; // __d1*a = __d2*a
+                let ih1 = all_elim(nat_env(), &ih, &first)?;
+                let ih2 = all_elim(nat_env(), &ih1, &second)?;
+                let exponents_equal = imp_elim(nat_env(), &imp_elim(nat_env(), &ih2, &pow1)?, &pow2)?; // __d1 = __d2
+                let products_equal = mul_congr(nat_env(), &exponents_equal, &refl(nat_env(), a)?)?; // __d1*a = __d2*a
 
                 // c = __d1*a = __d2*a = __c
-                let left = sym(&mul1)?;
-                let same = trans(&trans(&left, &products_equal)?, &mul2)?; // c = __c
-                exists_elim(&opened2, "__d2", &same)?
+                let left = sym(nat_env(), &mul1)?;
+                let same = trans(nat_env(), &trans(nat_env(), &left, &products_equal)?, &mul2)?; // c = __c
+                exists_elim(nat_env(), &opened2, "__d2", &same)?
             };
-            exists_elim(&opened1, "__d1", &branch2)?
+            exists_elim(nat_env(), &opened1, "__d1", &branch2)?
         };
 
-        let t = imp_intro(&Prop::Pow(a.clone(), exponent.clone(), other), &branch1)?;
-        let t = imp_intro(&Prop::Pow(a.clone(), exponent.clone(), c), &t)?;
-        all_intro("c", &all_intro("__c", &t)?)?
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), exponent.clone(), other), &branch1)?;
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), exponent.clone(), c), &t)?;
+        all_intro(nat_env(), "c", &all_intro(nat_env(), "__c", &t)?)?
     };
 
-    induction("b", &p, &base, &step)
+    induction(nat_env(), "b", &p, &base, &step)
 }
 
 /// The statement `forall c c'. (Pow(a, b, c) -> (Pow(a, b, c') -> c = c'))`.
@@ -133,7 +133,7 @@ pub fn pow_at(a: u128, b: u128) -> Result<Thm, Error> {
         let next = value
             .checked_mul(a)
             .ok_or(Error::Numeral("pow_at: the value exceeds u128, refused"))?;
-        let product = eval_lit(Op::Mul, value, a)?; // value * a = next
+        let product = eval_lit(nat_env(), Op::Mul, value, a)?; // value * a = next
         value = next;
         t = pow_succ(&t, &product)?;
     }
@@ -197,53 +197,53 @@ pub fn pow_add_all() -> Result<Thm, Error> {
 
     // q = 0: the value is one, so `x*1` is `x`, and `p + 0` is `p`.
     let base = {
-        let h1 = assume(hx.clone())?;
-        let h2 = assume(Prop::Pow(a.clone(), Term::lit(0), y.clone()))?;
+        let h1 = assume(nat_env(), hx.clone())?;
+        let h2 = assume(nat_env(), Prop::Pow(a.clone(), Term::lit(0), y.clone()))?;
         let y_is_one = pow_zero_inv(&h2)?; // y = 1
         let one = Term::lit(1);
-        let t = pow_congr(&sym(&add_zero_at(&p_)?)?, &h1)?; // Pow(a, p+0, x)
-        let t = pow_congr(&sym(&crate::divmod::mul_one(&x)?)?, &t)?; // Pow(a, p+0, x*1)
-        let t = pow_congr(&sym(&y_is_one)?, &t)?; // Pow(a, p+0, x*y)
-        let t = imp_intro(&Prop::Pow(a.clone(), Term::lit(0), y.clone()), &t)?;
-        let t = imp_intro(&hx, &t)?;
+        let t = pow_congr(nat_env(), &sym(nat_env(), &add_zero_at(&p_)?)?, &h1)?; // Pow(a, p+0, x)
+        let t = pow_congr(nat_env(), &sym(nat_env(), &crate::divmod::mul_one(&x)?)?, &t)?; // Pow(a, p+0, x*1)
+        let t = pow_congr(nat_env(), &sym(nat_env(), &y_is_one)?, &t)?; // Pow(a, p+0, x*y)
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), Term::lit(0), y.clone()), &t)?;
+        let t = imp_intro(nat_env(), &hx, &t)?;
         let _ = one;
-        all_intro("__py", &t)?
+        all_intro(nat_env(), "__py", &t)?
     };
 
     // q = S(q): the power rule hands back the previous value, and one more
     // `pow_succ` puts the base back on the right.
     let step = {
-        let ih = assume(p.clone())?;
+        let ih = assume(nat_env(), p.clone())?;
         let sq = Term::Succ(Box::new(q.clone()));
-        let h1 = assume(hx.clone())?;
-        let h2 = assume(Prop::Pow(a.clone(), sq.clone(), y.clone()))?;
+        let h1 = assume(nat_env(), hx.clone())?;
+        let h2 = assume(nat_env(), Prop::Pow(a.clone(), sq.clone(), y.clone()))?;
         let d0 = Term::var("d0");
         let body = {
-            let both = assume(Prop::And(
+            let both = assume(nat_env(), Prop::And(
                 Box::new(Prop::Pow(a.clone(), q.clone(), d0.clone())),
                 Box::new(Prop::Eq(d0.clone() * a.clone(), y.clone())),
             ))?;
-            let older = and_elim_left(&both)?; // Pow(a, q, d0)
-            let product = and_elim_right(&both)?; // d0*a = y
-            let ih_at = all_elim(&ih, &d0)?; // the hypothesis at the value the rule handed back
-            let at_d0 = imp_elim(&imp_elim(&ih_at, &h1)?, &older)?; // Pow(a, p+q, x*d0)
+            let older = and_elim_left(nat_env(), &both)?; // Pow(a, q, d0)
+            let product = and_elim_right(nat_env(), &both)?; // d0*a = y
+            let ih_at = all_elim(nat_env(), &ih, &d0)?; // the hypothesis at the value the rule handed back
+            let at_d0 = imp_elim(nat_env(), &imp_elim(nat_env(), &ih_at, &h1)?, &older)?; // Pow(a, p+q, x*d0)
             let times_a = chain(&[
                 mul_assoc_at(&x, &d0, &a)?,           // (x*d0)*a = x*(d0*a)
-                mul_congr(&refl(&x)?, &product)?,     // x*(d0*a) = x*y
+                mul_congr(nat_env(), &refl(nat_env(), &x)?, &product)?,     // x*(d0*a) = x*y
             ])?;
             let up = pow_succ(&at_d0, &times_a)?; // Pow(a, S(p+q), x*y)
-            pow_congr(&sym(&add_succ_at(&p_, &q)?)?, &up)? // Pow(a, p+S(q), x*y)
+            pow_congr(nat_env(), &sym(nat_env(), &add_succ_at(&p_, &q)?)?, &up)? // Pow(a, p+S(q), x*y)
         };
         // the existential is opened first, so that `h2` itself is in the
         // hypotheses the arrows below discharge
-        let opened = exists_elim(&pow_succ_inv(&h2)?, "d0", &body)?;
-        let t = imp_intro(&Prop::Pow(a.clone(), sq.clone(), y.clone()), &opened)?;
-        let t = imp_intro(&hx, &t)?;
-        all_intro("__py", &t)?
+        let opened = exists_elim(nat_env(), &pow_succ_inv(&h2)?, "d0", &body)?;
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), sq.clone(), y.clone()), &opened)?;
+        let t = imp_intro(nat_env(), &hx, &t)?;
+        all_intro(nat_env(), "__py", &t)?
     };
 
     // `p` already binds `__py`, so the induction leaves it in place
-    let t = induction("__pq", &p, &base, &step)?;
+    let t = induction(nat_env(), "__pq", &p, &base, &step)?;
     close!(t, "__pa", "__pp", "__px")
 }
 
@@ -285,52 +285,52 @@ pub fn pow_associative() -> Result<Thm, Error> {
     let p = at(&n);
 
     let base = {
-        let h1 = assume(outer.clone())?;
-        let h2 = assume(Prop::Pow(b.clone(), Term::lit(0), c.clone()))?;
+        let h1 = assume(nat_env(), outer.clone())?;
+        let h2 = assume(nat_env(), Prop::Pow(b.clone(), Term::lit(0), c.clone()))?;
         let c_is_one = pow_zero_inv(&h2)?; // c = 1
         let t = pow_zero(&a)?; // Pow(a, 0, 1)
-        let t = pow_congr(&sym(&mul_zero_at(&m)?)?, &t)?; // Pow(a, m*0, 1)
-        let t = pow_congr(&sym(&c_is_one)?, &t)?; // Pow(a, m*0, c)
+        let t = pow_congr(nat_env(), &sym(nat_env(), &mul_zero_at(&m)?)?, &t)?; // Pow(a, m*0, 1)
+        let t = pow_congr(nat_env(), &sym(nat_env(), &c_is_one)?, &t)?; // Pow(a, m*0, c)
         // the outer power is not needed at zero, so it rides along in a
         // conjunction: `induction` wants the step to assume it, and the arrow
         // has to discharge something the premise carries.
-        let t = and_elim_right(&and_intro(&h1, &t)?)?;
-        let t = imp_intro(&Prop::Pow(b.clone(), Term::lit(0), c.clone()), &t)?;
-        let t = imp_intro(&outer, &t)?;
-        all_intro("c", &t)?
+        let t = and_elim_right(nat_env(), &and_intro(nat_env(), &h1, &t)?)?;
+        let t = imp_intro(nat_env(), &Prop::Pow(b.clone(), Term::lit(0), c.clone()), &t)?;
+        let t = imp_intro(nat_env(), &outer, &t)?;
+        all_intro(nat_env(), "c", &t)?
     };
 
     let step = {
-        let ih = assume(p.clone())?;
+        let ih = assume(nat_env(), p.clone())?;
         let sn = Term::Succ(Box::new(n.clone()));
-        let h1 = assume(outer.clone())?;
-        let h2 = assume(Prop::Pow(b.clone(), sn.clone(), c.clone()))?;
+        let h1 = assume(nat_env(), outer.clone())?;
+        let h2 = assume(nat_env(), Prop::Pow(b.clone(), sn.clone(), c.clone()))?;
         let d0 = Term::var("d0");
         let body = {
-            let both = assume(Prop::And(
+            let both = assume(nat_env(), Prop::And(
                 Box::new(Prop::Pow(b.clone(), n.clone(), d0.clone())),
                 Box::new(Prop::Eq(d0.clone() * b.clone(), c.clone())),
             ))?;
-            let older = and_elim_left(&both)?; // Pow(b, n, d0)
-            let product = and_elim_right(&both)?; // d0*b = c
-            let ih_at = all_elim(&ih, &d0)?;
-            let inner = imp_elim(&imp_elim(&ih_at, &h1)?, &older)?; // Pow(a, m*n, d0)
+            let older = and_elim_left(nat_env(), &both)?; // Pow(b, n, d0)
+            let product = and_elim_right(nat_env(), &both)?; // d0*b = c
+            let ih_at = all_elim(nat_env(), &ih, &d0)?;
+            let inner = imp_elim(nat_env(), &imp_elim(nat_env(), &ih_at, &h1)?, &older)?; // Pow(a, m*n, d0)
             let summed = pow_add_at(&a, &(m.clone() * n.clone()), &d0, &m, &b)?;
-            let summed = imp_elim(&imp_elim(&summed, &inner)?, &h1)?; // Pow(a, m*n+m, d0*b)
-            let t = pow_congr(&product, &summed)?; // Pow(a, m*n+m, c)
-            pow_congr(&sym(&mul_succ_at(&m, &n)?)?, &t)? // Pow(a, m*S(n), c)
+            let summed = imp_elim(nat_env(), &imp_elim(nat_env(), &summed, &inner)?, &h1)?; // Pow(a, m*n+m, d0*b)
+            let t = pow_congr(nat_env(), &product, &summed)?; // Pow(a, m*n+m, c)
+            pow_congr(nat_env(), &sym(nat_env(), &mul_succ_at(&m, &n)?)?, &t)? // Pow(a, m*S(n), c)
         };
-        let opened = exists_elim(&pow_succ_inv(&h2)?, "d0", &body)?;
-        let t = imp_intro(&Prop::Pow(b.clone(), sn.clone(), c.clone()), &opened)?;
-        let t = imp_intro(&outer, &t)?;
-        all_intro("c", &t)?
+        let opened = exists_elim(nat_env(), &pow_succ_inv(&h2)?, "d0", &body)?;
+        let t = imp_intro(nat_env(), &Prop::Pow(b.clone(), sn.clone(), c.clone()), &opened)?;
+        let t = imp_intro(nat_env(), &outer, &t)?;
+        all_intro(nat_env(), "c", &t)?
     };
 
     // `p` already binds `c`, so the induction leaves it in place
-    let t = induction("n", &p, &base, &step)?;
-    let t = all_intro("b", &t)?;
-    let t = all_intro("m", &t)?;
-    all_intro("a", &t)
+    let t = induction(nat_env(), "n", &p, &base, &step)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    let t = all_intro(nat_env(), "m", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// The statement of monotonicity at one witness: `m <= n` with `k` the amount by
@@ -391,87 +391,87 @@ pub fn pow_monotone() -> Result<Thm, Error> {
 
     // k = 0: the exponents are equal, so the values are equal.
     let base = {
-        let h_le = assume(Prop::Le(m.clone(), n.clone(), Term::lit(0)))?;
-        let h_small = assume(Prop::Pow(a.clone(), m.clone(), b.clone()))?;
-        let h_big = assume(Prop::Pow(a.clone(), n.clone(), c.clone()))?;
-        let m_is_n = chain(&[sym(&add_zero_at(&m)?)?, le_elim(&h_le)?])?; // m = n
-        let h_big_at_m = pow_congr(&sym(&m_is_n)?, &h_big)?; // Pow(a, m, c)
+        let h_le = assume(nat_env(), Prop::Le(m.clone(), n.clone(), Term::lit(0)))?;
+        let h_small = assume(nat_env(), Prop::Pow(a.clone(), m.clone(), b.clone()))?;
+        let h_big = assume(nat_env(), Prop::Pow(a.clone(), n.clone(), c.clone()))?;
+        let m_is_n = chain(&[sym(nat_env(), &add_zero_at(&m)?)?, le_elim(nat_env(), &h_le)?])?; // m = n
+        let h_big_at_m = pow_congr(nat_env(), &sym(nat_env(), &m_is_n)?, &h_big)?; // Pow(a, m, c)
         let unique = pow_unique(&a)?;
         let unique = at!(unique, &m, &b, &c)?;
-        let b_is_c = imp_elim(&imp_elim(&unique, &h_small)?, &h_big_at_m)?;
+        let b_is_c = imp_elim(nat_env(), &imp_elim(nat_env(), &unique, &h_small)?, &h_big_at_m)?;
         let zero_witnesses = chain(&[add_zero_at(&b)?, b_is_c])?; // b + 0 = c
-        let le = le_intro(&b, &c, &Term::lit(0), &zero_witnesses)?;
-        let t = exists_intro(&Prop::Le(b.clone(), c.clone(), w.clone()), "w", &Term::lit(0), &le)?;
-        let t = imp_intro(&Prop::Pow(a.clone(), n.clone(), c.clone()), &t)?;
-        let t = imp_intro(&Prop::Pow(a.clone(), m.clone(), b.clone()), &t)?;
-        let t = imp_intro(&Prop::Le(m.clone(), n.clone(), Term::lit(0)), &t)?;
-        let t = all_intro("c", &t)?;
-        let t = all_intro("b", &t)?;
-        all_intro("n", &t)?
+        let le = le_intro(nat_env(), &b, &c, &Term::lit(0), &zero_witnesses)?;
+        let t = exists_intro(nat_env(), &Prop::Le(b.clone(), c.clone(), w.clone()), "w", &Term::lit(0), &le)?;
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), n.clone(), c.clone()), &t)?;
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), m.clone(), b.clone()), &t)?;
+        let t = imp_intro(nat_env(), &Prop::Le(m.clone(), n.clone(), Term::lit(0)), &t)?;
+        let t = all_intro(nat_env(), "c", &t)?;
+        let t = all_intro(nat_env(), "b", &t)?;
+        all_intro(nat_env(), "n", &t)?
     };
 
     // k = S(k): one more `pow_succ` on the outer power, and the witness grows by
     // `d*j`.
     let step = {
-        let ih = assume(p.clone())?;
+        let ih = assume(nat_env(), p.clone())?;
         let sk = Term::Succ(Box::new(k.clone()));
-        let h_le = assume(Prop::Le(m.clone(), n.clone(), sk.clone()))?;
-        let h_small = assume(Prop::Pow(a.clone(), m.clone(), b.clone()))?;
-        let h_big = assume(Prop::Pow(a.clone(), n.clone(), c.clone()))?;
+        let h_le = assume(nat_env(), Prop::Le(m.clone(), n.clone(), sk.clone()))?;
+        let h_small = assume(nat_env(), Prop::Pow(a.clone(), m.clone(), b.clone()))?;
+        let h_big = assume(nat_env(), Prop::Pow(a.clone(), n.clone(), c.clone()))?;
         let d0 = Term::var("d0");
         let w0 = Term::var("w0");
 
         // n is `S(m + k)`, so the power at `n` is one step above the power at
         // `m + k`.
-        let succ_is_n = chain(&[sym(&add_succ_at(&m, &k)?)?, le_elim(&h_le)?])?;
-        let h_big_shifted = pow_congr(&sym(&succ_is_n)?, &h_big)?; // Pow(a, S(m+k), c)
+        let succ_is_n = chain(&[sym(nat_env(), &add_succ_at(&m, &k)?)?, le_elim(nat_env(), &h_le)?])?;
+        let h_big_shifted = pow_congr(nat_env(), &sym(nat_env(), &succ_is_n)?, &h_big)?; // Pow(a, S(m+k), c)
 
         let after_d0 = {
-            let both = assume(Prop::And(
+            let both = assume(nat_env(), Prop::And(
                 Box::new(Prop::Pow(a.clone(), m.clone() + k.clone(), d0.clone())),
                 Box::new(Prop::Eq(d0.clone() * a.clone(), c.clone())),
             ))?;
-            let older = and_elim_left(&both)?; // Pow(a, m+k, d0)
-            let product = and_elim_right(&both)?; // d0*a = c
+            let older = and_elim_left(nat_env(), &both)?; // Pow(a, m+k, d0)
+            let product = and_elim_right(nat_env(), &both)?; // d0*a = c
 
             let ih_at = at!(ih, &(m.clone() + k.clone()), &b, &d0)?;
-            let le_refl = le_intro(
+            let le_refl = le_intro(nat_env(), 
                 &m,
                 &(m.clone() + k.clone()),
                 &k,
-                &refl(&(m.clone() + k.clone()))?,
+                &refl(nat_env(), &(m.clone() + k.clone()))?,
             )?;
-            let here = imp_elim(&imp_elim(&imp_elim(&ih_at, &le_refl)?, &h_small)?, &older)?;
+            let here = imp_elim(nat_env(), &imp_elim(nat_env(), &imp_elim(nat_env(), &ih_at, &le_refl)?, &h_small)?, &older)?;
 
             let after_w0 = {
-                let h_w = assume(Prop::Le(b.clone(), d0.clone(), w0.clone()))?;
-                let sum = le_elim(&h_w)?; // b + w0 = d
+                let h_w = assume(nat_env(), Prop::Le(b.clone(), d0.clone(), w0.clone()))?;
+                let sum = le_elim(nat_env(), &h_w)?; // b + w0 = d
                 let witness = w0.clone() + (d0.clone() * j.clone());
                 let step = chain(&[
-                    sym(&add_assoc_at(&b, &w0, &(d0.clone() * j.clone()))?)?, // b + (w0 + d*j) = (b+w0) + d*j
-                    add_congr(&sum, &refl(&(d0.clone() * j.clone()))?)?, // = d + d*j
-                    sym(&add_comm_at(&(d0.clone() * j.clone()), &d0)?)?, // = d*j + d
-                    sym(&mul_succ_at(&d0, &j)?)?,                       // = d*S(j) = d*a
+                    sym(nat_env(), &add_assoc_at(&b, &w0, &(d0.clone() * j.clone()))?)?, // b + (w0 + d*j) = (b+w0) + d*j
+                    add_congr(nat_env(), &sum, &refl(nat_env(), &(d0.clone() * j.clone()))?)?, // = d + d*j
+                    sym(nat_env(), &add_comm_at(&(d0.clone() * j.clone()), &d0)?)?, // = d*j + d
+                    sym(nat_env(), &mul_succ_at(&d0, &j)?)?,                       // = d*S(j) = d*a
                     product,                                            // = c
                 ])?;
-                let le = le_intro(&b, &c, &witness, &step)?;
-                exists_intro(&Prop::Le(b.clone(), c.clone(), w.clone()), "w", &witness, &le)?
+                let le = le_intro(nat_env(), &b, &c, &witness, &step)?;
+                exists_intro(nat_env(), &Prop::Le(b.clone(), c.clone(), w.clone()), "w", &witness, &le)?
             };
-            exists_elim(&here, "w0", &after_w0)?
+            exists_elim(nat_env(), &here, "w0", &after_w0)?
         };
 
-        let opened = exists_elim(&pow_succ_inv(&h_big_shifted)?, "d0", &after_d0)?;
-        let t = imp_intro(&Prop::Pow(a.clone(), n.clone(), c.clone()), &opened)?;
-        let t = imp_intro(&Prop::Pow(a.clone(), m.clone(), b.clone()), &t)?;
-        let t = imp_intro(&Prop::Le(m.clone(), n.clone(), sk.clone()), &t)?;
-        let t = all_intro("c", &t)?;
-        let t = all_intro("b", &t)?;
-        all_intro("n", &t)?
+        let opened = exists_elim(nat_env(), &pow_succ_inv(&h_big_shifted)?, "d0", &after_d0)?;
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), n.clone(), c.clone()), &opened)?;
+        let t = imp_intro(nat_env(), &Prop::Pow(a.clone(), m.clone(), b.clone()), &t)?;
+        let t = imp_intro(nat_env(), &Prop::Le(m.clone(), n.clone(), sk.clone()), &t)?;
+        let t = all_intro(nat_env(), "c", &t)?;
+        let t = all_intro(nat_env(), "b", &t)?;
+        all_intro(nat_env(), "n", &t)?
     };
 
-    let t = induction("k", &p, &base, &step)?;
-    let t = all_intro("m", &t)?;
-    all_intro("j", &t)
+    let t = induction(nat_env(), "k", &p, &base, &step)?;
+    let t = all_intro(nat_env(), "m", &t)?;
+    all_intro(nat_env(), "j", &t)
 }
 
 /// `forall a b. exists c. Pow(a, b, c)`: every power has a value.
@@ -488,29 +488,30 @@ pub fn pow_total() -> Result<Thm, Error> {
 
     let base = {
         let t = pow_zero(&a)?; // Pow(a, 0, 1)
-        exists_intro(&body(&Term::lit(0)), "c", &Term::lit(1), &t)?
+        exists_intro(nat_env(), &body(&Term::lit(0)), "c", &Term::lit(1), &t)?
     };
 
     let step = {
-        let ih = assume(p.clone())?;
+        let ih = assume(nat_env(), p.clone())?;
         let inner = {
             let c = Term::var("c");
-            let hc = assume(body(&b))?;
+            let hc = assume(nat_env(), body(&b))?;
             let value = c * a.clone();
-            let up = pow_succ(&hc, &refl(&value)?)?; // Pow(a, S(b), c*a)
+            let up = pow_succ(&hc, &refl(nat_env(), &value)?)?; // Pow(a, S(b), c*a)
             let sb = Term::Succ(Box::new(b.clone()));
-            exists_intro(&body(&sb), "c", &value, &up)?
+            exists_intro(nat_env(), &body(&sb), "c", &value, &up)?
         };
-        exists_elim(&ih, "c", &inner)?
+        exists_elim(nat_env(), &ih, "c", &inner)?
     };
 
-    let t = induction("b", &p, &base, &step)?;
-    all_intro("a", &t)
+    let t = induction(nat_env(), "b", &p, &base, &step)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
 use crate::cells::{cell, test, theorem};
+use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
 // The cells of the `pow` row: this is the module that defines the power relation.

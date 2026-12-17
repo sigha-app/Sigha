@@ -10,6 +10,7 @@
 use crate::kernel::{Error, Term, Thm};
 use crate::recorder::{add_congr, all_intro, refl, sym};
 use crate::peano;
+use crate::recorder::nat_env;
 
 /// `(a + b) + c = (a + c) + b`: the last two summands of three swap.
 pub const ADD_SWAP_LAST: &str =
@@ -91,23 +92,23 @@ pub fn sum8_perm(terms: &Summands<'_>) -> Result<Thm, Error> {
 
 /// `t` closed under `a`, `b`, `c`, innermost binder last.
 fn close3(t: Thm) -> Result<Thm, Error> {
-    let t = all_intro("c", &t)?;
-    let t = all_intro("b", &t)?;
-    all_intro("a", &t)
+    let t = all_intro(nat_env(), "c", &t)?;
+    let t = all_intro(nat_env(), "b", &t)?;
+    all_intro(nat_env(), "a", &t)
 }
 
 /// The same with `d` outermost.
 fn close4(t: Thm) -> Result<Thm, Error> {
-    let t = all_intro("d", &t)?;
+    let t = all_intro(nat_env(), "d", &t)?;
     close3(t)
 }
 
 /// The same with `e`..`h` outside `a`..`d`.
 fn close8(t: Thm) -> Result<Thm, Error> {
-    let t = all_intro("h", &t)?;
-    let t = all_intro("g", &t)?;
-    let t = all_intro("f", &t)?;
-    let t = all_intro("e", &t)?;
+    let t = all_intro(nat_env(), "h", &t)?;
+    let t = all_intro(nat_env(), "g", &t)?;
+    let t = all_intro(nat_env(), "f", &t)?;
+    let t = all_intro(nat_env(), "e", &t)?;
     close4(t)
 }
 
