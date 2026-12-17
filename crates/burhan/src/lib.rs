@@ -51,6 +51,7 @@ pub mod pow;
 pub mod preimage;
 pub mod pua_policy;
 pub mod script;
+pub mod simplify;
 mod recorder;
 pub mod sum;
 pub mod subtract;
