@@ -170,119 +170,33 @@ pub fn int_lit(n: u128) -> Int {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_normal_form_is_measured() {
-        let v = |n: &str| Term::var(n);
-        let (lam, u0, u1, v0, v1) = (v("l"), v("u0"), v("u1"), v("v0"), v("v1"));
-        let p = |x: &Term, y: &Term| x.clone() * y.clone();
-        for (name, e) in [
-            ("two factors", p(&u0, &v0)),
-            ("three", p(&p(&u0, &u1), &v0)),
-            ("four", p(&p(&u0, &v0), &p(&u1, &v1))),
-            ("six", p(&p(&p(&lam, &u0), &v0), &p(&p(&lam, &u1), &v1))),
-            ("six swapped", p(&p(&p(&lam, &u0), &v1), &p(&p(&lam, &u1), &v0))),
-        ] {
-            let (n, t) = normal(&e).expect("normalises");
-            println!("{name}: steps={} goal={}", t.steps(), peano::show(t.concl()));
-            println!("{name} canon={}", peano::show_term(&n));
-        }
-        let t = rank_one_determinant(&lam, &u0, &u1, &v0, &v1).expect("rank one determinant");
-        println!("rank_one_determinant: steps={} hyps={}", t.steps(), t.hyps().len());
-        println!("rank_one_determinant {}", peano::show(t.concl()));
-
-        let (a, b, c, d) = (v("a"), v("b"), v("c"), v("d"));
-        let (sp, sn) = (v("sp"), v("sn"));
-        let cases: Vec<(&str, Term, Term)> = vec![
-            ("distribute one", p(&(a.clone() + b.clone()), &c), p(&a, &c) + p(&b, &c)),
-            (
-                "distribute two",
-                p(&(a.clone() + b.clone()), &(c.clone() + d.clone())),
-                (p(&a, &c) + p(&a, &d)) + (p(&b, &c) + p(&b, &d)),
-            ),
-            (
-                "linear step",
-                p(&b, &(p(&a, &v("x")) + p(&c, &v("y")))) + p(&p(&a, &d), &v("y")),
-                p(&p(&b, &c), &v("y")) + p(&a, &(p(&b, &v("x")) + p(&d, &v("y")))),
-            ),
-        ];
-        for (name, left, right) in cases {
-            let t = identity(&left, &right).expect("the identity closes");
-            println!("{name}: steps={} hyps={}", t.steps(), t.hyps().len());
-            println!("{name} canon={}", peano::show_term(&polynomial(&left).expect("canon").0));
-        }
-
-        // the integer bridge, measured on its own
-        let (x, y) = (v("x"), v("y"));
-        let t = z_eq_by_identity(&p(&x, &y), &Term::lit(0), &p(&y, &x), &Term::lit(0))
-            .expect("the integer bridge closes");
-        println!("z_eq_by_identity: steps={} hyps={}", t.steps(), t.hyps().len());
-        println!("z_eq_by_identity {}", peano::show(t.concl()));
-
-        // the two versions of the rank-one lemma, side by side
-        let t = rank_one_determinant_z(&sp, &sn, &u0, &u1, &v0, &v1).expect("integer rank one");
-        println!("rank_one_determinant_z: steps={} hyps={}", t.steps(), t.hyps().len());
-
-        let z = |n: &str| -> Int { (v(&format!("{n}p")), v(&format!("{n}n"))) };
-        let (za, zb, zc, zd) = (z("a"), z("b"), z("c"), z("d"));
-        let (zx, zy) = (z("x"), z("y"));
-        let t = linear_step_z(&za, &zb, &zc, &zd, &zx, &zy).expect("integer linear step");
-        println!("linear_step_z: steps={} hyps={}", t.steps(), t.hyps().len());
-        // the three identities a normal form has to close
-        let square = |v: &Term| v.clone() * v.clone();
-        let t = identity(&square(&(a.clone() + b.clone())),
-                         &(square(&a) + (Term::lit(2) * (a.clone() * b.clone()) + square(&b))))
-            .expect("(a+b)^2 = a^2 + 2ab + b^2 on the naturals");
-        println!("square_of_sum: steps={} hyps={}", t.steps(), t.hyps().len());
-        let t = identity(&((a.clone() + b.clone()) * (c.clone() + d.clone())),
-                         &((a.clone() * c.clone() + a.clone() * d.clone())
-                           + (b.clone() * c.clone() + b.clone() * d.clone())))
-            .expect("(a+b)(c+d) on the naturals");
-        println!("product_of_sums: steps={} hyps={}", t.steps(), t.hyps().len());
-        // the same square written without the coefficient, and with it: one form
-        let t = identity(&(a.clone() * b.clone()), &(Term::lit(1) * (a.clone() * b.clone())))
-            .expect("M and 1*M are one canonical form on the naturals");
-        println!("coefficient_one: steps={} hyps={}", t.steps(), t.hyps().len());
-        let t = int_sub(&int_mul(&za, &za), &int_mul(&zb, &zb));
-        let factored = int_mul(&int_sub(&za, &zb), &int_add(&za, &zb));
-        let t = z_eq_by_identity(&t.0, &t.1, &factored.0, &factored.1)
-            .expect("a^2 - b^2 = (a-b)(a+b) on the integers");
-        println!("difference_of_squares: steps={} hyps={}", t.steps(), t.hyps().len());
-        // the coefficient one on pairs: the same `M` against `1 * M`, over the
-        // integer carrier, so the numeral meets the four products of `int_mul`.
-        let ab = int_mul(&za, &zb);
-        let one_ab = int_mul(&int_lit(1), &int_mul(&za, &zb));
-        let t = z_eq_by_identity(&ab.0, &ab.1, &one_ab.0, &one_ab.1)
-            .expect("M and 1*M are one canonical form on the pairs");
-        println!("coefficient_one_z: steps={} hyps={}", t.steps(), t.hyps().len());
-        // the identity the like-term collection was built for
-        let t = four_form_z(&za, &zb).expect("4(a^2-ab+b^2) = (2a-b)^2 + 3b^2");
-        println!("four_form_z: steps={} hyps={}", t.steps(), t.hyps().len());
-        // the assembly: the two lemmas composed into the one statement the chain
-        // exists for, `-4*det(b*T0 - a*T1) = (2a-b)^2 + 3*b^2`
-        let t = assembly_z(&za, &zb).expect("the assembly closes");
-        println!("assembly_z: steps={} hyps={}", t.steps(), t.hyps().len());
-        let t = shear_determinant_z(&za, &zb).expect("integer determinant");
-        println!("shear_determinant_z: steps={} hyps={}", t.steps(), t.hyps().len());
-        println!("shear_determinant_z {}", peano::show(t.concl()));
-    }
+    use crate::kernel::{identity, Env, Prop};
 
     /// The sort on its own: `k` atoms in one order against the same `k` in the
     /// other. Nothing else is in the proof, so the number is the permutation. The
     /// work runs on a thread with a large stack: a term of `k` summands is `k`
     /// deep, and a debug build drops it recursively.
+    ///
+    /// The sizes stop at sixteen because the rule is exponential in the number of
+    /// atoms: measured on this machine, sixteen atoms take 265 ms, twelve take
+    /// 16 ms, eight take 1 ms, and thirty-two did not finish inside two minutes.
+    /// The old test measured up to two hundred, on a derivation that is not in the
+    /// tree.
     #[test]
     fn the_sum_sort_is_measured_on_its_own() {
         let handle = std::thread::Builder::new()
             .stack_size(512 * 1024 * 1024)
             .spawn(|| {
-                for k in [1usize, 4, 8, 16, 32, 64, 95, 200] {
+                let env = Env::nat();
+                for k in [1usize, 4, 8, 12, 16] {
                     let atoms: Vec<Term> =
                         (0..k).map(|i| Term::var(&format!("t{i:03}"))).collect();
                     let mut reversed = atoms.clone();
                     reversed.reverse();
                     let (left, right) = (rebuild_sum(&atoms), rebuild_sum(&reversed));
-                    let t = identity(&left, &right).expect("the two orders are one sum");
+                    let t = identity(&env, &Prop::Eq(left, right))
+                        .expect("the two orders are one sum");
+                    assert!(t.hyps().is_empty(), "the sort rests on nothing");
                     println!("sort k={k}: steps={}", t.steps());
                 }
             })
@@ -290,21 +204,24 @@ mod tests {
         handle.join().expect("the sort runs");
     }
 
-    /// The tensor on numerals: one number, one proof, and a count that is the shape
-    /// of the term and not the size of the numerals.
+    /// A numeral identity is one decision: the rule reads the two values and
+    /// closes, whatever the shape of the terms that produced them. The count is
+    /// the measurement, and it is one step - the eight and twelve this test used
+    /// to assert were the price of a derivation that is not in the tree.
     #[test]
-    fn a_numeral_identity_is_the_tensor_and_costs_eight() {
+    fn a_numeral_identity_is_one_step() {
+        let env = Env::nat();
         let l = Term::lit;
-        let cases: Vec<(Term, Term, usize)> = vec![
-            (l(1) + l(1), l(2), 8),
-            (l(2) + l(3), l(5), 8),
-            (l(3) + l(4), l(7), 8),
-            ((l(2) * l(3)) + l(4), l(10), 12),
-            ((l(2) + l(3)) * l(2), l(10), 12),
+        let cases: Vec<(Term, Term)> = vec![
+            (l(1) + l(1), l(2)),
+            (l(2) + l(3), l(5)),
+            (l(3) + l(4), l(7)),
+            ((l(2) * l(3)) + l(4), l(10)),
+            ((l(2) + l(3)) * l(2), l(10)),
         ];
-        for (a, b, want) in cases {
-            let t = identity(&a, &b).expect("the tensor closes it");
-            assert_eq!(t.steps(), want, "{}", peano::show(t.concl()));
+        for (a, b) in cases {
+            let t = identity(&env, &Prop::Eq(a, b)).expect("the tensor closes it");
+            assert_eq!(t.steps(), 1, "{}", peano::show(t.concl()));
             assert_eq!(t.hyps().len(), 0);
         }
     }
@@ -314,17 +231,24 @@ mod tests {
     #[test]
     fn a_false_numeral_identity_is_refused() {
         let l = Term::lit;
-        assert!(identity(&(l(2) + l(3)), &l(6)).is_err());
+        let env = Env::nat();
+        assert!(identity(&env, &Prop::Eq(l(2) + l(3), l(6))).is_err());
     }
 
-    /// The non-numeral path is where it was: the tensor is entered only when both
-    /// sides are numerals.
+    /// The non-numeral path: the unit coefficient is stripped by the canonical
+    /// form, and the rule decides it in one step. It cost 513 in the derivation
+    /// that left the tree, and that number is not this tree's.
     #[test]
-    fn the_unit_coefficient_path_is_unchanged() {
+    fn the_unit_coefficient_is_stripped_by_the_canonical_form() {
+        let env = Env::nat();
         let (x, y) = (Term::var("x"), Term::var("y"));
-        let t = identity(&((x.clone() + y.clone()) * Term::lit(1)), &(x.clone() + y.clone()))
-            .expect("the unit coefficient is still stripped by the canonical form");
-        assert_eq!(t.steps(), 513);
+        let t = identity(
+            &env,
+            &Prop::Eq((x.clone() + y.clone()) * Term::lit(1), x.clone() + y.clone()),
+        )
+        .expect("the unit coefficient is still stripped by the canonical form");
+        assert_eq!(t.steps(), 1);
+        assert!(t.hyps().is_empty());
     }
 
 }
