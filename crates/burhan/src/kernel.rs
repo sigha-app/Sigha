@@ -2158,8 +2158,14 @@ struct Frame<'e> {
     hyps: Vec<Prop>,
     builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>>,
     closed: Option<Thm>,
-    /// What this frame waits for once a step has split it.
-    split: Option<Split<'e>>,
+    /// What this frame waits for once a step has split it, innermost last.
+    ///
+    /// A stack and not one slot: a branch of a split can split again, and one slot
+    /// meant the inner split overwrote the outer one - the outer split's remaining
+    /// branches were dropped with no error, and the script closed a theorem that
+    /// was a branch of a split nobody was waiting for. Nothing here may drop work:
+    /// every split the steps made is on this stack until its branches are proved.
+    splits: Vec<Split<'e>>,
 }
 
 /// The subgoals a split frame is waiting for.
@@ -2268,7 +2274,7 @@ pub fn run_script_traced<'e>(
         hyps: Vec::new(),
         builds: Vec::new(),
         closed: None,
-        split: None,
+        splits: Vec::new(),
     }];
     let mut answer: Option<Thm> = None;
     for (index, step) in parsed.steps.iter().enumerate() {
@@ -2276,12 +2282,16 @@ pub fn run_script_traced<'e>(
         // The current frame comes off the stack and goes back on, so a step works
         // on the frame it is about and a step that splits can leave a second one
         // behind without knowing anything about this one.
-        let Frame { mut goal, mut hyps, mut builds, mut closed, mut split } =
-            stack.pop().expect("a frame is always current");
+        // An empty stack means the script's theorem was already handed out: a step
+        // after that is a defect in the script, not a state the walker may assume
+        // away, and it used to be a panic.
+        let Some(frame) = stack.pop() else {
+            return Err(format!("step {number} comes after the goal was closed"));
+        };
+        let Frame { mut goal, mut hyps, mut builds, mut closed, mut splits } = frame;
         if closed.is_some() {
             return Err(format!("step {number} comes after the goal was closed"));
         }
-        debug_assert!(split.is_none() || closed.is_none(), "a split frame is not closed");
         on_goal(number, &goal);
         use crate::source::Tactic as T;
         match step {
@@ -2627,7 +2637,7 @@ pub fn run_script_traced<'e>(
                 // with the hypotheses this frame already has: both branches of a
                 // conjunction see the same context, which is why this word cannot
                 // leak one branch's assumption into the other.
-                split = Some(Split {
+                splits.push(Split {
                     watermark: builds.len(),
                     todo: vec![(q, hyps.clone())],
                     done: Vec::new(),
@@ -2649,7 +2659,7 @@ pub fn run_script_traced<'e>(
                         "step {number} (`or_elim`): no hypothesis is a disjunction: {goal:?}"
                     ));
                 };
-                split = Some(made);
+                splits.push(made);
                 goal = first;
                 hyps = left_hyps;
             }
@@ -2689,7 +2699,7 @@ pub fn run_script_traced<'e>(
                         let (made, first) =
                             constructor_split(env, &name, &body, &hyps, builds.len(), false)
                                 .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
-                        split = Some(made);
+                        splits.push(made);
                         goal = first;
                     }
                     _ => {
@@ -2697,7 +2707,7 @@ pub fn run_script_traced<'e>(
                             let (made, first, left_hyps) =
                                 disjunction_split(env, &goal, &hyps, builds.len())
                                     .expect("the last hypothesis is a disjunction");
-                            split = Some(made);
+                            splits.push(made);
                             goal = first;
                             hyps = left_hyps;
                         } else if let Some(Prop::And(a, b)) = hyps.last().cloned() {
@@ -2767,7 +2777,7 @@ pub fn run_script_traced<'e>(
                 let (made, first) =
                     constructor_split(env, &named, &body, &hyps, builds.len(), read_back)
                         .map_err(|e| format!("step {number} (`cases {named}`): {e:?}"))?;
-                split = Some(made);
+                splits.push(made);
                 goal = first;
             }
             T::Induction => {
@@ -2820,20 +2830,22 @@ pub fn run_script_traced<'e>(
                 closed = Some(assume(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
             }
         }
-        stack.push(Frame { goal, hyps, builds, closed, split });
+        stack.push(Frame { goal, hyps, builds, closed, splits });
         // A frame that has its theorem collapses: its builders run, and the theorem
-        // is a branch of the frame below it or the script's answer.
+        // is a branch of the innermost split the frame still waits on, or the
+        // script's answer.
         loop {
             if !stack.last().map(|f| f.closed.is_some()).unwrap_or(false) {
                 break;
             }
             let mut frame = stack.pop().expect("a closed frame is on the stack");
             let closed = frame.closed.take().expect("a closed frame carries its theorem");
-            // A split frame's builders wrap the theorem the split *builds*, not the
-            // branch that just closed: draining them here would turn a branch into
-            // the frame's own theorem before the combine saw it.
-            if let Some(mut waiting) = frame.split.take() {
-                // The builders above the watermark were pushed after the split,
+            // The innermost split is the one this theorem is a branch of. Its
+            // builders wrap the theorem the split *builds*, not the branch that just
+            // closed: draining them here would turn a branch into the frame's own
+            // theorem before the combine saw it.
+            if let Some(mut waiting) = frame.splits.pop() {
+                // The builders above the watermark were pushed after this split,
                 // inside the branch that just closed: they are that branch's own
                 // steps, and the combine has to see their result rather than the
                 // innermost goal they were working on.
@@ -2850,16 +2862,21 @@ pub fn run_script_traced<'e>(
                         (waiting.combine)(proofs)
                             .map_err(|e| format!("the steps do not compose: {e:?}"))?,
                     );
+                    // The frame is closed again, at the level the split was on: the
+                    // next round hands it to the split below this one, or to the
+                    // script.
                     stack.push(frame);
                     continue;
                 }
                 let (next_goal, next_hyps) = waiting.todo.remove(0);
                 frame.goal = next_goal;
                 frame.hyps = next_hyps;
-                frame.split = Some(waiting);
+                frame.splits.push(waiting);
                 stack.push(frame);
                 break;
             }
+            // No split left: the frame's own builders run and the theorem goes to
+            // the frame below it.
             let mut theorem = closed;
             while let Some(build) = frame.builds.pop() {
                 theorem = build(theorem).map_err(|e| format!("the steps do not compose: {e:?}"))?;
@@ -2869,8 +2886,8 @@ pub fn run_script_traced<'e>(
                 break;
             };
             let waiting = parent
-                .split
-                .as_mut()
+                .splits
+                .last_mut()
                 .expect("a frame with a branch below it has split");
             waiting.done.push(theorem);
             if !waiting.todo.is_empty() {
@@ -2881,8 +2898,8 @@ pub fn run_script_traced<'e>(
             }
             let proofs = std::mem::take(&mut waiting.done);
             let combine = parent
-                .split
-                .take()
+                .splits
+                .pop()
                 .expect("the frame was waiting for these")
                 .combine;
             parent.closed = Some(
@@ -2893,6 +2910,24 @@ pub fn run_script_traced<'e>(
     let Some(theorem) = answer else {
         return Err("the script ran out of steps with the goal open".to_string());
     };
+    // The theorem the steps built has to be the goal the script stated, with
+    // nothing left assumed. Every step is a rule the kernel built, so this cannot
+    // catch a wrong rule; it catches a walk that lost track of what it was proving,
+    // which is the shape of the bug that made a split overwrite the split it was
+    // inside of: the script said `forall n. p n` and the walk answered `p 0`.
+    if theorem.concl() != &parsed.goal {
+        return Err(format!(
+            "the script states `{}` and the steps prove `{}`: the theorem is not the goal",
+            crate::peano::show(&parsed.goal),
+            crate::peano::show(theorem.concl())
+        ));
+    }
+    if !theorem.hyps().is_empty() {
+        return Err(format!(
+            "the script states a closed goal and the steps leave {} hypothesis(es) open",
+            theorem.hyps().len()
+        ));
+    }
     Ok(theorem)
 }
 

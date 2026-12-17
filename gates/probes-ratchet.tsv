@@ -26,7 +26,10 @@ add_zero	1	2
 and_intro	1	4	
 area_identity	2	3	
 case_split	2	8	
-even_or_odd	1	23	
+# even_or_odd was recorded at 23 steps by a walk that dropped the base branch of its
+# case split and answered with the induction step: the corrected walker proves the
+# statement the entry states, and it costs 27.
+even_or_odd	1	27	
 induction	2	8	
 le_refl	1	3	
 norm_identity	3	4	

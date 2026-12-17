@@ -66,7 +66,7 @@ le_self_add_shortest	search	gates/laws-statements.tsv	depth=3,nodes=460,witness=
 refute_eight_is_nine	script	proofs/refute_eight_is_nine.script	3	closed		two numerals with different heads: `8 = 9` gives `False`, which `false_elim` could spend and nothing made
 refute_pow_zero_is_two	script	proofs/refute_pow_zero_is_two.script	7	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
 power_unique_at_an_exponent	script	proofs/power_unique_at_an_exponent.script	10	closed		the uniqueness of `2 ^ b` at a fixed exponent, from two hypotheses joined at a middle term the goal does not mention
-even_or_odd	script	proofs/even_or_odd.script	23	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
+even_or_odd	script	proofs/even_or_odd.script	27	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
 01_comm_add	script	01_comm_add	4	closed		the entry in the library, refused when it was run from there
 02_assoc_add	script	02_assoc_add	4	closed		the entry in the library, refused when it was run from there
 03_distrib	script	03_distrib	4	closed		the entry in the library, refused when it was run from there

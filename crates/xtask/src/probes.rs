@@ -238,6 +238,30 @@ fn library_variants(root: &Path) -> Vec<(String, usize, usize)> {
     out
 }
 
+/// The entry's stated goal and the theorem its steps build, compared as `Prop`
+/// values.
+///
+/// `burhan-script` prints a measurement, not a statement, so this runs the entry
+/// again through the one walker and compares the two propositions. The walker
+/// already refuses a theorem that is not the goal it parsed; this is the second
+/// reading, from the library text rather than from the walk, so a walk that lost
+/// its goal and a row that recorded the loss are both caught here.
+fn check_statement(text: &str, row_name: &str) -> Result<(), String> {
+    let parsed = burhan::script::parse_text(text)
+        .map_err(|e| format!("{row_name}: the entry does not parse: {e}"))?;
+    let env = burhan::kernel::Env::nat();
+    let theorem = burhan::kernel::run_script(&env, text)
+        .map_err(|e| format!("{row_name}: the steps do not build a theorem: {e}"))?;
+    if theorem.concl() != &parsed.goal {
+        return Err(format!(
+            "{row_name}: states `{}` and builds `{}`",
+            burhan::peano::show(&parsed.goal),
+            burhan::peano::show(theorem.concl())
+        ));
+    }
+    Ok(())
+}
+
 fn script_row(root: &Path, row: &Row) -> Result<(), String> {
     let name = row.file.rsplit('/').next().unwrap_or(&row.file);
     let name = name.rsplit_once('.').map(|(a, _)| a).unwrap_or(name);
@@ -254,7 +278,15 @@ fn script_row(root: &Path, row: &Row) -> Result<(), String> {
     let steps = number("kernel_steps=").or_else(|| number("steps=")).map(|n| n.to_string());
     let aux = number("aux_vars=");
     match (ok, row.steps.is_empty()) {
-        (true, false) => match steps {
+        (true, false) => {
+            // The statement first, and as a `Prop`: the steps say what the proof
+            // cost and the state says it closed, and neither says what it proved.
+            // `even_or_odd` closed at 23 steps on a theorem that was its own
+            // induction step - the base proof was dropped by a split that
+            // overwrote the split it was inside of - and every column in this row
+            // agreed with the row. A number cannot stand in for the statement.
+            check_statement(&text_of_entry, &row.name)?;
+            match steps {
             Some(got) if got == row.steps => {
                 // The row closes, so the ratchet has something to say about it when
                 // the entry has been re-proved.
@@ -296,7 +328,8 @@ fn script_row(root: &Path, row: &Row) -> Result<(), String> {
             }
             Some(got) => Err(format!("{}: closes at steps={got} and the row says {}", row.name, row.steps)),
             None => Err(format!("{}: exited 0 and printed no step count", row.name)),
-        },
+            }
+        }
         (true, true) => Err(format!("{}: a `closed` row with an empty `steps`", row.name)),
         (false, true) => {
             if row.outcome == "closed" {
