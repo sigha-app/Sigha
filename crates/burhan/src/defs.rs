@@ -297,19 +297,18 @@ impl Defs {
     /// `expand` on a proposition, including under a binder.
     pub fn expand_prop(&self, p: &Prop) -> Result<Prop, String> {
         Ok(match p {
-            Prop::AllOf(d, xs, body) => Prop::AllOf(
-                d.clone(),
-                xs.clone(),
-                Box::new(self.expand_prop(body)?),
-            ),
+            // The old shapes - `AllOf`, `Le`, `ZEq`, `Pow` - have no arm: they are not
+            // variants of this kernel's `Prop`, so there is nothing to match. A
+            // definition is a name bound to what it declares, and expanding one never
+            // needed to know which of them it would have been.
             Prop::Eq(a, c) => Prop::Eq(self.expand(a)?, self.expand(c)?),
-            Prop::Le(a, c, k) => Prop::Le(self.expand(a)?, self.expand(c)?, self.expand(k)?),
-            Prop::ZEq(a, b, c, d) => Prop::ZEq(
-                self.expand(a)?,
-                self.expand(b)?,
-                self.expand(c)?,
-                self.expand(d)?,
-            ),
+            Prop::Call(name, args) => {
+                let mut out = Vec::new();
+                for a in args {
+                    out.push(self.expand(a)?);
+                }
+                Prop::Call(name.clone(), out)
+            }
             Prop::Or(p, q) => Prop::Or(
                 Box::new(self.expand_prop(p)?),
                 Box::new(self.expand_prop(q)?),
@@ -325,7 +324,6 @@ impl Defs {
             ),
             Prop::All(x, body) => Prop::All(x.clone(), Box::new(self.expand_prop(body)?)),
             Prop::Exists(x, body) => Prop::Exists(x.clone(), Box::new(self.expand_prop(body)?)),
-            Prop::Pow(a, b, c) => Prop::Pow(self.expand(a)?, self.expand(b)?, self.expand(c)?),
         })
     }
 
