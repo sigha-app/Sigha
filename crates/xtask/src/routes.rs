@@ -142,14 +142,6 @@ fn goal_variables(prop: &Prop) -> Vec<String> {
                 }
                 walk(body, out);
             }
-            Prop::AllOf(_, names, body) => {
-                for name in names {
-                    if !out.iter().any(|seen| seen == name) {
-                        out.push(name.clone());
-                    }
-                }
-                walk(body, out);
-            }
             Prop::Imp(a, b) | Prop::Or(a, b) | Prop::And(a, b) => {
                 walk(a, out);
                 walk(b, out);
