@@ -1,6 +1,6 @@
 # The burhan library
 
-58 entries, 366 kernel steps and 88 auxiliary variables over all of them.
+42 entries, 366 kernel steps and 88 auxiliary variables over all of them.
 
 Every proof in this tree is a script in `crates/burhan/library.proofs`, and this
 page is that file rendered: nothing here is written by hand, and `cargo xtask
@@ -26,27 +26,15 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `18_mul_zero` | `closed steps=2 aux_vars=1` | `forall n. n * 0 = 0` | 2 | 1 | `crates/burhan/probes/18_mul_zero.script` |
 | `19_two_n` | `closed steps=2 aux_vars=1` | `forall n. n + n = 2 * n` | 2 | 1 | `crates/burhan/probes/19_two_n.script` |
 | `20_le_self_add` | `closed steps=4 aux_vars=2` | `forall p. forall q. p <= p + q (witness q)` | 4 | 2 | `crates/burhan/probes/20_le_self_add.script` |
-| `21_mul_eq_zero` | `refused: step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0` | `forall p. forall q. p * q = 0 -> p = 0` | not counted | not counted | `crates/burhan/probes/21_mul_eq_zero.script` |
-| `22_add_eq_zero` | `refused: step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 0` | `forall p. forall q. p + q = 0 -> p = 0` | not counted | not counted | `crates/burhan/probes/22_add_eq_zero.script` |
-| `23_antisym` | `refused: step 2: Refused("identity: the two sides are not one polynomial. Left: 1*(var p). Right: 1` | `forall p. forall q. p <= q (witness j) -> q <= p (witness k) -> p = q` | not counted | not counted | `crates/burhan/probes/23_antisym.script` |
 | `add_zero` | `closed steps=2 aux_vars=1` | `forall a. a + 0 = a` | 2 | 1 | `crates/burhan/proofs/add_zero.script` |
 | `and_intro` | `closed steps=4 aux_vars=1` | `forall a. (a = a) /\ (a = a)` | 4 | 1 | `crates/burhan/proofs/and_intro.script` |
 | `area_identity` | `closed steps=3 aux_vars=2` | `forall xr. forall xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi` | 3 | 2 | `crates/burhan/proofs/area_identity.script` |
-| `assoc_rewrite` | `refused: step 2 (`rewrite`): the hypothesis does not occur in the goal` | `forall a. forall b. forall k. forall N. (a+b) + k = N -> a + (b + k) = N` | not counted | not counted | `crates/burhan/proofs/assoc_rewrite.script` |
 | `case_split` | `closed steps=8 aux_vars=2` | `forall n. n = 0 \/ exists j. n = S(j)` | 8 | 2 | `crates/burhan/proofs/case_split.script` |
-| `double` | `refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"` | - | not counted | not counted | `crates/burhan/proofs/double.burhan` |
-| `eisenstein_pilot` | `refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"` | - | not counted | not counted | `crates/burhan/proofs/eisenstein_pilot.burhan` |
 | `even_or_odd` | `closed steps=27 aux_vars=2` | `forall n. ((exists k. n = k + k) \/ (exists k. n = S(k + k)))` | 27 | 2 | `crates/burhan/proofs/even_or_odd.script` |
 | `induction` | `closed steps=2 aux_vars=1` | `forall n. n = n` | 2 | 1 | `crates/burhan/proofs/induction.script` |
 | `le_refl` | `closed steps=3 aux_vars=1` | `forall a. exists k. a + k = a` | 3 | 1 | `crates/burhan/proofs/le_refl.script` |
-| `lit_le` | `refused: Syntax { line: 4, message: "unknown tactic `le`" }` | `7 <= 9 (witness 2)` | not counted | not counted | `crates/burhan/proofs/lit_le.script` |
 | `norm_identity` | `closed steps=4 aux_vars=3` | `forall a. forall b. forall k. a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = ((a+b)+k)*((a+b)+k)` | 4 | 3 | `crates/burhan/proofs/norm_identity.script` |
-| `norm_witness` | `refused: step 5: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +` | `forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)` | not counted | not counted | `crates/burhan/proofs/norm_witness.script` |
-| `norm_witness_collapsed` | `refused: step 4: Refused("identity: the two sides are not one polynomial. Left: 1*(var N)*(var k) +` | `forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)` | not counted | not counted | `crates/burhan/proofs/norm_witness_collapsed.script` |
-| `norm_witness_short` | `refused: the script ran out of steps with the goal open` | `forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)` | not counted | not counted | `crates/burhan/proofs/norm_witness_short.script` |
-| `norm_witness_two_rewrites` | `refused: step 5 (`rewrite`): the hypothesis does not occur in the goal` | `forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)` | not counted | not counted | `crates/burhan/proofs/norm_witness_two_rewrites.script` |
 | `or_elim` | `closed steps=8 aux_vars=1` | `forall a. ((a = a) \/ (a = a)) -> (a = a)` | 8 | 1 | `crates/burhan/proofs/or_elim.script` |
-| `or_elim_leak` | `refused: step 4 (`assumption`): no hypothesis states the goal: Eq(Var("a"), Var("a"))` | `forall a. ((a = a) \/ (S(a) = S(a))) -> (a = a)` | not counted | not counted | `crates/burhan/proofs/or_elim_leak.script` |
 | `power_unique_at_an_exponent` | `closed steps=10 aux_vars=3` | `forall b. forall c. forall d. 2 ^ b = c -> 2 ^ b = d -> c = d` | 10 | 3 | `crates/burhan/proofs/power_unique_at_an_exponent.script` |
 | `refute_eight_is_nine` | `closed steps=3 aux_vars=0` | `8 = 9 -> False` | 3 | 0 | `crates/burhan/proofs/refute_eight_is_nine.script` |
 | `refute_pow_zero_is_two` | `closed steps=7 aux_vars=0` | `2 ^ 0 = 2 -> False` | 7 | 0 | `crates/burhan/proofs/refute_pow_zero_is_two.script` |
@@ -54,10 +42,6 @@ with the theorem the kernel builds, and the `state:` line with what it cost.
 | `succ_one` | `closed steps=2 aux_vars=1` | `forall p. p + 1 = 1 + p` | 2 | 1 | `crates/burhan/proofs/succ_one.script` |
 | `succ_plus_one` | `closed steps=2 aux_vars=1` | `forall a. S(a) = a + 1` | 2 | 1 | `crates/burhan/proofs/succ_plus_one.script` |
 | `succ_product` | `closed steps=3 aux_vars=2` | `forall a. forall b. S(a) * S(b) = a*b + a + b + 1` | 3 | 2 | `crates/burhan/proofs/succ_product.script` |
-| `z_le_refl` | `refused: Syntax { line: 5, message: "unknown tactic `le`" }` | `forall a. forall b. a + b <= a + b (witness 0)` | not counted | not counted | `crates/burhan/proofs/z_le_refl.script` |
-| `z_pilot` | `refused: Syntax { line: 1, message: "a script starts with `script 1`, and this line is `burhan 1`"` | - | not counted | not counted | `crates/burhan/proofs/z_pilot.burhan` |
-| `z_refl` | `refused: Syntax { line: 5, message: "unknown tactic `zeq`" }` | `forall a. forall b. a - b = a - b` | not counted | not counted | `crates/burhan/proofs/z_refl.script` |
-| `zero_le` | `refused: Syntax { line: 5, message: "unknown tactic `le`" }` | `forall n. 0 <= n (witness n)` | not counted | not counted | `crates/burhan/proofs/zero_le.script` |
 | `zero_times` | `closed steps=2 aux_vars=1` | `forall a. 0 * a = 0` | 2 | 1 | `crates/burhan/proofs/zero_times.script` |
 | `three_quarters_squares` | `closed steps=5 aux_vars=4` | `forall r1. forall r1p. forall r2. forall r2p. 2*(r1*r1 + r1*r2 + r2*r2 + r1p*r1p + r1p*r2p + r2p*r2p) + (2*(r1*r1p) + 2*(r2*r2p) + 2*((r1+r2)*(r1p+r2p))) = (r1*r1 + r1p*r1p + r2*r2 + r2p*r2p + (r1+r2)*(r1+r2) + (r1p+r2p)*(r1p+r2p)) + 2*(2*(r1*r1p) + r1*r2p + r1p*r2 + 2*(r2*r2p))` | 5 | 4 | `crates/burhan/proofs/three_quarters_squares.script` |
 | `square_bound_pair` | `closed steps=7 aux_vars=4` | `forall r. forall rp. forall M. forall k. (r*r + rp*rp + k = M*M + 2*(r*rp)) -> exists k2. ((r*r + rp*rp) + k2 = M*M + 2*(r*rp))` | 7 | 4 | `crates/burhan/proofs/square_bound_pair.script` |

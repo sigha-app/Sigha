@@ -155,10 +155,6 @@ build runs are not migrations - they are the coverage the interpreter claims:
 | script | module theorem | script records/uses | module records/uses |
 | --- | --- | --- | --- |
 | `le_refl.script` | `order::le_refl` | 9 / 9 | 8 / 8 |
-| `zero_le.script` | `order::zero_le` | 3 / 3 | 2 / 2 |
-| `lit_le.script` | `order::lit_le(7, 9)` | 2 / 2 | 2 / 2 |
-| `z_refl.script` | `z::z_refl` | 4 / 4 | 2 / 2 |
-| `z_le_refl.script` | `zorder::z_le_refl` | 10 / 10 | 10 / 10 |
 
 Where the two disagree the script is the longer one, and the reason is the same
 in each row: the module states a scheme (`le_refl(x)`, with `x` free) and the

@@ -14,3 +14,4 @@ divmod/identity	dpb: the long-term index is carried whole by the i32 it is store
 divmod/monotone	division bounds both outputs from the division alone	the file that proved it was deleted with the old API	proofs/ - owed, to be written
 pow/monotone	hevc sps: the sizes are shifts a usize can take	the file that proved it was deleted with the old API	proofs/ - owed, to be written
 le/distinct	two numbers each at most the other are equal	the test that witnessed it was removed this round: `le_antisym_at` left at 333e7b89 and `Prop::Le` is not a variant any more (`<=` is the defined name `Env::le`), so the statement has to be restated before anything can witness it	proofs/ - owed, to be written
+z/identity	the integer equality is reflexive	the only evidence was `z_refl` in the library, a refused entry whose script never closed, and the entry is deleted on the owner's instruction; the cell has nothing behind it	proofs/ - owed, to be written
