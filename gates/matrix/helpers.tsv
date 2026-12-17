@@ -516,7 +516,7 @@ literal	fraction.rs	66e9a34e54cc63c5
 literals_out	eisenstein.rs	779f332461a42fdc
 longest_path	compose.rs	b65b4cc8a475bf82
 lookup	pi.rs	6274faa923292268
-lower	kernel2.rs	501caafd72053205
+lower	kernel2.rs	ffad7f0b4d070f47
 lt	order.rs	f2677a18b9bf866d
 lt_irrefl	order.rs	75f2d84d5367b5fd
 lt_of_le_of_ne	order.rs	97eb83e8db30aea0
@@ -871,7 +871,7 @@ rules	close.rs	f049cae27ba5702a
 run	script.rs	08501feb5441855c
 run	tactics.rs	8f7152325d53d3c5
 run_json	script.rs	9ebe6377b932adc6
-run_script	kernel2.rs	8544059d1baf0375
+run_script	kernel2.rs	14328700dbfabb00
 run_text	script.rs	352aae37ceda2982
 safe	compose.rs	b51a71b25dc8778b
 same_coords	eisenstein.rs	4111bf72183f2286
@@ -977,7 +977,7 @@ sub_unique	subtract.rs	95320af3092388ed
 sub_zero	subtract.rs	ed273a7a8f40b1ca
 subst	kernel.rs	6bfb547506c87e1c
 subst_eq	kernel.rs	2d709d970df669b2
-subst_eq	kernel2.rs	3c2798a91660199b
+subst_eq	kernel2.rs	eb034062d327b53b
 subst_eq_refuses_capture	kraft.rs	f1f0348ee113d08a
 subst_eq_refuses_two_types	kraft.rs	18689a2ebb475a31
 subst_term	pi.rs	4731ff3170c357e2
@@ -1041,7 +1041,7 @@ total	pua_policy.rs	a6f0fc9552b88b49
 total_two	divmod.rs	0022467e35659a92
 trace_complete	kernel.rs	caec47647143689a
 trans	kernel.rs	fc9b4f8f319020cd
-trans	kernel2.rs	ee79b777a23d45bc
+trans	kernel2.rs	a7578a109f35582a
 transform	measure.rs	1a2fb593711d6c6c
 transform_leaf_counts	measure.rs	c281bedcc552dd87
 transform_occurrences	measure.rs	c4b30149b6b40bb4
