@@ -56,7 +56,7 @@ pub struct Rule {
 /// missing from this table fails, and so does a name in this table that the kernel
 /// does not export.
 ///
-/// Eighteen: the seventeen logic rules and `identity`. What left, and why, is in
+/// Nineteen: the eighteen logic rules and `identity`. What left, and why, is in
 /// the commit that trimmed this table: `sym`, `trans`, `succ_congr`, `add_congr`,
 /// `mul_congr` and `pow_congr` are functions that build a proof out of `subst_eq`
 /// and `refl` rather than rules, and `convert`, `induction`, `induction_on`,
@@ -85,6 +85,7 @@ pub const RULES: &[Rule] = &[
     Rule { name: "exists_intro", args: 3, premises: 1, needs_env: true },
     Rule { name: "exists_elim", args: 1, premises: 2, needs_env: true },
     Rule { name: "nat_strong_ind", args: 2, premises: 1, needs_env: true },
+    Rule { name: "nat_no_confusion", args: 0, premises: 1, needs_env: true },
     Rule { name: "identity", args: 1, premises: 0, needs_env: true },
 ];
 
@@ -179,6 +180,7 @@ fn apply_with(
         "exists_elim" => kernel::exists_elim(env, premise(0), &args[0], premise(1)),
         "identity" => kernel::identity(env, &prop(0)?),
         "nat_strong_ind" => kernel::nat_strong_ind(env, &args[0], &prop(1)?, premise(0)),
+        "nat_no_confusion" => kernel::nat_no_confusion(env, premise(0)),
         other => return Err(format!("`{other}` is a rule this kernel has no step for")),
     };
     out.map_err(|e| format!("the kernel refused it: {e:?}"))

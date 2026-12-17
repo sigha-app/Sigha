@@ -59,6 +59,7 @@ pub const LOGIC: &[&str] = &[
     "exists_intro",
     "exists_elim",
     "nat_strong_ind",
+    "nat_no_confusion",
 ];
 
 pub const NUMERAL: &[&str] = &[];
@@ -1355,6 +1356,74 @@ pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm
 
 // --- What the tree used to get from a rule, now derived ---------------------
 
+/// The head of a constructor term: the successor, or a numeral.
+///
+/// These two are the kernel's constructors, because the naturals are the only
+/// type it has values of. `Name("zero")` is the numeral zero in an environment
+/// that says so, and a name that is not that is not a constructor: a defined
+/// function is a computation, and two computations that are written differently
+/// are not thereby different values.
+fn constructor_head(env: &Env, t: &Term) -> Result<(String, Vec<Term>), Error> {
+    match t {
+        Term::Succ(inner) => Ok(("S".to_string(), vec![(**inner).clone()])),
+        Term::Lit(n) => Ok((format!("{n}"), Vec::new())),
+        Term::Name(name) if env.zero_is_nat && name == "zero" => Ok(("0".to_string(), Vec::new())),
+        _ => Err(Error::Refused(format!(
+            "nat_no_confusion: `{t:?}` is not a constructor term, and this rule reads the two \
+             constructor heads of an equation and nothing else: two terms written differently are \
+             not thereby different values, so a rule that compared shapes would refuse `a + b = b + a`"
+        ))),
+    }
+}
+
+/// `nat_no_confusion`: the eliminator for an equation between constructor terms.
+///
+/// From `|- c(a..) = d(b..)`: when `c` and `d` are different constructors the rule
+/// concludes `False`, and when they are the same constructor it concludes the
+/// componentwise equalities of the arguments. One rule, and the three facts it is
+/// the eliminator for come out of it: `S(a) = S(b)` gives `a = b`, `S(a) = 0` gives
+/// `False`, and two different numerals give `False`.
+///
+/// It keys on the heads and on nothing else. `a + b` and `b + a` are different
+/// terms and the same value, so a rule that read the shapes of the two sides would
+/// conclude a falsehood from a true equation; this one refuses a side it cannot
+/// read as a constructor, and a defined function is one of those.
+pub fn nat_no_confusion(env: &Env, premise: &Thm) -> Result<Thm, Error> {
+    let (left, right) = match premise.concl() {
+        Prop::Eq(l, r) => (l, r),
+        _ => {
+            return Err(Error::Shape(
+                "nat_no_confusion: the premise is not an equation",
+            ))
+        }
+    };
+    let (lhead, largs) = constructor_head(env, left)?;
+    let (rhead, rargs) = constructor_head(env, right)?;
+    if lhead != rhead {
+        return conclude(env, "nat_no_confusion", &[premise], &[], Prop::False);
+    }
+    if largs.len() != rargs.len() {
+        return Err(Error::Mismatch(
+            "nat_no_confusion: one constructor and two arities",
+        ));
+    }
+    let mut parts: Vec<Prop> = largs
+        .iter()
+        .zip(rargs.iter())
+        .map(|(a, b)| Prop::Eq(a.clone(), b.clone()))
+        .collect();
+    let Some(mut concl) = parts.pop() else {
+        return Err(Error::Refused(format!(
+            "nat_no_confusion: `{lhead}` takes no argument, so the premise states two equal \
+             constructor terms and there is nothing to eliminate"
+        )));
+    };
+    while let Some(p) = parts.pop() {
+        concl = Prop::And(Box::new(p), Box::new(concl));
+    }
+    conclude(env, "nat_no_confusion", &[premise], &[], concl)
+}
+
 /// `a = b |- b = a`, from `subst_eq` and `refl`. Two steps where the old kernel
 /// spent one.
 pub fn sym(env: &Env, t: &Thm) -> Result<Thm, Error> {
@@ -1620,6 +1689,70 @@ mod tests {
         assert!(proved.hyps().is_empty());
         assert_eq!(proved.steps(), 12);
         assert_eq!(proved.aux_vars(), 3);
+    }
+
+    /// The one rule that is the eliminator for an equation between constructors, and
+    /// the three facts it is the eliminator for: `succ_inj`, `succ_ne_zero` and
+    /// `lit_ne` are lemmas again rather than the names of rules.
+    #[test]
+    fn no_confusion_gives_the_successor_lemmas() {
+        let env = env();
+        let a = Term::var("a");
+        let b = Term::var("b");
+        // `S(a) = S(b)` gives `a = b`.
+        let hyp = Prop::Eq(Term::succ(a.clone()), Term::succ(b.clone()));
+        let premise = assume(&env, &hyp).unwrap();
+        let at = nat_no_confusion(&env, &premise).unwrap();
+        assert_eq!(at.concl(), &Prop::Eq(a.clone(), b.clone()));
+        let closed = imp_intro(&env, &hyp, &at).unwrap();
+        assert!(closed.hyps().is_empty());
+        assert_eq!(closed.steps(), 3);
+        // `S(a) = 0` gives `False`: the two heads are different constructors.
+        let hyp = Prop::Eq(Term::succ(a.clone()), Term::zero());
+        let premise = assume(&env, &hyp).unwrap();
+        let at = nat_no_confusion(&env, &premise).unwrap();
+        assert_eq!(at.concl(), &Prop::False);
+        assert_eq!(imp_intro(&env, &hyp, &at).unwrap().steps(), 3);
+        // Two different numerals, in one application and not two: a numeral is a
+        // constructor with no argument in this kernel, so `2 = 3` is read by its
+        // heads directly. Written as successors it takes two, and the last check
+        // here is that spelling.
+        let hyp = Prop::Eq(Term::lit(2), Term::lit(3));
+        let premise = assume(&env, &hyp).unwrap();
+        let at = nat_no_confusion(&env, &premise).unwrap();
+        assert_eq!(at.concl(), &Prop::False);
+        assert_eq!(imp_intro(&env, &hyp, &at).unwrap().steps(), 3);
+        let hyp = Prop::Eq(Term::succ(Term::lit(2)), Term::succ(Term::lit(3)));
+        let premise = assume(&env, &hyp).unwrap();
+        let once = nat_no_confusion(&env, &premise).unwrap();
+        assert_eq!(once.concl(), &Prop::Eq(Term::lit(2), Term::lit(3)));
+        assert_eq!(nat_no_confusion(&env, &once).unwrap().concl(), &Prop::False);
+    }
+
+    /// And it refuses a side it cannot read as a constructor, which is the whole
+    /// difference between this rule and "different shapes are different values":
+    /// `a + b = b + a` is true, and a rule that compared the two sides would
+    /// conclude a falsehood from it.
+    #[test]
+    fn no_confusion_refuses_a_side_that_is_not_a_constructor() {
+        let env = env();
+        let a = Term::var("a");
+        let b = Term::var("b");
+        let sum = Prop::Eq(Term::add(a.clone(), b.clone()), Term::add(b.clone(), a.clone()));
+        let premise = assume(&env, &sum).unwrap();
+        assert!(matches!(
+            nat_no_confusion(&env, &premise),
+            Err(Error::Refused(message)) if message.contains("is not a constructor term")
+        ));
+        let premise = assume(&env, &Prop::Eq(a.clone(), b.clone())).unwrap();
+        assert!(nat_no_confusion(&env, &premise).is_err());
+        // A constructor with no argument has nothing to eliminate, and refusing is
+        // not concluding `False`: `2 = 2` is true.
+        let premise = assume(&env, &Prop::Eq(Term::lit(2), Term::lit(2))).unwrap();
+        assert!(matches!(
+            nat_no_confusion(&env, &premise),
+            Err(Error::Refused(message)) if message.contains("nothing to eliminate")
+        ));
     }
 
     /// The rule reads the step's shape and refuses the two ways a step is not that

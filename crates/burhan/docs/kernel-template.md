@@ -38,6 +38,12 @@ The rules are:
 Nothing else is a rule. Everything a reader would expect to find here and does
 not is either a definition or a theorem.
 
+**In the tree now:** one rule more than the list above, `nat_no_confusion`. It reads an equation
+between two constructor terms: different heads give `False`, and the same head gives the
+componentwise equalities of the arguments. It was approved as one eliminator rather than two facts,
+and the list above has not been amended to name it, so a reader counting the rules from that list
+counts one fewer than the tree carries. The amendment is not this page's to make.
+
 ## 3. The order — decided
 
 `a` is smaller than `b` is a **definition**, not a rule:
@@ -106,17 +112,18 @@ functions of it.
 
 ## What the kernel lost
 
-These were rules in this kernel before the proof library left at `333e7b89`, and nothing in the
-tree stands where they stood. They are named so that a reader of the sections above knows a gap is a
-gap, and not a page that forgot to mention it. No number appears here on purpose: the day this needs
-a count is the day it has become a table.
+This section held three names - `succ_inj`, `succ_ne_zero` and `lit_ne` - each a rule in this
+kernel before the proof library left at `333e7b89`, with nothing in the tree standing where it
+stood.
 
-- `succ_inj`: a successor is injective, so `S(a) = S(b)` gives `a = b`. No rule takes a successor
-  apart, so two successors equal on the outside cannot be brought inside.
-- `succ_ne_zero`: no successor is zero, so `S(a) = 0` is false. Nothing in the tree refuses that
-  equation, which means the kernel cannot disprove it either.
-- `lit_ne`: two numerals written differently are different numbers. Without it the kernel cannot
-  tell two numerals apart by their spelling.
+None of them is lost now. The three are lemmas: each follows from `nat_no_confusion`, the one rule
+that reads the two constructor heads of an equation, and each is a test in the tree that closes with
+the number of steps it took. `S(a) = S(b)` gives `a = b` and `S(a) = 0` gives `False` in one
+application; two numerals give `False` in one as well, because a numeral is a constructor with no
+argument, and `S(2) = S(3)` takes two because the successors come off one at a time.
+
+The section stays, and it still carries no count: the day it needs one is the day it has become a
+table.
 
 ## 7. Still open
 
