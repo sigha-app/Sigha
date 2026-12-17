@@ -4,20 +4,13 @@
 # target that lists fewer tests than its row (a test lost its `#[test]`, which
 # a green suite cannot see), and a target that lists more (a number nobody
 # raised has stopped describing the tree). A `tests/*.rs` file with no row fails.
-burhan	--lib	453
-burhan	--test=bounds	6
-burhan	--test=contract_sites	10
-burhan	--test=eisenstein_pilot	4
-burhan	--test=field_widths	7
-burhan	--test=gauss_transport	1
-burhan	--test=implication	1
-burhan	--test=integers	2
-burhan	--test=le_succ_cases	1
-burhan	--test=mirror_identity	1
+burhan	--lib	107
+burhan	--test=cases_a_hypothesis	7
+burhan	--test=division_step	3
+burhan	--test=induction_on	3
+burhan	--test=interpreter_splits	3
+burhan	--test=linear_bound	1
 burhan	--test=monomial_order_key	2
-burhan	--test=mul_assoc	1
-burhan	--test=pow	4
-burhan	--test=preimage_witness	2
-burhan	--test=refutations	2
-burhan	--test=total	1
-burhan	--test=z_pilot	2
+burhan	--test=rewrite_inside_a_product	1
+burhan	--test=rewrite_named	2
+burhan	--test=route_c	1
