@@ -42,8 +42,8 @@ phi	c3.rs	5451e796feffeaae
 positive_is_closed_under_addition	c3.rs	46efd31fb7ad86d2
 name	calc.rs	238d50399dd682ac
 proved	calc.rs	4854145414e80153
-statement	calc.rs	751c6cd8c2372c7b
-answer	calc.rs	dac856c994ffe09c
+statement	calc.rs	da6349a3ebe6fca1
+answer	calc.rs	d97b1d3a467dcc1a
 render	calc.rs	4dd38999cfbbcafe
 assumptions	catalogue.rs	c50d2099d2f1c318
 build	catalogue.rs	84590cd583bd0c51
