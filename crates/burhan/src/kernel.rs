@@ -2470,11 +2470,6 @@ pub fn run_script_traced<'e>(
                 }
                 closed = Some(assume(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
             }
-            other => {
-                return Err(format!(
-                    "step {number} ({other:?}): this kernel has no step for it"
-                ))
-            }
         }
         stack.push(Frame { goal, hyps, builds, closed, split });
         // A frame that has its theorem collapses: its builders run, and the theorem

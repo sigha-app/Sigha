@@ -33,11 +33,17 @@ A gate list with a quiet hole in it is the same failure as a number that measure
 the wrong target, so the holes are written here instead of being discovered in a
 report.
 
-- **clippy runs on this machine.** `cargo clippy --version` prints
-  `clippy 0.1.100`, and `cargo xtask clippy --check` exits 1 because clippy itself
-  exited 101 on this tree: the site count it prints under that line is not a
+- **clippy runs on this machine, and its count is a floor.** `cargo clippy --version`
+  prints `clippy 0.1.100`, and `cargo xtask clippy --check` exits 1 because clippy
+  itself exited 101 on this tree: the site count it prints under that line is not a
   burndown. "clippy is not installed" was true when it was written and stopped being
-  true; a report that repeats it is measuring nothing.
+  true; a report that repeats it is measuring nothing. What 101 means here: the run
+  passes `--cap-lints warn`, so no lint can fail it, and the failure is a target that
+  does not build - `cargo clippy --workspace --all-targets` stops at the first one
+  (`burhan`'s `mul_assoc` test, four errors) and never lints the targets after it. So
+  the number is what the run reached and not what the tree has, and the gate says so
+  itself in its own output: `clippy exited 101 - the count below is from a failed run
+  and is not the burndown`.
 - **`mutate --check` cannot run here.** `rustup toolchain list` carries
   `1.100-x86_64-unknown-linux-gnu` and no nightly, and the mutation run needs one.
 - **`perf --check`, `pdf-digest --check` and `prepush --check` are declared unwired**
