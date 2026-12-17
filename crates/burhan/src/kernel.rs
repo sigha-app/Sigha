@@ -2165,31 +2165,71 @@ fn constructor_split<'e>(
     hyps: &[Prop],
     watermark: usize,
     read_back: bool,
-) -> Result<(Split<'e>, Prop), Error> {
+) -> Result<(Split<'e>, Prop, Vec<Prop>), Error> {
+    // `read_back` is the variable free in the goal, and then the case split has to
+    // substitute it in the frame as well as in the goal: a hypothesis about
+    // `r + 1 + w` is about `r + 1 + 0` in the branch where `w` is zero. What makes
+    // that sound is that the property inducted on is the frame's own - every
+    // hypothesis in scope, then the goal - so the branch proves `H[0] -> goal[0]`,
+    // which is that property at zero, and the last steps spend the original
+    // hypotheses again to give the goal back.
+    //
+    // A goal that is a universal is the other case: its binder is inside the goal and
+    // no hypothesis can mention it, so the property is the body and the hypotheses
+    // stay where they are.
+    let property = if read_back {
+        hyps.iter().rev().fold(body.clone(), |acc, h| {
+            Prop::Imp(Box::new(h.clone()), Box::new(acc))
+        })
+    } else {
+        body.clone()
+    };
     let at_zero = subst_var(body, name, &Term::Lit(0))?;
     let at_succ = subst_var(body, name, &Term::succ(Term::var(name)))?;
+    let property_at_succ = subst_var(&property, name, &Term::succ(Term::var(name)))?;
     let step_goal = Prop::All(
         name.to_string(),
-        Box::new(Prop::Imp(Box::new(body.clone()), Box::new(at_succ))),
+        Box::new(Prop::Imp(Box::new(property.clone()), Box::new(property_at_succ))),
     );
-    let proved = body.clone();
+    let substitute = |with: &Term| -> Result<Vec<Prop>, Error> {
+        hyps.iter()
+            .map(|h| subst_var(h, name, with))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let (base_hyps, step_hyps) = if read_back {
+        (substitute(&Term::Lit(0))?, substitute(&Term::succ(Term::var(name)))?)
+    } else {
+        (hyps.to_vec(), hyps.to_vec())
+    };
+    let proved = property.clone();
     let variable = name.to_string();
+    let frame_hyps = hyps.to_vec();
+    let branch_hyps = base_hyps.clone();
     let split = Split {
         watermark,
-        todo: vec![(step_goal, hyps.to_vec())],
+        todo: vec![(step_goal, step_hyps)],
         done: Vec::new(),
         combine: Box::new(move |mut proofs| {
-            let base = proofs.remove(0);
+            let branch = proofs.remove(0);
             let step = proofs.remove(0);
-            let all = induction_on(env, &variable, &proved, &base, &step)?;
-            if read_back {
-                all_elim(env, &all, &Term::var(&variable))
-            } else {
-                Ok(all)
+            let mut base = branch;
+            for h in branch_hyps.iter().rev() {
+                base = imp_intro(env, h, &base)?;
             }
+            let all = induction_on(env, &variable, &proved, &base, &step)?;
+            if !read_back {
+                return Ok(all);
+            }
+            let at_variable = all_elim(env, &all, &Term::var(&variable))?;
+            // The original hypotheses, spent one at a time, give the goal back.
+            let mut out = at_variable;
+            for h in frame_hyps.iter() {
+                out = imp_elim(env, &out, &assume(env, h)?)?;
+            }
+            Ok(out)
         }),
     };
-    Ok((split, at_zero))
+    Ok((split, at_zero, base_hyps))
 }
 
 /// A disjunction hypothesis's two sides, as the two branches `or_elim` reads.
@@ -2455,10 +2495,25 @@ fn sub_polynomial_rewrite<'e>(
         let lifted = trans(env, &to_part, &trans(env, &from_hypothesis, &to_target)?)?;
         // Backwards: the proof is of the spelled goal and this step hands back the
         // goal before it, one identity at a time.
-        let at_spelled = subst_eq(env, &eq_terms(spelled.clone(), spelled_normal.clone())?, &t, side, true)?;
-        let at_part = subst_eq(env, &lifted, &at_spelled, side, true)?;
+        // A `subst_eq` that cannot find the term it was handed is a step that did
+        // not happen, and it is reported as a refusal naming the equation and the
+        // side rather than as the kernel's `Mismatch`: the trace is how the order of
+        // a rewrite is found.
+        let refuse = |what: &str, e: Error| {
+            Error::Refused(format!(
+                "rewrite: the equation `{}` does not occur on the {} side of `{}`: {e:?}",
+                crate::peano::show_term(&m_term),
+                what,
+                crate::peano::show_term(&whole)
+            ))
+        };
+        let at_spelled = subst_eq(env, &eq_terms(spelled.clone(), spelled_normal.clone())?, &t, side, true)
+            .map_err(|e| refuse("spelled", e))?;
+        let at_part = subst_eq(env, &lifted, &at_spelled, side, true)
+            .map_err(|e| refuse("matched", e))?;
         let at_normal =
-            subst_eq(env, &eq_terms(whole.clone(), whole_normal.clone())?, &at_part, side, false)?;
+            subst_eq(env, &eq_terms(whole.clone(), whole_normal.clone())?, &at_part, side, false)
+                .map_err(|e| refuse("whole", e))?;
         let goal_side = if left { l.clone() } else { r.clone() };
         let restored = subst_eq(
             env,
@@ -2466,7 +2521,8 @@ fn sub_polynomial_rewrite<'e>(
             &at_normal,
             side,
             true,
-        )?;
+        )
+        .map_err(|e| refuse("goal", e))?;
         // The side that was not rewritten was left as its normal form by the step,
         // and the goal states it as written: the last identity puts it back, so the
         // theorem is the goal and not a normal form of it.
@@ -2917,11 +2973,12 @@ pub fn run_script_traced<'e>(
                         // constructor a variable stands for instead of assuming a
                         // uniform step.
                         let (name, body) = (name.clone(), (**body).clone());
-                        let (made, first) =
+                        let (made, first, first_hyps) =
                             constructor_split(env, &name, &body, &hyps, builds.len(), false)
                                 .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
                         splits.push(made);
                         goal = first;
+                        hyps = first_hyps;
                     }
                     _ => {
                         if hyps.last().map(|h| matches!(h, Prop::Or(..))).unwrap_or(false) {
@@ -3005,11 +3062,12 @@ pub fn run_script_traced<'e>(
                         (goal.clone(), true)
                     }
                 };
-                let (made, first) =
+                let (made, first, first_hyps) =
                     constructor_split(env, &named, &body, &hyps, builds.len(), read_back)
                         .map_err(|e| format!("step {number} (`cases {named}`): {e:?}"))?;
                 splits.push(made);
                 goal = first;
+                hyps = first_hyps;
             }
             T::Induction => {
                 let (name, body) = match &goal {

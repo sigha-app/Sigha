@@ -167,6 +167,26 @@ fn a_variable_only_in_the_hypotheses_can_be_cased_on() {
     println!("cases w (in the hypotheses) {}", proved.measure_line());
 }
 
+/// A case split substitutes the variable in the frame, not only in the goal.
+///
+/// The defect this pins: `cases w` rewrote the goal to `r + 1 + 0 = k` and left the
+/// hypothesis as `r + 1 + w = k`, so the next `rewrite` could not find the equation
+/// it was handed. The substitution is sound because the property inducted on is the
+/// frame's own - the hypotheses, then the goal - so the branch proves the property at
+/// zero and the last steps spend the original hypotheses again.
+#[test]
+fn a_case_split_substitutes_the_frame() {
+    let env = Env::nat();
+    let script = "script 1\ngoal: forall k. forall r. forall w. (r + 1 + w = k) -> (r + 1 + w = k)\nsteps:\n  intros\n  cases w\n  rewrite r + 1 + 0 = k\n  identity\n  intros\n  assumption\n";
+    let proved = run_script(&env, script).expect("the branch's hypothesis is the substituted one");
+    println!("cases (frame substituted) {}", proved.measure_line());
+    assert_eq!(
+        proved.measure_line(),
+        "assumptions=0 goal_size=22 kernel_steps=28 reductions=0 aux_vars=5",
+        "the cost of the split with a hypothesis in the frame"
+    );
+}
+
 /// The refusals, because a word that only ever accepts is a word nothing checks.
 #[test]
 fn the_word_refuses_what_it_cannot_split() {
