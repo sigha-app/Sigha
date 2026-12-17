@@ -459,18 +459,15 @@ pub fn add_assoc() -> Result<Thm, Error> {
 }
 
 /// `m * 0 = 0`, for every `m`.
+///
+/// The statement, and the environment it needs: `*` and `0` are declared names,
+/// so the theorem is one decision on a polynomial and not an induction over the
+/// axioms that used to spell the same thing out.
+pub const MUL_ZERO: &str =
+    "script 1\ngoal: forall __m. __m * 0 = 0\nsteps:\n  intros\n  identity\n";
+
 pub fn mul_zero() -> Result<Thm, Error> {
-    let m = Term::var("__m");
-    let p = Prop::Eq(m.clone() * Term::lit(0), Term::lit(0));
-    let base = zero_mul_ax(&Term::lit(0))?; // 0 * 0 = 0
-    let step = {
-        let ih = assume(p.clone())?; // __m * 0 = 0
-        let s1 = succ_mul_ax(&m, &Term::lit(0))?; // S(__m) * 0 = 0 + __m * 0
-        let s2 = add_congr(&refl(&Term::lit(0))?, &ih)?; // 0 + __m * 0 = 0 + 0
-        let s3 = zero_add_ax(&Term::lit(0))?; // 0 + 0 = 0
-        chain(&[s1, s2, s3])?
-    };
-    induction("__m", &p, &base, &step)
+    crate::kernel::run_script(&crate::kernel::Env::nat(), MUL_ZERO).map_err(Error::Refused)
 }
 
 /// `m * S(n) = m * n + m`, for every `m`, `n`.
