@@ -1517,10 +1517,13 @@ pub const ADD_ZERO_RIGHT_BY_IDENTITY: &str = "script 1\ngoal: forall n. n + 0 = 
 
 /// Run a script on this kernel.
 ///
-/// Five words: `intros`, `intro`, `rfl`, `rewrite` and `identity`. Everything else in the
-/// vocabulary is refused by name, because it is either a step this kernel does
-/// not have (`le`, `zeq`, `exact_law`) or a step that would need the search
-/// (`auto`) or the library (`exact_law`) that this kernel does not carry yet.
+/// Seven words: `intros`, `intro`, `rfl`, `rewrite`, `identity`, `exists` and
+/// `obtain`. Every other word the grammar can write is refused by name, and each
+/// refusal says which step this kernel does not have: `le` and `zeq` lower a
+/// proposition that is a definition here rather than a shape, `auto` would need a
+/// search this kernel does not carry, and `exact_law` lost its law table when the
+/// engine's library went. `induction` and `convert` are not refused here - they are
+/// not in the grammar, so a script that writes one stops at the parser.
 pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
     let mut goal = parsed.goal.clone();
