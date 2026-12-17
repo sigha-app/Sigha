@@ -9,7 +9,8 @@
 //!
 //! - `--artifact` prints the artifact text and nothing else, so a caller can keep
 //!   it, diff it, or hand it back to `--check` in a second process;
-//! - `--check <file>` replays an artifact text and says what it proves. That is
+//! - `--check <file>` replays a text and says what it proves: an artifact through
+//!   `artifact::check`, a `script 1` text through the interpreter that ran it. That is
 //!   the independent half of the measurement: the steps a run printed are
 //!   checked again by a process that never saw the proof.
 use std::process::ExitCode;
@@ -81,6 +82,24 @@ fn check(path: &str) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // A script proof is replayed by the interpreter that ran it, so the two
+    // kinds of text are told apart by their own first word and neither is read
+    // as the other.
+    if text.trim_start().starts_with("script ") {
+        let env = burhan::kernel::Env::nat();
+        return match burhan::kernel::run_script(&env, &text) {
+            Ok(thm) => {
+                println!("checked: script, {} steps", thm.steps());
+                println!("conclusion: {}", burhan::peano::show(thm.concl()));
+                ExitCode::SUCCESS
+            }
+            Err(reason) => {
+                println!("FAILED");
+                println!("  {reason}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match burhan::artifact::check(&text) {
         Ok(report) => {
             println!(

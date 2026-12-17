@@ -40,6 +40,9 @@ use crate::tactics::Goal;
 /// Which of the tree's two proving layers closed the statement.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
+    /// `kernel::run_script`: a script text the interpreter ran, which is the path
+    /// every `.script` in this tree is measured through.
+    Script,
     /// `attempt::attempt_in`: the tactic list, in the order it is written down.
     Tactics,
 }
@@ -48,6 +51,7 @@ impl Engine {
     /// The word a run prints for this engine.
     pub fn name(self) -> &'static str {
         match self {
+            Engine::Script => "script",
             Engine::Tactics => "tactics",
         }
     }
@@ -105,10 +109,14 @@ impl Answer {
 /// The proposition a statement text states, with its free names bound as
 /// natural numbers in the order they appear.
 ///
-/// The parse is the source language's own: the text is put where a
-/// `theorem ... := by auto` puts its statement, so what the calculator reads is
-/// what a file would read and not a second grammar that has to be kept in step
-/// with the first.
+/// The parse is the source language's own: the text is put where a theorem puts
+/// its statement, so what the calculator reads is what a file would read and not
+/// a second grammar that has to be kept in step with the first.
+///
+/// The script after the statement is empty on purpose. This function reads the
+/// statement and never the steps, and a placeholder tactic would be a claim about
+/// the proof: `:= by auto` named a tactic the interpreter does not have, so every
+/// statement was refused at the parser and the calculator proved nothing at all.
 pub fn statement(text: &str) -> Result<Prop, String> {
     // The source parser ends a `by` script on a line that starts a declaration in
     // the first column, so a statement carrying a newline would end the wrapper
@@ -117,7 +125,7 @@ pub fn statement(text: &str) -> Result<Prop, String> {
     if flat.is_empty() {
         return Err("a statement is empty".to_string());
     }
-    let wrapped = format!("burhan 1\ntheorem calc : {flat} := by auto\n");
+    let wrapped = format!("burhan 1\ntheorem calc : {flat} := by\n  intros\n");
     let module =
         source::parse(&wrapped).map_err(|diagnostic| at_statement(&diagnostic, PREFIX))?;
     let mut declaration = module
@@ -176,7 +184,60 @@ fn at_statement(diagnostic: &source::Diagnostic, prefix: usize) -> String {
 pub fn answer(text: &str) -> Result<Answer, String> {
     let statement = statement(text)?;
     let env = crate::data::Env::new();
-    let outcome = attempt::attempt_in(&env, Goal::new(statement.clone()))
+    // The script first. It is the path the kernel exposes as text in, `Thm` out,
+    // and the one every `.script` under `crates/burhan` is measured through, so a
+    // statement the calculator proves here is proved the same way the corpus is.
+    // Its goal is the kernel's own rendering of the statement that was parsed, so
+    // the script states the same proposition and not a second reading of the text.
+    let script = script_for(&statement);
+    let kernel_env = crate::kernel::Env::nat();
+    match crate::kernel::run_script(&kernel_env, &script) {
+        Ok(thm) => {
+            // The script is its own artifact: replaying it is what proves the
+            // statement, and the interpreter that runs it is the one the corpus
+            // is measured through. Nothing here re-derives the proof a second
+            // way, so there is no second rendering that could disagree.
+            let report = Report {
+                steps: thm.steps(),
+                kernel_steps: thm.steps(),
+                assumptions: 0,
+                remaining_hypotheses: Vec::new(),
+                conclusion: thm.concl().clone(),
+            };
+            if report.conclusion != statement {
+                return Err(format!(
+                    "the script proves `{}` and not `{}`",
+                    crate::peano::show(&report.conclusion),
+                    crate::peano::show(&statement)
+                ));
+            }
+            Ok(Answer::Proved(Proved { statement, engine: Engine::Script, artifact: script, report }))
+        }
+        Err(script_reason) => via_tactics(statement, &env, script_reason),
+    }
+}
+
+/// The script this calculator writes for a statement: open the binders, then let
+/// `identity` decide the equation.
+///
+/// It is a fixed two-step script and not a search. A statement it does not close
+/// comes back with the kernel's reason, which is a "not proved" that names what
+/// the kernel saw - the alternative, a wrapper naming a tactic the interpreter
+/// does not have, was a parse error that said nothing about the statement.
+fn script_for(statement: &Prop) -> String {
+    format!(
+        "script 1\ngoal: {}\nsteps:\n  intros\n  identity\n",
+        crate::peano::show(statement)
+    )
+}
+
+/// The second engine: the tactic list, for the goals `identity` does not decide.
+fn via_tactics(
+    statement: Prop,
+    env: &crate::data::Env,
+    script_reason: String,
+) -> Result<Answer, String> {
+    let outcome = attempt::attempt_in(env, Goal::new(statement.clone()))
         .map_err(|error| format!("the kernel refused a tactic step: {error:?}"))?;
     match outcome {
         Attempt::Proved { thm, .. } => {
@@ -187,7 +248,10 @@ pub fn answer(text: &str) -> Result<Answer, String> {
         Attempt::Stopped { goal, exhausted, last, scope, tried, .. } => {
             Ok(Answer::Unclosed(Unclosed {
                 statement,
-                search: "not solved: the tactic list stopped with the goal open".to_string(),
+                search: format!(
+                    "not solved: the script `intros, identity` was refused first - {script_reason}; \
+                     the tactic list stopped with the goal open"
+                ),
                 goal,
                 after: last,
                 scope,
@@ -241,6 +305,12 @@ pub fn render(answer: &Answer) -> String {
                 "steps: {} ({} kernel rule applications, {} assumption(s))\n",
                 proved.report.steps, proved.report.kernel_steps, proved.report.assumptions
             ));
+            if proved.engine == Engine::Script {
+                for line in proved.artifact.lines() {
+                    out.push_str(&format!("  {line}\n"));
+                }
+                return out;
+            }
             for line in proved.artifact.lines() {
                 if let Some(rest) = line.strip_prefix("assume\t") {
                     let mut fields = rest.split('\t');
