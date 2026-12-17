@@ -300,7 +300,7 @@ mod lt_tests {
     fn nothing_is_below_itself() -> Result<(), Error> {
         let (three, zero) = (Term::lit(3), Term::lit(0));
         let hyp = assume(nat_env(), lt(&three, &three, &zero))?;
-        let t = imp_elim(nat_env(), &at!(lt_irrefl()?, &three, &zero)?, &hyp)?;
+        let t = imp_elim(&at!(lt_irrefl()?, &three, &zero)?, &hyp)?;
         assert_eq!(t.concl(), &Prop::False);
         println!("lt_irrefl at 3: steps={}", t.steps());
         Ok(())
@@ -315,7 +315,7 @@ mod lt_tests {
             Box::new(Prop::False),
         ))?;
         let law = at!(lt_of_le_of_ne()?, &two, &five, &three)?;
-        let t = imp_elim(nat_env(), &imp_elim(nat_env(), &law, &le)?, &ne)?;
+        let t = imp_elim(&imp_elim(&law, &le)?, &ne)?;
         assert_eq!(
             t.concl(),
             &Prop::Exists("m".to_string(), Box::new(lt(&two, &five, &Term::var("m")))),
@@ -332,7 +332,7 @@ mod lt_tests {
         let h1 = assume(nat_env(), lt(&one, &two, &z))?;
         let h2 = assume(nat_env(), lt(&two, &three, &z))?;
         let law = at!(lt_trans()?, &one, &two, &three, &z, &z)?;
-        let t = imp_elim(nat_env(), &imp_elim(nat_env(), &law, &h1)?, &h2)?;
+        let t = imp_elim(&imp_elim(&law, &h1)?, &h2)?;
         let witness = Term::Succ(Box::new(z.clone())) + z.clone();
         assert_eq!(t.concl(), &lt(&one, &three, &witness));
         println!("lt_trans 1 < 2 < 3: steps={}", t.steps());

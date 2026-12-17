@@ -176,10 +176,10 @@ mod tests {
             crate::recorder::eval_lit(crate::numeral::Op::Add, *i, *j)
         };
         let folded = crate::at!(fold_triangle_stated()?, &a, &b, &x, &y, &nn, &kt)?;
-        let folded = imp_elim(nat_env(), &folded, &prove_sum(&a, &x)?)?;
-        let folded = imp_elim(nat_env(), &folded, &prove_sum(&b, &y)?)?;
+        let folded = imp_elim(&folded, &prove_sum(&a, &x)?)?;
+        let folded = imp_elim(&folded, &prove_sum(&b, &y)?)?;
         let above = chain_of(&[prove_sum(&nn, &kt)?, sym(&prove_sum(&a, &b)?)?])?;
-        let folded = imp_elim(nat_env(), &folded, &above)?;
+        let folded = imp_elim(&folded, &above)?;
         assert_eq!(*folded.concl(), Prop::Eq((x + y) + kt, nn));
         assert!(1 + 10 < 2 * 8);
         assert_eq!(Beta.original_shift(true), (false, true));
