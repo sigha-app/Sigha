@@ -568,12 +568,16 @@ pub fn add_cancel_at(x: &Term, y: &Term, d: &Term) -> Result<Thm, Error> {
 /// `distrib` states `x * (y + z) = x*y + x*z`, so a sum on the left of a product
 /// had no law at all. Three steps and no induction: commute the product, split
 /// it, commute the two halves back.
+pub const MUL_DISTRIB_RIGHT_SCRIPT: &str =
+    "script 1\ngoal: forall x. forall y. forall z. ((y + z) * x) = ((y * x) + (z * x))\nsteps:\n  intros\n  identity\n";
+
 pub fn mul_distrib_right(x: &Term, y: &Term, z: &Term) -> Result<Thm, Error> {
-    chain(&[
-        mul_comm_at(&(y.clone() + z.clone()), x)?, // (y+z)*x = x*(y+z)
-        distrib_at(x, y, z)?,                      // x*(y+z) = x*y + x*z
-        add_congr(&mul_comm_at(x, y)?, &mul_comm_at(x, z)?)?, // x*y + x*z = y*x + z*x
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, MUL_DISTRIB_RIGHT_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    t = crate::kernel::all_elim(&env, &t, y)?;
+    t = crate::kernel::all_elim(&env, &t, z)?;
+    Ok(t)
 }
 
 /// The theorems, in the order a reader wants them.

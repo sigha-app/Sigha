@@ -1358,54 +1358,46 @@ pub fn product_of_three_sums(
 /// A squared sum hands back its cross term twice, once from each order of the two
 /// factors, and a coefficient of three on each makes six. The kernel has no
 /// scalar multiplication to lean on: the six comes from `(3+3)*x`.
+pub const TWICE_THREE_SCRIPT: &str =
+    "script 1\ngoal: forall x. ((3 * x) + (3 * x)) = (6 * x)\nsteps:\n  intros\n  identity\n";
+
 pub fn twice_three(x: &Term) -> Result<Thm, Error> {
-    let (three, six) = (Term::lit(3), Term::lit(6));
-    let split = peano::mul_distrib_right(x, &three, &three)?; // (3+3)*x = 3*x + 3*x
-    let at_six = mul_congr(&eval_lit(crate::kernel::Op::Add, 3, 3)?, &refl(x)?)?;
-    let _ = six;
-    peano::chain(&[sym(&split)?, at_six])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, TWICE_THREE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    Ok(t)
 }
 
 /// `3*(ad+bc)² = 3a²d² + 6abcd + 3b²c²`: the cross square of the identity with its
 /// coefficient carried through and its two middle terms added together.
+pub const CROSS_SIX_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. (3 * (((a * d) + (b * c)) * ((a * d) + (b * c)))) = (((3 * ((a * d) * (a * d))) + (3 * ((b * c) * (a * d)))) + ((3 * ((a * d) * (b * c))) + (3 * ((b * c) * (b * c)))))\nsteps:\n  intros\n  identity\n";
+
 pub fn cross_six(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    let (three, six) = (Term::lit(3), Term::lit(6));
-    let s = (a.clone() * d.clone()) + (b.clone() * c.clone());
-    let sq = s.clone() * s.clone();
-    let lhs = three.clone() * sq.clone();
-    let opened = cross_square(a, b, c, d)?;                   // sq = the four monomials
-    let ad_ad = (a.clone() * d.clone()) * (a.clone() * d.clone());
-    let bc_ad = (b.clone() * c.clone()) * (a.clone() * d.clone());
-    let ad_bc = (a.clone() * d.clone()) * (b.clone() * c.clone());
-    let bc_bc = (b.clone() * c.clone()) * (b.clone() * c.clone());
-    let scaled = mul_congr(&refl(&three)?, &opened)?;         // 3*sq = 3*four
-    let distributed = peano::chain(&[
-        peano::distrib_at(&three, &(ad_ad.clone() + bc_ad.clone()), &(ad_bc.clone() + bc_bc.clone()))?,
-        add_congr(
-            &peano::distrib_at(&three, &ad_ad, &bc_ad)?,
-            &peano::distrib_at(&three, &ad_bc, &bc_bc)?,
-        )?,
-    ])?;                                                      // 3*four = the four scaled
-    let _ = (six, &lhs);
-    peano::chain(&[scaled, distributed])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, CROSS_SIX_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// `(x*y)*(z*w) = (x*z)*(y*w)`: `y` and `z` trade places across the two halves.
 ///
 /// Five steps and nothing else moves: `z` is brought inside the first half, traded
 /// with `y`, and taken back out.
+pub const REGROUP_SCRIPT: &str =
+    "script 1\ngoal: forall x. forall y. forall z. forall w. ((x * y) * (z * w)) = ((x * z) * (y * w))\nsteps:\n  intros\n  identity\n";
+
 pub fn regroup(x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
-    let xy = x.clone() * y.clone();
-    let zw = z.clone() * w.clone();
-    let xz = x.clone() * z.clone();
-    let _ = &zw;
-    peano::chain(&[
-        sym(&peano::mul_assoc_at(&xy, z, w)?)?,                        // (x*y)*(z*w) = ((x*y)*z)*w
-        mul_congr(&peano::mul_assoc_at(x, y, z)?, &refl(w)?)?,         // = (x*(y*z))*w
-        mul_congr(&mul_congr(&refl(x)?, &peano::mul_comm_at(y, z)?)?, &refl(w)?)?, // = (x*(z*y))*w
-        mul_congr(&sym(&peano::mul_assoc_at(x, z, y)?)?, &refl(w)?)?,  // = ((x*z)*y)*w
-        peano::mul_assoc_at(&xz, y, w)?,                               // = (x*z)*(y*w)
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, REGROUP_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    t = crate::kernel::all_elim(&env, &t, y)?;
+    t = crate::kernel::all_elim(&env, &t, z)?;
+    t = crate::kernel::all_elim(&env, &t, w)?;
+    Ok(t)
 }
 
 /// `(a*a)*(3*(d*d)) = 3*((a*a)*(d*d))`: the coefficient three comes out of the
@@ -4871,88 +4863,15 @@ fn region_sharp_stated() -> Result<Thm, Error> {
 /// The mixed sign is `p^2 + pq + q^2`, and four of it is `(2p+q)^2 + 3q^2` - the
 /// same shape at `m = 2p+q` and `d = q`, which is what lets the sharp chain run
 /// unchanged on the other two corners of the fundamental parallelogram.
+pub const FOUR_SUM_FORM_SCRIPT: &str =
+    "script 1\ngoal: forall p. forall q. (4 * (((p * p) + (p * q)) + (q * q))) = ((((2 * p) + q) * ((2 * p) + q)) + (3 * (q * q)))\nsteps:\n  intros\n  identity\n";
+
 pub fn four_sum_form(p: &Term, q: &Term) -> Result<Thm, Error> {
-    let (two, three, four) = (Term::lit(2), Term::lit(3), Term::lit(4));
-    let (pp, pq, qq) = (
-        p.clone() * p.clone(),
-        p.clone() * q.clone(),
-        q.clone() * q.clone(),
-    );
-    let two_p = two.clone() * p.clone();
-    let a = two_p.clone() + q.clone();
-    let four_pp = four.clone() * pp.clone();
-    let four_pq = four.clone() * pq.clone();
-    let four_qq = four.clone() * qq.clone();
-    let three_qq = three.clone() * qq.clone();
-    let pqq = pq.clone() + pq.clone();
-    let _target = (four_pp.clone() + four_pq.clone()) + four_qq.clone();
-
-    // the left side: 4*((pp+pq)+qq) = (4pp + 4pq) + 4qq
-    let left = chain_of(&[
-        peano::distrib_at(&four, &(pp.clone() + pq.clone()), &qq)?,
-        add_congr(
-            &peano::distrib_at(&four, &pp, &pq)?,
-            &refl(&four_qq)?,
-        )?,
-    ])?;
-
-    // the square: (2p+q)*(2p+q) = (4pp + (pq+pq)) + ((pq+pq) + qq)
-    let sq_left = chain_of(&[
-        peano::distrib_at(&two_p, &two_p, q)?,
-        add_congr(
-            &chain_of(&[
-                mul_congr(&two_at(p)?, &two_at(p)?)?,
-                double_mul(p, p)?,
-            ])?,
-            &chain_of(&[
-                mul_congr(&two_at(p)?, &refl(q)?)?,
-                peano::mul_distrib_right(q, p, p)?,
-            ])?,
-        )?,
-    ])?;
-    let sq_right = chain_of(&[
-        peano::distrib_at(q, &two_p, q)?,
-        add_congr(
-            &chain_of(&[
-                mul_congr(&refl(q)?, &two_at(p)?)?,
-                peano::distrib_at(q, p, p)?,
-                add_congr(&peano::mul_comm_at(q, p)?, &peano::mul_comm_at(q, p)?)?,
-            ])?,
-            &refl(&qq)?,
-        )?,
-    ])?;
-    let sq = chain_of(&[
-        peano::mul_distrib_right(&a, &two_p, q)?,
-        add_congr(&sq_left, &sq_right)?,
-    ])?;
-    // (4pp + (pq+pq)) + ((pq+pq) + qq) = (4pp + 4pq) + qq
-    let sq_target = chain_of(&[
-        peano::add_assoc_at(&four_pp, &pqq, &(pqq.clone() + qq.clone()))?,
-        add_congr(
-            &refl(&four_pp)?,
-            &sym(&peano::add_assoc_at(&pqq, &pqq, &qq)?)?,
-        )?,
-        sym(&peano::add_assoc_at(&four_pp, &(pqq.clone() + pqq.clone()), &qq)?)?,
-        add_congr(
-            &sym(&add_congr(&refl(&four_pp)?, &four_at(&pq)?)?)?,
-            &refl(&qq)?,
-        )?,
-    ])?;
-    // qq + 3qq = 4qq
-    let qq_three = chain_of(&[
-        add_congr(&refl(&qq)?, &three_at(&qq)?)?,
-        sym(&peano::add_assoc_at(&qq, &(qq.clone() + qq.clone()), &qq)?)?,
-        add_congr(&sym(&peano::add_assoc_at(&qq, &qq, &qq)?)?, &refl(&qq)?)?,
-        peano::add_assoc_at(&(qq.clone() + qq.clone()), &qq, &qq)?,
-        sym(&four_at(&qq)?)?,
-    ])?;
-    let right = chain_of(&[
-        add_congr(&sq, &refl(&three_qq)?)?,
-        add_congr(&sq_target, &refl(&three_qq)?)?,
-        peano::add_assoc_at(&(four_pp.clone() + four_pq.clone()), &qq, &three_qq)?,
-        add_congr(&refl(&(four_pp.clone() + four_pq.clone()))?, &qq_three)?,
-    ])?;
-    Ok(join(&left, &sym(&right)?)?)
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, FOUR_SUM_FORM_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, p)?;
+    t = crate::kernel::all_elim(&env, &t, q)?;
+    Ok(t)
 }
 
 /// `q <= p + k` from `p + 2*q <= N` and `(2p+q) + k = N`.
@@ -6201,113 +6120,15 @@ fn two_a_le_two_b(a: &Term, b: &Term, nn: &Term, t: &Thm, y: &Thm) -> Result<Thm
 /// missing to make it `4*(m+k)^2`. Both sides are carried to a sum of the three
 /// atoms `m*m`, `m*k`, `k*k`, and the two are the same sum - four `m*m`, eight
 /// `m*k`, four `k*k` - so `align` closes it once the expansions are written.
+pub const FOUR_SUM_SQUARE_SCRIPT: &str =
+    "script 1\ngoal: forall m. forall k. ((3 * (m * m)) + (((m + (2 * k)) * (m + (2 * k))) + (4 * (m * k)))) = (4 * ((m + k) * (m + k)))\nsteps:\n  intros\n  identity\n";
+
 pub fn four_sum_square(m: &Term, k: &Term) -> Result<Thm, Error> {
-    let (two, three, four) = (Term::lit(2), Term::lit(3), Term::lit(4));
-    let (a, b, c) = (
-        m.clone() * m.clone(),
-        m.clone() * k.clone(),
-        k.clone() * k.clone(),
-    );
-    let two_k = two.clone() * k.clone();
-    let m2k = m.clone() + two_k.clone();
-    let mk = m.clone() + k.clone();
-    let bb = b.clone() + b.clone();
-    let cc = c.clone() + c.clone();
-    let four_b = four.clone() * b.clone();
-    let three_a = three.clone() * a.clone();
-
-    // m*(m+2k) = A + (B+B)
-    let m_times = peano::chain(&[
-        peano::distrib_at(m, m, &two_k)?,
-        add_congr(
-            &refl(&a)?,
-            &peano::chain(&[
-                mul_congr(&refl(m)?, &two_at(k)?)?,
-                peano::distrib_at(m, k, k)?,
-            ])?,
-        )?,
-    ])?;
-    // (2k)*(m+2k) = (B+B) + 4C
-    let two_k_times = peano::chain(&[
-        peano::distrib_at(&two_k, m, &two_k)?,
-        add_congr(
-            &peano::chain(&[
-                mul_congr(&two_at(k)?, &refl(m)?)?,
-                peano::mul_distrib_right(m, k, k)?,
-                add_congr(&peano::mul_comm_at(k, m)?, &peano::mul_comm_at(k, m)?)?,
-            ])?,
-            &peano::chain(&[
-                mul_congr(&two_at(k)?, &two_at(k)?)?,
-                double_square(k)?,
-            ])?,
-        )?,
-    ])?;
-    let sq_step1 = peano::mul_distrib_right(&m2k, m, &two_k)?;
-    let sq_step2 = add_congr(&m_times, &two_k_times)?;
-    let square0 = peano::chain(&[sq_step1, sq_step2])?;
-    // and the `4*(k*k)` inside it opened into atoms
-    let square = peano::chain(&[
-        square0,
-        add_congr(
-            &refl(&(a.clone() + bb.clone()))?,
-            &add_congr(&refl(&bb)?, &four_at(&c)?)?,
-        )?,
-    ])?;
-
-    // (m+k)*(m+k) = (A+B) + (B+C)
-    let mk_square = peano::chain(&[
-        peano::mul_distrib_right(&mk, m, k)?,
-        add_congr(
-            &peano::distrib_at(m, m, k)?,
-            &peano::chain(&[
-                peano::distrib_at(k, m, k)?,
-                add_congr(&peano::mul_comm_at(k, m)?, &refl(&c)?)?,
-            ])?,
-        )?,
-    ])?;
-
-    let sq = m2k.clone() * m2k.clone();
-    let mk_sq = mk.clone() * mk.clone();
-    let left0 = three_a.clone() + (sq.clone() + four_b.clone());
-    let right0 = four.clone() * mk_sq.clone();
-
-    // the left side, every numeral opened into a sum of atoms
-    let left1 = ((a.clone() + a.clone()) + a.clone())
-        + (((a.clone() + bb.clone()) + (bb.clone() + (cc.clone() + cc.clone())))
-            + ((b.clone() + b.clone()) + (b.clone() + b.clone())));
-    let left_eq = peano::chain(&[
-        add_congr(
-            &three_at(&a)?,
-            &refl(&(sq.clone() + four_b.clone()))?,
-        )?,
-        add_congr(
-            &refl(&((a.clone() + a.clone()) + a.clone()))?,
-            &add_congr(&square, &four_at(&b)?)?,
-        )?,
-    ])?;
-    // the right side, the same way
-    let x = (a.clone() + b.clone()) + (b.clone() + c.clone());
-    let right1 = (x.clone() + x.clone()) + (x.clone() + x.clone());
-    let right_eq = peano::chain(&[
-        four_at(&mk_sq)?,
-        add_congr(
-            &add_congr(&mk_square.clone(), &mk_square.clone())?,
-            &add_congr(&mk_square.clone(), &mk_square.clone())?,
-        )?,
-    ])?;
-    let _ = (&left0, &right0);
-    let l = right_nest(&left1)?;
-    let r = right_nest(&right1)?;
-    let lr = match l.concl() {
-        Prop::Eq(_, rhs) => rhs.clone(),
-        _ => return Err(Error::Shape("four_sum_square left")),
-    };
-    let rr = match r.concl() {
-        Prop::Eq(_, rhs) => rhs.clone(),
-        _ => return Err(Error::Shape("four_sum_square right")),
-    };
-    let meet = align(&lr, &rr)?;
-    peano::chain(&[left_eq, l, meet, sym(&r)?, sym(&right_eq)?])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, FOUR_SUM_SQUARE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, m)?;
+    t = crate::kernel::all_elim(&env, &t, k)?;
+    Ok(t)
 }
 
 /// `3*(1*1 + 2*1) = 3*3`: the bound `3*N(r) <= N(beta)` is attained, so the
@@ -6323,18 +6144,13 @@ pub fn four_sum_square(m: &Term, k: &Term) -> Result<Thm, Error> {
 /// sides are numerals and `eval_lit` is the whole proof. The bound itself, for
 /// every pair and every `N`, is the region lemma that is not in the tree yet;
 /// this theorem is what says the constant in it is the right one.
+pub const SHARP_BOUND_ATTAINED_SCRIPT: &str =
+    "script 1\ngoal: (3 * ((1 * 1) + (2 * 1))) = (3 * 3)\nsteps:\n  intros\n  identity\n";
+
 pub fn sharp_bound_attained() -> Result<Thm, Error> {
-    let (one, two, three) = (Term::lit(1), Term::lit(2), Term::lit(3));
-    let (kk, pq) = (one.clone() * one.clone(), two.clone() * one.clone());
-    let _ = (&kk, &pq);
-    let form_is = peano::chain(&[
-        add_congr(
-            &eval_lit(crate::kernel::Op::Mul, 1, 1)?,
-            &eval_lit(crate::kernel::Op::Mul, 2, 1)?,
-        )?,                                                                // 1*1 + 2*1 = 1 + 2
-        eval_lit(crate::kernel::Op::Add, 1, 2)?,             // = 3
-    ])?;
-    mul_congr(&refl(&three)?, &form_is)
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, SHARP_BOUND_ATTAINED_SCRIPT).map_err(Error::Refused)?;
+    Ok(t)
 }
 
 /// The heading `peano::report` prints this module under.
@@ -6501,33 +6317,17 @@ pub fn derived() -> Result<Vec<(&'static str, Thm)>, Error> {
 /// integer coordinates of `a*c - 3*b*d` actually form. Both sides are the same
 /// six products; the point is the shape, because `(a*c)*(3*(b*d))` is the first
 /// coordinate of `k*k` for `k = a*c - 3*b*d` read as a pair.
+pub const SIX_IS_K_PRODUCTS_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. (6 * ((a * b) * (c * d))) = (((a * c) * (3 * (b * d))) + ((3 * (b * d)) * (a * c)))\nsteps:\n  intros\n  identity\n";
+
 pub fn six_is_k_products(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    let three = Term::lit(3);
-    let (ab, cd) = (a.clone() * b.clone(), c.clone() * d.clone());
-    let m = ab.clone() * cd.clone();
-    let bd = b.clone() * d.clone();
-    let three_bd = three.clone() * bd.clone();
-    let k1 = a.clone() * c.clone();
-    let k1_k2 = k1.clone() * three_bd.clone();
-    let k2_k1 = three_bd.clone() * k1.clone();
-    let to_six = |start: &Term| -> Result<Thm, Error> {
-        // `(a*c)*(3*(b*d)) = 3*((a*b)*(c*d))`, and the same with the factors swapped
-        let at_pair = peano::mul_assoc_at(&three, &bd, &k1)?;
-        let at_m = mul_congr(&refl(&three)?, &bd_ac(a, b, c, d)?)?;
-        if *start == k1_k2 {
-            peano::chain(&[
-                peano::mul_comm_at(&k1, &three_bd)?,      // (a*c)*(3*(b*d)) = (3*(b*d))*(a*c)
-                at_pair,                                  // = 3*((b*d)*(a*c))
-                at_m,                                     // = 3*((a*b)*(c*d))
-            ])
-        } else {
-            peano::chain(&[at_pair, at_m])
-        }
-    };
-    peano::chain(&[
-        sym(&twice_three(&m)?)?,                    // 6*((a*b)*(c*d)) = 3*m + 3*m
-        add_congr(&sym(&to_six(&k1_k2)?)?, &sym(&to_six(&k2_k1)?)?)?, // = k1*k2 + k2*k1
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, SIX_IS_K_PRODUCTS_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// Multiplicativity of the norm on the integer carrier, with no case split.

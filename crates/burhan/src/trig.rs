@@ -233,10 +233,13 @@ pub fn cosines_at_60() -> Result<Thm, Error> {
 /// A right angle is not a statement of this module: `a^2 + b^2` is the norm of the
 /// Gaussian integers, a different lattice, and `a^2 + b^2 = c^2` is false for a
 /// pair of naturals, so there is no theorem of that shape to write.
+pub const THREE_FOUR_FIVE_IS_A_PYTHAGOREAN_TRIPLE_SCRIPT: &str =
+    "script 1\ngoal: (9 + 16) = (5 * 5)\nsteps:\n  intros\n  identity\n";
+
 pub fn three_four_five_is_a_pythagorean_triple() -> Result<Thm, Error> {
-    let total = eval_lit(Op::Add, 9, 16)?;
-    let square = eval_lit(Op::Mul, 5, 5)?;
-    trans(&total, &sym(&square)?)
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, THREE_FOUR_FIVE_IS_A_PYTHAGOREAN_TRIPLE_SCRIPT).map_err(Error::Refused)?;
+    Ok(t)
 }
 
 /// The heading `peano::report` prints this module under.
