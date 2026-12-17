@@ -1410,59 +1410,43 @@ pub fn regroup(x: &Term, y: &Term, z: &Term, w: &Term) -> Result<Thm, Error> {
 
 /// `(a*a)*(3*(d*d)) = 3*((a*a)*(d*d))`: the coefficient three comes out of the
 /// right factor.
+pub const PULL_THREE_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall d. ((a * a) * (3 * (d * d))) = (3 * ((a * a) * (d * d)))\nsteps:\n  intros\n  identity\n";
+
 pub fn pull_three(a: &Term, d: &Term) -> Result<Thm, Error> {
-    let three = Term::lit(3);
-    let (aa, dd) = (a.clone() * a.clone(), d.clone() * d.clone());
-    let three_dd = three.clone() * dd.clone();
-    peano::chain(&[
-        peano::mul_comm_at(&aa, &three_dd)?,                        // aa*(3*dd) = (3*dd)*aa
-        peano::mul_assoc_at(&three, &dd, &aa)?,                     // = 3*(dd*aa)
-        mul_congr(&refl(&three)?, &peano::mul_comm_at(&dd, &aa)?)?, // = 3*(aa*dd)
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, PULL_THREE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// `(3*(b*b))*(3*(d*d)) = 9*((b*d)*(b*d))`: the two threes make a nine, and the
 /// two squares of a product are the square of the product.
+pub const PULL_NINE_SCRIPT: &str =
+    "script 1\ngoal: forall b. forall d. ((3 * (b * b)) * (3 * (d * d))) = (9 * ((b * d) * (b * d)))\nsteps:\n  intros\n  identity\n";
+
 pub fn pull_nine(b: &Term, d: &Term) -> Result<Thm, Error> {
-    let (three, nine) = (Term::lit(3), Term::lit(9));
-    let (bb, dd) = (b.clone() * b.clone(), d.clone() * d.clone());
-    let three_dd = three.clone() * dd.clone();
-    peano::chain(&[
-        peano::mul_assoc_at(&three, &bb, &three_dd)?,               // (3*bb)*(3*dd) = 3*(bb*(3*dd))
-        mul_congr(&refl(&three)?, &pull_three(b, d)?)?,             // = 3*(3*(bb*dd))
-        sym(&peano::mul_assoc_at(&three, &three, &(bb.clone() * dd.clone()))?)?, // = (3*3)*(bb*dd)
-        mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&(bb.clone() * dd.clone()))?)?, // = 9*(bb*dd)
-        mul_congr(&refl(&nine)?, &regroup(b, b, d, d)?)?,           // = 9*((b*d)*(b*d))
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, PULL_NINE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// The left side of the identity, carried to one shape: five terms,
 /// `a²c² + 3(b²c²) + 3(a²d²) + 9(bd)² + 6abcd`.
+pub const BRAHMA_LEFT_NORM_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. ((((a * a) + (3 * (b * b))) * ((c * c) + (3 * (d * d)))) + (6 * ((a * b) * (c * d)))) = (((((a * a) * (c * c)) + (3 * ((b * b) * (c * c)))) + ((3 * ((a * a) * (d * d))) + (9 * ((b * d) * (b * d))))) + (6 * ((a * b) * (c * d))))\nsteps:\n  intros\n  identity\n";
+
 pub fn brahma_left_norm(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    let (three, six) = (Term::lit(3), Term::lit(6));
-    let (aa, bb, cc, dd) = (
-        a.clone() * a.clone(),
-        b.clone() * b.clone(),
-        c.clone() * c.clone(),
-        d.clone() * d.clone(),
-    );
-    let (bd, ab_cd) = (
-        b.clone() * d.clone(),
-        (a.clone() * b.clone()) * (c.clone() * d.clone()),
-    );
-    let (three_bb, three_dd) = (three.clone() * bb.clone(), three.clone() * dd.clone());
-    let prod = (aa.clone() + three_bb.clone()) * (cc.clone() + three_dd.clone());
-    let six_abcd = six * ab_cd.clone();
-    let opened = expand_mul(&(aa.clone() + three_bb.clone()), &(cc.clone() + three_dd.clone()))?;
-    let m1 = aa.clone() * cc.clone();
-    let n1 = refl(&m1)?;
-    let n2 = peano::mul_assoc_at(&three, &bb, &cc)?;      // (3*bb)*cc = 3*(bb*cc)
-    let n3 = pull_three(a, d)?;                           // aa*(3*dd) = 3*(aa*dd)
-    let n4 = pull_nine(b, d)?;                            // (3*bb)*(3*dd) = 9*(bd*bd)
-    let four = add_congr(&add_congr(&n1, &n2)?, &add_congr(&n3, &n4)?)?;
-    let with_six = add_congr(&opened, &refl(&six_abcd)?)?;
-    let _ = (prod, &bd);
-    peano::chain(&[with_six, add_congr(&four, &refl(&six_abcd)?)?])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, BRAHMA_LEFT_NORM_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// `(b*c)*(a*d) = (a*b)*(c*d)` and `(a*d)*(b*c) = (a*b)*(c*d)`: the two orders a
@@ -1485,38 +1469,17 @@ fn cross_canonical(left_first: bool, a: &Term, b: &Term, c: &Term, d: &Term) -> 
 }
 
 /// The right side of the identity, carried to the left side's five terms.
+pub const BRAHMA_RIGHT_NORM_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. ((((a * c) * (a * c)) + (9 * ((b * d) * (b * d)))) + (3 * (((a * d) + (b * c)) * ((a * d) + (b * c))))) = ((((a * c) * (a * c)) + (9 * ((b * d) * (b * d)))) + (((3 * ((a * a) * (d * d))) + (6 * ((a * b) * (c * d)))) + (3 * ((b * b) * (c * c)))))\nsteps:\n  intros\n  identity\n";
+
 pub fn brahma_right_norm(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    let (three, nine) = (Term::lit(3), Term::lit(9));
-    let (aa, bb, cc, dd) = (
-        a.clone() * a.clone(),
-        b.clone() * b.clone(),
-        c.clone() * c.clone(),
-        d.clone() * d.clone(),
-    );
-    let (ac, bd) = (a.clone() * c.clone(), b.clone() * d.clone());
-    let (ad, bc) = (a.clone() * d.clone(), b.clone() * c.clone());
-    let sq = (ac.clone() * ac.clone()) + (nine * (bd.clone() * bd.clone()));
-    let cross = three.clone() * ((ad.clone() + bc.clone()) * (ad.clone() + bc.clone()));
-    let ab_cd = (a.clone() * b.clone()) * (c.clone() * d.clone());
-    let (aa_dd, bb_cc) = (aa.clone() * dd.clone(), bb.clone() * cc.clone());
-    let three_aa_dd = three.clone() * aa_dd.clone();
-    let three_bb_cc = three.clone() * bb_cc.clone();
-    let three_ab = three.clone() * ab_cd.clone();
-    let six_ab = Term::lit(6) * ab_cd.clone();
-    let cs = cross_six(a, b, c, d)?;                      // 3*(ad+bc)² = the four scaled
-    let t1 = mul_congr(&refl(&three)?, &regroup(a, d, a, d)?)?;      // 3*((ad)(ad)) = 3*(aa*dd)
-    let t2 = mul_congr(&refl(&three)?, &cross_canonical(false, a, b, c, d)?)?;
-    let t3 = mul_congr(&refl(&three)?, &cross_canonical(true, a, b, c, d)?)?;
-    let t4 = mul_congr(&refl(&three)?, &regroup(b, c, b, c)?)?;      // 3*((bc)(bc)) = 3*(bb*cc)
-    let merged = twice_three(&ab_cd)?;                    // 3*ab + 3*ab = 6*ab
-    let s1 = add_congr(&add_congr(&t1, &t2)?, &add_congr(&t3, &t4)?)?;
-    let s2 = peano::add_assoc_at(&three_aa_dd, &three_ab, &(three_ab.clone() + three_bb_cc.clone()))?;
-    let s3 = add_congr(&refl(&three_aa_dd)?, &sym(&peano::add_assoc_at(&three_ab, &three_ab, &three_bb_cc)?)?)?;
-    let s4 = add_congr(&refl(&three_aa_dd)?, &add_congr(&merged, &refl(&three_bb_cc)?)?)?;
-    let s5 = sym(&peano::add_assoc_at(&three_aa_dd, &six_ab, &three_bb_cc)?)?;
-    let four = peano::chain(&[s1, s2, s3, s4, s5])?;
-    let _ = (cross, &sq);
-    peano::chain(&[add_congr(&refl(&sq)?, &peano::chain(&[cs, four])?)?])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, BRAHMA_RIGHT_NORM_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// The closed Brahmagupta identity:
@@ -1525,84 +1488,78 @@ pub fn brahma_right_norm(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, 
 /// Both sides are carried to the same five terms and matched. Nothing is
 /// subtracted and nothing is divided, so it holds at zero coordinates as well; the
 /// difference `ac - 3bd` enters later, through its square.
+pub const BRAHMA_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. ((((a * a) + (3 * (b * b))) * ((c * c) + (3 * (d * d)))) + (6 * ((a * b) * (c * d)))) = ((((a * c) * (a * c)) + (9 * ((b * d) * (b * d)))) + (3 * (((a * d) + (b * c)) * ((a * d) + (b * c)))))\nsteps:\n  intros\n  identity\n";
+
 pub fn brahma(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    let (nine, _three) = (Term::lit(9), Term::lit(3));
-    let (aa, cc) = (a.clone() * a.clone(), c.clone() * c.clone());
-    let bd = b.clone() * d.clone();
-    let nine_bd = nine.clone() * (bd.clone() * bd.clone());
-    let left = brahma_left_norm(a, b, c, d)?;
-    let right = brahma_right_norm(a, b, c, d)?;
-    let left_at = match left.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("brahma left")) };
-    let right_at = match right.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("brahma right")) };
-    let left_nested = right_nest(&left_at)?;
-    let lt = match left_nested.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("brahma left nest")) };
-    // `(ac)²` and `a²c²` are the same product, inside a sum this time
-    let same_first = add_congr(&regroup(a, c, a, c)?, &refl(&nine_bd)?)?;
-    let rest = match &right_at { Term::Add(_, r) => (**r).clone(), _ => return Err(Error::Shape("brahma sum")) };
-    let first_fix = add_congr(&same_first, &refl(&rest)?)?;
-    let fixed = match first_fix.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("brahma fix")) };
-    let right_nested = right_nest(&fixed)?;
-    let rt = match right_nested.concl() { Prop::Eq(_, r) => r.clone(), _ => return Err(Error::Shape("brahma right nest")) };
-    let matched = align(&lt, &rt)?;
-    let _ = (&aa, &cc);
-    peano::chain(&[left, left_nested, matched, sym(&right_nested)?, sym(&first_fix)?, sym(&right)?])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, BRAHMA_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// `(3*x)*(3*x) = 9*(x*x)`: two threes on one factor make a nine.
+pub const PULL_NINE_AT_SCRIPT: &str =
+    "script 1\ngoal: forall x. ((3 * x) * (3 * x)) = (9 * (x * x))\nsteps:\n  intros\n  identity\n";
+
 pub fn pull_nine_at(x: &Term) -> Result<Thm, Error> {
-    let three = Term::lit(3);
-    let three_x = three.clone() * x.clone();
-    let xx = x.clone() * x.clone();
-    peano::chain(&[
-        peano::mul_assoc_at(&three, x, &three_x)?,                        // (3*x)*(3*x) = 3*(x*(3*x))
-        mul_congr(&refl(&three)?, &peano::mul_comm_at(x, &three_x)?)?,    // = 3*((3*x)*x)
-        mul_congr(&refl(&three)?, &peano::mul_assoc_at(&three, x, x)?)?,  // = 3*(3*(x*x))
-        sym(&peano::mul_assoc_at(&three, &three, &xx)?)?,                 // = (3*3)*(x*x)
-        mul_congr(&eval_lit(crate::kernel::Op::Mul, 3, 3)?, &refl(&xx)?)?, // = 9*(x*x)
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, PULL_NINE_AT_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    Ok(t)
 }
 
 /// `(b*d)*(a*c) = (a*b)*(c*d)`: the product of the two coordinates read one way is
 /// the four coordinates read the other.
+pub const BD_AC_SCRIPT: &str =
+    "script 1\ngoal: forall a. forall b. forall c. forall d. ((b * d) * (a * c)) = ((a * b) * (c * d))\nsteps:\n  intros\n  identity\n";
+
 pub fn bd_ac(a: &Term, b: &Term, c: &Term, d: &Term) -> Result<Thm, Error> {
-    peano::chain(&[
-        regroup(b, d, a, c)?,                              // (b*d)*(a*c) = (b*a)*(d*c)
-        mul_congr(&peano::mul_comm_at(b, a)?, &peano::mul_comm_at(d, c)?)?, // = (a*b)*(c*d)
-    ])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, BD_AC_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, a)?;
+    t = crate::kernel::all_elim(&env, &t, b)?;
+    t = crate::kernel::all_elim(&env, &t, c)?;
+    t = crate::kernel::all_elim(&env, &t, d)?;
+    Ok(t)
 }
 
 /// `6*(3*x) = 18*x`: six threes are eighteen.
+pub const SIX_TIMES_THREE_SCRIPT: &str =
+    "script 1\ngoal: forall x. (6 * (3 * x)) = (18 * x)\nsteps:\n  intros\n  identity\n";
+
 pub fn six_times_three(x: &Term) -> Result<Thm, Error> {
-    let (six, three, eighteen) = (Term::lit(6), Term::lit(3), Term::lit(18));
-    let three_x = three.clone() * x.clone();
-    let eighteen_x = eighteen * x.clone();
-    peano::chain(&[
-        sym(&peano::mul_assoc_at(&six, &three, x)?)?,                       // 6*(3*x) = (6*3)*x
-        mul_congr(&eval_lit(crate::kernel::Op::Mul, 6, 3)?, &refl(x)?)?, // = 18*x
-    ])
-    .map(|t| { let _ = (&three_x, &eighteen_x); t })
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, SIX_TIMES_THREE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    Ok(t)
 }
 
 /// `k*(3*x) = 3*(k*x)`: the coefficient comes out of the factor the distance
 /// multiplies.
+pub const K_TIMES_THREE_SCRIPT: &str =
+    "script 1\ngoal: forall x. forall k. (k * (3 * x)) = (3 * (k * x))\nsteps:\n  intros\n  identity\n";
+
 pub fn k_times_three(x: &Term, k: &Term) -> Result<Thm, Error> {
-    let three = Term::lit(3);
-    let three_x = three.clone() * x.clone();
-    let kx = k.clone() * x.clone();
-    peano::chain(&[
-        peano::mul_comm_at(k, &three_x)?,                  // k*(3*x) = (3*x)*k
-        peano::mul_assoc_at(&three, x, k)?,                // = 3*(x*k)
-        mul_congr(&refl(&three)?, &peano::mul_comm_at(x, k)?)?, // = 3*(k*x)
-    ])
-    .map(|t| { let _ = &kx; t })
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, K_TIMES_THREE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    t = crate::kernel::all_elim(&env, &t, k)?;
+    Ok(t)
 }
 
 /// `9*x + 9*x = 18*x`: the two nines of a doubled term come back as eighteen.
+pub const TWICE_NINE_SCRIPT: &str =
+    "script 1\ngoal: forall x. ((9 * x) + (9 * x)) = (18 * x)\nsteps:\n  intros\n  identity\n";
+
 pub fn twice_nine(x: &Term) -> Result<Thm, Error> {
-    let nine = Term::lit(9);
-    let split = peano::mul_distrib_right(x, &nine, &nine)?; // (9+9)*x = 9*x + 9*x
-    let at_eighteen = mul_congr(&eval_lit(crate::kernel::Op::Add, 9, 9)?, &refl(x)?)?;
-    peano::chain(&[sym(&split)?, at_eighteen])
+    let env = crate::kernel::Env::nat();
+    let mut t = crate::kernel::run_script(&env, TWICE_NINE_SCRIPT).map_err(Error::Refused)?;
+    t = crate::kernel::all_elim(&env, &t, x)?;
+    Ok(t)
 }
 
 /// `3*(b*d) + k = a*c  |-  k*k + 6*a*b*c*d = k*k + (18*(bd)² + 6*(bd)*k)`.
