@@ -155,23 +155,50 @@ fn syntax(line: usize, message: impl Into<String>) -> ScriptError {
     ScriptError::Syntax { line, message: message.into() }
 }
 
-/// Read the goal of a script.
+/// Read the goal of a script: `forall` binders, then one term.
 ///
-/// The goal writes its own binders, because a script has no declaration header to
-/// take them from, and it writes them in the proposition grammar: `forall` is a
-/// node of that grammar like `exists`, so it can stand anywhere a proposition can,
-/// including in front of an implication as that implication's antecedent. The goal
-/// used to be read as leading binders and then one term, which is why a `forall`
-/// could only ever be the outermost one; that split is gone, and the grammar is the
-/// only thing that says where a binder ends.
+/// The binders are the script's own - a module takes them from the declaration
+/// header and a script has no header - so they are read here and closed over the
+/// term as `Prop::All`, outermost first, which is the shape `intros` takes apart.
+/// Everything after the last `.` is a term in the module grammar, lowered by the
+/// module's elaborator; nothing about the goal is this file's invention.
 pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
-    let rest = text.trim();
+    let mut rest = text.trim();
+    let mut binders: Vec<String> = Vec::new();
+    while let Some(after) = rest.strip_prefix("forall") {
+        // `forallx` is an identifier, not a binder: the word has to end.
+        if !after.starts_with([' ', '\t']) {
+            break;
+        }
+        let after = after.trim_start();
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '\'')
+            .collect();
+        if name.is_empty() || !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+            return Err(ScriptError::Goal(
+                "a `forall` needs a name: write `forall x. <term>`".to_string(),
+            ));
+        }
+        let after = after[name.len()..].trim_start();
+        let Some(after) = after.strip_prefix('.') else {
+            return Err(ScriptError::Goal(format!(
+                "the binder `{name}` is not closed: write `forall {name}. <term>`"
+            )));
+        };
+        binders.push(name);
+        rest = after.trim_start();
+    }
     if rest.is_empty() {
         return Err(ScriptError::Goal("the goal has no term".to_string()));
     }
     let term = source::parse_term_text(rest)
         .map_err(|diagnostic| ScriptError::Goal(diagnostic.message))?;
-    crate::elaborate::prop(&term).map_err(ScriptError::Goal)
+    let mut prop = crate::elaborate::prop(&term).map_err(ScriptError::Goal)?;
+    for name in binders.into_iter().rev() {
+        prop = Prop::All(name, Box::new(prop));
+    }
+    Ok(prop)
 }
 
 /// Read a text script.

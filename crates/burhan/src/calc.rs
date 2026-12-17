@@ -404,7 +404,7 @@ fn variables(term: &Term, out: &mut Vec<String>) {
             variables(a, out);
             variables(b, out);
         }
-        Term::Exists(name, body) | Term::Forall(name, body) => {
+        Term::Exists(name, body) => {
             if !out.contains(name) {
                 out.push(name.clone());
             }
@@ -445,7 +445,7 @@ fn carries_match(term: &Term) -> bool {
         | Term::And(a, b)
         | Term::Or(a, b)
         | Term::Pow(a, b) => carries_match(a) || carries_match(b),
-        Term::Exists(_, body) | Term::Forall(_, body) => carries_match(body),
+        Term::Exists(_, body) => carries_match(body),
         Term::Succ(a) => carries_match(a),
         Term::Le(a, b, k) => carries_match(a) || carries_match(b) || carries_match(k),
         Term::ZEq(a, b, c, d) => {
