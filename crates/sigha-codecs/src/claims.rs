@@ -19,7 +19,7 @@ use sigha_claims::{claim, claim_floor, claims_list};
 
 // A reference list length comes from a `num_ref_idx_active_minus1` field.
 //
-// proven: cast_fits
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is the ceiling and the `claim!` test measures it
 claim!(
     h264_ref_idx_count_fits_five_bits,
     site: "crates/sigha-codecs/src/media/video/h264/pps.rs::ref_idx_count | if minus1 > 31 {",
@@ -31,7 +31,7 @@ claim!(
 
 // A `log2_*_minus4` field is the spec's 4..=16 written as a minus four.
 //
-// proven: cast_fits
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is the ceiling and the `claim!` test measures it
 claim!(
     h264_log2_from_minus4_fits_four_bits,
     site: "crates/sigha-codecs/src/media/video/h264/sps.rs::log2_from_minus4 | if minus4 > 12 {",
@@ -43,7 +43,7 @@ claim!(
 
 // A tile grid a PPS states, and the merge depth beside it.
 //
-// proven: cast_fits
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is the ceiling and the `claim!` test measures it
 claim!(
     hevc_tile_counts_fit_five_bits,
     site: "crates/sigha-codecs/src/media/video/hevc/pps.rs::parse | if num_tile_rows > MAX_TILE_ROWS {",
@@ -55,7 +55,7 @@ claim!(
 
 // The two shift counts the level arithmetic takes, and the span it subtracts.
 //
-// proven: cast_fits
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is the ceiling and the `claim!` test measures it
 claim!(
     h264_cavlc_level_prefix_fits_six_bits,
     site: "crates/sigha-codecs/src/media/video/h264/cavlc.rs::level | if level_prefix > CAVLC_MAX_LEVEL_PREFIX {",
@@ -87,7 +87,7 @@ claim_floor!(
 
 // A coefficient level the transform carries.
 //
-// proven: cast_fits
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is the ceiling and the `claim!` test measures it
 claim!(
     h264_coeff_level_fits_sixteen_bits,
     site: "crates/sigha-codecs/src/media/video/h264/cavlc.rs::residual_block | if c.unsigned_abs() > MAX_COEFF_LEVEL {",

@@ -203,7 +203,8 @@ omega	lattice.rs	79a72d4fec5413ad
 norm	lattice.rs	81c464de33ba42bc
 form	lattice.rs	17a1e8e2353c310e
 variables	lattice.rs	125c875170e6dbc5
-script	library.rs	70d2c59ccdbfc8fe
+script	library.rs	f16ac401f16eb11d
+script_in	library.rs	7a89738a527bfc13
 closed	measure.rs	1efd225a5bbe7c54
 line	measure.rs	280e501e066062a9
 row_of	measure.rs	e38c61d155ba454e

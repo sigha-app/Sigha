@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 106 `mod`, 997 `use`, 927 path expressions written in the code. Glob imports in this tree: **117**, in **83** of the 640 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
+Edges: 106 `mod`, 952 `use`, 917 path expressions written in the code. Glob imports in this tree: **120**, in **81** of the 630 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-91 modules.
+81 modules.
 
 ```mermaid
 graph LR
@@ -243,8 +243,8 @@ graph LR
   crate__bits(["bits"])
   crate__bounds(["bounds"])
   crate__bridge(["bridge"])
-  crate__c3(["c3"])
   crate__calc(["calc"])
+  crate__calc__reader_tests(["calc::reader_tests"])
   crate__calc__tests(["calc::tests"])
   crate__catalogue(["catalogue"])
   crate__catalogue__artifact_fingerprints(["catalogue::artifact_fingerprints"])
@@ -271,58 +271,48 @@ graph LR
   crate__eisenstein__measure_three_quarters(["eisenstein::measure_three_quarters"])
   crate__eisenstein__tests(["eisenstein::tests"])
   crate__eisenstein__the_sign_is_what_the_bound_needs(["eisenstein::the_sign_is_what_the_bound_needs"])
-  crate__eisenstein_nt(["eisenstein_nt"])
-  crate__eisenstein_nt__tests(["eisenstein_nt::tests"])
   crate__elaborate(["elaborate"])
   crate__elaborate__tests(["elaborate::tests"])
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
-  crate__fraction(["fraction"])
   crate__gauss(["gauss"])
   crate__gauss__tests(["gauss::tests"])
   crate__induction(["induction"])
   crate__kernel(["kernel"])
+  crate__kernel__citation_tests(["kernel::citation_tests"])
   crate__kernel__tests(["kernel::tests"])
-  crate__kraft(["kraft"])
   crate__lattice(["lattice"])
   crate__library(["library"])
+  crate__library__tests(["library::tests"])
   crate__measure(["measure"])
   crate__metric(["metric"])
-  crate__neg(["neg"])
   crate__numeral(["numeral"])
   crate__order(["order"])
   crate__order__antisym_tests(["order::antisym_tests"])
   crate__order__lt_tests(["order::lt_tests"])
-  crate__parity(["parity"])
-  crate__peano(["peano"])
-  crate__peano__once_tests(["peano::once_tests"])
-  crate__peano__report_tests(["peano::report_tests"])
-  crate__peano__script_probe(["peano::script_probe"])
   crate__perm(["perm"])
   crate__pow(["pow"])
   crate__preimage(["preimage"])
-  crate__pua_policy(["pua_policy"])
   crate__recorder(["recorder"])
   crate__recorder__tests(["recorder::tests"])
   crate__script(["script"])
+  crate__show(["show"])
+  crate__show__once_tests(["show::once_tests"])
+  crate__show__report_tests(["show::report_tests"])
+  crate__show__script_probe(["show::script_probe"])
   crate__simplify(["simplify"])
   crate__source(["source"])
   crate__source__tests(["source::tests"])
-  crate__subtract(["subtract"])
   crate__sum(["sum"])
   crate__t2(["t2"])
   crate__t2__tests(["t2::tests"])
   crate__tactics(["tactics"])
   crate__tactics__tests(["tactics::tests"])
-  crate__tensor(["tensor"])
   crate__term_ops(["term_ops"])
   crate__termination(["termination"])
   crate__termination__tests(["termination::tests"])
   crate__tiff(["tiff"])
-  crate__total(["total"])
-  crate__triangle(["triangle"])
   crate__trig(["trig"])
-  crate__tropical(["tropical"])
   crate__z(["z"])
   crate__zorder(["zorder"])
   crate__zorder__tests(["zorder::tests"])
@@ -1123,7 +1113,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1695 |
+| EXTRACTED | 1640 |
 | INFERRED | 335 |
 | AMBIGUOUS | 0 |
 
@@ -1340,14 +1330,14 @@ A glob brings names into a module with no edge written, so a count that passes t
 
 | module | glob imports |
 | --- | --- |
-| `crate` | 10 |
+| `crate` | 12 |
 | `crate::eisenstein` | 10 |
 | `crate::catalogue` | 4 |
 | `crate::order` | 4 |
 | `crate::data` | 3 |
 | `crate::divmod` | 3 |
-| `crate::peano` | 3 |
+| `crate::show` | 3 |
+| `crate::calc` | 2 |
 | `crate::enc::mp4_write` | 2 |
-| `crate::mac_abi` | 2 |
-| `crate::simd::sad` | 2 |
+| `crate::kernel` | 2 |
 

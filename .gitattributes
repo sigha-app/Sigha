@@ -10,3 +10,10 @@
 # not have - measured on #320, where the file arrived with CRLF and the generator
 # wrote LF - so they are held to LF in the working tree.
 crates/burhan-parse/generated/** text eol=lf
+# The library is a proof file read by `include_str!`, so its bytes are whatever the
+# checkout wrote. A Windows checkout writes CRLF, and two readers here and in the
+# burhan tests found no entry through it: three tests failed on the Windows job on
+# 18 December for that and nothing else. The readers now accept both endings; this
+# line keeps the file LF anyway, because a test that runs on the LF copy is the one
+# that measures what the author wrote.
+crates/burhan/library.proofs text eol=lf

@@ -576,17 +576,8 @@ mod script_probe {
     /// left to check is the thing that matters - the entry runs and proves the law.
     #[test]
     fn add_zero_as_a_script() {
-        let library = include_str!("../library.proofs");
-        let entry = library
-            .split("=== ")
-            .find(|e| e.starts_with("add_zero\n"))
-            .expect("the library has an `add_zero` entry");
-        let script: String = entry
-            .lines()
-            .skip(1)
-            .filter(|l| !l.starts_with("source:") && !l.starts_with("state:"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let script =
+            crate::library::script("add_zero").expect("the library has an `add_zero` entry");
         let t = crate::kernel::run_script(&nat_env(), &script).expect("the entry runs");
         assert_eq!(t.steps(), 2, "intros and identity");
         assert!(t.hyps().is_empty(), "a theorem, not a conditional");
