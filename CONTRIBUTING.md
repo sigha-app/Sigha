@@ -869,3 +869,46 @@ proved. And it is not a claim that the surface cannot unfold a clause in a
 hypothesis: an earlier draft of this section said that, on the strength of a test
 whose goal did not follow from its hypothesis, and the test proved nothing about
 the hypotheses at all. `norm` has normalised the frame since it was written.
+
+## Three ways the grammar will not say what you wrote
+
+All three were found by measuring, all three are in `crates/burhan/src/source.rs:911-963`, and each of them produces a statement that is not the one written.
+
+**A binder's body is an `or`-level expression.** The chain is `parse_arrow` (916), `parse_and` (927), `parse_or` (939), `parse_eq` (954), and the body of `exists` is parsed by `parse_or` at line 963. A conjunction sits one level above `or`, so it is not part of the body:
+
+    exists p. exists q. (p = q) /\ (p = p)
+      parsed: (and (exists p (exists q (= (var p) (var q)))) (= (var p) (var p)))
+
+The second conjunct's `p` is bound by nothing, the statement is open, and the parser does not say so. Parenthesising the whole conjunction after the last binder is the fix:
+
+    exists p. (exists q. ((p = q) /\ (p = p)))
+      parsed: (exists p (exists q (and (= (var p) (var q)) (= (var p) (var p)))))
+
+**`\/` binds tighter than `/\`.** That is the reverse of the usual convention, so `A \/ B /\ C` is `(A \/ B) /\ C` and not `A \/ (B /\ C)`:
+
+    (a = a) \/ (b = b) /\ (c = c)
+      parsed: (and (or (= (var a) (var a)) (= (var b) (var b))) (= (var c) (var c)))
+
+`/\` does bind tighter than `->`, and `->` is right-associative, so `A /\ B -> C` is `(A /\ B) -> C` and `A -> B -> C` is `A -> (B -> C)`, both as expected.
+
+**A parenthesised `forall` does not parse.** The parenthesis is read as the start of a typed binder group, so the group has to be a proposition and a `forall` inside it is refused:
+
+    forall a. (forall b. a = b)              -> Goal("missing `)`")
+    forall a. (exists b. a = b)              -> parses
+    forall a. forall b. a = b                -> parses
+
+A flat chain of `forall` is fine, and a parenthesised `exists` is fine; a parenthesised `forall` is not, so a nested universal is written flat or not at all.
+
+**And one thing a script has to do that reads as redundant.** `identity` compares the two sides of the goal as polynomials and cannot spend a hypothesis, so a goal that is an identity only after substituting a hypothesis needs the substitution written first:
+
+    and_intro
+    rewrite a = s + d      <- without this, identity refuses with
+    identity                  "the two sides are not one polynomial.
+                               Left: 1*(var a). Right: 1*(var d) + 1*(var s)"
+    ...
+    norm                   <- and without this, assumption cannot see
+    assumption                `2*d + k = S(b)` behind `2*(d + 0) + k = S(b)`
+
+**Two words that look interchangeable and are not.** `cases` puts the strong hypothesis in the frame as an ARROW, so `imp_elim` applies it and `all_elim` refuses with "no hypothesis is a universal". And `rewrite_in` needs the equation in the frame in the direction it is written: to rewrite `b` into `r + k2` the frame needs `b = r + k2`, which from `r + k2 = b` takes a `have` whose body is `symmetry; assumption`.
+
+**`mul_cancel` does not exist.** Extracting a common factor is not a step: `(4*(D*R) + D*k = 3*(D*D)) -> (4*R + k = 3*D)` does not close, and nothing in the kernel cancels a positive factor on both sides of an equation. This is unlike `succ_inj`, which turned out to be covered by `nat_no_confusion`; this one is measured absent.
