@@ -155,6 +155,10 @@ gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b
 gauss_reduction_inverse	script	gauss_reduction_inverse	4	closed		the inverse of the reduction step: [a, b, c] -> [a, b+2a, c+b+a] leaves the discriminant b*b - 4*a*c unchanged, and the square's cross and square terms cancel against the product's
 det_two_by_two_product	script	det_two_by_two_product	9	closed		the determinant is multiplicative, det(AB) = det(A)*det(B), for two-by-two matrices over the naturals with both sides written as one difference
 matrix_product_associates_at_11	script	matrix_product_associates_at_11	13	closed		the (1,1) entry of (AB)C = A(BC) for two-by-two matrices, which is the whole statement the language can carry: it has entries, not matrices
+strassen_c11	script	strassen_c11	9	closed		the (1,1) entry of Strassen's seven-product two-by-two product: M1 + M4 - M5 + M7 equals a*e + b*g
+strassen_c12	script	strassen_c12	9	closed		the (1,2) entry of Strassen's product: M3 + M5 equals a*f + b*h
+strassen_c21	script	strassen_c21	9	closed		the (2,1) entry of Strassen's product: M2 + M4 equals c*e + d*g
+strassen_c22	script	strassen_c22	9	closed		the (2,2) entry of Strassen's product: M1 - M2 + M3 + M6 equals c*f + d*h
 clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
 
 # Subtraction, in the pair encoding the tree already uses: a difference is a pair

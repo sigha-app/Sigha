@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 110 entries.
+# 114 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1079,6 +1079,42 @@ source: the (1,1) entry of (AB)C = A(BC) for two-by-two matrices, and only that 
 state: closed steps=13 aux_vars=12
 script 1
 goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. (a*e + b*g)*i + (a*f + b*h)*k = a*(e*i + f*k) + b*(g*i + h*k)
+steps:
+  intros
+  identity
+
+=== strassen_c11
+source: the (1,1) entry of Strassen's seven-product product: C11 = M1 + M4 - M5 + M7, with M1 = (a+d)(e+h), M4 = d(g-e), M5 = (a+b)h and M7 = (b-d)(g+h). Two of the four factors carry a difference, so M4 and M7 are written out and their negative terms are gathered on the right side's second sum; M1 and M5 keep their factors, which is how the identity is read. The left side is C11 itself, a*e + b*g, with the zero difference the equality form demands. c and f do not occur in this entry; they enter the other three.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (a*e + b*g) - (0*0) = ((a+d)*(e+h) + d*g + b*g + b*h) - ((a+b)*h + d*e + d*g + d*h)
+steps:
+  intros
+  identity
+
+=== strassen_c12
+source: the (1,2) entry of Strassen's product: C12 = M3 + M5, with M3 = a(f-h) and M5 = (a+b)h. M3's second factor carries a difference, so it is written out as a*f - a*h and that -a*h is the right side's second sum; M5 keeps its factor. The left side is C12 itself, a*f + b*h, with the zero difference the equality form demands. The a*h the two products share appears on both sides rather than cancelling inside a term.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (a*f + b*h) - (0*0) = (a*f + (a+b)*h) - (a*h)
+steps:
+  intros
+  identity
+
+=== strassen_c21
+source: the (2,1) entry of Strassen's product: C21 = M2 + M4, with M2 = (c+d)e and M4 = d(g-e). M4's second factor carries a difference, so it is written out as d*g - d*e and that -d*e is the right side's second sum; M2 keeps its factor. The left side is C21 itself, c*e + d*g, with the zero difference the equality form demands. The d*e the two products share appears on both sides rather than cancelling inside a term.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (c*e + d*g) - (0*0) = ((c+d)*e + d*g) - (d*e)
+steps:
+  intros
+  identity
+
+=== strassen_c22
+source: the (2,2) entry of Strassen's product: C22 = M1 - M2 + M3 + M6, with M1 = (a+d)(e+h), M2 = (c+d)e, M3 = a(f-h) and M6 = (c-a)(e+f). Two of the four factors carry a difference, so M3 and M6 are written out and their negative terms are gathered on the right side's second sum; M1 and M2 keep their factors. The left side is C22 itself, c*f + d*h, with the zero difference the equality form demands. This is the entry where the most cancels: a*e, a*h, a*f, c*e and d*e each appear on both sides.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (c*f + d*h) - (0*0) = ((a+d)*(e+h) + a*f + c*e + c*f) - ((c+d)*e + a*h + a*e + a*f)
 steps:
   intros
   identity
