@@ -104,6 +104,7 @@ divmod_sandwich_upper	script	divmod_sandwich_upper	34	closed		the upper half: a 
 hexagon_six_triangles	script	hexagon_six_triangles	7	closed		a centrally symmetric hexagon is six equilateral triangles at the centre, meeting at the Eisenstein 60 degrees, and its shoelace sum equals their doubled areas added
 rhombus_two_triangles	script	rhombus_two_triangles	5	closed		the rhombus the centre makes with V1, V2, V3 is two of the hexagon's triangles: the two-triangle form and the diagonal form of its doubled area agree
 hexagon_rhombus_plus_triangle	script	hexagon_rhombus_plus_triangle	7	closed		the hexagon's doubled area is the rhombus's two triangles plus the third - the comparison of the two numbers, since a region is not a term
+kronecker_mixed_product_11	script	kronecker_mixed_product_11	17	closed		the mixed-product property of the Kronecker product at one entry: row (1,1) column (1,1) of (A kron B)(C kron D) equals the matching entry of (A C) kron (B D)
 tangent_addition_composition	script	tangent_addition_composition	3	closed		the angle-addition law carried as a polynomial: the new numerator and denominator are again a circle point
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped

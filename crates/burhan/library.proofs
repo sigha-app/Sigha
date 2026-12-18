@@ -618,6 +618,15 @@ steps:
   intros
   identity
 
+=== kronecker_mixed_product_11
+source: the mixed-product property of the Kronecker product, entry by entry, with two-by-two blocks: no matrix is a term here, so what is stated is one entry of (A kron B)(C kron D) against the matching entry of (A C) kron (B D). Row (1,1) column (1,1) of the left is the sum over the two inner indices, a*e*i*m + a*f*i*o + b*e*k*m + b*f*k*o, and the right is the product of the two entries it factors into, (a*i + b*k)*(e*m + f*o). The definition of the Kronecker product - that its entries are pairwise products - is not an entry: a definition is not an identity.
+state: closed steps=17 aux_vars=16
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. forall m. forall n. forall o. forall p. (a*e*i*m + a*f*i*o + b*e*k*m + b*f*k*o) - (0*0) = ((a*i + b*k)*(e*m + f*o)) - (0*0)
+steps:
+  intros
+  identity
+
 === area_branch_ccw
 source: one branch of the doubled area: when the counter-clockwise sum is the larger, the doubled area is their difference, and the witness is the difference itself. The content is the branch - `area_branch_cw` is this statement with the two sums swapped
 state: closed steps=25 aux_vars=6
