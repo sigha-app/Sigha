@@ -268,6 +268,18 @@ pub enum Tactic {
     /// the goal, and the premise has to be a hypothesis already, because the step
     /// has no way to prove one.
     ImpElim,
+    /// `all_elim <term>`: instantiate the newest hypothesis that is a universal at
+    /// that term, and keep the instance as the newest hypothesis.
+    ///
+    /// The step is the kernel's `all_elim` and nothing else: the hypothesis is
+    /// assumed, applied at the term the script wrote, and the instance is handed to
+    /// the steps that follow with the universal discharged underneath, so the
+    /// theorem the script builds assumes the universal and not the instance. No
+    /// term is guessed and no hypothesis is picked by shape beyond "the newest one
+    /// that is a `forall`" - a frame's hypotheses carry no names, and that is the
+    /// one place a universal arrives: `induction` builds `all m. m < n -> p m` and
+    /// puts it in the frame, and without this word nothing could spend it.
+    AllElim(Term),
     /// `and_intro`: a conjunction goal becomes two goals, left first.
     ///
     /// The first word that needs a second goal. `intros` and `exists` change the
@@ -559,6 +571,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Cite(name) => format!("exact_law {name}"),
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
+        Tactic::AllElim(term) => format!("all_elim {}", encode_term(term)),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
         Tactic::NoConfusion => "no_confusion".into(),
@@ -1180,6 +1193,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             }
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),
+            "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
             "carry" => tactics.push(Tactic::Carry),
@@ -1245,6 +1259,25 @@ mod tests {
         // The word is a side and not a term: the equation reads the same either way.
         assert_eq!(named.as_ref().map(|n| n.1.clone()), right.as_ref().map(|r| r.1.clone()));
         assert_eq!(left.as_ref().map(|l| l.1.clone()), right.as_ref().map(|r| r.1.clone()));
+    }
+
+    /// `all_elim <term>` is the rule's name and one term, and the writer writes it
+    /// back the way the parser read it: a step the writer dropped is a step a
+    /// canonical file would lose.
+    #[test]
+    fn all_elim_reads_one_term_and_writes_it_back() {
+        let text = "burhan 1\ntheorem instantiate : 0 = 0 := by\n  all_elim S(0)\n  rfl\n";
+        let module = parse(text).expect("source parses");
+        match &module.declarations[0].proof {
+            Proof::Tactics(steps) => {
+                assert!(matches!(steps[0], Tactic::AllElim(Term::Succ(_))), "{steps:?}")
+            }
+            other => panic!("the proof is a step list: {other:?}"),
+        }
+        let encoded = module.encode().expect("module encodes");
+        assert!(encoded.contains("all_elim S(0)"), "{encoded}");
+        let reparsed = parse(&encoded).expect("canonical source parses");
+        assert_eq!(reparsed.encode().expect("re-encode"), encoded);
     }
 
     #[test]
