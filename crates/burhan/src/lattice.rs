@@ -37,7 +37,6 @@
 //! fragment that decides it.
 
 use crate::kernel::Term;
-use crate::recorder::{add_congr, all_elim, all_intro, and_intro, imp_elim, imp_intro, refl, sym, trans};
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,14 +176,6 @@ pub fn variables(tag: &str) -> Eis {
         second: Term::var(&format!("{tag}{name}_2")),
     };
     Eis { re: coordinate("re"), im: coordinate("im") }
-}
-
-/// The variable names of `variables(tag)`, in the order they are written.
-fn variable_names(tag: &str) -> Vec<String> {
-    ["re", "im"]
-        .iter()
-        .flat_map(|name| [format!("{tag}{name}_1"), format!("{tag}{name}_2")])
-        .collect()
 }
 
 

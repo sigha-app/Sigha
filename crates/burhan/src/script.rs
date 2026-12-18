@@ -89,7 +89,7 @@
 
 use std::fmt;
 
-use crate::kernel::{Prop, Thm};
+use crate::kernel::Prop;
 use crate::source::{self, Tactic};
 
 /// The first line of a text script: the format version, in the one place it is

@@ -170,8 +170,8 @@ pub fn report_probe(label: &str, hand: &Thm, script: &Thm) {
         "{label}: the script proves a different statement"
     );
     let _a = crate::recorder::emit(hand).expect("the hand-written derivation emits");
-    let b = crate::recorder::emit(script).expect("the script emits");
-    let fnv = |bytes: &[u8]| -> u64 {
+    let _b = crate::recorder::emit(script).expect("the script emits");
+    let _fnv = |bytes: &[u8]| -> u64 {
         let mut h: u64 = 0xcbf29ce484222325;
         for byte in bytes {
             h ^= *byte as u64;
@@ -195,7 +195,6 @@ pub enum Side {
 /// The same, with the equation read the other way: `sym` at the leaf.
 
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::term_ops::{add_parts, mul_parts, apply_parts};
 
 // --- The goal stack --------------------------------------------------------
 

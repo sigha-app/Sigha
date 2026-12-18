@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 106 `mod`, 952 `use`, 917 path expressions written in the code. Glob imports in this tree: **120**, in **81** of the 630 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
+Edges: 108 `mod`, 889 `use`, 911 path expressions written in the code. Glob imports in this tree: **97**, in **75** of the 629 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-81 modules.
+80 modules.
 
 ```mermaid
 graph LR
@@ -261,7 +261,6 @@ graph LR
   crate__divmod(["divmod"])
   crate__dual(["dual"])
   crate__eisenstein(["eisenstein"])
-  crate__eisenstein__coordinate_division_measured(["eisenstein::coordinate_division_measured"])
   crate__eisenstein__measure_norm_mul_at_elements(["eisenstein::measure_norm_mul_at_elements"])
   crate__eisenstein__measure_norm_of_the_conjugate(["eisenstein::measure_norm_of_the_conjugate"])
   crate__eisenstein__measure_norm_respects_the_coordinates(["eisenstein::measure_norm_respects_the_coordinates"])
@@ -1113,8 +1112,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1640 |
-| INFERRED | 335 |
+| EXTRACTED | 1574 |
+| INFERRED | 334 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1140,7 +1139,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan::crate::script` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::tactics` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::term_ops` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::trig` | `sigha-base::crate` | INFERRED |
 | `harness::crate` | `lawha::crate::term_probe` | INFERRED |
 | `harness::crate` | `lawha::crate::text` | INFERRED |
 | `harness::crate` | `sigha-base64::crate` | INFERRED |
@@ -1323,6 +1321,7 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-ipc::crate::tool` | `sigha-ipc::crate::json` | INFERRED |
 | `sigha-ipc::crate::tool` | `sigha-json::crate` | INFERRED |
 | `sigha-ipc::crate::wire` | `sigha-json::crate` | INFERRED |
+| `sigha-json::crate` | `sigha-guardmax::crate` | INFERRED |
 
 ## Modules with a glob import
 
@@ -1331,13 +1330,13 @@ A glob brings names into a module with no edge written, so a count that passes t
 | module | glob imports |
 | --- | --- |
 | `crate` | 12 |
-| `crate::eisenstein` | 10 |
 | `crate::catalogue` | 4 |
-| `crate::order` | 4 |
-| `crate::data` | 3 |
-| `crate::divmod` | 3 |
-| `crate::show` | 3 |
 | `crate::calc` | 2 |
+| `crate::data` | 2 |
 | `crate::enc::mp4_write` | 2 |
 | `crate::kernel` | 2 |
+| `crate::library` | 2 |
+| `crate::mac_abi` | 2 |
+| `crate::show` | 2 |
+| `crate::simd::sad` | 2 |
 

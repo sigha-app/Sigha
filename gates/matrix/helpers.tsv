@@ -188,7 +188,7 @@ run_script	kernel.rs	e9d2b2907535facc
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
 subst_eq_at	kernel.rs	84f861e3078803c3
 sub_polynomial_rewrite	kernel.rs	b2c54375a712216b
-run_script_traced	kernel.rs	0a1b14f0ec57317c
+run_script_traced	kernel.rs	73acb194460cf221
 int_lit	lattice.rs	39292278cece9e5b
 int_add	lattice.rs	c0d833a1cb2e9468
 int_neg	lattice.rs	1d8fe665f7163b15
@@ -235,8 +235,6 @@ message	preimage.rs	d0b495a6783e88f2
 preimage	preimage.rs	1727805cebb138f1
 render	preimage.rs	335636806dff4f4b
 assume	recorder.rs	d40692d0ab497f4f
-identity	recorder.rs	5a5e21716f4afc4a
-subst_eq	recorder.rs	616f8ae377535462
 trace_complete	recorder.rs	04c1d44041adafd1
 occurrences	recorder.rs	d702b48d07f0440d
 emission	recorder.rs	043818cf6a53826b
@@ -259,7 +257,7 @@ int_neg	t2.rs	12f36f898a9090d2
 int_sub	t2.rs	1474cc2f1c303e42
 int_mul	t2.rs	a9bb5dbce11def14
 int_lit	t2.rs	ea94b452cc761d45
-report_probe	tactics.rs	ed97512cc29515b6
+report_probe	tactics.rs	23257205701cc076
 state	tactics.rs	e23aad3561dd08cf
 prop	tactics.rs	9e61a695c309519a
 label	tactics.rs	5b7d902726ae4ca3

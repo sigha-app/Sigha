@@ -85,7 +85,6 @@
 //! and not at this one.
 
 use crate::kernel::Term;
-use crate::recorder::{all_intro, and_intro, refl, sym, trans};
 use crate::term_ops::{add_parts, mul_parts};
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.
@@ -358,34 +357,9 @@ pub fn point_variables(tag: &str) -> Point {
     }
 }
 
-/// The variable names of `variables(tag)`, in the order they are written.
-fn variable_names(tag: &str) -> Vec<String> {
-    ["00", "01", "10", "11", "t0", "t1"]
-        .iter()
-        .flat_map(|name| {
-            [
-                format!("{tag}{name}_1"),
-                format!("{tag}{name}_2"),
-            ]
-        })
-        .collect()
-}
 
 
 
-
-
-/// A map whose linear part is `k` on the diagonal and `t`'s translation.
-fn scaled_diagonal(k: &Int, t: &Affine) -> Affine {
-    Affine {
-        m00: k.clone(),
-        m01: int_lit(0, 0),
-        m10: int_lit(0, 0),
-        m11: k.clone(),
-        tx: t.tx.clone(),
-        ty: t.ty.clone(),
-    }
-}
 
 
 /// The heading `show::report` prints this module under.

@@ -112,11 +112,8 @@
 // of the derivation. The rules are the same rules - `recorder` wraps the
 // kernel's own and writes down that they happened - so no statement and no law
 // changes; what changes is that the derivation is written down.
-use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::{add_congr, all_elim, all_intro, and_elim_left, and_elim_right, and_intro, assume, exists_elim, exists_intro, false_elim, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, succ_congr, sym, trans};
-use crate::kernel::subst_var as subst;
-use crate::{divmod, order, show};
-use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
+use crate::kernel::{Term, Prop};
+use crate::term_ops::add_parts;
 
 /// `4*(k*k + (v+k)*v) = ((v+k)+v)*((v+k)+v) + 3*(k*k)`: four times the norm is a
 /// sum of two squares.
@@ -192,40 +189,6 @@ pub(crate) fn mul_coordinates(x: &Coords, y: &Coords) -> Coords {
     }
 }
 
-/// The right-nested form of a list of terms: `t1 + (t2 + (t3 + t4))`.
-fn right_of(ts: &[Term]) -> Term {
-    let mut acc = ts[ts.len() - 1].clone();
-    for t in ts[..ts.len() - 1].iter().rev() {
-        acc = t.clone() + acc;
-    }
-    acc
-}
-
-/// How many steps the term matcher may take before it gives up.
-///
-/// A proof search that loops is worse than one that refuses: a refusal names the
-/// terms, and a loop takes the whole round. The recursion below is structural and
-/// shrinks its left side every step, so this never trips on a real match; it is
-/// here so that a shape nobody anticipated comes back as `Shape` and not as a hang.
-const MATCH_BUDGET: u32 = 200_000;
-
-/// `pos(s)` as `norm_z` writes it, before anything is opened.
-fn norm_positive_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
-    let (a1, b1, a2, b2) = (s1, t1, s2, t2);
-    (a1.clone() * a1.clone())
-        + (b1.clone() * b1.clone())
-        + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
-        + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()))
-}
-
-/// `neg(s)` as `norm_z` writes it, before anything is opened.
-fn norm_negative_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
-    let (a1, b1, a2, b2) = (s1, t1, s2, t2);
-    (Term::lit(2) * (a1.clone() * b1.clone()))
-        + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
-        + (Term::lit(2) * (a2.clone() * b2.clone()))
-}
-
 /// `3*x + 3*x = 6*x`: the two halves of a doubled cross term come back as one.
 ///
 /// A squared sum hands back its cross term twice, once from each order of the two
@@ -281,33 +244,7 @@ fn norm_negative_at(s1: &Term, t1: &Term, s2: &Term, t2: &Term) -> Term {
 /// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened:/// The right side of the Brahmagupta identity, opened: `(a*d + b*c)*(a*d + b*c)`
 /// as a sum of three monomials.
 
-/// Whether `target` sits somewhere inside `e`.
-fn holds(e: &Term, target: &Term) -> bool {
-    if e == target {
-        return true;
-    }
-    if let Some((l, r)) = crate::term_ops::add_parts(e) {
-        return holds(l, target) || holds(r, target);
-    }
-    if let Some((l, r)) = crate::term_ops::mul_parts(e) {
-        return holds(l, target) || holds(r, target);
-    }
-    false
-}
-
 /// `(x+y) + (z+w) = (x+z) + (y+w)`: four summands, two pairings.
-
-/// Conjugation on the signed natural pairs for `c + dω`.
-/// `N(ω)=1`, so `conj(ω)=ω⁻¹=ω²=-1-ω`. Thus the real coordinate
-/// changes from `c` to `c-d`, and the imaginary coordinate changes to `-d`.
-fn conjugate_coords(z: &Coords) -> Coords {
-    Coords {
-        r1: z.r1.clone() + z.i2.clone(),
-        r2: z.r2.clone() + z.i1.clone(),
-        i1: z.i2.clone(),
-        i2: z.i1.clone(),
-    }
-}
 
 // ---------------------------------------------------------------------------
 // The element's own laws: `Z[w]` as a ring and not as four coordinates.
@@ -330,19 +267,6 @@ pub(crate) fn element_eq(x: &Coords, y: &Coords) -> Prop {
 // ---------------------------------------------------------------------------
 // Sums of monomials, matched by hand
 // ---------------------------------------------------------------------------
-
-/// The right side of an equation.
-fn rhs(t: &Thm) -> Result<Term, Error> {
-    match t.concl() {
-        Prop::Eq(_, r) => Ok(r.clone()),
-        _ => Err(Error::Shape("expected an equation")),
-    }
-}
-
-/// The order the two factors of a product are written in, for `factors_ordered`.
-fn shape_key(e: &Term) -> String {
-    format!("{e:?}")
-}
 
 /// `forall b k. k*k + (b + k)*b = (b + k)*k + b*b`: the norm has two shapes and
 /// they are the same number.
@@ -458,44 +382,6 @@ fn algorithm_coeff_names(r: usize) -> Vec<String> {
         .collect()
 }
 
-/// The witnesses of a length-3 algorithm, in the order `bilinear_algorithm` binds
-/// them: `p, q, r, s` an integer each (a pair of naturals) and `c` four naturals.
-///
-/// The three products are `(a + bw)(c + dw)` split by `mul_is_three_products`, and
-/// each of its three integer factors is written as the form of one term:
-/// `ac` is `x_r y_r + x_i y_i` at `phi = x_r`, `psi = y_r`, `bd` is the same at
-/// `phi = x_i`, `psi = y_i`, and `(a + b)(c + d)` is `phi = x_r + x_i`,
-/// `psi = y_r + y_i`.
-pub(crate) fn three_product_witnesses() -> Vec<Term> {
-    // term, phi = (first, second), psi = (first, second), c = (c1, c2, c3, c4)
-    let plan: [((u128, u128), (u128, u128), (u128, u128), (u128, u128), (u128, u128, u128, u128)); 3] = [
-        // ac * (1 - w): phi = x_r, psi = y_r
-        ((1, 0), (0, 0), (1, 0), (0, 0), (1, 0, 0, 1)),
-        // bd * (-1 - 2w): phi = x_i, psi = y_i
-        ((0, 0), (1, 0), (0, 0), (1, 0), (0, 1, 0, 2)),
-        // (a + b)(c + d) * w: phi = x_r + x_i, psi = y_r + y_i
-        ((1, 0), (1, 0), (1, 0), (1, 0), (0, 0, 1, 0)),
-    ];
-    let mut out = Vec::with_capacity(36);
-    for (p, q, r, s, c) in plan {
-        for pair in [p, q, r, s] {
-            out.push(Term::lit(pair.0));
-            out.push(Term::lit(pair.1));
-        }
-        for k in [c.0, c.1, c.2, c.3] {
-            out.push(Term::lit(k));
-        }
-    }
-    out
-}
-
-/// The witness slots of `algorithm_body` with the first `m` filled and the rest free.
-fn w_prefix(ws: &[Term], m: usize) -> Vec<Option<Term>> {
-    (0..ws.len())
-        .map(|i| if i < m { Some(ws[i].clone()) } else { None })
-        .collect()
-}
-
 // ---------------------------------------------------------------------------
 // The product as three products.
 //
@@ -522,47 +408,6 @@ fn w_prefix(ws: &[Term], m: usize) -> Vec<Option<Term>> {
 /// The mixed sign is `p^2 + pq + q^2`, and four of it is `(2p+q)^2 + 3q^2` - the
 /// same shape at `m = 2p+q` and `d = q`, which is what lets the sharp chain run
 /// unchanged on the other two corners of the fundamental parallelogram.
-
-/// The two sides of a disjunction, for a caller that has to name them.
-fn or_parts(t: &Thm) -> Result<(Prop, Prop), Error> {
-    match t.concl() {
-        Prop::Or(l, r) => Ok((l.as_ref().clone(), r.as_ref().clone())),
-        _ => Err(Error::Shape("or_parts needs a disjunction")),
-    }
-}
-
-/// How many times `rewrite_all` may re-enter before it gives up.
-const REWRITE_BUDGET: u32 = 100_000;
-
-/// The positive and negative halves of `norm_z` at a point whose two coordinates
-/// are unsigned, i.e. at `(a1, 0, a2, 0)`.
-fn octant_halves(a1: &Term, a2: &Term) -> (Term, Term) {
-    let zero = Term::lit(0);
-    let positive = (a1.clone() * a1.clone())
-        + (zero.clone() * zero.clone())
-        + ((a2.clone() * a2.clone()) + (zero.clone() * zero.clone()))
-        + ((a1.clone() * zero.clone()) + (zero.clone() * a2.clone()));
-    let negative = (Term::lit(2) * (a1.clone() * zero.clone()))
-        + ((a1.clone() * a2.clone()) + (zero.clone() * zero.clone()))
-        + (Term::lit(2) * (a2.clone() * zero.clone()));
-    (positive, negative)
-}
-
-/// The four naturals `ω` sends `(a1, b1, a2, b2)` to.
-fn omega_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term, Term) {
-    (
-        b2.clone(),
-        a2.clone(),
-        a1.clone() + b2.clone(),
-        b1.clone() + a2.clone(),
-    )
-}
-
-/// The four naturals `ω²` sends `(a1, b1, a2, b2)` to.
-fn omega2_point(a1: &Term, b1: &Term, a2: &Term, b2: &Term) -> (Term, Term, Term, Term) {
-    let (c1, d1, c2, d2) = omega_point(a1, b1, a2, b2);
-    omega_point(&c1, &d1, &c2, &d2)
-}
 
 /// `3*(m*m) + (m+2k)*(m+2k) + 4*(m*k) = 4*((m+k)*(m+k))`: the gap is `4*m*k`.
 ///
@@ -646,19 +491,6 @@ mod tests {
 
 }
 
-/// A right-nested product of a factor list, as a term.
-fn nest_right_value(v: &[Term]) -> Result<Term, Error> {
-    let mut it = v.iter().rev();
-    let mut acc = match it.next() {
-        Some(f) => f.clone(),
-        None => return Err(Error::Shape("nest_right_value needs a factor list")),
-    };
-    for f in it {
-        acc = f.clone() * acc;
-    }
-    Ok(acc)
-}
-
 /// How many summands a term carries once every bracket is open.
 pub fn leaf_count(e: &Term) -> usize {
     match e {
@@ -686,24 +518,6 @@ pub const DIFFERENCE_DIVISION_NAMES: [&str; 4] = ["d", "v", "q2", "q1"];
 /// closes the chain with. The callee reads it, the script reads it, and neither
 /// writes the four strings out.
 pub const DIFFERENCE_DIVISION_NAMED_NAMES: [&str; 4] = ["b", "vb", "q4", "q3"];
-
-/// Only the hand-written reference under `cfg(test)` peels a four-binder chain by
-/// name now: the script takes the names from the theorem with [`crate::peel!`].
-
-#[cfg(test)]
-mod coordinate_division_measured {
-    use crate::kernel::*;
-
-    fn fnv(bytes: &[u8]) -> u64 {
-        let mut h: u64 = 0xcbf29ce484222325;
-        for b in bytes {
-            h ^= *b as u64;
-            h = h.wrapping_mul(0x100000001b3);
-        }
-        h
-    }
-
-}
 
 // ---- M1: the norm is zero only at zero, for a signed point ----
 

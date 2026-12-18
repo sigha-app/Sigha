@@ -404,9 +404,6 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
         Term::App(head, args) => {
             free_outside(head, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
         }
-        _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
-            free_outside(f, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
-        }
     }
 }
 
@@ -431,15 +428,6 @@ fn called(e: &Term) -> Vec<String> {
                     Term::Name(n) | Term::Var(n) => out.push(n.clone()),
                     other => go(other, out),
                 }
-                for a in args {
-                    go(a, out);
-                }
-            }
-            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); go(a, out);
-                go(c, out);
-            }
-            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
-                go(f, out);
                 for a in args {
                     go(a, out);
                 }

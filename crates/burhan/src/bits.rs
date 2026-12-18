@@ -10,9 +10,6 @@
 //! mask itself is not a term, and the claim is written as `top + 1 = 2^w`. A
 //! width has to be a numeral for that, which is why the caller passes one.
 
-use crate::bounds;
-use crate::kernel::{Error, Term, Prop, Thm};
-use crate::pow;
 
 
 

@@ -14,8 +14,6 @@
 //! `(a + f) + d` and `(e + b) + d` out of the two premises, and cancellation
 //! drops the `d`.
 
-use crate::kernel::Term;
-use crate::recorder::{add_congr, imp_elim, imp_intro, refl, sym};
 
 
 
@@ -54,25 +52,6 @@ use crate::recorder::{add_congr, imp_elim, imp_intro, refl, sym};
 
 
 
-
-/// The norm of `a + b*w`, written as the integer `a*a + b*b - a*b`.
-///
-/// `a*a` is the pair `(a1*a1 + a2*a2, a1*a2 + a2*a1)`, `b*b` the same at `b`, and
-/// `a*b` the pair `(a1*b1 + a2*b2, a1*b2 + a2*b1)`; the sum of the first two minus
-/// the third is the pair below, and the subtraction is the third pair's sides
-/// swapped and added.
-pub(crate) fn norm_coordinates(a1: &Term, a2: &Term, b1: &Term, b2: &Term) -> (Term, Term) {
-    let p = |x: &Term, y: &Term| x.clone() * y.clone();
-    let (a1a1, a2a2) = (p(a1, a1), p(a2, a2));
-    let (b1b1, b2b2) = (p(b1, b1), p(b2, b2));
-    let (a1b2, a2b1) = (p(a1, b2), p(a2, b1));
-    let (a1b1, a2b2) = (p(a1, b1), p(a2, b2));
-    let (a1a2, a2a1) = (p(a1, a2), p(a2, a1));
-    let (b1b2, b2b1) = (p(b1, b2), p(b2, b1));
-    let first = (a1a1 + a2a2) + ((b1b1 + b2b2) + (a1b2 + a2b1));
-    let second = (a1a2 + a2a1) + ((b1b2 + b2b1) + (a1b1 + a2b2));
-    (first, second)
-}
 
 
 

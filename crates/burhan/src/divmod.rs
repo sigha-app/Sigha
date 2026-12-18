@@ -3,9 +3,7 @@
 //! checked. Nothing here computes a division; every theorem takes the division
 //! as a hypothesis and says what follows from it.
 
-use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::*;
-use crate::order::*;
+use crate::kernel::{Term, Prop};
 
 /// The five arguments of a division, if the proposition is that conjunction.
 ///
@@ -39,19 +37,6 @@ pub fn unpack(p: &Prop) -> Option<(Term, Term, Term, Term, Term)> {
         return None;
     }
     Some((a.clone(), k.clone(), q.clone(), r.clone(), w.clone()))
-}
-
-fn parts(t: &Thm) -> Result<(Term, Term, Term, Term, Term), Error> {
-    unpack(t.concl()).ok_or(Error::Shape("expected a division with remainder"))
-}
-
-/// `exists x. body` read as `(x, body[x := witness])`: the binder's name and the
-/// body at the name the caller opens it at.
-fn open_one(p: &Prop, witness: &Term) -> Result<(String, Prop), Error> {
-    match p {
-        Prop::Exists(name, body) => Ok((name.clone(), subst(body, name, witness)?)),
-        _ => Err(Error::Shape("open_one: not an existential")),
-    }
 }
 
 /// `pictures * (w*h + 2*(qw + rw)*(qh + rh)) <= budget`  |-

@@ -31,10 +31,7 @@
 
 use crate::artifact::{self, Report};
 use crate::attempt::{self, Attempt};
-use crate::defs::Defs;
 use crate::kernel::Prop;
-use crate::elaborate;
-use crate::source::{self, Binder, Term};
 use crate::tactics::Goal;
 
 /// Which of the tree's two proving layers closed the statement.
@@ -187,27 +184,6 @@ fn free_term_names(t: &crate::kernel::Term, bound: &[String], out: &mut Vec<Stri
             }
         }
         crate::kernel::Term::Lit(_) | crate::kernel::Term::Name(_) => {}
-    }
-}
-
-/// What the wrapper puts in front of the statement on line 2.
-const PREFIX: usize = "theorem calc : ".len();
-
-/// A position in the wrapped text, said in the statement the caller typed.
-///
-/// The wrapper is this module's and not the caller's: line 1 is the version
-/// header and the statement sits on line 2 after `theorem calc : `. A column the
-/// parser reports there counts the prefix, so it is taken back off; a diagnostic
-/// on any other line is about the wrapper and is reported as it came.
-fn at_statement(diagnostic: &source::Diagnostic, prefix: usize) -> String {
-    if diagnostic.span.line == 2 {
-        format!(
-            "column {}: {}",
-            diagnostic.span.column.saturating_sub(prefix).max(1),
-            diagnostic.message
-        )
-    } else {
-        format!("{diagnostic}")
     }
 }
 
@@ -434,82 +410,6 @@ pub fn render(answer: &Answer) -> String {
             }
             out
         }
-    }
-}
-
-/// Every free name of a term, in the order it first appears.
-///
-/// A name applied to arguments is a function and not a variable, so an `App`'s
-/// head is left out: binding `double` in `double(n) = n + n` would read as a
-/// variable the elaboration then refuses to apply, and the refusal a caller
-/// needs is the one that says the name is not a definition this run knows.
-fn variables(term: &Term, out: &mut Vec<String>) {
-    match term {
-        Term::NatLit(_) => {}
-        Term::Ident(name) => {
-            if !out.contains(name) {
-                out.push(name.clone());
-            }
-        }
-        Term::Add(a, b)
-        | Term::Mul(a, b)
-        | Term::Eq(a, b)
-        | Term::Arrow(a, b)
-        | Term::And(a, b)
-        | Term::Or(a, b)
-        | Term::Pow(a, b) => {
-            variables(a, out);
-            variables(b, out);
-        }
-        Term::Exists(name, body) => {
-            if !out.contains(name) {
-                out.push(name.clone());
-            }
-            variables(body, out);
-        }
-        Term::Succ(a) => variables(a, out),
-        Term::Le(a, b, k) => {
-            variables(a, out);
-            variables(b, out);
-            variables(k, out);
-        }
-        Term::ZEq(a, b, c, d) => {
-            variables(a, out);
-            variables(b, out);
-            variables(c, out);
-            variables(d, out);
-        }
-        Term::Match(..) => {}
-        Term::App(head, args) => {
-            if !matches!(head.as_ref(), Term::Ident(_)) {
-                variables(head, out);
-            }
-            for arg in args {
-                variables(arg, out);
-            }
-        }
-    }
-}
-
-/// Whether the term carries a `match`, which this run cannot read.
-fn carries_match(term: &Term) -> bool {
-    match term {
-        Term::NatLit(_) | Term::Ident(_) => false,
-        Term::Add(a, b)
-        | Term::Mul(a, b)
-        | Term::Eq(a, b)
-        | Term::Arrow(a, b)
-        | Term::And(a, b)
-        | Term::Or(a, b)
-        | Term::Pow(a, b) => carries_match(a) || carries_match(b),
-        Term::Exists(_, body) => carries_match(body),
-        Term::Succ(a) => carries_match(a),
-        Term::Le(a, b, k) => carries_match(a) || carries_match(b) || carries_match(k),
-        Term::ZEq(a, b, c, d) => {
-            carries_match(a) || carries_match(b) || carries_match(c) || carries_match(d)
-        }
-        Term::Match(..) => true,
-        Term::App(head, args) => carries_match(head) || args.iter().any(carries_match),
     }
 }
 

@@ -48,100 +48,15 @@
 //! spellings of one term, which proves nothing a reader can use.
 
 use crate::kernel::Term;
-use crate::recorder::{add_congr, all_intro, refl, sym, trans};
-use crate::term_ops::{add_parts, mul_parts};
 
 /// An integer: `first - second`.
 type Z = (Term, Term);
-
-fn zero_z() -> Z {
-    (Term::lit(0), Term::lit(0))
-}
-
-fn z_is_zero(a: &Z) -> bool {
-    matches!(a.0, Term::Lit(0)) && matches!(a.1, Term::Lit(0))
-}
-
-fn numeral(e: &Term) -> Option<u128> {
-    match e {
-        Term::Lit(n) => Some(*n),
-        Term::Succ(a) => Some(numeral(a)?.saturating_add(1)),
-        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Some(numeral(a)?.saturating_add(numeral(b)?)) },
-        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
-            // a product with a zero factor is zero even when the other factor is
-            // a variable, and `a * 0` is the shape the pair arithmetic produces
-            if numeral(a) == Some(0) || numeral(b) == Some(0) {
-                return Some(0);
-            }
-            Some(numeral(a)?.saturating_mul(numeral(b)?))
-        }
-        _ => {
-            // Not a numeral: a variable, an application, a function call. `None`
-            // is the answer and not a fallback, and it is what keeps `sum_of`
-            // from folding a variable into a literal.
-            sigha_base::law!(catchall);
-            None
-        }
-    }
-}
-
-fn sum_of(terms: Vec<Term>) -> Term {
-    // a summand that is the numeral zero adds nothing, and `a * 0` is one of
-    // those: leaving it in gives one side a monomial the other does not have
-    let kept: Vec<Term> = terms
-        .into_iter()
-        .filter(|t| numeral(t) != Some(0))
-        .collect();
-    if let Some(total) = kept
-        .iter()
-        .try_fold(0u128, |acc, t| Some(acc.saturating_add(numeral(t)?)))
-    {
-        return Term::lit(total);
-    }
-    let mut iter = kept.into_iter();
-    match iter.next() {
-        None => Term::lit(0),
-        Some(first) => iter.fold(first, |acc, t| acc + t),
-    }
-}
-
-fn z_add(a: &Z, b: &Z) -> Z {
-    (
-        sum_of(vec![a.0.clone(), b.0.clone()]),
-        sum_of(vec![a.1.clone(), b.1.clone()]),
-    )
-}
-
-fn z_neg(a: &Z) -> Z {
-    (a.1.clone(), a.0.clone())
-}
-
-/// `(a1 - a2) * (c1 - c2)` as the pair `(a1*c1 + a2*c2) - (a1*c2 + a2*c1)`.
-fn z_mul(a: &Z, b: &Z) -> Z {
-    if z_is_zero(a) || z_is_zero(b) {
-        return zero_z();
-    }
-    let (a1, a2) = (a.0.clone(), a.1.clone());
-    let (c1, c2) = (b.0.clone(), b.1.clone());
-    (
-        sum_of(vec![a1.clone() * c1.clone(), a2.clone() * c2.clone()]),
-        sum_of(vec![a1 * c2, a2 * c1]),
-    )
-}
 
 /// A point of `Z[w]`: `real + imag * w`.
 #[derive(Clone)]
 pub struct Point {
     pub real: Z,
     pub imag: Z,
-}
-
-/// `N(a + bw) = a^2 - ab + b^2`, as an integer.
-fn w_norm(a: &Point) -> Z {
-    let aa = z_mul(&a.real, &a.real);
-    let ab = z_mul(&a.real, &a.imag);
-    let bb = z_mul(&a.imag, &a.imag);
-    z_add(&z_add(&aa, &z_neg(&ab)), &bb)
 }
 
 

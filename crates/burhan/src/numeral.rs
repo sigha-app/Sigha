@@ -10,7 +10,6 @@
 //! `Op` is a tag: it names which of the two term formers a computation is about.
 //! It declares nothing.
 
-use crate::kernel::{self, Env, Error, Term, Thm};
 
 /// Which of the two arithmetic names a numeral computation is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

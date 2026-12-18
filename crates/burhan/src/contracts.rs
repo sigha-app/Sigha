@@ -15,8 +15,7 @@
 //! No rule is added. Every contract is `le_trans` and `lit_le` under
 //! `bounds::cast_fits`, which is the shape `tests/bounds.rs` already holds.
 
-use crate::bounds;
-use crate::kernel::{Error, Prop, Thm};
+use crate::kernel::{Prop, Thm};
 
 /// One contract: where it is, the two numbers its guard carries, and the proof
 /// that a value the guard admits fits the field it is going into.

@@ -6,9 +6,6 @@
 //! cycle argument needs when it writes `2 ^ c` on one side and `3 ^ a` on the
 //! other and has to know each side means one number.
 
-use crate::at;
-use crate::close;
-use crate::kernel::{Error, Term, Prop, Thm};
 
 /// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about powers";

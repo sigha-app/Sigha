@@ -10,24 +10,6 @@
 //! any width. What is new is the first: the ceiling, because that is where the
 //! reader does arithmetic the kernel had no lemma for.
 
-use crate::kernel::Term;
-
-/// The divisor, written the way `divmod_total` states it: `S(7)`.
-///
-/// `succ_lit` is the equation between this and the numeral eight; it is not
-/// applied here because rewriting a divisor inside a `DivMod` would need a
-/// congruence rule the kernel does not have.
-fn divisor() -> Term {
-    Term::Succ(Box::new(Term::lit(7)))
-}
-
-fn zero() -> Term {
-    Term::lit(0)
-}
-
-fn seven() -> Term {
-    Term::lit(7)
-}
 
 
 

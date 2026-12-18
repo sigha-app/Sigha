@@ -21,8 +21,6 @@ use std::path::Path;
 use std::process::Command;
 
 const TSV: &str = "gates/probes.tsv";
-const SCRIPTS: &str = "crates/burhan/probes";
-
 struct Row {
     name: String,
     kind: String,

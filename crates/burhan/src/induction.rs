@@ -17,9 +17,8 @@
 //! nothing here needs a rule the kernel does not have.
 
 use crate::kernel::{
-    all_elim, all_intro, and_elim_right, and_intro, assume, exists_elim, exists_intro,
-    false_elim, identity, imp_elim, imp_intro, induction_on, nat_no_confusion, or_elim,
-    or_intro_left, or_intro_right, refl, subst_eq, subst_var, Env, Error, Prop, Side, Term, Thm,
+    all_intro, and_elim_right, and_intro, assume, exists_intro, imp_intro, induction_on,
+    or_intro_left, or_intro_right, refl, Env, Error, Prop, Term, Thm,
 };
 
 /// `n = 0 or exists j. n = S j`: the split between the two constructors of `Nat`.

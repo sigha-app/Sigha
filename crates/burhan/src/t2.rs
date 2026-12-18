@@ -14,98 +14,23 @@
 //! per side, and it is the same normal form the rational congruence needed.
 
 use crate::kernel::Term;
-use crate::recorder::{add_congr, refl, succ_congr, sym};
 #[cfg(test)]
 use crate::show;
-use crate::term_ops::{add_parts, mul_parts};
-
-/// The printed shape of a term, which is the order the factors are put in.
-fn shape(e: &Term) -> String {
-    format!("{e:?}")
-}
-
-/// A summand split into its numeral coefficient and its monomial.
-///
-/// The product normal form puts the numeral factors at the front, so a summand is
-/// `Lit(c) * M` with `M` a product of variables, or `M` itself when there is no
-/// numeral at all, which is the coefficient one.
-fn coefficient(e: &Term) -> (u128, Term) {
-    match e {
-        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); match a {
-            Term::Lit(c) => (*c, b.clone()),
-            _ => (1, e.clone()),
-        } },
-        _ => (1, e.clone()),
-    }
-}
-
-/// The key a summand is sorted by: its monomial, not its coefficient.
-///
-/// Two summands with the same monomial are the same term up to their coefficients,
-/// and they have to be adjacent before they can be collected, so the numeral must
-/// not be part of the key.
-fn monomial_key(e: &Term) -> String {
-    shape(&coefficient(e).1)
-}
-
-/// The factors of a product, flattened, left to right.
-fn factors(e: &Term, out: &mut Vec<Term>) {
-    match e {
-        _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); 
-            factors(a, out);
-            factors(b, out);
-        }
-        _ => out.push(e.clone()),
-    }
-}
-
-/// A list of factors as one product, nested to the right.
-fn rebuild(list: &[Term]) -> Term {
-    match list.len() {
-        1 => list[0].clone(),
-        _ => list[0].clone() * rebuild(&list[1..]),
-    }
-}
-
-
-
-
-/// Is this term the numeral zero?
-fn is_zero(e: &Term) -> bool {
-    matches!(e, Term::Lit(0))
-}
-
-/// Is this term the numeral one?
-fn is_one(e: &Term) -> bool {
-    matches!(e, Term::Lit(1))
-}
-
-
-
-/// Does this sum carry a zero summand?
-fn has_zero_summand(e: &Term) -> bool {
-    match e {
-        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); has_zero_summand(a) || has_zero_summand(b) },
-        other => is_zero(other),
-    }
-}
 
 
 
 
 
-/// The summands of a sum, flattened, left to right.
-fn summands(e: &Term, out: &mut Vec<Term>) {
-    match e {
-        _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); 
-            summands(a, out);
-            summands(b, out);
-        }
-        _ => out.push(e.clone()),
-    }
-}
+
+
+
+
 
 /// A list of summands as one sum, nested to the right.
+///
+/// The test below builds both spellings of a sum and compares them, and nothing
+/// outside it does, so it is here under `cfg(test)`.
+#[cfg(test)]
 fn rebuild_sum(list: &[Term]) -> Term {
     match list.len() {
         1 => list[0].clone(),

@@ -17,8 +17,6 @@
 //! so nothing here is a normal form a search found.
 
 use crate::kernel::{Term, Prop};
-use crate::recorder::{add_congr, all_elim, all_intro, and_intro, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym};
-use crate::order;
 
 /// `ZLe(a, b, c, d, k)`: `a - b` is at most `c - d`, and `k` is the difference.
 ///
@@ -29,11 +27,6 @@ pub fn zle(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Prop {
     // `a + d <= c + b (witness k)` is the equation `(a + d) + k = c + b`: the
     // witness is written, so the statement is that equation.
     Prop::Eq(Term::add(Term::add(a.clone(), d.clone()), k.clone()), Term::add(c.clone(), b.clone()))
-}
-
-/// The two sides of `ZLe`, as the `<=` the kernel sees.
-fn sides(a: &Term, b: &Term, c: &Term, d: &Term) -> (Term, Term) {
-    (a.clone() + d.clone(), c.clone() + b.clone())
 }
 
 

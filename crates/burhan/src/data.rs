@@ -35,7 +35,9 @@
 //! rather than a lambda, and the generated recursor is the pair (premises in
 //! `induction_on`, cases in `normalize`) instead of one higher-order constant.
 
-use crate::kernel::{self, Error, Term, Prop, Thm};
+use crate::kernel::{self, Error, Term};
+#[cfg(test)]
+use crate::kernel::Prop;
 use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
 
 /// The most iota steps `normalize` takes before it refuses.
@@ -1063,14 +1065,6 @@ mod tests {
         }
     }
 
-    fn list_env() -> Env {
-        let mut env = Env::new();
-        env.declare(list()).unwrap();
-        env.define(append_fn()).unwrap();
-        env.define(length_fn()).unwrap();
-        env
-    }
-
     /// The case principle refuses a premise that is not the case it belongs to.
     ///
     /// `induction_on` reads `p[0]` and `all n. p -> p[S n]`. The rule in the tree is
@@ -1216,14 +1210,6 @@ mod depth_shape {
         }
     }
 
-    fn numeral(n: usize) -> Term {
-        let mut t = Term::sym("z".to_string(), vec![]);
-        for _ in 0..n {
-            t = Term::sym("s".to_string(), vec![t]);
-        }
-        t
-    }
-
     fn s(t: Term) -> Term {
         Term::sym("s".to_string(), vec![t])
     }
@@ -1253,30 +1239,6 @@ mod depth_shape {
                     ctor: "s".into(),
                     binders: vec!["n".into()],
                     body: s(call("half", vec![Term::var("n")])),
-                },
-            ],
-        }
-    }
-
-    /// `parity(0) = 0`, `parity(1) = 1`, `parity(s(s(n))) = parity(n)`.
-    fn parity() -> Fn {
-        Fn {
-            name: "parity".into(),
-            params: vec![],
-            ind: "N".into(),
-            cases: vec![
-                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".to_string(), vec![]) },
-                Case {
-                    depth: 1,
-                    ctor: "z".into(),
-                    binders: vec![],
-                    body: s(Term::sym("z".to_string(), vec![])),
-                },
-                Case {
-                    depth: 1,
-                    ctor: "s".into(),
-                    binders: vec!["n".into()],
-                    body: call("parity", vec![Term::var("n")]),
                 },
             ],
         }
