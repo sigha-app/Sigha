@@ -1385,12 +1385,42 @@ pub fn induction_on(env: &Env, name: &str, p: &Prop, base: &Thm, step: &Thm) -> 
             "induction_on: the base is not the body at zero",
         ));
     }
-    if base.hyps.iter().any(|h| mentions_prop(h, name)) {
+    // A premise of the property is an assumption the branch is entitled to: the
+    // property is `H -> body` when the frame is carried into it, so the branch at
+    // the successor is asked for `H[S n] -> body[S n]` and assuming `H[S n]` is
+    // assuming exactly what the property demands. What the guard refuses is an
+    // assumption about the variable that the property does not ask for, because
+    // that is a proof of the property at one value pretending to be the property.
+    //
+    // Measured before this was narrowed: a script whose every branch closed was
+    // rejected - `forall a k. S(a) + k = 1 -> S(a) = 1`, `cases k`, both branches
+    // closed - because the successor branch assumed `S(a) + S(k) = 1`, which is a
+    // premise of the property and therefore sound to assume.
+    let demanded = |p: &Prop| -> Vec<Prop> {
+        let mut out = Vec::new();
+        let mut at = p;
+        while let Prop::Imp(a, b) = at {
+            out.push((**a).clone());
+            at = b;
+        }
+        out
+    };
+    let at_zero_demanded = demanded(&at_zero);
+    if base
+        .hyps
+        .iter()
+        .any(|h| mentions_prop(h, name) && !at_zero_demanded.contains(h))
+    {
         return Err(Error::Shape(
             "induction_on: a hypothesis of the base mentions the variable being inducted on",
         ));
     }
-    if step.hyps.iter().any(|h| mentions_prop(h, name)) {
+    let at_succ_demanded = demanded(&env.expand(&subst_var(&p, name, &Term::succ(Term::var(name)))?)?);
+    if step
+        .hyps
+        .iter()
+        .any(|h| mentions_prop(h, name) && !at_succ_demanded.contains(h))
+    {
         return Err(Error::Shape(
             "induction_on: a hypothesis of the step mentions the variable being inducted on",
         ));
@@ -2599,8 +2629,17 @@ fn constructor_split<'e>(
             .map(|h| subst_var(h, name, with))
             .collect::<Result<Vec<_>, _>>()
     };
+    // The base branch carries the frame at zero, because the base it must prove is
+    // `property[0]` and the property's premises are exactly those hypotheses.
+    //
+    // The step branch does not carry them. Its goal is `property -> property[S n]`,
+    // and `property[S n]` is `H[S n] -> body[S n]`: the hypotheses the branch needs
+    // are the premises of its own goal, and `intros` puts them in the frame. Putting
+    // them in the frame as well is what made a script whose every branch closed
+    // unable to generalise - an assumption mentioning `n` cannot be generalised
+    // over `n`, and it does not have to be, because the goal already asks for it.
     let (base_hyps, step_hyps) = if read_back {
-        (substitute(&Term::Lit(0))?, substitute(&Term::succ(Term::var(name)))?)
+        (substitute(&Term::Lit(0))?, Vec::new())
     } else {
         (hyps.to_vec(), hyps.to_vec())
     };
@@ -4746,6 +4785,37 @@ steps:\n\
   identity\n";
         let proved = run_script(&env, text).expect("the reduced goal is reflexive");
         assert_eq!(proved.steps(), 4);
+        assert!(proved.hyps().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod cases_branch_tests {
+    use super::*;
+
+    /// A script whose every branch closes, and which was rejected before this fix:
+    /// the successor branch's frame carried `S(a) + S(k) = 1`, an assumption
+    /// mentioning the variable being split on, so neither `induction_on` nor the
+    /// `all_intro` above it would take the step. The assumption is a premise of the
+    /// branch's own goal, so it belongs in the frame only through `intros`.
+    ///
+    /// The count is pinned because the fix made five library proofs cheaper: the
+    /// frame no longer carries a hypothesis the goal already asks for.
+    #[test]
+    fn a_split_whose_branches_all_close_is_not_refused() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. forall k. S(a) + k = 1 -> S(a) = 1\n\
+steps:\n\
+  intros\n\
+  cases k\n\
+  norm\n\
+  assumption\n\
+  intros\n\
+  norm\n\
+  no_confusion\n";
+        let proved = run_script(&env, text).expect("both branches close");
+        assert_eq!(proved.steps(), 26);
         assert!(proved.hyps().is_empty());
     }
 }

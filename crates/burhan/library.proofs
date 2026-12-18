@@ -1272,7 +1272,7 @@ steps:
 
 === two_is_prime
 source: two is prime, as the definition instantiated at `p = 2` with the binders hoisted: the tree has no `Prime` name, so both conjuncts are written inline. `S(1) <= p (witness 0)` is `p >= 2` - it elaborates to `exists k. S(1) + k = p` and the witness in the spelling is a placeholder, not a value - and the second conjunct is the divisor half, `2 = d*q` giving `d = 1 \/ d = 2`. Four case splits carry it, nested: `d = 0` is refuted, `d = 1` closes by `identity`, and at `d >= 2` the split on `q` gives `q = 0` refuted and `q >= 1`, where one more split on the predecessor of `d` gives `d = 2` by `identity` and `d >= 3` by refutation. Every refutation is one `no_confusion` on a numeral against a successor chain, which the kernel could not do before the numeral repair: the eliminator read `2` as a constructor of its own and concluded `False` from `S(S(i)) = 2`, a statement that is true at `i = 0`. The two `identity` steps are the two branches where the witness is right and nothing has to be refuted.
-state: closed steps=153 aux_vars=10
+state: closed steps=89 aux_vars=10
 script 1
 goal: forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
 steps:
@@ -1365,7 +1365,7 @@ steps:
 
 === eisenstein_plus_two_is_prime
 source: two is prime in the plus basis, for factors whose coordinates are natural numbers. If (a + b*xi)(c + d*xi) = 2 - that is a*c - b*d = 2 and a*d + b*c + b*d = 0, the two coordinates of the product in this basis - then one factor has norm 1. The proof is a case tree over the four coordinates, each split into zero, one and at least two, and every leaf closes either by an identity, at the corners where a norm really is 1, or by a numeral contradiction, because a factor with both coordinates at least one carries a constant larger than 2 and the product of the two carries more. It does not use the N = 2 lemma: the norm is a term in this basis, so the coordinates decide the statement directly, and nothing here cites the refutation of a*a + a*b + b*b = 2 that `eisenstein_plus_norm_two_has_no_solution` records. WHAT THIS DOES NOT SAY: the quantifier is over natural coordinates, so what is shown is that 2 has no factorisation inside the quadrant. A factorisation with a negative coordinate is not covered and is not claimed. 7 is the case that shows why that matters: 7 splits as (3 + omega)(2 - omega), which in this basis is (3 - xi)(2 + xi), the second factor with coordinates (2, 1) and natural and the first with coordinates (3, -1), so it is the first that leaves the quadrant, and the same script refuses for 7. The signed case needs either signed coordinates - which this grammar spells as differences, and a norm of a difference is not a term - or the unit argument that every element is a unit times one in the fundamental sector, which needs the order vocabulary this library does not have.
-state: closed steps=483 aux_vars=22
+state: closed steps=239 aux_vars=22
 script 1
 goal: forall a. forall b. forall c. forall d. (((a*c) - (b*d) = 2 - 0) /\ (a*d + b*c + b*d = 0)) -> ((a*a + a*b + b*b = 1) \/ (c*c + c*d + d*d = 1))
 steps:
@@ -1404,7 +1404,7 @@ steps:
 
 === divisors_of_four
 source: a divisor of four: if m*n = 4 then m is 1, 2 or 4. This is arithmetic over the naturals and nothing else - no norm, no Eisenstein integer, no coordinate, no basis. The proof splits m and then n at zero, one and at least two, and the class where both are at least two is decided by the equation itself: a product of two numbers at least two is at least four, so the only member of that class is (2, 2), which is the leaf where the equation pins m = 2 and one rewrite spends it. It is NOT the primality theorem and must not be read as one. What it says is that four has the divisors 1, 2 and 4; it is the arithmetic a reader needs in order to see why a norm product of four leaves a unit, and that step is the one the surface cannot take, because the norm is a polynomial and this statement is about variables m and n.
-state: closed steps=234 aux_vars=12
+state: closed steps=126 aux_vars=12
 script 1
 goal: forall m. forall n. (m*n = 4) -> (m = 1 \/ m = 2 \/ m = 4)
 steps:
@@ -1434,7 +1434,7 @@ steps:
 
 === eisenstein_plus_norm_two_has_no_solution
 source: a*a + a*b + b*b = 2 has no solution in natural coordinates, so the norm of the plus basis never takes the value two. The proof is a case tree over a and b, each split into zero, one and at least two: nine leaves, and every one of them a numeral contradiction, because at the corners the two sides are small numerals and where a coordinate is at least two the shifted polynomial carries a constant larger than two, which the eliminator peels until one side is a successor chain and the other is zero. It is about natural coordinates and nothing else: a solution with a negative coordinate is not covered and is not claimed. WHAT THIS DOES NOT SAY: this is the norm-level form of the quadrant fact, but `eisenstein_plus_two_is_prime` decides the same point directly from the coordinates of the product, and its own source line records that it does not cite this script - so the two are independent proofs of the same point and neither stands on the other. The refutation has been measured more than once at different prices: an earlier script reported 88 kernel steps and was not kept, and the tree above measures 215 on this kernel, so a reader who meets 88 in the history is looking at a script that is gone and not at a number that was quietly changed.
-state: closed steps=215 aux_vars=18
+state: closed steps=167 aux_vars=18
 script 1
 goal: forall a. forall b. (a*a + a*b + b*b = 2) -> False
 steps:
@@ -1800,7 +1800,7 @@ steps:
 
 === eisenstein_unit_preimage_natural
 source: the preimage of 1 under the plus-basis norm, over the natural numbers: a*a + a*b + b*b = 1 has exactly two solutions, (1,0) and (0,1). TWO AND NOT SIX: the unit group of Z[omega] has six elements, and the other four need a minus sign in a coordinate, which this statement does not have because its variables are naturals. So this is the preimage of 1 in the quadrant and not in the ring, and it does not say that the ring has two units. WHAT IT DID NOT NEED: the argument is a case tree over a and b, each split into zero, one and at least two, nine leaves, and every leaf closes on a numeral contradiction - including the ones where both coordinates are at least one, where the shifted polynomial carries a constant past one. The bound that says two coordinates at least one force the norm past one is therefore not needed as a lemma: the case tree spends it leaf by leaf, and no comparison appears anywhere in the script. That is worth recording because it is the opposite of what happens when the tree cannot be written out - Gauss reduction needs the bound as a comparison precisely because its reduction is unbounded, and here the enumeration is small enough that the comparison never has to be named.
-state: closed steps=257 aux_vars=18
+state: closed steps=169 aux_vars=18
 script 1
 goal: forall a. forall b. (a*a + a*b + b*b = 1) -> (((a = 1) /\ (b = 0)) \/ ((a = 0) /\ (b = 1)))
 steps:
