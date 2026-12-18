@@ -116,10 +116,10 @@ mod tests {
     /// rather than a path.
     #[test]
     fn the_list_is_read_and_the_two_empty_shapes_are_refused() {
-        let good = "# a comment\n\n.github/LANES.md\ndocs/lanes.md\n";
+        let good = "# a comment\n\n.github/LANES.md\ntarget/lanes/LANES.md\n";
         assert_eq!(
             parse(good).expect("the list is read"),
-            vec![".github/LANES.md".to_string(), "docs/lanes.md".to_string()],
+            vec![".github/LANES.md".to_string(), "target/lanes/LANES.md".to_string()],
             "the comment or the blank line became a path"
         );
         assert!(

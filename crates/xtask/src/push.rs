@@ -45,7 +45,7 @@ use std::process::Command;
 // status, and six numbers in one day were wrong that way: a `tail`'s exit code reported
 // as a check's, a line count reported as a row count, a grep that counted the summary
 // line it was summarising.
-pub(crate) const GATES: [&str; 9] = [
+pub(crate) const GATES: [&str; 7] = [
     "laws --check",
     // The measured probes: thirty rows that name a step count or a canonical form, and
     // a gate that re-derives each one. It costs about two seconds on a warm target,
@@ -56,19 +56,9 @@ pub(crate) const GATES: [&str; 9] = [
     // and no check gate sees it - which is how `POW_TWO` named a thing that existed at no
     // commit. Five seconds on a warm tree, and it is the only gate that reads the tests.
     "test-errors",
-    // `docs/code-map.md` is generated from the tree and went red in CI three times
-    // on 13 December, on pull requests whose pushes had run the six gates that
-    // were here and not this one. A generated file that a gate reads has to be
-    // read before the push, not after it.
-    "graph --check",
     // The same class: `tables --check` is the one that reads the generated tables,
     // and a tree that names `tables` in its `Gates:` trailer had never run it.
     "tables --check",
-    // The library page: `docs/burhan-library.md` is rendered from the tree, so a theorem
-    // that moves and a page that still says the old number is a red gate and not a
-    // footnote. `--write` is never in CI: a step that regenerated the page would hide the
-    // change instead of failing on it.
-    "library --check",
     "checks-wired --check",
     "warnings",
     // 1 second when the crates are fresh and 36 when the flags changed: the

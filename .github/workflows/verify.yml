@@ -249,10 +249,9 @@ jobs:
           cargo test --offline --quiet -p burhan --no-run
           out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
           jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
-          names=(tables library contracts test-measurements test-count harness-checks warnings git-identity)
+          names=(tables contracts test-measurements test-count harness-checks warnings git-identity)
           cmds=(
             "cargo xtask tables --check"
-            "cargo xtask library --check"
             "cargo xtask contracts --check"
             "cargo xtask test-measurements"
             "cargo xtask test-count"
@@ -326,29 +325,12 @@ jobs:
           fi
           echo; echo "checks: all ${#names[@]} passed"
 
-      # The generated tables left git on 12 December. `.github/LANES.md`,
-      # `docs/burhan-matrix.md` and `gates/matrix/burhan-statements.tsv` are
-      # functions of the commits, the crate and the matrix data, and every pull
-      # request that ran the generators rewrote them: measured that night, 47 of the
-      # 50 open pull requests conflicted on `LANES.md` alone, and rebasing them with
-      # those files resolved took the clean rebases from 1 to 14 of 50. They are
-      # still verified on the tree that lands - `matrix --check` and `lanes --check`
-      # in `cargo xtask tables --check` above write the page and the statements and
-      # refuse a page that lost a cell or a row the table cannot hold - and both are
-      # attached to this run, because a page only a command can produce has to be
-      # produced somewhere a reader can reach. `generated --check` is in the same
-      # command: the list of files that are a function of the tree, and the one
-      # archive that is closed.
-      - name: the generated tables, as an artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: generated-tables
-          path: |
-            target/matrix/burhan-matrix.md
-            target/matrix/burhan-statements.tsv
-            target/lanes/LANES.md
-          if-no-files-found: error
-          retention-days: 30
+      # The generated tables left git on 12 December and are not published as an
+      # artifact any more: the command that wrote the matrix files is gone, and
+      # `lanes --check` writes nothing, so the three paths this step uploaded were
+      # files no step produced and `if-no-files-found: error` made that a red run.
+      # `generated --check` inside `cargo xtask tables --check` above still refuses
+      # a copy of any of them in the tree.
 
       # The three checks that read clippy, in one pass. `clippy-sites` counts the
       # sites and holds them to the pin in the tree; `casts` checks
@@ -369,11 +351,11 @@ jobs:
       - name: clippy (casts, documents)
         run: cargo xtask clippy --check
 
-      # The dependency graph, and the document generated from it. A cycle in the
-      # crate graph is a failure, and so is a docs/code-map.md that no longer
-      # matches it.
+      # A cycle in the crate graph is a failure. The command writes no file: the
+      # page it used to generate is gone with the `docs/` folder, and the summary
+      # it prints is the measurement.
       - name: graph
-        run: cargo xtask graph --check
+        run: cargo xtask graph
 
       # A value that is not ours reaches a script through `env:` and is quoted there;
       # an expression written into a `run:` is substituted before bash parses the line,

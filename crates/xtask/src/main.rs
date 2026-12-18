@@ -6,7 +6,6 @@ mod clippy_sites;
 mod gates;
 mod fixtures;
 mod generated;
-mod kernel_doc;
 mod graph;
 mod growth;
 mod guard;
@@ -18,7 +17,6 @@ mod push;
 mod json;
 mod lanes;
 mod laws;
-mod library;
 mod prove;
 mod map;
 mod wiring;
@@ -190,8 +188,6 @@ fn main() {
             std::process::exit(2);
         }
         Some("casts") => std::process::exit(casts::run(&args[1..])),
-        // Not built or run anywhere yet: see the module comment for why.
-        Some("library") => std::process::exit(library::run(&args[1..])),
         Some("tables") => std::process::exit(tables::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
         Some("probes") => std::process::exit(probes::run(&args[1..])),
@@ -203,7 +199,6 @@ fn main() {
         Some("laws") => std::process::exit(laws::run(&args[1..])),
         Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),
         Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
-        Some("kernel-doc") => std::process::exit(kernel_doc::run(&args[1..])),
         Some("workflows") => std::process::exit(workflows::run(&args[1..])),
         Some("prove") => std::process::exit(prove::run(&args[1..])),
         Some("ra-diagnostics") => std::process::exit(ra_diagnostics::run(&args[1..])),
@@ -258,7 +253,7 @@ fn main() {
             eprintln!("       cargo xtask perf --self-test | --write-baseline | --check [--tolerance 0.35]");
         eprintln!("       cargo xtask memory-graph [--file PATH] [--check]");
             eprintln!("       cargo xtask map [--no-symbols] [--root DIR]");
-            eprintln!("       cargo xtask graph [--write|--check] [--png] [--dependents NAME]");
+            eprintln!("       cargo xtask graph [--dependents NAME] [--via-rust-analyzer]");
             eprintln!("       cargo xtask find NAME [--root DIR] [--defs-only]");
     eprintln!("       cargo xtask callers NAME [--depth N] [--root DIR]");
         eprintln!("       cargo xtask verify -p PACKAGE [-p PACKAGE ...] [--list] [--dry-run]");

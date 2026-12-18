@@ -188,9 +188,9 @@ fn apply_with(
 /// The one version line an artifact starts with.
 pub const VERSION: &str = "burhan-artifact 1";
 
-/// The sections the parser reads, in the spelling it accepts. The spec in
-/// `docs/burhan-artifact.md` carries the same list between two markers and a test
-/// compares the two as sets, so a section added to one and not the other fails.
+/// The sections the parser reads, in the spelling it accepts. This list is the
+/// spec: nothing else in the tree states it, so a section added here is a section
+/// the format has and the parser accepts.
 pub const SECTIONS: &[&str] = &["env", "inductive", "ctor", "assume", "step", "theorem"];
 
 /// What a checked artifact says: how many steps, how many assumptions it declared,
@@ -307,8 +307,8 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
 
 /// A manual artifact builder for explicit derivations and fixtures.
 /// The automatic prover records its calls in `recorder.rs` instead; it does not
-/// have to supply rule names or premise IDs. Both emit the format specified in
-/// `docs/burhan-artifact.md` and rely on `check` for independent replay.
+/// have to supply rule names or premise IDs. Both emit the format this module
+/// parses and rely on `check` for independent replay.
 pub struct Recorder {
     env: Vec<String>,
     steps: Vec<String>,
@@ -406,7 +406,7 @@ impl Recorder {
 /// The conclusion is a claim and not an input: the kernel produces the real one
 /// and the two have to be the same.
 ///
-/// Core refusals (see `docs/burhan-artifact.md` for the format):
+/// Core refusals:
 ///
 /// 1. a header that is not the version line;
 /// 2. a rule name the kernel does not have;

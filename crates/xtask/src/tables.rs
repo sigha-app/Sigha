@@ -1,13 +1,12 @@
 //! `cargo xtask tables --check`: every check that reads the tree against a
 //! committed list, in one command.
 //!
-//! Eight checks have the same shape: walk the tree, compare what they found with a
+//! Six checks have the same shape: walk the tree, compare what they found with a
 //! file in git, and refuse a disagreement in both directions. They are `laws`
-//! (the source-shape lists), `matrix` (the claims and their evidence), `probes`
-//! (the probe rows, and the tree they name), `fixtures` (a declared format and its
-//! sample), `checks-wired` (a check and the workflow that runs it), `lanes` (the
-//! generated lane page), `generated` (a file that is a function of the tree, and
-//! must not be in it) and `catalogue` (the library index).
+//! (the source-shape lists), `probes` (the probe rows, and the tree they name),
+//! `fixtures` (a declared format and its sample), `checks-wired` (a check and the
+//! workflow that runs it), `lanes` (the generated lane page) and `generated` (a
+//! file that is a function of the tree, and must not be in it).
 //!
 //! This is a step, not an aggregate. It keeps no per-tree record, resumes
 //! nothing, narrows nothing and refuses nothing: each command is still reachable
@@ -25,19 +24,13 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 9] = [
+const CHECKS: [(&str, &str); 6] = [
     ("laws", "the source-shape lists under gates/laws/"),
-    ("matrix", "the claims matrix, and the evidence each cell names"),
     ("probes", "the probe rows, and the tree they name"),
-    ("kernel-doc", "the kernel page, rendered from the tree"),
     ("fixtures", "every declared format has a real fixture"),
     ("checks-wired", "every --check a workflow runs, or the reason it does not"),
     ("lanes", "the generated lane page is well formed"),
     ("generated", "the files a function of the tree are absent from it"),
-    // The page is a rendering of `library.proofs`, so it is checked here rather
-    // than only in a workflow step: a page that does not match the library is a
-    // page that will drift, and the drift is silent.
-    ("library", "the library page, rendered from the entries"),
 ];
 
 const USAGE: &str = "usage: cargo xtask tables --check";
@@ -71,8 +64,6 @@ pub fn run(args: &[String]) -> i32 {
         let code = match name {
             "laws" => crate::laws::run(&["--check".to_string()]),
             "probes" => crate::probes::run(&["--check".to_string()]),
-            "library" => crate::library::run(&["--check".to_string()]),
-            "kernel-doc" => crate::kernel_doc::run(&["--check".to_string()]),
             "fixtures" => crate::fixtures::run(&["--check".to_string()]),
             "checks-wired" => crate::wiring::run(&["--check".to_string()]),
             "lanes" => crate::lanes::run(&["--check".to_string()]),
