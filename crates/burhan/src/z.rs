@@ -14,7 +14,7 @@
 //! `(a + f) + d` and `(e + b) + d` out of the two premises, and cancellation
 //! drops the `d`.
 
-use crate::kernel::{Error, Term, Prop, Thm};
+use crate::kernel::Term;
 use crate::recorder::{add_congr, imp_elim, imp_intro, refl, sym};
 
 

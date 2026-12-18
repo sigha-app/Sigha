@@ -10,7 +10,7 @@
 //! they are the same atoms in some order, and the proof is the composition of the two
 //! journeys.
 
-use crate::kernel::{Error, Term, Prop, Thm};
+use crate::kernel::Term;
 use crate::show::{};
 use crate::recorder::{add_congr, refl, sym, trans};
 use crate::term_ops::{add_parts, mul_parts};
