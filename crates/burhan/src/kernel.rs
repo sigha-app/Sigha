@@ -3418,17 +3418,80 @@ fn run_steps<'e>(
                         break;
                     }
                 }
-                let Some(no) = made else {
+                // The other half of the same rule: when the two sides are the SAME
+                // constructor the rule concludes the argument equations, so
+                // `S(a) = S(b)` gives `a = b`. That half was in the kernel and not in
+                // the vocabulary for a day - the rule could do it and no step could
+                // ask for it - which is the third time this surface had the logic and
+                // not the word. If the derived equation is the goal the step closes
+                // it; if it is not, the equation joins the frame under no name, which
+                // is the same naming gap `obtain` has, and the goal still has to be
+                // closed by something.
+                let mut injected = false;
+                let mut derived_but_unusable: Option<Prop> = None;
+                if made.is_none() {
+                    for h in hyps.iter().rev() {
+                        let Prop::Eq(a, b) = h else { continue };
+                        let Ok(assumed) = assume(env, h) else { continue };
+                        let (Ok((na, _)), Ok((nb, _))) = (env.normal(a), env.normal(b)) else {
+                            continue;
+                        };
+                        let (Ok(left), Ok(right)) = (
+                            identity(env, &Prop::Eq(a.clone(), na.clone())),
+                            identity(env, &Prop::Eq(b.clone(), nb.clone())),
+                        ) else {
+                            continue;
+                        };
+                        let Ok(one) = subst_eq(env, &left, &assumed, Side::Left, false) else {
+                            continue;
+                        };
+                        let Ok(two) = subst_eq(env, &right, &one, Side::Right, false) else {
+                            continue;
+                        };
+                        let Ok(derived) = nat_no_confusion(env, &two) else {
+                            continue;
+                        };
+                        if derived.concl() == &Prop::False {
+                            continue;
+                        }
+                        let concl = derived.concl().clone();
+                        if &concl == &goal {
+                            injected = true;
+                            closed = Some(derived);
+                            break;
+                        }
+                        // The equation the rule derives is not the goal, and this
+                        // surface has no way to name it: hypotheses carry no names, so
+                        // a derived equation cannot be put in the frame for a later
+                        // step to spend. The step refuses below and says what it
+                        // derived, which is the honest report of the gap rather than a
+                        // step that acts and is never seen.
+                        derived_but_unusable = Some(concl.clone());
+                        continue;
+                    }
+                }
+                if injected {
+                    // The injectivity branch above either closed the goal or put the
+                    // derived equation in the frame; either way this step is done.
+                } else if let Some(no) = made {
+                    closed = Some(match &goal {
+                        Prop::False => no,
+                        _ => false_elim(env, &no, &goal)
+                            .map_err(|e| format!("step {number} (`no_confusion`): {e:?}"))?,
+                    });
+                } else {
+                    let extra = match &derived_but_unusable {
+                        Some(d) => format!(
+                            " (the same-constructor reading gives `{d:?}`, which is not the goal \
+                             and cannot be named in this surface)"
+                        ),
+                        None => String::new(),
+                    };
                     return Err(format!(
-                        "step {number} (`no_confusion`): no hypothesis is an equation between two \
-                         different constructors: {goal:?}"
+                        "step {number} (`no_confusion`): no hypothesis is an equation between \
+                         two different constructors: {goal:?}{extra}"
                     ));
-                };
-                closed = Some(match &goal {
-                    Prop::False => no,
-                    _ => false_elim(env, &no, &goal)
-                        .map_err(|e| format!("step {number} (`no_confusion`): {e:?}"))?,
-                });
+                }
             }
             T::Exists(witness) => {
                 let (x, body) = match &goal {
@@ -4171,6 +4234,45 @@ mod all_elim_tests {
         let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n  all_elim n\n  imp_elim\n";
         let err = run_script(&env, text).expect_err("the premise is not in the frame");
         assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod no_confusion_injectivity_tests {
+    use super::*;
+
+    /// The half of `nat_no_confusion` the vocabulary did not have: two sides of the
+    /// same constructor give the argument equations, so `S(a) = S(b)` gives `a = b`.
+    /// The rule could do it for a day before any step could ask for it.
+    #[test]
+    fn the_argument_equation_closes_a_goal_that_states_it() {
+        let env = Env::nat();
+        let text = "script 1\ngoal: forall a. forall b. (S(a) = S(b)) -> (a = b)\nsteps:\n  intros\n  no_confusion\n";
+        let thm = run_script(&env, text).expect("the argument equation is the goal");
+        assert_eq!(thm.steps(), 9, "{:?}", thm.measure_line());
+    }
+
+    /// The step closes the goal it states and nothing else. When the goal is a
+    /// different equation the step refuses and names what it derived: hypotheses
+    /// carry no names here, so a derived equation cannot be put in the frame for a
+    /// later step, and acting without saying so is the failure this refuses.
+    #[test]
+    fn a_goal_that_is_not_the_argument_equation_is_refused_and_says_what_it_derived() {
+        let env = Env::nat();
+        let text = "script 1\ngoal: forall a. forall b. (S(a) = S(b)) -> (b = a)\nsteps:\n  intros\n  no_confusion\n";
+        let err = run_script(&env, text).expect_err("the goal is not the equation derived");
+        assert!(err.contains("cannot be named in this surface"), "{err}");
+        assert!(err.contains("which is not the goal"), "{err}");
+    }
+
+    /// An equation that is not between two constructors is not this rule's business,
+    /// and the refusal says so.
+    #[test]
+    fn an_equation_that_is_not_between_constructors_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\ngoal: forall a. forall b. (a + 0 = b) -> (a = b)\nsteps:\n  intros\n  no_confusion\n";
+        let err = run_script(&env, text).expect_err("no constructor heads to read");
+        assert!(err.contains("no hypothesis is an equation between two different constructors"), "{err}");
     }
 }
 
