@@ -210,21 +210,6 @@ pub fn rotate(f: &Form) -> Form {
     Form { a: f.c.clone(), b: z_neg(&f.b), c: f.a.clone() }
 }
 
-/// The twelve naturals the theorems are stated over: `a`, `b`, `c`, `q`, `x`, `y`,
-/// each as a pair.
-const NAMES: [&str; 12] = [
-    "a1", "a2", "b1", "b2", "c1", "c2", "q1", "q2", "x1", "x2", "y1", "y2",
-];
-
-fn var(tag: &str) -> Z {
-    (Term::var(&format!("{tag}1")), Term::var(&format!("{tag}2")))
-}
-
-fn form_vars() -> (Form, Z, Z, Z) {
-    let f = Form { a: var("a"), b: var("b"), c: var("c") };
-    (f, var("q"), var("x"), var("y"))
-}
-
 
 
 

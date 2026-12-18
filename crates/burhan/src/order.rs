@@ -5,21 +5,7 @@
 //! the equation behind it, so the only rules involved are `le_intro`,
 //! `le_elim` and the arithmetic in `show`.
 
-use crate::kernel::{Error, Term, Prop, Thm};
-
-fn split(t: &Thm) -> Result<(Term, Term, Term), Error> {
-    // An inequality is sugar: `a <= b (witness k)` means `a + k = b`, and that
-    // equation is what the kernel holds. The three parts are read off it, so a
-    // theorem about an inequality is a theorem about the sum.
-    match t.concl() {
-        Prop::Eq(lhs, b) => {
-            let (a, k) = crate::term_ops::add_parts(lhs)
-                .ok_or(Error::Shape("expected an inequality"))?;
-            Ok((a.clone(), b.clone(), k.clone()))
-        }
-        _ => Err(Error::Shape("expected an inequality")),
-    }
-}
+use crate::kernel::{Term, Prop};
 
 /// `a = c  |-  a <= c`, witness zero.
 /// The two terms of `a <= b`, read off a proposition.

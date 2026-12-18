@@ -12,17 +12,6 @@
 
 use std::path::Path;
 
-/// Why the census is not available, in one sentence both checks say.
-///
-/// `burhan-statements` is behind the `blocked` feature because the proofs it reads
-/// went at `333e7b89`. `catalogue --check` and `matrix --check` used to phrase that
-/// for themselves, in two versions of "did not run", and a gate that reports "did
-/// not run" reads as a broken command and sends the next person hunting a bug that
-/// is really a decision. One place says it now.
-const BLOCKED: &str = "the statement census is blocked on the proofs removed at `333e7b89`: \
-     `burhan-statements` is behind the `blocked` feature until they return, so this check \
-     is not-run";
-
 /// `name<TAB>statement` a line, as `burhan-statements` prints it.
 ///
 /// One run per process, because `tables` calls `catalogue --check` and

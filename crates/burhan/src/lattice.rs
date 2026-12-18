@@ -178,14 +178,6 @@ pub fn variables(tag: &str) -> Eis {
     Eis { re: coordinate("re"), im: coordinate("im") }
 }
 
-/// The variable names of `variables(tag)`, in the order they are written.
-fn variable_names(tag: &str) -> Vec<String> {
-    ["re", "im"]
-        .iter()
-        .flat_map(|name| [format!("{tag}{name}_1"), format!("{tag}{name}_2")])
-        .collect()
-}
-
 
 
 

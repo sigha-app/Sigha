@@ -10,29 +10,6 @@
 //! they are the same atoms in some order, and the proof is the composition of the two
 //! journeys.
 
-use crate::kernel::Term;
-use crate::term_ops::add_parts;
-
-/// The atoms of a sum, left to right.
-fn atoms(t: &Term) -> Vec<Term> {
-    match t {
-        _ if add_parts(t).is_some() => { let (a, b) = add_parts(t).unwrap(); 
-            let mut out = atoms(a);
-            out.extend(atoms(b));
-            out
-        }
-        _ => vec![t.clone()],
-    }
-}
-
-/// A right-nested sum of the atoms, or the atom itself when there is one.
-fn nest(atoms: &[Term]) -> Term {
-    match atoms {
-        [] => Term::lit(0),
-        [only] => only.clone(),
-        [first, rest @ ..] => first.clone() + nest(rest),
-    }
-}
 
 
 
@@ -40,11 +17,6 @@ fn nest(atoms: &[Term]) -> Term {
 
 
 
-
-/// Whether the term is the literal `n`.
-fn is_lit(t: &Term, n: u128) -> bool {
-    matches!(t, Term::Lit(k) if *k == n)
-}
 
 
 

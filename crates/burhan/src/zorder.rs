@@ -29,11 +29,6 @@ pub fn zle(a: &Term, b: &Term, c: &Term, d: &Term, k: &Term) -> Prop {
     Prop::Eq(Term::add(Term::add(a.clone(), d.clone()), k.clone()), Term::add(c.clone(), b.clone()))
 }
 
-/// The two sides of `ZLe`, as the `<=` the kernel sees.
-fn sides(a: &Term, b: &Term, c: &Term, d: &Term) -> (Term, Term) {
-    (a.clone() + d.clone(), c.clone() + b.clone())
-}
-
 
 
 

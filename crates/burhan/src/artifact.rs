@@ -1231,33 +1231,6 @@ theorem\ts1\t(= (var a) (var a))\n";
     /// And a declared assumption a step does use is accepted, so 9a and 9b are
     /// about the declaration and not about refusing every artifact that has one.
 
-    /// The kernel's own rule names, read from `kernel.rs`.
-    ///
-    /// The count is never written down here: it is what the kernel declares, and a
-    /// kernel that grows a rule moves it. The scan fails when it cannot find a
-    /// list, so a reshaped kernel is a loud failure and not a quiet pass over
-    /// nothing.
-    fn declared_rules() -> Vec<String> {
-        let source = include_str!("kernel.rs");
-        let mut declared: Vec<String> = Vec::new();
-        for list in ["ARITHMETIC", "LOGIC", "NUMERAL"] {
-            let head = format!("const {list}: &[&str]");
-            let at = source.find(&head).unwrap_or_else(|| {
-                panic!("`{list}` is not in kernel.rs, so this scan read nothing")
-            });
-            let open = at + source[at..].find('[').expect("the list opens");
-            let close = open + source[open..].find("];").expect("the list closes");
-            for piece in source[open..close].split('"').skip(1).step_by(2) {
-                declared.push(piece.to_string());
-            }
-        }
-        assert!(
-            !declared.is_empty(),
-            "the kernel declares no rule and this scan read nothing"
-        );
-        declared
-    }
-
     /// The table and the kernel name the same rules, in both directions and with
     /// no number written down here. A rule the kernel declares and the table does
     /// not name is a rule no artifact can express; a name in the table the kernel
@@ -1382,22 +1355,6 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         }
     }
 
-    /// A file whose environment has a two-constructor inductive, and two steps a
-    /// case can be labelled with, so the three mapping refusals can each break
-    /// exactly one thing.
-    fn with_two_cases(map: &str) -> String {
-        format!(
-            "burhan-artifact 1\nenv\t1\n\
-inductive\tBool\t\n\
-ctor\tBool\ttrue\t\n\
-ctor\tBool\tfalse\t\n\
-step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
-step\ts2\trefl\t(var b)\t\t(= (var b) (var b))\n\
-step\ts3\tinduction_on\tBool;x;(= (var a) (var a))\t{map}\t(= (var a) (var a))\n\
-theorem\ts3\t(= (var a) (var a))\n"
-        )
-    }
-
     /// A constructor with no case in the map: the missing premise is the hole
     /// that makes the induction cover one case and claim to cover the type.
 
@@ -1408,10 +1365,9 @@ theorem\ts3\t(= (var a) (var a))\n"
     /// And an unlabelled premise in an `induction_on` step is refused, because a
     /// case that does not say which constructor it is a case of is not a case.
 
-    /// Every rule in the table reaches an arm of `apply`. Called with no
-    /// arguments and no premises, a rule cannot succeed; what this measures is
-    /// that the error is about the shape and not "no arm".
-
+    /// A term survives the one spelling the artifact writes: `show_term` then
+    /// `parse_term` is the term it started as, for every shape the language has.
+    #[test]
     fn a_term_round_trips_through_its_one_spelling() {
         let a = Term::var("a");
         let terms = vec![

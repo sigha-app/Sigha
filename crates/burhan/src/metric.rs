@@ -28,7 +28,7 @@
 //! No kernel rule is added, and the three trusted lists do not move.
 
 use crate::affine::{int_add, int_mul, int_neg, Int};
-use crate::kernel::{Error, Term, Prop, Thm};
+use crate::kernel::Term;
 
 /// An element `a + bw` of `Z[w]`: the coefficient of `1` and the coefficient of
 /// `w`, each an integer as `z` writes one.
@@ -70,14 +70,6 @@ pub fn variables() -> (Element, Element) {
         Element { real: entry("a1", "a2"), omega: entry("b1", "b2") },
         Element { real: entry("c1", "c2"), omega: entry("d1", "d2") },
     )
-}
-
-/// The right side of an equation, which is what a chain step hands back.
-fn right_side(t: &Thm) -> Result<Term, Error> {
-    match t.concl() {
-        Prop::Eq(_, rhs) => Ok(rhs.clone()),
-        _ => Err(Error::Shape("metric: expected an equation")),
-    }
 }
 
 

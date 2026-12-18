@@ -20,21 +20,12 @@
 //! that would be captured, so a lemma applied to a term mentioning `m` cannot
 //! carry a binder called `m`; the lemmas used at arbitrary terms bind `__m`.
 
-use crate::kernel::{Error, Term, Prop, Thm};
+use crate::kernel::{Error, Term, Prop};
 
 
 
 
 
-
-// The four slots the cached laws live in. They are statics and not four
-// zero-argument functions: a function that takes no arguments and builds a
-// theorem is a theorem the index has to account for, and these build one that
-// is already registered. The slot is the argument, and `cached` is the helper.
-static ADD_COMM: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
-static ADD_ASSOC: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
-static MUL_COMM: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
-static DISTRIB: std::sync::OnceLock<Thm> = std::sync::OnceLock::new();
 
 
 

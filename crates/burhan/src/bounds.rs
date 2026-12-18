@@ -21,7 +21,7 @@
 //! bound at that site is a source check, and it belongs in the test that names
 //! the site (see `tests/bounds.rs`).
 
-use crate::kernel::{Error, Term, Prop, Thm};
+use crate::kernel::Error;
 
 /// The largest value a field of `bits` bits carries.
 pub fn top(bits: u32) -> Result<u128, Error> {
@@ -40,28 +40,3 @@ pub fn top(bits: u32) -> Result<u128, Error> {
 
 
 
-
-/// The term and the top of an inequality `x <= Lit(top)`.
-fn split_top(t: &Thm, why: &'static str) -> Result<(Term, u128), Error> {
-    // `x <= Lit(top)` is the existential `exists k. x + k = Lit(top)`, and the
-    // sum is what names the left side.
-    let Prop::Exists(_, body) = t.concl() else {
-        return Err(Error::Shape(why));
-    };
-    let Prop::Eq(sum, Term::Lit(top)) = body.as_ref() else {
-        return Err(Error::Shape(why));
-    };
-    let Some((x, _)) = crate::term_ops::add_parts(sum) else {
-        return Err(Error::Shape(why));
-    };
-    Ok((x.clone(), *top))
-}
-
-/// The witness an inequality carries, which the monotone law wants as its `k`.
-fn bound_witness(t: &Thm) -> Result<Term, Error> {
-    // The witness of an inequality is the name its existential binds.
-    match t.concl() {
-        Prop::Exists(k, _) => Ok(Term::var(k)),
-        _ => Err(Error::Shape("bounds: an inequality has a witness")),
-    }
-}
