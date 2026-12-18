@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 147 entries.
+# 148 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1685,4 +1685,19 @@ steps:
   exists 0
   identity
   right
+  identity
+
+=== strassen_2x2_seven_products
+source: Strassen's seven products for the two-by-two matrix product, written as four entry identities rather than as one trilinear form: the tensor version needs a third index and a summation, and this surface has neither, while the entry-wise version needs only the eight matrix entries and one ZEq per entry. One entry rather than four because the four are one algorithm: the seven products M1 = (a11+a22)(b11+b22), M2 = (a21+a22)b11, M3 = a11(b12-b22), M4 = a22(b21-b11), M5 = (a11+a12)b22, M6 = (a21-a11)(b11+b12) and M7 = (a12-a22)(b21+b22) are what the statement is about, and splitting the four entries would put the same seven products in four places and hide the count, which is the whole point. The four are c11 = M1 + M4 - M5 + M7, c12 = M3 + M5, c21 = M2 + M4 and c22 = M1 - M2 + M3 + M6, with the negative part of each M carried on the right side of its own ZEq, since a difference is not a term here. WHAT THIS SAYS: seven products of linear forms suffice to compute the two-by-two product, so the rank is at most seven. WHAT IT DOES NOT SAY: this is an upper bound and not a rank. A lower bound quantifies over every decomposition of the tensor, and this surface quantifies over natural numbers, so rank exactly seven is not statable here and is not claimed. The coefficients were checked as an exact polynomial identity and at five hundred random integer points before the script was measured, because a wrong coefficient would still close and the number would then mean nothing.
+state: closed steps=15 aux_vars=8
+script 1
+goal: forall a11. forall a12. forall a21. forall a22. forall b11. forall b12. forall b21. forall b22. ((a11*b11 + a12*b21) - (0*0) = ((a11+a22)*(b11+b22) + a22*b21 + a12*(b21+b22)) - (a22*b11 + (a11+a12)*b22 + a22*(b21+b22))) /\ ((a11*b12 + a12*b22) - (0*0) = (a11*b12 + (a11+a12)*b22) - (a11*b22)) /\ ((a21*b11 + a22*b21) - (0*0) = ((a21+a22)*b11 + a22*b21) - (a22*b11)) /\ ((a21*b12 + a22*b22) - (0*0) = ((a11+a22)*(b11+b22) + a11*b12 + a21*(b11+b12)) - ((a21+a22)*b11 + a11*b22 + a11*(b11+b12)))
+steps:
+  intros
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
   identity
