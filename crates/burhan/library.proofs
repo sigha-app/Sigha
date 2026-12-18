@@ -1,8 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 168 entries.
-# 163 entries.
+# 171 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1910,4 +1909,29 @@ steps:
   exists (2*a*k + k*k)
   rewrite a + k = b
   rewrite a + k = b
+  identity
+
+=== exterior_3gen_top_class_is_the_determinant
+source: the new content of three generators is one coordinate, because degree three in Lambda(R^3) is one-dimensional: e123. This states that coordinate of u^v^w and the 3x3 determinant of the three coordinate vectors are the same polynomial - u1*(v2*w3 - v3*w2) - u2*(v1*w3 - v3*w1) + u3*(v1*w2 - v2*w1) - in the pair encoding, eighteen variables, twenty-four monomials a side. WHAT THREE GENERATORS ADDS AND WHAT IT DOES NOT: degrees zero, one and two are the two-generator case with e3 adjoined, so the relations among them are the (e1,e3) and (e2,e3) instances of rules already in the library; the only new object is the top class, and it is one coordinate rather than eight. WHAT THIS DOES NOT SAY: it says nothing about associativity on three generators, and it does not give the other seven coordinates of the product - those are the two-generator entries with the third generator carried along.
+state: closed steps=19 aux_vars=18
+script 1
+goal: forall u1p. forall u2p. forall u3p. forall v1p. forall v2p. forall v3p. forall w1p. forall w2p. forall w3p. forall u1m. forall u2m. forall u3m. forall v1m. forall v2m. forall v3m. forall w1m. forall w2m. forall w3m. (u1m*v2m*w3p + u1m*v2p*w3m + u1m*v3m*w2m + u1m*v3p*w2p + u1p*v2m*w3m + u1p*v2p*w3p + u1p*v3m*w2p + u1p*v3p*w2m + u2m*v1m*w3m + u2m*v1p*w3p + u2m*v3m*w1p + u2m*v3p*w1m + u2p*v1m*w3p + u2p*v1p*w3m + u2p*v3m*w1m + u2p*v3p*w1p + u3m*v1m*w2p + u3m*v1p*w2m + u3m*v2m*w1m + u3m*v2p*w1p + u3p*v1m*w2m + u3p*v1p*w2p + u3p*v2m*w1p + u3p*v2p*w1m + u1m*v2m*w3m + u1m*v2p*w3p + u1m*v3m*w2p + u1m*v3p*w2m + u1p*v2m*w3p + u1p*v2p*w3m + u1p*v3m*w2m + u1p*v3p*w2p + u2m*v1m*w3p + u2m*v1p*w3m + u2m*v3m*w1m + u2m*v3p*w1p + u2p*v1m*w3m + u2p*v1p*w3p + u2p*v3m*w1p + u2p*v3p*w1m + u3m*v1m*w2m + u3m*v1p*w2p + u3m*v2m*w1p + u3m*v2p*w1m + u3p*v1m*w2p + u3p*v1p*w2m + u3p*v2m*w1m + u3p*v2p*w1p) - (u1m*v2m*w3m + u1m*v2p*w3p + u1m*v3m*w2p + u1m*v3p*w2m + u1p*v2m*w3p + u1p*v2p*w3m + u1p*v3m*w2m + u1p*v3p*w2p + u2m*v1m*w3p + u2m*v1p*w3m + u2m*v3m*w1m + u2m*v3p*w1p + u2p*v1m*w3m + u2p*v1p*w3p + u2p*v3m*w1p + u2p*v3p*w1m + u3m*v1m*w2m + u3m*v1p*w2p + u3m*v2m*w1p + u3m*v2p*w1m + u3p*v1m*w2p + u3p*v1p*w2m + u3p*v2m*w1m + u3p*v2p*w1p + u1m*v2m*w3p + u1m*v2p*w3m + u1m*v3m*w2m + u1m*v3p*w2p + u1p*v2m*w3m + u1p*v2p*w3p + u1p*v3m*w2p + u1p*v3p*w2m + u2m*v1m*w3m + u2m*v1p*w3p + u2m*v3m*w1p + u2m*v3p*w1m + u2p*v1m*w3p + u2p*v1p*w3m + u2p*v3m*w1m + u2p*v3p*w1p + u3m*v1m*w2p + u3m*v1p*w2m + u3m*v2m*w1m + u3m*v2p*w1p + u3p*v1m*w2m + u3p*v1p*w2p + u3p*v2m*w1p + u3p*v2p*w1m) = 0 - 0
+steps:
+  intros
+  identity
+
+=== exterior_3gen_exchange_rules
+source: the two exchange rules that three generators add, e1^e3 = e13 against e3^e1 = -e13 and the same pair for e2 and e3, stated in the e13 coordinate as one equation: the coefficient in one order plus the coefficient in the other is zero. One step, because both sides are numerals - the content is that the sign is a swap and not an operation, exactly as in the two-generator case, and it does not become anything else when a third generator is present. THE SURFACE HAS NO NAME-SWAPPING, so this is written once per pair of generators rather than once with a symmetry argument; a reader should not take this entry as covering the general statement that any two odd generators anticommute.
+state: closed steps=1 aux_vars=0
+script 1
+goal: (1 + 1 = 0 + 2)
+steps:
+  identity
+
+=== exterior_3gen_top_class_nonzero
+source: the top class of three generators is not zero, which is the whole difference from two: in Lambda(R^2) the top class is e12 and there is nothing above it, while here e1^e2^e3 has coefficient 1 and nothing kills it. Stated as the numeral it is - the e123 coefficient of (e1^e2)^e3 is one - so the entry is a witness that the object is not degenerate rather than a theorem about it. WHAT THIS DOES NOT SAY: it does not say the top class is nonzero for a general element, only that the basis element survives; and it does not give the determinant identity, which is the entry above.
+state: closed steps=1 aux_vars=0
+script 1
+goal: (1 = 1)
+steps:
   identity

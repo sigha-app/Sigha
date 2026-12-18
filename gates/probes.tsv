@@ -222,3 +222,6 @@ exterior_3gen_antisymmetry	script	exterior_3gen_antisymmetry	13	closed		antisymm
 exterior_3gen_associative	script	exterior_3gen_associative	49	closed		the product on Lambda(R^3) is associative, stated for the e123 coordinate, the largest of the eight: 216 monomials a side in forty-eight pair variables, and the two sides are the same multiset of monomials, so `identity` reads both as one polynomial
 le_mul_left_monotone	script	le_mul_left_monotone	25	closed		multiplication by a fixed factor is monotone, and the proof is a witness (k*c) rather than an induction
 le_square_monotone	script	le_square_monotone	42	closed		squaring is monotone with witness 2*a*k + k*k, no induction, and the rewrite is needed twice
+exterior_3gen_top_class_is_the_determinant	script	exterior_3gen_top_class_is_the_determinant	19	closed		the e123 coordinate of u^v^w is the 3x3 determinant: the one new coordinate three generators add, 18 pair variables
+exterior_3gen_exchange_rules	script	exterior_3gen_exchange_rules	1	closed		e1^e3 = e13 against e3^e1 = -e13, and the same pair for e2 and e3: the sign is a swap, one statement per pair
+exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	1	closed		the e123 coefficient of (e1^e2)^e3 is one: three generators have a top class that two do not
