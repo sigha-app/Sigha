@@ -65,7 +65,7 @@ pub const LOGIC: &[&str] = &[
 pub const NUMERAL: &[&str] = &[];
 
 /// The term language: variable, numeral, name, application, successor.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub enum Term {
     Var(String),
     Lit(u128),
@@ -362,12 +362,12 @@ const FUEL: usize = 200_000;
 /// of one goal, which is tens to hundreds, not millions.
 struct Memo {
     heads: Vec<(Term, Term)>,
-    normals: Vec<(Term, Term)>,
+    normals: std::collections::HashMap<Term, Term>,
 }
 
 impl Memo {
     fn new() -> Memo {
-        Memo { heads: Vec::new(), normals: Vec::new() }
+        Memo { heads: Vec::new(), normals: std::collections::HashMap::new() }
     }
 
     fn get(&self, t: &Term) -> Option<Term> {
@@ -381,13 +381,14 @@ impl Memo {
     }
 
     fn normal_get(&self, t: &Term) -> Option<Term> {
-        self.normals.iter().find(|(k, _)| k == t).map(|(_, v)| v.clone())
+        // A hash lookup, not a scan: the scan compared whole terms - deep Succ
+        // towers - once per stored node, which made normalising a numeral cubic
+        // in its size. The memo's contents and the answers are unchanged.
+        self.normals.get(t).cloned()
     }
 
     fn normal_put(&mut self, t: Term, v: Term) {
-        if !self.normals.iter().any(|(k, _)| k == &t) {
-            self.normals.push((t, v));
-        }
+        self.normals.entry(t).or_insert(v);
     }
 }
 
@@ -514,6 +515,37 @@ impl Env {
                 // is taken as a value and cached below rather than returned: a
                 // return here would leave every reduced application out of the table,
                 // which is what the first cut did and why it measured as no change.
+                // A literal fast path: `add` and `mul` on two numerals are their
+                // sum and product, and unfolding the Peano recursion to find that
+                // out builds a tower one successor deep per unit - a numeral of a
+                // few thousand then aborts on the recursive drop, and every numeral
+                // costs n reductions instead of one. The recursion's own answer is
+                // this literal, so nothing is decided here that the clauses did not
+                // already decide; the overflow case falls through to the recursion,
+                // which refuses exactly as it did.
+                //
+                // Guarded on `zero_is_nat`, which only `Env::nat()` sets: a table
+                // whose `add` is not Peano addition must not take this path.
+                if self.zero_is_nat && args.len() == 2 {
+                    if let (Some(name), Term::Lit(a), Term::Lit(b)) =
+                        (head.head(), &args[0], &args[1])
+                    {
+                        let fast = match name {
+                            "add" => a.checked_add(*b),
+                            "mul" => a.checked_mul(*b),
+                            _ => None,
+                        };
+                        if let Some(v) = fast {
+                            *red += 1;
+                            if *red > FUEL {
+                                return Err(Error::Shape(
+                                    "identity: the definition did not terminate",
+                                ));
+                            }
+                            return Ok(Term::Lit(v));
+                        }
+                    }
+                }
                 let mut reduced = None;
                 if let Some(name) = head.head() {
                     if let Some(def) = self.fns.get(name).cloned() {
@@ -628,7 +660,7 @@ impl Env {
 
     /// Full normal form, with numerals folded: `succ (succ 3)` is `5`.
     fn nf(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
-        let cached = !matches!(t, Term::Lit(_) | Term::Name(_) | Term::Var(_));
+        let cached = !matches!(t, Term::Lit(_) | Term::Name(_) | Term::Var(_) | Term::Succ(_));
         if cached {
             if let Some(v) = memo.normal_get(t) {
                 *red += 1;
