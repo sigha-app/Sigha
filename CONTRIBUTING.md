@@ -912,3 +912,14 @@ A flat chain of `forall` is fine, and a parenthesised `exists` is fine; a parent
 **Two words that look interchangeable and are not.** `cases` puts the strong hypothesis in the frame as an ARROW, so `imp_elim` applies it and `all_elim` refuses with "no hypothesis is a universal". And `rewrite_in` needs the equation in the frame in the direction it is written: to rewrite `b` into `r + k2` the frame needs `b = r + k2`, which from `r + k2 = b` takes a `have` whose body is `symmetry; assumption`.
 
 **`mul_cancel` does not exist.** Extracting a common factor is not a step: `(4*(D*R) + D*k = 3*(D*D)) -> (4*R + k = 3*D)` does not close, and nothing in the kernel cancels a positive factor on both sides of an equation. This is unlike `succ_inj`, which turned out to be covered by `nat_no_confusion`; this one is measured absent.
+
+**`imp_elim` does not chain premises.** A theorem with two premises instantiates to `P -> (Q -> R)`, and `imp_elim` refuses it even when `R` is the goal and both `P` and `Q` are in the frame: it wants an arrow whose consequent is the goal, or an arrow whose consequent is a universal with the goal as an instance. Nothing spends a chain of premises. The way through is a `have` of the inner arrow, which is what `176_rounding_two_sided` does twice - once per branch:
+
+    cite 173_under_half_with_zero
+    all_elim a
+    ... all_elim k
+    have hin : (2*d + k = S(b)) -> (exists qp. ...)
+      imp_elim
+    imp_elim
+
+This is the same absence as `trans`'s, from the other side: `trans` chains two equations and no more, and `imp_elim` spends one arrow and no more. A step that spends a chain - of equations or of premises - would close both, and it is not in the surface.
