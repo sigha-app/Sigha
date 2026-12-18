@@ -1189,6 +1189,34 @@ mod tests {
         assert!(env.define(shadow).is_err());
     }
 
+
+    /// An application of a declared constructor is a term of the inductive layer.
+    ///
+    /// `check_term` asks the environment whether the name is declared and at what
+    /// arity: `cons` at two arguments and `nil` at none are exactly what `list`
+    /// declares, so the term is the layer's own and not a definition call.
+    #[test]
+    fn a_constructor_application_is_a_term_of_the_inductive_layer() {
+        let mut env = Env::new();
+        env.declare(list()).unwrap();
+        env.check_term(&cons(Term::var("a"), nil()))
+            .expect("`cons(a, nil)` names two declared constructors at the arity they are declared at");
+    }
+
+    /// `normalize` unfolds a definition: the case that matches the value is the
+    /// body the call stands for, and the parameters are substituted into it.
+    ///
+    /// The environment is built by hand rather than with `list_env`, so this test
+    /// is about `normalize` and not about the checks `define` runs.
+    #[test]
+    fn normalize_unfolds_a_definition() {
+        let env = Env { sigs: vec![list()], fns: vec![append_fn()] };
+        assert_eq!(
+            env.normalize(&append(nil(), nil())).expect("`append` of two empty lists normalises"),
+            nil(),
+            "the `nil` case of `append` is its second argument, so the call is `nil`"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1316,5 +1344,29 @@ mod depth_shape {
         let err = env_with(f).unwrap_err();
         assert!(err.contains("not bound by the case"), "{err}");
     }
-}
 
+    /// A recursive call carries the parameters it was given and descends into one
+    /// of the constructor's recursive arguments.
+    ///
+    /// `check_body` reads the calls out of the body with `self_calls`, and the
+    /// arity is the first thing it asks: `half` eliminates one value and takes no
+    /// parameters, so a call with two arguments is not a call of it.
+    #[test]
+    fn a_recursive_call_with_the_wrong_number_of_arguments_is_refused() {
+        let mut f = half();
+        f.cases[2].body = s(call("half", vec![Term::var("n"), Term::var("n")]));
+        let err = f.check(&nat()).unwrap_err();
+        assert!(err.contains("takes 1 argument(s), given 2"), "{err}");
+    }
+
+    /// The other half of the same check: a call at the right arity on a term that
+    /// is not the constructor's recursive argument does not descend, so the
+    /// recursion is not one the kernel can see terminate.
+    #[test]
+    fn a_recursive_call_that_does_not_descend_is_refused() {
+        let mut f = half();
+        f.cases[2].body = s(call("half", vec![s(Term::var("n"))]));
+        let err = f.check(&nat()).unwrap_err();
+        assert!(err.contains("does not descend"), "{err}");
+    }
+}
