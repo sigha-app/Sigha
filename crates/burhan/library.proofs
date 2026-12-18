@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 178 entries.
+# 179 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -2146,4 +2146,26 @@ steps:
   norm
   no_confusion
 source: no number is its own successor in this setting: from 4*(S(n)*R) + t = 3*(S(n)*S(n)) and 3*S(n) + S(v) = 4*R the script derives a contradiction, which is the k = S(k) branch of 177 refuted directly. Same skeleton as 177 up to the cancellation, then the cancelled equation S(n)*S(v) + t = 0 is refuted by norm and no_confusion. WHAT THIS DOES NOT SAY: it is a refutation, not a proof that a k exists; and it is about this pair of hypotheses, so it does not state in general that no natural number equals its successor.
+=== 179_over_half_sheet
+state: closed steps=72 aux_vars=7
+script 1
+goal: forall a. forall s. forall b. forall q. forall d. forall e. forall k. ((a = s + q*S(b) + d) /\ (d + e = S(b)) /\ (2*e + k = S(b))) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  cases
+  cases
+  exists (S(q))
+  exists 0
+  exists 0
+  exists e
+  exists k
+  and_intro
+  rewrite a = s + q*S(b) + d
+  rewrite d + e = S(b)
+  identity
+  and_intro
+  identity
+  norm
+  assumption
+source: the over-half sheet in the same shape as 173 and 174 - the same five witnesses and the same conjunction - so that the four cases can be joined by or_elim. Above half means 2*d >= S(b), and d is replaced by its complement e with d + e = S(b): above half on d is below half on e, so the bound runs on e exactly as it does in 173/174 and only the quotient moves up by one. Witnesses qp = S(q), qm = 0, wp = 0, wm = e, k2 = k. The first conjunct is a + e = s + q*S(b) + S(b) = s + S(q)*S(b) by the two hypotheses, the second is 0*e = 0, and the third is 2*e + k = S(b) as given. WHAT THIS DOES NOT SAY: it takes the decomposition a = s + q*S(b) + d and the two bounds as hypotheses, so it does not produce them and does not prove that every a has such a d and e; that split is the division, and it is not here.
 

@@ -232,3 +232,4 @@ strassen_bound_instance	script	strassen_bound_instance	2	closed		one instance of
 176_rounding_two_sided	script	176_rounding_two_sided	73	closed		the two under-half sheets assembled
 177_over_half_divisibility	script	177_over_half_divisibility	234	closed		the over-half divisibility
 178_no_fixed_point_of_succ	script	178_no_fixed_point_of_succ	181	closed		the k = S(k) branch refuted
+179_over_half_sheet	script	179_over_half_sheet	72	closed		the over-half sheet in the sheets shape
