@@ -140,6 +140,8 @@ grassmann_add_right	script	grassmann_add_right	7	closed		the exterior product is
 # prediction the integer entries give, and the gate is what measures them.
 gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged, written with the reduced discriminant expanded because the grammar has no subtraction inside a term
 gauss_reduction_inverse	script	gauss_reduction_inverse	4	closed		the inverse of the reduction step: [a, b, c] -> [a, b+2a, c+b+a] leaves the discriminant b*b - 4*a*c unchanged, and the square's cross and square terms cancel against the product's
+det_two_by_two_product	script	det_two_by_two_product	9	closed		the determinant is multiplicative, det(AB) = det(A)*det(B), for two-by-two matrices over the naturals with both sides written as one difference
+matrix_product_associates_at_11	script	matrix_product_associates_at_11	13	closed		the (1,1) entry of (AB)C = A(BC) for two-by-two matrices, which is the whole statement the language can carry: it has entries, not matrices
 clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
 
 # Subtraction, in the pair encoding the tree already uses: a difference is a pair

@@ -945,6 +945,24 @@ steps:
   intros
   identity
 
+=== det_two_by_two_product
+source: the determinant of a two-by-two matrix is multiplicative, det(AB) = det(A)*det(B), with the entries as naturals and each determinant written as one difference: (a*e + b*g)*(c*f + d*h) - (a*f + b*h)*(c*e + d*g) is det(AB), and (a*d*e*h + b*c*f*g) - (a*d*f*g + b*c*e*h) is det(A)*det(B) with the product of the two differences multiplied out, because the grammar has no subtraction inside a term.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (a*e + b*g)*(c*f + d*h) - (a*f + b*h)*(c*e + d*g) = (a*d*e*h + b*c*f*g) - (a*d*f*g + b*c*e*h)
+steps:
+  intros
+  identity
+
+=== matrix_product_associates_at_11
+source: the (1,1) entry of (AB)C = A(BC) for two-by-two matrices, and only that entry - the language has no matrices, only their entries, so this states the top-left component and the other three are the same identity under a renaming of the letters. (a*e + b*g)*i + (a*f + b*h)*k is that entry of (AB)C, and a*(e*i + f*k) + b*(g*i + h*k) is the same entry of A(BC).
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. (a*e + b*g)*i + (a*f + b*h)*k = a*(e*i + f*k) + b*(g*i + h*k)
+steps:
+  intros
+  identity
+
 === clifford_polarization
 source: The polarization identity for the norm this library uses, Q(x, y) = x*x + x*y + y*y: with the symmetric form B(u, v) = x1*x2 + (x1*y2 + x2*y1)/2 + y1*y2, the identity is Q(u + v) = Q(u) + Q(v) + 2*B(u, v), written here as 2*B(u, v) = Q(u + v) - Q(u) - Q(v) so that every term is an integer. Both sides are one polynomial in the four coordinates.
 state: closed steps=5 aux_vars=4
