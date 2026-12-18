@@ -3067,6 +3067,76 @@ fn sub_polynomial_rewrite<'e>(
     Ok((new_goal, build))
 }
 
+
+/// The term that makes `body` the `goal`, when `body` is a pattern with `x` as its
+/// only hole and `goal` is an instance of it.
+///
+/// This is a match and not a search: every constructor is read in lockstep, `x` is
+/// bound to the goal's subterm at its first occurrence and must agree at the rest,
+/// and a binder that would capture `x` refuses the whole match. A `None` here is the
+/// refusal that keeps `imp_elim` from concluding anything but an instance of what the
+/// arrow says.
+fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
+    fn term(pattern: &Term, x: &str, actual: &Term, found: &mut Option<Term>) -> bool {
+        if let Term::Var(name) = pattern {
+            if name == x {
+                return match found {
+                    Some(bound) => bound == actual,
+                    None => {
+                        *found = Some(actual.clone());
+                        true
+                    }
+                };
+            }
+        }
+        match (pattern, actual) {
+            (Term::Var(a), Term::Var(b)) => a == b,
+            (Term::Lit(a), Term::Lit(b)) => a == b,
+            (Term::Name(a), Term::Name(b)) => a == b,
+            (Term::Succ(a), Term::Succ(b)) => term(a, x, b, found),
+            (Term::App(fa, aa), Term::App(fb, ab)) => {
+                fa == fb
+                    && aa.len() == ab.len()
+                    && aa.iter().zip(ab.iter()).all(|(p, a)| term(p, x, a, found))
+            }
+            _ => false,
+        }
+    }
+    fn prop(pattern: &Prop, x: &str, actual: &Prop, found: &mut Option<Term>) -> bool {
+        match (pattern, actual) {
+            (Prop::Eq(a, b), Prop::Eq(c, d)) => {
+                term(a, x, c, found) && term(b, x, d, found)
+            }
+            (Prop::All(y, p), Prop::All(z, a)) => {
+                y == z && y != x && prop(p, x, a, found)
+            }
+            (Prop::Exists(y, p), Prop::Exists(z, a)) => {
+                y == z && y != x && prop(p, x, a, found)
+            }
+            (Prop::Imp(p, q), Prop::Imp(a, b)) => {
+                prop(p, x, a, found) && prop(q, x, b, found)
+            }
+            (Prop::And(p, q), Prop::And(a, b)) => {
+                prop(p, x, a, found) && prop(q, x, b, found)
+            }
+            (Prop::Or(p, q), Prop::Or(a, b)) => prop(p, x, a, found) && prop(q, x, b, found),
+            (Prop::False, Prop::False) => true,
+            (Prop::Call(f, fa), Prop::Call(g, ga)) => {
+                f == g
+                    && fa.len() == ga.len()
+                    && fa.iter().zip(ga.iter()).all(|(p, a)| term(p, x, a, found))
+            }
+            _ => false,
+        }
+    }
+    let mut found: Option<Term> = None;
+    if prop(body, x, goal, &mut found) {
+        found
+    } else {
+        None
+    }
+}
+
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
@@ -3547,8 +3617,30 @@ fn run_steps<'e>(
                 // Two refusals and not one, because the two failures are different
                 // repairs: an arrow into the goal that is not there is a different
                 // script from an arrow whose premise nobody states.
+                //
+                // Two shapes and not one, and the second is a composition of rules the
+                // kernel already has. An arrow whose consequent is the goal is modus
+                // ponens and nothing else. An arrow whose consequent is a UNIVERSAL
+                // that has the goal as an instance is modus ponens followed by
+                // `all_elim` at the term that makes it the goal - `imp_elim` hands
+                // back the universal, `all_elim` instantiates it, and the instance is
+                // checked against the goal by equality, not by any kind of match. No
+                // rule is added, no conclusion is anything the arrow does not say, and
+                // a goal that is not an instance is refused.
+                let mut at: Option<Term> = None;
                 let arrow = hyps.iter().rev().find_map(|h| match h {
                     Prop::Imp(a, b) if **b == goal => Some(((**a).clone(), h.clone())),
+                    Prop::Imp(a, b) => match &**b {
+                        Prop::All(x, body) => {
+                            let term = instance_of(body, x, &goal)?;
+                            at = Some(term);
+                            Some(((**a).clone(), h.clone()))
+                        }
+                        _ => {
+                            sigha_base::law!(catchall);
+                            None
+                        }
+                    },
                     _ => {
                         sigha_base::law!(catchall);
                         None
@@ -3556,7 +3648,8 @@ fn run_steps<'e>(
                 });
                 let Some((premise, arrow)) = arrow else {
                     return Err(format!(
-                        "step {number} (`imp_elim`): no hypothesis is an arrow into the goal: \
+                        "step {number} (`imp_elim`): no hypothesis is an arrow into the goal, \
+                         and none is an arrow whose consequent has the goal as an instance: \
                          {goal:?}"
                     ));
                 };
@@ -3568,7 +3661,23 @@ fn run_steps<'e>(
                 }
                 let a = assume(env, &arrow).map_err(|e| format!("step {number}: {e:?}"))?;
                 let b = assume(env, &premise).map_err(|e| format!("step {number}: {e:?}"))?;
-                closed = Some(imp_elim(env, &a, &b).map_err(|e| format!("step {number}: {e:?}"))?);
+                let applied = imp_elim(env, &a, &b).map_err(|e| format!("step {number}: {e:?}"))?;
+                match at {
+                    None => closed = Some(applied),
+                    Some(term) => {
+                        let instance = all_elim(env, &applied, &term)
+                            .map_err(|e| format!("step {number}: {e:?}"))?;
+                        // The composition is sound only because this is equality: the
+                        // step concludes the instantiated consequent and nothing else.
+                        if instance.concl() != &goal {
+                            return Err(format!(
+                                "step {number} (`imp_elim`): the instantiated consequent is \
+                                 not the goal: {instance:?} against {goal:?}"
+                            ));
+                        }
+                        closed = Some(instance);
+                    }
+                }
             }
             T::AllElim(term) => {
                 // The hypothesis this step spends is the newest universal in the
@@ -4062,6 +4171,66 @@ mod all_elim_tests {
         let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n  all_elim n\n  imp_elim\n";
         let err = run_script(&env, text).expect_err("the premise is not in the frame");
         assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod imp_elim_instance_tests {
+    use super::*;
+
+    /// The composition `imp_elim` gained: an arrow whose consequent is a universal,
+    /// the goal one of its instances. Modus ponens hands back the universal and
+    /// `all_elim` instantiates it at the term the goal fixes, so the step concludes an
+    /// instance of what the arrow says and nothing else.
+    fn frame() -> (Prop, Prop) {
+        let premise = Prop::Eq(Term::add(Term::lit(0), Term::lit(0)), Term::lit(0));
+        let consequent = Prop::All(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                Term::add(Term::var("k"), Term::lit(0)),
+                Term::var("k"),
+            )),
+        );
+        let arrow = Prop::Imp(Box::new(premise.clone()), Box::new(consequent));
+        (premise, arrow)
+    }
+
+    #[test]
+    fn a_goal_that_is_an_instance_of_the_consequent_closes() {
+        let env = Env::nat();
+        let (premise, arrow) = frame();
+        // `forall k. k + 0 = k` at k = 0 is `0 + 0 = 0`.
+        let goal = Prop::Eq(Term::add(Term::lit(0), Term::lit(0)), Term::lit(0));
+        let steps = vec![crate::source::Tactic::ImpElim];
+        let proved = run_steps(
+            &env,
+            &goal,
+            &steps,
+            &[premise, arrow],
+            &mut |_, _, _| {},
+            &mut |_, _, _, _| {},
+        )
+        .expect("the instance is the goal");
+        assert_eq!(proved.concl(), &goal);
+    }
+
+    #[test]
+    fn a_goal_that_is_not_an_instance_is_refused() {
+        let env = Env::nat();
+        let (premise, arrow) = frame();
+        // `1 + 0 = 0` is not `k + 0 = k` at any k.
+        let goal = Prop::Eq(Term::add(Term::lit(1), Term::lit(0)), Term::lit(0));
+        let steps = vec![crate::source::Tactic::ImpElim];
+        let err = run_steps(
+            &env,
+            &goal,
+            &steps,
+            &[premise, arrow],
+            &mut |_, _, _| {},
+            &mut |_, _, _, _| {},
+        )
+        .expect_err("no instantiation makes this the goal");
+        assert!(err.contains("no hypothesis is an arrow into the goal"), "{err}");
     }
 }
 
