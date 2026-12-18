@@ -1,0 +1,12 @@
+# The trust ratchet: two numbers, and both directions.
+#
+# `verified` is the library entries whose `state:` is `closed`, and it may only
+# go up: an entry that left the library is a proof the tree no longer has.
+# `assumptions` is the kernel's rules, and it may only go down: a rule the
+# checker accepts without proving it is a decision and not a measurement.
+#
+# One number alone can be gamed - add trivial entries, drop a rule - so the pair
+# is pinned and `cargo xtask trust` refuses a move in either wrong direction.
+# Written by `cargo xtask trust --write`.
+verified	170
+assumptions	24
