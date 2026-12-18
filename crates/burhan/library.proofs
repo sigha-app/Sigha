@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 175 entries.
+# 176 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -2047,3 +2047,30 @@ steps:
   rewrite r = (k2 + j) + 1
   identity
 source: the over-half branch closes: from S(r) + k2 = S(b) and S(b) + j = 2*r, the double of S(k2) plus j is S(b). It is the same skeleton as 172 - strip the successor, reduce the second hypothesis, bridge S((r + k2) + j) to r + ((k2 + j) + 1) by identity, cancel with 171_cancel_common_summand - and then it does one thing 172 does not: it rewrites r back through the cancelled equation and closes on identity, which is why it is 163 kernel steps against 172's 95. Measured independently on this tree and agreeing with the critic's number: 163 kernel steps, 4 aux vars, zero assumptions, one citation of 171. WHAT THIS DOES NOT SAY: it is a statement about the natural numbers and carries no ring element, so it does not by itself give the witnesses qp, qm, wp, wm of the rounding lemma; and it takes both hypotheses as given, so it does not produce the division data they describe.
+
+=== 176_rounding_two_sided
+state: closed steps=73 aux_vars=5
+script 1
+goal: forall a. forall s. forall b. forall d. forall k. ((a = s + d) \/ (s = a + d)) -> (2*d + k = S(b)) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  or_elim
+  cite 173_under_half_with_zero
+  all_elim a
+  all_elim s
+  all_elim b
+  all_elim d
+  all_elim k
+  have hin : (2*d + k = S(b)) -> (exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b))))
+    imp_elim
+  imp_elim
+  cite 174_under_half_below
+  all_elim a
+  all_elim s
+  all_elim b
+  all_elim d
+  all_elim k
+  have hin2 : (2*d + k = S(b)) -> (exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b))))
+    imp_elim
+  imp_elim
+source: the two under-half sheets assembled into one statement: whichever side of s the value a falls on, given the difference d and the bound 2*d + k = S(b), the five witnesses exist. The disjunction is split with or_elim, each branch cites its sheet and instantiates it at the five variables, and the two-premise theorem is applied by having the inner arrow first - imp_elim will not chain two arrows, it wants an arrow whose consequent is the goal. WHAT THIS DOES NOT SAY: it is the under-half case in both directions and nothing more. The over-half branch, where the remainder has passed the halfway point, is 175 and is not assembled here; and it takes 2*d + k = S(b) as a hypothesis rather than producing it, so it is the sheet and not the division.
