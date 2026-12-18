@@ -701,9 +701,8 @@ impl Solver {
                         confl = Some(w.cref);
                         while i < end { self.watchers[j] = self.watchers[i]; i += 1; j += 1; }
                         break;
-                    } else {
-                        self.enqueue(first, w.cref);
                     }
+                    self.enqueue(first, w.cref);
                 }
                 self.wend[fli] = j as u32;
                 if let Some(c) = confl { self.qhead = self.trail.len(); return Some(Confl::Clause(c)); }
