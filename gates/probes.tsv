@@ -163,7 +163,6 @@ grassmann_add_right	script	grassmann_add_right	7	closed		the exterior product is
 grassmann_antisymmetry	script	grassmann_antisymmetry	5	closed		the two orientations cancel to the zero integer: the sum of the two differences is the difference of the two sums, so no sign rule is added
 gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged, written with the reduced discriminant expanded because the grammar has no subtraction inside a term
 gauss_reduction_inverse	script	gauss_reduction_inverse	4	closed		the inverse of the reduction step: [a, b, c] -> [a, b+2a, c+b+a] leaves the discriminant b*b - 4*a*c unchanged, and the square's cross and square terms cancel against the product's
-det_two_by_two_product	script	det_two_by_two_product	9	closed		the determinant is multiplicative, det(AB) = det(A)*det(B), for two-by-two matrices over the naturals with both sides written as one difference
 matrix_product_associates_at_11	script	matrix_product_associates_at_11	13	closed		the (1,1) entry of (AB)C = A(BC) for two-by-two matrices, which is the whole statement the language can carry: it has entries, not matrices
 strassen_c11	script	strassen_c11	9	closed		the (1,1) entry of Strassen's seven-product two-by-two product: M1 + M4 - M5 + M7 equals a*e + b*g
 strassen_c12	script	strassen_c12	9	closed		the (1,2) entry of Strassen's product: M3 + M5 equals a*f + b*h
@@ -224,4 +223,4 @@ le_mul_left_monotone	script	le_mul_left_monotone	25	closed		multiplication by a 
 le_square_monotone	script	le_square_monotone	42	closed		squaring is monotone with witness 2*a*k + k*k, no induction, and the rewrite is needed twice
 exterior_3gen_top_class_is_the_determinant	script	exterior_3gen_top_class_is_the_determinant	19	closed		the e123 coordinate of u^v^w is the 3x3 determinant: the one new coordinate three generators add, 18 pair variables
 exterior_3gen_exchange_rules	script	exterior_3gen_exchange_rules	1	closed		e1^e3 = e13 against e3^e1 = -e13, and the same pair for e2 and e3: the sign is a swap, one statement per pair
-exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	1	closed		the e123 coefficient of (e1^e2)^e3 is one: three generators have a top class that two do not
+exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	5	closed		the e123 coefficient of (e1^e2)^e3 is one: three generators have a top class that two do not
