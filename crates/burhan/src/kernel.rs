@@ -5439,6 +5439,114 @@ mod clause_condition_tests {
         env
     }
 
+    /// `sub`, `div` and `mod` as an environment of their own, in the test module and
+    /// not in `Env::nat()`.
+    ///
+    /// The reason is not tidiness. `Cond` is decided on numerals, so at a free
+    /// variable the condition is undecided, the conditional clause does not apply,
+    /// the unconditional clause answers, and the recursion has no bottom:
+    /// `div(S(S(0)), b)` was still running when it was killed at twenty seconds.
+    /// A definition that diverges on open terms does not belong in the environment
+    /// every library entry is proved in. It computes on numerals, and that is what
+    /// this environment is for.
+    fn divmod_env() -> Env {
+        let mut env = Env::nat();
+        env.fns.insert(
+            "sub".to_string(),
+            FnDef {
+                params: vec!["m".into(), "n".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
+                    Clause {
+                        pats: vec![Pat::Succ("k".into()), Pat::Zero],
+                        body: Term::succ(Term::var("k")),
+                    },
+                    Clause {
+                        pats: vec![Pat::Succ("k".into()), Pat::Succ("j".into())],
+                        body: Term::call("sub", vec![Term::var("k"), Term::var("j")]),
+                    },
+                ],
+            },
+        );
+        env.fns.insert(
+            "div".to_string(),
+            FnDef {
+                params: vec!["a".into(), "b".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Bind("a".into()), Pat::Bind("b".into())],
+                        body: Term::zero(),
+                    },
+                    Clause {
+                        pats: vec![Pat::Bind("a".into()), Pat::Bind("b".into())],
+                        body: Term::succ(Term::call(
+                            "div",
+                            vec![
+                                Term::call("sub", vec![Term::var("a"), Term::var("b")]),
+                                Term::var("b"),
+                            ],
+                        )),
+                    },
+                ],
+            },
+        );
+        env.conds
+            .insert(("div".to_string(), 0), Cond::Lt(Term::var("a"), Term::var("b")));
+        env.fns.insert(
+            "mod".to_string(),
+            FnDef {
+                params: vec!["a".into(), "b".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Bind("a".into()), Pat::Bind("b".into())],
+                        body: Term::var("a"),
+                    },
+                    Clause {
+                        pats: vec![Pat::Bind("a".into()), Pat::Bind("b".into())],
+                        body: Term::call(
+                            "mod",
+                            vec![
+                                Term::call("sub", vec![Term::var("a"), Term::var("b")]),
+                                Term::var("b"),
+                            ],
+                        ),
+                    },
+                ],
+            },
+        );
+        env.conds
+            .insert(("mod".to_string(), 0), Cond::Lt(Term::var("a"), Term::var("b")));
+        env.check_clause_conditions("div").expect("div's second clause is unconditional");
+        env.check_clause_conditions("mod").expect("mod's second clause is unconditional");
+        env
+    }
+
+    /// The values the definitions are checked against before anything is stated
+    /// about them: the remainder of 7 by 3 is 1 and the quotient 2, a dividend under
+    /// the divisor has quotient 0 and is its own remainder, an exact division has
+    /// remainder 0, and zero divides into nothing.
+    #[test]
+    fn div_and_mod_compute_the_values_they_are_named_for() {
+        let env = divmod_env();
+        let val = |t: Term| match env.normal(&t).expect("the definition reduces").0 {
+            Term::Lit(n) => n,
+            other => panic!("not a numeral: {other:?}"),
+        };
+        let d = |a: u128, b: u128| Term::call("div", vec![Term::lit(a), Term::lit(b)]);
+        let m = |a: u128, b: u128| Term::call("mod", vec![Term::lit(a), Term::lit(b)]);
+        assert_eq!(val(d(7, 3)), 2);
+        assert_eq!(val(m(7, 3)), 1);
+        assert_eq!(val(d(1, 2)), 0);
+        assert_eq!(val(m(1, 2)), 1);
+        assert_eq!(val(d(4, 2)), 2);
+        assert_eq!(val(m(4, 2)), 0);
+        assert_eq!(val(d(0, 5)), 0);
+        assert_eq!(val(m(0, 5)), 0);
+    }
+
     fn value(env: &Env, t: Term) -> u128 {
         match env.normal(&t).expect("the definition reduces").0 {
             Term::Lit(n) => n,
