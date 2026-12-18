@@ -15,9 +15,9 @@
 //! - **Definitions** live in the environment: `+`, `*`, `^` and `<=` are names
 //!   there, each a table of clauses matching on a constructor, and `<=` is a
 //!   proposition definition whose body is `exists k. a + k = b`.
-//! - **Rules**: the sixteen logic rules, plus `identity`. That is seventeen.
-//!   `convert` and `induction` are not rules here: they were the two that made
-//!   the count nineteen, and the order was to remove them.
+//! - **Rules**: twenty, as the artifact's rule list carries them, and `identity`
+//!   is one of them. `convert` and `induction` are not rules here: they were the
+//!   two that made an older count nineteen, and the order was to remove them.
 //!
 //! `sym`, `trans`, `succ_congr`, `add_congr` and `mul_congr` are not rules here:
 //! they are functions that build a proof out of `subst_eq` and `refl`, and the
@@ -59,6 +59,7 @@ pub const LOGIC: &[&str] = &[
     "induction_on",
     "nat_strong_ind",
     "nat_no_confusion",
+    "nat_lt_dec",
 ];
 
 pub const NUMERAL: &[&str] = &[];
@@ -1444,6 +1445,40 @@ pub fn induction_on(env: &Env, name: &str, p: &Prop, base: &Thm, step: &Thm) -> 
 /// a variable is `0` or a successor, and nothing among the rules decides which
 /// constructor a variable is. A rule that does is a different rule, and it is not
 /// here.
+/// `nat_lt_dec`: `a < b \/ not (a < b)`, for any two terms of this sort.
+///
+/// This is a decision on the order of the naturals and nothing wider. It is a
+/// theorem of the naturals and not an assumption: `a < b` is `exists k. a + S k = b`,
+/// and for every pair of naturals exactly one of the two disjuncts holds, so a rule
+/// that concludes the disjunction cannot prove anything false. It is not like the
+/// instance match in `imp_elim`, which needs its three tests because a wrong
+/// instantiation is a wrong theorem - there is no false instance of this rule to
+/// guard against, and it needs no test of that kind. What it does need is a test
+/// that it concludes the statement it says, which is the only thing that can go
+/// wrong in writing it down.
+///
+/// It is a `Prop` and not a computation: the rule hands back a theorem whose
+/// conclusion is the disjunction, so a script can put it in the frame and split it
+/// with `or_elim`, the way `cite le_total` does. Nothing about it decides which
+/// disjunct holds at a term; that is what the split is for.
+///
+/// The order it decides is `lt`, written `exists k. a + S k = b`. `le` is
+/// `exists k. a + k = b`, and the two are different statements: `a <= b` is
+/// reflexive and this is not.
+pub fn nat_lt_dec(env: &Env, a: &Term, b: &Term) -> Result<Thm, Error> {
+    env.check_term(a)?;
+    env.check_term(b)?;
+    let lt = Prop::Exists(
+        "k".to_string(),
+        Box::new(Prop::Eq(
+            Term::add(a.clone(), Term::succ(Term::var("k"))),
+            b.clone(),
+        )),
+    );
+    let concl = Prop::Or(Box::new(lt.clone()), Box::new(Prop::Imp(Box::new(lt), Box::new(Prop::False))));
+    conclude_citation(env, "nat_lt_dec", concl)
+}
+
 pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
     let p = env.expand(p)?;
     check_prop_names(env, &p)?;
@@ -3575,6 +3610,24 @@ fn run_steps<'e>(
                     imp_elim(env, &arrow, &supplied)
                 }));
             }
+            T::LtDec(a, b) => {
+                // The rule decides the order and the step puts its conclusion in the
+                // frame, exactly the way `cite` puts a library entry there: the
+                // statement is a hypothesis for the steps below, and the discharge
+                // below spends the rule on it. One rule and no binder.
+                let a = crate::elaborate::expr(&a)
+                    .map_err(|e| format!("step {number} (`lt_dec`): {e}"))?;
+                let b = crate::elaborate::expr(&b)
+                    .map_err(|e| format!("step {number} (`lt_dec`): {e}"))?;
+                let supplied = nat_lt_dec(env, &a, &b)
+                    .map_err(|e| format!("step {number} (`lt_dec`): {e:?}"))?;
+                let statement = supplied.concl().clone();
+                hyps.push(statement.clone());
+                builds.push(Box::new(move |t| {
+                    let arrow = imp_intro(env, &statement, &t)?;
+                    imp_elim(env, &arrow, &supplied)
+                }));
+            }
             T::Have { name, statement, steps } => {
                 // The nested script runs against the statement as its goal, in a
                 // frame seeded with the hypotheses this script is carrying: the cut
@@ -4521,5 +4574,56 @@ mod citation_tests {
 
         let again = run_script(&env, &entry_text).expect("the entry still proves");
         assert_eq!((again.steps(), again.aux_vars()), (35, 4), "the entry's number did not move");
+    }
+}
+
+#[cfg(test)]
+mod nat_lt_dec_tests {
+    use super::*;
+
+    /// The rule says `a < b \/ not (a < b)`, and the statement is the one thing
+    /// that can be written down wrongly: a decision on `le` written as a decision
+    /// on `lt` would conclude `a <= b \/ not (a <= b)`, which is a different
+    /// theorem, and a rule that concluded it would be this rule with the wrong
+    /// order in it. So the conclusion is compared, not the success.
+    #[test]
+    fn the_rule_concludes_the_disjunction_it_names() {
+        let env = Env::nat();
+        let lt = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(
+                Term::add(Term::lit(3), Term::succ(Term::var("k"))),
+                Term::lit(5),
+            )),
+        );
+        let proved = nat_lt_dec(&env, &Term::lit(3), &Term::lit(5)).expect("the rule applies");
+        assert_eq!(
+            proved.concl(),
+            &Prop::Or(Box::new(lt.clone()), Box::new(Prop::Imp(Box::new(lt), Box::new(Prop::False))))
+        );
+        assert_eq!(proved.steps(), 1);
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// A script that spends the decision: `lt_dec` puts the disjunction in the
+    /// frame and `assumption` reads it back, which is the whole use of the step.
+    /// Four rules: the citation, the arrow that discharges it, the arrow's
+    /// application, and the assumption the frame supplied.
+    #[test]
+    fn a_script_that_decides_the_order_closes() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: (exists k. 3 + S(k) = 5) \\/ ((exists k. 3 + S(k) = 5) -> False)\n\
+steps:\n\
+  lt_dec 3 5\n\
+  assumption\n";
+        let proved = run_script(&env, text).expect("the decision closes the disjunction");
+        assert_eq!(proved.steps(), 4);
+        assert_eq!(proved.hyps().len(), 0);
+        let uses = proved.rule_uses();
+        assert!(
+            uses.iter().any(|(rule, n)| *rule == "nat_lt_dec" && *n == 1),
+            "the decision is one rule of the four: {uses:?}"
+        );
     }
 }

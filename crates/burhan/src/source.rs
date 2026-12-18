@@ -301,6 +301,22 @@ pub enum Tactic {
     /// one place a universal arrives: `induction` builds `all m. m < n -> p m` and
     /// puts it in the frame, and without this word nothing could spend it.
     AllElim(Term),
+    /// `lt_dec <a> <b>`: put `a < b \/ not (a < b)` into the frame as the newest
+    /// hypothesis.
+    ///
+    /// The one place the surface can decide an order. `a < b` is
+    /// `exists k. a + S k = b`, and the kernel's `nat_lt_dec` hands back the
+    /// disjunction as a theorem, so this step is `cite` with a law the kernel
+    /// proves rather than one the library states. Everything after it is the
+    /// ordinary machinery: `or_elim` splits it, `obtain` opens the branch that
+    /// holds a witness, and the other branch is the negation, an arrow into
+    /// `false`.
+    ///
+    /// It decides `lt` and nothing wider. There is no `classical` here: the
+    /// statement is a theorem of the naturals, so the step cannot conclude
+    /// anything a proof of the naturals could not, and it is not a decision on any
+    /// other order in the environment.
+    LtDec(Term, Term),
     /// `and_intro`: a conjunction goal becomes two goals, left first.
     ///
     /// The first word that needs a second goal. `intros` and `exists` change the
@@ -603,6 +619,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AllElim(term) => format!("all_elim {}", encode_term(term)),
+        Tactic::LtDec(a, b) => format!("lt_dec {} {}", encode_term(a), encode_term(b)),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
         Tactic::NoConfusion => "no_confusion".into(),
@@ -1315,6 +1332,11 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
+            "lt_dec" => {
+                let a = parse_term(c)?;
+                let b = parse_term(c)?;
+                tactics.push(Tactic::LtDec(a, b));
+            }
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
             "carry" => tactics.push(Tactic::Carry),
