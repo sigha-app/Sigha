@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 176 entries.
+# 178 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -2074,3 +2074,76 @@ steps:
     imp_elim
   imp_elim
 source: the two under-half sheets assembled into one statement: whichever side of s the value a falls on, given the difference d and the bound 2*d + k = S(b), the five witnesses exist. The disjunction is split with or_elim, each branch cites its sheet and instantiates it at the five variables, and the two-premise theorem is applied by having the inner arrow first - imp_elim will not chain two arrows, it wants an arrow whose consequent is the goal. WHAT THIS DOES NOT SAY: it is the under-half case in both directions and nothing more. The over-half branch, where the remainder has passed the halfway point, is 175 and is not assembled here; and it takes 2*d + k = S(b) as a hypothesis rather than producing it, so it is the sheet and not the division.
+=== 177_over_half_divisibility
+state: closed steps=234 aux_vars=6
+script 1
+goal: forall n. forall R. forall t. forall k. (4*(S(n)*R) + t = 3*(S(n)*S(n))) -> (3*S(n) + k = 4*R) -> (exists w. 4*R + w = 3*S(n))
+steps:
+  intros
+  cases k
+  exists 0
+  norm
+  symmetry
+  assumption
+  intros
+  have hc : 4*(S(n)*R) = S(n)*(4*R)
+    identity
+  have hm : S(n)*(4*R) = S(n)*(3*S(n) + S(k))
+    symmetry
+    rewrite 3*S(n) + S(k) = 4*R
+    identity
+  rewrite_in 4*(S(n)*R) = S(n)*(4*R)
+  rewrite_in S(n)*(4*R) = S(n)*(3*S(n) + S(k))
+  have he : S(n)*(3*S(n) + S(k)) = 3*(S(n)*S(n)) + S(n)*S(k)
+    identity
+  rewrite_in S(n)*(3*S(n) + S(k)) = 3*(S(n)*S(n)) + S(n)*S(k)
+  have hr : 3*(S(n)*S(n)) + S(n)*S(k) + t = 3*(S(n)*S(n)) + (S(n)*S(k) + t)
+    identity
+  rewrite_in 3*(S(n)*S(n)) + S(n)*S(k) + t = 3*(S(n)*S(n)) + (S(n)*S(k) + t)
+  have hA : 3*(S(n)*S(n)) = 3*(S(n)*S(n)) + 0
+    identity
+  have hz : 3*(S(n)*S(n)) + (S(n)*S(k) + t) = 3*(S(n)*S(n)) + 0
+    trans
+  cite 171_cancel_common_summand
+  all_elim 3*(S(n)*S(n))
+  all_elim (S(n)*S(k) + t)
+  all_elim 0
+  have hz2 : (S(n)*S(k) + t) = 0
+    imp_elim
+  norm
+  no_confusion
+source: the over-half divisibility the rounding needs, from the critic's script, reproduced here at the same number: 234 kernel steps, 6 aux vars, 0 assumptions, one citation of 171. Given 4*(S(n)*R) + t = 3*(S(n)*S(n)) and 3*S(n) + k = 4*R, a w exists with 4*R + w = 3*S(n). The k = 0 branch closes on the hypothesis after norm and symmetry; the successor branch multiplies the divisor equation through S(n), expands, regroups the sum, and cancels the common summand with 171_cancel_common_summand. WHAT THIS DOES NOT SAY: it is the divisibility and not the bound - it produces a w and says nothing about its size; and it takes both hypotheses as given rather than deriving them.
+=== 178_no_fixed_point_of_succ
+state: closed steps=181 aux_vars=4
+script 1
+goal: forall n. forall R. forall t. forall v. (4*(S(n)*R) + t = 3*(S(n)*S(n))) -> (3*S(n) + S(v) = 4*R) -> False
+steps:
+  intros
+  have hc : 4*(S(n)*R) = S(n)*(4*R)
+    identity
+  have hm : S(n)*(4*R) = S(n)*(3*S(n) + S(v))
+    symmetry
+    rewrite 3*S(n) + S(v) = 4*R
+    identity
+  rewrite_in 4*(S(n)*R) = S(n)*(4*R)
+  rewrite_in S(n)*(4*R) = S(n)*(3*S(n) + S(v))
+  have he : S(n)*(3*S(n) + S(v)) = 3*(S(n)*S(n)) + S(n)*S(v)
+    identity
+  rewrite_in S(n)*(3*S(n) + S(v)) = 3*(S(n)*S(n)) + S(n)*S(v)
+  have hr : 3*(S(n)*S(n)) + S(n)*S(v) + t = 3*(S(n)*S(n)) + (S(n)*S(v) + t)
+    identity
+  rewrite_in 3*(S(n)*S(n)) + S(n)*S(v) + t = 3*(S(n)*S(n)) + (S(n)*S(v) + t)
+  have hA : 3*(S(n)*S(n)) = 3*(S(n)*S(n)) + 0
+    identity
+  have hz : 3*(S(n)*S(n)) + (S(n)*S(v) + t) = 3*(S(n)*S(n)) + 0
+    trans
+  cite 171_cancel_common_summand
+  all_elim 3*(S(n)*S(n))
+  all_elim (S(n)*S(v) + t)
+  all_elim 0
+  have hz2 : (S(n)*S(v) + t) = 0
+    imp_elim
+  norm
+  no_confusion
+source: no number is its own successor in this setting: from 4*(S(n)*R) + t = 3*(S(n)*S(n)) and 3*S(n) + S(v) = 4*R the script derives a contradiction, which is the k = S(k) branch of 177 refuted directly. Same skeleton as 177 up to the cancellation, then the cancelled equation S(n)*S(v) + t = 0 is refuted by norm and no_confusion. WHAT THIS DOES NOT SAY: it is a refutation, not a proof that a k exists; and it is about this pair of hypotheses, so it does not state in general that no natural number equals its successor.
+
