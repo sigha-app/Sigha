@@ -40,7 +40,7 @@ succ_in_sum	script	succ_in_sum	3	closed		forall a. forall b. a + S(b) = a + b + 
 succ_product	script	succ_product	3	closed		forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
 zero_times	script	zero_times	2	closed		forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
 succ_one	script	succ_one	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
-area_identity	script	area_identity	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial
+area_identity	script	area_identity	3	closed		the Eisenstein norm with the cross term negative, a*a + b*b - a*b: subtraction and a zero product inside a polynomial
 norm_identity	script	norm_identity	4	closed		the norm expansion with N substituted
 case_split	script	case_split	8	closed		the case split, by `cases` at the primitive - it was code in a test and is an entry now
 assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; must print the same canonical and scope lines as assoc_right
@@ -135,3 +135,9 @@ region_sharp_d	script	region_sharp_d	4	closed		the sharp corner, region D, in it
 grassmann_add_left	script	grassmann_add_left	7	closed		the exterior product is additive on the left: (u + v) with w is u with w plus v with w, one polynomial after the elaboration
 grassmann_add_right	script	grassmann_add_right	7	closed		the exterior product is additive on the right: u with (v + w) is u with v plus u with w
 grassmann_antisymmetry	script	grassmann_antisymmetry	5	closed		the sign the swap carries, written with the two sides the other way round because the grammar has no unary minus
+
+# Gauss reduction and the polarization of the Eisenstein norm. Both are one
+# polynomial identity, so both are `intros` and `identity`; the counts are the
+# prediction the integer entries give, and the gate is what measures them.
+gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged, written with the reduced discriminant expanded because the grammar has no subtraction inside a term
+clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
