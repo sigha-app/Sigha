@@ -28,7 +28,6 @@ pub(crate) struct Step {
     /// six thousand rule applications measured one, because its last rule was
     /// applied to two unrecorded premises. The count goes on through the hole,
     /// at the number the premise itself carries.
-    unrecorded: Vec<usize>,
     /// The conclusion, as the artifact prints it.
     ///
     /// A step used to keep the proposition itself, and the derivation holds every
@@ -88,10 +87,6 @@ fn record_labelled(
         // The count goes on through the hole at the number the premise carries, and
         // the hole is remembered so `trace_complete` can say the derivation is not
         // whole rather than report the recorded part as the whole.
-        unrecorded: premises
-            .iter()
-            .map(|(_, t)| if recorded(t).is_none() { t.steps() } else { 0 })
-            .collect(),
         conclusion: show_prop(thm.concl()),
     });
     if let Ok(mut table) = steps().lock() {
@@ -117,7 +112,6 @@ rules! {
     sym(t: &Thm) => [], [t];
     trans(a: &Thm, b: &Thm) => [], [a, b];
     and_intro(a: &Thm, b: &Thm) => [], [a, b];
-    all_elim(t: &Thm, e: &Term) => [show_term(e)], [t];
     all_intro(n: &str, t: &Thm) => [n.to_owned()], [t];
     exists_intro(p: &Prop, n: &str, e: &Term, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
     or_intro_left(t: &Thm, p: &Prop) => [show_prop(p)], [t];
@@ -169,40 +163,6 @@ pub fn trace_complete(theorem: &Thm) -> Result<(), &'static str> {
         }
     }
     Ok(())
-}
-
-/// The rule applications in this theorem's tree, counting a premise once per use.
-///
-/// `Thm::steps` counts uses inside the kernel's own bookkeeping; this is the same
-/// question asked of the record, and it is the number a route is ranked on. A theorem
-/// with no record answers with `steps`, because that is the only count there is.
-pub fn occurrences(theorem: &Thm) -> usize {
-    fn uses(step: &Step) -> usize {
-        1 + step
-            .premises
-            .iter()
-            .enumerate()
-            .map(|(i, p)| match p {
-                Some(p) => uses(p),
-                None => step.unrecorded.get(i).copied().unwrap_or(0),
-            })
-            .sum::<usize>()
-    }
-    match recorded(theorem) {
-        Some(step) => uses(&step),
-        None => theorem.steps(),
-    }
-}
-
-/// Which of the three states this theorem's derivation is in, named.
-pub fn emission(theorem: &Thm) -> &'static str {
-    if recorded(theorem).is_none() {
-        return "no-derivation";
-    }
-    match trace_complete(theorem) {
-        Ok(()) => "emittable",
-        Err(_) => "hole",
-    }
 }
 
 pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {

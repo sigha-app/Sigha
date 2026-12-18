@@ -93,19 +93,3 @@ pub(crate) fn mask(text: &str) -> String {
     }
     out
 }
-
-/// The fingerprint of a function's text: FNV-1a over its bytes, sixteen
-/// lowercase hex digits.
-///
-/// One function computes every fingerprint in the tree, and the gate and the
-/// command that prints them both call it. Two implementations of the same sum
-/// would eventually disagree, and a gate that compares a value with a value
-/// computed differently is a gate that says green about nothing.
-pub(crate) fn digest_of(text: &str) -> String {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.as_bytes() {
-        h ^= *byte as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{h:016x}")
-}

@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 109 `mod`, 889 `use`, 911 path expressions written in the code. Glob imports in this tree: **98**, in **75** of the 630 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
+Edges: 74 `mod`, 838 `use`, 855 path expressions written in the code. Glob imports in this tree: **77**, in **66** of the 570 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
 
 ## Crates
 
@@ -44,7 +44,6 @@ Edges: 109 `mod`, 889 `use`, 911 path expressions written in the code. Glob impo
 | `lawha` | `sigha-hash` | normal |
 | `lawha` | `sigha-raster` | normal |
 | `sigha` | `sigha-base` | normal |
-| `sigha` | `sigha-claims` | dev |
 | `sigha` | `sigha-codecs` | normal |
 | `sigha` | `sigha-compress` | normal |
 | `sigha` | `sigha-draw` | normal |
@@ -66,13 +65,11 @@ Edges: 109 `mod`, 889 `use`, 911 path expressions written in the code. Glob impo
 | `sigha-cli` | `sigha` | normal |
 | `sigha-codecs` | `sigha-audio` | normal |
 | `sigha-codecs` | `sigha-base` | normal |
-| `sigha-codecs` | `sigha-claims` | normal |
 | `sigha-codecs` | `sigha-guardmax` | normal |
 | `sigha-draw` | `sigha-base` | normal |
 | `sigha-draw` | `sigha-text` | dev |
 | `sigha-draw` | `sigha-unit` | normal |
 | `sigha-formats` | `sigha-base` | normal |
-| `sigha-formats` | `sigha-claims` | normal |
 | `sigha-formats` | `sigha-compress` | normal |
 | `sigha-formats` | `sigha-guardmax` | normal |
 | `sigha-formats` | `sigha-hash` | normal |
@@ -116,7 +113,6 @@ graph LR
   sigha_audio(["sigha-audio"])
   sigha_base(["sigha-base"])
   sigha_base64(["sigha-base64"])
-  sigha_claims(["sigha-claims"])
   sigha_cli(["sigha-cli"])
   sigha_codecs(["sigha-codecs"])
   sigha_compress(["sigha-compress"])
@@ -176,12 +172,10 @@ graph LR
   sigha_cli --> sigha
   sigha_codecs --> sigha_audio
   sigha_codecs --> sigha_base
-  sigha_codecs --> sigha_claims
   sigha_codecs --> sigha_guardmax
   sigha_draw --> sigha_base
   sigha_draw --> sigha_unit
   sigha_formats --> sigha_base
-  sigha_formats --> sigha_claims
   sigha_formats --> sigha_compress
   sigha_formats --> sigha_guardmax
   sigha_formats --> sigha_hash
@@ -223,7 +217,6 @@ graph LR
   burhan -.-> sigha_formats
   burhan_parse -.-> burhan
   burhan_parse -.-> sigha_formats
-  sigha -.-> sigha_claims
   sigha_draw -.-> sigha_text
 ```
 
@@ -231,67 +224,35 @@ graph LR
 
 ### `burhan`
 
-81 modules.
+39 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
-  crate__affine(["affine"])
   crate__artifact(["artifact"])
   crate__artifact__tests(["artifact::tests"])
   crate__attempt(["attempt"])
-  crate__bits(["bits"])
-  crate__bounds(["bounds"])
   crate__bridge(["bridge"])
   crate__calc(["calc"])
   crate__calc__reader_tests(["calc::reader_tests"])
   crate__calc__tests(["calc::tests"])
-  crate__catalogue(["catalogue"])
-  crate__catalogue__artifact_fingerprints(["catalogue::artifact_fingerprints"])
-  crate__catalogue__tests(["catalogue::tests"])
   crate__cells(["cells"])
   crate__chain(["chain"])
-  crate__compose(["compose"])
-  crate__compose_cli(["compose_cli"])
-  crate__contracts(["contracts"])
   crate__data(["data"])
   crate__data__depth_shape(["data::depth_shape"])
   crate__data__tests(["data::tests"])
   crate__defs(["defs"])
-  crate__divmod(["divmod"])
-  crate__dual(["dual"])
-  crate__eisenstein(["eisenstein"])
-  crate__eisenstein__measure_norm_mul_at_elements(["eisenstein::measure_norm_mul_at_elements"])
-  crate__eisenstein__measure_norm_of_the_conjugate(["eisenstein::measure_norm_of_the_conjugate"])
-  crate__eisenstein__measure_norm_respects_the_coordinates(["eisenstein::measure_norm_respects_the_coordinates"])
-  crate__eisenstein__measure_quarter(["eisenstein::measure_quarter"])
-  crate__eisenstein__measure_remainder_times_the_mirror(["eisenstein::measure_remainder_times_the_mirror"])
-  crate__eisenstein__measure_sign(["eisenstein::measure_sign"])
-  crate__eisenstein__measure_three_quarters(["eisenstein::measure_three_quarters"])
-  crate__eisenstein__tests(["eisenstein::tests"])
-  crate__eisenstein__the_sign_is_what_the_bound_needs(["eisenstein::the_sign_is_what_the_bound_needs"])
   crate__elaborate(["elaborate"])
   crate__elaborate__tests(["elaborate::tests"])
   crate__environment(["environment"])
   crate__environment__tests(["environment::tests"])
-  crate__gauss(["gauss"])
-  crate__gauss__tests(["gauss::tests"])
   crate__induction(["induction"])
   crate__kernel(["kernel"])
   crate__kernel__citation_tests(["kernel::citation_tests"])
   crate__kernel__tests(["kernel::tests"])
-  crate__lattice(["lattice"])
   crate__library(["library"])
   crate__library__tests(["library::tests"])
   crate__measure(["measure"])
-  crate__metric(["metric"])
-  crate__numeral(["numeral"])
-  crate__order(["order"])
-  crate__order__antisym_tests(["order::antisym_tests"])
-  crate__order__lt_tests(["order::lt_tests"])
-  crate__perm(["perm"])
-  crate__pow(["pow"])
-  crate__preimage(["preimage"])
   crate__recorder(["recorder"])
   crate__recorder__tests(["recorder::tests"])
   crate__script(["script"])
@@ -302,20 +263,10 @@ graph LR
   crate__simplify(["simplify"])
   crate__source(["source"])
   crate__source__tests(["source::tests"])
-  crate__sum(["sum"])
-  crate__t2(["t2"])
-  crate__t2__tests(["t2::tests"])
   crate__tactics(["tactics"])
   crate__tactics__report_probe_guard(["tactics::report_probe_guard"])
   crate__tactics__tests(["tactics::tests"])
   crate__term_ops(["term_ops"])
-  crate__termination(["termination"])
-  crate__termination__tests(["termination::tests"])
-  crate__tiff(["tiff"])
-  crate__trig(["trig"])
-  crate__z(["z"])
-  crate__zorder(["zorder"])
-  crate__zorder__tests(["zorder::tests"])
 ```
 
 ### `burhan-parse`
@@ -403,7 +354,7 @@ graph LR
 
 ### `sigha`
 
-116 modules.
+114 modules.
 
 ```mermaid
 graph LR
@@ -413,8 +364,6 @@ graph LR
   crate__bmp_write(["bmp_write"])
   crate__ccitt(["ccitt"])
   crate__cli(["cli"])
-  crate__common(["common"])
-  crate__common__rows(["common::rows"])
   crate__csv_read(["csv_read"])
   crate__doctor(["doctor"])
   crate__docx_edit(["docx_edit"])
@@ -573,17 +522,6 @@ graph LR
   crate(["crate"])
 ```
 
-### `sigha-claims`
-
-3 modules.
-
-```mermaid
-graph LR
-  crate(["crate"])
-  crate__measure(["measure"])
-  crate__row(["row"])
-```
-
 ### `sigha-cli`
 
 1 modules.
@@ -595,12 +533,11 @@ graph LR
 
 ### `sigha-codecs`
 
-126 modules.
+125 modules.
 
 ```mermaid
 graph LR
   crate(["crate"])
-  crate__claims(["claims"])
   crate__enc(["enc"])
   crate__enc__h264(["enc::h264"])
   crate__enc__h264__bits(["enc::h264::bits"])
@@ -763,7 +700,7 @@ graph LR
 
 ### `sigha-formats`
 
-49 modules.
+48 modules.
 
 ```mermaid
 graph LR
@@ -771,7 +708,6 @@ graph LR
   crate__axml(["axml"])
   crate__axml__attr(["axml::attr"])
   crate__axml__tests(["axml::tests"])
-  crate__claims(["claims"])
   crate__compat(["compat"])
   crate__docx(["docx"])
   crate__docx_model(["docx_model"])
@@ -1034,7 +970,7 @@ graph LR
 
 ### `xtask`
 
-67 modules.
+56 modules.
 
 ```mermaid
 graph LR
@@ -1043,15 +979,8 @@ graph LR
   crate__build_stamp_tests(["build_stamp_tests"])
   crate__casts(["casts"])
   crate__casts__tests(["casts::tests"])
-  crate__catalogue(["catalogue"])
-  crate__catalogue__entry_tests(["catalogue::entry_tests"])
-  crate__catalogue__pin_tests(["catalogue::pin_tests"])
-  crate__catalogue__row_tests(["catalogue::row_tests"])
-  crate__claims(["claims"])
-  crate__claims__tests(["claims::tests"])
   crate__clippy(["clippy"])
   crate__clippy_sites(["clippy_sites"])
-  crate__compose(["compose"])
   crate__contracts(["contracts"])
   crate__fixtures(["fixtures"])
   crate__gates(["gates"])
@@ -1072,8 +1001,6 @@ graph LR
   crate__library(["library"])
   crate__library__tests(["library::tests"])
   crate__map(["map"])
-  crate__matrix(["matrix"])
-  crate__matrix__tests(["matrix::tests"])
   crate__memory(["memory"])
   crate__mutate(["mutate"])
   crate__pdf_digest(["pdf_digest"])
@@ -1089,7 +1016,6 @@ graph LR
   crate__ra_baseline(["ra_baseline"])
   crate__ra_diagnostics(["ra_diagnostics"])
   crate__ra_real(["ra_real"])
-  crate__routes(["routes"])
   crate__scan(["scan"])
   crate__shaders(["shaders"])
   crate__shot(["shot"])
@@ -1100,7 +1026,6 @@ graph LR
   crate__test_measurements(["test_measurements"])
   crate__test_measurements__tests(["test_measurements::tests"])
   crate__thread_sweep(["thread_sweep"])
-  crate__trust(["trust"])
   crate__verify(["verify"])
   crate__wiring(["wiring"])
   crate__workflows(["workflows"])
@@ -1113,8 +1038,8 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1575 |
-| INFERRED | 334 |
+| EXTRACTED | 1450 |
+| INFERRED | 317 |
 | AMBIGUOUS | 0 |
 
 ### The edges the rule completed
@@ -1128,14 +1053,9 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `burhan-parse::crate` | `burhan::crate::data` | INFERRED |
 | `burhan-parse::crate` | `burhan::crate::kernel` | INFERRED |
 | `burhan-parse::crate` | `sigha-formats::crate::axml` | INFERRED |
-| `burhan::crate` | `burhan::crate` | INFERRED |
-| `burhan::crate::affine` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::bounds` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::compose` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::data` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::defs` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::elaborate` | `sigha-base::crate` | INFERRED |
-| `burhan::crate::gauss` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::kernel` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::script` | `sigha-base::crate` | INFERRED |
 | `burhan::crate::tactics` | `sigha-base::crate` | INFERRED |
@@ -1240,7 +1160,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-codecs::crate` | `sigha-codecs::crate::media::audio::aac_stream` | INFERRED |
 | `sigha-codecs::crate` | `sigha-codecs::crate::media::audio::wav` | INFERRED |
 | `sigha-codecs::crate` | `sigha-codecs::crate::media::util` | INFERRED |
-| `sigha-codecs::crate::claims` | `sigha-claims::crate` | INFERRED |
 | `sigha-codecs::crate::enc::mp4_write` | `sigha-base::crate::size` | INFERRED |
 | `sigha-codecs::crate::media::audio` | `sigha-audio::crate` | INFERRED |
 | `sigha-codecs::crate::media::audio` | `sigha-base::crate` | INFERRED |
@@ -1268,7 +1187,6 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-formats::crate` | `sigha-compress::crate::deflate::crc` | INFERRED |
 | `sigha-formats::crate` | `sigha-compress::crate::deflate::inflate` | INFERRED |
 | `sigha-formats::crate` | `sigha-model::crate` | INFERRED |
-| `sigha-formats::crate::claims` | `sigha-claims::crate` | INFERRED |
 | `sigha-formats::crate::docx_model` | `sigha-model::crate` | INFERRED |
 | `sigha-formats::crate::edit` | `sigha-formats::crate::docx` | INFERRED |
 | `sigha-formats::crate::edit` | `sigha-formats::crate::edit::adapter` | INFERRED |
@@ -1323,6 +1241,13 @@ These are the ones to check first: a wrong one here is a dependency that does no
 | `sigha-ipc::crate::tool` | `sigha-json::crate` | INFERRED |
 | `sigha-ipc::crate::wire` | `sigha-json::crate` | INFERRED |
 | `sigha-json::crate` | `sigha-guardmax::crate` | INFERRED |
+| `sigha-json::crate` | `sigha-json::crate` | INFERRED |
+| `sigha-matrix-check::crate` | `sigha-matrix-check::crate` | INFERRED |
+| `sigha-net::crate::crypto::digest` | `sigha-hash::crate::sha2` | INFERRED |
+| `sigha-net::crate::crypto::hmac` | `sigha-hash::crate::sha2` | INFERRED |
+| `sigha-net::crate::crypto::pem` | `sigha-base64::crate` | INFERRED |
+| `sigha-raster::crate::raster` | `sigha-guardmax::crate` | INFERRED |
+| `sigha-scene::crate` | `sigha-scene::crate::mesh::stl` | INFERRED |
 
 ## Modules with a glob import
 
@@ -1330,8 +1255,7 @@ A glob brings names into a module with no edge written, so a count that passes t
 
 | module | glob imports |
 | --- | --- |
-| `crate` | 12 |
-| `crate::catalogue` | 4 |
+| `crate` | 3 |
 | `crate::calc` | 2 |
 | `crate::data` | 2 |
 | `crate::enc::mp4_write` | 2 |
@@ -1340,4 +1264,5 @@ A glob brings names into a module with no edge written, so a count that passes t
 | `crate::mac_abi` | 2 |
 | `crate::show` | 2 |
 | `crate::simd::sad` | 2 |
+| `crate::tactics` | 2 |
 

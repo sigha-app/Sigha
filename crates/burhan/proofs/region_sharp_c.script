@@ -1,5 +1,0 @@
-script 1
-goal: forall a. forall q. forall r. 3*((a*a) + (2*a+q)*(2*a+q)) + ((a + (2*a+q))*q + 2*r*(3*a+2*q) + r*r) = (3*a+2*q+r)*(3*a+2*q+r) + 3*((2*a+q)*a)
-steps:
-  intros
-  identity

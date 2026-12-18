@@ -1,5 +1,0 @@
-script 1
-goal: forall k. forall v. 4*(k*k + (v+k)*v) = ((v+k)+v)*((v+k)+v) + 3*(k*k)
-steps:
-  intros
-  identity

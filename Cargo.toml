@@ -28,7 +28,6 @@ members = [
     "crates/sigha-unit",
     "crates/sigha-hash",
     "crates/sigha-compress",
-    "crates/sigha-claims",
     "crates/sigha-xorsat",
 ]
 # Every member, so a plain `cargo test` or `cargo build` at the root runs the
@@ -55,7 +54,6 @@ default-members = [
     "crates/sigha-raster",
     "crates/sigha-hash",
     "crates/sigha-compress",
-    "crates/sigha-claims",
     "crates/sigha-model",
     "crates/sigha-json",
     "crates/sigha-base64",
@@ -93,7 +91,6 @@ devtools = ["sigha-codecs/devtools"]
 # A claim about what a measurement must find, expanded into the test that runs
 # it and the row the run files. Dev-only: nothing the binary ships states a
 # claim, and a claim that ships is a claim nothing measures.
-sigha-claims = { path = "crates/sigha-claims" }
 
 [dependencies]
 sigha-model = { path = "crates/sigha-model" }

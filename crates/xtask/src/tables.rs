@@ -40,30 +40,14 @@ const CHECKS: [(&str, &str); 9] = [
     ("library", "the library page, rendered from the entries"),
 ];
 
-const USAGE: &str = "usage: cargo xtask tables --check [--rows PATH] [--census PATH]";
+const USAGE: &str = "usage: cargo xtask tables --check";
 
 pub fn run(args: &[String]) -> i32 {
     let mut check = false;
-    let mut rows: Option<String> = None;
-    let mut census: Option<String> = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--check" => check = true,
-            "--rows" => match it.next() {
-                Some(p) => rows = Some(p.clone()),
-                None => {
-                    eprintln!("tables: --rows needs a file");
-                    return 2;
-                }
-            },
-            "--census" => match it.next() {
-                Some(p) => census = Some(p.clone()),
-                None => {
-                    eprintln!("tables: --census needs a file");
-                    return 2;
-                }
-            },
             "--help" | "-h" => {
                 eprintln!("{USAGE}");
                 return 2;
@@ -86,14 +70,6 @@ pub fn run(args: &[String]) -> i32 {
         println!("tables: {name}: {what}");
         let code = match name {
             "laws" => crate::laws::run(&["--check".to_string()]),
-            "matrix" => crate::matrix::run(&{
-                let mut a = vec!["--check".to_string()];
-                if let Some(c) = &census {
-                    a.push("--census".to_string());
-                    a.push(c.clone());
-                }
-                a
-            }),
             "probes" => crate::probes::run(&["--check".to_string()]),
             "library" => crate::library::run(&["--check".to_string()]),
             "kernel-doc" => crate::kernel_doc::run(&["--check".to_string()]),
@@ -101,18 +77,6 @@ pub fn run(args: &[String]) -> i32 {
             "checks-wired" => crate::wiring::run(&["--check".to_string()]),
             "lanes" => crate::lanes::run(&["--check".to_string()]),
             "generated" => crate::generated::run(&["--check".to_string()]),
-            "catalogue" => crate::catalogue::run(&{
-                let mut a = vec!["--check".to_string()];
-                if let Some(r) = &rows {
-                    a.push("--rows".to_string());
-                    a.push(r.clone());
-                }
-                if let Some(c) = &census {
-                    a.push("--census".to_string());
-                    a.push(c.clone());
-                }
-                a
-            }),
             other => {
                 eprintln!("tables: `{other}` is in the list and has no command");
                 return 2;

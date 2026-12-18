@@ -873,7 +873,7 @@ mod tests {
     fn a_trailer_that_names_two_gates_is_missing_the_rest() {
         let (missing, invented) = gate_names("laws,matrix");
         assert!(invented.is_empty(), "nothing invented: {invented:?}");
-        assert!(missing.contains(&"claims".to_string()));
+        assert!(missing.contains(&"tables".to_string()));
         assert!(missing.contains(&"graph".to_string()));
         assert!(!missing.contains(&"laws".to_string()));
     }
