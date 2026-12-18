@@ -11,7 +11,6 @@
 //! reader does arithmetic the kernel had no lemma for.
 
 use crate::kernel::Term;
-use crate::show::*;
 
 /// The divisor, written the way `divmod_total` states it: `S(7)`.
 ///
