@@ -17,18 +17,12 @@ target/
 .vault
 .vault/
 
-# The generated tables. They are written by `cargo xtask lanes` and `cargo xtask
-# matrix` from the commits, the crate and the matrix data, and every pull request
-# that committed them conflicted with every other one on them. CI publishes them
-# with the run that checked them; see `docs/lanes.md`.
+# The generated tables. They are written by `cargo xtask lanes` from the commits,
+# and every pull request that committed them conflicted with every other one on
+# them. `--write` puts the page under `target/`, which git ignores, so nothing a
+# generator produces is a file two branches meet in.
 #
-# `gates/matrix/burhan.tsv` is here because it is gone: the 66 cells are `cell!`
-# declarations in `crates/burhan/src` now, and a file that came back would be a
-# second copy of the matrix that nothing reads.
 .github/LANES.md
-docs/burhan-matrix.md
-gates/matrix/burhan-statements.tsv
-gates/matrix/burhan.tsv
 # The baselines are captures of one machine, not properties of the tree: perf's
 # numbers are this box's timings, and ra-diagnostics is one local rust-analyzer
 # run. They are written by `cargo xtask perf --write-baseline` and
@@ -36,14 +30,6 @@ gates/matrix/burhan.tsv
 crates/xtask/data/baseline.txt
 crates/xtask/data/ra-diagnostics.baseline
 crates/xtask/data/ra-diagnostics.meta
-
-# The dependency graph's picture. `cargo xtask graph --write` draws it from
-# `docs/code-map.dot`, and nothing reads the PNG back: `graph --check` compares
-# `docs/code-map.md` alone, and no test or gate opens the picture. At 380 KB a
-# regeneration it was the largest file in `docs/` and every draw added another
-# copy to the history, so it is drawn locally now and not tracked. The `.dot`
-# stays: it is the 5.3 KB source the picture comes from.
-docs/code-map.png
 
 # Python bytecode from the one-off proof scripts under tools/.
 __pycache__/

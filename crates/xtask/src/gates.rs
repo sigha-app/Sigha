@@ -67,9 +67,6 @@
 //!   worth nothing if the harness can no longer see.
 //! - `cargo xtask laws --check` - the source-shape laws, each printing the sites
 //!   it checked and the sites that are not in its list.
-//! - `cargo xtask contracts --check` - the guards the readers rest on: each one's
-//!   line, the number it carries and the width of the field it fills, held
-//!   against the proofs in `crates/burhan/src/contracts.rs` in both directions.
 //! - `cargo xtask mutate --check` - one deliberate change at a time in named
 //!   files, and the mutants the suite did not notice, checked both ways against
 //!   `gates/mutants.txt`. It rewrites source files and so refuses a dirty tree.
@@ -314,65 +311,6 @@ fn harness_coverage() -> Vec<String> {
 /// such property: it fails only when the total rises.
 const WARNING_PIN: usize = 0;
 
-
-/// The functions in the input surface that say nothing about themselves, pinned
-/// at the number the tree carries today.
-///
-/// A function in the surface either carries a `claim!(...)` or a doc line
-/// `no-claim: <the specific reason>`, and one with neither fails `cargo xtask
-/// claims`. The pin is that count, and like `CLIPPY_PIN` it is checked in both
-/// directions: a count above it is a function that arrived silent, and a count
-/// below it is a pin nobody lowered, which is a ceiling rather than a ratchet.
-///
-/// The number is measured on the commit that writes it, with
-/// `cargo xtask claims` on the tree that commit describes: 4658 functions over
-/// 318 files, counted at `d0f7db9` plus this patch, and a second count written
-/// against the same files independently agreed with it site for site.
-///
-/// It was 4614 until `crates/sigha-formats` adopted the registry: six claims over
-/// five functions, four of them proven by a theorem in `crates/burhan` and one
-/// named as unknown with the reason. Three functions stopped being silent, and
-/// the pin came down with them, which is the ratchet doing its job rather than a
-/// relaxation of it.
-/// Measured on `649333b` after the tests no slice names left the tree: the patch
-/// was written on 11 December against a tree with 4658, and the removal took
-/// functions out of the input surface. The number is the count this tree prints,
-/// not the older one with an arithmetic done to it.
-/// Measured on `3cbe2ef`: `sigha-inflate` and `sigha-kinds` left the workspace in
-/// #281, and their functions left the surface with them - 4727 on the tree the
-/// patch was written on, 4682 here. The number is the count this tree prints.
-/// This count now also takes a contract row out of the silent set: a function
-/// whose guard a row in `gates/contracts.tsv` names, and burhan proves the bound
-/// for, is a function somebody has said something about. On this tree 20 rows
-/// name 5 surface functions, so the count fell from 4611 to 4606 without a new
-/// claim being written - which is the honest reading, and the summary prints the
-/// four numbers apart so nobody has to guess which one moved.
-/// And it now takes an edge row out of the silent set too, on the same reading: a
-/// function whose value cannot be a function of its arguments is a function somebody
-/// has said something about, and `gates/trust/edges.tsv` is where they said it. On
-/// this tree 64 rows name 64 surface functions, none of them already covered by a
-/// contract row, so the count fell from 4606 to 4542 with no new claim written. The
-/// summary prints the edge count apart from the contract count for the same reason it
-/// prints the three classes apart.
-///
-/// It was 4538 for one draft of that change, and the draft was wrong: the row
-/// `src/pdf_text.rs::pages` was matched with a bare suffix, so it covered the root
-/// crate's file and `crates/sigha-formats/src/pdf_text.rs` both. `cargo xtask trust`
-/// counted 68 sites where `claims` counted 69, and the difference was one row whose key
-/// was a suffix rather than a path. The matcher is a path boundary now and the number
-/// is 4542.
-///
-/// The later commits that added the identity type, `ap`, `Quot` and the kernel header's
-/// rule counts moved the pin by 7, to 4535, without touching this prose: the number is
-/// the count this tree prints, and the const below is the one that moved.
-///
-/// It was 4542 on the tree this was written on, and that is the point: the two fixes in
-/// `crates/sigha-codecs/src/enc/h264/mod.rs` and `crates/sigha-codecs/src/ocr/gguf.rs`
-/// added `Picture::new`, `Picture::is_key` and `TensorInfo::nbytes_u64`, and all three
-/// carry a `no-claim:` reason in the same change rather than leaving the pin to be
-/// raised afterwards. A repair that adds a helper and raises the pin by the helpers it
-/// added is a ratchet that climbs, and this number only falls.
-pub(crate) const CLAIM_PIN: usize = 4535;
 
 /// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
 /// together with the packages that stream reported compiling. The second list is

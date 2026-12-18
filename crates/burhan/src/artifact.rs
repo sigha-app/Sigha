@@ -188,9 +188,9 @@ fn apply_with(
 /// The one version line an artifact starts with.
 pub const VERSION: &str = "burhan-artifact 1";
 
-/// The sections the parser reads, in the spelling it accepts. The spec in
-/// `docs/burhan-artifact.md` carries the same list between two markers and a test
-/// compares the two as sets, so a section added to one and not the other fails.
+/// The sections the parser reads, in the spelling it accepts. This list is the
+/// spec: nothing else in the tree states it, so a section added here is a section
+/// the format has and the parser accepts.
 pub const SECTIONS: &[&str] = &["env", "inductive", "ctor", "assume", "step", "theorem"];
 
 /// What a checked artifact says: how many steps, how many assumptions it declared,
@@ -307,8 +307,8 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
 
 /// A manual artifact builder for explicit derivations and fixtures.
 /// The automatic prover records its calls in `recorder.rs` instead; it does not
-/// have to supply rule names or premise IDs. Both emit the format specified in
-/// `docs/burhan-artifact.md` and rely on `check` for independent replay.
+/// have to supply rule names or premise IDs. Both emit the format this module
+/// parses and rely on `check` for independent replay.
 pub struct Recorder {
     env: Vec<String>,
     steps: Vec<String>,
@@ -406,7 +406,7 @@ impl Recorder {
 /// The conclusion is a claim and not an input: the kernel produces the real one
 /// and the two have to be the same.
 ///
-/// Core refusals (see `docs/burhan-artifact.md` for the format):
+/// Core refusals:
 ///
 /// 1. a header that is not the version line;
 /// 2. a rule name the kernel does not have;
@@ -1309,48 +1309,6 @@ theorem\ts1\t(= (sym true) (sym true))\n";
             assert!(
                 failures.iter().any(|f| f.contains(section)),
                 "the refusal lists `{section}`"
-            );
-        }
-    }
-
-    /// The spec and the parser are held together: the sections this file reads and
-    /// the sections `docs/burhan-artifact.md` lists are the same set, both ways.
-    /// A section the parser reads and the spec does not mention fails here, and so
-    /// does a section the spec promises that the parser does not read.
-    #[test]
-    fn the_spec_and_the_parser_list_the_same_sections() {
-        let spec = include_str!("../docs/burhan-artifact.md");
-        let (begin, end) = ("<!-- sections:begin -->", "<!-- sections:end -->");
-        let start = spec
-            .find(begin)
-            .expect("the spec has the section list, between its markers")
-            + begin.len();
-        let stop = spec[start..].find(end).expect("and the list is closed") + start;
-        let listed: Vec<&str> = spec[start..stop]
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .collect();
-        assert!(
-            !listed.is_empty(),
-            "a spec whose section list is empty would agree with a parser that reads nothing"
-        );
-        let mut from_spec = listed.clone();
-        from_spec.sort_unstable();
-        let mut from_parser = SECTIONS.to_vec();
-        from_parser.sort_unstable();
-        assert_eq!(
-            from_spec, from_parser,
-            "the spec lists {listed:?} and the parser reads {SECTIONS:?}"
-        );
-        assert!(
-            spec.contains(VERSION),
-            "the spec states the version line the parser demands"
-        );
-        for section in SECTIONS {
-            assert!(
-                spec.contains(&format!("`{section}`")),
-                "the spec has a section for `{section}`"
             );
         }
     }

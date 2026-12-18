@@ -45,9 +45,8 @@ use std::process::Command;
 // status, and six numbers in one day were wrong that way: a `tail`'s exit code reported
 // as a check's, a line count reported as a row count, a grep that counted the summary
 // line it was summarising.
-pub(crate) const GATES: [&str; 11] = [
+pub(crate) const GATES: [&str; 7] = [
     "laws --check",
-    "matrix --check",
     // The measured probes: thirty rows that name a step count or a canonical form, and
     // a gate that re-derives each one. It costs about two seconds on a warm target,
     // measured, which is the price of a number in a file that nothing else runs.
@@ -57,28 +56,15 @@ pub(crate) const GATES: [&str; 11] = [
     // and no check gate sees it - which is how `POW_TWO` named a thing that existed at no
     // commit. Five seconds on a warm tree, and it is the only gate that reads the tests.
     "test-errors",
-    // `docs/code-map.md` is generated from the tree and went red in CI three times
-    // on 13 December, on pull requests whose pushes had run the six gates that
-    // were here and not this one. A generated file that a gate reads has to be
-    // read before the push, not after it.
-    "graph --check",
     // The same class: `tables --check` is the one that reads the generated tables,
     // and a tree that names `tables` in its `Gates:` trailer had never run it.
     "tables --check",
-    // The library page: `docs/burhan-library.md` is rendered from the tree, so a theorem
-    // that moves and a page that still says the old number is a red gate and not a
-    // footnote. `--write` is never in CI: a step that regenerated the page would hide the
-    // change instead of failing on it.
-    "library --check",
     "checks-wired --check",
     "warnings",
     // 1 second when the crates are fresh and 36 when the flags changed: the
     // clippy run replays the cached diagnostics, so this one is not the cost of
     // the warnings run above it.
     "casts",
-    // A line count over the input surface: a few hundred files, and the number
-    // it prints is the one `CLAIM_PIN` holds.
-    "claims --check",
 ];
 
 /// The `Gates:` line, built from `GATES` and from nothing else.
@@ -436,7 +422,7 @@ mod tests {
     fn a_line_that_names_other_gates_is_refused_and_the_matching_one_is_not() {
         let hand_written = format!(
             "xtask: something\n\nLane: xtask\nChecked-by: nothing ran\n\
-             Gates: laws,matrix,graph,library,checks-wired,warnings,casts,claims\n\nBase: {}\n",
+             Gates: laws,matrix,graph,library,checks-wired,warnings,casts\n\nBase: {}\n",
             "859d00e307d57bd932a589881eeb6046d43b884b"
         );
         let refusal = hand_written_gates_mismatch(&hand_written)

@@ -38,7 +38,6 @@ mod tables;
 pub mod threemf;
 pub mod xlsx;
 pub mod warn;
-pub mod claims;
 pub mod xml;
 pub mod zip;
 pub mod zip_write;

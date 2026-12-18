@@ -1,15 +1,10 @@
 mod build;
 mod casts;
-mod catalogue;
 mod clippy;
-mod claims;
-mod contracts;
-mod compose;
 mod clippy_sites;
 mod gates;
 mod fixtures;
 mod generated;
-mod kernel_doc;
 mod graph;
 mod growth;
 mod guard;
@@ -21,10 +16,8 @@ mod push;
 mod json;
 mod lanes;
 mod laws;
-mod library;
 mod prove;
 mod map;
-mod matrix;
 mod wiring;
 mod memory;
 mod mutate;
@@ -42,9 +35,6 @@ mod statements;
 mod tables;
 mod test_count;
 mod test_errors;
-mod test_measurements;
-mod routes;
-mod trust;
 mod thread_sweep;
 mod verify;
 mod workflows;
@@ -196,26 +186,16 @@ fn main() {
             std::process::exit(2);
         }
         Some("casts") => std::process::exit(casts::run(&args[1..])),
-        Some("catalogue") => std::process::exit(catalogue::run(&args[1..])),
-        // Not built or run anywhere yet: see the module comment for why.
-        Some("compose") => std::process::exit(compose::run(&args[1..])),
-        Some("library") => std::process::exit(library::run(&args[1..])),
         Some("tables") => std::process::exit(tables::run(&args[1..])),
-        Some("routes") => std::process::exit(routes::run(&args[1..])),
-        Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
-        Some("claims") => std::process::exit(claims::run(&args[1..])),
         Some("probes") => std::process::exit(probes::run(&args[1..])),
         Some("lanes") => std::process::exit(lanes::run(&args[1..])),
         Some("generated") => std::process::exit(generated::run(&args[1..])),
         Some("clippy-sites") => std::process::exit(clippy_sites::run(&args[1..])),
         Some("clippy-pin-scan") => std::process::exit(clippy_sites::pin_scan_command()),
-        Some("contracts") => std::process::exit(contracts::run(&args[1..])),
         Some("laws") => std::process::exit(laws::run(&args[1..])),
-        Some("matrix") => std::process::exit(matrix::run(&args[1..])),
         Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),
         Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
-        Some("kernel-doc") => std::process::exit(kernel_doc::run(&args[1..])),
         Some("workflows") => std::process::exit(workflows::run(&args[1..])),
         Some("prove") => std::process::exit(prove::run(&args[1..])),
         Some("ra-diagnostics") => std::process::exit(ra_diagnostics::run(&args[1..])),
@@ -230,7 +210,6 @@ fn main() {
         Some("push") => std::process::exit(push::run(&args[1..])),
         Some("git-identity") => std::process::exit(git_identity::run(&args[1..])),
         Some("mutate") => std::process::exit(mutate::run(&args[1..])),
-        Some("test-measurements") => std::process::exit(test_measurements::run(&args[1..])),
         Some("test-count") => std::process::exit(test_count::run(&args[1..])),
         Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),
@@ -270,9 +249,7 @@ fn main() {
             eprintln!("       cargo xtask perf --self-test | --write-baseline | --check [--tolerance 0.35]");
         eprintln!("       cargo xtask memory-graph [--file PATH] [--check]");
             eprintln!("       cargo xtask map [--no-symbols] [--root DIR]");
-            eprintln!("       cargo xtask graph [--write|--check] [--png] [--dependents NAME]");
-            eprintln!("       cargo xtask catalogue [--write|--check]");
-            eprintln!("       cargo xtask compose [--search [--slice FROM TO]] [--between A B] [--script A B [--out PATH]]");
+            eprintln!("       cargo xtask graph [--dependents NAME] [--via-rust-analyzer]");
             eprintln!("       cargo xtask find NAME [--root DIR] [--defs-only]");
     eprintln!("       cargo xtask callers NAME [--depth N] [--root DIR]");
         eprintln!("       cargo xtask verify -p PACKAGE [-p PACKAGE ...] [--list] [--dry-run]");
@@ -280,11 +257,8 @@ fn main() {
             eprintln!("       cargo xtask workflows --check");
             eprintln!("       cargo xtask clippy --check");
             eprintln!("       cargo xtask clippy-sites [--by-file] [--exclude PATH]... [--log FILE]");
-            eprintln!("       cargo xtask claims [--check] [--list] [--root DIR] | --self-test");
-            eprintln!("       cargo xtask trust [--check | --write | --candidates] [--root DIR]");
             eprintln!("       cargo xtask clippy-pin-scan");
             eprintln!("       cargo xtask laws [--check] [--list castwrite|catchall] [--root DIR]");
-            eprintln!("       cargo xtask matrix [--check] [--root DIR]");
             std::process::exit(2);
         }
     }
@@ -310,9 +284,9 @@ mod build_stamp_tests {
         touch(&root.join("crates/burhan/src/lib.rs"), base - Duration::from_secs(10));
         let before = newest_source(&root).unwrap();
         assert!(std::path::Path::new(&before.1).ends_with("crates/xtask/src/main.rs"), "{}", before.1);
-        touch(&root.join("crates/burhan/src/eisenstein.rs"), base + Duration::from_secs(500));
+        touch(&root.join("crates/burhan/src/kernel.rs"), base + Duration::from_secs(500));
         let after = newest_source(&root).unwrap();
-        assert!(std::path::Path::new(&after.1).ends_with("crates/burhan/src/eisenstein.rs"), "{}", after.1);
+        assert!(std::path::Path::new(&after.1).ends_with("crates/burhan/src/kernel.rs"), "{}", after.1);
         assert!(after.0 > before.0);
         let _ = std::fs::remove_dir_all(&root);
     }

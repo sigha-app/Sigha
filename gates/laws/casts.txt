@@ -3,7 +3,6 @@
 # A row says `limit:` with the ceiling that makes it safe, `cannot:` with the reason it
 # cannot lose a bit, or `legacy: not examined` for one nobody has looked at. The legacy
 # count may only go down. Rewritten by `cargo xtask casts --write`.
-crates/burhan/src/bin/burhan-compose.rs::main | ExitCode::from(burhan::compose_cli::cli(&args, &[]) as u8)	limit: `compose_cli::cli` returns 0, 1 or 2 and nothing else, and `ExitCode::from` takes a u8
 crates/lawha/examples/raster_probe.rs::dump | ((px[i] as u32 * 299 + px[i + 1] as u32 * 587 + px[i + 2] as u32 * 114)	legacy: not examined
 crates/lawha/examples/raster_probe.rs::main | hi as i32,	legacy: not examined
 crates/lawha/examples/raster_probe.rs::main | lo as i32,	legacy: not examined
@@ -1639,11 +1638,3 @@ tests/harness/src/bin/tls_check.rs::sealed | let header = [23u8, 3, 3, (len >> 8
 tests/harness/src/bin/tls_check.rs::suite_checks | let header = [23u8, 3, 3, (len >> 8) as u8, (len & 0xff) as u8];	legacy: not examined
 tests/harness/src/bin/x509_check.rs::hex | out.push(((hi << 4) | lo) as u8);	legacy: not examined
 tests/harness/src/mesh_cases.rs::ngon_files | let faces = vec![face(&(1..=n).collect::<Vec<_>>(), &vec![1usize; n as usize])];	legacy: not examined
-tests/tiff_writer_roundtrip.rs::below | (self.next() % n as u64) as u32	cannot: the remainder of a division by `n` is below `n`, and `n` is a u32, so the remainder fits 32 bits
-tests/tiff_writer_roundtrip.rs::differ | let x = pixel as u32 % want.width;	limit: the pictures compared are at most `MAX_PIXELS` = 80,000,000 pixels, the ceiling `check_pixels` in src/util.rs:775 enforces on the size a file declares, so a pixel index fits 32 bits
-tests/tiff_writer_roundtrip.rs::differ | let y = pixel as u32 / want.width;	limit: the pictures compared are at most `MAX_PIXELS` = 80,000,000 pixels, the ceiling `check_pixels` in src/util.rs:775 enforces on the size a file declares, so a pixel index fits 32 bits
-tests/tiff_writer_roundtrip.rs::sample16 | _ => ((u64::from(x) * 4051 + u64::from(y) * 9973 + u64::from(c) * 65521) % 65536) as u16,	cannot: the remainder of a division by `65536` is below `65536`, which is what a u16 holds
-tests/tiff_writer_roundtrip.rs::sample8 | _ => ((x * 37 + y * 91 + c * 53) % 256) as u8,	cannot: the remainder of a division by `256` is below `256`, which is what a u8 holds
-tests/tiff_writer_roundtrip.rs::the_pixel_limit_is_where_the_reader_says_it_is | let h = (limit / w as u64) as u32;	cannot: `limit` is `MAX_PIXELS` = 80,000,000 and `w` is 80,000, so the quotient is 1000, which the assert above the line pins
-tests/tiff_writer_roundtrip.rs::the_pixel_limit_is_where_the_reader_says_it_is | let over = Pix::L8(L8::from_fn(w, h + 1, |x, y| [((x * 37 + y * 91) % 256) as u8]));	cannot: the remainder of a division by `256` is below `256`, which is what a u8 holds
-tests/tiff_writer_roundtrip.rs::the_pixel_limit_is_where_the_reader_says_it_is | let picture = Pix::L8(L8::from_fn(w, h, |x, y| [((x * 37 + y * 91) % 256) as u8]));	cannot: the remainder of a division by `256` is below `256`, which is what a u8 holds

@@ -208,34 +208,6 @@ fn ratchet(root: &Path) -> BTreeMap<String, (usize, usize, String)> {
     out
 }
 
-/// The variants an entry's owner tried and threw away, with the measure each one
-/// had: `gates/matrix/withdrawn.tsv`, rows whose first column is
-/// `library/<entry>/<variant>` and whose fourth column carries `aux=<n> steps=<n>`.
-///
-/// One proof per entry, and the one that stays is the one with the lowest
-/// `aux_vars`; a tie goes to the lower step count. A variant that measured better
-/// than the entry it lost to is a variant that was kept the wrong way round.
-fn library_variants(root: &Path) -> Vec<(String, usize, usize)> {
-    let mut out = Vec::new();
-    let Ok(text) = std::fs::read_to_string(root.join("gates/matrix/withdrawn.tsv")) else {
-        return out;
-    };
-    for line in text.lines() {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 4 || !f[0].starts_with("library/") {
-            continue;
-        }
-        let mut it = f[0].trim().splitn(3, '/');
-        let (_, Some(entry)) = (it.next(), it.next()) else { continue };
-        let aux = f[3].split_whitespace().find_map(|w| w.strip_prefix("aux=")).and_then(|v| v.parse().ok());
-        let steps = f[3].split_whitespace().find_map(|w| w.strip_prefix("steps=")).and_then(|v| v.parse().ok());
-        if let (Some(aux), Some(steps)) = (aux, steps) {
-            out.push((entry.to_string(), aux, steps));
-        }
-    }
-    out
-}
-
 /// The `state:` line an entry carries: the numbers the entry itself says it costs.
 ///
 /// `entry_text` skips it, so the proof the walker runs and the record the reader sees
@@ -355,17 +327,6 @@ fn script_row(root: &Path, row: &Row) -> Result<(), String> {
                     }
                     // One proof per entry: the one that stays is the one with the
                     // lowest `aux_vars`, and a tie goes to the lower step count.
-                    for (entry, v_aux, v_steps) in library_variants(root) {
-                        if entry != name {
-                            continue;
-                        }
-                        if aux_now > v_aux || (aux_now == v_aux && steps_now > v_steps) {
-                            return Err(format!(
-                                "{}: keeps a proof at aux_vars={aux_now} steps={steps_now}, and the variant in the withdrawal table measured aux_vars={v_aux} steps={v_steps} - the lower one is the one that stays",
-                                row.name
-                            ));
-                        }
-                    }
                     if aux_now >= aux_before && reason.is_empty() {
                         return Err(format!(
                             "{}: aux_vars is {aux_now} and was {aux_before} (steps {steps_before} -> {steps_now}), so the re-proof bought nothing and the entry records no reason why the auxiliary variable cannot go",

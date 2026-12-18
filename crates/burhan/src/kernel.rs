@@ -25,16 +25,14 @@
 
 use std::collections::BTreeMap;
 
-/// The kernel's rules, in the three kinds the kernel page counts them by.
+/// The kernel's rules, in the three kinds the tree counts them by.
 ///
-/// These are the rules the tree has, not the rules the owner has decided on. The
-/// page states both, and `cargo xtask kernel-doc` fills its numbers from these
-/// lists so a count cannot be typed by hand and drift away from the code. A name
-/// here is a `pub fn` in this file; the rule list the page describes as decided is
+/// These are the rules the tree has, not the rules the owner has decided on. A
+/// name here is a `pub fn` in this file; the rule list the owner has decided on is
 /// wider than this, and the difference is the work, not a typo.
 ///
 /// `NUMERAL` is empty because the numeral rule left with the library at
-/// `333e7b89`. It stays declared so the page prints a counted zero rather than a
+/// `333e7b89`. It stays declared so a count of it is a counted zero rather than a
 /// sentence nobody recomputes.
 pub const ARITHMETIC: &[&str] = &["succ_congr"];
 
@@ -1606,7 +1604,7 @@ mod tests {
     }
 
     // `add_zero_closes_on_the_nineteen_rules` lived here. The law is a row in
-    // `gates/probes.tsv` now - `proofs/add_zero.script`, `intros; identity`, two steps -
+    // `gates/probes.tsv` now - the `add_zero` entry, `intros; identity`, two steps -
     // and the row is a script the kernel runs, so the test that asserted the same
     // theorem by hand has nothing left to add.
 

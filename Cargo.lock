@@ -51,7 +51,6 @@ name = "sigha"
 version = "0.1.0"
 dependencies = [
  "sigha-base",
- "sigha-claims",
  "sigha-codecs",
  "sigha-compress",
  "sigha-draw",
@@ -94,10 +93,6 @@ name = "sigha-base64"
 version = "0.1.0"
 
 [[package]]
-name = "sigha-claims"
-version = "0.1.0"
-
-[[package]]
 name = "sigha-cli"
 version = "0.1.0"
 dependencies = [
@@ -111,7 +106,6 @@ version = "0.1.0"
 dependencies = [
  "sigha-audio",
  "sigha-base",
- "sigha-claims",
  "sigha-guardmax",
 ]
 
@@ -133,7 +127,6 @@ name = "sigha-formats"
 version = "0.1.0"
 dependencies = [
  "sigha-base",
- "sigha-claims",
  "sigha-compress",
  "sigha-guardmax",
  "sigha-hash",

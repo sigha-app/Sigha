@@ -40,7 +40,7 @@ succ_in_sum	script	succ_in_sum	3	closed		forall a. forall b. a + S(b) = a + b + 
 succ_product	script	succ_product	3	closed		forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
 zero_times	script	zero_times	2	closed		forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
 succ_one	script	succ_one	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
-area_identity	script	area_identity	3	closed		the area of a Gaussian integer: subtraction and a zero product inside a polynomial
+area_identity	script	area_identity	3	closed		the Eisenstein norm with the cross term negative, a*a + b*b - a*b: subtraction and a zero product inside a polynomial
 norm_identity	script	norm_identity	4	closed		the norm expansion with N substituted
 case_split	script	case_split	8	closed		the case split, by `cases` at the primitive - it was code in a test and is an entry now
 assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; must print the same canonical and scope lines as assoc_right
@@ -95,6 +95,24 @@ divmod_named	script	divmod_named	7	closed		DivMod(a, k, q, r, w) -> DivMod(a, k,
 divmod_expanded	script	divmod_expanded	7	closed		the same statement with the definition written out: the same seven steps
 area_right_triangle	script	area_right_triangle	4	closed		the doubled area of a right triangle, shoelace form with the zero terms
 shoelace_symmetric_identity	script	shoelace_symmetric_identity	7	closed		the two alternating sums plus the matching sum are the product of the coordinate sums
+shoelace_quadrilateral_splits	script	shoelace_quadrilateral_splits	9	closed		the shoelace sum of a quadrilateral is the sum of the doubled areas of the two triangles a diagonal cuts it into
+shoelace_pentagon_splits	script	shoelace_pentagon_splits	11	closed		the shoelace sum of a pentagon is the sum of the doubled areas of the three triangles a fan from one vertex cuts it into
+parallelogram_law	script	parallelogram_law	5	closed		the parallelogram law: the squares of the two diagonals add to twice the squares of the two sides, with |u-v|^2 expanded because the grammar has no difference inside a term
+circle_parametrisation	script	circle_parametrisation	2	closed		the rational point on the unit circle satisfies the circle equation, with (1 - t*t)^2 expanded because the grammar has no subtraction inside a term
+sine_addition_parametrised	script	sine_addition_parametrised	3	closed		the sine addition law cleared of denominators: the numerator of s1*c2 + c1*s2 factors as 2*(t1 + t2)*(1 - t1*t2)
+divmod_sandwich_lower	script	divmod_sandwich_lower	22	closed		the lower half of the sandwich: q*(k+1) + r = a from a = q*(k+1) + r, which is q*(k+1) <= a with r as the witness
+divmod_sandwich_upper	script	divmod_sandwich_upper	34	closed		the upper half: a + (w + 1) = (q + 1)*(k + 1) from the division equation and the remainder bound, which is a <= (q+1)*(k+1) with witness w + 1
+hexagon_six_triangles	script	hexagon_six_triangles	7	closed		a centrally symmetric hexagon is six equilateral triangles at the centre, meeting at the Eisenstein 60 degrees, and its shoelace sum equals their doubled areas added
+rhombus_two_triangles	script	rhombus_two_triangles	5	closed		the rhombus the centre makes with V1, V2, V3 is two of the hexagon's triangles: the two-triangle form and the diagonal form of its doubled area agree
+hexagon_rhombus_plus_triangle	script	hexagon_rhombus_plus_triangle	7	closed		the hexagon's doubled area is the rhombus's two triangles plus the third - the comparison of the two numbers, since a region is not a term
+hexagon_rectangle_two_triangles	script	hexagon_rectangle_two_triangles	9	closed		a hexagon that is a rectangle 2-3-5-6 plus the caps 1-2-6 and 3-4-5: the six-edge shoelace equals the rectangle's doubled area plus the two caps'
+kronecker_mixed_product_11	script	kronecker_mixed_product_11	17	closed		the mixed-product property of the Kronecker product at one entry: row (1,1) column (1,1) of (A kron B)(C kron D) equals the matching entry of (A C) kron (B D)
+tangent_addition_composition	script	tangent_addition_composition	3	closed		the angle-addition law carried as a polynomial: the new numerator and denominator are again a circle point
+kronecker_mixed_product_12	script	kronecker_mixed_product_12	17	closed		the mixed-product property at entry (1,4) of the 4x4: row (1,1) against column (2,2), the dot product of four monomials against the product of two 2x2 dot products
+kronecker_mixed_product_21	script	kronecker_mixed_product_21	17	closed		the mixed-product property at entry (4,1) of the 4x4: row (2,2) against column (1,1)
+kronecker_mixed_product_22	script	kronecker_mixed_product_22	17	closed		the mixed-product property at entry (4,4) of the 4x4: row (2,2) against column (2,2), completing the four corners with the (1,1) entry
+kronecker_mixed_product_mixed_11	script	kronecker_mixed_product_mixed_11	27	closed		the mixed product with two-by-two A and C and three-by-three B and D: entry (1,1) of the six by six, six degree-four terms against a two-term times a three-term product
+kronecker_mixed_product_three_by_three_11	script	kronecker_mixed_product_three_by_three_11	37	closed		the mixed product with three-by-three factors on both sides: entry (1,1) of the nine by nine, nine degree-four terms against a three-term times a three-term product
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
@@ -129,3 +147,39 @@ region_sharp_a	script	region_sharp_a	4	closed		the sharp corner, region A, in it
 region_sharp_b	script	region_sharp_b	4	closed		the sharp corner, region B, in its own parameters
 region_sharp_c	script	region_sharp_c	4	closed		the sharp corner, region C, in its own parameters
 region_sharp_d	script	region_sharp_d	4	closed		the sharp corner, region D, in its own parameters
+
+# The exterior product of two vectors in the plane: additive on each side, and the
+# sign a swap carries. The three entries are the first whose subject is a product.
+grassmann_add_left	script	grassmann_add_left	7	closed		the exterior product is additive on the left: (u + v) with w is u with w plus v with w, one polynomial after the elaboration
+grassmann_add_right	script	grassmann_add_right	7	closed		the exterior product is additive on the right: u with (v + w) is u with v plus u with w
+grassmann_antisymmetry	script	grassmann_antisymmetry	5	closed		the two orientations cancel to the zero integer: the sum of the two differences is the difference of the two sums, so no sign rule is added
+
+# Gauss reduction and the polarization of the Eisenstein norm. Both are one
+# polynomial identity, so both are `intros` and `identity`; the counts are the
+# prediction the integer entries give, and the gate is what measures them.
+gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged, written with the reduced discriminant expanded because the grammar has no subtraction inside a term
+gauss_reduction_inverse	script	gauss_reduction_inverse	4	closed		the inverse of the reduction step: [a, b, c] -> [a, b+2a, c+b+a] leaves the discriminant b*b - 4*a*c unchanged, and the square's cross and square terms cancel against the product's
+det_two_by_two_product	script	det_two_by_two_product	9	closed		the determinant is multiplicative, det(AB) = det(A)*det(B), for two-by-two matrices over the naturals with both sides written as one difference
+matrix_product_associates_at_11	script	matrix_product_associates_at_11	13	closed		the (1,1) entry of (AB)C = A(BC) for two-by-two matrices, which is the whole statement the language can carry: it has entries, not matrices
+strassen_c11	script	strassen_c11	9	closed		the (1,1) entry of Strassen's seven-product two-by-two product: M1 + M4 - M5 + M7 equals a*e + b*g
+strassen_c12	script	strassen_c12	9	closed		the (1,2) entry of Strassen's product: M3 + M5 equals a*f + b*h
+strassen_c21	script	strassen_c21	9	closed		the (2,1) entry of Strassen's product: M2 + M4 equals c*e + d*g
+strassen_c22	script	strassen_c22	9	closed		the (2,2) entry of Strassen's product: M1 - M2 + M3 + M6 equals c*f + d*h
+clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
+
+# Subtraction, in the pair encoding the tree already uses: a difference is a pair
+# of naturals, and these three are the laws that make the pair an integer - the
+# common shift, the cancellation that reads a pair back, and the zero.
+eisenstein_norm_multiplicative	script	eisenstein_norm_multiplicative	5	closed		the Eisenstein norm a*a - a*b + b*b is multiplicative: N(a,b)*N(c,d) is N of the product, with the product's coordinates expanded because each is a difference
+eisenstein_units_preserve_norm	script	eisenstein_units_preserve_norm	5	closed		the units of Z[w]: multiplication by w and by w*w change the coordinates and leave a*a - a*b + b*b alone, with the enumeration of the six stated as not proved
+eisenstein_divmod_instance	script	eisenstein_divmod_instance	10	closed		one division with remainder in Z[w] at the divisor 2: the point 3 + 2*w, the corner 1 + w, the remainder 1, and 3*N(remainder) <= N(divisor)
+eisenstein_seven_splits	script	eisenstein_seven_splits	5	closed		7 splits in Z[w]: 7 = (3 + w)*(2 - w) with the two factors conjugate, the product's coordinates 7 and 0, and the two norms equal at 7
+eisenstein_distributivity	script	eisenstein_distributivity	9	closed		the multiplication distributes over addition, with (a + c) and (b + d) kept factored: the reason this is statable where associativity is not
+sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
+sub_pair_cancel	script	sub_pair_cancel	3	closed		the pair (a + b, b) is the integer a
+sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0
+
+# The product of two sums of two squares, expanded. Not the multiplicativity of a
+# norm: no unit and no product of pairs is named, and the statement is the
+# polynomial identity with the two cross terms cancelled.
+two_squares_product	script	two_squares_product	5	closed		the product of two sums of two squares is a sum of two squares, expanded: the polynomial shadow of a norm's multiplicativity, with no unit and no product of pairs named

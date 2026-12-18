@@ -22,7 +22,7 @@ const ARTIFACTS: &[Artifact] = &[("crates/burhan-parse/generated/axml_element_re
 // at `333e7b89`. A generator that emits code the tree cannot compile is the
 // staleness this command exists to catch, arriving from the emitting end - so the
 // artifact and the two tests that read it are out, and the row in
-// `gates/matrix/removed-tests.tsv` says the proof is unproven, not that the reader
+// the retired-tests record says the proof is unproven, not that the reader
 // stopped needing one.
 
 fn reader() -> String {

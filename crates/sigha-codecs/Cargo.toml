@@ -22,7 +22,6 @@ scalar-simd = []
 sigha-audio = { path = "../sigha-audio" }
 sigha-base = { path = "../sigha-base" }
 sigha-guardmax = { path = "../sigha-guardmax" }
-sigha-claims = { path = "../sigha-claims" }
 
 [lib]
 # Zero doc tests, measured with `cargo test --doc -- --list` on 2026-12-11: the

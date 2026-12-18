@@ -1,4 +1,0 @@
-# Theorems declared outside every module list. A row is `name<TAB>module<TAB>why`.
-# Empty is the true state while the library restarts from the kernel: every row here
-# named a theorem deleted at 333e7b89, and a record that stopped being true is not a
-# record. A theorem that comes back gets its row written when someone can see it.

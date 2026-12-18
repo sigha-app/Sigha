@@ -1,12 +1,17 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 62 entries.
+# 125 entries.
+#
+# An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
+# of it, and a `source:` line, where there is one, is a note about where the
+# statement came from. It never names a file - there is no script on disk behind
+# an entry, and a path here would point at nothing.
 #
 # One proof in the tree is not an entry yet, and this is the record of it:
-# - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
-#   row in gates/matrix/instruments.tsv at 72 kernel steps and 9 aux vars): it
-#   derives the strong rule from `induction_on` at the accumulated property
+# - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by an instrument row
+#   at 72 kernel steps and 9 aux vars): it derives the strong rule from
+#   `induction_on` at the accumulated property
 #   `all m. m < n -> p m`. A script states a closed goal and the surface has no
 #   predicate variable, so there is nothing here for a script to state: `induction`
 #   calls `nat_strong_ind`, which is the rule this proof derives, and `cases` gives
@@ -14,7 +19,6 @@
 #   expressible as a script until the surface has a property variable.
 
 === 01_comm_add
-source: crates/burhan/probes/01_comm_add.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. p + q = q + p
@@ -23,7 +27,6 @@ steps:
   identity
 
 === 02_assoc_add
-source: crates/burhan/probes/02_assoc_add.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall p. forall q. forall r. (p+q)+r = p+(q+r)
@@ -32,7 +35,6 @@ steps:
   identity
 
 === 03_distrib
-source: crates/burhan/probes/03_distrib.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall p. forall q. forall r. p*(q+r) = p*q + p*r
@@ -41,7 +43,6 @@ steps:
   identity
 
 === 06_comm_mul
-source: crates/burhan/probes/06_comm_mul.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. p*q = q*p
@@ -50,7 +51,6 @@ steps:
   identity
 
 === 07_assoc_mul
-source: crates/burhan/probes/07_assoc_mul.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall p. forall q. forall r. p*(q*r) = (p*q)*r
@@ -59,7 +59,6 @@ steps:
   identity
 
 === 09_binomial
-source: crates/burhan/probes/09_binomial.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. (p+q)*(p+q) = p*p + 2*(p*q) + q*q
@@ -68,7 +67,6 @@ steps:
   identity
 
 === 10_two_distrib
-source: crates/burhan/probes/10_two_distrib.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. 2*(p+q) = 2*p + 2*q
@@ -77,7 +75,6 @@ steps:
   identity
 
 === 11_mul_succ_right
-source: crates/burhan/probes/11_mul_succ_right.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. p*(q+1) = p*q + p
@@ -86,7 +83,6 @@ steps:
   identity
 
 === 12_succ_succ
-source: crates/burhan/probes/12_succ_succ.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. (p+1)*(q+1) = p*q + p + q + 1
@@ -95,7 +91,6 @@ steps:
   identity
 
 === 14_zero_left_mul
-source: crates/burhan/probes/14_zero_left_mul.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. (0+p)*q = p*q
@@ -104,7 +99,6 @@ steps:
   identity
 
 === 15_four_vars
-source: crates/burhan/probes/15_four_vars.script
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall a. forall b. forall c. forall d. (a+b)*(c+d) = a*c + a*d + b*c + b*d
@@ -113,7 +107,6 @@ steps:
   identity
 
 === 16_zero_add
-source: crates/burhan/probes/16_zero_add.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. 0 + n = n
@@ -122,7 +115,6 @@ steps:
   identity
 
 === 17_mul_one
-source: crates/burhan/probes/17_mul_one.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. n * 1 = n
@@ -131,7 +123,6 @@ steps:
   identity
 
 === 18_mul_zero
-source: crates/burhan/probes/18_mul_zero.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. n * 0 = 0
@@ -140,7 +131,6 @@ steps:
   identity
 
 === 19_two_n
-source: crates/burhan/probes/19_two_n.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. n + n = 2 * n
@@ -149,7 +139,6 @@ steps:
   identity
 
 === 20_le_self_add
-source: crates/burhan/probes/20_le_self_add.script
 state: closed steps=4 aux_vars=2
 script 1
 goal: forall p. forall q. p <= p + q (witness q)
@@ -159,7 +148,6 @@ steps:
   identity
 
 === add_zero
-source: crates/burhan/proofs/add_zero.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall a. a + 0 = a
@@ -168,7 +156,6 @@ steps:
   identity
 
 === and_intro
-source: crates/burhan/proofs/and_intro.script
 state: closed steps=4 aux_vars=1
 script 1
 goal: forall a. (a = a) /\ (a = a)
@@ -179,7 +166,6 @@ steps:
   rfl
 
 === area_identity
-source: crates/burhan/proofs/area_identity.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall xr. forall xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi
@@ -188,7 +174,6 @@ steps:
   identity
 
 === case_split
-source: crates/burhan/proofs/case_split.script
 state: closed steps=8 aux_vars=2
 script 1
 goal: forall n. n = 0 \/ exists j. n = S(j)
@@ -202,7 +187,6 @@ steps:
   rfl
 
 === even_or_odd
-source: crates/burhan/proofs/even_or_odd.script
 state: closed steps=27 aux_vars=2
 script 1
 goal: forall n. ((exists k. n = k + k) \/ (exists k. n = S(k + k)))
@@ -226,7 +210,6 @@ steps:
   identity
 
 === induction
-source: crates/burhan/proofs/induction.script
 why: the critic found the statement needs no induction - `n = n` is `rfl` at any `n` - so the word was spending a split and an `all_intro` for nothing. 2 steps, 1 aux var, the floor.
 state: closed steps=2 aux_vars=1
 script 1
@@ -236,7 +219,6 @@ steps:
   rfl
 
 === le_refl
-source: crates/burhan/proofs/le_refl.script
 state: closed steps=3 aux_vars=1
 script 1
 goal: forall a. exists k. a + k = a
@@ -246,7 +228,6 @@ steps:
   identity
 
 === norm_identity
-source: crates/burhan/proofs/norm_identity.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall a. forall b. forall k. a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = ((a+b)+k)*((a+b)+k)
@@ -255,7 +236,6 @@ steps:
   identity
 
 === or_elim
-source: crates/burhan/proofs/or_elim.script
 state: closed steps=8 aux_vars=1
 script 1
 goal: forall a. ((a = a) \/ (a = a)) -> (a = a)
@@ -266,7 +246,6 @@ steps:
   assumption
 
 === power_unique_at_an_exponent
-source: crates/burhan/proofs/power_unique_at_an_exponent.script
 state: closed steps=10 aux_vars=3
 script 1
 goal: forall b. forall c. forall d. 2 ^ b = c -> 2 ^ b = d -> c = d
@@ -275,7 +254,6 @@ steps:
   trans
 
 === refute_eight_is_nine
-source: crates/burhan/proofs/refute_eight_is_nine.script
 state: closed steps=3 aux_vars=0
 script 1
 goal: 8 = 9 -> False
@@ -284,7 +262,6 @@ steps:
   no_confusion
 
 === refute_pow_zero_is_two
-source: crates/burhan/proofs/refute_pow_zero_is_two.script
 state: closed steps=7 aux_vars=0
 script 1
 goal: 2 ^ 0 = 2 -> False
@@ -293,7 +270,6 @@ steps:
   no_confusion
 
 === succ_in_sum
-source: crates/burhan/proofs/succ_in_sum.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall a. forall b. a + S(b) = a + b + 1
@@ -302,7 +278,6 @@ steps:
   identity
 
 === succ_one
-source: crates/burhan/proofs/succ_one.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall p. p + 1 = 1 + p
@@ -311,7 +286,6 @@ steps:
   identity
 
 === succ_plus_one
-source: crates/burhan/proofs/succ_plus_one.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall a. S(a) = a + 1
@@ -320,7 +294,6 @@ steps:
   identity
 
 === succ_product
-source: crates/burhan/proofs/succ_product.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall a. forall b. S(a) * S(b) = a*b + a + b + 1
@@ -329,7 +302,6 @@ steps:
   identity
 
 === zero_times
-source: crates/burhan/proofs/zero_times.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall a. 0 * a = 0
@@ -339,7 +311,6 @@ steps:
 
 
 === three_quarters_squares
-source: crates/burhan/proofs/three_quarters_squares.script
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall r1. forall r1p. forall r2. forall r2p. 2*(r1*r1 + r1*r2 + r2*r2 + r1p*r1p + r1p*r2p + r2p*r2p) + (2*(r1*r1p) + 2*(r2*r2p) + 2*((r1+r2)*(r1p+r2p))) = (r1*r1 + r1p*r1p + r2*r2 + r2p*r2p + (r1+r2)*(r1+r2) + (r1p+r2p)*(r1p+r2p)) + 2*(2*(r1*r1p) + r1*r2p + r1p*r2 + 2*(r2*r2p))
@@ -348,7 +319,6 @@ steps:
   identity
 
 === square_bound_pair
-source: crates/burhan/proofs/square_bound_pair.script
 state: closed steps=7 aux_vars=4
 script 1
 goal: forall r. forall rp. forall M. forall k. (r*r + rp*rp + k = M*M + 2*(r*rp)) -> exists k2. ((r*r + rp*rp) + k2 = M*M + 2*(r*rp))
@@ -551,6 +521,171 @@ source: the shoelace sums and the corner sums are one identity: the two alternat
 state: closed steps=7 aux_vars=6
 script 1
 goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (x1*y2 + x2*y3 + x3*y1) + (x1*y3 + x2*y1 + x3*y2) + (x1*y1 + x2*y2 + x3*y3) = (x1 + x2 + x3)*(y1 + y2 + y3)
+steps:
+  intros
+  identity
+
+=== shoelace_quadrilateral_splits
+source: the shoelace sum of a quadrilateral is the sum of the doubled areas of the two triangles a diagonal cuts it into. Both sides are one difference: the left is the four-edge shoelace, and the right is the two triangle sums added with the shared edge's terms kept rather than cancelled, because a sum of two differences is not a term this grammar can write.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. forall x4. forall y4. (x1*y2 + x2*y3 + x3*y4 + x4*y1) - (y1*x2 + y2*x3 + y3*x4 + y4*x1) = (x1*y2 + x2*y3 + x3*y1 + x1*y3 + x3*y4 + x4*y1) - (y1*x2 + y2*x3 + y3*x1 + y1*x3 + y3*x4 + y4*x1)
+steps:
+  intros
+  identity
+
+=== shoelace_pentagon_splits
+source: the shoelace sum of a pentagon is the sum of the doubled areas of the three triangles a fan from one vertex cuts it into. Both sides are one difference: the left is the five-edge shoelace, and the right is the three triangle sums added with each shared edge's terms kept rather than cancelled, because a sum of three differences is not a term this grammar can write. The fan's two diagonals are the shared edges: each appears twice on the right, once from each triangle it joins, and what the entry states is that the right side still counts to the shoelace sum.
+state: closed steps=11 aux_vars=10
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. forall x4. forall y4. forall x5. forall y5. (x1*y2 + x2*y3 + x3*y4 + x4*y5 + x5*y1) - (y1*x2 + y2*x3 + y3*x4 + y4*x5 + y5*x1) = (x1*y2 + x2*y3 + x3*y1 + x1*y3 + x3*y4 + x4*y1 + x1*y4 + x4*y5 + x5*y1) - (y1*x2 + y2*x3 + y3*x1 + y1*x3 + y3*x4 + y4*x1 + y1*x4 + y4*x5 + y5*x1)
+steps:
+  intros
+  identity
+
+=== parallelogram_law
+source: the parallelogram law for two vectors over the naturals: the squares of the two diagonals add to twice the squares of the two sides. It needs a difference inside a term, (x1-x2) and (y1-y2), which this grammar has not got, so |u-v|^2 is written expanded with its cross terms carried on the left side's negative sum, and the right side carries the zero difference the equality form demands. In words: (x1+x2)^2 + (y1+y2)^2 + x1^2 + x2^2 + y1^2 + y2^2 minus 2*x1*x2 + 2*y1*y2 is |u+v|^2 + |u-v|^2, and 2*x1^2 + 2*y1^2 + 2*x2^2 + 2*y2^2 is twice the sides.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. ((x1+x2)*(x1+x2) + (y1+y2)*(y1+y2) + x1*x1 + x2*x2 + y1*y1 + y2*y2) - (2*(x1*x2) + 2*(y1*y2)) = (2*(x1*x1) + 2*(y1*y1) + 2*(x2*x2) + 2*(y2*y2)) - (0*0)
+steps:
+  intros
+  identity
+
+=== circle_parametrisation
+source: the rational point on the unit circle, ((1 - t*t)/(1 + t*t), 2*t/(1 + t*t)), satisfies the circle equation. The grammar has no subtraction inside a term, so (1 - t*t)^2 is written expanded with its cross term in the negative sum: 1 + t^4 + 4*t^2 minus 2*t^2 is (1 - t*t)^2 + (2*t)^2, and the right side is (1 + t*t)^2 with the zero difference the equality form demands.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall t. (1 + t*t*t*t + 4*(t*t)) - (2*(t*t)) = (1 + 2*(t*t) + t*t*t*t) - (0*0)
+steps:
+  intros
+  identity
+
+=== tangent_addition_composition
+source: the angle-addition law in the same parametrisation, tan(A + B) = (t1 + t2)/(1 - t1*t2), carried as the polynomial fact a language without division can state: the new numerator and denominator are again a circle point, (1 + t1*t1)*(1 + t2*t2) = (1 - t1*t2)^2 + (t1 + t2)^2, with the square expanded because the grammar has no subtraction inside a term.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall t1. forall t2. ((1 + t1*t1)*(1 + t2*t2)) - (0*0) = ((1 + t1*t1*t2*t2) + (t1 + t2)*(t1 + t2)) - (2*(t1*t2))
+steps:
+  intros
+  identity
+
+=== sine_addition_parametrised
+source: the sine addition law in the rational parametrisation, cleared of denominators. With s = 2*t/(1 + t*t) and c = (1 - t*t)/(1 + t*t), the numerator of s1*c2 + c1*s2 is 2*t1*(1 - t2*t2) + 2*t2*(1 - t1*t1), and the sine of the sum is parametrised at t = (t1 + t2)/(1 - t1*t2) with the same denominator (1 + t1*t1)*(1 + t2*t2), so the law is that the first numerator factors as 2*(t1 + t2)*(1 - t1*t2). No function is named here and no angle appears: what closes is the algebraic identity behind the law.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall t1. forall t2. (2*t1 + 2*t2) - (2*(t1*t2*t2) + 2*(t1*t1*t2)) = (2*(t1 + t2)) - (2*(t1*t2)*(t1 + t2))
+steps:
+  intros
+  identity
+
+=== divmod_sandwich_lower
+source: the lower half of the sandwich a quotient sits in, said without a division sign: if a = q*(k+1) + r then q*(k+1) + r = a, which is q*(k+1) <= a with r as the witness. It closes with `rewrite` and then `identity`, and the 22 steps are the price of that rewrite rather than of the statement - the same gap `proportionality_symmetry` records.
+state: closed steps=22 aux_vars=4
+script 1
+goal: forall a. forall k. forall q. forall r. (a = q*(k + 1) + r) -> (q*(k + 1) + r = a)
+steps:
+  intros
+  rewrite a = q*(k + 1) + r
+  identity
+
+=== divmod_sandwich_upper
+source: the upper half of the sandwich: from a = q*(k+1) + r and r + 1 + w = k + 1, a + (w + 1) = (q + 1)*(k + 1), which is a <= (q+1)*(k+1) with w + 1 as the witness. The two hypotheses are rewritten in and `identity` closes; the 34 steps are the rewrite's price.
+state: closed steps=34 aux_vars=5
+script 1
+goal: forall a. forall k. forall q. forall r. forall w. (a = q*(k + 1) + r) -> (r + 1 + w = k + 1) -> (a + (w + 1) = (q + 1)*(k + 1))
+steps:
+  intros
+  rewrite a = q*(k + 1) + r
+  rewrite r + 1 + w = k + 1
+  identity
+
+=== hexagon_six_triangles
+source: a hexagon symmetric about its centre, written V1, V2, V3, -V1, -V2, -V3, is six equilateral triangles with their apex at the centre, and the six meet at 60 degrees there. The 60 is the Eisenstein one: the basis vectors of Q(x,y) = x*x + x*y + y*y meet at 60 because Q(1,0) = Q(0,1) = 1 and Q(1,1) = 3, so the doubled cosine is 3 - 1 - 1 = 1 - and that chain is `clifford_polarization`, the polarization of the same form, 5 steps and 4 aux vars, which is why it is cited here rather than restated. This entry states the sum: the hexagon's shoelace sum equals the six triangles' doubled areas added, which after the symmetry is substituted is twice the three distinct ones. Both sides are then one polynomial, so what the 7 steps measure is the reduction of the six-edge shoelace to the triangles, not a fact the kernel has to find. A circle is not a shape this language has; this is the hexagonal statement.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (2*(x1*y2) + 2*(x2*y3) + 2*(x1*y3)) - (2*(x2*y1) + 2*(x3*y2) + 2*(x3*y1)) = (2*(x1*y3) + 2*(x2*y3) + 2*(x1*y2)) - (2*(x3*y1) + 2*(x3*y2) + 2*(x2*y1))
+steps:
+  intros
+  identity
+
+=== rhombus_two_triangles
+source: the rhombus the centre makes with V1, V2 and V3, where V2 = V1 + V3, is two of the hexagon's triangles, and this is the lower bound of the sandwich in the hexagon picture. Its doubled area by the two-triangle form, 2*cross(V1,V2), equals the diagonal form 2*cross(V1,V3): the V1 terms cancel, which is what the 5 steps measure.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x3. forall y3. 2*(x1*(y1 + y3)) - 2*((x1 + x3)*y1) = 2*(x1*y3) - 2*(x3*y1)
+steps:
+  intros
+  identity
+
+=== hexagon_rhombus_plus_triangle
+source: the upper bound of the sandwich against its lower one: the hexagon's doubled area, which is three of the triangles, is the rhombus's two plus the third. A region is not a term here, so this is the comparison between the two numbers rather than a bound on an arbitrary region - the two sides are the same three cross products, and what the entry states is which two belong to the rhombus and which one is left over.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (2*(x1*y2) + 2*(x2*y3) + 2*(x1*y3)) - (2*(x2*y1) + 2*(x3*y2) + 2*(x3*y1)) = (2*(x1*y3) + 2*(x1*y2) + 2*(x2*y3)) - (2*(x3*y1) + 2*(x2*y1) + 2*(x3*y2))
+steps:
+  intros
+  identity
+
+=== hexagon_rectangle_two_triangles
+source: a hexagon whose vertices 2, 3, 5 and 6 are a rectangle - P2 = (x2,y2), P3 = (x3,y2), P5 = (x3,y5), P6 = (x2,y5) - with P1 = (x1,y1) and P4 = (x4,y4) free. The decomposition is three pieces and not four triangles: the rectangle 2-3-5-6 and the two caps 1-2-6 and 3-4-5, whose shared edges are the diagonals 2-6 and 3-5. Both sides are one difference: the left is the hexagon's six-edge shoelace, the right is the rectangle's doubled area plus the two caps' shoelace sums, with each diagonal's terms kept rather than cancelled. The rectangle's term is 2*(x3*y5 + x2*y2) - 2*(x3*y2 + x2*y5), which is 2*(x3 - x2)*(y5 - y2) with the two differences written out because the grammar has no subtraction inside a term: a plain product of the rectangle's two sides, not a determinant. On a regular hexagon of side 1 the rectangle is 1 by sqrt(3) and the caps are two unit triangles, and sqrt(3) + 2*(sqrt(3)/4) is the hexagon's area.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y5. forall x4. forall y4. (x1*y2 + x2*y2 + x3*y4 + x4*y5 + x3*y5 + x2*y1) - (y1*x2 + y2*x3 + y2*x4 + y4*x3 + y5*x2 + y5*x1) = (2*(x3*y5 + x2*y2) + x1*y2 + x2*y5 + x2*y1 + x3*y4 + x4*y5 + x3*y2) - (2*(x3*y2 + x2*y5) + y1*x2 + y2*x2 + y5*x1 + y2*x4 + y4*x3 + y5*x3)
+steps:
+  intros
+  identity
+
+=== kronecker_mixed_product_11
+source: the mixed-product property of the Kronecker product, entry by entry, with two-by-two blocks: no matrix is a term here, so what is stated is one entry of (A kron B)(C kron D) against the matching entry of (A C) kron (B D). Row (1,1) column (1,1) of the left is the sum over the two inner indices, a*e*i*m + a*f*i*o + b*e*k*m + b*f*k*o, and the right is the product of the two entries it factors into, (a*i + b*k)*(e*m + f*o). The definition of the Kronecker product - that its entries are pairwise products - is not an entry: a definition is not an identity.
+state: closed steps=17 aux_vars=16
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. forall m. forall n. forall o. forall p. (a*e*i*m + a*f*i*o + b*e*k*m + b*f*k*o) - (0*0) = ((a*i + b*k)*(e*m + f*o)) - (0*0)
+steps:
+  intros
+  identity
+
+=== kronecker_mixed_product_12
+source: the mixed-product property at the next corner of the 4x4 product: row (1,1) and column (2,2) in the block indexing, which is entry (1,4) of the product. No matrix is a term here, so the left is the dot product over the two inner indices - A's row 1 against B's row 1 on one side, C's column 2 against D's column 2 on the other - a*e*j*n + a*f*j*p + b*e*l*n + b*f*l*p, and the right is the product of the two entries the block factors into, (a*j + b*l)*(e*n + f*p).
+state: closed steps=17 aux_vars=16
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. forall m. forall n. forall o. forall p. (a*e*j*n + a*f*j*p + b*e*l*n + b*f*l*p) - (0*0) = ((a*j + b*l)*(e*n + f*p)) - (0*0)
+steps:
+  intros
+  identity
+
+=== kronecker_mixed_product_21
+source: the mixed-product property at entry (4,1) of the 4x4 product: row (2,2) and column (1,1), so A's row 2 against B's row 2 on the left and C's column 1 against D's column 1 on the right. The left is the dot product c*g*i*m + c*h*i*o + d*g*k*m + d*h*k*o and the right is (c*i + d*k)*(g*m + h*o), the product of the two entries the block factors into.
+state: closed steps=17 aux_vars=16
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. forall m. forall n. forall o. forall p. (c*g*i*m + c*h*i*o + d*g*k*m + d*h*k*o) - (0*0) = ((c*i + d*k)*(g*m + h*o)) - (0*0)
+steps:
+  intros
+  identity
+
+=== kronecker_mixed_product_22
+source: the mixed-product property at entry (4,4) of the 4x4 product: row (2,2) and column (2,2). The left is the dot product c*g*j*n + c*h*j*p + d*g*l*n + d*h*l*p and the right is (c*j + d*l)*(g*n + h*p). With `kronecker_mixed_product_11` this is the four corners of the 4x4: the block indices (1,1), (1,2), (2,1) and (2,2) name the blocks, and each entry takes that block's outer corner, which is entry (1,1), (1,4), (4,1) or (4,4) of the product. The other twelve entries are the same identity under a renaming of the letters, and no entry here is a rearrangement: both sides are the same polynomial only after the kernel multiplies out the right.
+state: closed steps=17 aux_vars=16
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. forall m. forall n. forall o. forall p. (c*g*j*n + c*h*j*p + d*g*l*n + d*h*l*p) - (0*0) = ((c*j + d*l)*(g*n + h*p)) - (0*0)
+steps:
+  intros
+  identity
+
+=== kronecker_mixed_product_mixed_11
+source: the mixed-product property with factors of different sizes: A is two by two, B is three by three, C is two by two and D is three by three, so the product is six by six, and this is its entry (1,1). No matrix is a term here, so the left is the dot product over the three inner indices - A's row 1 against B's row 1 on one side, C's column 1 against D's column 1 on the other - a*e*n*r + a*f*n*u + a*g*n*x + b*e*p*r + b*f*p*u + b*g*p*x, six degree-four terms. The right is entry (1,1) of A C times entry (1,1) of B D, (a*n + b*p)*(e*r + f*u + g*x), a two-term product times a three-term one, and the kernel multiplies it out to the same six terms. The letters are the twenty-six, once each: a, b, c, d are A; e, f, g, h, i, j, k, l, m are B; n, o, p, q are C; r, s, t, u, v, w, x, y, z are D. Ten of them occur in this corner; the rest are the entries the other corners of the six by six would use.
+state: closed steps=27 aux_vars=26
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. forall m. forall n. forall o. forall p. forall q. forall r. forall s. forall t. forall u. forall v. forall w. forall x. forall y. forall z. (a*e*n*r + a*f*n*u + a*g*n*x + b*e*p*r + b*f*p*u + b*g*p*x) - (0*0) = ((a*n + b*p)*(e*r + f*u + g*x)) - (0*0)
+steps:
+  intros
+  identity
+
+=== kronecker_mixed_product_three_by_three_11
+source: the mixed-product property with three-by-three factors on both sides: A, B, C and D are each three by three, so the product is nine by nine, and this is its entry (1,1). No matrix is a term here, so the left is the dot product over the three inner indices - A's row 1 against B's row 1 on one side, C's column 1 against D's column 1 on the other - nine degree-four terms, and the right is entry (1,1) of A C times entry (1,1) of B D, a three-term product times a three-term one, which the kernel multiplies out to the same nine. The names are the two-digit spelling because thirty-six variables is more than the letters: a1..a9 row-major for A, b1..b9 for B, c1..c9 for C, d1..d9 for D, and the entries this corner uses are a1, a2, a3, b1, b2, b3, c1, c4, c7, d1, d4, d7.
+state: closed steps=37 aux_vars=36
+script 1
+goal: forall a1. forall a2. forall a3. forall a4. forall a5. forall a6. forall a7. forall a8. forall a9. forall b1. forall b2. forall b3. forall b4. forall b5. forall b6. forall b7. forall b8. forall b9. forall c1. forall c2. forall c3. forall c4. forall c5. forall c6. forall c7. forall c8. forall c9. forall d1. forall d2. forall d3. forall d4. forall d5. forall d6. forall d7. forall d8. forall d9. (a1*b1*c1*d1 + a1*b2*c1*d4 + a1*b3*c1*d7 + a2*b1*c4*d1 + a2*b2*c4*d4 + a2*b3*c4*d7 + a3*b1*c7*d1 + a3*b2*c7*d4 + a3*b3*c7*d7) - (0*0) = ((a1*c1 + a2*c4 + a3*c7)*(b1*d1 + b2*d4 + b3*d7)) - (0*0)
 steps:
   intros
   identity
@@ -880,7 +1015,7 @@ steps:
 
 
 === mixed_form_two_squares
-source: the mixed corner's form as two squares: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q^2, the same shape as four_norm at the other two corners of the fundamental parallelogram. This is the line gates/matrix/unclaimed.tsv:24 carries as pending.
+source: the mixed corner's form as two squares: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q^2, the same shape as four_norm at the other two corners of the fundamental parallelogram. This is the form the pending row carries.
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. 4*(p*p + p*q + q*q) = (2*p+q)*(2*p+q) + 3*(q*q)
@@ -929,7 +1064,7 @@ steps:
   identity
 
 === proportionality_symmetry
-source: crates/burhan/proofs/proportionality_symmetry.script - the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
+source: the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
 state: closed steps=22 aux_vars=4
 why: the 22 steps measure a gap, not the statement: one `rewrite` spends about 17 kernel steps, so a one-line move costs 22. Read it as the price of the missing hypothesis normalisation, not as the price of symmetry. Transitivity `(a*d = b*c) -> (c*f = d*e) -> (a*f = b*e)` and scaling `(a*d = b*c) -> ((a*k)*d = (b*k)*c)` both refuse at `identity` for want of cancellation, which is the same gap as the five `none(...cancel...)` cells (`add_cancel`, `add_cancellation`, `mul_cancel`, `z_cancel_right`, `le_cancel_right`, and `mul_injective` and `le_antisym` beside them): the three are one row in docs/surface-gaps.md, not three.
 script 1
@@ -937,4 +1072,208 @@ goal: forall a. forall b. forall c. forall d. (a*d = b*c) -> (c*b = d*a)
 steps:
   intros
   rewrite a*d = b*c
+  identity
+
+=== grassmann_add_left
+source: the exterior product is additive on the left. The product of u = (x1, y1) and w = (x3, y3) is the integer x1*y3 - x3*y1, and this entry says the product of u + v with w is the product of each with w, added: both sides are one difference, so `identity` reads them as one polynomial.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (x1 + x2)*y3 - x3*(y1 + y2) = (x1*y3 + x2*y3) - (x3*y1 + x3*y2)
+steps:
+  intros
+  identity
+
+=== grassmann_add_right
+source: the exterior product is additive on the right: u against v + w, the left law with the two vectors' roles exchanged.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. x1*(y2 + y3) - (x2 + x3)*y1 = (x1*y2 + x1*y3) - (x2*y1 + x3*y1)
+steps:
+  intros
+  identity
+
+=== grassmann_antisymmetry
+source: the two orientations cancel: the product's coordinate is x1*y2 - x2*y1 and the same product with the roles exchanged is x2*y1 - x1*y2, so their sum is the difference of the two sums and that difference is zero. The flip itself is not in this script - there is no unary minus in the surface - it is the sum-of-differences law applied to these two, and the grammar refuses a `-` inside a term, which is why (A - B) + (C - D) cannot be written, so antisymmetry is not statable here yet.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. (x1*y2 + x2*y1) - (x2*y1 + x1*y2) = 0 - 0
+steps:
+  intros
+  identity
+
+=== gauss_reduction
+source: Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged. The grammar has no subtraction inside a term, so `b-2a` and `c-b+a` cannot be written as terms; the reduced discriminant (b-2a)*(b-2a) - 4*a*(c-b+a) expands to b*b + 4*(a*a) - 4*(a*b) - 4*a*c + 4*(a*b) - 4*(a*a), and the two -4*a*b terms cancel between the square and the product, which is why the right side carries 4*(a*a) on both terms.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. b*b - 4*a*c = (b*b + 4*(a*a)) - (4*a*c + 4*(a*a))
+steps:
+  intros
+  identity
+
+=== gauss_reduction_inverse
+source: the inverse of the Gauss reduction step. Reduction runs [a, b, c] -> [a, b-2a, c-b+a]; backwards it runs [a, b, c] -> [a, b+2a, c+b+a], and the discriminant b*b - 4*a*c is unchanged by that direction too. Both sides are differences, so the grammar takes it as written: (b + 2*a)*(b + 2*a) - 4*a*(c + b + a) expands to b*b + 4*(a*b) + 4*(a*a) - 4*a*c - 4*(a*b) - 4*(a*a), and the 4*a*b and 4*a*a terms cancel between the square and the product.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. (b + 2*a)*(b + 2*a) - 4*a*(c + b + a) = b*b - 4*a*c
+steps:
+  intros
+  identity
+
+=== det_two_by_two_product
+source: the determinant of a two-by-two matrix is multiplicative, det(AB) = det(A)*det(B), with the entries as naturals and each determinant written as one difference: (a*e + b*g)*(c*f + d*h) - (a*f + b*h)*(c*e + d*g) is det(AB), and (a*d*e*h + b*c*f*g) - (a*d*f*g + b*c*e*h) is det(A)*det(B) with the product of the two differences multiplied out, because the grammar has no subtraction inside a term.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (a*e + b*g)*(c*f + d*h) - (a*f + b*h)*(c*e + d*g) = (a*d*e*h + b*c*f*g) - (a*d*f*g + b*c*e*h)
+steps:
+  intros
+  identity
+
+=== matrix_product_associates_at_11
+source: the (1,1) entry of (AB)C = A(BC) for two-by-two matrices, and only that entry - the language has no matrices, only their entries, so this states the top-left component and the other three are the same identity under a renaming of the letters. (a*e + b*g)*i + (a*f + b*h)*k is that entry of (AB)C, and a*(e*i + f*k) + b*(g*i + h*k) is the same entry of A(BC).
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. (a*e + b*g)*i + (a*f + b*h)*k = a*(e*i + f*k) + b*(g*i + h*k)
+steps:
+  intros
+  identity
+
+=== strassen_c11
+source: the (1,1) entry of Strassen's seven-product product: C11 = M1 + M4 - M5 + M7, with M1 = (a+d)(e+h), M4 = d(g-e), M5 = (a+b)h and M7 = (b-d)(g+h). Two of the four factors carry a difference, so M4 and M7 are written out and their negative terms are gathered on the right side's second sum; M1 and M5 keep their factors, which is how the identity is read. The left side is C11 itself, a*e + b*g, with the zero difference the equality form demands. c and f do not occur in this entry; they enter the other three.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (a*e + b*g) - (0*0) = ((a+d)*(e+h) + d*g + b*g + b*h) - ((a+b)*h + d*e + d*g + d*h)
+steps:
+  intros
+  identity
+
+=== strassen_c12
+source: the (1,2) entry of Strassen's product: C12 = M3 + M5, with M3 = a(f-h) and M5 = (a+b)h. M3's second factor carries a difference, so it is written out as a*f - a*h and that -a*h is the right side's second sum; M5 keeps its factor. The left side is C12 itself, a*f + b*h, with the zero difference the equality form demands. The a*h the two products share appears on both sides rather than cancelling inside a term.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (a*f + b*h) - (0*0) = (a*f + (a+b)*h) - (a*h)
+steps:
+  intros
+  identity
+
+=== strassen_c21
+source: the (2,1) entry of Strassen's product: C21 = M2 + M4, with M2 = (c+d)e and M4 = d(g-e). M4's second factor carries a difference, so it is written out as d*g - d*e and that -d*e is the right side's second sum; M2 keeps its factor. The left side is C21 itself, c*e + d*g, with the zero difference the equality form demands. The d*e the two products share appears on both sides rather than cancelling inside a term.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (c*e + d*g) - (0*0) = ((c+d)*e + d*g) - (d*e)
+steps:
+  intros
+  identity
+
+=== strassen_c22
+source: the (2,2) entry of Strassen's product: C22 = M1 - M2 + M3 + M6, with M1 = (a+d)(e+h), M2 = (c+d)e, M3 = a(f-h) and M6 = (c-a)(e+f). Two of the four factors carry a difference, so M3 and M6 are written out and their negative terms are gathered on the right side's second sum; M1 and M2 keep their factors. The left side is C22 itself, c*f + d*h, with the zero difference the equality form demands. This is the entry where the most cancels: a*e, a*h, a*f, c*e and d*e each appear on both sides.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (c*f + d*h) - (0*0) = ((a+d)*(e+h) + a*f + c*e + c*f) - ((c+d)*e + a*h + a*e + a*f)
+steps:
+  intros
+  identity
+
+=== clifford_polarization
+source: The polarization identity for the norm this library uses, Q(x, y) = x*x + x*y + y*y: with the symmetric form B(u, v) = x1*x2 + (x1*y2 + x2*y1)/2 + y1*y2, the identity is Q(u + v) = Q(u) + Q(v) + 2*B(u, v), written here as 2*B(u, v) = Q(u + v) - Q(u) - Q(v) so that every term is an integer. Both sides are one polynomial in the four coordinates.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. ((x1 + x2)*(x1 + x2) + (x1 + x2)*(y1 + y2) + (y1 + y2)*(y1 + y2)) - ((x1*x1 + x1*y1 + y1*y1) + (x2*x2 + x2*y2 + y2*y2)) = (2*x1*x2 + x1*y2 + x2*y1 + 2*y1*y2) - 0
+steps:
+  intros
+  identity
+
+=== eisenstein_norm_multiplicative
+source: the norm N(a + b*w) = a*a - a*b + b*b is multiplicative: the product of the two norms is the norm of the product. With w*w = -1 - w, (a + b*w)(c + d*w) = X + Y*w for X = a*c - b*d and Y = a*d + b*c - b*d, and the entry states N(a,b)*N(c,d) = X*X - X*Y + Y*Y with both sides written as one difference. Neither X nor Y can be a term here, because each is itself a difference, so the right side is that expression multiplied out. The left keeps the sums a*a + b*b and c*c + d*d factored, since a product of two differences is not a term either: (a*a + b*b - a*b)*(c*c + d*d - c*d) is written as (a*a + b*b)*(c*c + d*d) + a*b*c*d minus (a*a + b*b)*c*d + a*b*(c*c + d*d). Fully expanded on both sides the two sums are the same sum, so it is the factored left that makes this an entry about multiplicativity and not a proof of nothing.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((a*a + b*b)*(c*c + d*d) + a*b*c*d) - ((a*a + b*b)*c*d + a*b*(c*c + d*d)) = (a*a*c*c + a*a*d*d + b*b*c*c + b*b*d*d + a*b*c*d) - (a*a*c*d + a*b*c*c + a*b*d*d + b*b*c*d)
+steps:
+  intros
+  identity
+
+=== eisenstein_units_preserve_norm
+source: the units of Z[w] act on the lattice by changes of coordinates that leave the norm alone, and this entry states the two that are not trivial. With w*w = -1 - w, multiplication by w sends a + b*w to -b + (a - b)*w, and multiplication by w*w sends it to (b - a) - a*w; each conjunct is the norm a*a - a*b + b*b before and after that change, written out because a - b cannot be a term. The six units are +-1, +-w and +-w*w: +-1 are the identity and the negation, which move no coordinate, and these two are the rotations by a third of a turn. What this entry does not prove, and cannot in this surface, is that there are exactly six: that every solution of a*a - a*b + b*b = 1 is one of them needs a bounded search over the integers or an order argument, and the surface has neither. So it is the direction that the units have norm 1 and act by norm-preserving coordinate changes, not the direction that nothing else has norm 1.
+state: closed steps=5 aux_vars=2
+script 1
+goal: forall a. forall b. ((a*a + b*b) - (a*b) = (a*a + b*b + a*b) - (2*(a*b))) /\ ((a*a + b*b) - (a*b) = (b*b + a*a + a*a + a*b) - (2*(a*b) + a*a))
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== eisenstein_divmod_instance
+source: one division with remainder in Z[w], in the table's own vocabulary: the divisor is 2, the point is 3 + 2*w, and the corner taken is 1 + w. `R1` and `R2` are the two coordinate remainders - 1 + 2*1 = 3 and 0 + 2*1 = 2 - so the remainder is 1 + 0*w, and `NormZ` reads its norm as 1 and the divisor's as 4. The bound is the hexagonal one, 3*N(remainder) <= N(divisor), which here is 3 <= 4 with the witness 1. This is one instance and not the theorem: the general statement needs the nearest point of 2*Z[w] for an arbitrary point, which is a case split on the two coordinates' remainders, each 0 or 1, and then the norm comparison. The case split is what the surface has not got; `divmod_sandwich_lower` and `divmod_sandwich_upper` show the shape that arithmetic takes once a case is fixed.
+state: closed steps=10 aux_vars=0
+script 1
+goal: ((R1(3, 2, 1, 1) /\ R2(2, 2, 1, 0)) /\ (NormZ(1, 0, 0, 0, 1) /\ NormZ(2, 0, 0, 0, 4))) /\ (3*1 <= 4 (witness 1))
+steps:
+  and_intro
+  and_intro
+  and_intro
+  identity
+  identity
+  and_intro
+  identity
+  identity
+  exists 1
+  identity
+
+=== eisenstein_seven_splits
+source: 7 splits in Z[w]. It is 1 mod 3, and 7 = (3 + w)*(2 - w), where the two factors are conjugates: the conjugate of 3 + w is 3 + w*w, which is 2 - w because w*w = -1 - w. With that same rule the product's coordinates are the multiplication rule's, a*c - b*d and a*d + b*c - b*d, at (a, b) = (3, 1) and (c, d) = (2, -1): the first is 3*2 + 1*1, because -b*d is +1*1 when d is negative, and the second is -3*1 + 1*2 + 1*1, which vanishes because its two contributions are equal - that equality is the second conjunct, since a coordinate that vanishes has no numeral to be equal to. The third conjunct is the norm of the two factors, 3*3 - 3*1 + 1*1 and 2*2 + 2*1 + 1*1, and they are equal at 7, which is the split stated as a norm: 7 = N(3 + w) = (3 + w)*(2 - w). Every side here is a numeral, so each conjunct is an arithmetic identity and the entry is one constant fact rather than a family - what it is not is a rearrangement, because the coordinates and the norm are computed out from the rule rather than asserted. N(7) = 49 = 7*7 follows from the third conjunct and is not a fourth: 49 = 49 states nothing the equality of the two norms has not already said.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((3*2 + 1*1 = 7) /\ (3*1 = 1*2 + 1*1)) /\ ((3*3 + 1*1) - (3*1) = ((2*2 + 1*1) + (2*1)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_distributivity
+source: the multiplication is distributive over addition: (alpha + beta)*gamma = alpha*gamma + beta*gamma, coordinate by coordinate. Addition of ring elements is a sum of coordinates and a sum is a term, so the left keeps (a + c) and (b + d) factored and the right is the two products added with their terms multiplied out - and that is what makes this entry possible where associativity is not. A legal term is built from numerals, variables, + and *, so every term has non-negative coefficients and the only factoring it can hold is a product of sums; a ring coordinate is a difference, so nothing that carries a ring element can stay factored. Both sides of (alpha*beta)*gamma = alpha*(beta*gamma) therefore expand to one polynomial - measured term for term: a*c*e + b*d*f - b*d*e - a*d*f - b*c*f in the first coordinate and a*c*f + a*d*e + b*c*e - b*d*e - a*d*f - b*c*f in the second - and that law has no entry here because the only statement of it is a sum equal to itself. `eisenstein_norm_multiplicative` has this entry's shape for the same reason: (a*a + b*b)*(c*c + d*d) is a product of sums.
+state: closed steps=9 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ((a+c)*e - (b+d)*f = (a*e + c*e) - (b*f + d*f)) /\ (((a+c)*f + (b+d)*e) - (b+d)*f = (a*f + c*f + b*e + d*e) - (b*f + d*f))
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== sub_shift
+source: subtraction is carried as a pair of naturals, `a - b` being the integer the pair stands for, and a pair is that integer up to a common shift: `a - b` and `(a + s) - (b + s)` are the same. The elaboration turns each side into `a + (b + s)` and `(a + s) + b`, which are one polynomial.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall s. a - b = (a + s) - (b + s)
+steps:
+  intros
+  identity
+
+=== sub_pair_cancel
+source: the pair `(a + b, b)` is the integer `a`: the second coordinate cancels against the sum, which is what lets a difference be read off a pair without a subtraction. Both sides elaborate to `a + b`.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (a + b) - b = a - 0
+steps:
+  intros
+  identity
+
+=== sub_self
+source: the diagonal is the zero of the encoding: `a - a` and `0 - 0` are the same integer, and both sides elaborate to `a + 0`.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. a - a = 0 - 0
+steps:
+  intros
+  identity
+
+=== two_squares_product
+source: the product of two sums of two squares is a sum of two squares, expanded: (x1*x1 + y1*y1)*(x2*x2 + y2*y2) = (x1*x2)^2 + (y1*y2)^2 + (x1*y2)^2 + (y1*x2)^2, because the two cross terms of the squares cancel. It is the polynomial shadow of the multiplicativity of the norm x*x + y*y, and it is only that: no unit and no product of pairs is named here, because the tree has no name for that product, and this entry does not state the multiplicativity of any norm.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. (x1*x1 + y1*y1)*(x2*x2 + y2*y2) = (x1*x2)*(x1*x2) + (y1*y2)*(y1*y2) + (x1*y2)*(x1*y2) + (y1*x2)*(y1*x2)
+steps:
+  intros
   identity
