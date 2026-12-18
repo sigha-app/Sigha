@@ -23,7 +23,6 @@
 //! No kernel rule is added and no trusted list moves.
 
 use crate::kernel::{Error, Term, Thm};
-use crate::show;
 
 /// A dual number `re + eps_part*eps`, over the naturals.
 #[derive(Clone)]

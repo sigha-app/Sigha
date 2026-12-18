@@ -15,6 +15,7 @@
 
 use crate::kernel::{Error, Term, Thm};
 use crate::recorder::{add_congr, refl, succ_congr, sym};
+#[cfg(test)]
 use crate::show;
 use crate::term_ops::{add_parts, mul_parts};
 

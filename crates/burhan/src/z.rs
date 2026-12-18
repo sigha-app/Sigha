@@ -16,7 +16,6 @@
 
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, imp_elim, imp_intro, refl, sym};
-use crate::show;
 
 
 
