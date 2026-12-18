@@ -115,6 +115,11 @@ The measured consequence: the witness form of antisymmetry above parses and refu
 cancelling - the norm's own symmetry, `N(x,y) = N(y,x)`, 3 steps, aux 2. A theorem the
 surface cannot name is a rule only the Rust code has, and that is what these three cells are.
 
+The proportionality family is the same row again, measured: `a*d = b*c` gives `c*b = d*a` only
+through `rewrite` (22 steps for a one-line move, because `assumption` cannot match the two
+terms), and transitivity and scaling refuse at `identity` outright. Three statements, one gap.
+
+
 ## The corner: four identities and a coverage check, no rotation
 
 The corner's proof is the four identities and nothing else: `region_sharp_a`, `region_sharp_b`,
