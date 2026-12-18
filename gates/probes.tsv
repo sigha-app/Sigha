@@ -139,6 +139,7 @@ grassmann_add_right	script	grassmann_add_right	7	closed		the exterior product is
 # polynomial identity, so both are `intros` and `identity`; the counts are the
 # prediction the integer entries give, and the gate is what measures them.
 gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged, written with the reduced discriminant expanded because the grammar has no subtraction inside a term
+gauss_reduction_inverse	script	gauss_reduction_inverse	4	closed		the inverse of the reduction step: [a, b, c] -> [a, b+2a, c+b+a] leaves the discriminant b*b - 4*a*c unchanged, and the square's cross and square terms cancel against the product's
 clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
 
 # Subtraction, in the pair encoding the tree already uses: a difference is a pair

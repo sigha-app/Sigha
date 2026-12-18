@@ -936,6 +936,15 @@ steps:
   intros
   identity
 
+=== gauss_reduction_inverse
+source: the inverse of the Gauss reduction step. Reduction runs [a, b, c] -> [a, b-2a, c-b+a]; backwards it runs [a, b, c] -> [a, b+2a, c+b+a], and the discriminant b*b - 4*a*c is unchanged by that direction too. Both sides are differences, so the grammar takes it as written: (b + 2*a)*(b + 2*a) - 4*a*(c + b + a) expands to b*b + 4*(a*b) + 4*(a*a) - 4*a*c - 4*(a*b) - 4*(a*a), and the 4*a*b and 4*a*a terms cancel between the square and the product.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. (b + 2*a)*(b + 2*a) - 4*a*(c + b + a) = b*b - 4*a*c
+steps:
+  intros
+  identity
+
 === clifford_polarization
 source: The polarization identity for the norm this library uses, Q(x, y) = x*x + x*y + y*y: with the symmetric form B(u, v) = x1*x2 + (x1*y2 + x2*y1)/2 + y1*y2, the identity is Q(u + v) = Q(u) + Q(v) + 2*B(u, v), written here as 2*B(u, v) = Q(u + v) - Q(u) - Q(v) so that every term is an integer. Both sides are one polynomial in the four coordinates.
 state: closed steps=5 aux_vars=4
