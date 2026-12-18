@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::map::{self, out};
+use crate::map::{self, out, Sources, Tree};
 use crate::scan::mask;
 
 pub fn graph_run(args: &[String]) -> i32 {
