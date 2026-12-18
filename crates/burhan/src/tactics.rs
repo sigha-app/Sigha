@@ -195,7 +195,6 @@ pub enum Side {
 /// The same, with the equation read the other way: `sym` at the leaf.
 
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::term_ops::{add_parts, mul_parts, apply_parts};
 
 // --- The goal stack --------------------------------------------------------
 

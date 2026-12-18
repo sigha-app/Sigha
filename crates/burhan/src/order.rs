@@ -5,7 +5,6 @@
 //! the equation behind it, so the only rules involved are `le_intro`,
 //! `le_elim` and the arithmetic in `show`.
 
-use crate::at;
 use crate::kernel::{Error, Term, Prop, Thm};
 
 fn split(t: &Thm) -> Result<(Term, Term, Term), Error> {

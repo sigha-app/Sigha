@@ -113,9 +113,7 @@
 // kernel's own and writes down that they happened - so no statement and no law
 // changes; what changes is that the derivation is written down.
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::kernel::subst_var as subst;
-use crate::{divmod, order, show};
-use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
+use crate::term_ops::add_parts;
 
 /// `4*(k*k + (v+k)*v) = ((v+k)+v)*((v+k)+v) + 3*(k*k)`: four times the norm is a
 /// sum of two squares.

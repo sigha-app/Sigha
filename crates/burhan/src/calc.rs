@@ -31,10 +31,8 @@
 
 use crate::artifact::{self, Report};
 use crate::attempt::{self, Attempt};
-use crate::defs::Defs;
 use crate::kernel::Prop;
-use crate::elaborate;
-use crate::source::{self, Binder, Term};
+use crate::source::{self, Term};
 use crate::tactics::Goal;
 
 /// Which of the tree's two proving layers closed the statement.

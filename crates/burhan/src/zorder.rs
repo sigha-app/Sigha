@@ -17,7 +17,6 @@
 //! so nothing here is a normal form a search found.
 
 use crate::kernel::{Term, Prop};
-use crate::order;
 
 /// `ZLe(a, b, c, d, k)`: `a - b` is at most `c - d`, and `k` is the difference.
 ///

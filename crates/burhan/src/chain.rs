@@ -10,11 +10,9 @@
 //! was asked to believe.
 #![allow(dead_code)]
 
-use crate::defs::Defs;
 use crate::kernel::*;
-use crate::{kernel, order, show};
+use crate::show;
 use crate::term_ops::{add_parts, mul_parts, apply_parts};
-use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {

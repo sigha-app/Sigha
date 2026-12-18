@@ -5,7 +5,6 @@
 
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::*;
-use crate::order::*;
 
 /// The five arguments of a division, if the proposition is that conjunction.
 ///

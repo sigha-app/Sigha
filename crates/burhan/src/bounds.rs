@@ -21,10 +21,7 @@
 //! bound at that site is a source check, and it belongs in the test that names
 //! the site (see `tests/bounds.rs`).
 
-use crate::divmod;
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::order;
-use crate::pow;
 
 /// The largest value a field of `bits` bits carries.
 pub fn top(bits: u32) -> Result<u128, Error> {

@@ -11,8 +11,7 @@
 //! journeys.
 
 use crate::kernel::Term;
-use crate::show::{};
-use crate::term_ops::{add_parts, mul_parts};
+use crate::term_ops::add_parts;
 
 /// The atoms of a sum, left to right.
 fn atoms(t: &Term) -> Vec<Term> {

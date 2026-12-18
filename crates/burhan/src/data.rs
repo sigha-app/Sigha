@@ -35,7 +35,9 @@
 //! rather than a lambda, and the generated recursor is the pair (premises in
 //! `induction_on`, cases in `normalize`) instead of one higher-order constant.
 
-use crate::kernel::{self, Error, Term, Prop, Thm};
+use crate::kernel::{self, Error, Term};
+#[cfg(test)]
+use crate::kernel::Prop;
 use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
 
 /// The most iota steps `normalize` takes before it refuses.
