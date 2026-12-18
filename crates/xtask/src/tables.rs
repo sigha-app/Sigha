@@ -1,12 +1,20 @@
 //! `cargo xtask tables --check`: every check that reads the tree against a
 //! committed list, in one command.
 //!
-//! Six checks have the same shape: walk the tree, compare what they found with a
+//! Seven checks have the same shape: walk the tree, compare what they found with a
 //! file in git, and refuse a disagreement in both directions. They are `laws`
 //! (the source-shape lists), `probes` (the probe rows, and the tree they name),
 //! `fixtures` (a declared format and its sample), `checks-wired` (a check and the
 //! workflow that runs it), `lanes` (the generated lane page) and `generated` (a
 //! file that is a function of the tree, and must not be in it).
+//!
+//! The seventh is `library-page --check`: it runs every entry in the library and
+//! refuses one that does not build, one whose stated steps disagree with its proof,
+//! and one that no area claims. The page itself is written to `target/docs/` and not
+//! committed, for the reason `generated` gives, so what is guarded is the generator
+//! rather than a copy of its output. Measured on 18 December 2026 on `dfbe88df`: it
+//! costs 12.2 s, and it is here rather than in a step of its own because a page the
+//! owner reads is worth a guard on every pull request.
 //!
 //! This is a step, not an aggregate. It keeps no per-tree record, resumes
 //! nothing, narrows nothing and refuses nothing: each command is still reachable
@@ -24,13 +32,14 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 6] = [
+const CHECKS: [(&str, &str); 7] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("probes", "the probe rows, and the tree they name"),
     ("fixtures", "every declared format has a real fixture"),
     ("checks-wired", "every --check a workflow runs, or the reason it does not"),
     ("lanes", "the generated lane page is well formed"),
     ("generated", "the files a function of the tree are absent from it"),
+    ("library-page", "every entry in the library is classified and its cost measured"),
 ];
 
 const USAGE: &str = "usage: cargo xtask tables --check";
@@ -68,6 +77,7 @@ pub fn run(args: &[String]) -> i32 {
             "checks-wired" => crate::wiring::run(&["--check".to_string()]),
             "lanes" => crate::lanes::run(&["--check".to_string()]),
             "generated" => crate::generated::run(&["--check".to_string()]),
+            "library-page" => crate::library_page::run(&["--check".to_string()]),
             other => {
                 eprintln!("tables: `{other}` is in the list and has no command");
                 return 2;
