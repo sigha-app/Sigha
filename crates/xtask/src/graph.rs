@@ -118,8 +118,6 @@ pub struct Graph {
     /// Modules whose file has a glob import. A glob brings names in with no edge
     /// written, so every count that passes through one is a lower bound.
     pub glob_modules: BTreeSet<String>,
-    /// How many glob imports each of those modules has.
-    pub glob_counts: BTreeMap<String, usize>,
     /// How sure each module edge is, by (from, to).
     pub confidence: BTreeMap<(String, String), Confidence>,
     /// Path expressions that named a local module and did not resolve.
@@ -196,7 +194,6 @@ pub fn build(root: &Path) -> Result<Graph, String> {
     let mut use_edges: BTreeSet<(String, String)> = BTreeSet::new();
     let mut path_edges: BTreeSet<(String, String)> = BTreeSet::new();
     let mut glob_modules: BTreeSet<String> = BTreeSet::new();
-    let mut glob_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut unresolved_paths: Vec<(String, String, String)> = Vec::new();
     let mut confidence: BTreeMap<(String, String), Confidence> = BTreeMap::new();
     let mut unresolved: Vec<(String, String, String)> = Vec::new();
@@ -271,7 +268,6 @@ pub fn build(root: &Path) -> Result<Graph, String> {
                     if path.contains('*') {
                         globs += 1;
                         glob_modules.insert(module_path.clone());
-                        *glob_counts.entry(module_path.clone()).or_default() += 1;
                         continue;
                     }
                     match resolve_path(module_path, &path, found, &crates_here, &all_modules, krate) {
@@ -306,7 +302,6 @@ pub fn build(root: &Path) -> Result<Graph, String> {
         use_edges,
         path_edges,
         glob_modules,
-        glob_counts,
         unresolved_paths,
         unresolved,
         globs,

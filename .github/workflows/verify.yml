@@ -245,7 +245,7 @@ jobs:
           # Each check keeps its own log and its exit code and wall clock land in a
           # status file, so a red one names itself in the table below and its output
           # follows it; the step's verdict is the union, not the first failure.
-          cargo build --offline --quiet -p xtask -p sigha-cli
+          cargo build --offline --quiet -p xtask -p sigha-cli -p burhan
           cargo test --offline --quiet -p burhan --no-run
           out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
           jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
