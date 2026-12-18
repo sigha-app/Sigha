@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 172 entries.
+# 173 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1977,3 +1977,23 @@ steps:
     identity
   trans
 source: the witness the over-half case of the rounding lemma needs, with the same j it is handed. From S(r) + k2 = S(b) the successor is stripped to r + k2 = b; from S(b) + j = 2*r the hypothesis reduces to S(b + j) = r + r; substituting b and bridging S((r + k2) + j) to r + ((k2 + j) + 1) by identity puts the premise of 171_cancel_common_summand in the frame, and the cancellation gives (k2 + j) + 1 = r. The goal (1 + k2) + j = r is the same polynomial, and trans through that identity closes it. WHAT THIS DOES NOT SAY: it does not give the witnesses qp, qm, wp, wm of the rounding lemma itself, only that the j handed in survives the halving; and it is stated over the naturals, so the sign the over-half case carries is in the caller, not here.
+
+=== 173_under_half_with_zero
+state: closed steps=38 aux_vars=5
+script 1
+goal: forall a. forall s. forall b. forall d. forall k. (a = s + d) -> (2*d + k = S(b)) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  exists 0
+  exists 0
+  exists d
+  exists 0
+  exists k
+  and_intro
+  rewrite a = s + d
+  identity
+  and_intro
+  identity
+  norm
+  assumption
+source: the under-half sheet of the rounding lemma, with the zero case inside it rather than beside it. The interface is the witness `d` of `a = s + d`, and nothing here asks `d` to be a successor or to be strictly positive: at `d = 0` the same five witnesses qp = qm = wm = 0, wp = d, k2 = k are valid, because the first conjunct becomes a = d + s, which is the hypothesis up to commutativity, and the third becomes 2*d + k = S(b), which is the second hypothesis after norm reduces d + 0. WHAT THIS DOES NOT SAY: it is the under-half case only, the branch where the remainder has not passed the halfway point; it takes 2*d + k = S(b) as given and does not produce that equation; and it says nothing about the over-half branch, whose witness is a different one.
