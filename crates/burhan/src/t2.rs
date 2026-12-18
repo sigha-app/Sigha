@@ -16,7 +16,6 @@
 use crate::kernel::{Error, Term, Thm};
 use crate::recorder::{add_congr, refl, succ_congr, sym};
 use crate::show;
-use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
 /// The printed shape of a term, which is the order the factors are put in.

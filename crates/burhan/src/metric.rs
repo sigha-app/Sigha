@@ -31,7 +31,6 @@ use crate::affine::{int_add, int_mul, int_neg, Int};
 use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_intro, refl, sym};
 use crate::show;
-use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
 /// An element `a + bw` of `Z[w]`: the coefficient of `1` and the coefficient of

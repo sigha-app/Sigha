@@ -51,7 +51,6 @@ use crate::kernel::{Error, Term, Thm};
 use crate::numeral::Op;
 use crate::recorder::{add_congr, all_intro, refl, sym, trans};
 use crate::show;
-use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
 /// An integer: `first - second`.

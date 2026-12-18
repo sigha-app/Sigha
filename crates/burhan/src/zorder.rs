@@ -20,7 +20,6 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::recorder::{add_congr, all_elim, all_intro, and_intro, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym};
 use crate::order;
 use crate::show;
-use crate::recorder::nat_env;
 
 /// `ZLe(a, b, c, d, k)`: `a - b` is at most `c - d`, and `k` is the difference.
 ///
