@@ -12,7 +12,6 @@
 
 use crate::bounds;
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::numeral::Op;
 use crate::pow;
 use crate::recorder::*;
 
