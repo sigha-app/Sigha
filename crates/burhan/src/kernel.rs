@@ -515,6 +515,37 @@ impl Env {
                 // is taken as a value and cached below rather than returned: a
                 // return here would leave every reduced application out of the table,
                 // which is what the first cut did and why it measured as no change.
+                // A literal fast path: `add` and `mul` on two numerals are their
+                // sum and product, and unfolding the Peano recursion to find that
+                // out builds a tower one successor deep per unit - a numeral of a
+                // few thousand then aborts on the recursive drop, and every numeral
+                // costs n reductions instead of one. The recursion's own answer is
+                // this literal, so nothing is decided here that the clauses did not
+                // already decide; the overflow case falls through to the recursion,
+                // which refuses exactly as it did.
+                //
+                // Guarded on `zero_is_nat`, which only `Env::nat()` sets: a table
+                // whose `add` is not Peano addition must not take this path.
+                if self.zero_is_nat && args.len() == 2 {
+                    if let (Some(name), Term::Lit(a), Term::Lit(b)) =
+                        (head.head(), &args[0], &args[1])
+                    {
+                        let fast = match name {
+                            "add" => a.checked_add(*b),
+                            "mul" => a.checked_mul(*b),
+                            _ => None,
+                        };
+                        if let Some(v) = fast {
+                            *red += 1;
+                            if *red > FUEL {
+                                return Err(Error::Shape(
+                                    "identity: the definition did not terminate",
+                                ));
+                            }
+                            return Ok(Term::Lit(v));
+                        }
+                    }
+                }
                 let mut reduced = None;
                 if let Some(name) = head.head() {
                     if let Some(def) = self.fns.get(name).cloned() {
