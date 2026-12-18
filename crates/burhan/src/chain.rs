@@ -10,7 +10,6 @@
 //! was asked to believe.
 #![allow(dead_code)]
 
-use crate::numeral::Op;
 use crate::defs::Defs;
 use crate::kernel::*;
 use crate::{kernel, order, show};

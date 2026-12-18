@@ -31,7 +31,6 @@
 //!   different sentences and only the second one is true.
 
 use crate::kernel::{self, Env, Error, Term, Prop, Thm};
-use crate::numeral::Op;
 
 /// One kernel rule as an artifact names it: the name, how many term-or-prop
 /// arguments it takes, and how many premises.
