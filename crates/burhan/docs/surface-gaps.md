@@ -120,6 +120,34 @@ through `rewrite` (22 steps for a one-line move, because `assumption` cannot mat
 terms), and transitivity and scaling refuse at `identity` outright. Three statements, one gap.
 
 
+## A binder's type: three places, one of them in the kernel
+
+"Let a script's `forall` bind a declared inductive type" is not one bit, and the count is
+what this row is for. `forall o : Bool. o = o` needs three places to agree:
+
+- the reader, which today takes `forall <name>.` and nothing else, so the annotation has to
+  be read (`crates/burhan/src/script.rs`, `parse_goal`; the annotation is read and checked
+  as of the `Nat`-only commit, and any other name is refused there by name);
+- an environment in `burhan` that declares the type, because the elaborator is handed
+  `data::Env::new()` - an empty one - so no inductive is in scope for `o : Bool`. The type
+  itself already exists in the artifact format: `inductive Bool` with `ctor Bool true`,
+  `crates/burhan/src/artifact.rs:1244-1245`;
+- the split, and this one is in the kernel: `T::Cases` and `T::CasesOn`
+  (`crates/burhan/src/kernel.rs:3397` and `:3465`) both go through `constructor_split`
+  (`kernel.rs:2389`), which splits zero/succ and nothing else. No binder carries a type
+  anywhere - `Prop::All` holds a name and `Hyp::Var` holds a `String` - so `cases o` on a
+  `Bool` binder would split it as a `Nat` and prove the wrong thing, silently.
+
+So the change is the annotation, the environment's signature, and `constructor_split`
+reading the variable's type from the environment instead of assuming `Nat`.
+
+The environment cannot come from `burhan-parse`: `crates/burhan-parse` declares the AXML
+reader's own five types (`Byte`, `Bytes`, `Nat`, `Res`, `State`) and six definitions, and it
+has `burhan` as a **dev-dependency**, so `burhan` calling `burhan_parse::env()` would cycle
+and would put a format model in the proof language. The environment has to be declared
+inside `burhan`.
+
+
 ## The corner: four identities and a coverage check, no rotation
 
 The corner's proof is the four identities and nothing else: `region_sharp_a`, `region_sharp_b`,
