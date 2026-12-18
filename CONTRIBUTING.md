@@ -794,3 +794,78 @@ The tree is full of both kinds and they read the same: a commit says "1,645 cast
 estimate). Nothing in the sentence tells the reader which one to re-run and which
 one to argue with. The word is the whole rule; a gate would have to parse prose,
 and the point is the author knowing which one they are writing.
+
+## What the surface can and cannot say
+
+Three things a script writer learns the hard way, each measured rather than
+remembered.
+
+**`rewrite` spends the newest hypothesis, in the direction it is written.** A
+bare `rewrite` reads the last hypothesis and rewrites one occurrence; the named
+form `rewrite a = b` finds any matching hypothesis and will spend it more than
+once. A proof that needs two substitutions, one after the other, therefore needs
+a `have` between them: the first `rewrite` changes the goal, and the second needs
+a hypothesis whose sides still match what the goal now says.
+
+**No tactic searches for a witness.** `cases` and `obtain` are elimination, not
+search: they take a variable or a hypothesis apart and hand you the pieces.
+`euclidean_division` does not look for a quotient - it cases the dividend and
+carries the quotient it found through the induction. A proof that needs a
+witness writes it down, and the cost of writing it down is the cost of the
+proof.
+
+**`induction` substitutes into the statement; `cases` eliminates.** `induction`
+on a statement with another variable still quantified refuses with "captured by
+a binder", because the induction hypothesis has to be about the same statement.
+`cases` on a variable eliminates it and gives the strong hypothesis quantified
+over the rest. For a statement with two variables, `cases` on one of them is the
+step that works, and `induction` is the step that refuses.
+
+## A measurement record: the Z[ω] rounding lemma
+
+The library entry this was written for is not in the patch. The measurement is,
+because it is what the entry will rest on.
+
+The statement, unified pair form:
+
+    forall a. forall s. forall b. exists qp. exists qm. exists wp. exists wm. exists k.
+      ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k = S(b)))
+
+Three of its four cases close:
+
+  zero (a = s)                  12 kernel steps, 2 auxiliary variables
+  positive under half (a = s+d) 24 kernel steps, 3 auxiliary variables
+  negative under half (s = a+e) 24 kernel steps, 3 auxiliary variables
+
+The over-half case reduces to cancelling a common term: from
+`S(r) + k2 = S(b)` and `S(b) + j = 2*r`, conclude `(1 + k2) + j = r`. Written in
+the general form that cancellation is
+
+    forall a. forall x. forall b. (a + x = a + b) -> (x = b)
+
+and its base case closes in four steps:
+
+    intros; cases a; norm; assumption
+
+`norm` normalises every equation hypothesis in the frame, in place, pushing a
+reduced copy - `crates/burhan/src/kernel.rs:4037-4079` - so `0 + x = 0 + b`
+becomes `x = b` and the goal is already there. When the goal comes out with its
+sides the other way round, `symmetry` closes it: the base case of
+`forall r. forall x. (r + x = r + r) -> (x = r)` is `x = 0` against a hypothesis
+`0 = x`, and `norm; symmetry` closes it where `norm; assumption` does not,
+because `assumption` wants the equation the same way round.
+
+The successor case is the one still open. `cases a` gives the strong hypothesis
+`forall a. (a + x = a + b) -> (x = b)`; `norm` brings the successor hypothesis
+to `S(a + x) = S(a + b)`; `no_confusion` reads that as `a + x = a + b` and puts
+it in the frame. What remains is applying the strong hypothesis to that equation
+- `all_elim` at `a`, then `imp_elim` - and the script for that is not written
+yet. The step is not missing from the kernel: the rule that strips the successor
+is rule 23, `nat_no_confusion`, and the `no_confusion` tactic reaches both of its
+halves.
+
+Two things this record is not. It is not a claim that the rounding lemma is
+proved. And it is not a claim that the surface cannot unfold a clause in a
+hypothesis: an earlier draft of this section said that, on the strength of a test
+whose goal did not follow from its hypothesis, and the test proved nothing about
+the hypotheses at all. `norm` has normalised the frame since it was written.
