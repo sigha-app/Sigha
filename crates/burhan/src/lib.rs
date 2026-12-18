@@ -10,7 +10,6 @@
 
 pub mod artifact;
 pub mod attempt;
-pub mod bridge;
 pub mod calc;
 pub mod cells;
 pub mod chain;
