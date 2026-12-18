@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 173 entries.
+# 174 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1997,3 +1997,23 @@ steps:
   norm
   assumption
 source: the under-half sheet of the rounding lemma, with the zero case inside it rather than beside it. The interface is the witness `d` of `a = s + d`, and nothing here asks `d` to be a successor or to be strictly positive: at `d = 0` the same five witnesses qp = qm = wm = 0, wp = d, k2 = k are valid, because the first conjunct becomes a = d + s, which is the hypothesis up to commutativity, and the third becomes 2*d + k = S(b), which is the second hypothesis after norm reduces d + 0. WHAT THIS DOES NOT SAY: it is the under-half case only, the branch where the remainder has not passed the halfway point; it takes 2*d + k = S(b) as given and does not produce that equation; and it says nothing about the over-half branch, whose witness is a different one.
+
+=== 174_under_half_below
+state: closed steps=40 aux_vars=5
+script 1
+goal: forall a. forall s. forall b. forall e. forall k. (s = a + e) -> (2*e + k = S(b)) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  exists 0
+  exists 0
+  exists 0
+  exists e
+  exists k
+  and_intro
+  rewrite s = a + e
+  identity
+  and_intro
+  identity
+  norm
+  assumption
+source: the other side of the under-half case, the one whose witness points the other way: `s = a + e`, so the difference sits on the left and the sheet carries wm = e where its mirror carries wp = d. The witnesses are qp = qm = wp = 0, wm = e, k2 = k, and again nothing asks `e` to be a successor, so e = 0 is inside this case too. WHAT THIS DOES NOT SAY: it is the under-half branch and it takes 2*e + k = S(b) as given; the over-half branch, where the remainder has passed the halfway point, has a different witness and is not here.
