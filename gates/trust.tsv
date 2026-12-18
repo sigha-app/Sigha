@@ -1,24 +1,17 @@
-# The trust ratchet: four numbers, and each one has a direction.
+# The trust ratchet: four numbers, each with the reason written on its row.
 #
-# `proved` is the library entries whose `state:` is `closed`, and it may only go
-# up: an entry that left the library is a proof the tree no longer has.
-#
-# `kernel_rules` is the kernel's rules, and it may only go down: a rule the
-# checker accepts without proving it is a decision and not a measurement.
-#
-# `named` is the rows of the limits register that carry a reason on them, and it
-# has no pin: a row that stops being unnamed has improved, and a row that gains a
-# reason without leaving the register has not moved the debt either way.
-#
-# `unnamed` is the rows classed `none: unrecorded` - sites in the code nobody has
-# examined - and it may only go down. A pull request that adds a comparison or a
-# `checked_` call without a reason raises it and is refused; the way down is the
-# way to a better number.
+# `proved` may only go up, `kernel_rules` and `unnamed` may only go down, and
+# `named` is recorded and pinned nowhere: a row that stops being unnamed has
+# improved, and one that gains a reason without leaving the register has moved
+# nothing. Every row carries the sentence that says what it holds, because a
+# number that moves without one is a number that moved silently.
 #
 # One number alone can be gamed - add trivial entries, drop a rule - so all four
-# are printed together and every direction is pinned.
+# are printed together and every direction is pinned. A row whose number has to
+# move in the allowed direction is edited by hand, reason and all; `--write`
+# records the counts and keeps each row's existing sentence.
 # Written by `cargo xtask trust --write`.
-proved	170
-kernel_rules	24
-named	97
-unnamed	548
+proved	170	the library entries that state a claim and close it
+kernel_rules	24	the rules the checker accepts without proving them
+named	97	limits rows that carry a reason of their own
+unnamed	548	limits rows nobody has examined

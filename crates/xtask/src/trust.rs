@@ -108,53 +108,63 @@ pub fn run(args: &[String]) -> i32 {
 
     if write {
         let previous = ratchet(&root).unwrap_or_default();
-        if let Some(&(pv, pa, pu)) = previous.get(RATCHET) {
-            if closed < pv {
+        if let Some(p) = previous.get("proved") {
+            if closed < p.value {
                 eprintln!(
-                    "trust: proved fell from {pv} to {closed}; a closed entry that left the library is a proof the tree no longer has, and recording it would hide that"
-                );
-                return 1;
-            }
-            if rules.values().sum::<usize>() > pa {
-                eprintln!(
-                    "trust: kernel rules rose from {pa} to {}; a rule the checker accepts without proving it is a decision, not a measurement",
-                    rules.values().sum::<usize>()
-                );
-                return 1;
-            }
-            if unrecorded > pu {
-                eprintln!(
-                    "trust: unnamed rose from {pu} to {unrecorded}; a limits row nobody examined is debt, and recording it would write the debt down as the baseline"
+                    "trust: proved fell from {} to {closed}; a closed entry that left the library is a proof the tree no longer has, and recording it would hide that",
+                    p.value
                 );
                 return 1;
             }
         }
+        if let Some(p) = previous.get("kernel_rules") {
+            if rules.values().sum::<usize>() > p.value {
+                eprintln!(
+                    "trust: kernel rules rose from {} to {}; a rule the checker accepts without proving it is a decision, not a measurement, and the row's reason has to be rewritten by hand",
+                    p.value,
+                    rules.values().sum::<usize>()
+                );
+                return 1;
+            }
+        }
+        if let Some(p) = previous.get("unnamed") {
+            if unrecorded > p.value {
+                eprintln!(
+                    "trust: unnamed rose from {} to {unrecorded}; a limits row nobody examined is debt, and recording it would write the debt down as the baseline",
+                    p.value
+                );
+                return 1;
+            }
+        }
+        let reason = |name: &str, fallback: &str| -> String {
+            previous
+                .get(name)
+                .map(|p| p.reason.clone())
+                .unwrap_or_else(|| fallback.to_string())
+        };
         let text = format!(
-            "# The trust ratchet: four numbers, and each one has a direction.\n\
+            "# The trust ratchet: four numbers, each with the reason written on its row.\n\
              #\n\
-             # `proved` is the library entries whose `state:` is `closed`, and it may only go\n\
-             # up: an entry that left the library is a proof the tree no longer has.\n\
-             #\n\
-             # `kernel_rules` is the kernel's rules, and it may only go down: a rule the\n\
-             # checker accepts without proving it is a decision and not a measurement.\n\
-             #\n\
-             # `named` is the rows of the limits register that carry a reason on them, and it\n\
-             # has no pin: a row that stops being unnamed has improved, and a row that gains a\n\
-             # reason without leaving the register has not moved the debt either way.\n\
-             #\n\
-             # `unnamed` is the rows classed `none: unrecorded` - sites in the code nobody has\n\
-             # examined - and it may only go down. A pull request that adds a comparison or a\n\
-             # `checked_` call without a reason raises it and is refused; the way down is the\n\
-             # way to a better number.\n\
+             # `proved` may only go up, `kernel_rules` and `unnamed` may only go down, and\n\
+             # `named` is recorded and pinned nowhere: a row that stops being unnamed has\n\
+             # improved, and one that gains a reason without leaving the register has moved\n\
+             # nothing. Every row carries the sentence that says what it holds, because a\n\
+             # number that moves without one is a number that moved silently.\n\
              #\n\
              # One number alone can be gamed - add trivial entries, drop a rule - so all four\n\
-             # are printed together and every direction is pinned.\n\
+             # are printed together and every direction is pinned. A row whose number has to\n\
+             # move in the allowed direction is edited by hand, reason and all; `--write`\n\
+             # records the counts and keeps each row's existing sentence.\n\
              # Written by `cargo xtask trust --write`.\n\
-             proved\t{closed}\n\
-             kernel_rules\t{}\n\
-             named\t{named}\n\
-             unnamed\t{unrecorded}\n",
-            rules.values().sum::<usize>()
+             proved\t{closed}\t{}\n\
+             kernel_rules\t{}\t{}\n\
+             named\t{named}\t{}\n\
+             unnamed\t{unrecorded}\t{}\n",
+            reason("proved", "the library entries that state a claim and close it"),
+            rules.values().sum::<usize>(),
+            reason("kernel_rules", "the rules the checker accepts without proving them"),
+            reason("named", "limits rows that carry a reason of their own"),
+            reason("unnamed", "limits rows nobody has examined"),
         );
         if let Err(e) = std::fs::write(root.join(RATCHET), text) {
             eprintln!("trust: {RATCHET} could not be written: {e}");
@@ -174,12 +184,12 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let Some(&(pin_proved, pin_rules, pin_unnamed)) = pins.get(RATCHET) else {
-        eprintln!(
-            "trust: {RATCHET} has no proved/kernel_rules/unnamed triple; the ratchet needs all three or it pins nothing"
-        );
-        return 1;
-    };
+    let pin_proved = pins["proved"].value;
+    let pin_rules = pins["kernel_rules"].value;
+    let pin_unnamed = pins["unnamed"].value;
+    for name in ["proved", "kernel_rules", "named", "unnamed"] {
+        println!("trust: pin {name} {} - {}", pins[name].value, pins[name].reason);
+    }
     let mut bad = 0;
     if closed < pin_proved {
         eprintln!(
@@ -300,8 +310,20 @@ fn limit_counts(root: &Path) -> Result<(usize, usize), String> {
     Ok((sites, unrecorded))
 }
 
-/// The pin, read as `name<TAB>number` rows.
-fn ratchet(root: &Path) -> Result<BTreeMap<String, (usize, usize, usize)>, String> {
+/// One pinned number, with the reason written on its row.
+///
+/// The reason is not decoration: a pin that moves without one is a number changed
+/// silently, and the row is where a reader finds out why the ceiling is where it is.
+struct Pin {
+    value: usize,
+    reason: String,
+}
+
+/// The pins, read as `name<TAB>number<TAB>reason` rows.
+///
+/// A row with no reason is refused: the whole point of writing the number down is
+/// that the sentence next to it says what it is holding.
+fn ratchet(root: &Path) -> Result<BTreeMap<String, Pin>, String> {
     let path = root.join(RATCHET);
     if !path.exists() {
         return Err(format!(
@@ -309,35 +331,40 @@ fn ratchet(root: &Path) -> Result<BTreeMap<String, (usize, usize, usize)>, Strin
         ));
     }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{RATCHET} could not be read: {e}"))?;
-    let mut proved = None;
-    let mut kernel_rules = None;
-    let mut unnamed = None;
+    let mut out: BTreeMap<String, Pin> = BTreeMap::new();
     for line in text.lines() {
         if line.starts_with('#') || line.trim().is_empty() {
             continue;
         }
-        let mut parts = line.split('\t');
-        let name = parts.next().unwrap_or("").trim();
+        let mut parts = line.splitn(3, '\t');
+        let name = parts.next().unwrap_or("").trim().to_string();
         let value: usize = parts
             .next()
             .unwrap_or("")
             .trim()
             .parse()
             .map_err(|_| format!("{RATCHET}: `{name}` has no number"))?;
-        match name {
-            "proved" => proved = Some(value),
-            "kernel_rules" => kernel_rules = Some(value),
-            "named" => {} // recorded for a reader, and deliberately not a pin
-            "unnamed" => unnamed = Some(value),
+        let reason = parts.next().unwrap_or("").trim().to_string();
+        if reason.is_empty() {
+            return Err(format!(
+                "{RATCHET}: `{name}` carries no reason; a number that moves without a sentence beside it is a number that moved silently"
+            ));
+        }
+        match name.as_str() {
+            "proved" | "kernel_rules" | "named" | "unnamed" => {
+                out.insert(name, Pin { value, reason });
+            }
             other => return Err(format!("{RATCHET}: `{other}` is not a row this file knows")),
         }
     }
-    match (proved, kernel_rules, unnamed) {
-        (Some(v), Some(r), Some(u)) => Ok(BTreeMap::from([(RATCHET.to_string(), (v, r, u))])),
-        _ => Err(format!(
-            "{RATCHET} needs `proved`, `kernel_rules` and `unnamed`; the ratchet pins all three"
-        )),
+    for needed in ["proved", "kernel_rules", "unnamed"] {
+        if !out.contains_key(needed) {
+            return Err(format!(
+                "{RATCHET} has no `{needed}` row; the ratchet pins proved, kernel_rules and unnamed"
+            ));
+        }
     }
+    Ok(out)
 }
 
 /// The crate directories of the workspace, by name.
