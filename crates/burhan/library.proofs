@@ -561,6 +561,15 @@ steps:
   intros
   identity
 
+=== sine_addition_parametrised
+source: the sine addition law in the rational parametrisation, cleared of denominators. With s = 2*t/(1 + t*t) and c = (1 - t*t)/(1 + t*t), the numerator of s1*c2 + c1*s2 is 2*t1*(1 - t2*t2) + 2*t2*(1 - t1*t1), and the sine of the sum is parametrised at t = (t1 + t2)/(1 - t1*t2) with the same denominator (1 + t1*t1)*(1 + t2*t2), so the law is that the first numerator factors as 2*(t1 + t2)*(1 - t1*t2). No function is named here and no angle appears: what closes is the algebraic identity behind the law.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall t1. forall t2. (2*t1 + 2*t2) - (2*(t1*t2*t2) + 2*(t1*t1*t2)) = (2*(t1 + t2)) - (2*(t1*t2)*(t1 + t2))
+steps:
+  intros
+  identity
+
 === area_branch_ccw
 source: one branch of the doubled area: when the counter-clockwise sum is the larger, the doubled area is their difference, and the witness is the difference itself. The content is the branch - `area_branch_cw` is this statement with the two sums swapped
 state: closed steps=25 aux_vars=6
