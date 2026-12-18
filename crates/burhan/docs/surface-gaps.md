@@ -58,3 +58,22 @@ where the other side mentions it, 4 where the side is not the name, 4 only in a
 hypothesis, 2 only under hypotheses, 2 a disjunct, 1 a conjunct - and of 3,170 pair
 candidates none survived. The tool that measured this is gone and the number stays
 here, so the next person does not rebuild it to learn the same thing.
+
+## The corner needs two shapes the surface does not have
+
+The four region entries landed at #679 - `region_sharp_a` through `_d`, four steps
+each - are four true polynomial identities, and none of them is a statement about
+its region. Each is written in that region's own parameters: region A is
+`a = 2*b + q, N = 3*b + 2*q + r`, so its goal carries `b`, `q`, `r` free and no
+premise at all. The region lives in the substitution, not in the statement.
+
+Two shapes are missing between those four identities and the corner bound, and they
+are named here so the next run does not read the four as a proof:
+
+- **The substitution lemma.** Nothing turns "the identity holds at every `b, q, r`"
+  into "the bound holds at every point of region A". That is a statement about the
+  parametrisation - every point of the region is one of those triples - and a script
+  cannot state it today.
+- **The disjunction over the four regions.** The corner is proved by cases, and the
+  disjunction that says the four regions cover the fundamental domain is not a shape
+  a script states today. The critic did not assemble it, and neither did this run.
