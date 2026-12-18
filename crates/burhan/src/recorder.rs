@@ -4,8 +4,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{artifact, kernel::{self, Error, Thm}};
-pub(crate) use crate::kernel::{mentions, subst_var as subst, Prop, Side, Term};
-pub(crate) use crate::numeral::Op;
+pub(crate) use crate::kernel::{subst_var as subst, Prop, Term};
 
 #[derive(Debug)]
 pub(crate) struct Step {
@@ -30,10 +29,6 @@ pub(crate) struct Step {
     /// applied to two unrecorded premises. The count goes on through the hole,
     /// at the number the premise itself carries.
     unrecorded: Vec<usize>,
-    /// The number of distinct rule applications in this step's derivation,
-    /// filled the first time somebody asks. A premise used twice is one record
-    /// in the artifact and two uses in the tree, and this is the record count.
-    dag: std::sync::OnceLock<usize>,
     /// The conclusion, as the artifact prints it.
     ///
     /// A step used to keep the proposition itself, and the derivation holds every
@@ -98,7 +93,6 @@ fn record_labelled(
             .map(|(_, t)| if recorded(t).is_none() { t.steps() } else { 0 })
             .collect(),
         conclusion: show_prop(thm.concl()),
-        dag: std::sync::OnceLock::new(),
     });
     if let Ok(mut table) = steps().lock() {
         table.insert(thm.id(), step.clone());
@@ -107,8 +101,8 @@ fn record_labelled(
 }
 
 macro_rules! rules {
-    ($( $name:ident($($arg:ident: $ty:ty),*) => [$($encoded:expr),*], [$($premise:expr),*]; )*) => {
-        $(pub(crate) fn $name($($arg: $ty),*) -> Result<Thm, Error> {
+    ($( $(#[$attr:meta])* $name:ident($($arg:ident: $ty:ty),*) => [$($encoded:expr),*], [$($premise:expr),*]; )*) => {
+        $($(#[$attr])* pub(crate) fn $name($($arg: $ty),*) -> Result<Thm, Error> {
             let thm = kernel::$name(nat_env(), $($arg),*)?;
             record(&thm, stringify!($name), vec![$($encoded),*], &[$($premise),*]);
             Ok(thm)
@@ -119,103 +113,25 @@ macro_rules! rules {
 use artifact::{show_prop, show_term};
 rules! {
     refl(e: &Term) => [show_term(e)], [];
+    #[cfg(test)]
     sym(t: &Thm) => [], [t];
-    succ_congr(t: &Thm) => [], [t];
-    and_elim_right(t: &Thm) => [], [t];
-    and_elim_left(t: &Thm) => [], [t];
     trans(a: &Thm, b: &Thm) => [], [a, b];
-    add_congr(a: &Thm, b: &Thm) => [], [a, b];
     and_intro(a: &Thm, b: &Thm) => [], [a, b];
-    imp_elim(a: &Thm, b: &Thm) => [], [a, b];
     all_elim(t: &Thm, e: &Term) => [show_term(e)], [t];
     all_intro(n: &str, t: &Thm) => [n.to_owned()], [t];
-    imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
-    false_elim(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     exists_intro(p: &Prop, n: &str, e: &Term, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
-    exists_elim(t: &Thm, n: &str, b: &Thm) => [n.to_owned()], [t, b];
     or_intro_left(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     or_intro_right(p: &Prop, t: &Thm) => [show_prop(p)], [t];
-    or_elim(t: &Thm, a: &Thm, b: &Thm) => [], [t, a, b];
 }
 
 /// `p |- p`. A hypothesis is a step like any other, and the artifact names it `h<n>`,
-/// so it is recorded rather than passed through.
+/// so it is recorded rather than passed through. The one test that reads it is the
+/// leaf out of scope, so it is here under `cfg(test)` and not in the binary.
+#[cfg(test)]
 pub(crate) fn assume(p: Prop) -> Result<Thm, Error> {
     let thm = kernel::assume(nat_env(), &p)?;
     record(&thm, "assume", vec![], &[]);
     Ok(thm)
-}
-
-/// `|- a = a`, recorded so a derivation can be emitted from it.
-pub(crate) fn identity(goal: &Prop) -> Result<Thm, Error> {
-    let thm = kernel::identity(nat_env(), goal)?;
-    record(&thm, "identity", vec![show_prop(goal)], &[]);
-    Ok(thm)
-}
-
-/// `subst_eq` reads an environment of its own, so it is not one of the wrappers
-/// above: the caller passes the environment the rewrite is checked in.
-pub(crate) fn subst_eq(
-    env: &crate::kernel::Env,
-    eq: &Thm,
-    p: &Thm,
-    side: crate::kernel::Side,
-    back: bool,
-) -> Result<Thm, Error> {
-    kernel::subst_eq(env, eq, p, side, back)
-}
-
-/// The rule applications a derivation holds, each counted once.
-///
-/// This is what `emit` writes: one line per step, and a premise used twice is one
-/// line with two uses of it. `Thm::steps` counts uses; this counts records.
-/// The rule applications in a derivation, by rule name, counting a premise
-/// once per use.
-///
-/// `steps` says how many rule applications there were; this says which rules
-/// they were. A pin carried by two rules and a pin carried by forty look the
-/// same in a total, and the fix is different in each case.
-pub(crate) fn rule_uses(step: &Step) -> Vec<(&'static str, usize)> {
-    fn walk(
-        step: &Step,
-        memo: &mut std::collections::HashMap<*const Step, std::collections::HashMap<&'static str, usize>>,
-    ) -> std::collections::HashMap<&'static str, usize> {
-        let key = std::ptr::from_ref(step);
-        if let Some(hit) = memo.get(&key) {
-            return hit.clone();
-        }
-        let mut out = std::collections::HashMap::<&'static str, usize>::new();
-        *out.entry(step.rule).or_insert(0) += 1;
-        for premise in step.premises.iter().flatten() {
-            for (rule, n) in walk(premise, memo) {
-                *out.entry(rule).or_insert(0) += n;
-            }
-        }
-        memo.insert(key, out.clone());
-        out
-    }
-    let mut memo = std::collections::HashMap::new();
-    let mut out: Vec<(&'static str, usize)> = walk(step, &mut memo).into_iter().collect();
-    out.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-    out
-}
-
-pub(crate) fn distinct_steps(step: &Step) -> usize {
-    *step.dag.get_or_init(|| {
-        let mut seen = std::collections::HashSet::<*const Step>::new();
-        let mut stack = vec![step];
-        let mut count = 0usize;
-        while let Some(step) = stack.pop() {
-            if !seen.insert(std::ptr::from_ref(step)) {
-                continue;
-            }
-            count += 1 + step.unrecorded.iter().sum::<usize>();
-            for premise in step.premises.iter().flatten() {
-                stack.push(premise);
-            }
-        }
-        count
-    })
 }
 
 /// Whether every rule application in this theorem's derivation has a record.
@@ -386,39 +302,6 @@ mod tests {
                 "a premise has no record: the derivation contains an unrecorded kernel call"
             )),
         );
-    }
-
-    // A source gate over the three proof-producing modules on the auto path.
-    // This is not a crate boundary: aliases re-exported by a different module
-    // or calls hidden in new macros need a review of the dependency boundary.
-    fn bypass(source: &str) -> Option<usize> {
-        source.lines().enumerate().find_map(|(i, line)| {
-            let line = line.split("//").next().unwrap().trim();
-            if line == "use crate::kernel::{Error, Term, Prop, Thm};" {
-                return None;
-            }
-            let mut tokens = Vec::new();
-            let mut start = None;
-            for (at, ch) in line.char_indices() {
-                if ch.is_alphanumeric() || ch == '_' {
-                    start.get_or_insert(at);
-                } else {
-                    if let Some(from) = start.take() {
-                        tokens.push(&line[from..at]);
-                    }
-                    if !ch.is_whitespace() {
-                        tokens.push(&line[at..at + ch.len_utf8()]);
-                    }
-                }
-            }
-            if let Some(from) = start {
-                tokens.push(&line[from..]);
-            }
-            let imports_kernel = tokens.contains(&"use") && tokens.contains(&"kernel");
-            let kernel_path = tokens.windows(3).any(|t| t == ["kernel", ":", ":"]);
-            let old_macro = tokens.windows(3).any(|t| matches!(t, ["at" | "close", "!", "(" | "{" | "["]));
-            (imports_kernel || kernel_path || old_macro).then_some(i + 1)
-        })
     }
 
 }
