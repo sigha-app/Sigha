@@ -50,7 +50,6 @@
 
 use crate::kernel::{Error, Term, Thm};
 use crate::recorder::all_intro;
-use crate::recorder::nat_env;
 use crate::term_ops::{mul_parts};
 use std::collections::BTreeMap;
 

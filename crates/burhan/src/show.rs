@@ -268,6 +268,7 @@ fn build_report() -> Result<String, Error> {
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
 use crate::cells::{cell, none, script, test, theorem};
+#[cfg(test)]
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts, apply_parts};
 

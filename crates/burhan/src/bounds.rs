@@ -26,7 +26,6 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::order;
 use crate::pow;
 use crate::recorder::*;
-use crate::recorder::nat_env;
 
 /// The largest value a field of `bits` bits carries.
 pub fn top(bits: u32) -> Result<u128, Error> {

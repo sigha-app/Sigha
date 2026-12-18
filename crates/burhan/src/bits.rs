@@ -15,7 +15,6 @@ use crate::kernel::{Error, Term, Prop, Thm};
 use crate::numeral::Op;
 use crate::pow;
 use crate::recorder::*;
-use crate::recorder::nat_env;
 
 
 

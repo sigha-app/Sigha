@@ -25,7 +25,6 @@
 use crate::kernel::{Error, Term, Thm};
 use crate::show;
 use crate::recorder::*;
-use crate::recorder::nat_env;
 
 /// A dual number `re + eps_part*eps`, over the naturals.
 #[derive(Clone)]

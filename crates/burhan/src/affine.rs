@@ -87,7 +87,6 @@
 use crate::kernel::{Prop, Error, Term, Thm};
 use crate::numeral::Op;
 use crate::recorder::{all_intro, and_intro, refl, sym, trans};
-use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts};
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.

@@ -48,7 +48,6 @@ pub const LABEL: &str = "derived about <=";
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
 use crate::cells::{cell, none, script, test, theorem};
-use crate::recorder::nat_env;
 
 // ---------------------------------------------------------------------------
 // The cells of the `le` row: this is the module that defines `<=`.
