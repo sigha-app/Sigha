@@ -18,7 +18,7 @@ const MAX_PART: u64 = 64 << 20;
 
 // A member's length is measured into the `u32` the central directory holds.
 //
-// proven: prove_zip_length_is_exact
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is `MAX_BYTES` and the `claim!` test measures the ceiling it refuses past
 claim!(
     zip_member_bytes_fit_u32,
     site: "crates/sigha-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(bytes.len() as u32).to_le_bytes());",
@@ -30,7 +30,7 @@ claim!(
 
 // A member's offset is measured into the `u32` the central directory holds.
 //
-// proven: prove_zip_length_is_exact
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is `MAX_BYTES` and the `claim!` test measures the ceiling it refuses past
 claim!(
     zip_member_offset_fit_u32,
     site: "crates/sigha-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(offset as u32).to_le_bytes());",
@@ -42,7 +42,7 @@ claim!(
 
 // The central directory's length is measured into the `u32` its record holds.
 //
-// proven: prove_zip_length_is_exact
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is `MAX_BYTES` and the `claim!` test measures the ceiling it refuses past
 claim!(
     zip_directory_fit_u32,
     site: "crates/sigha-formats/src/zip_write.rs::finish_with | self.out.extend_from_slice(&(dir_len as u32).to_le_bytes());",
@@ -54,7 +54,7 @@ claim!(
 
 // A codepage index is narrowed to the byte the table is indexed with.
 //
-// proven: prove_codepage_index_is_exact
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is `MAX_BYTES` and the `claim!` test measures the ceiling it refuses past
 claim!(
     rtf_codepage_index_fit_u8,
     site: "crates/sigha-formats/src/rtf.rs::decode | t[i] = i as u8 as char;",
@@ -66,7 +66,7 @@ claim!(
 
 // The encryption revision is narrowed to the byte the key derivation takes.
 //
-// proven: prove_pdf_revision_is_exact
+// unknown: the theorem that carried this left with the hand-built proofs at 333e7b89, and the claim did not; the guard is the ceiling and the `claim!` test measures it
 claim!(
     pdf_revision_fit_u8,
     site: "crates/sigha-formats/src/pdf.rs::revision_byte | revision as u8",
