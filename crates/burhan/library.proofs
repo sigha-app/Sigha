@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 132 entries.
+# 134 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1362,7 +1362,7 @@ steps:
   identity
 
 === eisenstein_plus_norm_multiplicative
-source: the norm of the plus basis. With xi = -omega the basis relation is xi*xi = xi - 1, the norm of a + b*xi is a*a + a*b + b*b, and the product of a + b*xi with c + d*xi is (a*c - b*d) + (a*d + b*c + b*d)*xi. This is that norm's multiplicativity, N(a,b)*N(c,d) = N of the product, with the right side written as the expansion of N(a*c - b*d, a*d + b*c + b*d): nine monomials and every coefficient +1, because the terms the first coordinate's square would carry negatively cancel exactly against the cross terms of the second coordinate. That is why this basis needs no ZEq where the minus basis does - `eisenstein_norm_multiplicative` states the same law for a*a - a*b + b*b and has to carry the difference inside the statement, while here both sides are sums and the statement is one identity. The left keeps both norms factored, so the kernel multiplies out two trinomials rather than reading one expansion against itself. Five steps and four aux vars, the price of the expansion and not of a search.
+source: the norm of the plus basis. With xi = -omega the basis relation is xi*xi = xi - 1, the norm of a + b*xi is a*a + a*b + b*b, and the product of a + b*xi with c + d*xi is (a*c - b*d) + (a*d + b*c + b*d)*xi. The norm's two coefficients are the trace and the determinant of the matrix of multiplication by xi, J = [[0, -1], [1, 1]]: the element a*I + b*J has determinant a*a + a*b*tr(J) + b*b*det(J), so tr(J) = 1 is where the a*b coefficient comes from and det(J) = 1 is where the b*b comes from, and the determinant's own minus, a*(a+b) - (-b)*b, is multiplied by the minus of the entry, which is why the plus form carries no difference anywhere in the statement. This is that norm's multiplicativity, N(a,b)*N(c,d) = N of the product, with the right side written as the expansion of N(a*c - b*d, a*d + b*c + b*d): nine monomials and every coefficient +1, because the terms the first coordinate's square would carry negatively cancel exactly against the cross terms of the second coordinate. That is why this basis needs no ZEq where the minus basis does - `eisenstein_norm_multiplicative` states the same law for a*a - a*b + b*b and has to carry the difference inside the statement, while here both sides are sums and the statement is one identity. The left keeps both norms factored, so the kernel multiplies out two trinomials rather than reading one expansion against itself. Five steps and four aux vars, the price of the expansion and not of a search.
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall a. forall b. forall c. forall d. (a*a + a*b + b*b)*(c*c + c*d + d*d) = a*a*c*c + a*a*c*d + a*a*d*d + a*b*c*c + a*b*c*d + a*b*d*d + b*b*c*c + b*b*c*d + b*b*d*d
@@ -1371,7 +1371,7 @@ steps:
   identity
 
 === eisenstein_plus_two_is_prime
-source: two is prime in the plus basis, for factors whose coordinates are natural numbers. If (a + b*xi)(c + d*xi) = 2 - that is a*c - b*d = 2 and a*d + b*c + b*d = 0, the two coordinates of the product in this basis - then one factor has norm 1. The proof is a case tree over the four coordinates, each split into zero, one and at least two, and every leaf closes either by an identity, at the corners where a norm really is 1, or by a numeral contradiction, because a factor with both coordinates at least one carries a constant larger than 2 and the product of the two carries more. It does not use the N = 2 lemma: the norm is a term in this basis, so the coordinates decide the statement directly, and nothing here cites the eighty-eight-step refutation of a*a + a*b + b*b = 2. WHAT THIS DOES NOT SAY: the quantifier is over natural coordinates, so what is shown is that 2 has no factorisation inside the quadrant. A factorisation with a negative coordinate is not covered and is not claimed. 7 is the case that shows why that matters: 7 splits as (3 + omega)(2 - omega), which in this basis is (3 - xi)(2 + xi), the second factor with coordinates (2, 1) and natural and the first with coordinates (3, -1), so it is the first that leaves the quadrant, and the same script refuses for 7. The signed case needs either signed coordinates - which this grammar spells as differences, and a norm of a difference is not a term - or the unit argument that every element is a unit times one in the fundamental sector, which needs the order vocabulary this library does not have.
+source: two is prime in the plus basis, for factors whose coordinates are natural numbers. If (a + b*xi)(c + d*xi) = 2 - that is a*c - b*d = 2 and a*d + b*c + b*d = 0, the two coordinates of the product in this basis - then one factor has norm 1. The proof is a case tree over the four coordinates, each split into zero, one and at least two, and every leaf closes either by an identity, at the corners where a norm really is 1, or by a numeral contradiction, because a factor with both coordinates at least one carries a constant larger than 2 and the product of the two carries more. It does not use the N = 2 lemma: the norm is a term in this basis, so the coordinates decide the statement directly, and nothing here cites the refutation of a*a + a*b + b*b = 2 that `eisenstein_plus_norm_two_has_no_solution` records. WHAT THIS DOES NOT SAY: the quantifier is over natural coordinates, so what is shown is that 2 has no factorisation inside the quadrant. A factorisation with a negative coordinate is not covered and is not claimed. 7 is the case that shows why that matters: 7 splits as (3 + omega)(2 - omega), which in this basis is (3 - xi)(2 + xi), the second factor with coordinates (2, 1) and natural and the first with coordinates (3, -1), so it is the first that leaves the quadrant, and the same script refuses for 7. The signed case needs either signed coordinates - which this grammar spells as differences, and a norm of a difference is not a term - or the unit argument that every element is a unit times one in the fundamental sector, which needs the order vocabulary this library does not have.
 state: closed steps=483 aux_vars=22
 script 1
 goal: forall a. forall b. forall c. forall d. (((a*c) - (b*d) = 2 - 0) /\ (a*d + b*c + b*d = 0)) -> ((a*a + a*b + b*b = 1) \/ (c*c + c*d + d*d = 1))
@@ -1436,5 +1436,53 @@ steps:
   right
   left
   identity
+  intros
+  no_confusion
+
+=== eisenstein_plus_norm_two_has_no_solution
+source: a*a + a*b + b*b = 2 has no solution in natural coordinates, so the norm of the plus basis never takes the value two. The proof is a case tree over a and b, each split into zero, one and at least two: nine leaves, and every one of them a numeral contradiction, because at the corners the two sides are small numerals and where a coordinate is at least two the shifted polynomial carries a constant larger than two, which the eliminator peels until one side is a successor chain and the other is zero. It is about natural coordinates and nothing else: a solution with a negative coordinate is not covered and is not claimed. WHAT THIS DOES NOT SAY: this is the norm-level form of the quadrant fact, but `eisenstein_plus_two_is_prime` decides the same point directly from the coordinates of the product, and its own source line records that it does not cite this script - so the two are independent proofs of the same point and neither stands on the other. The refutation has been measured more than once at different prices: an earlier script reported 88 kernel steps and was not kept, and the tree above measures 215 on this kernel, so a reader who meets 88 in the history is looking at a script that is gone and not at a number that was quietly changed.
+state: closed steps=215 aux_vars=18
+script 1
+goal: forall a. forall b. (a*a + a*b + b*b = 2) -> False
+steps:
+  cases a
+  intros
+  cases b
+  no_confusion
+  intros
+  cases b
+  no_confusion
+  intros
+  no_confusion
+  intros
+  cases a
+  cases b
+  no_confusion
+  intros
+  cases b
+  no_confusion
+  intros
+  no_confusion
+  intros
+  cases b
+  no_confusion
+  intros
+  cases b
+  no_confusion
+  intros
+  no_confusion
+
+=== no_cube_is_two
+source: no natural number has a cube of two. Three branches, c = 0, c = 1 and c at least two, and each closes on a numeral contradiction: zero and one against two directly, and at c = d+2 the cube is a polynomial whose constant is eight, which the eliminator peels until the two sides separate. The control that makes the entry worth keeping is that c*c*c = 8 refuses: 2 is a cube and the same script cannot refute it. WHAT THIS DOES NOT SAY: the fourth power does not close - c*c*c*c = 2 refuses - and the break is the degree and not the arithmetic. (S(S(c)))*(S(S(c))) closes in ten steps and (S(S(c)))*(S(S(c)))*(S(S(c))) in ten, while the fourth and the fifth power refuse at the same step, so what stops it is how much the normalizer will unfold and not whether the statement is true. This entry is about cubes and not about all powers.
+state: closed steps=37 aux_vars=4
+script 1
+goal: forall c. (c*c*c = 2) -> False
+steps:
+  cases c
+  intros
+  no_confusion
+  intros
+  cases c
+  no_confusion
   intros
   no_confusion
