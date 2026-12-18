@@ -238,7 +238,7 @@ pub fn confluent(env: &Env) -> Result<(), String> {
 /// A clause body at the overlap the unifier found.
 fn instantiate(pats: &[Pat], body: &Term, sub: &BTreeMap<String, Term>) -> Term {
     let mut bindings = clause_bindings(pats);
-    for (k, v) in &mut bindings {
+    for (_k, v) in &mut bindings {
         *v = resolve(v, sub);
     }
     crate::kernel::subst_term(body, &bindings)

@@ -2413,7 +2413,7 @@ fn constructor_split<'e>(
         body.clone()
     };
     let at_zero = subst_var(body, name, &Term::Lit(0))?;
-    let at_succ = subst_var(body, name, &Term::succ(Term::var(name)))?;
+    let _at_succ = subst_var(body, name, &Term::succ(Term::var(name)))?;
     let property_at_succ = subst_var(&property, name, &Term::succ(Term::var(name)))?;
     let step_goal = Prop::All(
         name.to_string(),
@@ -3040,7 +3040,7 @@ pub fn run_script_traced<'e>(
                     ),
                     _ => String::new(),
                 };
-                let Some(h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
+                let Some(_h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
                     let frame: Vec<String> = hyps
                         .iter()
                         .filter_map(|h| match h {
