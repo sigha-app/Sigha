@@ -1,12 +1,24 @@
-# The trust ratchet: two numbers, and both directions.
+# The trust ratchet: four numbers, and each one has a direction.
 #
-# `verified` is the library entries whose `state:` is `closed`, and it may only
-# go up: an entry that left the library is a proof the tree no longer has.
-# `assumptions` is the kernel's rules, and it may only go down: a rule the
+# `proved` is the library entries whose `state:` is `closed`, and it may only go
+# up: an entry that left the library is a proof the tree no longer has.
+#
+# `kernel_rules` is the kernel's rules, and it may only go down: a rule the
 # checker accepts without proving it is a decision and not a measurement.
 #
-# One number alone can be gamed - add trivial entries, drop a rule - so the pair
-# is pinned and `cargo xtask trust` refuses a move in either wrong direction.
+# `named` is the rows of the limits register that carry a reason on them, and it
+# has no pin: a row that stops being unnamed has improved, and a row that gains a
+# reason without leaving the register has not moved the debt either way.
+#
+# `unnamed` is the rows classed `none: unrecorded` - sites in the code nobody has
+# examined - and it may only go down. A pull request that adds a comparison or a
+# `checked_` call without a reason raises it and is refused; the way down is the
+# way to a better number.
+#
+# One number alone can be gamed - add trivial entries, drop a rule - so all four
+# are printed together and every direction is pinned.
 # Written by `cargo xtask trust --write`.
-verified	170
-assumptions	24
+proved	170
+kernel_rules	24
+named	97
+unnamed	548

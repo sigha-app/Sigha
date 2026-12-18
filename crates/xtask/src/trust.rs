@@ -13,12 +13,18 @@
 //! A ratio would hide both: deleting an entry and adding a rule leaves it where it
 //! was. The ratchet refuses either move, and says which one it saw.
 //!
-//! The third line is information and not part of either number: `gates/laws/limits.txt`
-//! is a register of the tree's Rust-level limit sites, one row each with the class
-//! that says why it is safe. It is not a count of assumptions - 583 of its rows are
-//! classed `none: unrecorded`, which is a fact about the Rust code and not about the
-//! proof - so it is printed for a reader and pinned nowhere. A check that cannot find
-//! a number it needs refuses to run rather than printing a zero: a zero is a claim.
+//! The other two are the limits register, `gates/laws/limits.txt`, split by whether
+//! anybody has looked at the row:
+//!
+//! - **named**: a row whose class says why it is safe - a `limit:` with its ceiling,
+//!   a `guarded:`, a `witness:`, or a `none:` with a reason written after it.
+//! - **unnamed**: a row classed `none: unrecorded`, which is a site in the code that
+//!   nobody has examined. This is the debt, and it is pinned: a pull request that
+//!   adds a comparison or a `checked_` call without a reason raises it and is
+//!   refused. The way down is the way to a better number.
+//!
+//! A check that cannot find a number it needs refuses to run rather than printing a
+//! zero: a zero is a claim.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -27,6 +33,11 @@ const LIBRARY: &str = "crates/burhan/library.proofs";
 const KERNEL: &str = "crates/burhan/src/kernel.rs";
 const LIMITS: &str = "gates/laws/limits.txt";
 const RATCHET: &str = "gates/trust.tsv";
+
+/// The class that says nobody examined a limits row. The word is the law's, not this
+/// command's: `none: unrecorded` is what `cargo xtask laws` writes for a site no one
+/// has read.
+const UNRECORDED: &str = "none: unrecorded";
 
 /// The three lists the kernel counts its rules by, in the order the file declares
 /// them.
@@ -74,8 +85,11 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
 
-    println!("trust: verified {closed} library entries closed, of {entries}");
-    println!("trust: assumptions {} kernel rules", rules.values().sum::<usize>());
+    let named = limit_sites - unrecorded;
+    println!("trust: proved {closed} library entries closed, of {entries}");
+    println!("trust: kernel rules {} named", rules.values().sum::<usize>());
+    println!("trust: named {named} limits rows with a reason written on them");
+    println!("trust: unnamed {unrecorded} limits rows nobody examined");
     for (list, n) in &rules {
         println!("trust:   {list} {n}");
     }
@@ -88,49 +102,68 @@ pub fn run(args: &[String]) -> i32 {
     }
     per_crate.insert("burhan".to_string(), (closed, rules.values().sum::<usize>()));
     for (krate, (v, a)) in &per_crate {
-        println!("trust: crate {krate} verified {v} assumptions {a}");
+        println!("trust: crate {krate} proved {v} kernel rules {a}");
     }
-    println!(
-        "trust: limits {limit_sites} sites, {unrecorded} unrecorded - information, not part of either number"
-    );
+    println!("trust: limits {limit_sites} sites, {named} named + {unrecorded} unnamed");
 
     if write {
         let previous = ratchet(&root).unwrap_or_default();
-        if let Some((pv, pa)) = previous.get(RATCHET).copied() {
+        if let Some(&(pv, pa, pu)) = previous.get(RATCHET) {
             if closed < pv {
                 eprintln!(
-                    "trust: verified fell from {pv} to {closed}; a closed entry that left the library is a proof the tree no longer has, and recording it would hide that"
+                    "trust: proved fell from {pv} to {closed}; a closed entry that left the library is a proof the tree no longer has, and recording it would hide that"
                 );
                 return 1;
             }
             if rules.values().sum::<usize>() > pa {
                 eprintln!(
-                    "trust: assumptions rose from {pa} to {}; a rule the checker accepts without proving it is a decision, not a measurement",
+                    "trust: kernel rules rose from {pa} to {}; a rule the checker accepts without proving it is a decision, not a measurement",
                     rules.values().sum::<usize>()
+                );
+                return 1;
+            }
+            if unrecorded > pu {
+                eprintln!(
+                    "trust: unnamed rose from {pu} to {unrecorded}; a limits row nobody examined is debt, and recording it would write the debt down as the baseline"
                 );
                 return 1;
             }
         }
         let text = format!(
-            "# The trust ratchet: two numbers, and both directions.\n\
+            "# The trust ratchet: four numbers, and each one has a direction.\n\
              #\n\
-             # `verified` is the library entries whose `state:` is `closed`, and it may only\n\
-             # go up: an entry that left the library is a proof the tree no longer has.\n\
-             # `assumptions` is the kernel's rules, and it may only go down: a rule the\n\
+             # `proved` is the library entries whose `state:` is `closed`, and it may only go\n\
+             # up: an entry that left the library is a proof the tree no longer has.\n\
+             #\n\
+             # `kernel_rules` is the kernel's rules, and it may only go down: a rule the\n\
              # checker accepts without proving it is a decision and not a measurement.\n\
              #\n\
-             # One number alone can be gamed - add trivial entries, drop a rule - so the pair\n\
-             # is pinned and `cargo xtask trust` refuses a move in either wrong direction.\n\
+             # `named` is the rows of the limits register that carry a reason on them, and it\n\
+             # has no pin: a row that stops being unnamed has improved, and a row that gains a\n\
+             # reason without leaving the register has not moved the debt either way.\n\
+             #\n\
+             # `unnamed` is the rows classed `none: unrecorded` - sites in the code nobody has\n\
+             # examined - and it may only go down. A pull request that adds a comparison or a\n\
+             # `checked_` call without a reason raises it and is refused; the way down is the\n\
+             # way to a better number.\n\
+             #\n\
+             # One number alone can be gamed - add trivial entries, drop a rule - so all four\n\
+             # are printed together and every direction is pinned.\n\
              # Written by `cargo xtask trust --write`.\n\
-             verified\t{closed}\n\
-             assumptions\t{}\n",
+             proved\t{closed}\n\
+             kernel_rules\t{}\n\
+             named\t{named}\n\
+             unnamed\t{unrecorded}\n",
             rules.values().sum::<usize>()
         );
         if let Err(e) = std::fs::write(root.join(RATCHET), text) {
             eprintln!("trust: {RATCHET} could not be written: {e}");
             return 1;
         }
-        println!("trust: {RATCHET} recorded {closed} verified and {} assumptions", rules.values().sum::<usize>());
+        println!(
+            "trust: {RATCHET} recorded {closed} proved, {} kernel rules, {named} named, {unrecorded} unnamed",
+            rules.values().sum::<usize>()
+        );
         return 0;
     }
 
@@ -141,36 +174,42 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let Some(&(pin_verified, pin_assumptions)) = pins.get(RATCHET) else {
+    let Some(&(pin_proved, pin_rules, pin_unnamed)) = pins.get(RATCHET) else {
         eprintln!(
-            "trust: {RATCHET} has no verified/assumptions pair; the ratchet needs both or it pins nothing"
+            "trust: {RATCHET} has no proved/kernel_rules/unnamed triple; the ratchet needs all three or it pins nothing"
         );
         return 1;
     };
     let mut bad = 0;
-    if closed < pin_verified {
+    if closed < pin_proved {
         eprintln!(
-            "trust: verified fell to {closed} from {pin_verified}: a closed entry that left the library is a proof the tree no longer has"
+            "trust: proved fell to {closed} from {pin_proved}: a closed entry that left the library is a proof the tree no longer has"
         );
         bad += 1;
     }
-    if rules.values().sum::<usize>() > pin_assumptions {
+    if rules.values().sum::<usize>() > pin_rules {
         eprintln!(
-            "trust: assumptions rose to {} from {pin_assumptions}: a rule the checker accepts without proving it is a decision, not a measurement",
+            "trust: kernel rules rose to {} from {pin_rules}: a rule the checker accepts without proving it is a decision, not a measurement",
             rules.values().sum::<usize>()
         );
         bad += 1;
     }
-    if closed > pin_verified || rules.values().sum::<usize>() < pin_assumptions {
+    if unrecorded > pin_unnamed {
+        eprintln!(
+            "trust: unnamed rose to {unrecorded} from {pin_unnamed}: a limits row nobody examined is debt, and the ratchet does not take on more of it"
+        );
+        bad += 1;
+    }
+    if closed > pin_proved || rules.values().sum::<usize>() < pin_rules || unrecorded < pin_unnamed {
         println!(
-            "trust: the tree is ahead of the pin; `cargo xtask trust --write` records {closed} and {}",
+            "trust: the tree is ahead of the pin; `cargo xtask trust --write` records {closed} proved, {} rules and {unrecorded} unnamed",
             rules.values().sum::<usize>()
         );
     }
     if bad > 0 {
         return 1;
     }
-    println!("trust: both numbers hold against {RATCHET}");
+    println!("trust: all four numbers hold against {RATCHET}");
     0
 }
 
@@ -248,7 +287,10 @@ fn limit_counts(root: &Path) -> Result<(usize, usize), String> {
         }
         sites += 1;
         let class = line.rsplit('\t').next().unwrap_or("");
-        if class.starts_with("none:") {
+        // The class is `none: unrecorded` and nothing else: `none: <a reason>` is a
+        // row somebody examined and wrote down, and counting it as unexamined would
+        // report the tree worse than it is.
+        if class.trim() == UNRECORDED {
             unrecorded += 1;
         }
     }
@@ -259,16 +301,17 @@ fn limit_counts(root: &Path) -> Result<(usize, usize), String> {
 }
 
 /// The pin, read as `name<TAB>number` rows.
-fn ratchet(root: &Path) -> Result<BTreeMap<String, (usize, usize)>, String> {
+fn ratchet(root: &Path) -> Result<BTreeMap<String, (usize, usize, usize)>, String> {
     let path = root.join(RATCHET);
     if !path.exists() {
         return Err(format!(
-            "{RATCHET} is not in the tree; the ratchet pins both numbers or neither"
+            "{RATCHET} is not in the tree; the ratchet pins the numbers or it pins nothing"
         ));
     }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{RATCHET} could not be read: {e}"))?;
-    let mut verified = None;
-    let mut assumptions = None;
+    let mut proved = None;
+    let mut kernel_rules = None;
+    let mut unnamed = None;
     for line in text.lines() {
         if line.starts_with('#') || line.trim().is_empty() {
             continue;
@@ -282,14 +325,18 @@ fn ratchet(root: &Path) -> Result<BTreeMap<String, (usize, usize)>, String> {
             .parse()
             .map_err(|_| format!("{RATCHET}: `{name}` has no number"))?;
         match name {
-            "verified" => verified = Some(value),
-            "assumptions" => assumptions = Some(value),
-            other => return Err(format!("{RATCHET}: `{other}` is not a row this pins")),
+            "proved" => proved = Some(value),
+            "kernel_rules" => kernel_rules = Some(value),
+            "named" => {} // recorded for a reader, and deliberately not a pin
+            "unnamed" => unnamed = Some(value),
+            other => return Err(format!("{RATCHET}: `{other}` is not a row this file knows")),
         }
     }
-    match (verified, assumptions) {
-        (Some(v), Some(a)) => Ok(BTreeMap::from([(RATCHET.to_string(), (v, a))])),
-        _ => Err(format!("{RATCHET} needs both `verified` and `assumptions`")),
+    match (proved, kernel_rules, unnamed) {
+        (Some(v), Some(r), Some(u)) => Ok(BTreeMap::from([(RATCHET.to_string(), (v, r, u))])),
+        _ => Err(format!(
+            "{RATCHET} needs `proved`, `kernel_rules` and `unnamed`; the ratchet pins all three"
+        )),
     }
 }
 
