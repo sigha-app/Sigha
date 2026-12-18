@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 114 entries.
+# 115 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -623,6 +623,15 @@ source: the upper bound of the sandwich against its lower one: the hexagon's dou
 state: closed steps=7 aux_vars=6
 script 1
 goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (2*(x1*y2) + 2*(x2*y3) + 2*(x1*y3)) - (2*(x2*y1) + 2*(x3*y2) + 2*(x3*y1)) = (2*(x1*y3) + 2*(x1*y2) + 2*(x2*y3)) - (2*(x3*y1) + 2*(x2*y1) + 2*(x3*y2))
+steps:
+  intros
+  identity
+
+=== hexagon_rectangle_two_triangles
+source: a hexagon whose vertices 2, 3, 5 and 6 are a rectangle - P2 = (x2,y2), P3 = (x3,y2), P5 = (x3,y5), P6 = (x2,y5) - with P1 = (x1,y1) and P4 = (x4,y4) free. The decomposition is three pieces and not four triangles: the rectangle 2-3-5-6 and the two caps 1-2-6 and 3-4-5, whose shared edges are the diagonals 2-6 and 3-5. Both sides are one difference: the left is the hexagon's six-edge shoelace, the right is the rectangle's doubled area plus the two caps' shoelace sums, with each diagonal's terms kept rather than cancelled. The rectangle's term is 2*(x3*y5 + x2*y2) - 2*(x3*y2 + x2*y5), which is 2*(x3 - x2)*(y5 - y2) with the two differences written out because the grammar has no subtraction inside a term: a plain product of the rectangle's two sides, not a determinant. On a regular hexagon of side 1 the rectangle is 1 by sqrt(3) and the caps are two unit triangles, and sqrt(3) + 2*(sqrt(3)/4) is the hexagon's area.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y5. forall x4. forall y4. (x1*y2 + x2*y2 + x3*y4 + x4*y5 + x3*y5 + x2*y1) - (y1*x2 + y2*x3 + y2*x4 + y4*x3 + y5*x2 + y5*x1) = (2*(x3*y5 + x2*y2) + x1*y2 + x2*y5 + x2*y1 + x3*y4 + x4*y5 + x3*y2) - (2*(x3*y2 + x2*y5) + y1*x2 + y2*x2 + y5*x1 + y2*x4 + y4*x3 + y5*x3)
 steps:
   intros
   identity
