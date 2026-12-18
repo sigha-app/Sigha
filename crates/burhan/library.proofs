@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 122 entries.
+# 123 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1208,6 +1208,18 @@ steps:
   identity
   identity
   exists 1
+  identity
+
+=== eisenstein_seven_splits
+source: 7 splits in Z[w]. It is 1 mod 3, and 7 = (3 + w)*(2 - w), where the two factors are conjugates: the conjugate of 3 + w is 3 + w*w, which is 2 - w because w*w = -1 - w. With that same rule the product's coordinates are the multiplication rule's, a*c - b*d and a*d + b*c - b*d, at (a, b) = (3, 1) and (c, d) = (2, -1): the first is 3*2 + 1*1, because -b*d is +1*1 when d is negative, and the second is -3*1 + 1*2 + 1*1, which vanishes because its two contributions are equal - that equality is the second conjunct, since a coordinate that vanishes has no numeral to be equal to. The third conjunct is the norm of the two factors, 3*3 - 3*1 + 1*1 and 2*2 + 2*1 + 1*1, and they are equal at 7, which is the split stated as a norm: 7 = N(3 + w) = (3 + w)*(2 - w). Every side here is a numeral, so each conjunct is an arithmetic identity and the entry is one constant fact rather than a family - what it is not is a rearrangement, because the coordinates and the norm are computed out from the rule rather than asserted. N(7) = 49 = 7*7 follows from the third conjunct and is not a fourth: 49 = 49 states nothing the equality of the two norms has not already said.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((3*2 + 1*1 = 7) /\ (3*1 = 1*2 + 1*1)) /\ ((3*3 + 1*1) - (3*1) = ((2*2 + 1*1) + (2*1)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
   identity
 
 === sub_shift
