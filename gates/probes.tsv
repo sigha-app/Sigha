@@ -148,3 +148,8 @@ clifford_polarization	script	clifford_polarization	5	closed		the polarization id
 sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
 sub_pair_cancel	script	sub_pair_cancel	3	closed		the pair (a + b, b) is the integer a
 sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0
+
+# The product of two sums of two squares, expanded. Not the multiplicativity of a
+# norm: no unit and no product of pairs is named, and the statement is the
+# polynomial identity with the two cross terms cancelled.
+two_squares_product	script	two_squares_product	5	closed		the product of two sums of two squares is a sum of two squares, expanded: the polynomial shadow of a norm's multiplicativity, with no unit and no product of pairs named

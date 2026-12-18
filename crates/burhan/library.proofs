@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 94 entries.
+# 95 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -977,6 +977,15 @@ source: the diagonal is the zero of the encoding: `a - a` and `0 - 0` are the sa
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall a. a - a = 0 - 0
+steps:
+  intros
+  identity
+
+=== two_squares_product
+source: the product of two sums of two squares is a sum of two squares, expanded: (x1*x1 + y1*y1)*(x2*x2 + y2*y2) = (x1*x2)^2 + (y1*y2)^2 + (x1*y2)^2 + (y1*x2)^2, because the two cross terms of the squares cancel. It is the polynomial shadow of the multiplicativity of the norm x*x + y*y, and it is only that: no unit and no product of pairs is named here, because the tree has no name for that product, and this entry does not state the multiplicativity of any norm.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. (x1*x1 + y1*y1)*(x2*x2 + y2*y2) = (x1*x2)*(x1*x2) + (y1*y2)*(y1*y2) + (x1*y2)*(x1*y2) + (y1*x2)*(y1*x2)
 steps:
   intros
   identity
