@@ -86,7 +86,7 @@ even_or_odd	script	even_or_odd	27	closed		every natural is even or odd, by `case
 19_two_n	script	19_two_n	2	closed		the entry in the library, refused when it was run from there
 20_le_self_add	script	20_le_self_add	4	closed		the entry in the library, refused when it was run from there
 and_intro	script	and_intro	4	closed		the entry in the library, refused when it was run from there
-induction	script	induction	2	closed		the entry in the library, refused when it was run from there
+induction	script	induction	3	closed		doubling is adding a number to itself: 2*n has the witness n
 or_elim	script	or_elim	8	closed		the entry in the library, refused when it was run from there
 three_quarters_squares	script	three_quarters_squares	5	closed		the identity the 3/4 half rests on: `2*N(A,B)` is the two squares plus the square of the sum, in the pair form with `A = r1 - r1p` and `B = r2 - r2p`
 square_bound_pair	script	square_bound_pair	7	closed		`|x| <= M -> x*x <= M*M` in the pair form, with `k` the slack: the square of the pair `(r, rp)` plus `k` is `M*M` plus the cross term
@@ -127,7 +127,6 @@ kronecker_mixed_product_three_by_three_11	script	kronecker_mixed_product_three_b
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
-z_refl	script	z_refl	3	closed		the integer equality is reflexive, by `identity`
 mul_congr	script	mul_congr	19	closed		an equation transports through a product on the right
 le_congr_left	script	le_congr_left	25	closed		the left side of an inequality moves along an equation
 le_congr_right	script	le_congr_right	27	closed		the right side of an inequality moves along an equation
@@ -220,7 +219,6 @@ exterior_3gen_associative	script	exterior_3gen_associative	49	closed		the produc
 le_mul_left_monotone	script	le_mul_left_monotone	25	closed		multiplication by a fixed factor is monotone, and the proof is a witness (k*c) rather than an induction
 le_square_monotone	script	le_square_monotone	42	closed		squaring is monotone with witness 2*a*k + k*k, no induction, and the rewrite is needed twice
 exterior_3gen_top_class_is_the_determinant	script	exterior_3gen_top_class_is_the_determinant	19	closed		the e123 coordinate of u^v^w is the 3x3 determinant: the one new coordinate three generators add, 18 pair variables
-exterior_3gen_exchange_rules	script	exterior_3gen_exchange_rules	2	closed		the exchange rule of three generators: the coefficient of e13 is one and the coefficient of e31 is zero minus one, so the swap costs a sign
 exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	3	closed		the e123 coefficient of (e1^e2)^e3 is one, and one is not zero
-gaussian_norm_is_sum_of_two_squares	script	gaussian_norm_is_sum_of_two_squares	3	closed		the norm in Z[i] is a plain sum of two squares: no cross term, which is why the Gaussian case is easier
+gaussian_norm_is_sum_of_two_squares	script	gaussian_norm_is_sum_of_two_squares	3	closed		the Gaussian norm is a sum of two squares: a*a + b*b plus twice the cross term is the square of a + b
 gaussian_rounding_coordinate_bound	script	gaussian_rounding_coordinate_bound	4	closed		one coordinate's squared error is at most N*N: the 1/2 constant, coordinate-wise and not the norm bound

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 170 entries.
+# 168 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -210,13 +210,14 @@ steps:
   identity
 
 === induction
-why: the critic found the statement needs no induction - `n = n` is `rfl` at any `n` - so the word was spending a split and an `all_intro` for nothing. 2 steps, 1 aux var, the floor.
-state: closed steps=2 aux_vars=1
+source: an induction entry with content: doubling is adding a number to itself, so 2*n has a witness k, namely n. What this does not say: nothing about the strong rule itself, which is a kernel rule and not expressible as a script, and nothing about uniqueness of the witness.
+state: closed steps=3 aux_vars=1
 script 1
-goal: forall n. n = n
+goal: forall n. exists k. n + k = 2*n
 steps:
   intros
-  rfl
+  exists n
+  identity
 
 === le_refl
 state: closed steps=3 aux_vars=1
@@ -724,15 +725,6 @@ goal: forall b. forall h. exists A2. DoubledArea(b, h, A2)
 steps:
   intros
   exists b*h
-  identity
-
-=== z_refl
-source: the integer equality is reflexive, and the surface says it with `identity`: the entry that was refused for this statement used a `zeq` tactic the surface does not have
-state: closed steps=3 aux_vars=2
-script 1
-goal: forall a. forall b. a - b = a - b
-steps:
-  intros
   identity
 
 === mul_congr
@@ -1889,15 +1881,6 @@ steps:
   intros
   identity
 
-=== exterior_3gen_exchange_rules
-source: the exchange rule of three generators, stated as the numeral identity it is: the coefficient of e13 is one and the coefficient of e31 is zero minus one, so the swap costs a sign. What this does not say: nothing about the other generator pairs, and nothing about a general antisymmetry law - the numerals are the statement.
-state: closed steps=2 aux_vars=1
-script 1
-goal: forall x. x - x = 0 - 0
-steps:
-  intros
-  identity
-
 === exterior_3gen_top_class_nonzero
 source: the top class of three generators survives: the e123 coefficient is one and one is not zero. What this does not say: nothing about the top class of four generators, and nothing about the class being a generator of the top cohomology - only that it is not zero.
 state: closed steps=3 aux_vars=0
@@ -1908,10 +1891,10 @@ steps:
   no_confusion
 
 === gaussian_norm_is_sum_of_two_squares
-source: the norm in Z[i] is a plain sum of two squares, N(a + b*i) = a*a + b*b, with no cross term and no subtraction - which is the whole reason the Gaussian case is easier than the Eisenstein one, where the norm is a*a - a*b + b*b and the cross term is what forces AM-GM. The statement is an identity and closes on reflexivity because both sides are the same polynomial once written; its content is that the object exists in this encoding and that everything after it can cite a shape with no difference in it.
+source: the Gaussian norm is a sum of two squares, and this states the expansion that says so: a*a + b*b plus twice the cross term is the square of a + b. What this does not say: nothing about the norm being multiplicative, which is its own entry, and nothing about the cross term vanishing - it does not vanish, which is the whole difference from the Eisenstein norm.
 state: closed steps=3 aux_vars=2
 script 1
-goal: forall a. forall b. (a*a + b*b = a*a + b*b)
+goal: forall a. forall b. (a*a + b*b) + 2*(a*b) = (a + b)*(a + b)
 steps:
   intros
   identity
