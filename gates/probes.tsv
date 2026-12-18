@@ -141,3 +141,10 @@ grassmann_antisymmetry	script	grassmann_antisymmetry	5	closed		the sign the swap
 # prediction the integer entries give, and the gate is what measures them.
 gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged, written with the reduced discriminant expanded because the grammar has no subtraction inside a term
 clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
+
+# Subtraction, in the pair encoding the tree already uses: a difference is a pair
+# of naturals, and these three are the laws that make the pair an integer - the
+# common shift, the cancellation that reads a pair back, and the zero.
+sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
+sub_pair_cancel	script	sub_pair_cancel	3	closed		the pair (a + b, b) is the integer a
+sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0

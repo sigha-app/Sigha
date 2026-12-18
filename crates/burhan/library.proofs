@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 91 entries.
+# 94 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -950,6 +950,33 @@ source: The polarization identity for the norm this library uses, Q(x, y) = x*x 
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall x1. forall y1. forall x2. forall y2. ((x1 + x2)*(x1 + x2) + (x1 + x2)*(y1 + y2) + (y1 + y2)*(y1 + y2)) - ((x1*x1 + x1*y1 + y1*y1) + (x2*x2 + x2*y2 + y2*y2)) = (2*x1*x2 + x1*y2 + x2*y1 + 2*y1*y2) - 0
+steps:
+  intros
+  identity
+
+=== sub_shift
+source: subtraction is carried as a pair of naturals, `a - b` being the integer the pair stands for, and a pair is that integer up to a common shift: `a - b` and `(a + s) - (b + s)` are the same. The elaboration turns each side into `a + (b + s)` and `(a + s) + b`, which are one polynomial.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall s. a - b = (a + s) - (b + s)
+steps:
+  intros
+  identity
+
+=== sub_pair_cancel
+source: the pair `(a + b, b)` is the integer `a`: the second coordinate cancels against the sum, which is what lets a difference be read off a pair without a subtraction. Both sides elaborate to `a + b`.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (a + b) - b = a - 0
+steps:
+  intros
+  identity
+
+=== sub_self
+source: the diagonal is the zero of the encoding: `a - a` and `0 - 0` are the same integer, and both sides elaborate to `a + 0`.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. a - a = 0 - 0
 steps:
   intros
   identity
