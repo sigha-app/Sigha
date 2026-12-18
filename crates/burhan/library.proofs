@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 95 entries.
+# 110 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -534,6 +534,15 @@ steps:
   intros
   identity
 
+=== shoelace_pentagon_splits
+source: the shoelace sum of a pentagon is the sum of the doubled areas of the three triangles a fan from one vertex cuts it into. Both sides are one difference: the left is the five-edge shoelace, and the right is the three triangle sums added with each shared edge's terms kept rather than cancelled, because a sum of three differences is not a term this grammar can write. The fan's two diagonals are the shared edges: each appears twice on the right, once from each triangle it joins, and what the entry states is that the right side still counts to the shoelace sum.
+state: closed steps=11 aux_vars=10
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. forall x4. forall y4. forall x5. forall y5. (x1*y2 + x2*y3 + x3*y4 + x4*y5 + x5*y1) - (y1*x2 + y2*x3 + y3*x4 + y4*x5 + y5*x1) = (x1*y2 + x2*y3 + x3*y1 + x1*y3 + x3*y4 + x4*y1 + x1*y4 + x4*y5 + x5*y1) - (y1*x2 + y2*x3 + y3*x1 + y1*x3 + y3*x4 + y4*x1 + y1*x4 + y4*x5 + y5*x1)
+steps:
+  intros
+  identity
+
 === parallelogram_law
 source: the parallelogram law for two vectors over the naturals: the squares of the two diagonals add to twice the squares of the two sides. It needs a difference inside a term, (x1-x2) and (y1-y2), which this grammar has not got, so |u-v|^2 is written expanded with its cross terms carried on the left side's negative sum, and the right side carries the zero difference the equality form demands. In words: (x1+x2)^2 + (y1+y2)^2 + x1^2 + x2^2 + y1^2 + y2^2 minus 2*x1*x2 + 2*y1*y2 is |u+v|^2 + |u-v|^2, and 2*x1^2 + 2*y1^2 + 2*x2^2 + 2*y2^2 is twice the sides.
 state: closed steps=5 aux_vars=4
@@ -1030,7 +1039,7 @@ steps:
   identity
 
 === grassmann_antisymmetry
-source: the two orientations cancel: the product's coordinate is x1*y2 - x2*y1 and the same product with the roles exchanged is x2*y1 - x1*y2, so their sum is the difference of the two sums and that difference is zero. The flip itself is not in this script - there is no unary minus in the surface - it is the sum-of-differences law applied to these two, and the goal grammar will not hold a sum on the left, so antisymmetry is not statable here yet.
+source: the two orientations cancel: the product's coordinate is x1*y2 - x2*y1 and the same product with the roles exchanged is x2*y1 - x1*y2, so their sum is the difference of the two sums and that difference is zero. The flip itself is not in this script - there is no unary minus in the surface - it is the sum-of-differences law applied to these two, and the grammar refuses a `-` inside a term, which is why (A - B) + (C - D) cannot be written, so antisymmetry is not statable here yet.
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall x1. forall y1. forall x2. forall y2. (x1*y2 + x2*y1) - (x2*y1 + x1*y2) = 0 - 0

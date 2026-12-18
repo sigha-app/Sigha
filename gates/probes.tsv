@@ -96,6 +96,7 @@ divmod_expanded	script	divmod_expanded	7	closed		the same statement with the def
 area_right_triangle	script	area_right_triangle	4	closed		the doubled area of a right triangle, shoelace form with the zero terms
 shoelace_symmetric_identity	script	shoelace_symmetric_identity	7	closed		the two alternating sums plus the matching sum are the product of the coordinate sums
 shoelace_quadrilateral_splits	script	shoelace_quadrilateral_splits	9	closed		the shoelace sum of a quadrilateral is the sum of the doubled areas of the two triangles a diagonal cuts it into
+shoelace_pentagon_splits	script	shoelace_pentagon_splits	11	closed		the shoelace sum of a pentagon is the sum of the doubled areas of the three triangles a fan from one vertex cuts it into
 parallelogram_law	script	parallelogram_law	5	closed		the parallelogram law: the squares of the two diagonals add to twice the squares of the two sides, with |u-v|^2 expanded because the grammar has no difference inside a term
 circle_parametrisation	script	circle_parametrisation	2	closed		the rational point on the unit circle satisfies the circle equation, with (1 - t*t)^2 expanded because the grammar has no subtraction inside a term
 sine_addition_parametrised	script	sine_addition_parametrised	3	closed		the sine addition law cleared of denominators: the numerator of s1*c2 + c1*s2 factors as 2*(t1 + t2)*(1 - t1*t2)
