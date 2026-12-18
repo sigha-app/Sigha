@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 170 entries.
+# 172 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1933,3 +1933,47 @@ goal: exists k. 512 + k = 2401
 steps:
   exists 1889
   identity
+
+=== 171_cancel_common_summand
+state: closed steps=31 aux_vars=5
+script 1
+goal: forall a. forall x. forall b. (a + x = a + b) -> (x = b)
+steps:
+  intros
+  cases a
+  norm
+  assumption
+  intros
+  have h : a + x = a + b
+    no_confusion
+  imp_elim
+source: a common summand cancels on the left: from a + x = a + b conclude x = b. The induction is `cases a`, the base case is the hypothesis itself after `norm` reduces 0 + x to x, and the successor case strips the constructor from S(a + x) = S(a + b) with `no_confusion` and applies the strong hypothesis with `imp_elim` - the strong hypothesis arrives as an ARROW in the frame, not as a universal, so `imp_elim` is the word and `all_elim` refuses. WHAT THIS DOES NOT SAY: it is cancellation on the left only, and the right-hand version is a separate statement; it says nothing about cancellation under a product, where the same argument needs the product to be cancellative and it is not.
+
+=== 172_over_half_witness
+state: closed steps=95 aux_vars=3
+script 1
+goal: forall r. forall b. forall k2. (S(r) + k2 = S(b)) -> (exists j. S(b) + j = 2*r) -> exists j. (1 + k2) + j = r
+steps:
+  intros
+  obtain j
+  have hrk : r + k2 = b
+    no_confusion
+  norm
+  have hb : b = r + k2
+    symmetry
+    assumption
+  rewrite_in b = r + k2
+  have hbr : S((r + k2) + j) = r + ((k2 + j) + 1)
+    identity
+  rewrite_in S((r + k2) + j) = r + ((k2 + j) + 1)
+  cite 171_cancel_common_summand
+  all_elim r
+  all_elim ((k2 + j) + 1)
+  all_elim r
+  exists j
+  have hB : (k2 + j) + 1 = r
+    imp_elim
+  have hA : (1 + k2) + j = (k2 + j) + 1
+    identity
+  trans
+source: the witness the over-half case of the rounding lemma needs, with the same j it is handed. From S(r) + k2 = S(b) the successor is stripped to r + k2 = b; from S(b) + j = 2*r the hypothesis reduces to S(b + j) = r + r; substituting b and bridging S((r + k2) + j) to r + ((k2 + j) + 1) by identity puts the premise of 171_cancel_common_summand in the frame, and the cancellation gives (k2 + j) + 1 = r. The goal (1 + k2) + j = r is the same polynomial, and trans through that identity closes it. WHAT THIS DOES NOT SAY: it does not give the witnesses qp, qm, wp, wm of the rounding lemma itself, only that the j handed in survives the halving; and it is stated over the naturals, so the sign the over-half case carries is in the caller, not here.
