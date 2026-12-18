@@ -99,7 +99,7 @@ expand_prop_name	defs.rs	f96efb0bf5ba8390
 read	defs.rs	4fa011fad265c284
 get	defs.rs	e1839f3e1faa65df
 names	defs.rs	c5c63fbfa4e7afe0
-expand	defs.rs	4106e8b2b68b6da3
+expand	defs.rs	72db963a382d8487
 expand_prop	defs.rs	4c8b3756a17b544e
 term	defs.rs	afe01447daa3aa12
 unpack	divmod.rs	047bb48472cc030b
@@ -186,7 +186,7 @@ succ_congr	kernel.rs	9b6100c22715b225
 cite	kernel.rs	b4848b9c41058de9
 run_script	kernel.rs	e9d2b2907535facc
 rewrite_goal	kernel.rs	ef0b1d96bc589f3b
-subst_eq_at	kernel.rs	febf06d403383779
+subst_eq_at	kernel.rs	84f861e3078803c3
 sub_polynomial_rewrite	kernel.rs	b2c54375a712216b
 run_script_traced	kernel.rs	0a1b14f0ec57317c
 int_lit	lattice.rs	39292278cece9e5b
@@ -259,7 +259,7 @@ int_neg	t2.rs	12f36f898a9090d2
 int_sub	t2.rs	1474cc2f1c303e42
 int_mul	t2.rs	a9bb5dbce11def14
 int_lit	t2.rs	ea94b452cc761d45
-report_probe	tactics.rs	364fcb8e4b6bd8ed
+report_probe	tactics.rs	ed97512cc29515b6
 state	tactics.rs	e23aad3561dd08cf
 prop	tactics.rs	9e61a695c309519a
 label	tactics.rs	5b7d902726ae4ca3
