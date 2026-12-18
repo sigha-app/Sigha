@@ -3932,8 +3932,13 @@ fn run_steps<'e>(
                 // proves it; the step only chooses where to apply it. No rule is
                 // added, so the trusted count does not move, and a rewrite that
                 // would need a hypothesis is not attempted.
+                // The length is taken once, before the loop: the body pushes a
+                // reduced copy per equation it changes, and a loop that ran to
+                // `hyps.len()` would then normalise those copies too and build a
+                // `subst_eq` against a side an earlier pass had already replaced.
+                let stop = hyps.len();
                 let mut i = 0;
-                while i < hyps.len() {
+                while i < stop {
                     let h = hyps[i].clone();
                     if let Prop::Eq(l, r) = &h {
                         let (l2, _) = env
