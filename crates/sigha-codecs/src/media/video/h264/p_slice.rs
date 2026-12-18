@@ -187,7 +187,8 @@ impl Session {
 
                         self.saw_idr = true;
                         return Ok(Some(Picture { frame: first.frame }));
-                    } else if matches!(header.slice_type, slice::SliceType::I) {
+                    }
+                    if matches!(header.slice_type, slice::SliceType::I) {
                         let pic = match self.filter {
                             LoopFilter::On | LoopFilter::VerticalOnly => {
                                 decode::decode_i_picture_deblocked(&one)?
@@ -211,7 +212,8 @@ impl Session {
                             )?;
                         }
                         return Ok(Some(Picture { frame: pic.frame }));
-                    } else {
+                    }
+                    {
                         let buffer = match self.dpb.as_ref() {
                             Some(b) => b,
                             None => {

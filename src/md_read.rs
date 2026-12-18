@@ -82,7 +82,8 @@ pub fn parse(src: &str) -> Doc {
                 } else if lines[i].trim().is_empty() {
                     break;
                 
-                } else if lines[i].starts_with("  ") && !items.is_empty() {
+                }
+                if lines[i].starts_with("  ") && !items.is_empty() {
                     
                     let cont = lines[i].trim();
                     if let Some(last) = items.last_mut() {

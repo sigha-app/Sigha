@@ -221,7 +221,8 @@ pub fn parse_with(bytes: &[u8], limits: &Limits) -> Result<El, Error> {
             
             return Err(Error::Doctype);
         
-        } else if let Some(close) = tag.strip_prefix("</") {
+        }
+        if let Some(close) = tag.strip_prefix("</") {
             let end = close.find('>').ok_or(syntax(pos, "end tag is not closed"))?;
             let name = close.get(..end).unwrap_or("").trim();
             let el = stack.pop().ok_or(syntax(pos, "end tag with nothing open"))?;
