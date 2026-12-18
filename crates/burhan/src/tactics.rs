@@ -169,7 +169,7 @@ pub fn report_probe(label: &str, hand: &Thm, script: &Thm) {
         script.concl(),
         "{label}: the script proves a different statement"
     );
-    let a = crate::recorder::emit(hand).expect("the hand-written derivation emits");
+    let _a = crate::recorder::emit(hand).expect("the hand-written derivation emits");
     let b = crate::recorder::emit(script).expect("the script emits");
     let fnv = |bytes: &[u8]| -> u64 {
         let mut h: u64 = 0xcbf29ce484222325;
