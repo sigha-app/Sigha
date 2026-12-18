@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 123 entries.
+# 124 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1219,6 +1219,17 @@ steps:
   and_intro
   and_intro
   identity
+  identity
+  identity
+
+=== eisenstein_distributivity
+source: the multiplication is distributive over addition: (alpha + beta)*gamma = alpha*gamma + beta*gamma, coordinate by coordinate. Addition of ring elements is a sum of coordinates and a sum is a term, so the left keeps (a + c) and (b + d) factored and the right is the two products added with their terms multiplied out - and that is what makes this entry possible where associativity is not. A legal term is built from numerals, variables, + and *, so every term has non-negative coefficients and the only factoring it can hold is a product of sums; a ring coordinate is a difference, so nothing that carries a ring element can stay factored. Both sides of (alpha*beta)*gamma = alpha*(beta*gamma) therefore expand to one polynomial - measured term for term: a*c*e + b*d*f - b*d*e - a*d*f - b*c*f in the first coordinate and a*c*f + a*d*e + b*c*e - b*d*e - a*d*f - b*c*f in the second - and that law has no entry here because the only statement of it is a sum equal to itself. `eisenstein_norm_multiplicative` has this entry's shape for the same reason: (a*a + b*b)*(c*c + d*d) is a product of sums.
+state: closed steps=9 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ((a+c)*e - (b+d)*f = (a*e + c*e) - (b*f + d*f)) /\ (((a+c)*f + (b+d)*e) - (b+d)*f = (a*f + c*f + b*e + d*e) - (b*f + d*f))
+steps:
+  intros
+  and_intro
   identity
   identity
 

@@ -173,6 +173,7 @@ eisenstein_norm_multiplicative	script	eisenstein_norm_multiplicative	5	closed		t
 eisenstein_units_preserve_norm	script	eisenstein_units_preserve_norm	5	closed		the units of Z[w]: multiplication by w and by w*w change the coordinates and leave a*a - a*b + b*b alone, with the enumeration of the six stated as not proved
 eisenstein_divmod_instance	script	eisenstein_divmod_instance	10	closed		one division with remainder in Z[w] at the divisor 2: the point 3 + 2*w, the corner 1 + w, the remainder 1, and 3*N(remainder) <= N(divisor)
 eisenstein_seven_splits	script	eisenstein_seven_splits	5	closed		7 splits in Z[w]: 7 = (3 + w)*(2 - w) with the two factors conjugate, the product's coordinates 7 and 0, and the two norms equal at 7
+eisenstein_distributivity	script	eisenstein_distributivity	9	closed		the multiplication distributes over addition, with (a + c) and (b + d) kept factored: the reason this is statable where associativity is not
 sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
 sub_pair_cancel	script	sub_pair_cancel	3	closed		the pair (a + b, b) is the integer a
 sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0
