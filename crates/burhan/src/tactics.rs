@@ -155,13 +155,15 @@ macro_rules! exists_at {
     }};
 }
 
-/// Print one coverage probe: the hand-written theorem beside the script that was
-/// written with the macros, as statement, counters, state and artifact.
+/// One coverage probe: the hand-written theorem beside the script written with
+/// the macros, refused unless the two are the same statement *and* the same
+/// derivation.
 ///
-/// This is a measurement, not a guard: it prints what the two spellings came to and
-/// refuses only a script that proves a different statement. Whether the artifacts
-/// are the same text is the number the caller is reading, and a probe that differs
-/// is a finding, not a broken test.
+/// It was a measurement that printed nothing: it emitted both derivations into
+/// locals nobody read, so a script that closed the right statement by a different
+/// route was reported as agreeing. The comparison is the whole point of holding
+/// the two spellings side by side, so it is an assertion, and the test beside it
+/// is the one that shows the assertion is reached.
 #[cfg(test)]
 pub fn report_probe(label: &str, hand: &Thm, script: &Thm) {
     assert_eq!(
@@ -169,16 +171,12 @@ pub fn report_probe(label: &str, hand: &Thm, script: &Thm) {
         script.concl(),
         "{label}: the script proves a different statement"
     );
-    let _a = crate::recorder::emit(hand).expect("the hand-written derivation emits");
-    let _b = crate::recorder::emit(script).expect("the script emits");
-    let _fnv = |bytes: &[u8]| -> u64 {
-        let mut h: u64 = 0xcbf29ce484222325;
-        for byte in bytes {
-            h ^= *byte as u64;
-            h = h.wrapping_mul(0x100000001b3);
-        }
-        h
-    };
+    let a = crate::recorder::emit(hand).expect("the hand-written derivation emits");
+    let b = crate::recorder::emit(script).expect("the script emits");
+    assert_eq!(
+        a, b,
+        "{label}: the two spellings emit different derivations\nhand:\n{a}\nscript:\n{b}"
+    );
 }
 
 /// Which child of a node a rewrite descends into.
@@ -1047,5 +1045,24 @@ mod tests {
             matches!(stopped, Attempt::Stopped { .. }),
             "a tactic that does not apply leaves the goal: {stopped:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod report_probe_guard {
+    use super::*;
+    /// The probe is a guard or it is decoration. It emits the hand-written
+    /// derivation and the script's, and until this test existed it dropped both
+    /// and compared neither, so a script that closed the same statement by a
+    /// different derivation was reported as agreeing.
+    #[test]
+    #[should_panic(expected = "different derivations")]
+    fn a_script_that_emits_a_different_derivation_is_refused() {
+        let a = Term::var("a");
+        let hand = crate::recorder::refl(&a).expect("refl");
+        let once = crate::recorder::sym(&hand).expect("sym");
+        let twice = crate::recorder::sym(&once).expect("sym");
+        assert_eq!(hand.concl(), twice.concl(), "the two prove one statement");
+        report_probe("a statement and its double negation", &hand, &twice);
     }
 }

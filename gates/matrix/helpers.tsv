@@ -257,7 +257,7 @@ int_neg	t2.rs	12f36f898a9090d2
 int_sub	t2.rs	1474cc2f1c303e42
 int_mul	t2.rs	a9bb5dbce11def14
 int_lit	t2.rs	ea94b452cc761d45
-report_probe	tactics.rs	23257205701cc076
+report_probe	tactics.rs	271f09f79e551c61
 state	tactics.rs	e23aad3561dd08cf
 prop	tactics.rs	9e61a695c309519a
 label	tactics.rs	5b7d902726ae4ca3
