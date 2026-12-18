@@ -156,6 +156,23 @@ pub enum Pat {
     Succ(String),
 }
 
+/// One condition a clause may carry: an equation or a strict order between two
+/// terms, decided on numerals after the clause's own patterns are bound.
+///
+/// A condition is not a rule and it proves nothing: it chooses which clause applies.
+/// What it buys is a definition whose recursion needs a comparison - `div` recurses
+/// while the divisor still fits - which patterns alone cannot say. A clause whose
+/// condition is false or undecided does not apply, so the next clause for the same
+/// patterns answers instead, and `check_clause_conditions` refuses a conditional
+/// clause that no unconditional clause follows.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Cond {
+    /// `a = b`, decided when both sides reduce to numerals.
+    Eq(Term, Term),
+    /// `a < b`, which is `exists k. a + S k = b` and is decided on numerals.
+    Lt(Term, Term),
+}
+
 /// One clause of a definition: patterns for every parameter, and the body.
 #[derive(Clone, Debug)]
 pub struct Clause {
@@ -206,6 +223,10 @@ pub struct Env {
     /// different term, and folding that one into the numeral would be a quiet
     /// equivalence nobody asked for.
     pub zero_is_nat: bool,
+    /// The conditions the clauses of a definition carry, keyed by function name and
+    /// clause index. Empty for every definition whose clauses are patterns alone,
+    /// which is every definition the library proves with today.
+    pub conds: BTreeMap<(String, usize), Cond>,
 }
 
 impl Env {
@@ -496,8 +517,18 @@ impl Env {
                 let mut reduced = None;
                 if let Some(name) = head.head() {
                     if let Some(def) = self.fns.get(name).cloned() {
-                        for c in &def.clauses {
+                        for (index, c) in def.clauses.iter().enumerate() {
                             if let Some(bind) = self.matches(c, args, red, memo)? {
+                                // A condition is decided after the patterns are
+                                // bound and before the body is used: false or
+                                // undecided means this clause does not apply and the
+                                // next clause for the same patterns answers.
+                                if let Some(cond) = self.conds.get(&(name.to_string(), index)) {
+                                    let holds = self.cond_holds(cond, &bind, red, memo)?;
+                                    if !holds {
+                                        continue;
+                                    }
+                                }
                                 *red += 1;
                                 let body = subst_term(&c.body, &bind);
                                 reduced = Some(self.whnf(&body, red, memo)?);
@@ -524,6 +555,75 @@ impl Env {
             memo.put(t.clone(), out.clone());
         }
         Ok(out)
+    }
+
+    /// Whether a clause's condition holds at the bindings its patterns made.
+    ///
+    /// Decided on numerals: both sides are substituted and reduced, and only two
+    /// numerals answer. Anything else - a variable that did not reduce, a call that
+    /// stayed stuck - is `false`, because a clause whose condition cannot be decided
+    /// is a clause that does not apply. That is the conservative direction: the
+    /// definition falls through to the clause that has no condition.
+    fn cond_holds(
+        &self,
+        cond: &Cond,
+        bind: &BTreeMap<String, Term>,
+        red: &mut usize,
+        memo: &mut Memo,
+    ) -> Result<bool, Error> {
+        let decide = |t: &Term, red: &mut usize, memo: &mut Memo| -> Result<Option<u128>, Error> {
+            let at = subst_term(t, bind);
+            let nf = self.nf(&at, red, memo)?;
+            Ok(match nf {
+                Term::Lit(n) => Some(n),
+                _ => {
+                    sigha_base::law!(catchall);
+                    None
+                }
+            })
+        };
+        match cond {
+            Cond::Eq(a, b) => {
+                let (x, y) = (decide(a, red, memo)?, decide(b, red, memo)?);
+                Ok(matches!((x, y), (Some(p), Some(q)) if p == q))
+            }
+            Cond::Lt(a, b) => {
+                let (x, y) = (decide(a, red, memo)?, decide(b, red, memo)?);
+                Ok(matches!((x, y), (Some(p), Some(q)) if p < q))
+            }
+        }
+    }
+
+    /// Refuse a definition whose conditional clause no unconditional clause follows.
+    ///
+    /// A clause with a condition is only safe when something answers for the case
+    /// where the condition fails: otherwise the function is a hole, and a hole in a
+    /// definition is a term that stops reducing at an argument where the mathematics
+    /// has a value. The check is per function and it is asked when the definition is
+    /// put in the environment.
+    pub fn check_clause_conditions(&self, name: &str) -> Result<(), Error> {
+        let Some(def) = self.fns.get(name) else {
+            return Ok(());
+        };
+        for (index, clause) in def.clauses.iter().enumerate() {
+            if !self.conds.contains_key(&(name.to_string(), index)) {
+                continue;
+            }
+            let covered = def.clauses[index + 1..]
+                .iter()
+                .enumerate()
+                .any(|(offset, later)| {
+                    later.pats == clause.pats
+                        && !self.conds.contains_key(&(name.to_string(), index + 1 + offset))
+                });
+            if !covered {
+                return Err(Error::Refused(format!(
+                    "the definition of `{name}` has a condition on clause {} and no clause without one for the same patterns, so it would be a hole",
+                    index + 1
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// Full normal form, with numerals folded: `succ (succ 3)` is `5`.
@@ -1765,7 +1865,7 @@ mod tests {
 
     /// Truncated subtraction: a declared function that is not a ring operation,
     /// and the counterexample the negative control needs.
-    fn sub_def() -> FnDef {
+    pub(crate) fn sub_def() -> FnDef {
         FnDef {
             params: vec!["m".into(), "n".into()],
             rec: 0,
@@ -1854,7 +1954,24 @@ mod tests {
     #[test]
     fn identity_refuses_a_name_the_environment_did_not_declare_as_a_ring() {
         let mut env = env();
-        env.fns.insert("sub".to_string(), sub_def());
+        env.fns.insert(
+            "sub".to_string(),
+            FnDef {
+                params: vec!["m".into(), "n".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
+                    Clause {
+                        pats: vec![Pat::Succ("m".into()), Pat::Zero],
+                        body: Term::succ(Term::var("m")),
+                    },
+                    Clause {
+                        pats: vec![Pat::Succ("m".into()), Pat::Succ("n".into())],
+                        body: Term::call("sub", vec![Term::var("m"), Term::var("n")]),
+                    },
+                ],
+            },
+        );
         let (a, b) = (Term::var("a"), Term::var("b"));
         let goal = Prop::Eq(
             Term::call("sub", vec![a.clone(), b.clone()]),
@@ -5134,5 +5251,95 @@ steps:\n\
         let err = run_script(&env, text).expect_err("no hypothesis is a conjunction");
         assert!(err.contains("no hypothesis is a conjunction"), "{err}");
         assert!(err.contains("the frame's newest is"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod clause_condition_tests {
+    use super::*;
+
+    /// `div` with one condition: `div(a, b) = 0` when `a < b`, and otherwise
+    /// `S(div(a - b, b))`. The recursion subtracts the divisor, which is the only
+    /// way a clause language with patterns alone can count how many times `b` fits:
+    /// stepping the predecessor down one at a time counts the number itself, not the
+    /// quotient, and `div(3, 2)` comes out two.
+    ///
+    /// The condition is what makes the definition total and the second clause what
+    /// makes it a definition rather than a hole.
+    fn div_env() -> Env {
+        let mut env = Env::nat();
+        // `div` subtracts the divisor, so the environment needs truncated
+        // subtraction. Without it `sub(3, 2)` is a stuck call, the condition cannot be
+        // decided, the unconditional clause answers at a stuck argument, and the
+        // definition recurses for ever - which is the second thing this test found:
+        // the stack overflows before `FUEL` counts a single reduction, because the
+        // recursion is in the interpreter and not in the definition.
+        env.fns.insert("sub".to_string(), crate::kernel::tests::sub_def());
+        let a = Term::var("a");
+        let b = Term::var("b");
+        let clauses = vec![
+            Clause { pats: vec![Pat::Bind("a".into()), Pat::Bind("b".into())], body: Term::zero() },
+            Clause {
+                pats: vec![Pat::Bind("a".into()), Pat::Bind("b".into())],
+                body: Term::succ(Term::call(
+                    "div",
+                    vec![Term::call("sub", vec![Term::var("a"), Term::var("b")]), Term::var("b")],
+                )),
+            },
+        ];
+        env.fns.insert(
+            "div".to_string(),
+            FnDef { params: vec!["a".into(), "b".into()], rec: 0, clauses },
+        );
+        env.conds.insert(
+            ("div".to_string(), 0),
+            Cond::Lt(Term::var("a"), Term::var("b")),
+        );
+        env.check_clause_conditions("div").expect("the second clause is unconditional");
+        let _ = (a, b);
+        env
+    }
+
+    fn value(env: &Env, t: Term) -> u128 {
+        match env.normal(&t).expect("the definition reduces").0 {
+            Term::Lit(n) => n,
+            other => panic!("not a numeral: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn div_counts_how_many_times_the_divisor_fits() {
+        let env = div_env();
+        let div = |a: u128, b: u128| Term::call("div", vec![Term::lit(a), Term::lit(b)]);
+        assert_eq!(value(&env, div(1, 2)), 0);
+        assert_eq!(value(&env, div(3, 2)), 1);
+        assert_eq!(value(&env, div(4, 2)), 2);
+        assert_eq!(value(&env, div(7, 3)), 2);
+    }
+
+    /// A conditional clause with nothing after it is a hole, and the definition is
+    /// refused when it is put in the environment rather than accepted with a gap.
+    #[test]
+    fn a_definition_with_a_hole_is_refused() {
+        let mut env = Env::nat();
+        env.fns.insert(
+            "half".to_string(),
+            FnDef {
+                params: vec!["a".into()],
+                rec: 0,
+                clauses: vec![Clause {
+                    pats: vec![Pat::Bind("a".into())],
+                    body: Term::zero(),
+                }],
+            },
+        );
+        env.conds.insert(
+            ("half".to_string(), 0),
+            Cond::Lt(Term::var("a"), Term::lit(2)),
+        );
+        let err = env
+            .check_clause_conditions("half")
+            .expect_err("a condition with no fallback is a hole");
+        assert!(format!("{err:?}").contains("would be a hole"), "{err:?}");
     }
 }
