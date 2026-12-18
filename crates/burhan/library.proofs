@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 174 entries.
+# 175 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -2017,3 +2017,33 @@ steps:
   norm
   assumption
 source: the other side of the under-half case, the one whose witness points the other way: `s = a + e`, so the difference sits on the left and the sheet carries wm = e where its mirror carries wp = d. The witnesses are qp = qm = wp = 0, wm = e, k2 = k, and again nothing asks `e` to be a successor, so e = 0 is inside this case too. WHAT THIS DOES NOT SAY: it is the under-half branch and it takes 2*e + k = S(b) as given; the over-half branch, where the remainder has passed the halfway point, has a different witness and is not here.
+
+=== 175_over_half_closes
+state: closed steps=163 aux_vars=4
+script 1
+goal: forall r. forall b. forall k2. forall j. (S(r) + k2 = S(b)) -> ((S(b) + j = 2*r) -> (2*S(k2) + j = S(b)))
+steps:
+  intros
+  have hrk : r + k2 = b
+    no_confusion
+  norm
+  have hb : b = r + k2
+    symmetry
+    assumption
+  rewrite_in b = r + k2
+  have hbr : S((r + k2) + j) = r + ((k2 + j) + 1)
+    identity
+  rewrite_in S((r + k2) + j) = r + ((k2 + j) + 1)
+  cite 171_cancel_common_summand
+  all_elim r
+  all_elim ((k2 + j) + 1)
+  all_elim r
+  have hB : (k2 + j) + 1 = r
+    imp_elim
+  rewrite b = r + k2
+  have hr1 : r = (k2 + j) + 1
+    symmetry
+    assumption
+  rewrite r = (k2 + j) + 1
+  identity
+source: the over-half branch closes: from S(r) + k2 = S(b) and S(b) + j = 2*r, the double of S(k2) plus j is S(b). It is the same skeleton as 172 - strip the successor, reduce the second hypothesis, bridge S((r + k2) + j) to r + ((k2 + j) + 1) by identity, cancel with 171_cancel_common_summand - and then it does one thing 172 does not: it rewrites r back through the cancelled equation and closes on identity, which is why it is 163 kernel steps against 172's 95. Measured independently on this tree and agreeing with the critic's number: 163 kernel steps, 4 aux vars, zero assumptions, one citation of 171. WHAT THIS DOES NOT SAY: it is a statement about the natural numbers and carries no ring element, so it does not by itself give the witnesses qp, qm, wp, wm of the rounding lemma; and it takes both hypotheses as given, so it does not produce the division data they describe.
