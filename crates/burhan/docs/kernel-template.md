@@ -127,8 +127,10 @@ table.
 
 Three items, and none of them is decided:
 
-- **`convert`.** It lives outside the twenty-nine and it is what unfolds
-  definitions. Whether it stays outside the kernel, or becomes a rule with its
+- **Unfolding.** There is no rule and no function named `convert` in the tree, and
+  nothing to keep outside a count. What the old name did happens inside `identity`,
+  which reduces both sides with `Env::normal` before it compares them
+  (`kernel.rs:1252-1253`). Whether that unfolding should be its own rule, with its
   own place in the counter, is not settled.
 - **Division.** The carrier is a division, and the identity type together with
   induction does not express it. What carries it — a relation with a witness, a

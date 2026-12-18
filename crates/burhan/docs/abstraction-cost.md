@@ -143,11 +143,12 @@ calculus in the meta-language, not in the calculus.
 
 **The first sensible class if reflection existed.** The guess written here first was
 "`S^m(0) = S^n(0)` with `m != n` needs at least `|m - n|` steps". It was wrong twice
-over and `numeral-separation-bound.md` withdraws it: the equality version is vacuous
-(nothing proves it), and the disproof costs a constant 3 rule applications at every gap,
-because `lit_ne` refutes two `Lit` numerals in one step and `succ_ne_zero` matches
-`Succ(_) = Lit 0` without looking inside. Read that document before quoting any class
-statement from this one.
+over: the equality version is vacuous (nothing proves it), and the disproof costs a
+constant number of rule applications at every gap, because `nat_no_confusion` reads the
+two constructor heads of the equation and charges nothing for the depth under them.
+`docs/kernel.md`, "What the kernel lost", is where that is stated with the step counts;
+the three rules this paragraph used to name - `lit_ne`, `succ_inj`, `succ_ne_zero` - are
+not in the tree.
 
 **A limit of the instrument.** `Step` (`recorder.rs:10`) holds the rule, its arguments,
 its premise steps and its printed conclusion, and no calling module. So the recorder can
