@@ -14,9 +14,8 @@
 //! `(a + f) + d` and `(e + b) + d` out of the two premises, and cancellation
 //! drops the `d`.
 
-use crate::kernel::{Error, Term, Prop, Thm};
+use crate::kernel::Term;
 use crate::recorder::{add_congr, imp_elim, imp_intro, refl, sym};
-use crate::show;
 
 
 
@@ -86,7 +85,7 @@ pub const LABEL: &str = "derived about integers";
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, none, script, test, theorem};
+use crate::cells::{cell, none, script, test};
 
 // ---------------------------------------------------------------------------
 // The cells of the `z` row: this is the module that defines the integers.

@@ -2625,7 +2625,7 @@ fn subst_eq_at(
     side: Side,
     path: &[Step],
 ) -> Result<Thm, Error> {
-    let (a, b) = match eq.concl() {
+    let (_, b) = match eq.concl() {
         Prop::Eq(a, b) => (a.clone(), b.clone()),
         _ => return Err(Error::Shape("subst_eq_at: the first premise is not an equation")),
     };

@@ -7,7 +7,6 @@
 
 use crate::at;
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::show::*;
 
 fn split(t: &Thm) -> Result<(Term, Term, Term), Error> {
     // An inequality is sugar: `a <= b (witness k)` means `a + k = b`, and that
@@ -46,7 +45,7 @@ pub const LABEL: &str = "derived about <=";
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, none, script, test, theorem};
+use crate::cells::{cell, none, script, test};
 
 // ---------------------------------------------------------------------------
 // The cells of the `le` row: this is the module that defines `<=`.

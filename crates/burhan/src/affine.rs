@@ -84,7 +84,7 @@
 //! coordinate**, and the layering paragraph holds at the levels it was written for
 //! and not at this one.
 
-use crate::kernel::{Prop, Error, Term, Thm};
+use crate::kernel::Term;
 use crate::recorder::{all_intro, and_intro, refl, sym, trans};
 use crate::term_ops::{add_parts, mul_parts};
 

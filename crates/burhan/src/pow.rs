@@ -15,7 +15,7 @@ pub const LABEL: &str = "derived about powers";
 
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
-use crate::cells::{cell, none, script, test, theorem};
+use crate::cells::{cell, none, script, test};
 
 // ---------------------------------------------------------------------------
 // The cells of the `pow` row: this is the module that defines the power relation.
