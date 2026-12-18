@@ -1,5 +1,7 @@
 # the key drops the message text: write  assert!(n <= 32, );  not the full assert, or the
 # row reads as new while the one you wrote reads as gone
+crates/burhan/src/kernel.rs|checked|=> a.checked_add(*b),	none: an overflow is not a numeral the fast path can answer, so it falls through to the definition's own recursion, which refuses exactly as it did before the path existed
+crates/burhan/src/kernel.rs|checked|=> a.checked_mul(*b),	none: the same fall-through as the add: an overflow goes to the recursion, which refuses as it did
 crates/burhan/src/kernel.rs|checked|Term::Lit(n) => match n.checked_add(1) {	none: unrecorded
 crates/burhan/src/kernel.rs|checked|depth = depth.checked_add(1)?;	none: unrecorded
 crates/burhan/src/kernel.rs|checked|let c = c1.checked_mul(*c2)?;	none: unrecorded
