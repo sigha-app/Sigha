@@ -96,6 +96,7 @@ divmod_expanded	script	divmod_expanded	7	closed		the same statement with the def
 area_right_triangle	script	area_right_triangle	4	closed		the doubled area of a right triangle, shoelace form with the zero terms
 shoelace_symmetric_identity	script	shoelace_symmetric_identity	7	closed		the two alternating sums plus the matching sum are the product of the coordinate sums
 shoelace_quadrilateral_splits	script	shoelace_quadrilateral_splits	9	closed		the shoelace sum of a quadrilateral is the sum of the doubled areas of the two triangles a diagonal cuts it into
+parallelogram_law	script	parallelogram_law	5	closed		the parallelogram law: the squares of the two diagonals add to twice the squares of the two sides, with |u-v|^2 expanded because the grammar has no difference inside a term
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
