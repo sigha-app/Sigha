@@ -543,6 +543,24 @@ steps:
   intros
   identity
 
+=== circle_parametrisation
+source: the rational point on the unit circle, ((1 - t*t)/(1 + t*t), 2*t/(1 + t*t)), satisfies the circle equation. The grammar has no subtraction inside a term, so (1 - t*t)^2 is written expanded with its cross term in the negative sum: 1 + t^4 + 4*t^2 minus 2*t^2 is (1 - t*t)^2 + (2*t)^2, and the right side is (1 + t*t)^2 with the zero difference the equality form demands.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall t. (1 + t*t*t*t + 4*(t*t)) - (2*(t*t)) = (1 + 2*(t*t) + t*t*t*t) - (0*0)
+steps:
+  intros
+  identity
+
+=== tangent_addition_composition
+source: the angle-addition law in the same parametrisation, tan(A + B) = (t1 + t2)/(1 - t1*t2), carried as the polynomial fact a language without division can state: the new numerator and denominator are again a circle point, (1 + t1*t1)*(1 + t2*t2) = (1 - t1*t2)^2 + (t1 + t2)^2, with the square expanded because the grammar has no subtraction inside a term.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall t1. forall t2. ((1 + t1*t1)*(1 + t2*t2)) - (0*0) = ((1 + t1*t1*t2*t2) + (t1 + t2)*(t1 + t2)) - (2*(t1*t2))
+steps:
+  intros
+  identity
+
 === area_branch_ccw
 source: one branch of the doubled area: when the counter-clockwise sum is the larger, the doubled area is their difference, and the witness is the difference itself. The content is the branch - `area_branch_cw` is this statement with the two sums swapped
 state: closed steps=25 aux_vars=6
