@@ -765,10 +765,10 @@ impl Env {
                     .map(|a| self.normalize_in(a, fuel))
                     .collect::<Result<_, _>>()?;
                 let Some(function) = self.function(name) else {
-                    return Ok(Term::sym(name.clone(), args));
+                    return Ok(Term::sym(name, args));
                 };
                 let Some((value, params)) = args.split_last() else {
-                    return Ok(Term::sym(name.clone(), args));
+                    return Ok(Term::sym(name, args));
                 };
                 // A case can match at a depth: `succ(succ(n))` is one case,
                 // not a chain of them. Peel the case's depth and match the head
@@ -816,10 +816,10 @@ impl Env {
                     }
                 }
                 let Some((case, fields)) = chosen else {
-                    return Ok(Term::sym(name.clone(), args));
+                    return Ok(Term::sym(name, args));
                 };
                 if case.binders.len() != fields.len() || function.params.len() != params.len() {
-                    return Ok(Term::sym(name.clone(), args));
+                    return Ok(Term::sym(name, args));
                 }
                 spend(fuel)?;
                 // One pass, and both lists in it: a binder's field can mention a
