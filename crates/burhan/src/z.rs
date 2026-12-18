@@ -15,7 +15,6 @@
 //! drops the `d`.
 
 use crate::kernel::Term;
-use crate::recorder::{add_congr, imp_elim, imp_intro, refl, sym};
 
 
 

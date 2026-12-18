@@ -12,7 +12,6 @@
 
 use crate::kernel::Term;
 use crate::show::{};
-use crate::recorder::{add_congr, refl, sym, trans};
 use crate::term_ops::{add_parts, mul_parts};
 
 /// The atoms of a sum, left to right.

@@ -85,7 +85,6 @@
 //! and not at this one.
 
 use crate::kernel::Term;
-use crate::recorder::{all_intro, and_intro, refl, sym, trans};
 use crate::term_ops::{add_parts, mul_parts};
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.

@@ -8,7 +8,6 @@
 //! `prove` and reading a number afterwards.
 
 use crate::kernel::Term;
-use crate::recorder::{add_congr, all_intro, refl, sym};
 
 /// `(a + b) + c = (a + c) + b`: the last two summands of three swap.
 pub const ADD_SWAP_LAST: &str =

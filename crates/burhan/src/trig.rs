@@ -48,7 +48,6 @@
 //! spellings of one term, which proves nothing a reader can use.
 
 use crate::kernel::Term;
-use crate::recorder::{add_congr, all_intro, refl, sym, trans};
 use crate::term_ops::{add_parts, mul_parts};
 
 /// An integer: `first - second`.

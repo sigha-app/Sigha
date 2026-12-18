@@ -49,7 +49,6 @@
 //! No kernel rule is added and no trusted list moves.
 
 use crate::kernel::Term;
-use crate::recorder::all_intro;
 use crate::term_ops::{mul_parts};
 use std::collections::BTreeMap;
 

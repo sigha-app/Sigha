@@ -37,7 +37,6 @@
 //! fragment that decides it.
 
 use crate::kernel::Term;
-use crate::recorder::{add_congr, all_elim, all_intro, and_intro, imp_elim, imp_intro, refl, sym, trans};
 
 /// One integer: the pair `first - second`, the pair a `ZEq` is written with.
 #[derive(Clone, Debug, PartialEq, Eq)]
