@@ -2468,7 +2468,7 @@ fn false_by_peeling(env: &Env, start: &Thm) -> Option<Thm> {
 }
 
 pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
-    run_script_traced(env, text, &mut |_, _| {})
+    run_script_traced(env, text, &mut |_, _, _| {}, &mut |_, _, _, _| {})
 }
 
 /// The same interpreter, reporting the goal it is about to attack at each step.
@@ -3070,10 +3070,11 @@ fn sub_polynomial_rewrite<'e>(
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
-    on_goal: &mut dyn FnMut(usize, &Prop),
+    on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
+    on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
 ) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
-    run_steps(env, &parsed.goal, &parsed.steps, &[], on_goal)
+    run_steps(env, &parsed.goal, &parsed.steps, &[], on_goal, on_after)
 }
 
 /// Run a list of steps against a goal and hand back the theorem they built.
@@ -3088,7 +3089,8 @@ fn run_steps<'e>(
     goal: &Prop,
     steps: &[crate::source::Tactic],
     assumed: &[Prop],
-    on_goal: &mut dyn FnMut(usize, &Prop),
+    on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
+    on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
 ) -> Result<Thm, String> {
     let mut stack: Vec<Frame<'e>> = vec![Frame {
         goal: goal.clone(),
@@ -3119,7 +3121,7 @@ fn run_steps<'e>(
         if closed.is_some() {
             return Err(format!("step {number} comes after the goal was closed"));
         }
-        on_goal(number, &goal);
+        on_goal(number, &goal, &hyps);
         use crate::source::Tactic as T;
         match step {
             T::Intros | T::Intro(_) => {
@@ -3439,7 +3441,7 @@ fn run_steps<'e>(
                 // theorem the enclosing script builds assumes them exactly as the
                 // steps around the `have` do. `run_steps` is where that is enforced:
                 // it refuses anything assumed that it was not handed.
-                let proved = run_steps(env, statement, steps, &hyps, &mut |_, _| {})
+                let proved = run_steps(env, statement, steps, &hyps, &mut |_, _, _| {}, &mut |_, _, _, _| {})
                     .map_err(|e| format!("step {number} (`have {name}`): {e}"))?;
                 // The conclusion the nested script actually reached, which is the
                 // statement after the definitions are spent; the frame carries what
@@ -3829,6 +3831,11 @@ fn run_steps<'e>(
                 closed = Some(assume(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
             }
         }
+        // What the step left behind: the goal it now faces and the hypotheses it
+        // added. The reporting side prints this only when it differs from the goal
+        // the step attacked, because a step that leaves both unchanged is the one a
+        // reader has to be told about.
+        on_after(number, &goal, &hyps, closed.is_some());
         stack.push(Frame { goal, hyps, builds, closed, splits });
         // A frame that has its theorem collapses: its builders run, and the theorem
         // is a branch of the innermost split the frame still waits on, or the
@@ -4055,6 +4062,36 @@ mod all_elim_tests {
         let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n  all_elim n\n  imp_elim\n";
         let err = run_script(&env, text).expect_err("the premise is not in the frame");
         assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod trace_tests {
+    use super::*;
+
+    /// The traced run reports the goal a step attacks and the goal it leaves, so a
+    /// reader can tell a step that moved from a step that did not. The label used to
+    /// be one line printed before the step, and a lane read `induction` as a silent
+    /// no-op off it: the goal it printed was the one the step was about to attack.
+    #[test]
+    fn the_trace_reports_what_a_step_attacks_and_what_it_leaves() {
+        let env = Env::nat();
+        let text = "script 1\ngoal: forall a. forall k. exists q. exists r. (a = q*S(k) + r)\nsteps:\n  induction\n  intros\n  carry\n";
+        let mut before: Vec<String> = Vec::new();
+        let mut after: Vec<(String, bool)> = Vec::new();
+        let mut on_goal = |_: usize, goal: &Prop, _: &[Prop]| before.push(crate::show::show(goal));
+        let mut on_after = |_: usize, goal: &Prop, _: &[Prop], closed: bool| {
+            after.push((crate::show::show(goal), closed));
+        };
+        let _ = run_script_traced(&env, text, &mut on_goal, &mut on_after);
+        assert_eq!(before.len(), 3, "one attack per step: {before:?}");
+        assert_eq!(after.len(), 3, "one report per step: {after:?}");
+        // `induction` moves: it strips the binder it inducts on.
+        assert_ne!(before[0], after[0].0, "induction left the goal unchanged");
+        assert!(after[0].0.starts_with("forall k."), "{}", after[0].0);
+        // `carry` does not: the goal and the hypotheses are the same object after it.
+        assert_eq!(before[2], after[2].0, "carry changed the goal");
+        assert!(!after[2].1, "carry does not close the goal");
     }
 }
 

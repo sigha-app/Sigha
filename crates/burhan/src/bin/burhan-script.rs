@@ -21,14 +21,16 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let mut show_goal = false;
+    let mut show_frame = false;
     let mut census = false;
     let mut path: Option<String> = None;
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
             "--show-goal" => show_goal = true,
+            "--show-frame" => show_frame = true,
             "--census" => census = true,
             other if other.starts_with('-') => {
-                eprintln!("usage: burhan-script [--show-goal] [--census] <file>");
+                eprintln!("usage: burhan-script [--show-goal] [--show-frame] [--census] <file>");
                 return ExitCode::from(2);
             }
             other => path = Some(other.to_string()),
@@ -57,11 +59,60 @@ fn main() -> ExitCode {
             }
         }
     }
-    let result = burhan::kernel::run_script_traced(&env, &text, &mut |number, goal| {
+    // Two lines per step when the step moves: the goal it attacks and the goal it
+    // leaves. The old label was `step N goal`, printed before the step, and it read
+    // as the goal the step had produced - a lane reported `induction` as a silent
+    // no-op on the strength of it. A step that leaves the goal and the hypotheses
+    // byte-identical says so on its own line, because that is the case a reader
+    // cannot tell from a label.
+    // The frame is what a proof reads and what nothing printed until now: a lane
+    // could see `forall a` disappear after `induction` and not see the hypothesis the
+    // rule put in its place. The kernel's frame carries no names - a hypothesis is a
+    // proposition - so they print by index, and the ones a step just added are marked
+    // with the step that added them.
+    let previous = std::cell::Cell::new(0usize);
+    let attacked: std::cell::RefCell<Option<(usize, burhan::kernel::Prop, Vec<burhan::kernel::Prop>)>> =
+        std::cell::RefCell::new(None);
+    let mut on_goal = |number: usize, goal: &burhan::kernel::Prop, hyps: &[burhan::kernel::Prop]| {
         if show_goal {
-            println!("step {number} goal: {}", burhan::artifact::show_prop(goal));
+            println!("step {number} attacks: {}", burhan::artifact::show_prop(goal));
         }
-    });
+        if show_frame {
+            println!("frame before step {number}: {} hypothesis(es)", hyps.len());
+            let was = previous.get();
+            for (index, hyp) in hyps.iter().enumerate() {
+                let added = if index >= was {
+                    format!("   <- added by step {}", number - 1)
+                } else {
+                    String::new()
+                };
+                println!("  [{index}] {}{added}", burhan::artifact::show_prop(hyp));
+            }
+            previous.set(hyps.len());
+        }
+        *attacked.borrow_mut() = Some((number, goal.clone(), hyps.to_vec()));
+    };
+    let mut on_after =
+        |number: usize, goal: &burhan::kernel::Prop, hyps: &[burhan::kernel::Prop], closed: bool| {
+            if !show_goal {
+                return;
+            }
+            let before = attacked.borrow_mut().take();
+            if closed {
+                println!("step {number} closes the goal");
+                return;
+            }
+            match before {
+                Some((was, prior, prior_hyps))
+                    if was == number && &prior == goal && prior_hyps == hyps =>
+                {
+                    println!("step {number} leaves the goal and the hypotheses unchanged");
+                }
+                _ => println!("step {number} leaves: {}", burhan::artifact::show_prop(goal)),
+            }
+        };
+    let result =
+        burhan::kernel::run_script_traced(&env, &text, &mut on_goal, &mut on_after);
     match result {
         Ok(theorem) => {
             // The whole measurement, not just the step count: the library file in

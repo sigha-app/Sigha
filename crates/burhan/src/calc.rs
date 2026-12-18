@@ -213,10 +213,11 @@ pub fn answer(text: &str) -> Result<Answer, String> {
         // why the script stopped there; the sentence alone reads as a verdict from
         // nowhere.
         let mut standing: Option<(usize, String)> = None;
-        let mut on_goal = |number: usize, goal: &Prop| {
+        let mut on_goal = |number: usize, goal: &Prop, _: &[Prop]| {
             standing = Some((number, crate::show::show(goal)));
         };
-        match crate::kernel::run_script_traced(&kernel_env, &script, &mut on_goal) {
+        let mut on_after = |_: usize, _: &Prop, _: &[Prop], _: bool| {};
+        match crate::kernel::run_script_traced(&kernel_env, &script, &mut on_goal, &mut on_after) {
             Ok(thm) => {
                 // The script is its own artifact: replaying it is what proves the
                 // statement, and the interpreter that runs it is the one the corpus

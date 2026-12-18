@@ -5,9 +5,17 @@ fn main() {
         let text = std::fs::read_to_string(&path).expect("the script file reads");
         println!("== {path}");
         let env = burhan::kernel::Env::nat();
-        let result = burhan::kernel::run_script_traced(&env, &text, &mut |index, goal| {
-            println!("  before step {index}: {}", burhan::show::show(goal));
-        });
+        let mut on_after = |index: usize, goal: &burhan::kernel::Prop, _: &[burhan::kernel::Prop], closed: bool| {
+            println!("  after step {index}{}: {}", if closed { " (closed)" } else { "" }, burhan::show::show(goal));
+        };
+        let result = burhan::kernel::run_script_traced(
+            &env,
+            &text,
+            &mut |index, goal, _: &[burhan::kernel::Prop]| {
+                println!("  before step {index}: {}", burhan::show::show(goal));
+            },
+            &mut on_after,
+        );
         match result {
             Ok(thm) => println!("  CLOSED: {}", burhan::show::show(thm.concl())),
             Err(e) => println!("  REFUSED: {e}"),
