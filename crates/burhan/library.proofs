@@ -570,6 +570,36 @@ steps:
   intros
   identity
 
+=== divmod_sandwich_lower
+source: the lower half of the sandwich a quotient sits in, said without a division sign: if a = q*(k+1) + r then q*(k+1) + r = a, which is q*(k+1) <= a with r as the witness. It closes with `rewrite` and then `identity`, and the 22 steps are the price of that rewrite rather than of the statement - the same gap `proportionality_symmetry` records.
+state: closed steps=22 aux_vars=4
+script 1
+goal: forall a. forall k. forall q. forall r. (a = q*(k + 1) + r) -> (q*(k + 1) + r = a)
+steps:
+  intros
+  rewrite a = q*(k + 1) + r
+  identity
+
+=== divmod_sandwich_upper
+source: the upper half of the sandwich: from a = q*(k+1) + r and r + 1 + w = k + 1, a + (w + 1) = (q + 1)*(k + 1), which is a <= (q+1)*(k+1) with w + 1 as the witness. The two hypotheses are rewritten in and `identity` closes; the 34 steps are the rewrite's price.
+state: closed steps=34 aux_vars=5
+script 1
+goal: forall a. forall k. forall q. forall r. forall w. (a = q*(k + 1) + r) -> (r + 1 + w = k + 1) -> (a + (w + 1) = (q + 1)*(k + 1))
+steps:
+  intros
+  rewrite a = q*(k + 1) + r
+  rewrite r + 1 + w = k + 1
+  identity
+
+=== hexagon_six_triangles
+source: a hexagon symmetric about its centre, written V1, V2, V3, -V1, -V2, -V3, is six equilateral triangles with their apex at the centre, and the six meet at 60 degrees there. The 60 is the Eisenstein one: the basis vectors of Q(x,y) = x*x + x*y + y*y meet at 60 because Q(1,0) = Q(0,1) = 1 and Q(1,1) = 3, so the doubled cosine is 3 - 1 - 1 = 1 - and that chain is `clifford_polarization`, the polarization of the same form, 5 steps and 4 aux vars, which is why it is cited here rather than restated. This entry states the sum: the hexagon's shoelace sum equals the six triangles' doubled areas added, which after the symmetry is substituted is twice the three distinct ones. Both sides are then one polynomial, so what the 7 steps measure is the reduction of the six-edge shoelace to the triangles, not a fact the kernel has to find. A circle is not a shape this language has; this is the hexagonal statement.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (2*(x1*y2) + 2*(x2*y3) + 2*(x1*y3)) - (2*(x2*y1) + 2*(x3*y2) + 2*(x3*y1)) = (2*(x1*y3) + 2*(x2*y3) + 2*(x1*y2)) - (2*(x3*y1) + 2*(x3*y2) + 2*(x2*y1))
+steps:
+  intros
+  identity
+
 === area_branch_ccw
 source: one branch of the doubled area: when the counter-clockwise sum is the larger, the doubled area is their difference, and the witness is the difference itself. The content is the branch - `area_branch_cw` is this statement with the two sums swapped
 state: closed steps=25 aux_vars=6

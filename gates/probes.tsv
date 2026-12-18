@@ -99,6 +99,9 @@ shoelace_quadrilateral_splits	script	shoelace_quadrilateral_splits	9	closed		the
 parallelogram_law	script	parallelogram_law	5	closed		the parallelogram law: the squares of the two diagonals add to twice the squares of the two sides, with |u-v|^2 expanded because the grammar has no difference inside a term
 circle_parametrisation	script	circle_parametrisation	2	closed		the rational point on the unit circle satisfies the circle equation, with (1 - t*t)^2 expanded because the grammar has no subtraction inside a term
 sine_addition_parametrised	script	sine_addition_parametrised	3	closed		the sine addition law cleared of denominators: the numerator of s1*c2 + c1*s2 factors as 2*(t1 + t2)*(1 - t1*t2)
+divmod_sandwich_lower	script	divmod_sandwich_lower	22	closed		the lower half of the sandwich: q*(k+1) + r = a from a = q*(k+1) + r, which is q*(k+1) <= a with r as the witness
+divmod_sandwich_upper	script	divmod_sandwich_upper	34	closed		the upper half: a + (w + 1) = (q + 1)*(k + 1) from the division equation and the remainder bound, which is a <= (q+1)*(k+1) with witness w + 1
+hexagon_six_triangles	script	hexagon_six_triangles	7	closed		a centrally symmetric hexagon is six equilateral triangles at the centre, meeting at the Eisenstein 60 degrees, and its shoelace sum equals their doubled areas added
 tangent_addition_composition	script	tangent_addition_composition	3	closed		the angle-addition law carried as a polynomial: the new numerator and denominator are again a circle point
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
