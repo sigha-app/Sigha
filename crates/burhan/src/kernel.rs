@@ -3932,8 +3932,13 @@ fn run_steps<'e>(
                 // proves it; the step only chooses where to apply it. No rule is
                 // added, so the trusted count does not move, and a rewrite that
                 // would need a hypothesis is not attempted.
+                // The length is taken once, before the loop: the body pushes a
+                // reduced copy per equation it changes, and a loop that ran to
+                // `hyps.len()` would then normalise those copies too and build a
+                // `subst_eq` against a side an earlier pass had already replaced.
+                let stop = hyps.len();
                 let mut i = 0;
-                while i < hyps.len() {
+                while i < stop {
                     let h = hyps[i].clone();
                     if let Prop::Eq(l, r) = &h {
                         let (l2, _) = env
@@ -3992,6 +3997,33 @@ fn run_steps<'e>(
                         }));
                         goal = new_goal;
                     }
+                }
+            }
+            T::Symmetry => {
+                // Each equation hypothesis gets its reverse beside it. `sym` is the
+                // kernel's own rule for this and it is already counted, so the step
+                // adds no rule: it chooses which equations to reverse and nothing
+                // else. The discharge below spends the reversed statement on the
+                // hypothesis it came from, so the frame after the step carries both
+                // directions and `rewrite` can fire whichever way the goal needs.
+                let mut i = 0;
+                while i < hyps.len() {
+                    let h = hyps[i].clone();
+                    if let Prop::Eq(l, r) = &h {
+                        let rev = Prop::Eq(r.clone(), l.clone());
+                        if !hyps.contains(&rev) {
+                            let assumed = assume(env, &h)
+                                .map_err(|e| format!("step {number} (`symmetry`): {e:?}"))?;
+                            let derived = sym(env, &assumed)
+                                .map_err(|e| format!("step {number} (`symmetry`): {e:?}"))?;
+                            hyps.push(rev.clone());
+                            builds.push(Box::new(move |t| {
+                                let arrow = imp_intro(env, &rev, &t)?;
+                                imp_elim(env, &arrow, &derived)
+                            }));
+                        }
+                    }
+                    i += 1;
                 }
             }
             T::LtDec(a, b) => {

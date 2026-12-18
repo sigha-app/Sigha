@@ -86,7 +86,7 @@ even_or_odd	script	even_or_odd	27	closed		every natural is even or odd, by `case
 19_two_n	script	19_two_n	2	closed		the entry in the library, refused when it was run from there
 20_le_self_add	script	20_le_self_add	4	closed		the entry in the library, refused when it was run from there
 and_intro	script	and_intro	4	closed		the entry in the library, refused when it was run from there
-induction	script	induction	2	closed		the entry in the library, refused when it was run from there
+induction	script	induction	3	closed		doubling is adding a number to itself: 2*n has the witness n
 or_elim	script	or_elim	8	closed		the entry in the library, refused when it was run from there
 three_quarters_squares	script	three_quarters_squares	5	closed		the identity the 3/4 half rests on: `2*N(A,B)` is the two squares plus the square of the sum, in the pair form with `A = r1 - r1p` and `B = r2 - r2p`
 square_bound_pair	script	square_bound_pair	7	closed		`|x| <= M -> x*x <= M*M` in the pair form, with `k` the slack: the square of the pair `(r, rp)` plus `k` is `M*M` plus the cross term
@@ -127,7 +127,6 @@ kronecker_mixed_product_three_by_three_11	script	kronecker_mixed_product_three_b
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
-z_refl	script	z_refl	3	closed		the integer equality is reflexive, by `identity`
 mul_congr	script	mul_congr	19	closed		an equation transports through a product on the right
 le_congr_left	script	le_congr_left	25	closed		the left side of an inequality moves along an equation
 le_congr_right	script	le_congr_right	27	closed		the right side of an inequality moves along an equation
@@ -170,7 +169,6 @@ strassen_c21	script	strassen_c21	9	closed		the (2,1) entry of Strassen's product
 strassen_c22	script	strassen_c22	9	closed		the (2,2) entry of Strassen's product: M1 - M2 + M3 + M6 equals c*f + d*h
 clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
 eisenstein_norm_multiplicative	script	eisenstein_norm_multiplicative	5	closed		the Eisenstein norm a*a - a*b + b*b is multiplicative: N(a,b)*N(c,d) is N of the product, with the product's coordinates expanded because each is a difference
-eisenstein_units_preserve_norm	script	eisenstein_units_preserve_norm	5	closed		the units of Z[w]: multiplication by w and by w*w change the coordinates and leave a*a - a*b + b*b alone, with the enumeration of the six stated as not proved
 eisenstein_divmod_instance	script	eisenstein_divmod_instance	10	closed		one division with remainder in Z[w] at the divisor 2: the point 3 + 2*w, the corner 1 + w, the remainder 1, and 3*N(remainder) <= N(divisor)
 eisenstein_seven_splits	script	eisenstein_seven_splits	5	closed		7 splits in Z[w]: 7 = (3 + w)*(2 - w) with the two factors conjugate, the product's coordinates 7 and 0, and the two norms equal at 7
 eisenstein_distributivity	script	eisenstein_distributivity	9	closed		the multiplication distributes over addition, with (a + c) and (b + d) kept factored: the reason this is statable where associativity is not
@@ -198,7 +196,6 @@ eisenstein_triple_product_associative	script	eisenstein_triple_product_associati
 eisenstein_triple_norm_multiplicative	script	eisenstein_triple_norm_multiplicative	7	closed		N(x)*N(y) = N(x*y) in the three-coordinate basis with every coordinate natural; the source line carries the argument that natural triples reach the whole ring
 eisenstein_triple_norm_is_conjugate_product	script	eisenstein_triple_norm_is_conjugate_product	9	closed		x times its conjugate is (S, T, T), which is the norm in the first coordinate up to the redundancy, with the redundancy written as an existential
 eisenstein_triple_conjugation_is_homomorphism	script	eisenstein_triple_conjugation_is_homomorphism	11	closed		the conjugate of a product is the product of the conjugates in the cyclic convolution, with no redundancy term
-eisenstein_triple_redundancy_is_zero	script	eisenstein_triple_redundancy_is_zero	7	closed		the triple (t,t,t) convolved with anything gives the same number in all three coordinates, so the product absorbs the redundancy
 min_exists	script	min_exists	39	closed		the minimum of two numbers exists: le_total cited is the disjunction of the two candidates, and or_elim splits it
 strassen_2x2_seven_products	script	strassen_2x2_seven_products	15	closed		Strassen's seven products as four entry identities for the 2x2 product: rank at most seven, and no lower bound claimed
 det_2x2_multiplicative	script	det_2x2_multiplicative	9	closed		det(AB) = det(A)det(B) for 2x2, both sides as ZEqs: the identity the wedge produces, stated without the wedge
@@ -222,7 +219,6 @@ exterior_3gen_associative	script	exterior_3gen_associative	49	closed		the produc
 le_mul_left_monotone	script	le_mul_left_monotone	25	closed		multiplication by a fixed factor is monotone, and the proof is a witness (k*c) rather than an induction
 le_square_monotone	script	le_square_monotone	42	closed		squaring is monotone with witness 2*a*k + k*k, no induction, and the rewrite is needed twice
 exterior_3gen_top_class_is_the_determinant	script	exterior_3gen_top_class_is_the_determinant	19	closed		the e123 coordinate of u^v^w is the 3x3 determinant: the one new coordinate three generators add, 18 pair variables
-exterior_3gen_exchange_rules	script	exterior_3gen_exchange_rules	1	closed		e1^e3 = e13 against e3^e1 = -e13, and the same pair for e2 and e3: the sign is a swap, one statement per pair
-exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	5	closed		the e123 coefficient of (e1^e2)^e3 is one: three generators have a top class that two do not
-gaussian_norm_is_sum_of_two_squares	script	gaussian_norm_is_sum_of_two_squares	3	closed		the norm in Z[i] is a plain sum of two squares: no cross term, which is why the Gaussian case is easier
+exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	3	closed		the e123 coefficient of (e1^e2)^e3 is one, and one is not zero
+gaussian_norm_is_sum_of_two_squares	script	gaussian_norm_is_sum_of_two_squares	3	closed		the Gaussian norm is a sum of two squares: a*a + b*b plus twice the cross term is the square of a + b
 gaussian_rounding_coordinate_bound	script	gaussian_rounding_coordinate_bound	4	closed		one coordinate's squared error is at most N*N: the 1/2 constant, coordinate-wise and not the norm bound

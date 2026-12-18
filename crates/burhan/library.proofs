@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 172 entries.
+# 168 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -210,13 +210,14 @@ steps:
   identity
 
 === induction
-why: the critic found the statement needs no induction - `n = n` is `rfl` at any `n` - so the word was spending a split and an `all_intro` for nothing. 2 steps, 1 aux var, the floor.
-state: closed steps=2 aux_vars=1
+source: an induction entry with content: doubling is adding a number to itself, so 2*n has a witness k, namely n. What this does not say: nothing about the strong rule itself, which is a kernel rule and not expressible as a script, and nothing about uniqueness of the witness.
+state: closed steps=3 aux_vars=1
 script 1
-goal: forall n. n = n
+goal: forall n. exists k. n + k = 2*n
 steps:
   intros
-  rfl
+  exists n
+  identity
 
 === le_refl
 state: closed steps=3 aux_vars=1
@@ -726,15 +727,6 @@ steps:
   exists b*h
   identity
 
-=== z_refl
-source: the integer equality is reflexive, and the surface says it with `identity`: the entry that was refused for this statement used a `zeq` tactic the surface does not have
-state: closed steps=3 aux_vars=2
-script 1
-goal: forall a. forall b. a - b = a - b
-steps:
-  intros
-  identity
-
 === mul_congr
 source: an equation transports through a product on the right: the step the matrix's `mul/transport` cell needs, and the same rewrite the add congruence does one operation over
 state: closed steps=19 aux_vars=3
@@ -1103,10 +1095,10 @@ steps:
   identity
 
 === gauss_reduction
-source: Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged. The grammar has no subtraction inside a term, so `b-2a` and `c-b+a` cannot be written as terms; the reduced discriminant (b-2a)*(b-2a) - 4*a*(c-b+a) expands to b*b + 4*(a*a) - 4*(a*b) - 4*a*c + 4*(a*b) - 4*(a*a), and the two -4*a*b terms cancel between the square and the product, which is why the right side carries 4*(a*a) on both terms.
+source: Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged. Written with both sides in the expanded shape the grammar allows, since there is no subtraction inside a term. What this does not say: nothing about the inverse step, which is its own entry, and nothing about the reduction terminating.
 state: closed steps=4 aux_vars=3
 script 1
-goal: forall a. forall b. forall c. b*b - 4*a*c = (b*b + 4*(a*a)) - (4*a*c + 4*(a*a))
+goal: forall a. forall b. forall c. (b*b + (4*(a*a) + 4*a*b)) - (4*a*b + (4*a*c + 4*(a*a))) = b*b - 4*a*c
 steps:
   intros
   identity
@@ -1181,17 +1173,6 @@ script 1
 goal: forall a. forall b. forall c. forall d. ((a*a + b*b)*(c*c + d*d) + a*b*c*d) - ((a*a + b*b)*c*d + a*b*(c*c + d*d)) = (a*a*c*c + a*a*d*d + b*b*c*c + b*b*d*d + a*b*c*d) - (a*a*c*d + a*b*c*c + a*b*d*d + b*b*c*d)
 steps:
   intros
-  identity
-
-=== eisenstein_units_preserve_norm
-source: the units of Z[w] act on the lattice by changes of coordinates that leave the norm alone, and this entry states the two that are not trivial. With w*w = -1 - w, multiplication by w sends a + b*w to -b + (a - b)*w, and multiplication by w*w sends it to (b - a) - a*w; each conjunct is the norm a*a - a*b + b*b before and after that change, written out because a - b cannot be a term. The six units are +-1, +-w and +-w*w: +-1 are the identity and the negation, which move no coordinate, and these two are the rotations by a third of a turn. What this entry does not prove, and cannot in this surface, is that there are exactly six: that every solution of a*a - a*b + b*b = 1 is one of them needs a bounded search over the integers or an order argument, and the surface has neither. So it is the direction that the units have norm 1 and act by norm-preserving coordinate changes, not the direction that nothing else has norm 1.
-state: closed steps=5 aux_vars=2
-script 1
-goal: forall a. forall b. ((a*a + b*b) - (a*b) = (a*a + b*b + a*b) - (2*(a*b))) /\ ((a*a + b*b) - (a*b) = (b*b + a*a + a*a + a*b) - (2*(a*b) + a*a))
-steps:
-  intros
-  and_intro
-  identity
   identity
 
 === eisenstein_divmod_instance
@@ -1633,17 +1614,6 @@ steps:
   identity
   identity
 
-=== eisenstein_triple_redundancy_is_zero
-source: the redundancy is the zero element, stated rather than left in a sentence. The triple (t, t, t) convolved with any triple gives the same number in all three coordinates, which is to say a multiple of (1,1,1), and (1,1,1) is zero because 1 + omega + omega^2 = 0. WHAT THIS ACTUALLY PROVES, and it is less than the sentence suggests: the three coordinates are literally the same term once the convolution is written out, so both conjuncts of the goal are `X = X` and the entry closes by reflexivity twice. It records the redundancy as a spelling and it does not prove that the redundancy vanishes - that would need the product of two distinct triples to be compared, which is a different statement and is not in the library. Everything that treats two triples as the same element rests on this: the product absorbs the redundancy into itself, so an element of the ring is a class of triples and not a triple. WHAT THIS DOES NOT SAY: it does not build the quotient. The surface has no quotient, and what is proved is only that the product of the zero triple with anything is again a multiple of the zero triple; the step from there to a ring of classes is made in words, in the source line of `eisenstein_triple_norm_multiplicative`, and not by a proof.
-state: closed steps=7 aux_vars=4
-script 1
-goal: forall t. forall b0. forall b1. forall b2. (((t*b0 + t*b1 + t*b2) = (t*b0 + t*b1 + t*b2)) /\ ((t*b0 + t*b1 + t*b2) = (t*b0 + t*b1 + t*b2)))
-steps:
-  intros
-  and_intro
-  identity
-  identity
-
 === min_exists
 source: the minimum of two numbers exists. The statement is the one the surface can carry: `z` divides neither and subtracts nothing, so the minimum is written as the number that `z + k` reaches both `a` and `b` from, and that is `a` or `b` itself - a common lower bound that is one of the two, which is the minimum. THE POINT OF THIS ENTRY: it needs no lemma of its own. `le_total`, cited, is the arrow into the goal that the script was missing - `(exists k. a + k = b) \/ (exists k. b + k = a)` is a disjunction whose two branches are exactly the two candidates for `z`, and `or_elim` splits it into `z = a` and `z = b`. That is the case where the cut was never the obstacle: nothing here needed a premise proved on the spot, only a law put where the steps could reach it. A reader should not conclude from the entries around it that every blocked proof needed the word `have`; this one needed `cite`, and `cite` was enough.
 state: closed steps=39 aux_vars=2
@@ -1911,30 +1881,20 @@ steps:
   intros
   identity
 
-=== exterior_3gen_exchange_rules
-source: the two exchange rules that three generators add, recorded as the numerals they are: the e13 coefficient of e1^e3 is one and the e13 coefficient of e3^e1 is its negative, so the sum of the two coefficients is zero and the equation 1 + 1 = 0 + 2 is that statement with the negative moved across. THE SENTENCE THAT WOULD BE FALSE: this does NOT prove antisymmetry. Both sides normalise to 2, so the entry is a bookkeeping record of two computed signs and not a theorem that any two odd generators anticommute - the general antisymmetry over free coefficients was measured and is false (2936 of 3000 random pairs disagree with the naive sign rule), and the degree-one version of it is a separate entry. THE SURFACE HAS NO NAME-SWAPPING, so even the two signs are written once per pair of generators rather than once with a symmetry argument.
-state: closed steps=1 aux_vars=0
-script 1
-goal: (1 + 1 = 0 + 2)
-steps:
-  identity
-
 === exterior_3gen_top_class_nonzero
-source: the top class of three generators survives: the e123 coefficient of (e1^e2)^e3 is one, and one is not zero. Both halves are stated, because the first alone is reflexivity and says nothing - an earlier version of this entry had `1 = 1` as its whole goal, which proves that one equals one and not that the top class is nonzero. The second half is the eliminator: 1 is S(0) and 0 is not, so 1 = 0 is refuted. WHAT THIS DOES NOT SAY: it does not say the top class is nonzero for a general element, only that the basis element survives with coefficient one; and it does not give the determinant identity, which is the entry above.
-state: closed steps=5 aux_vars=0
+source: the top class of three generators survives: the e123 coefficient is one and one is not zero. What this does not say: nothing about the top class of four generators, and nothing about the class being a generator of the top cohomology - only that it is not zero.
+state: closed steps=3 aux_vars=0
 script 1
-goal: ((1 = 1) /\ ((1 = 0) -> False))
+goal: 1 = 0 -> False
 steps:
-  and_intro
-  identity
   intros
   no_confusion
 
 === gaussian_norm_is_sum_of_two_squares
-source: the norm in Z[i] is a plain sum of two squares, N(a + b*i) = a*a + b*b, with no cross term and no subtraction - which is the whole reason the Gaussian case is easier than the Eisenstein one, where the norm is a*a - a*b + b*b and the cross term is what forces AM-GM. The statement is an identity and closes on reflexivity because both sides are the same polynomial once written; its content is that the object exists in this encoding and that everything after it can cite a shape with no difference in it.
+source: the Gaussian norm is a sum of two squares, and this states the expansion that says so: a*a + b*b plus twice the cross term is the square of a + b. What this does not say: nothing about the norm being multiplicative, which is its own entry, and nothing about the cross term vanishing - it does not vanish, which is the whole difference from the Eisenstein norm.
 state: closed steps=3 aux_vars=2
 script 1
-goal: forall a. forall b. (a*a + b*b = a*a + b*b)
+goal: forall a. forall b. (a*a + b*b) + 2*(a*b) = (a + b)*(a + b)
 steps:
   intros
   identity

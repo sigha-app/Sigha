@@ -322,6 +322,16 @@ pub enum Tactic {
     /// stated by `subst_eq` along the two definitional equations, so the theorem
     /// this step hands up is a proof of the goal that was there before it.
     Norm,
+    /// `symmetry`: every equation hypothesis gets its reverse beside it, so the
+    /// one-directional `rewrite` can spend an equation whichever way it was
+    /// written.
+    ///
+    /// No rule is added. The kernel's `sym` proves each reversed copy and the step
+    /// only chooses where to apply it, so the trusted count does not move. It is
+    /// deliberately not a two-way `rewrite`: a rewrite that could fire in either
+    /// direction would make step counts ambiguous, and the reversal is visible in
+    /// the frame instead.
+    Symmetry,
     /// `and_left` and `and_right`: open the newest hypothesis that is a conjunction
     /// and put that conjunct in the frame.
     ///
@@ -668,6 +678,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::LtDec(a, b) => format!("lt_dec {} {}", encode_term(a), encode_term(b)),
         Tactic::RewriteIn(a, b) => format!("rewrite_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Norm => "norm".to_string(),
+        Tactic::Symmetry => "symmetry".to_string(),
         Tactic::AndLeft => "and_left".to_string(),
         Tactic::AndRight => "and_right".to_string(),
         Tactic::AndIntro => "and_intro".into(),
@@ -1383,6 +1394,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
             "norm" => tactics.push(Tactic::Norm),
+            "symmetry" => tactics.push(Tactic::Symmetry),
             "and_left" => tactics.push(Tactic::AndLeft),
             "and_right" => tactics.push(Tactic::AndRight),
             "rewrite_in" => {
