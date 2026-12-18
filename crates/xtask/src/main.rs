@@ -15,6 +15,7 @@ mod probes;
 mod push;
 mod json;
 mod lanes;
+mod library_page;
 mod laws;
 mod prove;
 mod map;
@@ -190,6 +191,7 @@ fn main() {
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
         Some("probes") => std::process::exit(probes::run(&args[1..])),
         Some("lanes") => std::process::exit(lanes::run(&args[1..])),
+        Some("library-page") => std::process::exit(library_page::run(&args[1..])),
         Some("generated") => std::process::exit(generated::run(&args[1..])),
         Some("clippy-sites") => std::process::exit(clippy_sites::run(&args[1..])),
         Some("clippy-pin-scan") => std::process::exit(clippy_sites::pin_scan_command()),
