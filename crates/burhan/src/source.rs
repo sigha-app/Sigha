@@ -322,6 +322,18 @@ pub enum Tactic {
     /// stated by `subst_eq` along the two definitional equations, so the theorem
     /// this step hands up is a proof of the goal that was there before it.
     Norm,
+    /// `and_left` and `and_right`: open the newest hypothesis that is a conjunction
+    /// and put that conjunct in the frame.
+    ///
+    /// The rules are `and_elim_left` and `and_elim_right`, which the kernel has had
+    /// all along and no word reached: a script could build a conjunction with
+    /// `and_intro` and could not take one apart, so a proof that arrived at a
+    /// conjunction was stuck. Nothing is added here - the step spends a trusted rule
+    /// and the conjunct goes into the frame beside the conjunction, the way `cite`
+    /// puts a law there.
+    AndLeft,
+    /// The right half of the same step.
+    AndRight,
     /// `rewrite_in <a> = <b>`: rewrite a HYPOTHESIS with an equation from the frame.
     ///
     /// `rewrite` touches the goal, and a proof whose equation is a premise cannot
@@ -656,6 +668,8 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::LtDec(a, b) => format!("lt_dec {} {}", encode_term(a), encode_term(b)),
         Tactic::RewriteIn(a, b) => format!("rewrite_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Norm => "norm".to_string(),
+        Tactic::AndLeft => "and_left".to_string(),
+        Tactic::AndRight => "and_right".to_string(),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
         Tactic::NoConfusion => "no_confusion".into(),
@@ -1369,6 +1383,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
             "norm" => tactics.push(Tactic::Norm),
+            "and_left" => tactics.push(Tactic::AndLeft),
+            "and_right" => tactics.push(Tactic::AndRight),
             "rewrite_in" => {
                 // The equation is one term in this grammar, `Term::Eq`, the same way
                 // `rewrite` reads it.

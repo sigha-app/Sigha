@@ -3721,6 +3721,45 @@ fn run_steps<'e>(
                     imp_elim(env, &arrow, &supplied)
                 }));
             }
+            T::AndLeft | T::AndRight => {
+                // The newest hypothesis that is a conjunction, opened by the rule the
+                // kernel already has. The conjunct goes into the frame beside the
+                // conjunction: a step reads the frame, it does not replace what the
+                // steps before it built.
+                let want_left = matches!(step, T::AndLeft);
+                let mut found: Option<(Prop, Thm)> = None;
+                for h in hyps.iter().rev() {
+                    if let Prop::And(a, b) = h {
+                        let assumed = assume(env, h)
+                            .map_err(|e| format!("step {number} (`and_left`): {e:?}"))?;
+                        let made = if want_left {
+                            and_elim_left(env, &assumed)
+                        } else {
+                            and_elim_right(env, &assumed)
+                        }
+                        .map_err(|e| format!("step {number} (`and_left`): {e:?}"))?;
+                        let conjunct = if want_left { (**a).clone() } else { (**b).clone() };
+                        found = Some((conjunct, made));
+                        break;
+                    }
+                }
+                let Some((conjunct, supplied)) = found else {
+                    let shown = hyps
+                        .last()
+                        .map(|h| crate::show::show(h))
+                        .unwrap_or_else(|| "none".to_string());
+                    return Err(format!(
+                        "step {number} (`{}`): no hypothesis is a conjunction; the frame's newest \
+                         is {shown}",
+                        if want_left { "and_left" } else { "and_right" }
+                    ));
+                };
+                hyps.push(conjunct.clone());
+                builds.push(Box::new(move |t| {
+                    let arrow = imp_intro(env, &conjunct, &t)?;
+                    imp_elim(env, &arrow, &supplied)
+                }));
+            }
             T::RewriteIn(a, b) => {
                 // `subst_eq` applied to a hypothesis: the equation is assumed, the
                 // hypothesis that carries one of its sides as an exact subterm is
@@ -5043,5 +5082,57 @@ steps:\n\
   rewrite_in S(p) + S(q) = S(S(k))\n";
         let err = run_script(&env, text).expect_err("a sum is not a factor");
         assert!(err.contains("no hypothesis carries"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod conjunction_tests {
+    use super::*;
+
+    /// A conjunction hypothesis, opened by the left rule. The kernel has had
+    /// `and_elim_left` all along and the surface had no word for it, so a proof that
+    /// arrived at a conjunction could not take it apart.
+    #[test]
+    fn the_left_conjunct_comes_out_of_a_conjunction() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. forall b. (a + 0 = a /\\ b + 0 = b) -> a + 0 = a\n\
+steps:\n\
+  intros\n\
+  and_left\n\
+  assumption\n";
+        let proved = run_script(&env, text).expect("the left conjunct is the goal");
+        assert_eq!(proved.steps(), 8);
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// The same on the right.
+    #[test]
+    fn the_right_conjunct_comes_out_of_a_conjunction() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. forall b. (a + 0 = a /\\ b + 0 = b) -> b + 0 = b\n\
+steps:\n\
+  intros\n\
+  and_right\n\
+  assumption\n";
+        let proved = run_script(&env, text).expect("the right conjunct is the goal");
+        assert_eq!(proved.steps(), 8);
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// A hypothesis that is not a conjunction is refused, and the message says what
+    /// it found instead.
+    #[test]
+    fn a_hypothesis_that_is_not_a_conjunction_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. forall b. (a + 0 = a) -> a + 0 = a\n\
+steps:\n\
+  intros\n\
+  and_left\n";
+        let err = run_script(&env, text).expect_err("no hypothesis is a conjunction");
+        assert!(err.contains("no hypothesis is a conjunction"), "{err}");
+        assert!(err.contains("the frame's newest is"), "{err}");
     }
 }
