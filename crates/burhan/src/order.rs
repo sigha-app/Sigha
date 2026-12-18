@@ -171,7 +171,6 @@ cell! {
 
 #[cfg(test)]
 mod antisym_tests {
-    use super::*;
 
     // `le_refl_as_a_script` lived here. Its subject was `le_refl`, deleted at
     // `333e7b89`; the law is a row in `gates/probes.tsv` now and the row is a script

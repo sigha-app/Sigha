@@ -722,48 +722,40 @@ mod coordinate_division_measured {
 
 #[cfg(test)]
 mod measure_quarter {
-    use super::*;
 
 }
 
 #[cfg(test)]
 mod measure_sign {
-    use super::*;
 
 }
 
 #[cfg(test)]
 mod measure_three_quarters {
-    use super::*;
 
 }
 
 #[cfg(test)]
 mod the_sign_is_what_the_bound_needs {
-    use super::*;
 
 }
 
 #[cfg(test)]
 mod measure_norm_mul_at_elements {
-    use super::*;
 
 }
 
 #[cfg(test)]
 mod measure_norm_of_the_conjugate {
-    use super::*;
 
 }
 
 #[cfg(test)]
 mod measure_norm_respects_the_coordinates {
-    use super::*;
 
 }
 
 #[cfg(test)]
 mod measure_remainder_times_the_mirror {
-    use super::*;
 
 }
