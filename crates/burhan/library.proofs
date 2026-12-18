@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 135 entries.
+# 146 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1495,3 +1495,162 @@ goal: forall ap. forall am. forall bp. forall bm. forall cp. forall cm. forall d
 steps:
   intros
   identity
+
+=== order_preserved_by_addition
+source: order is preserved by addition, with the witness exposed: if a + k = b then a + c + k = b + c. With the witness in the statement this is associativity and commutativity of addition and nothing more, which is why it costs eighteen steps and four aux vars and no case tree at all; the content is in the order notation, since `a <= b (witness k)` elaborates to the same existential and a lemma about order written that way is this statement with the witness named. It is the lemma anything order-shaped needs. WHAT THIS DOES NOT SAY: it does not give a comparison. It moves one along the sum and leaves the question of which of two numbers is larger exactly where it was, which is the question the sector condition asks and cannot answer.
+state: closed steps=18 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall k. (a + k = b) -> (a + c + k = b + c)
+steps:
+  intros
+  rewrite a + k = b
+  identity
+
+=== tropical_distributivity
+source: tropical distributivity with the tropical sum carried as a relation and not as an operation, because this surface has no min. The premise says z is the lesser of b and c in the three-part sense: z at most b, z at most c, and z equal to one of them; the conclusion says the same of a + z against a + b and a + c. The proof destructures the two witnesses and the disjunction and hands the same witnesses back, so it is a translation and not a search. WHAT THIS DOES NOT SAY: tropical algebra stops before this entry. min's existence is not provable here - the strong induction that would build it cannot apply its own hypothesis, because the instance is an arrow whose conclusion is a universal and no step discharges it - so this is a statement about the shape of the sum and not about a tropical arithmetic that exists.
+state: closed steps=125 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall z. ((exists k. z + k = b) /\ (exists k. z + k = c) /\ ((z = b) \/ (z = c))) -> ((exists k. a + z + k = a + b) /\ (exists k. a + z + k = a + c) /\ ((a + z = a + b) \/ (a + z = a + c)))
+steps:
+  intros
+  cases
+  cases
+  cases
+  obtain kb first
+  obtain kc first
+  and_intro
+  exists kb
+  rewrite z + kb = b
+  identity
+  and_intro
+  exists kc
+  rewrite z + kc = c
+  identity
+  left
+  rewrite z = b
+  identity
+  obtain kb first
+  obtain kc first
+  and_intro
+  exists kb
+  rewrite z + kb = b
+  identity
+  and_intro
+  exists kc
+  rewrite z + kc = c
+  identity
+  right
+  rewrite z = c
+  identity
+
+=== elimination_two_equations
+source: Gaussian elimination as this surface can do it: two equations in the shape a = b + k and c = a + m, and the substitution that removes a to give c = b + (k + m). It works because `rewrite` substitutes a term inside a sum and under a product, and because it spends one occurrence per step: the first rewrite lands on the goal's own c and the second on the a the first one exposed, in that order. WHAT THIS DOES NOT SAY: there is no step that adds two equations. The adding is a rewrite, and a rewrite needs its equation stated verbatim in the step and already in the frame, so both equations have to be hypotheses before the chain starts; nothing here builds an equation and then uses it.
+state: closed steps=43 aux_vars=5
+script 1
+goal: forall a. forall b. forall c. forall k. forall m. ((a = b + k) /\ (c = a + m)) -> (c = b + (k + m))
+steps:
+  intros
+  cases
+  rewrite c = a + m
+  rewrite a = b + k
+  identity
+
+=== elimination_three_equations
+source: the same elimination carried through three equations, a = b + k, c = a + m and e = c + n, ending at e = b + (k + (m + n)). Three rewrites and one identity, in the order that exposes each next occurrence, and the chain is the point: it shows the substitution composing instead of working once. WHAT THIS DOES NOT SAY: it is still one rewrite per equation and not a rule that combines equations, so what a reader cannot do with it is manufacture an intermediate equation. Every rewrite lands on the goal, and the goal is the equation being proved.
+state: closed steps=67 aux_vars=7
+script 1
+goal: forall a. forall b. forall c. forall e. forall k. forall m. forall n. ((a = b + k) /\ (c = a + m) /\ (e = c + n)) -> (e = b + (k + (m + n)))
+steps:
+  intros
+  cases
+  cases
+  rewrite e = c + n
+  rewrite c = a + m
+  rewrite a = b + k
+  identity
+
+
+=== eisenstein_parallelogram_law
+source: the parallelogram law for the plus norm: the squares of the two diagonals add to twice the squares of the two sides, N(u+v) + N(u-v) = 2*N(u) + 2*N(v) with N(a, b) = a*a + a*b + b*b. The norm of a difference is not a term this grammar can write, so N(u-v) is carried expanded, its positive part beside N(u+v) and its cross-term sum on the left side's negative sum, and the right side carries the zero difference the equality form demands. WHAT THIS DOES NOT SAY: the classical corollary does not follow from it. A parallelogram is cyclic exactly when its diagonals are equal, and equal diagonals do give the cross-term sum zero here, but a sum of non-negative terms equal to zero does not force a term to zero in this surface, which has no zero-sum rule; the rectangle needs that rule and not this identity. Note also that `parallelogram_law` is a different statement: that one is for the two-squares norm x*x + y*y, this one for a*a + a*b + b*b, and neither subsumes the other.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((a+c)*(a+c) + (a+c)*(b+d) + (b+d)*(b+d) + (a*a + c*c + a*b + c*d + b*b + d*d)) - (2*a*c + a*d + b*c + 2*b*d) = (2*(a*a + a*b + b*b) + 2*(c*c + c*d + d*d)) - (0*0)
+steps:
+  intros
+  identity
+
+
+=== eisenstein_triple_product_commutative
+source: the product in the three-coordinate basis, a0 + a1*omega + a2*omega^2 with omega^3 = 1, is cyclic convolution mod 3, and it is commutative. The point of this basis is that the product carries no difference at all: every coordinate is a sum of products of naturals, which is what both two-coordinate encodings of this ring failed to give. The identity is three coordinate equalities at once, and it closes on multiplication of naturals commuting.
+state: closed steps=11 aux_vars=6
+script 1
+goal: forall a0. forall a1. forall a2. forall b0. forall b1. forall b2. (a0*b0 + a2*b1 + a1*b2) = (b0*a0 + b2*a1 + b1*a2) /\ (a1*b0 + a0*b1 + a2*b2) = (b1*a0 + b0*a1 + b2*a2) /\ (a2*b0 + a1*b1 + a0*b2) = (b2*a0 + b1*a1 + b0*a2)
+steps:
+  intros
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_triple_product_associative
+source: the same product is associative, all three coordinates at once. Nothing here needs the relation 1 + omega + omega^2 = 0: associativity of the cyclic convolution is associativity, commutativity and distributivity of the naturals, which is why a statement 638 characters long closes in fourteen steps. WHAT THIS DOES NOT SAY: it says nothing about the redundancy. Two triples that differ by adding the same t to all three coordinates are the same element, and this statement is about triples, so it is a statement about the ring only through that quotient, and the quotient is discussed in `eisenstein_triple_norm_multiplicative`.
+state: closed steps=14 aux_vars=9
+script 1
+goal: forall x0. forall x1. forall x2. forall y0. forall y1. forall y2. forall z0. forall z1. forall z2. ((x0*y0 + x2*y1 + x1*y2)*z0 + (x2*y0 + x1*y1 + x0*y2)*z1 + (x1*y0 + x0*y1 + x2*y2)*z2) = (x0*(y0*z0 + y2*z1 + y1*z2) + x2*(y1*z0 + y0*z1 + y2*z2) + x1*(y2*z0 + y1*z1 + y0*z2)) /\ ((x1*y0 + x0*y1 + x2*y2)*z0 + (x0*y0 + x2*y1 + x1*y2)*z1 + (x2*y0 + x1*y1 + x0*y2)*z2) = (x1*(y0*z0 + y2*z1 + y1*z2) + x0*(y1*z0 + y0*z1 + y2*z2) + x2*(y2*z0 + y1*z1 + y0*z2)) /\ ((x2*y0 + x1*y1 + x0*y2)*z0 + (x1*y0 + x0*y1 + x2*y2)*z1 + (x0*y0 + x2*y1 + x1*y2)*z2) = (x2*(y0*z0 + y2*z1 + y1*z2) + x1*(y1*z0 + y0*z1 + y2*z2) + x0*(y2*z0 + y1*z1 + y0*z2))
+steps:
+  intros
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_triple_norm_multiplicative
+source: the norm multiplicativity in the three-coordinate basis, every coordinate natural: N(x)*N(y) = N(x*y), where N(a0, a1, a2) = (a0*a0 + a1*a1 + a2*a2) - (a0*a1 + a1*a2 + a2*a0). The norm is a difference of two sums, so the statement is a ZEq, with the product of the two square-sums and the product of the two cross-sums on one side; the product inside it is the cyclic convolution, which carries no difference anywhere. WHAT MAKES THIS A STATEMENT ABOUT THE RING AND NOT ABOUT TRIPLES, in three sentences: the norm is invariant under adding the same t to all three coordinates, because the squares gain 2*t*sum + 3*t*t and the pairwise products gain exactly the same; the product is invariant as an element but not as a triple, because the zero element is (1,1,1) and convolving with it adds t times the other factor's sum to every coordinate; and every element of Z[omega] has a representative with natural coordinates, because (a, b, 0) becomes natural once a large enough t is added to all three and the element does not change. The last of those three is an argument outside the surface: the kernel proves the statement about natural triples, and the step from the triples to the ring is made here, in words, and not by a proof.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall a0. forall a1. forall a2. forall b0. forall b1. forall b2. ((((a0)*(a0) + (a1)*(a1) + (a2)*(a2)))*(((b0)*(b0) + (b1)*(b1) + (b2)*(b2))) + (((a0)*(a1) + (a1)*(a2) + (a2)*(a0)))*(((b0)*(b1) + (b1)*(b2) + (b2)*(b0)))) - ((((a0)*(a0) + (a1)*(a1) + (a2)*(a2)))*(((b0)*(b1) + (b1)*(b2) + (b2)*(b0))) + (((a0)*(a1) + (a1)*(a2) + (a2)*(a0)))*(((b0)*(b0) + (b1)*(b1) + (b2)*(b2)))) = ((((a0*b0 + a2*b1 + a1*b2))*((a0*b0 + a2*b1 + a1*b2)) + ((a1*b0 + a0*b1 + a2*b2))*((a1*b0 + a0*b1 + a2*b2)) + ((a2*b0 + a1*b1 + a0*b2))*((a2*b0 + a1*b1 + a0*b2)))) - ((((a0*b0 + a2*b1 + a1*b2))*((a1*b0 + a0*b1 + a2*b2)) + ((a1*b0 + a0*b1 + a2*b2))*((a2*b0 + a1*b1 + a0*b2)) + ((a2*b0 + a1*b1 + a0*b2))*((a0*b0 + a2*b1 + a1*b2))))
+steps:
+  intros
+  identity
+
+
+=== eisenstein_triple_norm_is_conjugate_product
+source: where the norm comes from. Conjugation on a triple is the coordinate swap, (a0, a1, a2) to (a0, a2, a1), and the product of a triple with its conjugate is (S, T, T) with S the three squares and T the three pairwise products. Since (1,1,1) is the zero element, that is the norm in the first coordinate up to the redundancy, and the redundancy is written here as an existential rather than left in a sentence: there is a t with the first coordinate equal to S minus T plus t and the other two equal to t, and the witness is T. Read the statement as the ZEq it is, with T added to the first coordinate on both sides so that no difference appears in a term. That is why the norm in this basis is a difference of two sums: not because a subtraction was chosen, but because the product with the conjugate carries T in two coordinates and (1,1,1) is zero.
+state: closed steps=9 aux_vars=3
+script 1
+goal: forall a0. forall a1. forall a2. (exists t. (((a0*a0 + a2*a2 + a1*a1) + (a0*a1 + a1*a2 + a2*a0) = (a0*a0 + a1*a1 + a2*a2) + t) /\ ((a1*a0 + a0*a2 + a2*a1) = t) /\ ((a2*a0 + a1*a2 + a0*a1) = t)))
+steps:
+  intros
+  exists ((a0*a1 + a1*a2 + a2*a0))
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_triple_conjugation_is_homomorphism
+source: conjugation is a map of the ring in this basis, and it is exact: the conjugate of a product is the product of the conjugates, with no redundancy term anywhere. The reason is short: the swap of the convolution's coordinates is the convolution of the swaps, so both sides are the same three coordinate polynomials, and the statement closes on three identities without using the relation 1 + omega + omega^2 = 0. It is what makes the coordinate swap a conjugation and not a coincidence that happens to work on one element, and it is the entry a reader wants next to `eisenstein_triple_norm_is_conjugate_product`, which uses the same swap to build the norm.
+state: closed steps=11 aux_vars=6
+script 1
+goal: forall x0. forall x1. forall x2. forall y0. forall y1. forall y2. (x0*y0 + x2*y1 + x1*y2) = (x0*y0 + x1*y2 + x2*y1) /\ (x2*y0 + x1*y1 + x0*y2) = (x2*y0 + x0*y2 + x1*y1) /\ (x1*y0 + x0*y1 + x2*y2) = (x1*y0 + x2*y2 + x0*y1)
+steps:
+  intros
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_triple_redundancy_is_zero
+source: the redundancy is the zero element, stated rather than left in a sentence. The triple (t, t, t) convolved with any triple gives the same number in all three coordinates, which is to say a multiple of (1,1,1), and (1,1,1) is zero because 1 + omega + omega^2 = 0. Everything that treats two triples as the same element rests on this: the product absorbs the redundancy into itself, so an element of the ring is a class of triples and not a triple. WHAT THIS DOES NOT SAY: it does not build the quotient. The surface has no quotient, and what is proved is only that the product of the zero triple with anything is again a multiple of the zero triple; the step from there to a ring of classes is made in words, in the source line of `eisenstein_triple_norm_multiplicative`, and not by a proof.
+state: closed steps=7 aux_vars=4
+script 1
+goal: forall t. forall b0. forall b1. forall b2. (((t*b0 + t*b1 + t*b2) = (t*b0 + t*b1 + t*b2)) /\ ((t*b0 + t*b1 + t*b2) = (t*b0 + t*b1 + t*b2)))
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
