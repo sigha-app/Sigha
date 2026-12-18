@@ -12,7 +12,6 @@
 
 use crate::kernel::*;
 use crate::show;
-use crate::term_ops::{add_parts, mul_parts, apply_parts};
 
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
@@ -192,8 +191,6 @@ fn walk_nodes(e: &Term, f: &mut dyn FnMut(&Term)) {
         Term::Succ(a) => { walk_nodes(a, f); f(e) }
         // The head is walked as well: a head that is a variable is a node.
         Term::App(head, args) => { walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
-        _ if apply_parts(e).is_some() => { let (head, args) = apply_parts(e).unwrap();  walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
-        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); walk_nodes(a, f); walk_nodes(c, f); f(e) }
     }
 }
 
