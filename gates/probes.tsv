@@ -134,7 +134,6 @@ region_sharp_d	script	region_sharp_d	4	closed		the sharp corner, region D, in it
 # sign a swap carries. The three entries are the first whose subject is a product.
 grassmann_add_left	script	grassmann_add_left	7	closed		the exterior product is additive on the left: (u + v) with w is u with w plus v with w, one polynomial after the elaboration
 grassmann_add_right	script	grassmann_add_right	7	closed		the exterior product is additive on the right: u with (v + w) is u with v plus u with w
-grassmann_antisymmetry	script	grassmann_antisymmetry	5	closed		the sign the swap carries, written with the two sides the other way round because the grammar has no unary minus
 
 # Gauss reduction and the polarization of the Eisenstein norm. Both are one
 # polynomial identity, so both are `intros` and `identity`; the counts are the

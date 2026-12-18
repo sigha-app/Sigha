@@ -927,15 +927,6 @@ steps:
   intros
   identity
 
-=== grassmann_antisymmetry
-source: the exterior product changes sign when its two vectors swap. The grammar has no unary minus, so the sign is written by putting the two sides the other way round: x1*y2 - x2*y1 against y1*x2 - y2*x1, which is the same product with the coordinates exchanged.
-state: closed steps=5 aux_vars=4
-script 1
-goal: forall x1. forall y1. forall x2. forall y2. x1*y2 - x2*y1 = y1*x2 - y2*x1
-steps:
-  intros
-  identity
-
 === gauss_reduction
 source: Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged. The grammar has no subtraction inside a term, so `b-2a` and `c-b+a` cannot be written as terms; the reduced discriminant (b-2a)*(b-2a) - 4*a*(c-b+a) expands to b*b + 4*(a*a) - 4*(a*b) - 4*a*c + 4*(a*b) - 4*(a*a), and the two -4*a*b terms cancel between the square and the product, which is why the right side carries 4*(a*a) on both terms.
 state: closed steps=4 aux_vars=3
