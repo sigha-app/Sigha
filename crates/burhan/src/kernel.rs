@@ -330,6 +330,45 @@ impl Env {
 /// and this is the second line of defence.
 const FUEL: usize = 200_000;
 
+/// What one `normal` pass has already computed, so a shared subterm is reduced
+/// once instead of once per place it appears.
+///
+/// Two tables and not one: `whnf` and `nf` answer different questions about the
+/// same term, and a head normal form read as a full normal form would be wrong.
+/// A linear scan and not a hash map: `Term` carries no `Hash`, and adding one to
+/// the trusted type to save a lookup is the wrong trade - a pass sees the subterms
+/// of one goal, which is tens to hundreds, not millions.
+struct Memo {
+    heads: Vec<(Term, Term)>,
+    normals: Vec<(Term, Term)>,
+}
+
+impl Memo {
+    fn new() -> Memo {
+        Memo { heads: Vec::new(), normals: Vec::new() }
+    }
+
+    fn get(&self, t: &Term) -> Option<Term> {
+        self.heads.iter().find(|(k, _)| k == t).map(|(_, v)| v.clone())
+    }
+
+    fn put(&mut self, t: Term, v: Term) {
+        if !self.heads.iter().any(|(k, _)| k == &t) {
+            self.heads.push((t, v));
+        }
+    }
+
+    fn normal_get(&self, t: &Term) -> Option<Term> {
+        self.normals.iter().find(|(k, _)| k == t).map(|(_, v)| v.clone())
+    }
+
+    fn normal_put(&mut self, t: Term, v: Term) {
+        if !self.normals.iter().any(|(k, _)| k == &t) {
+            self.normals.push((t, v));
+        }
+    }
+}
+
 pub(crate) fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
     match t {
         Term::Var(n) => bind.get(n).cloned().unwrap_or_else(|| t.clone()),
@@ -387,6 +426,7 @@ impl Env {
         c: &Clause,
         args: &[Term],
         red: &mut usize,
+        memo: &mut Memo,
     ) -> Result<Option<BTreeMap<String, Term>>, Error> {
         let mut bind = BTreeMap::new();
         for (pat, arg) in c.pats.iter().zip(args) {
@@ -395,7 +435,7 @@ impl Env {
                     bind.insert(n.clone(), arg.clone());
                 }
                 Pat::Zero => {
-                    let w = self.whnf(arg, red)?;
+                    let w = self.whnf(arg, red, memo)?;
                     match w {
                         Term::Name(ref n) if n == "zero" => {}
                         Term::Lit(0) => {}
@@ -403,7 +443,7 @@ impl Env {
                     }
                 }
                 Pat::Succ(k) => {
-                    let w = self.whnf(arg, red)?;
+                    let w = self.whnf(arg, red, memo)?;
                     match w {
                         Term::Succ(inner) => {
                             bind.insert(k.clone(), *inner);
@@ -421,44 +461,94 @@ impl Env {
 
     /// Reduce the head: a name with a matching clause becomes that clause's body,
     /// and a numeral is already a value.
-    fn whnf(&self, t: &Term, red: &mut usize) -> Result<Term, Error> {
+    ///
+    /// The result of every reduction is kept in `memo` and read back when the same
+    /// term is asked for again, which is what makes the two clauses of `add` cost
+    /// one reduction of the argument instead of two. A hit is charged to the budget
+    /// like any other step: `FUEL` is the only thing that bounds a definition that
+    /// does not terminate, and a free hit would take that bound away.
+    fn whnf(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
+        // The table is for the expensive case and not for the leaves: a numeral or a
+        // name is already a value, and charging a hit on one would make the budget
+        // count lookups instead of reductions - measured, that alone took the
+        // thirty-monomial statement past sixteen million.
+        let cached = matches!(t, Term::App(..));
+        if cached {
+            if let Some(v) = memo.get(t) {
+                *red += 1;
+                if *red > FUEL {
+                    return Err(Error::Shape("identity: the definition did not terminate"));
+                }
+                return Ok(v);
+            }
+        }
         if *red > FUEL {
             return Err(Error::Shape("identity: the definition did not terminate"));
         }
-        match t {
+        let out = match t {
             Term::App(f, args) => {
-                let head = self.whnf(f, red)?;
+                let head = self.whnf(f, red, memo)?;
+                // The clause body's reduction is the answer for *this* term, so it
+                // is taken as a value and cached below rather than returned: a
+                // return here would leave every reduced application out of the table,
+                // which is what the first cut did and why it measured as no change.
+                let mut reduced = None;
                 if let Some(name) = head.head() {
                     if let Some(def) = self.fns.get(name).cloned() {
                         for c in &def.clauses {
-                            if let Some(bind) = self.matches(c, args, red)? {
+                            if let Some(bind) = self.matches(c, args, red, memo)? {
                                 *red += 1;
                                 let body = subst_term(&c.body, &bind);
-                                return self.whnf(&body, red);
+                                reduced = Some(self.whnf(&body, red, memo)?);
+                                break;
                             }
                         }
-                        // No clause matches: the call is stuck on a variable and
-                        // stays a call. A stuck term is a normal form, not an error.
-                        return Ok(Term::App(Box::new(head), args.clone()));
                     }
                 }
-                Ok(Term::App(Box::new(head), args.clone()))
+                match reduced {
+                    Some(v) => Ok(v),
+                    // No clause matches: the call is stuck on a variable and stays a
+                    // call. A stuck term is a normal form, not an error.
+                    None => Ok(Term::App(Box::new(head), args.clone())),
+                }
             }
-            Term::Succ(a) => Ok(Term::Succ(Box::new(self.whnf(a, red)?))),
+            Term::Succ(a) => Ok(Term::Succ(Box::new(self.whnf(a, red, memo)?))),
             Term::Name(n) if self.zero_is_nat && n == "zero" => Ok(Term::Lit(0)),
             other => {
                 sigha_base::law!(catchall);
                 Ok(other.clone())
             }
+        }?;
+        if cached {
+            memo.put(t.clone(), out.clone());
         }
+        Ok(out)
     }
 
     /// Full normal form, with numerals folded: `succ (succ 3)` is `5`.
-    fn nf(&self, t: &Term, red: &mut usize) -> Result<Term, Error> {
-        let w = self.whnf(t, red)?;
+    fn nf(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
+        let cached = !matches!(t, Term::Lit(_) | Term::Name(_) | Term::Var(_));
+        if cached {
+            if let Some(v) = memo.normal_get(t) {
+                *red += 1;
+                if *red > FUEL {
+                    return Err(Error::Shape("identity: the definition did not terminate"));
+                }
+                return Ok(v);
+            }
+        }
+        let out = self.nf_uncached(t, red, memo)?;
+        if cached {
+            memo.normal_put(t.clone(), out.clone());
+        }
+        Ok(out)
+    }
+
+    fn nf_uncached(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
+        let w = self.whnf(t, red, memo)?;
         match w {
             Term::Succ(a) => {
-                let inner = self.nf(&a, red)?;
+                let inner = self.nf(&a, red, memo)?;
                 Ok(match inner {
                     // A numeral that would not fit is refused, never wrapped:
                     // the old kernel's `eval_lit` keeps the same discipline.
@@ -470,10 +560,10 @@ impl Env {
                 })
             }
             Term::App(f, args) => {
-                let f = self.nf(&f, red)?;
+                let f = self.nf(&f, red, memo)?;
                 let args = args
                     .iter()
-                    .map(|a| self.nf(a, red))
+                    .map(|a| self.nf(a, red, memo))
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(Term::App(Box::new(f), args))
             }
@@ -488,7 +578,8 @@ impl Env {
     pub fn normal(&self, t: &Term) -> Result<(Term, usize), Error> {
         self.check_term(t)?;
         let mut red = 0usize;
-        let nf = self.nf(t, &mut red)?;
+        let mut memo = Memo::new();
+        let nf = self.nf(t, &mut red, &mut memo)?;
         Ok((nf, red))
     }
 
