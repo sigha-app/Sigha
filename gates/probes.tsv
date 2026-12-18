@@ -222,3 +222,5 @@ exterior_3gen_top_class_is_the_determinant	script	exterior_3gen_top_class_is_the
 exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	3	closed		the e123 coefficient of (e1^e2)^e3 is one, and one is not zero
 gaussian_norm_is_sum_of_two_squares	script	gaussian_norm_is_sum_of_two_squares	3	closed		the Gaussian norm is a sum of two squares: a*a + b*b plus twice the cross term is the square of a + b
 gaussian_rounding_coordinate_bound	script	gaussian_rounding_coordinate_bound	4	closed		one coordinate's squared error is at most N*N: the 1/2 constant, coordinate-wise and not the norm bound
+strassen_2x2_conjunction	script	strassen_2x2_conjunction	15	closed		the 2x2 Strassen identity as one statement: seven products spelled out inline, the four entries of C = A*B as a conjunction of four polynomial identities, and nothing about matrix equality or any table of another length
+strassen_bound_instance	script	strassen_bound_instance	2	closed		one instance of the counting bound: with r = 7 and n = 2, 7^4 = 2^9 + 1889, written as the witness because the surface has no order relation

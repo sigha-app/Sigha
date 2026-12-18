@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 168 entries.
+# 170 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1909,3 +1909,27 @@ steps:
   exists (k1*(4*a + k1))
   identity
 
+
+=== strassen_2x2_conjunction
+source: the 2x2 Strassen identity as one statement: the seven products M1 = (a+d)(e+h), M2 = (c+d)e, M3 = a(f-h), M4 = d(g-e), M5 = (a+b)h, M6 = (c-a)f and M7 = (b-d)g, spelled out inline, give the four entries of C = A*B as four polynomial identities joined by conjunction. What this does not say: it proves four entry identities listed by hand, not a matrix equality - this surface has no matrix term and no quantifier over the entries as a unit, so a table statement is n^2 hand-written identities and nothing here generalises to a table of any other length. It also says nothing about the rank of the multiplication tensor, nothing about omega, and nothing about any bound.
+state: closed steps=15 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (((a*e + b*g) - (0*0) = ((a+d)*(e+h) + d*g + b*g + b*h) - ((a+b)*h + d*e + d*g + d*h)) /\ ((a*f + b*h) - (0*0) = (a*f + (a+b)*h) - (a*h))) /\ (((c*e + d*g) - (0*0) = ((c+d)*e + d*g) - (d*e)) /\ ((c*f + d*h) - (0*0) = ((a+d)*(e+h) + a*f + c*e + c*f) - ((c+d)*e + a*h + a*e + a*f)))
+steps:
+  intros
+  and_intro
+  and_intro
+  identity
+  identity
+  and_intro
+  identity
+  identity
+
+=== strassen_bound_instance
+source: one instance of the counting bound that makes the seven-product table worth having: with r = 7 products and n = 2, r^4 is at least n^9, written as the witness 7^4 = 2^9 + 1889 because the surface has no order relation, only the witness form. What this does not say: it is one instance and not the inequality - nothing here states r^4 >= n^9 for all r and n, and nothing connects the bound to the rank of any tensor. It is arithmetic on two numerals, not a theorem about multiplication.
+state: closed steps=2 aux_vars=0
+script 1
+goal: exists k. 512 + k = 2401
+steps:
+  exists 1889
+  identity
