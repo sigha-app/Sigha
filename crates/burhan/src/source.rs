@@ -254,6 +254,27 @@ pub enum Tactic {
     /// the library usable at all - without it every proof re-derived what the entry
     /// beside it already proves, and no script could spend a law.
     Cite(String),
+    /// `cite <name>`: put a library entry's statement into the frame as the newest
+    /// hypothesis.
+    ///
+    /// `exact_law` spends an entry on the goal and closes it; this spends an entry
+    /// on the *frame*, so the steps after it can do what `intros` lets them do with
+    /// a premise: `all_elim` instantiates it, `cases` splits it, `obtain` opens it.
+    /// The entry has to be a law - a theorem with nothing assumed - and it is run
+    /// through the same interpreter, so what goes into the frame is a statement the
+    /// kernel already proved. The step costs one rule and no binder, the same count
+    /// `exact_law` costs, because the entry keeps its own number where it lives.
+    CiteInto(String),
+    /// `have <name> : <statement>` with a script under it: prove the statement
+    /// with that script and put it in the frame under the name.
+    ///
+    /// `cite` spends a library entry on the frame; this spends a proof written
+    /// where it is used. The nested script is read as its own list of steps and run
+    /// against the statement as its goal, with nothing assumed, and the statement
+    /// it proves goes into the frame as the newest hypothesis - so the steps after
+    /// it can `all_elim` it, `cases` it, or `imp_elim` against it, which is what a
+    /// premise the goal needs but no entry states has always lacked.
+    Have { name: String, statement: crate::kernel::Prop, steps: Vec<Tactic> },
     /// `false_elim`: close the goal from a hypothesis that is `false`.
     ///
     /// One of the seven rules the checker applies that the language had no word
@@ -569,6 +590,16 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::ObtainFirst(fresh) => format!("obtain {fresh} first"),
         Tactic::Cite(name) => format!("exact_law {name}"),
+        Tactic::CiteInto(name) => format!("cite {name}"),
+        Tactic::Have { name, statement, steps } => {
+            let mut out = format!("have {name} : {}", crate::show::show(statement));
+            for step in steps {
+                out.push('\n');
+                out.push_str("  ");
+                out.push_str(&encode_tactic(step));
+            }
+            out
+        }
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AllElim(term) => format!("all_elim {}", encode_term(term)),
@@ -1151,6 +1182,96 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 }
                 tactics.push(Tactic::Cite(name));
             }
+            "cite" => {
+                // An entry is named the way the library names it, and the library's
+                // names start with a digit as often as not (`01_comm_add`), so this
+                // reads a name and not an identifier - the same read `exact_law`
+                // does.
+                c.skip_space();
+                let name: String = c.text[c.pos..]
+                    .chars()
+                    .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
+                    .collect();
+                if name.is_empty() {
+                    return Err(c.error("`cite` needs an entry name: write `cite <name>`"));
+                }
+                for _ in 0..name.len() {
+                    c.advance();
+                }
+                tactics.push(Tactic::CiteInto(name));
+            }
+            "have" => {
+                // The statement is the rest of this line, read by the goal reader the
+                // script's own `goal:` line goes through, so a `have` states exactly
+                // what a script can state.
+                // The indentation of the line the word is on, which is what the
+                // block below has to be deeper than: `c.column` is where the word
+                // ended, not where its line starts.
+                let line_start = c.text[..c.pos].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                let indent = c.text[line_start..].len() - c.text[line_start..].trim_start().len();
+                let (name, _) = c.ident()?;
+                c.skip_space();
+                if !c.keyword(":") {
+                    return Err(c.error("`have` needs `: <statement>` after the name"));
+                }
+                c.skip_space();
+                let line_end =
+                    c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
+                let statement_text = c.text[c.pos..line_end].trim().to_string();
+                if statement_text.is_empty() {
+                    return Err(c.error("`have` needs a statement after `:`"));
+                }
+                let statement = crate::script::parse_goal(&statement_text)
+                    .map_err(|e| c.error(&format!("`have {name}`: {e}")))?;
+                while c.pos < line_end {
+                    c.advance();
+                }
+                // The nested script is the lines under this one, indented deeper than
+                // the word itself. The block ends at the first non-blank line that is
+                // not, which is how a step list ends anywhere else in this grammar:
+                // by dedenting.
+                let mut pos = if line_end < c.text.len() { line_end + 1 } else { line_end };
+                let mut lines: Vec<&str> = Vec::new();
+                let mut block_end = line_end;
+                while pos < c.text.len() {
+                    let end = c.text[pos..].find('\n').map(|i| pos + i).unwrap_or(c.text.len());
+                    let line = &c.text[pos..end];
+                    if line.trim().is_empty() {
+                        pos = end + 1;
+                        continue;
+                    }
+                    let leading = line.len() - line.trim_start().len();
+                    if leading <= indent {
+                        break;
+                    }
+                    lines.push(line);
+                    block_end = end;
+                    pos = end + 1;
+                }
+                // The block is dedented by the *least* indented line in it, not line by
+                // line: a `have` inside a `have` has its own block one level deeper,
+                // and stripping each line's own whitespace would flatten that away.
+                let dedent = lines
+                    .iter()
+                    .map(|line| line.len() - line.trim_start().len())
+                    .min()
+                    .unwrap_or(0);
+                let mut body = String::new();
+                for line in &lines {
+                    body.push_str(&line[dedent.min(line.len())..]);
+                    body.push('\n');
+                }
+                if body.trim().is_empty() {
+                    return Err(c.error(&format!(
+                        "`have {name}` needs a script under it, indented past the word"
+                    )));
+                }
+                while c.pos < block_end {
+                    c.advance();
+                }
+                let steps = parse_tactics(&mut Cursor::new(&body))?;
+                tactics.push(Tactic::Have { name, statement, steps });
+            }
             "no_confusion" => tactics.push(Tactic::NoConfusion),
             "trans" => tactics.push(Tactic::Trans),
             "rewrite" => {
@@ -1259,6 +1380,24 @@ mod tests {
         // The word is a side and not a term: the equation reads the same either way.
         assert_eq!(named.as_ref().map(|n| n.1.clone()), right.as_ref().map(|r| r.1.clone()));
         assert_eq!(left.as_ref().map(|l| l.1.clone()), right.as_ref().map(|r| r.1.clone()));
+    }
+
+    /// `cite <name>` reads a library name and writes it back, and the name may start
+    /// with a digit the way the library's names do.
+    #[test]
+    fn cite_reads_a_library_name_and_writes_it_back() {
+        let text = "burhan 1\ntheorem cited : 0 = 0 := by\n  cite 01_comm_add\n  rfl\n";
+        let module = parse(text).expect("source parses");
+        match &module.declarations[0].proof {
+            Proof::Tactics(steps) => {
+                assert!(matches!(&steps[0], Tactic::CiteInto(name) if name == "01_comm_add"))
+            }
+            other => panic!("the proof is a step list: {other:?}"),
+        }
+        let encoded = module.encode().expect("module encodes");
+        assert!(encoded.contains("cite 01_comm_add"), "{encoded}");
+        let reparsed = parse(&encoded).expect("canonical source parses");
+        assert_eq!(reparsed.encode().expect("re-encode"), encoded);
     }
 
     /// `all_elim <term>` is the rule's name and one term, and the writer writes it

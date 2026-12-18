@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 146 entries.
+# 147 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1654,3 +1654,35 @@ steps:
   identity
   identity
 
+
+=== min_exists
+source: the minimum of two numbers exists. The statement is the one the surface can carry: `z` divides neither and subtracts nothing, so the minimum is written as the number that `z + k` reaches both `a` and `b` from, and that is `a` or `b` itself - a common lower bound that is one of the two, which is the minimum. THE POINT OF THIS ENTRY: it needs no lemma of its own. `le_total`, cited, is the arrow into the goal that the script was missing - `(exists k. a + k = b) \/ (exists k. b + k = a)` is a disjunction whose two branches are exactly the two candidates for `z`, and `or_elim` splits it into `z = a` and `z = b`. That is the case where the cut was never the obstacle: nothing here needed a premise proved on the spot, only a law put where the steps could reach it. A reader should not conclude from the entries around it that every blocked proof needed the word `have`; this one needed `cite`, and `cite` was enough.
+state: closed steps=39 aux_vars=2
+script 1
+goal: forall a. forall b. exists z. ((exists k. z + k = a) /\ (exists k. z + k = b) /\ ((z = a) \/ (z = b)))
+steps:
+  intros
+  cite le_total
+  all_elim a
+  all_elim b
+  or_elim
+  obtain k
+  exists a
+  and_intro
+  exists 0
+  identity
+  and_intro
+  exists k
+  assumption
+  left
+  identity
+  obtain k
+  exists b
+  and_intro
+  exists k
+  assumption
+  and_intro
+  exists 0
+  identity
+  right
+  identity
