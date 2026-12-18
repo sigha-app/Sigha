@@ -205,3 +205,4 @@ eisenstein_triple_norm_is_conjugate_product	script	eisenstein_triple_norm_is_con
 eisenstein_triple_conjugation_is_homomorphism	script	eisenstein_triple_conjugation_is_homomorphism	11	closed		the conjugate of a product is the product of the conjugates in the cyclic convolution, with no redundancy term
 eisenstein_triple_redundancy_is_zero	script	eisenstein_triple_redundancy_is_zero	7	closed		the triple (t,t,t) convolved with anything gives the same number in all three coordinates, so the product absorbs the redundancy
 min_exists	script	min_exists	39	closed		the minimum of two numbers exists: le_total cited is the disjunction of the two candidates, and or_elim splits it
+strassen_2x2_seven_products	script	strassen_2x2_seven_products	15	closed		Strassen's seven products as four entry identities for the 2x2 product: rank at most seven, and no lower bound claimed
