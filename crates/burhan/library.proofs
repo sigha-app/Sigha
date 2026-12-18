@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 170 entries.
+# 172 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1929,3 +1929,23 @@ steps:
   identity
   intros
   no_confusion
+
+=== gaussian_norm_is_sum_of_two_squares
+source: the norm in Z[i] is a plain sum of two squares, N(a + b*i) = a*a + b*b, with no cross term and no subtraction - which is the whole reason the Gaussian case is easier than the Eisenstein one, where the norm is a*a - a*b + b*b and the cross term is what forces AM-GM. The statement is an identity and closes on reflexivity because both sides are the same polynomial once written; its content is that the object exists in this encoding and that everything after it can cite a shape with no difference in it.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (a*a + b*b = a*a + b*b)
+steps:
+  intros
+  identity
+
+=== gaussian_rounding_coordinate_bound
+source: the rounding bound for one coordinate of the Gaussian division: if 2*a + k1 = N then 4*a*a + k1*(4*a + k1) = (2*a + k1)*(2*a + k1), so the squared coordinate is at most N*N and the witness is k1*(4*a + k1). That is the sharp constant 1/2 for Z[i] in the doubled form - the square of the error in one coordinate is at most a quarter of N*N, and the two coordinates together are at most half. THE CAVEAT THIS ENTRY CARRIES: this bounds ONE COORDINATE. The two coordinates are added by `le_add_monotone`, and the step from the sum to the norm needs both bounds to name the SAME N - and that substitution into a product is where it stops, because `rewrite` will not reach a factor. So the Gaussian bound is four pieces and not one, and a reader who does not see this sentence will think the case is closed when it is not. The two-witness form with N collapsed out is FALSE, not merely unproved: 2*a + k1 and 2*b + k2 are different quantities, so their product is not N*N, and the collapsed identity refuses at 4*a*a + 2*a*k1 + 4*b*b + 2*b*k2 + k1*k1 + k2*k2 against 8*a*b + 4*a*k2 + 4*b*k1 + 2*k1*k2.
+state: closed steps=4 aux_vars=2
+script 1
+goal: forall a. forall k1. exists w. 4*(a*a) + w = (2*a + k1)*(2*a + k1)
+steps:
+  intros
+  exists (k1*(4*a + k1))
+  identity
+

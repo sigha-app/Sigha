@@ -224,3 +224,5 @@ le_square_monotone	script	le_square_monotone	42	closed		squaring is monotone wit
 exterior_3gen_top_class_is_the_determinant	script	exterior_3gen_top_class_is_the_determinant	19	closed		the e123 coordinate of u^v^w is the 3x3 determinant: the one new coordinate three generators add, 18 pair variables
 exterior_3gen_exchange_rules	script	exterior_3gen_exchange_rules	1	closed		e1^e3 = e13 against e3^e1 = -e13, and the same pair for e2 and e3: the sign is a swap, one statement per pair
 exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	5	closed		the e123 coefficient of (e1^e2)^e3 is one: three generators have a top class that two do not
+gaussian_norm_is_sum_of_two_squares	script	gaussian_norm_is_sum_of_two_squares	3	closed		the norm in Z[i] is a plain sum of two squares: no cross term, which is why the Gaussian case is easier
+gaussian_rounding_coordinate_bound	script	gaussian_rounding_coordinate_bound	4	closed		one coordinate's squared error is at most N*N: the 1/2 constant, coordinate-wise and not the norm bound
