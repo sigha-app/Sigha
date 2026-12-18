@@ -17,7 +17,7 @@ Two more, measured against rust-analyzer's `textDocument/references` on nine mod
 - **this graph answers at module level, not at item level.** A `use` names a module, so a module that names one item of another is an edge to the module. It over-reports the consumers of an item: the answer is "the module that holds this, and every module that names that module", which is coarser than the item's own references.
 - **a crate-level dependent is named, not counted by its files.** When something outside the crate depends on it, the answer says the crate's name; the files inside that crate that actually reference the item are not listed. That number is lower than the truth, and it is the one place a reader should go to rust-analyzer (`cargo xtask graph --dependents <path> --via-rust-analyzer`).
 
-Edges: 108 `mod`, 889 `use`, 911 path expressions written in the code. Glob imports in this tree: **97**, in **75** of the 629 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
+Edges: 109 `mod`, 889 `use`, 911 path expressions written in the code. Glob imports in this tree: **98**, in **75** of the 630 modules. `use` paths that did not resolve: **0**. Path expressions that did not resolve: **0**. Blind spots: a `mod` with no file behind it: 17. Read every count below with those in mind.
 
 ## Crates
 
@@ -231,7 +231,7 @@ graph LR
 
 ### `burhan`
 
-80 modules.
+81 modules.
 
 ```mermaid
 graph LR
@@ -306,6 +306,7 @@ graph LR
   crate__t2(["t2"])
   crate__t2__tests(["t2::tests"])
   crate__tactics(["tactics"])
+  crate__tactics__report_probe_guard(["tactics::report_probe_guard"])
   crate__tactics__tests(["tactics::tests"])
   crate__term_ops(["term_ops"])
   crate__termination(["termination"])
@@ -1112,7 +1113,7 @@ graph LR
 
 | confidence | module edges |
 | --- | --- |
-| EXTRACTED | 1574 |
+| EXTRACTED | 1575 |
 | INFERRED | 334 |
 | AMBIGUOUS | 0 |
 

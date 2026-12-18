@@ -49,31 +49,86 @@ That is a change to the assembly, so it wants a calm run with nothing else in fl
 The cell that justifies it is `add/injective` (`add_cancel`, `forall x y d. x + d = y + d
 -> x = y`), which is `owed` with that reason until the frame change lands.
 
-## Isolation: no entry states `x = E` with `x` absent from `E`
+## One product, and it is commutative
 
-The library holds no relation that isolates a variable, so nothing can be removed by
-rewriting with one: 80 variables over 43 entries, 0 isolable. The refusals are
-counted - 49 where both sides mention it, 11 where it sits inside an `exists`, 7
-where the other side mentions it, 4 where the side is not the name, 4 only in a
-hypothesis, 2 only under hypotheses, 2 a disjunct, 1 a conjunct - and of 3,170 pair
-candidates none survived. The tool that measured this is gone and the number stays
-here, so the next person does not rebuild it to learn the same thing.
+This is one gap with three faces, measured at `f3254561` with
+`cargo run -q --bin burhan-script -- <file>`. All three faces are the same missing thing:
+the surface has exactly one product (`*` on `Nat`, commutative - `06_comm_mul` is a library
+entry), and every structure below needs a *second*, non-commutative product. A second
+product is not a tactic and not a rule; it is a new sort of term, so no word opens it.
 
-## The corner needs two shapes the surface does not have
+**Face 1 - Clifford: `v*v = Q(v)` collapses.** For `v = a + b*w` the product is
+`(a*a - b*b) + (2*a*b - b*b)*w`, so `v*v = Q(v)` reads as the two equations
+`a*a - b*b = a*a - a*b + b*b` and `2*a*b - b*b = 0`, and the second one is false at
+`a = b = 1`. Commutativity is what forces the cross term to survive; a Clifford product
+needs `e_i*e_j + e_j*e_i = 0` for `i != j`, which in a commutative ring is
+`2*e_i*e_j = 0`. Writing the product of two signed pairs as a term is refused before that:
+`Goal("a difference is one side of an integer equality: write `a - b = c - d`")`.
+What does land is the quadratic-form content, and it is now the entry
+`clifford_polarization`: `N(z+w) = N(z) + N(w) + D(z,w)`, 5 steps, aux 4.
 
-The four region entries landed at #679 - `region_sharp_a` through `_d`, four steps
-each - are four true polynomial identities, and none of them is a statement about
-its region. Each is written in that region's own parameters: region A is
-`a = 2*b + q, N = 3*b + 2*q + r`, so its goal carries `b`, `q`, `r` free and no
-premise at all. The region lives in the substitution, not in the statement.
+**Face 2 - Grassmann: the wedge is not a name.** `wedge(x, y) = wedge(y, x)` gives
+`step 2: Unknown("wedge")`: an application is not a term the kernel builds a theorem from,
+so a wedge cannot be introduced by writing it. `x ^ y = 0 - (y ^ x)` gives
+`Goal("unexpected content after the term")`, and `^` is power, so even the symbol is taken.
+An antisymmetric product over the one commutative product would be the zero product, which
+states nothing.
 
-Two shapes are missing between those four identities and the corner bound, and they
-are named here so the next run does not read the four as a proof:
+**Face 3 - antisymmetry: only the order's, restated.** The smallest statable antisymmetry is
+the order's with the witnesses written out,
+`forall a b k j. (a + k = b) -> (b + j = a) -> a = b`. It parses, introduces four binders,
+and then refuses at `identity` (`identity: the two sides are not one polynomial. Left:
+1*(var a). Right: 1*(var b)`) because the step it needs is cancellation, which is the second
+gap below. `src/order.rs:147` records `le_antisym` as `none` for the same reason.
 
-- **The substitution lemma.** Nothing turns "the identity holds at every `b, q, r`"
-  into "the bound holds at every point of region A". That is a statement about the
-  parametrisation - every point of the region is one of those triples - and a script
-  cannot state it today.
-- **The disjunction over the four regions.** The corner is proved by cases, and the
-  disjunction that says the four regions cover the fundamental domain is not a shape
-  a script states today. The critic did not assemble it, and neither did this run.
+**The smallest change that would open it.** One definition, not a rule and not a tactic: a
+term sort for a pair of integers (`Z x Z`, the thing `Prop::ZEq` is a *proposition* about),
+with a product on it. Then `v*v` is a term, `N` is a function on it, and `v*v = Q(v)` is a
+statement that can be refused or proved on its merits instead of failing to parse. Nothing
+smaller works: with the norm only on `N x N`, every rotation, every conjugate and every
+Clifford product has to be written out as its own polynomial identity, which is why the
+four region entries exist and why `clifford_polarization` is the most Clifford the library
+can get.
+
+## Cancellation is a Rust theorem and not a script word
+
+The section above, "Hypothesis normalisation: a frame change, not a word", says what is
+missing for `add_cancel`. What is new here is the count of what depends on it.
+
+No entry in `library.proofs` names it, and none can: a script's vocabulary is the tactic
+list, and `add_cancel` is not on it. The theorems that need it are recorded as owed cells,
+and they are three:
+
+- `add/injective` - `src/show.rs:378`, `none("add_cancel")`, the cell the frame change in
+  the section above is written for;
+- `add/cancellation` - `src/show.rs:338`, `none("add_cancellation")`;
+- `le_antisym` - `src/order.rs:147`, `none("le_antisym")`, whose note says the statement has
+  to be restated before a script can state it, and which is withdrawn in
+  `gates/matrix/withdrawn.tsv`.
+
+`z::z_trans` is the fourth dependant and it is a Rust theorem built on `peano::add_cancel`,
+not a library entry; `z_refl`, `z_add_comm` and `z_add_assoc` are the three `z_` entries that
+are scripts, and none of them cancels anything.
+
+The measured consequence: the witness form of antisymmetry above parses and refuses at
+`identity`, so the only antisymmetry the surface can *prove* is the one it can state without
+cancelling - the norm's own symmetry, `N(x,y) = N(y,x)`, 3 steps, aux 2. A theorem the
+surface cannot name is a rule only the Rust code has, and that is what these three cells are.
+
+## The corner: four identities and a coverage check, no rotation
+
+The corner's proof is the four identities and nothing else: `region_sharp_a`, `region_sharp_b`,
+`region_sharp_c` and `region_sharp_d`, 4 steps and 3 aux vars each, 16 steps in total, plus
+the coverage check that says those four regions are the whole domain - 8,085 of 8,085 region
+points at `a, b, N <= 40` (A 2,282, B 1,981, C 2,241, D 1,581, none uncovered), with the
+inequality itself holding over 26,161 points at `a, b, N <= 60` as a check and never as the
+reason. The coverage is stated by parallelism, not by rotation: the Voronoi cell of Z[omega]
+is the intersection of three pairs of half-planes, its six sides lie in three directions, and
+each direction has one parallel side, so the four regions are read off those three pairs and
+a point is in one of them by which side of each pair it falls on. The rotation is removed from
+the corner's justification: at 27 steps (23 for the invariance, 4 for one sector) against 16
+for the four, it explains the symmetry and pays for nothing, so it stays out of the library
+and out of the proof, and where it is mentioned it is mentioned as an explanation and marked
+as not used. The single statement that would join the four into one - a disjunction over the
+regions, or the rotation that would replace them - is not a shape the script has, and it is
+not needed: the corner is the four identities plus the coverage.
