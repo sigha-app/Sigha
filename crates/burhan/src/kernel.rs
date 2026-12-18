@@ -3610,6 +3610,73 @@ fn run_steps<'e>(
                     imp_elim(env, &arrow, &supplied)
                 }));
             }
+            T::Norm => {
+                // Every equation used here is a definitional one and `identity`
+                // proves it; the step only chooses where to apply it. No rule is
+                // added, so the trusted count does not move, and a rewrite that
+                // would need a hypothesis is not attempted.
+                let mut i = 0;
+                while i < hyps.len() {
+                    let h = hyps[i].clone();
+                    if let Prop::Eq(l, r) = &h {
+                        let (l2, _) = env
+                            .normal(l)
+                            .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                        let (r2, _) = env
+                            .normal(r)
+                            .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                        if &l2 != l || &r2 != r {
+                            let new_h = Prop::Eq(l2.clone(), r2.clone());
+                            if !hyps.contains(&new_h) {
+                                let mut derived = assume(env, &h)
+                                    .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                                if &l2 != l {
+                                    let eq = identity(env, &Prop::Eq(l.clone(), l2.clone()))
+                                        .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                                    derived = subst_eq(env, &eq, &derived, Side::Left, false)
+                                        .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                                }
+                                if &r2 != r {
+                                    let eq = identity(env, &Prop::Eq(r.clone(), r2.clone()))
+                                        .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                                    derived = subst_eq(env, &eq, &derived, Side::Right, false)
+                                        .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                                }
+                                hyps.push(new_h.clone());
+                                builds.push(Box::new(move |t| {
+                                    let arrow = imp_intro(env, &new_h, &t)?;
+                                    imp_elim(env, &arrow, &derived)
+                                }));
+                            }
+                        }
+                    }
+                    i += 1;
+                }
+                if let Prop::Eq(l, r) = goal.clone() {
+                    let (l2, _) = env
+                        .normal(&l)
+                        .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                    let (r2, _) = env
+                        .normal(&r)
+                        .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
+                    if l2 != l || r2 != r {
+                        let new_goal = Prop::Eq(l2.clone(), r2.clone());
+                        builds.push(Box::new(move |t| {
+                            let mut t = t;
+                            if r2 != r {
+                                let eq = identity(env, &Prop::Eq(r.clone(), r2.clone()))?;
+                                t = subst_eq(env, &eq, &t, Side::Right, true)?;
+                            }
+                            if l2 != l {
+                                let eq = identity(env, &Prop::Eq(l.clone(), l2.clone()))?;
+                                t = subst_eq(env, &eq, &t, Side::Left, true)?;
+                            }
+                            Ok(t)
+                        }));
+                        goal = new_goal;
+                    }
+                }
+            }
             T::LtDec(a, b) => {
                 // The rule decides the order and the step puts its conclusion in the
                 // frame, exactly the way `cite` puts a library entry there: the
@@ -4625,5 +4692,60 @@ steps:\n\
             uses.iter().any(|(rule, n)| *rule == "nat_lt_dec" && *n == 1),
             "the decision is one rule of the four: {uses:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod norm_tests {
+    use super::*;
+
+    /// The case two lanes could not close: a hypothesis of the form `X + 0 = Y`
+    /// against the goal `X = Y`. The step adds the reduced equation to the frame
+    /// and `assumption` spends it; the original hypothesis stays, which is why the
+    /// count carries the `assume` and the two arrows the discharge costs.
+    #[test]
+    fn a_hypothesis_reduced_by_a_definition_reaches_the_goal() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. S(a) + 0 = 1 -> S(a) = 1\n\
+steps:\n\
+  intros\n\
+  norm\n\
+  assumption\n";
+        let proved = run_script(&env, text).expect("the reduced hypothesis is the goal");
+        assert_eq!(proved.steps(), 8);
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// A false goal is not made true by reducing it: `S(a) + 0 = S(a) + 1` becomes
+    /// `S(a) = S(a) + 1`, and `identity` refuses that. This is the test that keeps
+    /// `norm` from being a step that closes what it likes.
+    #[test]
+    fn a_false_goal_survives_the_reduction_and_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. S(a) + 0 = S(a) + 1\n\
+steps:\n\
+  intros\n\
+  norm\n\
+  identity\n";
+        let err = run_script(&env, text).expect_err("the two sides are not one polynomial");
+        assert!(err.contains("not one polynomial"), "{err}");
+    }
+
+    /// A goal that reduces to a reflexive equation: `a + 0 = a` becomes `a = a`,
+    /// and the proof of that is carried back along the two definitional equations.
+    #[test]
+    fn a_goal_reduced_to_a_reflexive_equation_closes() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. a + 0 = a\n\
+steps:\n\
+  intros\n\
+  norm\n\
+  identity\n";
+        let proved = run_script(&env, text).expect("the reduced goal is reflexive");
+        assert_eq!(proved.steps(), 4);
+        assert!(proved.hyps().is_empty());
     }
 }

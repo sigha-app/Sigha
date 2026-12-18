@@ -301,6 +301,27 @@ pub enum Tactic {
     /// one place a universal arrives: `induction` builds `all m. m < n -> p m` and
     /// puts it in the frame, and without this word nothing could spend it.
     AllElim(Term),
+    /// `norm`: rewrite the goal and the frame with the definitions the kernel
+    /// already has, once each, and stop.
+    ///
+    /// It adds no rule and it decides nothing: every equation it uses is a
+    /// definitional one the kernel accepts by `identity` - `S(a) + 0 = S(a)`,
+    /// `pow(2, 3) = 8` - so the step is only choosing where to apply a definition
+    /// that is already true. A rewrite that would need a hypothesis rather than a
+    /// definition is not done here, and neither is one under a binder: a
+    /// hypothesis that is not an equation is left alone, and so is a goal that is
+    /// not an equation.
+    ///
+    /// What it does to the frame: an equation whose sides reduce differently is
+    /// added again in reduced form. The original stays, because the frame is what
+    /// the steps before it built and this step does not get to take one away; the
+    /// reduced form is what `assumption`, `rewrite` and `trans` can then reach.
+    ///
+    /// What it does to the goal: an equation goal is replaced by its reduced form,
+    /// and the proof of the reduced goal is carried back to the goal the script
+    /// stated by `subst_eq` along the two definitional equations, so the theorem
+    /// this step hands up is a proof of the goal that was there before it.
+    Norm,
     /// `lt_dec <a> <b>`: put `a < b \/ not (a < b)` into the frame as the newest
     /// hypothesis.
     ///
@@ -620,6 +641,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AllElim(term) => format!("all_elim {}", encode_term(term)),
         Tactic::LtDec(a, b) => format!("lt_dec {} {}", encode_term(a), encode_term(b)),
+        Tactic::Norm => "norm".to_string(),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
         Tactic::NoConfusion => "no_confusion".into(),
@@ -1332,6 +1354,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
+            "norm" => tactics.push(Tactic::Norm),
             "lt_dec" => {
                 let a = parse_term(c)?;
                 let b = parse_term(c)?;
