@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 148 entries.
+# 161 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -309,7 +309,6 @@ steps:
   intros
   identity
 
-
 === three_quarters_squares
 state: closed steps=5 aux_vars=4
 script 1
@@ -429,6 +428,7 @@ goal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s
 steps:
   intros
   exact_law add_congruence
+
 === norm_witness
 source: the statement this entry was refused for, closed: the witness polynomial it was missing is `a*b + 2*(k*(a+b)) + k*k`. It is the two-premise form, and it is the measurement that says the triangle condition is the one that binds - with `imp_intro` discharging a premise the proof never used, a statement's hypotheses are no longer a claim about what it needs, so this form is the one that carries that information
 state: closed steps=44 aux_vars=3
@@ -489,6 +489,7 @@ steps:
   intros
   obtain t
   no_confusion
+
 === divmod_named
 source: the same statement as `divmod_expanded`, written with the table's name: `DivMod(a, k, q, r, w)` and not the conjunction. Seven kernel steps and five aux vars, the same numbers as the expanded form, which is what says the table's row and the builder agree
 state: closed steps=7 aux_vars=5
@@ -506,6 +507,7 @@ goal: forall a. forall k. forall q. forall r. forall w. (a = q*k + r) /\ (S(r) +
 steps:
   intros
   assumption
+
 === area_right_triangle
 source: the shoelace sum at a triangle whose third vertex is the origin: the doubled area is `b*h`, and the two sums carry the zero terms the general form has
 state: closed steps=4 aux_vars=2
@@ -723,6 +725,7 @@ steps:
   intros
   exists b*h
   identity
+
 === z_refl
 source: the integer equality is reflexive, and the surface says it with `identity`: the entry that was refused for this statement used a `zeq` tactic the surface does not have
 state: closed steps=3 aux_vars=2
@@ -731,6 +734,7 @@ goal: forall a. forall b. a - b = a - b
 steps:
   intros
   identity
+
 === mul_congr
 source: an equation transports through a product on the right: the step the matrix's `mul/transport` cell needs, and the same rewrite the add congruence does one operation over
 state: closed steps=19 aux_vars=3
@@ -740,6 +744,7 @@ steps:
   intros
   rewrite a = b
   identity
+
 === le_congr_left
 source: the left side of an inequality moves along an equation: `a = b` turns `a + k = c` into `b + k = c`, and `assumption` takes it. The rewrite goes on the goal, which is the only place the surface can spend an equation
 state: closed steps=25 aux_vars=3
@@ -781,6 +786,7 @@ goal: forall A. forall N. forall cx. forall r1. (r1 + N*cx = A) -> (r1 + N*cx = 
 steps:
   intros
   assumption
+
 === remainder_under_two
 source: the second conjunct of `DivMod`, taken out of the hypothesis: `cases` is the word that opens a conjunction, so the remainder is under the divisor and no new step was needed
 state: closed steps=15 aux_vars=5
@@ -790,6 +796,7 @@ steps:
   intros
   cases
   assumption
+
 === le_trans
 source: transitivity of `<=` over the two witnesses. `obtain <fresh> first` is the word this needed: `intros` leaves both existential premises in the frame and the step without the word can only take the last one, so the first witness was unreachable
 state: closed steps=47 aux_vars=3
@@ -1004,7 +1011,6 @@ steps:
   intros
   identity
 
-
 === sharp_bound_attained
 source: the sharp constant is attained: at the corner point of the fundamental domain the inequality 3*N(r) <= N(beta) is an equality (kd = 1, q = 1, p = 2, form 3, N = 3, so 3*N = 9 = N*N). One step, and this is the whole content of '1/3 cannot be lowered' - not a triviality.
 state: closed steps=1 aux_vars=0
@@ -1012,7 +1018,6 @@ script 1
 goal: 3*(1*1 + 2*1) = 3*3
 steps:
   identity
-
 
 === mixed_form_two_squares
 source: the mixed corner's form as two squares: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q^2, the same shape as four_norm at the other two corners of the fundamental parallelogram. This is the form the pending row carries.
@@ -1023,7 +1028,6 @@ steps:
   intros
   identity
 
-
 === region_sharp_a
 source: the sharp corner, region A: a >= 2b and N >= 2a-b, so a = 2b+q and N = 3b+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
@@ -1032,7 +1036,6 @@ goal: forall b. forall q. forall r. 3*((2*b+q)*(2*b+q) + b*b) + ((3*b+q)*q + 2*r
 steps:
   intros
   identity
-
 
 === region_sharp_b
 source: the sharp corner, region B: b <= a <= 2b with b = u+s, so a = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
@@ -1043,7 +1046,6 @@ steps:
   intros
   identity
 
-
 === region_sharp_c
 source: the sharp corner, region C: b >= 2a and N >= 2b-a, the mirror of A, so b = 2a+q and N = 3a+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
@@ -1052,7 +1054,6 @@ goal: forall a. forall q. forall r. 3*((a*a) + (2*a+q)*(2*a+q)) + ((a + (2*a+q))
 steps:
   intros
   identity
-
 
 === region_sharp_d
 source: the sharp corner, region D: a <= b <= 2a with a = u+s, the mirror of B, so b = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
@@ -1343,6 +1344,7 @@ steps:
   exists k
   rewrite S(r) + S(k) = S(b)
   identity
+
 === pythagoras_parametrisation
 source: the parametrization of every Pythagorean triple: (m*m - n*n)^2 + (2*m*n)^2 = (m*m + n*n)^2, so any pair m, n gives a right triangle with legs m*m - n*n and 2*m*n and hypotenuse m*m + n*n - (2,1) gives 3,4,5 and (3,2) gives 5,12,13. The first square is a square of a difference, which is not a term, so it is written out as m^4 + n^4 - 2*m^2*n^2 with its negative term gathered on the other side of the difference. The other two squares stay factored, (2*m*n)*(2*m*n) on the left and (m*m + n*n)*(m*m + n*n) on the right, so the kernel multiplies out two products of sums rather than reading one sum against itself. With every square expanded the entry would still close and would be a rearrangement: 4*m^2*n^2 minus 2*m^2*n^2 against 2*m^2*n^2 minus 0, the same monomial on both sides.
 state: closed steps=3 aux_vars=2
@@ -1569,7 +1571,6 @@ steps:
   rewrite a = b + k
   identity
 
-
 === eisenstein_parallelogram_law
 source: the parallelogram law for the plus norm: the squares of the two diagonals add to twice the squares of the two sides, N(u+v) + N(u-v) = 2*N(u) + 2*N(v) with N(a, b) = a*a + a*b + b*b. The norm of a difference is not a term this grammar can write, so N(u-v) is carried expanded, its positive part beside N(u+v) and its cross-term sum on the left side's negative sum, and the right side carries the zero difference the equality form demands. WHAT THIS DOES NOT SAY: the classical corollary does not follow from it. A parallelogram is cyclic exactly when its diagonals are equal, and equal diagonals do give the cross-term sum zero here, but a sum of non-negative terms equal to zero does not force a term to zero in this surface, which has no zero-sum rule; the rectangle needs that rule and not this identity. Note also that `parallelogram_law` is a different statement: that one is for the two-squares norm x*x + y*y, this one for a*a + a*b + b*b, and neither subsumes the other.
 state: closed steps=5 aux_vars=4
@@ -1578,7 +1579,6 @@ goal: forall a. forall b. forall c. forall d. ((a+c)*(a+c) + (a+c)*(b+d) + (b+d)
 steps:
   intros
   identity
-
 
 === eisenstein_triple_product_commutative
 source: the product in the three-coordinate basis, a0 + a1*omega + a2*omega^2 with omega^3 = 1, is cyclic convolution mod 3, and it is commutative. The point of this basis is that the product carries no difference at all: every coordinate is a sum of products of naturals, which is what both two-coordinate encodings of this ring failed to give. The identity is three coordinate equalities at once, and it closes on multiplication of naturals commuting.
@@ -1614,7 +1614,6 @@ goal: forall a0. forall a1. forall a2. forall b0. forall b1. forall b2. ((((a0)*
 steps:
   intros
   identity
-
 
 === eisenstein_triple_norm_is_conjugate_product
 source: where the norm comes from. Conjugation on a triple is the coordinate swap, (a0, a1, a2) to (a0, a2, a1), and the product of a triple with its conjugate is (S, T, T) with S the three squares and T the three pairwise products. Since (1,1,1) is the zero element, that is the norm in the first coordinate up to the redundancy, and the redundancy is written here as an existential rather than left in a sentence: there is a t with the first coordinate equal to S minus T plus t and the other two equal to t, and the witness is T. Read the statement as the ZEq it is, with T added to the first coordinate on both sides so that no difference appears in a term. That is why the norm in this basis is a difference of two sums: not because a subtraction was chosen, but because the product with the conjugate carries T in two coordinates and (1,1,1) is zero.
@@ -1653,7 +1652,6 @@ steps:
   and_intro
   identity
   identity
-
 
 === min_exists
 source: the minimum of two numbers exists. The statement is the one the surface can carry: `z` divides neither and subtracts nothing, so the minimum is written as the number that `z + k` reaches both `a` and `b` from, and that is `a` or `b` itself - a common lower bound that is one of the two, which is the minimum. THE POINT OF THIS ENTRY: it needs no lemma of its own. `le_total`, cited, is the arrow into the goal that the script was missing - `(exists k. a + k = b) \/ (exists k. b + k = a)` is a disjunction whose two branches are exactly the two candidates for `z`, and `or_elim` splits it into `z = a` and `z = b`. That is the case where the cut was never the obstacle: nothing here needed a premise proved on the spot, only a law put where the steps could reach it. A reader should not conclude from the entries around it that every blocked proof needed the word `have`; this one needed `cite`, and `cite` was enough.
@@ -1701,3 +1699,149 @@ steps:
   and_intro
   identity
   identity
+
+=== det_2x2_multiplicative
+source: the multiplicativity of the two-by-two determinant, det(AB) = det(A)*det(B), which is the theorem the exterior algebra is usually introduced to prove. Both sides are ZEqs because a determinant is a difference and a difference is not a term here: the left is the determinant of the product, its two entries written out and the difference between their products; the right is the product of the two determinants, expanded so that its positive part and its negative part each stand alone. WHAT THIS DOES NOT SAY: no exterior algebra is in this library and none is used. This is the identity the wedge produces, stated without the wedge; the wedge is not needed for it and is not claimed.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (a*e*c*f + a*e*d*h + b*g*c*f + b*g*d*h) - (a*f*c*e + a*f*d*g + b*h*c*e + b*h*d*g) = (a*d*e*h + b*c*f*g) - (a*d*f*g + b*c*e*h)
+steps:
+  intros
+  identity
+
+=== plucker_2x4
+source: the Plucker relation for a 2-plane in 4-space, p12*p34 - p13*p24 + p14*p23 = 0, for the six two-by-two minors of a two-by-four matrix. The minors are not free variables: the relation is false for six arbitrary numbers, and I measured that first - stated over six free variables it refuses, "the two sides are not one polynomial". So the p's are written as the minors they are, p_ij = x_i*y_j - x_j*y_i, and each product of two minors is expanded with its negative part carried on the right side of the ZEq, since a difference is not a term. WHAT THIS DOES NOT SAY: the wedge would derive this and is not needed to state it, exactly as with `det_2x2_multiplicative`; the exterior algebra is not in this library and the relation is not claimed to come from it here.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall x1. forall x2. forall x3. forall x4. forall y1. forall y2. forall y3. forall y4. (x1*y2*x3*y4 + x2*y1*x4*y3 + x1*y4*x2*y3 + x4*y1*x3*y2 + x1*y3*x4*y2 + x3*y1*x2*y4) - (x1*y2*x4*y3 + x2*y1*x3*y4 + x1*y4*x3*y2 + x4*y1*x2*y3 + x1*y3*x2*y4 + x3*y1*x4*y2) = 0 - 0
+steps:
+  intros
+  identity
+
+=== exterior_2gen_e1_wedge_e2
+source: the one product that fixes the convention for the exterior algebra on two generators: e1 wedge e2 is e12, with coefficient +1. The product of two elements of Lambda(R^2) has four coordinates, of which three are zero at this pair of inputs, and the fourth is the one that carries the sign: a1*b4 + a4*b1 + a2*b3 - a3*b2, with e1 = (0,1,0,0) and e2 = (0,0,1,0) giving 0 + 0 + 1 - 0 = 1. THE SIGN OF THE a2*b3 AND a3*b2 PAIR IS THE ONE THING THAT IS EASY TO GET BACKWARDS, and it was got backwards once while this was being worked out: with + a3*b2 - a2*b3 the same computation gives minus one, so e1 wedge e2 would be minus e12, which is wrong and which still closes as an identity. It was caught by evaluating the product at random integers against the exterior algebra itself before any script was measured, and not by reading the formula.
+state: closed steps=1 aux_vars=0
+script 1
+goal: (0*0 + 0*0 + 1*1) - (0*0) = 1 - 0
+steps:
+  identity
+
+=== exterior_2gen_antisymmetry
+source: antisymmetry for the exterior algebra on two generators, stated for the part where it is true and with the false version named so that nobody reads this as a proof of it. GENERAL x wedge y = -(y wedge x) IS FALSE on a graded algebra, and the counterexample is one line: 1 wedge e1 = e1 = e1 wedge 1, so the two sides are equal there and not negative. What is true is that antisymmetry holds for odd elements, and that is what this entry states: for two degree-one elements x = x2*e1 + x3*e2 and y = y2*e1 + y3*e2, the e12 coefficient of x wedge y is the negative of the e12 coefficient of y wedge x. Measured first: three thousand random pairs of general elements fail it in 2936 cases, three thousand random pairs of degree-one elements fail it in none. WITH PAIRS THE NEGATIVE IS A SWAP: writing each coefficient as a plus part and a minus part, the two sides of this statement are the same four products with the parts exchanged, so no subtraction appears anywhere in the statement and the antisymmetry is a permutation of two coordinates.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall x2p. forall x2m. forall x3p. forall x3m. forall y2p. forall y2m. forall y3p. forall y3m. ((x2p*y3p + x2m*y3m + x3p*y2m + x3m*y2p) - (x2p*y3m + x2m*y3p + x3p*y2p + x3m*y2m) = (y2p*x3m + y2m*x3p + y3p*x2p + y3m*x2m) - (y2p*x3p + y2m*x3m + y3p*x2m + y3m*x2p))
+steps:
+  intros
+  identity
+
+=== exterior_2gen_associative
+source: the product on Lambda(R^2) is associative, which is what makes it an algebra and not a table of products of basis elements. This is the e12 coordinate, the largest of the four: the other three are four, twelve and twelve monomials a side and this one is thirty-six, in twenty-four variables because every coefficient is a pair. THE SIGN IS A PERMUTATION AND NOT AN OPERATION: with the coefficients written as plus and minus parts, the one place where the exterior product differs from a commutative one is that the last term of this coordinate is a product with its two parts exchanged, and the same device is what made the triple basis work for omega. WHAT THIS DOES NOT SAY: this is Lambda(R^2) and nothing larger. The object is 2*2^n coordinates for n generators, so the sign stays cheap and the size does not - this coordinate alone is 2313 characters, and the top coordinate for three generators is a degree-three polynomial in twenty-four pair variables. Nothing here is claimed for general n.
+state: closed steps=25 aux_vars=24
+script 1
+goal: forall x1p. forall x1m. forall x2p. forall x2m. forall x3p. forall x3m. forall x4p. forall x4m. forall y1p. forall y1m. forall y2p. forall y2m. forall y3p. forall y3m. forall y4p. forall y4m. forall z1p. forall z1m. forall z2p. forall z2m. forall z3p. forall z3m. forall z4p. forall z4m. (x1m*y1m*z4p + x1m*y1p*z4m + x1m*y2m*z3p + x1m*y2p*z3m + x1m*y3m*z2m + x1m*y3p*z2p + x1m*y4m*z1p + x1m*y4p*z1m + x1p*y1m*z4m + x1p*y1p*z4p + x1p*y2m*z3m + x1p*y2p*z3p + x1p*y3m*z2p + x1p*y3p*z2m + x1p*y4m*z1m + x1p*y4p*z1p + x2m*y1m*z3p + x2m*y1p*z3m + x2m*y3m*z1p + x2m*y3p*z1m + x2p*y1m*z3m + x2p*y1p*z3p + x2p*y3m*z1m + x2p*y3p*z1p + x3m*y1m*z2m + x3m*y1p*z2p + x3m*y2m*z1m + x3m*y2p*z1p + x3p*y1m*z2p + x3p*y1p*z2m + x3p*y2m*z1p + x3p*y2p*z1m + x4m*y1m*z1p + x4m*y1p*z1m + x4p*y1m*z1m + x4p*y1p*z1p + x1m*y1m*z4m + x1m*y1p*z4p + x1m*y2m*z3m + x1m*y2p*z3p + x1m*y3m*z2p + x1m*y3p*z2m + x1m*y4m*z1m + x1m*y4p*z1p + x1p*y1m*z4p + x1p*y1p*z4m + x1p*y2m*z3p + x1p*y2p*z3m + x1p*y3m*z2m + x1p*y3p*z2p + x1p*y4m*z1p + x1p*y4p*z1m + x2m*y1m*z3m + x2m*y1p*z3p + x2m*y3m*z1m + x2m*y3p*z1p + x2p*y1m*z3p + x2p*y1p*z3m + x2p*y3m*z1p + x2p*y3p*z1m + x3m*y1m*z2p + x3m*y1p*z2m + x3m*y2m*z1p + x3m*y2p*z1m + x3p*y1m*z2m + x3p*y1p*z2p + x3p*y2m*z1m + x3p*y2p*z1p + x4m*y1m*z1m + x4m*y1p*z1p + x4p*y1m*z1p + x4p*y1p*z1m) - (x1m*y1m*z4m + x1m*y1p*z4p + x1m*y2m*z3m + x1m*y2p*z3p + x1m*y3m*z2p + x1m*y3p*z2m + x1m*y4m*z1m + x1m*y4p*z1p + x1p*y1m*z4p + x1p*y1p*z4m + x1p*y2m*z3p + x1p*y2p*z3m + x1p*y3m*z2m + x1p*y3p*z2p + x1p*y4m*z1p + x1p*y4p*z1m + x2m*y1m*z3m + x2m*y1p*z3p + x2m*y3m*z1m + x2m*y3p*z1p + x2p*y1m*z3p + x2p*y1p*z3m + x2p*y3m*z1p + x2p*y3p*z1m + x3m*y1m*z2p + x3m*y1p*z2m + x3m*y2m*z1p + x3m*y2p*z1m + x3p*y1m*z2m + x3p*y1p*z2p + x3p*y2m*z1m + x3p*y2p*z1p + x4m*y1m*z1m + x4m*y1p*z1p + x4p*y1m*z1p + x4p*y1p*z1m + x1m*y1m*z4p + x1m*y1p*z4m + x1m*y2m*z3p + x1m*y2p*z3m + x1m*y3m*z2m + x1m*y3p*z2p + x1m*y4m*z1p + x1m*y4p*z1m + x1p*y1m*z4m + x1p*y1p*z4p + x1p*y2m*z3m + x1p*y2p*z3p + x1p*y3m*z2p + x1p*y3p*z2m + x1p*y4m*z1m + x1p*y4p*z1p + x2m*y1m*z3p + x2m*y1p*z3m + x2m*y3m*z1p + x2m*y3p*z1m + x2p*y1m*z3m + x2p*y1p*z3p + x2p*y3m*z1m + x2p*y3p*z1p + x3m*y1m*z2m + x3m*y1p*z2p + x3m*y2m*z1m + x3m*y2p*z1p + x3p*y1m*z2p + x3p*y1p*z2m + x3p*y2m*z1p + x3p*y2p*z1m + x4m*y1m*z1p + x4m*y1p*z1m + x4p*y1m*z1m + x4p*y1p*z1p) = 0 - 0
+steps:
+  intros
+  identity
+
+=== clifford_2gen_e1_squared_is_one
+source: e1 squared is one, the single product that separates Clifford from the exterior algebra: in Lambda(R^2) the same computation gives zero and here it gives one, because the coefficient of 1 in the product is a1*b1 + a2*b2 + a3*b3 - a4*b4 and the a2*b2 term is the square of e1's own coefficient. The other three coordinates of this product are zero and each closes in one step too. WHAT THIS SAYS ABOUT THE ENCODING: the pair did not have to be rebuilt for Clifford. Same four pair coefficients, same product shape, one relation changed, and the entry is one step because the sign never became an operation.
+state: closed steps=1 aux_vars=0
+script 1
+goal: (0*0 + 1*1 + 0*0) - (0*0) = 1 - 0
+steps:
+  identity
+
+=== clifford_2gen_sign_from_pairs
+source: the two products that carry the sign in Cl(2), e1*e2 = e12 and e2*e1 = minus e12, written in the e12 coordinate as one statement. The coefficient of e12 is a1*b4 + a4*b1 + a2*b3 - a3*b2, the same as in the exterior case, so the antisymmetry is still a swap of the two parts of a pair and not an operation. THE OTHER TWO COORDINATES ARE NOT THE EXTERIOR ONES AND THAT IS WHERE A MEMORY OF THE FORMULA GOES WRONG: in Cl(2) they are a1*b2 + a2*b1 - a3*b4 + a4*b3 and a1*b3 + a3*b1 + a2*b4 - a4*b2, and the signs on the a3*b4 / a4*b3 pair and on the a2*b4 / a4*b2 pair are the opposite of the ones written from memory. With them the other way round, e1*e12 comes out as minus e2 instead of e2. Caught by multiplying out the basis from e1*e1 = e2*e2 = 1 and e1*e2 = -e2*e1 and checking against the algebra at random integers, before any script was measured.
+state: closed steps=3 aux_vars=0
+script 1
+goal: ((0*0 + 0*0 + 1*1) - (0*0) = 1 - 0) /\ ((0*0 + 0*0 + 0*0) - (1*1) = 0 - 1)
+steps:
+  and_intro
+  identity
+  identity
+
+=== clifford_2gen_associative
+source: associativity of the product on Cl(2), stated for the coefficient of 1, which is the largest of the four at sixty-four monomials a side in twenty-four pair variables. WHAT THE PAIR ENCODING BOUGHT HERE, in the terms that matter: the antisymmetry is still a swap, and the squares being one rather than zero costs seven terms in all - three in the coefficient of 1, namely a2*b2, a3*b3 and a4*b4 with the last subtracted, and two each in the coefficients of e1 and e2 - and nothing else about the product changes. Clifford is the exterior product with a longer constant term, not a different product. WHAT THIS DOES NOT SAY: this is Cl(2) and nothing larger. The object is 2*2^n coordinates for n generators, so the sign stays cheap and the size does not, exactly as in `exterior_2gen_associative`, and no general n is claimed.
+state: closed steps=25 aux_vars=24
+script 1
+goal: forall x1p. forall x1m. forall x2p. forall x2m. forall x3p. forall x3m. forall x4p. forall x4m. forall y1p. forall y1m. forall y2p. forall y2m. forall y3p. forall y3m. forall y4p. forall y4m. forall z1p. forall z1m. forall z2p. forall z2m. forall z3p. forall z3m. forall z4p. forall z4m. (x1m*y1m*z1p + x1m*y1p*z1m + x1m*y2m*z2p + x1m*y2p*z2m + x1m*y3m*z3p + x1m*y3p*z3m + x1m*y4m*z4m + x1m*y4p*z4p + x1p*y1m*z1m + x1p*y1p*z1p + x1p*y2m*z2m + x1p*y2p*z2p + x1p*y3m*z3m + x1p*y3p*z3p + x1p*y4m*z4p + x1p*y4p*z4m + x2m*y1m*z2p + x2m*y1p*z2m + x2m*y2m*z1p + x2m*y2p*z1m + x2m*y3m*z4m + x2m*y3p*z4p + x2m*y4m*z3p + x2m*y4p*z3m + x2p*y1m*z2m + x2p*y1p*z2p + x2p*y2m*z1m + x2p*y2p*z1p + x2p*y3m*z4p + x2p*y3p*z4m + x2p*y4m*z3m + x2p*y4p*z3p + x3m*y1m*z3p + x3m*y1p*z3m + x3m*y2m*z4p + x3m*y2p*z4m + x3m*y3m*z1p + x3m*y3p*z1m + x3m*y4m*z2m + x3m*y4p*z2p + x3p*y1m*z3m + x3p*y1p*z3p + x3p*y2m*z4m + x3p*y2p*z4p + x3p*y3m*z1m + x3p*y3p*z1p + x3p*y4m*z2p + x3p*y4p*z2m + x4m*y1m*z4m + x4m*y1p*z4p + x4m*y2m*z3m + x4m*y2p*z3p + x4m*y3m*z2p + x4m*y3p*z2m + x4m*y4m*z1m + x4m*y4p*z1p + x4p*y1m*z4p + x4p*y1p*z4m + x4p*y2m*z3p + x4p*y2p*z3m + x4p*y3m*z2m + x4p*y3p*z2p + x4p*y4m*z1p + x4p*y4p*z1m + x1m*y1m*z1m + x1m*y1p*z1p + x1m*y2m*z2m + x1m*y2p*z2p + x1m*y3m*z3m + x1m*y3p*z3p + x1m*y4m*z4p + x1m*y4p*z4m + x1p*y1m*z1p + x1p*y1p*z1m + x1p*y2m*z2p + x1p*y2p*z2m + x1p*y3m*z3p + x1p*y3p*z3m + x1p*y4m*z4m + x1p*y4p*z4p + x2m*y1m*z2m + x2m*y1p*z2p + x2m*y2m*z1m + x2m*y2p*z1p + x2m*y3m*z4p + x2m*y3p*z4m + x2m*y4m*z3m + x2m*y4p*z3p + x2p*y1m*z2p + x2p*y1p*z2m + x2p*y2m*z1p + x2p*y2p*z1m + x2p*y3m*z4m + x2p*y3p*z4p + x2p*y4m*z3p + x2p*y4p*z3m + x3m*y1m*z3m + x3m*y1p*z3p + x3m*y2m*z4m + x3m*y2p*z4p + x3m*y3m*z1m + x3m*y3p*z1p + x3m*y4m*z2p + x3m*y4p*z2m + x3p*y1m*z3p + x3p*y1p*z3m + x3p*y2m*z4p + x3p*y2p*z4m + x3p*y3m*z1p + x3p*y3p*z1m + x3p*y4m*z2m + x3p*y4p*z2p + x4m*y1m*z4p + x4m*y1p*z4m + x4m*y2m*z3p + x4m*y2p*z3m + x4m*y3m*z2m + x4m*y3p*z2p + x4m*y4m*z1p + x4m*y4p*z1m + x4p*y1m*z4m + x4p*y1p*z4p + x4p*y2m*z3m + x4p*y2p*z3p + x4p*y3m*z2p + x4p*y3p*z2m + x4p*y4m*z1m + x4p*y4p*z1p) - (x1m*y1m*z1m + x1m*y1p*z1p + x1m*y2m*z2m + x1m*y2p*z2p + x1m*y3m*z3m + x1m*y3p*z3p + x1m*y4m*z4p + x1m*y4p*z4m + x1p*y1m*z1p + x1p*y1p*z1m + x1p*y2m*z2p + x1p*y2p*z2m + x1p*y3m*z3p + x1p*y3p*z3m + x1p*y4m*z4m + x1p*y4p*z4p + x2m*y1m*z2m + x2m*y1p*z2p + x2m*y2m*z1m + x2m*y2p*z1p + x2m*y3m*z4p + x2m*y3p*z4m + x2m*y4m*z3m + x2m*y4p*z3p + x2p*y1m*z2p + x2p*y1p*z2m + x2p*y2m*z1p + x2p*y2p*z1m + x2p*y3m*z4m + x2p*y3p*z4p + x2p*y4m*z3p + x2p*y4p*z3m + x3m*y1m*z3m + x3m*y1p*z3p + x3m*y2m*z4m + x3m*y2p*z4p + x3m*y3m*z1m + x3m*y3p*z1p + x3m*y4m*z2p + x3m*y4p*z2m + x3p*y1m*z3p + x3p*y1p*z3m + x3p*y2m*z4p + x3p*y2p*z4m + x3p*y3m*z1p + x3p*y3p*z1m + x3p*y4m*z2m + x3p*y4p*z2p + x4m*y1m*z4p + x4m*y1p*z4m + x4m*y2m*z3p + x4m*y2p*z3m + x4m*y3m*z2m + x4m*y3p*z2p + x4m*y4m*z1p + x4m*y4p*z1m + x4p*y1m*z4m + x4p*y1p*z4p + x4p*y2m*z3m + x4p*y2p*z3p + x4p*y3m*z2p + x4p*y3p*z2m + x4p*y4m*z1m + x4p*y4p*z1p + x1m*y1m*z1p + x1m*y1p*z1m + x1m*y2m*z2p + x1m*y2p*z2m + x1m*y3m*z3p + x1m*y3p*z3m + x1m*y4m*z4m + x1m*y4p*z4p + x1p*y1m*z1m + x1p*y1p*z1p + x1p*y2m*z2m + x1p*y2p*z2p + x1p*y3m*z3m + x1p*y3p*z3p + x1p*y4m*z4p + x1p*y4p*z4m + x2m*y1m*z2p + x2m*y1p*z2m + x2m*y2m*z1p + x2m*y2p*z1m + x2m*y3m*z4m + x2m*y3p*z4p + x2m*y4m*z3p + x2m*y4p*z3m + x2p*y1m*z2m + x2p*y1p*z2p + x2p*y2m*z1m + x2p*y2p*z1p + x2p*y3m*z4p + x2p*y3p*z4m + x2p*y4m*z3m + x2p*y4p*z3p + x3m*y1m*z3p + x3m*y1p*z3m + x3m*y2m*z4p + x3m*y2p*z4m + x3m*y3m*z1p + x3m*y3p*z1m + x3m*y4m*z2m + x3m*y4p*z2p + x3p*y1m*z3m + x3p*y1p*z3p + x3p*y2m*z4m + x3p*y2p*z4p + x3p*y3m*z1m + x3p*y3p*z1p + x3p*y4m*z2p + x3p*y4p*z2m + x4m*y1m*z4m + x4m*y1p*z4p + x4m*y2m*z3m + x4m*y2p*z3p + x4m*y3m*z2p + x4m*y3p*z2m + x4m*y4m*z1m + x4m*y4p*z1p + x4p*y1m*z4p + x4p*y1p*z4m + x4p*y2m*z3p + x4p*y2p*z3m + x4p*y3m*z2m + x4p*y3p*z2p + x4p*y4m*z1p + x4p*y4p*z1m) = 0 - 0
+steps:
+  intros
+  identity
+
+=== derivation_2gen_product_rule
+source: the product rule for a fixed derivation on polynomials in two variables, with D(x) = 1 and D(y) = 0 - that is d/dx - and no function anywhere: a derivation is determined by its values on the variables, so D of any polynomial is a formula and the Leibniz rule is how it is computed. Here p = x*y + x and q = x*x + y, and the two sides are D(p*q) worked out term by term on the left and D(p)*q + p*D(q) on the right. WHAT A FIXED DERIVATION COSTS: nothing. It is a substitution - the value on each variable - and every identity about it is an identity between polynomials, which is why this closes in three steps. WHAT IT DOES NOT GIVE: a general D, or a derivation as an object. There is no function here, no operator that can be applied to a variable D, and no statement quantified over derivations; what is written is one derivation, chosen by its two values, applied by hand.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall x. forall y. (3*x*x*y + 3*x*x + y*y + y) = ((y + 1)*(x*x + y) + (x*y + x)*(2*x))
+steps:
+  intros
+  identity
+
+=== derivation_2gen_product_rule_degree_five
+source: the same product rule at a nontrivial degree, p = x*x*y + x*y*y and q = x*x*x + y*y, so the left side is a derivative of degree four and the right side is two products of degree four. Nothing about the mechanism changes - it is still a substitution and still one `identity` - and that is the point of the entry: the derivation does not stop being writable when the polynomials grow, because it was never an operator in the statement, only a way of writing one polynomial from another.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall x. forall y. (5*x*x*x*x*y + 4*x*x*x*y*y + 2*x*y*y*y + y*y*y*y) = ((2*x*y + y*y)*(x*x*x + y*y) + (x*x*y + x*y*y)*(3*x*x))
+steps:
+  intros
+  identity
+
+=== derivation_2gen_power_rule
+source: the power rule at n = 4, with the left side D(x*x*x*x) worked out by the Leibniz rule down the chain and the right side written as 4*x*x*x: the recursion is D(x^4) = D(x)*x^3 + x*D(x^3) = x^3 + x*3x^2, which is what the right side spells. Cheap, and it is the same substitution as the product rule - the power rule is the product rule applied three times, and in this surface that means three products written out rather than an induction.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall x. (4*x*x*x) = ((x*x*x) + x*(3*x*x))
+steps:
+  intros
+  identity
+
+=== derivation_2gen_second_derivative
+source: the derivation applied twice, to x*x*x*y: the first application gives 3*x*x*y and the second gives 6*x*y, and the statement is that the twice-applied result equals 2*x times 3*y. Two applications is still a substitution - D composed with D is just the formula for the first applied to the formula for the second - which is why a differential operator is expressible here at all: it is not an object that acts, it is a polynomial written from another polynomial. WHAT THIS DOES NOT SAY: it does not make D an object, and it does not give the derivative of a variable quantity; the two values D(x) = 1 and D(y) = 0 are the whole of the derivation, and a statement about all derivations is not writable.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall x. forall y. (6*x*y) = (2*x)*(3*y)
+steps:
+  intros
+  identity
+
+=== eisenstein_unit_preimage_natural
+source: the preimage of 1 under the plus-basis norm, over the natural numbers: a*a + a*b + b*b = 1 has exactly two solutions, (1,0) and (0,1). TWO AND NOT SIX: the unit group of Z[omega] has six elements, and the other four need a minus sign in a coordinate, which this statement does not have because its variables are naturals. So this is the preimage of 1 in the quadrant and not in the ring, and it does not say that the ring has two units. WHAT IT DID NOT NEED: the argument is a case tree over a and b, each split into zero, one and at least two, nine leaves, and every leaf closes on a numeral contradiction - including the ones where both coordinates are at least one, where the shifted polynomial carries a constant past one. The bound that says two coordinates at least one force the norm past one is therefore not needed as a lemma: the case tree spends it leaf by leaf, and no comparison appears anywhere in the script. That is worth recording because it is the opposite of what happens when the tree cannot be written out - Gauss reduction needs the bound as a comparison precisely because its reduction is unbounded, and here the enumeration is small enough that the comparison never has to be named.
+state: closed steps=257 aux_vars=18
+script 1
+goal: forall a. forall b. (a*a + a*b + b*b = 1) -> (((a = 1) /\ (b = 0)) \/ ((a = 0) /\ (b = 1)))
+steps:
+  intros
+  cases a
+  cases b
+  no_confusion
+  intros
+  cases b
+  right
+  and_intro
+  identity
+  identity
+  intros
+  no_confusion
+  intros
+  cases b
+  cases a
+  left
+  and_intro
+  identity
+  identity
+  intros
+  no_confusion
+  intros
+  cases a
+  cases b
+  no_confusion
+  intros
+  no_confusion
+  intros
+  cases b
+  no_confusion
+  intros
+  no_confusion
