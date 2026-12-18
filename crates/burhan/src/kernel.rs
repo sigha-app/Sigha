@@ -3077,9 +3077,14 @@ fn sub_polynomial_rewrite<'e>(
 /// refusal that keeps `imp_elim` from concluding anything but an instance of what the
 /// arrow says.
 fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
-    fn term(pattern: &Term, x: &str, actual: &Term, found: &mut Option<Term>) -> bool {
+    fn term(pattern: &Term, x: &str, actual: &Term, found: &mut Option<Term>, shadowed: bool) -> bool {
         if let Term::Var(name) = pattern {
             if name == x {
+                if shadowed {
+                    // A binder of the same name is in scope, so this occurrence is
+                    // that binder's and not the hole: it has to match literally.
+                    return matches!(actual, Term::Var(other) if other == name);
+                }
                 return match found {
                     Some(bound) => bound == actual,
                     None => {
@@ -3093,45 +3098,50 @@ fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
             (Term::Var(a), Term::Var(b)) => a == b,
             (Term::Lit(a), Term::Lit(b)) => a == b,
             (Term::Name(a), Term::Name(b)) => a == b,
-            (Term::Succ(a), Term::Succ(b)) => term(a, x, b, found),
+            (Term::Succ(a), Term::Succ(b)) => term(a, x, b, found, shadowed),
             (Term::App(fa, aa), Term::App(fb, ab)) => {
                 fa == fb
                     && aa.len() == ab.len()
-                    && aa.iter().zip(ab.iter()).all(|(p, a)| term(p, x, a, found))
+                    && aa.iter().zip(ab.iter()).all(|(p, a)| term(p, x, a, found, shadowed))
             }
             _ => false,
         }
     }
-    fn prop(pattern: &Prop, x: &str, actual: &Prop, found: &mut Option<Term>) -> bool {
+    fn prop(pattern: &Prop, x: &str, actual: &Prop, found: &mut Option<Term>, shadowed: bool) -> bool {
         match (pattern, actual) {
             (Prop::Eq(a, b), Prop::Eq(c, d)) => {
-                term(a, x, c, found) && term(b, x, d, found)
+                term(a, x, c, found, shadowed) && term(b, x, d, found, shadowed)
             }
             (Prop::All(y, p), Prop::All(z, a)) => {
-                y == z && y != x && prop(p, x, a, found)
+                y == z && prop(p, x, a, found, shadowed || y == x)
             }
             (Prop::Exists(y, p), Prop::Exists(z, a)) => {
-                y == z && y != x && prop(p, x, a, found)
+                y == z && prop(p, x, a, found, shadowed || y == x)
             }
             (Prop::Imp(p, q), Prop::Imp(a, b)) => {
-                prop(p, x, a, found) && prop(q, x, b, found)
+                prop(p, x, a, found, shadowed) && prop(q, x, b, found, shadowed)
             }
             (Prop::And(p, q), Prop::And(a, b)) => {
-                prop(p, x, a, found) && prop(q, x, b, found)
+                prop(p, x, a, found, shadowed) && prop(q, x, b, found, shadowed)
             }
-            (Prop::Or(p, q), Prop::Or(a, b)) => prop(p, x, a, found) && prop(q, x, b, found),
+            (Prop::Or(p, q), Prop::Or(a, b)) => {
+                prop(p, x, a, found, shadowed) && prop(q, x, b, found, shadowed)
+            }
             (Prop::False, Prop::False) => true,
             (Prop::Call(f, fa), Prop::Call(g, ga)) => {
                 f == g
                     && fa.len() == ga.len()
-                    && fa.iter().zip(ga.iter()).all(|(p, a)| term(p, x, a, found))
+                    && fa.iter().zip(ga.iter()).all(|(p, a)| term(p, x, a, found, shadowed))
             }
             _ => false,
         }
     }
     let mut found: Option<Term> = None;
-    if prop(body, x, goal, &mut found) {
-        found
+    if prop(body, x, goal, &mut found, false) {
+        // A body that does not mention the bound variable at all is still an
+        // instance of the universal - at every term - so the instantiation is
+        // whatever `all_elim` will take, and zero is always a term of this sort.
+        Some(found.unwrap_or_else(|| Term::lit(0)))
     } else {
         None
     }
@@ -4313,6 +4323,43 @@ mod imp_elim_instance_tests {
             &mut |_, _, _, _| {},
         )
         .expect("the instance is the goal");
+        assert_eq!(proved.concl(), &goal);
+    }
+
+    /// The binder collision: the arrow's consequent binds `k`, and its premise has
+    /// an `exists k.` of its own. The occurrences of `k` inside that inner binder are
+    /// the inner one's, so the outer hole cannot occur there - the match must read
+    /// them literally rather than refuse the whole arrow. This is the frame the
+    /// division proof builds: `(exists k. S(a) + k = S(a)) -> (all k. exists q. ...)`.
+    #[test]
+    fn a_binder_of_the_same_name_does_not_stop_the_match() {
+        let env = Env::nat();
+        let premise = Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(Term::var("k"), Term::var("k"))),
+        );
+        let consequent = Prop::All(
+            "k".to_string(),
+            Box::new(Prop::Exists(
+                "q".to_string(),
+                Box::new(Prop::Eq(Term::var("q"), Term::var("q"))),
+            )),
+        );
+        let arrow = Prop::Imp(Box::new(premise.clone()), Box::new(consequent));
+        let goal = Prop::Exists(
+            "q".to_string(),
+            Box::new(Prop::Eq(Term::var("q"), Term::var("q"))),
+        );
+        let steps = vec![crate::source::Tactic::ImpElim];
+        let proved = run_steps(
+            &env,
+            &goal,
+            &steps,
+            &[premise, arrow],
+            &mut |_, _, _| {},
+            &mut |_, _, _, _| {},
+        )
+        .expect("the consequent at k is the goal");
         assert_eq!(proved.concl(), &goal);
     }
 
