@@ -178,14 +178,14 @@ sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift:
 sub_pair_cancel	script	sub_pair_cancel	3	closed		the pair (a + b, b) is the integer a
 sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0
 two_squares_product	script	two_squares_product	5	closed		the product of two sums of two squares is a sum of two squares, expanded: the polynomial shadow of a norm's multiplicativity, with no unit and no product of pairs named
-two_is_prime	script	two_is_prime	153	closed		forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
+two_is_prime	script	two_is_prime	89	closed		forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
 euclidean_division	script	euclidean_division	111	closed		forall a. forall b. exists q. exists r. ((a = q*S(b) + r) /\ (S(r) <= S(b) (witness 0)))
 pythagoras_parametrisation	script	pythagoras_parametrisation	3	closed		the parametrization of every Pythagorean triple, with the two squares that can stay factored kept factored
 eisenstein_polarization	script	eisenstein_polarization	5	closed		the polarization identity for N(a,b) = a*a - a*b + b*b, with the three products of sums kept factored, and the note that clifford_polarization is the other convention of the same form
 eisenstein_plus_norm_multiplicative	script	eisenstein_plus_norm_multiplicative	5	closed		N(a,b)*N(c,d) = N of the product in the plus basis, with nine monomials and every coefficient +1, so this basis needs no ZEq where the minus basis does
-eisenstein_plus_two_is_prime	script	eisenstein_plus_two_is_prime	483	closed		two is prime in the plus basis for natural coordinates: a case tree over the four coordinates, with the source line saying the signed case is not covered and naming 7 = (3 + omega)(2 - omega)
-divisors_of_four	script	divisors_of_four	234	closed		if m*n = 4 then m is 1, 2 or 4: arithmetic over the naturals, and not the primality theorem
-eisenstein_plus_norm_two_has_no_solution	script	eisenstein_plus_norm_two_has_no_solution	215	closed		a*a + a*b + b*b = 2 has no solution in natural coordinates: nine leaves, every one a numeral contradiction, and not a claim about signed coordinates
+eisenstein_plus_two_is_prime	script	eisenstein_plus_two_is_prime	239	closed		two is prime in the plus basis for natural coordinates: a case tree over the four coordinates, with the source line saying the signed case is not covered and naming 7 = (3 + omega)(2 - omega)
+divisors_of_four	script	divisors_of_four	126	closed		if m*n = 4 then m is 1, 2 or 4: arithmetic over the naturals, and not the primality theorem
+eisenstein_plus_norm_two_has_no_solution	script	eisenstein_plus_norm_two_has_no_solution	167	closed		a*a + a*b + b*b = 2 has no solution in natural coordinates: nine leaves, every one a numeral contradiction, and not a claim about signed coordinates
 no_cube_is_two	script	no_cube_is_two	37	closed		no natural number has a cube of two, with the control that c*c*c = 8 refuses; the fourth power does not close and the break is the degree
 eisenstein_signed_norm_multiplicative	script	eisenstein_signed_norm_multiplicative	9	closed		the four-signed plus-basis norm multiplicativity: eight signed coordinates, 52 positive and 48 negative monomials against 76 and 73, nine steps with the normalizer memo and a fuel refusal without it
 order_preserved_by_addition	script	order_preserved_by_addition	18	closed		if a + k = b then a + c + k = b + c: with the witness exposed it is associativity and nothing more, and it does not give a comparison
@@ -213,7 +213,7 @@ derivation_2gen_product_rule	script	derivation_2gen_product_rule	3	closed		the p
 derivation_2gen_product_rule_degree_five	script	derivation_2gen_product_rule_degree_five	3	closed		the same product rule at degree five, to show the derivation does not stop being writable when the polynomials grow
 derivation_2gen_power_rule	script	derivation_2gen_power_rule	2	closed		D(x^4) by the Leibniz chain equals 4*x^3: the power rule is the product rule applied three times
 derivation_2gen_second_derivative	script	derivation_2gen_second_derivative	3	closed		the derivation applied twice to x^3*y gives 6*x*y: composing D with itself is still a substitution
-eisenstein_unit_preimage_natural	script	eisenstein_unit_preimage_natural	257	closed		the norm's preimage of 1 in the quadrant is exactly (1,0) and (0,1): two and not six, and the bound is spent leaf by leaf rather than named
+eisenstein_unit_preimage_natural	script	eisenstein_unit_preimage_natural	169	closed		the norm's preimage of 1 in the quadrant is exactly (1,0) and (0,1): two and not six, and the bound is spent leaf by leaf rather than named
 exterior_3gen_e1_wedge_e2	script	exterior_3gen_e1_wedge_e2	1	closed		the first product on Lambda(R^3): e1 wedge e2 is e12, coefficient +1
 exterior_3gen_e2_wedge_e1	script	exterior_3gen_e2_wedge_e1	1	closed		the same product the other way round: e2 wedge e1 is minus e12
 exterior_3gen_e1_e2_e3	script	exterior_3gen_e1_e2_e3	1	closed		the first triple product: e1 wedge e2 wedge e3 is e123, coefficient +1, which is where the parity of three generators first matters
