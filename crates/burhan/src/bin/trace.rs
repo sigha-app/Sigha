@@ -5,8 +5,16 @@ fn main() {
         let text = std::fs::read_to_string(&path).expect("the script file reads");
         println!("== {path}");
         let env = burhan::kernel::Env::nat();
-        let mut on_after = |index: usize, goal: &burhan::kernel::Prop, _: &[burhan::kernel::Prop], closed: bool| {
-            println!("  after step {index}{}: {}", if closed { " (closed)" } else { "" }, burhan::show::show(goal));
+        let mut on_after = |index: usize, goal: &burhan::kernel::Prop, hyps: &[burhan::kernel::Prop], closed: bool| {
+            println!(
+                "  after step {index}{}: {}",
+                if closed { " (closed)" } else { "" },
+                burhan::show::show(goal)
+            );
+            println!("  frame after step {index}: {} hypothesis(es)", hyps.len());
+            for (i, hyp) in hyps.iter().enumerate() {
+                println!("    [{i}] {}", burhan::show::show(hyp));
+            }
         };
         let result = burhan::kernel::run_script_traced(
             &env,
