@@ -307,6 +307,15 @@ jobs:
           # `.github/workflows/mutate.yml` is deleted, so no schedule runs it either.
           # The `mutate` label no longer starts it; the command still works by hand.
           echo "mutate --check: not run here, and not on a schedule either - .github/workflows/mutate.yml is deleted by the owner's decision of 16 December. The command still works by hand"
+          # The trust numbers are a ratchet, and a ratchet's numbers have to be in a
+          # log: a pin with no log behind it is a number somebody typed. Every other
+          # check here prints its output only when it fails; this one prints its four
+          # numbers on every run, green or red, so the pin in the tree and the run
+          # that measured it can be compared by reading this step.
+          if [ -f "$out/trust.log" ]; then
+            echo; echo "the trust numbers this run measured:"
+            sed 's/^/  /' "$out/trust.log"
+          fi
           # `fuzz` stops by the same decision, so it is out of the set above.
           if [ "$failed" -gt 0 ]; then
             echo; echo "checks: $failed failed; their output follows"
