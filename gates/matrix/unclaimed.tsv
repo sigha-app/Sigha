@@ -43,7 +43,6 @@
 # pending: the bound scaled to the difference and cancelled against N(beta); it is the assembly's last step and states nothing beyond the bound
 # pending: the bridge from the signed norm to the natural one; it carries a hypothesis, and no row of the matrix states a norm
 # pending: the e_12 coordinate of a product of two vectors is the two-by-two minor: it is the sign of the algebra, and no wedge row exists
-# pending: the four corners are exhaustive for a point of the fundamental domain; it is a disjunction and no row of the matrix holds one
 # pending: the function that measures one coordinate of the associativity identity; it is a measurement and not a claim
 # pending: the gap identity the sharp region squares through; it is one step of a chain and states no bound of its own
 # pending: the law of cosines at 120 degrees is an identity in two naturals; the matrix's rows are one operation's properties and this is a cross-operation law
