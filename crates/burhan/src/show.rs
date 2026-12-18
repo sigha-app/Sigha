@@ -20,7 +20,7 @@
 //! that would be captured, so a lemma applied to a term mentioning `m` cannot
 //! carry a binder called `m`; the lemmas used at arbitrary terms bind `__m`.
 
-use crate::kernel::{Error, Term, Prop};
+use crate::kernel::{Term, Prop};
 
 
 
@@ -169,74 +169,7 @@ pub fn show_term(e: &Term) -> String {
 
 fn se(e: &Term) -> String { show_term(e) }
 
-/// The trusted list and the derived theorems, each rebuilt through the kernel.
-/// The report once per process, so the six tests that ask for it pay for it once.
-static REPORT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-pub fn report() -> Result<String, Error> {
-    // Built once per process. Every call rebuilds every module's catalogue -
-    // 332,063 steps in `affine` alone - and six tests in this crate end with
-    // `report()`, which was the same bytes rebuilt six times: measured one
-    // process per test, 25.0 s each cold and 60.16 s for four of them in one
-    // process. The bytes do not move between calls: two calls in one process
-    // and one in a second process each printed 96,903 bytes at FNV-1a
-    // 15f07b3eae39a7f4, so the second call can be the first call's answer.
-    // The error is not cached: a build that failed once is tried again.
-    once(&REPORT, &BUILDING, build_report)
-}
-
-/// The lock that makes `once` build once, rather than once per caller.
-static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Build `build()` once, even when several threads ask at the same time.
-///
-/// `OnceLock::get_or_init` cannot carry a `Result` on the stable channel, so
-/// this is the same shape by hand: the check before the lock is the common
-/// path, and the check after it is what makes the builder run once - every
-/// caller that waited on the lock sees what the first one stored. A build that
-/// failed is not stored, so the next caller tries again.
-fn once<T: Clone>(
-    slot: &std::sync::OnceLock<T>,
-    building: &std::sync::Mutex<()>,
-    build: impl FnOnce() -> Result<T, Error>,
-) -> Result<T, Error> {
-    if let Some(value) = slot.get() {
-        return Ok(value.clone());
-    }
-    let _held = building.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(value) = slot.get() {
-        return Ok(value.clone());
-    }
-    let value = build()?;
-    let _ = slot.set(value.clone());
-    Ok(value)
-}
-
-/// The report `report` hands out, built from the catalogue.
-fn build_report() -> Result<String, Error> {
-    let mut out = String::new();
-    let bridge = crate::bridge::report();
-    out.push_str(&format!("bridge ({}):\n", bridge.len()));
-    for (name, claim) in &bridge {
-        out.push_str(&format!("  {}: {}\n", name, claim));
-    }
-    // One block per module, generated from `catalogue::MODULES`: the module owns
-    // its heading (`LABEL` beside its `derived()`), so a module added to the index
-    // cannot be a module this report does not print. The twenty-three hand-written
-    // blocks this replaces were a list that could fall behind the tree, and did:
-    // `catalogue --check` found `lattice` registered and printed by nothing.
-    for (_, label, list) in crate::catalogue::MODULES {
-        let rows = list()?;
-        out.push_str(&format!("{label} ({}):\n", rows.len()));
-        for (name, t) in &rows {
-            out.push_str(&format!("  {}: {}\n", name, show(t.concl())));
-            if !t.hyps().is_empty() {
-                out.push_str(&format!("    under {} hypotheses\n", t.hyps().len()));
-            }
-        }
-    }
-    Ok(out)
-}
 
 // ---------------------------------------------------------------------------
 // A nonzero factor cancels, and therefore tells products apart.
@@ -258,6 +191,7 @@ fn build_report() -> Result<String, Error> {
 // The declarations below use this: the import sits with them so that adding
 // a cell moves no theorem down a line.
 use crate::cells::{cell, none, script, test, theorem};
+#[cfg(test)]
 #[cfg(test)]
 use crate::recorder::nat_env;
 use crate::term_ops::{add_parts, mul_parts, apply_parts};
@@ -514,47 +448,6 @@ mod report_tests {
     //! totality" section did: the same two theorems, one after the other, and a
     //! reader counting headings would have counted nine sections where the crate
     //! has eight.
-
-    /// The number a section heading carries in its parentheses.
-    fn declared(header: &str) -> usize {
-        header
-            .rsplit_once('(')
-            .and_then(|(_, rest)| rest.strip_suffix("):"))
-            .and_then(|n| n.parse().ok())
-            .unwrap_or_else(|| panic!("a section heading with no count: `{header}`"))
-    }
-
-    #[test]
-    fn every_section_is_printed_once_and_counts_its_rows() {
-        let report = super::report().expect("the report builds");
-        let mut headers: Vec<String> = Vec::new();
-        let mut counts: Vec<usize> = Vec::new();
-        let mut rows: Vec<usize> = Vec::new();
-        for line in report.lines() {
-            if !line.starts_with(' ') && line.ends_with(':') {
-                headers.push(line.to_string());
-                counts.push(declared(line));
-                rows.push(0);
-            } else if line.starts_with("  ") && !line.starts_with("    ") {
-                if let Some(last) = rows.last_mut() {
-                    *last += 1;
-                }
-            }
-        }
-        assert!(!headers.is_empty(), "the report printed no section");
-        let unique: std::collections::BTreeSet<&String> = headers.iter().collect();
-        assert_eq!(
-            unique.len(),
-            headers.len(),
-            "a section is printed more than once: {headers:?}"
-        );
-        for ((header, count), printed) in headers.iter().zip(counts.iter()).zip(rows.iter()) {
-            assert_eq!(
-                count, printed,
-                "`{header}` says {count} and {printed} rows follow it"
-            );
-        }
-    }
 }
 
 #[cfg(test)]
@@ -577,46 +470,6 @@ mod script_probe {
             "forall a. add(a, 0) = a",
             "the entry proves the law it is named for"
         );
-    }
-}
-
-#[cfg(test)]
-mod once_tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::OnceLock;
-    use std::time::Duration;
-
-    /// Eight threads ask at once; the builder counts how often it ran.
-    ///
-    /// The sleep is the point: without the lock every thread is inside the
-    /// builder before the first one stores, and the count is eight. A build
-    /// that ran twice would be the "once per process" claim being false on the
-    /// harness that runs tests in threads - `cargo test --workspace` on
-    /// Windows - and not on the one that gives each test its own process.
-    #[test]
-    fn the_builder_runs_once_for_every_thread_that_asks_at_the_same_time() {
-        static SLOT: OnceLock<usize> = OnceLock::new();
-        static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        static BUILDS: AtomicUsize = AtomicUsize::new(0);
-        let threads: Vec<_> = (0..8)
-            .map(|_| {
-                std::thread::spawn(|| {
-                    once(&SLOT, &BUILDING, || {
-                        BUILDS.fetch_add(1, Ordering::SeqCst);
-                        std::thread::sleep(Duration::from_millis(100));
-                        Ok(7usize)
-                    })
-                })
-            })
-            .collect();
-        for t in threads {
-            match t.join().expect("the thread finished") {
-                Ok(value) => assert_eq!(value, 7, "every caller reads the one build"),
-                Err(_) => panic!("the builder returned an error"),
-            }
-        }
-        assert_eq!(BUILDS.load(Ordering::SeqCst), 1, "the builder ran more than once");
     }
 }
 

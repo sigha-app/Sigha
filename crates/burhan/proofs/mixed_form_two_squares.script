@@ -1,5 +1,0 @@
-script 1
-goal: forall p. forall q. 4*(p*p + p*q + q*q) = (2*p+q)*(2*p+q) + 3*(q*q)
-steps:
-  intros
-  identity

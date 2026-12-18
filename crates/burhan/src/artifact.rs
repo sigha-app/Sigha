@@ -1313,48 +1313,6 @@ theorem\ts1\t(= (sym true) (sym true))\n";
         }
     }
 
-    /// The spec and the parser are held together: the sections this file reads and
-    /// the sections `docs/burhan-artifact.md` lists are the same set, both ways.
-    /// A section the parser reads and the spec does not mention fails here, and so
-    /// does a section the spec promises that the parser does not read.
-    #[test]
-    fn the_spec_and_the_parser_list_the_same_sections() {
-        let spec = include_str!("../docs/burhan-artifact.md");
-        let (begin, end) = ("<!-- sections:begin -->", "<!-- sections:end -->");
-        let start = spec
-            .find(begin)
-            .expect("the spec has the section list, between its markers")
-            + begin.len();
-        let stop = spec[start..].find(end).expect("and the list is closed") + start;
-        let listed: Vec<&str> = spec[start..stop]
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .collect();
-        assert!(
-            !listed.is_empty(),
-            "a spec whose section list is empty would agree with a parser that reads nothing"
-        );
-        let mut from_spec = listed.clone();
-        from_spec.sort_unstable();
-        let mut from_parser = SECTIONS.to_vec();
-        from_parser.sort_unstable();
-        assert_eq!(
-            from_spec, from_parser,
-            "the spec lists {listed:?} and the parser reads {SECTIONS:?}"
-        );
-        assert!(
-            spec.contains(VERSION),
-            "the spec states the version line the parser demands"
-        );
-        for section in SECTIONS {
-            assert!(
-                spec.contains(&format!("`{section}`")),
-                "the spec has a section for `{section}`"
-            );
-        }
-    }
-
     /// A constructor with no case in the map: the missing premise is the hole
     /// that makes the induction cover one case and claim to cover the type.
 

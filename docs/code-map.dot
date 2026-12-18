@@ -11,7 +11,6 @@ digraph dependencies {
   "sigha-audio";
   "sigha-base";
   "sigha-base64";
-  "sigha-claims";
   "sigha-cli";
   "sigha-codecs";
   "sigha-compress";
@@ -54,7 +53,6 @@ digraph dependencies {
   "lawha" -> "sigha-hash" [style=solid, label="normal"];
   "lawha" -> "sigha-raster" [style=solid, label="normal"];
   "sigha" -> "sigha-base" [style=solid, label="normal"];
-  "sigha" -> "sigha-claims" [style=dotted, label="dev"];
   "sigha" -> "sigha-codecs" [style=solid, label="normal"];
   "sigha" -> "sigha-compress" [style=solid, label="normal"];
   "sigha" -> "sigha-draw" [style=solid, label="normal"];
@@ -76,13 +74,11 @@ digraph dependencies {
   "sigha-cli" -> "sigha" [style=solid, label="normal"];
   "sigha-codecs" -> "sigha-audio" [style=solid, label="normal"];
   "sigha-codecs" -> "sigha-base" [style=solid, label="normal"];
-  "sigha-codecs" -> "sigha-claims" [style=solid, label="normal"];
   "sigha-codecs" -> "sigha-guardmax" [style=solid, label="normal"];
   "sigha-draw" -> "sigha-base" [style=solid, label="normal"];
   "sigha-draw" -> "sigha-text" [style=dotted, label="dev"];
   "sigha-draw" -> "sigha-unit" [style=solid, label="normal"];
   "sigha-formats" -> "sigha-base" [style=solid, label="normal"];
-  "sigha-formats" -> "sigha-claims" [style=solid, label="normal"];
   "sigha-formats" -> "sigha-compress" [style=solid, label="normal"];
   "sigha-formats" -> "sigha-guardmax" [style=solid, label="normal"];
   "sigha-formats" -> "sigha-hash" [style=solid, label="normal"];

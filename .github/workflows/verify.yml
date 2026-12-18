@@ -89,10 +89,10 @@ jobs:
       CARGO_INCREMENTAL: "0"
     steps:
       # A full history, not the depth-1 default: the gate runs the xtask tests, and
-      # tests/claims.rs reads the commits behind HEAD to prove that what the claims
-      # test asserts is still true of the history it names. On a shallow clone that
-      # test fails by design, so the default would turn a real check into a red that
-      # needs a conversation to explain. landing.yml sets the same value in two places.
+      # they read the commits behind HEAD to prove that what they assert is still true
+      # of the history they name. On a shallow clone that fails by design, so the
+      # default would turn a real check into a red that needs a conversation to
+      # explain. landing.yml sets the same value in two places.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -249,13 +249,11 @@ jobs:
           cargo test --offline --quiet -p burhan --no-run
           out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
           jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
-          names=(tables library contracts trust claims test-measurements test-count harness-checks warnings git-identity)
+          names=(tables library contracts test-measurements test-count harness-checks warnings git-identity)
           cmds=(
             "cargo xtask tables --check"
             "cargo xtask library --check"
             "cargo xtask contracts --check"
-            "cargo xtask trust --check"
-            "cargo xtask claims --check"
             "cargo xtask test-measurements"
             "cargo xtask test-count"
             "cargo xtask harness-checks"

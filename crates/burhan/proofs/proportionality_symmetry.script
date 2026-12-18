@@ -1,6 +1,0 @@
-script 1
-goal: forall a. forall b. forall c. forall d. (a*d = b*c) -> (c*b = d*a)
-steps:
-  intros
-  rewrite a*d = b*c
-  identity
