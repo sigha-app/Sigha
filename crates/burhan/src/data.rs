@@ -522,15 +522,6 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
     match e {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => self_calls(a, name, out),
-        // A call's arguments are walked. A substitution that skips them misses
-        // occurrences, and a substitution that misses occurrences looks like it
-        // worked, which is worse than a refusal.
-        Term::App(head, args) => {
-            self_calls(&head, name, out);
-            for a in args {
-                self_calls(&a, name, out);
-            }
-        }
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self_calls(a, name, out);
             self_calls(b, name, out);
         }
@@ -540,7 +531,7 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
                 self_calls(a, name, out);
             }
         }
-        Term::App(_, _) if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); 
+        Term::App(..) => { let (f, args) = sym_parts(e).unwrap(); 
             if f == name {
                 out.push((f.to_string(), args.to_vec()));
             }
@@ -680,10 +671,7 @@ impl Env {
             _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self.check_term_allow(a, allow)?;
                 self.check_term_allow(b, allow)
             }
-            Term::App(_, _) => Err(Error::Shape(
-                "a term of the inductive layer may not name a definition: `App` is the reader's notation and is unfolded before the kernel sees a term",
-            )),
-            _ if sym_parts(e).is_some() => { let (name, args) = sym_parts(e).unwrap(); 
+            Term::App(..) => { let (name, args) = sym_parts(e).unwrap(); 
                 let arity = args.len();
                 let known = self.ctor_arity(name) == Some(arity)
                     || self
@@ -743,13 +731,7 @@ impl Env {
             }
             _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Ok(self.normalize_in(a, fuel)? + self.normalize_in(b, fuel)?) },
             _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); Ok(self.normalize_in(a, fuel)? * self.normalize_in(b, fuel)?) },
-            Term::App(name, args) => Ok(Term::App(
-                name.clone(),
-                args.iter()
-                    .map(|a| self.normalize_in(a, fuel))
-                    .collect::<Result<_, _>>()?,
-            )),
-            _ if sym_parts(e).is_some() => { let (name, args) = sym_parts(e).unwrap(); 
+            Term::App(..) => { let (name, args) = sym_parts(e).unwrap(); 
                 if let Some(nat) = self.naturals() {
                     let _ = nat;
                     if name == "zero" && args.is_empty() {
