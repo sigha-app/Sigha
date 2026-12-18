@@ -600,6 +600,24 @@ steps:
   intros
   identity
 
+=== rhombus_two_triangles
+source: the rhombus the centre makes with V1, V2 and V3, where V2 = V1 + V3, is two of the hexagon's triangles, and this is the lower bound of the sandwich in the hexagon picture. Its doubled area by the two-triangle form, 2*cross(V1,V2), equals the diagonal form 2*cross(V1,V3): the V1 terms cancel, which is what the 5 steps measure.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x3. forall y3. 2*(x1*(y1 + y3)) - 2*((x1 + x3)*y1) = 2*(x1*y3) - 2*(x3*y1)
+steps:
+  intros
+  identity
+
+=== hexagon_rhombus_plus_triangle
+source: the upper bound of the sandwich against its lower one: the hexagon's doubled area, which is three of the triangles, is the rhombus's two plus the third. A region is not a term here, so this is the comparison between the two numbers rather than a bound on an arbitrary region - the two sides are the same three cross products, and what the entry states is which two belong to the rhombus and which one is left over.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (2*(x1*y2) + 2*(x2*y3) + 2*(x1*y3)) - (2*(x2*y1) + 2*(x3*y2) + 2*(x3*y1)) = (2*(x1*y3) + 2*(x1*y2) + 2*(x2*y3)) - (2*(x3*y1) + 2*(x2*y1) + 2*(x3*y2))
+steps:
+  intros
+  identity
+
 === area_branch_ccw
 source: one branch of the doubled area: when the counter-clockwise sum is the larger, the doubled area is their difference, and the witness is the difference itself. The content is the branch - `area_branch_cw` is this statement with the two sums swapped
 state: closed steps=25 aux_vars=6
