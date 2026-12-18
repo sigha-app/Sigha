@@ -3,6 +3,13 @@
 # A row says `limit:` with the ceiling that makes it safe, `cannot:` with the reason it
 # cannot lose a bit, or `legacy: not examined` for one nobody has looked at. The legacy
 # count may only go down. Rewritten by `cargo xtask casts --write`.
+crates/burhan/src/eis.rs::bitmap_size | let w = (2 * r + 1) as usize;	limit: r is isqrt(4k)+2, under 2002 at the largest norm bound the report uses, so 2*r+1 is under 4005 and a 32-bit usize holds it
+crates/burhan/src/eis.rs::divide_window | let (cx, cy) = (x.round() as i64, y.round() as i64);	limit: alpha and beta are walked over coordinates of at most 30, so the centre is within a few hundred and the rounding is exact for it
+crates/burhan/src/eis.rs::greedy | let si = (x + ai + bj) as usize; x2	limit: x, ai and bj are each at most n, a million in the report and at most 1e8 in a row, so the sum is under 3e8, which a 32-bit usize holds
+crates/burhan/src/eis.rs::greedy | let sumcap = (3 * n + 8) as usize;	limit: n is a million in the report and at most 1e8 in a row, so 3*n+8 is under 3e8, which a 32-bit usize holds
+crates/burhan/src/eis.rs::idx | (((a + r) as usize) * w) + ((b + r) as usize)	limit: the callers walk a and b over [-r, r] with r under 2002, so a+r and b+r are non-negative and under 4005
+crates/burhan/src/eis.rs::isqrt | let mut x = (n as f64).sqrt() as i64;	limit: the callers pass 4*p or 4*k for a bound of at most a million, so the argument is under 4,000,000 and its square root under 2001, which the f64 holds exactly
+crates/burhan/src/eis.rs::prime_list | for p in primes_up_to(k as usize) {	limit: k is the norm bound and every caller passes at most a million, which a 32-bit usize holds
 crates/lawha/examples/raster_probe.rs::dump | ((px[i] as u32 * 299 + px[i + 1] as u32 * 587 + px[i + 2] as u32 * 114)	legacy: not examined
 crates/lawha/examples/raster_probe.rs::main | hi as i32,	legacy: not examined
 crates/lawha/examples/raster_probe.rs::main | lo as i32,	legacy: not examined

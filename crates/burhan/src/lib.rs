@@ -17,6 +17,7 @@ pub mod chain;
 pub mod data;
 pub mod defs;
 pub mod elaborate;
+pub mod eis;
 pub mod environment;
 pub mod induction;
 pub mod kernel;
