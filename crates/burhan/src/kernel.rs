@@ -2870,6 +2870,27 @@ fn rewrite_goal<'e>(
             ))
         }
     };
+    // Whether the whole-side substitution backward is the EXACT inverse of the
+    // whole-side substitution forward. It is not when the term being written already
+    // occurs on the side: the second rewrite writes `k` into a side that already
+    // contains `S(k)`, the backward step replaces both, and `subst_eq` refuses
+    // because the occurrence the forward step made is gone. Measured on
+    // `forall a q r k. a = q*S(k) + r -> r = k -> S(a) = (q+1)*S(k) + 0`, which
+    // failed at composition while every step before it had closed.
+    //
+    // The inverse is checked rather than guessed: substituting back over the whole
+    // side and comparing with the side the goal stated. When that is the side, the
+    // step costs one rule, which is what every entry in the library measures; when
+    // it is not, the positions are recorded and the discharge substitutes at them.
+    let inverse_l = rewrite(&l2, &to, &from) == l;
+    let inverse_r = rewrite(&r2, &to, &from) == r;
+    let exact = match side {
+        Side::Both => inverse_l && inverse_r,
+        Side::Left => inverse_l,
+        Side::Right => inverse_r,
+    };
+    let paths_l = if exact { Vec::new() } else { term_paths(&l, &from) };
+    let paths_r = if exact { Vec::new() } else { term_paths(&r, &from) };
     let h = h.clone();
     let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t| {
         let eq = assume(env, &h)?;
@@ -2877,7 +2898,20 @@ fn rewrite_goal<'e>(
         // back the statement before it. With `convert` gone there is no
         // normalisation to spend first, so the hypothesis has to bite the goal
         // exactly as it is written.
-        subst_eq(env, &eq, &t, side, true)
+        if exact {
+            return subst_eq(env, &eq, &t, side, true);
+        }
+        // The positions the forward step wrote, put back one at a time. This costs a
+        // rule per occurrence, which is why it is the fallback and not the rule.
+        let back = sym(env, &eq)?;
+        let mut t = t;
+        for path in &paths_l {
+            t = subst_eq_at(env, &back, &t, Side::Left, path)?;
+        }
+        for path in &paths_r {
+            t = subst_eq_at(env, &back, &t, Side::Right, path)?;
+        }
+        Ok(t)
     });
     Ok((Prop::Eq(l2, r2), build))
 }
@@ -2885,6 +2919,47 @@ fn rewrite_goal<'e>(
 /// The subterm of `t` whose polynomial is `part`, in the spelling `t` uses.
 ///
 /// The match is made in normal forms, and a normal form is not a spelling: `2*R2` and
+/// Every path of an exact occurrence of `target` inside `t`.
+fn term_paths(t: &Term, target: &Term) -> Vec<Vec<Step>> {
+    /// Every path under `t`, each prefixed with `step`, or `None` when `t` is a
+    /// shape the walk cannot enter.
+    fn under(t: &Term, target: &Term, step: Step) -> Option<Vec<Vec<Step>>> {
+        Some(walk(t, target)?.into_iter().map(|mut p| {
+            p.insert(0, step);
+            p
+        }).collect())
+    }
+    /// The paths in `t`, or `None` when `t` is a shape this walk does not know.
+    fn walk(t: &Term, target: &Term) -> Option<Vec<Vec<Step>>> {
+        if t == target {
+            return Some(vec![Vec::new()]);
+        }
+        match t {
+            Term::App(f, args) => {
+                // A child the walk cannot enter holds no occurrence of the target,
+                // so it costs its own paths and not the side's: skipping it is the
+                // difference between one unknown leaf and no path at all.
+                let mut out = Vec::new();
+                if let Some(ps) = under(f, target, Step::Head) {
+                    out.extend(ps);
+                }
+                for (i, a) in args.iter().enumerate() {
+                    if let Some(ps) = under(a, target, Step::Arg(i)) {
+                        out.extend(ps);
+                    }
+                }
+                Some(out)
+            }
+            Term::Succ(a) => under(a, target, Step::Succ),
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            }
+        }
+    }
+    walk(t, target).unwrap_or_default()
+}
+
 /// `R2 + R2` are one polynomial and two terms. The substitution has to bite the term
 /// the goal actually carries, so the part is looked up again in the side's own terms
 /// rather than spelled from the polynomial.
@@ -5373,5 +5448,60 @@ mod clause_condition_tests {
             .check_clause_conditions("half")
             .expect_err("a condition with no fallback is a hole");
         assert!(format!("{err:?}").contains("would be a hole"), "{err:?}");
+    }
+}
+
+#[cfg(test)]
+mod discharge_tests {
+    use super::*;
+
+    /// Two rewrites with a `have` between them, where the second writes a variable
+    /// that already occurs in the goal. This refused at composition - "the term
+    /// being replaced does not occur on that side" - while every step before it had
+    /// closed: the discharge applied the equation backward over the whole side, and
+    /// backward is not the inverse of forward when the written term is already there.
+    #[test]
+    fn a_rewrite_that_writes_an_occurring_term_composes() {
+        let env = Env::nat();
+        let text = concat!(
+            "script 1\n",
+            "goal: forall a. forall q. forall r. forall k. a = q*S(k) + r -> r = k -> ",
+            "S(a) = (q + 1)*S(k) + 0\n",
+            "steps:\n",
+            "  intros\n",
+            "  have h5 : a = q*S(k) + r\n",
+            "    assumption\n",
+            "  rewrite\n",
+            "  have h9 : r = k\n",
+            "    assumption\n",
+            "  rewrite\n",
+            "  identity\n"
+        );
+        let proved = run_script(&env, text).expect("the two rewrites compose");
+        assert_eq!(proved.steps(), 19);
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// The same shape with no collision: the whole-side substitution is the exact
+    /// inverse there, so the step keeps the one rule it always cost.
+    #[test]
+    fn a_rewrite_with_no_collision_keeps_its_cost() {
+        let env = Env::nat();
+        let text = concat!(
+            "script 1\n",
+            "goal: forall a. forall q. forall r. a = q + r -> r = 0 -> S(a) = S(q) + 0\n",
+            "steps:\n",
+            "  intros\n",
+            "  have h5 : a = q + r\n",
+            "    assumption\n",
+            "  rewrite\n",
+            "  have h9 : r = 0\n",
+            "    assumption\n",
+            "  rewrite\n",
+            "  identity\n"
+        );
+        let proved = run_script(&env, text).expect("the rewrites compose");
+        assert_eq!(proved.steps(), 16);
+        assert!(proved.hyps().is_empty());
     }
 }
