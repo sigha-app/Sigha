@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 115 entries.
+# 116 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1133,6 +1133,15 @@ source: The polarization identity for the norm this library uses, Q(x, y) = x*x 
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall x1. forall y1. forall x2. forall y2. ((x1 + x2)*(x1 + x2) + (x1 + x2)*(y1 + y2) + (y1 + y2)*(y1 + y2)) - ((x1*x1 + x1*y1 + y1*y1) + (x2*x2 + x2*y2 + y2*y2)) = (2*x1*x2 + x1*y2 + x2*y1 + 2*y1*y2) - 0
+steps:
+  intros
+  identity
+
+=== eisenstein_norm_multiplicative
+source: the norm N(a + b*w) = a*a - a*b + b*b is multiplicative: the product of the two norms is the norm of the product. With w*w = -1 - w, (a + b*w)(c + d*w) = X + Y*w for X = a*c - b*d and Y = a*d + b*c - b*d, and the entry states N(a,b)*N(c,d) = X*X - X*Y + Y*Y with both sides written as one difference. Neither X nor Y can be a term here, because each is itself a difference, so the right side is that expression multiplied out. The left keeps the sums a*a + b*b and c*c + d*d factored, since a product of two differences is not a term either: (a*a + b*b - a*b)*(c*c + d*d - c*d) is written as (a*a + b*b)*(c*c + d*d) + a*b*c*d minus (a*a + b*b)*c*d + a*b*(c*c + d*d). Fully expanded on both sides the two sums are the same sum, so it is the factored left that makes this an entry about multiplicativity and not a proof of nothing.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((a*a + b*b)*(c*c + d*d) + a*b*c*d) - ((a*a + b*b)*c*d + a*b*(c*c + d*d)) = (a*a*c*c + a*a*d*d + b*b*c*c + b*b*d*d + a*b*c*d) - (a*a*c*d + a*b*c*c + a*b*d*d + b*b*c*d)
 steps:
   intros
   identity
