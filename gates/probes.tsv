@@ -90,7 +90,7 @@ norm_witness	script	norm_witness	44	closed		forall a. forall b. forall N. ((exis
 corner_mixed	script	corner_mixed	44	closed		forall d. forall b. forall N. ((2*d + b <= N) -> (d*d + d*b + b*b <= N*N))
 corner_region	script	corner_region	46	closed		forall a. forall b. forall N. (2*a <= b + N -> (2*b <= a + N -> (a + b <= N -> a*a + a*b + b*b <= N*N)))
 corner_region_holds	script	corner_region_holds	5	closed		(2*1 <= 1 + 1) and (2*1 <= 1 + 1)
-corner_region_is_false	script	corner_region_is_false	9	closed		(exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False
+corner_region_is_false	script	corner_region_is_false	10	closed		(exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False
 divmod_named	script	divmod_named	7	closed		DivMod(a, k, q, r, w) -> DivMod(a, k, q, r, w), written with the table's name
 divmod_expanded	script	divmod_expanded	7	closed		the same statement with the definition written out: the same seven steps
 area_right_triangle	script	area_right_triangle	4	closed		the doubled area of a right triangle, shoelace form with the zero terms
@@ -183,3 +183,4 @@ sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0
 # norm: no unit and no product of pairs is named, and the statement is the
 # polynomial identity with the two cross terms cancelled.
 two_squares_product	script	two_squares_product	5	closed		the product of two sums of two squares is a sum of two squares, expanded: the polynomial shadow of a norm's multiplicativity, with no unit and no product of pairs named
+two_is_prime	script	two_is_prime	153	closed		forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))

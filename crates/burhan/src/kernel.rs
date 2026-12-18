@@ -1448,7 +1448,14 @@ pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm
 fn constructor_head(env: &Env, t: &Term) -> Result<(String, Vec<Term>), Error> {
     match t {
         Term::Succ(inner) => Ok(("S".to_string(), vec![(**inner).clone()])),
-        Term::Lit(n) => Ok((format!("{n}"), Vec::new())),
+        // A numeral is `S`-headed and not a constructor of its own. `2` and
+        // `S(S(0))` are one value, and a rule that gave them different heads read
+        // `S(S(i)) = 2` as two different constructors and concluded `False` from a
+        // statement that is true at `i = 0`. One successor is unfolded per read, so
+        // the rule stays the one-level rule it is and the two spellings of a number
+        // compare as what they are.
+        Term::Lit(0) => Ok(("0".to_string(), Vec::new())),
+        Term::Lit(n) => Ok(("S".to_string(), vec![Term::Lit(n - 1)])),
         Term::Name(name) if env.zero_is_nat && name == "zero" => Ok(("0".to_string(), Vec::new())),
         _ => Err(Error::Refused(format!(
             "nat_no_confusion: `{t:?}` is not a constructor term, and this rule reads the two \
@@ -1466,6 +1473,10 @@ fn constructor_head(env: &Env, t: &Term) -> Result<(String, Vec<Term>), Error> {
 /// the eliminator for come out of it: `S(a) = S(b)` gives `a = b`, `S(a) = 0` gives
 /// `False`, and two different numerals give `False`.
 ///
+/// A numeral is read as the successor it is, so `S(a) = 2` is `S(a) = S(1)` and
+/// gives `a = 1`, and `S(S(i)) = 2` gives `S(i) = 1` rather than a falsehood: the
+/// two sides are the same constructor and the difference is in the argument.
+///
 /// It keys on the heads and on nothing else. `a + b` and `b + a` are different
 /// terms and the same value, so a rule that read the shapes of the two sides would
 /// conclude a falsehood from a true equation; this one refuses a side it cannot
@@ -1479,6 +1490,19 @@ pub fn nat_no_confusion(env: &Env, premise: &Thm) -> Result<Thm, Error> {
             ))
         }
     };
+    // Two numerals are decided by their values and not by unfolding: `2 = 3` is
+    // `False` in one read, and `2 = 2` is the refusal below rather than a peeled
+    // `1 = 1`. The unfolding in `constructor_head` is what a mixed equation needs,
+    // and it is not what a pair of numerals needs.
+    if let (Term::Lit(a), Term::Lit(b)) = (left, right) {
+        if a == b {
+            return Err(Error::Refused(format!(
+                "nat_no_confusion: `{a}` and `{b}` are the same numeral, so the premise states \
+                 two equal constructor terms and there is nothing to eliminate"
+            )));
+        }
+        return conclude(env, "nat_no_confusion", &[premise], &[], Prop::False);
+    }
     let (lhead, largs) = constructor_head(env, left)?;
     let (rhead, rargs) = constructor_head(env, right)?;
     if lhead != rhead {
@@ -2325,6 +2349,33 @@ fn cite(env: &Env, cited: &Thm, goal: &Prop, hyps: &[Prop], name: &str) -> Resul
     conclude_citation(env, "exact_law", goal.clone()).map_err(|e| format!("`{name}`: {e:?}"))
 }
 
+/// The falsehood a hypothesis states, peeling one constructor per application.
+///
+/// `nat_no_confusion` reads one level: `S(a) = S(b)` gives `a = b` and two
+/// different constructors give `False`. A falsehood between two numerals, or
+/// between a numeral and a successor chain, is therefore several applications
+/// deep - `3 + t = 1` is `S(S(S(t))) = S(0)`, then `S(S(t)) = 0`, then `False` -
+/// and this is that chain, each step the same rule applied to what it just
+/// concluded. It stops at the first side the rule cannot read, which is what makes
+/// `S(S(i)) = 2` not a falsehood: it peels to `S(i) = 1` and then to `i = 0`, and a
+/// variable is not a constructor. Every step is the rule, so a theorem this returns
+/// is a theorem the kernel built.
+fn false_by_peeling(env: &Env, start: &Thm) -> Option<Thm> {
+    let mut current = nat_no_confusion(env, start).ok()?;
+    loop {
+        // Each conclusion is either `False` or an equation strictly smaller than
+        // the one it came from, so the loop ends: on a falsehood, or on the first
+        // equation the rule will not read.
+        if current.concl() == &Prop::False {
+            return Some(current);
+        }
+        if !matches!(current.concl(), Prop::Eq(..)) {
+            return None;
+        }
+        current = nat_no_confusion(env, &current).ok()?;
+    }
+}
+
 pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
     run_script_traced(env, text, &mut |_, _| {})
 }
@@ -3152,7 +3203,12 @@ pub fn run_script_traced<'e>(
                 for h in hyps.iter().rev() {
                     let Prop::Eq(a, b) = h else { continue };
                     let Ok(assumed) = assume(env, h) else { continue };
-                    if let Ok(no) = nat_no_confusion(env, &assumed) {
+                    // The rule concludes `False` when the two heads are different
+                    // constructors and the componentwise equalities when they are
+                    // the same one, so only a `False` is a step that closes this
+                    // goal: `S(S(i)) = 2` gives `S(i) = 1`, which is a hypothesis
+                    // this step has no right to turn into a falsehood.
+                    if let Some(no) = false_by_peeling(env, &assumed) {
                         made = Some(no);
                         break;
                     }
@@ -3171,7 +3227,7 @@ pub fn run_script_traced<'e>(
                     let Ok(two) = subst_eq(env, &right, &one, Side::Right, false) else {
                         continue;
                     };
-                    if let Ok(no) = nat_no_confusion(env, &two) {
+                    if let Some(no) = false_by_peeling(env, &two) {
                         made = Some(no);
                         break;
                     }
@@ -3656,6 +3712,64 @@ pub fn run_script_traced<'e>(
     Ok(theorem)
 }
 
+
+#[cfg(test)]
+mod numeral_soundness_tests {
+    use super::*;
+
+    /// A numeral is the successor it is: `S(S(i)) = 2` is the same constructor on
+    /// both sides and states a difference in the argument, not a falsehood. The
+    /// rule read the numeral's decimal spelling as a constructor name and concluded
+    /// `False` from a statement that is true at `i = 0`, which made the kernel
+    /// inconsistent: `identity` proves `S(S(0)) = 2` and the eliminator refuted it.
+    #[test]
+    fn a_numeral_is_not_a_constructor_of_its_own() {
+        let env = Env::nat();
+        let two = Term::lit(2);
+        let i = Term::var("i");
+        let premise = assume(&env, &Prop::Eq(Term::succ(Term::succ(i.clone())), two.clone())).unwrap();
+        let at = nat_no_confusion(&env, &premise).expect("the same constructor eliminates");
+        assert_eq!(at.concl(), &Prop::Eq(Term::succ(i.clone()), Term::lit(1)));
+        // And the two ways the rule has to keep: a mixed equation is a falsehood,
+        // and a numeral against a different numeral is one too.
+        let mixed = assume(&env, &Prop::Eq(Term::succ(i.clone()), Term::zero())).unwrap();
+        assert_eq!(nat_no_confusion(&env, &mixed).unwrap().concl(), &Prop::False);
+        let numerals = assume(&env, &Prop::Eq(Term::lit(2), Term::lit(3))).unwrap();
+        assert_eq!(nat_no_confusion(&env, &numerals).unwrap().concl(), &Prop::False);
+        // `S(a) = 2` gives `a = 1`, which is the useful direction of the same read.
+        let at_two = assume(&env, &Prop::Eq(Term::succ(i.clone()), Term::lit(2))).unwrap();
+        assert_eq!(
+            nat_no_confusion(&env, &at_two).unwrap().concl(),
+            &Prop::Eq(i, Term::lit(1))
+        );
+    }
+
+    /// `identity` still proves `S(S(0)) = 2`: the repair is in the eliminator's head
+    /// reading and not in the arithmetic, and a kernel that stopped proving this
+    /// would be a different loss.
+    #[test]
+    fn the_arithmetic_still_proves_a_numeral_is_its_successors() {
+        let env = Env::nat();
+        let eq = Prop::Eq(Term::succ(Term::succ(Term::zero())), Term::lit(2));
+        let t = identity(&env, &eq).expect("one polynomial");
+        assert_eq!(t.concl(), &eq);
+    }
+
+    /// The script that proved `False` before the repair is refused now, and it is
+    /// refused at the step that did it rather than at the end.
+    #[test]
+    fn the_script_that_refuted_a_true_equation_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\ngoal: forall i. (S(S(i)) = 2) -> False\nsteps:\n  intros\n  no_confusion\n";
+        let err = run_script(&env, text).expect_err("a true equation is not a falsehood");
+        assert!(err.contains("no_confusion"), "{err}");
+        assert!(err.contains("no hypothesis is an equation between two different constructors"), "{err}");
+        // The same hypothesis at the value it does force is still a step: a
+        // falsehood is still a falsehood.
+        let refutable = "script 1\ngoal: forall i. (S(i) = 0) -> False\nsteps:\n  intros\n  no_confusion\n";
+        assert!(run_script(&env, refutable).is_ok(), "S(i) = 0 is still a falsehood");
+    }
+}
 
 #[cfg(test)]
 mod citation_tests {

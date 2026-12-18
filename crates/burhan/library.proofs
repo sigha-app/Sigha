@@ -482,7 +482,7 @@ steps:
 
 === corner_region_is_false
 source: the other half: at `(1,1,1)` the conclusion `a*a + a*b + b*b <= N*N` is `3 <= 1`, and this proves `3 + t = 1` has no solution. With `corner_region_holds` it is the pair that says the region form without `a + b <= N` is false
-state: closed steps=9 aux_vars=0
+state: closed steps=10 aux_vars=0
 script 1
 goal: (exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False
 steps:
@@ -1277,3 +1277,30 @@ goal: forall x1. forall y1. forall x2. forall y2. (x1*x1 + y1*y1)*(x2*x2 + y2*y2
 steps:
   intros
   identity
+
+=== two_is_prime
+source: two is prime, as the definition instantiated at `p = 2` with the binders hoisted: the tree has no `Prime` name, so both conjuncts are written inline. `S(1) <= p (witness 0)` is `p >= 2` - it elaborates to `exists k. S(1) + k = p` and the witness in the spelling is a placeholder, not a value - and the second conjunct is the divisor half, `2 = d*q` giving `d = 1 \/ d = 2`. Four case splits carry it: `d = 0`, `d = 1`, `d >= 2`, and inside the last one `q = 0` and `q >= 1`. Every refutation is one `no_confusion` on a numeral against a successor chain, which the kernel could not do before the numeral repair: the eliminator read `2` as a constructor of its own and concluded `False` from `S(S(i)) = 2`, a statement that is true at `i = 0`. The two `identity` steps are the two branches where the witness is right and nothing has to be refuted.
+state: closed steps=153 aux_vars=10
+script 1
+goal: forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
+steps:
+  intros
+  and_intro
+  exists 0
+  identity
+  intros
+  cases d
+  no_confusion
+  intros
+  cases d
+  left
+  identity
+  intros
+  cases q
+  no_confusion
+  intros
+  cases d
+  right
+  identity
+  intros
+  no_confusion
