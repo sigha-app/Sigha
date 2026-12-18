@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 127 entries.
+# 132 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1343,3 +1343,98 @@ steps:
   exists k
   rewrite S(r) + S(k) = S(b)
   identity
+=== pythagoras_parametrisation
+source: the parametrization of every Pythagorean triple: (m*m - n*n)^2 + (2*m*n)^2 = (m*m + n*n)^2, so any pair m, n gives a right triangle with legs m*m - n*n and 2*m*n and hypotenuse m*m + n*n - (2,1) gives 3,4,5 and (3,2) gives 5,12,13. The first square is a square of a difference, which is not a term, so it is written out as m^4 + n^4 - 2*m^2*n^2 with its negative term gathered on the other side of the difference. The other two squares stay factored, (2*m*n)*(2*m*n) on the left and (m*m + n*n)*(m*m + n*n) on the right, so the kernel multiplies out two products of sums rather than reading one sum against itself. With every square expanded the entry would still close and would be a rearrangement: 4*m^2*n^2 minus 2*m^2*n^2 against 2*m^2*n^2 minus 0, the same monomial on both sides.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall m. forall n. ((m*m*m*m + n*n*n*n + (2*m*n)*(2*m*n)) - (2*(m*m*n*n)) = ((m*m + n*n)*(m*m + n*n)) - (0*0))
+steps:
+  intros
+  identity
+
+=== eisenstein_polarization
+source: the polarization identity for the norm of Z[w]: N(alpha + beta) = N(alpha) + N(beta) + (2*a*c - a*d - b*c + 2*b*d), where N(a, b) = a*a - a*b + b*b and the cross term is the bilinear form at the two points. The left is N of the sum written as one difference, (a+c)*(a+c) + (b+d)*(b+d) minus (a+c)*(b+d), so all three products of sums stay factored; the right is the two norms plus the cross term, with every negative part gathered into the second sum. `clifford_polarization` is the same identity for the form x*x + x*y + y*y, which is the other convention: the two forms differ by the sign of the cross term, so a reader moving between them has to watch which one the 60 degrees are in - x*x + x*y + y*y at (1,0) and (0,1) gives 3 - 1 - 1 = 1 for the doubled cosine, and a*a - a*b + b*b is that form at (a, -b).
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((a+c)*(a+c) + (b+d)*(b+d)) - ((a+c)*(b+d)) = (a*a + b*b + c*c + d*d + 2*(a*c) + 2*(b*d)) - (a*b + c*d + a*d + b*c)
+steps:
+  intros
+  identity
+
+=== eisenstein_plus_norm_multiplicative
+source: the norm of the plus basis. With xi = -omega the basis relation is xi*xi = xi - 1, the norm of a + b*xi is a*a + a*b + b*b, and the product of a + b*xi with c + d*xi is (a*c - b*d) + (a*d + b*c + b*d)*xi. This is that norm's multiplicativity, N(a,b)*N(c,d) = N of the product, with the right side written as the expansion of N(a*c - b*d, a*d + b*c + b*d): nine monomials and every coefficient +1, because the terms the first coordinate's square would carry negatively cancel exactly against the cross terms of the second coordinate. That is why this basis needs no ZEq where the minus basis does - `eisenstein_norm_multiplicative` states the same law for a*a - a*b + b*b and has to carry the difference inside the statement, while here both sides are sums and the statement is one identity. The left keeps both norms factored, so the kernel multiplies out two trinomials rather than reading one expansion against itself. Five steps and four aux vars, the price of the expansion and not of a search.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (a*a + a*b + b*b)*(c*c + c*d + d*d) = a*a*c*c + a*a*c*d + a*a*d*d + a*b*c*c + a*b*c*d + a*b*d*d + b*b*c*c + b*b*c*d + b*b*d*d
+steps:
+  intros
+  identity
+
+=== eisenstein_plus_two_is_prime
+source: two is prime in the plus basis, for factors whose coordinates are natural numbers. If (a + b*xi)(c + d*xi) = 2 - that is a*c - b*d = 2 and a*d + b*c + b*d = 0, the two coordinates of the product in this basis - then one factor has norm 1. The proof is a case tree over the four coordinates, each split into zero, one and at least two, and every leaf closes either by an identity, at the corners where a norm really is 1, or by a numeral contradiction, because a factor with both coordinates at least one carries a constant larger than 2 and the product of the two carries more. It does not use the N = 2 lemma: the norm is a term in this basis, so the coordinates decide the statement directly, and nothing here cites the eighty-eight-step refutation of a*a + a*b + b*b = 2. WHAT THIS DOES NOT SAY: the quantifier is over natural coordinates, so what is shown is that 2 has no factorisation inside the quadrant. A factorisation with a negative coordinate is not covered and is not claimed. 7 is the case that shows why that matters: 7 splits as (3 + omega)(2 - omega), which in this basis is (3 - xi)(2 + xi), the second factor with coordinates (2, 1) and natural and the first with coordinates (3, -1), so it is the first that leaves the quadrant, and the same script refuses for 7. The signed case needs either signed coordinates - which this grammar spells as differences, and a norm of a difference is not a term - or the unit argument that every element is a unit times one in the fundamental sector, which needs the order vocabulary this library does not have.
+state: closed steps=483 aux_vars=22
+script 1
+goal: forall a. forall b. forall c. forall d. (((a*c) - (b*d) = 2 - 0) /\ (a*d + b*c + b*d = 0)) -> ((a*a + a*b + b*b = 1) \/ (c*c + c*d + d*d = 1))
+steps:
+  intros
+  cases
+  cases b
+  cases a
+  no_confusion
+  intros
+  cases c
+  no_confusion
+  intros
+  cases d
+  cases a
+  left
+  identity
+  intros
+  cases c
+  right
+  identity
+  intros
+  no_confusion
+  intros
+  no_confusion
+  intros
+  cases c
+  no_confusion
+  intros
+  cases d
+  no_confusion
+  intros
+  cases a
+  no_confusion
+  intros
+  no_confusion
+
+=== divisors_of_four
+source: a divisor of four: if m*n = 4 then m is 1, 2 or 4. This is arithmetic over the naturals and nothing else - no norm, no Eisenstein integer, no coordinate, no basis. The proof splits m and then n at zero, one and at least two, and the class where both are at least two is decided by the equation itself: a product of two numbers at least two is at least four, so the only member of that class is (2, 2), which is the leaf where the equation pins m = 2 and one rewrite spends it. It is NOT the primality theorem and must not be read as one. What it says is that four has the divisors 1, 2 and 4; it is the arithmetic a reader needs in order to see why a norm product of four leaves a unit, and that step is the one the surface cannot take, because the norm is a polynomial and this statement is about variables m and n.
+state: closed steps=234 aux_vars=12
+script 1
+goal: forall m. forall n. (m*n = 4) -> (m = 1 \/ m = 2 \/ m = 4)
+steps:
+  cases m
+  intros
+  no_confusion
+  intros
+  cases m
+  left
+  identity
+  intros
+  cases n
+  no_confusion
+  intros
+  cases n
+  right
+  right
+  rewrite S(S(m))*S(0) = 4
+  identity
+  intros
+  cases m
+  right
+  left
+  identity
+  intros
+  no_confusion
