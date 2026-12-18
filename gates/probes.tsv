@@ -112,6 +112,7 @@ kronecker_mixed_product_12	script	kronecker_mixed_product_12	17	closed		the mixe
 kronecker_mixed_product_21	script	kronecker_mixed_product_21	17	closed		the mixed-product property at entry (4,1) of the 4x4: row (2,2) against column (1,1)
 kronecker_mixed_product_22	script	kronecker_mixed_product_22	17	closed		the mixed-product property at entry (4,4) of the 4x4: row (2,2) against column (2,2), completing the four corners with the (1,1) entry
 kronecker_mixed_product_mixed_11	script	kronecker_mixed_product_mixed_11	27	closed		the mixed product with two-by-two A and C and three-by-three B and D: entry (1,1) of the six by six, six degree-four terms against a two-term times a three-term product
+kronecker_mixed_product_three_by_three_11	script	kronecker_mixed_product_three_by_three_11	37	closed		the mixed product with three-by-three factors on both sides: entry (1,1) of the nine by nine, nine degree-four terms against a three-term times a three-term product
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used

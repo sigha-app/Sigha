@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 124 entries.
+# 125 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -677,6 +677,15 @@ source: the mixed-product property with factors of different sizes: A is two by 
 state: closed steps=27 aux_vars=26
 script 1
 goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. forall m. forall n. forall o. forall p. forall q. forall r. forall s. forall t. forall u. forall v. forall w. forall x. forall y. forall z. (a*e*n*r + a*f*n*u + a*g*n*x + b*e*p*r + b*f*p*u + b*g*p*x) - (0*0) = ((a*n + b*p)*(e*r + f*u + g*x)) - (0*0)
+steps:
+  intros
+  identity
+
+=== kronecker_mixed_product_three_by_three_11
+source: the mixed-product property with three-by-three factors on both sides: A, B, C and D are each three by three, so the product is nine by nine, and this is its entry (1,1). No matrix is a term here, so the left is the dot product over the three inner indices - A's row 1 against B's row 1 on one side, C's column 1 against D's column 1 on the other - nine degree-four terms, and the right is entry (1,1) of A C times entry (1,1) of B D, a three-term product times a three-term one, which the kernel multiplies out to the same nine. The names are the two-digit spelling because thirty-six variables is more than the letters: a1..a9 row-major for A, b1..b9 for B, c1..c9 for C, d1..d9 for D, and the entries this corner uses are a1, a2, a3, b1, b2, b3, c1, c4, c7, d1, d4, d7.
+state: closed steps=37 aux_vars=36
+script 1
+goal: forall a1. forall a2. forall a3. forall a4. forall a5. forall a6. forall a7. forall a8. forall a9. forall b1. forall b2. forall b3. forall b4. forall b5. forall b6. forall b7. forall b8. forall b9. forall c1. forall c2. forall c3. forall c4. forall c5. forall c6. forall c7. forall c8. forall c9. forall d1. forall d2. forall d3. forall d4. forall d5. forall d6. forall d7. forall d8. forall d9. (a1*b1*c1*d1 + a1*b2*c1*d4 + a1*b3*c1*d7 + a2*b1*c4*d1 + a2*b2*c4*d4 + a2*b3*c4*d7 + a3*b1*c7*d1 + a3*b2*c7*d4 + a3*b3*c7*d7) - (0*0) = ((a1*c1 + a2*c4 + a3*c7)*(b1*d1 + b2*d4 + b3*d7)) - (0*0)
 steps:
   intros
   identity
