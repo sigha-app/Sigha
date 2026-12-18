@@ -669,7 +669,16 @@ fn named_but_untouched(root: &Path, sha: &str, body: &str) -> Vec<String> {
         if !looks_like_path {
             continue;
         }
-        if touched.iter().any(|t| t == word || t.ends_with(&format!("/{word}"))) {
+        // The word is cut at every character that is not alphanumeric, `_`, `.` or
+        // `/`, and a hyphen is one of them: a path with a hyphen in a directory
+        // (`sigha-xorsat/src/cdcl.rs`) arrives here as `xorsat/src/cdcl.rs`, which is
+        // a real file in no tree. The boundary a path was cut at is what makes the
+        // word a name for it, so a hyphen counts with the slash.
+        if touched.iter().any(|t| {
+            t == word
+                || t.ends_with(&format!("/{word}"))
+                || t.ends_with(&format!("-{word}"))
+        }) {
             continue;
         }
         if !out.iter().any(|o| o == word) {
