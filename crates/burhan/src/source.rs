@@ -322,6 +322,19 @@ pub enum Tactic {
     /// stated by `subst_eq` along the two definitional equations, so the theorem
     /// this step hands up is a proof of the goal that was there before it.
     Norm,
+    /// `rewrite_in <a> = <b>`: rewrite a HYPOTHESIS with an equation from the frame.
+    ///
+    /// `rewrite` touches the goal, and a proof whose equation is a premise cannot
+    /// use it: after `intros` the goal is what the premise implies, so there is no
+    /// equation in the goal to rewrite. This step takes the equation, finds the
+    /// newest hypothesis that contains one of its sides as an exact subterm, and
+    /// puts the rewritten hypothesis in the frame beside the original.
+    ///
+    /// The substitution is `subst_eq` applied to a hypothesis instead of the goal,
+    /// so no rule is added and the trusted count does not move. The occurrence has
+    /// to be exact - the same discipline `rewrite` follows on a product - so an
+    /// equation about `a + something` does not rewrite the factor `a`.
+    RewriteIn(Term, Term),
     /// `lt_dec <a> <b>`: put `a < b \/ not (a < b)` into the frame as the newest
     /// hypothesis.
     ///
@@ -641,6 +654,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::ImpElim => "imp_elim".into(),
         Tactic::AllElim(term) => format!("all_elim {}", encode_term(term)),
         Tactic::LtDec(a, b) => format!("lt_dec {} {}", encode_term(a), encode_term(b)),
+        Tactic::RewriteIn(a, b) => format!("rewrite_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Norm => "norm".to_string(),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
@@ -1355,6 +1369,18 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "imp_elim" => tactics.push(Tactic::ImpElim),
             "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
             "norm" => tactics.push(Tactic::Norm),
+            "rewrite_in" => {
+                // The equation is one term in this grammar, `Term::Eq`, the same way
+                // `rewrite` reads it.
+                match parse_term(c)? {
+                    Term::Eq(a, b) => tactics.push(Tactic::RewriteIn(*a, *b)),
+                    _ => {
+                        return Err(c.error(
+                            "a `rewrite_in` names an equation: write `rewrite_in a = b`",
+                        ))
+                    }
+                }
+            }
             "lt_dec" => {
                 let a = parse_term(c)?;
                 let b = parse_term(c)?;

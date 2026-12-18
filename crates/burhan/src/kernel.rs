@@ -3721,6 +3721,56 @@ fn run_steps<'e>(
                     imp_elim(env, &arrow, &supplied)
                 }));
             }
+            T::RewriteIn(a, b) => {
+                // `subst_eq` applied to a hypothesis: the equation is assumed, the
+                // hypothesis that carries one of its sides as an exact subterm is
+                // assumed, and the rewritten hypothesis goes into the frame beside
+                // the original - the frame is what the steps before this one built,
+                // and this step reads it rather than replacing it.
+                let left = crate::elaborate::expr(a)
+                    .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
+                let right = crate::elaborate::expr(b)
+                    .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
+                let want = Prop::Eq(left.clone(), right.clone());
+                let Some(eq_h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
+                    return Err(format!(
+                        "step {number} (`rewrite_in`): no hypothesis states `{} = {}`",
+                        crate::show::show_term(&left),
+                        crate::show::show_term(&right)
+                    ));
+                };
+                let eq_thm = assume(env, &eq_h)
+                    .map_err(|e| format!("step {number} (`rewrite_in`): {e:?}"))?;
+                let mut made: Option<Thm> = None;
+                'search: for h in hyps.iter().rev() {
+                    let Prop::Eq(l, r) = h else { continue };
+                    if h == &eq_h {
+                        continue;
+                    }
+                    for (side, term) in [(Side::Left, l), (Side::Right, r)] {
+                        let Some(path) = term_path(term, &left) else { continue };
+                        let assumed = assume(env, h)
+                            .map_err(|e| format!("step {number} (`rewrite_in`): {e:?}"))?;
+                        let rewritten = subst_eq_at(env, &eq_thm, &assumed, side, &path)
+                            .map_err(|e| format!("step {number} (`rewrite_in`): {e:?}"))?;
+                        made = Some(rewritten);
+                        break 'search;
+                    }
+                }
+                let Some(supplied) = made else {
+                    return Err(format!(
+                        "step {number} (`rewrite_in`): no hypothesis carries `{}` as a subterm, so \
+                         there is nothing for the equation to rewrite",
+                        crate::show::show_term(&left)
+                    ));
+                };
+                let new_h = supplied.concl().clone();
+                hyps.push(new_h.clone());
+                builds.push(Box::new(move |t| {
+                    let arrow = imp_intro(env, &new_h, &t)?;
+                    imp_elim(env, &arrow, &supplied)
+                }));
+            }
             T::Norm => {
                 // Every equation used here is a definitional one and `identity`
                 // proves it; the step only chooses where to apply it. No rule is
@@ -4944,5 +4994,54 @@ steps:\n\
   rewrite S(p) = S(S(k))\n";
         let err = run_script(&env, text).expect_err("the goal is not an equation");
         assert!(err.contains("the goal is not an equation"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod rewrite_in_tests {
+    use super::*;
+
+    /// A proof whose equation is a premise: `rewrite` cannot touch it, because the
+    /// goal is what the premise implies. The step rewrites the hypothesis and puts
+    /// the result in the frame, and `assumption` spends it.
+    #[test]
+    fn a_hypothesis_is_rewritten_by_an_equation_from_the_frame() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. forall q. forall k. S(p) = S(S(k)) -> S(p)*S(q) = 1 -> S(S(k))*S(q) = 1\n\
+steps:\n\
+  intros\n\
+  rewrite_in S(p) = S(S(k))\n\
+  assumption\n";
+        let proved = run_script(&env, text).expect("the rewritten hypothesis is the goal");
+        assert_eq!(proved.steps(), 11);
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// An equation the frame does not state is refused by name.
+    #[test]
+    fn an_equation_the_frame_does_not_state_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. forall q. forall k. S(p) = S(S(k)) -> S(p)*S(q) = 1 -> S(S(k))*S(q) = 1\n\
+steps:\n\
+  intros\n\
+  rewrite_in S(q) = S(S(k))\n";
+        let err = run_script(&env, text).expect_err("no hypothesis states that equation");
+        assert!(err.contains("no hypothesis states"), "{err}");
+    }
+
+    /// An equation about a sum does not rewrite a factor inside a hypothesis: the
+    /// occurrence has to be exact, the same discipline `rewrite` follows.
+    #[test]
+    fn an_equation_about_a_sum_does_not_rewrite_a_factor_in_a_hypothesis() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. forall q. forall k. S(p) + S(q) = S(S(k)) -> S(p)*S(q) = 1 -> S(S(k))*S(q) = 1\n\
+steps:\n\
+  intros\n\
+  rewrite_in S(p) + S(q) = S(S(k))\n";
+        let err = run_script(&env, text).expect_err("a sum is not a factor");
+        assert!(err.contains("no hypothesis carries"), "{err}");
     }
 }
