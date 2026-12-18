@@ -94,21 +94,42 @@ fn main() -> ExitCode {
     };
     let mut on_after =
         |number: usize, goal: &burhan::kernel::Prop, hyps: &[burhan::kernel::Prop], closed: bool| {
-            if !show_goal {
-                return;
-            }
             let before = attacked.borrow_mut().take();
-            if closed {
-                println!("step {number} closes the goal");
-                return;
-            }
-            match before {
-                Some((was, prior, prior_hyps))
-                    if was == number && &prior == goal && prior_hyps == hyps =>
-                {
-                    println!("step {number} leaves the goal and the hypotheses unchanged");
+            if show_goal {
+                match (&before, closed) {
+                    (_, true) => println!("step {number} closes the goal"),
+                    (Some((_, prior, _)), false) if prior == goal => {
+                        println!("step {number} leaves the goal and the hypotheses unchanged")
+                    }
+                    _ => println!("step {number} leaves: {}", burhan::artifact::show_prop(goal)),
                 }
-                _ => println!("step {number} leaves: {}", burhan::artifact::show_prop(goal)),
+            }
+            let _ = &before;
+            if show_frame {
+                // The frame after the step, on the same terms as the goal: the pair,
+                // and a line of its own when nothing moved. Printing only the frame
+                // before a step is the trap `step N goal` was one layer up - a reader
+                // cannot tell a rule that fired from a display that did not move.
+                match &before {
+                    Some((_, _, prior)) if prior.as_slice() == hyps => {
+                        println!("step {number} leaves the frame unchanged");
+                    }
+                    _ => {
+                        println!("frame after step {number}: {} hypothesis(es)", hyps.len());
+                        let was = before.as_ref().map(|(_, _, prior)| prior.len()).unwrap_or(0);
+                        for (index, hyp) in hyps.iter().enumerate() {
+                            let added = if index >= was {
+                                format!("   <- added by step {number}")
+                            } else {
+                                String::new()
+                            };
+                            println!(
+                                "  [{index}] {}{added}",
+                                burhan::artifact::show_prop(hyp)
+                            );
+                        }
+                    }
+                }
             }
         };
     let result =
