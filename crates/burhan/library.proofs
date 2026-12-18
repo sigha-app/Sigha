@@ -525,6 +525,15 @@ steps:
   intros
   identity
 
+=== shoelace_quadrilateral_splits
+source: the shoelace sum of a quadrilateral is the sum of the doubled areas of the two triangles a diagonal cuts it into. Both sides are one difference: the left is the four-edge shoelace, and the right is the two triangle sums added with the shared edge's terms kept rather than cancelled, because a sum of two differences is not a term this grammar can write.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. forall x4. forall y4. (x1*y2 + x2*y3 + x3*y4 + x4*y1) - (y1*x2 + y2*x3 + y3*x4 + y4*x1) = (x1*y2 + x2*y3 + x3*y1 + x1*y3 + x3*y4 + x4*y1) - (y1*x2 + y2*x3 + y3*x1 + y1*x3 + y3*x4 + y4*x1)
+steps:
+  intros
+  identity
+
 === area_branch_ccw
 source: one branch of the doubled area: when the counter-clockwise sum is the larger, the doubled area is their difference, and the witness is the difference itself. The content is the branch - `area_branch_cw` is this statement with the two sums swapped
 state: closed steps=25 aux_vars=6
