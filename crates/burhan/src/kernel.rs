@@ -2771,6 +2771,33 @@ fn rewrite_goal<'e>(
 /// `R2 + R2` are one polynomial and two terms. The substitution has to bite the term
 /// the goal actually carries, so the part is looked up again in the side's own terms
 /// rather than spelled from the polynomial.
+/// The path of an exact occurrence of `target` inside `t`, if there is one.
+fn term_path(t: &Term, target: &Term) -> Option<Vec<Step>> {
+    if t == target {
+        return Some(Vec::new());
+    }
+    let deeper = |a: &Term, step: Step| -> Option<Vec<Step>> {
+        let mut path = term_path(a, target)?;
+        path.insert(0, step);
+        Some(path)
+    };
+    match t {
+        Term::App(f, args) => {
+            if let Some(path) = deeper(f, Step::Head) {
+                return Some(path);
+            }
+            args.iter()
+                .enumerate()
+                .find_map(|(i, a)| deeper(a, Step::Arg(i)))
+        }
+        Term::Succ(a) => deeper(a, Step::Succ),
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        }
+    }
+}
+
 fn subterm_path_with_poly(t: &Term, part: &Poly) -> Option<Vec<Step>> {
     if poly_of("add", "mul", t).as_deref() == Some(part) {
         return Some(Vec::new());
@@ -2963,14 +2990,52 @@ fn sub_polynomial_rewrite<'e>(
     // matched, what it becomes, and what is left of the side.
     // The sides the step may look at: both, or the one it named.
     let sides: [(bool, &Poly); 2] = [(true, &p_ln), (false, &p_rn)];
-    let mut chosen: Option<(bool, bool, Poly, Poly, Option<Poly>)> = None;
+    // The sixth field is the term the part was found in when it was found as an
+    // exact subterm: the goal's own spelling, not its normal form.
+    let mut chosen: Option<(bool, bool, Poly, Poly, Option<Poly>, Option<Term>)> = None;
+    // A product side matches exactly and only. Its normal form is a sum, so a
+    // polynomial match there rewrites a summand the goal does not contain:
+    // `S(p)*S(q)` became `S(S(k)) + (q + p*q)` because `1 + p` is a sub-polynomial
+    // of `1 + p + q + p*q`. On a product the match is the hypothesis's own side, term
+    // for term, and there is no polynomial fallback - so an equation whose side is
+    // not a factor of the product refuses instead of rewriting a sum that is not
+    // there. Every other side keeps the polynomial match the library was written
+    // against.
     for (left, side) in sides.iter().copied() {
         if named_side.is_some_and(|want| want != left) {
             continue;
         }
+        let side_written = if left { &l } else { &r };
+        let is_product = matches!(
+            side_written,
+            Term::App(head, _) if matches!(&**head, Term::Name(n) if n == "mul")
+        );
+        if is_product {
+            // The hypothesis's right side first, for the reason the fallback below
+            // gives: a factor rewrite usually moves a name INTO the goal, and trying
+            // the forward direction first lets the next step of the same equation
+            // substitute straight back and undo this one.
+            for (forward, part, target) in [(false, &to, &from), (true, &from, &to)] {
+                if term_path(side_written, part).is_some() {
+                    chosen = Some((
+                        left,
+                        forward,
+                        poly_of("add", "mul", part).unwrap_or_default(),
+                        poly_of("add", "mul", target).unwrap_or_default(),
+                        None,
+                        Some(side_written.clone()),
+                    ));
+                    break;
+                }
+            }
+            if chosen.is_some() {
+                break;
+            }
+            continue;
+        }
         for (forward, part, target) in [(true, &p_from, &p_to), (false, &p_to, &p_from)] {
             if let Some(rest) = sub_poly(side, part) {
-                chosen = Some((left, forward, part.clone(), target.clone(), Some(rest)));
+                chosen = Some((left, forward, part.clone(), target.clone(), Some(rest), None));
                 break;
             }
         }
@@ -2997,7 +3062,14 @@ fn sub_polynomial_rewrite<'e>(
             // keeps every step in the same direction until the part is gone.
             for (forward, part, target) in [(false, &p_to, &p_from), (true, &p_from, &p_to)] {
                 if subterm_path_with_poly(side, part).is_some() {
-                    chosen = Some((left, forward, part.clone(), target.clone(), None));
+                    chosen = Some((
+                        left,
+                        forward,
+                        part.clone(),
+                        target.clone(),
+                        None,
+                        Some(side.clone()),
+                    ));
                     break;
                 }
             }
@@ -3006,7 +3078,7 @@ fn sub_polynomial_rewrite<'e>(
             }
         }
     }
-    let Some((left, forward, part, target, rest)) = chosen else {
+    let Some((left, forward, part, target, rest, found_in)) = chosen else {
         return Err(format!(
             "step {number} (`rewrite`): neither side of the normalised hypothesis `{} = {}` is a \
              sub-polynomial of the normalised goal `{} = {}`",
@@ -3024,7 +3096,7 @@ fn sub_polynomial_rewrite<'e>(
     // rewrites - the substitution bites that occurrence and nothing is respelled:
     // rebuilding the side out of polynomials is what left the *next* rewrite looking
     // for a shape it could not name.
-    let side_term = if left { ln.clone() } else { rn.clone() };
+    let side_term = found_in.unwrap_or_else(|| if left { ln.clone() } else { rn.clone() });
     // The part in the goal's own spelling, and the hypothesis's own spelling of what
     // it becomes: the substitution bites terms, so both ends are terms the tree
     // carries rather than polynomial spellings of them.
@@ -4817,5 +4889,60 @@ steps:\n\
         let proved = run_script(&env, text).expect("both branches close");
         assert_eq!(proved.steps(), 26);
         assert!(proved.hyps().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod factor_rewrite_tests {
+    use super::*;
+
+    /// A factor of a product, rewritten by an equation about that factor. Before
+    /// this the polynomial match read the product's normal form - a sum - and
+    /// matched the factor as a SUM of the expansion, so `S(p)*S(q)` became
+    /// `S(S(k)) + (q + p*q)`.
+    #[test]
+    fn a_factor_of_a_product_is_rewritten() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. forall q. forall k. S(p) = S(S(k)) -> S(p)*S(q) = S(S(k))*S(q)\n\
+steps:\n\
+  intros\n\
+  rewrite S(p) = S(S(k))\n\
+  identity\n";
+        let proved = run_script(&env, text).expect("the factor is the hypothesis's own side");
+        assert_eq!(proved.steps(), 19);
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// An equation about a SUM used on a product refuses at the step. Neither side
+    /// of the hypothesis is a factor of the product, and there is no polynomial
+    /// fallback on a product side, so there is nothing to rewrite - which is the
+    /// answer, not a goal that fails later at composition.
+    #[test]
+    fn an_equation_about_a_sum_does_not_rewrite_a_factor() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. forall q. forall k. S(p) + S(q) = S(S(k)) -> S(p)*S(q) = S(p)*S(q)\n\
+steps:\n\
+  intros\n\
+  rewrite S(p) + S(q) = S(S(k))\n";
+        let err = run_script(&env, text).expect_err("neither side is a factor of the product");
+        assert!(err.contains("neither side of the normalised hypothesis"), "{err}");
+    }
+
+    /// A rewrite cannot capture: an equation's side is a term, a term has no
+    /// binders, and a goal that binds a variable is not an equation, so the step
+    /// refuses before any substitution happens. Pinned because "the matcher cannot
+    /// capture" is a claim about the surface, not about the matcher.
+    #[test]
+    fn a_goal_under_a_binder_cannot_be_rewritten_at_all() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. forall k. S(p) = S(S(k)) -> (exists k. S(p) = S(p))\n\
+steps:\n\
+  intros\n\
+  rewrite S(p) = S(S(k))\n";
+        let err = run_script(&env, text).expect_err("the goal is not an equation");
+        assert!(err.contains("the goal is not an equation"), "{err}");
     }
 }
