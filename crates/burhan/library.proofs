@@ -1030,7 +1030,7 @@ steps:
   identity
 
 === grassmann_antisymmetry
-source: the sign is a rotation on the pair and not a rule of its own: the product's coordinate is x1*y2 - x2*y1, the same product with the roles exchanged is x2*y1 - x1*y2, and antisymmetry is that the two orientations cancel to the zero integer. Over the pair encoding the sum of the two differences is the difference of the two sums, so `identity` reads both sides as one integer and no sign rule is added.
+source: the two orientations cancel: the product's coordinate is x1*y2 - x2*y1 and the same product with the roles exchanged is x2*y1 - x1*y2, so their sum is the difference of the two sums and that difference is zero. The flip itself is not in this script - there is no unary minus in the surface - it is the sum-of-differences law applied to these two, and the goal grammar will not hold a sum on the left, so antisymmetry is not statable here yet.
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall x1. forall y1. forall x2. forall y2. (x1*y2 + x2*y1) - (x2*y1 + x1*y2) = 0 - 0
