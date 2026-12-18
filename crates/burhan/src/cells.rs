@@ -274,7 +274,7 @@ pub const fn script(name: &'static str, path: &'static str) -> Evidence {
 ///
 /// A claim with no name cannot be checked, and a claim that cannot be checked is the thing
 /// this tree has spent a day removing. The name is what lets the gate refuse a row that
-/// says `none` while a script for it sits in `proofs/`.
+/// says `none` while a script for it sits in the library.
 pub const fn none(name: &'static str) -> Evidence {
     Evidence::None { name }
 }

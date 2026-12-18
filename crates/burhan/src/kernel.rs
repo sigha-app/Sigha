@@ -1604,7 +1604,7 @@ mod tests {
     }
 
     // `add_zero_closes_on_the_nineteen_rules` lived here. The law is a row in
-    // `gates/probes.tsv` now - `proofs/add_zero.script`, `intros; identity`, two steps -
+    // `gates/probes.tsv` now - the `add_zero` entry, `intros; identity`, two steps -
     // and the row is a script the kernel runs, so the test that asserted the same
     // theorem by hand has nothing left to add.
 

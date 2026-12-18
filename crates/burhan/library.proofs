@@ -1,12 +1,17 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 62 entries.
+# 86 entries.
+#
+# An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
+# of it, and a `source:` line, where there is one, is a note about where the
+# statement came from. It never names a file - there is no script on disk behind
+# an entry, and a path here would point at nothing.
 #
 # One proof in the tree is not an entry yet, and this is the record of it:
-# - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by the instrument
-#   row in gates/matrix/instruments.tsv at 72 kernel steps and 9 aux vars): it
-#   derives the strong rule from `induction_on` at the accumulated property
+# - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by an instrument row
+#   at 72 kernel steps and 9 aux vars): it derives the strong rule from
+#   `induction_on` at the accumulated property
 #   `all m. m < n -> p m`. A script states a closed goal and the surface has no
 #   predicate variable, so there is nothing here for a script to state: `induction`
 #   calls `nat_strong_ind`, which is the rule this proof derives, and `cases` gives
@@ -14,7 +19,6 @@
 #   expressible as a script until the surface has a property variable.
 
 === 01_comm_add
-source: crates/burhan/probes/01_comm_add.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. p + q = q + p
@@ -23,7 +27,6 @@ steps:
   identity
 
 === 02_assoc_add
-source: crates/burhan/probes/02_assoc_add.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall p. forall q. forall r. (p+q)+r = p+(q+r)
@@ -32,7 +35,6 @@ steps:
   identity
 
 === 03_distrib
-source: crates/burhan/probes/03_distrib.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall p. forall q. forall r. p*(q+r) = p*q + p*r
@@ -41,7 +43,6 @@ steps:
   identity
 
 === 06_comm_mul
-source: crates/burhan/probes/06_comm_mul.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. p*q = q*p
@@ -50,7 +51,6 @@ steps:
   identity
 
 === 07_assoc_mul
-source: crates/burhan/probes/07_assoc_mul.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall p. forall q. forall r. p*(q*r) = (p*q)*r
@@ -59,7 +59,6 @@ steps:
   identity
 
 === 09_binomial
-source: crates/burhan/probes/09_binomial.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. (p+q)*(p+q) = p*p + 2*(p*q) + q*q
@@ -68,7 +67,6 @@ steps:
   identity
 
 === 10_two_distrib
-source: crates/burhan/probes/10_two_distrib.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. 2*(p+q) = 2*p + 2*q
@@ -77,7 +75,6 @@ steps:
   identity
 
 === 11_mul_succ_right
-source: crates/burhan/probes/11_mul_succ_right.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. p*(q+1) = p*q + p
@@ -86,7 +83,6 @@ steps:
   identity
 
 === 12_succ_succ
-source: crates/burhan/probes/12_succ_succ.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. (p+1)*(q+1) = p*q + p + q + 1
@@ -95,7 +91,6 @@ steps:
   identity
 
 === 14_zero_left_mul
-source: crates/burhan/probes/14_zero_left_mul.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. (0+p)*q = p*q
@@ -104,7 +99,6 @@ steps:
   identity
 
 === 15_four_vars
-source: crates/burhan/probes/15_four_vars.script
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall a. forall b. forall c. forall d. (a+b)*(c+d) = a*c + a*d + b*c + b*d
@@ -113,7 +107,6 @@ steps:
   identity
 
 === 16_zero_add
-source: crates/burhan/probes/16_zero_add.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. 0 + n = n
@@ -122,7 +115,6 @@ steps:
   identity
 
 === 17_mul_one
-source: crates/burhan/probes/17_mul_one.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. n * 1 = n
@@ -131,7 +123,6 @@ steps:
   identity
 
 === 18_mul_zero
-source: crates/burhan/probes/18_mul_zero.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. n * 0 = 0
@@ -140,7 +131,6 @@ steps:
   identity
 
 === 19_two_n
-source: crates/burhan/probes/19_two_n.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall n. n + n = 2 * n
@@ -149,7 +139,6 @@ steps:
   identity
 
 === 20_le_self_add
-source: crates/burhan/probes/20_le_self_add.script
 state: closed steps=4 aux_vars=2
 script 1
 goal: forall p. forall q. p <= p + q (witness q)
@@ -159,7 +148,6 @@ steps:
   identity
 
 === add_zero
-source: crates/burhan/proofs/add_zero.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall a. a + 0 = a
@@ -168,7 +156,6 @@ steps:
   identity
 
 === and_intro
-source: crates/burhan/proofs/and_intro.script
 state: closed steps=4 aux_vars=1
 script 1
 goal: forall a. (a = a) /\ (a = a)
@@ -179,7 +166,6 @@ steps:
   rfl
 
 === area_identity
-source: crates/burhan/proofs/area_identity.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall xr. forall xi. xr*xr + 0*0 + xi*xi - (xr*xi + 0*xi + xi*0) = xr*xr + xi*xi - xr*xi
@@ -188,7 +174,6 @@ steps:
   identity
 
 === case_split
-source: crates/burhan/proofs/case_split.script
 state: closed steps=8 aux_vars=2
 script 1
 goal: forall n. n = 0 \/ exists j. n = S(j)
@@ -202,7 +187,6 @@ steps:
   rfl
 
 === even_or_odd
-source: crates/burhan/proofs/even_or_odd.script
 state: closed steps=27 aux_vars=2
 script 1
 goal: forall n. ((exists k. n = k + k) \/ (exists k. n = S(k + k)))
@@ -226,7 +210,6 @@ steps:
   identity
 
 === induction
-source: crates/burhan/proofs/induction.script
 why: the critic found the statement needs no induction - `n = n` is `rfl` at any `n` - so the word was spending a split and an `all_intro` for nothing. 2 steps, 1 aux var, the floor.
 state: closed steps=2 aux_vars=1
 script 1
@@ -236,7 +219,6 @@ steps:
   rfl
 
 === le_refl
-source: crates/burhan/proofs/le_refl.script
 state: closed steps=3 aux_vars=1
 script 1
 goal: forall a. exists k. a + k = a
@@ -246,7 +228,6 @@ steps:
   identity
 
 === norm_identity
-source: crates/burhan/proofs/norm_identity.script
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall a. forall b. forall k. a*a + a*b + b*b + (a*b + k*((a+b)+k+(a+b))) = ((a+b)+k)*((a+b)+k)
@@ -255,7 +236,6 @@ steps:
   identity
 
 === or_elim
-source: crates/burhan/proofs/or_elim.script
 state: closed steps=8 aux_vars=1
 script 1
 goal: forall a. ((a = a) \/ (a = a)) -> (a = a)
@@ -266,7 +246,6 @@ steps:
   assumption
 
 === power_unique_at_an_exponent
-source: crates/burhan/proofs/power_unique_at_an_exponent.script
 state: closed steps=10 aux_vars=3
 script 1
 goal: forall b. forall c. forall d. 2 ^ b = c -> 2 ^ b = d -> c = d
@@ -275,7 +254,6 @@ steps:
   trans
 
 === refute_eight_is_nine
-source: crates/burhan/proofs/refute_eight_is_nine.script
 state: closed steps=3 aux_vars=0
 script 1
 goal: 8 = 9 -> False
@@ -284,7 +262,6 @@ steps:
   no_confusion
 
 === refute_pow_zero_is_two
-source: crates/burhan/proofs/refute_pow_zero_is_two.script
 state: closed steps=7 aux_vars=0
 script 1
 goal: 2 ^ 0 = 2 -> False
@@ -293,7 +270,6 @@ steps:
   no_confusion
 
 === succ_in_sum
-source: crates/burhan/proofs/succ_in_sum.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall a. forall b. a + S(b) = a + b + 1
@@ -302,7 +278,6 @@ steps:
   identity
 
 === succ_one
-source: crates/burhan/proofs/succ_one.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall p. p + 1 = 1 + p
@@ -311,7 +286,6 @@ steps:
   identity
 
 === succ_plus_one
-source: crates/burhan/proofs/succ_plus_one.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall a. S(a) = a + 1
@@ -320,7 +294,6 @@ steps:
   identity
 
 === succ_product
-source: crates/burhan/proofs/succ_product.script
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall a. forall b. S(a) * S(b) = a*b + a + b + 1
@@ -329,7 +302,6 @@ steps:
   identity
 
 === zero_times
-source: crates/burhan/proofs/zero_times.script
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall a. 0 * a = 0
@@ -339,7 +311,6 @@ steps:
 
 
 === three_quarters_squares
-source: crates/burhan/proofs/three_quarters_squares.script
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall r1. forall r1p. forall r2. forall r2p. 2*(r1*r1 + r1*r2 + r2*r2 + r1p*r1p + r1p*r2p + r2p*r2p) + (2*(r1*r1p) + 2*(r2*r2p) + 2*((r1+r2)*(r1p+r2p))) = (r1*r1 + r1p*r1p + r2*r2 + r2p*r2p + (r1+r2)*(r1+r2) + (r1p+r2p)*(r1p+r2p)) + 2*(2*(r1*r1p) + r1*r2p + r1p*r2 + 2*(r2*r2p))
@@ -348,7 +319,6 @@ steps:
   identity
 
 === square_bound_pair
-source: crates/burhan/proofs/square_bound_pair.script
 state: closed steps=7 aux_vars=4
 script 1
 goal: forall r. forall rp. forall M. forall k. (r*r + rp*rp + k = M*M + 2*(r*rp)) -> exists k2. ((r*r + rp*rp) + k2 = M*M + 2*(r*rp))
@@ -880,7 +850,7 @@ steps:
 
 
 === mixed_form_two_squares
-source: the mixed corner's form as two squares: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q^2, the same shape as four_norm at the other two corners of the fundamental parallelogram. This is the line gates/matrix/unclaimed.tsv:24 carries as pending.
+source: the mixed corner's form as two squares: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q^2, the same shape as four_norm at the other two corners of the fundamental parallelogram. This is the form the pending row carries.
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall p. forall q. 4*(p*p + p*q + q*q) = (2*p+q)*(2*p+q) + 3*(q*q)
@@ -929,7 +899,7 @@ steps:
   identity
 
 === proportionality_symmetry
-source: crates/burhan/proofs/proportionality_symmetry.script - the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
+source: the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
 state: closed steps=22 aux_vars=4
 why: the 22 steps measure a gap, not the statement: one `rewrite` spends about 17 kernel steps, so a one-line move costs 22. Read it as the price of the missing hypothesis normalisation, not as the price of symmetry. Transitivity `(a*d = b*c) -> (c*f = d*e) -> (a*f = b*e)` and scaling `(a*d = b*c) -> ((a*k)*d = (b*k)*c)` both refuse at `identity` for want of cancellation, which is the same gap as the five `none(...cancel...)` cells (`add_cancel`, `add_cancellation`, `mul_cancel`, `z_cancel_right`, `le_cancel_right`, and `mul_injective` and `le_antisym` beside them): the three are one row in docs/surface-gaps.md, not three.
 script 1
