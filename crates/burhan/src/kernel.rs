@@ -3073,15 +3073,38 @@ pub fn run_script_traced<'e>(
     on_goal: &mut dyn FnMut(usize, &Prop),
 ) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
+    run_steps(env, &parsed.goal, &parsed.steps, &[], on_goal)
+}
+
+/// Run a list of steps against a goal and hand back the theorem they built.
+///
+/// This is the walk `run_script_traced` has always done, lifted out of it so a
+/// step can hand a *nested* list of steps its own goal: `have` proves its statement
+/// with a script written inside the script, and the nested run has to be the same
+/// interpreter, with the same refusals at the end - the theorem is the goal and
+/// nothing is left assumed - or the two would drift.
+fn run_steps<'e>(
+    env: &'e Env,
+    goal: &Prop,
+    steps: &[crate::source::Tactic],
+    assumed: &[Prop],
+    on_goal: &mut dyn FnMut(usize, &Prop),
+) -> Result<Thm, String> {
     let mut stack: Vec<Frame<'e>> = vec![Frame {
-        goal: parsed.goal.clone(),
-        hyps: Vec::new(),
+        goal: goal.clone(),
+        // A top-level script starts with nothing assumed. A `have` hands its nested
+        // run the hypotheses the enclosing frame is carrying, which is the cut rule:
+        // proving `B` from a context and adding `B` to that context. The statement
+        // that goes into the frame is therefore conditional on those hypotheses, and
+        // the discharge carries them - the composed theorem assumes them exactly as
+        // the steps around it do.
+        hyps: assumed.to_vec(),
         builds: Vec::new(),
         closed: None,
         splits: Vec::new(),
     }];
     let mut answer: Option<Thm> = None;
-    for (index, step) in parsed.steps.iter().enumerate() {
+    for (index, step) in steps.iter().enumerate() {
         let number = index + 1;
         // The current frame comes off the stack and goes back on, so a step works
         // on the frame it is about and a step that splits can leave a second one
@@ -3373,6 +3396,67 @@ pub fn run_script_traced<'e>(
                     cite(env, &cited, &goal, &hyps, &name)
                         .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?,
                 );
+            }
+            T::CiteInto(name) => {
+                // The entry is a law: it is run through this same interpreter, which
+                // refuses a script that leaves a hypothesis open, so what goes into
+                // the frame is a statement the kernel proved and nothing assumed.
+                let Some(text) = crate::library::script(&name) else {
+                    return Err(format!(
+                        "step {number} (`cite {name}`): the library has no entry `{name}`"
+                    ));
+                };
+                let cited = run_script(env, &text)
+                    .map_err(|e| format!("step {number} (`cite {name}`): {e}"))?;
+                if !cited.hyps().is_empty() {
+                    return Err(format!(
+                        "step {number} (`cite {name}`): the entry is proved from {} \
+                         hypothesis(es), so it is not a law that can go into the frame",
+                        cited.hyps().len()
+                    ));
+                }
+                let statement = cited.concl().clone();
+                // One rule and no binder, the count `exact_law` costs: the entry keeps
+                // its own number where it lives, and the steps after this one see the
+                // statement as a hypothesis the frame holds.
+                let supplied = conclude_citation(env, "cite", statement.clone())
+                    .map_err(|e| format!("step {number} (`cite {name}`): {e:?}"))?;
+                hyps.push(statement.clone());
+                builds.push(Box::new(move |t| {
+                    // The steps below may assume the statement and the frame supplies
+                    // it from the citation: discharge it, then spend the citation on
+                    // it, which is the same composition `all_elim` uses.
+                    let arrow = imp_intro(env, &statement, &t)?;
+                    imp_elim(env, &arrow, &supplied)
+                }));
+            }
+            T::Have { name, statement, steps } => {
+                // The nested script runs against the statement as its goal, in a
+                // frame seeded with the hypotheses this script is carrying: the cut
+                // rule, and the only version that can use what was cited earlier in
+                // the same script. What goes into the frame is therefore conditional
+                // on those hypotheses, and the discharge below carries them, so the
+                // theorem the enclosing script builds assumes them exactly as the
+                // steps around the `have` do. `run_steps` is where that is enforced:
+                // it refuses anything assumed that it was not handed.
+                let proved = run_steps(env, statement, steps, &hyps, &mut |_, _| {})
+                    .map_err(|e| format!("step {number} (`have {name}`): {e}"))?;
+                // The conclusion the nested script actually reached, which is the
+                // statement after the definitions are spent; the frame carries what
+                // was proved, so the two cannot disagree.
+                let statement = proved.concl().clone();
+                // The nested proof's steps are this script's steps: they were
+                // written here and the census charges them here, which is the one
+                // way `have` differs from `cite` - an entry keeps its number where
+                // it lives and a nested script has no other home.
+                hyps.push(statement.clone());
+                builds.push(Box::new(move |t| {
+                    // The steps below may assume the statement and the frame supplies
+                    // it from the nested proof: discharge it, then spend the proof on
+                    // it, the composition `cite` uses.
+                    let arrow = imp_intro(env, &statement, &t)?;
+                    imp_elim(env, &arrow, &proved)
+                }));
             }
             T::ObtainFirst(fresh) => {
                 if hyps.is_empty() {
@@ -3830,18 +3914,24 @@ pub fn run_script_traced<'e>(
     // catch a wrong rule; it catches a walk that lost track of what it was proving,
     // which is the shape of the bug that made a split overwrite the split it was
     // inside of: the script said `forall n. p n` and the walk answered `p 0`.
-    if theorem.concl() != &parsed.goal {
+    if theorem.concl() != goal {
         return Err(format!(
             "the script states `{}` and the steps prove `{}`: the theorem is not the goal",
-            crate::show::show(&parsed.goal),
+            crate::show::show(goal),
             crate::show::show(theorem.concl())
         ));
     }
-    if !theorem.hyps().is_empty() {
-        return Err(format!(
-            "the script states a closed goal and the steps leave {} hypothesis(es) open",
-            theorem.hyps().len()
-        ));
+    // Nothing may be left assumed that the run was not handed. A script is handed
+    // nothing and so must close; a nested `have` is handed the enclosing frame's
+    // hypotheses and may use them, and the composition above carries them into the
+    // theorem the enclosing script builds.
+    for hyp in theorem.hyps() {
+        if !assumed.contains(hyp) {
+            return Err(format!(
+                "the script states a closed goal and the steps leave {} hypothesis(es) open",
+                theorem.hyps().len()
+            ));
+        }
     }
     Ok(theorem)
 }
@@ -3965,6 +4055,45 @@ mod all_elim_tests {
         let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n  all_elim n\n  imp_elim\n";
         let err = run_script(&env, text).expect_err("the premise is not in the frame");
         assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod cite_into_frame_tests {
+    use super::*;
+
+    /// `cite` puts a library entry's statement in the frame, and the steps after it
+    /// treat it as any other hypothesis: `all_elim` instantiates it at a term and
+    /// `assumption` spends the instance. The statement is discharged, not assumed,
+    /// so the theorem the script builds carries nothing open.
+    #[test]
+    fn a_citation_goes_into_the_frame_and_the_steps_after_it_spend_it() {
+        let env = Env::nat();
+        let text = "script 1\ngoal: forall a. forall b. (exists k. a + k = b) \\/ (exists k. b + k = a)\nsteps:\n  cite le_total\n  all_elim a\n  all_elim b\n  assumption\n";
+        let thm = run_script(&env, text).expect("the citation supplies the goal");
+        assert!(thm.hyps().is_empty(), "the citation is discharged, not assumed");
+        assert_eq!(thm.aux_vars(), 0, "a citation introduces no binder");
+        // One rule for the citation itself: the entry keeps its own 86 steps where it
+        // lives, which is what makes citing cheaper than re-deriving.
+        assert_eq!(
+            thm.rule_uses().iter().find(|(rule, _)| *rule == "cite").map(|(_, n)| *n),
+            Some(1),
+            "{:?}",
+            thm.rule_uses()
+        );
+        let entry = run_script(&env, &crate::library::script("le_total").unwrap()).unwrap();
+        assert!(entry.steps() > 80, "the entry's own number is untouched: {}", entry.steps());
+    }
+
+    /// A name the library does not have is refused, and the refusal names the word
+    /// and the name the script wrote.
+    #[test]
+    fn a_citation_of_nothing_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\ngoal: forall a. a = a\nsteps:\n  cite no_such_law\n";
+        let err = run_script(&env, text).expect_err("a name that does not resolve is a refusal");
+        assert!(err.contains("`cite no_such_law`"), "{err}");
+        assert!(err.contains("no entry"), "{err}");
     }
 }
 
