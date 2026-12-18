@@ -22,6 +22,17 @@
 # test body: round four measured a set the critic wrote. `n * n = n * n` is
 # deliberately absent - both sides are the same term, so it is a control and not a
 # law.
+# The exterior product of two vectors in the plane: additive on each side, and the
+# sign a swap carries. The three entries are the first whose subject is a product.
+# Gauss reduction and the polarization of the Eisenstein norm. Both are one
+# polynomial identity, so both are `intros` and `identity`; the counts are the
+# prediction the integer entries give, and the gate is what measures them.
+# Subtraction, in the pair encoding the tree already uses: a difference is a pair
+# of naturals, and these three are the laws that make the pair an integer - the
+# common shift, the cancellation that reads a pair back, and the zero.
+# The product of two sums of two squares, expanded. Not the multiplicativity of a
+# norm: no unit and no product of pairs is named, and the statement is the
+# polynomial identity with the two cross terms cancelled.
 name	kind	file	steps	outcome	compare	statement
 comm_add	script	01_comm_add	3	closed		p + q = q + p
 assoc_add	script	02_assoc_add	4	closed		(p+q)+r = p+(q+r)
@@ -147,16 +158,9 @@ region_sharp_a	script	region_sharp_a	4	closed		the sharp corner, region A, in it
 region_sharp_b	script	region_sharp_b	4	closed		the sharp corner, region B, in its own parameters
 region_sharp_c	script	region_sharp_c	4	closed		the sharp corner, region C, in its own parameters
 region_sharp_d	script	region_sharp_d	4	closed		the sharp corner, region D, in its own parameters
-
-# The exterior product of two vectors in the plane: additive on each side, and the
-# sign a swap carries. The three entries are the first whose subject is a product.
 grassmann_add_left	script	grassmann_add_left	7	closed		the exterior product is additive on the left: (u + v) with w is u with w plus v with w, one polynomial after the elaboration
 grassmann_add_right	script	grassmann_add_right	7	closed		the exterior product is additive on the right: u with (v + w) is u with v plus u with w
 grassmann_antisymmetry	script	grassmann_antisymmetry	5	closed		the two orientations cancel to the zero integer: the sum of the two differences is the difference of the two sums, so no sign rule is added
-
-# Gauss reduction and the polarization of the Eisenstein norm. Both are one
-# polynomial identity, so both are `intros` and `identity`; the counts are the
-# prediction the integer entries give, and the gate is what measures them.
 gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged, written with the reduced discriminant expanded because the grammar has no subtraction inside a term
 gauss_reduction_inverse	script	gauss_reduction_inverse	4	closed		the inverse of the reduction step: [a, b, c] -> [a, b+2a, c+b+a] leaves the discriminant b*b - 4*a*c unchanged, and the square's cross and square terms cancel against the product's
 det_two_by_two_product	script	det_two_by_two_product	9	closed		the determinant is multiplicative, det(AB) = det(A)*det(B), for two-by-two matrices over the naturals with both sides written as one difference
@@ -166,10 +170,6 @@ strassen_c12	script	strassen_c12	9	closed		the (1,2) entry of Strassen's product
 strassen_c21	script	strassen_c21	9	closed		the (2,1) entry of Strassen's product: M2 + M4 equals c*e + d*g
 strassen_c22	script	strassen_c22	9	closed		the (2,2) entry of Strassen's product: M1 - M2 + M3 + M6 equals c*f + d*h
 clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
-
-# Subtraction, in the pair encoding the tree already uses: a difference is a pair
-# of naturals, and these three are the laws that make the pair an integer - the
-# common shift, the cancellation that reads a pair back, and the zero.
 eisenstein_norm_multiplicative	script	eisenstein_norm_multiplicative	5	closed		the Eisenstein norm a*a - a*b + b*b is multiplicative: N(a,b)*N(c,d) is N of the product, with the product's coordinates expanded because each is a difference
 eisenstein_units_preserve_norm	script	eisenstein_units_preserve_norm	5	closed		the units of Z[w]: multiplication by w and by w*w change the coordinates and leave a*a - a*b + b*b alone, with the enumeration of the six stated as not proved
 eisenstein_divmod_instance	script	eisenstein_divmod_instance	10	closed		one division with remainder in Z[w] at the divisor 2: the point 3 + 2*w, the corner 1 + w, the remainder 1, and 3*N(remainder) <= N(divisor)
@@ -178,10 +178,6 @@ eisenstein_distributivity	script	eisenstein_distributivity	9	closed		the multipl
 sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
 sub_pair_cancel	script	sub_pair_cancel	3	closed		the pair (a + b, b) is the integer a
 sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0
-
-# The product of two sums of two squares, expanded. Not the multiplicativity of a
-# norm: no unit and no product of pairs is named, and the statement is the
-# polynomial identity with the two cross terms cancelled.
 two_squares_product	script	two_squares_product	5	closed		the product of two sums of two squares is a sum of two squares, expanded: the polynomial shadow of a norm's multiplicativity, with no unit and no product of pairs named
 two_is_prime	script	two_is_prime	153	closed		forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
 euclidean_division	script	euclidean_division	111	closed		forall a. forall b. exists q. exists r. ((a = q*S(b) + r) /\ (S(r) <= S(b) (witness 0)))
@@ -206,3 +202,16 @@ eisenstein_triple_conjugation_is_homomorphism	script	eisenstein_triple_conjugati
 eisenstein_triple_redundancy_is_zero	script	eisenstein_triple_redundancy_is_zero	7	closed		the triple (t,t,t) convolved with anything gives the same number in all three coordinates, so the product absorbs the redundancy
 min_exists	script	min_exists	39	closed		the minimum of two numbers exists: le_total cited is the disjunction of the two candidates, and or_elim splits it
 strassen_2x2_seven_products	script	strassen_2x2_seven_products	15	closed		Strassen's seven products as four entry identities for the 2x2 product: rank at most seven, and no lower bound claimed
+det_2x2_multiplicative	script	det_2x2_multiplicative	9	closed		det(AB) = det(A)det(B) for 2x2, both sides as ZEqs: the identity the wedge produces, stated without the wedge
+plucker_2x4	script	plucker_2x4	9	closed		the Plucker relation for the six 2x2 minors of a 2x4 matrix, with the minors written as the differences they are
+exterior_2gen_e1_wedge_e2	script	exterior_2gen_e1_wedge_e2	1	closed		e1 wedge e2 is e12 in Lambda(R^2), with the sign of the a2*b3 / a3*b2 pair fixed by measurement
+exterior_2gen_antisymmetry	script	exterior_2gen_antisymmetry	9	closed		antisymmetry for degree-one elements with pair coefficients, where the negative is a swap; the general form is false and the source line says so
+exterior_2gen_associative	script	exterior_2gen_associative	25	closed		associativity of the product on Lambda(R^2), e12 coordinate, 24 pair variables: the sign is a permutation and not an operation
+clifford_2gen_e1_squared_is_one	script	clifford_2gen_e1_squared_is_one	1	closed		e1 squared is one in Cl(2): the product that separates Clifford from the exterior algebra, one step in the pair encoding
+clifford_2gen_sign_from_pairs	script	clifford_2gen_sign_from_pairs	3	closed		e1*e2 = e12 and e2*e1 = minus e12 in Cl(2), with the sign still a swap of the two parts of a pair
+clifford_2gen_associative	script	clifford_2gen_associative	25	closed		associativity on Cl(2), coefficient of 1, 64 monomials a side in 24 pair variables: squares of one cost seven terms and nothing else
+derivation_2gen_product_rule	script	derivation_2gen_product_rule	3	closed		the product rule for the fixed derivation D(x)=1, D(y)=0: a derivation is a substitution and costs nothing
+derivation_2gen_product_rule_degree_five	script	derivation_2gen_product_rule_degree_five	3	closed		the same product rule at degree five, to show the derivation does not stop being writable when the polynomials grow
+derivation_2gen_power_rule	script	derivation_2gen_power_rule	2	closed		D(x^4) by the Leibniz chain equals 4*x^3: the power rule is the product rule applied three times
+derivation_2gen_second_derivative	script	derivation_2gen_second_derivative	3	closed		the derivation applied twice to x^3*y gives 6*x*y: composing D with itself is still a substitution
+eisenstein_unit_preimage_natural	script	eisenstein_unit_preimage_natural	257	closed		the norm's preimage of 1 in the quadrant is exactly (1,0) and (0,1): two and not six, and the bound is spent leaf by leaf rather than named
