@@ -16,7 +16,7 @@
 //! and the two associativities written out - `sum_equal` is gone from this file,
 //! so nothing here is a normal form a search found.
 
-use crate::kernel::{Error, Term, Prop, Thm};
+use crate::kernel::{Term, Prop};
 use crate::recorder::{add_congr, all_elim, all_intro, and_intro, exists_elim, exists_intro, imp_elim, imp_intro, or_elim, or_intro_left, or_intro_right, refl, sym};
 use crate::order;
 
