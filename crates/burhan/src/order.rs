@@ -7,7 +7,6 @@
 
 use crate::at;
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::*;
 use crate::show::*;
 
 fn split(t: &Thm) -> Result<(Term, Term, Term), Error> {

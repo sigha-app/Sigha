@@ -21,7 +21,6 @@
 //! carry a binder called `m`; the lemmas used at arbitrary terms bind `__m`.
 
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::*;
 
 
 

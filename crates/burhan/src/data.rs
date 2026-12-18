@@ -36,7 +36,6 @@
 //! `induction_on`, cases in `normalize`) instead of one higher-order constant.
 
 use crate::kernel::{self, Error, Term, Prop, Thm};
-use crate::recorder::*;
 use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
 
 /// The most iota steps `normalize` takes before it refuses.
