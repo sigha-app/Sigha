@@ -15,3 +15,4 @@ burhan	--test=monomial_order_key	2
 burhan	--test=rewrite_inside_a_product	1
 burhan	--test=rewrite_named	2
 burhan	--test=route_c	1
+burhan	--test=script_binder	3

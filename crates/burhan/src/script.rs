@@ -73,7 +73,10 @@
 //!   declaration header, and a script has no header, so the goal writes them:
 //!   `forall x. forall y. <body>`. `forall` introduces a `Nat` binder and nothing
 //!   else, because the surface has one sort for terms; the body after the last
-//!   `.` is parsed by the module grammar unchanged.
+//!   `.` is parsed by the module grammar unchanged. The type may be written -
+//!   `forall x : Nat. <body>` is the same goal - and any other name is refused
+//!   there, by name, because a binder of another type would be a different
+//!   language and not a spelling of this one.
 //! - **Unknown fields are refused.** A JSON object with a field this format does
 //!   not have is an error, not something to skip: a field somebody wrote and the
 //!   reader ignored is a step that did not happen.
@@ -181,6 +184,32 @@ pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
             ));
         }
         let after = after[name.len()..].trim_start();
+        // `forall x : Nat.` is the same binder as `forall x.`, written out. The type is
+        // read and checked here rather than carried into the goal: the kernel's binders
+        // are names, and the surface has one sort of term, so a type name is a claim
+        // about what the binder ranges over and the only true one today is `Nat`. A
+        // name the surface does not have is refused here, where the line number is,
+        // rather than left to a goal that would elaborate and mean something else.
+        let after = if let Some(rest) = after.strip_prefix(':') {
+            let rest = rest.trim_start();
+            let ty: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if ty.is_empty() {
+                return Err(ScriptError::Goal(format!(
+                    "the binder `{name}` has a `:` and no type: write `forall {name} : Nat. <term>`"
+                )));
+            }
+            if ty != "Nat" {
+                return Err(ScriptError::Goal(format!(
+                    "the binder `{name}` is `{ty}`, and a script's terms have one sort: `Nat` is the type a binder may be written with, and the surface has no type `{ty}`"
+                )));
+            }
+            rest[ty.len()..].trim_start()
+        } else {
+            after
+        };
         let Some(after) = after.strip_prefix('.') else {
             return Err(ScriptError::Goal(format!(
                 "the binder `{name}` is not closed: write `forall {name}. <term>`"
