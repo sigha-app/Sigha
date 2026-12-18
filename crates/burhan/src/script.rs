@@ -166,8 +166,37 @@ fn syntax(line: usize, message: impl Into<String>) -> ScriptError {
 /// Everything after the last `.` is a term in the module grammar, lowered by the
 /// module's elaborator; nothing about the goal is this file's invention.
 pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
+    parse_goal_typed(text).map(|(goal, _)| goal)
+}
+
+/// The environment a script's goal is read in: the inductive types the surface has,
+/// declared once, here, so the elaborator and the annotation check read the same list.
+///
+/// `Bool` is the one the artifact format already carries - `inductive Bool` with the
+/// constructor `true` - and it is the only type besides the kernel's own `Nat` that a
+/// binder may name. A second environment for the same purpose is how a language ends up
+/// with two answers to one question.
+pub fn surface_env() -> crate::data::Env {
+    let mut env = crate::data::Env::new();
+    env.declare(crate::data::Signature {
+        name: "Bool".to_string(),
+        params: Vec::new(),
+        ctors: vec![crate::data::Ctor { name: "true".to_string(), args: Vec::new() }],
+    })
+    .expect("`Bool` declares: one constructor, and it takes no argument");
+    env
+}
+
+/// The goal, with the type each binder was written with.
+///
+/// The pairs are the annotations the script wrote and nothing else: a binder with no
+/// `:` is a `Nat` and carries no pair, so a reader of this list is reading what the
+/// script said and not what the surface assumed.
+pub fn parse_goal_typed(text: &str) -> Result<(Prop, Vec<(String, String)>), ScriptError> {
+    let env = surface_env();
     let mut rest = text.trim();
     let mut binders: Vec<String> = Vec::new();
+    let mut typed: Vec<(String, String)> = Vec::new();
     while let Some(after) = rest.strip_prefix("forall") {
         // `forallx` is an identifier, not a binder: the word has to end.
         if !after.starts_with([' ', '\t']) {
@@ -201,10 +230,13 @@ pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
                     "the binder `{name}` has a `:` and no type: write `forall {name} : Nat. <term>`"
                 )));
             }
-            if ty != "Nat" {
+            if ty != "Nat" && env.signature(&ty).is_none() {
                 return Err(ScriptError::Goal(format!(
-                    "the binder `{name}` is `{ty}`, and a script's terms have one sort: `Nat` is the type a binder may be written with, and the surface has no type `{ty}`"
+                    "the binder `{name}` is `{ty}`, and the surface has no type `{ty}`: a binder is a `Nat` or one of the inductive types this script's environment declares"
                 )));
+            }
+            if ty != "Nat" {
+                typed.push((name.clone(), ty.clone()));
             }
             rest[ty.len()..].trim_start()
         } else {
@@ -223,12 +255,56 @@ pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
     }
     let term = source::parse_term_text(rest)
         .map_err(|diagnostic| ScriptError::Goal(diagnostic.message))?;
-    let mut prop = crate::elaborate::prop_in(&term, &crate::data::Env::new(), &crate::defs::table())
+    let mut prop = crate::elaborate::prop_in(&term, &env, &crate::defs::table())
         .map_err(ScriptError::Goal)?;
     for name in binders.into_iter().rev() {
         prop = Prop::All(name, Box::new(prop));
     }
-    Ok(prop)
+    Ok((prop, typed))
+}
+
+/// Refuse a split of a binder whose type the split does not know.
+///
+/// `cases` and `induction` read a type's constructors, and the interpreter's split is
+/// the natural numbers': zero and successor. A `Bool` binder split that way would be
+/// proved by a step about a `Nat` - a theorem about something else, and one that closes,
+/// which is worse than a refusal. The annotation is still in hand here, so the refusal
+/// is here, where the script's own words are.
+fn check_splits(
+    steps: &[Tactic],
+    typed: &[(String, String)],
+    goal: &Prop,
+) -> Result<(), ScriptError> {
+    let type_of = |name: &str| typed.iter().find(|(n, _)| n == name).map(|(_, t)| t.as_str());
+    let bound = |goal: &Prop| match goal {
+        Prop::All(name, _) => Some(name.clone()),
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        }
+    };
+    for step in steps {
+        let (what, name) = match step {
+            Tactic::CasesOn(name) => (format!("cases {name}"), name.clone()),
+            Tactic::Cases | Tactic::Induction => match bound(goal) {
+                Some(name) => (
+                    match step {
+                        Tactic::Cases => "cases".to_string(),
+                        _ => "induction".to_string(),
+                    },
+                    name,
+                ),
+                None => continue,
+            },
+            _ => continue,
+        };
+        if let Some(ty) = type_of(&name) {
+            return Err(ScriptError::Step(format!(
+                "`{what}`: the binder `{name}` is `{ty}`, and this step splits a `Nat` into zero and successor; a split of `{ty}` is not a step this surface has, and splitting it as a `Nat` would prove a different statement"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Read a text script.
@@ -261,7 +337,7 @@ pub fn parse_text(text: &str) -> Result<Script, ScriptError> {
             format!("expected the goal line `goal: <term>`, found `{}`", line.trim()),
         ));
     };
-    let goal = parse_goal(goal_text)?;
+    let (goal, typed) = parse_goal_typed(goal_text)?;
     let Some((line_number, line)) = numbered.next() else {
         return Err(syntax(3, "a script lists its steps under `steps:`"));
     };
@@ -288,6 +364,7 @@ pub fn parse_text(text: &str) -> Result<Script, ScriptError> {
             diagnostic.message,
         )
     })?;
+    check_splits(&steps, &typed, &goal)?;
     Ok(Script { goal, steps })
 }
 
@@ -316,7 +393,7 @@ pub fn parse_json(text: &str) -> Result<Script, ScriptError> {
         .find(|(key, _)| key == "goal")
         .and_then(|(_, value)| value.text())
         .ok_or_else(|| syntax(1, "a JSON script states its goal as a string in `goal`"))?;
-    let goal = parse_goal(goal_text)?;
+    let (goal, typed) = parse_goal_typed(goal_text)?;
     let steps_json = fields
         .iter()
         .find(|(key, _)| key == "steps")
@@ -386,6 +463,7 @@ pub fn parse_json(text: &str) -> Result<Script, ScriptError> {
             format!("step {}: {}", diagnostic.span.line, diagnostic.message),
         )
     })?;
+    check_splits(&steps, &typed, &goal)?;
     Ok(Script { goal, steps })
 }
 

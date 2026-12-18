@@ -238,9 +238,11 @@ assume	recorder.rs	d40692d0ab497f4f
 trace_complete	recorder.rs	04c1d44041adafd1
 occurrences	recorder.rs	d702b48d07f0440d
 emission	recorder.rs	043818cf6a53826b
-parse_goal	script.rs	b1f887006b33cb17
-parse_text	script.rs	e4eada2361990c80
-parse_json	script.rs	8337fa2f0545ee3a
+parse_goal	script.rs	9a04e473dea05d1b
+surface_env	script.rs	f128a6b892b34c3c
+parse_goal_typed	script.rs	4f1928bde0aa2342
+parse_text	script.rs	79bb57b07de7b823
+parse_json	script.rs	62ce9a95f2ae7a39
 repeated_sum	show.rs	19dd2523f0b2c39d
 show	show.rs	7786de292632f836
 show_term	show.rs	cbd49449d51d4e3c
