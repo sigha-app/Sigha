@@ -166,6 +166,8 @@ clifford_polarization	script	clifford_polarization	5	closed		the polarization id
 # of naturals, and these three are the laws that make the pair an integer - the
 # common shift, the cancellation that reads a pair back, and the zero.
 eisenstein_norm_multiplicative	script	eisenstein_norm_multiplicative	5	closed		the Eisenstein norm a*a - a*b + b*b is multiplicative: N(a,b)*N(c,d) is N of the product, with the product's coordinates expanded because each is a difference
+eisenstein_units_preserve_norm	script	eisenstein_units_preserve_norm	5	closed		the units of Z[w]: multiplication by w and by w*w change the coordinates and leave a*a - a*b + b*b alone, with the enumeration of the six stated as not proved
+eisenstein_divmod_instance	script	eisenstein_divmod_instance	10	closed		one division with remainder in Z[w] at the divisor 2: the point 3 + 2*w, the corner 1 + w, the remainder 1, and 3*N(remainder) <= N(divisor)
 sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
 sub_pair_cancel	script	sub_pair_cancel	3	closed		the pair (a + b, b) is the integer a
 sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0

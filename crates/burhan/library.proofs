@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 116 entries.
+# 118 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1144,6 +1144,34 @@ script 1
 goal: forall a. forall b. forall c. forall d. ((a*a + b*b)*(c*c + d*d) + a*b*c*d) - ((a*a + b*b)*c*d + a*b*(c*c + d*d)) = (a*a*c*c + a*a*d*d + b*b*c*c + b*b*d*d + a*b*c*d) - (a*a*c*d + a*b*c*c + a*b*d*d + b*b*c*d)
 steps:
   intros
+  identity
+
+=== eisenstein_units_preserve_norm
+source: the units of Z[w] act on the lattice by changes of coordinates that leave the norm alone, and this entry states the two that are not trivial. With w*w = -1 - w, multiplication by w sends a + b*w to -b + (a - b)*w, and multiplication by w*w sends it to (b - a) - a*w; each conjunct is the norm a*a - a*b + b*b before and after that change, written out because a - b cannot be a term. The six units are +-1, +-w and +-w*w: +-1 are the identity and the negation, which move no coordinate, and these two are the rotations by a third of a turn. What this entry does not prove, and cannot in this surface, is that there are exactly six: that every solution of a*a - a*b + b*b = 1 is one of them needs a bounded search over the integers or an order argument, and the surface has neither. So it is the direction that the units have norm 1 and act by norm-preserving coordinate changes, not the direction that nothing else has norm 1.
+state: closed steps=5 aux_vars=2
+script 1
+goal: forall a. forall b. ((a*a + b*b) - (a*b) = (a*a + b*b + a*b) - (2*(a*b))) /\ ((a*a + b*b) - (a*b) = (b*b + a*a + a*a + a*b) - (2*(a*b) + a*a))
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== eisenstein_divmod_instance
+source: one division with remainder in Z[w], in the table's own vocabulary: the divisor is 2, the point is 3 + 2*w, and the corner taken is 1 + w. `R1` and `R2` are the two coordinate remainders - 1 + 2*1 = 3 and 0 + 2*1 = 2 - so the remainder is 1 + 0*w, and `NormZ` reads its norm as 1 and the divisor's as 4. The bound is the hexagonal one, 3*N(remainder) <= N(divisor), which here is 3 <= 4 with the witness 1. This is one instance and not the theorem: the general statement needs the nearest point of 2*Z[w] for an arbitrary point, which is a case split on the two coordinates' remainders, each 0 or 1, and then the norm comparison. The case split is what the surface has not got; `divmod_sandwich_lower` and `divmod_sandwich_upper` show the shape that arithmetic takes once a case is fixed.
+state: closed steps=10 aux_vars=0
+script 1
+goal: ((R1(3, 2, 1, 1) /\ R2(2, 2, 1, 0)) /\ (NormZ(1, 0, 0, 0, 1) /\ NormZ(2, 0, 0, 0, 4))) /\ (3*1 <= 4 (witness 1))
+steps:
+  and_intro
+  and_intro
+  and_intro
+  identity
+  identity
+  and_intro
+  identity
+  identity
+  exists 1
   identity
 
 === sub_shift
