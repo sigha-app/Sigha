@@ -848,3 +848,82 @@ steps:
   exists S(k)
   rewrite right b + k = a
   identity
+
+=== pythagoras
+source: pythagoras (the right angle as a dot product; the premise is spent on both sides and `identity` closes). Measured three ways: with the premise 32 kernel steps and aux 4; without it `identity` refuses with "the two sides are not one polynomial", because the statement is false; and the cross-term identity `(x1*x1+y1*y1) + (x2*x2+y2*y2) + 2*(x1*x2+y1*y2) = (x1+x2)*(x1+x2) + (y1+y2)*(y1+y2)` closes in 5 with no premise and in 6 with the premise carried and unused - that identity holds for every pair of vectors and is not this theorem.
+state: closed steps=32 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. (x1*x2 + y1*y2 = 0) -> ((x1*x1 + y1*y1) + (x2*x2 + y2*y2) = (x1+x2)*(x1+x2) + (y1+y2)*(y1+y2))
+steps:
+  intros
+  rewrite x1*x2 + y1*y2 = 0
+  rewrite right x1*x2 + y1*y2 = 0
+  identity
+
+=== four_norm
+source: four_norm (the identity the triangle route pays): 4*N(x,y) = (2x-y)^2 + 3*y^2 with x = v+k, y = k, written so that no subtraction appears in the statement.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall k. forall v. 4*(k*k + (v+k)*v) = ((v+k)+v)*((v+k)+v) + 3*(k*k)
+steps:
+  intros
+  identity
+
+
+=== sharp_bound_attained
+source: the sharp constant is attained: at the corner point of the fundamental domain the inequality 3*N(r) <= N(beta) is an equality (kd = 1, q = 1, p = 2, form 3, N = 3, so 3*N = 9 = N*N). One step, and this is the whole content of '1/3 cannot be lowered' - not a triviality.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 3*(1*1 + 2*1) = 3*3
+steps:
+  identity
+
+
+=== mixed_form_two_squares
+source: the mixed corner's form as two squares: 4*(p*p + p*q + q*q) = (2p+q)^2 + 3*q^2, the same shape as four_norm at the other two corners of the fundamental parallelogram. This is the line gates/matrix/unclaimed.tsv:24 carries as pending.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall p. forall q. 4*(p*p + p*q + q*q) = (2*p+q)*(2*p+q) + 3*(q*q)
+steps:
+  intros
+  identity
+
+
+=== region_sharp_a
+source: the sharp corner, region A: a >= 2b and N >= 2a-b, so a = 2b+q and N = 3b+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall b. forall q. forall r. 3*((2*b+q)*(2*b+q) + b*b) + ((3*b+q)*q + 2*r*(3*b+2*q) + r*r) = (3*b+2*q+r)*(3*b+2*q+r) + 3*((2*b+q)*b)
+steps:
+  intros
+  identity
+
+
+=== region_sharp_b
+source: the sharp corner, region B: b <= a <= 2b with b = u+s, so a = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall u. forall s. forall k. 3*((u+2*s)*(u+2*s) + (u+s)*(u+s)) + (((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+2*s) + (u+s))) = (2*u+3*s+k)*(2*u+3*s+k) + 3*((u+2*s)*(u+s))
+steps:
+  intros
+  identity
+
+
+=== region_sharp_c
+source: the sharp corner, region C: b >= 2a and N >= 2b-a, the mirror of A, so b = 2a+q and N = 3a+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall q. forall r. 3*((a*a) + (2*a+q)*(2*a+q)) + ((a + (2*a+q))*q + 2*r*(3*a+2*q) + r*r) = (3*a+2*q+r)*(3*a+2*q+r) + 3*((2*a+q)*a)
+steps:
+  intros
+  identity
+
+
+=== region_sharp_d
+source: the sharp corner, region D: a <= b <= 2a with a = u+s, the mirror of B, so b = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall u. forall s. forall k. 3*((u+s)*(u+s) + (u+2*s)*(u+2*s)) + (((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+s) + (u+2*s))) = (2*u+3*s+k)*(2*u+3*s+k) + 3*((u+s)*(u+2*s))
+steps:
+  intros
+  identity

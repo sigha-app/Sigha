@@ -48,3 +48,13 @@ The shape, if someone builds it:
 That is a change to the assembly, so it wants a calm run with nothing else in flight.
 The cell that justifies it is `add/injective` (`add_cancel`, `forall x y d. x + d = y + d
 -> x = y`), which is `owed` with that reason until the frame change lands.
+
+## Isolation: no entry states `x = E` with `x` absent from `E`
+
+The library holds no relation that isolates a variable, so nothing can be removed by
+rewriting with one: 80 variables over 43 entries, 0 isolable. The refusals are
+counted - 49 where both sides mention it, 11 where it sits inside an `exists`, 7
+where the other side mentions it, 4 where the side is not the name, 4 only in a
+hypothesis, 2 only under hypotheses, 2 a disjunct, 1 a conjunct - and of 3,170 pair
+candidates none survived. The tool that measured this is gone and the number stays
+here, so the next person does not rebuild it to learn the same thing.

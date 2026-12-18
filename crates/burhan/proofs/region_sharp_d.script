@@ -1,0 +1,5 @@
+script 1
+goal: forall u. forall s. forall k. 3*((u+s)*(u+s) + (u+2*s)*(u+2*s)) + (((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+s) + (u+2*s))) = (2*u+3*s+k)*(2*u+3*s+k) + 3*((u+s)*(u+2*s))
+steps:
+  intros
+  identity

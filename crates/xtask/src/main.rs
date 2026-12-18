@@ -172,17 +172,16 @@ fn main() {
                  required checks are the only automatic barrier, and they run after the push \
                  rather than before it."
             );
-            eprintln!("xtask: every check it ran is still here, one command each:");
-            eprintln!("  cargo xtask tables --check              the six checks that read the tree against a list");
-            eprintln!("  cargo xtask mutate --check              the mutation run");
-            eprintln!("  cargo xtask fuzz                        every reader, every crash ever found");
-            eprintln!("  cargo xtask harness-checks              the harness binaries");
-            eprintln!("  cargo xtask warnings                    distinct warnings against the pin");
+            eprintln!("xtask: every check it ran is still here, one command each, and this");
+            eprintln!("xtask: list is `push::GATES` rather than a second copy of it:");
+            for gate in push::GATES {
+                eprintln!("  cargo xtask {gate}");
+            }
             eprintln!("  cargo xtask git-identity --trailers     the trailers on the commits ahead of main");
-            eprintln!("  cargo xtask memory-graph --check        the edge list and MEMORY.md");
-            eprintln!("  cargo xtask ra-real --fail-on-errors    the bar a landing is measured by");
-            eprintln!("  cargo xtask clippy --check              the clippy count, the cast list, and the documents");
-            eprintln!("xtask: nothing runs them for you, and nothing refuses a push over them.");
+            eprintln!("  cargo test --workspace --no-run         every test target compiles");
+            eprintln!("xtask: `cargo xtask push` runs the list above, writes the `Gates:` line");
+            eprintln!("xtask: from the same constant, and pushes only when every one passes.");
+            eprintln!("xtask: a plain `git push` runs none of them and writes no trailer.");
             std::process::exit(2);
         }
         Some("harness-checks") => std::process::exit(gates::harness_checks()),
