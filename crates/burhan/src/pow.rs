@@ -9,7 +9,6 @@
 use crate::at;
 use crate::close;
 use crate::kernel::{Error, Term, Prop, Thm};
-use crate::recorder::*;
 
 /// The heading `show::report` prints this module under.
 pub const LABEL: &str = "derived about powers";
