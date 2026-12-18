@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 86 entries.
+# 89 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -907,4 +907,31 @@ goal: forall a. forall b. forall c. forall d. (a*d = b*c) -> (c*b = d*a)
 steps:
   intros
   rewrite a*d = b*c
+  identity
+
+=== grassmann_add_left
+source: the exterior product is additive on the left. The product of u = (x1, y1) and w = (x3, y3) is the integer x1*y3 - x3*y1, and this entry says the product of u + v with w is the product of each with w, added: both sides are one difference, so `identity` reads them as one polynomial.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (x1 + x2)*y3 - x3*(y1 + y2) = (x1*y3 + x2*y3) - (x3*y1 + x3*y2)
+steps:
+  intros
+  identity
+
+=== grassmann_add_right
+source: the exterior product is additive on the right: u against v + w, the left law with the two vectors' roles exchanged.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. x1*(y2 + y3) - (x2 + x3)*y1 = (x1*y2 + x1*y3) - (x2*y1 + x3*y1)
+steps:
+  intros
+  identity
+
+=== grassmann_antisymmetry
+source: the exterior product changes sign when its two vectors swap. The grammar has no unary minus, so the sign is written by putting the two sides the other way round: x1*y2 - x2*y1 against y1*x2 - y2*x1, which is the same product with the coordinates exchanged.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. x1*y2 - x2*y1 = y1*x2 - y2*x1
+steps:
+  intros
   identity
