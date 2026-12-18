@@ -119,16 +119,14 @@ pub const LABEL: &str = "derived";
 
 /// A proposition as one line of text.
 ///
-/// **What this prints is written down in other files.** `gates/contracts.tsv`
-/// carries the line `burhan-contracts` printed for every contract the readers
-/// rest on, and `catalogue` prints statements into the index. A change to the
-/// text below is a change to every file generated from it, so those files are
-/// regenerated in the same commit and not in the one after: on 15 December a
+/// **What this prints is written down in other files.** `gates/probes.tsv` holds
+/// the statements the probe gate re-derives, and a change to the text below moves
+/// them. A change here is a change to every file generated from it, so those files
+/// are regenerated in the same commit and not in the one after: on 15 December a
 /// fix that kept the successor on the remainder (`S(r) + w = k` where the line
 /// said `r + w = k`) landed without its table, and eighteen contract rows in
 /// `crates/sigha-codecs` and `crates/sigha-formats` then named a statement the
-/// function did not prove - red on `main` for the next three hours. Run
-/// `cargo xtask contracts --check` before you commit a change here.
+/// function did not prove - red on `main` for the next three hours.
 pub fn show(p: &Prop) -> String {
     // Printed so that `script::parse_text` reads it back as the same
     // proposition: a conjunction is `/\\` and not `and`, and a side is printed
@@ -202,8 +200,7 @@ use crate::term_ops::{add_parts, mul_parts, apply_parts};
 // One `cell!` per column, in the order the matrix prints them. A pull request
 // that proves something about `add` edits this block and no other file, which
 // is the point: the matrix was one tsv that every theorem pull request edited.
-// `cargo xtask matrix --check` refuses a cell declared twice, a malformed one,
-// and one the generated page does not carry.
+// A cell declared twice or malformed is a compile error, not a gate's finding.
 // ---------------------------------------------------------------------------
 
 cell! {
@@ -322,8 +319,7 @@ cell! {
 // One `cell!` per column, in the order the matrix prints them. A pull request
 // that proves something about `mul` edits this block and no other file, which
 // is the point: the matrix was one tsv that every theorem pull request edited.
-// `cargo xtask matrix --check` refuses a cell declared twice, a malformed one,
-// and one the generated page does not carry.
+// A cell declared twice or malformed is a compile error, not a gate's finding.
 // ---------------------------------------------------------------------------
 
 cell! {

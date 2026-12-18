@@ -1,6 +1,5 @@
 # the key drops the message text: write  assert!(n <= 32, );  not the full assert, or the
 # row reads as new while the one you wrote reads as gone
-crates/burhan/src/bounds.rs|cmp|if bits == 0 || bits >= 127 {	format: a field wider than 126 bits has no top in u128, and bounds::top refuses the width instead of proving a claim about a number the checker cannot hold
 crates/burhan/src/kernel.rs|checked|Term::Lit(n) => match n.checked_add(1) {	none: unrecorded
 crates/burhan/src/kernel.rs|checked|depth = depth.checked_add(1)?;	none: unrecorded
 crates/burhan/src/kernel.rs|checked|let c = c1.checked_mul(*c2)?;	none: unrecorded
@@ -42,9 +41,6 @@ crates/sigha-audio/src/lib.rs|cmp|if scaled >= max { i32::MAX } else if scaled <
 crates/sigha-base/src/buf.rs|checked|.checked_add(n)	none: unrecorded
 crates/sigha-base/src/color.rs|cmp|if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 crates/sigha-base/src/color.rs|cmp|if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
-crates/sigha-claims/src/lib.rs|cmp|CEILING <= <$fits as $crate::Field>::MAX,	not-a-limit: a compile-time check that a claim's ceiling fits the field it names, not a limit on what the tool accepts
-crates/sigha-claims/src/lib.rs|cmp|REFUSED <= <$fits as $crate::Field>::MAX,	not-a-limit: a compile-time check that a floor claim's refused value fits the field it names, not a limit on what the tool accepts
-crates/sigha-claims/src/row.rs|cmp|c if (c as u32) < 0x20 => {	not-a-limit: an escape for the control characters a JSON string cannot hold, not a limit on what the tool accepts
 crates/sigha-codecs/src/media/audio/wav.rs|checked|if dlen.saturating_add(60) > u32::MAX as u64 { return err( ); }	none: unrecorded
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if chroma > 3 {	format: intra_chroma_pred_mode is 0..=3 (Table 9-4), and a fourth value names a plane layout this reader has no table for, so it refuses instead of decoding the wrong plane
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if mb_type > 25 {	format: the I-slice macroblock types end at 25 (Table 7-11); past it the value is a P or B type in an I slice, which is a stream the decoder would read as the wrong macroblock
@@ -649,18 +645,3 @@ crates/sigha-text/src/bidi.rs|checked|let replacement = match k.checked_sub(1).a
 
 crates/burhan/src/script.rs|cmp|other if other < CONTROL_LIMIT => {	format: a JSON string carries a control character escaped or not at all, and the boundary is the format's (RFC 8259 starts its unescaped set at 0x20) and not a width this reader chose
 crates/burhan/src/script.rs|cmp|if other < SEQUENCE_LIMIT {	format: below 0x80 a UTF-8 character is the byte itself and at or above it a sequence starts, so the boundary is the encoding's and the reader follows it rather than picking a length
-crates/burhan/src/preimage.rs|checked|Some(Eisenstein { a: ac.checked_sub(bd)?, b: ad.checked_add(bc)?.checked_sub(bd)? })	none: unrecorded
-crates/burhan/src/preimage.rs|checked|Some(Eisenstein { a: self.a.checked_add(other.a)?, b: self.b.checked_add(other.b)? })	none: unrecorded
-crates/burhan/src/preimage.rs|checked|Some(Eisenstein { a: self.a.checked_neg()?, b: self.b.checked_neg()? })	none: unrecorded
-crates/burhan/src/preimage.rs|checked|Some(Eisenstein { a: self.a.checked_sub(other.a)?, b: self.b.checked_sub(other.b)? })	none: unrecorded
-crates/burhan/src/preimage.rs|checked|Some(Eisenstein { a: self.a.checked_sub(self.b)?, b: self.b.checked_neg()? })	none: unrecorded
-crates/burhan/src/preimage.rs|checked|aa.checked_sub(ab)?.checked_add(bb)	none: unrecorded
-crates/burhan/src/preimage.rs|checked|let aa = self.a.checked_mul(self.a)?;	none: unrecorded
-crates/burhan/src/preimage.rs|checked|let ab = self.a.checked_mul(self.b)?;	none: unrecorded
-crates/burhan/src/preimage.rs|checked|let ac = self.a.checked_mul(other.a)?;	none: unrecorded
-crates/burhan/src/preimage.rs|checked|let ad = self.a.checked_mul(other.b)?;	none: unrecorded
-crates/burhan/src/preimage.rs|checked|let bb = self.b.checked_mul(self.b)?;	none: unrecorded
-crates/burhan/src/preimage.rs|checked|let bc = self.b.checked_mul(other.a)?;	none: unrecorded
-crates/burhan/src/preimage.rs|checked|let bd = self.b.checked_mul(other.b)?;	none: unrecorded
-crates/burhan/src/preimage.rs|cmp|if radius > MAX_RADIUS {	none: unrecorded
-crates/burhan/src/preimage.rs|cmp|if scanned >= MAX_CANDIDATES {	none: unrecorded

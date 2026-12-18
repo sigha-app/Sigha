@@ -9,5 +9,3 @@
 #
 # Read by `cargo xtask generated --check`. One path per line.
 .github/LANES.md
-gates/matrix/burhan-statements.tsv
-gates/matrix/burhan.tsv

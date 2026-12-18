@@ -25,7 +25,6 @@ check names the command and the tree it ran on.
 | the trailers on the commits ahead of main | `cargo xtask git-identity --trailers` |
 | the edge list parses, and `MEMORY.md` matches it | `cargo xtask memory-graph --check` |
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
-| the trust counter: the five states of every function in the input surface, and the change in each cell since the pin in `gates/trust/matrix.tsv` | `cargo xtask trust --check` |
 
 ### What a machine can and cannot run, said once
 
@@ -83,50 +82,18 @@ The right way: run the ancestry check on a complete clone or after
 `git fetch --deepen`, and when the claim matters run the thing itself - build the
 binary and run it - which cannot answer a question it did not ask.
 
-### Four rules the counters enforce
-
-**A key names one site.** Every row in `gates/contracts.tsv`, `gates/trust/edges.tsv` and
-`gates/trust/guards.tsv` is matched to a function by its path from the workspace root,
-exactly. A suffix is not a key: `src/pdf_text.rs` is the root crate's file and also the
-tail of `crates/sigha-formats/src/pdf_text.rs`, so a row written that way covered two
-functions, and the two counters reported different numbers for the same tree until it was
-found. A row whose key does not name exactly one function is refused, and the repair is
-the full path rather than a looser match.
-
-**A change that adds a function names it in the same change.** `CLAIM_PIN` counts the
-functions in the input surface with neither a claim nor a reason, and it only falls. A
-repair that adds a helper and then raises the pin by the helpers it added turns the
-ratchet into a staircase that climbs: the number ends up higher than it started without
-anybody deciding to raise it. A function added by a repair carries a `claim!` or a
-`no-claim:` reason in the commit that adds it - if the repair adds three, all three are
-named there - and the pin does not move.
-
-**A measurement by a number and a measurement by a class rule are never added.** The
-measured state is printed in two columns for that reason: `measured-number` is a record
-that states the bound itself, and `measured-class` is a rule that reads the shape of a
-body and states no bound. The ratio is computed over each separately and printed twice.
-A rule that reads shape can be right about a function whose behaviour nobody measured, and
-summing the two would let it pass for a number - which is the one thing the ratio exists
-to prevent.
-
-**A number that falls says why, on its own line.** The trust counter prints a count and
-its change together, and when the fall is a classification - a site that moved from the
-debt columns into the edge column, which is a record and not work - the line says so in
-as many words. A fall that needs a footnote to be honest is a fall that gets read as
-progress.
-
-### Two commands, nine checks
+### Two commands, six checks
 
 Six of the checks above are the same shape - walk the tree, compare what it
 found with a file in git, refuse a disagreement in either direction - and they
 cost the same order of time. Measured on one core on 12 December 2026 on
-`27bf695`: laws 18.0 s, matrix 3.4 s, fixtures 2.3 s, checks-wired 0.9 s, lanes
-0.9 s, generated 0.8 s. They are one command, `cargo xtask tables --check`, and
-they were already paying that time one after another inside one workflow step.
+`27bf695`: laws 18.0 s, fixtures 2.3 s, checks-wired 0.9 s, lanes 0.9 s,
+generated 0.8 s; `probes` joined them after that measurement. They are one
+command, `cargo xtask tables --check`, and they were already paying that time one
+after another inside one workflow step.
 
 Three more read clippy. `clippy-sites` counts the sites and pins nothing,
 `casts` checks the proven narrowings against `gates/laws/casts.txt`, and
-| the functions in the input surface with neither a claim nor a reason, against `CLAIM_PIN` | `cargo xtask claims` |
 `clippy-pin-scan` reads the documents. `casts` needs
 `-W clippy::cast_possible_truncation` and a run without it finds none of them, so
 the two compiles were two full passes over the same workspace. They are one pass
@@ -415,40 +382,6 @@ denying it fails on its own, on the line that carries it.
 `cargo xtask clippy-pin-scan` still reads the documents: a document that states a
 count of its own has to state the one this run measured.
 
-### The claim pin
-
-Every function in the input surface, which is the code that takes bytes from
-outside: the format readers and writers, the decoders, the parsers and the
-containers. The list of crates is in `crates/xtask/src/claims.rs` with the reason
-each one is in it, and the window, the demo and the build tooling are not on it.
-
-The crate list is checked against the workspace rather than kept by hand: every
-member of the root `Cargo.toml` has a row saying in or out with the reason, a
-member with no row fails, and a row for a crate the workspace no longer has
-fails too.
-
-A function there says one of two things. It carries `claim!(...)`, the macro from
-`crates/sigha-claims`, or a doc line `no-claim: <the specific reason>` above it,
-for a function that has no claim to make yet.
-
-A claim says which of three kinds it is, in the row itself, and there is no
-fourth: `proven: <theorem>`, a proof in `crates/burhan` that the code cites;
-`described: <file>#<row>`, a measured row that carries the equation, the
-residuals, the point held out of the fit, the range and the bound, and says in
-its own text that it is not a proof; or `unknown: <the reason it is not known
-yet>`. A claim with none of the three fails, and so does one that says two.
-`cargo xtask claims` counts the three on every run, including the zeroes. A function with neither fails
-`cargo xtask claims`, and so does a marker whose reason is a placeholder: the
-reason has to say what would have to be known first, in a sentence a reader can
-check. The count of functions with neither is `CLAIM_PIN`, checked in both
-directions like the clippy pin, so it may only go down.
-
-What the pin cannot see is a swap. Delete one silent function, add another, and
-the count is unchanged, so the gate stays green. A row per function would catch
-it and would grow with the repository, which is the debt the marker exists to
-avoid paying twice; the count is the trade, and it catches a net addition, which
-is what new code is.
-
 ### What these checks do not cover
 
 They run on this machine, on Linux. CI runs the suite on Windows and macOS,
@@ -597,9 +530,9 @@ first time. The rule is one line and it was paid for twice in one morning on
 13 December, both times by a green local check that was run before the amend
 rather than after it:
 
-- `7cdf756` regenerated `docs/code-map.md` and folded it in with `--amend`
-  without adding the path to `Files:`, and the gate refused the pull request on
-  `touches docs/code-map.md, which its message does not name`.
+- `7cdf756` regenerated the code map and folded it in with `--amend` without
+  adding the path to `Files:`, and the gate refused the pull request because the
+  message did not name the path the amend added.
 - `ea281eb` is the same commit after the `Files:` line was corrected, which is
   what a re-run of `cargo xtask git-identity --trailers --range <base>..HEAD`
   would have said before the push.
@@ -641,14 +574,14 @@ a night after that paragraph was written and the conflicts did not stop: measure
 12 December, 47 of the 50 open pull requests conflicted on it, and taking it and the
 two generated matrix files out of git took the clean rebases from 1 to 14.
 
-`docs/lanes.md` kept those hand-written rows for a night and is gone: a file that
-copies what git already holds is a file to maintain for nothing, and the history it
-held is in the history. `cargo xtask generated --check` fails if it comes back,
-along with the other files that are a function of the tree, so the copy cannot
-quietly return. What those rows carried that the generated page did not is the
-prose in the parentheses - why the lane exists, what it decided - and that has a
-home in the commit: an optional `Lane-note:` trailer, printed in the row it belongs
-to.
+The hand-written rows were kept in a page of their own for a night, and that page
+is gone: a file that copies what git already holds is a file to maintain for
+nothing, and the history it held is in the history. `cargo xtask generated
+--check` fails if it comes back, along with the other files that are a function of
+the tree, so the copy cannot quietly return. What those rows carried that the
+generated page did not is the prose in the parentheses - why the lane exists, what
+it decided - and that has a home in the commit: an optional `Lane-note:` trailer,
+printed in the row it belongs to.
 
 ```
 Lane: burhan-tiff-claims
@@ -663,12 +596,9 @@ The matrix's cells are not a file: each one is a `cell!` declaration in
 `crates/burhan/src`, beside the theorem it is about, so a pull request that proves
 something edits the file it already edits and the 66 cells no longer meet in one
 tsv. Measured on 12 December, every merge conflict across the 34 open pull requests
-was in a shared data file - `gates/matrix/burhan.tsv`, `gates/laws/*.txt`,
-`docs/lanes.md` - and none was in code. The two lists beside the cells
-(`unclaimed.tsv`, `unbound-tests.tsv`) and the records of what a proof corrected
-(`burhan-records.tsv`) stay in git, because a person writes them. The page and the
-statements file `cargo xtask matrix` derives from all of it are written to
-`target/matrix/` and published the same way.
+was in a shared data file - the matrix tsv, `gates/laws/*.txt`, the lane page - and
+none was in code. The command that read those declarations and wrote the matrix
+page is gone with the table it wrote.
 
 The trailer is what a person needs, and it is checked: every commit a lane hands
 over carries `Lane:` and `Checked-by:`. What the checker no longer does is compare

@@ -3,7 +3,7 @@
 //!
 //! They live here rather than beside one check because a check that calls a
 //! function in another check's module is read by `checks-wired` as a check that
-//! runs it. `cargo xtask catalogue` uses both, and it runs neither `graph` nor
+//! runs it. The commands that read the tree use both, and none of them runs `graph` nor
 //! `matrix`: it only wants the same answer they get.
 //!
 //! One implementation each. Two implementations of the same sum would

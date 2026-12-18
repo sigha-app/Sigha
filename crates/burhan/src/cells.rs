@@ -7,27 +7,18 @@
 //! string reaches whatever reads the table. The framework is بيّنة (bayyina), and
 //! in this tree it is this module.
 //!
-//! Why a declaration and not a data file: the matrix was
-//! `gates/matrix/burhan.tsv`, 66 cells in one file, and every theorem pull
-//! request edited it. Measured on 12 December, every merge conflict across the 34
-//! open pull requests was in a shared data file - that tsv, `gates/laws/*.txt`,
-//! `docs/lanes.md` - and none was in code. A declaration that sits beside the
-//! theorem is a line the branch that proves it already touches, so two branches
-//! that prove different things stop meeting in one file.
+//! Why a declaration and not a data file: the cells were 66 rows of one tsv, and
+//! every theorem pull request edited it. Measured on 12 December, every merge
+//! conflict across the 34 open pull requests was in a shared data file, and none
+//! was in code. A declaration that sits beside the theorem is a line the branch
+//! that proves it already touches, so two branches that prove different things
+//! stop meeting in one file.
 //!
 //! Why a source scan and not a linker section: collecting the declarations at run
 //! time would take `inventory` or `linkme`, and this tree does not take
-//! third-party code. The reader is `cargo xtask matrix`, which reads these
-//! invocations out of the source and refuses a malformed one, a cell declared
-//! twice, and a declaration the generated page does not carry.
-//!
-//! The words below are the whole vocabulary, and they are written twice: once
-//! here, where a declaration that uses one the type does not have fails to
-//! compile, and once in `crates/xtask/src/matrix.rs`, where a declaration that
-//! uses one the page cannot print is refused. Two lists that disagree cannot be
-//! silent, because both read the same 66 declarations on every run: a word added
-//! here and not there is refused by the check, and a word removed here and left
-//! there does not compile.
+//! third-party code. The reader was `cargo xtask matrix`, and it left the tree
+//! with the table it wrote: what stays is the vocabulary below, which is the
+//! whole of what a declaration may say.
 
 /// The four states a cell can be in.
 ///
@@ -47,8 +38,8 @@ pub enum State {
     /// The claim stands and its witness is not in the tree: the test that showed
     /// it stopped compiling when the proof library left at `333e7b89`. It is not
     /// `proved` (nothing in the tree shows it) and not `unwritten` (somebody wrote
-    /// it and proved it once); the record of what was lost is the row in
-    /// `gates/matrix/removed-tests.tsv` that every `owed` cell has to name.
+    /// it and proved it once), so an `owed` cell carries the name of the test that
+    /// was lost.
     Owed,
 }
 
@@ -110,8 +101,7 @@ pub enum Shape {
 /// a line say a function is there; they say nothing about whether it still proves
 /// what the cell claims, so a proof that was edited into proving something else
 /// left the cell reading `proved`. The digest is computed from the function's own
-/// text by `cargo xtask matrix --print-digests`, and `matrix --check` recomputes
-/// it from the tree on every run.
+/// text, and a checker recomputes it from the tree rather than trusting the copy.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Evidence {
     Theorem { name: &'static str, file: &'static str, line: u32, digest: &'static str },
@@ -379,7 +369,7 @@ pub const fn bound(name: &'static str) -> Bound {
 }
 
 // The six rows, and what the tree has for each. `why` is the lemma or the reason
-// there is none; `cargo xtask matrix` reads these and prints them with the rows.
+// there is none.
 
 row_bound! {
     row: "add",

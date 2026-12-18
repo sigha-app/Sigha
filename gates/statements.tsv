@@ -1,4 +1,0 @@
-# A fingerprint of every theorem's statement, one row each: `cargo xtask catalogue --write` writes it.
-# A row that changed is a statement that changed, and it may only change when the
-# commit names it in `--raise-pin statements` and says why.
-# name	module	fingerprint

@@ -871,11 +871,17 @@ mod tests {
     /// half-check with the other.
     #[test]
     fn a_trailer_that_names_two_gates_is_missing_the_rest() {
-        let (missing, invented) = gate_names("laws,matrix");
+        // Two names that are gates of the push, from the list itself: a literal
+        // here went stale twice, once when `matrix` left the tree and once when
+        // `graph` stopped having a check mode.
+        let line = crate::push::gates_line();
+        let names: Vec<&str> = line.strip_prefix("Gates: ").expect("the line names the trailer").split(',').collect();
+        let two = format!("{},{}", names[0], names[1]);
+        let (missing, invented) = gate_names(&two);
         assert!(invented.is_empty(), "nothing invented: {invented:?}");
-        assert!(missing.contains(&"tables".to_string()));
-        assert!(missing.contains(&"graph".to_string()));
-        assert!(!missing.contains(&"laws".to_string()));
+        assert!(!missing.contains(&names[0].to_string()), "{} is named", names[0]);
+        assert!(!missing.contains(&names[1].to_string()), "{} is named", names[1]);
+        assert!(missing.len() + 2 == names.len(), "every other gate is missing: {missing:?}");
     }
 
     /// A base the clone can resolve and that is not an ancestor of the head is what

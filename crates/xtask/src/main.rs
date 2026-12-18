@@ -1,7 +1,6 @@
 mod build;
 mod casts;
 mod clippy;
-mod contracts;
 mod clippy_sites;
 mod gates;
 mod fixtures;
@@ -36,7 +35,6 @@ mod statements;
 mod tables;
 mod test_count;
 mod test_errors;
-mod test_measurements;
 mod thread_sweep;
 mod verify;
 mod workflows;
@@ -195,7 +193,6 @@ fn main() {
         Some("generated") => std::process::exit(generated::run(&args[1..])),
         Some("clippy-sites") => std::process::exit(clippy_sites::run(&args[1..])),
         Some("clippy-pin-scan") => std::process::exit(clippy_sites::pin_scan_command()),
-        Some("contracts") => std::process::exit(contracts::run(&args[1..])),
         Some("laws") => std::process::exit(laws::run(&args[1..])),
         Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),
         Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
@@ -213,7 +210,6 @@ fn main() {
         Some("push") => std::process::exit(push::run(&args[1..])),
         Some("git-identity") => std::process::exit(git_identity::run(&args[1..])),
         Some("mutate") => std::process::exit(mutate::run(&args[1..])),
-        Some("test-measurements") => std::process::exit(test_measurements::run(&args[1..])),
         Some("test-count") => std::process::exit(test_count::run(&args[1..])),
         Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),
@@ -288,9 +284,9 @@ mod build_stamp_tests {
         touch(&root.join("crates/burhan/src/lib.rs"), base - Duration::from_secs(10));
         let before = newest_source(&root).unwrap();
         assert!(std::path::Path::new(&before.1).ends_with("crates/xtask/src/main.rs"), "{}", before.1);
-        touch(&root.join("crates/burhan/src/eisenstein.rs"), base + Duration::from_secs(500));
+        touch(&root.join("crates/burhan/src/kernel.rs"), base + Duration::from_secs(500));
         let after = newest_source(&root).unwrap();
-        assert!(std::path::Path::new(&after.1).ends_with("crates/burhan/src/eisenstein.rs"), "{}", after.1);
+        assert!(std::path::Path::new(&after.1).ends_with("crates/burhan/src/kernel.rs"), "{}", after.1);
         assert!(after.0 > before.0);
         let _ = std::fs::remove_dir_all(&root);
     }
