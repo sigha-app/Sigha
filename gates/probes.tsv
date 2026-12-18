@@ -108,6 +108,9 @@ hexagon_rhombus_plus_triangle	script	hexagon_rhombus_plus_triangle	7	closed		the
 hexagon_rectangle_two_triangles	script	hexagon_rectangle_two_triangles	9	closed		a hexagon that is a rectangle 2-3-5-6 plus the caps 1-2-6 and 3-4-5: the six-edge shoelace equals the rectangle's doubled area plus the two caps'
 kronecker_mixed_product_11	script	kronecker_mixed_product_11	17	closed		the mixed-product property of the Kronecker product at one entry: row (1,1) column (1,1) of (A kron B)(C kron D) equals the matching entry of (A C) kron (B D)
 tangent_addition_composition	script	tangent_addition_composition	3	closed		the angle-addition law carried as a polynomial: the new numerator and denominator are again a circle point
+kronecker_mixed_product_12	script	kronecker_mixed_product_12	17	closed		the mixed-product property at entry (1,4) of the 4x4: row (1,1) against column (2,2), the dot product of four monomials against the product of two 2x2 dot products
+kronecker_mixed_product_21	script	kronecker_mixed_product_21	17	closed		the mixed-product property at entry (4,1) of the 4x4: row (2,2) against column (1,1)
+kronecker_mixed_product_22	script	kronecker_mixed_product_22	17	closed		the mixed-product property at entry (4,4) of the 4x4: row (2,2) against column (2,2), completing the four corners with the (1,1) entry
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
