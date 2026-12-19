@@ -2285,7 +2285,7 @@ steps:
   identity
 
 === edge_le_swap
-source: the sum inside an inequality swaps sides: from `u + v <= M` conclude `v + u <= M`. The witness is the same number, and the only step is the commutation, spent with `rewrite_in` on the hypothesis because `assumption` compares trees and `u + v` and `v + u` are two of them. THIS ENTRY EXISTS BECAUSE `le_congr_left` CANNOT DO IT: that entry concludes `exists t. b + t = c` and its binder is `t`, so the inequality it produces is not the `exists k. ...` a `<=` written here elaborates to, and `imp_elim` refuses a goal and an arrow that print the same. WHAT THIS DOES NOT SAY: it says nothing about a sum on the right side; that is `edge_le_swap_right`.
+source: the sum inside an inequality swaps sides: from `u + v <= M` conclude `v + u <= M`. The witness is the same number, and the only step is the commutation, spent with `rewrite_in` on the hypothesis because `assumption` compares trees and `u + v` and `v + u` are two of them. A `le`-valued result must bind `k`. `(witness t)` is display only, not naming: writing `(x <= y (witness t))` still produces `Exists("k", ...)`, so the result cannot be composed as a premise of another `<=`. Entries that bound `t` were not composable and were renamed to `k`. WHAT THIS DOES NOT SAY: it says nothing about a sum on the right side; that is `edge_le_swap_right`.
 state: closed steps=16 aux_vars=3
 script 1
 goal: forall u. forall v. forall M. (u + v <= M (witness kk)) -> (v + u <= M (witness w))
