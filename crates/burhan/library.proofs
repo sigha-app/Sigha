@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 201 entries.
+# 203 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -3170,3 +3170,23 @@ steps:
   rewrite right kk = q0*S(N) + r0
   identity
   assumption
+
+=== le_parallelogram_upper
+source: the upper half of the parallelogram bound, written in the witness's own letters: with `b + j = a` the minus-form norm at `(a,b)` is at most `a*a`, and the same inequality without a difference is `3*(a*a + b*b) <= 3*(a*a) + 3*((b+j)*b)`. THE HYPOTHESIS IS NOT SPENT BY THE PROOF, and that is deliberate: `3*(a*a+b*b) + 3*(b*j) = 3*(a*a) + 3*((b+j)*b)` is one polynomial once `(b+j)*b` is multiplied out, so the sentence is an identity and `identity` closes it. The equation `b+j=a` is in the statement because the caller is the one who has it, and the transport it needs - `(b+j)*b` to `a*b` - is one rewrite at the use site, not a step here. WHAT THIS DOES NOT SAY: it is the half where `b <= a`, and the other half is `le_parallelogram_lower`. It says nothing about `N` or a modulus; it bounds the norm by `a*a` and leaves the `a*a < N*N` part to the caller who knows `a < N`.
+state: closed steps=6 aux_vars=3
+script 1
+goal: forall a. forall b. forall j. (b + j = a) -> (3*(a*a + b*b) <= 3*(a*a) + 3*((b+j)*b) (witness k))
+steps:
+  intros
+  exists (3*(b*j))
+  identity
+
+=== le_parallelogram_lower
+source: the other half of the parallelogram bound, and the same sentence with `a` and `b` exchanged: with `a + j = b` the minus-form norm at `(a,b)` is at most `b*b`, written without a difference as `3*(a*a + b*b) <= 3*(b*b) + 3*(a*(a+j))`. The witness is `3*(a*j)`, and the identity is the same multiplication of `a*(a+j)` - the hypothesis is carried and not spent, for the reason `parallelogram_upper` gives. THE TWO HALVES TOGETHER ARE THE WHOLE BOUND: `le_total` decides which one holds, and neither needs the comparison inside its own proof. WHAT THIS DOES NOT SAY: it does not combine the halves; a caller with a comparison makes two citations, and the disjunction is the caller's.
+state: closed steps=6 aux_vars=3
+script 1
+goal: forall a. forall b. forall j. (a + j = b) -> (3*(a*a + b*b) <= 3*(b*b) + 3*(a*(a+j)) (witness k))
+steps:
+  intros
+  exists (3*(a*j))
+  identity
