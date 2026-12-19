@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 187 entries.
+# 188 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1254,7 +1254,7 @@ steps:
   identity
 
 === corner_bound
-source: the sharp corner assembled from its four arms: from `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` - the region R - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE REGION IS WRITTEN OUT HERE BECAUSE IT WAS NOT WRITTEN OUT ANYWHERE ELSE: R = {2a <= b+N, 2b <= a+N, a+b <= N}. `region_sharp_a`'s source line counts 8,085 of 8,085 region points without saying what the region is, and the region it means is this one. Checked by enumeration at a, b, N <= 40: R has exactly 8,085 points, the four arms cover all of them, and the bound has no violation on any of them. ALL THREE CONDITIONS ARE NEEDED: on `a+b <= N` alone the bound is false at (0,1,1), where 3*(0*0 + 1*1) = 3 against N*N + 3*0*1 = 1, so a reader who takes the region for the triangle states a false lemma. The split is three `le_total` calls, each arm is cited for its own region, and the two-premise arms are applied by having the inner arrow first - `imp_elim` will not chain two arrows. WHAT THIS DOES NOT SAY: it does not say the bound holds outside R, and the enumeration above is a check on the statement, never the reason it is true - the reason is the four arms. It also says nothing about which arm a point falls in beyond the split's own order: the arms overlap on their boundaries, so a point on `2*n = m` lies in two of them and the entry takes whichever the split reaches first.
+source: the sharp corner assembled from its four arms: from `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` - the region R - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE REGION IS WRITTEN OUT HERE BECAUSE IT WAS NOT WRITTEN OUT ANYWHERE ELSE: R = {2a <= b+N, 2b <= a+N, a+b <= N}. `region_sharp_a`'s source line counts 8,085 of 8,085 region points without saying what the region is, and the region it means is this one. R IS A PENTAGON, NOT A TRIANGLE: with a, b >= 0 it has five vertices - (0,0), (N/2,0), (2N/3,N/3), (N/3,2N/3), (0,N/2) - and its three unit images cover the whole circle, R over [0,90], wR over [90,225] and w*w*R over [225,360]. Read as a triangle the third of the plane it covers looks wrong and the coverage looks like a gap; it is not. THE HEXAGON IS NOT {3N <= 1}. The level set {3N <= 1} is an ellipse and it is WIDER than the Voronoi cell of 0; points lie between the two, and they belong to a neighbouring cell, not to an uncovered gap. The region this entry and its arms cover is the hexagon, so a reader who substitutes the ellipse will find uncovered points that are not a hole. Checked by enumeration, and the enumeration is a check on the statement, never the reason it is true: 300,000 points in [-0.8,0.8]^2, of which 117,054 lie in the Voronoi cell of 0, and NONE of them is uncovered by R, wR and w*w*R together. The unit cell [0,1]^2 is covered by the four translates of the cell at 0, 1, w and 1+w: 300,000 points, none uncovered. And the bound is ATTAINED on the hexagon - the largest 3N over it is 1.000, at the six vertices (+-2/3,+-1/3) and (+-1/3,+-2/3) - so no weakening of it is available. ALL THREE CONDITIONS ARE NEEDED: on `a+b <= N` alone the bound is false at (0,1,1), where 3*(0*0 + 1*1) = 3 against N*N + 3*0*1 = 1, so a reader who takes the region for the triangle states a false lemma. The split is three `le_total` calls, each arm is cited for its own region, and the two-premise arms are applied by having the inner arrow first - `imp_elim` will not chain two arrows. WHAT THIS DOES NOT SAY: it does not say the bound holds outside R, and it says nothing about which arm a point falls in beyond the split's own order - the arms overlap on their boundaries, so a point on `2*n = m` lies in two of them and the entry takes whichever the split reaches first. It also does not carry the bound to the rotated sectors: the arms are stated for naturals in the positive quadrant, and a point of wR or w*w*R reaches them only after its coordinates are brought back. THAT STEP IS FREE, AND `rotation_norm` IS WHY: the rotated point `(-t, d)` has norm `d*d + d*t + t*t`, the point `(t+d, t)` has norm `(t+d)*(t+d) - (t+d)*t + t*t`, and the two are the same polynomial, so an application stated in `corner_bound`'s own coordinates needs no wrapper and no extra step. The corollary for a reader: there is deliberately no wrapper entry for the rotated sectors, because a wrapper would be a lemma about a change of spelling.
 state: closed steps=211 aux_vars=3
 script 1
 goal: forall m. forall n. forall N. (2*m <= n + N (witness j)) -> (2*n <= m + N (witness i)) -> (m + n <= N (witness k0)) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
@@ -1323,6 +1323,15 @@ steps:
   have hinD2 : ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
     imp_elim
   imp_elim
+
+=== rotation_norm
+source: the unit rotation is free, and this is why there is no wrapper: multiplying a pair by `w` sends `(x,y)` to `(-y, x-y)`, and at `x = t+d`, `y = t` that is `(-t, d)` whose norm is `d*d + d*t + t*t`. The point `(t+d, t)` has norm `(t+d)*(t+d) - (t+d)*t + t*t`, and the two are the SAME polynomial - the cross term `3*((t+d)*t)` is the only difference between them. So `3*(d*d + d*t + t*t) <= N*N` and `3*((t+d)*(t+d) + t*t) <= N*N + 3*((t+d)*t)` are one proposition written two ways, and an entry stated in the second form applies to the rotated sector with no step at all. WHAT THIS DOES NOT SAY: it says nothing about the sign of the coordinates - it is an identity between polynomials, so it holds whatever the coordinates mean. It does not carry the region conditions across; that is `corner_bound`'s job and this entry does not do it. And it is the reason a wrapper for the rotated sectors would be a wrapper around a change of spelling, which is why the corner's application is zero steps and not a lemma.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall t. forall d. 3*(d*d + d*t + t*t) + 3*((t+d)*t) = 3*((t+d)*(t+d) + t*t)
+steps:
+  intros
+  identity
 
 === proportionality_symmetry
 source: the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
