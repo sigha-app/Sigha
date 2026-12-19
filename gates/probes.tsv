@@ -128,6 +128,8 @@ kronecker_mixed_product_three_by_three_11	script	kronecker_mixed_product_three_b
 area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
 area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
 doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
+area_trapezoid	script	area_trapezoid	21	closed		the trapezoid cut into a rectangle and two triangles, all doubled: (a + (a + j + k))*h = a*h + a*h + j*h + k*h
+area_heptagon	script	area_heptagon	19	closed		the regular heptagon cut into seven triangles: (7*s)*a = seven copies of s*a
 mul_congr	script	mul_congr	19	closed		an equation transports through a product on the right
 le_congr_left	script	le_congr_left	25	closed		the left side of an inequality moves along an equation
 le_congr_right	script	le_congr_right	27	closed		the right side of an inequality moves along an equation

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 386 entries.
+# 388 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -738,6 +738,26 @@ goal: forall b. forall h. exists A2. DoubledArea(b, h, A2)
 steps:
   intros
   exists b*h
+  identity
+
+=== area_trapezoid
+source: the trapezoid with parallel sides `a` and `a + j + k` and height `h`, cut into the rectangle `a` by `h` and the two right triangles with legs `j, h` and `k, h`. The doubled area is what is written and not the area: the rectangle's is `a*h + a*h`, each triangle's is its own product, and the whole is `a*h + a*h + j*h + k*h`. The table's `DoubledArea` row is the equation `A2 = b*h`, taken here at base `a + (a + j + k)` and height `h`, so the one rewrite is the row's product replacing `A2` and `identity` is the decomposition. Nothing divides by two, so the statement stays in the naturals the variables live in, and `j` and `k` are the two horizontal legs the slanted sides cut off the base: the surface has no subtraction, which is why the base is written `a + j + k` and not `b - a`.
+state: closed steps=21 aux_vars=5
+script 1
+goal: forall a. forall j. forall k. forall h. forall A2. DoubledArea(a + (a + j + k), h, A2) -> A2 = a*h + a*h + j*h + k*h
+steps:
+  intros
+  rewrite A2 = (a + (a + j + k))*h
+  identity
+
+=== area_heptagon
+source: the regular heptagon with side `s` and apothem `a`, cut into the seven isosceles triangles with base `s` and height `a`. Each triangle's doubled area is `s*a`, so the seven together are the perimeter times the apothem, `(7*s)*a`, and the table's `DoubledArea` row is the equation `A2 = b*h`, taken here at `b = 7*s` and `h = a`. The seven copies are written out on the right and the one rewrite is the row's product: seven congruent pieces and one multiplication are the whole content. What this does not state is the apothem in terms of the side alone - that is `s/(2*tan(pi/7))` and needs the degree-three algebra of `2*cos(2*pi/7)`, which this surface does not have - so the entry is the perimeter-times-apothem form, the one the seven triangles give.
+state: closed steps=19 aux_vars=3
+script 1
+goal: forall s. forall a. forall A2. DoubledArea(7*s, a, A2) -> A2 = s*a + (s*a + (s*a + (s*a + (s*a + (s*a + s*a)))))
+steps:
+  intros
+  rewrite A2 = (7*s)*a
   identity
 
 === mul_congr
