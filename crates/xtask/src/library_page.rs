@@ -91,7 +91,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "normz_",
             "region_",
             "rhombus_",
-            "parallelogram_law",
+            "parallelogram_",
             "doubled_area_row",
             "doubled_by_strong_induction",
             "pythagoras",
