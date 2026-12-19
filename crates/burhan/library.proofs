@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 454 entries.
+# 456 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -857,6 +857,22 @@ steps:
   exists kk + j
   rewrite right b + j = c
   rewrite right a + kk = b
+  identity
+
+=== le_mean_between
+source: the arithmetic mean of two numbers lies between them, said without a division: `2*a <= a+b` and `a+b <= 2*b`. THE WITNESS IS THE GAP ITSELF: `a <= b` arrives as `a + k = b`, and that same `k` is the witness in both halves - `2*a + k = a + b` and `a + b + k = 2*b` - so each half is one `subst` of the gap and one `identity`. No case split and no induction: the premise hands the gap over, which is what an inequality is in this surface. WHAT THIS DOES NOT SAY: it does not name a midpoint, which needs a division by two, and it does not say the mean is unique - it is the two comparisons a caller can spend without one.
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall a. forall b. (a <= b (witness k)) -> (2*a <= a+b (witness i)) /\ (a+b <= 2*b (witness j))
+steps:
+  intros
+  obtain k
+  and_intro
+  exists k
+  subst b = a + k
+  identity
+  exists k
+  subst b = a + k
   identity
 
 === divmod_identity
@@ -3690,6 +3706,26 @@ steps:
   cite square_zero
   all_elim k
   imp_elim
+
+=== am_gm_two
+source: AM >= GM for two numbers, in the one shape this surface can state: `4*a*b <= (a+b)*(a+b)`, which is `2*sqrt(a*b) <= a+b` with the division and the root multiplied away. THE SPLIT IS THE STATEMENT'S OWN: the difference between the sides is `(b-a)*(b-a)`, and this surface has no subtraction to write it with, so the proof is a case split on `le_total`. In the branch `a <= b` the gap `k` at `b = a + k` is the witness squared, `k*k`, and `subst` then leaves one polynomial; in the branch `b <= a` it is `j*j` at `a = b + j`, the same shape with the letters exchanged. Two `identity` steps close it, and there is no induction anywhere. WHAT THIS DOES NOT SAY: it does not state AM >= GM as a ratio or a root, which the surface cannot write, and it does not say when the two sides are equal - that is `am_gm_equality`, the `k = 0` case of the same difference. Measured at 33 steps and 2 aux vars.
+state: closed steps=33 aux_vars=2
+script 1
+goal: forall a. forall b. 4*a*b <= (a+b)*(a+b) (witness w)
+steps:
+  intros
+  cite le_total
+  all_elim a
+  all_elim b
+  or_elim
+  obtain k
+  exists (k*k)
+  subst b = a + k
+  identity
+  obtain j
+  exists (j*j)
+  subst a = b + j
+  identity
 
 === sum_two_zero
 source: a sum of two naturals that vanishes has both zero. THE FRAME IS READ TWICE: the conjunction goal splits first, and each coordinate's branch cases its own variable - the split resets the frame, so the hypothesis has to be brought back with `intros` in the successor branch of each, which is why the two `cases` steps and the two `intros` steps are both there. At a successor the hypothesis is `S(p) + q = 0` and `norm` is what turns it into the constructor equation `no_confusion` refuses; without the `norm` the step refuses with "no hypothesis is an equation between two different constructors". Measured at 38 steps and 6 aux vars. WHAT THIS DOES NOT SAY: nothing about a product that vanishes, which is `square_zero`, and nothing about three terms, which is this entry cited at a re-associated sum.
