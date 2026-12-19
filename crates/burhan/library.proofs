@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 243 entries.
+# 245 entries.
 # 218 entries.
 # 212 entries.
 #
@@ -4044,4 +4044,31 @@ steps:
   intros
   obtain k
   no_confusion
+  identity
+
+=== mul_succ_left
+source: one successor on the left factor, with no subtraction and no case tree: `S(q)*X = q*X + X`. The successor is `q + 1` and the identity is distributivity plus the one, so it closes on `identity` in three steps with two binders. WHAT THIS DOES NOT SAY: it is the left factor that carries the successor. There is no `X*S(q)` entry, and none is needed while multiplication is commutative, but a caller that cites this on the right factor needs the commutation first.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall q. forall X. (S(q)*X = q*X + X)
+steps:
+  intros
+  identity
+
+=== eisenstein_omega_cube
+source: the cube of omega in the three-coordinate basis, and the two products at once: omega is `(0,1,0)`, its square `(0,0,1)`, and its cube `(1,0,0)`, so all six coordinates are cyclic convolutions of naturals and there is no minus sign anywhere in the statement. WHAT THIS DOES NOT SAY: in the two-coordinate basis this is not writable at all, because omega squared is `(-1,-1)` and the product rule then needs a difference inside a product, which the surface refuses with `a difference is one side of an integer equality`. That is why this entry is in the triple basis and not beside `clifford_sixty_degree_cube`, which is a different statement: `J^3 = (-1,0)`, that is `J^3 + 1 = 0`, and not `omega^3 = 1`.
+state: closed steps=11 aux_vars=0
+script 1
+goal: ((0*0 + 0*1 + 1*0 = 0) /\ ((1*0 + 0*1 + 0*0 = 0) /\ ((0*0 + 1*1 + 0*0 = 1) /\ ((0*0 + 1*1 + 0*0 = 1) /\ ((0*0 + 0*1 + 1*0 = 0) /\ (1*0 + 0*1 + 0*0 = 0))))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
   identity
