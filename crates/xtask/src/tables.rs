@@ -32,7 +32,7 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 7] = [
+const CHECKS: [(&str, &str); 8] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("probes", "the probe rows, and the tree they name"),
     ("fixtures", "every declared format has a real fixture"),
@@ -40,6 +40,7 @@ const CHECKS: [(&str, &str); 7] = [
     ("lanes", "the generated lane page is well formed"),
     ("generated", "the files a function of the tree are absent from it"),
     ("library-page", "every entry in the library is classified and its cost measured"),
+    ("entry-headers", "every entry has one header and one state line, and no state line is headless"),
 ];
 
 const USAGE: &str = "usage: cargo xtask tables --check";
@@ -78,6 +79,7 @@ pub fn run(args: &[String]) -> i32 {
             "lanes" => crate::lanes::run(&["--check".to_string()]),
             "generated" => crate::generated::run(&["--check".to_string()]),
             "library-page" => crate::library_page::run(&["--check".to_string()]),
+            "entry-headers" => entry_headers(),
             other => {
                 eprintln!("tables: `{other}` is in the list and has no command");
                 return 2;
@@ -128,5 +130,56 @@ pub(crate) fn summary(verdicts: &[String]) {
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         use std::io::Write;
         let _ = file.write_all(text.as_bytes());
+    }
+}
+
+/// One header, one state line, per entry.
+///
+/// A merge that splices entries can leave a `state:` line under a header that
+/// already had one: the probe gate reads the entry through its header and closes
+/// it, and the trust counter reads `state:` lines and counts the duplicate, so the
+/// two disagree in a way neither reports as a failure. This is the check that
+/// makes them agree, and it is the one that would have caught the merge that
+/// landed `covering_square` with two state lines.
+fn entry_headers() -> i32 {
+    const PATH: &str = "crates/burhan/library.proofs";
+    let text = match std::fs::read_to_string(PATH) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("entry-headers: cannot read {PATH}: {e}");
+            return 1;
+        }
+    };
+    let mut headers = 0usize;
+    let mut states = 0usize;
+    let mut headless: Vec<usize> = Vec::new();
+    let mut under_header = false;
+    for (n, line) in text.lines().enumerate() {
+        if line.starts_with("=== ") {
+            headers += 1;
+            under_header = true;
+        } else if line.starts_with("state: ") {
+            states += 1;
+            if !under_header {
+                headless.push(n + 1);
+            }
+            under_header = false;
+        }
+    }
+    if !headless.is_empty() {
+        for n in &headless {
+            eprintln!("entry-headers: line {n} is a `state:` with no `===` header of its own");
+        }
+    }
+    if headers != states {
+        eprintln!(
+            "entry-headers: {headers} header(s) and {states} state line(s); every entry carries one of each"
+        );
+    }
+    if headers == states && headless.is_empty() {
+        println!("entry-headers: {headers} entries, one header and one state line each");
+        0
+    } else {
+        1
     }
 }
