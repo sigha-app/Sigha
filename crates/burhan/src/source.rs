@@ -343,7 +343,11 @@ pub enum Tactic {
     /// that is a `forall`" - a frame's hypotheses carry no names, and that is the
     /// one place a universal arrives: `induction` builds `all m. m < n -> p m` and
     /// puts it in the frame, and without this word nothing could spend it.
-    AllElim(Term),
+    /// `all_elim <term>` spends the newest universal in the frame, and
+    /// `all_elim (<statement>) <term>` spends the one that is that statement: the
+    /// frame is positional, and a branch that assumed two universals has no other
+    /// way to say which one it means. Same handle `carry` takes.
+    AllElim(Term, Option<crate::kernel::Prop>),
     /// `norm`: rewrite the goal and the frame with the definitions the kernel
     /// already has, once each, and stop.
     ///
@@ -764,7 +768,14 @@ fn encode_tactic(tactic: &Tactic) -> String {
         }
         Tactic::FalseElim => "false_elim".into(),
         Tactic::ImpElim => "imp_elim".into(),
-        Tactic::AllElim(term) => format!("all_elim {}", encode_term(term)),
+        Tactic::AllElim(term, statement) => match statement {
+            None => format!("all_elim {}", encode_term(term)),
+            Some(statement) => format!(
+                "all_elim ({}) {}",
+                crate::show::show(statement),
+                encode_term(term)
+            ),
+        },
         Tactic::LtDec(a, b) => format!("lt_dec {} {}", encode_term(a), encode_term(b)),
         Tactic::RewriteIn(a, b) => format!("rewrite_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Norm => "norm".to_string(),
@@ -1385,6 +1396,57 @@ fn statement_here(c: &mut Cursor<'_>) -> Result<Option<crate::kernel::Prop>, Dia
     Ok(Some(statement))
 }
 
+/// The index of the `)` that closes the `(` at the front of `text`.
+fn matching_paren(text: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (index, ch) in text.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `<statement> <term>` where the statement is the parenthesized proposition at the
+/// front of the line, or a plain `<term>` when there is none.
+///
+/// The statement is read by the same reader `carry` uses, and only when what follows
+/// the closing paren is a term: `(a + b)` at the front of the line is a term, not a
+/// statement, and it falls through to the term reader.
+fn statement_then_term(
+    c: &mut Cursor<'_>,
+) -> Result<(Option<crate::kernel::Prop>, Term), Diagnostic> {
+    // Not `skip_space`: that crosses a newline, and the next line is the next step.
+    let line_end = c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
+    let line = &c.text[c.pos..line_end];
+    let trimmed = line.trim_start();
+    if trimmed.starts_with('(') {
+        if let Some(close) = matching_paren(trimmed) {
+            let head = &trimmed[..=close];
+            let tail = trimmed[close + 1..].trim_start();
+            if !tail.is_empty() {
+                if let Ok(statement) = crate::script::parse_goal(head) {
+                    let target = c.pos + (line.len() - trimmed.len()) + close + 1;
+                    while c.pos < target {
+                        c.advance();
+                    }
+                    let term = parse_term(c)?;
+                    return Ok((Some(statement), term));
+                }
+            }
+        }
+    }
+    let term = parse_term(c)?;
+    Ok((None, term))
+}
+
 fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
     let mut tactics = Vec::new();
     c.skip_space();
@@ -1605,7 +1667,10 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             }
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim),
-            "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
+            "all_elim" => {
+                let (statement, term) = statement_then_term(c)?;
+                tactics.push(Tactic::AllElim(term, statement));
+            }
             "norm" => tactics.push(Tactic::Norm),
             "symmetry" => tactics.push(Tactic::Symmetry),
             "and_left" => tactics.push(Tactic::AndLeft(statement_here(c)?)),
@@ -1851,7 +1916,10 @@ mod tests {
         let module = parse(text).expect("source parses");
         match &module.declarations[0].proof {
             Proof::Tactics(steps) => {
-                assert!(matches!(steps[0], Tactic::AllElim(Term::Succ(_))), "{steps:?}")
+                assert!(
+                    matches!(steps[0], Tactic::AllElim(Term::Succ(_), None)),
+                    "{steps:?}"
+                )
             }
             other => panic!("the proof is a step list: {other:?}"),
         }
