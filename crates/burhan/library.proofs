@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 470 entries.
+# 472 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1658,6 +1658,37 @@ steps:
   have hin : ((S(Dp)*(3*qn) <= S(Dp)*S(Dp) (witness k)) -> (3*qn <= S(Dp) (witness m)))
     imp_elim
   imp_elim
+=== eisenstein_norm_at_shift
+source: the norm of an element read at a shift, both coordinates at once and with ONE witness: if `xp + q1m*M + r1m = xm + q1p*M + r1p` and the same in the second coordinate, then the pair `(r1p, r1m, r2p, r2m)` and the pair `(xp + q1m*M, xm + q1p*M, yp + q2m*M, ym + q2p*M)` have the same norm, witnessed by `(r1p - r1m)*(r1p - r1m) - (r1p - r1m)*(r2p - r2m) + (r2p - r2m)*(r2p - r2m)`. THE SHIFT IS COMMON PER COORDINATE AND THAT IS THE WHOLE PROOF: the hypothesis says `(xp + q1m*M) - (xm + q1p*M) = r1p - r1m`, so the two pairs differ by adding the same `t` to both parts of each coordinate, and the norm form `qn + negative = positive` is unchanged by such a shift - the terms the shift adds to `positive` and to `negative` are the same. A DIFFERENCE IS A TERM: `exists ((r1p - r1m)*(r1p - r1m) ...)` is accepted and `identity` closes the equation it is asked for, so a witness that is a difference can be written down even though the statement's own arithmetic has no subtraction. MATCHING IS STRUCTURAL, NOT UP TO ASSOCIATIVITY OR COMMUTATIVITY - one property of this surface, met here three times, and each symptom alone reads as a separate complaint: `rewrite` refuses a hypothesis whose sides are the same polynomials rearranged ('neither side ... is a sub-polynomial of the normalised goal'), `subst` refuses an equation whose left side is the goal's left side when the two trees associate differently ('the equation does not occur in the goal'), and `imp_elim` matches an arrow's premise by structure rather than up to alpha or reassociation ('no hypothesis states the arrow's premise'). The consequence is that a proof cannot ask the kernel to see that two spellings are one polynomial: it has to write the rearrangement itself. The recipe this entry uses, and the one to reach for: a `have` whose left side IS the hypothesis's left side, closed by `subst` of the hypothesis and `identity`, then `cancel_common_summand_right` on the common summand. WHAT THIS DOES NOT SAY: it says nothing about which of the two pairs is the remainder, and nothing about the sizes - it is the identity of the two norms at a shift and the caller supplies both equations.
+state: closed steps=73 aux_vars=13
+script 1
+goal: forall xp. forall xm. forall yp. forall ym. forall q1p. forall q1m. forall q2p. forall q2m. forall r1p. forall r1m. forall r2p. forall r2m. forall M. (xp + q1m*M + r1m = xm + q1p*M + r1p) -> (yp + q2m*M + r2m = ym + q2p*M + r2p) -> exists qn. ((qn + (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m) = (r1p*r1p + r1m*r1m) + (r2p*r2p + r2m*r2m) + (r1p*r2m + r1m*r2p)) /\ (qn + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M)) = ((xp + q1m*M)*(xp + q1m*M) + (xm + q1p*M)*(xm + q1p*M)) + ((yp + q2m*M)*(yp + q2m*M) + (ym + q2p*M)*(ym + q2p*M)) + ((xp + q1m*M)*(ym + q2p*M) + (xm + q1p*M)*(yp + q2m*M))))
+steps:
+  intros
+  have u1 : ((xp + q1m*M) + r1m = ((xm + q1p*M) + (r1p - r1m)) + r1m)
+    subst xp + q1m*M + r1m = xm + q1p*M + r1p
+    identity
+  cite cancel_common_summand_right
+  all_elim (xp + q1m*M)
+  all_elim r1m
+  all_elim ((xm + q1p*M) + (r1p - r1m))
+  have hX1 : ((xp + q1m*M) = (xm + q1p*M) + (r1p - r1m))
+    imp_elim
+  have u2 : ((yp + q2m*M) + r2m = ((ym + q2p*M) + (r2p - r2m)) + r2m)
+    subst yp + q2m*M + r2m = ym + q2p*M + r2p
+    identity
+  cite cancel_common_summand_right
+  all_elim (yp + q2m*M)
+  all_elim r2m
+  all_elim ((ym + q2p*M) + (r2p - r2m))
+  have hX2 : ((yp + q2m*M) = (ym + q2p*M) + (r2p - r2m))
+    imp_elim
+  exists ((r1p - r1m)*(r1p - r1m) - (r1p - r1m)*(r2p - r2m) + (r2p - r2m)*(r2p - r2m))
+  and_intro
+  identity
+  subst xp + q1m*M = (xm + q1p*M) + (r1p - r1m)
+  subst yp + q2m*M = (ym + q2p*M) + (r2p - r2m)
+  identity
 === eisenstein_norm_multiplicative_at_conjugate
 source: the norm is multiplicative for a product with the CONJUGATE, which is the shape a division needs and the shape `eisenstein_signed_norm_multiplicative` does not have: that entry multiplies two pairs with the ring's own product (`q = a*d + b*c - b*d`), while the product a division carries is `r*conj(beta)`, whose second factor has its coordinates swapped and negated. The two coordinates of `conj(beta)` are written as the sums `c1p + c2m` and `c1m + c2p` (the real part is `c1 - c2`) and `c2m`, `c2p` (the imaginary part is `-c2`), so every monomial of the product is a product of one of the remainder's four parts with one of the divisor's eight, and no subtraction appears. THE SIZE IS THE POINT: this identity closes in nine steps at eight atoms, and the same statement written at the twelve atoms a caller's own parts bring - the remainder's parts being sums of the divisor's times the quotient's - does not close at all, because the normaliser gives up before it reaches one polynomial. That is why this is an entry and not a step inside the caller: at eight atoms it is nine rules, and at twelve it is a refusal. WHAT THIS DOES NOT SAY: it says nothing about a remainder being a remainder - it is the multiplicativity of the norm, and every part in it is the caller's.
 state: closed steps=9 aux_vars=8
@@ -1936,6 +1967,152 @@ steps:
   subst m*m + n*n = qnorm + m*n
   identity
   assumption
+=== eisenstein_divmod
+source: sharp division by a general element in Z[w]: for a divisor whose norm is the natural S(Dp) - the hypothesis IS that norm equation, `S(Dp) + 2*c1p*c1m + (c1p*c2p + c1m*c2m) + 2*c2p*c2m = (c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)` - and any dividend `(a1,a2) + (b1,b2)`, there are quotient and remainder with `alpha = beta*q + r` and `3*N(r) <= S(Dp)`, which is `3*N(r) <= N(beta)`. THE BOUND IS AT THE DIVISOR'S OWN NORM and the covering is called at the box side `S(Dp)` by citing `eisenstein_divmod_natural`, which does the five-branch covering and the coordinate work; this entry does not repeat it. WHAT THE NUMBER MEANS: 426 is this entry's own count given `eisenstein_divmod_natural` (773); `cite` costs one step in the counter, the 773 is spent separately, and this entry is cheap BECAUSE it stands on that one - it is not a cheaper proof of the natural case and must not be read as one. WHAT THE GENERAL CASE ADDS: the divisor's parts are not `S(Dp)` and `0` but the pairs `(c1p,c1m)` and `(c2p,c2m)`, so the dividend's parts are first factored through the divisor's (`signed_pair_product` at `(c1p + c2m)`, `(c1m + c2p)`, `c2m`, `c2p`), the remainder's norm is proved unchanged at that shift by `eisenstein_norm_at_shift`, and the bound is moved from the box side to the divisor by `eisenstein_norm_at_quotient`. THE FIVE PREMISES OF THAT LAST ENTRY are built here by hand - `qn + nr = pr`, `S(Dp) + nb = pb`, `qnorm + mn = ss`, the multiplicativity identity, and the bound the natural case already gives - and the arrow chain is peeled by ONE `elim`; `imp_elim` refuses the chain ('no hypothesis is an arrow into the goal') and `exact_law` refuses the entry ('the goal does not fix the binder nr'), because the witness it needs is not written in the goal. THE MATCHING NOTE lives on `eisenstein_norm_at_shift` and applies here throughout: matching is structural, not up to associativity or commutativity, so every rearrangement in this proof is written by hand as a `have` whose left side is the equation's own, closed by `subst` and `identity`, then `cancel_common_summand_right`.
+state: closed steps=426 aux_vars=9
+script 1
+goal: forall a1. forall a2. forall b1. forall b2. forall c1p. forall c1m. forall c2p. forall c2m. forall Dp. (S(Dp) + (2*c1p*c1m + (c1p*c2p + c1m*c2m)) + 2*c2p*c2m = (c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)) -> exists Q1p. exists Q1m. exists Q2p. exists Q2m. exists R1p. exists R1m. exists R2p. exists R2m. exists qn. ((a1 + (((c1p*Q1m + c1m*Q1p) + c2p*Q2p) + c2m*Q2m) + R1m = a2 + (((c1p*Q1p + c1m*Q1m) + c2p*Q2m) + c2m*Q2p) + R1p) /\ ((b1 + (((((c1p*Q2m + c1m*Q2p) + c2p*Q1m) + c2m*Q1p) + c2p*Q2p) + c2m*Q2m) + R2m = b2 + (((((c1p*Q2p + c1m*Q2m) + c2p*Q1p) + c2m*Q1m) + c2p*Q2m) + c2m*Q2p) + R2p) /\ ((qn + (2*R1p*R1m + (R1p*R2p + R1m*R2m)) + 2*R2p*R2m = (R1p*R1p + R1m*R1m) + (R2p*R2p + R2m*R2m) + (R1p*R2m + R1m*R2p)) /\ (3*qn <= S(Dp) (witness w)))))
+steps:
+  intros
+  cite signed_pair_product
+  all_elim a1
+  all_elim a2
+  all_elim b1
+  all_elim b2
+  all_elim (c1p + c2m)
+  all_elim (c1m + c2p)
+  all_elim c2m
+  all_elim c2p
+  obtain xp
+  obtain xm
+  obtain yp
+  obtain ym
+  cases
+  cite eisenstein_divmod_natural
+  all_elim xp
+  all_elim xm
+  all_elim yp
+  all_elim ym
+  all_elim Dp
+  obtain q1p
+  obtain q1m
+  obtain q2p
+  obtain q2m
+  obtain r1p
+  obtain r1m
+  obtain r2p
+  obtain r2m
+  obtain qn0
+  cases
+  cases
+  cases
+  exists q1p
+  exists q1m
+  exists q2p
+  exists q2m
+  exists (a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))
+  exists (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))
+  exists (b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))
+  exists (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))
+  exists (((((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)))) - (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)))))
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  cite eisenstein_norm_at_shift
+  all_elim xp
+  all_elim xm
+  all_elim yp
+  all_elim ym
+  all_elim q1p
+  all_elim q1m
+  all_elim q2p
+  all_elim q2m
+  all_elim r1p
+  all_elim r1m
+  all_elim r2p
+  all_elim r2m
+  all_elim S(Dp)
+  have h2 : ((yp + q2m*S(Dp) + r2m = ym + q2p*S(Dp) + r2p) -> (exists qn. ((qn + (2*(r1p)*(r1m) + ((r1p)*(r2p) + (r1m)*(r2m)) + 2*(r2p)*(r2m)) = ((r1p)*(r1p) + (r1m)*(r1m)) + ((r2p)*(r2p) + (r2m)*(r2m)) + ((r1p)*(r2m) + (r1m)*(r2p))) /\ (qn + (2*(xp + q1m*S(Dp))*(xm + q1p*S(Dp)) + ((xp + q1m*S(Dp))*(yp + q2m*S(Dp)) + (xm + q1p*S(Dp))*(ym + q2p*S(Dp))) + 2*(yp + q2m*S(Dp))*(ym + q2p*S(Dp))) = ((xp + q1m*S(Dp))*(xp + q1m*S(Dp)) + (xm + q1p*S(Dp))*(xm + q1p*S(Dp))) + ((yp + q2m*S(Dp))*(yp + q2m*S(Dp)) + (ym + q2p*S(Dp))*(ym + q2p*S(Dp))) + ((xp + q1m*S(Dp))*(ym + q2p*S(Dp)) + (xm + q1p*S(Dp))*(yp + q2m*S(Dp)))))))
+    imp_elim
+  have h3 : (exists qn. ((qn + (2*(r1p)*(r1m) + ((r1p)*(r2p) + (r1m)*(r2m)) + 2*(r2p)*(r2m)) = ((r1p)*(r1p) + (r1m)*(r1m)) + ((r2p)*(r2p) + (r2m)*(r2m)) + ((r1p)*(r2m) + (r1m)*(r2p))) /\ (qn + (2*(xp + q1m*S(Dp))*(xm + q1p*S(Dp)) + ((xp + q1m*S(Dp))*(yp + q2m*S(Dp)) + (xm + q1p*S(Dp))*(ym + q2p*S(Dp))) + 2*(yp + q2m*S(Dp))*(ym + q2p*S(Dp))) = ((xp + q1m*S(Dp))*(xp + q1m*S(Dp)) + (xm + q1p*S(Dp))*(xm + q1p*S(Dp))) + ((yp + q2m*S(Dp))*(yp + q2m*S(Dp)) + (ym + q2p*S(Dp))*(ym + q2p*S(Dp))) + ((xp + q1m*S(Dp))*(ym + q2p*S(Dp)) + (xm + q1p*S(Dp))*(yp + q2m*S(Dp))))))
+    imp_elim
+  obtain qnS
+  cases
+  have br0 : ((qn0 + (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m)) = ((qn0 + (2*r1p*r1m + (r1p*r2p + r1m*r2m))) + 2*r2p*r2m))
+    identity
+  have t0 : ((qn0 + (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m)) = ((r1p*r1p + r1m*r1m) + (r2p*r2p + r2m*r2m) + (r1p*r2m + r1m*r2p)))
+    trans
+  have qeq2 : ((qn0 + (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m)) = (qnS + (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m)))
+    trans
+  cite cancel_common_summand_right
+  all_elim qn0
+  all_elim (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m)
+  all_elim qnS
+  have qeq : (qn0 = qnS)
+    imp_elim
+  have ux : (xp + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p) = (xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p))) + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p))
+    subst xp + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p) = (a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) + xm
+    identity
+  cite cancel_common_summand_right
+  all_elim xp
+  all_elim (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)
+  all_elim (xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)))
+  have ex : (xp = xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)))
+    imp_elim
+  have uy : (yp + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p) = (ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p))) + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p))
+    subst yp + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p) = (a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) + ym
+    identity
+  cite cancel_common_summand_right
+  all_elim yp
+  all_elim (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)
+  all_elim (ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)))
+  have ey : (yp = ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)))
+    imp_elim
+  cite eisenstein_norm_at_quotient
+  all_elim (((((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)))) - (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)))))
+  all_elim (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)))
+  all_elim (((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))))
+  all_elim Dp
+  all_elim 0
+  all_elim S(Dp)
+  all_elim (2*(xp + q1m*S(Dp))*(xm + q1p*S(Dp)) + ((xp + q1m*S(Dp))*(yp + q2m*S(Dp)) + (xm + q1p*S(Dp))*(ym + q2p*S(Dp))) + 2*(yp + q2m*S(Dp))*(ym + q2p*S(Dp)))
+  all_elim (((xp + q1m*S(Dp))*(xp + q1m*S(Dp)) + (xm + q1p*S(Dp))*(xm + q1p*S(Dp))) + ((yp + q2m*S(Dp))*(yp + q2m*S(Dp)) + (ym + q2p*S(Dp))*(ym + q2p*S(Dp))) + ((xp + q1m*S(Dp))*(ym + q2p*S(Dp)) + (xm + q1p*S(Dp))*(yp + q2m*S(Dp))))
+  all_elim qnS
+  have p1 : ((((((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)))) - (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))))) + (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) = (((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)))))
+    identity
+  have p2 : (S(Dp) + 0 = S(Dp))
+    identity
+  have p3 : (qnS + (2*(xp + q1m*S(Dp))*(xm + q1p*S(Dp)) + ((xp + q1m*S(Dp))*(yp + q2m*S(Dp)) + (xm + q1p*S(Dp))*(ym + q2p*S(Dp))) + 2*(yp + q2m*S(Dp))*(ym + q2p*S(Dp))) = (((xp + q1m*S(Dp))*(xp + q1m*S(Dp)) + (xm + q1p*S(Dp))*(xm + q1p*S(Dp))) + ((yp + q2m*S(Dp))*(yp + q2m*S(Dp)) + (ym + q2p*S(Dp))*(ym + q2p*S(Dp))) + ((xp + q1m*S(Dp))*(ym + q2p*S(Dp)) + (xm + q1p*S(Dp))*(yp + q2m*S(Dp)))))
+    assumption
+  have ub : ((S(Dp) + (2*c1p*c1m + (c1p*c2p + c1m*c2m))) + (2*c2p*c2m) = ((((c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)) - ((2*c1p*c1m + (c1p*c2p + c1m*c2m)) + (2*c2p*c2m))) + (2*c1p*c1m + (c1p*c2p + c1m*c2m))) + (2*c2p*c2m))
+    subst S(Dp) + (2*c1p*c1m + (c1p*c2p + c1m*c2m)) + (2*c2p*c2m) = (c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)
+    identity
+  cite cancel_common_summand_right
+  all_elim (S(Dp) + (2*c1p*c1m + (c1p*c2p + c1m*c2m)))
+  all_elim (2*c2p*c2m)
+  all_elim ((((c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)) - ((2*c1p*c1m + (c1p*c2p + c1m*c2m)) + (2*c2p*c2m))) + (2*c1p*c1m + (c1p*c2p + c1m*c2m)))
+  have ub2 : ((S(Dp) + (2*c1p*c1m + (c1p*c2p + c1m*c2m))) = (((c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)) - ((2*c1p*c1m + (c1p*c2p + c1m*c2m)) + (2*c2p*c2m))) + (2*c1p*c1m + (c1p*c2p + c1m*c2m)))
+    imp_elim
+  cite cancel_common_summand_right
+  all_elim S(Dp)
+  all_elim (2*c1p*c1m + (c1p*c2p + c1m*c2m))
+  all_elim (((c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)) - ((2*c1p*c1m + (c1p*c2p + c1m*c2m)) + (2*c2p*c2m)))
+  have hb : (S(Dp) = ((c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)) - ((2*c1p*c1m + (c1p*c2p + c1m*c2m)) + (2*c2p*c2m)))
+    imp_elim
+  have p4 : ((((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))))*S(Dp) + (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)))*0 + (2*(xp + q1m*S(Dp))*(xm + q1p*S(Dp)) + ((xp + q1m*S(Dp))*(yp + q2m*S(Dp)) + (xm + q1p*S(Dp))*(ym + q2p*S(Dp))) + 2*(yp + q2m*S(Dp))*(ym + q2p*S(Dp))) = (((xp + q1m*S(Dp))*(xp + q1m*S(Dp)) + (xm + q1p*S(Dp))*(xm + q1p*S(Dp))) + ((yp + q2m*S(Dp))*(yp + q2m*S(Dp)) + (ym + q2p*S(Dp))*(ym + q2p*S(Dp))) + ((xp + q1m*S(Dp))*(ym + q2p*S(Dp)) + (xm + q1p*S(Dp))*(yp + q2m*S(Dp)))) + ((((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))))*0 + (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)))*S(Dp)))
+    subst xp = xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p))
+    subst yp = ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p))
+    subst S(Dp) = ((c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)) - ((2*c1p*c1m + (c1p*c2p + c1m*c2m)) + (2*c2p*c2m))
+    identity
+  have p5 : (3*qnS <= S(Dp)*S(Dp) (witness w))
+    symmetry (qn0 = qnS)
+    subst qnS = qn0
+    assumption
+  elim
+
 === eisenstein_seven_splits
 source: 7 splits in Z[w]. It is 1 mod 3, and 7 = (3 + w)*(2 - w), where the two factors are conjugates: the conjugate of 3 + w is 3 + w*w, which is 2 - w because w*w = -1 - w. With that same rule the product's coordinates are the multiplication rule's, a*c - b*d and a*d + b*c - b*d, at (a, b) = (3, 1) and (c, d) = (2, -1): the first is 3*2 + 1*1, because -b*d is +1*1 when d is negative, and the second is -3*1 + 1*2 + 1*1, which vanishes because its two contributions are equal - that equality is the second conjunct, since a coordinate that vanishes has no numeral to be equal to. The third conjunct is the norm of the two factors, 3*3 - 3*1 + 1*1 and 2*2 + 2*1 + 1*1, and they are equal at 7, which is the split stated as a norm: 7 = N(3 + w) = (3 + w)*(2 - w). Every side here is a numeral, so each conjunct is an arithmetic identity and the entry is one constant fact rather than a family - what it is not is a rearrangement, because the coordinates and the norm are computed out from the rule rather than asserted. N(7) = 49 = 7*7 follows from the third conjunct and is not a fourth: 49 = 49 states nothing the equality of the two norms has not already said.
 state: closed steps=5 aux_vars=0

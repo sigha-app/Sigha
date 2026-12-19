@@ -11,7 +11,7 @@
 # move in the allowed direction is edited by hand, reason and all; `--write`
 # records the counts and keeps each row's existing sentence.
 # Written by `cargo xtask trust --write`.
-proved	469	the library entries that state a claim and close it
+proved	471	the library entries that state a claim and close it
 kernel_rules	24	the rules the checker accepts without proving them
 named	99	limits rows that carry a reason of their own
 unnamed	548	limits rows nobody has examined
