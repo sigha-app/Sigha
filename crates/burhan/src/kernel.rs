@@ -4808,16 +4808,40 @@ fn run_steps<'e>(
                     }
                 }
             }
-            T::AllElim(term) => {
-                // The hypothesis this step spends is the newest universal in the
-                // frame, and the newest is the only one it can name: hypotheses
-                // carry no names here. That is also where the word is needed -
-                // `induction` builds `all m. m < n -> p m` and puts it in the frame,
-                // and every other step reads a different shape: `imp_elim` wants an
-                // arrow into the goal, `obtain` an existential, `cases` a
-                // disjunction or a conjunction.
+            T::AllElim(term, statement) => {
+                // Without a statement the hypothesis this step spends is the newest
+                // universal in the frame, because hypotheses carry no names here.
+                // Written with one, it is the universal that IS that statement: the
+                // frame is positional, and a branch that assumed two universals - the
+                // one it needs and the one `induction` built - has no other way to
+                // say which one it means. Same handle `carry` takes.
+                //
+                // The newest is the wrong one often enough to matter: an instantiation
+                // the newest universal would capture is refused rather than renamed, so
+                // a frame whose order puts the strong hypothesis last loses the step.
+                let wanted = match statement {
+                    None => None,
+                    Some(written) => Some((
+                        env.expand(written)
+                            .map_err(|e| format!("step {number} (`all_elim`): {e:?}"))?,
+                        written.clone(),
+                    )),
+                };
                 let found = hyps.iter().rev().find_map(|h| match h {
-                    Prop::All(x, body) => Some((x.clone(), (**body).clone(), h.clone())),
+                    Prop::All(x, body) => {
+                        // A named step spends the hypothesis that IS the statement,
+                        // in the spelling written or the spelling expanded: the same
+                        // two the `carry` handle compares.
+                        let asked = match &wanted {
+                            None => true,
+                            Some((expanded, written)) => h == expanded || h == written,
+                        };
+                        if asked {
+                            Some((x.clone(), (**body).clone(), h.clone()))
+                        } else {
+                            None
+                        }
+                    }
                     _ => {
                         sigha_base::law!(catchall);
                         None
@@ -4830,6 +4854,20 @@ fn run_steps<'e>(
                     .map_err(|e| format!("step {number} (`all_elim`): {e}"))?;
                 let shown = crate::show::show_term(&at);
                 let Some((x, body, universal)) = found else {
+                    if let Some(written) = statement {
+                        let frame: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                        return Err(format!(
+                            "step {number} (`all_elim ({}) {shown}`): no hypothesis is the \
+                             universal {}; the frame holds {}",
+                            crate::show::show(written),
+                            crate::show::show(written),
+                            if frame.is_empty() {
+                                "nothing".to_string()
+                            } else {
+                                frame.join(", ")
+                            }
+                        ));
+                    }
                     return Err(format!(
                         "step {number} (`all_elim {shown}`): no hypothesis is a universal: {goal:?}"
                     ));
@@ -5474,6 +5512,57 @@ mod all_elim_tests {
         let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n  all_elim n\n  imp_elim\n";
         let err = run_script(&env, text).expect_err("the premise is not in the frame");
         assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
+    }
+
+    /// Two universals in the frame, and the step can name the one it spends. Without a
+    /// statement it spends the newest, which is the only one it used to be able to
+    /// reach: the frame is positional and this is the handle `carry` takes.
+    #[test]
+    fn all_elim_can_name_the_universal_it_spends() {
+        let env = Env::nat();
+        // The newest universal is `0 + b = b` and the goal is `5 + 0 = 5`, so the
+        // instance the unnamed step puts in the frame is the wrong one.
+        let named = "script 1\n\
+goal: (forall a. a + 0 = a) -> (forall b. 0 + b = b) -> (5 + 0 = 5)\n\
+steps:\n\
+  intros\n\
+  all_elim (forall a. a + 0 = a) 5\n\
+  assumption\n";
+        let proved = run_script(&env, named).expect("the named universal is the one that closes it");
+        assert_eq!(proved.steps(), 7, "two intros, the instantiation and the assumption");
+
+        let unnamed = "script 1\n\
+goal: (forall a. a + 0 = a) -> (forall b. 0 + b = b) -> (5 + 0 = 5)\n\
+steps:\n\
+  intros\n\
+  all_elim 5\n\
+  assumption\n";
+        let err = run_script(&env, unnamed).expect_err("the newest universal is the wrong one");
+        assert!(err.contains("assumption"), "{err}");
+    }
+
+    /// The frame `[H, IH]` whose newest universal would capture the term: naming the
+    /// other one is the step, and it is the step the descent was missing. The unnamed
+    /// form is the refusal the executor measured.
+    #[test]
+    fn a_named_all_elim_reaches_past_a_capture() {
+        let env = Env::nat();
+        let named = "script 1\n\
+goal: (forall a. a + 0 = a) -> (forall m. forall n. m = m) -> (S(n) + 0 = S(n))\n\
+steps:\n\
+  intros\n\
+  all_elim (forall a. a + 0 = a) S(n)\n\
+  assumption\n";
+        let proved = run_script(&env, named).expect("the named universal does not capture");
+        assert_eq!(proved.steps(), 7, "two intros, the instantiation and the assumption");
+
+        let unnamed = "script 1\n\
+goal: (forall a. a + 0 = a) -> (forall m. forall n. m = m) -> (S(n) + 0 = S(n))\n\
+steps:\n\
+  intros\n\
+  all_elim S(n)\n";
+        let err = run_script(&env, unnamed).expect_err("the newest universal would capture");
+        assert!(err.contains("captured"), "{err}");
     }
 }
 
