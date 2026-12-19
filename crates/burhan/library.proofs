@@ -8104,44 +8104,21 @@ steps:
   exists 0
   exists 0
   exists 0
-  and_intro
   exists 0
   exists 1
   and_intro
-  identity
-  identity
   and_intro
+  identity
+  identity
   exists 0
   exists 1
   and_intro
-  identity
-  identity
   and_intro
+  identity
+  identity
   exists 0
   exists 1
   and_intro
-  identity
-  identity
-  identity
-  and_intro
-  exists 1
-  exists 0
-  exists 1
-  and_intro
-  exists 0
-  exists 0
-  and_intro
-  identity
-  identity
-  and_intro
-  exists 0
-  exists 1
-  and_intro
-  identity
-  identity
-  and_intro
-  exists 0
-  exists 0
   and_intro
   identity
   identity
@@ -8150,43 +8127,66 @@ steps:
   exists 1
   exists 0
   exists 1
-  and_intro
   exists 0
   exists 0
   and_intro
-  identity
-  identity
   and_intro
-  exists 0
-  exists 1
-  and_intro
-  identity
-  identity
-  and_intro
-  exists 0
-  exists 0
-  and_intro
-  identity
   identity
   identity
   exists 0
   exists 1
+  and_intro
+  and_intro
+  identity
+  identity
+  exists 0
+  exists 0
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 1
+  exists 0
+  exists 1
+  exists 0
+  exists 0
+  and_intro
+  and_intro
+  identity
+  identity
+  exists 0
   exists 1
   and_intro
+  and_intro
+  identity
+  identity
+  exists 0
+  exists 0
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+  exists 0
+  exists 1
+  exists 1
   exists 1
   exists 1
   and_intro
-  identity
-  identity
-  and_intro
-  exists 0
-  exists 0
   and_intro
   identity
   identity
+  exists 0
+  exists 0
   and_intro
+  and_intro
+  identity
+  identity
   exists 0
   exists 0
+  and_intro
   and_intro
   identity
   identity
@@ -9240,17 +9240,8 @@ state: closed steps=127 aux_vars=0
 script 1
 goal: (exists m. ((exists q. exists w. ((0*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ (m = 0)) /\ (exists m. ((exists q. exists w. ((0*1 = q*2 + 0) /\ (S(0) + w = 2))) /\ (m = 0)) /\ (exists m. ((exists q. exists w. ((1*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ (m = 0)) /\ (exists m. ((exists q. exists w. ((1*1 = q*2 + 1) /\ (S(1) + w = 2))) /\ (m = 1)) /\ (exists m. exists s. exists r. ((exists q. exists w. ((0*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ (r = 0)))) /\ (exists m. exists s. exists r. ((exists q. exists w. ((0*1 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 1 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r = 1)))) /\ (exists m. exists s. exists r. ((exists q. exists w. ((1*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r = 1)))) /\ exists m. exists s. exists r. ((exists q. exists w. ((1*1 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((1 + 1 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 1 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r = 1)))))))))))
 steps:
-  and_intro
   exists 0
   and_intro
-  exists 0
-  exists 1
-  and_intro
-  identity
-  identity
-  identity
-  and_intro
-  exists 0
   and_intro
   exists 0
   exists 1
@@ -9258,8 +9249,17 @@ steps:
   identity
   identity
   identity
+  exists 0
+  and_intro
   and_intro
   exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  identity
+  exists 0
+  and_intro
   and_intro
   exists 0
   exists 1
@@ -9267,25 +9267,19 @@ steps:
   identity
   identity
   identity
-  and_intro
   exists 1
   and_intro
+  and_intro
   exists 0
   exists 0
   and_intro
   identity
   identity
   identity
-  and_intro
   exists 0
   exists 0
   exists 0
   and_intro
-  exists 0
-  exists 1
-  and_intro
-  identity
-  identity
   and_intro
   exists 0
   exists 1
@@ -9298,34 +9292,40 @@ steps:
   and_intro
   identity
   identity
-  identity
-  and_intro
-  exists 0
-  exists 1
-  exists 1
   and_intro
   exists 0
   exists 1
   and_intro
   identity
   identity
-  and_intro
-  exists 0
-  exists 0
-  and_intro
   identity
-  identity
-  and_intro
-  exists 0
-  exists 0
-  and_intro
-  identity
-  identity
-  identity
-  and_intro
   exists 0
   exists 1
   exists 1
+  and_intro
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  identity
+  exists 0
+  exists 1
+  exists 1
+  and_intro
   and_intro
   exists 0
   exists 1
@@ -9543,13 +9543,13 @@ state: closed steps=159 aux_vars=0
 script 1
 goal: (exists c0. exists c1. exists m0. exists r0. exists m1. exists r1. ((exists k. S(0) + k = 2) /\ ((exists k. S(0) + k = 2) /\ ((exists q. exists w. ((0*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((r0 = 0) /\ ((exists q. exists w. ((0*1 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ (r1 = 0)))))))) /\ (exists c0. exists c1. exists m0. exists r0. exists m1. exists r1. ((exists k. S(0) + k = 2) /\ ((exists k. S(1) + k = 2) /\ ((exists q. exists w. ((1*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((r0 = 0) /\ ((exists q. exists w. ((1*1 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((0 + 1 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r1 = 1)))))))) /\ (exists c0. exists c1. exists m0. exists r0. exists m1. exists r1. ((exists k. S(1) + k = 2) /\ ((exists k. S(1) + k = 2) /\ ((exists q. exists w. ((1*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((r0 = 1) /\ ((exists q. exists w. ((1*1 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((1 + 1 = q*2 + 0) /\ (S(0) + w = 2))) /\ (r1 = 0)))))))) /\ exists c0. exists c1. exists m0. exists r0. exists m1. exists r1. ((exists k. S(1) + k = 2) /\ ((exists k. S(0) + k = 2) /\ ((exists q. exists w. ((0*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((r0 = 1) /\ ((exists q. exists w. ((0*1 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r1 = 1)))))))))))
 steps:
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  exists 0
   and_intro
-  exists 0
-  exists 0
-  exists 0
-  exists 0
-  exists 0
-  exists 0
   and_intro
   exists 1
   identity
@@ -9583,24 +9583,18 @@ steps:
   identity
   identity
   identity
+  exists 0
+  exists 1
+  exists 0
+  exists 0
+  exists 1
+  exists 1
   and_intro
-  exists 0
-  exists 1
-  exists 0
-  exists 0
-  exists 1
-  exists 1
   and_intro
   exists 1
   identity
   and_intro
   exists 0
-  identity
-  and_intro
-  exists 0
-  exists 1
-  and_intro
-  identity
   identity
   and_intro
   exists 0
@@ -9609,6 +9603,12 @@ steps:
   identity
   identity
   and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
   identity
   and_intro
   exists 0
@@ -9623,13 +9623,13 @@ steps:
   identity
   identity
   identity
-  and_intro
   exists 1
   exists 1
   exists 0
   exists 1
   exists 1
   exists 0
+  and_intro
   and_intro
   exists 0
   identity

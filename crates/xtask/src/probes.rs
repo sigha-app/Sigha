@@ -15,9 +15,15 @@
 //! - `term`: a term run through `burhan-calc --simplify`, paired with the row it must
 //!   agree with. The two must print the same `canonical` and `scope` lines; only the
 //!   `input` echo may differ, because that is the line that says what was asked.
+//! - `goal`: a statement read with `burhan::script::parse_goal`, which is the grammar a
+//!   `goal:` line is read with, paired with the row it must agree with. The two must
+//!   read to the same proposition. `--simplify` refuses a proposition, so before this
+//!   row existed nothing in this file measured the goal grammar: `exists x. a = x /\ b = x`
+//!   and `exists x. (a = x /\ b = x)` were two propositions, one with the name bound and
+//!   one with it free, and no row could see it.
 //!
-//! A `compare` naming a row that does not exist, or one whose `kind` is not `term`, or a
-//! `term` row with no `compare`, is an error. A dangling comparison that finds nothing to
+//! A `compare` naming a row that does not exist, or one whose `kind` is not the row's
+//! own, or a `term` or `goal` row with no `compare`, is an error. A dangling comparison that finds nothing to
 //! compare is the same failure as a command that stopped working and skipped instead of
 //! failing, and it is the failure this file is least able to afford.
 
@@ -97,18 +103,19 @@ fn two_directions(root: &Path, rows: &[Row]) -> Result<(), String> {
     Ok(())
 }
 
-/// Every `term` row names a row that exists, is a `term`, and names it back.
+/// Every `term` and `goal` row names a row that exists, is of its own kind, and names it
+/// back.
 fn comparisons(rows: &[Row]) -> Result<(), String> {
     let by_name: BTreeMap<&str, &Row> = rows.iter().map(|r| (r.name.as_str(), r)).collect();
-    for row in rows.iter().filter(|r| r.kind == "term") {
+    for row in rows.iter().filter(|r| r.kind == "term" || r.kind == "goal") {
         if row.compare.trim().is_empty() {
-            return Err(format!("{}: a `term` row with no `compare`, and a comparison to nothing is not a check", row.name));
+            return Err(format!("{}: a `{}` row with no `compare`, and a comparison to nothing is not a check", row.name, row.kind));
         }
         let Some(other) = by_name.get(row.compare.as_str()) else {
             return Err(format!("{}: `compare` names `{}` and there is no such row", row.name, row.compare));
         };
-        if other.kind != "term" {
-            return Err(format!("{}: `compare` names `{}`, whose kind is `{}` and not `term`", row.name, row.compare, other.kind));
+        if other.kind != row.kind {
+            return Err(format!("{}: `compare` names `{}`, whose kind is `{}` and not `{}`", row.name, row.compare, other.kind, row.kind));
         }
     }
     Ok(())
@@ -411,6 +418,29 @@ fn canonical_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// A `goal` row: a statement read with the goal grammar, paired with the row it must
+/// agree with.
+///
+/// The comparison is on the `Prop` and not on the printed text: `show` writes a
+/// conjunction with one pair of parentheses and a binder's body without them, so the
+/// text that says `exists x. a = x /\ b = x` is also the text of the reading where the
+/// conjunction is outside the binder. The value is what tells the two apart.
+fn goal_row(row: &Row, other: &Row) -> Result<(), String> {
+    let read = |r: &Row| {
+        burhan::script::parse_goal(&r.file)
+            .map_err(|error| format!("{}: the statement does not read: {error:?}", r.name))
+    };
+    let mine = read(row)?;
+    let theirs = read(other)?;
+    if mine != theirs {
+        return Err(format!(
+            "{} and {}: read as different propositions\n  {:?}\n  {:?}",
+            row.name, other.name, mine, theirs
+        ));
+    }
+    Ok(())
+}
+
 fn term_row(root: &Path, row: &Row, other: &Row) -> Result<(), String> {
     let mine = canonical_lines(&call(root, "./target/debug/burhan-calc", &["--simplify", &row.file])?.1);
     let theirs = canonical_lines(&call(root, "./target/debug/burhan-calc", &["--simplify", &other.file])?.1);
@@ -619,8 +649,9 @@ pub fn run_check(root: &Path) -> i32 {
             "script" => script_row(root, row),
             "refused" => refused_row(root, row),
             "term" => term_row(root, row, by_name[row.compare.as_str()]),
+            "goal" => goal_row(row, by_name[row.compare.as_str()]),
             "search" => search_row(root, row, by_name.get(row.compare.as_str()).copied().unwrap_or(row)),
-            other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused` or `term`", row.name)),
+            other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `term` or `goal`", row.name)),
         };
         if let Err(e) = verdict {
             eprintln!("probes: {e}");
@@ -631,10 +662,11 @@ pub fn run_check(root: &Path) -> i32 {
         eprintln!("probes: {failed} of {} rows do not match", rows.len());
         return 1;
     }
-    println!("probes: {} rows agree ({} script, {} refused, {} term, {} search)", rows.len(),
+    println!("probes: {} rows agree ({} script, {} refused, {} term, {} goal, {} search)", rows.len(),
         rows.iter().filter(|r| r.kind == "script").count(),
         rows.iter().filter(|r| r.kind == "refused").count(),
         rows.iter().filter(|r| r.kind == "term").count(),
+        rows.iter().filter(|r| r.kind == "goal").count(),
         rows.iter().filter(|r| r.kind == "search").count());
     0
 }
