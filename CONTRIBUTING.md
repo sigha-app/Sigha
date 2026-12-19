@@ -1027,6 +1027,13 @@ existential's binder or in `2*q` against `q+q`. Five attempts in one night went
 into guessing which of the two spellings the rule wanted. The message that would
 have ended it names the arrow's consequent and the goal side by side.
 
+**A citation of an `n`-premise theorem arrives as one arrow whose consequent is
+another arrow.** `cite` puts the statement in the frame, so a three-premise entry
+after its `all_elim`s is `P1 -> (P2 -> (P3 -> G))`, and `imp_elim` will not chain:
+it wants a consequent that is the goal. The citation is opened with `n-1` `have`s
+of the tail arrows - `corner_bound` cited from outside closes in 34 steps that
+way, and refuses on the first bare `imp_elim`.
+
 The general form: a term is a tree here, and every rule that compares two terms
 compares trees, so a proof pays for the tree it wrote rather than for the
 statement it meant. `rewrite` matching a sub-polynomial is the exception, and it

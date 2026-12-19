@@ -4478,10 +4478,29 @@ fn run_steps<'e>(
                     }
                 });
                 let Some((premise, arrow)) = arrow else {
+                    // The commonest way to read this refusal as a defect in the entry is
+                    // a citation with more than one premise: the frame does hold an arrow
+                    // whose consequent ends at the goal, but the consequent is itself an
+                    // arrow, so it is not the goal and this step will not chain. The hint
+                    // names the repair instead of leaving the reader to find it.
+                    let chain = hyps.iter().rev().find_map(|h| match h {
+                        Prop::Imp(_, b) if matches!(**b, Prop::Imp(_, _)) => Some(b),
+                        _ => {
+                            sigha_base::law!(catchall);
+                            None
+                        }
+                    });
+                    let hint = match chain {
+                        Some(_) => " - a hypothesis is an arrow whose consequent is another \
+                                   arrow, so this step will not chain it: write a `have` of \
+                                   the tail arrow and spend that"
+                            .to_string(),
+                        None => String::new(),
+                    };
                     return Err(format!(
                         "step {number} (`imp_elim`): no hypothesis is an arrow into the goal, \
                          and none is an arrow whose consequent has the goal as an instance: \
-                         {goal:?}"
+                         {goal:?}{hint}"
                     ));
                 };
                 if !hyps.iter().any(|h| h == &premise) {
