@@ -1474,6 +1474,107 @@ fn subst_var_alpha(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error> {
     })
 }
 
+/// Whether two propositions are the same statement up to the names their binders
+/// use.
+///
+/// `forall x. x = x` and `forall y. y = y` are one statement written twice, and
+/// the kernel already says so where it builds: `all_elim` renames a binder that
+/// would capture rather than refusing the step, and `subst_var_alpha` is what
+/// does it. This is the same fact as a comparison, for the steps that decide
+/// whether a conclusion IS the goal.
+///
+/// The binder is the only thing that is compared by position. A variable that a
+/// binder in scope binds is the same variable as one bound at the same depth, and
+/// a variable no binder in scope binds is the same variable only under its own
+/// name - which is what keeps `exists r. r = x` apart from `exists x. x = x`: the
+/// first `x` is free and the second is the binder, so the two are different
+/// statements and a renaming that said otherwise would capture.
+fn alpha_eq(a: &Prop, b: &Prop) -> bool {
+    // The two spellings are the same statement, which is the answer every call that
+    // compares a conclusion with a goal gets most of the time: the walk below is for
+    // the ones that are not, and it allocates a binder stack per depth.
+    if a == b {
+        return true;
+    }
+    /// The depth of the nearest binder that binds `name`, counted from the innermost.
+    fn bound(name: &str, binders: &[String]) -> Option<usize> {
+        binders.iter().rev().position(|binder| binder == name)
+    }
+    fn same_var(a: &str, b: &str, left: &[String], right: &[String]) -> bool {
+        match (bound(a, left), bound(b, right)) {
+            (Some(i), Some(j)) => i == j,
+            (None, None) => a == b,
+            _ => false,
+        }
+    }
+    fn term(a: &Term, b: &Term, left: &[String], right: &[String]) -> bool {
+        match (a, b) {
+            (Term::Var(x), Term::Var(y)) => same_var(x, y, left, right),
+            (Term::Lit(x), Term::Lit(y)) => x == y,
+            (Term::Name(x), Term::Name(y)) => x == y,
+            (Term::Succ(x), Term::Succ(y)) | (Term::Neg(x), Term::Neg(y)) => {
+                term(x, y, left, right)
+            }
+            (Term::App(fa, aa), Term::App(fb, ab)) => {
+                term(fa, fb, left, right)
+                    && aa.len() == ab.len()
+                    && aa.iter().zip(ab.iter()).all(|(x, y)| term(x, y, left, right))
+            }
+            (Term::Lam(x, body), Term::Lam(y, other)) => {
+                let mut left = left.to_vec();
+                let mut right = right.to_vec();
+                left.push((**x).to_string());
+                right.push((**y).to_string());
+                term(body, other, &left, &right)
+            }
+            _ => false,
+        }
+    }
+    fn prop(a: &Prop, b: &Prop, left: &[String], right: &[String]) -> bool {
+        match (a, b) {
+            (Prop::Eq(x, y), Prop::Eq(u, v)) => {
+                term(x, u, left, right) && term(y, v, left, right)
+            }
+            (Prop::All(x, p), Prop::All(y, q)) | (Prop::Exists(x, p), Prop::Exists(y, q)) => {
+                let mut left = left.to_vec();
+                let mut right = right.to_vec();
+                left.push(x.clone());
+                right.push(y.clone());
+                prop(p, q, &left, &right)
+            }
+            (Prop::Imp(p, q), Prop::Imp(a, b))
+            | (Prop::And(p, q), Prop::And(a, b))
+            | (Prop::Or(p, q), Prop::Or(a, b)) => {
+                prop(p, a, left, right) && prop(q, b, left, right)
+            }
+            (Prop::False, Prop::False) => true,
+            (Prop::Call(f, fa), Prop::Call(g, ga)) => {
+                f == g
+                    && fa.len() == ga.len()
+                    && fa.iter().zip(ga.iter()).all(|(x, y)| term(x, y, left, right))
+            }
+            _ => false,
+        }
+    }
+    prop(a, b, &[], &[])
+}
+
+/// The same theorem, with its conclusion spelled the way the goal spells it.
+///
+/// `alpha_eq` says the two are one statement; a step that spent an arrow whose
+/// consequent is the goal under another binder name has built a theorem of that
+/// statement, and the walk hands back a theorem of the goal. Nothing is derived
+/// here and no rule is applied: the rule was applied on the line above, this is
+/// the conclusion written in the names the script used. A conclusion that is not
+/// the goal under any names is handed back untouched, so the check that follows
+/// still refuses it.
+fn spelled_as(t: Thm, goal: &Prop) -> Thm {
+    if t.concl == *goal || !alpha_eq(&t.concl, goal) {
+        return t;
+    }
+    Thm { concl: goal.clone(), ..t }
+}
+
 fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
     if t == from {
         return to.clone();
@@ -3498,17 +3599,20 @@ fn cite(env: &Env, cited: &Thm, goal: &Prop, hyps: &[Prop], name: &str) -> Resul
     }
     for premise in &premises {
         let at = subst_prop(premise, &bind).map_err(|e| format!("`{name}`: {e:?}"))?;
-        let Some(h) = hyps.iter().find(|h| **h == at) else {
+        let Some(h) = hyps.iter().find(|h| alpha_eq(h, &at)) else {
             return Err(format!(
                 "`{name}` needs `{}` as a premise and no hypothesis states it",
                 crate::show::show(&at)
             ));
         };
-        let assumed = assume(env, h).map_err(|e| format!("`{name}`: {e:?}"))?;
+        let assumed = spelled_as(
+            assume(env, h).map_err(|e| format!("`{name}`: {e:?}"))?,
+            &at,
+        );
         out = imp_elim(env, &out, &assumed)
             .map_err(|e| format!("`{name}` spending `{}`: {e:?}", crate::show::show(&at)))?;
     }
-    if out.concl() != goal {
+    if !alpha_eq(out.concl(), goal) {
         return Err(format!(
             "`{name}` instantiates to `{}` and the goal is `{}`, so the substitution captured a \
              variable and the step would prove a different statement",
@@ -4146,29 +4250,6 @@ fn mentions_var(p: &Prop, name: &str) -> bool {
     crate::show::free_vars(p).iter().any(|v| v == name)
 }
 
-/// The name the goal writes where an arrow's consequent binds its own.
-///
-/// `instance_of` answers yes or no, and the no it gives for `forall k. P(k)` against
-/// a goal `forall j. P(j)` says nothing about the one word that differs. This returns
-/// that word: the goal's binder, when the two are the same statement with the binder
-/// renamed. The repair it points at is the goal's own binder, because the step that
-/// instantiates the arrow comes after the `intro` that names it.
-fn binder_named_in_goal(consequent: &Prop, goal: &Prop) -> Option<String> {
-    let Prop::All(x, body) = consequent else {
-        return None;
-    };
-    let Prop::All(y, goal_body) = goal else {
-        return None;
-    };
-    if x == y {
-        return None;
-    }
-    match subst_var(body, x, &Term::var(y)) {
-        Ok(renamed) if renamed == **goal_body => Some(y.clone()),
-        _ => None,
-    }
-}
-
 /// Whether substituting `to` would be captured by a binder in `p`: a binder whose
 /// name occurs in the term written under it would take a free variable for its own,
 /// and the substitution refuses instead of renaming.
@@ -4603,8 +4684,11 @@ fn peel_to_goal(
     let mut body = hypothesis.clone();
     let mut at = 0usize;
     loop {
-        if &body == goal {
-            return Ok(out);
+        // The goal is the statement, not the spelling: a body that is the goal under
+        // another binder name has reached it, and the theorem handed back says what
+        // the goal says.
+        if alpha_eq(&body, goal) {
+            return Ok(spelled_as(out, goal));
         }
         match body.clone() {
             Prop::All(x, inner) => {
@@ -4625,13 +4709,19 @@ fn peel_to_goal(
                 body = subst_var_alpha(&inner, &x, &term).map_err(|e| format!("{e:?}"))?;
             }
             Prop::Imp(premise, conclusion) => {
-                let Some(stated) = hyps.iter().find(|h| **h == *premise) else {
+                // The premise is a statement too: a hypothesis that states it under
+                // another binder name is the premise, and the assumption is re-spelled
+                // to the arrow's own spelling so `imp_elim` reads the two as one.
+                let Some(stated) = hyps.iter().find(|h| alpha_eq(h, &premise)) else {
                     return Err(format!(
                         "no hypothesis states the arrow's premise `{}`",
                         crate::show::show(&premise)
                     ));
                 };
-                let assumed = assume(env, stated).map_err(|e| format!("{e:?}"))?;
+                let assumed = spelled_as(
+                    assume(env, stated).map_err(|e| format!("{e:?}"))?,
+                    &premise,
+                );
                 out = imp_elim(env, &out, &assumed).map_err(|e| format!("{e:?}"))?;
                 body = *conclusion;
             }
@@ -5725,16 +5815,23 @@ fn run_steps<'e>(
                 // rule is added, no conclusion is anything the arrow does not say, and
                 // a goal that is not an instance is refused.
                 //
-                // The binder names are part of the step, and `identity` is where the
-                // difference shows. `identity` closes `forall e. e = e` against
-                // `forall f. f = f` in three steps, because its goal is an equation and
-                // the name is not read. This step is not that: its conclusion is
-                // compared with the goal by equality, so an `exists d` in the goal and
-                // an `exists d0` in the lemma are two statements here. A script that
-                // meets this writes the goal's binder with the name the lemma uses -
-                // `binder_named_in_goal` below says so in the refusal - and the
-                // surface has no rename rule to spend instead: a rule that renamed a
-                // conclusion would be a twenty-fifth, and the twenty-four are fixed.
+                // The binder names are not part of the step. `forall e. e = e` and
+                // `forall f. f = f` are one statement, and the comparison that decides
+                // whether an arrow's consequent IS the goal is `alpha_eq`: a binder in
+                // the goal and a binder in the lemma that bind the same variable at the
+                // same depth are the same binder under two names. Without it a goal
+                // whose consequent was written with one name and a lemma that wrote the
+                // other were two statements. Hand-naming does not repair that: writing
+                // the goal's binder with the lemma's name makes the two texts look
+                // alike and leaves the step refusing, because the name an arrow carries
+                // is the one that was born with it - `all_elim` renames a binder that
+                // would capture, and a definition's expansion is written at its own
+                // binder - and not the one a later line types.
+                //
+                // This is not a twenty-fifth rule: no rule is applied to rename
+                // anything, and `spelled_as` re-spells the conclusion the rule already
+                // produced so that the theorem handed back says what the goal says.
+                // The twenty-four are unchanged.
                 let mut at: Option<Term> = None;
                 // Written with a statement, the arrow spent is the one that IS that
                 // statement: two arrows into the same goal differ only by their
@@ -5750,7 +5847,7 @@ fn run_steps<'e>(
                         return None;
                     }
                     match h {
-                        Prop::Imp(a, b) if **b == goal => Some(((**a).clone(), h.clone())),
+                        Prop::Imp(a, b) if alpha_eq(b, &goal) => Some(((**a).clone(), h.clone())),
                         Prop::Imp(a, b) => match &**b {
                             Prop::All(x, body) => {
                                 let term = instance_of(body, x, &goal)?;
@@ -5838,27 +5935,9 @@ fn run_steps<'e>(
                     } else {
                         format!("the arrows in the frame are: {}", arrows.join("; "))
                     };
-                    let binder = match hyps
-                        .iter()
-                        .rev()
-                        .find_map(|h| match h {
-                            Prop::Imp(_, b) => binder_named_in_goal(b, &goal),
-                            _ => {
-                                sigha_base::law!(catchall);
-                                None
-                            }
-                        }) {
-                        Some(name) => format!(
-                            "; one of them is the goal with its binder written differently: the \
-                             arrow's consequent is a universal that the goal writes `{name}`, so \
-                             introduce the goal's binder first (`intro {name}`) and this step \
-                             instantiates the arrow at `{name}`"
-                        ),
-                        None => String::new(),
-                    };
                     return Err(format!(
                         "step {number} (`imp_elim`): no hypothesis is an arrow into the goal: the \
-                         goal is `{}`, and {listed}{hint}{binder}",
+                         goal is `{}`, and {listed}{hint}",
                         crate::show::show(&goal)
                     ));
                 };
@@ -5872,19 +5951,21 @@ fn run_steps<'e>(
                 let b = assume(env, &premise).map_err(|e| format!("step {number}: {e:?}"))?;
                 let applied = imp_elim(env, &a, &b).map_err(|e| format!("step {number}: {e:?}"))?;
                 match at {
-                    None => closed = Some(applied),
+                    None => closed = Some(spelled_as(applied, &goal)),
                     Some(term) => {
                         let instance = all_elim(env, &applied, &term)
                             .map_err(|e| format!("step {number}: {e:?}"))?;
-                        // The composition is sound only because this is equality: the
-                        // step concludes the instantiated consequent and nothing else.
-                        if instance.concl() != &goal {
+                        // The composition is sound only because this is the goal: the
+                        // step concludes the instantiated consequent and nothing else,
+                        // and a binder `all_elim` renamed on the way is the same
+                        // statement, not a different one.
+                        if !alpha_eq(instance.concl(), &goal) {
                             return Err(format!(
                                 "step {number} (`imp_elim`): the instantiated consequent is \
                                  not the goal: {instance:?} against {goal:?}"
                             ));
                         }
-                        closed = Some(instance);
+                        closed = Some(spelled_as(instance, &goal));
                     }
                 }
             }
@@ -6390,10 +6471,14 @@ fn run_steps<'e>(
                 // does, the goal may still be one of them up to the frame's own
                 // equations - `2*q = r` states `q + q = r` - and closing it there
                 // is what the reader's `have` + `rewrite` + `identity` does.
-                if let Some(h) = hyps.iter().find(|h| *h == &goal) {
-                    closed = Some(
-                        assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?,
-                    );
+                //
+                // "States the goal" is `alpha_eq` and not equality: a hypothesis that
+                // binds the goal's variable under another name is the same statement,
+                // and the theorem handed back says what the goal says.
+                if let Some(h) = hyps.iter().find(|h| alpha_eq(h, &goal)) {
+                    let assumed =
+                        assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
+                    closed = Some(spelled_as(assumed, &goal));
                 } else if let Some(t) = close_by_frame(env, &hyps, &goal) {
                     closed = Some(t);
                 } else {
@@ -7052,23 +7137,42 @@ mod imp_elim_instance_tests {
         assert!(err.contains("no hypothesis is an arrow into the goal"), "{err}");
     }
 
-    /// The refusal lists the arrows the frame does hold and names the word that makes a
-    /// consequent that IS the goal read as one that is not: the goal's own binder.
+    /// A consequent that is the goal under another binder name IS the goal: the step
+    /// spends the arrow, and the theorem it hands back says what the script stated.
+    ///
+    /// The pair is the one the library met: the goal writes the inner existential at
+    /// `q` and the hypothesis writes it at `r`, one letter apart, and the step used to
+    /// refuse it as "no hypothesis is an arrow into the goal". The same script at `q`
+    /// is the same proof at the same cost, which is what says the name is not part of
+    /// the statement.
     #[test]
-    fn imp_elim_lists_the_arrows_and_names_the_binder_the_goal_writes() {
+    fn imp_elim_matches_a_consequent_under_another_binder_name() {
         let env = Env::nat();
         let text = "script 1\n\
-goal: forall a. ((a = a) -> (forall m. m = m)) -> (forall q. q = q)\n\
+goal: (exists q. q = 2) -> ((exists q. q = 2) -> ((exists r. r = 2) -> False)) -> \
+((exists q. q = 2) -> False)\n\
 steps:\n\
   intro\n\
   intro\n\
   imp_elim\n";
-        let err = run_script(&env, text).expect_err("the consequent is not the goal");
+        let parsed = crate::script::parse_text(text).expect("the pair parses");
+        let proved = run_script(&env, text).expect("the consequent is the goal at `r`");
+        assert_eq!(proved.concl(), &parsed.goal, "the theorem says what the script stated");
+        let same = text.replace("exists r. r = 2", "exists q. q = 2");
+        let proved_at_q = run_script(&env, &same).expect("the same script at `q` closes");
+        assert_eq!(proved_at_q.steps(), proved.steps(), "the name costs no step");
+        // A consequent that is not the goal under any names is still refused, and the
+        // refusal still lists the arrows the frame does hold.
+        let wrong = "script 1\n\
+goal: forall a. ((a = a) -> (a = S(a))) -> (a = a)\n\
+steps:\n\
+  intro\n\
+  intro\n\
+  imp_elim\n";
+        let err = run_script(&env, wrong).expect_err("the consequent is not the goal");
         assert!(err.contains("no hypothesis is an arrow into the goal"), "{err}");
         assert!(err.contains("the arrows in the frame are"), "{err}");
         assert!(err.contains("gives"), "{err}");
-        assert!(err.contains("the goal writes `q`"), "{err}");
-        assert!(err.contains("intro q"), "{err}");
     }
 }
 
