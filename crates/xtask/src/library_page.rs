@@ -186,6 +186,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "proper_divisor_",
             "not_prime_implies_composite_given_decision",
             "min_",
+            "max2_",
             "min3_",
         ],
     ),

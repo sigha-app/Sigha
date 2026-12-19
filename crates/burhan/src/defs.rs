@@ -989,6 +989,11 @@ pub fn table() -> Defs {
         ("PrimeNat", vec!["p"], prime_nat(&v("p"))),
         ("Composite", vec!["n"], composite(&v("n"))),
         ("Le", vec!["a", "b"], le(&v("a"), &v("b"))),
+        (
+            "Max2",
+            vec!["a", "b", "m"],
+            max2(&v("a"), &v("b"), &v("m")),
+        ),
         ("Below", vec!["m", "n"], below(&v("m"), &v("n"))),
         (
             "ZeroOrSucc",
@@ -1147,6 +1152,38 @@ pub fn le(a: &Term, b: &Term) -> Prop {
     Prop::Exists(
         "k".to_string(),
         Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
+    )
+}
+
+/// `Max2(a, b, m)`: `m` is the greater of `a` and `b`.
+///
+/// A relation and not a function, because this term language has no function
+/// terms: a value written as a name applied to arguments would have to reduce,
+/// and nothing in the kernel reduces a name except the environment's clauses,
+/// which are definitions and not this. The two facts a caller wants are the two
+/// halves of the body, and both are stated there: `m` is one of the two, so it is
+/// attained, and both are `<= m`, so it is an upper bound. Neither half is a
+/// definition in disguise - a body that only said `m = a \/ m = b` would be a
+/// choice and not a maximum, and a body that only said the two bounds would be
+/// satisfied by anything above both.
+///
+/// Why a maximum is wanted at all: the covering radius of a lattice is the
+/// greatest distance from the origin to a vertex of its Voronoi cell, the vertex
+/// set is finite, and for a rational Gram matrix every vertex is rational. So the
+/// covering bound is a maximum over a finite list, and this row is the primitive
+/// that list is folded with - `Max2` nested, one level per element, so no list
+/// type and no recursion is needed. `m` is the outer one at each level: the
+/// nesting is `Max2(a, Max2(b, ...), m)` and the laws below compose with it.
+pub fn max2(a: &Term, b: &Term, m: &Term) -> Prop {
+    Prop::And(
+        Box::new(Prop::Or(
+            Box::new(Prop::Eq(m.clone(), a.clone())),
+            Box::new(Prop::Eq(m.clone(), b.clone())),
+        )),
+        Box::new(Prop::And(
+            Box::new(le(a, m)),
+            Box::new(le(b, m)),
+        )),
     )
 }
 

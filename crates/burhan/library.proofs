@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 518 entries.
+# 521 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -12818,4 +12818,58 @@ steps:
   all_elim (a*(4*a))
   all_elim (4*a*c)
   elim
+
+
+=== max2_upper
+source: `Max2` is the maximum of two naturals as a predicate on the third: `m` is one of them and both are below it. This entry is the upper half of the definition, and it is what the covering argument spends: the radius is the LARGER of two gaps, so every later inequality is allowed to read `Le(a, m)` and `Le(b, m)` off the same hypothesis. The two conjuncts are opened with `and_right` and then `and_left`, and each one is the goal exactly, so `assumption` takes it: the definition is a conjunction of three, and taking it apart costs one word per level and nothing else
+state: closed steps=23 aux_vars=3
+script 1
+goal: forall a. forall b. forall m. Max2(a, b, m) -> (Le(a, m) /\ Le(b, m))
+steps:
+  intros
+  and_intro
+  and_right
+  and_left
+  assumption
+  and_right
+  and_right
+  assumption
+
+=== max2_attained
+source: the maximum is ATTAINED at one of the two numbers: `Max2(a, b, m)` gives `m = a` or `m = b`. This is the half that makes the maximum a finite object and not a bound: the covering inequality divides by a gap that some point of the list actually carries, and this is the word that produces it. The left conjunct of the definition IS the goal, so the whole proof is `and_left` and `assumption` - one word to open the conjunction and one to close on it. WHAT THIS DOES NOT SAY: it does not say which of the two, and it does not say the maximum is unique
+state: closed steps=9 aux_vars=3
+script 1
+goal: forall a. forall b. forall m. Max2(a, b, m) -> (m = a \/ m = b)
+steps:
+  intros
+  and_left
+  assumption
+
+=== max2_exists
+source: every two naturals have a maximum. `cite le_total` gives comparability, `all_elim` at the two numbers puts the disjunction in the frame, and `or_elim` splits it: on the left disjunct the witness is the second number, on the right disjunct the first. Each branch is three steps - the disjunction of equality is decided by the side the witness came from (`right` and `left`, then `rfl`), one comparison is the branch's own hypothesis and the other is `exists 0` with `identity` - so the whole proof is the citation plus two symmetric branches and no induction at all. THE STEP COUNT IS THE SURPRISE AND IT IS NOT THE ESTIMATE: the design expected 120-150 steps because `le_total` alone is 86, but a cited law is not re-proved, and the disjunctive form of `Max2` never needs a successor case, so the count is 33
+state: closed steps=33 aux_vars=2
+script 1
+goal: forall a. forall b. exists m. Max2(a, b, m)
+steps:
+  intros
+  cite le_total
+  all_elim a
+  all_elim b
+  or_elim
+  exists b
+  and_intro
+  right
+  rfl
+  and_intro
+  assumption
+  exists 0
+  identity
+  exists a
+  and_intro
+  left
+  rfl
+  and_intro
+  exists 0
+  identity
+  assumption
 
