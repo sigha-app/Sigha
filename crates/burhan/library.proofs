@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 509 entries.
+# 518 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1659,36 +1659,51 @@ steps:
     imp_elim
   imp_elim
 === eisenstein_norm_at_shift
-source: the norm of an element read at a shift, both coordinates at once and with ONE witness: if `xp + q1m*M + r1m = xm + q1p*M + r1p` and the same in the second coordinate, then the pair `(r1p, r1m, r2p, r2m)` and the pair `(xp + q1m*M, xm + q1p*M, yp + q2m*M, ym + q2p*M)` have the same norm, witnessed by `(r1p - r1m)*(r1p - r1m) - (r1p - r1m)*(r2p - r2m) + (r2p - r2m)*(r2p - r2m)`. THE SHIFT IS COMMON PER COORDINATE AND THAT IS THE WHOLE PROOF: the hypothesis says `(xp + q1m*M) - (xm + q1p*M) = r1p - r1m`, so the two pairs differ by adding the same `t` to both parts of each coordinate, and the norm form `qn + negative = positive` is unchanged by such a shift - the terms the shift adds to `positive` and to `negative` are the same. A DIFFERENCE IS A TERM: `exists ((r1p - r1m)*(r1p - r1m) ...)` is accepted and `identity` closes the equation it is asked for, so a witness that is a difference can be written down even though the statement's own arithmetic has no subtraction. MATCHING IS STRUCTURAL, NOT UP TO ASSOCIATIVITY OR COMMUTATIVITY - one property of this surface, met here three times, and each symptom alone reads as a separate complaint: `rewrite` refuses a hypothesis whose sides are the same polynomials rearranged ('neither side ... is a sub-polynomial of the normalised goal'), `subst` refuses an equation whose left side is the goal's left side when the two trees associate differently ('the equation does not occur in the goal'), and `imp_elim` matches an arrow's premise by structure rather than up to alpha or reassociation ('no hypothesis states the arrow's premise'). The consequence is that a proof cannot ask the kernel to see that two spellings are one polynomial: it has to write the rearrangement itself. `identity` IS THE EXCEPTION AND THE DISTINCTION MATTERS, measured 2026-12-19: `identity` normalises both sides and rewrites with the frame's equations, so it closes `a + c = b + c` from the hypothesis `a = b` (13 kernel steps), `b + c = a + c` from the same hypothesis (13, so the direction does not matter), `a*a = b*b` from `a = b` (12), and `a*b*d = c*d` from `a*b = c` (14, rewriting inside a product). It refuses only when the two sides are not one polynomial even after that rewriting, and its refusal prints both normalised sides ('the two sides are not one polynomial. Left: 1*(var a) + 1*(var c). Right: 1*(var b) + 1*(var d)'). So the structural rule above is a rule about `rewrite`, `subst` and `imp_elim`; `identity` is a rewriting tactic, and a rearrangement it can do needs no `have`, no `subst` and no `cancel_common_summand_right`. `assumption` rewrites the same way on the same evidence (13 steps on the first goal above). The recipe this entry uses, and the one to reach for: a `have` whose left side IS the hypothesis's left side, closed by `subst` of the hypothesis and `identity`, then `cancel_common_summand_right` on the common summand. WHAT THIS DOES NOT SAY: it says nothing about which of the two pairs is the remainder, and nothing about the sizes - it is the identity of the two norms at a shift and the caller supplies both equations.
-state: closed steps=73 aux_vars=13
+source: the norm of an element read at a shift, both coordinates at once and with ONE witness: if `xp + q1m*M + r1m = xm + q1p*M + r1p` and the same in the second coordinate, then the pair `(r1p, r1m)` and the pair `(xp + q1m*M, xm + q1p*M)` have the same norm, and the witness is that norm. THE WITNESS IS `n` AND NOT A TERM: it comes from `eisenstein_norm_is_natural` at `(r1p, r1m, r2p, r2m)`, which is the first conjunct by the letter, and it carries no minus sign - which is what the entry could not do before. The earlier proof wrote the norm as `(r1p - r1m)*(r1p - r1m) - ...`, a witness with `Neg` in it, and `exists_intro` refuses that now. THE SECOND CONJUNCT IS THE SHIFT ITSELF and it is where the work is: the same `n` has to satisfy the equation at the shifted coordinates, and that follows from `eisenstein_form_same_shift` - the form is equal when the two pairs have the same differences - plus one cancellation of the common summand. The chain is three `have`s and a `cancel_common_summand_right`, because `identity` decides one equation at a time and the step needs two. WHAT THE NUMBER MEANS: 169 is this entry's own count. It was 73 with the negative witness; the difference is the price of a witness the kernel accepts, and it is not a regression in the statement - the statement is the same two equations. WHAT IT DOES NOT SAY: nothing about which pairs have a norm, and nothing about the norm being non-negative.
+state: closed steps=169 aux_vars=13
 script 1
 goal: forall xp. forall xm. forall yp. forall ym. forall q1p. forall q1m. forall q2p. forall q2m. forall r1p. forall r1m. forall r2p. forall r2m. forall M. (xp + q1m*M + r1m = xm + q1p*M + r1p) -> (yp + q2m*M + r2m = ym + q2p*M + r2p) -> exists qn. ((qn + (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m) = (r1p*r1p + r1m*r1m) + (r2p*r2p + r2m*r2m) + (r1p*r2m + r1m*r2p)) /\ (qn + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M)) = ((xp + q1m*M)*(xp + q1m*M) + (xm + q1p*M)*(xm + q1p*M)) + ((yp + q2m*M)*(yp + q2m*M) + (ym + q2p*M)*(ym + q2p*M)) + ((xp + q1m*M)*(ym + q2p*M) + (xm + q1p*M)*(yp + q2m*M))))
 steps:
   intros
-  have u1 : ((xp + q1m*M) + r1m = ((xm + q1p*M) + (r1p - r1m)) + r1m)
-    subst xp + q1m*M + r1m = xm + q1p*M + r1p
-    identity
-  cite cancel_common_summand_right
-  all_elim (xp + q1m*M)
+  cite eisenstein_norm_is_natural
+  all_elim r1p
   all_elim r1m
-  all_elim ((xm + q1p*M) + (r1p - r1m))
-  have hX1 : ((xp + q1m*M) = (xm + q1p*M) + (r1p - r1m))
-    imp_elim
-  have u2 : ((yp + q2m*M) + r2m = ((ym + q2p*M) + (r2p - r2m)) + r2m)
-    subst yp + q2m*M + r2m = ym + q2p*M + r2p
-    identity
-  cite cancel_common_summand_right
-  all_elim (yp + q2m*M)
+  all_elim r2p
   all_elim r2m
-  all_elim ((ym + q2p*M) + (r2p - r2m))
-  have hX2 : ((yp + q2m*M) = (ym + q2p*M) + (r2p - r2m))
-    imp_elim
-  exists ((r1p - r1m)*(r1p - r1m) - (r1p - r1m)*(r2p - r2m) + (r2p - r2m)*(r2p - r2m))
+  obtain n
+  exists n
   and_intro
-  identity
-  subst xp + q1m*M = (xm + q1p*M) + (r1p - r1m)
-  subst yp + q2m*M = (ym + q2p*M) + (r2p - r2m)
-  identity
+  assumption
+  cite eisenstein_form_same_shift
+  all_elim (xp + q1m*M)
+  all_elim (xm + q1p*M)
+  all_elim r1p
+  all_elim r1m
+  all_elim (yp + q2m*M)
+  all_elim (ym + q2p*M)
+  all_elim r2p
+  all_elim r2m
+  have hp1 : ((xp + q1m*M) + r1m = r1p + (xm + q1p*M))
+    identity
+  have hp2 : ((yp + q2m*M) + r2m = r2p + (ym + q2p*M))
+    identity
+  have hf : ((((xp + q1m*M)*(xp + q1m*M) + (xm + q1p*M)*(xm + q1p*M) + (yp + q2m*M)*(yp + q2m*M) + (ym + q2p*M)*(ym + q2p*M)) + ((xp + q1m*M)*(ym + q2p*M) + (xm + q1p*M)*(yp + q2m*M)) + (2*(r1p)*(r1m) + ((r1p)*(r2p) + (r1m)*(r2m)) + 2*(r2p)*(r2m))) = (((r1p)*(r1p) + (r1m)*(r1m) + (r2p)*(r2p) + (r2m)*(r2m)) + ((r1p)*(r2m) + (r1m)*(r2p)) + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M))))
+    elim hp1 hp2
+  have e1 : ((n + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M))) + (2*(r1p)*(r1m) + ((r1p)*(r2p) + (r1m)*(r2m)) + 2*(r2p)*(r2m)) = ((((r1p)*(r1p) + (r1m)*(r1m) + (r2p)*(r2p) + (r2m)*(r2m)) + ((r1p)*(r2m) + (r1m)*(r2p)))) + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M)))
+    identity
+  have e2 : (((((r1p)*(r1p) + (r1m)*(r1m) + (r2p)*(r2p) + (r2m)*(r2m)) + ((r1p)*(r2m) + (r1m)*(r2p)))) + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M)) = ((((xp + q1m*M)*(xp + q1m*M) + (xm + q1p*M)*(xm + q1p*M) + (yp + q2m*M)*(yp + q2m*M) + (ym + q2p*M)*(ym + q2p*M)) + ((xp + q1m*M)*(ym + q2p*M) + (xm + q1p*M)*(yp + q2m*M)))) + (2*(r1p)*(r1m) + ((r1p)*(r2p) + (r1m)*(r2m)) + 2*(r2p)*(r2m)))
+    identity
+  have e3 : ((n + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M))) + (2*(r1p)*(r1m) + ((r1p)*(r2p) + (r1m)*(r2m)) + 2*(r2p)*(r2m)) = ((((xp + q1m*M)*(xp + q1m*M) + (xm + q1p*M)*(xm + q1p*M) + (yp + q2m*M)*(yp + q2m*M) + (ym + q2p*M)*(ym + q2p*M)) + ((xp + q1m*M)*(ym + q2p*M) + (xm + q1p*M)*(yp + q2m*M)))) + (2*(r1p)*(r1m) + ((r1p)*(r2p) + (r1m)*(r2m)) + 2*(r2p)*(r2m)))
+    trans
+  cite cancel_common_summand_right
+  all_elim (n + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M)))
+  all_elim (2*(r1p)*(r1m) + ((r1p)*(r2p) + (r1m)*(r2m)) + 2*(r2p)*(r2m))
+  all_elim (((xp + q1m*M)*(xp + q1m*M) + (xm + q1p*M)*(xm + q1p*M) + (yp + q2m*M)*(yp + q2m*M) + (ym + q2p*M)*(ym + q2p*M)) + ((xp + q1m*M)*(ym + q2p*M) + (xm + q1p*M)*(yp + q2m*M)))
+  have hgoal : (n + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M)) = (((xp + q1m*M)*(xp + q1m*M) + (xm + q1p*M)*(xm + q1p*M) + (yp + q2m*M)*(yp + q2m*M) + (ym + q2p*M)*(ym + q2p*M)) + ((xp + q1m*M)*(ym + q2p*M) + (xm + q1p*M)*(yp + q2m*M))))
+    imp_elim
+  assumption
+
+
 === eisenstein_norm_multiplicative_at_conjugate
 source: the norm is multiplicative for a product with the CONJUGATE, which is the shape a division needs and the shape `eisenstein_signed_norm_multiplicative` does not have: that entry multiplies two pairs with the ring's own product (`q = a*d + b*c - b*d`), while the product a division carries is `r*conj(beta)`, whose second factor has its coordinates swapped and negated. The two coordinates of `conj(beta)` are written as the sums `c1p + c2m` and `c1m + c2p` (the real part is `c1 - c2`) and `c2m`, `c2p` (the imaginary part is `-c2`), so every monomial of the product is a product of one of the remainder's four parts with one of the divisor's eight, and no subtraction appears. THE SIZE IS THE POINT: this identity closes in nine steps at eight atoms, and the same statement written at the twelve atoms a caller's own parts bring - the remainder's parts being sums of the divisor's times the quotient's - does not close at all, because the normaliser gives up before it reaches one polynomial. That is why this is an entry and not a step inside the caller: at eight atoms it is nine rules, and at twelve it is a refusal. WHAT THIS DOES NOT SAY: it says nothing about a remainder being a remainder - it is the multiplicativity of the norm, and every part in it is the caller's.
 state: closed steps=9 aux_vars=8
@@ -12496,3 +12511,313 @@ steps:
   subst jA = ((b1*b1 + b2*(b2 - b1)) - (a1*a1 + a2*(a2 - a1)))
   subst jC = ((b1*b1 + b2*(b2 - b1)) - (c1*c1 + c2*(c2 - c1)))
   identity
+
+
+=== two_squares_difference_is_natural
+source: the difference of two squares and their product is a natural: `x*x - x*y + y*y` is written here as the `n` of `n + x*y = x*x + y*y`, so no subtraction appears anywhere in the statement or in the proof. THE CASE SPLIT IS `le_total` AND NOT A HYPOTHESIS: one of `x <= y` and `y <= x` always holds, so the two branches cover every pair and the caller supplies nothing. In the branch `x = y + k` the witness is `y*y + y*k + k*k`, because `(y+k)^2 - (y+k)*y + y^2` expands to it; the other branch is the same statement with the names exchanged. WHAT THIS DOES NOT SAY: it does not name the difference as a term - the surface has no subtraction that returns a natural - and it does not say the value is positive, only that it exists.
+state: closed steps=53 aux_vars=2
+script 1
+goal: forall x. forall y. exists n. (n + x*y = x*x + y*y)
+steps:
+  intros
+  cite le_total
+  all_elim x
+  all_elim y
+  or_elim
+  obtain k
+  exists (x*x + x*k + k*k)
+  identity
+  obtain k
+  exists (y*y + y*k + k*k)
+  identity
+
+=== eisenstein_norm_is_natural
+source: the norm of a pair of differences is a natural, written as the `n` of `n + (2*a*b + a*c + b*d + 2*c*d) = (a*a + b*b + c*c + d*d) + (a*d + b*c)` and never as a subtraction. THE WITNESS IS BUILT FROM THE DIFFERENCES and from nothing else: four branches on the two signs of `a - b` and `c - d` (`le_total` twice), and in the two branches where the differences carry the SAME sign a further split on which of the two is larger. TWO BRANCHES NEED NO INNER SPLIT, and that is the measurement worth keeping: when the signs differ the middle term `-x*y` is `+k1*k2` in the naturals, so the witness is `k1*k1 + k1*k2 + k2*k2` outright. WHERE THE INNER SPLIT IS NEEDED the witness is `y*y + y*j + j*j`, which is `(y+j)^2 - (y+j)*y + y^2` expanded. WHAT THIS DOES NOT SAY: it does not name the difference as a term, and it does not say the value is positive - only that some natural satisfies both equations.
+state: closed steps=175 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. exists n. (n + (2*a*b + (a*c + b*d) + 2*c*d) = (a*a + b*b + c*c + d*d) + (a*d + b*c))
+steps:
+  intros
+  cite le_total
+  all_elim b
+  all_elim a
+  or_elim
+  obtain k1
+  cite le_total
+  all_elim d
+  all_elim c
+  or_elim
+  obtain k2
+  cite le_total
+  all_elim k2
+  all_elim k1
+  or_elim
+  obtain j1
+  exists (k2*k2 + k2*j1 + j1*j1)
+  subst a = b + k1
+  subst c = d + k2
+  subst k1 = k2 + j1
+  identity
+  obtain j2
+  exists (k1*k1 + k1*j2 + j2*j2)
+  subst a = b + k1
+  subst c = d + k2
+  subst k2 = k1 + j2
+  identity
+  obtain k2
+  exists (k1*k1 + k1*k2 + k2*k2)
+  subst a = b + k1
+  subst d = c + k2
+  identity
+  obtain k1
+  cite le_total
+  all_elim d
+  all_elim c
+  or_elim
+  obtain k2
+  exists (k1*k1 + k1*k2 + k2*k2)
+  subst b = a + k1
+  subst c = d + k2
+  identity
+  obtain k2
+  cite le_total
+  all_elim k2
+  all_elim k1
+  or_elim
+  obtain j1
+  exists (k2*k2 + k2*j1 + j1*j1)
+  subst b = a + k1
+  subst d = c + k2
+  subst k1 = k2 + j1
+  identity
+  obtain j2
+  exists (k1*k1 + k1*j2 + j2*j2)
+  subst b = a + k1
+  subst d = c + k2
+  subst k2 = k1 + j2
+  identity
+=== sub_add_cancels
+source: adding `c` and then subtracting it gives back what you started with: `Sub(x + c, c) = x`. IT IS NOT A REDUCTION: the kernel's three clauses take one off both sides only when both sides are successors, and `x + c` is not one until `c` is, so the statement needs induction on `c`. The base case is `Sub(x + 0, 0) = x`, which the first clause closes; the step reduces `x + S(c)` to `S(x + c)` and the second clause takes that to `Sub(x + c, c)`, which is the hypothesis at `x` - so the step is `all_elim x` and `assumption`, and the induction hypothesis arrives as a `forall` because the weak rule hands it in uninstantiated. WHAT IT IS FOR: it is the shift half of `Sub(a,b)*c = Sub(a*c, b*c)`, whose step needs `Sub(a'*c + c, b'*c + c) = Sub(a'*c, b'*c)`. WHAT IT DOES NOT SAY: nothing about `Sub(a,b)` when `b` is larger, which is `0` and is a different lemma.
+state: closed steps=19 aux_vars=4
+script 1
+goal: forall c. forall x. Sub(x + c, c) = x
+steps:
+  cases
+  intros
+  identity
+  intros
+  all_elim x
+  assumption
+=== eisenstein_form_at_shift
+source: the Eisenstein form depends on the two DIFFERENCES and on nothing else. `form(a,b,c,d)` is `a*a + b*b + c*c + d*d + a*d + b*c` minus `2*a*b + a*c + b*d + 2*c*d`, and written at `b + u` and `d + v` the `b` and `d` terms cancel, so it is the same polynomial as `u*u + v*v + (0 - u*v)` at `u = a - b`, `v = c - d`. THE STATEMENT IS FOUR CONJUNCTS AND NOT ONE: the difference can sit on either side of a pair, and which side it sits on depends on which coordinate of that pair is larger - `(b+u, b)` when the second is smaller and `(b, b+u)` when it is larger - so a caller with two pairs has four cases and each one needs its own equation. Writing only one orientation leaves the other three to be re-derived, and a proof that reaches for the wrong one does not close. THE CANCELLATION IS THE WHOLE PROOF: with the differences as the variables both sides of every conjunct are one polynomial and the step is `identity`, thirteen kernel steps for all four, no induction. WRITTEN THE OTHER WAY, with the hypothesis `a + b' = a' + b` and the difference to be extracted from it, the same statement does NOT close by `identity` (measured: refused, 'the two sides are not one polynomial'), because in the naturals there is no subtraction to solve that equation for the difference - that is `eisenstein_form_same_shift`, which is this entry behind a case split. WHAT IT DOES NOT SAY: nothing about which pairs have a difference at all, and nothing about the form being non-negative.
+state: closed steps=13 aux_vars=6
+script 1
+goal: forall b. forall u. forall b2. forall d. forall v. forall d2. (((((((b + u)*(b + u) + (b)*(b) + (d + v)*(d + v) + (d)*(d)) + ((b + u)*(d) + (b)*(d + v)) + (2*(b2 + u)*(b2) + ((b2 + u)*(d2 + v) + (b2)*(d2)) + 2*(d2 + v)*(d2))) = (((b2 + u)*(b2 + u) + (b2)*(b2) + (d2 + v)*(d2 + v) + (d2)*(d2)) + ((b2 + u)*(d2) + (b2)*(d2 + v)) + (2*(b + u)*(b) + ((b + u)*(d + v) + (b)*(d)) + 2*(d + v)*(d)))) /\ ((((b + u)*(b + u) + (b)*(b) + (d)*(d) + (d + v)*(d + v)) + ((b + u)*(d + v) + (b)*(d)) + (2*(b2 + u)*(b2) + ((b2 + u)*(d2) + (b2)*(d2 + v)) + 2*(d2)*(d2 + v))) = (((b2 + u)*(b2 + u) + (b2)*(b2) + (d2)*(d2) + (d2 + v)*(d2 + v)) + ((b2 + u)*(d2 + v) + (b2)*(d2)) + (2*(b + u)*(b) + ((b + u)*(d) + (b)*(d + v)) + 2*(d)*(d + v))))) /\ ((((b)*(b) + (b + u)*(b + u) + (d + v)*(d + v) + (d)*(d)) + ((b)*(d) + (b + u)*(d + v)) + (2*(b2)*(b2 + u) + ((b2)*(d2 + v) + (b2 + u)*(d2)) + 2*(d2 + v)*(d2))) = (((b2)*(b2) + (b2 + u)*(b2 + u) + (d2 + v)*(d2 + v) + (d2)*(d2)) + ((b2)*(d2) + (b2 + u)*(d2 + v)) + (2*(b)*(b + u) + ((b)*(d + v) + (b + u)*(d)) + 2*(d + v)*(d))))) /\ ((((b)*(b) + (b + u)*(b + u) + (d)*(d) + (d + v)*(d + v)) + ((b)*(d + v) + (b + u)*(d)) + (2*(b2)*(b2 + u) + ((b2)*(d2) + (b2 + u)*(d2 + v)) + 2*(d2)*(d2 + v))) = (((b2)*(b2) + (b2 + u)*(b2 + u) + (d2)*(d2) + (d2 + v)*(d2 + v)) + ((b2)*(d2 + v) + (b2 + u)*(d2)) + (2*(b)*(b + u) + ((b)*(d) + (b + u)*(d + v)) + 2*(d)*(d + v)))))
+steps:
+  intros
+  and_intro
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+  identity
+
+=== sub_self_is_zero
+source: `Sub(a, a) = 0`. THE SECOND CLAUSE DOES IT and there is no case analysis: `Sub(S a', S a')` takes one off both sides and lands on `Sub(a', a')`, which is the hypothesis, and `Sub(0, 0)` is the first clause. WHAT IT IS FOR: the base of `sub_add_self`, and through it the statement that a subtraction of something at least as large is zero.
+state: closed steps=13 aux_vars=2
+script 1
+goal: forall a. Sub(a, a) = 0
+steps:
+  cases
+  identity
+  intros
+  identity
+=== sub_add_self
+source: `Sub(a, a + k) = 0`: subtracting from a number the same number plus anything is zero. THE INDUCTION IS ON `a` WITH `k` GENERALISED FIRST, and that order is what keeps the second argument in the shape the reduction needs: at `a = S a'` the goal is `Sub(S a', S a' + k)`, `add` normalises `S a' + k` to `S(a' + k)`, and the second clause takes that to `Sub(a', a' + k)` - the hypothesis at `a'`, closed by `assumption`. DONE THE OTHER WAY, inducting on `k` first, the same step lands on `Sub(a', S a' + k')` while the hypothesis is about `a' + k'`: `Sub` is an atom to `identity`, so the `S` inside the argument cannot be moved by normalisation and the step does not close (measured). The base is `a = 0`, and it is NOT a reduction on its own - `Sub(0, k)` has no clause for a variable `k` - so it takes the case split on `k`, where the third clause and the first one close a branch each. WHAT IT IS FOR: `le_sub_zero`, which is `Sub(a, b) = 0` out of `a + k = b`.
+state: closed steps=21 aux_vars=6
+script 1
+goal: forall k. forall a. Sub(a, a + k) = 0
+steps:
+  intros
+  cases a
+  cases k
+  identity
+  intros
+  identity
+  intros
+  assumption
+=== le_sub_zero
+source: `Le(a, b)` makes the truncated subtraction zero. THE `Le` IS THE WITNESS AND NOT A CASE SPLIT: it is `exists k. a + k = b`, so `obtain` hands over the `k` itself, and the statement becomes `Sub(a, a + k) = 0` by substituting `b`. Nothing here decides which of `a` and `b` is larger, and no term in the proof carries a minus sign - the `k` is the difference and it is already a natural. WHAT IT IS FOR: the bridge from an order to a subtraction, which is where a witness that would otherwise have to be written with `-` comes from. WHAT IT DOES NOT SAY: nothing in the other direction, and nothing about `Sub(a, b)` when `b` is below `a`.
+state: closed steps=21 aux_vars=2
+script 1
+goal: forall b. forall a. Le(a, b) -> Sub(a, b) = 0
+steps:
+  intros
+  obtain k
+  subst b = a + k
+  cite sub_add_self
+  all_elim k
+  all_elim a
+  assumption
+=== eisenstein_form_same_shift
+source: the Eisenstein form is the same at two coordinate pairs that have the same differences, stated with the hypothesis the caller has and not with the difference as a variable. `a + bp = ap + b` says `a - b = ap - bp` in the integers, and `form` depends on nothing but the two differences - that is `eisenstein_form_at_shift`, and it is one `identity` once the difference is a term. THE DIFFERENCE IS NOT A TERM HERE, and that is the whole cost of this entry: the naturals have no subtraction, so `identity` alone refuses the statement (measured: 'the two sides are not one polynomial'), and the only way to produce the difference is to decide which coordinate of each pair is larger. THE FOUR BRANCHES ARE `le_total` TWICE: each branch takes the order's own witness `u` or `v`, which is a natural and carries no minus sign, cancels the common summand out of the hypothesis (`cancel_common_summand_right`), and substitutes the smaller coordinate away. After the substitution both sides are one polynomial and the branch is `identity`. WHY THE PRICE IS WORTH IT: the entry this replaces proved the same statement at 73 steps with a witness containing `-`, and a witness with a minus sign makes every `a + k = b` true, which is exactly what `exists_intro` refuses. 459 steps is the cost of a proof that a kernel which refuses negative witnesses can check. WHAT IT DOES NOT SAY: nothing about pairs that have no difference, and nothing about the form being non-negative.
+state: closed steps=459 aux_vars=8
+script 1
+goal: forall a. forall b. forall ap. forall bp. forall c. forall d. forall cp. forall dp. ((a + bp = ap + b) -> ((c + dp = cp + d) -> ((((a)*(a) + (b)*(b) + (c)*(c) + (d)*(d)) + ((a)*(d) + (b)*(c)) + (2*(ap)*(bp) + ((ap)*(cp) + (bp)*(dp)) + 2*(cp)*(dp))) = (((ap)*(ap) + (bp)*(bp) + (cp)*(cp) + (dp)*(dp)) + ((ap)*(dp) + (bp)*(cp)) + (2*(a)*(b) + ((a)*(c) + (b)*(d)) + 2*(c)*(d))))))
+steps:
+  intros
+  cite le_total
+  all_elim a
+  all_elim b
+  or_elim
+  obtain u
+  have h1 : (bp + a = ap + b)
+    identity
+  have hs1 : (b = a + u)
+    identity
+  rewrite_in b = a + u
+  have h1c : (bp + a = (ap + u) + a)
+    identity
+  cite cancel_common_summand_right
+  all_elim bp
+  all_elim a
+  all_elim (ap + u)
+  have h1b : (bp = ap + u)
+    imp_elim
+  cite le_total
+  all_elim c
+  all_elim d
+  or_elim
+  obtain v
+  have h2 : (dp + c = cp + d)
+    identity
+  have hs2 : (d = c + v)
+    identity
+  rewrite_in d = c + v
+  have h2c : (dp + c = (cp + v) + c)
+    identity
+  cite cancel_common_summand_right
+  all_elim dp
+  all_elim c
+  all_elim (cp + v)
+  have h2b : (dp = cp + v)
+    imp_elim
+  subst b = a + u
+  subst bp = ap + u
+  subst d = c + v
+  subst dp = cp + v
+  identity
+  obtain v
+  have h2 : (dp + c = cp + d)
+    identity
+  have hs2 : (c = d + v)
+    identity
+  rewrite_in c = d + v
+  have h2c : ((dp + v) + d = cp + d)
+    identity
+  cite cancel_common_summand_right
+  all_elim (dp + v)
+  all_elim d
+  all_elim cp
+  have h2b : (dp + v = cp)
+    imp_elim
+  subst b = a + u
+  subst bp = ap + u
+  subst c = d + v
+  subst cp = dp + v
+  identity
+  obtain u
+  have h1 : (bp + a = ap + b)
+    identity
+  have hs1 : (a = b + u)
+    identity
+  rewrite_in a = b + u
+  have h1c : ((bp + u) + b = ap + b)
+    identity
+  cite cancel_common_summand_right
+  all_elim (bp + u)
+  all_elim b
+  all_elim ap
+  have h1b : (bp + u = ap)
+    imp_elim
+  cite le_total
+  all_elim c
+  all_elim d
+  or_elim
+  obtain v
+  have h2 : (dp + c = cp + d)
+    identity
+  have hs2 : (d = c + v)
+    identity
+  rewrite_in d = c + v
+  have h2c : (dp + c = (cp + v) + c)
+    identity
+  cite cancel_common_summand_right
+  all_elim dp
+  all_elim c
+  all_elim (cp + v)
+  have h2b : (dp = cp + v)
+    imp_elim
+  subst a = b + u
+  subst ap = bp + u
+  subst d = c + v
+  subst dp = cp + v
+  identity
+  obtain v
+  have h2 : (dp + c = cp + d)
+    identity
+  have hs2 : (c = d + v)
+    identity
+  rewrite_in c = d + v
+  have h2c : ((dp + v) + d = cp + d)
+    identity
+  cite cancel_common_summand_right
+  all_elim (dp + v)
+  all_elim d
+  all_elim cp
+  have h2b : (dp + v = cp)
+    imp_elim
+  subst a = b + u
+  subst ap = bp + u
+  subst c = d + v
+  subst cp = dp + v
+  identity
+=== reduced_form_disc_bound
+source: the discriminant bound of a REDUCED binary form, in integers and with no reals: for a form with `b <= a <= c` - written as the two order witnesses `a + k1 = c` and `b + k2 = a` - the discriminant `4ac - b*b` is at least `3*a*a`. THE STATEMENT IS THE POSITIVE SPELLING: `4ac - b*b >= 3a^2` is the same inequality as `3*a*a + b*b <= 4*a*c`, and the second is the one this surface can write, because `-` is a sign and a sign in a statement is not a subtraction. THE PROOF IS THE THREE STEPS AND NOTHING ELSE: `b <= a` squares to `b*b <= a*a` (`le_square_monotone`), `a <= c` multiplies to `4a^2 <= 4ac` (`le_mul_left_monotone` at the multiplier `4*a`), and the two bounds add to `3a^2 + b^2 <= 4a^2`, which `le_trans` carries to `4ac`. The two `exists` facts are built by `have` and the chain is one `elim`. THE MULTIPLIER IS WRITTEN `4*a` AND NOT `4` so that the middle term of the `le_trans` is the same term in both premises: `4*a*a` and `a*(4*a)` are one polynomial but not one term, and `identity` is what carries the last step from `c*(4*a)` to `4*a*c`. WHAT THIS IS NOT: it is not Lagrange's theorem and it is not the claim `lambda_1^2 <= (4/3) det G`. Lagrange needs the reduction itself - that every form reduces to one with `b <= a <= c` and that `a` does not increase - which is a separate and much larger entry. The geometric reading of this inequality is one line outside the claim and not part of it: `|D| = 4ac - b*b` and `det G = |D|/4`, so the bound says `a^2 <= 4ac - b*b`, and the hypothesis `a = lambda_1^2` that would make it read as `lambda_1^2 <= (4/3) det G` is NOT used here and is not a premise. Equality holds when `c = a` and `b*b = a*a`, which is the sixty-degree shape `a*(x*x +- x*y + y*y)`. WHAT IT DOES NOT SAY: nothing about whether a form can be reduced, and nothing about `a` being the smallest vector.
+state: closed steps=107 aux_vars=5
+script 1
+goal: forall a. forall b. forall c. forall k1. forall k2. ((a + k1 = c) -> ((b + k2 = a) -> exists w. ((3*a*a + b*b) + w = 4*a*c)))
+steps:
+  intros
+  cite le_square_monotone
+  all_elim b
+  all_elim a
+  all_elim k2
+  have hbb : (exists w. b*b + w = a*a)
+    imp_elim
+  obtain wb
+  have h1b : ((3*a*a + (b*b + wb)) = (a*(4*a)))
+    identity
+  have h1a : (((3*a*a + b*b) + wb) = (3*a*a + (b*b + wb)))
+    identity
+  have h1 : (exists t. ((3*a*a + b*b) + t = a*(4*a)))
+    exists wb
+    trans
+  cite le_mul_left_monotone
+  all_elim a
+  all_elim c
+  all_elim k1
+  all_elim (4*a)
+  have hac : (exists w. a*(4*a) + w = c*(4*a))
+    imp_elim
+  obtain wa
+  have h2 : (exists t. (a*(4*a) + t = 4*a*c))
+    exists wa
+    identity
+  cite le_trans
+  all_elim (3*a*a + b*b)
+  all_elim (a*(4*a))
+  all_elim (4*a*c)
+  elim
+

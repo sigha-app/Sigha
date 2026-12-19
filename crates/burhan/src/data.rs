@@ -539,6 +539,10 @@ fn free_names(e: &Term, out: &mut Vec<String>) {
         Term::Lit(_) => {}
         Term::Succ(a) => free_names(a, out),
         Term::Neg(a) => free_names(a, out),
+        Term::Sub(a, b) => {
+            free_names(a, out);
+            free_names(b, out);
+        }
         // The binder is bound in its own body: the body's names are free here, and
         // the binder is not one of them.
         Term::Lam(n, a) => {
@@ -573,6 +577,10 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => self_calls(a, name, out),
         Term::Neg(a) => self_calls(a, name, out),
+        Term::Sub(a, b) => {
+            self_calls(a, name, out);
+            self_calls(b, name, out);
+        }
         Term::Lam(_, a) => self_calls(a, name, out),
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self_calls(a, name, out);
             self_calls(b, name, out);
@@ -721,6 +729,10 @@ impl Env {
             }
             Term::Succ(a) => self.check_term_allow(a, allow),
             Term::Neg(a) => self.check_term_allow(a, allow),
+            Term::Sub(a, b) => {
+                self.check_term_allow(a, allow)?;
+                self.check_term_allow(b, allow)
+            }
             // A binder binds a variable, and a variable is always a term here; the
             // body is checked like any other term.
             Term::Lam(_, a) => self.check_term_allow(a, allow),
@@ -771,6 +783,14 @@ impl Env {
             // A binder normalises under its own name: the body is a term and the
             // binder is a name, so nothing here looks the name up or captures it.
             Term::Lam(n, a) => Ok(Term::Lam(n.clone(), Box::new(self.normalize_in(a, fuel)?))),
+            // `Sub` reduces by the kernel's three clauses, on both sides already
+            // normal: this layer holds no definition of it and must not invent one.
+            Term::Sub(a, b) => {
+                let a = self.normalize_in(a, fuel)?;
+                let b = self.normalize_in(b, fuel)?;
+                let mut red = 0usize;
+                Ok(crate::kernel::sub_normal(&a, &b, &mut red))
+            }
             // An application whose head normalises to a binder is beta: the
             // argument takes the binder's place in the body, and the result is
             // normalised in turn. This is the layer's only reduction, and it is here

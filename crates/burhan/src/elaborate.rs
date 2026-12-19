@@ -143,6 +143,21 @@ pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Ter
             Box::new(expr_with(body, env, self_name)?),
         )),
         STerm::Succ(inner) => Ok(Term::succ(expr_with(inner, env, self_name)?)),
+        // `Sub(a, b)` is the kernel's truncated subtraction: a node of the term
+        // language and not a call the definition table unfolds. It is read here so
+        // that the name never reaches the kernel as an undeclared one, which is
+        // what `check_term` would refuse it as.
+        STerm::App(head, args)
+            if matches!(head.as_ref(), STerm::Ident(n) if n == "Sub") =>
+        {
+            if args.len() != 2 {
+                return Err(format!("`Sub` takes 2 argument(s), given {}", args.len()));
+            }
+            Ok(Term::Sub(
+                Box::new(expr_with(&args[0], env, self_name)?),
+                Box::new(expr_with(&args[1], env, self_name)?),
+            ))
+        }
         STerm::App(head, args) => match head.as_ref() {
             STerm::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::call(
                 name,
@@ -243,6 +258,7 @@ fn variables(e: &Term) -> Vec<String> {
             }
             Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) | Term::Neg(a) => go(a, out),
+            Term::Sub(a, b) => { go(a, out); go(b, out) }
             Term::Lam(n, a) => {
                 let before = out.len();
                 go(a, out);

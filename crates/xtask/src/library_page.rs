@@ -73,6 +73,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "signed_pair_norm",
             "signed_pair_product",
             "signed_pair_norm_at_shift",
+            "reduced_form_",
         ],
     ),
     (
