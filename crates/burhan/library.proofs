@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 260 entries.
+# 261 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4685,3 +4685,28 @@ steps:
   identity
   rewrite S(n) + S(d) = S(k)*S(k)
   identity
+=== no_descending_divisors
+source: there is no infinite descending chain of divisors: if every `i` with `Dvd(d, i)` has a smaller `j` with `Dvd(d, j)`, then no `n` has `Dvd(d, n)`. This is the descent the bounded search needs, and it is the well-foundedness of `<` written as a step a script can take. The proof is strong induction on `n`, and it names the hypothesis it instantiates: after `induction` and `intros` the frame holds two universals - the strong hypothesis and the premise - and the step that spends the premise takes the newest, so the strong hypothesis is named by its statement. The witnesses are opened at fresh names `p` and `t` and not at the names the statement binds, because the strong hypothesis contains those binders and an instantiation at one of them would be refused as a capture. WHAT THIS DOES NOT SAY: it does not say every divisor has a smaller divisor - that is the premise, and it is false at `d = 0`. It says the premise and a divisor cannot both hold, which is what a search that descends needs.
+state: closed steps=55 aux_vars=3
+script 1
+goal: forall n. forall d. (forall i. Dvd(d, i) -> exists j. exists w. (Dvd(d, j) /\ S(j) + w = i)) -> (Dvd(d, n) -> False)
+steps:
+  induction
+  intros
+  have hd : exists j. exists w. (Dvd(d, j) /\ S(j) + w = n)
+    all_elim n
+    imp_elim
+  obtain p
+  obtain t
+  and_left
+  and_right
+  have hlt : exists k. S(p) + k = n
+    exists t
+    assumption
+  have h1 : forall d. (forall i. Dvd(d, i) -> exists j. exists w. (Dvd(d, j) /\ S(j) + w = i)) -> (Dvd(d, p) -> False)
+    all_elim (forall m. (exists k. S(m) + k = n) -> (forall d. (forall i. Dvd(d, i) -> exists j. exists w. (Dvd(d, j) /\ S(j) + w = i)) -> (Dvd(d, m) -> False))) p
+    imp_elim
+  have h3 : Dvd(d, p) -> False
+    all_elim d
+    imp_elim
+  imp_elim
