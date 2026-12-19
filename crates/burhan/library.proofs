@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 203 entries.
+# 204 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -3189,4 +3189,13 @@ goal: forall a. forall b. forall j. (a + j = b) -> (3*(a*a + b*b) <= 3*(b*b) + 3
 steps:
   intros
   exists (3*(a*j))
+  identity
+
+=== norm_shear_product
+source: the determinant of a product of two shears, with the cancellation written out. `S_q1 = [[1,0],[-q1,1]]` and `S_q2 = [[1,-q2],[0,1]]` multiply to `[[1,-q2],[-q1,1+q1*q2]]`, and its determinant is `1*(1+q1*q2) - q1*q2`: the product `q1*q2` is in the diagonal entry and is subtracted straight back, so the determinant is `1` whatever the two shears are. THE OFF-DIAGONAL SIGNS ARE NOT IN THIS STATEMENT: a negative entry is a pair in this tree, so the statement is the determinant after the signs have been moved into the subtraction, which is the one place a difference is allowed. THE PROOF IS THE NORMAL FORM: `identity` closes it in three steps because the two sides are one polynomial, and that is the measurement - the cancellation is free, so a chain of shears does not accumulate a factor. WHAT THIS DOES NOT SAY: it does not say the product of ANY NUMBER of shears is unimodular - that is an induction on the number of shears, and this entry is the step it would use. It also says nothing about the inverse: a determinant of `1` over the naturals is not an inverse, because `-q` is not a natural.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall q1. forall q2. (1*(1 + q1*q2) - q1*q2 = 1 - 0)
+steps:
+  intros
   identity
