@@ -181,6 +181,13 @@ fn entry_headers() -> i32 {
     };
     let mut headers = 0usize;
     let mut states = 0usize;
+    // The entries that closed on a rule of `LAYER`. They are entries like any
+    // other - one header, one state line - and they are not `proved`: that number
+    // is the proofs that close on the twenty-four, and an entry that needed a rule
+    // the twenty-four do not hold is a proof the tree has only with the layer on.
+    // The count line and the header count still count them, so the four numbers
+    // are two numbers: headers = states = count, and proved = closed.
+    let mut layered = 0usize;
     let mut headless: Vec<usize> = Vec::new();
     let mut counted: Vec<(usize, Option<usize>)> = Vec::new();
     let mut under_header = false;
@@ -188,8 +195,11 @@ fn entry_headers() -> i32 {
         if line.starts_with("=== ") {
             headers += 1;
             under_header = true;
-        } else if line.starts_with("state: ") {
+        } else if let Some(state) = line.strip_prefix("state: ") {
             states += 1;
+            if state.split_whitespace().next() == Some("closed-layer") {
+                layered += 1;
+            }
             if !under_header {
                 headless.push(n + 1);
             }
@@ -249,10 +259,10 @@ fn entry_headers() -> i32 {
             failed = true;
         }
         match proved {
-            Some(proved) if proved == stated => {}
+            Some(proved) if proved == stated - layered => {}
             Some(proved) => {
                 eprintln!(
-                    "entry-headers: the header says {stated} entries and `proved` in {TRUST} is {proved}"
+                    "entry-headers: the header says {stated} entries, {layered} of them closed on the layer, and `proved` in {TRUST} is {proved}; `proved` counts the entries that close on the twenty-four"
                 );
                 failed = true;
             }

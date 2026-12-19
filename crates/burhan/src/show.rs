@@ -157,6 +157,18 @@ pub fn show(p: &Prop) -> String {
 }
 /// A term as one line of text. The chain reader prints with this too, so a
 /// term reads the same wherever it is printed.
+/// A binder, as text, in a function of its own.
+///
+/// `show_term` recurses over the term, and a refusal deep inside the reducer
+/// formats the term it refused on a stack that is already deep. The `format!`
+/// machinery's frame in the recursive function was enough to overflow the test
+/// harness's stack on `exists k. 19683 + k = 279841`; kept out of the recursion it
+/// costs one call per binder, which is what a binder costs anyway.
+#[inline(never)]
+fn show_lam(name: &str, body: &Term) -> String {
+    format!("\\{name}. {}", show_term(body))
+}
+
 pub fn show_term(e: &Term) -> String {
     match e {
         Term::Var(v) => v.clone(),
@@ -164,6 +176,7 @@ pub fn show_term(e: &Term) -> String {
         Term::Name(name) => name.clone(),
         Term::Succ(a) => format!("S({})", show_term(a)),
         Term::Neg(a) => format!("-{}", show_term(a)),
+        Term::Lam(name, body) => show_lam(name, body),
         // `add(a, Neg(b))` is `a - b`: the kernel carries the sign and the
         // language carries the subtraction, and this is the spelling that reads
         // back as the same term.
@@ -506,6 +519,11 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             Term::Lit(_) => {}
             Term::Succ(a) => expr(a, bound, out),
             Term::Neg(a) => expr(a, bound, out),
+            Term::Lam(n, a) => {
+                let mut inner = bound.to_vec();
+                inner.push(n.to_string());
+                expr(a, &inner, out)
+            }
             _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); expr(a, bound, out);
                 expr(c, bound, out)
             }

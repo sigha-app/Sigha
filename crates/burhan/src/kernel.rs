@@ -64,6 +64,24 @@ pub const LOGIC: &[&str] = &[
 
 pub const NUMERAL: &[&str] = &[];
 
+/// The layer's rules: two, and deliberately not in the three lists above.
+///
+/// The three lists are the tree's count - `gates/trust.tsv` pins it at twenty-four -
+/// and they stay twenty-four because a rule here is only reachable in an
+/// environment that switched the layer on, which no entry in the library does. An
+/// entry that uses one is marked `closed-layer` and is not counted by `proved`, so
+/// the number a reader takes from the ratchet is still the number of proofs that
+/// close with the twenty-four.
+///
+/// What they are: `quot_sound` is the quotient's own axiom - two terms the relation
+/// holds of are one class - and `quot_lift` is the eliminator's computation read as
+/// congruence: a function that respects the relation respects it on the classes.
+/// Both take a relation the environment DEFINES (`props`), because the kernel has
+/// no opaque proposition: a `Call` the environment cannot expand is refused by
+/// `check_prop_names`, and that refusal is what keeps every theorem in the tree
+/// readable without the layer.
+pub const LAYER: &[&str] = &["quot_sound", "quot_lift", "quot_lift_compute"];
+
 /// The term language: variable, numeral, name, application, successor.
 #[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub enum Term {
@@ -78,6 +96,21 @@ pub enum Term {
     /// The negative of a term. A `Lit` stays non-negative: the sign is this node
     /// and not a number, so `-3` is `Neg(Lit(3))` and `Lit(3)` is still three.
     Neg(Box<Term>),
+    /// `\x. b`: a binder. The name is the bound variable and the body is a term.
+    ///
+    /// This is the layer's node and not the base kernel's: no rule in the three
+    /// lists reads it, no definition matches on it, and an environment that does
+    /// not switch the layer on cannot build one from a script. What it buys is the
+    /// one thing the term language lacked - a function written as a term rather
+    /// than as a clause table - which is what a quotient's eliminator has to be
+    /// given. Beta is `data::Env::normalize`, and `identity` reads this node as an
+    /// atom: a binder is not a polynomial, so an equation about one is decided
+    /// only when both sides are the same binder.
+    /// The binder is a boxed string and not a `String`: a `Term` is 32 bytes and
+    /// the reducer's frames are measured in it - a `String` here made the enum 48
+    /// bytes, every frame a third larger, and `exists k. 19683 + k = 279841` aborted
+    /// on the stack the test harness gives a test.
+    Lam(Box<str>, Box<Term>),
 }
 
 impl Term {
@@ -111,6 +144,10 @@ impl Term {
     }
     pub fn pow(a: Term, b: Term) -> Term {
         Term::call("pow", vec![a, b])
+    }
+    /// `\x. body`, the layer's binder.
+    pub fn lam(name: &str, body: Term) -> Term {
+        Term::Lam(name.into(), Box::new(body))
     }
     fn head(&self) -> Option<&str> {
         match self {
@@ -230,6 +267,15 @@ pub struct Env {
     /// different term, and folding that one into the numeral would be a quiet
     /// equivalence nobody asked for.
     pub zero_is_nat: bool,
+    /// Whether the layer is on: the two rules in `LAYER`, and the symbols they
+    /// name.
+    ///
+    /// Off in `Env::nat()`, which is every environment the library is checked in,
+    /// so a script cannot reach a layer rule by writing its word: the step refuses
+    /// with the layer's name in the message. `Env::nat_with_layer()` is the one
+    /// environment that turns it on, and an entry that uses it carries
+    /// `layer: on` and a `closed-layer` state.
+    pub layer: bool,
     /// The conditions the clauses of a definition carry, keyed by function name and
     /// clause index. Empty for every definition whose clauses are patterns alone,
     /// which is every definition the library proves with today.
@@ -335,6 +381,28 @@ impl Env {
         env
     }
 
+    /// The naturals with the layer on: `quot`, `lift` and the two rules.
+    ///
+    /// `quot(a)` is the class of `a` and `lift(f, a)` is the function `f` read on
+    /// the class of `a`. Both are symbols with no clause, which is what makes them
+    /// values the kernel can compare and cannot unfold: the only thing that says
+    /// anything about them is a rule in `LAYER`.
+    pub fn nat_with_layer() -> Env {
+        let mut env = Env::nat();
+        env.layer = true;
+        for (name, arity) in [("quot", 1usize), ("lift", 2usize)] {
+            env.fns.insert(
+                name.to_string(),
+                FnDef {
+                    params: (0..arity).map(|i| format!("a{i}")).collect(),
+                    rec: 0,
+                    clauses: Vec::new(),
+                },
+            );
+        }
+        env
+    }
+
     /// `a <= b`, the way a statement writes it.
     pub fn le(a: Term, b: Term) -> Prop {
         Prop::Call("le".to_string(), vec![a, b])
@@ -428,12 +496,69 @@ impl Memo {
     }
 }
 
+/// A binder and its body, with the binder renamed when a term about to be put
+/// under it would be captured.
+///
+/// Substitution puts a term under a binder, and a replacement that carries a free
+/// variable the binder names would change which variable that occurrence is. The
+/// new name is the old one with an apostrophe, chosen so that it occurs in neither
+/// the body nor any replacement, and the body is then substituted at the old name -
+/// which is a renaming and not a computation.
+fn avoid_capture<'a>(
+    name: &str,
+    body: &Term,
+    with: impl Iterator<Item = &'a Term>,
+) -> (String, Term) {
+    let with: Vec<&Term> = with.collect();
+    if !with.iter().any(|t| mentions(t, name)) {
+        return (name.to_string(), body.clone());
+    }
+    let mut fresh = format!("{name}'");
+    while mentions(body, &fresh) || with.iter().any(|t| mentions(t, &fresh)) {
+        fresh.push('\'');
+    }
+    let renamed = subst_in_term(body, name, &Term::var(&fresh));
+    (fresh, renamed)
+}
+
+/// `subst_term` under a binder, kept out of its frame.
+///
+/// `subst_term` runs once per clause reduction, which is once per level of the
+/// reducer's own recursion, and `DEPTH_FUEL` is measured against that frame. A
+/// binder arm written inline there cost enough stack per level to overflow the
+/// test harness's stack on `exists k. 19683 + k = 279841` before the guard could
+/// refuse it - the one failure this reducer may not have.
+#[inline(never)]
+fn subst_under_binder(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
+    let Term::Lam(n, a) = t else {
+        return t.clone();
+    };
+    // The binder is bound in its own body: a substitution for it stops here, and a
+    // replacement that would capture a variable the body still uses renames the
+    // binder first, so substitution never changes the meaning of a term.
+    let mut inner = bind.clone();
+    inner.remove(&**n);
+    let (n, a) = avoid_capture(n, a, inner.values());
+    Term::Lam(n.into(), Box::new(subst_term(&a, &inner)))
+}
+
 pub(crate) fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
     match t {
         Term::Var(n) => bind.get(n).cloned().unwrap_or_else(|| t.clone()),
         Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(subst_term(a, bind))),
         Term::Neg(a) => Term::Neg(Box::new(subst_term(a, bind))),
+        // The binder is bound in its own body: a substitution for it stops here,
+        // and a replacement that would capture a variable the body still uses
+        // renames the binder first, so substitution never changes the meaning of a
+        // term.
+        // A body whose binder has no substitution is the common case and is taken
+        // without a call: `subst_term` runs once per clause reduction, which is once
+        // per level of the reducer's recursion.
+        Term::Lam(n, a) if !bind.contains_key(&**n) => {
+            Term::Lam(n.clone(), Box::new(subst_term(a, bind)))
+        }
+        Term::Lam(..) => subst_under_binder(t, bind),
         Term::App(f, args) => Term::App(
             Box::new(subst_term(f, bind)),
             args.iter().map(|a| subst_term(a, bind)).collect(),
@@ -460,6 +585,9 @@ impl Env {
             },
             Term::Succ(a) => self.check_term(a),
             Term::Neg(a) => self.check_term(a),
+            // A binder binds a variable, and a variable is always a term here: the
+            // body is checked as a term and nothing about the binder is looked up.
+            Term::Lam(_, a) => self.check_term(a),
             Term::App(f, args) => {
                 if let Some(n) = f.head() {
                     // Not a `match` on a shape this walk knows: the arity is a
@@ -555,6 +683,31 @@ impl Env {
         out
     }
 
+    /// Beta, as a function of its own so that the reducer's frame stays the size
+    /// `DEPTH_FUEL` was measured at.
+    ///
+    /// `None` when the head is not a binder, which is every call in an environment
+    /// without the layer in it.
+    #[inline(never)]
+    fn beta_step(
+        &self,
+        n: &str,
+        body: &Term,
+        args: &[Term],
+        red: &mut usize,
+        memo: &mut Memo,
+    ) -> Result<Term, Error> {
+        let mut applied = body.clone();
+        for a in args {
+            applied = subst_in_term(&applied, n, a);
+        }
+        *red += 1;
+        if *red > FUEL {
+            return Err(Error::Shape("identity: the definition did not terminate"));
+        }
+        self.whnf(&applied, red, memo)
+    }
+
     fn whnf_inner(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
         // The table is for the expensive case and not for the leaves: a numeral or a
         // name is already a value, and charging a hit on one would make the budget
@@ -576,6 +729,26 @@ impl Env {
         let out = match t {
             Term::App(f, args) => {
                 let head = self.whnf(f, red, memo)?;
+                // Beta: a binder in head position is a function, and applying it is
+                // substitution and nothing else. It is a call and not a block here
+                // because this is the reducer's own recursion and its frame is what
+                // `DEPTH_FUEL` is measured against. An environment with no binder in
+                // it pays one comparison and never takes the reduction: `Lam` is the
+                // layer's node and no rule in the three lists builds one.
+                if let Term::Lam(n, body) = &head {
+                    return self.beta_step(n, body, args, red, memo);
+                }
+
+                // Beta: a binder in head position is a function, and applying it is
+                // substitution and nothing else. It is a call and not a block here
+                // because this is the reducer's own recursion and its frame is what
+                // `DEPTH_FUEL` is measured against: a few locals inlined into
+                // `whnf_inner` made `exists k. 19683 + k = 279841` abort on the test
+                // harness's stack before the depth guard could refuse it. An
+                // environment with no binder in it pays one call and never takes the
+                // reduction: `Lam` is the layer's node and no rule in the three lists
+                // builds one.
+
                 // The clause body's reduction is the answer for *this* term, so it
                 // is taken as a value and cached below rather than returned: a
                 // return here would leave every reduced application out of the table,
@@ -995,6 +1168,7 @@ fn term_size(t: &Term) -> usize {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => 0,
         Term::Succ(a) => term_size(a),
         Term::Neg(a) => term_size(a),
+        Term::Lam(_, a) => term_size(a),
         Term::App(f, args) => term_size(f) + args.iter().map(term_size).sum::<usize>(),
     }
 }
@@ -1091,6 +1265,9 @@ pub(crate) fn mentions(t: &Term, name: &str) -> bool {
         Term::Lit(_) | Term::Name(_) => false,
         Term::Succ(a) => mentions(a, name),
         Term::Neg(a) => mentions(a, name),
+        // A binder of the same name shadows the one outside it, which is what
+        // `all_intro` and `exists_elim` ask for their own binders.
+        Term::Lam(n, a) => &**n != name && mentions(a, name),
         Term::App(f, args) => mentions(f, name) || args.iter().any(|a| mentions(a, name)),
     }
 }
@@ -1109,12 +1286,21 @@ pub(crate) fn mentions_prop(p: &Prop, name: &str) -> bool {
     }
 }
 
-fn subst_in_term(t: &Term, name: &str, with: &Term) -> Term {
+pub(crate) fn subst_in_term(t: &Term, name: &str, with: &Term) -> Term {
     match t {
         Term::Var(n) if n == name => with.clone(),
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(subst_in_term(a, name, with))),
         Term::Neg(a) => Term::Neg(Box::new(subst_in_term(a, name, with))),
+        // Under a binder: one of the same name shadows the substitution, and one
+        // that would capture a variable of `with` is renamed first.
+        Term::Lam(n, a) => {
+            if &**n == name {
+                return t.clone();
+            }
+            let (n, a) = avoid_capture(n, a, std::iter::once(with));
+            Term::Lam(n.into(), Box::new(subst_in_term(&a, name, with)))
+        }
         Term::App(f, args) => Term::App(
             Box::new(subst_in_term(f, name, with)),
             args.iter().map(|a| subst_in_term(a, name, with)).collect(),
@@ -1253,6 +1439,12 @@ fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(rewrite(a, from, to))),
         Term::Neg(a) => Term::Neg(Box::new(rewrite(a, from, to))),
+        // A rewrite reaches inside a binder, and a binder that would capture a
+        // variable of the replacement is renamed first.
+        Term::Lam(n, a) => {
+            let (n, a) = avoid_capture(n, a, std::iter::once(to));
+            Term::Lam(n.into(), Box::new(rewrite(&a, from, to)))
+        }
         Term::App(f, args) => Term::App(
             Box::new(rewrite(f, from, to)),
             args.iter().map(|a| rewrite(a, from, to)).collect(),
@@ -1589,6 +1781,13 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
                 vec![(*n as i128, Vec::new())]
             }
         }
+        // A binder is an atom. `identity` decides polynomial equations, and a
+        // function is not a monomial: reading inside a `Lam` would compare two
+        // bodies that differ only in a bound name, which is the one comparison this
+        // decision procedure may not get wrong. Two binders are one atom when they
+        // are the same term, and that is the whole of what `identity` says about
+        // them.
+        Term::Lam(..) => vec![(1i128, vec![t.clone()])],
         _ => vec![(1i128, vec![t.clone()])],
     };
     out.retain(|(c, _)| *c != 0);
@@ -2060,6 +2259,199 @@ pub fn add_congr(env: &Env, t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     let r = refl(env, &Term::add(a, c))?;
     let step = subst_eq(env, t1, &r, Side::Right, false)?;
     subst_eq(env, t2, &step, Side::Right, false)
+}
+
+// --- The layer: the quotient's two rules -------------------------------------
+
+/// `quot_lift_compute`: `lift(f, quot(a)) = f(a)`.
+///
+/// The third rule, and the one that turns the layer from names into arithmetic:
+/// without it a proof can say two lifts are equal and can never say what a lift
+/// IS, so no law about the classes is stateable. It is the eliminator's
+/// computation rule and it is an axiom of the quotient the way `quot_sound` is -
+/// which is why it is in `LAYER` and not in the three lists, and why an entry that
+/// uses it is marked `closed-layer` rather than `closed`.
+///
+/// The right side is the function applied to the representative, normalised: a
+/// binder as `f` reduces to the body, and the goal may spell that body either way.
+pub fn quot_lift_compute(env: &Env, goal: &Prop) -> Result<Thm, Error> {
+    if !env.layer {
+        return Err(layer_off("quot_lift_compute"));
+    }
+    let (left, right) = match goal {
+        Prop::Eq(a, b) => (a, b),
+        _ => return Err(Error::Shape("quot_lift_compute: the goal is not an equation")),
+    };
+    let (f, argument) = match lift_parts(left) {
+        Some((f, a)) => (f, a),
+        None => {
+            return Err(Error::Mismatch(
+                "quot_lift_compute: the goal's left side is not `lift(f, quot(a))`",
+            ))
+        }
+    };
+    let Some(a) = quot_argument(argument) else {
+        return Err(Error::Mismatch(
+            "quot_lift_compute: the second argument of `lift` is not `quot(a)`",
+        ));
+    };
+    let applied = env.normal(&Term::apply(f.clone(), vec![a.clone()]))?.0;
+    if &applied != right {
+        return Err(Error::Mismatch(
+            "quot_lift_compute: the goal's right side is not the function at the \
+             representative",
+        ));
+    }
+    conclude(env, "quot_lift_compute", &[], &[], goal.clone())
+}
+
+/// `quot(a)`: the class of `a`.
+#[cfg(test)]
+fn quot_of(a: &Term) -> Term {
+    Term::call("quot", vec![a.clone()])
+}
+
+/// The argument of `quot(a)`, when the term is one.
+fn quot_argument(t: &Term) -> Option<&Term> {
+    match t {
+        Term::App(head, args) if args.len() == 1 => match head.as_ref() {
+            Term::Name(n) if n == "quot" => Some(&args[0]),
+            _ => { sigha_base::law!(catchall); None }
+        },
+        _ => { sigha_base::law!(catchall); None }
+    }
+}
+
+/// The function and the argument of `lift(f, a)`, when the term is one.
+fn lift_parts(t: &Term) -> Option<(&Term, &Term)> {
+    match t {
+        Term::App(head, args) if args.len() == 2 => match head.as_ref() {
+            Term::Name(n) if n == "lift" => Some((&args[0], &args[1])),
+            _ => { sigha_base::law!(catchall); None }
+        },
+        _ => { sigha_base::law!(catchall); None }
+    }
+}
+
+/// The layer is off: a rule of `LAYER` refuses rather than being reachable from a
+/// script that never asked for the layer.
+fn layer_off(rule: &str) -> Error {
+    Error::Refused(format!(
+        "{rule}: the layer is off in this environment. The rules of the quotient are not \
+         among the twenty-four a proof in the tree may use, and an environment that did not \
+         switch the layer on holds exactly the twenty-four"
+    ))
+}
+
+/// `quot_sound`: from `r(a, b)`, conclude `quot(a) = quot(b)`.
+///
+/// The quotient's own axiom, and the only one the layer adds: the relation the
+/// environment defines is what the classes are, so two terms it holds of are one
+/// class. The relation is a `PropDef`, because the kernel has no opaque
+/// proposition - an unexpanded `Call` is refused by `check_prop_names` - so what
+/// the premise has to be is that definition at the two terms the goal names.
+pub fn quot_sound(env: &Env, rel: &str, hyp: &Thm, goal: &Prop) -> Result<Thm, Error> {
+    if !env.layer {
+        return Err(layer_off("quot_sound"));
+    }
+    let (a, b) = match goal {
+        Prop::Eq(x, y) => match (quot_argument(x), quot_argument(y)) {
+            (Some(a), Some(b)) => (a.clone(), b.clone()),
+            _ => {
+                return Err(Error::Mismatch(
+                    "quot_sound: the goal is not `quot(a) = quot(b)`",
+                ))
+            }
+        },
+        _ => return Err(Error::Shape("quot_sound: the goal is not an equation")),
+    };
+    let want = env.expand(&Prop::Call(rel.to_string(), vec![a, b]))?;
+    if hyp.concl() != &want {
+        return Err(Error::Mismatch(
+            "quot_sound: the hypothesis is not the relation at the two terms the goal names",
+        ));
+    }
+    conclude(env, "quot_sound", &[hyp], &[], goal.clone())
+}
+
+/// `quot_lift`: from `forall x. forall y. r(x, y) -> f(x) = f(y)`, conclude
+/// `forall x. forall y. r(x, y) -> lift(f, x) = lift(f, y)`.
+///
+/// The eliminator's computation, read as congruence: `lift(f, .)` is `f` on the
+/// class of its argument, so a function that respects the relation respects it
+/// once the classes are written. It adds no axiom - the premise is the whole of
+/// the reason - and it is the step a proof needs to move from a statement about
+/// representatives to a statement about classes.
+///
+/// The function `f` is read off the goal and the premise is rebuilt from it, so a
+/// premise about a different function is refused with both statements rather than
+/// accepted by shape.
+pub fn quot_lift(env: &Env, rel: &str, respect: &Thm, goal: &Prop) -> Result<Thm, Error> {
+    if !env.layer {
+        return Err(layer_off("quot_lift"));
+    }
+    let (x, y, inner) = match goal {
+        Prop::All(x, b) => match b.as_ref() {
+            Prop::All(y, c) => (x.clone(), y.clone(), c.as_ref()),
+            _ => {
+                return Err(Error::Mismatch(
+                    "quot_lift: the goal is not `forall x. forall y. ...`",
+                ))
+            }
+        },
+        _ => return Err(Error::Shape("quot_lift: the goal is not a universal")),
+    };
+    let (ante, eq) = match inner {
+        Prop::Imp(a, b) => (a.as_ref(), b.as_ref()),
+        _ => {
+            return Err(Error::Mismatch(
+                "quot_lift: the goal is not an implication under the two binders",
+            ))
+        }
+    };
+    let want_ante = env.expand(&Prop::Call(rel.to_string(), vec![Term::var(&x), Term::var(&y)]))?;
+    if ante != &want_ante {
+        return Err(Error::Mismatch(
+            "quot_lift: the goal's premise is not the relation at the two bound variables",
+        ));
+    }
+    let (left, right) = match eq {
+        Prop::Eq(a, b) => (a, b),
+        _ => return Err(Error::Mismatch("quot_lift: the goal's conclusion is not an equation")),
+    };
+    let f = match (lift_parts(left), lift_parts(right)) {
+        (Some((f1, a1)), Some((f2, a2)))
+            if f1 == f2 && *a1 == Term::var(&x) && *a2 == Term::var(&y) =>
+        {
+            f1.clone()
+        }
+        _ => {
+            return Err(Error::Mismatch(
+                "quot_lift: the goal's conclusion is not `lift(f, x) = lift(f, y)` at the two \
+                 bound variables",
+            ))
+        }
+    };
+    let want = Prop::All(
+        x.clone(),
+        Box::new(Prop::All(
+            y.clone(),
+            Box::new(Prop::Imp(
+                Box::new(want_ante),
+                Box::new(Prop::Eq(
+                    Term::apply(f.clone(), vec![Term::var(&x)]),
+                    Term::apply(f.clone(), vec![Term::var(&y)]),
+                )),
+            )),
+        )),
+    );
+    if respect.concl() != &want {
+        return Err(Error::Mismatch(
+            "quot_lift: the premise is not the respect statement for the function the goal \
+             names",
+        ));
+    }
+    conclude(env, "quot_lift", &[respect], &[], goal.clone())
 }
 
 // --- Two theorems, closed on the seventeen rules ----------------------------
@@ -4050,6 +4442,41 @@ fn run_steps<'e>(
             T::Identity => {
                 closed = Some(
                     identity(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?,
+                );
+            }
+            T::QuotLiftCompute => {
+                let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
+                closed = Some(
+                    quot_lift_compute(env, &target)
+                        .map_err(|e| format!("step {number}: {e:?}"))?,
+                );
+            }
+            T::QuotSound(rel) => {
+                // The layer's first rule, and the step refuses by name when the
+                // environment did not switch the layer on.
+                let Some(h) = hyps.last().cloned() else {
+                    return Err(format!(
+                        "step {number} (`quot_sound`): there is no hypothesis to sound"
+                    ));
+                };
+                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
+                closed = Some(
+                    quot_sound(env, rel, &hyp, &target)
+                        .map_err(|e| format!("step {number}: {e:?}"))?,
+                );
+            }
+            T::QuotLift(rel) => {
+                let Some(h) = hyps.last().cloned() else {
+                    return Err(format!(
+                        "step {number} (`quot_lift`): there is no respect statement in the frame"
+                    ));
+                };
+                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
+                closed = Some(
+                    quot_lift(env, rel, &hyp, &target)
+                        .map_err(|e| format!("step {number}: {e:?}"))?,
                 );
             }
             T::SuccCongr => {
@@ -7052,5 +7479,133 @@ mod discharge_tests {
         let proved = run_script(&env, text).expect("the rewrites compose");
         assert_eq!(proved.steps(), 16);
         assert!(proved.hyps().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod layer_tests {
+    use super::*;
+
+    /// Beta is substitution: `(\\x. x + 1) 2` is `3`.
+    #[test]
+    fn a_binder_applied_reduces() {
+        let env = Env::nat();
+        let body = Term::add(Term::var("x"), Term::lit(1));
+        let t = Term::apply(Term::lam("x", body), vec![Term::lit(2)]);
+        let (nf, _) = env.normal(&t).expect("the term reduces");
+        assert_eq!(nf, Term::lit(3), "beta did not put the argument in the body");
+    }
+
+    /// The substitution renames the binder instead of capturing the argument:
+    /// `(\\x. \\y. x) y` is `\\y'. y` and not `\\y. y`.
+    #[test]
+    fn a_binder_that_would_capture_is_renamed() {
+        let env = Env::nat();
+        let inner = Term::lam("x", Term::lam("y", Term::var("x")));
+        let t = Term::apply(inner, vec![Term::var("y")]);
+        let (nf, _) = env.normal(&t).expect("the term reduces");
+        match nf {
+            Term::Lam(name, body) => {
+                assert_ne!(&*name, "y", "the binder kept the name of the free variable");
+                assert_eq!(*body, Term::var("y"), "the body is the free variable");
+            }
+            other => panic!("beta did not leave a binder: {other:?}"),
+        }
+    }
+
+    /// The layer is off in the tree's own environment, and the rule says so by
+    /// name rather than being reachable.
+    #[test]
+    fn the_layer_rules_refuse_in_the_environment_the_library_uses() {
+        let env = Env::nat();
+        let hyp = assume(&env, &Prop::Eq(Term::lit(1), Term::lit(1))).expect("assume");
+        let goal = Prop::Eq(quot_of(&Term::lit(1)), quot_of(&Term::lit(1)));
+        let error = quot_sound(&env, "r", &hyp, &goal).expect_err("the layer is off");
+        assert!(
+            format!("{error:?}").contains("layer is off"),
+            "the refusal names the layer: {error:?}"
+        );
+    }
+
+    /// With the layer on, `quot_sound` takes `r(a, b)` to `quot(a) = quot(b)` and
+    /// nothing else: a hypothesis about two other terms is refused.
+    #[test]
+    fn quot_sound_is_the_relation_at_the_two_terms_the_goal_names() {
+        let mut env = Env::nat_with_layer();
+        env.props.insert(
+            "r".to_string(),
+            PropDef {
+                params: vec!["a".to_string(), "b".to_string()],
+                body: Prop::Eq(Term::var("a"), Term::var("b")),
+            },
+        );
+        let goal = Prop::Eq(quot_of(&Term::lit(1)), quot_of(&Term::lit(2)));
+        let good = assume(&env, &Prop::Eq(Term::lit(1), Term::lit(2))).expect("assume");
+        let proved = quot_sound(&env, "r", &good, &goal).expect("the rule applies");
+        assert_eq!(proved.concl(), &goal);
+        assert!(
+            proved.rule_uses().iter().any(|(name, _)| *name == "quot_sound"),
+            "the theorem carries the layer's rule: {:?}",
+            proved.rule_uses()
+        );
+
+        let wrong = assume(&env, &Prop::Eq(Term::lit(3), Term::lit(4))).expect("assume");
+        assert!(
+            quot_sound(&env, "r", &wrong, &goal).is_err(),
+            "a hypothesis about other terms is not this goal's premise"
+        );
+    }
+
+    /// `quot_lift` needs the respect statement for the function the goal names:
+    /// the same shape about another function is refused.
+    #[test]
+    fn quot_lift_wants_the_respect_statement_of_the_goal_s_function() {
+        let mut env = Env::nat_with_layer();
+        env.props.insert(
+            "r".to_string(),
+            PropDef {
+                params: vec!["a".to_string(), "b".to_string()],
+                body: Prop::Eq(Term::var("a"), Term::var("b")),
+            },
+        );
+        let f = Term::lam("z", Term::var("z"));
+        let respect = |f: &Term| {
+            Prop::All(
+                "x".to_string(),
+                Box::new(Prop::All(
+                    "y".to_string(),
+                    Box::new(Prop::Imp(
+                        Box::new(Prop::Eq(Term::var("x"), Term::var("y"))),
+                        Box::new(Prop::Eq(
+                            Term::apply(f.clone(), vec![Term::var("x")]),
+                            Term::apply(f.clone(), vec![Term::var("y")]),
+                        )),
+                    )),
+                )),
+            )
+        };
+        let goal = Prop::All(
+            "x".to_string(),
+            Box::new(Prop::All(
+                "y".to_string(),
+                Box::new(Prop::Imp(
+                    Box::new(Prop::Eq(Term::var("x"), Term::var("y"))),
+                    Box::new(Prop::Eq(
+                        Term::call("lift", vec![f.clone(), Term::var("x")]),
+                        Term::call("lift", vec![f.clone(), Term::var("y")]),
+                    )),
+                )),
+            )),
+        );
+        let premise = assume(&env, &respect(&f)).expect("assume");
+        let proved = quot_lift(&env, "r", &premise, &goal).expect("the rule applies");
+        assert_eq!(proved.concl(), &goal);
+
+        let other = Term::lam("z", Term::add(Term::var("z"), Term::lit(1)));
+        let wrong = assume(&env, &respect(&other)).expect("assume");
+        assert!(
+            quot_lift(&env, "r", &wrong, &goal).is_err(),
+            "a respect statement about another function is not this goal's premise"
+        );
     }
 }

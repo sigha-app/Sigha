@@ -148,6 +148,7 @@ fn entry_text(root: &Path, name: &str) -> Result<String, String> {
             if line.starts_with("source: ")
                 || line.starts_with("state: ")
                 || line.starts_with("why: ")
+                || line.starts_with("layer: ")
             {
                 continue;
             }
@@ -254,7 +255,13 @@ fn entry_state(root: &Path, name: &str) -> Option<(usize, usize)> {
 fn check_statement(root: &Path, text: &str, name: &str, row_name: &str) -> Result<(), String> {
     let parsed = burhan::script::parse_text(text)
         .map_err(|e| format!("{row_name}: the entry does not parse: {e}"))?;
-    let env = burhan::kernel::Env::nat();
+    // An entry that asked for the layer runs in the environment that holds it, the
+    // same way `library-page` runs it. Every other entry runs in `Env::nat()`.
+    let env = if burhan::library::layer_on(name) {
+        burhan::kernel::Env::nat_with_layer()
+    } else {
+        burhan::kernel::Env::nat()
+    };
     let theorem = burhan::kernel::run_script(&env, text)
         .map_err(|e| format!("{row_name}: the steps do not build a theorem: {e}"))?;
     // The entry's own `state:` line is a claim about the same proof, and it is the
@@ -327,7 +334,13 @@ fn script_row(root: &Path, row: &Row) -> Result<(), String> {
     let tmp = std::env::temp_dir().join(format!("probe-{name}.script"));
     std::fs::write(&tmp, &text_of_entry).map_err(|e| format!("cannot write {tmp:?}: {e}"))?;
     let path = tmp.to_string_lossy().to_string();
-    let (ok, text) = call(root, "./target/debug/burhan-script", &[&path])?;
+    // The entry's own header decides the environment: `layer: on` runs the binary
+    // with `--layer`, and an entry without the line runs exactly as it always did.
+    let (ok, text) = if burhan::library::layer_on(name) {
+        call(root, "./target/debug/burhan-script", &["--layer", &path])?
+    } else {
+        call(root, "./target/debug/burhan-script", &[&path])?
+    };
     let number = |key: &str| -> Option<usize> {
         text.split_whitespace()
             .find_map(|w| w.strip_prefix(key))

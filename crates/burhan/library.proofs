@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 400 entries.
+# 401 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -9061,3 +9061,13 @@ steps:
   identity
   identity
   identity
+
+=== real_lift_identity
+layer: on
+source: the layer's computation rule, at the identity: `lift` of a function at the class of `a` is that function at `a`, so a proof can say what a class computes to and not only when two classes are equal. The function is written as a binder and the rule reduces it, which is the whole of the step: `lift(\x. x, quot(a))` is `a`, and nothing else is assumed. It is the first entry in the library that closes on a rule of `LAYER`, which is why its state is `closed-layer` and not `closed`: `proved` counts the entries that close on the twenty-four and this one does not.
+state: closed-layer steps=2 aux_vars=1
+script 1
+goal: forall a. lift(\x. x, quot(a)) = a
+steps:
+  intros
+  quot_lift_compute

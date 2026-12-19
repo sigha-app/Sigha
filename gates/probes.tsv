@@ -457,3 +457,4 @@ gf7_carrier_exhausts	script	gf7_carrier_exhausts	131	closed		every element below
 gf2_carrier_exhausts	script	gf2_carrier_exhausts	46	closed		every element below two is 0 or 1
 divmod_remainder_unique	script	divmod_remainder_unique	461	closed		two divisions of one number by one modulus have the same remainder, for a variable modulus
 gf2_unary_tables	script	gf2_unary_tables	159	closed		the four unary functions are 0, 1, x and x + 1, written as coefficient pairs
+real_lift_identity	script	real_lift_identity	2	closed		forall a. lift(\x. x, quot(a)) = a

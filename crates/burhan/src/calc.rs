@@ -178,6 +178,12 @@ fn free_term_names(t: &crate::kernel::Term, bound: &[String], out: &mut Vec<Stri
         }
         crate::kernel::Term::Succ(a) => free_term_names(a, bound, out),
         crate::kernel::Term::Neg(a) => free_term_names(a, bound, out),
+        crate::kernel::Term::Lam(n, a) => {
+            // The binder is bound in its own body, so it is not free there.
+            let mut inner = bound.to_vec();
+            inner.push(n.to_string());
+            free_term_names(a, &inner, out)
+        }
         crate::kernel::Term::App(head, args) => {
             free_term_names(head, bound, out);
             for a in args {
