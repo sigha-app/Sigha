@@ -1175,6 +1175,76 @@ pub(crate) fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error
     })
 }
 
+/// A name that occurs nowhere in `p` and nowhere in `with`.
+fn fresh_name(base: &str, p: &Prop, with: &Term) -> String {
+    let mut n = 0usize;
+    loop {
+        let candidate = format!("{base}_{n}");
+        if !mentions_prop(p, &candidate) && !mentions(with, &candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+/// Substitute a term for a variable, renaming a binder that would capture it.
+///
+/// `forall x. p` and `forall x'. p[x := x']` are the same statement, so a term
+/// that mentions a binder further in is applied after that binder is renamed,
+/// not refused. The refusal `subst_var` gives is right for a definition, where
+/// the body is a parameter and the caller cannot rename; it is wrong for
+/// `all_elim`, where the binder is the library's and the term is the script's,
+/// and a user has no way to know which names a cited lemma binds.
+fn subst_var_alpha(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error> {
+    Ok(match p {
+        Prop::Eq(a, b) => Prop::Eq(
+            subst_in_term(a, name, with),
+            subst_in_term(b, name, with),
+        ),
+        Prop::All(x, b) => {
+            if x == name {
+                return Ok(p.clone());
+            }
+            if mentions(with, x) {
+                let fresh = fresh_name(x, p, with);
+                let renamed = subst_var_alpha(b, x, &Term::Var(fresh.clone()))?;
+                Prop::All(fresh, Box::new(subst_var_alpha(&renamed, name, with)?))
+            } else {
+                Prop::All(x.clone(), Box::new(subst_var_alpha(b, name, with)?))
+            }
+        }
+        Prop::Exists(x, b) => {
+            if x == name {
+                return Ok(p.clone());
+            }
+            if mentions(with, x) {
+                let fresh = fresh_name(x, p, with);
+                let renamed = subst_var_alpha(b, x, &Term::Var(fresh.clone()))?;
+                Prop::Exists(fresh, Box::new(subst_var_alpha(&renamed, name, with)?))
+            } else {
+                Prop::Exists(x.clone(), Box::new(subst_var_alpha(b, name, with)?))
+            }
+        }
+        Prop::Imp(a, b) => Prop::Imp(
+            Box::new(subst_var_alpha(a, name, with)?),
+            Box::new(subst_var_alpha(b, name, with)?),
+        ),
+        Prop::And(a, b) => Prop::And(
+            Box::new(subst_var_alpha(a, name, with)?),
+            Box::new(subst_var_alpha(b, name, with)?),
+        ),
+        Prop::Or(a, b) => Prop::Or(
+            Box::new(subst_var_alpha(a, name, with)?),
+            Box::new(subst_var_alpha(b, name, with)?),
+        ),
+        Prop::False => Prop::False,
+        Prop::Call(n, args) => Prop::Call(
+            n.clone(),
+            args.iter().map(|a| subst_in_term(a, name, with)).collect(),
+        ),
+    })
+}
+
 fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
     if t == from {
         return to.clone();
@@ -1297,7 +1367,10 @@ pub fn all_intro(env: &Env, name: &str, t: &Thm) -> Result<Thm, Error> {
 pub fn all_elim(env: &Env, t: &Thm, s: &Term) -> Result<Thm, Error> {
     match t.concl() {
         Prop::All(x, p) => {
-            let concl = subst_var(p, x, s)?;
+            // The binders are equivalent up to their names, so a term that mentions
+            // one of them is applied after the binder is renamed: the rule states the
+            // body at the term, and which name the body used is not part of it.
+            let concl = subst_var_alpha(p, x, s)?;
             conclude(env, "all_elim", &[t], &[], concl)
         }
         _ => Err(Error::Shape("all_elim: not a universal")),
@@ -4663,7 +4736,16 @@ fn run_steps<'e>(
                 while i < hyps.len() {
                     let h = hyps[i].clone();
                     if let Some((expanded, written)) = &only {
-                        if &h != expanded && &h != written {
+                        // The equation the proof is about may be in the frame the other
+                        // way round - a `have` that states the goal's direction is
+                        // proved from the hypothesis' direction - and both are the same
+                        // step, so both are matched.
+                        let asked = &h == expanded || &h == written;
+                        let flipped = match (&h, expanded) {
+                            (Prop::Eq(l, r), Prop::Eq(x, y)) => r == x && l == y,
+                            _ => false,
+                        };
+                        if !asked && !flipped {
                             i += 1;
                             continue;
                         }
@@ -5087,7 +5169,7 @@ fn run_steps<'e>(
                         "step {number} (`all_elim {shown}`): no hypothesis is a universal: {goal:?}"
                     ));
                 };
-                let instance = subst_var(&body, &x, &at)
+                let instance = subst_var_alpha(&body, &x, &at)
                     .map_err(|e| format!("step {number} (`all_elim {shown}`): {e:?}"))?;
                 // The instance is the newest hypothesis from here, which is what
                 // `obtain` does with the body it opens: `rewrite` and `assumption`
@@ -5807,8 +5889,35 @@ goal: (forall a. a + 0 = a) -> (forall m. forall n. m = m) -> (S(n) + 0 = S(n))\
 steps:\n\
   intros\n\
   all_elim S(n)\n";
-        let err = run_script(&env, unnamed).expect_err("the newest universal would capture");
-        assert!(err.contains("captured"), "{err}");
+        // The binder is renamed rather than refused, so the unnamed step no longer
+        // fails on the name: it instantiates the newest universal at `S(n)` and the
+        // goal that follows is a different one. The failure moved from the capture to
+        // the statement, which is where it belongs.
+        let err = run_script(&env, unnamed).expect_err("the newest universal is not the goal's");
+        assert!(!err.contains("captured"), "the binder is renamed, not refused: {err}");
+    }
+}
+
+#[cfg(test)]
+mod all_elim_alpha_tests {
+    use super::*;
+
+    /// A universal whose inner binder is the name the term mentions: the binders are
+    /// equivalent up to their names, so the step renames the binder and applies. Before
+    /// this it refused, and a user had no way to know which names a cited lemma binds -
+    /// the library records the trap in prose and the trap still caught the author.
+    #[test]
+    fn all_elim_renames_a_binder_the_term_would_be_captured_by() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: (forall m. forall n. m = m) -> (S(n) = S(n))\n\
+steps:\n\
+  intros\n\
+  all_elim S(n)\n\
+  all_elim n\n\
+  assumption\n";
+        let proved = run_script(&env, text).expect("the binder is renamed, not refused");
+        assert_eq!(proved.steps(), 10, "the intro, two instantiations and the assumption");
     }
 }
 
