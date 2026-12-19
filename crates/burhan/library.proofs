@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 204 entries.
+# 205 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -3199,3 +3199,22 @@ goal: forall q1. forall q2. (1*(1 + q1*q2) - q1*q2 = 1 - 0)
 steps:
   intros
   identity
+
+=== cancel_common_summand_right
+source: a common summand cancels on the right: from `x + a = b + a` conclude `x = b`. It is `171_cancel_common_summand` reached from the other side, and the whole entry is the two commutations that make the common summand sit on the left, where 171 wants it. The frame carries `x + a = b + a`; 171 wants `a + x = a + b`, so the hypothesis's left side is commuted to `a + x` and its right side to `a + b`, each by a `have` that `identity` closes and a `rewrite_in` that spends it. THE `have` CANNOT BE SKIPPED: `rewrite_in` takes an equation the frame already states, and writing the commutation directly refuses with "no hypothesis states add(x, a) = add(a, x)". THE COST IS 171'S, NOT THIS ENTRY'S: 31 of the 38 steps are 171's own body, expanded where it is cited, so nothing shorter than 31 exists on this route and a caller pays it again. Measured at 38 steps and 3 aux vars; the two commutations are 4 steps of that and the rest is the citation. WHAT THIS DOES NOT SAY: it cancels addition only. A common factor does not cancel in this tree, because the product is not cancellative over the naturals, and a common summand under a product is not the same statement.
+state: closed steps=38 aux_vars=3
+script 1
+goal: forall x. forall a. forall b. (x + a = b + a) -> (x = b)
+steps:
+  intros
+  have hxa : (x + a = a + x)
+    identity
+  rewrite_in x + a = a + x
+  have hba : (b + a = a + b)
+    identity
+  rewrite_in b + a = a + b
+  cite 171_cancel_common_summand
+  all_elim a
+  all_elim x
+  all_elim b
+  imp_elim

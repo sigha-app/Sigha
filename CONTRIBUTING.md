@@ -820,6 +820,17 @@ substitution itself only ever runs one way: `a` becomes `b + j` and never back. 
 substitution that would be captured by a binder refuses, and so does an equation
 that does not occur in the goal.
 
+**The side that has to be in the goal is the left one.** `subst a = b` replaces
+`a` with `b`, so it is `a` that must occur; an equation written the other way
+round refuses even when both sides are true of the frame, because the frame is
+read for the orientation and the goal is searched for the left side. Measured on
+the third bridge of the covering, whose frame carries `2*u + k = N + v` and whose
+goal mentions `N` and not `2*u + k`: `subst N + v = 2*u + k` bites, and
+`subst 2*u + k = N + v` refuses with "the equation does not occur in the goal".
+The same rule read the other way is what makes a regrouping necessary at all:
+`v + b` is never a subterm of `(2*v) + (b+c)`, so the premise `v + b = 2*u` cannot
+bite until a `have` by `identity` has rewritten the goal into `v + (v+b) + c`.
+
 **A substitution inside a hypothesis goes through `rewrite_in`, and it needs an
 equation.** `imp_elim` closes the goal and never puts a result in the frame, so an
 implication hypothesis cannot be spent into the frame at all. `rewrite_in`
