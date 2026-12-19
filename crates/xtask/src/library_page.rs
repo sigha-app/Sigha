@@ -167,6 +167,8 @@ const AREAS: &[(&str, &[&str])] = &[
             "bezout_nat",
             "dvd_trans",
             "search",
+            "dvd_sq_prime",
+            "prime_dvd_one",
             "no_small_divisor",
             "no_multiple_below",
             "lt_mul_right",
