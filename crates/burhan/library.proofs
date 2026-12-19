@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 462 entries.
+# 467 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -10838,4 +10838,384 @@ steps:
   intros
   identity
   intros
+  identity
+
+=== gcd_step
+state: closed steps=186 aux_vars=6
+script 1
+goal: forall d. forall a. forall b. forall qd. forall r. Gcd(d,a,b) -> (b = qd*a + r) -> Gcd(d,r,a)
+steps:
+  intros
+  and_left (Gcd(d,a,b))
+  and_left (Dvd(d,a) /\ Dvd(d,b))
+  and_right (Dvd(d,a) /\ Dvd(d,b))
+  obtain v
+  and_left (Dvd(d,a) /\ Dvd(d,b))
+  obtain u
+  and_right (Gcd(d,a,b))
+  and_intro
+  and_intro
+  have h1 : (d*(qd*u) + r = d*v)
+    symmetry (b = d*v)
+    rewrite d*v = b
+    rewrite b = qd*a + r
+    symmetry (d*u = a)
+    rewrite a = d*u
+    identity
+  cite divides_of_difference
+  all_elim d
+  all_elim (qd*u)
+  all_elim r
+  all_elim v
+  imp_elim
+  assumption
+  intro e
+  intro hpre
+  and_left (Dvd(e,r) /\ Dvd(e,a))
+  and_right (Dvd(e,r) /\ Dvd(e,a))
+  have hb : (Dvd(e,b))
+    cite divides_of_mul_add
+    all_elim e
+    all_elim a
+    all_elim r
+    all_elim qd
+    have h1 : (Dvd(e,r) -> Dvd(e, qd*a + r))
+      imp_elim
+    have hmul : (Dvd(e, qd*a + r))
+      imp_elim
+    obtain w1
+    exists w1
+    have e1 : (qd*a + r = b)
+      symmetry (b = qd*a + r)
+      assumption
+    trans
+  all_elim e
+  have hpre2 : (Dvd(e,a) /\ Dvd(e,b))
+    and_intro
+    assumption
+    assumption
+  imp_elim
+
+=== dvd_trans
+state: closed steps=56 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. Dvd(a,b) -> Dvd(b,c) -> Dvd(a,c)
+steps:
+  intros
+  obtain y
+  have h1b : (Dvd(a,b))
+    assumption
+  obtain x
+  exists (x*y)
+  symmetry (b*y = c)
+  rewrite c = b*y
+  symmetry (a*x = b)
+  rewrite b = a*x
+  identity
+
+=== least_step2
+state: closed steps=155 aux_vars=5
+script 1
+goal: forall j. forall n. forall c. Le(2, n) -> (forall d. (Le(2, d) /\ Le(d, j)) -> (Dvd(d, n) -> False)) -> Le(2, c) -> Le(c, S(j)) -> Dvd(c, n) -> exists c2. (Le(2, c2) /\ Le(c2, S(j)) /\ Dvd(c2, n) /\ (forall e. (Le(2, e) /\ Le(S(e), c2)) -> (Dvd(e, n) -> False)))
+steps:
+  induction
+  intros
+  have hcj : (Le(c, S(j)))
+    assumption
+  obtain w
+  cite case_split
+  all_elim w
+  or_elim
+  rewrite_in (w = 0)
+  have hd : (c = S(j))
+    norm
+    assumption
+  exists c
+  and_intro
+  assumption
+  and_intro
+  exists 0
+  rewrite c = S(j)
+  identity
+  and_intro
+  assumption
+  intro e
+  intro hpre
+  and_left (Le(2, e) /\ Le(S(e), c))
+  and_right (Le(2, e) /\ Le(S(e), c))
+  intro hdvd
+  have hle : (Le(e, j))
+    and_right (Le(2, e) /\ Le(S(e), c))
+    obtain k
+    rewrite_in (c = S(j))
+    exists k
+    have hinj : (e + k = j)
+      no_confusion
+    assumption
+  have hne : (Dvd(e, n) -> False)
+    all_elim (forall d. ((Le(2, d) /\ Le(d, j)) -> (Dvd(d, n) -> False))) e
+    have hpre2 : (Le(2, e) /\ Le(e, j))
+      and_intro
+      assumption
+      assumption
+    imp_elim
+  imp_elim
+  obtain j1
+  rewrite_in (w = S(j1))
+  have hle2 : (Le(c, j))
+    exists j1
+    have hinj2 : (c + j1 = j)
+      no_confusion
+    assumption
+  have hne2 : (Dvd(c, n) -> False)
+    all_elim (forall d. ((Le(2, d) /\ Le(d, j)) -> (Dvd(d, n) -> False))) c
+    have hpre3 : (Le(2, c) /\ Le(c, j))
+      and_intro
+      assumption
+      assumption
+    imp_elim
+  have hf : (False)
+    imp_elim
+  false_elim
+
+=== prime_of_least
+state: closed steps=340 aux_vars=3
+script 1
+goal: forall n. forall m. Le(2, m) -> Dvd(m, n) -> (forall g. (Le(2, g) /\ Le(S(g), m)) -> (Dvd(g, n) -> False)) -> PrimeNat(m)
+steps:
+  intros
+  and_intro
+  assumption
+  intro hdvd
+  cite case_split
+  all_elim d
+  or_elim
+  have hL : (Le(2, m))
+    assumption
+  obtain k
+  have hd2 : (Dvd(d, m))
+    assumption
+  obtain q
+  rewrite_in (d = 0)
+  have h1 : (2 + k = 0*q)
+    trans
+  have h0 : (0*q = 0)
+    identity
+  have hz : (2 + k = 0)
+    trans
+  no_confusion
+  obtain j
+  cite case_split
+  all_elim j
+  or_elim
+  left
+  rewrite d = S(j)
+  rewrite j = 0
+  identity
+  obtain j2
+  right
+  have hL2 : (Le(2, m))
+    assumption
+  obtain k
+  have hx2 : (d = S(S(j2)))
+    rewrite d = S(j)
+    rewrite j = S(j2)
+    identity
+  have h2x : (Le(2, d))
+    exists j2
+    rewrite d = S(S(j2))
+    identity
+  have hxn : (Dvd(d, n))
+    cite dvd_trans
+    all_elim d
+    all_elim m
+    all_elim n
+    have h1 : ((Dvd(m, n)) -> Dvd(d, n))
+      imp_elim
+    imp_elim
+  have hdS : (m = S(S(k)))
+    symmetry (2 + k = m)
+    rewrite m = 2 + k
+    identity
+  have hdx : (Dvd(d, S(S(k))))
+    have hq : (Dvd(d, m))
+      assumption
+    obtain q2
+    rewrite_in (m = S(S(k)))
+    exists q2
+    assumption
+  have hLx : (exists w. d + w = S(S(k)))
+    cite le_of_divides
+    all_elim d
+    all_elim (S(k))
+    have hdx2 : (Dvd(d, S(S(k))))
+      assumption
+    imp_elim
+  obtain w
+  cite case_split
+  all_elim w
+  or_elim
+  have hxd : (d = m)
+    rewrite_in (w = 0)
+    norm
+    have e2 : (S(S(k)) = m)
+      symmetry (m = S(S(k)))
+      assumption
+    trans
+  assumption
+  obtain w0
+  rewrite_in (w = S(w0))
+  have hle : (Le(S(d), m))
+    exists w0
+    rewrite m = S(S(k))
+    rewrite d + S(w0) = S(S(k))
+    identity
+  have hne : (Dvd(d, n) -> False)
+    all_elim (forall g. ((Le(2, g) /\ Le(S(g), m)) -> (Dvd(g, n) -> False))) d
+    have hpre : (Le(2, d) /\ Le(S(d), m))
+      and_intro
+      assumption
+      assumption
+    imp_elim
+  have hf : (False)
+    imp_elim
+  false_elim
+
+=== bezout_nat
+state: closed steps=456 aux_vars=4
+script 1
+goal: forall a. forall d. forall b. Gcd(d,a,b) -> (exists k. S(k) = a) -> (exists k. S(k) = b) -> exists x. exists y. ((a*x + d = b*y) \/ (b*x + d = a*y))
+steps:
+  induction
+  intros
+  have hpos : (exists k. S(k) = a)
+    assumption
+  obtain a0
+  and_left (Gcd(d,a,b))
+  and_left (Dvd(d,a) /\ Dvd(d,b))
+  and_right (Dvd(d,a) /\ Dvd(d,b))
+  and_right (Gcd(d,a,b))
+  cite euclidean_division
+  all_elim b
+  all_elim a0
+  obtain qd
+  obtain rd
+  and_left
+  rewrite_in (S(a0) = a)
+  and_right
+  obtain t
+  rewrite_in (S(a0) = a)
+  have hbelow : (exists k. S(rd) + k = a)
+    exists t
+    assumption
+  cite case_split
+  all_elim rd
+  or_elim
+  have e1 : (b = qd*a)
+    rewrite b = qd*a + rd
+    rewrite rd = 0
+    identity
+  have haa : (Dvd(a,a))
+    exists 1
+    identity
+  have hab : (Dvd(a,b))
+    exists qd
+    have e2 : (a*qd = qd*a)
+      identity
+    symmetry (b = qd*a)
+    trans
+  all_elim (forall e. ((Dvd(e,a) /\ Dvd(e,b)) -> (exists w. e + w = d))) a
+  have hpre : (Dvd(a,a) /\ Dvd(a,b))
+    and_intro
+    assumption
+    assumption
+  have hw : (exists w. a + w = d)
+    imp_elim
+  obtain w
+  have hda : (Dvd(d, S(a0)))
+    and_left (Dvd(d,a) /\ Dvd(d,b))
+    obtain u
+    exists u
+    have ea : (a = S(a0))
+      symmetry (S(a0) = a)
+      assumption
+    trans
+  cite le_of_divides
+  all_elim d
+  all_elim a0
+  have hw2 : (exists w. d + w = S(a0))
+    imp_elim
+  obtain w2
+  rewrite_in (S(a0) = a)
+  have hdaeq : (d = a)
+    symmetry (a + w = d)
+    rewrite d = a + w
+    rewrite_in (d = a + w)
+    have e3 : ((a + w) + w2 = a + (w + w2))
+      identity
+    rewrite_in ((a + w) + w2 = a + (w + w2))
+    have e4 : (a + 0 = a + (w + w2))
+      rewrite a + (w + w2) = a
+      identity
+    have hz : (0 = w + w2)
+      cite cancel_common_sum
+      all_elim a
+      all_elim 0
+      all_elim (w + w2)
+      imp_elim
+    have hc : (w = 0 /\ w2 = 0)
+      symmetry (0 = w + w2)
+      cite sum_two_zero
+      all_elim w
+      all_elim w2
+      imp_elim
+    and_left (w = 0 /\ w2 = 0)
+    subst w = 0
+    identity
+  exists 0
+  exists 1
+  right
+  subst d = a
+  identity
+  obtain j
+  have hrpos : (exists k. S(k) = rd)
+    exists j
+    symmetry (rd = S(j))
+    assumption
+  have hg : (Gcd(d,rd,a))
+    cite gcd_step
+    all_elim d
+    all_elim a
+    all_elim b
+    all_elim qd
+    all_elim rd
+    have h1 : ((b = qd*a + rd) -> Gcd(d,rd,a))
+      imp_elim
+    imp_elim
+  have hIH : (forall d. forall b. Gcd(d,rd,b) -> (exists k. S(k) = rd) -> (exists k. S(k) = b) -> (exists x. exists y. ((rd*x + d = b*y) \/ (b*x + d = rd*y))))
+    all_elim (forall m. (exists k. S(m) + k = a) -> (forall d. forall b. Gcd(d,m,b) -> (exists k. S(k) = m) -> (exists k. S(k) = b) -> (exists x. exists y. ((m*x + d = b*y) \/ (b*x + d = m*y))))) rd
+    imp_elim
+  all_elim d
+  all_elim a
+  have h2 : ((exists k. S(k) = rd) -> ((exists k. S(k) = a) -> (exists x. exists y. ((rd*x + d = a*y) \/ (a*x + d = rd*y)))))
+    imp_elim
+  have h1 : ((exists k. S(k) = a) -> (exists x. exists y. ((rd*x + d = a*y) \/ (a*x + d = rd*y))))
+    imp_elim
+  have hBez : (exists x. exists y. ((rd*x + d = a*y) \/ (a*x + d = rd*y)))
+    imp_elim
+  obtain xx
+  obtain yy
+  or_elim
+  exists xx
+  exists (yy + qd*xx)
+  right
+  rewrite b = qd*a + rd
+  rewrite rd*xx + d = a*yy
+  identity
+  exists (xx + qd*yy)
+  exists yy
+  left
+  rewrite b = qd*a + rd
+  symmetry (a*xx + d = rd*yy)
+  rewrite rd*yy = a*xx + d
   identity
