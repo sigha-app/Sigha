@@ -135,7 +135,7 @@ const AREAS: &[(&str, &[&str])] = &[
     ),
     (
         "Logic",
-        &["and_intro", "or_elim", "case_split", "induction", "archimedean"],
+        &["and_intro", "or_elim", "case_split", "zero_or_succ", "induction", "archimedean"],
     ),
     (
         "Order and induction",
