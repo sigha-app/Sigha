@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 508 entries.
+# 509 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -12483,4 +12483,16 @@ state: closed steps=1 aux_vars=0
 script 1
 goal: (3 - 5 = -2)
 steps:
+  identity
+
+=== triangle_max_at_vertex
+source: the norm at a point of a triangle is bounded by the norm at one of its three vertices, with the gap written: `Q(P) + (D + (p+q+r)*(p*jA + r*jC)) = (p+q+r)*(p+q+r)*Q(B)`, where `Q(x,y) = x*x + y*(y-x)` and `D = pq*Q(A-B) + pr*Q(A-C) + qr*Q(B-C)`. THE CHOICE OF VERTEX IS IN THE HYPOTHESES AND NOT IN THE PROOF: `jA = Q(B) - Q(A)` and `jC = Q(B) - Q(C)` are what say `B` is the largest of the three, and `ZeroOrSucc(jA)` and `ZeroOrSucc(jC)` are what say the gaps are naturals rather than the negative values `-` can build. THAT IS WHY THE STATEMENT IS AN EQUATION WITH THE GAP AS A TERM AND NOT A `<=`: the existential spelling of `<=` is satisfied by a negative witness - `Le(1, 0)` closes in two steps with `exists (0 - 1)` and `forall n. Le(S(n), n)` closes in three - so a bound written that way carries nothing. WHAT THIS BUYS THE COVERING: a convex quadratic is bounded on a triangle by its value at a vertex, so the covering needs one argument per triangle instead of a computation at each point. THE VERTICES ARE FOUR AND NOT THREE: the fundamental cell of Z[w] is the rhombus, which splits along a diagonal into two triangles; the two triangles share that diagonal, so the distinct vertices of the rhombus remain four, and what the triangle argument saves is uniformity - one lemma applied twice - not a case fewer. THE SECOND ROUTE TO THE SAME 3: `4*Q = (x+y)*(x+y) + 3*((x-y)*(x-y))` closes in 3 steps and `Det2(2, 0-1, 0-1, 2, 4, 1)` closes in 3, giving the determinant 3 of the tensor `[[2,-1],[-1,2]]` - the same number the residue bound `3*qn <= S(Dp)*S(Dp)` carries in `eisenstein_divmod_natural`. THE TWO ARE DELIBERATE DUPLICATION FOR TRUST AND NOT A REPLACEMENT, AND THE DUPLICATION IS CURRENTLY ONE-SIDED: that bound is stated as the existential `Le`, whose witness is unconstrained - the same sentence closes with 7 in place of 3, and with any numeral that fits the depth budget - so the determinant route establishes the algebra of the constant and not the bound itself. WHAT THIS DOES NOT SAY: it does not say the vertex it picks is the largest (the caller holds the two equations), it does not produce `jA` and `jC` (they are the caller's witnesses), and it says nothing about `NormNat` or `NormZ` - `Q` is written as a term so no norm witness is needed. THE PRICE: 20 steps, and the two substitutions are the whole of it: they spend the gaps, and what is left is one polynomial that `identity` closes.
+why: the gap terms are the only content. `subst` replaces `jA` and `jC` by their differences, and the sentence becomes a polynomial identity; the vertex choice never enters the proof, only the statement, which is why the caller supplies it.
+state: closed steps=20 aux_vars=11
+script 1
+goal: forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall p. forall q. forall r. forall jA. forall jC. ZeroOrSucc(jA) -> ZeroOrSucc(jC) -> (jA = ((b1*b1 + b2*(b2 - b1)) - (a1*a1 + a2*(a2 - a1)))) -> (jC = ((b1*b1 + b2*(b2 - b1)) - (c1*c1 + c2*(c2 - c1)))) -> (((p*a1+q*b1+r*c1)*(p*a1+q*b1+r*c1) + (p*a2+q*b2+r*c2)*((p*a2+q*b2+r*c2) - (p*a1+q*b1+r*c1))) + (((p*q*((a1-b1)*(a1-b1) + (a2-b2)*((a2-b2) - (a1-b1))) + p*r*((a1-c1)*(a1-c1) + (a2-c2)*((a2-c2) - (a1-c1))) + q*r*((b1-c1)*(b1-c1) + (b2-c2)*((b2-c2) - (b1-c1))))) + (p+q+r)*(p*jA + r*jC)) = (p+q+r)*(p+q+r)*(b1*b1 + b2*(b2 - b1)))
+steps:
+  intros
+  subst jA = ((b1*b1 + b2*(b2 - b1)) - (a1*a1 + a2*(a2 - a1)))
+  subst jC = ((b1*b1 + b2*(b2 - b1)) - (c1*c1 + c2*(c2 - c1)))
   identity

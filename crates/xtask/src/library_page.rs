@@ -145,6 +145,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "eq_of_",
             "descent_",
             "divides_",
+            "triangle_",
             "square_zero",
             "sum_of_squares_zero",
             "am_gm_",
