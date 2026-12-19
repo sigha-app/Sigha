@@ -4876,7 +4876,59 @@ fn run_steps<'e>(
         closed: None,
         splits: Vec::new(),
     }];
+/// Why a step that comes after a closed frame is refused.
+///
+/// The sentence used to be `step N comes after the goal was closed`, which describes the
+/// state and not the cause: the step a reader wrote last is the one that looks wrong, and
+/// the step that actually closed the goal is the one before it - `imp_elim` that produced
+/// the goal itself, or `assumption`, or `identity`. Naming that step and the word it was
+/// written with turns a refusal that reads like a defect in the proof into the line to
+/// remove.
+/// The word a step is written with, for a refusal that has to name it.
+///
+/// `source::encode_tactic` writes a whole step and is `#[cfg(test)]` on purpose: nothing
+/// in the library calls it, and a refusal is not a reason to make it reachable. What the
+/// message needs is the word, and the steps that close a goal are the ones worth naming.
+fn step_word(step: &crate::source::Tactic) -> &'static str {
+    use crate::source::Tactic as T;
+    match step {
+        T::Assumption => "assumption",
+        T::Identity => "identity",
+        T::Rfl => "rfl",
+        T::ImpElim(_) => "imp_elim",
+        T::Elim(_, _) => "elim",
+        T::FalseElim => "false_elim",
+        T::AndIntro => "and_intro",
+        T::Trans => "trans",
+        T::Exists(_) => "exists",
+        T::Left => "left",
+        T::Right => "right",
+        _ => "a step",
+    }
+}
+
+fn after_the_close(
+    number: usize,
+    step: &crate::source::Tactic,
+    closed_by: &Option<(usize, String)>,
+) -> String {
+    let this = step_word(step);
+    match closed_by {
+        Some((by, word)) => format!(
+            "step {number} (`{this}`) comes after the goal was closed by step {by} (`{word}`): \
+             that step produced the goal itself, so there is nothing left here to close - the \
+             branch is not `False`, and the step to remove is the one that closed it"
+        ),
+        None => format!("step {number} (`{this}`) comes after the goal was closed"),
+    }
+}
+
     let mut answer: Option<Thm> = None;
+    // The step that closed the frame, and the word it was written with. A step after
+    // that one is a defect in the script, and the refusal below used to say only that
+    // the goal was closed: a reader hunting the defect in their own proof needs the
+    // line that closed it, because the step they wrote last is the one that looks wrong.
+    let mut closed_by: Option<(usize, String)> = None;
     for (index, step) in steps.iter().enumerate() {
         let number = index + 1;
         // The current frame comes off the stack and goes back on, so a step works
@@ -4886,11 +4938,11 @@ fn run_steps<'e>(
         // after that is a defect in the script, not a state the walker may assume
         // away, and it used to be a panic.
         let Some(frame) = stack.pop() else {
-            return Err(format!("step {number} comes after the goal was closed"));
+            return Err(after_the_close(number, step, &closed_by));
         };
         let Frame { mut goal, mut hyps, mut builds, mut closed, mut splits } = frame;
         if closed.is_some() {
-            return Err(format!("step {number} comes after the goal was closed"));
+            return Err(after_the_close(number, step, &closed_by));
         }
         on_goal(number, &goal, &hyps);
         use crate::source::Tactic as T;
@@ -5945,8 +5997,9 @@ fn run_steps<'e>(
                     });
                     let hint = match chain {
                         Some(_) => " - a hypothesis is an arrow whose consequent is another \
-                                   arrow, so this step will not chain it: write a `have` of \
-                                   the tail arrow and spend that"
+                                   arrow, so this step will not chain it: `elim` spends the \
+                                   pair in one step, and a `have` of the tail arrow spent \
+                                   here is the longer way to the same place"
                             .to_string(),
                         None => String::new(),
                     };
@@ -6530,6 +6583,9 @@ fn run_steps<'e>(
         // added. The reporting side prints this only when it differs from the goal
         // the step attacked, because a step that leaves both unchanged is the one a
         // reader has to be told about.
+        if closed.is_some() {
+            closed_by = Some((number, step_word(step).to_string()));
+        }
         on_after(number, &goal, &hyps, closed.is_some());
         stack.push(Frame { goal, hyps, builds, closed, splits });
         // A frame that has its theorem collapses: its builders run, and the theorem
@@ -7082,6 +7138,57 @@ mod elim_tests {
 #[cfg(test)]
 mod imp_elim_instance_tests {
     use super::*;
+
+    /// A step after the one that closed the goal is refused with the line that closed it.
+    ///
+    /// `assumption` here produces the goal itself, so the branch is proved and the
+    /// `false_elim` after it has nothing to close. The refusal used to say only that the
+    /// goal was closed, which points a reader at the last line they wrote - and the line
+    /// that finished the branch is the one before it.
+    #[test]
+    fn a_step_after_the_close_names_the_step_that_closed_it() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. forall b. (a = a) -> ((a = a) \\/ (b = b))\n\
+steps:\n\
+  intros\n\
+  left\n\
+  assumption\n\
+  false_elim\n";
+        let err = run_script(&env, text).expect_err("a step after the close is refused");
+        assert!(err.contains("step 4 (`false_elim`)"), "{err}");
+        assert!(err.contains("closed by step 3 (`assumption`)"), "{err}");
+    }
+
+    /// The refusal names the word that spends a curried arrow.
+    ///
+    /// `A -> (B -> C)` with `C` the goal is the shape a citation with two premises
+    /// leaves, and `imp_elim` cannot chain it: its consequent is another arrow, so it is
+    /// not the goal and this step refuses. The refusal used to name only the longer
+    /// repair - a `have` of the tail arrow - and `elim` is the word that spends the pair
+    /// in one step, which is what a reader of the message needs first.
+    #[test]
+    fn the_refusal_names_elim_for_a_curried_arrow() {
+        let env = Env::nat();
+        let eq = Prop::Eq(Term::lit(0), Term::lit(0));
+        let goal = Prop::Eq(Term::add(Term::lit(0), Term::lit(0)), Term::lit(0));
+        let arrow = Prop::Imp(
+            Box::new(eq.clone()),
+            Box::new(Prop::Imp(Box::new(eq.clone()), Box::new(goal.clone()))),
+        );
+        let steps = vec![crate::source::Tactic::ImpElim(None)];
+        let err = run_steps(
+            &env,
+            &goal,
+            &steps,
+            &[eq, arrow],
+            &mut |_, _, _| {},
+            &mut |_, _, _, _| {},
+        )
+        .expect_err("a curried arrow is not an arrow into the goal");
+        assert!(err.contains("consequent is another arrow"), "{err}");
+        assert!(err.contains("`elim` spends the pair"), "{err}");
+    }
 
     /// The composition `imp_elim` gained: an arrow whose consequent is a universal,
     /// the goal one of its instances. Modus ponens hands back the universal and
