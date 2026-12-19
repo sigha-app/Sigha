@@ -165,7 +165,7 @@ impl Term {
 }
 
 /// The proposition language: seven connectives and an applied definition.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub enum Prop {
     Eq(Term, Term),
     All(String, Box<Prop>),
@@ -253,7 +253,7 @@ pub struct PropDef {
 }
 
 /// The definitions a proof is checked against.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct Env {
     pub fns: BTreeMap<String, FnDef>,
     pub props: BTreeMap<String, PropDef>,
@@ -280,6 +280,34 @@ pub struct Env {
     /// clause index. Empty for every definition whose clauses are patterns alone,
     /// which is every definition the library proves with today.
     pub conds: BTreeMap<(String, usize), Cond>,
+    /// What `expand` answered for a proposition, because the answer is a function of
+    /// the environment and the proposition and nothing else: the environment is not
+    /// mutated while a rule runs, so the same input cannot mean two things in one
+    /// session. The heaviest entries call `expand` tens of thousands of times over a
+    /// few hundred steps, and every call rebuilt the same propositions.
+    pub expand_cache: std::sync::Mutex<std::collections::HashMap<Prop, Prop>>,
+    /// How many lookups the cache answered, and how many it missed. A number that
+    /// says whether the cache is worth its memory, measured rather than assumed.
+    pub expand_hits: std::sync::atomic::AtomicU64,
+    pub expand_misses: std::sync::atomic::AtomicU64,
+}
+
+impl Clone for Env {
+    /// A clone starts with an empty cache: the copy may have definitions added to it,
+    /// and an expansion kept from before the addition is an answer about an
+    /// environment the copy no longer is.
+    fn clone(&self) -> Env {
+        Env {
+            fns: self.fns.clone(),
+            props: self.props.clone(),
+            zero_is_nat: self.zero_is_nat,
+            layer: self.layer,
+            conds: self.conds.clone(),
+            expand_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
+            expand_hits: std::sync::atomic::AtomicU64::new(0),
+            expand_misses: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
 }
 
 impl Env {
@@ -1019,7 +1047,36 @@ impl Env {
     }
 
     /// Replace every applied proposition name by the body the table holds.
+    ///
+    /// The answer is a function of `(self, p)` and `self` is not mutated while a rule
+    /// runs, so the first answer for a proposition is the only one it can have and it
+    /// is kept. `expand_cache_stats` reports the size and the hit rate, so a cache
+    /// that costs more than it saves is a measurement away from being removed.
     pub fn expand(&self, p: &Prop) -> Result<Prop, Error> {
+        let cached = self.expand_cache.lock().unwrap_or_else(|e| e.into_inner()).get(p).cloned();
+        if let Some(hit) = cached {
+            self.expand_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return Ok(hit);
+        }
+        self.expand_misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let answer = self.expand_uncached(p)?;
+        self.expand_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(p.clone(), answer.clone());
+        Ok(answer)
+    }
+
+    /// The size of the cache, and the lookups it answered and missed.
+    pub fn expand_cache_stats(&self) -> (usize, u64, u64) {
+        (
+            self.expand_cache.lock().unwrap_or_else(|e| e.into_inner()).len(),
+            self.expand_hits.load(std::sync::atomic::Ordering::Relaxed),
+            self.expand_misses.load(std::sync::atomic::Ordering::Relaxed),
+        )
+    }
+
+    fn expand_uncached(&self, p: &Prop) -> Result<Prop, Error> {
         Ok(match p {
             Prop::Eq(a, b) => Prop::Eq(a.clone(), b.clone()),
             Prop::All(x, b) => Prop::All(x.clone(), Box::new(self.expand(b)?)),
