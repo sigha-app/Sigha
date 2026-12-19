@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 501 entries.
+# 504 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -12284,3 +12284,43 @@ goal: forall a. a*0 = 1*0
 steps:
   intros
   identity
+
+=== eis_prime_euclid
+source: Euclid pulled out of the definition of primality in Z[w]: the hypothesis carries the three conditions and the conclusion is the third of them. This is not a proof of Euclid - the entry gives the statement a name to cite, so that later proofs spend one step instead of rewriting all three conditions each time. The other two entries here are needed far less often.
+state: closed steps=12 aux_vars=2
+script 1
+goal: forall p1. forall p2. (((p1*p1 + p2*(p2 - p1) = 1) -> False) /\ (((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2)))))) -> (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2)))))
+steps:
+  intro p1
+  intro p2
+  intro h
+  and_right (((p1*p1 + p2*(p2 - p1) = 1) -> False) /\ (((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2))))))
+  and_right ((((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2))))))
+  assumption
+
+
+=== eis_prime_not_unit
+source: The first condition of primality in Z[w], pulled out of the definition: the norm of a prime is not one. A projection, not a proof - the same three conditions sit in the hypothesis. Needed far less often than the Euclid entry.
+state: closed steps=8 aux_vars=2
+script 1
+goal: forall p1. forall p2. (((p1*p1 + p2*(p2 - p1) = 1) -> False) /\ (((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2)))))) -> ((p1*p1 + p2*(p2 - p1) = 1) -> False)
+steps:
+  intro p1
+  intro p2
+  intro h
+  and_left (((p1*p1 + p2*(p2 - p1) = 1) -> False) /\ (((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2))))))
+  assumption
+
+
+=== eis_prime_nonzero
+source: The second condition of primality in Z[w], pulled out of the definition: a prime is not the pair (0,0). A projection, not a proof - the same three conditions sit in the hypothesis. Needed far less often than the Euclid entry.
+state: closed steps=12 aux_vars=2
+script 1
+goal: forall p1. forall p2. (((p1*p1 + p2*(p2 - p1) = 1) -> False) /\ (((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2)))))) -> (((p1 = 0) /\ (p2 = 0)) -> False)
+steps:
+  intro p1
+  intro p2
+  intro h
+  and_right (((p1*p1 + p2*(p2 - p1) = 1) -> False) /\ (((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2))))))
+  and_left ((((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2))))))
+  assumption

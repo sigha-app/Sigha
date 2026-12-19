@@ -45,7 +45,7 @@ const AREAS: &[(&str, &[&str])] = &[
     ("Tropical", &["tropical_"]),
     (
         "Eisenstein and Gaussian integers",
-        &["eisenstein_", "gaussian_", "three_square_"],
+        &["eis_prime_", "eisenstein_", "gaussian_", "three_square_"],
     ),
     (
         "Number theory",
