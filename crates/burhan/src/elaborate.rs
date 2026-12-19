@@ -205,6 +205,140 @@ pub fn prop(term: &STerm) -> Result<Prop, String> {
 /// The same, in the environment a file's `inductive` declarations built and
 /// against the proposition-valued definitions it wrote before this point.
 pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
+    // The two places a binder can be introduced by something other than the text the
+    // reader wrote - `<=` with a witness, and a definition's expansion - read the names
+    // already bound here and pick one that captures nothing. A binder the reader writes
+    // inside another of the same name is their own statement and is left alone: it says
+    // what it says, and `exists m. ... exists m. ...` is a shape the library writes.
+    prop_bound(term, env, defs, &mut Vec::new())
+}
+
+/// A name that no name in `avoid` can capture: the one asked for, or the first numbered
+/// one that is free.
+///
+/// `k` is what a reader expects a witness to be called, so the generated name is that
+/// one whenever nothing is in the way, and `k1`, `k2` ... when something is.
+fn fresh_binder(preferred: &str, avoid: &[String]) -> String {
+    if !avoid.iter().any(|a| a == preferred) {
+        return preferred.to_string();
+    }
+    let mut n = 1;
+    loop {
+        let candidate = format!("{preferred}{n}");
+        if !avoid.iter().any(|a| a == &candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+/// The variables of a term, in the order they appear.
+fn variables(e: &Term) -> Vec<String> {
+    fn go(e: &Term, out: &mut Vec<String>) {
+        match e {
+            Term::Var(v) => {
+                if !out.iter().any(|o| o == v) {
+                    out.push(v.clone());
+                }
+            }
+            Term::Lit(_) | Term::Name(_) => {}
+            Term::Succ(a) | Term::Neg(a) => go(a, out),
+            Term::Lam(n, a) => {
+                let before = out.len();
+                go(a, out);
+                let n = n.to_string();
+                out.truncate(before);
+                if !out.iter().any(|o| o == &n) {
+                    // A binder's own name is not a variable of the term.
+                }
+            }
+            Term::App(h, args) => {
+                go(h, out);
+                for a in args {
+                    go(a, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(e, &mut out);
+    out
+}
+
+/// A definition's body at its arguments, with a refusal that names what collided.
+///
+/// `expand_prop_name` substitutes the arguments into the body and refuses when a binder
+/// of the body would capture one of them: `forall k. Le(k, 0)` has the name `k` free
+/// where `le`'s own body binds `k`. The refusal that reaches a reader from there says
+/// "the body could not be substituted", which names neither the definition nor the
+/// name - and a reader cannot repair what the message does not name.
+fn expand(name: &str, args: &[Term], defs: &Defs, bound: &[String]) -> Result<Prop, String> {
+    match defs.expand_prop_name(name, args) {
+        Ok(prop) => Ok(prop),
+        Err(error) => {
+            let body = defs.proposition(name).map(|def| def.body.clone());
+            let collides = body
+                .as_ref()
+                .map(|body| binders_of(body))
+                .unwrap_or_default()
+                .into_iter()
+                .find(|binder| {
+                    bound.iter().any(|b| b == binder)
+                        || args.iter().any(|arg| variables(arg).iter().any(|v| v == binder))
+                });
+            match collides {
+                Some(binder) => Err(format!(
+                    "the definition `{name}` binds `{binder}` where the statement has `{binder}` \
+                     free, so expanding it would capture that name: write the statement's \
+                     `{binder}` under another name, or say the same thing without `{name}`"
+                )),
+                None => Err(error),
+            }
+        }
+    }
+}
+
+/// The names a proposition binds, outermost first.
+fn binders_of(p: &Prop) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut walk = p;
+    loop {
+        match walk {
+            Prop::All(name, body) | Prop::Exists(name, body) => {
+                out.push(name.clone());
+                walk = body;
+            }
+            _ => return out,
+        }
+    }
+}
+
+/// A proposition whose top binder is renamed when `bound` already holds its name.
+fn without_capture(prop: Prop, bound: &[String]) -> Result<Prop, String> {
+    let name = match &prop {
+        Prop::Exists(name, _) | Prop::All(name, _) => name.clone(),
+        _ => return Ok(prop),
+    };
+    if !bound.iter().any(|b| b == &name) {
+        return Ok(prop);
+    }
+    let fresh = fresh_binder(&name, bound);
+    Ok(match prop {
+        Prop::Exists(_, body) => {
+            let body = crate::kernel::subst_var(&body, &name, &Term::var(&fresh))
+                .map_err(|e| format!("renaming the binder `{name}` to `{fresh}` failed: {e:?}"))?;
+            Prop::Exists(fresh, Box::new(body))
+        }
+        Prop::All(_, body) => {
+            let body = crate::kernel::subst_var(&body, &name, &Term::var(&fresh))
+                .map_err(|e| format!("renaming the binder `{name}` to `{fresh}` failed: {e:?}"))?;
+            Prop::All(fresh, Box::new(body))
+        }
+        _ => unreachable!("the binder was read above"),
+    })
+}
+
+fn prop_bound(term: &STerm, env: &Env, defs: &Defs, bound: &mut Vec<String>) -> Result<Prop, String> {
     match term {
         // `a ^ b = c` is `pow(a, b) = c`. The term reader accepts a `Pow` in any
         // position now, so this arm and the general one below agree; it stays as the
@@ -223,25 +357,29 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
             }
         },
         STerm::Arrow(left, right) => Ok(Prop::Imp(
-            Box::new(prop_in(left, env, defs)?),
-            Box::new(prop_in(right, env, defs)?),
+            Box::new(prop_bound(left, env, defs, bound)?),
+            Box::new(prop_bound(right, env, defs, bound)?),
         )),
         STerm::And(left, right) => Ok(Prop::And(
-            Box::new(prop_in(left, env, defs)?),
-            Box::new(prop_in(right, env, defs)?),
+            Box::new(prop_bound(left, env, defs, bound)?),
+            Box::new(prop_bound(right, env, defs, bound)?),
         )),
         STerm::Or(left, right) => Ok(Prop::Or(
-            Box::new(prop_in(left, env, defs)?),
-            Box::new(prop_in(right, env, defs)?),
+            Box::new(prop_bound(left, env, defs, bound)?),
+            Box::new(prop_bound(right, env, defs, bound)?),
         )),
-        STerm::Exists(name, body) => Ok(Prop::Exists(
-            name.clone(),
-            Box::new(prop_in(body, env, defs)?),
-        )),
-        STerm::All(name, body) => Ok(Prop::All(
-            name.clone(),
-            Box::new(prop_in(body, env, defs)?),
-        )),
+        STerm::Exists(name, body) => {
+            bound.push(name.clone());
+            let inner = prop_bound(body, env, defs, bound);
+            bound.pop();
+            Ok(Prop::Exists(name.clone(), Box::new(inner?)))
+        }
+        STerm::All(name, body) => {
+            bound.push(name.clone());
+            let inner = prop_bound(body, env, defs, bound);
+            bound.pop();
+            Ok(Prop::All(name.clone(), Box::new(inner?)))
+        }
         // `a - b = c - d` is the equation between naturals, `a + d = c + b`.
         STerm::ZEq(a, b, c, d) => Ok(Prop::Eq(
             expr_in(a, env)? + expr_in(d, env)?,
@@ -252,22 +390,41 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
         // proved, where a proof introduces it, and not on a hypothesis being
         // assumed - a hypothesis's witness cannot be named outside it, which is
         // why a statement that needs the difference says `obtain`.
-        STerm::Le(left, right, _witness) => Ok(Prop::Exists(
-            "k".to_string(),
-            Box::new(Prop::Eq(
-                expr_in(left, env)? + Term::var("k"),
-                expr_in(right, env)?,
-            )),
-        )),
+        // `x <= y (witness w)` is the existential `x + k = y`, and the name it binds is
+        // the witness's own when the witness is a name: `(witness w)` binds `w`. It was
+        // the letter `k` whatever was written, and a goal that said `forall k. k <= 0
+        // (witness w)` then expanded to `forall k. exists k. k + k = 0` - the inner
+        // binder captured the outer one and a false statement closed. A witness that is
+        // not a name - `(witness (e + v))`, `(witness 0)` - keeps `k` when `k` is free,
+        // and a numbered name when it is not.
+        STerm::Le(left, right, witness) => {
+            let left = expr_in(left, env)?;
+            let right = expr_in(right, env)?;
+            let preferred = match witness.as_ref() {
+                STerm::Ident(name) => name.clone(),
+                _ => "k".to_string(),
+            };
+            let mut avoid = bound.clone();
+            avoid.extend(variables(&left));
+            avoid.extend(variables(&right));
+            let name = fresh_binder(&preferred, &avoid);
+            Ok(Prop::Exists(
+                name.clone(),
+                Box::new(Prop::Eq(left + Term::var(&name), right)),
+            ))
+        }
         // A name that stands for a proposition, written alone or applied.
-        STerm::Ident(name) if defs.proposition(name).is_some() => defs.expand_prop_name(name, &[]),
+        STerm::Ident(name) if defs.proposition(name).is_some() => {
+            let expanded = expand(name, &[], defs, bound)?;
+            without_capture(expanded, bound)
+        }
         STerm::App(head, args) => match head.as_ref() {
             STerm::Ident(name) if defs.proposition(name).is_some() => {
                 let arguments = args
                     .iter()
                     .map(|a| expr_in(a, env))
                     .collect::<Result<Vec<Term>, String>>()?;
-                defs.expand_prop_name(name, &arguments)
+                without_capture(expand(name, &arguments, defs, bound)?, bound)
             }
             _ => Err(format!(
                 "`{}` is applied in a proposition position, and the only name that can be is a \
@@ -576,6 +733,47 @@ pub fn show_term(term: &STerm) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The name a `<=` binds is the name its witness is written with.
+    ///
+    /// `forall k. k <= 0 (witness w)` used to read as `forall k. exists k. k + k = 0`: the
+    /// binder was the letter `k` whatever the witness said, so the inner binder captured
+    /// the outer one and a statement that is false in `Nat` was provable. A witness that
+    /// is not a name keeps `k` when `k` is free and takes a numbered name when it is not.
+    #[test]
+    fn a_witness_names_the_binder_it_introduces() {
+        let prop = |text: &str| crate::script::parse_goal(text).expect("the goal parses");
+        let exists = |binder: &str| {
+            Prop::Exists(
+                binder.to_string(),
+                Box::new(Prop::Eq(
+                    Term::add(Term::var("k"), Term::var(binder)),
+                    Term::lit(0),
+                )),
+            )
+        };
+        assert_eq!(
+            prop("forall k. k <= 0 (witness w)"),
+            Prop::All("k".to_string(), Box::new(exists("w"))),
+            "the witness `w` is the binder, so the statement's `k` stays free inside it"
+        );
+        assert_eq!(
+            prop("forall k. k <= 0 (witness (k + 1))"),
+            Prop::All("k".to_string(), Box::new(exists("k1"))),
+            "a witness that is a term keeps `k` unless `k` is taken, and here it is"
+        );
+        assert_eq!(
+            prop("forall j. j <= 0 (witness 0)"),
+            Prop::All("j".to_string(), Box::new(Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(
+                    Term::add(Term::var("j"), Term::var("k")),
+                    Term::lit(0),
+                )),
+            ))),
+            "nothing holds `k`, so the witness a reader expects is the name it gets"
+        );
+    }
     use crate::source;
 
     fn one(text: &str) -> Declaration {
