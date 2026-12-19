@@ -502,6 +502,7 @@ fn free_names(e: &Term, out: &mut Vec<String>) {
         }
         Term::Lit(_) => {}
         Term::Succ(a) => free_names(a, out),
+        Term::Neg(a) => free_names(a, out),
         _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
             free_names(f, out);
             for a in args {
@@ -524,6 +525,7 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
     match e {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => self_calls(a, name, out),
+        Term::Neg(a) => self_calls(a, name, out),
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self_calls(a, name, out);
             self_calls(b, name, out);
         }
@@ -670,6 +672,7 @@ impl Env {
                 Ok(())
             }
             Term::Succ(a) => self.check_term_allow(a, allow),
+            Term::Neg(a) => self.check_term_allow(a, allow),
             _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self.check_term_allow(a, allow)?;
                 self.check_term_allow(b, allow)
             }
@@ -731,6 +734,15 @@ impl Env {
                     }
                 }
             }
+            // The sign is not reduced away: `Lit` stays a non-negative numeral, so
+            // `-3` is `Neg(3)` and normalising it normalises what it negates.
+            // A sign normalises its own inner term, and a double negation is
+            // folded: `-(-a)` is `a`, and two spellings of one term in a normal
+            // form is a normal form that says nothing.
+            Term::Neg(a) => Ok(match self.normalize_in(a, fuel)? {
+                Term::Neg(inner) => *inner,
+                other => Term::Neg(Box::new(other)),
+            }),
             _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Ok(self.normalize_in(a, fuel)? + self.normalize_in(b, fuel)?) },
             _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); Ok(self.normalize_in(a, fuel)? * self.normalize_in(b, fuel)?) },
             Term::App(..) => { let (name, args) = sym_parts(e).unwrap(); 

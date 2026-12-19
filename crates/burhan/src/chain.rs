@@ -189,6 +189,7 @@ fn walk_nodes(e: &Term, f: &mut dyn FnMut(&Term)) {
     match e {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => { walk_nodes(a, f); f(e) }
+        Term::Neg(a) => { walk_nodes(a, f); f(e) }
         // The head is walked as well: a head that is a variable is a node.
         Term::App(head, args) => { walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
     }

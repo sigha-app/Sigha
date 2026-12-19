@@ -177,6 +177,7 @@ fn free_term_names(t: &crate::kernel::Term, bound: &[String], out: &mut Vec<Stri
             }
         }
         crate::kernel::Term::Succ(a) => free_term_names(a, bound, out),
+        crate::kernel::Term::Neg(a) => free_term_names(a, bound, out),
         crate::kernel::Term::App(head, args) => {
             free_term_names(head, bound, out);
             for a in args {

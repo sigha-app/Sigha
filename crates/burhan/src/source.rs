@@ -127,6 +127,12 @@ pub struct MatchCase {
 pub enum Term {
     NatLit(u128),
     Ident(String),
+    /// `-a`, and the second half of `a - b`, which is `Add(a, Neg(b))`.
+    ///
+    /// The sign is a term and not a numeral: `-3` is `Neg(3)` and `3` is still a
+    /// numeral, so `Lit` never carries a sign. The kernel's `Term` has the same
+    /// node, and `poly_of` is what makes the sign mean something to a proof.
+    Neg(Box<Term>),
     Add(Box<Term>, Box<Term>),
     Mul(Box<Term>, Box<Term>),
     /// `a ^ b`. A power is a relation in the kernel - `Pow(a, b, c)` is
@@ -671,7 +677,14 @@ fn encode_term(term: &Term) -> String {
     match term {
         Term::NatLit(value) => value.to_string(),
         Term::Ident(name) => name.clone(),
-        Term::Add(left, right) => format!("({} + {})", encode_term(left), encode_term(right)),
+        // `a - b` is `Add(a, Neg(b))` and it prints back as `a - b`: the surface
+        // has the subtraction and the kernel has the sign, and this is the one
+        // place the two spellings meet.
+        Term::Add(left, right) => match right.as_ref() {
+            Term::Neg(inner) => format!("({} - {})", encode_term(left), encode_term(inner)),
+            _ => format!("({} + {})", encode_term(left), encode_term(right)),
+        },
+        Term::Neg(inner) => format!("(-{})", encode_term(inner)),
         Term::Mul(left, right) => format!("({} * {})", encode_term(left), encode_term(right)),
         Term::Pow(left, right) => format!("({} ^ {})", encode_term(left), encode_term(right)),
         Term::Succ(inner) => format!("S({})", encode_term(inner)),
@@ -1072,44 +1085,35 @@ fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     c.pos = save;
     let left = parse_sum(c)?;
     c.skip_space();
+    // `a - b = c - d` is one relation and keeps its reading: the library's
+    // statements are written that way and the kernel reads them as `a + d = c + b`.
+    // It is tried first, and put back untouched when the text is not that shape.
+    if c.peek() == Some('-') && !c.text[c.pos..].starts_with("->") {
+        let save = (c.pos, c.line, c.column);
+        c.advance();
+        if let Some(z) = parse_zeq_rest(c, &left) {
+            return Ok(z);
+        }
+        c.pos = save.0;
+        c.line = save.1;
+        c.column = save.2;
+    }
+    // Every other `-` is a subtraction: `a - b` is `add(a, Neg(b))`, which is the
+    // one reading the printer's `a - b` has back. It binds like `+`, so
+    // `a - b + c` is `(a - b) + c`.
+    let left = parse_sum_tail(c, left)?;
+    c.skip_space();
     if c.peek() == Some('=') {
         c.advance();
         let right = parse_sum(c)?;
+        let right = parse_sum_tail(c, right)?;
         return Ok(Term::Eq(Box::new(left), Box::new(right)));
-    }
-    // `a - b = c - d` is one relation, not two subtractions: the grammar has no
-    // subtraction, and this is the only place a `-` is written. A lone `-` that
-    // is not followed by `>` starts it.
-    if c.peek() == Some('-') && !c.text[c.pos..].starts_with("->") {
-        c.advance();
-        let second = parse_sum(c)?;
-        c.skip_space();
-        if c.peek() != Some('=') {
-            return Err(c.error(
-                "a difference is one side of an integer equality: write `a - b = c - d`",
-            ));
-        }
-        c.advance();
-        let third = parse_sum(c)?;
-        c.skip_space();
-        if c.peek() != Some('-') {
-            return Err(c.error(
-                "an integer equality needs two differences: write `a - b = c - d`",
-            ));
-        }
-        c.advance();
-        let fourth = parse_sum(c)?;
-        return Ok(Term::ZEq(
-            Box::new(left),
-            Box::new(second),
-            Box::new(third),
-            Box::new(fourth),
-        ));
     }
     if c.text[c.pos..].starts_with("<=") {
         c.advance();
         c.advance();
         let right = parse_sum(c)?;
+        let right = parse_sum_tail(c, right)?;
         c.skip_space();
         if c.peek() != Some('(') {
             return Err(c.error(
@@ -1146,6 +1150,66 @@ fn parse_sum(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     Ok(left)
 }
 
+/// The `+`/`-` tail of a sum, read from a left side that is already parsed.
+///
+/// `a - b` is the sum with a negated summand, because the kernel has a sign and
+/// no subtraction, and `-` binds like `+`: `a - b + c` is `(a - b) + c`. A `-`
+/// that starts `->` is the arrow and is left for `parse_arrow`.
+fn parse_sum_tail(c: &mut Cursor<'_>, left: Term) -> Result<Term, Diagnostic> {
+    let mut left = left;
+    loop {
+        c.skip_space();
+        if c.peek() == Some('+') {
+            c.advance();
+            left = Term::Add(Box::new(left), Box::new(parse_product(c)?));
+        } else if c.peek() == Some('-') && !c.text[c.pos + 1..].starts_with('>') {
+            c.advance();
+            left = Term::Add(Box::new(left), Box::new(Term::Neg(Box::new(parse_product(c)?))));
+        } else {
+            break;
+        }
+    }
+    Ok(left)
+}
+
+/// The rest of `a - b = c - d`, after the first `-` has been read.
+///
+/// `None` means the text is not that shape and the cursor is back where it was:
+/// the caller then reads the `-` as a subtraction.
+fn parse_zeq_rest(c: &mut Cursor<'_>, left: &Term) -> Option<Term> {
+    let save = (c.pos, c.line, c.column);
+    let attempt = (|| -> Result<Term, Diagnostic> {
+        let second = parse_sum(c)?;
+        c.skip_space();
+        if c.peek() != Some('=') {
+            return Err(c.error("one difference is a subtraction, not this equality"));
+        }
+        c.advance();
+        let third = parse_sum(c)?;
+        c.skip_space();
+        if c.peek() != Some('-') || c.text[c.pos..].starts_with("->") {
+            return Err(c.error("one difference is a subtraction, not this equality"));
+        }
+        c.advance();
+        let fourth = parse_sum(c)?;
+        Ok(Term::ZEq(
+            Box::new(left.clone()),
+            Box::new(second),
+            Box::new(third),
+            Box::new(fourth),
+        ))
+    })();
+    match attempt {
+        Ok(z) => Some(z),
+        Err(_) => {
+            c.pos = save.0;
+            c.line = save.1;
+            c.column = save.2;
+            None
+        }
+    }
+}
+
 fn parse_product(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     let mut left = parse_power(c)?;
     loop {
@@ -1174,6 +1238,12 @@ fn parse_power(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
 
 fn parse_atom(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     c.skip_space();
+    // A leading `-` negates the atom it precedes: `-a` is `Neg(a)`, and `-3` is
+    // `Neg(3)` rather than a numeral with a sign.
+    if c.peek() == Some('-') && !c.text[c.pos + 1..].starts_with('>') {
+        c.advance();
+        return Ok(Term::Neg(Box::new(parse_atom(c)?)));
+    }
     if c.keyword("match") {
         return parse_match(c);
     }

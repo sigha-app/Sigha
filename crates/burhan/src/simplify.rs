@@ -50,7 +50,7 @@ impl Canonical {
 /// The order is `poly_of`'s own - it sorts the monomials before it returns - so
 /// this prints the form the rule compared instead of re-sorting it into one that
 /// looks tidier and would then be a second canonical form.
-fn show(poly: &[(u128, Vec<Term>)]) -> String {
+fn show(poly: &[(i128, Vec<Term>)]) -> String {
     if poly.is_empty() {
         return "0".to_string();
     }

@@ -134,6 +134,13 @@ pub fn show(p: &Prop) -> String {
     // language is a statement the goal language cannot state, and that is a
     // finding rather than a formatting choice.
     match p {
+        // A difference on both sides keeps its parentheses. `a - b = c - d` is the
+        // older two-difference relation - `a + d = c + b` - and it would read back
+        // as a different statement, so the printed text says `(a - b) = (c - d)`,
+        // which reads back as the two signed sums it was printed from.
+        Prop::Eq(a, c) if is_difference(a) && is_difference(c) => {
+            format!("({}) = ({})", se(a), se(c))
+        }
         Prop::Eq(a, c) => format!("{} = {}", se(a), se(c)),
         Prop::Imp(p, q) => format!("({} -> {})", show(p), show(q)),
         Prop::And(p, q) => format!("({} /\\ {})", show(p), show(q)),
@@ -156,16 +163,33 @@ pub fn show_term(e: &Term) -> String {
         Term::Lit(n) => n.to_string(),
         Term::Name(name) => name.clone(),
         Term::Succ(a) => format!("S({})", show_term(a)),
-        Term::App(head, args) => format!(
-            "{}({})",
-            show_term(head),
-            args.iter().map(show_term).collect::<Vec<_>>().join(", ")
-        ),
+        Term::Neg(a) => format!("-{}", show_term(a)),
+        // `add(a, Neg(b))` is `a - b`: the kernel carries the sign and the
+        // language carries the subtraction, and this is the spelling that reads
+        // back as the same term.
+        Term::App(head, args) => match (args.len(), head.as_ref(), args.get(1)) {
+            (2, Term::Name(name), Some(Term::Neg(inner))) if name == "add" => {
+                format!("{} - {}", show_term(&args[0]), show_term(inner))
+            }
+            _ => format!(
+                "{}({})",
+                show_term(head),
+                args.iter().map(show_term).collect::<Vec<_>>().join(", ")
+            ),
+        },
     }
 }
 
 
 fn se(e: &Term) -> String { show_term(e) }
+
+/// Whether the term is a sum with a negated second summand, which prints as `a - b`.
+fn is_difference(t: &Term) -> bool {
+    matches!(t, Term::App(head, args)
+        if args.len() == 2
+            && matches!(head.as_ref(), Term::Name(n) if n == "add")
+            && matches!(args[1], Term::Neg(_)))
+}
 
 
 
@@ -481,6 +505,7 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             }
             Term::Lit(_) => {}
             Term::Succ(a) => expr(a, bound, out),
+            Term::Neg(a) => expr(a, bound, out),
             _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); expr(a, bound, out);
                 expr(c, bound, out)
             }

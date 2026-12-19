@@ -268,6 +268,7 @@ impl Defs {
             // unfold: it expands to itself.
             Term::Name(_) | Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.expand(a)?))),
+            Term::Neg(a) => Ok(Term::Neg(Box::new(self.expand(a)?))),
             _ if add_parts(e).is_some() => { let (a, c) = add_parts(e).unwrap(); Ok(Term::add(self.expand(a)?, self.expand(c)?)) },
             _ if mul_parts(e).is_some() => { let (a, c) = mul_parts(e).unwrap(); Ok(Term::mul(self.expand(a)?, self.expand(c)?)) },
             _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); Ok(Term::apply(self.expand(f)?, args.iter().map(|a| self.expand(a)).collect::<Result<Vec<Term>, String>>()?)) },
@@ -409,6 +410,7 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
         }
         Term::Lit(_) => { sigha_base::law!(catchall); None },
         Term::Succ(a) => free_outside(a, params),
+        Term::Neg(a) => free_outside(a, params),
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); free_outside(a, params).or_else(|| free_outside(c, params)) },
         // The head is walked as well: a head that is a variable can be free.
         Term::App(head, args) => {
@@ -424,6 +426,7 @@ fn called(e: &Term) -> Vec<String> {
         match e {
             Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) => go(a, out),
+            Term::Neg(a) => go(a, out),
             // A call is the one shape that names something: the head is the name
             // being called, and the arguments are walked for calls of their own.
             // Matching `App` unguarded and recursing into the head alone would
