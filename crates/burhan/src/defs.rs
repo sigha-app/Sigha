@@ -188,11 +188,21 @@ impl Defs {
                 args.len()
             ));
         }
-        let mut body = def.body.clone();
-        for (param, argument) in def.params.iter().zip(args.iter()) {
-            body = crate::recorder::subst(&body, param, argument)
-                .map_err(|_| format!("the body of `{}` could not be substituted", name))?;
-        }
+        // One substitution with every parameter bound, not one per parameter.
+        // Sequentially, a parameter that a later argument happens to spell is
+        // rewritten by that argument: `NormZ(b1, y, 0, 0, n)` substitutes `b1 := b1`,
+        // then `y := y`, and the `y` the second step was meant to put in is replaced
+        // by the first step's `b1` - the statement unfolds to a different one and
+        // nothing says so. `subst_prop` reads the body once against the whole binding,
+        // so an argument is never rewritten by the substitution that put it there.
+        let bind: std::collections::BTreeMap<String, Term> = def
+            .params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned())
+            .collect();
+        let body = crate::kernel::subst_prop(&def.body, &bind)
+            .map_err(|_| format!("the body of `{}` could not be substituted", name))?;
         Ok(body)
     }
 
@@ -620,4 +630,56 @@ pub fn r1(a: &Term, n: &Term, cx: &Term, r1: &Term) -> Prop {
 /// `R2(B, N, cy, r2)`: `r2 + N*cy = B`, the imaginary coordinate of the remainder.
 pub fn r2(b: &Term, n: &Term, cy: &Term, r2: &Term) -> Prop {
     Prop::Eq(r2.clone() + (n.clone() * cy.clone()), b.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The body a call expands to is the body with every parameter replaced at once.
+    ///
+    /// `R | a, b | a = b` called as `R(b, a)` is `b = a`, and a substitution done one
+    /// parameter at a time gets it wrong in a way nothing reports: `a := b` puts a
+    /// `b` in, and `b := a` then rewrites that `b` as well, so the call unfolds to
+    /// `b = b`. That is the defect
+    /// `NormZ(b1, y, 0, 0, n)` showed, and the statement it silently rewrote.
+    #[test]
+    fn a_parameter_named_by_a_later_argument_is_not_rewritten_by_it() {
+        let mut table = Defs::default();
+        table
+            .insert_prop(PropDef {
+                name: "R".to_string(),
+                params: vec!["a".to_string(), "b".to_string()],
+                body: Prop::Eq(Term::var("a"), Term::var("b")),
+            })
+            .expect("the row is well formed");
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        let expanded = table
+            .expand_prop_name("R", &[b.clone(), a.clone()])
+            .expect("the call expands");
+        assert_eq!(
+            expanded,
+            Prop::Eq(b.clone(), a.clone()),
+            "`R(b, a)` is `b = a`, not `b = b`"
+        );
+    }
+
+    /// And the ordinary call still expands, so the fix is a substitution and not a
+    /// refusal: `R(a, b)` is the body itself.
+    #[test]
+    fn the_plain_call_still_expands() {
+        let mut table = Defs::default();
+        table
+            .insert_prop(PropDef {
+                name: "R".to_string(),
+                params: vec!["a".to_string(), "b".to_string()],
+                body: Prop::Eq(Term::var("a"), Term::var("b")),
+            })
+            .expect("the row is well formed");
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        let expanded = table
+            .expand_prop_name("R", &[a.clone(), b.clone()])
+            .expect("the call expands");
+        assert_eq!(expanded, Prop::Eq(a, b));
+    }
 }
