@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 205 entries.
+# 208 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1386,8 +1386,8 @@ steps:
   identity
 
 === edge_branch_b
-source: branch B of the covering, complete: from the region conditions on `(p,q)` - `2*q <= p` and `N + q <= 2*p`, with the coordinate relation `p + e = N` - conclude the sharp bound at the rotated coordinates `(e+q, e)`. It cites `edge_transfer` for the three conditions on `(e+q, e)` and then `corner_bound` for the bound; it proves no algebra of its own, and that is the point - the branch is 95 steps because the transfer is a lemma and not a step repeated four times. THE NAMES ARE LOAD-BEARING: `corner_bound` binds `m`, `n` and `N`, so a coordinate called `n` cannot be substituted into it - `all_elim` refuses with "the term would be captured by a binder". The shift is `e` for that reason, and a reader renaming it back to `n` will meet the refusal. WHAT THIS DOES NOT SAY: it is branch B only. Branch A is `corner_bound` with no transfer at all, branch C is B with the coordinates swapped, and branch D is the far corner, which reaches `corner_bound` through `rot180` rather than through a transfer of its own.
-state: closed steps=95 aux_vars=6
+source: branch B of the covering, complete: from the region conditions on `(p,q)` - `2*q <= p` and `N + q <= 2*p`, with the coordinate relation `p + e = N` - conclude the sharp bound at the rotated coordinates `(e+q, e)`. It cites `edge_transfer` for the three conditions on `(e+q, e)` and then `corner_bound` for the bound; it proves no algebra of its own, and that is the point - the branch is 68 steps because the transfer is a lemma and not a step repeated four times. THE `corner_bound` STEP IS ONE WORD: `exact_law corner_bound` closes the bound directly, where `cite corner_bound` plus three `all_elim` and two `have` for the arrows cost 27 more - measured, 95 before the change and 68 after, and the statement is untouched. THE NAMES ARE LOAD-BEARING: `corner_bound` binds `m`, `n` and `N`, so a coordinate called `n` cannot be substituted into it - `all_elim` refuses with "the term would be captured by a binder". The shift is `e` for that reason, and a reader renaming it back to `n` will meet the refusal. WHAT THIS DOES NOT SAY: it is branch B only. Branch A is `corner_bound` with no transfer at all, branch C is B with the coordinates swapped, and branch D is the far corner, which reaches `corner_bound` through `rot180` rather than through a transfer of its own.
+state: closed steps=68 aux_vars=6
 script 1
 goal: forall p. forall q. forall N. forall e. forall a. forall c. (p + e = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> (3*((e+q)*(e+q) + e*e) <= N*N + 3*((e+q)*e) (witness w))
 steps:
@@ -1409,15 +1409,7 @@ steps:
   and_right
   and_left
   and_right
-  cite corner_bound
-  all_elim (e+q)
-  all_elim e
-  all_elim N
-  have c1 : (2*e <= (e+q) + N (witness w2)) -> (((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e))
-    imp_elim
-  have c2 : ((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e)
-    imp_elim
-  imp_elim
+  exact_law corner_bound
 
 === proportionality_symmetry
 source: the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
@@ -2372,7 +2364,7 @@ steps:
 
 === covering_regions
 source: the four regions cover the square, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job.
-state: closed steps=244 aux_vars=3
+state: closed steps=222 aux_vars=3
 script 1
 goal: forall p. forall q. forall N. (p <= N (witness e)) -> (q <= N (witness f)) -> (((2*p <= q+N (witness w1)) /\ (2*q <= p+N (witness w2)) /\ (p+q <= N (witness w3))) \/ ((2*q <= p (witness w4)) /\ (q+N <= 2*p (witness w5))) \/ ((2*p <= q (witness w6)) /\ (p+N <= 2*q (witness w7))) \/ ((N <= p+q (witness w8)) /\ (q <= 2*p (witness w9)) /\ (p <= 2*q (witness w10))))
 steps:
@@ -2462,13 +2454,7 @@ steps:
     all_elim q
     all_elim N
     imp_elim
-  cite edge_order_above
-  all_elim q
-  all_elim p
-  all_elim N
-  have hin4 : (2*p <= q (witness x7)) -> (p + N <= 2*q (witness x8))
-    imp_elim
-  imp_elim
+  exact_law edge_order_above
 === 171_cancel_common_summand
 state: closed steps=31 aux_vars=5
 script 1
@@ -2773,8 +2759,8 @@ steps:
 source: the product of two Eisenstein integers in signed-pair coordinates, as two equations: with (a + b*w)(c + d*w) = X + Y*w and w*w = -1 - w, X = a*c - b*d and Y = a*d + b*c - b*d. Each coordinate is a difference, so each is carried as a pair and stated as one equation between naturals: X as xp + b*d = a*c + xm and Y as yp + b*d = a*d + b*c + ym. Eleven kernel steps, and both equations are identities once the pairs are named. WHAT THIS DOES NOT SAY: it names the coordinates and proves nothing about them; the pair is the product's shape, not a claim about its size, and the norm of the product is a separate statement (eisenstein_norm_multiplicative).
 
 === edge_branch_d
-source: branch D of the covering, the far corner: `x + y >= N`, `2*x >= y`, `2*y >= x`, with the shift `y + e = N` and the difference `x + q = y`, conclude the sharp bound at the rotated coordinates `(e+q, e)`, which is `(N-x, N-y)`. It is branch B's statement with one more hypothesis, because the far corner reaches the same `corner_bound` instantiation through a difference rather than directly: `q` is `y - x` and the region conditions supply the two witnesses `2*q + a = y` and `N + q + c = 2*y`. The proof is the same three steps of work - `edge_transfer`, the conjunction's three parts, `corner_bound` - so the far corner costs 97 and not a grinding pass of its own. WHAT THIS DOES NOT SAY: it assumes `x + q = y`, that is `y >= x`. When `x > y` the far corner is this statement with `x` and `y` exchanged, and the covering has to decide which of the two holds before it can name `q`; that decision is in the covering, not here. It also says nothing about the region being covered: the four arms are four instantiations of `corner_bound`, and that they cover the pentagon is a separate claim that this entry does not make.
-state: closed steps=97 aux_vars=7
+source: branch D of the covering, the far corner: `x + y >= N`, `2*x >= y`, `2*y >= x`, with the shift `y + e = N` and the difference `x + q = y`, conclude the sharp bound at the rotated coordinates `(e+q, e)`, which is `(N-x, N-y)`. It is branch B's statement with one more hypothesis, because the far corner reaches the same `corner_bound` instantiation through a difference rather than directly: `q` is `y - x` and the region conditions supply the two witnesses `2*q + a = y` and `N + q + c = 2*y`. The proof is the same three steps of work - `edge_transfer`, the conjunction's three parts, `corner_bound` - so the far corner costs 70 and not a grinding pass of its own. The `corner_bound` step is `exact_law corner_bound`, one word where `cite` plus three `all_elim` and two `have` cost 27 more: 97 before the change, 70 after. WHAT THIS DOES NOT SAY: it assumes `x + q = y`, that is `y >= x`. When `x > y` the far corner is this statement with `x` and `y` exchanged, and the covering has to decide which of the two holds before it can name `q`; that decision is in the covering, not here. It also says nothing about the region being covered: the four arms are four instantiations of `corner_bound`, and that they cover the pentagon is a separate claim that this entry does not make.
+state: closed steps=70 aux_vars=7
 script 1
 goal: forall x. forall y. forall N. forall q. forall e. forall a. forall c. (x + q = y) -> (y + e = N) -> (2*q + a = y) -> (N + q + c = 2*y) -> (3*((e+q)*(e+q) + e*e) <= N*N + 3*((e+q)*e) (witness w))
 steps:
@@ -2796,15 +2782,7 @@ steps:
   and_right
   and_left
   and_right
-  cite corner_bound
-  all_elim (e+q)
-  all_elim e
-  all_elim N
-  have c1 : (2*e <= (e+q) + N (witness w2)) -> (((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e))
-    imp_elim
-  have c2 : ((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e)
-    imp_elim
-  imp_elim
+  exact_law corner_bound
 
 === edge_cancel
 source: the cancellation a difference witness needs, once: from `b0 + b1 = b2` and `b2 + b3 = 2*b0` conclude `b1 + b3 = b0`. It is `171_cancel_common_summand` with the common summand made visible, and making it visible is the whole entry - the frame carries `b2 + b3 = 2*b0` and the cancellation wants `b0 + (b1 + b3) = b0 + b0`, so `b2` has to become `b0 + b1` first (`rewrite_in`), `2*b0` has to become `b0 + b0` (a `have` by `identity` and a second `rewrite_in`), and the sum has to be re-associated into `(b0 + b1) + b3` (a third). Then `171` cancels `b0`. THE BINDERS ARE `b0`-`b3` AND NOT `u`, `v`: an entry that a use site instantiates twice with the two names swapped has to keep its own binders out of the way, or the second instantiation is refused with a capture. Measured at 58 steps, of which the three `rewrite_in` steps are 39. WHAT THIS DOES NOT SAY: it says nothing about `2*u` and `u + u` being the same TERM - they are the same polynomial and different terms, which is why the `have` is needed at all, and a reader who writes the premise as `u + (dq + a) = u + u` in one step will meet a refusal. It also does not do the second half of the branch: `2*dq + a = v` is `identity` plus the same rewrites and is not in this entry.
@@ -2830,8 +2808,8 @@ steps:
   imp_elim
 
 === covering_square
-source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (244); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS THE WHOLE PRICE: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus a `sum` derivation each. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (84) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 863 steps, of which `covering_regions` is 244 and D's two cases are about 400.
-state: closed steps=863 aux_vars=3
+source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (222); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS THE WHOLE PRICE: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus a `sum` derivation each. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (84) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 836 steps, of which `covering_regions` is 244 and D's two cases are about 400. It was 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own.
+state: closed steps=836 aux_vars=3
 script 1
 goal: forall u. forall v. forall N. (u <= N (witness e)) -> (v <= N (witness f)) -> exists m. exists n. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t)))
 steps:
@@ -2856,15 +2834,7 @@ steps:
   and_intro
   rfl
   rfl
-  cite corner_bound
-  all_elim u
-  all_elim v
-  all_elim N
-  have c1 : (2*v <= u+N (witness w2)) -> ((u+v <= N (witness w3)) -> exists k. 3*(u*u + v*v) + k = N*N + 3*(u*v))
-    imp_elim
-  have c2 : (u+v <= N (witness w3)) -> exists k. 3*(u*u + v*v) + k = N*N + 3*(u*v)
-    imp_elim
-  imp_elim
+  exact_law corner_bound
   or_elim
   and_left
   and_right
@@ -3217,4 +3187,44 @@ steps:
   all_elim a
   all_elim x
   all_elim b
+  imp_elim
+
+=== clifford_sixty_degree_relation
+source: the sixty degree relation, and it is NOT the orthogonal one. Every `clifford_` entry in this library is orthogonal: `(e1*e2)^2 + 1 = 0` is `i^2 = -1`, which gives the Gaussian integers. The generator here is `J = 1 + omega`, a primitive sixth root, whose relation is `J^2 - J + 1 = 0` - written with addition only, `J^2 + 1 = J`, and that is Eisenstein. THE TWO COORDINATES ARE THE WHOLE ENTRY. With `(a + b*w)(c + d*w) = (a*c - b*d) + (a*d + b*c - b*d)*w` at `(a,b) = (c,d) = (1,1)`, `J*J` has coordinates `1*1 - 1*1 = 0` and `1*1 + 1*1 - 1*1 = 1`, so `J*J = omega`; and `omega + 1 = (0 + 1, 1 + 0) = (1,1) = J`. Each coordinate is a difference, so each is written with the difference as a whole side - `1*1 - 1*1 = 1 - 1` says the first coordinate plus one is one, and `(1*1 + 1*1) - (1*1) = 1 - 0` says the second is one. WHAT THIS DOES NOT SAY: it is a numeral statement, a constant fact like `eisenstein_seven_splits`, and not a law about a variable - `J*J + 1 = J` with `J` free is not a polynomial identity and this entry does not claim it. It also does not say the relation is minimal, or that `J` generates a ring; it records one element and its square.
+state: closed steps=3 aux_vars=0
+script 1
+goal: ((1*1) - (1*1) = 1 - 1) /\ ((1*1 + 1*1) - (1*1) = 1 - 0)
+steps:
+  and_intro
+  identity
+  identity
+
+=== clifford_sixty_degree_cube
+source: the consequence, and the statement that carries minus one as an element rather than as a term. `J*J*J = omega*J`, and with the same product rule at `(a,b) = (0,1)` and `(c,d) = (1,1)` the coordinates are `0*1 - 1*1 = -1` and `0*1 + 1*1 - 1*1 = 0`, so `J^3 = (-1, 0)` and `J^3 + 1 = 0`. THE MINUS IS A NUMERAL ON ONE SIDE AND NOT A TERM: `0*1 - 1*1 = 0 - 1` is how the first coordinate is written, and both sides are the numeral minus one; there is no negative term anywhere in the statement. THE SECOND COORDINATE IS NOT DROPPED: `(0*1 + 1*1) - (1*1) = 0 - 0` says it is zero, and without it the entry would be one coordinate of a two-coordinate claim. WHAT THIS DOES NOT SAY: like its square, this is a numeral statement and not a law; it says nothing about `J` to the sixth power, which is one, and nothing about a ring generated by `J`.
+state: closed steps=3 aux_vars=0
+script 1
+goal: ((0*1) - (1*1) = 0 - 1) /\ ((0*1 + 1*1) - (1*1) = 0 - 0)
+steps:
+  and_intro
+  identity
+  identity
+
+=== normz_plus_basis
+source: the `NormZ` relation consumed as a polynomial. `NormZ(a1,b1,a2,b2,n)` is `n + negative = positive` with `negative = 2*(a1*b1) + (a1*a2 + b1*b2) + 2*(a2*b2)` and `positive = a1*a1 + b1*b1 + (a2*a2 + b2*b2) + (a1*b2 + b1*a2)`, so at `(p+q, 0, q, 0)` it says `n + (p+q)*q = (p+q)*(p+q) + q*q`, and the entry concludes `n = p*p + p*q + q*q`. THREE THINGS ARE LOAD-BEARING AND NONE OF THEM IS OBVIOUS. `norm` comes first, and it is what strips the zero terms: without it the hypothesis is still carrying `2*((p+q)*0)` and the rest, and nothing after it matches. Then two `have` by `identity` and a `rewrite_in` each: the first re-associates the right side into `(p*p + p*q + q*q) + (p*q + q*q)`, the second turns `(p+q)*q` into `p*q + q*q`, and after them the hypothesis is a common summand added to both sides. Then `cite cancel_common_summand_right` with the `all_elim` order `n`, then `p*q + q*q`, then `p*p + p*q + q*q`: reversed, `imp_elim` refuses with "no hypothesis is an arrow into the goal". THE NAMES ARE `p` AND `q` AND NOT `a` AND `b`: the lemma's binders are `x a b`, and a term containing `a` or `b` is refused in `all_elim` by the capture rule. THE SIGNED VERSION IS NOT WRITABLE: the signed bound enters a product, and a difference inside a product is not a term - so this entry is the plus basis only, and the minus basis has no counterpart here. Measured at 45 steps, aux_vars 3, assumptions 0.
+state: closed steps=45 aux_vars=3
+script 1
+goal: forall p. forall q. forall n. (NormZ(p+q, 0, q, 0, n)) -> (n = p*p + p*q + q*q)
+steps:
+  intros
+  norm
+  have h1 : ((p+q)*(p+q) + q*q = (p*p + p*q + q*q) + (p*q + q*q))
+    identity
+  rewrite_in (p+q)*(p+q) + q*q = (p*p + p*q + q*q) + (p*q + q*q)
+  have h2 : ((p+q)*q = p*q + q*q)
+    identity
+  rewrite_in (p+q)*q = p*q + q*q
+  cite cancel_common_summand_right
+  all_elim n
+  all_elim (p*q + q*q)
+  all_elim (p*p + p*q + q*q)
   imp_elim
