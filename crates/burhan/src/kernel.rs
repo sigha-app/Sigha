@@ -4576,6 +4576,76 @@ fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
     }
 }
 
+/// Peel a hypothesis down to the goal, one layer at a time.
+///
+/// A `forall` is instantiated - at the next term the step wrote, or, when the step
+/// wrote none, at the term the goal fixes - and an arrow is spent from the frame
+/// when a hypothesis states its premise. The walk stops when it reaches the goal and
+/// refuses anywhere else, so the theorem it hands back concludes the goal or the
+/// step fails: there is no partial peel and no guess.
+///
+/// This is the operation `all_elim` and `imp_elim` are the two halves of. A
+/// hypothesis `forall x. A x -> B x` needs one of each, and neither word does the
+/// pair: `all_elim` leaves the instance in the frame and `imp_elim` spends an arrow
+/// whose consequent is already the goal, so a proof writes them one after the other
+/// and the frame carries the instance between them. `exact_law` walks the same four
+/// steps over a library entry, but it reads every binder off the goal; here the
+/// terms are the ones the step wrote, which is what a law whose premise names a
+/// binder the goal never mentions needs.
+fn peel_to_goal(
+    env: &Env,
+    hypothesis: &Prop,
+    goal: &Prop,
+    hyps: &[Prop],
+    written: &[Term],
+) -> Result<Thm, String> {
+    let mut out = assume(env, hypothesis).map_err(|e| format!("{e:?}"))?;
+    let mut body = hypothesis.clone();
+    let mut at = 0usize;
+    loop {
+        if &body == goal {
+            return Ok(out);
+        }
+        match body.clone() {
+            Prop::All(x, inner) => {
+                let term = match written.get(at) {
+                    Some(term) => term.clone(),
+                    None => match instance_of(&inner, &x, goal) {
+                        Some(term) => term,
+                        None => {
+                            return Err(format!(
+                                "the binder `{x}` has no term: the goal does not fix it and the \
+                                 step wrote none"
+                            ))
+                        }
+                    },
+                };
+                at += 1;
+                out = all_elim(env, &out, &term).map_err(|e| format!("{e:?}"))?;
+                body = subst_var_alpha(&inner, &x, &term).map_err(|e| format!("{e:?}"))?;
+            }
+            Prop::Imp(premise, conclusion) => {
+                let Some(stated) = hyps.iter().find(|h| **h == *premise) else {
+                    return Err(format!(
+                        "no hypothesis states the arrow's premise `{}`",
+                        crate::show::show(&premise)
+                    ));
+                };
+                let assumed = assume(env, stated).map_err(|e| format!("{e:?}"))?;
+                out = imp_elim(env, &out, &assumed).map_err(|e| format!("{e:?}"))?;
+                body = *conclusion;
+            }
+            _ => {
+                return Err(format!(
+                    "the hypothesis is neither an arrow nor a universal at `{}`, and it is not \
+                     the goal",
+                    crate::show::show(&body)
+                ))
+            }
+        }
+    }
+}
+
 /// A statement a step wrote to name a hypothesis, in the two spellings a frame
 /// may hold it in.
 ///
@@ -5892,6 +5962,60 @@ fn run_steps<'e>(
                     imp_elim(env, &arrow, &derived)
                 }));
             }
+            T::Elim(terms, statement) => {
+                // The goal decides which hypothesis, and the frame's order does not:
+                // every hypothesis is tried newest first and the first that peels to
+                // the goal is the one spent. A written statement narrows that to the
+                // one hypothesis that IS it, the same handle `carry` and `imp_elim`
+                // take.
+                //
+                // Each attempt builds a real theorem and a refusal throws it away, so
+                // a hypothesis that does not reach the goal costs nothing but the
+                // attempt: the step either closes with one theorem or refuses, and it
+                // never leaves a half-spent frame behind.
+                let wanted = Handle::read(env, statement.as_ref(), "elim", number)?;
+                let mut written: Vec<Term> = Vec::with_capacity(terms.len());
+                for term in terms {
+                    written.push(
+                        crate::elaborate::expr(term)
+                            .map_err(|e| format!("step {number} (`elim`): {e}"))?,
+                    );
+                }
+                let mut closed_by: Option<Thm> = None;
+                let mut last: Option<String> = None;
+                for h in hyps.iter().rev() {
+                    if let Some(wanted) = &wanted {
+                        if !wanted.is(h) {
+                            continue;
+                        }
+                    }
+                    match peel_to_goal(env, h, &goal, &hyps, &written) {
+                        Ok(made) => {
+                            closed_by = Some(made);
+                            break;
+                        }
+                        Err(e) => last = Some(format!("`{}`: {e}", crate::show::show(h))),
+                    }
+                }
+                let Some(made) = closed_by else {
+                    let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                    let why = match last {
+                        Some(why) => format!("the newest hypothesis that was tried refused: {why}"),
+                        None => "no hypothesis was tried".to_string(),
+                    };
+                    return Err(format!(
+                        "step {number} (`elim`): no hypothesis reaches the goal: the goal is \
+                         `{}`, the frame holds {}, and {why}",
+                        crate::show::show(&goal),
+                        if shown.is_empty() {
+                            "nothing".to_string()
+                        } else {
+                            shown.join(", ")
+                        }
+                    ));
+                };
+                closed = Some(made);
+            }
             T::AndIntro => {
                 let (p, q) = match &goal {
                     Prop::And(p, q) => ((**p).clone(), (**q).clone()),
@@ -6754,6 +6878,81 @@ mod no_confusion_injectivity_tests {
         let text = "script 1\ngoal: forall a. forall b. (a + 0 = b) -> (a = b)\nsteps:\n  intros\n  no_confusion\n";
         let err = run_script(&env, text).expect_err("no constructor heads to read");
         assert!(err.contains("no hypothesis is an equation between two different constructors"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod elim_tests {
+    use super::*;
+
+    /// The step the two words are halves of: `cite` a law, instantiate it at the
+    /// terms the proof wrote, spend its premise from the frame, and close. The same
+    /// proof written with the two words it replaces is beside it.
+    ///
+    /// The one-word spelling costs nine rules less over three binders, because the
+    /// instance never goes into the frame and never comes back out of it: `all_elim`
+    /// pays `imp_intro` and `imp_elim` around every instantiation, and the peel pays
+    /// nothing.
+    #[test]
+    fn elim_closes_what_all_elim_then_imp_elim_closes_and_costs_less() {
+        let env = Env::nat();
+        let goal = "forall a. forall x. forall b. (a + x = a + b) -> (x = b)";
+        let one = format!(
+            "script 1\ngoal: {goal}\nsteps:\n  intros\n  cite 171_cancel_common_summand\n  elim a x b\n"
+        );
+        let two = format!(
+            "script 1\ngoal: {goal}\nsteps:\n  intros\n  cite 171_cancel_common_summand\n  all_elim a\n  all_elim x\n  all_elim b\n  imp_elim\n"
+        );
+        let one = run_script(&env, &one).expect("the one-word spelling closes");
+        let two = run_script(&env, &two).expect("the two-word spelling closes");
+        assert_eq!(one.concl(), two.concl(), "both prove the same statement");
+        assert_eq!(one.steps(), 13, "four intros, the citation, three binders and the arrow");
+        assert_eq!(two.steps(), 22, "the same proof with the instance in the frame");
+    }
+
+    /// The frame is positional and carries no names, so a step that means a
+    /// particular hypothesis writes it - the handle `carry` and `imp_elim` take.
+    /// Here the newest hypothesis is the commutative law, which does not reach this
+    /// goal, and the named step peels the one that does.
+    #[test]
+    fn elim_can_name_the_hypothesis_it_peels() {
+        let env = Env::nat();
+        let goal = "forall a. forall x. forall b. (a + x = a + b) -> (x = b)";
+        let text = format!(
+            "script 1\ngoal: {goal}\nsteps:\n  intros\n  cite 171_cancel_common_summand\n  cite 01_comm_add\n  elim ({goal}) a x b\n"
+        );
+        let proved = run_script(&env, &text).expect("the named hypothesis is the one peeled");
+        assert_eq!(
+            proved.concl(),
+            &crate::script::parse_goal(goal).expect("the goal parses"),
+            "the named step proves the goal"
+        );
+        assert_eq!(proved.steps(), 16, "four intros, two citations and the peel");
+    }
+
+    /// The premise has to be in the frame. A law whose premise nothing states is
+    /// refused, and the refusal carries the reason the peel gave rather than only
+    /// saying that no hypothesis reached the goal.
+    #[test]
+    fn elim_refuses_when_the_premise_is_not_in_the_frame() {
+        let env = Env::nat();
+        let text = "script 1\ngoal: forall x. forall b. x = b\nsteps:\n  intros\n  cite 171_cancel_common_summand\n  elim a x b\n";
+        let err = run_script(&env, text).expect_err("the premise is not in the frame");
+        assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
+    }
+
+    /// A binder the goal never names needs its term written, and the step refuses
+    /// rather than guessing one. The same goal closes when the terms are there.
+    #[test]
+    fn elim_refuses_a_binder_the_goal_does_not_fix_and_the_terms_do() {
+        let env = Env::nat();
+        let bare = "script 1\ngoal: forall a. forall b. b + a = a + b\nsteps:\n  intros\n  cite 01_comm_add\n  elim\n";
+        let err = run_script(&env, bare).expect_err("the binder has no term");
+        assert!(err.contains("the binder `p` has no term"), "{err}");
+
+        let written = "script 1\ngoal: forall a. forall b. b + a = a + b\nsteps:\n  intros\n  cite 01_comm_add\n  elim b a\n";
+        let proved = run_script(&env, written).expect("the terms are written");
+        assert_eq!(proved.steps(), 8, "two intros, the citation, two binders and the arrow");
     }
 }
 
