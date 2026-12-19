@@ -141,7 +141,7 @@ steps:
 === 20_le_self_add
 state: closed steps=4 aux_vars=2
 script 1
-goal: forall p. forall q. p <= p + q (witness q)
+goal: forall p. forall q. Le(p, p + q)
 steps:
   intros
   exists q
@@ -447,7 +447,7 @@ steps:
 source: the same bound at the mixed corner's shape: the premise is `2*d + b <= N`, the conclusion is `d*d + d*b + b*b <= N*N`, and the witness is the same polynomial with `d` in the place of `a`
 state: closed steps=44 aux_vars=3
 script 1
-goal: forall d. forall b. forall N. (2*d + b <= N (witness k)) -> ((d*d + d*b + b*b) <= N*N (witness t))
+goal: forall d. forall b. forall N. (Le(2*d + b, N)) -> (Le((d*d + d*b + b*b), N*N))
 steps:
   intros
   obtain k
@@ -460,7 +460,7 @@ steps:
 source: the region exactly as the bridge will state it: the two triangle conditions and `a + b <= N`, and the bound. This is the entry for the corner; `norm_witness` states the same conclusion from the triangle condition alone and is the measurement of which premise binds
 state: closed steps=46 aux_vars=3
 script 1
-goal: forall a. forall b. forall N. (2*a <= b + N (witness j)) -> (2*b <= a + N (witness i)) -> (a + b <= N (witness k)) -> ((a*a + a*b + b*b) <= N*N (witness t))
+goal: forall a. forall b. forall N. (Le(2*a, b + N)) -> (Le(2*b, a + N)) -> (Le(a + b, N)) -> (Le((a*a + a*b + b*b), N*N))
 steps:
   intros
   obtain k
@@ -473,7 +473,7 @@ steps:
 source: half of the refutation of the two-premise region form: `(1,1,1)` is in the region, both triangle conditions hold with witness zero, and this is the kernel's word for it
 state: closed steps=5 aux_vars=0
 script 1
-goal: (2*1 <= 1 + 1 (witness w)) /\ (2*1 <= 1 + 1 (witness w2))
+goal: (Le(2*1, 1 + 1)) /\ (Le(2*1, 1 + 1))
 steps:
   and_intro
   exists 0
@@ -550,7 +550,7 @@ steps:
 source: the parallelogram bound with the witness a corner needs: if `a` is `b + j` then 3*(a*a + b*b) <= 3*(a*a) + 3*(a*b), because the difference 3*b*b + 3*b*j - 3*a*b is zero once `a` is `b + j`. The carrier is `rewrite_in`, and it is the only one: `imp_elim` closes a goal and never puts a result in the frame, and `rewrite` reaches one occurrence of `a` per step and can try the reverse orientation, which is why substituting across three occurrences does not converge. So the bound is first stated as an equation with the witness spelled out, which `identity` closes without the premise, and the substitution of `b + j` for `a` then happens inside that equation. Written as the equation premise and the witness goal, the shape the covering's corner consumes
 state: closed steps=14 aux_vars=3
 script 1
-goal: forall a. forall b. forall j. (b + j = a) -> (3*(a*a + b*b) <= 3*(a*a) + 3*(a*b) (witness k))
+goal: forall a. forall b. forall j. (b + j = a) -> (Le(3*(a*a + b*b), 3*(a*a) + 3*(a*b)))
 steps:
   intros
   have h : 3*(a*a + b*b) + 3*(b*j) = 3*(a*a) + 3*((b + j)*b)
@@ -710,7 +710,7 @@ steps:
 source: one branch of the doubled area: when the counter-clockwise sum is the larger, the doubled area is their difference, and the witness is the difference itself. The content is the branch - `area_branch_cw` is this statement with the two sums swapped
 state: closed steps=25 aux_vars=6
 script 1
-goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. ((x1*y3 + x2*y1 + x3*y2) <= (x1*y2 + x2*y3 + x3*y1) (witness k)) -> exists A2. A2 + (x1*y3 + x2*y1 + x3*y2) = (x1*y2 + x2*y3 + x3*y1)
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (Le((x1*y3 + x2*y1 + x3*y2), (x1*y2 + x2*y3 + x3*y1))) -> exists A2. A2 + (x1*y3 + x2*y1 + x3*y2) = (x1*y2 + x2*y3 + x3*y1)
 steps:
   intros
   obtain k
@@ -722,7 +722,7 @@ steps:
 source: the mirror of `area_branch_ccw`: the same statement with the two shoelace sums swapped, which is the other orientation of the triangle
 state: closed steps=25 aux_vars=6
 script 1
-goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. (((x1*y2 + x2*y3 + x3*y1) <= (x1*y3 + x2*y1 + x3*y2) (witness k))) -> exists A2. A2 + (x1*y2 + x2*y3 + x3*y1) = (x1*y3 + x2*y1 + x3*y2)
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. ((Le((x1*y2 + x2*y3 + x3*y1), (x1*y3 + x2*y1 + x3*y2)))) -> exists A2. A2 + (x1*y2 + x2*y3 + x3*y1) = (x1*y3 + x2*y1 + x3*y2)
 steps:
   intros
   obtain k
@@ -1059,7 +1059,7 @@ steps:
 source: multiplication by a positive factor cancels under `<=`: from `D*x <= D*y` and `D = S(k)` conclude `x <= y`. THE HYPOTHESIS IS A SUCCESSOR AND NOT `D > 0`: the surface has no `>` and no `<`, and `D = S(k)` is the shape the proof can spend, because the contradiction needs `D` to BE a successor and not merely to be above one. THE ROUTE IS THE CONTRAPOSITIVE THROUGH `le_total`, and that citation is the only comparability the library has: the left disjunct is the goal, and the right one splits on its witness - at a zero witness the numbers are equal and the goal is the same statement, and at a successor the gap itself is a successor, so substituting `x = y + S(k)` into the premise `D*x + kd = D*y` gives `D*y + D*k + D + kd = D*y`, and `171_cancel_common_summand` at the common summand `D*y` gives `D + (D*k + kd) = 0`, which `no_confusion` refuses against `D = S(kd0)`. THE CANCELLATION IS 171 AND NOT `cancel_common_summand_right`: 171 is 31 kernel steps where the right-hand wrapper is 38, and the wrapper exists only because 171 wants its common summand on the left. THE `have` FOR THE CANCELLATION'S PREMISE IS NOT OPTIONAL: the equation has to be `D*y + X = D*y + 0` exactly, with `D*y` as a summand on both sides, and the two `rewrite right` steps are what put `x` and then `D*y` where the instance can read them; `subst` would rewrite both sides at once and the left side carries the summand the right one does not. WHAT THIS DOES NOT SAY: it cancels a POSITIVE factor only - at `D = 0` the statement is false, since `0*x <= 0*y` holds for every pair and `x <= y` does not - and it is cancellation under `<=` and not under `=`; the equality form is `eq_of_mul_eq_mul_left`.
 state: closed steps=161 aux_vars=5
 script 1
-goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (D*x <= D*y (witness j)) -> (x <= y (witness m))
+goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (Le(D*x, D*y)) -> (Le(x, y))
 steps:
   intros
   obtain kd
@@ -1100,14 +1100,14 @@ script 1
 goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (D*x = D*y) -> (x = y)
 steps:
   intros
-  have hle : (x <= y (witness m))
+  have hle : (Le(x, y))
     cite le_of_mul_le_mul_left
     all_elim D
     all_elim x
     all_elim y
-    have hin : ((D*x <= D*y (witness j)) -> (x <= y (witness m)))
+    have hin : ((Le(D*x, D*y)) -> (Le(x, y)))
       imp_elim
-    have hin2 : (D*x <= D*y (witness j))
+    have hin2 : (Le(D*x, D*y))
       exists 0
       norm
       assumption
@@ -1219,7 +1219,7 @@ steps:
 source: the region written so that its slacks are the free variables and every quantity the witness needs is a SUM of them: the three substitution equations are derived from the arm's own hypotheses by one `rewrite_in` and one cancellation, and then `subst` spends them, which replaces every occurrence at once and costs about three rules. THE WITNESS IS A SUM OF PRODUCTS IN THE FREE VARIABLES, no difference anywhere, which is what lets `exists` go through with no sign condition. WHAT THE OLD BODY PAID AND THIS ONE DOES NOT: the same elimination by nine `rewrite`s at about 17 kernel steps each is where its 244 steps went. THE HYPOTHESES ARE THE OLD ONES, so a caller that cites this arm is unchanged - `corner_bound` is 211 steps either way, because a citation costs one rule and the entry keeps its own number where it lives.
 state: closed steps=64 aux_vars=5
 script 1
-goal: forall m. forall n. forall N. forall p1. forall j. (2*m + j = n + N) -> (2*n + p1 = m) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness (p1*p1 + j*j + 3*(n*p1) + 6*(n*j) + 4*(p1*j))))
+goal: forall m. forall n. forall N. forall p1. forall j. (2*m + j = n + N) -> (2*n + p1 = m) -> (Le(3*(m*m + n*n), N*N + 3*(m*n)))
 steps:
   intros
   have hp : (m = 2*n + p1)
@@ -1246,7 +1246,7 @@ steps:
 source: the region written so that its slacks are the free variables and every quantity the witness needs is a SUM of them: the three substitution equations are derived from the arm's own hypotheses by one `rewrite_in` and one cancellation, and then `subst` spends them, which replaces every occurrence at once and costs about three rules. THE WITNESS IS A SUM OF PRODUCTS IN THE FREE VARIABLES, no difference anywhere, which is what lets `exists` go through with no sign condition. WHAT THE OLD BODY PAID AND THIS ONE DOES NOT: the same elimination by nine `rewrite`s at about 17 kernel steps each is where its 244 steps went. THE HYPOTHESES ARE THE OLD ONES, so a caller that cites this arm is unchanged - `corner_bound` is 211 steps either way, because a citation costs one rule and the entry keeps its own number where it lives.
 state: closed steps=94 aux_vars=6
 script 1
-goal: forall m. forall n. forall N. forall u. forall s. forall k. (m + u = 2*n) -> (n + s = m) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness (u*u + k*k + 3*(u*s) + 4*(u*k) + 6*(s*k))))
+goal: forall m. forall n. forall N. forall u. forall s. forall k. (m + u = 2*n) -> (n + s = m) -> ((m + n) + k = N) -> (Le(3*(m*m + n*n), N*N + 3*(m*n)))
 steps:
   intros
   have hm : (m = n + s)
@@ -1280,7 +1280,7 @@ steps:
 source: the region written so that its slacks are the free variables and every quantity the witness needs is a SUM of them: the three substitution equations are derived from the arm's own hypotheses by one `rewrite_in` and one cancellation, and then `subst` spends them, which replaces every occurrence at once and costs about three rules. THE WITNESS IS A SUM OF PRODUCTS IN THE FREE VARIABLES, no difference anywhere, which is what lets `exists` go through with no sign condition. WHAT THE OLD BODY PAID AND THIS ONE DOES NOT: the same elimination by nine `rewrite`s at about 17 kernel steps each is where its 244 steps went. THE HYPOTHESES ARE THE OLD ONES, so a caller that cites this arm is unchanged - `corner_bound` is 211 steps either way, because a citation costs one rule and the entry keeps its own number where it lives.
 state: closed steps=64 aux_vars=5
 script 1
-goal: forall m. forall n. forall N. forall q1. forall i. (2*n + i = m + N) -> (2*m + q1 = n) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness (q1*q1 + i*i + 3*(m*q1) + 6*(m*i) + 4*(q1*i))))
+goal: forall m. forall n. forall N. forall q1. forall i. (2*n + i = m + N) -> (2*m + q1 = n) -> (Le(3*(m*m + n*n), N*N + 3*(m*n)))
 steps:
   intros
   have hn : (n = 2*m + q1)
@@ -1307,7 +1307,7 @@ steps:
 source: the region written so that its slacks are the free variables and every quantity the witness needs is a SUM of them: the three substitution equations are derived from the arm's own hypotheses by one `rewrite_in` and one cancellation, and then `subst` spends them, which replaces every occurrence at once and costs about three rules. THE WITNESS IS A SUM OF PRODUCTS IN THE FREE VARIABLES, no difference anywhere, which is what lets `exists` go through with no sign condition. WHAT THE OLD BODY PAID AND THIS ONE DOES NOT: the same elimination by nine `rewrite`s at about 17 kernel steps each is where its 244 steps went. THE HYPOTHESES ARE THE OLD ONES, so a caller that cites this arm is unchanged - `corner_bound` is 211 steps either way, because a citation costs one rule and the entry keeps its own number where it lives.
 state: closed steps=130 aux_vars=6
 script 1
-goal: forall m. forall n. forall N. forall u. forall s. forall k. (n + u = 2*m) -> (m + s = n) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness (u*u + k*k + 3*(u*s) + 4*(u*k) + 6*(s*k))))
+goal: forall m. forall n. forall N. forall u. forall s. forall k. (n + u = 2*m) -> (m + s = n) -> ((m + n) + k = N) -> (Le(3*(m*m + n*n), N*N + 3*(m*n)))
 steps:
   intros
   have hn : (n = m + s)
@@ -1344,7 +1344,7 @@ steps:
 source: the sharp corner assembled from its four arms: from `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` - the region R - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE REGION IS WRITTEN OUT HERE BECAUSE IT WAS NOT WRITTEN OUT ANYWHERE ELSE: R = {2a <= b+N, 2b <= a+N, a+b <= N}. `region_sharp_a`'s source line counts 8,085 of 8,085 region points without saying what the region is, and the region it means is this one. R IS A PENTAGON, NOT A TRIANGLE: with a, b >= 0 it has five vertices - (0,0), (N/2,0), (2N/3,N/3), (N/3,2N/3), (0,N/2) - and its three unit images cover the whole circle, R over [0,90], wR over [90,225] and w*w*R over [225,360]. Read as a triangle the third of the plane it covers looks wrong and the coverage looks like a gap; it is not. THE HEXAGON IS NOT {3N <= 1}. The level set {3N <= 1} is an ellipse and it is WIDER than the Voronoi cell of 0; points lie between the two, and they belong to a neighbouring cell, not to an uncovered gap. The region this entry and its arms cover is the hexagon, so a reader who substitutes the ellipse will find uncovered points that are not a hole. Checked by enumeration, and the enumeration is a check on the statement, never the reason it is true: 300,000 points in [-0.8,0.8]^2, of which 117,054 lie in the Voronoi cell of 0, and NONE of them is uncovered by R, wR and w*w*R together. The unit cell [0,1]^2 is covered by the four translates of the cell at 0, 1, w and 1+w: 300,000 points, none uncovered. And the bound is ATTAINED on the hexagon - the largest 3N over it is 1.000, at the six vertices (+-2/3,+-1/3) and (+-1/3,+-2/3) - so no weakening of it is available. ALL THREE CONDITIONS ARE NEEDED: on `a+b <= N` alone the bound is false at (0,1,1), where 3*(0*0 + 1*1) = 3 against N*N + 3*0*1 = 1, so a reader who takes the region for the triangle states a false lemma. The split is three `le_total` calls, each arm is cited for its own region, and the two-premise arms are applied by having the inner arrow first - `imp_elim` will not chain two arrows. WHAT THIS DOES NOT SAY: it does not say the bound holds outside R, and it says nothing about which arm a point falls in beyond the split's own order - the arms overlap on their boundaries, so a point on `2*n = m` lies in two of them and the entry takes whichever the split reaches first. It also does not carry the bound to the rotated sectors: the arms are stated for naturals in the positive quadrant, and a point of wR or w*w*R reaches them only after its coordinates are brought back. THAT STEP IS FREE, AND `rotation_norm` IS WHY: the rotated point `(-t, d)` has norm `d*d + d*t + t*t`, the point `(t+d, t)` has norm `(t+d)*(t+d) - (t+d)*t + t*t`, and the two are the same polynomial, so an application stated in `corner_bound`'s own coordinates needs no wrapper and no extra step. The corollary for a reader: there is deliberately no wrapper entry for the rotated sectors, because a wrapper would be a lemma about a change of spelling.
 state: closed steps=211 aux_vars=3
 script 1
-goal: forall m. forall n. forall N. (2*m <= n + N (witness j)) -> (2*n <= m + N (witness i)) -> (m + n <= N (witness k0)) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+goal: forall m. forall n. forall N. (Le(2*m, n + N)) -> (Le(2*n, m + N)) -> (Le(m + n, N)) -> (Le(3*(m*m + n*n), N*N + 3*(m*n)))
 steps:
   intros
   obtain j first
@@ -1424,7 +1424,7 @@ steps:
 source: the coordinate transfer for the edge case of the covering, and the lemma that keeps the covering's price down. The region conditions on `(p,q)` are not the region conditions on the rotated coordinates `(n+q, n)`, and moving them across costs a `rewrite` per condition - measured at 45 steps for one. This entry does all three once. The third condition is the one that needs a cancellation: `p + n = N` and `N + q + c = 2*p` give `(p+n) + q + c = p + p`, and `171_cancel_common_summand` turns that into `n + q + c = p`, which is what the witness `c` needs. The two `have`s before it are not decoration - `171`'s premise is `p + (n + q + c) = p + p` and the frame carries `((p+n)+q)+c`, which is a different TERM for the same polynomial, and `imp_elim` matches terms. WHAT THIS DOES NOT SAY: it is branch B of the covering and nothing else - the other three branches have their own coordinate relations, and `rot180` is what carries the far corner back to `corner_bound`. It says nothing about the bound itself; `corner_bound` is cited after this, not here.
 state: closed steps=169 aux_vars=6
 script 1
-goal: forall p. forall q. forall N. forall n. forall a. forall c. (p + n = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> ((2*(n+q) <= n + N (witness w1)) /\ (2*n <= (n+q) + N (witness w2)) /\ ((n+q) + n <= N (witness w3)))
+goal: forall p. forall q. forall N. forall n. forall a. forall c. (p + n = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> ((Le(2*(n+q), n + N)) /\ (Le(2*n, (n+q) + N)) /\ (Le((n+q) + n, N)))
 steps:
   intros
   and_intro
@@ -1463,7 +1463,7 @@ steps:
 source: branch B of the covering, complete: from the region conditions on `(p,q)` - `2*q <= p` and `N + q <= 2*p`, with the coordinate relation `p + e = N` - conclude the sharp bound at the rotated coordinates `(e+q, e)`. It cites `edge_transfer` for the three conditions on `(e+q, e)` and then `corner_bound` for the bound; it proves no algebra of its own, and that is the point - the branch is 68 steps because the transfer is a lemma and not a step repeated four times. THE `corner_bound` STEP IS ONE WORD: `exact_law corner_bound` closes the bound directly, where `cite corner_bound` plus three `all_elim` and two `have` for the arrows cost 27 more - measured, 95 before the change and 68 after, and the statement is untouched. THE NAMES ARE LOAD-BEARING: `corner_bound` binds `m`, `n` and `N`, so a coordinate called `n` cannot be substituted into it - `all_elim` refuses with "the term would be captured by a binder". The shift is `e` for that reason, and a reader renaming it back to `n` will meet the refusal. WHAT THIS DOES NOT SAY: it is branch B only. Branch A is `corner_bound` with no transfer at all, branch C is B with the coordinates swapped, and branch D is the far corner, which reaches `corner_bound` through `rot180` rather than through a transfer of its own.
 state: closed steps=68 aux_vars=6
 script 1
-goal: forall p. forall q. forall N. forall e. forall a. forall c. (p + e = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> (3*((e+q)*(e+q) + e*e) <= N*N + 3*((e+q)*e) (witness w))
+goal: forall p. forall q. forall N. forall e. forall a. forall c. (p + e = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> (Le(3*((e+q)*(e+q) + e*e), N*N + 3*((e+q)*e)))
 steps:
   intros
   cite edge_transfer
@@ -1473,11 +1473,11 @@ steps:
   all_elim e
   all_elim a
   all_elim c
-  have t1 : (2*q + a = p) -> ((N + q + c = 2*p) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3))))
+  have t1 : (2*q + a = p) -> ((N + q + c = 2*p) -> ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N))))
     imp_elim
-  have t2 : (N + q + c = 2*p) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+  have t2 : (N + q + c = 2*p) -> ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N)))
     imp_elim
-  have t3 : ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+  have t3 : ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N)))
     imp_elim
   and_left
   and_right
@@ -1608,7 +1608,7 @@ steps:
 source: one division with remainder in Z[w], in the table's own vocabulary: the divisor is 2, the point is 3 + 2*w, and the corner taken is 1 + w. `R1` and `R2` are the two coordinate remainders - 1 + 2*1 = 3 and 0 + 2*1 = 2 - so the remainder is 1 + 0*w, and `NormZ` reads its norm as 1 and the divisor's as 4. The bound is the hexagonal one, 3*N(remainder) <= N(divisor), which here is 3 <= 4 with the witness 1. This is one instance and not the theorem: the general statement needs the nearest point of 2*Z[w] for an arbitrary point, which is a case split on the two coordinates' remainders, each 0 or 1, and then the norm comparison. The case split is what the surface has not got; `divmod_sandwich_lower` and `divmod_sandwich_upper` show the shape that arithmetic takes once a case is fixed.
 state: closed steps=10 aux_vars=0
 script 1
-goal: ((R1(3, 2, 1, 1) /\ R2(2, 2, 1, 0)) /\ (NormZ(1, 0, 0, 0, 1) /\ NormZ(2, 0, 0, 0, 4))) /\ (3*1 <= 4 (witness 1))
+goal: ((R1(3, 2, 1, 1) /\ R2(2, 2, 1, 0)) /\ (NormZ(1, 0, 0, 0, 1) /\ NormZ(2, 0, 0, 0, 4))) /\ (Le(3*1, 4))
 steps:
   and_intro
   and_intro
@@ -1684,7 +1684,7 @@ steps:
 source: two is prime, as the definition instantiated at `p = 2` with the binders hoisted: the tree has no `Prime` name, so both conjuncts are written inline. `S(1) <= p (witness 0)` is `p >= 2` - it elaborates to `exists k. S(1) + k = p` and the witness in the spelling is a placeholder, not a value - and the second conjunct is the divisor half, `2 = d*q` giving `d = 1 \/ d = 2`. Four case splits carry it, nested: `d = 0` is refuted, `d = 1` closes by `identity`, and at `d >= 2` the split on `q` gives `q = 0` refuted and `q >= 1`, where one more split on the predecessor of `d` gives `d = 2` by `identity` and `d >= 3` by refutation. Every refutation is one `no_confusion` on a numeral against a successor chain, which the kernel could not do before the numeral repair: the eliminator read `2` as a constructor of its own and concluded `False` from `S(S(i)) = 2`, a statement that is true at `i = 0`. The two `identity` steps are the two branches where the witness is right and nothing has to be refuted.
 state: closed steps=89 aux_vars=10
 script 1
-goal: forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
+goal: forall d. forall q. (Le(S(1), 2)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
 steps:
   intros
   and_intro
@@ -1711,7 +1711,7 @@ steps:
 source: the existence half of division with remainder: every `a` is `q*S(b) + r` with `r <= b`, so the divisor `S(b)` is at least one and `b` is its predecessor. The proof is the one the surface can carry: `cases a` splits the dividend into `0` and `S(a)` with the hypothesis at `a` handed into the step (the weak rule, so the hypothesis arrives as `forall b. exists q r. ...` and has no bound to prove), `all_elim b` instantiates it at the divisor, and `obtain` opens the pair. The step then splits the slack `k` in the hypothesis `S(r) + k = S(b)`: at `k = 0` the remainder is the divisor, so the witnesses are `(S(q), 0)`, and at `k = S(k)` they are `(q, S(r))`. Both side conditions are closed by a *named* `rewrite`, which matches up to a polynomial and so carries `S(r) + S(k) = S(b)` onto `S(S(r)) + k = S(b)`; the bare `rewrite` would not, because it matches terms as written. Uniqueness (`divmod_unique`) is not here: this is existence only.
 state: closed steps=111 aux_vars=6
 script 1
-goal: forall a. forall b. exists q. exists r. ((a = q*S(b) + r) /\ (S(r) <= S(b) (witness 0)))
+goal: forall a. forall b. exists q. exists r. ((a = q*S(b) + r) /\ (Le(S(r), S(b))))
 steps:
   cases a
   intros
@@ -2376,7 +2376,7 @@ steps:
 source: the sum inside an inequality swaps sides: from `u + v <= M` conclude `v + u <= M`. The witness is the same number, and the only step is the commutation, spent with `rewrite_in` on the hypothesis because `assumption` compares trees and `u + v` and `v + u` are two of them. A `le`-valued result must bind `k`. `(witness t)` is display only, not naming: writing `(x <= y (witness t))` still produces `Exists("k", ...)`, so the result cannot be composed as a premise of another `<=`. Entries that bound `t` were not composable and were renamed to `k`. WHAT THIS DOES NOT SAY: it says nothing about a sum on the right side; that is `edge_le_swap_right`.
 state: closed steps=16 aux_vars=3
 script 1
-goal: forall u. forall v. forall M. (u + v <= M (witness kk)) -> (v + u <= M (witness w))
+goal: forall u. forall v. forall M. (Le(u + v, M)) -> (Le(v + u, M))
 steps:
   intros
   obtain kk first
@@ -2390,7 +2390,7 @@ steps:
 source: the same swap with the sum on the right: from `M <= u + v` conclude `M <= v + u`. Same witness, same one step, and the same reason it is an entry and not a citation of `le_congr_right`. WHAT THIS DOES NOT SAY: it does not swap the left side; that is `edge_le_swap`.
 state: closed steps=16 aux_vars=3
 script 1
-goal: forall u. forall v. forall M. (M <= u + v (witness kk)) -> (M <= v + u (witness w))
+goal: forall u. forall v. forall M. (Le(M, u + v)) -> (Le(M, v + u))
 steps:
   intros
   obtain kk first
@@ -2404,7 +2404,7 @@ steps:
 source: the region-B order condition derived from the lower half: from `u + v <= M` and `v + M <= 2u` conclude `2v <= u`. THE PREMISES ARE `<=` AND NOT EQUATIONS ON PURPOSE: a caller discharges them with the branch hypotheses it already has, by `imp_elim`, so no `obtain` happens at the use site - and a `le` left in the frame by a sibling branch is what makes `obtain` unusable there. Inside, the two witnesses are opened, `M` is replaced by its value, and `171_cancel_common_summand` at `a = u` finishes. THE BINDERS ARE `u`, `v` AND NOT `p`, `q`: a caller that needs the mirrored statement instantiates `u := q` and `v := p`, and with `p` and `q` as this entry's own binders that substitution would be captured. WHAT THIS DOES NOT SAY: it says nothing about the upper half; that is `edge_order_above`.
 state: closed steps=76 aux_vars=3
 script 1
-goal: forall u. forall v. forall M. (u + v <= M (witness kk)) -> (v + M <= 2*u (witness jj)) -> (2*v <= u (witness w))
+goal: forall u. forall v. forall M. (Le(u + v, M)) -> (Le(v + M, 2*u)) -> (Le(2*v, u))
 steps:
   intros
   obtain k0 first
@@ -2429,7 +2429,7 @@ steps:
 source: the region-B order condition derived from the upper half: from `M <= u + v` and `2v <= u` conclude `v+M <= 2u`. No cancellation: the goal is reshaped into `(h2b + (v+v)) + u = 2u` and the second premise is spent on the right side, because `2u` and `u+u` are one polynomial. The premises are `<=` for the reason `edge_order_below` gives, and the binders are `u`, `v` for the same reason. WHAT THIS DOES NOT SAY: it does not give `2v <= u`; a branch that needs both needs both entries.
 state: closed steps=77 aux_vars=3
 script 1
-goal: forall u. forall v. forall M. (M <= u + v (witness gg)) -> (2*v <= u (witness hh)) -> (v + M <= 2*u (witness w))
+goal: forall u. forall v. forall M. (Le(M, u + v)) -> (Le(2*v, u)) -> (Le(v + M, 2*u))
 steps:
   intros
   obtain g first
@@ -2449,7 +2449,7 @@ steps:
 source: the four regions cover the square, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job.
 state: closed steps=222 aux_vars=3
 script 1
-goal: forall p. forall q. forall N. (p <= N (witness e)) -> (q <= N (witness f)) -> (((2*p <= q+N (witness w1)) /\ (2*q <= p+N (witness w2)) /\ (p+q <= N (witness w3))) \/ ((2*q <= p (witness w4)) /\ (q+N <= 2*p (witness w5))) \/ ((2*p <= q (witness w6)) /\ (p+N <= 2*q (witness w7))) \/ ((N <= p+q (witness w8)) /\ (q <= 2*p (witness w9)) /\ (p <= 2*q (witness w10))))
+goal: forall p. forall q. forall N. (Le(p, N)) -> (Le(q, N)) -> (((Le(2*p, q+N)) /\ (Le(2*q, p+N)) /\ (Le(p+q, N))) \/ ((Le(2*q, p)) /\ (Le(q+N, 2*p))) \/ ((Le(2*p, q)) /\ (Le(p+N, 2*q))) \/ ((Le(N, p+q)) /\ (Le(q, 2*p)) /\ (Le(p, 2*q))))
 steps:
   intros
   cite le_total
@@ -2477,7 +2477,7 @@ steps:
   all_elim p
   all_elim q
   all_elim N
-  have hin1 : (q + N <= 2*p (witness x1)) -> (2*q <= p (witness x2))
+  have hin1 : (Le(q + N, 2*p)) -> (Le(2*q, p))
     imp_elim
   imp_elim
   assumption
@@ -2485,7 +2485,7 @@ steps:
   right
   left
   and_intro
-  have hs1 : q + p <= N (witness y1)
+  have hs1 : Le(q + p, N)
     cite edge_le_swap
     all_elim p
     all_elim q
@@ -2495,7 +2495,7 @@ steps:
   all_elim q
   all_elim p
   all_elim N
-  have hin2 : (p + N <= 2*q (witness x3)) -> (2*p <= q (witness x4))
+  have hin2 : (Le(p + N, 2*q)) -> (Le(2*p, q))
     imp_elim
   imp_elim
   assumption
@@ -2523,7 +2523,7 @@ steps:
   all_elim p
   all_elim q
   all_elim N
-  have hin3 : (2*q <= p (witness x5)) -> (q + N <= 2*p (witness x6))
+  have hin3 : (Le(2*q, p)) -> (Le(q + N, 2*p))
     imp_elim
   imp_elim
   right
@@ -2531,7 +2531,7 @@ steps:
   left
   and_intro
   assumption
-  have hs2 : N <= q + p (witness y2)
+  have hs2 : Le(N, q + p)
     cite edge_le_swap_right
     all_elim p
     all_elim q
@@ -2842,7 +2842,7 @@ source: the product of two Eisenstein integers in signed-pair coordinates, as tw
 source: branch D of the covering, the far corner: `x + y >= N`, `2*x >= y`, `2*y >= x`, with the shift `y + e = N` and the difference `x + q = y`, conclude the sharp bound at the rotated coordinates `(e+q, e)`, which is `(N-x, N-y)`. It is branch B's statement with one more hypothesis, because the far corner reaches the same `corner_bound` instantiation through a difference rather than directly: `q` is `y - x` and the region conditions supply the two witnesses `2*q + a = y` and `N + q + c = 2*y`. The proof is the same three steps of work - `edge_transfer`, the conjunction's three parts, `corner_bound` - so the far corner costs 70 and not a grinding pass of its own. The `corner_bound` step is `exact_law corner_bound`, one word where `cite` plus three `all_elim` and two `have` cost 27 more: 97 before the change, 70 after. WHAT THIS DOES NOT SAY: it assumes `x + q = y`, that is `y >= x`. When `x > y` the far corner is this statement with `x` and `y` exchanged, and the covering has to decide which of the two holds before it can name `q`; that decision is in the covering, not here. It also says nothing about the region being covered: the four arms are four instantiations of `corner_bound`, and that they cover the pentagon is a separate claim that this entry does not make.
 state: closed steps=70 aux_vars=7
 script 1
-goal: forall x. forall y. forall N. forall q. forall e. forall a. forall c. (x + q = y) -> (y + e = N) -> (2*q + a = y) -> (N + q + c = 2*y) -> (3*((e+q)*(e+q) + e*e) <= N*N + 3*((e+q)*e) (witness w))
+goal: forall x. forall y. forall N. forall q. forall e. forall a. forall c. (x + q = y) -> (y + e = N) -> (2*q + a = y) -> (N + q + c = 2*y) -> (Le(3*((e+q)*(e+q) + e*e), N*N + 3*((e+q)*e)))
 steps:
   intros
   cite edge_transfer
@@ -2852,11 +2852,11 @@ steps:
   all_elim e
   all_elim a
   all_elim c
-  have t1 : (2*q + a = y) -> ((N + q + c = 2*y) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3))))
+  have t1 : (2*q + a = y) -> ((N + q + c = 2*y) -> ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N))))
     imp_elim
-  have t2 : (N + q + c = 2*y) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+  have t2 : (N + q + c = 2*y) -> ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N)))
     imp_elim
-  have t3 : ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+  have t3 : ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N)))
     imp_elim
   and_left
   and_right
@@ -2892,16 +2892,16 @@ source: the covering of the square, assembled: for a point `(u,v)` with `u <= N`
 why: the five links are five spellings of the four candidates and the four regions are four different witnesses, so the price is the shape of the sentence and the peels, not the algebra: every citation discharges its hypotheses one arrow at a time, and the only chain a substitution can spend at once is the one whose variable is bare. The 248 steps this entry lost are exactly those chains; what remains is five disjuncts under four citations, which is the sentence itself.
 state: closed steps=588 aux_vars=3
 script 1
-goal: forall u. forall v. forall N. (u <= N (witness e)) -> (v <= N (witness f)) -> exists m. exists n. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t)))
+goal: forall u. forall v. forall N. (Le(u, N)) -> (Le(v, N)) -> exists m. exists n. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (Le(3*(m*m + n*n), N*N + 3*(m*n))))
 steps:
   intros
   cite covering_regions
   all_elim u
   all_elim v
   all_elim N
-  have g1 : ((v <= N (witness f)) -> (((2*u <= v+N (witness w1)) /\ (2*v <= u+N (witness w2)) /\ (u+v <= N (witness w3))) \/ ((2*v <= u (witness w4)) /\ (v+N <= 2*u (witness w5))) \/ ((2*u <= v (witness w6)) /\ (u+N <= 2*v (witness w7))) \/ ((N <= u+v (witness w8)) /\ (v <= 2*u (witness w9)) /\ (u <= 2*v (witness w10)))))
+  have g1 : ((Le(v, N)) -> (((Le(2*u, v+N)) /\ (Le(2*v, u+N)) /\ (Le(u+v, N))) \/ ((Le(2*v, u)) /\ (Le(v+N, 2*u))) \/ ((Le(2*u, v)) /\ (Le(u+N, 2*v))) \/ ((Le(N, u+v)) /\ (Le(v, 2*u)) /\ (Le(u, 2*v)))))
     imp_elim
-  have g2 : (((2*u <= v+N (witness w1)) /\ (2*v <= u+N (witness w2)) /\ (u+v <= N (witness w3))) \/ ((2*v <= u (witness w4)) /\ (v+N <= 2*u (witness w5))) \/ ((2*u <= v (witness w6)) /\ (u+N <= 2*v (witness w7))) \/ ((N <= u+v (witness w8)) /\ (v <= 2*u (witness w9)) /\ (u <= 2*v (witness w10))))
+  have g2 : (((Le(2*u, v+N)) /\ (Le(2*v, u+N)) /\ (Le(u+v, N))) \/ ((Le(2*v, u)) /\ (Le(v+N, 2*u))) \/ ((Le(2*u, v)) /\ (Le(u+N, 2*v))) \/ ((Le(N, u+v)) /\ (Le(v, 2*u)) /\ (Le(u, 2*v))))
     imp_elim
   or_elim
   and_left
@@ -2923,10 +2923,10 @@ steps:
   have hsw : ((v + N) + c1 = (N + v) + c1)
     identity
   rewrite_in (v + N) + c1 = (N + v) + c1
-  have ha1 : (2*v <= u (witness a1))
+  have ha1 : (Le(2*v, u))
     assumption
   obtain a1
-  have he : (u <= N (witness e))
+  have he : (Le(u, N))
     assumption
   obtain e
   exists (e+v)
@@ -2957,10 +2957,10 @@ steps:
   have hsw2 : ((u + N) + c2 = (N + u) + c2)
     identity
   rewrite_in (u + N) + c2 = (N + u) + c2
-  have ha2 : (2*u <= v (witness a2))
+  have ha2 : (Le(2*u, v))
     assumption
   obtain a2
-  have hf : (v <= N (witness f))
+  have hf : (Le(v, N))
     assumption
   obtain f
   exists (f+u)
@@ -2994,7 +2994,7 @@ steps:
   all_elim v
   or_elim
   obtain dq
-  have ha3 : (v <= 2*u (witness a3))
+  have ha3 : (Le(v, 2*u))
     assumption
   obtain a3
   have hdau : (dq + a3 = u)
@@ -3010,7 +3010,7 @@ steps:
     subst v = u + dq
     subst u = dq + a3
     identity
-  have hd3 : (N <= u+v (witness d3))
+  have hd3 : (Le(N, u+v))
     assumption
   obtain d3
   have hNd : (N + dq + d3 = 2*v)
@@ -3018,7 +3018,7 @@ steps:
     subst v = u + dq
     subst u = dq + a3
     identity
-  have hf3 : (v <= N (witness f3))
+  have hf3 : (Le(v, N))
     assumption
   obtain f3
   exists (f3+dq)
@@ -3050,7 +3050,7 @@ steps:
     imp_elim
   imp_elim
   obtain dq2
-  have ha4 : (u <= 2*v (witness a4))
+  have ha4 : (Le(u, 2*v))
     assumption
   obtain a4
   have hdau : (dq2 + a4 = v)
@@ -3066,7 +3066,7 @@ steps:
     subst u = v + dq2
     subst v = dq2 + a4
     identity
-  have hd4 : (N <= u+v (witness d4))
+  have hd4 : (Le(N, u+v))
     assumption
   obtain d4
   have hNd : (N + dq2 + d4 = 2*u)
@@ -3074,7 +3074,7 @@ steps:
     subst u = v + dq2
     subst v = dq2 + a4
     identity
-  have hf4 : (u <= N (witness f4))
+  have hf4 : (Le(u, N))
     assumption
   obtain f4
   exists (f4+dq2)
@@ -3121,7 +3121,7 @@ steps:
 source: one coordinate reduced to a remainder in `[0,N)` with the sign carried in the disjunction: for `a1` and `b1` and a modulus `S(N)`, either `a1 + q*S(N) = b1 + r` or `b1 + q*S(N) + r = a1`, with `S(r) <= S(N)`. The direction is decided by `le_total` on `a1` against `b1`, and each branch divides the slack with `euclidean_division`: at `b1 <= a1` the slack `kk` is already the remainder, and at `a1 <= b1` the slack `jj = q1*S(N) + r1` needs the split on `r1` - at zero the quotient is `q1` and the remainder zero, and at a successor the remainder is `S(kk)` where `S(S(r1)) + kk = S(N)`. WHAT THIS DOES NOT SAY: it reduces one coordinate and nothing else; the second coordinate needs its own call, and the pair the two calls leave in one frame is the caller's problem.
 state: closed steps=257 aux_vars=5
 script 1
-goal: forall a1. forall b1. forall N. exists q. exists r. (((a1 + q*S(N) = b1 + r) \/ (b1 + q*S(N) + r = a1)) /\ (S(r) <= S(N) (witness w)))
+goal: forall a1. forall b1. forall N. exists q. exists r. (((a1 + q*S(N) = b1 + r) \/ (b1 + q*S(N) + r = a1)) /\ (Le(S(r), S(N))))
 steps:
   intros
   cite le_total
@@ -3177,7 +3177,7 @@ steps:
 source: the upper half of the parallelogram bound, written in the witness's own letters: with `b + j = a` the minus-form norm at `(a,b)` is at most `a*a`, and the same inequality without a difference is `3*(a*a + b*b) <= 3*(a*a) + 3*((b+j)*b)`. THE HYPOTHESIS IS NOT SPENT BY THE PROOF, and that is deliberate: `3*(a*a+b*b) + 3*(b*j) = 3*(a*a) + 3*((b+j)*b)` is one polynomial once `(b+j)*b` is multiplied out, so the sentence is an identity and `identity` closes it. The equation `b+j=a` is in the statement because the caller is the one who has it, and the transport it needs - `(b+j)*b` to `a*b` - is one rewrite at the use site, not a step here. WHAT THIS DOES NOT SAY: it is the half where `b <= a`, and the other half is `le_parallelogram_lower`. It says nothing about `N` or a modulus; it bounds the norm by `a*a` and leaves the `a*a < N*N` part to the caller who knows `a < N`.
 state: closed steps=6 aux_vars=3
 script 1
-goal: forall a. forall b. forall j. (b + j = a) -> (3*(a*a + b*b) <= 3*(a*a) + 3*((b+j)*b) (witness k))
+goal: forall a. forall b. forall j. (b + j = a) -> (Le(3*(a*a + b*b), 3*(a*a) + 3*((b+j)*b)))
 steps:
   intros
   exists (3*(b*j))
@@ -3187,7 +3187,7 @@ steps:
 source: the other half of the parallelogram bound, and the same sentence with `a` and `b` exchanged: with `a + j = b` the minus-form norm at `(a,b)` is at most `b*b`, written without a difference as `3*(a*a + b*b) <= 3*(b*b) + 3*(a*(a+j))`. The witness is `3*(a*j)`, and the identity is the same multiplication of `a*(a+j)` - the hypothesis is carried and not spent, for the reason `parallelogram_upper` gives. THE TWO HALVES TOGETHER ARE THE WHOLE BOUND: `le_total` decides which one holds, and neither needs the comparison inside its own proof. WHAT THIS DOES NOT SAY: it does not combine the halves; a caller with a comparison makes two citations, and the disjunction is the caller's.
 state: closed steps=6 aux_vars=3
 script 1
-goal: forall a. forall b. forall j. (a + j = b) -> (3*(a*a + b*b) <= 3*(b*b) + 3*(a*(a+j)) (witness k))
+goal: forall a. forall b. forall j. (a + j = b) -> (Le(3*(a*a + b*b), 3*(b*b) + 3*(a*(a+j))))
 steps:
   intros
   exists (3*(a*j))
@@ -3302,7 +3302,7 @@ steps:
 source: the remainder of a negative residue, stated without subtraction: `r + t = q*S(Dp)` with `r <= Dp` is the residue of `-t` modulo `S(Dp)`, written as an equation rather than as `q*S(Dp) - t`. It is not a copy of `euclidean_division` and cannot be cited from it: the natural division gives `t = q0*S(Dp) + r0`, and the residue of the negative is `S(Dp) - r0` when `r0` is nonzero, which is a difference and so is carried as the equation `S(r0') + r = S(Dp)` instead. WHAT THIS DOES NOT SAY: it says nothing about which of two numbers is larger, so a caller that needs the signed quotient has to make that comparison itself; and it does not name `q` or `r` uniquely.
 state: closed steps=142 aux_vars=4
 script 1
-goal: forall Dp. forall t. exists q. exists r. ((r + t = q*S(Dp)) /\ (S(r) <= S(Dp) (witness e)))
+goal: forall Dp. forall t. exists q. exists r. ((r + t = q*S(Dp)) /\ (Le(S(r), S(Dp))))
 steps:
   intros
   cite euclidean_division
@@ -3366,7 +3366,7 @@ steps:
 source: the link between the covering's polynomial bound and the norm carried as a variable, with the covering's own witness reused. The covering gives `3*(m*m + n*n) + k = N*N + 3*(m*n)`; the product bound gives `m*n + q = m*m + n*n`, so `qnorm` is `q` and `3*q + 3*(m*n) = 3*(m*m + n*n)` turns the covering's equation into `3*q + k = N*N` with the SAME `k`. No new proof, one cancellation. WHAT THIS DOES NOT SAY: it does not produce the covering's hypotheses, so a caller still owes `u <= N`, `v <= N` and the disjunction of candidates; and it says nothing about which candidate the covering picked.
 state: closed steps=104 aux_vars=6
 script 1
-goal: forall N. forall u. forall v. forall m. forall n. forall kk. (u <= N (witness e)) -> (v <= N (witness f)) -> (((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) -> (3*(m*m + n*n) + kk = N*N + 3*(m*n)) -> exists qnorm. ((qnorm + m*n = m*m + n*n) /\ (3*qnorm + kk = N*N))
+goal: forall N. forall u. forall v. forall m. forall n. forall kk. (Le(u, N)) -> (Le(v, N)) -> (((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) -> (3*(m*m + n*n) + kk = N*N + 3*(m*n)) -> exists qnorm. ((qnorm + m*n = m*m + n*n) /\ (3*qnorm + kk = N*N))
 steps:
   intros
   cite square_pair_bound
@@ -3404,16 +3404,16 @@ steps:
 source: the box to the norm bound in one entry, with the norm carried as a variable: a natural point `(u,v)` in the box of side `N` has a candidate `(m,n)` from the covering whose norm is at most `N*N/3`. It is `covering_square` for the candidate and `covering_norm_witness` for the link, and the link reuses the covering's own witness, so there is no second proof of the bound. THE NORM IS AN EQUATION AND NOT A `NormZ`: written as `NormZ(m, 0, n, 0, x)` the coordinate `n` is renamed by the normaliser to the fifth argument's name and the term is unusable, so the difference-free spelling `x + m*n = m*m + n*n` is what the statement carries. WHAT THIS DOES NOT SAY: it does not choose the candidate, and it says nothing about the remainder's own coordinates - a caller with a signed pair still owes the reduction that puts it in the box.
 state: closed steps=110 aux_vars=3
 script 1
-goal: forall N. forall u. forall v. (exists k. u + k = N) -> (exists k. v + k = N) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (3*qnorm <= N*N (witness w)))
+goal: forall N. forall u. forall v. (exists k. u + k = N) -> (exists k. v + k = N) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (Le(3*qnorm, N*N)))
 steps:
   intros
   cite covering_square
   all_elim u
   all_elim v
   all_elim N
-  have c1 : ((exists k. v + k = N) -> (exists m. exists n. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t)))))
+  have c1 : ((exists k. v + k = N) -> (exists m. exists n. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (Le(3*(m*m + n*n), N*N + 3*(m*n))))))
     imp_elim
-  have c2 : (exists m. exists n. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))))
+  have c2 : (exists m. exists n. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (Le(3*(m*m + n*n), N*N + 3*(m*n)))))
     imp_elim
   obtain m
   obtain n
@@ -3450,7 +3450,7 @@ steps:
 source: the residue of a signed coordinate modulo `S(Dp)`, with the sign carried by a disjunction of two equations rather than by a subtraction. The first disjunct is the case where the coordinate is larger than its counterweight and the second is the other one, and both are natural arithmetic on the difference. It cites `le_total` for the comparison and `div_neg` for the negative side, so the wrap `S(Dp) - t` is never written. WHAT THIS DOES NOT SAY: it does not reduce modulo a general divisor, only modulo a successor; and it does not say which of the two equations holds, so a caller that needs the sign has to decide it.
 state: closed steps=153 aux_vars=3
 script 1
-goal: forall Dp. forall a1. forall a2. exists q. exists r. ((S(r) <= S(Dp) (witness e)) /\ ((a1 = a2 + q*S(Dp) + r) \/ (a2 + r = a1 + q*S(Dp))))
+goal: forall Dp. forall a1. forall a2. exists q. exists r. ((Le(S(r), S(Dp))) /\ ((a1 = a2 + q*S(Dp) + r) \/ (a2 + r = a1 + q*S(Dp))))
 steps:
   intros
   cite le_total
@@ -3495,7 +3495,7 @@ steps:
 source: the successor form of an order gives the plain one: from `S(a) <= S(b)` conclude `a <= b`, with the same witness. The library is built on successors - `euclidean_division`'s remainder bound is `S(r) <= S(b)`, and every divisor is written `S(Dp)` - so a consumer that wants `<=` needs this link and not a restatement of the producer. THE STEP THAT IS NOT `identity`: `S(a) + e = a + S(e)` is, but the injection `S(a + e) = S(b) -> a + e = b` is `no_confusion`, and the two together are what the entry is. WHAT THIS DOES NOT SAY: it does not give the converse, and it does not compare two numbers whose successors are not both known.
 state: closed steps=20 aux_vars=2
 script 1
-goal: forall a. forall b. (S(a) <= S(b) (witness e)) -> (a <= b (witness k))
+goal: forall a. forall b. (Le(S(a), S(b))) -> (Le(a, b))
 steps:
   intros
   obtain e
@@ -3509,15 +3509,15 @@ steps:
 source: the box to the norm bound with the order premises in successor form, which is the form `euclidean_division` and `signed_division` produce. It is `le_of_succ_le` twice and then `covering_norm_bound`, so the successor spelling costs the bridge and nothing else. WHAT THIS DOES NOT SAY: it still takes the point `(u,v)` as given, so the reduction of a signed pair into the box is the caller's.
 state: closed steps=63 aux_vars=3
 script 1
-goal: forall N. forall u. forall v. (S(u) <= S(N) (witness eu)) -> (S(v) <= S(N) (witness ev)) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (3*qnorm <= N*N (witness w)))
+goal: forall N. forall u. forall v. (Le(S(u), S(N))) -> (Le(S(v), S(N))) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (Le(3*qnorm, N*N)))
 steps:
   intros
-  have p1 : (u <= N (witness k1))
+  have p1 : (Le(u, N))
     cite le_of_succ_le
     all_elim u
     all_elim N
     imp_elim
-  have p2 : (v <= N (witness k2))
+  have p2 : (Le(v, N))
     cite le_of_succ_le
     all_elim v
     all_elim N
@@ -3526,9 +3526,9 @@ steps:
   all_elim N
   all_elim u
   all_elim v
-  have n1 : ((exists k. v + k = N) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (3*qnorm <= N*N (witness w))))
+  have n1 : ((exists k. v + k = N) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (Le(3*qnorm, N*N))))
     imp_elim
-  have n2 : (exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (3*qnorm <= N*N (witness w))))
+  have n2 : (exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (Le(3*qnorm, N*N))))
     imp_elim
   assumption
 
@@ -3536,7 +3536,7 @@ steps:
 source: the whole route from a signed pair to the sharp bound, on naturals only: the two coordinates of the pair are reduced modulo `S(Dp)` by `signed_division` (twice, one per coordinate), the successors land in the box, and `covering_norm_bound_succ` turns the box into `3*qnorm <= Dp*Dp` at a candidate `(m,n)` of the covering. NOTHING IN IT IS SIGNED: the two signs are carried by the two disjunctions `signed_division` returns, and the coordinates that reach the covering are the natural remainders. WHAT THIS DOES NOT SAY: the candidate `(m,n)` is not the remainder's own coordinates - it is the covering's reflection of them - so the statement gives the bound at the candidate and not yet at the remainder; and the two quotients `q1`, `q2` are not combined into the element `q` of `Z[w]`.
 state: closed steps=123 aux_vars=5
 script 1
-goal: forall Dp. forall a1. forall a2. forall b1. forall b2. exists u. exists v. exists m. exists n. exists qnorm. ((S(u) <= S(Dp) (witness eu)) /\ (S(v) <= S(Dp) (witness ev)) /\ (exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = Dp + v) /\ (u + n = Dp)) \/ ((m + v = Dp + u) /\ (v + n = Dp)) \/ ((m + u = Dp) /\ (v + n = Dp)) \/ ((m + v = Dp) /\ (u + n = Dp)))) /\ (qnorm + m*n = m*m + n*n) /\ (3*qnorm <= Dp*Dp (witness w)))))
+goal: forall Dp. forall a1. forall a2. forall b1. forall b2. exists u. exists v. exists m. exists n. exists qnorm. ((Le(S(u), S(Dp))) /\ (Le(S(v), S(Dp))) /\ (exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = Dp + v) /\ (u + n = Dp)) \/ ((m + v = Dp + u) /\ (v + n = Dp)) \/ ((m + u = Dp) /\ (v + n = Dp)) \/ ((m + v = Dp) /\ (u + n = Dp)))) /\ (qnorm + m*n = m*m + n*n) /\ (Le(3*qnorm, Dp*Dp)))))
 steps:
   intros
   cite signed_division
@@ -3557,9 +3557,9 @@ steps:
   all_elim Dp
   all_elim u
   all_elim v
-  have n1 : ((S(v) <= S(Dp) (witness ev2)) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = Dp + v) /\ (u + n = Dp)) \/ ((m + v = Dp + u) /\ (v + n = Dp)) \/ ((m + u = Dp) /\ (v + n = Dp)) \/ ((m + v = Dp) /\ (u + n = Dp)))) /\ (qnorm + m*n = m*m + n*n) /\ (3*qnorm <= Dp*Dp (witness w))))
+  have n1 : ((Le(S(v), S(Dp))) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = Dp + v) /\ (u + n = Dp)) \/ ((m + v = Dp + u) /\ (v + n = Dp)) \/ ((m + u = Dp) /\ (v + n = Dp)) \/ ((m + v = Dp) /\ (u + n = Dp)))) /\ (qnorm + m*n = m*m + n*n) /\ (Le(3*qnorm, Dp*Dp))))
     imp_elim
-  have n2 : (exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = Dp + v) /\ (u + n = Dp)) \/ ((m + v = Dp + u) /\ (v + n = Dp)) \/ ((m + u = Dp) /\ (v + n = Dp)) \/ ((m + v = Dp) /\ (u + n = Dp)))) /\ (qnorm + m*n = m*m + n*n) /\ (3*qnorm <= Dp*Dp (witness w))))
+  have n2 : (exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = Dp + v) /\ (u + n = Dp)) \/ ((m + v = Dp + u) /\ (v + n = Dp)) \/ ((m + u = Dp) /\ (v + n = Dp)) \/ ((m + v = Dp) /\ (u + n = Dp)))) /\ (qnorm + m*n = m*m + n*n) /\ (Le(3*qnorm, Dp*Dp))))
     imp_elim
   obtain m
   obtain n
@@ -4278,7 +4278,7 @@ steps:
 source: the preimage: the product of two signed pairs and the reduction of BOTH of its coordinates modulo `S(Dp)`, in one statement, with the box bounds and the sign disjunctions carried exactly as `signed_division` returns them. THE PRODUCT IS `182_pair_product` AND NOTHING ELSE: both coordinates of the product are a positive and a negative part, so no subtraction appears anywhere in the statement. THE REDUCTION IS `signed_division` TWICE AND NO INDUCTION: the residue comes from `le_total` and `div_neg`, so the natural-number division the metric route could not reach is not needed here at all. TWO WRITING RULES THE PROOF PAYS FOR, both measured. First, the box is written `S(u) <= S(Dp) (witness e)` and NOT as the expanded equation `S(u) + e = S(Dp)`: the cited hypothesis is the existential form, and `assumption` compares raw terms, so the expanded spelling does not match and the last step refuses. Second, the four `obtain`s peel the product's chained `exists` but leave the conjunction it returned as one hypothesis, so a `cases` is owed before the goal's first conjunct can be discharged; without it the first conjunct is not in the frame. WHAT THIS DOES NOT SAY: it reduces the product of two given pairs. It does not say the residue is the remainder of a division of the two elements, and it carries no norm.
 state: closed steps=113 aux_vars=5
 script 1
-goal: forall a. forall b. forall c. forall d. forall Dp. exists xp. exists xm. exists yp. exists ym. exists q. exists u. exists q2. exists v. ((xp + b*d = a*c + xm) /\ ((yp + b*d = a*d + b*c + ym) /\ (((S(u) <= S(Dp) (witness e)) /\ ((xp = xm + q*S(Dp) + u) \/ (xm + u = xp + q*S(Dp)))) /\ ((S(v) <= S(Dp) (witness f)) /\ ((yp = ym + q2*S(Dp) + v) \/ (ym + v = yp + q2*S(Dp)))))))
+goal: forall a. forall b. forall c. forall d. forall Dp. exists xp. exists xm. exists yp. exists ym. exists q. exists u. exists q2. exists v. ((xp + b*d = a*c + xm) /\ ((yp + b*d = a*d + b*c + ym) /\ (((Le(S(u), S(Dp))) /\ ((xp = xm + q*S(Dp) + u) \/ (xm + u = xp + q*S(Dp)))) /\ ((Le(S(v), S(Dp))) /\ ((yp = ym + q2*S(Dp) + v) \/ (ym + v = yp + q2*S(Dp)))))))
 steps:
   intros
   cite 182_pair_product
@@ -4879,7 +4879,7 @@ steps:
 source: the reduction of a signed coordinate into the box, with the quotient kept as two parts so the caller has one orientation and no disjunction: `a1 - a2 = (qp - qm)*S(Dp) + u` with `u <= Dp`, written as the equation `a1 + qm*S(Dp) = a2 + qp*S(Dp) + u`. It is `signed_division` with the sign carried by the two parts instead of by a disjunction: the first disjunct takes `qm = 0` and the second takes `qp = 0`, and `norm` strips the zero product so `assumption` can read the equation back. `covering_square`'s own note names this step as the one the covering cannot make and records it as unmeasured; this is that step, measured.
 state: closed steps=74 aux_vars=3
 script 1
-goal: forall Dp. forall a1. forall a2. exists qp. exists qm. exists u. ((S(u) <= S(Dp) (witness e)) /\ (a1 + qm*S(Dp) = a2 + qp*S(Dp) + u))
+goal: forall Dp. forall a1. forall a2. exists qp. exists qm. exists u. ((Le(S(u), S(Dp))) /\ (a1 + qm*S(Dp) = a2 + qp*S(Dp) + u))
 steps:
   intros
   cite signed_division
