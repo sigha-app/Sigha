@@ -5654,6 +5654,17 @@ fn run_steps<'e>(
                 // checked against the goal by equality, not by any kind of match. No
                 // rule is added, no conclusion is anything the arrow does not say, and
                 // a goal that is not an instance is refused.
+                //
+                // The binder names are part of the step, and `identity` is where the
+                // difference shows. `identity` closes `forall e. e = e` against
+                // `forall f. f = f` in three steps, because its goal is an equation and
+                // the name is not read. This step is not that: its conclusion is
+                // compared with the goal by equality, so an `exists d` in the goal and
+                // an `exists d0` in the lemma are two statements here. A script that
+                // meets this writes the goal's binder with the name the lemma uses -
+                // `binder_named_in_goal` below says so in the refusal - and the
+                // surface has no rename rule to spend instead: a rule that renamed a
+                // conclusion would be a twenty-fifth, and the twenty-four are fixed.
                 let mut at: Option<Term> = None;
                 // Written with a statement, the arrow spent is the one that IS that
                 // statement: two arrows into the same goal differ only by their
