@@ -515,3 +515,9 @@ euclid_product	script	euclid_product	736	closed		a prime dividing a product divi
 euclid_lemma	script	euclid_lemma	72	closed		the lemma itself: a prime dividing a product divides one of the factors
 am_gm_two	script	am_gm_two	33	closed		AM >= GM for two numbers without a division or a root: 4*a*b <= (a+b)*(a+b), split on le_total and closed by the gap squared
 le_mean_between	script	le_mean_between	18	closed		the mean lies between the ends without a division: a <= b gives 2*a <= a+b and a+b <= 2*b, both at the gap itself
+three_square_remainder_two	script	three_square_remainder_two	166	closed		a multiple of three is never two more than a multiple of three: 3*a = 3*b + 2 has no solution, by trichotomy and one cancellation per branch
+three_square_remainder_one	script	three_square_remainder_one	167	closed		a multiple of three plus one is never two more than a multiple of three: 3*a + 1 = 3*b + 2 has no solution, the same three branches at the residual one against two
+eisenstein_form_avoids_two_mod_three	script	eisenstein_form_avoids_two_mod_three	239	closed		the form x*x + 3*(y*y) never takes a value that is two mod three: euclidean division at three, the residue split into four constructor cases, and each residue a citation
+eisenstein_two_mod_three_unsplit	script	eisenstein_two_mod_three_unsplit	30	closed		a prime that is two mod three is not of the form x*x + 3*y*y, the negative half of the hexagonal splitting law
+eisenstein_plus_form_rotation	script	eisenstein_plus_form_rotation	3	closed		the plus-basis form is fixed by the sixty-degree rotation, with the negative coordinate absorbed: x*x + x*y + y*y = (x+y)*(x+y) - x*y
+eisenstein_plus_form_bridge	script	eisenstein_plus_form_bridge	7	closed		the bridge to x*x + 3*y*y at an even second coordinate, and 4*Q = (2x+y)^2 + 3y^2 at every point, with the parity obligation recorded and not spent
