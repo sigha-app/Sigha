@@ -438,7 +438,13 @@ pub enum Tactic {
     /// `imp_intro` wants the premise to hold it. In Rust the idiom is `and_intro`
     /// then `and_elim_right`; this is that idiom as a step, for the branches a
     /// case split produces where one constructor's hypothesis is not needed.
-    Carry,
+    ///
+    /// Written with a statement, the hypothesis kept is the one that IS that
+    /// statement. The frame is positional, so inside a branch that assumed several
+    /// things the first hypothesis is not necessarily the one the branch owes - and
+    /// `exists_elim` refuses a branch that does not assume the body at the fresh
+    /// variable, so a branch that does not need the body has no other way to say so.
+    Carry(Option<crate::kernel::Prop>),
     /// `cases`: split a universal goal into its two constructors, `p 0` and
     /// `all n. p n -> p (S n)`, and close them with `induction_on`.
     ///
@@ -762,7 +768,10 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::OrElim => "or_elim".into(),
         Tactic::NoConfusion => "no_confusion".into(),
         Tactic::Trans => "trans".into(),
-        Tactic::Carry => "carry".into(),
+        Tactic::Carry(statement) => match statement {
+            None => "carry".into(),
+            Some(statement) => format!("carry {}", crate::show::show(statement)),
+        },
         Tactic::Cases => "cases".into(),
         Tactic::CasesOn(name) => format!("cases {name}"),
         Tactic::SplitOn(name) => format!("split {name}"),
@@ -1544,7 +1553,27 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             }
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
-            "carry" => tactics.push(Tactic::Carry),
+            "carry" => {
+                // The rest of the line, read by the goal reader a script's own
+                // `goal:` line goes through, so a step states exactly what a script
+                // can state. Empty is the step without a statement, which is the form
+                // every script written so far uses. Not `skip_space`: that crosses a
+                // newline, and the next line is the next step.
+                let line_end =
+                    c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
+                let text = c.text[c.pos..line_end].trim().to_string();
+                let statement = if text.is_empty() {
+                    None
+                } else {
+                    let statement =
+                        crate::script::parse_goal(&text).map_err(|e| c.error(&format!("{e}")))?;
+                    while c.pos < line_end {
+                        c.advance();
+                    }
+                    Some(statement)
+                };
+                tactics.push(Tactic::Carry(statement));
+            }
             "reduce" => tactics.push(Tactic::ReduceHyp),
             "split" => {
                 // `split <var>`: the constructor split at the constructors. The
@@ -1687,6 +1716,34 @@ mod tests {
         assert_eq!(step("and_left"), Some(Tactic::AndLeft(None)));
         // The two sides are separate steps, and the statement does not move them.
         assert!(matches!(step("and_right (3 = 3 /\\ 4 = 4)"), Some(Tactic::AndRight(Some(_)))));
+    }
+
+
+    /// `carry <statement>` names the hypothesis it keeps, and the word alone is the
+    /// step it always was.
+    ///
+    /// The frame is positional and holds no names, so a statement is the handle - the
+    /// same one `and_left` takes. It matters inside a branch that assumed several
+    /// things: `exists_elim` refuses a branch that does not assume the body at the
+    /// fresh variable, and `carry` is the word that says the branch keeps it.
+    #[test]
+    fn carry_can_name_the_hypothesis_it_keeps() {
+        let step = |word: &str| {
+            crate::script::parse_text(&format!(
+                "script 1\ngoal: (1 + f = 3) -> (2 + g = 4) -> f + g = 3\nsteps:\n  intros\n  {word}\n"
+            ))
+            .expect("the script parses")
+            .steps
+            .last()
+            .cloned()
+        };
+        match &step("carry (1 + f = 3)") {
+            Some(Tactic::Carry(Some(statement))) => {
+                assert!(matches!(statement, crate::kernel::Prop::Eq(_, _)), "{statement:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(step("carry"), Some(Tactic::Carry(None)));
     }
 
     /// `cite <name>` reads a library name and writes it back, and the name may start

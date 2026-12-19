@@ -4764,12 +4764,44 @@ fn run_steps<'e>(
                 goal = first;
                 hyps = left_hyps;
             }
-            T::Carry => {
+            T::Carry(statement) => {
                 // The idiom `and_intro` then `and_elim_right`, as one step: the
                 // hypothesis ends up in the proof's hypotheses without being used,
                 // which is what a branch that does not need it has to do before
                 // `imp_intro` can discharge it.
-                let Some(h) = hyps.first().cloned() else {
+                //
+                // Written with a statement, the hypothesis kept is the one that IS
+                // that statement: the frame is positional, and inside a branch that
+                // assumed several things the first one is not the one the branch owes.
+                // Same handle `and_left` takes, and the same reason - `exists_elim`
+                // refuses a branch that does not assume the body at the fresh
+                // variable, and a branch that does not need the body has no other way
+                // to say so.
+                let h = match statement {
+                    None => hyps.first().cloned(),
+                    Some(written) => {
+                        let wanted = env
+                            .expand(written)
+                            .map_err(|e| format!("step {number} (`carry`): {e:?}"))?;
+                        hyps.iter().find(|h| **h == wanted || *h == written).cloned()
+                    }
+                };
+                let Some(h) = h else {
+                    if let Some(written) = statement {
+                        let wanted = env
+                            .expand(written)
+                            .map_err(|e| format!("step {number} (`carry`): {e:?}"))?;
+                        let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                        return Err(format!(
+                            "step {number} (`carry`): no hypothesis is {}; the frame holds {}",
+                            crate::show::show(&wanted),
+                            if shown.is_empty() {
+                                "nothing".to_string()
+                            } else {
+                                shown.join(", ")
+                            }
+                        ));
+                    }
                     return Err(format!(
                         "step {number} (`carry`): there is no hypothesis to keep"
                     ));
