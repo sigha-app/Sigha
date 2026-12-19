@@ -439,3 +439,7 @@ gf2_add_inverse	script	gf2_add_inverse	60	closed		every element has an additive 
 gf2_mul_inverse	script	gf2_mul_inverse	70	closed		every non-zero element has a multiplicative inverse in the carrier
 gf2_negation	script	gf2_negation	11	closed		x + 1 is the negation: 0 + 1 = 1 and 1 + 1 = 0
 gf2_or_polynomial	script	gf2_or_polynomial	91	closed		x + y + x*y is 0, 1, 1, 1 at the four pairs, which is OR
+pow_ge_one	script	pow_ge_one	121	closed		a power of something at least one is at least one, by induction with carry in the zero branch
+mul_mono	script	mul_mono	48	closed		multiplication monotone in both arguments at once, witness x*c + a*y + x*y
+pow_add	script	pow_add	60	closed		exponents add: b^(x+y) = b^x * b^y, by induction on x
+pow_ge_base	script	pow_ge_base	107	closed		a power of at least one at a positive exponent is at least the base, witness g*b

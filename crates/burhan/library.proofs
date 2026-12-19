@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 382 entries.
+# 386 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -7431,4 +7431,109 @@ steps:
   and_intro
   identity
   identity
+  identity
+
+=== pow_ge_one
+source: a power of something at least one is at least one: `1 <= b -> 1 <= b^e`, stated with its witness so the comparison is an equation. Induction on the exponent, and the two steps that make it work are `carry`, because the zero branch does not use the witness it was handed and `exists_elim` refuses a branch that does not assume the body, and the strong hypothesis at the predecessor with the witness `0`. The successor step is `b^S(k) = b^k * b = (1 + g)*(1 + f) = 1 + (g + f + g*f)`, which is why the witness is that sum. WHAT THIS DOES NOT SAY: it does not bound a power by anything except 1, and it needs its base to be at least 1 - at `b = 0` the statement is false for a positive exponent.
+state: closed steps=121 aux_vars=7
+script 1
+goal: forall e. forall b. (exists f. 1 + f = b) -> (exists g. 1 + g = b ^ e)
+steps:
+  induction
+  split e
+  intros
+  obtain f
+  carry (1 + f = b)
+  exists 0
+  identity
+  intros
+  have he : exists f. 1 + f = b
+    assumption
+  obtain f
+  carry (1 + f = b)
+  have w : exists k. S(e) + k = S(e)
+    exists 0
+    identity
+  have ihk : forall b. (exists f. 1 + f = b) -> (exists g. 1 + g = b ^ e)
+    all_elim e
+    imp_elim
+  have inst : exists g. 1 + g = b ^ e
+    all_elim b
+    imp_elim
+  obtain g
+  carry (1 + g = b ^ e)
+  have hg : b ^ e = 1 + g
+    symmetry
+    assumption
+  have hf : b = 1 + f
+    symmetry
+    assumption
+  exists (g + f + g*f)
+  rewrite right 1 + g = b ^ e
+  rewrite right 1 + f = b
+  identity
+
+=== mul_mono
+source: multiplication is monotone in BOTH arguments at once: `a <= b` and `c <= d` give `a*c <= b*d`, with the witness `x*c + a*y + x*y`. This is the two-premise form the library did not have - `mul_monotone` is the one-premise form with a fixed factor - and it is one `identity` once the two premises are substituted, because the gap of a product is a polynomial in the two gaps. WHAT THIS DOES NOT SAY: it is monotone for a product of two monotone factors and says nothing about a factor that is not monotone in its argument.
+state: closed steps=48 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (exists x. a + x = b) -> (exists y. c + y = d) -> (exists w. a*c + w = b*d)
+steps:
+  intros
+  obtain y
+  obtain x first
+  exists (x*c + a*y + x*y)
+  rewrite right a + x = b
+  rewrite right c + y = d
+  identity
+
+=== pow_add
+source: exponents add: `b^(x + y) = b^x * b^y`. Induction on `x`, and the successor step is the defining clause twice - `b^S(x+y) = b^(x+y) * b` on the left and `b^S(x) = b^x * b` on the right - after which the two sides differ only in the order of three factors. The strong hypothesis is used at the predecessor with the witness `0`. WHAT THIS DOES NOT SAY: the exponent has to be a natural written as a sum of two terms; nothing here multiplies two powers of different bases.
+state: closed steps=60 aux_vars=9
+script 1
+goal: forall x. forall y. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)
+steps:
+  induction
+  split x
+  intros
+  identity
+  intros
+  have w : exists k. S(x) + k = S(x)
+    exists 0
+    identity
+  have ih : forall y. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)
+    all_elim x
+    imp_elim
+  have inst : b ^ (x + y) = (b ^ x) * (b ^ y)
+    all_elim y
+    all_elim b
+    assumption
+  rewrite left b ^ (x + y) = (b ^ x) * (b ^ y)
+  identity
+
+=== pow_ge_base
+source: a power of at least one, at a positive exponent, is at least the base: `b >= 1` and `d >= 1` give `b^d >= b`. This is the entry the separation between `^` and `<=` was blocking: before it, no entry in the library had a power and a comparison in the same statement. The step is `b^d = b^S(e) = b^e * b` with `b^e = 1 + g`, so the witness is `g*b` and `b + g*b = (1+g)*b`. It spends `pow_ge_one` for the `1 + g`, which is why that entry exists. Two rewrites of the same equation are needed and not one: `rewrite` replaces one occurrence per step and the left side has two `b`s. WHAT THIS DOES NOT SAY: it does not compare two different powers, and it says nothing at a zero exponent - `b^0 = 1` is not at least `b` unless `b = 1`.
+state: closed steps=107 aux_vars=2
+script 1
+goal: forall b. forall d. (exists f. 1 + f = b) -> (exists e. 1 + e = d) -> (exists t. b + t = b ^ d)
+steps:
+  intros
+  have hb : exists f. 1 + f = b
+    assumption
+  have hd : exists e. 1 + e = d
+    assumption
+  obtain e
+  obtain f first
+  cite pow_ge_one
+  have inst : exists g. 1 + g = b ^ e
+    all_elim e
+    all_elim b
+    imp_elim
+  obtain g
+  carry (1 + g = b ^ e)
+  exists (g*b)
+  rewrite right 1 + e = d
+  rewrite right 1 + g = b ^ e
+  rewrite right 1 + f = b
+  rewrite right 1 + f = b
   identity
