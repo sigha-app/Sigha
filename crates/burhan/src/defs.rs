@@ -624,6 +624,133 @@ pub fn norm_z(a1: &Term, b1: &Term, a2: &Term, b2: &Term, n: &Term) -> Prop {
     Prop::Eq(n.clone() + negative, positive)
 }
 
+/// `EisMul(a, c, x)`: the product of the two signed pairs `a` and `c` is `x`.
+///
+/// A NAME FOR THE TWO EQUATIONS `signed_pair_product` ALREADY STATES, and not a
+/// new capability: the coordinates of the product are written the same way that
+/// entry writes them, one equation per coordinate, `positive + x` against
+/// `negative + x`. Nothing here computes; a caller that needs the product opens
+/// the relation's two equations.
+///
+/// What it does not say: it is not a function. The surface has no functions, so
+/// the product is a relation with the result as a parameter, and every use that
+/// wants the result names it.
+pub fn eis_mul(a: &[Term; 4], c: &[Term; 4], x: &[Term; 4]) -> Prop {
+    let real = Prop::Eq(
+        x[0].clone()
+            + (a[0].clone() * c[1].clone()
+                + a[1].clone() * c[0].clone()
+                + a[2].clone() * c[2].clone()
+                + a[3].clone() * c[3].clone()),
+        (a[0].clone() * c[0].clone()
+            + a[1].clone() * c[1].clone()
+            + a[2].clone() * c[3].clone()
+            + a[3].clone() * c[2].clone())
+            + x[1].clone(),
+    );
+    let omega = Prop::Eq(
+        x[2].clone()
+            + (a[0].clone() * c[3].clone()
+                + a[1].clone() * c[2].clone()
+                + a[2].clone() * c[1].clone()
+                + a[3].clone() * c[0].clone()
+                + a[2].clone() * c[2].clone()
+                + a[3].clone() * c[3].clone()),
+        (a[0].clone() * c[2].clone()
+            + a[1].clone() * c[3].clone()
+            + a[2].clone() * c[0].clone()
+            + a[3].clone() * c[1].clone()
+            + a[2].clone() * c[3].clone()
+            + a[3].clone() * c[2].clone())
+            + x[3].clone(),
+    );
+    Prop::And(Box::new(real), Box::new(omega))
+}
+
+/// `DvdEis(d, a)`: the pair `d` divides the pair `a`.
+///
+/// The quotient is four coordinates the relation does not name, which is the same
+/// shape `Dvd` has on the naturals: `exists q. d*q = a`, with the product written
+/// by [`eis_mul`] because it is a relation and not a term.
+pub fn dvd_eis(d: &[Term; 4], a: &[Term; 4]) -> Prop {
+    let q = [
+        Term::var("q1p"),
+        Term::var("q1m"),
+        Term::var("q2p"),
+        Term::var("q2m"),
+    ];
+    Prop::Exists(
+        "q1p".to_string(),
+        Box::new(Prop::Exists(
+            "q1m".to_string(),
+            Box::new(Prop::Exists(
+                "q2p".to_string(),
+                Box::new(Prop::Exists(
+                    "q2m".to_string(),
+                    Box::new(eis_mul(d, &q, a)),
+                )),
+            )),
+        )),
+    )
+}
+
+/// `GcdEis(d, a, b)`: `d` is a greatest common divisor of the pairs `a` and `b`.
+///
+/// THE GREATEST IS BY NORM AND NOT BY AN EQUATION, and that is the one place this
+/// differs from `Gcd` on the naturals. There `e + w = d` says `e` is no larger
+/// than `d`, because a natural is its own size. Here the divisor is defined only
+/// up to a unit - `d`, `omega*d` and `omega^2*d` all divide the same pairs and are
+/// all as great - so an equation would pick one of the three and be false of the
+/// other two. The order that is invariant is the norm: `ne <= nd`.
+///
+/// The comparison is `exists k. ne + k = nd`, which is `Le`, so the statement
+/// stays in the positive fragment and no negation appears.
+pub fn gcd_eis(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
+    let e = [
+        Term::var("e1p"),
+        Term::var("e1m"),
+        Term::var("e2p"),
+        Term::var("e2m"),
+    ];
+    let nd = Term::var("nd");
+    let ne = Term::var("ne");
+    let greatest = Prop::All(
+        "e1p".to_string(),
+        Box::new(Prop::All(
+            "e1m".to_string(),
+            Box::new(Prop::All(
+                "e2p".to_string(),
+                Box::new(Prop::All(
+                    "e2m".to_string(),
+                    Box::new(Prop::Imp(
+                        Box::new(dvd_eis(&e, a)),
+                        Box::new(Prop::Imp(
+                            Box::new(dvd_eis(&e, b)),
+                            Box::new(Prop::Exists(
+                                "ne".to_string(),
+                                Box::new(Prop::Exists(
+                                    "nd".to_string(),
+                                    Box::new(Prop::And(
+                                        Box::new(norm_z(&e[0], &e[1], &e[2], &e[3], &ne)),
+                                        Box::new(Prop::And(
+                                            Box::new(norm_z(&d[0], &d[1], &d[2], &d[3], &nd)),
+                                            Box::new(le(&ne, &nd)),
+                                        )),
+                                    )),
+                                )),
+                            )),
+                        )),
+                    )),
+                )),
+            )),
+        )),
+    );
+    Prop::And(
+        Box::new(dvd_eis(d, a)),
+        Box::new(Prop::And(Box::new(dvd_eis(d, b)), Box::new(greatest))),
+    )
+}
+
 /// `Composite(n)`: `n` is a product of two numbers greater than one.
 ///
 /// The two factors are existentials, and each bound is `S(1) <= a` - `1 < a`
@@ -874,6 +1001,38 @@ pub fn table() -> Defs {
             "NormZ",
             vec!["a1", "b1", "a2", "b2", "n"],
             norm_z(&v("a1"), &v("b1"), &v("a2"), &v("b2"), &v("n")),
+        ),
+        (
+            "EisMul",
+            vec![
+                "a1p", "a1m", "a2p", "a2m", "c1p", "c1m", "c2p", "c2m", "x1p", "x1m", "x2p",
+                "x2m",
+            ],
+            eis_mul(
+                &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
+                &[v("c1p"), v("c1m"), v("c2p"), v("c2m")],
+                &[v("x1p"), v("x1m"), v("x2p"), v("x2m")],
+            ),
+        ),
+        (
+            "DvdEis",
+            vec!["d1p", "d1m", "d2p", "d2m", "a1p", "a1m", "a2p", "a2m"],
+            dvd_eis(
+                &[v("d1p"), v("d1m"), v("d2p"), v("d2m")],
+                &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
+            ),
+        ),
+        (
+            "GcdEis",
+            vec![
+                "d1p", "d1m", "d2p", "d2m", "a1p", "a1m", "a2p", "a2m", "b1p", "b1m", "b2p",
+                "b2m",
+            ],
+            gcd_eis(
+                &[v("d1p"), v("d1m"), v("d2p"), v("d2m")],
+                &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
+                &[v("b1p"), v("b1m"), v("b2p"), v("b2m")],
+            ),
         ),
         ("Apart", vec!["a", "b", "k"], apart(&v("a"), &v("b"), &v("k"))),
         (
