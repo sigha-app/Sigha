@@ -835,6 +835,46 @@ substitution: 660 of `corner_arm_b`'s 722 steps are `rewrite`. Take
 `region_sharp_*` for the region written down, and take the substitution for the
 reason.
 
+**A citation costs three steps, whatever the entry cost.** Measured on
+`61415d35` with `./target/debug/burhan-script`: `corner_bound` is 211 steps as an
+entry, and citing it once costs 34, twice 37, four times 43; `corner_region` is
+46, and citing it once costs 34, twice 37, three times 40; `region_sharp_a` is 4,
+and citing it once costs 19, six times 31. The increment is three kernel steps
+per `cite` in all three rows, so the cited script is not re-run - an entry's own
+price is paid once, when it is proved, and every later use pays three steps for
+the theorem. Two consequences a reader should carry. Splitting a proof into
+entries is nearly free at the point of reuse, so a block that a second script
+needs should be an entry rather than a copy. And the three steps are the citation
+alone: the plumbing around it - one `all_elim` per binder, one `have` per inner
+arrow because `imp_elim` does not chain, one `imp_elim` per premise - is what a
+use costs on top, and a three-premise use of `corner_bound` cost 34 in total.
+
+### Two refusals that charge for spelling, measured 19 December 2026
+
+Both are refusals about the shape a term was written in rather than about the
+mathematics, and both cost a proof that has to work around them.
+
+**`assumption` is syntactic.** It matches a hypothesis only when the goal is the
+same tree. `(a+b)+c` against `a+(b+c)`, and `a+b` against `b+a`, both refuse with
+`no hypothesis states the goal` while the frame holds exactly the same equation.
+The workaround that works is `have` the reordering by `identity` and then
+`rewrite_in` it, and it costs 13 steps: 13 steps for an associativity, on a
+surface whose `identity` closes that same equation in three when it is the goal.
+A proof that needs four reorderings pays 52 for nothing.
+
+**`imp_elim` names the goal and not the difference.** When it refuses it prints
+`no hypothesis is an arrow into the goal, and none is an arrow whose consequent
+has the goal as an instance`, and the frame printed beside that message can hold
+the arrow whose consequent differs from the goal only in the spelling of the
+existential's binder or in `2*q` against `q+q`. Five attempts in one night went
+into guessing which of the two spellings the rule wanted. The message that would
+have ended it names the arrow's consequent and the goal side by side.
+
+The general form: a term is a tree here, and every rule that compares two terms
+compares trees, so a proof pays for the tree it wrote rather than for the
+statement it meant. `rewrite` matching a sub-polynomial is the exception, and it
+is the reason a named `rewrite` reaches where the bare one does not.
+
 ## A measurement record: the Z[ω] rounding lemma
 
 The library entry this was written for is not in the patch. The measurement is,
