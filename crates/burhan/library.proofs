@@ -2189,25 +2189,23 @@ steps:
   trans
 
 === eisenstein_divisor_of_parts_divides_remainder
-source: a divisor of the dividend and the divisor divides the remainder - the other half of the Euclidean step. IF `d` DIVIDES `alpha` AND `beta`, AND `alpha = beta*q + r`, THEN THE REMAINDER IS A MULTIPLE OF `d`, and the cofactor is written: `u - v*q`. THE CONCLUSION IS WRITTEN ADDITIVELY AND THAT IS NOT A WEAKENING OF THE STATEMENT, IT IS WHAT THE SURFACE CAN PROVE: `exists w. (d*w + beta*q = alpha)` says the remainder is `d*w` in the only form that avoids subtraction, and a caller holding the division equation cancels `beta*q` to read it as `d*w = r`. THE DIRECT FORM `exists w. d*w = r` WAS TRIED AND DOES NOT CLOSE, and the reason is measured: `rewrite` needs the hypothesis's side to be a sub-polynomial of the NORMALISED goal, and `d*v` inside `(d*v)*q` normalises to `d*q*v`, so `rewrite (d*v) = beta` refuses ('neither side of the normalised hypothesis `mul(d, v) = beta` is a sub-polynomial of the normalised goal'). WHAT WORKS INSTEAD: the goal is first written with the product distributed as `(d*u) - (d*v)*q + beta*q`, where `d*u` and `d*v` stand as written and both rewrites land, and the chain is closed by `trans`. WHAT THIS DOES NOT SAY: it says nothing about which of `beta` and `r` is smaller, and nothing about gcds.
-state: closed steps=55 aux_vars=5
+source: a divisor of the dividend and of the remainder's quotient: if `d` divides `alpha` and `beta` and `beta*q + r = alpha`, then the remainder is a multiple of `d`. THE STATEMENT IS IN SIGNED PAIRS: the quotient of the remainder is `wp - wm`, so the equation is `d*wp + beta*q = alpha + d*wm` and both witnesses are natural numbers. The earlier statement asked for one natural `w` with `d*w + beta*q = alpha`, and the only term that answers it is `u - v*q` - a witness with a minus sign, which `exists_intro` refuses. THE PROOF IS FOUR LINES: `obtain v` from the second divisor, the first divisor's own hypothesis re-stated by `assumption` so `obtain u` opens it, and then `wp = u`, `wm = v*q`. The two equations are `d*u = alpha` and `d*v = beta`, and the identity is `d*(v*q) = (d*v)*q` - one polynomial. TWO `have`s AND A `trans` AND NOT ONE `identity`: `identity` decides one frame equation at a time, and the goal needs both divisors at once. `h2` carries `d*v = beta` through the right side and `h1` carries `d*u = alpha` through the left. WHAT IT DOES NOT SAY: nothing about `r` beyond its own equation, and nothing about which divisor is larger.
+state: closed steps=44 aux_vars=5
 script 1
-goal: forall d. forall beta. forall q. forall r. forall alpha. ((beta*q + r = alpha) -> ((exists u. d*u = alpha) -> ((exists v. d*v = beta) -> (exists w. (d*w + beta*q = alpha)))))
+goal: forall d. forall beta. forall q. forall r. forall alpha. ((beta*q + r = alpha) -> ((exists u. d*u = alpha) -> ((exists v. d*v = beta) -> (exists wp. exists wm. (d*wp + beta*q = alpha + d*wm)))))
 steps:
   intros
   obtain v
   have ha : (exists u. d*u = alpha)
     assumption
   obtain u
-  exists (u - v*q)
-  have h1 : (d*(u - v*q) + beta*q = (d*u) - (d*v)*q + beta*q)
+  exists u
+  exists (v*q)
+  have h2 : (alpha + d*(v*q) = alpha + beta*q)
     identity
-  have h2 : ((d*u) - (d*v)*q + beta*q = alpha)
-    rewrite (d*u) = alpha
-    rewrite (d*v) = beta
+  have h1 : (d*u + beta*q = alpha + beta*q)
     identity
   trans
-
 === eisenstein_seven_splits
 source: 7 splits in Z[w]. It is 1 mod 3, and 7 = (3 + w)*(2 - w), where the two factors are conjugates: the conjugate of 3 + w is 3 + w*w, which is 2 - w because w*w = -1 - w. With that same rule the product's coordinates are the multiplication rule's, a*c - b*d and a*d + b*c - b*d, at (a, b) = (3, 1) and (c, d) = (2, -1): the first is 3*2 + 1*1, because -b*d is +1*1 when d is negative, and the second is -3*1 + 1*2 + 1*1, which vanishes because its two contributions are equal - that equality is the second conjunct, since a coordinate that vanishes has no numeral to be equal to. The third conjunct is the norm of the two factors, 3*3 - 3*1 + 1*1 and 2*2 + 2*1 + 1*1, and they are equal at 7, which is the split stated as a norm: 7 = N(3 + w) = (3 + w)*(2 - w). Every side here is a numeral, so each conjunct is an arithmetic identity and the entry is one constant fact rather than a family - what it is not is a rearrangement, because the coordinates and the norm are computed out from the rule rather than asserted. N(7) = 49 = 7*7 follows from the third conjunct and is not a fourth: 49 = 49 states nothing the equality of the two norms has not already said.
 state: closed steps=5 aux_vars=0
