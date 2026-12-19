@@ -58,7 +58,7 @@ assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; 
 assoc_right	term	(a + b) + c			assoc_left	the same sum written right-associated; must print the same canonical and scope lines as assoc_left
 le_refl	script	le_refl	3	closed		forall a. exists k. a + k = a - a <= a, the law `order::le_refl` used to build by hand
 add_zero	script	add_zero	2	closed		forall a. a + 0 = a - the law `kernel::add_zero`, which the test used to assert by hand
-le_antisym_open	search	gates/laws-statements.tsv		open	O2	forall a. forall b. forall k. forall j. a + k = b -> b + j = a -> a = b - the law the round found no sequence for
+le_antisym_open	search	gates/laws-statements.tsv		open	O2	forall a. forall b. forall k. forall j. a + k = b -> b + j = a -> a = b - no sequence in the default alphabet at depth 6 (198 nodes), and NOT a claim that no sequence exists: with `cases` in the alphabet the same goal closes in five sequences at depth 6, so this row measures the alphabet without `cases` and says which alphabet it means
 zero_add	script	16_zero_add	2	closed		forall n. 0 + n = n
 mul_one	script	17_mul_one	2	closed		forall n. n * 1 = n
 mul_zero	script	18_mul_zero	2	closed		forall n. n * 0 = 0
