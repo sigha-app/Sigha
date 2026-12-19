@@ -2026,6 +2026,48 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
 /// this kernel does not have. The direction that shrinks the term comes first, so
 /// both sides of a goal are pulled towards the same normal form instead of one
 /// side being pushed away from it.
+/// Whether two terms are the same polynomial.
+///
+/// The frame carries a hypothesis in the form the kernel normalised it to, and a script
+/// writes the equation the way it reads: `R1p - R1m = (p + Xm) - Xp` in the source is
+/// `R1p + Xp = (p + Xm) + R1m` in the frame, the same equation rearranged. `identity`
+/// decides that question for a goal, so it decides it here too - one rule, one answer.
+fn same_polynomial(env: &Env, a: &Term, b: &Term) -> bool {
+    a == b || identity(env, &Prop::Eq(a.clone(), b.clone())).is_ok()
+}
+
+/// The frame's equation that states `want`, as the frame states it.
+///
+/// Exact first, because that is the step a reader wrote and it should keep its meaning;
+/// then up to the polynomial normalisation, which is the case a rearranged spelling is.
+fn find_equation(env: &Env, hyps: &[Prop], want: &Prop) -> Option<Prop> {
+    if let Some(h) = hyps.iter().rev().find(|h| **h == *want) {
+        return Some(h.clone());
+    }
+    let Prop::Eq(want_l, want_r) = want else {
+        return None;
+    };
+    // `a = b` and `c = d` are the same equation when `a + d` and `c + b` are the same
+    // polynomial: adding the far side to each side of one equation is a rearrangement
+    // of it and nothing else. Comparing the sides one at a time is not enough -
+    // `R1p - R1m = (p + Xm) - Xp` and `R1p + Xp = (p + Xm) + R1m` share no side - and
+    // that is the case this fallback exists for.
+    hyps.iter()
+        .rev()
+        .find(|h| match h {
+            Prop::Eq(l, r) => {
+                (same_polynomial(env, l, want_l) && same_polynomial(env, r, want_r))
+                    || same_polynomial(
+                        env,
+                        &Term::add(l.clone(), want_r.clone()),
+                        &Term::add(want_l.clone(), r.clone()),
+                    )
+            }
+            _ => false,
+        })
+        .cloned()
+}
+
 fn frame_rewrites(hyps: &[Prop]) -> Vec<(Prop, Term, Term, bool)> {
     let mut out = Vec::new();
     for h in hyps {
@@ -5093,7 +5135,7 @@ fn after_the_close(
                     ),
                     _ => String::new(),
                 };
-                let Some(_h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
+                let Some(stated) = find_equation(env, &hyps, &want) else {
                     let frame: Vec<String> = hyps
                         .iter()
                         .filter_map(|h| match h {
@@ -5118,6 +5160,13 @@ fn after_the_close(
                             frame.join("; ")
                         }
                     ));
+                };
+                // The equation the frame states, which is the written one when the
+                // spelling matches and the rearranged one when it does not: the goal
+                // carries the frame's form, so that is the side the search can find.
+                let (left, right) = match &stated {
+                    Prop::Eq(l, r) => (l.clone(), r.clone()),
+                    _ => (left.clone(), right.clone()),
                 };
                 let (new_goal, build) =
                     sub_polynomial_rewrite(env, &left, &right, &goal, number, named_side)?;
