@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 472 entries.
+# 473 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -11445,3 +11445,41 @@ steps:
   symmetry (a*xx + d = rd*yy)
   rewrite rd*yy = a*xx + d
   identity
+
+=== no_small_divisor
+state: closed steps=135 aux_vars=1
+script 1
+goal: forall d. (Le(2, d) /\ Le(d, S(0))) -> False
+steps:
+  intros
+  and_left (Le(2, d) /\ Le(d, S(0)))
+  and_right (Le(2, d) /\ Le(d, S(0)))
+  have hLd : (Le(d, S(0)))
+    assumption
+  obtain w
+  have hL2 : (Le(2, d))
+    assumption
+  obtain k
+  cite case_split
+  all_elim w
+  or_elim
+  rewrite_in (w = 0)
+  norm
+  have hc : (2 + k = S(0))
+    rewrite 2 + k = d
+    assumption
+  no_confusion
+  obtain w0
+  rewrite_in (w = S(w0))
+  have hinj : (d + w0 = 0)
+    no_confusion
+  have hz : (d = 0 /\ w0 = 0)
+    cite sum_two_zero
+    all_elim d
+    all_elim w0
+    imp_elim
+  and_left (d = 0 /\ w0 = 0)
+  have hc2 : (2 + k = 0)
+    rewrite 2 + k = d
+    assumption
+  no_confusion
