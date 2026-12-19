@@ -313,3 +313,4 @@ divmod_branch_omega_squared	script	divmod_branch_omega_squared	24	closed		the ro
 divmod_branch_omega	script	divmod_branch_omega	26	closed		the other rotation over the pair, no norm
 eisenstein_conj_pair	script	eisenstein_conj_pair	9	closed		conjugation as a pair of signed pairs, no subtraction
 eisenstein_preimage	script	eisenstein_preimage	113	closed		the preimage: the product of two pairs reduced in both coordinates
+common_divisor_remainder_step	script	common_divisor_remainder_step	79	closed		the hard direction of the divisor-divides-the-remainder step, in the signed form of divisibility, because the plain witness needs a subtraction the surface refuses
