@@ -64,6 +64,21 @@ pub enum Ty {
     Named(String, Vec<Ty>),
     /// `a -> b`.
     Arrow(Box<Ty>, Box<Ty>),
+    /// `Prop`: the layer's sort.
+    ///
+    /// A constructor argument may be a proposition, and it may not stand in the
+    /// domain of an arrow in one: a proposition on the left of an arrow is a
+    /// negative occurrence, and it is refused the way `SelfType` there is. The base
+    /// kernel has no `Prop` at all - `data.rs`'s own doc says so - and this variant
+    /// exists for the layer's two rules to have something to be about.
+    Prop,
+    /// `Quot(A, r)`: the layer's type former, the classes of `A` under the
+    /// relation `r`.
+    ///
+    /// `r` is a name, not a type: a relation is a proposition the environment
+    /// defines, and what a type can carry here is its name. The type is positive in
+    /// `A` and has no other argument to be negative in.
+    Quot(Box<Ty>, String),
 }
 
 impl Ty {
@@ -71,7 +86,8 @@ impl Ty {
     pub fn mentions_self(&self) -> bool {
         match self {
             Ty::SelfType => true,
-            Ty::Nat | Ty::Param(_) => false,
+            Ty::Nat | Ty::Param(_) | Ty::Prop => false,
+            Ty::Quot(inner, _) => inner.mentions_self(),
             Ty::Named(_, args) => args.iter().any(Ty::mentions_self),
             Ty::Arrow(a, b) => a.mentions_self() || b.mentions_self(),
         }
@@ -92,6 +108,8 @@ impl Ty {
                 }
             }
             Ty::Arrow(a, b) => format!("{} -> {}", a.show(), b.show()),
+            Ty::Prop => "Prop".to_string(),
+            Ty::Quot(inner, rel) => format!("Quot({}, {rel})", inner.show()),
         }
     }
 }
@@ -212,7 +230,25 @@ impl Signature {
                 }
                 Ok(())
             }
+            // A proposition is a type a constructor may take, and it is positive
+            // here because an argument position is a positive position.
+            Ty::Prop => Ok(()),
+            Ty::Quot(inner, _) => {
+                if inner.mentions_self() {
+                    return Err(format!(
+                        "`{}` occurs inside `Quot` in a constructor argument of `{}`, which is a nested inductive type",
+                        self.name, self.name
+                    ));
+                }
+                self.check_arg(inner, earlier)
+            }
             Ty::Arrow(a, b) => {
+                if matches!(a.as_ref(), Ty::Prop) {
+                    return Err(format!(
+                        "`Prop` is in the domain of an arrow in a constructor argument of `{}`, which is a negative occurrence",
+                        self.name
+                    ));
+                }
                 if a.mentions_self() {
                     return Err(format!(
                         "`{}` occurs in the domain of an arrow in a constructor argument, which is a negative occurrence",
@@ -503,6 +539,17 @@ fn free_names(e: &Term, out: &mut Vec<String>) {
         Term::Lit(_) => {}
         Term::Succ(a) => free_names(a, out),
         Term::Neg(a) => free_names(a, out),
+        // The binder is bound in its own body: the body's names are free here, and
+        // the binder is not one of them.
+        Term::Lam(n, a) => {
+            let mut inner = Vec::new();
+            free_names(a, &mut inner);
+            for v in inner {
+                if v != **n && !out.contains(&v) {
+                    out.push(v);
+                }
+            }
+        }
         _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
             free_names(f, out);
             for a in args {
@@ -526,6 +573,7 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => self_calls(a, name, out),
         Term::Neg(a) => self_calls(a, name, out),
+        Term::Lam(_, a) => self_calls(a, name, out),
         _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self_calls(a, name, out);
             self_calls(b, name, out);
         }
@@ -673,6 +721,9 @@ impl Env {
             }
             Term::Succ(a) => self.check_term_allow(a, allow),
             Term::Neg(a) => self.check_term_allow(a, allow),
+            // A binder binds a variable, and a variable is always a term here; the
+            // body is checked like any other term.
+            Term::Lam(_, a) => self.check_term_allow(a, allow),
             _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, b) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); self.check_term_allow(a, allow)?;
                 self.check_term_allow(b, allow)
             }
@@ -717,9 +768,33 @@ impl Env {
                 sigha_base::law!(catchall);
                 Ok(e.clone())
             }
-            _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); Ok(Term::apply(self.normalize_in(f, fuel)?, args.iter()
-                    .map(|a| self.normalize_in(a, fuel))
-                    .collect::<Result<Vec<Term>, Error>>()?)) },
+            // A binder normalises under its own name: the body is a term and the
+            // binder is a name, so nothing here looks the name up or captures it.
+            Term::Lam(n, a) => Ok(Term::Lam(n.clone(), Box::new(self.normalize_in(a, fuel)?))),
+            // An application whose head normalises to a binder is beta: the
+            // argument takes the binder's place in the body, and the result is
+            // normalised in turn. This is the layer's only reduction, and it is here
+            // because a binder is a function and applying a function is
+            // substitution. An environment that holds no binder never takes this
+            // path: the head normalises to whatever it was.
+            _ if apply_parts(e).is_some() => {
+                let (f, args) = apply_parts(e).unwrap();
+                let head = self.normalize_in(f, fuel)?;
+                if let Term::Lam(n, body) = head {
+                    let mut applied = (*body).clone();
+                    for a in args {
+                        let value = self.normalize_in(a, fuel)?;
+                        applied = crate::kernel::subst_in_term(&applied, &n, &value);
+                    }
+                    return self.normalize_in(&applied, fuel);
+                }
+                Ok(Term::apply(
+                    head,
+                    args.iter()
+                        .map(|a| self.normalize_in(a, fuel))
+                        .collect::<Result<Vec<Term>, Error>>()?,
+                ))
+            }
             Term::Succ(a) => {
                 // A numeral is the successor iterated, which is the kernel's own
                 // `succ_lit`: folding it here is what makes `S(S(0))` and `2` one

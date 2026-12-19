@@ -33,6 +33,10 @@ use std::path::Path;
 /// because a heading that swallows everything is not a classification.
 const AREAS: &[(&str, &[&str])] = &[
     (
+        "Real",
+        &["real_"],
+    ),
+    (
         "Refutation",
         &["refute_", "no_cube_is_two"],
     ),
@@ -174,6 +178,10 @@ struct Entry {
     body: String,
     source: Option<String>,
     stated_steps: Option<usize>,
+    /// Whether the entry asked for the layer. An entry that did runs in
+    /// `Env::nat_with_layer()`; every entry that did not runs in `Env::nat()`, which
+    /// is the environment the twenty-four rules live in.
+    layer: bool,
 }
 
 fn entries(text: &str) -> Vec<Entry> {
@@ -189,6 +197,7 @@ fn entries(text: &str) -> Vec<Entry> {
                 body: String::new(),
                 source: None,
                 stated_steps: None,
+                layer: false,
             });
             continue;
         }
@@ -205,6 +214,10 @@ fn entries(text: &str) -> Vec<Entry> {
             continue;
         }
         if line.starts_with("why: ") {
+            continue;
+        }
+        if line.trim() == "layer: on" {
+            entry.layer = true;
             continue;
         }
         entry.body.push_str(line);
@@ -326,7 +339,8 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
     }
-    let env = burhan::kernel::Env::nat();
+    let base = burhan::kernel::Env::nat();
+    let layered = burhan::kernel::Env::nat_with_layer();
     let mut rows: Vec<(String, String, usize, Option<String>)> = Vec::new();
     let mut failures: Vec<String> = Vec::new();
     for entry in &entries {
@@ -338,7 +352,8 @@ pub fn run(args: &[String]) -> i32 {
             continue;
         };
         let _ = area;
-        let theorem = match burhan::kernel::run_script(&env, &entry.body) {
+        let env = if entry.layer { &layered } else { &base };
+        let theorem = match burhan::kernel::run_script(env, &entry.body) {
             Ok(theorem) => theorem,
             Err(e) => {
                 failures.push(format!("{}: the steps do not build a theorem: {e}", entry.name));

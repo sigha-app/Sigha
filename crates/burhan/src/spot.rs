@@ -62,6 +62,8 @@ pub fn eval(term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
         Term::Name(name) if name == "zero" => Some(0),
         Term::Succ(inner) => Some(eval(inner, point, vars)? + 1),
         Term::Neg(inner) => Some(-eval(inner, point, vars)?),
+        // A binder is not arithmetic: this reader has no number for one.
+        Term::Lam(..) => None,
         Term::App(head, args) => {
             let Term::Name(name) = head.as_ref() else {
                 return None;

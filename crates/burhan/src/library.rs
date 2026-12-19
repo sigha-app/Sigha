@@ -40,10 +40,34 @@ pub fn script_in(library: &str, name: &str) -> Option<String> {
         .lines()
         .skip(1)
         .filter(|l| {
-            !l.starts_with("source: ") && !l.starts_with("state: ") && !l.starts_with("why: ")
+            !l.starts_with("source: ")
+                && !l.starts_with("state: ")
+                && !l.starts_with("why: ")
+                && !l.starts_with("layer: ")
         })
         .collect();
     Some(body.join("\n") + "\n")
+}
+
+/// Whether an entry asked for the layer: the `layer: on` header line.
+///
+/// The layer is not in the environment the library is checked in, so an entry
+/// that uses a rule of `LAYER` has to say so, and this is where it says it. The
+/// word is the whole of the flag: an entry without the line runs in `Env::nat()`,
+/// where the twenty-four rules are and the layer is off.
+pub fn layer_on(name: &str) -> bool {
+    layer_on_in(include_str!("../library.proofs"), name)
+}
+
+/// The same read over a library handed in.
+pub fn layer_on_in(library: &str, name: &str) -> bool {
+    let Some(entry) = library
+        .split("=== ")
+        .find(|e| e.starts_with(name) && starts_an_entry(&e[name.len()..]))
+    else {
+        return false;
+    };
+    entry.lines().any(|l| l.trim() == "layer: on")
 }
 
 #[cfg(test)]

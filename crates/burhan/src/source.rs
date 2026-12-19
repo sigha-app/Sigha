@@ -167,6 +167,13 @@ pub enum Term {
     /// The pair is display: the equation between naturals is the whole meaning,
     /// and `z_intro`/`z_elim` are its two directions.
     ZEq(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
+    /// `\\x. b`: a binder, the layer's node.
+    ///
+    /// The surface has one sort of term and no function type, so a binder is
+    /// written where a term is written and read as the kernel's `Lam`. It is the
+    /// node a quotient's eliminator has to be given, and nothing else in the
+    /// surface builds one: no rule of the twenty-four reads it.
+    Lam(String, Box<Term>),
     /// `match x with | c(a, b) => ...`: the one case form. It eliminates a value
     /// of a declared inductive type, and the elaborator turns it into a
     /// `data::Fn`, which is where the recursion is checked by construction.
@@ -211,6 +218,21 @@ pub enum Tactic {
     /// = S(S(k))`: `norm` turns the goal's left side into `S(S(u) + a)` and this
     /// step takes the successor of the hypothesis.
     SuccCongr,
+    /// `quot_sound <relation>`: the layer's first rule, `quot(a) = quot(b)` from
+    /// `r(a, b)`.
+    ///
+    /// It refuses unless the environment switched the layer on, and no entry in
+    /// the library does: a script that writes this word in the tree's environment
+    /// is told the layer is off, by name.
+    QuotSound(String),
+    /// `quot_lift <relation>`: the layer's second rule, `lift(f, x) = lift(f, y)`
+    /// at the two classes from the respect statement for `f`.
+    QuotLift(String),
+    /// `quot_lift_compute`: the layer's third rule, `lift(f, quot(a)) = f(a)`.
+    ///
+    /// The computation rule: without it a proof can say two lifts are equal and
+    /// never what a lift is.
+    QuotLiftCompute,
     /// `no_confusion`: close a `False` goal from a hypothesis that is an equation
     /// between two different constructors, reducing both sides first.
     ///
@@ -698,6 +720,7 @@ fn encode_term(term: &Term) -> String {
             _ => format!("({} + {})", encode_term(left), encode_term(right)),
         },
         Term::Neg(inner) => format!("(-{})", encode_term(inner)),
+        Term::Lam(name, body) => format!("(\\{name}. {})", encode_term(body)),
         Term::Mul(left, right) => format!("({} * {})", encode_term(left), encode_term(right)),
         Term::Pow(left, right) => format!("({} ^ {})", encode_term(left), encode_term(right)),
         Term::Succ(inner) => format!("S({})", encode_term(inner)),
@@ -751,6 +774,9 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Assumption => "assumption".into(),
         Tactic::Identity => "identity".into(),
         Tactic::SuccCongr => "succ_congr".into(),
+        Tactic::QuotSound(rel) => format!("quot_sound {rel}"),
+        Tactic::QuotLift(rel) => format!("quot_lift {rel}"),
+        Tactic::QuotLiftCompute => "quot_lift_compute".into(),
         Tactic::Rewrite => "rewrite".into(),
         Tactic::RewriteOn(a, b) => format!("rewrite {} = {}", encode_term(a), encode_term(b)),
         Tactic::RewriteOnSide(left, a, b) => format!(
@@ -1273,6 +1299,19 @@ fn parse_atom(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     if c.keyword("match") {
         return parse_match(c);
     }
+    // `\\x. body`: a binder binds one name, and its body is a whole term, so it
+    // reaches as far as the parenthesis around it.
+    if c.peek() == Some('\\') {
+        c.advance();
+        let (name, _) = c.ident()?;
+        c.skip_space();
+        if c.peek() != Some('.') {
+            return Err(c.error("a binder is written `\\x. <term>`"));
+        }
+        c.advance();
+        let body = parse_term(c)?;
+        return Ok(Term::Lam(name, Box::new(body)));
+    }
     match c.peek() {
         Some('(') => {
             c.advance();
@@ -1494,6 +1533,17 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "assumption" => tactics.push(Tactic::Assumption),
             "identity" => tactics.push(Tactic::Identity),
             "succ_congr" => tactics.push(Tactic::SuccCongr),
+            "quot_sound" => {
+                c.skip_space();
+                let (rel, _) = c.ident()?;
+                tactics.push(Tactic::QuotSound(rel));
+            }
+            "quot_lift" => {
+                c.skip_space();
+                let (rel, _) = c.ident()?;
+                tactics.push(Tactic::QuotLift(rel));
+            }
+            "quot_lift_compute" => tactics.push(Tactic::QuotLiftCompute),
             "exists" => tactics.push(Tactic::Exists(parse_term(c)?)),
             "obtain" => {
                 let (fresh, _) = c.ident()?;

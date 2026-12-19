@@ -62,6 +62,9 @@ pub fn sort_of(term: &STerm) -> Sort {
         STerm::Ident(name) if name == "False" => Sort::Prop,
         // A sign is a term of the naturals: `-a` is a number, not a statement.
         STerm::Neg(_) => Sort::Nat,
+        // A binder is a term of the surface's one sort: there is no function type
+        // here, so what a binder denotes is a term and not a proposition.
+        STerm::Lam(_, _) => Sort::Nat,
         _ => Sort::Nat,
     }
 }
@@ -133,6 +136,12 @@ pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Ter
         // The sign is a term in the kernel too, so this is a lowering and not a
         // decision: what `-a` means to a proof is `poly_of`'s business.
         STerm::Neg(inner) => Ok(Term::Neg(Box::new(expr_with(inner, env, self_name)?))),
+        // A binder is a lowering and not a decision: the kernel has the node, and
+        // what it means to a proof is beta's business.
+        STerm::Lam(name, body) => Ok(Term::Lam(
+            name.as_str().into(),
+            Box::new(expr_with(body, env, self_name)?),
+        )),
         STerm::Succ(inner) => Ok(Term::succ(expr_with(inner, env, self_name)?)),
         STerm::App(head, args) => match head.as_ref() {
             STerm::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::call(
@@ -522,6 +531,7 @@ pub fn show_term(term: &STerm) -> String {
             _ => format!("({} + {})", show_term(left), show_term(right)),
         },
         STerm::Neg(inner) => format!("(-{})", show_term(inner)),
+        STerm::Lam(name, body) => format!("(\\{name}. {})", show_term(body)),
         STerm::Mul(left, right) => format!("({} * {})", show_term(left), show_term(right)),
         STerm::Pow(left, right) => format!("({} ^ {})", show_term(left), show_term(right)),
         STerm::Succ(inner) => format!("S({})", show_term(inner)),
