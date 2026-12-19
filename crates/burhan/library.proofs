@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 256 entries.
+# 257 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4259,3 +4259,20 @@ steps:
   and_intro
   assumption
   assumption
+
+=== common_divisor_remainder_step
+source: a common divisor of the divisor and the dividend divides the remainder, stated in the signed form of divisibility because the plain form refuses. `d|z` is `exists wm. exists wp. z + d*wm = d*wp`, that is `z = d*(wp - wm)`, so the witness is a pair and never a subtraction. THE PLAIN FORM AND WHY IT FAILS, measured: with `d|z` as a single product witness `exists w. z = d*w`, the direction `d|beta` and `d|alpha` give `d|r` needs the witness `v - q*u`, and the surface refuses it with `a difference is one side of an integer equality: write `a - b = c - d``. The other direction, `d|r` and `d|alpha` give `d|beta`, is 54 steps with the plain witness `q*u + v` and needs no signed form. WHAT THIS ENTRY IS: the hard direction only, in the signed form, at 79 steps. WHAT IT DOES NOT SAY: it does not say the signed form is free elsewhere. The easy direction is cheaper unsigned, and a caller that only needs that direction should not pay for this one.
+state: closed steps=79 aux_vars=7
+script 1
+goal: forall d. forall al. forall be. forall r. forall q. forall u. forall v. (al = d*u) -> (be = q*al + r) -> (be = d*v) -> (exists wm. (exists wp. (r + d*wm = d*wp)))
+steps:
+  intros
+  exists (q*u)
+  exists v
+  have hb : (d*v = be)
+    symmetry
+    assumption
+  rewrite d*v = be
+  rewrite be = q*al + r
+  rewrite al = d*u
+  identity
