@@ -457,6 +457,18 @@ pub enum Tactic {
     /// `induction_on` behind the scenes. It changes no existing measurement,
     /// because `cases` keeps its own path.
     SplitOn(String),
+    /// `reduce`: put the last equation in constructor form, in place.
+    ///
+    /// The surface can prove `2 + k = S(S(k))` and then not use it: `assumption`
+    /// does not convert `add(2, k)` to `S(S k)`, `rewrite_in` leaves the frame
+    /// with a hypothesis `no_confusion` does not pick up, and `trans` will not
+    /// chain through the conversion. The word every "this premise contradicts
+    /// zero" case needs is the smallest one: normalise both sides of the last
+    /// hypothesis to the normal form `identity` already decides with, and put the
+    /// result back in the frame, so `no_confusion` reads it as the constructor
+    /// clash it is. It changes no existing word, and an entry that does not use it
+    /// measures exactly as before.
+    ReduceHyp,
     /// `induction`: a universal goal is proved by strong induction on its variable.
     ///
     /// The word builds the step the rule wants - `all n. (all m. m < n -> p[m]) -> p`
@@ -732,6 +744,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Cases => "cases".into(),
         Tactic::CasesOn(name) => format!("cases {name}"),
         Tactic::SplitOn(name) => format!("split {name}"),
+        Tactic::ReduceHyp => "reduce".into(),
         Tactic::Induction => "induction".into(),
     }
 }
@@ -1478,6 +1491,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
             "carry" => tactics.push(Tactic::Carry),
+            "reduce" => tactics.push(Tactic::ReduceHyp),
             "split" => {
                 // `split <var>`: the constructor split at the constructors. The
                 // variable is written down because the word needs one.

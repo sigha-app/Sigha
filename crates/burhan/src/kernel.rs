@@ -4804,6 +4804,55 @@ fn run_steps<'e>(
                     }
                 }
             }
+            T::ReduceHyp => {
+                // The last equation, in constructor form, in place. The frame
+                // keeps the reduced statement and the builder converts it back:
+                // `a = b` is `a' = b'` because `identity` decides `a = a'` and
+                // `b = b'`, so the branch's proof of the goal under `a' = b'` is
+                // the proof under `a = b` with one `trans` in front of it.
+                let Some(h) = hyps.last().cloned() else {
+                    return Err(format!(
+                        "step {number} (`reduce`): there is no hypothesis to reduce"
+                    ));
+                };
+                let (a, b) = match &h {
+                    Prop::Eq(a, b) => (a.clone(), b.clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`reduce`): the last hypothesis is not an equation: {h:?}"
+                        ))
+                    }
+                };
+                let reduce_term = |t: &Term| -> Result<Term, Error> {
+                    match poly_of("add", "mul", t) {
+                        Some(p) => Ok(poly_to_term(&p)),
+                        None => Ok(t.clone()),
+                    }
+                };
+                let (a2, b2) = (
+                    reduce_term(&a).map_err(|e| format!("step {number}: {e:?}"))?,
+                    reduce_term(&b).map_err(|e| format!("step {number}: {e:?}"))?,
+                );
+                let reduced = Prop::Eq(a2.clone(), b2.clone());
+                if reduced == h {
+                    return Err(format!(
+                        "step {number} (`reduce`): the last hypothesis is already in constructor form: {h:?}"
+                    ));
+                }
+                hyps.pop();
+                hyps.push(reduced.clone());
+                let original = h.clone();
+                builds.push(Box::new(move |t| {
+                    let assumed = assume(env, &original)?;
+                    let id_a = identity(env, &Prop::Eq(a.clone(), a2.clone()))?;
+                    let id_b = identity(env, &Prop::Eq(b.clone(), b2.clone()))?;
+                    let back_a = sym(env, &id_a)?;
+                    let mid = trans(env, &back_a, &assumed)?;
+                    let joined = trans(env, &mid, &id_b)?;
+                    let arrow = imp_intro(env, &reduced, &t)?;
+                    imp_elim(env, &arrow, &joined)
+                }));
+            }
             T::SplitOn(named) => {
                 // The split that keeps the constructor in the goal. The two
                 // branches are the goal at `0` and at `S v` with the frame's
