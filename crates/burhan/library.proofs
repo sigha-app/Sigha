@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 264 entries.
+# 265 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4763,4 +4763,16 @@ steps:
   obtain kk
   exists kk
   rewrite S(b) + kk = a
+  identity
+
+=== remainder_product_bound
+source: a remainder below the divisor keeps the product below the next multiple: `S(r) + k = b` gives `S(b*q + r) + j = b*S(q)`, with `j` the same `k`. THE WHOLE PROOF IS ONE `subst`: substituting `b` by `S(r) + k` in the goal leaves `S((S(r) + k)*q + r) + k = (S(r) + k)*S(q)`, which is one polynomial, so `identity` closes it in a single step. THE `have`-AND-`rewrite` ROUTE IS REFUSED AND THAT IS THE MEASUREMENT: the surface canonicalises the hypothesis to `add(S(r), k) = b`, a `have` restating the goal in the shape the rewrite needs is discharged by composition against that canonical form, and the composition refuses with "the term being replaced does not occur on that side" - so the sum is reshaped by SUBSTITUTION, not by rewriting. THE DISTRIBUTION IS FREE: `b*S(q)` reduces to `b*q + b` in the kernel, so no distribution lemma is spent. WHAT THIS DOES NOT SAY: nothing about the quotient, nothing about `<=`, and nothing about what happens when the remainder is not below the divisor.
+state: closed steps=12 aux_vars=3
+script 1
+goal: forall b. forall q. forall r. ((exists k. S(r) + k = b) -> (exists j. S(b*q + r) + j = b*S(q)))
+steps:
+  intros
+  obtain kk
+  exists kk
+  subst b = S(r) + kk
   identity
