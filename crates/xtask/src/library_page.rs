@@ -114,6 +114,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "parallelogram_",
             "doubled_area_row",
             "doubled_by_strong_induction",
+            "volume_",
             "pythagoras",
             "three_quarters_squares",
             "square_bound_pair",

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 426 entries.
+# 428 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -758,6 +758,29 @@ goal: forall s. forall a. forall A2. DoubledArea(7*s, a, A2) -> A2 = s*a + (s*a 
 steps:
   intros
   rewrite A2 = (7*s)*a
+  identity
+
+=== volume_box
+source: the box with the three lengths `w`, `h` and `d`, and the volume `V = w*h*d`. The volume is named by an equation and not by a definition: the surface has no `Volume` row and does not need one, because a value it cannot write as a term is written as one side of an equation, which is how `DoubledArea` itself is written. The base is the `w` by `d` rectangle, whose doubled area the table's row gives as `A2 = w*d`, and the volume is that base times the height: `V = A2*h`. The two rewrites put the row's product and the height in place and `identity` closes, so the content is the associativity that lets three lengths be multiplied in any order. This is the entry that says a product of three lengths is already a natural: nothing here is halved, and the only doubled quantity is the base the row names.
+state: closed steps=36 aux_vars=5
+script 1
+goal: forall w. forall h. forall d. forall A2. forall V. DoubledArea(w, d, A2) -> V = A2*h -> V = w*h*d
+steps:
+  intros
+  rewrite V = A2*h
+  rewrite A2 = w*d
+  identity
+
+=== volume_prism
+source: the prism whose base is not a rectangle: `A` is the base's area and `A2` its double, `V = A*h` is the volume and `V2` its double, and what the entry states is that doubling the volume is doubling the base and multiplying by the height, `V2 = A2*h`. The doubled form is the one the surface can write: there is no division, so a statement about the halved quantities would name values that need not be natural. The content is distributivity, `(A + A)*h = A*h + A*h`, and the three rewrites are what put the premises into the goal. Nothing about the base's shape is used, which is the point of stating it at the doubled area rather than at a polygon: this is the step from a rectangle's base to any base, and the shoelace entries are what supply the doubled area of a particular one.
+state: closed steps=53 aux_vars=5
+script 1
+goal: forall A. forall h. forall V. forall A2. forall V2. (A2 = A + A) -> (V = A*h) -> (V2 = V + V) -> V2 = A2*h
+steps:
+  intros
+  rewrite V2 = V + V
+  rewrite V = A*h
+  rewrite A2 = A + A
   identity
 
 === mul_congr
