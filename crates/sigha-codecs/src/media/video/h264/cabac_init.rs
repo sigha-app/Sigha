@@ -5,7 +5,8 @@
 // this file leaves empty on purpose (ctxIdx 399 to 401, noted at the entry).
 // The tree holds 5,067 values: INIT_ALL's 4,096 and the 971 of INIT_I's 1,024
 // slots that are filled. The transcript is tests/fixtures/cabac-init/standard.tsv
-// and tools/check-cabac-init.py compares this file against it. The tables' own
+// and the harness binary `check_cabac_init` compares this file against it:
+// `cargo run -p harness --features checks --bin check_cabac_init`. The tables' own
 // boundaries were checked: 9-21 ends at ctxIdx 275 and 9-22 begins at 277,
 // which is why 276 is refused rather than guessed.
 
