@@ -348,3 +348,17 @@ eisenstein_split_factor_31	script	eisenstein_split_factor_31	5	closed		31 splits
 eisenstein_split_factor_37	script	eisenstein_split_factor_37	5	closed		37 splits in Z[w]: the conjugate pair 7 + 3w and 4 - 3w, coordinates from the rule and both norms 37
 eisenstein_split_factor_43	script	eisenstein_split_factor_43	5	closed		43 splits in Z[w]: the conjugate pair 7 + 1w and 6 - 1w, coordinates from the rule and both norms 43
 eisenstein_ramified_three	script	eisenstein_ramified_three	5	closed		3 is ramified: 3 = (1 - w)(2 + w) with both factors of norm 3, so the two factors are associates
+gaussian_split_unit_5	script	gaussian_split_unit_5	7	closed		the two roots of -1 mod 5: 2 and 3, each a square at -1 (x*x + 1 = 5*k), summing to 5 and multiplying to 1 + 5*1
+gaussian_split_unit_13	script	gaussian_split_unit_13	7	closed		the two roots of -1 mod 13: 5 and 8, each a square at -1 (x*x + 1 = 13*k), summing to 13 and multiplying to 1 + 13*3
+gaussian_split_unit_17	script	gaussian_split_unit_17	7	closed		the two roots of -1 mod 17: 4 and 13, each a square at -1 (x*x + 1 = 17*k), summing to 17 and multiplying to 1 + 17*3
+gaussian_split_unit_29	script	gaussian_split_unit_29	7	closed		the two roots of -1 mod 29: 12 and 17, each a square at -1 (x*x + 1 = 29*k), summing to 29 and multiplying to 1 + 29*7
+gaussian_split_unit_37	script	gaussian_split_unit_37	7	closed		the two roots of -1 mod 37: 6 and 31, each a square at -1 (x*x + 1 = 37*k), summing to 37 and multiplying to 1 + 37*5
+gaussian_split_unit_41	script	gaussian_split_unit_41	7	closed		the two roots of -1 mod 41: 9 and 32, each a square at -1 (x*x + 1 = 41*k), summing to 41 and multiplying to 1 + 41*7
+gaussian_split_factor_5	script	gaussian_split_factor_5	1	closed		5 is a sum of two squares, 2*2 + 1*1 = 5, which is 5 = (2 + 1i)(2 - 1i)
+gaussian_split_factor_13	script	gaussian_split_factor_13	1	closed		13 is a sum of two squares, 3*3 + 2*2 = 13, which is 13 = (3 + 2i)(3 - 2i)
+gaussian_split_factor_17	script	gaussian_split_factor_17	1	closed		17 is a sum of two squares, 4*4 + 1*1 = 17, which is 17 = (4 + 1i)(4 - 1i)
+gaussian_split_factor_29	script	gaussian_split_factor_29	1	closed		29 is a sum of two squares, 5*5 + 2*2 = 29, which is 29 = (5 + 2i)(5 - 2i)
+gaussian_split_factor_37	script	gaussian_split_factor_37	1	closed		37 is a sum of two squares, 6*6 + 1*1 = 37, which is 37 = (6 + 1i)(6 - 1i)
+gaussian_split_factor_41	script	gaussian_split_factor_41	1	closed		41 is a sum of two squares, 5*5 + 4*4 = 41, which is 41 = (5 + 4i)(5 - 4i)
+gaussian_ramified_two	script	gaussian_ramified_two	1	closed		2 is ramified: 2 = (1 + i)(1 - i), the norm of 1 + i, and the two factors are associates
+gaussian_norm_multiplicative	script	gaussian_norm_multiplicative	5	closed		the norm of a product is the product of the norms: (a*a + b*b)(c*c + d*d) = (ac - bd)^2 + (ad + bc)^2, with the difference inside a product
