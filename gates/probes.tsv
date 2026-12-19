@@ -322,3 +322,8 @@ bigo_n_quadratic	script	bigo_n_quadratic	12	closed		exists C. forall n. exists k
 littleo_n_quadratic	script	littleo_n_quadratic	15	closed		forall k. exists N. forall n. (exists j. N + j = n) -> (exists m. k*n + m = n*n) - n is o(n*n): N = k, the witness is n*j, and the distance j is the whole proof
 nat_trichotomy	script	nat_trichotomy	99	closed		two naturals: equal, or one below the other, both orderings as witnesses; the weak rule is what lets the hypothesis be used at the very b the step is about
 remainder_product_bound	script	remainder_product_bound	12	closed		a remainder below the divisor keeps the product below the next multiple: one subst and one identity, and the have-and-rewrite route is refused by composition
+common_gap	script	common_gap	27	closed		the gap between a residue and the next multiple: the signed form the division line needs
+signed_residue_parts	script	signed_residue_parts	74	closed		the residue split into its signed parts
+signed_pair_norm	script	signed_pair_norm	241	closed		the norm of a signed pair
+signed_pair_product	script	signed_pair_product	15	closed		a product of signed pairs
+signed_pair_norm_at_shift	script	signed_pair_norm_at_shift	13	closed		the norm of a signed pair at a shift

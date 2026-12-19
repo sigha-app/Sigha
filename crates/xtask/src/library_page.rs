@@ -58,6 +58,11 @@ const AREAS: &[(&str, &[&str])] = &[
             "min_exists",
             "even_or_odd",
             "no_descending_divisors",
+            "common_gap",
+            "signed_residue_parts",
+            "signed_pair_norm",
+            "signed_pair_product",
+            "signed_pair_norm_at_shift",
         ],
     ),
     (
