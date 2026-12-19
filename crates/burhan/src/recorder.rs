@@ -4,7 +4,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{artifact, kernel::{self, Error, Thm}};
-pub(crate) use crate::kernel::{subst_var as subst, Prop, Term};
+pub(crate) use crate::kernel::{Prop, Term};
 
 #[derive(Debug)]
 pub(crate) struct Step {
